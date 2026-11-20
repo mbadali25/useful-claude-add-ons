@@ -62,12 +62,19 @@ see (`--git-dir`, `--work-tree`, `--namespace`, a `-C` holding `$` ` % * ?
 `--git-"dir"=x`) is could-not-tell, never clear. A word the raw pass may
 have misread keeps a command that is no delete clear only when no reading of
 it could be an option, a `:ref` refspec or the worktree subcommand
-(`git branch --list --format "a b" > out` is clear). A bash
+(`git branch --list --format "a b" > out` is clear). In the raw pass a
+word holding `$` ` % keeps a branch, push or update-ref read as no delete
+from clear (`git branch $FLAGS x`, `git push origin $B`); an expanded or
+globbed `refs/tags/` or update-ref target and a globbed worktree
+subcommand (`rem*`) are could-not-tell. A bash
 backslash-newline (a PowerShell backtick-newline) is read both as the text
-has it and joined, the worse kept (`GIT_\\<newline>DIR=x`). A matching
+has it and joined, the findings of both kept (`GIT_\\<newline>DIR=x`). A matching
 refspec (`:`, `+:`) deletes nothing. A UNC share's root (`-C //srv/share`)
-resets the directory. The own lists are indexed once per judgement, so
-many deletes against long own lists stay linear. A `git branch` operand is a branch name as
+resets the directory; POSIX's `//` is a root apart from `/`. The own lists
+are indexed once per judgement and a `-C` is resolved on from the cwd's
+components, walked once, so many deletes against long own lists or a long
+cwd stay linear. A `git push` positional is the repository even beside
+`--repo` (git reads it so). A `git branch` operand is a branch name as
 spelled (`refs/heads/x` is not `x` there); push and update-ref read refs. A
 value-taking `git branch` option takes the next word whatever it is
 (`--sort -r` is no `--remotes`, `--sort -- -D x` deletes `x`, and in
@@ -244,14 +251,16 @@ SHAPES = tuple(row + (TF_STATE,) for row in _TF_SHAPES) + (
      COULD_NOT_TELL, BRANCH),
     ("the same, no own_branches in the context", "branch-owner-unseen", COULD_NOT_TELL, BRANCH),
     ("the same, a target holding $ ` % * ? [ or none, an option left holding a quote, or a "
-     "word the raw pass may have misread", "branch-target-unseen", COULD_NOT_TELL, BRANCH),
+     "word the raw pass may have misread; or no delete read beside a raw word holding $ ` %",
+     "branch-target-unseen", COULD_NOT_TELL, BRANCH),
     ("git push --prune or --mirror", "push-prune", COULD_NOT_TELL, BRANCH),
     ("git worktree remove, a path that is not an own worktree", "worktree-remove-other", HIT,
      WORKTREE),
     ("the same, no cwd or no own_worktrees in the context", "worktree-owner-unseen",
      COULD_NOT_TELL, WORKTREE),
-    ("the same, a path holding $ ` % * ? [, a leading ~, or none, a subcommand or option "
-     "left holding a quote, or a word the raw pass may have misread", "worktree-target-unseen",
+    ("the same, a path holding $ ` % * ? [, a leading ~, or none, a subcommand holding "
+     "$ ` % * ? [, a subcommand or option left holding a quote, or a word the raw pass may "
+     "have misread", "worktree-target-unseen",
      COULD_NOT_TELL, WORKTREE),
     ("a branch delete in a repository crew cannot see", "git-repo-unseen", COULD_NOT_TELL,
      BRANCH),
@@ -982,9 +991,10 @@ def _git_state(info, head):
 # C1: the caller's context, read once in `judge`. None is "not given" (an
 # unknown), never "empty"; an empty own list is a known empty list. `quoted`
 # is not the caller's: the raw pass sets it per segment to the sorted
-# indexes of the words it may have misread (`_lift`).
+# indexes of the words it may have misread (`_lift`), and `raw` to True:
+# only there can a word hold an expansion (the plain pass's are literals).
 _Context = collections.namedtuple("_Context", ("cwd", "own_branches", "own_worktrees", "quoted",
-                                               "owned"), defaults=((), None))
+                                               "owned", "raw"), defaults=((), None, False))
 NO_CONTEXT = _Context(None, None, None)
 # C6: every path function is called through this one attribute, so the test
 # can run each path row under `ntpath` and under `posixpath`.
@@ -1031,59 +1041,116 @@ def _read_context(context):
     cwd = context.get("cwd")
     branches = _own_list(context.get("own_branches"))
     worktrees = _own_list(context.get("own_worktrees"))
-    return _Context(cwd if isinstance(cwd, str) and cwd else None, branches, worktrees,
-                    owned=_Owned(branches, worktrees))
+    cwd = cwd if isinstance(cwd, str) and cwd else None
+    return _Context(cwd, branches, worktrees, owned=_Owned(branches, worktrees, cwd))
 
 
 def _norm(path):
     return _PATH.normcase(_PATH.normpath(path))
 
 
+def _parts(path):
+    """A normalised path (`_norm`) as its anchor (drive and leading
+    separators: `/` and POSIX's `//` stay two roots, fix round 7; a UNC
+    share is its root with or without the separator) then its components."""
+    drive, rest = _PATH.splitdrive(path)
+    body = rest.lstrip(_PATH.sep)
+    lead = rest[:len(rest) - len(body)]
+    if drive[:1] == _PATH.sep:
+        lead = _PATH.sep
+    return [drive + lead] + [part for part in body.split(_PATH.sep) if part and part != "."]
+
+
+def _walk(node, parts, hit=False):
+    """(node, hit): the trie node `parts` lead to from `node` (None once
+    they leave it) and whether an own worktree ended on the way."""
+    for part in parts:
+        node = node[0].get(part) if node is not None else None
+        if node is None:
+            return None, hit
+        hit = hit or node[1]
+    return node, hit
+
+
+# Where git runs (C6), kept unresolved: `cwd` then the `-C` values `dirs`.
+_Place = collections.namedtuple("_Place", ("cwd", "dirs"))
+
+
 class _Owned:  # pylint: disable=too-few-public-methods
     """The own lists indexed once per judgement (fix round 6): each delete
-    then looks its target up in constant time in the lists' length, so
-    commands and lists growing together stay linear, not quadratic.
-    `branches` is a set of the own names; `paths` the own worktrees
-    normalised (`_norm`); `roots` maps a length to the own worktrees of
-    that length with trailing separators taken off, so `inside` tests only
-    the prefixes of a path that end where an own worktree could; `memo`
-    keeps each answer of `inside`."""
+    then looks its target up in time linear in its own words, not in the
+    lists' length or the cwd's, so commands, lists and a long cwd growing
+    together stay linear (fix round 7: a `_Place` relative to the cwd walks
+    on from the cwd's components, walked once). `branches` is a set of the
+    own names; `trie` the own worktrees by component (`_parts`), each node
+    `[children, ends here]`; `base` the nodes the cwd walks through."""
 
-    def __init__(self, branches, worktrees):
+    def __init__(self, branches, worktrees, cwd=None):
         self.branches = frozenset(branches) if branches is not None else None
-        self.paths = frozenset(_norm(entry) for entry in worktrees or ())
-        self.roots = {}
-        for path in self.paths:
-            root = path.rstrip(_PATH.sep)
-            self.roots.setdefault(len(root), set()).add(root)
-        self.memo = {}
+        self.trie = [{}, False]
+        for entry in worktrees or ():
+            node = self.trie
+            for part in _parts(_norm(entry)):
+                node = node[0].setdefault(part, [{}, False])
+            node[1] = True
+        self.cwd, self.split, self.base = cwd, None, None
 
-    def inside(self, eff):
-        """C7: whether `eff` is an own worktree or below one, by whole
-        path components. An unknown `eff` or no own worktree is never
-        inside."""
-        if eff is None or not self.paths:
-            return False
-        here = _norm(eff)
-        if here not in self.memo:
-            found, at = here in self.paths, here.find(_PATH.sep)
-            while not found and at >= 0:
-                found = at in self.roots and here[:at] in self.roots[at]
-                at = here.find(_PATH.sep, at + 1)
-            self.memo[here] = found
-        return self.memo[here]
+    def _walked(self):
+        """(anchor, [(node, hit)]) of the cwd: its anchor, and the walk
+        after none, then each, of its parts, walked once."""
+        if self.base is None:
+            parts = _parts(_norm(self.cwd))
+            node, hit, walked = self.trie, False, [(self.trie, False)]
+            for part in parts:
+                node, hit = _walk(node, [part], hit)
+                walked.append((node, hit))
+            self.base = (parts[0], walked)
+        return self.base
+
+    def locate(self, place):
+        """(node, hit) of where `place` resolves to (`_walk`)."""
+        mine = place.cwd is self.cwd or place.cwd == self.cwd
+        if mine and self.split is None:
+            self.split = _PATH.splitdrive(self.cwd)
+        drive, base, tail, moved = _stack(place.cwd, place.dirs, self.split if mine else None)
+        if not moved and mine:
+            rel = _parts(_norm(_PATH.sep.join(tail))) if tail else [""]
+            up = 1
+            while up < len(rel) and rel[up] == "..":
+                up += 1
+            anchor, walked = self._walked()
+            depth = len(walked) - 2  # the cwd's components, its anchor not counted
+            # `..` never climbs past an anchor; out of a relative cwd it
+            # would, so that is resolved as a string below.
+            if not rel[0] and (anchor or up - 1 <= depth):
+                node, hit = walked[1 + max(0, depth - (up - 1))]
+                return _walk(node, rel[up:], hit)
+        path = _PATH.normpath(_PATH.join(drive + base, _PATH.sep.join(tail)) if tail
+                              else drive + base)
+        return _walk(self.trie, _parts(_norm(path)))
+
+    def inside(self, place):
+        """C7: whether `place` is an own worktree or below one, by whole
+        path components. An unknown `place` is never inside."""
+        return place is not None and self.locate(place)[1]
+
+    def exact(self, place):
+        """Whether `place` is an own worktree itself."""
+        node = self.locate(place)[0]
+        return node is not None and node[1]
 
 
 def _owned(ctx):
     """`ctx`'s index of its own lists (`_Owned`), built here when the
     context was not read by `_read_context`."""
-    return ctx.owned if ctx.owned is not None else _Owned(ctx.own_branches, ctx.own_worktrees)
+    return ctx.owned if ctx.owned is not None else _Owned(ctx.own_branches, ctx.own_worktrees,
+                                                          ctx.cwd)
 
 
 def _inside(eff, own_worktrees):
-    """C7 for one list (`_Owned.inside`): whether `eff` is an own worktree
-    or below one, by whole path components."""
-    return _Owned(None, own_worktrees).inside(eff)
+    """C7 for one list (`_Owned.inside`): whether the path `eff` is an own
+    worktree or below one, by whole path components."""
+    return eff is not None and _Owned(None, own_worktrees).inside(_Place(eff, ()))
 
 
 def _short(word, stop):
@@ -1119,6 +1186,16 @@ def _effective(cwd, dirs):
     `cwd` is known."""
     if cwd is None:
         return None
+    drive, base, tail, _moved = _stack(cwd, dirs)
+    return _PATH.normpath(_PATH.join(drive + base, _PATH.sep.join(tail)) if tail
+                          else drive + base)
+
+
+def _stack(cwd, dirs, split=None):
+    """(drive, base, tail, moved) of `cwd` then each `-C` (`_effective`):
+    `moved` is whether a value reset the path or its drive, so that `tail`
+    is relative to `cwd` itself only when it is False (`_Owned.locate`).
+    `split` is `cwd` already split into its drive and the rest."""
     # Linear in the stack (fix rounds 3 and 4): normalising after each `-C`,
     # or one `join` of them all, re-copies the growing path, quadratic in a
     # stack of `-C x`. So the path is held as its drive, the path of the
@@ -1128,8 +1205,8 @@ def _effective(cwd, dirs):
     # the path, `anchor`, which no value can hold: the join keeps it when
     # the value is relative after all (`a:b` on POSIX, `C:x` on drive C),
     # and the value's own part is then one more relative value.
-    drive, base = _PATH.splitdrive(cwd)
-    tail = []
+    drive, base = split if split is not None else _PATH.splitdrive(cwd)
+    tail, moved = [], False
     for value in dirs:
         if not value:  # an empty `-C ""` stays where it is
             continue
@@ -1144,16 +1221,16 @@ def _effective(cwd, dirs):
             # where the path already was on it (fix round 6); `D:` alone
             # stays relative on drive D.
             drive, base, tail = own, value[len(own):] or (_PATH.sep if unc else ""), []
+            moved = True
             continue
         anchor = _PATH.sep + "m" * (len(value) + 1)
         rest = _PATH.splitdrive(_PATH.join(own + anchor, value))[1]
         drive = own or drive
         if not rest.startswith(anchor):
-            base, tail = rest, []
+            base, tail, moved = rest, [], True
         elif rest[len(anchor) + 1:]:
             tail.append(rest[len(anchor) + 1:])
-    return _PATH.normpath(_PATH.join(drive + base, _PATH.sep.join(tail)) if tail
-                          else drive + base)
+    return drive, base, tail, moved
 
 
 def _positionals(rest):
@@ -1303,10 +1380,15 @@ def _update_ref_target(rest):
     return deleting, ref
 
 
+def _expands(word):
+    """Whether `word` holds `$` ` % * ? [ (it may expand to anything)."""
+    return any(mark in word for mark in _TARGET_UNSEEN)
+
+
 def _branch_verdict(name, owned, offset, own_inside):
     """C8: one branch target (`refs/heads/` stripped already); `owned` the
     context's index (`_Owned`)."""
-    if any(mark in name for mark in _TARGET_UNSEEN):
+    if _expands(name):
         return (COULD_NOT_TELL, "branch-target-unseen", offset)
     if owned.branches is None:
         return (COULD_NOT_TELL, "branch-owner-unseen", offset)
@@ -1331,8 +1413,8 @@ def _branch_delete(targets, where, eff, ctx, repo_unseen, refs=True):
         if not refs:
             named.append((where + index, target))
             continue
-        if target.startswith("refs/tags/"):
-            continue
+        if target.startswith("refs/tags/") and not _expands(target):
+            continue  # `refs/tags/$X` may split into a branch (fix round 7)
         name = target[len("refs/heads/"):] if target.startswith("refs/heads/") else target
         named.append((where + index, name))
     if not targets:
@@ -1359,7 +1441,7 @@ def _worktree_remove(rest, where, eff, ctx, repo_unseen):
     """C12: `git worktree remove [-f|--force]... <path>`."""
     if not rest:
         return _CLEAR
-    if _unseen(rest[0]):
+    if _expands(rest[0]):  # `rem*` may glob to `remove` (fix round 7)
         return (COULD_NOT_TELL, "worktree-target-unseen", where)
     if rest[0] != "remove":
         return _CLEAR
@@ -1375,8 +1457,8 @@ def _worktree_remove(rest, where, eff, ctx, repo_unseen):
         return (COULD_NOT_TELL, "worktree-target-unseen", at)
     if eff is None or ctx.own_worktrees is None:
         return (COULD_NOT_TELL, "worktree-owner-unseen", at)
-    removed = _norm(_PATH.join(eff, path))
-    if removed in _owned(ctx).paths:
+    removed = _Place(eff.cwd, eff.dirs + (path,))
+    if _owned(ctx).exact(removed):
         return _CLEAR
     return (HIT, "worktree-remove-other", at)
 
@@ -1412,6 +1494,21 @@ def _misread_could_delete(words, quoted, where, sub):
     return False
 
 
+def _expanded_selector(rest, sub):
+    """In a branch, push or update-ref read as no delete, the index in
+    `rest` of the first word holding `$` ` % that could expand to what
+    makes it one (fix round 7): an option (`git branch $FLAGS x`), or for
+    push a `:ref` refspec too, so any word (`git push origin $B`); before
+    the first `--` for branch and update-ref, which read only operands
+    after it. None when there is no such word."""
+    for index, word in enumerate(rest):
+        if word == "--" and sub != "push":
+            return None
+        if _unseen(word):
+            return index
+    return None
+
+
 def _git_delete(info, start, head):
     """(verdict, rule, word index) of the branch and worktree deletes of the
     git command whose head is at `head` (C4-C14); `start` is where its
@@ -1436,7 +1533,8 @@ def _git_delete(info, start, head):
     dirs = crew_gitallow.target_dirs(globals_)
     repo_unseen = _repo_unseen(globals_, dirs, info.repo_assign[start] < head
                                or _quoted_in(ctx.quoted, head + 1, sub_at))
-    eff = None if repo_unseen else _effective(ctx.cwd, dirs)
+    # where git runs, resolved only against the own worktrees (`_Owned.locate`)
+    eff = None if repo_unseen or ctx.cwd is None else _Place(ctx.cwd, tuple(dirs))
     where = sub_at + 1
     rest = info.words[where:where + GIT_WINDOW]
     if sub == "worktree":
@@ -1461,12 +1559,18 @@ def _git_delete(info, start, head):
             reading = _CLEAR
         elif repo_unseen:
             reading = (COULD_NOT_TELL, ("git-repo-unseen", BRANCH), where)
-        elif ref is None or _unseen(ref[1]):
+        elif ref is None or _expands(ref[1]):  # `refs/h*/x` too (fix round 7)
             reading = (COULD_NOT_TELL, "branch-target-unseen", where)
         elif ref[1].startswith("refs/heads/"):
             reading = _branch_delete([ref], where, eff, ctx, repo_unseen)
         else:
             reading = _CLEAR
+    if not deleting and sub != "worktree" and ctx.raw:
+        expanded = _expanded_selector(rest, sub)
+        if expanded is not None and repo_unseen:
+            reading = (COULD_NOT_TELL, ("git-repo-unseen", BRANCH), where)
+        elif expanded is not None:
+            reading = (COULD_NOT_TELL, "branch-target-unseen", where + expanded)
     if reading[0] != HIT and len(info.words) > where + GIT_WINDOW:
         return (COULD_NOT_TELL, ("git-window-exceeded", DELETE_SUBS[sub]), sub_at)
     # A word after the subcommand that the raw pass may have misread (`_lift`:
@@ -1585,7 +1689,7 @@ def _raw_pass(text, shell, ctx=NO_CONTEXT):
     out = []
     for number, segment in enumerate(_raw_segments(text, shell)):
         where = {"pass": "raw", "command": number}
-        quoted = ctx._replace(quoted=tuple(segment["quoted"]))
+        quoted = ctx._replace(quoted=tuple(segment["quoted"]), raw=True)
         readings = [_judge_words(segment["words"], 0, quoted)]
         # A lifted target is part of the segment too (B3): in
         # `cat < terraform.tfstate > $OUT` the state word is the input's.
@@ -1608,8 +1712,11 @@ _CONTINUATION = {"bash": (re.compile(r"\\\r?\n"), ""), "powershell": (re.compile
 
 def _raw_findings(command, shell, ctx):
     """The raw pass; with a line continuation in `command`, it is read both
-    as written and joined, and the worse reading kept, the written one on a
-    tie (fix round 6). The raw pass is quote-blind, so it cannot tell a
+    as written and joined (fix round 6), and every finding of either kept,
+    the joined reading's after the written one's unless the written one
+    already names its verdict, rule and operation (fix round 7: keeping
+    only the worse reading dropped `git branch \\<newline>-D x` behind an
+    equal hit elsewhere). The raw pass is quote-blind, so it cannot tell a
     continuation from a backslash-newline inside single quotes, which the
     shell keeps: neither reading is trusted alone."""
     found = _raw_pass(command, shell, ctx)
@@ -1617,7 +1724,8 @@ def _raw_findings(command, shell, ctx):
     if pattern.search(command) is None:
         return found
     joined = _raw_pass(pattern.sub(joiner, command), shell, ctx)
-    return joined if _RANK[_overall(joined)] > _RANK[_overall(found)] else found
+    seen = {(f["verdict"], f["rule"], f["operation"]) for f in found}
+    return found + [f for f in joined if (f["verdict"], f["rule"], f["operation"]) not in seen]
 
 
 def _findings(command, shell, ctx=NO_CONTEXT):

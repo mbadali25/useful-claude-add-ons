@@ -808,6 +808,16 @@ GIT_CNT = (
     ("bash", "git worktree remove ~/w/r35", WT, "worktree-target-unseen", "OWN"),
     ("bash", 'for b in $(git branch --merged); do git branch -D "$b"; done', BR,
      "branch-target-unseen", "OWN"),
+    # an expanded or globbed delete operand, and an expanded word that could
+    # make a command read as no delete one (fix round 7).
+    ("bash", "git update-ref -d refs/h*/feature-x", BR, "branch-target-unseen", "OWN"),
+    ("bash", "git push --delete origin refs/tags/$X", BR, "branch-target-unseen", "OWN"),
+    ("bash", "git branch $FLAGS feature-x", BR, "branch-target-unseen", "OWN"),
+    ("powershell", "git branch $flags feature-x", BR, "branch-target-unseen", "OWN"),
+    ("bash", "git push origin $SPEC", BR, "branch-target-unseen", "OWN"),
+    ("bash", "git update-ref $FLAGS refs/heads/feature-x", BR, "branch-target-unseen", "OWN"),
+    ("bash", "git worktree rem* ../r35", WT, "worktree-target-unseen", "OWN"),
+    ("bash", "git --namespace=n branch $FLAGS feature-x", BR, "git-repo-unseen", "OWN"),
     # a repository crew cannot see.
     ("bash", "git --git-dir=/o/.git branch -D worktree-R-34", BR, "git-repo-unseen", "OWN"),
     ("bash", "git --git-dir /o/.git branch -D feature-x", BR, "git-repo-unseen", "OWN"),
@@ -976,6 +986,14 @@ GIT_PINNED = (
     # C5 decides the repository before C11 decides a tag (review round 1).
     ("git --git-dir=/o/.git update-ref -d refs/tags/v1", "could-not-tell", BR,
      "git-repo-unseen", "OWN"),
+    # A positional is still git push's repository when --repo is given: git
+    # 2.56.1 reads `:feature-x` as the repository and fails ("Host key
+    # verification failed"), deleting nothing (fix round 7, measured on a
+    # throwaway bare remote). Clear, as git acts.
+    ("git push --repo origin :feature-x", "clear", None, None, "OWN"),
+    ("git push --repo=origin :feature-x", "clear", None, None, "OWN"),
+    # a literal word holding `%` in the plain pass is no expansion.
+    ("git branch --list --format '%(refname:short)'", "clear", None, None, "OWN"),
 )
 
 PATH_MODULES = pytest.mark.parametrize("pathmod", [ntpath, posixpath],
@@ -1115,6 +1133,46 @@ def test_inside_an_own_worktree_is_by_whole_components(pathmod, monkeypatch):
     assert not crew_oneway._inside(None, own_list)
     assert not crew_oneway._inside(_p(pathmod, "w", "r34"), None)
     assert crew_oneway._inside(_p(pathmod, "x"), [_p(pathmod)])  # a root own worktree
+
+
+@PATH_MODULES
+def test_a_place_resolves_from_the_cwd_as_the_joined_path_does(pathmod, monkeypatch):
+    """Fix round 7: `_Owned.locate` walks on from the cwd's components,
+    walked once; it must land where resolving `_effective`'s string does,
+    for `inside` and `exact`, from an absolute and from a relative cwd."""
+    monkeypatch.setattr(crew_oneway, "_PATH", pathmod)
+    pool = ["x", "..", ".", "", "a/b", "../..", "../../../..", "/abs", "\\root", "D:", "D:rel",
+            "C:\\c", "y\\z", "x/", "a:b", "c:x", "C:", "\\\\srv\\share\\p", "r34", "w"]
+    rng = random.Random(347)
+    for cwd in (_p(pathmod, "w", "r34"), "w" + pathmod.sep + "r34", _p(pathmod)):
+        own_list = [_p(pathmod, "w", "r34"), _p(pathmod, "w", "r34", "x"), "w", "x",
+                    _p(pathmod, "abs"), "D:\\" if pathmod is ntpath else "//"]
+        owned = crew_oneway._Owned(None, own_list, cwd)
+        plain = crew_oneway._Owned(None, own_list)
+        for _ in range(400):
+            dirs = tuple(rng.choice(pool) for _ in range(rng.randint(0, 6)))
+            place = crew_oneway._Place(cwd, dirs)
+            joined = crew_oneway._Place(crew_oneway._effective(cwd, dirs), ())
+            assert owned.inside(place) == plain.inside(joined), (cwd, dirs)
+            assert owned.exact(place) == plain.exact(joined), (cwd, dirs)
+
+
+@PATH_MODULES
+def test_a_root_is_its_own_anchor(pathmod, monkeypatch):
+    """Fix round 7: `/` and POSIX's `//` are two roots; a UNC share's root
+    is one with or without its separator."""
+    monkeypatch.setattr(crew_oneway, "_PATH", pathmod)
+    norm = crew_oneway._norm
+    if pathmod is posixpath:
+        assert crew_oneway._parts(norm("//")) == ["//"]
+        assert crew_oneway._parts(norm("/w/r34")) == ["/", "w", "r34"]
+        assert not crew_oneway._inside("/w/r34", ["//"])
+        assert crew_oneway._inside("//w", ["//"])
+    else:
+        assert (crew_oneway._parts(norm("\\\\srv\\share"))
+                == crew_oneway._parts(norm("\\\\srv\\share\\")))
+        assert crew_oneway._inside("\\\\srv\\share\\x", ["//srv/share"])
+        assert not crew_oneway._inside("C:x", ["C:\\"])
 
 
 def _cleanup_calls(path):
@@ -1976,12 +2034,87 @@ def case_long_own_lists_are_linear(mod):
     assert_grows_linearly(lambda n: run(mod, built[n][0], ctx=built[n][1]), 500, 2000)
 
 
+def _long_cwd_deletes(n):
+    """Fix round 7: `n` deletes, each under its own `-C x{i}`, over a cwd of
+    `n` components that is the one own worktree, so the command and the
+    cwd grow together. Resolving each `-C` by copying the cwd made that
+    quadratic (Codex, review round 7: 0.79/2.68/9.84/38.12 s at
+    500/1000/2000/4000). Each component is padded so copying the cwd
+    dominates (measured, fix round 7, 250 -> 1000: 3.7x, 11.2x with
+    mutation C-base)."""
+    cwd = "/w/" + "/".join(f"d{i}" + "x" * 40 for i in range(n))
+    ctx = {"cwd": cwd, "own_branches": ["own"], "own_worktrees": [cwd]}
+    command = "; ".join(f"git -C x{i} branch -D own; git -C x{i} worktree remove ../x{i}"
+                        for i in range(n))
+    return command, ctx
+
+
+def case_long_distinct_dash_c_over_long_cwd_is_linear(mod):
+    built = {n: _long_cwd_deletes(n) for n in (50, 250, 1000)}
+    result = run(mod, built[50][0], ctx=built[50][1])
+    assert result["verdict"] == "hit" and result["operations"] == [WT], result
+    assert rules(result) == [WDEL] * 50, result  # every branch delete clear
+    assert_grows_linearly(lambda n: run(mod, built[n][0], ctx=built[n][1]), 250, 1000)
+
+
 TIMED_CASES = frozenset(("case_long_swallowed_exec_chain_is_linear",
                          "case_long_git_delete_chain_is_linear",
                          "case_long_git_shared_head_is_linear",
                          "case_long_stacked_dash_c_is_linear",
                          "case_long_stacked_colon_dash_c_is_linear",
-                         "case_long_own_lists_are_linear"))
+                         "case_long_own_lists_are_linear",
+                         "case_long_distinct_dash_c_over_long_cwd_is_linear"))
+
+
+# R-34c fix round 7.
+def case_block_continued_branch_behind_hit(mod):
+    """A continuation's joined reading is kept beside an equal hit."""
+    result = run(mod, "git branch \\\n-D other; terraform state rm x", ctx=own())
+    assert result["verdict"] == "hit", result
+    assert result["operations"] == sorted([BR, OP]), result
+    assert DEL in rules(result), result
+
+
+def case_cnt_push_delete_expanded_tag(mod):
+    assert_cnt(mod, "git push --delete origin refs/tags/$X", "branch-target-unseen", op=BR,
+               ctx=own())
+
+
+def case_cnt_update_ref_glob(mod):
+    assert_cnt(mod, "git update-ref -d refs/h*/feature-x", "branch-target-unseen", op=BR,
+               ctx=own())
+
+
+def case_cnt_branch_expanded_flags(mod):
+    assert_cnt(mod, "git branch $FLAGS feature-x", "branch-target-unseen", op=BR, ctx=own())
+
+
+def case_cnt_push_expanded_refspec(mod):
+    assert_cnt(mod, "git push origin $SPEC", "branch-target-unseen", op=BR, ctx=own())
+
+
+def case_allow_branch_format_literal_percent(mod):
+    """A plain-pass word is a literal: `%` there expands to nothing."""
+    assert_clear(mod, "git branch --list --format '%(refname:short)'", ctx=own())
+
+
+def case_cnt_worktree_globbed_sub(mod):
+    assert_cnt(mod, "git worktree rem* ../r35", "worktree-target-unseen", op=WT, ctx=own())
+
+
+def case_cnt_double_slash_root_not_slash(mod):
+    """POSIX keeps `//` apart from `/`: an own `//` holds no `/w/r34`."""
+    kept = mod._PATH
+    try:
+        mod._PATH = posixpath
+        assert_cnt(mod, "git branch -D own", "branch-own-outside", op=BR,
+                   ctx={"cwd": "/w/r34", "own_branches": ["own"], "own_worktrees": ["//"]})
+        assert_clear(mod, "git branch -D own",
+                     ctx={"cwd": "//w/r34", "own_branches": ["own"], "own_worktrees": ["//"]})
+        assert_clear(mod, "git branch -D own",
+                     ctx={"cwd": "/w/r34", "own_branches": ["own"], "own_worktrees": ["/"]})
+    finally:
+        mod._PATH = kept
 
 
 # R-34c fix round 6.
@@ -2035,9 +2168,10 @@ def case_cnt_push_mirror(mod):
 
 
 def case_cnt_quoted_option_in_a_list(mod):
-    """A misread word that could be an option keeps a non-delete unseen."""
-    assert_cnt(mod, "git branch --list $'-D' worktree-R-34", "branch-target-unseen", op=BR,
-               ctx=own())
+    """A misread word that could be an option keeps a non-delete unseen.
+    Fix round 7: no `$` in it, which `_expanded_selector` now catches too."""
+    assert_cnt(mod, "git branch --list --del\"ete\" worktree-R-34 > out.txt",
+               "branch-target-unseen", op=BR, ctx=own())
 
 
 def case_cnt_quoted_env_assignment(mod):
@@ -2873,7 +3007,8 @@ MUTATIONS = (
      '            targets.append((at, spec.partition(":")[2]))\n', "",
      ("case_block_push_colon_ref",)),
     ("17 worktree paths compared without resolving against eff",
-     "    removed = _norm(_PATH.join(eff, path))\n", "    removed = _norm(path)\n",
+     # Re-anchored by fix round 7: the path is resolved as one more `-C`.
+     "    removed = _Place(eff.cwd, eff.dirs + (path,))\n", "    removed = _Place(path, ())\n",
      ("case_allow_remove_own_worktree_dot",)),
     # Re-anchored by fix round 3: the `-C` stack is joined once.
     ("20 -C ignored",
@@ -2896,17 +3031,19 @@ MUTATIONS = (
     ("32a/32b an own name clear wherever the command runs",
      "    if own_inside:\n", "    if True:\n",
      ("case_cnt_own_branch_other_cwd", "case_cnt_own_branch_no_cwd")),
-    # Re-anchored by fix round 6: the own worktrees are indexed once (`_Owned`).
+    # Re-anchored by fix round 7: the own worktrees are a trie by component.
     ("33 inside by string prefix",
-     "            found, at = here in self.paths, here.find(_PATH.sep)\n",
-     "            found, at = any(here.startswith(path) for path in self.paths), -1\n",
+     "        node = node[0].get(part) if node is not None else None\n",
+     "        node = next((child for key, child in node[0].items() if part.startswith(key)),\n"
+     "                    None) if node is not None else None\n",
      ("case_cnt_own_branch_prefix_sibling",)),
     ("34 inside by equality",
-     "                found = at in self.roots and here[:at] in self.roots[at]\n",
-     "                break\n", ("case_allow_own_branch_below_worktree",)),
+     "        return place is not None and self.locate(place)[1]\n",
+     "        return place is not None and self.exact(place)\n",
+     ("case_allow_own_branch_below_worktree",)),
     ("C-tags refs/tags/ read as a branch",
-     '        if target.startswith("refs/tags/"):\n            continue\n', "",
-     ("case_allow_push_delete_tag",)),
+     '        if target.startswith("refs/tags/") and not _expands(target):\n',
+     "        if False:\n", ("case_allow_push_delete_tag",)),
     ("C-prune the --prune/--mirror row dropped",
      "        elif pruning:\n", "        elif False:\n", ("case_cnt_push_prune",
                                                          "case_cnt_push_mirror")),
@@ -2992,8 +3129,8 @@ MUTATIONS = (
      '        name = target[len("refs/heads/"):] if target.startswith("refs/heads/") else target\n',
      "        name = target\n", ("case_allow_update_ref_own",)),
     ("C-owned the own lists rescanned at every delete (quadratic)",
-     "    return ctx.owned if ctx.owned is not None else _Owned(ctx.own_branches, ctx.own_worktrees)\n",
-     "    return _Owned(ctx.own_branches, ctx.own_worktrees)\n",
+     "    return ctx.owned if ctx.owned is not None else _Owned(ctx.own_branches, ctx.own_worktrees,\n",
+     "    return _Owned(ctx.own_branches, ctx.own_worktrees, ctx.cwd) if True else (\n",
      ("case_long_own_lists_are_linear",)),
     # R-34c fix round 2.
     ("C-raw-global a global the raw pass may have misread trusted",
@@ -3073,6 +3210,32 @@ MUTATIONS = (
     ("C-raw-path a worktree path the raw pass may have misread read as a hit",
      "            or _quoted_in(ctx.quoted, at, at + 1)):\n", "            ):\n",
      ("case_cnt_misread_worktree_path",)),
+    # R-34c fix round 7.
+    ("C-continuation-tie only the worse continuation reading kept",
+     '    seen = {(f["verdict"], f["rule"], f["operation"]) for f in found}\n',
+     "    return joined if _RANK[_overall(joined)] > _RANK[_overall(found)] else found\n",
+     ("case_block_continued_branch_behind_hit",)),
+    ("C-tags-expand an expanded refs/tags/ target skipped as a tag",
+     '        if target.startswith("refs/tags/") and not _expands(target):\n',
+     '        if target.startswith("refs/tags/"):\n', ("case_cnt_push_delete_expanded_tag",)),
+    ("C-update-ref-glob a globbed update-ref target read",
+     "        elif ref is None or _expands(ref[1]):",
+     "        elif ref is None or _unseen(ref[1]):", ("case_cnt_update_ref_glob",)),
+    ("C-selector an expanded word in a no-delete command trusted",
+     '    if not deleting and sub != "worktree" and ctx.raw:\n', "    if False:\n",
+     ("case_cnt_branch_expanded_flags", "case_cnt_push_expanded_refspec")),
+    ("C-selector-plain a plain-pass literal read as an expansion",
+     '    if not deleting and sub != "worktree" and ctx.raw:\n',
+     '    if not deleting and sub != "worktree":\n',
+     ("case_allow_branch_format_literal_percent",)),
+    ("C-worktree-glob a globbed worktree subcommand read",
+     "    if _expands(rest[0]):", "    if _unseen(rest[0]):", ("case_cnt_worktree_globbed_sub",)),
+    ("C-root POSIX's // read as /",
+     "    lead = rest[:len(rest) - len(body)]\n", "    lead = rest[:1]\n",
+     ("case_cnt_double_slash_root_not_slash",)),
+    ("C-base the cwd copied at every delete (quadratic)",
+     "        if not moved and mine:\n", "        if False:\n",
+     ("case_long_distinct_dash_c_over_long_cwd_is_linear",)),
 )
 
 
