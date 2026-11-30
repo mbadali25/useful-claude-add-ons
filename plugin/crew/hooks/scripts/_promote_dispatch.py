@@ -51,11 +51,14 @@ THE RULE.
   itself cannot read. A map that declares no dispatch sees no change (U4).
 - With the map dirty (`CREW_MAP_DIRTY`), the committed map (`CREW_HEAD_MAP`,
   a blob id) is matched first, as the containment match does.
+- A line that cannot name a dispatch (`_could_name_a_dispatch`) is not read at
+  all, so a variable on it is not could-not-tell.
 """
 from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -318,7 +321,37 @@ def decide(command, shell="bash"):
         return _decide(rest, shell, maps)
 
 
+# Could the line name a dispatch at all? Without the word `workflow`, a
+# `dispatches` endpoint, a declared workflow's file stem, or a `gh api` call
+# with a body or method flag, a read-only line holding a variable is not
+# "could not tell". LIMIT: a dispatch assembled wholly from variables
+# (`$G ${a}flow run $W`, `gh api repos/o/r/$P $FLAGS`) is no longer refused.
+_MENTION = re.compile(r"\bworkflow\b|dispatches", re.IGNORECASE)
+_API_WRITE = re.compile(r"(?<![\w-])(-[a-zA-Z]*[fFX]|--field|--raw-field|"
+                        r"--input|--method)(?![\w-])|"
+                        r"(?<![\w-])-[a-zA-Z]*[fFX][^\s-]")
+
+
+def _could_name_a_dispatch(command, maps):
+    flat = re.sub(r"[\"'\\`^]", "", command)
+    if _MENTION.search(flat):
+        return True
+    try:
+        stems = {workflow_file(decl, "a declared deploy").rsplit(".", 1)[0].lower()
+                 for _label, envs in maps for _env, decl in declared(envs)[0]}
+    except Block:
+        # A declared workflow that is an id or a display name gives no stem to
+        # look for: let the dispatch reader judge the line, as before.
+        return True
+    if any(stem in flat.lower() for stem in stems):
+        return True
+    return bool(re.search(r"\bgh(\.exe)?\b", flat, re.IGNORECASE)
+                and re.search(r"\bapi\b", flat) and _API_WRITE.search(flat))
+
+
 def _decide(command, shell, maps):
+    if not _could_name_a_dispatch(command, maps):
+        return []
     kind, why, scopes = crew_dispatch.dispatch_read(command, shell)
     if kind == "none" or (kind == "read" and not scopes):
         return []

@@ -162,6 +162,36 @@ PROMOTE_TREE_MUTATIONS = (
      '  catch { Deny-UnreadableMap "the committed .crew/verify.json does not parse: $($_.Exception.Message)" }\n',
      '  catch { exit 0 }\n',
      _T + "test_an_unreadable_committed_map_is_could_not_tell_while_the_map_is_dirty[ps1]"),
+    # A line that cannot name a dispatch is not read; these hold both directions.
+    ("_promote_dispatch.py reads every line for a dispatch again", DISPATCH,
+     "    if not _could_name_a_dispatch(command, maps):\n",
+     "    if False:\n",
+     _D + "test_a_variable_line_that_names_no_dispatch_runs[sh-$CMD-gh pr list; & $cmd $args]"),
+    ("_promote_dispatch.py keeps quotes and escapes while looking for a mention", DISPATCH,
+     "    if _MENTION.search(flat):\n",
+     "    if _MENTION.search(command):\n",
+     _D + "test_a_line_that_could_name_a_dispatch_is_still_could_not_tell"
+     "[sh-gh work\"\"flow run $W-gh work`flow run $w]"),
+    ("_promote_dispatch.py stops looking for a declared workflow stem", DISPATCH,
+     "    if any(stem in flat.lower() for stem in stems):\n",
+     "    if False:\n",
+     _D + "test_a_line_that_could_name_a_dispatch_is_still_could_not_tell"
+     "[sh-gh $SUB run deploy.yml -f environment=production-"
+     "gh $sub run deploy.yml -f environment=production]"),
+    ("_promote_dispatch.py stops looking for a gh api write flag", DISPATCH,
+     "                and re.search(r\"\\bapi\\b\", flat) and _API_WRITE.search(flat))\n",
+     "                and False)\n",
+     _D + "test_a_line_that_could_name_a_dispatch_is_still_could_not_tell"
+     "[sh-gh api -X POST repos/o/r/$P-gh api -X POST repos/o/r/$p]"),
+    ("_promote_dispatch.py misses a method flag inside a cluster", DISPATCH,
+     "r\"(?<![\\w-])-[a-zA-Z]*[fFX][^\\s-]\")\n",
+     "r\"(?<![\\w-])-[fFX][^\\s-]\")\n",
+     _D + "test_a_line_that_could_name_a_dispatch_is_still_could_not_tell"
+     "[sh-gh api -iXPOST repos/o/r/$P-gh api -iXPOST repos/o/r/$p]"),
+    ("_promote_dispatch.py blocks every line when a declared workflow is an id", DISPATCH,
+     "    except Block:\n        # A declared workflow",
+     "    except KeyError:\n        # A declared workflow",
+     _D + "test_a_declared_workflow_id_does_not_block_every_command[sh]"),
     # T-0062: promote-gate reads a workflow dispatch with T-0009's reader.
     ('_promote_gate.py no longer reads an unmatched command as a dispatch', GATE,
      '            records = _promote_dispatch.decide(text, "bash") if text.strip() else []\n',

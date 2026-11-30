@@ -205,6 +205,15 @@ file names, a leading `.github/workflows/` dropped. Blocked:
   and a declared dispatch the reader itself cannot read. The spelling that
   passes is plain literal words, as the declared deploy is written
 
+Only a line that could name a dispatch is read (crew 1.3.202): one holding the
+word `workflow` or `dispatches` (quotes and escapes removed), a declared
+workflow's file stem, or `gh api` with a body or method flag. So `x=$(date);
+echo $x` is no longer could-not-tell. If a declared workflow is an id or a
+display name there is no stem to look for, and every line is read as before.
+**Known limit:** a dispatch assembled from variables names none of these and is
+not refused, for example `$G ${a}flow run $W`, `gh api repos/o/r/$P $FLAGS`,
+`gh $SUB run $W -f environment=production`, `gh workflo${x} run $W`, `$CMD`.
+
 A dispatch of a workflow file no declared deploy names, `--help`, a GET and
 every command in a repo that declares no dispatch deploy pass untouched. The
 committed map's dispatches are matched too while the map is dirty, and an

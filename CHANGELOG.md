@@ -152,6 +152,13 @@ read entries under any `## [` heading.
 - crew 1.3.159: re-bump only - interim number on the stop-budget reader branch (PR #788, pushed, never on main); the accepted-value test changed plugin/crew after the number was set, so the branch moved to 1.3.160; the change is recorded under crew 1.3.160
 - crew 1.3.36: re-bump only - interim number on the promote-gate branch before main reached 1.3.40; the change is recorded under crew 1.3.41
 
+### Fixed — crew 1.3.202: promote-gate no longer reads a line that cannot name a dispatch
+
+- **Summary.** `crew` 1.3.202 stops the promote gate refusing ordinary command lines that hold a variable or a substitution as "could not tell whether this deploys", at the cost of no longer refusing a dispatch assembled from variables.
+- **What.** `_promote_dispatch.py` hands a line to the dispatch reader only when it holds the word `workflow` or `dispatches` (quotes and escapes removed), a declared workflow's file stem, or `gh api` with a body or method flag (inside a flag cluster too, `-iXPOST`). With a declared workflow named by id or display name there is no stem, and every line is read as before.
+- **Given up.** Not refused any more: `$G ${a}flow run $W`, `gh api repos/o/r/$P $FLAGS`, and the same class (`$CMD`, `& $cmd $args`, `gh $SUB run $W -f environment=production`, `gh workflo${x} run $W`).
+- **Tests.** New must-allow, must-block and pinned known-limit cases in `test_promote_gate_dispatch.py` (bash and PowerShell), with six mutations in `promote_tree_mutations.py`.
+
 ### Changed — crew 1.3.200: `CONFIG.md` becomes a generated key index (R-C4)
 
 - **Summary.** `crew` 1.3.200 turns `plugin/crew/CONFIG.md` into a short generated index with one line per key, so it stays well under its 600-line cap as key families are added; the full reference moves to `plugin/crew/docs/configuration/reference.md`.
