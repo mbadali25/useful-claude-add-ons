@@ -442,7 +442,9 @@ def test_b20_the_allow_row_reaches_guard_log(tmp_path, monkeypatch):
     monkeypatch.setenv("CREW_UNATTENDED", "1")
     monkeypatch.delenv(cloud_guard.FLAVOUR_VAR, raising=False)
     assert cloud_guard.main() == 0
-    with open(os.path.join(root, crew_state.GUARD_LOG_PATH), encoding="utf-8") as handle:
+    log = os.path.join(root, crew_state.GUARD_LOG_PATH)
+    assert os.path.isfile(log), f"main() wrote no {crew_state.GUARD_LOG_PATH}"
+    with open(log, encoding="utf-8") as handle:
         rows = [line.rstrip("\n").split("\t") for line in handle]
     assert [r[1:4] for r in rows if r[1] == "deployWorkflow"] == [
         ["deployWorkflow", "tier:dev:workflow:deploy.yml;account:unchecked", "allow"]], rows
