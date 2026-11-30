@@ -1,0 +1,177 @@
+"""TSS-4123: a review round reads the tree as it is, never a bundle left in a
+reused `--scratch` folder. review_run.py refuses a stale bundle before any
+round is reserved, records the live HEAD and bundle on the ledger row, marks
+a round INCOMPLETE (tree) when the tree moved while it ran, and `--prepare`
+never rebuilds a used folder in place. Every case runs against a throwaway
+repo under tmp_path with a fake codex."""
+import json
+import os
+import subprocess
+import sys
+
+import pytest
+
+import context  # noqa: F401  pylint: disable=unused-import
+import review_fixtures
+import review_ledger as rl
+from review_fixtures import env_with_path, fake_reviewer_bin, git, init_repo
+
+_SCRIPTS = os.path.join(context._ROOT, "hooks", "scripts")  # pylint: disable=protected-access
+_RUN = os.path.join(_SCRIPTS, "review_run.py")
+
+
+@pytest.fixture(name="setup")
+def _setup(tmp_path):
+    repo = init_repo(tmp_path / "r")
+    (repo / "change.txt").write_text("change\n", encoding="utf-8")
+    scratch = tmp_path / "scratch"
+    review_fixtures.bundle(repo, scratch)
+    fakes = fake_reviewer_bin(tmp_path / "bin")
+    return repo, scratch, fakes, tmp_path / "work"
+
+
+def _run(setup, provider, *extra):
+    repo, scratch, fakes, work = setup
+    argv = [sys.executable, _RUN, "--root", str(repo), "--ticket", "T1", "--scratch",
+            str(scratch), "--provider", provider, "--work-dir", str(work),
+            "--authors", "claude" if provider != "claude" else "gpt"] + list(extra)
+    return subprocess.run(argv, capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                          check=False, env=env_with_path(fakes, FAKE_REVIEWER_MODE="clean"),
+                          timeout=120)
+
+
+def _manifest(scratch):
+    return json.loads((scratch / "manifest.json").read_text(encoding="utf-8"))
+
+
+def _commit_more(repo):
+    (repo / "later.txt").write_text("a later commit\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "later")
+
+
+def test_a_bundle_cut_before_a_new_commit_is_refused_with_no_round_spent(setup):
+    _commit_more(setup[0])
+
+    result = _run(setup, "codex")
+
+    assert (result.returncode, "stale bundle: HEAD is" in result.stderr,
+            rl.status(str(setup[0]), "T1")["rounds_used"]) == (2, True, 0), result.stderr
+
+
+def test_a_bundle_cut_before_an_uncommitted_edit_is_refused_with_no_round_spent(setup):
+    (setup[0] / "change.txt").write_text("edited after the bundle\n", encoding="utf-8")
+
+    result = _run(setup, "codex")
+
+    assert (result.returncode, "stale bundle: the tree now builds bundle" in result.stderr,
+            rl.status(str(setup[0]), "T1")["rounds_used"]) == (2, True, 0), result.stderr
+
+
+def test_a_claude_reservation_on_a_stale_bundle_is_refused(setup):
+    _commit_more(setup[0])
+
+    result = _run(setup, "claude", "--reserve-only")
+
+    assert (result.returncode, "stale bundle" in result.stderr,
+            rl.status(str(setup[0]), "T1")["rounds_used"]) == (2, True, 0), result.stderr
+
+
+def test_an_unreadable_manifest_spends_no_round(setup):
+    """The pre-review gate reads the manifest first and answers 9; the
+    freshness check behind it would answer 2. Either way nothing is spent."""
+    (setup[1] / "manifest.json").write_text("{not json", encoding="utf-8")
+
+    result = _run(setup, "codex")
+
+    assert (result.returncode in (2, 9),
+            rl.status(str(setup[0]), "T1")["rounds_used"]) == (True, 0), result.stderr
+
+
+def test_the_freshness_check_reads_the_manifest_itself(setup, monkeypatch):
+    import review_run  # pylint: disable=import-outside-toplevel
+    scratch = setup[1]
+    (scratch / "manifest.json").write_text("{not json", encoding="utf-8")
+    args = type("A", (), {"manifest": str(scratch / "manifest.json"),
+                          "scratch": str(scratch), "root": str(setup[0])})()
+
+    reason, live = review_run.bundle_staleness(args)
+
+    assert ("could not be read" in (reason or ""), live) == (
+        True, {"head": None, "bundle_sha256": None})
+
+
+def test_a_fresh_bundle_runs_and_the_row_records_the_live_tree(setup):
+    repo, scratch = setup[0], setup[1]
+    manifest = _manifest(scratch)
+
+    result = _run(setup, "codex")
+
+    ledger = rl.status(str(repo), "T1")
+    row = ledger["rounds"][0]
+    assert (result.returncode, row["status"], row["verdict"]) == (0, "completed", "CLEAN"), (
+        result.stdout + result.stderr)
+    assert (row["reserved_head"], row["reserved_bundle"]) == (
+        manifest["head"], manifest["bundle_sha256"])
+    assert (row["head"], row["bundle_sha256"], ledger["stale_reads"]) == (
+        manifest["head"], manifest["bundle_sha256"], [])
+
+
+def test_a_commit_during_a_claude_round_makes_it_incomplete_tree(setup):
+    repo, scratch = setup[0], setup[1]
+    reserved = _run(setup, "claude", "--reserve-only")
+    assert reserved.returncode == 0, reserved.stderr
+    (scratch / "out.txt").write_text(
+        "".join(f"READ|{p['path']}\n" for p in _manifest(scratch)["parts"]) + "CLEAN\n",
+        encoding="utf-8")
+    _commit_more(repo)
+
+    done = _run(setup, "claude", "--round", "1", "--output", str(scratch / "out.txt"),
+                "--exit-code", "0")
+
+    row = rl.status(str(repo), "T1")["rounds"][0]
+    assert (done.returncode, row["verdict"], row["failure_class"], row["refunded"]) == (
+        3, "INCOMPLETE", "tree", False), done.stdout + done.stderr
+    assert "not the reviewed bundle after the round" in done.stdout
+
+
+def test_prepare_refuses_a_scratch_that_already_holds_a_bundle(setup):
+    repo, scratch = setup[0], setup[1]
+    before = (scratch / "manifest.json").read_bytes()
+
+    result = subprocess.run([sys.executable, _RUN, "--root", str(repo), "--ticket", "T1",
+                             "--prepare", "--scratch", str(scratch)],
+                            capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                            check=False, timeout=120)
+
+    assert (result.returncode, "already holds manifest.json" in result.stderr,
+            (scratch / "manifest.json").read_bytes() == before) == (2, True, True), result.stderr
+
+
+def _completed(**over):
+    row = {"round": 1, "status": "completed", "verdict": "FINDINGS", "head": "a" * 40,
+           "bundle_sha256": "b" * 64, "reserved_head": "a" * 40, "reserved_bundle": "b" * 64}
+    row.update(over)
+    return row
+
+
+@pytest.mark.parametrize("row,stale", [
+    (_completed(), False),
+    (_completed(reserved_head="c" * 40), True),
+    (_completed(reserved_bundle="d" * 64), True),
+    ({k: v for k, v in _completed(reserved_head="c" * 40).items()
+      if k not in ("reserved_head", "reserved_bundle")}, False),
+    (_completed(status="reserved", reserved_head="c" * 40), False),
+])
+def test_stale_read_compares_the_read_bundle_with_the_reserved_tree(row, stale):
+    assert (rl.stale_read(row) is not None) is stale
+
+
+def test_status_and_auto_accept_name_a_stale_read():
+    data = {"ticket": "T1", "budget": 1, "state": "REVIEWED", "receipt": None,
+            "rounds": [_completed(reserved_head="c" * 40)]}
+
+    summary = rl.summary(data, "ok", "T1", "ledger.json")
+
+    assert [r["round"] for r in summary["stale_reads"]] == [1]
+    assert "stale" in (rl.auto_accept_refusal(data, "T1") or "")

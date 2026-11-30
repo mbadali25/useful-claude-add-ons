@@ -75,6 +75,17 @@ path). Record the printed `SCRATCH` value and use that exact path everywhere
 `$SCRATCH` appears below - do not recompute it partway through, or step 3 will
 read a different review than the one that ran.
 
+A scratch folder holds one round's bundle (TSS-4123). Before anything is
+reserved, `review_run.py` checks that HEAD is the manifest's `head` and that
+the tree still builds the manifest's `bundle_sha256`; a folder reused after a
+commit or an edit is refused as `stale bundle` (exit 2, no round spent), so
+run `--prepare` again for every round. The ledger row records `reserved_head`
+and `reserved_bundle`, `--status` lists any round whose read bundle differs
+from them under `stale_reads`, and `--auto-accept` refuses such a round. A
+tree that moves while the reviewer runs makes the round INCOMPLETE (`tree`).
+`--prepare --scratch <dir>` refuses a folder that already holds
+`manifest.json` or `out.txt` instead of rebuilding it in place.
+
 ## Which specialists does this diff require (was Step 0b)
 
 **Step 0b - which specialists does this diff require?** Read `.crew/verify.json`.

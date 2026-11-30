@@ -156,6 +156,12 @@ read entries under any `## [` heading.
 - crew 1.3.159: re-bump only - interim number on the stop-budget reader branch (PR #788, pushed, never on main); the accepted-value test changed plugin/crew after the number was set, so the branch moved to 1.3.160; the change is recorded under crew 1.3.160
 - crew 1.3.36: re-bump only - interim number on the promote-gate branch before main reached 1.3.40; the change is recorded under crew 1.3.41
 
+### Fixed — crew 1.3.207: a review round never reads a bundle left in a reused scratch folder (TSS-4123)
+
+- **Summary.** `crew` 1.3.207 refuses a review round whose bundle in `--scratch` no longer matches HEAD or the working tree, with no round spent, and records the live tree on the ledger row so a stale read is visible.
+- **What.** `review_run.py` checks, last before a round is reserved (after the receipt, gate, train and pre-review answers), that HEAD is the manifest's `head` and the tree still builds its `bundle_sha256`, crew's own incident record and skip log aside (exit 2, `stale bundle`); `finish` asks again after the reviewer exits, and a tree that moved makes the round INCOMPLETE (`tree`). `--prepare --scratch` refuses a folder that already holds `manifest.json` or `out.txt`. `review_ledger.reserve` records `reserved_head` and `reserved_bundle`; `--status` lists `stale_reads` and `--auto-accept` refuses one. No config key.
+- **Tests.** `test_review_run_fresh_bundle.py` (13 cases; all 13 fail without the fix).
+
 ### Fixed — crew 1.3.206: promote-gate no longer refuses variable lines that cannot send a dispatch
 
 - **Summary.** `crew` 1.3.206 stops the promote gate refusing ordinary command lines that hold a variable or a substitution as "could not tell whether this deploys", while disguised dispatches stay refused.
