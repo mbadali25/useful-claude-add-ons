@@ -451,6 +451,19 @@ def _faithful(token, escape):
             and token.strip(_STRIP) == body[1:-1])
 
 
+def _quote_span(token, span):
+    """The quote left open after `token`, given the one open before it
+    (`span`, None for none): a quote opens a span its own kind closes.
+    Escapes are not read, so a span may be guessed open too often, which
+    only marks more words misread."""
+    for char in token:
+        if span is None and char in _QUOTES:
+            span = char
+        elif char == span:
+            span = None
+    return span
+
+
 def _lift(piece, escape="\\"):
     """One raw segment: {words, targets, dangling, quoted}, or None when
     empty.
@@ -462,7 +475,7 @@ def _lift(piece, escape="\\"):
     dropped empty word is recorded at the index of the word after it."""
     tokens, gaps = _tokens(piece)
     out, targets, dangling, quoted = [], [], [], []
-    index = 0
+    index, span = 0, None
     while index < len(tokens):
         token = tokens[index]
         if not token.startswith(_MARK):
@@ -470,10 +483,13 @@ def _lift(piece, escape="\\"):
                 break
             if token.strip(_STRIP):
                 out.append(token.strip(_STRIP))
-                if not _faithful(token, escape):
+                # A word between the halves of a quoted space (`-r` in
+                # `--format "a -r b"`) is a misread word too (review 4).
+                if span is not None or not _faithful(token, escape):
                     quoted.append(len(out) - 1)
             elif not _bare(token):
                 quoted.append(len(out))
+            span = _quote_span(token, span)
             index += 1
             continue
         operator = token[2:].translate(_SHOW)
@@ -1279,23 +1295,25 @@ def _push_takes_value(word, cut):
 
 
 def _branch_words(rest):
-    """git branch, read in one pass: (cut, operands, remotes). A
+    """git branch, read in one pass: (cut, values, operands, remotes, sep). A
     value-taking option takes the next word whatever it is, so the value is
     never an operand, a `--` separator or `-r` (`--sort -- -D x` deletes
     `x`; `-D --sort refname x` deletes only `x`; `--sort -r` is no
     `--remotes`). `cut` is every option word, bundles read up to `u`, an
     option-shaped value too: a delete option read there can only
     over-report. `values` holds the indexes in `cut` of those values, which
-    are never a `--no-delete`. `operands` are indexes in `rest`."""
+    are never a `--no-delete`. `operands` are indexes in `rest`; `sep` is
+    the index of the `--` git reads as the end of the options, or None."""
     # pylint: disable=protected-access
     hit = crew_gitallow._option_hit
     cut, values, operands, remotes, dashdash, index = [], set(), [], False, False, 0
+    sep = None
     while index < len(rest):
         word = rest[index]
         if dashdash or not word.startswith("-"):
             operands.append(index)
         elif word == "--":
-            dashdash = True
+            dashdash, sep = True, index
         else:
             short = _short(word, "u")
             cut.append(short)
@@ -1307,7 +1325,7 @@ def _branch_words(rest):
                     cut.append(_short(rest[index], "u"))
                     values.add(len(cut) - 1)
         index += 1
-    return cut, values, operands, remotes
+    return cut, values, operands, remotes, sep
 
 
 def _no_delete(word):
@@ -1324,7 +1342,7 @@ def _branch_targets(rest):
     `-D --no-delete x` still deletes (fix round 3)."""
     # pylint: disable=protected-access
     hit = crew_gitallow._option_hit
-    cut, values, operands, remotes = _branch_words(rest)
+    cut, values, operands, remotes, _sep = _branch_words(rest)
     deleting = 0
     for at, word in enumerate(cut):
         if at not in values and _no_delete(word):
@@ -1338,13 +1356,25 @@ def _branch_targets(rest):
     return [(index, rest[index]) for index in operands]
 
 
-def _push_targets(rest):
+def _negates(word, name):
+    """Whether `word` is `--no-<name>` or a prefix git takes for it."""
+    given = word.split("=", 1)[0]
+    return len(given) > len("--no-") and ("--no-" + name).startswith(given)
+
+
+def _push_targets(rest, raw=False):
     """git push (C10): (targets as (index, refspec target), deleting, pruning).
     `deleting` is whether `--delete`/`-d` stands after `push` with no
-    `--no-delete` after it (git's boolean: the last one holds)."""
+    `--no-delete` after it, `pruning` whether `--prune` or `--mirror` does
+    with no `--no-prune`/`--no-mirror` after it (git's booleans: the last
+    one holds; review 4). A refspec that may expand to a `:ref` (led by
+    `$` ` % in the raw pass, or by a glob) is a target as it stands, so a
+    delete it may add is unseen, never cleared beside a read one (review 4:
+    `push origin :own $SPEC`)."""
     # pylint: disable=protected-access
     hit = crew_gitallow._option_hit
-    positional, deleting, pruning, dashdash, index = [], False, False, False, 0
+    positional, deleting, dashdash, index = [], False, False, 0
+    prune = mirror = False
     while index < len(rest):
         word = rest[index]
         if dashdash or not word.startswith("-"):
@@ -1357,10 +1387,12 @@ def _push_targets(rest):
                 deleting = False  # the last of `--delete`, `--no-delete` holds (review 4)
             else:
                 deleting = deleting or hit(cut, "-d") or hit(cut, "--delete")
-            pruning = pruning or hit(word, "--prune") or hit(word, "--mirror")
+            prune = not _negates(word, "prune") and (prune or hit(word, "--prune"))
+            mirror = not _negates(word, "mirror") and (mirror or hit(word, "--mirror"))
             if _push_takes_value(word, cut):
                 index += 1  # its value is the next word
         index += 1
+    lead = ("*", "?", "[") + (_UNSEEN if raw else ())
     targets = []
     for at in positional[1:]:  # the first positional is the remote
         spec = rest[at]
@@ -1370,28 +1402,31 @@ def _push_targets(rest):
             continue  # the matching refspec pushes, it deletes nothing (fix round 6)
         elif spec.startswith((":", "+:")):
             targets.append((at, spec.partition(":")[2]))
-    return targets, deleting, pruning
+        elif spec.lstrip("+").startswith(lead):
+            targets.append((at, spec))
+    return targets, deleting, prune or mirror
 
 
 def _update_ref_target(rest):
-    """git update-ref (C11): (deleting, (index, ref) or None). git reads its
+    """git update-ref (C11): (deleting, (index, ref) or None, the index of
+    the `--` that ends its options or None). git reads its
     options anywhere before `--`, so `update-ref refs/heads/x -d` deletes;
     `-m` takes the next word as its reason."""
     # pylint: disable=protected-access
-    deleting, ref, dashdash, index = False, None, False, 0
+    deleting, ref, dashdash, index, sep = False, None, False, 0, None
     while index < len(rest):
         word = rest[index]
         if dashdash or not word.startswith("-"):
             ref = ref if ref is not None else (index, word)
         elif word == "--":
-            dashdash = True
+            dashdash, sep = True, index
         else:
             cut = _short(word, "m")
             deleting = deleting or crew_gitallow._option_hit(cut, "-d")
             if cut != word and cut + "m" == word:
                 index += 1  # `-m` last in its bundle: the reason is the next word
         index += 1
-    return deleting, ref
+    return deleting, ref, sep
 
 
 def _expands(word):
@@ -1513,15 +1548,18 @@ def _expanded_selector(rest, sub, raw):
     `rest` of the first word holding `$` ` % that could expand to what
     makes it one (fix round 7): an option (`git branch $FLAGS x`), or for
     push a `:ref` refspec too, so any word (`git push origin $B`); before
-    the first `--` for branch and update-ref, which read only operands
-    after it. None when there is no such word. In either pass a glob that
+    the `--` that ends the options for branch and update-ref, which read
+    only operands after it (review 4: not a `--` taken as a value, as in
+    `git branch --sort -- $FLAGS x`). None when there is no such word. In either pass a glob that
     could match an option (`--[d]elete`, `-?`), or for push a `:ref`, also
     counts (review 4): bash expands it against the files in the cwd, and
     the plain pass cannot tell it from a quoted literal; a glob led by a
     name (`--list 'feat*'`) cannot become an option."""
+    sep = {"branch": lambda: _branch_words(rest)[4],
+           "update-ref": lambda: _update_ref_target(rest)[2]}.get(sub, lambda: None)()
     lead = ("-", "*", "?", "[") + ((":", "+") if sub == "push" else ())
     for index, word in enumerate(rest):
-        if word == "--" and sub != "push":
+        if index == sep:
             return None
         if (raw and _unseen(word)) or (word.startswith(lead) and any(
                 mark in word for mark in ("*", "?", "["))):
@@ -1565,7 +1603,7 @@ def _git_delete(info, start, head):
         deleting = targets is not None
         reading = _branch_delete(targets, where, eff, ctx, repo_unseen, refs=False)
     elif sub == "push":
-        targets, deleting, pruning = _push_targets(rest)
+        targets, deleting, pruning = _push_targets(rest, ctx.raw)
         reading = _branch_delete(targets if deleting or targets else None, where, eff, ctx,
                                  repo_unseen)
         deleting = bool(deleting or targets or pruning)
@@ -1574,7 +1612,7 @@ def _git_delete(info, start, head):
         elif pruning:
             reading = _first_worst([reading, (COULD_NOT_TELL, "push-prune", sub_at)])
     else:
-        deleting, ref = _update_ref_target(rest)
+        deleting, ref, _sep = _update_ref_target(rest)
         if not deleting:
             reading = _CLEAR
         elif repo_unseen:
@@ -1739,20 +1777,28 @@ def _raw_findings(command, shell, ctx):
     as written and joined (fix round 6), and every finding of either kept,
     the joined reading's after the written one's unless the written one
     already holds it: the same verdict, rule and operation from a segment
-    of the same words (fix round 7: keeping only the worse reading dropped
-    `git branch \\<newline>-D x` behind an equal hit elsewhere; review 4:
-    matching on the verdict, rule and operation alone dropped a second
-    branch delete behind the first). The raw pass is quote-blind, so it cannot tell a
-    continuation from a backslash-newline inside single quotes, which the
-    shell keeps: neither reading is trusted alone."""
+    of the same words, each written one holding one joined one (fix round
+    7: keeping only the worse reading dropped `git branch \\<newline>-D x`
+    behind an equal hit elsewhere; review 4: matching on the verdict, rule
+    and operation alone, or on the words without counting, dropped a
+    second branch delete behind the first). The raw pass is quote-blind,
+    so it cannot tell a continuation from a backslash-newline inside single
+    quotes, which the shell keeps: neither reading is trusted alone."""
     pattern, joiner = _CONTINUATION[shell]
     if pattern.search(command) is None:
         return _raw_pass(command, shell, ctx)
     seen, keys = [], []
     found = _raw_pass(command, shell, ctx, seen)
     joined = _raw_pass(pattern.sub(joiner, command), shell, ctx, keys)
-    seen = set(seen)
-    return found + [f for f, key in zip(joined, keys) if key not in seen]
+    # Matched one for one: two equal segments are two deletes (review 4).
+    seen = collections.Counter(seen)
+    out = list(found)
+    for finding, key in zip(joined, keys):
+        if seen[key]:
+            seen[key] -= 1
+        else:
+            out.append(finding)
+    return out
 
 
 def _findings(command, shell, ctx=NO_CONTEXT):

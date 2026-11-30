@@ -48,6 +48,7 @@ OP = crew_oneway.TF_STATE
 BR = crew_oneway.BRANCH
 WT = crew_oneway.WORKTREE
 # pylint: disable=protected-access
+# pylint: disable=too-many-lines  # over 3400 after R-34c review 4; MUTATIONS finds cases in globals()
 
 
 def source():
@@ -2703,52 +2704,90 @@ def case_cnt_assign_git_namespace(mod):
 
 # --- R-34c review 4 ---------------------------------------------------------------------------
 
+def _r4(mod, cnt=(), clear=(), hit=(), ctx=None, rule="branch-target-unseen"):
+    for command in cnt:
+        assert_cnt(mod, command, rule, op=BR, ctx=ctx or own())
+    for command in clear:
+        assert_clear(mod, command, ctx=ctx or own())
+    for command in hit:
+        assert_hit(mod, command, DEL, op=BR, ctx=ctx or own())
+
+
+def _dels(mod, command):
+    result = run(mod, command, ctx=own())
+    assert result["verdict"] == "hit", result
+    return [f for f in result["findings"] if f["rule"] == DEL]
+
+
 def case_cnt_relative_cwd_climbs_out_of_own(mod):
-    """A `..` out of a relative cwd's own leading `..` leaves own `.`:
-    `../home` then `-C ../..` is `../..`, not inside `.`."""
-    kept = mod._PATH
+    """`../home` then `-C ../..` is `../..`, not inside own `.`."""
+    kept, mod._PATH = mod._PATH, posixpath
     try:
-        mod._PATH = posixpath
-        rel = {"cwd": "../home", "own_branches": ["own"], "own_worktrees": ["."]}
-        assert_cnt(mod, "git -C ../.. branch -d own", "branch-own-outside", op=BR, ctx=rel)
-        assert_cnt(mod, "git -C ../../.. branch -d own", "branch-own-outside", op=BR, ctx=rel)
-        assert_cnt(mod, "git -C .. branch -d own", "branch-own-outside", op=BR,
-                   ctx={"cwd": "home", "own_branches": ["own"], "own_worktrees": ["home"]})
-        assert_clear(mod, "git -C .. branch -d own",
-                     ctx={"cwd": "home/sub", "own_branches": ["own"], "own_worktrees": ["home"]})
-        assert_clear(mod, "git -C ../x branch -d own",
-                     ctx={"cwd": "../home", "own_branches": ["own"], "own_worktrees": [".."]})
+        rel, out = {"cwd": "../home", "own_branches": ["own"], "own_worktrees": ["."]}, "branch-own-outside"
+        _r4(mod, cnt=("git -C ../.. branch -d own", "git -C ../../.. branch -d own"), ctx=rel, rule=out)
+        _r4(mod, cnt=("git -C .. branch -d own",), ctx=dict(rel, cwd="home", own_worktrees=["home"]),
+            rule=out)
+        _r4(mod, clear=("git -C .. branch -d own",),
+            ctx=dict(rel, cwd="home/sub", own_worktrees=["home"]))
+        _r4(mod, clear=("git -C ../x branch -d own",), ctx=dict(rel, own_worktrees=[".."]))
     finally:
         mod._PATH = kept
 
 
 def case_block_continued_second_branch_delete(mod):
-    """A continuation's joined reading keeps a second branch delete beside
-    an equal first one: the segments' words tell them apart."""
-    result = run(mod, "git branch -D first; git branch \\\n-D second", ctx=own())
-    assert result["verdict"] == "hit", result
-    assert rules(result).count(DEL) == 2, result
+    assert len(_dels(mod, "git branch -D first; git branch \\\n-D second")) == 2
+
+
+def case_block_continued_equal_branch_deletes(mod):
+    assert len(_dels(mod, "git branch -D feature-x; git branch \\\n-D feature-x")) == 2
+
+
+def case_block_continued_delete_named_by_its_segment(mod):
+    """The joined `-D a b`, which the written reading never read, is kept."""
+    assert [f for f in _dels(mod, "git branch -D a\\\nb; git branch -D feature-x")
+            if f["command"] == 0]
 
 
 def case_allow_push_no_delete_cancels(mod):
-    assert_clear(mod, "git push --delete --no-delete origin feature-x", ctx=own())
-    assert_clear(mod, "git push -d --no-del origin feature-x", ctx=own())
-    assert_hit(mod, "git push --no-delete --delete origin feature-x", DEL, op=BR, ctx=own())
+    _r4(mod, clear=("git push --delete --no-delete origin feature-x",
+                    "git push -d --no-del origin feature-x"),
+        hit=("git push --no-delete --delete origin feature-x",))
+
+
+def case_allow_push_prune_cancelled(mod):
+    _r4(mod, clear=("git push --prune --no-prune origin worktree-R-34",
+                    "git push --mirror --no-mirror origin worktree-R-34"))
+    _r4(mod, cnt=("git push --no-prune --prune origin worktree-R-34",), rule="push-prune")
 
 
 def case_cnt_branch_globbed_option(mod):
     """A glob that bash could expand to a delete option is unread."""
-    assert_cnt(mod, "git branch --[d]elete feature-x", "branch-target-unseen", op=BR, ctx=own())
-    assert_cnt(mod, "git branch -? feature-x", "branch-target-unseen", op=BR, ctx=own())
-    assert_cnt(mod, "git push origin --[n]o-verify x", "branch-target-unseen", op=BR, ctx=own())
-    assert_cnt(mod, "git update-ref -[x] refs/heads/feature-x", "branch-target-unseen", op=BR,
-               ctx=own())
+    _r4(mod, cnt=("git branch --[d]elete feature-x", "git branch -? feature-x",
+                  "git push origin --[n]o-verify x", "git update-ref -[x] refs/heads/feature-x"))
 
 
 def case_allow_branch_glob_led_by_a_name(mod):
-    """A glob led by a name cannot become an option: `--list 'feat*'`."""
-    assert_clear(mod, "git branch --list 'feat*'", ctx=own())
-    assert_clear(mod, "git branch --list feat*", ctx=own())
+    _r4(mod, clear=("git branch --list 'feat*'", "git branch --list feat*"))
+
+
+def case_cnt_word_inside_a_quoted_space(mod):
+    """`-r` in `--format "a -r b"` and `--` in `-o "a -- b"` are misread too."""
+    _r4(mod, cnt=('git branch -D --format "a -r b" feature-x > out',
+                  'git push -o "a -- b" --delete origin feature-x > out',
+                  'git update-ref -m "a -- b" -d refs/heads/feature-x > out'),
+        hit=('git branch -D --format "a -r b" feature-x',))
+
+
+def case_cnt_push_expanded_refspec_beside_own_delete(mod):
+    _r4(mod, cnt=("git push origin :worktree-R-34 $SPEC", "git push origin :worktree-R-34 +$SPEC"),
+        clear=("git push origin :worktree-R-34 main",))
+
+
+def case_cnt_branch_expansion_after_a_value_dashdash(mod):
+    """`--sort --` takes `--` as its value: options still follow."""
+    _r4(mod, cnt=("git branch --sort -- $FLAGS feature-x",
+                  "git update-ref -m -- $FLAGS refs/heads/feature-x"),
+        clear=("git branch --list -- $PATTERN",))
 
 
 MUTATIONS = (
@@ -3099,8 +3138,8 @@ MUTATIONS = (
                                                          "case_cnt_push_mirror")),
     # fix round 6: --mirror alone, which the row above cannot tell from --prune.
     ("C-mirror --mirror not read as pruning",
-     '            pruning = pruning or hit(word, "--prune") or hit(word, "--mirror")\n',
-     '            pruning = pruning or hit(word, "--prune")\n', ("case_cnt_push_mirror",)),
+     '            mirror = not _negates(word, "mirror") and (mirror or hit(word, "--mirror"))\n',
+     "            mirror = False\n", ("case_cnt_push_mirror",)),
     ("C-ns the --namespace repo check dropped",
      '    if any(word.split("=", 1)[0] == "--namespace" for word in globals_):\n'
      "        return True\n", "", ("case_cnt_namespace",)),
@@ -3190,8 +3229,7 @@ MUTATIONS = (
      ("case_cnt_quoted_global",)),
     ("C-faithful every raw word read as the shell reads it",
      "    body = token.strip(\"()\")\n", "    return True\n",
-     ("case_cnt_worktree_split_quoted_path", "case_cnt_quoted_global",
-      "case_cnt_branch_quoted_option")),
+     ("case_cnt_quoted_global", "case_cnt_branch_quoted_option")),
     ("C-empty-word a dropped quoted empty word not recorded",
      "            elif not _bare(token):\n                quoted.append(len(out))\n", "",
      ("case_cnt_push_dropped_empty_value",)),
@@ -3262,7 +3300,7 @@ MUTATIONS = (
      ("case_cnt_misread_worktree_path",)),
     # R-34c fix round 7.
     ("C-continuation-tie only the worse continuation reading kept",
-     "    return found + [f for f, key in zip(joined, keys) if key not in seen]\n",
+     "    out = list(found)\n",
      "    return joined if _RANK[_overall(joined)] > _RANK[_overall(found)] else found\n",
      ("case_block_continued_branch_behind_hit",)),
     ("C-tags-expand an expanded refs/tags/ target skipped as a tag",
@@ -3273,8 +3311,7 @@ MUTATIONS = (
      "        elif ref is None or _unseen(ref[1]):", ("case_cnt_update_ref_glob",)),
     ("C-selector an expanded word in a no-delete command trusted",
      '    if not deleting and sub != "worktree":\n', "    if False:\n",
-     ("case_cnt_branch_expanded_flags", "case_cnt_push_expanded_refspec",
-      "case_cnt_branch_globbed_option")),
+     ("case_cnt_branch_expanded_flags", "case_cnt_branch_globbed_option")),
     ("C-selector-plain a plain-pass literal read as an expansion",
      "        if (raw and _unseen(word)) or", "        if _unseen(word) or",
      ("case_allow_branch_format_literal_percent",)),
@@ -3296,7 +3333,7 @@ MUTATIONS = (
     ("C-continuation-key a joined finding matched without its segment",
      '                keys.append((verdict, rule, operation, tuple(segment["words"])))\n',
      "                keys.append((verdict, rule, operation))\n",
-     ("case_block_continued_second_branch_delete",)),
+     ("case_block_continued_delete_named_by_its_segment",)),
     ("C-push-no-delete push's --no-delete ignored",
      "                deleting = False  # the last of", "                pass  # the last of",
      ("case_allow_push_no_delete_cancels",)),
@@ -3306,6 +3343,25 @@ MUTATIONS = (
     ("C-selector-lead a glob led by a name read as an option",
      "(word.startswith(lead) and any(", "(any(",
      ("case_allow_branch_glob_led_by_a_name",)),
+    ("C-quote-span a word inside a quoted space trusted",
+     "                if span is not None or not _faithful(token, escape):\n",
+     "                if not _faithful(token, escape):\n",
+     ("case_cnt_word_inside_a_quoted_space",)),
+    ("C-push-expanded an expanded refspec beside a delete trusted",
+     '        elif spec.lstrip("+").startswith(lead):\n            targets.append((at, spec))\n',
+     "", ("case_cnt_push_expanded_refspec_beside_own_delete",)),
+    ("C-selector-sep a `--` taken as a value read as the end of the options",
+     "        if index == sep:\n", '        if word == "--" and sub != "push":\n',
+     ("case_cnt_branch_expansion_after_a_value_dashdash",)),
+    ("C-continuation-count equal segments matched as one",
+     "        if seen[key]:\n            seen[key] -= 1\n", "        if seen[key]:\n            pass\n",
+     ("case_block_continued_equal_branch_deletes",)),
+    ("C-no-prune --no-prune ignored",
+     '            prune = not _negates(word, "prune") and (prune or hit(word, "--prune"))\n',
+     '            prune = prune or hit(word, "--prune")\n', ("case_allow_push_prune_cancelled",)),
+    ("C-no-mirror --no-mirror ignored",
+     '            mirror = not _negates(word, "mirror") and (mirror or hit(word, "--mirror"))\n',
+     '            mirror = mirror or hit(word, "--mirror")\n', ("case_allow_push_prune_cancelled",)),
 )
 
 
