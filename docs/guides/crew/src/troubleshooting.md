@@ -1399,7 +1399,7 @@ runs but the visual rule never passes.
   told, not a pass)`.** At `Stop` a could-not-tell answer no longer loops. The completion audit still
   runs, because it needs no Git Bash on Windows, and a real block from it still blocks. verify-gate's
   checks and context-watch are reported as not run. A fresh Stop is blocked at most 2 times per session
-  and project, with "Stop block 1 of 2" and then "2 of 2" in the message. After that the Stop is let
+  and project, and the message counts the block (first, then second). After that the Stop is let
   through with the UNKNOWN notice. Past that point verify-gate's checks AND context-watch's handoff
   request are skipped on each fresh Stop, until a Stop where Git Bash answers resets the count. A
   continuation turn is let through at once, but only when the payload holds one of verify-gate's own two
