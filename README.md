@@ -240,7 +240,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- BEGIN CHANGELOG.md -->
 
 - **crew 1.3.210**: The `balanced` guard profile and the `tiered` value for dev and QA deploys. `crew` 1.3.210 adds an opt-in guard profile, `balanced`: `standard` with `terraformApply` and `deployWorkflow` at a new value, `tiered`, between `block` and `ask`, so a workflow dispatch to a target the machine tier map lists as dev or qa runs unattended and is logged, while anything unknown never runs unattended.
-- **crew 1.3.200**: `CONFIG.md` becomes a generated key index (R-C4). `crew` 1.3.200 turns `plugin/crew/CONFIG.md` into a short generated index with one line per key, so it stays well under its 600-line cap as key families are added; the full reference moves to `plugin/crew/docs/configuration/reference.md`.
+- **crew 1.3.206**: Promote-gate no longer refuses variable lines that cannot send a dispatch. `crew` 1.3.206 stops the promote gate refusing ordinary command lines that hold a variable or a substitution as "could not tell whether this deploys", while disguised dispatches stay refused.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

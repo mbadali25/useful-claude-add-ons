@@ -18,6 +18,10 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 1.3.205: re-bump only - interim number on the promote-dispatch branch (PR #817, commit 4992de2ee, pushed, never on main) before the fix-verification review found two more ways past it; the change is recorded under crew 1.3.206
+- crew 1.3.204: re-bump only - interim number on the promote-dispatch branch (PR #817, commit dbd1c6f06, pushed, never on main) before an independent review found two ways past it; the change is recorded under crew 1.3.206
+- crew 1.3.203: re-bump only - first form of the promote-dispatch change (PR #817, commit 2e156861c, pushed, never on main), which let a dispatch assembled from variables run; the owner chose to narrow it first, and the change is recorded under crew 1.3.205
+- crew 1.3.202: re-bump only - interim number on the promote-dispatch branch (PR #817, commit 64376788e, pushed, never on main) before CI found the opt-in inventory's mutation count stale and the regenerated file changed plugin/crew again; the change is recorded under crew 1.3.205
 - crew 1.3.189: re-bump only - interim number on the tier-map branch (PR #805, commit db7f549bd, pushed, never on main) before CI found `test_crew_protected.py::test_coverage` red (R-32's comparator protects `tiers`, which R-05 makes a config leaf) and the `tiers` row changed plugin/crew again; the change is recorded under crew 1.3.190
 - crew 1.3.186: re-bump only - interim number on the crew-paths branch (PR #803, commit 394002c5f, pushed, never on main) before an ALLOWED row for crew_paths.py in test_worktree_config.py changed plugin/crew again; the change is recorded under crew 1.3.187
 - crew 1.3.185 (R-04): re-bump only - interim number on the crew-paths branch (PR #803, commits f694b76ab and 169ac8467, pushed, never on main) before PR #802 landed 1.3.185 for R-33; the R-04 change is recorded under crew 1.3.187
@@ -157,6 +161,13 @@ read entries under any `## [` heading.
 - **Summary.** `crew` 1.3.210 adds an opt-in guard profile, `balanced`: `standard` with `terraformApply` and `deployWorkflow` at a new value, `tiered`, between `block` and `ask`, so a workflow dispatch to a target the machine tier map lists as dev or qa runs unattended and is logged, while anything unknown never runs unattended.
 - **What.** Under `tiered` the machine file's `tiers` (`crew_tiers.resolve`) decides: a dispatch whose every target is dev or qa is allowed and logged to `.crew/guard.log` as `tier:<tier>:<target>;account:unchecked`; prod, unlisted, conflicting, unreadable and no-root targets ask (deny unattended). A terraform apply under `tiered` always asks and logs the tier it read. The repo's `environments.nonProd` and `prodUnattended` allow nothing on this path. Inert by default: nothing ships `balanced`, it is in force only when both layers say it, and every move to it is a widening the owner confirms. Configuration reference, guide and rationale updated.
 - **Tests.** `test_guard_balanced.py`: must-allow rows A1-A5, must-block rows B1-B20 (including key target shapes, a workflow name holding `@`, terraform never reading the repo environment, and the allow row reaching `guard.log`), plus in-file sabotage mutations that each turn a row red.
+
+### Fixed — crew 1.3.206: promote-gate no longer refuses variable lines that cannot send a dispatch
+
+- **Summary.** `crew` 1.3.206 stops the promote gate refusing ordinary command lines that hold a variable or a substitution as "could not tell whether this deploys", while disguised dispatches stay refused.
+- **What.** `_promote_dispatch.py` walks the line with the dispatch reader's own trigger and drops only: a lone assignment; a variable command word with a flag gh's dispatch commands lack, or one script file as its only argument; a script file under a variable directory; a `gh api` GET of a variable path with a literal start. It never refuses a line the reader allowed before.
+- **Newly not refused.** A wrapper held in a variable (`$S -n $CMD`), a variable holding gh up to a flag that takes the next word as its value, and an unquoted variable in a `gh api` read path that splits into flags.
+- **Tests.** Must-allow, must-block, a pinned known limit and an id-workflow case in `test_promote_gate_dispatch.py` (bash and PowerShell), with twenty mutations in `promote_tree_mutations.py`.
 
 ### Changed — crew 1.3.200: `CONFIG.md` becomes a generated key index (R-C4)
 
