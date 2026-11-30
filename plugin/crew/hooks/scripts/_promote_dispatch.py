@@ -335,12 +335,13 @@ def decide(command, shell="bash"):
 # - a command word made at run time with a flag neither `gh workflow run` nor
 #   `gh api` has (`$PHP -l f.php`), or one script file as its only argument
 #   (`$PY tool.py`);
-# - a literal program under a run-time directory (`"$S/run.sh"`);
+# - a script file under a run-time directory (`"$S/run.sh"`);
 # - a `gh api` GET of a variable path: a literal start, no field, body or
 #   non-GET method, and no second variable word that could add one.
 #
-# Neither command-word shape applies when an argument spells part of a
-# dispatch (`_names_a_dispatch`).
+# No command-word shape applies when an argument spells part of a dispatch or
+# is a code-string flag such as `-c` (`_names_a_dispatch`), or when the line
+# says `workflow` or `dispatches` or feeds stdin with `<<`.
 #
 # NOT SEEN (README "Known limit"): a wrapper held in a variable (`$S -n
 # $CMD`), a variable holding gh up to a flag that takes the next word as its
@@ -391,15 +392,17 @@ def _shape(word):
     return shaped if _HOLE in shaped and not word.raw.startswith("@") else _HOLE
 
 
-def _names_a_dispatch(args):
+def _names_a_dispatch(args, shell):
     """True when an argument of a run-time command word is part of how a
-    dispatch is spelled."""
+    dispatch is spelled, or could make the word a shell running a string."""
     positionals = crew_dispatch._gh_words(args)[0]  # pylint: disable=protected-access
     if positionals and positionals[0] in ("run", "api", "workflow"):
         return True
-    if any(flag.lower() in ("-c", "-lc", "-command") and not
-           value.replace(_HOLE, "") for flag, value in zip(args, args[1:])):
-        return True  # `$SHELL -c "$CMD"`: a whole script held in a variable
+    # `$SHELL -c ...`, `"$D/rbash" -lc ...`, `& $ps -Command ...`.
+    code = re.compile(r"-[A-Za-z]*c[A-Za-z]*|-(com|enc)\w*",
+                      re.IGNORECASE if shell == "powershell" else 0)
+    if any(code.fullmatch(arg) for arg in args):
+        return True
     for arg in args:
         low = arg.lower()
         if re.search(r"\bworkflow\b|dispatches|environment=|inputs\[", low) \
@@ -434,14 +437,17 @@ def _gh_rejects(args):
     return False
 
 
-def _cannot_dispatch(argv):
+def _cannot_dispatch(argv, top, shell):
     """True when a command whose first word is made at run time cannot send a
     dispatch, by one of the shapes above."""
     words = [_shape(w) for w in argv]
     if all(_ASSIGNMENT.match(w) for w in words):
         return True
     args = words[1:]
-    if _names_a_dispatch(args):
+    flat = re.sub(r"[\"'\\`^]", "", top)
+    if re.search(r"\bworkflow\b|dispatches|<<", flat, re.IGNORECASE):
+        return False  # the line says it, or feeds a program its input
+    if _names_a_dispatch(args, shell):
         return False
     # `& $x\run.exe` in PowerShell keeps the command word as written.
     path = _PS_VARIABLE.sub(_HOLE, words[0]).replace("\\", "/")
@@ -450,8 +456,9 @@ def _cannot_dispatch(argv):
     if _HOLE in directory and base and _HOLE not in base:
         if named in _NOT_A_PROGRAM:
             return False  # `$D/env -S "$CMD"`: it runs what follows
-        if "=" not in base and " " not in base:
-            return True
+        if base.lower().endswith(_SCRIPT_ENDS) and "=" not in base \
+                and " " not in base:
+            return True  # as `./run.sh` is: a script crew does not read
     return _gh_rejects(args) or (
         len(args) == 1 and args[0] != _HOLE and not args[0].startswith("-")
         and args[0].lower().endswith(_SCRIPT_ENDS))
@@ -479,6 +486,8 @@ def _read_only_api(argv):
         shaped = _shape(value)
         if shaped and not shaped.replace(_HOLE, ""):
             return False  # a whole variable: it may split into more flags
+        if _HOLE in shaped and "{" in shaped and "," in shaped:
+            return False  # bash expands `{.x,-XPOST}` into two words
         if name in ("-X", "--method") and shaped.upper() not in ("GET", "HEAD"):
             return False
     return True
@@ -490,7 +499,9 @@ class _Narrow(crew_dispatch._DispatchTool):  # pylint: disable=protected-access
     @staticmethod
     def hole(argv, top, shell="bash"):
         found = crew_dispatch._DispatchTool.hole(argv, top, shell)  # pylint: disable=protected-access
-        return None if found is None or _cannot_dispatch(argv) else found
+        if found is None or _cannot_dispatch(argv, top, shell):
+            return None
+        return found
 
     def direct(self, argv, fed, depth):
         found = super().direct(argv, fed, depth)
