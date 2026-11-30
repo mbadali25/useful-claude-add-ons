@@ -37,3 +37,24 @@ branches; a manual dispatch was refused with HTTP 403. The rounds ran with `--al
 
 Found while fixing (not raised by the reviewer): `validate-prompts.py` read the marker `crew:owner-rules` as
 a crew command reference, so the markers were renamed `crew-owner-rules:` and this repo's block re-applied.
+
+## Round 2 - Codex (gpt-6.2-sol)
+
+- Reviewed sha: `fe44aa94893d593f4cdae5b2b83420d983ee6ef8` (bundle `345463fead27`)
+- Verdict: FINDINGS - 0 BLOCK, 7 FIX, 2 NIT (round 2 of 3)
+- Jira comment: none (no ticket)
+
+| # | Finding (model) | Severity | Disposition |
+|---|---|---|---|
+| 1 | A marker pair inside a fenced Markdown example is taken as the installed block (gpt-6.2-sol) | FIX | Fixed: markers count only outside ``` / ~~~ fences (`unfenced`). `test_markers_inside_a_fence_are_example_text`, `test_near_miss_inside_a_fence_is_not_unknown` |
+| 2 | Appending to a file that ends in an unclosed fence puts the rules inside the code block (gpt-6.2-sol) | FIX | Fixed: that is `unknown`. `test_append_into_an_unclosed_fence_is_unknown` (2 cases) |
+| 3 | A near-match README header (`generated-example`) is enough to overwrite a hand-written README (gpt-6.2-sol) | FIX | Fixed: line 1 must match `README_RE`, the exact generated header. `test_readme_near_miss_header_is_hand_written` |
+| 4 | An editor save between the final re-read and `os.replace` is lost (gpt-6.2-sol) | FIX | Declined as an accepted residual, now stated in the module docstring: closing it needs a lock every editor honours, and no portable API offers one. The re-read narrows the window to one atomic call |
+| 5 | A directory-creation error escapes as a traceback and hides the CLAUDE.md write (gpt-6.2-sol) | FIX | Fixed: `makedirs` is inside the guarded write; the failure is `unknown` and rolls back. `test_directory_creation_failure_is_unknown_and_rolled_back` |
+| 6 | Docs promise exit 4 leaves both files untouched, but a second-write failure left CLAUDE.md changed (gpt-6.2-sol) | FIX | Fixed in code, not wording: a failed write rolls back the run's earlier writes (`rolled back: <path>`; a failed rollback is named). `test_failed_second_write_rolls_back_the_first` (created and existing file) |
+| 7 | `upgrade.md` has no branch for a staged (`MM`) file (gpt-6.2-sol) | FIX | Fixed: tracked files use `git diff HEAD -- <path>` (staged and unstaged together), untracked ones show the file |
+| 8 | The U+2028 test held a character a viewer showed as `?` and could pass with `splitlines()` (gpt-6.2-sol) | NIT | Fixed: spelled `chr(0x2028)`, plus a direct `split_lines` assertion. Sabotage: `splitlines(keepends=True)` turns it red |
+| 9 | No ticket spec or plan was supplied, so acceptance criteria could not be checked (gpt-6.2-sol) | NIT | Accepted as stated: the work came as an owner brief with no ticket; the brief's five rules are asserted in `test_block_states_the_five_owner_rules` |
+
+Sabotage run after these fixes (each reverted): `splitlines` -> 1 red; fence tracking off -> 4 red; rollback
+removed -> 3 red; README prefix check -> 1 red.

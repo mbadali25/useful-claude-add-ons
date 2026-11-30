@@ -460,7 +460,7 @@ L-0904 (2026-10-24): priced 360s from 'seconds' 10. win-repo-2 measured 360s on 
 
 ## crew-owner-rules
 
-crew 1.3.211 (Codex review round 1 asked for it): `crew_owner_rules.py` is what `/crew:upgrade` runs, and no other rule's paths named it or its suite. `test_crew_owner_rules.py` covers idempotence on bytes, text outside the markers, CRLF and BOM, strict and near-miss markers, UNKNOWN writing nothing, a change made while it runs, a failed replace, a symlink, a FIFO and file modes (the last two POSIX only). `CLAUDE.md` and `docs/tickets/reviews/README.md` are paths because `check` holds this repo's copies to the shipped text, so an edit inside the block or to the generated README fails here. 2.9s wall (34 passed, 2 skipped) on Windows, 2026-11-30. reach: local - every case builds a throwaway tree under tmp_path; `check` only reads.
+crew 1.3.211 (Codex review round 1 asked for it): `crew_owner_rules.py` is what `/crew:upgrade` runs, and no other rule's paths named it or its suite. `test_crew_owner_rules.py` covers idempotence on bytes, text outside the markers, CRLF and BOM, strict and near-miss markers, fenced examples and unclosed fences, UNKNOWN writing nothing, a change made while it runs, rollback after a failed replace or directory creation, a symlink, a FIFO and file modes (the last two POSIX only). `CLAUDE.md` and `docs/tickets/reviews/README.md` are paths because `check` holds this repo's copies to the shipped text, so an edit inside the block or to the generated README fails here. 2.2s wall (41 passed, 2 skipped) on Windows, 2026-11-30. reach: local - every case builds a throwaway tree under tmp_path; `check` only reads.
 
 ## crew-gitignore
 

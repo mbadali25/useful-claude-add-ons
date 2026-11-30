@@ -184,10 +184,50 @@ def test_near_miss_marker_is_unknown(line):
 
 
 def test_unicode_line_separator_is_not_a_line_break():
-    """Codex r1: U+2028 inside a line is text, so a quoted end marker after it is not a marker."""
-    before = "Prose " + owr.END + " quoted.\n"
+    """Codex r1/r2: U+2028 inside a line is text, so a quoted end marker after it
+    is not a marker. Spelled with chr() so no editor or diff viewer can turn it
+    into a plain character; str.splitlines here makes this test raise Unknown."""
+    sep = chr(0x2028)
+    assert sep in owr.split_lines("a" + sep + "b\n")[0]
+    before = "Prose" + sep + owr.END + " quoted.\n"
     after = owr.apply_block(before)
     assert after.startswith(before)
+
+
+FENCED_EXAMPLE = ("# Repo\n\n```markdown\n" + owr.BEGIN + " v1 -->\nexample text\n" + owr.END
+                  + "\n```\n")
+
+
+def test_markers_inside_a_fence_are_example_text():
+    """Codex r2: a quoted example block is never the installed block."""
+    after = owr.apply_block(FENCED_EXAMPLE)
+    assert after.startswith(FENCED_EXAMPLE)
+    assert after[len(FENCED_EXAMPLE):] == "\n" + owr.render_block("\n")
+    assert owr.apply_block(after) == after
+
+
+def test_near_miss_inside_a_fence_is_not_unknown():
+    text = "~~~\n<!-- crew-owner-rules:beginning -->\n~~~\n"
+    assert owr.apply_block(text).startswith(text)
+
+
+@pytest.mark.parametrize("text", ["# Repo\n```\nopen fence\n", "# Repo\n````\n```\nstill open\n"])
+def test_append_into_an_unclosed_fence_is_unknown(text):
+    """Codex r2: the block must not land inside a code block."""
+    with pytest.raises(owr.Unknown) as err:
+        owr.apply_block(text)
+    assert "unclosed code fence" in str(err.value)
+
+
+def test_readme_near_miss_header_is_hand_written(tmp_path):
+    """Codex r2: `generated-example` is not the generated header."""
+    path = tmp_path / owr.README_REL
+    path.parent.mkdir(parents=True)
+    mine = "<!-- crew-owner-rules:generated-example -->\nmine\n"
+    path.write_text(mine, encoding="utf-8")
+    problems, _ = owr.run(str(tmp_path))
+    assert path.read_text(encoding="utf-8") == mine
+    assert "hand-written, left alone: " + owr.README_REL in problems
 
 
 def test_unreadable_readme_is_unknown_not_missing(tmp_path):
@@ -225,8 +265,13 @@ def test_file_changed_after_read_is_not_overwritten(tmp_path, monkeypatch):
     assert any("changed while this ran" in p for p in problems)
 
 
-def test_failed_replace_cleans_up_and_reports_what_was_written(tmp_path, monkeypatch):
-    """Codex r1: the second replace failing leaves no temp file and still lists CLAUDE.md."""
+@pytest.mark.parametrize("existing", [None, b"# Repo\r\n\r\nMine.\r\n"])
+def test_failed_second_write_rolls_back_the_first(tmp_path, monkeypatch, existing):
+    """Codex r1/r2: the README replace failing leaves no temp file, and CLAUDE.md
+    is put back exactly (removed when this run created it), so exit 4 means
+    nothing changed."""
+    if existing is not None:
+        _claude(tmp_path).write_bytes(existing)
     real = os.replace
     calls = []
 
@@ -238,12 +283,32 @@ def test_failed_replace_cleans_up_and_reports_what_was_written(tmp_path, monkeyp
 
     monkeypatch.setattr(owr.os, "replace", flaky)
     problems, written = owr.run(str(tmp_path))
-    assert written == ["CLAUDE.md"]
+    assert written == []
     assert any(p.startswith("unknown: " + owr.README_REL) for p in problems)
+    assert "rolled back: CLAUDE.md" in problems
     leftovers = [n for n in os.listdir(tmp_path / "docs" / "tickets" / "reviews")
                  if n.endswith(".tmp")]
     assert leftovers == []
-    assert owr.main(["check", "--root", str(tmp_path)]) == owr.EXIT_DRIFT
+    if existing is None:
+        assert not _claude(tmp_path).exists()
+    else:
+        assert _claude(tmp_path).read_bytes() == existing
+
+
+def test_directory_creation_failure_is_unknown_and_rolled_back(tmp_path, monkeypatch, capsys):
+    """Codex r2: a makedirs error is reported, never a traceback."""
+    real = os.makedirs
+
+    def refuse(path, *args, **kwargs):
+        if os.path.basename(os.path.normpath(path)) == "reviews":
+            raise PermissionError("denied")
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(owr.os, "makedirs", refuse)
+    assert owr.main(["apply", "--root", str(tmp_path)]) == owr.EXIT_UNKNOWN
+    out = capsys.readouterr().out
+    assert "unknown: " + owr.README_REL in out and "rolled back: CLAUDE.md" in out
+    assert not _claude(tmp_path).exists()
 
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX permission bits")
@@ -297,7 +362,8 @@ def test_crlf_checkout_of_the_readme_is_current(tmp_path):
 def test_stale_generated_readme_is_refreshed(tmp_path):
     path = tmp_path / owr.README_REL
     path.parent.mkdir(parents=True)
-    path.write_text(f"<!-- {owr.README_MARKER} v0 -->\nold\n", encoding="utf-8")
+    path.write_text(f"<!-- {owr.README_MARKER} v0 - written by /crew:upgrade (old) -->\nold\n",
+                    encoding="utf-8")
     _, written = owr.run(str(tmp_path))
     assert owr.README_REL in written
     assert path.read_text(encoding="utf-8") == owr.render_readme()

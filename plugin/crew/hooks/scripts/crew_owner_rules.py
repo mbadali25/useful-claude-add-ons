@@ -13,23 +13,30 @@ Two outputs, both forward fixes every repo that upgrades receives:
    are kept, and an existing file keeps its permission bits. A missing
    `CLAUDE.md` is created holding the block alone.
 2. `docs/tickets/reviews/README.md`, the format rule 5's committed review
-   evidence uses. Written when absent, refreshed while its FIRST LINE starts
-   with `<!-- crew-owner-rules:generated`, and NEVER overwritten when
+   evidence uses. Written when absent, refreshed while its FIRST LINE matches
+   README_RE (the exact generated header), and NEVER overwritten when
    hand-written: that is reported and is not drift.
 
 Markers. Lines are split on `\n` only (a Unicode line separator inside a line
-is text, not a boundary). A marker is a whole line: BEGIN_RE or exactly END.
-Any other line starting with `<!-- crew-owner-rules:` (a misspelt or truncated
-marker), two BEGINs, two ENDs, one without the other, or END above BEGIN is
-UNKNOWN.
+is text, not a boundary). A marker is a whole line OUTSIDE a fenced code
+block (``` or ~~~, CommonMark rules): BEGIN_RE or exactly END. Any other such
+line starting with `<!-- crew-owner-rules:` (a misspelt or truncated marker),
+two BEGINs, two ENDs, one without the other, or END above BEGIN is UNKNOWN.
+Markers quoted inside a fence are example text and are never touched. A file
+that ends inside an unclosed fence is UNKNOWN too: an appended block would
+render as code.
 
-UNKNOWN (exit 4) writes NOTHING, in either file: every output is computed
-before the first write. So is a target that is not a regular file (a
-directory, a FIFO, a device) or is a symlink (replacing it would cut the
-link), or one that cannot be read or decoded as UTF-8. Right before each
-replace the file is read again; if it changed since it was read (another
-editor saved it), that file is left alone and reported UNKNOWN. A failed write
-removes its temp file and still reports what was written before it.
+UNKNOWN (exit 4) writes nothing, in either file. Every output is planned
+before the first write, so a problem found while planning stops everything:
+a target that is not a regular file (a directory, a FIFO, a device) or is a
+symlink (replacing it would cut the link), or one that cannot be read or
+decoded as UTF-8. Right before each replace the file is read again; if it
+changed since it was planned (another editor saved it) the run stops. If a
+later write fails, every earlier write of the run is rolled back to its
+original bytes (a file the run created is removed); a rollback that itself
+fails is reported by path. Accepted residual: an editor save landing between
+that last re-read and the atomic `os.replace` is lost; closing it needs a
+lock every editor honours, which no portable API offers.
 
 Why not `.claude/rules/`: a rules file with no `paths:` loads in every
 session, so it would put the same rules in context twice beside CLAUDE.md,
@@ -55,6 +62,8 @@ END = PREFIX + "end -->"
 BEGIN_RE = re.compile(r"^<!-- crew-owner-rules:begin(?: [^\n]*)? -->[ \t]*$")
 README_REL = "docs/tickets/reviews/README.md"
 README_MARKER = "crew-owner-rules:generated"
+README_RE = re.compile(r"^<!-- crew-owner-rules:generated v\d+ - written by /crew:upgrade ")
+FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 CLI_APPROVAL_KEY = "scope.allowCliApproval"
 RUN_APPROVAL_KEY = "approvals.run.classes"
 EXIT_DRIFT, EXIT_UNKNOWN = 1, 4
@@ -143,11 +152,31 @@ def _bare(line):
     return line.rstrip("\n").rstrip("\r")
 
 
-def block_span(lines):
-    """(begin, end) indexes into `lines`, or None when there is no block."""
-    begins, ends = [], []
+def unfenced(lines):
+    """[(index, bare_line)] for every line outside a fenced code block, and
+    whether the text ends inside an unclosed fence. A fence opens on 3+
+    backticks or tildes (up to 3 spaces of indent) and closes on a line of
+    the same character, at least as long, with nothing after it."""
+    out, fence = [], None
     for i, line in enumerate(lines):
         bare = _bare(line)
+        match = FENCE_RE.match(bare)
+        if fence is None:
+            if match and not (match.group(1)[0] == "`" and "`" in match.group(2)):
+                fence = match.group(1)
+                continue
+            out.append((i, bare))
+        elif (match and match.group(1)[0] == fence[0] and len(match.group(1)) >= len(fence)
+              and not match.group(2).strip()):
+            fence = None
+    return out, fence is not None
+
+
+def block_span(lines):
+    """(begin, end) indexes into `lines`, or None when there is no block.
+    Lines inside a fenced code block are never markers."""
+    begins, ends = [], []
+    for i, bare in unfenced(lines)[0]:
         if not bare.startswith(PREFIX):
             continue
         if BEGIN_RE.match(bare):
@@ -176,6 +205,9 @@ def apply_block(text):
     lines = split_lines(text)
     span = block_span(lines)
     if span is None:
+        if unfenced(lines)[1]:
+            raise Unknown("CLAUDE.md ends inside an unclosed code fence, so an appended block "
+                          "would render as code; close the fence by hand")
         sep = "" if text.endswith("\n") else newline
         return text + sep + newline + block
     begin, end = span
@@ -240,7 +272,7 @@ def _plan_readme(root):
     text = text.replace("\r\n", "\n")
     if text == want:
         return None, None, raw
-    if not text.startswith("<!-- " + README_MARKER):
+    if not README_RE.match(text):
         return "hand-written", None, raw
     return "stale", want.encode("utf-8"), raw
 
@@ -252,9 +284,9 @@ def _write(path, rel, payload, original):
     the temp file on any failure."""
     if _read_raw(path, rel) != original:
         raise Unknown(f"{rel} changed while this ran; nothing was written to it, run again")
-    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     tmp = f"{path}.{os.getpid()}.tmp"
     try:
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         with open(tmp, "wb") as handle:
             handle.write(payload)
         if original is not None:
@@ -270,8 +302,9 @@ def _write(path, rel, payload, original):
 
 def run(root, check=False):
     """(problems, written). `hand-written, left alone` is reported, never
-    drift; an `unknown:` problem means nothing was written by this call
-    beyond what `written` lists."""
+    drift. With an `unknown:` problem `written` is empty: a write that fails
+    rolls back the run's earlier writes, and a rollback that fails is its own
+    `unknown: <path> - rollback failed` line."""
     targets = (("CLAUDE.md", "CLAUDE.md owner-rules block", _plan_claude_md),
                (README_REL, README_REL, _plan_readme))
     plans, problems = [], []
@@ -288,15 +321,35 @@ def run(root, check=False):
     if check or any(p.startswith("unknown:") for p in problems):
         return problems + ([] if not check else
                            [f"{status}: {label}" for _, label, status, _, _ in plans]), []
-    written = []
+    done = []
     for rel, _, _, payload, original in plans:
         try:
             _write(os.path.join(root, *rel.split("/")), rel, payload, original)
         except Unknown as exc:
             problems.append(f"unknown: {rel} - {exc}")
-            break
-        written.append(rel)
-    return problems, written
+            problems += _roll_back(root, done)
+            return problems, []
+        done.append((rel, payload, original))
+    return problems, [rel for rel, _, _ in done]
+
+
+def _roll_back(root, done):
+    """Put every file in `done` back as it was before this run; the problems
+    a failed rollback leaves, one per path."""
+    problems = []
+    for rel, payload, original in reversed(done):
+        path = os.path.join(root, *rel.split("/"))
+        try:
+            if original is None:
+                if _read_raw(path, rel) != payload:
+                    raise Unknown("it changed after this run wrote it")
+                os.unlink(path)
+            else:
+                _write(path, rel, original, payload)
+            problems.append(f"rolled back: {rel}")
+        except (Unknown, OSError) as exc:
+            problems.append(f"unknown: {rel} - rollback failed, it holds this run's write ({exc})")
+    return problems
 
 
 def main(argv=None):

@@ -1027,7 +1027,7 @@
               "python3 plugin/crew/hooks/scripts/crew_owner_rules.py check --root ."],
       "seconds": 5,
       "reach": "local",
-      "why": "crew 1.3.211: the owner-rules installer behind /crew:upgrade, and this repo's own CLAUDE.md block and review README, which check holds to the shipped text. 2.9s wall on Windows, 2026-11-30. See docs/crew/verify-rationale.md#crew-owner-rules" },
+      "why": "crew 1.3.211: the owner-rules installer behind /crew:upgrade, and this repo's own CLAUDE.md block and review README, which check holds to the shipped text. 2.2s wall on Windows, 2026-11-30. See docs/crew/verify-rationale.md#crew-owner-rules" },
     { "id": "crew-gitignore",
       "paths": [
         "plugin/crew/hooks/scripts/crew_gitignore.py",
