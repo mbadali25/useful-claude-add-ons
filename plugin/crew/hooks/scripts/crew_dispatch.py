@@ -1197,7 +1197,7 @@ def _dispatch_tier(klass, scope, envs):
         import crew_tiers  # pylint: disable=import-outside-toplevel
         found = crew_tiers.resolve(target, root)
         tier, reason = found[crew_tiers.FIELD], found["reason"]
-    except Exception as exc:  # pylint: disable=broad-exception-caught
+    except Exception as exc:  # pylint: disable=broad-exception-caught  # noqa: BLE001 - fail closed: any failure reads as unknown/judged
         return "unknown", target, f"lookup-failed ({type(exc).__name__})"
     if tier not in ("dev", "qa", "prod"):
         return "unknown", target, reason or "unknown"

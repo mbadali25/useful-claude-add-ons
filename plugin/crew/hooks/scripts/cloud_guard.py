@@ -3046,7 +3046,7 @@ def _deploy_tiered(root):
     dispatch passed unjudged."""
     try:
         return crew_config.resolve_guard(root, DEPLOY_RULE)["effective"] == "tiered"
-    except Exception:  # pylint: disable=broad-exception-caught
+    except Exception:  # pylint: disable=broad-exception-caught  # noqa: BLE001 - fail closed: any failure reads as unknown/judged
         return True
 
 
@@ -3088,7 +3088,7 @@ def _tier_of(root, names, why):
         import crew_tiers  # pylint: disable=import-outside-toplevel
         field = crew_tiers.FIELD
         found = [(crew_tiers.resolve(t, root), t) for t in targets]
-    except Exception as exc:  # pylint: disable=broad-exception-caught
+    except Exception as exc:  # pylint: disable=broad-exception-caught  # noqa: BLE001 - fail closed: any failure reads as unknown/judged
         return "unknown", targets[0], f"lookup-failed ({type(exc).__name__})"
     tiers = [(r[field] if r[field] in ("dev", "qa", "prod") else "unknown", t, r["reason"])
              for r, t in found]
