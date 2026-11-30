@@ -205,14 +205,19 @@ file names, a leading `.github/workflows/` dropped. Blocked:
   and a declared dispatch the reader itself cannot read. The spelling that
   passes is plain literal words, as the declared deploy is written
 
-Only a line that could name a dispatch is read (crew 1.3.203): one holding the
-word `workflow` or `dispatches` (quotes and escapes removed), a declared
-workflow's file stem, or `gh api` with a body or method flag. So `x=$(date);
-echo $x` is no longer could-not-tell. If a declared workflow is an id or a
-display name there is no stem to look for, and every line is read as before.
-**Known limit:** a dispatch assembled from variables names none of these and is
-not refused, for example `$G ${a}flow run $W`, `gh api repos/o/r/$P $FLAGS`,
-`gh $SUB run $W -f environment=production`, `gh workflo${x} run $W`, `$CMD`.
+A variable line is skipped only when nothing on it could send a dispatch (crew
+1.3.204): a lone assignment (`x=$(date)`); a command word held in a variable
+with a flag `gh workflow run` and `gh api` do not have (`$PHP -l f.php`) or
+with one script file as its only argument (`$PY tool.py`), and no argument
+spelling part of a dispatch; a literal program under a variable directory
+(`"$S/run.sh"`); a `gh api` GET of a variable path with a literal start and no
+other variable word. Everything else is read as before, so `gh $SUB run $W`,
+`gh workflo${x} run $W`, `gh api repos/o/r/$P $FLAGS` and `$CMD` are still
+could-not-tell.
+**Known limit:** not refused: a wrapper held in a variable (`$S -n $CMD`), a
+variable holding gh up to a flag that takes the next word as its value, and an
+unquoted variable in a `gh api` read path or option value that splits into flags
+(`gh api repos/o/r/$P` with `P` holding ` -X POST`).
 
 A dispatch of a workflow file no declared deploy names, `--help`, a GET and
 every command in a repo that declares no dispatch deploy pass untouched. The

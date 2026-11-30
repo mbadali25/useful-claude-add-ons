@@ -392,7 +392,7 @@ def test_a_dev_dispatch_runs_once_dev_declares_its_own_environment(
     assert code == 0, err
 
 
-# --- a line that cannot name a dispatch (the false blocks) --------------------
+# --- lines that cannot send a dispatch (the false blocks) --------------------
 
 
 def _spelled(flavour, sh, ps1):
@@ -400,11 +400,26 @@ def _spelled(flavour, sh, ps1):
 
 
 @pytest.mark.parametrize("sh,ps1", [
-    ("x=$(date); echo $x", "& $cmd $args"),
-    ("$CMD", "gh pr list; & $cmd $args"),
+    ("x=$(date); echo $x", "$x = Get-Date; Write-Output $x"),
+    ('"$PHP" -l file.php', "& $php -l file.php"),
+    ("$PY -m pytest -q tests", "& $py -m pytest -q tests"),
+    ("$PY tool.py", "& $py tool.py"),
+    ('"$S/run.sh"', '& "$d\\tool.exe"'),
+    ("gh api repos/o/r/commits/$SHA", "gh api repos/o/r/commits/$sha"),
+    ("gh api repos/o/r/commits/$SHA --jq .sha",
+     "gh api repos/o/r/commits/$sha --jq .sha"),
+    ('gh api -X GET "repos/o/r/pulls/$N" -H "Accept: x"',
+     'gh api -X GET "repos/o/r/pulls/$n" -H "Accept: x"'),
+    ('a=$(gh api repos/o/r/commits/$S --jq .sha); [ "$a" = "$S" ] && '
+     "echo SAME || echo DIFFER",
+     "$a = gh api repos/o/r/commits/$s --jq .sha; "
+     "if ($a -eq $s) { 'SAME' } else { 'DIFFER' }"),
+    ('a=$(sha256sum a); b=$(sha256sum b); [ "$a" = "$b" ] && echo SAME || '
+     "echo DIFFER",
+     "$h = (Get-FileHash a).Hash; if ($h -eq $w) { 'SAME' } else { 'DIFFER' }"),
 ])
-def test_a_variable_line_that_names_no_dispatch_runs(flavour, repo, sh, ps1):
-    """must-allow: these were refused as could-not-tell. The tree is dirty on
+def test_a_variable_line_that_cannot_send_a_dispatch_runs(flavour, repo, sh, ps1):
+    """must-allow: ordinary lines holding a variable. The tree is dirty on
     purpose: nothing about the line is gated at all."""
     repo.dirty_main()
     code, err = gate(repo, _spelled(flavour, sh, ps1), flavour)
@@ -414,36 +429,47 @@ def test_a_variable_line_that_names_no_dispatch_runs(flavour, repo, sh, ps1):
 
 
 @pytest.mark.parametrize("sh,ps1", [
-    ("$G ${a}flow run $W", "gh $sub run $w"),
-    ("gh api repos/o/r/$P $FLAGS", "gh api repos/o/r/$p $flags"),
-])
-def test_known_limit_a_dispatch_assembled_from_variables_is_not_refused(
-        flavour, repo, sh, ps1):
-    """KNOWN LIMIT, pinned so it cannot change unnoticed: a dispatch built
-    from variables names nothing the gate looks for, and runs. These were
-    refused before."""
-    code, err = gate(repo, _spelled(flavour, sh, ps1), flavour)
-    assert code == 0, err
-    assert repo.in_flight() is None
-
-
-@pytest.mark.parametrize("sh,ps1", [
-    ("gh workflow run $W", "gh workflow run $w"),
-    ('gh work""flow run $W', "gh work`flow run $w"),
+    # command words, subcommands and arguments held in variables
+    ("$CMD", "& $cmd $args"),
+    ("gh pr list; $CMD", "gh pr list; & $cmd $args"),
+    ("$G ${a}flow run $W", "& $g ${a}flow run $w"),
+    ("$G run $W", '& $g "workflow" run $w'),
+    ("gh $SUB run $W -f environment=production",
+     "gh $sub run $w -f environment=production"),
     ("gh $SUB run deploy.yml -f environment=production",
      "gh $sub run deploy.yml -f environment=production"),
+    ("gh workflo${x} run $W", "gh workflo${x} run $w"),
+    ('gh work""flow run $W', "gh work`flow run $w"),
+    ("gh workflow run $W", "gh workflow run $w"),
+    # a run-time command word with a flag gh lacks, but an argument that
+    # spells part of a dispatch
+    ("$G -v deploy.yml", "& $cmd -v $args deploy.yml"),
+    ("$G -v -f environment=production", "Start-Process $x -ArgumentList $y"),
+    ('$SHELL -c "$CMD"', "& $cmd $args"),
+    ("$G -f environment=production", "& $cmd $args"),
+    ("$PY $SCRIPT", "& $php $file"),
+    ('"$D/gh" $ARGS', '& "$d\\gh.exe" $sub run x'),
+    ('"$D/ssh" -v "$CMD"', "& $cmd $args"),
+    ("gh api repos/o/r/$P --jq $Q", "gh api repos/o/r/$p --jq .$q,-XPOST"),
+    # gh api that could write
+    ("gh api repos/o/r/{a,-XPOST}", "gh api repos/o/r/$p,-XPOST"),
     ("gh api -X POST repos/o/r/$P", "gh api -X POST repos/o/r/$p"),
     ("gh api -XPOST repos/o/r/$P", "gh api -XPOST repos/o/r/$p"),
     ("gh api -iXPOST repos/o/r/$P", "gh api -iXPOST repos/o/r/$p"),
+    ("gh api repos/o/r/$P -X $M", "gh api repos/o/r/$p -X $m"),
     ("gh api repos/o/r/$P -f ref=main", "gh api repos/o/r/$p -f ref=main"),
     ("gh api repos/o/r/$P -fref=main", "gh api repos/o/r/$p -fref=main"),
     ("gh api repos/o/r/$P --input body.json",
      "gh api repos/o/r/$p --input body.json"),
+    ("gh api repos/o/r/$P $FLAGS", "gh api repos/o/r/$p @flags"),
+    ('gh api repos/o/r/$P "$FLAG"', "gh api repos/o/r/$p $flags"),
+    ("gh api repos/o/r/$P -H $H", "gh api repos/o/r/$p -H $h"),
+    ("gh api $EP", "gh api $ep"),
+    ("gh api repos/o/r/$P -XPOST", "gh api repos/o/r/$p,-XPOST"),
 ])
-def test_a_line_that_could_name_a_dispatch_is_still_could_not_tell(
+def test_a_line_that_could_send_a_dispatch_is_still_could_not_tell(
         flavour, repo, sh, ps1):
-    """must-block: the word `workflow` (quotes and escapes removed), a declared
-    workflow's file stem, or a `gh api` body or method flag."""
+    """must-block: a disguised dispatch stays refused."""
     repo.dirty_main()
     code, err = gate(repo, _spelled(flavour, sh, ps1), flavour)
     assert code == 2, err
@@ -451,29 +477,29 @@ def test_a_line_that_could_name_a_dispatch_is_still_could_not_tell(
     assert repo.in_flight() is None
 
 
-def _id_workflow_repo(tmp_path):
+@pytest.mark.parametrize("sh,ps1", [
+    ("$S -n $CMD", "& $s -n $cmd"),
+])
+def test_known_limit_a_wrapper_held_in_a_variable_is_not_refused(
+        flavour, repo, sh, ps1):
+    """KNOWN LIMIT, pinned so it cannot change unnoticed: `-n` is no flag of
+    gh's dispatch commands, so a variable that is a wrapper taking `-n` runs
+    unread. It was refused before."""
+    code, err = gate(repo, _spelled(flavour, sh, ps1), flavour)
+    assert code == 0, err
+    assert repo.in_flight() is None
+
+
+def test_a_declared_workflow_id_does_not_block_every_command(flavour, tmp_path):
+    """A map naming its workflow by id changes neither direction."""
     doc = json.loads(json.dumps(MAP))
     doc["environments"] = {"dev": dict(doc["environments"]["dev"],
                                        deploy="gh workflow run 12345")}
     made = tree.Repo(tmp_path)
     _write_map(made, doc)
-    return made
-
-
-def test_a_declared_workflow_id_does_not_block_every_command(flavour, tmp_path):
-    """must-allow: a declared workflow that is not a file name has no stem to
-    look for; looking for one must not refuse an unrelated line."""
-    made = _id_workflow_repo(tmp_path)
     code, err = gate(made, "echo done", flavour)
     assert code == 0, err
     assert err == ""
-
-
-def test_a_declared_workflow_id_keeps_the_old_refusal_of_a_variable_line(
-        flavour, tmp_path):
-    """must-block: with no stem to look for, the line goes to the dispatch
-    reader as it did before."""
-    made = _id_workflow_repo(tmp_path)
     code, err = gate(made, _spelled(flavour, "$CMD", "& $cmd $args"), flavour)
     assert code == 2, err
     assert CNT in err
