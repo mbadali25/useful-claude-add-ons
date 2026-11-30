@@ -1428,6 +1428,23 @@ def utf8_stdio():
             reconfigure(encoding="utf-8")
 
 
+def _evidence_disposition(root, ticket, number, text):
+    """Owner rule 2026-11-30: the committed review record carries what the
+    owner decided. The ledger has already changed; a record that cannot be
+    updated is said loudly and never undoes that."""
+    import review_evidence  # pylint: disable=import-outside-toplevel
+    try:
+        if number is None:
+            raise review_evidence.EvidenceError("the ledger names no round")
+        rel = review_evidence.set_disposition(root, ticket, number, text)
+    except (review_evidence.EvidenceError, OSError) as exc:
+        print(f"review-ledger: evidence NOT updated - {exc}; set it with "
+              f"review_evidence.py disposition --ticket {ticket} --round {number} --set "
+              f"\"{text}\"")
+        return
+    print(f"review-ledger: evidence {rel} round {number} disposition: {text}")
+
+
 def main(argv):
     utf8_stdio()
     # No prefix matching: a shortened flag (`--super`, `--correct`) is a usage
@@ -1523,6 +1540,8 @@ def main(argv):
             receipt = accept(root, args.ticket, args.by)
             print(f"review-ledger: round {receipt['round']} FINDINGS accepted by "
                   f"{receipt['accepted_by']} at {receipt['accepted_at']}")
+            _evidence_disposition(root, args.ticket, receipt["round"],
+                                  f"accepted by {receipt['accepted_by']}")
             return 0
         if args.reject:
             rejected = reject(root, args.ticket, args.by, args.supersede_accepted)
@@ -1531,6 +1550,8 @@ def main(argv):
                     f"(bundle {str(old.get('bundle_sha256'))[:12]})" if old else "")
             print(f"review-ledger: {args.ticket} is {NEEDS_REPLAN}, rejected by "
                   f"{rejected['by']} at {rejected['at']}{gone}")
+            _evidence_disposition(root, args.ticket, rejected.get("round"),
+                                  f"rejected by {rejected['by']} - {NEEDS_REPLAN}")
             return 0
         if args.no_reviewer:
             entry = no_reviewer(root, args.ticket, args.reason)
@@ -1559,6 +1580,8 @@ def main(argv):
                   f"{len(receipt['findings'])} line(s)")
             for line in receipt["findings"]:
                 print(line)
+            _evidence_disposition(root, args.ticket, receipt["round"],
+                                  f"auto-accepted ({AUTO_BY}), follow-up {receipt['follow_up']}")
             return 0
         if args.check_follow_up:
             ok, message = check_follow_up(root, args.ticket)

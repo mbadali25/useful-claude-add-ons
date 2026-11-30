@@ -136,6 +136,16 @@ launched. An unarmed clone never asks. The prompt also carries a `== Catch-up me
 block listing every file a catch-up merge replayed from an earlier rerere resolution, so Codex
 reviews each as a change; a merge log it cannot read is written there as `UNREADABLE`.
 
+### Where the verdict is kept
+
+Every review round, Codex's or any other reviewer's, is written to `docs/tickets/reviews/<ticket>.md`
+in the branch it reviewed (crew 1.3.212): the ticket, round, reviewer and model, the reviewed sha, the
+verdict with its counts, each finding verbatim, and the disposition, which `review_ledger.py` rewrites
+when you accept or reject the round. Commit the file with the branch. Writing it never stales the
+review receipt, because crew leaves that path out of the review bundle as its own bookkeeping. With a
+Jira tracker, `/crew:review` also posts the same block as one comment on the issue; if Jira cannot be
+reached it says `JIRA UNREACHABLE` and the committed file remains the record, to be posted later.
+
 ## When a pinned Codex model is retired
 
 A pin to a model Codex no longer serves falls back to `qa.fallback`, and since L-0712 the fallback
