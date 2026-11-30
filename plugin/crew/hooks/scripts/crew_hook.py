@@ -1066,8 +1066,8 @@ def _stop_unknown_log(root, decision, rows):
         import crew_config  # pylint: disable=import-outside-toplevel
         crew_config._log_guard(root, (str(int(time.time())), "crew-hook", "Stop", "gitbash-unknown",  # pylint: disable=protected-access
                                       decision, ",".join(rows)))
-    except Exception:  # noqa: BLE001  pylint: disable=broad-exception-caught
-        pass
+    except Exception:  # noqa: BLE001, S110  pylint: disable=broad-exception-caught
+        pass  # deliberate: a guard.log failure never changes a verdict (see the docstring)
 
 
 def _stop_unknown_verdict(raw, root, state_dir):
