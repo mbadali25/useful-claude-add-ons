@@ -67,7 +67,14 @@ delegated printed the Jira status on its next line, `jira: target: <name>`;
 stop. Never guess the destination from the issue's current state.
 
 Never paste diffs, review output, or agent reasoning into Jira. That is what the
-repo and the PR are for, and it makes the issue more expensive to read back later.
+repo and the PR are for, and it makes the issue more expensive to read back later. One exception, by
+owner rule 2026-11-30: the review evidence block `/crew:review` step 3.10 posts, once per round (event
+`review-round`, discriminator the round), exactly as `review_evidence.py show` prints it, never re-worded. The
+same block is committed in `docs/tickets/reviews/<ticket>.md`, which stays the record when Jira is unreachable.
+
+The post-merge tidy (`/crew:done`, "After the merge - tidy up") delegates its tracker step here as
+`--push --to done`; run it as written, then report it beside the tidy's other `tidy:` lines.
+
 
 ## Posting once
 

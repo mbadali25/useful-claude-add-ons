@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.213**: Post-merge tidy closes the item and deletes the merged branch. `crew` 1.3.213 tidies up after a PR is merged: `/crew:done` runs the new `crew_tidy.py`, which moves the ticket to done (handing Jira's transition to `/crew:jira-sync`), removes the branch's worktree and deletes the local and remote branch, one reported line per step, and refuses any delete it cannot prove is merged.
 - **crew 1.3.200**: `CONFIG.md` becomes a generated key index (R-C4). `crew` 1.3.200 turns `plugin/crew/CONFIG.md` into a short generated index with one line per key, so it stays well under its 600-line cap as key families are added; the full reference moves to `plugin/crew/docs/configuration/reference.md`.
-- **crew 1.3.197**: The Configuration Guide and CI-checked worked examples (R-C3). `crew` 1.3.197 adds `plugin/crew/docs/configuration/guide.md`, a hand-written guide to crew's two configuration layers, the owner's set-up, the procedure an AI model follows to change a key, and worked example files, every one of which CI checks.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

@@ -1021,6 +1021,20 @@ command (`_RESUME_RE`). Tests:
 `plugin/crew/tests/test_allow_run.py`; mutations
 `plugin/crew/tests/sabotage_runapproval.py`, appended to `sabotage.MUTATIONS`.
 
+## Post-merge tidy (crew 1.3.213, owner rule 2026-11-30)
+
+DERIVED on `feat/post-merge-tidy` (cut from main `7725446a0`); this section does not move the anchor.
+`plugin/crew/hooks/scripts/crew_tidy.py` `tidy()` runs `tracker_step` (calls `crew_tracker.move`
+and maps `crew_tracker.exit_code` 0/3/other to done/delegated/failed), then refuses a protected
+branch, fetches `refs/heads/<base>` into `refs/remotes/<remote>/<base>` and requires `merged` on it
+and `head` inside `merged` (`_ancestor`, `merge-base --is-ancestor`, 128 read as could-not-tell),
+then `_worktree_step` (reuses `crew_worktrees.records`, `_norm` and `classify(..., days=0)`),
+`_local_step` and `_remote_step`. Called by `plugin/crew/commands/done.md`, "After the merge - tidy
+up". Tests: `plugin/crew/tests/test_crew_tidy.py`; mutations: `plugin/crew/tests/tidy_mutations.py`
+(not wired into `sabotage.py`, which is harness). JUDGEMENT: the `update-ref -d <ref> <tip>`
+fallback is as safe as `branch -d` here because the ancestry proof is against the freshly fetched
+base, and the old-value argument refuses a ref that moved.
+
 ## Worktree root and `/crew:worktrees` (crew 1.3.19)
 
 DERIVED on `feat/worktrees-root` (cut from main `e65a067a4`); this section does
