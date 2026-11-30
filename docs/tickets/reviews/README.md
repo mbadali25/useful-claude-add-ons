@@ -1,4 +1,4 @@
-<!-- crew:owner-rules:generated v1 - written by /crew:upgrade (crew_owner_rules.py); delete this line to keep your own version -->
+<!-- crew-owner-rules:generated v1 - written by /crew:upgrade (crew_owner_rules.py); delete this line to keep your own version -->
 # Review evidence
 
 Owner rule 5 (the crew-managed block in `CLAUDE.md`): every Codex, Kimi or

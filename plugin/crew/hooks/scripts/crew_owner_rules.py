@@ -8,18 +8,28 @@ Two outputs, both forward fixes every repo that upgrades receives:
 
 1. A marked block in the repo's root `CLAUDE.md`, between BEGIN and END. On
    first write it is APPENDED (after a blank line), so the repo's own text
-   keeps its place and wins nothing by position. Later runs replace only the
-   lines from BEGIN to END. Every byte outside the markers, the BOM and the
-   line endings (CRLF stays CRLF) are kept. A missing `CLAUDE.md` is created
-   holding the block alone.
+   keeps its place. Later runs replace only the lines from BEGIN to END. Every
+   byte outside the markers, the BOM and the line endings (CRLF stays CRLF)
+   are kept, and an existing file keeps its permission bits. A missing
+   `CLAUDE.md` is created holding the block alone.
 2. `docs/tickets/reviews/README.md`, the format rule 5's committed review
-   evidence uses. Written when absent, refreshed when it still carries
-   README_MARKER, and NEVER overwritten when hand-written (no marker): that is
-   reported and is not drift.
+   evidence uses. Written when absent, refreshed while its FIRST LINE starts
+   with `<!-- crew-owner-rules:generated`, and NEVER overwritten when
+   hand-written: that is reported and is not drift.
 
-A marker counts only at the start of a line, so a doc quoting it inline is not
-read as one. Two BEGINs, two ENDs, one without the other, or END above BEGIN
-is UNKNOWN (exit 4): nothing is written and nothing is repaired.
+Markers. Lines are split on `\n` only (a Unicode line separator inside a line
+is text, not a boundary). A marker is a whole line: BEGIN_RE or exactly END.
+Any other line starting with `<!-- crew-owner-rules:` (a misspelt or truncated
+marker), two BEGINs, two ENDs, one without the other, or END above BEGIN is
+UNKNOWN.
+
+UNKNOWN (exit 4) writes NOTHING, in either file: every output is computed
+before the first write. So is a target that is not a regular file (a
+directory, a FIFO, a device) or is a symlink (replacing it would cut the
+link), or one that cannot be read or decoded as UTF-8. Right before each
+replace the file is read again; if it changed since it was read (another
+editor saved it), that file is left alone and reported UNKNOWN. A failed write
+removes its temp file and still reports what was written before it.
 
 Why not `.claude/rules/`: a rules file with no `paths:` loads in every
 session, so it would put the same rules in context twice beside CLAUDE.md,
@@ -34,18 +44,21 @@ approval keys (`approvals.run.*`) are machine-file keys outside the registry
 
 import argparse
 import os
+import re
+import stat
 import sys
 
-import crew_common
-
 BLOCK_VERSION = "1"
-BEGIN = "<!-- crew:owner-rules:begin"
-END = "<!-- crew:owner-rules:end -->"
+PREFIX = "<!-- crew-owner-rules:"
+BEGIN = PREFIX + "begin"
+END = PREFIX + "end -->"
+BEGIN_RE = re.compile(r"^<!-- crew-owner-rules:begin(?: [^\n]*)? -->[ \t]*$")
 README_REL = "docs/tickets/reviews/README.md"
-README_MARKER = "crew:owner-rules:generated"
+README_MARKER = "crew-owner-rules:generated"
 CLI_APPROVAL_KEY = "scope.allowCliApproval"
 RUN_APPROVAL_KEY = "approvals.run.classes"
 EXIT_DRIFT, EXIT_UNKNOWN = 1, 4
+BOM = b"\xef\xbb\xbf"
 
 BLOCK_LINES = (
     f"{BEGIN} v{BLOCK_VERSION} - written by /crew:upgrade (crew_owner_rules.py); "
@@ -105,7 +118,7 @@ were tried and did not answer.
 
 
 class Unknown(Exception):
-    """The file's markers cannot be read safely; fix it by hand."""
+    """A target cannot be read or changed safely; fix it by hand."""
 
 
 def render_block(newline):
@@ -120,10 +133,30 @@ def _newline(text):
     return "\r\n" if "\r\n" in text else "\n"
 
 
+def split_lines(text):
+    """`text` split after each `\\n` only, endings kept. str.splitlines would
+    also break on U+2028, U+0085 and friends, which Markdown treats as text."""
+    return re.findall(r"[^\n]*\n|[^\n]+$", text)
+
+
+def _bare(line):
+    return line.rstrip("\n").rstrip("\r")
+
+
 def block_span(lines):
     """(begin, end) indexes into `lines`, or None when there is no block."""
-    begins = [i for i, line in enumerate(lines) if line.startswith(BEGIN)]
-    ends = [i for i, line in enumerate(lines) if line.rstrip("\r\n").rstrip() == END]
+    begins, ends = [], []
+    for i, line in enumerate(lines):
+        bare = _bare(line)
+        if not bare.startswith(PREFIX):
+            continue
+        if BEGIN_RE.match(bare):
+            begins.append(i)
+        elif bare.rstrip(" \t") == END:
+            ends.append(i)
+        else:
+            raise Unknown(f"line {i + 1} looks like an owner-rules marker but is not one "
+                          f"({bare[:60]!r}); fix CLAUDE.md by hand")
     if not begins and not ends:
         return None
     if len(begins) != 1 or len(ends) != 1:
@@ -140,77 +173,130 @@ def apply_block(text):
         return render_block("\n")
     newline = _newline(text)
     block = render_block(newline)
-    lines = text.splitlines(keepends=True)
+    lines = split_lines(text)
     span = block_span(lines)
     if span is None:
-        sep = "" if text.endswith(("\n", "\r")) else newline
+        sep = "" if text.endswith("\n") else newline
         return text + sep + newline + block
     begin, end = span
     tail = lines[end + 1:]
-    if not lines[end].endswith(("\n", "\r")) and not tail:
+    if not lines[end].endswith("\n") and not tail:
         block = block[:-len(newline)]
     return "".join(lines[:begin]) + block + "".join(tail)
 
 
-def _read(path):
-    """(bom, text) or (b"", None) when the file is missing."""
+def _read_raw(path, rel):
+    """The file's bytes, or None when it does not exist. Raises Unknown for a
+    symlink, anything that is not a regular file, or an unreadable file; the
+    type is checked with lstat BEFORE any open, so a FIFO never blocks."""
+    try:
+        info = os.lstat(path)
+    except FileNotFoundError:
+        return None
+    except OSError as exc:
+        raise Unknown(f"{rel} could not be inspected ({exc.__class__.__name__})") from exc
+    if stat.S_ISLNK(info.st_mode):
+        raise Unknown(f"{rel} is a symlink; replacing it would cut the link, so edit its "
+                      "target by hand")
+    if not stat.S_ISREG(info.st_mode):
+        raise Unknown(f"{rel} exists but is not a regular file")
     try:
         with open(path, "rb") as handle:
-            raw = handle.read()
-    except FileNotFoundError:
-        return b"", None
-    bom = b"\xef\xbb\xbf" if raw.startswith(b"\xef\xbb\xbf") else b""
-    return bom, raw[len(bom):].decode("utf-8")
+            return handle.read()
+    except OSError as exc:
+        raise Unknown(f"{rel} could not be read ({exc.__class__.__name__})") from exc
 
 
-def _write(path, payload):
-    """Compute first, then a temp file beside it and os.replace: an open in
-    "w" mode truncates before the payload exists."""
+def _decode(raw, rel):
+    """(bom, text) from bytes."""
+    bom = BOM if raw.startswith(BOM) else b""
+    try:
+        return bom, raw[len(bom):].decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise Unknown(f"{rel} is not UTF-8") from exc
+
+
+def _plan_claude_md(root):
+    """(status, payload, original_raw). status: None (current), 'missing' or 'stale'."""
+    path = os.path.join(root, "CLAUDE.md")
+    raw = _read_raw(path, "CLAUDE.md")
+    bom, text = (b"", None) if raw is None else _decode(raw, "CLAUDE.md")
+    new = apply_block(text)
+    if new == text:
+        return None, None, raw
+    has_block = text is not None and block_span(split_lines(text)) is not None
+    return ("stale" if has_block else "missing"), bom + new.encode("utf-8"), raw
+
+
+def _plan_readme(root):
+    """(status, payload, original_raw). status: None (current), 'missing',
+    'stale' or 'hand-written'. CRLF and a BOM in a checkout are not drift."""
+    path = os.path.join(root, *README_REL.split("/"))
+    raw = _read_raw(path, README_REL)
+    want = render_readme()
+    if raw is None:
+        return "missing", want.encode("utf-8"), None
+    _, text = _decode(raw, README_REL)
+    text = text.replace("\r\n", "\n")
+    if text == want:
+        return None, None, raw
+    if not text.startswith("<!-- " + README_MARKER):
+        return "hand-written", None, raw
+    return "stale", want.encode("utf-8"), raw
+
+
+def _write(path, rel, payload, original):
+    """Temp file beside the target, then os.replace (an open in "w" mode
+    truncates before the payload exists). Refuses when the target changed
+    since it was planned; keeps an existing file's permission bits; removes
+    the temp file on any failure."""
+    if _read_raw(path, rel) != original:
+        raise Unknown(f"{rel} changed while this ran; nothing was written to it, run again")
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     tmp = f"{path}.{os.getpid()}.tmp"
-    with open(tmp, "wb") as handle:
-        handle.write(payload)
-    os.replace(tmp, path)
-
-
-def _claude_md(root, check):
-    path = os.path.join(root, "CLAUDE.md")
     try:
-        bom, text = _read(path)
-    except (OSError, UnicodeDecodeError) as exc:
-        return [f"unknown: CLAUDE.md could not be read ({exc.__class__.__name__})"], []
-    try:
-        new = apply_block(text)
-    except Unknown as exc:
-        return [f"unknown: CLAUDE.md - {exc}"], []
-    if new == text:
-        return [], []
-    if check:
-        has_block = text is not None and block_span(text.splitlines(keepends=True)) is not None
-        return [("stale: " if has_block else "missing: ") + "CLAUDE.md owner-rules block"], []
-    _write(path, bom + new.encode("utf-8"))
-    return [], ["CLAUDE.md"]
-
-
-def _readme(root, check):
-    path = os.path.join(root, *README_REL.split("/"))
-    current = crew_common.read_text(path)
-    want = render_readme()
-    if current == want:
-        return [], []
-    if current is not None and README_MARKER not in current.split("\n", 1)[0]:
-        return ["hand-written, left alone: " + README_REL], []
-    if check:
-        return [("stale: " if current is not None else "missing: ") + README_REL], []
-    _write(path, want.encode("utf-8"))
-    return [], [README_REL]
+        with open(tmp, "wb") as handle:
+            handle.write(payload)
+        if original is not None:
+            os.chmod(tmp, stat.S_IMODE(os.stat(path).st_mode))
+        os.replace(tmp, path)
+    except OSError as exc:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise Unknown(f"{rel} could not be written ({exc.__class__.__name__})") from exc
 
 
 def run(root, check=False):
-    """(problems, written). `hand-written, left alone` is reported, never drift."""
-    problems, written = _claude_md(root, check)
-    more, wrote = _readme(root, check)
-    return problems + more, written + wrote
+    """(problems, written). `hand-written, left alone` is reported, never
+    drift; an `unknown:` problem means nothing was written by this call
+    beyond what `written` lists."""
+    targets = (("CLAUDE.md", "CLAUDE.md owner-rules block", _plan_claude_md),
+               (README_REL, README_REL, _plan_readme))
+    plans, problems = [], []
+    for rel, label, plan in targets:
+        try:
+            status, payload, original = plan(root)
+        except Unknown as exc:
+            problems.append(f"unknown: {rel} - {exc}")
+            continue
+        if status == "hand-written":
+            problems.append("hand-written, left alone: " + rel)
+        elif status is not None:
+            plans.append((rel, label, status, payload, original))
+    if check or any(p.startswith("unknown:") for p in problems):
+        return problems + ([] if not check else
+                           [f"{status}: {label}" for _, label, status, _, _ in plans]), []
+    written = []
+    for rel, _, _, payload, original in plans:
+        try:
+            _write(os.path.join(root, *rel.split("/")), rel, payload, original)
+        except Unknown as exc:
+            problems.append(f"unknown: {rel} - {exc}")
+            break
+        written.append(rel)
+    return problems, written
 
 
 def main(argv=None):

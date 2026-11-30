@@ -9,7 +9,7 @@ It is not a config migration: a pre-0.20 `.crew/config.json` still goes through 
 
 ## What it writes
 
-- **`CLAUDE.md`, between `<!-- crew:owner-rules:begin ... -->` and `<!-- crew:owner-rules:end -->`.**
+- **`CLAUDE.md`, between `<!-- crew-owner-rules:begin ... -->` and `<!-- crew-owner-rules:end -->`.**
   The owner's working rules: fresh agent per task and decisions in a selector, approved commands may run,
   verify and approve run by Claude when CLI approval is on, tidy up after a merge, and committed review
   evidence. The first run appends the block at the end; later runs replace only the lines between the
@@ -17,7 +17,7 @@ It is not a config migration: a pre-0.20 `.crew/config.json` still goes through 
   created with the block alone.
 - **`docs/tickets/reviews/README.md`**: the format of the committed review evidence (model, reviewed sha,
   findings, disposition). Written when absent and refreshed while its first line keeps the
-  `crew:owner-rules:generated` marker. A hand-written one is left alone.
+  `crew-owner-rules:generated` marker. A hand-written one is left alone.
 
 Edit the rules in crew (`crew_owner_rules.py`), not in the block: an edit inside the markers is replaced
 on the next run.
@@ -36,12 +36,15 @@ Exit 0 is current, 1 lists what is `missing:` or `stale:`, 4 is `unknown:`. Rela
 python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_owner_rules.py" apply --root .
 ```
 
-- `wrote <path>`: show `git diff -- <path>` and tell the owner the change is theirs to commit. Do not commit it.
+- `wrote <path>`: run `git status --short -- <path>`. For a tracked file (` M`) show `git diff -- <path>`;
+  for a new one (`??`, where `git diff` prints nothing) show the file itself. Tell the owner the change is
+  theirs to commit. Do not commit it.
 - `owner rules: up to date`: nothing changed.
 - `hand-written, left alone: <path>`: report it. It is not a failure.
-- `unknown: CLAUDE.md - ...` (exit 4): two begin or end markers, one without the other, or the end above
-  the begin. Nothing was written. Quote the line and ask the owner to fix the markers by hand. Do not
-  repair them yourself.
+- `unknown: <path> - ...` (exit 4): a misspelt, duplicate, missing or reversed marker, a target that is a
+  symlink or not a regular file, a file that is not UTF-8, or one that changed while the command ran.
+  Nothing was written unless a `wrote` line says so. Quote the line and ask the owner to fix it by hand.
+  Do not repair it yourself.
 
 Rule 3 is in force only where the owner turned it on: `scope.allowCliApproval: true` in the repo's
 `.crew/config.json`, and `approvals.run.classes` holding `"verify-trust"` in `~/.claude/crew/config.json`.

@@ -198,7 +198,7 @@ per repository: <code>--preview</code> first, then <code>--apply</code>, which t
 <code>UNKNOWN</code>, never <code>0</code>. A config older than 0.20 (no <code>schema</code>, or 1-6) is
 upgraded by <code>/crew:migrate</code> itself in the same run.</p>
 <p>Run <code>/crew:upgrade</code> after every crew update. It installs or refreshes the owner's working rules: a
-block in <code>CLAUDE.md</code> between <code>crew:owner-rules:begin</code> and <code>crew:owner-rules:end</code> markers, and
+block in <code>CLAUDE.md</code> between <code>crew-owner-rules:begin</code> and <code>crew-owner-rules:end</code> markers, and
 <code>docs/tickets/reviews/README.md</code>, the format for committed review evidence. A second run changes
 nothing, and text outside the markers is never touched. <code>--check</code> only reports what is missing or
 stale.</p>

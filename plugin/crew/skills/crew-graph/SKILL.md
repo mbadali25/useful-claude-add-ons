@@ -246,7 +246,7 @@ drops that key and says so.
 ## Refreshing an existing codemap
 
 `/crew:onboard --refresh` is the one caller that folds graph facts into
-`.crew/codemap/*.md` (`/crew:upgrade` was removed in T-0038). Read
+`.crew/codemap/*.md` (`/crew:upgrade` stopped doing this in T-0038; since crew 1.3.211 it installs the owner-rules `CLAUDE.md` block instead). Read
 `reconcile.md` before running it — it's the one place the KEEP/DERIVE split,
 the conflict rule, and the anchor rule are defined.
 

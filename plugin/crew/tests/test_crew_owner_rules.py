@@ -6,6 +6,7 @@ not on a re-parse, so a line-ending or BOM change counts as a change.
 """
 import json
 import os
+import stat
 import subprocess
 import sys
 
@@ -109,9 +110,9 @@ def test_marker_quoted_mid_line_is_not_a_marker():
 
 
 @pytest.mark.parametrize("text, why", [
-    (owr.BEGIN + "\n" + owr.END + "\n" + owr.BEGIN + "\n" + owr.END + "\n", "2 begin"),
-    (owr.END + "\n" + owr.BEGIN + "\n", "above"),
-    ("x\n" + owr.BEGIN + "\nno end\n", "0 end"),
+    (owr.BEGIN + " -->\n" + owr.END + "\n" + owr.BEGIN + " -->\n" + owr.END + "\n", "2 begin"),
+    (owr.END + "\n" + owr.BEGIN + " -->\n", "above"),
+    ("x\n" + owr.BEGIN + " v1 -->\nno end\n", "0 end"),
     ("x\n" + owr.END + "\n", "0 begin"),
 ])
 def test_malformed_block_is_unknown_not_repaired(text, why):
@@ -159,13 +160,117 @@ def test_check_reports_stale_block(tmp_path):
     assert "stale: CLAUDE.md owner-rules block" in problems
 
 
-def test_malformed_claude_md_is_left_alone_and_reported(tmp_path):
+def test_malformed_claude_md_writes_nothing_at_all(tmp_path):
+    """Codex r1: UNKNOWN must not still write the README."""
     bad = "x\n" + owr.BEGIN + "\nno end\n"
     _claude(tmp_path).write_text(bad, encoding="utf-8")
     problems, written = owr.run(str(tmp_path))
     assert _claude(tmp_path).read_text(encoding="utf-8") == bad
-    assert "CLAUDE.md" not in written
+    assert written == []
+    assert not (tmp_path / owr.README_REL).exists()
     assert any(p.startswith("unknown: CLAUDE.md") for p in problems)
+
+
+@pytest.mark.parametrize("line", [
+    "<!-- crew-owner-rules:beginning -->",
+    "<!-- crew-owner-rules:begin",
+    "<!-- crew-owner-rules:end",
+    "<!-- crew-owner-rules:ended -->",
+])
+def test_near_miss_marker_is_unknown(line):
+    """Codex r1: a misspelt or truncated marker must not claim hand text."""
+    with pytest.raises(owr.Unknown):
+        owr.apply_block("# Repo\n" + line + "\nhand text\n" + owr.END + "\n")
+
+
+def test_unicode_line_separator_is_not_a_line_break():
+    """Codex r1: U+2028 inside a line is text, so a quoted end marker after it is not a marker."""
+    before = "Prose " + owr.END + " quoted.\n"
+    after = owr.apply_block(before)
+    assert after.startswith(before)
+
+
+def test_unreadable_readme_is_unknown_not_missing(tmp_path):
+    """Codex r1: a directory at the README path is not 'missing'."""
+    (tmp_path / owr.README_REL).mkdir(parents=True)
+    problems, written = owr.run(str(tmp_path), check=True)
+    assert any(p.startswith("unknown: " + owr.README_REL) for p in problems), problems
+    problems, written = owr.run(str(tmp_path))
+    assert written == [] and not _claude(tmp_path).exists()
+
+
+def test_marker_word_mid_first_line_keeps_readme_hand_written(tmp_path):
+    """Codex r1: mentioning the marker is not carrying it."""
+    path = tmp_path / owr.README_REL
+    path.parent.mkdir(parents=True)
+    path.write_text(f"# About {owr.README_MARKER}\nmine\n", encoding="utf-8")
+    owr.run(str(tmp_path))
+    assert path.read_text(encoding="utf-8") == f"# About {owr.README_MARKER}\nmine\n"
+
+
+def test_file_changed_after_read_is_not_overwritten(tmp_path, monkeypatch):
+    """Codex r1: an editor's save between read and replace must survive."""
+    _claude(tmp_path).write_text("# Repo\n", encoding="utf-8")
+    real = owr._plan_claude_md  # pylint: disable=protected-access
+
+    def plan_then_edit(root):
+        result = real(root)
+        _claude(tmp_path).write_text("# Repo\nsaved meanwhile\n", encoding="utf-8")
+        return result
+
+    monkeypatch.setattr(owr, "_plan_claude_md", plan_then_edit)
+    problems, written = owr.run(str(tmp_path))
+    assert _claude(tmp_path).read_text(encoding="utf-8") == "# Repo\nsaved meanwhile\n"
+    assert "CLAUDE.md" not in written
+    assert any("changed while this ran" in p for p in problems)
+
+
+def test_failed_replace_cleans_up_and_reports_what_was_written(tmp_path, monkeypatch):
+    """Codex r1: the second replace failing leaves no temp file and still lists CLAUDE.md."""
+    real = os.replace
+    calls = []
+
+    def flaky(src, dst):
+        calls.append(dst)
+        if len(calls) == 2:
+            raise PermissionError("denied")
+        return real(src, dst)
+
+    monkeypatch.setattr(owr.os, "replace", flaky)
+    problems, written = owr.run(str(tmp_path))
+    assert written == ["CLAUDE.md"]
+    assert any(p.startswith("unknown: " + owr.README_REL) for p in problems)
+    leftovers = [n for n in os.listdir(tmp_path / "docs" / "tickets" / "reviews")
+                 if n.endswith(".tmp")]
+    assert leftovers == []
+    assert owr.main(["check", "--root", str(tmp_path)]) == owr.EXIT_DRIFT
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX permission bits")
+def test_existing_file_keeps_its_mode(tmp_path):
+    _claude(tmp_path).write_text("# Repo\n", encoding="utf-8")
+    os.chmod(_claude(tmp_path), 0o600)
+    owr.run(str(tmp_path))
+    assert stat.S_IMODE(os.stat(_claude(tmp_path)).st_mode) == 0o600
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs mkfifo")
+def test_fifo_is_refused_without_blocking(tmp_path):
+    os.mkfifo(_claude(tmp_path))
+    problems, _ = owr.run(str(tmp_path), check=True)
+    assert any("not a regular file" in p for p in problems), problems
+
+
+def test_symlinked_claude_md_is_refused(tmp_path):
+    target = tmp_path / "real.md"
+    target.write_text("# Repo\n", encoding="utf-8")
+    try:
+        os.symlink(target, _claude(tmp_path))
+    except (OSError, NotImplementedError):
+        pytest.skip("cannot create a symlink here")
+    problems, written = owr.run(str(tmp_path))
+    assert written == [] and target.read_text(encoding="utf-8") == "# Repo\n"
+    assert any("symlink" in p for p in problems)
 
 
 def test_hand_written_readme_is_never_overwritten(tmp_path):

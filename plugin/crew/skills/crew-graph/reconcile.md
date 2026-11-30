@@ -1,7 +1,7 @@
 # Reconciling the codemap against the graph
 
 The procedure `/crew:onboard --refresh` runs, its one caller since
-`/crew:upgrade` was removed in T-0038, so the rules live in one place. It's implemented by
+`/crew:upgrade` stopped doing it in T-0038 (it now installs the owner-rules `CLAUDE.md` block), so the rules live in one place. It's implemented by
 `scripts/graph_reconcile.py` (pure text in, text out) and
 `scripts/crew_upgrade.py` (the file I/O and reporting around it).
 

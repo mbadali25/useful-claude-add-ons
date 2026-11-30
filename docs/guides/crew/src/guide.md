@@ -115,7 +115,7 @@ per repository: `--preview` first, then `--apply`, which takes a backup that `--
 upgraded by `/crew:migrate` itself in the same run.
 
 Run `/crew:upgrade` after every crew update. It installs or refreshes the owner's working rules: a
-block in `CLAUDE.md` between `crew:owner-rules:begin` and `crew:owner-rules:end` markers, and
+block in `CLAUDE.md` between `crew-owner-rules:begin` and `crew-owner-rules:end` markers, and
 `docs/tickets/reviews/README.md`, the format for committed review evidence. A second run changes
 nothing, and text outside the markers is never touched. `--check` only reports what is missing or
 stale.
