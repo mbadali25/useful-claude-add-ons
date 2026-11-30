@@ -592,40 +592,111 @@ def _joined(command):
 
 
 _QUOTE_RE = re.compile(r"[\"'\\]")
-# crew 1.3.208: a file merely named after the script (`verify-trust-explained.html`,
-# `verify-trust*.md`) is not the script. The word the name stands in ends in a
-# literal extension other than .py/.pyw and holds no `.py` anywhere, so no shell
-# expansion of it can name a Python file; a variable or wildcard beside it is a
-# path, not a verb.
+# crew 1.3.208: a file merely named after the script (`verify-trust-explained.html`)
+# is not the script when the whole command is ONE plain file command that never
+# runs its operands (`ls`, `cp`, `Copy-Item`, `Get-ChildItem`). Python runs a file
+# whatever its extension, so anywhere else -- an interpreter, `& $py`, `iex "..."`,
+# a pipe or a second command -- the name stays the script (review round 1).
 _NAME_WORD_RE = re.compile(r"[^\s\"'/\\;&|()<>]*")
-_LITERAL_EXT_RE = re.compile(r"[A-Za-z0-9]+")
+_SEGMENT_SPLIT_RE = re.compile(r"[\n;&|]")
+_FILE_COMMANDS = frozenset({
+    "ls", "dir", "cp", "mv", "cat", "head", "tail", "stat", "file", "wc", "du", "touch",
+    "rm", "mkdir", "grep", "diff",
+    "get-childitem", "gci", "copy-item", "copy", "cpi", "move-item", "move", "mi",
+    "get-item", "gi", "get-content", "gc", "type", "remove-item", "ri", "del",
+    "test-path", "select-string", "sls", "rename-item", "ren", "rni", "resolve-path",
+    "rvpa", "get-filehash"})
+# What may run a file or a command string: an interpreter or shell by any version
+# suffix, a runner, PowerShell's call and expression cmdlets. Read on every word of
+# a command, not only the first, so `xargs python3`, `% { python ... }` and
+# `iex "python ..."` count.
+_RUNNER_RE = re.compile(r"^(?:python[\w.-]*|py|pypy[\w.-]*|(?:ba|z|da|k|a)?sh|pwsh|powershell|uvx?|"
+                        r"pipx|xargs|exec|source|iex|invoke-expression|invoke-command|icm|"
+                        r"start-process|saps|start|invoke-item|ii)(?:\.exe)?$", re.IGNORECASE)
+# Shell words a command word may follow (`then $py ...`, `! ./x ...`).
+_SHELL_KEYWORDS = frozenset({"if", "then", "elif", "else", "while", "until", "do", "!", "%"})
+# Command substitution, a PowerShell subexpression or script block, a backtick:
+# each can run a command inside an otherwise plain file command.
+_EMBEDDED_RUN_RE = re.compile(r"[(){}`]")
 
 
-_EXT_VARIABLE_RE = re.compile(r"\$\{?\w+\}?|`[^`]*`|\$\([^)]*\)")
+def _segment_runs(tokens):
+    """True when a segment's words (quotes stripped) may run a file or a
+    command string: a runner word anywhere, or a command word that is a
+    variable (`$py`) or a path run directly (`/tmp/p`, `C:\\x\\p.exe`)."""
+    if any(_RUNNER_RE.match(_basename(t)) for t in tokens):
+        return True
+    while tokens and tokens[0].lower() in _SHELL_KEYWORDS:
+        tokens = tokens[1:]
+    first = _first_word_index(tokens)
+    return first is not None and (tokens[first].startswith("$")
+                                  or bool(re.search(r"[/\\]", tokens[first])))
+
+
+def _segment_tokens(segment):
+    return [t for t in (w.strip("()\"'`{}") for w in segment.split()) if t]
+
+
+# Python runs a .pyc/.pyo and a zipapp (.pyz) as a script; .pyd is read as Python
+# too, as the guard did before 1.3.208 (review round 1).
+_PY_EXTENSIONS = ("py", "pyw", "pyc", "pyo", "pyd", "pyz")
+
+
+def _last_extension(base):
+    """The extension of a path part: the text after its last dot OUTSIDE a
+    glob bracket expression (`v*.p[!.]` -> `p[!.]`), or None when it has no
+    such dot. An unclosed `[` reads the rest as literal, as a shell does."""
+    depth, dot = False, None
+    for index, char in enumerate(base):
+        if char == "[" and not depth and "]" in base[index + 2:]:
+            depth = True
+        elif char == "]" and depth:
+            depth = False
+        elif char == "." and not depth:
+            dot = index
+    return None if dot is None else base[dot + 1:]
 
 
 def _may_name_python(token):
-    """True when a wildcard word may expand to a Python file: the extension of
-    its last path part (quotes removed) is a pattern that matches `py` or `pyw`
-    (`.py`, `.p*`, `.[p]y`, `.*`) or is a bare variable (`.$E`). A word whose
-    extension is literal and something else (`*.ps1`, `*.md`) cannot, and
-    neither can a word whose last part has no dot (`**$key**`), as before.
-    crew 1.3.208: the test was `.p` anywhere in the word, which read the
-    `$_.fields.priority` inside a format string's `**...**` as a script."""
-    base = _QUOTE_RE.sub("", re.split(r"[\\/]", token)[-1])
-    if "." not in base:
-        return False
-    ext = base.rsplit(".", 1)[1].lower()
-    return fnmatch.fnmatchcase("py", ext) or fnmatch.fnmatchcase("pyw", ext) \
-        or bool(_EXT_VARIABLE_RE.fullmatch(ext))
+    """True when a wildcard word may expand to a Python file. Only the last
+    path part's extension decides, and it may: a pattern matching a Python
+    extension (`.py`, `.p*`, `.[p]y`, `.p[!.]`, `.pyc`, `.pyz`, `.pyd`), or any
+    variable or substitution in it (`.$E`, `.p$E`). A last part with no dot is
+    read as before 1.3.208 (`.p` anywhere in the word: `/tmp/.py/v*`), so
+    `**$key**` stays allowed. crew 1.3.208: the test was `.p` anywhere, which
+    read `$n.fields.parent.key` inside a format string as a script."""
+    base = _QUOTE_RE.sub("", re.split(r"[\\/]", token)[-1]).lower()
+    ext = _last_extension(base)
+    if ext is None:
+        return ".p" in token.lower()
+    # A variable or substitution may expand to anything, so only the text before
+    # it must be able to begin a Python extension (`.$E`, `.p$E`, not
+    # `.AppendLine("`n`).
+    expansion = re.search(r"[$`]", ext)
+    if expansion:
+        ext = ext[:expansion.start()] + "*"
+    return any(fnmatch.fnmatchcase(name, ext) for name in _PY_EXTENSIONS)
 
 
 def _names_another_file(text, hit):
-    word = (hit.group() + _NAME_WORD_RE.match(text, hit.end()).group()).lower()
-    if "." not in word or ".py" in word:
+    """True when the trust name at `hit` is a file a plain file command names,
+    not the script being run: the whole reading is one command whose command
+    word is in `_FILE_COMMANDS`, nothing in it can run a file or a command
+    (`_segment_runs`, `_EMBEDDED_RUN_RE`), and the word holds no `.py`."""
+    segments = [s for s in _SEGMENT_SPLIT_RE.split(text) if s.strip()]
+    if len(segments) != 1 or _EMBEDDED_RUN_RE.search(segments[0]):
         return False
-    ext = word.rsplit(".", 1)[1]
-    return bool(_LITERAL_EXT_RE.fullmatch(ext))
+    tokens = _segment_tokens(segments[0])
+    first = _first_word_index(tokens)
+    if first is None or _segment_runs(tokens):
+        return False
+    command = _basename(tokens[first])
+    if command.endswith(".exe"):
+        command = command[:-4]
+    if command not in _FILE_COMMANDS:
+        return False
+    word = (hit.group() + _NAME_WORD_RE.match(text, hit.end()).group()).lower()
+    return ".py" not in word
 
 
 def _assembled_trust_refusal(text):
@@ -635,7 +706,7 @@ def _assembled_trust_refusal(text):
     for hit in names:
         if _names_another_file(text, hit):
             continue
-        span =re.split(r"[\n;&|]", text[hit.end():], maxsplit=1)[0]
+        span = re.split(r"[\n;&|]", text[hit.end():], maxsplit=1)[0]
         dynamic = _DYNAMIC_RE.search(span)
         if dynamic:
             verb = _TRUST_READ_VERB_RE.search(span)
@@ -766,14 +837,22 @@ def _script_verb_refusal(text):
         if _segment_verb(tokens):
             return ("it hands a verify trust verb to a script read from stdin, a copy or a "
                     "wildcard path; only a person at a terminal trusts a repo")
+        runs = _segment_runs(tokens)
+        # A backtick opens a substitution only where something runs: in bash
+        # `./v*.py `echo approve``, but PowerShell's `Write-Output *.py `hello``
+        # is an escape (review round 1).
+        expanding = ("$", "`") if runs else ("$",)
         for (before, _), (after, after_raw) in zip(pairs, pairs[1:]):
             verb = after.lower() in _TRUST_VERBS
             if verb and not before.startswith("-") and _SCRIPT_TOKEN_RE.search(before) \
                     and not _OWN_APPROVER_RE.search(_basename(before)):
                 return ("it hands a verify trust verb to a script read from stdin, a copy or a "
                         "wildcard path; only a person at a terminal trusts a repo")
-            if _GLOB_SCRIPT_RE.search(before) and _may_name_python(before) \
-                    and after_raw.lstrip("(\"'{").startswith(("$", "`")):
+            # Where something runs, a wildcard word with `.p` anywhere is the script
+            # whatever its extension (`python3 v*.py.bak $V`), as before 1.3.208.
+            python = _may_name_python(before) or (runs and ".p" in before.lower())
+            if _GLOB_SCRIPT_RE.search(before) and python \
+                    and after_raw.lstrip("(\"'{").startswith(expanding):
                 return ("a wildcard script path is given a variable where the verify trust verb "
                         "goes; only a person at a terminal trusts a repo")
     return None

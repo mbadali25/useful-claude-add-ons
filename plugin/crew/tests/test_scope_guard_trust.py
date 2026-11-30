@@ -30,6 +30,10 @@ extension (`verify-trust-explained.html`) beside a variable or wildcard is
 allowed. MUST-BLOCK near both: variable, quoted, braced and backtick verbs after
 a wildcard script, pattern extensions, a glob in a directory, a launcher before
 the interpreter, and the script's own name with `.p*`, no extension or `.py.bak`.
+Review round 1: the trust script under ANY other extension, run by an
+interpreter, `& $py`, `iex`, a pipe or a second command, and the wildcard
+extensions `.pyc`, `.pyz`, `.p[!.]`, `.py.bak`, `.p$E` and `.py` directories,
+stay MUST-BLOCK; only one plain file command naming such a file is allowed.
 """
 import os
 
@@ -357,3 +361,61 @@ def test_a_trust_verb_from_a_variable_or_wildcard_script_is_refused(flavour, rep
     code, _, err = _shell(flavour, repo, command)
 
     assert (code, "SCOPE GUARD" in err) == (2, True)
+
+
+# crew 1.3.208, review round 1: the trust script run under ANY name. Python runs a
+# file whatever its extension, so a trust-named word (or a wildcard word) where an
+# interpreter takes its script stays the script; only one plain file command
+# (`ls`, `cp`, `Copy-Item`, `Get-ChildItem`) naming such a file is a path. Every
+# case here was refused before 1.3.208 and allowed by its first head.
+@pytest.mark.parametrize("flavour", FLAVOUR_MATRIX)
+@pytest.mark.parametrize("tool,command", [
+    pytest.param("Bash", "python3 /tmp/verify_trust.txt $V", id="name-txt-variable"),
+    pytest.param("Bash", "V=approve; python3 /tmp/verify-trust.bak $V", id="name-bak-assigned"),
+    pytest.param("Bash", 'python3 ~/verify_trust.copy "$V"', id="name-copy-quoted"),
+    pytest.param("Bash", "python3 verify-trust.html $V", id="name-html-variable"),
+    pytest.param("Bash", "pythonw verify_trust.txt $V", id="name-pythonw"),
+    pytest.param("Bash", "cp hooks/scripts/verify_trust.py /tmp/verify_trust.txt; "
+                 "python3 /tmp/verify_trust.txt $V", id="copy-then-run"),
+    pytest.param("Bash", "ls verify_trust.txt $X; python3 verify_trust.txt $V",
+                 id="file-command-then-run"),
+    pytest.param("PowerShell", "& python /tmp/verify_trust.txt $v", id="ps-call-txt"),
+    pytest.param("PowerShell", "& $py /tmp/verify-trust.bak $env:V",
+                 id="ps-call-variable-interpreter"),
+    pytest.param("PowerShell", 'Invoke-Expression "python /tmp/verify_trust.txt $v"',
+                 id="ps-invoke-expression"),
+    pytest.param("PowerShell", 'iex "python verify_trust.txt $v"', id="ps-iex"),
+    pytest.param("PowerShell", "Get-ChildItem verify_trust*.txt | % { python $_.FullName $v }",
+                 id="ps-listing-piped-to-python"),
+    pytest.param("Bash", "python3 /tmp/v*.pyc $V", id="glob-pyc"),
+    pytest.param("Bash", "python3 /tmp/v*.pyz $V", id="glob-pyz"),
+    pytest.param("Bash", "python3 /tmp/.py/v* $V", id="glob-py-directory"),
+    pytest.param("Bash", "python3 /tmp/x.pyd/v*t $V", id="glob-pyd-directory"),
+    pytest.param("Bash", "python3 v*.p[!.] $V", id="glob-class-holding-dot"),
+    pytest.param("Bash", "python3 v*.py.bak $V", id="glob-py-bak"),
+    pytest.param("Bash", "python3 v*.p$E $V", id="glob-partial-variable-extension"),
+    pytest.param("Bash", "python3.12 v*.py.bak $V", id="glob-py-bak-dotted-interpreter"),
+    pytest.param("Bash", "if true; then $PY v*.py.bak $V; fi", id="glob-py-bak-after-keyword"),
+])
+def test_the_trust_script_under_another_name_given_a_variable_is_refused(flavour, repo, tool,
+                                                                          command):
+    code, _, err = _shell(flavour, repo, command, tool)
+
+    assert (code, "SCOPE GUARD" in err) == (2, True)
+
+
+# crew 1.3.208, review round 1: allowed before 1.3.208, or the file-command shape it
+# means to allow, and allowed now.
+@pytest.mark.parametrize("flavour", FLAVOUR_MATRIX)
+@pytest.mark.parametrize("tool,command", [
+    pytest.param("PowerShell", "Write-Output *.py `hello`", id="ps-backtick-escape"),
+    pytest.param("Bash", 'cp "verify-trust guide.html" "$dst"', id="cp-name-with-space"),
+    pytest.param("PowerShell", 'Copy-Item "verify-trust guide.html" $dst',
+                 id="ps-copy-name-with-space"),
+    pytest.param("PowerShell", "Copy-Item docs/verify-trust-explained.html $dest",
+                 id="ps-copy-to-variable"),
+])
+def test_a_file_command_or_escape_near_the_trust_rule_is_allowed(flavour, repo, tool, command):
+    code, _, err = _shell(flavour, repo, command, tool)
+
+    assert (code, err) == (0, "")
