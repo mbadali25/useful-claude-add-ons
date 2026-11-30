@@ -2058,7 +2058,19 @@ def case_long_distinct_dash_c_over_long_cwd_is_linear(mod):
     assert_grows_linearly(lambda n: run(mod, built[n][0], ctx=built[n][1]), 250, 1000)
 
 
-TIMED_CASES = frozenset(("case_long_swallowed_exec_chain_is_linear",
+def case_long_same_delete_over_long_cwd_is_linear(mod):
+    """CLDDEV-121 comment 53310, item 4: the same own delete, over a cwd
+    that grows with the command and is the own worktree."""
+    def judge_at(n):
+        cwd = "/w/" + "/".join(f"d{i}" + "x" * 40 for i in range(n))
+        return run(mod, "git branch -D own; " * n,
+                   ctx={"cwd": cwd, "own_branches": ["own"], "own_worktrees": [cwd]})
+    assert judge_at(50)["verdict"] == "clear"
+    assert_grows_linearly(judge_at, 250, 1000)
+
+
+TIMED_CASES = frozenset(("case_long_same_delete_over_long_cwd_is_linear",
+                         "case_long_swallowed_exec_chain_is_linear",
                          "case_long_git_delete_chain_is_linear",
                          "case_long_git_shared_head_is_linear",
                          "case_long_stacked_dash_c_is_linear",
@@ -2083,6 +2095,8 @@ def case_cnt_push_delete_expanded_tag(mod):
 
 def case_cnt_update_ref_glob(mod):
     assert_cnt(mod, "git update-ref -d refs/h*/feature-x", "branch-target-unseen", op=BR,
+               ctx=own())
+    assert_cnt(mod, "git update-ref -d refs/hea[d]s/other", "branch-target-unseen", op=BR,
                ctx=own())
 
 
@@ -2142,6 +2156,10 @@ def case_block_unc_share_root(mod):
         assert_hit(mod, "git -C //server/share/own -C //server/share worktree remove .", WDEL,
                    op=WT, ctx=ctx)
         assert_clear(mod, "git -C //server/share/own worktree remove .", ctx=ctx)
+        # CLDDEV-121 comment 53310, item 2: the share root as the path itself.
+        inside = dict(ctx, cwd=share + "\\own")
+        assert_hit(mod, f"git worktree remove '{share}'", WDEL, op=WT, ctx=inside)
+        assert_clear(mod, f"git worktree remove '{share}\\own'", ctx=inside)
     finally:
         mod._PATH = kept
 
