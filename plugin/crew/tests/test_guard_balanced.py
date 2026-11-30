@@ -218,6 +218,12 @@ _B4 = {
     "machine-unreadable": ('{"guards": {"profile": "balanced"}, "tiers": ', _layer(BAL),
                            None),
     "repo-unreadable": (_layer(BAL, _dev()), '{"guards": {"profile": "balanced"', None),
+    # The tier read fails while the guard profile still reads `balanced` in
+    # both layers: the row is judged on the tiered path and names the reason.
+    "machine-tiers-null": ({"guards": BAL, "tiers": None}, _layer(BAL),
+                           "tier:unknown:workflow:deploy.yml:machine-unreadable"),
+    "repo-tiers-not-object": (_layer(BAL, _dev()), {"guards": BAL, "tiers": ["x"]},
+                              "tier:unknown:workflow:deploy.yml:repo-unreadable"),
     "repo-only-dev": (_layer(BAL, {}), _layer(BAL, _dev()),
                       "tier:unknown:workflow:deploy.yml:unlisted"),
 }
@@ -411,6 +417,35 @@ def test_b15_balanced_in_the_repo_layer_only(tmp_path, monkeypatch, machine):
         out = _eval(monkeypatch, root, RUN, attended)
         assert not any(r[1].startswith("tier:") for r in out["rows"]), out["rows"]
         assert out["decision"] == "allow" and not _rows(out), out
+    # The mapped control, as B14: a dispatch the repo maps is judged at the
+    # effective `block`, attended and unattended, with no `tier:` row.
+    root = _world(tmp_path / "mapped", monkeypatch, machine,
+                  _layer(BAL, environments=INPUT_MAP))
+    assert cloud_guard._deploy_tiered(root) is False  # pylint: disable=protected-access
+    for attended in (True, False):
+        out = _eval(monkeypatch, root, STAGING, attended)
+        assert out["decision"] == "deny", out
+        assert [r[1] for r in _rows(out)] == ["block"], out["rows"]
+
+
+def test_b20_the_allow_row_reaches_guard_log(tmp_path, monkeypatch):
+    """The tiered allow is logged by the hook itself (`main`), not only
+    returned by `evaluate`: one `.crew/guard.log` row with the tier label."""
+    root = _world(tmp_path, monkeypatch, _layer(BAL, _dev()), _layer(BAL))
+    payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": RUN},
+                          "cwd": root}).encode("utf-8")
+
+    class _In:  # pylint: disable=too-few-public-methods
+        buffer = __import__("io").BytesIO(payload)
+    monkeypatch.setattr(sys, "stdin", _In)
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", root)
+    monkeypatch.setenv("CREW_UNATTENDED", "1")
+    monkeypatch.delenv(cloud_guard.FLAVOUR_VAR, raising=False)
+    assert cloud_guard.main() == 0
+    with open(os.path.join(root, crew_state.GUARD_LOG_PATH), encoding="utf-8") as handle:
+        rows = [line.rstrip("\n").split("\t") for line in handle]
+    assert [r[1:4] for r in rows if r[1] == "deployWorkflow"] == [
+        ["deployWorkflow", "tier:dev:workflow:deploy.yml;account:unchecked", "allow"]], rows
 
 
 @pytest.mark.parametrize("envs", [{}, {"root": None}, {"root": ""}, {"root": 7}],
@@ -428,6 +463,50 @@ def test_b16_no_root_is_unknown_and_reads_no_map(tmp_path, monkeypatch, envs):
     got = crew_dispatch.deploy_verdict("w", dict(scope, dispatches=[("unknown", "", scope)]),
                                        out, dict(envs), lambda _m: False)
     assert got[0] == "ask" and got[2] == "tier:unknown:workflow:deploy.yml:no-root", got
+
+
+_SHAPE_KEYS = (("deploy.yml", "staging"), ("deploy.*", "input:environment"))
+
+
+@pytest.mark.parametrize("order", ["fixed-first", "input-first"])
+def test_b17_keys_with_different_target_shapes_are_unknown(tmp_path, monkeypatch, order):
+    """A fixed-name key and an `input:` key both give `staging`, but name
+    different tier targets (`workflow:deploy.yml` / `...@staging`); config
+    order must not pick one. Both targets are dev, so either pick allows."""
+    keys = _SHAPE_KEYS if order == "fixed-first" else _SHAPE_KEYS[::-1]
+    tiers = {**_dev(), **_dev("workflow:deploy.yml@staging")}
+    _blocked(tmp_path, monkeypatch, _layer(BAL, tiers),
+             _layer(BAL, environments={"workflows": dict(keys)}), STAGING,
+             "tier:unknown:workflow:deploy.yml:unreadable")
+
+
+def test_b18_a_workflow_named_with_at_has_no_target(tmp_path, monkeypatch):
+    """`deploy.yml@staging` as a workflow name would spell the target of
+    `deploy.yml` given `staging`, so its entry must not authorize it."""
+    _blocked(tmp_path, monkeypatch, _layer(BAL, _dev("workflow:deploy.yml@staging")),
+             _layer(BAL), "gh workflow run deploy.yml@staging",
+             "tier:unknown:workflow:deploy.yml@staging:no-target")
+
+
+def test_b19_tiered_terraform_never_reads_the_repo_environment(tmp_path, monkeypatch):
+    """D6: under `tiered` the repo's nonProd classification is not read at
+    all, not merely ignored."""
+    calls = []
+    real = cloud_guard._tf_environment  # pylint: disable=protected-access
+
+    def spy(*args, **kwargs):
+        calls.append(args)
+        return real(*args, **kwargs)
+    with monkeypatch.context() as patch:
+        patch.setattr(cloud_guard, "_tf_environment", spy)
+        machine = _layer(BAL, _dev("workspace:dev"), environments={"prodUnattended": True})
+        root = _tf_world(tmp_path, monkeypatch, machine,
+                         _layer(BAL, environments=_NONPROD_ALL))
+        out = _eval(monkeypatch, root, TF_APPLY, True)
+    assert out["decision"] == "ask", out
+    assert [r[1] for r in _rows(out, "terraformApply")] == [
+        "tier:dev:workspace:dev:cost-unknown"], out["rows"]
+    assert not calls, calls
 
 
 def test_b16_evaluate_hands_its_root_to_deploy_verdict(tmp_path, monkeypatch):
@@ -795,8 +874,22 @@ SABOTAGE = (
      test_b5_repo_cannot_widen_through_nonprod),
     ("repo nonProd consulted for terraform under tiered", "cloud_guard",
      '    if policy == "tiered":\n        return _tiered_terraform(',
+     '    klass, _v, _w = _tf_environment(finding.scope, cwd, state, envs, sidecar)\n'
      '    if policy == "tiered" and klass != ENV_NONPROD:\n        return _tiered_terraform(',
      test_b13_named_terraform_dev_never_unattended),
+    ("repo environment read before the tiered terraform branch", "cloud_guard",
+     '    if policy == "tiered":\n        return _tiered_terraform(',
+     '    _tf_environment(finding.scope, cwd, state, envs, sidecar)\n'
+     '    if policy == "tiered":\n        return _tiered_terraform(',
+     test_b19_tiered_terraform_never_reads_the_repo_environment),
+    ("keys deduped without their target shape", "crew_dispatch",
+     "    if len({(k, v, shapes[key]) for key, (k, v, _w) in results.items()}) > 1:",
+     "    if len({(k, v) for key, (k, v, _w) in results.items()}) > 1:",
+     lambda t, m: [test_b17_keys_with_different_target_shapes_are_unknown(t / o, m, o)
+                   for o in ("fixed-first", "input-first")]),
+    ("a workflow name holding @ given a target", "crew_dispatch",
+     '            or "@" in wf:', "            or False:",
+     test_b18_a_workflow_named_with_at_has_no_target),
     ("repo narrowing skipped", "crew_dispatch",
      "        found = crew_tiers.resolve(target, root)\n",
      "        found = crew_tiers.resolve(target, None)\n",
@@ -811,6 +904,9 @@ SABOTAGE = (
     ("the allow row not logged", "crew_dispatch",
      'f"tier:{tier}:{target};account:unchecked"', '""',
      lambda t, m: test_a1_machine_dev_qa_no_environments_block(t, m, "dev", RUN)),
+    ("the guard.log write dropped", "cloud_guard",
+     "        _log(root, (now, rule, policy, decision, target, command))",
+     "        pass", test_b20_the_allow_row_reaches_guard_log),
     ("terraform dev allowed unattended", "cloud_guard",
      '    if tier in ("dev", "qa"):\n        return "ask", (f"{lead}',
      '    if tier in ("dev", "qa"):\n        return "allow", (f"{lead}',

@@ -190,8 +190,10 @@ screen. **`allow` covers nonProd only**: production without `prodUnattended`,
 and an environment crew cannot identify, still ask when attended and are
 refused unattended. Unknown is: no input given (the workflow's default is not
 read), conflicting values, a second workflow argument, and no workflow named
-(gh prompts). A workflow matching no key is **not judged**, as before; so with
-`workflows` at `{}` no `gh` line is judged at all. `environments.workflows`
+(gh prompts). Under `ask` and `allow`, a workflow matching no key is **not
+judged**, as before; so with `workflows` at `{}` no `gh` line is judged at
+all. Under `tiered` every dispatch is judged, and an unlisted one is tier
+`unknown`. `environments.workflows`
 does not engage the terraform layer. A deploy command also declared in
 `.crew/verify.json` still passes through `promote-gate.sh`, whose
 `requireHuman` is independent of `prodUnattended`.

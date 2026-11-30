@@ -276,8 +276,9 @@ no cost estimate, so it asks and logs the tier it read.
   machine file AND the repo file both say it; either alone leaves the two
   guards at `block`. Moving to it, from `off` or from `standard`, widens
   `terraformApply` and `deployWorkflow` (and `adminMerge` from `off`), so the
-  write needs your confirmation in each layer and an agent's write of it is
-  refused. A config that already said `balanced` before this version read as
+  write needs your confirmation in each layer. crew's widening check names
+  it as needing confirmation; it reports, and no hook refuses an agent's
+  write on it yet. A config that already said `balanced` before this version read as
   malformed (every guard `block`) and now reads as `balanced`.
 
 **The scope guard** (`scope.mode`) runs before each Write, Edit, MultiEdit and

@@ -3194,8 +3194,6 @@ def _terraform_verdict(root, finding, out, envs):
     cwd, state = envs.get("cwd"), envs.get("ctx") or {}
     destroy, destroy_why, sidecar = _tf_destroy(finding.scope, cwd, root,
                                                 state)
-    klass, value, env_why = _tf_environment(finding.scope, cwd, state, envs,
-                                            sidecar)
     if _approval_is_live(marker):
         return "allow", f"{base}: approved for this command: {marker}", \
             policy, marker
@@ -3209,6 +3207,10 @@ def _terraform_verdict(root, finding, out, envs):
     if policy == "tiered":
         return _tiered_terraform(base, finding, (destroy, destroy_why),
                                  sidecar, envs, root, marker)
+    # Read only past the tiered branch: `tiered` never reads the repo's
+    # environments.nonProd (R-35, D6), and a test holds that.
+    klass, value, env_why = _tf_environment(finding.scope, cwd, state, envs,
+                                            sidecar)
     head = f"{base}: guards.terraformApply is `ask`"
     if destroy != "no":
         return "ask", (f"{head}, and this is a destroy (destroy {destroy}: "

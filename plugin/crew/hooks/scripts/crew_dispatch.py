@@ -936,7 +936,12 @@ def dispatch_environment(scope, envs):
     globs = envs.get("nonProd", [])
     results = {key: _dispatch_source(workflows[key], scope.get("inputs", []),
                                      globs) for key in matched}
-    if len({(k, v) for k, v, _w in results.values()}) > 1:
+    # The key's source shape is part of what was judged: an `input:` key
+    # gives the tier target `workflow:<wf>@<v>`, a fixed name bare
+    # `workflow:<wf>` (`_tier_target`), so two keys that agree on the value
+    # but not the shape would let config order pick the target (R-35 fix).
+    shapes = {key: str(workflows[key]).startswith("input:") for key in matched}
+    if len({(k, v, shapes[key]) for key, (k, v, _w) in results.items()}) > 1:
         return ENV_UNKNOWN, None, (f"`{workflow}` matches keys that name "
                                    "different environments: "
                                    + ", ".join(sorted(matched))), None
@@ -1158,7 +1163,11 @@ def _tier_target(klass, scope, envs):
     claim, never the line's, so it never selects an `@` entry)."""
     wf = scope.get("workflow")
     shown = f"workflow:{wf if wf is not None else '-'}"
-    if wf is None or not _workflow_literal(wf) or scope.get("extra"):
+    # `@` separates the workflow from the input value in a target, so a
+    # workflow whose name holds one (`deploy.yml@staging`) would spell the
+    # same target as `deploy.yml` given `staging`: it has no target.
+    if wf is None or not _workflow_literal(wf) or scope.get("extra") \
+            or "@" in wf:
         return shown, "no-target"
     if scope.get("unlisted"):
         return f"workflow:{wf}", None
@@ -1179,11 +1188,11 @@ def _dispatch_tier(klass, scope, envs):
     is `unknown` (`no-root`) and the map is not read: `resolve(target, None)`
     reads no repo file, which would skip the repo's narrowing."""
     target, why = _tier_target(klass, scope, envs)
-    if why is not None:
-        return "unknown", target, why
     root = envs.get("root")
     if not isinstance(root, str) or not root:
         return "unknown", target, "no-root"
+    if why is not None:
+        return "unknown", target, why
     try:
         import crew_tiers  # pylint: disable=import-outside-toplevel
         found = crew_tiers.resolve(target, root)

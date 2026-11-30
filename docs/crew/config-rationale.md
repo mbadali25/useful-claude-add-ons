@@ -1712,11 +1712,15 @@ load, so the launcher refuses while it sets `sandbox.excludedCommands`,
 that is a glob or sits at or under a credential store. Move such an entry to a
 settings file the unattended run does not need, or run that tool attended.
 
-### `tiers` — the machine-owned tier map (R-05, report-only)
+### `tiers` — the machine-owned tier map (R-05; decides under `tiered`, R-35)
 
-One answer to "which tier is this target in", read by `crew_tiers.resolve` and
-by nothing that decides anything yet (R-01 arms it). The reasons behind its
-rules:
+One answer to "which tier is this target in", read by `crew_tiers.resolve`.
+R-05 shipped it report-only. Since R-35 it decides in one place: under
+`guards.deployWorkflow: tiered` (the `balanced` profile) a workflow dispatch
+is allowed unattended only when its target resolves `dev` or `qa`, and
+`guards.terraformApply: tiered` reads and logs the tier but still asks. Both
+import `crew_tiers` lazily, on the `tiered` path only; off it, nothing that
+decides loads the resolver. The reasons behind its rules:
 
 - **Exact names, no globs.** A tier is a promise about one target. A glob
   (`workflow:deploy*`) would silently cover a target added later, so `*` is a
