@@ -152,6 +152,12 @@ read entries under any `## [` heading.
 - crew 1.3.159: re-bump only - interim number on the stop-budget reader branch (PR #788, pushed, never on main); the accepted-value test changed plugin/crew after the number was set, so the branch moved to 1.3.160; the change is recorded under crew 1.3.160
 - crew 1.3.36: re-bump only - interim number on the promote-gate branch before main reached 1.3.40; the change is recorded under crew 1.3.41
 
+### Fixed — crew 1.3.208: the scope guard's verify-trust rule no longer refuses PowerShell format loops or files named after the trust script
+
+- **Summary.** `crew` 1.3.208 stops the scope guard from refusing harmless commands as a verify-trust attempt: a PowerShell loop that formats Jira rows into a note, and a listing or copy of `verify-trust-explained.html` beside a variable or wildcard.
+- **What.** In `scope_guard.py`, the "wildcard script path given a variable" rule read any word with a glob character and `.p` as a script, so `([string]($n.fields.parent.key)) $n.fields.status.name` was refused. A wildcard word now counts only when the extension of its last path part can match `py`/`pyw` (`.py`, `.p*`, `.[p]y`, `.*`) or is a bare variable (`.$E`). The runtime-built rule now skips a name hit whose word ends in another literal extension and holds no `.py` (`verify-trust-explained.html`). The same change also blocks a few attempts the old rule missed: a backtick verb, `.[p]y` and `.$E`. Owner-approved narrow fix, 2026-11-30. Harness-only PR.
+- **Tests.** `test_scope_guard_trust.py`: 12 must-allow cases, including the exact refused field command, and 15 must-block cases (variable, quoted, braced and backtick verbs, pattern extensions, a directory glob, a launcher, the script's name with `.p*`, no extension or `.py.bak`). Two new mutations in `sabotage_trust.py`.
+
 ### Changed — crew 1.3.200: `CONFIG.md` becomes a generated key index (R-C4)
 
 - **Summary.** `crew` 1.3.200 turns `plugin/crew/CONFIG.md` into a short generated index with one line per key, so it stays well under its 600-line cap as key families are added; the full reference moves to `plugin/crew/docs/configuration/reference.md`.

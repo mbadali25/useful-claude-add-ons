@@ -123,6 +123,7 @@ refused -- an unclassifiable write is not evidence the write is in scope. An
 exception this file did not anticipate fails closed when the configured mode
 is `block` or `auto`, and open (with a note) under `report`.
 """
+import fnmatch
 import json
 import os
 import re
@@ -591,6 +592,40 @@ def _joined(command):
 
 
 _QUOTE_RE = re.compile(r"[\"'\\]")
+# crew 1.3.208: a file merely named after the script (`verify-trust-explained.html`,
+# `verify-trust*.md`) is not the script. The word the name stands in ends in a
+# literal extension other than .py/.pyw and holds no `.py` anywhere, so no shell
+# expansion of it can name a Python file; a variable or wildcard beside it is a
+# path, not a verb.
+_NAME_WORD_RE = re.compile(r"[^\s\"'/\\;&|()<>]*")
+_LITERAL_EXT_RE = re.compile(r"[A-Za-z0-9]+")
+
+
+_EXT_VARIABLE_RE = re.compile(r"\$\{?\w+\}?|`[^`]*`|\$\([^)]*\)")
+
+
+def _may_name_python(token):
+    """True when a wildcard word may expand to a Python file: the extension of
+    its last path part (quotes removed) is a pattern that matches `py` or `pyw`
+    (`.py`, `.p*`, `.[p]y`, `.*`) or is a bare variable (`.$E`). A word whose
+    extension is literal and something else (`*.ps1`, `*.md`) cannot, and
+    neither can a word whose last part has no dot (`**$key**`), as before.
+    crew 1.3.208: the test was `.p` anywhere in the word, which read the
+    `$_.fields.priority` inside a format string's `**...**` as a script."""
+    base = _QUOTE_RE.sub("", re.split(r"[\\/]", token)[-1])
+    if "." not in base:
+        return False
+    ext = base.rsplit(".", 1)[1].lower()
+    return fnmatch.fnmatchcase("py", ext) or fnmatch.fnmatchcase("pyw", ext) \
+        or bool(_EXT_VARIABLE_RE.fullmatch(ext))
+
+
+def _names_another_file(text, hit):
+    word = (hit.group() + _NAME_WORD_RE.match(text, hit.end()).group()).lower()
+    if "." not in word or ".py" in word:
+        return False
+    ext = word.rsplit(".", 1)[1]
+    return bool(_LITERAL_EXT_RE.fullmatch(ext))
 
 
 def _assembled_trust_refusal(text):
@@ -598,7 +633,9 @@ def _assembled_trust_refusal(text):
     trust-store change at run time, or None."""
     names = list(_TRUST_NAME_RE.finditer(text))
     for hit in names:
-        span = re.split(r"[\n;&|]", text[hit.end():], maxsplit=1)[0]
+        if _names_another_file(text, hit):
+            continue
+        span =re.split(r"[\n;&|]", text[hit.end():], maxsplit=1)[0]
         dynamic = _DYNAMIC_RE.search(span)
         if dynamic:
             verb = _TRUST_READ_VERB_RE.search(span)
@@ -723,19 +760,20 @@ def _script_verb_refusal(text):
     a path (`/tmp/approve`) or in a command with no interpreter or script
     token (`grep -n approve`, `echo approve`) is an argument, not the verb."""
     for segment in re.split(r"[\n;&|]", text):
-        tokens = [t.strip("()\"'`{}") for t in segment.split()]
-        tokens = [t for t in tokens if t]
+        pairs = [(t.strip("()\"'`{}"), t) for t in segment.split()]
+        pairs = [(t, raw) for t, raw in pairs if t]
+        tokens = [t for t, _ in pairs]
         if _segment_verb(tokens):
             return ("it hands a verify trust verb to a script read from stdin, a copy or a "
                     "wildcard path; only a person at a terminal trusts a repo")
-        for before, after in zip(tokens, tokens[1:]):
+        for (before, _), (after, after_raw) in zip(pairs, pairs[1:]):
             verb = after.lower() in _TRUST_VERBS
             if verb and not before.startswith("-") and _SCRIPT_TOKEN_RE.search(before) \
                     and not _OWN_APPROVER_RE.search(_basename(before)):
                 return ("it hands a verify trust verb to a script read from stdin, a copy or a "
                         "wildcard path; only a person at a terminal trusts a repo")
-            if _GLOB_SCRIPT_RE.search(before) and ".p" in before.lower() \
-                    and after.startswith(("$", "`")):
+            if _GLOB_SCRIPT_RE.search(before) and _may_name_python(before) \
+                    and after_raw.lstrip("(\"'{").startswith(("$", "`")):
                 return ("a wildcard script path is given a variable where the verify trust verb "
                         "goes; only a person at a terminal trusts a repo")
     return None
