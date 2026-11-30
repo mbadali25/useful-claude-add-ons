@@ -239,7 +239,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 1.3.202**: Promote-gate no longer reads a line that cannot name a dispatch. `crew` 1.3.202 stops the promote gate refusing ordinary command lines that hold a variable or a substitution as "could not tell whether this deploys", at the cost of no longer refusing a dispatch assembled from variables.
+- **crew 1.3.203**: Promote-gate no longer reads a line that cannot name a dispatch. `crew` 1.3.203 stops the promote gate refusing ordinary command lines that hold a variable or a substitution as "could not tell whether this deploys", at the cost of no longer refusing a dispatch assembled from variables.
 - **crew 1.3.200**: `CONFIG.md` becomes a generated key index (R-C4). `crew` 1.3.200 turns `plugin/crew/CONFIG.md` into a short generated index with one line per key, so it stays well under its 600-line cap as key families are added; the full reference moves to `plugin/crew/docs/configuration/reference.md`.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

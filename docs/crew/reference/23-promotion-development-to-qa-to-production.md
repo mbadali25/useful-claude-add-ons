@@ -205,7 +205,7 @@ file names, a leading `.github/workflows/` dropped. Blocked:
   and a declared dispatch the reader itself cannot read. The spelling that
   passes is plain literal words, as the declared deploy is written
 
-Only a line that could name a dispatch is read (crew 1.3.202): one holding the
+Only a line that could name a dispatch is read (crew 1.3.203): one holding the
 word `workflow` or `dispatches` (quotes and escapes removed), a declared
 workflow's file stem, or `gh api` with a body or method flag. So `x=$(date);
 echo $x` is no longer could-not-tell. If a declared workflow is an id or a
