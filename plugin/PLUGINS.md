@@ -151,7 +151,7 @@ measured.
 | | |
 |---|---|
 | **Source** | [`crew/`](crew) |
-| **Version** | 1.3.200<!-- claim: plugin-version:crew --> |
+| **Version** | 1.3.211<!-- claim: plugin-version:crew --> |
 | **Install** | `claude plugin install crew@useful-claude-add-ons` |
 | **Menu item** | 21, `repo-plugins` — **off by default**. Menu item 22, `graphify`, is a separate, also-off-by-default install of the `graphify` CLI this plugin's graph feature depends on — see **The code graph** below. |
 | **Registers** | 4 agents plus the `session-relay` transport agent, 40 commands, 33 skills<!-- claim: plugin-skills:crew -->, 8 hook entries<!-- claim: plugin-hooks:crew --> (a bash launcher per event, running 14 scripts) across 8 events, and the `wave` workflow (`/crew:wave`, in `workflows/`) |
@@ -312,7 +312,7 @@ to CI or to branch protection.
 | `/crew:status [--memory \| --approvals \| --owner]` | Read-only crew status for this repo - config, roster, tickets, what waits on you (`--owner`), review budget, gate, codemap, handoff |
 | `/crew:survey [area, e.g. "performance" or "the billing module"]` | Research the app for real gaps and propose options with tradeoffs |
 | `/crew:ticket <what needs doing>` | Removed in crew 1.0 - use /crew:spec |
-| `/crew:upgrade` | Removed - use /crew:migrate, which upgrades a pre-0.20 config itself |
+| `/crew:upgrade [--check]` | Install or refresh the owner's working rules - a crew-managed CLAUDE.md block and the review-evidence README; text outside the block is never touched |
 | `/crew:verify [--refresh] [--price]` | Build or refresh the verification map from evidence |
 | `/crew:webtest <ticket id> [--stage spec\|implement\|heal\|evidence]` | Drive Playwright's Test Agents inside the ticket lifecycle - a healer skip is a finding, never accepted |
 | `/crew:worktrees [list \| root \| path <branch> \| remove <path> \| hook]` | Where worktrees go (`worktrees.root`, default `~/.claude/crew/worktrees`, outside the repo), a read-only survey of every worktree, and removal of one on your `--yes`; never forces, never moves; the opt-in `WorktreeCreate` hook that also redirects Claude Code's own is yours to register |

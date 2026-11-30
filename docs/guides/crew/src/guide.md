@@ -112,7 +112,13 @@ and PM journal to the 1.0 layout and writes `.crew/crew.json` as a record of the
 per repository: `--preview` first, then `--apply`, which takes a backup that `--rollback` restores.
 `.crew/config.json` stays, and every gate, guard and `/crew:config` keeps reading it; the context hook, resume and the diagram commands read `.crew/crew.json` first when it exists, so after a migrate a `memory`, `context` or `docs` setting is changed in both files. Every historical metric it cannot recover is written
 `UNKNOWN`, never `0`. A config older than 0.20 (no `schema`, or 1-6) is
-upgraded by `/crew:migrate` itself in the same run; `/crew:upgrade` was removed.
+upgraded by `/crew:migrate` itself in the same run.
+
+Run `/crew:upgrade` after every crew update. It installs or refreshes the owner's working rules: a
+block in `CLAUDE.md` between `crew:owner-rules:begin` and `crew:owner-rules:end` markers, and
+`docs/tickets/reviews/README.md`, the format for committed review evidence. A second run changes
+nothing, and text outside the markers is never touched. `--check` only reports what is missing or
+stale.
 
 Deeper: [Quickstart](quickstart.md).
 

@@ -1003,16 +1003,18 @@ def test_upgrade_stage_bound_is_crew_states_current_schema():
     assert crew_migrate.LEGACY_SCHEMA_MAX == crew_state.SCHEMA_CURRENT
 
 
-def test_upgrade_command_is_a_removal_stub():
+def test_upgrade_command_installs_owner_rules_and_leaves_config_to_migrate():
+    """crew 1.3.211: `/crew:upgrade` is live again, for the owner-rules block
+    only. A config schema upgrade stays `/crew:migrate`'s, so the command must
+    not run the config upgrader (`crew_upgrade.py`)."""
     path = os.path.join(os.path.dirname(HERE), "commands", "upgrade.md")
     with open(path, encoding="utf-8") as fh:
         text = fh.read()
     description = re.search(r"^description: (.*)$", text, re.M).group(1)
 
-    assert (len(text.splitlines()) <= 12, description.startswith("Removed"),
-            "/crew:migrate" in text, "crew_upgrade.py" in text, "```" in text,
-            re.search(r"^allowed-tools: Read$", text, re.M) is not None) == (
-        True, True, True, False, False, True)
+    assert (description.startswith("Removed"), "/crew:migrate" in text,
+            "crew_upgrade.py" in text, "crew_owner_rules.py\" apply" in text,
+            "crew_owner_rules.py\" check" in text) == (False, True, False, True, True)
 
 
 def _stray_backups(repo):

@@ -297,3 +297,13 @@ below: claims outrun their evidence, so get a reader who did not write yours.
 - **Write anchors repo-relative** — a full path from the repo root, so it pastes straight into
   `git diff --name-only <anchor>..HEAD -- <paths>`.
 - **A self-referential count changes itself.** State the invariant and how to re-measure instead.
+
+<!-- crew:owner-rules:begin v1 - written by /crew:upgrade (crew_owner_rules.py); text inside these markers is replaced on every upgrade, so put repo rules outside them -->
+## Owner working rules (crew-managed)
+
+1. **Every task starts a fresh agent.** Split a request into tasks and give each its own new subagent; never reuse a finished agent for a different task. Recommendations and decisions go to the owner in a selector (AskUserQuestion), grouped as **blocking on the owner**, **blocking the work** or **waiting**, with the recommended option first and its label ending "(Recommended)".
+2. **Approved means Claude may run it.** Once the owner approves a command, either in a selector or as an explicit standing approval, Claude may run it without asking again. crew's guards still apply.
+3. **Verify and approve are Claude's to run when CLI approval is on.** With `scope.allowCliApproval: true` in the repo's `.crew/config.json` (a CLI-recorded `/crew:approve` counts) and `approvals.run.classes` holding `"verify-trust"` in `~/.claude/crew/config.json` (Claude may run `verify_trust.py approve` with the owner's receipt), Claude runs the verify and approve commands itself and handles their output, without handing them to the owner. With either key off, that step stays the owner's.
+4. **Tidy up as you go.** Once a branch merges, close its Jira item and delete the branch, locally and on the remote, and its worktree.
+5. **Review evidence is committed.** Every Codex, Kimi or Claude review verdict and result is recorded twice: as a Jira comment on the ticket, and as a committed file under `docs/tickets/` (model, reviewed sha, findings, disposition; format in `docs/tickets/reviews/README.md`). A verdict that lives only in a scratch file does not count.
+<!-- crew:owner-rules:end -->

@@ -196,7 +196,12 @@ and PM journal to the 1.0 layout and writes <code>.crew/crew.json</code> as a re
 per repository: <code>--preview</code> first, then <code>--apply</code>, which takes a backup that <code>--rollback</code> restores.
 <code>.crew/config.json</code> stays, and every gate, guard and <code>/crew:config</code> keeps reading it; the context hook, resume and the diagram commands read <code>.crew/crew.json</code> first when it exists, so after a migrate a <code>memory</code>, <code>context</code> or <code>docs</code> setting is changed in both files. Every historical metric it cannot recover is written
 <code>UNKNOWN</code>, never <code>0</code>. A config older than 0.20 (no <code>schema</code>, or 1-6) is
-upgraded by <code>/crew:migrate</code> itself in the same run; <code>/crew:upgrade</code> was removed.</p>
+upgraded by <code>/crew:migrate</code> itself in the same run.</p>
+<p>Run <code>/crew:upgrade</code> after every crew update. It installs or refreshes the owner's working rules: a
+block in <code>CLAUDE.md</code> between <code>crew:owner-rules:begin</code> and <code>crew:owner-rules:end</code> markers, and
+<code>docs/tickets/reviews/README.md</code>, the format for committed review evidence. A second run changes
+nothing, and text outside the markers is never touched. <code>--check</code> only reports what is missing or
+stale.</p>
 <p>Deeper: <a href="quickstart.md">Quickstart</a>.</p>
 <h2 id="the-lifecycle">The Lifecycle</h2>
 <p>Source: <code>plugin/crew/hooks/scripts/crew_ticket.py</code> and
