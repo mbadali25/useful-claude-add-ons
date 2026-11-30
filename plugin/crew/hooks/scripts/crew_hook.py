@@ -1132,7 +1132,9 @@ def _settle_stop_unknown(event, merge_in, notes, faults, heard, unchecked, root,
     block, why, decision = _stop_unknown_verdict(stop["raw"], root, stop["state"])
     _stop_unknown_log(root, decision, rows)
     if block:
-        message = f"{_no_bash_message(problem)} {why}\n"
+        # the rows that ran were judged; name the ones that did not, instead of the generic "nothing was judged"
+        message = (f"{notice} crew hooks could not tell whether Git Bash works (could not tell, not 'missing'), so "
+                   f"those checks are owed: this Stop is blocked. {why}\n")
         return 2, b"", (merged["stderr"] + "".join(heard) + "".join(notes) + message).encode("utf-8")
     line = f"{notice} Let through because {why}."
     merge_in = merge_in + [{"exit": 0, "stdout": json.dumps({"systemMessage": line}) + "\n", "stderr": line + "\n"}]

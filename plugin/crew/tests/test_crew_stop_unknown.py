@@ -122,6 +122,8 @@ def test_b1_a_fresh_unknown_stop_blocks_and_counts_block_1(world, monkeypatch):
     assert code == 2 and out == ""
     assert "could not tell" in err and f"block 1 of {BOUND}" in err
     assert "Install Git for Windows" not in err
+    assert crew_hook.UNKNOWN_STOP in err and "verify-gate.sh" in err and "context-watch.sh" in err
+    assert "Nothing was judged" not in err, "the audit ran: the block names the checks that did not"
     assert _count(world, payload) == 1
 
 
