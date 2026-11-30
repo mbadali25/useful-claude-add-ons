@@ -20,19 +20,14 @@ repairs and the rest.
 
 | # | Ticket | Title | Size | Model | Harness | Phase |
 |---|---|---|---|---|---|---|
-| 1 | [R-04](docs/tickets/pending/R-04.md) | `crew_paths.py`: machine-owned roots and the deletion helper | M | Opus 5.5 |  | 0 |
 | 2 | [R-06](docs/tickets/pending/R-06.md) | Measure what a crew-launched headless run reports as the answering model and whether a fallback shows; exercise the direct API path and its response metadata too | S | Fable 5.2 |  | 0 |
 | 3 | [R-07](docs/tickets/pending/R-07.md) | Measure the two attestation forms: an owner-presence signing key on Windows and Linux, and a forge review by the owner while agents use a separate account | S | Fable 5.2 |  | 0 |
 | 4 | [R-02](docs/tickets/pending/R-02.md) | Reproduce the host damage in a disposable VM with write auditing | M | Opus 5.5 |  | 0 |
-| 6 | [R-10](docs/tickets/pending/R-10.md) | Provider registry; one probe per attempt | M | Opus 5.5 | H | 1 |
-| 7 | [R-20](docs/tickets/pending/R-20.md) | Store tripwire stops refusing everyday commands | S | Opus 5.5 | H | 2 |
 | 8 | [R-21](docs/tickets/pending/R-21.md) | ADR and measurement: is a blocked prompt's hook text shown; does a plain reply arrive unchanged | S | Fable 5.2 |  | 2 |
 | 9 | [R-03](docs/tickets/pending/R-03.md) | Capture one refused IAM write and one refused dispatch | S | Haiku 5.5 |  | 0 |
 | 10 | [R-3B](docs/tickets/pending/R-3B.md) | CLAUDE.md wording for O1 | S | Sonnet 5.5 |  | 4 |
 | 11 | [R-42](docs/tickets/pending/R-42.md) | Backup evidence, first provider (AWS RDS snapshots) | M | Opus 5.5 |  | 7 |
 | 12 | [R-54](docs/tickets/pending/R-54.md) | Scope guard allowance for the active ticket's handoff file | S | Opus 5.5 | H | 8 |
-| 13 | [R-70](docs/tickets/pending/R-70.md) | `crew_triage.py` | S | Sonnet 5.5 |  | 10 |
-| 14 | [R-72](docs/tickets/pending/R-72.md) | Status maps and event ids for all four trackers | M | Opus 5.5 |  | 10 |
 
 ## All tickets by phase
 
@@ -43,7 +38,7 @@ repairs and the rest.
 | [R-01](docs/tickets/pending/R-01.md) | `crew_policy.py` decision table, report-only, with `explain` | M | Opus 5.5 |  | — | done (PR #794) |
 | [R-02](docs/tickets/pending/R-02.md) | Reproduce the host damage in a disposable VM with write auditing | M | Opus 5.5 |  | — | READY |
 | [R-03](docs/tickets/pending/R-03.md) | Capture one refused IAM write and one refused dispatch | S | Haiku 5.5 |  | — | READY |
-| [R-04](docs/tickets/pending/R-04.md) | `crew_paths.py`: machine-owned roots and the deletion helper | M | Opus 5.5 |  | — | READY |
+| [R-04](docs/tickets/pending/R-04.md) | `crew_paths.py`: machine-owned roots and the deletion helper | M | Opus 5.5 |  | — | done (PR #803) |
 | [R-05](docs/tickets/pending/R-05.md) | Machine-owned tier map, report-only | S | Opus 5.5 |  | — | done (PR #805) |
 | [R-06](docs/tickets/pending/R-06.md) | Measure what a crew-launched headless run reports as the answering model and whether a fallback shows; exercise the direct API path and its response metadata too | S | Fable 5.2 |  | — | READY |
 | [R-07](docs/tickets/pending/R-07.md) | Measure the two attestation forms: an owner-presence signing key on Windows and Linux, and a forge review by the owner while agents use a separate account | S | Fable 5.2 |  | — | READY |
@@ -52,7 +47,7 @@ repairs and the rest.
 
 | Ticket | Title | Size | Model | H | Depends | Status |
 |---|---|---|---|---|---|---|
-| [R-10](docs/tickets/pending/R-10.md) | Provider registry; one probe per attempt | M | Opus 5.5 | H | — | READY |
+| [R-10](docs/tickets/pending/R-10.md) | Provider registry; one probe per attempt | M | Opus 5.5 | H | — | done (PR #800) |
 | [R-11](docs/tickets/pending/R-11.md) | Neutral labels and notes; old spellings read | S | Sonnet 5.5 | H | R-10 | blocked: R-10 |
 | [R-12](docs/tickets/pending/R-12.md) | `review.md` and `reviewer.md` in neutral words | S | Sonnet 5.5 | H | R-10 | blocked: R-10 |
 | [R-13](docs/tickets/pending/R-13.md) | Neutral wording elsewhere, string check, `reasoningEffort` validation | S | Sonnet 5.5 |  | R-11 | blocked: R-11 |
@@ -62,7 +57,7 @@ repairs and the rest.
 
 | Ticket | Title | Size | Model | H | Depends | Status |
 |---|---|---|---|---|---|---|
-| [R-20](docs/tickets/pending/R-20.md) | Store tripwire stops refusing everyday commands | S | Opus 5.5 | H | — | READY |
+| [R-20](docs/tickets/pending/R-20.md) | Store tripwire stops refusing everyday commands | S | Opus 5.5 | H | — | done (PR #808) |
 | [R-21](docs/tickets/pending/R-21.md) | ADR and measurement: is a blocked prompt's hook text shown; does a plain reply arrive unchanged | S | Fable 5.2 |  | — | READY |
 | [R-22](docs/tickets/pending/R-22.md) | Request classes and bindings; session checked at spend | M | Opus 5.5 | H | R-20, R-21 | blocked: R-20, R-21 |
 | [R-23](docs/tickets/pending/R-23.md) | Whole-prompt grammar, frozen repeat-back, atomic claim | M | Opus 5.5 | H | R-22 | blocked: R-22 |
@@ -91,7 +86,7 @@ repairs and the rest.
 | [R-30](docs/tickets/pending/R-30.md) | Actions schema per kind, validation | M | Opus 5.5 |  | R-01 | done (PR #797) |
 | [R-31](docs/tickets/pending/R-31.md) | Planned-action matcher for exact actions, report-only | M | Opus 5.5 |  | R-30 | blocked: R-30 |
 | [R-32](docs/tickets/pending/R-32.md) | Protected policy: effective-policy comparison | M | Opus 5.5 |  | R-01 | blocked: R-01 |
-| [R-33](docs/tickets/pending/R-33.md) | Never lane: hook-skipping flags, redaction, secret tripwire | M | Opus 5.5 |  | R-01 | blocked: R-01 |
+| [R-33](docs/tickets/pending/R-33.md) | Never lane: hook-skipping flags, redaction, secret tripwire | M | Opus 5.5 |  | R-01 | done (PR #802) |
 | [R-34](docs/tickets/pending/R-34.md) | Human-only findings: terraform state edits, deleting another's branch | S | Sonnet 5.5 |  | R-01 | blocked: R-01 |
 | [R-35](docs/tickets/pending/R-35.md) | `balanced` profile for dev and QA | M | Opus 5.5 |  | R-05, R-32, R-33 | blocked: R-05, R-32, R-33 |
 | [R-36](docs/tickets/pending/R-36.md) | Read-only database identity setup and check; becomes the database row of account verification (4.14) | S | Sonnet 5.5 |  | R-05, R-A1 | blocked: R-05, R-A1 |
@@ -105,7 +100,7 @@ repairs and the rest.
 
 | Ticket | Title | Size | Model | H | Depends | Status |
 |---|---|---|---|---|---|---|
-| [R-P6](docs/tickets/pending/R-P6.md) | Serious classifier: the closed list; could not place is serious; cost threshold | S | Opus 5.5 |  | R-01 | blocked: R-01 |
+| [R-P6](docs/tickets/pending/R-P6.md) | Serious classifier: the closed list; could not place is serious; cost threshold | S | Opus 5.5 |  | R-01 | done (PR #809) |
 | [R-P1](docs/tickets/pending/R-P1.md) | Plan-of-record template and validator (`crew_planrecord.py`): sections, research labels, typed operations (`payment`, `account-create`, `admin-identity-op`), per-kind envelope fields, exact-only kinds, generated Accounts, Permissions and Money views, expiry | M | Opus 5.5 |  | R-30, R-P6 | blocked: R-30, R-P6 |
 | [R-P2](docs/tickets/pending/R-P2.md) | The collaboration flow as states with a state record: planner run records (requested and reported model) and the owner's prompt ids, each bound to the draft digest | M | Opus 5.5 |  | R-P1, R-73, R-D1, R-D3 | blocked: R-P1, R-73, R-D1, R-D3 |
 | [R-P3](docs/tickets/pending/R-P3.md) | Approval of a plan of record in the prompt hook: refuses unless the R-P2 state is complete; structured repeat-back; receipt stored outside the plan, naming the plan digest | M | Opus 5.5 | H | R-23, R-P1, R-P2 | blocked: R-23, R-P1, R-P2 |
@@ -173,9 +168,9 @@ repairs and the rest.
 
 | Ticket | Title | Size | Model | H | Depends | Status |
 |---|---|---|---|---|---|---|
-| [R-70](docs/tickets/pending/R-70.md) | `crew_triage.py` | S | Sonnet 5.5 |  | — | READY |
+| [R-70](docs/tickets/pending/R-70.md) | `crew_triage.py` | S | Sonnet 5.5 |  | — | done (PR #796) |
 | [R-71](docs/tickets/pending/R-71.md) | Role defaults, escalation by round, re-route and restart counters | S | Sonnet 5.5 |  | R-70 | blocked: R-70 |
-| [R-72](docs/tickets/pending/R-72.md) | Status maps and event ids for all four trackers | M | Opus 5.5 |  | — | READY |
+| [R-72](docs/tickets/pending/R-72.md) | Status maps and event ids for all four trackers | M | Opus 5.5 |  | — | done (PR #801) |
 | [R-73](docs/tickets/pending/R-73.md) | Phase state machine; documentation allowlist | M | Opus 5.5 |  | R-70, R-72 | blocked: R-70, R-72 |
 | [R-74](docs/tickets/pending/R-74.md) | Wave: lanes run Implement to Fix; coordinator does the rest | M | Sonnet 5.5 |  | R-73, R-50 | blocked: R-73, R-50 |
 | [R-75](docs/tickets/pending/R-75.md) | Advisor review of the spec before approval (the owner's for serious work, the person's or the decider's otherwise) | S | Sonnet 5.5 |  | R-73 | blocked: R-73 |
@@ -200,9 +195,9 @@ repairs and the rest.
 | Ticket | Title | Size | Model | H | Depends | Status |
 |---|---|---|---|---|---|---|
 | [R-C1](docs/tickets/pending/R-C1.md) | Registry completeness: every key has a plain-language line, allowed values, a layer class and its arrival version | S | Sonnet 5.5 |  | — | done (PR #795) |
-| [R-C2](docs/tickets/pending/R-C2.md) | Generator writes `config.blank.json`, `global.blank.json`, `keys.json` and `template.annotated.md` into `plugin/crew/docs/configuration/`; `--check` covers them | M | Opus 5.5 |  | R-C1 | blocked: R-C1 |
-| [R-C3](docs/tickets/pending/R-C3.md) | `guide.md`: layers, owner set-up, the AI procedure, worked examples as files validated in CI | M | Sonnet 5.5 |  | R-C2 | blocked: R-C2 |
-| [R-C4](docs/tickets/pending/R-C4.md) | `CONFIG.md` becomes a generated index under its cap; prose and family tables move to the guide; budgets read and set | S | Sonnet 5.5 |  | R-C2 | blocked: R-C2 |
+| [R-C2](docs/tickets/pending/R-C2.md) | Generator writes `config.blank.json`, `global.blank.json`, `keys.json` and `template.annotated.md` into `plugin/crew/docs/configuration/`; `--check` covers them | M | Opus 5.5 |  | R-C1 | done (PR #804) |
+| [R-C3](docs/tickets/pending/R-C3.md) | `guide.md`: layers, owner set-up, the AI procedure, worked examples as files validated in CI | M | Sonnet 5.5 |  | R-C2 | done (PR #811) |
+| [R-C4](docs/tickets/pending/R-C4.md) | `CONFIG.md` becomes a generated index under its cap; prose and family tables move to the guide; budgets read and set | S | Sonnet 5.5 |  | R-C2 | done (PR #812) |
 | [R-C5](docs/tickets/pending/R-C5.md) | Pointers from crew-setup, `/crew:init`, `/crew:help`, `/crew:config`; `crew_config.py --guide` | S | Sonnet 5.5 |  | R-C3 | blocked: R-C3 |
 | [R-C6](docs/tickets/pending/R-C6.md) | Session-start line in `crew_hook.py` that prints a status file other tickets write to, plus the line for a missing or invalid config naming the guide | S | Opus 5.5 | H | R-C5 | blocked: R-C5 |
 | [R-C7](docs/tickets/pending/R-C7.md) | Built HTML, DOCX and PDF from the same source | S | Sonnet 5.5 |  | R-C3 | blocked: R-C3 |

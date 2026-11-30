@@ -1,6 +1,6 @@
 # R-C2: Generator writes `config.blank.json`, `global.blank.json`, `keys.json` and `template.annotated.md` into `plugin/crew/docs/configuration/`; `--check` covers them
 
-Status: blocked: waits for R-C1.
+Status: done (PR #804, merged 2026-11-20, merge commit 449c860d2).
 Phase: Phase 13 — Configuration guide shipped in the plugin (new in revision 3; starts right after Phase 0)
 Size: M
 Model tier: Opus 5.5
