@@ -1947,6 +1947,10 @@ def _tiered_decision(name, marker):
     if _approval_age(marker) is not None:
         return "ask", (f"guards.{name} is `tiered`: the approval at {marker} "
                        f"is outside the {window}-minute window")
+    if name == "terraformApply":
+        return "ask", (f"guards.{name} is `tiered`: a terraform apply always "
+                       "needs an approval of this exact command, whatever the "
+                       f"tier, good for {window} minutes")
     return "ask", (f"guards.{name} is `tiered`: crew allows this only for a "
                    "target the machine tier map lists as dev or qa; anything "
                    "else needs an approval of this exact command, good for "

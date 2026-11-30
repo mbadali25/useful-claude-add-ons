@@ -408,8 +408,11 @@ more than the convenience.
 ## Tier map (`tiers`, R-05)
 
 One answer to "which tier is this target in: `dev`, `qa`, `prod` or
-`unknown`?". **Report-only until R-01**: crew computes and shows the answer,
-and nothing acts on it yet. Read it with `/crew:config --show` (the `tiers` row,
+`unknown`?". One thing acts on it: the `tiered` value of `deployWorkflow`
+(the `balanced` profile, R-35) lets a dispatch whose target the machine map
+lists as dev or qa run unattended, and a `tiered` terraform apply logs the
+tier it read but always asks. Everything else is **report-only until R-01**:
+crew computes and shows the answer. Read it with `/crew:config --show` (the `tiers` row,
 one line per target) or `python3 plugin/crew/hooks/scripts/crew_tiers.py
 explain <kind>:<name>` (`list` for every target, `--json` for either;
 `list --json` names an unreadable layer on stderr).

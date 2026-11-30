@@ -583,7 +583,13 @@ def test_guard_decision_under_tiered(tmp_path, monkeypatch, name):
     command = "the command"
     out = crew_config.guard_decision(root, name, command)
     assert (out["policy"], out["decision"]) == ("tiered", "ask"), out
-    assert "`tiered`" in out["reason"] and "tier map" in out["reason"], out
+    assert "`tiered`" in out["reason"], out
+    # A terraform apply under `tiered` always asks, so its reason must not
+    # promise that a dev/qa tier lets it through (Codex review 2, round 2).
+    if name == "terraformApply":
+        assert "always" in out["reason"] and "dev or qa" not in out["reason"], out
+    else:
+        assert "tier map" in out["reason"], out
     marker = out["marker"]
     assert marker
     with open(marker, "w", encoding="utf-8"):

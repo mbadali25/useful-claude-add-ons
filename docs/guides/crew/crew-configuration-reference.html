@@ -499,8 +499,11 @@ to end by a resumed child. Keep the class off on a machine where that matters
 more than the convenience.</p>
 <h2 id="tier-map-tiers-r-05">Tier Map (<code>Tiers</code>, R-05)</h2>
 <p>One answer to "which tier is this target in: <code>dev</code>, <code>qa</code>, <code>prod</code> or
-<code>unknown</code>?". <strong>Report-only until R-01</strong>: crew computes and shows the answer,
-and nothing acts on it yet. Read it with <code>/crew:config --show</code> (the <code>tiers</code> row,
+<code>unknown</code>?". One thing acts on it: the <code>tiered</code> value of <code>deployWorkflow</code>
+(the <code>balanced</code> profile, R-35) lets a dispatch whose target the machine map
+lists as dev or qa run unattended, and a <code>tiered</code> terraform apply logs the
+tier it read but always asks. Everything else is <strong>report-only until R-01</strong>:
+crew computes and shows the answer. Read it with <code>/crew:config --show</code> (the <code>tiers</code> row,
 one line per target) or <code>python3 plugin/crew/hooks/scripts/crew_tiers.py
 explain &lt;kind&gt;:&lt;name&gt;</code> (<code>list</code> for every target, <code>--json</code> for either;
 <code>list --json</code> names an unreadable layer on stderr).</p>
