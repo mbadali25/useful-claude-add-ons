@@ -263,6 +263,7 @@ import crew_state
 import crew_train
 import kimi_probe
 import review_checks
+import review_evidence
 import review_gate
 import review_ledger
 import review_limit
@@ -1374,8 +1375,23 @@ def finish(args, number, output, exit_code, timed_out, extra_reasons=(), tree_re
         _out(f"review: {result['verdict']} because {webtest_verdict}")
     if result["verdict"] == review_verdict.FINDINGS:
         _out(auto_accept_line(args.root, args.ticket))
+    _evidence(args, review)
     return {review_verdict.CLEAN: EXIT_CLEAN, review_verdict.FINDINGS: EXIT_FINDINGS}.get(
         result["verdict"], EXIT_INCOMPLETE)
+
+
+def _evidence(args, review):
+    """Owner rule 2026-11-30: the round's record, committed with the branch
+    (`review_evidence`). Never silent and never a change to the verdict: a
+    failure prints `evidence NOT written` and the caller's exit code stands."""
+    try:
+        rel = review_evidence.write_round(args.root, review)
+    except (review_evidence.EvidenceError, OSError, KeyError, ValueError) as exc:
+        _out(f"review: evidence NOT written - {exc}; the verdict stands, record it by hand "
+             "from review.json before this branch lands")
+        return
+    _out(f"review: evidence written {rel} round {review['round']} - commit it with the branch")
+    _out(review_evidence.jira_line(args.root, args.ticket, review["round"]))
 
 
 def _after_the_gates(args, before):

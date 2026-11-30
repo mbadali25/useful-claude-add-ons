@@ -518,6 +518,12 @@ CREW_BOOKKEEPING_PATHS = (
     ".crew/guard.log",                    # scope_guard.py:126, crew_guards.py:346
     ".crew/.autoclear.log",               # auto-clear.sh:81, crew_autocycle.py:207 (no reader)
     ".crew/.cloud-guard-unpinned-noted",  # cloud_guard.py:3226 (silences one notice only)
+    # Owner rule 2026-11-30: the review evidence record, written into the
+    # reviewed tree by review_evidence.write_round after the bundle was
+    # built and committed with the branch. Left out so the record never moves
+    # the bundle (a stale receipt on every round); refused to Write/Edit so it
+    # is not forged by hand. One level only: `reviews/sub/x.py` stays judged.
+    "docs/tickets/reviews/*.md",          # review_evidence.py, review_ledger.py
 )
 
 # The ONE subset of CREW_BOOKKEEPING_PATHS a crew command tells Claude to

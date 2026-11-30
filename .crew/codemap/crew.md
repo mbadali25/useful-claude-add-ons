@@ -1487,6 +1487,17 @@ not `AUTHOR_FAMILY` (claude), every missing or unknown value a refusal; a findin
 and prints `auto_accept_line` (`:1240`). JUDGEMENT: autopilot never calls `auto_accept`; the
 command prose (`plugin/crew/commands/autopilot.md:88`) runs it inside the review phase.
 
+**Review evidence (crew 1.3.212, owner rule 2026-11-30).** DERIVED at the branch head.
+`review_run.finish` ends with `_evidence` (`plugin/crew/hooks/scripts/review_run.py`), which calls
+`review_evidence.write_round` (`plugin/crew/hooks/scripts/review_evidence.py`) after review.json is
+written and prints `review: evidence written <path>` or `review: evidence NOT written - <why>`, then
+`jira_line`; the exit code stays the verdict's. `review_ledger.main` calls `_evidence_disposition`
+after `--accept`, `--auto-accept` and `--reject` succeed, which rewrites only the disposition line
+found before the findings fence. `docs/tickets/reviews/*.md` is on
+`crew_ticket.CREW_BOOKKEEPING_PATHS`, so `review_patch`, `completion_audit` and the gate leave it
+out. JUDGEMENT: the Jira post is the command's (`commands/review.md` step 3.10), since Jira is
+reached only through MCP; the script decides only whether one is owed.
+
 T-0018 (crew 1.0.43) added the router and `status`. `route_args` (`:2510`)
 takes the command's `$ARGUMENTS` whole - Claude Code 2.1.283 substitutes
 `$0` with the first argument and leaves an out-of-range `$N` literal, so a
