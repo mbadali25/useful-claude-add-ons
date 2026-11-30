@@ -63,9 +63,9 @@ or re-signing-in will not change which Claude account a session runs under.
 |---|---|---|---|
 | B1 | ~~Prove `100.117.116.57 → 100.87.39.3:9999` is allowed~~ **RESOLVED [P]** | dadeush-ai netmap | Packet-filter rule permits Srcs `100.117.116.57/32` → Dsts `100.87.39.3/32`, ports 0-65535, IPProto 6,17,1,58. Reverse path open. Re-confirm with step 7's `Test-NetConnection`. |
 | B2 | ~~Tailnet policy may key the bridge rule on `tag:bridge`; `dadeush-ai` holds `tag:ai-peer`~~ **RESOLVED [V], no retag needed** | Tailscale API, read-only | The live policy already permits `tag:ai-peer` on every port. See "B2 evidence" below. No policy edit, no retag, no admin-console step. |
-| B3 | TLS cert `tls\bridge-cert.pem` is bound to `100.117.116.57` | Owner decision | Peers using `wss://…:10000` (srl-anew documented) break until a new cert is issued. |
+| B3 | ~~TLS cert is bound to `100.117.116.57`~~ **DECIDED by owner: copy both `tls` files to dadeush-ai** | Owner (decided) | **[V]** `bridge_tls.py`: the cert is not address-bound; it adds no SAN or IP, and clients check only its SHA-256 fingerprint. Copying keeps existing pins; the private key moves between the owner's machines. See 4a. |
 | B4 | **Version gap to assess:** dadeush-ai runs ai-connect **0.2.5** **[P]**, the bridge runs **0.2.17** **[V]** — 12 versions apart, significance unchecked; **not** the cause of `state unknown` (see section 5) | Whoever owns the plugin changelog | Installed, but whether 0.2.5 can serve or read the migrated `config.yaml` / `messages.db` is unknown. Nothing listens on 9999 there and no scheduled task or service exists **[P]**. |
-| B5 | **CONFIRMED blocker [P]:** all three firewall profiles are enabled on dadeush-ai and **no** inbound rule matches `9999\|ai-connect` | dadeush-ai, needs admin | The tailnet permits 9999; Windows would drop it. Add an inbound allow rule on dadeush-ai **before cutover step 7**. |
+| B5 | **CONFIRMED blocker [P]:** all three firewall profiles are enabled on dadeush-ai and **no** inbound rule matches `9999\|ai-connect` | dadeush-ai, needs admin | The tailnet permits 9999; Windows would drop it. Add an inbound allow rule on dadeush-ai **in cutover step 7, before starting the bridge**. |
 | B6 | **New [P]:** dadeush-ai's `config.yaml` already has `server.host: 127.0.0.1`, port 9999 | dadeush-ai | A bridge started there is **loopback-only and reachable by nothing** until `server.host` is changed to `100.87.39.3`. Explicit edit in section 4b. |
 
 ### B2 evidence
@@ -97,7 +97,7 @@ also work and is purely a naming choice. The earlier owner-only admin-console pr
 **Not tested:** live connectivity to `dadeush-ai:9999`, because nothing listens there yet. The ACL
 permits it, which is not the same as proven; cutover step 7's `Test-NetConnection` is the proof.
 
-**Do not begin section 4 until B4's version gap is assessed. B1 and B2 are resolved. The remaining blockers are B3 (owner decision on the TLS cert), B4 (version gap), B5 (inbound firewall rule for 9999 on dadeush-ai) and B6 (`server.host` is `127.0.0.1` on dadeush-ai). B5 and B6 are fixed inside section 4 (steps 4 and 7).**
+**Do not begin section 4 until B4's version gap is assessed. B1 and B2 are resolved, and B3 is decided (owner: copy both of desktop's `tls` files to dadeush-ai; section 4, step 5). The remaining blockers are B4 (version gap), B5 (inbound firewall rule for 9999 on dadeush-ai) and B6 (`server.host` is `127.0.0.1` on dadeush-ai). B5 and B6 are fixed inside section 4 (steps 4 and 7).**
 
 ---
 
@@ -112,8 +112,8 @@ permits it, which is not the same as proven; cutover step 7's `Test-NetConnectio
 - `$HostName` hardcoded to `100.117.116.57` at `ai-connect-watchdog.ps1:16`
 
 Stop the bridge without disabling this first and it comes back on the old host within a minute,
-leaving two bridges or a flapping one. **Disabling the watchdog is step 1 of the cutover, not a
-cleanup task.**
+leaving two bridges or a flapping one. **Disable the watchdog immediately before stopping the old
+bridge (section 4c step 8), not as a cleanup task.** Leave it alone until dadeush-ai is proven (step 7).
 
 ### Second hazard: logon-only bridge trigger — FIXED on dadeush-desktop, 2026-11-25
 
@@ -130,7 +130,8 @@ beside the existing `LogonTrigger` (`DADEUSH-DESKTOP\d3ade`). The action, workin
 
 - **[V]** Pre-change task definition backed up to
   `C:\Users\d3ade\.config\ai-connect\AI-Connect-Bridge-task-backup-20261125.xml` (1,404 B).
-  Rollback: `schtasks /create /tn "AI-Connect Bridge" /xml <that path> /f`.
+  Rollback of that 11-25 change only: `schtasks /create /tn "AI-Connect Bridge" /xml <that path> /f`.
+  **Not for cutover rollback:** it restores the old logon-only task (use 4d).
 - **[V]** **S4U, not `SYSTEM`, was required.** The app resolves its config from `Path.home()` —
   `config_loader.py:20` (`CONFIG_PATH = Path.home() / ".config" / "ai-connect" / "config.yaml"`),
   and likewise `log_setup.py:9` and `root_policy.py:50`, in
@@ -170,12 +171,12 @@ fragility: give that task the same delay and the same restart policy, and treat 
 ### 4a. What must be carried to the new host
 
 Must migrate (peer identity and history):
-- `~/.config/ai-connect/config.yaml` (1,531 B) — the `auth.peers` map, `user_token_sha256`, `observer_token_sha256`. **Without an identical map every peer fails auth.**
+- `~/.config/ai-connect/config.yaml` (1,531 B) — the `auth.peers` map, `user_token_sha256`, `observer_token_sha256`. **Without an identical map every peer fails auth.** **Merge, never copy over dadeush-ai's file:** desktop's file holds desktop's own `client.name` and `client.token`. Take the `auth` block from desktop, plus non-address settings such as `history_days`; **never copy desktop's `server.host`** (dadeush-ai's is `100.87.39.3`). Keep dadeush-ai's own `client.name` and `client.token`; only `client.bridge_url` changes (step 4).
+- `tls\bridge-cert.pem` (501 B), `tls\bridge-key.pem` (241 B) — **owner decision (B3): copy both.** Existing pins stay valid. `bridge-key.pem` is a private key: move it only between the owner's machines, restrict it to the bridge user on arrival (**[V]** `bridge_tls.check_key_mode` does not check key permissions on Windows), and delete any transfer copy. Place both **before the first 0.2.15+ bridge start** on dadeush-ai, which otherwise makes its own pair; if a pair is already there, replace it and restart.
 - `~/.config/ai-connect/user.token`, `observer.token` (65 B each) — the secrets behind those hashes
 - `~/.config/ai-connect/messages.db` (2,306,048 B) — 14 days of history (`history_days: 14`). Single file, no `-wal`/`-shm`. **A fresh bridge starts empty.**
 
-Regenerate, do not copy:
-- `tls\bridge-cert.pem` (501 B), `tls\bridge-key.pem` (241 B) — address-bound (B3)
+**Open: no file-transfer method is chosen, and no operator for dadeush-ai is named.** Both must be settled before section 4c starts.
 
 Optional / disposable:
 - `invites.json` (507 B) — both invites already consumed, nothing pending
@@ -195,7 +196,7 @@ On **this** machine (3 live sites, **[V]** by tree scan excluding `venv` and `*.
 
 On the **new host, dadeush-ai** (**[P]** state; both edits are required):
 1. `config.yaml` `server.host`: change the existing `127.0.0.1` to `100.87.39.3` (B6). Left as is, the bridge binds loopback only and no peer can reach it.
-2. Add an inbound Windows firewall allow rule for TCP 9999 (and 10000 if TLS is kept) (B5).
+2. Add an inbound Windows firewall allow rule for TCP 9999 and 10000 (B5), on the profile the Tailscale interface is actually in (step 7).
 
 Backups (`config.yaml.bak-20261104-buntun`, `-20261105-tss`, `-20261106`, `-20261108-peer`) and
 `srl-anew-SETUP.md` lines 30/34/35/48/54/71 also contain the address but need no edit.
@@ -208,35 +209,49 @@ Peers do **not** rediscover a moved bridge.
 
 ### 4c. Order (each step gated on the previous)
 
-1. Disable `\AI-Connect Watchdog` on dadeush-desktop (section 3).
-2. Snapshot: copy `config.yaml`, `user.token`, `observer.token`, `messages.db` to a known-good backup path. This is the rollback set.
-3. Assess the 0.2.5 vs 0.2.17 gap on dadeush-ai (B4); upgrade to match the bridge if the gap matters.
-4. Place the migrated files on dadeush-ai; set `server.host: 100.87.39.3` (replacing the existing `127.0.0.1`, B6) and `client.bridge_url: ws://100.87.39.3:9999`.
-5. Issue a new TLS cert for `100.87.39.3` if port 10000 is to keep serving (B3).
-6. Create the bridge scheduled task on dadeush-ai **with a boot trigger**, not logon-only.
-7. Add the inbound firewall allow rule for TCP 9999 on dadeush-ai (B5), then start it. Verify from dadeush-desktop: `Test-NetConnection 100.87.39.3 -Port 9999` succeeds. This is the first live test of the path; the ACL permits it (B2) but that was never exercised. **If this fails, stop — B1/B5 was wrong. Do not touch the peers.**
-8. Stop (do not yet delete) the bridge task on dadeush-desktop. Both bridges must never serve at once.
+**Change nothing on dadeush-desktop (watchdog included) until step 7 passes.** Steps 1 and 2 only read from it. So both bridges listen for a short while (steps 7 to 8); peers still point at the old one, and only dadeush-ai's own client uses the new one.
+
+1. Record the baseline: the peer names in `peer_list` now. Export the current `AI-Connect Bridge` and `AI-Connect Watchdog` task definitions (`schtasks /query /tn "<name>" /xml`) to new files.
+2. Provisional copy, bridge still live: `config.yaml`, `user.token`, `observer.token`, `messages.db`, both `tls` files. For staging only; `messages.db` copied live may be inconsistent and misses later messages. The final copy is step 8.
+3. Assess the 0.2.5 vs 0.2.17 gap on dadeush-ai (B4); upgrade to match the bridge. Port 10000 needs it: TLS arrived in 0.2.15 (**[V]** `plugin/ai-connect/CHANGELOG.md`).
+4. On dadeush-ai, back up its own `config.yaml`, then merge (4a): do not overwrite it. Place the token files and `messages.db`. Set `server.host: 100.87.39.3` (replacing the existing `127.0.0.1`, B6) and `client.bridge_url: ws://100.87.39.3:9999`. Confirm `auth.peers.dadeush-ai` is the SHA-256 of dadeush-ai's own `client.token`.
+5. Place desktop's `tls\bridge-cert.pem` and `tls\bridge-key.pem` on dadeush-ai (B3, 4a), before the bridge first starts.
+6. Create the bridge scheduled task on dadeush-ai **with a boot trigger**, not logon-only. `deploy bridge` does not do this: **[V]** its task (`deploy/deploy.py` `task_xml`) has a `LogonTrigger` and `InteractiveToken` only, as does `install.ps1`. If either created the task, change it to S4U plus a delayed `BootTrigger` (section 3), and re-check after any later deploy or install.
+7. Add the inbound firewall allow rule for TCP **9999 and 10000** on dadeush-ai (B5), then start it. **[V]** `deploy/deploy.py`: `deploy bridge` opens only `server.port` (9999), and only on the **Private** profile. So check `Get-NetConnectionProfile` for the Tailscale interface and make the rule cover that profile. Verify from dadeush-desktop: `Test-NetConnection 100.87.39.3 -Port 9999` succeeds (and `-Port 10000`). This is the first live test of the path; the ACL permits it (B2) but that was never exercised. Then prove the bridge **accepts a peer**: on dadeush-ai, a session appears in `peer_list` on the new bridge. **If any of this fails, stop. Do not touch dadeush-desktop or the peers.**
+8. Switch over, in this order: (a) disable `\AI-Connect Watchdog` on dadeush-desktop; (b) stop the desktop bridge task **and disable it** (`schtasks /end`, then `schtasks /change /tn "AI-Connect Bridge" /disable`), or its boot trigger revives the old bridge; do not delete it; (c) stop the dadeush-ai bridge; (d) with both stopped, take the **final** copy of `messages.db`, `config.yaml`, `user.token`, `observer.token`; keep it as the rollback set; (e) place it on dadeush-ai, merging `config.yaml` again as in step 4; (f) start the dadeush-ai bridge and repeat step 7's checks. Messages stored on the new bridge before this point are overwritten.
 9. Repoint peers one at a time, least critical first, confirming each appears in `peer_list` on the new bridge before moving to the next. Keep this session's own machine last so you retain a working vantage point.
-10. Only after all peers report on the new bridge: re-enable a watchdog **on dadeush-ai** with its `$HostName` updated, and remove/disable the old one permanently.
+10. Only after all peers report on the new bridge: enable a watchdog **on dadeush-ai** with its `$HostName` updated. Leave the old watchdog and bridge task disabled; remove them later.
 
 ### 4d. Rollback
 
-Until step 8, rollback is: start the old bridge task on dadeush-desktop, restore the step-2
-snapshot, re-enable the old watchdog. After step 9 begins, each repointed peer must be reverted
+Before step 8, dadeush-desktop is unchanged: stop and disable the dadeush-ai bridge, and restore
+dadeush-ai's own `config.yaml` backup (step 4).
+
+From step 8: stop and disable the dadeush-ai bridge first, then re-enable the desktop bridge task
+(`schtasks /change /tn "AI-Connect Bridge" /enable`), run it (`schtasks /run`), and re-enable the old
+watchdog. Its files were not changed by step 8; the final copy is the fallback if they were. If a task
+definition was changed or lost, recreate it from the step-1 export, **not** the 11-25 XML backup,
+which is the old logon-only task. Messages stored only on the new bridge do not come back.
+
+After step 9 begins, each repointed peer must be reverted
 individually — there is no central undo. This asymmetry is the argument for doing step 9 slowly.
 
 ---
 
 ## 5. Verification (post-cutover)
 
-- `peer_list` from a session on the new bridge returns **19 peers across 6 machines** (the pre-move baseline recorded in this file). Fewer = a peer was lost; name it before proceeding.
-- `Get-NetTCPConnection -State Listen` on dadeush-ai shows `100.87.39.3:9999` (and `:10000` if TLS was reissued).
+- `peer_list` from a session on the new bridge shows every machine and peer in the **step-1 baseline** (compare names, not a count; section 1's 19 is a 11-25 reading, not a pass gate). Account for each missing name before proceeding.
+- `Get-NetTCPConnection -State Listen` on dadeush-ai shows `100.87.39.3:9999` and `:10000`.
+- `ai-connect bridge cert show` on dadeush-ai prints the same fingerprint as on dadeush-desktop (do not record it here).
 - Nothing listens on `100.117.116.57:9999` any more.
 - `state unknown` in `peer_list` is **cosmetic and pre-existing**; do not use it as a success signal either way. **[V]** by a separate agent reading the source on this machine (this editing session re-checked `tools.py:262-265`, `peer_registry.py:33` and `websocket_server.py:39`; the other line numbers rest on that agent): `client/tools.py:262-265` prints it when `peer.get("state")` is empty; `server/peer_registry.py:33` initialises `state` to `""`; it is only set when a client sends `set_state` (`websocket_server.py:521-526`, `_set_state` `:595-600`); `_peer_list` (`:798-808`) just reads it. The cause is the **absence of a state report**: state is sent only by Claude Code hooks that call the `peer_set_state` MCP tool, and those hooks are written into the user's `~/.claude/settings.json` by `deploy --register-mcp` (`state_hooks.py:1-14`), deliberately not into the plugin's `hooks.json`. **[P]** `srl-ai` reports dadeush-ai's `~/.claude/settings.json` has `"ai-connect@useful-claude-add-ons": true` but no line matching `state`: the hooks are absent. **[V]** from source and git history on this machine: `set_state`/`peer_set_state` exist since 0.1.0/0.1.9 and state hooks since 0.1.9, and commit `d115ef607` (0.2.4) made the hooks the default for `deploy --register-mcp` (opt out with `--no-state-hooks`). So the 0.2.5 client can report state, and **the B4 version gap does not cause `state unknown`**; do not conflate the two. **[I]** Most likely dadeush-ai was registered before 0.2.4 or with `--no-state-hooks` and never re-registered (an update does not retroactively write hooks); not verified which. `unknown` never self-corrects: the only timers (`HEARTBEAT_SECONDS = 60`, `websocket_server.py:39`, loop `:844-854`; `registry.cleanup_stale`) govern connection liveness, not the state column. Remedy, for information only and **not a cutover step**: re-run `deploy --register-mcp` on dadeush-ai. It is not an error path and has no bearing on the migration.
 
 ## 6. Open unknowns
 
-- B3, B4 (version gap), B5, B6 above. B1 is resolved **[P]**; B2 is resolved **[V]** (no retag needed).
+- B4 (version gap), B5, B6 above. B1 is resolved **[P]**; B2 is resolved **[V]** (no retag needed); B3 is decided (copy both `tls` files).
+- File-transfer method between the two machines: **not chosen**.
+- Who operates dadeush-ai during the cutover: **not named**.
+- Which firewall profile dadeush-ai's Tailscale interface is in, and whether its `client.token` matches the enrolled `auth.peers.dadeush-ai` hash: not checked.
 - Live connectivity to `dadeush-ai:9999` was **not** tested: nothing listens there yet. The ACL permits it; that is not proof.
 - Which machine holds the 3 off-account sessions (section 1): unknown.
 - Whether the bridge actually starts before logon on dadeush-desktop after the S4U + BootTrigger
@@ -246,7 +261,7 @@ individually — there is no central undo. This asymmetry is the argument for do
 - The bridge **pushes** messages (`_route_message`, `websocket_server.py:644-708`) and replays unread rows on register (`_send_unread`), so no `peer_read` polling is needed. `delivered=1` means only that the websocket accepted the frame, not that a session read it.
 - `dadeush-legion` (offline 10h) and `dadeush-buntu` (offline 43d) are enrolled but absent. They will need repointing whenever they return, or they come back pointing at a dead bridge.
 - `mcp` port 9998 is configured but **nothing was listening** at inventory time.
-- `client.bridge_fingerprint` is unset and `config_loader.py:257` flags plain `ws://` as unencrypted. `ai-connect pin` would move peers to `wss://`. Out of scope for the move, worth deciding alongside B3.
+- `client.bridge_fingerprint` is unset and `config_loader.py:257` flags plain `ws://` as unencrypted. `ai-connect pin` would move peers to `wss://`. Out of scope for the move.
 
 ### Observation, outside this migration's scope (not a blocker)
 
