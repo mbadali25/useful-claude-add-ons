@@ -617,7 +617,7 @@ by tier (R-01, R-35, R-A1, R-36) calls <code>crew_tiers.resolve</code>.</p>
 <td><code>{}</code></td>
 <td>object of <code>&lt;kind&gt;:&lt;name&gt;</code> to {tier} (checked in <code>plugin/crew/hooks/scripts/crew_tiers.py</code>)</td>
 <td>1.3.190</td>
-<td>Machine-owned tier per target (<code>&lt;kind&gt;:&lt;name&gt;</code> -&gt; <code>{"tier": "dev"\|"qa"\|"prod"}</code>); dev &lt; qa &lt; prod &lt; unknown, an unlisted target is <code>unknown</code>, and a repo entry may only narrow. Written whole (<code>--set tiers=&lt;map&gt;</code>). Read through <code>crew_tiers</code> only, never the merged value; report-only until R-01.</td>
+<td>Machine-owned tier per target (<code>&lt;kind&gt;:&lt;name&gt;</code> -&gt; <code>{"tier": "dev"\|"qa"\|"prod"}</code>); dev &lt; qa &lt; prod &lt; unknown, an unlisted target is <code>unknown</code>, and a repo entry may only narrow. Written whole (<code>--set tiers=&lt;map&gt;</code>). Read through <code>crew_tiers</code> only, never the merged value. Decides the <code>tiered</code> deploy guards (R-35: dev/qa may run unattended); otherwise report-only until R-01.</td>
 </tr>
 </tbody>
 </table>

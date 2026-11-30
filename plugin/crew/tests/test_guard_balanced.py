@@ -482,6 +482,21 @@ def test_b17_keys_with_different_target_shapes_are_unknown(tmp_path, monkeypatch
              "tier:unknown:workflow:deploy.yml:unreadable")
 
 
+@pytest.mark.parametrize("order", ["fixed-first", "input-first"])
+@pytest.mark.parametrize("tiered", [None, False], ids=["absent", "false"])
+def test_b17_legacy_classification_ignores_target_shape(order, tiered):
+    """Outside `tiered` (`ask`/`allow`, `/crew:ghdeploy`) the classifier
+    judges the value alone, as before R-35: two keys that both give
+    `staging` agree, whatever their shape."""
+    keys = _SHAPE_KEYS if order == "fixed-first" else _SHAPE_KEYS[::-1]
+    envs = {"workflows": dict(keys), "nonProd": ["staging"]}
+    if tiered is not None:
+        envs["tiered"] = tiered
+    scope = crew_dispatch.dispatch_scopes(STAGING.split()[1:])[0]
+    klass, value, _why, _key = crew_dispatch.dispatch_environment(scope, envs)
+    assert (klass, value) == (crew_dispatch.ENV_NONPROD, "staging"), (klass, value, _why)
+
+
 def test_b18_a_workflow_named_with_at_has_no_target(tmp_path, monkeypatch):
     """`deploy.yml@staging` as a workflow name would spell the target of
     `deploy.yml` given `staging`, so its entry must not authorize it."""
@@ -888,6 +903,10 @@ SABOTAGE = (
      "    if len({(k, v, shapes[key]) for key, (k, v, _w) in results.items()}) > 1:",
      "    if len({(k, v) for key, (k, v, _w) in results.items()}) > 1:",
      lambda t, m: [test_b17_keys_with_different_target_shapes_are_unknown(t / o, m, o)
+                   for o in ("fixed-first", "input-first")]),
+    ("target shape judged outside tiered", "crew_dispatch",
+     '    shaped = bool(envs.get("tiered"))', "    shaped = True",
+     lambda t, m: [test_b17_legacy_classification_ignores_target_shape(o, None)
                    for o in ("fixed-first", "input-first")]),
     ("a workflow name holding @ given a target", "crew_dispatch",
      '            or "@" in wf:', "            or False:",

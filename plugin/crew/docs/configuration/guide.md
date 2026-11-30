@@ -153,8 +153,9 @@ with `--set` as in section 3. `schema` is the exception: the repo writer refuses
 - [`examples/machine-reviewers-codex-first.json`](examples/machine-reviewers-codex-first.json):
   Codex first, Claude last, and the Codex review model pinned.
 - [`examples/machine-tiers.json`](examples/machine-tiers.json): a tier map with one dev, one qa
-  and one prod target. The names are placeholders. Tiers are report-only until R-01 lands, and a
-  target the map does not list resolves to `unknown`.
+  and one prod target. The names are placeholders. Tiers decide only the `tiered` deploy guards
+  (`balanced`, R-35) and are otherwise report-only until R-01 lands; a target the map does not
+  list resolves to `unknown`.
 
 More examples arrive with the keys they need (R-M1, R-A1, R-40).
 

@@ -42,7 +42,9 @@ used one key per guard. Today a layer sets `guards.profile` (`off | standard | s
 balanced`) and, where it needs one guard to differ, `guards.overrides.<guard>` with the
 same tiers as the table, plus `tiered` (between `block` and `ask`) for `terraformApply`
 and `deployWorkflow` since R-35: under it the machine tier map, not the repo's
-`environments` block, decides which deploys run unattended. The old `guards.<name>` keys are still read as aliases for the override
+`environments` block, decides which deploys run unattended. An override to `tiered` acts only
+where `cloudGuard` is armed: under the `off` profile `cloudGuard` is `off` and the hook exits
+before judging anything, so arm it too (`guards.overrides.cloudGuard`) or use `balanced`. The old `guards.<name>` keys are still read as aliases for the override
 until `/crew:migrate` rewrites the layer, and the per-guard ratchet runs unchanged on
 the per-layer values. The profile table and the expansion rule are in
 `docs/crew/config-rationale.md`, "guards - the configurable guardrails". The sections

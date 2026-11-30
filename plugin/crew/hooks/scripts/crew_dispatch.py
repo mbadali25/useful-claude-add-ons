@@ -940,7 +940,11 @@ def dispatch_environment(scope, envs):
     # gives the tier target `workflow:<wf>@<v>`, a fixed name bare
     # `workflow:<wf>` (`_tier_target`), so two keys that agree on the value
     # but not the shape would let config order pick the target (R-35 fix).
-    shapes = {key: str(workflows[key]).startswith("input:") for key in matched}
+    # Only under `tiered`, where the target is judged: the `ask`/`allow` and
+    # `/crew:ghdeploy` classification judges the value alone, as before.
+    shaped = bool(envs.get("tiered"))
+    shapes = {key: shaped and str(workflows[key]).startswith("input:")
+              for key in matched}
     if len({(k, v, shapes[key]) for key, (k, v, _w) in results.items()}) > 1:
         return ENV_UNKNOWN, None, (f"`{workflow}` matches keys that name "
                                    "different environments: "
