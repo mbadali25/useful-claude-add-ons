@@ -341,12 +341,15 @@ def decide(command, shell="bash"):
 #
 # No command-word shape applies when an argument spells part of a dispatch or
 # is a code-string flag such as `-c` (`_names_a_dispatch`), or when the line
-# says `workflow` or `dispatches` or feeds stdin with `<<`.
+# says `workflow` or `dispatches`, redirects input (`<`) or pipes into a
+# variable.
 #
 # NOT SEEN (README "Known limit"): a wrapper held in a variable (`$S -n
 # $CMD`), a variable holding gh up to a flag that takes the next word as its
 # value, and an unquoted variable in a read path or option value that splits
 # into flags (`gh api repos/o/r/$P` with P holding ` -X POST`).
+# A pipe whose receiving command word is made at run time (`cat f | $SH -s`).
+_PIPE_INTO_VARIABLE = re.compile(r"(?<!\|)\|(?!\|)&?\s*(&\s*)?[\"']?[$`({]")
 _ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\[[^\]]*\])?\+?=")
 _PS_VARIABLE = re.compile(r"\$(\{[^}]*\}|\([^)]*\)|[A-Za-z_][\w:]*|[?$^])")
 # The flags `gh workflow run` and `gh api` take. Any other makes gh exit
@@ -445,8 +448,10 @@ def _cannot_dispatch(argv, top, shell):
         return True
     args = words[1:]
     flat = re.sub(r"[\"'\\`^]", "", top)
-    if re.search(r"\bworkflow\b|dispatches|<<", flat, re.IGNORECASE):
+    if re.search(r"\bworkflow\b|dispatches|<", flat, re.IGNORECASE):
         return False  # the line says it, or feeds a program its input
+    if _PIPE_INTO_VARIABLE.search(top):
+        return False  # a shell held in a variable would read the pipe
     if _names_a_dispatch(args, shell):
         return False
     # `& $x\run.exe` in PowerShell keeps the command word as written.
@@ -488,6 +493,8 @@ def _read_only_api(argv):
             return False  # a whole variable: it may split into more flags
         if _HOLE in shaped and "{" in shaped and "," in shaped:
             return False  # bash expands `{.x,-XPOST}` into two words
+        if _HOLE in shaped and shaped[:1] in ("*", "?", "["):
+            return False  # a glob: a file named `-XPOST` becomes a flag
         if name in ("-X", "--method") and shaped.upper() not in ("GET", "HEAD"):
             return False
     return True

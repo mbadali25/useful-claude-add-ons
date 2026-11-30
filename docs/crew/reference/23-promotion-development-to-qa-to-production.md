@@ -206,12 +206,12 @@ file names, a leading `.github/workflows/` dropped. Blocked:
   passes is plain literal words, as the declared deploy is written
 
 A variable line is skipped only when nothing on it could send a dispatch (crew
-1.3.205): a lone assignment (`x=$(date)`); a command word held in a variable
+1.3.206): a lone assignment (`x=$(date)`); a command word held in a variable
 with a flag `gh workflow run` and `gh api` do not have (`$PHP -l f.php`) or
 with one script file as its only argument (`$PY tool.py`); a script file under
 a variable directory (`"$S/run.sh"`), neither when an argument spells part of a
-dispatch or is a `-c`-like flag, or the line says `workflow` or `dispatches` or
-uses `<<`; a `gh api` GET of a variable path with a literal start and no
+dispatch or is a `-c`-like flag, or the line says `workflow` or `dispatches`,
+redirects input with `<`, or pipes into a variable; a `gh api` GET of a variable path with a literal start and no
 other variable word. Everything else is read as before, so `gh $SUB run $W`,
 `gh workflo${x} run $W`, `gh api repos/o/r/$P $FLAGS` and `$CMD` are still
 could-not-tell. A whole variable as a `gh api` option value (`-H "$H"`) is
