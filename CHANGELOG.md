@@ -18,9 +18,14 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 1.3.198: re-bump only - interim number on the one-way branch/worktree delete branch (PR #810, commit 97d098661, pushed, never on main) before main moved to 1.3.197 (PR #811) and was merged in; the change is recorded under crew 1.3.199
-- crew 1.3.197: re-bump only - interim number on the one-way branch/worktree delete branch (PR #810, commit 324c25483, pushed, never on main) before open PR #811 was found holding 1.3.197 (PR #811 then landed its own 1.3.197 for R-C3); the R-34c change is recorded under crew 1.3.199
-- crew 1.3.196: re-bump only - interim number on the one-way branch/worktree delete branch (PR #810, commit 058768b82, pushed, never on main) before review fix rounds 1-4 changed plugin/crew again; the change is recorded under crew 1.3.199
+- crew 1.3.199: re-bump only - interim number on the one-way branch/worktree delete branch (PR #810, commit 006c2a514, pushed, never on main) before review fix rounds 5-7 and review 4 changed plugin/crew again and main moved to 1.3.206 (PR #817); B-124 holds 1.3.207 and the guard fix 1.3.208, so the branch moved to 1.3.209; the change is recorded under crew 1.3.209
+- crew 1.3.198: re-bump only - interim number on the one-way branch/worktree delete branch (PR #810, commit 97d098661, pushed, never on main) before main moved to 1.3.197 (PR #811) and was merged in; the change is recorded under crew 1.3.209
+- crew 1.3.197: re-bump only - interim number on the one-way branch/worktree delete branch (PR #810, commit 324c25483, pushed, never on main) before open PR #811 was found holding 1.3.197 (PR #811 then landed its own 1.3.197 for R-C3); the R-34c change is recorded under crew 1.3.209
+- crew 1.3.196: re-bump only - interim number on the one-way branch/worktree delete branch (PR #810, commit 058768b82, pushed, never on main) before review fix rounds 1-4 changed plugin/crew again; the change is recorded under crew 1.3.209
+- crew 1.3.205: re-bump only - interim number on the promote-dispatch branch (PR #817, commit 4992de2ee, pushed, never on main) before the fix-verification review found two more ways past it; the change is recorded under crew 1.3.206
+- crew 1.3.204: re-bump only - interim number on the promote-dispatch branch (PR #817, commit dbd1c6f06, pushed, never on main) before an independent review found two ways past it; the change is recorded under crew 1.3.206
+- crew 1.3.203: re-bump only - first form of the promote-dispatch change (PR #817, commit 2e156861c, pushed, never on main), which let a dispatch assembled from variables run; the owner chose to narrow it first, and the change is recorded under crew 1.3.205
+- crew 1.3.202: re-bump only - interim number on the promote-dispatch branch (PR #817, commit 64376788e, pushed, never on main) before CI found the opt-in inventory's mutation count stale and the regenerated file changed plugin/crew again; the change is recorded under crew 1.3.205
 - crew 1.3.189: re-bump only - interim number on the tier-map branch (PR #805, commit db7f549bd, pushed, never on main) before CI found `test_crew_protected.py::test_coverage` red (R-32's comparator protects `tiers`, which R-05 makes a config leaf) and the `tiers` row changed plugin/crew again; the change is recorded under crew 1.3.190
 - crew 1.3.186: re-bump only - interim number on the crew-paths branch (PR #803, commit 394002c5f, pushed, never on main) before an ALLOWED row for crew_paths.py in test_worktree_config.py changed plugin/crew again; the change is recorded under crew 1.3.187
 - crew 1.3.185 (R-04): re-bump only - interim number on the crew-paths branch (PR #803, commits f694b76ab and 169ac8467, pushed, never on main) before PR #802 landed 1.3.185 for R-33; the R-04 change is recorded under crew 1.3.187
@@ -155,11 +160,24 @@ read entries under any `## [` heading.
 - crew 1.3.159: re-bump only - interim number on the stop-budget reader branch (PR #788, pushed, never on main); the accepted-value test changed plugin/crew after the number was set, so the branch moved to 1.3.160; the change is recorded under crew 1.3.160
 - crew 1.3.36: re-bump only - interim number on the promote-gate branch before main reached 1.3.40; the change is recorded under crew 1.3.41
 
-### Added — crew 1.3.199: `crew_oneway.py` reports deletes of branches and worktrees crew does not own (R-34c)
+### Added — crew 1.3.209: `crew_oneway.py` reports deletes of branches and worktrees crew does not own (R-34c)
 
-- **Summary.** `crew` 1.3.199 extends the report-only `crew_oneway.py` tripwire with `delete-others-branch` and `delete-others-worktree`: deleting a branch (`git branch -d/-D`, `git push --delete` or `:ref`, `git update-ref -d refs/heads/...`) or removing a worktree that is not in the caller's own list is reported. It still refuses nothing.
+- **Summary.** `crew` 1.3.209 extends the report-only `crew_oneway.py` tripwire with `delete-others-branch` and `delete-others-worktree`: deleting a branch (`git branch -d/-D`, `git push --delete` or `:ref`, `git update-ref -d refs/heads/...`) or removing a worktree that is not in the caller's own list is reported. It still refuses nothing.
 - **What.** The decision reads a caller-supplied context (`cwd`, `own_branches`, `own_worktrees`); `push --prune`/`--mirror`, a missing context, an expansion, a repository crew cannot see, an unreadable git subcommand or a command past the 256-word window is could-not-tell, never clear. The shell `exec` builtin is a head prefix, and the CLI gains `--cwd`, `--own-branch` and `--own-worktree`. Nothing in the plugin imports the module.
-- **Tests.** `test_crew_oneway.py` adds must-block, must-allow, could-not-tell and pinned rows under ntpath and posixpath, crew's own cleanup argv found by `ast`, policy binding for all three names, linear-time rows, and 22 new in-file sabotage mutations.
+- **Tests.** `test_crew_oneway.py` adds must-block, must-allow, could-not-tell and pinned rows under ntpath and posixpath, crew's own cleanup argv found by `ast`, policy binding for all three names, linear-time rows, and 78 new in-file sabotage mutations (`MUTATIONS` 70 to 148). Review 4 (Codex gpt-6.2-sol, three rounds) closed 9 FIX findings; the 5 FIX of its final round are follow-up L-0949.
+
+### Fixed — crew 1.3.206: promote-gate no longer refuses variable lines that cannot send a dispatch
+
+- **Summary.** `crew` 1.3.206 stops the promote gate refusing ordinary command lines that hold a variable or a substitution as "could not tell whether this deploys", while disguised dispatches stay refused.
+- **What.** `_promote_dispatch.py` walks the line with the dispatch reader's own trigger and drops only: a lone assignment; a variable command word with a flag gh's dispatch commands lack, or one script file as its only argument; a script file under a variable directory; a `gh api` GET of a variable path with a literal start. It never refuses a line the reader allowed before.
+- **Newly not refused.** A wrapper held in a variable (`$S -n $CMD`), a variable holding gh up to a flag that takes the next word as its value, and an unquoted variable in a `gh api` read path that splits into flags.
+- **Tests.** Must-allow, must-block, a pinned known limit and an id-workflow case in `test_promote_gate_dispatch.py` (bash and PowerShell), with twenty mutations in `promote_tree_mutations.py`.
+
+### Changed — crew 1.3.200: `CONFIG.md` becomes a generated key index (R-C4)
+
+- **Summary.** `crew` 1.3.200 turns `plugin/crew/CONFIG.md` into a short generated index with one line per key, so it stays well under its 600-line cap as key families are added; the full reference moves to `plugin/crew/docs/configuration/reference.md`.
+- **What.** `config_reference.py` now writes seven files. The index (Key, Layer, Default, Family, Summary) names `reference.md`, `guide.md`, `keys.json`, the blanks and the annotated template. `reference.md` holds what `CONFIG.md` held before (the layer rules, human-only, run approval, git commands, guard profiles, verify-gate trust, migrating, one table per family) with a Since column. The Configuration Guide's pointers now name `reference.md`. No config key, value, default or runtime behaviour changes.
+- **Tests.** `test_config_md_is_an_index` and `test_reference_md_has_every_family_table` in `test_crew_config.py`; `scripts/_test/config-reference.py` covers the seven outputs with must-block rows for hand edits, deleted files and a removed guide pointer.
 
 ### Added — crew 1.3.197: the Configuration Guide and CI-checked worked examples (R-C3)
 
