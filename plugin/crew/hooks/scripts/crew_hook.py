@@ -579,6 +579,7 @@ def _gate_continuation(raw):
 # most this many fresh Stops per session and project; after that it is let through with a visible UNKNOWN notice.
 # A constant on purpose: no config key, no env override (an env var that stands a guard down is the L-0850 class).
 UNKNOWN_STOP_BLOCKS = 2
+_COUNT_TEXT = re.compile(rb"[0-9]{1,6}")  # the whole count file: str(count), no sign, space, newline or underscore
 
 
 def _stop_unknown_path(raw, root, state_dir=None):
@@ -591,25 +592,26 @@ def _stop_unknown_path(raw, root, state_dir=None):
     if not root:
         raise ValueError("the project cannot be named")
     key = os.path.normcase(os.path.abspath(root)).encode("utf-8")  # UnicodeEncodeError is a ValueError
-    base = tempfile.gettempdir() if state_dir is None else state_dir
+    try:
+        base = tempfile.gettempdir() if state_dir is None else state_dir
+    except OSError as exc:  # no usable temp directory: the count cannot be named
+        raise ValueError(f"no usable temp directory: {exc}") from exc
     return os.path.join(base, f"crew-stop-unknown.{sid}-{_posix_cksum(key)}")
 
 
 def _stop_unknown_read(path):
-    """The blocks already counted: 0 when there is no file, None when it could not be told (unreadable, not a
-    non-negative integer). None is never read as exhausted."""
+    """The blocks already counted: 0 when there is no file, None when it could not be told (unreadable, or not
+    exactly what `_stop_unknown_write` writes: 1-6 ASCII digits and nothing else). None is never read as exhausted."""
     try:
         with open(path, "rb") as handle:
-            data = handle.read(64)
+            data = handle.read(8)
     except (FileNotFoundError, NotADirectoryError):
         return 0
     except OSError:
         return None
-    try:
-        count = int(data.decode("ascii").strip())
-    except (UnicodeDecodeError, ValueError):
+    if not _COUNT_TEXT.fullmatch(data):
         return None
-    return count if count >= 0 else None
+    return int(data)
 
 
 def _stop_unknown_write(path, count):
@@ -630,11 +632,19 @@ def _stop_unknown_write(path, count):
 
 
 def _stop_unknown_clear(raw, root, state_dir=None):
-    """A Stop whose probe answered starts the next overload at block 1 again. Errors change nothing."""
+    """A Stop whose probe answered starts the next overload at block 1 again. A count that cannot be removed (a
+    locked file) is overwritten with 0 instead, so a stale exhausted count never outlives a recovery. Errors past
+    that change nothing: this Stop's own verdict does not depend on the reset."""
     try:
-        os.remove(_stop_unknown_path(raw, root, state_dir))
-    except (OSError, ValueError):
+        path = _stop_unknown_path(raw, root, state_dir)
+    except ValueError:
+        return
+    try:
+        os.remove(path)
+    except FileNotFoundError:
         pass
+    except OSError:
+        _stop_unknown_write(path, 0)
 
 
 def _posix_cksum(data):
@@ -867,9 +877,14 @@ def dispatch(event, harness, raw, deadline_ms, env, root, windows=None, resolve_
         if windows and bash in ("bash", None):  # not resolved up front, or resolved as could-not-tell (B-124)
             use_bash, problem = get_bash()
             if use_bash is None:
-                # never spawned; on the B-124 Stop path the row is reported as unchecked, not as a fault
+                # never spawned; on the B-124 Stop path the row is reported as unchecked, not as a fault -- except
+                # the completion audit: the bound covers only the bash-only rows, so an audit that reached no
+                # verdict (direct route off, or its direct run failed) stays a fault and blocks an armed Stop
+                audit = stop_unknown is not None and argv[0] == "completion-audit.sh"
                 return {"exit": None, "stdout": b"", "stderr": b"", "timed_out": False, "pid": 0,
-                        "error": _no_bash_message(problem), "unchecked": stop_unknown is not None}
+                        "error": (f"{argv[0]} reached no verdict and its Git Bash fallback could not run: "
+                                  if audit else "") + _no_bash_message(problem),
+                        "unchecked": stop_unknown is not None and not audit}
         command, flavour = _argv_for(argv, scripts, use_bash, pwsh)
         if command is None:
             return {"exit": None, "stdout": b"", "stderr": b"", "timed_out": False, "pid": 0,

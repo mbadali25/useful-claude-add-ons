@@ -1397,7 +1397,8 @@ runs but the visual rule never passes.
   is not load; repair or reinstall Git for Windows.
 - **The same message at the end of every turn (Stop), then `crew-hook: UNKNOWN (Git Bash could not be
   told, not a pass)`.** At `Stop` a could-not-tell answer no longer loops. The completion audit still
-  runs, because it needs no Git Bash on Windows, and a real block from it still blocks. verify-gate's
+  runs, because it needs no Git Bash on Windows, and a real block from it still blocks; so does an audit
+  that reaches no verdict, which the bound below never covers. verify-gate's
   checks and context-watch are reported as not run. A fresh Stop is blocked at most 2 times per session
   and project, and the message counts the block (first, then second). After that the Stop is let
   through with the UNKNOWN notice. Past that point verify-gate's checks AND context-watch's handoff

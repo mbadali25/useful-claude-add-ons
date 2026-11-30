@@ -251,6 +251,42 @@ def test_b12_a_project_that_cannot_be_named_blocks_every_time_and_writes_no_coun
     assert _counts(world) == []
 
 
+def test_b13_a_direct_audit_that_failed_with_git_bash_unknown_blocks_past_the_bound(world, monkeypatch):
+    spy = Spy(monkeypatch, audit=_result(1, b"Traceback: completion_audit.py crashed\n"))
+    payload = _stop()
+    _seed(world, payload, str(BOUND))
+
+    code, _, err = _dispatch(world, payload)
+
+    assert code == 2, "the audit reached no verdict, so it is a fault, never an unchecked row the bound lets through"
+    assert "completion-audit.sh" in err and "failing closed" in err
+    assert crew_hook.UNKNOWN_STOP in err and "verify-gate.sh" in err
+    assert spy.spawned() == ["completion_audit.py"]
+
+
+def test_b14_with_the_direct_route_off_the_audit_is_not_bounded(world, monkeypatch):
+    Spy(monkeypatch)
+    payload = _stop()
+    _seed(world, payload, str(BOUND))
+
+    code, _, err = _dispatch(world, payload, direct=False)
+
+    assert code == 2 and "completion-audit.sh" in err and "failing closed" in err
+
+
+@pytest.mark.parametrize("text", ["2" + " " * 63 + "junk", "+2", " 2", "2\n", "2_0", "1234567", ""],
+                         ids=["padded-then-junk", "signed", "leading-space", "newline", "underscore", "seven-digits",
+                              "empty"])
+def test_b15_a_count_file_the_writer_never_writes_blocks(world, monkeypatch, text):
+    Spy(monkeypatch)
+    payload = _stop()
+    pathlib.Path(_count_file(world, payload)).write_bytes(text.encode("ascii"))
+
+    code, _, err = _dispatch(world, payload)
+
+    assert code == 2 and "could not be read" in err
+
+
 # --- must-allow -------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("spelling", ["space", "nospace"])
@@ -306,6 +342,27 @@ def test_a4_a_stop_whose_probe_answers_resets_the_count(world, monkeypatch):
     assert code == 2 and f"block 1 of {BOUND}" in err
 
 
+def test_a10_a_count_that_cannot_be_removed_on_recovery_is_reset_to_0(world, monkeypatch):
+    Spy(monkeypatch)
+    payload = _stop()
+    for _ in range(BOUND):
+        _dispatch(world, payload)
+    real_remove = os.remove
+
+    def locked(path, *args, **kwargs):
+        if os.path.basename(str(path)).startswith("crew-stop-unknown.") and not str(path).endswith(".tmp"):
+            raise PermissionError(13, "locked", str(path))
+        return real_remove(path, *args, **kwargs)
+
+    monkeypatch.setattr(crew_hook.os, "remove", locked)
+    assert _dispatch(world, payload, bash=FAKE_BASH)[0] == 0
+    monkeypatch.setattr(crew_hook.os, "remove", real_remove)
+
+    assert _count(world, payload) == 0
+    code, _, err = _dispatch(world, payload)
+    assert code == 2 and f"block 1 of {BOUND}" in err
+
+
 def test_a5_another_session_has_its_own_count(world, monkeypatch):
     Spy(monkeypatch)
     for _ in range(BOUND):
@@ -341,12 +398,15 @@ def test_a7_a_guard_log_row_is_written_into_an_existing_crew_dir_and_never_creat
 
 
 def test_a8_with_claude_project_dir_unset_two_projects_keep_separate_counts(world, monkeypatch, tmp_path):
+    # The count is keyed by dispatch's `root`, never by CLAUDE_PROJECT_DIR read on its own: the process env has it
+    # unset, and the dispatch env names one shared directory for both roots (it stays set so the audit's direct
+    # route runs; with no direct route the audit is a fault, not bounded - see b14).
     monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
     Spy(monkeypatch)
     root_a, root_b = tmp_path / "a", tmp_path / "b"
     root_a.mkdir()
     root_b.mkdir()
-    env = {"TMPDIR": str(world["tmp"])}
+    env = {"TMPDIR": str(world["tmp"]), "CLAUDE_PROJECT_DIR": str(world["project"])}
     for _ in range(BOUND):
         assert _dispatch(world, _stop(), root=str(root_a), env=env)[0] == 2
 
