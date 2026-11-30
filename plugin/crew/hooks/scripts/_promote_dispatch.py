@@ -51,17 +51,21 @@ THE RULE.
   itself cannot read. A map that declares no dispatch sees no change (U4).
 - With the map dirty (`CREW_MAP_DIRTY`), the committed map (`CREW_HEAD_MAP`,
   a blob id) is matched first, as the containment match does.
+- A line that cannot send a dispatch (`_could_send_a_dispatch`) is not read at
+  all, so a variable on it is not could-not-tell.
 """
 from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 
 import _promote_match
 import crew_dispatch
+import crew_guards
 
 PLACEHOLDER = "SUBSTITUTED"
 SELECTOR = "environment"
@@ -318,7 +322,228 @@ def decide(command, shell="bash"):
         return _decide(rest, shell, maps)
 
 
+# --- lines that cannot send a dispatch --------------------------------------
+#
+# The reader refuses any dispatch-shaped line holding a variable, and it
+# reads most command words made at run time as dispatch-shaped: `x=$(date);
+# echo $x` was could-not-tell. `_Narrow` walks the line with the reader's own
+# trigger and drops only the shapes below. It never adds a hit: it answers
+# "no" exactly where the reader's trigger did, plus these. Anything else goes
+# to the reader unchanged.
+#
+# - a lone assignment (`x=$(date)`), which runs nothing;
+# - a command word made at run time with a flag neither `gh workflow run` nor
+#   `gh api` has (`$PHP -l f.php`), or one script file as its only argument
+#   (`$PY tool.py`);
+# - a script file under a run-time directory (`"$S/run.sh"`);
+# - a `gh api` GET of a variable path: a literal start, no field, body or
+#   non-GET method, and no second variable word that could add one.
+#
+# No command-word shape applies when an argument spells part of a dispatch or
+# is a code-string flag such as `-c` (`_names_a_dispatch`), or when the line
+# says `workflow` or `dispatches`, redirects input (`<`) or pipes into a
+# variable.
+#
+# NOT SEEN (README "Known limit"): a wrapper held in a variable (`$S -n
+# $CMD`), a variable holding gh up to a flag that takes the next word as its
+# value, and an unquoted variable in a read path or option value that splits
+# into flags (`gh api repos/o/r/$P` with P holding ` -X POST`).
+# A pipe whose receiving command word is made at run time (`cat f | $SH -s`).
+_PIPE_INTO_VARIABLE = re.compile(r"(?<!\|)\|(?!\|)&?\s*(&\s*)?[\"']?[$`({]")
+_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\[[^\]]*\])?\+?=")
+_PS_VARIABLE = re.compile(r"\$(\{[^}]*\}|\([^)]*\)|[A-Za-z_][\w:]*|[?$^])")
+# The flags `gh workflow run` and `gh api` take. Any other makes gh exit
+# before it sends anything.
+_GH_SHORT = frozenset("FfrRhXHqtpi")
+_GH_VALUED_SHORT = frozenset("FfrRXHqtp")
+_GH_VALUED_LONG = frozenset((
+    "--field", "--raw-field", "--ref", "--repo", "--method", "--header",
+    "--input", "--jq", "--template", "--preview", "--cache", "--hostname"))
+_GH_LONG = _GH_VALUED_LONG | frozenset((
+    "--json", "--help", "--include", "--paginate", "--slurp", "--silent",
+    "--verbose"))
+# `gh api` options that cannot make a request send anything.
+_API_READ_OPTS = frozenset((
+    "-H", "--header", "-q", "--jq", "-t", "--template", "-p", "--preview",
+    "-i", "--include", "--paginate", "--slurp", "--silent", "--verbose",
+    "--cache", "--hostname", "-X", "--method"))
+_SCRIPT_ENDS = (".php", ".py", ".sh", ".ps1", ".js", ".mjs", ".ts", ".rb",
+                ".pl")
+# Names that run what their arguments say: never "a literal program".
+# pylint: disable=protected-access
+_NOT_A_PROGRAM = frozenset(("gh", "eval", "find", "parallel", "watch")).union(
+    crew_guards._GATE_SHELLS, crew_guards._GATE_PWSH, crew_guards._GATE_OPAQUE,
+    crew_guards._FALLBACK_WRAPPERS)
+_HOLE = crew_guards._HOLE
+# pylint: enable=protected-access
+
+
+class _Word(str):
+    """A PowerShell word made at run time: the reader's hole, keeping the
+    text as written so its literal parts can still be seen."""
+
+    raw = ""
+
+
+def _shape(word):
+    """`word` with each run-time part as the reader's hole, literal text
+    kept."""
+    if not isinstance(word, _Word):
+        return str(word)
+    shaped = _PS_VARIABLE.sub(_HOLE, word.raw)
+    # A splat, or a word made some other way, stays a whole hole.
+    return shaped if _HOLE in shaped and not word.raw.startswith("@") else _HOLE
+
+
+def _names_a_dispatch(args, shell):
+    """True when an argument of a run-time command word is part of how a
+    dispatch is spelled, or could make the word a shell running a string."""
+    positionals = crew_dispatch._gh_words(args)[0]  # pylint: disable=protected-access
+    if positionals and positionals[0] in ("run", "api", "workflow"):
+        return True
+    # `$SHELL -c ...`, `"$D/rbash" -lc ...`, `& $ps -Command ...`.
+    code = re.compile(r"-[A-Za-z]*c[A-Za-z]*|-(com|enc)\w*",
+                      re.IGNORECASE if shell == "powershell" else 0)
+    if any(code.fullmatch(arg) for arg in args):
+        return True
+    for arg in args:
+        low = arg.lower()
+        if re.search(r"\bworkflow\b|dispatches|environment=|inputs\[", low) \
+                or low.endswith((".yml", ".yaml")) \
+                or crew_dispatch._gh_name(arg):  # pylint: disable=protected-access
+            return True
+    return False
+
+
+def _gh_rejects(args):
+    """True when `args` hold a literal flag gh's dispatch commands lack."""
+    skip = False
+    for arg in args:
+        if skip:
+            skip = False
+        elif arg in ("--", "--%"):
+            break
+        elif arg.startswith("--"):
+            name, sep, _value = arg.partition("=")
+            if _HOLE not in name and name not in _GH_LONG:
+                return True
+            skip = not sep and name in _GH_VALUED_LONG
+        elif arg.startswith("-"):
+            for index, letter in enumerate(arg[1:], 1):
+                if letter == _HOLE:
+                    break
+                if letter not in _GH_SHORT:
+                    return True
+                if letter in _GH_VALUED_SHORT:
+                    skip = index == len(arg) - 1
+                    break
+    return False
+
+
+def _cannot_dispatch(argv, top, shell):
+    """True when a command whose first word is made at run time cannot send a
+    dispatch, by one of the shapes above."""
+    words = [_shape(w) for w in argv]
+    if all(_ASSIGNMENT.match(w) for w in words):
+        return True
+    args = words[1:]
+    flat = re.sub(r"[\"'\\`^]", "", top)
+    if re.search(r"\bworkflow\b|dispatches|<", flat, re.IGNORECASE):
+        return False  # the line says it, or feeds a program its input
+    if _PIPE_INTO_VARIABLE.search(top):
+        return False  # a shell held in a variable would read the pipe
+    if _names_a_dispatch(args, shell):
+        return False
+    # `& $x\run.exe` in PowerShell keeps the command word as written.
+    path = _PS_VARIABLE.sub(_HOLE, words[0]).replace("\\", "/")
+    directory, _slash, base = path.rpartition("/")
+    named = re.sub(r"\.(exe|cmd|bat|ps1)$", "", base.lower())
+    if _HOLE in directory and base and _HOLE not in base:
+        if named in _NOT_A_PROGRAM:
+            return False  # `$D/env -S "$CMD"`: it runs what follows
+        if base.lower().endswith(_SCRIPT_ENDS) and "=" not in base \
+                and " " not in base:
+            return True  # as `./run.sh` is: a script crew does not read
+    return _gh_rejects(args) or (
+        len(args) == 1 and args[0] != _HOLE and not args[0].startswith("-")
+        and args[0].lower().endswith(_SCRIPT_ENDS))
+
+
+def _read_only_api(argv):
+    """True when gh's `argv` is a `gh api` GET whose variable parts cannot
+    make it send anything."""
+    positionals, options, _help = crew_dispatch._gh_words(argv[1:])  # pylint: disable=protected-access
+    if len(positionals) != 2 or positionals[0] != "api":
+        return False
+    endpoint = _shape(positionals[1])
+    if endpoint.startswith(_HOLE) or "/" not in endpoint:
+        return False
+    # PowerShell passes a bare `a,-XPOST` as two arguments, and bash expands
+    # `{a,-XPOST}` into two.
+    if "," in endpoint or any("," in w.raw for w in argv
+                              if isinstance(w, _Word)):
+        return False
+    for name, value in options:
+        if name not in _API_READ_OPTS:
+            return False
+        if value is None:
+            continue
+        shaped = _shape(value)
+        if shaped and not shaped.replace(_HOLE, ""):
+            return False  # a whole variable: it may split into more flags
+        if _HOLE in shaped and "{" in shaped and "," in shaped:
+            return False  # bash expands `{.x,-XPOST}` into two words
+        if _HOLE in shaped and shaped[:1] in ("*", "?", "["):
+            return False  # a glob: a file named `-XPOST` becomes a flag
+        if name in ("-X", "--method") and shaped.upper() not in ("GET", "HEAD"):
+            return False
+    return True
+
+
+class _Narrow(crew_dispatch._DispatchTool):  # pylint: disable=protected-access
+    """The dispatch reader's trigger, minus the shapes that cannot send."""
+
+    @staticmethod
+    def hole(argv, top, shell="bash"):
+        found = crew_dispatch._DispatchTool.hole(argv, top, shell)  # pylint: disable=protected-access
+        if found is None or _cannot_dispatch(argv, top, shell):
+            return None
+        return found
+
+    def direct(self, argv, fed, depth):
+        found = super().direct(argv, fed, depth)
+        if found and not fed and not self.fed and not argv[0].startswith("=") \
+                and _read_only_api(argv):
+            return None
+        return found
+
+    @staticmethod
+    def symbolic(argv, words, text):
+        out = crew_dispatch._DispatchTool.symbolic(argv, words, text)  # pylint: disable=protected-access
+        for index in range(1, len(out)):
+            if out[index] == _HOLE:
+                out[index] = _Word(_HOLE)
+                out[index].raw = str(words[index])
+        return out
+
+
+def _could_send_a_dispatch(command, shell):
+    """The reader's trigger over `command` with `_Narrow`: False only when
+    nothing on the line could send a dispatch."""
+    # pylint: disable=protected-access
+    helpers = crew_dispatch._gate_helpers()
+    if shell == "powershell":
+        found = crew_guards.ps_trigger(helpers[3](command)[0], helpers, 0,
+                                       _Narrow())
+    else:
+        found = crew_guards._bash_trigger(command, command, helpers, 0, None,
+                                          _Narrow())
+    return found is not None
+
+
 def _decide(command, shell, maps):
+    if not _could_send_a_dispatch(command, shell):
+        return []
     kind, why, scopes = crew_dispatch.dispatch_read(command, shell)
     if kind == "none" or (kind == "read" and not scopes):
         return []

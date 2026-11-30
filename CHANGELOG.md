@@ -19,6 +19,10 @@ read entries under any `## [` heading.
 ## [Unreleased]
 
 - crew 1.3.201: re-bump only - interim number on the B-124 branch (PR #813, commits 329d36ae4 to 493ce2b1c, pushed, never on main), renumbered to the 1.3.207 reserved for this lane; the change is recorded under crew 1.3.207
+- crew 1.3.205: re-bump only - interim number on the promote-dispatch branch (PR #817, commit 4992de2ee, pushed, never on main) before the fix-verification review found two more ways past it; the change is recorded under crew 1.3.206
+- crew 1.3.204: re-bump only - interim number on the promote-dispatch branch (PR #817, commit dbd1c6f06, pushed, never on main) before an independent review found two ways past it; the change is recorded under crew 1.3.206
+- crew 1.3.203: re-bump only - first form of the promote-dispatch change (PR #817, commit 2e156861c, pushed, never on main), which let a dispatch assembled from variables run; the owner chose to narrow it first, and the change is recorded under crew 1.3.205
+- crew 1.3.202: re-bump only - interim number on the promote-dispatch branch (PR #817, commit 64376788e, pushed, never on main) before CI found the opt-in inventory's mutation count stale and the regenerated file changed plugin/crew again; the change is recorded under crew 1.3.205
 - crew 1.3.189: re-bump only - interim number on the tier-map branch (PR #805, commit db7f549bd, pushed, never on main) before CI found `test_crew_protected.py::test_coverage` red (R-32's comparator protects `tiers`, which R-05 makes a config leaf) and the `tiers` row changed plugin/crew again; the change is recorded under crew 1.3.190
 - crew 1.3.186: re-bump only - interim number on the crew-paths branch (PR #803, commit 394002c5f, pushed, never on main) before an ALLOWED row for crew_paths.py in test_worktree_config.py changed plugin/crew again; the change is recorded under crew 1.3.187
 - crew 1.3.185 (R-04): re-bump only - interim number on the crew-paths branch (PR #803, commits f694b76ab and 169ac8467, pushed, never on main) before PR #802 landed 1.3.185 for R-33; the R-04 change is recorded under crew 1.3.187
@@ -158,6 +162,13 @@ read entries under any `## [` heading.
 - **Summary.** `crew` 1.3.207 stops the end-of-turn loop on a loaded Windows host: when Git Bash cannot be told at `Stop`, the completion audit still runs and a fresh Stop is blocked at most 2 times per session and project, then let through with a visible `crew-hook: UNKNOWN` notice naming the checks that did not run.
 - **What.** `crew_hook.py` no longer refuses the whole `Stop` when the strict Git Bash probe answers could-not-tell. The completion audit runs on its direct Python route and a real block from it still blocks, as does an audit that reaches no verdict (direct route off, or its direct run failed): the bound covers only the bash-only rows; `verify-gate.sh` and `context-watch.sh` are reported unchecked and not spawned. A continuation is let through only on verify-gate's own two literal `stop_hook_active` spellings before the first NUL. The per-session count lives in the temp directory; a count that cannot be read or written, or is not exactly the digits crew wrote, blocks; a count that cannot be removed when Git Bash answers again is reset to 0. Each outcome writes a `gitbash-unknown` guard-log row when `.crew/` exists. A missing or broken Git Bash, `PreToolUse` and `UserPromptSubmit` block as before. No config key. Consulting the last-known-good Git Bash before probing is deferred (it lives in `crew_shell.py`, outside this harness PR).
 - **Tests.** `test_crew_stop_unknown.py` (must-block B1-B15, must-allow A1-A10) and 16 sabotage rows in `sabotage_crew_hook.py`, each turning a named test red.
+
+### Fixed — crew 1.3.206: promote-gate no longer refuses variable lines that cannot send a dispatch
+
+- **Summary.** `crew` 1.3.206 stops the promote gate refusing ordinary command lines that hold a variable or a substitution as "could not tell whether this deploys", while disguised dispatches stay refused.
+- **What.** `_promote_dispatch.py` walks the line with the dispatch reader's own trigger and drops only: a lone assignment; a variable command word with a flag gh's dispatch commands lack, or one script file as its only argument; a script file under a variable directory; a `gh api` GET of a variable path with a literal start. It never refuses a line the reader allowed before.
+- **Newly not refused.** A wrapper held in a variable (`$S -n $CMD`), a variable holding gh up to a flag that takes the next word as its value, and an unquoted variable in a `gh api` read path that splits into flags.
+- **Tests.** Must-allow, must-block, a pinned known limit and an id-workflow case in `test_promote_gate_dispatch.py` (bash and PowerShell), with twenty mutations in `promote_tree_mutations.py`.
 
 ### Changed — crew 1.3.200: `CONFIG.md` becomes a generated key index (R-C4)
 
