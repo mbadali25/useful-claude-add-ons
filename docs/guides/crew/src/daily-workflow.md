@@ -150,6 +150,16 @@ nothing publishes one until L-0821 (L-0780). After the review, a re-anchor chang
 merge, `crew_train.py release --ticket T-0091 --merged <merge sha>` frees the train and tells every
 overlapping lane to merge the base now.
 
+**Tidy up after the merge** (crew 1.3.213). Once the PR is merged, by the train or by you, `/crew:done`
+runs `crew_tidy.py` from the main checkout with the PR's head and merge commit. It moves the ticket to
+done (on Jira it names the `/crew:jira-sync <id> --push --to done` to run), removes the ticket's
+worktree, deletes the local branch and deletes the remote branch, printing one `tidy:` line per step.
+It deletes nothing it cannot prove is merged: never `main` or the base, never a branch with commits
+the merge did not bring, never a branch checked out somewhere else, never a dirty worktree, and never
+with `--force` or `branch -D`. A squash merge is refused, because its commit does not contain the
+branch. `--dry-run` shows the steps without changing anything.
+
+
 ## What each hook does, in order
 
 | When | Hook | Does |

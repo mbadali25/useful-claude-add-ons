@@ -117,3 +117,27 @@ commit, gate the merged head, review it again if `review_ledger.py --check-recei
 this command. After the review, a re-anchor changes only the sha on the `anchor:` line (or a diagram's header)
 and regenerates the rules; its provenance sentence goes in the ticket's `notes.md`, since any other byte in a
 code map, rules file or diagram is read as unreviewed.
+
+## After the merge - tidy up (owner rule 2026-11-30)
+
+"Once we merge a branch, we can close an item, and we can delete the branch." Run this once the PR is merged,
+whoever merged it (the train's `gh pr merge` above, or the owner), from the **main checkout**, never from the
+ticket's own worktree:
+
+```bash
+gh pr view <PR> --json state,headRefName,headRefOid,mergeCommit
+python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_tidy.py" --root . --ticket "$1" \
+  --branch <headRefName> --head <headRefOid> --merged <mergeCommit.oid>
+```
+
+`state` must be `MERGED`; anything else stops here, and a squash or rebase merge (whose merge commit does not
+contain the head) is refused by the script, not tidied. Print every `tidy:` line verbatim: one each for
+`tracker`, `merge`, `worktree`, `local-branch` and `remote-branch`, then a summary. `tracker: delegated` means run
+the `/crew:jira-sync <id> --push --to done` it names (Jira's done transition goes through MCP); `tracker: done` is
+files or Obsidian, already moved. The script deletes nothing unless the merge is proven on the fetched base and
+the branch's local and remote tips are inside the merged head: never the base, `main`, `master` or the remote's
+default branch, never a branch with commits the merge did not bring, never a branch checked out anywhere but the
+one worktree it removes, never a dirty worktree, and never with `--force` or `branch -D`. Any `refused`,
+`failed` or `could-not-tell` line stops for me with what it kept and why; do not delete by hand around it.
+`--dry-run` prints the same steps as `would` and changes nothing.
+

@@ -208,6 +208,14 @@ nothing publishes one until L-0821 (L-0780). After the review, a re-anchor chang
 <code>anchor:</code> sha and regenerates the rules; its provenance goes in the ticket's <code>notes.md</code>. After the
 merge, <code>crew_train.py release --ticket T-0091 --merged &lt;merge sha&gt;</code> frees the train and tells every
 overlapping lane to merge the base now.</p>
+<p><strong>Tidy up after the merge</strong> (crew 1.3.213). Once the PR is merged, by the train or by you, <code>/crew:done</code>
+runs <code>crew_tidy.py</code> from the main checkout with the PR's head and merge commit. It moves the ticket to
+done (on Jira it names the <code>/crew:jira-sync &lt;id&gt; --push --to done</code> to run), removes the ticket's
+worktree, deletes the local branch and deletes the remote branch, printing one <code>tidy:</code> line per step.
+It deletes nothing it cannot prove is merged: never <code>main</code> or the base, never a branch with commits
+the merge did not bring, never a branch checked out somewhere else, never a dirty worktree, and never
+with <code>--force</code> or <code>branch -D</code>. A squash merge is refused, because its commit does not contain the
+branch. <code>--dry-run</code> shows the steps without changing anything.</p>
 <h2 id="what-each-hook-does-in-order">What Each Hook Does, in Order</h2>
 <table>
 <thead>
