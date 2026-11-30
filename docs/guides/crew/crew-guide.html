@@ -340,8 +340,9 @@ no cost estimate, so it asks and logs the tier it read.</p>
   machine file AND the repo file both say it; either alone leaves the two
   guards at <code>block</code>. Moving to it, from <code>off</code> or from <code>standard</code>, widens
   <code>terraformApply</code> and <code>deployWorkflow</code> (and <code>adminMerge</code> from <code>off</code>), so the
-  write needs your confirmation in each layer and an agent's write of it is
-  refused. A config that already said <code>balanced</code> before this version read as
+  write needs your confirmation in each layer. crew's widening check names
+  it as needing confirmation; it reports, and no hook refuses an agent's
+  write on it yet. A config that already said <code>balanced</code> before this version read as
   malformed (every guard <code>block</code>) and now reads as <code>balanced</code>.</li>
 </ul>
 <p><strong>The scope guard</strong> (<code>scope.mode</code>) runs before each Write, Edit, MultiEdit and

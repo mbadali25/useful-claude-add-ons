@@ -152,6 +152,12 @@ read entries under any `## [` heading.
 - crew 1.3.159: re-bump only - interim number on the stop-budget reader branch (PR #788, pushed, never on main); the accepted-value test changed plugin/crew after the number was set, so the branch moved to 1.3.160; the change is recorded under crew 1.3.160
 - crew 1.3.36: re-bump only - interim number on the promote-gate branch before main reached 1.3.40; the change is recorded under crew 1.3.41
 
+### Added — crew 1.3.210: the `balanced` guard profile and the `tiered` value for dev and QA deploys (R-35)
+
+- **Summary.** `crew` 1.3.210 adds an opt-in guard profile, `balanced`: `standard` with `terraformApply` and `deployWorkflow` at a new value, `tiered`, between `block` and `ask`, so a workflow dispatch to a target the machine tier map lists as dev or qa runs unattended and is logged, while anything unknown never runs unattended.
+- **What.** Under `tiered` the machine file's `tiers` (`crew_tiers.resolve`) decides: a dispatch whose every target is dev or qa is allowed and logged to `.crew/guard.log` as `tier:<tier>:<target>;account:unchecked`; prod, unlisted, conflicting, unreadable and no-root targets ask (deny unattended). A terraform apply under `tiered` always asks and logs the tier it read. The repo's `environments.nonProd` and `prodUnattended` allow nothing on this path. Inert by default: nothing ships `balanced`, it is in force only when both layers say it, and every move to it is a widening the owner confirms. Configuration reference, guide and rationale updated.
+- **Tests.** `test_guard_balanced.py`: must-allow rows A1-A5, must-block rows B1-B20 (including key target shapes, a workflow name holding `@`, terraform never reading the repo environment, and the allow row reaching `guard.log`), plus in-file sabotage mutations that each turn a row red.
+
 ### Changed — crew 1.3.200: `CONFIG.md` becomes a generated key index (R-C4)
 
 - **Summary.** `crew` 1.3.200 turns `plugin/crew/CONFIG.md` into a short generated index with one line per key, so it stays well under its 600-line cap as key families are added; the full reference moves to `plugin/crew/docs/configuration/reference.md`.
