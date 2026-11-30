@@ -2701,6 +2701,56 @@ def case_cnt_assign_git_namespace(mod):
                ctx=own())
 
 
+# --- R-34c review 4 ---------------------------------------------------------------------------
+
+def case_cnt_relative_cwd_climbs_out_of_own(mod):
+    """A `..` out of a relative cwd's own leading `..` leaves own `.`:
+    `../home` then `-C ../..` is `../..`, not inside `.`."""
+    kept = mod._PATH
+    try:
+        mod._PATH = posixpath
+        rel = {"cwd": "../home", "own_branches": ["own"], "own_worktrees": ["."]}
+        assert_cnt(mod, "git -C ../.. branch -d own", "branch-own-outside", op=BR, ctx=rel)
+        assert_cnt(mod, "git -C ../../.. branch -d own", "branch-own-outside", op=BR, ctx=rel)
+        assert_cnt(mod, "git -C .. branch -d own", "branch-own-outside", op=BR,
+                   ctx={"cwd": "home", "own_branches": ["own"], "own_worktrees": ["home"]})
+        assert_clear(mod, "git -C .. branch -d own",
+                     ctx={"cwd": "home/sub", "own_branches": ["own"], "own_worktrees": ["home"]})
+        assert_clear(mod, "git -C ../x branch -d own",
+                     ctx={"cwd": "../home", "own_branches": ["own"], "own_worktrees": [".."]})
+    finally:
+        mod._PATH = kept
+
+
+def case_block_continued_second_branch_delete(mod):
+    """A continuation's joined reading keeps a second branch delete beside
+    an equal first one: the segments' words tell them apart."""
+    result = run(mod, "git branch -D first; git branch \\\n-D second", ctx=own())
+    assert result["verdict"] == "hit", result
+    assert rules(result).count(DEL) == 2, result
+
+
+def case_allow_push_no_delete_cancels(mod):
+    assert_clear(mod, "git push --delete --no-delete origin feature-x", ctx=own())
+    assert_clear(mod, "git push -d --no-del origin feature-x", ctx=own())
+    assert_hit(mod, "git push --no-delete --delete origin feature-x", DEL, op=BR, ctx=own())
+
+
+def case_cnt_branch_globbed_option(mod):
+    """A glob that bash could expand to a delete option is unread."""
+    assert_cnt(mod, "git branch --[d]elete feature-x", "branch-target-unseen", op=BR, ctx=own())
+    assert_cnt(mod, "git branch -? feature-x", "branch-target-unseen", op=BR, ctx=own())
+    assert_cnt(mod, "git push origin --[n]o-verify x", "branch-target-unseen", op=BR, ctx=own())
+    assert_cnt(mod, "git update-ref -[x] refs/heads/feature-x", "branch-target-unseen", op=BR,
+               ctx=own())
+
+
+def case_allow_branch_glob_led_by_a_name(mod):
+    """A glob led by a name cannot become an option: `--list 'feat*'`."""
+    assert_clear(mod, "git branch --list 'feat*'", ctx=own())
+    assert_clear(mod, "git branch --list feat*", ctx=own())
+
+
 MUTATIONS = (
     ("1 rm added to the state read set",
      'STATE_READ = frozenset(("list", "show", "pull", "identities"))',
@@ -3111,7 +3161,7 @@ MUTATIONS = (
      '    if False and any(reading.startswith((":", "+")) for word in\n',
      ("case_cnt_push_dropped_empty_value",)),
     ("C-continuation a line continuation read only as written",
-     "    pattern, joiner = _CONTINUATION[shell]\n", "    return found\n",
+     "    pattern, joiner = _CONTINUATION[shell]\n", "    return _raw_pass(command, shell, ctx)\n",
      ("case_cnt_continued_assignment", "case_block_continued_delete")),
     ("C-matching the matching refspec read as a delete",
      '        elif spec in (":", "+:"):\n', '        elif False:\n',
@@ -3212,7 +3262,7 @@ MUTATIONS = (
      ("case_cnt_misread_worktree_path",)),
     # R-34c fix round 7.
     ("C-continuation-tie only the worse continuation reading kept",
-     '    seen = {(f["verdict"], f["rule"], f["operation"]) for f in found}\n',
+     "    return found + [f for f, key in zip(joined, keys) if key not in seen]\n",
      "    return joined if _RANK[_overall(joined)] > _RANK[_overall(found)] else found\n",
      ("case_block_continued_branch_behind_hit",)),
     ("C-tags-expand an expanded refs/tags/ target skipped as a tag",
@@ -3222,11 +3272,11 @@ MUTATIONS = (
      "        elif ref is None or _expands(ref[1]):",
      "        elif ref is None or _unseen(ref[1]):", ("case_cnt_update_ref_glob",)),
     ("C-selector an expanded word in a no-delete command trusted",
-     '    if not deleting and sub != "worktree" and ctx.raw:\n', "    if False:\n",
-     ("case_cnt_branch_expanded_flags", "case_cnt_push_expanded_refspec")),
+     '    if not deleting and sub != "worktree":\n', "    if False:\n",
+     ("case_cnt_branch_expanded_flags", "case_cnt_push_expanded_refspec",
+      "case_cnt_branch_globbed_option")),
     ("C-selector-plain a plain-pass literal read as an expansion",
-     '    if not deleting and sub != "worktree" and ctx.raw:\n',
-     '    if not deleting and sub != "worktree":\n',
+     "        if (raw and _unseen(word)) or", "        if _unseen(word) or",
      ("case_allow_branch_format_literal_percent",)),
     ("C-worktree-glob a globbed worktree subcommand read",
      "    if _expands(rest[0]):", "    if _unseen(rest[0]):", ("case_cnt_worktree_globbed_sub",)),
@@ -3236,6 +3286,26 @@ MUTATIONS = (
     ("C-base the cwd copied at every delete (quadratic)",
      "        if not moved and mine:\n", "        if False:\n",
      ("case_long_distinct_dash_c_over_long_cwd_is_linear",)),
+    # R-34c review 4.
+    ("C-climb-walk a `..` kept inside the worktree ended before it",
+     '        if part == "..":\n            hit = False\n', "",
+     ("case_cnt_relative_cwd_climbs_out_of_own",)),
+    ("C-climb-cwd the cwd's walk reused past its own leading `..`",
+     "(anchor or up - 1 <= depth - climbs)", "(anchor or up - 1 <= depth)",
+     ("case_cnt_relative_cwd_climbs_out_of_own",)),
+    ("C-continuation-key a joined finding matched without its segment",
+     '                keys.append((verdict, rule, operation, tuple(segment["words"])))\n',
+     "                keys.append((verdict, rule, operation))\n",
+     ("case_block_continued_second_branch_delete",)),
+    ("C-push-no-delete push's --no-delete ignored",
+     "                deleting = False  # the last of", "                pass  # the last of",
+     ("case_allow_push_no_delete_cancels",)),
+    ("C-selector-glob a glob that may expand to a delete option trusted",
+     "(word.startswith(lead) and any(", "(False and any(",
+     ("case_cnt_branch_globbed_option",)),
+    ("C-selector-lead a glob led by a name read as an option",
+     "(word.startswith(lead) and any(", "(any(",
+     ("case_allow_branch_glob_led_by_a_name",)),
 )
 
 

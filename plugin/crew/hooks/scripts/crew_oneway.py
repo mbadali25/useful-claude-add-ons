@@ -1063,8 +1063,12 @@ def _parts(path):
 
 def _walk(node, parts, hit=False):
     """(node, hit): the trie node `parts` lead to from `node` (None once
-    they leave it) and whether an own worktree ended on the way."""
+    they leave it) and whether an own worktree ended on the way. A `..`
+    (only ever leading a normalised relative path) climbs out of every
+    worktree ended before it: own `.` does not hold `../..` (review 4)."""
     for part in parts:
+        if part == "..":
+            hit = False
         node = node[0].get(part) if node is not None else None
         if node is None:
             return None, hit
@@ -1096,15 +1100,19 @@ class _Owned:  # pylint: disable=too-few-public-methods
         self.cwd, self.split, self.base = cwd, None, None
 
     def _walked(self):
-        """(anchor, [(node, hit)]) of the cwd: its anchor, and the walk
-        after none, then each, of its parts, walked once."""
+        """(anchor, [(node, hit)], climbs) of the cwd: its anchor, the walk
+        after none, then each, of its parts, walked once, and how many `..`
+        lead its components (a relative cwd's)."""
         if self.base is None:
             parts = _parts(_norm(self.cwd))
             node, hit, walked = self.trie, False, [(self.trie, False)]
             for part in parts:
                 node, hit = _walk(node, [part], hit)
                 walked.append((node, hit))
-            self.base = (parts[0], walked)
+            climbs = 0
+            while climbs + 1 < len(parts) and parts[climbs + 1] == "..":
+                climbs += 1
+            self.base = (parts[0], walked, climbs)
         return self.base
 
     def locate(self, place):
@@ -1118,11 +1126,13 @@ class _Owned:  # pylint: disable=too-few-public-methods
             up = 1
             while up < len(rel) and rel[up] == "..":
                 up += 1
-            anchor, walked = self._walked()
+            anchor, walked, climbs = self._walked()
             depth = len(walked) - 2  # the cwd's components, its anchor not counted
             # `..` never climbs past an anchor; out of a relative cwd it
-            # would, so that is resolved as a string below.
-            if not rel[0] and (anchor or up - 1 <= depth):
+            # would, and into a relative cwd's own leading `..` (`../home`
+            # then `../..`) the walk is no longer the cwd's (review 4): both
+            # are resolved as a string below.
+            if not rel[0] and (anchor or up - 1 <= depth - climbs):
                 node, hit = walked[1 + max(0, depth - (up - 1))]
                 return _walk(node, rel[up:], hit)
         path = _PATH.normpath(_PATH.join(drive + base, _PATH.sep.join(tail)) if tail
@@ -1330,7 +1340,8 @@ def _branch_targets(rest):
 
 def _push_targets(rest):
     """git push (C10): (targets as (index, refspec target), deleting, pruning).
-    `deleting` is whether `--delete`/`-d` stands anywhere after `push`."""
+    `deleting` is whether `--delete`/`-d` stands after `push` with no
+    `--no-delete` after it (git's boolean: the last one holds)."""
     # pylint: disable=protected-access
     hit = crew_gitallow._option_hit
     positional, deleting, pruning, dashdash, index = [], False, False, False, 0
@@ -1342,7 +1353,10 @@ def _push_targets(rest):
             dashdash = True
         else:
             cut = _short(word, "o")
-            deleting = deleting or hit(cut, "-d") or hit(cut, "--delete")
+            if _no_delete(word):
+                deleting = False  # the last of `--delete`, `--no-delete` holds (review 4)
+            else:
+                deleting = deleting or hit(cut, "-d") or hit(cut, "--delete")
             pruning = pruning or hit(word, "--prune") or hit(word, "--mirror")
             if _push_takes_value(word, cut):
                 index += 1  # its value is the next word
@@ -1494,17 +1508,23 @@ def _misread_could_delete(words, quoted, where, sub):
     return False
 
 
-def _expanded_selector(rest, sub):
+def _expanded_selector(rest, sub, raw):
     """In a branch, push or update-ref read as no delete, the index in
     `rest` of the first word holding `$` ` % that could expand to what
     makes it one (fix round 7): an option (`git branch $FLAGS x`), or for
     push a `:ref` refspec too, so any word (`git push origin $B`); before
     the first `--` for branch and update-ref, which read only operands
-    after it. None when there is no such word."""
+    after it. None when there is no such word. In either pass a glob that
+    could match an option (`--[d]elete`, `-?`), or for push a `:ref`, also
+    counts (review 4): bash expands it against the files in the cwd, and
+    the plain pass cannot tell it from a quoted literal; a glob led by a
+    name (`--list 'feat*'`) cannot become an option."""
+    lead = ("-", "*", "?", "[") + ((":", "+") if sub == "push" else ())
     for index, word in enumerate(rest):
         if word == "--" and sub != "push":
             return None
-        if _unseen(word):
+        if (raw and _unseen(word)) or (word.startswith(lead) and any(
+                mark in word for mark in ("*", "?", "["))):
             return index
     return None
 
@@ -1565,8 +1585,8 @@ def _git_delete(info, start, head):
             reading = _branch_delete([ref], where, eff, ctx, repo_unseen)
         else:
             reading = _CLEAR
-    if not deleting and sub != "worktree" and ctx.raw:
-        expanded = _expanded_selector(rest, sub)
+    if not deleting and sub != "worktree":
+        expanded = _expanded_selector(rest, sub, ctx.raw)
         if expanded is not None and repo_unseen:
             reading = (COULD_NOT_TELL, ("git-repo-unseen", BRANCH), where)
         elif expanded is not None:
@@ -1681,11 +1701,13 @@ def _plain_pass(commands, ctx):
     return out
 
 
-def _raw_pass(text, shell, ctx=NO_CONTEXT):
+def _raw_pass(text, shell, ctx=NO_CONTEXT, keys=None):
     """One finding per segment (A14): the head's reading and each write
     target's (B3) are combined, the first worst kept. A dangling operator
     makes the segment could-not-tell unless that reading is a hit, which
-    wins (A7)."""
+    wins (A7). `keys`, when a list, gets each finding's verdict, rule,
+    operation and segment words, so two readings of one text can tell the
+    same segment's finding from another's (`_raw_findings`)."""
     out = []
     for number, segment in enumerate(_raw_segments(text, shell)):
         where = {"pass": "raw", "command": number}
@@ -1702,6 +1724,8 @@ def _raw_pass(text, shell, ctx=NO_CONTEXT):
         if verdict != CLEAR:
             rule, operation = _named(rule)
             out.append(_finding(verdict, rule, operation, word=word, **where))
+            if keys is not None:
+                keys.append((verdict, rule, operation, tuple(segment["words"])))
     return out
 
 
@@ -1714,18 +1738,21 @@ def _raw_findings(command, shell, ctx):
     """The raw pass; with a line continuation in `command`, it is read both
     as written and joined (fix round 6), and every finding of either kept,
     the joined reading's after the written one's unless the written one
-    already names its verdict, rule and operation (fix round 7: keeping
-    only the worse reading dropped `git branch \\<newline>-D x` behind an
-    equal hit elsewhere). The raw pass is quote-blind, so it cannot tell a
+    already holds it: the same verdict, rule and operation from a segment
+    of the same words (fix round 7: keeping only the worse reading dropped
+    `git branch \\<newline>-D x` behind an equal hit elsewhere; review 4:
+    matching on the verdict, rule and operation alone dropped a second
+    branch delete behind the first). The raw pass is quote-blind, so it cannot tell a
     continuation from a backslash-newline inside single quotes, which the
     shell keeps: neither reading is trusted alone."""
-    found = _raw_pass(command, shell, ctx)
     pattern, joiner = _CONTINUATION[shell]
     if pattern.search(command) is None:
-        return found
-    joined = _raw_pass(pattern.sub(joiner, command), shell, ctx)
-    seen = {(f["verdict"], f["rule"], f["operation"]) for f in found}
-    return found + [f for f in joined if (f["verdict"], f["rule"], f["operation"]) not in seen]
+        return _raw_pass(command, shell, ctx)
+    seen, keys = [], []
+    found = _raw_pass(command, shell, ctx, seen)
+    joined = _raw_pass(pattern.sub(joiner, command), shell, ctx, keys)
+    seen = set(seen)
+    return found + [f for f, key in zip(joined, keys) if key not in seen]
 
 
 def _findings(command, shell, ctx=NO_CONTEXT):
