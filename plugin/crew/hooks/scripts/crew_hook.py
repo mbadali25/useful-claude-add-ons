@@ -119,7 +119,7 @@ TABLE = (
     _row("SessionStart", "", "platform-sync.sh", 20),
     _row("SessionStart", "", "crew-context.sh", 20, codex=""),
     _row("UserPromptSubmit", "", "crew-context.sh", 15, codex=""),
-    _row("UserPromptSubmit", "", "approval-hook.sh", 20, guard=True),
+    _row("UserPromptSubmit", "", "approval-hook.sh", 30, guard=True),
     _row("PreToolUse", "Bash", "promote-gate.sh", 20, guard=True, twin="promote-gate.ps1"),
     _row("PreToolUse", "Write|Edit", "role-write-guard.sh", 10, guard=True),
     _row("PreToolUse", "Bash|PowerShell", "cloud-guard.sh", 15, guard=True, twin="cloud-guard.ps1"),
