@@ -343,7 +343,7 @@ def check_skills():
 # parent's conversation, so no crew agent is granted either bridge tool, and the
 # wave's lane prompt (crew_wave.lane_prompt, rendered from this source file)
 # never names one. KNOWN_TOOLS keeps both: they are real tools, valid elsewhere.
-# The AI-Connect peer tools are the same kind of bridge (crew 1.3.214): they
+# The AI-Connect peer tools are the same kind of bridge (crew 1.3.215): they
 # message other sessions, so the same hub rule and the same carve-out apply.
 BRIDGE_TOOLS = ("SendMessage", "ListAgents") + tuple(
     f"mcp__ai-connect__peer_{name}" for name in (
