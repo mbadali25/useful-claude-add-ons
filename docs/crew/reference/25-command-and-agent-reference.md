@@ -227,6 +227,14 @@ and exit 0 without calling `claude`, and the CI job
 (`.github/workflows/plugin-evals.yml`) skips its billed steps with the same
 notice — nothing ran, which is said rather than reported as a pass.
 
+Before the first case, both scripts check that `claude plugin --help` lists
+`eval`. A `claude` that lacks it (or whose `plugin --help` fails) stops the run
+with exit 3, naming the binary's path and `claude --version`, before any billed
+call. The CI job installs a pinned Claude Code version
+(`@anthropic-ai/claude-code@2.1.333`) and, before the eval step, logs
+`which -a claude`, `claude --version`, `npm ls -g --depth=0`, `PATH` and
+`claude plugin --help`, so a failing run shows which CLI it ran.
+
 ```bash
 bash scripts/run-plugin-evals.sh          # or scripts\run-plugin-evals.ps1 on Windows
 ```

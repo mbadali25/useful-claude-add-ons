@@ -11,7 +11,8 @@ Must-allow: an empty evals/ prints "no eval cases", exits 0 and never calls
 `claude`; one case with a scored result exits 0, called once with
 `--case <name>` (and `--scaffold` when case.yaml names a scaffold_script).
 Must-block: a non-zero exit, and an exit-0 run with no scored result, each
-exit 1; a case folder that cannot be listed exits 2 (could-not-tell), never
+exit 1; a `claude` whose `plugin --help` lacks `eval`, or fails, exits 3
+before any case runs; a case folder that cannot be listed exits 2 (could-not-tell), never
 "no eval cases". Root can list any folder, so as root that case runs the
 runner as `nobody` through setpriv; with neither, it says NOT RUN.
 
@@ -42,6 +43,19 @@ SCORED = {"cases": [{"name": "x", "aggregates": {"score": 1.0, "delta": 0.5},
 STUB = '''#!/usr/bin/env python3
 import json, os, sys
 argv = sys.argv[1:]
+# The runner's pre-flight probes are answered here and not logged: the log
+# holds only `plugin eval` calls. STUB_NO_EVAL drops `eval` from the help;
+# STUB_HELP_EXIT makes the help call itself fail.
+if argv == ["--version"]:
+    print("0.0.0-stub (Claude Code)")
+    sys.exit(0)
+if argv == ["plugin", "--help"]:
+    print("Usage: claude plugin [options] [command]\\n\\nCommands:")
+    print("  enable [options] <plugin>  Enable a disabled plugin")
+    if not os.environ.get("STUB_NO_EVAL"):
+        print("  eval [options] [target]    Run a plugin's eval suite")
+    print("  help [command]             display help for command")
+    sys.exit(int(os.environ.get("STUB_HELP_EXIT", "0")))
 with open(os.environ["STUB_LOG"], "a", encoding="utf-8") as fh:
     fh.write(json.dumps(argv) + "\\n")
 mode = os.environ.get("STUB_MODE", "scored")
@@ -146,6 +160,17 @@ def case_no_scored_result(runner, tmp):
     return code == 1 and "no scored result" in out, (code, out, calls)
 
 
+def case_cli_without_eval(runner, tmp):
+    code, out, calls = run(runner, tmp, make_plugin(tmp, {"a": "name: a\n"}), STUB_NO_EVAL=1)
+    return (code == 3 and "no 'plugin eval' subcommand" in out and "0.0.0-stub" in out
+            and not calls), (code, out[-400:], calls)
+
+
+def case_plugin_help_fails(runner, tmp):
+    code, out, calls = run(runner, tmp, make_plugin(tmp, {"a": "name: a\n"}), STUB_HELP_EXIT=1)
+    return (code == 3 and "exited 1" in out and not calls), (code, out[-400:], calls)
+
+
 def as_unprivileged(tmp: str) -> tuple[str, ...] | None:
     """The argv prefix that runs the runner without root's read-anything
     override: () when not root, setpriv to `nobody` as root, None when neither
@@ -194,6 +219,9 @@ CASES = (
     ("must-block: an EVAL_PLUGIN_DIR that does not exist exits 2", case_missing_plugin_dir),
     ("must-block: a non-zero claude exit fails the run", case_nonzero_exit),
     ("must-block: exit 0 with no scored result fails the run", case_no_scored_result),
+    ("must-block: a claude whose plugin help lacks eval exits 3, no case run",
+     case_cli_without_eval),
+    ("must-block: a failing claude plugin --help exits 3, no case run", case_plugin_help_fails),
     ("must-block: a case folder that cannot be listed exits 2, not no eval cases",
      case_unreadable_case_dir),
 )

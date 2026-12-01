@@ -19,6 +19,9 @@
 # file is deleted before every invocation, an exit-0 run with an empty or
 # errored "cases" array fails, and every non-zero exit fails.
 #
+# Before the first case, `claude plugin --help` must list `eval`; a CLI that
+# lacks it exits 3 naming the binary and its version, before any billed call.
+#
 # EVAL_PLUGIN_DIR points the runner at another plugin directory (its suite,
 # scripts/_test/plugin-evals-runner.py, uses it); the default is plugin/crew.
 set -euo pipefail
@@ -56,6 +59,23 @@ if [ "${#CASES[@]}" -eq 0 ]; then
 fi
 
 command -v claude >/dev/null 2>&1 || { echo "claude CLI not found on PATH" >&2; exit 127; }
+
+# A `claude` without the `plugin eval` subcommand fails every case with
+# "unknown command 'eval'". Probe it once, before any billed call, and say
+# which binary and version it was (exit 3). The help is captured first rather
+# than piped into grep, so grep -q closing early cannot fail the probe.
+claude_bin="$(command -v claude)"
+help_code=0
+plugin_help="$(claude plugin --help 2>&1)" || help_code=$?
+if [ "$help_code" -ne 0 ] || ! printf '%s\n' "$plugin_help" | grep -Eq '^[[:space:]]+eval([[:space:]]|$)'; then
+  claude_version="$(claude --version 2>&1 || true)"
+  {
+    echo "the claude CLI at $claude_bin (version: ${claude_version:-unknown}) has no 'plugin eval' subcommand"
+    echo "  'claude plugin --help' exited $help_code and does not list 'eval'; no case was run, nothing was billed."
+    echo "  Install a Claude Code build whose 'claude plugin --help' lists eval, or fix PATH if another claude shadows it."
+  } >&2
+  exit 3
+fi
 
 mkdir -p "$OUT_DIR"
 status=0
