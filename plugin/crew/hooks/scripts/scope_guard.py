@@ -946,9 +946,10 @@ def _wildcard_script_refusal(text):
             if not _GLOB_SCRIPT_RE.search(before):
                 continue
             dotted = ".p" in before.lower()
-            if (dotted and after.startswith(("$", "`"))) or (
-                    runs and (dotted or _may_name_python(before))
-                    and after_raw.lstrip("(\"'{").startswith(("$", "`"))):
+            refused = dotted and after.startswith(("$", "`"))
+            if runs and (dotted or _may_name_python(before)):
+                refused = refused or after_raw.lstrip("(\"'{").startswith(("$", "`"))
+            if refused:
                 return ("a wildcard script path is given a variable where the verify trust verb "
                         "goes; only a person at a terminal trusts a repo")
     return None
