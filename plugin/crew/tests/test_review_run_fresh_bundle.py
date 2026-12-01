@@ -207,7 +207,7 @@ def test_only_an_exact_own_write_section_is_excused(old, new, excused):
 def test_a_claude_completion_naming_another_bundle_is_incomplete(setup, tmp_path):
     """Codex r1 P1: the finishing call names a scratch folder prepared for a
     newer tree; the round still records the bundle it was reserved on."""
-    repo, scratch = setup[0], setup[1]
+    repo = setup[0]
     reserved = _run(setup, "claude", "--reserve-only")
     assert reserved.returncode == 0, reserved.stderr
     (repo / "change.txt").write_text("edited after the reservation\n", encoding="utf-8")

@@ -2023,9 +2023,9 @@ def run(args):
         # followed by a gated reservation.
         ok, retry_number, message = review_ledger.reserve(
             args.root, args.ticket, args.provider, args.model,
-            same_family=args.same_family_label,
-            gated=not getattr(args, "budget_spent", False), fresh=_locked_freshness(args),
-            **_live_fields(args))
+            same_family=args.same_family_label, fresh=_locked_freshness(args),
+            **_live_fields(args),
+            gated=not getattr(args, "budget_spent", False))
         _err(f"review-run: {message}\n")
         if not ok:
             _out("review: retry: not retried - the ledger refused the retry's reservation")
