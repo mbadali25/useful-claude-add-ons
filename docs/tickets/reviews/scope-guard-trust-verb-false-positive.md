@@ -200,7 +200,7 @@ The fifth independent review (reading, and in-process runs of four guards) gave 
 | The same with 10,000 static members (30,000 characters) | 0.14 | 12.45 | 0.05 |
 | 160,000 characters of words 256 long, each holding 128 brackets (the bounded reading's worst case) | 0.25 | 21.43 | 2.71 |
 
-Review 5 measured 15.29 and 15.91 seconds for the two single-quoted uploads on fix round 4; the figures above are this round's own runs. Twelve more 60,000 to 160,000-character lines (glued parentheses, backticks, substitutions and braces, static members, words full of brackets, brackets standing apart) took 0.11 to 0.56 seconds now and 0.12 to 0.37 on main. The worst case in the last row grows with the length of the line, not its square, and is the slowest input found.
+Review 5 measured 15.29 and 15.91 seconds for the two single-quoted uploads on fix round 4; the figures above are this round's own runs. Twelve more 60,000 to 160,000-character lines (glued parentheses, backticks, substitutions and braces, static members, words full of brackets, brackets standing apart) took 0.11 to 0.56 seconds now and 0.12 to 0.37 on main. The last row grows with the length of the line, not its square. It was the slowest input this round found, and it was not the worst case: review 6 found a slower shape, past the hook's limit (fix round 6 below, which also corrects the row's label).
 
 **Compared with the earlier guards.** Five guards judged each case in-process: main, `341d7b196`, fix round 3 (`8d2af7e26`), fix round 4 (`789d3124f`) and this round. The cases: the 227 distinct commands in the shapes file (every list and parametrized case, built strings included), the 196 literal cases review 5 extracted from it, and the 85 cases review 5 wrote.
 - Fix round 4 refused and this round allows: none. No case moved toward allow.
@@ -219,7 +219,7 @@ Review 5 measured 15.29 and 15.91 seconds for the two single-quoted uploads on f
 6. Text piped to an interpreter or scheduler that is not on the runner list. Allowed by all five guards.
 7. The four shapes fix round 4 listed: the builtin that evaluates a string, an unlisted wrapper in front of a variable command word, a command that is not a text command piped to a shell, and a static call on a literal type. Allowed by all five guards.
 
-The follow-up ticket is "crew scope guard - close the remaining wildcard-named Python file, variable verb allow shapes". The owner split it out of this PR on 2026-12-01. It is drafted and not yet filed, so it has no id; it starts after this PR lands. Also left, and not part of that ticket: a line of about 12,000 repeated trust names takes more than 20 seconds on main, `341d7b196` and now alike, and fails closed (review 5's note on main's own code).
+The follow-up ticket is CLDDEV-157, "crew scope guard - close the remaining wildcard-named Python file, variable verb allow shapes". The owner split it out of this PR on 2026-12-01. (Until fix round 6 this paragraph said the ticket was drafted and had no id.) It starts after this PR lands. Also left, and not part of that ticket: a line of about 12,000 repeated trust names takes more than 20 seconds on main, `341d7b196` and now alike, and fails closed (review 5's note on main's own code).
 
 **Mutations.** Four were added, one for each rule: the limit on what is read after a bracket, the "counts as a run" answer past that limit, the remembered runner answer, and the one-reading member pattern. `sabotage_trust.py` now holds 64 rows for 1.3.208. The inventory went from 3651 to 3655.
 
@@ -230,3 +230,57 @@ The follow-up ticket is "crew scope guard - close the remaining wildcard-named P
 - Sabotage: every scope-guard row of `sabotage_trust.py` (89), through the committed `sabotage.py` functions, in a disposable clone. On `0326d29c3`, 87 of 89 went red. The two that did not were faults in two timed tests, not in the guard. Fix round 4's row for the 32-word limit stayed green: this round made each word cheaper to read, so 6,000 brackets standing apart no longer took 3 seconds without that limit. This round's row for the 256-character limit timed out at 600 seconds: the test sized its word by the constant the mutation enlarges, and so built a word of a billion characters. Both tests were corrected in `ccccad70e`, which leaves the guard unchanged (16,000 brackets; the sizes written out). On that commit those two rows and the five other rows for the word and character limits and the member pattern were run again: 7 of 7 went red. The other 82 rows were not run again on `ccccad70e`. The clone was clean after each run.
 
 **Not run:** the exact lane harness, the full `sabotage.py`, Python 3.8, live shell behaviour, CI, and another independent review. No hook-driven case was added for this round; the new cases are in-process, so the hook's 15-second limit itself was not exercised. The PR is not ready to merge.
+
+## Fix round 6 (2026-12-02, not reviewed)
+
+The sixth independent review (reading only: no test and no Python ran) gave a **FIX (small)**. It confirmed findings 1 and 2 of review 5 as fixed and that the 256-character limit cannot turn a refusal into an allow. It found a sabotage row that was red for the wrong reason, one input shape slower than the "worst case" above, and three document nits. Jira: this PR is CLDDEV-153; the follow-up ticket is CLDDEV-157.
+
+| Finding | Change | Status |
+|---|---|---|
+| FIX 1: the row "a command a substitution opens is not read" replaced its anchor with `if not raws:`, a name fix round 5 removed, so the mutated guard raised `NameError` | The replacement is `if not words:`, the change the row describes. Every row of `sabotage_trust.py` was then scanned for the same fault (below). | Fixed, not reviewed |
+| FIX 2: brackets glued into a few words all read the same following words, so one long word after them is read once for each bracket | `_OPENED_CHARS` (500,000): the openers of one reading read at most that many characters of words between them. Past it an opener is not read and its segment counts as a run: could not tell. A word that strips to nothing is not counted, because it is not read. | Fixed, not reviewed |
+| NIT 1: the follow-up ticket had no id | CLDDEV-157 is cited in the CHANGELOG, the crew README and the paragraph above. | Done |
+| NIT 2: "17 seconds at 30,000 characters" matched no measurement | The CHANGELOG now gives the three measured figures for fix round 4's guard: 12.45 seconds (fix round 5's run), 18.39 (review 5's) and 19.09 (this round's). | Done |
+| NIT 3: review 6 said the committed documents had CRLF line ends before and after fix round 5 | Not confirmed, and nothing was changed for it. See "Line ends" below. | Checked |
+
+**Why the limit is counted over the whole reading and not for each segment.** Review 6 suggested a memo for each (next word, head) pair, or a limit for each segment. Both were measured against fix round 5's guard first. Brackets with a head each (`(A=(A=`) read different words every time, so a memo does not help them: 6.65 seconds. The same shape spread over ten segments of one line took 14.63 seconds, and a limit for each segment would be spent again in each. So one count is kept for the reading (`_runs_by_segment` makes it, `_segment_kind` takes from it). 500,000 was chosen from the slowest word found, a PowerShell member chain: at 8,000,000 that word took 12.7 seconds, at 1,000,000 about 1.7, at 500,000 about 0.8 to 1.4.
+
+**Time, in seconds, for the guard's decision** (in-process, one process per case, Windows, Python 3.14; main is `7725446a0`, fix round 5 is `3557d00c3`, now is `4e0993017`). Each line is about 158,000 characters. Fix round 5's column was timed before a restart of the machine and the other two after it, when main itself ran about twice as slowly, so compare a row's size, not its last digit.
+
+| Command | main | fix round 5 | now |
+|---|---|---|---|
+| 31 words of 256 brackets, then a plain word of 150,000 characters, Bash | 0.26 | 22.58 | 0.31 |
+| The same, PowerShell | 0.28 | 22.51 | 0.28 |
+| The same, the long word a PowerShell variable | 0.29 | over 120 (stopped) | 0.46 |
+| The same, the long word a PowerShell member chain | 0.44 to 0.69 | over 120 (stopped) | 1.30 to 1.36 |
+| The same, the long word a PowerShell index chain | 0.50 | over 130 (stopped) | 0.86 |
+| The first row with a wildcard word and a variable after it | 0.25 | 20.02, allowed | 0.27, refused |
+| A head on each bracket (`(A=`), then the long word | 0.28 | 6.65 | 0.34 |
+| The shape in ten segments, each long word 7,000 characters | 0.34 | 14.63 | 0.35 |
+| `env -S` glued to a long value, after the bracket words | 0.25 | 25.80 | 0.29 |
+| Words of 128 brackets and text (fix round 5's last row) | 0.48 | 2.71 | 0.39 |
+| 80,000 brackets standing apart | 0.46 to 0.48 | 1.01 | 0.97 to 1.11 |
+| Bracket words alone, in twenty segments | 0.39 to 0.42 | 2.08 | 2.34 to 2.40 |
+
+The last row is the slowest line found this round, and this round does not change it: those words strip to nothing, so nothing is read and nothing is counted, and what is left is the fixed cost of each bracket. It grows with the length of the line. **It is the slowest found, not a proven limit**, and fix round 5's label "the bounded reading's worst case" was wrong in the same way. Every other line of the 48 timed took 0.03 to 1.36 seconds now and 0.03 to 0.87 on main. With the hook's limit at 15 seconds, rows 1 to 6 and 9 here were past it on fix round 5, where the hook refuses, and row 8 was within half a second of it.
+
+**Compared with the earlier guards.** Six guards judged each case in-process: main, `341d7b196`, fix rounds 3, 4 and 5, and this round. The cases: the shapes file's 227 distinct commands (collected twice, from the list fix round 5 kept and from the file now; the two lists are the same), the 196 literal cases and 85 written cases of review 5, and 90 commands of review 6's shapes built for this round and sized so every guard reads them quickly: 825 rows.
+- Fix round 5 refused and this round allows: none. Fix round 4 refused and this round allows: none. No guard raised.
+- Fix round 5 allowed and this round refuses: 22, all among the 90 new commands. For each, the openers would read more than 500,000 characters without the limit, counted by the guard's own rule; none is unexplained. The sixth row of the table above moves the same way.
+- Refused on main and allowed now: the same 19 of the 227 distinct commands as in fix round 5.
+- Refused at `341d7b196` and allowed now: the same nine must-allow cases, and two of the 90 new commands, which fix rounds 3, 4 and 5 allow too.
+
+**What this costs.** Once the openers of a command have read 500,000 characters of words, every later segment that holds an opener reads as a run, in the text as written or with its quotes deleted. That refuses a command only when such a segment also holds a wildcard word that may name a Python file, directly before a variable. A segment with no opener is read as before. The 157,000-character JSON uploads are still allowed.
+
+**Mutations.** Three were added, one for each rule: the limit itself, the "counts as a run" answer past it, and the one count for all segments of a reading. The call-operator row's anchor follows the new `_segment_kind` call. `sabotage_trust.py` holds 67 rows for 1.3.208 and 207 in all. The inventory went from 3655 to 3658.
+
+**The scan for stale rows.** Each of the 207 mutations was applied in memory: its anchor must be present, the mutated file must compile, and it must introduce no undefined name. Before this round's fix the scan named the `raws` row. It names two others, and both are false alarms, read by hand: each mutation returns before the line that uses the name. The scan is static. Whether each row is red on a failed assertion or on an error is told only by running it, and that run was made after this record was committed; its result is in the fix round's note, not here.
+
+**Line ends.** Review 6 counted a carriage return on every line of the CHANGELOG, the crew README and the code map file, before and after fix round 5. A byte count of the same blobs (`789d3124f` and `3557d00c3`) and of the working copies finds none: all four documents this PR edits are LF only. The review's count came from `grep -c` with a carriage-return pattern inside a command substitution in Git Bash, which counts every line of any input there (two lines of plain text count as 2). This record never made a statement about line ends, so there was nothing to correct in it.
+
+**Runs before this record was committed (code commit `4e0993017`, Windows, Python 3.14).**
+- Before the fix: the rows of the table above, on fix round 5's guard.
+- After the fix: 43 of 43 timed cases passed, each in its own process, on the tree that became `4e0993017`. The new ones took 0.07 to 0.32 seconds, and 0.96 for the member-chain word; the threshold is 3 seconds.
+- ruff and pylint (10.00) on the three changed Python files: no finding. `optin_inventory.py --check`: current.
+
+**Not run when this was written:** the eight `test_scope_guard*` files together, any sabotage row, and the repo checkers. They were run after the last commit of the round, as the owner asked, so their results are in the fix round's note and not in this record. **Not run at all:** the exact lane harness, the full `sabotage.py`, Python 3.8, live shell behaviour, CI, and another independent review. The new cases are in-process, so the hook's 15-second limit itself was not exercised. The PR is not ready to merge.
