@@ -292,15 +292,18 @@ def test_a_kimi_round_never_drops_a_head_that_moved_during_the_check(setup, monk
     assert "while the bundle was rebuilt" in (reason or ""), reason
 
 
-def test_a_kimi_round_leaves_only_a_tree_edit_to_its_fingerprint_watch(setup):
+def test_a_tree_edit_during_the_round_is_stale_for_kimi_too(setup):
+    """Codex r4 P2: Kimi's fingerprint watch sets graph.out aside, but a
+    path the bundle carries is reviewed code; the bundle comparison is kept
+    for every provider."""
     import review_run  # pylint: disable=import-outside-toplevel
     manifest = _manifest(setup[1])
     (setup[0] / "change.txt").write_text("edited during the round\n", encoding="utf-8")
 
-    kimi = review_run._after_round(_finish_args(setup, "kimi"), manifest)  # pylint: disable=protected-access
-    codex = review_run._after_round(_finish_args(setup, "codex"), manifest)  # pylint: disable=protected-access
+    found = [review_run._after_round(_finish_args(setup, p), manifest)  # pylint: disable=protected-access
+             for p in ("kimi", "codex")]
 
-    assert (kimi, "the tree now builds bundle" in (codex or "")) == (None, True), codex
+    assert all("the tree now builds bundle" in (r or "") for r in found), found
 
 
 def test_a_kimi_round_after_a_commit_is_stale(setup):
@@ -330,3 +333,51 @@ def test_git_is_asked_whether_the_scratch_folder_itself_is_ignored(setup, rule, 
     why = review_run._scratch_in_bundle(str(repo), str(repo / "review-scratch"))  # pylint: disable=protected-access
 
     assert (why is None) is admitted, why
+
+
+def test_an_ignored_scratch_folder_holding_a_tracked_file_is_refused(setup):
+    """Codex r4 P2: check-ignore --no-index answers for tracked files too, so
+    an ignored folder with a tracked prompt.txt would be overwritten."""
+    import review_run  # pylint: disable=import-outside-toplevel
+    repo = setup[0]
+    (repo / "review-scratch").mkdir()
+    (repo / "review-scratch" / "prompt.txt").write_text("tracked\n", encoding="utf-8")
+    git(repo, "add", "review-scratch/prompt.txt")
+    git(repo, "commit", "-qm", "tracked scratch file")
+    (repo / ".gitignore").write_text("review-scratch/\n", encoding="utf-8")
+
+    why = review_run._scratch_in_bundle(str(repo), str(repo / "review-scratch"))  # pylint: disable=protected-access
+
+    assert "holds tracked files" in (why or ""), why
+
+
+def test_the_reservation_asks_freshness_again_under_the_lock(setup):
+    """Codex r4 P2: a tree that moves after the unlocked check (while the run
+    waits for the ledger lock) is refused inside reserve, nothing written."""
+    import review_run  # pylint: disable=import-outside-toplevel
+    repo, scratch = setup[0], setup[1]
+    args = type("A", (), {"manifest": str(scratch / "manifest.json"), "scratch": str(scratch),
+                          "root": str(repo), "live": None})()
+    assert review_run.bundle_staleness(args)[0] is None
+    (repo / "change.txt").write_text("edited while waiting for the lock\n", encoding="utf-8")
+
+    ok, number, message = rl.reserve(str(repo), "T1", "codex",
+                                     fresh=review_run._locked_freshness(args))  # pylint: disable=protected-access
+
+    assert (ok, number, message.startswith(rl.STALE_BUNDLE),
+            rl.status(str(repo), "T1")["rounds_used"]) == (False, None, True, 0), message
+
+
+def test_a_locked_freshness_pass_records_what_it_found(setup):
+    import review_run  # pylint: disable=import-outside-toplevel
+    repo, scratch = setup[0], setup[1]
+    manifest = _manifest(scratch)
+    args = type("A", (), {"manifest": str(scratch / "manifest.json"), "scratch": str(scratch),
+                          "root": str(repo), "live": None})()
+
+    ok, number, _ = rl.reserve(str(repo), "T1", "codex", reserved_head="x", reserved_bundle="y",
+                               fresh=review_run._locked_freshness(args))  # pylint: disable=protected-access
+
+    row = rl.status(str(repo), "T1")["rounds"][0]
+    assert (ok, number, row["reserved_head"], row["reserved_bundle"]) == (
+        True, 1, manifest["head"], manifest["bundle_sha256"])

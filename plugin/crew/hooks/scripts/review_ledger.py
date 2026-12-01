@@ -420,8 +420,11 @@ GATE_CHANGED = ("the ledger changed since the gate decision: the pre-review and 
                 "were skipped for a spent budget, and a round is now free; run again, nothing spent")
 
 
+STALE_BUNDLE = "stale bundle: "
+
+
 def reserve(root, ticket, provider, model=None, gated=True, same_family=None,  # pylint: disable=too-many-arguments,too-many-positional-arguments
-            reserved_head=None, reserved_bundle=None):
+            reserved_head=None, reserved_bundle=None, fresh=None):
     """Reserve the next round BEFORE launching a reviewer. Returns
     (True, round_number, message) or (False, None, message).
 
@@ -429,6 +432,14 @@ def reserve(root, ticket, provider, model=None, gated=True, same_family=None,  #
     hash of the live tree when the round was reserved, kept on the row so a
     round whose recorded `head` / `bundle_sha256` (the bundle the reviewer
     read) differ from them is visible as a stale read (`stale_reads`).
+
+    `fresh` (TSS-4123, Codex round 4 of #824), when given, is called UNDER
+    the lock, after every budget question, as the last thing before the row
+    is written: it returns (reason, live) like review_run.bundle_staleness.
+    A reason refuses with STALE_BUNDLE + reason and writes nothing; otherwise
+    `live` supplies `reserved_head` / `reserved_bundle`. The ledger lock is
+    not a checkout lock: a tree that moves after this call is caught by
+    review_run.finish (INCOMPLETE, `tree`), not here.
 
     `same_family` (L-0712) is the operator's one-line reason for a read by
     the author's own family; the row is labelled with it. None: unlabelled.
@@ -458,13 +469,19 @@ def reserve(root, ticket, provider, model=None, gated=True, same_family=None,  #
             return data, exhausted
         if not gated:
             return None, (False, None, GATE_CHANGED)
+        head, bundle = reserved_head, reserved_bundle
+        if fresh is not None:
+            reason, live = fresh()
+            if reason:
+                return None, (False, None, STALE_BUNDLE + reason)
+            head, bundle = (live or {}).get("head"), (live or {}).get("bundle_sha256")
         number = len(rounds) + 1
         row = {"round": number, "status": "reserved", "reserved_at": _now(),
                "provider": provider, "model": model or None, "pid": os.getpid()}
         if same_family is not None:
             row.update({"same_family": True, "same_family_reason": same_family})
-        if reserved_head is not None or reserved_bundle is not None:
-            row.update({"reserved_head": reserved_head, "reserved_bundle": reserved_bundle})
+        if head is not None or bundle is not None:
+            row.update({"reserved_head": head, "reserved_bundle": bundle})
         rounds.append(row)
         data["state"] = IN_REVIEW
         return data, (True, number,

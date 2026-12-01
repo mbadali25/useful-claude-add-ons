@@ -157,10 +157,11 @@ and the bundle rebuilt from the tree must hash to the manifest's
 `--prepare` after a commit or an edit), or a manifest that cannot be read, is
 exit 2 with `review-run: stale bundle:` and no round spent: run `--prepare`
 again. The live HEAD and bundle are recorded on the ledger row as
-`reserved_head` and `reserved_bundle`, and `finish` asks again after the
-reviewer exits: a tree that moved during the round makes it INCOMPLETE, class
-`tree` (for Kimi only HEAD is asked there; its own fingerprint watch judges
-the tree). `--prepare`
+`reserved_head` and `reserved_bundle`, asked again under the ledger lock (a
+tree that moved while the run waited for the lock is refused there, nothing
+written), and `finish` asks again after the reviewer exits, for every
+provider: a tree that moved during the round makes it INCOMPLETE, class
+`tree`. `--prepare`
 given a `--scratch` that already holds a bundle (`manifest.json`) or a
 reviewer answer (`out.txt`) refuses with exit 2 rather than overwrite it in
 place; without `--scratch` it always claims a fresh folder. An explicit
@@ -1981,10 +1982,18 @@ def run(args):
         return EXIT_USAGE
     # The skip is carried into the locked read (L-0518 F2): a ledger that is
     # no longer spent there refuses rather than reserving an ungated round.
+    # The freshness question is asked again under the ledger lock (Codex
+    # round 4 of #824): a tree that moved while this run waited for the lock
+    # is refused there, with nothing written.
     ok, number, message = review_ledger.reserve(args.root, args.ticket, args.provider,
                                                 args.model, gated=gated,
                                                 same_family=args.same_family_label,
+                                                fresh=_locked_freshness(args) if gated else None,
                                                 **_live_fields(args))
+    if not ok and message.startswith(review_ledger.STALE_BUNDLE):
+        _err(f"review-run: {message}; run review_run.py --prepare again (without --scratch, so "
+             "a fresh folder is claimed); nothing launched, no round spent\n")
+        return EXIT_USAGE
     _err(f"review-run: {message}\n")
     if not ok:
         return EXIT_USAGE if message == review_ledger.GATE_CHANGED else EXIT_REFUSED
@@ -2015,7 +2024,8 @@ def run(args):
         ok, retry_number, message = review_ledger.reserve(
             args.root, args.ticket, args.provider, args.model,
             same_family=args.same_family_label,
-            gated=not getattr(args, "budget_spent", False), **_live_fields(args))
+            gated=not getattr(args, "budget_spent", False), fresh=_locked_freshness(args),
+            **_live_fields(args))
         _err(f"review-run: {message}\n")
         if not ok:
             _out("review: retry: not retried - the ledger refused the retry's reservation")
@@ -2125,22 +2135,21 @@ def _retry_blocked(args, gated=True):
 
 def _after_round(args, manifest):
     """None, or why the tree after a finished round is not the bundle it read
-    (TSS-4123). For Kimi only the working-tree comparison is left to its own
-    fingerprint watch (graph.out set aside), and only once HEAD has been
-    confirmed unchanged: a HEAD that moved, moved during the rebuild, or could
-    not be read always wins (Codex round 3 of #824)."""
-    return bundle_staleness(args, manifest, tree_ok=args.provider == "kimi")[0]
+    (TSS-4123). Asked the same way for every provider, Kimi included (Codex
+    rounds 3 and 4 of #824): Kimi's fingerprint watch sets graph.out aside,
+    but a graph output the bundle carries (a custom graph.out outside
+    review_patch.EXCLUDED) is reviewed code, so a rewrite of it during the
+    round is a stale read. A path the bundle excludes never moves its hash."""
+    return bundle_staleness(args, manifest)[0]
 
 
-def bundle_staleness(args, manifest=None, tree_ok=False):
+def bundle_staleness(args, manifest=None):
     """(reason, live) for the bundle `args.manifest` describes, against the
     tree as it is now (TSS-4123). `reason` is None when HEAD is the
     manifest's `head` and the bundle rebuilt from the tree hashes to its
     `bundle_sha256`; otherwise it says which differs, or what could not be
     read. `live` is {"head", "bundle_sha256"} as found now (None where
-    unknown), what the ledger row records at reservation. `tree_ok` skips
-    only the last comparison, the working tree's bundle hash, and only after
-    every HEAD question has passed."""
+    unknown), what the ledger row records at reservation."""
     live = {"head": None, "bundle_sha256": None}
     if manifest is None:
         try:
@@ -2165,7 +2174,7 @@ def bundle_staleness(args, manifest=None, tree_ok=False):
     if live["head"] != manifest["head"]:
         return (f"HEAD is {str(live['head'])[:12]}, but the bundle in {args.scratch} was cut "
                 f"at {manifest['head'][:12]}"), live
-    if live["bundle_sha256"] != manifest["bundle_sha256"] and not tree_ok:
+    if live["bundle_sha256"] != manifest["bundle_sha256"]:
         moved = _moved_paths(manifest, fresh_patch)
         if moved is None or not moved <= _OWN_HEADERS:
             return (f"the tree now builds bundle {str(live['bundle_sha256'])[:12]}, not the "
@@ -2220,6 +2229,17 @@ def _moved_paths(manifest, fresh_patch):
         return None
     old, new = _sections(saved), _sections(fresh_patch or b"")
     return {key for key in set(old) | set(new) if old.get(key) != new.get(key)}
+
+
+def _locked_freshness(args):
+    """The freshness question for `review_ledger.reserve` to ask under its
+    lock; what it finds becomes `args.live`, the reservation's view."""
+    def ask():
+        reason, live = bundle_staleness(args)
+        if not reason:
+            args.live = live
+        return reason, live
+    return ask
 
 
 def _live_fields(args):
@@ -2797,11 +2817,20 @@ def _scratch_in_bundle(root, scratch):
         # matches a dot-named probe but not manifest.json (Codex rounds 2
         # and 3 of #824). Both must be ignored.
         asked = [f"{rel}/", f"{rel}/manifest.json"]
-        if review_patch.ignored(real_root, asked) >= set(asked):
-            return None
+        if not review_patch.ignored(real_root, asked) >= set(asked):
+            return "is inside the checkout and not ignored"
     except RuntimeError as exc:
         return f"is inside the checkout and git could not say it is ignored ({exc})"
-    return "is inside the checkout and not ignored"
+    # `check-ignore --no-index` answers for tracked files too: an ignored
+    # folder that holds a tracked file would have it overwritten by
+    # --prepare, a tracked change that stales the bundle at once (Codex
+    # round 4 of #824). Could not tell is refused.
+    tracked = crew_common.git_out(real_root, "ls-files", "-z", "--", f"{rel}/")
+    if tracked is None:
+        return "is inside the checkout and git could not list what it tracks there"
+    if tracked:
+        return "is ignored but holds tracked files, which --prepare would overwrite"
+    return None
 
 
 def prepare(args):  # pylint: disable=too-many-return-statements,too-many-branches,too-many-statements
