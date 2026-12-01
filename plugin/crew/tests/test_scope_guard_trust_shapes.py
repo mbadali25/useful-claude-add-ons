@@ -24,7 +24,13 @@ runs when a later segment of its pipeline does; a word in front of the command
 word may carry the runner; a static call on a variable type and a glued
 dot-source run; quotes are tracked across the whole command; and one long line
 is judged in time.
+
+Review 5 (the fifth independent review), findings 1 and 2 only: openers glued
+into one word, a large quoted body of data and a long PowerShell static-call
+chain are judged in time too. The rest of a word past `_OPENED_HEAD` characters
+after an opener is not read, and counts as a run.
 """
+import json
 import re
 import time
 
@@ -546,6 +552,118 @@ def test_a_long_line_of_openers_is_judged_well_inside_the_guard_cap(tool, opener
     elapsed = time.perf_counter() - start
 
     assert elapsed < 3, f"{elapsed:.1f}s for {len(command)} characters"
+
+
+def timed(tool, command):
+    """(the refusal, the seconds it took) for one command."""
+    start = time.perf_counter()
+    reason = refusal(tool, command)
+    return reason, time.perf_counter() - start
+
+
+# Review 5, finding 1: the openers above stand apart, one word each. Glued into one
+# word, each one read the rest of the word again: 13 s for 40,000 of them.
+@pytest.mark.parametrize("tool,opener", [
+    pytest.param("Bash", "(", id="bash-parentheses"),
+    pytest.param("Bash", "$(", id="bash-substitutions"),
+    pytest.param("Bash", "`", id="bash-backticks"),
+    pytest.param("Bash", "{", id="bash-braces"),
+    pytest.param("PowerShell", "(", id="ps-parentheses"),
+    pytest.param("PowerShell", "$(", id="ps-subexpressions"),
+    pytest.param("PowerShell", "{", id="ps-braces"),
+])
+def test_openers_glued_into_one_word_are_judged_well_inside_the_guard_cap(tool, opener):
+    command = "echo " + opener * (40_000 // len(opener)) + " v*.[p]y $X"
+
+    reason, elapsed = timed(tool, command)
+
+    # What the glued openers start cannot be told, so the wildcard word is refused.
+    assert reason is not None
+    assert elapsed < 3, f"{elapsed:.1f}s for {len(command)} characters"
+
+
+def json_body():
+    """About 157,000 characters of minified JSON, built here: one word, with
+    12,000 braces that are openers once its quotes are deleted."""
+    return json.dumps([{"id": i, "v": {"k": [i, {"z": i}]}} for i in range(4000)],
+                      separators=(",", ":"))
+
+
+# An ordinary upload of a large body: 15.3 s (Bash) and 15.9 s (PowerShell) before,
+# past crew_hook's cap, so the guard refused it; 0.3 s before 1.3.208.
+@pytest.mark.parametrize("tool,before,quote,after", [
+    pytest.param("Bash", "curl -d ", "'", " $URL", id="bash-single-quoted-json"),
+    pytest.param("Bash", "curl -d ", '"', " $URL", id="bash-double-quoted-json"),
+    pytest.param("PowerShell", "Invoke-RestMethod -Body ", "'", " $u", id="ps-single-quoted-json"),
+])
+def test_a_large_quoted_json_body_is_allowed_well_inside_the_guard_cap(tool, before, quote, after):
+    body = json_body().replace('"', '\\"') if quote == '"' else json_body()
+    command = before + quote + body + quote + after
+
+    reason, elapsed = timed(tool, command)
+
+    assert reason is None
+    assert elapsed < 3, f"{elapsed:.1f}s for {len(command)} characters"
+
+
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+def test_a_large_quoted_word_of_calls_is_allowed_well_inside_the_guard_cap(tool):
+    command = "echo '" + "f(x)" * 30_000 + "'"
+
+    reason, elapsed = timed(tool, command)
+
+    assert reason is None
+    assert elapsed < 3, f"{elapsed:.1f}s for {len(command)} characters"
+
+
+# The bounded reading's own worst case: words just inside `_OPENED_HEAD`, each full
+# of openers, and every opener asking about the same 32 following words.
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+def test_words_full_of_openers_are_judged_well_inside_the_guard_cap(tool):
+    command = ("(a" * 128 + " ") * 160
+
+    _reason, elapsed = timed(tool, command)
+
+    assert elapsed < 3, f"{elapsed:.1f}s for {len(command)} characters"
+
+
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+def test_a_word_too_long_to_read_after_an_opener_counts_as_a_run(tool):
+    limit = scope_guard._OPENED_HEAD  # pylint: disable=protected-access
+    read, unread = "echo x(" + "a" * limit, "echo x(" + "a" * (limit + 1)
+
+    assert scope_guard._runs_by_segment(read, tool) == [False]  # pylint: disable=protected-access
+    assert scope_guard._runs_by_segment(unread, tool) == [True]  # pylint: disable=protected-access
+    assert refusal(tool, read + " v*.[p]y $X") is None
+    assert refusal(tool, unread + " v*.[p]y $X") is not None
+
+
+# Review 5, finding 2: a variable followed by a long run of `::name` and no call was
+# read once from every `::`: 4.7 s for 15,000 characters and 18.4 s for 30,000.
+@pytest.mark.parametrize("length", [15_000, 30_000])
+@pytest.mark.parametrize("front", ["", "( "], ids=["command-word", "after-an-opener"])
+def test_a_long_static_call_chain_is_judged_well_inside_the_guard_cap(front, length):
+    command = front + "$a" + "::b" * (length // 3) + " v*.[p]y $X"
+
+    _reason, elapsed = timed("PowerShell", command)
+
+    assert elapsed < 3, f"{elapsed:.1f}s for {len(command)} characters"
+
+
+@pytest.mark.parametrize("word,expected", [
+    pytest.param("$t::Run(", ("::", "Run"), id="static-call"),
+    pytest.param("$script:t::a::Run(", ("::", "Run"), id="static-call-after-static-members"),
+    pytest.param("$sb.AppendLine(", (".", "AppendLine"), id="method"),
+    pytest.param("[void]$sb.Rows[0].Add(", (".", "Add"), id="method-after-a-cast-and-an-index"),
+    pytest.param("$a.b::c::Run(", ("::", "Run"), id="static-call-after-a-member"),
+    pytest.param("$a[0]::b.Run(", (".", "Run"), id="method-after-an-index-and-a-static-member"),
+    pytest.param("$a::b::c", None, id="no-call"),
+    pytest.param("$a:b(", None, id="one-colon"),
+])
+def test_a_powershell_method_word_reads_the_same_as_before_review_5(word, expected):
+    match = scope_guard._PS_METHOD_RE.match(word)  # pylint: disable=protected-access
+
+    assert (match.groups() if match else None) == expected
 
 
 # --- errors: a pattern or a trust check that raises refuses (finding 4) --------

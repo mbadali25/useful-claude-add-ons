@@ -668,10 +668,14 @@ _TEXT_COMMANDS = frozenset({"echo", "printf", "write-output", "write-host", "wri
 # A PowerShell method that only builds text or a list (`$sb.AppendLine(...)`, also
 # after a cast such as `[void]`). Any other method may run code, and counts as a run;
 # so does every static call on a type held in a variable (`$t::Name(`), whatever its
-# name (review 4). Group 1 is `.` or `::`, group 2 the method.
+# name (review 4). Group 1 is `.` or `::`, group 2 the method. The variable's name
+# takes every `::name` that follows it directly, so the member chain starts with a
+# `.name` or an index: one way to read each word, and no backtracking over a long
+# run of `::name` (review 5). The words it matches are the same.
 _TEXT_METHODS = frozenset({"add", "append", "appendformat", "appendline", "insert"})
 _PS_METHOD_RE = re.compile(r"(?:\[[A-Za-z_][\w.]*\])?\$[A-Za-z_][\w:]*"
-                           r"(?:(?:\.|::)[A-Za-z_]\w*|\[[^\]]*\])*(\.|::)([A-Za-z_]\w*)\(", re.ASCII)
+                           r"(?:(?:\.[A-Za-z_]\w*|\[[^\]]*\])(?:(?:\.|::)[A-Za-z_]\w*|\[[^\]]*\])*)?"
+                           r"(\.|::)([A-Za-z_]\w*)\(", re.ASCII)
 _PS_TARGET = r"\$[A-Za-z_][\w:]*(?:\.[A-Za-z_]\w*|\[[^\]]*\])*"
 _PS_ASSIGNMENT_RE = re.compile(r"(" + _PS_TARGET + r")(?:[-+*/%]|\?\?)?=(?!=)(.*)",
                                re.ASCII | re.DOTALL)
@@ -684,6 +688,11 @@ _SPLIT_OPTIONS = ("-S", "--split-string")
 # line of thousands of brackets is then read in a time that grows with its length,
 # not with its square. A command word further off than this counts as a run.
 _OPENED_WORDS = 32
+# How much of one word is read after an opener that stands inside it (review 5,
+# finding 1): a long word of data (a JSON body in quotes) holds thousands of
+# openers, and reading the rest of the word once for each took the square of its
+# length. A longer rest is not read: could not tell, so it counts as a run.
+_OPENED_HEAD = 256
 # What one command does: runs a file or a command string, only prints or holds its
 # words (which run when a later segment of the pipeline runs them), or neither.
 _RUNS, _TEXT, _NOTHING = "runs", "text", "nothing"
@@ -701,8 +710,18 @@ def _words(text):
     return _pairs(text.split())
 
 
+_RUNNER_WORDS = {}
+
+
 def _is_runner(token):
-    return bool(_RUNNER_RE.match(_basename(token)))
+    """True when a word names a runner. Remembered (review 5, finding 1):
+    every opener in a segment asks about the same following words."""
+    known = _RUNNER_WORDS.get(token)
+    if known is None:
+        if len(_RUNNER_WORDS) >= 4096:
+            _RUNNER_WORDS.clear()
+        known = _RUNNER_WORDS[token] = bool(_RUNNER_RE.match(_basename(token)))
+    return known
 
 
 def _openers(text, tool):
@@ -828,25 +847,30 @@ def _segment_kind(segment, openers, tool, called=False):
     """`_command_kind` of one segment, or `_RUNS` when a command one of its
     `openers` (offsets into it, from `_openers`) starts may run something.
     Each opened command is read from its first `_OPENED_WORDS` words, with one
-    lookup for a runner word past them."""
+    lookup for a runner word past them. An opener inside a word is read with
+    the rest of that word as its first word, up to `_OPENED_HEAD` characters;
+    past that the command word cannot be told, and counts as a run."""
     spans = [match.span() for match in re.finditer(r"\S+", segment)]
-    raws = [segment[start:end] for start, end in spans]
+    # Each word is stripped once, here, however many openers read it.
+    words = [(segment[start:end].strip("()\"'`{}"), segment[start:end]) for start, end in spans]
     if openers:
         # runner_from[k]: a runner word stands at or after word k.
-        runner_from = [False] * (len(raws) + 1)
-        for index in range(len(raws) - 1, -1, -1):
-            runner_from[index] = runner_from[index + 1] or _is_runner(raws[index].strip("()\"'`{}"))
+        runner_from = [False] * (len(words) + 1)
+        for index in range(len(words) - 1, -1, -1):
+            runner_from[index] = runner_from[index + 1] or _is_runner(words[index][0])
         starts = [start for start, _ in spans]
         for opener in openers:
             index = bisect.bisect_right(starts, opener)
             # The opener may stand inside a word (`"$(tool`): its tail is the first word.
-            inside = index > 0 and opener < spans[index - 1][1]
-            head = [segment[opener:spans[index - 1][1]]] if inside else []
-            stop = min(index + _OPENED_WORDS, len(raws))
-            if _opened_command_runs(_pairs(head + raws[index:stop]), tool,
-                                    runner_from[stop], stop < len(raws)):
+            end = spans[index - 1][1] if index else opener
+            if end - opener > _OPENED_HEAD:
                 return _RUNS
-    return _command_kind(_pairs(raws), tool, called)
+            head = _pairs([segment[opener:end]]) if end > opener else []
+            stop = min(index + _OPENED_WORDS, len(words))
+            if _opened_command_runs(head + [pair for pair in words[index:stop] if pair[0]], tool,
+                                    runner_from[stop], stop < len(words)):
+                return _RUNS
+    return _command_kind([pair for pair in words if pair[0]], tool, called)
 
 
 def _unknown_shell_runs(segment):
