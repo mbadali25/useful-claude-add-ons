@@ -136,3 +136,38 @@ The third independent review (reading only) gave a **BLOCK**: three BLOCKs, four
 - Python 3.8.20: the test setup cannot run there (it uses a `write_text` argument added in Python 3.10, which is older than this PR). A direct in-process check of seven cases on 3.8.20 matched the expected verdicts, and the guard at 341d7b196 raised on the reversed-range case there.
 
 **Not run:** the exact lane harness, the old-versus-new comparison, CI, and another independent review. The PR is not ready to merge.
+
+## Fix round 4 (2026-12-01, not reviewed)
+
+The fourth independent review (reading only) gave a **FIX**: six FIX findings and four NITs. It found nothing wider than main beyond the owner's two shapes. It found that fix round 3 read "something runs" too narrowly: four kinds of command that 341d7b196 refused were allowed again, each with main's verdict. Ways past the guard are described here in general terms only.
+
+| Finding | Change | Status |
+|---|---|---|
+| 1 FIX: a runner word split by quotes was not seen | `_runs_in_either_reading`: a segment runs when `_runs_by_segment` says so for the text as written or for the same text with its quotes deleted. | Fixed, not reviewed |
+| 2 FIX: a text command piped to a shell "ran nothing" | `_command_kind` answers runs, text or nothing. A text segment (a text command, or a PowerShell string, value or text-building method) runs when a later segment of the same pipeline runs. A doubled pipe, a pipe with stderr and a newline after a pipe all read as a pipe. | Fixed, not reviewed |
+| 3 FIX: a runner carried by a wrapper's option was skipped | `_wrapper_carries_command` reads every word in front of the command word: a runner name alone or as an option's value, and a variable or path as the split-string option's value. The value of `-u` is a variable's or user's name and is skipped. | Fixed, not reviewed |
+| 4 FIX: a PowerShell string or variable in first position, and static calls | The string or value is text, so the pipeline rule covers it. `_PS_METHOD_RE` now reads a static call on a type held in a variable, and every such call is a run whatever its name. A static call on a literal type is unchanged; 341d7b196 allowed it too. | Fixed, not reviewed |
+| 5 FIX: `_openers` restarted its quote state at every separator | `_openers` reads the whole reading once, carries quotes across separators and reads Bash's dollar-quoted string with its escape. A quote that never closes is not itself a run (an apostrophe in a comment is ordinary); the quote-deleted reading judges the same text with nothing hidden. | Fixed, not reviewed |
+| 6 FIX: quadratic time on a line of many brackets | Each opened command is read from its first 32 words, with one lookup for a runner word past them; a command word past them counts as a run. `trust_refusal` judges each distinct reading once. A timed test holds it. | Fixed, not reviewed |
+| NITs | A dot glued to its operand counts as a run in both shells. The uncovered branches have mutations. The Bash branch in `_opened_command_runs` was removed: the general rule already gave the same answer, so no mutation could fail on it. CHANGELOG wording corrected. The handoff test prints the exit code and stderr on failure. | Done, not reviewed |
+
+`_segment_runs` and `_command_runs` no longer exist; `_runs_by_segment`, `_segment_kind` and `_command_kind` do their work.
+
+**Compared with the earlier guards.** All 174 command cases in the shapes file were judged in-process by main (`7725446a0`), `341d7b196`, fix round 3 (`8d2af7e26`) and this round.
+- Refused at `341d7b196` and allowed now: nine cases, all must-allow, none of which runs the wildcard word (assigned strings, a text-building method, a runner word inside a text command, a variable name after `-u`, and a string in front of a separate command).
+- Refused on main and allowed now: the two PowerShell property shapes the owner kept, nothing else.
+- Of the 32 must-block cases this round added, 12 were refused at `341d7b196` and allowed by fix round 3 (the regression), 13 were allowed by both, and 7 are controls that fix round 3 refused too. Main allows all 32.
+
+**What this costs.** Reading the text with its quotes deleted exposes quoted text. A runner word inside brackets in quoted text, or in a string PowerShell assigns, is read as a run again, as `341d7b196` read it; a substitution inside single quotes is read as a run, which `341d7b196` did not do. A word that begins with `python` counts as a runner name wherever a runner is looked for, so a variable named that way after an option other than `-u` is read as one. None of these refuses anything unless the same segment also holds a wildcard word that may name a Python file, directly before a variable.
+
+**What is left** (each allowed by main, `341d7b196`, fix round 3 and this round; measured in-process). The run answer reads text against a list of runner names. A command that runs its arguments or its input and is not on that list is not recognised: the builtin that evaluates a string, a wrapper that is not on the wrapper list in front of a variable command word, a command that is not a text command piped to a shell, and a static call on a literal type. Main's `.p` check does not depend on the run answer and still applies to all of them.
+
+**Mutations.** Twenty-nine were added and seven of fix round 3's were re-anchored onto the new functions. The inventory went from 3622 to 3651.
+
+**Runs (fix commit `f463eac1c`, Windows, Python 3.14).**
+- Before the fix, `test_scope_guard_trust_shapes.py` without the timed cases gave 35 failed and 202 passed. The Bash timed cases gave 4 failed and 1 passed: 14.0, 16.6 and 16.0 seconds for a 12,015-character line, and 138.9 seconds for a 36,015-character one.
+- After the fix: that file gave 249 passed, the ten timed cases between 0.07 and 0.35 seconds each. A 160,000-character line of brackets took 4.3 seconds, and the time grew in step with the length.
+- All eight `test_scope_guard*` guard files together, two workers: 1951 passed, 3 skipped, 0 failed. The intermittent handoff failure of fix round 3 did not recur, so its cause is still not established.
+- Sabotage: every scope-guard row of `sabotage_trust.py` (85), through the committed `sabotage.py` functions, in a disposable clone of `f463eac1c`: 85 of 85 went red, and the clone was clean afterwards.
+
+**Not run:** the exact lane harness, the full `sabotage.py`, Python 3.8, live shell behaviour, CI, and another independent review. No hook-driven case was added to `test_scope_guard_trust.py` for this round; the new cases are in-process. The PR is not ready to merge.
