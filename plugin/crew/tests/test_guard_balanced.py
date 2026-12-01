@@ -912,6 +912,85 @@ def test_a_whole_file_change_is_marked_by_the_value_in_force(before, after, laye
             _check_marks(_said(crew_config.print_changes, changes)[1], name, want, where)
 
 
+# The ten guards without `tiered`, written out (not read from crew_state):
+# `(narrowest, middle, widest)`, what absence gives, and the values of
+# `strict`, `standard` and `balanced`. Widest is last: a move up widens.
+_PLAIN = {
+    "forcePush": (("block", "ask", "allow"), "block", ("block", "block", "block")),
+    "adminMerge": (("block", "ask", "allow"), "block", ("block", "ask", "ask")),
+    "mergeGate": (("block", "ask", "allow"), "block", ("block", "block", "block")),
+    "cloudDestructive": (("block", "ask", "allow"), "block", ("block", "block", "block")),
+    "sqlDestructive": (("block", "ask", "allow"), "block", ("block", "block", "block")),
+    "prodDatabase": (("none", "read", "full"), "none", ("none", "none", "none")),
+    "prodServer": (("none", "read", "full"), "none", ("none", "none", "none")),
+    "roleWrites": (("block", "report", "off"), "off", ("block", "report", "report")),
+    "cloudGuard": (("block", "report", "off"), "off", ("block", "block", "block")),
+    "envGuard": (("block", "report", "off"), "off", ("block", "off", "off")),
+}
+
+
+def _plain_shapes(name):
+    """`{label: (guards, layer value)}` for a guard without `tiered`; None is
+    absent. In one file the narrowest value named wins, and anything crew
+    cannot read is the narrowest. `envGuard: null` is `block`."""
+    (low, mid, high), _absent, (strict, standard, balanced) = _PLAIN[name]
+    return {
+        "empty": ({}, None),
+        "old-narrow": ({name: low}, low),
+        "old-middle": ({name: mid}, mid),
+        "old-wide": ({name: high}, high),
+        "old-null": ({name: None}, "block" if name == "envGuard" else None),
+        "override-middle": (_over(mid, name), mid),
+        "override-wide": (_over(high, name), high),
+        "override-wide+old-narrow": (_same_file(high, low, name), low),
+        "strict": ({"profile": "strict"}, strict),
+        "standard": ({"profile": "standard"}, standard),
+        "balanced": (BAL, balanced),
+        "standard+old-wide": (dict({"profile": "standard"}, **{name: high}), standard),
+        "balanced+overrides-null": (dict(BAL, overrides=None), low),
+        "unreadable": ("x", low),
+    }
+
+
+def _plain_wanted(name, was, now, layer, machine):
+    """As `_wanted`, for a guard without `tiered`: absent is its floor, and
+    two layers give the narrower value."""
+    tiers, absent, _profiles = _PLAIN[name]
+    rank = tiers.index
+
+    def final(value):
+        mine = absent if value is None else value
+        return mine if layer == "machine" else tiers[min(
+            rank(mine), rank(absent if machine is None else machine))]
+    move = (final(was), final(now))
+    return move[1] if rank(move[1]) > rank(move[0]) else None
+
+
+def test_the_plain_table_names_every_other_guard():
+    assert sorted(list(_PLAIN) + list(crew_guards.TIERED_GUARD_NAMES)) == sorted(
+        crew_state.ALL_GUARD_NAMES) and len(crew_state.ALL_GUARD_NAMES) == 12
+
+
+@pytest.mark.parametrize("layer", ["machine", "repo"])
+@pytest.mark.parametrize("before,after", list(itertools.permutations(
+    sorted(_plain_shapes("forcePush")), 2)))
+def test_a_whole_file_change_marks_every_other_guard_by_the_value_in_force(
+        before, after, layer):
+    """NIT-2 (review 2): the old-key strip covers all twelve guards, so the
+    ten without `tiered` get the same check as the two above."""
+    for name, (tiers, _absent, _profiles) in sorted(_PLAIN.items()):
+        (old, was), (new, now) = _plain_shapes(name)[before], _plain_shapes(name)[after]
+        for machine in (None,) if layer == "machine" else (None,) + tiers:
+            changes = crew_config._diff_changes(  # pylint: disable=protected-access
+                {"guards": old}, {"guards": new}, layer, {"guards": _over(machine, name)})
+            want = _plain_wanted(name, was, now, layer, machine)
+            where = (name, machine, changes)
+            got = [c.get("widensTo", c["after"]) for c in changes if c["widens"] and c["path"] in (
+                f"guards.{name}", f"guards.overrides.{name}")]
+            assert got == ([] if want is None else [want]), where
+            _check_marks(_said(crew_config.print_changes, changes)[1], name, want, where)
+
+
 _HOLDERS = [({"profile": "strict"}, "held down by the machine-global layer at block - "),
             ({}, "at block (unset there, and unset is the floor) - "),
             (_over("tiered"), "does not mix")]
@@ -937,6 +1016,33 @@ def test_an_old_key_that_does_not_set_the_value_is_not_held_down():
     _none, text = _said(crew_config.print_changes, changes)
     assert "guards.deployWorkflow: null -> \"ask\"" in text, text
     assert ": held" not in text and _bang_lines(text, "deployWorkflow") == [], text
+
+
+# `(key, the machine's value, the repo's value before, after)`: the machine
+# holds each repo edit down.
+_HELD_SETTINGS = [("install.policy", "manual", "manual", "auto"),
+                  ("change.requireForProduction", True, True, False)]
+
+
+@pytest.mark.parametrize("machine_sets", [True, False], ids=["machine-sets", "machine-unset"])
+@pytest.mark.parametrize("dotted,machine,before,after", _HELD_SETTINGS,
+                         ids=[s[0] for s in _HELD_SETTINGS])
+def test_a_whole_file_change_names_the_machine_value_of_any_setting(
+        dotted, machine, before, after, machine_sets):
+    """NIT-1 (review 2): a restore or rebuild held-down line for a setting
+    that is not a guard says "unset there" only when the machine file does
+    not set it."""
+    section, key = dotted.split(".")
+    held_cfg = {section: {key: machine}} if machine_sets else {}
+    changes = crew_config._diff_changes(  # pylint: disable=protected-access
+        {section: {key: before}}, {section: {key: after}}, "repo", held_cfg)
+    _none, text = _said(crew_config.print_changes, changes)
+    held = [line for line in text.splitlines() if f"{dotted}: held" in line]
+    if not machine_sets:
+        assert all("unset there" in line for line in held), text
+        return
+    assert len(held) == 1 and "held down by the machine-global layer" in held[0], text
+    assert "unset there" not in held[0], held
 
 
 def _cli_world(base, monkeypatch, layer, guards, machine):
@@ -1026,6 +1132,29 @@ def test_a_whole_overrides_table_write_prints_each_widening(
         _check_marks(text, "deployWorkflow", want, (layer, machine, extra))
         assert crew_guards.layer_guard_value(
             {"guards": _guards_in(path)}, "deployWorkflow") == value, extra
+
+
+_OVERRIDE_WRITES = (["--set", 'guards.overrides={"deployWorkflow": "ask"}'],
+                    ["--set", 'guards.overrides.deployWorkflow="ask"'])
+
+
+@pytest.mark.parametrize("write", _OVERRIDE_WRITES, ids=["table", "key"])
+@pytest.mark.parametrize("machine,said", _HOLDERS, ids=["profile", "unset", "mix"])
+def test_an_override_write_names_what_holds_it_down(tmp_path, monkeypatch, machine, said, write):
+    """FIX-1 (review 2): a repo `--set` of the overrides table or of one
+    override names the machine's value for the guard, not the machine's
+    override, so a profile's `block` is never called unset. Text only:
+    `--apply` still writes."""
+    _root, path, args = _cli_world(tmp_path, monkeypatch, "repo", {}, machine)
+    for extra, saved in (([], {}), (["--apply"], {"overrides": {"deployWorkflow": "ask"}})):
+        code, text = _said(crew_config.main, args + write + extra)
+        assert code == 0, text
+        held = [line for line in text.splitlines()
+                if ": held" in line and "deployWorkflow" in line]
+        assert len(held) == 1 and said in held[0], text
+        assert ("unset there" in held[0]) is (machine == {}), held
+        assert _bang_lines(text, "deployWorkflow") == [], text
+        assert _guards_in(path) == saved, extra
 
 
 def test_a_mix_is_explained_not_blamed_on_one_layer(tmp_path, monkeypatch, capsys):
@@ -1796,8 +1925,23 @@ SABOTAGE = (
      '("widensTo", "inForce"):\n                change.pop',
      lambda _t, _m: test_an_old_key_that_does_not_set_the_value_is_not_held_down()),
     ("a restore calls a set machine value unset", "crew_config",
-     '            change.setdefault("globalValue", found["globalValue"])', "            pass",
+     '            change["globalValue"] = found["globalValue"]', "            pass",
      lambda _t, _m: test_a_whole_file_change_names_what_holds_it_down(*_HOLDERS[0], _over("ask"))),
+    ("an override write keeps the machine's override as the guard's value", "crew_config",
+     '            change["globalValue"] = found["globalValue"]',
+     '            change.setdefault("globalValue", found["globalValue"])',
+     lambda t, m: test_an_override_write_names_what_holds_it_down(
+         t, m, *_HOLDERS[0], _OVERRIDE_WRITES[0])),
+    ("a restore calls a setting's set machine value unset", "crew_config",
+     "(review 2, NIT-1).\n            change[\"globalValue\"] = None if held is _MISSING else held",
+     "(review 2, NIT-1).\n            change[\"globalValue\"] = None",
+     lambda _t, _m: test_a_whole_file_change_names_the_machine_value_of_any_setting(
+         *_HELD_SETTINGS[0], True)),
+    ("the old-key strip covers the tiered guards only", "crew_config",
+     '_GUARD_PATHS = frozenset(f"guards.{_name}" for _name in crew_state.ALL_GUARD_NAMES)',
+     '_GUARD_PATHS = frozenset(("guards.terraformApply", "guards.deployWorkflow"))',
+     lambda _t, _m: test_a_whole_file_change_marks_every_other_guard_by_the_value_in_force(
+         "standard", "standard+old-wide", "machine")),
     ("the migration message says to remove the profile", "crew_upgrade",
      '"Keep any `guards.profile`: removing', '"Remove any `guards.profile`: removing',
      lambda t, m: test_the_printed_steps_keep_the_chosen_value_and_the_cloud_guard(

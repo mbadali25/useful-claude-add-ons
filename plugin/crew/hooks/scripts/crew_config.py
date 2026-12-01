@@ -3865,8 +3865,11 @@ def _fold_guard_widenings(changes, derived):
             if field in found:
                 change[field] = found[field]
         if "globalValue" in found:
-            # `_diff_changes` rows carry none; the held-down line reads it.
-            change.setdefault("globalValue", found["globalValue"])
+            # The machine's value for the guard, which the held-down line
+            # reads. A row's own `globalValue` is the machine's value at that
+            # row's path: for an override, the machine's override, which is
+            # not set when a profile sets the guard (review 2, FIX-1).
+            change["globalValue"] = found["globalValue"]
     changes.extend(by_path.values())
 
 
@@ -4627,8 +4630,10 @@ def _diff_changes(before_cfg, after_cfg, layer, global_cfg):
             change["widens"] = _widens(dotted, before, change["after"])
         else:
             held = _dig(global_cfg, parts)
+            # As `_plan_on`: the held-down line reads it (review 2, NIT-1).
+            change["globalValue"] = None if held is _MISSING else held
             change.update(repo_widens(dotted, change["before"], change["after"],
-                                      None if held is _MISSING else held))
+                                      change["globalValue"]))
         changes.append(change)
     derived = _guard_derived_changes(before_cfg, after_cfg, layer, global_cfg)
     _fold_guard_widenings(changes, derived)
