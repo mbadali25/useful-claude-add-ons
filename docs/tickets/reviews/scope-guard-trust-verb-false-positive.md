@@ -22,46 +22,37 @@
 
 ## Findings
 
-Codex `gpt-6.2-sol` (verbatim):
+Fix round 3 replaced the commands this section quoted with general descriptions (finding 7 of the third independent review): a record of guard gaps must not hand out working commands. The exact cases live in the test files, as must-block cases, and nowhere else. Whether to clean the earlier text out of git history or the PR is the owner's decision; nothing here did that.
 
-1. FIX `plugin/crew/hooks/scripts/scope_guard.py:636`: "The filename exemption also applies when Python is explicitly executing the file. Python accepts script files with any extension." Repro: `python3 verify-trust.html $V`. The old guard refuses it; the new guard returns None. **Verified** in-process.
-2. FIX `scope_guard.py:618`: "A dot inside a glob character class is mistaken for an extension separator." Repro: `python3 v*.p[!.] $V`. The old guard refuses it; the new guard allows it. **Verified.**
-3. FIX `scope_guard.py:776`: "A PowerShell backtick escape is treated as Bash command substitution, newly blocking harmless commands." Repro (PowerShell): ``Write-Output *.py `hello` ``. The old guard allows it; the new guard blocks it. **Verified.**
-4. FIX `scope_guard.py:624`: "The filename exemption stops at whitespace inside a quoted path." Repro: `cp "verify-trust guide.html" "$dst"` is still refused. **Verified.**
+Codex `gpt-6.2-sol` (paraphrased since fix round 3; the findings are unchanged):
+
+1. FIX `plugin/crew/hooks/scripts/scope_guard.py:636`: the filename exemption also applied when an interpreter ran the file, and Python runs a script whatever its extension. The old guard refused such a command; the new one allowed it. **Verified** in-process.
+2. FIX `scope_guard.py:618`: a dot inside a glob character class was read as the extension separator, so a pattern ending in a class allowed what the old guard refused. **Verified.**
+3. FIX `scope_guard.py:776`: a PowerShell backtick escape was read as a Bash command substitution, newly refusing a harmless output command. **Verified.**
+4. FIX `scope_guard.py:624`: the filename exemption stopped at a space inside a quoted path, so a copy of a quoted file name with a space was still refused. **Verified.**
 
 Claude Opus 5.5:
 
-1. **BLOCK** `scope_guard.py:623-628,636` (`_names_another_file`). This is the same root cause as Codex finding 1, raised to BLOCK because it lets through attacks the old guard blocked. If a copy of the trust script is given any non-`.py` literal extension and its verb is a variable, the command is now allowed. Python runs a file whatever its extension. Each of these commands was blocked before this change and is allowed after it (**verified**, `trust_refusal` called in-process; none was run):
-   - `python3 /tmp/verify_trust.txt $V`
-   - `V=approve; python3 /tmp/verify-trust.bak $V`
-   - `python3 ~/verify_trust.copy "$V"`
-   - `cp .../verify_trust.py /tmp/verify_trust.txt; python3 /tmp/verify_trust.txt $V`
-   - PowerShell: `& python /tmp/verify_trust.txt $v`, `& $py /tmp/verify-trust.bak $env:V`, `Invoke-Expression "python /tmp/verify_trust.txt $v"`, `iex "python verify_trust.txt $v"`
+1. **BLOCK** `scope_guard.py:623-628,636` (`_names_another_file`). The same root cause as Codex finding 1, raised to BLOCK because it let through what the old guard refused: a copy of the trust script under any non-Python literal extension, run by an interpreter (directly, after an assignment, after a copy step, or in PowerShell through the call operator or an expression cmdlet), with its verb in a variable. **Verified** with `trust_refusal` in-process; nothing was run. The exemption should apply only when no interpreter in the segment takes that word as its script.
+2. FIX `scope_guard.py:607-620` (`_may_name_python`). Only the last path part's extension was checked, so wildcard paths ending in compiled or zipped Python extensions, or with a Python-named directory, were allowed (blocked before, **verified**).
+3. FIX `plugin/crew/README.md:402`. CI `check (3.12)` failed on an inline-code PowerShell example, because the link checker read a cast followed by parentheses as a link.
+4. NIT `scope_guard.py:638`: a missing space after `=`.
 
-   The exemption should apply only when no interpreter in the segment takes that word as its script.
-2. FIX `scope_guard.py:607-620` (`_may_name_python`). Only the last path part's extension is checked, so these commands are now allowed (blocked before, **verified**):
-   - `python3 /tmp/v*.pyc $V` and `python3 /tmp/v*.pyz $V` (Python runs `.pyc` files and zipapps)
-   - `python3 /tmp/.py/v* $V` and `python3 /tmp/x.pyd/v*t $V`
-3. FIX `plugin/crew/README.md:402`. CI `check (3.12)` fails on the inline-code PowerShell example, because the link checker reads `[string](...)` as a link. Error, verbatim: `plugin/crew/README.md: relative link target does not resolve: $n.fields.parent.key`.
-4. NIT `scope_guard.py:638`: `span =re.split(` is missing a space after `=`.
-
-Gaps that already existed before this PR (both versions allow these; not regressions; for a follow-up): `python3 /tmp/v*.txt $V`, `python3 /tmp/v* $V`, `python3 - $V < /tmp/verify_trust.txt`, `cat /tmp/verify_trust.bak | python3 - $V`, `python (Get-ChildItem verify_t*.txt) $v`, and a PowerShell here-string holding the path, followed by `& python $s $v`.
+Gaps that already existed before this PR (both versions allow them; not regressions; for a follow-up): some wildcard script paths with no Python-like extension, a script fed on standard input from a copy, and a path computed by a PowerShell expression or held in a here-string before a call.
 
 ## Claims checked
 
-- **The 3 gaps the PR says it closes are real** (allowed by the old guard, blocked by the new; verified): a backtick verb (``python3 verify_t*.py `echo approve` ``), `.[p]y` (`python3 verify_t*.[p]y $V`), and `.$E` / `.${E}` (`python3 hooks/scripts/v*.$E $V`).
-- **The intended false positives now pass** (verified): the Jira format loop, `ls docs/verify-trust-explained.html $X`, and `Copy-Item *.ps1 $dest`.
+- **The 3 gaps the PR says it closes are real** (allowed by the old guard, blocked by the new; verified): a backtick verb after a wildcard script, a bracket pattern extension, and a variable extension.
+- **The intended false positives now pass** (verified): the Jira format loop, a listing of a file merely named after the trust script beside a variable, and a copy of PowerShell scripts by wildcard.
 - **The sabotage controls go red** (verified in-process on scratch copies of the guard). With each of the two new mutations applied, the guard flips from BLOCK to allow on its target case, `glob-bracket-extension` and `name-backup-copy-variable`. The pytest run through `sabotage.py` was not repeated (inferred to match).
 - **Tests:** `python -m pytest -q plugin/crew/tests/test_scope_guard_trust.py` gave `119 passed, 116 deselected`.
 
 ## CI at review time (`gh pr checks 818`)
 
-`check (3.12)` **fail**, with the README link error quoted above. The Windows matrix, `crew-shell-matrix`, `test (3.12)`, `test (windows-latest)` and `check` were still pending. Everything else passed.
+`check (3.12)` **fail**, with the README link error described above. The Windows matrix, `crew-shell-matrix`, `test (3.12)`, `test (windows-latest)` and `check` were still pending. Everything else passed.
 
 ## Dispositions
 
-| Finding | Disposition |
-|---|---|
 The reviewer left every finding open. The statuses below are the author's, after fix rounds 1 and 2. **The round 2 fixes have not been reviewed.**
 
 | Finding | Status |
@@ -94,8 +85,8 @@ A test-harness run on `689cec3eb` printed 720 passed and 12 skipped. It is **NOT
 |---|---|---|
 | BLOCK 1 | `_plain_file_command` replaces the exemption helper. It judges the command as written, never a joined reading, against its own shell's list. An unknown tool gets no exemption. Each option is justified beside `_FILE_COMMAND_OPTIONS`. | Fixed, not reviewed |
 | BLOCK 2 | See the next table. | Tests and mutations added. **The mutations have not been run.** |
-| FIX 3 | `_wildcard_script_refusal` uses main's `.p` check. Only three exact property shapes are excepted. | Fixed, not reviewed |
-| FIX 4 | The added extension checks count only where `_segment_runs` is true. | Fixed, not reviewed |
+| FIX 3 | `_wildcard_script_refusal` uses main's `.p` check. Three property shapes were excepted; the third review found two of them wider than claimed (fix round 3). | Superseded by fix round 3 |
+| FIX 4 | The added extension checks count only where `_segment_runs` is true. The third review found that test too wide for assignments and text (fix round 3). | Superseded by fix round 3 |
 | NIT 5 | README, CHANGELOG, code map and this record updated. | Done, not reviewed |
 
 | Old exemption check | What does its job now | Control (test id) |
@@ -109,10 +100,39 @@ A test-harness run on `689cec3eb` printed 720 passed and 12 skipped. It is **NOT
 
 **Tests.** Before the fix, `test_scope_guard_trust_shapes.py` gave 67 failed and 48 passed. Two of those failures only showed that new code did not exist yet. Another, a variable inside an option, was a mistake in the test: main allows that order too. That case was corrected. A line-continuation case first labelled a control turned out to be a route. It showed that the exemption must be judged on the command as written. Ten cases, the corrected one included, were added or changed during the fix and never ran on the reviewed head, so they are labelled as draft cases and do not show what it allowed. After the fix, that file gave 124 passed and `test_scope_guard_readonly.py` gave 1241 passed. `test_scope_guard_trust.py` was **NOT RUN**: its helper starts the guard as a hook process, which this round did not allow. Its longest allowed PowerShell example was checked by reading only.
 
-**Compared with main.**
-- **Allowed, refused on main:** the listed file commands, and the three property shapes. An `Add-*` function can do anything with the property value it is given. Main already allows the same call with a plain variable.
-- **Refused, allowed on main:** some wildcard forms before a variable or substitution, only where the guard can tell that something runs.
+**Compared with main** (as of round 2; round 3 below changes it).
+- **Allowed, refused on main:** the listed file commands, and three property shapes.
+- **Refused, allowed on main:** some wildcard forms before a variable or substitution, where the guard read that something runs. The third review found that reading too wide.
 
 **What is left.** An alias, function or PATH entry that already exists can change what a listed name runs. Variables and wildcards in an allowed command are not expanded. Any listed Bash program may be given an option through one of them, so none is listed that has an option which runs a program. The guard checks text. It is not a sandbox.
 
 **Not run:** the exact lane harness, sabotage, the comparison (its list of intended changes must be corrected first), another independent review, and CI. The PR is not ready to merge.
+
+## Fix round 3 (2026-12-01, not reviewed)
+
+The third independent review (reading only) gave a **BLOCK**: three BLOCKs, four FIXes and four NITs. The owner decided findings 2 and 3. Ways past the guard are described here in general terms only.
+
+| Finding | Change | Status |
+|---|---|---|
+| 1 BLOCK: a wildcard copy operand could match the trust store | `_names_another_file` refuses the exemption when any operand's last part, literal or a `*`/`?` pattern, may match the store or its lock in any case (`_may_name_store`). Main's name check then applies. | Fixed, not reviewed |
+| 2 BLOCK: the cast-property shape covered any `Add-*` command | Removed (owner: "Remove exception"). The field command is refused, as on main; its must-allow tests are now must-block. | Fixed, not reviewed |
+| 3 BLOCK: Bash runs the bold "property" as code | The shape is PowerShell's alone (owner: "PowerShell only"). Both Bash must-allow cases are now must-block. | Fixed, not reviewed |
+| 4 FIX: a pattern error could fail open on an older Python | Confirmed on Python 3.8.20: fnmatch raised on a reversed range and the trust check raised with it, which `off` and `report` modes allow. A reversed range, or any pattern fnmatch cannot read, now counts as possibly Python, and `decide` refuses in every mode when the trust check raises. | Fixed, not reviewed |
+| 5 FIX: ordinary assignments and text were newly refused | `_segment_runs` judges a PowerShell assignment by what it assigns, treats a text-building method and a text command (`echo`, `Write-Output`) as text, and judges the command any substitution or block opens. Main's `.p` check is unchanged. | Fixed, not reviewed |
+| 6 FIX: tests did not prove their names | Full-shape cases per shell, a Python-named property for each shape, and non-`.p` cases for each `_segment_runs` branch, each with a mutation. | Fixed, not reviewed |
+| 7 FIX: this record published working commands | Replaced with general descriptions above. Cleaning git history or the PR is the owner's decision and was not done. | Fixed in this file; history untouched |
+| NITs | README, CHANGELOG, this record, the shapes file header and the hook test docstring corrected; the broken table above repaired. | Done, not reviewed |
+
+**Compared with main, after round 3.**
+- **Allowed, refused on main:** the listed file commands naming a file that is neither Python nor the store, and the two PowerShell property shapes.
+- **Refused, allowed on main:** a pattern or variable extension before a variable or substitution, where the guard reads that something runs, including inside a substitution in an `echo`.
+
+**Mutations.** Fifteen were added, two were re-targeted from the removed shape to the kept ones, and one was re-anchored onto the new `try` in `decide`. The inventory went from 3607 to 3622.
+
+**Runs (fix commit `8fb5303cb`, Windows, Python 3.14).**
+- Before the fix, `test_scope_guard_trust_shapes.py` gave 30 failed and 139 passed: every failure a case labelled ROUTE or ADDED, every CONTROL passing. The three new hook cases failed too.
+- After the fix: that file gave 169 passed. All eight `test_scope_guard*` guard files together (trust, shapes, readonly, guard, handoff, refresh-artifacts, spawns, wave) gave 1870 passed, 3 skipped and 1 failed. The failure was a Write-path handoff case under the sh flavour, with a refusal message other than the expected one. It passed on a rerun (14 passed), so it is recorded as intermittent, cause not established.
+- Sabotage: every scope-guard row of `sabotage_trust.py` (56, the older rows included), through the committed `sabotage.py` functions, in a disposable clone of `8fb5303cb`: 56 of 56 went red, and the clone was clean afterwards.
+- Python 3.8.20: the test setup cannot run there (it uses a `write_text` argument added in Python 3.10, which is older than this PR). A direct in-process check of seven cases on 3.8.20 matched the expected verdicts, and the guard at 341d7b196 raised on the reversed-range case there.
+
+**Not run:** the exact lane harness, the old-versus-new comparison, CI, and another independent review. The PR is not ready to merge.
