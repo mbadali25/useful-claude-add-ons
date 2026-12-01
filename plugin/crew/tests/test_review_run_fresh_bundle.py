@@ -237,3 +237,34 @@ def test_prepare_refuses_a_scratch_inside_the_checkout_that_is_not_ignored(setup
 
     assert (result.returncode, "inside the checkout and not ignored" in result.stderr,
             inside.exists()) == (2, True, False), result.stderr
+
+
+def test_an_ignore_rule_for_one_scratch_file_does_not_admit_the_folder(setup):
+    """Codex r2 P2: only a rule covering the whole folder keeps every file
+    --prepare writes there out of the bundle; the refusal's next: line says
+    to prepare without --scratch (Codex r2 P3)."""
+    repo = setup[0]
+    (repo / ".gitignore").write_text("review-scratch/manifest.json\n", encoding="utf-8")
+    inside = repo / "review-scratch"
+
+    result = subprocess.run([sys.executable, _RUN, "--root", str(repo), "--ticket", "T1",
+                             "--prepare", "--scratch", str(inside)],
+                            capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                            check=False, timeout=120)
+
+    assert (result.returncode, "not ignored" in result.stderr,
+            "again without --scratch" in result.stdout) == (2, True, True), (
+                result.stdout + result.stderr)
+
+
+def test_a_head_that_moves_during_the_rebuild_is_stale(setup, monkeypatch):
+    import crew_common  # pylint: disable=import-outside-toplevel
+    import review_run  # pylint: disable=import-outside-toplevel
+    scratch = setup[1]
+    args = type("A", (), {"manifest": str(scratch / "manifest.json"),
+                          "scratch": str(scratch), "root": str(setup[0])})()
+    monkeypatch.setattr(crew_common, "git_out", lambda *a, **k: "f" * 40)
+
+    reason, _ = review_run.bundle_staleness(args)
+
+    assert "while the bundle was rebuilt" in (reason or ""), reason

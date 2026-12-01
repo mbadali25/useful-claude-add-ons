@@ -2144,12 +2144,17 @@ def bundle_staleness(args, manifest=None):
             or not isinstance(manifest.get("bundle_sha256"), str):
         return (f"the manifest {args.manifest} names no head and bundle_sha256: could not "
                 "tell which tree it was cut from"), live
-    live["head"] = crew_common.git_out(args.root, "rev-parse", "HEAD")
     try:
         fresh, fresh_patch = review_patch.compute(args.root, manifest.get("base") or "")[:2]
-        live["bundle_sha256"] = fresh.get("bundle_sha256")
-    except (RuntimeError, OSError, KeyError, TypeError) as exc:
+        # HEAD and hash from the SAME rebuild (Codex round 2 of #824), then
+        # HEAD once more: a commit landing during the rebuild is stale.
+        live["head"], live["bundle_sha256"] = fresh.get("head"), fresh.get("bundle_sha256")
+    except (RuntimeError, OSError, KeyError, TypeError, AttributeError) as exc:
         return f"could not rebuild the bundle from the tree to compare ({exc})", live
+    after = crew_common.git_out(args.root, "rev-parse", "HEAD")
+    if after != live["head"]:
+        return (f"HEAD moved from {str(live['head'])[:12]} to {str(after)[:12]} while the bundle "
+                "was rebuilt to compare"), live
     if live["head"] != manifest["head"]:
         return (f"HEAD is {str(live['head'])[:12]}, but the bundle in {args.scratch} was cut "
                 f"at {manifest['head'][:12]}"), live
@@ -2780,7 +2785,9 @@ def _scratch_in_bundle(root, scratch):
            for e in review_patch.EXCLUDED):
         return None
     try:
-        if review_patch.ignored(real_root, [f"{rel}/manifest.json"]):
+        # A name no rule would list on its own: only a rule covering the
+        # whole folder ignores it (Codex round 2 of #824).
+        if review_patch.ignored(real_root, [f"{rel}/.crew-scratch-probe-{os.getpid()}"]):
             return None
     except RuntimeError as exc:
         return f"is inside the checkout and git could not say it is ignored ({exc})"
@@ -2813,12 +2820,14 @@ def prepare(args):  # pylint: disable=too-many-return-statements,too-many-branch
     if used:
         # TSS-4123: rebuilding in place leaves the earlier round's `next:`
         # commands pointing at a folder whose bundle silently changed.
+        args.scratch_refused = True
         _err(f"review-run: --scratch {args.scratch_arg} already holds {', '.join(used)} from "
              "an earlier prepare or round; omit --scratch so a fresh folder is claimed\n")
         return EXIT_USAGE
     if args.scratch_arg:
         inside = _scratch_in_bundle(root, args.scratch_arg)
         if inside:
+            args.scratch_refused = True
             _err(f"review-run: --scratch {args.scratch_arg} {inside}; the files --prepare "
                  "writes there would enter the bundle and make it stale at once. Omit "
                  "--scratch, or name a folder outside the checkout or under .work/\n")
@@ -2837,6 +2846,7 @@ def prepare(args):  # pylint: disable=too-many-return-statements,too-many-branch
                              os.O_WRONLY | os.O_CREAT | os.O_EXCL
                              | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)))
         except FileExistsError:
+            args.scratch_refused = True
             _err(f"review-run: --scratch {args.scratch_arg} was claimed by another prepare; "
                  "omit --scratch so a fresh folder is claimed\n")
             return EXIT_USAGE
@@ -3013,6 +3023,9 @@ def next_action(mode, code, args):
     if mode == "usage":
         return "fix the arguments (usage above) and run again"
     if mode == "prepare":
+        if code == EXIT_USAGE and getattr(args, "scratch_refused", False):
+            return ("the --scratch folder was refused (line above): run review_run.py --prepare "
+                    "again without --scratch, so a fresh folder is claimed, and use its SCRATCH")
         if code == EXIT_CLEAN:
             return "nothing to review: report what the review-patch line above says and stop"
         return PREPARE_NEXT.get(code) or (NEXT_CODES[EXIT_UNKNOWN] if code == EXIT_UNKNOWN else
