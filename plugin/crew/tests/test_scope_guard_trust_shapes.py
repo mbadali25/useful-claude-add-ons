@@ -17,8 +17,16 @@ trust store or its lock; the cast-property `Add-*` shape is gone; the bold
 shape is PowerShell's alone; a pattern the guard cannot read, and an error in
 the trust check, refuse in every scope mode; and an assignment, a text-building
 method or a text command is told apart from a command that runs something.
+
+Review 4 (the fourth independent review): a segment runs when the text as
+written or with its quotes deleted says so; a text command or a PowerShell value
+runs when a later segment of its pipeline does; a word in front of the command
+word may carry the runner; a static call on a variable type and a glued
+dot-source run; quotes are tracked across the whole command; and one long line
+is judged in time.
 """
 import re
+import time
 
 import pytest
 
@@ -362,6 +370,182 @@ WHERE_SOMETHING_RUNS = [
 ])
 def test_a_shape_outside_its_limits_or_a_run_pattern_is_refused(tool, command):
     assert refusal(tool, command) is not None
+
+
+# --- review 4: where something runs, read more closely --------------------------
+
+# Each has a pattern extension main's `.p` check does not read, so only the run
+# answer refuses it, and main allows every one. Unmarked, a ROUTE: refused by
+# 341d7b196, allowed by fix round 3. CONTROL: refused by fix round 3 too. ADDED:
+# allowed by both. (Measured in-process against the three guards, 2026-12-01.)
+RUNS_REVIEW_4 = [
+    # Finding 1: a runner word a shell joins from quoted pieces (ROUTE).
+    pytest.param("Bash", "pyth''on3 v*.[p]y $X", id="bash-runner-split-by-single-quotes"),
+    pytest.param("Bash", 'pyth""on3 v*.[p]y $X', id="bash-runner-split-by-double-quotes"),
+    pytest.param("Bash", "pyt\\hon3 v*.[p]y $X", id="bash-runner-split-by-backslash"),  # CONTROL
+    pytest.param("Bash", "echo \"$(pyth''on3 v*.[p]y $X)\"", id="bash-split-runner-in-substitution"),  # ADDED
+    pytest.param("PowerShell", "& pyth''on v*.[p]y $x", id="ps-runner-split-by-quotes"),
+    # Finding 2: a text command whose words a later segment of the pipeline runs (ROUTE).
+    pytest.param("Bash", "echo python3 v*.[p]y $X | sh", id="bash-text-piped-to-shell"),
+    pytest.param("Bash", "echo $PY v*.[p]y $X | sh", id="bash-variable-text-piped-to-shell"),  # ADDED
+    pytest.param("Bash", "echo $PY v*.[p]y $X | cat | bash", id="bash-text-piped-through-to-shell"),  # ADDED
+    pytest.param("Bash", "printf '%s ' $PY v*.[p]y $X |\n sh", id="bash-text-piped-on-the-next-line"),  # ADDED
+    pytest.param("PowerShell", 'Write-Output "python v*.[p]y $x" | iex',
+                 id="ps-text-piped-to-expression"),
+    pytest.param("PowerShell", 'Write-Output "$py v*.[p]y $x" | Invoke-Expression',
+                 id="ps-variable-text-piped-to-expression"),  # ADDED
+    # Finding 3: the runner carried by a wrapper's option (ROUTE).
+    pytest.param("Bash", 'env -S "python3 -B" v*.[p]y $X', id="bash-wrapper-option-value"),
+    pytest.param("Bash", "env -Spython3 v*.[p]y $X", id="bash-wrapper-option-glued-value"),  # ADDED
+    pytest.param("Bash", "env --split-string=python3 v*.[p]y $X", id="bash-wrapper-long-option-value"),  # ADDED
+    pytest.param("Bash", 'env -S "$PY -B" v*.[p]y $X', id="bash-wrapper-option-variable"),  # ADDED
+    pytest.param("Bash", "exec -a name v*.[p]y $X", id="bash-wrapper-is-a-runner"),
+    # Finding 4: a PowerShell string or variable piped to an expression runner, and a
+    # static call on a type held in a variable (ROUTE).
+    pytest.param("PowerShell", '"$py v*.[p]y $x" | Invoke-Expression',
+                 id="ps-string-piped-to-expression"),
+    pytest.param("PowerShell", '$py + " v*.[p]y $x" | iex', id="ps-variable-piped-to-expression"),
+    pytest.param("PowerShell", '$line = "$py v*.[p]y $x" | iex', id="ps-assigned-pipeline"),
+    pytest.param("PowerShell", "$t::Invoke() v*.[p]y $x", id="ps-static-call-on-a-variable-type"),
+    pytest.param("PowerShell", "$t::Add() v*.[p]y $x", id="ps-static-call-named-like-a-text-method"),
+    # Finding 5: quotes are tracked across the whole command.
+    pytest.param("Bash", "echo 'a; echo b' \"$(python3 v*.[p]y $X)\"",
+                 id="bash-separator-inside-single-quotes"),  # ADDED
+    pytest.param("Bash", "echo $'a\\'' \"$(python3 v*.[p]y $X)\"", id="bash-escaped-quote-in-dollar-quotes"),  # ADDED
+    pytest.param("Bash", "echo 'a' 'b $(python3 v*.[p]y $X)", id="bash-quote-never-closed"),  # ADDED
+    # NITs: a dot-source glued to a variable, and branches that had no case.
+    pytest.param("PowerShell", ".$tool v*.[p]y $x", id="ps-glued-dot-source"),  # ADDED
+    pytest.param("Bash", ".$TOOL v*.[p]y $X", id="bash-glued-dot"),  # ADDED
+    pytest.param("PowerShell", "$out=python v*.[p]y $x", id="ps-glued-assigned-runner"),  # CONTROL
+    pytest.param("Bash", 'echo "$($PY v*.[p]y $X)"', id="bash-variable-command-in-substitution"),  # CONTROL
+    pytest.param("PowerShell", "Write-Output (python v*.[p]y $x)", id="ps-parenthesis-runs-a-runner"),  # CONTROL
+    pytest.param("PowerShell", "Write-Output { python v*.[p]y $x }", id="ps-brace-runs-a-runner"),  # CONTROL
+    # Finding 6: an opened command is read from a bounded number of words. A command
+    # word past them could not be read, and a runner word past them still counts.
+    pytest.param("Bash", 'echo "$(' + "A=1 " * 40 + 'python3 v*.[p]y $X)"',
+                 id="bash-command-word-past-the-words-read"),  # CONTROL
+    pytest.param("Bash", 'echo "$(ssh host ' + "x " * 40 + 'python3 v*.[p]y $X)"',
+                 id="bash-runner-past-the-words-read"),  # CONTROL
+]
+
+
+@pytest.mark.parametrize("tool,command", RUNS_REVIEW_4)
+def test_a_run_the_fourth_review_found_is_refused(tool, command):
+    assert refusal(tool, command) is not None
+
+
+# Review 4: allowed before and after. Each differs from a refused case above in one
+# thing: no pipe, a pipe to a command that runs nothing, a wrapper option that names
+# a variable, a text method called with a dot, quotes that balance or never close.
+ORDINARY_REVIEW_4 = [
+    pytest.param("Bash", 'echo "**Done.** $NAME" | tee -a log.txt', id="text-piped-to-a-file-command"),
+    pytest.param("Bash", 'echo "**Done.** $NAME"; python3 -V', id="text-before-a-separate-runner"),
+    pytest.param("Bash", 'echo "**Done.** $NAME" && sh ./next', id="text-and-then-a-runner"),
+    pytest.param("PowerShell", 'Write-Output "**Done.** $name" | Out-File log.txt',
+                 id="ps-text-piped-to-a-file-command"),
+    pytest.param("PowerShell", '"**Done.** $name" | Out-File log.txt', id="ps-string-piped-to-a-file"),
+    pytest.param("PowerShell", '$msg = "**Done.** $name"; python -V', id="ps-string-before-a-runner"),
+    pytest.param("Bash", 'env -u PYTHONPATH cp build/*.* "$DST"', id="wrapper-option-names-a-variable"),
+    pytest.param("Bash", "# don't overwrite\ncp build/*.* \"$DST\"", id="apostrophe-in-a-comment"),
+    pytest.param("Bash", 'echo "it\'s **Done.** $NAME"', id="apostrophe-inside-double-quotes"),
+    pytest.param("PowerShell", '$list.Add("**Done.** $name")', id="ps-text-method-with-a-dot"),
+]
+
+
+@pytest.mark.parametrize("tool,command", ORDINARY_REVIEW_4)
+def test_an_ordinary_command_the_fourth_review_fixes_must_keep_is_allowed(tool, command):
+    assert refusal(tool, command) is None
+
+
+# Finding 5, on the text as written alone (the quote-deleted reading would hide a
+# quote-tracking fault): one answer for each segment. A quote that never closes hides
+# the rest from this reading; `bash-quote-never-closed` above holds the other one.
+@pytest.mark.parametrize("tool,text,expected", [
+    pytest.param("Bash", "echo 'a; echo b' \"$(python3 x)\"", [False, True],
+                 id="separator-inside-single-quotes"),
+    pytest.param("Bash", "echo $'a\\'' \"$(python3 x)\"", [True], id="escaped-quote-in-dollar-quotes"),
+    pytest.param("Bash", "echo \"a; echo b\" '$(python3 x)'", [False, False],
+                 id="separator-inside-double-quotes"),
+    pytest.param("Bash", "echo '$(python3 x)'", [False], id="substitution-inside-single-quotes"),
+    pytest.param("Bash", "echo \\$'a\\' \"$(python3 x)\" 'b'", [True],
+                 id="escaped-dollar-before-a-quote"),
+    pytest.param("PowerShell", "Write-Output 'a; b' \"$(python x)\"", [False, True],
+                 id="ps-separator-inside-single-quotes"),
+    pytest.param("PowerShell", "Write-Output 'it''s $(python x)'", [False], id="ps-doubled-quote"),
+])
+def test_quotes_are_tracked_across_the_whole_command(tool, text, expected):
+    assert scope_guard._runs_by_segment(text, tool) == expected  # pylint: disable=protected-access
+
+
+# The pipeline rule on its own: only a text segment takes its answer from a later
+# segment, and only across a pipe.
+@pytest.mark.parametrize("tool,text,expected", [
+    pytest.param("Bash", "echo a | sh", [True, True], id="text-to-shell"),
+    pytest.param("Bash", "echo a | cat | sh", [True, False, True], id="text-through-to-shell"),
+    pytest.param("Bash", "echo a |\n sh", [True, False, True], id="pipe-then-newline"),
+    pytest.param("Bash", "echo a; sh", [False, True], id="semicolon"),
+    pytest.param("Bash", "echo a && sh", [False, False, True], id="and-then"),
+    pytest.param("Bash", "echo a | cat; sh", [False, False, True], id="pipeline-ends"),
+    pytest.param("Bash", "ls a | sh", [False, True], id="not-a-text-command"),
+    pytest.param("PowerShell", "$a | iex", [True, True], id="ps-value-to-expression"),
+    pytest.param("PowerShell", '"a" | Out-File b', [False, False], id="ps-string-to-a-file"),
+])
+def test_a_text_segment_runs_when_a_later_segment_of_its_pipeline_runs(tool, text, expected):
+    assert scope_guard._runs_by_segment(text, tool) == expected  # pylint: disable=protected-access
+
+
+# Without a known shell (NIT: the branch had no case): a runner word anywhere, or a
+# variable or path command word.
+@pytest.mark.parametrize("text,expected", [
+    pytest.param("echo python3", [True], id="runner-word-anywhere"),
+    pytest.param("$TOOL a", [True], id="variable-command-word"),
+    pytest.param("/tmp/tool a", [True], id="path-command-word"),
+    pytest.param("echo a; ls b", [False, False], id="nothing-runs"),
+])
+def test_without_a_known_shell_a_runner_word_anywhere_runs(text, expected):
+    assert scope_guard._runs_by_segment(text, None) == expected  # pylint: disable=protected-access
+
+
+def test_a_run_answer_of_the_wrong_length_reads_every_segment_as_running():
+    text = "cp v*.[p]y $X"
+
+    assert scope_guard._wildcard_script_refusal(text, [False]) is None  # pylint: disable=protected-access
+    assert scope_guard._wildcard_script_refusal(text, []) is not None  # pylint: disable=protected-access
+
+
+@pytest.mark.parametrize("part,expected", [
+    pytest.param("verify-trus[t].json", True, id="bracket"),
+    pytest.param("verify-{trust,x}.json", True, id="brace"),
+    pytest.param("*****q", True, id="many-stars"),
+    pytest.param("****q", False, id="four-stars"),
+    pytest.param("*.lock", True, id="lock-wildcard"),
+    pytest.param("notes.html", False, id="another-file"),
+])
+def test_a_part_that_may_be_the_store_or_its_lock(part, expected):
+    assert scope_guard._may_name_store(part) is expected  # pylint: disable=protected-access
+
+
+# Finding 6: one reading is judged once, and a long line of openers stays well
+# inside crew_hook's 15 s cap (the guard fails closed past it).
+def test_a_command_with_no_continuation_is_judged_once(monkeypatch):
+    seen = []
+    monkeypatch.setattr(scope_guard, "_trust_reading_refusal",
+                        lambda reading, *_rest: seen.append(reading))
+
+    assert refusal("Bash", "ls docs") is None
+    assert seen == ["ls docs"]
+
+
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+@pytest.mark.parametrize("opener", ["( ", "{ ", "$( ", "` ", "A=1 ( "])
+def test_a_long_line_of_openers_is_judged_well_inside_the_guard_cap(tool, opener):
+    command = "echo " + opener * 6000 + "v*.[p]y $X"
+
+    start = time.perf_counter()
+    refusal(tool, command)
+    elapsed = time.perf_counter() - start
+
+    assert elapsed < 3, f"{elapsed:.1f}s for {len(command)} characters"
 
 
 # --- errors: a pattern or a trust check that raises refuses (finding 4) --------

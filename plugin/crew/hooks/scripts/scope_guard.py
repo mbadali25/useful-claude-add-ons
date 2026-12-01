@@ -123,6 +123,7 @@ refused -- an unclassifiable write is not evidence the write is in scope. An
 exception this file did not anticipate fails closed when the configured mode
 is `block` or `auto`, and open (with a note) under `report`.
 """
+import bisect
 import fnmatch
 import json
 import os
@@ -660,43 +661,78 @@ _PROPERTY_SHAPE_RES = {
     "PowerShell": (_BOLD_PROPERTY_RE, _INDEXED_PROPERTY_RE),
 }
 # What only prints or stores its words (fix round 3): a runner word among them is
-# text, unless a substitution or block opens it (`_opened_commands_run`).
+# text, unless a substitution or block opens it (`_opened_command_runs`), or a later
+# segment of the same pipeline runs what it prints (review 4: `_runs_by_segment`).
 _TEXT_COMMANDS = frozenset({"echo", "printf", "write-output", "write-host", "write-information",
                             "write-verbose", "write-warning", "write-debug"})
 # A PowerShell method that only builds text or a list (`$sb.AppendLine(...)`, also
-# after a cast such as `[void]`). Any other method may run code, and counts as a run.
+# after a cast such as `[void]`). Any other method may run code, and counts as a run;
+# so does every static call on a type held in a variable (`$t::Name(`), whatever its
+# name (review 4). Group 1 is `.` or `::`, group 2 the method.
 _TEXT_METHODS = frozenset({"add", "append", "appendformat", "appendline", "insert"})
 _PS_METHOD_RE = re.compile(r"(?:\[[A-Za-z_][\w.]*\])?\$[A-Za-z_][\w:]*"
-                           r"(?:\.[A-Za-z_]\w*|\[[^\]]*\])*\.([A-Za-z_]\w*)\(", re.ASCII)
+                           r"(?:(?:\.|::)[A-Za-z_]\w*|\[[^\]]*\])*(\.|::)([A-Za-z_]\w*)\(", re.ASCII)
 _PS_TARGET = r"\$[A-Za-z_][\w:]*(?:\.[A-Za-z_]\w*|\[[^\]]*\])*"
 _PS_ASSIGNMENT_RE = re.compile(r"(" + _PS_TARGET + r")(?:[-+*/%]|\?\?)?=(?!=)(.*)",
                                re.ASCII | re.DOTALL)
 _PS_ASSIGNMENT_OPS = frozenset({"=", "+=", "-=", "*=", "/=", "%=", "??="})
+# A dot glued to what it sources or runs (`.$x`, `."path"`, `.(...)`): review 4.
+_GLUED_DOT_RE = re.compile(r"\.[\"'$`(]")
+# The option whose value is a whole command line (`env -S "prog args"`).
+_SPLIT_OPTIONS = ("-S", "--split-string")
+# How many words after an opener are read for its command (review 4, finding 6): a
+# line of thousands of brackets is then read in a time that grows with its length,
+# not with its square. A command word further off than this counts as a run.
+_OPENED_WORDS = 32
+# What one command does: runs a file or a command string, only prints or holds its
+# words (which run when a later segment of the pipeline runs them), or neither.
+_RUNS, _TEXT, _NOTHING = "runs", "text", "nothing"
 
 
-def _words(text):
-    """`text`'s whitespace words as (the word without outer quotes and
-    brackets, the word as written), empty ones dropped."""
-    pairs = [(t.strip("()\"'`{}"), t) for t in text.split()]
+def _pairs(raws):
+    """Whitespace words as (the word without outer quotes and brackets, the
+    word as written), empty ones dropped."""
+    pairs = [(t.strip("()\"'`{}"), t) for t in raws]
     return [(t, raw) for t, raw in pairs if t]
 
 
-def _openers(segment, tool):
-    """Where a command starts inside `segment`: after `$(` (not in single
-    quotes), after `(` or `{` outside quotes, and in Bash after a backtick
-    (a substitution there; PowerShell's backtick is an escape). Bash escapes
-    with a backslash, PowerShell with a backtick."""
+def _words(text):
+    """`_pairs` of `text`'s whitespace words."""
+    return _pairs(text.split())
+
+
+def _is_runner(token):
+    return bool(_RUNNER_RE.match(_basename(token)))
+
+
+def _openers(text, tool):
+    """Where a command starts inside `text`, one whole reading of a command:
+    after `$(` (not in single quotes), after `(` or `{` outside quotes, and in
+    Bash after a backtick (a substitution there; PowerShell's backtick is an
+    escape). Bash escapes with a backslash, PowerShell with a backtick. Quotes
+    are followed across the whole reading and never restart at a separator
+    (review 4), and Bash's `$'...'` takes a backslash escape. A quote that
+    never closes (an apostrophe in a comment) hides what follows it here, not
+    from the guard: the same reading is judged again with every quote deleted
+    (`_runs_in_either_reading`)."""
     escape = "\\" if tool == "Bash" else "`"
-    quote, index, found = None, 0, []
-    while index < len(segment):
-        char = segment[index]
+    quote, dollar, index, found = None, None, 0, []
+    while index < len(text):
+        char = text[index]
         if quote == "'":
             quote = None if char == "'" else quote
+        elif quote == "$'":
+            if char == "\\":
+                index += 1
+            elif char == "'":
+                quote = None
         elif char == escape:
             index += 1
-        elif segment.startswith("$(", index):
+        elif text.startswith("$(", index):
             found.append(index + 2)
             index += 1
+        elif char == "$":
+            dollar = index
         elif char == "`" and tool == "Bash":
             found.append(index + 1)
         elif char in "({" and quote is None:
@@ -704,85 +740,185 @@ def _openers(segment, tool):
         elif char == '"':
             quote = None if quote == '"' else '"'
         elif char == "'" and quote is None:
-            quote = "'"
+            quote = "$'" if tool == "Bash" and dollar == index - 1 else "'"
         index += 1
     return found
 
 
-def _command_runs(words, tool, called=False):
-    """True when one command (`_words`), read for `tool`, may run a file or a
-    command string. `called` is a PowerShell command after the `&` call
-    operator. See `_segment_runs`."""
-    while words and words[0][0].lower() in _SHELL_KEYWORDS:
-        words = words[1:]
+def _wrapper_carries_command(words):
+    """True when a word in front of the command word (`_first_word_index`
+    skips a wrapper, its options and their values) may itself be what runs
+    (review 4): a runner name, alone or as an option's value (`-Sname`,
+    `--option=name`), or a variable or path as the split-string option's
+    value, which is a command line. The value of `-u` is a variable's or a
+    user's name, never a command (`env -u PYTHONPATH`)."""
+    split, named = False, False
+    for token, _raw in words:
+        if _ASSIGNMENT_RE.match(token) or named:
+            named = False
+            continue
+        named = token == "-u"
+        if token in _SPLIT_OPTIONS:
+            split = True
+            continue
+        values = [token]
+        if token.startswith("-"):
+            _name, equals, value = token.partition("=")
+            values = [value] if equals else [token[2:]] if token[1:2] != "-" else []
+            split = split or token.startswith(_SPLIT_OPTIONS)
+        values = [value.strip("\"'") for value in values if value]
+        if any(_is_runner(value) for value in values):
+            return True
+        if split and any(value.startswith(("$", "`")) or re.search(r"[/\\]", value)
+                         for value in values):
+            return True
+        split = False
+    return False
+
+
+def _command_kind(words, tool, called=False, beyond=False, cut=False):  # pylint: disable=too-many-return-statements
+    """What one command (`_pairs`), read for `tool`, does: `_RUNS`, `_TEXT`
+    or `_NOTHING`. `called` is a PowerShell command after the `&` call
+    operator. `beyond` and `cut` are for a command read from a bounded number
+    of words (`_OPENED_WORDS`): a runner word stands past them, and there are
+    words past them. See `_runs_by_segment`."""
+    skip = 0
+    while skip < len(words) and words[skip][0].lower() in _SHELL_KEYWORDS:
+        skip += 1
+    words = words[skip:]
     first = _first_word_index([t for t, _ in words])
+    if _wrapper_carries_command(words[:first]):
+        return _RUNS
     if first is None:
-        return False
+        # No command word in the words read: with more past them, could not tell.
+        return _RUNS if cut else _NOTHING
     (word, raw), rest = words[first], words[first + 1:]
-    if word == "." or _RUNNER_RE.match(_basename(word)):
-        return True
+    if word == "." or _GLUED_DOT_RE.match(word) or _is_runner(word):
+        return _RUNS
     if tool == "PowerShell" and not called:
         glued = _PS_ASSIGNMENT_RE.fullmatch(raw)
         if glued:
-            return _command_runs(_words(glued.group(2)) + rest, tool)
+            return _command_kind(_words(glued.group(2)) + rest, tool, beyond=beyond, cut=cut)
         if re.fullmatch(_PS_TARGET, raw, re.ASCII) and rest and rest[0][1] in _PS_ASSIGNMENT_OPS:
-            return _command_runs(rest[1:], tool)
+            return _command_kind(rest[1:], tool, beyond=beyond, cut=cut)
         method = _PS_METHOD_RE.match(raw)
         if method:
-            return method.group(1).lower() not in _TEXT_METHODS
+            builds_text = method.group(1) == "." and method.group(2).lower() in _TEXT_METHODS
+            return _TEXT if builds_text else _RUNS
         if raw[0] in "\"'" or word.startswith("$"):
             # A string or a value is an expression: PowerShell runs no command word there.
-            return False
+            return _TEXT
     if word.lower() in _TEXT_COMMANDS:
-        return False
-    if any(_RUNNER_RE.match(_basename(t)) for t, _ in rest):
-        return True
-    return word.startswith("$") or bool(re.search(r"[/\\]", word))
+        return _TEXT
+    if beyond or any(_is_runner(t) for t, _ in rest):
+        return _RUNS
+    if word.startswith("$") or re.search(r"[/\\]", word):
+        return _RUNS
+    return _NOTHING
 
 
-def _segment_runs(segment, tool, called=False):
-    """True when one segment of a command (split at newlines, `;`, `&` and
-    `|`) may run a file or a command string. For a shell the guard knows: a
-    runner word as the command word, or anywhere in a command that is not a
-    text command (`echo`, `Write-Output`); a variable command word (Bash, or
-    PowerShell after `&`) or a path run directly (`/tmp/p`, `C:\\x\\p.exe`);
-    a PowerShell method that is not a text method; what a PowerShell
-    assignment assigns, when that is a command; and any command a
-    substitution or block opens (`$(python ...)`, `{ python ...`). Without a
-    known shell, a runner word anywhere or a variable or path command word."""
-    if tool not in ("Bash", "PowerShell"):
-        tokens = [t for t, _ in _words(segment)]
-        if any(_RUNNER_RE.match(_basename(t)) for t in tokens):
-            return True
-        while tokens and tokens[0].lower() in _SHELL_KEYWORDS:
-            tokens = tokens[1:]
-        first = _first_word_index(tokens)
-        return first is not None and (tokens[first].startswith("$")
-                                      or bool(re.search(r"[/\\]", tokens[first])))
-    if any(_opened_command_runs(segment[start:], tool) for start in _openers(segment, tool)):
-        return True
-    return _command_runs(_words(segment), tool, called)
-
-
-def _opened_command_runs(text, tool):
+def _opened_command_runs(words, tool, beyond=False, cut=False):
     """True when the command a substitution or block opens may run something.
     In Bash its command word may be a variable (`$($PY ...)`); in PowerShell
     `$($x.Name)` is a value."""
-    words = _words(text)
-    first = _first_word_index([t for t, _ in words])
-    if tool == "Bash" and first is not None and words[first][0].startswith("$"):
+    return _command_kind(words, tool, beyond=beyond, cut=cut) == _RUNS
+
+
+def _segment_kind(segment, openers, tool, called=False):
+    """`_command_kind` of one segment, or `_RUNS` when a command one of its
+    `openers` (offsets into it, from `_openers`) starts may run something.
+    Each opened command is read from its first `_OPENED_WORDS` words, with one
+    lookup for a runner word past them."""
+    spans = [match.span() for match in re.finditer(r"\S+", segment)]
+    raws = [segment[start:end] for start, end in spans]
+    if openers:
+        # runner_from[k]: a runner word stands at or after word k.
+        runner_from = [False] * (len(raws) + 1)
+        for index in range(len(raws) - 1, -1, -1):
+            runner_from[index] = runner_from[index + 1] or _is_runner(raws[index].strip("()\"'`{}"))
+        starts = [start for start, _ in spans]
+        for opener in openers:
+            index = bisect.bisect_right(starts, opener)
+            # The opener may stand inside a word (`"$(tool`): its tail is the first word.
+            inside = index > 0 and opener < spans[index - 1][1]
+            head = [segment[opener:spans[index - 1][1]]] if inside else []
+            stop = min(index + _OPENED_WORDS, len(raws))
+            if _opened_command_runs(_pairs(head + raws[index:stop]), tool,
+                                    runner_from[stop], stop < len(raws)):
+                return _RUNS
+    return _command_kind(_pairs(raws), tool, called)
+
+
+def _unknown_shell_runs(segment):
+    """`_runs_by_segment` for one segment when the shell is not one the guard
+    knows: a runner word anywhere, or a variable or path command word."""
+    tokens = [t for t, _ in _words(segment)]
+    if any(_is_runner(t) for t in tokens):
         return True
-    return _command_runs(words, tool)
+    skip = 0
+    while skip < len(tokens) and tokens[skip].lower() in _SHELL_KEYWORDS:
+        skip += 1
+    tokens = tokens[skip:]
+    first = _first_word_index(tokens)
+    return first is not None and (tokens[first].startswith("$")
+                                  or bool(re.search(r"[/\\]", tokens[first])))
 
 
 def _runs_by_segment(text, tool):
-    """`_segment_runs` for each segment of `text`, in order, judged on the
-    text as written: a reading with its quotes deleted splits into the same
-    segments, since a quote is never a separator."""
+    """Whether each segment of `text` (one reading, split at newlines, `;`,
+    `&` and `|`) may run a file or a command string, in order. For a shell the
+    guard knows, a segment runs when it holds: a runner word as the command
+    word, in front of it (a wrapper's option value), or anywhere in a command
+    that is not a text command (`echo`, `Write-Output`); a variable command
+    word (Bash, or PowerShell after `&`) or a path run directly (`/tmp/p`,
+    `C:\\x\\p.exe`); a dot-source, glued or not; a PowerShell method that is
+    not a text method, or any static call on a variable type; what a
+    PowerShell assignment assigns, when that is a command; or any command a
+    substitution or block opens (`$(python ...)`, `{ python ...`). Review 4
+    adds: a text command, or a PowerShell string or value, runs when a later
+    segment of the same pipeline runs (`echo ... | sh`). Without a known
+    shell, `_unknown_shell_runs`."""
     parts = re.split(r"([\n;&|])", text)
-    separators = [""] + parts[1::2]
-    return [_segment_runs(segment, tool, separator == "&")
-            for segment, separator in zip(parts[0::2], separators)]
+    segments, separators = parts[0::2], [""] + parts[1::2]
+    if tool not in ("Bash", "PowerShell"):
+        return [_unknown_shell_runs(segment) for segment in segments]
+    openers = _openers(text, tool)
+    kinds, start, taken = [], 0, 0
+    for segment, separator in zip(segments, separators):
+        end = start + len(segment)
+        mine = []
+        while taken < len(openers) and openers[taken] <= end:
+            mine.append(openers[taken] - start)
+            taken += 1
+        kinds.append(_segment_kind(segment, mine, tool, separator == "&"))
+        start = end + 1
+    runs = [kind == _RUNS for kind in kinds]
+    # Back to front: `downstream` is whether the next segment with words, or one it
+    # pipes into, runs. A pipe is a `|` right after this segment; `||` and `|&` read
+    # as one too, and a newline after `|` continues the pipeline in both shells.
+    following, downstream = None, False
+    for index in range(len(kinds) - 1, -1, -1):
+        if not segments[index].strip():
+            continue
+        piped = following is not None and separators[index + 1] == "|"
+        downstream = piped and (runs[following] or downstream)
+        runs[index] = runs[index] or (kinds[index] == _TEXT and downstream)
+        following = index
+    return runs
+
+
+def _runs_in_either_reading(written, bare, tool):
+    """`_runs_by_segment` of a reading as written OR of the same reading with
+    its quotes deleted (`bare`), segment by segment (review 4): a runner word
+    a shell joins from quoted pieces is a runner, and nothing a quote hides
+    from the first reading is hidden from the second. A quote is never a
+    separator, so both split into the same segments; if they ever did not, the
+    empty answer makes `_wildcard_script_refusal` read every segment as
+    running."""
+    first, second = _runs_by_segment(written, tool), _runs_by_segment(bare, tool)
+    if len(first) != len(second):
+        return []
+    return [one or other for one, other in zip(first, second)]
 
 
 # Python runs a .pyc/.pyo and a zipapp (.pyz) as a script; .pyd is read as Python
@@ -1073,8 +1209,8 @@ def _wildcard_script_refusal(text, runs_by_segment):
     """Why a reading is refused for a wildcard script path given a variable, or
     None. The first check is main's: a wildcard word with `.p` anywhere in it
     before a variable, whatever stands in front of it. The second adds to it
-    only where something runs (`runs_by_segment`, from `_runs_by_segment` on
-    the text as written; a segment it has no answer for runs): a pattern or
+    only where something runs (`runs_by_segment`, from `_runs_in_either_reading`;
+    an answer of another length reads every segment as running): a pattern or
     variable extension, and a substitution in backticks, which elsewhere may
     be a PowerShell escape (``Write-Output *.py `hello` ``)."""
     segments = re.split(r"[\n;&|]", text)
@@ -1122,9 +1258,9 @@ def _trust_reading_refusal(command, written=None, tool=None):
     if plain:
         return None
     shaped = _without_property_shapes(command, tool)
-    runs = _runs_by_segment(shaped, tool)
-    return (_wildcard_script_refusal(shaped, runs)
-            or _wildcard_script_refusal(_QUOTE_RE.sub("", shaped), runs))
+    bare = _QUOTE_RE.sub("", shaped)
+    runs = _runs_in_either_reading(shaped, bare, tool)
+    return _wildcard_script_refusal(shaped, runs) or _wildcard_script_refusal(bare, runs)
 
 
 def trust_refusal(data):
@@ -1139,7 +1275,8 @@ def trust_refusal(data):
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
         if not isinstance(command, str):
             return None
-        for reading in _joined(command):
+        # Each distinct reading once (review 4), as `shell_refusal` does.
+        for reading in dict.fromkeys(_joined(command)):
             reason = _trust_reading_refusal(reading, command, tool)
             if reason:
                 return reason
