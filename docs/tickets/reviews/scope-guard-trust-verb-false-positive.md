@@ -62,12 +62,57 @@ Gaps that already existed before this PR (both versions allow these; not regress
 
 | Finding | Disposition |
 |---|---|
-| Claude BLOCK 1 / Codex FIX 1 | Open. Must be fixed before merge. |
-| Codex FIX 2, Claude FIX 2 | Open. Fix in this PR (they are regressions). |
-| Codex FIX 3 | Open. Fix in this PR, or have the owner accept it (it causes false positives only, which is not a safety issue). |
-| Codex FIX 4 | Open. The owner may accept it as a residual false positive. |
-| Claude FIX 3 (CI) | Open. Must be fixed for CI to go green. |
-| Claude NIT 4 | Optional. |
+The reviewer left every finding open. The statuses below are the author's, after fix rounds 1 and 2. **The round 2 fixes have not been reviewed.**
+
+| Finding | Status |
+|---|---|
+| Claude BLOCK 1 / Codex FIX 1 | Round 1 fixed the examples, but the independent review found more routes (BLOCK 1 below). Reworked in round 2. Stays open until it is independently reviewed. |
+| Codex FIX 2, Claude FIX 2 | Examples fixed in round 1. Round 2 restores main's `.p` check. Not reviewed since. |
+| Codex FIX 3 | Fixed in round 1 and kept in round 2. Not reviewed since. |
+| Codex FIX 4 | Fixed in round 1 and kept in round 2, for a name held in one pair of quotes. Not reviewed since. |
+| Claude FIX 3 (CI) | README example reworded in round 1. The link checker and CI have not been run on this head. |
+| Claude NIT 4 | That line was replaced in round 1. |
 | Gaps that already existed | Follow-up ticket; not in this PR's scope. |
 
 Review budget: 1 of 3 rounds used. The ledger round was not accepted; the owner decides.
+
+## Fix round 1 and the independent review
+
+Round 1 is `273e081e6`, merged with main in `64a6288cf`. `689cec3eb` updated the mutation inventory. An independent review of `689cec3eb` (reading only, no ledger entry) gave a **BLOCK**:
+
+1. **BLOCK:** the file-command exemption could be reached in ways main refuses: text in front of the command, misread wrapper options, a carriage return, unchecked options, and one command list for both shells.
+2. **BLOCK:** four of the exemption's checks had no test that failed without them.
+3. **FIX:** only the first word was checked for a variable, so a runner or tracer in front allowed wildcard forms main refuses.
+4. **FIX:** ordinary copies and an echo with Markdown were newly refused.
+5. **NIT:** the README and CHANGELOG overstated the exemption's safety, and this record was out of date.
+
+A test-harness run on `689cec3eb` printed 720 passed and 12 skipped. It is **NOT A RESULT**: it used its own script instead of the lane's command, its two deselected tests were never confirmed to match, and it may have started provider or GitHub help commands. Sabotage and the old-versus-new comparison were not run on that head.
+
+## Fix round 2 (2026-11-30, not reviewed)
+
+| Finding | Change | Status |
+|---|---|---|
+| BLOCK 1 | `_plain_file_command` replaces the exemption helper. It judges the command as written, never a joined reading, against its own shell's list. An unknown tool gets no exemption. Each option is justified beside `_FILE_COMMAND_OPTIONS`. | Fixed, not reviewed |
+| BLOCK 2 | See the next table. | Tests and mutations added. **The mutations have not been run.** |
+| FIX 3 | `_wildcard_script_refusal` uses main's `.p` check. Only three exact property shapes are excepted. | Fixed, not reviewed |
+| FIX 4 | The added extension checks count only where `_segment_runs` is true. | Fixed, not reviewed |
+| NIT 5 | README, CHANGELOG, code map and this record updated. | Done, not reviewed |
+
+| Old exemption check | What does its job now | Control (test id) |
+|---|---|---|
+| `_segment_runs` | the literal first word, on the shell's list | `command-list` |
+| `_EMBEDDED_RUN_RE` | `_operand` must read every word | `word-reader-substitution`; the mutation uses `file-command-then-run` |
+| `_FILE_COMMANDS` | `_FILE_COMMAND_OPTIONS`, one list per shell | `ps-given-a-bash-command` |
+| the final `.py` check | `_names_another_file` | `extension-pyc`, `bare-name`, `name-in-a-directory` |
+
+`_segment_runs` still decides where the added wildcard checks count. `ps-backtick-escape` is its control.
+
+**Tests.** Before the fix, `test_scope_guard_trust_shapes.py` gave 67 failed and 48 passed. Two of those failures only showed that new code did not exist yet. Another, a variable inside an option, was a mistake in the test: main allows that order too. That case was corrected. A line-continuation case first labelled a control turned out to be a route. It showed that the exemption must be judged on the command as written. Ten cases, the corrected one included, were added or changed during the fix and never ran on the reviewed head, so they are labelled as draft cases and do not show what it allowed. After the fix, that file gave 124 passed and `test_scope_guard_readonly.py` gave 1241 passed. `test_scope_guard_trust.py` was **NOT RUN**: its helper starts the guard as a hook process, which this round did not allow. Its longest allowed PowerShell example was checked by reading only.
+
+**Compared with main.**
+- **Allowed, refused on main:** the listed file commands, and the three property shapes. An `Add-*` function can do anything with the property value it is given. Main already allows the same call with a plain variable.
+- **Refused, allowed on main:** some wildcard forms before a variable or substitution, only where the guard can tell that something runs.
+
+**What is left.** An alias, function or PATH entry that already exists can change what a listed name runs. Variables and wildcards in an allowed command are not expanded. Any listed Bash program may be given an option through one of them, so none is listed that has an option which runs a program. The guard checks text. It is not a sandbox.
+
+**Not run:** the exact lane harness, sabotage, the comparison (its list of intended changes must be corrected first), another independent review, and CI. The PR is not ready to merge.
