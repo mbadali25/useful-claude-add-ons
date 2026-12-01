@@ -1321,11 +1321,7 @@ def finish(args, number, output, exit_code, timed_out, extra_reasons=(), tree_re
     rows, webtest_record, webtest_reasons = webtest_check(args.root, args.ticket, manifest)
     if not manifest_reasons:
         # TSS-4123: the tree the round read must still be the tree after it.
-        moved, live = bundle_staleness(args, manifest)
-        if moved and args.provider == "kimi" and live.get("head") == manifest.get("head"):
-            # Kimi's own fingerprint watch judges what changed in the tree
-            # during its round, with graph.out set aside; HEAD is still asked.
-            moved = None
+        moved = _after_round(args, manifest)
         if moved:
             tree_reasons = list(tree_reasons) + [
                 f"the tree is not the reviewed bundle after the round: {moved}"]
@@ -2127,13 +2123,24 @@ def _retry_blocked(args, gated=True):
     return None
 
 
-def bundle_staleness(args, manifest=None):
+def _after_round(args, manifest):
+    """None, or why the tree after a finished round is not the bundle it read
+    (TSS-4123). For Kimi only the working-tree comparison is left to its own
+    fingerprint watch (graph.out set aside), and only once HEAD has been
+    confirmed unchanged: a HEAD that moved, moved during the rebuild, or could
+    not be read always wins (Codex round 3 of #824)."""
+    return bundle_staleness(args, manifest, tree_ok=args.provider == "kimi")[0]
+
+
+def bundle_staleness(args, manifest=None, tree_ok=False):
     """(reason, live) for the bundle `args.manifest` describes, against the
     tree as it is now (TSS-4123). `reason` is None when HEAD is the
     manifest's `head` and the bundle rebuilt from the tree hashes to its
     `bundle_sha256`; otherwise it says which differs, or what could not be
     read. `live` is {"head", "bundle_sha256"} as found now (None where
-    unknown), what the ledger row records at reservation."""
+    unknown), what the ledger row records at reservation. `tree_ok` skips
+    only the last comparison, the working tree's bundle hash, and only after
+    every HEAD question has passed."""
     live = {"head": None, "bundle_sha256": None}
     if manifest is None:
         try:
@@ -2158,7 +2165,7 @@ def bundle_staleness(args, manifest=None):
     if live["head"] != manifest["head"]:
         return (f"HEAD is {str(live['head'])[:12]}, but the bundle in {args.scratch} was cut "
                 f"at {manifest['head'][:12]}"), live
-    if live["bundle_sha256"] != manifest["bundle_sha256"]:
+    if live["bundle_sha256"] != manifest["bundle_sha256"] and not tree_ok:
         moved = _moved_paths(manifest, fresh_patch)
         if moved is None or not moved <= _OWN_HEADERS:
             return (f"the tree now builds bundle {str(live['bundle_sha256'])[:12]}, not the "
@@ -2785,9 +2792,12 @@ def _scratch_in_bundle(root, scratch):
            for e in review_patch.EXCLUDED):
         return None
     try:
-        # A name no rule would list on its own: only a rule covering the
-        # whole folder ignores it (Codex round 2 of #824).
-        if review_patch.ignored(real_root, [f"{rel}/.crew-scratch-probe-{os.getpid()}"]):
+        # Git is asked about the folder itself and about a file --prepare
+        # writes there, never a synthetic child: a rule such as `dir/.*`
+        # matches a dot-named probe but not manifest.json (Codex rounds 2
+        # and 3 of #824). Both must be ignored.
+        asked = [f"{rel}/", f"{rel}/manifest.json"]
+        if review_patch.ignored(real_root, asked) >= set(asked):
             return None
     except RuntimeError as exc:
         return f"is inside the checkout and git could not say it is ignored ({exc})"

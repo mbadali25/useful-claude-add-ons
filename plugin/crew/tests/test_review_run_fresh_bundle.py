@@ -268,3 +268,65 @@ def test_a_head_that_moves_during_the_rebuild_is_stale(setup, monkeypatch):
     reason, _ = review_run.bundle_staleness(args)
 
     assert "while the bundle was rebuilt" in (reason or ""), reason
+
+
+def _finish_args(setup, provider):
+    scratch = setup[1]
+    return type("A", (), {"manifest": str(scratch / "manifest.json"), "scratch": str(scratch),
+                          "root": str(setup[0]), "provider": provider})()
+
+
+@pytest.mark.parametrize("head_after", ["f" * 40, None])
+def test_a_kimi_round_never_drops_a_head_that_moved_during_the_check(setup, monkeypatch,
+                                                                    head_after):
+    """Codex r3 P2: for Kimi only the working-tree comparison is left to its
+    fingerprint watch; a HEAD that moved during the after-round rebuild, or
+    could not be read, still makes the round INCOMPLETE (tree)."""
+    import crew_common  # pylint: disable=import-outside-toplevel
+    import review_run  # pylint: disable=import-outside-toplevel
+    manifest = _manifest(setup[1])
+    monkeypatch.setattr(crew_common, "git_out", lambda *a, **k: head_after)
+
+    reason = review_run._after_round(_finish_args(setup, "kimi"), manifest)  # pylint: disable=protected-access
+
+    assert "while the bundle was rebuilt" in (reason or ""), reason
+
+
+def test_a_kimi_round_leaves_only_a_tree_edit_to_its_fingerprint_watch(setup):
+    import review_run  # pylint: disable=import-outside-toplevel
+    manifest = _manifest(setup[1])
+    (setup[0] / "change.txt").write_text("edited during the round\n", encoding="utf-8")
+
+    kimi = review_run._after_round(_finish_args(setup, "kimi"), manifest)  # pylint: disable=protected-access
+    codex = review_run._after_round(_finish_args(setup, "codex"), manifest)  # pylint: disable=protected-access
+
+    assert (kimi, "the tree now builds bundle" in (codex or "")) == (None, True), codex
+
+
+def test_a_kimi_round_after_a_commit_is_stale(setup):
+    import review_run  # pylint: disable=import-outside-toplevel
+    manifest = _manifest(setup[1])
+    _commit_more(setup[0])
+
+    reason = review_run._after_round(_finish_args(setup, "kimi"), manifest)  # pylint: disable=protected-access
+
+    assert "HEAD is" in (reason or ""), reason
+
+
+@pytest.mark.parametrize("rule,admitted", [
+    ("review-scratch/.*\n", False),
+    ("review-scratch/*.json\n", False),
+    ("review-scratch/\n", True),
+    ("/review-scratch\n", True),
+])
+def test_git_is_asked_whether_the_scratch_folder_itself_is_ignored(setup, rule, admitted):
+    """Codex r3 P2: a rule matching only some names in the folder (here a
+    dot-name rule, which a synthetic probe would have satisfied) never admits
+    it; a rule ignoring the folder itself does."""
+    import review_run  # pylint: disable=import-outside-toplevel
+    repo = setup[0]
+    (repo / ".gitignore").write_text(rule, encoding="utf-8")
+
+    why = review_run._scratch_in_bundle(str(repo), str(repo / "review-scratch"))  # pylint: disable=protected-access
+
+    assert (why is None) is admitted, why
