@@ -317,6 +317,8 @@ TABLE = (
 INCLUDED_WORKFLOWS = ("instruction-budgets.yml", "marketplace.yml", "mcp-servers.yml",
                       "pylint.yml", "pytest-crew.yml", "shell-suites.yml")
 EXCLUDED_WORKFLOWS = (
+    ("diagrams.yml", "renders every docs/diagrams source with mmdc and headless Chromium, which the owner "
+                     "does not run locally (2026-12-01); a lane commits the pages that job uploads"),
     ("plugin-evals.yml", "real, billed model calls behind a repository secret"),
     ("pytest-ai-connect.yml", "needs the ai-connect plugin's own pinned dependencies, which the lane's python3 "
                               "lacks; .crew/verify.json's plugin/ai-connect rule runs the same two commands"),

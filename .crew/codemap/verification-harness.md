@@ -329,7 +329,13 @@ then the remote `main` already is this commit and the default merge-base would n
 after the codemap edits, so this is the sync check firing, not a budget failure. The `instruction-budgets.py` suite was not
 run.
 
-## `.github/workflows/` - eleven workflows
+## `.github/workflows/` - twelve workflows
+
+**JUDGEMENT, added by `ci/diagram-render-check` (2026-12-01), not re-derived for the paragraph below:** a twelfth,
+`diagrams.yml` (job `diagram-pages`), runs on a pull request touching `docs/diagrams/**`, crew-diagrams' `render.sh`,
+`diagram_doc.py` or `diagram_check.py`, or `crew_diagrams.py`: it renders every source with mmdc 12.0.0 (`--svg-only`),
+runs `diagram_doc.py --write`, fails on `git diff --exit-code` of `docs/diagrams/README.md` and `index.html`, and then
+uploads both regenerated pages. `scripts/gate-runner.py` lists it in `EXCLUDED_WORKFLOWS` (headless Chromium).
 
 **DERIVED at `bdde58724`** (`ls .github/workflows`; older text said seven, then eight): `instruction-budgets.yml`,
 `marketplace.yml`, `mcp-servers.yml`, `plugin-evals.yml`, `publish-mcp-servers.yml`, `pylint.yml`, `pytest-ai-connect.yml`,
