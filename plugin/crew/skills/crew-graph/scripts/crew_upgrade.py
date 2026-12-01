@@ -476,6 +476,29 @@ def choose_profile(values):
     return min(candidates, key=lambda pair: len(pair[1]))
 
 
+# The one guard whose same-file `tiered` + `ask`/`allow` mix a migration does
+# not save as `block` (owner decision, 2026-11-30): that would hide which of
+# the two was meant. `terraformApply`'s mix is saved as the `block` it is.
+DEPLOY_MIX = "guards.deployWorkflow"
+DEPLOY_MIX_WHY = (
+    f"{DEPLOY_MIX} conflicts with this file's own profile or override: "
+    f"{crew_guards.TIERED_MIX_WHY} until you choose one and remove the other")
+
+
+def deploy_mix(notes):
+    """True when this run met `DEPLOY_MIX`: nothing may be written."""
+    return DEPLOY_MIX in notes["unmigrated"]
+
+
+def unmigrated_why(notes):
+    """Why `notes["unmigrated"]` was left as written, for every report."""
+    if not deploy_mix(notes):
+        return "wrong type"
+    if len(notes["unmigrated"]) == 1:
+        return DEPLOY_MIX_WHY
+    return f"{DEPLOY_MIX_WHY}; the others are the wrong type"
+
+
 def rewrite_guards(out, unmigrated, unknown=None):
     """Rewrite `out["guards"]` in place to `{"profile", "overrides"}` and
     return `(profile, overrides)`, or `(None, {})` when there was nothing to
@@ -489,7 +512,9 @@ def rewrite_guards(out, unmigrated, unknown=None):
     hand and a migration never turns it into a profile: a `guards` that is not
     an object, a `profile` that is present but not a profile name (JSON null
     included), and an `overrides` that is present but not an object (null
-    included).
+    included). So is a `deployWorkflow` whose old key mixes `tiered` with
+    `ask` or `allow` from the same file's profile or override (`DEPLOY_MIX`):
+    the person chooses, and the caller writes nothing.
 
     The layer's value for each guard is the same before and after: the
     function reads the layer through `layer_guard_state` and the result is
@@ -509,6 +534,9 @@ def rewrite_guards(out, unmigrated, unknown=None):
         return None, {}
     legacy = [key for key in block if key in crew_guards.ALL_GUARD_NAMES]
     if not legacy and "profile" not in block and "overrides" not in block:
+        return None, {}
+    if crew_guards.layer_guard_mixed(out, "deployWorkflow"):
+        unmigrated.append(DEPLOY_MIX)
         return None, {}
     profile, overrides = choose_profile(guard_layer_values(out))
     carried = {name: value for name, value in (overrides_raw or {}).items()
@@ -944,6 +972,9 @@ def schema8_lines(notes):
             f"- guards: `guards.profile` {notes['guardProfile']}{what}. The "
             "twelve per-guard keys are gone from this file and every guard "
             "keeps the value it had here.")
+    if deploy_mix(notes):
+        lines.append(f"- **REFUSED, nothing written**: {DEPLOY_MIX_WHY}. Fix the "
+                     "file by hand, then run `/crew:migrate` again.")
     if notes["removedDefault"]:
         lines.append(
             "- removed (held their default, now a code constant): "
@@ -1037,7 +1068,7 @@ def _config_lines(notes):
         )
     if notes["unmigrated"]:
         lines.append(
-            "- **NOT migrated** (present but the wrong type, left exactly as "
+            f"- **NOT migrated** ({unmigrated_why(notes)}; left exactly as "
             "written): " + ", ".join(notes["unmigrated"])
             + ". `schema` was deliberately NOT stamped current, so this repo "
             "still reports an upgrade as needed. Fix the block by hand and "
@@ -1263,8 +1294,14 @@ def _write_upgrade_report(path, report):
             os.remove(tmp_path)
 
 
+REFUSED_MIX = "refused: guards.deployWorkflow conflict"
+
+
 def run(root, derived, force=False, accept_dropped=()):
     """Upgrade the repo at `root`. `derived` maps subsystem -> graph sections.
+
+    A `DEPLOY_MIX` conflict refuses the run (`REFUSED_MIX`): no backup and no
+    write, whatever else could have moved forward.
 
     A dropped key holding a non-default value that `accept_dropped` does not
     name refuses the run (`status` "refused: dropped keys"): nothing is backed
@@ -1303,6 +1340,11 @@ def run(root, derived, force=False, accept_dropped=()):
     if refused_drops(notes):
         report = "\n".join(_config_lines(notes)) + "\n"
         return {"status": "refused: dropped keys", "report": report,
+                "notes": notes, "conflicts": []}
+    if deploy_mix(notes):
+        # Any other unmigrated block still lets the rest of the file move on.
+        report = "\n".join(_config_lines(notes)) + "\n"
+        return {"status": REFUSED_MIX, "report": report,
                 "notes": notes, "conflicts": []}
 
     backup_codemap(root)
@@ -1417,7 +1459,7 @@ def main(argv=None):
     out = run(args.root, derived, force=args.force,
               accept_dropped=args.accept_dropped)
     print(out["status"])
-    if out["status"] == "refused: dropped keys":
+    if out["status"] in ("refused: dropped keys", REFUSED_MIX):
         print(out["report"], end="", file=sys.stderr)
         return 1
     if out["status"] == "config backup failed":
@@ -1491,7 +1533,7 @@ def main(argv=None):
                     "ratchets the OTHER way from the guards: a repo may turn "
                     "it ON, never off. Run /crew:config to set it)")
         if notes["unmigrated"]:
-            print("NOT migrated (wrong type, left as written): "
+            print(f"NOT migrated ({unmigrated_why(notes)}, left as written): "
                   + ", ".join(notes["unmigrated"]))
             print("schema was not stamped; fix these and re-run /crew:migrate")
     if out["conflicts"]:

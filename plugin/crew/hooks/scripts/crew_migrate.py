@@ -701,8 +701,9 @@ def _plan_upgrade(plan, root, cfg, raw, upgrade, accept_dropped=()):
     plan["upgrade"].extend(line for line in ([headline] if headline else []) + lines if line)
     if notes["unmigrated"]:
         plan["conflicts"].append(
-            ".crew/config.json: the upgrade left these blocks unmigrated (wrong "
-            f"type, left as written): {', '.join(notes['unmigrated'])} - fix them by hand, "
+            ".crew/config.json: the upgrade left these blocks unmigrated ("
+            f"{crew_upgrade.unmigrated_why(notes)}, left as written): "
+            f"{', '.join(notes['unmigrated'])} - fix them by hand, "
             "then preview again")
         return False
     if _refuse_dropped(plan, ".crew/config.json", crew_upgrade, notes):
@@ -850,7 +851,7 @@ def _plan_global_file(plan, path, raw, accept_dropped):
     plan["unknown"] = sorted(set(unknown_keys(out, machine=True)) | set(notes["unknown"]))
     if notes["unmigrated"]:
         plan["conflicts"].append(
-            f"{path}: these blocks are the wrong type and were left as written: "
+            f"{path}: these blocks were left as written ({crew_upgrade.unmigrated_why(notes)}): "
             f"{', '.join(notes['unmigrated'])} - fix them by hand, then preview again")
     _refuse_dropped(plan, path, crew_upgrade, notes)
     if plan["conflicts"]:

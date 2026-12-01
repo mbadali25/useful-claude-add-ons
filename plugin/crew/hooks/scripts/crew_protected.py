@@ -545,6 +545,8 @@ def compare(leaf, before, after):
     kind, arg = DIRECTIONS[name]
     try:
         if kind == "rank":
+            if crew_guards.mixes_tiered(leaf, before, after):
+                return WIDENING
             low, high = _rank_of(arg, leaf, before), _rank_of(arg, leaf, after)
             return WIDENING if high > low else NARROWING
         if kind in ("allow-set", "restrict-set"):

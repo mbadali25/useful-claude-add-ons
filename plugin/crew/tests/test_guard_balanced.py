@@ -428,11 +428,10 @@ def test_b15_balanced_in_the_repo_layer_only(tmp_path, monkeypatch, machine):
         assert [r[1] for r in _rows(out)] == ["block"], out["rows"]
 
 
-def test_b20_the_allow_row_reaches_guard_log(tmp_path, monkeypatch):
-    """The tiered allow is logged by the hook itself (`main`), not only
-    returned by `evaluate`: one `.crew/guard.log` row with the tier label."""
-    root = _world(tmp_path, monkeypatch, _layer(BAL, _dev()), _layer(BAL))
-    payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": RUN},
+def _main_rows(monkeypatch, root, command=RUN):
+    """Run the hook's own `main` unattended; the `.crew/guard.log` rows it
+    wrote (an empty list when it wrote no log)."""
+    payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": command},
                           "cwd": root}).encode("utf-8")
 
     class _In:  # pylint: disable=too-few-public-methods
@@ -443,11 +442,43 @@ def test_b20_the_allow_row_reaches_guard_log(tmp_path, monkeypatch):
     monkeypatch.delenv(cloud_guard.FLAVOUR_VAR, raising=False)
     assert cloud_guard.main() == 0
     log = os.path.join(root, crew_state.GUARD_LOG_PATH)
-    assert os.path.isfile(log), f"main() wrote no {crew_state.GUARD_LOG_PATH}"
+    if not os.path.isfile(log):
+        return []
     with open(log, encoding="utf-8") as handle:
-        rows = [line.rstrip("\n").split("\t") for line in handle]
-    assert [r[1:4] for r in rows if r[1] == "deployWorkflow"] == [
-        ["deployWorkflow", "tier:dev:workflow:deploy.yml;account:unchecked", "allow"]], rows
+        return [line.rstrip("\n").split("\t") for line in handle]
+
+
+_TIER_ROW = ["deployWorkflow", "tier:dev:workflow:deploy.yml;account:unchecked", "allow"]
+
+
+def test_b20_the_allow_row_reaches_guard_log(tmp_path, monkeypatch):
+    """The tiered allow is logged by the hook itself (`main`), not only
+    returned by `evaluate`: one `.crew/guard.log` row with the tier label."""
+    root = _world(tmp_path, monkeypatch, _layer(BAL, _dev()), _layer(BAL))
+    rows = _main_rows(monkeypatch, root)
+    assert [r[1:4] for r in rows if r[1] == "deployWorkflow"] == [_TIER_ROW], rows
+
+
+def _a5_main(tmp_path, monkeypatch, cloud):
+    over = {"profile": "off", "overrides": {"deployWorkflow": "tiered", **cloud}}
+    root = _world(tmp_path, monkeypatch, _layer(over, _dev()), _layer(over))
+    return _main_rows(monkeypatch, root)
+
+
+def _a5_off_row(tmp_path, monkeypatch):
+    assert _a5_main(tmp_path, monkeypatch, {}) == []
+
+
+def test_a5_main_with_cloud_guard_off_writes_no_tiered_row(tmp_path, monkeypatch, capsys):
+    """A5 goes through `evaluate`, which never reads `guards.cloudGuard`. The
+    hook does: with it off (A5's own layers), `main` judges and logs nothing."""
+    _a5_off_row(tmp_path, monkeypatch)
+    assert capsys.readouterr().out == ""
+
+
+def test_a5_main_with_cloud_guard_block_uses_the_override(tmp_path, monkeypatch):
+    rows = _a5_main(tmp_path, monkeypatch, {"cloudGuard": "block"})
+    assert [r[1:4] for r in rows] == [_TIER_ROW], rows
 
 
 @pytest.mark.parametrize("envs", [{}, {"root": None}, {"root": ""}, {"root": 7}],
@@ -657,17 +688,31 @@ def test_widening_notes_for_tiered():
         crew_config.widening_note("guards.forcePush", "block")
 
 
-_MENU = [("block", "tiered", True), ("tiered", "ask", True), ("ask", "tiered", False),
-         ("tiered", "block", False)]
+# Every move that widens `terraformApply` or `deployWorkflow`; any other move,
+# and a value that does not change, does not. Absent and unreadable are `block`.
+_WIDENING_MOVES = frozenset((
+    ("block", "tiered"), ("block", "ask"), ("block", "allow"), ("ask", "allow"),
+    ("tiered", "ask"), ("ask", "tiered"), ("tiered", "allow"), ("allow", "tiered")))
+_VALUES = ("block", "tiered", "ask", "allow")
+_RAW = _VALUES + (None, "off", 7)  # absent, then two unreadable values
+_MENU = [(b, a, (b if b in _VALUES else "block", a if a in _VALUES else "block")
+          in _WIDENING_MOVES) for b in _RAW for a in _RAW]
 
 
 @pytest.mark.parametrize("name", crew_guards.TIERED_GUARD_NAMES)
 @pytest.mark.parametrize("before,after,widens", _MENU)
 def test_menu_ranks_tiered_between_block_and_ask(name, before, after, widens):
+    """The writer and the menu give the owner's move table."""
     dotted = f"guards.{name}"
     assert crew_config_menu._widens(dotted, before, after) is widens  # pylint: disable=protected-access
-    rank = crew_config._RATCHETED[dotted][0]  # pylint: disable=protected-access
-    assert (rank(after) > rank(before)) is widens
+    assert crew_config._widens(dotted, before, after) is widens  # pylint: disable=protected-access
+
+
+def test_moves_of_a_three_value_guard_are_unchanged():
+    for before, after, widens in (("ask", "tiered", False), ("tiered", "ask", True),
+                                  ("ask", "allow", True), ("allow", "ask", False)):
+        for widener in (crew_config_menu._widens, crew_config._widens):  # pylint: disable=protected-access
+            assert widener("guards.forcePush", before, after) is widens, (before, after)
 
 
 # --- ratchet ---------------------------------------------------------------------------
@@ -677,9 +722,9 @@ _RATCHET = {
     "balanced+balanced": (BAL, BAL, "tiered"),
     "balanced+absent": (BAL, None, "block"),
     "absent+balanced": (None, BAL, "block"),
-    "balanced+override-ask": (BAL, {"overrides": {"deployWorkflow": "ask"}}, "tiered"),
+    "balanced+override-ask": (BAL, {"overrides": {"deployWorkflow": "ask"}}, "block"),
     "override-ask+override-tiered": ({"overrides": {"deployWorkflow": "ask"}},
-                                     {"overrides": {"deployWorkflow": "tiered"}}, "tiered"),
+                                     {"overrides": {"deployWorkflow": "tiered"}}, "block"),
     "case-and-space": ({"profile": "Balanced "}, {"profile": "Balanced "}, "tiered"),
 }
 
@@ -692,7 +737,379 @@ def test_ratchet(tmp_path, monkeypatch, name):
     assert crew_config.resolve_guard(root, "deployWorkflow")["effective"] == want
 
 
-# --- R-32 comparator (unchanged) -------------------------------------------------------
+# --- the owner's mix rules (2026-11-30): one table for two layers and for one file -------
+
+# The test's own copy; a pair in neither order here is `block`.
+_FINAL = {("tiered", "tiered"): "tiered", ("ask", "ask"): "ask", ("ask", "allow"): "ask",
+          ("allow", "allow"): "allow"}
+
+
+def _final(one, two):
+    return _FINAL.get((one, two)) or _FINAL.get((two, one)) or "block"
+
+
+def _over(value, name="deployWorkflow"):
+    """One layer with `value` for `name` as an override; None sets nothing."""
+    return {} if value is None else {"overrides": {name: value}}
+
+
+def _same_file(base, old, name="deployWorkflow"):
+    """One layer with an override and an old per-guard key for `name`."""
+    return {"overrides": {name: base}, name: old}
+
+
+@pytest.mark.parametrize("name", crew_guards.TIERED_GUARD_NAMES)
+@pytest.mark.parametrize("machine", _RAW)
+@pytest.mark.parametrize("repo", _RAW)
+def test_final_value_of_two_layers(tmp_path, monkeypatch, name, machine, repo):
+    root = _world(tmp_path, monkeypatch, _layer(_over(machine, name)), _layer(_over(repo, name)))
+    row = crew_config.resolve_guard(root, name)
+    assert row["effective"] == _final(machine, repo), row
+    if {machine, repo} in ({"tiered", "ask"}, {"tiered", "allow"}):
+        assert row["heldDownBy"] == "both", row
+
+
+@pytest.mark.parametrize("name", crew_guards.TIERED_GUARD_NAMES)
+@pytest.mark.parametrize("base", _VALUES + ("off", 7))
+@pytest.mark.parametrize("old", _RAW)
+def test_same_file_value_uses_the_same_table(name, base, old):
+    got = crew_guards.layer_guard_value({"guards": _same_file(base, old, name)}, name)
+    want = (base if base in _VALUES else "block") if old is None else _final(base, old)
+    assert got == want
+    alone = crew_guards.layer_guard_value({"guards": {name: old}}, name)
+    assert alone == (old if old in _VALUES or old is None else "block")
+
+
+_BAL_OLD_ASK = {"profile": "balanced", "deployWorkflow": "ask"}
+
+
+@pytest.mark.parametrize("order", ["machine", "repo"])
+@pytest.mark.parametrize("old", ["ask", "allow"])
+def test_a_same_file_mix_is_not_lost_before_the_layers_meet(tmp_path, monkeypatch, order, old):
+    """The owner's example: that layer was `tiered`, so a `balanced` other
+    layer made the final value `tiered` and the old key was gone."""
+    layers = [_layer(dict(_BAL_OLD_ASK, deployWorkflow=old)), _layer(BAL)]
+    machine, repo = layers if order == "machine" else layers[::-1]
+    root = _world(tmp_path, monkeypatch, machine, repo)
+    row = crew_config.resolve_guard(root, "deployWorkflow")
+    held = "global" if order == "machine" else "repo"
+    assert (row["effective"], row["heldDownBy"], row[held]) == ("block", held, "block"), row
+    assert row["conflicts"] == [held], row
+
+
+def test_an_override_over_its_profile_is_not_a_mix(tmp_path, monkeypatch):
+    layer = {"profile": "balanced", "overrides": {"deployWorkflow": "ask"}}
+    root = _world(tmp_path, monkeypatch, _layer(layer), _layer(layer))
+    assert crew_config.resolve_guard(root, "deployWorkflow")["effective"] == "ask"
+
+
+@pytest.mark.parametrize("before", _RAW)
+@pytest.mark.parametrize("after", _RAW)
+def test_a_machine_edit_is_judged_by_its_layer_value(before, after):
+    changes = crew_config._guard_derived_changes(  # pylint: disable=protected-access
+        {"guards": _over(before)}, {"guards": _over(after)}, "machine", None)
+    pair = tuple(v if v in _VALUES else "block" for v in (before, after))
+    want = [pair[1]] if pair in _WIDENING_MOVES else []
+    assert [c["widensTo"] for c in changes if c["widens"]] == want, changes
+
+
+@pytest.mark.parametrize("machine", _RAW)
+@pytest.mark.parametrize("before", _RAW)
+@pytest.mark.parametrize("after", _RAW)
+def test_a_repo_edit_is_judged_by_final_values(machine, before, after):
+    changes = crew_config._guard_derived_changes(  # pylint: disable=protected-access
+        {"guards": _over(before)}, {"guards": _over(after)}, "repo", {"guards": _over(machine)})
+    move = (_final(machine, before), _final(machine, after))
+    want = [move[1]] if move in _WIDENING_MOVES else []
+    assert [c["widensTo"] for c in changes if c["widens"]] == want, changes
+    single = crew_config.repo_widens("guards.deployWorkflow", before, after, machine)
+    assert single["widens"] is (move in _WIDENING_MOVES), single
+
+
+def test_removing_the_old_key_of_a_mix_is_a_widening():
+    changes = crew_config._guard_derived_changes(  # pylint: disable=protected-access
+        {"guards": _BAL_OLD_ASK}, {"guards": BAL}, "machine", None)
+    assert [(c["path"], c["before"], c["after"]) for c in changes if c["widens"]] == [
+        ("guards.deployWorkflow", "block", "tiered")], changes
+    # No crew writer removes an old key, so no write skips the check above.
+    for layer in ("machine", "repo"):
+        assert crew_config.unset_allowed("guards.deployWorkflow", layer), layer
+
+
+def test_a_mix_is_explained_not_blamed_on_one_layer(tmp_path, monkeypatch, capsys):
+    root = _world(tmp_path, monkeypatch, _layer(_over("ask")), _layer(_over("tiered")))
+    out = crew_config.guard_decision(root, "deployWorkflow", "x")
+    assert (out["policy"], out["decision"]) == ("block", "block"), out
+    assert "`tiered`" in out["reason"] and "does not mix" in out["reason"], out
+    crew_config._print_explain(crew_config.explain_config(root), root)  # pylint: disable=protected-access
+    text = capsys.readouterr().out
+    assert "does not mix" in text and "The both layer" not in text, text
+    changes = crew_config._guard_derived_changes(  # pylint: disable=protected-access
+        {}, {"guards": _over("tiered")}, "repo", {"guards": _over("ask")})
+    assert [(c["heldDownBy"], c["heldAt"]) for c in changes] == [("both", "block")], changes
+    crew_config.print_changes(changes)
+    text = capsys.readouterr().out
+    assert "does not mix" in text and "never more" not in text, text
+
+
+# --- workspace creation (terraformApply): judged when either layer is tiered or mixed ----
+
+_CREATE = ("terraform workspace new dev", "terraform workspace select -or-create dev",
+           "echo dev | xargs terraform workspace new",
+           "echo dev | xargs terraform workspace select -or-create")
+_TF = "terraformApply"
+
+
+def _created(base, monkeypatch, machine, repo, command):
+    root, att, alone = _case(base, monkeypatch, _layer(machine), _layer(repo), command)
+    return root, att, alone
+
+
+@pytest.mark.parametrize("command", _CREATE)
+def test_creation_under_tiered_in_both_layers_asks(tmp_path, monkeypatch, command):
+    root, att, alone = _created(tmp_path, monkeypatch, _over("tiered", _TF),
+                                _over("tiered", _TF), command)
+    assert (att["decision"], alone["decision"]) == ("ask", "deny"), (att, alone)
+    assert _rows(att, _TF) and _rows(alone, _TF), (att, alone)
+    with open(_marker_from(alone), "w", encoding="utf-8"):
+        pass
+    for attended in (True, False):
+        out = _eval(monkeypatch, root, command, attended)
+        assert out["decision"] == "allow" and _rows(out, _TF), out
+
+
+_MIX_FILES = {"tiered-old-ask": _same_file("tiered", "ask", _TF),
+              "tiered-old-allow": _same_file("tiered", "allow", _TF),
+              "ask-old-tiered": _same_file("ask", "tiered", _TF)}
+
+
+def _refused_both_orders(tmp_path, monkeypatch, one, two, command):
+    for order, (machine, repo) in (("a", (one, two)), ("b", (two, one))):
+        _root, att, alone = _created(tmp_path / order, monkeypatch, machine, repo, command)
+        for out in (att, alone):
+            assert out["decision"] == "deny", (order, out)
+            assert [r[1] for r in _rows(out, _TF)] == ["block"], (order, out["rows"])
+
+
+@pytest.mark.parametrize("other", [v for v in _RAW if v != "tiered"])
+@pytest.mark.parametrize("command", _CREATE)
+def test_creation_under_tiered_beside_anything_else_is_denied(
+        tmp_path, monkeypatch, other, command):
+    _refused_both_orders(tmp_path, monkeypatch, _over("tiered", _TF), _over(other, _TF), command)
+
+
+@pytest.mark.parametrize("mix", sorted(_MIX_FILES))
+@pytest.mark.parametrize("other", _RAW)
+@pytest.mark.parametrize("command", _CREATE[::2])
+def test_creation_under_a_same_file_mix_is_denied(tmp_path, monkeypatch, mix, other, command):
+    _refused_both_orders(tmp_path, monkeypatch, _MIX_FILES[mix], _over(other, _TF), command)
+
+
+_NO_TIERED = [(None, None), ("block", "block"), ("ask", "ask"), ("allow", "ask"),
+              ("off", "allow")]
+
+
+@pytest.mark.parametrize("machine,repo", _NO_TIERED)
+@pytest.mark.parametrize("command", _CREATE[:3])
+def test_creation_is_unchecked_as_before_without_tiered(
+        tmp_path, monkeypatch, machine, repo, command):
+    for order, (one, two) in (("a", (machine, repo)), ("b", (repo, machine))):
+        _root, att, alone = _created(tmp_path / order, monkeypatch, _over(one, _TF),
+                                     _over(two, _TF), command)
+        for out in (att, alone):
+            assert (out["decision"], _rows(out, _TF)) == ("allow", []), out
+
+
+@pytest.mark.parametrize("machine,repo", _NO_TIERED)
+def test_creation_a_fed_select_is_could_not_tell_as_before(tmp_path, monkeypatch, machine, repo):
+    """`xargs ... workspace select` was never unchecked: xargs may append
+    `-or-create`, so the literal gate (`_TerraformTool.direct`) judges the line
+    at every value. One finding, with the result that gate always gave."""
+    final = _final(machine, repo)
+    want = ("deny", "block") if final == "block" else ("ask", "could-not-tell")
+    for order, (one, two) in (("a", (machine, repo)), ("b", (repo, machine))):
+        _root, att, alone = _created(tmp_path / order, monkeypatch, _over(one, _TF),
+                                     _over(two, _TF), _CREATE[3])
+        assert (att["decision"], alone["decision"]) == (want[0], "deny"), (att, alone)
+        for out in (att, alone):
+            assert [r[1] for r in _rows(out, _TF)] == [want[1]], out["rows"]
+
+
+@pytest.mark.parametrize("old", ["block", "bogus"])
+def test_creation_a_same_file_tiered_and_block_is_not_a_mix(tmp_path, monkeypatch, old):
+    _root, att, alone = _created(tmp_path, monkeypatch, _same_file("tiered", old, _TF),
+                                 _over("block", _TF), _CREATE[0])
+    for out in (att, alone):
+        assert (out["decision"], _rows(out, _TF)) == ("allow", []), out
+
+
+def test_creation_a_fed_select_makes_one_finding_only_beside_the_gate():
+    """The gate's own finding stands in for a fed select only when it was
+    made, and only when the environment layer is not what judges the line."""
+    argv = ["terraform", "workspace", "select", "-or-create"]
+    for ctx, judged in (({"engaged": True, "environments": False, "gated": True}, False),
+                        ({"engaged": True, "environments": False}, True),
+                        ({"engaged": True, "environments": True, "gated": True}, True),
+                        ({"engaged": True, "gated": True}, True),
+                        ({"engaged": False, "gated": True}, False)):
+        found = cloud_guard._fed_finding(argv, {}, "xargs", (), ctx=ctx)  # pylint: disable=protected-access
+        assert (found is not None) is judged, ctx
+    found = cloud_guard._fed_finding(  # pylint: disable=protected-access
+        ["terraform", "workspace", "new"], {}, "xargs", (),
+        ctx={"engaged": True, "environments": False, "gated": True})
+    assert found is not None
+
+
+def test_creation_reads_terraform_apply_not_deploy_workflow(tmp_path, monkeypatch):
+    _root, att, alone = _created(tmp_path, monkeypatch, _over("tiered"), _over("tiered"),
+                                 _CREATE[0])
+    for out in (att, alone):
+        assert (out["decision"], _rows(out, _TF)) == ("allow", []), out
+
+
+def test_creation_after_migration_follows_the_saved_value(tmp_path, monkeypatch):
+    """terraformApply's mix migrates to a saved `block`: creation is then
+    checked only when the other layer is still tiered or mixed."""
+    layer = {"guards": _same_file("tiered", "ask", _TF)}
+    unmigrated = []
+    crew_upgrade.rewrite_guards(layer, unmigrated)
+    assert unmigrated == [] and crew_guards.layer_guard_value(layer, _TF) == "block"
+    for other, want in (({}, "allow"), (_over("tiered", _TF), "deny"),
+                        (_MIX_FILES["ask-old-tiered"], "deny")):
+        base = tmp_path / str(len(json.dumps(other)))
+        _root, att, alone = _created(base, monkeypatch, layer["guards"], other, _CREATE[0])
+        assert (att["decision"], alone["decision"]) == (want, want), (other, att, alone)
+
+
+def test_creation_a_raising_read_still_judges(tmp_path, monkeypatch):
+    real = crew_config.resolve_guard
+    calls = []
+
+    def flaky(root, name, path=None):
+        if name == _TF and not calls:
+            calls.append(name)
+            raise OSError("read broke")
+        return real(root, name, path)
+    root = _world(tmp_path, monkeypatch, _layer({}), _layer({}))
+    monkeypatch.setattr(crew_config, "resolve_guard", flaky)
+    out = _eval(monkeypatch, root, _CREATE[0], False)
+    assert calls and out["decision"] == "deny" and _rows(out, _TF), out
+
+
+# --- dispatches: a `block` that a mix causes denies every dispatch -----------------------
+
+_DISPATCH_MIXES = {
+    "across-ask": (_over("tiered"), _over("ask")),
+    "across-allow": (_over("tiered"), _over("allow")),
+    "one-file+tiered": (_same_file("tiered", "ask"), _over("tiered")),
+    "one-file+ask": (_same_file("ask", "tiered"), _over("ask")),
+    "one-file+allow": (_same_file("tiered", "allow"), _over("allow")),
+    "one-file+one-file": (_same_file("tiered", "ask"), _same_file("allow", "tiered")),
+    "balanced-old-ask+balanced": (_BAL_OLD_ASK, BAL),
+    "balanced-old-ask-twice": (_BAL_OLD_ASK, _BAL_OLD_ASK),
+}
+
+
+def _denied_dispatch(tmp_path, monkeypatch, one, two, command, environments=None):
+    for order, (machine, repo) in (("a", (one, two)), ("b", (two, one))):
+        root = _world(tmp_path / order, monkeypatch, _layer(machine, _dev()),
+                      _layer(repo, environments=environments))
+        for attended in (True, False):
+            out = _eval(monkeypatch, root, command, attended)
+            assert out["decision"] == "deny", (order, out)
+            assert [r[1] for r in _rows(out)] == ["block"], (order, out["rows"])
+
+
+@pytest.mark.parametrize("environments", [None, {"workflows": {"other.yml": "staging"}}, INPUT_MAP],
+                         ids=["absent", "other", "mapped"])
+@pytest.mark.parametrize("command", [STAGING, API], ids=["run", "api"])
+@pytest.mark.parametrize("name", sorted(_DISPATCH_MIXES))
+def test_a_mix_that_causes_block_denies_every_dispatch(
+        tmp_path, monkeypatch, name, command, environments):
+    _denied_dispatch(tmp_path, monkeypatch, *_DISPATCH_MIXES[name], command, environments)
+
+
+@pytest.mark.parametrize("other", ["block", None, "off"])
+def test_tiered_beside_block_still_lets_an_unmapped_dispatch_through(
+        tmp_path, monkeypatch, other):
+    for order in (("tiered", other), (other, "tiered")):
+        root = _world(tmp_path / str(order.index("tiered")), monkeypatch,
+                      _layer(_over(order[0]), _dev()), _layer(_over(order[1])))
+        for attended in (True, False):
+            out = _eval(monkeypatch, root, RUN, attended)
+            assert (out["decision"], _rows(out)) == ("allow", []), out
+
+
+_OWN_MIXES = {"tiered-old-ask": _same_file("tiered", "ask"),
+              "tiered-old-allow": _same_file("tiered", "allow"),
+              "ask-old-tiered": _same_file("ask", "tiered"),
+              "balanced-old-ask": _BAL_OLD_ASK}
+# Layers that block by themselves: ordinary, absent (no file, no guards, no
+# value) and unreadable (a value, a block, a whole file crew cannot read).
+_UNMIXED_BLOCKS = {
+    "block": _layer(_over("block")), "standard": _layer({"profile": "standard"}),
+    "tiered-old-block": _layer(_same_file("tiered", "block")),
+    "tiered-old-bogus": _layer(_same_file("tiered", "bogus")),
+    "no-file": None, "no-guards": {}, "no-value": _layer({}),
+    "off-value": _layer(_over("off")), "int-value": _layer(_over(7)),
+    "bad-profile": _layer({"profile": "nonsense"}), "bad-guards": {"guards": 42},
+    "bad-json": '{"guards": '}
+
+
+def _both_orders(mix, other):
+    mixed = _layer(_OWN_MIXES[mix])
+    other = _UNMIXED_BLOCKS[other]
+    return (("a", mixed, other), ("b", other, mixed))
+
+
+# Crew cannot read these layers' `environments` either. In the machine file
+# that alone has every dispatch judged (`dispatchProblem`), mix or no mix.
+_UNREADABLE_LAYERS = ("bad-json", "bad-guards")
+
+
+@pytest.mark.parametrize("other", sorted(set(_UNMIXED_BLOCKS) - set(_UNREADABLE_LAYERS)))
+@pytest.mark.parametrize("mix", sorted(_OWN_MIXES))
+def test_a_mix_beside_a_layer_that_blocks_anyway_is_not_the_cause(
+        tmp_path, monkeypatch, mix, other):
+    """Owner decision, 2026-11-30: an unmapped dispatch is not judged here, as
+    before, since the other layer gives `block` without the mix."""
+    for order, machine, repo in _both_orders(mix, other):
+        root = _world(tmp_path / order, monkeypatch, machine, repo)
+        assert crew_config.resolve_guard(root, "deployWorkflow")["effective"] == "block"
+        assert cloud_guard._deploy_tiered(root) is False  # pylint: disable=protected-access
+        for attended in (True, False):
+            for command in (RUN, API):
+                out = _eval(monkeypatch, root, command, attended)
+                assert (out["decision"], _rows(out)) == ("allow", []), (order, out)
+
+
+@pytest.mark.parametrize("other", _UNREADABLE_LAYERS)
+@pytest.mark.parametrize("mix", sorted(_OWN_MIXES))
+def test_a_mix_beside_an_unreadable_layer_changes_nothing(tmp_path, monkeypatch, mix, other):
+    """The same answers as with a plain `block` in place of the mix."""
+    bad, plain = _UNMIXED_BLOCKS[other], _UNMIXED_BLOCKS["block"]
+    for order, machine, repo in _both_orders(mix, other):
+        control = (plain, bad) if order == "a" else (bad, plain)
+        got = []
+        for name, layers in (("mix", (machine, repo)), ("control", control)):
+            root = _world(tmp_path / order / name, monkeypatch, *layers)
+            assert cloud_guard._deploy_tiered(root) is False, order  # pylint: disable=protected-access
+            outs = [_eval(monkeypatch, root, RUN, a) for a in (True, False)]
+            got.append([(out["decision"], _rows(out)) for out in outs])
+        assert got[0] == got[1], (order, got)
+
+
+@pytest.mark.parametrize("other", ["block", "no-value", "off-value"])
+def test_a_mapped_dispatch_beside_a_mix_is_still_denied(tmp_path, monkeypatch, other):
+    for order, machine, repo in _both_orders("tiered-old-ask", other):
+        root = _world(tmp_path / order, monkeypatch, machine,
+                      dict(repo, environments=INPUT_MAP))
+        for attended in (True, False):
+            out = _eval(monkeypatch, root, STAGING, attended)
+            assert (out["decision"], [r[1] for r in _rows(out)]) == ("deny", ["block"]), out
+
+
+# --- R-32 comparator -------------------------------------------------------
 
 def _judge(before, after):
     enc = {k: json.dumps(_layer({"profile": v} if isinstance(v, str) else v)).encode()
@@ -727,6 +1144,33 @@ def test_comparator_overrides_and_narrowing():
     assert (status, widened) == ("would-refuse", _TIER_LEAVES)
     status, widened = _judge(dict.fromkeys(_BOTH, "balanced"), dict.fromkeys(_BOTH, "standard"))
     assert status != "would-refuse" and widened == set(), (status, widened)
+
+
+@pytest.mark.parametrize("name", crew_guards.TIERED_GUARD_NAMES)
+@pytest.mark.parametrize("before", _VALUES)
+@pytest.mark.parametrize("after", _VALUES)
+def test_comparator_gives_the_move_table(name, before, after):
+    want = ("unchanged" if before == after else
+            "widening" if (before, after) in _WIDENING_MOVES else "narrowing")
+    assert crew_protected.compare(f"guards.{name}", before, after) == want
+
+
+def test_comparator_reads_final_values_and_keeps_unknown():
+    for old in ("ask", "allow"):
+        over = {"profile": "off", "overrides": {"deployWorkflow": old}}
+        tier = {"profile": "off", "overrides": {"deployWorkflow": "tiered"}}
+        for one, two in ((over, tier), (tier, over)):
+            status, widened = _judge(dict.fromkeys(_BOTH, one), dict.fromkeys(_BOTH, two))
+            assert (status, widened) == ("would-refuse", {"guards.deployWorkflow"})
+        # One layer moves and the final value becomes `block`: not a widening.
+        status, widened = _judge(dict.fromkeys(_BOTH, tier), {"machine": over, "repo": tier})
+        assert (status, widened) == ("free", set())
+        # Back out of the mix: block -> tiered.
+        status, widened = _judge({"machine": over, "repo": tier}, dict.fromkeys(_BOTH, tier))
+        assert (status, widened) == ("would-refuse", {"guards.deployWorkflow"})
+    unknown = crew_protected.Unknown("x")
+    for pair in ((unknown, "tiered"), ("ask", unknown)):
+        assert crew_protected.compare("guards.deployWorkflow", *pair) == "unknown"
 
 
 # --- inert -----------------------------------------------------------------------------
@@ -799,6 +1243,110 @@ def test_migration_keeps_a_tiered_layers_values():
     assert profile in ("off", "standard", "strict")
     after = {n: crew_state.layer_guard_value(out, n) for n in crew_guards.ALL_GUARD_NAMES}
     assert after == before
+
+
+_OLD_MIXES = {"profile": _BAL_OLD_ASK, "override": _same_file("tiered", "allow"),
+              "old-tiered": _same_file("ask", "tiered")}
+
+
+@pytest.mark.parametrize("name", sorted(_OLD_MIXES))
+def test_migration_stops_at_a_deploy_workflow_mix(name):
+    layer = {"guards": dict(_OLD_MIXES[name], forcePush="ask")}
+    before, unmigrated = copy.deepcopy(layer), []
+    assert crew_upgrade.rewrite_guards(layer, unmigrated) == (None, {})
+    assert layer == before and unmigrated == ["guards.deployWorkflow"]
+    for upgrade in (crew_upgrade.upgrade_config, crew_upgrade.upgrade_global):
+        _out, notes = upgrade(copy.deepcopy(before))
+        text = "\n".join(crew_upgrade.schema8_lines(notes))
+        assert "guards.deployWorkflow" in text and "choose" in text, text
+
+
+@pytest.mark.parametrize("old", ["block", "tiered", "bogus", None])
+def test_migration_still_rewrites_a_deploy_workflow_that_is_not_a_mix(old):
+    layer, unmigrated = {"guards": {"profile": "balanced", "deployWorkflow": old}}, []
+    want = crew_guards.layer_guard_value(layer, "deployWorkflow")
+    assert crew_upgrade.rewrite_guards(layer, unmigrated)[0] is not None
+    assert unmigrated == [] and "deployWorkflow" not in layer["guards"]
+    assert crew_guards.layer_guard_value(layer, "deployWorkflow") == want
+
+
+def test_a_direct_upgrade_leaves_a_mixed_file_byte_identical(tmp_path, monkeypatch, capsys):
+    """`crew_upgrade` writes a file with an unmigrated block; for this conflict
+    it must not write anything at all, the backup included."""
+    root = _world(tmp_path, monkeypatch, None, {"schema": 7, "guards": _BAL_OLD_ASK})
+    folder = os.path.join(root, ".crew")
+    path = os.path.join(folder, "config.json")
+    with open(path, "rb") as handle:
+        before = handle.read()
+    files = sorted(os.listdir(folder))
+    assert crew_upgrade.main(["--root", root]) == 1
+    with open(path, "rb") as handle:
+        assert handle.read() == before
+    assert sorted(os.listdir(folder)) == files
+    assert "choose" in capsys.readouterr().err
+
+
+def _tree(folder):
+    """`{relative path: bytes}` for every file under `folder`."""
+    out = {}
+    for top, _dirs, names in os.walk(folder):
+        for name in names:
+            path = os.path.join(top, name)
+            with open(path, "rb") as handle:
+                out[os.path.relpath(path, folder)] = handle.read()
+    return out
+
+
+@pytest.mark.parametrize("schema,force", [(7, False), (8, True)])
+@pytest.mark.parametrize("extra", [{}, {"qa": "wrong type"}], ids=["alone", "and-wrong-type"])
+@pytest.mark.parametrize("name", sorted(_OLD_MIXES))
+def test_run_refuses_a_deploy_workflow_mix_before_any_backup(
+        tmp_path, monkeypatch, name, extra, schema, force):
+    """The real `run`, with a code map it would have copied: nothing under the
+    root changes or appears, and the report asks for a choice."""
+    root = _world(tmp_path, monkeypatch, None,
+                  dict({"schema": schema, "guards": _OLD_MIXES[name]}, **extra))
+    codemap = os.path.join(root, ".crew", "codemap")
+    os.makedirs(codemap)
+    with open(os.path.join(codemap, "a.md"), "w", encoding="utf-8") as handle:
+        handle.write("# a")
+    before = _tree(tmp_path)
+    out = crew_upgrade.run(root, {}, force=force)
+    assert out["status"] == crew_upgrade.REFUSED_MIX, out
+    assert "nothing written" in out["report"] and "choose one" in out["report"], out
+    assert _tree(tmp_path) == before
+
+
+@pytest.mark.parametrize("guards", [
+    _same_file("tiered", "ask", "terraformApply"), {"profile": "balanced", "deployWorkflow": "block"}],
+    ids=["terraformApply-mix", "deployWorkflow-block"])
+def test_run_still_writes_every_other_guard(tmp_path, monkeypatch, guards):
+    """Only deployWorkflow's mix stops a run: terraformApply's is saved as the
+    `block` it already was, with the usual backup."""
+    name = "terraformApply" if "terraformApply" in guards else "deployWorkflow"
+    root = _world(tmp_path, monkeypatch, None, {"schema": 7, "guards": guards})
+    assert crew_upgrade.run(root, {})["status"] == "upgraded"
+    folder = os.path.join(root, ".crew")
+    assert os.path.isfile(os.path.join(folder, "config.json.v1.bak"))
+    with open(os.path.join(folder, "config.json"), encoding="utf-8") as handle:
+        saved = json.load(handle)
+    assert name not in saved["guards"]
+    assert crew_guards.layer_guard_value(saved, name) == "block"
+
+
+def test_migrate_plans_no_write_for_a_deploy_workflow_mix(tmp_path, monkeypatch):
+    """`/crew:migrate` in both scopes: a conflict that explains the mix, never
+    "wrong type", and nothing to write."""
+    import crew_migrate  # pylint: disable=import-outside-toplevel
+    machine = {"guards": _BAL_OLD_ASK}
+    root = _world(tmp_path, monkeypatch, machine, dict(machine, schema=7))
+    plans = (crew_migrate.build_plan(root),
+             crew_migrate.build_global_plan(str(tmp_path / "machine.json")))
+    for plan in plans:
+        text = "\n".join(plan["conflicts"])
+        assert "guards.deployWorkflow" in text and "choose one" in text, plan
+        assert "wrong type" not in text, text
+        assert not [w for w in plan["writes"] if w["path"].endswith("config.json")], plan
 
 
 # --- parity with crew_policy (D7) ------------------------------------------------------
@@ -876,14 +1424,100 @@ def _decision_row(tmp_path, monkeypatch):
     test_guard_decision_under_tiered(tmp_path, monkeypatch, "deployWorkflow")
 
 
+def _creation_row(one, two, command=_CREATE[0]):
+    return lambda t, m: _refused_both_orders(t, m, one, two, command)
+
+
 def _note_row(_tmp_path, _monkeypatch):
     test_menu_ranks_tiered_between_block_and_ask("deployWorkflow", "block", "tiered", True)
 
 
 SABOTAGE = (
-    ("tiered ranked above ask", "crew_guards",
+    # "tiered ranked above ask" is gone: the mix is judged before that rank.
+    ("tiered ranked below block", "crew_guards",
      'TIERED_POLICIES = ("block", "tiered", "ask", "allow")',
-     'TIERED_POLICIES = ("block", "ask", "tiered", "allow")', _ratchet_row),
+     'TIERED_POLICIES = ("tiered", "block", "ask", "allow")',
+     lambda t, m: test_ratchet(t, m, "standard+balanced")),
+    ("a mix across layers takes the lower rank", "crew_guards",
+     "    if mixes_tiered(dotted, repo_value, global_value):\n        return tiers[0]",
+     "    if False:\n        return tiers[0]", _ratchet_row),
+    ("a same-file mix takes the lower rank", "crew_guards",
+     '    if mixes_tiered(f"guards.{name}", base, legacy):', "    if False:",
+     lambda t, m: test_a_same_file_mix_is_not_lost_before_the_layers_meet(
+         t, m, "machine", "ask")),
+    ("the writer widens by rank alone", "crew_config",
+     "    if crew_state.mixes_tiered(dotted, before, after):\n        return True\n    rank",
+     "    rank",
+     lambda t, m: test_menu_ranks_tiered_between_block_and_ask(
+         "deployWorkflow", "ask", "tiered", True)),
+    ("the menu widens by rank alone", "crew_config_menu",
+     "        if crew_state.mixes_tiered(dotted, before, after):", "        if False:",
+     lambda t, m: test_menu_ranks_tiered_between_block_and_ask(
+         "deployWorkflow", "ask", "tiered", True)),
+    ("a machine edit widens by rank alone", "crew_config",
+     " or \\\n                    crew_state.mixes_tiered(dotted, was_layer, now_layer):",
+     ":", lambda t, m: test_a_machine_edit_is_judged_by_its_layer_value("ask", "tiered")),
+    ("the comparator widens by rank alone", "crew_protected",
+     "            if crew_guards.mixes_tiered(leaf, before, after):", "            if False:",
+     lambda t, m: test_comparator_gives_the_move_table("deployWorkflow", "ask", "tiered")),
+    ("a mix is blamed on one layer", "crew_config",
+     '        held = "both"\n', "        pass\n",
+     lambda t, m: test_final_value_of_two_layers(t, m, "deployWorkflow", "ask", "tiered")),
+    ("creation needs the environment layer", "cloud_guard",
+     'envs["engaged"] or _creation_judged(root)', 'envs["engaged"]',
+     lambda t, m: test_creation_under_tiered_in_both_layers_asks(t, m, _CREATE[0])),
+    ("creation needs tiered in both layers", "cloud_guard",
+     'return "tiered" in (row["repo"], row["global"])', 'return row["effective"] == "tiered"',
+     _creation_row(_over("tiered", _TF), _over("block", _TF))),
+    ("creation forgets a same-file mix", "cloud_guard",
+     '(row["repo"], row["global"]) or bool(row["mixed"])', '(row["repo"], row["global"])',
+     _creation_row(_MIX_FILES["ask-old-tiered"], _over("block", _TF))),
+    ("creation uses the dispatch rule for a mix", "cloud_guard",
+     'or bool(row["mixed"])', "or crew_state.mix_causes_block(row)",
+     _creation_row(_MIX_FILES["tiered-old-ask"], _over("block", _TF))),
+    ("creation reads deployWorkflow", "cloud_guard",
+     'crew_config.resolve_guard(root, "terraformApply")',
+     "crew_config.resolve_guard(root, DEPLOY_RULE)",
+     test_creation_reads_terraform_apply_not_deploy_workflow),
+    ("creation passes when its read raises", "cloud_guard",
+     "fail closed: judged\n        return True", "fail closed: judged\n        return False",
+     test_creation_a_raising_read_still_judges),
+    ("a fed select is dropped with no gate finding", "cloud_guard",
+     'if wsub == "select" and (ctx or {}).get("gated") ', 'if wsub == "select" and ctx ',
+     lambda t, m: test_creation_a_fed_select_makes_one_finding_only_beside_the_gate()),
+    ("a fed select is dropped under the environment layer", "cloud_guard",
+     'and not ctx.get("environments", True):', "and True:",
+     lambda t, m: test_creation_a_fed_select_makes_one_finding_only_beside_the_gate()),
+    ("an unmapped dispatch passes a block a mix caused", "cloud_guard",
+     " or crew_state.mix_causes_block(row)\n    except", "\n    except",
+     lambda t, m: _denied_dispatch(t, m, *_DISPATCH_MIXES["one-file+tiered"], API)),
+    ("a mix across layers is not a cause", "crew_guards",
+     '    if mixes_tiered(row["path"], row["repo"], row["global"]):', "    if False:",
+     lambda t, m: _denied_dispatch(t, m, *_DISPATCH_MIXES["across-ask"], API)),
+    ("any same-file mix is a cause", "crew_guards",
+     'bool(blocking) and blocking <= set(row["mixed"])', 'bool(row["mixed"])',
+     lambda t, m: test_a_mix_beside_a_layer_that_blocks_anyway_is_not_the_cause(
+         t, m, "tiered-old-ask", "block")),
+    ("a same-file mix is never a cause", "crew_guards",
+     'bool(blocking) and blocking <= set(row["mixed"])', "False",
+     lambda t, m: _denied_dispatch(t, m, *_DISPATCH_MIXES["one-file+one-file"], API)),
+    ("migration saves deployWorkflow's mix", "crew_upgrade",
+     '    if crew_guards.layer_guard_mixed(out, "deployWorkflow"):', "    if False:",
+     lambda t, m: test_migration_stops_at_a_deploy_workflow_mix("profile")),
+    ("migration stops at terraformApply's mix too", "crew_upgrade",
+     'layer_guard_mixed(out, "deployWorkflow")', 'layer_guard_mixed(out, "terraformApply")',
+     test_creation_after_migration_follows_the_saved_value),
+    ("run writes despite the conflict", "crew_upgrade",
+     "    if deploy_mix(notes):\n        # Any other", "    if False:\n        # Any other",
+     lambda t, m: test_run_refuses_a_deploy_workflow_mix_before_any_backup(
+         t, m, "profile", {}, 7, False)),
+    ("main judges with the cloud guard off", "cloud_guard",
+     '    if mode == "off":\n        return 0\n    if problem:',
+     "    if False:\n        return 0\n    if problem:", _a5_off_row),
+    ("main's road ignores the deployWorkflow override", "crew_guards",
+     "    if name in overrides:\n        return _tier_or_floor",
+     '    if name in overrides and name != "deployWorkflow":\n        return _tier_or_floor',
+     test_a5_main_with_cloud_guard_block_uses_the_override),
     ("prod treated as allow", "crew_dispatch",
      '    if tier in ("dev", "qa"):\n        return "allow", (f"{lead}',
      '    if tier in ("dev", "qa", "prod"):\n        return "allow", (f"{lead}',
@@ -964,8 +1598,8 @@ SABOTAGE = (
      'envs["tiered"] = _deploy_tiered(root)',
      lambda t, m: test_a1_machine_dev_qa_no_environments_block(t, m, "dev", RUN)),
     ("the flag read from the machine layer", "cloud_guard",
-     '(root, DEPLOY_RULE)["effective"] == "tiered"',
-     '(root, DEPLOY_RULE)["global"] == "tiered"',
+     'return row["effective"] == "tiered" or',
+     'return row["global"] == "tiered" or',
      lambda t, m: test_b14_balanced_in_the_machine_layer_only(t, m, "standard")),
     ("the ratchet takes the higher layer", "crew_guards",
      "    return tiers[min(rank(repo_value), rank(global_value))]",
@@ -978,6 +1612,9 @@ SABOTAGE = (
 def test_a_weakened_rule_turns_a_row_red(tmp_path, monkeypatch, label, module, old, new, row):
     row(tmp_path / "green", monkeypatch)  # green before the mutation
     with _mutated(module, old, new):
-        with pytest.raises(AssertionError):
+        with pytest.raises(AssertionError) as red:
             row(tmp_path / "red", monkeypatch)
+    # Shown by `pytest -rP`: which check went red, and why.
+    where, why = red.traceback[-1], (str(red.value).splitlines() or ["(no message)"])[0]
+    print(f"RED [{label}] {where.name}:{where.lineno + 1}: {why}")
     row(tmp_path / "again", monkeypatch)  # and green again after it, label: label

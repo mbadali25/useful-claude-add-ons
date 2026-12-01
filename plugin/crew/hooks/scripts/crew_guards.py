@@ -99,7 +99,10 @@ GUARD_POLICY_DEFAULT = "block"
 # target the machine lists as dev or qa runs unattended and is logged, and
 # everything else asks (a terraform apply always asks: no cost estimate).
 # Below `ask` because a repo's `environments.nonProd` can no longer allow
-# anything on its own. A NEW tuple, not a member of `GUARD_POLICIES`: the
+# anything on its own -- but neither `ask` nor `allow` is wider than `tiered`
+# in every respect, so that pair is never ranked: it is `block`, and a move
+# between them widens both ways (`mixes_tiered`).
+# A NEW tuple, not a member of `GUARD_POLICIES`: the
 # other five policy guards keep three values, and `tiered` there is malformed
 # (the floor). Ordered least to most permissive; read only through
 # `tiered_policy_rank`.
@@ -535,6 +538,30 @@ def tiered_policy_rank(value):
     return TIERED_POLICIES.index(normalise_tiered_policy(value))
 
 
+# Why a `tiered` + `ask`/`allow` mix is `block`, in the words every report uses.
+TIERED_MIX_WHY = ("`tiered` does not mix with `ask` or `allow`, so the value "
+                  "is `block`")
+
+
+def mixes_tiered(dotted, one, two):
+    """True when, for a guard that has `tiered`, one value is `tiered` and the
+    other is `ask` or `allow` (owner decision, 2026-11-30).
+
+    Neither value is narrower than the other: `tiered` ignores the repo's
+    `nonProd`, and `ask`/`allow` ignore the machine tier map. So, whatever the
+    rank says, two values in force together that mix are `block` (two layers,
+    or one file's profile or override beside its old key), and a move from one
+    to the other is a widening in BOTH directions. Absent and unreadable
+    values are `block` here, and `block` never mixes."""
+    if dotted not in _TIERED_PATHS:
+        return False
+    pair = {normalise_tiered_policy(one), normalise_tiered_policy(two)}
+    return "tiered" in pair and not pair.isdisjoint(("ask", "allow"))
+
+
+_TIERED_PATHS = frozenset(f"guards.{_name}" for _name in TIERED_GUARD_NAMES)
+
+
 def normalise_prod_level(value):
     """`value` as a known production-access level, else `none`.
 
@@ -706,7 +733,10 @@ def layer_guard_state(layer_cfg, name):
     still in the layer (unmigrated) is the layer value alone when the base is
     absent, so an unmigrated layer resolves exactly as it did, `ask`, `allow`
     and `read` included; when both exist the NARROWER of the two wins by the
-    guard's own rank and the conflict is reported. A `guards` that is present
+    guard's own rank and the conflict is reported -- except that `tiered`
+    beside `ask` or `allow` is the floor (`mixes_tiered`;
+    `layer_guard_mixed` says so to a caller that must tell that floor from an
+    ordinary `block`). A `guards` that is present
     but not an object (42, a string, a list, true) gives the floor for every
     guard; a `guards` that is JSON null, like a missing one, stays absent (as
     before this change). INSIDE a `guards` object a key that is present is read
@@ -746,6 +776,8 @@ def layer_guard_state(layer_cfg, name):
     legacy = normalise(legacy_raw)
     if base is None:
         return {"value": legacy, "legacy": True, "conflict": False}
+    if mixes_tiered(f"guards.{name}", base, legacy):
+        return {"value": _floor(name), "legacy": True, "conflict": True}
     value = tiers[min(rank(base), rank(legacy))]
     return {"value": value, "legacy": True, "conflict": base != legacy}
 
@@ -769,6 +801,30 @@ def _apply_overrides(block, name, base):
 def layer_guard_value(layer_cfg, name):
     """`layer_guard_state(...)["value"]`: the layer's tier for `name`, or None."""
     return layer_guard_state(layer_cfg, name)["value"]
+
+
+def layer_guard_mixed(layer_cfg, name):
+    """True when ONE layer's own profile or override and its old
+    `guards.<name>` key mix (`mixes_tiered`): the pair `layer_guard_state`
+    turns into the floor, read before it does."""
+    block = layer_cfg.get("guards") if isinstance(layer_cfg, dict) else None
+    if not isinstance(block, dict):
+        return False
+    base = layer_guard_value(
+        {"guards": {k: v for k, v in block.items() if k != name}}, name)
+    return mixes_tiered(f"guards.{name}", base, block.get(name))
+
+
+def mix_causes_block(row):
+    """True when a mix is why `row` (`crew_config.resolve_guard`'s) is
+    `block`: the two layers mix with each other, or every layer that blocks
+    does so because of its own same-file mix. An ordinary `block`, an absent
+    or an unreadable layer would block by itself, so beside one a same-file
+    mix is not the cause (owner decision, 2026-11-30)."""
+    if mixes_tiered(row["path"], row["repo"], row["global"]):
+        return True
+    blocking = {layer for layer in ("repo", "global") if row[layer] == "block"}
+    return bool(blocking) and blocking <= set(row["mixed"])
 
 
 def ratchet_spec(dotted):
@@ -804,11 +860,16 @@ def effective_ratcheted(dotted, repo_value, global_value):
     0 on whichever layer carries it and can only ever narrow. Absent on either
     side is the default, and the default is the floor, so a missing value can
     never widen anything either.
+
+    One pair has no lower side: `tiered` in one layer and `ask` or `allow` in
+    the other (`mixes_tiered`) is `block`, in either order.
     """
     spec = ratchet_spec(dotted)
     if spec is None:
         raise KeyError(f"{dotted} does not ratchet")
     tiers, _normalise, rank = spec
+    if mixes_tiered(dotted, repo_value, global_value):
+        return tiers[0]
     return tiers[min(rank(repo_value), rank(global_value))]
 
 

@@ -2304,8 +2304,9 @@ def _classify(argv, stdin, env, shell, depth, ctx=None, seq=None, fed=False):
             return out
         # `workspace delete` is a destroy, judged in every armed state.
         # `workspace new|select -or-create` are judged only while the
-        # environment layer is engaged, so a repo that never configured it
-        # passes them exactly as before. Behind xargs they are
+        # environment layer is engaged, or `terraformApply` is `tiered` or
+        # mixed in a layer (`_creation_judged`); any other repo passes them
+        # exactly as before. Behind xargs they are
         # `_fed_finding`'s, which knows the name is not visible.
         op, name = _tf_workspace(args, head)
         engaged = ctx is not None and ctx.get("engaged")
@@ -2463,6 +2464,13 @@ def _fed_finding(argv, env, via, placeholders, ctx=None):
                 # Creation, with the environment layer not configured: as
                 # before T-0005. A delete -- or a subcommand crew cannot
                 # see, which may be one -- is a destroy at every setting.
+                return None
+            if wsub == "select" and (ctx or {}).get("gated") \
+                    and not ctx.get("environments", True):
+                # Judged only through `_creation_judged`, and the literal
+                # gate already made a finding for this line. The value is
+                # then `tiered` or `block`, where both findings get the same
+                # answer; a second one would only ask for a second marker.
                 return None
             op = {"new": "ws-new", "delete": "ws-delete",
                   "select": "ws-create"}.get(wsub, "fed")
@@ -2912,6 +2920,8 @@ def scan(shell, text, env=None, depth=0, ctx=None, seq=None):
     # at the top: the trigger reads nested scripts itself, and a nested text
     # here is the lexer's own (sometimes deliberately widened) extraction.
     gated = _literal_gate(shell, text) if depth == 0 else None
+    if gated is not None and ctx is not None:
+        ctx["gated"] = True
     env = dict(env or {})
     seq = dict(seq or {})
     variables = {}
@@ -3040,14 +3050,30 @@ def _approval_is_live(marker):
 
 
 def _deploy_tiered(root):
-    """True when the EFFECTIVE `guards.deployWorkflow` is `tiered` (R-35), so
-    every dispatch is judged. A read that raises is True: the line is judged,
-    and `guard_decision` meets the same failure on its own road -- never a
+    """True when every dispatch is judged (R-35): the EFFECTIVE
+    `guards.deployWorkflow` is `tiered`, or it is `block` because `tiered`
+    was mixed with `ask` or `allow` (`crew_guards.mix_causes_block`), and
+    then each one is denied, the unmapped ones too. A read that raises is
+    True: the line is judged, and `guard_decision` meets the same failure on its own road -- never a
     dispatch passed unjudged."""
     try:
-        return crew_config.resolve_guard(root, DEPLOY_RULE)["effective"] == "tiered"
+        row = crew_config.resolve_guard(root, DEPLOY_RULE)
+        return row["effective"] == "tiered" or crew_state.mix_causes_block(row)
     except Exception:  # pylint: disable=broad-exception-caught  # noqa: BLE001 - fail closed: any failure reads as unknown/judged
         return True
+
+
+def _creation_judged(root):
+    """True when `workspace new` and `select -or-create` are judged without
+    the environment layer (R-35): `guards.terraformApply` is `tiered` in
+    EITHER layer, or one layer's own file mixes `tiered` with `ask` or
+    `allow` (read before that mix became `block`). It is `terraformApply`'s
+    value, never `deployWorkflow`'s. A read that raises is True: judged."""
+    try:
+        row = crew_config.resolve_guard(root, "terraformApply")
+    except Exception:  # pylint: disable=broad-exception-caught  # noqa: BLE001 - fail closed: judged
+        return True
+    return "tiered" in (row["repo"], row["global"]) or bool(row["mixed"])
 
 
 def _tf_tier_names(scope, cwd, state, sidecar):
@@ -3306,7 +3332,8 @@ def evaluate(root, tool_name, command, data=None, mode="block"):
     shell = "powershell" if tool_name == "PowerShell" else "bash"
     envs = crew_preprod.arm(dict(environments_config(root), command=command))
     envs["tiered"], envs["root"] = _deploy_tiered(root), root  # R-35: the root's one road to deploy_verdict
-    ctx = {"cd": False, "switch": False, "engaged": envs["engaged"], "dispatch": dict(envs)}
+    ctx = {"cd": False, "switch": False, "engaged": envs["engaged"] or _creation_judged(root),
+           "environments": envs["engaged"], "dispatch": dict(envs)}
     findings = scan(shell, command, ctx=ctx)
     cwd = (data or {}).get("cwd")
     envs["cwd"] = cwd if isinstance(cwd, str) and cwd else None
