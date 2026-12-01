@@ -68,9 +68,61 @@ segment starts inside a quote, or a misread word stands at or before its
 head, every later word that may be `git` is judged too, in a repository
 crew cannot see (`env "A=b c" git branch -D own`). A worktree path equal
 to an own worktree is clear only when it has a root; a relative one is
-`worktree-owner-unseen`. Left as they were: a relative cwd still places an
-own branch delete inside a relative own worktree, and `git -C "" ...` is
-still reported as a repository crew cannot see (L-0949 item 4).
+`worktree-owner-unseen`.
+
+Review 5 of R-34c (a reading of those rules; BLOCK) showed that the paragraph
+above claimed more than the code did. What follows answers it and HAS NOT
+BEEN REVIEWED either; it does not cover every unclear case, and the blind
+spots that remain are listed further down.
+
+- Quotes are tracked from a quoted `#` token itself, so `echo "x #1"` closes
+  its quote. The words such a `#` hides are not arguments (a hidden `-help`
+  clears nothing) but are looked through: a `git` among them is judged in a
+  repository crew cannot see (`env "A=x #1" git branch -D y`).
+- A separator behind a live escape (`a\\;b`, `\\&`, `\\|`, a PowerShell
+  backtick) cuts like a quoted one; a backslash-newline is a continuation,
+  not a cut. A `#` after an escaped space is no comment. A text holding
+  bash's `$'` or a PowerShell curly quote has quoting crew cannot follow:
+  every segment of it is read as cut and as starting inside a quote. A
+  curly quote is also read as the straight one.
+- git's globals are read for expansions whether or not a subcommand is
+  read (`git -C $ARGS` is `git-sub-unseen`), in the raw pass a glob too.
+  Behind a global that may expand a delete of another's branch or worktree
+  is still a hit; anything else is `git-repo-unseen` (a delete, or a
+  reading that may be one) or `git-sub-unseen`, never clear.
+- In the raw pass the head is doubted, and every word from the segment's
+  start that may be git (`_may_be_git`: also `x=$(git`, a backtick) judged
+  in a repository crew cannot see, when a word that may expand stands
+  anywhere in the segment (`A=$B git ...`, `echo $(git ...)`, a PowerShell
+  `$x = git ...` or `foreach ($b in $l) { git ... }`), when the command
+  name itself may expand (`$GIT`, `$(which git)`, `gi?`: it is also read
+  as if it were git), and when a redirection target is a process
+  substitution or holds a command substitution (`<(git ...)`). A command
+  that is no delete stays clear through all of it. At most `DOUBT_HEADS` such words are
+  judged from one place; past that the answer is could-not-tell. A command
+  substitution inside double quotes whose words hold no quote or escape is
+  read as its own quoting context (`"$(git status --porcelain)"` is clear).
+- Syntax the raw pass strips is kept as "may expand": a bash brace
+  expansion (`{a,b}`, `{1..3}`; `@{u}` is none), and in PowerShell a comma,
+  a bracketed argument and a leading Unicode dash.
+- A `GIT_CONFIG*` assignment before git, `-c include.path=` and
+  `-c includeIf.<cond>.path=`, and a `-c` key that may expand, make a
+  subcommand that is no delete `git-sub-unseen`, as an inline alias does.
+- `git branch -t<value>`: the letters of `-t`'s attached value are no
+  options. `git update-ref <ref> <40 or 64 zeros>` (or an empty new value)
+  is could-not-tell for a ref that is no tag: git's page states that a zero
+  new value deletes only for `--stdin`'s `update`, so the argv form is
+  neither clear nor a hit.
+- An own branch delete is clear only when its place has a root (the
+  coordinator's reading of the owner's rule on unclear paths, not an owner
+  choice); where paths have drives, a path without one is not rooted.
+- `git -C "" ...` (L-0949 item 4; the owner's choice "Flag other
+  branches"): in a command the plain pass reads whole, a delete of
+  another's branch is a hit; an own branch, a worktree remove and the raw
+  pass stay `git-repo-unseen` or `git-sub-unseen`. Nothing becomes clear.
+- A quote left open carries across lines, so an apostrophe in a here
+  document's body can make a later `git push origin "main"` could-not-tell
+  (an over-report).
 
 "Others" is read from the caller's context, `{cwd, own_branches,
 own_worktrees}`; the module probes nothing. A target not in `own_branches`
@@ -176,11 +228,47 @@ terraform behind `bash -c`, `make`, a script, `xargs`, `sudo -u <user>` or a
 substitution, terragrunt's `stack run` and `graph`, a state file written by
 a script or a substitution or under an unexpanded name (`rm $F`), a copy into a directory
 (`cp terraform.tfstate backup/`), or a state word only in git's globals.
-Nor does it see a branch or worktree delete behind `xargs`, `sudo -u`,
-`env -C`, an earlier `cd` or `export GIT_DIR=` (R-34d), `gh` (R-34e),
-`git update-ref --stdin`, `rm -rf` of a worktree directory, an alias
-defined in a config file (`git nuke x`), or a quoted separator in front of
-a head that is not git's and no `git` word after it in the same segment.
+Nor does it see a branch or worktree delete (every one of these reads
+clear unless something else in its segment sets the doubt described above):
+
+- behind a wrapper or a prefix's own options, when the text is otherwise
+  plain: `xargs`, `sudo -u`, `env -C`, `env -i`, `nohup`, `nice`,
+  `timeout`, an earlier `cd` or `export GIT_DIR=` / `export GIT_CONFIG*=`
+  (R-34d); `gh` (R-34e);
+- inside a string another program runs: `bash -c "..."`, `sh -c`, `eval`,
+  `pwsh -Command`, `Invoke-Expression`, `git submodule foreach`, `git
+  rebase --exec`, `git bisect run`, a script, a makefile;
+- inside a compound statement whose first word is not a head prefix and
+  which holds no word that may expand: a bash function body (`f() { git
+  ...; }`), a `case` branch, a PowerShell `try` or script block
+  (`ForEach-Object { git ... }`);
+- behind a name the text does not spell: a shell alias or function named
+  like another command, a variable holding a whole command (`$CMD` alone,
+  `"$@"`), a command whose name is `git.cmd` or `git.bat`;
+- through an alias or external subcommand the text does not define: a
+  config-file alias (`git nuke x`), one reached by `HOME=`, `XDG_CONFIG_HOME=`,
+  `PATH=` or `GIT_EXEC_PATH=` before git, a `git-<name>` program;
+- `git update-ref --stdin`, `git symbolic-ref -d`, `rm -rf` of a worktree
+  directory, a force rename over another's branch (`git branch -M`);
+- bash history expansion (`!$`), and a backtick command substitution
+  inside double quotes, which is read with the outer quote's marks (an
+  over-report, never a clear of a delete).
+
+Apart from that list, and OPEN: `..` is resolved by spelling, so `git -C
+/w/link/../r34 ...` with `link` a symlink reads clear against an own
+`/w/r34` although the directory differs. That is an unclear path that
+reads clear, which the owner's rule covers; it was left because making
+every `..` could-not-tell would do the same to `git -C ../r35 ...` and
+`git worktree remove ../r34`, and waits for an owner decision.
+
+Each of these is pinned clear by `R5_BLIND` in the test. One of them is a
+variable that reads clear: a command that is only a variable (`$CMD`,
+`"$@"`) holds nothing that could be read as a delete, so it stays clear,
+while `$CMD $ARG` and `$GIT branch -D x` do not. Whether that stands under
+the owner's rule (unclear variables are never clear) is an open owner
+decision. Any other unclear quote, escape, alias set in the text,
+variable, splat, expansion or path that reads clear is a defect, not a
+blind spot; review 5 could not rule out more of them, and neither can this.
 
 Exit codes: 0 for every judgement (report-only) and for `shapes`, 2 for a
 usage error.
@@ -501,10 +589,102 @@ def _spans(token, spans, escape):
     return _quote_span(token, spans[0]), _quotes(token, spans[1], False, escape)[0]
 
 
-def _lift(piece, escape="\\", carried=(None, None)):
-    """One raw segment: ({words, targets, dangling, quoted, solid, opened,
-    cut} or None when empty, the quote readings left open, whether a
-    comment ended it).
+def _escapes_next(token, span, escape):
+    """Whether `token` ends in an escape that is live in the reading that
+    follows escapes (`span` is that reading's quote open before the
+    token): it escapes what comes next, the whitespace before the next
+    token or the separator the piece was cut at (review 5, B3)."""
+    return _quotes(token, span, False, escape)[1]
+
+
+# The en dash, em dash and horizontal bar, which PowerShell may read as `-`
+# (crew_gitallow's plain reader refuses non-ASCII for that reason).
+_PS_DASHES = "–—―"
+
+
+def _braced(token):
+    """Whether `token` holds a bash brace expansion: a `{...}` with no
+    brace inside it that holds a comma or `..` (`{a,b}`, `{1..3}`). git's
+    `@{u}` and `HEAD@{1}` hold neither. Read in one pass: a pattern for
+    this backtracks quadratically on `{,,,,` (review 5, F4's rule, kept
+    for every scan added with it)."""
+    opened = listed = False
+    for at, char in enumerate(token):
+        if char == "{":
+            opened, listed = True, False
+        elif char == "}":
+            if opened and listed:
+                return True
+            opened = False
+        elif opened and (char == "," or (char == "." and token[at - 1] == ".")):
+            listed = True
+    return False
+
+
+def _one_quoted(token):
+    """Whether `token` is one quoted run from end to end (`"{a,b}"`)."""
+    return (len(token) > 1 and token[0] in _QUOTES and token[-1] == token[0]
+            and token[0] not in token[1:-1])
+
+
+def _expanding(token, powershell, first):
+    """Whether the shell may turn `token` into other words by syntax its
+    stripped word no longer shows (review 5, B6 and B7): a brace expansion,
+    and in PowerShell a comma (an array) or an argument that starts with a
+    bracket (an expression). The brackets around a whole command are not
+    an argument's (`first`: the token is the segment's first word). One
+    quoted run is a literal."""
+    if powershell and (token[:1] in _PS_DASHES or (not first and token.startswith("("))):
+        return True
+    if _one_quoted(token.strip("()")):
+        return False
+    return _braced(token) or (powershell and "," in token)
+
+
+_QUOTING = "\"'\\`"
+
+
+def _inner_step(token, spans, inner, quoted):
+    """Follows a command substitution inside double quotes (`"$(git status
+    --porcelain)"`), which starts a quoting context of its own: the words
+    between its `$(` and the token that closes it are literal when none of
+    them holds a quote or an escape, so the misread marks they got for
+    standing inside the outer quote are taken back. `inner` is None
+    outside one, else the length `quoted` had where it began; the new
+    `inner` is returned. A quote or escape inside it (`"$(git branch -D
+    --format "a -r b" x)"`) ends the following and keeps every mark: such
+    words are not read here as the shell reads them. The closing token may
+    hold the one `"` that ends the outer quote, right after its `)`."""
+    if inner is None:
+        at = token.rfind("$(")
+        if (at >= 0 and spans == ('"', '"') and ")" not in token[at:]
+                and not any(char in token[at:] for char in _QUOTING)):
+            return len(quoted)
+        return None
+    marks = [char for char in token if char in _QUOTING]
+    if ")" not in token:
+        return inner if not marks else None
+    if not marks or (marks == ['"'] and ')"' in token):
+        del quoted[inner:]
+    return None
+
+
+def _lift(piece, escape="\\", carried=(None, None), unclear=False):
+    """One raw segment: ({words, targets, dangling, quoted, solid, loose,
+    substs, hidden, hidden_quoted, opened, cut, open_end} or None when
+    empty, the quote readings left open, whether a comment ended it,
+    whether it ends in a live escape with nothing after it).
+
+    `unclear` is whether the text holds quoting this reader cannot follow
+    (`_unclear`): a `#` is then never trusted as a comment. `loose` holds
+    the index of each word the shell may expand by syntax the stripped
+    word hides (`_expanding`); `substs` the index of the word after each
+    process substitution whose command the reader lifted as a target and
+    which may be git; `hidden` the words a `#` inside a quote (or after an
+    escaped space) hid, `hidden_quoted` the misread ones among them: they
+    are never read as this command's arguments, only looked through for a
+    `git` (`_hidden_reading`). `open_end` is whether a quote is open where
+    the piece ends.
 
     `carried` is the quote readings (`_spans`) open where the piece starts:
     the raw pass cuts at a separator whether or not it is quoted, so a
@@ -524,16 +704,25 @@ def _lift(piece, escape="\\", carried=(None, None)):
     dropped empty word is recorded at the index of the word after it."""
     tokens, gaps = _tokens(piece)
     out, targets, dangling, quoted, solid = [], [], [], [], []
+    loose, substs, hidden, hidden_quoted = [], [], [], []
     index, spans = 0, carried
     # `fresh`: no carried quote is still open, so an open span is this piece's own.
     fresh, holds_quote, hashed, comment = not any(carried), False, False, False
+    # `escaped`: the token before ends in a live escape, so the whitespace
+    # after it is escaped; `forced`: a `#` was hidden by that or by `unclear`.
+    escaped, forced, powershell = False, False, escape == "`"
+    substituted = False  # a redirection target held a command (a substitution)
+    inner = None  # a command substitution inside double quotes (`_inner_step`)
     while index < len(tokens):
         token = tokens[index]
         if not token.startswith(_MARK):
             if _comment(token):
                 # Inside a quote a `#` is no comment: the words stop here as
                 # before, and the segment is marked cut (independent review).
-                hashed = any(spans)
+                # After an escaped space it is no comment either (`a\ #b` is
+                # one word), nor where the quoting is unclear (review 5, B3).
+                forced = escaped or unclear
+                hashed = any(spans) or forced
                 comment = not hashed
                 break
             holds_quote = holds_quote or any(quote in token for quote in _QUOTES)
@@ -545,33 +734,70 @@ def _lift(piece, escape="\\", carried=(None, None)):
                     quoted.append(len(out) - 1)
                 elif token.strip("()")[:1] in _QUOTES:
                     solid.append(len(out) - 1)
+                if _expanding(token, powershell, len(out) == 1):
+                    loose.append(len(out) - 1)
             elif not _bare(token):
                 quoted.append(len(out))
+            elif powershell and out and "(" in token:
+                # `git branch ( Get-Flags ) x`: a bracket standing alone after
+                # the command's first word opens an expression (review 5, B7).
+                loose.append(len(out))
+            escaped = _escapes_next(token, spans[1], escape)
             spans = _spans(token, spans, escape)
             fresh = fresh or not any(spans)
+            inner = _inner_step(token, spans, inner, quoted)
             index += 1
             continue
         operator = token[2:].translate(_SHOW)
         index += 1
+        escaped = False
         if _FD_COPY_RE.fullmatch(operator):
             continue
+        # `<(cmd ...)`: a process substitution's command is lifted as the
+        # target, so the words after it are its arguments; a target that
+        # holds a command substitution (`< $(cmd ...)`, `> "$(cmd ...)"`)
+        # holds a command too (review 5, B5).
+        subst = index < len(tokens) and tokens[index].startswith("(")
         target, index = _target(tokens, gaps, index, escape)
         if target is None:
             dangling.append(operator)
         else:
             targets.append((operator, target))
-    if hashed:  # the text after a quoted `#` still opens and closes quotes
-        for token in tokens[index + 1:]:
-            if not token.startswith(_MARK):
-                holds_quote = holds_quote or any(quote in token for quote in _QUOTES)
-                spans = _spans(token, spans, escape)
+            inner = "$(" in target or (not powershell and "`" in target)
+            if subst or inner:
+                substituted = True
+                if _may_be_git(target) or _unseen(target):
+                    substs.append(len(out))
+            if inner:
+                hidden.extend(word.strip(_STRIP) for word in target.split()
+                              if word.strip(_STRIP))
+    if hashed:
+        # The text after a hidden `#` still opens and closes quotes, from the
+        # `#` token itself on (review 5, B1: `"x #1"` closes its quote there).
+        for token in tokens[index:]:
+            if token.startswith(_MARK):
+                escaped = False
+                continue
+            holds_quote = holds_quote or any(quote in token for quote in _QUOTES)
+            if token.strip(_STRIP):
+                hidden.append(token.strip(_STRIP))
+                if not _faithful(token, escape):
+                    hidden_quoted.append(len(hidden) - 1)
+            escaped = _escapes_next(token, spans[1], escape)
+            spans = _spans(token, spans, escape)
     if comment:
-        spans = (None, None)
-    if not (out or targets or dangling):
-        return None, spans, comment
+        spans, escaped = (None, None), False
+    # An escape with nothing after it in the piece escapes the separator the
+    # piece was cut at (`_raw_segments` reads which one).
+    escaped = escaped and not piece[-1:].isspace()
+    if not (out or targets or dangling or hidden):
+        return None, spans, comment, escaped
     return {"words": out, "targets": targets, "dangling": dangling, "quoted": quoted,
-            "solid": solid, "opened": holds_quote and any(carried),
-            "cut": holds_quote and (hashed or any(spans))}, spans, comment
+            "solid": solid, "loose": loose, "substs": substs, "hidden": hidden,
+            "hidden_quoted": hidden_quoted,
+            "opened": substituted or (holds_quote and any(carried)),
+            "cut": forced or (holds_quote and (hashed or any(spans))),
+            "open_end": any(spans)}, spans, comment, escaped
 
 
 # F2: the characters a command may hold before a `#` for that `#` to end its
@@ -612,30 +838,68 @@ def raw_segments(text, shell="bash"):
     """The raw pass's segments of `text`, redirections lifted: a list of
     {words, targets: [(operator, target)], dangling: [operator]}."""
     return [{key: segment[key] for key in ("words", "targets", "dangling")}
-            for segment in _raw_segments(text, shell)]
+            for segment in _raw_segments(text, shell)
+            if segment["words"] or segment["targets"] or segment["dangling"]]
+
+
+# PowerShell reads a curly quote as the straight one (crew_gitallow refuses
+# them in the plain pass for that reason), so the raw pass reads them so too.
+_CURLY = {"‘": "'", "’": "'", "‚": "'", "‛": "'",
+          "“": '"', "”": '"', "„": '"'}
+_STRAIGHT = str.maketrans(_CURLY)
+
+
+def _unclear(text, shell):
+    """Whether `text` holds quoting the raw pass cannot follow (review 5,
+    B3 and B7): bash's `$'...'`, inside which a backslash escapes a quote,
+    or a PowerShell curly quote. Every segment of such a text is read as
+    cut and as starting inside a quote, and no `#` in it as a comment."""
+    if shell == "powershell":
+        return any(char in text for char in _CURLY)
+    return "$'" in text
+
+
+def _continued(parts, at):
+    """Whether the separator after `parts[at]` is a newline (a CR LF too):
+    an escape before it is a line continuation, which `_raw_findings` reads
+    both ways, not an escaped separator."""
+    sep = parts[at + 1]
+    return sep == "\n" or (sep == "\r" and at + 3 < len(parts) and not parts[at + 2]
+                           and parts[at + 3] == "\n")
 
 
 def _raw_segments(text, shell):
-    """`raw_segments`, each segment also holding `quoted`, `solid`,
-    `opened` and `cut` (`_lift`). The quote readings are carried from one
-    piece to the next, so a cut inside quotes is seen. After a comment the
-    pieces up to the next newline are comment text: they are still read as
-    commands (an over-report, as before), their quotes carried nowhere."""
+    """`raw_segments`, each segment also holding what `_lift` adds. The
+    quote readings are carried from one piece to the next, so a cut inside
+    quotes is seen. After a comment the pieces up to the next newline are
+    comment text: they are still read as commands (an over-report, as
+    before), their quotes carried nowhere. A separator behind a live escape
+    is no separator (review 5, B3): the piece before it is marked cut and
+    the one after it opened, as for a quoted one."""
     segments = []
+    unclear = _unclear(text, shell)
+    if shell == "powershell":
+        text = text.translate(_STRAIGHT)
     text = _drop_comments(text)
     parts = _SEPARATORS_RE.split(_protect(text, shell))
-    carried, commented = (None, None), False
+    carried, commented, joined = (None, None), False, False
     for at in range(0, len(parts), 2):
         if at and parts[at - 1] in ("\n", "\r"):
             commented = False
-        segment, spans, comment = _lift(parts[at], _ESCAPE[shell],
-                                        (None, None) if commented else carried)
+        segment, spans, comment, escaped = _lift(
+            parts[at], _ESCAPE[shell], (None, None) if commented else carried, unclear)
         if commented and segment is not None:
-            segment["opened"] = segment["cut"] = False
+            segment["opened"] = segment["cut"] = segment["open_end"] = False
         elif not commented:
             carried = spans
         commented = commented or comment
+        before = joined
+        joined = escaped and at + 1 < len(parts) and not _continued(parts, at)
         if segment is not None:
+            if unclear or before:
+                segment["opened"] = True
+            if unclear or joined:
+                segment["cut"] = segment["open_end"] = True
             segments.append(segment)
     return segments
 
@@ -940,12 +1204,23 @@ class _StateWords:  # pylint: disable=too-few-public-methods
         self.git_memo = {}  # (git head, assigned) -> reading (`_git`)
         self._doubt = None  # (`doubted_git`)
         # the first index at or after `i` assigning one of `_REPO_VARS`
-        # (C5), so a start reads its assignments at once.
+        # (C5), so a start reads its assignments at once; `config_assign`
+        # the same for a `GIT_CONFIG*` variable (review 5, B8).
         self.repo_assign = [count] * (count + 1)
+        self.config_assign = [count] * (count + 1)
+        # the first index at or after `i` of a word that may expand: `$`
+        # (a command substitution too), a backtick, `%`, a splat, stripped
+        # syntax (review 5, B5). Only the raw pass's words can.
+        self.next_unsure = [count] * (count + 1)
+        raw, loose = self.ctx.raw, frozenset(self.ctx.loose)
         for i in range(count - 1, -1, -1):
-            sets_repo = (_ASSIGN_RE.match(heads[i]) is not None
-                         and heads[i].split("=", 1)[0] in _REPO_VARS)
-            self.repo_assign[i] = i if sets_repo else self.repo_assign[i + 1]
+            name = heads[i].split("=", 1)[0] if _ASSIGN_RE.match(heads[i]) else ""
+            self.repo_assign[i] = i if name in _REPO_VARS else self.repo_assign[i + 1]
+            self.config_assign[i] = (i if name.startswith(_CONFIG_VARS)
+                                     else self.config_assign[i + 1])
+            word = words[i]
+            unsure = raw and (_unseen(word) or _splat(word, self.ctx.splat) or i in loose)
+            self.next_unsure[i] = i if unsure else self.next_unsure[i + 1]
         self.kind =[_state_kind(word) for word in words]
         self.whole = [_state_path(word) for word in words]
         self.next_state = [count] * (count + 1)
@@ -969,23 +1244,30 @@ class _StateWords:  # pylint: disable=too-few-public-methods
 
     def doubted_git(self, after):
         """The worst delete reading (the earliest on a tie) of the words at
-        `after` or later that may be git's head, in any of their
-        `_readings`, each judged as a git command in a repository crew
-        cannot see: the words before it were not read as the shell reads
-        them, so they may set `GIT_DIR` or hold a `-C`. Read once."""
+        `after` or later that may be git's head (`_may_be_git`), each
+        judged as a git command in a repository crew cannot see: the words
+        before it were not read as the shell reads them, so they may set
+        `GIT_DIR` or hold a `-C`. A process substitution's lifted command
+        (`ctx.substs`) is a head too, standing before its first argument.
+
+        Each head reads the rest of the line as its options, so the heads
+        judged from one place are capped (review 5, F4): past `DOUBT_HEADS`
+        the answer is could-not-tell, and a head is read once."""
         if self._doubt is None:
-            heads = [i for i, word in enumerate(self.words)
-                     if any(_head_name(reading) == "git" for reading in _readings(word))]
-            worst, kept = _CLEAR, []
-            for i in reversed(heads):
-                reading = _git_delete(self, i, i, True)
-                if _RANK[reading[0]] >= _RANK[worst[0]]:
-                    worst = reading
-                kept.append(worst)
-            self._doubt = (heads, kept[::-1])
-        heads, kept = self._doubt
-        at = bisect.bisect_left(heads, after)
-        return kept[at] if at < len(heads) else _CLEAR
+            heads = {i for i, word in enumerate(self.words) if _may_be_git(word)}
+            heads.update(at - 1 for at in self.ctx.substs)
+            self._doubt = (sorted(heads), {})
+        heads, memo = self._doubt
+        low = bisect.bisect_left(heads, after)
+        if len(heads) - low > DOUBT_HEADS:
+            return (COULD_NOT_TELL, "git-sub-unseen", max(heads[low], 0))
+        worst = _CLEAR
+        for i in heads[low:]:
+            if i not in memo:
+                memo[i] = _git_delete(self, 0, i, True)
+            if _RANK[memo[i][0]] > _RANK[worst[0]]:
+                worst = memo[i]
+        return worst
 
     def positional_state(self, after):
         """Whether a state word stands at `after` or later as a positional:
@@ -1114,10 +1396,15 @@ def _git_state(info, head):
 # only there can a word hold an expansion (the plain pass's are literals).
 # `opened`, `cut` and `solid` are the raw segment's too (`_lift`); `splat` is
 # whether the shell is PowerShell, where `@name` expands to any words.
+# `loose` and `substs` are the raw segment's as well (`_lift`, review 5).
 _Context = collections.namedtuple(
     "_Context", ("cwd", "own_branches", "own_worktrees", "quoted", "owned", "raw", "opened",
-                 "cut", "solid", "splat"), defaults=((), None, False, False, False, (), False))
+                 "cut", "solid", "splat", "loose", "substs"),
+    defaults=((), None, False, False, False, (), False, (), ()))
 NO_CONTEXT = _Context(None, None, None)
+# Review 5, F4: how many words that may be git's head are judged in doubt
+# from one place; past it the answer is could-not-tell.
+DOUBT_HEADS = 64
 # C6: every path function is called through this one attribute, so the test
 # can run each path row under `ntpath` and under `posixpath`.
 _PATH = os.path
@@ -1126,6 +1413,11 @@ GIT_WINDOW = 256
 DELETE_SUBS = {"branch": BRANCH, "push": BRANCH, "update-ref": BRANCH, "worktree": WORKTREE}
 # GIT_COMMON_DIR names the ref store a linked worktree shares (fix round 6).
 _REPO_VARS = frozenset(("GIT_DIR", "GIT_WORK_TREE", "GIT_NAMESPACE", "GIT_COMMON_DIR"))
+# Review 5, B8: `GIT_CONFIG_COUNT`/`_KEY_n`/`_VALUE_n`, `GIT_CONFIG_PARAMETERS`,
+# `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM` and `GIT_CONFIG` can each define an alias.
+_CONFIG_VARS = "GIT_CONFIG"
+_ZERO_RE = re.compile(r"(?:0{40}|0{64})?")
+_MAYBE_GIT_RE = re.compile(r"(?:^|[^a-z0-9_.-])git(?:\.exe)?(?:$|[^a-z0-9_.-])")
 _GLOB = ("*", "?", "[")
 _TARGET_UNSEEN = _UNSEEN + _GLOB
 # C10: push options that take the next word when written without `=`. git
@@ -1281,7 +1573,11 @@ class _Owned:  # pylint: disable=too-few-public-methods
             self.split = _PATH.splitdrive(self.cwd)
         drive, base, _tail, _moved = _stack(place.cwd, place.dirs, self.split if mine else None)
         seps = (_PATH.sep, _PATH.altsep or _PATH.sep)
-        return base[:1] in seps or (drive[:1] in seps and drive[1:2] in seps)
+        if drive[:1] in seps and drive[1:2] in seps:
+            return True  # a UNC share is its own root
+        # Review 5, N1: where paths have drives, `\repo\wt` without one is on
+        # whichever drive is current, so only a drive roots it.
+        return base[:1] in seps and (bool(drive) or _PATH.sep == "/")
 
 
 def _owned(ctx):
@@ -1304,6 +1600,21 @@ def _short(word, stop):
     if not word.startswith("-") or word.startswith("--") or stop not in word[1:]:
         return word
     return word[:1 + word[1:].index(stop)]
+
+
+def _branch_short(word):
+    """`_short` for git branch: a bundle is read up to `u`, which takes a
+    value, or `t`, whose optional value is attached (`-tdirect`: its
+    letters are no `-d`, `-r` or `-D`; review 5, F2), whichever is first."""
+    return min(_short(word, "u"), _short(word, "t"), key=len)
+
+
+def _may_be_git(word):
+    """Whether `word`, in any of its `_readings`, may run git: the name
+    alone, after a path, or glued to an assignment or a substitution
+    (`x=$(git`, a backtick before it). Wider than the head's own reading
+    on purpose: it only picks the words judged in doubt (`doubted_git`)."""
+    return any(_MAYBE_GIT_RE.search(reading.lower()) for reading in _readings(word))
 
 
 def _quoted_in(quoted, low, high):
@@ -1433,14 +1744,14 @@ def _branch_words(rest):
         elif word == "--":
             dashdash, sep = True, index
         else:
-            short = _short(word, "u")
+            short = _branch_short(word)
             cut.append(short)
             remotes = remotes or hit(short, "-r") or hit(short, "--remotes")
             taken = _git_takes_value(word, short, "u", _BRANCH_VALUE_OPTS, _BRANCH_LONG_FLAGS)
             if taken and index + 1 < len(rest):
                 index += 1  # the value
                 if rest[index].startswith("-"):
-                    cut.append(_short(rest[index], "u"))
+                    cut.append(_branch_short(rest[index]))
                     values.add(len(cut) - 1)
         index += 1
     return cut, values, operands, remotes, sep
@@ -1527,14 +1838,18 @@ def _push_targets(rest, raw=False):
 
 def _update_ref_target(rest):
     """git update-ref (C11): (deleting, (index, ref) or None, the index of
-    the `--` that ends its options or None). git reads its
+    the `--` that ends its options or None, whether the new value is all
+    zeros or empty). git reads its
     options anywhere before `--`, so `update-ref refs/heads/x -d` deletes;
-    `-m` takes the next word as its reason."""
+    `-m` takes the next word as its reason. A new value of 40 or 64 zeros
+    (or an empty one) is git's zero object id (review 5, F3)."""
     # pylint: disable=protected-access
-    deleting, ref, dashdash, index, sep = False, None, False, 0, None
+    deleting, ref, dashdash, index, sep, zero = False, None, False, 0, None, None
     while index < len(rest):
         word = rest[index]
         if dashdash or not word.startswith("-"):
+            if ref is not None and zero is None:
+                zero = _ZERO_RE.fullmatch(word) is not None
             ref = ref if ref is not None else (index, word)
         elif word == "--":
             dashdash, sep = True, index
@@ -1544,7 +1859,7 @@ def _update_ref_target(rest):
             if cut != word and cut + "m" == word:
                 index += 1  # `-m` last in its bundle: the reason is the next word
         index += 1
-    return deleting, ref, sep
+    return deleting, ref, sep, bool(zero)
 
 
 def _expands(word):
@@ -1557,21 +1872,25 @@ def _splat(word, splat):
     return splat and len(word) > 1 and word.startswith("@")
 
 
-def _loose(word, ctx, glob=True):
+def _loose(word, ctx, glob=True, at=None):
     """Whether the shell may turn `word` into other words: `$` ` % in the
-    raw pass (the plain pass's words are literals), a PowerShell splat, and
-    with `glob` a glob character in either pass."""
+    raw pass (the plain pass's words are literals), a PowerShell splat,
+    with `glob` a glob character in either pass, and, `at` being its word
+    index, syntax the raw pass stripped (`ctx.loose`: a brace expansion, a
+    PowerShell array or bracketed argument; review 5, B6 and B7)."""
     return ((ctx.raw and _unseen(word)) or _splat(word, ctx.splat)
-            or (glob and any(mark in word for mark in _GLOB)))
+            or (glob and any(mark in word for mark in _GLOB))
+            or (at is not None and _quoted_in(ctx.loose, at, at + 1)))
 
 
-def _loose_word(rest, ctx):
-    """The index in `rest` of the first word that may expand (`_loose`), or
+def _loose_word(rest, ctx, where):
+    """The index in `rest` (whose first word is word `where`) of the first
+    word that may expand (`_loose`), or
     None. In a delete any such word may add a target, wherever it stands: an
     option's name (`-$X`), its value (`--sort $SORT`), the remote (`push -d
     $DEST own`), or a refspec's tail (`main$X`)."""
     for index, word in enumerate(rest):
-        if _loose(word, ctx):
+        if _loose(word, ctx, at=where + index):
             return index
     return None
 
@@ -1579,12 +1898,13 @@ def _loose_word(rest, ctx):
 def _loose_global(globals_, base, ctx):
     """Whether a word among git's globals (the first at word index `base`)
     may expand to other words, so that the subcommand read after them may
-    not be git's: `-$X`, `-c $KV`, a splat. One whole quoted token standing
+    not be git's: `-$X`, `-c $KV`, a splat, a brace expansion, and in the
+    raw pass a glob. One whole quoted token standing
     as an option's value (`-C "$DIR"`, `ctx.solid`) is one word whatever it
-    holds, and is left to `_repo_unseen`. A glob is too (`target_dirs`)."""
+    holds, and is left to `_repo_unseen`."""
     # pylint: disable=protected-access
     for at, word in enumerate(globals_):
-        if not _loose(word, ctx, glob=False):
+        if not _loose(word, ctx, glob=ctx.raw, at=base + at):
             continue
         value = at > 0 and globals_[at - 1] in crew_gitallow._GIT_VALUE_OPTS
         if not (value and not word.startswith("-")
@@ -1594,11 +1914,15 @@ def _loose_global(globals_, base, ctx):
 
 
 _ALIAS_RE = re.compile(r"alias\.", re.I)
+# Review 5, B8: a config file named on the command line may define one too.
+_INCLUDE_RE = re.compile(r"include\.path|includeif\.", re.I)
 
 
-def _alias_global(globals_):
+def _alias_global(globals_, raw=False):
     """Whether a global defines an alias on the command line (`-c
-    alias.x=...`, `-calias.x=...`, `--config-env alias.x=VAR`): the word
+    alias.x=...`, `-calias.x=...`, `--config-env alias.x=VAR`), or names a
+    config file that may (`-c include.path=...`, `-c includeIf.<cond>.path=
+    ...`): the word
     read as the subcommand may then run anything. git never lets an alias
     replace a builtin, so a delete subcommand is still read as itself."""
     for at, word in enumerate(globals_):
@@ -1612,7 +1936,28 @@ def _alias_global(globals_):
             continue
         if _ALIAS_RE.match(value.strip(_QUOTES)):
             return True
+        if _INCLUDE_RE.match(value.strip(_QUOTES)):
+            return True
+        # a key that may expand (`-c "$KV"`) may name an alias (review 5).
+        if raw and _unseen(value.split("=", 1)[0]):
+            return True
     return False
+
+
+def _without_empty_dir(globals_):
+    """git's globals with each `-C ""` taken out, or None when there is
+    none: git keeps the directory for an empty `-C` (L-0949 item 4)."""
+    # pylint: disable=protected-access
+    out, index, dropped = [], 0, False
+    while index < len(globals_):
+        word = globals_[index]
+        takes = word in crew_gitallow._GIT_VALUE_OPTS and index + 1 < len(globals_)
+        if word == "-C" and takes and globals_[index + 1] == "":
+            dropped = True
+        else:
+            out.extend(globals_[index:index + 1 + takes])
+        index += 1 + takes
+    return out if dropped else None
 
 
 def _branch_verdict(name, owned, offset, own_inside):
@@ -1653,7 +1998,9 @@ def _branch_delete(targets, where, eff, ctx, repo_unseen, refs=True):
         return _CLEAR
     readings = []
     owned = _owned(ctx)
-    own_inside = owned.inside(eff)
+    # Inside by spelling only, unless the place has a root (review 5, F5:
+    # the coordinator's reading of the owner's rule, not an owner choice).
+    own_inside = owned.inside(eff) and owned.rooted(eff)
     for offset, name in named:
         if not name or _quoted_in(ctx.quoted, offset, offset + 1):
             # a target the raw pass may have misread is never a hit: bash
@@ -1671,7 +2018,9 @@ def _worktree_remove(rest, where, eff, ctx, repo_unseen):
     """C12: `git worktree remove [-f|--force]... <path>`."""
     if not rest:
         return _CLEAR
-    if _expands(rest[0]):  # `rem*` may glob to `remove` (fix round 7)
+    # `rem*` may glob to `remove` (fix round 7); a splat or a brace expansion
+    # may hold it (review 5).
+    if _expands(rest[0]) or _loose(rest[0], ctx, glob=False, at=where):
         return (COULD_NOT_TELL, "worktree-target-unseen", where)
     if rest[0] != "remove":
         return _CLEAR
@@ -1729,7 +2078,7 @@ def _misread_could_delete(words, quoted, where, sub):
     return False
 
 
-def _expanded_selector(rest, sub, raw, splat=False):
+def _expanded_selector(rest, sub, ctx, where):
     """In a branch, push or update-ref read as no delete, the index in
     `rest` of the first word holding `$` ` % that could expand to what
     makes it one (fix round 7): an option (`git branch $FLAGS x`), or for
@@ -1740,13 +2089,19 @@ def _expanded_selector(rest, sub, raw, splat=False):
     could match an option (`--[d]elete`, `-?`), or for push a `:ref`, also
     counts (review 4): bash expands it against the files in the cwd, and
     the plain pass cannot tell it from a quoted literal; a glob led by a
-    name (`--list 'feat*'`) cannot become an option."""
+    name (`--list 'feat*'`) cannot become an option. A word whose syntax
+    the raw pass stripped (`ctx.loose`, `rest[0]` being word `where`: a
+    brace expansion, a PowerShell array or bracketed argument) counts as a
+    splat does (review 5, B6 and B7)."""
     sep = {"branch": lambda: _branch_words(rest)[4],
            "update-ref": lambda: _update_ref_target(rest)[2]}.get(sub, lambda: None)()
     lead = ("-", "*", "?", "[") + ((":", "+") if sub == "push" else ())
+    raw, splat = ctx.raw, ctx.splat
     for index, word in enumerate(rest):
         if index == sep:
             return None
+        if _quoted_in(ctx.loose, where + index, where + index + 1):
+            return index
         if (raw and _unseen(word)) or _splat(word, splat) or (word.startswith(lead) and any(
                 mark in word for mark in ("*", "?", "["))):
             return index
@@ -1761,20 +2116,25 @@ def _git_delete(info, start, head, doubt=False):
     repository is then one crew cannot see."""
     args, split = _git_args(info, head)
     ctx = info.ctx
+    globals_ = args[:split]
+    # A global that may expand to other words: read before anything returns,
+    # a subcommand read or not (review 5, B4: `git -C $ARGS`).
+    loose = _loose_global(globals_, head + 1, ctx)
     if split >= len(args):
         # Nothing after git's globals (`git --version`). Cut inside a quote
         # (`git -c "a.b=x; y" branch -D z`), the subcommand is in what the
-        # cut took away.
-        return (COULD_NOT_TELL, "git-sub-unseen", head) if ctx.cut else _CLEAR
+        # cut took away; behind a global that may expand, in what it holds.
+        unread = ctx.cut or loose
+        return (COULD_NOT_TELL, "git-sub-unseen", max(head, 0)) if unread else _CLEAR
     sub = crew_gitallow.subcommand(args)
     sub_at = head + 1 + split
     if sub is crew_gitallow.UNSEEN:
         return (COULD_NOT_TELL, "git-sub-unseen", sub_at)
-    loose = _loose_global(args[:split], head + 1, ctx)
     if sub not in DELETE_SUBS:
         # A global that may expand to other words, or an alias defined on
-        # the command line, makes the subcommand read here not git's.
-        if loose or _alias_global(args[:split]):
+        # the command line, in a `GIT_CONFIG*` variable or in a config file
+        # named there (review 5, B8), makes the subcommand read here not git's.
+        if loose or _alias_global(globals_, ctx.raw) or info.config_assign[start] < head:
             return (COULD_NOT_TELL, "git-sub-unseen", sub_at)
         # A word the raw pass may have misread among the globals or as the
         # subcommand (a dropped `-C ""`, half of `-c "a.b=x y"`) moves where
@@ -1783,13 +2143,35 @@ def _git_delete(info, start, head, doubt=False):
         if _quoted_in(ctx.quoted, head + 1, sub_at + 1):
             return (COULD_NOT_TELL, "git-sub-unseen", sub_at)
         return _CLEAR
-    globals_ = args[:split]
     dirs = crew_gitallow.target_dirs(globals_)
-    repo_unseen = _repo_unseen(globals_, dirs, info.repo_assign[start] < head
-                               or _quoted_in(ctx.quoted, head + 1, sub_at))
-    repo_unseen = repo_unseen or doubt or loose
+    assigned = info.repo_assign[start] < head or _quoted_in(ctx.quoted, head + 1, sub_at)
+    # `loose` is not part of this (review 5, F1): a delete of another's
+    # branch behind `-c $KV` is still a hit; `_delete_read` keeps it from clear.
+    repo_unseen = _repo_unseen(globals_, dirs, assigned) or doubt
+    if repo_unseen and not doubt and not ctx.raw and DELETE_SUBS[sub] == BRANCH:
+        # `git -C "" ...` (L-0949 item 4; review 5, the owner's choice "Flag
+        # other branches"): git keeps the directory, so in a command read
+        # whole (the plain pass) another's branch is a hit. Anything else
+        # stays a repository crew cannot see: nothing becomes clear.
+        kept = _without_empty_dir(globals_)
+        seen = crew_gitallow.target_dirs(kept) if kept is not None else crew_gitallow.UNSEEN
+        if kept is not None and not _repo_unseen(kept, seen, assigned):
+            there = None if ctx.cwd is None else _Place(ctx.cwd, tuple(seen))
+            reading = _delete_read(info, sub, sub_at, there, False, loose)
+            if reading[0] == HIT:
+                return reading
     # where git runs, resolved only against the own worktrees (`_Owned.locate`)
     eff = None if repo_unseen or ctx.cwd is None else _Place(ctx.cwd, tuple(dirs))
+    return _delete_read(info, sub, sub_at, eff, repo_unseen, loose)
+
+
+def _delete_read(info, sub, sub_at, eff, repo_unseen, loose):
+    """`_git_delete` for the delete subcommand `sub` at `sub_at`: `eff` is
+    where git runs (`_Place`, or None), `repo_unseen` whether crew cannot
+    see the repository, `loose` whether a global may expand."""
+    # pylint: disable=too-many-arguments,too-many-positional-arguments,too-many-branches
+    # pylint: disable=too-many-return-statements
+    ctx = info.ctx
     where = sub_at + 1
     rest = info.words[where:where + GIT_WINDOW]
     if sub == "worktree":
@@ -1809,9 +2191,17 @@ def _git_delete(info, start, head, doubt=False):
         elif pruning:
             reading = _first_worst([reading, (COULD_NOT_TELL, "push-prune", sub_at)])
     else:
-        deleting, ref, _sep = _update_ref_target(rest)
+        deleting, ref, _sep, zero = _update_ref_target(rest)
+        # Review 5, F3: a zero new value. git's page says it deletes for
+        # `--stdin`'s `update` only, so for the argv form crew cannot tell:
+        # never clear, never a hit. A tag is no branch.
+        zeroed = not deleting and zero and not (
+            ref[1].startswith("refs/tags/") and not _expands(ref[1]))
+        deleting = deleting or zeroed
         if not deleting:
             reading = _CLEAR
+        elif zeroed and not repo_unseen:
+            reading = (COULD_NOT_TELL, "branch-target-unseen", ref[0] + where)
         elif repo_unseen:
             reading = (COULD_NOT_TELL, ("git-repo-unseen", BRANCH), where)
         elif ref is None or _expands(ref[1]):  # `refs/h*/x` too (fix round 7)
@@ -1825,7 +2215,7 @@ def _git_delete(info, start, head, doubt=False):
             # follows to a branch crew cannot read from the command.
             reading = (COULD_NOT_TELL, "branch-target-unseen", where + ref[0])
     if not deleting and sub != "worktree":
-        expanded = _expanded_selector(rest, sub, ctx.raw, ctx.splat)
+        expanded = _expanded_selector(rest, sub, ctx, where)
         if expanded is not None and repo_unseen:
             reading = (COULD_NOT_TELL, ("git-repo-unseen", BRANCH), where)
         elif expanded is not None:
@@ -1837,20 +2227,29 @@ def _git_delete(info, start, head, doubt=False):
     # cannot clear: its meaning cannot be read from its spelling. The
     # repository crew cannot see is named first (C5). In a command read as
     # no delete only a word that could make it one counts (fix round 6).
-    misread = (_quoted_in(ctx.quoted, where, where + GIT_WINDOW + 1) if deleting
+    # In an update-ref any such word counts: a dropped `""` may be the zero
+    # new value (review 5, F3).
+    misread = (_quoted_in(ctx.quoted, where, where + GIT_WINDOW + 1)
+               if deleting or sub == "update-ref"
                else _misread_could_delete(info.words, ctx.quoted, where, sub))
     if reading[0] != HIT and misread:
         if repo_unseen:
             return (COULD_NOT_TELL, ("git-repo-unseen", DELETE_SUBS[sub]), where)
         rule = "worktree-target-unseen" if sub == "worktree" else "branch-target-unseen"
         return (COULD_NOT_TELL, rule, where)
+    if reading[0] != HIT and loose:
+        # A global that may expand (review 5, F1): a hit was kept above;
+        # nothing else is trusted. A delete, or a reading that may be one,
+        # is in a repository crew cannot see (`$KV` may hold a `-C`); any
+        # other is a subcommand crew cannot read.
+        if deleting or reading[0] != CLEAR:
+            return (COULD_NOT_TELL, ("git-repo-unseen", DELETE_SUBS[sub]), where)
+        return (COULD_NOT_TELL, "git-sub-unseen", sub_at)
     if reading[0] == CLEAR:
         # Never clear (independent review, L-0949): a segment cut inside a
-        # quote, a global that may expand, or in a delete any word that may.
-        if loose and not deleting:
-            return (COULD_NOT_TELL, "git-sub-unseen", sub_at)
-        loose_at = _loose_word(rest, ctx) if deleting else None
-        if loose or ctx.cut or loose_at is not None:
+        # quote, or in a delete any word that may expand.
+        loose_at = _loose_word(rest, ctx, where) if deleting else None
+        if ctx.cut or loose_at is not None:
             rule = "worktree-target-unseen" if sub == "worktree" else "branch-target-unseen"
             return (COULD_NOT_TELL, rule, where + (loose_at or 0))
     return reading
@@ -1864,8 +2263,9 @@ def _git(info, start, head):
     Kept per git head (C14): many starts can strip their prefixes to the same
     head (`exec exec ... git -c a=b ... branch`), and reading its globals at
     each would be quadratic. A start changes the reading only through whether
-    its own assignments set a `_REPO_VARS`, so that is part of the key."""
-    key = (head, info.repo_assign[start] < head)
+    its own assignments set a `_REPO_VARS` or a `GIT_CONFIG*` variable, so
+    that is part of the key."""
+    key = (head, info.repo_assign[start] < head, info.config_assign[start] < head)
     if key not in info.git_memo:
         deleted, stated = _git_delete(info, start, head), _git_state(info, head)
         info.git_memo[key] = _first_worst([deleted, stated])
@@ -1879,16 +2279,57 @@ def _state_head(info, start):
     In the raw pass the head itself is in doubt when the segment starts
     inside a quote (`opened`) or a word the raw pass may have misread
     stands at or before it (`env "A=b c" git branch -D own` reads `c` as
-    the head): every later word that may be git's head is then judged too
-    (`doubted_git`), and the worse reading kept."""
+    the head): every word from `start` on that may be git's head is then
+    judged too (`doubted_git`), and the worse reading kept.
+
+    Review 5 (B2, B5) widens that doubt, still only in the raw pass: a word
+    that may expand anywhere from `start` on (`A=$B git ...`, `$out = git
+    ...`, `echo $(git ...)`, `foreach ($b in $list) { git ... $b }`), a
+    command name that may (`$GIT`, `$(which git)`: also read as if it were
+    git, `_as_git`), a redirection target that is a process substitution
+    or holds a command substitution, and a command with no head at all. A
+    hit is never weakened: it is returned before any of this."""
     found = _head(info.heads, start, info.prefix_end)
-    if found is None:
-        return _CLEAR
-    reading = _head_read(info, start, found)
+    reading = _CLEAR if found is None else _head_read(info, start, found)
     ctx = info.ctx
-    if reading[0] != HIT and ctx.raw and (
-            ctx.opened or _quoted_in(ctx.quoted, start, found[0] + 1)):
-        reading = _first_worst([reading, info.doubted_git(found[0] + 1)])
+    if not ctx.raw or reading[0] == HIT:
+        return reading
+    count = len(info.words)
+    end = count if found is None else found[0]
+    readings = [reading]
+    named = found is not None and _name_expands(info, found[0])
+    if named and found[1] != "git":
+        readings.append(_as_git(info, found[0]))
+    doubt = ctx.opened or ctx.substs or _quoted_in(ctx.quoted, start, end + 1)
+    doubt = doubt or info.next_unsure[start] < count
+    if doubt:
+        readings.append(info.doubted_git(start))
+    return _first_worst(readings)
+
+
+def _name_expands(info, at):
+    """Whether the command name at word `at` may expand: its last path
+    component holds `$` ` %, or the word is a splat or was stripped of
+    expanding syntax (`ctx.loose`), or it holds a glob character (`gi?`;
+    the test commands `[` and `[[` are names, not globs).
+    `$HOME/bin/tool` names `tool`."""
+    word, ctx = info.words[at], info.ctx
+    name = re.split(r"[\\/]", word)[-1]
+    globbed = name not in ("[", "[[") and any(mark in name for mark in _GLOB)
+    return (_unseen(name) or globbed or _splat(word, ctx.splat)
+            or _quoted_in(ctx.loose, at, at + 1))
+
+
+def _as_git(info, head):
+    """A command whose name may expand, read as if it were git, in a
+    repository crew cannot see (review 5, B5: `$GIT branch -D x`). Only a
+    delete reading counts, or a subcommand that may itself expand (`$GIT
+    $SUB -D x`): `$CMD status` and `$PY script.py` stay clear."""
+    reading = _git_delete(info, 0, head, True)
+    if reading[1] == "git-sub-unseen":
+        at = reading[2]
+        if at is None or at <= head or info.next_unsure[at] != at:
+            return _CLEAR
     return reading
 
 
@@ -1965,6 +2406,17 @@ def _plain_pass(commands, ctx):
     return out
 
 
+def _hidden_reading(segment, ctx):
+    """The words a `#` hid inside a quote or after an escaped space
+    (`_lift`), looked through for a `git` (review 5, B2: `env "A=x #1" git
+    branch -D y`). They are not read as the segment's arguments (a hidden
+    `-help` must clear nothing); each word that may be git is judged in
+    doubt (`doubted_git`), cut where the piece ends inside a quote."""
+    hidden = ctx._replace(quoted=tuple(segment["hidden_quoted"]), opened=True,
+                          cut=segment["open_end"], solid=(), loose=(), substs=())
+    return _StateWords(segment["hidden"], hidden).doubted_git(0)
+
+
 def _raw_pass(text, shell, ctx=NO_CONTEXT, keys=None):
     """One finding per segment (A14): the head's reading and each write
     target's (B3) are combined, the first worst kept. A dangling operator
@@ -1977,8 +2429,11 @@ def _raw_pass(text, shell, ctx=NO_CONTEXT, keys=None):
         where = {"pass": "raw", "command": number}
         quoted = ctx._replace(quoted=tuple(segment["quoted"]), raw=True,
                               opened=segment["opened"], cut=segment["cut"],
-                              solid=tuple(segment["solid"]))
+                              solid=tuple(segment["solid"]), loose=tuple(segment["loose"]),
+                              substs=tuple(segment["substs"]))
         readings = [_judge_words(segment["words"], 0, quoted)]
+        if segment["hidden"]:
+            readings.append(_hidden_reading(segment, quoted))
         # A lifted target is part of the segment too (B3): in
         # `cat < terraform.tfstate > $OUT` the state word is the input's.
         held = any(_state_kind(word) for word in segment["words"]) or any(
