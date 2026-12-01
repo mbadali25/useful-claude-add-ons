@@ -571,7 +571,7 @@ by tier (R-01, R-35, R-A1, R-36) calls <code>crew_tiers.resolve</code>.</p>
 <ul>
 <li><strong>repo</strong>: only <code>.crew/config.json</code> may set it; the global file's value is pruned on read and refused on write.</li>
 <li><strong>both</strong>: either file may set it; the repo value wins over the machine one.</li>
-<li><strong>both, ratchet</strong>: either file may set it, and the NARROWER of the two wins (<code>crew_guards.RATCHETED_KEYS</code>). A repo can tighten what the machine allows, never loosen it.</li>
+<li><strong>both, ratchet</strong>: either file may set it, and the NARROWER of the two wins (<code>crew_guards.RATCHETED_KEYS</code>). A repo can tighten what the machine allows, never loosen it. One exception: for <code>terraformApply</code> and <code>deployWorkflow</code>, <code>tiered</code> in one layer and <code>ask</code> or <code>allow</code> in the other is <code>block</code>.</li>
 <li><strong>both, widening warned</strong>: either file may set it and the repo wins, but a write that widens it is flagged (<code>crew_config._RATCHETED</code>).</li>
 <li><strong>both, stricter wins</strong>: a personal key (<code>crew_guards.PERSONAL_KEYS</code>): either file may set it, and where both do the STRICTER value wins; a layer that is silent (absent or <code>null</code>) imposes nothing, so a machine value is your default for every repo and a repo may only narrow it.</li>
 <li><strong>machine-arms</strong>: only the global file can turn it on (exactly <code>true</code>); a repo may only veto it with <code>false</code> (<code>crew_config.REPO_VETO_ONLY</code>).</li>

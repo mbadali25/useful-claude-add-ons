@@ -368,12 +368,17 @@ old <code>guards.&lt;guard&gt;</code> key. The final value of <code>terraformApp
 </table>
 <ul>
 <li><strong>Changing the value.</strong> A move between <code>tiered</code> and <code>ask</code> or <code>allow</code> is shown
-  as a widening in both directions. A move to <code>block</code> never is.</li>
+  as a widening (a <code>!</code> line) in both directions, whichever <code>/crew:config</code> write
+  makes it: <code>--set</code>, <code>--unset</code>, <code>--restore</code> or <code>--rebuild</code>. A move to <code>block</code>
+  never is. The line is only a warning: <code>--apply</code> still writes.</li>
 <li><strong>Creating a workspace.</strong> <code>terraform workspace new</code> and <code>workspace select
   -or-create</code> (also behind <code>xargs</code>) follow <code>terraformApply</code>, with or without
   <code>environments</code>. <code>tiered</code> in both layers asks, and is refused when nobody is
-  attending unless a live approval marker exists. <code>tiered</code> in one layer only,
-  or a mix inside either file, is denied. Otherwise nothing changes.</li>
+  attending unless a live approval marker exists. In Bash, when <code>environments</code>
+  is in use (a <code>nonProd</code> or <code>preProduction</code> entry, <code>prodUnattended</code> in both
+  files, or a block crew cannot read), <code>xargs terraform workspace select
+  -or-create</code> makes two checks, and it needs both markers. <code>tiered</code> in one layer only, or a mix inside either file, is denied.
+  Otherwise nothing changes.</li>
 <li><strong>Workflow dispatches.</strong> When a mix is what makes <code>deployWorkflow</code> <code>block</code>,
   every dispatch is denied, including workflows you never mapped. When one
   layer has a mix in its own file and the other layer is <code>block</code>, unset or
@@ -381,9 +386,21 @@ old <code>guards.&lt;guard&gt;</code> key. The final value of <code>terraformApp
   not judged.</li>
 <li>
 <p><strong>Migrating.</strong> If one file mixes the two for <code>deployWorkflow</code>,
-  <code>/crew:migrate</code> changes nothing and makes no backup. Choose one value, remove
-  the other by hand, and run it again. For <code>terraformApply</code>, migration saves
-  the <code>block</code> the mix already gave.</p>
+  <code>/crew:migrate</code> changes nothing and makes no backup. Edit that file by hand,
+  then run it again. Keep any <code>guards.profile</code>, whichever value you choose:
+  removing it can turn other guards off, <code>cloudGuard</code> included. For
+  <code>terraformApply</code>, migration saves the <code>block</code> the mix already gave. For
+  <code>deployWorkflow</code>:</p>
+<ul>
+<li>To keep the profile's value, delete only <code>guards.deployWorkflow</code>.</li>
+<li>To keep the override's value, delete only <code>guards.deployWorkflow</code>.</li>
+<li>To keep the old key's value when it conflicts with the profile, add
+  <code>guards.overrides.deployWorkflow</code> with that value, then delete
+  <code>guards.deployWorkflow</code>.</li>
+<li>To keep the old key's value when it conflicts with an override, change
+  <code>guards.overrides.deployWorkflow</code> to that value, then delete
+  <code>guards.deployWorkflow</code>.</li>
+</ul>
 </li>
 <li>
 <p><strong>Which target.</strong> A dispatch's target is <code>workflow:&lt;file&gt;</code> as the line names

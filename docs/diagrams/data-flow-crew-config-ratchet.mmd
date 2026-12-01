@@ -67,6 +67,7 @@
 %%    that guard's own tiers. An override can never widen past a malformed profile or past a legacy key still present.
 %% Note X3: <b>The twelve legacy guards.&lt;name&gt; keys</b> are still READ as aliases until /crew:migrate rewrites the layer, and never
 %%    written. When a legacy key and a profile or override both speak, the NARROWER of the two wins and the conflict is reported.
+%%    Exception (R-35): tiered beside ask or allow (terraformApply and deployWorkflow only) is block.
 %% Note X4: A malformed profile, or an overrides value that is not an object or not one of the guard's tiers, gives that guard's FLOOR
 %%    (block, or none for prodDatabase and prodServer). The floor is never off: could-not-tell must not read as opted-out.
 %% Note RG: <b>READ side: crew_guards.RATCHETED_KEYS</b> plugin/crew/hooks/scripts/crew_guards.py:582-609
@@ -94,10 +95,12 @@
 %%    -- BEFORE the <i>elif policy == #quot;off#quot;: return 0</i> early exit at :769-770
 %% Note E1: <b>Every key in crew_guards.RATCHETED_KEYS :582-609 -- install.policy,
 %%    change.requireForProduction, environments.prodUnattended and all TWELVE guards.* -- resolves by the LOWER
-%%    rank, not by repo-beats-global.</b> docs/crew/config-rationale.md covers install.policy, the guards (profile plus overrides) and
+%%    rank, not by repo-beats-global, except the mix in Note E2.</b> docs/crew/config-rationale.md covers install.policy, the guards (profile plus overrides) and
 %%    the roleWrites guard; environments.* is a subsection of the guards section.
 %% Note E2: The effective value at each key is the <b>lower-ranked of the two layers</b> -
 %%    crew_guards.effective_ratcheted :594, reached through crew_config.resolve_ratcheted :1006.
+%%    Exception (R-35): for terraformApply and deployWorkflow, tiered in one layer and ask or allow in the other
+%%    has no lower side and is block, in either order (crew_guards.mixes_tiered, read before the rank).
 %% Note E3: Why: crew reads config out of CLONED repositories. A repo shipping install.policy: auto, or
 %%    guards.overrides.cloudGuard: report, would, under precedence, override a machine owner who chose manual or off.
 %% Note E4: Absent counts as the narrowest tier on either side for TWELVE of the fifteen, so the WIDEST grant
@@ -116,7 +119,7 @@ flowchart TB
         direction TB
         X1["<b>guards.profile</b><br/>off | standard | strict | balanced<br/>PROFILE_MAP, per layer"]
         X2["<b>guards.overrides.&lt;guard&gt;</b><br/>replaces the profile's value<br/>for that one guard"]
-        X3["legacy <b>guards.&lt;name&gt;</b> still read<br/>until /crew:migrate;<br/>the narrower of the two wins"]
+        X3["legacy <b>guards.&lt;name&gt;</b> still read<br/>until /crew:migrate;<br/>the narrower of the two wins<br/>(tiered + ask/allow = block)"]
         X4["malformed profile or override<br/>= the guard's FLOOR,<br/>never off"]
         X1 --> X2 --> X3 --> X4
     end
@@ -137,8 +140,8 @@ flowchart TB
     FORCE -.->|"overrides the resolved value"| Ratchet
     subgraph Except["Fifteen keys do NOT follow the precedence above (read-side ratchet)"]
         direction TB
-        E1["<b>15 RATCHETED_KEYS</b><br/>resolve by the LOWER rank,<br/>not by repo-beats-global"]
-        E2["effective value = the<br/><b>lower-ranked</b> of the two layers<br/>effective_ratcheted :594"]
+        E1["<b>15 RATCHETED_KEYS</b><br/>resolve by the LOWER rank<br/>(except the tiered mix),<br/>not by repo-beats-global"]
+        E2["effective value = the<br/><b>lower-ranked</b> of the two layers<br/>(tiered + ask/allow = block)<br/>effective_ratcheted :594"]
         E3["Why: crew reads config<br/>out of CLONED repositories"]
         E4["Absent = the narrowest tier<br/>for TWELVE of the fifteen"]
         E5["<b>roleWrites, cloudGuard, envGuard</b><br/>the three exceptions to E4:<br/>DEFAULT is not their FLOOR"]

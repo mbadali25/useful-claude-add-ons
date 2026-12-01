@@ -8,7 +8,7 @@ Every setting, with its default and layer, is listed one line each in the genera
 
 - Two optional files: the repo's `.crew/config.json` and the machine's `~/.claude/crew/config.json`. Built-in defaults sit under both.
 - The repo wins over the machine, which wins over the default, merged per key by `crew_config.resolve_config(root)`. Read effective settings through it, never from the file.
-- `install.policy`, the twelve guards and `change.requireForProduction` do not follow that rule: the **narrower** of the two layers wins, so a cloned repo cannot widen what the machine owner allowed.
+- `install.policy`, the twelve guards and `change.requireForProduction` do not follow that rule: the **narrower** of the two layers wins, so a cloned repo cannot widen what the machine owner allowed. The one exception: for `terraformApply` and `deployWorkflow`, `tiered` in one layer and `ask` or `allow` in the other is `block`, in either order.
 - Some keys are machine-only or repo-only: a repo-only key in the machine file is pruned and reported, and `schema` is never merged.
 - A repo `null` on a key the machine file sets is dropped on read, so the machine value applies.
 

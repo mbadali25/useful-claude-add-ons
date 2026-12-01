@@ -277,21 +277,36 @@ old `guards.<guard>` key. The final value of `terraformApply` and
 | `allow` | `allow` | `allow` |
 
 - **Changing the value.** A move between `tiered` and `ask` or `allow` is shown
-  as a widening in both directions. A move to `block` never is.
+  as a widening (a `!` line) in both directions, whichever `/crew:config` write
+  makes it: `--set`, `--unset`, `--restore` or `--rebuild`. A move to `block`
+  never is. The line is only a warning: `--apply` still writes.
 - **Creating a workspace.** `terraform workspace new` and `workspace select
   -or-create` (also behind `xargs`) follow `terraformApply`, with or without
   `environments`. `tiered` in both layers asks, and is refused when nobody is
-  attending unless a live approval marker exists. `tiered` in one layer only,
-  or a mix inside either file, is denied. Otherwise nothing changes.
+  attending unless a live approval marker exists. In Bash, when `environments`
+  is in use (a `nonProd` or `preProduction` entry, `prodUnattended` in both
+  files, or a block crew cannot read), `xargs terraform workspace select
+  -or-create` makes two checks, and it needs both markers. `tiered` in one layer only, or a mix inside either file, is denied.
+  Otherwise nothing changes.
 - **Workflow dispatches.** When a mix is what makes `deployWorkflow` `block`,
   every dispatch is denied, including workflows you never mapped. When one
   layer has a mix in its own file and the other layer is `block`, unset or
   unreadable, the other layer blocks anyway, so an unmapped dispatch is still
   not judged.
 - **Migrating.** If one file mixes the two for `deployWorkflow`,
-  `/crew:migrate` changes nothing and makes no backup. Choose one value, remove
-  the other by hand, and run it again. For `terraformApply`, migration saves
-  the `block` the mix already gave.
+  `/crew:migrate` changes nothing and makes no backup. Edit that file by hand,
+  then run it again. Keep any `guards.profile`, whichever value you choose:
+  removing it can turn other guards off, `cloudGuard` included. For
+  `terraformApply`, migration saves the `block` the mix already gave. For
+  `deployWorkflow`:
+    - To keep the profile's value, delete only `guards.deployWorkflow`.
+    - To keep the override's value, delete only `guards.deployWorkflow`.
+    - To keep the old key's value when it conflicts with the profile, add
+      `guards.overrides.deployWorkflow` with that value, then delete
+      `guards.deployWorkflow`.
+    - To keep the old key's value when it conflicts with an override, change
+      `guards.overrides.deployWorkflow` to that value, then delete
+      `guards.deployWorkflow`.
 
 - **Which target.** A dispatch's target is `workflow:<file>` as the line names
   it (`deploy.yml`, and the same file spelled with its `.github/workflows/`

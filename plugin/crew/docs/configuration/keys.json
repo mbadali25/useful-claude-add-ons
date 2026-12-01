@@ -4,7 +4,7 @@
   "layers": {
     "repo": "only `.crew/config.json` may set it; the global file's value is pruned on read and refused on write.",
     "both": "either file may set it; the repo value wins over the machine one.",
-    "both, ratchet": "either file may set it, and the NARROWER of the two wins (`crew_guards.RATCHETED_KEYS`). A repo can tighten what the machine allows, never loosen it.",
+    "both, ratchet": "either file may set it, and the NARROWER of the two wins (`crew_guards.RATCHETED_KEYS`). A repo can tighten what the machine allows, never loosen it. One exception: for `terraformApply` and `deployWorkflow`, `tiered` in one layer and `ask` or `allow` in the other is `block`.",
     "both, widening warned": "either file may set it and the repo wins, but a write that widens it is flagged (`crew_config._RATCHETED`).",
     "both, stricter wins": "a personal key (`crew_guards.PERSONAL_KEYS`): either file may set it, and where both do the STRICTER value wins; a layer that is silent (absent or `null`) imposes nothing, so a machine value is your default for every repo and a repo may only narrow it.",
     "machine-arms": "only the global file can turn it on (exactly `true`); a repo may only veto it with `false` (`crew_config.REPO_VETO_ONLY`).",
