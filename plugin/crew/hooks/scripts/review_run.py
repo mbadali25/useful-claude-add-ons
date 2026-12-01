@@ -2881,9 +2881,11 @@ def prepare(args):  # pylint: disable=too-many-return-statements,too-many-branch
         # Claimed atomically (Codex round 1 of #824): of two overlapping
         # prepares of one folder, the second finds manifest.json and stops.
         try:
-            os.close(os.open(os.path.join(args.scratch, "manifest.json"),
-                             os.O_WRONLY | os.O_CREAT | os.O_EXCL
-                             | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)))
+            # Mode "x" is O_CREAT|O_EXCL, which also refuses an existing
+            # symlink; a write-only create, so not a read class B must route
+            # through read_regular.
+            with open(os.path.join(args.scratch, "manifest.json"), "xb"):
+                pass
         except FileExistsError:
             args.scratch_refused = True
             _err(f"review-run: --scratch {args.scratch_arg} was claimed by another prepare; "
