@@ -124,6 +124,58 @@ spots that remain are listed further down.
   document's body can make a later `git push origin "main"` could-not-tell
   (an over-report).
 
+The owner's decisions of 2026-12-01 on the two BLOCKs those fixes left open.
+The code for them HAS NOT BEEN REVIEWED.
+
+- "Could-not-tell": a command whose NAME may expand is never clear,
+  whatever follows it (`command-name-unseen`, no operation; the raw pass
+  only, the plain pass's words are literals): the name's last path
+  component holds `$`, a backtick or `%`, or a glob character, or is a
+  PowerShell splat or stripped expanding syntax (`$CMD`, `"$@"`,
+  `"$PYTHON" -m pytest`, `$(which python) x.py`, `gi? status`, `& $tool`,
+  `exec "$@"`, `env $CMD`). A delete reading of the same rank keeps its
+  own rule and operation (`$TOOL branch -D x` is still `git-repo-unseen`).
+  What this fix adds to the decision's wording, each the fix agent's
+  reading and not an owner choice:
+  - in bash a bare word whose directory expands is such a name too
+    (`$VENV/bin/python`: bash may split it); as one whole quoted token
+    with a spelled last component it is not (`"$VENV/bin/python"`).
+    PowerShell splits no variable, so there the last component decides;
+  - a bash command substitution or process substitution whose command
+    name may expand counts wherever it stands (`x=$($CMD)`, `echo $("$@")`,
+    `diff <($CMD) y`, `> "$($CMD)"`); `$((` is arithmetic;
+  - the words inside an assignment's command substitution are that
+    command's arguments, not a command name (`x=$(dirname "$0")` is
+    clear); a word after it that may expand may be a command's name
+    (`A=$(echo hi) $CMD`; a later assignment and its own substitution are
+    stepped over, at most `NAME_WALK` of them), and where the assignment's
+    quoting is unclear every word after it that may expand counts
+    (`x='$(a' $CMD`). The substitution ends at the first word, redirection
+    operator or target that holds a `)` or a backtick;
+  - with no head before a quoted `#`, or only an assignment's
+    substitution before it, a hidden word that may expand is a name crew
+    cannot read (`env "A=x #1" $TOOL status`);
+  - in PowerShell a variable being assigned to is no command name (`$out
+    = git status`, `$n += 1`), and `.` runs the command the next word
+    names (`. $tool x`).
+  Over-reports this brings (pinned by `d1_over` in the test): a PowerShell
+  statement that starts with a variable and is no assignment (`if
+  ($LASTEXITCODE -ne 0) { ... }`, `$x.Method()`), a bash array literal
+  (`arr=("$a" "$b")`), a command after an assignment's substitution whose
+  argument expands (`x=$(a b) echo $y`).
+- "Flag only name/..": a `..` that follows a named path segment is
+  resolved by spelling only, and the name may be a symlink, so a place
+  that holds one never reads as own: an own branch delete there is
+  `branch-own-outside`, a worktree path equal to an own worktree through
+  it is `worktree-owner-unseen` (`git -C /w/link/../r34 ...`, `git -C
+  sub/.. ...`, `git worktree remove /w/link/../r34`). It is read in each
+  `-C` value and the worktree path, across them in order (`-C sub -C ..`,
+  `-C ../r35` then `worktree remove ../r34`), and in the caller's `cwd`
+  (which is to be a real path). A leading `..` climbs from a directory
+  crew was given and is read as before (`git -C ../r35 ...`, `git
+  worktree remove ../r34`). No hit is weakened: another's branch, and a
+  path that by spelling is not an own worktree, stay hits.
+
 "Others" is read from the caller's context, `{cwd, own_branches,
 own_worktrees}`; the module probes nothing. A target not in `own_branches`
 is a hit wherever the command runs; an own name is clear only when the
@@ -243,8 +295,14 @@ clear unless something else in its segment sets the doubt described above):
   ...; }`), a `case` branch, a PowerShell `try` or script block
   (`ForEach-Object { git ... }`);
 - behind a name the text does not spell: a shell alias or function named
-  like another command, a variable holding a whole command (`$CMD` alone,
-  `"$@"`), a command whose name is `git.cmd` or `git.bat`;
+  like another command, a command whose name is `git.cmd` or `git.bat`;
+- behind a command name that may expand where the rule above does not
+  look (a variable that STILL READS CLEAR): after a wrapper (`nohup "$@"`,
+  `xargs $CMD`, `eval "$CMD"`; R-34d), inside a compound statement
+  that does not start its segment (`case x in a) $CMD;; esac`, `f() {
+  "$@"; }`), and after an assignment's substitution that holds a
+  separator (`x=$(a; b) $CMD`: the raw pass cuts inside it). In bash
+  `. $FILE` and `source $FILE` run a script (below);
 - through an alias or external subcommand the text does not define: a
   config-file alias (`git nuke x`), one reached by `HOME=`, `XDG_CONFIG_HOME=`,
   `PATH=` or `GIT_EXEC_PATH=` before git, a `git-<name>` program;
@@ -254,21 +312,16 @@ clear unless something else in its segment sets the doubt described above):
   inside double quotes, which is read with the outer quote's marks (an
   over-report, never a clear of a delete).
 
-Apart from that list, and OPEN: `..` is resolved by spelling, so `git -C
-/w/link/../r34 ...` with `link` a symlink reads clear against an own
-`/w/r34` although the directory differs. That is an unclear path that
-reads clear, which the owner's rule covers; it was left because making
-every `..` could-not-tell would do the same to `git -C ../r35 ...` and
-`git worktree remove ../r34`, and waits for an owner decision.
+Apart from that list: paths are compared by spelling, so a symlink with
+no `..` after it still reads as its spelling says (`git -C /w/r34/link
+...` is inside an own `/w/r34` whatever `link` leads to), and the own
+lists are the caller's, taken as real paths. The owner's "Flag only
+name/.." covers the `..` after a name, not these.
 
-Each of these is pinned clear by `R5_BLIND` in the test. One of them is a
-variable that reads clear: a command that is only a variable (`$CMD`,
-`"$@"`) holds nothing that could be read as a delete, so it stays clear,
-while `$CMD $ARG` and `$GIT branch -D x` do not. Whether that stands under
-the owner's rule (unclear variables are never clear) is an open owner
-decision. Any other unclear quote, escape, alias set in the text,
-variable, splat, expansion or path that reads clear is a defect, not a
-blind spot; review 5 could not rule out more of them, and neither can this.
+Each of these is pinned clear by `R5_BLIND` in the test. Any other
+unclear quote, escape, alias set in the text, variable, splat, expansion
+or path that reads clear is a defect, not a blind spot; review 5 could
+not rule out more of them, and neither can this.
 
 Exit codes: 0 for every judgement (report-only) and for `shapes`, 2 for a
 usage error.
@@ -304,6 +357,7 @@ RULE_OPERATION = {
     "worktree-remove-other": WORKTREE, "worktree-owner-unseen": WORKTREE,
     "worktree-target-unseen": WORKTREE,
     "git-sub-unseen": None,
+    "command-name-unseen": None,
 }
 
 # --- the terraform table ---------------------------------------------------------------------
@@ -363,8 +417,8 @@ _TF_SHAPES = (
 SHAPES = tuple(row + (TF_STATE,) for row in _TF_SHAPES) + (
     ("git branch -d/-D/--delete, push --delete/-d or :ref, update-ref -d refs/heads/x: "
      "a target not in own_branches", "branch-delete-other", HIT, BRANCH),
-    ("the same, an own branch outside every own worktree", "branch-own-outside",
-     COULD_NOT_TELL, BRANCH),
+    ("the same, an own branch outside every own worktree, or placed by a path with no root "
+     "or with a .. after a named segment", "branch-own-outside", COULD_NOT_TELL, BRANCH),
     ("the same, no own_branches in the context", "branch-owner-unseen", COULD_NOT_TELL, BRANCH),
     ("the same, a target holding $ ` % * ? [ or none, an option left holding a quote, or a "
      "word the raw pass may have misread; or no delete read beside a raw word holding $ ` %",
@@ -372,7 +426,8 @@ SHAPES = tuple(row + (TF_STATE,) for row in _TF_SHAPES) + (
     ("git push --prune or --mirror", "push-prune", COULD_NOT_TELL, BRANCH),
     ("git worktree remove, a path that is not an own worktree", "worktree-remove-other", HIT,
      WORKTREE),
-    ("the same, no cwd or no own_worktrees in the context", "worktree-owner-unseen",
+    ("the same, no cwd or no own_worktrees in the context, or an own worktree named by a "
+     "path with no root or with a .. after a named segment", "worktree-owner-unseen",
      COULD_NOT_TELL, WORKTREE),
     ("the same, a path holding $ ` % * ? [, a leading ~, or none, a subcommand holding "
      "$ ` % * ? [, a subcommand or option left holding a quote, or a word the raw pass may "
@@ -387,6 +442,8 @@ SHAPES = tuple(row + (TF_STATE,) for row in _TF_SHAPES) + (
     ("git worktree past the word window, no hit", "git-window-exceeded", COULD_NOT_TELL,
      WORKTREE),
     ("git with a subcommand crew cannot read", "git-sub-unseen", COULD_NOT_TELL, None),
+    ("a command whose name may expand (the raw pass): a variable, a substitution, a glob, "
+     "a splat", "command-name-unseen", COULD_NOT_TELL, None),
 )
 
 # --- the head --------------------------------------------------------------------------------
@@ -669,11 +726,38 @@ def _inner_step(token, spans, inner, quoted):
     return None
 
 
+def _opens_substitution(token, powershell):
+    """Whether `token` is an assignment whose value opens a command
+    substitution it does not close (`x=$(dirname`, `x="$(cat`, in bash a
+    backtick): the words after it, up to the first that holds a `)` or a
+    backtick, are that substitution's, not a command of the segment."""
+    if _ASSIGN_RE.match(token) is None:
+        return False
+    if "$(" in token and token.count("(") > token.count(")"):
+        return True
+    return not powershell and token.count("`") % 2 == 1
+
+
+def _plain_quoting(token, spans, escape):
+    """Whether `_opens_substitution` can be trusted for `token`: no quote
+    is open before it and it holds no single quote or escape (`x='$('`
+    opens nothing; `x=$(a\\ b` may close where crew does not see)."""
+    return not any(spans) and "'" not in token and escape not in token
+
+
 def _lift(piece, escape="\\", carried=(None, None), unclear=False):
     """One raw segment: ({words, targets, dangling, quoted, solid, loose,
-    substs, hidden, hidden_quoted, opened, cut, open_end} or None when
-    empty, the quote readings left open, whether a comment ended it,
-    whether it ends in a live escape with nothing after it).
+    substs, hidden, hidden_quoted, inside, nested, opened, cut, open_end}
+    or None when empty, the quote readings left open, whether a comment
+    ended it, whether it ends in a live escape with nothing after it).
+
+    `inside` holds (first, last) word indexes of each run of words that
+    stand inside an assignment's command substitution
+    (`_opens_substitution`), an empty run (`last` before `first`) where
+    the quoting does not let crew tell which words those are
+    (`_plain_quoting`); `nested` is whether a process substitution's
+    command name may expand (`<($CMD x)`). Both serve the reading of a
+    command name that may expand (`_name_unseen`, `_nested_reading`).
 
     `unclear` is whether the text holds quoting this reader cannot follow
     (`_unclear`): a `#` is then never trusted as a comment. `loose` holds
@@ -712,6 +796,7 @@ def _lift(piece, escape="\\", carried=(None, None), unclear=False):
     # after it is escaped; `forced`: a `#` was hidden by that or by `unclear`.
     escaped, forced, powershell = False, False, escape == "`"
     substituted = False  # a redirection target held a command (a substitution)
+    inside, nested, sub_from = [], False, None  # (`_opens_substitution`)
     inner = None  # a command substitution inside double quotes (`_inner_step`)
     while index < len(tokens):
         token = tokens[index]
@@ -742,6 +827,16 @@ def _lift(piece, escape="\\", carried=(None, None), unclear=False):
                 # `git branch ( Get-Flags ) x`: a bracket standing alone after
                 # the command's first word opens an expression (review 5, B7).
                 loose.append(len(out))
+            if sub_from is None:
+                if _opens_substitution(token, powershell):
+                    sub_from = len(out)
+                    if not _plain_quoting(token, spans, escape):
+                        inside.append((sub_from, sub_from - 1))
+                        sub_from = None
+            elif ")" in token or "`" in token:
+                if len(out) > sub_from:
+                    inside.append((sub_from, len(out) - 1))
+                sub_from = None
             escaped = _escapes_next(token, spans[1], escape)
             spans = _spans(token, spans, escape)
             fresh = fresh or not any(spans)
@@ -758,12 +853,21 @@ def _lift(piece, escape="\\", carried=(None, None), unclear=False):
         # holds a command substitution (`< $(cmd ...)`, `> "$(cmd ...)"`)
         # holds a command too (review 5, B5).
         subst = index < len(tokens) and tokens[index].startswith("(")
+        first = index
         target, index = _target(tokens, gaps, index, escape)
+        if sub_from is not None and any(")" in taken or "`" in taken
+                                        for taken in tokens[first - 1:index]):
+            # the substitution may close in the operator or its target (`x=$(cat <f) ...`).
+            if len(out) > sub_from:
+                inside.append((sub_from, len(out) - 1))
+            sub_from = None
         if target is None:
             dangling.append(operator)
         else:
             targets.append((operator, target))
             inner = "$(" in target or (not powershell and "`" in target)
+            if subst and target.strip(_STRIP)[:1] in ("$", "`"):
+                nested = True
             if subst or inner:
                 substituted = True
                 if _may_be_git(target) or _unseen(target):
@@ -771,6 +875,8 @@ def _lift(piece, escape="\\", carried=(None, None), unclear=False):
             if inner:
                 hidden.extend(word.strip(_STRIP) for word in target.split()
                               if word.strip(_STRIP))
+    if sub_from is not None and len(out) > sub_from:
+        inside.append((sub_from, len(out) - 1))  # closed in a later piece, if at all
     if hashed:
         # The text after a hidden `#` still opens and closes quotes, from the
         # `#` token itself on (review 5, B1: `"x #1"` closes its quote there).
@@ -794,7 +900,7 @@ def _lift(piece, escape="\\", carried=(None, None), unclear=False):
         return None, spans, comment, escaped
     return {"words": out, "targets": targets, "dangling": dangling, "quoted": quoted,
             "solid": solid, "loose": loose, "substs": substs, "hidden": hidden,
-            "hidden_quoted": hidden_quoted,
+            "hidden_quoted": hidden_quoted, "inside": inside, "nested": nested,
             "opened": substituted or (holds_quote and any(carried)),
             "cut": forced or (holds_quote and (hashed or any(spans))),
             "open_end": any(spans)}, spans, comment, escaped
@@ -1396,15 +1502,19 @@ def _git_state(info, head):
 # only there can a word hold an expansion (the plain pass's are literals).
 # `opened`, `cut` and `solid` are the raw segment's too (`_lift`); `splat` is
 # whether the shell is PowerShell, where `@name` expands to any words.
-# `loose` and `substs` are the raw segment's as well (`_lift`, review 5).
+# `loose` and `substs` are the raw segment's as well (`_lift`, review 5), and
+# `inside` (the owner's decision of 2026-12-01 on a command name that may expand).
 _Context = collections.namedtuple(
     "_Context", ("cwd", "own_branches", "own_worktrees", "quoted", "owned", "raw", "opened",
-                 "cut", "solid", "splat", "loose", "substs"),
-    defaults=((), None, False, False, False, (), False, (), ()))
+                 "cut", "solid", "splat", "loose", "substs", "inside"),
+    defaults=((), None, False, False, False, (), False, (), (), ()))
 NO_CONTEXT = _Context(None, None, None)
 # Review 5, F4: how many words that may be git's head are judged in doubt
 # from one place; past it the answer is could-not-tell.
 DOUBT_HEADS = 64
+# How many later assignments and their substitutions are stepped over, from
+# one head, in looking for a command name that may expand (`_unseen_name_at`).
+NAME_WALK = 64
 # C6: every path function is called through this one attribute, so the test
 # can run each path row under `ntpath` and under `posixpath`.
 _PATH = os.path
@@ -1495,6 +1605,26 @@ def _walk(node, parts, hit=False):
 _Place = collections.namedtuple("_Place", ("cwd", "dirs"))
 
 
+def _named_then_up(value, named=False):
+    """(found, named): whether a `..` in the path `value` follows a named
+    segment, and whether a named segment has stood by its end; `named` is
+    whether one stood before `value` (an earlier `-C`). The owner's
+    decision of 2026-12-01, "Flag only name/..": the name may be a symlink,
+    and `..` is then the parent of where it leads, not the directory the
+    spelling gives. A leading `..` climbs from a directory crew was given
+    and is read as before. The separators are the path module's."""
+    rest = _PATH.splitdrive(value)[1]
+    if _PATH.altsep:
+        rest = rest.replace(_PATH.altsep, _PATH.sep)
+    for part in rest.split(_PATH.sep):
+        if part == "..":
+            if named:
+                return True, True
+        elif part and part != ".":
+            named = True
+    return False, named
+
+
 class _Owned:  # pylint: disable=too-few-public-methods
     """The own lists indexed once per judgement (fix round 6): each delete
     then looks its target up in time linear in its own words, not in the
@@ -1513,6 +1643,7 @@ class _Owned:  # pylint: disable=too-few-public-methods
                 node = node[0].setdefault(part, [{}, False])
             node[1] = True
         self.cwd, self.split, self.base = cwd, None, None
+        self.cwd_climbs = None  # (`climbs`)
 
     def _walked(self):
         """(anchor, [(node, hit)], climbs) of the cwd: its anchor, the walk
@@ -1578,6 +1709,25 @@ class _Owned:  # pylint: disable=too-few-public-methods
         # Review 5, N1: where paths have drives, `\repo\wt` without one is on
         # whichever drive is current, so only a drive roots it.
         return base[:1] in seps and (bool(drive) or _PATH.sep == "/")
+
+    def climbs(self, place):
+        """Whether `place` holds a `..` after a named segment
+        (`_named_then_up`): in the cwd itself (the caller is to pass a real
+        path; read once), in one `-C` value, or in a later value after a
+        name in an earlier one (`-C sub -C ..`). Such a place is where its
+        spelling says only when no name on the way is a symlink."""
+        if place.cwd is self.cwd or place.cwd == self.cwd:
+            if self.cwd_climbs is None:
+                self.cwd_climbs = _named_then_up(self.cwd)[0]
+            found = self.cwd_climbs
+        else:
+            found = _named_then_up(place.cwd)[0]
+        named = False
+        for value in place.dirs:
+            if found:
+                break
+            found, named = _named_then_up(value, named)
+        return found
 
 
 def _owned(ctx):
@@ -1999,8 +2149,9 @@ def _branch_delete(targets, where, eff, ctx, repo_unseen, refs=True):
     readings = []
     owned = _owned(ctx)
     # Inside by spelling only, unless the place has a root (review 5, F5:
-    # the coordinator's reading of the owner's rule, not an owner choice).
-    own_inside = owned.inside(eff) and owned.rooted(eff)
+    # the coordinator's reading of the owner's rule, not an owner choice)
+    # and no `..` in it follows a name (the owner's "Flag only name/..").
+    own_inside = owned.inside(eff) and owned.rooted(eff) and not owned.climbs(eff)
     for offset, name in named:
         if not name or _quoted_in(ctx.quoted, offset, offset + 1):
             # a target the raw pass may have misread is never a hit: bash
@@ -2041,7 +2192,9 @@ def _worktree_remove(rest, where, eff, ctx, repo_unseen):
     if owned.exact(removed):
         # Equal by spelling only, unless the path has a root (independent
         # review): a relative `repo/wt` is whichever `repo` the cwd is in.
-        if not owned.rooted(removed):
+        # A `..` after a name is by spelling too (the owner's "Flag only
+        # name/.."): `/w/link/../r34` is not `/w/r34` when `link` is a symlink.
+        if not owned.rooted(removed) or owned.climbs(removed):
             return (COULD_NOT_TELL, "worktree-owner-unseen", at)
         return _CLEAR
     return (HIT, "worktree-remove-other", at)
@@ -2304,6 +2457,10 @@ def _state_head(info, start):
     doubt = doubt or info.next_unsure[start] < count
     if doubt:
         readings.append(info.doubted_git(start))
+    # Last, so a delete reading of the same rank keeps its rule and operation.
+    unseen = count if found is None else _unseen_name_at(info, found[0])
+    if unseen < count:
+        readings.append((COULD_NOT_TELL, "command-name-unseen", unseen))
     return _first_worst(readings)
 
 
@@ -2318,6 +2475,87 @@ def _name_expands(info, at):
     globbed = name not in ("[", "[[") and any(mark in name for mark in _GLOB)
     return (_unseen(name) or globbed or _splat(word, ctx.splat)
             or _quoted_in(ctx.loose, at, at + 1))
+
+
+# A PowerShell variable, with a type before it or a member or index after it,
+# and the operators that assign to one.
+_PS_VARIABLE_RE = re.compile(
+    r"(?:\[[\w.\[\]]+\])?\$\{?[A-Za-z_][\w:]*\}?(?:\.\w+|\[[^\[\]]*\])*")
+_PS_ASSIGN = ("=", "+=", "-=", "*=", "/=", "%=", "??=")
+
+
+def _ps_assigned(info, at):
+    """Whether the word at `at` is a PowerShell variable being assigned to
+    (`$out = git status`, `$env:X = 1`, `$n += 1`, `$x=1`): a statement
+    that starts so runs no command named by the variable. What stands
+    after the operator is still looked through (`doubted_git`)."""
+    word = info.words[at]
+    match = _PS_VARIABLE_RE.match(word)
+    if match is None:
+        return False
+    tail = word[match.end():]
+    if tail:
+        return tail.startswith(_PS_ASSIGN)
+    return at + 1 < len(info.words) and info.words[at + 1] in _PS_ASSIGN
+
+
+def _name_unseen(info, at):
+    """Whether the command name at word `at` may expand, so that crew
+    cannot tell which command runs (the owner's decision of 2026-12-01,
+    "Could-not-tell": never clear, whatever follows it; `$CMD`, `"$@"`,
+    `"$PYTHON" -m pytest`, `$(which python) x.py`, `gi? status`, `& $tool`).
+
+    The name is the word's last path component (`_name_expands`). In bash
+    a word whose directory holds `$`, a backtick or `%` names what it
+    spells only as one whole quoted token (`"$VENV/bin/python"`,
+    `ctx.solid`); bare, bash may split it into other words
+    (`$VENV/bin/python`). PowerShell splits no variable, so there the last
+    component decides; a variable being assigned to is no command name
+    (`_ps_assigned`), and a `.` runs the command the next word names, as
+    `&` does (`. $tool x`)."""
+    ctx = info.ctx
+    if ctx.splat and _ps_assigned(info, at):
+        return False
+    if ctx.splat and info.words[at] == "." and at + 1 < len(info.words):
+        return _name_unseen(info, at + 1)
+    if _name_expands(info, at):
+        return True
+    if ctx.splat:
+        return False
+    return _unseen(info.words[at]) and not _quoted_in(ctx.solid, at, at + 1)
+
+
+def _unseen_name_at(info, at):
+    """The index of the word that makes the name of the command whose head
+    was read at `at` one crew cannot read, or `len(words)`: `at` itself
+    when it may expand (`_name_unseen`). A head inside an assignment's
+    command substitution (`x=$(dirname "$0")`: `ctx.inside`) is that
+    substitution's argument, not a command name; the command, if one
+    follows the substitution (`A=$(echo hi) $CMD`), starts somewhere crew
+    cannot place, so the first word after it that may expand counts.
+    Where crew cannot tell which words the substitution holds (an empty
+    run), the first word after the assignment that may expand counts. A
+    later assignment is no command name, and a word inside its
+    substitution is its argument too (`x=$(a b) y=$(c "$d")`); that walk
+    is capped (`NAME_WALK`), past it the word reached counts."""
+    inside, count = info.ctx.inside, len(info.words)
+    run = bisect.bisect_right(inside, (at, count))
+    if not run or (at > inside[run - 1][1] >= inside[run - 1][0]):
+        return at if _name_unseen(info, at) else count
+    first, last = inside[run - 1]
+    where = info.next_unsure[max(last + 1, first)]
+    for _step in range(NAME_WALK):
+        if where >= count:
+            break
+        while run < len(inside) and inside[run][1] < where:
+            run += 1
+        if run < len(inside) and inside[run][0] <= where:
+            where = info.next_unsure[inside[run][1] + 1]
+        elif _ASSIGN_RE.match(info.heads[where]):
+            where = info.next_unsure[where + 1]
+        else:
+            break
+    return where
 
 
 def _as_git(info, head):
@@ -2413,8 +2651,44 @@ def _hidden_reading(segment, ctx):
     `-help` must clear nothing); each word that may be git is judged in
     doubt (`doubted_git`), cut where the piece ends inside a quote."""
     hidden = ctx._replace(quoted=tuple(segment["hidden_quoted"]), opened=True,
-                          cut=segment["open_end"], solid=(), loose=(), substs=())
-    return _StateWords(segment["hidden"], hidden).doubted_git(0)
+                          cut=segment["open_end"], solid=(), loose=(), substs=(),
+                          inside=())
+    reading = _StateWords(segment["hidden"], hidden).doubted_git(0)
+    # With no head before the `#`, or only an assignment's command
+    # substitution before it, the command's name may be among the hidden
+    # words; one that may expand is a name crew cannot read (the owner's
+    # "Could-not-tell": `env "A=x #1" $TOOL status`, `x=$(a "b #c" d) $TOOL`).
+    if (reading[0] == CLEAR and (_head(segment["words"], 0) is None or segment["inside"])
+            and any(_unseen(word) for word in segment["hidden"])):
+        return (COULD_NOT_TELL, "command-name-unseen", None)
+    return reading
+
+
+# `$(` or a backtick right before a word that may expand: a command
+# substitution whose command name is one (`$($CMD`, `$("$@"`).
+_NESTED_NAME_RE = re.compile(r"(?:\$\(|`)[\"']?[$`]")
+
+
+def _nested_reading(segment):
+    """A bash segment holding a command substitution or a process
+    substitution whose command name may expand (the owner's decision of
+    2026-12-01, "Could-not-tell": `x=$($CMD)`, `echo $( "$@" )`, a
+    backtick before `$CMD`, `diff <($CMD) y`, `> "$($CMD)"`): the name
+    crew cannot read is a command's there too, wherever the substitution
+    stands. `$((` opens arithmetic, and a redirection into `$OUT` names a
+    file. Not read for PowerShell, where `$($x.Name)` is a value and a
+    backtick an escape; a call inside one needs `&`, which starts a
+    segment of its own."""
+    words = segment["words"]
+    for at, word in enumerate(words):
+        # `$( $CMD )`, `x=$( $CMD )`: the stripped `$(` ends the word before the name.
+        spaced = word[-1:] in ("$", "`") and at + 1 < len(words) and _unseen(words[at + 1])
+        if spaced or _NESTED_NAME_RE.search(word):
+            return (COULD_NOT_TELL, "command-name-unseen", at)
+    if segment["nested"] or any(_NESTED_NAME_RE.search(target)
+                                for _operator, target in segment["targets"]):
+        return (COULD_NOT_TELL, "command-name-unseen", None)
+    return _CLEAR
 
 
 def _raw_pass(text, shell, ctx=NO_CONTEXT, keys=None):
@@ -2430,7 +2704,8 @@ def _raw_pass(text, shell, ctx=NO_CONTEXT, keys=None):
         quoted = ctx._replace(quoted=tuple(segment["quoted"]), raw=True,
                               opened=segment["opened"], cut=segment["cut"],
                               solid=tuple(segment["solid"]), loose=tuple(segment["loose"]),
-                              substs=tuple(segment["substs"]))
+                              substs=tuple(segment["substs"]),
+                              inside=tuple(segment["inside"]))
         readings = [_judge_words(segment["words"], 0, quoted)]
         if segment["hidden"]:
             readings.append(_hidden_reading(segment, quoted))
@@ -2439,6 +2714,8 @@ def _raw_pass(text, shell, ctx=NO_CONTEXT, keys=None):
         held = any(_state_kind(word) for word in segment["words"]) or any(
             _state_path(target) for _op, target in segment["targets"])
         readings += [_write_reading(op, target, held) for op, target in segment["targets"]]
+        if shell == "bash":
+            readings.append(_nested_reading(segment))
         verdict, rule, word = _first_worst(readings)
         if segment["dangling"] and verdict != HIT:
             verdict, rule, word = COULD_NOT_TELL, "redirect-target-unseen", None

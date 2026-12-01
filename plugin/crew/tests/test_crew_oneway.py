@@ -956,7 +956,9 @@ GIT_ALLOW = (
     ("bash", "git worktree remove .", "OWN"),
     ("bash", "git worktree remove /w/r34", "OWN"),
     ("bash", "git -C . worktree remove .", "OWN"),
-    ("bash", "git -C ../r35 worktree remove ../r34", "OWN"),
+    # `git -C ../r35 worktree remove ../r34` stood here: `r35/..` is a `..` after a name,
+    # could-not-tell since the owner's decision of 2026-12-01 (`d2_stack` in `D3_ROWS`).
+    ("bash", "git -C .. worktree remove r34", "OWN"),
     ("bash", "git worktree prune", "OWN"),
     ("bash", "git worktree list", "OWN"),
     ("bash", "git worktree add ../r34b -b x", "OWN"),
@@ -2948,8 +2950,12 @@ def case_cnt_worktree_remove_relative_place(mod):
         rooted = {"cwd": "/repo", "own_branches": [], "own_worktrees": ["/repo/wt"]}
         _each_cnt(mod, ("git worktree remove wt", "git -C sub worktree remove ../wt"),
                   "worktree-owner-unseen", WT, ctx=rel)
-        _each_clear(mod, ("git worktree remove wt", "git -C sub worktree remove ../wt"),
+        _each_clear(mod, ("git worktree remove wt", "git -C .. worktree remove repo/wt"),
                     ctx=rooted)
+        # `sub/..` is a `..` after a name (the owner's decision of 2026-12-01): this row
+        # was clear before it.
+        _each_cnt(mod, ("git -C sub worktree remove ../wt",), "worktree-owner-unseen", WT,
+                  ctx=rooted)
         _each_clear(mod, ("git worktree remove /repo/wt",), ctx=dict(rooted, cwd="repo"))
         assert_hit(mod, "git worktree remove other", WDEL, op=WT, ctx=rooted)
         assert_hit(mod, "git worktree remove other", WDEL, op=WT, ctx=rel)
@@ -3103,8 +3109,6 @@ R5_ROWS = (
     ("b5_process", "bash", "diff <(git branch -D feature-x) /dev/null", "cnt", BR, REPO_UNSEEN),
     ("b5_ps_call", "powershell", "& $git branch -D feature-x", "cnt", BR, REPO_UNSEEN),
     ("b5_ps_assign", "powershell", "$out = git branch -D feature-x", "cnt", BR, REPO_UNSEEN),
-    ("b5_clear", "bash", "$CMD status", "clear", None, None),
-    ("b5_clear", "bash", "$PY script.py", "clear", None, None),
     ("b5_clear", "bash", '"$VENV/bin/python" -m pytest', "clear", None, None),
     ("b5_clear", "bash", "A=$B git push origin main", "clear", None, None),
     ("b5_clear", "bash", "x=$(git rev-parse HEAD)", "clear", None, None),
@@ -3276,7 +3280,11 @@ R5_ROWS = (
 
 # The blind spots the module's docstring lists for branch and worktree deletes (review 5,
 # F7), each PINNED CLEAR under OWN so a ticket that covers one sees its row flip. They are
-# false negatives, not approvals: (shell, command).
+# false negatives, not approvals: (shell, command). The owner's decision of 2026-12-01
+# (BLOCK 1) took two of the 22 out, `$CMD` and `"$@"`, which are could-not-tell now
+# (`d1_name` in `D3_ROWS`), and four went in, each an expanding command name that decision
+# does not reach and that STILL READS CLEAR: after a wrapper (R-34d), in a `case` branch,
+# in a function body, and after an assignment's substitution that holds a separator.
 R5_BLIND = (
     ("bash", "nohup git branch -D feature-x"),
     ("bash", "nice git branch -D feature-x > out"),
@@ -3292,8 +3300,10 @@ R5_BLIND = (
     ("powershell", "try { git branch -D feature-x } catch { }"),
     ("powershell", "1..3 | ForEach-Object { git branch -D feature-x }"),
     ("bash", "alias g=git; g branch -D feature-x"),
-    ("bash", "$CMD"),
-    ("bash", '"$@"'),
+    ("bash", 'nohup "$@"'),
+    ("bash", "case x in a) $CMD;; esac"),
+    ("bash", 'f() { "$@"; }; f'),
+    ("bash", "x=$(a; b) $CMD"),
     ("bash", "git.cmd branch -D feature-x"),
     ("bash", "git nuke feature-x"),
     ("bash", "HOME=/tmp/h git nuke feature-x"),
@@ -3407,6 +3417,237 @@ def case_cnt_many_doubted_heads(mod):
     assert_clear(mod, '"a b" ' + "git status " * mod.DOUBT_HEADS + "> out", ctx=own())
     assert_cnt(mod, '"a b" ' + "git status " * (mod.DOUBT_HEADS + 1) + "> out", SUB_UNSEEN,
                op=None, ctx=own())
+
+
+# --- R-34c, the owner's decisions of 2026-12-01 on the two open BLOCKs -----------------------
+# Written after those decisions; NO REVIEWER HAS READ these rows or the code they cover.
+# Every command here is DATA for the classifier: text, never run. Rows as in `R5_ROWS`.
+#
+# BLOCK 1, "Could-not-tell": a command whose NAME may expand is never clear.
+# BLOCK 2, "Flag only name/..": a `..` after a named path segment (which may be a symlink)
+# is never clear; a leading `..` (`git -C ../r35 ...`) is read as before.
+
+NAME_UNSEEN = "command-name-unseen"
+OWN_OUTSIDE = "branch-own-outside"
+OWNER_UNSEEN = "worktree-owner-unseen"
+
+D3_ROWS = (
+    # BLOCK 1: the name is a variable, a substitution, a glob, a brace expansion.
+    ("d1_name", "bash", "$CMD", "cnt", None, NAME_UNSEEN),
+    ("d1_name", "bash", '"$@"', "cnt", None, NAME_UNSEEN),
+    ("d1_name", "bash", '"$PYTHON" -m pytest', "cnt", None, NAME_UNSEEN),
+    ("d1_name", "bash", "$CMD status", "cnt", None, NAME_UNSEEN),
+    ("d1_name", "bash", "$PY script.py", "cnt", None, NAME_UNSEEN),
+    ("d1_name", "bash", "${CMD[@]}", "cnt", None, NAME_UNSEEN),
+    ("d1_name", "bash", "$(which python) x.py", "cnt", None, NAME_UNSEEN),
+    ("d1_name", "bash", "`which python` x.py", "cnt", None, None),
+    ("d1_name", "bash", "$CMD > out", "cnt", None, NAME_UNSEEN),
+    ("d1_prefix", "bash", 'exec "$@"', "cnt", None, NAME_UNSEEN),
+    ("d1_prefix", "bash", "env $CMD", "cnt", None, NAME_UNSEEN),
+    ("d1_prefix", "bash", "sudo $CMD a", "cnt", None, NAME_UNSEEN),
+    ("d1_prefix", "bash", "time $CMD", "cnt", None, NAME_UNSEEN),
+    ("d1_prefix", "bash", "A=1 $CMD", "cnt", None, NAME_UNSEEN),
+    ("d1_prefix", "bash", "! $CMD", "cnt", None, NAME_UNSEEN),
+    ("d1_prefix", "bash", "if $cond; then echo x; fi", "cnt", None, NAME_UNSEEN),
+    ("d1_chain", "bash", "echo ok && $CMD", "cnt", None, NAME_UNSEEN),
+    ("d1_chain", "bash", "echo ok | $PAGER", "cnt", None, NAME_UNSEEN),
+    ("d1_glob", "bash", "gi? status", "cnt", None, NAME_UNSEEN),
+    ("d1_brace", "bash", "{git,x} status", "cnt", None, NAME_UNSEEN),
+    # the name's directory expands and the word is not one quoted token: bash splits it.
+    ("d1_dir", "bash", "$VENV/bin/python -m pytest", "cnt", None, NAME_UNSEEN),
+    ("d1_dir", "bash", "$HOME/bin/tool x", "cnt", None, NAME_UNSEEN),
+    # the name stands among the words a quoted `#` hid (review 5, B2), no head before it.
+    ("d1_hidden", "bash", 'env "A=x #1" $TOOL status > out', "cnt", None, NAME_UNSEEN),
+    # the name of a command inside a substitution (bash).
+    ("d1_nested", "bash", "x=$($CMD)", "cnt", None, NAME_UNSEEN),
+    ("d1_nested", "bash", 'echo $("$@")', "cnt", None, NAME_UNSEEN),
+    ("d1_nested", "bash", "echo $($TOOL branch -D feature-x)", "cnt", None, NAME_UNSEEN),
+    ("d1_nested", "bash", "echo `$CMD`", "cnt", None, NAME_UNSEEN),
+    ("d1_nested", "bash", 'echo "$($CMD)"', "cnt", None, NAME_UNSEEN),
+    ("d1_nested", "bash", "terraform plan -out=$($CMD)", "cnt", None, NAME_UNSEEN),
+    ("d1_nested", "bash", "diff <($CMD) /dev/null", "cnt", None, None),
+    ("d1_nested_spaced", "bash", "echo $( $CMD )", "cnt", None, NAME_UNSEEN),
+    ("d1_nested_spaced", "bash", "x=$( $CMD )", "cnt", None, NAME_UNSEEN),
+    ("d1_nested_target", "bash", "cat <($CMD)", "cnt", None, NAME_UNSEEN),
+    ("d1_nested_target_inner", "bash", 'cat > "$($CMD)"', "cnt", None, NAME_UNSEEN),
+    ("d1_nested_clear", "bash", "echo $(($x + 1))", "clear", None, None),
+    ("d1_nested_clear", "bash", 'echo "$(date)" > $OUT', "clear", None, None),
+    ("d1_nested_clear", "bash", "echo $ x", "clear", None, None),
+    # an assignment whose value is a command substitution: its words are that command's
+    # arguments, not a command name; a command after it is looked for.
+    ("d1_assign_clear", "bash", 'x=$(dirname "$0")', "clear", None, None),
+    ("d1_assign_clear", "bash", 'x="$(dirname "$0")"', "clear", None, None),
+    ("d1_assign_clear", "bash", 'x=`dirname "$0"`', "clear", None, None),
+    ("d1_assign_clear", "bash", 'x=$(echo "$y" | tr a b)', "clear", None, None),
+    ("d1_assign_clear", "bash", 'if x=$(cmd "$y"); then echo; fi', "clear", None, None),
+    ("d1_assign_clear", "bash", 'x=$(cmd "$a" > /dev/null)', "clear", None, None),
+    ("d1_assign_later", "bash", 'x=$(a b) y=$(c "$d")', "clear", None, None),
+    ("d1_assign_after", "bash", "x=$(a b) y=$(c d) $CMD", "cnt", None, NAME_UNSEEN),
+    # the substitution closes in a redirection's target, or behind a quoted `#`.
+    ("d1_assign_redirect", "bash", "x=$(cat <file) $CMD", "cnt", None, NAME_UNSEEN),
+    ("d1_assign_redirect", "bash", "x=$(cmd >/dev/null) $CMD", "cnt", None, NAME_UNSEEN),
+    ("d1_assign_redirect", "bash", 'x=$(cat <<< "a b") $CMD', "cnt", None, NAME_UNSEEN),
+    ("d1_assign_hidden", "bash", 'x=$(cmd "a #b" c) $CMD', "cnt", None, NAME_UNSEEN),
+    ("d1_assign_after", "bash", "A=$(echo hi) $CMD", "cnt", None, NAME_UNSEEN),
+    ("d1_assign_after", "bash", "A=$(echo hi) B=1 $CMD", "cnt", None, NAME_UNSEEN),
+    ("d1_assign_after", "bash", "x=$(foo | $FILTER)", "cnt", None, NAME_UNSEEN),
+    ("d1_assign_closed", "bash", "x=$(date) $CMD", "cnt", None, NAME_UNSEEN),
+    ("d1_assign_closed", "bash", "x=$((1+2)) $CMD", "cnt", None, NAME_UNSEEN),
+    ("d1_assign_unclear", "bash", "x='$(' $CMD", "cnt", None, NAME_UNSEEN),
+    ("d1_assign_quoted", "bash", "x='$(a' $CMD", "cnt", None, NAME_UNSEEN),
+    ("d1_assign_unclear", "bash", "x=$(a\\ b $c) $CMD", "cnt", None, NAME_UNSEEN),
+    ("d1_assign_unclear", "bash", "x=$(a\\ A=1 b) $CMD", "cnt", None, NAME_UNSEEN),
+    ("d1_nested_ps_clear", "powershell", 'Write-Host "Name: $($x.Name)"', "clear", None, None),
+    ("d1_nested_ps_clear", "powershell", 'Write-Host "cost: `$5"', "clear", None, None),
+    # the class fixes-2 moved from could-not-tell to clear, with an expanding name after it.
+    ("d1_after_hash", "bash", 'git commit -m "fix #123" && "$@"', "cnt", None, NAME_UNSEEN),
+    ("d1_after_hash", "bash", 'git commit -m "fix #123" && "$PYTHON" -m pytest', "cnt", None,
+     NAME_UNSEEN),
+    ("d1_ps", "powershell", "$CMD", "cnt", None, NAME_UNSEEN),
+    ("d1_ps", "powershell", "& $cmd", "cnt", None, NAME_UNSEEN),
+    ("d1_ps", "powershell", "& $cmd status", "cnt", None, NAME_UNSEEN),
+    ("d1_ps", "powershell", "& @cmd", "cnt", None, NAME_UNSEEN),
+    ("d1_ps", "powershell", "$x = & $cmd a", "cnt", None, NAME_UNSEEN),
+    ("d1_ps", "powershell", "$x.Invoke()", "cnt", None, NAME_UNSEEN),
+    ("d1_ps_dot", "powershell", ". $tool x", "cnt", None, NAME_UNSEEN),
+    # a delete reading keeps its own rule and operation (the earlier of two equal readings).
+    ("d1_delete_first", "bash", "$TOOL branch -D feature-x", "cnt", BR, REPO_UNSEEN),
+    ("d1_delete_first", "bash", "$GIT branch -D worktree-R-34", "cnt", BR, REPO_UNSEEN),
+    # must-clear: the name is spelled; an expanding argument, assignment or directory inside
+    # one quoted token does not make it expand.
+    ("d1_clear", "bash", '"$VENV/bin/python" -m pytest', "clear", None, None),
+    ("d1_clear", "bash", "~/bin/tool x", "clear", None, None),
+    ("d1_clear", "bash", 'echo "$@"', "clear", None, None),
+    ("d1_clear", "bash", "cd $DIR", "clear", None, None),
+    ("d1_clear", "bash", "x=$y", "clear", None, None),
+    ("d1_clear", "bash", 'echo "x #1" $CMD > out', "clear", None, None),
+    ("d1_clear", "bash", '[ "$x" = y ] && git status', "clear", None, None),
+    ("d1_clear", "bash", 'git commit -m "fix #123" && git push origin "main"', "clear", None,
+     None),
+    ("d1_clear", "bash", 'git commit -m "fix #123" && "git" push origin main', "clear", None,
+     None),
+    # a PowerShell assignment's variable is no command name.
+    ("d1_ps_clear", "powershell", "$out = git status", "clear", None, None),
+    ("d1_ps_clear", "powershell", "$x = 1", "clear", None, None),
+    ("d1_ps_clear", "powershell", "$env:FOO = 'bar'", "clear", None, None),
+    ("d1_ps_clear", "powershell", "$x += 1", "clear", None, None),
+    # PowerShell splits no variable: a spelled last component is the name.
+    ("d1_ps_dir_clear", "powershell", "& $env:TOOLS\\x.exe a", "clear", None, None),
+    ("d1_ps_dir_clear", "powershell", ". $PSScriptRoot\\helpers.ps1", "clear", None, None),
+    ("d1_ps_dot_clear", "bash", ". $FILE", "clear", None, None),
+    ("d1_ps_bash", "bash", "$out = git status", "cnt", None, NAME_UNSEEN),
+    # over-reports the rule brings, pinned so loosening one shows: a PowerShell statement
+    # that starts with a variable and is no assignment; a bash array literal.
+    ("d1_over", "powershell", "if ($LASTEXITCODE -ne 0) { exit 1 }", "cnt", None, NAME_UNSEEN),
+    ("d1_over", "bash", 'arr=("$a" "$b")', "cnt", None, NAME_UNSEEN),
+    ("d1_over", "bash", "x=$(a b) echo $y", "cnt", None, NAME_UNSEEN),
+    # BLOCK 2: `<name>/..` in what the command gives as the place.
+    ("d2_branch", "bash", "git -C /w/link/../r34 branch -D worktree-R-34", "cnt", BR,
+     OWN_OUTSIDE),
+    ("d2_branch", "bash", "git -C sub/.. branch -D worktree-R-34", "cnt", BR, OWN_OUTSIDE),
+    ("d2_branch", "bash", "git -C ./sub/../. branch -D worktree-R-34", "cnt", BR, OWN_OUTSIDE),
+    ("d2_branch", "bash", "git -C /w/link/../r34 push origin :worktree-R-34", "cnt", BR,
+     OWN_OUTSIDE),
+    ("d2_branch", "bash", "git -C /w/link/../r34 update-ref -d refs/heads/worktree-R-34", "cnt",
+     BR, OWN_OUTSIDE),
+    ("d2_branch", "bash", "git -C /w/link/../r34 branch -D worktree-R-34 > out", "cnt", BR,
+     OWN_OUTSIDE),
+    ("d2_stack", "bash", "git -C sub -C .. branch -D worktree-R-34", "cnt", BR, OWN_OUTSIDE),
+    ("d2_stack", "bash", "git -C sub worktree remove ..", "cnt", WT, OWNER_UNSEEN),
+    ("d2_stack", "bash", "git -C /w/r34 worktree remove ../r34", "cnt", WT, OWNER_UNSEEN),
+    # a must-allow row until this decision (`GIT_ALLOW`): `r35/..`.
+    ("d2_stack", "bash", "git -C ../r35 worktree remove ../r34", "cnt", WT, OWNER_UNSEEN),
+    ("d2_worktree", "bash", "git worktree remove /w/link/../r34", "cnt", WT, OWNER_UNSEEN),
+    ("d2_worktree", "bash", "git worktree remove sub/../../r34", "cnt", WT, OWNER_UNSEEN),
+    ("d2_worktree", "bash", "git worktree remove /w/link/../r34 > out", "cnt", WT, OWNER_UNSEEN),
+    # the class fixes-2 moved to clear does not carry a `name/..` place through.
+    ("d2_after_hash", "bash", 'echo "x #1" && git -C "/w/link/../r34" branch -D worktree-R-34',
+     "cnt", BR, OWN_OUTSIDE),
+    # must-clear: a leading `..` is read as before; a name that starts with dots is a name.
+    ("d2_clear", "bash", "git -C ../r34 branch -D worktree-R-34", "clear", None, None),
+    ("d2_clear", "bash", "git -C ../r34/sub branch -D worktree-R-34", "clear", None, None),
+    ("d2_clear", "bash", "git -C ../r34/..sub branch -D worktree-R-34", "clear", None, None),
+    ("d2_clear", "bash", "git -C ./../r34 branch -D worktree-R-34", "clear", None, None),
+    ("d2_clear", "bash", "git worktree remove ../r34", "clear", None, None),
+    ("d2_clear", "bash", "git -C .. worktree remove r34", "clear", None, None),
+    ("d2_clear", "bash", "git -C .. -C r34 branch -D worktree-R-34", "clear", None, None),
+    ("d2_clear", "bash", "git worktree remove /w/r34", "clear", None, None),
+    ("d2_clear", "bash", "git -C /w/link/../r34 status", "clear", None, None),
+    # unchanged: what was could-not-tell or a hit stays so (no hit is weakened).
+    ("d2_same", "bash", "git -C ../r35 branch -D worktree-R-34", "cnt", BR, OWN_OUTSIDE),
+    ("d2_same", "bash", "git -C ../r35 branch -D feature-x", "hit", BR, DEL),
+    ("d2_same", "bash", "git -C /w/link/../r34 branch -D feature-x", "hit", BR, DEL),
+    ("d2_same", "bash", "git worktree remove /w/link/../r35", "hit", WT, WDEL),
+    ("d2_same", "bash", "git worktree remove ../r35", "hit", WT, WDEL),
+)
+
+
+@ON_BOTH
+@pytest.mark.parametrize("row", D3_ROWS, ids=[f"{n}-{row[0]}" for n, row in enumerate(D3_ROWS)])
+def test_owner_decision_row(paths, row):
+    _r5(crew_oneway, row, ctx_of("OWN", paths))
+
+
+def _d3_case(group):
+    def case(mod):
+        for row in D3_ROWS:
+            if row[0] == group:
+                _r5(mod, row, own())
+    case.__name__ = f"case_d3_{group}"
+    return case
+
+
+for _group in sorted({row[0] for row in D3_ROWS}):
+    globals()[f"case_d3_{_group}"] = _d3_case(_group)
+
+
+def case_cnt_many_assignments_after_a_substitution(mod):
+    """After an assignment's substitution the later assignments are stepped over in looking
+    for a command name that may expand; past `NAME_WALK` of them the answer is
+    could-not-tell, so one head never walks the whole line."""
+    def make(n):
+        return "x=$(a b) " + "Y=$Z " * n + "lit"
+    assert_clear(mod, make(mod.NAME_WALK - 1), ctx=own())
+    assert_cnt(mod, make(mod.NAME_WALK + 1), NAME_UNSEEN, op=None, ctx=own())
+
+
+def case_cnt_cwd_with_a_named_segment_then_dotdot(mod):
+    """BLOCK 2 for the caller's cwd: the caller is to pass a real path, so a cwd that
+    holds `<name>/..` is not one, and places nothing as own."""
+    kept, mod._PATH = mod._PATH, posixpath
+    try:
+        ctx = {"cwd": "/w/link/../r34", "own_branches": ["own"], "own_worktrees": ["/w/r34"]}
+        assert_cnt(mod, "git branch -D own", OWN_OUTSIDE, op=BR, ctx=ctx)
+        assert_cnt(mod, "git worktree remove .", OWNER_UNSEEN, op=WT, ctx=ctx)
+        assert_cnt(mod, "git -C /w/r34 worktree remove .", OWNER_UNSEEN, op=WT, ctx=ctx)
+        assert_hit(mod, "git branch -D other", DEL, op=BR, ctx=ctx)
+        real = dict(ctx, cwd="/w/r34")
+        assert_clear(mod, "git branch -D own", ctx=real)
+        assert_clear(mod, "git worktree remove .", ctx=real)
+    finally:
+        mod._PATH = kept
+
+
+def case_cnt_named_segment_then_dotdot_by_separator(mod):
+    """BLOCK 2 follows the path module's separators: a backslash is one where paths have
+    drives, and part of a name elsewhere (the path is then no own worktree at all)."""
+    kept = mod._PATH
+    try:
+        mod._PATH = ntpath
+        ctx = {"cwd": "C:\\w\\r34", "own_branches": ["own"], "own_worktrees": ["C:\\w\\r34"]}
+        assert_cnt(mod, "git -C 'sub\\..' branch -D own", OWN_OUTSIDE, op=BR, ctx=ctx)
+        assert_cnt(mod, "git worktree remove 'C:\\w\\link\\..\\r34'", OWNER_UNSEEN, op=WT,
+                   ctx=ctx)
+        assert_cnt(mod, "git worktree remove C:link/../../r34", OWNER_UNSEEN, op=WT, ctx=ctx)
+        assert_clear(mod, "git -C '..\\r34' branch -D own", ctx=ctx)
+        # a drive is no name: `C:..\..` climbs from the cwd on that drive.
+        assert_clear(mod, "git -C 'C:..\\..' branch -D own", ctx=dict(ctx, cwd="C:\\w\\r34\\a\\b"))
+        mod._PATH = posixpath
+        ctx = {"cwd": "/w/r34", "own_branches": ["own"], "own_worktrees": ["/w/r34"]}
+        assert_clear(mod, "git -C 'sub\\..' branch -D own", ctx=ctx)
+        assert_cnt(mod, "git -C sub/.. branch -D own", OWN_OUTSIDE, op=BR, ctx=ctx)
+    finally:
+        mod._PATH = kept
 
 
 MUTATIONS = (
@@ -3964,13 +4205,14 @@ MUTATIONS = (
     # case green (row R5-F5 uses another case).
     ("C-climb-walk a `..` kept inside the worktree ended before it (with the root test)",
      ('        if part == "..":\n            hit = False\n',
-      "    own_inside = owned.inside(eff) and owned.rooted(eff)\n"),
-     ("", "    own_inside = owned.inside(eff)\n"),
+      "    own_inside = owned.inside(eff) and owned.rooted(eff) and not owned.climbs(eff)\n"),
+     ("", "    own_inside = owned.inside(eff) and not owned.climbs(eff)\n"),
      ("case_cnt_relative_cwd_climbs_out_of_own",)),
     ("C-climb-cwd the cwd's walk reused past its own leading `..` (with the root test)",
      ("(anchor or up - 1 <= depth - climbs)",
-      "    own_inside = owned.inside(eff) and owned.rooted(eff)\n"),
-     ("(anchor or up - 1 <= depth)", "    own_inside = owned.inside(eff)\n"),
+      "    own_inside = owned.inside(eff) and owned.rooted(eff) and not owned.climbs(eff)\n"),
+     ("(anchor or up - 1 <= depth)",
+      "    own_inside = owned.inside(eff) and not owned.climbs(eff)\n"),
      ("case_cnt_relative_cwd_climbs_out_of_own",)),
     ("C-continuation-key a joined finding matched without its segment",
      '                keys.append((verdict, rule, operation, tuple(segment["words"])))\n',
@@ -4095,8 +4337,8 @@ MUTATIONS = (
      '    ctx = ctx._replace(splat=shell == "powershell")\n',
      "    ctx = ctx._replace(splat=True)\n", ("case_allow_at_word_outside_powershell",)),
     ("C-rooted a relative path equal to an own worktree trusted",
-     "        if not owned.rooted(removed):\n"
-     '            return (COULD_NOT_TELL, "worktree-owner-unseen", at)\n', "",
+     "        if not owned.rooted(removed) or owned.climbs(removed):\n",
+     "        if owned.climbs(removed):\n",
      ("case_cnt_worktree_remove_relative_place",)),
     ("C-rooted-none no path read as rooted",
      '        return base[:1] in seps and (bool(drive) or _PATH.sep == "/")\n',
@@ -4292,8 +4534,8 @@ MUTATIONS = (
      "        if len(heads) - low > DOUBT_HEADS:\n", "        if False:\n",
      ("case_cnt_many_doubted_heads",)),
     ("R5-F5 an own branch placed by a relative cwd clear",
-     "    own_inside = owned.inside(eff) and owned.rooted(eff)\n",
-     "    own_inside = owned.inside(eff)\n",
+     "    own_inside = owned.inside(eff) and owned.rooted(eff) and not owned.climbs(eff)\n",
+     "    own_inside = owned.inside(eff) and not owned.climbs(eff)\n",
      ("case_cnt_own_branch_relative_cwd", "case_cnt_windows_path_without_a_drive")),
     ("R5-N1 a Windows path without a drive read as rooted",
      '        return base[:1] in seps and (bool(drive) or _PATH.sep == "/")\n',
@@ -4349,6 +4591,148 @@ MUTATIONS = (
      "    return ((ctx.raw and _unseen(word)) or _splat(word, ctx.splat)\n",
      "    return ((ctx.raw and _unseen(word))\n",
      ("case_r5_f6_splat_delete", "case_r5_f6_splat_global")),
+    # The owner's decisions of 2026-12-01. BLOCK 1: a command name that may expand.
+    ("D3-1-name a command whose name may expand read as clear",
+     "    unseen = count if found is None else _unseen_name_at(info, found[0])\n",
+     "    unseen = count\n",
+     ("case_d3_d1_name", "case_d3_d1_prefix", "case_d3_d1_chain", "case_d3_d1_glob",
+      "case_d3_d1_brace", "case_d3_d1_after_hash", "case_d3_d1_ps", "case_d3_d1_ps_bash",
+      "case_d3_d1_over")),
+    ("D3-1-dir a bare word whose directory expands trusted for its last component",
+     "    return _unseen(info.words[at]) and not _quoted_in(ctx.solid, at, at + 1)\n",
+     "    return False\n", ("case_d3_d1_dir",)),
+    ("D3-1-solid one quoted token with a spelled name read as an expanding name",
+     "    return _unseen(info.words[at]) and not _quoted_in(ctx.solid, at, at + 1)\n",
+     "    return _unseen(info.words[at])\n", ("case_d3_d1_clear",)),
+    ("D3-1-ps-assign a PowerShell variable being assigned to read as a command name",
+     "    if ctx.splat and _ps_assigned(info, at):\n        return False\n", "",
+     ("case_d3_d1_ps_clear",)),
+    ("D3-1-ps-assign-bash a variable before = read as an assignment in bash too",
+     "    if ctx.splat and _ps_assigned(info, at):\n", "    if _ps_assigned(info, at):\n",
+     ("case_d3_d1_ps_bash",)),
+    ("D3-1-ps-assign-op any next word read as a PowerShell assignment",
+     "    return at + 1 < len(info.words) and info.words[at + 1] in _PS_ASSIGN\n",
+     "    return at + 1 < len(info.words)\n", ("case_d3_d1_ps",)),
+    ("D3-1-hidden an expanding name among the words a quoted # hid read as clear",
+     '            and any(_unseen(word) for word in segment["hidden"])):\n',
+     "            and False):\n", ("case_d3_d1_hidden",)),
+    ("D3-1-hidden-head a hidden expanding argument read as the name behind a spelled head",
+     '    if (reading[0] == CLEAR and (_head(segment["words"], 0) is None or segment["inside"])\n',
+     "    if (reading[0] == CLEAR\n", ("case_d3_d1_clear",)),
+    ("D3-1-order the name's reading put before a delete reading of the same rank",
+     '        readings.append((COULD_NOT_TELL, "command-name-unseen", unseen))\n',
+     '        readings.insert(0, (COULD_NOT_TELL, "command-name-unseen", unseen))\n',
+     ("case_d3_d1_delete_first",)),
+    ("D3-1-dir-ps a PowerShell word judged by its directory, as a bash one",
+     "    if ctx.splat:\n        return False\n    return _unseen(info.words[at])",
+     "    return _unseen(info.words[at])", ("case_d3_d1_ps_dir_clear",)),
+    ("D3-1-ps-dot a PowerShell . before an expanding name read as the name",
+     '    if ctx.splat and info.words[at] == "." and at + 1 < len(info.words):\n'
+     "        return _name_unseen(info, at + 1)\n", "", ("case_d3_d1_ps_dot",)),
+    ("D3-1-dot-bash a . read as a call operator in bash too",
+     '    if ctx.splat and info.words[at] == "." and at + 1 < len(info.words):\n',
+     '    if info.words[at] == "." and at + 1 < len(info.words):\n',
+     ("case_d3_d1_ps_dot_clear",)),
+    ("D3-1-nested an expanding command name inside a substitution read as clear",
+     '        if shell == "bash":\n            readings.append(_nested_reading(segment))\n', "",
+     ("case_d3_d1_nested", "case_d3_d1_nested_spaced", "case_d3_d1_nested_target",
+      "case_d3_d1_nested_target_inner")),
+    ("D3-1-nested-ps a PowerShell value or escape read as a nested command name",
+     '        if shell == "bash":\n            readings.append(_nested_reading(segment))\n',
+     "        if True:\n            readings.append(_nested_reading(segment))\n",
+     ("case_d3_d1_nested_ps_clear",)),
+    ("D3-1-nested-spaced a $( standing apart from the name it runs not followed",
+     "        if spaced or _NESTED_NAME_RE.search(word):\n",
+     "        if _NESTED_NAME_RE.search(word):\n", ("case_d3_d1_nested_spaced",)),
+    ("D3-1-nested-spaced-any a $ ending a word before any word read as a substitution",
+     '        spaced = word[-1:] in ("$", "`") and at + 1 < len(words) and _unseen(words[at + 1])\n',
+     '        spaced = word[-1:] in ("$", "`") and at + 1 < len(words)\n',
+     ("case_d3_d1_nested_clear",)),
+    ("D3-1-nested-target a process substitution's expanding name not read",
+     '            if subst and target.strip(_STRIP)[:1] in ("$", "`"):\n'
+     "                nested = True\n", "", ("case_d3_d1_nested_target",)),
+    ("D3-1-nested-target-inner a substitution inside a redirection target not read",
+     '    if segment["nested"] or any(_NESTED_NAME_RE.search(target)\n'
+     '                                for _operator, target in segment["targets"]):\n',
+     '    if segment["nested"]:\n', ("case_d3_d1_nested_target_inner",)),
+    ("D3-1-nested-redirect a redirection into a variable read as a substitution",
+     '            if subst and target.strip(_STRIP)[:1] in ("$", "`"):\n',
+     '            if target.strip(_STRIP)[:1] in ("$", "`"):\n',
+     ("case_d3_d1_nested_clear",)),
+    ("D3-1-inside an argument inside an assignment's substitution read as the command name",
+     "    if not run or (at > inside[run - 1][1] >= inside[run - 1][0]):\n", "    if True:\n",
+     ("case_d3_d1_assign_clear", "case_d3_d1_assign_after")),
+    ("D3-1-inside-after the command after an assignment's substitution not looked for",
+     "    where = info.next_unsure[max(last + 1, first)]\n", "    where = count\n",
+     ("case_d3_d1_assign_after", "case_d3_d1_assign_unclear")),
+    ("D3-1-inside-assign a later assignment read as a command name",
+     "        elif _ASSIGN_RE.match(info.heads[where]):\n"
+     "            where = info.next_unsure[where + 1]\n", "", ("case_d3_d1_assign_later",)),
+    ("D3-1-walk-cap the walk over later assignments not capped",
+     "    for _step in range(NAME_WALK):\n", "    for _step in range(10 ** 6):\n",
+     ("case_cnt_many_assignments_after_a_substitution",)),
+    ("D3-1-inside-unclear a substitution opened in unclear quoting trusted",
+     "                    if not _plain_quoting(token, spans, escape):\n",
+     "                    if False:\n", ("case_d3_d1_assign_quoted",)),
+    ("D3-1-inside-close an assignment's substitution never closed",
+     '            elif ")" in token or "`" in token:\n', "            elif False:\n",
+     ("case_d3_d1_assign_after",)),
+    ("D3-1-inside-redirect a substitution that closes in a redirection target read as open",
+     '        if sub_from is not None and any(")" in taken or "`" in taken\n',
+     '        if False and any(")" in taken or "`" in taken\n', ("case_d3_d1_assign_redirect",)),
+    ("D3-1-inside-hidden a name hidden by a quoted # after an assignment's substitution clear",
+     '    if (reading[0] == CLEAR and (_head(segment["words"], 0) is None or segment["inside"])\n',
+     '    if (reading[0] == CLEAR and (_head(segment["words"], 0) is None)\n',
+     ("case_d3_d1_assign_hidden",)),
+    ("D3-1-inside-later an argument inside a later assignment's substitution read as a name",
+     "        if run < len(inside) and inside[run][0] <= where:\n",
+     "        if False:\n", ("case_d3_d1_assign_later",)),
+    ("D3-1-inside-open-any a substitution the assignment closes itself read as open",
+     '    if "$(" in token and token.count("(") > token.count(")"):\n        return True\n',
+     '    if "$(" in token:\n        return True\n', ("case_d3_d1_assign_closed",)),
+    ("D3-1-nested-arith $(( read as a command substitution",
+     '_NESTED_NAME_RE = re.compile(r"(?:\\$\\(|`)[\\"\']?[$`]")',
+     '_NESTED_NAME_RE = re.compile(r"(?:\\$\\(|`)[\\"\'(]?[$`]")',
+     ("case_d3_d1_nested_clear",)),
+    # BLOCK 2: a `..` after a named path segment.
+    ("D3-2-branch an own branch placed through name/.. clear",
+     "    own_inside = owned.inside(eff) and owned.rooted(eff) and not owned.climbs(eff)\n",
+     "    own_inside = owned.inside(eff) and owned.rooted(eff)\n",
+     ("case_d3_d2_branch", "case_d3_d2_stack", "case_d3_d2_after_hash",
+      "case_cnt_cwd_with_a_named_segment_then_dotdot",
+      "case_cnt_named_segment_then_dotdot_by_separator")),
+    ("D3-2-worktree an own worktree named through name/.. clear",
+     "        if not owned.rooted(removed) or owned.climbs(removed):\n",
+     "        if not owned.rooted(removed):\n",
+     ("case_d3_d2_worktree", "case_d3_d2_stack",
+      "case_cnt_cwd_with_a_named_segment_then_dotdot",
+      "case_cnt_named_segment_then_dotdot_by_separator")),
+    ("D3-2-hit a path through name/.. that is not own by its spelling weakened from a hit",
+     "    if owned.exact(removed):\n",
+     "    if owned.exact(removed) or owned.climbs(removed):\n", ("case_d3_d2_same",)),
+    ("D3-2-leading a leading .. read as one after a name",
+     "            if named:\n                return True, True\n",
+     "            return True, True\n", ("case_d3_d2_clear",)),
+    ("D3-2-dot a . segment read as a name",
+     '        elif part and part != ".":\n', "        elif part:\n", ("case_d3_d2_clear",)),
+    ("D3-2-carry a name in an earlier -C forgotten at the next value",
+     "            found, named = _named_then_up(value, named)\n",
+     "            found, named = _named_then_up(value)\n", ("case_d3_d2_stack",)),
+    ("D3-2-cwd a caller's cwd holding name/.. trusted",
+     "                self.cwd_climbs = _named_then_up(self.cwd)[0]\n",
+     "                self.cwd_climbs = False\n",
+     ("case_cnt_cwd_with_a_named_segment_then_dotdot",)),
+    ("D3-2-altsep only the path module's main separator read",
+     "    if _PATH.altsep:\n        rest = rest.replace(_PATH.altsep, _PATH.sep)\n", "",
+     ("case_cnt_named_segment_then_dotdot_by_separator",)),
+    ("D3-2-drive a drive letter read as a named segment",
+     "    rest = _PATH.splitdrive(value)[1]\n", "    rest = value\n",
+     ("case_cnt_named_segment_then_dotdot_by_separator",)),
+    # NO CONTROL, recorded: `_Owned.climbs` reads the cwd once per judgement (`cwd_climbs`).
+    # A mutant that reads it at every delete stayed green in
+    # `case_long_same_delete_over_long_cwd_is_linear` (run alone, 2026-12-01): splitting the
+    # cwd is too cheap beside the rest of a delete for the growth to pass GROWTH_LIMIT at
+    # these sizes. The cache changes no verdict.
 )
 
 
