@@ -343,7 +343,12 @@ def check_skills():
 # parent's conversation, so no crew agent is granted either bridge tool, and the
 # wave's lane prompt (crew_wave.lane_prompt, rendered from this source file)
 # never names one. KNOWN_TOOLS keeps both: they are real tools, valid elsewhere.
-BRIDGE_TOOLS = ("SendMessage", "ListAgents")
+# The AI-Connect peer tools are the same kind of bridge (crew 1.3.214): they
+# message other sessions, so the same hub rule and the same carve-out apply.
+BRIDGE_TOOLS = ("SendMessage", "ListAgents") + tuple(
+    f"mcp__ai-connect__peer_{name}" for name in (
+        "read", "list", "send", "history", "status", "notify_when_idle",
+        "set_status", "set_state", "context"))
 # L-0797: the one carve-out. The owner's rule is that every peer message goes
 # through ONE relay subagent, so the relay is granted the bridge tools; the hub
 # rule still holds because the main session dispatches it and owns its replies.

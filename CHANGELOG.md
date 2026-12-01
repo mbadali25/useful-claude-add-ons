@@ -159,6 +159,12 @@ read entries under any `## [` heading.
 - crew 1.3.159: re-bump only - interim number on the stop-budget reader branch (PR #788, pushed, never on main); the accepted-value test changed plugin/crew after the number was set, so the branch moved to 1.3.160; the change is recorded under crew 1.3.160
 - crew 1.3.36: re-bump only - interim number on the promote-gate branch before main reached 1.3.40; the change is recorded under crew 1.3.41
 
+### Fixed — crew 1.3.214: `session-relay` can read and send over the AI-Connect bridge
+
+- **Summary.** The `crew:session-relay` agent now holds the AI-Connect peer tools, so it can read inbound peer messages (`peer_read`) and send outbound ones (`peer_send`) between sessions; before, it had only `SendMessage` and `ListAgents` and reported it had no way to read the peer inbox.
+- **What.** `agents/session-relay.md` adds `mcp__ai-connect__peer_read`, `peer_list`, `peer_send`, `peer_history`, `peer_status`, `peer_notify_when_idle` and `peer_set_status` to `tools:` and keeps `SendMessage`, `ListAgents` and the Haiku 5.5 pin. `INBOUND CHECK` means call `peer_read`, condense, never act; because `peer_read` marks messages delivered, the relay must return every message it read under a `READ <n> message(s)` line. Outbound goes through `peer_send` without its `file`/`lines` arguments (a prompt rule; a tool grant cannot narrow arguments). `peer_context` (broadcasts a local file) and `peer_set_state` (owned by the harness hooks) are not granted. `validate-prompts.py` counts the AI-Connect peer tools as bridge tools, so no other crew agent may hold them.
+- **Tests.** `test_session_relay.py` holds the new exact tool set, refuses `peer_context` and `peer_set_state`, and checks the new prompt rules.
+
 ### Fixed — crew 1.3.211: a review round never reads a bundle left in a reused scratch folder (TSS-4123)
 
 - **Summary.** `crew` 1.3.211 refuses a review round whose bundle in `--scratch` no longer matches HEAD or the working tree, with no round spent, and records the live tree on the ledger row so a stale read is visible.

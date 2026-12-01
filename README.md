@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.214**: `session-relay` can read and send over the AI-Connect bridge. The `crew:session-relay` agent now holds the AI-Connect peer tools, so it can read inbound peer messages (`peer_read`) and send outbound ones (`peer_send`) between sessions; before, it had only `SendMessage` and `ListAgents` and reported it had no way to read the peer inbox.
 - **crew 1.3.211**: A review round never reads a bundle left in a reused scratch folder. `crew` 1.3.211 refuses a review round whose bundle in `--scratch` no longer matches HEAD or the working tree, with no round spent, and records the live tree on the ledger row so a stale read is visible.
-- **crew 1.3.206**: Promote-gate no longer refuses variable lines that cannot send a dispatch. `crew` 1.3.206 stops the promote gate refusing ordinary command lines that hold a variable or a substitution as "could not tell whether this deploys", while disguised dispatches stay refused.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
