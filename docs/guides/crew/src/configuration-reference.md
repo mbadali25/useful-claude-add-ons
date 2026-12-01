@@ -22,7 +22,8 @@ exceptions, each named in the Layer column below:
 - A **ratcheted** key (`install.policy`, each guard `guards.profile` and
   `guards.overrides` expand to, `change.requireForProduction`,
   `environments.prodUnattended`) resolves to the narrower of the two values, so
-  a cloned repo cannot widen what your machine allows.
+  a cloned repo cannot widen what your machine allows. One pair has no narrower
+  side: `tiered` in one layer and `ask` or `allow` in the other is `block`.
 - A **machine-armed** key (`resume.auto`, `context.autoClear.enabled`) can be
   turned on only in the machine file. A repo can only switch it off.
 - A **personal** key (the five `autopilot.*` keys) resolves per key to the

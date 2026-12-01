@@ -52,7 +52,7 @@ below: it makes the line one crew could not tell.
 | It recognises | Decided by |
 |---|---|
 | `terraform`/`tofu` `apply`, `destroy` (`-auto-approve`, `-chdir=` included) | `guards.overrides.terraformApply` |
-| `terraform`/`tofu`/`terragrunt` `workspace delete` — a destroy, in every armed state; `workspace new`/`select -or-create` once `environments` is configured | `guards.overrides.terraformApply` |
+| `terraform`/`tofu`/`terragrunt` `workspace delete` — a destroy, in every armed state; `workspace new`/`select -or-create` once `environments` is configured, or while `terraformApply` is `tiered` (or mixes `tiered` with `ask`/`allow` in one file) in either layer | `guards.overrides.terraformApply` |
 | `git push --force`, `-f`, `--force-with-lease`, `+ref` | `guards.overrides.forcePush` |
 | `gh pr merge --admin` | `guards.overrides.adminMerge` |
 | `gh workflow run <wf>` and `gh api -X POST repos/<o>/<r>/actions/workflows/<wf>/dispatches`, when `<wf>` matches an `environments.workflows` key | `guards.overrides.deployWorkflow` |
@@ -194,7 +194,9 @@ read), conflicting values, a second workflow argument, and no workflow named
 judged**, as before; so with `workflows` at `{}` no `gh` line is judged at
 all. Under `tiered` every dispatch is judged: one that matches no key is
 looked up by its bare target `workflow:<file>` in the machine tier map, and
-a target the map does not list is tier `unknown`. `environments.workflows`
+a target the map does not list is tier `unknown`. Every dispatch is also
+judged, and denied, when `block` comes from mixing `tiered` with `ask` or
+`allow`, unless a layer blocks without a mix. `environments.workflows`
 does not engage the terraform layer. A deploy command also declared in
 `.crew/verify.json` still passes through `promote-gate.sh`, whose
 `requireHuman` is independent of `prodUnattended`.

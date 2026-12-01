@@ -248,7 +248,7 @@ or `balanced` (`standard`, with `terraformApply` and `deployWorkflow` at
 The twelve per-guard keys (`guards.cloudGuard` and the rest) are no longer
 written; an old one still counts until `/crew:migrate` rewrites the layer.
 Each layer expands its own profile and overrides, and the narrower layer wins
-per guard.
+per guard, except that `tiered` does not mix with `ask` or `allow` (below).
 - **On by default:** the Stop verify gate (`verifyGate: true`) blocks when a
   verify rule fails.
 
@@ -261,6 +261,37 @@ only when the machine lists its target as `dev` or `qa` and the repo's own
 and anything crew cannot read are asked about, and refused when nobody is
 attending. A terraform apply under `tiered` is never run unattended: crew has
 no cost estimate, so it asks and logs the tier it read.
+
+**`tiered` does not mix with `ask` or `allow`.** Each allows something the
+other refuses, so together they are `block`, in either order. That holds for
+your two layers, and for one file whose profile or override disagrees with its
+old `guards.<guard>` key. The final value of `terraformApply` and
+`deployWorkflow`:
+
+| One value | The other | Final |
+|---|---|---|
+| `block`, absent or unreadable | anything | `block` |
+| `tiered` | `tiered` | `tiered` |
+| `tiered` | `ask` or `allow` | `block` |
+| `ask` | `ask` or `allow` | `ask` |
+| `allow` | `allow` | `allow` |
+
+- **Changing the value.** A move between `tiered` and `ask` or `allow` is shown
+  as a widening in both directions. A move to `block` never is.
+- **Creating a workspace.** `terraform workspace new` and `workspace select
+  -or-create` (also behind `xargs`) follow `terraformApply`, with or without
+  `environments`. `tiered` in both layers asks, and is refused when nobody is
+  attending unless a live approval marker exists. `tiered` in one layer only,
+  or a mix inside either file, is denied. Otherwise nothing changes.
+- **Workflow dispatches.** When a mix is what makes `deployWorkflow` `block`,
+  every dispatch is denied, including workflows you never mapped. When one
+  layer has a mix in its own file and the other layer is `block`, unset or
+  unreadable, the other layer blocks anyway, so an unmapped dispatch is still
+  not judged.
+- **Migrating.** If one file mixes the two for `deployWorkflow`,
+  `/crew:migrate` changes nothing and makes no backup. Choose one value, remove
+  the other by hand, and run it again. For `terraformApply`, migration saves
+  the `block` the mix already gave.
 
 - **Which target.** A dispatch's target is `workflow:<file>` as the line names
   it (`deploy.yml`, and the same file spelled with its `.github/workflows/`
