@@ -29,6 +29,11 @@ Review 5 (the fifth independent review), findings 1 and 2 only: openers glued
 into one word, a large quoted body of data and a long PowerShell static-call
 chain are judged in time too. The rest of a word past `_OPENED_HEAD` characters
 after an opener is not read, and counts as a run.
+
+Review 6 (the sixth), finding 2: openers glued into a few words, all reading the
+same long following word, are judged in time. The openers of one reading read
+`_OPENED_CHARS` characters of words between them; past that an opener is not
+read, and its segment counts as a run.
 """
 import json
 import re
@@ -639,6 +644,72 @@ def test_a_word_too_long_to_read_after_an_opener_counts_as_a_run(tool):
     assert scope_guard._runs_by_segment(unread, tool) == [True]  # pylint: disable=protected-access
     assert refusal(tool, read + " v*.[p]y $X") is None
     assert refusal(tool, unread + " v*.[p]y $X") is not None
+
+
+# Review 6, finding 2: 31 words of 256 glued brackets hold 7,936 openers, and every
+# one of them reads the same 32 following words. One plain word of 150,000
+# characters among those was read once for each: 22.5 s in both shells, and past
+# 120 s for a PowerShell variable word. Now the openers of one reading read 500,000
+# characters of words between them; past that the opener's segment counts as a run,
+# so the wildcard word is refused.
+@pytest.mark.parametrize("tool,word", [
+    pytest.param("Bash", "a" * 150_000, id="bash-plain-word"),
+    pytest.param("PowerShell", "a" * 150_000, id="ps-plain-word"),
+    pytest.param("PowerShell", "$" + "a" * 150_000, id="ps-variable-word"),
+    pytest.param("PowerShell", "$a" + ".b" * 75_000, id="ps-member-chain-word"),
+    pytest.param("Bash", "A=" + "a" * 150_000, id="bash-assignment-word"),
+])
+def test_glued_openers_before_one_long_word_are_judged_well_inside_the_guard_cap(tool, word):
+    command = "echo " + ("(" * 256 + " ") * 31 + word + " v*.[p]y $X"
+
+    reason, elapsed = timed(tool, command)
+
+    assert reason is not None
+    assert elapsed < 3, f"{elapsed:.1f}s for {len(command)} characters"
+
+
+# The same openers with a head each (`(A=(A=`), so no two of them read the same
+# words, and the same shape repeated in ten segments of one line (14.6 s before).
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+@pytest.mark.parametrize("command", [
+    pytest.param("echo " + ("(A=" * 85 + " ") * 31 + "a" * 150_000 + " v*.[p]y $X", id="a-head-each"),
+    pytest.param(" ; ".join(["echo " + ("(" * 256 + " ") * 31 + "a" * 7_000 + " v*.[p]y $X"] * 10),
+                 id="ten-segments"),
+])
+def test_glued_openers_in_other_shapes_are_judged_well_inside_the_guard_cap(tool, command):
+    reason, elapsed = timed(tool, command)
+
+    assert reason is not None
+    assert elapsed < 3, f"{elapsed:.1f}s for {len(command)} characters"
+
+
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+def test_an_opener_past_what_a_reading_may_read_counts_as_a_run(tool):
+    # 500,000 is `_OPENED_CHARS`, written out (32 openers, each reading the one long
+    # word): a test sized by the constant would build what a mutation makes it.
+    read = "echo " + "( " * 32 + "a" * 15_625
+    unread = "echo " + "( " * 32 + "a" * 15_626
+
+    assert scope_guard._runs_by_segment(read, tool) == [False]  # pylint: disable=protected-access
+    assert scope_guard._runs_by_segment(unread, tool) == [True]  # pylint: disable=protected-access
+    # The two words after the long one are read by most of the openers too, so the
+    # allowed command has a shorter long word.
+    assert refusal(tool, "echo " + "( " * 32 + "a" * 15_000 + " v*.[p]y $X") is None
+    assert refusal(tool, unread + " v*.[p]y $X") is not None
+
+
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+def test_what_openers_may_read_is_counted_over_every_segment_of_a_reading(tool):
+    # Each segment's 32 openers read 32 x 8,000 = 256,000 characters: one segment is
+    # inside the 500,000, the second of two is past it, and a segment with no opener
+    # is read as before.
+    segment = "echo " + "( " * 32 + "a" * 8_000
+
+    assert scope_guard._runs_by_segment(segment, tool) == [False]  # pylint: disable=protected-access
+    assert scope_guard._runs_by_segment(  # pylint: disable=protected-access
+        segment + " ; " + segment + " ; echo x", tool) == [False, True, False]
+    assert refusal(tool, segment + " v*.[p]y $X ; " + segment) is None
+    assert refusal(tool, segment + " ; " + segment + " v*.[p]y $X") is not None
 
 
 # Review 5, finding 2: a variable followed by a long run of `::name` and no call was

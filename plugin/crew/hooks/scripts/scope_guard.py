@@ -693,6 +693,12 @@ _OPENED_WORDS = 32
 # openers, and reading the rest of the word once for each took the square of its
 # length. A longer rest is not read: could not tell, so it counts as a run.
 _OPENED_HEAD = 256
+# How many characters of words the openers of one reading read between them
+# (review 6, finding 2): thousands of openers glued into a few words all read the
+# same following words, so one long word among those was read once for each. Past
+# this no opener is read: could not tell, so its segment counts as a run. One
+# count for the whole reading, since a line of many segments spends it in each.
+_OPENED_CHARS = 500_000
 # What one command does: runs a file or a command string, only prints or holds its
 # words (which run when a later segment of the pipeline runs them), or neither.
 _RUNS, _TEXT, _NOTHING = "runs", "text", "nothing"
@@ -708,6 +714,15 @@ def _pairs(raws):
 def _words(text):
     """`_pairs` of `text`'s whitespace words."""
     return _pairs(text.split())
+
+
+def _read_before(words):
+    """For each k up to len(words), the characters a reading of the words before
+    word k takes: a word that strips to nothing is not read."""
+    before = [0]
+    for token, raw in words:
+        before.append(before[-1] + (len(raw) if token else 0))
+    return before
 
 
 _RUNNER_WORDS = {}
@@ -843,13 +858,16 @@ def _opened_command_runs(words, tool, beyond=False, cut=False):
     return _command_kind(words, tool, beyond=beyond, cut=cut) == _RUNS
 
 
-def _segment_kind(segment, openers, tool, called=False):
+def _segment_kind(segment, openers, tool, called, left):
     """`_command_kind` of one segment, or `_RUNS` when a command one of its
     `openers` (offsets into it, from `_openers`) starts may run something.
     Each opened command is read from its first `_OPENED_WORDS` words, with one
     lookup for a runner word past them. An opener inside a word is read with
     the rest of that word as its first word, up to `_OPENED_HEAD` characters;
-    past that the command word cannot be told, and counts as a run."""
+    past that the command word cannot be told, and counts as a run. `left`
+    is a one-item list, the characters of words the openers of this reading
+    may still read (`_OPENED_CHARS` at its start): each opener takes its own
+    off it, and once it is spent the segment of any opener counts as a run."""
     spans = [match.span() for match in re.finditer(r"\S+", segment)]
     # Each word is stripped once, here, however many openers read it.
     words = [(segment[start:end].strip("()\"'`{}"), segment[start:end]) for start, end in spans]
@@ -859,6 +877,7 @@ def _segment_kind(segment, openers, tool, called=False):
         for index in range(len(words) - 1, -1, -1):
             runner_from[index] = runner_from[index + 1] or _is_runner(words[index][0])
         starts = [start for start, _ in spans]
+        read_to = _read_before(words)
         for opener in openers:
             index = bisect.bisect_right(starts, opener)
             # The opener may stand inside a word (`"$(tool`): its tail is the first word.
@@ -867,6 +886,9 @@ def _segment_kind(segment, openers, tool, called=False):
                 return _RUNS
             head = _pairs([segment[opener:end]]) if end > opener else []
             stop = min(index + _OPENED_WORDS, len(words))
+            left[0] -= sum(len(raw) for _, raw in head) + read_to[stop] - read_to[index]
+            if left[0] < 0:
+                return _RUNS
             if _opened_command_runs(head + [pair for pair in words[index:stop] if pair[0]], tool,
                                     runner_from[stop], stop < len(words)):
                 return _RUNS
@@ -907,14 +929,14 @@ def _runs_by_segment(text, tool):
     if tool not in ("Bash", "PowerShell"):
         return [_unknown_shell_runs(segment) for segment in segments]
     openers = _openers(text, tool)
-    kinds, start, taken = [], 0, 0
+    kinds, start, taken, left = [], 0, 0, [_OPENED_CHARS]
     for segment, separator in zip(segments, separators):
         end = start + len(segment)
         mine = []
         while taken < len(openers) and openers[taken] <= end:
             mine.append(openers[taken] - start)
             taken += 1
-        kinds.append(_segment_kind(segment, mine, tool, separator == "&"))
+        kinds.append(_segment_kind(segment, mine, tool, separator == "&", left))
         start = end + 1
     runs = [kind == _RUNS for kind in kinds]
     # Back to front: `downstream` is whether the next segment with words, or one it
