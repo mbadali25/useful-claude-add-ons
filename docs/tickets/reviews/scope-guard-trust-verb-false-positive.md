@@ -148,26 +148,85 @@ The fourth independent review (reading only) gave a **FIX**: six FIX findings an
 | 3 FIX: a runner carried by a wrapper's option was skipped | `_wrapper_carries_command` reads every word in front of the command word: a runner name alone or as an option's value, and a variable or path as the split-string option's value. The value of `-u` is a variable's or user's name and is skipped. | Fixed, not reviewed |
 | 4 FIX: a PowerShell string or variable in first position, and static calls | The string or value is text, so the pipeline rule covers it. `_PS_METHOD_RE` now reads a static call on a type held in a variable, and every such call is a run whatever its name. A static call on a literal type is unchanged; 341d7b196 allowed it too. | Fixed, not reviewed |
 | 5 FIX: `_openers` restarted its quote state at every separator | `_openers` reads the whole reading once, carries quotes across separators and reads Bash's dollar-quoted string with its escape. A quote that never closes is not itself a run (an apostrophe in a comment is ordinary); the quote-deleted reading judges the same text with nothing hidden. | Fixed, not reviewed |
-| 6 FIX: quadratic time on a line of many brackets | Each opened command is read from its first 32 words, with one lookup for a runner word past them; a command word past them counts as a run. `trust_refusal` judges each distinct reading once. A timed test holds it. | Fixed, not reviewed |
+| 6 FIX: quadratic time on a line of many brackets | Each opened command is read from its first 32 words, with one lookup for a runner word past them; a command word past them counts as a run. `trust_refusal` judges each distinct reading once. A timed test holds it. | Half fixed (corrected in fix round 5): only for brackets that stand apart, one word each; see fix round 5 |
 | NITs | A dot glued to its operand counts as a run in both shells. The uncovered branches have mutations. The Bash branch in `_opened_command_runs` was removed: the general rule already gave the same answer, so no mutation could fail on it. CHANGELOG wording corrected. The handoff test prints the exit code and stderr on failure. | Done, not reviewed |
 
 `_segment_runs` and `_command_runs` no longer exist; `_runs_by_segment`, `_segment_kind` and `_command_kind` do their work.
 
 **Compared with the earlier guards.** All 174 command cases in the shapes file were judged in-process by main (`7725446a0`), `341d7b196`, fix round 3 (`8d2af7e26`) and this round.
 - Refused at `341d7b196` and allowed now: nine cases, all must-allow, none of which runs the wildcard word (assigned strings, a text-building method, a runner word inside a text command, a variable name after `-u`, and a string in front of a separate command).
-- Refused on main and allowed now: the two PowerShell property shapes the owner kept, nothing else.
+- Refused on main and allowed now: the two PowerShell property shapes the owner kept, and the commands of the owner-approved narrow file-read and copy rule (a listed read or copy command naming a file that is neither Python nor the store). Corrected in fix round 5: this line first said "the two property shapes, nothing else", because the 174 cases left out the test lists that hold the file commands. Review 5 counted 20 such cases among the file's 196 literal cases; fix round 5 re-ran the comparison (below).
 - Of the 32 must-block cases this round added, 12 were refused at `341d7b196` and allowed by fix round 3 (the regression), 13 were allowed by both, and 7 are controls that fix round 3 refused too. Main allows all 32.
 
 **What this costs.** Reading the text with its quotes deleted exposes quoted text. A runner word inside brackets in quoted text, or in a string PowerShell assigns, is read as a run again, as `341d7b196` read it; a substitution inside single quotes is read as a run, which `341d7b196` did not do. A word that begins with `python` counts as a runner name wherever a runner is looked for, so a variable named that way after an option other than `-u` is read as one. None of these refuses anything unless the same segment also holds a wildcard word that may name a Python file, directly before a variable.
 
-**What is left** (each allowed by main, `341d7b196`, fix round 3 and this round; measured in-process). The run answer reads text against a list of runner names. A command that runs its arguments or its input and is not on that list is not recognised: the builtin that evaluates a string, a wrapper that is not on the wrapper list in front of a variable command word, a command that is not a text command piped to a shell, and a static call on a literal type. Main's `.p` check does not depend on the run answer and still applies to all of them.
+**What is left** (each allowed by main, `341d7b196`, fix round 3 and this round; measured in-process). The run answer reads text against a list of runner names. A command that runs its arguments or its input and is not on that list is not recognised: the builtin that evaluates a string, a wrapper that is not on the wrapper list in front of a variable command word, a command that is not a text command piped to a shell, and a static call on a literal type. Main's `.p` check does not depend on the run answer and still applies to all of them. Corrected in fix round 5: this list is not complete. Review 5 found more shapes, two of them refused at `341d7b196`; the full list is under fix round 5, "What is left".
 
 **Mutations.** Twenty-nine were added and seven of fix round 3's were re-anchored onto the new functions. The inventory went from 3622 to 3651.
 
 **Runs (fix commit `f463eac1c`, Windows, Python 3.14).**
 - Before the fix, `test_scope_guard_trust_shapes.py` without the timed cases gave 35 failed and 202 passed. The Bash timed cases gave 4 failed and 1 passed: 14.0, 16.6 and 16.0 seconds for a 12,015-character line, and 138.9 seconds for a 36,015-character one.
-- After the fix: that file gave 249 passed, the ten timed cases between 0.07 and 0.35 seconds each. A 160,000-character line of brackets took 4.3 seconds, and the time grew in step with the length.
+- After the fix: that file gave 249 passed, the ten timed cases between 0.07 and 0.35 seconds each. A 160,000-character line of brackets took 4.3 seconds, and the time grew in step with the length. Corrected in fix round 5: that held only for brackets separated by spaces, the one form the timed test used. Brackets inside one long word still took the square of the word's length (review 5, finding 1).
 - All eight `test_scope_guard*` guard files together, two workers: 1951 passed, 3 skipped, 0 failed. The intermittent handoff failure of fix round 3 did not recur, so its cause is still not established.
 - Sabotage: every scope-guard row of `sabotage_trust.py` (85), through the committed `sabotage.py` functions, in a disposable clone of `f463eac1c`: 85 of 85 went red, and the clone was clean afterwards.
 
 **Not run:** the exact lane harness, the full `sabotage.py`, Python 3.8, live shell behaviour, CI, and another independent review. No hook-driven case was added to `test_scope_guard_trust.py` for this round; the new cases are in-process. The PR is not ready to merge.
+
+## Fix round 5 (2026-12-01, not reviewed)
+
+The fifth independent review (reading, and in-process runs of four guards) gave a **FIX**. It found nothing wider than main apart from the exemptions the owner approved, and that a guard past its time limit fails closed. It found two things slower than main, three more run shapes that are allowed, and three wrong statements in this record and the CHANGELOG.
+
+**Owner's decision, 2026-12-01.** This PR fixes findings 1 and 2 and corrects the documents. Findings 3 to 5 and the review's notes are not fixed here: each has main's verdict, and they go to a follow-up ticket (below). Ways past the guard are described here in general terms only.
+
+| Finding | Change | Status |
+|---|---|---|
+| 1 FIX: brackets inside one word still cost the square of the word's length | `_segment_kind` reads at most `_OPENED_HEAD` (256) characters of a word after a bracket inside it. A longer rest is not read and counts as a run: could not tell. Each word of a segment is stripped once instead of once per bracket, and `_is_runner` remembers its answers, because every bracket asks about the same following words. | Fixed, not reviewed |
+| 2 FIX: `_PS_METHOD_RE` tried a run of static members from every `::` | The variable's name takes each `::name` that follows it directly, and the member chain starts with a `.name` or an index, so every word has one reading. The pattern matches the same words: the old and new patterns agreed on 19,573,960 words (every word of up to 8 characters from an 8-character alphabet, and 400,000 random ones). | Fixed, not reviewed |
+| 3 FIX: a backtick substitution as the command word | None. | Not fixed here; follow-up ticket |
+| 4 FIX: text written to a file or a variable and run by a later command that is not piped to | None. | Not fixed here; follow-up ticket |
+| 5 FIX: commands are split at a separator inside quotes or after an escape | None. | Not fixed here; follow-up ticket |
+| Documents | Three statements corrected in place under fix round 4 above and in the CHANGELOG: the time claim, the comparison with main, and the "what is left" list. | Done, not reviewed |
+
+**Time, in seconds, for the guard's decision** (in-process, one process per case, Windows, Python 3.14; main is `7725446a0`, fix round 4 is `789d3124f`). The hook's limit is 15 seconds, and a guard past it refuses.
+
+| Command | main | fix round 4 | now |
+|---|---|---|---|
+| An upload of a 157,000-character JSON body in single quotes, Bash | 0.31 | 12.76 | 0.27 |
+| The same body in double quotes, Bash | 0.31 | 14.10 | 0.28 |
+| The same body in single quotes, PowerShell | 0.27 | 13.09 | 0.25 |
+| An `echo` of one quoted 120,000-character word of calls | 0.24 | 29.53 | 0.13 |
+| 40,000 parentheses glued into one word, before a wildcard word and a variable | 0.06 | 12.88 | 0.09 |
+| A PowerShell variable and 5,000 static members (15,000 characters) | 0.04 | 3.15 | 0.02 |
+| The same with 10,000 static members (30,000 characters) | 0.14 | 12.45 | 0.05 |
+| 160,000 characters of words 256 long, each holding 128 brackets (the bounded reading's worst case) | 0.25 | 21.43 | 2.71 |
+
+Review 5 measured 15.29 and 15.91 seconds for the two single-quoted uploads on fix round 4; the figures above are this round's own runs. Twelve more 60,000 to 160,000-character lines (glued parentheses, backticks, substitutions and braces, static members, words full of brackets, brackets standing apart) took 0.11 to 0.56 seconds now and 0.12 to 0.37 on main. The worst case in the last row grows with the length of the line, not its square, and is the slowest input found.
+
+**Compared with the earlier guards.** Five guards judged each case in-process: main, `341d7b196`, fix round 3 (`8d2af7e26`), fix round 4 (`789d3124f`) and this round. The cases: the 227 distinct commands in the shapes file (every list and parametrized case, built strings included), the 196 literal cases review 5 extracted from it, and the 85 cases review 5 wrote.
+- Fix round 4 refused and this round allows: none. No case moved toward allow.
+- Fix round 4 allowed and this round refuses: none among these cases. By design one kind does move that way: a word with a bracket more than 256 characters before its end now reads as a run (the fifth row of the table: allowed by fix round 4 given the time, refused now).
+- Refused on main and allowed now: 19 of the 227 distinct commands. Two are the PowerShell property shapes the owner kept. Seventeen are commands of the owner-approved narrow file-read and copy rule: a listed read or copy command naming a file that is neither Python nor the store. Review 5 counted those as 20 of its 196 literal cases, because three commands appear in two test lists. Nothing else.
+- Refused at `341d7b196` and allowed now: the same nine must-allow cases as in fix round 4.
+
+**What this costs.** A word with a bracket more than 256 characters before its end is read as a run, in the text as written or with its quotes deleted. That refuses a command only when the same segment also holds a wildcard word that may name a Python file, directly before a variable. A large JSON body is such a word; the uploads in the table are allowed.
+
+**What is left: known, not fixed in this PR, ticketed.** Each shape below runs, or may run, a file named by a wildcard word with no literal `.p` in it, with a variable where the verb goes. **Every one is allowed by main too**, so none is new in 1.3.208. The first, and some forms of the second, were refused by `341d7b196`, an earlier head of this branch; there fix rounds 3 to 5 refuse less than that head did and the same as main. The verdicts are review 5's, measured in-process; its 85 cases were re-run this round and gave the same answers as fix round 4. What a shell does with each shape is inferred: nothing was run in a shell. Main's `.p` check does not depend on the run answer, so a wildcard word holding a literal `.p` directly before a variable is still refused in these shapes (read from the code, not measured again this round). The fourth shape is the exception: there the variable is not directly after the wildcard word.
+1. A backtick substitution as the command word, whose output names the interpreter (review 5, finding 3). The `$(...)` form of the same thing is refused.
+2. Text that holds the run, written to a file or assigned to a PowerShell variable, and run by a later command of the same line that is not piped to (finding 4). Only a pipe links one segment's text to the next segment's run.
+3. A separator inside quotes or after an escape (finding 5). The guard splits the command there, so the interpreter and the wildcard word land in different segments and neither runs alone. Allowed by all five guards.
+4. A redirect, or an option terminator, between the wildcard word and the variable (review 5's note on adjacency). Both main's `.p` check and the added check look only at the word directly after the wildcard word. Allowed by all five guards, with a literal `.py` too.
+5. A brace list that expands to a runner's name as the command word. Allowed by all five guards.
+6. Text piped to an interpreter or scheduler that is not on the runner list. Allowed by all five guards.
+7. The four shapes fix round 4 listed: the builtin that evaluates a string, an unlisted wrapper in front of a variable command word, a command that is not a text command piped to a shell, and a static call on a literal type. Allowed by all five guards.
+
+The follow-up ticket is "crew scope guard - close the remaining wildcard-named Python file, variable verb allow shapes". The owner split it out of this PR on 2026-12-01. It is drafted and not yet filed, so it has no id; it starts after this PR lands. Also left, and not part of that ticket: a line of about 12,000 repeated trust names takes more than 20 seconds on main, `341d7b196` and now alike, and fails closed (review 5's note on main's own code).
+
+**Mutations.** Four were added, one for each rule: the limit on what is read after a bracket, the "counts as a run" answer past that limit, the remembered runner answer, and the one-reading member pattern. `sabotage_trust.py` now holds 64 rows for 1.3.208. The inventory went from 3651 to 3655.
+
+**Runs (fix commit `0326d29c3` and test commit `ccccad70e`, Windows, Python 3.14).**
+- Before the fix (the guard at `789d3124f`, the final tests, each timed case in its own process): 18 of 30 failed. Glued brackets took 8.1 to 17.5 seconds, the JSON uploads 11.8 to 12.1, the quoted word of calls 28.1 to 30.1, the words full of brackets 5.0 to 5.4, and the static-member word 5.7 to 27.1. The twelve that passed were the ten older timed cases, one control, and the 15,000-character static-member word, which took 2.9 seconds on that run and 4.5 on an earlier one: that case alone does not hold the pattern, the 30,000-character one does.
+- After the fix: 30 of 30 timed cases passed, each in its own process: under 0.5 seconds each, and 0.7 to 0.9 for the worst-case test. `test_scope_guard_trust_shapes.py` with `test_optin_inventory.py`, two workers: 289 passed.
+- All eight `test_scope_guard*` guard files together, two workers: 1979 passed, 3 skipped, 0 failed. That run was on the tree of `0326d29c3`, before `ccccad70e` changed the sizes in two timed tests; the shapes file was run again after it (the 289 above).
+- Sabotage: every scope-guard row of `sabotage_trust.py` (89), through the committed `sabotage.py` functions, in a disposable clone. On `0326d29c3`, 87 of 89 went red. The two that did not were faults in two timed tests, not in the guard. Fix round 4's row for the 32-word limit stayed green: this round made each word cheaper to read, so 6,000 brackets standing apart no longer took 3 seconds without that limit. This round's row for the 256-character limit timed out at 600 seconds: the test sized its word by the constant the mutation enlarges, and so built a word of a billion characters. Both tests were corrected in `ccccad70e`, which leaves the guard unchanged (16,000 brackets; the sizes written out). On that commit those two rows and the five other rows for the word and character limits and the member pattern were run again: 7 of 7 went red. The other 82 rows were not run again on `ccccad70e`. The clone was clean after each run.
+
+**Not run:** the exact lane harness, the full `sabotage.py`, Python 3.8, live shell behaviour, CI, and another independent review. No hook-driven case was added for this round; the new cases are in-process, so the hook's 15-second limit itself was not exercised. The PR is not ready to merge.
