@@ -2083,6 +2083,7 @@ def case_long_same_delete_over_long_cwd_is_linear(mod):
 
 
 TIMED_CASES = frozenset(("case_long_same_delete_over_long_cwd_is_linear",
+                         "case_long_other_commands_are_read_once",
                          "case_long_swallowed_exec_chain_is_linear",
                          "case_long_git_delete_chain_is_linear",
                          "case_long_git_shared_head_is_linear",
@@ -3283,33 +3284,60 @@ R5_ROWS = (
 # false negatives, not approvals: (shell, command). The owner's decision of 2026-12-01
 # (BLOCK 1) took two of the 22 out, `$CMD` and `"$@"`, which are could-not-tell now
 # (`d1_name` in `D3_ROWS`), and four went in, each an expanding command name that decision
-# does not reach and that STILL READS CLEAR: after a wrapper (R-34d), in a `case` branch,
-# in a function body, and after an assignment's substitution that holds a separator.
+# did not reach. The owner's decisions of 2026-12-01 after review 6 ("Flag all of them
+# now") took those four out again: `nohup "$@"`, `case x in a) $CMD;; esac`, `f() { "$@";
+# }; f` and `x=$(a; b) $CMD` are could-not-tell now (`D4_ROWS`). Review 6, F-4: the
+# docstring's list had spellings with no row here; one or more rows per bullet of that list
+# stand here now (not one per spelling), and the symlink with no `..` after it (left to the
+# wiring ticket) is pinned too: `git -C sub ...` reads as inside the own worktree whatever
+# `sub` leads to.
 R5_BLIND = (
     ("bash", "nohup git branch -D feature-x"),
     ("bash", "nice git branch -D feature-x > out"),
     ("bash", "timeout 5 git branch -D feature-x"),
     ("bash", "env -i git branch -D feature-x"),
+    ("bash", "xargs git branch -D feature-x"),
+    ("bash", "sudo -u u git branch -D feature-x"),
+    ("bash", "env -C /other git branch -D worktree-R-34"),
+    ("bash", "cd /other && git branch -D worktree-R-34"),
+    ("bash", "export GIT_DIR=/o/.git; git branch -D worktree-R-34"),
+    ("bash", "gh api -X DELETE repos/o/r/git/refs/heads/feature-x"),
     ("bash", 'bash -c "git branch -D feature-x"'),
+    ("bash", "sh -c 'git branch -D feature-x'"),
     ("bash", "eval git branch -D feature-x"),
     ("powershell", "pwsh -Command 'git branch -D feature-x'"),
+    ("powershell", "Invoke-Expression 'git branch -D feature-x'"),
     ("bash", "git submodule foreach git branch -D feature-x"),
     ("bash", 'git rebase --exec "git branch -D feature-x" main'),
+    ("bash", "git bisect run git branch -D feature-x"),
     ("bash", "f() { git branch -D feature-x; }; f"),
     ("bash", "case x in a) git branch -D feature-x;; esac"),
     ("powershell", "try { git branch -D feature-x } catch { }"),
     ("powershell", "1..3 | ForEach-Object { git branch -D feature-x }"),
     ("bash", "alias g=git; g branch -D feature-x"),
-    ("bash", 'nohup "$@"'),
-    ("bash", "case x in a) $CMD;; esac"),
-    ("bash", 'f() { "$@"; }; f'),
-    ("bash", "x=$(a; b) $CMD"),
     ("bash", "git.cmd branch -D feature-x"),
+    ("bash", "git.bat branch -D feature-x"),
     ("bash", "git nuke feature-x"),
+    ("bash", "git-nuke feature-x"),
     ("bash", "HOME=/tmp/h git nuke feature-x"),
+    ("bash", "XDG_CONFIG_HOME=/tmp/x git nuke feature-x"),
     ("bash", "PATH=/tmp/bin git nuke feature-x"),
+    ("bash", "GIT_EXEC_PATH=/tmp/x git nuke feature-x"),
+    ("bash", "git update-ref --stdin"),
     ("bash", "git symbolic-ref -d HEAD"),
+    ("bash", "rm -rf ../r35"),
     ("bash", "git branch -M other feature-x"),
+    # a script or an interpreter given a file that may expand: what runs is in the file.
+    ("bash", "bash script.sh $ARG"),
+    ("bash", "python $SCRIPT"),
+    # an expanding command name that STILL READS CLEAR: behind a program that runs its
+    # arguments and is no listed wrapper (against the owner's rule; R-34d).
+    ("bash", "find . -exec $CMD {} +"),
+    ("bash", "ssh host $CMD"),
+    ("bash", "docker run img $CMD"),
+    ("powershell", "Start-Job -ScriptBlock $sb"),
+    # a symlink with no `..` after it: by spelling inside the own worktree.
+    ("bash", "git -C sub branch -D worktree-R-34"),
 )
 
 
@@ -3520,7 +3548,9 @@ D3_ROWS = (
     ("d1_clear", "bash", 'echo "$@"', "clear", None, None),
     ("d1_clear", "bash", "cd $DIR", "clear", None, None),
     ("d1_clear", "bash", "x=$y", "clear", None, None),
-    ("d1_clear", "bash", 'echo "x #1" $CMD > out', "clear", None, None),
+    # `echo "x #1" $CMD > out` stood here as must-clear until review 6 (B-2): a hidden word
+    # that may expand is could-not-tell now (`b2_class` in `D4_ROWS`).
+    ("d1_clear", "bash", 'echo "x #1" done > out', "clear", None, None),
     ("d1_clear", "bash", '[ "$x" = y ] && git status', "clear", None, None),
     ("d1_clear", "bash", 'git commit -m "fix #123" && git push origin "main"', "clear", None,
      None),
@@ -3534,7 +3564,9 @@ D3_ROWS = (
     # PowerShell splits no variable: a spelled last component is the name.
     ("d1_ps_dir_clear", "powershell", "& $env:TOOLS\\x.exe a", "clear", None, None),
     ("d1_ps_dir_clear", "powershell", ". $PSScriptRoot\\helpers.ps1", "clear", None, None),
-    ("d1_ps_dot_clear", "bash", ". $FILE", "clear", None, None),
+    # bash `. $FILE` stood here as must-clear until the owner's "Flag . and source"
+    # (`s_dot` in `D4_ROWS`); a spelled file is what stays clear.
+    ("d1_ps_dot_clear", "bash", ". ./env.sh > out", "clear", None, None),
     ("d1_ps_bash", "bash", "$out = git status", "cnt", None, NAME_UNSEEN),
     # over-reports the rule brings, pinned so loosening one shows: a PowerShell statement
     # that starts with a variable and is no assignment; a bash array literal.
@@ -3648,6 +3680,322 @@ def case_cnt_named_segment_then_dotdot_by_separator(mod):
         assert_cnt(mod, "git -C sub/.. branch -D own", OWN_OUTSIDE, op=BR, ctx=ctx)
     finally:
         mod._PATH = kept
+
+
+# --- R-34c, review 6 (BLOCK) and the owner's decisions of 2026-12-01 on it -------------------
+# Written after that review; NO REVIEWER HAS READ these rows or the code they cover. Every
+# command here is DATA for the classifier: text, never run. Rows as in `R5_ROWS`.
+#
+# The owner's rule: a command whose name crew cannot see must not read clear.
+# "Fix all four" (B-1..B-4, with F-1..F-3), "Flag all of them now" (a wrapper or a prefix's
+# own option, a `case` branch, a function body, `x=$(a; b) $CMD`), "Flag . and source".
+
+HEAD_UNSEEN = "tfstate-head-unseen"
+
+D4_ROWS = (
+    # B-1: a misread word at or before the head (a quoted space) hides the name behind it.
+    ("b1_head", "bash", 'A="x y" $G branch -D feature-x', "cnt", None, NAME_UNSEEN),
+    ("b1_head", "bash", 'env "A=b c" $G branch -D feature-x', "cnt", None, NAME_UNSEEN),
+    ("b1_head", "bash", 'A="x y" "$@"', "cnt", None, NAME_UNSEEN),
+    ("b1_head", "bash", 'x="$(a; b)" $CMD', "cnt", None, NAME_UNSEEN),
+    # the segment starts inside a quote it then closes (a cut inside the quote); its head
+    # `b` is no misread word.
+    ("b1_opened", "bash", 'echo "a; b c" $X', "cnt", None, NAME_UNSEEN),
+    # a redirection target that holds a command, lifted before the head.
+    ("b1_lifted", "bash", "> $(f a) env $CMD", "cnt", None, NAME_UNSEEN),
+    # the over-reports that rule brings: the name is spelled, an argument expands.
+    ("b1_over", "bash", 'A="x y" make $T', "cnt", None, NAME_UNSEEN),
+    ("b1_over", "bash", 'echo "a; b" $X', "cnt", None, NAME_UNSEEN),
+    ("b1_over", "bash", 'git commit -m "fix: a && b for $USER"', "cnt", None, NAME_UNSEEN),
+    ("b1_over", "bash", 'if [ "$(a | b)" = "$x" ]; then echo; fi', "cnt", None, NAME_UNSEEN),
+    ("b1_clear", "bash", 'env "A=b c" git status > out', "clear", None, None),
+    ("b1_clear", "bash", 'A="x y" make test > out', "clear", None, None),
+    ("b1_clear", "bash", 'echo "a b" $X', "clear", None, None),
+    ("b1_clear", "bash", "diff <(sort $A) <(sort $B)", "clear", None, None),
+    ("b1_lifted_clear", "bash", '> "$(mktemp)" make $T', "clear", None, None),
+    ("b1_lifted_clear", "bash", "> $(f a) make test", "clear", None, None),
+    # B-2: a word a quoted `#` hid may expand (the class of a quoted `#` stays clear only
+    # where nothing hidden can).
+    ("b2_hidden", "bash", 'echo "x #1" $($G branch -D feature-x)', "cnt", None, NAME_UNSEEN),
+    ("b2_hidden", "bash", 'echo "x #1" `$G branch -D feature-x`', "cnt", None, NAME_UNSEEN),
+    ("b2_hidden", "bash", 'cat "x #1" <($G branch -D feature-x)', "cnt", None, NAME_UNSEEN),
+    ("b2_hidden", "bash", 'git commit -m "fix #123" $($G branch -D feature-x)', "cnt", None,
+     NAME_UNSEEN),
+    ("b2_hidden", "bash", "echo a\\ #b $($G branch -D feature-x)", "cnt", None, NAME_UNSEEN),
+    ("b2_hidden", "bash", 'echo "x #1" $( $G branch -D feature-x )', "cnt", None, NAME_UNSEEN),
+    ("b2_hidden", "bash", 'echo "x #1" $(env $G branch -D feature-x)', "cnt", None,
+     NAME_UNSEEN),
+    # the over-report that rule brings: the hidden word is an argument.
+    ("b2_class", "bash", 'echo "x #1" $CMD > out', "cnt", None, NAME_UNSEEN),
+    ("b2_class", "bash", 'git commit -m "fix #123: $MSG"', "cnt", None, NAME_UNSEEN),
+    # the words of a target that holds a substitution are kept with the hidden ones; they
+    # are a name only with no head before them, or after an assignment's substitution.
+    ("b2_target_clear", "bash", 'make test > "$(mktemp)"', "clear", None, None),
+    ("b2_headless", "bash", '> "$(f $X)"', "cnt", None, NAME_UNSEEN),
+    ("b2_headless_inside", "bash", 'x=$(a b) > "$(f $Y)"', "cnt", None, NAME_UNSEEN),
+    ("b2_clear", "bash", 'git commit -m "fix #123 (again)" > out', "clear", None, None),
+    ("b2_clear", "bash", 'git commit -m "fix #123" && git push origin "main"', "clear", None,
+     None),
+    # B-3: PowerShell's call operator before an expression. A `git` spelled inside it is
+    # judged in a repository crew cannot see.
+    ("b3_call", "powershell", "& (Get-Command git) branch -D feature-x", "cnt", BR,
+     REPO_UNSEEN),
+    ("b3_call", "powershell", "& (gcm git) branch -D feature-x", "cnt", BR, REPO_UNSEEN),
+    ("b3_call", "powershell", "& (Join-Path C:\\x git.exe) branch -D feature-x", "cnt", BR,
+     REPO_UNSEEN),
+    ("b3_call", "powershell", '& ("gi" + "t") branch -D feature-x', "cnt", None, NAME_UNSEEN),
+    ("b3_call", "powershell", "& (Get-Command git) status", "cnt", None, NAME_UNSEEN),
+    ("b3_call", "powershell", "$x = & (gcm git) branch -D feature-x", "cnt", BR, REPO_UNSEEN),
+    ("b3_call_alone", "powershell", "& ( Get-Command git ) branch -D feature-x", "cnt", BR,
+     REPO_UNSEEN),
+    # a `git` spelled behind the expression keeps its delete reading beside one that expands.
+    ("b3_call_order", "powershell", '& (gcm $(env "$@" git branch -D worktree-R-34', "cnt", BR,
+     REPO_UNSEEN),
+    ("b3_call_as_git", "powershell", "& (Get-Tool) branch -D feature-x", "cnt", BR, REPO_UNSEEN),
+    ("b3_over", "powershell", "& (git status)", "cnt", None, NAME_UNSEEN),
+    ("b3_clear", "powershell", "(git status)", "clear", None, None),
+    ("b3_clear", "powershell", "& git status", "clear", None, None),
+    ("b3_clear", "powershell", "(Get-Date).ToString()", "clear", None, None),
+    ("b3_clear", "powershell", "(Get-Command git) | Format-List", "clear", None, None),
+    ("b3_clear", "powershell", "echo ok && (git status)", "clear", None, None),
+    # B-4: a head prefix inside a substitution before the name.
+    ("b4_prefix", "bash", "echo $(env $G branch -D feature-x)", "cnt", None, NAME_UNSEEN),
+    ("b4_assign", "bash", "echo $(A=1 $G branch -D feature-x)", "cnt", None, NAME_UNSEEN),
+    ("b4_prefix", "bash", "echo $(command $G branch -D feature-x)", "cnt", None, NAME_UNSEEN),
+    ("b4_prefix", "bash", "echo $(sudo $G branch -D feature-x)", "cnt", None, NAME_UNSEEN),
+    ("b4_prefix", "bash", "echo $(exec $G branch -D feature-x)", "cnt", None, NAME_UNSEEN),
+    ("b4_prefix", "bash", "echo $(time $G branch -D feature-x)", "cnt", None, NAME_UNSEEN),
+    ("b4_prefix", "bash", "echo $(! $G branch -D feature-x)", "cnt", None, NAME_UNSEEN),
+    ("b4_prefix", "bash", "echo $(if $G branch -D feature-x; then :; fi)", "cnt", None,
+     NAME_UNSEEN),
+    ("b4_prefix", "bash", "echo `env $G branch -D feature-x`", "cnt", None, NAME_UNSEEN),
+    ("b4_prefix", "bash", "echo $( env $G x )", "cnt", None, NAME_UNSEEN),
+    ("b4_prefix", "bash", "echo $(env -- $G branch -D feature-x)", "cnt", None, NAME_UNSEEN),
+    ("b4_dashdash_clear", "bash", "echo $(env -- make $T)", "clear", None, None),
+    ("b4_option", "bash", "echo $(sudo -u u $G x)", "cnt", None, NAME_UNSEEN),
+    ("b4_option_assign", "bash", "echo $(env A=1 -i $G x)", "cnt", None, NAME_UNSEEN),
+    ("b4_wrapper", "bash", "echo $(nohup $G x)", "cnt", None, NAME_UNSEEN),
+    ("b4_shell", "bash", 'echo $(bash -c "$CMD")', "cnt", None, NAME_UNSEEN),
+    ("b4_dot", "bash", "echo $(. $FILE)", "cnt", None, NAME_UNSEEN),
+    ("b4_process", "bash", "cat <(env $G branch -D feature-x)", "cnt", None, NAME_UNSEEN),
+    ("b4_process", "bash", "cat <( env $G branch -D feature-x )", "cnt", None, None),
+    ("b4_target", "bash", 'cat > "$(env $G x)"', "cnt", None, NAME_UNSEEN),
+    ("b4_clear", "bash", "echo $(env git status)", "clear", None, None),
+    ("b4_clear", "bash", "echo $(env FOO=$BAR make)", "clear", None, None),
+    ("b4_clear", "bash", "echo $(basename $0)", "clear", None, None),
+    ("b4_clear", "bash", "echo $(command -v $tool)", "clear", None, None),
+    ("b4_clear", "bash", "echo $(bash script.sh $ARG)", "clear", None, None),
+    # the walk ends with the substitution: the word after it is the outer command's.
+    ("b4_closed", "bash", "echo $(env) $X", "clear", None, None),
+    ("b4_closed", "bash", "diff <(env) $X", "clear", None, None),
+    # F-1: PowerShell's `.` after an assignment's operator.
+    ("f1_dot", "powershell", "$x = . $tool branch -D feature-x", "cnt", None, NAME_UNSEEN),
+    ("f1_dotted", "powershell", "$x = .$tool branch -D feature-x", "cnt", None, NAME_UNSEEN),
+    # glued to the operator: could-not-tell before review 6 too, by another rule.
+    ("f1_glued", "powershell", "$x=.$tool branch -D feature-x", "cnt", BR, REPO_UNSEEN),
+    ("f1_glued", "powershell", "$x=. $tool branch -D feature-x", "cnt", None, SUB_UNSEEN),
+    ("f1_chain", "powershell", "$a = $b = . $tool x", "cnt", None, NAME_UNSEEN),
+    ("f1_glued", "powershell", "$a=$b=. $tool x", "cnt", None, SUB_UNSEEN),
+    # a `.` glued to an expression, after an assignment and as the head.
+    ("f1_dotted_bracket", "powershell", "$x = .(Get-Command tool) a", "cnt", None, NAME_UNSEEN),
+    ("f1_dotted_head", "powershell", ".(Get-Command tool) a", "cnt", None, NAME_UNSEEN),
+    ("f1_clear", "powershell", "$x = . $PSScriptRoot\\helpers.ps1", "clear", None, None),
+    ("f1_clear", "powershell", "$x = $y", "clear", None, None),
+    ("f1_clear", "powershell", "$x = .5", "clear", None, None),
+    ("f1_clear", "powershell", "$x = .\\run.ps1 $arg", "clear", None, None),
+    # F-3: `coproc` is a head prefix; behind it the first word may be the coprocess's name.
+    ("f3_coproc", "bash", "coproc git branch -D feature-x", "hit", BR, DEL),
+    ("f3_coproc", "bash", "coproc terraform state rm x", "hit", OP, "tf-state-write"),
+    ("f3_coproc_name", "bash", "coproc $G branch -D feature-x", "cnt", BR, REPO_UNSEEN),
+    ("f3_coproc_named", "bash", "coproc NAME { git branch -D feature-x; }", "cnt", BR,
+     REPO_UNSEEN),
+    ("f3_coproc_named_name", "bash", "coproc NAME { $CMD; }", "cnt", None, NAME_UNSEEN),
+    # what was could-not-tell under the unknown head `coproc` stays so.
+    ("f3_kept", "bash", "coproc cat terraform.tfstate", "cnt", OP, HEAD_UNSEEN),
+    ("f3_kept", "bash", "coproc terraform plan -out=x.tfstate", "cnt", OP, HEAD_UNSEEN),
+    ("f3_kept", "bash", 'coproc cat terraform.tfstate "$@"', "cnt", OP, HEAD_UNSEEN),
+    # the reading the words behind `coproc` had when it was the head wins a tie.
+    ("f3_coproc_name", "bash", "coproc $( $G git push origin :feature-x", "cnt", BR,
+     REPO_UNSEEN),
+    ("f3_coproc_order", "bash", "coproc git branch -D worktree-R-34 $X", "cnt", BR, REPO_UNSEEN),
+    # a delete reading among the words a `#` hid keeps its rule beside an unseen name.
+    ("order", "bash", "a\\ a) $'a' #1\" git branch -D feature-x", "cnt", BR, REPO_UNSEEN),
+    # a terraform head behind `coproc` is judged by its table alone; the doubt stays.
+    ("f3_coproc_tf", "bash", "coproc terraform x git branch -D feature-x $Y", "cnt", BR,
+     REPO_UNSEEN),
+    ("f3_coproc_tf_name", "bash", "coproc terraform plan -var x=$Y", "cnt", None, NAME_UNSEEN),
+    ("f3_clear", "bash", "coproc terraform plan > out", "clear", None, None),
+    ("f3_clear", "bash", "coproc git status", "clear", None, None),
+    ("f3_clear", "bash", "coproc git branch -D worktree-R-34", "clear", None, None),
+    # "Flag all of them now": a prefix's own option, a wrapper, a shell given a string.
+    ("w_option", "bash", 'sudo -u u "$@"', "cnt", None, NAME_UNSEEN),
+    ("w_option", "bash", "env -i $CMD", "cnt", None, NAME_UNSEEN),
+    ("w_option", "bash", "time -p $CMD", "cnt", None, NAME_UNSEEN),
+    ("w_option", "bash", "exec -a n $CMD", "cnt", None, NAME_UNSEEN),
+    ("w_option", "bash", "command -p $CMD", "cnt", None, NAME_UNSEEN),
+    ("w_option_assign", "bash", "env A=1 -i $CMD", "cnt", None, NAME_UNSEEN),
+    ("w_wrapper", "bash", 'nohup "$@"', "cnt", None, NAME_UNSEEN),
+    ("w_wrapper", "bash", 'trap "$CMD" EXIT', "cnt", None, NAME_UNSEEN),
+    ("w_wrapper", "bash", "xargs $CMD", "cnt", None, NAME_UNSEEN),
+    ("w_wrapper", "bash", 'eval "$CMD"', "cnt", None, NAME_UNSEEN),
+    ("w_wrapper", "bash", "nice -n 5 $CMD", "cnt", None, NAME_UNSEEN),
+    ("w_wrapper", "bash", "timeout 5 $CMD", "cnt", None, NAME_UNSEEN),
+    ("w_wrapper", "powershell", "iex $cmd", "cnt", None, NAME_UNSEEN),
+    ("w_wrapper", "powershell", "Invoke-Expression $cmd", "cnt", None, NAME_UNSEEN),
+    ("w_shell", "bash", 'bash -c "$CMD"', "cnt", None, NAME_UNSEEN),
+    ("w_shell", "bash", 'sh -lc "$CMD"', "cnt", None, NAME_UNSEEN),
+    ("w_shell", "powershell", "pwsh -Command $cmd", "cnt", None, NAME_UNSEEN),
+    ("w_clear", "bash", "nohup make test > out", "clear", None, None),
+    ("w_clear", "bash", "sudo -u u git status > out", "clear", None, None),
+    ("w_clear", "bash", "env -i make test > out", "clear", None, None),
+    ("w_clear", "bash", "sudo make $T", "clear", None, None),
+    ("w_describe", "bash", "command -v $tool", "clear", None, None),
+    ("w_shell_clear", "bash", "bash script.sh $ARG", "clear", None, None),
+    # the over-reports that rule brings: crew reads none of their options (R-34d).
+    ("w_over", "bash", "nohup ./run.sh $ARG", "cnt", None, NAME_UNSEEN),
+    ("w_over", "bash", "time -p make $T", "cnt", None, NAME_UNSEEN),
+    ("w_over", "bash", "xargs -n1 echo $X", "cnt", None, NAME_UNSEEN),
+    ("w_over", "bash", "sudo -u $U make", "cnt", None, NAME_UNSEEN),
+    # a `case` branch, a function body, a separator inside an assignment's substitution.
+    ("c_case", "bash", "case x in a) $CMD;; esac", "cnt", None, NAME_UNSEEN),
+    ("c_case", "bash", "case x in a|b) $CMD;; esac", "cnt", None, NAME_UNSEEN),
+    ("c_case", "bash", "case x in a) echo;; b) $CMD;; esac", "cnt", None, NAME_UNSEEN),
+    ("c_case", "bash", "case x in a) sudo -u u $CMD;; esac", "cnt", None, NAME_UNSEEN),
+    ("c_case_glued", "bash", "case x in a)$CMD;; esac", "cnt", None, NAME_UNSEEN),
+    ("c_case_bracket", "bash", "case x in (a) $CMD;; esac", "cnt", None, NAME_UNSEEN),
+    ("c_case_line", "bash", "case x in\n(a) $CMD;;\nesac", "cnt", None, NAME_UNSEEN),
+    ("c_case", "bash", "case x in\na) $CMD;;\nesac", "cnt", None, NAME_UNSEEN),
+    ("c_function", "bash", 'f() { "$@"; }; f', "cnt", None, NAME_UNSEEN),
+    ("c_function", "bash", 'f () { "$@"; }', "cnt", None, NAME_UNSEEN),
+    ("c_function_word", "bash", 'function f { "$@"; }', "cnt", None, NAME_UNSEEN),
+    ("c_closed", "bash", "x=$(a; b) $CMD", "cnt", None, NAME_UNSEEN),
+    ("c_closed", "bash", "x=$(a | b) $CMD", "cnt", None, NAME_UNSEEN),
+    ("c_closed", "bash", 'x=$(a; b "q") $CMD', "cnt", None, NAME_UNSEEN),
+    ("c_closed_target", "bash", "x=$(a; b >f) $CMD", "cnt", None, NAME_UNSEEN),
+    # the two quote readings disagree about the `)`: it may close what the piece did not open.
+    ("c_closed_disagree", "bash", 'x=$(a; b "x\\" y) $CMD', "cnt", None, NAME_UNSEEN),
+    ("c_clear", "bash", "case $x in a) echo hi;; esac", "clear", None, None),
+    ("c_clear", "bash", 'f() { echo "$1"; }; f', "clear", None, None),
+    ("c_clear", "bash", "x=$(a; b) echo $y", "clear", None, None),
+    ("c_clear", "bash", "(cd $d && make) || echo $x", "clear", None, None),
+    ("c_clear", "bash", "[[ $(a | wc -l) -gt $n ]]", "clear", None, None),
+    ("c_clear", "bash", "for f in $(ls | grep x); do echo $f; done", "clear", None, None),
+    ("c_balanced", "bash", "echo $(dirname $0) $X", "clear", None, None),
+    ("c_balanced", "bash", "diff <(sort a) <(sort b) $X", "clear", None, None),
+    # PowerShell calls no command through a bare variable: no start is read after a `)`.
+    ("c_ps_clear", "powershell", "foreach ($f in (Get-Item a; Get-Item b)) { Write-Host $f }",
+     "clear", None, None),
+    ("c_ps_clear", "powershell", "Write-Host (Get-A; Get-B) $x", "clear", None, None),
+    ("c_over", "bash", "echo $(a | b) $x", "cnt", None, NAME_UNSEEN),
+    # "Flag . and source": the file's name is read as the command's.
+    ("s_dot", "bash", ". $FILE", "cnt", None, NAME_UNSEEN),
+    ("s_dot", "bash", '. "$FILE"', "cnt", None, NAME_UNSEEN),
+    ("s_source", "bash", "source $FILE", "cnt", None, NAME_UNSEEN),
+    ("s_source", "bash", "command source $FILE", "cnt", None, NAME_UNSEEN),
+    ("s_source", "bash", "source $VENV/bin/activate", "cnt", None, NAME_UNSEEN),
+    ("s_clear", "bash", ". ./env.sh > out", "clear", None, None),
+    ("s_clear", "bash", 'source "$DIR/env.sh"', "clear", None, None),
+    ("s_clear", "bash", "source venv/bin/activate > out", "clear", None, None),
+    ("s_ps_source", "powershell", "source $x", "clear", None, None),
+    # undecided, kept as they were: the two over-reports.
+    ("kept_over", "bash", "$EDITOR $FILE", "cnt", None, SUB_UNSEEN),
+    ("kept_over", "bash", "GIT_CONFIG_GLOBAL=/x git status", "cnt", None, SUB_UNSEEN),
+)
+
+
+@ON_BOTH
+@pytest.mark.parametrize("row", D4_ROWS, ids=[f"{n}-{row[0]}" for n, row in enumerate(D4_ROWS)])
+def test_review_6_row(paths, row):
+    _r5(crew_oneway, row, ctx_of("OWN", paths))
+
+
+def _d4_case(group):
+    def case(mod):
+        for row in D4_ROWS:
+            if row[0] == group:
+                _r5(mod, row, own())
+    case.__name__ = f"case_d4_{group}"
+    return case
+
+
+for _group in sorted({row[0] for row in D4_ROWS}):
+    globals()[f"case_d4_{_group}"] = _d4_case(_group)
+
+
+def case_cnt_long_run_of_dots(mod):
+    """Review 6, F-2: a PowerShell `.` runs what the next word names, and the words were
+    stepped over by one call each, so a long run of them overflowed the stack. They are
+    stepped over in a loop, at most `NAME_WALK` of them; past that the name is one crew
+    cannot read. A run below the cap that ends in a spelled name stays clear."""
+    try:
+        long = run(mod, ". " * LONG + "$y", "powershell", own())
+    except RecursionError as exc:
+        raise AssertionError("no verdict: RecursionError") from exc
+    assert long["verdict"] == "could-not-tell", long
+    assert_clear(mod, ". " * (mod.NAME_WALK - 1) + "tool.ps1 $y", "powershell", own())
+    assert_cnt(mod, ". " * (mod.NAME_WALK + 1) + "tool.ps1 $y", NAME_UNSEEN, "powershell",
+               None, own())
+
+
+def case_cnt_many_case_patterns(mod):
+    """Under a `case` head the word after each pattern's `)` may start a command; past
+    `NAME_WALK` such places any word that may expand counts, so one head never walks the
+    whole line."""
+    def make(n):
+        return "case x in " + "(a) echo " * n + "$y"
+    assert_clear(mod, make(mod.NAME_WALK - 1), ctx=own())
+    assert_cnt(mod, make(mod.NAME_WALK + 1), NAME_UNSEEN, op=None, ctx=own())
+
+
+def case_cnt_many_openers_in_one_word(mod):
+    """A word is walked once for each substitution it opens, and each walk reads the rest
+    of the word; past `NAME_WALK` openers the word is not walked: it is one crew cannot
+    read, so a long word costs time linear in its length."""
+    def make(n):
+        return "echo " + "A=1`" * n
+    assert_clear(mod, make(mod.NAME_WALK - 1), ctx=own())
+    assert_cnt(mod, make(mod.NAME_WALK + 1), NAME_UNSEEN, op=None, ctx=own())
+
+
+def case_long_other_commands_are_read_once(mod):
+    """The other commands a segment may hold (after a `)` the piece did not open) are read
+    once per segment, whatever the start: every `exec` here starts a command of its own."""
+    def make(n):
+        return "terragrunt exec a) " * n
+    assert_clear(mod, make(3), ctx=own())
+    assert_linear(mod, make, own())
+
+
+def case_cnt_many_prefixes_inside_a_substitution(mod):
+    """Inside a substitution the head prefixes are stepped over in looking for the name;
+    past `NAME_WALK` of them any later word that may expand counts."""
+    def make(n):
+        return "echo $(" + "env " * n + "make $T)"
+    assert_clear(mod, make(mod.NAME_WALK - 2), ctx=own())
+    assert_cnt(mod, make(mod.NAME_WALK + 1), NAME_UNSEEN, op=None, ctx=own())
+
+
+def case_allow_cwd_climb_is_read_once(mod):
+    """Review 6, N-1: `_Owned.climbs` reads the caller's cwd once per judgement, however
+    many deletes the command holds. The timed case could not show a mutant that reads it
+    at every delete (the cost is too small beside a delete), so the calls are counted."""
+    calls, kept = [], mod._named_then_up
+
+    def counting(value, named=False):
+        calls.append(value)
+        return kept(value, named)
+
+    mod._named_then_up = counting
+    try:
+        ctx = {"cwd": "/w/r34", "own_branches": ["own"], "own_worktrees": ["/w/r34"]}
+        kept_path, mod._PATH = mod._PATH, posixpath
+        try:
+            assert_clear(mod, "git branch -D own; " * 20, ctx=ctx)
+        finally:
+            mod._PATH = kept_path
+    finally:
+        mod._named_then_up = kept
+    assert calls == ["/w/r34"], calls
 
 
 MUTATIONS = (
@@ -4593,7 +4941,7 @@ MUTATIONS = (
      ("case_r5_f6_splat_delete", "case_r5_f6_splat_global")),
     # The owner's decisions of 2026-12-01. BLOCK 1: a command name that may expand.
     ("D3-1-name a command whose name may expand read as clear",
-     "    unseen = count if found is None else _unseen_name_at(info, found[0])\n",
+     "    unseen = _unseen_name(info, start, found)\n",
      "    unseen = count\n",
      ("case_d3_d1_name", "case_d3_d1_prefix", "case_d3_d1_chain", "case_d3_d1_glob",
       "case_d3_d1_brace", "case_d3_d1_after_hash", "case_d3_d1_ps", "case_d3_d1_ps_bash",
@@ -4605,20 +4953,19 @@ MUTATIONS = (
      "    return _unseen(info.words[at]) and not _quoted_in(ctx.solid, at, at + 1)\n",
      "    return _unseen(info.words[at])\n", ("case_d3_d1_clear",)),
     ("D3-1-ps-assign a PowerShell variable being assigned to read as a command name",
-     "    if ctx.splat and _ps_assigned(info, at):\n        return False\n", "",
+     "        if ctx.splat and _ps_assigned(info, at):\n", "        if False:\n",
      ("case_d3_d1_ps_clear",)),
     ("D3-1-ps-assign-bash a variable before = read as an assignment in bash too",
-     "    if ctx.splat and _ps_assigned(info, at):\n", "    if _ps_assigned(info, at):\n",
-     ("case_d3_d1_ps_bash",)),
+     "        if ctx.splat and _ps_assigned(info, at):\n",
+     "        if _ps_assigned(info, at):\n", ("case_d3_d1_ps_bash",)),
     ("D3-1-ps-assign-op any next word read as a PowerShell assignment",
      "    return at + 1 < len(info.words) and info.words[at + 1] in _PS_ASSIGN\n",
      "    return at + 1 < len(info.words)\n", ("case_d3_d1_ps",)),
     ("D3-1-hidden an expanding name among the words a quoted # hid read as clear",
-     '            and any(_unseen(word) for word in segment["hidden"])):\n',
-     "            and False):\n", ("case_d3_d1_hidden",)),
-    ("D3-1-hidden-head a hidden expanding argument read as the name behind a spelled head",
-     '    if (reading[0] == CLEAR and (_head(segment["words"], 0) is None or segment["inside"])\n',
-     "    if (reading[0] == CLEAR\n", ("case_d3_d1_clear",)),
+     "    if reading[0] == CLEAR and any(_unseen(word) for word in names):\n",
+     "    if False:\n", ("case_d3_d1_hidden", "case_d4_b2_hidden", "case_d4_b2_class")),
+    # "D3-1-hidden-head" (a hidden expanding argument behind a spelled head must stay clear)
+    # is gone with review 6, B-2: such a word is could-not-tell now (`b2_class`).
     ("D3-1-order the name's reading put before a delete reading of the same rank",
      '        readings.append((COULD_NOT_TELL, "command-name-unseen", unseen))\n',
      '        readings.insert(0, (COULD_NOT_TELL, "command-name-unseen", unseen))\n',
@@ -4626,45 +4973,60 @@ MUTATIONS = (
     ("D3-1-dir-ps a PowerShell word judged by its directory, as a bash one",
      "    if ctx.splat:\n        return False\n    return _unseen(info.words[at])",
      "    return _unseen(info.words[at])", ("case_d3_d1_ps_dir_clear",)),
-    ("D3-1-ps-dot a PowerShell . before an expanding name read as the name",
-     '    if ctx.splat and info.words[at] == "." and at + 1 < len(info.words):\n'
-     "        return _name_unseen(info, at + 1)\n", "", ("case_d3_d1_ps_dot",)),
-    ("D3-1-dot-bash a . read as a call operator in bash too",
-     '    if ctx.splat and info.words[at] == "." and at + 1 < len(info.words):\n',
-     '    if info.words[at] == "." and at + 1 < len(info.words):\n',
-     ("case_d3_d1_ps_dot_clear",)),
+    ("D3-1-ps-dot a . before an expanding name read as the name",
+     '        elif at + 1 < len(words) and (words[at] == "."\n',
+     "        elif at + 1 < len(words) and (False\n", ("case_d3_d1_ps_dot", "case_d4_s_dot")),
+    # "D3-1-dot-bash" (a `.` must not be a call in bash) is gone with the owner's "Flag .
+    # and source": bash reads the file's name now (`R6-S-*` below).
     ("D3-1-nested an expanding command name inside a substitution read as clear",
      '        if shell == "bash":\n            readings.append(_nested_reading(segment))\n', "",
      ("case_d3_d1_nested", "case_d3_d1_nested_spaced", "case_d3_d1_nested_target",
-      "case_d3_d1_nested_target_inner")),
+      "case_d3_d1_nested_target_inner", "case_d4_b4_prefix", "case_d4_b4_process")),
     ("D3-1-nested-ps a PowerShell value or escape read as a nested command name",
      '        if shell == "bash":\n            readings.append(_nested_reading(segment))\n',
      "        if True:\n            readings.append(_nested_reading(segment))\n",
      ("case_d3_d1_nested_ps_clear",)),
+    # Since review 6 a walk reads every substitution too (`_runs_unseen`), so the rows that
+    # overlap it are several edits applied as one.
     ("D3-1-nested-spaced a $( standing apart from the name it runs not followed",
-     "        if spaced or _NESTED_NAME_RE.search(word):\n",
-     "        if _NESTED_NAME_RE.search(word):\n", ("case_d3_d1_nested_spaced",)),
+     ("        if spaced or _NESTED_NAME_RE.search(word):\n",
+      "        runs.append([rest] if rest else [])\n"),
+     ("        if _NESTED_NAME_RE.search(word):\n",
+      "        runs.extend([[rest]] if rest else [])\n"),
+     ("case_d3_d1_nested_spaced",)),
     ("D3-1-nested-spaced-any a $ ending a word before any word read as a substitution",
-     '        spaced = word[-1:] in ("$", "`") and at + 1 < len(words) and _unseen(words[at + 1])\n',
-     '        spaced = word[-1:] in ("$", "`") and at + 1 < len(words)\n',
+     "                  and _unseen(stripped[at + 1]))\n", "                  )\n",
      ("case_d3_d1_nested_clear",)),
     ("D3-1-nested-target a process substitution's expanding name not read",
-     '            if subst and target.strip(_STRIP)[:1] in ("$", "`"):\n'
-     "                nested = True\n", "", ("case_d3_d1_nested_target",)),
+     ('            if subst and target.strip(_STRIP)[:1] in ("$", "`"):\n'
+      "                nested = True\n",
+      '        if text.startswith("(") and _runs_unseen([parts.raws[0][1:]], ((parts, 1), (words, at))):\n'),
+     ("", "        if False:\n"), ("case_d3_d1_nested_target",)),
     ("D3-1-nested-target-inner a substitution inside a redirection target not read",
-     '    if segment["nested"] or any(_NESTED_NAME_RE.search(target)\n'
-     '                                for _operator, target in segment["targets"]):\n',
-     '    if segment["nested"]:\n', ("case_d3_d1_nested_target_inner",)),
+     ('    if segment["nested"] or any(_NESTED_NAME_RE.search(target)\n'
+      '                                for _operator, target in segment["targets"]):\n',
+      "            runs = _opened(part)\n"),
+     ('    if segment["nested"]:\n', "            runs = []\n"),
+     ("case_d3_d1_nested_target_inner",)),
     ("D3-1-nested-redirect a redirection into a variable read as a substitution",
      '            if subst and target.strip(_STRIP)[:1] in ("$", "`"):\n',
      '            if target.strip(_STRIP)[:1] in ("$", "`"):\n',
      ("case_d3_d1_nested_clear",)),
+    ("R6-B4-process a head prefix inside a process substitution read as its command",
+     '        if text.startswith("(") and _runs_unseen([parts.raws[0][1:]], ((parts, 1), (words, at))):\n',
+     "        if False:\n", ("case_d4_b4_process",)),
+    ("R6-B4-target a head prefix inside a target's substitution read as its command",
+     "            runs = _opened(part)\n", "            runs = []\n", ("case_d4_b4_target",)),
+    ("R6-B4-target-process a target that holds a substitution read as a process substitution",
+     '        if text.startswith("(") and _runs_unseen([parts.raws[0][1:]], ((parts, 1), (words, at))):\n',
+     "        if _runs_unseen([parts.raws[0][1:]], ((parts, 1), (words, at))):\n",
+     ("case_d4_b2_target_clear",)),
     ("D3-1-inside an argument inside an assignment's substitution read as the command name",
      "    if not run or (at > inside[run - 1][1] >= inside[run - 1][0]):\n", "    if True:\n",
      ("case_d3_d1_assign_clear", "case_d3_d1_assign_after")),
     ("D3-1-inside-after the command after an assignment's substitution not looked for",
      "    where = info.next_unsure[max(last + 1, first)]\n", "    where = count\n",
-     ("case_d3_d1_assign_after", "case_d3_d1_assign_unclear")),
+     ("case_d3_d1_assign_after",)),
     ("D3-1-inside-assign a later assignment read as a command name",
      "        elif _ASSIGN_RE.match(info.heads[where]):\n"
      "            where = info.next_unsure[where + 1]\n", "", ("case_d3_d1_assign_later",)),
@@ -4680,10 +5042,12 @@ MUTATIONS = (
     ("D3-1-inside-redirect a substitution that closes in a redirection target read as open",
      '        if sub_from is not None and any(")" in taken or "`" in taken\n',
      '        if False and any(")" in taken or "`" in taken\n', ("case_d3_d1_assign_redirect",)),
-    ("D3-1-inside-hidden a name hidden by a quoted # after an assignment's substitution clear",
-     '    if (reading[0] == CLEAR and (_head(segment["words"], 0) is None or segment["inside"])\n',
-     '    if (reading[0] == CLEAR and (_head(segment["words"], 0) is None)\n',
-     ("case_d3_d1_assign_hidden",)),
+    # Re-pointed by review 6, B-2: a word a quoted # hid counts whatever stands before it,
+    # so this check is left only for the words of a target that holds a substitution.
+    ("D3-1-inside-hidden a target's substitution after an assignment's substitution clear",
+     '    headless = _head(segment["words"], 0) is None or segment["inside"]\n',
+     '    headless = _head(segment["words"], 0) is None\n',
+     ("case_d4_b2_headless_inside",)),
     ("D3-1-inside-later an argument inside a later assignment's substitution read as a name",
      "        if run < len(inside) and inside[run][0] <= where:\n",
      "        if False:\n", ("case_d3_d1_assign_later",)),
@@ -4691,8 +5055,14 @@ MUTATIONS = (
      '    if "$(" in token and token.count("(") > token.count(")"):\n        return True\n',
      '    if "$(" in token:\n        return True\n', ("case_d3_d1_assign_closed",)),
     ("D3-1-nested-arith $(( read as a command substitution",
-     '_NESTED_NAME_RE = re.compile(r"(?:\\$\\(|`)[\\"\']?[$`]")',
-     '_NESTED_NAME_RE = re.compile(r"(?:\\$\\(|`)[\\"\'(]?[$`]")',
+     ('_NESTED_NAME_RE = re.compile(r"(?:\\$\\(|`)[\\"\']?[$`]")',
+      '_OPENER_RE = re.compile(r"\\$\\((?!\\()|`")'),
+     ('_NESTED_NAME_RE = re.compile(r"(?:\\$\\(|`)[\\"\'(]?[$`]")',
+      '_OPENER_RE = re.compile(r"\\$\\((?!\\()|`")'),
+     ("case_d3_d1_nested_clear",)),
+    ("R6-B4-arith $(( walked as a command substitution",
+     '_OPENER_RE = re.compile(r"\\$\\((?!\\()|`")',
+     '_OPENER_RE = re.compile(r"\\$\\(|`")',
      ("case_d3_d1_nested_clear",)),
     # BLOCK 2: a `..` after a named path segment.
     ("D3-2-branch an own branch placed through name/.. clear",
@@ -4728,11 +5098,237 @@ MUTATIONS = (
     ("D3-2-drive a drive letter read as a named segment",
      "    rest = _PATH.splitdrive(value)[1]\n", "    rest = value\n",
      ("case_cnt_named_segment_then_dotdot_by_separator",)),
-    # NO CONTROL, recorded: `_Owned.climbs` reads the cwd once per judgement (`cwd_climbs`).
-    # A mutant that reads it at every delete stayed green in
-    # `case_long_same_delete_over_long_cwd_is_linear` (run alone, 2026-12-01): splitting the
-    # cwd is too cheap beside the rest of a delete for the growth to pass GROWTH_LIMIT at
-    # these sizes. The cache changes no verdict.
+    # Review 6, N-1: `_Owned.climbs` reads the cwd once per judgement (`cwd_climbs`). A
+    # mutant that reads it at every delete stayed green in the timed case (the cost is too
+    # small beside a delete), so the control counts the calls. The cache changes no verdict.
+    ("D3-2-cwd-once the caller's cwd read for name/.. at every delete",
+     "            if self.cwd_climbs is None:\n", "            if True:\n",
+     ("case_allow_cwd_climb_is_read_once",)),
+    # Review 6 (BLOCK) and the owner's decisions of 2026-12-01 on it. B-1: a head in doubt.
+    ("R6-B1-misread an expanding name behind a misread head read as clear",
+     "        misread = not argument and _quoted_in(ctx.quoted, start, head + 1)\n",
+     "        misread = False\n", ("case_d4_b1_head",)),
+    ("R6-B1-opened an expanding name in a segment that starts inside a quote read as clear",
+     "        doubt = ctx.doubted or misread\n", "        doubt = misread\n",
+     ("case_d4_b1_opened",)),
+    ("R6-B1-lifted an expanding name after a target whose command runs on read as clear",
+     "        doubt = doubt or bool(ctx.lifted) and ctx.lifted[0] <= head\n", "",
+     ("case_d4_b1_lifted",)),
+    ("R6-B1-spills a target that closes its own substitution read as running on",
+     '                              lifted=tuple(at for at, _text, spills in segment["lifted"]\n'
+     "                                           if spills),\n",
+     '                              lifted=tuple(at for at, _text, spills in segment["lifted"]),\n',
+     ("case_d4_b1_lifted_clear",)),
+    ("R6-B1-argument an argument inside an assignment's substitution doubted for its quotes",
+     "        misread = not argument and _quoted_in(ctx.quoted, start, head + 1)\n",
+     "        misread = _quoted_in(ctx.quoted, start, head + 1)\n",
+     ("case_d3_d1_assign_clear",)),
+    ("R6-B1-ansi a word that only opens $'...' read as one that may expand",
+     """        if "$'" not in word or _unseen(word.replace("$'", "")):\n""",
+     "        if True:\n", ("case_r5_b3_clear",)),
+    ("R6-B1-clear every word that may expand read as a name, the head in doubt or not",
+     "        doubt = ctx.doubted or misread\n", "        doubt = True\n",
+     ("case_d4_b1_clear",)),
+    # B-2: the words a quoted # hid.
+    ("R6-B2-hidden a hidden word that may expand behind a spelled head read as clear",
+     '    names = segment["hidden"][0 if headless else segment["hashed_at"]:]\n',
+     '    names = segment["hidden"] if headless else []\n',
+     ("case_d4_b2_hidden", "case_d4_b2_class")),
+    ("R6-B2-target the words of a target that holds a substitution read as hidden by a #",
+     '    names = segment["hidden"][0 if headless else segment["hashed_at"]:]\n',
+     '    names = segment["hidden"]\n', ("case_d4_b2_target_clear",)),
+    ("R6-B2-headless a target's substitution with no head before it read as clear",
+     '    names = segment["hidden"][0 if headless else segment["hashed_at"]:]\n',
+     '    names = segment["hidden"][segment["hashed_at"]:]\n', ("case_d4_b2_headless",)),
+    # B-3: PowerShell's call operator before an expression.
+    ("R6-B3-called the call operator before a segment not read",
+     '        called = shell == "powershell" and at > 0 and parts[at - 1] == "&"\n',
+     "        called = False\n", ("case_d4_b3_call", "case_d4_b3_call_alone")),
+    ("R6-B3-first a bracketed first word after the call operator read as a bracketed command",
+     '                if powershell and len(out) == 1 and token.startswith("("):\n',
+     "                if False:\n", ("case_d4_b3_call",)),
+    ("R6-B3-alone a bracket standing alone after the call operator not read",
+     '            elif powershell and "(" in token:\n', "            elif False:\n",
+     ("case_d4_b3_call_alone",)),
+    ("R6-B3-order the expression after the call operator read as git before a spelled git",
+     "    late = ctx.called and end == 0\n", "    late = False\n", ("case_d4_b3_call_order",)),
+    ("R6-B3-as-git the expression after the call operator never read as git",
+     '    if named and late and found[1] != "git":\n'
+     "        readings += [_as_git(info, found[0])]\n", "", ("case_d4_b3_call_as_git",)),
+    ("R6-B3-any every separator read as the call operator",
+     '        called = shell == "powershell" and at > 0 and parts[at - 1] == "&"\n',
+     '        called = shell == "powershell" and at > 0\n', ("case_d4_b3_clear",)),
+    # B-4: the name inside a substitution, past its prefixes.
+    ("R6-B4-words a substitution among the words not walked",
+     "        if runs is None or any(_runs_unseen(run, ((words, at + 1),)) for run in runs):\n",
+     "        if runs is None:\n", ("case_d4_b4_prefix",)),
+    ("R6-B4-opener-cap a word that opens any number of substitutions walked",
+     "        if len(runs) >= NAME_WALK:\n            return None\n", "",
+     ("case_cnt_many_openers_in_one_word",)),
+    ("R6-B4-prefix a head prefix inside a substitution read as its command",
+     "        if (word in HEAD_PREFIXES or _ASSIGN_RE.match(word)\n",
+     "        if (_ASSIGN_RE.match(word)\n", ("case_d4_b4_prefix", "case_d4_b4_process")),
+    ("R6-B4-assign an assignment inside a substitution read as its command",
+     "        if (word in HEAD_PREFIXES or _ASSIGN_RE.match(word)\n",
+     "        if (word in HEAD_PREFIXES\n", ("case_d4_b4_assign",)),
+    ("R6-B4-dashdash the -- after a prefix inside a substitution read as its command",
+     '                or (word == "--" and before in _DASHDASH_PREFIXES)):\n',
+     "                or False):\n", ("case_d4_b4_dashdash_clear",)),
+    ("R6-B4-option a prefix's own option inside a substitution read as its command",
+     '        if prefixed and word.startswith("-"):\n',
+     "        if False:\n", ("case_d4_b4_option",)),
+    ("R6-B4-option-assign a prefix's option behind an assignment inside a substitution",
+     "            before, prefixed = word, prefixed or word in HEAD_PREFIXES\n",
+     "            before, prefixed = word, word in HEAD_PREFIXES\n",
+     ("case_d4_b4_option_assign",)),
+    ("R6-B4-describe command -v inside a substitution read as running its argument",
+     "            return not described and expands_after(j)\n",
+     "            return expands_after(j)\n", ("case_d4_b4_clear",)),
+    ("R6-B4-wrapper a wrapper inside a substitution read as its command",
+     "        if name in WRAPPER_HEADS:\n            return expands_after(j)\n", "",
+     ("case_d4_b4_wrapper",)),
+    ("R6-B4-shell a shell given a string inside a substitution read as its command",
+     "        if name in STRING_SHELLS:\n", "        if False:\n", ("case_d4_b4_shell",)),
+    ("R6-B4-shell-flag a shell given a script inside a substitution read as given a string",
+     "            return expands_after(j) and any(\n", "            return expands_after(j) or any(\n",
+     ("case_d4_b4_clear",)),
+    ("R6-B4-dot a . inside a substitution read as its command",
+     '        if word in (".", "source") and not last:\n', "        if False:\n",
+     ("case_d4_b4_dot",)),
+    ("R6-B4-closed the walk run on past the word that closes the substitution",
+     "            if last:\n                return False\n            before, prefixed = ",
+     "            before, prefixed = ", ("case_d4_b4_closed",)),
+    ("R6-B4-cap the walk over a substitution's prefixes not capped",
+     "    return expands_after(NAME_WALK - 1)\n", "    return False\n",
+     ("case_cnt_many_prefixes_inside_a_substitution",)),
+    # F-1, F-2: PowerShell's `.` after an assignment, and the loop.
+    ("R6-F1-dot a . after a PowerShell assignment's operator not read",
+     '            if value == "." and after < len(words):\n',
+     "            if False:\n", ("case_d4_f1_dot",)),
+    ("R6-F1-dotted a . glued to the name after a PowerShell assignment's operator not read",
+     "                return _ps_dotted(value)\n",
+     "                return False\n", ("case_d4_f1_dotted",)),
+    ("R6-F1-dotted-bracket a . glued to an expression read as a spelled name",
+     """    return word.startswith(".") and (_unseen(word) or word[1:2] == "(")\n""",
+     """    return word.startswith(".") and _unseen(word)\n""", ("case_d4_f1_dotted_bracket",)),
+    ("R6-F1-dotted-head a . glued to an expression as the head read as a spelled name",
+     "    if ctx.splat and _ps_dotted(words[at]):\n        return True\n", "",
+     ("case_d4_f1_dotted_head",)),
+    ("R6-F1-chain a variable assigned from an assignment not stepped over",
+     "            elif index is not None and _ps_assigned(info, index):\n",
+     "            elif False:\n", ("case_d4_f1_chain",)),
+    ("R6-F1-any any value after a PowerShell assignment's operator read as a name",
+     """    return word.startswith(".") and (_unseen(word) or word[1:2] == "(")\n""",
+     """    return _unseen(word) or word[1:2] == "("\n""", ("case_d4_f1_clear",)),
+    ("R6-F2-cap a run of . longer than the cap read as clear",
+     "    else:\n        return True\n    if ctx.splat and _ps_dotted(words[at]):\n",
+     "    else:\n        return False\n    if ctx.splat and _ps_dotted(words[at]):\n",
+     ("case_cnt_long_run_of_dots",)),
+    # F-3: coproc.
+    ("R6-F3-prefix coproc read as the head",
+     'HEAD_PREFIXES |= frozenset(("coproc",))\n', "",
+     ("case_d4_f3_coproc", "case_d4_f3_coproc_name")),
+    ("R6-F3-kept a state word behind coproc moved to clear",
+     "    if reading[0] == HIT or at >= info.prefix_end[start]:\n", "    if True:\n",
+     ("case_d4_f3_kept", "case_d4_f3_coproc_tf")),
+    ("R6-order a name crew cannot read put before a delete reading of another reading's",
+     "        verdict, rule, word = _name_last(readings)\n",
+     "        verdict, rule, word = _first_worst(readings)\n",
+     ("case_d4_order",)),
+    ("R6-F3-named a git among the words behind coproc not looked for",
+     "        old.append(info.doubted_git(start))\n", "        pass\n",
+     ("case_d4_f3_coproc_named", "case_d4_f3_coproc_tf", "case_d4_f3_coproc_order")),
+    ("R6-F3-named-first the readings coproc had as the head put after its new head's",
+     "    worst = _first_worst(old + [reading])\n",
+     "    worst = _first_worst([reading] + old)\n", ("case_d4_f3_coproc_order",)),
+    ("R6-F3-named-name an expanding name behind coproc read as clear",
+     "    if worst[0] == CLEAR and info.ctx.raw and _doubted_name(info, start) < count:\n",
+     "    if False:\n", ("case_d4_f3_coproc_named_name", "case_d4_f3_coproc_tf_name")),
+    # "Flag all of them now": a prefix's own option, a wrapper, a shell given a string.
+    ("R6-W-option an expanding name behind a prefix's own option read as clear",
+     '    if info.next_prefix[start] < head and words[head].startswith("-"):\n',
+     "    if False:\n", ("case_d4_w_option",)),
+    ("R6-W-option-assign a prefix's option behind an assignment read as the command",
+     '    if info.next_prefix[start] < head and words[head].startswith("-"):\n',
+     '    if head > start and info.heads[head - 1] in HEAD_PREFIXES and words[head].startswith("-"):\n',
+     ("case_d4_w_option_assign",)),
+    ("R6-W-describe command -v read as running its argument",
+     "        return count if described else after\n", "        return after\n",
+     ("case_d4_w_describe",)),
+    ("R6-W-wrapper an expanding name behind a wrapper read as clear",
+     "    if name in WRAPPER_HEADS:\n        return after\n", "", ("case_d4_w_wrapper",)),
+    ("R6-W-shell an expanding string given to a shell read as clear",
+     "    if name in STRING_SHELLS and any(_STRING_FLAG_RE.fullmatch(word)\n",
+     "    if False and any(_STRING_FLAG_RE.fullmatch(word)\n", ("case_d4_w_shell",)),
+    ("R6-W-shell-flag a shell given a script read as given a string",
+     "    if name in STRING_SHELLS and any(_STRING_FLAG_RE.fullmatch(word)\n",
+     "    if name in STRING_SHELLS or any(_STRING_FLAG_RE.fullmatch(word)\n",
+     ("case_d4_w_shell_clear",)),
+    ("R6-W-prefix an argument behind a prefix with no option of its own read as a name",
+     '    if info.next_prefix[start] < head and words[head].startswith("-"):\n',
+     "    if info.next_prefix[start] < head:\n", ("case_d4_w_clear",)),
+    # a `case` branch, a function body, a separator inside a substitution.
+    ("R6-C-starts the other commands a segment may hold not read",
+     "    return best if best < count else _other_names(info)\n", "    return best\n",
+     ("case_d4_c_case", "case_d4_c_function", "case_d4_c_closed", "case_d4_c_closed_target",
+      "case_d4_c_closed_disagree")),
+    ("R6-C-starts-once the other commands of a segment read at every start (quadratic)",
+     "    if info.other_names is None:\n", "    if True:\n",
+     ("case_long_other_commands_are_read_once",)),
+    ("R6-C-below a ) that closes what the piece did not open starts no command",
+     "                elif below:\n                    starts.append(len(out))\n", "",
+     ("case_d4_c_closed", "case_d4_c_case")),
+    ("R6-C-glued an expanding word glued to such a ) not read",
+     "                    nested = nested or _unseen(tail)  # `a)$CMD`\n",
+     "                    pass\n", ("case_d4_c_case_glued",)),
+    ("R6-C-closes a bracketed case pattern starts no command",
+     "    return min((_name_from(info, at) for at in ctx.closes if at > head), default=count)\n",
+     "    return count\n", ("case_d4_c_case_bracket",)),
+    ("R6-C-closes-cap the walk over case patterns not capped",
+     "    if len(ctx.closes) > NAME_WALK:\n        return info.next_unsure[start]\n", "",
+     ("case_cnt_many_case_patterns",)),
+    ("R6-C-function a function's () starts no command",
+     '                if len(out) == 1 and token.endswith("()"):\n'
+     "                    starts.append(1)  # `f() { \"$@\"; }`, `f () { ... }`\n", "",
+     ("case_d4_c_function",)),
+    ("R6-C-case-line a bracketed case pattern on a line of its own starts no command",
+     '                elif len(out) == 1 and token.startswith("(") and token.endswith(")"):\n'
+     "                    starts.append(1)  # a `case` pattern on a line of its own: `(a) $CMD`\n",
+     "", ("case_d4_c_case_line",)),
+    ("R6-C-function-word the function keyword starts no command",
+     '    if name == "function":\n        return _name_from(info, head + 2)\n', "",
+     ("case_d4_c_function_word",)),
+    ("R6-C-target a ) in a redirection target that closes what the piece did not open",
+     "            if below:\n                starts.append(len(out))\n        if target is None:\n",
+     "        if target is None:\n", ("case_d4_c_closed_target",)),
+    ("R6-C-target-depth a target's own brackets not counted",
+     '            depth, below, _tail = _closes(" ".join(tokens[first:index]), None, depth, escape)\n',
+     '            below = False\n', ("case_d4_c_balanced",)),
+    ("R6-C-balanced every ) read as closing what the piece did not open",
+     "            if depth:\n                depth -= 1\n            else:\n"
+     "                below, tail = True, text[at + 1:]\n",
+     "            below, tail = True, text[at + 1:]\n", ("case_d4_c_balanced",)),
+    ("R6-C-disagree a ) the two quote readings disagree about trusted",
+     '                if spans[0] != spans[1] and ")" in token:\n'
+     '                    below, tail = True, ""\n', "", ("case_d4_c_closed_disagree",)),
+    ("R6-C-ps a ) read as a command's start in PowerShell too",
+     "            if not powershell:\n"
+     "                # Where the two quote readings disagree, any `)` may close\n",
+     "            if True:\n"
+     "                # Where the two quote readings disagree, any `)` may close\n",
+     ("case_d4_c_ps_clear",)),
+    # "Flag . and source".
+    ("R6-S-dot a bash . before a file that may expand read as clear",
+     '        elif at + 1 < len(words) and (words[at] == "."\n',
+     '        elif at + 1 < len(words) and ((words[at] == "." and ctx.splat)\n',
+     ("case_d4_s_dot",)),
+    ("R6-S-source a bash source before a file that may expand read as clear",
+     '                                      or (words[at] == "source" and not ctx.splat)):\n',
+     "                                      or False):\n", ("case_d4_s_source",)),
+    ("R6-S-source-ps source read as running a file in PowerShell too",
+     '                                      or (words[at] == "source" and not ctx.splat)):\n',
+     '                                      or words[at] == "source"):\n',
+     ("case_d4_s_ps_source",)),
 )
 
 
