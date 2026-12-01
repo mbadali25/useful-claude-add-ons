@@ -593,19 +593,40 @@ def _joined(command):
 
 _QUOTE_RE = re.compile(r"[\"'\\]")
 # crew 1.3.208: a file merely named after the script (`verify-trust-explained.html`)
-# is not the script when the whole command is ONE plain file command that never
-# runs its operands (`ls`, `cp`, `Copy-Item`, `Get-ChildItem`). Python runs a file
-# whatever its extension, so anywhere else -- an interpreter, `& $py`, `iex "..."`,
-# a pipe or a second command -- the name stays the script (review round 1).
-_NAME_WORD_RE = re.compile(r"[^\s\"'/\\;&|()<>]*")
-_SEGMENT_SPLIT_RE = re.compile(r"[\n;&|]")
-_FILE_COMMANDS = frozenset({
-    "ls", "dir", "cp", "mv", "cat", "head", "tail", "stat", "file", "wc", "du", "touch",
-    "rm", "mkdir", "grep", "diff",
-    "get-childitem", "gci", "copy-item", "copy", "cpi", "move-item", "move", "mi",
-    "get-item", "gi", "get-content", "gc", "type", "remove-item", "ri", "del",
-    "test-path", "select-string", "sls", "rename-item", "ren", "rni", "resolve-path",
-    "rvpa", "get-filehash"})
+# is not the script when the WHOLE command, as written, is one literal read or copy
+# command of the shell it is for, with only the options listed here. Python runs a
+# file whatever its extension, so anywhere else the name stays the script. Each
+# shell has its own list: a cmdlet is not read for Bash, nor an alias for PowerShell.
+# A variable or wildcard operand of a Bash program may become an option, so a program
+# is listed only when NONE of its options runs a program, and, `cp` apart, none
+# writes a file. That leaves out `grep` (its pager, see `_OPTION_RULES`), `file`
+# (it compiles a magic file) and everything that moves or deletes. A PowerShell
+# variable is bound as a value and never becomes a parameter. Why each option is safe:
+# - ls: `1AadhlRrSt` choose, sort and lay out the listing.
+# - cat: `n` numbers the printed lines.
+# - cp: `n` never overwrites, `p` keeps the source's mode and times, `v` prints names.
+# - Get-ChildItem: `-File`, `-Name` and `-Recurse` choose what is listed.
+# - Get-Content: `-Raw` reads the text as one string.
+# The rest take no option. An alias, function or PATH entry that already exists can
+# still change what a listed name runs. This reads text; it is not a sandbox.
+_FILE_COMMAND_OPTIONS = {
+    "Bash": {"ls": "1AadhlRrSt", "cat": "n", "head": "", "tail": "", "cp": "npv"},
+    "PowerShell": {"get-childitem": ("-file", "-name", "-recurse"), "get-item": (),
+                   "get-content": ("-raw",), "copy-item": ()},
+}
+# One operand: wholly bare, or wholly inside one pair of quotes. A variable is only
+# `$NAME` at the start, alone or before a separator; a colon is only a drive's. A
+# backslash is a separator in PowerShell alone (bash's is an escape). Everything else
+# (a parenthesis, brace, backtick, redirect, comma, `~`, `@`, `[`, a control or
+# non-ASCII character, quotes joined to other text) cannot be read here.
+_OPERAND_START = r"(?:\$[A-Za-z_][A-Za-z0-9_]*(?=[/{sep}]|$)|[A-Za-z]:(?=[/{sep}]))?"
+_OPERAND_RES = {
+    tool: (re.compile(_OPERAND_START.format(sep=sep) + rf"[A-Za-z0-9_./*?{sep}-]*", re.ASCII),
+           re.compile(_OPERAND_START.format(sep=sep) + rf"[A-Za-z0-9_./*? {sep}-]*", re.ASCII),
+           re.compile(rf"(?:[A-Za-z]:(?=[/{sep}]))?[A-Za-z0-9_./*? {sep}-]*", re.ASCII))
+    for tool, sep in (("Bash", ""), ("PowerShell", r"\\"))}
+_COMMAND_WORDS_RE = re.compile(r"\"[^\"']*\"|'[^\"']*'|[^ \"']+")
+_LITERAL_EXTENSION_RE = re.compile(r"[a-z0-9]+")
 # What may run a file or a command string: an interpreter or shell by any version
 # suffix, a runner, PowerShell's call and expression cmdlets. Read on every word of
 # a command, not only the first, so `xargs python3`, `% { python ... }` and
@@ -615,9 +636,29 @@ _RUNNER_RE = re.compile(r"^(?:python[\w.-]*|py|pypy[\w.-]*|(?:ba|z|da|k|a)?sh|pw
                         r"start-process|saps|start|invoke-item|ii)(?:\.exe)?$", re.IGNORECASE)
 # Shell words a command word may follow (`then $py ...`, `! ./x ...`).
 _SHELL_KEYWORDS = frozenset({"if", "then", "elif", "else", "while", "until", "do", "!", "%"})
-# Command substitution, a PowerShell subexpression or script block, a backtick:
-# each can run a command inside an otherwise plain file command.
-_EMBEDDED_RUN_RE = re.compile(r"[(){}`]")
+# The property shapes main's `.p` check misreads as a wildcard script: the `[`, `*`
+# and `.p` are a cast, an index or Markdown bold around a property, not a file
+# pattern. Each is one exact text from the start of a line (of the command, where
+# the shape holds a quote, so no string opened earlier can end inside it): a tracer
+# or runner in front, a nested command or a variable command word never matches.
+# Group 1, the `foreach (...) {`, is kept and judged. A property starting with `py`
+# is not one. What an `Add-*` function does with the value is not read here, as for
+# any plain variable (`Add-Row $x $y`), which main allows.
+_PROPERTY = r"\$[A-Za-z_]\w*{index}(?:\.(?![Pp][Yy])[A-Za-z_]\w*)+"
+_PLAIN_PROPERTY = _PROPERTY.format(index="")
+_FOREACH = r"foreach ?\([^\"'`{};&\r\n]*\) ?\{ "
+_BOLD_PROPERTY_RE = re.compile(
+    r"(\A)\$[A-Za-z_]\w* \| ForEach-Object \{ \"- \*\*\$\(" + _PLAIN_PROPERTY
+    + r"\)\*\*(?= )", re.ASCII)
+_PROPERTY_SHAPE_RES = {
+    "Bash": (_BOLD_PROPERTY_RE,),
+    "PowerShell": (
+        _BOLD_PROPERTY_RE,
+        re.compile(r"((?:\A|(?<=\n))" + _FOREACH + r")Add-[A-Za-z]+(?: \$\w+(?:\.\w+)*)*"
+                   r" \(\[string\]\(" + _PLAIN_PROPERTY + r"\)\)(?= )", re.ASCII),
+        re.compile(r"(\A" + _FOREACH + r")Add-Content [\w./-]+ \(\"[^\"'$`();&|\r\n]*\" -f "
+                   + _PROPERTY.format(index=r"\[[0-9]+\]") + r",(?= )", re.ASCII)),
+}
 
 
 def _segment_runs(tokens):
@@ -631,10 +672,6 @@ def _segment_runs(tokens):
     first = _first_word_index(tokens)
     return first is not None and (tokens[first].startswith("$")
                                   or bool(re.search(r"[/\\]", tokens[first])))
-
-
-def _segment_tokens(segment):
-    return [t for t in (w.strip("()\"'`{}") for w in segment.split()) if t]
 
 
 # Python runs a .pyc/.pyo and a zipapp (.pyz) as a script; .pyd is read as Python
@@ -662,9 +699,9 @@ def _may_name_python(token):
     path part's extension decides, and it may: a pattern matching a Python
     extension (`.py`, `.p*`, `.[p]y`, `.p[!.]`, `.pyc`, `.pyz`, `.pyd`), or any
     variable or substitution in it (`.$E`, `.p$E`). A last part with no dot is
-    read as before 1.3.208 (`.p` anywhere in the word: `/tmp/.py/v*`), so
-    `**$key**` stays allowed. crew 1.3.208: the test was `.p` anywhere, which
-    read `$n.fields.parent.key` inside a format string as a script."""
+    read as main reads it (`.p` anywhere in the word: `/tmp/.py/v*`). This adds
+    to main's `.p` check, and only where something runs: `cp *.* "$DST"` and
+    `echo "**Done.** $X"` run nothing."""
     base = _QUOTE_RE.sub("", re.split(r"[\\/]", token)[-1]).lower()
     ext = _last_extension(base)
     if ext is None:
@@ -678,34 +715,82 @@ def _may_name_python(token):
     return any(fnmatch.fnmatchcase(name, ext) for name in _PY_EXTENSIONS)
 
 
-def _names_another_file(text, hit):
-    """True when the trust name at `hit` is a file a plain file command names,
-    not the script being run: the whole reading is one command whose command
-    word is in `_FILE_COMMANDS`, nothing in it can run a file or a command
-    (`_segment_runs`, `_EMBEDDED_RUN_RE`), and the word holds no `.py`."""
-    segments = [s for s in _SEGMENT_SPLIT_RE.split(text) if s.strip()]
-    if len(segments) != 1 or _EMBEDDED_RUN_RE.search(segments[0]):
-        return False
-    tokens = _segment_tokens(segments[0])
-    first = _first_word_index(tokens)
-    if first is None or _segment_runs(tokens):
-        return False
-    command = _basename(tokens[first])
-    if command.endswith(".exe"):
-        command = command[:-4]
-    if command not in _FILE_COMMANDS:
-        return False
-    word = (hit.group() + _NAME_WORD_RE.match(text, hit.end()).group()).lower()
-    return ".py" not in word
+def _operand(word, tool):
+    """The text of one operand with its quotes removed, or None when the word
+    cannot be read for certain (`_OPERAND_RES`)."""
+    bare, double, single = _OPERAND_RES[tool]
+    if word[0] == '"':
+        return word[1:-1] if double.fullmatch(word[1:-1]) else None
+    if word[0] == "'":
+        return word[1:-1] if single.fullmatch(word[1:-1]) else None
+    return word if bare.fullmatch(word) else None
 
 
-def _assembled_trust_refusal(text):
+def _names_another_file(path, tool):
+    """True when an operand holding the trust name or a wildcard can only be a
+    file that is not Python: its last part has a literal extension that is not
+    a Python one, it holds no `.py`, and a trust name is nowhere but in that
+    last part. A bare name (`verify_trust`) has no extension, so it is not one."""
+    parts = re.split(r"[/\\]" if tool == "PowerShell" else r"/", path.lower())
+    _stem, dot, extension = parts[-1].rpartition(".")
+    if not dot or not _LITERAL_EXTENSION_RE.fullmatch(extension):
+        return False
+    if extension in _PY_EXTENSIONS or ".py" in path.lower():
+        return False
+    return not any(_TRUST_NAME_RE.search(part) for part in parts[:-1])
+
+
+def _plain_file_command(written, tool):
+    """True when `written`, the command exactly as given and never a joined or
+    quote-stripped reading of it, is one read or copy command that
+    `_FILE_COMMAND_OPTIONS` lists for `tool`: a literal bare first word, only
+    the listed options, operands `_operand` can read, and each one holding the
+    trust name or a wildcard naming another file (`_names_another_file`).
+    Anything else, an unknown tool included, is False: no exemption."""
+    commands = _FILE_COMMAND_OPTIONS.get(tool)
+    words = _COMMAND_WORDS_RE.findall(written)
+    # The words must be the whole text, one or more plain spaces between them.
+    if not commands or not words or re.sub(r" +", " ", written.strip(" ")) != \
+            re.sub(r" +", " ", " ".join(words)):
+        return False
+    name = words[0].lower() if tool == "PowerShell" else words[0]
+    if name not in commands:
+        return False
+    options = commands[name]
+    for word in words[1:]:
+        path = _operand(word, tool)
+        if path is None:
+            return False
+        if path.startswith("-"):
+            allowed = (path.lower() in options if tool == "PowerShell" else
+                       len(path) > 1 and all(letter in options for letter in path[1:]))
+            if not allowed:
+                return False
+        elif (_TRUST_NAME_RE.search(path) or _GLOB_SCRIPT_RE.search(path)) \
+                and not _names_another_file(path, tool):
+            return False
+    return True
+
+
+def _without_property_shapes(text, tool):
+    """`text` with each property shape of `tool` (`_PROPERTY_SHAPE_RES`)
+    replaced by a plain word. Unchanged for an unknown tool, and when a runner
+    word stands anywhere in the text."""
+    if any(_RUNNER_RE.match(_basename(word.strip("()\"'`{}")))
+           for word in re.split(r"[\s;&|]+", text)):
+        return text
+    for shape in _PROPERTY_SHAPE_RES.get(tool, ()):
+        text = shape.sub(r"\g<1>_", text)
+    return text
+
+
+def _assembled_trust_refusal(text, plain=False):
     """Why `text` (one reading of a shell command) is refused for building a
-    trust-store change at run time, or None."""
+    trust-store change at run time, or None. With `plain` (the command is one
+    `_plain_file_command`), a trust name is a file it lists, reads or copies;
+    every other check still runs."""
     names = list(_TRUST_NAME_RE.finditer(text))
-    for hit in names:
-        if _names_another_file(text, hit):
-            continue
+    for hit in [] if plain else names:
         span = re.split(r"[\n;&|]", text[hit.end():], maxsplit=1)[0]
         dynamic = _DYNAMIC_RE.search(span)
         if dynamic:
@@ -837,32 +922,47 @@ def _script_verb_refusal(text):
         if _segment_verb(tokens):
             return ("it hands a verify trust verb to a script read from stdin, a copy or a "
                     "wildcard path; only a person at a terminal trusts a repo")
-        runs = _segment_runs(tokens)
-        # A backtick opens a substitution only where something runs: in bash
-        # `./v*.py `echo approve``, but PowerShell's `Write-Output *.py `hello``
-        # is an escape (review round 1).
-        expanding = ("$", "`") if runs else ("$",)
-        for (before, _), (after, after_raw) in zip(pairs, pairs[1:]):
+        for before, after in zip(tokens, tokens[1:]):
             verb = after.lower() in _TRUST_VERBS
             if verb and not before.startswith("-") and _SCRIPT_TOKEN_RE.search(before) \
                     and not _OWN_APPROVER_RE.search(_basename(before)):
                 return ("it hands a verify trust verb to a script read from stdin, a copy or a "
                         "wildcard path; only a person at a terminal trusts a repo")
-            # Where something runs, a wildcard word with `.p` anywhere is the script
-            # whatever its extension (`python3 v*.py.bak $V`), as before 1.3.208.
-            python = _may_name_python(before) or (runs and ".p" in before.lower())
-            if _GLOB_SCRIPT_RE.search(before) and python \
-                    and after_raw.lstrip("(\"'{").startswith(expanding):
+    return None
+
+
+def _wildcard_script_refusal(text):
+    """Why a reading is refused for a wildcard script path given a variable, or
+    None. The first check is main's: a wildcard word with `.p` anywhere in it
+    before a variable, whatever stands in front of it. The second adds to it
+    only where something runs (`_segment_runs`): a pattern or variable
+    extension, and a substitution in backticks, which elsewhere may be a
+    PowerShell escape (``Write-Output *.py `hello` ``)."""
+    for segment in re.split(r"[\n;&|]", text):
+        pairs = [(t.strip("()\"'`{}"), t) for t in segment.split()]
+        pairs = [(t, raw) for t, raw in pairs if t]
+        runs = _segment_runs([t for t, _ in pairs])
+        for (before, _), (after, after_raw) in zip(pairs, pairs[1:]):
+            if not _GLOB_SCRIPT_RE.search(before):
+                continue
+            dotted = ".p" in before.lower()
+            if (dotted and after.startswith(("$", "`"))) or (
+                    runs and (dotted or _may_name_python(before))
+                    and after_raw.lstrip("(\"'{").startswith(("$", "`"))):
                 return ("a wildcard script path is given a variable where the verify trust verb "
                         "goes; only a person at a terminal trusts a repo")
     return None
 
 
-def _trust_reading_refusal(command):
+def _trust_reading_refusal(command, written=None, tool=None):
     """Why one reading of a shell command is refused for the verify trust
     store, or None. Judged on the reading as written AND with every quote and
     backslash deleted, so `ap''prove`, `"approve"` and `app\\rove` (which a
-    shell joins into the verb) read as the verb."""
+    shell joins into the verb) read as the verb. `written` is the whole command
+    as given and `tool` its shell: only they can grant the file-command
+    exemption, because a joined reading can make several lines look like one.
+    Without both there is none. The property shapes are read on this reading."""
+    plain = isinstance(written, str) and _plain_file_command(written, tool)
     for text in (command, _QUOTE_RE.sub("", command)):
         if _TRUST_RE.search(text):
             return ("it changes the verify trust store (`verify_trust.py approve`, `allow-owner`, "
@@ -872,13 +972,16 @@ def _trust_reading_refusal(command):
                     "terminal trusts a repo")
         if TRUST_STORE_NAME in text.lower() and _WRITES_RE.search(text):
             return "it writes the verify trust store, which only a person at a terminal may change"
-        assembled = _assembled_trust_refusal(text)
+        assembled = _assembled_trust_refusal(text, plain)
         if assembled:
             return assembled
         scripted = _script_verb_refusal(text)
         if scripted:
             return scripted
-    return None
+    if plain:
+        return None
+    shaped = _without_property_shapes(command, tool)
+    return _wildcard_script_refusal(shaped) or _wildcard_script_refusal(_QUOTE_RE.sub("", shaped))
 
 
 def trust_refusal(data):
@@ -894,7 +997,7 @@ def trust_refusal(data):
         if not isinstance(command, str):
             return None
         for reading in _joined(command):
-            reason = _trust_reading_refusal(reading)
+            reason = _trust_reading_refusal(reading, command, tool)
             if reason:
                 return reason
         return None
@@ -915,13 +1018,14 @@ def trust_refusal(data):
     return None
 
 
-def shell_refusal(command, common, top=None, agent_type=None):
+def shell_refusal(command, common, top=None, agent_type=None, tool=None):
     """Why a Bash/PowerShell `command` is refused, or None (module docstring,
     "Bash and PowerShell"). Textual on purpose, and conservative: a benign
     command that names crew's state beside a writing word is refused too.
     `top` is the worktree whose autopilot policy judges `crew_autopilot.py
     approve`; without it that command is refused. `agent_type`, when a
-    non-empty string, is a subagent: the never-list is refused too. Every
+    non-empty string, is a subagent: the never-list is refused too. `tool` is
+    the shell (`SHELLS`); without it nothing gets a trust exemption. Every
     distinct reading `_joined` gives is judged, in its order; the first
     refusal wins. A command with no continuation reads the same three ways,
     and judging it once matters (A-0013): an autopilot approve runs
@@ -930,13 +1034,14 @@ def shell_refusal(command, common, top=None, agent_type=None):
     if not isinstance(command, str):
         return None
     for reading in dict.fromkeys(_joined(command)):
-        reason = _reading_refusal(reading, command, common, top, agent_type)
+        reason = _reading_refusal(reading, command, common, top, agent_type, tool)
         if reason:
             return reason
     return None
 
 
-def _reading_refusal(command, written, common, top, agent_type=None):
+def _reading_refusal(command, written, common, top,  # pylint: disable=too-many-arguments,too-many-positional-arguments
+                     agent_type=None, tool=None):
     """Why one reading (`_joined`) of the shell command `written` is refused,
     or None. The autopilot bare-command rule judges `written` as written, so
     a line continuation never makes an approve bare."""
@@ -949,7 +1054,7 @@ def _reading_refusal(command, written, common, top, agent_type=None):
         return _autopilot_refusal(written, top)
     if _HOOK_RE.search(command):
         return "it names the approval hook, which only the user's prompt may drive"
-    trust = _trust_reading_refusal(command)
+    trust = _trust_reading_refusal(command, written, tool)
     if trust:
         return trust
     state = os.path.join(common, "crew") if common else None
@@ -1059,7 +1164,7 @@ def decide(data):
     if tool in SHELLS:
         tool_input = data.get("tool_input")
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
-        reason = shell_refusal(command, common, top, data.get("agent_type"))
+        reason = shell_refusal(command, common, top, data.get("agent_type"), tool)
         if reason is None:
             return 0
         if reason == LANE_REFUSAL:
