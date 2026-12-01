@@ -545,7 +545,9 @@ def test_a_command_with_no_continuation_is_judged_once(monkeypatch):
 @pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
 @pytest.mark.parametrize("opener", ["( ", "{ ", "$( ", "` ", "A=1 ( "])
 def test_a_long_line_of_openers_is_judged_well_inside_the_guard_cap(tool, opener):
-    command = "echo " + opener * 6000 + "v*.[p]y $X"
+    # 16,000 since fix round 5: each word is cheaper to read, so 6,000 no longer took
+    # 3 s with `_OPENED_WORDS` removed (10 s now, 0.1 s with it).
+    command = "echo " + opener * 16_000 + "v*.[p]y $X"
 
     start = time.perf_counter()
     refusal(tool, command)
@@ -629,8 +631,9 @@ def test_words_full_of_openers_are_judged_well_inside_the_guard_cap(tool):
 
 @pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
 def test_a_word_too_long_to_read_after_an_opener_counts_as_a_run(tool):
-    limit = scope_guard._OPENED_HEAD  # pylint: disable=protected-access
-    read, unread = "echo x(" + "a" * limit, "echo x(" + "a" * (limit + 1)
+    # 256 is `_OPENED_HEAD`, written out: a test sized by the constant would build a
+    # word as long as a mutation makes it.
+    read, unread = "echo x(" + "a" * 256, "echo x(" + "a" * 257
 
     assert scope_guard._runs_by_segment(read, tool) == [False]  # pylint: disable=protected-access
     assert scope_guard._runs_by_segment(unread, tool) == [True]  # pylint: disable=protected-access
