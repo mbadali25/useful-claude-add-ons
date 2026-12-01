@@ -22,18 +22,22 @@ MUST-ALLOW: `verify_trust.py status` and `check`, `check` chained before an
 unrelated word, `check --root "$PWD"` (the variable follows the literal verb),
 and a shell read of the store.
 
-crew 1.3.208: a wildcard word is a script only when its extension may match
-`py`/`pyw` (`.py`, `.p*`, `.[p]y`, `.$E`), so a PowerShell property inside a
-format string (`$n.fields.parent.key`) or a `*.ps1` copy beside a variable is
-allowed; and a file merely named after the script with another literal
-extension (`verify-trust-explained.html`) beside a variable or wildcard is
-allowed. MUST-BLOCK near both: variable, quoted, braced and backtick verbs after
-a wildcard script, pattern extensions, a glob in a directory, a launcher before
-the interpreter, and the script's own name with `.p*`, no extension or `.py.bak`.
-Review round 1: the trust script under ANY other extension, run by an
-interpreter, `& $py`, `iex`, a pipe or a second command, and the wildcard
-extensions `.pyc`, `.pyz`, `.p[!.]`, `.py.bak`, `.p$E` and `.py` directories,
-stay MUST-BLOCK; only one plain file command naming such a file is allowed.
+crew 1.3.208, as fixed after three reviews: a wildcard word holding `.p` before
+a variable is refused as before 1.3.208, apart from two PowerShell property
+shapes (a bold property in a `ForEach-Object` string, an indexed property
+formatted for `Add-Content` in a `foreach` loop). Where the guard can tell that
+something runs, a pattern or variable extension (`.[p]y`, `.$E`) counts too. A
+file named after the script with a literal, non-Python extension
+(`verify-trust-explained.html`) is allowed only in one plain read or copy
+command from its own shell's list, and never when an operand may be the trust
+store or its lock. MUST-BLOCK near both: variable, quoted, braced and backtick
+verbs after a wildcard script, pattern extensions, a glob in a directory, a
+launcher before the interpreter, the script's own name with `.p*`, no extension
+or `.py.bak`, the trust script under ANY other extension run by an interpreter,
+`& $py`, `iex`, a pipe or a second command, the wildcard extensions `.pyc`,
+`.pyz`, `.p[!.]`, `.py.bak`, `.p$E` and `.py` directories, the field command's
+cast property for an `Add-*` function, and the bold shape read as Bash.
+`test_scope_guard_trust_shapes.py` holds the in-process cases.
 """
 import os
 
@@ -318,10 +322,7 @@ _FIELD_COMMAND = "\n".join([
 
 @pytest.mark.parametrize("flavour", FLAVOUR_MATRIX)
 @pytest.mark.parametrize("tool,command", [
-    pytest.param("PowerShell", _FIELD_LINE, id="ps-field-refused-line"),
-    pytest.param("PowerShell", _FIELD_COMMAND, id="ps-field-refused-command"),
     pytest.param("PowerShell", _JIRA_NOTE, id="ps-jira-format-loop"),
-    pytest.param("Bash", _JIRA_NOTE, id="bash-reading-of-jira-format-loop"),
     pytest.param("PowerShell", 'foreach ($r in $rows) { Add-Content jira.md ("- [{0}] {1}" -f '
                  '$rows[0].priority, $r.key) }', id="ps-indexed-priority"),
     pytest.param("PowerShell", "Copy-Item scripts/*.ps1 $dest", id="ps-copy-ps1-glob"),
@@ -337,6 +338,22 @@ def test_a_command_that_only_looks_like_a_trust_call_is_allowed(flavour, repo, t
     code, _, err = _shell(flavour, repo, command, tool)
 
     assert (code, err) == (0, "")
+
+
+# Fix round 3 (the owner's decisions on the third independent review): the cast-property
+# shape for any `Add-*` command is gone, so the field command is refused as main refuses
+# it ("Remove exception"); and the bold shape is PowerShell's alone, since Bash runs that
+# text as code ("PowerShell only"). Each was allowed by the reviewed head.
+@pytest.mark.parametrize("flavour", FLAVOUR_MATRIX)
+@pytest.mark.parametrize("tool,command", [
+    pytest.param("PowerShell", _FIELD_LINE, id="ps-field-refused-line"),
+    pytest.param("PowerShell", _FIELD_COMMAND, id="ps-field-refused-command"),
+    pytest.param("Bash", _JIRA_NOTE, id="bash-reading-of-jira-format-loop"),
+])
+def test_a_property_shape_the_owner_did_not_keep_is_refused(flavour, repo, tool, command):
+    code, _, err = _shell(flavour, repo, command, tool)
+
+    assert (code, "SCOPE GUARD" in err) == (2, True)
 
 
 @pytest.mark.parametrize("flavour", FLAVOUR_MATRIX)

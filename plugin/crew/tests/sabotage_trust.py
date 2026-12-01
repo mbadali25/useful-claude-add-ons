@@ -24,6 +24,9 @@ _G = "tests/test_verify_gate_trust.py::"
 _S_ = "tests/test_scope_guard_trust.py::"
 _N_ = "tests/test_scope_guard_trust_shapes.py::test_a_trust_name_outside_the_narrow_file_command_rule_is_refused"
 _W_ = "tests/test_scope_guard_trust_shapes.py::test_a_wildcard_script_given_a_variable_is_refused"
+_SH_ = "tests/test_scope_guard_trust_shapes.py::"
+_X_ = _SH_ + "test_a_shape_outside_its_limits_or_a_run_pattern_is_refused"
+_O_ = _SH_ + "test_an_ordinary_command_near_the_wildcard_rule_is_allowed"
 SEAMFIX = os.path.join(CREW, "tests", "crew_fixtures.py")
 _CALL = '  gate_trust_check "$GATE_SCRIPT_DIR" || _trust_rc=$?\n'
 _RESTORE = ("# Trusted (or --ci, or nothing to run): the user's own PATH is back for the rules.\n"
@@ -184,12 +187,67 @@ TRUST_MUTATIONS = (
      'or re.sub(r" +", " ", written.strip(" ")) != \\\n'
      '            re.sub(r" +", " ", " ".join(words)):\n', "or False:\n",
      _N_ + "[joined-quoted-python-tail]"),
+    # Fix round 3: re-targeted from the removed `Add-*` shape to the shapes kept.
     ("scope guard: a property shape counts beside a runner (1.3.208)", GUARD,
      "        return text\n    for shape in", "        pass\n    for shape in",
-     _W_ + "[ps-loop-beside-a-runner]"),
+     _X_ + "[ps-bold-property-beside-a-runner]"),
     ("scope guard: a property shape hides the loop header in front of it (1.3.208)", GUARD,
      'shape.sub(r"\\g<1>_", text)', 'shape.sub("_", text)',
-     _W_ + "[ps-loop-header-holds-a-tracer]"),
+     _X_ + "[ps-indexed-header-holds-a-tracer]"),
+    # ---- fix round 3 (the third independent review of PR #818)
+    ("scope guard: an exempted operand may match the trust store or its lock (1.3.208, round 3)", GUARD,
+     "    if _may_name_store(parts[-1]):\n        return False\n", "",
+     _N_ + "[store-wildcard-source]"),
+    ("scope guard: the cast-property shape for any Add-* command is back (1.3.208, round 3)", GUARD,
+     '    "PowerShell": (_BOLD_PROPERTY_RE, _INDEXED_PROPERTY_RE),\n',
+     '    "PowerShell": (_BOLD_PROPERTY_RE, _INDEXED_PROPERTY_RE, re.compile(\n'
+     '        r"((?:\\A|(?<=\\n))" + _FOREACH + r")Add-[A-Za-z]+(?: \\$\\w+(?:\\.\\w+)*)*"\n'
+     '        r" \\(\\[string\\]\\(" + _PLAIN_PROPERTY + r"\\)\\)(?= )", re.ASCII)),\n',
+     _X_ + "[ps-cast-property-after-a-function]"),
+    ("scope guard: Bash gets the bold property shape (1.3.208, round 3)", GUARD,
+     '    "Bash": (),\n', '    "Bash": (_BOLD_PROPERTY_RE,),\n',
+     _X_ + "[bash-reading-of-bold-property]"),
+    ("scope guard: Bash gets the indexed property shape (1.3.208, round 3)", GUARD,
+     '    "Bash": (),\n', '    "Bash": (_INDEXED_PROPERTY_RE,),\n',
+     _X_ + "[bash-reading-of-indexed-property]"),
+    ("scope guard: a property named like Python fits a shape (1.3.208, round 3)", GUARD,
+     '_PROPERTY = r"\\$[A-Za-z_]\\w*{index}(?:\\.(?![Pp][Yy])[A-Za-z_]\\w*)+"',
+     '_PROPERTY = r"\\$[A-Za-z_]\\w*{index}(?:\\.[A-Za-z_]\\w*)+"',
+     _X_ + "[ps-bold-python-property]"),
+    ("scope guard: a variable command word runs nothing (1.3.208, round 3)", GUARD,
+     '    return word.startswith("$") or bool(re.search(r"[/\\\\]", word))\n',
+     '    return bool(re.search(r"[/\\\\]", word))\n',
+     _X_ + "[bash-variable-command]"),
+    ("scope guard: a shell keyword is read as the command word (1.3.208, round 3)", GUARD,
+     "    while words and words[0][0].lower() in _SHELL_KEYWORDS:\n        words = words[1:]\n", "",
+     _X_ + "[bash-variable-command-after-keyword]"),
+    ("scope guard: PowerShell's call operator is not read before a variable (1.3.208, round 3)", GUARD,
+     'return [_segment_runs(segment, tool, separator == "&")', "return [_segment_runs(segment, tool, False)",
+     _X_ + "[ps-call-operator-variable]"),
+    ("scope guard: what a PowerShell assignment assigns is never judged (1.3.208, round 3)", GUARD,
+     "            return _command_runs(rest[1:], tool)\n", "            return False\n",
+     _X_ + "[ps-assigned-runner]"),
+    ("scope guard: a runner word in a text command counts (1.3.208, round 3)", GUARD,
+     "    if word.lower() in _TEXT_COMMANDS:\n        return False\n", "",
+     _O_ + "[echo-runner-word]"),
+    ("scope guard: a text-building method counts as a run (1.3.208, round 3)", GUARD,
+     "            return method.group(1).lower() not in _TEXT_METHODS\n", "            return True\n",
+     _O_ + "[ps-string-builder-markdown]"),
+    ("scope guard: a command a substitution opens is not read (1.3.208, round 3)", GUARD,
+     "    if any(_opened_command_runs(segment[start:], tool) for start in _openers(segment, tool)):\n"
+     "        return True\n", "",
+     _X_ + "[bash-substitution-in-text]"),
+    ("scope guard: a reversed range is read by fnmatch alone (1.3.208, round 3)", GUARD,
+     "    if any(low > high for body in", "    if False and any(low > high for body in",
+     _X_ + "[reversed-range-extension]"),
+    ("scope guard: a pattern fnmatch cannot read raises (1.3.208, round 3)", GUARD,
+     "    except (re.error, ValueError, IndexError):\n        return True\n",
+     "    except ImportError:\n        return True\n",
+     _SH_ + "test_a_pattern_fnmatch_cannot_read_may_name_python"),
+    ("scope guard: an error in the trust check is judged by scope.mode (1.3.208, round 3)", GUARD,
+     "        trust = trust_refusal(data)\n    except Exception as exc:",
+     "        trust = trust_refusal(data)\n    except ImportError as exc:",
+     _SH_ + "test_an_error_in_the_trust_check_refuses_with_scope_off"),
     ("trust store: a CLAUDECODE variable set to an empty string reads as no session (L-0888)",
      TRUST, '    if "CLAUDECODE" in os.environ:\n', '    if os.environ.get("CLAUDECODE"):\n',
      _T + "test_approve_inside_a_claude_code_session_changes_nothing_even_with_yes[]"),
@@ -317,7 +375,9 @@ TRUST_MUTATIONS = (
      '    for text in (command, _QUOTE_RE.sub("", command)):\n', "    for text in (command,):\n",
      _S_ + "test_a_spelled_out_trust_change_is_refused[empty-quotes-in-verb-module]"),
     ("scope guard: scope.mode off switches the trust refusal off (L-0888)", GUARD,
-     "    trust = trust_refusal(data)\n    if trust:\n", "    trust = None\n    if trust:\n",
+     # Re-anchored in fix round 3: the call now sits in a try that refuses on an error.
+     "        trust = trust_refusal(data)\n    except Exception as exc:  # pylint",
+     "        trust = None\n    except Exception as exc:  # pylint",
      _S_ + "test_a_trust_change_is_refused_even_with_the_scope_guard_off"),
     ("trust gate: a trust script that exits 0 and prints nothing reads as trusted (L-0888)", GATE,
      '    [ -n "$_tmsg" ] && return 0\n', "    return 0\n",

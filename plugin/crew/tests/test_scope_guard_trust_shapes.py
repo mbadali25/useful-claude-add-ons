@@ -7,12 +7,24 @@ opens a trust store. `test_scope_guard_trust.py` drives the hook itself.
 
 Cases are grouped by what they prove. A ROUTE was allowed (or, for an ordinary
 example, refused) by the reviewed head and is changed by the fix. A CONTROL has
-the same verdict before and after, and holds a check in place.
+the same verdict before and after, and holds a check in place. A DRAFT case was
+written during a fix against its own first draft and never run against the
+head it was reviewed on, so it holds a check but is no evidence of what that
+head did.
+
+Fix round 3 (the third independent review): no exempted operand may match the
+trust store or its lock; the cast-property `Add-*` shape is gone; the bold
+shape is PowerShell's alone; a pattern the guard cannot read, and an error in
+the trust check, refuse in every scope mode; and an assignment, a text-building
+method or a text command is told apart from a command that runs something.
 """
+import re
+
 import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
 import scope_guard
+from scope_fixtures import make_repo
 
 
 def refusal(tool, command):
@@ -103,9 +115,49 @@ NAME_DRAFT_CASES = [
 ]
 
 
-@pytest.mark.parametrize("tool,command", NAME_ROUTES + NAME_CONTROLS + NAME_DRAFT_CASES)
+# Fix round 3, finding 1: allowed by the reviewed head (341d7b196), refused by main's
+# name check once no exemption applies. An operand that may be the store or its lock.
+STORE_ROUTES = [
+    pytest.param("Bash", 'cp verify-trust*.json "$DST"', id="store-wildcard-source"),
+    pytest.param("Bash", "cp notes.html verify-trust*.json", id="store-wildcard-destination"),
+    pytest.param("PowerShell", "Copy-Item verify-trust*.json $dst", id="ps-store-wildcard-source"),
+    pytest.param("PowerShell", "Get-Content verify-trust.json $x", id="ps-store-literal-read"),
+    pytest.param("Bash", "cat verify-trust.json $X", id="store-literal-read"),
+    pytest.param("Bash", "ls VERIFY-TRUST.JSON.LOCK $X", id="store-lock-any-case"),
+]
+
+
+@pytest.mark.parametrize("tool,command",
+                         NAME_ROUTES + NAME_CONTROLS + NAME_DRAFT_CASES + STORE_ROUTES)
 def test_a_trust_name_outside_the_narrow_file_command_rule_is_refused(tool, command):
     assert refusal(tool, command) is not None
+
+
+# Fix round 3, finding 1: the exemption itself, so a pattern without the full trust
+# name (which main's name check never reads) still earns none.
+@pytest.mark.parametrize("tool,command", [
+    pytest.param("Bash", 'cp verify-trust*.json "$DST"', id="wildcard-source"),
+    pytest.param("Bash", "cp notes.html verify-trust*.json", id="wildcard-destination"),
+    pytest.param("Bash", 'cp verify?trust.json "$DST"', id="question-mark-in-the-name"),
+    pytest.param("Bash", 'cp *.json "$DST"', id="all-json"),
+    pytest.param("Bash", "cp notes.html *.lock", id="any-lock"),
+    pytest.param("Bash", "ls v*-TRUST.JSON.lock", id="lock-any-case"),
+    pytest.param("Bash", "cat verify-trust.json", id="literal-store"),
+    pytest.param("PowerShell", "Copy-Item *.json $dst", id="ps-all-json"),
+    pytest.param("PowerShell", "Get-Item docs/verify-trust.json.lock", id="ps-literal-lock"),
+])
+def test_no_exempted_operand_can_match_the_trust_store_or_its_lock(tool, command):
+    assert scope_guard._plain_file_command(command, tool) is False  # pylint: disable=protected-access
+
+
+@pytest.mark.parametrize("tool,command", [
+    pytest.param("Bash", "ls docs/verify-trust*.html", id="html-wildcard"),
+    pytest.param("Bash", "cp scripts/*.psv $DST", id="psv-wildcard"),
+    pytest.param("PowerShell", "Copy-Item scripts/*.ps1 $dest", id="ps-ps1-wildcard"),
+    pytest.param("Bash", "cp verify-trust.jsonl $DST", id="another-extension"),
+])
+def test_an_operand_that_cannot_be_the_store_keeps_the_exemption(tool, command):
+    assert scope_guard._plain_file_command(command, tool) is True  # pylint: disable=protected-access
 
 
 @pytest.mark.parametrize("tool,command", [
@@ -224,24 +276,116 @@ ORDINARY = [
     pytest.param("PowerShell", 'Write-Output "**Done.** $name"', id="ps-output-markdown"),
 ]
 
-# Refused on main and allowed by the reviewed head: the property shapes.
+# Refused on main and allowed by the reviewed head: the two property shapes left,
+# both PowerShell's own (fix round 3).
 PROPERTY_SHAPES = [
+    pytest.param("PowerShell", "foreach ($r in $rows) { Add-Content jira.md "
+                 f'("- [{{0}}] {{1}}" -f {_INDEXED}, $r.key) }}', id="ps-indexed-property"),
+    pytest.param("PowerShell", f'$rows | ForEach-Object {{ "- **{_PRIORITY}** $($_.key)" }}',
+                 id="ps-bold-property"),
+]
+
+# Fix round 3, finding 5: refused by the reviewed head, allowed on main. Nothing here
+# runs the wildcard word: a string assigned, a text-building method, and a runner word
+# that is only text.
+ORDINARY_TEXT = [
+    pytest.param("PowerShell", '$msg = "**Done.** $name"', id="ps-assignment-markdown"),
+    pytest.param("PowerShell", '$msg += "**Done.** $name"', id="ps-add-assignment-markdown"),
+    pytest.param("PowerShell", '$msg="**Done.** $name"', id="ps-glued-assignment-markdown"),
+    pytest.param("PowerShell", '$sb.AppendLine("**Done.** $name")', id="ps-string-builder-markdown"),
+    pytest.param("PowerShell", 'Write-Output "Please source the **Done.** $name"',
+                 id="ps-output-runner-word"),
+    pytest.param("Bash", 'echo "Run start then **Done.** $NAME"', id="echo-runner-word"),
+]
+
+
+@pytest.mark.parametrize("tool,command", ORDINARY + ORDINARY_TEXT + PROPERTY_SHAPES + [
+    pytest.param("PowerShell", "Write-Output *.py `hello`", id="ps-backtick-escape"),
+])
+def test_an_ordinary_command_near_the_wildcard_rule_is_allowed(tool, command):
+    assert refusal(tool, command) is None
+
+
+# Fix round 3, findings 2, 3 and 6: refused on main. A ROUTE was allowed by the
+# reviewed head; a CONTROL was refused by it too and holds one limit of a shape. Each
+# differs from an allowed shape above in one thing only.
+SHAPE_LIMITS = [
+    # Finding 2 (owner: "Remove exception"): the cast-property shape for any `Add-*` (ROUTE).
     pytest.param("PowerShell", "foreach($n in $issues){ Add-Row $n.key "
                  f"{_PROPERTY} $n.fields.status.name }}", id="ps-cast-property"),
     pytest.param("PowerShell", "function Add-Row($k,$p,$s){ $rows.Add($k) }\n"
                  f"foreach($n in $issues){{ Add-Row $n.key {_PROPERTY} $n.fields.status.name }}",
                  id="ps-cast-property-after-a-function"),
-    pytest.param("PowerShell", "foreach ($r in $rows) { Add-Content jira.md "
-                 f'("- [{{0}}] {{1}}" -f {_INDEXED}, $r.key) }}', id="ps-indexed-property"),
-    pytest.param("PowerShell", f'$rows | ForEach-Object {{ "- **{_PRIORITY}** $($_.key)" }}',
-                 id="ps-bold-property"),
+    pytest.param("PowerShell", "foreach($n in $issues){ Add-Type $n.key "
+                 f"{_PROPERTY} $n.fields.status.name }}", id="ps-cast-property-builtin-add"),
+    # Finding 3 (owner: "PowerShell only"): Bash runs the bold "property" as code (ROUTE).
     pytest.param("Bash", f'$rows | ForEach-Object {{ "- **{_PRIORITY}** $($_.key)" }}',
                  id="bash-reading-of-bold-property"),
+    # Finding 6: the indexed shape in full, in Bash text (CONTROL).
+    pytest.param("Bash", "foreach ($r in $rows) { Add-Content jira.md "
+                 f'("- [{{0}}] {{1}}" -f {_INDEXED}, $r.key) }}', id="bash-reading-of-indexed-property"),
+    # Finding 6: each full shape with a property named like Python (CONTROL).
+    pytest.param("PowerShell", '$rows | ForEach-Object { "- **$($_.fields.pyc)** $($_.key)" }',
+                 id="ps-bold-python-property"),
+    pytest.param("PowerShell", "foreach ($r in $rows) { Add-Content jira.md "
+                 '("- [{0}] {1}" -f $rows[0].pyc, $r.key) }', id="ps-indexed-python-property"),
+    # The bold shape beside a runner, and the indexed shape's loop header holding a
+    # tracer (CONTROL: the shape is not applied, or its header is still judged).
+    pytest.param("PowerShell", f'$rows | ForEach-Object {{ "- **{_PRIORITY}** $($_.key)" }}; '
+                 "python -V", id="ps-bold-property-beside-a-runner"),
+    pytest.param("PowerShell", "foreach ($r in (strace $py v*.py.bak $x)) { Add-Content jira.md "
+                 f'("- [{{0}}] {{1}}" -f {_INDEXED}, $r.key) }}', id="ps-indexed-header-holds-a-tracer"),
+]
+
+# Fix round 3, findings 5 and 6: a pattern extension main's `.p` check does not read
+# (`.[p]y`), so only `_segment_runs` refuses each. CONTROL, refused by the reviewed head
+# too, unless marked ADDED: allowed by it and by main, though something runs.
+WHERE_SOMETHING_RUNS = [
+    pytest.param("Bash", "$PY v*.[p]y $X", id="bash-variable-command"),
+    pytest.param("Bash", "if true; then $PY v*.[p]y $X; fi", id="bash-variable-command-after-keyword"),
+    pytest.param("Bash", "/tmp/p v*.[p]y $X", id="bash-path-command"),
+    pytest.param("PowerShell", "& $py v*.[p]y $x", id="ps-call-operator-variable"),
+    pytest.param("PowerShell", "$out = python v*.[p]y $x", id="ps-assigned-runner"),
+    pytest.param("PowerShell", "$out = cmd /c python v*.[p]y $x", id="ps-assigned-command"),
+    pytest.param("PowerShell", "$sb.Invoke() v*.[p]y $x", id="ps-unlisted-method"),
+    pytest.param("Bash", "ssh host python3 v*.[p]y $X", id="bash-runner-argument"),
+    pytest.param("PowerShell", "% { python v*.[p]y $_ }", id="ps-block-runs-runner"),
+    pytest.param("Bash", 'echo "$(python3 v*.[p]y $X)"', id="bash-substitution-in-text"),  # ADDED
+    pytest.param("PowerShell", 'Write-Output "$(python v*.[p]y $x)"',
+                 id="ps-subexpression-in-text"),  # ADDED
 ]
 
 
-@pytest.mark.parametrize("tool,command", ORDINARY + PROPERTY_SHAPES + [
-    pytest.param("PowerShell", "Write-Output *.py `hello`", id="ps-backtick-escape"),
+@pytest.mark.parametrize("tool,command", SHAPE_LIMITS + WHERE_SOMETHING_RUNS + [
+    # Finding 4: a reversed range in a pattern extension is read as possibly Python.
+    pytest.param("Bash", "python3 v*.[z-a]y $X", id="reversed-range-extension"),
 ])
-def test_an_ordinary_command_near_the_wildcard_rule_is_allowed(tool, command):
-    assert refusal(tool, command) is None
+def test_a_shape_outside_its_limits_or_a_run_pattern_is_refused(tool, command):
+    assert refusal(tool, command) is not None
+
+
+# --- errors: a pattern or a trust check that raises refuses (finding 4) --------
+
+def test_a_pattern_fnmatch_cannot_read_may_name_python(monkeypatch):
+    def broken(_name, _pattern):
+        raise re.error("bad character range")
+    monkeypatch.setattr(scope_guard.fnmatch, "fnmatchcase", broken)
+
+    assert scope_guard._may_name_python("v*.[p]y") is True  # pylint: disable=protected-access
+
+
+def test_an_error_in_the_trust_check_refuses_with_scope_off(tmp_path, monkeypatch, capsys):
+    repo = make_repo(tmp_path, mode="off")
+    payload = {"tool_name": "Bash", "cwd": str(repo), "tool_input": {"command": "ls"}}
+
+    def broken(_data):
+        raise RuntimeError("forced")
+    monkeypatch.setattr(scope_guard, "trust_refusal", broken)
+    monkeypatch.setattr(scope_guard, "_store_held", lambda _data: None)
+    monkeypatch.setattr(scope_guard, "_read_payload", lambda: payload)
+    # `main` turns git memoising on for the process; put it back after this test.
+    monkeypatch.setattr(scope_guard.crew_ticket, "_GIT_MEMO", scope_guard.crew_ticket._GIT_MEMO)  # pylint: disable=protected-access
+
+    code = scope_guard.main()
+
+    assert (code, "SCOPE GUARD" in capsys.readouterr().err) == (2, True)

@@ -637,41 +637,152 @@ _RUNNER_RE = re.compile(r"^(?:python[\w.-]*|py|pypy[\w.-]*|(?:ba|z|da|k|a)?sh|pw
 # Shell words a command word may follow (`then $py ...`, `! ./x ...`).
 _SHELL_KEYWORDS = frozenset({"if", "then", "elif", "else", "while", "until", "do", "!", "%"})
 # The property shapes main's `.p` check misreads as a wildcard script: the `[`, `*`
-# and `.p` are a cast, an index or Markdown bold around a property, not a file
-# pattern. Each is one exact text from the start of a line (of the command, where
-# the shape holds a quote, so no string opened earlier can end inside it): a tracer
-# or runner in front, a nested command or a variable command word never matches.
-# Group 1, the `foreach (...) {`, is kept and judged. A property starting with `py`
-# is not one. What an `Add-*` function does with the value is not read here, as for
-# any plain variable (`Add-Row $x $y`), which main allows.
+# and `.p` are an index or Markdown bold around a property, not a file pattern.
+# PowerShell's alone: Bash runs the bold "property" as a command and a substitution
+# (fix round 3, the owner's "PowerShell only"). Each is one exact text from the
+# start of the command (where the shape holds a quote, so no string opened earlier
+# can end inside it): a tracer or runner in front, a nested command or a variable
+# command word never matches. Group 1, the `foreach (...) {`, is kept and judged. A
+# property starting with `py` is not one. The cast property passed to any `Add-*`
+# command is not a shape: that command may be any function or cmdlet, so it is
+# refused as main refuses it (fix round 3, the owner's "Remove exception").
 _PROPERTY = r"\$[A-Za-z_]\w*{index}(?:\.(?![Pp][Yy])[A-Za-z_]\w*)+"
 _PLAIN_PROPERTY = _PROPERTY.format(index="")
 _FOREACH = r"foreach ?\([^\"'`{};&\r\n]*\) ?\{ "
 _BOLD_PROPERTY_RE = re.compile(
     r"(\A)\$[A-Za-z_]\w* \| ForEach-Object \{ \"- \*\*\$\(" + _PLAIN_PROPERTY
     + r"\)\*\*(?= )", re.ASCII)
+_INDEXED_PROPERTY_RE = re.compile(
+    r"(\A" + _FOREACH + r")Add-Content [\w./-]+ \(\"[^\"'$`();&|\r\n]*\" -f "
+    + _PROPERTY.format(index=r"\[[0-9]+\]") + r",(?= )", re.ASCII)
 _PROPERTY_SHAPE_RES = {
-    "Bash": (_BOLD_PROPERTY_RE,),
-    "PowerShell": (
-        _BOLD_PROPERTY_RE,
-        re.compile(r"((?:\A|(?<=\n))" + _FOREACH + r")Add-[A-Za-z]+(?: \$\w+(?:\.\w+)*)*"
-                   r" \(\[string\]\(" + _PLAIN_PROPERTY + r"\)\)(?= )", re.ASCII),
-        re.compile(r"(\A" + _FOREACH + r")Add-Content [\w./-]+ \(\"[^\"'$`();&|\r\n]*\" -f "
-                   + _PROPERTY.format(index=r"\[[0-9]+\]") + r",(?= )", re.ASCII)),
+    "Bash": (),
+    "PowerShell": (_BOLD_PROPERTY_RE, _INDEXED_PROPERTY_RE),
 }
+# What only prints or stores its words (fix round 3): a runner word among them is
+# text, unless a substitution or block opens it (`_opened_commands_run`).
+_TEXT_COMMANDS = frozenset({"echo", "printf", "write-output", "write-host", "write-information",
+                            "write-verbose", "write-warning", "write-debug"})
+# A PowerShell method that only builds text or a list (`$sb.AppendLine(...)`, also
+# after a cast such as `[void]`). Any other method may run code, and counts as a run.
+_TEXT_METHODS = frozenset({"add", "append", "appendformat", "appendline", "insert"})
+_PS_METHOD_RE = re.compile(r"(?:\[[A-Za-z_][\w.]*\])?\$[A-Za-z_][\w:]*"
+                           r"(?:\.[A-Za-z_]\w*|\[[^\]]*\])*\.([A-Za-z_]\w*)\(", re.ASCII)
+_PS_TARGET = r"\$[A-Za-z_][\w:]*(?:\.[A-Za-z_]\w*|\[[^\]]*\])*"
+_PS_ASSIGNMENT_RE = re.compile(r"(" + _PS_TARGET + r")(?:[-+*/%]|\?\?)?=(?!=)(.*)",
+                               re.ASCII | re.DOTALL)
+_PS_ASSIGNMENT_OPS = frozenset({"=", "+=", "-=", "*=", "/=", "%=", "??="})
 
 
-def _segment_runs(tokens):
-    """True when a segment's words (quotes stripped) may run a file or a
-    command string: a runner word anywhere, or a command word that is a
-    variable (`$py`) or a path run directly (`/tmp/p`, `C:\\x\\p.exe`)."""
-    if any(_RUNNER_RE.match(_basename(t)) for t in tokens):
+def _words(text):
+    """`text`'s whitespace words as (the word without outer quotes and
+    brackets, the word as written), empty ones dropped."""
+    pairs = [(t.strip("()\"'`{}"), t) for t in text.split()]
+    return [(t, raw) for t, raw in pairs if t]
+
+
+def _openers(segment, tool):
+    """Where a command starts inside `segment`: after `$(` (not in single
+    quotes), after `(` or `{` outside quotes, and in Bash after a backtick
+    (a substitution there; PowerShell's backtick is an escape). Bash escapes
+    with a backslash, PowerShell with a backtick."""
+    escape = "\\" if tool == "Bash" else "`"
+    quote, index, found = None, 0, []
+    while index < len(segment):
+        char = segment[index]
+        if quote == "'":
+            quote = None if char == "'" else quote
+        elif char == escape:
+            index += 1
+        elif segment.startswith("$(", index):
+            found.append(index + 2)
+            index += 1
+        elif char == "`" and tool == "Bash":
+            found.append(index + 1)
+        elif char in "({" and quote is None:
+            found.append(index + 1)
+        elif char == '"':
+            quote = None if quote == '"' else '"'
+        elif char == "'" and quote is None:
+            quote = "'"
+        index += 1
+    return found
+
+
+def _command_runs(words, tool, called=False):
+    """True when one command (`_words`), read for `tool`, may run a file or a
+    command string. `called` is a PowerShell command after the `&` call
+    operator. See `_segment_runs`."""
+    while words and words[0][0].lower() in _SHELL_KEYWORDS:
+        words = words[1:]
+    first = _first_word_index([t for t, _ in words])
+    if first is None:
+        return False
+    (word, raw), rest = words[first], words[first + 1:]
+    if word == "." or _RUNNER_RE.match(_basename(word)):
         return True
-    while tokens and tokens[0].lower() in _SHELL_KEYWORDS:
-        tokens = tokens[1:]
-    first = _first_word_index(tokens)
-    return first is not None and (tokens[first].startswith("$")
-                                  or bool(re.search(r"[/\\]", tokens[first])))
+    if tool == "PowerShell" and not called:
+        glued = _PS_ASSIGNMENT_RE.fullmatch(raw)
+        if glued:
+            return _command_runs(_words(glued.group(2)) + rest, tool)
+        if re.fullmatch(_PS_TARGET, raw, re.ASCII) and rest and rest[0][1] in _PS_ASSIGNMENT_OPS:
+            return _command_runs(rest[1:], tool)
+        method = _PS_METHOD_RE.match(raw)
+        if method:
+            return method.group(1).lower() not in _TEXT_METHODS
+        if raw[0] in "\"'" or word.startswith("$"):
+            # A string or a value is an expression: PowerShell runs no command word there.
+            return False
+    if word.lower() in _TEXT_COMMANDS:
+        return False
+    if any(_RUNNER_RE.match(_basename(t)) for t, _ in rest):
+        return True
+    return word.startswith("$") or bool(re.search(r"[/\\]", word))
+
+
+def _segment_runs(segment, tool, called=False):
+    """True when one segment of a command (split at newlines, `;`, `&` and
+    `|`) may run a file or a command string. For a shell the guard knows: a
+    runner word as the command word, or anywhere in a command that is not a
+    text command (`echo`, `Write-Output`); a variable command word (Bash, or
+    PowerShell after `&`) or a path run directly (`/tmp/p`, `C:\\x\\p.exe`);
+    a PowerShell method that is not a text method; what a PowerShell
+    assignment assigns, when that is a command; and any command a
+    substitution or block opens (`$(python ...)`, `{ python ...`). Without a
+    known shell, a runner word anywhere or a variable or path command word."""
+    if tool not in ("Bash", "PowerShell"):
+        tokens = [t for t, _ in _words(segment)]
+        if any(_RUNNER_RE.match(_basename(t)) for t in tokens):
+            return True
+        while tokens and tokens[0].lower() in _SHELL_KEYWORDS:
+            tokens = tokens[1:]
+        first = _first_word_index(tokens)
+        return first is not None and (tokens[first].startswith("$")
+                                      or bool(re.search(r"[/\\]", tokens[first])))
+    if any(_opened_command_runs(segment[start:], tool) for start in _openers(segment, tool)):
+        return True
+    return _command_runs(_words(segment), tool, called)
+
+
+def _opened_command_runs(text, tool):
+    """True when the command a substitution or block opens may run something.
+    In Bash its command word may be a variable (`$($PY ...)`); in PowerShell
+    `$($x.Name)` is a value."""
+    words = _words(text)
+    first = _first_word_index([t for t, _ in words])
+    if tool == "Bash" and first is not None and words[first][0].startswith("$"):
+        return True
+    return _command_runs(words, tool)
+
+
+def _runs_by_segment(text, tool):
+    """`_segment_runs` for each segment of `text`, in order, judged on the
+    text as written: a reading with its quotes deleted splits into the same
+    segments, since a quote is never a separator."""
+    parts = re.split(r"([\n;&|])", text)
+    separators = [""] + parts[1::2]
+    return [_segment_runs(segment, tool, separator == "&")
+            for segment, separator in zip(parts[0::2], separators)]
 
 
 # Python runs a .pyc/.pyo and a zipapp (.pyz) as a script; .pyd is read as Python
@@ -712,7 +823,16 @@ def _may_name_python(token):
     expansion = re.search(r"[$`]", ext)
     if expansion:
         ext = ext[:expansion.start()] + "*"
-    return any(fnmatch.fnmatchcase(name, ext) for name in _PY_EXTENSIONS)
+    # A reversed range (`[z-a]`) is read differently by each Python and shell, and
+    # fnmatch raises on some supported Pythons: either way it may be Python (fix
+    # round 3).
+    if any(low > high for body in re.findall(r"\[[!^]?(\]?[^\]]*)\]", ext)
+           for low, high in re.findall(r"(.)-(.)", body, re.DOTALL)):
+        return True
+    try:
+        return any(fnmatch.fnmatchcase(name, ext) for name in _PY_EXTENSIONS)
+    except (re.error, ValueError, IndexError):
+        return True
 
 
 def _operand(word, tool):
@@ -726,16 +846,34 @@ def _operand(word, tool):
     return word if bare.fullmatch(word) else None
 
 
+_STORE_NAMES = (TRUST_STORE_NAME, TRUST_STORE_NAME + ".lock")
+
+
+def _may_name_store(part):
+    """True when one path part, literal or a `*`/`?` pattern, may be the trust
+    store or its lock, ignoring case (fix round 3). Read by hand, so no
+    pattern raises; a bracket, brace or more than four `*` reads as may."""
+    if re.search(r"[\[\]{}]", part) or part.count("*") > 4:
+        return True
+    pattern = "".join(".*" if char == "*" else "." if char == "?" else re.escape(char)
+                      for char in part)
+    return any(re.fullmatch(pattern, name, re.IGNORECASE | re.DOTALL) for name in _STORE_NAMES)
+
+
 def _names_another_file(path, tool):
     """True when an operand holding the trust name or a wildcard can only be a
-    file that is not Python: its last part has a literal extension that is not
-    a Python one, it holds no `.py`, and a trust name is nowhere but in that
-    last part. A bare name (`verify_trust`) has no extension, so it is not one."""
+    file that is not Python and not the trust store: its last part has a
+    literal extension that is not a Python one, it holds no `.py`, a trust
+    name is nowhere but in that last part, and that part cannot match the
+    store or its lock (`_may_name_store`), as a source or a destination. A bare
+    name (`verify_trust`) has no extension, so it is not one."""
     parts = re.split(r"[/\\]" if tool == "PowerShell" else r"/", path.lower())
     _stem, dot, extension = parts[-1].rpartition(".")
     if not dot or not _LITERAL_EXTENSION_RE.fullmatch(extension):
         return False
     if extension in _PY_EXTENSIONS or ".py" in path.lower():
+        return False
+    if _may_name_store(parts[-1]):
         return False
     return not any(_TRUST_NAME_RE.search(part) for part in parts[:-1])
 
@@ -931,17 +1069,19 @@ def _script_verb_refusal(text):
     return None
 
 
-def _wildcard_script_refusal(text):
+def _wildcard_script_refusal(text, runs_by_segment):
     """Why a reading is refused for a wildcard script path given a variable, or
     None. The first check is main's: a wildcard word with `.p` anywhere in it
     before a variable, whatever stands in front of it. The second adds to it
-    only where something runs (`_segment_runs`): a pattern or variable
-    extension, and a substitution in backticks, which elsewhere may be a
-    PowerShell escape (``Write-Output *.py `hello` ``)."""
-    for segment in re.split(r"[\n;&|]", text):
-        pairs = [(t.strip("()\"'`{}"), t) for t in segment.split()]
-        pairs = [(t, raw) for t, raw in pairs if t]
-        runs = _segment_runs([t for t, _ in pairs])
+    only where something runs (`runs_by_segment`, from `_runs_by_segment` on
+    the text as written; a segment it has no answer for runs): a pattern or
+    variable extension, and a substitution in backticks, which elsewhere may
+    be a PowerShell escape (``Write-Output *.py `hello` ``)."""
+    segments = re.split(r"[\n;&|]", text)
+    if len(runs_by_segment) != len(segments):
+        runs_by_segment = [True] * len(segments)
+    for segment, runs in zip(segments, runs_by_segment):
+        pairs = _words(segment)
         for (before, _), (after, after_raw) in zip(pairs, pairs[1:]):
             if not _GLOB_SCRIPT_RE.search(before):
                 continue
@@ -982,7 +1122,9 @@ def _trust_reading_refusal(command, written=None, tool=None):
     if plain:
         return None
     shaped = _without_property_shapes(command, tool)
-    return _wildcard_script_refusal(shaped) or _wildcard_script_refusal(_QUOTE_RE.sub("", shaped))
+    runs = _runs_by_segment(shaped, tool)
+    return (_wildcard_script_refusal(shaped, runs)
+            or _wildcard_script_refusal(_QUOTE_RE.sub("", shaped), runs))
 
 
 def trust_refusal(data):
@@ -1143,7 +1285,14 @@ def decide(data):
     held = _store_held(data)
     if held:
         return _deny([f"SCOPE GUARD: refused this {tool} call -- {held}."])
-    trust = trust_refusal(data)
+    try:
+        trust = trust_refusal(data)
+    except Exception as exc:  # pylint: disable=broad-except
+        # Before the mode, like the check itself: an unjudged call must not reach the
+        # trust store in any scope.mode, `off` and `report` included (fix round 3).
+        return _deny([f"SCOPE GUARD: refused this {tool} call -- the verify trust check could "
+                      f"not judge it ({type(exc).__name__}), and a call it cannot judge is "
+                      "refused in every scope.mode."])
     if trust:
         # The one release: the plain command re-run with the owner's typed receipt for this
         # exact text (`crew_runapproval.guard_trust`). With the class off `more` is empty.
