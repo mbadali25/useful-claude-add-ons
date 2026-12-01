@@ -789,6 +789,9 @@ GIT_BLOCK = (
 
 # (shell, command, operation, rule, context)
 GIT_CNT = (
+    # L-0949 item 3 (a must-allow row until the independent review's fixes):
+    # a ref outside refs/heads/ and refs/tags/ may be a symbolic ref.
+    ("bash", "git update-ref -d feature-x", BR, "branch-target-unseen", "OWN"),
     # an own name where the command does not run inside an own worktree.
     ("bash", "git branch -D worktree-R-34", BR, "branch-own-outside", "OTHER"),
     ("bash", "git branch -D worktree-R-34", BR, "branch-own-outside", "R34X"),
@@ -918,7 +921,6 @@ GIT_ALLOW = (
     ("bash", "git branch -r -d origin/feature-x", "OWN"),
     ("bash", "git push origin --delete refs/tags/v1", "OWN"),
     ("bash", "git update-ref -d refs/tags/v1", "OWN"),
-    ("bash", "git update-ref -d feature-x", "OWN"),
     # an own branch deleted by its ref, inside its own worktree (fix round 6).
     ("bash", "git update-ref -d refs/heads/worktree-R-34", "OWN"),
     ("bash", "git update-ref refs/heads/worktree-R-34 -d", "OWN"),
@@ -2096,8 +2098,6 @@ def case_cnt_push_delete_expanded_tag(mod):
 def case_cnt_update_ref_glob(mod):
     assert_cnt(mod, "git update-ref -d refs/h*/feature-x", "branch-target-unseen", op=BR,
                ctx=own())
-    assert_cnt(mod, "git update-ref -d refs/hea[d]s/other", "branch-target-unseen", op=BR,
-               ctx=own())
 
 
 def case_cnt_branch_expanded_flags(mod):
@@ -2156,10 +2156,6 @@ def case_block_unc_share_root(mod):
         assert_hit(mod, "git -C //server/share/own -C //server/share worktree remove .", WDEL,
                    op=WT, ctx=ctx)
         assert_clear(mod, "git -C //server/share/own worktree remove .", ctx=ctx)
-        # CLDDEV-121 comment 53310, item 2: the share root as the path itself.
-        inside = dict(ctx, cwd=share + "\\own")
-        assert_hit(mod, f"git worktree remove '{share}'", WDEL, op=WT, ctx=inside)
-        assert_clear(mod, f"git worktree remove '{share}\\own'", ctx=inside)
     finally:
         mod._PATH = kept
 
@@ -2808,6 +2804,203 @@ def case_cnt_branch_expansion_after_a_value_dashdash(mod):
         clear=("git branch --list -- $PATTERN",))
 
 
+# --- R-34c independent review (BLOCK) and follow-up L-0949: stricter parsing ------------------
+# Written after that review; no reviewer has read these cases or the code they cover.
+
+def _each_cnt(mod, commands, rule, op, ctx=None, shell="bash"):
+    for command in commands:
+        assert_cnt(mod, command, rule, shell=shell, op=op, ctx=ctx or own())
+
+
+def _each_clear(mod, commands, ctx=None, shell="bash"):
+    for command in commands:
+        assert_clear(mod, command, shell=shell, ctx=ctx or own())
+
+
+def case_cnt_quoted_separator_cuts_a_delete(mod):
+    """A separator inside quotes cuts the raw segment before the delete."""
+    _r4(mod, cnt=('git push -o "a; b" --delete origin feature-x > out',
+                  "git push -o 'a && b' --delete origin feature-x > out",
+                  'git push -o "a\nb" --delete origin feature-x > out',
+                  'git branch --format "a | b" -D feature-x > out'))
+
+
+def case_cnt_quoted_separator_cuts_the_globals(mod):
+    _each_cnt(mod, ('git -c "x.y=a; b" branch -D feature-x > out',
+                    'git -c "x.y=a; b" worktree remove /w/r35 > out'), "git-sub-unseen", None)
+
+
+def case_cnt_quoted_hash_ends_the_words(mod):
+    """A `#` inside quotes is no comment: the words it hides are unread."""
+    _r4(mod, cnt=('git push -o "a # b" --delete origin feature-x > out',))
+    _each_cnt(mod, ('git -c "x.y=a # b" branch -D feature-x > out',), "git-sub-unseen", None)
+
+
+def case_cnt_quoted_cut_before_the_head(mod):
+    """A quoted cut or a quoted space before the head moves where the head is read."""
+    _each_cnt(mod, ('env "A=b; c" git branch -D worktree-R-34 > out',
+                    'env "GIT_DIR=/o/.git; x" git branch -D worktree-R-34 > out',
+                    'env "A=b c" git branch -D worktree-R-34 > out',
+                    'env "A=b; c d" git branch -D worktree-R-34 > out'), "git-repo-unseen", BR)
+
+
+def case_allow_quoted_cut_beside_a_read(mod):
+    """The stricter cut rules keep a command that is no delete clear."""
+    _each_clear(mod, ('git commit -m "fix; more" > out', 'git log --format "a | b" > out',
+                      "git commit -m 'one\ntwo # three' > out", 'echo "a; b" git status > out',
+                      'env "A=b c" git status > out',
+                      'git commit -m "one\ngit push origin main\ntwo" > out'))
+
+
+def case_allow_quote_in_a_comment_carried_nowhere(mod):
+    """Comment text holds no quotes: an apostrophe in it opens nothing."""
+    _each_clear(mod, ("echo \"$A\" # a; don't b\ngit push -d origin 'worktree-R-34'",))
+
+
+def case_cnt_escaped_quote_inside_a_quoted_value(mod):
+    """An escaped quote does not end the quoted span it stands in."""
+    _r4(mod, cnt=('git branch -D --format "a \\" -r b" feature-x > out',
+                  'git push -o "a \\" -- b" --delete origin feature-x > out',
+                  'git branch -D --format "a \\" -r \\" b" feature-x > out'))
+
+
+def case_cnt_inline_alias(mod):
+    """`-c alias.x=...` makes the word read as the subcommand anything."""
+    _each_cnt(mod, ("git -c alias.x='branch -D feature-x' x", "git -c Alias.X=status x",
+                    "git -calias.x=branch x -D feature-x", "git --config-env=alias.x=X x",
+                    "git --config-env alias.x=X x", "git -c alias.x=status x > out"),
+              "git-sub-unseen", None)
+
+
+def case_allow_config_value_naming_no_alias(mod):
+    _each_clear(mod, ("git -c core.pager=cat log", "git -c user.name=alias.x status"))
+    assert_hit(mod, "git -c alias.x=y branch -D feature-x", DEL, op=BR, ctx=own())
+
+
+def case_cnt_expansion_in_a_delete(mod):
+    """An expansion anywhere in a delete may add a target (L-0949 items 1, 2)."""
+    _r4(mod, cnt=("git push -d $DEST worktree-R-34",
+                  "git branch -D --sort $SORT worktree-R-34",
+                  "git branch -D -$X worktree-R-34",
+                  "git branch -D$X worktree-R-34",
+                  "git push --delete --$X origin worktree-R-34",
+                  "git push -d -o $OPT origin worktree-R-34",
+                  "git push origin :worktree-R-34 main$X",
+                  "git update-ref -d -m $WHY refs/heads/worktree-R-34",
+                  "git branch -D --sort ref* worktree-R-34"))
+    assert_cnt(mod, "git worktree remove --$X .", "worktree-target-unseen", op=WT, ctx=own())
+
+
+def case_allow_delete_without_an_expansion(mod):
+    _each_clear(mod, ("git push -d origin worktree-R-34",
+                      "git branch -D --sort refname worktree-R-34 > out",
+                      "git update-ref -d -m why refs/heads/worktree-R-34",
+                      "git worktree remove --force . > out"))
+
+
+def case_cnt_expansion_in_the_globals(mod):
+    _each_cnt(mod, ("git -$X branch -D worktree-R-34", "git -c $KV branch -D worktree-R-34",
+                    "git --no-pager$X branch -D worktree-R-34"), "git-repo-unseen", BR)
+    _each_cnt(mod, ("git -c $KV status", "git -$X status", "git -C $DIR status",
+                    "git -c $KV branch --list"), "git-sub-unseen", None)
+
+
+def case_allow_quoted_expansion_as_a_global_value(mod):
+    """A wholly quoted value is one word: it cannot add a subcommand."""
+    _each_clear(mod, ('git -C "$DIR" status > out', 'git -C "$DIR" branch --list > out',
+                      "git -c 'a.b=$X' log > out"))
+
+
+def case_cnt_powershell_splat(mod):
+    _each_cnt(mod, ("git push @params", "git push --delete @dest worktree-R-34",
+                    "git branch @flags worktree-R-34"), "branch-target-unseen", BR,
+              shell="powershell")
+    _each_cnt(mod, ("git worktree remove . @more",), "worktree-target-unseen", WT,
+              shell="powershell")
+    _each_cnt(mod, ("git -C . @g branch -D worktree-R-34", "git @g status"), "git-sub-unseen",
+              None, shell="powershell")
+
+
+def case_allow_at_word_outside_powershell(mod):
+    _each_clear(mod, ("git branch --list @x", "git push origin @"))
+    _each_clear(mod, ("git push origin main", "git branch --list x"), shell="powershell")
+
+
+def case_cnt_worktree_remove_relative_place(mod):
+    """A path that is not rooted can equal another worktree's by suffix."""
+    kept, mod._PATH = mod._PATH, posixpath
+    try:
+        rel = {"cwd": "repo", "own_branches": [], "own_worktrees": ["repo/wt"]}
+        rooted = {"cwd": "/repo", "own_branches": [], "own_worktrees": ["/repo/wt"]}
+        _each_cnt(mod, ("git worktree remove wt", "git -C sub worktree remove ../wt"),
+                  "worktree-owner-unseen", WT, ctx=rel)
+        _each_clear(mod, ("git worktree remove wt", "git -C sub worktree remove ../wt"),
+                    ctx=rooted)
+        _each_clear(mod, ("git worktree remove /repo/wt",), ctx=dict(rooted, cwd="repo"))
+        assert_hit(mod, "git worktree remove other", WDEL, op=WT, ctx=rooted)
+        assert_hit(mod, "git worktree remove other", WDEL, op=WT, ctx=rel)
+    finally:
+        mod._PATH = kept
+
+
+def case_cnt_update_ref_delete_outside_heads(mod):
+    """L-0949 item 3: `update-ref -d HEAD` deletes the branch HEAD names."""
+    _r4(mod, cnt=("git update-ref -d HEAD", "git -C ../r35 update-ref -d HEAD",
+                  "git update-ref --no-deref -d HEAD", "git update-ref -d ORIG_HEAD",
+                  "git update-ref -d refs/remotes/origin/x", "git update-ref -d worktree-R-34"))
+
+
+def case_allow_update_ref_tag_or_no_delete(mod):
+    _each_clear(mod, ("git update-ref -d refs/tags/v1", "git update-ref HEAD abc123",
+                      "git update-ref refs/heads/x abc123"))
+
+
+def case_cnt_empty_dash_c_stays_an_over_report(mod):
+    """L-0949 item 4, left as it is: git keeps the cwd for `-C ""`, crew
+    reports the repository as unseen. Pinned so a change is seen."""
+    _each_cnt(mod, ('git -C "" branch -D feature-x', 'git -C "" branch -D worktree-R-34'),
+              "git-repo-unseen", BR)
+
+
+def case_cnt_update_ref_glob_class(mod):
+    """Split from `case_cnt_update_ref_glob` so it is a control of its own."""
+    assert_cnt(mod, "git update-ref -d refs/hea[d]s/other", "branch-target-unseen", op=BR,
+               ctx=own())
+
+
+def case_cnt_update_ref_glob_tag(mod):
+    """A `refs/tags/` ref holding `%` is not read as a tag, in the plain
+    pass too, where nothing else doubts a literal `%`."""
+    assert_cnt(mod, "git update-ref -d refs/tags/v%1", "branch-target-unseen", op=BR,
+               ctx=own())
+
+
+def case_cnt_update_ref_glob_heads(mod):
+    assert_cnt(mod, "git update-ref -d refs/heads/fea*", "branch-target-unseen", op=BR,
+               ctx=own())
+
+
+def case_cnt_push_delete_literal_percent_tag(mod):
+    """The plain-pass control of `case_cnt_push_delete_expanded_tag`."""
+    assert_cnt(mod, "git push --delete origin refs/tags/v%1", "branch-target-unseen", op=BR,
+               ctx=own())
+
+
+def case_block_unc_share_root_as_the_path(mod):
+    """CLDDEV-121 comment 53310, item 2: the share root as the path itself.
+    Split from `case_block_unc_share_root` so it is a control of its own."""
+    kept = mod._PATH
+    try:
+        mod._PATH = ntpath
+        share = "\\\\server\\share"
+        inside = {"cwd": share + "\\own", "own_branches": [],
+                  "own_worktrees": [share + "\\own"]}
+        assert_hit(mod, f"git worktree remove '{share}'", WDEL, op=WT, ctx=inside)
+        assert_clear(mod, f"git worktree remove '{share}\\own'", ctx=inside)
+    finally:
+        mod._PATH = kept
+
+
 MUTATIONS = (
     ("1 rm added to the state read set",
      'STATE_READ = frozenset(("list", "show", "pull", "identities"))',
@@ -2848,8 +3041,8 @@ MUTATIONS = (
                                                   "case_block_prefix_bang",
                                                   "case_block_prefix_command")),
     ("R1 cut at separators before protecting redirections",
-     "    for piece in _SEPARATORS_RE.split(_protect(text, shell)):",
-     "    for piece in map(_protect, _SEPARATORS_RE.split(text)):",
+     "    parts = _SEPARATORS_RE.split(_protect(text, shell))\n",
+     "    parts = list(map(_protect, _SEPARATORS_RE.split(text)))\n",
      ("case_allow_fd_copy", "case_reader_clobber", "case_reader_amp")),
     ("R2 skip_options without alternates", "    return end, alternates\n",
      "    return end, []\n",
@@ -2912,7 +3105,8 @@ MUTATIONS = (
      "        break\n",
      ("case_block_quoted_here_string_with_a_space", "case_cnt_unclosed_quoted_target")),
     ("R19 a comment's words are read as arguments",
-     "            if _comment(token):\n                break\n", "",
+     "                comment = not hashed\n                break\n",
+     "                comment = False\n",
      ("case_block_help_in_a_comment", "case_block_help_in_a_comment_powershell")),
     ("R20 a comment taken as a redirection's target",
      "tokens[index].startswith(_MARK) or _comment(tokens[index]):",
@@ -2929,7 +3123,8 @@ MUTATIONS = (
      "                              escape)\n",
      ("case_block_quote_opened_inside_target",)),
     ("R24 powershell targets read with the bash escape",
-     "        segment = _lift(piece, _ESCAPE[shell])\n", "        segment = _lift(piece)\n",
+     "        segment, spans, comment = _lift(parts[at], _ESCAPE[shell],\n",
+     '        segment, spans, comment = _lift(parts[at], "\\\\",\n',
      ("case_block_escaped_quote_in_target",)),
     ("R25 an operator inside a quoted target keeps the reader's padding",
      "        gaps.append(gap[after_mark:len(gap) - mark])\n", "        gaps.append(gap)\n",
@@ -3195,8 +3390,11 @@ MUTATIONS = (
     # Re-anchored by fix round 2: `_quoted_option` folded into the raw pass's
     # misread words, which also catch a dropped `""` and a split quoted path.
     # Fix round 5 also reads a misread worktree path itself as unseen
-    # (C-raw-path), so the split quoted path now has two guards and is no
-    # longer red against this one alone; C-faithful still turns it red.
+    # (C-raw-path), and review 4 round 2 marks the word inside a quoted space
+    # (C-quote-span), so the split quoted path has several guards and is red
+    # against none of C-quote, C-raw-path, C-quote-span or C-faithful alone
+    # (the comment here said C-faithful still turned it red; the independent
+    # review found it did not). C-misread-none below is its control.
     ("C-quote a word after the subcommand the raw pass may have misread trusted",
      "    if reading[0] != HIT and misread:\n",
      "    if False:\n",
@@ -3219,7 +3417,8 @@ MUTATIONS = (
      ("case_cnt_push_dropped_empty_value",)),
     ("C-continuation a line continuation read only as written",
      "    pattern, joiner = _CONTINUATION[shell]\n", "    return _raw_pass(command, shell, ctx)\n",
-     ("case_cnt_continued_assignment", "case_block_continued_delete")),
+     ("case_cnt_continued_assignment", "case_block_continued_delete",
+      "case_block_continued_second_branch_delete")),
     ("C-matching the matching refspec read as a delete",
      '        elif spec in (":", "+:"):\n', '        elif False:\n',
      ("case_allow_push_matching_refspec",)),
@@ -3300,7 +3499,7 @@ MUTATIONS = (
      ("case_long_stacked_colon_dash_c_is_linear",)),
     ("C-raw-head a prefix or assignment the raw pass may have misread read as written",
      "                    heads[i] = _head_reading(words[i])\n", "                    pass\n",
-     ("case_cnt_quoted_env_assignment", "case_block_quoted_prefix")),
+     ("case_block_quoted_prefix",)),
     ("C5-first a misread word after the subcommand named before the unseen repository",
      "        if repo_unseen:\n"
      '            return (COULD_NOT_TELL, ("git-repo-unseen", DELETE_SUBS[sub]), where)\n'
@@ -3320,13 +3519,14 @@ MUTATIONS = (
     ("C-continuation-tie only the worse continuation reading kept",
      "    out = list(found)\n",
      "    return joined if _RANK[_overall(joined)] > _RANK[_overall(found)] else found\n",
-     ("case_block_continued_branch_behind_hit",)),
+     ("case_block_continued_branch_behind_hit", "case_block_continued_second_branch_delete")),
     ("C-tags-expand an expanded refs/tags/ target skipped as a tag",
      '        if target.startswith("refs/tags/") and not _expands(target):\n',
-     '        if target.startswith("refs/tags/"):\n', ("case_cnt_push_delete_expanded_tag",)),
+     '        if target.startswith("refs/tags/"):\n',
+     ("case_cnt_push_delete_literal_percent_tag",)),
     ("C-update-ref-glob a globbed update-ref target read",
      "        elif ref is None or _expands(ref[1]):",
-     "        elif ref is None or _unseen(ref[1]):", ("case_cnt_update_ref_glob",)),
+     "        elif ref is None:", ("case_cnt_update_ref_glob_tag",)),
     ("C-selector an expanded word in a no-delete command trusted",
      '    if not deleting and sub != "worktree":\n', "    if False:\n",
      ("case_cnt_branch_expanded_flags", "case_cnt_branch_globbed_option")),
@@ -3340,7 +3540,8 @@ MUTATIONS = (
      ("case_cnt_double_slash_root_not_slash",)),
     ("C-base the cwd copied at every delete (quadratic)",
      "        if not moved and mine:\n", "        if False:\n",
-     ("case_long_distinct_dash_c_over_long_cwd_is_linear",)),
+     ("case_long_distinct_dash_c_over_long_cwd_is_linear",
+      "case_long_same_delete_over_long_cwd_is_linear")),
     # R-34c review 4.
     ("C-climb-walk a `..` kept inside the worktree ended before it",
      '        if part == "..":\n            hit = False\n', "",
@@ -3362,12 +3563,14 @@ MUTATIONS = (
      "(word.startswith(lead) and any(", "(any(",
      ("case_allow_branch_glob_led_by_a_name",)),
     ("C-quote-span a word inside a quoted space trusted",
-     "                if span is not None or not _faithful(token, escape):\n",
+     "                if (fresh and any(spans)) or not _faithful(token, escape):\n",
      "                if not _faithful(token, escape):\n",
      ("case_cnt_word_inside_a_quoted_space",)),
-    ("C-push-expanded an expanded refspec beside a delete trusted",
-     '        elif spec.lstrip("+").startswith(lead):\n            targets.append((at, spec))\n',
-     "", ("case_cnt_push_expanded_refspec_beside_own_delete",)),
+    # C-push-expanded (an expanded refspec beside a delete trusted) stood here.
+    # Since the independent review's fixes any word of a delete that may
+    # expand is unread (C-loose-rest), so that row's guard is one of two and
+    # red against neither alone; C-dollar below turns its case red through
+    # the `$` both read.
     ("C-selector-sep a `--` taken as a value read as the end of the options",
      "        if index == sep:\n", '        if word == "--" and sub != "push":\n',
      ("case_cnt_branch_expansion_after_a_value_dashdash",)),
@@ -3380,6 +3583,105 @@ MUTATIONS = (
     ("C-no-mirror --no-mirror ignored",
      '            mirror = not _negates(word, "mirror") and (mirror or hit(word, "--mirror"))\n',
      '            mirror = mirror or hit(word, "--mirror")\n', ("case_allow_push_prune_cancelled",)),
+    # R-34c independent review (BLOCK) and L-0949. Controls the review found missing first.
+    ("C-dollar `$` not read as an expansion",
+     '_UNSEEN = ("$", "`", "%")', '_UNSEEN = ("`", "%")',
+     ("case_cnt_push_expanded_refspec", "case_cnt_branch_expanded_flags",
+      "case_cnt_push_expanded_refspec_beside_own_delete")),
+    ("C-misread-none no raw word recorded as misread",
+     "                if (fresh and any(spans)) or not _faithful(token, escape):\n"
+     "                    quoted.append(len(out) - 1)\n",
+     "                if False:\n                    pass\n",
+     ("case_cnt_worktree_split_quoted_path", "case_cnt_quoted_env_assignment")),
+    ("C-sub-unseen an unreadable subcommand clear",
+     "    if sub is crew_gitallow.UNSEEN:\n"
+     '        return (COULD_NOT_TELL, "git-sub-unseen", sub_at)\n    loose = ',
+     "    if sub is crew_gitallow.UNSEEN:\n        return _CLEAR\n    loose = ",
+     ("case_cnt_quoted_subcommand",)),
+    # `case_cnt_update_ref_glob` and `case_cnt_update_ref_glob_class` (a
+    # globbed ref outside refs/heads/) are pins, not controls: three guards
+    # each give could-not-tell (the glob in the ref, the ref being outside
+    # refs/heads/ and refs/tags/, and the glob beside a delete), so no single
+    # mutation turns either red (measured in a scratch copy). C-glob shows
+    # glob reading itself through a ref under refs/heads/.
+    ("C-glob no glob character read as an expansion",
+     '_GLOB = ("*", "?", "[")', "_GLOB = ()", ("case_cnt_update_ref_glob_heads",)),
+    ("C-unc-path a UNC share root given as the path kept where the cwd was",
+     '        unc = len(own) > 1 and own[0] in "/\\\\" and own[1] in "/\\\\"\n',
+     "        unc = False\n", ("case_block_unc_share_root_as_the_path",)),
+    # The fixes.
+    ("C-cut a segment cut inside a quote trusted",
+     '            "cut": holds_quote and (hashed or any(spans))}, spans, comment\n',
+     '            "cut": False}, spans, comment\n',
+     ("case_cnt_quoted_separator_cuts_a_delete", "case_cnt_quoted_separator_cuts_the_globals",
+      "case_cnt_quoted_hash_ends_the_words")),
+    ("C-cut-inside a piece wholly inside a quote marked cut",
+     '            "cut": holds_quote and (hashed or any(spans))}, spans, comment\n',
+     '            "cut": hashed or any(spans)}, spans, comment\n',
+     ("case_allow_quoted_cut_beside_a_read",)),
+    ("C-cut-globals git's globals cut inside a quote clear",
+     '        return (COULD_NOT_TELL, "git-sub-unseen", head) if ctx.cut else _CLEAR\n',
+     "        return _CLEAR\n", ("case_cnt_quoted_separator_cuts_the_globals",)),
+    ("C-hash a `#` inside a quote read as a comment",
+     "                hashed = any(spans)\n", "                hashed = False\n",
+     ("case_cnt_quoted_hash_ends_the_words",)),
+    ("C-opened a segment that starts inside a quote trusts its head",
+     '"opened": holds_quote and any(carried),', '"opened": False,',
+     ("case_cnt_quoted_cut_before_the_head",)),
+    ("C-comment-quote a quote in comment text carried on",
+     "        commented = commented or comment\n", "        pass\n",
+     ("case_allow_quote_in_a_comment_carried_nowhere",)),
+    ("C-doubt the head trusted behind a misread word",
+     "        reading = _first_worst([reading, info.doubted_git(found[0] + 1)])\n",
+     "        pass\n", ("case_cnt_quoted_cut_before_the_head",)),
+    ("C-doubt-repo a doubted git judged in the caller's repository",
+     "    repo_unseen = repo_unseen or doubt or loose\n",
+     "    repo_unseen = repo_unseen or loose\n", ("case_cnt_quoted_cut_before_the_head",)),
+    ("C-escape-span an escaped quote ends the quoted span",
+     "    return _quote_span(token, spans[0]), _quotes(token, spans[1], False, escape)[0]\n",
+     "    return _quote_span(token, spans[0]), None\n",
+     ("case_cnt_escaped_quote_inside_a_quoted_value",)),
+    ("C-alias an alias defined on the command line trusted",
+     "        if loose or _alias_global(args[:split]):\n", "        if loose:\n",
+     ("case_cnt_inline_alias",)),
+    ("C-alias-case the alias section matched by case",
+     '_ALIAS_RE = re.compile(r"alias\\.", re.I)', '_ALIAS_RE = re.compile(r"alias\\.")',
+     ("case_cnt_inline_alias",)),
+    ("C-alias-any every -c value read as an alias",
+     '_ALIAS_RE = re.compile(r"alias\\.", re.I)', '_ALIAS_RE = re.compile(r"", re.I)',
+     ("case_allow_config_value_naming_no_alias",)),
+    ("C-loose-rest an expansion beside a delete trusted",
+     "        loose_at = _loose_word(rest, ctx) if deleting else None\n",
+     "        loose_at = None\n", ("case_cnt_expansion_in_a_delete",)),
+    ("C-loose-all every delete read as holding an expansion",
+     "        loose_at = _loose_word(rest, ctx) if deleting else None\n",
+     "        loose_at = 0 if deleting else None\n", ("case_allow_delete_without_an_expansion",)),
+    ("C-loose-global an expanding global trusted",
+     "    loose = _loose_global(args[:split], head + 1, ctx)\n", "    loose = False\n",
+     ("case_cnt_expansion_in_the_globals",)),
+    ("C-solid a quoted value among the globals doubted",
+     "                and _quoted_in(ctx.solid, base + at, base + at + 1)):\n",
+     "                and False):\n", ("case_allow_quoted_expansion_as_a_global_value",)),
+    ("C-splat a PowerShell splat read as a literal",
+     '    return splat and len(word) > 1 and word.startswith("@")\n', "    return False\n",
+     ("case_cnt_powershell_splat",)),
+    ("C-splat-shell a leading @ read as a splat in bash",
+     '    ctx = ctx._replace(splat=shell == "powershell")\n',
+     "    ctx = ctx._replace(splat=True)\n", ("case_allow_at_word_outside_powershell",)),
+    ("C-rooted a relative path equal to an own worktree trusted",
+     "        if not owned.rooted(removed):\n"
+     '            return (COULD_NOT_TELL, "worktree-owner-unseen", at)\n', "",
+     ("case_cnt_worktree_remove_relative_place",)),
+    ("C-rooted-none no path read as rooted",
+     "        return base[:1] in seps or (drive[:1] in seps and drive[1:2] in seps)\n",
+     "        return False\n", ("case_cnt_worktree_remove_relative_place",
+                                  "case_allow_remove_own_worktree_dot")),
+    ("C-update-ref-other a ref outside refs/heads/ and refs/tags/ clear",
+     '            reading = (COULD_NOT_TELL, "branch-target-unseen", where + ref[0])\n',
+     "            reading = _CLEAR\n", ("case_cnt_update_ref_delete_outside_heads",)),
+    ("C-update-ref-tags a tag delete reported",
+     '        elif ref[1].startswith("refs/tags/"):\n            reading = _CLEAR\n', "",
+     ("case_allow_update_ref_tag_or_no_delete",)),
 )
 
 
