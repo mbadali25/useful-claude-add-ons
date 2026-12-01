@@ -175,3 +175,65 @@ def test_status_and_auto_accept_name_a_stale_read():
 
     assert [r["round"] for r in summary["stale_reads"]] == [1]
     assert "stale" in (rl.auto_accept_refusal(data, "T1") or "")
+
+
+def _section(header, body):
+    return f"diff --git {header}\n{body}".encode("utf-8")
+
+
+_OWN = ".crew/incident-skips.log"
+
+
+@pytest.mark.parametrize("old,new,excused", [
+    # Only crew's own skip log moved: excused.
+    ([(f"a/{_OWN} b/{_OWN}", "+1\n"), ("a/x.py b/x.py", "+x\n")],
+     [(f"a/{_OWN} b/{_OWN}", "+2\n"), ("a/x.py b/x.py", "+x\n")], True),
+    # A quoted (non-ASCII) path moved alongside: never excused (Codex r1 P1).
+    ([(f"a/{_OWN} b/{_OWN}", "+1\n"), ('"a/caf\\303\\251.py" "b/caf\\303\\251.py"', "+v1\n")],
+     [(f"a/{_OWN} b/{_OWN}", "+2\n"), ('"a/caf\\303\\251.py" "b/caf\\303\\251.py"', "+v2\n")],
+     False),
+    # A rename out of an own-write path into reviewed code: never excused.
+    ([], [(f"a/{_OWN} b/src/evil.py", "rename\n")], False),
+])
+def test_only_an_exact_own_write_section_is_excused(old, new, excused):
+    import review_run  # pylint: disable=import-outside-toplevel
+    old_map = review_run._sections(b"".join(_section(h, b) for h, b in old))  # pylint: disable=protected-access
+    new_map = review_run._sections(b"".join(_section(h, b) for h, b in new))  # pylint: disable=protected-access
+    moved = {k for k in set(old_map) | set(new_map) if old_map.get(k) != new_map.get(k)}
+
+    assert (bool(moved) and moved <= review_run._OWN_HEADERS) is excused  # pylint: disable=protected-access
+
+
+def test_a_claude_completion_naming_another_bundle_is_incomplete(setup, tmp_path):
+    """Codex r1 P1: the finishing call names a scratch folder prepared for a
+    newer tree; the round still records the bundle it was reserved on."""
+    repo, scratch = setup[0], setup[1]
+    reserved = _run(setup, "claude", "--reserve-only")
+    assert reserved.returncode == 0, reserved.stderr
+    (repo / "change.txt").write_text("edited after the reservation\n", encoding="utf-8")
+    other = tmp_path / "scratch2"
+    review_fixtures.bundle(repo, other)
+    (other / "out.txt").write_text(
+        "".join(f"READ|{p['path']}\n" for p in _manifest(other)["parts"]) + "CLEAN\n",
+        encoding="utf-8")
+
+    done = _run((repo, other, setup[2], setup[3]), "claude", "--round", "1", "--output",
+                str(other / "out.txt"), "--exit-code", "0")
+
+    row = rl.status(str(repo), "T1")["rounds"][0]
+    assert (row["verdict"], row["failure_class"]) == ("INCOMPLETE", "tree"), (
+        done.stdout + done.stderr)
+    assert "was reserved on bundle_sha256" in done.stdout
+
+
+def test_prepare_refuses_a_scratch_inside_the_checkout_that_is_not_ignored(setup):
+    repo = setup[0]
+    inside = repo / "review-scratch"
+
+    result = subprocess.run([sys.executable, _RUN, "--root", str(repo), "--ticket", "T1",
+                             "--prepare", "--scratch", str(inside)],
+                            capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                            check=False, timeout=120)
+
+    assert (result.returncode, "inside the checkout and not ignored" in result.stderr,
+            inside.exists()) == (2, True, False), result.stderr

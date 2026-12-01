@@ -84,7 +84,15 @@ and `reserved_bundle`, `--status` lists any round whose read bundle differs
 from them under `stale_reads`, and `--auto-accept` refuses such a round. A
 tree that moves while the reviewer runs makes the round INCOMPLETE (`tree`).
 `--prepare --scratch <dir>` refuses a folder that already holds
-`manifest.json` or `out.txt` instead of rebuilding it in place.
+`manifest.json` or `out.txt` instead of rebuilding it in place, claims the
+folder atomically (of two overlapping prepares, the second stops), and
+refuses a folder inside the checkout that is neither ignored nor under
+`.work/`, since the files it writes there would make the bundle stale at
+once. Only crew's own incident record and skip log may move between prepare
+and the round, matched by their exact plain diff header: a renamed or quoted
+section is never excused. The claude provider's completion call must name
+the bundle its round was reserved on; another folder's bundle makes the
+round INCOMPLETE (`tree`).
 
 ## Which specialists does this diff require (was Step 0b)
 

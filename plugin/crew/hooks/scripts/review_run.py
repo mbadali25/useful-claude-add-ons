@@ -163,7 +163,14 @@ reviewer exits: a tree that moved during the round makes it INCOMPLETE, class
 the tree). `--prepare`
 given a `--scratch` that already holds a bundle (`manifest.json`) or a
 reviewer answer (`out.txt`) refuses with exit 2 rather than overwrite it in
-place; without `--scratch` it always claims a fresh folder.
+place; without `--scratch` it always claims a fresh folder. An explicit
+`--scratch` is claimed atomically (manifest.json created O_EXCL) and refused
+when it lies inside the checkout, neither ignored nor under a path
+review_patch excludes. Own writes are excused only under their exact plain
+`diff --git a/P b/P` header; a renamed or quoted section never is. `finish`
+also refuses (INCOMPLETE, `tree`) a manifest whose head or bundle is not the
+`reserved_head` / `reserved_bundle` of the round being recorded, so a claude
+completion naming another folder cannot record a verdict for it.
 
 THE FAMILY GUARD (L-0712) comes first, before any probe or question below.
 `--authors "<families>"` (`/crew:review` passes `$AUTHORS`) names the author
@@ -1276,6 +1283,28 @@ def _ledger_budget(ledger):
     return budget if isinstance(budget, int) and not isinstance(budget, bool) else "?"
 
 
+def _reservation_mismatch(args, number, manifest):
+    """None, or why the bundle being recorded is not the one round `number`
+    was reserved on (TSS-4123, Codex round 1 of #824): the claude provider
+    reserves and finishes in two calls, and the finishing call could name a
+    scratch folder prepared for another tree. A row without the reserved
+    fields (recorded before they existed), or a ledger that cannot be read,
+    leaves this to `record`'s own checks."""
+    data, state = review_ledger.load(review_ledger.ledger_path(args.root, args.ticket))
+    if state != "ok" or not isinstance(data, dict):
+        return None
+    rows = [r for r in data.get("rounds") or []
+            if isinstance(r, dict) and r.get("round") == number]
+    if not rows or ("reserved_head" not in rows[0] and "reserved_bundle" not in rows[0]):
+        return None
+    row = rows[0]
+    for read, reserved in (("head", "reserved_head"), ("bundle_sha256", "reserved_bundle")):
+        if manifest.get(read) != row.get(reserved):
+            return (f"round {number} was reserved on {read} {str(row.get(reserved))[:12]}, "
+                    f"but the bundle in {args.scratch} has {str(manifest.get(read))[:12]}")
+    return None
+
+
 def finish(args, number, output, exit_code, timed_out, extra_reasons=(), tree_reasons=()):  # pylint: disable=too-many-arguments,too-many-positional-arguments
     """Verdict -> ledger -> review.json. Returns the process exit code.
     `extra_reasons` are the stream's (the answer never arrived intact: a tool
@@ -1300,6 +1329,9 @@ def finish(args, number, output, exit_code, timed_out, extra_reasons=(), tree_re
         if moved:
             tree_reasons = list(tree_reasons) + [
                 f"the tree is not the reviewed bundle after the round: {moved}"]
+        swapped = _reservation_mismatch(args, number, manifest)
+        if swapped:
+            tree_reasons = list(tree_reasons) + [swapped]
     stream_reasons = list(extra_reasons)
     extra_reasons = list(extra_reasons) + list(tree_reasons) + bundle_problems(manifest)
     extra_reasons += manifest_reasons
@@ -2123,10 +2155,11 @@ def bundle_staleness(args, manifest=None):
                 f"at {manifest['head'][:12]}"), live
     if live["bundle_sha256"] != manifest["bundle_sha256"]:
         moved = _moved_paths(manifest, fresh_patch)
-        if moved is None or not moved <= _OWN_WRITES:
+        if moved is None or not moved <= _OWN_HEADERS:
             return (f"the tree now builds bundle {str(live['bundle_sha256'])[:12]}, not the "
                     f"{manifest['bundle_sha256'][:12]} in {args.scratch}"
-                    + (f" ({', '.join(sorted(moved)[:3])} changed)" if moved else "")), live
+                    + (f" ({', '.join(_shown(h) for h in sorted(moved)[:3])} changed)"
+                       if moved else "")), live
         # Only crew's own writes moved: the reviewed code is the bundle's.
         live["bundle_sha256"] = manifest["bundle_sha256"]
     return None, live
@@ -2136,27 +2169,45 @@ def bundle_staleness(args, manifest=None):
 # the incident record and the skip log the gates append to (L-0527's
 # `_after_the_gates`). Not reviewed code, so a change there is not stale.
 _OWN_WRITES = frozenset({crew_incident.SKIP_LOG_PATH, crew_incident.STATE_PATH})
-_FILE_HEADER = re.compile(rb"^diff --git a/(.*?) b/", re.MULTILINE)
+# A section is excused only under its exact plain header (both sides the same
+# own-write path): a rename into or out of one, or a quoted header (git quotes
+# a non-ASCII path), is never excused (Codex round 1 of #824, P1).
+_OWN_HEADERS = frozenset(f"diff --git a/{p} b/{p}".encode("utf-8") for p in _OWN_WRITES)
+_FILE_HEADER = re.compile(rb"^diff --git .*$", re.MULTILINE)
+
+
+def _shown(header):
+    """A section key as the refusal names it."""
+    return header.decode("utf-8", "replace")[len("diff --git "):]
 
 
 def _sections(patch):
-    """{path: bytes} for each `diff --git` file section of `patch`."""
+    """{header line: bytes} for the `diff --git` file sections of `patch`,
+    keyed by the WHOLE header line (quoted, renamed or not), so no section
+    is ever dropped from the comparison. Bytes before the first header are
+    keyed b"" so they are compared too; a header seen twice keeps both
+    sections, joined in order."""
     marks = list(_FILE_HEADER.finditer(patch))
-    return {m.group(1).decode("utf-8", "replace"):
-            patch[m.start():(marks[i + 1].start() if i + 1 < len(marks) else len(patch))]
-            for i, m in enumerate(marks)}
+    out = {}
+    if not marks or marks[0].start() > 0:
+        out[b""] = patch[:marks[0].start() if marks else len(patch)]
+    for i, mark in enumerate(marks):
+        end = marks[i + 1].start() if i + 1 < len(marks) else len(patch)
+        out[mark.group(0)] = out.get(mark.group(0), b"") + patch[mark.start():end]
+    return out
 
 
 def _moved_paths(manifest, fresh_patch):
-    """The paths whose file sections differ between the bundle the manifest
-    describes and `fresh_patch`, or None when the saved parts cannot be read."""
+    """The header lines whose file sections differ between the bundle the
+    manifest describes and `fresh_patch`, or None when the saved parts cannot
+    be read."""
     try:
         saved = b"".join(review_checks.read_regular(row["path"], _part_base(row["path"]))
                          for row in manifest.get("parts") or [])
     except (OSError, KeyError, TypeError, ValueError):
         return None
     old, new = _sections(saved), _sections(fresh_patch or b"")
-    return {path for path in set(old) | set(new) if old.get(path) != new.get(path)}
+    return {key for key in set(old) | set(new) if old.get(key) != new.get(key)}
 
 
 def _live_fields(args):
@@ -2710,6 +2761,32 @@ def resolve_run(args):
     return EXIT_CLEAN
 
 
+def _scratch_in_bundle(root, scratch):
+    """None when files written into `scratch` stay out of the review bundle
+    (outside the checkout, under a path review_patch excludes, or ignored),
+    else why they would not (Codex round 1 of #824)."""
+    real_root = os.path.realpath(root)
+    real = os.path.realpath(scratch)
+    try:
+        rel = os.path.relpath(real, real_root)
+    except ValueError:  # another drive on Windows: outside the checkout
+        return None
+    if rel == os.pardir or rel.startswith(os.pardir + os.sep) or os.path.isabs(rel):
+        return None
+    rel = rel.replace(os.sep, "/")
+    if rel == ".":
+        return "is the checkout root"
+    if any(rel == e.rstrip("/") or rel.startswith(e.rstrip("/") + "/")
+           for e in review_patch.EXCLUDED):
+        return None
+    try:
+        if review_patch.ignored(real_root, [f"{rel}/manifest.json"]):
+            return None
+    except RuntimeError as exc:
+        return f"is inside the checkout and git could not say it is ignored ({exc})"
+    return "is inside the checkout and not ignored"
+
+
 def prepare(args):  # pylint: disable=too-many-return-statements,too-many-branches,too-many-statements
     """`--prepare`: everything /crew:review did before a reviewer runs, in
     the order the snippets did it. Reserves no round and launches no reviewer
@@ -2739,12 +2816,32 @@ def prepare(args):  # pylint: disable=too-many-return-statements,too-many-branch
         _err(f"review-run: --scratch {args.scratch_arg} already holds {', '.join(used)} from "
              "an earlier prepare or round; omit --scratch so a fresh folder is claimed\n")
         return EXIT_USAGE
+    if args.scratch_arg:
+        inside = _scratch_in_bundle(root, args.scratch_arg)
+        if inside:
+            _err(f"review-run: --scratch {args.scratch_arg} {inside}; the files --prepare "
+                 "writes there would enter the bundle and make it stale at once. Omit "
+                 "--scratch, or name a folder outside the checkout or under .work/\n")
+            return EXIT_USAGE
     try:
         scratch = args.scratch_arg or claim_scratch(root_arg, root)
         args.scratch = os.path.abspath(scratch)
         os.makedirs(args.scratch, exist_ok=True)
     except OSError as exc:
         return _unknown(f"the scratch directory ({exc.__class__.__name__}: {exc})")
+    if args.scratch_arg:
+        # Claimed atomically (Codex round 1 of #824): of two overlapping
+        # prepares of one folder, the second finds manifest.json and stops.
+        try:
+            os.close(os.open(os.path.join(args.scratch, "manifest.json"),
+                             os.O_WRONLY | os.O_CREAT | os.O_EXCL
+                             | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)))
+        except FileExistsError:
+            _err(f"review-run: --scratch {args.scratch_arg} was claimed by another prepare; "
+                 "omit --scratch so a fresh folder is claimed\n")
+            return EXIT_USAGE
+        except OSError as exc:
+            return _unknown(f"the scratch directory ({exc.__class__.__name__}: {exc})")
     _out(f"TICKET={ticket}")
     _out(f"SCRATCH={scratch}")
 
