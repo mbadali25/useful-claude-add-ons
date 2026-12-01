@@ -3,6 +3,8 @@
 %% Purpose: The /crew:config menu (its rows, choices, Save, and repo-file delete and restore) and the one file layer every crew config write goes through: lock, compare-and-swap update, no-clobber move.
 %% Embed: none
 %% Split from data-flow-crew-config.mmd (the overview); edges to other parts are drawn there.
+%% Layout (CLDDEV-155): every line between the two boxes points from the menu down to the file layer, read_restorable() is drawn once per caller,
+%% and the menu rows that touch the file layer are declared first, so the lines form a path with no crossing. The dotted lines are drawn caller to callee, like the solid ones.
 %% Note FLOCK: Lock :104 - O_CREAT|O_EXCL &lt;path&gt;.lock holding the PID (a failed PID write removes it,
 %%    :134-141); Busy :63 after LOCK_WAIT_SECONDS :43. Serialises crew's writers, not a hand edit.
 %%    machine_lock() :273 is the machine file's Lock, ALWAYS taken (creates ~/.claude/crew/, never the file),
@@ -16,7 +18,10 @@
 %%    backup is never undone after the rename). move_aside() :508 (the backup IS the inode), create_bytes()
 %%    :517
 %% Note FREST: read_restorable() :199 - a REGULAR file that restorable() :171 accepts: the ONE read delete
-%%    refuses by and restore accepts by
+%%    refuses by and restore accepts by. Drawn twice (FREST for delete, FREST2 for restore) so that no line
+%%    has to cross another; it is the one function
+%% Note FREST2: read_restorable() :199 - the same function as FREST, drawn a second time for restore_repo_config()
+%%    :962, which accepts by it
 %% Note MSPEC: menu_spec() :317 rows = leaf_paths(default_global_config()) (machine, plus platform.* and
 %%    schema read-only) / leaf_paths(default_config()) (repo); returns the layer file's digest
 %% Note MCHOICE: choices() :215 - a value is offered only when _probe_for() :168 accepts it: the layer's own
@@ -42,23 +47,24 @@ flowchart TB
         direction TB
         FLOCK["<b>Lock</b> :104<br/>&lt;path&gt;.lock holding the PID;<br/>machine_lock() first"]
         FUPD["<b>update_json()</b> :364<br/>read, compare digest, mutate,<br/>replace - inside the lock"]
+        FREST["<b>read_restorable()</b> :199<br/>the ONE read delete refuses by<br/>(restore: see the copy)"]
         FMOVE["<b>move_no_clobber()</b> :466<br/>a rename that NEVER<br/>replaces its destination"]
-        FREST["<b>read_restorable()</b> :199<br/>the ONE read delete refuses by<br/>and restore accepts by"]
+        FREST2["<b>read_restorable()</b> :199<br/>the same read, which restore<br/>accepts by (copy of the box)"]
         FLOCK --- FUPD
     end
     subgraph Menu["NEW (T-0075): the /crew:config menu - plugin/crew/hooks/scripts/crew_config_menu.py"]
         direction TB
-        MSPEC["<b>menu_spec()</b> :317<br/>rows from the layer's template"]
-        MCHOICE["<b>choices()</b> :215<br/>a value is offered only when<br/>the layer's planner accepts it"]
-        MSAVE["<b>save()</b> :480<br/>plans BOTH layers<br/>before writing either"]
         MPLAN["<b>plan_delete()</b> :800<br/>holds the file's bytes and digests;<br/>delete_preview()"]
         MDEL["<b>apply_delete()</b> :852<br/>move_aside() to<br/>.crew/config.json.bak-UTC"]
         MREST["<b>restore_repo_config()</b> :962<br/>moves any current file aside,<br/>create_bytes()"]
+        MSPEC["<b>menu_spec()</b> :317<br/>rows from the layer's template"]
+        MCHOICE["<b>choices()</b> :215<br/>a value is offered only when<br/>the layer's planner accepts it"]
+        MSAVE["<b>save()</b> :480<br/>plans BOTH layers<br/>before writing either"]
+        MPLAN --> MDEL
         MSPEC --> MCHOICE
         MCHOICE --> MSAVE
-        MPLAN --> MDEL
     end
+    MPLAN -.-> FREST
     MDEL --> FMOVE
     MREST --> FMOVE
-    FREST -.-> MPLAN
-    FREST -.-> MREST
+    MREST -.-> FREST2
