@@ -1052,9 +1052,9 @@ def resolve_ratcheted(root, dotted, path=None):
     and so give `block`. A guard's row also lists in `mixed` the layers whose
     own file holds such a mix. `heldDownBy` exists because of the rule
     `default_global_config` states for the keys it refuses: a value that
-    quietly does nothing is worse than one refused out loud. A user who sets `auto` in a repo and sees crew keep asking needs to
-    be told that their machine-global `manual` is why -- otherwise the key looks
-    broken and the next step is to go looking for the bug.
+    quietly does nothing is worse than one refused out loud. A user who sets
+    `auto` in a repo and sees crew keep asking needs to be told that their machine-global
+    `manual` is why -- otherwise the key looks broken and the next step is to look for the bug.
 
     Raises `KeyError` for a key that does not ratchet, from
     `crew_state.effective_ratcheted`. Falling back to precedence would be the
@@ -3784,7 +3784,7 @@ def _plan_on(base, updates, layer, label, global_cfg=None):
             change["null"] = null_means(dotted, layer)
         changes.append(change)
         _set_path(merged, parts, value)
-    if any(d == "guards.profile" or d.startswith(_OVERRIDE_PREFIX)
+    if any(d in ("guards.profile", "guards.overrides") or d.startswith(_OVERRIDE_PREFIX)
            for d, _v in units):
         _fold_guard_widenings(
             changes, _guard_derived_changes(base, merged, layer, global_cfg))
@@ -3797,7 +3797,7 @@ def _plan_on(base, updates, layer, label, global_cfg=None):
 
 def _guard_derived_changes(before_cfg, after_cfg, layer, global_cfg):
     """One derived change per guard whose in-force value WIDENS (or is held
-    down) because a `guards.profile` / `guards.overrides.<name>` write
+    down) because a `guards.profile` / `guards.overrides` / old-key change
     expanded differently (L-0725). The profile and override are shorthand; the
     grant is per guard, so the `!` line is too. Marked `derived` so a caller
     that counts what it wrote can tell them from the unit written."""
@@ -3838,21 +3838,39 @@ def _holder(dotted, repo_value, global_value):
 
 
 def _fold_guard_widenings(changes, derived):
-    """Put each guard's widening on the change that caused it: an override
-    write carries its own guard's mark; a profile write gets one derived
-    change per guard (`derived: True`), so the `!` line names the guard."""
+    """Put each guard's widening on the change that caused it: an override or
+    old-key change carries its own guard's mark; a profile or whole-table
+    change gets one derived change per guard (`derived: True`), so the `!`
+    line names the guard.
+
+    Only `--restore` and `--rebuild` change an old `guards.<name>` key. Its
+    row was judged on that key alone, which is not the layer's value beside a
+    profile or override, so its own marks are dropped: the derived result
+    decides, and no derived change means no mark."""
     by_path = {d["path"]: d for d in derived}
     for change in changes:
-        if not change["path"].startswith(_OVERRIDE_PREFIX):
+        path = change["path"]
+        if path.startswith(_OVERRIDE_PREFIX):
+            path = "guards." + path[len(_OVERRIDE_PREFIX):]
+        elif path in _GUARD_PATHS:
+            change["widens"] = False
+            for field in ("widensTo", "inForce", "heldDownBy", "heldAt"):
+                change.pop(field, None)
+        else:
             continue
-        found = by_path.pop(
-            "guards." + change["path"][len(_OVERRIDE_PREFIX):], None)
+        found = by_path.pop(path, None)
         if found is None:
             continue
         for field in ("widens", "widensTo", "heldDownBy", "heldAt"):
             if field in found:
                 change[field] = found[field]
+        if "globalValue" in found:
+            # `_diff_changes` rows carry none; the held-down line reads it.
+            change.setdefault("globalValue", found["globalValue"])
     changes.extend(by_path.values())
+
+
+_GUARD_PATHS = frozenset(f"guards.{_name}" for _name in crew_state.ALL_GUARD_NAMES)
 
 
 def _del_path(target, parts):
@@ -4591,7 +4609,9 @@ def _file_state(path):
 
 
 def _diff_changes(before_cfg, after_cfg, layer, global_cfg):
-    """Every leaf that differs between two whole files, as planner changes."""
+    """Every leaf that differs between two whole files, as planner changes,
+    with each guard marked by the value in force, as `_plan_on` does. The
+    marks are text only: `--restore` and `--rebuild` write either way."""
     changes = []
     paths = list(dict.fromkeys(leaf_paths(before_cfg) + leaf_paths(after_cfg)))
     for dotted in paths:
@@ -4610,6 +4630,8 @@ def _diff_changes(before_cfg, after_cfg, layer, global_cfg):
             change.update(repo_widens(dotted, change["before"], change["after"],
                                       None if held is _MISSING else held))
         changes.append(change)
+    derived = _guard_derived_changes(before_cfg, after_cfg, layer, global_cfg)
+    _fold_guard_widenings(changes, derived)
     return changes
 
 

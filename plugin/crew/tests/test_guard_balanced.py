@@ -19,6 +19,8 @@ the length of one check (the `test_crew_policy.py` in-file pattern; the shared
 import contextlib
 import copy
 import hashlib
+import io
+import itertools
 import json
 import os
 import re
@@ -29,6 +31,7 @@ import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
 import cloud_guard
+import crew_backup
 import crew_config
 import crew_config_menu
 import crew_dispatch
@@ -831,9 +834,198 @@ def test_removing_the_old_key_of_a_mix_is_a_widening():
         {"guards": _BAL_OLD_ASK}, {"guards": BAL}, "machine", None)
     assert [(c["path"], c["before"], c["after"]) for c in changes if c["widens"]] == [
         ("guards.deployWorkflow", "block", "tiered")], changes
-    # No crew writer removes an old key, so no write skips the check above.
+    # `--set` and `--unset` refuse an old key. `--restore` and `--rebuild` can
+    # still add, change or remove one: the tests below cover both.
     for layer in ("machine", "repo"):
         assert crew_config.unset_allowed("guards.deployWorkflow", layer), layer
+
+
+# --- every config writer marks each widening by the value in force ------------------------
+
+def _shapes(name):
+    """`{label: (guards, value)}`: ways one file sets `name`, and what it gives."""
+    both = {"profile": "balanced", "overrides": {name: "ask"}}
+    return {
+        "empty": ({}, "block"),
+        "old-ask": ({name: "ask"}, "ask"),
+        "old-tiered": ({name: "tiered"}, "tiered"),
+        "override-ask": (_over("ask", name), "ask"),
+        "override-allow": (_over("allow", name), "allow"),
+        "override-tiered": (_over("tiered", name), "tiered"),
+        "override-ask+old-ask": (_same_file("ask", "ask", name), "ask"),
+        "override-ask+old-tiered": (_same_file("ask", "tiered", name), "block"),
+        "balanced": (BAL, "tiered"),
+        "balanced+old-null": (dict(BAL, **{name: None}), "tiered"),
+        "balanced+old-ask": (dict(BAL, **{name: "ask"}), "block"),
+        "balanced+old-block": (dict(BAL, **{name: "block"}), "block"),
+        "balanced+override-ask": (both, "ask"),
+        "balanced+overrides-null": (dict(BAL, overrides=None), "block"),
+        "strict": ({"profile": "strict"}, "block"),
+    }
+
+
+def _said(call, *args):
+    """`(result, what it printed)`; usable from a sabotage row, as capsys is not."""
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        result = call(*args)
+    return result, out.getvalue()
+
+
+def _bang_lines(text, name):
+    """The `!` lines in `text` about guard `name`, whichever row they are on."""
+    return [line for line in text.splitlines()
+            if re.match(rf"  ! guards\.(overrides\.)?{name} widens to ", line)]
+
+
+def _check_marks(text, name, want, where):
+    """Exactly one `!` line, naming `want` and its note; none when it is None."""
+    lines = _bang_lines(text, name)
+    assert len(lines) == (want is not None), (where, want, text)
+    if want is not None:
+        note = crew_config.widening_note(f"guards.{name}", want)
+        assert lines[0].endswith(f" widens to `{want}`: {note}"), (where, lines)
+
+
+def _wanted(was, now, layer, machine):
+    """The value a move must be marked with, or None: a machine edit by its
+    layer values, a repo edit by the final values under `machine`."""
+    move = (was, now) if layer == "machine" else (_final(machine, was), _final(machine, now))
+    return move[1] if move in _WIDENING_MOVES else None
+
+
+@pytest.mark.parametrize("layer", ["machine", "repo"])
+@pytest.mark.parametrize("before,after", list(itertools.permutations(sorted(_shapes("x")), 2)))
+def test_a_whole_file_change_is_marked_by_the_value_in_force(before, after, layer):
+    """What `--restore` and `--rebuild` print. An old key's own row never
+    decides: beside a profile or override its value is not the layer's."""
+    for name in crew_guards.TIERED_GUARD_NAMES:
+        (old, was), (new, now) = _shapes(name)[before], _shapes(name)[after]
+        for machine in (None,) if layer == "machine" else (None,) + _VALUES:
+            changes = crew_config._diff_changes(  # pylint: disable=protected-access
+                {"guards": old}, {"guards": new}, layer, {"guards": _over(machine, name)})
+            want = _wanted(was, now, layer, machine)
+            where = (name, machine, changes)
+            got = [c.get("widensTo", c["after"]) for c in changes if c["widens"] and c["path"] in (
+                f"guards.{name}", f"guards.overrides.{name}")]
+            assert got == ([] if want is None else [want]), where
+            _check_marks(_said(crew_config.print_changes, changes)[1], name, want, where)
+
+
+_HOLDERS = [({"profile": "strict"}, "held down by the machine-global layer at block - "),
+            ({}, "at block (unset there, and unset is the floor) - "),
+            (_over("tiered"), "does not mix")]
+
+
+@pytest.mark.parametrize("repo", [_over("ask"), {"deployWorkflow": "ask"}], ids=["override", "old"])
+@pytest.mark.parametrize("machine,said", _HOLDERS, ids=["profile", "unset", "mix"])
+def test_a_whole_file_change_names_what_holds_it_down(machine, said, repo):
+    changes = crew_config._diff_changes(  # pylint: disable=protected-access
+        {}, {"guards": repo}, "repo", {"guards": machine})
+    _none, text = _said(crew_config.print_changes, changes)
+    held = [line for line in text.splitlines() if ": held" in line and "deployWorkflow" in line]
+    assert len(held) == 1 and said in held[0], text
+    assert ("unset there" in held[0]) is (machine == {}), held
+    assert _bang_lines(text, "deployWorkflow") == [], text
+
+
+def test_an_old_key_that_does_not_set_the_value_is_not_held_down():
+    """The old `ask` makes this layer `block` (a mix), so a machine `block`
+    holds nothing down, whatever the old key's own row says."""
+    changes = crew_config._diff_changes(  # pylint: disable=protected-access
+        {"guards": BAL}, {"guards": _BAL_OLD_ASK}, "repo", {"guards": _over("block")})
+    _none, text = _said(crew_config.print_changes, changes)
+    assert "guards.deployWorkflow: null -> \"ask\"" in text, text
+    assert ": held" not in text and _bang_lines(text, "deployWorkflow") == [], text
+
+
+def _cli_world(base, monkeypatch, layer, guards, machine):
+    """`(root, the layer's path, common CLI arguments)`, with `guards` in that
+    layer; for a repo row the machine layer's override is `machine`."""
+    mine = _layer(guards)
+    root = _world(base, monkeypatch, mine if layer == "machine" else _layer(machine),
+                  {} if layer == "machine" else mine)
+    gpath = crew_config.GLOBAL_CONFIG_PATH
+    path = gpath if layer == "machine" else os.path.join(root, ".crew", "config.json")
+    flag = "--global" if layer == "machine" else "--repo"
+    return root, path, ["--root", root, "--global-path", gpath, flag]
+
+
+def _guards_in(path):
+    with open(path, encoding="utf-8") as handle:
+        return json.load(handle).get("guards", {})
+
+
+# Both directions, then a move to `block` whose old key's row alone looks wider.
+_FILE_MOVES = [("balanced+old-ask", "balanced"), ("balanced", "balanced+old-ask"),
+               ("override-ask", "override-tiered"), ("override-tiered", "override-ask"),
+               ("balanced+old-block", "balanced+old-ask")]
+
+
+@pytest.mark.parametrize("machine", ["tiered", "ask"])
+@pytest.mark.parametrize("layer", ["machine", "repo"])
+@pytest.mark.parametrize("before,after", _FILE_MOVES)
+def test_restore_prints_each_widening_and_still_writes(
+        tmp_path, monkeypatch, before, after, layer, machine):
+    (old, was), (new, now) = (_shapes("deployWorkflow")[s] for s in (before, after))
+    _root, path, args = _cli_world(tmp_path, monkeypatch, layer, new, _over(machine))
+    stamp = crew_backup.backup(path)
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(json.dumps(_layer(old)))
+    want = _wanted(was, now, layer, machine)
+    for extra, saved in (([], old), (["--apply"], new)):
+        code, text = _said(crew_config.main, args + ["--restore", stamp] + extra)
+        assert code == 0, text
+        _check_marks(text, "deployWorkflow", want, (layer, machine, extra))
+        assert _guards_in(path) == saved, extra
+
+
+@pytest.mark.parametrize("machine", ["tiered", "ask"])
+@pytest.mark.parametrize("layer", ["machine", "repo"])
+@pytest.mark.parametrize("before,after", _FILE_MOVES)
+def test_rebuild_prints_each_widening_and_still_writes(
+        tmp_path, monkeypatch, before, after, layer, machine):
+    (old, was), (new, now) = (_shapes("deployWorkflow")[s] for s in (before, after))
+    root, path, args = _cli_world(tmp_path, monkeypatch, layer, old, _over(machine))
+    entry = {"values": crew_config.profile_section({"guards": new}, {})}
+    saved = {"schema": 1, "global": entry if layer == "machine" else None,
+             "repos": {} if layer == "machine" else {crew_config.profile_key(root): entry}}
+    (tmp_path / "profile.json").write_text(json.dumps(saved), encoding="utf-8")
+    want = _wanted(was, now, layer, machine)
+    for extra, value in (([], was), (["--apply"], now)):
+        code, text = _said(crew_config.main, args + ["--rebuild"] + extra)
+        assert code == 0, text
+        _check_marks(text, "deployWorkflow", want, (layer, machine, extra))
+        assert crew_guards.layer_guard_value(
+            {"guards": _guards_in(path)}, "deployWorkflow") == value, extra
+
+
+_EMPTIED = (["--unset", "guards.overrides"], ["--set", "guards.overrides={}"])
+# `(before, the value it gives, the write, the value after)`.
+_TABLE_WRITES = [
+    (dict(BAL, overrides={"deployWorkflow": value}), value, write, "tiered")
+    for value in ("ask", "allow", "block", "tiered") for write in _EMPTIED] + [
+    ({"profile": "standard", "overrides": {"deployWorkflow": "tiered"}}, "tiered", write, "block")
+    for write in _EMPTIED] + [
+    (dict(BAL, overrides=None), "block", _EMPTIED[0], "tiered"),
+    (BAL, "tiered", ["--set", "guards.overrides=null"], "block"),
+    (BAL, "tiered", ["--set", 'guards.overrides={"deployWorkflow": "ask"}'], "ask"),
+]
+
+
+@pytest.mark.parametrize("machine", ["tiered", "ask"])
+@pytest.mark.parametrize("layer", ["machine", "repo"])
+@pytest.mark.parametrize("before,was,write,now", _TABLE_WRITES)
+def test_a_whole_overrides_table_write_prints_each_widening(
+        tmp_path, monkeypatch, before, was, write, now, layer, machine):
+    _root, path, args = _cli_world(tmp_path, monkeypatch, layer, before, _over(machine))
+    want = _wanted(was, now, layer, machine)
+    for extra, value in (([], was), (["--apply"], now)):
+        code, text = _said(crew_config.main, args + write + extra)
+        assert code == 0, text
+        _check_marks(text, "deployWorkflow", want, (layer, machine, extra))
+        assert crew_guards.layer_guard_value(
+            {"guards": _guards_in(path)}, "deployWorkflow") == value, extra
 
 
 def test_a_mix_is_explained_not_blamed_on_one_layer(tmp_path, monkeypatch, capsys):
@@ -922,9 +1114,9 @@ def test_creation_is_unchecked_as_before_without_tiered(
 
 @pytest.mark.parametrize("machine,repo", _NO_TIERED)
 def test_creation_a_fed_select_is_could_not_tell_as_before(tmp_path, monkeypatch, machine, repo):
-    """`xargs ... workspace select` was never unchecked: xargs may append
-    `-or-create`, so the literal gate (`_TerraformTool.direct`) judges the line
-    at every value. One finding, with the result that gate always gave."""
+    """In Bash, `xargs ... workspace select` was never unchecked: xargs may
+    append `-or-create`, so the literal gate (`_TerraformTool.direct`) judges
+    the line at every value. One finding, with that gate's usual result."""
     final = _final(machine, repo)
     want = ("deny", "block") if final == "block" else ("ask", "could-not-tell")
     for order, (one, two) in (("a", (machine, repo)), ("b", (repo, machine))):
@@ -933,6 +1125,56 @@ def test_creation_a_fed_select_is_could_not_tell_as_before(tmp_path, monkeypatch
         assert (att["decision"], alone["decision"]) == (want[0], "deny"), (att, alone)
         for out in (att, alone):
             assert [r[1] for r in _rows(out, _TF)] == [want[1]], out["rows"]
+
+
+@pytest.mark.parametrize("machine,repo", _NO_TIERED)
+def test_creation_a_fed_select_in_powershell_without_tiered(tmp_path, monkeypatch, machine, repo):
+    """The gate's fed-select branch above is Bash only: PowerShell calls
+    `direct` with nothing fed, so this line makes no finding there."""
+    for order, (one, two) in (("a", (machine, repo)), ("b", (repo, machine))):
+        _root, att, alone = _case(tmp_path / order, monkeypatch, _layer(_over(one, _TF)),
+                                  _layer(_over(two, _TF)), _CREATE[3], "PowerShell")
+        for out in (att, alone):
+            assert (out["decision"], _rows(out, _TF)) == ("allow", []), out
+
+
+@pytest.mark.parametrize("other,want,policy", [
+    ("tiered", "ask", "tier:unknown:workspace:-:fed-arguments"), ("ask", "deny", "block"),
+    ("block", "deny", "block")])
+def test_creation_a_fed_select_in_powershell_beside_tiered(
+        tmp_path, monkeypatch, other, want, policy):
+    """With no gate finding to stand in for it, the fed finding is made."""
+    for order, (one, two) in (("a", ("tiered", other)), ("b", (other, "tiered"))):
+        _root, att, alone = _case(tmp_path / order, monkeypatch, _layer(_over(one, _TF)),
+                                  _layer(_over(two, _TF)), _CREATE[3], "PowerShell")
+        assert (att["decision"], alone["decision"]) == (want, "deny"), (att, alone)
+        for out in (att, alone):
+            assert [r[1] for r in _rows(out, _TF)] == [policy], out["rows"]
+
+
+@pytest.mark.parametrize("live", [(), (0,), (1,), (0, 1)],
+                         ids=["none", "first", "second", "both"])
+def test_creation_a_fed_select_with_environments_needs_both_markers(
+        tmp_path, monkeypatch, live):
+    """Owner decision, 2026-11-30 ("Keep both checks"): with `environments`
+    engaged the line has the gate's finding and the fed one, each with its own
+    marker, so one approval alone is not enough."""
+    over = _layer(_over("tiered", _TF))
+    root = _world(tmp_path, monkeypatch, over, dict(over, environments={"nonProd": ["dev"]}))
+    assert cloud_guard.environments_config(root)["engaged"]
+    denied = _eval(monkeypatch, root, _CREATE[3], False)
+    assert denied["decision"] == "deny" and len(_rows(denied, _TF)) == 2, denied
+    markers = re.findall(r"create (\S+) and re-run", denied["reason"])
+    assert len(set(markers)) == 2, denied["reason"]
+    for index in live:
+        with open(markers[index], "w", encoding="utf-8"):
+            pass
+    for attended in (True, False):
+        out = _eval(monkeypatch, root, _CREATE[3], attended)
+        stop = "ask" if attended else "deny"
+        rows = [r[2] for r in _rows(out, _TF)]
+        assert rows == ["allow" if i in live else stop for i in (0, 1)], out["rows"]
+        assert out["decision"] == ("allow" if len(live) == 2 else stop), out
 
 
 @pytest.mark.parametrize("old", ["block", "bogus"])
@@ -1346,7 +1588,83 @@ def test_migrate_plans_no_write_for_a_deploy_workflow_mix(tmp_path, monkeypatch)
         text = "\n".join(plan["conflicts"])
         assert "guards.deployWorkflow" in text and "choose one" in text, plan
         assert "wrong type" not in text, text
+        _check_steps(text)
         assert not [w for w in plan["writes"] if w["path"].endswith("config.json")], plan
+
+
+# What the message must say: keep the profile, then one set of steps per choice.
+_STEPS = (
+    "Keep any `guards.profile`: removing it can turn other guards off, `cloudGuard` included.",
+    "To keep the profile's or override's value, delete only `guards.deployWorkflow`.",
+    "To keep the old key's value, put it in `guards.overrides.deployWorkflow` (beside a "
+    "profile, add that key; if an override is already there, replace its value), then "
+    "delete `guards.deployWorkflow`")
+
+
+def _check_steps(text):
+    for step in _STEPS:
+        assert step in text, (step, text)
+    assert "remove the other" not in text, text
+
+
+def _follow(guards, keep):
+    """`guards` after a person follows `_STEPS` by hand."""
+    out = copy.deepcopy(guards)
+    if keep == "old":
+        out.setdefault("overrides", {})["deployWorkflow"] = out["deployWorkflow"]
+    del out["deployWorkflow"]
+    return out
+
+
+# Each mix, the profile's or override's value, and the old key's value.
+_CHOICES = {
+    "profile": (_OLD_MIXES["profile"], "tiered", "ask"),
+    "override": (_OLD_MIXES["override"], "tiered", "allow"),
+    "old-tiered": (_OLD_MIXES["old-tiered"], "ask", "tiered"),
+    "profile-and-override": (
+        dict(BAL, overrides={"deployWorkflow": "allow"}, deployWorkflow="tiered"),
+        "allow", "tiered"),
+}
+
+
+@pytest.mark.parametrize("layer", ["machine", "repo"])
+@pytest.mark.parametrize("keep", ["base", "old"])
+@pytest.mark.parametrize("name", sorted(_CHOICES))
+def test_the_printed_steps_keep_the_chosen_value_and_the_cloud_guard(
+        tmp_path, monkeypatch, name, keep, layer):
+    """Follow the message in one file, then migrate: the chosen value and
+    `cloudGuard` must hold at both points."""
+    guards, base, old = _CHOICES[name]
+    want = old if keep == "old" else base
+    cfg = {"schema": 7, "guards": guards}
+    root = _world(tmp_path, monkeypatch, cfg if layer == "machine" else None,
+                  cfg if layer == "repo" else {})
+    # A profile's cloudGuard is `block`; with no profile, nothing sets it.
+    cloud = "block" if "profile" in guards else "off"
+    assert cloud_guard.resolve_mode(root)[0] == cloud
+    upgrade = crew_upgrade.upgrade_global if layer == "machine" else crew_upgrade.upgrade_config
+    _out, notes = upgrade(copy.deepcopy(cfg))
+    _check_steps("\n".join(crew_upgrade.schema8_lines(notes)))
+    path = (crew_config.GLOBAL_CONFIG_PATH if layer == "machine"
+            else os.path.join(root, ".crew", "config.json"))
+    cfg = dict(cfg, guards=_follow(guards, keep))
+    for stage in ("followed", "migrated"):
+        if stage == "migrated":
+            cfg, notes = upgrade(cfg)
+            assert notes["unmigrated"] == [], notes
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps(cfg))
+        row = crew_config.resolve_guard(root, "deployWorkflow")
+        assert row["global" if layer == "machine" else "repo"] == want, (stage, row)
+        assert cloud_guard.resolve_mode(root)[0] == cloud, stage
+
+
+def test_removing_the_profile_instead_would_turn_the_cloud_guard_off(tmp_path, monkeypatch):
+    """Why the message says to keep the profile."""
+    for name, guards, mode in (("mix", _BAL_OLD_ASK, "block"),
+                               ("removed", {"deployWorkflow": "ask"}, "off")):
+        root = _world(tmp_path / name, monkeypatch, None, _layer(guards))
+        assert cloud_guard.resolve_mode(root)[0] == mode, name
 
 
 # --- parity with crew_policy (D7) ------------------------------------------------------
@@ -1457,6 +1775,40 @@ SABOTAGE = (
     ("a machine edit widens by rank alone", "crew_config",
      " or \\\n                    crew_state.mixes_tiered(dotted, was_layer, now_layer):",
      ":", lambda t, m: test_a_machine_edit_is_judged_by_its_layer_value("ask", "tiered")),
+    ("restore and rebuild skip the derived marks", "crew_config",
+     "    _fold_guard_widenings(changes, derived)\n    return changes", "    return changes",
+     lambda t, m: test_restore_prints_each_widening_and_still_writes(
+         t, m, "balanced+old-ask", "balanced", "machine", "tiered")),
+    ("a whole overrides table write skips the derived marks", "crew_config",
+     'd in ("guards.profile", "guards.overrides") or', 'd == "guards.profile" or',
+     lambda t, m: test_a_whole_overrides_table_write_prints_each_widening(
+         t, m, *_TABLE_WRITES[0], "machine", "tiered")),
+    ("an old key keeps its own mark", "crew_config",
+     '            change["widens"] = False\n            for field', "            for field",
+     lambda _t, _m: test_a_whole_file_change_is_marked_by_the_value_in_force(
+         "balanced+old-block", "balanced+old-ask", "machine")),
+    ("an old key's mark stands beside the derived one", "crew_config",
+     "        elif path in _GUARD_PATHS:", "        elif False:",
+     lambda _t, _m: test_a_whole_file_change_is_marked_by_the_value_in_force(
+         "old-ask", "old-tiered", "machine")),
+    ("an old key keeps its own held-down text", "crew_config",
+     '("widensTo", "inForce", "heldDownBy", "heldAt"):\n                change.pop',
+     '("widensTo", "inForce"):\n                change.pop',
+     lambda _t, _m: test_an_old_key_that_does_not_set_the_value_is_not_held_down()),
+    ("a restore calls a set machine value unset", "crew_config",
+     '            change.setdefault("globalValue", found["globalValue"])', "            pass",
+     lambda _t, _m: test_a_whole_file_change_names_what_holds_it_down(*_HOLDERS[0], _over("ask"))),
+    ("the migration message says to remove the profile", "crew_upgrade",
+     '"Keep any `guards.profile`: removing', '"Remove any `guards.profile`: removing',
+     lambda t, m: test_the_printed_steps_keep_the_chosen_value_and_the_cloud_guard(
+         t, m, "profile", "old", "repo")),
+    ("one marker is enough with environments engaged", "cloud_guard",
+     'and not ctx.get("environments", True):', "and True:",
+     lambda t, m: test_creation_a_fed_select_with_environments_needs_both_markers(t, m, (0,))),
+    ("a PowerShell fed select is dropped with no gate finding", "cloud_guard",
+     'if wsub == "select" and (ctx or {}).get("gated") ', 'if wsub == "select" and ctx ',
+     lambda t, m: test_creation_a_fed_select_in_powershell_beside_tiered(
+         t, m, "ask", "deny", "block")),
     ("the comparator widens by rank alone", "crew_protected",
      "            if crew_guards.mixes_tiered(leaf, before, after):", "            if False:",
      lambda t, m: test_comparator_gives_the_move_table("deployWorkflow", "ask", "tiered")),

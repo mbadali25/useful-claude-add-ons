@@ -479,10 +479,18 @@ def choose_profile(values):
 # The one guard whose same-file `tiered` + `ask`/`allow` mix a migration does
 # not save as `block` (owner decision, 2026-11-30): that would hide which of
 # the two was meant. `terraformApply`'s mix is saved as the `block` it is.
+# The steps never remove the profile: that would also drop its `cloudGuard:
+# block`, and with no other layer setting it the whole guard would be off.
 DEPLOY_MIX = "guards.deployWorkflow"
 DEPLOY_MIX_WHY = (
     f"{DEPLOY_MIX} conflicts with this file's own profile or override: "
-    f"{crew_guards.TIERED_MIX_WHY} until you choose one and remove the other")
+    f"{crew_guards.TIERED_MIX_WHY} until you choose one value. "
+    "Keep any `guards.profile`: removing it can turn other guards off, "
+    "`cloudGuard` included. To keep the profile's or override's value, "
+    f"delete only `{DEPLOY_MIX}`. To keep the old key's value, put it in "
+    "`guards.overrides.deployWorkflow` (beside a profile, add that key; if "
+    "an override is already there, replace its value), then delete "
+    f"`{DEPLOY_MIX}`")
 
 
 def deploy_mix(notes):
