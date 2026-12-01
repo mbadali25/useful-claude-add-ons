@@ -20,8 +20,17 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INPUT=$(cat)
 # crew 1.3.161: `crew:allow-run` (the owner's one-run receipt) has no `approve` in it either, so
 # it is matched by name, ahead of the fast path below, and blocked the same way with no python.
+# CLDDEV-136: the bare word `approve` is anchored to the START of the prompt, where approval_hook.py reads it
+# (blank space and `please` may precede it); only the command names are matched anywhere. Matched anywhere, a
+# harness task-notification whose summary said "approved" started python, and under load a process start outlasts
+# the dispatch deadline. A `\u` escape right at the start could spell any letter, so it is wanted too. This stays
+# a superset of crew_hook._approval_wanted (tests/test_ups_notification_failopen.py). `=~` is a builtin: no fork.
+_crew_ws='([[:space:]]|\\[nrtfbv]|\\u[0-9A-Fa-f]{4})'
+_crew_word='[Aa][Pp][Pp][Rr][Oo][Vv][Ee]'
+_crew_start='"prompt"[[:space:]]*:[[:space:]]*"([^[:alnum:]"\\]|\\[^u])*('"$_crew_word"'|\\u|[Pp][Ll][Ee][Aa][Ss][Ee]'"$_crew_ws+$_crew_word"')'
 case "$INPUT" in *crew:allow-run*) ;; *)
-case "$INPUT" in *[Aa][Pp][Pp][Rr][Oo][Vv][Ee]*|*crew:confirm-config*) ;; *) exit 0 ;; esac
+case "$INPUT" in *crew:approve*|*crew:confirm-config*) ;; *)
+  [[ $INPUT =~ $_crew_start ]] || exit 0 ;; esac
 ;; esac
 case "$INPUT" in *crew:allow-run*)
   crew_py_strict >/dev/null 2>&1 || {

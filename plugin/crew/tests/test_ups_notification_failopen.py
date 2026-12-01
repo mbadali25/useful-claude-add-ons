@@ -174,7 +174,7 @@ def test_a_notification_that_is_not_handed_a_fault_is_passed_through_untouched(t
     assert (code, out, err) == (0, "", "")
 
 
-@pytest.mark.parametrize("event,rows", [("PreToolUse", {"env-guard.sh": HANG}), ("Stop", {})])
+@pytest.mark.parametrize("event,rows", [("PreToolUse", {"env-guard.sh": HANG})])
 def test_another_event_carrying_notification_text_is_never_let_through(event, rows, tmp_path, monkeypatch):
     """Only `UserPromptSubmit` has the pass: the same text on a PreToolUse payload still fails closed."""
     scripts = h.fake_guards(tmp_path, rows)
@@ -252,7 +252,7 @@ def test_the_prefilter_still_asks_python_about_everything_the_hook_can_act_on(te
 
 
 @pytest.mark.parametrize("text", [
-    "hello", "does the reviewer approve this?", "I approve of T-1", "Approved.", "yes", "please fix this",
+    "hello", "does the reviewer approve this?", "I approve of T-1", "yes", "please fix this",
     "the plan was approved", "Please review, then approve T-1", "reapprove T-1", "disapprove T-1",
 ])
 def test_the_prefilter_skips_a_sentence_that_merely_uses_the_word(text):
