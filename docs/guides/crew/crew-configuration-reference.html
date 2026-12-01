@@ -103,7 +103,8 @@ exceptions, each named in the Layer column below:</p>
 <li>A <strong>ratcheted</strong> key (<code>install.policy</code>, each guard <code>guards.profile</code> and
   <code>guards.overrides</code> expand to, <code>change.requireForProduction</code>,
   <code>environments.prodUnattended</code>) resolves to the narrower of the two values, so
-  a cloned repo cannot widen what your machine allows.</li>
+  a cloned repo cannot widen what your machine allows. One pair has no narrower
+  side: <code>tiered</code> in one layer and <code>ask</code> or <code>allow</code> in the other is <code>block</code>.</li>
 <li>A <strong>machine-armed</strong> key (<code>resume.auto</code>, <code>context.autoClear.enabled</code>) can be
   turned on only in the machine file. A repo can only switch it off.</li>
 <li>A <strong>personal</strong> key (the five <code>autopilot.*</code> keys) resolves per key to the
@@ -499,8 +500,11 @@ to end by a resumed child. Keep the class off on a machine where that matters
 more than the convenience.</p>
 <h2 id="tier-map-tiers-r-05">Tier Map (<code>Tiers</code>, R-05)</h2>
 <p>One answer to "which tier is this target in: <code>dev</code>, <code>qa</code>, <code>prod</code> or
-<code>unknown</code>?". <strong>Report-only until R-01</strong>: crew computes and shows the answer,
-and nothing acts on it yet. Read it with <code>/crew:config --show</code> (the <code>tiers</code> row,
+<code>unknown</code>?". One thing acts on it: the <code>tiered</code> value of <code>deployWorkflow</code>
+(the <code>balanced</code> profile, R-35) lets a dispatch whose target the machine map
+lists as dev or qa run unattended, and a <code>tiered</code> terraform apply logs the
+tier it read but always asks. Everything else is <strong>report-only until R-01</strong>:
+crew computes and shows the answer. Read it with <code>/crew:config --show</code> (the <code>tiers</code> row,
 one line per target) or <code>python3 plugin/crew/hooks/scripts/crew_tiers.py
 explain &lt;kind&gt;:&lt;name&gt;</code> (<code>list</code> for every target, <code>--json</code> for either;
 <code>list --json</code> names an unreadable layer on stderr).</p>
@@ -567,7 +571,7 @@ by tier (R-01, R-35, R-A1, R-36) calls <code>crew_tiers.resolve</code>.</p>
 <ul>
 <li><strong>repo</strong>: only <code>.crew/config.json</code> may set it; the global file's value is pruned on read and refused on write.</li>
 <li><strong>both</strong>: either file may set it; the repo value wins over the machine one.</li>
-<li><strong>both, ratchet</strong>: either file may set it, and the NARROWER of the two wins (<code>crew_guards.RATCHETED_KEYS</code>). A repo can tighten what the machine allows, never loosen it.</li>
+<li><strong>both, ratchet</strong>: either file may set it, and the NARROWER of the two wins (<code>crew_guards.RATCHETED_KEYS</code>). A repo can tighten what the machine allows, never loosen it. One exception: for <code>terraformApply</code> and <code>deployWorkflow</code>, <code>tiered</code> in one layer and <code>ask</code> or <code>allow</code> in the other is <code>block</code>.</li>
 <li><strong>both, widening warned</strong>: either file may set it and the repo wins, but a write that widens it is flagged (<code>crew_config._RATCHETED</code>).</li>
 <li><strong>both, stricter wins</strong>: a personal key (<code>crew_guards.PERSONAL_KEYS</code>): either file may set it, and where both do the STRICTER value wins; a layer that is silent (absent or <code>null</code>) imposes nothing, so a machine value is your default for every repo and a repo may only narrow it.</li>
 <li><strong>machine-arms</strong>: only the global file can turn it on (exactly <code>true</code>); a repo may only veto it with <code>false</code> (<code>crew_config.REPO_VETO_ONLY</code>).</li>
@@ -617,7 +621,7 @@ by tier (R-01, R-35, R-A1, R-36) calls <code>crew_tiers.resolve</code>.</p>
 <td><code>{}</code></td>
 <td>object of <code>&lt;kind&gt;:&lt;name&gt;</code> to {tier} (checked in <code>plugin/crew/hooks/scripts/crew_tiers.py</code>)</td>
 <td>1.3.190</td>
-<td>Machine-owned tier per target (<code>&lt;kind&gt;:&lt;name&gt;</code> -&gt; <code>{"tier": "dev"\|"qa"\|"prod"}</code>); dev &lt; qa &lt; prod &lt; unknown, an unlisted target is <code>unknown</code>, and a repo entry may only narrow. Written whole (<code>--set tiers=&lt;map&gt;</code>). Read through <code>crew_tiers</code> only, never the merged value; report-only until R-01.</td>
+<td>Machine-owned tier per target (<code>&lt;kind&gt;:&lt;name&gt;</code> -&gt; <code>{"tier": "dev"\|"qa"\|"prod"}</code>); dev &lt; qa &lt; prod &lt; unknown, an unlisted target is <code>unknown</code>, and a repo entry may only narrow. Written whole (<code>--set tiers=&lt;map&gt;</code>). Read through <code>crew_tiers</code> only, never the merged value. Decides the <code>tiered</code> deploy guards (R-35: dev/qa may run unattended); otherwise report-only until R-01.</td>
 </tr>
 </tbody>
 </table>
@@ -1419,9 +1423,9 @@ by tier (R-01, R-35, R-A1, R-36) calls <code>crew_tiers.resolve</code>.</p>
 <td><code>guards.profile</code></td>
 <td>both, ratchet</td>
 <td><code>"off"</code></td>
-<td><code>off</code> | <code>standard</code> | <code>strict</code></td>
+<td><code>off</code> | <code>standard</code> | <code>strict</code> | <code>balanced</code></td>
 <td>1.2.62</td>
-<td>One word for the twelve guards: <code>off</code> (today's defaults), <code>standard</code> or <code>strict</code>. Expands per layer; each guard's ratchet then runs on the expanded values.</td>
+<td>One word for the twelve guards: <code>off</code> (today's defaults), <code>standard</code>, <code>strict</code> or <code>balanced</code> (<code>standard</code> with <code>terraformApply</code> and <code>deployWorkflow</code> at <code>tiered</code>: the machine tier map decides). Expands per layer; each guard's ratchet then runs on the expanded values.</td>
 </tr>
 <tr>
 <td><code>guards.overrides</code></td>

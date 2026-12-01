@@ -647,6 +647,8 @@ def _widens(dotted, before, after):
         return crew_config._widens(dotted, before, after)  # pylint: disable=protected-access
     spec = crew_state.ratchet_spec(dotted)
     if spec is not None:
+        if crew_state.mixes_tiered(dotted, before, after):
+            return True
         return spec[2](after) > spec[2](before)
     if dotted in crew_config._RATCHETED:  # pylint: disable=protected-access
         rank = crew_config._RATCHETED[dotted][0]  # pylint: disable=protected-access

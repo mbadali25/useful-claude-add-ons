@@ -8,7 +8,7 @@ Every setting, with its default and layer, is listed one line each in the genera
 
 - Two optional files: the repo's `.crew/config.json` and the machine's `~/.claude/crew/config.json`. Built-in defaults sit under both.
 - The repo wins over the machine, which wins over the default, merged per key by `crew_config.resolve_config(root)`. Read effective settings through it, never from the file.
-- `install.policy`, the twelve guards and `change.requireForProduction` do not follow that rule: the **narrower** of the two layers wins, so a cloned repo cannot widen what the machine owner allowed.
+- `install.policy`, the twelve guards and `change.requireForProduction` do not follow that rule: the **narrower** of the two layers wins, so a cloned repo cannot widen what the machine owner allowed. The one exception: for `terraformApply` and `deployWorkflow`, `tiered` in one layer and `ask` or `allow` in the other is `block`, in either order.
 - Some keys are machine-only or repo-only: a repo-only key in the machine file is pruned and reported, and `schema` is never merged.
 - A repo `null` on a key the machine file sets is dropped on read, so the machine value applies.
 
@@ -21,6 +21,7 @@ Every setting, with its default and layer, is listed one line each in the genera
 ### Common setups
 
 - Turn the guards on: set `guards.profile` to `standard` (cloud guard blocking, role writes reported) or `strict` in the machine file. Narrow one guard with `guards.overrides.<guard>`. A repo can only narrow further.
+- Let dev and QA deploys run unattended: set `guards.profile` to `balanced` in BOTH the machine file and the repo file (each write needs your confirmation; it is a widening), and list each dev or QA target in the machine file's `tiers` as `workflow:<file>` (or `workflow:<file>@<value>` when `environments.workflows` maps the workflow to `input:<name>`). Production, unlisted targets and every terraform apply still ask.
 - Try the cloud guard without refusing anything: `guards.overrides.cloudGuard` set to `report`, then read `.crew/guard.log`.
 - Declare what is production: `production.databases` and `production.hosts` in the repo file (the guard matches nothing until you do).
 - Arm autopilot: `autopilot.mode` set to `plan`, plus `scope.allowCliApproval` true in the repo.
@@ -51,7 +52,7 @@ below: it makes the line one crew could not tell.
 | It recognises | Decided by |
 |---|---|
 | `terraform`/`tofu` `apply`, `destroy` (`-auto-approve`, `-chdir=` included) | `guards.overrides.terraformApply` |
-| `terraform`/`tofu`/`terragrunt` `workspace delete` — a destroy, in every armed state; `workspace new`/`select -or-create` once `environments` is configured | `guards.overrides.terraformApply` |
+| `terraform`/`tofu`/`terragrunt` `workspace delete` — a destroy, in every armed state; `workspace new`/`select -or-create` once `environments` is configured, or while `terraformApply` is `tiered` (or mixes `tiered` with `ask`/`allow` in one file) in either layer | `guards.overrides.terraformApply` |
 | `git push --force`, `-f`, `--force-with-lease`, `+ref` | `guards.overrides.forcePush` |
 | `gh pr merge --admin` | `guards.overrides.adminMerge` |
 | `gh workflow run <wf>` and `gh api -X POST repos/<o>/<r>/actions/workflows/<wf>/dispatches`, when `<wf>` matches an `environments.workflows` key | `guards.overrides.deployWorkflow` |
@@ -175,7 +176,8 @@ input) or a fixed environment name.
 ```
 
 A `gh workflow run <wf>` whose `<wf>` matches a key is a `guards.overrides.deployWorkflow`
-finding, and so is the REST call it makes, `gh api` with method POST (`-X
+finding (under `tiered`, every dispatch is, listed or not, and the machine tier map
+decides it - see "Common setups"), and so is the REST call it makes, `gh api` with method POST (`-X
 POST`, `--method POST`, `-XPOST`, or fields/`--input` with no method) on
 `repos/<o>/<r>/actions/workflows/<wf>/dispatches` — both go through one
 classifier. The input comes from `-f`/`-F`/`--raw-field`/`--field` (`<name>=v`
@@ -188,8 +190,13 @@ screen. **`allow` covers nonProd only**: production without `prodUnattended`,
 and an environment crew cannot identify, still ask when attended and are
 refused unattended. Unknown is: no input given (the workflow's default is not
 read), conflicting values, a second workflow argument, and no workflow named
-(gh prompts). A workflow matching no key is **not judged**, as before; so with
-`workflows` at `{}` no `gh` line is judged at all. `environments.workflows`
+(gh prompts). Under `ask` and `allow`, a workflow matching no key is **not
+judged**, as before; so with `workflows` at `{}` no `gh` line is judged at
+all. Under `tiered` every dispatch is judged: one that matches no key is
+looked up by its bare target `workflow:<file>` in the machine tier map, and
+a target the map does not list is tier `unknown`. Every dispatch is also
+judged, and denied, when `block` comes from mixing `tiered` with `ask` or
+`allow`, unless a layer blocks without a mix. `environments.workflows`
 does not engage the terraform layer. A deploy command also declared in
 `.crew/verify.json` still passes through `promote-gate.sh`, whose
 `requireHuman` is independent of `prodUnattended`.

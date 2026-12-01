@@ -4,7 +4,7 @@
   "layers": {
     "repo": "only `.crew/config.json` may set it; the global file's value is pruned on read and refused on write.",
     "both": "either file may set it; the repo value wins over the machine one.",
-    "both, ratchet": "either file may set it, and the NARROWER of the two wins (`crew_guards.RATCHETED_KEYS`). A repo can tighten what the machine allows, never loosen it.",
+    "both, ratchet": "either file may set it, and the NARROWER of the two wins (`crew_guards.RATCHETED_KEYS`). A repo can tighten what the machine allows, never loosen it. One exception: for `terraformApply` and `deployWorkflow`, `tiered` in one layer and `ask` or `allow` in the other is `block`.",
     "both, widening warned": "either file may set it and the repo wins, but a write that widens it is flagged (`crew_config._RATCHETED`).",
     "both, stricter wins": "a personal key (`crew_guards.PERSONAL_KEYS`): either file may set it, and where both do the STRICTER value wins; a layer that is silent (absent or `null`) imposes nothing, so a machine value is your default for every repo and a repo may only narrow it.",
     "machine-arms": "only the global file can turn it on (exactly `true`); a repo may only veto it with `false` (`crew_config.REPO_VETO_ONLY`).",
@@ -1426,12 +1426,13 @@
       "values": [
         "off",
         "standard",
-        "strict"
+        "strict",
+        "balanced"
       ],
       "valuesByOs": null,
       "type": null,
       "source": null,
-      "summary": "One word for the twelve guards: `off` (today's defaults), `standard` or `strict`. Expands per layer; each guard's ratchet then runs on the expanded values.",
+      "summary": "One word for the twelve guards: `off` (today's defaults), `standard`, `strict` or `balanced` (`standard` with `terraformApply` and `deployWorkflow` at `tiered`: the machine tier map decides). Expands per layer; each guard's ratchet then runs on the expanded values.",
       "since": "1.2.62",
       "blank": {
         "repo": "excluded: a repo value, even at the default, overrides or narrows the machine file's value; set it in the repo file only to differ from your machine",
@@ -1666,7 +1667,7 @@
       "valuesByOs": null,
       "type": "object of `<kind>:<name>` to {tier}",
       "source": "hooks/scripts/crew_tiers.py",
-      "summary": "Machine-owned tier per target (`<kind>:<name>` -> `{\"tier\": \"dev\"|\"qa\"|\"prod\"}`); dev < qa < prod < unknown, an unlisted target is `unknown`, and a repo entry may only narrow. Written whole (`--set tiers=<map>`). Read through `crew_tiers` only, never the merged value; report-only until R-01.",
+      "summary": "Machine-owned tier per target (`<kind>:<name>` -> `{\"tier\": \"dev\"|\"qa\"|\"prod\"}`); dev < qa < prod < unknown, an unlisted target is `unknown`, and a repo entry may only narrow. Written whole (`--set tiers=<map>`). Read through `crew_tiers` only, never the merged value. Decides the `tiered` deploy guards (R-35: dev/qa may run unattended); otherwise report-only until R-01.",
       "since": "1.3.190",
       "blank": {
         "repo": "excluded: a repo value, even at the default, overrides or narrows the machine file's value; set it in the repo file only to differ from your machine",

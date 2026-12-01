@@ -925,7 +925,9 @@ So the effective value is the **lower-ranked of the two layers**
 (`crew_state.effective_ratcheted`, which `effective_install_policy` is now a
 thin wrapper on). Neither layer can widen what the other allows: a repo may ask
 for *less* than the machine permits and is obeyed, and may ask for more and is
-refused.
+refused. One pair has no lower side: for `terraformApply` and `deployWorkflow`,
+`tiered` in one layer and `ask` or `allow` in the other is `block` ("Profile
+plus overrides").
 
 Absent counts as `manual` on either side, which has a consequence worth stating
 plainly because it surprises people: **`auto` requires both layers to say
@@ -986,38 +988,58 @@ The twelve are `terraformApply`, `forcePush`, `adminMerge`, `mergeGate`, `cloudD
 
 A layer states its guards with two keys:
 
-- `guards.profile`: `off`, `standard` or `strict`. One word expands to a value for every guard.
+- `guards.profile`: `off`, `standard`, `strict` or `balanced`. One word expands to a value for every guard.
 - `guards.overrides.<guard>`: one guard's own tier, validated against that guard's vocabulary, for the cases the profile does not fit.
 
 The profile table is `crew_guards.PROFILE_MAP`:
 
-| guard | `off` (the default) | `standard` | `strict` |
-|---|---|---|---|
-| `cloudGuard` | off | block | block |
-| `roleWrites` | off | report | block |
-| `terraformApply`, `forcePush`, `mergeGate`, `cloudDestructive`, `sqlDestructive`, `deployWorkflow` | block | block | block |
-| `adminMerge` | block | ask | block |
-| `prodDatabase`, `prodServer` | none | none | none |
-| `envGuard` | off | off | block |
+| guard | `off` (the default) | `standard` | `strict` | `balanced` |
+|---|---|---|---|---|
+| `cloudGuard` | off | block | block | block |
+| `roleWrites` | off | report | block | report |
+| `forcePush`, `mergeGate`, `cloudDestructive`, `sqlDestructive` | block | block | block | block |
+| `terraformApply`, `deployWorkflow` | block | block | block | tiered |
+| `adminMerge` | block | ask | block | ask |
+| `prodDatabase`, `prodServer` | none | none | none | none |
+| `envGuard` | off | off | block | off |
 
 `off` is exactly the old `GUARD_DEFAULTS`, so a repo that sets nothing resolves as it always did. It switches the three optional hooks (`cloudGuard`, `roleWrites`, `envGuard`) off and leaves every other guard at its narrowest tier. `standard` is the posture the owner's repo layer held before the change. `strict` turns all three hooks fully on and refuses `adminMerge`. The production levels are `none` in every profile on purpose: how much of production a machine may reach is never something a one-word profile grants.
+
+`balanced` (R-35) is `standard` with `terraformApply` and `deployWorkflow` at `tiered`, a fourth value those two guards alone have (`crew_guards.TIERED_POLICIES`: `block` < `tiered` < `ask` < `allow`; on any other guard `tiered` is malformed and reads as the floor). It sits below `ask` because under it a repo's `environments.nonProd` and `prodUnattended` allow nothing: the tier comes from `crew_tiers.resolve` only, so the machine file is the authority and a repo can only narrow. A dispatch whose every target the machine lists as dev or qa is allowed and logged (`tier:<t>:<target>;account:unchecked`; accounts are not verified until R-AB); production, unlisted, conflicting, unreadable and no-root targets ask, and `ask` is a refusal when nobody attends. A terraform apply under `tiered` always asks: the policy table (R-01) classes an apply with no cost estimate as money, and the guard has no estimator. Under `tiered` every dispatch is judged, including one of a workflow `environments.workflows` does not list (`crew_dispatch.dispatch_answer` keeps it as `unknown` with `unlisted=True`). Nothing ships `balanced` as a default and the migration never chooses it; because the ratchet reads an absent layer as the floor it takes effect only when both layers say it, and moving to it from `off` or `standard` widens the two guards (and `adminMerge` from `off`), which R-32's comparator refuses without the owner.
+
+**`tiered` does not mix with `ask` or `allow`** (owner decisions, 2026-11-30; `crew_guards.mixes_tiered`). Neither is narrower: `tiered` ignores the repo's `nonProd`, and `ask`/`allow` ignore the machine tier map, so each lets through something the other stops. The rank above is never asked about that pair. For `terraformApply` and `deployWorkflow`, in either order:
+
+| One value | The other | Final |
+|---|---|---|
+| `block`, absent or unreadable | anything | `block` |
+| `tiered` | `tiered` | `tiered` |
+| `tiered` | `ask` or `allow` | `block` |
+| `ask` | `ask` or `allow` | `ask` |
+| `allow` | `allow` | `allow` |
+
+`off` is not one of these guards' values, so it is unreadable. The same table joins the two layers and, inside one file, a profile or override and an old `guards.<guard>` key. An override that replaces its own profile's value is not a mix. When the two layers mix, `heldDownBy` is `both`; when one file does, the row's `mixed` names that layer, read before its value became `block`.
+
+- **Moves.** A move between `tiered` and `ask` or `allow` is a widening in both directions, in every `/crew:config` write (`--set` and `--unset`, the whole `guards.overrides` table included, `--restore` and `--rebuild`), the menu and R-32's comparator (a value the comparator could not read stays unknown). A move to `block` never is. Every other move keeps its rank. A repo edit and the comparator judge final values; a machine edit judges that layer's value. `--restore` and `--rebuild` can also add, change or remove an old `guards.<guard>` key. That key's own row never decides its mark, because beside a profile or override it is not the layer's value: the layer's value before and after does (`crew_config._fold_guard_widenings`). The mark is only the `!` line you see. It does not stop `--apply`, and it changes no guard's decision.
+- **Workspace creation.** `terraform workspace new` and `workspace select -or-create`, direct or behind `xargs`, are judged by `terraformApply` (never `deployWorkflow`) without the environment layer when either layer is `tiered`, or when either file holds a mix of its own (`cloud_guard._creation_judged`). `tiered` in both layers asks, is refused unattended, and runs with a live marker; `tiered` beside any other value, and a same-file mix beside anything, is denied. With neither, creation is judged only by the triggers it already had. One of them is older than this rule, and is Bash only: there, `xargs ... workspace select` is could-not-tell at every value, because `xargs` may add `-or-create`. In PowerShell that gate sees nothing fed to the command, so this line is judged only when `tiered` or a mix, or `environments`, makes creation judged, and then by the fed finding. In Bash, with `environments` not engaged, the line keeps its one finding and needs one marker. With `environments` engaged it has two findings, the gate's (keyed on the whole line) and the fed one (keyed on the `xargs` command), so with `tiered` in both layers it needs **both** markers: either one alone still asks, and is refused when nobody is attending (owner decision, 2026-11-30: "Keep both checks").
+- **Dispatches.** When a mix causes the final `deployWorkflow` `block`, every workflow dispatch is judged and denied, the unmapped ones included (`crew_guards.mix_causes_block`). A mix is the cause when the two layers mix, or when every layer that blocks does so because of a mix in its own file. Beside an ordinary `block`, an absent or an unreadable layer, a same-file mix is not the cause: that layer would block without it, so an unmapped dispatch is still not judged (owner decision, 2026-11-30: "Leave it as it is").
+- **Migration.** A same-file mix in `deployWorkflow` stops `/crew:migrate` and `crew_upgrade.py`: no backup and no write, and the report gives the steps for each choice. Keep any `guards.profile` whichever value you choose: its `cloudGuard: block` goes with it, and if no other layer sets `cloudGuard` the whole cloud guard turns off. To keep the profile's or override's value, delete only `guards.deployWorkflow`. To keep the old key's value, put it in `guards.overrides.deployWorkflow` (beside a profile, add that key; if an override is already there, replace its value), then delete `guards.deployWorkflow`. Any other guard's mix is saved as the `block` it already was.
 
 ### How one layer expands
 
 `crew_guards.layer_guard_state` computes a layer's value for a guard in two steps. First the base, in this order:
 
-1. A `guards.profile` that is present but malformed (not one of the three words) gives the **floor** for every guard in that layer, and nothing else in the layer can lift it, an override included.
+1. A `guards.profile` that is present but malformed (not one of the four words) gives the **floor** for every guard in that layer, and nothing else in the layer can lift it, an override included.
 2. Otherwise the layer's `guards.overrides.<guard>` wins over the profile. A malformed override value, or an `overrides` that is not an object, reads as the floor for that guard.
 3. Otherwise the valid profile's value.
 4. Otherwise the layer is silent about the guard.
 
 The floor is `block`, or `none` for the two production guards. It is never `off`: a typo narrows, it does not switch a guard off. This is the same rule the old per-guard keys followed, now stated once for the layer.
 
-Second, the legacy alias. A per-guard key `guards.<guard>` still present in a layer, one that has not been through `/crew:migrate`, is read, never ignored. When the base is silent, the legacy value is the layer's value alone, so an unmigrated layer resolves exactly as it did, `ask`, `allow` and `read` included. When both exist, the **narrower** of the two by that guard's own rank wins, and a difference between them is reported as a conflict. The writers (`crew_config.py set` and the config menu) never write a legacy key and refuse one, naming `guards.overrides.<guard>`. `/crew:status` and `crew_config.py --explain` say "unmigrated: run /crew:migrate" while any legacy key is present.
+Second, the legacy alias. A per-guard key `guards.<guard>` still present in a layer, one that has not been through `/crew:migrate`, is read, never ignored. When the base is silent, the legacy value is the layer's value alone, so an unmigrated layer resolves exactly as it did, `ask`, `allow` and `read` included. When both exist, the **narrower** of the two by that guard's own rank wins (except that `tiered` beside `ask` or `allow` is `block`, above), and a difference between them is reported as a conflict. The writers (`crew_config.py set` and the config menu) never write a legacy key and refuse one, naming `guards.overrides.<guard>`. `/crew:status` and `crew_config.py --explain` say "unmigrated: run /crew:migrate" while any legacy key is present.
 
 ### The ratchet runs after the expansion
 
-The per-guard ratchet then takes the narrower of the two layers' values, exactly as before. Nothing about the ratchet changed: it still reads both layers raw and never goes through `resolve_config`. Nothing about any guard's decision changed either. For every layer that migrates, the per-layer and the combined value of all twelve guards are byte-identical before and after, which is the property `tests/test_guards.py` holds the expansion to.
+The per-guard ratchet then takes the narrower of the two layers' values, as before, except for the `tiered` mix above. Otherwise nothing about the ratchet changed: it still reads both layers raw and never goes through `resolve_config`. L-0725, which added this expansion, changed no guard's decision. R-35 did: `tiered`, its mixes, and the workspace-creation and dispatch rules above. For every layer that migrates, the per-layer and the combined value of all twelve guards are byte-identical before and after, which is the property `tests/test_guards.py` holds the expansion to.
 
 ### Where each guard is read
 
@@ -1418,7 +1440,8 @@ empty and `prodUnattended` false, every name is `prod` or `unknown` and `ask`
 asks as before. `workspace delete` is a destroy, so it is a finding in every
 armed state, the layer engaged or not. `workspace new|select -or-create` are
 judged only once the layer is engaged (a `nonProd` glob, or `prodUnattended`
-true); then they are **new** findings: denied under `block`, and under `ask`
+true), or while `guards.terraformApply` is `tiered` or mixed in a layer (R-35,
+"Profile plus overrides"); then they are **new** findings: denied under `block`, and under `ask`
 denied unattended for a prod or unknown target.
 
 **Not a promotion gate.** `prodUnattended` does not stand down
@@ -1652,7 +1675,9 @@ through it. The hook's stdout is `deny`, `ask` or nothing — never `allow`.
 
 **Unclassified.** A workflow matching no key is not judged at all — no
 decision, no guard.log row — exactly as before T-0009; with `workflows` at `{}`
-nothing is. `environments.workflows` does not count toward the terraform
+nothing is. Two cases judge every dispatch anyway (R-35): an effective
+`tiered`, and a `block` that a `tiered` mix causes, which denies them all.
+`environments.workflows` does not count toward the terraform
 layer's `engaged`, so listing workflows alone leaves `workspace new|select`
 unjudged. Not seen: an unlisted spelling of a deploy workflow (its display
 name or numeric id — list every spelling you use), the workflow YAML
@@ -1709,11 +1734,15 @@ load, so the launcher refuses while it sets `sandbox.excludedCommands`,
 that is a glob or sits at or under a credential store. Move such an entry to a
 settings file the unattended run does not need, or run that tool attended.
 
-### `tiers` — the machine-owned tier map (R-05, report-only)
+### `tiers` — the machine-owned tier map (R-05; decides under `tiered`, R-35)
 
-One answer to "which tier is this target in", read by `crew_tiers.resolve` and
-by nothing that decides anything yet (R-01 arms it). The reasons behind its
-rules:
+One answer to "which tier is this target in", read by `crew_tiers.resolve`.
+R-05 shipped it report-only. Since R-35 it decides in one place: under
+`guards.deployWorkflow: tiered` (the `balanced` profile) a workflow dispatch
+is allowed unattended only when its target resolves `dev` or `qa`, and
+`guards.terraformApply: tiered` reads and logs the tier but still asks. Both
+import `crew_tiers` lazily, on the `tiered` path only; off it, nothing that
+decides loads the resolver. The reasons behind its rules:
 
 - **Exact names, no globs.** A tier is a promise about one target. A glob
   (`workflow:deploy*`) would silently cover a target added later, so `*` is a

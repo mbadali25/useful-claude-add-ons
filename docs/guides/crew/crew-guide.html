@@ -306,14 +306,123 @@ anything itself: a write after review would stale the receipt.</p>
 </ul>
 <p>You choose a posture with one setting, <code>guards.profile</code>: <code>off</code> (the default),
 <code>standard</code> (cloud guard <code>block</code>, role-write guard <code>report</code>, <code>adminMerge</code>
-<code>ask</code>) or <code>strict</code> (the cloud, environment and role-write guards all <code>block</code>).
-To move one guard away from the profile, set <code>guards.overrides.&lt;guard&gt;</code>, for
-example <code>guards.overrides.roleWrites: report</code>. The twelve per-guard keys
-(<code>guards.cloudGuard</code> and the rest) are no longer written; an old one still
-counts until <code>/crew:migrate</code> rewrites the layer. Each layer expands its own
-profile and overrides, and the narrower layer wins per guard.
+<code>ask</code>), <code>strict</code> (the cloud, environment and role-write guards all <code>block</code>)
+or <code>balanced</code> (<code>standard</code>, with <code>terraformApply</code> and <code>deployWorkflow</code> at
+<code>tiered</code>). To move one guard away from the profile, set
+<code>guards.overrides.&lt;guard&gt;</code>, for example <code>guards.overrides.roleWrites: report</code>.
+The twelve per-guard keys (<code>guards.cloudGuard</code> and the rest) are no longer
+written; an old one still counts until <code>/crew:migrate</code> rewrites the layer.
+Each layer expands its own profile and overrides, and the narrower layer wins
+per guard, except that <code>tiered</code> does not mix with <code>ask</code> or <code>allow</code> (below).
 - <strong>On by default:</strong> the Stop verify gate (<code>verifyGate: true</code>) blocks when a
   verify rule fails.</p>
+<p><code>balanced</code> is for dev and QA deploys. Under <code>tiered</code> the MACHINE file's tier
+map (<code>tiers</code>) decides, never the repo's <code>environments</code> block: a workflow
+dispatch runs with nobody asked, and a <code>.crew/guard.log</code> row records
+<code>tier:&lt;dev|qa&gt;:&lt;target&gt;;account:unchecked</code> (accounts are not verified yet),
+only when the machine lists its target as <code>dev</code> or <code>qa</code> and the repo's own
+<code>tiers</code> does not narrow it. Production, a target the machine does not list,
+and anything crew cannot read are asked about, and refused when nobody is
+attending. A terraform apply under <code>tiered</code> is never run unattended: crew has
+no cost estimate, so it asks and logs the tier it read.</p>
+<p><strong><code>tiered</code> does not mix with <code>ask</code> or <code>allow</code>.</strong> Each allows something the
+other refuses, so together they are <code>block</code>, in either order. That holds for
+your two layers, and for one file whose profile or override disagrees with its
+old <code>guards.&lt;guard&gt;</code> key. The final value of <code>terraformApply</code> and
+<code>deployWorkflow</code>:</p>
+<table>
+<thead>
+<tr>
+<th>One value</th>
+<th>The other</th>
+<th>Final</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>block</code>, absent or unreadable</td>
+<td>anything</td>
+<td><code>block</code></td>
+</tr>
+<tr>
+<td><code>tiered</code></td>
+<td><code>tiered</code></td>
+<td><code>tiered</code></td>
+</tr>
+<tr>
+<td><code>tiered</code></td>
+<td><code>ask</code> or <code>allow</code></td>
+<td><code>block</code></td>
+</tr>
+<tr>
+<td><code>ask</code></td>
+<td><code>ask</code> or <code>allow</code></td>
+<td><code>ask</code></td>
+</tr>
+<tr>
+<td><code>allow</code></td>
+<td><code>allow</code></td>
+<td><code>allow</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Changing the value.</strong> A move between <code>tiered</code> and <code>ask</code> or <code>allow</code> is shown
+  as a widening (a <code>!</code> line) in both directions, whichever <code>/crew:config</code> write
+  makes it: <code>--set</code>, <code>--unset</code>, <code>--restore</code> or <code>--rebuild</code>. A move to <code>block</code>
+  never is. The line is only a warning: <code>--apply</code> still writes.</li>
+<li><strong>Creating a workspace.</strong> <code>terraform workspace new</code> and <code>workspace select
+  -or-create</code> (also behind <code>xargs</code>) follow <code>terraformApply</code>, with or without
+  <code>environments</code>. <code>tiered</code> in both layers asks, and is refused when nobody is
+  attending unless a live approval marker exists. In Bash, when <code>environments</code>
+  is in use (a <code>nonProd</code> or <code>preProduction</code> entry, <code>prodUnattended</code> in both
+  files, or a block crew cannot read), <code>xargs terraform workspace select
+  -or-create</code> makes two checks, and it needs both markers. <code>tiered</code> in one layer only, or a mix inside either file, is denied.
+  Otherwise nothing changes.</li>
+<li><strong>Workflow dispatches.</strong> When a mix is what makes <code>deployWorkflow</code> <code>block</code>,
+  every dispatch is denied, including workflows you never mapped. When one
+  layer has a mix in its own file and the other layer is <code>block</code>, unset or
+  unreadable, the other layer blocks anyway, so an unmapped dispatch is still
+  not judged.</li>
+<li>
+<p><strong>Migrating.</strong> If one file mixes the two for <code>deployWorkflow</code>,
+  <code>/crew:migrate</code> changes nothing and makes no backup. Edit that file by hand,
+  then run it again. Keep any <code>guards.profile</code>, whichever value you choose:
+  removing it can turn other guards off, <code>cloudGuard</code> included. For
+  <code>terraformApply</code>, migration saves the <code>block</code> the mix already gave. For
+  <code>deployWorkflow</code>:</p>
+<ul>
+<li>To keep the profile's value, delete only <code>guards.deployWorkflow</code>.</li>
+<li>To keep the override's value, delete only <code>guards.deployWorkflow</code>.</li>
+<li>To keep the old key's value when it conflicts with the profile, add
+  <code>guards.overrides.deployWorkflow</code> with that value, then delete
+  <code>guards.deployWorkflow</code>.</li>
+<li>To keep the old key's value when it conflicts with an override, change
+  <code>guards.overrides.deployWorkflow</code> to that value, then delete
+  <code>guards.deployWorkflow</code>.</li>
+</ul>
+</li>
+<li>
+<p><strong>Which target.</strong> A dispatch's target is <code>workflow:&lt;file&gt;</code> as the line names
+  it (<code>deploy.yml</code>, and the same file spelled with its <code>.github/workflows/</code>
+  directory, are different targets).
+  When <code>environments.workflows</code> maps the workflow to <code>input:&lt;name&gt;</code> and the
+  line gives that input one literal value, the target is
+  <code>workflow:&lt;file&gt;@&lt;value&gt;</code> and only that; a bare <code>workflow:&lt;file&gt;</code> is not
+  consulted. A fixed repo mapping never selects an <code>@</code> entry. List a bare
+  <code>workflow:&lt;file&gt;</code> only for a workflow that cannot reach production from any
+  repository this machine dispatches to: an entry is keyed by workflow name,
+  not by repository, so it also covers <code>gh workflow run &lt;file&gt; -R other/repo</code>.</p>
+</li>
+<li><strong>Both layers, and the owner.</strong> <code>balanced</code> is in force only when the
+  machine file AND the repo file both say it; either alone leaves the two
+  guards at <code>block</code>. Moving to it, from <code>off</code> or from <code>standard</code>, widens
+  <code>terraformApply</code> and <code>deployWorkflow</code> (and <code>adminMerge</code> from <code>off</code>), so the
+  write needs your confirmation in each layer. crew's widening check names
+  it as needing confirmation; it reports, and no hook refuses an agent's
+  write on it yet. A config that already said <code>balanced</code> before this version read as
+  malformed (every guard <code>block</code>) and now reads as <code>balanced</code>.</li>
+</ul>
 <p><strong>The scope guard</strong> (<code>scope.mode</code>) runs before each Write, Edit, MultiEdit and
 NotebookEdit. It refuses an edit when the active ticket has no current
 approval, or when the target is outside Touch. It also refuses a shell command

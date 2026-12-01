@@ -241,14 +241,91 @@ What is on by default, and what is not:
 
 You choose a posture with one setting, `guards.profile`: `off` (the default),
 `standard` (cloud guard `block`, role-write guard `report`, `adminMerge`
-`ask`) or `strict` (the cloud, environment and role-write guards all `block`).
-To move one guard away from the profile, set `guards.overrides.<guard>`, for
-example `guards.overrides.roleWrites: report`. The twelve per-guard keys
-(`guards.cloudGuard` and the rest) are no longer written; an old one still
-counts until `/crew:migrate` rewrites the layer. Each layer expands its own
-profile and overrides, and the narrower layer wins per guard.
+`ask`), `strict` (the cloud, environment and role-write guards all `block`)
+or `balanced` (`standard`, with `terraformApply` and `deployWorkflow` at
+`tiered`). To move one guard away from the profile, set
+`guards.overrides.<guard>`, for example `guards.overrides.roleWrites: report`.
+The twelve per-guard keys (`guards.cloudGuard` and the rest) are no longer
+written; an old one still counts until `/crew:migrate` rewrites the layer.
+Each layer expands its own profile and overrides, and the narrower layer wins
+per guard, except that `tiered` does not mix with `ask` or `allow` (below).
 - **On by default:** the Stop verify gate (`verifyGate: true`) blocks when a
   verify rule fails.
+
+`balanced` is for dev and QA deploys. Under `tiered` the MACHINE file's tier
+map (`tiers`) decides, never the repo's `environments` block: a workflow
+dispatch runs with nobody asked, and a `.crew/guard.log` row records
+`tier:<dev|qa>:<target>;account:unchecked` (accounts are not verified yet),
+only when the machine lists its target as `dev` or `qa` and the repo's own
+`tiers` does not narrow it. Production, a target the machine does not list,
+and anything crew cannot read are asked about, and refused when nobody is
+attending. A terraform apply under `tiered` is never run unattended: crew has
+no cost estimate, so it asks and logs the tier it read.
+
+**`tiered` does not mix with `ask` or `allow`.** Each allows something the
+other refuses, so together they are `block`, in either order. That holds for
+your two layers, and for one file whose profile or override disagrees with its
+old `guards.<guard>` key. The final value of `terraformApply` and
+`deployWorkflow`:
+
+| One value | The other | Final |
+|---|---|---|
+| `block`, absent or unreadable | anything | `block` |
+| `tiered` | `tiered` | `tiered` |
+| `tiered` | `ask` or `allow` | `block` |
+| `ask` | `ask` or `allow` | `ask` |
+| `allow` | `allow` | `allow` |
+
+- **Changing the value.** A move between `tiered` and `ask` or `allow` is shown
+  as a widening (a `!` line) in both directions, whichever `/crew:config` write
+  makes it: `--set`, `--unset`, `--restore` or `--rebuild`. A move to `block`
+  never is. The line is only a warning: `--apply` still writes.
+- **Creating a workspace.** `terraform workspace new` and `workspace select
+  -or-create` (also behind `xargs`) follow `terraformApply`, with or without
+  `environments`. `tiered` in both layers asks, and is refused when nobody is
+  attending unless a live approval marker exists. In Bash, when `environments`
+  is in use (a `nonProd` or `preProduction` entry, `prodUnattended` in both
+  files, or a block crew cannot read), `xargs terraform workspace select
+  -or-create` makes two checks, and it needs both markers. `tiered` in one layer only, or a mix inside either file, is denied.
+  Otherwise nothing changes.
+- **Workflow dispatches.** When a mix is what makes `deployWorkflow` `block`,
+  every dispatch is denied, including workflows you never mapped. When one
+  layer has a mix in its own file and the other layer is `block`, unset or
+  unreadable, the other layer blocks anyway, so an unmapped dispatch is still
+  not judged.
+- **Migrating.** If one file mixes the two for `deployWorkflow`,
+  `/crew:migrate` changes nothing and makes no backup. Edit that file by hand,
+  then run it again. Keep any `guards.profile`, whichever value you choose:
+  removing it can turn other guards off, `cloudGuard` included. For
+  `terraformApply`, migration saves the `block` the mix already gave. For
+  `deployWorkflow`:
+    - To keep the profile's value, delete only `guards.deployWorkflow`.
+    - To keep the override's value, delete only `guards.deployWorkflow`.
+    - To keep the old key's value when it conflicts with the profile, add
+      `guards.overrides.deployWorkflow` with that value, then delete
+      `guards.deployWorkflow`.
+    - To keep the old key's value when it conflicts with an override, change
+      `guards.overrides.deployWorkflow` to that value, then delete
+      `guards.deployWorkflow`.
+
+- **Which target.** A dispatch's target is `workflow:<file>` as the line names
+  it (`deploy.yml`, and the same file spelled with its `.github/workflows/`
+  directory, are different targets).
+  When `environments.workflows` maps the workflow to `input:<name>` and the
+  line gives that input one literal value, the target is
+  `workflow:<file>@<value>` and only that; a bare `workflow:<file>` is not
+  consulted. A fixed repo mapping never selects an `@` entry. List a bare
+  `workflow:<file>` only for a workflow that cannot reach production from any
+  repository this machine dispatches to: an entry is keyed by workflow name,
+  not by repository, so it also covers `gh workflow run <file> -R other/repo`.
+- **Both layers, and the owner.** `balanced` is in force only when the
+  machine file AND the repo file both say it; either alone leaves the two
+  guards at `block`. Moving to it, from `off` or from `standard`, widens
+  `terraformApply` and `deployWorkflow` (and `adminMerge` from `off`), so the
+  write needs your confirmation in each layer. crew's widening check names
+  it as needing confirmation; it reports, and no hook refuses an agent's
+  write on it yet. A config that already said `balanced` before this version read as
+  malformed (every guard `block`) and now reads as `balanced`.
 
 **The scope guard** (`scope.mode`) runs before each Write, Edit, MultiEdit and
 NotebookEdit. It refuses an edit when the active ticket has no current

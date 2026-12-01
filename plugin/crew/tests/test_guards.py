@@ -351,8 +351,11 @@ def test_the_effective_value_is_the_lower_rank_of_the_two_layers(dotted):
     assert eff(dotted, highest, lowest) == lowest     # repo widening refused
     assert eff(dotted, lowest, highest) == lowest     # repo narrowing obeyed
     for middle in tiers[1:-1]:
-        assert eff(dotted, middle, highest) == middle
-        assert eff(dotted, highest, middle) == middle
+        # R-35: `tiered` and `allow` have no lower side, so the pair is the
+        # floor (the whole table is in test_guard_balanced.py).
+        want = lowest if middle == "tiered" else middle
+        assert eff(dotted, middle, highest) == want
+        assert eff(dotted, highest, middle) == want
     assert eff(dotted, highest, highest) == highest
     # Absent on either side is the key's DEFAULT, which is what `normalise`
     # answers for `None`. For seven of the eight keys that is also the floor;

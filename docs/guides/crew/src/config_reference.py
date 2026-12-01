@@ -198,7 +198,8 @@ LAYER_TERMS = (
     ("both", "either file may set it; the repo value wins over the machine one."),
     ("both, ratchet", "either file may set it, and the NARROWER of the two wins "
      "(`crew_guards.RATCHETED_KEYS`). A repo can tighten what the machine allows, "
-     "never loosen it."),
+     "never loosen it. One exception: for `terraformApply` and `deployWorkflow`, "
+     "`tiered` in one layer and `ask` or `allow` in the other is `block`."),
     ("both, widening warned", "either file may set it and the repo wins, but a "
      "write that widens it is flagged (`crew_config._RATCHETED`)."),
     ("both, stricter wins", "a personal key (`crew_guards.PERSONAL_KEYS`): either "
@@ -548,8 +549,11 @@ TIER_MAP_SECTION = """\
 ## Tier map (`tiers`, R-05)
 
 One answer to "which tier is this target in: `dev`, `qa`, `prod` or
-`unknown`?". **Report-only until R-01**: crew computes and shows the answer,
-and nothing acts on it yet. Read it with `/crew:config --show` (the `tiers` row,
+`unknown`?". One thing acts on it: the `tiered` value of `deployWorkflow`
+(the `balanced` profile, R-35) lets a dispatch whose target the machine map
+lists as dev or qa run unattended, and a `tiered` terraform apply logs the
+tier it read but always asks. Everything else is **report-only until R-01**:
+crew computes and shows the answer. Read it with `/crew:config --show` (the `tiers` row,
 one line per target) or `python3 plugin/crew/hooks/scripts/crew_tiers.py
 explain <kind>:<name>` (`list` for every target, `--json` for either;
 `list --json` names an unreadable layer on stderr).
@@ -640,7 +644,8 @@ exceptions, each named in the Layer column below:
 - A **ratcheted** key (`install.policy`, each guard `guards.profile` and
   `guards.overrides` expand to, `change.requireForProduction`,
   `environments.prodUnattended`) resolves to the narrower of the two values, so
-  a cloned repo cannot widen what your machine allows.
+  a cloned repo cannot widen what your machine allows. One pair has no narrower
+  side: `tiered` in one layer and `ask` or `allow` in the other is `block`.
 - A **machine-armed** key (`resume.auto`, `context.autoClear.enabled`) can be
   turned on only in the machine file. A repo can only switch it off.
 - A **personal** key (the five `autopilot.*` keys) resolves per key to the
@@ -783,7 +788,9 @@ column:
 - A repo-only key in the machine file takes effect nowhere (pruned on read,
   refused on write).
 - A ratcheted key resolves to the NARROWER of the two layers, so a cloned repo
-  can tighten what your machine allows and never loosen it.
+  can tighten what your machine allows and never loosen it. One exception:
+  `tiered` in one layer and `ask` or `allow` in the other is `block` ("Guard
+  profiles", below).
 - A machine-arms key (`resume.auto`, `context.autoClear.enabled`,
   `context.autoClear.wrapUp`) is turned on only in the machine file; a repo can
   only veto it with `false`.
@@ -805,7 +812,7 @@ production guards), never as `off`. The per-guard keys of earlier versions
 (`guards.<guard>`) are still READ as aliases for `guards.overrides.<guard>`
 until `/crew:migrate` rewrites them, and are never written. For `envGuard` an
 explicit `null` (`"guards": {{"envGuard": null}}`) is malformed and reads as `block`; only an
-absent key is `off`. The other guards still read a legacy `null` as absent.
+absent key is `off`. The other guards still read a legacy `null` as absent. `balanced` (opt-in, never a default) sets `terraformApply` and `deployWorkflow` to `tiered`, a value between `block` and `ask`: a workflow dispatch runs unattended, logged with `account:unchecked`, only when the MACHINE file's `tiers` lists its target (`workflow:<file>`, or `workflow:<file>@<value>` when `environments.workflows` maps it to `input:<name>`) as dev or qa; anything else asks, and a terraform apply always asks. It is in force only when BOTH layers say it, and every move to it (from `off` or `standard`) is a widening the owner confirms in each layer. `tiered` does not mix with `ask` or `allow`: together they are `block`, in either order, across the two layers and inside one file (a profile or override beside an old `guards.<guard>` key), and a move between them widens in both directions. `terraform workspace new` and `workspace select -or-create` are judged by `terraformApply` whenever either layer is `tiered` or holds such a mix: `tiered` in both asks, `tiered` beside anything else and any same-file mix are denied. When a mix is what makes `deployWorkflow` `block`, every workflow dispatch is denied, the unmapped ones too; a same-file mix beside a layer that is `block`, absent or unreadable on its own is not the cause, and changes nothing there. `/crew:migrate` stops, with nothing written, at a same-file `deployWorkflow` mix until you choose one value: to keep the profile's or override's value, delete only `guards.deployWorkflow`; to keep the old key's, put it in `guards.overrides.deployWorkflow` first (beside a profile, add that key; if an override is already there, replace its value), then delete `guards.deployWorkflow`. Keep any `guards.profile` either way, because removing it can turn other guards off, `cloudGuard` included. It saves any other guard's mix as `block`.
 
 {profile_table}
 

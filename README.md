@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 1.3.211**: A review round never reads a bundle left in a reused scratch folder. `crew` 1.3.211 refuses a review round whose bundle in `--scratch` no longer matches HEAD or the working tree, with no round spent, and records the live tree on the ledger row so a stale read is visible.
-- **crew 1.3.206**: Promote-gate no longer refuses variable lines that cannot send a dispatch. `crew` 1.3.206 stops the promote gate refusing ordinary command lines that hold a variable or a substitution as "could not tell whether this deploys", while disguised dispatches stay refused.
+- **crew 1.3.215**: The `balanced` guard profile lands. `crew` 1.3.215 ships R-35, the opt-in `balanced` guard profile and the `tiered` value for dev and QA deploys described under crew 1.3.210 below. 1.3.210 was the branch's interim number (PR #823, pushed, never on main); main reached 1.3.211 first, so the branch merged main and lands as 1.3.215, the lowest number above main that no branch, open worktree or changelog line had set. No change beyond the merge and the version.
+- **crew 1.3.210**: The `balanced` guard profile and the `tiered` value for dev and QA deploys. `crew` 1.3.210 adds an opt-in guard profile, `balanced`: `standard` with `terraformApply` and `deployWorkflow` at a new value, `tiered`, between `block` and `ask`, so a workflow dispatch to a target the machine tier map lists as dev or qa runs unattended and is logged, while anything unknown never runs unattended.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

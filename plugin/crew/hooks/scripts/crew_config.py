@@ -1048,11 +1048,13 @@ def resolve_ratcheted(root, dotted, path=None):
     can widen what the other allows.
 
     `heldDownBy` names the layer that is doing the narrowing, or None when both
-    agree. It exists because of the rule `default_global_config` states for the
-    keys it refuses: a value that quietly does nothing is worse than one refused
-    out loud. A user who sets `auto` in a repo and sees crew keep asking needs to
-    be told that their machine-global `manual` is why -- otherwise the key looks
-    broken and the next step is to go looking for the bug.
+    agree, or `both` when the two layers mix `tiered` with `ask` or `allow`
+    and so give `block`. A guard's row also lists in `mixed` the layers whose
+    own file holds such a mix. `heldDownBy` exists because of the rule
+    `default_global_config` states for the keys it refuses: a value that
+    quietly does nothing is worse than one refused out loud. A user who sets
+    `auto` in a repo and sees crew keep asking needs to be told that their machine-global
+    `manual` is why -- otherwise the key looks broken and the next step is to look for the bug.
 
     Raises `KeyError` for a key that does not ratchet, from
     `crew_state.effective_ratcheted`. Falling back to precedence would be the
@@ -1063,18 +1065,21 @@ def resolve_ratcheted(root, dotted, path=None):
     parts = dotted.split(".")
     guard = parts[1] if (len(parts) == 2 and parts[0] == "guards"
                          and parts[1] in crew_state.ALL_GUARD_NAMES) else None
-    unmigrated, conflicts = [], []
+    unmigrated, conflicts, mixed = [], [], []
     if guard is not None:
         # L-0725: a guard's per-layer value is its profile, override and any
         # legacy key together (`crew_state.layer_guard_state`). The machine
         # file is read raw, not through `filter_global`, because the pruning
         # shape no longer lists the twelve legacy names and an unmigrated
         # machine layer must keep its narrowing, never be dropped.
-        repo_state = crew_state.layer_guard_state(
-            crew_state.load_config(root), guard)
-        global_state = crew_state.layer_guard_state(
-            read_global_config(path), guard)
+        repo_cfg, machine_cfg = crew_state.load_config(root), read_global_config(path)
+        repo_state = crew_state.layer_guard_state(repo_cfg, guard)
+        global_state = crew_state.layer_guard_state(machine_cfg, guard)
         repo_value, global_value = repo_state["value"], global_state["value"]
+        # Read before the conflict is resolved: the floor a same-file mix
+        # gives looks like any other `block` (R-35).
+        mixed = [layer for layer, cfg in (("repo", repo_cfg), ("global", machine_cfg))
+                 if crew_state.layer_guard_mixed(cfg, guard)]
         for layer, state in (("repo", repo_state), ("global", global_state)):
             if state["legacy"]:
                 unmigrated.append(layer)
@@ -1094,6 +1099,8 @@ def resolve_ratcheted(root, dotted, path=None):
         held = "global"
     elif rank(global_value) > rank(effective):
         held = "repo"
+    if crew_state.mixes_tiered(dotted, repo_value, global_value):
+        held = "both"
     row = {
         "path": dotted,
         "effective": effective,
@@ -1104,6 +1111,7 @@ def resolve_ratcheted(root, dotted, path=None):
     if guard is not None:
         row["unmigrated"] = unmigrated
         row["conflicts"] = conflicts
+        row["mixed"] = mixed
     return row
 
 
@@ -1916,8 +1924,12 @@ def guard_decision(root, name, command, path=None, record=False,
                 f"guards.{name} is `ask`: an approval is good for "
                 f"{crew_state.GUARD_APPROVAL_TTL // 60} minutes, so it cannot "
                 f"become a standing grant nobody revisits")
+    elif policy == "tiered":
+        decision, reason = _tiered_decision(name, marker)
     else:
         decision, reason = "block", f"guards.{name} is `block`"
+        if crew_state.mix_causes_block(resolved):
+            reason += f" ({crew_state.TIERED_MIX_WHY})"
 
     out = _guard_row(name, policy, decision, reason, marker,
                      target, resolved)
@@ -1931,6 +1943,28 @@ def guard_decision(root, name, command, path=None, record=False,
     _maybe_log(root, record, decision, name, policy, target, command,
                record_command)
     return out
+
+
+def _tiered_decision(name, marker):
+    """`(decision, reason)` for policy `tiered` (R-35). It has no tier to go
+    on here, so it answers as `ask` does, naming the policy: the dev/qa allow
+    is made only by `crew_dispatch.deploy_verdict`, which reads the machine
+    tier map. A caller that reads this alone never sees an unattended allow."""
+    live = _approval_is_live(marker)
+    if live:
+        return "allow", f"approved for this command: {marker}"
+    window = crew_state.GUARD_APPROVAL_TTL // 60
+    if _approval_age(marker) is not None:
+        return "ask", (f"guards.{name} is `tiered`: the approval at {marker} "
+                       f"is outside the {window}-minute window")
+    if name == "terraformApply":
+        return "ask", (f"guards.{name} is `tiered`: a terraform apply always "
+                       "needs an approval of this exact command, whatever the "
+                       f"tier, good for {window} minutes")
+    return "ask", (f"guards.{name} is `tiered`: crew allows this only for a "
+                   "target the machine tier map lists as dev or qa; anything "
+                   "else needs an approval of this exact command, good for "
+                   f"{window} minutes")
 
 
 def layered_state(root):
@@ -3153,13 +3187,16 @@ def _widens(dotted, before, after):
 
     Both ranks normalise first, so an unrecognised `before` ranks 0 and anything
     above it correctly reads as a widening. A key that does not ratchet never
-    widens.
+    widens. A move between `tiered` and `ask` or `allow` widens in both
+    directions, so it is asked before the rank is (`mixes_tiered`).
     """
     if dotted in crew_state.PERSONAL_KEYS:
         return _personal_widens(dotted, before, after)
     spec = _RATCHETED.get(dotted)
     if spec is None:
         return False
+    if crew_state.mixes_tiered(dotted, before, after):
+        return True
     rank = spec[0]
     return rank(after) > rank(None if before is _MISSING else before)
 
@@ -3180,10 +3217,13 @@ _RATCHETED = {
 # The four guards, from `crew_state.GUARDS` rather than written out again, so a
 # fifth guard added there cannot arrive here with no widening note -- which
 # would be a `KeyError` on the one line that exists to warn about a grant.
+# Rank and normaliser through `guard_tiers` (R-35): `terraformApply` and
+# `deployWorkflow` have a fourth value, `tiered`, and the table must rank it
+# where the ratchet does.
 _RATCHETED.update({
     f"guards.{_name}": (
-        crew_state.guard_policy_rank,
-        crew_state.normalise_guard_policy,
+        crew_state.guard_tiers(_name)[2],
+        crew_state.guard_tiers(_name)[1],
         crew_guard_notes.guard_widening_notes(_name, _ACTIONS[_name]),
     )
     for _name in crew_state.GUARD_NAMES
@@ -3198,6 +3238,16 @@ _RATCHETED["guards.deployWorkflow"][2]["allow"] = (
     "is attending -- for production unless environments.prodUnattended is "
     "true in both config layers, and for an environment crew cannot "
     "identify, whatever this key says."
+)
+# `tiered` (R-35): the machine tier map decides, and the generic action text
+# ("listed in environments.workflows") is wrong under it, so it is spelled out.
+_RATCHETED["guards.deployWorkflow"][2]["tiered"] = (
+    "crew will run a `gh workflow run` or `gh api .../dispatches` WITHOUT "
+    "asking only when the machine tier map lists its target as dev or qa, and "
+    f"write a row to `{crew_state.GUARD_LOG_PATH}`. It still asks -- and "
+    "refuses when nobody is attending -- for production, for a target the "
+    "machine does not list, and for anything it cannot read, whatever the "
+    "repo's environments block says."
 )
 # The two production guards, whose vocabulary is `none`/`read`/`full` rather
 # than `block`/`ask`/`allow`. They ratchet by the same table and warn on the
@@ -3734,7 +3784,7 @@ def _plan_on(base, updates, layer, label, global_cfg=None):
             change["null"] = null_means(dotted, layer)
         changes.append(change)
         _set_path(merged, parts, value)
-    if any(d == "guards.profile" or d.startswith(_OVERRIDE_PREFIX)
+    if any(d in ("guards.profile", "guards.overrides") or d.startswith(_OVERRIDE_PREFIX)
            for d, _v in units):
         _fold_guard_widenings(
             changes, _guard_derived_changes(base, merged, layer, global_cfg))
@@ -3747,7 +3797,7 @@ def _plan_on(base, updates, layer, label, global_cfg=None):
 
 def _guard_derived_changes(before_cfg, after_cfg, layer, global_cfg):
     """One derived change per guard whose in-force value WIDENS (or is held
-    down) because a `guards.profile` / `guards.overrides.<name>` write
+    down) because a `guards.profile` / `guards.overrides` / old-key change
     expanded differently (L-0725). The profile and override are shorthand; the
     grant is per guard, so the `!` line is too. Marked `derived` so a caller
     that counts what it wrote can tell them from the unit written."""
@@ -3758,11 +3808,14 @@ def _guard_derived_changes(before_cfg, after_cfg, layer, global_cfg):
         was_layer = crew_state.layer_guard_value(before_cfg, name)
         now_layer = crew_state.layer_guard_value(after_cfg, name)
         if layer == "machine":
-            if rank(now_layer) > rank(was_layer):
+            if rank(now_layer) > rank(was_layer) or \
+                    crew_state.mixes_tiered(dotted, was_layer, now_layer):
                 out.append({"path": dotted, "before": normalise(was_layer),
                             "after": normalise(now_layer), "widens": True,
                             "widensTo": normalise(now_layer), "derived": True})
             continue
+        # With the machine layer fixed, a repo edit cannot move the final
+        # value between `tiered` and `ask`/`allow`, so its rank is enough.
         held = crew_state.layer_guard_value(global_cfg or {}, name)
         was = crew_state.effective_ratcheted(dotted, was_layer, held)
         now = crew_state.effective_ratcheted(dotted, now_layer, held)
@@ -3774,27 +3827,53 @@ def _guard_derived_changes(before_cfg, after_cfg, layer, global_cfg):
                       "widensTo": now, "derived": True,
                       "globalValue": None if held is None else normalise(held)}
             if held_down:
-                change["heldDownBy"], change["heldAt"] = "global", now
+                change["heldDownBy"], change["heldAt"] = _holder(dotted, now_layer, held), now
             out.append(change)
     return out
 
 
+def _holder(dotted, repo_value, global_value):
+    """Who holds a repo value down: `both` for a mix, else the machine layer."""
+    return "both" if crew_state.mixes_tiered(dotted, repo_value, global_value) else "global"
+
+
 def _fold_guard_widenings(changes, derived):
-    """Put each guard's widening on the change that caused it: an override
-    write carries its own guard's mark; a profile write gets one derived
-    change per guard (`derived: True`), so the `!` line names the guard."""
+    """Put each guard's widening on the change that caused it: an override or
+    old-key change carries its own guard's mark; a profile or whole-table
+    change gets one derived change per guard (`derived: True`), so the `!`
+    line names the guard.
+
+    Only `--restore` and `--rebuild` change an old `guards.<name>` key. Its
+    row was judged on that key alone, which is not the layer's value beside a
+    profile or override, so its own marks are dropped: the derived result
+    decides, and no derived change means no mark."""
     by_path = {d["path"]: d for d in derived}
     for change in changes:
-        if not change["path"].startswith(_OVERRIDE_PREFIX):
+        path = change["path"]
+        if path.startswith(_OVERRIDE_PREFIX):
+            path = "guards." + path[len(_OVERRIDE_PREFIX):]
+        elif path in _GUARD_PATHS:
+            change["widens"] = False
+            for field in ("widensTo", "inForce", "heldDownBy", "heldAt"):
+                change.pop(field, None)
+        else:
             continue
-        found = by_path.pop(
-            "guards." + change["path"][len(_OVERRIDE_PREFIX):], None)
+        found = by_path.pop(path, None)
         if found is None:
             continue
         for field in ("widens", "widensTo", "heldDownBy", "heldAt"):
             if field in found:
                 change[field] = found[field]
+        if "globalValue" in found:
+            # The machine's value for the guard, which the held-down line
+            # reads. A row's own `globalValue` is the machine's value at that
+            # row's path: for an override, the machine's override, which is
+            # not set when a profile sets the guard (review 2, FIX-1).
+            change["globalValue"] = found["globalValue"]
     changes.extend(by_path.values())
+
+
+_GUARD_PATHS = frozenset(f"guards.{_name}" for _name in crew_state.ALL_GUARD_NAMES)
 
 
 def _del_path(target, parts):
@@ -4020,7 +4099,7 @@ def repo_widens(dotted, before, after, global_value):
         now = crew_state.effective_ratcheted(dotted, after, global_value)
         out["widens"] = rank(now) > rank(was)
         if rank(after) > rank(now):
-            out["heldDownBy"], out["heldAt"] = "global", now
+            out["heldDownBy"], out["heldAt"] = _holder(dotted, after, global_value), now
         return out
     if dotted in _RATCHETED:
         rank = _RATCHETED[dotted][0]
@@ -4261,7 +4340,10 @@ def print_changes(changes):
             print(f"  ! {change['path']} widens to "
                   f"`{json.dumps(change['after']).strip(chr(34))}`: "
                   + widening_note(change["path"], change["after"]))
-        if change.get("heldDownBy"):
+        if change.get("heldDownBy") == "both":
+            print(f"    {change['path']}: held at {change['heldAt']} because "
+                  f"of the machine-global value - {crew_state.TIERED_MIX_WHY}")
+        elif change.get("heldDownBy"):
             unset = (" (unset there, and unset is the floor)"
                      if change.get("globalValue") is None else "")
             print(f"    {change['path']}: held down by the machine-global "
@@ -4530,7 +4612,9 @@ def _file_state(path):
 
 
 def _diff_changes(before_cfg, after_cfg, layer, global_cfg):
-    """Every leaf that differs between two whole files, as planner changes."""
+    """Every leaf that differs between two whole files, as planner changes,
+    with each guard marked by the value in force, as `_plan_on` does. The
+    marks are text only: `--restore` and `--rebuild` write either way."""
     changes = []
     paths = list(dict.fromkeys(leaf_paths(before_cfg) + leaf_paths(after_cfg)))
     for dotted in paths:
@@ -4546,9 +4630,13 @@ def _diff_changes(before_cfg, after_cfg, layer, global_cfg):
             change["widens"] = _widens(dotted, before, change["after"])
         else:
             held = _dig(global_cfg, parts)
+            # As `_plan_on`: the held-down line reads it (review 2, NIT-1).
+            change["globalValue"] = None if held is _MISSING else held
             change.update(repo_widens(dotted, change["before"], change["after"],
-                                      None if held is _MISSING else held))
+                                      change["globalValue"]))
         changes.append(change)
+    derived = _guard_derived_changes(before_cfg, after_cfg, layer, global_cfg)
+    _fold_guard_widenings(changes, derived)
     return changes
 
 
@@ -4718,6 +4806,9 @@ def _print_explain(rows, root=".", all_keys=False, findings=None):
         print()
         print(f"! {row['path']}: repo asks `{row['repo']}`, machine-global "
               f"asks `{row['global']}` -> `{row['value']}`")
+        if row["heldDownBy"] == "both":
+            print(f"  Neither layer is narrower: {crew_state.TIERED_MIX_WHY}.")
+            continue
         print(f"  The {row['heldDownBy']} layer is holding this down. These "
               "keys take the NARROWER of the two")
         print("  layers, never the repo's: a cloned repo may ask for less "
@@ -4736,7 +4827,8 @@ def _print_explain(rows, root=".", all_keys=False, findings=None):
     if conflicts:
         print("! guards: the " + " and ".join(conflicts) + " layer holds both "
               "a per-guard key and a profile or override for the same guard; "
-              "the NARROWER wins.")
+              "the NARROWER wins, except that "
+              f"{crew_state.TIERED_MIX_WHY}.")
     # A repo-level onlyRepos/onlySessions is not merely lower precedence --
     # the hooks that narrow auto-clear never read it at all, so printing it
     # unlabelled would claim a restriction that is not in force.

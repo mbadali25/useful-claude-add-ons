@@ -18,7 +18,9 @@ column:
 - A repo-only key in the machine file takes effect nowhere (pruned on read,
   refused on write).
 - A ratcheted key resolves to the NARROWER of the two layers, so a cloned repo
-  can tighten what your machine allows and never loosen it.
+  can tighten what your machine allows and never loosen it. One exception:
+  `tiered` in one layer and `ask` or `allow` in the other is `block` ("Guard
+  profiles", below).
 - A machine-arms key (`resume.auto`, `context.autoClear.enabled`,
   `context.autoClear.wrapUp`) is turned on only in the machine file; a repo can
   only veto it with `false`.
@@ -363,22 +365,22 @@ production guards), never as `off`. The per-guard keys of earlier versions
 (`guards.<guard>`) are still READ as aliases for `guards.overrides.<guard>`
 until `/crew:migrate` rewrites them, and are never written. For `envGuard` an
 explicit `null` (`"guards": {"envGuard": null}`) is malformed and reads as `block`; only an
-absent key is `off`. The other guards still read a legacy `null` as absent.
+absent key is `off`. The other guards still read a legacy `null` as absent. `balanced` (opt-in, never a default) sets `terraformApply` and `deployWorkflow` to `tiered`, a value between `block` and `ask`: a workflow dispatch runs unattended, logged with `account:unchecked`, only when the MACHINE file's `tiers` lists its target (`workflow:<file>`, or `workflow:<file>@<value>` when `environments.workflows` maps it to `input:<name>`) as dev or qa; anything else asks, and a terraform apply always asks. It is in force only when BOTH layers say it, and every move to it (from `off` or `standard`) is a widening the owner confirms in each layer. `tiered` does not mix with `ask` or `allow`: together they are `block`, in either order, across the two layers and inside one file (a profile or override beside an old `guards.<guard>` key), and a move between them widens in both directions. `terraform workspace new` and `workspace select -or-create` are judged by `terraformApply` whenever either layer is `tiered` or holds such a mix: `tiered` in both asks, `tiered` beside anything else and any same-file mix are denied. When a mix is what makes `deployWorkflow` `block`, every workflow dispatch is denied, the unmapped ones too; a same-file mix beside a layer that is `block`, absent or unreadable on its own is not the cause, and changes nothing there. `/crew:migrate` stops, with nothing written, at a same-file `deployWorkflow` mix until you choose one value: to keep the profile's or override's value, delete only `guards.deployWorkflow`; to keep the old key's, put it in `guards.overrides.deployWorkflow` first (beside a profile, add that key; if an override is already there, replace its value), then delete `guards.deployWorkflow`. Keep any `guards.profile` either way, because removing it can turn other guards off, `cloudGuard` included. It saves any other guard's mix as `block`.
 
-| Guard | `off` | `standard` | `strict` |
-|---|---|---|---|
-| `terraformApply` | `block` | `block` | `block` |
-| `forcePush` | `block` | `block` | `block` |
-| `adminMerge` | `block` | `ask` | `block` |
-| `mergeGate` | `block` | `block` | `block` |
-| `cloudDestructive` | `block` | `block` | `block` |
-| `sqlDestructive` | `block` | `block` | `block` |
-| `deployWorkflow` | `block` | `block` | `block` |
-| `prodDatabase` | `none` | `none` | `none` |
-| `prodServer` | `none` | `none` | `none` |
-| `roleWrites` | `off` | `report` | `block` |
-| `cloudGuard` | `off` | `block` | `block` |
-| `envGuard` | `off` | `off` | `block` |
+| Guard | `off` | `standard` | `strict` | `balanced` |
+|---|---|---|---|---|
+| `terraformApply` | `block` | `block` | `block` | `tiered` |
+| `forcePush` | `block` | `block` | `block` | `block` |
+| `adminMerge` | `block` | `ask` | `block` | `ask` |
+| `mergeGate` | `block` | `block` | `block` | `block` |
+| `cloudDestructive` | `block` | `block` | `block` | `block` |
+| `sqlDestructive` | `block` | `block` | `block` | `block` |
+| `deployWorkflow` | `block` | `block` | `block` | `tiered` |
+| `prodDatabase` | `none` | `none` | `none` | `none` |
+| `prodServer` | `none` | `none` | `none` | `none` |
+| `roleWrites` | `off` | `report` | `block` | `report` |
+| `cloudGuard` | `off` | `block` | `block` | `block` |
+| `envGuard` | `off` | `off` | `block` | `off` |
 
 ## Verify gate trust (a store, not a config key)
 
@@ -506,7 +508,7 @@ SessionStart notice).
 
 | Key | Layer | Default | Values | Since | Summary |
 |---|---|---|---|---|---|
-| `guards.profile` | both, ratchet | `"off"` | `off` \| `standard` \| `strict` | 1.2.62 | One word for the twelve guards: `off` (today's defaults), `standard` or `strict`. Expands per layer; each guard's ratchet then runs on the expanded values. |
+| `guards.profile` | both, ratchet | `"off"` | `off` \| `standard` \| `strict` \| `balanced` | 1.2.62 | One word for the twelve guards: `off` (today's defaults), `standard`, `strict` or `balanced` (`standard` with `terraformApply` and `deployWorkflow` at `tiered`: the machine tier map decides). Expands per layer; each guard's ratchet then runs on the expanded values. |
 | `guards.overrides` | both, ratchet | `{}` | object of guard name to tier (checked in `hooks/scripts/crew_guards.py`) | 1.2.62 | `guards.overrides.<guard>`: one guard's tier, replacing the profile's value for it. Each entry is checked against that guard's own tiers; a bad one reads as the floor. |
 | `guards.git.allow` | both | `null` | null, `"off"`, `"all"` or a list of git subcommand names (coerced in `hooks/scripts/crew_gitallow.py`) | 1.3.125 | The owner's switch that stops crew's command guards blocking or asking on git commands: `"all"` lets a line of only plain git commands past the force-push rule and the promote gate (unless a declared deploy is itself a git command); a list of subcommands (`["commit", "push"]`) lets only those through, with every option they take (listing `push` lets `push --force` through). null or `"off"` changes nothing. Machine file only, and only after `/crew:confirm-config` twice (`crew_confirm_config.py propose --key guards.git.allow --value ...`); a value written any other way, or any later change to the machine file outside crew's config writer, reads as off, and a repo `"off"` or unreadable repo file vetoes it. FAIL-CLOSED ALLOWLIST: a line is exempt only when it is ONE command, exactly `git` with plain literal words (no `$`, backtick, glob, brace, leading `~`, parenthesis, PowerShell expression or `%NAME%`; no separator, redirection, heredoc, continuation or comment, so a chain is judged as before); a git command carrying `-c`, a command to run (`rebase --exec`, `push --receive-pack`, `submodule foreach`, ...) or a `git config` write is never exempt. |
 
@@ -523,7 +525,7 @@ SessionStart notice).
 | `environments.prodUnattended` | both, ratchet | `false` | `false` \| `true` (ratchet: narrower layer wins; listed narrowest first) | 1.0.37 | Whether production terraform may run unattended; `true` only when both layers say so. |
 | `environments.workflows` | repo | `{}` | not validated - read by `hooks/scripts/crew_config.py` (expects object of glob to string) | 1.1.16 | Deploy workflow globs, each mapped to its environment or `input:<name>`. |
 | `environments.preProduction` | repo | `{}` | not validated - read by `hooks/scripts/crew_preprod.py` (expects object of exact name to {reason, targets}) | 1.3.20 | Environments labelled production that are not live yet: exact name -> `reason` (+ optional exact `targets`); judged non-production by the cloud guard, with an audit line. |
-| `tiers` | both, ratchet | `{}` | object of `<kind>:<name>` to {tier} (checked in `hooks/scripts/crew_tiers.py`) | 1.3.190 | Machine-owned tier per target (`<kind>:<name>` -> `{"tier": "dev"\|"qa"\|"prod"}`); dev < qa < prod < unknown, an unlisted target is `unknown`, and a repo entry may only narrow. Written whole (`--set tiers=<map>`). Read through `crew_tiers` only, never the merged value; report-only until R-01. |
+| `tiers` | both, ratchet | `{}` | object of `<kind>:<name>` to {tier} (checked in `hooks/scripts/crew_tiers.py`) | 1.3.190 | Machine-owned tier per target (`<kind>:<name>` -> `{"tier": "dev"\|"qa"\|"prod"}`); dev < qa < prod < unknown, an unlisted target is `unknown`, and a repo entry may only narrow. Written whole (`--set tiers=<map>`). Read through `crew_tiers` only, never the merged value. Decides the `tiered` deploy guards (R-35: dev/qa may run unattended); otherwise report-only until R-01. |
 | `unattendedCloud.aws.readOnly.profile` | machine-only | `null` | profile name, or null (coerced in `hooks/scripts/crew_unattended.py`) | 1.1.10 | The AWS profile an unattended run exports credentials from (`aws configure export-credentials`); it must yield temporary credentials. Machine file only. |
 | `unattendedCloud.aws.readOnly.identity` | machine-only | `null` | ARN prefix ending in `/`, or null (coerced in `hooks/scripts/crew_unattended.py`) | 1.1.10 | The assumed-role ARN prefix STS must report for that profile, ending in `/`; null refuses every launch. Machine file only. |
 | `unattendedCloud.aws.readOnly.region` | machine-only | `null` | region, or null (coerced in `hooks/scripts/crew_unattended.py`) | 1.1.10 | The AWS region the unattended run gets; null is `us-east-1`. Machine file only. |

@@ -21,7 +21,9 @@ nobody's behaviour. An unknown value fails closed to `block`, the way
 
 **Layering: global sets the ceiling; a repo may only narrow.** Same ratchet as
 `install.policy` — effective value is the lower rank of the two layers, so a
-cloned repo can tighten `allow` to `ask` and can never loosen. Without this a
+cloned repo can tighten `allow` to `ask` and can never loosen. Since R-35 one
+pair has no lower side: `tiered` in one layer and `ask` or `allow` in the other
+is `block` (see below). Without this a
 repo you clone grants itself force-push rights on your machine. Normalise both
 sides before ranking.
 
@@ -38,11 +40,17 @@ guards.prodServer       none | read | full    — added 2026-09-13, see below
 ```
 
 **Since L-0725 (crew 1.3) these keys are no longer written.** The shipped design above
-used one key per guard. Today a layer sets `guards.profile` (`off | standard | strict`)
-and, where it needs one guard to differ, `guards.overrides.<guard>` with the same tiers
-as the table. The old `guards.<name>` keys are still read as aliases for the override
-until `/crew:migrate` rewrites the layer, and the per-guard ratchet runs unchanged on
-the per-layer values. The profile table and the expansion rule are in
+used one key per guard. Today a layer sets `guards.profile` (`off | standard | strict |
+balanced`) and, where it needs one guard to differ, `guards.overrides.<guard>` with the
+same tiers as the table, plus `tiered` (between `block` and `ask`) for `terraformApply`
+and `deployWorkflow` since R-35: under it the machine tier map, not the repo's
+`environments` block, decides which deploys run unattended. An override to `tiered` acts only
+where `cloudGuard` is armed: under the `off` profile `cloudGuard` is `off` and the hook exits
+before judging anything, so arm it too (`guards.overrides.cloudGuard`) or use `balanced`.
+`tiered` does not mix with `ask` or `allow`: one layer at `tiered` and the other at `ask` or
+`allow`, or one file whose override and old key disagree that way, is `block`. The old `guards.<name>` keys are still read as aliases for the override
+until `/crew:migrate` rewrites the layer, and the per-guard ratchet runs on the
+per-layer values, unchanged except for that `tiered` mix. The profile table and the expansion rule are in
 `docs/crew/config-rationale.md`, "guards - the configurable guardrails". The sections
 here describe the design as it shipped, so they keep the old key names.
 
