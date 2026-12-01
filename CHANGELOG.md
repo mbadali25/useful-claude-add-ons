@@ -137,7 +137,8 @@ read entries under any `## [` heading.
 - crew 1.3.157: re-bump only - interim number on the verify.stopBudgetSeconds branch (PR #780, commits 3b924641d and a24b6abec, pushed, never on main); review fixes changed plugin/crew after the number was set and PR #774 took 1.3.157, so the branch moved above it; the change is recorded under crew 1.3.158
 - crew 1.3.127: re-bump only - interim number on the verify.stopBudgetSeconds branch (PR #780, commit f53d6532e, pushed, never on main); main reached 1.3.155 and the open PRs reached 1.3.156 (#774), so the branch was merged with main and re-bumped above both; the change is recorded under crew 1.3.158
 - crew 1.3.12: re-bump only - BUDGETS line count re-measured after merging main's crew 1.3.11 (commits 7da7edd4f, d855b22c1)
-- crew 1.3.207: re-bump only - interim number on the TSS-4123 stale-bundle branch (PR #824, pushed, never on main); Codex review rounds 1-3 changed plugin/crew after the number was set, so the branch moved to 1.3.208; the change is recorded under crew 1.3.208
+- crew 1.3.208: re-bump only - interim number on the TSS-4123 stale-bundle branch (PR #824, commit f2779b676, pushed, never on main); Codex review round 4 changed plugin/crew after the number was set, so the branch moved to 1.3.209; the change is recorded under crew 1.3.209
+- crew 1.3.207: re-bump only - interim number on the TSS-4123 stale-bundle branch (PR #824, pushed, never on main); Codex review rounds 1-3 changed plugin/crew after the number was set, so the branch moved to 1.3.208; the change is recorded under crew 1.3.209
 - crew 1.3.14: re-bump only - re-bump after merging main's crew 1.3.13 (commit d413f2d7e); the change is recorded under crew 1.3.15
 - crew 1.3.49: re-bump only - interim number on the orphan-reaper branch (pushed, never on main); the change is recorded under crew 1.3.50
 - crew 1.3.48: re-bump only - interim number on the orphan-reaper branch (pushed, never on main); the change is recorded under crew 1.3.50
@@ -157,11 +158,12 @@ read entries under any `## [` heading.
 - crew 1.3.159: re-bump only - interim number on the stop-budget reader branch (PR #788, pushed, never on main); the accepted-value test changed plugin/crew after the number was set, so the branch moved to 1.3.160; the change is recorded under crew 1.3.160
 - crew 1.3.36: re-bump only - interim number on the promote-gate branch before main reached 1.3.40; the change is recorded under crew 1.3.41
 
-### Fixed — crew 1.3.208: a review round never reads a bundle left in a reused scratch folder (TSS-4123)
+### Fixed — crew 1.3.209: a review round never reads a bundle left in a reused scratch folder (TSS-4123)
 
-- **Summary.** `crew` 1.3.208 refuses a review round whose bundle in `--scratch` no longer matches HEAD or the working tree, with no round spent, and records the live tree on the ledger row so a stale read is visible.
+- **Summary.** `crew` 1.3.209 refuses a review round whose bundle in `--scratch` no longer matches HEAD or the working tree, with no round spent, and records the live tree on the ledger row so a stale read is visible.
 - **What.** `review_run.py` checks, last before a round is reserved (after the receipt, gate, train and pre-review answers), that HEAD is the manifest's `head` and the tree still builds its `bundle_sha256`, crew's own incident record and skip log aside (exit 2, `stale bundle`); `finish` asks again after the reviewer exits, and a tree that moved makes the round INCOMPLETE (`tree`). `--prepare --scratch` refuses a folder that already holds `manifest.json` or `out.txt`. `review_ledger.reserve` records `reserved_head` and `reserved_bundle`; `--status` lists `stale_reads` and `--auto-accept` refuses one. No config key.
-- **Tests.** `test_review_run_fresh_bundle.py` (19 tests, 29 cases with parameters), covering review rounds 1-3 of PR #824 as well.
+- **Also.** The freshness question is asked again under the ledger lock (`review_ledger.reserve(fresh=...)`), the after-round check applies to Kimi too (a configured `graph.out` the bundle carries that graphify rewrites mid-round makes the round INCOMPLETE, `tree`), and `--prepare --scratch` refuses an in-checkout folder unless git ignores the folder itself and it holds no tracked files.
+- **Tests.** `test_review_run_fresh_bundle.py` (22 tests, 32 cases with parameters), covering Codex review rounds 1-4 of PR #824; `test_run_kimi_honours_a_configured_graph_out` now expects INCOMPLETE (`tree`).
 
 ### Fixed — crew 1.3.206: promote-gate no longer refuses variable lines that cannot send a dispatch
 
