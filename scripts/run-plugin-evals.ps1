@@ -80,12 +80,14 @@ if (-not (Get-Command claude -ErrorAction SilentlyContinue)) {
 $ClaudeBin = (Get-Command claude).Source
 $PluginHelp = (& claude plugin --help | Out-String)
 $HelpCode = $LASTEXITCODE
-if ($HelpCode -ne 0 -or $PluginHelp -notmatch '(?m)^[ \t]+eval([ \t\r]|$)') {
+if ($HelpCode -ne 0 -or $PluginHelp -cnotmatch '(?m)^ {1,4}eval(\|\S+)?([ \t\r]|$)') {
     $ClaudeVersion = (& claude --version | Out-String).Trim()
     if (-not $ClaudeVersion) { $ClaudeVersion = "unknown" }
     Write-Error ("the claude CLI at $ClaudeBin (version: $ClaudeVersion) has no 'plugin eval' subcommand`n" +
         "  'claude plugin --help' exited $HelpCode and does not list 'eval'; no case was run, nothing was billed.`n" +
-        "  Install a Claude Code build whose 'claude plugin --help' lists eval, or fix PATH if another claude shadows it.") -ErrorAction Continue
+        "  Install a Claude Code build whose 'claude plugin --help' lists eval, or fix PATH if another claude shadows it.`n" +
+        "  first lines of what 'claude plugin --help' printed:`n" +
+        (($PluginHelp -split "`r?`n" | Select-Object -First 20 | ForEach-Object { "    | $_" }) -join "`n")) -ErrorAction Continue
     exit 3
 }
 

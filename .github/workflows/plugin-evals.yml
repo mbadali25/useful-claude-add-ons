@@ -47,6 +47,9 @@ concurrency:
 jobs:
   evals:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
     env:
       HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
     steps:
@@ -78,7 +81,7 @@ jobs:
         if: env.HAS_KEY == 'true' && env.EVAL_CASES != '0'
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
       # Pinned: an unpinned install takes whatever `latest` is at that minute,
       # and the job's first runs with the key failed with "unknown command
@@ -89,7 +92,8 @@ jobs:
         if: env.HAS_KEY == 'true' && env.EVAL_CASES != '0'
         run: npm install -g @anthropic-ai/claude-code@2.1.333
 
-      # Diagnostics only: which `claude` the eval step will run, its version,
+      # Diagnostics only: which `claude` the eval step will run, its version, the
+      # node and npm versions,
       # what npm installed globally, the PATH that resolves it, and whether its
       # `plugin` command lists `eval`. No secret is in this step's env, and
       # nothing here prints the environment. It never fails the job - the eval
@@ -101,6 +105,10 @@ jobs:
           echo "PATH=$PATH"
           echo "--- which -a claude"
           which -a claude || echo "(no claude on PATH)"
+          echo "--- node --version"
+          node --version || echo "(node --version exited $?)"
+          echo "--- npm --version"
+          npm --version || echo "(npm --version exited $?)"
           echo "--- claude --version"
           claude --version || echo "(claude --version exited $?)"
           echo "--- npm ls -g --depth=0"
