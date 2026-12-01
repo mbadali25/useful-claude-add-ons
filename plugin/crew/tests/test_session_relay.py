@@ -1,7 +1,8 @@
 """agents/session-relay.md: the Haiku 5.5 relay is a pin on a transport agent (L-0797).
 
 It is not a fifth role: no tier, no `dev.roles`/`qa.roles` kind. What it must
-stay is cheap (Haiku), narrow (two tools, none of them a read or write tool) and
+stay is cheap (Haiku), narrow (the two Claude Code bridge tools plus the
+AI-Connect peer tools, none of them a file read, file share or write tool) and
 transport-only (the never-list is in the prompt).
 """
 
@@ -41,12 +42,21 @@ def test_the_relay_is_pinned_to_haiku_5_5():
     assert _field("model") == "claude-haiku-5-5"
 
 
+AI_CONNECT = {f"mcp__ai-connect__peer_{name}" for name in (
+    "read", "list", "send", "history", "status", "notify_when_idle", "set_status")}
+
+
 def test_the_relay_holds_exactly_the_transport_tools():
     tools = {t.strip() for t in _field("tools").split(",")}
-    assert tools == {"SendMessage", "ListAgents"}
+    assert tools == {"SendMessage", "ListAgents"} | AI_CONNECT
 
 
-@pytest.mark.parametrize("tool", ["Read", "Write", "Edit", "MultiEdit", "Bash", "PowerShell", "NotebookEdit"])
+# peer_context broadcasts a local file's contents to every online peer, so an
+# injected peer message could turn it into a read-and-exfiltrate route; the
+# relay has no Read for the same reason. peer_set_state is the harness hooks'
+# (busy/idle/waiting); a relay calling it would misreport the main session.
+@pytest.mark.parametrize("tool", ["Read", "Write", "Edit", "MultiEdit", "Bash", "PowerShell", "NotebookEdit",
+                                  "mcp__ai-connect__peer_context", "mcp__ai-connect__peer_set_state"])
 def test_the_relay_holds_no_read_write_or_shell_tool(tool):
     assert tool not in {t.strip() for t in _field("tools").split(",")}
 
@@ -89,6 +99,10 @@ def test_the_write_guard_blocks_a_relay_write(tmp_path, agent_type):
     "PEER IN from <name>",
     "could not verify recipient",
     "do not invent or alter a name",
+    "Never pass its `file` or `lines` argument",
+    "`INBOUND CHECK`",
+    "you must return **every** message it gave you",
+    "READ <n> message(s)",
 ])
 def test_the_prompt_keeps_the_transport_only_rules(phrase):
     assert phrase in _read(AGENT)

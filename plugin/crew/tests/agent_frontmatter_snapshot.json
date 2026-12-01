@@ -23,8 +23,8 @@
     "session-relay.md": {
       "model": "claude-haiku-5-5",
       "name": "session-relay",
-      "tools": "SendMessage, ListAgents"
+      "tools": "SendMessage, ListAgents, mcp__ai-connect__peer_read, mcp__ai-connect__peer_list, mcp__ai-connect__peer_send, mcp__ai-connect__peer_history, mcp__ai-connect__peer_status, mcp__ai-connect__peer_notify_when_idle, mcp__ai-connect__peer_set_status"
     }
   },
-  "captured_from": "621d50dc (origin/main, crew 0.19.92); Bash for explorer and researcher added deliberately by L-0777 (Kimi dispatchers)"
+  "captured_from": "621d50dc (origin/main, crew 0.19.92); Bash for explorer and researcher added deliberately by L-0777 (Kimi dispatchers); AI-Connect peer tools for session-relay added deliberately by PR #825 (crew 1.3.215)"
 }

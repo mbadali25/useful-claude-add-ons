@@ -18,6 +18,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 1.3.214: re-bump only - interim number on the session-relay AI-Connect branch (PR #825, commit 39252fc67, pushed, never on main); the CI fix (agent frontmatter snapshot row under plugin/crew/tests) changed plugin/crew after the number was set, so the branch moved to 1.3.215; the change is recorded under crew 1.3.215
 - crew 1.3.205: re-bump only - interim number on the promote-dispatch branch (PR #817, commit 4992de2ee, pushed, never on main) before the fix-verification review found two more ways past it; the change is recorded under crew 1.3.206
 - crew 1.3.204: re-bump only - interim number on the promote-dispatch branch (PR #817, commit dbd1c6f06, pushed, never on main) before an independent review found two ways past it; the change is recorded under crew 1.3.206
 - crew 1.3.203: re-bump only - first form of the promote-dispatch change (PR #817, commit 2e156861c, pushed, never on main), which let a dispatch assembled from variables run; the owner chose to narrow it first, and the change is recorded under crew 1.3.205
@@ -158,6 +159,12 @@ read entries under any `## [` heading.
 - crew 1.3.160: re-bump only - interim number on the stop-budget reader branch (PR #788, pushed, never on main); main reached 1.3.161 and open PR #774 holds 1.3.157, so the branch re-bumped to 1.3.162; the change is recorded under crew 1.3.167
 - crew 1.3.159: re-bump only - interim number on the stop-budget reader branch (PR #788, pushed, never on main); the accepted-value test changed plugin/crew after the number was set, so the branch moved to 1.3.160; the change is recorded under crew 1.3.160
 - crew 1.3.36: re-bump only - interim number on the promote-gate branch before main reached 1.3.40; the change is recorded under crew 1.3.41
+
+### Fixed — crew 1.3.215: `session-relay` can read and send over the AI-Connect bridge
+
+- **Summary.** The `crew:session-relay` agent now holds the AI-Connect peer tools, so it can read inbound peer messages (`peer_read`) and send outbound ones (`peer_send`) between sessions; before, it had only `SendMessage` and `ListAgents` and reported it had no way to read the peer inbox.
+- **What.** `agents/session-relay.md` adds `mcp__ai-connect__peer_read`, `peer_list`, `peer_send`, `peer_history`, `peer_status`, `peer_notify_when_idle` and `peer_set_status` to `tools:` and keeps `SendMessage`, `ListAgents` and the Haiku 5.5 pin. `INBOUND CHECK` means call `peer_read`, condense, never act; because `peer_read` marks messages delivered, the relay must return every message it read under a `READ <n> message(s)` line. Outbound goes through `peer_send` without its `file`/`lines` arguments (a prompt rule; a tool grant cannot narrow arguments). `peer_context` (broadcasts a local file) and `peer_set_state` (owned by the harness hooks) are not granted. `validate-prompts.py` counts the AI-Connect peer tools as bridge tools, so no other crew agent may hold them.
+- **Tests.** `test_session_relay.py` holds the new exact tool set, refuses `peer_context` and `peer_set_state`, and checks the new prompt rules.
 
 ### Fixed — crew 1.3.211: a review round never reads a bundle left in a reused scratch folder (TSS-4123)
 
