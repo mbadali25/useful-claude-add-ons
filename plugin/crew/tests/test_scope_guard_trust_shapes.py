@@ -623,8 +623,24 @@ def test_a_large_quoted_word_of_calls_is_allowed_well_inside_the_guard_cap(tool)
     assert elapsed < 3, f"{elapsed:.1f}s for {len(command)} characters"
 
 
-# The bounded reading's own worst case: words just inside `_OPENED_HEAD`, each full
-# of openers, and every opener asking about the same 32 following words.
+# Every opener asks whether the same following words are runners, and `_is_runner`
+# works each word out once. Counted, not timed: since review 6 the openers of a
+# reading stop at `_OPENED_CHARS`, so the timed test below passes without the memo.
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+def test_a_word_is_worked_out_as_a_runner_once_for_all_openers(tool, monkeypatch):
+    asked = []
+    basename = scope_guard._basename  # pylint: disable=protected-access
+    monkeypatch.setattr(scope_guard, "_RUNNER_WORDS", {})
+    monkeypatch.setattr(scope_guard, "_basename", lambda token: asked.append(token) or basename(token))
+
+    runs = scope_guard._runs_by_segment("echo ( ( ( ( zzword zzword", tool)  # pylint: disable=protected-access
+
+    assert runs == [False]
+    assert asked.count("zzword") == 1
+
+
+# Words just inside `_OPENED_HEAD`, each full of openers, and every opener asking
+# about the same 32 following words (fix round 5 called this the worst case).
 @pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
 def test_words_full_of_openers_are_judged_well_inside_the_guard_cap(tool):
     command = ("(a" * 128 + " ") * 160

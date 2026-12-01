@@ -368,7 +368,7 @@ TRUST_MUTATIONS = (
      _SH_ + "test_a_word_too_long_to_read_after_an_opener_counts_as_a_run[PowerShell]"),
     ("scope guard: every opener works out again which following words are runners (1.3.208, review 5)",
      GUARD, "    known = _RUNNER_WORDS.get(token)\n", "    known = None\n",
-     _SH_ + "test_words_full_of_openers_are_judged_well_inside_the_guard_cap[Bash]"),
+     _SH_ + "test_a_word_is_worked_out_as_a_runner_once_for_all_openers[Bash]"),
     ("scope guard: a static member after a variable is read two ways (1.3.208, review 5)", GUARD,
      r'r"(?:(?:\.[A-Za-z_]\w*|\[[^\]]*\])(?:(?:\.|::)[A-Za-z_]\w*|\[[^\]]*\])*)?"',
      r'r"(?:(?:\.|::)[A-Za-z_]\w*|\[[^\]]*\])*"',
