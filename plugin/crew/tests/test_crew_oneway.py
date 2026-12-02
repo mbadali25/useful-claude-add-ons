@@ -4917,6 +4917,7 @@ for _group in sorted({row[0] for row in D8_ROWS}):
 # Review 11 (fix round 9). Every text is DATA for the classifier; none is run. bash
 # behaviour named here was measured on bash 5.3 with a harmless function in git's place.
 D11 = "git branch -D feature-x"
+W12 = "git worktree remove ../r35"
 D9_ROWS = (
     # Finding 1 (BLOCK, a regression of round 8): a `(` that opens no command (`${x:-(}`,
     # `${x/(/y}`, `${a[(]}`, `${x#(}`) left a quiet mark that a `case` pattern's `)`
@@ -4980,6 +4981,32 @@ D9_ROWS = (
      DEL),
     ("r12_param", "bash", f"x=`(a; b)`y {D11}", "hit", BR, DEL),
     ("r12_param", "bash", f"x=(a\nb)y {D11}", "hit", BR, DEL),
+    # Owner decision 2026-12-02: review 12's `gen12` seed 123 text (could-not-tell at
+    # 60cef76ff, clear since round 9) and its measured neighbours are an allowed move toward
+    # clear. bash 5.3 runs the command in none of them (measured with a harmless function:
+    # each is a syntax error, an unknown ` case` command, or the line sits in a here-document
+    # that is never closed). Pinned at their current verdicts; the reading goes to R-34f.
+    ("r12_s123_clear", "bash", "cat <<EOF\n ;( printf $(a; f() \\ case z in *) eval { " + W12,
+     "clear", None, None),
+    ("r12_s123_clear", "bash", " ;( printf $(a; f() \\ case z in *) eval { " + W12, "clear",
+     None, None),
+    ("r12_s123_clear", "bash", "printf $(a; f() \\ case z in *) eval { " + W12, "clear", None,
+     None),
+    ("r12_s123_clear", "bash", "printf $(a; f() \\ case z in *) eval " + W12, "clear", None,
+     None),
+    ("r12_s123_clear", "bash", "printf $(a; f() case z in *) eval { " + W12, "clear", None,
+     None),
+    ("r12_s123_clear", "bash", "printf $(a; f()  case z in *) eval { " + W12, "clear", None,
+     None),
+    ("r12_s123_clear", "bash", "cat <<EOF\nprintf $(a; b) " + W12, "clear", None, None),
+    ("r12_s123_hit", "bash", "printf $(a; f() \\ case z in *) " + W12, "hit", WT, WDEL),
+    ("r12_s123_hit", "bash", "printf $(a; f() case z in *) " + W12, "hit", WT, WDEL),
+    ("r12_s123_hit", "bash", "echo $(a; f() case z in *) " + W12, "hit", WT, WDEL),
+    ("r12_s123_hit", "bash", "cat <<EOF\nx=$(a; b)y " + W12, "hit", WT, WDEL),
+    ("r12_s123_cnt", "bash", "printf $(a; f() \\ x z in *) eval { " + W12, "cnt", WT,
+     "git-repo-unseen"),
+    ("r12_s123_cnt", "bash", "printf $(a; \\ case z in *) eval { " + W12, "cnt", WT,
+     "git-repo-unseen"),
 )
 
 
