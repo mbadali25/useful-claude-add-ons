@@ -502,7 +502,10 @@ bash 5.3 with a harmless function in git's place):
   before a `case`). Only a `(` that opens a command (after `$`, `<`, `>` or
   at a word's start) carries its command's mark now; any other (`${x:-(}`,
   `${x/(/y}`, `${a[(]}`, `${x#(}`) carries none. A `case` word drops every
-  mark left open, so no pattern's `)` is quiet.
+  quiet mark, so no pattern's `)` is quiet. Review 12 (a regression of this
+  round): a `(` that opens no command, and a `case` word, keep a mark that
+  says its command runs the words after its substitution (`x=$(a; case z in
+  esac; b)y git ...`, ``x=`(a; b)`y git ...``); only a quiet mark is dropped.
 - Finding 2: a quiet start no longer hides a quote left open where its piece
   ends, or quote readings that disagree at its `)` (`echo $(a; b) "x' ) git
   ...` is could-not-tell again, as at c02b084a3).
@@ -1251,8 +1254,10 @@ def _opened_marks(text, quote, depth, opens, escape, mark):
 
     Review 11, finding 1: only a `(` that opens a command is pushed with `mark`, one
     after `$`, `<` or `>` or at a word's start (`$(`, `<(`, `>(`, `(a; b)`); any other
-    `(` (`${x:-(}`, `${x/(/y}`, `${a[(]}`) is pushed as None, so the `)` that pops it
-    (a `case` pattern's, `*)`) is never read as closing a quiet substitution."""
+    `(` (`${x:-(}`, `${x/(/y}`, `${a[(]}`) drops a quiet mark (pushed as None), so the
+    `)` that pops it (a `case` pattern's, `*)`) is never read as closing a quiet
+    substitution. Review 12: it keeps a mark that runs the later words, which only
+    adds a reading (``x=`(a; b)`y git ...``)."""
     closed, escaped = None, False
     for at, char in enumerate(text):
         if escaped:
@@ -1267,7 +1272,7 @@ def _opened_marks(text, quote, depth, opens, escape, mark):
             quote = char
         elif char == "(":
             depth += 1
-            opens.append(mark if at == 0 or text[at - 1] in _OPENS_AFTER else None)
+            opens.append(mark if at == 0 or text[at - 1] in _OPENS_AFTER else mark or None)
         elif char == ")":
             if depth:
                 depth -= 1
@@ -1581,8 +1586,9 @@ def _lift(piece, escape="\\", carried=(None, None), unclear=False, opens=None):
                 if opens and _CASE_WORD_RE.search(token):
                     # Review 11, finding 1: a `case` pattern's `)` closes no
                     # substitution, so no `(` left open is read as quiet any more
-                    # (`echo $(a; case z in *) git ...;; esac)`).
-                    opens[:] = [None] * len(opens)
+                    # (`echo $(a; case z in *) git ...;; esac)`); a mark that runs
+                    # the later words is kept (review 12).
+                    opens[:] = [held or None for held in opens]
                 # Where the two quote readings disagree, any `)` may close
                 # what the piece did not open, and none is read as quiet
                 # (review 11, finding 2: `echo $(a; b) "x' ) git ...`).

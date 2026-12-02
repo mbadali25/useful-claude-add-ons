@@ -4971,6 +4971,15 @@ D9_ROWS = (
      None),
     ("r11_3_cnt", "bash", f"echo $(a; b \"x;y\") {D11}", "cnt", BR, "git-repo-unseen"),
     ("r11_3_cnt", "bash", f"echo $(a; b) {D11} > $(c; d) e", "cnt", BR, "git-repo-unseen"),
+    # Review 12 (a regression of round 9): a mark that says its command runs the words
+    # after its substitution is kept by a `(` that opens no command and by a `case` word;
+    # only a quiet mark is dropped. bash 5.3 runs the command in each (measured).
+    ("r12_case", "bash", f"x=$(a; case z in esac; b)y {D11}", "hit", BR, DEL),
+    ("r12_case", "bash", f"x=$(grep case f; c)y {D11}", "hit", BR, DEL),
+    ("r12_case", "bash", f"GIT_DIR=$(case $m in (a) echo /o;; esac; pwd)/.git {D11}", "hit", BR,
+     DEL),
+    ("r12_param", "bash", f"x=`(a; b)`y {D11}", "hit", BR, DEL),
+    ("r12_param", "bash", f"x=(a\nb)y {D11}", "hit", BR, DEL),
 )
 
 
@@ -6808,7 +6817,7 @@ MUTATIONS = (
      ("case_d8_r10_4_runs",)),
     # Review 11 (fix round 9).
     ("R11-1-param a ( that opens no command pushed with its command's mark",
-     "            opens.append(mark if at == 0 or text[at - 1] in _OPENS_AFTER else None)\n",
+     "            opens.append(mark if at == 0 or text[at - 1] in _OPENS_AFTER else mark or None)\n",
      "            opens.append(mark)\n", ("case_d9_r11_1_param",)),
     ("R11-1-case a case word leaves the marks of the ( left open in place",
      "                if opens and _CASE_WORD_RE.search(token):\n",
@@ -6819,6 +6828,13 @@ MUTATIONS = (
     ("R11-2-disagree a start quiet where the quote readings disagree at its )",
      "                    if closed is False and not disagree:\n",
      "                    if closed is False:\n", ("case_d9_r11_2_disagree",)),
+    ("R12-param a ( that opens no command drops a mark that runs its later words",
+     "            opens.append(mark if at == 0 or text[at - 1] in _OPENS_AFTER else mark or None)\n",
+     "            opens.append(mark if at == 0 or text[at - 1] in _OPENS_AFTER else None)\n",
+     ("case_d9_r12_param",)),
+    ("R12-case a case word drops a mark that runs its later words",
+     "                    opens[:] = [held or None for held in opens]\n",
+     "                    opens[:] = [None] * len(opens)\n", ("case_d9_r12_case",)),
 )
 
 
