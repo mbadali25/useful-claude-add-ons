@@ -591,6 +591,15 @@ UNATTENDED_CLOUD_DEFAULTS = {"aws": {"readOnly": {
     "profile": None, "identity": None, "region": None}, "nonProd": {}}}
 UNATTENDED_CLOUD_MACHINE_ONLY, UNATTENDED_CLOUD_PROVIDERS = ("unattendedCloud",), ("aws",)
 
+# CLDDEV-171 `approvals.run.*`: the owner's one-run approval route (crew_runapproval.py, harness).
+# MACHINE file only, and the reader takes it raw from there; a repo copy is ignored and reported.
+# `classes` empty is OFF. The values mirror crew_runapproval.DEFAULT_TTL / DEFAULT_TRUST_VERBS; a
+# test holds the two together, because this module may not import the harness file.
+APPROVALS_DEFAULTS = {"run": {"classes": [], "ttlSeconds": 900,
+                              "verbs": {"verifyTrust": ["approve"]}}}
+# Top-level blocks read from the machine file ONLY: a repo copy decides nothing.
+MACHINE_ONLY_BLOCKS = UNATTENDED_CLOUD_MACHINE_ONLY + ("approvals",)
+
 # Keys inside `autoClear` that are machine-only in a STRONGER sense than the
 # ordinary repo-over-global precedence every other key here resolves by:
 # `crew_autocycle.settings` and `auto-clear.ps1` read these from the machine

@@ -18,6 +18,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 1.3.221: re-bump only - number on the CLDDEV-171 branch (PR #830, b44b252ec, never on main); main moved to 1.3.220 (#828), so the branch moved to 1.3.223
 - crew 1.3.219: re-bump only - number on the CLDDEV-136 notification branch (PR #828, commit 557364f3e, pushed, never on main); the regenerated opt-in inventory (commit 58c8efd16) changed plugin/crew after the number was set, so the branch moved to 1.3.220. 1.3.220 was also an earlier interim number on this branch (commit 85ae33f6b, local only, never pushed) while 1.3.219 was reserved for PR #827; the change is recorded under crew 1.3.220
 - crew 1.3.205: re-bump only - interim number on the promote-dispatch branch (PR #817, commit 4992de2ee, pushed, never on main) before the fix-verification review found two more ways past it; the change is recorded under crew 1.3.206
 - crew 1.3.204: re-bump only - interim number on the promote-dispatch branch (PR #817, commit dbd1c6f06, pushed, never on main) before an independent review found two ways past it; the change is recorded under crew 1.3.206
@@ -159,6 +160,15 @@ read entries under any `## [` heading.
 - crew 1.3.160: re-bump only - interim number on the stop-budget reader branch (PR #788, pushed, never on main); main reached 1.3.161 and open PR #774 holds 1.3.157, so the branch re-bumped to 1.3.162; the change is recorded under crew 1.3.167
 - crew 1.3.159: re-bump only - interim number on the stop-budget reader branch (PR #788, pushed, never on main); the accepted-value test changed plugin/crew after the number was set, so the branch moved to 1.3.160; the change is recorded under crew 1.3.160
 - crew 1.3.36: re-bump only - interim number on the promote-gate branch before main reached 1.3.40; the change is recorded under crew 1.3.41
+
+### Added — crew 1.3.223: `/crew:allow-run` ships, and `approvals.run.*` is a hand edit to the machine file only (CLDDEV-171)
+
+- **Summary.** `crew` 1.3.223 makes the owner-typed run approval usable from a prompt: with `approvals.run.classes` naming `verify-trust` in `~/.claude/crew/config.json`, typing `/crew:allow-run <id>` answers one refused `verify_trust.py` request, and no crew command or writer can turn that on for you.
+- **What.** The `/crew:allow-run` command file ships (`/crew:help` lists it) and tells the session to relay the prompt hook's answer verbatim; the hook, not the file, mints the one-use receipt. The three keys `approvals.run.classes`, `approvals.run.ttlSeconds` and `approvals.run.verbs.verifyTrust` are machine-only rows in the key registry (`CONFIG.md`, `keys.json`, the global template and blank).
+- **Hand edit only.** `/crew:config`, `crew_config.py --set`, `/crew:confirm-config` and rebuild/restore refuse to write, re-arm or widen any `approvals.run.*` key at either layer, and no crew writer (migrate included) rewrites a machine file with a repeated key into one the reader would read as on; no repo file can turn the route on. The owner writes the machine file by hand.
+- **Drift.** `crew_protected.py` (report-only) has direction rows for the three keys (classes and verbs widen as they grow, a longer TTL widens), reads the machine file wherever HOME is, and judges a value the reader would collapse to its default as unknown. A baseline written before these rows lists each as "not in the baseline"; `baseline --init` absorbs one no wider than the reader's default, and otherwise refuses, listing every changed leaf (a protected key with no row is shown with its value hidden) and offering the re-init step only when every blocking row is a new leaf.
+- **Tests.** `test_allow_run_command.py`; cases `case_mb20`-`case_mb36` and `case_ma10`-`case_ma12` with 23 new in-file mutations in `test_crew_protected.py`; registry, blank, menu and key-set suites updated.
+- **Version.** First set as 1.3.221 (PR #830, b44b252ec, never on main); main moved to 1.3.220 (PR #828, CLDDEV-136) and PR #810 holds 1.3.222, so this lands as 1.3.223.
 
 ### Fixed — crew 1.3.220: a background task's notification is no longer garbled by the approval guard on UserPromptSubmit (CLDDEV-136)
 

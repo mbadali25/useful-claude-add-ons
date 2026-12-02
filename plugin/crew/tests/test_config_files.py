@@ -374,6 +374,24 @@ def test_update_json_create_writes_a_new_file_only_when_asked(tmp_path):
     assert (created, json.loads(_read(absent))) == (False, {"a": 1})
 
 
+def test_update_json_check_raw_sees_the_parsed_bytes_and_can_refuse(tmp_path):
+    """CLDDEV-171 review 4: `check_raw` gets the bytes `mutate`'s copy was
+    parsed from, under the lock, and what it raises writes nothing."""
+    path = _write(tmp_path / "c.json", b'{"old": 1}\n')
+    seen = []
+
+    def _check(raw):
+        seen.append((raw, os.path.exists(path + ".lock")))
+    files.update_json(path, lambda parsed: None, check_raw=_check)
+    assert seen == [(b'{"old": 1}\n', True)]
+
+    def _refuse(_raw):
+        raise RuntimeError("refused")
+    with pytest.raises(RuntimeError, match="refused"):
+        files.update_json(path, _add("a", 1), check_raw=_refuse)
+    assert _read(path) == b'{"old": 1}\n'
+
+
 def test_update_json_writes_nothing_when_mutate_returns_none(tmp_path):
     path = _write(tmp_path / "c.json", b'{"old": 1}\n')
     before = os.stat(path).st_mtime_ns

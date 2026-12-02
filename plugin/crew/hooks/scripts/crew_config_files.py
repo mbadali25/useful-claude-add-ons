@@ -26,8 +26,13 @@ Both config writers (`crew_config.write_global_config`,
     moved without ever replacing an existing destination and without ever
     removing a file that replaced the source mid-move (review round 3).
   * `create_bytes` -- a new file, atomically, refusing an existing one.
+  * `repeated_key` -- whether the bytes repeat a key in ANY object, by the
+    run-approval reader's own rule (CLDDEV-171 review 3).
 
-No crew imports, so `crew_config` and `crew_config_menu` can both import it.
+Its crew imports (`_promote_match`, `crew_common`, `crew_runapproval`) import
+neither `crew_config` nor `crew_config_menu` when loaded, so both can import
+it. `crew_runapproval` is harness (scripts/check-tooling-pr.py): it is imported
+only for its duplicate-key rule, the reader's own, and never edited from here.
 """
 import copy
 import hashlib
@@ -41,6 +46,7 @@ import time
 
 import _promote_match
 import crew_common
+import crew_runapproval
 
 # How long `Lock` waits for another crew writer before refusing. A module
 # attribute read at acquire time, so a test can shorten it.
@@ -341,6 +347,44 @@ def _tier_map_duplicates(text):
     return None
 
 
+class _ReaderRepeat(Exception):
+    """The run-approval reader's duplicate-key error, re-raised by
+    `_reader_rule` as its own type, so `repeated_key` never mistakes another
+    `ValueError` json raises (the int-digit limit, say) for a repeated key."""
+
+
+def _reader_rule(pairs):
+    """`crew_runapproval._no_duplicate_keys`, the hook the reader parses the
+    machine file with: the reader's own rule, called rather than copied. It
+    raises a plain `ValueError`, re-raised here as `_ReaderRepeat`."""
+    try:
+        return crew_runapproval._no_duplicate_keys(pairs)  # pylint: disable=protected-access
+    except ValueError as exc:
+        raise _ReaderRepeat(str(exc)) from exc
+
+
+def repeated_key(raw):
+    """`duplicate key 'x'` when the bytes `raw` repeat a key in ANY object,
+    else None (CLDDEV-171 review 3). Unparsable bytes are None: `_parse`
+    reports those.
+
+    The rule is `crew_runapproval`'s own (`_no_duplicate_keys`, the hook
+    `crew_runapproval.settings` reads the machine file with), reused rather
+    than copied so the two cannot drift. That reader reads a file that
+    repeats a key as "off". `json.loads` keeps one value of a repeated key,
+    so a writer that parses such a file and writes it back hands the reader a
+    clean file it reads as ON: the owner's switch turned on by a crew writer.
+    The machine writers refuse such a file, and `--rebuild`/`--restore` carry
+    no `approvals.run` block out of one."""
+    try:
+        json.loads(raw.decode("utf-8-sig"), object_pairs_hook=_reader_rule)
+    except _ReaderRepeat as exc:  # the reader's rule, and only it
+        return str(exc)
+    except (ValueError, RecursionError):  # UnicodeDecodeError and JSONDecodeError too
+        return None
+    return None
+
+
 def read_restorable(path):
     """`(parsed, raw_bytes)` of a REGULAR file holding a restorable config,
     or `Unreadable` (`absent`, `notregular`, or `restorable`'s kinds).
@@ -550,7 +594,8 @@ def replace_text(path, text, raw_before):
     replace_bytes(path, data)
 
 
-def update_json(path, mutate, *, expect=None, create=False, wait=None, after=None):
+def update_json(path, mutate, *, expect=None, create=False, wait=None, after=None,
+                check_raw=None):
     """Read, compare, merge and replace `path` inside its `Lock`.
 
     `mutate(parsed_copy)` returns the object to write, or None to write
@@ -566,6 +611,11 @@ def update_json(path, mutate, *, expect=None, create=False, wait=None, after=Non
     `after(path)`, when given, runs still inside the lock once the write is
     done (or skipped because `mutate` returned None), so it sees the file as
     this call left it (crew 1.3.125: `guards.git.allow`'s file binding).
+
+    `check_raw(raw)`, when given, runs under the lock on the exact bytes
+    `parsed` came from (None for an absent file), after the digest compare
+    and before `mutate`; whatever it raises refuses the write with nothing
+    written (CLDDEV-171 review 4: the repeated-key refusal).
 
     Returns `(result, raw_before)`, `result` being what `mutate` returned.
     Raises `Unreadable`, `Busy`, `Conflict`, or the OS error of the write.
@@ -588,6 +638,8 @@ def update_json(path, mutate, *, expect=None, create=False, wait=None, after=Non
                 f"{path} changed since it was read (digest {current}, "
                 f"expected {expect}); nothing written. Re-run to plan against "
                 "the current file")
+        if check_raw is not None:
+            check_raw(raw)
         result = mutate(copy.deepcopy(parsed))
         if result is not None:
             text = json.dumps(result, indent=2) + "\n"

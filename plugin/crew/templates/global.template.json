@@ -124,5 +124,16 @@
       },
       "nonProd": {}
     }
+  },
+  "approvals": {
+    "run": {
+      "classes": [],
+      "ttlSeconds": 900,
+      "verbs": {
+        "verifyTrust": [
+          "approve"
+        ]
+      }
+    }
   }
 }

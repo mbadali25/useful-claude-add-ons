@@ -131,10 +131,11 @@ def test_every_global_key_is_a_real_repo_config_key():
 
     The one exception is a MACHINE-ONLY block (T-0044's `unattendedCloud`):
     it is read from the machine file alone by `crew_unattended.py`, so the
-    repo shape must NOT carry it -- that is asserted, not just allowed."""
+    repo shape must NOT carry it -- that is asserted, not just allowed. The
+    same holds for CLDDEV-171's `approvals` (`crew_runapproval.settings`)."""
     repo = crew_config.default_config()
     for path in crew_config.leaf_paths(crew_config.default_global_config()):
-        if path.split(".")[0] in crew_state.UNATTENDED_CLOUD_MACHINE_ONLY:
+        if path.split(".")[0] in crew_state.MACHINE_ONLY_BLOCKS:
             assert path.split(".")[0] not in repo, path
             continue
         node = repo
@@ -1192,10 +1193,13 @@ def test_a_written_global_file_does_not_leak_a_repo_key(tmp_path, monkeypatch):
     # first value of its tuple where it does not (T-0075: null is refused for
     # an enum key at the machine layer). An opaque table (`tiers`, R-05) takes a
     # map only, null refused, so it gets its empty map.
+    # The hand-edit keys (`approvals.run.*`, CLDDEV-171) are refused to every
+    # writer, so the walkthrough cannot write them at all.
     updates = {p: {} if p in crew_config._OPAQUE_TABLES  # pylint: disable=protected-access
                else None if crew_config.enum_values(p) is None
                else crew_config.enum_values(p)[0] for p in
-               crew_config.leaf_paths(crew_config.default_global_config())}
+               crew_config.leaf_paths(crew_config.default_global_config())
+               if not crew_config._hand_edit(p)}  # pylint: disable=protected-access
     merged, _ = crew_config.write_global_config(updates)
     root = crew_fixtures.make_repo(tmp_path, config={"schema": crew_state.SCHEMA_CURRENT}, git=False)
     resolved = crew_config.resolve_config(str(root))

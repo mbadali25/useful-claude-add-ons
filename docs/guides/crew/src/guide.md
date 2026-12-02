@@ -573,7 +573,7 @@ while `scope.mode` is on, and `"all"` does not stop git's own hooks, aliases
 or `core.sshCommand` set earlier in a config file: those run as if crew were
 absent. The configuration reference's "Git commands" section has the rules.
 
-**The owner-typed run approval (crew 1.3.161, off by default).** Trusting a
+**The owner-typed run approval (off by default).** Trusting a
 repo's verify map used to need you at a terminal. With
 `approvals.run.classes` naming `verify-trust` in the machine file, an agent
 can ask instead: its plain `verify_trust.py approve --root <repo>` is still
@@ -581,9 +581,24 @@ refused, but the refusal carries a request id; you type
 `/crew:allow-run <id>` in your own prompt, and the agent may then run that one
 command once, with ` --receipt <id>`, within 15 minutes. The receipt covers
 that exact command, worktree, session and verify map and nothing else; no
-answer means no. This version ships the harness half only: the keys are set
-by hand in the machine file and the `/crew:allow-run` command file arrives
-with the next change, so the route is not usable from a prompt yet. It is a
+answer means no. The keys are machine-only registry keys, set by hand in
+the machine file. `/crew:config` and `crew_config.py --set` or `--unset`
+refuse them, and their parent `approvals`, at both layers. `--save-profile`
+never captures them. `--rebuild` and `--restore` keep the current file's
+`approvals.run` block as it is and ignore a profile's or a backup's. A
+machine file that repeats any key reads as off, so crew's writers treat it
+so: `--set`, `--unset`, `crew_migrate --global` and `/crew:confirm-config`
+refuse it until you fix the duplicate by hand, and `--rebuild` and
+`--restore` carry no `approvals.run` block out of it. A restore that would
+have to rewrite a backup that repeats a key is refused too. `--rebuild` and
+`--restore` also refuse, writing nothing, when the file changed after the
+plan read it, so a hand edit that turned the route off is not written back
+on. The one exception is a write by a tool that does not take crew's lock,
+landing in the last moment between that check and the replace; the
+direct-edit caveat below covers it. So no crew command turns the route on,
+back on after you removed it, or wider. That is the config writer's rule; it
+does not stop a tool that edits the file directly.
+`/crew:allow-run` has its own command file. It is a
 tripwire, not a sandbox: a child Claude that resumes your session is handed
 your session's id, and only the guard's refusal of that command stands in
 front of it. The configuration reference's "The owner-typed run approval"

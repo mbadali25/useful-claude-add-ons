@@ -968,7 +968,7 @@ calls `confirm`; both are harness (`scripts/check-tooling-pr.py` `HARNESS`:
 `plugin/crew/tests/humanonly_mutations.py` (16, run alone until PR 2 wires
 them into `sabotage.py`).
 
-## The owner-typed run approval (crew 1.3.161, harness half)
+## The owner-typed run approval (hook and guard crew 1.3.161; command file and keys CLDDEV-171)
 
 DERIVED on `feat/approval-core` (cut from main `127df0155`); this section does
 not move the anchor. One module, `plugin/crew/hooks/scripts/crew_runapproval.py`,
@@ -995,11 +995,38 @@ receipt by rename before judging it. The prompt reaches the hook through two
 pre-filters that now name `crew:allow-run`:
 `plugin/crew/hooks/scripts/crew_hook.py:485` (`_approval_wanted`) and
 `plugin/crew/hooks/scripts/approval-hook.sh:23`.
-JUDGEMENT: default off and not usable from a prompt yet. The keys are read
-raw from the machine file and are not in `crew_keys`; no `commands/allow-run.md`
-exists (a command file drags `crew_help.GROUPS`, the install scripts and three
-skill files, none of them harness or `ALONGSIDE`), so both wait for the
-non-harness half. The store protection and the session binding are tripwires:
+JUDGEMENT: default off. The keys are read raw from the machine file by
+`settings`, and are also declared as machine-only rows in `crew_keys.KEY_META`
+(`crew_state.APPROVALS_DEFAULTS`, `MACHINE_ONLY_BLOCKS`; a test pins them to
+`DEFAULT_TTL` and `DEFAULT_TRUST_VERBS`). DERIVED: the writer refuses them
+(owner decision 2026-12-01): `approvals.run` is in
+`plugin/crew/hooks/scripts/crew_config.py` `MACHINE_REFUSED` and
+`REPO_REFUSED`, and in `MACHINE_HAND_EDIT`, which keeps `_content_problem`
+from treating a hand-written value as a pre-existing problem. `_consent_refusal`
+and `_repo_refusal` also refuse a parent of a `MACHINE_HAND_EDIT` key, naming
+that key (`--set approvals=null`, `--unset approvals`); a parent of any other
+refused key keeps its old reason, and `_content_problem` judges content only AT
+or UNDER a refused key (`_refused_at_or_under`, review 3). No whole-file writer
+writes the block (review 2): `profile_section` skips it (`_near_hand_edit`), and
+`plan_rebuild` and `plan_restore` both call `_carry_hand_edit`, which keeps the
+current file's `approvals.run` and drops the template's, the profile's or the
+backup's. Review 3: `crew_runapproval.settings` reads a file that repeats any key
+as off, so `_hand_edit_source` carries nothing out of one, `global_snapshot` and
+the machine `_mutate`s refuse one (`_refuse_repeated_key`), and so does
+`crew_migrate._plan_global_file`; all use `crew_config_files.repeated_key`, which
+reuses the reader's own `_no_duplicate_keys`. `plan_restore` refuses to
+re-serialise a backup that repeats a key (`test_allow_run_command.py`). Review 4:
+the machine writers run that check on the bytes `update_json` parsed under the
+lock (`check_raw`), `apply_confirmed_optout` (`/crew:confirm-config`) included,
+and `crew_confirm_config.propose` refuses such a file before recording a
+proposal; `_replace_layer_file` re-reads the file under its lock and refuses
+(`RebuildRefused`) when it differs from the bytes `_plan_rebuild` or
+`_plan_restore` read (`_file_state`'s `seen`). All of this is the config
+writer's rule: it does not stop a tool that edits the file directly.
+`plugin/crew/commands/allow-run.md`
+ships (CLDDEV-171; `crew_help.GROUPS` "specialist", the 41-command count sites).
+Measured on Claude Code 2.1.334: the prompt hook receives the raw typed
+`/<plugin>:allow-run <id>` with a command file and with none. The store protection and the session binding are tripwires:
 the stores and the hook payload belong to the same OS user. The store name is
 also read through globs and unexpanded variables beside it
 (`crew_runapproval._veiled_store`). DERIVED (R-20): the triggers are
@@ -1215,7 +1242,8 @@ anchor for this section: e2af2af52
 - DERIVED for `humanOnly.*` and `guards.git.allow` `:636` `_raw_rows` compares the raw per-layer value too (absent read as the reader's silent default) and keeps the wider outcome; on the real paths a raw widening the reader honoured is confirmed, any other is `would refuse: hand edit not honoured`. `:628` `_follows_opt_out` confirms a `scope.allowCliApproval` widening that comes only from an honoured `humanOnly.approve` opt-out. `:564` `_policy_receipt` returns no receipt until R-23, so every other widening is unconfirmed.
 - DERIVED the reader rows for `environments.nonProd|workflows|preProduction`, `production.*` and `cloud.*` are the repo-only readers (`cloud_guard.environments_config`, `crew_config.production_declaration`, `cloud_guard.cloud_pins`), not `resolve_config`: grepping their consumers at dd0a106ef found none that enforces them through `resolve_config`.
 - DERIVED the `tiers` row (R-05 land, merged with R-32): `crew_protected.py:364` `_tier_map_policy` reads each layer's raw `tiers` map and the row is `pinned`, so any change, a repo narrowing included, needs confirming. It cannot call `crew_tiers` (T-I1 forbids every importer but `explain_config`); `plugin/crew/tests/test_crew_tiers.py` `_T_I2_RAW_READERS` excuses that one function, and `test_crew_protected.py` `case_mb17_tier_map_is_pinned` holds the row.
-- DERIVED nothing reaches it: `plugin/crew/tests/test_crew_protected.py:802` `test_nothing_in_the_plugin_reaches_the_comparator_yet` fails if any other plugin source mentions `crew_protected`; `:687` `_direct` and `:723` `case_differential` compare every leaf but `tiers` with its reader called by name; `:767` `case_coverage` checks the five-way key union; `:852` `MUTATIONS` holds 22 weakened copies that each must turn a named case red with an `AssertionError`.
+- DERIVED nothing reaches it: `plugin/crew/tests/test_crew_protected.py:802` `test_nothing_in_the_plugin_reaches_the_comparator_yet` fails if any other plugin source mentions `crew_protected`; `:687` `_direct` and `:723` `case_differential` compare every leaf but `tiers` with its reader called by name; `:767` `case_coverage` checks the five-way key union; `:852` `MUTATIONS` holds 22 weakened copies that each must turn a named case red with an `AssertionError` (45 after CLDDEV-171 round 10, below; re-measure with `len(MUTATIONS)`).
+- DERIVED the `approvals.run.*` rows (CLDDEV-171 rounds 6-10; line numbers at that branch's round-10 commit, not at this section's anchor): `crew_protected.py:96` `RUN_LEAVES` adds `approvals.run.classes`, `approvals.run.ttlSeconds` and `approvals.run.verbs.verifyTrust` to `LEAVES`, each read by `crew_runapproval.settings` from the machine layer only (`READERS`). `DIRECTIONS`: classes and verbs are `allow-set` (more is wider) and ttlSeconds is `rank` by its number (longer is wider). `settings` finds the machine file under `~`, not `GLOBAL_CONFIG_PATH`, so `:300` `_machine_at` also points `crew_runapproval._machine_path` at the given path through `:316` `_run_machine_path`. It drops the reader's inside-the-project test (root and cwd) for that file entirely, on every route (`:338`, `for folder in ()`, kept empty on purpose as the suite's mutation target): the hook calls `settings` with root = the tool call's cwd, so from any cwd that does not contain the file it reads it, and testing any folder would read narrower. So a judge whose cwd is a parent of the machine file (a home folder, a drive root, the temp folder the copies sit under) still sees a widening, init still records a class that is on as on (rounds 7-8), and so does a repo whose root contains HOME, a dotfiles repo at `~` (round 9). That can read wider than the reader does from some cwd, the safe side. `:439` `_run_domain` makes a value `settings` would collapse to off or its default (not a list of names, a TTL outside 60-3600, an unknown verb, a `verbs` that is not an object) `Unknown`. A repo copy of `approvals.run` decides nothing. A baseline written before these rows existed lacks the leaves: `:767` `_new_leaf_row` reports each as "not in the baseline" (never "no direction row") on `check`, and so does `:757` `_new_leaf_at` for a value the old baseline recorded with no row at the leaf or at an old non-object spelling above it (a bare `approvals.run.verbs`), but only while that leaf is missing from the baseline (review 8). `baseline --init` (`:1016` `init_baseline`, `absorb`) absorbs one whose value is no wider than the reader's off/default (`:110` `NEW_LEAF_ABSENT`); a value the old baseline recorded with no row is not absorbed. `:992` `_init_refusal` lists every changed leaf and the CLI prints that list; `:983` `_refusal_values` prints before -> after only for a leaf with a row, and "(value hidden)" for a protected key with none (it may hold a secret, review 8). It offers the re-init step, naming the entry by `repo_key`, only when every blocking row (widening or unknown) is "not in the baseline"; a narrowing beside them is listed and does not withhold it (review 8), and any other blocking row does, since re-init would otherwise record an unconfirmed change as the baseline (review 7). Cases `case_mb20`-`case_mb36`, `case_ma10`-`case_ma12`, `test_the_cli_lists_every_widening_on_a_refused_init` and `test_the_cli_never_prints_an_unrowed_value` in `test_crew_protected.py`, and twenty-three of the `MUTATIONS`.
 - JUDGEMENT it is report-only on purpose (plan section 6). Refusing needs a hook or a HARNESS reader change, so R-32b (harness-only: store refusal, hook wiring, the `crew_ticket` `scope.*` clamp) and R-32c (the other readers and crew's writers) carry it, and the switch-on waits for R-23's `widen-policy` receipt.
 
 ## The Never-lane command tripwire and shared redactor, report-only (R-33)
