@@ -2095,7 +2095,8 @@ TIMED_CASES = frozenset(("case_long_same_delete_over_long_cwd_is_linear",
                          "case_long_arithmetic_openers_are_linear",
                          "case_long_powershell_blocks_are_linear",
                          "case_long_powershell_dot_calls_are_linear",
-                         "case_long_review_8_walks_are_linear"))
+                         "case_long_review_8_walks_are_linear",
+                         "case_long_review_9_readings_are_linear"))
 
 
 # R-34c fix round 7.
@@ -3230,8 +3231,8 @@ R5_ROWS = (
     ("x_var_anywhere", "powershell", "foreach ($b in $list) { git branch -D $b }", "cnt", BR,
      REPO_UNSEEN),
     ("x_var_anywhere", "bash", "nohup git branch -D $B", "cnt", BR, REPO_UNSEEN),
-    ("x_var_anywhere", "bash", "case $x in a) git branch -D feature-x;; esac", "cnt", BR,
-     REPO_UNSEEN),
+    # (review 9, B1: the command after a `case` pattern's `)` is judged, so this is a hit.)
+    ("x_var_anywhere", "bash", "case $x in a) git branch -D feature-x;; esac", "hit", BR, DEL),
     ("x_var_anywhere_clear", "bash", "echo $X git status > out", "clear", None, None),
     ("x_var_anywhere_clear", "bash", "nohup git push origin main > $LOG", "clear", None, None),
     ("x_glob_name", "bash", "gi? branch -D feature-x", "cnt", BR, REPO_UNSEEN),
@@ -3315,8 +3316,10 @@ R5_BLIND = (
     ("bash", "git submodule foreach git branch -D feature-x"),
     ("bash", 'git rebase --exec "git branch -D feature-x" main'),
     ("bash", "git bisect run git branch -D feature-x"),
-    ("bash", "f() { git branch -D feature-x; }; f"),
-    ("bash", "case x in a) git branch -D feature-x;; esac"),
+    # (`f() { git branch -D feature-x; }; f` and `case x in a) git branch -D feature-x;;
+    # esac` are hits since review 9, B1: the command a segment starts after a `)` is judged;
+    # `r9_b1_compound`. A `case` pattern in brackets after `in` is not such a start yet.)
+    ("bash", "case x in (a) git branch -D feature-x;; esac"),
     ("powershell", "try { git branch -D feature-x } catch { }"),
     ("powershell", "1..3 | ForEach-Object { git branch -D feature-x }"),
     ("bash", "alias g=git; g branch -D feature-x"),
@@ -3350,7 +3353,10 @@ R5_BLIND = (
     # (`try { . git branch -D feature-x } catch { }` is a hit since review 8: the owner,
     # 2026-12-01, `.` starts a command in every PowerShell block; `r8_7_hit`.)
     ("powershell", "try { . git status } catch { git branch -D feature-x }"),
-    # a wrapper spelled with a path: crew reads no wrapper's options (R-34d).
+    # a spelled command behind a wrapper, bare or spelled with a path: `nice` is no head
+    # prefix, so the command after it is never read (R-34d; review 9, N2: the path is not
+    # what keeps it clear).
+    ("bash", "nice git branch -D feature-x"),
     ("bash", "/usr/bin/nice git branch -D feature-x"),
     # a symlink with no `..` after it: by spelling inside the own worktree.
     ("bash", "git -C sub branch -D worktree-R-34"),
@@ -4255,10 +4261,11 @@ D6_ROWS = (
     # R8-11 (owner): a terraform head asks for the words that may be git too.
     ("r8_11_tf_git", "bash", "terraform version $(git branch -D feature-x)",
      "cnt", BR, REPO_UNSEEN),
+    # (review 9, F2: in PowerShell the pipeline `$(` opens is judged, so these are hits.)
     ("r8_11_tf_git", "powershell", ". terraform version $(git branch -D feature-x)",
-     "cnt", BR, REPO_UNSEEN),
+     "hit", BR, DEL),
     ("r8_11_tf_git", "powershell", "terraform version $(git branch -D feature-x)",
-     "cnt", BR, REPO_UNSEEN),
+     "hit", BR, DEL),
     ("r8_11_tf_git", "bash", "terraform plan -var x=`git branch -D feature-x`",
      "cnt", BR, REPO_UNSEEN),
     ("r8_11_tf_git", "bash", "sudo terraform version $(git branch -D feature-x)",
@@ -4459,9 +4466,9 @@ D6_ROWS = (
      "cnt", OP, HEAD_UNSEEN),
     ("r8_7_end", "powershell",
      "try { . git branch -D worktree-R-34 } catch { Write-Output feature-x }", "clear", None, None),
-    # a brace glued to the target: the target is not the spelled one.
+    # a brace glued to the target closes the block (review 9, N1: measured on pwsh 7.7).
     ("r8_7_glued_brace", "powershell", "try { . git branch -D feature-x} catch { }",
-     "cnt", BR, TARGET_UNSEEN),
+     "hit", BR, DEL),
     ("r8_7_clear", "powershell", "try { . git branch -D worktree-R-34 } catch { }",
      "clear", None, None),
     ("r8_7_clear", "powershell", "try { . git status } catch { }", "clear", None, None),
@@ -4562,7 +4569,8 @@ D6_ROWS = (
     ("r8_7_open", "powershell", "if ($a) { . git branch -D feature-x", "hit", BR, DEL),
     ("r8_3_raw", "bash", "/usr/bin/env git branch -D feature-x; echo $x", "hit", BR, DEL),
     ("r8_3_raw", "bash", "echo $x; sudo.exe terraform state rm y", "hit", OP, "tf-state-write"),
-    ("r8_2_cap", "powershell", "$x = (git branch -D feature-x)", "cnt", BR, REPO_UNSEEN),
+    # (review 9, F2: the pipeline the `(` opens is judged, so this is a hit.)
+    ("r8_2_cap", "powershell", "$x = (git branch -D feature-x)", "hit", BR, DEL),
     # Fix round 6: a terraform head found only through a word the raw pass may have
     # misread keeps the reading the head as written had (an unknown one). These six moved
     # to clear in the round's differential (seeds 11 and 12); each was could-not-tell at
@@ -4613,6 +4621,151 @@ def _d6_case(group):
 
 for _group in sorted({row[0] for row in D6_ROWS}):
     globals()[f"case_d6_{_group}"] = _d6_case(_group)
+
+
+# Review 9 (a reading of fix round 6; BLOCK) and the owner's "Fix all in round 7"
+# (2026-12-01). PowerShell behaviour named here was measured on pwsh 7.7 and 5.1.
+D7_ROWS = (
+    # B1: a command after an assignment whose substitution holds a separator is judged
+    # (`ctx.starts`, `_start_readings`): the raw pass cut inside the substitution.
+    ("r9_b1_hit", "bash", "x=$(a; b) git branch -D feature-x", "hit", BR, DEL),
+    ("r9_b1_hit", "bash", "x=$(a && b) git branch -D feature-x", "hit", BR, DEL),
+    ("r9_b1_hit", "bash", "x=$(a | b) git branch -D feature-x", "hit", BR, DEL),
+    ("r9_b1_hit", "bash", "x=$(a || b) git branch -D feature-x", "hit", BR, DEL),
+    ("r9_b1_hit", "bash", "x=$(a & b) git branch -D feature-x", "hit", BR, DEL),
+    ("r9_b1_hit", "bash", "x=$(a; terraform version) git push origin :feature-x", "hit", BR,
+     DEL),
+    ("r9_b1_hit", "bash", "x=$(a; terraform version) git worktree remove ../r35", "hit", WT,
+     WDEL),
+    ("r9_b1_hit", "bash", "x=$(a; terraform version) rm terraform.tfstate", "hit", OP,
+     "tfstate-remove"),
+    ("r9_b1_hit", "bash", "B=$(a; terraform output -raw b) git branch -D feature-x", "hit", BR,
+     DEL),
+    ("r9_b1_hit", "bash", "x=$(a; b) sudo git branch -D feature-x", "hit", BR, DEL),
+    ("r9_b1_hit", "bash", "x=$(a; b) y=$(c; d) git branch -D feature-x", "hit", BR, DEL),
+    ("r9_b1_hit", "bash", "echo $(a | b) git branch -D feature-x", "hit", BR, DEL),
+    ("r9_b1_hit", "bash", "x=$(a; b) \\\ngit branch -D feature-x", "hit", BR, DEL),
+    # the same reading closes two pinned blind spots (a fix agent's reading, not an owner
+    # choice): the command after a function's `()` and after a `case` pattern's `)`.
+    ("r9_b1_compound", "bash", "f() { git branch -D feature-x; }; f", "hit", BR, DEL),
+    ("r9_b1_compound", "bash", "case x in a) git branch -D feature-x;; esac", "hit", BR, DEL),
+    ("r9_b1_clear", "bash", "x=$(a; b) git status", "clear", None, None),
+    ("r9_b1_clear", "bash", "x=$(a; b) git branch -D worktree-R-34", "clear", None, None),
+    ("r9_b1_clear", "bash", "x=$(a; git status) echo hi", "clear", None, None),
+    # B2: `return`, `throw` and `exit` (any case) before a word that is no value run it.
+    ("r9_b2_hit", "powershell", "return git branch -D feature-x", "hit", BR, DEL),
+    ("r9_b2_hit", "powershell", "throw git branch -D feature-x", "hit", BR, DEL),
+    ("r9_b2_hit", "powershell", "exit git branch -D feature-x", "hit", BR, DEL),
+    ("r9_b2_hit", "powershell", "Return git branch -D feature-x", "hit", BR, DEL),
+    ("r9_b2_hit", "powershell", "RETURN git branch -D feature-x", "hit", BR, DEL),
+    ("r9_b2_hit", "powershell", "return terraform state rm x", "hit", OP, "tf-state-write"),
+    ("r9_b2_hit", "powershell", "return git branch -D feature-x; echo hi", "hit", BR, DEL),
+    ("r9_b2_hit", "powershell", "return `\ngit branch -D feature-x", "hit", BR, DEL),
+    ("r9_b2_cnt", "powershell", "return Start-Job -ScriptBlock $sb", "cnt", None, NAME_UNSEEN),
+    ("r9_b2_glued", "powershell", "throw(git branch -D feature-x)", "hit", BR, DEL),
+    ("r9_b2_clear", "powershell", "return $x", "clear", None, None),
+    ("r9_b2_clear", "powershell", "return $tool branch -D feature-x", "clear", None, None),
+    ("r9_b2_clear", "powershell", 'throw "boom"', "clear", None, None),
+    ("r9_b2_clear", "powershell", "exit 1", "clear", None, None),
+    ("r9_b2_clear", "powershell", "return -1", "clear", None, None),
+    ("r9_b2_clear", "powershell", "return git status", "clear", None, None),
+    ("r9_b2_clear", "powershell", "return git branch -D worktree-R-34", "clear", None, None),
+    ("r9_b2_clear", "powershell", "exit; git status", "clear", None, None),
+    # a string or a block is a value: a delete in it is no command (a string's is read only
+    # as a word that may be git, as before).
+    ("r9_b2_value", "powershell", 'return "git branch -D $x"', "cnt", BR, REPO_UNSEEN),
+    ("r9_b2_value", "powershell", "return { git branch -D feature-x }", "clear", None, None),
+    ("r9_b2_value", "powershell", "return {git branch -D feature-x}", "clear", None, None),
+    # F1: `exit .` calls the word after the `.`, as `return .` does.
+    ("r9_f1", "powershell", "exit . git branch -D feature-x", "hit", BR, DEL),
+    ("r9_f1", "powershell", "EXIT . git branch -D feature-x", "hit", BR, DEL),
+    ("r9_f1", "powershell", "exit . $tool branch -D feature-x", "cnt", BR, REPO_UNSEEN),
+    # F2: the pipeline a PowerShell `(`, `$(` or `@(` opens is judged (`_paren_reading`).
+    ("r9_f2_cnt", "powershell", "$job = $(Start-Job -ScriptBlock $sb)", "cnt", None,
+     NAME_UNSEEN),
+    ("r9_f2_cnt", "powershell", "Write-Output $(pwsh -enc $B)", "cnt", None, NAME_UNSEEN),
+    ("r9_f2_cnt", "powershell", "Write-Output $(pwsh --exec $B)", "cnt", None, NAME_UNSEEN),
+    ("r9_f2_cnt", "powershell", "Write-Output $(Start-Job -ScriptBlock $sb)", "cnt", None,
+     NAME_UNSEEN),
+    ("r9_f2_cnt", "powershell", "Write-Output $( $(Start-Job -ScriptBlock $sb) )", "cnt",
+     None, NAME_UNSEEN),
+    ("r9_f2_cnt", "powershell", "$job = $( Start-Job -ScriptBlock $sb )", "cnt", None,
+     NAME_UNSEEN),
+    ("r9_f2_cnt", "powershell", "Write-Output @(Start-Job -ScriptBlock $sb)", "cnt", None,
+     NAME_UNSEEN),
+    ("r9_f2_cnt", "powershell", "Write-Output (pwsh -enc $B)", "cnt", None, NAME_UNSEEN),
+    ("r9_f2_hit", "powershell", "Write-Output $(terraform state rm x)", "hit", OP,
+     "tf-state-write"),
+    ("r9_f2_hit", "powershell", "Write-Output $(git branch -D feature-x)", "hit", BR, DEL),
+    ("r9_f2_hit", "powershell", "return (git branch -D feature-x)", "hit", BR, DEL),
+    ("r9_f2_hit", "powershell", "Write-Output(git branch -D feature-x)", "hit", BR, DEL),
+    ("r9_f2_hit", "powershell", "if(git branch -D feature-x) { }", "hit", BR, DEL),
+    # a bracket standing alone before the name: the name is read as written.
+    ("r9_f2_spaced", "powershell", "Write-Output ( git branch -D feature-x )", "hit", BR, DEL),
+    ("r9_f2_spaced", "powershell", "return ( git branch -D feature-x )", "hit", BR, DEL),
+    ("r9_f2_spaced", "powershell", "Write-Output ( rm terraform.tfstate )", "hit", OP,
+     "tfstate-remove"),
+    ("r9_f2_spaced", "powershell", "Write-Output ( Start-Job -ScriptBlock $sb )", "cnt", None,
+     NAME_UNSEEN),
+    # the pipeline ends with the bracket that closes it.
+    ("r9_f2_end", "powershell", "Write-Output ( rm ) terraform.tfstate", "clear", None, None),
+    ("r9_f2_clear", "powershell", "Write-Output $(Get-Item x)", "clear", None, None),
+    ("r9_f2_clear", "powershell", "$y = $( $x.Name )", "clear", None, None),
+    ("r9_f2_clear", "powershell", 'Write-Output ("a" + $b)', "clear", None, None),
+    ("r9_f2_clear", "powershell", "Write-Output (1 + 2)", "clear", None, None),
+    ("r9_f2_clear", "powershell", "foreach ($b in (Get-Branches)) { Write-Output $b }",
+     "clear", None, None),
+    # F3: a terraform head inside an assignment's substitution: the command after it.
+    ("r9_f3", "bash", "x=$(env terraform version) $CMD", "cnt", None, NAME_UNSEEN),
+    ("r9_f3", "bash", "x=$(sudo terraform version) $CMD", "cnt", None, NAME_UNSEEN),
+    ("r9_f3", "bash", 'x=$(env terraform version) bash -c "$CMD"', "cnt", None, NAME_UNSEEN),
+    ("r9_f3_clear", "bash", "x=$(env terraform version) echo hi", "clear", None, None),
+    ("r9_f3_clear", "bash", "x=$(env terraform plan -out=$P) echo", "clear", None, None),
+    ("r9_f3_clear", "bash", "x=$(( (N + 1) * 2 ))", "clear", None, None),
+    # F4: python's bundled `-W`, `-X`, `-Q` take the next word when they end the bundle.
+    ("r9_f4", "bash", "python -bW ignore $S", "cnt", None, NAME_UNSEEN),
+    ("r9_f4", "bash", "python -bX dev $S", "cnt", None, NAME_UNSEEN),
+    ("r9_f4", "bash", "x=$(python3 -bbW ignore $S)", "cnt", None, NAME_UNSEEN),
+    ("r9_f4_clear", "bash", "python -bW ignore script.py", "clear", None, None),
+    ("r9_f4_clear", "bash", "python -bWignore script.py", "clear", None, None),
+    ("r9_f4_clear", "bash", "python -bWignore script.py $ARG", "clear", None, None),
+    # N1: a `}` glued to a `.` command's last word closes the block.
+    ("r9_n1", "powershell", "try {. git branch -D x}", "hit", BR, DEL),
+    ("r9_n1", "powershell", "try { . git branch -D x}", "hit", BR, DEL),
+    # an over-report: the reading with the mark is kept beside it, so an own branch stays
+    # could-not-tell.
+    ("r9_n1_over", "powershell", "try {. git branch -D worktree-R-34}", "cnt", BR,
+     TARGET_UNSEEN),
+)
+
+
+@ON_BOTH
+@pytest.mark.parametrize("row", D7_ROWS, ids=[f"{n}-{row[0]}" for n, row in enumerate(D7_ROWS)])
+def test_review_9_row(paths, row):
+    _r5(crew_oneway, row, ctx_of("OWN", paths))
+
+
+def _d7_case(group):
+    def case(mod):
+        for row in D7_ROWS:
+            if row[0] == group:
+                _r5(mod, row, own())
+    case.__name__ = f"case_d7_{group}"
+    return case
+
+
+for _group in sorted({row[0] for row in D7_ROWS}):
+    globals()[f"case_d7_{_group}"] = _d7_case(_group)
+
+
+def case_long_review_9_readings_are_linear(mod):
+    """Review 9: the commands a bash segment starts after its head (B1) and the pipelines
+    PowerShell brackets open (F2) are each judged once, over their own words only."""
+    assert_clear(mod, "echo " + "b) " * 3 + "git status $y", ctx=own())
+    assert_grows_linearly(lambda size: run(mod, "echo " + "b) " * size + "git status $y",
+                                           "bash", own()))
+    assert_grows_linearly(lambda size: run(mod, "Write-Output " + "$(Get-X a) " * size,
+                                           "powershell", own()))
 
 
 def case_cnt_many_words_in_a_substituted_find(mod):
@@ -5943,8 +6096,13 @@ MUTATIONS = (
      '    if info.next_prefix[start] < head and words[head].startswith("-"):\n',
      "    if info.next_prefix[start] < head:\n", ("case_d4_w_clear",)),
     # a `case` branch, a function body, a separator inside a substitution.
-    ("R6-C-starts the other commands a segment may hold not read",
-     "    return best if best < count else _other_names(info)\n", "    return best\n",
+    # Review 9, B1: the command at each start is also judged as a command of its own
+    # (`_start_readings`), which reads its name too, so only both readings removed turn
+    # these cases red: `_other_names` alone has no control since review 9.
+    ("R6-C-starts the other commands a segment may hold not read (nor judged, review 9)",
+     ("    return best if best < count else _other_names(info)\n",
+      "        readings += _start_readings(segment[\"words\"], quoted)\n"),
+     ("    return best\n", ""),
      ("case_d4_c_case", "case_d4_c_function", "case_d4_c_closed", "case_d4_c_closed_target",
       "case_d4_c_closed_disagree")),
     ("R6-C-starts-once the other commands of a segment read at every start (quadratic)",
@@ -6122,11 +6280,11 @@ MUTATIONS = (
      "        readings += [info.doubted_git(start)]\n", "        pass\n",
      ("case_d6_r8_11_tf_git",)),
     ("R8-11-other the other commands of a terraform head's segment not read",
-     "    other = _other_names(info)\n    if other < count:\n        readings.append(",
-     "    other = count\n    if other < count:\n        readings.append(",
-     ("case_d6_r8_11_tf_other",)),
+     ("    other = _other_names(info)\n",
+      "        readings += _start_readings(segment[\"words\"], quoted)\n"),
+     ("    other = count\n", ""), ("case_d6_r8_11_tf_other",)),
     ("R8-3 a program prefix read only as spelled",
-     "        named = heads if self.ctx.spelled else _renamed_heads(heads, self.ctx.splat)\n",
+     "        named = heads if self.ctx.spelled else _renamed_heads(heads, self.ctx)\n",
      "        named = heads\n",
      ("case_d6_r8_3_path", "case_d6_r8_3_exe", "case_d6_r8_3_case", "case_d6_r8_3_tf",
       "case_d6_r8_3_name", "case_d6_r8_3_new_heads", "case_d6_r8_3_raw")),
@@ -6200,8 +6358,8 @@ MUTATIONS = (
      ("case_d6_r8_7_subexpr",)),
     ("R8-7-return a . after return or throw calls no command",
      ("    returned = len(out) > 1 and out[-2].lower() in _PS_RETURNS\n",
-      "    if powershell and heads[1:2] == [\".\"] and heads[0].lower() in _PS_RETURNS:\n"),
-     ("    returned = False\n", "    if False:\n"),
+      "    elif heads[1:2] == [\".\"]:\n"),
+     ("    returned = False\n", "    elif False:\n"),
      ("case_d6_r8_7_return", "case_d6_r8_7_return_hit")),
     ("R8-7-glued a . glued to a name that may expand inside a sub-expression not read",
      "    return False, _ps_inner_dotted(word)\n", "    return False, False\n",
@@ -6283,6 +6441,66 @@ MUTATIONS = (
     ("R6-pwsh-dashdash a pwsh --name not read as the -name the string-flag pattern takes",
      "    if name in _PS_SHELLS and _STRING_FLAG_RE.fullmatch(low):\n", "    if False:\n",
      ("case_d6_r6_pwsh_dashdash",)),
+    # Review 9 (fix round 7).
+    ("R9-B1 the commands a bash segment starts after its head not judged",
+     "        readings += _start_readings(segment[\"words\"], quoted)\n", "",
+     ("case_d7_r9_b1_hit", "case_d7_r9_b1_compound")),
+    ("R9-B1-linear each start judged over the rest of the segment (quadratic)",
+     "            for low, high in zip(starts, starts[1:] + [count])]\n",
+     "            for low, high in zip(starts, [count] * len(starts))]\n",
+     ("case_long_review_9_readings_are_linear",)),
+    ("R9-B2 return, throw or exit before a bareword not read as calling it",
+     "    elif len(heads) > 1 and _ps_bareword(heads[1], 1, ctx):\n"
+     "        out = [\"!\"] + list(heads[1:])\n", "",
+     ("case_d7_r9_b2_hit", "case_d7_r9_b2_cnt")),
+    ("R9-B2-values a word the raw pass saw start as a value read as a command's name",
+     "    return at is None or not (_quoted_in(ctx.values, at, at + 1)\n",
+     "    return at is None or not (False\n", ("case_d7_r9_b2_value",)),
+    ("R9-B2-start no first character read as a value's",
+     "_PS_VALUE_START = frozenset(", "_PS_VALUE_START = frozenset() and frozenset(",
+     ("case_d7_r9_b2_clear", "case_d7_r9_f2_clear")),
+    ("R9-F1 exit not read as return is",
+     "_PS_RETURNS = frozenset((\"return\", \"throw\", \"exit\"))\n",
+     "_PS_RETURNS = frozenset((\"return\", \"throw\"))\n", ("case_d7_r9_f1",)),
+    ("R9-F2 the pipelines PowerShell brackets open not judged",
+     "        readings += [_paren_reading(segment[\"words\"], quoted, low, high, name)\n"
+     "                     for low, high, name in segment[\"parens\"]]\n", "",
+     ("case_d7_r9_f2_cnt", "case_d7_r9_f2_hit", "case_d7_r9_f2_spaced",
+      "case_d7_r9_b2_glued")),
+    ("R9-F2-value a bracket's first word that is a value judged as a command",
+     "    if not _ps_bareword(words[low], 0, sub):\n",
+     "    if False:\n", ("case_d7_r9_f2_clear",)),
+    ("R9-F2-loose a bracket standing alone keeps the name it opens unread",
+     "    sub = sub._replace(loose=sub.loose[1:] if sub.loose[:1] == (0,) else sub.loose,\n",
+     "    sub = sub._replace(loose=sub.loose,\n", ("case_d7_r9_f2_spaced",)),
+    ("R9-F2-values a bracket standing alone makes the name it opens a value",
+     "                       values=sub.values[1:] if sub.values[:1] == (0,) else sub.values)\n",
+     "                       values=sub.values)\n", ("case_d7_r9_f2_spaced",)),
+    ("R9-F2-end a pipeline read on past the bracket that closes it",
+     "                if par_at >= 0 and low < par_depth:\n", "                if False:\n",
+     ("case_d7_r9_f2_end",)),
+    ("R9-F2-linear each pipeline judged over the rest of the segment (quadratic)",
+     ("        return _judge_words([name] + words[low + 1:high], 0,\n"
+      "                            _sub_context(ctx, low + 1, high, low))\n"),
+     ("        return _judge_words([name] + words[low + 1:], 0,\n"
+      "                            _sub_context(ctx, low + 1, len(words), low))\n"),
+     ("case_long_review_9_readings_are_linear",)),
+    ("R9-F3 the command after a terraform head's substitution not read",
+     "    other = min(other, _unseen_name_at(info, head))\n", "", ("case_d7_r9_f3",)),
+    ("R9-F4 a python bundle that ends in a value letter not read as taking the next word",
+     "                                 and letters[:1] == [len(body) - 1])\n",
+     "                                 and False)\n", ("case_d7_r9_f4",)),
+    ("R9-F4-any every python bundle that holds a value letter read as taking the next word",
+     "                                 and letters[:1] == [len(body) - 1])\n",
+     "                                 and bool(letters))\n", ("case_d7_r9_f4_clear",)),
+    ("R9-N1 the reading without a glued brace's mark not made",
+     "        readings += [_dot_reading(segment[\"words\"], quoted, low, high, True)\n"
+     "                     for low, high in segment[\"dots\"] if high in segment[\"braced\"]]\n",
+     "", ("case_d7_r9_n1",)),
+    ("R9-N1-over a glued brace's mark dropped from the only reading",
+     "                     for low, high in segment[\"dots\"]]\n",
+     "                     for low, high in segment[\"dots\"] if high not in segment[\"braced\"]]\n",
+     ("case_d7_r9_n1_over",)),
 )
 
 

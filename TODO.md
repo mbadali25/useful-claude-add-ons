@@ -19,7 +19,7 @@ be wrong can be closed on evidence.
 
 - **Split `plugin/crew/hooks/scripts/crew_oneway.py` (over `.pylintrc`'s 3400 lines).** R-34c's
   reviews 6 and 7 took it past 3400; it carries a module-level `# pylint: disable=too-many-lines`
-  (`crew_oneway.py:585` after review 8's fixes, review 7's N7-1),
+  (`crew_oneway.py:642` after review 9's fixes, review 7's N7-1),
   as `crew_guards.py` and `crew_autopilot.py` do. "Nothing in the plugin imports it" (the
   report-only rule) forbids other code importing `crew_oneway`, not `crew_oneway` importing a
   helper (it imports `crew_gitallow` and `crew_guards` already). The natural seam is the reading

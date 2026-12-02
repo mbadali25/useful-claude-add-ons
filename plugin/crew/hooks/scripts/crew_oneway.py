@@ -393,6 +393,58 @@ REVIEWED. Shell behaviour named here was measured (pwsh 7.7) unless marked.
   component is could-not-tell (`x=$(python "$DIR/x.py")`), though the same
   at top level is clear.
 
+Review 9 of R-34c (a reading of the fixes above; BLOCK) showed two shapes
+that read clear although the command runs (B1, B2) and seven narrower gaps.
+The owner chose "Fix all in round 7" (2026-12-01); the code for it HAS NOT
+BEEN REVIEWED. PowerShell behaviour named here was measured on pwsh 7.7 and
+Windows PowerShell 5.1.
+
+- B1: the raw pass cuts inside a substitution, so in `x=$(a; b) git branch
+  -D x` the segment `b) git branch -D x` starts with `b`. Each command a
+  bash segment starts after its head (`ctx.starts`: after a `)` its piece
+  did not open, a function's `()`, a `case` pattern) is now judged as a
+  command of its own, up to the next such start (`_start_readings`): it is a
+  hit as `x=$(a) git branch -D x` is, with `&&`, `||`, `|`, `&` too. The
+  fix agent's reading, not an owner choice: the same reading makes the
+  command after a function's `()` and after a `case` pattern's `)` a hit
+  (`f() { git branch -D x; }; f`, `case x in a) git ...`), which were
+  pinned blind spots.
+- B2 and F1: `return`, `throw` and `exit` (any case) before a word that is
+  no value run the command it names (`return git branch -D x`, `exit git
+  ...`, `return terraform state rm x`), and `exit .` calls the word after
+  the `.` as `return .` does. A value is a word that starts with `$`, a
+  quote, a bracket, a number, a sign or `.`, or a word the raw pass saw so
+  (`_ps_bareword`): `return $x`, `exit 1`, `throw "boom"`, `return { git
+  ... }` stay as they were.
+- F2: in PowerShell the pipeline a `(`, `$(` or `@(` opens is judged as a
+  command of its own (`_paren_reading`): `$job = $(Start-Job -ScriptBlock
+  $sb)` and `Write-Output $(pwsh -enc $B)` are could-not-tell, `Write-Output
+  $(terraform state rm x)`, `return (git branch -D x)` and `Write-Output(git
+  ...)` are hits. A bracket that opens one stands at a word's start, after
+  `$`, `@`, a cast, `=` or another bracket, or glued to a command's or a
+  keyword's name (`if(git ...`); a method's argument list opens none. A
+  first word that is a value is no command (`$($x.Name)`, `(1 + 2)`).
+- F3: a terraform head inside an assignment's command substitution
+  (`x=$(env terraform version) $CMD`, `x=$(sudo terraform ...)`) reads the
+  command after the substitution as any other head there does
+  (`_tf_doubted`, `_unseen_name_at`).
+- F4: a python bundle whose first `W`, `X` or `Q` ends it takes the next
+  word as that option's value (`python -bW ignore $S`).
+- N1: a `}` glued to the last word of a command a `.` calls closes its block
+  (`try {. git branch -D x}` is a hit); the reading with that word's misread
+  mark is kept beside it, so an own branch there stays could-not-tell.
+- N3: a word is first checked for `tfstate` and `git` with its quotes and
+  escapes taken out before its readings are made (`_state_path`,
+  `_may_be_git`), and two patterns skip words that cannot match: the
+  review's dot-heavy PowerShell rows take 50-70% of the time they took at
+  eb2487c73, still 1.5-1.9 times 9cb74cffc's (best of three, Windows).
+- Over-reports these bring: an own branch behind a glued `}` (N1); in the
+  plain pass a quoted string after `return` that is exactly a command's
+  name (`return 'git' branch -D x`, a parse error in PowerShell) is read as
+  that command (a hit). The bracket that opens a pipeline also takes the
+  value mark off its first word, so a block's bareword inside one (`(
+  {git ...} )`) is judged as a command; no row shows it moving a verdict.
+
 "Others" is read from the caller's context, `{cwd, own_branches,
 own_worktrees}`; the module probes nothing. A target not in `own_branches`
 is a hit wherever the command runs; an own name is clear only when the
@@ -502,7 +554,9 @@ clear unless something else in its segment sets the doubt described above
 or a word of it may expand where the rules above look):
 
 - a SPELLED command behind a wrapper or a prefix's own options: `xargs`,
-  `sudo -u`, `env -C`, `env -i`, `nohup`, `nice`, `timeout`, an earlier
+  `sudo -u`, `env -C`, `env -i`, `nohup`, `nice`, `timeout` (bare or
+  spelled with a path: `nice git branch -D x` reads clear as `/usr/bin/nice
+  git branch -D x` does; review 9, N2), an earlier
   `cd` or `export GIT_DIR=` / `export GIT_CONFIG*=` (R-34d); `gh`
   (R-34e);
 - inside a string another program runs, when the string is spelled:
@@ -513,27 +567,29 @@ or a word of it may expand where the rules above look):
   listed interpreter's script whose name may expand is read, as `.` and
   `source` read their file);
 - a spelled command inside a compound statement whose first word is not
-  a head prefix: a bash function body (`f() { git ...; }`), a `case`
-  branch, a PowerShell `try` or script block with no `.` before the
-  command (`ForEach-Object { git ... }`, `try { git ... }`; behind a `.`
-  the command is judged since review 8, and one that follows the block the
-  `.` stands in is not: `try { . x } catch { git ... }`);
+  a head prefix: a `case` pattern in brackets after `in` (`case x in (a)
+  git ...`; the command after a function's `()` or a `case` pattern's `)`
+  that starts a segment is judged since review 9), a PowerShell `try` or
+  script block with no `.` before the command (`ForEach-Object { git ...
+  }`, `try { git ... }`, `try { return git ... }`; behind a `.` the
+  command is judged since review 8, and one that follows the block the `.`
+  stands in is not: `try { . x } catch { git ... }`);
 - behind a name the text does not spell: a shell alias or function named
   like another command, a command whose name is `git.cmd` or `git.bat`;
 - behind a command name that may expand where no rule above looks (a
-  variable that STILL READS CLEAR after review 8): a program that runs its
+  variable that STILL READS CLEAR after review 9): a program that runs its
   arguments and is not in `WRAPPER_HEADS` (`unshare $CMD`, `systemd-run
-  $CMD`, a wrapper spelled with a path before a spelled delete
-  (`/usr/bin/nice git branch -D x`: crew reads no wrapper's options,
-  R-34d), and review 7's other unlisted wrappers: `nsenter`, `setpriv`,
+  $CMD`, and review 7's other unlisted wrappers: `nsenter`, `setpriv`,
   `gosu`, `su-exec`, `pkexec`, `sg`, `numactl`, `prlimit`, `firejail`,
   `bwrap`, `xvfb-run`, `dbus-run-session`, `faketime`, `rlwrap`, `script
   -c`, `uv run`, `poetry run`, `bundle exec`), a container tool other
   than `docker run|exec` (`podman run img $CMD`), a git form other than
   the three above (`git difftool -x $CMD`), an interpreter not listed
   (`node $SCRIPT`), a PowerShell cmdlet that runs its argument other
-  than those listed (`Register-ScheduledJob -ScriptBlock $sb`). Reviews 6
-  and 7 could not rule out more such shapes, and neither can this;
+  than those listed (`Register-ScheduledJob -ScriptBlock $sb`), an
+  interpreter's code given with `-e` (`perl -e "$x"`, `ruby -e`, `node
+  -e`), `busybox`, `docker-compose run`. Reviews 6 to 9 could not rule out
+  more such shapes, and neither can this;
 - through an alias or external subcommand the text does not define: a
   config-file alias (`git nuke x`), one reached by `HOME=`, `XDG_CONFIG_HOME=`,
   `PATH=` or `GIT_EXEC_PATH=` before git, a `git-<name>` program;
@@ -564,9 +620,10 @@ version of this sentence said it did). Review 7 took out the pins its
 decisions flag (`find -exec $CMD`, `ssh host $CMD`, `docker run img
 $CMD`, `Start-Job`, `python $SCRIPT`). Any other unclear quote, escape,
 alias set in the text, variable, splat, expansion or path that reads
-clear is a defect, not a blind spot; reviews 5 to 8 could not rule out
+clear is a defect, not a blind spot; reviews 5 to 9 could not rule out
 more of them, and neither can this. Review 8 took out the `try { . git
-... }` pin (a hit now).
+... }` pin (a hit now); review 9 took out the function-body and `case`
+pins (hits now) and pinned bare `nice git ...` beside the path-spelled one.
 
 Exit codes: 0 for every judgement (report-only) and for `shapes`, 2 for a
 usage error.
@@ -751,8 +808,13 @@ _SCRIPT_VALUE ={"python": ("-W", "-X", "-Q"),
 _SCRIPT_KIND = {"python": "python", "python3": "python", "py": "python", "pwsh": "pwsh",
                 "powershell": "pwsh", "pypy": "python", "pythonw": "python"}
 # Review 8, R8-7: the PowerShell statements that take a pipeline, so a `.` after one calls
-# the next word (`return . $tool x`, `throw . $tool x`: measured on pwsh 7.7).
-_PS_RETURNS = frozenset(("return", "throw"))
+# the next word (`return . $tool x`, `throw . $tool x`: measured on pwsh 7.7). Review 9,
+# F1: `exit` too (`exit . git branch -D x`: measured on pwsh 7.7 and 5.1).
+_PS_RETURNS = frozenset(("return", "throw", "exit"))
+# Review 9, B2: what a PowerShell word that is a value, not a command's name, starts with
+# after `return`, `throw` or `exit`, or after a sub-expression's `(` (`return $x`, `exit 1`,
+# `throw "boom"`, `return (git status)`, `return @(1)`, `return -1`, `return [int]3`).
+_PS_VALUE_START = frozenset("$@'\"([{-+,!.&<>#0123456789" + "–—―")
 # Review 7: find runs the command its `-exec` family names in the next word; these git
 # subcommands run a command any later word may name (`git bisect run $CMD`, `git rebase
 # --exec "$CMD"`, `git submodule foreach $CMD`), as do `docker run` and `docker exec`.
@@ -1130,6 +1192,44 @@ def _ps_depth(token, quote, depth, escape):
     return depth, low
 
 
+def _ps_opener(token, quote, depth, escape):
+    """(name, depth) of the innermost `(` in the PowerShell `token` that opens a pipeline
+    the token does not close (review 9, F2): a sub-expression `$(` or `@(`, or a bracket
+    at the token's start, after a cast, an operator or another bracket (`(git ...`,
+    `[void](git ...`, `$x=(git ...`), or glued to a command's or a keyword's name
+    (`Write-Output(git ...`, `if(git ...`; measured on pwsh 7.7 and 5.1). A method's
+    argument list is none (`$s.Replace(a, b)`, `[Math]::Max(1, 2)`). `name` is what stands
+    after it in the token, `""` when nothing does (the next word starts it); `depth` the
+    bracket depth inside it, read as `_ps_depth` reads it. None when there is none."""
+    stack, escaped, named = [], False, True
+    for at, char in enumerate(token):
+        # `glued`: every character before this one is a name's (one pass: linear).
+        glued = named and at > 0
+        named = named and char.isascii() and (char.isalnum() or char in "-_")
+        if escaped:
+            escaped = False
+        elif quote == "'":
+            quote = None if char == "'" else quote
+        elif char == escape:
+            escaped = True
+        elif quote:
+            quote = None if char == quote else quote
+        elif char in _QUOTES:
+            quote = char
+        elif char in "({":
+            depth += 1
+            if char == "(" and (not at or token[at - 1] in "$@]=(,!{" or glued):
+                stack.append((at + 1, depth))
+        elif char in ")}":
+            if stack and stack[-1][1] == depth:
+                stack.pop()
+            depth -= 1
+    if not stack:
+        return None
+    at, inside = stack[-1]
+    return token[at:].strip(_STRIP), inside
+
+
 def _lift(piece, escape="\\", carried=(None, None), unclear=False):
     """One raw segment: ({words, raws, targets, dangling, quoted, solid,
     loose, substs, hidden, hidden_quoted, hashed_at, inside, nested,
@@ -1148,7 +1248,8 @@ def _lift(piece, escape="\\", carried=(None, None), unclear=False):
     `hidden` (those before it stood in such a target); `doubted` whether
     the piece starts inside a quote it then closes; `bracketed` whether a
     PowerShell piece's first word starts with a bracket (after the call
-    operator `&` it is an expression, `_raw_segments`).
+    operator `&` it is an expression, `_raw_segments`). Review 9 adds, for
+    PowerShell, `braced`, `values` and `parens` (see where they are set).
 
     `inside` holds (first, last) word indexes of each run of words that
     stand inside an assignment's command substitution
@@ -1203,6 +1304,12 @@ def _lift(piece, escape="\\", carried=(None, None), unclear=False):
     # PowerShell `.` calls inside a block; `dot_at` where the one being read starts (-1:
     # none) and `dot_depth` the bracket depth it stands at (None until its token is read).
     dots, dot_at, dot_depth, ps_depth = [], -1, None, 0
+    # Review 9 (PowerShell): `braced` the end of each `.` command whose last word was marked
+    # misread only for the `}` that closes its block (N1: `try {. git branch -D x}`);
+    # `values` each word whose token starts as a value does (B2, `_PS_VALUE_START`);
+    # `parens` (first, end, glued name or None) of each pipeline a `(` opens (F2,
+    # `_ps_opener`), `par_at` where the one being read starts (-1: none).
+    braced, values, parens, par_at, par_depth, par_name = set(), [], [], -1, 0, None
     while index < len(tokens):
         token = tokens[index]
         if not token.startswith(_MARK):
@@ -1227,6 +1334,8 @@ def _lift(piece, escape="\\", carried=(None, None), unclear=False):
                     solid.append(len(out) - 1)
                 if _expanding(token, powershell, len(out) == 1):
                     loose.append(len(out) - 1)
+                if powershell and token[:1] in _PS_VALUE_START and values[-1:] != [len(out) - 1]:
+                    values.append(len(out) - 1)
                 # After the call operator a bracketed first word is an
                 # expression too (review 6, B-3; `_raw_segments` knows).
                 if powershell and len(out) == 1 and token.startswith("("):
@@ -1255,15 +1364,34 @@ def _lift(piece, escape="\\", carried=(None, None), unclear=False):
                 loose.append(len(out))
             elif powershell and "(" in token:
                 bracketed = True  # `& ( Get-Command git ) ...`
+            if powershell and _bare(token) and token[:1] in "({" and values[-1:] != [len(out)]:
+                values.append(len(out))  # `return { git ... }`: the next word is a block's
             if powershell:
                 # A block-start `.`'s command ends with the token that closes its block.
+                opener = _ps_opener(token, spans[1], ps_depth, escape)
                 ps_depth, low = _ps_depth(token, spans[1], ps_depth, escape)
                 if dot_at >= 0 and dot_depth is None:
                     dot_depth = ps_depth
                 elif dot_at >= 0 and low < dot_depth:
                     if len(out) > dot_at:
                         dots.append((dot_at, len(out)))
+                        if (token.endswith("}") and token.strip(_STRIP) and not any(spans)
+                                and quoted[-1:] == [len(out) - 1]
+                                and _faithful(token.rstrip("}"), escape)):
+                            braced.add(len(out))  # `x}`: the `}` closes the block (N1)
                     dot_at = -1
+                # Review 9, F2: a pipeline a `(` opens ends with the token that closes it, or
+                # where the next one opens (each word is read once: linear).
+                if par_at >= 0 and low < par_depth:
+                    if len(out) > par_at:
+                        parens.append((par_at, len(out), par_name))
+                    par_at = -1
+                if opener is not None and (not opener[0] or _ps_bareword(opener[0], None, None)):
+                    if len(out) > par_at >= 0:
+                        parens.append((par_at, len(out), par_name))
+                    par_depth = opener[1]
+                    par_at, par_name = ((len(out), None) if not opener[0]
+                                        else (len(out) - 1, opener[0]))
             if not powershell:
                 # Where the two quote readings disagree, any `)` may close
                 # what the piece did not open.
@@ -1343,6 +1471,8 @@ def _lift(piece, escape="\\", carried=(None, None), unclear=False):
         inside.append((sub_from, len(out) - 1))  # closed in a later piece, if at all
     if len(out) > dot_at >= 0:
         dots.append((dot_at, len(out)))
+    if len(out) > par_at >= 0:
+        parens.append((par_at, len(out), par_name))
     hashed_at = len(hidden)  # the hidden words before it stood in a target
     if hashed:
         # The text after a hidden `#` still opens and closes quotes, from the
@@ -1369,7 +1499,8 @@ def _lift(piece, escape="\\", carried=(None, None), unclear=False):
             "quoted": quoted, "solid": solid, "loose": loose, "substs": substs,
             "hidden": hidden, "hidden_quoted": hidden_quoted, "hashed_at": hashed_at,
             "inside": inside, "nested": nested, "starts": starts, "closes": closes,
-            "lifted": lifted, "dots": dots,
+            "lifted": lifted, "dots": dots, "braced": braced, "values": values,
+            "parens": parens,
             "doubted": holds_quote and any(carried), "bracketed": bracketed,
             "opened": substituted or (holds_quote and any(carried)),
             "cut": forced or (holds_quote and (hashed or any(spans))),
@@ -1743,7 +1874,7 @@ def _prefix_name(word):
     return name if name in _PROGRAM_PREFIXES else None
 
 
-def _renamed_heads(heads, powershell):
+def _renamed_heads(heads, ctx):
     """`heads` with each program prefix that a path, another case or `.exe` spells written
     as its name (review 8, R8-3: `/usr/bin/env` is `env`), or `heads` itself when it holds
     none. The head is then found past such a word, and the `--`, the `command -v` and the
@@ -1751,16 +1882,38 @@ def _renamed_heads(heads, powershell):
 
     Review 8, R8-7: in PowerShell a statement that starts `return .` or `throw .` calls the
     word after the `.` (measured on pwsh 7.7), so those two words are written as the
-    prefix `!` and the head is the word after them (`return . git branch -D x`). A
-    `return` with no `.` is left as the head: `return $x` returns a value."""
+    prefix `!` and the head is the word after them (`return . git branch -D x`).
+
+    Review 9, B2 and F1: `exit` is read so too, and a `return`, `throw` or `exit` (any
+    case) before a word that is no value runs the command that word names (`return git
+    branch -D x`, `exit git ...`: measured on pwsh 7.7 and 5.1), so it is written as `!`
+    and the head is that word. Before a value (`_ps_bareword`: `return $x`, `exit 1`,
+    `throw "boom"`, `return { git ... }`, `return (git status)`) it stays the head, an
+    unknown one; a pipeline inside brackets is `_paren_reading`'s (`throw(git ...)`)."""
     out = None
-    if powershell and heads[1:2] == ["."] and heads[0].lower() in _PS_RETURNS:
+    if not ctx.splat or not heads or heads[0].lower() not in _PS_RETURNS:
+        pass
+    elif heads[1:2] == ["."]:
         out = ["!", "!"] + list(heads[2:])
+    elif len(heads) > 1 and _ps_bareword(heads[1], 1, ctx):
+        out = ["!"] + list(heads[1:])
     for i, word in enumerate(heads):
         if word not in HEAD_PREFIXES and _prefix_name(word) is not None:
             out = list(heads) if out is None else out
             out[i] = _prefix_name(word)
     return heads if out is None else out
+
+
+def _ps_bareword(word, at, ctx):
+    """Whether the PowerShell word `word` names a command, not a value (review 9, B2 and F2):
+    it starts with none of `_PS_VALUE_START` (a variable, a quote, a bracket, a number, a
+    sign, `.`), and the raw pass did not see it start so (`ctx.values`: the stripped word
+    `git` of `"git branch -D x"` was a string) or read it as one whole quoted token
+    (`ctx.solid`). `at` is its index in the segment's words, None for a glued name."""
+    if not word or word[0] in _PS_VALUE_START:
+        return False
+    return at is None or not (_quoted_in(ctx.values, at, at + 1)
+                              or _quoted_in(ctx.solid, at, at + 1))
 
 
 def _prefix_word(words, i, dot=False):
@@ -1833,6 +1986,12 @@ def _tf_doubted(info, start, head, reading):
     if doubt or info.next_unsure[start] < count:
         readings += [info.doubted_git(start)]
     other = _other_names(info)
+    # Review 9, F3: a terraform head inside an assignment's command substitution (its word
+    # holds `$(env` or `$(sudo`: `x=$(env terraform version) $CMD`) is that substitution's,
+    # and the command after it is read as for any other head there (`_unseen_name_at`:
+    # the first word after the substitution that may expand, later assignments stepped
+    # over; `x=$(env terraform version) bash -c "$CMD"` too).
+    other = min(other, _unseen_name_at(info, head))
     if other < count:
         readings.append((COULD_NOT_TELL, "command-name-unseen", other))
     return _first_worst(readings)
@@ -1918,11 +2077,23 @@ def _state_base(text):
     return bool(_STATE_RE.search(re.split(r"[\\/]", base)[-1]))
 
 
+# Review 9, N3: the quote and escape characters `_readings` may take out of a word.
+_STATE_NOISE = str.maketrans("", "", "\"'\\`")
+
+
 def _state_path(text):
     """Whether `text` names a terraform state file: in any of its
     `_readings`, its basename, quotes, brackets and trailing slashes
     stripped, ends in `.tfstate` or `.tfstate.<anything>` (the backup, the
-    workspace directory), any case."""
+    workspace directory), any case.
+
+    Review 9, N3: a word that does not hold `tfstate` once every quote and escape
+    character is taken out and its case folded is none, and is answered without the
+    readings: each reading only takes such characters out, and every character `_STATE_RE`
+    matches to a letter of `tfstate` (any case) folds to that letter (checked over all of
+    Unicode when this was written)."""
+    if "tfstate" not in text.translate(_STATE_NOISE).casefold():
+        return False
     return any(_state_base(reading) for reading in _readings(text))
 
 
@@ -1986,7 +2157,7 @@ class _StateWords:  # pylint: disable=too-few-public-methods
                     heads[i] = _head_reading(words[i])
         # Review 8, R8-3: a program prefix is read by its name, unless this is the second
         # reading `_judge_words` makes of the same words (`ctx.spelled`).
-        named = heads if self.ctx.spelled else _renamed_heads(heads, self.ctx.splat)
+        named = heads if self.ctx.spelled else _renamed_heads(heads, self.ctx)
         self.renamed = named is not heads
         self.heads = heads = named
         self.prefix_end = _prefix_ends(heads, self.ctx.splat)
@@ -2011,7 +2182,9 @@ class _StateWords:  # pylint: disable=too-few-public-methods
         self.other_names = None
         raw, loose = self.ctx.raw, frozenset(self.ctx.loose)
         for i in range(count - 1, -1, -1):
-            name = heads[i].split("=", 1)[0] if _ASSIGN_RE.match(heads[i]) else ""
+            # (review 9, N3: a word with no `=` is no assignment, read without the pattern)
+            assign = "=" in heads[i] and _ASSIGN_RE.match(heads[i])
+            name = heads[i].split("=", 1)[0] if assign else ""
             self.repo_assign[i] = i if name in _REPO_VARS else self.repo_assign[i + 1]
             self.config_assign[i] = (i if name.startswith(_CONFIG_VARS)
                                      else self.config_assign[i + 1])
@@ -2037,7 +2210,8 @@ class _StateWords:  # pylint: disable=too-few-public-methods
             self.next_word[i] = i if kind == "word" else self.next_word[i + 1]
             self.next_plain[i] = i if plain else self.next_plain[i + 1]
             self.next_dashdash[i] = i if word == "--" else self.next_dashdash[i + 1]
-            self.next_inplace[i] = i if _INPLACE_RE.match(word) else self.next_inplace[i + 1]
+            inplace = not plain and _INPLACE_RE.match(word)  # every form starts with `-`
+            self.next_inplace[i] = i if inplace else self.next_inplace[i + 1]
             if plain and self.last_plain < 0:
                 self.last_plain = i
 
@@ -2204,12 +2378,14 @@ def _git_state(info, head):
 # that hold a program prefix read by its name: that reading takes every prefix as spelled.
 # `assigned` (review 8, R8-2) is set only for the reading of the command a PowerShell
 # assignment assigns from (`_ps_assigned_reading`), which is not read for another one.
+# `values` (review 9, B2) holds the index of each PowerShell word whose token, as the
+# command had it, starts as a value does (`_PS_VALUE_START`; `_ps_bareword`).
 _Context = collections.namedtuple(
     "_Context", ("cwd", "own_branches", "own_worktrees", "quoted", "owned", "raw", "opened",
                  "cut", "solid", "splat", "loose", "substs", "inside", "doubted", "lifted",
-                 "starts", "closes", "called", "spelled", "assigned"),
+                 "starts", "closes", "called", "spelled", "assigned", "values"),
     defaults=((), None, False, False, False, (), False, (), (), (), False, (), (), (), False,
-              False, False))
+              False, False, ()))
 NO_CONTEXT = _Context(None, None, None)
 # Review 5, F4: how many words that may be git's head are judged in doubt
 # from one place; past it the answer is could-not-tell.
@@ -2465,7 +2641,14 @@ def _may_be_git(word):
     """Whether `word`, in any of its `_readings`, may run git: the name
     alone, after a path, or glued to an assignment or a substitution
     (`x=$(git`, a backtick before it). Wider than the head's own reading
-    on purpose: it only picks the words judged in doubt (`doubted_git`)."""
+    on purpose: it only picks the words judged in doubt (`doubted_git`).
+
+    Review 9, N3: a word that does not hold `git` once every quote and escape character
+    is taken out and its case folded is none, answered without the readings (each reading
+    only takes such characters out, and every character whose `lower()` holds `g`, `i` or
+    `t` folds as it lowers: checked over all of Unicode when this was written)."""
+    if "git" not in word.translate(_STATE_NOISE).casefold():
+        return False
     return any(_MAYBE_GIT_RE.search(reading.lower()) for reading in _readings(word))
 
 
@@ -3424,6 +3607,13 @@ def _interpreter(name):
 def _script_flag(kind, word, flags):
     """Whether the option `word` of an interpreter of `kind` is one of
     `flags`: as spelled, or for pwsh any prefix of one, any case."""
+    if kind == "python":
+        # Review 9, F4: a bundle whose first value letter ends it takes the next word as
+        # that letter's value (`-bW ignore`); one with more after it holds its value.
+        body = word[1:]
+        letters = [at for at, char in enumerate(body) if char in "WXQ"]
+        return word in flags or (word[:1] == "-" and body.isascii() and body.isalpha()
+                                 and letters[:1] == [len(body) - 1])
     if kind != "pwsh":
         # Review 8, R8-5: a shell's bundle that ends in `o` takes a value (`-euo pipefail`).
         return word in flags or (kind == "bash" and _bundled(word, "o", "-+"))
@@ -3781,7 +3971,7 @@ def _hidden_reading(segment, ctx):
     hidden = ctx._replace(quoted=tuple(segment["hidden_quoted"]), opened=True,
                           cut=segment["open_end"], solid=(), loose=(), substs=(),
                           inside=(), doubted=False, lifted=(), starts=(), closes=(),
-                          called=False)
+                          called=False, values=())
     reading = _StateWords(segment["hidden"], hidden).doubted_git(0)
     headless = _head(segment["words"], 0, dot=ctx.splat) is None or segment["inside"]
     names = segment["hidden"][0 if headless else segment["hashed_at"]:]
@@ -3806,9 +3996,11 @@ def _nested_reading(segment):
     backtick before `$CMD`, `diff <($CMD) y`, `> "$($CMD)"`): the name
     crew cannot read is a command's there too, wherever the substitution
     stands. `$((` opens arithmetic, and a redirection into `$OUT` names a
-    file. Not read for PowerShell, where `$($x.Name)` is a value and a
-    backtick an escape; a call inside one needs `&`, which starts a
-    segment of its own.
+    file. Not read for PowerShell, where a backtick is an escape: there the
+    pipeline a `$(`, `@(` or `(` opens is judged as a command of its own
+    (`_paren_reading`; review 9, F2: a bareword runs there without `&`,
+    `$(Start-Job ...)`, as measured on pwsh 7.7 and 5.1; this docstring said
+    a call inside one needs `&` until review 9).
 
     Review 6, B-4, and "Flag all of them now": the name is looked for past
     the substitution's own prefixes (`_runs_unseen`: `echo $(env $G ...)`,
@@ -4031,10 +4223,11 @@ def _sub_context(ctx, low, high, shift, **more):
                         loose=_within(ctx.loose, low, high, shift),
                         substs=_within(ctx.substs, low, high, shift),
                         lifted=_within(ctx.lifted, low, high, shift),
+                        values=_within(ctx.values, low, high, shift),
                         inside=inside, starts=(), closes=(), called=False, **more)
 
 
-def _dot_reading(words, ctx, low, high):
+def _dot_reading(words, ctx, low, high, braced=False):
     """The reading of the command a PowerShell `.` calls inside a block or an expression
     (review 8, R8-7; the owner, 2026-12-01: `.` starts a command in every PowerShell
     block, so `try { . git branch -D x }` is a hit): its words, `words[low:high]` (from
@@ -4042,8 +4235,59 @@ def _dot_reading(words, ctx, low, high):
     such `.`; `_lift`), are judged as a command a leading `.` calls (R7-1), with the
     segment's marks for those words. It is one more reading of the segment: the first
     worst is kept, so it clears nothing. Each such command is read once and they do not
-    overlap, so many of them stay linear."""
+    overlap, so many of them stay linear.
+
+    Review 9, N1: `braced` is whether the command's last word was marked misread only for
+    the `}` glued to it, which closes the block (`try {. git branch -D x}`; a brace the
+    shell keeps is bash's, `_faithful`). This reading is made without that mark, beside
+    the one with it (`_raw_pass`): `x` is the branch's name, measured on pwsh 7.7."""
+    if braced:
+        sub = _sub_context(ctx, low, high, low - 1)
+        sub = sub._replace(quoted=tuple(at for at in sub.quoted if at != high - low))
+        return _judge_words(["."] + words[low:high], 0, sub)
     return _judge_words(["."] + words[low:high], 0, _sub_context(ctx, low, high, low - 1))
+
+
+def _paren_reading(words, ctx, low, high, name):
+    """The reading of the pipeline a PowerShell `(`, `$(` or `@(` opens (review 9, F2;
+    `_ps_opener`): `$job = $(Start-Job -ScriptBlock $sb)`, `Write-Output $(pwsh -enc $B)`
+    and `Write-Output (terraform state rm x)` run what they spell (measured on pwsh 7.7
+    and 5.1). Its words are `words[low:high]`, the first written as `name` when the name
+    was glued to the bracket (`$(Start-Job`), judged as a command of their own with the
+    segment's marks for them. A first word that is a value is no command (`$($x.Name)`,
+    `("a" + $b)`, `(1)`). One more reading of the segment: the first worst is kept, so
+    it clears nothing. The pipelines do not overlap (`_lift` ends one where the next
+    opens), so many of them stay linear."""
+    if name is not None:
+        return _judge_words([name] + words[low + 1:high], 0,
+                            _sub_context(ctx, low + 1, high, low))
+    if low >= high:
+        return _CLEAR
+    # The bracket standing alone before the first word marked it as an expression's and
+    # a value's (`_lift`'s `loose` and `values`): here it is the pipeline's command name.
+    sub = _sub_context(ctx, low, high, low)
+    sub = sub._replace(loose=sub.loose[1:] if sub.loose[:1] == (0,) else sub.loose,
+                       values=sub.values[1:] if sub.values[:1] == (0,) else sub.values)
+    if not _ps_bareword(words[low], 0, sub):
+        return _CLEAR
+    return _judge_words(words[low:high], 0, sub)
+
+
+def _start_readings(words, ctx):
+    """The reading of each command a bash segment may start after its head (review 9, B1;
+    `ctx.starts`: after a `)` the piece did not open, a function's `()`, a `case`
+    pattern): the raw pass cuts inside a substitution, so in `x=$(a; b) git branch -D x`
+    the segment `b) git branch -D x` holds `git branch -D x` as a command of its own,
+    which runs as `x=$(a) git branch -D x` does. Each is judged over its words, up to the
+    next such start, with the segment's marks for them: one more reading each, so it
+    clears nothing, and the commands do not overlap, so many of them stay linear. Not
+    read for PowerShell, whose starts are its `.` calls' (`_dot_reading`)."""
+    if ctx.splat:
+        return []
+    count = len(words)
+    starts = sorted({at for at in ctx.starts if at < count})
+    return [_judge_words(words[low:high], 0, _sub_context(ctx, low, high, low))
+            for low, high in zip(starts, starts[1:] + [count])]
 
 
 def _raw_pass(text, shell, ctx=NO_CONTEXT, keys=None):
@@ -4064,7 +4308,8 @@ def _raw_pass(text, shell, ctx=NO_CONTEXT, keys=None):
                               lifted=tuple(at for at, _text, spills in segment["lifted"]
                                            if spills),
                               starts=tuple(segment["starts"]),
-                              closes=tuple(segment["closes"]), called=segment["called"])
+                              closes=tuple(segment["closes"]), called=segment["called"],
+                              values=tuple(segment["values"]))
         readings = [_judge_words(segment["words"], 0, quoted)]
         if segment["hidden"]:
             readings.append(_hidden_reading(segment, quoted))
@@ -4075,8 +4320,13 @@ def _raw_pass(text, shell, ctx=NO_CONTEXT, keys=None):
         readings += [_write_reading(op, target, held) for op, target in segment["targets"]]
         if shell == "bash":
             readings.append(_nested_reading(segment))
+        readings += _start_readings(segment["words"], quoted)
         readings += [_dot_reading(segment["words"], quoted, low, high)
                      for low, high in segment["dots"]]
+        readings += [_dot_reading(segment["words"], quoted, low, high, True)
+                     for low, high in segment["dots"] if high in segment["braced"]]
+        readings += [_paren_reading(segment["words"], quoted, low, high, name)
+                     for low, high, name in segment["parens"]]
         verdict, rule, word = _name_last(readings)
         if segment["dangling"] and verdict != HIT:
             verdict, rule, word = COULD_NOT_TELL, "redirect-target-unseen", None
