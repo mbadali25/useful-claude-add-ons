@@ -10,7 +10,7 @@ Status values: `READY` (no open dependency), `blocked: <ids>`, `in progress`, `i
 2026-11-18. A ticket may start when every ticket in its Depends column has landed; phases are delivery
 groups, not barriers (plan section 6, "Order"). **H** marks a harness ticket: its PR lands alone.
 
-Ticket count: 102. Re-measure with `ls docs/tickets/pending | wc -l`.
+Ticket count: 103. Re-measure with `ls docs/tickets/pending | wc -l`.
 
 ## Ready now
 
@@ -93,6 +93,7 @@ repairs and the rest.
 | [R-32](docs/tickets/pending/R-32.md) | Protected policy: effective-policy comparison | M | Opus 5.5 |  | R-01 | blocked: R-01 |
 | [R-33](docs/tickets/pending/R-33.md) | Never lane: hook-skipping flags, redaction, secret tripwire | M | Opus 5.5 |  | R-01 | blocked: R-01 |
 | [R-34](docs/tickets/pending/R-34.md) | Human-only findings: terraform state edits, deleting another's branch | S | Sonnet 5.5 |  | R-01 | blocked: R-01 |
+| [R-34f](docs/tickets/pending/R-34f.md) | `crew_oneway.py` follow-ups from R-34c's reviews: here-document reader, function after `then`, PowerShell indexers, case-centred differential | M | Opus 5.5 |  | R-34c | blocked: R-34c |
 | [R-35](docs/tickets/pending/R-35.md) | `balanced` profile for dev and QA | M | Opus 5.5 |  | R-05, R-32, R-33 | blocked: R-05, R-32, R-33 |
 | [R-36](docs/tickets/pending/R-36.md) | Read-only database identity setup and check; becomes the database row of account verification (4.14) | S | Sonnet 5.5 |  | R-05, R-A1 | blocked: R-05, R-A1 |
 | [R-37](docs/tickets/pending/R-37.md) | Temporary grants, AWS | M | Opus 5.5 |  | R-30, R-32 | blocked: R-30, R-32 |

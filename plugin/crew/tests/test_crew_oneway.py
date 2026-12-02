@@ -4914,6 +4914,95 @@ for _group in sorted({row[0] for row in D8_ROWS}):
     globals()[f"case_d8_{_group}"] = _d8_case(_group)
 
 
+# Review 11 (fix round 9). Every text is DATA for the classifier; none is run. bash
+# behaviour named here was measured on bash 5.3 with a harmless function in git's place.
+D11 = "git branch -D feature-x"
+D9_ROWS = (
+    # Finding 1 (BLOCK, a regression of round 8): a `(` that opens no command (`${x:-(}`,
+    # `${x/(/y}`, `${a[(]}`, `${x#(}`) left a quiet mark that a `case` pattern's `)`
+    # popped, so the pattern's command was not judged. Each runs it (bash 5.3), except
+    # `${a[(]}`, an arithmetic error there (an over-report, a hit at c02b084a3 too).
+    ("r11_1_param", "bash", f"echo ${{x:-(}}; case z in *) {D11};; esac", "hit", BR, DEL),
+    ("r11_1_param", "bash", f"echo ${{x/(/y}}; case z in *) {D11};; esac", "hit", BR, DEL),
+    ("r11_1_param", "bash", f"echo ${{a[(]}}; case z in *) {D11};; esac", "hit", BR, DEL),
+    ("r11_1_param", "bash", "printf '%s' ${x#(}; case $y in a|b) git push origin :feature-x;; esac",
+     "hit", BR, DEL),
+    ("r11_1_param", "bash", f"export x=${{y:-(}}; case z in *) {D11};; esac", "hit", BR, DEL),
+    ("r11_1_param", "bash", f"test ${{x/(/}}; case z in *) {D11};; esac", "hit", BR, DEL),
+    ("r11_1_param", "bash", f"echo ${{x:-(}} && case z in *) {D11};; esac", "hit", BR, DEL),
+    ("r11_1_param", "bash", f"echo ${{x:-(}}; (a; b) && case z in *) {D11};; esac", "hit", BR,
+     DEL),
+    ("r11_1_param", "bash", f"echo ${{x:-(}}\ncase z in\n*) {D11};;\nesac", "hit", BR, DEL),
+    # the `case` word stands before the `${`, so only the first half of the fix reads them
+    ("r11_1_param", "bash", f"case z in a) echo ${{x:-(}};; *) {D11};; esac", "hit", BR, DEL),
+    ("r11_1_param", "bash", f"case z in a) printf %s ${{y#(}};; *) {D11};; esac", "hit", BR,
+     DEL),
+    # the `(` opens a command, so only the second half (the `case` word) reads them
+    ("r11_1_case", "bash", f"echo $(a; case z in *) {D11};; esac)", "hit", BR, DEL),
+    ("r11_1_case", "bash", f"echo $(a; case z in\n*) {D11};;\nesac)", "hit", BR, DEL),
+    ("r11_1_case", "bash", f"cat <<EOF\necho (see\nEOF\ncase z in *) {D11};; esac", "hit", BR,
+     DEL),
+    ("r11_1_case", "bash", f"echo $(x; echo $(a; case z in a) :;; b) {D11};; esac))", "hit",
+     BR, DEL),
+    # item 4 is unchanged where no `case` stands: the `${` opens no command
+    ("r11_1_clear", "bash", f"echo ${{x:-(}}; echo $(a; b) {D11}", "clear", None, None),
+    ("r11_1_clear", "bash", "echo ${x:-(}; case z in *) git status;; esac", "clear", None,
+     None),
+    # Finding 2 (FIX, a regression of round 8): a quote left open after a quiet start (or
+    # quote readings that disagree at its `)`) is could-not-tell, as at c02b084a3 (bash
+    # rejects both texts: an unexpected end of file).
+    ("r11_2_cnt", "bash", f"echo $(a; b) \"x' ) {D11}", "cnt", BR, "git-repo-unseen"),
+    ("r11_2_cnt", "bash", f"echo $(a; b) 'x\" ) {D11}", "cnt", BR, "git-repo-unseen"),
+    # Owner decision 2026-12-02, "Approve as item-4": these 13 read as item 4's texts do.
+    # Measured on bash 5.3 with a harmless function in git's place: none runs it (`local`
+    # inside a function too). `x=$(a; y=$(c; b) git push origin q)z :feature-x` runs `git
+    # push origin q`, which deletes nothing; `:feature-x` is a command of its own there.
+    ("r11_3_clear", "bash", f"declare -x y=$(a; b) {D11}", "clear", None, None),
+    ("r11_3_clear", "bash", f"local x=$(a; b) {D11}", "clear", None, None),
+    ("r11_3_clear", "bash", f"echo $(a\nb) {D11}", "clear", None, None),
+    ("r11_3_clear", "bash", f"x=$(a; b) echo $(c; d) {D11}", "clear", None, None),
+    ("r11_3_clear", "bash", f"echo $(a; x=$(b; c) d) {D11}", "clear", None, None),
+    ("r11_3_clear", "bash", f"echo $(a; (b; c)) {D11}", "clear", None, None),
+    ("r11_3_clear", "bash", f"echo $( (a; b) ) {D11}", "clear", None, None),
+    ("r11_3_clear", "bash", f"echo $(a #(\n b) {D11}", "clear", None, None),
+    ("r11_3_clear", "bash", f"echo $(echo \"it's\"; b c) {D11}", "clear", None, None),
+    ("r11_3_clear", "bash", f"echo $(a 'x;y'; b) {D11}", "clear", None, None),
+    ("r11_3_clear", "bash", "x=$(a; y=$(c; b) git push origin q)z :feature-x", "clear", None,
+     None),
+    ("r11_3_cnt", "bash", f"echo $(a; b \"x;y\") {D11}", "cnt", BR, "git-repo-unseen"),
+    ("r11_3_cnt", "bash", f"echo $(a; b) {D11} > $(c; d) e", "cnt", BR, "git-repo-unseen"),
+)
+
+
+@ON_BOTH
+@pytest.mark.parametrize("row", D9_ROWS, ids=[f"{n}-{row[0]}" for n, row in enumerate(D9_ROWS)])
+def test_review_11_row(paths, row):
+    _r5(crew_oneway, row, ctx_of("OWN", paths))
+
+
+def _d9_case(group):
+    def case(mod):
+        for row in D9_ROWS:
+            if row[0] == group:
+                _r5(mod, row, own())
+    case.__name__ = f"case_d9_{group}"
+    return case
+
+
+for _group in sorted({row[0] for row in D9_ROWS}):
+    globals()[f"case_d9_{_group}"] = _d9_case(_group)
+
+
+def case_d9_r11_2_disagree(mod):
+    """Review 11, finding 2: where the two quote readings disagree at a `)` (here after
+    `x\\"`), the start it forces is not quiet. Read on the segment: the texts that reach
+    this branch are could-not-tell through their other readings too, so no verdict shows
+    it (a fuzz of 40,000 texts found none)."""
+    segments = mod._raw_segments(f"echo $(a; x\\\" b) {D11} \\\"", "bash")  # pylint: disable=protected-access
+    assert [s["starts"] for s in segments] == [[], [2]], segments
+    assert [s["quiet"] for s in segments] == [[], []], segments
+
+
 def case_long_review_9_readings_are_linear(mod):
     """Review 9: the commands a bash segment starts after its head (B1) and the pipelines
     PowerShell brackets open (F2) are each judged once, over their own words only."""
@@ -6310,7 +6399,7 @@ MUTATIONS = (
      "                below, tail = True, text[at + 1:]\n",
      "            below, tail = True, text[at + 1:]\n", ("case_d4_c_balanced",)),
     ("R6-C-disagree a ) the two quote readings disagree about trusted",
-     '                if spans[0] != spans[1] and ")" in token:\n'
+     '                if disagree:\n'
      '                    below, tail = True, ""\n', "",
      ("case_d4_c_closed_disagree",)),
     ("R6-C-ps a ) read as a command's start in PowerShell too",
@@ -6717,6 +6806,19 @@ MUTATIONS = (
     ("R10-4-reset a start does not begin a new command's first word",
      "                    lead = None  # a new command starts\n", "                    pass\n",
      ("case_d8_r10_4_runs",)),
+    # Review 11 (fix round 9).
+    ("R11-1-param a ( that opens no command pushed with its command's mark",
+     "            opens.append(mark if at == 0 or text[at - 1] in _OPENS_AFTER else None)\n",
+     "            opens.append(mark)\n", ("case_d9_r11_1_param",)),
+    ("R11-1-case a case word leaves the marks of the ( left open in place",
+     "                if opens and _CASE_WORD_RE.search(token):\n",
+     "                if False:\n", ("case_d9_r11_1_case",)),
+    ("R11-2-open a start quiet with a quote left open where the piece ends",
+     '            "parens": parens, "quiet": [] if any(spans) else quiet,\n',
+     '            "parens": parens, "quiet": quiet,\n', ("case_d9_r11_2_cnt",)),
+    ("R11-2-disagree a start quiet where the quote readings disagree at its )",
+     "                    if closed is False and not disagree:\n",
+     "                    if closed is False:\n", ("case_d9_r11_2_disagree",)),
 )
 
 

@@ -492,6 +492,31 @@ bash 5.3, PowerShell on pwsh 7.7 and Windows PowerShell 5.1.
   new PowerShell openers bring none seen in the rows (a `(` there runs what
   it holds, measured).
 
+Review 11 of R-34c (a reading of the fixes above; BLOCK) found two
+regressions of item 4, fixed in fix round 9 (code NOT REVIEWED; measured on
+bash 5.3 with a harmless function in git's place):
+
+- Finding 1: a `case` pattern's `)` popped a quiet mark pushed elsewhere, so
+  its command was not judged (`echo ${x:-(}; case z in *) git ...;; esac`,
+  `echo $(a; case z in *) git ...;; esac)`, a here-document's `echo (see`
+  before a `case`). Only a `(` that opens a command (after `$`, `<`, `>` or
+  at a word's start) carries its command's mark now; any other (`${x:-(}`,
+  `${x/(/y}`, `${a[(]}`, `${x#(}`) carries none. A `case` word drops every
+  mark left open, so no pattern's `)` is quiet.
+- Finding 2: a quiet start no longer hides a quote left open where its piece
+  ends, or quote readings that disagree at its `)` (`echo $(a; b) "x' ) git
+  ...` is could-not-tell again, as at c02b084a3).
+- The owner's decision of 2026-12-02 ("Approve as item-4"): thirteen texts of
+  item 4's shape read clear or could-not-tell, as item 4's do (`declare -x
+  y=$(a; b) git ...`, `local x=...`, `x=$(a; b) echo $(c; d) git ...`, `echo
+  $(a; (b; c)) git ...`, ...; bash runs no git in them, measured). One of
+  them, `x=$(a; y=$(c; b) git push origin q)z :feature-x`, runs `git push
+  origin q`, which deletes nothing.
+- Over-report kept: `echo ${a[(]}; case z in *) git ...;; esac` is a hit,
+  as at c02b084a3, though bash stops at the subscript's arithmetic error.
+  Older findings review 11 named (a here-document reader, a function defined
+  after `then`, PowerShell `$x[(git ...)]`) are follow-up ticket R-34f's.
+
 "Others" is read from the caller's context, `{cwd, own_branches,
 own_worktrees}`; the module probes nothing. A target not in `own_branches`
 is a hit wherever the command runs; an own name is clear only when the
@@ -1208,6 +1233,13 @@ def _runs_on(word):
     return _SPELLED_RE.fullmatch(word) is None or _head_name(word) not in _RUNS_NONE
 
 
+# Review 11, finding 1: the characters after which a bash `(` opens a command (`$(`,
+# `<(`, `>(`; a space: the operator targets `_lift` joins); and a `case` word, which
+# starts patterns whose `)` closes nothing a substitution opened (`$(case`, `case`).
+_OPENS_AFTER = frozenset("$<> \t")
+_CASE_WORD_RE = re.compile(r"(?:^|\()case$")
+
+
 def _opened_marks(text, quote, depth, opens, escape, mark):
     """The mark of the last `(` that a `)` in `text` closes and the piece did not open
     (review 10, item 1; None when there is none, or none was seen open): `opens` holds
@@ -1215,9 +1247,14 @@ def _opened_marks(text, quote, depth, opens, escape, mark):
     pass's pieces (`_raw_segments`), and is updated in place; `depth` is how many of the
     last ones the piece opened, `quote` the quote open before `text`, read as `_closes`
     reads them. Each `(` in `text` is pushed with `mark`: whether the command it stands
-    in may run the command the words after its substitution name (`_lift`). One pass."""
+    in may run the command the words after its substitution name (`_lift`). One pass.
+
+    Review 11, finding 1: only a `(` that opens a command is pushed with `mark`, one
+    after `$`, `<` or `>` or at a word's start (`$(`, `<(`, `>(`, `(a; b)`); any other
+    `(` (`${x:-(}`, `${x/(/y}`, `${a[(]}`) is pushed as None, so the `)` that pops it
+    (a `case` pattern's, `*)`) is never read as closing a quiet substitution."""
     closed, escaped = None, False
-    for char in text:
+    for at, char in enumerate(text):
         if escaped:
             escaped = False
         elif quote == "'":
@@ -1230,7 +1267,7 @@ def _opened_marks(text, quote, depth, opens, escape, mark):
             quote = char
         elif char == "(":
             depth += 1
-            opens.append(mark)
+            opens.append(mark if at == 0 or text[at - 1] in _OPENS_AFTER else None)
         elif char == ")":
             if depth:
                 depth -= 1
@@ -1541,10 +1578,17 @@ def _lift(piece, escape="\\", carried=(None, None), unclear=False, opens=None):
                 mark = lead if lead is not None else (
                     _PREFIX_ASSIGN_RE.match(token) is not None or _runs_on(token))
                 closed = _opened_marks(token, spans[1], depth, opens, escape, mark)
+                if opens and _CASE_WORD_RE.search(token):
+                    # Review 11, finding 1: a `case` pattern's `)` closes no
+                    # substitution, so no `(` left open is read as quiet any more
+                    # (`echo $(a; case z in *) git ...;; esac)`).
+                    opens[:] = [None] * len(opens)
                 # Where the two quote readings disagree, any `)` may close
-                # what the piece did not open.
+                # what the piece did not open, and none is read as quiet
+                # (review 11, finding 2: `echo $(a; b) "x' ) git ...`).
                 depth, below, tail = _closes(token, spans[1], depth, escape)
-                if spans[0] != spans[1] and ")" in token:
+                disagree = spans[0] != spans[1] and ")" in token
+                if disagree:
                     below, tail = True, ""
                 begun = len(starts)
                 if below and tail.strip(_STRIP):
@@ -1558,7 +1602,7 @@ def _lift(piece, escape="\\", carried=(None, None), unclear=False, opens=None):
                     # Review 10, item 4: not read as a command of its own where the
                     # substitution's command runs none of its later words (`echo $(a;
                     # b) git ...`); a `)` nothing seen opened still starts one.
-                    if closed is False:
+                    if closed is False and not disagree:
                         quiet.append(len(out))
                 elif token.endswith(")"):
                     closes.append(len(out))
@@ -1670,7 +1714,9 @@ def _lift(piece, escape="\\", carried=(None, None), unclear=False, opens=None):
             "hidden": hidden, "hidden_quoted": hidden_quoted, "hashed_at": hashed_at,
             "inside": inside, "nested": nested, "starts": starts, "closes": closes,
             "lifted": lifted, "dots": dots, "braced": braced, "values": values,
-            "parens": parens, "quiet": quiet,
+            # Review 11, finding 2: with a quote left open where the piece ends the
+            # words after a start may be misread, so no start is quiet.
+            "parens": parens, "quiet": [] if any(spans) else quiet,
             "doubted": holds_quote and any(carried), "bracketed": bracketed,
             "opened": substituted or (holds_quote and any(carried)),
             "cut": forced or (holds_quote and (hashed or any(spans))),
@@ -4461,7 +4507,9 @@ def _start_readings(words, ctx, quiet=()):
     starts one (a `case` pattern, or a here-document's `fix: a) git ...`, an over-report
     kept: item 5). Each quiet start is still a start for `_other_names`, so a name that
     may expand there stays could-not-tell. A start recorded twice is read unless both
-    are quiet."""
+    are quiet. Review 11: no start is quiet after a `(` that opens no command
+    (`${x:-(}`), a `case` word, a quote left open where the piece ends, or quote
+    readings that disagree at its `)` (`_opened_marks`, `_lift`)."""
     if ctx.splat:
         return []
     count = len(words)
