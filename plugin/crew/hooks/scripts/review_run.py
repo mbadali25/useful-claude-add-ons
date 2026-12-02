@@ -148,6 +148,31 @@ timeout (a retry could double a --timeout wait), a gate, receipt or bundle that
 changed, and the second tool failure. The exit code is the last round's. The
 claude provider records a round in two calls, so it never retries here.
 
+A FRESH BUNDLE (TSS-4123). Last before `reserve`, once every question
+below has answered in its order, `bundle_staleness` asks whether the bundle
+in `--scratch` is the tree as it is now: HEAD must be the manifest's `head`,
+and the bundle rebuilt from the tree must hash to the manifest's
+`bundle_sha256`, or differ only in crew's own incident record and skip log
+(`_OWN_WRITES`). Either differing (a scratch folder reused from an earlier
+`--prepare` after a commit or an edit), or a manifest that cannot be read, is
+exit 2 with `review-run: stale bundle:` and no round spent: run `--prepare`
+again. The live HEAD and bundle are recorded on the ledger row as
+`reserved_head` and `reserved_bundle`, asked again under the ledger lock (a
+tree that moved while the run waited for the lock is refused there, nothing
+written), and `finish` asks again after the reviewer exits, for every
+provider: a tree that moved during the round makes it INCOMPLETE, class
+`tree`. `--prepare`
+given a `--scratch` that already holds a bundle (`manifest.json`) or a
+reviewer answer (`out.txt`) refuses with exit 2 rather than overwrite it in
+place; without `--scratch` it always claims a fresh folder. An explicit
+`--scratch` is claimed atomically (manifest.json created O_EXCL) and refused
+when it lies inside the checkout, neither ignored nor under a path
+review_patch excludes. Own writes are excused only under their exact plain
+`diff --git a/P b/P` header; a renamed or quoted section never is. `finish`
+also refuses (INCOMPLETE, `tree`) a manifest whose head or bundle is not the
+`reserved_head` / `reserved_bundle` of the round being recorded, so a claude
+completion naming another folder cannot record a verdict for it.
+
 THE FAMILY GUARD (L-0712) comes first, before any probe or question below.
 `--authors "<families>"` (`/crew:review` passes `$AUTHORS`) names the author
 families. A reviewer whose family (`crew_state.family(provider, model)`) is
@@ -1259,6 +1284,28 @@ def _ledger_budget(ledger):
     return budget if isinstance(budget, int) and not isinstance(budget, bool) else "?"
 
 
+def _reservation_mismatch(args, number, manifest):
+    """None, or why the bundle being recorded is not the one round `number`
+    was reserved on (TSS-4123, Codex round 1 of #824): the claude provider
+    reserves and finishes in two calls, and the finishing call could name a
+    scratch folder prepared for another tree. A row without the reserved
+    fields (recorded before they existed), or a ledger that cannot be read,
+    leaves this to `record`'s own checks."""
+    data, state = review_ledger.load(review_ledger.ledger_path(args.root, args.ticket))
+    if state != "ok" or not isinstance(data, dict):
+        return None
+    rows = [r for r in data.get("rounds") or []
+            if isinstance(r, dict) and r.get("round") == number]
+    if not rows or ("reserved_head" not in rows[0] and "reserved_bundle" not in rows[0]):
+        return None
+    row = rows[0]
+    for read, reserved in (("head", "reserved_head"), ("bundle_sha256", "reserved_bundle")):
+        if manifest.get(read) != row.get(reserved):
+            return (f"round {number} was reserved on {read} {str(row.get(reserved))[:12]}, "
+                    f"but the bundle in {args.scratch} has {str(manifest.get(read))[:12]}")
+    return None
+
+
 def finish(args, number, output, exit_code, timed_out, extra_reasons=(), tree_reasons=()):  # pylint: disable=too-many-arguments,too-many-positional-arguments
     """Verdict -> ledger -> review.json. Returns the process exit code.
     `extra_reasons` are the stream's (the answer never arrived intact: a tool
@@ -1273,6 +1320,15 @@ def finish(args, number, output, exit_code, timed_out, extra_reasons=(), tree_re
     if os.path.exists(os.path.join(args.scratch, review_prompt.WEBTEST_FINDINGS_FILE)):
         parts.append(os.path.join(args.scratch, review_prompt.WEBTEST_FINDINGS_FILE))
     rows, webtest_record, webtest_reasons = webtest_check(args.root, args.ticket, manifest)
+    if not manifest_reasons:
+        # TSS-4123: the tree the round read must still be the tree after it.
+        moved = _after_round(args, manifest)
+        if moved:
+            tree_reasons = list(tree_reasons) + [
+                f"the tree is not the reviewed bundle after the round: {moved}"]
+        swapped = _reservation_mismatch(args, number, manifest)
+        if swapped:
+            tree_reasons = list(tree_reasons) + [swapped]
     stream_reasons = list(extra_reasons)
     extra_reasons = list(extra_reasons) + list(tree_reasons) + bundle_problems(manifest)
     extra_reasons += manifest_reasons
@@ -1915,11 +1971,29 @@ def run(args):
 
     if before is not None:
         before = _after_the_gates(args, before)
+    # TSS-4123: the last question before `reserve`, after every gate has
+    # answered in its documented order: is the bundle in --scratch the tree?
+    # An ungated run is one `reserve` refuses (a spent budget, or GATE_CHANGED
+    # writing nothing), so it is not asked: the ledger answers it as before.
+    stale, args.live = bundle_staleness(args) if gated else (None, None)
+    if stale:
+        _err(f"review-run: stale bundle: {stale}; run review_run.py --prepare again (without "
+             "--scratch, so a fresh folder is claimed); nothing launched, no round spent\n")
+        return EXIT_USAGE
     # The skip is carried into the locked read (L-0518 F2): a ledger that is
     # no longer spent there refuses rather than reserving an ungated round.
+    # The freshness question is asked again under the ledger lock (Codex
+    # round 4 of #824): a tree that moved while this run waited for the lock
+    # is refused there, with nothing written.
     ok, number, message = review_ledger.reserve(args.root, args.ticket, args.provider,
                                                 args.model, gated=gated,
-                                                same_family=args.same_family_label)
+                                                same_family=args.same_family_label,
+                                                fresh=_locked_freshness(args) if gated else None,
+                                                **_live_fields(args))
+    if not ok and message.startswith(review_ledger.STALE_BUNDLE):
+        _err(f"review-run: {message}; run review_run.py --prepare again (without --scratch, so "
+             "a fresh folder is claimed); nothing launched, no round spent\n")
+        return EXIT_USAGE
     _err(f"review-run: {message}\n")
     if not ok:
         return EXIT_USAGE if message == review_ledger.GATE_CHANGED else EXIT_REFUSED
@@ -1949,7 +2023,8 @@ def run(args):
         # followed by a gated reservation.
         ok, retry_number, message = review_ledger.reserve(
             args.root, args.ticket, args.provider, args.model,
-            same_family=args.same_family_label,
+            same_family=args.same_family_label, fresh=_locked_freshness(args),
+            **_live_fields(args),
             gated=not getattr(args, "budget_spent", False))
         _err(f"review-run: {message}\n")
         if not ok:
@@ -2050,7 +2125,127 @@ def _retry_blocked(args, gated=True):
     if fresh != manifest.get("bundle_sha256"):
         return (f"the tree changed: it now builds bundle {str(fresh)[:12]}, not the "
                 f"{str(manifest.get('bundle_sha256'))[:12]} the failed round read")
+    head = crew_common.git_out(args.root, "rev-parse", "HEAD")
+    if head != manifest.get("head"):
+        return (f"HEAD moved: it is {str(head)[:12]}, not the {str(manifest.get('head'))[:12]} "
+                "the failed round read")
+    args.live = {"head": head, "bundle_sha256": fresh}
     return None
+
+
+def _after_round(args, manifest):
+    """None, or why the tree after a finished round is not the bundle it read
+    (TSS-4123). Asked the same way for every provider, Kimi included (Codex
+    rounds 3 and 4 of #824): Kimi's fingerprint watch sets graph.out aside,
+    but a graph output the bundle carries (a custom graph.out outside
+    review_patch.EXCLUDED) is reviewed code, so a rewrite of it during the
+    round is a stale read. A path the bundle excludes never moves its hash."""
+    return bundle_staleness(args, manifest)[0]
+
+
+def bundle_staleness(args, manifest=None):
+    """(reason, live) for the bundle `args.manifest` describes, against the
+    tree as it is now (TSS-4123). `reason` is None when HEAD is the
+    manifest's `head` and the bundle rebuilt from the tree hashes to its
+    `bundle_sha256`; otherwise it says which differs, or what could not be
+    read. `live` is {"head", "bundle_sha256"} as found now (None where
+    unknown), what the ledger row records at reservation."""
+    live = {"head": None, "bundle_sha256": None}
+    if manifest is None:
+        try:
+            manifest = json.loads(_read(args.manifest, _trusted(args.manifest, args.scratch)))
+        except (OSError, ValueError) as exc:
+            return f"the manifest {args.manifest} could not be read ({exc})", live
+    if not isinstance(manifest, dict) or not isinstance(manifest.get("head"), str) \
+            or not isinstance(manifest.get("bundle_sha256"), str):
+        return (f"the manifest {args.manifest} names no head and bundle_sha256: could not "
+                "tell which tree it was cut from"), live
+    try:
+        fresh, fresh_patch = review_patch.compute(args.root, manifest.get("base") or "")[:2]
+        # HEAD and hash from the SAME rebuild (Codex round 2 of #824), then
+        # HEAD once more: a commit landing during the rebuild is stale.
+        live["head"], live["bundle_sha256"] = fresh.get("head"), fresh.get("bundle_sha256")
+    except (RuntimeError, OSError, KeyError, TypeError, AttributeError) as exc:
+        return f"could not rebuild the bundle from the tree to compare ({exc})", live
+    after = crew_common.git_out(args.root, "rev-parse", "HEAD")
+    if after != live["head"]:
+        return (f"HEAD moved from {str(live['head'])[:12]} to {str(after)[:12]} while the bundle "
+                "was rebuilt to compare"), live
+    if live["head"] != manifest["head"]:
+        return (f"HEAD is {str(live['head'])[:12]}, but the bundle in {args.scratch} was cut "
+                f"at {manifest['head'][:12]}"), live
+    if live["bundle_sha256"] != manifest["bundle_sha256"]:
+        moved = _moved_paths(manifest, fresh_patch)
+        if moved is None or not moved <= _OWN_HEADERS:
+            return (f"the tree now builds bundle {str(live['bundle_sha256'])[:12]}, not the "
+                    f"{manifest['bundle_sha256'][:12]} in {args.scratch}"
+                    + (f" ({', '.join(_shown(h) for h in sorted(moved)[:3])} changed)"
+                       if moved else "")), live
+        # Only crew's own writes moved: the reviewed code is the bundle's.
+        live["bundle_sha256"] = manifest["bundle_sha256"]
+    return None, live
+
+
+# What crew itself writes into the tree between `--prepare` and the round:
+# the incident record and the skip log the gates append to (L-0527's
+# `_after_the_gates`). Not reviewed code, so a change there is not stale.
+_OWN_WRITES = frozenset({crew_incident.SKIP_LOG_PATH, crew_incident.STATE_PATH})
+# A section is excused only under its exact plain header (both sides the same
+# own-write path): a rename into or out of one, or a quoted header (git quotes
+# a non-ASCII path), is never excused (Codex round 1 of #824, P1).
+_OWN_HEADERS = frozenset(f"diff --git a/{p} b/{p}".encode("utf-8") for p in _OWN_WRITES)
+_FILE_HEADER = re.compile(rb"^diff --git .*$", re.MULTILINE)
+
+
+def _shown(header):
+    """A section key as the refusal names it."""
+    return header.decode("utf-8", "replace")[len("diff --git "):]
+
+
+def _sections(patch):
+    """{header line: bytes} for the `diff --git` file sections of `patch`,
+    keyed by the WHOLE header line (quoted, renamed or not), so no section
+    is ever dropped from the comparison. Bytes before the first header are
+    keyed b"" so they are compared too; a header seen twice keeps both
+    sections, joined in order."""
+    marks = list(_FILE_HEADER.finditer(patch))
+    out = {}
+    if not marks or marks[0].start() > 0:
+        out[b""] = patch[:marks[0].start() if marks else len(patch)]
+    for i, mark in enumerate(marks):
+        end = marks[i + 1].start() if i + 1 < len(marks) else len(patch)
+        out[mark.group(0)] = out.get(mark.group(0), b"") + patch[mark.start():end]
+    return out
+
+
+def _moved_paths(manifest, fresh_patch):
+    """The header lines whose file sections differ between the bundle the
+    manifest describes and `fresh_patch`, or None when the saved parts cannot
+    be read."""
+    try:
+        saved = b"".join(review_checks.read_regular(row["path"], _part_base(row["path"]))
+                         for row in manifest.get("parts") or [])
+    except (OSError, KeyError, TypeError, ValueError):
+        return None
+    old, new = _sections(saved), _sections(fresh_patch or b"")
+    return {key for key in set(old) | set(new) if old.get(key) != new.get(key)}
+
+
+def _locked_freshness(args):
+    """The freshness question for `review_ledger.reserve` to ask under its
+    lock; what it finds becomes `args.live`, the reservation's view."""
+    def ask():
+        reason, live = bundle_staleness(args)
+        if not reason:
+            args.live = live
+        return reason, live
+    return ask
+
+
+def _live_fields(args):
+    """The reservation's view of the tree, for `review_ledger.reserve`."""
+    live = getattr(args, "live", None) or {}
+    return {"reserved_head": live.get("head"), "reserved_bundle": live.get("bundle_sha256")}
 
 
 def _carry_record(args, previous, number):
@@ -2598,6 +2793,46 @@ def resolve_run(args):
     return EXIT_CLEAN
 
 
+def _scratch_in_bundle(root, scratch):
+    """None when files written into `scratch` stay out of the review bundle
+    (outside the checkout, under a path review_patch excludes, or ignored),
+    else why they would not (Codex round 1 of #824)."""
+    real_root = os.path.realpath(root)
+    real = os.path.realpath(scratch)
+    try:
+        rel = os.path.relpath(real, real_root)
+    except ValueError:  # another drive on Windows: outside the checkout
+        return None
+    if rel == os.pardir or rel.startswith(os.pardir + os.sep) or os.path.isabs(rel):
+        return None
+    rel = rel.replace(os.sep, "/")
+    if rel == ".":
+        return "is the checkout root"
+    if any(rel == e.rstrip("/") or rel.startswith(e.rstrip("/") + "/")
+           for e in review_patch.EXCLUDED):
+        return None
+    try:
+        # Git is asked about the folder itself and about a file --prepare
+        # writes there, never a synthetic child: a rule such as `dir/.*`
+        # matches a dot-named probe but not manifest.json (Codex rounds 2
+        # and 3 of #824). Both must be ignored.
+        asked = [f"{rel}/", f"{rel}/manifest.json"]
+        if not review_patch.ignored(real_root, asked) >= set(asked):
+            return "is inside the checkout and not ignored"
+    except RuntimeError as exc:
+        return f"is inside the checkout and git could not say it is ignored ({exc})"
+    # `check-ignore --no-index` answers for tracked files too: an ignored
+    # folder that holds a tracked file would have it overwritten by
+    # --prepare, a tracked change that stales the bundle at once (Codex
+    # round 4 of #824). Could not tell is refused.
+    tracked = crew_common.git_out(real_root, "ls-files", "-z", "--", f"{rel}/")
+    if tracked is None:
+        return "is inside the checkout and git could not list what it tracks there"
+    if tracked:
+        return "is ignored but holds tracked files, which --prepare would overwrite"
+    return None
+
+
 def prepare(args):  # pylint: disable=too-many-return-statements,too-many-branches,too-many-statements
     """`--prepare`: everything /crew:review did before a reviewer runs, in
     the order the snippets did it. Reserves no round and launches no reviewer
@@ -2619,12 +2854,45 @@ def prepare(args):  # pylint: disable=too-many-return-statements,too-many-branch
     ledger = review_ledger.status(root, ticket)
     if ledger.get("state") == review_ledger.UNKNOWN:
         return _unknown(f"the review ledger of {ticket} ({ledger.get('path')} will not parse)")
+    used = [name for name in ("manifest.json", "out.txt")
+            if args.scratch_arg and os.path.lexists(os.path.join(args.scratch_arg, name))]
+    if used:
+        # TSS-4123: rebuilding in place leaves the earlier round's `next:`
+        # commands pointing at a folder whose bundle silently changed.
+        args.scratch_refused = True
+        _err(f"review-run: --scratch {args.scratch_arg} already holds {', '.join(used)} from "
+             "an earlier prepare or round; omit --scratch so a fresh folder is claimed\n")
+        return EXIT_USAGE
+    if args.scratch_arg:
+        inside = _scratch_in_bundle(root, args.scratch_arg)
+        if inside:
+            args.scratch_refused = True
+            _err(f"review-run: --scratch {args.scratch_arg} {inside}; the files --prepare "
+                 "writes there would enter the bundle and make it stale at once. Omit "
+                 "--scratch, or name a folder outside the checkout or under .work/\n")
+            return EXIT_USAGE
     try:
         scratch = args.scratch_arg or claim_scratch(root_arg, root)
         args.scratch = os.path.abspath(scratch)
         os.makedirs(args.scratch, exist_ok=True)
     except OSError as exc:
         return _unknown(f"the scratch directory ({exc.__class__.__name__}: {exc})")
+    if args.scratch_arg:
+        # Claimed atomically (Codex round 1 of #824): of two overlapping
+        # prepares of one folder, the second finds manifest.json and stops.
+        try:
+            # Mode "x" is O_CREAT|O_EXCL, which also refuses an existing
+            # symlink; a write-only create, so not a read class B must route
+            # through read_regular.
+            with open(os.path.join(args.scratch, "manifest.json"), "xb"):
+                pass
+        except FileExistsError:
+            args.scratch_refused = True
+            _err(f"review-run: --scratch {args.scratch_arg} was claimed by another prepare; "
+                 "omit --scratch so a fresh folder is claimed\n")
+            return EXIT_USAGE
+        except OSError as exc:
+            return _unknown(f"the scratch directory ({exc.__class__.__name__}: {exc})")
     _out(f"TICKET={ticket}")
     _out(f"SCRATCH={scratch}")
 
@@ -2796,6 +3064,9 @@ def next_action(mode, code, args):
     if mode == "usage":
         return "fix the arguments (usage above) and run again"
     if mode == "prepare":
+        if code == EXIT_USAGE and getattr(args, "scratch_refused", False):
+            return ("the --scratch folder was refused (line above): run review_run.py --prepare "
+                    "again without --scratch, so a fresh folder is claimed, and use its SCRATCH")
         if code == EXIT_CLEAN:
             return "nothing to review: report what the review-patch line above says and stop"
         return PREPARE_NEXT.get(code) or (NEXT_CODES[EXIT_UNKNOWN] if code == EXIT_UNKNOWN else

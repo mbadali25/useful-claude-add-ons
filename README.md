@@ -239,9 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 1.3.208**: The scope guard's verify-trust rule no longer refuses PowerShell format loops or files named after the trust script. `crew` 1.3.208 stops the scope guard from refusing harmless commands as a verify-trust attempt: a PowerShell loop that formats Jira rows into a note, and a listing or copy of `verify-trust-explained.html` beside a variable or wildcard.
-- **crew 1.3.206**: Promote-gate no longer refuses variable lines that cannot send a dispatch. `crew` 1.3.206 stops the promote gate refusing ordinary command lines that hold a variable or a substitution as "could not tell whether this deploys", while disguised dispatches stay refused.
-- **crew 1.3.200**: `CONFIG.md` becomes a generated key index (R-C4). `crew` 1.3.200 turns `plugin/crew/CONFIG.md` into a short generated index with one line per key, so it stays well under its 600-line cap as key families are added; the full reference moves to `plugin/crew/docs/configuration/reference.md`.
+- **crew 1.3.218**: The scope guard's verify-trust rule stops refusing PowerShell format loops and files named after the trust script. `crew` 1.3.218 lands the scope guard fix described under crew 1.3.208: harmless PowerShell Jira format loops and listings or copies of `verify-trust-explained.html` are no longer refused as a verify-trust attempt.
+- **crew 1.3.211**: A review round never reads a bundle left in a reused scratch folder. `crew` 1.3.211 refuses a review round whose bundle in `--scratch` no longer matches HEAD or the working tree, with no round spent, and records the live tree on the ledger row so a stale read is visible.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
