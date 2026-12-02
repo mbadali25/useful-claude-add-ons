@@ -1074,7 +1074,7 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, env=None):
 
 
 def _fault(event, root, message, notification=False):
-    # no row is known here (the dispatcher itself failed), so the pass holds only if EVERY guard of the event may take it
+    # no row is known here (the dispatcher itself failed): the pass holds only if EVERY guard of the event may take it
     if notification and all(row.script in NOTIFICATION_SAFE for row in TABLE if row.event == event and row.guard):
         return 0, f"{message}; {NOTIFICATION_PASS}.\n".encode("utf-8")
     if event in BLOCKING_EVENTS and armed(root):
