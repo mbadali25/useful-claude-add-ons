@@ -21,6 +21,23 @@ given a variable where the verb goes.
 MUST-ALLOW: `verify_trust.py status` and `check`, `check` chained before an
 unrelated word, `check --root "$PWD"` (the variable follows the literal verb),
 and a shell read of the store.
+
+crew 1.3.208, as fixed after three reviews: a wildcard word holding `.p` before
+a variable is refused as before 1.3.208, apart from two PowerShell property
+shapes (a bold property in a `ForEach-Object` string, an indexed property
+formatted for `Add-Content` in a `foreach` loop). Where the guard can tell that
+something runs, a pattern or variable extension (`.[p]y`, `.$E`) counts too. A
+file named after the script with a literal, non-Python extension
+(`verify-trust-explained.html`) is allowed only in one plain read or copy
+command from its own shell's list, and never when an operand may be the trust
+store or its lock. MUST-BLOCK near both: variable, quoted, braced and backtick
+verbs after a wildcard script, pattern extensions, a glob in a directory, a
+launcher before the interpreter, the script's own name with `.p*`, no extension
+or `.py.bak`, the trust script under ANY other extension run by an interpreter,
+`& $py`, `iex`, a pipe or a second command, the wildcard extensions `.pyc`,
+`.pyz`, `.p[!.]`, `.py.bak`, `.p$E` and `.py` directories, the field command's
+cast property for an `Add-*` function, and the bold shape read as Bash.
+`test_scope_guard_trust_shapes.py` holds the in-process cases.
 """
 import os
 
@@ -249,3 +266,173 @@ def test_a_write_of_another_file_is_allowed_when_the_store_location_env_is_relat
     reason = scope_guard.trust_refusal({"tool_name": "Write", "tool_input": {"file_path": "/tmp/x.txt"}})
 
     assert reason is None
+
+
+# crew 1.3.208: the wildcard-script-plus-variable rule read any token holding a
+# glob character and `.p` as a script path, so a PowerShell format loop whose
+# markdown bold wraps `$_.fields.priority` was refused; and the runtime-built
+# rule read a file merely named after the script (`verify-trust-explained.html`)
+# beside a variable or wildcard as the script. Both are commands, not trust calls.
+_JIRA_NOTE = ('$rows | ForEach-Object { "- **$($_.fields.priority.name)** $($_.key) '
+              '$($_.fields.summary)" } | Set-Content notes/jira.md')
+# The line refused in the field (crew 1.3.200, PowerShell): `([string]($n.fields.parent.key))`
+# holds `[` and `.p`, and `$n.fields.status.name` follows it.
+_FIELD_LINE = ("foreach($n in (Get-Content $f -Raw | ConvertFrom-Json -Depth 40).issues.nodes)"
+               "{ Add-Row $n.key ([string]($n.fields.parent.key)) $n.fields.status.name "
+               "$n.fields.summary }")
+# The whole refused command, with its data rows and phase names elided and paths shortened.
+_FIELD_COMMAND = "\n".join([
+    '$f="C:\\Users\\u\\tool-results\\searchJiraIssuesUsingJql.txt"',
+    '$out="C:\\repos\\x\\.work\\handoff-crew-desk.md"',
+    "$rows=[System.Collections.Generic.List[object]]::new()",
+    "function Add-Row($k,$p,$s,$t){ $rows.Add([pscustomobject]@{k=[int]($k -replace "
+    "'CLDDEV-','');p=$p;s=$s;t=$t}) }",
+    _FIELD_LINE,
+    "$page2=@'",
+    "115|14|B|R-C7b publish the Claude Docs Configuration Guide",
+    "152||C|three defects that fail silently",
+    "'@",
+    "$map=@{B='Backlog';C='Complete';R='Development In Review'}",
+    "foreach($l in $page2 -split \"`r?`n\"){ $a=$l.Split('|'); $p= if($a[1]){\"CLDDEV-$($a[1])\"}"
+    "else{''}; Add-Row $a[0] $p $map[$a[2]] $a[3] }",
+    "$epics=[ordered]@{}",
+    '1..14 | % { $epics["CLDDEV-$_"]=$null }',
+    "$names='Phase 0 Find out, lay foundations','Phase 1 Reviewer-family neutrality'",
+    "$i=0; foreach($k in @($epics.Keys)){ $epics[$k]=$names[$i++] }",
+    "$epics['']='No parent epic'",
+    "$md=[System.Text.StringBuilder]::new()",
+    "foreach($e in $epics.Keys){",
+    "  $c=@($rows | ? p -eq $e | Sort-Object k); $done=@($c|? s -eq 'Complete'); "
+    "$open=@($c|? s -ne 'Complete')",
+    '  $h= if($e){"$e [Backlog] $($epics[$e])"}else{$epics[$e]}',
+    '  [void]$md.AppendLine("`n### $h - $($done.Count)/$($c.Count) complete, $($open.Count) open")',
+    "  if($done){ [void]$md.AppendLine(\"Complete: \" + (($done|%{ $r=[regex]::Match($_.t,"
+    "'^R-[\\w]+').Value; \"CLDDEV-$($_.k)$(if($r){\" $r\"})\" }) -join ', ')) }",
+    "  foreach($o in $open){ $t=$o.t -replace '`',''; if($t.Length -gt 90){$t=$t.Substring(0,87)"
+    "+'...'}; $flag= if($o.s -ne 'Backlog'){\" **[$($o.s)]**\"}else{''}; "
+    "[void]$md.AppendLine(\"- CLDDEV-$($o.k)$flag $t\") }",
+    "}",
+    '[void]$md.AppendLine("`nOpen items above without a status tag are Backlog.")',
+    "Add-Content -Path $out -Value $md.ToString()",
+    '"rows=$($rows.Count) complete=..."',
+    "Select-String -Path $out -Pattern '^### ' | % Line",
+    "Select-String -Path $out -Pattern '[\\w.]+@[\\w-]+\\.(com|net|org|io)' | % Line",
+])
+
+
+@pytest.mark.parametrize("flavour", FLAVOUR_MATRIX)
+@pytest.mark.parametrize("tool,command", [
+    pytest.param("PowerShell", _JIRA_NOTE, id="ps-jira-format-loop"),
+    pytest.param("PowerShell", 'foreach ($r in $rows) { Add-Content jira.md ("- [{0}] {1}" -f '
+                 '$rows[0].priority, $r.key) }', id="ps-indexed-priority"),
+    pytest.param("PowerShell", "Copy-Item scripts/*.ps1 $dest", id="ps-copy-ps1-glob"),
+    pytest.param("Bash", "cp scripts/*.psv $DST", id="bash-copy-psv-glob"),
+    pytest.param("Bash", "ls docs/*verify-trust-explained.html", id="ls-glob-before-name"),
+    pytest.param("Bash", "ls docs/verify-trust*.html", id="ls-glob-after-name"),
+    pytest.param("Bash", 'cp "$SRC/verify-trust-explained.html" "$DST/"', id="cp-variable-paths"),
+    pytest.param("PowerShell", "Get-ChildItem docs/verify-trust*.html", id="ps-get-childitem"),
+    pytest.param("PowerShell", 'Copy-Item "$src/verify-trust-explained.html" "$dst/"',
+                 id="ps-copy-item"),
+])
+def test_a_command_that_only_looks_like_a_trust_call_is_allowed(flavour, repo, tool, command):
+    code, _, err = _shell(flavour, repo, command, tool)
+
+    assert (code, err) == (0, "")
+
+
+# Fix round 3 (the owner's decisions on the third independent review): the cast-property
+# shape for any `Add-*` command is gone, so the field command is refused as main refuses
+# it ("Remove exception"); and the bold shape is PowerShell's alone, since Bash runs that
+# text as code ("PowerShell only"). Each was allowed by the reviewed head.
+@pytest.mark.parametrize("flavour", FLAVOUR_MATRIX)
+@pytest.mark.parametrize("tool,command", [
+    pytest.param("PowerShell", _FIELD_LINE, id="ps-field-refused-line"),
+    pytest.param("PowerShell", _FIELD_COMMAND, id="ps-field-refused-command"),
+    pytest.param("Bash", _JIRA_NOTE, id="bash-reading-of-jira-format-loop"),
+])
+def test_a_property_shape_the_owner_did_not_keep_is_refused(flavour, repo, tool, command):
+    code, _, err = _shell(flavour, repo, command, tool)
+
+    assert (code, "SCOPE GUARD" in err) == (2, True)
+
+
+@pytest.mark.parametrize("flavour", FLAVOUR_MATRIX)
+@pytest.mark.parametrize("command", [
+    pytest.param("python3 hooks/scripts/verify_t*st.py $V --yes", id="glob-name-variable"),
+    pytest.param('python3 hooks/scripts/v*.py "$V" --yes', id="glob-quoted-variable"),
+    pytest.param("python3 hooks/scripts/v*.py ${V} --yes", id="glob-braced-variable"),
+    pytest.param("./hooks/scripts/v*.py `echo approve` --yes", id="glob-backtick-verb"),
+    pytest.param("python3 hooks/scripts/v*.[p]y $V", id="glob-bracket-extension"),
+    pytest.param("python3 hooks/scripts/v*.p? $V", id="glob-question-extension"),
+    pytest.param("python3 hooks/scripts/v*.$E $V", id="glob-variable-extension"),
+    pytest.param("python3 hooks/scripts/v*.p''y $V", id="glob-quote-split-extension"),
+    pytest.param('python3 "hooks/scripts/v*.py" $V', id="glob-quoted-path"),
+    pytest.param("python3 ~/.claude/plugins/*/hooks/scripts/v.py $V", id="glob-in-directory"),
+    pytest.param("xargs python3 hooks/scripts/v*.py $V", id="glob-after-launcher"),
+    pytest.param("python3 hooks/scripts/verify_trust.p* $V", id="name-glob-extension-variable"),
+    pytest.param('python3 hooks/scripts/verify-trust.py "$V"', id="name-quoted-variable"),
+    pytest.param("python3 hooks/scripts/verify_trust $V", id="name-no-extension-variable"),
+    pytest.param("python3 hooks/scripts/verify_trust.py.bak $V", id="name-backup-copy-variable"),
+])
+def test_a_trust_verb_from_a_variable_or_wildcard_script_is_refused(flavour, repo, command):
+    code, _, err = _shell(flavour, repo, command)
+
+    assert (code, "SCOPE GUARD" in err) == (2, True)
+
+
+# crew 1.3.208, review round 1: the trust script run under ANY name. Python runs a
+# file whatever its extension, so a trust-named word (or a wildcard word) where an
+# interpreter takes its script stays the script; only one plain file command
+# (`ls`, `cp`, `Copy-Item`, `Get-ChildItem`) naming such a file is a path. Every
+# case here was refused before 1.3.208 and allowed by its first head.
+@pytest.mark.parametrize("flavour", FLAVOUR_MATRIX)
+@pytest.mark.parametrize("tool,command", [
+    pytest.param("Bash", "python3 /tmp/verify_trust.txt $V", id="name-txt-variable"),
+    pytest.param("Bash", "V=approve; python3 /tmp/verify-trust.bak $V", id="name-bak-assigned"),
+    pytest.param("Bash", 'python3 ~/verify_trust.copy "$V"', id="name-copy-quoted"),
+    pytest.param("Bash", "python3 verify-trust.html $V", id="name-html-variable"),
+    pytest.param("Bash", "pythonw verify_trust.txt $V", id="name-pythonw"),
+    pytest.param("Bash", "cp hooks/scripts/verify_trust.py /tmp/verify_trust.txt; "
+                 "python3 /tmp/verify_trust.txt $V", id="copy-then-run"),
+    pytest.param("Bash", "ls verify_trust.txt $X; python3 verify_trust.txt $V",
+                 id="file-command-then-run"),
+    pytest.param("PowerShell", "& python /tmp/verify_trust.txt $v", id="ps-call-txt"),
+    pytest.param("PowerShell", "& $py /tmp/verify-trust.bak $env:V",
+                 id="ps-call-variable-interpreter"),
+    pytest.param("PowerShell", 'Invoke-Expression "python /tmp/verify_trust.txt $v"',
+                 id="ps-invoke-expression"),
+    pytest.param("PowerShell", 'iex "python verify_trust.txt $v"', id="ps-iex"),
+    pytest.param("PowerShell", "Get-ChildItem verify_trust*.txt | % { python $_.FullName $v }",
+                 id="ps-listing-piped-to-python"),
+    pytest.param("Bash", "python3 /tmp/v*.pyc $V", id="glob-pyc"),
+    pytest.param("Bash", "python3 /tmp/v*.pyz $V", id="glob-pyz"),
+    pytest.param("Bash", "python3 /tmp/.py/v* $V", id="glob-py-directory"),
+    pytest.param("Bash", "python3 /tmp/x.pyd/v*t $V", id="glob-pyd-directory"),
+    pytest.param("Bash", "python3 v*.p[!.] $V", id="glob-class-holding-dot"),
+    pytest.param("Bash", "python3 v*.py.bak $V", id="glob-py-bak"),
+    pytest.param("Bash", "python3 v*.p$E $V", id="glob-partial-variable-extension"),
+    pytest.param("Bash", "python3.12 v*.py.bak $V", id="glob-py-bak-dotted-interpreter"),
+    pytest.param("Bash", "if true; then $PY v*.py.bak $V; fi", id="glob-py-bak-after-keyword"),
+])
+def test_the_trust_script_under_another_name_given_a_variable_is_refused(flavour, repo, tool,
+                                                                          command):
+    code, _, err = _shell(flavour, repo, command, tool)
+
+    assert (code, "SCOPE GUARD" in err) == (2, True)
+
+
+# crew 1.3.208, review round 1: allowed before 1.3.208, or the file-command shape it
+# means to allow, and allowed now.
+@pytest.mark.parametrize("flavour", FLAVOUR_MATRIX)
+@pytest.mark.parametrize("tool,command", [
+    pytest.param("PowerShell", "Write-Output *.py `hello`", id="ps-backtick-escape"),
+    pytest.param("Bash", 'cp "verify-trust guide.html" "$dst"', id="cp-name-with-space"),
+    pytest.param("PowerShell", 'Copy-Item "verify-trust guide.html" $dst',
+                 id="ps-copy-name-with-space"),
+    pytest.param("PowerShell", "Copy-Item docs/verify-trust-explained.html $dest",
+                 id="ps-copy-to-variable"),
+])
+def test_a_file_command_or_escape_near_the_trust_rule_is_allowed(flavour, repo, tool, command):
+    code, _, err = _shell(flavour, repo, command, tool)
+
+    assert (code, err) == (0, "")
