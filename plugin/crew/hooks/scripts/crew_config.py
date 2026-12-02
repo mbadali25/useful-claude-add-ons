@@ -3450,7 +3450,9 @@ MACHINE_REFUSED = {
     "approvals.run": (
         "the owner-typed run approval's switch; no guided flow or CLI may "
         "write it, so it stays a hand edit: open ~/.claude/crew/config.json "
-        'and set "approvals": {"run": {"classes": ["verify-trust"]}}'),
+        "and edit approvals.run.classes in place (for example "
+        '["verify-trust"]); if the file has an "approvals" key already, '
+        'edit that one, never add a second "approvals" key'),
 }
 # Of the keys above, the ones that DO belong in the machine file, put there by
 # hand: their write is refused, but a value already in the file is content the
@@ -3808,15 +3810,6 @@ def _refuse_repeated_key(path, raw):
             "hand first")
 
 
-def _bytes_or_none(path):
-    """The file's bytes, or None when it cannot be read (absent)."""
-    try:
-        with open(path, "rb") as handle:
-            return handle.read()
-    except OSError:
-        return None
-
-
 def _plan_on(base, updates, layer, label, global_cfg=None):
     """Either planner on an already-read file. Pure. Writes
     `assignments(updates)`, the units `leaf_updates` judged. Never silently:
@@ -3982,8 +3975,6 @@ def write_global_config(updates, path=None, expect=None):
     out = {}
 
     def _mutate(parsed):
-        # The bytes under the lock, not only the planned snapshot's (review 3).
-        _refuse_repeated_key(real_path, _bytes_or_none(real_path))
         out["plan"] = _plan_on(parsed, updates, "machine", real_path)
         if not out["plan"][1]:
             return None
@@ -3995,9 +3986,14 @@ def write_global_config(updates, path=None, expect=None):
 
     def _after(_written):
         _carry_git_allow(real_path, out)
+
+    def _no_repeat(raw):
+        # The bytes `update_json` parsed under the lock, not only the planned
+        # snapshot's (review 3), and not a second read of the file (review 4).
+        _refuse_repeated_key(real_path, raw)
     try:
         crew_config_files.update_json(real_path, _mutate, expect=expect,
-                                      create=True, after=_after)
+                                      create=True, after=_after, check_raw=_no_repeat)
     except crew_backup.BackupError as exc:
         raise WriteBackupRefused(str(exc)) from exc
     except crew_config_files.Conflict as exc:
@@ -4330,8 +4326,6 @@ def apply_confirmed_optout(layer, dotted, path, expect, global_path=None, value=
     out = {}
 
     def _mutate(parsed):
-        if layer == "machine":
-            _refuse_repeated_key(path, _bytes_or_none(path))  # review 3
         global_cfg = None if layer == "machine" else machine_view(global_path)[0]
         out["plan"] = _plan_on(parsed, {dotted: value}, layer, path, global_cfg)
         if not out["plan"][1]:
@@ -4347,8 +4341,14 @@ def apply_confirmed_optout(layer, dotted, path, expect, global_path=None, value=
                 binding_out["binding"] = crew_gitallow.file_binding(written)
         else:
             _carry_git_allow(path, out)
+    def _no_repeat(raw):
+        # Review 3/4: the bytes update_json parsed under the lock. The proposal
+        # refuses such a file too (`crew_confirm_config.propose`), but this is
+        # the check every caller of this writer passes through.
+        _refuse_repeated_key(path, raw)
     if layer == "machine":
-        crew_config_files.update_json(path, _mutate, expect=expect, create=True, after=_after)
+        crew_config_files.update_json(path, _mutate, expect=expect, create=True, after=_after,
+                                      check_raw=_no_repeat)
     else:
         lock = crew_config_files.machine_lock(_global_label(global_path))
         with lock:
@@ -4645,20 +4645,36 @@ def profile_drift(root, path=None):
     return out
 
 
-def _file_state(path):
-    """`(state, parsed, raw)`: `ok`, `absent` or `corrupt (N bytes)`."""
+# The bytes a plan saw when the file could not be read at all: equal to no
+# later read, so the write under the lock refuses (`_replace_layer_file`).
+_UNREADABLE = object()
+
+
+def _seen_bytes(path):
+    """The file's bytes; None when absent; `_UNREADABLE` on any other OS error."""
     try:
-        parsed, raw = crew_config_files.read_strict(path, allow_empty=True)
-    except crew_config_files.Unreadable as exc:
-        if exc.kind == "absent":
-            return "absent", {}, None
-        try:
-            with open(path, "rb") as handle:
-                size = len(handle.read())
-        except OSError:
-            size = "?"
-        return f"corrupt ({size} bytes)", {}, None
-    return "ok", parsed, raw
+        with open(path, "rb") as handle:
+            return handle.read()
+    except FileNotFoundError:
+        return None
+    except OSError:
+        return _UNREADABLE
+
+
+def _file_state(path):
+    """`(state, parsed, raw, seen)` from ONE read: `ok`, `absent` or
+    `corrupt (N bytes)`; `raw` is the bytes when they parse (else None), and
+    `seen` the bytes read whatever they hold, which the write under the lock
+    compares against (CLDDEV-171 review 4)."""
+    seen = _seen_bytes(path)
+    if seen is None:
+        return "absent", {}, None, None
+    if seen is _UNREADABLE:
+        return "corrupt (? bytes)", {}, None, seen
+    parsed, problem, _kind = crew_config_files._parse(seen, allow_empty=True)  # pylint: disable=protected-access
+    if problem:
+        return f"corrupt ({len(seen)} bytes)", {}, None, seen
+    return "ok", parsed, seen, seen
 
 
 def _diff_changes(before_cfg, after_cfg, layer, global_cfg):
@@ -4685,7 +4701,14 @@ def _diff_changes(before_cfg, after_cfg, layer, global_cfg):
 
 
 def plan_rebuild(root, layer, use_profile=True, global_path=None):
-    """`(target_text, changes, notes)` for `--rebuild --repo|--global`. Pure:
+    """`(target_text, changes, notes)` for `--rebuild --repo|--global`.
+    `_plan_rebuild` without the bytes it read."""
+    return _plan_rebuild(root, layer, use_profile, global_path)[:3]
+
+
+def _plan_rebuild(root, layer, use_profile=True, global_path=None):
+    """`(target_text, changes, notes, seen)` for `--rebuild --repo|--global`,
+    `seen` being the current file's bytes the plan read (`_file_state`). Pure:
     reads, never writes.
 
     The target is the layer's template plus the profile's values for it (a
@@ -4703,7 +4726,7 @@ def plan_rebuild(root, layer, use_profile=True, global_path=None):
     if layer == "repo" and not os.path.isdir(os.path.join(root, ".crew")):
         raise RebuildRefused(f"{root} has no .crew/ directory; run /crew:init to set it up")
     path = _layer_file(root, layer, global_path)
-    state, current, raw = _file_state(path)
+    state, current, raw, seen = _file_state(path)
     target = _layer_template(layer)
     notes = [f"current {path}: {state}"]
     if use_profile:
@@ -4752,18 +4775,29 @@ def plan_rebuild(root, layer, use_profile=True, global_path=None):
     if problems:
         raise RebuildRefused("the rebuilt file would be refused: " + "; ".join(problems))
     text = json.dumps(target, indent=2) + "\n"
-    return text, _diff_changes(current, target, layer, global_cfg), notes
+    return text, _diff_changes(current, target, layer, global_cfg), notes, seen
 
 
-def _replace_layer_file(root, layer, data, global_path=None):
+def _replace_layer_file(root, layer, data, seen, global_path=None):
     """Back up, then replace, the layer's file with `data`, under its lock.
-    `crew_backup.BackupError` refuses with nothing written."""
+    `crew_backup.BackupError` refuses with nothing written.
+
+    `seen` is the bytes the plan read (`_file_state`; None for no file). The
+    plan runs outside the lock, so under it the file is read again and a
+    file that changed since is `RebuildRefused` with nothing written
+    (CLDDEV-171 review 4): an owner's hand edit that turned `approvals.run`
+    off between the plan and the lock is never written back on."""
     path = _layer_file(root, layer, global_path)
     if layer == "machine":
         lock = crew_config_files.machine_lock(path)
     else:
         lock = crew_config_files.Lock(path)
     with lock:
+        now = _seen_bytes(path)
+        if seen is _UNREADABLE or now is _UNREADABLE or now != seen:
+            raise RebuildRefused(
+                f"{path} changed after the plan read it (or cannot be read); "
+                "nothing written. Re-run to plan against the current file")
         stamp = crew_backup.backup(path)
         crew_config_files.replace_bytes(path, data)
     return path, stamp
@@ -4772,13 +4806,21 @@ def _replace_layer_file(root, layer, data, global_path=None):
 def apply_rebuild(root, layer, use_profile=True, global_path=None):
     """Write `plan_rebuild`'s target: the old bytes (corrupt ones included)
     are backed up first. Returns `(path, stamp, changes, notes)`."""
-    text, changes, notes = plan_rebuild(root, layer, use_profile, global_path)
-    path, stamp = _replace_layer_file(root, layer, text.encode("utf-8"), global_path)
+    text, changes, notes, seen = _plan_rebuild(root, layer, use_profile, global_path)
+    path, stamp = _replace_layer_file(root, layer, text.encode("utf-8"), seen, global_path)
     return path, stamp, changes, notes
 
 
 def plan_restore(root, layer, stamp, global_path=None, force_invalid=False):
-    """`(data, changes)` for `--restore <stamp>`: the stamped bytes and what
+    """`(data, changes)` for `--restore <stamp>`. `_plan_restore` without the
+    bytes it read."""
+    return _plan_restore(root, layer, stamp, global_path, force_invalid)[:2]
+
+
+def _plan_restore(root, layer, stamp, global_path=None, force_invalid=False):
+    """`(data, changes, seen)` for `--restore <stamp>`: the stamped bytes, what
+    they change, and the current file's bytes the plan read (`_file_state`),
+    which the write compares under its lock. The stamped bytes and what
     they change. `crew_backup.BackupError` for an unknown or malformed stamp.
 
     Stamped bytes that are not a JSON object have no diff to show, and an
@@ -4799,14 +4841,14 @@ def plan_restore(root, layer, stamp, global_path=None, force_invalid=False):
         restored = json.loads(data.decode("utf-8-sig"))
     except ValueError:
         restored = None
-    _state, current, raw = _file_state(path)
+    _state, current, raw, seen = _file_state(path)
     if not isinstance(restored, dict):
         if not force_invalid:
             raise RebuildRefused(
                 f"backup {stamp}: {INVALID_STAMP}; restoring it would replace "
                 f"{path} with a file nothing can read. Pass --force-invalid to "
                 "restore it anyway")
-        return data, None
+        return data, None, seen
     kept = copy.deepcopy(restored)
     _carry_hand_edit(kept, _hand_edit_source(current, raw))
     if any(_canonical(_dig(kept, tuple(key.split(".")))) !=
@@ -4823,7 +4865,7 @@ def plan_restore(root, layer, stamp, global_path=None, force_invalid=False):
                 "restore another backup, or copy this one back by hand")
         restored = kept
         data = (json.dumps(restored, indent=2) + "\n").encode("utf-8")
-    return data, _diff_changes(current, restored, layer, machine_view(global_path)[0])
+    return data, _diff_changes(current, restored, layer, machine_view(global_path)[0]), seen
 
 
 def _canonical(value):
@@ -4838,8 +4880,8 @@ INVALID_STAMP = "the stamped file is not valid JSON (or not a JSON object)"
 def apply_restore(root, layer, stamp, global_path=None, force_invalid=False):
     """Back up the current file, then write the stamped bytes. Returns
     `(path, stamp_of_the_current_file)`."""
-    data, _changes = plan_restore(root, layer, stamp, global_path, force_invalid)
-    return _replace_layer_file(root, layer, data, global_path)
+    data, _changes, seen = _plan_restore(root, layer, stamp, global_path, force_invalid)
+    return _replace_layer_file(root, layer, data, seen, global_path)
 
 
 # --- CLI -------------------------------------------------------------------
@@ -5036,8 +5078,8 @@ def _restore(args):
         return 2
     path = _layer_file(args.root, layer, args.global_path)
     try:
-        data, changes = plan_restore(args.root, layer, args.restore,
-                                     args.global_path, args.force_invalid)
+        data, changes, seen = _plan_restore(args.root, layer, args.restore,
+                                            args.global_path, args.force_invalid)
     except (crew_backup.BackupError, RebuildRefused) as exc:
         print(f"refused, nothing written: {exc}", file=sys.stderr)
         return 2
@@ -5046,12 +5088,12 @@ def _restore(args):
         _print_restore_changes(changes)
         return 0
     try:
-        _path, stamp = _replace_layer_file(args.root, layer, data, args.global_path)
+        _path, stamp = _replace_layer_file(args.root, layer, data, seen, args.global_path)
     except crew_backup.BackupError as exc:
         print(f"refused, nothing written: the backup of the current file failed "
               f"({exc})", file=sys.stderr)
         return 4
-    except crew_config_files.Busy as exc:
+    except (crew_config_files.Busy, RebuildRefused) as exc:
         print(f"refused, nothing written: {exc}", file=sys.stderr)
         return 2
     print(f"restored {args.restore} to {path}")

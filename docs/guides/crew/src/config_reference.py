@@ -464,9 +464,13 @@ them either: `--save-profile` leaves them out of the profile, and
 `approvals.run` block unchanged, ignoring the profile's values and the
 backup's block (an absent block stays absent). The reader reads a machine
 file that repeats any key as off, and the writers hold to the same rule:
-`--set`, `--unset` and `crew_migrate --global` refuse such a file with "fix
-the duplicate by hand", and `--rebuild` and `--restore` carry no
-`approvals.run` block out of it, so the route stays off. A value at a parent
+`--set`, `--unset`, `crew_migrate --global` and `/crew:confirm-config`
+refuse such a file with "fix the duplicate by hand", and `--rebuild` and
+`--restore` carry no `approvals.run` block out of it, so the route stays off.
+A restore that would have to rewrite a backup that repeats a key is refused
+too, and `--rebuild` and `--restore` write nothing when the file changed
+after they read it, so a hand edit that turned the route off is not written
+back on. A value at a parent
 of a consent key, such as `"graph": {"obsidian": {}}`, is not a consent value
 and blocks nothing. So no crew command turns the route on, back on after the
 owner removed it, or wider; that is the writer's

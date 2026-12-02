@@ -23,6 +23,7 @@ non-harness half to the harness half, so neither can drift from the other.
 import json
 import os
 import pathlib
+import sys
 
 import pytest
 
@@ -30,8 +31,11 @@ import context  # noqa: F401  pylint: disable=unused-import
 import approval_hook
 import crew_backup
 import crew_config
+import crew_confirm_config
 import crew_fixtures
+import crew_gitallow
 import crew_help
+import crew_humanonly
 import crew_keys
 import crew_migrate
 import crew_runapproval as ra
@@ -724,3 +728,114 @@ def test_restore_refuses_to_rewrite_a_stamp_that_repeats_a_key(layers, capsys, l
 
     assert (code, path.read_bytes()) == (2, before)
     assert "duplicate key 'host:a'" in err, err
+
+
+# --- review 4: /crew:confirm-config, and a file that changed after the plan ---
+
+
+@pytest.mark.parametrize("which", ["humanonly", "gitallow"])
+def test_a_confirmed_write_refuses_a_machine_file_that_repeats_a_key(layers, tmp_path,
+                                                                     monkeypatch, which):
+    """`apply_confirmed_optout` is the writer `/crew:confirm-config` applies
+    with. It is called here with the digest of the file as it is, as a
+    proposal would bind it, so its OWN under-lock check is what refuses."""
+    _root, machine = layers
+    machine.write_text(DUP_ARMED, encoding="utf-8")
+    before = machine.read_bytes()
+    _parsed, digest = crew_config.crew_config_files.read_tolerant(str(machine))
+    dotted, value = ((crew_humanonly.PATHS[0], False) if which == "humanonly"
+                     else (crew_gitallow.KEY, "all"))
+
+    with pytest.raises(crew_config.GlobalWriteRefused, match="fix the duplicate by hand"):
+        crew_config.apply_confirmed_optout("machine", dotted, str(machine), digest,
+                                           global_path=str(machine), value=value)
+    assert machine.read_bytes() == before
+    assert _reader_off(before, tmp_path, monkeypatch)
+
+
+def test_a_confirmed_write_still_writes_a_clean_machine_file(layers):
+    """The positive control of the case above: same writer, no repeated key."""
+    _root, machine = layers
+    machine.write_text(json.dumps({"notify": {"chatId": "1"}}), encoding="utf-8")
+    _parsed, digest = crew_config.crew_config_files.read_tolerant(str(machine))
+    key = crew_humanonly.PATHS[0]
+
+    crew_config.apply_confirmed_optout("machine", key, str(machine), digest,
+                                       global_path=str(machine))
+
+    assert crew_config._dig(_machine_json(machine), tuple(key.split("."))) is False  # pylint: disable=protected-access
+
+
+def test_a_confirm_config_proposal_refuses_a_machine_file_that_repeats_a_key(layers):
+    """Defence in depth: the proposal is refused before it is ever recorded."""
+    _root, machine = layers
+    machine.write_text(DUP_ARMED, encoding="utf-8")
+
+    with pytest.raises(crew_confirm_config.Refused, match="duplicate key 'notify'"):
+        crew_confirm_config.propose("machine", crew_humanonly.PATHS[0],
+                                    global_path=str(machine))
+
+
+@pytest.mark.parametrize("race", [True, False], ids=["owner-saved-between", "control"])
+@pytest.mark.parametrize("mode", ["rebuild", "restore"])
+def test_rebuild_and_restore_refuse_a_file_that_changed_after_the_plan(layers, capsys,
+                                                                       monkeypatch, mode,
+                                                                       race):
+    """The plan reads the file outside the lock and carries its armed
+    `approvals.run` block. The owner's hand edit turning the route off lands
+    after the plan, before the lock (stood in for by wrapping `machine_lock`):
+    the write must refuse, not put the block back. The control has no save in
+    between and writes the armed file, so the case above is not vacuous."""
+    root, machine = layers
+    armed = {"approvals": {"run": {"classes": ["verify-trust"]}}, "notify": {"chatId": "1"}}
+    off = json.dumps({"notify": {"chatId": "1"}})
+    machine.write_text(json.dumps(armed), encoding="utf-8")
+    stamp = crew_backup.backup(str(machine)) if mode == "restore" else None
+    real_lock = crew_config.crew_config_files.machine_lock
+
+    def _owner_saves_first(path, wait=None):
+        if race:
+            machine.write_text(off, encoding="utf-8")
+        return real_lock(path, wait)
+    monkeypatch.setattr(crew_config.crew_config_files, "machine_lock", _owner_saves_first)
+    args = (["--rebuild", "--global", "--no-profile", "--apply"] if mode == "rebuild"
+            else ["--restore", stamp, "--global", "--apply"])
+
+    code = _cli(root, machine, *args)
+    err = capsys.readouterr().err
+
+    if race:
+        assert code == 2, err
+        assert machine.read_text(encoding="utf-8") == off
+        assert "changed after the plan read it" in err, err
+        assert "nothing written" in err, err
+    else:
+        assert code == 0, err
+        assert _machine_json(machine)["approvals"] == armed["approvals"]
+
+
+def test_repeated_key_names_only_the_readers_own_error():
+    """Another `ValueError` json raises (the int-digit limit) is not a repeated
+    key: such bytes do not parse, and `repeated_key` leaves those to `_parse`."""
+    files = crew_config.crew_config_files
+    if not hasattr(sys, "get_int_max_str_digits"):
+        pytest.skip("no int-digit limit before Python 3.11")
+    huge = b'{"n": ' + b"9" * (sys.get_int_max_str_digits() + 10) + b'}'
+    with pytest.raises(ValueError):
+        json.loads(huge)
+
+    assert files.repeated_key(huge) is None
+    assert files.repeated_key(b'{"a": 1, "a": 2}') == "duplicate key 'a'"
+    assert files.repeated_key(b'{"a": {"b": 1, "b": 2}}') == "duplicate key 'b'"
+
+
+def test_the_hand_edit_hint_never_asks_for_a_second_approvals_key(layers, capsys):
+    root, machine = layers
+    machine.write_text(json.dumps({"approvals": {"other": 1}}), encoding="utf-8")
+
+    assert _cli(root, machine, "--set", 'approvals.run.classes=["verify-trust"]') == 2
+    err = capsys.readouterr().err
+
+    assert "edit approvals.run.classes in place" in err, err
+    assert 'never add a second "approvals" key' in err, err
+    assert 'set "approvals": {' not in err, err

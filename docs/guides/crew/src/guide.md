@@ -587,11 +587,15 @@ refuse them, and their parent `approvals`, at both layers. `--save-profile`
 never captures them. `--rebuild` and `--restore` keep the current file's
 `approvals.run` block as it is and ignore a profile's or a backup's. A
 machine file that repeats any key reads as off, so crew's writers treat it
-so: `--set`, `--unset` and `crew_migrate --global` refuse it until you fix
-the duplicate by hand, and `--rebuild` and `--restore` carry no
-`approvals.run` block out of it. So no crew command turns the route on, back
-on after you removed it, or wider. That is the config writer's rule; it does
-not stop a tool that edits the file directly.
+so: `--set`, `--unset`, `crew_migrate --global` and `/crew:confirm-config`
+refuse it until you fix the duplicate by hand, and `--rebuild` and
+`--restore` carry no `approvals.run` block out of it. A restore that would
+have to rewrite a backup that repeats a key is refused too. `--rebuild` and
+`--restore` also refuse, writing nothing, when the file changed after they
+read it, so a hand edit that turned the route off is not written back on.
+So no crew command turns the route on, back on after you removed it, or
+wider. That is the config writer's rule; it does not stop a tool that edits
+the file directly.
 `/crew:allow-run` has its own command file. It is a
 tripwire, not a sandbox: a child Claude that resumes your session is handed
 your session's id, and only the guard's refusal of that command stands in

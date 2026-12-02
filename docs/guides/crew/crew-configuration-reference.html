@@ -401,9 +401,13 @@ them either: <code>--save-profile</code> leaves them out of the profile, and
 <code>approvals.run</code> block unchanged, ignoring the profile's values and the
 backup's block (an absent block stays absent). The reader reads a machine
 file that repeats any key as off, and the writers hold to the same rule:
-<code>--set</code>, <code>--unset</code> and <code>crew_migrate --global</code> refuse such a file with "fix
-the duplicate by hand", and <code>--rebuild</code> and <code>--restore</code> carry no
-<code>approvals.run</code> block out of it, so the route stays off. A value at a parent
+<code>--set</code>, <code>--unset</code>, <code>crew_migrate --global</code> and <code>/crew:confirm-config</code>
+refuse such a file with "fix the duplicate by hand", and <code>--rebuild</code> and
+<code>--restore</code> carry no <code>approvals.run</code> block out of it, so the route stays off.
+A restore that would have to rewrite a backup that repeats a key is refused
+too, and <code>--rebuild</code> and <code>--restore</code> write nothing when the file changed
+after they read it, so a hand edit that turned the route off is not written
+back on. A value at a parent
 of a consent key, such as <code>"graph": {"obsidian": {}}</code>, is not a consent value
 and blocks nothing. So no crew command turns the route on, back on after the
 owner removed it, or wider; that is the writer's

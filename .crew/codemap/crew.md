@@ -1015,7 +1015,15 @@ as off, so `_hand_edit_source` carries nothing out of one, `global_snapshot` and
 the machine `_mutate`s refuse one (`_refuse_repeated_key`), and so does
 `crew_migrate._plan_global_file`; all use `crew_config_files.repeated_key`, which
 reuses the reader's own `_no_duplicate_keys`. `plan_restore` refuses to
-re-serialise a backup that repeats a key (`test_allow_run_command.py`). `plugin/crew/commands/allow-run.md`
+re-serialise a backup that repeats a key (`test_allow_run_command.py`). Review 4:
+the machine writers run that check on the bytes `update_json` parsed under the
+lock (`check_raw`), `apply_confirmed_optout` (`/crew:confirm-config`) included,
+and `crew_confirm_config.propose` refuses such a file before recording a
+proposal; `_replace_layer_file` re-reads the file under its lock and refuses
+(`RebuildRefused`) when it differs from the bytes `_plan_rebuild` or
+`_plan_restore` read (`_file_state`'s `seen`). All of this is the config
+writer's rule: it does not stop a tool that edits the file directly.
+`plugin/crew/commands/allow-run.md`
 ships (CLDDEV-171; `crew_help.GROUPS` "specialist", the 41-command count sites).
 Measured on Claude Code 2.1.334: the prompt hook receives the raw typed
 `/<plugin>:allow-run <id>` with a command file and with none. The store protection and the session binding are tripwires:
