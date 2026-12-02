@@ -3,7 +3,8 @@ plus the two `humanOnly` keys crew 1.3.9 added, the `worktrees.root` key crew 1.
 the `environments.preProduction` key crew 1.3.23 added,
 the `promote.deadlineSeconds` key crew 1.3.41 added, the eight
 `reaper.*` keys crew 1.3.50 added and the repo-only `verify.stopBudgetSeconds`
-key crew 1.3.158 added, and the 	iers map R-05 added, and the three machine-only `approvals.run.*` keys CLDDEV-171 added:
+key crew 1.3.158 added, and the 	iers map R-05 added, and the three machine-only
+`approvals.run.*` keys CLDDEV-171 added:
 106, 99 and 67) and the
 60 keys it drops. Generated once from the reviewed Disposition in
 `.work/tickets/L-0725/spec.md`; changing a key here is a spec amendment, not a
