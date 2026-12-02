@@ -9,7 +9,8 @@ name: Diagram pages fresh
 # This job renders the sources, regenerates both pages and fails when they
 # differ from what the PR commits. On a failure it uploads the regenerated
 # pages as an artifact, so whoever owns the branch can download and commit
-# them without running Chromium locally.
+# them without running Chromium locally. The rendered SVGs ride along (out/),
+# so a crossing the Readability column reports can be located edge by edge.
 #
 # A file of its own, not a job in marketplace.yml: it needs a workflow-level
 # `paths` filter (marketplace.yml must run on every PR), and a lane cannot
@@ -79,5 +80,6 @@ jobs:
           path: |
             docs/diagrams/README.md
             docs/diagrams/index.html
+            docs/diagrams/out/*.svg
           retention-days: 14
           if-no-files-found: error
