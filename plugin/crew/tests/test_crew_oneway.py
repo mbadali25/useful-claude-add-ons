@@ -2093,7 +2093,9 @@ TIMED_CASES = frozenset(("case_long_same_delete_over_long_cwd_is_linear",
                          "case_long_distinct_dash_c_over_long_cwd_is_linear",
                          "case_long_doubted_heads_are_linear",
                          "case_long_arithmetic_openers_are_linear",
-                         "case_long_powershell_blocks_are_linear"))
+                         "case_long_powershell_blocks_are_linear",
+                         "case_long_powershell_dot_calls_are_linear",
+                         "case_long_review_8_walks_are_linear"))
 
 
 # R-34c fix round 7.
@@ -3111,7 +3113,8 @@ R5_ROWS = (
     ("b5_subst", "bash", "echo `git branch -D feature-x`", "cnt", BR, REPO_UNSEEN),
     ("b5_process", "bash", "diff <(git branch -D feature-x) /dev/null", "cnt", BR, REPO_UNSEEN),
     ("b5_ps_call", "powershell", "& $git branch -D feature-x", "cnt", BR, REPO_UNSEEN),
-    ("b5_ps_assign", "powershell", "$out = git branch -D feature-x", "cnt", BR, REPO_UNSEEN),
+    # (`$out = git branch -D feature-x` is a hit since review 8, R8-2: `r8_2_hit`.)
+    ("b5_ps_assign", "powershell", "$out = git branch -D worktree-R-34", "cnt", BR, REPO_UNSEEN),
     ("b5_clear", "bash", '"$VENV/bin/python" -m pytest', "clear", None, None),
     ("b5_clear", "bash", "A=$B git push origin main", "clear", None, None),
     ("b5_clear", "bash", "x=$(git rev-parse HEAD)", "clear", None, None),
@@ -3344,7 +3347,11 @@ R5_BLIND = (
     ("bash", "podman run img $CMD"),
     ("bash", "git difftool -x $CMD"),
     ("powershell", "Register-ScheduledJob -ScriptBlock $sb"),
-    ("powershell", "try { . git branch -D feature-x } catch { }"),
+    # (`try { . git branch -D feature-x } catch { }` is a hit since review 8: the owner,
+    # 2026-12-01, `.` starts a command in every PowerShell block; `r8_7_hit`.)
+    ("powershell", "try { . git status } catch { git branch -D feature-x }"),
+    # a wrapper spelled with a path: crew reads no wrapper's options (R-34d).
+    ("bash", "/usr/bin/nice git branch -D feature-x"),
     # a symlink with no `..` after it: by spelling inside the own worktree.
     ("bash", "git -C sub branch -D worktree-R-34"),
 )
@@ -3798,11 +3805,13 @@ D4_ROWS = (
     ("b4_closed", "bash", "echo $(env) $X", "clear", None, None),
     ("b4_closed", "bash", "diff <(env) $X", "clear", None, None),
     # F-1: PowerShell's `.` after an assignment's operator.
-    ("f1_dot", "powershell", "$x = . $tool branch -D feature-x", "cnt", None, NAME_UNSEEN),
+    # (since review 8 the command behind the assignment is judged too: the delete is named.)
+    ("f1_dot", "powershell", "$x = . $tool branch -D feature-x", "cnt", BR, REPO_UNSEEN),
+    ("f1_dot", "powershell", "$x = . $tool x", "cnt", None, NAME_UNSEEN),
     ("f1_dotted", "powershell", "$x = .$tool branch -D feature-x", "cnt", None, NAME_UNSEEN),
     # glued to the operator: could-not-tell before review 6 too, by another rule.
     ("f1_glued", "powershell", "$x=.$tool branch -D feature-x", "cnt", BR, REPO_UNSEEN),
-    ("f1_glued", "powershell", "$x=. $tool branch -D feature-x", "cnt", None, SUB_UNSEEN),
+    ("f1_glued", "powershell", "$x=. $tool branch -D feature-x", "cnt", BR, REPO_UNSEEN),
     ("f1_chain", "powershell", "$a = $b = . $tool x", "cnt", None, NAME_UNSEEN),
     ("f1_glued", "powershell", "$a=$b=. $tool x", "cnt", None, SUB_UNSEEN),
     # a `.` glued to an expression, after an assignment and as the head.
@@ -4054,12 +4063,14 @@ D5_ROWS = (
     # in bash `.` reads a file named `git`: no prefix there.
     ("r7_dot_bash_clear", "bash", ". git branch -D feature-x", "clear", None, None),
     # R7-2: a `.` that starts a command inside a PowerShell block or bracket.
-    ("r7_dot_block", "powershell", "try { . $tool branch -D feature-x } catch { }", "cnt", None,
-     NAME_UNSEEN),
+    # (since review 8, R8-7, the command the `.` calls is judged too: the delete is named.)
+    ("r7_dot_block", "powershell", "try { . $tool branch -D feature-x } catch { }", "cnt", BR,
+     REPO_UNSEEN),
     ("r7_dot_block", "powershell", "Get-X | ForEach-Object { . $tool branch -D $_ }", "cnt",
-     None, NAME_UNSEEN),
-    ("r7_dot_block", "powershell", "foreach ($b in $l) { . $tool branch -D $b }", "cnt", None,
-     NAME_UNSEEN),
+     BR, REPO_UNSEEN),
+    ("r7_dot_block", "powershell", "foreach ($b in $l) { . $tool branch -D $b }", "cnt", BR,
+     REPO_UNSEEN),
+    ("r7_dot_block", "powershell", "try { . $tool x } catch { }", "cnt", None, NAME_UNSEEN),
     ("r7_dot_block", "powershell", "Write-Output ( . $tool x )", "cnt", None, NAME_UNSEEN),
     ("r7_dot_block_glued", "powershell", "try {. $tool x} catch { }", "cnt", None, NAME_UNSEEN),
     ("r7_dot_block_glued", "powershell", "try { .$tool x } catch { }", "cnt", None, NAME_UNSEEN),
@@ -4232,6 +4243,426 @@ def case_long_powershell_blocks_are_linear(mod):
         return "try { . x } " * n
     assert_clear(mod, make(3), "powershell", own())
     assert_grows_linearly(lambda size: run(mod, make(size), "powershell", own()))
+
+
+# --- review 8 (fix round 6): the owner's three decisions and R8-1 to R8-12 ---------------------
+D6_ROWS = (
+    # R8-1: a terraform head behind PowerShell's `.` keeps the unknown head's doubt.
+    ("r8_1_dot_tf", "powershell", 'echo "a; . terraform version" $X', "cnt", None, NAME_UNSEEN),
+    ("r8_1_dot_tf", "powershell", "> $(f a) . terraform version $X", "cnt", None, NAME_UNSEEN),
+    ("r8_1_clear", "powershell", ". terraform version", "clear", None, None),
+    ("r8_1_clear", "powershell", ". terraform plan -var x=$Y", "clear", None, None),
+    # R8-11 (owner): a terraform head asks for the words that may be git too.
+    ("r8_11_tf_git", "bash", "terraform version $(git branch -D feature-x)",
+     "cnt", BR, REPO_UNSEEN),
+    ("r8_11_tf_git", "powershell", ". terraform version $(git branch -D feature-x)",
+     "cnt", BR, REPO_UNSEEN),
+    ("r8_11_tf_git", "powershell", "terraform version $(git branch -D feature-x)",
+     "cnt", BR, REPO_UNSEEN),
+    ("r8_11_tf_git", "bash", "terraform plan -var x=`git branch -D feature-x`",
+     "cnt", BR, REPO_UNSEEN),
+    ("r8_11_tf_git", "bash", "sudo terraform version $(git branch -D feature-x)",
+     "cnt", BR, REPO_UNSEEN),
+    ("r8_11_tf_git", "bash", "terraform version $(git branch -D worktree-R-34)",
+     "cnt", BR, REPO_UNSEEN),
+    # the fix agent's reading: the other commands the segment may start are read.
+    ("r8_11_tf_other", "bash", "x=$(a; terraform version) $CMD", "cnt", None, NAME_UNSEEN),
+    ("r8_11_tf_other", "powershell", "terraform workspace select (. $tool)",
+     "cnt", None, NAME_UNSEEN),
+    ("r8_11_clear", "bash", "terraform plan -var x=$Y", "clear", None, None),
+    ("r8_11_clear", "bash", 'terraform plan -var "x=$(git rev-parse HEAD)"', "clear", None, None),
+    ("r8_11_clear", "bash", "terraform version $(git status)", "clear", None, None),
+    # an over-report this brings: a word that holds `git` beside one that may expand.
+    ("r8_11_over", "bash", "terraform init -from-module=git::https://x $Y",
+     "cnt", None, SUB_UNSEEN),
+    ("r8_11_hit", "bash", "terraform state rm x $(git status)", "hit", OP, "tf-state-write"),
+    # R8-3 (owner): env, sudo, time, command and exec are prefixes by their name.
+    ("r8_3_path", "bash", "/usr/bin/env git branch -D feature-x", "hit", BR, DEL),
+    ("r8_3_path", "bash", "/usr/bin/sudo git branch -D feature-x", "hit", BR, DEL),
+    ("r8_3_path", "bash", "/usr/bin/time git branch -D feature-x", "hit", BR, DEL),
+    ("r8_3_path", "bash", "/usr/bin/env -- git branch -D feature-x", "hit", BR, DEL),
+    ("r8_3_path", "bash", "/usr/bin/env /usr/bin/sudo git branch -D feature-x", "hit", BR, DEL),
+    ("r8_3_path", "bash", "sudo /usr/bin/env git branch -D feature-x", "hit", BR, DEL),
+    ("r8_3_path", "bash", "/usr/bin/env git branch -D feature-x > out", "hit", BR, DEL),
+    ("r8_3_exe", "bash", "sudo.exe git branch -D feature-x", "hit", BR, DEL),
+    ("r8_3_exe", "powershell", "sudo.exe git branch -D feature-x", "hit", BR, DEL),
+    ("r8_3_exe", "powershell", "C:\\tools\\sudo.exe git branch -D feature-x", "hit", BR, DEL),
+    ("r8_3_case", "bash", "ENV git branch -D feature-x", "hit", BR, DEL),
+    ("r8_3_case", "powershell", "Sudo git branch -D feature-x", "hit", BR, DEL),
+    ("r8_3_tf", "bash", "/usr/bin/env terraform state rm x", "hit", OP, "tf-state-write"),
+    ("r8_3_tf", "bash", 'su"do" terraform state rm x > out', "hit", OP, "tf-state-write"),
+    ("r8_3_tf", "bash", "/usr/bin/env rm terraform.tfstate", "hit", OP, "tfstate-remove"),
+    ("r8_3_name", "bash", "/usr/bin/env $CMD", "cnt", None, NAME_UNSEEN),
+    ("r8_3_name", "bash", "/usr/bin/env -i $CMD", "cnt", None, NAME_UNSEEN),
+    ("r8_3_name", "bash", '/usr/bin/sudo -u u "$@"', "cnt", None, NAME_UNSEEN),
+    ("r8_3_name", "bash", "/usr/bin/time -p make $T", "cnt", None, NAME_UNSEEN),
+    ("r8_3_new_heads", "bash", "/usr/bin/env python3 $SCRIPT", "cnt", None, NAME_UNSEEN),
+    ("r8_3_new_heads", "bash", "/usr/bin/sudo find . -exec $CMD {} +", "cnt", None, NAME_UNSEEN),
+    ("r8_3_new_heads", "bash", "/usr/bin/env git bisect run $CMD", "cnt", None, NAME_UNSEEN),
+    ("r8_3_new_heads", "bash", "sudo.exe docker run img $CMD", "cnt", None, NAME_UNSEEN),
+    ("r8_3_new_heads", "bash", "ENV ssh host $CMD", "cnt", None, NAME_UNSEEN),
+    ("r8_3_subst", "bash", "echo $(/usr/bin/env $CMD)", "cnt", None, NAME_UNSEEN),
+    ("r8_3_subst", "bash", "echo $(/usr/bin/sudo python $S)", "cnt", None, NAME_UNSEEN),
+    ("r8_3_subst", "bash", "echo $(sudo.exe $CMD)", "cnt", None, NAME_UNSEEN),
+    # the reading the path-spelled prefix had as an unknown head is kept (`_kept_reading`).
+    ("r8_3_kept", "bash", "/usr/bin/env cat terraform.tfstate", "cnt", OP, HEAD_UNSEEN),
+    ("r8_3_kept", "bash", "/usr/bin/sudo cat terraform.tfstate", "cnt", OP, HEAD_UNSEEN),
+    ("r8_3_kept", "bash", "/usr/bin/env -i cat terraform.tfstate $X", "cnt", OP, HEAD_UNSEEN),
+    ("r8_3_kept", "bash", "/usr/bin/env $CMD terraform.tfstate", "cnt", OP, HEAD_UNSEEN),
+    ("r8_3_kept", "bash", "/usr/bin/env -u A cat terraform.tfstate", "cnt", OP, HEAD_UNSEEN),
+    # a prefix whose spelling may expand is a command name crew cannot read.
+    ("r8_3_unseen", "bash", "$HOME/bin/env git status", "cnt", None, NAME_UNSEEN),
+    ("r8_3_unseen", "bash", "$BIN/sudo git branch -D feature-x", "cnt", BR, REPO_UNSEEN),
+    ("r8_3_clear", "bash", "ls /usr/bin/env", "clear", None, None),
+    ("r8_3_clear", "bash", "/usr/bin/command -v $X", "clear", None, None),
+    ("r8_3_clear", "bash", "/usr/bin/env git status", "clear", None, None),
+    ("r8_3_clear", "bash", "/usr/bin/env git branch -D worktree-R-34", "clear", None, None),
+    ("r8_3_clear", "bash", "echo $(/usr/bin/env git status)", "clear", None, None),
+    ("r8_3_clear", "bash", "echo $(/usr/bin/env) $X", "clear", None, None),
+    ("r8_3_clear", "bash", "/usr/bin/envsubst $X", "clear", None, None),
+    ("r8_3_clear", "bash", "cat /usr/bin/time terraform.tfstate", "clear", None, None),
+    # a spelled prefix or wrapper in front of review 7's heads (no row held these).
+    ("r8_front", "bash", "sudo python3 $SCRIPT", "cnt", None, NAME_UNSEEN),
+    ("r8_front", "bash", "env A=1 find . -exec $CMD {} +", "cnt", None, NAME_UNSEEN),
+    ("r8_front", "bash", "time git bisect run $CMD", "cnt", None, NAME_UNSEEN),
+    ("r8_front", "bash", "sudo docker run img $CMD", "cnt", None, NAME_UNSEEN),
+    ("r8_front", "bash", "nohup python $SCRIPT", "cnt", None, NAME_UNSEEN),
+    ("r8_front", "bash", "nice find . -exec $CMD {} +", "cnt", None, NAME_UNSEEN),
+    ("r8_front", "bash", "exec ssh host $CMD", "cnt", None, NAME_UNSEEN),
+    ("r8_front", "powershell", "sudo pwsh -enc $B", "cnt", None, NAME_UNSEEN),
+    ("r8_front", "powershell", ". Start-Job -ScriptBlock $sb", "cnt", None, NAME_UNSEEN),
+    ("r8_front", "bash", 'command git rebase --exec "$CMD" main', "cnt", None, NAME_UNSEEN),
+    ("r8_front_clear", "bash", "sudo python3 script.py $A", "clear", None, None),
+    ("r8_front_clear", "bash", "env A=1 find . -name $X", "clear", None, None),
+    # R8-2 (owner): every listed head is read past a PowerShell assignment.
+    ("r8_2_job", "powershell", "$job = Start-Job -ScriptBlock $sb", "cnt", None, NAME_UNSEEN),
+    ("r8_2_job", "powershell", "$x = sajb $sb", "cnt", None, NAME_UNSEEN),
+    ("r8_2_job", "powershell", "$x = Start-ThreadJob $sb", "cnt", None, NAME_UNSEEN),
+    ("r8_2_script", "powershell", "$out = python $script", "cnt", None, NAME_UNSEEN),
+    ("r8_2_script", "powershell", "$x = pwsh -File $F", "cnt", None, NAME_UNSEEN),
+    ("r8_2_script", "powershell", "$x = bash $F", "cnt", None, NAME_UNSEEN),
+    ("r8_2_wrapper", "powershell", "$r = ssh host $cmd", "cnt", None, NAME_UNSEEN),
+    ("r8_2_wrapper", "powershell", "$x = wsl $cmd", "cnt", None, NAME_UNSEEN),
+    ("r8_2_wrapper", "powershell", "$x = winpty $c", "cnt", None, NAME_UNSEEN),
+    ("r8_2_wrapper", "powershell", "$x = iex $cmd", "cnt", None, NAME_UNSEEN),
+    ("r8_2_docker", "powershell", "$x = docker run img $c", "cnt", None, NAME_UNSEEN),
+    ("r8_2_pwsh", "powershell", "$x = pwsh -enc $B", "cnt", None, NAME_UNSEEN),
+    ("r8_2_pwsh", "powershell", "$x = pwsh -e $B", "cnt", None, NAME_UNSEEN),
+    ("r8_2_pwsh", "powershell", '$x = powershell -com "Get-Thing $y"', "cnt", None, NAME_UNSEEN),
+    ("r8_2_find", "powershell", "$x = find . -exec $c {} +", "cnt", None, NAME_UNSEEN),
+    ("r8_2_git", "powershell", "$x = git bisect run $c", "cnt", None, NAME_UNSEEN),
+    ("r8_2_git", "powershell", "$x = git rebase --exec $c main", "cnt", None, NAME_UNSEEN),
+    ("r8_2_git", "powershell", "$x = git submodule foreach $c", "cnt", None, NAME_UNSEEN),
+    ("r8_2_prefix", "powershell", "$x = sudo $cmd", "cnt", None, NAME_UNSEEN),
+    ("r8_2_prefix", "powershell", "$x = env python $script", "cnt", None, NAME_UNSEEN),
+    ("r8_2_dot", "powershell", "$x = . python $script", "cnt", None, NAME_UNSEEN),
+    ("r8_2_chain", "powershell", "$a = $b = python $script", "cnt", None, NAME_UNSEEN),
+    ("r8_2_glued_old", "powershell", "$x=python $script", "cnt", None, SUB_UNSEEN),
+    ("r8_2_glued", "powershell", "$x=ssh host $cmd", "cnt", None, NAME_UNSEEN),
+    ("r8_2_typed", "powershell", "[string]$x = python $script", "cnt", None, NAME_UNSEEN),
+    ("r8_2_plus", "powershell", "$x += python $script", "cnt", None, NAME_UNSEEN),
+    # the fix agent's reading: the command assigned from is judged, so it can be a hit.
+    ("r8_2_hit", "powershell", "$x = terraform state rm y", "hit", OP, "tf-state-write"),
+    ("r8_2_hit", "powershell", "$x=terraform state rm y", "hit", OP, "tf-state-write"),
+    ("r8_2_hit", "powershell", "$x = git branch -D feature-x", "hit", BR, DEL),
+    ("r8_2_hit", "powershell", "$a = $b = git branch -D feature-x", "hit", BR, DEL),
+    ("r8_2_hit", "powershell", "$x = . git branch -D feature-x", "hit", BR, DEL),
+    ("r8_2_hit", "powershell", "$x = sudo git branch -D feature-x", "hit", BR, DEL),
+    # a quoted value is a string, not a command.
+    ("r8_2_string", "powershell", "$c = 'git branch -D feature-x'", "cnt", BR, REPO_UNSEEN),
+    ("r8_2_string", "powershell", '$c = "git branch -D feature-x"', "cnt", BR, REPO_UNSEEN),
+    ("r8_2_string", "powershell", "$c = 'terraform state rm y'", "clear", None, None),
+    ("r8_2_clear", "powershell", "$x = $y", "clear", None, None),
+    ("r8_2_clear", "powershell", "$x = 1", "clear", None, None),
+    ("r8_2_clear", "powershell", "$x = $y.Trim()", "clear", None, None),
+    ("r8_2_clear", "powershell", "$x = if ($c) { 1 } else { 2 }", "clear", None, None),
+    ("r8_2_clear", "powershell", "$x = Get-Thing $y", "clear", None, None),
+    ("r8_2_clear", "powershell", "$x = git status", "clear", None, None),
+    ("r8_2_clear", "powershell", "$x = terraform show -json plan.out", "clear", None, None),
+    ("r8_2_clear", "powershell", "$x = python script.py $a", "clear", None, None),
+    ("r8_2_clear", "powershell", "$x = find . -name $n", "clear", None, None),
+    ("r8_2_clear", "powershell", "$x = docker build -t $tag .", "clear", None, None),
+    ("r8_2_own", "powershell", "$x = git branch -D worktree-R-34", "cnt", BR, REPO_UNSEEN),
+    # R8-4: git's parser takes `--exe`, `--exec=`, `-x<cmd>` and `-ix`.
+    ("r8_4_abbrev", "bash", 'git rebase --exe "$CMD" main', "cnt", None, NAME_UNSEEN),
+    ("r8_4_abbrev", "bash", 'git rebase --e "$CMD" main', "cnt", None, NAME_UNSEEN),
+    ("r8_4_abbrev", "bash", "git rebase --exe=$CMD main", "cnt", None, NAME_UNSEEN),
+    ("r8_4_bundle", "bash", 'git rebase -ix "$CMD" main', "cnt", None, NAME_UNSEEN),
+    ("r8_4_glued", "bash", "git rebase -x$CMD main", "cnt", None, NAME_UNSEEN),
+    ("r8_4_glued", "bash", 'git rebase -x"$CMD" main', "cnt", None, NAME_UNSEEN),
+    ("r8_4_subst", "bash", 'echo $(git rebase --exe "$CMD" main)', "cnt", None, NAME_UNSEEN),
+    ("r8_4_clear", "bash", "git rebase -Xours $BASE", "clear", None, None),
+    ("r8_4_clear", "bash", "git rebase -i --autosquash $BASE", "clear", None, None),
+    ("r8_4_clear", "bash", "git rebase --onto $A $B", "clear", None, None),
+    # R8-5: a shell's bundle that holds `o` takes the next word as its value.
+    ("r8_5_bundle", "bash", "bash -euo pipefail $FILE", "cnt", None, NAME_UNSEEN),
+    ("r8_5_bundle", "bash", "bash -eo pipefail $FILE", "cnt", None, NAME_UNSEEN),
+    ("r8_5_bundle", "bash", "sh -euo pipefail $FILE", "cnt", None, NAME_UNSEEN),
+    ("r8_5_bundle", "bash", 'bash -xuo pipefail "$FILE"', "cnt", None, NAME_UNSEEN),
+    ("r8_5_bundle", "bash", "bash -oe pipefail $FILE", "cnt", None, NAME_UNSEEN),
+    ("r8_5_plus", "bash", "bash +o posix $FILE", "cnt", None, NAME_UNSEEN),
+    ("r8_5_subst", "bash", "echo $(bash -euo pipefail $FILE)", "cnt", None, NAME_UNSEEN),
+    ("r8_5_clear", "bash", "bash -euo pipefail script.sh $A", "clear", None, None),
+    ("r8_5_clear", "bash", "bash -o pipefail script.sh $A", "clear", None, None),
+    ("r8_5_clear", "bash", "bash -oe pipefail script.sh $A", "clear", None, None),
+    ("r8_5_clear", "bash", "bash -l script.sh $A", "clear", None, None),
+    # R8-6: pwsh takes `/Name` and `--name` for `-Name` (measured, pwsh 7.7).
+    ("r8_6_slash", "powershell", 'powershell /Command "Get-Thing $x"', "cnt", None, NAME_UNSEEN),
+    ("r8_6_slash", "powershell", 'pwsh /c "Get-Thing $x"', "cnt", None, NAME_UNSEEN),
+    ("r8_6_slash", "powershell", "pwsh /enc $B", "cnt", None, NAME_UNSEEN),
+    ("r8_6_file", "powershell", "pwsh /File $F", "cnt", None, NAME_UNSEEN),
+    ("r8_6_file", "powershell", "pwsh /nop /f $F", "cnt", None, NAME_UNSEEN),
+    ("r8_6_file", "powershell", "pwsh --file $F", "cnt", None, NAME_UNSEEN),
+    ("r8_6_file", "powershell", "pwsh --ExecutionPolicy Bypass --File $F",
+     "cnt", None, NAME_UNSEEN),
+    ("r8_6_dash", "bash", 'pwsh --command "Get-Thing $x"', "cnt", None, NAME_UNSEEN),
+    ("r8_6_dash", "powershell", 'pwsh --enc "Zm9v" $x', "cnt", None, NAME_UNSEEN),
+    ("r8_6_subst", "bash", 'echo $(pwsh --command "Get-Thing $x")', "cnt", None, NAME_UNSEEN),
+    ("r8_6_clear", "bash", "pwsh /srv/x.ps1 $a", "clear", None, None),
+    ("r8_6_clear", "powershell", "pwsh /File ./x.ps1 $a", "clear", None, None),
+    ("r8_6_clear", "powershell", "pwsh --file ./x.ps1 $a", "clear", None, None),
+    ("r8_6_clear", "powershell", "pwsh --version", "clear", None, None),
+    # R8-7: a `.` calls a command behind `$(`, `@(`, a cast, `return` and `throw`.
+    ("r8_7_subexpr", "powershell", "Write-Output $(. $tool branch -D feature-x)",
+     "cnt", BR, REPO_UNSEEN),
+    ("r8_7_subexpr", "powershell", "@(. $tool x)", "cnt", None, SUB_UNSEEN),
+    ("r8_7_subexpr", "powershell", "[void](. $tool x)", "cnt", None, SUB_UNSEEN),
+    ("r8_7_subexpr", "powershell", "Write-Output @(. $tool x)", "cnt", None, NAME_UNSEEN),
+    ("r8_7_subexpr_glued", "powershell", "Write-Output $(.$tool x)", "cnt", None, NAME_UNSEEN),
+    ("r8_7_subexpr_glued", "powershell", "Write-Output @(.$tool x)", "cnt", None, NAME_UNSEEN),
+    ("r8_7_subexpr_glued", "powershell", "Write-Output @(.(gcm x) a)", "cnt", None, NAME_UNSEEN),
+    ("r8_7_return", "powershell", "return . $tool x", "cnt", None, NAME_UNSEEN),
+    ("r8_7_return", "powershell", "throw . $tool x", "cnt", None, NAME_UNSEEN),
+    ("r8_7_return", "powershell", "return .$tool x", "cnt", None, NAME_UNSEEN),
+    ("r8_7_return", "powershell", "if ($a) { return . $tool x }", "cnt", None, NAME_UNSEEN),
+    # the owner, 2026-12-01: `.` starts a command in every PowerShell block, so a hit.
+    ("r8_7_hit", "powershell", "try { . git branch -D feature-x } catch { }", "hit", BR, DEL),
+    ("r8_7_hit", "powershell", "do { . git branch -D feature-x } while (1)", "hit", BR, DEL),
+    ("r8_7_hit", "powershell", "if ($a) { . git branch -D feature-x }", "hit", BR, DEL),
+    ("r8_7_hit", "powershell", "Write-Output $(. git branch -D feature-x)", "hit", BR, DEL),
+    ("r8_7_hit", "powershell", "try { . x } catch { . git branch -D feature-x }", "hit", BR, DEL),
+    ("r8_7_hit", "powershell", "try { . x; . git branch -D feature-x } catch { }", "hit", BR, DEL),
+    ("r8_7_hit", "powershell", "Get-X | ForEach-Object { . git branch -D feature-x }",
+     "hit", BR, DEL),
+    ("r8_7_hit", "powershell", "try { . git worktree remove ../r35 } catch { }", "hit", WT, WDEL),
+    ("r8_7_hit", "powershell", "Write-Output @(. git branch -D feature-x)", "hit", BR, DEL),
+    ("r8_7_hit", "powershell", "[void](. git branch -D feature-x)", "hit", BR, DEL),
+    ("r8_7_return_hit", "powershell", "return . git branch -D feature-x", "hit", BR, DEL),
+    ("r8_7_return_hit", "powershell", "return . terraform state rm x", "hit", OP, "tf-state-write"),
+    ("r8_7_return_hit", "powershell", "throw . git branch -D feature-x", "hit", BR, DEL),
+    ("r8_7_hit_tf", "powershell", "try { . terraform state rm x } catch { }",
+     "hit", OP, "tf-state-write"),
+    ("r8_7_hit_tf", "powershell", "Write-Output $(. terraform state rm x)",
+     "hit", OP, "tf-state-write"),
+    # the command the `.` calls ends with its block.
+    ("r8_7_end", "powershell", "try { . x } finally { Remove-Item terraform.tfstate }",
+     "cnt", OP, HEAD_UNSEEN),
+    ("r8_7_end", "powershell",
+     "try { . git branch -D worktree-R-34 } catch { Write-Output feature-x }", "clear", None, None),
+    # a brace glued to the target: the target is not the spelled one.
+    ("r8_7_glued_brace", "powershell", "try { . git branch -D feature-x} catch { }",
+     "cnt", BR, TARGET_UNSEEN),
+    ("r8_7_clear", "powershell", "try { . git branch -D worktree-R-34 } catch { }",
+     "clear", None, None),
+    ("r8_7_clear", "powershell", "try { . git status } catch { }", "clear", None, None),
+    ("r8_7_clear", "powershell", "Copy-Item . $dest", "clear", None, None),
+    ("r8_7_clear", "powershell", "return .\\lib.ps1 $x", "clear", None, None),
+    ("r8_7_clear", "powershell", "return $x", "clear", None, None),
+    ("r8_7_clear", "powershell", "Write-Output $(./x.ps1 $a)", "clear", None, None),
+    ("r8_7_clear", "powershell", "try { . ./x.ps1 $a } catch { }", "clear", None, None),
+    ("r8_7_clear", "powershell", "try { . terraform plan } catch { }", "clear", None, None),
+    ("r8_7_clear", "powershell", "Write-Output (Get-Item .).Name $x", "clear", None, None),
+    # R8-8: inside a substitution the word after find's `-exec` is read as a head is.
+    ("r8_8_exec", "bash", 'x=$(find . -exec sh -c "$CMD" {} +)', "cnt", None, NAME_UNSEEN),
+    ("r8_8_exec", "bash", "echo $(find . -exec bash $F {} +)", "cnt", None, NAME_UNSEEN),
+    ("r8_8_exec", "bash", "echo $(find . -exec python $S {} +)", "cnt", None, NAME_UNSEEN),
+    ("r8_8_exec", "bash", "echo $(find . -exec git bisect run $C {} +)", "cnt", None, NAME_UNSEEN),
+    ("r8_8_exec", "bash", "echo $(find . -exec docker run img $C {} +)", "cnt", None, NAME_UNSEEN),
+    ("r8_8_exec", "bash", 'echo `find . -exec sh -c "$CMD" {} +`', "cnt", None, NAME_UNSEEN),
+    ("r8_8_find", "bash", 'echo $(find . -exec find {} -name $X ";")', "cnt", None, NAME_UNSEEN),
+    ("r8_8_clear", "bash", "echo $(find . -exec grep -l $PAT {} +)", "clear", None, None),
+    ("r8_8_clear", "bash", "echo $(find . -name $X)", "clear", None, None),
+    # an over-report: there every later word that may expand counts.
+    ("r8_8_over", "bash", "echo $(find . -exec bash script.sh $A {} +)", "cnt", None, NAME_UNSEEN),
+    # R8-9: python under a versioned name, and the other shells.
+    ("r8_9_python", "bash", "python3.12 $S", "cnt", None, NAME_UNSEEN),
+    ("r8_9_python", "bash", "python2 $S", "cnt", None, NAME_UNSEEN),
+    ("r8_9_python", "bash", "pypy3 $S", "cnt", None, NAME_UNSEEN),
+    ("r8_9_python", "bash", "python3.12 -u $S", "cnt", None, NAME_UNSEEN),
+    ("r8_9_python", "bash", 'python3.12 -c "$CODE"', "cnt", None, NAME_UNSEEN),
+    ("r8_9_python", "bash", "/usr/bin/python3.12 $S", "cnt", None, NAME_UNSEEN),
+    ("r8_9_python", "powershell", "pythonw $S", "cnt", None, NAME_UNSEEN),
+    ("r8_9_shell", "bash", "ash $F", "cnt", None, NAME_UNSEEN),
+    ("r8_9_shell", "bash", "mksh $F", "cnt", None, NAME_UNSEEN),
+    ("r8_9_shell", "bash", "fish $F", "cnt", None, NAME_UNSEEN),
+    ("r8_9_shell", "bash", "tcsh $F", "cnt", None, NAME_UNSEEN),
+    ("r8_9_string", "bash", 'ash -c "$CMD"', "cnt", None, NAME_UNSEEN),
+    ("r8_9_string", "bash", 'fish -c "make $x"', "cnt", None, NAME_UNSEEN),
+    ("r8_9_subst", "bash", "echo $(python3.12 $S)", "cnt", None, NAME_UNSEEN),
+    ("r8_9_subst_shell", "bash", "echo $(ash $F)", "cnt", None, NAME_UNSEEN),
+    ("r8_9_clear", "bash", "python3.12 script.py $A", "clear", None, None),
+    ("r8_9_clear", "bash", "fish script.fish $A", "clear", None, None),
+    ("r8_9_clear", "bash", "python3-config --cflags $X", "clear", None, None),
+    ("r8_9_clear", "bash", "pythonista $X", "clear", None, None),
+    # R8-10: a trigger word spelled with a quote or an escape.
+    ("r8_10_find", "bash", 'find . -ex"ec" $CMD {} +', "cnt", None, NAME_UNSEEN),
+    ("r8_10_find", "bash", "find . \\-exec $CMD {} +", "cnt", None, NAME_UNSEEN),
+    ("r8_10_find", "bash", "find . '-exec' $CMD {} +", "cnt", None, NAME_UNSEEN),
+    ("r8_10_git", "bash", 'git bisect r"un" $CMD', "cnt", None, NAME_UNSEEN),
+    ("r8_10_git", "bash", 'git rebase --ex"ec" $CMD', "cnt", None, NAME_UNSEEN),
+    ("r8_10_git", "bash", 'git submodule for"each" $CMD', "cnt", None, NAME_UNSEEN),
+    ("r8_10_docker", "bash", 'docker r"un" img $CMD', "cnt", None, NAME_UNSEEN),
+    ("r8_10_subst", "bash", 'echo $(find . -ex"ec" $CMD {} +)', "cnt", None, NAME_UNSEEN),
+    ("r8_10_subst", "bash", 'echo $(git bisect r"un" $CMD)', "cnt", None, NAME_UNSEEN),
+    ("r8_10_clear", "bash", 'git commit -m "fix run: $MSG"', "clear", None, None),
+    ("r8_10_clear", "bash", 'find "$dir" -name "my file" -delete', "clear", None, None),
+    ("r8_10_clear", "bash", 'find . -name "*.py" -newer $REF', "clear", None, None),
+    ("r8_10_clear", "bash", 'docker build -t "$TAG" .', "clear", None, None),
+    # R8-12: `-cx` gives a shell its command as `-xc` does.
+    ("r8_12_bundle", "bash", 'bash -cx "make $x"', "cnt", None, NAME_UNSEEN),
+    ("r8_12_bundle", "bash", 'sh -cx "make $x"', "cnt", None, NAME_UNSEEN),
+    ("r8_12_bundle", "bash", 'bash -cex "make $x"', "cnt", None, NAME_UNSEEN),
+    ("r8_12_bundle", "bash", 'echo $(bash -cx "make $x")', "cnt", None, NAME_UNSEEN),
+    ("r8_12_clear", "bash", "bash -x script.sh $ARG", "clear", None, None),
+    ("r8_12_clear", "bash", "bash --rcfile x script.sh $ARG", "clear", None, None),
+    ("r8_12_clear", "bash", "pwsh -ExecutionPolicy Bypass -File build.ps1 $arg",
+     "clear", None, None),
+    ("r8_12_clear", "powershell", "pwsh -ExecutionPolicy Bypass -File build.ps1 $arg",
+     "clear", None, None),
+    # review 8's weak rows, with a word that expands so the raw pass answers.
+    ("r8_weak_clear", "bash", "git bisect start $BAD $GOOD", "clear", None, None),
+    ("r8_weak_clear", "bash", "git bisect good $REV", "clear", None, None),
+    ("r8_weak_clear", "bash", "git bisect run ./test.sh; echo $x", "clear", None, None),
+    ("r8_weak_clear", "powershell", ". git status; echo $x", "clear", None, None),
+    ("r8_weak_clear", "powershell", ". git log $rev", "clear", None, None),
+    ("r8_weak_clear", "powershell", ". ./x.ps1 $a", "clear", None, None),
+    # quoted strings: only the string reading sees the later `$x`.
+    ("r8_weak_pwsh", "bash", 'pwsh -e "Zm9v" $x', "cnt", None, NAME_UNSEEN),
+    ("r8_weak_pwsh", "bash", 'pwsh -Comm "Get-Thing $x"', "cnt", None, NAME_UNSEEN),
+    ("r8_weak_pwsh", "powershell", 'powershell -co "Get-Thing $x"', "cnt", None, NAME_UNSEEN),
+    ("r8_weak_pwsh", "bash", 'pwsh -en "Zm9v" $x', "cnt", None, NAME_UNSEEN),
+    # `_later_unseen`'s branches, one group each.
+    ("r8_later_after", "bash", "echo $(git bisect run $C)", "cnt", None, NAME_UNSEEN),
+    ("r8_later_after", "bash", "echo $(docker run img $C)", "cnt", None, NAME_UNSEEN),
+    ("r8_later_prefix", "bash", "echo $(find . -exec env grep $PAT {} +)",
+     "cnt", None, NAME_UNSEEN),
+    ("r8_later_wrapper", "bash", "echo $(find . -exec nohup grep $PAT {} +)",
+     "cnt", None, NAME_UNSEEN),
+    ("r8_later_name", "bash", "echo $(find . -exec $CMD {} +)", "cnt", None, NAME_UNSEEN),
+    ("r8_later_script", "bash", "echo $(python $SCRIPT)", "cnt", None, NAME_UNSEEN),
+    ("r8_exec_find", "bash", 'find . -exec find {} -name $X ";"', "cnt", None, NAME_UNSEEN),
+    # over-reports that are disclosed (review 8).
+    ("r8_over", "bash", 'x=$(python "$DIR/x.py")', "cnt", None, NAME_UNSEEN),
+    # an over-report: an upper-case `TIME` is the prefix on Windows only.
+    ("r8_3_case_over", "bash", "TIME git branch -D feature-x", "hit", BR, DEL),
+    ("r8_7_next", "powershell", "Write-Output (. git branch -D feature-x (. x))", "hit", BR, DEL),
+    ("r8_7_next", "powershell", "try { . git branch -D feature-x (. x) } catch { }",
+     "hit", BR, DEL),
+    ("r8_7_open", "powershell", "Write-Output $(. git branch -D feature-x", "hit", BR, DEL),
+    ("r8_7_open", "powershell", "if ($a) { . git branch -D feature-x", "hit", BR, DEL),
+    ("r8_3_raw", "bash", "/usr/bin/env git branch -D feature-x; echo $x", "hit", BR, DEL),
+    ("r8_3_raw", "bash", "echo $x; sudo.exe terraform state rm y", "hit", OP, "tf-state-write"),
+    ("r8_2_cap", "powershell", "$x = (git branch -D feature-x)", "cnt", BR, REPO_UNSEEN),
+    # Fix round 6: a terraform head found only through a word the raw pass may have
+    # misread keeps the reading the head as written had (an unknown one). These six moved
+    # to clear in the round's differential (seeds 11 and 12); each was could-not-tell at
+    # 9cb74cffc.
+    ("r6_misread_tf", "powershell", "command `env terraform esac", "cnt", None, NAME_UNSEEN),
+    ("r6_misread_tf", "powershell", "`env terraform worktree-R-34 `env", "cnt", None,
+     NAME_UNSEEN),
+    ("r6_misread_tf", "powershell", '`env terraform "x || # fi <( |', "cnt", None, NAME_UNSEEN),
+    ("r6_misread_tf", "bash", 'A="x `env terraform ) eval #', "cnt", None, NAME_UNSEEN),
+    ("r6_misread_tf", "powershell", "`env terraform xargs $T <( -p", "cnt", None, NAME_UNSEEN),
+    ("r6_misread_tf", "powershell", 'A="x `env terraform -C a) echo origin function "$0")"',
+     "cnt", None, NAME_UNSEEN),
+    ("r6_misread_tf", "powershell", "`env terraform version", "cnt", None, NAME_UNSEEN),
+    # the terraform head is still found: its table's hit stays.
+    ("r6_misread_tf_hit", "powershell", "`env terraform state rm x", "hit", OP,
+     "tf-state-write"),
+    ("r6_misread_tf_hit", "bash", 'e"n"v terraform state rm x', "hit", OP, "tf-state-write"),
+    ("r6_misread_tf_clear", "bash", 'e"n"v terraform version', "clear", None, None),
+    ("r6_misread_tf_clear", "powershell", "env terraform version", "clear", None, None),
+    # Fix round 6: pwsh's `--exec` is read as `-exec` (a string flag to the `-...c` pattern
+    # since before review 7) wherever it is read. These three moved to clear in the round's
+    # differential (fuzz5, seeds 31 and 32); each was could-not-tell at 9cb74cffc.
+    ("r6_pwsh_dashdash", "bash", "pwsh --exec $out", "cnt", None, NAME_UNSEEN),
+    ("r6_pwsh_dashdash", "powershell", "pwsh --exec $out", "cnt", None, NAME_UNSEEN),
+    ("r6_pwsh_dashdash", "bash", '; -x done coproc sajb \n pwsh --exec "$0")"', "cnt", None,
+     NAME_UNSEEN),
+    ("r6_pwsh_dashdash", "bash", ') make +2)) pwsh 2>&1 --exec " $(env', "cnt", None,
+     NAME_UNSEEN),
+    # an over-report this brings, as `pwsh -exec x $out` already was.
+    ("r6_pwsh_dashdash_over", "bash", "pwsh --exec x $out", "cnt", None, NAME_UNSEEN),
+)
+
+
+@ON_BOTH
+@pytest.mark.parametrize("row", D6_ROWS, ids=[f"{n}-{row[0]}" for n, row in enumerate(D6_ROWS)])
+def test_review_8_row(paths, row):
+    _r5(crew_oneway, row, ctx_of("OWN", paths))
+
+
+def _d6_case(group):
+    def case(mod):
+        for row in D6_ROWS:
+            if row[0] == group:
+                _r5(mod, row, own())
+    case.__name__ = f"case_d6_{group}"
+    return case
+
+
+for _group in sorted({row[0] for row in D6_ROWS}):
+    globals()[f"case_d6_{_group}"] = _d6_case(_group)
+
+
+def case_cnt_many_words_in_a_substituted_find(mod):
+    """Review 8: inside a substitution a head's later words are read at most `NAME_WALK`
+    of them; past that any later word that may expand counts (`_later_unseen`'s cut)."""
+    def make(n):
+        return "echo $(find . " + "-o " * n + "-print $y)"
+    assert_clear(mod, make(mod.NAME_WALK - 8), ctx=own())
+    assert_cnt(mod, make(mod.NAME_WALK + 1), NAME_UNSEEN, op=None, ctx=own())
+
+
+def case_cnt_many_words_before_docker_run(mod):
+    """Review 8: docker's words are looked through for `run` or `exec` at most `NAME_WALK`
+    of them; past that any later word that may expand counts (`_later_reading`'s `end`)."""
+    def make(n):
+        return "docker " + "-q " * n + "$y"
+    assert_clear(mod, make(mod.NAME_WALK - 3), ctx=own())
+    assert_cnt(mod, make(mod.NAME_WALK + 1), NAME_UNSEEN, op=None, ctx=own())
+
+
+def case_cnt_many_powershell_assignments(mod):
+    """Review 8, R8-2: a chain of PowerShell assignments is stepped over at most
+    `NAME_WALK` of them; past that it is could-not-tell. (No sabotage row: review 6's cap
+    on the same chain answers first, so review 8's two caps cannot be told apart from it.)"""
+    def make(n):
+        return "$a = " * n + "Get-Thing x"
+    assert_clear(mod, make(3), "powershell", own())
+    assert_clear(mod, make(mod.NAME_WALK - 2), "powershell", own())
+    assert_cnt(mod, make(mod.NAME_WALK + 2), NAME_UNSEEN, "powershell", None, own())
+
+
+def case_long_powershell_dot_calls_are_linear(mod):
+    """Review 8, R8-7: the command each block-start `.` calls is judged once, over its own
+    words only, so many of them in one segment cost time linear in its length."""
+    def make(n):
+        return "try { . x a } " * n
+    assert_clear(mod, make(3), "powershell", own())
+    assert_grows_linearly(lambda size: run(mod, make(size), "powershell", own()))
+
+
+def case_long_review_8_walks_are_linear(mod):
+    """Review 8: a run of path-spelled prefixes (R8-3), a chain of PowerShell assignments
+    (R8-2) and many `.` calls inside sub-expressions (R8-7) are each read once."""
+    assert_clear(mod, "/usr/bin/env " * 3 + "git status", ctx=own())
+    assert_grows_linearly(lambda size: run(mod, "/usr/bin/env " * size + "git status $x",
+                                           "bash", own()))
+    assert_grows_linearly(lambda size: run(mod, "$a = " * size + "Get-Thing $y",
+                                           "powershell", own()))
+    assert_grows_linearly(lambda size: run(mod, "Write-Output $(. x a) " * size,
+                                           "powershell", own()))
 
 
 MUTATIONS = (
@@ -5443,7 +5874,7 @@ MUTATIONS = (
      "            if last:\n                return False\n            before, prefixed = ",
      "            before, prefixed = ", ("case_d4_b4_closed",)),
     ("R6-B4-cap the walk over a substitution's prefixes not capped",
-     "    return expands_after(NAME_WALK - 1)\n", "    return False\n",
+     "    return expands_after(first + NAME_WALK - 1)\n", "    return False\n",
      ("case_cnt_many_prefixes_inside_a_substitution",)),
     # F-1, F-2: PowerShell's `.` after an assignment, and the loop.
     ("R6-F1-dot a . after a PowerShell assignment's operator not read",
@@ -5474,14 +5905,14 @@ MUTATIONS = (
      ("case_d4_f3_coproc", "case_d4_f3_coproc_name")),
     ("R6-F3-kept a state word behind coproc moved to clear",
      "    if reading[0] == HIT or at >= info.prefix_end[start]:\n", "    if True:\n",
-     ("case_d4_f3_kept", "case_d4_f3_coproc_tf")),
+     ("case_d4_f3_kept",)),
     ("R6-order a name crew cannot read put before a delete reading of another reading's",
      "        verdict, rule, word = _name_last(readings)\n",
      "        verdict, rule, word = _first_worst(readings)\n",
      ("case_d4_order",)),
     ("R6-F3-named a git among the words behind coproc not looked for",
      "        old.append(info.doubted_git(start))\n", "        pass\n",
-     ("case_d4_f3_coproc_named", "case_d4_f3_coproc_tf", "case_d4_f3_coproc_order")),
+     ("case_d4_f3_coproc_named", "case_d4_f3_coproc_order")),
     ("R6-F3-named-first the readings coproc had as the head put after its new head's",
      "    worst = _first_worst(old + [reading])\n",
      "    worst = _first_worst([reading] + old)\n", ("case_d4_f3_coproc_order",)),
@@ -5592,7 +6023,7 @@ MUTATIONS = (
      '    late = (ctx.called and end == 0) or (ctx.splat and 0 == start < end and info.heads[0] == ".")\n',
      "    late = ctx.called and end == 0\n", ("case_d5_r7_dot_order",)),
     ("R7-1-tf the terraform table not reached behind a PowerShell .",
-     "    if _tf_head(words, start, dot=ctx is not None and ctx.splat) is None:\n",
+     "    if _tf_head(info.heads, start, info.prefix_end) is None:\n",
      "    if _tf_head(words, start) is None:\n", ("case_d5_r7_dot_head_tf",)),
     # R7-2: a `.` after a `{` or `(` starts a command inside a PowerShell block.
     ("R7-2-start a . inside a PowerShell block starts no command",
@@ -5600,7 +6031,7 @@ MUTATIONS = (
      ("case_d5_r7_dot_block", "case_d5_r7_dot_block_glued")),
     ("R7-2-step a . that starts a command in a block not stepped over to the name",
      '        elif at + 1 < len(words) and (words[at] == "."\n',
-     "        elif at + 1 < len(words) and (False\n", ("case_d5_r7_dot_block", "case_d4_s_dot")),
+     "        elif at + 1 < len(words) and (False\n", ("case_d4_s_dot",)),
     ("R7-2-glued a . glued to the bracket before it starts no command",
      '                        token[0] in "{(" or (index and tokens[index - 1][-1:] in ("{", "("))):\n',
      '                        (index and tokens[index - 1][-1:] in ("{", "("))):\n',
@@ -5683,6 +6114,175 @@ MUTATIONS = (
     ("R7-script-value-unseen an option's value that may expand stepped over",
      '            if i + 1 < len(words) and unsure(i + 1):\n                return [("after", i + 1)]\n',
      "", ("case_d5_r7_script_value",)),
+    # --- review 8 (fix round 6) ---
+    ("R8-1 a terraform head behind a PowerShell . loses the unknown head's doubt",
+     "    return _first_worst(readings + _dot_doubted(info))\n",
+     "    return _first_worst(readings)\n", ("case_d6_r8_1_dot_tf",)),
+    ("R8-11 a terraform head not asked for the words that may be git",
+     "        readings += [info.doubted_git(start)]\n", "        pass\n",
+     ("case_d6_r8_11_tf_git",)),
+    ("R8-11-other the other commands of a terraform head's segment not read",
+     "    other = _other_names(info)\n    if other < count:\n        readings.append(",
+     "    other = count\n    if other < count:\n        readings.append(",
+     ("case_d6_r8_11_tf_other",)),
+    ("R8-3 a program prefix read only as spelled",
+     "        named = heads if self.ctx.spelled else _renamed_heads(heads, self.ctx.splat)\n",
+     "        named = heads\n",
+     ("case_d6_r8_3_path", "case_d6_r8_3_exe", "case_d6_r8_3_case", "case_d6_r8_3_tf",
+      "case_d6_r8_3_name", "case_d6_r8_3_new_heads", "case_d6_r8_3_raw")),
+    ("R8-3-kept the reading a path-spelled prefix had as an unknown head dropped",
+     "        reading = _kept_reading(_judge_info(spelled, start), reading)\n", "        pass\n",
+     ("case_d6_r8_3_kept",)),
+    ("R8-3-subst a path-spelled prefix inside a substitution read as its command",
+     "        if name in _PROGRAM_PREFIXES and word not in HEAD_PREFIXES and not _unseen(word):\n",
+     "        if False:\n", ("case_d6_r8_3_subst",)),
+    ("R8-2 the listed heads not read past a PowerShell assignment",
+     "    if best >= count and info.ctx.splat and _ps_assigned(info, head):\n",
+     "    if False:\n",
+     ("case_d6_r8_2_job", "case_d6_r8_2_script", "case_d6_r8_2_wrapper", "case_d6_r8_2_docker",
+      "case_d6_r8_2_pwsh", "case_d6_r8_2_find", "case_d6_r8_2_git", "case_d6_r8_2_prefix",
+      "case_d6_r8_2_dot", "case_d6_r8_2_chain", "case_d6_r8_2_typed", "case_d6_r8_2_plus",
+      "case_d6_r8_2_glued")),
+    ("R8-2-chain an assignment from an assignment not stepped over",
+     "            if _ps_assigned(info, index):\n                at = index\n"
+     "                continue\n            called = value == \".\"\n",
+     "            called = value == \".\"\n", ("case_d6_r8_2_chain",)),
+    ("R8-2-dot a . after the assignment's operator not read as a call",
+     "            called = value == \".\"\n", "            called = False\n",
+     ("case_d6_r8_2_dot",)),
+    ("R8-2-prefix a program prefix after the operator not stepped over",
+     "                best = min(best, _unseen_name_at(info, found[0]))\n",
+     "                pass\n", ("case_d6_r8_2_prefix",)),
+    ("R8-2-glued a command glued to the assignment's operator not read",
+     "                return _after_head(info, at, at, _head_name(value)) if value else count\n",
+     "                return count\n", ("case_d6_r8_2_glued",)),
+    ("R8-2-hit the command a PowerShell assignment assigns from not judged",
+     "        readings.append(_ps_assigned_reading(info, found[0]))\n", "        pass\n",
+     ("case_d6_r8_2_hit",)),
+    ("R8-2-string a quoted value after a PowerShell assignment judged as a command",
+     "        if (_quoted_in(ctx.quoted, told, told + 1) or _quoted_in(ctx.solid, told, told + 1)\n"
+     "                or _unseen(value) or _quoted_in(ctx.loose, told, told + 1)):\n",
+     "        if False:\n", ("case_d6_r8_2_string",)),
+    ("R8-2-name an assigned value's unreadable name reported as a command's",
+     "        return reading if reading[0] == HIT or _named(reading[1])[1] is not None else _CLEAR\n",
+     "        return reading\n", ("case_d6_r8_2_clear",)),
+    ("R8-4 git's runner options matched only as spelled",
+     "    return crew_gitallow._option_hit(word, trigger)\n",
+     "    return word == trigger or word.startswith(trigger + \"=\")\n",
+     ("case_d6_r8_4_abbrev", "case_d6_r8_4_bundle", "case_d6_r8_4_subst")),
+    ("R8-4-glued -x glued to its command not read",
+     "    return crew_gitallow._option_hit(word, trigger)\n",
+     "    return word == trigger or (trigger.startswith(\"--\") and word.startswith(\"--\")\n"
+     "                               and trigger.startswith(word.split(\"=\")[0]))\n",
+     ("case_d6_r8_4_glued", "case_d6_r8_4_bundle")),
+    ("R8-5 a bundle that holds o not read as taking a value",
+     "        return word in flags or (kind == \"bash\" and _bundled(word, \"o\", \"-+\"))\n",
+     "        return word in flags\n", ("case_d6_r8_5_bundle", "case_d6_r8_5_subst")),
+    ("R8-5-any every bundle read as taking a value",
+     "    return word[:1] in signs and body.isascii() and body.isalpha() and letter in body\n",
+     "    return word[:1] in signs and body.isascii() and body.isalpha()\n",
+     ("case_d6_r8_5_clear", "case_d6_r8_12_clear")),
+    ("R8-6 pwsh's / and -- parameters not read as a string flag",
+     "    low = _ps_param(word).lower()\n", "    low = word.lower()\n",
+     ("case_d6_r8_6_slash", "case_d6_r8_6_dash", "case_d6_r8_6_subst")),
+    ("R8-6-file pwsh's /File and --file not read as -File",
+     "        word = _ps_param(words[i]) if kind == \"pwsh\" else words[i]\n",
+     "        word = words[i]\n", ("case_d6_r8_6_file",)),
+    ("R8-6-path a path read as a pwsh parameter",
+     "    if word[:1] == \"/\" and word[1:].isascii() and word[1:].isalpha():\n",
+     "    if word[:1] == \"/\":\n", ("case_d6_r8_6_clear",)),
+    ("R8-7-reading the command a block-start . calls not judged",
+     "        readings += [_dot_reading(segment[\"words\"], quoted, low, high)\n"
+     "                     for low, high in segment[\"dots\"]]\n", "",
+     ("case_d6_r8_7_hit", "case_d6_r8_7_hit_tf", "case_d6_r8_7_next", "case_d6_r8_7_open")),
+    ("R8-7-subexpr a . behind $( or @( or a cast calls no command",
+     "    if token.endswith((\"(.\", \"{.\")):\n        return True, False\n", "",
+     ("case_d6_r8_7_subexpr",)),
+    ("R8-7-return a . after return or throw calls no command",
+     ("    returned = len(out) > 1 and out[-2].lower() in _PS_RETURNS\n",
+      "    if powershell and heads[1:2] == [\".\"] and heads[0].lower() in _PS_RETURNS:\n"),
+     ("    returned = False\n", "    if False:\n"),
+     ("case_d6_r8_7_return", "case_d6_r8_7_return_hit")),
+    ("R8-7-glued a . glued to a name that may expand inside a sub-expression not read",
+     "    return False, _ps_inner_dotted(word)\n", "    return False, False\n",
+     ("case_d6_r8_7_subexpr_glued",)),
+    ("R8-7-end the command a . calls read on past the end of its block",
+     "                elif dot_at >= 0 and low < dot_depth:\n", "                elif False:\n",
+     ("case_d6_r8_7_end",)),
+    ("R8-7-next the command a . calls dropped at the next .",
+     "                        if len(out) - 1 > dot_at >= 0:\n"
+     "                            dots.append((dot_at, len(out) - 1))\n", "",
+     ("case_d6_r8_7_next",)),
+    ("R8-7-open the command a . calls dropped where its block does not close",
+     "    if len(out) > dot_at >= 0:\n        dots.append((dot_at, len(out)))\n", "",
+     ("case_d6_r8_7_open",)),
+    ("R8-7-dots each . call judged over the rest of the segment (quadratic)",
+     "    return _judge_words([\".\"] + words[low:high], 0, _sub_context(ctx, low, high, low - 1))\n",
+     "    return _judge_words([\".\"] + words[low:], 0,\n"
+     "                        _sub_context(ctx, low, len(words), low - 1))\n",
+     ("case_long_powershell_dot_calls_are_linear",)),
+    ("R8-8 the word after -exec inside a substitution not read as a head",
+     "            elif kind == \"name\" and _run_head(raw_at, expands_after, j + 1 + i, True):\n",
+     "            elif False:\n", ("case_d6_r8_8_exec",)),
+    ("R8-8-nested a head after -exec inside a substitution walked again",
+     "            if nested:\n                return expands_after(j)\n", "",
+     ("case_d6_r8_8_find",)),
+    ("R8-9 python under a versioned name not read as an interpreter",
+     ("    name = _interpreter(name)\n",
+      "        if not last and _interpreter(name) in _LATER_HEADS:\n"),
+     ("    pass\n", "        if not last and name in _LATER_HEADS:\n"),
+     ("case_d6_r8_9_python", "case_d6_r8_9_subst")),
+    ("R8-9-any every name that starts like python read as an interpreter",
+     "        if name.startswith(stem) and name != stem and not name[len(stem):].strip(\"0123456789.\"):\n",
+     "        if name.startswith(stem) and name != stem:\n", ("case_d6_r8_9_clear",)),
+    ("R8-9-shells the other shells not read",
+     "_MORE_SHELLS = frozenset((\"ash\", \"mksh\", \"ksh93\", \"rbash\", \"fish\", \"csh\", \"tcsh\"))\n",
+     "_MORE_SHELLS = frozenset()\n",
+     ("case_d6_r8_9_shell", "case_d6_r8_9_string", "case_d6_r8_9_subst_shell")),
+    ("R8-10 a trigger word spelled with a quote or an escape not read",
+     "        best = min(best, _later_best(info, head, name, joined))\n", "        pass\n",
+     ("case_d6_r8_10_find", "case_d6_r8_10_git", "case_d6_r8_10_docker")),
+    ("R8-10-subst a quoted trigger word inside a substitution not read",
+     "        readings.append([_joined(word) for word in words])\n", "        pass\n",
+     ("case_d6_r8_10_subst",)),
+    ("R8-12 a bundle that holds c not read as giving a shell its command",
+     "    if _STRING_FLAG_RE.fullmatch(word) or (name not in _PS_SHELLS and _bundled(word, \"c\")):\n",
+     "    if _STRING_FLAG_RE.fullmatch(word):\n", ("case_d6_r8_12_bundle",)),
+    ("R8-12-pwsh a pwsh parameter that holds a c read as a bundle",
+     "    if _STRING_FLAG_RE.fullmatch(word) or (name not in _PS_SHELLS and _bundled(word, \"c\")):\n",
+     "    if _STRING_FLAG_RE.fullmatch(word) or _bundled(word, \"c\"):\n",
+     ("case_d6_r8_12_clear",)),
+    # `_later_unseen`'s branches one by one, the `-exec find` branch and docker's cap.
+    ("R8-later-cut a substituted head's words past the cap read as clear",
+     "                if cut and expands_after(j + len(words)):\n                    return True\n",
+     "                pass\n", ("case_cnt_many_words_in_a_substituted_find",)),
+    ("R8-later-after only the word at a runner's index read inside a substitution",
+     "            elif kind == \"after\" or (kind == \"name\" and _head_name(words[i]) in (\n"
+     "                    HEAD_PREFIXES | WRAPPER_HEADS)):\n",
+     "            elif kind == \"name\" and _head_name(words[i]) in (\n"
+     "                    HEAD_PREFIXES | WRAPPER_HEADS):\n", ("case_d6_r8_later_after",)),
+    ("R8-later-prefix a prefix after -exec inside a substitution read as the command",
+     "            elif kind == \"after\" or (kind == \"name\" and _head_name(words[i]) in (\n"
+     "                    HEAD_PREFIXES | WRAPPER_HEADS)):\n",
+     "            elif kind == \"after\":\n", ("case_d6_r8_later_prefix",)),
+    ("R8-later-script a substituted interpreter's script that may expand not read",
+     "            elif _unseen(words[i]):\n                return True\n", "",
+     ("case_d6_r8_later_script",)),
+    ("R8-exec-find a find after -exec walked again",
+     "            if found is not None and found[1] == \"find\":\n"
+     "                best = min(best, info.next_unsure[at])  # `-exec find ...`: not walked again\n"
+     "            elif found is not None:\n",
+     "            if found is not None:\n", ("case_d6_r8_exec_find",)),
+    ("R8-docker-cap docker's words past the cap read as clear",
+     "        return [(\"after\", runs[0] + 1)] if runs else end\n",
+     "        return [(\"after\", runs[0] + 1)] if runs else []\n",
+     ("case_cnt_many_words_before_docker_run",)),
+    ("R6-misread-tf a terraform head found through a misread word drops the written head",
+     "        reading = _kept_reading(_coproc_kept(info, start, _state_head(info, start)), reading)\n",
+     "        pass\n", ("case_d6_r6_misread_tf",)),
+    ("R6-pwsh-dashdash a pwsh --name not read as the -name the string-flag pattern takes",
+     "    if name in _PS_SHELLS and _STRING_FLAG_RE.fullmatch(low):\n", "    if False:\n",
+     ("case_d6_r6_pwsh_dashdash",)),
 )
 
 
