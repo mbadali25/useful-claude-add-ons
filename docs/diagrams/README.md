@@ -147,26 +147,31 @@ flowchart TB
         direction TB
         FLOCK["<b>Lock</b> :104<br/>&lt;path&gt;.lock holding the PID;<br/>machine_lock() first"]
         FUPD["<b>update_json()</b> :364<br/>read, compare digest, mutate,<br/>replace - inside the lock"]
+        FREST["<b>read_restorable()</b> :199<br/>the ONE read delete refuses by<br/>(restore: see the copy)"]
         FMOVE["<b>move_no_clobber()</b> :466<br/>a rename that NEVER<br/>replaces its destination"]
-        FREST["<b>read_restorable()</b> :199<br/>the ONE read delete refuses by<br/>and restore accepts by"]
+        FREST2["<b>read_restorable()</b> :199<br/>the same read, which restore<br/>accepts by (copy of the box)"]
+        FMOVE2["<b>move_no_clobber()</b> :466<br/>the same rename, which restore<br/>moves a current file aside by (copy)"]
         FLOCK --- FUPD
     end
-    subgraph Menu["NEW (T-0075): the /crew:config menu - plugin/crew/hooks/scripts/crew_config_menu.py"]
+    subgraph Menu["NEW (T-0075): the /crew:config menu, delete and restore - plugin/crew/hooks/scripts/crew_config_menu.py"]
+        direction TB
+        MPLAN["<b>plan_delete()</b> :800<br/>holds the file's bytes and digests;<br/>delete_preview()"]
+        MDEL["<b>apply_delete()</b> :852<br/>move_aside() to<br/>.crew/config.json.bak-UTC"]
+        MREST["<b>restore_repo_config()</b> :962<br/>moves any current file aside,<br/>create_bytes()"]
+        MPLAN --> MDEL
+    end
+    subgraph Rows["NEW (T-0075): the /crew:config menu, rows and Save - same file, no line to the file layer"]
         direction TB
         MSPEC["<b>menu_spec()</b> :317<br/>rows from the layer's template"]
         MCHOICE["<b>choices()</b> :215<br/>a value is offered only when<br/>the layer's planner accepts it"]
         MSAVE["<b>save()</b> :480<br/>plans BOTH layers<br/>before writing either"]
-        MPLAN["<b>plan_delete()</b> :800<br/>holds the file's bytes and digests;<br/>delete_preview()"]
-        MDEL["<b>apply_delete()</b> :852<br/>move_aside() to<br/>.crew/config.json.bak-UTC"]
-        MREST["<b>restore_repo_config()</b> :962<br/>moves any current file aside,<br/>create_bytes()"]
         MSPEC --> MCHOICE
         MCHOICE --> MSAVE
-        MPLAN --> MDEL
     end
+    MPLAN -.-> FREST
     MDEL --> FMOVE
-    MREST --> FMOVE
-    FREST -.-> MPLAN
-    FREST -.-> MREST
+    MREST --> FMOVE2
+    MREST -.-> FREST2
 ```
 
 | Box | Details |
@@ -174,7 +179,9 @@ flowchart TB
 | `FLOCK` | Lock :104 - O_CREAT/O_EXCL &lt;path&gt;.lock holding the PID (a failed PID write removes it, :134-141); Busy :63 after LOCK_WAIT_SECONDS :43. Serialises crew's writers, not a hand edit. machine_lock() :273 is the machine file's Lock, ALWAYS taken (creates ~/.claude/crew/, never the file), before any repo Lock - one nesting order |
 | `FUPD` | update_json() :364 - inside the lock: read_strict() :181 (absent / unparsable / empty / notobject), state_digest() :243 (ABSENT :50 for no file) compared with expect (Conflict :67), mutate, replace_text() :352 (sibling, fsync, os.replace, CRLF and BOM kept) |
 | `FMOVE` | move_no_clobber() :466 - a rename that NEVER replaces its destination: os.link, then _unlink_source() :418 renames the source to a reserved name and removes it only when it IS the linked inode; a foreign file is linked back and its *.moving name KEPT (Displaced :71, exit 1; the link to the backup is never undone after the rename). move_aside() :508 (the backup IS the inode), create_bytes() :517 |
-| `FREST` | read_restorable() :199 - a REGULAR file that restorable() :171 accepts: the ONE read delete refuses by and restore accepts by |
+| `FMOVE2` | move_no_clobber() :466 - the same function as FMOVE, drawn a second time for restore_repo_config() :962, which moves any current file aside through it |
+| `FREST` | read_restorable() :199 - a REGULAR file that restorable() :171 accepts: the ONE read delete refuses by and restore accepts by. Drawn twice (FREST for delete, FREST2 for restore) so that no line has to cross another; it is the one function |
+| `FREST2` | read_restorable() :199 - the same function as FREST, drawn a second time for restore_repo_config() :962, which accepts by it |
 | `MSPEC` | menu_spec() :317 rows = leaf_paths(default_global_config()) (machine, plus platform.* and schema read-only) / leaf_paths(default_config()) (repo); returns the layer file's digest |
 | `MCHOICE` | choices() :215 - a value is offered only when _probe_for() :168 accepts it: the layer's own planner on one snapshot, with the --pending set plus the candidate; all refused = a read-only row naming the key to fix |
 | `MSAVE` | save() :480 _plan_both() :446 plans BOTH layers before writing either (the repo against the machine as this Save leaves it), prints the machine digest whenever anything changes, checks every given --expect-* before either write and binds each writer, the repo write to the machine digest too |
@@ -184,7 +191,7 @@ flowchart TB
 
 - **Source:** `data-flow-crew-config-menu.mmd`
 - **Drawn from:** `plugin/crew/hooks/scripts/crew_config_menu.py`, `plugin/crew/hooks/scripts/crew_config_files.py`, `plugin/crew/hooks/scripts/crew_config.py`
-- **Readability:** PASS: 10 nodes, no crossings, nothing drawn through a node
+- **Readability:** PASS: 12 nodes, no crossings, nothing drawn through a node
 
 ## Data flow crew config no python
 
@@ -452,7 +459,7 @@ flowchart TB
 | `CTXREAD` | crew_context.load_crew_config() plugin/crew/hooks/scripts/crew_context.py:124-135 tries .crew/crew.json FIRST, falls back to .crew/config.json only if crew.json is absent |
 | `MIGRATE` | crew_migrate.py --apply the ONLY writer of .crew/crew.json (schema 1). Rewrites config.json only for a pre-0.20 config (no schema, or 1-6: the upgrade stage, _load_legacy / _plan_upgrade, T-0038), backed up and restored byte-identical by --rollback - crew_config.py keeps reading config.json regardless |
 | `OPEN` | L-0713: .crew/config.json is the repo config - /crew:init writes it and every gate reads it. Only a repo that has run --apply has BOTH files, and there crew_context, crew_resume, crew_refresh_check, crew_tracker and crew_diagrams read crew.json first. |
-| `TRKREAD` | crew_tracker.resolve() plugin/crew/hooks/scripts/crew_tracker.py:267 tracker key only: reads BOTH files (crew.json tracker.kind, config.json tracker) and answers 'could not tell' when they disagree - on the kind, on the vault, boardDir, board or lane names each yields (defaults and memory.vaultPath fallback applied; a value only one file yields counts), or on a jira/sdp block - refuses rather than picks |
+| `TRKREAD` | crew_tracker.resolve() plugin/crew/hooks/scripts/crew_tracker.py:345 tracker key only: reads BOTH files (crew.json tracker.kind, config.json tracker) and answers 'could not tell' when they disagree - on the kind, on the vault, boardDir, board or lane names each yields (defaults and memory.vaultPath fallback applied; a value only one file yields counts), or on a jira/sdp block - refuses rather than picks |
 
 - **Source:** `data-flow-crew-config-two-files.mmd`
 - **Drawn from:** `plugin/crew/hooks/scripts/crew_config.py`, `plugin/crew/hooks/scripts/crew_context.py`, `plugin/crew/hooks/scripts/crew_migrate.py`, `plugin/crew/hooks/scripts/crew_tracker.py`
@@ -1004,7 +1011,7 @@ flowchart TB
 
 | Box | Details |
 |---|---|
-| `st2` | git header, config file, roster, tracker (crew_tracker.resolve, :267), tickets, waiting (crew_autopilot_owner.owner_items, L-0551), review ledgers and the same-family share (L-0712), verify, shell (Windows only, T-0040), codemap freshness, gitignore (T-0039), metrics, handoff, interrupted migrate :681-723 |
+| `st2` | git header, config file, roster, tracker (crew_tracker.resolve, :345), tickets, waiting (crew_autopilot_owner.owner_items, L-0551), review ledgers and the same-family share (L-0712), verify, shell (Windows only, T-0040), codemap freshness, gitignore (T-0039), metrics, handoff, interrupted migrate :681-723 |
 
 - **Source:** `process-crew-brief-status.mmd`
 - **Drawn from:** `plugin/crew/commands/status.md`, `plugin/crew/hooks/scripts/crew_status.py`, `plugin/crew/hooks/scripts/crew_tracker.py`, `plugin/crew/hooks/scripts/crew_autopilot_owner.py`
@@ -1146,15 +1153,15 @@ flowchart TB
     subgraph done["/crew:done - all five or nothing<br/>done.md:7"]
         dn1{"1 review receipt<br/>--check-receipt<br/>done.md:9-16"}
         dn1 -- pass --> dn2{"2 verify gate settled for HEAD<br/>local VERIFIED, or a CI receipt for HEAD<br/>or a parent with its tree<br/>(ci_receipt.py check), or NO_GATE<br/>:18-34"}
+        dn1 -- fail --> dnx1([refuse done])
         dn2 -- pass --> dn3{"3 completion audit<br/>passes?<br/>:36-47"}
+        dn2 -- fail --> dnx2([refuse done])
         dn3 -- pass --> dn5{"4 artifacts current and committed<br/>crew_refresh_check.py, read-only<br/>:49-61"}
+        dn3 -- fail --> dnx3([refuse done])
         dn5 -- fresh --> dn6{"5 documents owed<br/>crew_docs_check.py, read-only<br/>:63-71"}
+        dn5 -- "stale / unknown /<br/>fresh-uncommitted" --> dnx4([refuse done])
         dn6 -- "none MISSING" --> dn4["trailer report, then<br/>'status: done', move --to done,<br/>report + Not verified<br/>:73-100"]
-        dn1 -- fail --> dnx([refuse done])
-        dn2 -- fail --> dnx
-        dn3 -- fail --> dnx
-        dn5 -- "stale / unknown /<br/>fresh-uncommitted" --> dnx
-        dn6 -- "MISSING / unknown" --> dnx
+        dn6 -- "MISSING / unknown" --> dnx5([refuse done])
         dn4 --> ln0{"train armed?<br/>crew_train.py status<br/>done.md:102-105"}
         ln0 -- yes --> ln1{"check-land passes?<br/>done.md:107-112"}
         ln1 -- LAND_OK --> ln2["you run the printed gh pr merge,<br/>then release --merged sha<br/>(crew never merges) :112-113"]
@@ -1171,7 +1178,7 @@ flowchart TB
 
 - **Source:** `process-crew-lifecycle-done.mmd`
 - **Drawn from:** `plugin/crew/commands/done.md`, `plugin/crew/hooks/scripts/crew_ticket.py`, `plugin/crew/hooks/scripts/completion_audit.py`, `plugin/crew/hooks/scripts/crew_refresh_check.py`, `plugin/crew/hooks/scripts/crew_docs_check.py`, `plugin/crew/hooks/scripts/crew_tracker.py`, `plugin/crew/hooks/scripts/crew_train.py`
-- **Readability:** PASS: 11 nodes, no crossings, nothing drawn through a node
+- **Readability:** PASS: 15 nodes, no crossings, nothing drawn through a node
 
 ## Process crew lifecycle implement
 
