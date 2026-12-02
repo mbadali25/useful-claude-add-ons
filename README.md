@@ -239,7 +239,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 1.3.220**: A background task's notification is no longer garbled by the approval guard on UserPromptSubmit. `crew` 1.3.220 stops a task-notification that merely mentions "approved" from waking the approval guard, and lets a well-formed notification through when that guard times out or dies instead of blocking it.
+- **crew 1.3.219**: A background task's notification is no longer garbled by the approval guard on UserPromptSubmit. `crew` 1.3.219 stops a task-notification that merely mentions "approved" from waking the approval guard, and lets a well-formed notification through when that guard times out or dies instead of blocking it.
 - **crew 1.3.218**: The scope guard's verify-trust rule stops refusing PowerShell format loops and files named after the trust script. `crew` 1.3.218 lands the scope guard fix described under crew 1.3.208: harmless PowerShell Jira format loops and listings or copies of `verify-trust-explained.html` are no longer refused as a verify-trust attempt.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
