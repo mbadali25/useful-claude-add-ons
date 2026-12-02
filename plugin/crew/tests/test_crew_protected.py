@@ -859,9 +859,10 @@ def _refused_lists(mod, world, why):
                              absorb=True)
     bad = [r for r in result["changed"] if r["outcome"] in ("widening", "unknown")]
     assert bad, result["changed"]
-    for row in bad:
-        line = (f"{row['outcome']} {row['leaf']}: {json.dumps(row['before'])} -> "
-                f"{json.dumps(row['after'])}")
+    for row in result["changed"]:
+        shown = f"{json.dumps(row['before'])} -> {json.dumps(row['after'])}" \
+            if row["leaf"] in mod.LEAVES else "(value hidden)"
+        line = f"{row['outcome']} {row['leaf']}: {shown}"
         assert line in why, (line, why)
     return result
 
@@ -913,6 +914,83 @@ def case_mb31_old_non_object_verbs_is_not_in_the_baseline(mod, world):
     written, why = world.init(mod)
     assert not written, why
     assert "approvals.run.verbs" in why and "remove the entry" in why, why
+    assert world.baseline_digest() == digest
+
+
+def case_mb33_init_hint_beside_a_narrowing(mod, world):
+    """A narrowing beside a new wider leaf does not withhold the re-init
+    step: only the blocking rows (widening, unknown) are tested, and the
+    narrowing is listed, so the owner sees what the re-init records
+    (CLDDEV-171 review 8, F1)."""
+    world.put("machine", {"guards": {"profile": "off"}})
+    _pre_run_baseline(world)
+    digest = world.baseline_digest()
+    world.put("machine", {"guards": {"profile": "strict"},
+                          "approvals": {"run": {"classes": [], "ttlSeconds": 3600}}})
+    written, why = world.init(mod)
+    assert not written and why.startswith("refused"), why
+    result = _refused_lists(mod, world, why)
+    narrowed = [r for r in result["changed"] if r["outcome"] == "narrowing"]
+    assert narrowed, result["changed"]
+    for row in narrowed:
+        assert f"narrowing {row['leaf']}: " in why, (row, why)
+    assert f"remove the entry {json.dumps(mod.repo_key(str(world.root)))}" in why, why
+    assert "no re-init is offered" not in why, why
+    assert world.baseline_digest() == digest
+
+
+SECRET_OLD, SECRET_NEW = "fake-secret-value-0001", "fake-secret-value-0002"
+
+
+def case_mb34_init_refusal_hides_unrowed_values(mod, world):
+    """A protected key with no direction row may hold a secret: the init
+    refusal names it with its value hidden, and neither value reaches the
+    refusal text (CLDDEV-171 review 8, F2). The CLI is checked in
+    test_the_cli_never_prints_an_unrowed_value."""
+    world.put("machine", {"admin": {"apiToken": SECRET_OLD}})
+    assert world.init(mod)[0]
+    world.put("machine", {"admin": {"apiToken": SECRET_NEW}})
+    written, why = world.init(mod)
+    assert not written and why.startswith("refused"), why
+    assert "unknown admin.apiToken: (value hidden)" in why, why
+    assert SECRET_OLD not in why and SECRET_NEW not in why, why
+
+
+def case_mb35_init_hint_withheld_beside_an_unrowed_change(mod, world):
+    """An unrowed protected key that changed is unknown, so beside a new
+    wider leaf it still withholds the re-init step: the test covers every
+    blocking row, not only widenings (CLDDEV-171 review 8, F3)."""
+    world.put("machine", {"admin": {"note": "a"}})
+    _pre_run_baseline(world)
+    digest = world.baseline_digest()
+    world.put("machine", {"admin": {"note": "b"},
+                          "approvals": {"run": {"classes": [], "ttlSeconds": 3600}}})
+    written, why = world.init(mod)
+    assert not written and why.startswith("refused"), why
+    _refused_lists(mod, world, why)
+    assert "unknown admin.note: (value hidden)" in why, why
+    assert "remove the entry" not in why and "no re-init is offered" in why, why
+    assert world.baseline_digest() == digest
+
+
+def case_mb36_prefix_match_only_for_a_leaf_missing_from_the_baseline(mod, world):
+    """An unrowed path that is a prefix of a leaf the baseline DOES hold (a
+    bare approvals.run.verbs recorded beside the verifyTrust row) is a key
+    with no direction row, not a new leaf: the prefix match applies only
+    when the leaf is missing from the baseline (CLDDEV-171 review 8, F4)."""
+    world.put("machine", {"notify": {"chatId": "1"}})
+    assert world.init(mod)[0]
+    _rewrite_entry(world, lambda e: e["unrowed"].update(
+        {"approvals.run.verbs": {"machine": "approve"}}))
+    digest = world.baseline_digest()
+    result = world.drift(mod, advance=False)
+    _blocked(mod, result)
+    row = _row(result, "approvals.run.verbs")
+    assert row["outcome"] == "unknown", row
+    assert row["reason"] == "a protected key with no direction row", row
+    written, why = world.init(mod)
+    assert not written, why
+    assert "remove the entry" not in why and "no re-init is offered" in why, why
     assert world.baseline_digest() == digest
 
 
@@ -1214,6 +1292,24 @@ def test_the_cli_lists_every_widening_on_a_refused_init(world):
     assert "remove the entry" not in done.stdout and "no re-init" in done.stdout, done.stdout
 
 
+def test_the_cli_never_prints_an_unrowed_value(world):
+    """Neither `baseline --init` nor `check` prints the value of a protected
+    key with no direction row (CLDDEV-171 review 8, F2)."""
+    def run(*args):
+        return subprocess.run([sys.executable, MODULE, *args, "--root", str(world.root),
+                               "--global-path", str(world.machine)], capture_output=True,
+                              text=True, check=False, timeout=120)
+    world.put("machine", {"admin": {"apiToken": SECRET_OLD}})
+    assert run("baseline", "--init").returncode == 0
+    world.put("machine", {"admin": {"apiToken": SECRET_NEW}})
+    for args in (("baseline", "--init"), ("check",)):
+        done = run(*args)
+        assert done.returncode == 1, (args, done)
+        assert "admin.apiToken" in done.stdout, (args, done.stdout)
+        for text in (done.stdout, done.stderr):
+            assert SECRET_OLD not in text and SECRET_NEW not in text, (args, text)
+
+
 # --- sabotage: each weakened copy must turn a named case red -------------------------------
 
 MUTATIONS = (
@@ -1336,15 +1432,36 @@ MUTATIONS = (
      "        for folder in () if anywhere else (root,):\n",
      ("case_mb32_run_home_inside_the_root",)),
     ("the init refusal offers the re-init step when any changed row is a new leaf",
-     '    if result["changed"] and all(NOT_IN_BASELINE in r["reason"] for r in result["changed"]):\n',
+     '    if blocking and all(NOT_IN_BASELINE in r["reason"] for r in blocking):\n',
      '    if any(NOT_IN_BASELINE in r["reason"] for r in result["changed"]):\n',
      ("case_mb30_init_hint_only_for_new_leaves",)),
     ("the init refusal lists only the new leaves",
-     '        if row["outcome"] in (WIDENING, UNKNOWN):\n'
-     "            lines.append(f\"  {row['outcome']} {row['leaf']}: ",
-     '        if row["outcome"] in (WIDENING, UNKNOWN) and NOT_IN_BASELINE in row["reason"]:\n'
-     "            lines.append(f\"  {row['outcome']} {row['leaf']}: ",
+     '    for row in result["changed"]:\n'
+     "        lines.append(f\"  {row['outcome']} {row['leaf']}: ",
+     '    for row in [r for r in result["changed"] if NOT_IN_BASELINE in r["reason"]]:\n'
+     "        lines.append(f\"  {row['outcome']} {row['leaf']}: ",
      ("case_mb30_init_hint_only_for_new_leaves",)),
+    ("the init refusal tests every changed row (round 9's rule)",
+     '    if blocking and all(NOT_IN_BASELINE in r["reason"] for r in blocking):\n',
+     '    if result["changed"] and all(NOT_IN_BASELINE in r["reason"] for r in result["changed"]):\n',
+     ("case_mb33_init_hint_beside_a_narrowing",)),
+    ("the init refusal does not list a narrowing",
+     '    for row in result["changed"]:\n'
+     "        lines.append(f\"  {row['outcome']} {row['leaf']}: ",
+     "    for row in blocking:\n"
+     "        lines.append(f\"  {row['outcome']} {row['leaf']}: ",
+     ("case_mb33_init_hint_beside_a_narrowing",)),
+    ("the init refusal tests only the widenings",
+     '    blocking = [r for r in result["changed"] if r["outcome"] in (WIDENING, UNKNOWN)]\n',
+     '    blocking = [r for r in result["changed"] if r["outcome"] == WIDENING]\n',
+     ("case_mb35_init_hint_withheld_beside_an_unrowed_change",)),
+    ("the init refusal prints the values of a key with no row",
+     '    if row["leaf"] not in LEAVES:\n        return "(value hidden)"\n', "",
+     ("case_mb34_init_refusal_hides_unrowed_values",)),
+    ("the prefix match ignores whether the leaf is in the baseline",
+     '        if (leaf == path or leaf.startswith(path + ".")) and leaf not in before_policy:\n',
+     '        if (leaf == path and leaf not in before_policy) or leaf.startswith(path + "."):\n',
+     ("case_mb36_prefix_match_only_for_a_leaf_missing_from_the_baseline",)),
     ("the init refusal's re-init step does not name the repo's entry",
      "remove the entry {json.dumps(key)} from {path}",
      "remove this repo's entry from {path}",

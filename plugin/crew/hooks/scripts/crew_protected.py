@@ -332,6 +332,9 @@ def _run_machine_path(path, original):
     def at(tail, root, anywhere=False):
         if tail != crew_runapproval.CONFIG:
             return original(tail, root, anywhere)
+        # Deliberately empty: no folder is tested (see the docstring). The
+        # loop stays as the place the suite's mutations put a folder test
+        # back (test_crew_protected.py MUTATIONS), so each old rule is red.
         for folder in ():
             if folder and crew_runapproval._inside(path, folder):  # pylint: disable=protected-access
                 return None
@@ -977,19 +980,30 @@ def _revive(value):
     return value
 
 
+def _refusal_values(row):
+    """A refusal line's `before -> after`. Only a leaf with a direction row
+    shows its values; a protected key with no row (`admin.apiToken`, say)
+    may hold a secret, so its values are never printed."""
+    if row["leaf"] not in LEAVES:
+        return "(value hidden)"
+    return f"{json.dumps(row['before'])} -> {json.dumps(row['after'])}"
+
+
 def _init_refusal(result, key, path):
-    """Why `baseline --init` refused to move a baseline, one line per leaf
-    that widened or is unknown, with its before and after values. Starting
-    again records the current state as the new baseline, so that step is
-    offered only when every changed row is a leaf the baseline does not
-    hold (`NOT_IN_BASELINE`); with any other change it would accept an
-    unconfirmed widening silently, so it is not offered then."""
+    """Why `baseline --init` refused to move a baseline, one line per changed
+    leaf (`_refusal_values`). Starting again records the current state as
+    the new baseline, so that step is offered only when every blocking row
+    (widening or unknown) is a leaf the baseline does not hold
+    (`NOT_IN_BASELINE`). A narrowing beside them does not withhold it: it
+    is listed, and recording it only narrows. With any other blocking row
+    the step would accept an unconfirmed change silently, so it is not
+    offered then."""
     lines = ["refused: the current state is not a pure narrowing of the baseline"]
+    blocking = [r for r in result["changed"] if r["outcome"] in (WIDENING, UNKNOWN)]
     for row in result["changed"]:
-        if row["outcome"] in (WIDENING, UNKNOWN):
-            lines.append(f"  {row['outcome']} {row['leaf']}: {json.dumps(row['before'])} -> "
-                         f"{json.dumps(row['after'])} ({row['reason'] or row['outcome']})")
-    if result["changed"] and all(NOT_IN_BASELINE in r["reason"] for r in result["changed"]):
+        lines.append(f"  {row['outcome']} {row['leaf']}: {_refusal_values(row)} "
+                     f"({row['reason'] or row['outcome']})")
+    if blocking and all(NOT_IN_BASELINE in r["reason"] for r in blocking):
         lines.append(f"  each is {NOT_IN_BASELINE}, and not absorbable; to start again, "
                      f"remove the entry {json.dumps(key)} from {path} and run baseline --init, "
                      "which records the current state above as the new baseline")
@@ -1003,16 +1017,18 @@ def init_baseline(root, global_path=None, store=None, tracker=None, path=None):
     """`(written, why)`. Writes the first baseline for this repo, or moves an
     existing one only when the change is free. Refused while any leaf is
     unknown or the store cannot be read. A refusal to move one lists every
-    leaf that widened or is unknown, before -> after (`_init_refusal`).
+    changed leaf, before -> after for a leaf with a row and the value
+    hidden for a key without one (`_init_refusal`).
 
     A leaf added since the baseline was written (`NEW_LEAF_ABSENT`) is
     absorbed when its current value is no wider than the reader's
     off/default (`_new_leaf_row`). It is not when that value is wider, or
-    when the old baseline recorded a machine value at that path; when that
-    is the only kind of change, the owner starts again by hand: remove this
-    repo's entry (`repo_key`) from the baseline file and run
-    `baseline --init`, which records the current state as the new baseline.
-    With any other change in the list that step is not offered."""
+    when the old baseline recorded a machine value at that path; when every
+    widening or unknown row is of that kind (narrowings may sit beside
+    them), the owner starts again by hand: remove this repo's entry
+    (`repo_key`) from the baseline file and run `baseline --init`, which
+    records the current state as the new baseline. With any other widening
+    or unknown row in the list that step is not offered."""
     path = path or baseline_path(global_path)
     data, problem = read_baseline(path)
     if problem:
