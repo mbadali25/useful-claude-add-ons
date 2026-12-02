@@ -11,7 +11,11 @@ Must-allow: an empty evals/ prints "no eval cases", exits 0 and never calls
 `claude`; one case with a scored result exits 0, called once with
 `--case <name>` (and `--scaffold` when case.yaml names a scaffold_script).
 Must-block: a non-zero exit, and an exit-0 run with no scored result, each
-exit 1; a case folder that cannot be listed exits 2 (could-not-tell), never
+exit 1; a `claude` whose `plugin --help` lacks `eval`, or fails, exits 3
+before any case runs and prints the first lines of that help (an aliased
+`eval|ev` entry counts, a wrapped description line starting with "eval" does
+not, a very long help is no false exit 3); a case folder that cannot be listed
+exits 2 (could-not-tell), never
 "no eval cases". Root can list any folder, so as root that case runs the
 runner as `nobody` through setpriv; with neither, it says NOT RUN.
 
@@ -42,6 +46,32 @@ SCORED = {"cases": [{"name": "x", "aggregates": {"score": 1.0, "delta": 0.5},
 STUB = '''#!/usr/bin/env python3
 import json, os, sys
 argv = sys.argv[1:]
+# The runner's pre-flight probes are answered here and not logged: the log
+# holds only `plugin eval` calls. STUB_NO_EVAL drops `eval` from the help;
+# STUB_HELP_EXIT makes the help call itself fail.
+if argv == ["--version"]:
+    print("0.0.0-stub (Claude Code)")
+    sys.exit(0)
+if argv == ["plugin", "--help"]:
+    # STUB_HELP_STYLE: alias -> the command is listed as `eval|ev`; wrapped ->
+    # no eval command, only a deeply indented description line that starts
+    # with the word eval (as real help wraps long descriptions); long -> the
+    # real-shaped help with eval first, then filler past any pipe buffer (grep -q
+    # stops at the first match while the writer is still writing).
+    style = os.environ.get("STUB_HELP_STYLE", "")
+    lines = ["Usage: claude plugin [options] [command]", "", "Commands:",
+             "  enable [options] <plugin>             Enable a disabled plugin"]
+    if style == "wrapped":
+        lines += ["  other [options] <x>                   Does something and then",
+                  "                                        eval suite style notes"]
+    elif not os.environ.get("STUB_NO_EVAL"):
+        name = "eval|ev" if style == "alias" else "eval"
+        lines.append("  " + name + " [options] [target]       Run a plugin's eval suite")
+    lines.append("  help [command]                        display help for command")
+    if style == "long":
+        lines += ["  filler [options] <x>                  " + "x" * 40] * 8000
+    print("\\n".join(lines))
+    sys.exit(int(os.environ.get("STUB_HELP_EXIT", "0")))
 with open(os.environ["STUB_LOG"], "a", encoding="utf-8") as fh:
     fh.write(json.dumps(argv) + "\\n")
 mode = os.environ.get("STUB_MODE", "scored")
@@ -146,6 +176,40 @@ def case_no_scored_result(runner, tmp):
     return code == 1 and "no scored result" in out, (code, out, calls)
 
 
+def case_cli_without_eval(runner, tmp):
+    code, out, calls = run(runner, tmp, make_plugin(tmp, {"a": "name: a\n"}), STUB_NO_EVAL=1)
+    return (code == 3 and "no 'plugin eval' subcommand" in out and "0.0.0-stub" in out
+            and not calls), (code, out[-400:], calls)
+
+
+def case_plugin_help_fails(runner, tmp):
+    code, out, calls = run(runner, tmp, make_plugin(tmp, {"a": "name: a\n"}), STUB_HELP_EXIT=1)
+    return (code == 3 and "exited 1" in out and not calls), (code, out[-400:], calls)
+
+
+def case_alias_allowed(runner, tmp):
+    code, out, calls = run(runner, tmp, make_plugin(tmp, {"a": "name: a\n"}), STUB_HELP_STYLE="alias")
+    return code == 0 and len(calls) == 1, (code, out[-400:], calls)
+
+
+def case_wrapped_description(runner, tmp):
+    code, out, calls = run(runner, tmp, make_plugin(tmp, {"a": "name: a\n"}),
+                           STUB_HELP_STYLE="wrapped")
+    return code == 3 and not calls, (code, out[-400:], calls)
+
+
+def case_long_help(runner, tmp):
+    code, out, calls = run(runner, tmp, make_plugin(tmp, {"a": "name: a\n"}), STUB_HELP_STYLE="long")
+    return code == 0 and len(calls) == 1, (code, out[-400:], calls)
+
+
+def case_help_printed_on_exit3(runner, tmp):
+    code, out, calls = run(runner, tmp, make_plugin(tmp, {"a": "name: a\n"}), STUB_NO_EVAL=1)
+    return (code == 3 and "first lines of what" in out
+            and "| Usage: claude plugin [options] [command]" in out
+            and "|   enable [options] <plugin>" in out and not calls), (code, out[-600:], calls)
+
+
 def as_unprivileged(tmp: str) -> tuple[str, ...] | None:
     """The argv prefix that runs the runner without root's read-anything
     override: () when not root, setpriv to `nobody` as root, None when neither
@@ -194,6 +258,14 @@ CASES = (
     ("must-block: an EVAL_PLUGIN_DIR that does not exist exits 2", case_missing_plugin_dir),
     ("must-block: a non-zero claude exit fails the run", case_nonzero_exit),
     ("must-block: exit 0 with no scored result fails the run", case_no_scored_result),
+    ("must-block: a claude whose plugin help lacks eval exits 3, no case run",
+     case_cli_without_eval),
+    ("must-block: a failing claude plugin --help exits 3, no case run", case_plugin_help_fails),
+    ("must-allow: an aliased `eval|ev` command entry passes the probe", case_alias_allowed),
+    ("must-block: a wrapped description line starting with eval is not the command (exit 3)",
+     case_wrapped_description),
+    ("must-allow: a very long help is not a false exit 3", case_long_help),
+    ("must-block: on exit 3 the first lines of the help are printed", case_help_printed_on_exit3),
     ("must-block: a case folder that cannot be listed exits 2, not no eval cases",
      case_unreadable_case_dir),
 )

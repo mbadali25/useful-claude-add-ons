@@ -14,7 +14,9 @@
 # A case passes only with a scored result THIS invocation wrote: the result
 # file is removed before every invocation, an exit-0 run with an empty or
 # errored "cases" array fails (Test-ScoredResult), and every non-zero exit
-# fails. EVAL_PLUGIN_DIR points the runner at another plugin directory (its
+# fails. Before the first case, `claude plugin --help` must list `eval`; a CLI
+# that lacks it exits 3 naming the binary and its version, before any billed
+# call. EVAL_PLUGIN_DIR points the runner at another plugin directory (its
 # suite, scripts/_test/plugin-evals-runner.py, uses it).
 
 $ErrorActionPreference = "Stop"
@@ -68,6 +70,25 @@ if (-not (Get-Command claude -ErrorAction SilentlyContinue)) {
     # the script throws right here and the `exit 127` below is never reached.
     Write-Error "claude CLI not found on PATH" -ErrorAction Continue
     exit 127
+}
+
+# A `claude` without the `plugin eval` subcommand fails every case with
+# "unknown command 'eval'". Probe it once, before any billed call, and say
+# which binary and version it was (exit 3). Only stdout is captured: with
+# $ErrorActionPreference = "Stop", a redirected native stderr line could be
+# raised as an error instead of being read.
+$ClaudeBin = (Get-Command claude).Source
+$PluginHelp = (& claude plugin --help | Out-String)
+$HelpCode = $LASTEXITCODE
+if ($HelpCode -ne 0 -or $PluginHelp -cnotmatch '(?m)^ {1,4}eval(\|\S+)?([ \t\r]|$)') {
+    $ClaudeVersion = (& claude --version | Out-String).Trim()
+    if (-not $ClaudeVersion) { $ClaudeVersion = "unknown" }
+    Write-Error ("the claude CLI at $ClaudeBin (version: $ClaudeVersion) has no 'plugin eval' subcommand`n" +
+        "  'claude plugin --help' exited $HelpCode and does not list 'eval'; no case was run, nothing was billed.`n" +
+        "  Install a Claude Code build whose 'claude plugin --help' lists eval, or fix PATH if another claude shadows it.`n" +
+        "  first lines of what 'claude plugin --help' printed:`n" +
+        (($PluginHelp -split "`r?`n" | Select-Object -First 20 | ForEach-Object { "    | $_" }) -join "`n")) -ErrorAction Continue
+    exit 3
 }
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
