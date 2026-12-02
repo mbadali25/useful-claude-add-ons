@@ -153,6 +153,10 @@ def test_the_table_rows_are_the_hooks_that_were_registered_before_the_dispatcher
 
     now = [(r.event, r.matcher, r.script, list(r.extra), r.timeout) for r in crew_hook.TABLE]
 
+    # CLDDEV-136: the one deliberate difference from the recording is the approval row's limit, 20 -> 30
+    for e in before:
+        if (e["event"], e["script"], e["timeout"]) == ("UserPromptSubmit", "approval-hook.sh", 20):
+            e["timeout"] = 30
     assert now == [(e["event"], e["matcher"], e["script"], e["extra"], e["timeout"]) for e in before]
 
 
@@ -206,7 +210,7 @@ def test_the_no_python_list_in_crew_hook_sh_equals_the_table(event, harness):
 
 
 def test_the_sh_launcher_timeouts_equal_the_registration_timeouts():
-    block = SH_TEXT[SH_TEXT.index('case "$EVENT" in\n  SessionStart|UserPromptSubmit|PreToolUse) TIMEOUT'):]
+    block = SH_TEXT[SH_TEXT.index('case "$EVENT" in\n  SessionStart|PreToolUse) TIMEOUT'):]
     block = block[:block.index("esac")]
     found = {}
     for line in block.splitlines():

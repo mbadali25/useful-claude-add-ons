@@ -119,7 +119,7 @@ TABLE = (
     _row("SessionStart", "", "platform-sync.sh", 20),
     _row("SessionStart", "", "crew-context.sh", 20, codex=""),
     _row("UserPromptSubmit", "", "crew-context.sh", 15, codex=""),
-    _row("UserPromptSubmit", "", "approval-hook.sh", 20, guard=True),
+    _row("UserPromptSubmit", "", "approval-hook.sh", 30, guard=True),
     _row("PreToolUse", "Bash", "promote-gate.sh", 20, guard=True, twin="promote-gate.ps1"),
     _row("PreToolUse", "Write|Edit", "role-write-guard.sh", 10, guard=True),
     _row("PreToolUse", "Bash|PowerShell", "cloud-guard.sh", 15, guard=True, twin="cloud-guard.ps1"),
@@ -485,12 +485,69 @@ def _text(data):
 _SKIP = "skip"
 
 
+# approval_hook._PLAIN_RE's start: the only place the bare word `approve` is a request. approval_hook reads the
+# first non-blank line of the prompt, so `\s*` (newlines included) is the whole anchor.
+_APPROVE_AT_START = re.compile(r"\s*(?:please\s+)?approve", re.IGNORECASE)
+_COMMAND_NAMES = (b"crew:allow-run", b"crew:confirm-config", b"crew:approve")
+
+
 def _approval_wanted(raw):
-    """approval-hook.sh's own pre-filter: the word `approve` in any case, `crew:confirm-config` or
-    `crew:allow-run` (crew 1.3.161). A prompt with none exits 0 before any python is looked for."""
-    if b"crew:allow-run" in raw:
+    """approval-hook.sh's own pre-filter: python is wanted only when the hook could act on the prompt.
+
+    The three command names are looked for anywhere in the payload (`crew:allow-run`, `crew:confirm-config`,
+    `crew:approve`: the hook also refuses a payload that names one and is not JSON). The bare word `approve`
+    counts only at the START of the prompt, where `approval_hook._PLAIN_RE` reads it (crew 1.3.215, CLDDEV-136):
+    matched anywhere, a task-notification whose summary said "approved" started python, and under load a process
+    start took longer than the dispatch deadline. A payload with no prompt text to anchor on keeps the old
+    unanchored word test. tests/test_ups_notification_failopen.py holds this to a superset of what
+    approval_hook acts on."""
+    if any(name in raw for name in _COMMAND_NAMES):
         return True
-    return re.search(rb"approve", raw, re.IGNORECASE) is not None or b"crew:confirm-config" in raw
+    payload = parse_payload(raw)
+    prompt = payload.get("prompt") if payload is not None else None
+    if isinstance(prompt, str):
+        return _APPROVE_AT_START.match(prompt) is not None
+    return re.search(rb"approve", raw, re.IGNORECASE) is not None
+
+
+# A harness task-notification, and only that, passes a FAULT in UserPromptSubmit (CLDDEV-136). Claude Code sends
+# its own `<task-notification>` messages through this hook; a guard that times out or crashes on one used to fail
+# the whole prompt closed, and the harness showed the hook error in place of the notification. The payload has no
+# field that says who wrote the prompt, so the test is the shape, and it is deliberately strict:
+#   - a UserPromptSubmit payload that is one JSON object with a string `prompt`;
+#   - the prompt is wholly ONE notification: it starts with the open tag at its first character, ends with the
+#     close tag (trailing whitespace aside), holds exactly one of each, and a `<task-id>` element inside;
+#   - nothing inside names an approval command or carries a `<command-` tag.
+# This never relaxes a guard's DECISION (exit 2) and never applies to another event. It is not a defence against
+# forgery: a user can type this text. What it gives away is nothing -- approval_hook reads a prompt that starts
+# with `<task-notification>` as no approval at all (every branch of `approval_hook.parse` and `_command_args`
+# needs the prompt to start with `/crew:...`, `<command-`, or an `approve` line) -- and a prompt that fails any
+# line above stays fail-closed.
+NOTIFICATION_PASS = "a harness task-notification passes on a fault, so nothing is blocked"
+# The rows (by script) whose FAULT a notification may ride, named one by one like RETRY_SAFE: a row is here only after
+# someone has read it and shown it can do nothing with a prompt that is wholly a notification. approval-hook.sh is the
+# only one (it reads such a prompt as no approval in every branch). A UserPromptSubmit guard added later is NOT here, so
+# it fails closed on a notification too until it is added by name. tests/test_ups_notification_failopen.py pins the set.
+NOTIFICATION_SAFE = frozenset({"approval-hook.sh"})
+_NOTIFICATION_OPEN = "<task-notification>"
+_NOTIFICATION_CLOSE = "</task-notification>"
+_COMMANDISH = re.compile(r"crew:(?:approve|confirm-config|allow-run)|</?command-", re.IGNORECASE)
+
+
+def is_task_notification(payload):
+    """True when `payload` (parse_payload's dict, or None) is a genuine harness task-notification."""
+    if not isinstance(payload, dict) or payload.get("hook_event_name") != "UserPromptSubmit":
+        return False
+    prompt = payload.get("prompt")
+    if not isinstance(prompt, str):
+        return False
+    body = prompt.rstrip()
+    if not (body.startswith(_NOTIFICATION_OPEN) and body.endswith(_NOTIFICATION_CLOSE)):
+        return False
+    if body.count(_NOTIFICATION_OPEN) != 1 or body.count(_NOTIFICATION_CLOSE) != 1:
+        return False
+    inner = body[len(_NOTIFICATION_OPEN):len(body) - len(_NOTIFICATION_CLOSE)]
+    return "<task-id>" in inner and _COMMANDISH.search(inner) is None
 
 
 def _promote_plan(tool, env):
@@ -836,7 +893,8 @@ def dispatch(event, harness, raw, deadline_ms, env, root, windows=None, resolve_
         thread.start()
     for thread in threads:
         thread.join()
-    return _settle(event, chosen, results, root, armed_fn)
+    return _settle(event, chosen, results, root, armed_fn,
+                   notification=event == "UserPromptSubmit" and is_task_notification(payload))
 
 
 def _no_bash_message(problem):
@@ -924,8 +982,10 @@ def _unknown_label(res):
     return ""
 
 
-def _settle(event, chosen, results, root, armed_fn):
-    """Turn the children's raw results into merge input, applying B8."""
+def _settle(event, chosen, results, root, armed_fn, notification=False):
+    """Turn the children's raw results into merge input, applying B8. `notification` (a genuine harness
+    task-notification on UserPromptSubmit, `is_task_notification`) turns a guard's FAULT into a note: it is the
+    one fail-open, and a guard's decision (exit 2) is not a fault, so it still blocks."""
     merge_in, notes, faults, heard = [], [], [], []
     for (row, argv), res in zip(chosen, results):
         name = " ".join(argv)
@@ -943,7 +1003,10 @@ def _settle(event, chosen, results, root, armed_fn):
             if said:
                 heard.append(said if said.endswith("\n") else said + "\n")
             if row.guard and event in BLOCKING_EVENTS:
-                faults.append((label, f"crew-hook: {reason}"))
+                if notification and row.script in NOTIFICATION_SAFE:
+                    notes.append((f"{label}\n" if label else "") + f"crew-hook: {reason}; {NOTIFICATION_PASS}.\n")
+                else:
+                    faults.append((label, f"crew-hook: {reason}"))
             else:
                 notes.append((f"{label}\n" if label else "") + f"crew-hook: {reason}\n")
             continue
@@ -957,8 +1020,8 @@ def _settle(event, chosen, results, root, armed_fn):
                        for label, line in faults)
         # a child that did block still gets to say why
         return 2, b"", (merge(event, merge_in)["stderr"] + "".join(heard) + text).encode("utf-8")
-    notes.extend((f"{label}\n" if label else "") + f"{line}; the repo is not armed, so this is not a block.\n"
-                 for label, line in faults)
+    why_not = "the repo is not armed, so this is not a block.\n"
+    notes.extend((f"{label}\n" if label else "") + f"{line}; {why_not}" for label, line in faults)
     merged = merge(event, merge_in)
     stderr = merged["stderr"] + "".join(heard) + "".join(notes)
     return merged["exit"], merged["stdout"].encode("utf-8"), stderr.encode("utf-8")
@@ -983,6 +1046,7 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, env=None):
     event, harness = parse_args(sys.argv[1:] if argv is None else argv)
     root = env.get("CLAUDE_PROJECT_DIR") or ""
     code, out, err = 0, b"", b""
+    notification = False
     try:
         root = root or os.getcwd()
         if event not in EVENTS:
@@ -995,9 +1059,10 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, env=None):
         if problem:
             code, err = _fault(event, root, f"crew-hook: {problem}")
         else:
+            notification = event == "UserPromptSubmit" and is_task_notification(parse_payload(raw))
             code, out, err = dispatch(event, harness, raw, deadline, env, root)
     except Exception as exc:  # noqa: BLE001  pylint: disable=broad-exception-caught
-        code, err = _fault(event, root, f"crew-hook: dispatcher error {type(exc).__name__}: {exc}")
+        code, err = _fault(event, root, f"crew-hook: dispatcher error {type(exc).__name__}: {exc}", notification)
     for stream, data in ((stdout, out), (stderr, err)):
         if data:
             try:
@@ -1008,7 +1073,10 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, env=None):
     return code
 
 
-def _fault(event, root, message):
+def _fault(event, root, message, notification=False):
+    # no row is known here (the dispatcher itself failed): the pass holds only if EVERY guard of the event may take it
+    if notification and all(row.script in NOTIFICATION_SAFE for row in TABLE if row.event == event and row.guard):
+        return 0, f"{message}; {NOTIFICATION_PASS}.\n".encode("utf-8")
     if event in BLOCKING_EVENTS and armed(root):
         return 2, f"{message}; failing closed (armed repo).\n".encode("utf-8")
     return 0, f"{message}; the repo is not armed, or this event cannot block, so nothing is blocked.\n".encode("utf-8")

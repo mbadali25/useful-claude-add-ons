@@ -42,7 +42,8 @@ fi
 # Registration timeout (s) per event, from hooks.json: the largest hook in the
 # event plus 10. A test asserts this equals crew_hook.event_timeout.
 case "$EVENT" in
-  SessionStart|UserPromptSubmit|PreToolUse) TIMEOUT=30 ;;
+  SessionStart|PreToolUse) TIMEOUT=30 ;;
+  UserPromptSubmit) TIMEOUT=40 ;;
   PostToolUse) TIMEOUT=20 ;;
   SubagentStart|Notification) TIMEOUT=25 ;;
   PreCompact) TIMEOUT=40 ;;
