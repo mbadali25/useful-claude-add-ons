@@ -13,6 +13,7 @@
 %%    landing paragraph gained the catch-up order. Every done.md citation below re-taken with grep -n at f9ed7ddd.
 %% Re-drawn for T-0066 (crew 1.0.328): the trailer report folded into dn4, which it precedes.
 %% One part of the crew lifecycle; process-crew-lifecycle.mmd is the overview and keeps the re-anchor history.
+%% Layout (CLDDEV-155): each failed check ends in its own "refuse done" box (dnx1-dnx5), so no line runs the length of the chain to one shared box and none crosses.
 %% Arrow-shaped nodes ("next:" / "back:" / "again:") stand for a node drawn in the named part.
 %% --
 %% Every node cites the command file's own line; files are named repo-relative
@@ -45,15 +46,15 @@ flowchart TB
     subgraph done["/crew:done - all five or nothing<br/>done.md:7"]
         dn1{"1 review receipt<br/>--check-receipt<br/>done.md:9-16"}
         dn1 -- pass --> dn2{"2 verify gate settled for HEAD<br/>local VERIFIED, or a CI receipt for HEAD<br/>or a parent with its tree<br/>(ci_receipt.py check), or NO_GATE<br/>:18-34"}
+        dn1 -- fail --> dnx1([refuse done])
         dn2 -- pass --> dn3{"3 completion audit<br/>passes?<br/>:36-47"}
+        dn2 -- fail --> dnx2([refuse done])
         dn3 -- pass --> dn5{"4 artifacts current and committed<br/>crew_refresh_check.py, read-only<br/>:49-61"}
+        dn3 -- fail --> dnx3([refuse done])
         dn5 -- fresh --> dn6{"5 documents owed<br/>crew_docs_check.py, read-only<br/>:63-71"}
+        dn5 -- "stale / unknown /<br/>fresh-uncommitted" --> dnx4([refuse done])
         dn6 -- "none MISSING" --> dn4["trailer report, then<br/>'status: done', move --to done,<br/>report + Not verified<br/>:73-100"]
-        dn1 -- fail --> dnx([refuse done])
-        dn2 -- fail --> dnx
-        dn3 -- fail --> dnx
-        dn5 -- "stale / unknown /<br/>fresh-uncommitted" --> dnx
-        dn6 -- "MISSING / unknown" --> dnx
+        dn6 -- "MISSING / unknown" --> dnx5([refuse done])
         dn4 --> ln0{"train armed?<br/>crew_train.py status<br/>done.md:102-105"}
         ln0 -- yes --> ln1{"check-land passes?<br/>done.md:107-112"}
         ln1 -- LAND_OK --> ln2["you run the printed gh pr merge,<br/>then release --merged sha<br/>(crew never merges) :112-113"]
