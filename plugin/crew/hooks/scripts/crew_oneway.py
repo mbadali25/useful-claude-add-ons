@@ -445,6 +445,53 @@ Windows PowerShell 5.1.
   value mark off its first word, so a block's bareword inside one (`(
   {git ...} )`) is judged as a command; no row shows it moving a verdict.
 
+Review 10 of R-34c (a reading of the fixes above; BLOCK) showed two neighbours
+of B1 and F2 that read clear although the command runs, and three narrower
+items. The owner chose "Fix these, then ticket new finds" (2026-12-02); the
+code for it HAS NOT BEEN REVIEWED. bash behaviour named here was measured on
+bash 5.3, PowerShell on pwsh 7.7 and Windows PowerShell 5.1.
+
+- Item 1: text glued after the `)` that closes a cut substitution (`x=$(a;
+  b)y git branch -D x`, tails `.txt`, `/y`, `-1`, `}y`, `y=1`, `x=a$(b;
+  c)d ...`) keeps the word an assignment, so the command after it runs. The
+  raw pass now carries, from piece to piece, a mark for each `(` left open
+  (`_opened_marks`, `_raw_segments`): whether every word before it in its
+  command is an assignment (`x=`, `x+=`, `a[0]=`), or the first other word
+  may run what later words name (`_runs_on`: any word but a plainly spelled
+  name in `_RUNS_NONE`). A
+  `)` that closes a marked `(` starts a command after its word, tail or no
+  tail; `x=$(a; b)y $CMD` is could-not-tell.
+- Item 2: in PowerShell's argument mode (a token that does not start with
+  `$`, `@`, `[`, `(` or a quote) every `(` opens a pipeline
+  (`-InputObject:(git ...`, `-Path:( git ...`, `2*(git ...`, `x.(git
+  ...`), and in any token a `(` after an operator, `.` or `:` does (`$a+(git
+  ...`, `$a.(git ...`, `[int]::MaxValue-(git ...`; `_PS_OPENS_AFTER`). A
+  block after `-Param:` is a value and runs nothing (`-InputObject:{git
+  ...}`, measured: a binding error). Such a new opener does not end the
+  pipeline a review-9 opener began: that one is still read up to where
+  review 9 ended it (`kept_at` in `_lift`).
+- Item 3: `function NAME [()] {` starts the command after it, as `NAME()
+  {` does (`function f { git branch -D x; }; f`, names with `-` or `::`),
+  where no other start comes before it in the segment.
+- Item 4: a start after a `)` that closes a `(` whose command runs none of
+  its later words is not judged as a command (`quiet`, `_start_readings`):
+  `echo $(a; b) git ...`, `printf '%s' $(a; b) git ...`, `declare`,
+  `typeset`, `export`, `local`, `readonly`, `test` (`_RUNS_NONE`, a closed
+  list; measured: `declare x=$(a; b)y p` runs no `p`). These were clear before review 9, and B1's row `echo $(a |
+  b) git branch -D x` is clear again. The start is still read for a name
+  that may expand (`echo $(a; b) $CMD` stays could-not-tell).
+- Item 5, not fixed: a `)` nothing was seen to open still starts a command
+  wherever it stands, so a here-document line `a) git branch -D x` (or
+  `fix: a) git ...`) is a hit, as a `case` pattern's line is. Telling the
+  two apart moved random texts toward clear in the round's differential; it
+  is an over-report, never a clear of a run.
+- Over-reports kept (each a hit at c02b084a3 too): the words inside a
+  substitution opened in the same word are not read as a command of their
+  own, so in `x=$(echo $(a; b) git branch -D x)` the inner `$(a` reads as
+  the first word after an assignment, and the text is a hit; the
+  new PowerShell openers bring none seen in the rows (a `(` there runs what
+  it holds, measured).
+
 "Others" is read from the caller's context, `{cwd, own_branches,
 own_worktrees}`; the module probes nothing. A target not in `own_branches`
 is a hit wherever the command runs; an own name is clear only when the
@@ -569,7 +616,8 @@ or a word of it may expand where the rules above look):
 - a spelled command inside a compound statement whose first word is not
   a head prefix: a `case` pattern in brackets after `in` (`case x in (a)
   git ...`; the command after a function's `()` or a `case` pattern's `)`
-  that starts a segment is judged since review 9), a PowerShell `try` or
+  that starts a segment is judged since review 9, after `function NAME {`
+  since review 10), a PowerShell `try` or
   script block with no `.` before the command (`ForEach-Object { git ...
   }`, `try { git ... }`, `try { return git ... }`; behind a `.` the
   command is judged since review 8, and one that follows the block the `.`
@@ -1141,6 +1189,58 @@ def _closes(text, quote, depth, escape):
     return depth, below, tail
 
 
+# Review 10, items 1 and 4: an assignment as bash reads one before a command's name
+# (`x=1`, `x+=1`, `a[0]=1`; `x+=$(a; b) cmd` runs `cmd`, measured on bash 5.3), a first
+# word spelled plainly enough to name the program it runs, and the programs and builtins
+# that run none of their words (measured on bash 5.3: `echo $(a; b) p`, `declare x=$(a;
+# b)y p`, `export ...`, `local ...` run no `p`). A closed list: an open one (any name not
+# known to run its words) moved random texts toward clear in the round's differential.
+_PREFIX_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?\+?=", re.S)
+_SPELLED_RE = re.compile(r"[A-Za-z0-9_.,:/@+-]+")
+_RUNS_NONE = frozenset(("echo", "printf", "declare", "typeset", "export", "local",
+                        "readonly", "test"))
+
+
+def _runs_on(word):
+    """Whether a command whose first word that is no assignment is `word` may run a
+    command its later words name (review 10, item 4): False only for a plainly spelled
+    name in `_RUNS_NONE` (`echo`, `/bin/echo`, `printf`, `declare`, `export`, ...)."""
+    return _SPELLED_RE.fullmatch(word) is None or _head_name(word) not in _RUNS_NONE
+
+
+def _opened_marks(text, quote, depth, opens, escape, mark):
+    """The mark of the last `(` that a `)` in `text` closes and the piece did not open
+    (review 10, item 1; None when there is none, or none was seen open): `opens` holds
+    the mark of each `(` open before `text`, outermost first, carried across the raw
+    pass's pieces (`_raw_segments`), and is updated in place; `depth` is how many of the
+    last ones the piece opened, `quote` the quote open before `text`, read as `_closes`
+    reads them. Each `(` in `text` is pushed with `mark`: whether the command it stands
+    in may run the command the words after its substitution name (`_lift`). One pass."""
+    closed, escaped = None, False
+    for char in text:
+        if escaped:
+            escaped = False
+        elif quote == "'":
+            quote = None if char == "'" else quote
+        elif char == escape:
+            escaped = True
+        elif quote:
+            quote = None if char == quote else quote
+        elif char in _QUOTES:
+            quote = char
+        elif char == "(":
+            depth += 1
+            opens.append(mark)
+        elif char == ")":
+            if depth:
+                depth -= 1
+                if opens:
+                    opens.pop()
+            else:
+                closed = opens.pop() if opens else None
+    return closed
+
+
 def _ps_dot(token, out, opened):
     """(called, glued) for the PowerShell word just read (`out[-1]`, from `token`):
     whether a `.` in it calls the NEXT word as a command inside a block or an expression,
@@ -1192,16 +1292,32 @@ def _ps_depth(token, quote, depth, escape):
     return depth, low
 
 
+# Review 9, F2 and review 10, item 2: the characters after which a PowerShell `(` opens a
+# pipeline in any token (`$(`, `@(`, `[void](`, `=(`, `((`, `,(`, `!(`, `{(`, and the
+# operators, `.` and `:`: `$a+(git ...`, `$a.(git ...`, measured on pwsh 7.7 and 5.1).
+_PS_OPENS_AFTER = frozenset("$@]=(,!{" + "+-*/%.:;|&<>")
+
+
 def _ps_opener(token, quote, depth, escape):
-    """(name, depth) of the innermost `(` in the PowerShell `token` that opens a pipeline
+    """[(name, depth, weak)] of the innermost `(` in the PowerShell `token` that opens a pipeline
     the token does not close (review 9, F2): a sub-expression `$(` or `@(`, or a bracket
     at the token's start, after a cast, an operator or another bracket (`(git ...`,
     `[void](git ...`, `$x=(git ...`), or glued to a command's or a keyword's name
     (`Write-Output(git ...`, `if(git ...`; measured on pwsh 7.7 and 5.1). A method's
     argument list is none (`$s.Replace(a, b)`, `[Math]::Max(1, 2)`). `name` is what stands
     after it in the token, `""` when nothing does (the next word starts it); `depth` the
-    bracket depth inside it, read as `_ps_depth` reads it. None when there is none."""
+    bracket depth inside it, read as `_ps_depth` reads it. None when there is none.
+
+    Review 10, item 2: in a token that does not start with `$`, `@`, `[`, `(` or a quote
+    (an argument, in argument mode) every `(` opens one (`-InputObject:(git ...`,
+    `-Path:( git ...`, `2*(git ...`, `abc(git ...`, `x.(git ...`); in any token a `(`
+    after an operator, `.` or `:` does (`$a+(git ...`, `$a.(git ...`, `[int]::MaxValue-(git
+    ...`). Every one of these was measured to run the command on pwsh 7.7 and 5.1. Such
+    an opener is `weak`: where it is the innermost and one review 9 reads (a strong one)
+    is open beneath it in the token, the strong one comes first in the list, so `_lift`
+    reads the strong one's pipeline as review 9 did (the weak one does not end it)."""
     stack, escaped, named = [], False, True
+    argument = token[:1] not in "$@[(" + _QUOTES
     for at, char in enumerate(token):
         # `glued`: every character before this one is a name's (one pass: linear).
         glued = named and at > 0
@@ -1218,19 +1334,23 @@ def _ps_opener(token, quote, depth, escape):
             quote = char
         elif char in "({":
             depth += 1
-            if char == "(" and (not at or token[at - 1] in "$@]=(,!{" or glued):
-                stack.append((at + 1, depth))
+            strong = not at or token[at - 1] in "$@]=(,!{" or glued
+            if char == "(" and (strong or argument or token[at - 1] in _PS_OPENS_AFTER):
+                stack.append((at + 1, depth, not strong))
         elif char in ")}":
             if stack and stack[-1][1] == depth:
                 stack.pop()
             depth -= 1
     if not stack:
         return None
-    at, inside = stack[-1]
-    return token[at:].strip(_STRIP), inside
+    out = [(token[at:].strip(_STRIP), inside, weak) for at, inside, weak in stack[-1:]]
+    if out[0][2]:
+        below = [entry for entry in stack if not entry[2]]
+        out[:0] = [(token[at:].strip(_STRIP), inside, False) for at, inside, _w in below[-1:]]
+    return out
 
 
-def _lift(piece, escape="\\", carried=(None, None), unclear=False):
+def _lift(piece, escape="\\", carried=(None, None), unclear=False, opens=None):
     """One raw segment: ({words, raws, targets, dangling, quoted, solid,
     loose, substs, hidden, hidden_quoted, hashed_at, inside, nested,
     starts, closes, lifted, doubted, bracketed, opened, cut, open_end} or
@@ -1250,6 +1370,9 @@ def _lift(piece, escape="\\", carried=(None, None), unclear=False):
     PowerShell piece's first word starts with a bracket (after the call
     operator `&` it is an expression, `_raw_segments`). Review 9 adds, for
     PowerShell, `braced`, `values` and `parens` (see where they are set).
+    Review 10 adds, for bash, `quiet`: each start `_start_readings` does not
+    read, and `opens`, the marks of the `(` left open before the piece
+    (`_opened_marks`), which `_raw_segments` carries and this updates.
 
     `inside` holds (first, last) word indexes of each run of words that
     stand inside an assignment's command substitution
@@ -1310,6 +1433,15 @@ def _lift(piece, escape="\\", carried=(None, None), unclear=False):
     # `parens` (first, end, glued name or None) of each pipeline a `(` opens (F2,
     # `_ps_opener`), `par_at` where the one being read starts (-1: none).
     braced, values, parens, par_at, par_depth, par_name = set(), [], [], -1, 0, None
+    # Review 10, item 2: `kept_at` (with its depth and name) the pipeline a strong opener
+    # began that a weak one interrupted: it is still read up to where review 9 ended it.
+    kept_at, kept_depth, kept_name = -1, 0, None
+    # Review 10 (bash): `quiet` each start `_start_readings` does not read (item 4);
+    # `lead` None while every word of the command being read is an assignment, else whether
+    # its first other word may run what later words name (`_runs_on`); `opens` the marks of
+    # the `(` left open (`_opened_marks`).
+    quiet, lead = [], None
+    opens = [] if opens is None else opens
     while index < len(tokens):
         token = tokens[index]
         if not token.startswith(_MARK):
@@ -1386,28 +1518,62 @@ def _lift(piece, escape="\\", carried=(None, None), unclear=False):
                     if len(out) > par_at:
                         parens.append((par_at, len(out), par_name))
                     par_at = -1
-                if opener is not None and (not opener[0] or _ps_bareword(opener[0], None, None)):
-                    if len(out) > par_at >= 0:
+                if kept_at >= 0 and low < kept_depth:
+                    if len(out) > kept_at:
+                        parens.append((kept_at, len(out), kept_name))
+                    kept_at = -1
+                for name, within, weak in opener or ():
+                    if name and not _ps_bareword(name, None, None):
+                        continue
+                    if len(out) > par_at >= 0 and (not weak or kept_at >= 0):
                         parens.append((par_at, len(out), par_name))
-                    par_depth = opener[1]
-                    par_at, par_name = ((len(out), None) if not opener[0]
-                                        else (len(out) - 1, opener[0]))
+                    if not weak and len(out) > kept_at >= 0:
+                        parens.append((kept_at, len(out), kept_name))
+                    if not weak:
+                        kept_at = -1
+                    elif kept_at < 0 <= par_at:
+                        kept_at, kept_depth, kept_name = par_at, par_depth, par_name
+                    par_depth = within
+                    par_at, par_name = ((len(out), None) if not name
+                                        else (len(out) - 1, name))
             if not powershell:
+                word = token.strip(_STRIP)
+                mark = lead if lead is not None else (
+                    _PREFIX_ASSIGN_RE.match(token) is not None or _runs_on(token))
+                closed = _opened_marks(token, spans[1], depth, opens, escape, mark)
                 # Where the two quote readings disagree, any `)` may close
                 # what the piece did not open.
                 depth, below, tail = _closes(token, spans[1], depth, escape)
                 if spans[0] != spans[1] and ")" in token:
                     below, tail = True, ""
+                begun = len(starts)
                 if below and tail.strip(_STRIP):
                     nested = nested or _unseen(tail)  # `a)$CMD`
+                    if closed:
+                        # Review 10, item 1: `x=$(a; b)y git ...` runs git as
+                        # `x=$(a; b) git ...` does.
+                        starts.append(len(out))
                 elif below:
                     starts.append(len(out))
+                    # Review 10, item 4: not read as a command of its own where the
+                    # substitution's command runs none of its later words (`echo $(a;
+                    # b) git ...`); a `)` nothing seen opened still starts one.
+                    if closed is False:
+                        quiet.append(len(out))
                 elif token.endswith(")"):
                     closes.append(len(out))
                 if len(out) == 1 and token.endswith("()"):
                     starts.append(1)  # `f() { "$@"; }`, `f () { ... }`
                 elif len(out) == 1 and token.startswith("(") and token.endswith(")"):
                     starts.append(1)  # a `case` pattern on a line of its own: `(a) $CMD`
+                elif len(out) == 2 and raws[0] == "function" and word and not starts:
+                    starts.append(2)  # review 10, item 3: `function f { git ...; }`
+                if len(starts) > begun and quiet[-1:] != [len(out)]:
+                    lead = None  # a new command starts
+                elif below and closed is False:
+                    lead = False  # the command the substitution stood in goes on
+                elif lead is None and word and _PREFIX_ASSIGN_RE.match(token) is None:
+                    lead = _runs_on(token)
             if sub_from is None:
                 if _opens_substitution(token, powershell):
                     sub_from = len(out)
@@ -1444,9 +1610,11 @@ def _lift(piece, escape="\\", carried=(None, None), unclear=False):
             sub_from = None
         if not powershell:
             # The target's own brackets count (`<(sort a) <(sort b) $X`).
+            _opened_marks(" ".join(tokens[first:index]), None, depth, opens, escape, True)
             depth, below, _tail = _closes(" ".join(tokens[first:index]), None, depth, escape)
             if below:
                 starts.append(len(out))
+                lead = None
         if target is None:
             dangling.append(operator)
         else:
@@ -1473,6 +1641,8 @@ def _lift(piece, escape="\\", carried=(None, None), unclear=False):
         dots.append((dot_at, len(out)))
     if len(out) > par_at >= 0:
         parens.append((par_at, len(out), par_name))
+    if len(out) > kept_at >= 0:
+        parens.append((kept_at, len(out), kept_name))
     hashed_at = len(hidden)  # the hidden words before it stood in a target
     if hashed:
         # The text after a hidden `#` still opens and closes quotes, from the
@@ -1500,7 +1670,7 @@ def _lift(piece, escape="\\", carried=(None, None), unclear=False):
             "hidden": hidden, "hidden_quoted": hidden_quoted, "hashed_at": hashed_at,
             "inside": inside, "nested": nested, "starts": starts, "closes": closes,
             "lifted": lifted, "dots": dots, "braced": braced, "values": values,
-            "parens": parens,
+            "parens": parens, "quiet": quiet,
             "doubted": holds_quote and any(carried), "bracketed": bracketed,
             "opened": substituted or (holds_quote and any(carried)),
             "cut": forced or (holds_quote and (hashed or any(spans))),
@@ -1621,13 +1791,15 @@ def _raw_segments(text, shell):
     text = _drop_comments(text)
     parts = _SEPARATORS_RE.split(_protect(text, shell))
     carried, commented, joined = (None, None), False, False
+    opens = []  # review 10: the marks of the `(` left open (`_opened_marks`), carried too
     for at in range(0, len(parts), 2):
         if at and parts[at - 1] in ("\n", "\r"):
             commented = False
         # PowerShell's call operator runs what the next word evaluates to.
         called = shell == "powershell" and at > 0 and parts[at - 1] == "&"
         segment, spans, comment, escaped = _lift(
-            parts[at], _ESCAPE[shell], (None, None) if commented else carried, unclear)
+            parts[at], _ESCAPE[shell], (None, None) if commented else carried, unclear,
+            [] if commented else opens)
         if segment is not None:
             segment["called"] = called and segment["bracketed"] and 0 not in segment["loose"]
             if segment["called"]:
@@ -4273,7 +4445,7 @@ def _paren_reading(words, ctx, low, high, name):
     return _judge_words(words[low:high], 0, sub)
 
 
-def _start_readings(words, ctx):
+def _start_readings(words, ctx, quiet=()):
     """The reading of each command a bash segment may start after its head (review 9, B1;
     `ctx.starts`: after a `)` the piece did not open, a function's `()`, a `case`
     pattern): the raw pass cuts inside a substitution, so in `x=$(a; b) git branch -D x`
@@ -4281,11 +4453,21 @@ def _start_readings(words, ctx):
     which runs as `x=$(a) git branch -D x` does. Each is judged over its words, up to the
     next such start, with the segment's marks for them: one more reading each, so it
     clears nothing, and the commands do not overlap, so many of them stay linear. Not
-    read for PowerShell, whose starts are its `.` calls' (`_dot_reading`)."""
+    read for PowerShell, whose starts are its `.` calls' (`_dot_reading`).
+
+    Review 10, item 4: `quiet` holds the starts not read (`_lift`): after a `)` that
+    closes a substitution whose command runs no later word (`echo $(a; b) git ...`,
+    `printf`, `declare`, `export`, `local`, `test`). A `)` nothing was seen to open still
+    starts one (a `case` pattern, or a here-document's `fix: a) git ...`, an over-report
+    kept: item 5). Each quiet start is still a start for `_other_names`, so a name that
+    may expand there stays could-not-tell. A start recorded twice is read unless both
+    are quiet."""
     if ctx.splat:
         return []
     count = len(words)
-    starts = sorted({at for at in ctx.starts if at < count})
+    unread = collections.Counter(quiet)
+    starts = sorted({at for at, many in collections.Counter(ctx.starts).items()
+                     if at < count and many > unread[at]})
     return [_judge_words(words[low:high], 0, _sub_context(ctx, low, high, low))
             for low, high in zip(starts, starts[1:] + [count])]
 
@@ -4320,7 +4502,7 @@ def _raw_pass(text, shell, ctx=NO_CONTEXT, keys=None):
         readings += [_write_reading(op, target, held) for op, target in segment["targets"]]
         if shell == "bash":
             readings.append(_nested_reading(segment))
-        readings += _start_readings(segment["words"], quoted)
+        readings += _start_readings(segment["words"], quoted, segment["quiet"])
         readings += [_dot_reading(segment["words"], quoted, low, high)
                      for low, high in segment["dots"]]
         readings += [_dot_reading(segment["words"], quoted, low, high, True)

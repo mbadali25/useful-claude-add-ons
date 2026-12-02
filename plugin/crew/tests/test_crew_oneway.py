@@ -4643,7 +4643,8 @@ D7_ROWS = (
      DEL),
     ("r9_b1_hit", "bash", "x=$(a; b) sudo git branch -D feature-x", "hit", BR, DEL),
     ("r9_b1_hit", "bash", "x=$(a; b) y=$(c; d) git branch -D feature-x", "hit", BR, DEL),
-    ("r9_b1_hit", "bash", "echo $(a | b) git branch -D feature-x", "hit", BR, DEL),
+    # (`echo $(a | b) git branch -D feature-x` was a hit here; review 10, item 4: echo runs
+    # none of its arguments, so it is clear again: `r10_4_clear`.)
     ("r9_b1_hit", "bash", "x=$(a; b) \\\ngit branch -D feature-x", "hit", BR, DEL),
     # the same reading closes two pinned blind spots (a fix agent's reading, not an owner
     # choice): the command after a function's `()` and after a `case` pattern's `)`.
@@ -4758,12 +4759,174 @@ for _group in sorted({row[0] for row in D7_ROWS}):
     globals()[f"case_d7_{_group}"] = _d7_case(_group)
 
 
+# Review 10 (a reading of fix round 7) and the owner's "Fix these, then ticket new finds"
+# (2026-12-02). bash behaviour named here was measured on bash 5.3 (scratch `b10.sh`,
+# `b12.sh`), PowerShell on pwsh 7.7 and 5.1 (`m10.ps1`, `m11.ps1`, `m12.ps1`).
+D8_ROWS = (
+    # Item 1: text glued after the `)` that closes a cut substitution: the word is still
+    # an assignment, so the command after it runs (`_opened_marks`, `_lift`).
+    ("r10_1_hit", "bash", "x=$(a; b)y git branch -D feature-x", "hit", BR, DEL),
+    ("r10_1_hit", "bash", "x=$(a; b).txt git branch -D feature-x", "hit", BR, DEL),
+    ("r10_1_hit", "bash", "x=$(a; b)/y git branch -D feature-x", "hit", BR, DEL),
+    ("r10_1_hit", "bash", "x=$(a; b)-1 git branch -D feature-x", "hit", BR, DEL),
+    ("r10_1_hit", "bash", "x=$(a; b)}y git branch -D feature-x", "hit", BR, DEL),
+    ("r10_1_hit", "bash", "x=$(a; b)y=1 git branch -D feature-x", "hit", BR, DEL),
+    ("r10_1_hit", "bash", "x=$(a; b)'y' git branch -D feature-x", "hit", BR, DEL),
+    ("r10_1_hit", "bash", "PATH=$(a; b):$PATH git branch -D feature-x", "hit", BR, DEL),
+    ("r10_1_hit", "bash", "x=$(a; b)y terraform state rm x", "hit", OP, "tf-state-write"),
+    ("r10_1_hit", "bash", "x=$(a; b)y git push origin :feature-x", "hit", BR, DEL),
+    ("r10_1_hit", "bash", "x=$(a; b)y env git branch -D feature-x", "hit", BR, DEL),
+    ("r10_1_hit", "bash", "x=a$(b; c)d git branch -D feature-x", "hit", BR, DEL),
+    ("r10_1_hit", "bash", "x+=$(a; b)y git branch -D feature-x", "hit", BR, DEL),
+    ("r10_1_hit", "bash", "x=1 y=$(a; b)z git branch -D feature-x", "hit", BR, DEL),
+    ("r10_1_hit", "bash", "x=$(a; b)y z=1 git branch -D feature-x", "hit", BR, DEL),
+    ("r10_1_hit", "bash", "x=$(a $(b; c))y git branch -D feature-x", "hit", BR, DEL),
+    ("r10_1_hit", "bash", "x=$(a; (b; c); d)y git branch -D feature-x", "hit", BR, DEL),
+    ("r10_1_hit", "bash", "env x=$(a; b)y git branch -D feature-x", "hit", BR, DEL),
+    ("r10_1_cnt", "bash", "x=$(a; b)y $CMD", "cnt", None, NAME_UNSEEN),
+    ("r10_1_clear", "bash", "x=$(a; b)y git status", "clear", None, None),
+    ("r10_1_clear", "bash", "x=$(a; b)y git branch -D worktree-R-34", "clear", None, None),
+    ("r10_1_clear", "bash", "x=$(a; b)y echo hi", "clear", None, None),
+    # Item 2: in PowerShell's argument mode every `(` opens a pipeline, and in any token a
+    # `(` after an operator, `.` or `:` does (`_ps_opener`, `_PS_OPENS_AFTER`).
+    ("r10_2_hit", "powershell", "Write-Output -InputObject:(git branch -D feature-x)", "hit",
+     BR, DEL),
+    ("r10_2_hit", "powershell", "Get-Item -Path:(git branch -D feature-x)", "hit", BR, DEL),
+    ("r10_2_hit", "powershell", "Write-Output -InputObject:(terraform state rm x)", "hit", OP,
+     "tf-state-write"),
+    ("r10_2_hit", "powershell", "Write-Output -InputObject:(Remove-Item terraform.tfstate)",
+     "hit", OP, "tfstate-remove"),
+    ("r10_2_hit", "powershell", "Write-Output -InputObject:( git branch -D feature-x )", "hit",
+     BR, DEL),
+    ("r10_2_hit", "powershell", "Write-Output 2*(git branch -D feature-x)", "hit", BR, DEL),
+    ("r10_2_hit", "powershell", "Write-Output 1+(git branch -D feature-x)", "hit", BR, DEL),
+    ("r10_2_hit", "powershell", "Write-Output 1/(git branch -D feature-x)", "hit", BR, DEL),
+    ("r10_2_hit", "powershell", "Write-Output 1%(git branch -D feature-x)", "hit", BR, DEL),
+    ("r10_2_hit", "powershell", "Write-Output a:(git branch -D feature-x)", "hit", BR, DEL),
+    ("r10_2_hit", "powershell", "Write-Output x.(git branch -D feature-x)", "hit", BR, DEL),
+    ("r10_2_hit", "powershell", "Write-Output -Foo:x(git branch -D feature-x)", "hit", BR, DEL),
+    ("r10_2_hit", "powershell", "Write-Output ab.cd(git branch -D feature-x)", "hit", BR, DEL),
+    ("r10_2_ops", "powershell", "$x = $a+(git branch -D feature-x)", "hit", BR, DEL),
+    ("r10_2_ops", "powershell", "$x = $a-(git branch -D feature-x)", "hit", BR, DEL),
+    ("r10_2_ops", "powershell", "$x = $a*(git branch -D feature-x)", "hit", BR, DEL),
+    ("r10_2_ops", "powershell", "$x = $a%(git branch -D feature-x)", "hit", BR, DEL),
+    ("r10_2_ops", "powershell", "$x = $a.(git branch -D feature-x)", "hit", BR, DEL),
+    ("r10_2_ops", "powershell", '$x = "s".Length+(git branch -D feature-x)', "hit", BR, DEL),
+    ("r10_2_ops", "powershell", "$x = [int]::MaxValue-(git branch -D feature-x)", "hit", BR,
+     DEL),
+    ("r10_2_cnt", "powershell", "Write-Output -InputObject:(Start-Job -ScriptBlock $sb)",
+     "cnt", None, NAME_UNSEEN),
+    # a new opener does not end the pipeline review 9's opener began (these moved toward
+    # clear in the round's third differential, fuzz9 seed 91, before `kept_at`).
+    ("r10_2_kept", "powershell", "ash )) python3.12 $( python .(gcm $x= sudo -D", "cnt", None,
+     None),
+    ("r10_2_kept", "powershell", 'x=$(findwhile*e"n"v($T;ash', "cnt", None, None),
+    ("r10_2_clear", "powershell", "Write-Output -InputObject:(git status)", "clear", None,
+     None),
+    ("r10_2_clear", "powershell", "Write-Output -InputObject:(git branch -D worktree-R-34)",
+     "clear", None, None),
+    ("r10_2_clear", "powershell", "Get-ChildItem -Path:(Get-Location)", "clear", None, None),
+    ("r10_2_clear", "powershell", "Write-Output -InputObject:(1 + 2)", "clear", None, None),
+    ("r10_2_clear", "powershell", 'Write-Output $s.Replace("a", "b")', "clear", None, None),
+    ("r10_2_clear", "powershell", "git commit -m fix(scope)", "clear", None, None),
+    # a block is a value: `-InputObject:{...}` runs nothing (measured: a binding error).
+    ("r10_2_clear", "powershell", "Write-Output -InputObject:{git branch -D feature-x}",
+     "clear", None, None),
+    # Item 3: `function NAME [()] {` starts the command after it, as `NAME() {` does.
+    ("r10_3_hit", "bash", "function f { git branch -D feature-x; }; f", "hit", BR, DEL),
+    ("r10_3_hit", "bash", "function f() { git branch -D feature-x; }; f", "hit", BR, DEL),
+    ("r10_3_hit", "bash", "function f () { git branch -D feature-x; }", "hit", BR, DEL),
+    ("r10_3_hit", "bash", "function my-f { git branch -D feature-x; }; my-f", "hit", BR, DEL),
+    ("r10_3_hit", "bash", "function a::b { git branch -D feature-x; }; a::b", "hit", BR, DEL),
+    ("r10_3_hit", "bash", "function f() ( git branch -D feature-x )", "hit", BR, DEL),
+    # the function keyword's start does not split a command another start begins (these
+    # moved toward clear in the round's first differential, fuzzhits seeds 11 and 12).
+    ("r10_3_hit", "bash", "function ) git push origin :feature-x A=1 (a)", "hit", BR, DEL),
+    ("r10_3_hit", "bash", "function > a) git update-ref -d refs/heads/feature-x", "hit", BR,
+     None),
+    ("r10_3_clear", "bash", "function f { git status; }", "clear", None, None),
+    ("r10_3_clear", "bash", "function f { git branch -D worktree-R-34; }", "clear", None,
+     None),
+    ("r10_3_clear", "bash", "echo function f git branch -D feature-x", "clear", None, None),
+    # Item 4: after a `)` that closes a substitution whose command runs no later word, the
+    # words after it are that command's arguments (measured: `echo $(a; b) p`, `declare
+    # x=$(a; b)y p`, `export`, `local` run no `p`). These were clear before review 9.
+    ("r10_4_clear", "bash", "echo $(date; hostname) git push origin :feature-x", "clear",
+     None, None),
+    ("r10_4_clear", "bash", "printf '%s' $(a; b) git branch -D feature-x", "clear", None,
+     None),
+    ("r10_4_clear", "bash", "echo $(a | b) git branch -D feature-x", "clear", None, None),
+    ("r10_4_clear", "bash", "echo x $(a; b) git branch -D feature-x", "clear", None, None),
+    ("r10_4_clear", "bash", "declare x=$(a; b) git branch -D feature-x", "clear", None, None),
+    ("r10_4_clear", "bash", "export x=$(a; b) git branch -D feature-x", "clear", None, None),
+    ("r10_4_clear", "bash", "test $(a; b) git branch -D feature-x", "clear", None, None),
+    ("r10_4_clear", "bash", "x+=1 echo $(a; b) git branch -D feature-x", "clear", None, None),
+    ("r10_4_clear", "bash", "echo $(a; b) y=$(c; d) git branch -D feature-x", "clear", None,
+     None),
+    # a name that may expand there is still read (`_other_names`).
+    ("r10_4_cnt", "bash", "echo $(a; b) $CMD", "cnt", None, NAME_UNSEEN),
+    # B1's hits stay: an assignment, a head prefix, a wrapper or a name that may expand.
+    ("r10_4_runs", "bash", "env x=$(a; b) git branch -D feature-x", "hit", BR, DEL),
+    ("r10_4_runs", "bash", "sudo x=$(a; b) git branch -D feature-x", "hit", BR, DEL),
+    ("r10_4_runs", "bash", "/usr/bin/env x=$(a; b) git branch -D feature-x", "hit", BR, DEL),
+    ("r10_4_runs", "bash", "if (a; b) then git branch -D feature-x; fi", "hit", BR, DEL),
+    ("r10_4_runs", "bash", "$(a; b) git branch -D feature-x", "hit", BR, DEL),
+    # only a listed command runs none of its words (these moved toward clear in the
+    # round's second differential while the list was open).
+    ("r10_4_runs", "bash", "-c x=$(a & b) git branch -D worktree-R-34 sudo", "hit", BR, DEL),
+    ("r10_4_runs", "bash", "source $( && a) terraform state rm x", "hit", OP,
+     "tf-state-write"),
+    ("r10_4_runs", "bash", "x=$(a; echo c) y=$(d; e) git branch -D feature-x", "hit", BR, DEL),
+    ("r10_4_runs", "bash", 'x=$(echo "it\'s"; b c) git branch -D feature-x', "hit", BR, DEL),
+    # Item 5 (a NIT), not fixed: a `)` nothing was seen to open starts a command wherever
+    # it stands, so a here-document's line that starts with `a)` reads as a `case` pattern
+    # on a line of its own does. A known over-report, kept: telling the two apart (first
+    # in its command, or under a `case` head) moved random texts toward clear in the
+    # round's differential. Inside a double-quoted `$(cat <<'EOF' ...)` the body is quoted
+    # and stays clear, as at c02b084a3.
+    ("r10_5_clear", "bash", "git commit -m \"$(cat <<'EOF'\nfix: a) git branch -D feature-x"
+     "\nEOF\n)\"", "clear", None, None),
+    ("r10_5_over", "bash", "cat <<EOF\nfix: a) git branch -D feature-x\nEOF", "hit", BR, DEL),
+    ("r10_5_over", "bash", "cat <<EOF\na) git branch -D feature-x\nEOF", "hit", BR, DEL),
+    ("r10_5_case", "bash", "case x in\na) git branch -D feature-x;;\nesac", "hit", BR, DEL),
+    ("r10_5_case", "bash", "case x in a) echo;; b) git branch -D feature-x;; esac", "hit", BR,
+     DEL),
+    ("r10_5_case", "bash", "case $x in *) git branch -D feature-x;; esac", "hit", BR, DEL),
+)
+
+
+@ON_BOTH
+@pytest.mark.parametrize("row", D8_ROWS, ids=[f"{n}-{row[0]}" for n, row in enumerate(D8_ROWS)])
+def test_review_10_row(paths, row):
+    _r5(crew_oneway, row, ctx_of("OWN", paths))
+
+
+def _d8_case(group):
+    def case(mod):
+        for row in D8_ROWS:
+            if row[0] == group:
+                _r5(mod, row, own())
+    case.__name__ = f"case_d8_{group}"
+    return case
+
+
+for _group in sorted({row[0] for row in D8_ROWS}):
+    globals()[f"case_d8_{_group}"] = _d8_case(_group)
+
+
 def case_long_review_9_readings_are_linear(mod):
     """Review 9: the commands a bash segment starts after its head (B1) and the pipelines
     PowerShell brackets open (F2) are each judged once, over their own words only."""
     assert_clear(mod, "echo " + "b) " * 3 + "git status $y", ctx=own())
     assert_grows_linearly(lambda size: run(mod, "echo " + "b) " * size + "git status $y",
                                            "bash", own()))
+    # Review 10, items 1, 2 and 4: the marks of the `(` left open are carried once.
+    assert_grows_linearly(lambda size: run(mod, "x=$(a; b)y " * size + "git status $y",
+                                           "bash", own()))
+    assert_grows_linearly(lambda size: run(mod, "echo $(a; b) " * size + "git status $y",
+                                           "bash", own()))
+    assert_grows_linearly(lambda size: run(mod, "Write-Output " + "-x:(Get-X a) " * size,
+                                           "powershell", own()))
     assert_grows_linearly(lambda size: run(mod, "Write-Output " + "$(Get-X a) " * size,
                                            "powershell", own()))
 
@@ -4940,8 +5103,8 @@ MUTATIONS = (
      "                              escape)\n",
      ("case_block_quote_opened_inside_target",)),
     ("R24 powershell targets read with the bash escape",
-     "            parts[at], _ESCAPE[shell], (None, None) if commented else carried, unclear)\n",
-     '            parts[at], "\\\\", (None, None) if commented else carried, unclear)\n',
+     "            parts[at], _ESCAPE[shell], (None, None) if commented else carried, unclear,\n",
+     '            parts[at], "\\\\", (None, None) if commented else carried, unclear,\n',
      ("case_block_escaped_quote_in_target",)),
     ("R25 an operator inside a quoted target keeps the reader's padding",
      "        gaps.append(gap[after_mark:len(gap) - mark])\n", "        gaps.append(gap)\n",
@@ -6101,7 +6264,7 @@ MUTATIONS = (
     # these cases red: `_other_names` alone has no control since review 9.
     ("R6-C-starts the other commands a segment may hold not read (nor judged, review 9)",
      ("    return best if best < count else _other_names(info)\n",
-      "        readings += _start_readings(segment[\"words\"], quoted)\n"),
+      "        readings += _start_readings(segment[\"words\"], quoted, segment[\"quiet\"])\n"),
      ("    return best\n", ""),
      ("case_d4_c_case", "case_d4_c_function", "case_d4_c_closed", "case_d4_c_closed_target",
       "case_d4_c_closed_disagree")),
@@ -6128,11 +6291,16 @@ MUTATIONS = (
      '                elif len(out) == 1 and token.startswith("(") and token.endswith(")"):\n'
      "                    starts.append(1)  # a `case` pattern on a line of its own: `(a) $CMD`\n",
      "", ("case_d4_c_case_line",)),
+    # (review 10, item 3: the function keyword's start (`_lift`) reads the same name, so
+    # only both removed turn this case red.)
     ("R6-C-function-word the function keyword starts no command",
-     '    if name == "function":\n        return _name_from(info, head + 2)\n', "",
+     ('    if name == "function":\n        return _name_from(info, head + 2)\n',
+      "                    starts.append(2)  # review 10, item 3: `function f { git ...; }`\n"),
+     ("", "                    pass\n"),
      ("case_d4_c_function_word",)),
     ("R6-C-target a ) in a redirection target that closes what the piece did not open",
-     "            if below:\n                starts.append(len(out))\n        if target is None:\n",
+     "            if below:\n                starts.append(len(out))\n"
+     "                lead = None\n        if target is None:\n",
      "        if target is None:\n", ("case_d4_c_closed_target",)),
     ("R6-C-target-depth a target's own brackets not counted",
      '            depth, below, _tail = _closes(" ".join(tokens[first:index]), None, depth, escape)\n',
@@ -6143,12 +6311,13 @@ MUTATIONS = (
      "            below, tail = True, text[at + 1:]\n", ("case_d4_c_balanced",)),
     ("R6-C-disagree a ) the two quote readings disagree about trusted",
      '                if spans[0] != spans[1] and ")" in token:\n'
-     '                    below, tail = True, ""\n', "", ("case_d4_c_closed_disagree",)),
+     '                    below, tail = True, ""\n', "",
+     ("case_d4_c_closed_disagree",)),
     ("R6-C-ps a ) read as a command's start in PowerShell too",
      "            if not powershell:\n"
-     "                # Where the two quote readings disagree, any `)` may close\n",
+     "                word = token.strip(_STRIP)\n",
      "            if True:\n"
-     "                # Where the two quote readings disagree, any `)` may close\n",
+     "                word = token.strip(_STRIP)\n",
      ("case_d4_c_ps_clear",)),
     # "Flag . and source".
     ("R6-S-dot a bash . before a file that may expand read as clear",
@@ -6281,7 +6450,7 @@ MUTATIONS = (
      ("case_d6_r8_11_tf_git",)),
     ("R8-11-other the other commands of a terraform head's segment not read",
      ("    other = _other_names(info)\n",
-      "        readings += _start_readings(segment[\"words\"], quoted)\n"),
+      "        readings += _start_readings(segment[\"words\"], quoted, segment[\"quiet\"])\n"),
      ("    other = count\n", ""), ("case_d6_r8_11_tf_other",)),
     ("R8-3 a program prefix read only as spelled",
      "        named = heads if self.ctx.spelled else _renamed_heads(heads, self.ctx)\n",
@@ -6443,7 +6612,7 @@ MUTATIONS = (
      ("case_d6_r6_pwsh_dashdash",)),
     # Review 9 (fix round 7).
     ("R9-B1 the commands a bash segment starts after its head not judged",
-     "        readings += _start_readings(segment[\"words\"], quoted)\n", "",
+     "        readings += _start_readings(segment[\"words\"], quoted, segment[\"quiet\"])\n", "",
      ("case_d7_r9_b1_hit", "case_d7_r9_b1_compound")),
     ("R9-B1-linear each start judged over the rest of the segment (quadratic)",
      "            for low, high in zip(starts, starts[1:] + [count])]\n",
@@ -6501,6 +6670,53 @@ MUTATIONS = (
      "                     for low, high in segment[\"dots\"]]\n",
      "                     for low, high in segment[\"dots\"] if high not in segment[\"braced\"]]\n",
      ("case_d7_r9_n1_over",)),
+    # Review 10 (fix round 8).
+    ("R10-1 a start after text glued to a closing ) not recorded",
+     "                    if closed:\n                        # Review 10, item 1",
+     "                    if False:\n                        # Review 10, item 1",
+     ("case_d8_r10_1_hit", "case_d8_r10_1_cnt")),
+    ("R10-1-carry the marks of the ( left open not carried to the next piece",
+     "            [] if commented else opens)\n", "            [])\n",
+     ("case_d8_r10_1_hit",)),
+    ("R10-1-assign += and a[i]= not read as assignments",
+     '_PREFIX_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(?:\\[[^\\]]*\\])?\\+?=", re.S)\n',
+     '_PREFIX_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=", re.S)\n',
+     ("case_d8_r10_4_clear",)),
+    ("R10-2 a PowerShell argument's ( not read as opening a pipeline",
+     '    argument = token[:1] not in "$@[(" + _QUOTES\n', "    argument = False\n",
+     ("case_d8_r10_2_hit",)),
+    ("R10-2-ops a PowerShell ( after an operator, . or : not read as opening a pipeline",
+     '_PS_OPENS_AFTER = frozenset("$@]=(,!{" + "+-*/%.:;|&<>")\n',
+     '_PS_OPENS_AFTER = frozenset("$@]=(,!{")\n', ("case_d8_r10_2_ops",)),
+    ("R10-2-kept a new opener ends the pipeline review 9's opener began",
+     "                    elif kept_at < 0 <= par_at:\n"
+     "                        kept_at, kept_depth, kept_name = par_at, par_depth, par_name\n",
+     "", ("case_d8_r10_2_kept",)),
+    ("R10-2-below a strong opener beneath a new one in the same token not read",
+     "        out[:0] = [(token[at:].strip(_STRIP), inside, False) for at, inside, _w in below[-1:]]\n",
+     "        out[:0] = []\n", ("case_d8_r10_2_kept",)),
+    ("R10-3 the function keyword's body not read as a command",
+     "                    starts.append(2)  # review 10, item 3: `function f { git ...; }`\n",
+     "                    pass\n", ("case_d8_r10_3_hit",)),
+    ("R10-3-split the function keyword's start splits a command another start began",
+     '                elif len(out) == 2 and raws[0] == "function" and word and not starts:\n',
+     '                elif len(out) == 2 and raws[0] == "function" and word:\n',
+     ("case_d8_r10_3_hit",)),
+    ("R10-4-open every plainly spelled name read as running none of its later words",
+     "    return _SPELLED_RE.fullmatch(word) is None or _head_name(word) not in _RUNS_NONE\n",
+     "    return _SPELLED_RE.fullmatch(word) is None\n", ("case_d8_r10_4_runs",)),
+    ("R10-4 a start after a substitution whose command runs no later word read anyway",
+     "                        quiet.append(len(out))\n", "                        pass\n",
+     ("case_d8_r10_4_clear",)),
+    ("R10-4-none no first word read as running none of its later words",
+     "    return _SPELLED_RE.fullmatch(word) is None or _head_name(word) not in _RUNS_NONE\n",
+     "    return True\n", ("case_d8_r10_4_clear",)),
+    ("R10-4-lead the command a substitution stood in not read on past it",
+     "                    lead = False  # the command the substitution stood in goes on\n",
+     "                    pass\n", ("case_d8_r10_4_clear",)),
+    ("R10-4-reset a start does not begin a new command's first word",
+     "                    lead = None  # a new command starts\n", "                    pass\n",
+     ("case_d8_r10_4_runs",)),
 )
 
 
