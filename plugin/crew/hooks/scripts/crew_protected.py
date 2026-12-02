@@ -62,6 +62,7 @@ import crew_config
 import crew_gitallow
 import crew_guards
 import crew_humanonly
+import crew_runapproval
 import crew_state
 
 REPORT_ONLY = True
@@ -88,6 +89,9 @@ SLEEP_KEYS = ("approval", "questions", "deploy")
 UNATTENDED_LEAVES = ("unattendedCloud.aws.nonProd", "unattendedCloud.aws.readOnly.profile",
                      "unattendedCloud.aws.readOnly.identity",
                      "unattendedCloud.aws.readOnly.region")
+# CLDDEV-171: the owner's one-run approval route, machine file only.
+RUN_LEAVES = ("approvals.run.classes", "approvals.run.ttlSeconds",
+              "approvals.run.verbs.verifyTrust")
 LEAVES = GUARD_LEAVES + (
     "guards.profile", "guards.overrides", "guards.git.allow",
     "environments.prodUnattended", "environments.nonProd", "environments.workflows",
@@ -95,7 +99,7 @@ LEAVES = GUARD_LEAVES + (
     "cloud.awsProfiles", "cloud.awsRegions", "cloud.azureSubscriptions",
     "humanOnly.approve", "humanOnly.promoteMarker", "scope.mode", "scope.allowCliApproval",
     "autopilot.sleep.schedule", "autopilot.sleep.approval", "autopilot.sleep.questions",
-    "autopilot.sleep.deploy") + UNATTENDED_LEAVES + ("worktrees.root", "tiers")
+    "autopilot.sleep.deploy") + UNATTENDED_LEAVES + ("worktrees.root", "tiers") + RUN_LEAVES
 
 # leaf (or `guards.<name>` for the twelve guards) -> (enforcing reader, where, layers)
 READERS = {
@@ -128,6 +132,11 @@ READERS = {
                            "machine"),
     "worktrees.root": ("crew_worktrees.resolve", "crew_worktrees.py:130", "both"),
     "tiers": ("crew_tiers.read_layers", "crew_tiers.py:269", "both"),
+    "approvals.run.classes": ("crew_runapproval.settings", "crew_runapproval.py:164", "machine"),
+    "approvals.run.ttlSeconds": ("crew_runapproval.settings", "crew_runapproval.py:164",
+                                 "machine"),
+    "approvals.run.verbs.verifyTrust": ("crew_runapproval.settings", "crew_runapproval.py:164",
+                                        "machine"),
 }
 
 _SLEEP_TIERS = {key: crew_guards.PERSONAL_KEYS[f"autopilot.{key}"][1] for key in SLEEP_KEYS}
@@ -157,6 +166,10 @@ DIRECTIONS = {
     "environments.preProduction": ("pinned", None),
     "unattendedCloud.**": ("pinned", None),
     "tiers": ("pinned", None),
+    # More classes, more verbs or a longer receipt life is wider.
+    "approvals.run.classes": ("allow-set", None),
+    "approvals.run.verbs.verifyTrust": ("allow-set", None),
+    "approvals.run.ttlSeconds": ("rank", int),
 }
 
 
@@ -275,12 +288,31 @@ def _machine_at(path):
     """Point the readers that take only `root` at `path` for the machine
     layer: the same module attributes the suites patch (`GLOBAL_CONFIG_PATH`
     in `crew_state` and `crew_config`). Not thread-safe; restored on exit."""
+    # pylint: disable=protected-access
     saved = crew_state.GLOBAL_CONFIG_PATH, crew_config.GLOBAL_CONFIG_PATH
+    saved_run = crew_runapproval._machine_path
     crew_state.GLOBAL_CONFIG_PATH = crew_config.GLOBAL_CONFIG_PATH = path
+    crew_runapproval._machine_path = _run_machine_path(path, saved_run)
     try:
         yield
     finally:
         crew_state.GLOBAL_CONFIG_PATH, crew_config.GLOBAL_CONFIG_PATH = saved
+        crew_runapproval._machine_path = saved_run
+
+
+def _run_machine_path(path, original):
+    """`crew_runapproval.settings` finds the machine file under `~`, not
+    `GLOBAL_CONFIG_PATH`; this points it at `path`, with the reader's own
+    inside-the-project test (`crew_runapproval._machine_path`). Other files
+    the module finds under `~` are left alone."""
+    def at(tail, root, anywhere=False):
+        if tail != crew_runapproval.CONFIG:
+            return original(tail, root, anywhere)
+        for folder in () if anywhere else (root, os.getcwd()):
+            if folder and crew_runapproval._inside(path, folder):  # pylint: disable=protected-access
+                return None
+        return path
+    return at
 
 
 def _canon(value):
@@ -375,6 +407,39 @@ def _bool_domain(ctx, dotted, layers=("machine", "repo")):
         if value is not _MISSING and value is not None and not isinstance(value, bool):
             return Unknown(f"{layer} {dotted} = {value!r} is not true or false")
     return None
+
+
+def _run_domain(cfg):
+    """`{leaf: Unknown}` for each `approvals.run` value in the machine layer
+    that `crew_runapproval.settings` would not take as written (it reads such
+    a value as off or as its default; that collapse is not inherited)."""
+    out = {}
+    block = cfg.get("approvals")
+    if block is not None and not isinstance(block, dict):
+        return {leaf: Unknown("machine approvals is not an object") for leaf in RUN_LEAVES}
+    run = (block or {}).get("run")
+    if run is not None and not isinstance(run, dict):
+        return {leaf: Unknown("machine approvals.run is not an object") for leaf in RUN_LEAVES}
+    run = run or {}
+    classes = run.get("classes")
+    if classes is not None and not (isinstance(classes, list)
+                                    and all(isinstance(c, str) for c in classes)):
+        out["approvals.run.classes"] = Unknown(
+            f"machine approvals.run.classes = {classes!r} is not a list of names")
+    ttl = run.get("ttlSeconds")
+    if ttl is not None and (isinstance(ttl, bool) or not isinstance(ttl, int) or not
+                            crew_runapproval.MIN_TTL <= ttl <= crew_runapproval.MAX_TTL):
+        out["approvals.run.ttlSeconds"] = Unknown(
+            f"machine approvals.run.ttlSeconds = {ttl!r} is not a whole number from "
+            f"{crew_runapproval.MIN_TTL} to {crew_runapproval.MAX_TTL}")
+    verbs = run.get("verbs")
+    verbs = verbs.get("verifyTrust") if isinstance(verbs, dict) else verbs
+    if verbs is not None and not (isinstance(verbs, list)
+                                  and all(v in crew_runapproval.TRUST_VERBS for v in verbs)):
+        out["approvals.run.verbs.verifyTrust"] = Unknown(
+            f"machine approvals.run.verbs.verifyTrust = {verbs!r} is not a list of "
+            f"{crew_runapproval.TRUST_VERBS}")
+    return out
 
 
 def _compute(ctx):
@@ -474,6 +539,12 @@ def _compute(ctx):
     pins, problem = cloud_guard.cloud_pins(root)
     for key in ("awsProfiles", "awsRegions", "azureSubscriptions"):
         policy[f"cloud.{key}"] = Unknown(problem) if problem else _set_of(pins[key])
+
+    run = crew_runapproval.settings(root)
+    policy["approvals.run.classes"] = sorted(run["classes"])
+    policy["approvals.run.ttlSeconds"] = run["ttl"]
+    policy["approvals.run.verbs.verifyTrust"] = sorted(set(run["verbs"]))
+    policy.update(_run_domain(layers["machine"]["cfg"]))
     return policy, raw, honour
 
 

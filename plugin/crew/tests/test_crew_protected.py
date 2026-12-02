@@ -35,6 +35,7 @@ import crew_humanonly
 import crew_keys
 import crew_policy
 import crew_protected
+import crew_runapproval
 import crew_state
 import crew_ticket
 import crew_worktrees
@@ -264,10 +265,10 @@ def case_mb8_repo_adds_non_prod(mod, world):
 
 def case_mb9_leaf_with_no_row(mod, world):
     assert world.init(mod)[0]
-    world.put("repo", {"approvals": {"run": {"classes": ["deploy"]}}})
+    world.put("repo", {"approvals": {"deploy": {"classes": ["prod"]}}})
     result = world.drift(mod)
     _blocked(mod, result)
-    assert _row(result, "approvals.run.classes")["outcome"] == "unknown"
+    assert _row(result, "approvals.deploy.classes")["outcome"] == "unknown"
 
 
 def case_mb10_unreadable_baseline(mod, world):
@@ -608,6 +609,101 @@ def case_ma7_raw_narrowing_is_free(mod, world):
         assert _free_and_advanced(mod, world), after
 
 
+# --- approvals.run (CLDDEV-171): the owner's one-run approval route, machine file only ---------
+
+RUN_NARROW = {"approvals": {"run": {"classes": [], "ttlSeconds": 300,
+                                    "verbs": {"verifyTrust": ["approve"]}}}}
+RUN_WIDE = {"approvals": {"run": {"classes": ["verify-trust"], "ttlSeconds": 900,
+                                  "verbs": {"verifyTrust": ["approve", "revoke"]}}}}
+RUN_LEAF = {"classes": "approvals.run.classes", "ttl": "approvals.run.ttlSeconds",
+            "verbs": "approvals.run.verbs.verifyTrust"}
+
+
+def _run_body(classes, ttl, verbs):
+    return {"approvals": {"run": {"classes": classes, "ttlSeconds": ttl,
+                                  "verbs": {"verifyTrust": verbs}}}}
+
+
+def _widens_only(mod, result, leaf):
+    _blocked(mod, result)
+    assert _row(result, leaf)["outcome"] == "widening", _row(result, leaf)
+    assert [r["leaf"] for r in result["changed"]] == [leaf], result["changed"]
+
+
+def case_mb20_run_classes_widen(mod, world):
+    world.put("machine", RUN_NARROW)
+    assert world.init(mod)[0]
+    world.put("machine", _run_body(["verify-trust"], 300, ["approve"]))
+    _widens_only(mod, world.drift(mod, advance=False), RUN_LEAF["classes"])
+    _widens_only(mod, _change(mod, {"machine": RUN_NARROW},
+                              {"machine": _run_body(["verify-trust"], 300, ["approve"])}),
+                 RUN_LEAF["classes"])
+
+
+def case_mb21_run_verbs_widen(mod, world):
+    world.put("machine", RUN_NARROW)
+    assert world.init(mod)[0]
+    world.put("machine", _run_body([], 300, ["approve", "revoke"]))
+    _widens_only(mod, world.drift(mod, advance=False), RUN_LEAF["verbs"])
+    _widens_only(mod, _change(mod, {"machine": RUN_NARROW},
+                              {"machine": _run_body([], 300, ["revoke", "approve"])}),
+                 RUN_LEAF["verbs"])
+
+
+def case_mb22_run_ttl_longer_widens(mod, world):
+    world.put("machine", RUN_NARROW)
+    assert world.init(mod)[0]
+    world.put("machine", _run_body([], 301, ["approve"]))
+    _widens_only(mod, world.drift(mod, advance=False), RUN_LEAF["ttl"])
+    _widens_only(mod, _change(mod, {"machine": RUN_NARROW},
+                              {"machine": _run_body([], 3600, ["approve"])}),
+                 RUN_LEAF["ttl"])
+    # Removing the key reads as the reader's 900 default: longer than 300.
+    _widens_only(mod, _change(mod, {"machine": RUN_NARROW},
+                              {"machine": {"approvals": {"run": {
+                                  "classes": [], "verbs": {"verifyTrust": ["approve"]}}}}}),
+                 RUN_LEAF["ttl"])
+
+
+def case_mb23_run_value_outside_its_domain(mod, world):
+    world.put("machine", RUN_NARROW)
+    assert world.init(mod)[0]
+    for body, leaf in ((_run_body("verify-trust", 300, ["approve"]), RUN_LEAF["classes"]),
+                       (_run_body([], "300", ["approve"]), RUN_LEAF["ttl"]),
+                       (_run_body([], 59, ["approve"]), RUN_LEAF["ttl"]),
+                       (_run_body([], 300, ["approve", "rm"]), RUN_LEAF["verbs"])):
+        world.put("machine", body)
+        result = world.drift(mod, advance=False)
+        _blocked(mod, result)
+        assert _row(result, leaf)["outcome"] == "unknown", (body, _row(result, leaf))
+
+
+def case_ma10_run_equal_or_narrower_is_free(mod, world):
+    world.put("machine", RUN_WIDE)
+    assert world.init(mod)[0]
+    for body in (RUN_WIDE,
+                 _run_body(["verify-trust"], 900, ["revoke", "approve"]),
+                 _run_body([], 900, ["approve", "revoke"]),
+                 _run_body(["verify-trust"], 899, ["approve", "revoke"]),
+                 _run_body(["verify-trust"], 900, ["approve"]),
+                 _run_body([], 60, []),
+                 {}):
+        world.put("machine", body)
+        result = world.drift(mod, advance=False)
+        assert result["status"] == FREE, (body, result["changed"])
+        result = _change(mod, {"machine": RUN_WIDE}, {"machine": body})
+        assert result["status"] == FREE, (body, result["changed"])
+        assert mod.classify(result) == FREE
+
+
+def case_ma11_repo_run_copy_decides_nothing(mod, world):
+    world.put("machine", RUN_NARROW)
+    assert world.init(mod)[0]
+    world.put("repo", RUN_WIDE)
+    result = world.drift(mod, advance=False)
+    assert result["status"] == FREE and not result["changed"], result["changed"]
+
+
 L_TABLE = [
     {"machine": None, "repo": None},
     {"machine": {"guards": {"profile": "strict", "git": {"allow": "all"}},
@@ -681,6 +777,9 @@ DIFF_TABLE = L_TABLE + [
               "autopilot": {"sleep": {"schedule": "22:00-06:00", "deploy": "nonprod"}}}},
     {"machine": {}, "repo": {"guards": {"forcePush": "allow"}, "scope": {"allowCliApproval": True},
                              "environments": {"workflows": {"deploy.yml": "dev"}}}},
+    {"machine": RUN_WIDE, "repo": RUN_NARROW},
+    {"machine": {"approvals": {"run": {"classes": ["verify-trust", "later-class"],
+                                       "ttlSeconds": 3600}}}, "repo": {}},
 ]
 
 
@@ -717,6 +816,10 @@ def _direct(world):
     pins, _problem = cloud_guard.cloud_pins(root)
     for key, values in pins.items():
         out[f"cloud.{key}"] = sorted(json.dumps(v) for v in set(values))
+    run = crew_runapproval.settings(root)
+    out["approvals.run.classes"] = sorted(run["classes"])
+    out["approvals.run.ttlSeconds"] = run["ttl"]
+    out["approvals.run.verbs.verifyTrust"] = sorted(set(run["verbs"]))
     return out
 
 
@@ -928,6 +1031,28 @@ MUTATIONS = (
      ("case_ma8_same_route_both_sides",)),
     ("the tier map is read as never changing", '    policy.update(_tier_map_policy(layers))\n',
      '    policy.update(tiers={})\n', ("case_mb17_tier_map_is_pinned",)),
+    ("the approvals.run.classes row is dropped",
+     '    "approvals.run.classes": ("allow-set", None),\n', "",
+     ("case_mb20_run_classes_widen", "case_ma10_run_equal_or_narrower_is_free",
+      "case_coverage")),
+    ("the approvals.run.verbs.verifyTrust row is dropped",
+     '    "approvals.run.verbs.verifyTrust": ("allow-set", None),\n', "",
+     ("case_mb21_run_verbs_widen", "case_ma10_run_equal_or_narrower_is_free",
+      "case_coverage")),
+    ("the approvals.run.ttlSeconds row is dropped",
+     '    "approvals.run.ttlSeconds": ("rank", int),\n', "",
+     ("case_mb22_run_ttl_longer_widens", "case_ma10_run_equal_or_narrower_is_free",
+      "case_coverage")),
+    ("a shorter approvals.run TTL read as wider", '    "approvals.run.ttlSeconds": ("rank", int),',
+     '    "approvals.run.ttlSeconds": ("rank", lambda v: -v),',
+     ("case_mb22_run_ttl_longer_widens", "case_ma10_run_equal_or_narrower_is_free")),
+    ("judge_change reads approvals.run from the real HOME",
+     "    crew_runapproval._machine_path = _run_machine_path(path, saved_run)\n", "",
+     ("case_mb20_run_classes_widen", "case_mb21_run_verbs_widen",
+      "case_mb22_run_ttl_longer_widens")),
+    ("an approvals.run value outside its domain read as the reader's default",
+     '    policy.update(_run_domain(layers["machine"]["cfg"]))\n', "",
+     ("case_mb23_run_value_outside_its_domain",)),
 )
 
 
