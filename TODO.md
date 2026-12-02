@@ -17,6 +17,15 @@ be wrong can be closed on evidence.
   `command_word_names_tool`), which `crew_guards` calls in three places; moving it needs a ticket
   that also moves its sabotage rows.
 
+- **Split `plugin/crew/hooks/scripts/crew_oneway.py` (over `.pylintrc`'s 3400 lines).** R-34c's
+  reviews 6 and 7 took it past 3400; it carries a module-level `# pylint: disable=too-many-lines`
+  (`crew_oneway.py:432`, review 7's N7-1),
+  as `crew_guards.py` and `crew_autopilot.py` do. "Nothing in the plugin imports it" (the
+  report-only rule) forbids other code importing `crew_oneway`, not `crew_oneway` importing a
+  helper (it imports `crew_gitallow` and `crew_guards` already). The natural seam is the reading
+  of a command name crew cannot see (`_unseen_name` through `_later_unseen`); moving it needs a
+  ticket that also moves its sabotage rows (`MUTATIONS` in `test_crew_oneway.py`).
+
 - **L-0509 harness follow-up (the Complete archive), lands alone under T-0087.** L-0509 routed
   every non-harness ticket reader through `crew_common.locate_ticket`; these harness paths still
   read only the live `.work/tickets/<id>/`: (a) `plugin/crew/hooks/scripts/crew_ticket.py`

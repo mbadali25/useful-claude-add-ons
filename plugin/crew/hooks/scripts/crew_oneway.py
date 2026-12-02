@@ -207,7 +207,9 @@ reading of the same rank keeps its own rule and operation.
     spelled inside it is judged in a repository crew cannot see. `(git
     status)` and `& git status` are read as before.
   - B-4, a substitution's own prefixes: inside `$(...)`, backticks and
-    `<(...)` the name is looked for past head prefixes, assignments and
+    the process substitutions `<(...)` and `>(...)` (review 7, N7-2: the
+    second was read the same way but not named here) the name is looked
+    for past head prefixes, assignments and
     the `--` after a prefix (`echo $(env $G ...)`, `$(A=1 $G ...)`, `cat
     <(env $G ...)`), and the readings below apply there too. The walk
     ends with the word that closes the substitution; a word that opens
@@ -252,6 +254,67 @@ reading of the same rank keeps its own rule and operation.
   the piece did not open (`echo $(a | b) $x`); `& (git status)`.
 - Left as they were: the over-reports `$EDITOR $FILE` and `GIT_CONFIG_*=...
   git status`, the relative `cwd` reading, `git update-ref`'s zero-id form.
+
+Review 7 of R-34c (a reading of the fixes above; BLOCK) showed three more
+shapes that read clear, one of them a delete of another's branch with
+`git` spelled. The owner's decisions of 2026-12-01 on it follow; the code
+for them HAS NOT BEEN REVIEWED. PowerShell and bash behaviour named here
+was measured (pwsh 7.7, bash 5.3) unless marked otherwise.
+
+- R7-1: in PowerShell a `.` that is a command's first word calls the next
+  word, as `&` does: it is a head prefix there (`. git branch -D x` and
+  `. 'git' branch -D x` are hits, `. terraform state rm x` too). Only the
+  first word: `. . git` runs nothing. In bash `.` reads a file and is no
+  prefix. What `.` had as the head stays (`_dot_kept`): a state word after
+  it is `tfstate-head-unseen` (`. cat terraform.tfstate`), and the word
+  after it is read as a command name (a bash assignment is no PowerShell
+  prefix: `. x=$(a b`); an expanding name after it is read as git last.
+- R7-2: in PowerShell a `.` word after a `{` or `(` starts a command
+  (`try { . $tool x }`, `ForEach-Object { .$tool $_ }`, `( . $tool )`);
+  its name is read as a `.`'s is. `Copy-Item . $dest` stays clear.
+- R7-3: in bash a `$((` whose `(` after the `$(` closes on a `)` with no
+  second `)` after it is a command substitution holding a subshell
+  (`$((cmd) )`, `$((a)+(b))`); one left open is read so too (bash fails
+  on it; whether a later text would close it crew cannot tell). The text is read
+  as written and with each such `$((` written `$( (`, and the findings of
+  both kept (`_arith_substituted`, `_raw_findings`). `$(($N + 1))` stays
+  arithmetic.
+- Could-not-tell (each a command name crew cannot read):
+  - the command find's `-exec`, `-execdir`, `-ok` or `-okdir` names in the
+    next word, its prefixes stepped over (`find . -exec $CMD {} +`, `find
+    . -exec env $CMD {} +`); `find "$dir" -exec rm {} +` stays clear;
+  - `WRAPPER_HEADS` gains `Start-Job`, `sajb`, `Start-ThreadJob` (they run
+    their block on this machine, as `Invoke-Command` does), `winpty`, `wsl`
+    and `ssh`: any later word that may expand counts (`ssh host $CMD`);
+  - `git bisect run`, `git rebase --exec` / `-x`, `git submodule foreach`,
+    `docker run` and `docker exec`: any word at or after the one that
+    starts the command that may expand counts (crew reads none of their
+    options);
+  - pwsh's short forms: any prefix of `-Command` or `-EncodedCommand`
+    (`-e`, `-com`, `-co`) gives pwsh its command as a string, for `pwsh`
+    and `powershell` only (`bash -e` is errexit);
+  - an interpreter given a script whose name may expand, read as `. $FILE`
+    reads its file: `python`, `python3`, `py`, `sh`, `bash`, `zsh`, `dash`,
+    `ksh`, `pwsh` and `powershell`. Their options are stepped over (those
+    that take a value, with it), and the first positional is the script
+    (`python $SCRIPT`, `bash -o pipefail $FILE`, `pwsh -ep Bypass $F`,
+    `pwsh -File $F`); an option or value that may expand counts too
+    (`python -W $W x.py`). The fix agent's reading, not an owner choice:
+    `python -c "$CODE"` and `python -m $MOD` count as well (code or a module
+    crew cannot see, as `bash -c "$CMD"` already does).
+  Inside a bash substitution these are read too (`echo $(python $S)`).
+  The words after the head are read at most `NAME_WALK`; past them any
+  later word that may expand counts.
+- NITs: the `too-many-lines` disable says the split is owed and TODO.md
+  logs it (N7-1); the B-4 bullet names `>(...)` (N7-2).
+- Over-reports these bring: an argument that expands behind `ssh`,
+  `docker run|exec` or git's runners (`ssh $HOST uptime`, `docker run -e
+  A=$B img`, `git bisect run ./t.sh $ARG`), and a word after the window
+  that may expand (`find` with over `NAME_WALK` words). A PowerShell
+  `x=1` word is read as an assignment as in bash (as before), so `. x=1
+  git branch -D y` is a hit although PowerShell runs a command named `x=1`.
+- Left as they were (undecided): the relative `cwd` reading, the argv
+  zero-id form, the landing version.
 
 "Others" is read from the caller's context, `{cwd, own_branches,
 own_worktrees}`; the module probes nothing. A target not in `own_branches`
@@ -368,22 +431,29 @@ or a word of it may expand where the rules above look):
 - inside a string another program runs, when the string is spelled:
   `bash -c "..."`, `sh -c`, `eval`, `pwsh -Command`, `Invoke-Expression`,
   `git submodule foreach`, `git rebase --exec`, `git bisect run`; and
-  inside a script or a makefile, whether or not the file's name or
-  arguments expand (`bash script.sh $ARG`, `python $SCRIPT`, `make $T`:
-  only `.` and `source` are read for the file they name);
+  inside a script or a makefile whose name is spelled, whether or not its
+  arguments expand (`bash script.sh $ARG`, `make $T`; since review 7 a
+  listed interpreter's script whose name may expand is read, as `.` and
+  `source` read their file);
 - a spelled command inside a compound statement whose first word is not
   a head prefix: a bash function body (`f() { git ...; }`), a `case`
   branch, a PowerShell `try` or script block (`ForEach-Object { git ...
-  }`);
+  }`, `try { . git ... }`: the `.` there starts a command whose name is
+  read only for an expansion);
 - behind a name the text does not spell: a shell alias or function named
   like another command, a command whose name is `git.cmd` or `git.bat`;
 - behind a command name that may expand where no rule above looks (a
-  variable that STILL READS CLEAR): a program that runs its arguments
-  and is not in `WRAPPER_HEADS` (`find . -exec $CMD {} +`, `ssh host
-  $CMD`, `docker run img $CMD`), a PowerShell cmdlet that runs its
-  argument other than `Invoke-Expression`, `Start-Process` and
-  `Invoke-Command`. Review 6 could not rule out more such shapes, and
-  neither can this;
+  variable that STILL READS CLEAR after review 7): a program that runs its
+  arguments and is not in `WRAPPER_HEADS` (`unshare $CMD`, `systemd-run
+  $CMD`, and review 7's other unlisted wrappers: `nsenter`, `setpriv`,
+  `gosu`, `su-exec`, `pkexec`, `sg`, `numactl`, `prlimit`, `firejail`,
+  `bwrap`, `xvfb-run`, `dbus-run-session`, `faketime`, `rlwrap`, `script
+  -c`, `uv run`, `poetry run`, `bundle exec`), a container tool other
+  than `docker run|exec` (`podman run img $CMD`), a git form other than
+  the three above (`git difftool -x $CMD`), an interpreter not listed
+  (`node $SCRIPT`), a PowerShell cmdlet that runs its argument other
+  than those listed (`Register-ScheduledJob -ScriptBlock $sb`). Reviews 6
+  and 7 could not rule out more such shapes, and neither can this;
 - through an alias or external subcommand the text does not define: a
   config-file alias (`git nuke x`), one reached by `HOME=`, `XDG_CONFIG_HOME=`,
   `PATH=` or `GIT_EXEC_PATH=` before git, a `git-<name>` program;
@@ -408,11 +478,13 @@ from a logical cwd git resolves `git -C ../r34 ...` somewhere else. The
 module probes nothing, so the wiring ticket's spec must state and test it.
 
 `R5_BLIND` in the test pins one or more rows clear for each bullet of that
-list, the symlink with no `..` and a script whose name expands; it does
+list, the symlink with no `..` and a script whose name is spelled; it does
 not hold a row for every spelling named above (review 6, F-4: an earlier
-version of this sentence said it did). Any other unclear quote, escape,
+version of this sentence said it did). Review 7 took out the pins its
+decisions flag (`find -exec $CMD`, `ssh host $CMD`, `docker run img
+$CMD`, `Start-Job`, `python $SCRIPT`). Any other unclear quote, escape,
 alias set in the text, variable, splat, expansion or path that reads
-clear is a defect, not a blind spot; reviews 5 and 6 could not rule out
+clear is a defect, not a blind spot; reviews 5 to 7 could not rule out
 more of them, and neither can this.
 
 Exit codes: 0 for every judgement (report-only) and for `shapes`, 2 for a
@@ -429,7 +501,7 @@ import sys
 import crew_gitallow
 import crew_guards
 
-# pylint: disable=too-many-lines  # over 3400 after R-34c review 6; one module: nothing may import it
+# pylint: disable=too-many-lines  # past 3400 after R-34c reviews 6 and 7; the split is owed (TODO.md)
 
 REPORT_ONLY = True
 
@@ -538,7 +610,8 @@ SHAPES = tuple(row + (TF_STATE,) for row in _TF_SHAPES) + (
     ("git with a subcommand crew cannot read", "git-sub-unseen", COULD_NOT_TELL, None),
     ("a command whose name may expand (the raw pass): a variable, a substitution, a glob, "
      "a splat; behind a wrapper, a prefix's option or a head in doubt, and among the "
-     "words a quoted # hid, any word that may", "command-name-unseen", COULD_NOT_TELL, None),
+     "words a quoted # hid, any word that may; after find -exec, git's runners, docker "
+     "run|exec, an interpreter's script", "command-name-unseen", COULD_NOT_TELL, None),
 )
 
 # --- the head --------------------------------------------------------------------------------
@@ -560,9 +633,35 @@ WRAPPER_HEADS = frozenset((
     "taskset", "doas", "su", "runuser", "chroot", "builtin", "watch", "flock", "strace",
     "ltrace", "unbuffer", "parallel", "caffeinate", "trap", "fakeroot", "valgrind",
     "invoke-expression", "iex", "start-process", "saps", "invoke-command", "icm"))
+# Review 7 (the owner, 2026-12-01): PowerShell's jobs run their block on this machine as
+# Invoke-Command does; winpty and wsl run the command after them; ssh runs its later words.
+WRAPPER_HEADS |= frozenset(("start-job", "sajb", "start-threadjob", "winpty", "wsl", "ssh"))
 # A shell given its command as a string, by one of these options.
 STRING_SHELLS = frozenset(("sh", "bash", "zsh", "dash", "ksh", "pwsh", "powershell", "cmd"))
 _STRING_FLAG_RE = re.compile(r"-[A-Za-z]*c|-command|-encodedcommand|/c|/k", re.I)
+# Review 7: pwsh takes any prefix of these (`-e`, `-com`, `-co`: measured on pwsh 7.7).
+_PS_SHELLS = frozenset(("pwsh", "powershell"))
+_PS_STRING_FLAGS = ("-command", "-encodedcommand")
+# Review 7: the interpreters whose first positional is a script (or code, `python -c`)
+# they run, as `.` reads its file (`python $SCRIPT`, `bash $FILE`, `pwsh -File $F`), and
+# per interpreter the options that take a value (the next word is no script). pwsh takes
+# any prefix of its long names.
+SCRIPT_HEADS = frozenset(("python", "python3", "py", "sh", "bash", "zsh", "dash", "ksh",
+                          "pwsh", "powershell"))
+_SCRIPT_VALUE = {"python": ("-W", "-X", "-Q"),
+                 "bash": ("-o", "+o", "-O", "+O", "--rcfile", "--init-file"),
+                 "pwsh": ("-executionpolicy", "-ep", "-workingdirectory", "-wd", "-version",
+                          "-inputformat", "-outputformat", "-windowstyle",
+                          "-configurationname", "-configurationfile", "-settingsfile",
+                          "-custompipename", "-psconsolefile")}
+_SCRIPT_KIND = {"python": "python", "python3": "python", "py": "python", "pwsh": "pwsh",
+                "powershell": "pwsh"}
+# Review 7: find runs the command its `-exec` family names in the next word; these git
+# subcommands run a command any later word may name (`git bisect run $CMD`, `git rebase
+# --exec "$CMD"`, `git submodule foreach $CMD`), as do `docker run` and `docker exec`.
+FIND_EXEC = frozenset(("-exec", "-execdir", "-ok", "-okdir"))
+_GIT_RUNNERS = {"bisect": ("run",), "submodule": ("foreach",), "rebase": ("--exec", "-x")}
+_DOCKER_RUNS = frozenset(("run", "exec"))
 # `command -v NAME` and `command -V NAME` describe a command and run none.
 _DESCRIBE_FLAGS = ("-v", "-V")
 
@@ -980,6 +1079,11 @@ def _lift(piece, escape="\\", carried=(None, None), unclear=False):
                 # expression too (review 6, B-3; `_raw_segments` knows).
                 if powershell and len(out) == 1 and token.startswith("("):
                     bracketed = True
+                # Review 7, R7-2: in PowerShell a `.` after a `{` or `(` calls what the
+                # next word names (`try { . $tool x }`, `ForEach-Object { .$tool $_ }`).
+                if powershell and out[-1].startswith(".") and (
+                        token[0] in "{(" or (index and tokens[index - 1][-1:] in ("{", "("))):
+                    starts.append(len(out) - 1)
             elif not _bare(token):
                 quoted.append(len(out))
             elif powershell and out and "(" in token:
@@ -1164,6 +1268,37 @@ def _continued(parts, at):
     sep = parts[at + 1]
     return sep == "\n" or (sep == "\r" and at + 3 < len(parts) and not parts[at + 2]
                            and parts[at + 3] == "\n")
+
+
+def _arith_substituted(text):
+    """bash `text` with each `$((` that is no arithmetic written `$( (`, as
+    bash reads it (review 7, R7-3): after `$((` the `(` that follows the
+    `$(` must close on a `)` with another `)` right after it, else bash
+    reads a command substitution holding a subshell (`$((cmd) )`,
+    `$((a)+(b))`; measured on bash 5.3). One unclosed reads the same. One
+    pass with a stack, so many of them cost time linear in the text; quotes
+    are not followed (the raw pass is quote-blind)."""
+    if "$((" not in text:
+        return text
+    stack, substituted, at = [], [], 0
+    while at < len(text):
+        if text.startswith("$((", at):
+            stack += [(False, at), (True, at)]  # the `$(` and the `(` after it
+            at += 3
+            continue
+        if text[at] == "(":
+            stack.append((False, at))
+        elif text[at] == ")" and stack:
+            inner, opened = stack.pop()
+            if inner and text[at + 1:at + 2] != ")":
+                substituted.append(opened)
+        at += 1
+    substituted += [opened for inner, opened in stack if inner]
+    out, last = [], 0
+    for opened in sorted(substituted):
+        out += [text[last:opened + 2], " "]
+        last = opened + 2
+    return "".join(out) + text[last:]
 
 
 def _raw_segments(text, shell):
@@ -1376,7 +1511,7 @@ def _judge_words(words, start=0, ctx=None):
     first, and remembered: a chain of any length (`terragrunt exec -- `
     repeated) then needs no deep recursion. The words are read once
     (`_Scan`), so a long command costs time linear in its length."""
-    if _tf_head(words, start) is None:
+    if _tf_head(words, start, dot=ctx is not None and ctx.splat) is None:
         info = _StateWords(words, ctx)
         return _coproc_kept(info, start, _state_head(info, start))
     scan = _Scan(words, ctx)
@@ -1387,40 +1522,45 @@ def _judge_words(words, start=0, ctx=None):
     return _judge_from(scan, start)
 
 
-def _prefix_word(words, i):
+def _prefix_word(words, i, dot=False):
     """Whether `words[i]` is stripped before the head: a head prefix, a
     `NAME=VALUE` word, or the `--` that ends the options of `exec`,
-    `command`, `env` or `sudo` (`exec -- git ...`, fix round 3)."""
+    `command`, `env` or `sudo` (`exec -- git ...`, fix round 3).
+
+    `dot` is whether the shell is PowerShell, where a `.` that is the
+    command's first word calls the next word as `&` does (review 7, R7-1:
+    `. git branch -D x`). Only the first: `. . git` runs nothing."""
     word = words[i]
     return (word in HEAD_PREFIXES or _ASSIGN_RE.match(word) is not None
-            or word == "--" and i > 0 and words[i - 1] in _DASHDASH_PREFIXES)
+            or word == "--" and i > 0 and words[i - 1] in _DASHDASH_PREFIXES
+            or dot and i == 0 and word == ".")
 
 
-def _prefix_ends(words):
+def _prefix_ends(words, dot=False):
     """`ends[i]`: the first index at or after `i` that is not a head prefix
     or a `NAME=VALUE` word, so every start strips its prefixes in constant
     time (`exec exec ... git`, an `exec` start at each word, stays linear)."""
     ends = list(range(len(words) + 1))
     for i in range(len(words) - 1, -1, -1):
-        if _prefix_word(words, i):
+        if _prefix_word(words, i, dot):
             ends[i] = ends[i + 1]
     return ends
 
 
-def _head(words, start, ends=None):
+def _head(words, start, ends=None, dot=False):
     """(index, head) of the command at `start`, prefixes stripped, or None.
     `ends` is `_prefix_ends(words)` when the caller holds it."""
     index = start if ends is None else ends[start]
-    while index < len(words) and _prefix_word(words, index):
+    while index < len(words) and _prefix_word(words, index, dot):
         index += 1
     if index >= len(words):
         return None
     return index, _head_name(words[index])
 
 
-def _tf_head(words, start, ends=None):
+def _tf_head(words, start, ends=None, dot=False):
     """(index, head) of the terraform head of the command at `start`, or None."""
-    found = _head(words, start, ends)
+    found = _head(words, start, ends, dot)
     return found if found is not None and found[1] in TF_HEADS else None
 
 
@@ -1445,6 +1585,7 @@ def _coproc_kept(info, start, reading):
     `coproc` may also be the coprocess's name (`coproc NAME { $CMD; }`),
     so in the raw pass any later word that may expand is a name crew
     cannot read."""
+    reading = _dot_kept(info, start, reading)
     at, count = info.next_coproc[start], len(info.words)
     if reading[0] == HIT or at >= info.prefix_end[start]:
         return reading
@@ -1456,6 +1597,26 @@ def _coproc_kept(info, start, reading):
     if worst[0] == CLEAR and info.ctx.raw and _doubted_name(info, start) < count:
         return (COULD_NOT_TELL, "command-name-unseen", _doubted_name(info, start))
     return worst
+
+
+def _dot_kept(info, start, reading):
+    """`reading` of a PowerShell command whose first word `.` was stripped
+    as a head prefix (review 7, R7-1), with the reading `.` had as the head,
+    an unknown one: a state word after it is `tfstate-head-unseen`, kept
+    first, so stripping `.` moves no verdict toward clear (`. cat
+    terraform.tfstate`, `. terraform plan -out=x.tfstate`); and in the raw
+    pass the word after it read as the command's name, as `.` named it
+    (`. x=$(a b`: a word bash would take for an assignment is no prefix to
+    PowerShell), kept last so a delete reading of its rank keeps its rule."""
+    if reading[0] == HIT or start or not info.ctx.splat or info.heads[:1] != ["."]:
+        return reading
+    count, readings = len(info.words), [reading]
+    first = info.first_state(1)
+    if first < count:
+        readings.insert(0, (COULD_NOT_TELL, "tfstate-head-unseen", first))
+    if info.ctx.raw and _unseen_name_at(info, 0) < count:
+        readings.append((COULD_NOT_TELL, "command-name-unseen", _unseen_name_at(info, 0)))
+    return _first_worst(readings)
 
 
 # --- state-file writes under any other head (R-34b) ------------------------------------------
@@ -1542,7 +1703,8 @@ class _StateWords:  # pylint: disable=too-few-public-methods
                 if i < count:
                     heads[i] = _head_reading(words[i])
         self.heads = heads
-        self.prefix_end = _prefix_ends(heads)
+        self.prefix_end = _prefix_ends(heads, self.ctx.splat)
+        self.later_memo = {}  # head -> what a later word may run (`_later_name`, review 7)
         self.git_memo = {}  # (git head, assigned) -> reading (`_git`)
         self._doubt = None  # (`doubted_git`)
         # the first index at or after `i` assigning one of `_REPO_VARS`
@@ -2699,8 +2861,9 @@ def _state_head(info, start):
     readings = [reading]
     named = found is not None and _name_expands(info, found[0])
     # After PowerShell's call operator the expression is read as git last: a
-    # `git` spelled behind it keeps the reading it had before review 6.
-    late = ctx.called and end == 0
+    # `git` spelled behind it keeps the reading it had before review 6. So
+    # does the name after a stripped `.` (review 7, R7-1), as when `.` was the head.
+    late = (ctx.called and end == 0) or (ctx.splat and 0 == start < end and info.heads[0] == ".")
     if named and found[1] != "git" and not late:
         readings.append(_as_git(info, found[0]))
     doubt = ctx.opened or ctx.substs or _quoted_in(ctx.quoted, start, end + 1)
@@ -2785,10 +2948,114 @@ def _unseen_from(info, start, head, name):
         return count if described else after
     if name in WRAPPER_HEADS:
         return after
-    if name in STRING_SHELLS and any(_STRING_FLAG_RE.fullmatch(word)
+    if name in STRING_SHELLS and any(_string_flag(name, word)
                                      for word in words[head + 1:head + 1 + NAME_WALK]):
         return after
-    return count
+    return _later_name(info, head, name)
+
+
+def _string_flag(name, word):
+    """Whether `word` gives the shell `name` its command as a string: `-c`
+    and the like, `/c`, and for pwsh any prefix of `-Command` or
+    `-EncodedCommand` (review 7: `-e`, `-com`)."""
+    if _STRING_FLAG_RE.fullmatch(word):
+        return True
+    low = word.lower()
+    return name in _PS_SHELLS and len(low) > 1 and any(
+        flag.startswith(low) for flag in _PS_STRING_FLAGS)
+
+
+def _later_reading(name, words, unsure):
+    """Review 7: where a later word of the command `name` names a command
+    crew cannot read: a list of (kind, index into `words`), the words after
+    the head (at most `NAME_WALK`), `unsure(i)` whether `words[i]` may
+    expand. "name": a command starts at the index (find's `-exec` family);
+    "after": any word at or after it that may expand (git's runners, docker
+    run and exec: crew reads none of their options); "script": the
+    interpreter's script, whose name is read as `. $FILE`'s is. Where the
+    words end before the reading does, ("after", len(words)): a caller that
+    cut them at `NAME_WALK` reads any later word that may expand."""
+    end = [("after", len(words))]
+    if name == "find":
+        return [("name", i + 1) for i, word in enumerate(words) if word in FIND_EXEC] + end
+    if name == "docker":
+        runs = [i for i, word in enumerate(words) if word in _DOCKER_RUNS]
+        return [("after", runs[0] + 1)] if runs else end
+    if name == "git":
+        # pylint: disable=protected-access
+        split = crew_gitallow._global_split(words)[1]
+        if split >= len(words):
+            return end
+        triggers = _GIT_RUNNERS.get(words[split], ())
+        for i in range(split + 1, len(words)):
+            if triggers and any(words[i] == trigger or words[i].startswith(trigger + "=")
+                                or (trigger == "-x" and words[i].startswith(trigger))
+                                for trigger in triggers):
+                return [("after", i)]
+        return end if triggers else []
+    if name in SCRIPT_HEADS:
+        return _script_at(_SCRIPT_KIND.get(name, "bash"), words, unsure)
+    return []
+
+
+def _script_flag(kind, word, flags):
+    """Whether the option `word` of an interpreter of `kind` is one of
+    `flags`: as spelled, or for pwsh any prefix of one, any case."""
+    if kind != "pwsh":
+        return word in flags
+    low = word.lower()
+    return len(low) > 1 and any(flag.startswith(low) for flag in flags)
+
+
+def _script_at(kind, words, unsure):
+    """`_later_reading` for an interpreter of `kind` (python, bash, pwsh):
+    its options are stepped over, a value they take too, and the first
+    positional is the script (or `python -c`'s code, `-m`'s module, pwsh's
+    `-File`); an option or value that may expand may be it. A shell given
+    its command as a string is read by `_string_flag`, not here."""
+    i = 0
+    while i < len(words):
+        word = words[i]
+        if not word.startswith(("-", "+")):
+            return [("script", i)]
+        if unsure(i):
+            return [("after", i)]
+        if kind != "python" and _string_flag(kind, word):
+            return []
+        if _script_flag(kind, word, _SCRIPT_VALUE[kind]):
+            if i + 1 < len(words) and unsure(i + 1):
+                return [("after", i + 1)]
+            i += 1
+        i += 1
+    return [("after", min(i, len(words)))]
+
+
+def _later_name(info, head, name):
+    """`_unseen_from`'s reading of a later word that may name the command
+    (`_later_reading`), read once per head: the words after `head`, at most
+    `NAME_WALK`; past them any later word that may expand counts."""
+    if head in info.later_memo:
+        return info.later_memo[head]
+    words, count = info.words, len(info.words)
+    stop = min(count, head + 1 + NAME_WALK)
+    best = count
+    for kind, i in _later_reading(name, words[head + 1:stop],
+                                  lambda i: info.next_unsure[head + 1 + i] == head + 1 + i):
+        at = head + 1 + i
+        if at >= count:
+            continue
+        if kind == "after":
+            best = min(best, info.next_unsure[at])
+        elif kind == "script":
+            best = min(best, at if _name_unseen(info, at) else count)
+        else:
+            found = _head(info.heads, at, info.prefix_end)
+            if found is not None and found[1] == "find":
+                best = min(best, info.next_unsure[at])  # `-exec find ...`: not walked again
+            elif found is not None:
+                best = min(best, _unseen_from(info, at, *found))
+    info.later_memo[head] = best
+    return best
 
 
 def _compound_name(info, start, head, name):
@@ -3068,7 +3335,7 @@ def _hidden_reading(segment, ctx):
                           inside=(), doubted=False, lifted=(), starts=(), closes=(),
                           called=False)
     reading = _StateWords(segment["hidden"], hidden).doubted_git(0)
-    headless = _head(segment["words"], 0) is None or segment["inside"]
+    headless = _head(segment["words"], 0, dot=ctx.splat) is None or segment["inside"]
     names = segment["hidden"][0 if headless else segment["hashed_at"]:]
     if reading[0] == CLEAR and any(_unseen(word) for word in names):
         return (COULD_NOT_TELL, "command-name-unseen", None)
@@ -3216,15 +3483,58 @@ def _runs_unseen(run, tails):
         name = _head_name(word)
         if name in WRAPPER_HEADS:
             return expands_after(j)
-        if name in STRING_SHELLS:
-            return expands_after(j) and any(
-                _STRING_FLAG_RE.fullmatch((raw_at(k) or "").strip(_STRIP))
-                for k in range(j + 1, j + 1 + NAME_WALK))
+        if name in STRING_SHELLS and any(
+                _string_flag(name, (raw_at(k) or "").strip(_STRIP))
+                for k in range(j + 1, j + 1 + NAME_WALK)):
+            return expands_after(j)
         if word in (".", "source") and not last:
             follows = raw_at(j + 1)
             return follows is not None and _unseen(follows)
+        if not last and name in _LATER_HEADS:
+            return _later_unseen(name, j, raw_at, expands_after)
         return _unseen(word)
     return expands_after(NAME_WALK - 1)
+
+
+# The heads `_later_reading` reads (review 7).
+_LATER_HEADS = frozenset(("find", "docker", "git")) | SCRIPT_HEADS
+
+
+def _later_unseen(name, j, raw_at, expands_after):
+    """`_runs_unseen` for a head `name` at `j` whose later word may name the
+    command (`_later_reading`): the words after it up to the one that closes
+    the substitution, at most `NAME_WALK`; past them any later word that
+    may expand counts. Inside a substitution a word that starts a command
+    (find's `-exec`) is read as `_runs_unseen` reads a head: it may expand,
+    or it is a head prefix or a wrapper with a later word that may."""
+    later = []
+    for k in range(j + 1, j + 1 + NAME_WALK):
+        raw = raw_at(k)
+        if raw is None:
+            break
+        later.append(raw.strip(_STRIP + "`"))
+        if raw.count(")") > raw.count("(") or "`" in raw:
+            break
+    else:
+        later.append(None)  # cut at `NAME_WALK`
+    cut = later[-1:] == [None]
+    words = later[:-1] if cut else later
+
+    def unseen_from(i):
+        return any(_unseen(word) for word in words[i:]) or (
+            cut and expands_after(j + len(words)))
+
+    for kind, i in _later_reading(name, words, lambda i: _unseen(words[i])):
+        if i >= len(words):
+            if cut and expands_after(j + len(words)):
+                return True
+        elif kind == "after" or (kind == "name" and _head_name(words[i]) in (
+                HEAD_PREFIXES | WRAPPER_HEADS)):
+            if unseen_from(i):
+                return True
+        elif _unseen(words[i]):
+            return True
+    return False
 
 
 def _raw_pass(text, shell, ctx=NO_CONTEXT, keys=None):
@@ -3283,13 +3593,26 @@ def _raw_findings(command, shell, ctx):
     and operation alone, or on the words without counting, dropped a
     second branch delete behind the first). The raw pass is quote-blind,
     so it cannot tell a continuation from a backslash-newline inside single
-    quotes, which the shell keeps: neither reading is trusted alone."""
+    quotes, which the shell keeps: neither reading is trusted alone.
+
+    Review 7, R7-3: a bash text holding a `$((` that is no arithmetic is
+    read the same way again with each such `$((` written `$( (`
+    (`_arith_substituted`), its findings kept beside the others: a delete
+    reading of the text as written (the `$((` one word) keeps its rule and
+    operation."""
     pattern, joiner = _CONTINUATION[shell]
-    if pattern.search(command) is None:
+    texts = [command] if pattern.search(command) is None else [
+        command, pattern.sub(joiner, command)]
+    if shell == "bash":
+        for text in [_arith_substituted(text) for text in texts]:
+            if text not in texts:
+                texts.append(text)
+    if len(texts) == 1:
         return _raw_pass(command, shell, ctx)
     seen, keys = [], []
     found = _raw_pass(command, shell, ctx, seen)
-    joined = _raw_pass(pattern.sub(joiner, command), shell, ctx, keys)
+    joined = _raw_pass(texts[1], shell, ctx, keys)
+    kept = list(seen)  # the key of each finding in `out`
     # Matched one for one: two equal segments are two deletes (review 4).
     seen = collections.Counter(seen)
     out = list(found)
@@ -3298,6 +3621,16 @@ def _raw_findings(command, shell, ctx):
             seen[key] -= 1
         else:
             out.append(finding)
+            kept.append(key)
+    for text in texts[2:]:
+        later = []
+        have = collections.Counter(kept)
+        for finding, key in zip(_raw_pass(text, shell, ctx, later), later):
+            if have[key]:
+                have[key] -= 1
+            else:
+                out.append(finding)
+                kept.append(key)
     return out
 
 

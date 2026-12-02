@@ -2091,7 +2091,9 @@ TIMED_CASES = frozenset(("case_long_same_delete_over_long_cwd_is_linear",
                          "case_long_stacked_colon_dash_c_is_linear",
                          "case_long_own_lists_are_linear",
                          "case_long_distinct_dash_c_over_long_cwd_is_linear",
-                         "case_long_doubted_heads_are_linear"))
+                         "case_long_doubted_heads_are_linear",
+                         "case_long_arithmetic_openers_are_linear",
+                         "case_long_powershell_blocks_are_linear"))
 
 
 # R-34c fix round 7.
@@ -3327,15 +3329,22 @@ R5_BLIND = (
     ("bash", "git symbolic-ref -d HEAD"),
     ("bash", "rm -rf ../r35"),
     ("bash", "git branch -M other feature-x"),
-    # a script or an interpreter given a file that may expand: what runs is in the file.
+    # a script with a spelled name, given an argument that may expand: what runs is in the
+    # file. (A script whose name may expand is could-not-tell since review 7: `D5_ROWS`.)
     ("bash", "bash script.sh $ARG"),
-    ("bash", "python $SCRIPT"),
-    # an expanding command name that STILL READS CLEAR: behind a program that runs its
-    # arguments and is no listed wrapper (against the owner's rule; R-34d).
-    ("bash", "find . -exec $CMD {} +"),
-    ("bash", "ssh host $CMD"),
-    ("bash", "docker run img $CMD"),
-    ("powershell", "Start-Job -ScriptBlock $sb"),
+    ("bash", "make $T"),
+    # an expanding name that STILL READS CLEAR after review 7 (against the owner's rule):
+    # an interpreter crew does not list, a program that runs its arguments and is no
+    # listed wrapper (R-34d), a git form or a container tool crew does not list, a
+    # PowerShell cmdlet that runs a block crew does not list, a spelled `.` call inside a
+    # PowerShell block.
+    ("bash", "node $SCRIPT"),
+    ("bash", "unshare $CMD"),
+    ("bash", "systemd-run $CMD"),
+    ("bash", "podman run img $CMD"),
+    ("bash", "git difftool -x $CMD"),
+    ("powershell", "Register-ScheduledJob -ScriptBlock $sb"),
+    ("powershell", "try { . git branch -D feature-x } catch { }"),
     # a symlink with no `..` after it: by spelling inside the own worktree.
     ("bash", "git -C sub branch -D worktree-R-34"),
 )
@@ -3996,6 +4005,233 @@ def case_allow_cwd_climb_is_read_once(mod):
     finally:
         mod._named_then_up = kept
     assert calls == ["/w/r34"], calls
+
+
+# --- review 7 of R-34c and the owner's decisions on it (2026-12-01) --------------------------
+# R7-1: PowerShell's leading `.` is a head prefix. R7-2: a `.` after a `{` or `(` starts a
+# command inside a PowerShell block. R7-3: a bash `$((` whose inner `(` does not close on `))`
+# is a command substitution. And the expanding names review 7 left clear: the word after
+# find's `-exec` family, Start-Job and friends, winpty, wsl, ssh, the git forms that run a
+# command, docker run/exec, an interpreter given a script that may expand, pwsh's short forms.
+
+D5_ROWS = (
+    # R7-1: the dot call before a spelled git (and terraform), in both passes.
+    ("r7_dot_head", "powershell", ". git branch -D feature-x", "hit", BR, DEL),
+    ("r7_dot_head", "powershell", ". 'git' branch -D feature-x", "hit", BR, DEL),
+    ("r7_dot_head", "powershell", ". git branch -D feature-x; echo $x", "hit", BR, DEL),
+    ("r7_dot_head", "powershell", ". git.exe branch -D feature-x", "hit", BR, DEL),
+    ("r7_dot_head_tf", "powershell", ". terraform state rm x", "hit", OP, "tf-state-write"),
+    ("r7_dot_head_name", "powershell", ". $tool branch -D feature-x", "cnt", BR, REPO_UNSEEN),
+    # what was could-not-tell under the unknown head `.` stays so (found by the random
+    # differential check: `. cat terraform.tfstate ;` read clear once `.` was stripped).
+    ("r7_dot_kept", "powershell", ". cat terraform.tfstate", "cnt", OP, HEAD_UNSEEN),
+    ("r7_dot_kept", "powershell", ". cat terraform.tfstate ;", "cnt", OP, HEAD_UNSEEN),
+    ("r7_dot_kept", "powershell", ". terraform plan -out=x.tfstate", "cnt", OP, HEAD_UNSEEN),
+    ("r7_dot_kept", "powershell", ". git status terraform.tfstate", "cnt", OP, HEAD_UNSEEN),
+    # the word after `.` keeps the name reading it had (a bash assignment is no PowerShell
+    # prefix), and an expanding name after it is read as git last, as after `&`.
+    ("r7_dot_kept_name", "powershell", ". x=$(a b", "cnt", None, NAME_UNSEEN),
+    ("r7_dot_kept_name", "powershell", "{. x=$(a wsl", "cnt", None, NAME_UNSEEN),
+    ("r7_dot_order", "powershell", ". @args git -C ../r35 branch -D feature-x", "cnt", BR,
+     REPO_UNSEEN),
+    ("r7_dot_order", "powershell", ". .$tool git branch -D feature-x", "cnt", BR, REPO_UNSEEN),
+    ("r7_dot_order", "powershell",
+     "{. .$tool @args git -C ../r35 branch -D feature-x @args $SCRIPT command", "cnt", BR,
+     REPO_UNSEEN),
+    ("r7_dot_order", "powershell", "{. .$tool @args git branch -D worktree-R-34 & -- wsl", "cnt",
+     BR, REPO_UNSEEN),
+    ("r7_dot_order", "powershell",
+     ". @args $(($G x=$(a git update-ref -d refs/heads/feature-x -i .(gcm", "cnt", BR,
+     REPO_UNSEEN),
+    ("r7_dot_order", "powershell",
+     ". then ` .$tool git push --delete origin feature-x @args bash", "cnt", BR, REPO_UNSEEN),
+    ("r7_dot_head_clear", "powershell", ". git status", "clear", None, None),
+    ("r7_dot_head_clear", "powershell", ". git branch -D worktree-R-34", "clear", None, None),
+    ("r7_dot_head_clear", "powershell", ". ./x.ps1", "clear", None, None),
+    ("r7_dot_head_clear", "powershell", ". .\\lib.ps1 $arg", "clear", None, None),
+    # only the first `.` is the call: `. . git` runs nothing (CommandNotFoundException).
+    ("r7_dot_head_clear", "powershell", ". . git branch -D feature-x", "clear", None, None),
+    # in bash `.` reads a file named `git`: no prefix there.
+    ("r7_dot_bash_clear", "bash", ". git branch -D feature-x", "clear", None, None),
+    # R7-2: a `.` that starts a command inside a PowerShell block or bracket.
+    ("r7_dot_block", "powershell", "try { . $tool branch -D feature-x } catch { }", "cnt", None,
+     NAME_UNSEEN),
+    ("r7_dot_block", "powershell", "Get-X | ForEach-Object { . $tool branch -D $_ }", "cnt",
+     None, NAME_UNSEEN),
+    ("r7_dot_block", "powershell", "foreach ($b in $l) { . $tool branch -D $b }", "cnt", None,
+     NAME_UNSEEN),
+    ("r7_dot_block", "powershell", "Write-Output ( . $tool x )", "cnt", None, NAME_UNSEEN),
+    ("r7_dot_block_glued", "powershell", "try {. $tool x} catch { }", "cnt", None, NAME_UNSEEN),
+    ("r7_dot_block_glued", "powershell", "try { .$tool x } catch { }", "cnt", None, NAME_UNSEEN),
+    ("r7_dot_block_glued", "powershell", "try{ . $tool x }catch{ }", "cnt", None, NAME_UNSEEN),
+    ("r7_dot_block_clear", "powershell", "Copy-Item . $dest", "clear", None, None),
+    ("r7_dot_block_clear", "powershell", "Get-ChildItem . | ForEach-Object { $_.Name }", "clear",
+     None, None),
+    ("r7_dot_block_clear", "powershell", "try { . $PSScriptRoot\\helpers.ps1 } catch { }",
+     "clear", None, None),
+    ("r7_dot_block_clear", "powershell", "foreach ($f in $l) { . .\\lib.ps1 $f }", "clear", None,
+     None),
+    # R7-3: `$((` that does not close as arithmetic is a substitution holding a subshell.
+    ("r7_arith_subst", "bash", "echo $(($G branch -D feature-x) )", "cnt", None, NAME_UNSEEN),
+    ("r7_arith_subst", "bash", "echo $((env $G branch -D feature-x); true)", "cnt", None,
+     NAME_UNSEEN),
+    ("r7_arith_subst", "bash", "x=$(($CMD) )", "cnt", None, NAME_UNSEEN),
+    ("r7_arith_subst", "bash", "echo $(($G x)+(1))", "cnt", None, NAME_UNSEEN),
+    ("r7_arith_open", "bash", "echo $(($G branch -D feature-x", "cnt", None, NAME_UNSEEN),
+    # the text as written is read too: its delete reading keeps its rule and operation
+    # (found by the random differential check: read only as `$( (`, it lost both).
+    ("r7_arith_kept", "bash", "$(($G git worktree remove ../r35", "cnt", WT, REPO_UNSEEN),
+    ("r7_arith_kept", "bash", "$(($G git branch -D feature-x -x", "cnt", BR, REPO_UNSEEN),
+    ("r7_arith_clear", "bash", "echo $(($N + 1))", "clear", None, None),
+    ("r7_arith_clear", "bash", "echo $((N + 1)) $((M))", "clear", None, None),
+    ("r7_arith_clear", "bash", "x=$(( (N + 1) * 2 ))", "clear", None, None),
+    ("r7_arith_clear", "bash", "echo $((env git status) )", "clear", None, None),
+    # the word after find's -exec family is a command's name.
+    ("r7_find", "bash", "find . -exec $CMD {} +", "cnt", None, NAME_UNSEEN),
+    ("r7_find", "bash", 'find . -execdir "$CMD" {} +', "cnt", None, NAME_UNSEEN),
+    ("r7_find", "bash", "find . -ok $CMD {} +", "cnt", None, NAME_UNSEEN),
+    ("r7_find", "bash", "find . -okdir $CMD {} +", "cnt", None, NAME_UNSEEN),
+    ("r7_find", "bash", "find . -name x -exec env $CMD {} +", "cnt", None, NAME_UNSEEN),
+    ("r7_find", "bash", "find . -exec ls {} + -exec $CMD {} +", "cnt", None, NAME_UNSEEN),
+    ("r7_find_subst", "bash", "echo $(find . -exec $CMD {} +)", "cnt", None, NAME_UNSEEN),
+    ("r7_find_clear", "bash", 'find "$dir" -exec rm {} +', "clear", None, None),
+    ("r7_find_clear", "bash", "find $dir -name '*.log' -exec rm {} +", "clear", None, None),
+    ("r7_find_clear", "bash", "find . -exec grep -l $PAT {} +", "clear", None, None),
+    ("r7_find_clear", "bash", "echo $(find $dir -exec rm {} +)", "clear", None, None),
+    # Start-Job and friends run their block on this machine, as Invoke-Command does.
+    ("r7_wrapper", "powershell", "Start-Job -ScriptBlock $sb", "cnt", None, NAME_UNSEEN),
+    ("r7_wrapper", "powershell", "sajb $sb", "cnt", None, NAME_UNSEEN),
+    ("r7_wrapper", "powershell", "Start-ThreadJob $sb", "cnt", None, NAME_UNSEEN),
+    ("r7_wrapper", "bash", "winpty $CMD", "cnt", None, NAME_UNSEEN),
+    ("r7_wrapper", "bash", "wsl $CMD", "cnt", None, NAME_UNSEEN),
+    ("r7_wrapper", "bash", "ssh host $CMD", "cnt", None, NAME_UNSEEN),
+    ("r7_wrapper_subst", "bash", "echo $(winpty $CMD)", "cnt", None, NAME_UNSEEN),
+    ("r7_wrapper_clear", "bash", "winpty git status > out", "clear", None, None),
+    ("r7_wrapper_clear", "bash", "ssh host uptime > out", "clear", None, None),
+    # the git forms that run a command another word names.
+    ("r7_git_runs", "bash", "git bisect run $CMD", "cnt", None, NAME_UNSEEN),
+    ("r7_git_runs", "bash", 'git rebase --exec "$CMD" main', "cnt", None, NAME_UNSEEN),
+    ("r7_git_runs", "bash", 'git rebase -x "$CMD" main', "cnt", None, NAME_UNSEEN),
+    ("r7_git_runs", "bash", "git rebase --exec=$CMD main", "cnt", None, NAME_UNSEEN),
+    ("r7_git_runs", "bash", "git submodule foreach $CMD", "cnt", None, NAME_UNSEEN),
+    ("r7_git_runs", "bash", 'git submodule --quiet foreach "$CMD"', "cnt", None, NAME_UNSEEN),
+    ("r7_git_runs", "bash", "git -C sub bisect run $CMD", "cnt", None, NAME_UNSEEN),
+    ("r7_git_runs_subst", "bash", "echo $(git bisect run $CMD)", "cnt", None, NAME_UNSEEN),
+    ("r7_git_runs_clear", "bash", "git bisect run ./test.sh", "clear", None, None),
+    ("r7_git_runs_clear", "bash", "git rebase -i $BASE", "clear", None, None),
+    ("r7_git_runs_clear", "bash", "git submodule update --init $PATHS", "clear", None, None),
+    ("r7_git_runs_clear", "bash", "git log --grep run $X", "clear", None, None),
+    # docker run and exec run a command in a container: any later word that may expand.
+    ("r7_docker", "bash", "docker run img $CMD", "cnt", None, NAME_UNSEEN),
+    ("r7_docker", "bash", "docker exec ctr $CMD", "cnt", None, NAME_UNSEEN),
+    ("r7_docker", "bash", "docker container run --rm img $CMD", "cnt", None, NAME_UNSEEN),
+    ("r7_docker_clear", "bash", "docker build -t $TAG .", "clear", None, None),
+    ("r7_docker_clear", "bash", "docker push $IMAGE", "clear", None, None),
+    # pwsh's short forms of -Command and -EncodedCommand.
+    ("r7_pwsh", "bash", "pwsh -e $B", "cnt", None, NAME_UNSEEN),
+    ("r7_pwsh", "bash", "pwsh -com $C", "cnt", None, NAME_UNSEEN),
+    ("r7_pwsh", "bash", "pwsh -Comm $C", "cnt", None, NAME_UNSEEN),
+    ("r7_pwsh", "powershell", "powershell -co $C", "cnt", None, NAME_UNSEEN),
+    # a spelled first word in the string: only the string reading sees the later `$x`.
+    ("r7_pwsh", "bash", 'pwsh -com "Get-Thing $x"', "cnt", None, NAME_UNSEEN),
+    ("r7_pwsh", "powershell", 'pwsh -e "Zm9v" $x', "cnt", None, NAME_UNSEEN),
+    ("r7_pwsh_subst", "bash", "echo $(pwsh -com $C)", "cnt", None, NAME_UNSEEN),
+    ("r7_pwsh_subst", "bash", 'echo $(pwsh -com "Get-Thing $x")', "cnt", None, NAME_UNSEEN),
+    # -e is errexit to bash: a script after it is read as one.
+    ("r7_pwsh_clear", "bash", "bash -e script.sh $ARG", "clear", None, None),
+    # an interpreter given a script whose name may expand, as `. $FILE` is.
+    ("r7_script", "bash", "python $SCRIPT", "cnt", None, NAME_UNSEEN),
+    ("r7_script", "bash", "python3 -u $SCRIPT", "cnt", None, NAME_UNSEEN),
+    ("r7_script", "bash", "python -W ignore $S", "cnt", None, NAME_UNSEEN),
+    ("r7_script", "bash", "python -m $MOD", "cnt", None, NAME_UNSEEN),
+    ("r7_script", "bash", 'python -c "$CODE"', "cnt", None, NAME_UNSEEN),
+    ("r7_script_option", "bash", "python -$X x.py", "cnt", None, NAME_UNSEEN),
+    ("r7_script_value", "bash", "python -W $W x.py", "cnt", None, NAME_UNSEEN),
+    ("r7_script", "bash", "python $DIR/x.py", "cnt", None, NAME_UNSEEN),
+    ("r7_script", "bash", "bash $FILE", "cnt", None, NAME_UNSEEN),
+    ("r7_script", "bash", "sh $FILE", "cnt", None, NAME_UNSEEN),
+    ("r7_script", "bash", "bash -eu $FILE", "cnt", None, NAME_UNSEEN),
+    ("r7_script", "bash", "bash -o pipefail $FILE", "cnt", None, NAME_UNSEEN),
+    ("r7_script", "bash", "pwsh -File $F", "cnt", None, NAME_UNSEEN),
+    ("r7_script", "powershell", "pwsh -File $F", "cnt", None, NAME_UNSEEN),
+    ("r7_script", "powershell", "pwsh -NoProfile -ExecutionPolicy Bypass -File $F", "cnt", None,
+     NAME_UNSEEN),
+    ("r7_script", "powershell", "pwsh -ep Bypass $F", "cnt", None, NAME_UNSEEN),
+    ("r7_script", "powershell", "pwsh -f $F", "cnt", None, NAME_UNSEEN),
+    ("r7_script_subst", "bash", "echo $(python $SCRIPT)", "cnt", None, NAME_UNSEEN),
+    ("r7_script_clear", "bash", "bash script.sh $ARG", "clear", None, None),
+    ("r7_script_clear", "bash", "python script.py $ARG", "clear", None, None),
+    ("r7_script_clear", "bash", "python -m pytest $ARGS", "clear", None, None),
+    ("r7_script_clear", "bash", 'python "$DIR/x.py"', "clear", None, None),
+    ("r7_script_clear", "bash", "python -W ignore x.py $S", "clear", None, None),
+    ("r7_script_clear", "bash", 'python -c "print(1)" $X', "clear", None, None),
+    ("r7_script_clear", "powershell", "pwsh -NoProfile -File ./x.ps1 $a", "clear", None, None),
+    ("r7_script_clear", "bash", "echo $(python x.py $A)", "clear", None, None),
+)
+
+
+@ON_BOTH
+@pytest.mark.parametrize("row", D5_ROWS, ids=[f"{n}-{row[0]}" for n, row in enumerate(D5_ROWS)])
+def test_review_7_row(paths, row):
+    _r5(crew_oneway, row, ctx_of("OWN", paths))
+
+
+def _d5_case(group):
+    def case(mod):
+        for row in D5_ROWS:
+            if row[0] == group:
+                _r5(mod, row, own())
+    case.__name__ = f"case_d5_{group}"
+    return case
+
+
+for _group in sorted({row[0] for row in D5_ROWS}):
+    globals()[f"case_d5_{_group}"] = _d5_case(_group)
+
+
+def case_cnt_many_words_before_find_exec(mod):
+    """Review 7: find's words are looked through for `-exec` at most `NAME_WALK` of them;
+    past that any later word that may expand counts, so one head never walks the line."""
+    def make(n):
+        return "find . " + "-o " * n + "-exec rm {} + $y"
+    assert_clear(mod, make(mod.NAME_WALK - 8), ctx=own())
+    assert_cnt(mod, make(mod.NAME_WALK + 1), NAME_UNSEEN, op=None, ctx=own())
+
+
+def case_cnt_many_options_before_a_script(mod):
+    """Review 7: an interpreter's options are stepped over at most `NAME_WALK` words; past
+    that the word reached, and any later word that may expand, counts."""
+    def make(n):
+        return "python " + "-u " * n + "x.py $y"
+    assert_clear(mod, make(mod.NAME_WALK - 2), ctx=own())
+    assert_cnt(mod, make(mod.NAME_WALK + 1), NAME_UNSEEN, op=None, ctx=own())
+
+
+def case_cnt_many_options_before_a_git_runner(mod):
+    """Review 7: after `git rebase` the words are looked through for `--exec` at most
+    `NAME_WALK` of them; past that any later word that may expand counts."""
+    def make(n):
+        return "git rebase " + "-q " * n + "$y"
+    assert_clear(mod, make(mod.NAME_WALK - 3), ctx=own())
+    assert_cnt(mod, make(mod.NAME_WALK + 1), NAME_UNSEEN, op=None, ctx=own())
+
+
+def case_long_arithmetic_openers_are_linear(mod):
+    """Review 7, R7-3: each `$((` is matched in one pass over the text, so many of them,
+    closed or not, cost time linear in the text's length."""
+    def make(n):
+        return "echo " + "$((x) " * n
+    assert_linear(mod, make, own())
+    assert_linear(mod, lambda n: "echo " + "$((N + 1)) " * n, own())
+
+
+def case_long_powershell_blocks_are_linear(mod):
+    """Review 7, R7-2: every `.` that starts a command inside a block is read once per
+    segment, whatever the start."""
+    def make(n):
+        return "try { . x } " * n
+    assert_clear(mod, make(3), "powershell", own())
+    assert_grows_linearly(lambda size: run(mod, make(size), "powershell", own()))
 
 
 MUTATIONS = (
@@ -4973,9 +5209,14 @@ MUTATIONS = (
     ("D3-1-dir-ps a PowerShell word judged by its directory, as a bash one",
      "    if ctx.splat:\n        return False\n    return _unseen(info.words[at])",
      "    return _unseen(info.words[at])", ("case_d3_d1_ps_dir_clear",)),
+    # Review 7: R7-1 makes PowerShell's leading `.` a head prefix, which catches the
+    # `d1_ps_dot` rows too, so both readings are removed as one (`R7-2-step` below holds the
+    # loop alone).
     ("D3-1-ps-dot a . before an expanding name read as the name",
-     '        elif at + 1 < len(words) and (words[at] == "."\n',
-     "        elif at + 1 < len(words) and (False\n", ("case_d3_d1_ps_dot", "case_d4_s_dot")),
+     ('        elif at + 1 < len(words) and (words[at] == "."\n',
+      '            or dot and i == 0 and word == ".")\n'),
+     ("        elif at + 1 < len(words) and (False\n", "            or False)\n"),
+     ("case_d3_d1_ps_dot", "case_d4_s_dot")),
     # "D3-1-dot-bash" (a `.` must not be a call in bash) is gone with the owner's "Flag .
     # and source": bash reads the file's name now (`R6-S-*` below).
     ("D3-1-nested an expanding command name inside a substitution read as clear",
@@ -5045,8 +5286,8 @@ MUTATIONS = (
     # Re-pointed by review 6, B-2: a word a quoted # hid counts whatever stands before it,
     # so this check is left only for the words of a target that holds a substitution.
     ("D3-1-inside-hidden a target's substitution after an assignment's substitution clear",
-     '    headless = _head(segment["words"], 0) is None or segment["inside"]\n',
-     '    headless = _head(segment["words"], 0) is None\n',
+     '    headless = _head(segment["words"], 0, dot=ctx.splat) is None or segment["inside"]\n',
+     '    headless = _head(segment["words"], 0, dot=ctx.splat) is None\n',
      ("case_d4_b2_headless_inside",)),
     ("D3-1-inside-later an argument inside a later assignment's substitution read as a name",
      "        if run < len(inside) and inside[run][0] <= where:\n",
@@ -5151,7 +5392,9 @@ MUTATIONS = (
      '            elif powershell and "(" in token:\n', "            elif False:\n",
      ("case_d4_b3_call_alone",)),
     ("R6-B3-order the expression after the call operator read as git before a spelled git",
-     "    late = ctx.called and end == 0\n", "    late = False\n", ("case_d4_b3_call_order",)),
+     '    late = (ctx.called and end == 0) or (ctx.splat and 0 == start < end and info.heads[0] == ".")\n',
+     '    late = ctx.splat and 0 == start < end and info.heads[0] == "."\n',
+     ("case_d4_b3_call_order",)),
     ("R6-B3-as-git the expression after the call operator never read as git",
      '    if named and late and found[1] != "git":\n'
      "        readings += [_as_git(info, found[0])]\n", "", ("case_d4_b3_call_as_git",)),
@@ -5188,9 +5431,10 @@ MUTATIONS = (
      "        if name in WRAPPER_HEADS:\n            return expands_after(j)\n", "",
      ("case_d4_b4_wrapper",)),
     ("R6-B4-shell a shell given a string inside a substitution read as its command",
-     "        if name in STRING_SHELLS:\n", "        if False:\n", ("case_d4_b4_shell",)),
+     "        if name in STRING_SHELLS and any(\n", "        if False and any(\n",
+     ("case_d4_b4_shell",)),
     ("R6-B4-shell-flag a shell given a script inside a substitution read as given a string",
-     "            return expands_after(j) and any(\n", "            return expands_after(j) or any(\n",
+     "        if name in STRING_SHELLS and any(\n", "        if name in STRING_SHELLS or any(\n",
      ("case_d4_b4_clear",)),
     ("R6-B4-dot a . inside a substitution read as its command",
      '        if word in (".", "source") and not last:\n', "        if False:\n",
@@ -5258,11 +5502,11 @@ MUTATIONS = (
     ("R6-W-wrapper an expanding name behind a wrapper read as clear",
      "    if name in WRAPPER_HEADS:\n        return after\n", "", ("case_d4_w_wrapper",)),
     ("R6-W-shell an expanding string given to a shell read as clear",
-     "    if name in STRING_SHELLS and any(_STRING_FLAG_RE.fullmatch(word)\n",
-     "    if False and any(_STRING_FLAG_RE.fullmatch(word)\n", ("case_d4_w_shell",)),
+     "    if name in STRING_SHELLS and any(_string_flag(name, word)\n",
+     "    if False and any(_string_flag(name, word)\n", ("case_d4_w_shell",)),
     ("R6-W-shell-flag a shell given a script read as given a string",
-     "    if name in STRING_SHELLS and any(_STRING_FLAG_RE.fullmatch(word)\n",
-     "    if name in STRING_SHELLS or any(_STRING_FLAG_RE.fullmatch(word)\n",
+     "    if name in STRING_SHELLS and any(_string_flag(name, word)\n",
+     "    if name in STRING_SHELLS or any(_string_flag(name, word)\n",
      ("case_d4_w_shell_clear",)),
     ("R6-W-prefix an argument behind a prefix with no option of its own read as a name",
      '    if info.next_prefix[start] < head and words[head].startswith("-"):\n',
@@ -5329,6 +5573,116 @@ MUTATIONS = (
      '                                      or (words[at] == "source" and not ctx.splat)):\n',
      '                                      or words[at] == "source"):\n',
      ("case_d4_s_ps_source",)),
+    # Review 7: R7-1, PowerShell's leading `.` is a head prefix.
+    ("R7-1-dot a PowerShell . before the head read as the head",
+     '            or dot and i == 0 and word == ".")\n', "            or False)\n",
+     ("case_d5_r7_dot_head", "case_d5_r7_dot_head_tf", "case_d5_r7_dot_head_name")),
+    ("R7-1-first every . before the head read as the call (`. . git` runs nothing)",
+     '            or dot and i == 0 and word == ".")\n', '            or dot and word == ".")\n',
+     ("case_d5_r7_dot_head_clear",)),
+    ("R7-1-bash a bash . read as a call too",
+     "        self.prefix_end = _prefix_ends(heads, self.ctx.splat)\n",
+     "        self.prefix_end = _prefix_ends(heads, True)\n", ("case_d5_r7_dot_bash_clear",)),
+    ("R7-1-kept a state word behind a stripped PowerShell . moved to clear",
+     "    reading = _dot_kept(info, start, reading)\n", "", ("case_d5_r7_dot_kept",)),
+    ("R7-1-kept-name the word after a stripped PowerShell . not read as a name",
+     "    if info.ctx.raw and _unseen_name_at(info, 0) < count:\n", "    if False:\n",
+     ("case_d5_r7_dot_kept_name",)),
+    ("R7-1-late an expanding name after a stripped PowerShell . read as git first",
+     '    late = (ctx.called and end == 0) or (ctx.splat and 0 == start < end and info.heads[0] == ".")\n',
+     "    late = ctx.called and end == 0\n", ("case_d5_r7_dot_order",)),
+    ("R7-1-tf the terraform table not reached behind a PowerShell .",
+     "    if _tf_head(words, start, dot=ctx is not None and ctx.splat) is None:\n",
+     "    if _tf_head(words, start) is None:\n", ("case_d5_r7_dot_head_tf",)),
+    # R7-2: a `.` after a `{` or `(` starts a command inside a PowerShell block.
+    ("R7-2-start a . inside a PowerShell block starts no command",
+     "                    starts.append(len(out) - 1)\n", "                    pass\n",
+     ("case_d5_r7_dot_block", "case_d5_r7_dot_block_glued")),
+    ("R7-2-step a . that starts a command in a block not stepped over to the name",
+     '        elif at + 1 < len(words) and (words[at] == "."\n',
+     "        elif at + 1 < len(words) and (False\n", ("case_d5_r7_dot_block", "case_d4_s_dot")),
+    ("R7-2-glued a . glued to the bracket before it starts no command",
+     '                        token[0] in "{(" or (index and tokens[index - 1][-1:] in ("{", "("))):\n',
+     '                        (index and tokens[index - 1][-1:] in ("{", "("))):\n',
+     ("case_d5_r7_dot_block_glued",)),
+    ("R7-2-any every PowerShell . read as starting a command",
+     '                        token[0] in "{(" or (index and tokens[index - 1][-1:] in ("{", "("))):\n',
+     "                        True):\n", ("case_d5_r7_dot_block_clear",)),
+    # R7-3: a bash `$((` that does not close as arithmetic is a command substitution.
+    ("R7-3-subst every $(( read as arithmetic",
+     "        for text in [_arith_substituted(text) for text in texts]:\n",
+     "        for text in []:\n",
+     ("case_d5_r7_arith_subst", "case_d5_r7_arith_open")),
+    ("R7-3-kept a text holding a $(( read only as rewritten",
+     "    found = _raw_pass(command, shell, ctx, seen)\n",
+     "    found = _raw_pass(texts[-1], shell, ctx, seen)\n", ("case_d5_r7_arith_kept",)),
+    ("R7-3-close every $(( read as a substitution",
+     '            if inner and text[at + 1:at + 2] != ")":\n', "            if inner:\n",
+     ("case_d5_r7_arith_clear",)),
+    ("R7-3-linear each $(( matched by a scan of the whole text (quadratic)",
+     '        if text.startswith("$((", at):\n',
+     '        if text.startswith("$((", at) and sum(1 for _ in text + text) >= 0:\n',
+     ("case_long_arithmetic_openers_are_linear",)),
+    ("R7-3-open an unclosed $(( read as arithmetic",
+     "    substituted += [opened for inner, opened in stack if inner]\n", "",
+     ("case_d5_r7_arith_open",)),
+    # find's `-exec` family, the wrappers, git's runners, docker, pwsh's short forms.
+    ("R7-find the word after find's -exec read as an argument",
+     '        return [("name", i + 1) for i, word in enumerate(words) if word in FIND_EXEC] + end\n',
+     "        return end\n", ("case_d5_r7_find",)),
+    ("R7-find-prefix a head prefix after find's -exec read as the command",
+     "                best = min(best, _unseen_from(info, at, *found))\n",
+     "                best = min(best, at if _name_unseen(info, at) else count)\n",
+     ("case_d5_r7_find",)),
+    ("R7-find-any find read as a wrapper: any later word that may expand",
+     'WRAPPER_HEADS |= frozenset(("start-job", "sajb", "start-threadjob", "winpty", "wsl", "ssh"))\n',
+     'WRAPPER_HEADS |= frozenset(("start-job", "sajb", "start-threadjob", "winpty", "wsl", "ssh",\n'
+     '                            "find"))\n', ("case_d5_r7_find_clear",)),
+    ("R7-cap past NAME_WALK words the rest of a find or a git runner not read",
+     '    end = [("after", len(words))]\n', "    end = []\n",
+     ("case_cnt_many_words_before_find_exec", "case_cnt_many_options_before_a_git_runner")),
+    ("R7-subst no later word read inside a substitution",
+     '_LATER_HEADS = frozenset(("find", "docker", "git")) | SCRIPT_HEADS\n',
+     "_LATER_HEADS = frozenset()\n",
+     ("case_d5_r7_find_subst", "case_d5_r7_git_runs_subst", "case_d5_r7_script_subst")),
+    ("R7-wrapper Start-Job, winpty, wsl and ssh read as clear",
+     'WRAPPER_HEADS |= frozenset(("start-job", "sajb", "start-threadjob", "winpty", "wsl", "ssh"))\n',
+     "", ("case_d5_r7_wrapper", "case_d5_r7_wrapper_subst")),
+    ("R7-git git's runners read as clear",
+     '_GIT_RUNNERS = {"bisect": ("run",), "submodule": ("foreach",), "rebase": ("--exec", "-x")}\n',
+     "_GIT_RUNNERS = {}\n", ("case_d5_r7_git_runs",)),
+    ("R7-git-any a runner's trigger word read under any git subcommand",
+     "        triggers = _GIT_RUNNERS.get(words[split], ())\n",
+     '        triggers = ("run", "foreach", "--exec", "-x")\n', ("case_d5_r7_git_runs_clear",)),
+    ("R7-docker docker run and exec read as clear",
+     '_DOCKER_RUNS = frozenset(("run", "exec"))\n', "_DOCKER_RUNS = frozenset()\n",
+     ("case_d5_r7_docker",)),
+    ("R7-docker-any every docker subcommand read as running a command",
+     '        return [("after", runs[0] + 1)] if runs else end\n', '        return [("after", 0)]\n',
+     ("case_d5_r7_docker_clear",)),
+    ("R7-pwsh pwsh's short forms of -Command and -EncodedCommand read as clear",
+     "    return name in _PS_SHELLS and len(low) > 1 and any(\n", "    return False and any(\n",
+     ("case_d5_r7_pwsh", "case_d5_r7_pwsh_subst")),
+    ("R7-pwsh-bash pwsh's short forms read for bash too (`bash -e` is errexit)",
+     "    return name in _PS_SHELLS and len(low) > 1 and any(\n",
+     "    return len(low) > 1 and any(\n", ("case_d5_r7_pwsh_clear",)),
+    # an interpreter given a script whose name may expand.
+    ("R7-script an interpreter's script read as an argument",
+     "    if name in SCRIPT_HEADS:\n", "    if False:\n",
+     ("case_d5_r7_script", "case_d5_r7_script_subst")),
+    ("R7-script-solid a quoted script path with a spelled name read as one that may expand",
+     "            best = min(best, at if _name_unseen(info, at) else count)\n",
+     "            best = min(best, at if info.next_unsure[at] == at else count)\n",
+     ("case_d5_r7_script_clear",)),
+    ("R7-script-value an option's value read as the script",
+     "        if _script_flag(kind, word, _SCRIPT_VALUE[kind]):\n", "        if False:\n",
+     ("case_d5_r7_script",)),
+    ("R7-script-option an interpreter's option that may expand read as no script",
+     '        if unsure(i):\n            return [("after", i)]\n', "",
+     ("case_d5_r7_script_option",)),
+    ("R7-script-value-unseen an option's value that may expand stepped over",
+     '            if i + 1 < len(words) and unsure(i + 1):\n                return [("after", i + 1)]\n',
+     "", ("case_d5_r7_script_value",)),
 )
 
 
