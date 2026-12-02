@@ -468,9 +468,11 @@ file that repeats any key as off, and the writers hold to the same rule:
 refuse such a file with "fix the duplicate by hand", and `--rebuild` and
 `--restore` carry no `approvals.run` block out of it, so the route stays off.
 A restore that would have to rewrite a backup that repeats a key is refused
-too, and `--rebuild` and `--restore` write nothing when the file changed
-after they read it, so a hand edit that turned the route off is not written
-back on. A value at a parent
+too, and `--rebuild` and `--restore` refuse, writing nothing, when the file
+changed after the plan read it, so a hand edit that turned the route off is
+not written back on. The one exception is a write by a tool that does not
+take crew's lock, landing in the last moment between that check and the
+replace; the direct-edit caveat below covers it. A value at a parent
 of a consent key, such as `"graph": {"obsidian": {}}`, is not a consent value
 and blocks nothing. So no crew command turns the route on, back on after the
 owner removed it, or wider; that is the writer's

@@ -39,6 +39,9 @@ Rules this file holds (each is a test):
     until R-23 (`_policy_receipt`), so today it is always unconfirmed.
   * The baseline advances only when every change is a provable narrowing or
     a confirmed widening; `baseline --init` will not absorb a widening.
+  * A leaf added after the baseline was written is unknown on `check`, as
+    "not in the baseline"; `baseline --init` absorbs it only when its value
+    is no wider than the reader's off/default (`NEW_LEAF_ABSENT`).
 
 Outcomes are named after the operations of the deny-first table by string
 only: `free`, `widen-policy`, `change-guard-config-directly`.
@@ -100,6 +103,16 @@ LEAVES = GUARD_LEAVES + (
     "humanOnly.approve", "humanOnly.promoteMarker", "scope.mode", "scope.allowCliApproval",
     "autopilot.sleep.schedule", "autopilot.sleep.approval", "autopilot.sleep.questions",
     "autopilot.sleep.deploy") + UNATTENDED_LEAVES + ("worktrees.root", "tiers") + RUN_LEAVES
+# A baseline written before a leaf had its row does not hold that leaf. Each
+# such leaf's value when the file says nothing: the reader's off/default.
+# Only `baseline --init` uses it, to absorb a current value no wider than
+# that (`_new_leaf_row`); `check` reports the leaf as not in the baseline.
+NEW_LEAF_ABSENT = {
+    "approvals.run.classes": [],
+    "approvals.run.ttlSeconds": crew_runapproval.DEFAULT_TTL,
+    "approvals.run.verbs.verifyTrust": sorted(set(crew_runapproval.DEFAULT_TRUST_VERBS)),
+}
+NOT_IN_BASELINE = "not in the baseline (written before this leaf had a row)"
 
 # leaf (or `guards.<name>` for the twelve guards) -> (enforcing reader, where, layers)
 READERS = {
@@ -284,15 +297,16 @@ def _covered(path):
 # --- the readers, called on the paths they are given ----------------------------------------
 
 @contextlib.contextmanager
-def _machine_at(path):
+def _machine_at(path, materialised=False):
     """Point the readers that take only `root` at `path` for the machine
     layer: the same module attributes the suites patch (`GLOBAL_CONFIG_PATH`
-    in `crew_state` and `crew_config`). Not thread-safe; restored on exit."""
+    in `crew_state` and `crew_config`). Not thread-safe; restored on exit.
+    `materialised`: `path` is a `judge_change` copy (`_run_machine_path`)."""
     # pylint: disable=protected-access
     saved = crew_state.GLOBAL_CONFIG_PATH, crew_config.GLOBAL_CONFIG_PATH
     saved_run = crew_runapproval._machine_path
     crew_state.GLOBAL_CONFIG_PATH = crew_config.GLOBAL_CONFIG_PATH = path
-    crew_runapproval._machine_path = _run_machine_path(path, saved_run)
+    crew_runapproval._machine_path = _run_machine_path(path, saved_run, materialised)
     try:
         yield
     finally:
@@ -300,15 +314,22 @@ def _machine_at(path):
         crew_runapproval._machine_path = saved_run
 
 
-def _run_machine_path(path, original):
+def _run_machine_path(path, original, materialised=False):
     """`crew_runapproval.settings` finds the machine file under `~`, not
     `GLOBAL_CONFIG_PATH`; this points it at `path`, with the reader's own
     inside-the-project test (`crew_runapproval._machine_path`). Other files
-    the module finds under `~` are left alone."""
+    the module finds under `~` are left alone.
+
+    For a `judge_change` copy (`materialised`) only the copy's own root is
+    tested, never this process's working directory: the copies sit under the
+    temp folder, so a judge whose cwd is a parent of it (a home folder, a
+    drive root) would otherwise read both sides as off and call turning a
+    class on free (CLDDEV-171 review 5)."""
     def at(tail, root, anywhere=False):
         if tail != crew_runapproval.CONFIG:
             return original(tail, root, anywhere)
-        for folder in () if anywhere else (root, os.getcwd()):
+        folders = (root,) if materialised else (root, os.getcwd())
+        for folder in () if anywhere else folders:
             if folder and crew_runapproval._inside(path, folder):  # pylint: disable=protected-access
                 return None
         return path
@@ -433,7 +454,11 @@ def _run_domain(cfg):
             f"machine approvals.run.ttlSeconds = {ttl!r} is not a whole number from "
             f"{crew_runapproval.MIN_TTL} to {crew_runapproval.MAX_TTL}")
     verbs = run.get("verbs")
-    verbs = verbs.get("verifyTrust") if isinstance(verbs, dict) else verbs
+    if verbs is not None and not isinstance(verbs, dict):
+        out["approvals.run.verbs.verifyTrust"] = Unknown(
+            f"machine approvals.run.verbs = {verbs!r} is not an object")
+        return out
+    verbs = (verbs or {}).get("verifyTrust")
     if verbs is not None and not (isinstance(verbs, list)
                                   and all(v in crew_runapproval.TRUST_VERBS for v in verbs)):
         out["approvals.run.verbs.verifyTrust"] = Unknown(
@@ -559,9 +584,11 @@ def _unrowed(layers):
     return out
 
 
-def effective_protected(root, global_path=None, store=None, tracker=None, targets=None):
+def effective_protected(root, global_path=None, store=None, tracker=None, targets=None,
+                        materialised=False):
     """`{"policy", "raw", "honour", "unrowed", "targets", "layers"}` for the
     repo at `root` on the paths given (the real ones by default).
+    `materialised`: `root` and `global_path` are a `judge_change` copy.
 
     Each layer is read strictly first (`read_layer`); a leaf that reads a
     layer that is `unknown` is Unknown whatever its reader would say."""
@@ -572,7 +599,7 @@ def effective_protected(root, global_path=None, store=None, tracker=None, target
               "repo": read_layer(repo_file, targets.get("repo"))}
     ctx = {"root": root, "machine": machine, "repo_file": repo_file, "layers": layers,
            "store": store or crew_humanonly.store_dir(machine), "tracker": tracker}
-    with _machine_at(machine):
+    with _machine_at(machine, materialised):
         policy, raw, honour = _compute(ctx)
     bad = {layer: row["why"] for layer, row in layers.items() if row["state"] == UNKNOWN}
     for leaf in LEAVES:
@@ -668,14 +695,18 @@ def _jsonable(node):
     return node
 
 
-def _judge(before, after, route):
+def _judge(before, after, route, absorb=False):
     """Compare two snapshots leaf by leaf. `route` is `writer`, `edit` or
     `drift`; only `drift` reads on the real paths, so only it may treat a
-    receipt-bound change the reader honoured as confirmed."""
+    receipt-bound change the reader honoured as confirmed. `absorb`
+    (`baseline --init` only): see `_new_leaf_row`."""
     real = route == "drift"
     rows = []
     receipt, receipt_why = _policy_receipt(_digest(before), _digest(after))
     for leaf in LEAVES:
+        if leaf not in before["policy"]:
+            rows.append(_new_leaf_row(leaf, after["policy"].get(leaf), absorb))
+            continue
         old, new = before["policy"].get(leaf), after["policy"].get(leaf)
         change = compare(leaf, old, new)
         row = {"leaf": leaf, "before": _jsonable(old), "after": _jsonable(new),
@@ -700,13 +731,46 @@ def _judge(before, after, route):
     for path in sorted(set(before["unrowed"]) | set(after["unrowed"])):
         old, new = before["unrowed"].get(path), after["unrowed"].get(path)
         change = UNCHANGED if old == new else UNKNOWN
+        reason = "" if old == new else "a protected key with no direction row"
+        if change == UNKNOWN and new is None and path in LEAVES \
+                and path not in before["policy"]:
+            # The path has a row now; the baseline predates it. The leaf's own
+            # row judges the machine value; a repo copy decides nothing.
+            if absorb and "machine" not in (old or {}):
+                continue
+            reason = f"{path} is {NOT_IN_BASELINE}"
         rows.append({"leaf": path, "before": old, "after": new, "change": change,
-                     "outcome": change, "reason": "" if old == new else
-                     "a protected key with no direction row"})
+                     "outcome": change, "reason": reason})
     worst = max((_ORDER[r["outcome"]] for r in rows), default=0)
     status = FREE if worst <= 1 else ("would-refuse" if worst == 2 else UNKNOWN)
     return {"route": route, "status": status, "leaves": rows,
             "changed": [r for r in rows if r["change"] != UNCHANGED]}
+
+
+def _new_leaf_row(leaf, new, absorb):
+    """The row of a leaf the baseline does not hold (written before the leaf
+    had a row): unknown, for that reason, never "no direction row". With
+    `absorb` (`baseline --init` only), a current value no wider than the
+    reader's off/default (`NEW_LEAF_ABSENT`) is no change or a narrowing:
+    the leaf was absent then, and absent reads as that default. When the
+    baseline recorded a machine value at this path as a key with no row,
+    that value, not the default, was the baseline: `_judge` keeps that
+    unrowed row unknown, so the init is still refused (`init_baseline` says
+    how to start again)."""
+    row = {"leaf": leaf, "before": None, "after": _jsonable(new), "change": UNKNOWN,
+           "outcome": UNKNOWN, "reason": f"{leaf} is {NOT_IN_BASELINE}"}
+    if not absorb or leaf not in NEW_LEAF_ABSENT:
+        return row
+    default = NEW_LEAF_ABSENT[leaf]
+    change = compare(leaf, default, new)
+    if change in (UNCHANGED, NARROWING):
+        row.update(before=default, change=change, outcome=change,
+                   reason=f"{leaf} is {NOT_IN_BASELINE}; no wider than the reader's "
+                          "off/default, so absorbed")
+    elif change == WIDENING:
+        row.update(before=default, change=WIDENING, outcome=WIDENING,
+                   reason=f"{leaf} is {NOT_IN_BASELINE}; wider than the reader's off/default")
+    return row
 
 
 def _follows_opt_out(snapshot):
@@ -782,7 +846,8 @@ def judge_change(before_layers, after_layers, tracked=crew_humanonly.UNKNOWN, ro
         for side, layers in (("before", before_layers), ("after", after_layers)):
             root, machine = _materialise(os.path.join(scratch, side), layers)
             snaps.append(effective_protected(root, global_path=machine,
-                                             tracker=lambda _path: tracked))
+                                             tracker=lambda _path: tracked,
+                                             materialised=True))
         return _judge(snaps[0], snaps[1], route)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
@@ -862,10 +927,12 @@ def _has_unknown(snapshot):
     return [v for v in values if isinstance(v, Unknown)]
 
 
-def judge_drift(root, global_path=None, store=None, tracker=None, path=None, advance=False):
+def judge_drift(root, global_path=None, store=None, tracker=None, path=None, advance=False,
+                absorb=False):
     """The current effective protected policy on the real paths against the
     last confirmed baseline. With `advance`, the baseline moves to the
-    current state only when the result is `free`."""
+    current state only when the result is `free`. `absorb` is for
+    `init_baseline` alone (`_new_leaf_row`)."""
     path = path or baseline_path(global_path)
     data, problem = read_baseline(path)
     if problem:
@@ -882,7 +949,7 @@ def judge_drift(root, global_path=None, store=None, tracker=None, path=None, adv
     before = _snapshot_of(entry)
     before["policy"] = {k: _revive(v) for k, v in before["policy"].items()}
     now = effective_protected(root, global_path, store, tracker, targets=before["targets"])
-    result = _judge(before, now, "drift")
+    result = _judge(before, now, "drift", absorb)
     result["advanced"] = False
     if advance and result["status"] == FREE and not _has_unknown(now):
         data["repos"][key] = _entry(now)
@@ -900,17 +967,32 @@ def _revive(value):
 def init_baseline(root, global_path=None, store=None, tracker=None, path=None):
     """`(written, why)`. Writes the first baseline for this repo, or moves an
     existing one only when the change is free. Refused while any leaf is
-    unknown or the store cannot be read."""
+    unknown or the store cannot be read.
+
+    A leaf added since the baseline was written (`NEW_LEAF_ABSENT`) is
+    absorbed when its current value is no wider than the reader's
+    off/default (`_new_leaf_row`). It is not when that value is wider, or
+    when the old baseline recorded a machine value at that path; the owner
+    then starts again by hand: remove this repo's entry from the baseline
+    file and run `baseline --init`, which records the current state as the
+    new baseline."""
     path = path or baseline_path(global_path)
     data, problem = read_baseline(path)
     if problem:
         return False, f"refused: the baseline store cannot be read ({problem})"
     key = repo_key(root)
     if key in data["repos"]:
-        result = judge_drift(root, global_path, store, tracker, path, advance=True)
+        result = judge_drift(root, global_path, store, tracker, path, advance=True,
+                             absorb=True)
         if result["advanced"]:
             return True, "the change since the baseline is free; baseline moved"
-        return False, "refused: the current state is not a pure narrowing of the baseline"
+        why = "refused: the current state is not a pure narrowing of the baseline"
+        new = sorted({r["leaf"] for r in result["changed"] if NOT_IN_BASELINE in r["reason"]
+                      and r["outcome"] in (WIDENING, UNKNOWN)})
+        if new:
+            why += (f" ({', '.join(new)}: {NOT_IN_BASELINE}, and not absorbable; to start "
+                    f"again, remove this repo's entry from {path} and run baseline --init)")
+        return False, why
     now = effective_protected(root, global_path, store, tracker)
     unknown = _has_unknown(now)
     if unknown:

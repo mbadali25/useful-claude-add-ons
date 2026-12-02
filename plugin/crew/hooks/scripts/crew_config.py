@@ -4786,7 +4786,9 @@ def _replace_layer_file(root, layer, data, seen, global_path=None):
     plan runs outside the lock, so under it the file is read again and a
     file that changed since is `RebuildRefused` with nothing written
     (CLDDEV-171 review 4): an owner's hand edit that turned `approvals.run`
-    off between the plan and the lock is never written back on."""
+    off between the plan and the lock is never written back on. A write by a
+    tool that takes no crew lock, landing between that compare and the
+    replace, is not seen: the direct-edit caveat the docs state."""
     path = _layer_file(root, layer, global_path)
     if layer == "machine":
         lock = crew_config_files.machine_lock(path)

@@ -591,11 +591,13 @@ so: `--set`, `--unset`, `crew_migrate --global` and `/crew:confirm-config`
 refuse it until you fix the duplicate by hand, and `--rebuild` and
 `--restore` carry no `approvals.run` block out of it. A restore that would
 have to rewrite a backup that repeats a key is refused too. `--rebuild` and
-`--restore` also refuse, writing nothing, when the file changed after they
-read it, so a hand edit that turned the route off is not written back on.
-So no crew command turns the route on, back on after you removed it, or
-wider. That is the config writer's rule; it does not stop a tool that edits
-the file directly.
+`--restore` also refuse, writing nothing, when the file changed after the
+plan read it, so a hand edit that turned the route off is not written back
+on. The one exception is a write by a tool that does not take crew's lock,
+landing in the last moment between that check and the replace; the
+direct-edit caveat below covers it. So no crew command turns the route on,
+back on after you removed it, or wider. That is the config writer's rule; it
+does not stop a tool that edits the file directly.
 `/crew:allow-run` has its own command file. It is a
 tripwire, not a sandbox: a child Claude that resumes your session is handed
 your session's id, and only the guard's refusal of that command stands in

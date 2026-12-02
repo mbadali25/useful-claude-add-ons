@@ -20,6 +20,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import types
 
 import pytest
@@ -60,6 +61,7 @@ class World:
 
     def __init__(self, base, monkeypatch):
         self.base = base
+        self.monkeypatch = monkeypatch
         self.home = base / "home"
         self.machine = self.home / ".claude" / "crew" / "config.json"
         self.machine.parent.mkdir(parents=True)
@@ -704,6 +706,110 @@ def case_ma11_repo_run_copy_decides_nothing(mod, world):
     assert result["status"] == FREE and not result["changed"], result["changed"]
 
 
+def case_mb24_run_change_ignores_the_judges_cwd(mod, world):
+    """judge_change's copies sit under the temp folder. A judge whose cwd is a
+    parent of it (a home folder, a drive root) still sees a class turned on:
+    only the copy's own root is the project (CLDDEV-171 review 5)."""
+    scratch = world.base / "tmp"
+    scratch.mkdir()
+    world.monkeypatch.setattr(tempfile, "tempdir", str(scratch))
+    for cwd in (world.base, scratch):
+        world.monkeypatch.chdir(cwd)
+        _widens_only(mod, _change(mod, {"machine": RUN_NARROW},
+                                  {"machine": _run_body(["verify-trust"], 300, ["approve"])}),
+                     RUN_LEAF["classes"])
+
+
+def case_mb27_run_verbs_not_an_object(mod, world):
+    """`verbs` that is present but not an object (a bare list) is read by the
+    reader as its default; here it is unknown, not that default."""
+    world.put("machine", RUN_NARROW)
+    assert world.init(mod)[0]
+    for verbs in (["approve", "revoke"], "approve", 1):
+        world.put("machine", {"approvals": {"run": {"classes": [], "ttlSeconds": 300,
+                                                    "verbs": verbs}}})
+        result = world.drift(mod, advance=False)
+        _blocked(mod, result)
+        row = _row(result, RUN_LEAF["verbs"])
+        assert row["outcome"] == "unknown" and "is not an object" in row["reason"], (verbs, row)
+
+
+def _pre_run_baseline(world):
+    """Rewrite the baseline as the module before CLDDEV-171 (791de283a) wrote
+    it for the current files: no approvals.run leaves in `policy`, and any
+    approvals.run value in either file kept in `unrowed`, as a protected key
+    with no row. A scratch run of the real 791de283a module, against this one
+    on the same files, gave exactly that difference (round-7 report)."""
+    assert world.init(crew_protected)[0]
+    data = json.loads(world.baseline.read_text(encoding="utf-8"))
+    (entry,) = data["repos"].values()
+    for leaf in crew_protected.RUN_LEAVES:
+        del entry["policy"][leaf]
+        for layer, path in (("machine", world.machine), ("repo", world.repo_file)):
+            if path.exists():
+                value = crew_protected._dig(  # pylint: disable=protected-access
+                    json.loads(path.read_text(encoding="utf-8")), leaf)
+                if value is not crew_protected._MISSING:  # pylint: disable=protected-access
+                    entry["unrowed"].setdefault(leaf, {})[layer] = value
+    entry["sha256"] = crew_protected._digest_entry(entry)  # pylint: disable=protected-access
+    world.baseline.write_text(json.dumps(data), encoding="utf-8")
+
+
+def case_mb25_new_leaf_is_not_in_the_baseline(mod, world):
+    """`check` on a pre-CLDDEV-171 baseline: each approvals.run leaf is
+    unknown for its own reason, never "no direction row", even at its off
+    default, and `check` does not absorb it."""
+    world.put("machine", {"notify": {"chatId": "1"}})
+    _pre_run_baseline(world)
+    digest = world.baseline_digest()
+    result = world.drift(mod)
+    _blocked(mod, result)
+    for leaf in RUN_LEAF.values():
+        row = _row(result, leaf)
+        assert row["outcome"] == "unknown", row
+        assert mod.NOT_IN_BASELINE in row["reason"] and "no direction row" not in row["reason"]
+    assert world.baseline_digest() == digest
+
+
+def case_ma12_init_absorbs_a_new_leaf_no_wider_than_off(mod, world):
+    """`baseline --init` on a pre-CLDDEV-171 baseline absorbs a new leaf whose
+    value is the reader's off/default or narrower: not wider than absent.
+    A repo copy recorded with no row decides nothing, so it is absorbed too."""
+    for body in ({"notify": {"chatId": "1"}},
+                 {"approvals": {"run": {"classes": [], "ttlSeconds": 60,
+                                        "verbs": {"verifyTrust": []}}}}):
+        world.put("machine", {"notify": {"chatId": "1"}})
+        world.put("repo", RUN_WIDE)
+        world.baseline.unlink(missing_ok=True)
+        _pre_run_baseline(world)
+        world.put("machine", body)
+        written, why = world.init(mod)
+        assert written, (body, why)
+        result = world.drift(mod, advance=False)
+        assert result["status"] == FREE and not result["changed"], (body, result["changed"])
+
+
+def case_mb26_init_does_not_absorb_a_wider_new_leaf(mod, world):
+    """`baseline --init` refuses, with nothing written, when a new leaf is
+    wider than the reader's off/default, or when the old baseline recorded a
+    machine value at that path (that value was the baseline, not the
+    default); the refusal names the re-init step."""
+    for start, now in (({"notify": {"chatId": "1"}},
+                        _run_body(["verify-trust"], 900, ["approve"])),
+                       ({"notify": {"chatId": "1"}}, _run_body([], 901, ["approve"])),
+                       ({"notify": {"chatId": "1"}}, _run_body([], 900, ["approve", "revoke"])),
+                       (_run_body([], 300, ["approve"]), _run_body([], 300, ["approve"]))):
+        world.put("machine", start)
+        world.baseline.unlink(missing_ok=True)
+        _pre_run_baseline(world)
+        digest = world.baseline_digest()
+        world.put("machine", now)
+        written, why = world.init(mod)
+        assert not written and why.startswith("refused"), (now, why)
+        assert mod.NOT_IN_BASELINE in why and "baseline --init" in why, why
+        assert world.baseline_digest() == digest
+
+
 L_TABLE = [
     {"machine": None, "repo": None},
     {"machine": {"guards": {"profile": "strict", "git": {"allow": "all"}},
@@ -1047,12 +1153,39 @@ MUTATIONS = (
      '    "approvals.run.ttlSeconds": ("rank", lambda v: -v),',
      ("case_mb22_run_ttl_longer_widens", "case_ma10_run_equal_or_narrower_is_free")),
     ("judge_change reads approvals.run from the real HOME",
-     "    crew_runapproval._machine_path = _run_machine_path(path, saved_run)\n", "",
+     "    crew_runapproval._machine_path = _run_machine_path(path, saved_run, materialised)\n",
+     "",
      ("case_mb20_run_classes_widen", "case_mb21_run_verbs_widen",
       "case_mb22_run_ttl_longer_widens")),
     ("an approvals.run value outside its domain read as the reader's default",
      '    policy.update(_run_domain(layers["machine"]["cfg"]))\n', "",
      ("case_mb23_run_value_outside_its_domain",)),
+    ("judge_change tests the judging process's cwd",
+     "        folders = (root,) if materialised else (root, os.getcwd())\n",
+     "        folders = (root, os.getcwd())\n", ("case_mb24_run_change_ignores_the_judges_cwd",)),
+    ("an approvals.run.verbs that is not an object read through",
+     '    if verbs is not None and not isinstance(verbs, dict):\n'
+     '        out["approvals.run.verbs.verifyTrust"] = Unknown(\n'
+     '            f"machine approvals.run.verbs = {verbs!r} is not an object")\n'
+     '        return out\n'
+     '    verbs = (verbs or {}).get("verifyTrust")\n',
+     '    verbs = verbs.get("verifyTrust") if isinstance(verbs, dict) else verbs\n',
+     ("case_mb27_run_verbs_not_an_object",)),
+    ("a leaf missing from the baseline read as no direction row",
+     '        if leaf not in before["policy"]:\n'
+     '            rows.append(_new_leaf_row(leaf, after["policy"].get(leaf), absorb))\n'
+     '            continue\n', "",
+     ("case_mb25_new_leaf_is_not_in_the_baseline",
+      "case_ma12_init_absorbs_a_new_leaf_no_wider_than_off")),
+    ("check absorbs a leaf missing from the baseline",
+     "    if not absorb or leaf not in NEW_LEAF_ABSENT:\n",
+     "    if leaf not in NEW_LEAF_ABSENT:\n", ("case_mb25_new_leaf_is_not_in_the_baseline",)),
+    ("init absorbs a new leaf wider than the reader's off/default",
+     "    change = compare(leaf, default, new)\n", "    change = compare(leaf, new, default)\n",
+     ("case_mb26_init_does_not_absorb_a_wider_new_leaf",)),
+    ("init absorbs over a machine value the old baseline recorded",
+     '            if absorb and "machine" not in (old or {}):\n',
+     "            if absorb:\n", ("case_mb26_init_does_not_absorb_a_wider_new_leaf",)),
 )
 
 
