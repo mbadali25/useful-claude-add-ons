@@ -18,7 +18,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 1.3.220: re-bump only - interim number on the CLDDEV-136 notification branch (commit 85ae33f6b, local only, never pushed, never on main), set while 1.3.219 was reserved for PR #827; #827 merged without a bump, so the branch moved down to the free 1.3.219; the change is recorded under crew 1.3.219
+- crew 1.3.219: re-bump only - number on the CLDDEV-136 notification branch (PR #828, commit 557364f3e, pushed, never on main); the regenerated opt-in inventory (commit 58c8efd16) changed plugin/crew after the number was set, so the branch moved to 1.3.220. 1.3.220 was also an earlier interim number on this branch (commit 85ae33f6b, local only, never pushed) while 1.3.219 was reserved for PR #827; the change is recorded under crew 1.3.220
 - crew 1.3.205: re-bump only - interim number on the promote-dispatch branch (PR #817, commit 4992de2ee, pushed, never on main) before the fix-verification review found two more ways past it; the change is recorded under crew 1.3.206
 - crew 1.3.204: re-bump only - interim number on the promote-dispatch branch (PR #817, commit dbd1c6f06, pushed, never on main) before an independent review found two ways past it; the change is recorded under crew 1.3.206
 - crew 1.3.203: re-bump only - first form of the promote-dispatch change (PR #817, commit 2e156861c, pushed, never on main), which let a dispatch assembled from variables run; the owner chose to narrow it first, and the change is recorded under crew 1.3.205
@@ -160,14 +160,14 @@ read entries under any `## [` heading.
 - crew 1.3.159: re-bump only - interim number on the stop-budget reader branch (PR #788, pushed, never on main); the accepted-value test changed plugin/crew after the number was set, so the branch moved to 1.3.160; the change is recorded under crew 1.3.160
 - crew 1.3.36: re-bump only - interim number on the promote-gate branch before main reached 1.3.40; the change is recorded under crew 1.3.41
 
-### Fixed — crew 1.3.219: a background task's notification is no longer garbled by the approval guard on UserPromptSubmit (CLDDEV-136)
+### Fixed — crew 1.3.220: a background task's notification is no longer garbled by the approval guard on UserPromptSubmit (CLDDEV-136)
 
-- **Summary.** `crew` 1.3.219 stops a task-notification that merely mentions "approved" from waking the approval guard, and lets a well-formed notification through when that guard times out or dies instead of blocking it.
+- **Summary.** `crew` 1.3.220 stops a task-notification that merely mentions "approved" from waking the approval guard, and lets a well-formed notification through when that guard times out or dies instead of blocking it.
 - **What.** The approve pre-filter in `approval-hook.sh` and `crew_hook._approval_wanted` counts the bare word `approve` only at the start of the prompt (as `approval_hook.py` reads it); the command names (`crew:approve`, `confirm-config`, `allow-run`) still count anywhere. The shell gap class is spelled as ASCII ranges so raw UTF-8 spaces (NBSP, U+3000 and others) after `please` still reach python under Git Bash's byte-wise `[[ =~ ]]`.
 - **Fail-open, narrow.** `crew_hook.is_task_notification` is a strict shape test: a UserPromptSubmit JSON payload whose prompt is wholly one `<task-notification>` element with a `<task-id>`, no crew command names and no `<command-` tag. Only a fault (timeout, the wrapper dying or exiting with no decision, or the dispatcher raising) of a row listed in `NOTIFICATION_SAFE` (`approval-hook.sh` alone) turns into a note on stderr; a guard's decision (exit 2), any other row, event, non-JSON payload or prompt still fails closed.
 - **Timeouts.** The approval row goes from 20 s to 30 s and the UserPromptSubmit registration from 30 s to 40 s (deadline 35 s) in `hooks.json`, `crew-hook.sh` and `crew-hook.ps1`.
 - **Tests.** `test_ups_notification_failopen.py` (22 must-block look-alikes, raw-UTF-8 and escaped payloads, the allowlist pinned); new `sabotage_crew_hook.py` rows (anchor, allowlist widening, `_settle`/`_fault` ignoring the allowlist, the old `[[:space:]]` gap); two stale sabotage anchors re-pointed.
-- **Version.** 1.3.219, the next number not used by main (1.3.218) or any open PR. Launcher-level faults (`crew-hook.sh`/`.ps1` itself) still fail closed for a notification; that is a separate follow-up.
+- **Version.** 1.3.220, the next number not used by main (1.3.218) or any open PR; 1.3.219 was this branch's earlier pushed number (see the re-number line above). Launcher-level faults (`crew-hook.sh`/`.ps1` itself) still fail closed for a notification; that is a separate follow-up.
 
 ### Fixed — crew 1.3.218: the scope guard's verify-trust rule stops refusing PowerShell format loops and files named after the trust script (PR #818, CLDDEV-153)
 
