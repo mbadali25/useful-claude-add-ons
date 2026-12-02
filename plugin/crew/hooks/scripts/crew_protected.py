@@ -318,20 +318,21 @@ def _run_machine_path(path, original):
     `GLOBAL_CONFIG_PATH`; this points it at `path`. Other files the module
     finds under `~` are left alone.
 
-    Of the reader's inside-the-project test (`crew_runapproval._machine_path`:
-    the project root and the working directory) only the root is kept, on
-    every route: a `judge_change` copy's own root, or the real repo root for
-    `check` and `baseline --init`. Never this process's working directory: a
-    judge whose cwd is a parent of the machine file (a home folder, a drive
-    root, the temp folder the copies sit under) would otherwise read the file
-    as off, so `judge_change` would call turning a class on free (review 5)
-    and `baseline --init` would record a class that is on as off (round 7).
-    That reads wider than the reader does from such a cwd, which is the safe
-    side: it can report a widening the hook would not honour, never miss one."""
+    The reader's inside-the-project test (`crew_runapproval._machine_path`:
+    the project root and the working directory) is dropped entirely for
+    this file, on every route. The hook calls `settings` with root = the
+    tool call's cwd, so from any cwd that does not contain the file it
+    reads the file; testing any folder here would read narrower than that. Testing this
+    process's cwd let `judge_change` call turning a class on free (review
+    5) and `baseline --init` record a class that is on as off (round 7);
+    testing the root did the same when HOME sits inside the repo (a
+    dotfiles repo at `~`), where the hook, from a subfolder, honours the
+    class (review 7). Reading the file wherever it is is the safe side: it
+    can report a widening the hook would not honour, never miss one."""
     def at(tail, root, anywhere=False):
         if tail != crew_runapproval.CONFIG:
             return original(tail, root, anywhere)
-        for folder in () if anywhere else (root,):
+        for folder in ():
             if folder and crew_runapproval._inside(path, folder):  # pylint: disable=protected-access
                 return None
         return path
@@ -732,19 +733,32 @@ def _judge(before, after, route, absorb=False):
         old, new = before["unrowed"].get(path), after["unrowed"].get(path)
         change = UNCHANGED if old == new else UNKNOWN
         reason = "" if old == new else "a protected key with no direction row"
-        if change == UNKNOWN and new is None and path in LEAVES \
-                and path not in before["policy"]:
-            # The path has a row now; the baseline predates it. The leaf's own
+        leaf = _new_leaf_at(path, before["policy"]) if change == UNKNOWN and new is None \
+            else None
+        if leaf:
+            # The path has a row now (itself, or a leaf under an old spelling
+            # that was not an object); the baseline predates it. The leaf's own
             # row judges the machine value; a repo copy decides nothing.
             if absorb and "machine" not in (old or {}):
                 continue
-            reason = f"{path} is {NOT_IN_BASELINE}"
+            reason = f"{path} is {NOT_IN_BASELINE}" if leaf == path else \
+                f"{path} (now read as {leaf}) is {NOT_IN_BASELINE}"
         rows.append({"leaf": path, "before": old, "after": new, "change": change,
                      "outcome": change, "reason": reason})
     worst = max((_ORDER[r["outcome"]] for r in rows), default=0)
     status = FREE if worst <= 1 else ("would-refuse" if worst == 2 else UNKNOWN)
     return {"route": route, "status": status, "leaves": rows,
             "changed": [r for r in rows if r["change"] != UNCHANGED]}
+
+
+def _new_leaf_at(path, before_policy):
+    """The leaf with a row that a baseline predating it recorded at `path` as
+    a key with no row: `path` itself, or a leaf under it when the old value
+    there was not an object (a bare `approvals.run.verbs`). None otherwise."""
+    for leaf in LEAVES:
+        if (leaf == path or leaf.startswith(path + ".")) and leaf not in before_policy:
+            return leaf
+    return None
 
 
 def _new_leaf_row(leaf, new, absorb):
@@ -963,18 +977,42 @@ def _revive(value):
     return value
 
 
+def _init_refusal(result, key, path):
+    """Why `baseline --init` refused to move a baseline, one line per leaf
+    that widened or is unknown, with its before and after values. Starting
+    again records the current state as the new baseline, so that step is
+    offered only when every changed row is a leaf the baseline does not
+    hold (`NOT_IN_BASELINE`); with any other change it would accept an
+    unconfirmed widening silently, so it is not offered then."""
+    lines = ["refused: the current state is not a pure narrowing of the baseline"]
+    for row in result["changed"]:
+        if row["outcome"] in (WIDENING, UNKNOWN):
+            lines.append(f"  {row['outcome']} {row['leaf']}: {json.dumps(row['before'])} -> "
+                         f"{json.dumps(row['after'])} ({row['reason'] or row['outcome']})")
+    if result["changed"] and all(NOT_IN_BASELINE in r["reason"] for r in result["changed"]):
+        lines.append(f"  each is {NOT_IN_BASELINE}, and not absorbable; to start again, "
+                     f"remove the entry {json.dumps(key)} from {path} and run baseline --init, "
+                     "which records the current state above as the new baseline")
+    else:
+        lines.append("  no re-init is offered: it would record the changes above as the new "
+                     "baseline unconfirmed; undo or confirm each, then run baseline --init again")
+    return "\n".join(lines)
+
+
 def init_baseline(root, global_path=None, store=None, tracker=None, path=None):
     """`(written, why)`. Writes the first baseline for this repo, or moves an
     existing one only when the change is free. Refused while any leaf is
-    unknown or the store cannot be read.
+    unknown or the store cannot be read. A refusal to move one lists every
+    leaf that widened or is unknown, before -> after (`_init_refusal`).
 
     A leaf added since the baseline was written (`NEW_LEAF_ABSENT`) is
     absorbed when its current value is no wider than the reader's
     off/default (`_new_leaf_row`). It is not when that value is wider, or
-    when the old baseline recorded a machine value at that path; the owner
-    then starts again by hand: remove this repo's entry from the baseline
-    file and run `baseline --init`, which records the current state as the
-    new baseline."""
+    when the old baseline recorded a machine value at that path; when that
+    is the only kind of change, the owner starts again by hand: remove this
+    repo's entry (`repo_key`) from the baseline file and run
+    `baseline --init`, which records the current state as the new baseline.
+    With any other change in the list that step is not offered."""
     path = path or baseline_path(global_path)
     data, problem = read_baseline(path)
     if problem:
@@ -985,13 +1023,7 @@ def init_baseline(root, global_path=None, store=None, tracker=None, path=None):
                              absorb=True)
         if result["advanced"]:
             return True, "the change since the baseline is free; baseline moved"
-        why = "refused: the current state is not a pure narrowing of the baseline"
-        new = sorted({r["leaf"] for r in result["changed"] if NOT_IN_BASELINE in r["reason"]
-                      and r["outcome"] in (WIDENING, UNKNOWN)})
-        if new:
-            why += (f" ({', '.join(new)}: {NOT_IN_BASELINE}, and not absorbable; to start "
-                    f"again, remove this repo's entry from {path} and run baseline --init)")
-        return False, why
+        return False, _init_refusal(result, key, path)
     now = effective_protected(root, global_path, store, tracker)
     unknown = _has_unknown(now)
     if unknown:

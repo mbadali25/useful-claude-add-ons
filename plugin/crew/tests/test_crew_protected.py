@@ -840,7 +840,116 @@ def case_mb26_init_does_not_absorb_a_wider_new_leaf(mod, world):
         written, why = world.init(mod)
         assert not written and why.startswith("refused"), (now, why)
         assert mod.NOT_IN_BASELINE in why and "baseline --init" in why, why
+        assert f"remove the entry {json.dumps(mod.repo_key(str(world.root)))}" in why, why
         assert world.baseline_digest() == digest
+
+
+def _rewrite_entry(world, edit):
+    data = json.loads(world.baseline.read_text(encoding="utf-8"))
+    (entry,) = data["repos"].values()
+    edit(entry)
+    entry["sha256"] = crew_protected._digest_entry(entry)  # pylint: disable=protected-access
+    world.baseline.write_text(json.dumps(data), encoding="utf-8")
+
+
+def _refused_lists(mod, world, why):
+    """Every leaf the init's own judgement (`absorb`) calls widening or
+    unknown is in the refusal, with its before -> after values."""
+    result = mod.judge_drift(str(world.root), global_path=str(world.machine), advance=False,
+                             absorb=True)
+    bad = [r for r in result["changed"] if r["outcome"] in ("widening", "unknown")]
+    assert bad, result["changed"]
+    for row in bad:
+        line = (f"{row['outcome']} {row['leaf']}: {json.dumps(row['before'])} -> "
+                f"{json.dumps(row['after'])}")
+        assert line in why, (line, why)
+    return result
+
+
+def case_mb30_init_hint_only_for_new_leaves(mod, world):
+    """The refusal's re-init step records the current state as the baseline,
+    so it is offered only when every changed row is a leaf the baseline does
+    not hold. With guards.profile strict -> off (which widens roleWrites,
+    cloudGuard and envGuard) beside a new wider TTL, the refusal lists every
+    widening and offers no re-init (CLDDEV-171 review 7)."""
+    world.put("machine", {"guards": {"profile": "strict"}})
+    _pre_run_baseline(world)
+    digest = world.baseline_digest()
+    world.put("machine", {"guards": {"profile": "off"},
+                          "approvals": {"run": {"classes": [], "ttlSeconds": 3600}}})
+    written, why = world.init(mod)
+    assert not written and why.startswith("refused"), why
+    result = _refused_lists(mod, world, why)
+    assert any(mod.NOT_IN_BASELINE not in r["reason"] for r in result["changed"])
+    assert "widening guards.roleWrites" in why and "remove the entry" not in why, why
+    assert "no re-init is offered" in why, why
+    assert world.baseline_digest() == digest
+    # Control: the TTL alone is offered the re-init step, naming the entry.
+    world.put("machine", {"guards": {"profile": "strict"},
+                          "approvals": {"run": {"classes": [], "ttlSeconds": 3600}}})
+    written, why = world.init(mod)
+    assert not written, why
+    _refused_lists(mod, world, why)
+    assert f"remove the entry {json.dumps(mod.repo_key(str(world.root)))}" in why, why
+    assert world.baseline_digest() == digest
+
+
+def case_mb31_old_non_object_verbs_is_not_in_the_baseline(mod, world):
+    """A pre-CLDDEV-171 baseline that recorded a bare (non-object)
+    approvals.run.verbs, a key with no row then, now a valid object: that
+    path is reported as not in the baseline, not "no direction row", and
+    the init refusal offers the re-init step (CLDDEV-171 review 7 nit)."""
+    world.put("machine", {"notify": {"chatId": "1"}})
+    _pre_run_baseline(world)
+    _rewrite_entry(world, lambda e: e["unrowed"].update(
+        {"approvals.run.verbs": {"machine": "approve"}}))
+    digest = world.baseline_digest()
+    world.put("machine", _run_body([], 300, ["approve"]))
+    result = world.drift(mod, advance=False)
+    _blocked(mod, result)
+    row = _row(result, "approvals.run.verbs")
+    assert row["outcome"] == "unknown", row
+    assert mod.NOT_IN_BASELINE in row["reason"] and "no direction row" not in row["reason"], row
+    written, why = world.init(mod)
+    assert not written, why
+    assert "approvals.run.verbs" in why and "remove the entry" in why, why
+    assert world.baseline_digest() == digest
+
+
+def case_mb32_run_home_inside_the_root(mod, world):
+    """HOME inside the repo (a dotfiles repo at `~`): the hook, from a
+    subfolder, reads the machine file and honours a class, so `baseline
+    --init` records it as on and `check` reports turning it on (CLDDEV-171
+    review 7). The normal layout (HOME outside the repo) is unchanged."""
+    home = str(world.home)
+    _git(world.home, "init", "-q")
+    (world.home / "proj").mkdir()
+    on = _run_body(["verify-trust"], 300, ["approve"])
+    for cwd in (world.home, world.home / "proj"):
+        world.monkeypatch.chdir(cwd)
+        world.baseline.unlink(missing_ok=True)
+        world.put("machine", on)
+        written, why = mod.init_baseline(home, global_path=str(world.machine))
+        assert written, why
+        store = json.loads(world.baseline.read_text(encoding="utf-8"))
+        recorded = store["repos"][mod.repo_key(home)]["policy"]
+        assert recorded[RUN_LEAF["classes"]] == ["verify-trust"], (cwd, recorded)
+        world.baseline.unlink()
+        world.put("machine", RUN_NARROW)
+        assert mod.init_baseline(home, global_path=str(world.machine))[0]
+        world.put("machine", on)
+        _widens_only(mod, mod.judge_drift(home, global_path=str(world.machine)),
+                     RUN_LEAF["classes"])
+    # Control, the normal layout: no false widening from the repo root.
+    world.monkeypatch.chdir(world.root)
+    world.baseline.unlink()
+    assert world.init(mod)[0]
+    result = world.drift(mod, advance=False)
+    assert result["status"] == FREE and not result["changed"], result["changed"]
+    world.put("machine", RUN_NARROW)
+    result = world.drift(mod, advance=False)
+    assert result["status"] == FREE, result["changed"]
+    assert {r["outcome"] for r in result["changed"]} == {"narrowing"}, result["changed"]
 
 
 L_TABLE = [
@@ -1089,6 +1198,22 @@ def test_the_cli(world):
     assert done.returncode == 1 and "would refuse scope.mode" in done.stdout
 
 
+def test_the_cli_lists_every_widening_on_a_refused_init(world):
+    """`baseline --init` prints the refusal's whole list, before -> after,
+    and no re-init step when an unrelated leaf widened (review 7)."""
+    world.put("machine", {"guards": {"profile": "strict"}})
+    _pre_run_baseline(world)
+    world.put("machine", {"guards": {"profile": "off"},
+                          "approvals": {"run": {"classes": [], "ttlSeconds": 3600}}})
+    done = subprocess.run([sys.executable, MODULE, "baseline", "--init", "--root",
+                           str(world.root), "--global-path", str(world.machine)],
+                          capture_output=True, text=True, check=False, timeout=120)
+    assert done.returncode == 1, done
+    result = _refused_lists(crew_protected, world, done.stdout)
+    assert len([r for r in result["changed"] if r["outcome"] in ("widening", "unknown")]) > 1
+    assert "remove the entry" not in done.stdout and "no re-init" in done.stdout, done.stdout
+
+
 # --- sabotage: each weakened copy must turn a named case red -------------------------------
 
 MUTATIONS = (
@@ -1190,22 +1315,45 @@ MUTATIONS = (
      "",
      ("case_mb20_run_classes_widen", "case_mb21_run_verbs_widen",
       "case_mb22_run_ttl_longer_widens", "case_mb28_run_init_ignores_the_judges_cwd",
-      "case_mb29_run_check_ignores_the_judges_cwd")),
+      "case_mb29_run_check_ignores_the_judges_cwd", "case_mb32_run_home_inside_the_root")),
     ("an approvals.run value outside its domain read as the reader's default",
      '    policy.update(_run_domain(layers["machine"]["cfg"]))\n', "",
      ("case_mb23_run_value_outside_its_domain",)),
     ("every route tests the judging process's cwd",
-     "        for folder in () if anywhere else (root,):\n",
+     "        for folder in ():\n",
      "        for folder in () if anywhere else (root, os.getcwd()):\n",
      ("case_mb24_run_change_ignores_the_judges_cwd",
       "case_mb28_run_init_ignores_the_judges_cwd",
-      "case_mb29_run_check_ignores_the_judges_cwd")),
+      "case_mb29_run_check_ignores_the_judges_cwd", "case_mb32_run_home_inside_the_root")),
     ("check and baseline --init test the judging process's cwd (round 7's rule)",
-     "        for folder in () if anywhere else (root,):\n",
+     "        for folder in ():\n",
      "        folders = (root,) if \"crew-protected-\" in root else (root, os.getcwd())\n"
      "        for folder in () if anywhere else folders:\n",
      ("case_mb28_run_init_ignores_the_judges_cwd",
-      "case_mb29_run_check_ignores_the_judges_cwd")),
+      "case_mb29_run_check_ignores_the_judges_cwd", "case_mb32_run_home_inside_the_root")),
+    ("every route tests the project root (round 8's rule)",
+     "        for folder in ():\n",
+     "        for folder in () if anywhere else (root,):\n",
+     ("case_mb32_run_home_inside_the_root",)),
+    ("the init refusal offers the re-init step when any changed row is a new leaf",
+     '    if result["changed"] and all(NOT_IN_BASELINE in r["reason"] for r in result["changed"]):\n',
+     '    if any(NOT_IN_BASELINE in r["reason"] for r in result["changed"]):\n',
+     ("case_mb30_init_hint_only_for_new_leaves",)),
+    ("the init refusal lists only the new leaves",
+     '        if row["outcome"] in (WIDENING, UNKNOWN):\n'
+     "            lines.append(f\"  {row['outcome']} {row['leaf']}: ",
+     '        if row["outcome"] in (WIDENING, UNKNOWN) and NOT_IN_BASELINE in row["reason"]:\n'
+     "            lines.append(f\"  {row['outcome']} {row['leaf']}: ",
+     ("case_mb30_init_hint_only_for_new_leaves",)),
+    ("the init refusal's re-init step does not name the repo's entry",
+     "remove the entry {json.dumps(key)} from {path}",
+     "remove this repo's entry from {path}",
+     ("case_mb26_init_does_not_absorb_a_wider_new_leaf",
+      "case_mb30_init_hint_only_for_new_leaves")),
+    ("an old non-object spelling of a new leaf read as no direction row",
+     '        if (leaf == path or leaf.startswith(path + ".")) and leaf not in before_policy:\n',
+     "        if leaf == path and leaf not in before_policy:\n",
+     ("case_mb31_old_non_object_verbs_is_not_in_the_baseline",)),
     ("an approvals.run.verbs that is not an object read through",
      '    if verbs is not None and not isinstance(verbs, dict):\n'
      '        out["approvals.run.verbs.verifyTrust"] = Unknown(\n'
