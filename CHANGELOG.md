@@ -18,6 +18,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 1.3.219: re-bump only - number on the CLDDEV-136 notification branch (PR #828, commit 557364f3e, pushed, never on main); the regenerated opt-in inventory (commit 58c8efd16) changed plugin/crew after the number was set, so the branch moved to 1.3.220. 1.3.220 was also an earlier interim number on this branch (commit 85ae33f6b, local only, never pushed) while 1.3.219 was reserved for PR #827; the change is recorded under crew 1.3.220
 - crew 1.3.205: re-bump only - interim number on the promote-dispatch branch (PR #817, commit 4992de2ee, pushed, never on main) before the fix-verification review found two more ways past it; the change is recorded under crew 1.3.206
 - crew 1.3.204: re-bump only - interim number on the promote-dispatch branch (PR #817, commit dbd1c6f06, pushed, never on main) before an independent review found two ways past it; the change is recorded under crew 1.3.206
 - crew 1.3.203: re-bump only - first form of the promote-dispatch change (PR #817, commit 2e156861c, pushed, never on main), which let a dispatch assembled from variables run; the owner chose to narrow it first, and the change is recorded under crew 1.3.205
@@ -166,7 +167,16 @@ read entries under any `## [` heading.
 - **Hand edit only.** `/crew:config`, `crew_config.py --set`, `/crew:confirm-config` and rebuild/restore refuse to write, re-arm or widen any `approvals.run.*` key at either layer, and no crew writer (migrate included) rewrites a machine file with a repeated key into one the reader would read as on; no repo file can turn the route on. The owner writes the machine file by hand.
 - **Drift.** `crew_protected.py` (report-only) has direction rows for the three keys (classes and verbs widen as they grow, a longer TTL widens), reads the machine file wherever HOME is, and judges a value the reader would collapse to its default as unknown. A baseline written before these rows lists each as "not in the baseline"; `baseline --init` absorbs one no wider than the reader's default, and otherwise refuses, listing every changed leaf (a protected key with no row is shown with its value hidden) and offering the re-init step only when every blocking row is a new leaf.
 - **Tests.** `test_allow_run_command.py`; cases `case_mb20`-`case_mb36` and `case_ma10`-`case_ma12` with 23 new in-file mutations in `test_crew_protected.py`; registry, blank, menu and key-set suites updated.
-- **Version.** The branch set no version before this; main is at 1.3.218, 1.3.219 is held by PR #828 and 1.3.220 is taken by #828's re-bump, so this lands as 1.3.221.
+- **Version.** The branch set no version before this; main is at 1.3.220 (PR #828, CLDDEV-136) and no open PR holds 1.3.221, so this lands as 1.3.221.
+
+### Fixed — crew 1.3.220: a background task's notification is no longer garbled by the approval guard on UserPromptSubmit (CLDDEV-136)
+
+- **Summary.** `crew` 1.3.220 stops a task-notification that merely mentions "approved" from waking the approval guard, and lets a well-formed notification through when that guard times out or dies instead of blocking it.
+- **What.** The approve pre-filter in `approval-hook.sh` and `crew_hook._approval_wanted` counts the bare word `approve` only at the start of the prompt (as `approval_hook.py` reads it); the command names (`crew:approve`, `confirm-config`, `allow-run`) still count anywhere. The shell gap class is spelled as ASCII ranges so raw UTF-8 spaces (NBSP, U+3000 and others) after `please` still reach python under Git Bash's byte-wise `[[ =~ ]]`.
+- **Fail-open, narrow.** `crew_hook.is_task_notification` is a strict shape test: a UserPromptSubmit JSON payload whose prompt is wholly one `<task-notification>` element with a `<task-id>`, no crew command names and no `<command-` tag. Only a fault (timeout, the wrapper dying or exiting with no decision, or the dispatcher raising) of a row listed in `NOTIFICATION_SAFE` (`approval-hook.sh` alone) turns into a note on stderr; a guard's decision (exit 2), any other row, event, non-JSON payload or prompt still fails closed.
+- **Timeouts.** The approval row goes from 20 s to 30 s and the UserPromptSubmit registration from 30 s to 40 s (deadline 35 s) in `hooks.json`, `crew-hook.sh` and `crew-hook.ps1`.
+- **Tests.** `test_ups_notification_failopen.py` (22 must-block look-alikes, raw-UTF-8 and escaped payloads, the allowlist pinned); new `sabotage_crew_hook.py` rows (anchor, allowlist widening, `_settle`/`_fault` ignoring the allowlist, the old `[[:space:]]` gap); two stale sabotage anchors re-pointed.
+- **Version.** 1.3.220, the next number not used by main (1.3.218) or any open PR; 1.3.219 was this branch's earlier pushed number (see the re-number line above). Launcher-level faults (`crew-hook.sh`/`.ps1` itself) still fail closed for a notification; that is a separate follow-up.
 
 ### Fixed — crew 1.3.218: the scope guard's verify-trust rule stops refusing PowerShell format loops and files named after the trust script (PR #818, CLDDEV-153)
 

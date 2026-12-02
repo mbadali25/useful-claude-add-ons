@@ -4813,8 +4813,10 @@ tests. Each citation into them was re-read with `grep -n`/`sed -n` at `a2802526`
 - `crew_ticket.py` - changed only from `:676` down (`approve(..., expect=None)` `:686`, `precheck`
   `:765`, `earlier_plan_hashes` `:800`); `parse_risk` `:505` holds.
 - `approval-hook.sh` / `approval-hook.ps1` - at that anchor both still called `crew_py_strict` / defined
-  `Resolve-CrewPython`, so the resolver counts (11 and 11) held (the `.ps1` was deleted in L-0869); the fast path now matches the
-  word `approve` in any case, and with no python only a `crew:approve` prompt blocks.
+  `Resolve-CrewPython`, so the resolver counts (11 and 11) held (the `.ps1` was deleted in L-0869); the fast path (CLDDEV-136) now matches the
+  word `approve` in any case only at the start of the prompt (after blank space and an optional `please`; the gap takes
+  any non-ASCII-alphanumeric, so raw UTF-8 spaces count), the command names anywhere, and with no python only a
+  `crew:approve` prompt blocks.
 - `.crew/verify.json` - rule 27 (T-0024) appended at `:290-297`; rule 26 `:281-288` holds (its last
   line gained only a trailing comma). 28 rules, 302 lines.
 - `CHANGELOG.md` - the 1.0.42 entry inserted at the top, so `:65` -> `:105`; its text was already

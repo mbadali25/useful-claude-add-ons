@@ -240,7 +240,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- BEGIN CHANGELOG.md -->
 
 - **crew 1.3.221**: `/crew:allow-run` ships, and `approvals.run.*` is a hand edit to the machine file only. `crew` 1.3.221 makes the owner-typed run approval usable from a prompt: with `approvals.run.classes` naming `verify-trust` in `~/.claude/crew/config.json`, typing `/crew:allow-run <id>` answers one refused `verify_trust.py` request, and no crew command or writer can turn that on for you.
-- **crew 1.3.218**: The scope guard's verify-trust rule stops refusing PowerShell format loops and files named after the trust script. `crew` 1.3.218 lands the scope guard fix described under crew 1.3.208: harmless PowerShell Jira format loops and listings or copies of `verify-trust-explained.html` are no longer refused as a verify-trust attempt.
+- **crew 1.3.220**: A background task's notification is no longer garbled by the approval guard on UserPromptSubmit. `crew` 1.3.220 stops a task-notification that merely mentions "approved" from waking the approval guard, and lets a well-formed notification through when that guard times out or dies instead of blocking it.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

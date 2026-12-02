@@ -310,7 +310,7 @@ APPROVAL_MUTATIONS = (
      "PY=$(crew_py_strict) || {\n",
      _AH + "test_without_python_only_an_approve_prompt_is_blocked[approve T-1-0-sh]"),
     ("GROUP APPROVAL: the bash fast path skips plain-text approvals", HOOK_SH,
-     'case "$INPUT" in *[Aa][Pp][Pp][Rr][Oo][Vv][Ee]*|*crew:confirm-config*) ;; *) exit 0 ;; esac\n',
-     'case "$INPUT" in *crew:approve*|*crew:confirm-config*) ;; *) exit 0 ;; esac\n',
+     '  [[ $INPUT =~ $_crew_start ]] || exit 0 ;; esac\n',
+     '  exit 0 ;; esac\n',
      _AH + "test_a_plain_text_approval_goes_pending_then_confirm_records[sh]"),
 )

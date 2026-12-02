@@ -57,7 +57,9 @@ prompt that STARTS with one is refused: an approval is one line.
 - A payload that is not one JSON object but contains `crew:approve`: exit 2,
   the same as a refusal -- an approval was asked for and could not be read.
 - Not an approve prompt: exit 0, no output. The common case, and cheap: the
-  wrappers skip python entirely unless the text contains the word `approve`.
+  wrappers skip python entirely unless the prompt starts with the word
+  `approve` (after blank space and an optional `please`) or names
+  `crew:approve`, `crew:confirm-config` or `crew:allow-run` (CLDDEV-136).
 - Approved (a single id, or a confirmed group): exit 0 with
   `additionalContext` naming each ticket and its hashes, so the session
   learns the approval happened without being able to cause it.
