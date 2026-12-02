@@ -47,6 +47,9 @@ concurrency:
 jobs:
   evals:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
     env:
       HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
     steps:
@@ -78,11 +81,40 @@ jobs:
         if: env.HAS_KEY == 'true' && env.EVAL_CASES != '0'
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
+      # Pinned: an unpinned install takes whatever `latest` is at that minute,
+      # and the job's first runs with the key failed with "unknown command
+      # 'eval'" without the log saying which build was installed. 2.1.333 is a
+      # version checked by hand to list `eval` under `claude plugin --help`.
+      # Bump it deliberately, in its own PR.
       - name: Install Claude Code CLI
         if: env.HAS_KEY == 'true' && env.EVAL_CASES != '0'
-        run: npm install -g @anthropic-ai/claude-code
+        run: npm install -g @anthropic-ai/claude-code@2.1.333
+
+      # Diagnostics only: which `claude` the eval step will run, its version, the
+      # node and npm versions,
+      # what npm installed globally, the PATH that resolves it, and whether its
+      # `plugin` command lists `eval`. No secret is in this step's env, and
+      # nothing here prints the environment. It never fails the job - the eval
+      # step's own probe (scripts/run-plugin-evals.sh) does that, before any
+      # billed call.
+      - name: Show which Claude Code CLI will run
+        if: env.HAS_KEY == 'true' && env.EVAL_CASES != '0'
+        run: |
+          echo "PATH=$PATH"
+          echo "--- which -a claude"
+          which -a claude || echo "(no claude on PATH)"
+          echo "--- node --version"
+          node --version || echo "(node --version exited $?)"
+          echo "--- npm --version"
+          npm --version || echo "(npm --version exited $?)"
+          echo "--- claude --version"
+          claude --version || echo "(claude --version exited $?)"
+          echo "--- npm ls -g --depth=0"
+          npm ls -g --depth=0 || echo "(npm ls exited $?)"
+          echo "--- claude plugin --help"
+          claude plugin --help || echo "(claude plugin --help exited $?)"
 
       - name: Run the crew plugin eval suite
         if: env.HAS_KEY == 'true' && env.EVAL_CASES != '0'
