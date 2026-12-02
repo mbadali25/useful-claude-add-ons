@@ -1183,7 +1183,36 @@ def _first_word_index(tokens):
     return None
 
 
-def _segment_verb(tokens):
+_TRUST_SCRIPT_RE = re.compile(r"verify[_-]trust|\bupdate_store\b|\bcmd_(?:approve|allow_owner|revoke)\b",
+                              re.IGNORECASE)
+_NON_FILE_RE = re.compile(r"^(?:[/\\]|[A-Za-z]:)?[/\\]*(?:dev|proc)[/\\]", re.IGNORECASE)
+
+
+def _script_is_clean(token, text):
+    """True only when `token` names an existing regular file whose text never
+    mentions the verify trust script, and the whole command never names it
+    either. This is what lets `run.ps1 approve` or `bb.py approve` (a pull-request
+    approval) through: the verb is then a word for some other script. Anything the
+    guard cannot read and judge (a glob, a variable, `~`, `/dev/stdin`, a file that
+    is not there yet such as a copy made by the same command, a copy of the trust
+    script) stays refused."""
+    if _TRUST_SCRIPT_RE.search(text):
+        return False
+    path = token.strip("()\"'`{}")
+    if not path or path.startswith(("-", "~")) or _MODULE_EXPANSION_RE.search(path) \
+            or _NON_FILE_RE.search(path):
+        return False
+    try:
+        if not os.path.isfile(path) or os.path.getsize(path) > 2_000_000:
+            return False
+        with open(path, "rb") as handle:
+            body = handle.read().decode("utf-8", "ignore")
+    except OSError:
+        return False
+    return not _TRUST_SCRIPT_RE.search(body)
+
+
+def _segment_verb(tokens, script=None):
     """True when one command segment hands a trust verb to a script. The command
     word (past assignments and a wrapper) is either an interpreter or shell,
     whose script operand is `-` (the script on stdin) or the first word that is
@@ -1199,7 +1228,10 @@ def _segment_verb(tokens):
     if _OWN_APPROVER_RE.search(_basename(command)):
         return False
     if not _INTERPRETER_RE.search(command):
-        return bool(re.search(r"[/\\]", command)) and bool(rest) and rest[0].lower() in _TRUST_VERBS
+        verb = bool(re.search(r"[/\\]", command)) and bool(rest) and rest[0].lower() in _TRUST_VERBS
+        if verb and script is not None:
+            script.append(command)
+        return verb
     index = 0
     while index < len(rest):
         token = rest[index]
@@ -1221,7 +1253,10 @@ def _segment_verb(tokens):
             continue
         if _OWN_APPROVER_RE.search(_basename(token)):
             return False
-        return index + 1 < len(rest) and rest[index + 1].lower() in _TRUST_VERBS
+        verb = index + 1 < len(rest) and rest[index + 1].lower() in _TRUST_VERBS
+        if verb and script is not None:
+            script.append(token)
+        return verb
     return False
 
 
@@ -1239,13 +1274,15 @@ def _script_verb_refusal(text):
         pairs = [(t.strip("()\"'`{}"), t) for t in segment.split()]
         pairs = [(t, raw) for t, raw in pairs if t]
         tokens = [t for t, _ in pairs]
-        if _segment_verb(tokens):
+        script = []
+        if _segment_verb(tokens, script) and not (script and _script_is_clean(script[0], text)):
             return ("it hands a verify trust verb to a script read from stdin, a copy or a "
                     "wildcard path; only a person at a terminal trusts a repo")
         for before, after in zip(tokens, tokens[1:]):
             verb = after.lower() in _TRUST_VERBS
             if verb and not before.startswith("-") and _SCRIPT_TOKEN_RE.search(before) \
-                    and not _OWN_APPROVER_RE.search(_basename(before)):
+                    and not _OWN_APPROVER_RE.search(_basename(before)) \
+                    and not _script_is_clean(before, text):
                 return ("it hands a verify trust verb to a script read from stdin, a copy or a "
                         "wildcard path; only a person at a terminal trusts a repo")
     return None

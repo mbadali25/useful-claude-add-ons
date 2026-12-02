@@ -180,6 +180,61 @@ def test_a_command_with_a_verb_word_that_is_not_the_verb_is_allowed(flavour, rep
     assert (code, err) == (0, "")
 
 
+def _script(tmp_path, name, body):
+    path = tmp_path / name
+    path.write_text(body, encoding="utf-8")
+    return str(path).replace("\\", "/")
+
+
+@pytest.mark.parametrize("flavour", FLAVOUR_MATRIX)
+@pytest.mark.parametrize("name,tool,template", [
+    pytest.param("run.ps1", "PowerShell", "& {p} status; & {p} approve", id="ps1-pr-approval"),
+    pytest.param("run.ps1", "PowerShell", "& {p} approve", id="ps1-bare"),
+    pytest.param("bb.py", "Bash", "python3 {p} approve 870", id="py-pr-approval"),
+    pytest.param("bb.py", "Bash", "{p} approve 870", id="py-executable"),
+])
+def test_a_verb_word_handed_to_an_unrelated_script_is_allowed(flavour, repo, tmp_path, name, tool,
+                                                              template):
+    path = _script(tmp_path, name, "# Bitbucket pull request review helper\nprint('approve PR')\n")
+
+    code, _, err = _shell(flavour, repo, template.format(p=path), tool)
+
+    assert (code, err) == (0, "")
+
+
+@pytest.mark.parametrize("flavour", FLAVOUR_MATRIX)
+@pytest.mark.parametrize("name,tool,template,body", [
+    pytest.param("run.ps1", "PowerShell", "& {p} approve", "python verify_trust.py approve",
+                 id="script-body-names-the-trust-script"),
+    pytest.param("bb.py", "Bash", "python3 {p} approve", "import verify_trust\n",
+                 id="copy-of-the-trust-script"),
+    pytest.param("bb.py", "Bash", "cp verify_trust.py {p} && python3 {p} approve", "print(1)\n",
+                 id="command-names-the-trust-script"),
+    pytest.param("bb.py", "Bash", "python3 {p} allow-owner github.com/x", "x = update_store\n",
+                 id="other-verb-copy"),
+])
+def test_a_verb_handed_to_a_script_that_is_the_trust_script_is_still_refused(
+        flavour, repo, tmp_path, name, tool, template, body):
+    path = _script(tmp_path, name, body)
+
+    code, _, err = _shell(flavour, repo, template.format(p=path), tool)
+
+    assert (code, "SCOPE GUARD" in err) == (2, True)
+
+
+@pytest.mark.parametrize("flavour", FLAVOUR_MATRIX)
+@pytest.mark.parametrize("tool,command", [
+    pytest.param("PowerShell", "& /no/such/dir/run.ps1 approve", id="script-not-there"),
+    pytest.param("Bash", "python3 /no/such/dir/bb.py approve", id="py-script-not-there"),
+    pytest.param("Bash", "python3 /dev/stdin approve < bb.py", id="dev-stdin"),
+])
+def test_a_verb_handed_to_a_script_the_guard_cannot_read_is_still_refused(flavour, repo, tool,
+                                                                          command):
+    code, _, err = _shell(flavour, repo, command, tool)
+
+    assert (code, "SCOPE GUARD" in err) == (2, True)
+
+
 @pytest.mark.parametrize("flavour", FLAVOUR_MATRIX)
 @pytest.mark.parametrize("command", [
     "echo '{}' > ~/.claude/crew/verify-trust.json",
