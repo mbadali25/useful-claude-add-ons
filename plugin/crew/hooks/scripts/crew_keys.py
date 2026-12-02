@@ -397,24 +397,28 @@ KEY_META = {
         "open-table", since="1.1.10", source=_S + "crew_unattended.py",
         type_="object: environment name -> {profile, identity, region?}"),
     # CLDDEV-171: machine file only, read raw by crew_runapproval.settings; a repo copy is ignored.
-    # Written by hand only: crew_config.MACHINE_REFUSED / REPO_REFUSED refuse a --set of them.
+    # Written by hand only: crew_config.MACHINE_REFUSED / REPO_REFUSED refuse a --set of them,
+    # and --save-profile, --rebuild and --restore keep the file's block (MACHINE_HAND_EDIT).
     "approvals.run.classes": _row(
         "Which command classes may use the owner's one-run approval route. Empty is OFF: no "
         "request is recorded and `/crew:allow-run` mints nothing. The one class is "
         "`\"verify-trust\"` (a model-run `verify_trust.py` verb). Machine file only, by hand: "
-        "`/crew:config` and `crew_config.py --set` refuse it.",
+        "`/crew:config` and `crew_config.py --set` refuse it; `--rebuild` and `--restore` keep "
+        "the file's own value.",
         "type", since="1.3.161", source=_S + "crew_runapproval.py",
         type_="list holding \"verify-trust\" (empty is off)"),
     "approvals.run.ttlSeconds": _row(
         "How long a receipt minted by `/crew:allow-run` stays good, in seconds. A value that is "
         "not a whole number from 60 to 3600 reads as 900. Machine file only, by hand: "
-        "`/crew:config` and `crew_config.py --set` refuse it.",
+        "`/crew:config` and `crew_config.py --set` refuse it; `--rebuild` and `--restore` keep "
+        "the file's own value.",
         "type", since="1.3.161", source=_S + "crew_runapproval.py",
         type_="whole number from 60 to 3600"),
     "approvals.run.verbs.verifyTrust": _row(
         "Which `verify_trust.py` verbs the `verify-trust` class covers: `approve`, `revoke`, "
         "`allow-owner`, `disallow-owner`. An invalid list reads as `[\"approve\"]`. Machine "
-        "file only, by hand: `/crew:config` and `crew_config.py --set` refuse it.",
+        "file only, by hand: `/crew:config` and `crew_config.py --set` refuse it; `--rebuild` "
+        "and `--restore` keep the file's own value.",
         "type", since="1.3.161", source=_S + "crew_runapproval.py",
         type_="list of approve, revoke, allow-owner, disallow-owner"),
     # --- pm

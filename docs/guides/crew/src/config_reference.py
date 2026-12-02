@@ -455,9 +455,16 @@ else: a repo file cannot turn the route on (a repo copy is ignored and
 reported), a file with a duplicate key or a value of the wrong type is off, and
 a home directory inside the project is not the machine's. The keys are in the
 key registry as machine-only keys, written by hand: `/crew:config` and
-`crew_config.py --set` (or `--unset`) refuse them at the machine layer and the
+`crew_config.py --set` (or `--unset`) refuse them, and their parent
+`approvals` (`null`, `{}`, a scalar or a list), at the machine layer and the
 repo layer alike, with a hint naming the file, and a value already in the
-machine file never blocks a write of another key. The `/crew:allow-run` command
+machine file never blocks a write of another key. No whole-file writer writes
+them either: `--save-profile` leaves them out of the profile, and
+`--rebuild --global` and `--restore <stamp> --global` keep the current file's
+`approvals.run` block unchanged, ignoring the profile's values and the
+backup's block (an absent block stays absent). So no crew command turns the
+route on, back on after the owner removed it, or wider; that is the writer's
+rule, and it does not stop a tool that edits the file directly. The `/crew:allow-run` command
 file ships with crew. Measured on Claude Code 2.1.334 (Windows, `claude -p`): the prompt
 hook is handed the typed text raw, `"prompt": "/<plugin>:allow-run ar-123"`,
 with a command file present and also with none, so the command file is what

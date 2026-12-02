@@ -3458,6 +3458,37 @@ MACHINE_REFUSED = {
 MACHINE_HAND_EDIT = ("approvals.run",)
 
 
+def _hand_edit(dotted):
+    """True when `dotted` is at or under a `MACHINE_HAND_EDIT` key."""
+    return any(dotted == key or dotted.startswith(key + ".")
+               for key in MACHINE_HAND_EDIT)
+
+
+def _near_hand_edit(dotted):
+    """True when `dotted` is at, under or ABOVE a `MACHINE_HAND_EDIT` key: a
+    value there would write the key, so no whole-file writer takes one."""
+    return _hand_edit(dotted) or any(key.startswith(dotted + ".")
+                                     for key in MACHINE_HAND_EDIT)
+
+
+def _carry_hand_edit(target, current):
+    """`target` with each `MACHINE_HAND_EDIT` subtree replaced by `current`'s,
+    unchanged, or removed when `current` holds none (CLDDEV-171 review 2).
+    A rebuild or restore never writes, re-arms or widens the owner's hand
+    edit; it carries the file's own block over, as a rebuild carries
+    `platform`. Returns the names it carried."""
+    carried = []
+    for key in MACHINE_HAND_EDIT:
+        parts = key.split(".")
+        if _dig(target, tuple(parts)) is not _MISSING:
+            _del_path(target, parts)
+        held = _dig(current, tuple(parts))
+        if held is not _MISSING:
+            _set_path(target, parts, copy.deepcopy(held))
+            carried.append(key)
+    return carried
+
+
 def _shape(dotted):
     """`block`, `open` (at or under an open table), `leaf`, `under` (past a
     template leaf, which takes a value, not keys) or `unknown`."""
@@ -3503,8 +3534,10 @@ def null_means(dotted, layer):
 
 
 def _consent_refusal(dotted):
+    # A parent of a refused key is refused too (CLDDEV-171 review 2): a
+    # `null`, `{}`, scalar or list at `approvals` would replace the block.
     for key, reason in MACHINE_REFUSED.items():
-        if dotted == key or dotted.startswith(key + "."):
+        if dotted == key or dotted.startswith(key + ".") or key.startswith(dotted + "."):
             return reason
     return None
 
@@ -3647,9 +3680,9 @@ def _content_problem(dotted, layer, value):
     key in the machine file is pruned by `filter_global` on every read, so
     refusing it would lock a machine file (this owner's holds `autopilot.mode`
     ahead of T-0070) that nothing reads the key from."""
-    if layer == "machine" and _consent_refusal(dotted) and not any(
-            dotted == key or dotted.startswith(key + ".") for key in MACHINE_HAND_EDIT):
-        return _consent_refusal(dotted)
+    if layer == "machine" and _consent_refusal(dotted):
+        if not _near_hand_edit(dotted):
+            return _consent_refusal(dotted)
     shape = _shape(dotted)
     if shape == "under":
         return f"= {value!r} sits under a key that takes a value, not keys; {_FIX_FIRST}"
@@ -3997,7 +4030,8 @@ _REPO_WIDENING = {
 
 def _repo_refusal(dotted):
     for prefix, reason in REPO_REFUSED.items():
-        if dotted == prefix or dotted.startswith(prefix + "."):
+        if (dotted == prefix or dotted.startswith(prefix + ".")
+                or prefix.startswith(dotted + ".")):
             return reason
     return None
 
@@ -4382,10 +4416,14 @@ def profile_key(top):
 def profile_section(cfg, template):
     """`{dotted: value}`: every leaf of `cfg` that is absent from `template`
     or differs from it. `schema` and `platform.*` are never kept (one is the
-    file's layout, the other is re-detected); unknown keys are."""
+    file's layout, the other is re-detected); unknown keys are. Nor is a
+    `MACHINE_HAND_EDIT` key or its parent: the owner's hand edit never goes
+    into a profile a rebuild could write back (CLDDEV-171 review 2)."""
     out = {}
     for dotted in leaf_paths(cfg):
         if dotted == "schema" or dotted == "platform" or dotted.startswith("platform."):
+            continue
+        if _near_hand_edit(dotted):
             continue
         value = _dig(cfg, tuple(dotted.split(".")))
         if not _unchanged(_dig(template, tuple(dotted.split("."))), value):
@@ -4580,7 +4618,10 @@ def plan_rebuild(root, layer, use_profile=True, global_path=None):
 
     The target is the layer's template plus the profile's values for it (a
     repo by `profile_key`). A readable current repo file's `platform` block
-    is carried over. `notes` names the current file's state (ok, absent, or
+    is carried over, and so is each `MACHINE_HAND_EDIT` block (`approvals.run`)
+    at either layer: a profile or template value there is ignored, so a
+    rebuild never writes, re-arms or widens the owner's hand edit (CLDDEV-171
+    review 2). `notes` names the current file's state (ok, absent, or
     corrupt with its size) and where the profile came from. Raises
     `ProfileUnreadable` (exit 3), `ProfileAbsent` without `--no-profile`, and
     `RebuildRefused` for a repo with no `.crew/` or a target crew would
@@ -4604,7 +4645,13 @@ def plan_rebuild(root, layer, use_profile=True, global_path=None):
         else:
             entry = profile.get("global")
         values = (entry or {}).get("values") or {}
+        ignored = sorted(dotted for dotted in values if _near_hand_edit(dotted))
+        if ignored:
+            notes.append("ignored from the profile (a hand edit; no crew writer "
+                         "sets it): " + ", ".join(ignored))
         for dotted, value in values.items():
+            if _near_hand_edit(dotted):
+                continue
             if _under_opaque(dotted):
                 # R-05 (D8), review round 4: a profile key UNDER `tiers` cannot
                 # be split on `.` (`workflow:deploy.yml`), so it is refused
@@ -4624,6 +4671,8 @@ def plan_rebuild(root, layer, use_profile=True, global_path=None):
         notes.append("--no-profile: the template alone")
     if layer == "repo" and isinstance(current.get("platform"), dict):
         target["platform"] = copy.deepcopy(current["platform"])
+    for key in _carry_hand_edit(target, current):
+        notes.append(f"{key}: carried over unchanged from the current file (a hand edit)")
     global_cfg = machine_view(global_path)[0]
     problems = merged_problems(target, set(), "the rebuilt file", layer)
     if problems:
@@ -4661,7 +4710,13 @@ def plan_restore(root, layer, stamp, global_path=None, force_invalid=False):
     Stamped bytes that are not a JSON object have no diff to show, and an
     empty one would read "nothing to change" over a write that breaks the
     file: `RebuildRefused` unless `force_invalid`, and then `changes` is
-    `None` -- "could not tell", never `[]`."""
+    `None` -- "could not tell", never `[]`.
+
+    The current file's `MACHINE_HAND_EDIT` blocks (`approvals.run`) are kept,
+    not the stamp's (CLDDEV-171 review 2): a restore never writes, re-arms or
+    widens the owner's hand edit. When the stamp's block already equals the
+    current one, the stamped bytes are written as they are; otherwise the
+    restored object is written with the current block in its place."""
     if layer == "repo" and not os.path.isdir(os.path.join(root, ".crew")):
         raise RebuildRefused(f"{root} has no .crew/ directory")
     path = _layer_file(root, layer, global_path)
@@ -4678,7 +4733,20 @@ def plan_restore(root, layer, stamp, global_path=None, force_invalid=False):
                 f"{path} with a file nothing can read. Pass --force-invalid to "
                 "restore it anyway")
         return data, None
+    kept = copy.deepcopy(restored)
+    _carry_hand_edit(kept, current)
+    if any(_canonical(_dig(kept, tuple(key.split(".")))) !=
+           _canonical(_dig(restored, tuple(key.split("."))))
+           for key in MACHINE_HAND_EDIT):
+        restored = kept
+        data = (json.dumps(restored, indent=2) + "\n").encode("utf-8")
     return data, _diff_changes(current, restored, layer, machine_view(global_path)[0])
+
+
+def _canonical(value):
+    """A comparable form of a JSON value (`_MISSING` included), type-strict:
+    `json.dumps` tells `1` from `true` and keeps list order."""
+    return "<missing>" if value is _MISSING else json.dumps(value, sort_keys=True)
 
 
 INVALID_STAMP = "the stamped file is not valid JSON (or not a JSON object)"

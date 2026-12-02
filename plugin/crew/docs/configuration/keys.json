@@ -2219,7 +2219,7 @@
       "valuesByOs": null,
       "type": "list holding \"verify-trust\" (empty is off)",
       "source": "hooks/scripts/crew_runapproval.py",
-      "summary": "Which command classes may use the owner's one-run approval route. Empty is OFF: no request is recorded and `/crew:allow-run` mints nothing. The one class is `\"verify-trust\"` (a model-run `verify_trust.py` verb). Machine file only, by hand: `/crew:config` and `crew_config.py --set` refuse it.",
+      "summary": "Which command classes may use the owner's one-run approval route. Empty is OFF: no request is recorded and `/crew:allow-run` mints nothing. The one class is `\"verify-trust\"` (a model-run `verify_trust.py` verb). Machine file only, by hand: `/crew:config` and `crew_config.py --set` refuse it; `--rebuild` and `--restore` keep the file's own value.",
       "since": "1.3.161",
       "blank": {
         "repo": "not in this layer",
@@ -2238,7 +2238,7 @@
       "valuesByOs": null,
       "type": "whole number from 60 to 3600",
       "source": "hooks/scripts/crew_runapproval.py",
-      "summary": "How long a receipt minted by `/crew:allow-run` stays good, in seconds. A value that is not a whole number from 60 to 3600 reads as 900. Machine file only, by hand: `/crew:config` and `crew_config.py --set` refuse it.",
+      "summary": "How long a receipt minted by `/crew:allow-run` stays good, in seconds. A value that is not a whole number from 60 to 3600 reads as 900. Machine file only, by hand: `/crew:config` and `crew_config.py --set` refuse it; `--rebuild` and `--restore` keep the file's own value.",
       "since": "1.3.161",
       "blank": {
         "repo": "not in this layer",
@@ -2259,7 +2259,7 @@
       "valuesByOs": null,
       "type": "list of approve, revoke, allow-owner, disallow-owner",
       "source": "hooks/scripts/crew_runapproval.py",
-      "summary": "Which `verify_trust.py` verbs the `verify-trust` class covers: `approve`, `revoke`, `allow-owner`, `disallow-owner`. An invalid list reads as `[\"approve\"]`. Machine file only, by hand: `/crew:config` and `crew_config.py --set` refuse it.",
+      "summary": "Which `verify_trust.py` verbs the `verify-trust` class covers: `approve`, `revoke`, `allow-owner`, `disallow-owner`. An invalid list reads as `[\"approve\"]`. Machine file only, by hand: `/crew:config` and `crew_config.py --set` refuse it; `--rebuild` and `--restore` keep the file's own value.",
       "since": "1.3.161",
       "blank": {
         "repo": "not in this layer",

@@ -14,7 +14,11 @@ non-harness half to the harness half, so neither can drift from the other.
   and a repo file cannot carry the keys;
 - the keys are a hand edit (owner decision 2026-12-01): `/crew:config` and
   `crew_config.py --set` / `--unset` refuse them at both layers, and a value
-  the owner wrote by hand never blocks a write of another key.
+  the owner wrote by hand never blocks a write of another key;
+- no whole-file writer writes, re-arms or widens them (review 2): `--set` or
+  `--unset` of the parent `approvals` is refused, `--save-profile` never
+  captures them, `--rebuild` and `--restore` carry the current file's block
+  over unchanged, and `crew_migrate --global` leaves it alone.
 """
 import json
 import os
@@ -24,10 +28,12 @@ import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
 import approval_hook
+import crew_backup
 import crew_config
 import crew_fixtures
 import crew_help
 import crew_keys
+import crew_migrate
 import crew_runapproval as ra
 import crew_state
 import scope_guard
@@ -355,3 +361,198 @@ def test_a_repo_file_value_is_still_dropped_on_read(tmp_path, monkeypatch):
     resolved = crew_config.resolve_config(str(root))
 
     assert "approvals" not in resolved
+
+
+# --- review 2: no whole-file writer writes, re-arms or widens the hand edit ---
+# `--set` of a PARENT of the keys, `--save-profile`, `--rebuild` and `--restore`
+# each could. Each case below goes red when its carry-over or refusal is
+# deleted (red runs in the round-3 report).
+
+ARMED = {"run": {"classes": ["verify-trust"], "ttlSeconds": 600,
+                 "verbs": {"verifyTrust": ["approve"]}}}
+WIDER = {"approvals.run.classes": ["verify-trust"],
+         "approvals.run.verbs.verifyTrust": ["approve", "allow-owner"]}
+
+
+def _cli(root, machine, *args):
+    return crew_config.main(["--root", str(root), "--global-path", str(machine), *args])
+
+
+def _machine_json(machine):
+    return json.loads(machine.read_text(encoding="utf-8"))
+
+
+def _write_machine(machine, approvals=None, **rest):
+    body = dict(rest)
+    if approvals is not None:
+        body["approvals"] = approvals
+    machine.write_text(json.dumps(body), encoding="utf-8")
+
+
+def _profile_values(machine):
+    profile = json.loads((machine.parent / "profile.json").read_text(encoding="utf-8"))
+    return (profile.get("global") or {}).get("values") or {}
+
+
+def _forge_profile(machine, values):
+    """A profile whose global section holds `values`, as a session could write
+    it (profile.json is not a guarded file)."""
+    (machine.parent / "profile.json").write_text(json.dumps({
+        "schema": crew_config.PROFILE_SCHEMA, "saved_at": "2026-12-01T00:00:00Z",
+        "global": {"saved_at": "2026-12-01T00:00:00Z", "values": values},
+        "repos": {}}), encoding="utf-8")
+
+
+@pytest.mark.parametrize("layer", ["machine", "repo"])
+@pytest.mark.parametrize("value", ["null", "{}", '"x"', '["x"]', "1"])
+def test_set_of_the_parent_block_is_refused(layers, capsys, layer, value):
+    """`approvals=<null|{}|scalar|list>` would replace or wipe the whole block."""
+    root, machine = layers
+    _write_machine(machine, ARMED)
+    repo_file = root / ".crew" / "config.json"
+    before = (machine.read_bytes(), repo_file.read_bytes())
+
+    code = _cli(root, machine, "--set", f"approvals={value}", "--apply",
+                *(["--repo"] if layer == "repo" else []))
+    err = capsys.readouterr().err
+
+    assert code == 2
+    assert f"refused at the {layer} layer: approvals - " in err, err
+    assert "by hand" in err or "hand edit" in err, err
+    assert (machine.read_bytes(), repo_file.read_bytes()) == before
+
+
+@pytest.mark.parametrize("layer", ["machine", "repo"])
+def test_unset_of_the_parent_block_is_refused(layers, capsys, layer):
+    root, machine = layers
+    _write_machine(machine, ARMED)
+    before = machine.read_bytes()
+
+    code = _cli(root, machine, "--unset", "approvals", "--apply",
+                *(["--repo"] if layer == "repo" else []))
+    err = capsys.readouterr().err
+
+    assert (code, machine.read_bytes()) == (2, before)
+    assert "by hand" in err or "hand edit" in err, err
+
+
+@pytest.mark.parametrize("how", [("--save-profile", "--apply"),
+                                 ("--set", 'notify.chatId="1"', "--apply")],
+                         ids=["save-profile", "set-refreshes-the-profile"])
+def test_the_profile_never_captures_the_hand_edit(layers, capsys, how):
+    root, machine = layers
+    _write_machine(machine, ARMED, notify={"chatId": "0"})
+
+    assert _cli(root, machine, *how) == 0
+    capsys.readouterr()
+    values = _profile_values(machine)
+
+    assert values, "the profile captured nothing, so this case shows nothing"
+    assert not [k for k in values if k == "approvals" or k.startswith("approvals.")], values
+
+
+@pytest.mark.parametrize("profile", [True, False], ids=["profile", "no-profile"])
+def test_rebuild_carries_the_current_block_over_unchanged(layers, capsys, profile):
+    root, machine = layers
+    _write_machine(machine, ARMED)
+    _forge_profile(machine, {"notify.chatId": "1", **WIDER})
+
+    code = _cli(root, machine, "--rebuild", "--global", "--apply",
+                *([] if profile else ["--no-profile"]))
+    capsys.readouterr()
+
+    assert code == 0
+    assert _machine_json(machine)["approvals"] == ARMED
+
+
+@pytest.mark.parametrize("profile", [
+    {"approvals.run.classes": ["verify-trust"]},
+    {"approvals": {"run": {"classes": ["verify-trust"]}}},
+    {"approvals": "x"},
+    None], ids=["profile-leaf", "profile-parent", "profile-parent-scalar", "no-profile"])
+def test_rebuild_does_not_re_arm_a_block_the_owner_removed(layers, capsys, profile):
+    """The owner turned the route off by deleting the block by hand; a rebuild
+    from a profile (captured earlier or forged) or from the template alone
+    writes no `approvals` back."""
+    root, machine = layers
+    _write_machine(machine, None, notify={"chatId": "0"})
+    if profile is not None:
+        _forge_profile(machine, profile)
+
+    code = _cli(root, machine, "--rebuild", "--global", "--apply",
+                *([] if profile is not None else ["--no-profile"]))
+    capsys.readouterr()
+
+    assert code == 0
+    assert "approvals" not in _machine_json(machine)
+
+
+def test_rebuild_does_not_widen_the_verbs(layers, capsys):
+    root, machine = layers
+    _write_machine(machine, ARMED)
+    _forge_profile(machine, WIDER)
+
+    assert _cli(root, machine, "--rebuild", "--global", "--apply") == 0
+    out = capsys.readouterr().out
+
+    assert _machine_json(machine)["approvals"]["run"]["verbs"] == {"verifyTrust": ["approve"]}
+    # The profile's values are skipped by name, not only overwritten by the
+    # carry-over, and the owner is told which.
+    assert ("ignored from the profile (a hand edit; no crew writer sets it): "
+            "approvals.run.classes, approvals.run.verbs.verifyTrust") in out, out
+
+
+def _stamp(machine, approvals):
+    """A backup of the machine file holding `approvals` (None: no block)."""
+    _write_machine(machine, approvals, notify={"chatId": "stamped"})
+    return crew_backup.backup(str(machine))
+
+
+@pytest.mark.parametrize("stamped, current", [
+    (ARMED, None),
+    ({"run": {"classes": ["verify-trust"],
+              "verbs": {"verifyTrust": ["approve", "allow-owner"]}}}, ARMED),
+    (None, ARMED)], ids=["re-arm", "widen", "keep-current"])
+def test_restore_keeps_the_current_block_not_the_stamps(layers, capsys, stamped, current):
+    root, machine = layers
+    stamp = _stamp(machine, stamped)
+    _write_machine(machine, current, notify={"chatId": "now"})
+
+    code = _cli(root, machine, "--restore", stamp, "--global", "--apply")
+    capsys.readouterr()
+    restored = _machine_json(machine)
+
+    assert code == 0
+    assert restored["notify"]["chatId"] == "stamped"  # the restore did happen
+    assert restored.get("approvals") == current
+
+
+def test_restore_writes_the_stamped_bytes_when_the_block_already_matches(layers, capsys):
+    root, machine = layers
+    stamp = _stamp(machine, ARMED)
+    stamped_bytes = machine.read_bytes()
+    _write_machine(machine, ARMED, notify={"chatId": "now"})
+
+    assert _cli(root, machine, "--restore", stamp, "--global", "--apply") == 0
+    capsys.readouterr()
+
+    assert machine.read_bytes() == stamped_bytes
+
+
+@pytest.mark.parametrize("approvals", [None, ARMED], ids=["absent", "armed"])
+def test_migrate_global_rewrites_the_machine_file_but_not_the_block(tmp_path, monkeypatch,
+                                                                    capsys, approvals):
+    """`crew_migrate --global --apply` (which runs `crew_upgrade.upgrade_global`)
+    rewrites a legacy machine file and leaves `approvals` exactly as it was."""
+    machine = tmp_path / "home" / ".claude" / "crew" / "config.json"
+    machine.parent.mkdir(parents=True)
+    _write_machine(machine, approvals, guards={crew_state.ALL_GUARD_NAMES[0]: "off"})
+    monkeypatch.setattr(crew_state, "GLOBAL_CONFIG_PATH", str(machine))
+
+    code = crew_migrate.main(["--global", "--apply"])
+    capsys.readouterr()
+    after = _machine_json(machine)
+
+    assert code == 0
+    assert after["guards"]["profile"] == "off"  # the rewrite did happen
+    assert after.get("approvals") == approvals

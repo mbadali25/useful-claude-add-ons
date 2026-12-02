@@ -392,9 +392,16 @@ else: a repo file cannot turn the route on (a repo copy is ignored and
 reported), a file with a duplicate key or a value of the wrong type is off, and
 a home directory inside the project is not the machine's. The keys are in the
 key registry as machine-only keys, written by hand: <code>/crew:config</code> and
-<code>crew_config.py --set</code> (or <code>--unset</code>) refuse them at the machine layer and the
+<code>crew_config.py --set</code> (or <code>--unset</code>) refuse them, and their parent
+<code>approvals</code> (<code>null</code>, <code>{}</code>, a scalar or a list), at the machine layer and the
 repo layer alike, with a hint naming the file, and a value already in the
-machine file never blocks a write of another key. The <code>/crew:allow-run</code> command
+machine file never blocks a write of another key. No whole-file writer writes
+them either: <code>--save-profile</code> leaves them out of the profile, and
+<code>--rebuild --global</code> and <code>--restore &lt;stamp&gt; --global</code> keep the current file's
+<code>approvals.run</code> block unchanged, ignoring the profile's values and the
+backup's block (an absent block stays absent). So no crew command turns the
+route on, back on after the owner removed it, or wider; that is the writer's
+rule, and it does not stop a tool that edits the file directly. The <code>/crew:allow-run</code> command
 file ships with crew. Measured on Claude Code 2.1.334 (Windows, <code>claude -p</code>): the prompt
 hook is handed the typed text raw, <code>"prompt": "/&lt;plugin&gt;:allow-run ar-123"</code>,
 with a command file present and also with none, so the command file is what
@@ -1864,7 +1871,7 @@ by tier (R-01, R-35, R-A1, R-36) calls <code>crew_tiers.resolve</code>.</p>
 <td><code>[]</code></td>
 <td>list holding "verify-trust" (empty is off) (coerced in <code>plugin/crew/hooks/scripts/crew_runapproval.py</code>)</td>
 <td>1.3.161</td>
-<td>Which command classes may use the owner's one-run approval route. Empty is OFF: no request is recorded and <code>/crew:allow-run</code> mints nothing. The one class is <code>"verify-trust"</code> (a model-run <code>verify_trust.py</code> verb). Machine file only, by hand: <code>/crew:config</code> and <code>crew_config.py --set</code> refuse it.</td>
+<td>Which command classes may use the owner's one-run approval route. Empty is OFF: no request is recorded and <code>/crew:allow-run</code> mints nothing. The one class is <code>"verify-trust"</code> (a model-run <code>verify_trust.py</code> verb). Machine file only, by hand: <code>/crew:config</code> and <code>crew_config.py --set</code> refuse it; <code>--rebuild</code> and <code>--restore</code> keep the file's own value.</td>
 </tr>
 <tr>
 <td><code>approvals.run.ttlSeconds</code></td>
@@ -1872,7 +1879,7 @@ by tier (R-01, R-35, R-A1, R-36) calls <code>crew_tiers.resolve</code>.</p>
 <td><code>900</code></td>
 <td>whole number from 60 to 3600 (coerced in <code>plugin/crew/hooks/scripts/crew_runapproval.py</code>)</td>
 <td>1.3.161</td>
-<td>How long a receipt minted by <code>/crew:allow-run</code> stays good, in seconds. A value that is not a whole number from 60 to 3600 reads as 900. Machine file only, by hand: <code>/crew:config</code> and <code>crew_config.py --set</code> refuse it.</td>
+<td>How long a receipt minted by <code>/crew:allow-run</code> stays good, in seconds. A value that is not a whole number from 60 to 3600 reads as 900. Machine file only, by hand: <code>/crew:config</code> and <code>crew_config.py --set</code> refuse it; <code>--rebuild</code> and <code>--restore</code> keep the file's own value.</td>
 </tr>
 <tr>
 <td><code>approvals.run.verbs.verifyTrust</code></td>
@@ -1880,7 +1887,7 @@ by tier (R-01, R-35, R-A1, R-36) calls <code>crew_tiers.resolve</code>.</p>
 <td><code>["approve"]</code></td>
 <td>list of approve, revoke, allow-owner, disallow-owner (coerced in <code>plugin/crew/hooks/scripts/crew_runapproval.py</code>)</td>
 <td>1.3.161</td>
-<td>Which <code>verify_trust.py</code> verbs the <code>verify-trust</code> class covers: <code>approve</code>, <code>revoke</code>, <code>allow-owner</code>, <code>disallow-owner</code>. An invalid list reads as <code>["approve"]</code>. Machine file only, by hand: <code>/crew:config</code> and <code>crew_config.py --set</code> refuse it.</td>
+<td>Which <code>verify_trust.py</code> verbs the <code>verify-trust</code> class covers: <code>approve</code>, <code>revoke</code>, <code>allow-owner</code>, <code>disallow-owner</code>. An invalid list reads as <code>["approve"]</code>. Machine file only, by hand: <code>/crew:config</code> and <code>crew_config.py --set</code> refuse it; <code>--rebuild</code> and <code>--restore</code> keep the file's own value.</td>
 </tr>
 </tbody>
 </table>

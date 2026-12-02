@@ -1002,7 +1002,13 @@ JUDGEMENT: default off. The keys are read raw from the machine file by
 (owner decision 2026-12-01): `approvals.run` is in
 `plugin/crew/hooks/scripts/crew_config.py` `MACHINE_REFUSED` and
 `REPO_REFUSED`, and in `MACHINE_HAND_EDIT`, which keeps `_content_problem`
-from treating a hand-written value as a pre-existing problem. `plugin/crew/commands/allow-run.md`
+from treating a hand-written value as a pre-existing problem. `_consent_refusal`
+and `_repo_refusal` also refuse a parent of a refused key (`--set approvals=null`,
+`--unset approvals`). No whole-file writer writes the block (review 2):
+`profile_section` skips it (`_near_hand_edit`), and `plan_rebuild` and
+`plan_restore` both call `_carry_hand_edit`, which keeps the current file's
+`approvals.run` and drops the template's, the profile's or the backup's.
+`crew_migrate --global` leaves it alone (`test_allow_run_command.py`). `plugin/crew/commands/allow-run.md`
 ships (CLDDEV-171; `crew_help.GROUPS` "specialist", the 41-command count sites).
 Measured on Claude Code 2.1.334: the prompt hook receives the raw typed
 `/<plugin>:allow-run <id>` with a command file and with none. The store protection and the session binding are tripwires:

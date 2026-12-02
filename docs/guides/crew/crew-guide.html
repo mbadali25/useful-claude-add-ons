@@ -638,8 +638,13 @@ refused, but the refusal carries a request id; you type
 command once, with <code>--receipt &lt;id&gt;</code>, within 15 minutes. The receipt covers
 that exact command, worktree, session and verify map and nothing else; no
 answer means no. The keys are machine-only registry keys, set by hand in
-the machine file: <code>/crew:config</code> and <code>crew_config.py --set</code> refuse them at
-both layers, so no session can turn the route on for itself.
+the machine file. <code>/crew:config</code> and <code>crew_config.py --set</code> or <code>--unset</code>
+refuse them, and their parent <code>approvals</code>, at both layers. <code>--save-profile</code>
+never captures them. <code>--rebuild</code> and <code>--restore</code> keep the current file's
+<code>approvals.run</code> block as it is and ignore a profile's or a backup's. So no
+crew command turns the route on, back on after you removed it, or wider.
+That is the config writer's rule; it does not stop a tool that edits the
+file directly.
 <code>/crew:allow-run</code> has its own command file. It is a
 tripwire, not a sandbox: a child Claude that resumes your session is handed
 your session's id, and only the guard's refusal of that command stands in
