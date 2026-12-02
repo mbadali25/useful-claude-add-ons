@@ -316,8 +316,11 @@ version: `verify-trust` (`verify_trust.py approve`, and `revoke`,
 else: a repo file cannot turn the route on (a repo copy is ignored and
 reported), a file with a duplicate key or a value of the wrong type is off, and
 a home directory inside the project is not the machine's. The keys are in the
-key registry as machine-only keys, and the `/crew:allow-run` command file ships
-with crew. Measured on Claude Code 2.1.334 (Windows, `claude -p`): the prompt
+key registry as machine-only keys, written by hand: `/crew:config` and
+`crew_config.py --set` (or `--unset`) refuse them at the machine layer and the
+repo layer alike, with a hint naming the file, and a value already in the
+machine file never blocks a write of another key. The `/crew:allow-run` command
+file ships with crew. Measured on Claude Code 2.1.334 (Windows, `claude -p`): the prompt
 hook is handed the typed text raw, `"prompt": "/<plugin>:allow-run ar-123"`,
 with a command file present and also with none, so the command file is what
 makes the command listed and documented, and what tells the session to relay
@@ -765,9 +768,9 @@ Columns:
 
 | Setting | Layer | Default | Values | Since | Summary |
 |---|---|---|---|---|---|
-| `approvals.run.classes` | machine-only | `[]` | list holding "verify-trust" (empty is off) (coerced in `plugin/crew/hooks/scripts/crew_runapproval.py`) | 1.3.161 | Which command classes may use the owner's one-run approval route. Empty is OFF: no request is recorded and `/crew:allow-run` mints nothing. The one class is `"verify-trust"` (a model-run `verify_trust.py` verb). Machine file only. |
-| `approvals.run.ttlSeconds` | machine-only | `900` | whole number from 60 to 3600 (coerced in `plugin/crew/hooks/scripts/crew_runapproval.py`) | 1.3.161 | How long a receipt minted by `/crew:allow-run` stays good, in seconds. A value that is not a whole number from 60 to 3600 reads as 900. Machine file only. |
-| `approvals.run.verbs.verifyTrust` | machine-only | `["approve"]` | list of approve, revoke, allow-owner, disallow-owner (coerced in `plugin/crew/hooks/scripts/crew_runapproval.py`) | 1.3.161 | Which `verify_trust.py` verbs the `verify-trust` class covers: `approve`, `revoke`, `allow-owner`, `disallow-owner`. An invalid list reads as `["approve"]`. Machine file only. |
+| `approvals.run.classes` | machine-only | `[]` | list holding "verify-trust" (empty is off) (coerced in `plugin/crew/hooks/scripts/crew_runapproval.py`) | 1.3.161 | Which command classes may use the owner's one-run approval route. Empty is OFF: no request is recorded and `/crew:allow-run` mints nothing. The one class is `"verify-trust"` (a model-run `verify_trust.py` verb). Machine file only, by hand: `/crew:config` and `crew_config.py --set` refuse it. |
+| `approvals.run.ttlSeconds` | machine-only | `900` | whole number from 60 to 3600 (coerced in `plugin/crew/hooks/scripts/crew_runapproval.py`) | 1.3.161 | How long a receipt minted by `/crew:allow-run` stays good, in seconds. A value that is not a whole number from 60 to 3600 reads as 900. Machine file only, by hand: `/crew:config` and `crew_config.py --set` refuse it. |
+| `approvals.run.verbs.verifyTrust` | machine-only | `["approve"]` | list of approve, revoke, allow-owner, disallow-owner (coerced in `plugin/crew/hooks/scripts/crew_runapproval.py`) | 1.3.161 | Which `verify_trust.py` verbs the `verify-trust` class covers: `approve`, `revoke`, `allow-owner`, `disallow-owner`. An invalid list reads as `["approve"]`. Machine file only, by hand: `/crew:config` and `crew_config.py --set` refuse it. |
 
 ## Coming (not in code yet)
 

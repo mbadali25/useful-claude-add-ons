@@ -968,7 +968,7 @@ calls `confirm`; both are harness (`scripts/check-tooling-pr.py` `HARNESS`:
 `plugin/crew/tests/humanonly_mutations.py` (16, run alone until PR 2 wires
 them into `sabotage.py`).
 
-## The owner-typed run approval (crew 1.3.161, harness half)
+## The owner-typed run approval (hook and guard crew 1.3.161; command file and keys CLDDEV-171)
 
 DERIVED on `feat/approval-core` (cut from main `127df0155`); this section does
 not move the anchor. One module, `plugin/crew/hooks/scripts/crew_runapproval.py`,
@@ -998,7 +998,11 @@ pre-filters that now name `crew:allow-run`:
 JUDGEMENT: default off. The keys are read raw from the machine file by
 `settings`, and are also declared as machine-only rows in `crew_keys.KEY_META`
 (`crew_state.APPROVALS_DEFAULTS`, `MACHINE_ONLY_BLOCKS`; a test pins them to
-`DEFAULT_TTL` and `DEFAULT_TRUST_VERBS`). `plugin/crew/commands/allow-run.md`
+`DEFAULT_TTL` and `DEFAULT_TRUST_VERBS`). DERIVED: the writer refuses them
+(owner decision 2026-12-01): `approvals.run` is in
+`plugin/crew/hooks/scripts/crew_config.py` `MACHINE_REFUSED` and
+`REPO_REFUSED`, and in `MACHINE_HAND_EDIT`, which keeps `_content_problem`
+from treating a hand-written value as a pre-existing problem. `plugin/crew/commands/allow-run.md`
 ships (CLDDEV-171; `crew_help.GROUPS` "specialist", the 41-command count sites).
 Measured on Claude Code 2.1.334: the prompt hook receives the raw typed
 `/<plugin>:allow-run <id>` with a command file and with none. The store protection and the session binding are tripwires:

@@ -19,20 +19,20 @@ session and worktree, and either:
 
 Your whole job here is to relay that result in one or two sentences:
 
-- Minted: say so, and re-run the command **exactly as the hook message gives
-  it**, with ` --receipt <id>` added at the end and nothing else changed. A
-  receipt covers the exact command text it was minted for, once, in this
-  worktree and session, until it expires. Any other command, a second run, or
-  a late one gets nothing.
+- Minted: say so, and run the text after "re-run it exactly as:" in the hook
+  message, verbatim. That text already ends in ` --receipt <id>`; do not add it
+  again and change nothing else. A receipt covers the exact command text it
+  was minted for, once, in this worktree and session, until it expires. Any
+  other command, a second run, or a late one gets nothing.
 - Refused, or no hook message in context: say that no receipt was minted,
   quote the reason if one was given, and stop. Do not guess another request id
   and do not ask the owner to retype it for you.
 
-The id is the one the owner typed. With no id, a malformed id, two ids, or
-exactly one request waiting, the hook mints nothing: a request is recorded by a
-guard on an agent's own command, so "the only pending one" is never picked for
-the owner. A request raised in another session is not this session's and is
-refused.
+The id is the one the owner typed. With no id (even when exactly one request
+is waiting), a malformed id or two ids, the hook mints nothing: a request is
+recorded by a guard on an agent's own command, so "the only pending one" is
+never picked for the owner. A request raised in another session is not this
+session's and is refused.
 
 The route is off unless the owner turned it on by hand in the machine config
 (`approvals.run.classes`, default empty). With it off no request is recorded

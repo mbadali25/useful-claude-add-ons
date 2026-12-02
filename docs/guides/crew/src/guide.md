@@ -581,9 +581,10 @@ refused, but the refusal carries a request id; you type
 `/crew:allow-run <id>` in your own prompt, and the agent may then run that one
 command once, with ` --receipt <id>`, within 15 minutes. The receipt covers
 that exact command, worktree, session and verify map and nothing else; no
-answer means no. The keys are machine-only registry keys, set with
-`/crew:config` or by hand in the machine file, and `/crew:allow-run` has its
-own command file. It is a
+answer means no. The keys are machine-only registry keys, set by hand in
+the machine file: `/crew:config` and `crew_config.py --set` refuse them at
+both layers, so no session can turn the route on for itself.
+`/crew:allow-run` has its own command file. It is a
 tripwire, not a sandbox: a child Claude that resumes your session is handed
 your session's id, and only the guard's refusal of that command stands in
 front of it. The configuration reference's "The owner-typed run approval"

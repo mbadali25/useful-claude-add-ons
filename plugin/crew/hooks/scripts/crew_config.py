@@ -3443,7 +3443,19 @@ MACHINE_REFUSED = {
     "graph.obsidian.confirmed": (
         "consent to write into your own notes outside the repo; no guided "
         "flow may grant it"),
+    # CLDDEV-171, owner decision 2026-12-01: the switch for the owner-typed run
+    # approval is written by the owner's own hand, never by /crew:config or a
+    # one-command CLI a session could run. `crew_runapproval.settings` still
+    # reads it from the machine file.
+    "approvals.run": (
+        "the owner-typed run approval's switch; no guided flow or CLI may "
+        "write it, so it stays a hand edit: open ~/.claude/crew/config.json "
+        'and set "approvals": {"run": {"classes": ["verify-trust"]}}'),
 }
+# Of the keys above, the ones that DO belong in the machine file, put there by
+# hand: their write is refused, but a value already in the file is content the
+# owner wrote, so it never blocks a write of some other key (`_content_problem`).
+MACHINE_HAND_EDIT = ("approvals.run",)
 
 
 def _shape(dotted):
@@ -3626,7 +3638,8 @@ def unset_allowed(dotted, layer):
 
 def _content_problem(dotted, layer, value):
     """Why a known leaf ALREADY in a file is not allowed there, or None
-    (review round 3): a consent key in the machine file, an armed veto-only
+    (review round 3): a consent key in the machine file (not a
+    `MACHINE_HAND_EDIT` one, which the owner writes there), an armed veto-only
     key in the repo file, or an enum value outside its tuple (a legacy null
     is tolerated). Unknown keys are preserved, never judged.
     JUDGEMENT: refusals of a WRITE are not refusals of CONTENT. `REPO_REFUSED`
@@ -3634,7 +3647,8 @@ def _content_problem(dotted, layer, value):
     key in the machine file is pruned by `filter_global` on every read, so
     refusing it would lock a machine file (this owner's holds `autopilot.mode`
     ahead of T-0070) that nothing reads the key from."""
-    if layer == "machine" and _consent_refusal(dotted):
+    if layer == "machine" and _consent_refusal(dotted) and not any(
+            dotted == key or dotted.startswith(key + ".") for key in MACHINE_HAND_EDIT):
         return _consent_refusal(dotted)
     shape = _shape(dotted)
     if shape == "under":
@@ -3849,7 +3863,8 @@ def plan_global_write(updates, path=None, snapshot=None):
         refused_paths = [p for p in problems if " - " in p]
         suffix = ""
         if refused_paths:
-            allowed = sorted(leaf_paths(default_global_config()))
+            allowed = sorted(p for p in leaf_paths(default_global_config())
+                             if _consent_refusal(p) is None)
             suffix = f" (allowed: {', '.join(allowed)})"
         raise GlobalWriteRefused(
             "refused at the machine layer: " + "; ".join(problems) + suffix)
@@ -3933,6 +3948,9 @@ REPO_REFUSED = {
                   "owner or /crew:init",
     "scope.allowCliApproval": "decides which approvals the scope guard "
                               "accepts; a hand edit by the owner only",
+    "approvals.run": "read from the machine file only, and written there by "
+                     "hand (open ~/.claude/crew/config.json); a repo value "
+                     "would do nothing",
 }
 # The hand-edit hint (#624) is appended, never written into the entry above: that
 # entry's text is a sabotage anchor (sabotage_config.py). The append is guarded: that
