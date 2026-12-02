@@ -459,7 +459,8 @@ CREW_HOOK_MUTATIONS = (
      "                if notification:\n",
      _U + "test_a_row_that_is_not_listed_fails_closed_on_a_notification"),
     ("the dispatcher-crash pass ignores the allowlist (review 1, F3)", HOOK,
-     "    if notification and all(row.script in NOTIFICATION_SAFE for row in TABLE if row.event == event and row.guard):\n",
+     "    if notification and all(row.script in NOTIFICATION_SAFE for row in TABLE"
+     " if row.event == event and row.guard):\n",
      "    if notification:\n",
      _U + "test_a_dispatcher_crash_fails_closed_on_a_notification_when_a_guard_of_the_event_is_not_listed"),
     ("a guard's DECISION (exit 2) is let through for a notification, not only a fault", HOOK,
@@ -470,10 +471,9 @@ CREW_HOOK_MUTATIONS = (
      'notification=event == "UserPromptSubmit" and is_task_notification(payload))\n',
      'notification=event == "UserPromptSubmit")\n',
      _U + "test_a_fault_on_a_look_alike_still_fails_closed"),
-    ("the fail-open is widened to every event", HOOK,
-     'notification=event == "UserPromptSubmit" and is_task_notification(payload))\n',
-     'notification=True)\n',
-     _U + "test_another_event_carrying_notification_text_is_never_let_through"),
+    # (Removed in round 2: "the fail-open is widened to every event" became an equivalent mutant. The per-row
+    # NOTIFICATION_SAFE allowlist holds the PreToolUse and Stop rows closed even when `notification` is True there,
+    # so widening only the event changes nothing the suite can see. The two allowlist rows below cover that layer.)
     ("the dispatcher-crash path forgets the notification pass", HOOK,
      '{type(exc).__name__}: {exc}", notification)\n',
      '{type(exc).__name__}: {exc}")\n',
