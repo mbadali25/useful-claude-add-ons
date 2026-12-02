@@ -235,6 +235,133 @@ def test_a_verb_handed_to_a_script_the_guard_cannot_read_is_still_refused(flavou
     assert (code, "SCOPE GUARD" in err) == (2, True)
 
 
+# --- hardening of the clean-script rule (PR 829 review): fail closed -------------
+
+@pytest.mark.parametrize("flavour", FLAVOUR_MATRIX)
+@pytest.mark.parametrize("body", [
+    pytest.param("import subprocess\nprint('approve PR')\n", id="subprocess"),
+    pytest.param("import os\nos.system('x')\n", id="os-system"),
+    pytest.param("import runpy\n", id="runpy"),
+    pytest.param("import importlib\n", id="importlib"),
+    pytest.param("exec(open('x').read())\n", id="exec"),
+    pytest.param("eval(compile('1', 'x', 'eval'))\n", id="eval"),
+    pytest.param("m = __import__('v' + 'erify_tr' + 'ust')\n", id="dunder-import-concatenated"),
+    pytest.param("from subprocess import Popen\n", id="popen"),
+    pytest.param("import os, glob\nos.path.join(d, 'verify_t' + '*.py')\nglob.glob(p)\nexec(c)\n",
+                 id="glob-and-runtime-path-join"),
+])
+def test_a_script_body_that_can_reach_other_code_is_not_clean(flavour, repo, tmp_path, body):
+    path = _script(tmp_path, "bb.py", body)
+
+    code, _, err = _shell(flavour, repo, f"python3 {path} approve 870")
+
+    assert (code, "SCOPE GUARD" in err) == (2, True)
+
+
+@pytest.mark.parametrize("flavour", FLAVOUR_MATRIX)
+@pytest.mark.parametrize("body", [
+    pytest.param("Start-Process python -ArgumentList 'x'\n", id="start-process"),
+    pytest.param("Invoke-Expression $cmd\n", id="invoke-expression"),
+    pytest.param("iex $cmd\n", id="iex"),
+    pytest.param("Invoke-Command -ScriptBlock { 1 }\n", id="invoke-command"),
+])
+def test_a_powershell_body_that_can_reach_other_code_is_not_clean(flavour, repo, tmp_path, body):
+    path = _script(tmp_path, "run.ps1", body)
+
+    code, _, err = _shell(flavour, repo, f"& {path} approve", "PowerShell")
+
+    assert (code, "SCOPE GUARD" in err) == (2, True)
+
+
+@pytest.mark.parametrize("flavour", FLAVOUR_MATRIX)
+@pytest.mark.parametrize("template", [
+    pytest.param("python3 bb.py approve 870", id="bare-relative"),
+    pytest.param("python3 ./bb.py approve 870", id="dot-relative"),
+    pytest.param("python3 {d}/../{n}/bb.py approve 870", id="dotdot-segment"),
+    pytest.param("python3 {d}/b*.py approve 870", id="glob"),
+    pytest.param("python3 {d}/bb.p? approve 870", id="glob-question"),
+    pytest.param("python3 {d}/$NAME approve 870", id="variable"),
+    pytest.param("python3 {d}/`echo bb.py` approve 870", id="backtick"),
+    pytest.param("python3 ~/bb.py approve 870", id="tilde"),
+    pytest.param("python3 %TEMP%/bb.py approve 870", id="percent-variable"),
+])
+def test_a_script_that_is_not_an_absolute_literal_path_is_not_clean(flavour, repo, tmp_path,
+                                                                    monkeypatch, template):
+    _script(tmp_path, "bb.py", "print('approve PR')\n")
+    monkeypatch.chdir(tmp_path)
+    command = template.format(d=str(tmp_path).replace("\\", "/"), n=tmp_path.name)
+
+    code, _, err = _shell(flavour, repo, command)
+
+    assert (code, "SCOPE GUARD" in err) == (2, True)
+
+
+@pytest.mark.parametrize("flavour", FLAVOUR_MATRIX)
+@pytest.mark.parametrize("template", [
+    pytest.param("echo 'print(1)' > {p} && python3 {p} approve 870", id="redirect-overwrite"),
+    pytest.param("echo 'print(1)' >> {p}; python3 {p} approve 870", id="redirect-append"),
+    pytest.param("cat other.txt | tee {p} && python3 {p} approve 870", id="tee"),
+    pytest.param("cp /tmp/other.py {p} && python3 {p} approve 870", id="cp"),
+    pytest.param("mv /tmp/other.py {p} && python3 {p} approve 870", id="mv"),
+    pytest.param("echo x > /tmp/other.py; python3 {p} approve 870", id="writes-another-py"),
+    pytest.param("python3 -c \"open('{p}','w').write('x')\"; python3 {p} approve 870",
+                 id="python-writes-script"),
+])
+def test_a_command_that_also_writes_or_copies_the_script_is_refused(flavour, repo, tmp_path,
+                                                                    template):
+    path = _script(tmp_path, "bb.py", "print('approve PR')\n")
+
+    code, _, err = _shell(flavour, repo, template.format(p=path))
+
+    assert (code, "SCOPE GUARD" in err) == (2, True)
+
+
+@pytest.mark.parametrize("flavour", FLAVOUR_MATRIX)
+@pytest.mark.parametrize("template", [
+    pytest.param("'x' | Set-Content {p}; & {p} approve", id="set-content"),
+    pytest.param("'x' | Out-File {p}; & {p} approve", id="out-file"),
+    pytest.param("Copy-Item C:/tmp/o.ps1 {p}; & {p} approve", id="copy-item"),
+    pytest.param("Add-Content {p} 'x'; & {p} approve", id="add-content"),
+    pytest.param("Move-Item C:/tmp/o.ps1 {p}; & {p} approve", id="move-item"),
+])
+def test_a_powershell_command_that_also_writes_the_script_is_refused(flavour, repo, tmp_path,
+                                                                     template):
+    path = _script(tmp_path, "run.ps1", "# review helper\n")
+
+    code, _, err = _shell(flavour, repo, template.format(p=path), "PowerShell")
+
+    assert (code, "SCOPE GUARD" in err) == (2, True)
+
+
+@pytest.mark.parametrize("flavour", FLAVOUR_MATRIX)
+def test_a_helper_that_reads_the_registry_and_calls_urllib_is_still_clean(flavour, repo, tmp_path):
+    # The owner's approval helpers use urllib and winreg only: no subprocess, no exec.
+    body = ("import base64, json, os, sys, urllib.request, urllib.error\n"
+            "import winreg\n"
+            "k = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r'SYSTEM\\Environment')\n"
+            "print('approve PR', winreg.QueryValueEx(k, 'X')[0])\n")
+    path = _script(tmp_path, "pr_review_step.py", body)
+
+    code, _, err = _shell(flavour, repo, f"python3 {path} approve 870 2>&1")
+
+    assert (code, err) == (0, "")
+
+
+@pytest.mark.parametrize("flavour", FLAVOUR_MATRIX)
+def test_an_imported_sibling_module_is_not_followed_known_non_goal(flavour, repo, tmp_path):
+    # KNOWN NON-GOAL: the guard judges the one script it is handed. A plain
+    # `import helper` of a sibling file is not followed, so a sibling that reaches the
+    # trust script through a runtime path join would pass here. The second layer is
+    # the trust script itself, which refuses `approve` under CLAUDECODE and when stdin
+    # is not a terminal. This test pins today's behaviour so a change is deliberate.
+    _script(tmp_path, "helper.py", "import subprocess\n")
+    path = _script(tmp_path, "bb.py", "import helper\nprint('approve PR')\n")
+
+    code, _, err = _shell(flavour, repo, f"python3 {path} approve 870")
+
+    assert (code, err) == (0, "")
+
+
 @pytest.mark.parametrize("flavour", FLAVOUR_MATRIX)
 @pytest.mark.parametrize("command", [
     "echo '{}' > ~/.claude/crew/verify-trust.json",

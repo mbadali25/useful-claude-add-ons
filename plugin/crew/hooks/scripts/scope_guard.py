@@ -1186,21 +1186,68 @@ def _first_word_index(tokens):
 _TRUST_SCRIPT_RE = re.compile(r"verify[_-]trust|\bupdate_store\b|\bcmd_(?:approve|allow_owner|revoke)\b",
                               re.IGNORECASE)
 _NON_FILE_RE = re.compile(r"^(?:[/\\]|[A-Za-z]:)?[/\\]*(?:dev|proc)[/\\]", re.IGNORECASE)
+# Absolute only: a drive letter or a single leading slash (not UNC `//`, `\\`).
+_ABSOLUTE_PATH_RE = re.compile(r"^(?:[A-Za-z]:[/\\]|/(?![/\\]))")
+# Glob, variable, backtick, `~`, `%VAR%`, `!`, braces, shell operators or a `..`
+# segment anywhere in the path: the word may become another file at run time.
+_PATH_UNSAFE_RE = re.compile(r"[$`*?\[\]~%!{}<>|;&\s]|(?:^|[/\\])\.\.(?:[/\\]|$)")
+# Ways a script reaches other code without spelling it out (a path joined at run
+# time, a glob, a module imported by name): the text blacklist cannot follow
+# them, so a body holding any of these is not judged clean.
+_SCRIPT_REACH_RE = re.compile(
+    r"\bsubprocess\b|\bos\s*\.\s*(?:system|popen|exec\w*|spawn\w*)\b|\brunpy\b|\bimportlib\b|"
+    r"\bexec\b|\beval\s*\(|__import__|\bPopen\b|\bStart-Process\b|\bInvoke-Expression\b|"
+    r"\biex\b|\bInvoke-Command\b|\bcompile\s*\(",
+    re.IGNORECASE)
+_WRITE_WORD_RE = re.compile(
+    r"(?:^|[\s(\"'`])(?:tee|cp|copy|mv|move|ren|rename|ln|install|dd|sed|"
+    r"copy-item|move-item|rename-item|set-content|add-content|out-file|new-item|"
+    r"sc|ac|ni|cpi|mi)(?:\s|$)|\.write(?:_text|_bytes)?\b|\bopen\s*\(|\bshutil\b|"
+    r"\bcopyfile\b|\bWriteAllText\b|\bWriteAllBytes\b", re.IGNORECASE)
+_REDIRECT_RE = re.compile(r">>?\s*[\"']?([^\s;&|\"']*)")
+_CODE_FILE_RE = re.compile(r"\.(?:py|ps1|pyw|psm1|bat|cmd|sh)\b", re.IGNORECASE)
+
+
+def _command_writes_script(text, path):
+    """True when the command text itself writes, overwrites, copies or moves the
+    script (or any code file) it is about to run: the file on disk would then not
+    be the file that runs, so its old body proves nothing. Fails closed: a
+    redirect into a code file or the script, or a write or copy word in the same
+    segment as a code file or the script's own name, refuses."""
+    name = re.split(r"[\\/]", path)[-1].lower()
+    for segment in re.split(r"[\n;&|]", text):
+        if name and name in segment.lower() and _WRITE_WORD_RE.search(segment):
+            return True
+        if _CODE_FILE_RE.search(segment) and _WRITE_WORD_RE.search(segment):
+            return True
+        for target in _REDIRECT_RE.findall(segment):
+            target = target.strip().lower()
+            if target and (_CODE_FILE_RE.search(target) or (name and name in target)):
+                return True
+    return False
 
 
 def _script_is_clean(token, text):
-    """True only when `token` names an existing regular file whose text never
-    mentions the verify trust script, and the whole command never names it
-    either. This is what lets `run.ps1 approve` or `bb.py approve` (a pull-request
-    approval) through: the verb is then a word for some other script. Anything the
-    guard cannot read and judge (a glob, a variable, `~`, `/dev/stdin`, a file that
-    is not there yet such as a copy made by the same command, a copy of the trust
-    script) stays refused."""
+    """True only when `token` is an ABSOLUTE path (drive letter or `/` rooted; no
+    glob, variable, backtick, `~` or `..`) naming an existing regular file under
+    2 MB, the whole command never names the verify trust script, the same command
+    does not write, copy or move that file or any code file, and the file's text
+    neither mentions the trust script nor reaches other code at run time
+    (`subprocess`, `exec`, `importlib`, `Start-Process`, ...). This is what lets
+    `bb.py approve` (a pull-request approval) through: the verb is then a word for
+    some other script. Anything the guard cannot read and judge (a relative path,
+    a glob, a variable, `~`, `/dev/stdin`, a file that is not there yet, a copy of
+    the trust script) stays refused. Known non-goals (see the tests): a module the
+    script imports by a plain `import` is not followed, and a file changed after
+    this check is not seen; the trust script itself refuses `approve` under
+    CLAUDECODE and without a terminal, which is the second layer."""
     if _TRUST_SCRIPT_RE.search(text):
         return False
     path = token.strip("()\"'`{}")
-    if not path or path.startswith(("-", "~")) or _MODULE_EXPANSION_RE.search(path) \
+    if not path or not _ABSOLUTE_PATH_RE.search(path) or _PATH_UNSAFE_RE.search(path) \
             or _NON_FILE_RE.search(path):
+        return False
+    if _command_writes_script(text, path):
         return False
     try:
         if not os.path.isfile(path) or os.path.getsize(path) > 2_000_000:
@@ -1209,7 +1256,7 @@ def _script_is_clean(token, text):
             body = handle.read().decode("utf-8", "ignore")
     except OSError:
         return False
-    return not _TRUST_SCRIPT_RE.search(body)
+    return not (_TRUST_SCRIPT_RE.search(body) or _SCRIPT_REACH_RE.search(body))
 
 
 def _segment_verb(tokens, script=None):
