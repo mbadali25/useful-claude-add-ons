@@ -396,6 +396,23 @@ KEY_META = {
         "usable only where the repo's `environments.nonProd` agrees. Machine file only.",
         "open-table", since="1.1.10", source=_S + "crew_unattended.py",
         type_="object: environment name -> {profile, identity, region?}"),
+    # CLDDEV-171: machine file only, read raw by crew_runapproval.settings; a repo copy is ignored.
+    "approvals.run.classes": _row(
+        "Which command classes may use the owner's one-run approval route. Empty is OFF: no "
+        "request is recorded and `/crew:allow-run` mints nothing. The one class is "
+        "`\"verify-trust\"` (a model-run `verify_trust.py` verb). Machine file only.",
+        "type", since="1.3.161", source=_S + "crew_runapproval.py",
+        type_="list holding \"verify-trust\" (empty is off)"),
+    "approvals.run.ttlSeconds": _row(
+        "How long a receipt minted by `/crew:allow-run` stays good, in seconds. A value that is "
+        "not a whole number from 60 to 3600 reads as 900. Machine file only.",
+        "type", since="1.3.161", source=_S + "crew_runapproval.py",
+        type_="whole number from 60 to 3600"),
+    "approvals.run.verbs.verifyTrust": _row(
+        "Which `verify_trust.py` verbs the `verify-trust` class covers: `approve`, `revoke`, "
+        "`allow-owner`, `disallow-owner`. An invalid list reads as `[\"approve\"]`. Machine "
+        "file only.", "type", since="1.3.161", source=_S + "crew_runapproval.py",
+        type_="list of approve, revoke, allow-owner, disallow-owner"),
     # --- pm
     "pm.authority": _row("How much the PM may do unasked. A widening is warned about; the "
                          "two layers combine by precedence.", "tuple",
@@ -690,7 +707,7 @@ def layer_of(key):
         return "machine-arms"
     if crew_humanonly.is_path(key):
         return "human-only opt-out"
-    if key in _MACHINE_ONLY or key.split(".", 1)[0] in crew_state.UNATTENDED_CLOUD_MACHINE_ONLY:
+    if key in _MACHINE_ONLY or key.split(".", 1)[0] in crew_state.MACHINE_ONLY_BLOCKS:
         return "machine-only"
     if not crew_config.is_global_path(key):
         return "repo"

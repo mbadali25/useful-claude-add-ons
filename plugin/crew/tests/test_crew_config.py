@@ -131,10 +131,11 @@ def test_every_global_key_is_a_real_repo_config_key():
 
     The one exception is a MACHINE-ONLY block (T-0044's `unattendedCloud`):
     it is read from the machine file alone by `crew_unattended.py`, so the
-    repo shape must NOT carry it -- that is asserted, not just allowed."""
+    repo shape must NOT carry it -- that is asserted, not just allowed. The
+    same holds for CLDDEV-171's `approvals` (`crew_runapproval.settings`)."""
     repo = crew_config.default_config()
     for path in crew_config.leaf_paths(crew_config.default_global_config()):
-        if path.split(".")[0] in crew_state.UNATTENDED_CLOUD_MACHINE_ONLY:
+        if path.split(".")[0] in crew_state.MACHINE_ONLY_BLOCKS:
             assert path.split(".")[0] not in repo, path
             continue
         node = repo

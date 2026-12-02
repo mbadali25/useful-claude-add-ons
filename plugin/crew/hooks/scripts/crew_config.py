@@ -647,6 +647,10 @@ def default_global_config():
         # and `explain_config` reports one as ignored. `nonProd` is an open
         # table (one leaf), like `dev.roles`.
         "unattendedCloud": copy.deepcopy(crew_state.UNATTENDED_CLOUD_DEFAULTS),
+        # CLDDEV-171. The owner's one-run approval route (`/crew:allow-run`). In THIS layer
+        # only and absent from `default_config()`, like `unattendedCloud`: `crew_runapproval`
+        # reads it from the machine file alone, and `classes: []` is off.
+        "approvals": copy.deepcopy(crew_state.APPROVALS_DEFAULTS),
     }
 
 
@@ -2019,14 +2023,14 @@ def _without_machine_only(repo_cfg):
     (T-0044's `unattendedCloud`). Does not mutate. A repo copy decides
     nothing, so it must not reach the resolved config either."""
     if not isinstance(repo_cfg, dict) or not any(
-            key in repo_cfg for key in crew_state.UNATTENDED_CLOUD_MACHINE_ONLY):
+            key in repo_cfg for key in crew_state.MACHINE_ONLY_BLOCKS):
         return repo_cfg
     return {key: value for key, value in repo_cfg.items()
-            if key not in crew_state.UNATTENDED_CLOUD_MACHINE_ONLY}
+            if key not in crew_state.MACHINE_ONLY_BLOCKS}
 
 
 def _is_machine_only_block_path(dotted):
-    return dotted.split(".", 1)[0] in crew_state.UNATTENDED_CLOUD_MACHINE_ONLY
+    return dotted.split(".", 1)[0] in crew_state.MACHINE_ONLY_BLOCKS
 
 
 def _without_repo_tiers(repo_cfg):

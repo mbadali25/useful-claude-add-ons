@@ -573,7 +573,7 @@ while `scope.mode` is on, and `"all"` does not stop git's own hooks, aliases
 or `core.sshCommand` set earlier in a config file: those run as if crew were
 absent. The configuration reference's "Git commands" section has the rules.
 
-**The owner-typed run approval (crew 1.3.161, off by default).** Trusting a
+**The owner-typed run approval (off by default).** Trusting a
 repo's verify map used to need you at a terminal. With
 `approvals.run.classes` naming `verify-trust` in the machine file, an agent
 can ask instead: its plain `verify_trust.py approve --root <repo>` is still
@@ -581,9 +581,9 @@ refused, but the refusal carries a request id; you type
 `/crew:allow-run <id>` in your own prompt, and the agent may then run that one
 command once, with ` --receipt <id>`, within 15 minutes. The receipt covers
 that exact command, worktree, session and verify map and nothing else; no
-answer means no. This version ships the harness half only: the keys are set
-by hand in the machine file and the `/crew:allow-run` command file arrives
-with the next change, so the route is not usable from a prompt yet. It is a
+answer means no. The keys are machine-only registry keys, set with
+`/crew:config` or by hand in the machine file, and `/crew:allow-run` has its
+own command file. It is a
 tripwire, not a sandbox: a child Claude that resumes your session is handed
 your session's id, and only the guard's refusal of that command stands in
 front of it. The configuration reference's "The owner-typed run approval"

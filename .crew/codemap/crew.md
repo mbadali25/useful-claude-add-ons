@@ -995,11 +995,13 @@ receipt by rename before judging it. The prompt reaches the hook through two
 pre-filters that now name `crew:allow-run`:
 `plugin/crew/hooks/scripts/crew_hook.py:485` (`_approval_wanted`) and
 `plugin/crew/hooks/scripts/approval-hook.sh:23`.
-JUDGEMENT: default off and not usable from a prompt yet. The keys are read
-raw from the machine file and are not in `crew_keys`; no `commands/allow-run.md`
-exists (a command file drags `crew_help.GROUPS`, the install scripts and three
-skill files, none of them harness or `ALONGSIDE`), so both wait for the
-non-harness half. The store protection and the session binding are tripwires:
+JUDGEMENT: default off. The keys are read raw from the machine file by
+`settings`, and are also declared as machine-only rows in `crew_keys.KEY_META`
+(`crew_state.APPROVALS_DEFAULTS`, `MACHINE_ONLY_BLOCKS`; a test pins them to
+`DEFAULT_TTL` and `DEFAULT_TRUST_VERBS`). `plugin/crew/commands/allow-run.md`
+ships (CLDDEV-171; `crew_help.GROUPS` "specialist", the 41-command count sites).
+Measured on Claude Code 2.1.334: the prompt hook receives the raw typed
+`/<plugin>:allow-run <id>` with a command file and with none. The store protection and the session binding are tripwires:
 the stores and the hook payload belong to the same OS user. The store name is
 also read through globs and unexpanded variables beside it
 (`crew_runapproval._veiled_store`). DERIVED (R-20): the triggers are

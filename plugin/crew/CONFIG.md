@@ -2,7 +2,7 @@
 
 Generated from the code by `python3 docs/guides/crew/src/config_reference.py --write`. Do not edit by hand: `python3 scripts/check-marketplace.py` fails when this file is stale.
 
-103 keys: 64 settable in the machine-global file, 39 repo-only.
+106 keys: 67 settable in the machine-global file, 39 repo-only.
 
 One line per key below. Everything else is in `docs/configuration/` beside this file:
 
@@ -118,3 +118,6 @@ One line per key below. Everything else is in `docs/configuration/` beside this 
 | `unattendedCloud.aws.readOnly.identity` | machine-only | `null` | `cloud` | The assumed-role ARN prefix STS must report for that profile, ending in `/`; null refuses every launch. Machine file only. |
 | `unattendedCloud.aws.readOnly.region` | machine-only | `null` | `cloud` | The AWS region the unattended run gets; null is `us-east-1`. Machine file only. |
 | `unattendedCloud.aws.nonProd` | machine-only | `{}` | `cloud` | Environment name -> `{profile, identity, region?}` (region optional, default `us-east-1`) for `launch --environment NAME`; usable only where the repo's `environments.nonProd` agrees. Machine file only. |
+| `approvals.run.classes` | machine-only | `[]` | `core` | Which command classes may use the owner's one-run approval route. Empty is OFF: no request is recorded and `/crew:allow-run` mints nothing. The one class is `"verify-trust"` (a model-run `verify_trust.py` verb). Machine file only. |
+| `approvals.run.ttlSeconds` | machine-only | `900` | `core` | How long a receipt minted by `/crew:allow-run` stays good, in seconds. A value that is not a whole number from 60 to 3600 reads as 900. Machine file only. |
+| `approvals.run.verbs.verifyTrust` | machine-only | `["approve"]` | `core` | Which `verify_trust.py` verbs the `verify-trust` class covers: `approve`, `revoke`, `allow-owner`, `disallow-owner`. An invalid list reads as `["approve"]`. Machine file only. |
