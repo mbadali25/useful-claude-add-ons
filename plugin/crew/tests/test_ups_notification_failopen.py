@@ -198,6 +198,38 @@ def test_an_unarmed_repo_is_unchanged_and_says_it_is_not_armed(tmp_path, monkeyp
     assert (code, "the repo is not armed, so this is not a block" in err) == (0, True)
 
 
+# --- the fail-open is an allowlist of rows, not a property of the event (review 1, F3) ----------------
+
+def test_the_rows_a_notification_may_ride_are_exactly_the_approval_hook():
+    assert crew_hook.NOTIFICATION_SAFE == frozenset({"approval-hook.sh"})
+
+
+def test_every_user_prompt_submit_guard_is_either_listed_or_deliberately_left_out():
+    """A guard added to UserPromptSubmit later fails closed on a notification until someone lists it by name."""
+    deliberately_left_out = frozenset()
+    guards = {row.script for row in crew_hook.TABLE if row.event == "UserPromptSubmit" and row.guard}
+
+    assert guards, "no UserPromptSubmit guard row: the test below would prove nothing"
+    assert guards <= crew_hook.NOTIFICATION_SAFE | deliberately_left_out
+
+
+@pytest.mark.parametrize("fault", ["hang", "crash"])
+def test_a_row_that_is_not_listed_fails_closed_on_a_notification(fault, tmp_path, monkeypatch):
+    monkeypatch.setattr(crew_hook, "NOTIFICATION_SAFE", frozenset())
+
+    code, _, err = _dispatch(monkeypatch, tmp_path, HANG if fault == "hang" else CRASH, payload(NOTE))
+
+    assert (code, "failing closed (armed repo)" in err) == (2, True)
+
+
+def test_a_dispatcher_crash_fails_closed_on_a_notification_when_a_guard_of_the_event_is_not_listed(monkeypatch):
+    monkeypatch.setattr(crew_hook, "NOTIFICATION_SAFE", frozenset())
+
+    code, err = _main(monkeypatch, payload(NOTE))
+
+    assert (code, "failing closed (armed repo)" in err) == (2, True)
+
+
 # --- the dispatcher's own failure (main) ---------------------------------------------------------
 
 def _main(monkeypatch, data, deadline_s=20):
@@ -274,7 +306,11 @@ CORPUS = [text for text in (list(GENUINE.values()) + list(LOOKALIKES.values()) +
     "<command-args>cc-0123abcd</command-args>",
     "/crew:confirm-config cc-0123abcd", "/crew:allow-run ar-0123456789ab", "x\napprove T-1", "\napprove T-1",
     " approve T-1", " approve T-1", "café approve T-1", "tab\tapprove T-1", "\tapprove T-1",
-    "\"approve T-1\"", "He said: approve T-1", "Please approve", "please\napprove T-1"]) if text]
+    "\"approve T-1\"", "He said: approve T-1", "Please approve", "please\napprove T-1",
+    # F1 (review 1): Python's `\s` spaces between `please` and `approve`, raw UTF-8 on the wire
+    "please approve T-1", "please　approve T-1", "please approve T-1", "please approve T-1",
+    " please approve T-1", "please   approve T-1", "please\u0085approve T-1",
+    "please approve T-1"]) if text]
 
 
 def _acts(text):
@@ -337,12 +373,21 @@ def test_the_wrapper_still_starts_python_for_what_the_hook_acts_on(text, tmp_pat
     assert started is True
 
 
+def payload_raw(text):
+    """The same payload with the characters as raw UTF-8 (not `\\uXXXX`), the way a harness may write it."""
+    return json.dumps({"session_id": "s-1", "cwd": "/nowhere", "hook_event_name": "UserPromptSubmit",
+                       "prompt": text, "prompt_id": "p-1"}, ensure_ascii=False).encode("utf-8")
+
+
 @needs_bash
+@pytest.mark.parametrize("ensure_ascii", [True, False], ids=["escaped", "raw-utf8"])
 @pytest.mark.parametrize("text", CORPUS, ids=range(len(CORPUS)))
-def test_the_wrapper_asks_python_whenever_the_dispatchers_prefilter_does(text, tmp_path):
-    """The shell test is a superset of the python one: it may start python for more, never for less."""
-    if crew_hook._approval_wanted(payload(text)):  # pylint: disable=protected-access
-        _, _, started = _wrapper(tmp_path, payload(text))
+def test_the_wrapper_asks_python_whenever_the_dispatchers_prefilter_does(text, ensure_ascii, tmp_path):
+    """The shell test is a superset of the python one: it may start python for more, never for less.
+    Held for both ways of writing the JSON: `\\u00a0` escapes and the raw UTF-8 bytes."""
+    data = payload(text) if ensure_ascii else payload_raw(text)
+    if crew_hook._approval_wanted(data):  # pylint: disable=protected-access
+        _, _, started = _wrapper(tmp_path, data)
         assert started is True
 
 

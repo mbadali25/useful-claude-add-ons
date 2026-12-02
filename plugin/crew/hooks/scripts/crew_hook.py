@@ -524,6 +524,11 @@ def _approval_wanted(raw):
 # needs the prompt to start with `/crew:...`, `<command-`, or an `approve` line) -- and a prompt that fails any
 # line above stays fail-closed.
 NOTIFICATION_PASS = "a harness task-notification passes on a fault, so nothing is blocked"
+# The rows (by script) whose FAULT a notification may ride, named one by one like RETRY_SAFE: a row is here only after
+# someone has read it and shown it can do nothing with a prompt that is wholly a notification. approval-hook.sh is the
+# only one (it reads such a prompt as no approval in every branch). A UserPromptSubmit guard added later is NOT here, so
+# it fails closed on a notification too until it is added by name. tests/test_ups_notification_failopen.py pins the set.
+NOTIFICATION_SAFE = frozenset({"approval-hook.sh"})
 _NOTIFICATION_OPEN = "<task-notification>"
 _NOTIFICATION_CLOSE = "</task-notification>"
 _COMMANDISH = re.compile(r"crew:(?:approve|confirm-config|allow-run)|</?command-", re.IGNORECASE)
@@ -998,7 +1003,10 @@ def _settle(event, chosen, results, root, armed_fn, notification=False):
             if said:
                 heard.append(said if said.endswith("\n") else said + "\n")
             if row.guard and event in BLOCKING_EVENTS:
-                faults.append((label, f"crew-hook: {reason}"))
+                if notification and row.script in NOTIFICATION_SAFE:
+                    notes.append((f"{label}\n" if label else "") + f"crew-hook: {reason}; {NOTIFICATION_PASS}.\n")
+                else:
+                    faults.append((label, f"crew-hook: {reason}"))
             else:
                 notes.append((f"{label}\n" if label else "") + f"crew-hook: {reason}\n")
             continue
@@ -1007,12 +1015,12 @@ def _settle(event, chosen, results, root, armed_fn, notification=False):
             # a guard's own "no usable python" refusal still blocks, but it is not a policy deny
             stderr = UNKNOWN_PYTHON + "\n" + stderr
         merge_in.append({"exit": res["exit"], "stdout": _text(res["stdout"]), "stderr": stderr})
-    if faults and not notification and armed_fn(root):
+    if faults and armed_fn(root):
         text = "".join((f"{label}\n" if label else "") + f"{line}; failing closed (armed repo).\n"
                        for label, line in faults)
         # a child that did block still gets to say why
         return 2, b"", (merge(event, merge_in)["stderr"] + "".join(heard) + text).encode("utf-8")
-    why_not = (NOTIFICATION_PASS if notification else "the repo is not armed, so this is not a block") + ".\n"
+    why_not = "the repo is not armed, so this is not a block.\n"
     notes.extend((f"{label}\n" if label else "") + f"{line}; {why_not}" for label, line in faults)
     merged = merge(event, merge_in)
     stderr = merged["stderr"] + "".join(heard) + "".join(notes)
@@ -1066,7 +1074,8 @@ def main(argv=None, stdin=None, stdout=None, stderr=None, env=None):
 
 
 def _fault(event, root, message, notification=False):
-    if notification:
+    # no row is known here (the dispatcher itself failed), so the pass holds only if EVERY guard of the event may take it
+    if notification and all(row.script in NOTIFICATION_SAFE for row in TABLE if row.event == event and row.guard):
         return 0, f"{message}; {NOTIFICATION_PASS}.\n".encode("utf-8")
     if event in BLOCKING_EVENTS and armed(root):
         return 2, f"{message}; failing closed (armed repo).\n".encode("utf-8")
