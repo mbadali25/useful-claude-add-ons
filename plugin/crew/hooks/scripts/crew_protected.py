@@ -297,16 +297,15 @@ def _covered(path):
 # --- the readers, called on the paths they are given ----------------------------------------
 
 @contextlib.contextmanager
-def _machine_at(path, materialised=False):
+def _machine_at(path):
     """Point the readers that take only `root` at `path` for the machine
     layer: the same module attributes the suites patch (`GLOBAL_CONFIG_PATH`
-    in `crew_state` and `crew_config`). Not thread-safe; restored on exit.
-    `materialised`: `path` is a `judge_change` copy (`_run_machine_path`)."""
+    in `crew_state` and `crew_config`). Not thread-safe; restored on exit."""
     # pylint: disable=protected-access
     saved = crew_state.GLOBAL_CONFIG_PATH, crew_config.GLOBAL_CONFIG_PATH
     saved_run = crew_runapproval._machine_path
     crew_state.GLOBAL_CONFIG_PATH = crew_config.GLOBAL_CONFIG_PATH = path
-    crew_runapproval._machine_path = _run_machine_path(path, saved_run, materialised)
+    crew_runapproval._machine_path = _run_machine_path(path, saved_run)
     try:
         yield
     finally:
@@ -314,22 +313,25 @@ def _machine_at(path, materialised=False):
         crew_runapproval._machine_path = saved_run
 
 
-def _run_machine_path(path, original, materialised=False):
+def _run_machine_path(path, original):
     """`crew_runapproval.settings` finds the machine file under `~`, not
-    `GLOBAL_CONFIG_PATH`; this points it at `path`, with the reader's own
-    inside-the-project test (`crew_runapproval._machine_path`). Other files
-    the module finds under `~` are left alone.
+    `GLOBAL_CONFIG_PATH`; this points it at `path`. Other files the module
+    finds under `~` are left alone.
 
-    For a `judge_change` copy (`materialised`) only the copy's own root is
-    tested, never this process's working directory: the copies sit under the
-    temp folder, so a judge whose cwd is a parent of it (a home folder, a
-    drive root) would otherwise read both sides as off and call turning a
-    class on free (CLDDEV-171 review 5)."""
+    Of the reader's inside-the-project test (`crew_runapproval._machine_path`:
+    the project root and the working directory) only the root is kept, on
+    every route: a `judge_change` copy's own root, or the real repo root for
+    `check` and `baseline --init`. Never this process's working directory: a
+    judge whose cwd is a parent of the machine file (a home folder, a drive
+    root, the temp folder the copies sit under) would otherwise read the file
+    as off, so `judge_change` would call turning a class on free (review 5)
+    and `baseline --init` would record a class that is on as off (round 7).
+    That reads wider than the reader does from such a cwd, which is the safe
+    side: it can report a widening the hook would not honour, never miss one."""
     def at(tail, root, anywhere=False):
         if tail != crew_runapproval.CONFIG:
             return original(tail, root, anywhere)
-        folders = (root,) if materialised else (root, os.getcwd())
-        for folder in () if anywhere else folders:
+        for folder in () if anywhere else (root,):
             if folder and crew_runapproval._inside(path, folder):  # pylint: disable=protected-access
                 return None
         return path
@@ -584,11 +586,9 @@ def _unrowed(layers):
     return out
 
 
-def effective_protected(root, global_path=None, store=None, tracker=None, targets=None,
-                        materialised=False):
+def effective_protected(root, global_path=None, store=None, tracker=None, targets=None):
     """`{"policy", "raw", "honour", "unrowed", "targets", "layers"}` for the
     repo at `root` on the paths given (the real ones by default).
-    `materialised`: `root` and `global_path` are a `judge_change` copy.
 
     Each layer is read strictly first (`read_layer`); a leaf that reads a
     layer that is `unknown` is Unknown whatever its reader would say."""
@@ -599,7 +599,7 @@ def effective_protected(root, global_path=None, store=None, tracker=None, target
               "repo": read_layer(repo_file, targets.get("repo"))}
     ctx = {"root": root, "machine": machine, "repo_file": repo_file, "layers": layers,
            "store": store or crew_humanonly.store_dir(machine), "tracker": tracker}
-    with _machine_at(machine, materialised):
+    with _machine_at(machine):
         policy, raw, honour = _compute(ctx)
     bad = {layer: row["why"] for layer, row in layers.items() if row["state"] == UNKNOWN}
     for leaf in LEAVES:
@@ -846,8 +846,7 @@ def judge_change(before_layers, after_layers, tracked=crew_humanonly.UNKNOWN, ro
         for side, layers in (("before", before_layers), ("after", after_layers)):
             root, machine = _materialise(os.path.join(scratch, side), layers)
             snaps.append(effective_protected(root, global_path=machine,
-                                             tracker=lambda _path: tracked,
-                                             materialised=True))
+                                             tracker=lambda _path: tracked))
         return _judge(snaps[0], snaps[1], route)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)

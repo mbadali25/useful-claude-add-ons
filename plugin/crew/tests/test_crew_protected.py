@@ -720,6 +720,39 @@ def case_mb24_run_change_ignores_the_judges_cwd(mod, world):
                      RUN_LEAF["classes"])
 
 
+def case_mb28_run_init_ignores_the_judges_cwd(mod, world):
+    """`baseline --init` run from a cwd that is a parent of HOME (the home
+    folder itself, or above it) records a class that is on as on: only the
+    repo root is tested, never the cwd (CLDDEV-171 round 8). Recording it as
+    off would let a later check from such a cwd call the class free."""
+    on = _run_body(["verify-trust"], 300, ["approve"])
+    world.put("machine", on)
+    for cwd in (world.base, world.home):
+        if world.baseline.exists():
+            world.baseline.unlink()
+        world.monkeypatch.chdir(cwd)
+        written, why = world.init(mod)
+        assert written, why
+        store = json.loads(world.baseline.read_text(encoding="utf-8"))
+        recorded = store["repos"][mod.repo_key(str(world.root))]["policy"]
+        assert recorded[RUN_LEAF["classes"]] == ["verify-trust"], (cwd, recorded)
+        world.monkeypatch.chdir(world.root)
+        result = world.drift(mod, advance=False)
+        assert result["status"] == FREE and not result["changed"], (cwd, result["changed"])
+
+
+def case_mb29_run_check_ignores_the_judges_cwd(mod, world):
+    """`check` (judge_drift) run from a cwd that is a parent of HOME still
+    sees a class turned on since the baseline (CLDDEV-171 round 8)."""
+    world.put("machine", RUN_NARROW)
+    world.monkeypatch.chdir(world.root)
+    assert world.init(mod)[0]
+    world.put("machine", _run_body(["verify-trust"], 300, ["approve"]))
+    for cwd in (world.base, world.home):
+        world.monkeypatch.chdir(cwd)
+        _widens_only(mod, world.drift(mod, advance=False), RUN_LEAF["classes"])
+
+
 def case_mb27_run_verbs_not_an_object(mod, world):
     """`verbs` that is present but not an object (a bare list) is read by the
     reader as its default; here it is unknown, not that default."""
@@ -1153,16 +1186,26 @@ MUTATIONS = (
      '    "approvals.run.ttlSeconds": ("rank", lambda v: -v),',
      ("case_mb22_run_ttl_longer_widens", "case_ma10_run_equal_or_narrower_is_free")),
     ("judge_change reads approvals.run from the real HOME",
-     "    crew_runapproval._machine_path = _run_machine_path(path, saved_run, materialised)\n",
+     "    crew_runapproval._machine_path = _run_machine_path(path, saved_run)\n",
      "",
      ("case_mb20_run_classes_widen", "case_mb21_run_verbs_widen",
-      "case_mb22_run_ttl_longer_widens")),
+      "case_mb22_run_ttl_longer_widens", "case_mb28_run_init_ignores_the_judges_cwd",
+      "case_mb29_run_check_ignores_the_judges_cwd")),
     ("an approvals.run value outside its domain read as the reader's default",
      '    policy.update(_run_domain(layers["machine"]["cfg"]))\n', "",
      ("case_mb23_run_value_outside_its_domain",)),
-    ("judge_change tests the judging process's cwd",
-     "        folders = (root,) if materialised else (root, os.getcwd())\n",
-     "        folders = (root, os.getcwd())\n", ("case_mb24_run_change_ignores_the_judges_cwd",)),
+    ("every route tests the judging process's cwd",
+     "        for folder in () if anywhere else (root,):\n",
+     "        for folder in () if anywhere else (root, os.getcwd()):\n",
+     ("case_mb24_run_change_ignores_the_judges_cwd",
+      "case_mb28_run_init_ignores_the_judges_cwd",
+      "case_mb29_run_check_ignores_the_judges_cwd")),
+    ("check and baseline --init test the judging process's cwd (round 7's rule)",
+     "        for folder in () if anywhere else (root,):\n",
+     "        folders = (root,) if \"crew-protected-\" in root else (root, os.getcwd())\n"
+     "        for folder in () if anywhere else folders:\n",
+     ("case_mb28_run_init_ignores_the_judges_cwd",
+      "case_mb29_run_check_ignores_the_judges_cwd")),
     ("an approvals.run.verbs that is not an object read through",
      '    if verbs is not None and not isinstance(verbs, dict):\n'
      '        out["approvals.run.verbs.verifyTrust"] = Unknown(\n'
