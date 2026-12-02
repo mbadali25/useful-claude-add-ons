@@ -159,6 +159,15 @@ read entries under any `## [` heading.
 - crew 1.3.159: re-bump only - interim number on the stop-budget reader branch (PR #788, pushed, never on main); the accepted-value test changed plugin/crew after the number was set, so the branch moved to 1.3.160; the change is recorded under crew 1.3.160
 - crew 1.3.36: re-bump only - interim number on the promote-gate branch before main reached 1.3.40; the change is recorded under crew 1.3.41
 
+### Added — crew 1.3.221: `/crew:allow-run` ships, and `approvals.run.*` is a hand edit to the machine file only (CLDDEV-171)
+
+- **Summary.** `crew` 1.3.221 makes the owner-typed run approval usable from a prompt: with `approvals.run.classes` naming `verify-trust` in `~/.claude/crew/config.json`, typing `/crew:allow-run <id>` answers one refused `verify_trust.py` request, and no crew command or writer can turn that on for you.
+- **What.** The `/crew:allow-run` command file ships (`/crew:help` lists it) and tells the session to relay the prompt hook's answer verbatim; the hook, not the file, mints the one-use receipt. The three keys `approvals.run.classes`, `approvals.run.ttlSeconds` and `approvals.run.verbs.verifyTrust` are machine-only rows in the key registry (`CONFIG.md`, `keys.json`, the global template and blank).
+- **Hand edit only.** `/crew:config`, `crew_config.py --set`, `/crew:confirm-config` and rebuild/restore refuse to write, re-arm or widen any `approvals.run.*` key at either layer, and no crew writer (migrate included) rewrites a machine file with a repeated key into one the reader would read as on; no repo file can turn the route on. The owner writes the machine file by hand.
+- **Drift.** `crew_protected.py` (report-only) has direction rows for the three keys (classes and verbs widen as they grow, a longer TTL widens), reads the machine file wherever HOME is, and judges a value the reader would collapse to its default as unknown. A baseline written before these rows lists each as "not in the baseline"; `baseline --init` absorbs one no wider than the reader's default, and otherwise refuses, listing every changed leaf (a protected key with no row is shown with its value hidden) and offering the re-init step only when every blocking row is a new leaf.
+- **Tests.** `test_allow_run_command.py`; cases `case_mb20`-`case_mb36` and `case_ma10`-`case_ma12` with 23 new in-file mutations in `test_crew_protected.py`; registry, blank, menu and key-set suites updated.
+- **Version.** The branch set no version before this; main is at 1.3.218, 1.3.219 is held by PR #828 and 1.3.220 is taken by #828's re-bump, so this lands as 1.3.221.
+
 ### Fixed — crew 1.3.218: the scope guard's verify-trust rule stops refusing PowerShell format loops and files named after the trust script (PR #818, CLDDEV-153)
 
 - **Summary.** `crew` 1.3.218 lands the scope guard fix described under crew 1.3.208: harmless PowerShell Jira format loops and listings or copies of `verify-trust-explained.html` are no longer refused as a verify-trust attempt.
