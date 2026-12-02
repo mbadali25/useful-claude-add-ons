@@ -3489,6 +3489,37 @@ def _carry_hand_edit(target, current):
     return carried
 
 
+def _hand_edit_source(current, raw):
+    """What `_carry_hand_edit` may carry from: `current` when the run-approval
+    reader would read these bytes, else `{}` (CLDDEV-171 review 3).
+
+    `crew_runapproval.settings` reads a file that repeats ANY key as "off",
+    but `current` is a last-wins parse of it. Carrying its block into the
+    clean file a rebuild or restore writes would turn the route from off to
+    on, so a file with a repeated key carries nothing: the route stays off,
+    and the owner writes the block again by hand if they want it."""
+    if raw is not None and crew_config_files.repeated_key(raw):
+        return {}
+    return current
+
+
+def _not_carried(current, source):
+    """The note for each hand-edit block `_hand_edit_source` withheld."""
+    return [f"{key}: NOT carried over: the current file repeats a key, which "
+            "the run-approval reader reads as off; write it again by hand"
+            for key in MACHINE_HAND_EDIT
+            if source is not current
+            and _dig(current, tuple(key.split("."))) is not _MISSING]
+
+
+def _refused_at_or_under(dotted):
+    """True when `dotted` is AT or UNDER a `MACHINE_REFUSED` key, never at a
+    parent of one (CLDDEV-171 review 3): content at a parent, such as
+    `"graph": {"obsidian": {}}`, holds no consent and locks nothing."""
+    return any(dotted == key or dotted.startswith(key + ".")
+               for key in MACHINE_REFUSED)
+
+
 def _shape(dotted):
     """`block`, `open` (at or under an open table), `leaf`, `under` (past a
     template leaf, which takes a value, not keys) or `unknown`."""
@@ -3534,11 +3565,17 @@ def null_means(dotted, layer):
 
 
 def _consent_refusal(dotted):
-    # A parent of a refused key is refused too (CLDDEV-171 review 2): a
+    # A parent of a hand-edit key is refused too (CLDDEV-171 review 2): a
     # `null`, `{}`, scalar or list at `approvals` would replace the block.
+    # Only a hand-edit key's parent (review 3): a parent of any other refused
+    # key keeps its own reason (not settable, a block), and the refusal names
+    # the key asked for, not a child of it.
     for key, reason in MACHINE_REFUSED.items():
-        if dotted == key or dotted.startswith(key + ".") or key.startswith(dotted + "."):
+        if dotted == key or dotted.startswith(key + "."):
             return reason
+    for key in MACHINE_HAND_EDIT:
+        if key.startswith(dotted + "."):
+            return f"it holds {key}, {MACHINE_REFUSED[key]}"
     return None
 
 
@@ -3681,7 +3718,9 @@ def _content_problem(dotted, layer, value):
     refusing it would lock a machine file (this owner's holds `autopilot.mode`
     ahead of T-0070) that nothing reads the key from."""
     if layer == "machine" and _consent_refusal(dotted):
-        if not _near_hand_edit(dotted):
+        # At or under a refused key only, never at its parent (review 3), and
+        # never the owner's own hand edit.
+        if _refused_at_or_under(dotted) and not _hand_edit(dotted):
             return _consent_refusal(dotted)
     shape = _shape(dotted)
     if shape == "under":
@@ -3751,7 +3790,31 @@ def global_snapshot(path=None):
         raise GlobalWriteRefused(
             f"{exc}; left untouched. Fix or remove it by hand before a write "
             "can merge into it") from exc
+    _refuse_repeated_key(real_path, raw)
     return parsed, raw, crew_config_files.digest(raw)
+
+
+def _refuse_repeated_key(path, raw):
+    """`GlobalWriteRefused` when the machine file's bytes repeat ANY key
+    (CLDDEV-171 review 3). A write keeps one value per key, and the
+    run-approval reader reads a file with a repeated key as off, so a write of
+    an unrelated key would hand it a clean file it reads as on."""
+    why = None if raw is None else crew_config_files.repeated_key(raw)
+    if why:
+        raise GlobalWriteRefused(
+            f"{path} holds a {why}; a write keeps only one of its values, and "
+            "the run-approval reader reads a file with a repeated key as off, "
+            "so a write could turn it on. Left untouched: fix the duplicate by "
+            "hand first")
+
+
+def _bytes_or_none(path):
+    """The file's bytes, or None when it cannot be read (absent)."""
+    try:
+        with open(path, "rb") as handle:
+            return handle.read()
+    except OSError:
+        return None
 
 
 def _plan_on(base, updates, layer, label, global_cfg=None):
@@ -3919,6 +3982,8 @@ def write_global_config(updates, path=None, expect=None):
     out = {}
 
     def _mutate(parsed):
+        # The bytes under the lock, not only the planned snapshot's (review 3).
+        _refuse_repeated_key(real_path, _bytes_or_none(real_path))
         out["plan"] = _plan_on(parsed, updates, "machine", real_path)
         if not out["plan"][1]:
             return None
@@ -4030,9 +4095,14 @@ _REPO_WIDENING = {
 
 def _repo_refusal(dotted):
     for prefix, reason in REPO_REFUSED.items():
-        if (dotted == prefix or dotted.startswith(prefix + ".")
-                or prefix.startswith(dotted + ".")):
+        if dotted == prefix or dotted.startswith(prefix + "."):
             return reason
+    # A parent of a hand-edit key only (CLDDEV-171 review 3), naming the key
+    # asked for: `--unset scope` or `--unset context` keeps "not a settable
+    # leaf", not the reason of some child of it.
+    for key in MACHINE_HAND_EDIT:
+        if key in REPO_REFUSED and key.startswith(dotted + "."):
+            return f"it holds {key}, {REPO_REFUSED[key]}"
     return None
 
 
@@ -4260,6 +4330,8 @@ def apply_confirmed_optout(layer, dotted, path, expect, global_path=None, value=
     out = {}
 
     def _mutate(parsed):
+        if layer == "machine":
+            _refuse_repeated_key(path, _bytes_or_none(path))  # review 3
         global_cfg = None if layer == "machine" else machine_view(global_path)[0]
         out["plan"] = _plan_on(parsed, {dotted: value}, layer, path, global_cfg)
         if not out["plan"][1]:
@@ -4631,7 +4703,7 @@ def plan_rebuild(root, layer, use_profile=True, global_path=None):
     if layer == "repo" and not os.path.isdir(os.path.join(root, ".crew")):
         raise RebuildRefused(f"{root} has no .crew/ directory; run /crew:init to set it up")
     path = _layer_file(root, layer, global_path)
-    state, current, _raw = _file_state(path)
+    state, current, raw = _file_state(path)
     target = _layer_template(layer)
     notes = [f"current {path}: {state}"]
     if use_profile:
@@ -4671,8 +4743,10 @@ def plan_rebuild(root, layer, use_profile=True, global_path=None):
         notes.append("--no-profile: the template alone")
     if layer == "repo" and isinstance(current.get("platform"), dict):
         target["platform"] = copy.deepcopy(current["platform"])
-    for key in _carry_hand_edit(target, current):
+    source = _hand_edit_source(current, raw)
+    for key in _carry_hand_edit(target, source):
         notes.append(f"{key}: carried over unchanged from the current file (a hand edit)")
+    notes.extend(_not_carried(current, source))
     global_cfg = machine_view(global_path)[0]
     problems = merged_problems(target, set(), "the rebuilt file", layer)
     if problems:
@@ -4725,7 +4799,7 @@ def plan_restore(root, layer, stamp, global_path=None, force_invalid=False):
         restored = json.loads(data.decode("utf-8-sig"))
     except ValueError:
         restored = None
-    _state, current, _raw = _file_state(path)
+    _state, current, raw = _file_state(path)
     if not isinstance(restored, dict):
         if not force_invalid:
             raise RebuildRefused(
@@ -4734,10 +4808,19 @@ def plan_restore(root, layer, stamp, global_path=None, force_invalid=False):
                 "restore it anyway")
         return data, None
     kept = copy.deepcopy(restored)
-    _carry_hand_edit(kept, current)
+    _carry_hand_edit(kept, _hand_edit_source(current, raw))
     if any(_canonical(_dig(kept, tuple(key.split(".")))) !=
            _canonical(_dig(restored, tuple(key.split("."))))
            for key in MACHINE_HAND_EDIT):
+        why = crew_config_files.repeated_key(data)
+        if why:
+            # Review 3: re-serialising keeps one value of each repeated key, so
+            # a tier conflict (or any other repeat) would silently change.
+            raise RebuildRefused(
+                f"backup {stamp} holds a {why}; restoring it would rewrite it "
+                "with the current file's approvals.run block, and a rewrite "
+                "keeps only one value of a repeated key. Nothing written: "
+                "restore another backup, or copy this one back by hand")
         restored = kept
         data = (json.dumps(restored, indent=2) + "\n").encode("utf-8")
     return data, _diff_changes(current, restored, layer, machine_view(global_path)[0])

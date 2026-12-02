@@ -26,6 +26,8 @@ Both config writers (`crew_config.write_global_config`,
     moved without ever replacing an existing destination and without ever
     removing a file that replaced the source mid-move (review round 3).
   * `create_bytes` -- a new file, atomically, refusing an existing one.
+  * `repeated_key` -- whether the bytes repeat a key in ANY object, by the
+    run-approval reader's own rule (CLDDEV-171 review 3).
 
 No crew imports, so `crew_config` and `crew_config_menu` can both import it.
 """
@@ -41,6 +43,7 @@ import time
 
 import _promote_match
 import crew_common
+import crew_runapproval
 
 # How long `Lock` waits for another crew writer before refusing. A module
 # attribute read at acquire time, so a test can shorten it.
@@ -338,6 +341,29 @@ def _tier_map_duplicates(text):
         if isinstance(entry, _Repeats) and entry.repeats:
             return (f"repeats {', '.join(sorted(set(entry.repeats)))} in the tier entry "
                     f"{target}; a rewrite would keep only one value. Fix it by hand")
+    return None
+
+
+def repeated_key(raw):
+    """`duplicate key 'x'` when the bytes `raw` repeat a key in ANY object,
+    else None (CLDDEV-171 review 3). Unparsable bytes are None: `_parse`
+    reports those.
+
+    The rule is `crew_runapproval`'s own (`_no_duplicate_keys`, the hook
+    `crew_runapproval.settings` reads the machine file with), reused rather
+    than copied so the two cannot drift. That reader reads a file that
+    repeats a key as "off". `json.loads` keeps one value of a repeated key,
+    so a writer that parses such a file and writes it back hands the reader a
+    clean file it reads as ON: the owner's switch turned on by a crew writer.
+    The machine writers refuse such a file, and `--rebuild`/`--restore` carry
+    no `approvals.run` block out of one."""
+    try:
+        json.loads(raw.decode("utf-8-sig"),
+                   object_pairs_hook=crew_runapproval._no_duplicate_keys)  # pylint: disable=protected-access
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
+        return None
+    except ValueError as exc:  # the hook's: a repeated key
+        return str(exc)
     return None
 
 

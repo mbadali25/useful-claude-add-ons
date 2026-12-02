@@ -860,6 +860,16 @@ def _plan_global_file(plan, path, raw, accept_dropped):
         return
     if _tier_repeat(plan, path, raw):
         return
+    repeated = crew_config_files.repeated_key(raw)
+    if repeated:
+        # CLDDEV-171 review 3: the run-approval reader reads a machine file
+        # that repeats ANY key as off; this rewrite keeps one value per key,
+        # so it would hand that reader a clean file it reads as on.
+        plan["conflicts"].append(
+            f"{path} holds a {repeated}; a rewrite keeps only one of its values, "
+            "and the run-approval reader reads a file with a repeated key as off. "
+            "Fix the duplicate by hand, then preview again")
+        return
     if os.path.lexists(path + TMP_SUFFIX):
         plan["conflicts"].append(f"{path}{TMP_SUFFIX}: exists - migrate stages through that "
                                  "name and will not overwrite it")

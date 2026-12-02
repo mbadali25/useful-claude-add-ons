@@ -556,3 +556,171 @@ def test_migrate_global_rewrites_the_machine_file_but_not_the_block(tmp_path, mo
     assert code == 0
     assert after["guards"]["profile"] == "off"  # the rewrite did happen
     assert after.get("approvals") == approvals
+
+
+# --- review 3: a file that repeats a key reads OFF; no crew writer turns it ON ---
+# `crew_runapproval.settings` reads a machine file that repeats ANY key as off,
+# but a last-wins parse of it still holds the block. Each writer below either
+# refuses such a file or carries no block out of it.
+
+DUP_ARMED = ('{"notify": {"chatId": "1"}, "notify": {"chatId": "1"}, '
+             '"approvals": {"run": {"classes": ["verify-trust"], '
+             '"verbs": {"verifyTrust": ["approve"]}}}}')
+DUP_ONLY = '{"notify": {"chatId": "1"}, "notify": {"chatId": "2"}}'
+
+
+def _reader_off(machine_bytes, tmp_path, monkeypatch):
+    """`ra.settings` on these exact bytes, as the machine file."""
+    home = tmp_path / "reader-home"
+    (home / ".claude" / "crew").mkdir(parents=True, exist_ok=True)
+    (home / ".claude" / "crew" / "config.json").write_bytes(machine_bytes)
+    work = tmp_path / "reader-work"
+    work.mkdir(exist_ok=True)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.chdir(work)
+    return ra.settings(str(work / "repo"))["classes"] == frozenset()
+
+
+def test_the_reader_reads_a_file_that_repeats_a_key_as_off(tmp_path, monkeypatch):
+    """The premise of every case below, and its positive control."""
+    assert _reader_off(DUP_ARMED.encode(), tmp_path, monkeypatch)
+    assert not _reader_off(json.dumps({"approvals": ARMED}).encode(), tmp_path, monkeypatch)
+
+
+@pytest.mark.parametrize("profile", [True, False], ids=["profile", "no-profile"])
+def test_rebuild_carries_nothing_from_a_file_that_repeats_a_key(layers, capsys, profile):
+    root, machine = layers
+    machine.write_text(DUP_ARMED, encoding="utf-8")
+    _forge_profile(machine, {"notify.chatId": "1"})
+
+    code = _cli(root, machine, "--rebuild", "--global", "--apply",
+                *([] if profile else ["--no-profile"]))
+    out = capsys.readouterr().out
+
+    assert code == 0
+    assert "approvals" not in _machine_json(machine)
+    assert "approvals.run: NOT carried over: the current file repeats a key" in out, out
+
+
+@pytest.mark.parametrize("stamped", [ARMED, None], ids=["stamp-armed", "stamp-without"])
+def test_restore_carries_nothing_from_a_file_that_repeats_a_key(layers, capsys, stamped):
+    """`stamp-armed`: the stamp's block equals the current file's last-wins
+    block, which would write the stamped bytes (armed, clean) as they are.
+    `stamp-without`: the current file's block would be carried into them."""
+    root, machine = layers
+    stamp = _stamp(machine, stamped)
+    machine.write_text(DUP_ARMED, encoding="utf-8")
+
+    code = _cli(root, machine, "--restore", stamp, "--global", "--apply")
+    capsys.readouterr()
+    restored = _machine_json(machine)
+
+    assert code == 0
+    assert restored["notify"]["chatId"] == "stamped"  # the restore did happen
+    assert "approvals" not in restored
+
+
+@pytest.mark.parametrize("text", [DUP_ARMED, DUP_ONLY], ids=["with-approvals", "without"])
+def test_set_refuses_a_machine_file_that_repeats_a_key(layers, capsys, text):
+    root, machine = layers
+    machine.write_text(text, encoding="utf-8")
+    before = machine.read_bytes()
+
+    code = _cli(root, machine, "--set", 'notify.chatId="3"', "--apply")
+    err = capsys.readouterr().err
+
+    assert (code, machine.read_bytes()) == (2, before)
+    assert "duplicate key 'notify'" in err, err
+    assert "fix the duplicate by hand" in err, err
+
+
+def test_the_repeated_key_refusal_holds_under_the_lock_too(layers, monkeypatch):
+    """A file that gained a repeated key after the plan read it (the plan's
+    snapshot stood in for here by a last-wins read) is refused by the write
+    itself, on the bytes it reads under the lock."""
+    _root, machine = layers
+    machine.write_text(DUP_ARMED, encoding="utf-8")
+    before = machine.read_bytes()
+
+    def _last_wins(path=None):
+        raw = pathlib.Path(path).read_bytes()
+        return json.loads(raw), raw, crew_config.crew_config_files.digest(raw)
+    monkeypatch.setattr(crew_config, "global_snapshot", _last_wins)
+
+    with pytest.raises(crew_config.GlobalWriteRefused, match="fix the duplicate by hand"):
+        crew_config.write_global_config({"notify.chatId": "3"}, str(machine))
+    assert machine.read_bytes() == before
+
+
+def test_migrate_global_refuses_a_file_that_repeats_a_key(tmp_path, monkeypatch, capsys):
+    machine = tmp_path / "home" / ".claude" / "crew" / "config.json"
+    machine.parent.mkdir(parents=True)
+    guard = crew_state.ALL_GUARD_NAMES[0]
+    machine.write_text(DUP_ARMED[:-1] + f', "guards": {{"{guard}": "off"}}}}', encoding="utf-8")
+    before = machine.read_bytes()
+    monkeypatch.setattr(crew_state, "GLOBAL_CONFIG_PATH", str(machine))
+
+    code = crew_migrate.main(["--global", "--apply"])
+    err = capsys.readouterr()
+
+    assert code == 1
+    assert machine.read_bytes() == before
+    assert "duplicate key 'notify'" in err.out + err.err, err
+
+
+@pytest.mark.parametrize("content", [
+    {"graph": {"obsidian": {}}}, {"graph": {"obsidian": None}}, {"graph": {}},
+    {"graph": "x"}, {"graph": None}, {"approvals": {}}, {"approvals": "x"}],
+    ids=["obsidian-empty", "obsidian-null", "graph-empty", "graph-scalar", "graph-null",
+         "approvals-empty", "approvals-scalar"])
+def test_content_at_a_consent_parent_does_not_lock_the_machine_file(layers, capsys, content):
+    """Only a value AT or UNDER a refused key is a pre-existing problem; an
+    owner who deleted `confirmed` (the old remedy) can still write."""
+    root, machine = layers
+    machine.write_text(json.dumps(content), encoding="utf-8")
+
+    code = _cli(root, machine, "--set", 'notify.chatId="1"', "--apply")
+    err = capsys.readouterr().err
+
+    assert code == 0, err
+    assert _machine_json(machine)["notify"]["chatId"] == "1"
+
+
+@pytest.mark.parametrize("args, key, reason", [
+    (["--repo", "--unset", "context"], "context", "not a settable leaf of .crew/config.json"),
+    (["--repo", "--unset", "scope"], "scope", "not a settable leaf of .crew/config.json"),
+    (["--global", "--unset", "graph"], "graph", "not settable in the machine-global config"),
+    (["--global", "--unset", "approvals"], "approvals", "it holds approvals.run, "),
+    (["--repo", "--unset", "approvals"], "approvals", "it holds approvals.run, ")],
+    ids=["repo-context", "repo-scope", "machine-graph", "machine-approvals", "repo-approvals"])
+def test_a_parent_refusal_names_the_key_asked_for(layers, capsys, args, key, reason):
+    """A parent of a refused key keeps its own reason (as before CLDDEV-171),
+    except a parent of the hand edit, which says it holds it."""
+    root, machine = layers
+
+    assert _cli(root, machine, *args) == 2
+    err = capsys.readouterr().err
+
+    assert f"layer: {key} - {reason}" in err, err
+
+
+@pytest.mark.parametrize("layer", ["machine", "repo"])
+def test_restore_refuses_to_rewrite_a_stamp_that_repeats_a_key(layers, capsys, layer):
+    """The stamp's block differs from the current file's, so the restore
+    would re-serialise it, keeping one value of the repeated tier target."""
+    root, machine = layers
+    path = machine if layer == "machine" else root / ".crew" / "config.json"
+    schema = '' if layer == "machine" else f'"schema": {crew_state.SCHEMA_CURRENT}, '
+    path.write_text('{' + schema + '"tiers": {"host:a": "report", "host:a": "allow"}, '
+                    '"approvals": {"run": {"classes": ["verify-trust"]}}}', encoding="utf-8")
+    stamp = crew_backup.backup(str(path))
+    path.write_text('{' + schema.rstrip(", ") + '}' if schema else "{}", encoding="utf-8")
+    before = path.read_bytes()
+
+    code = _cli(root, machine, "--restore", stamp, "--global" if layer == "machine" else "--repo",
+                "--apply")
+    err = capsys.readouterr().err
+
+    assert (code, path.read_bytes()) == (2, before)
+    assert "duplicate key 'host:a'" in err, err

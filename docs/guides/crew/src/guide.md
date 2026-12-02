@@ -585,10 +585,13 @@ answer means no. The keys are machine-only registry keys, set by hand in
 the machine file. `/crew:config` and `crew_config.py --set` or `--unset`
 refuse them, and their parent `approvals`, at both layers. `--save-profile`
 never captures them. `--rebuild` and `--restore` keep the current file's
-`approvals.run` block as it is and ignore a profile's or a backup's. So no
-crew command turns the route on, back on after you removed it, or wider.
-That is the config writer's rule; it does not stop a tool that edits the
-file directly.
+`approvals.run` block as it is and ignore a profile's or a backup's. A
+machine file that repeats any key reads as off, so crew's writers treat it
+so: `--set`, `--unset` and `crew_migrate --global` refuse it until you fix
+the duplicate by hand, and `--rebuild` and `--restore` carry no
+`approvals.run` block out of it. So no crew command turns the route on, back
+on after you removed it, or wider. That is the config writer's rule; it does
+not stop a tool that edits the file directly.
 `/crew:allow-run` has its own command file. It is a
 tripwire, not a sandbox: a child Claude that resumes your session is handed
 your session's id, and only the guard's refusal of that command stands in

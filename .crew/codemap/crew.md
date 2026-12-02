@@ -1003,12 +1003,19 @@ JUDGEMENT: default off. The keys are read raw from the machine file by
 `plugin/crew/hooks/scripts/crew_config.py` `MACHINE_REFUSED` and
 `REPO_REFUSED`, and in `MACHINE_HAND_EDIT`, which keeps `_content_problem`
 from treating a hand-written value as a pre-existing problem. `_consent_refusal`
-and `_repo_refusal` also refuse a parent of a refused key (`--set approvals=null`,
-`--unset approvals`). No whole-file writer writes the block (review 2):
-`profile_section` skips it (`_near_hand_edit`), and `plan_rebuild` and
-`plan_restore` both call `_carry_hand_edit`, which keeps the current file's
-`approvals.run` and drops the template's, the profile's or the backup's.
-`crew_migrate --global` leaves it alone (`test_allow_run_command.py`). `plugin/crew/commands/allow-run.md`
+and `_repo_refusal` also refuse a parent of a `MACHINE_HAND_EDIT` key, naming
+that key (`--set approvals=null`, `--unset approvals`); a parent of any other
+refused key keeps its old reason, and `_content_problem` judges content only AT
+or UNDER a refused key (`_refused_at_or_under`, review 3). No whole-file writer
+writes the block (review 2): `profile_section` skips it (`_near_hand_edit`), and
+`plan_rebuild` and `plan_restore` both call `_carry_hand_edit`, which keeps the
+current file's `approvals.run` and drops the template's, the profile's or the
+backup's. Review 3: `crew_runapproval.settings` reads a file that repeats any key
+as off, so `_hand_edit_source` carries nothing out of one, `global_snapshot` and
+the machine `_mutate`s refuse one (`_refuse_repeated_key`), and so does
+`crew_migrate._plan_global_file`; all use `crew_config_files.repeated_key`, which
+reuses the reader's own `_no_duplicate_keys`. `plan_restore` refuses to
+re-serialise a backup that repeats a key (`test_allow_run_command.py`). `plugin/crew/commands/allow-run.md`
 ships (CLDDEV-171; `crew_help.GROUPS` "specialist", the 41-command count sites).
 Measured on Claude Code 2.1.334: the prompt hook receives the raw typed
 `/<plugin>:allow-run <id>` with a command file and with none. The store protection and the session binding are tripwires:

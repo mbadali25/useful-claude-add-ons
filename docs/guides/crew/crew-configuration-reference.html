@@ -399,8 +399,14 @@ machine file never blocks a write of another key. No whole-file writer writes
 them either: <code>--save-profile</code> leaves them out of the profile, and
 <code>--rebuild --global</code> and <code>--restore &lt;stamp&gt; --global</code> keep the current file's
 <code>approvals.run</code> block unchanged, ignoring the profile's values and the
-backup's block (an absent block stays absent). So no crew command turns the
-route on, back on after the owner removed it, or wider; that is the writer's
+backup's block (an absent block stays absent). The reader reads a machine
+file that repeats any key as off, and the writers hold to the same rule:
+<code>--set</code>, <code>--unset</code> and <code>crew_migrate --global</code> refuse such a file with "fix
+the duplicate by hand", and <code>--rebuild</code> and <code>--restore</code> carry no
+<code>approvals.run</code> block out of it, so the route stays off. A value at a parent
+of a consent key, such as <code>"graph": {"obsidian": {}}</code>, is not a consent value
+and blocks nothing. So no crew command turns the route on, back on after the
+owner removed it, or wider; that is the writer's
 rule, and it does not stop a tool that edits the file directly. The <code>/crew:allow-run</code> command
 file ships with crew. Measured on Claude Code 2.1.334 (Windows, <code>claude -p</code>): the prompt
 hook is handed the typed text raw, <code>"prompt": "/&lt;plugin&gt;:allow-run ar-123"</code>,
