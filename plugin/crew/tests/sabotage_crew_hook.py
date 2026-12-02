@@ -471,9 +471,9 @@ CREW_HOOK_MUTATIONS = (
      'notification=event == "UserPromptSubmit" and is_task_notification(payload))\n',
      'notification=event == "UserPromptSubmit")\n',
      _U + "test_a_fault_on_a_look_alike_still_fails_closed"),
-    # (Removed in round 2: "the fail-open is widened to every event" became an equivalent mutant. The per-row
-    # NOTIFICATION_SAFE allowlist holds the PreToolUse and Stop rows closed even when `notification` is True there,
-    # so widening only the event changes nothing the suite can see. The two allowlist rows below cover that layer.)
+    # (Removed in round 2: "the fail-open is widened to every event". Against its named PreToolUse test the mutation
+    # `notification=True` is vacuous, since no PreToolUse row is in NOTIFICATION_SAFE; the part of it that also drops
+    # is_task_notification duplicates the row above. The two allowlist rows below cover the allowlist layer.)
     ("the dispatcher-crash path forgets the notification pass", HOOK,
      '{type(exc).__name__}: {exc}", notification)\n',
      '{type(exc).__name__}: {exc}")\n',
