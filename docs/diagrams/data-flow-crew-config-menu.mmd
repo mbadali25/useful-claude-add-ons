@@ -3,8 +3,10 @@
 %% Purpose: The /crew:config menu (its rows, choices, Save, and repo-file delete and restore) and the one file layer every crew config write goes through: lock, compare-and-swap update, no-clobber move.
 %% Embed: none
 %% Split from data-flow-crew-config.mmd (the overview); edges to other parts are drawn there.
-%% Layout (CLDDEV-155): every line between the two boxes points from the menu down to the file layer, read_restorable() is drawn once per caller,
-%% and the menu rows that touch the file layer are declared first, so the lines form a path with no crossing. The dotted lines are drawn caller to callee, like the solid ones.
+%% Layout (CLDDEV-155): every line between the two boxes points from the menu down to the file layer, and read_restorable() and
+%% move_no_clobber() are each drawn once per caller (delete, restore), so the lines form two trees with no shared box and no crossing.
+%% The menu rows (menu_spec, choices, save) sit in a box of their own with no line to the other two: a box with no line out is laid out
+%% alone, so it cannot pull the others out of order. The dotted lines are drawn caller to callee, like the solid ones.
 %% Note FLOCK: Lock :104 - O_CREAT|O_EXCL &lt;path&gt;.lock holding the PID (a failed PID write removes it,
 %%    :134-141); Busy :63 after LOCK_WAIT_SECONDS :43. Serialises crew's writers, not a hand edit.
 %%    machine_lock() :273 is the machine file's Lock, ALWAYS taken (creates ~/.claude/crew/, never the file),
@@ -17,6 +19,8 @@
 %%    inode; a foreign file is linked back and its *.moving name KEPT (Displaced :71, exit 1; the link to the
 %%    backup is never undone after the rename). move_aside() :508 (the backup IS the inode), create_bytes()
 %%    :517
+%% Note FMOVE2: move_no_clobber() :466 - the same function as FMOVE, drawn a second time for restore_repo_config()
+%%    :962, which moves any current file aside through it
 %% Note FREST: read_restorable() :199 - a REGULAR file that restorable() :171 accepts: the ONE read delete
 %%    refuses by and restore accepts by. Drawn twice (FREST for delete, FREST2 for restore) so that no line
 %%    has to cross another; it is the one function
@@ -50,21 +54,25 @@ flowchart TB
         FREST["<b>read_restorable()</b> :199<br/>the ONE read delete refuses by<br/>(restore: see the copy)"]
         FMOVE["<b>move_no_clobber()</b> :466<br/>a rename that NEVER<br/>replaces its destination"]
         FREST2["<b>read_restorable()</b> :199<br/>the same read, which restore<br/>accepts by (copy of the box)"]
+        FMOVE2["<b>move_no_clobber()</b> :466<br/>the same rename, which restore<br/>moves a current file aside by (copy)"]
         FLOCK --- FUPD
     end
-    subgraph Menu["NEW (T-0075): the /crew:config menu - plugin/crew/hooks/scripts/crew_config_menu.py"]
+    subgraph Menu["NEW (T-0075): the /crew:config menu, delete and restore - plugin/crew/hooks/scripts/crew_config_menu.py"]
         direction TB
         MPLAN["<b>plan_delete()</b> :800<br/>holds the file's bytes and digests;<br/>delete_preview()"]
         MDEL["<b>apply_delete()</b> :852<br/>move_aside() to<br/>.crew/config.json.bak-UTC"]
         MREST["<b>restore_repo_config()</b> :962<br/>moves any current file aside,<br/>create_bytes()"]
+        MPLAN --> MDEL
+    end
+    subgraph Rows["NEW (T-0075): the /crew:config menu, rows and Save - same file, no line to the file layer"]
+        direction TB
         MSPEC["<b>menu_spec()</b> :317<br/>rows from the layer's template"]
         MCHOICE["<b>choices()</b> :215<br/>a value is offered only when<br/>the layer's planner accepts it"]
         MSAVE["<b>save()</b> :480<br/>plans BOTH layers<br/>before writing either"]
-        MPLAN --> MDEL
         MSPEC --> MCHOICE
         MCHOICE --> MSAVE
     end
     MPLAN -.-> FREST
     MDEL --> FMOVE
-    MREST --> FMOVE
+    MREST --> FMOVE2
     MREST -.-> FREST2
