@@ -24,7 +24,7 @@ file (`plugin/crew/CONFIG.md` is the one-line-per-key index).
 
 ## Repo blank: `config.blank.json`
 
-Copy to `.crew/config.json`. 59 keys in the blank, 37 left out.
+Copy to `.crew/config.json`. 59 keys in the blank, 38 left out.
 
 ### `core`
 
@@ -150,6 +150,7 @@ Copy to `.crew/config.json`. 59 keys in the blank, 37 left out.
 | `secondOpinion.provider` | a repo value, even at the default, overrides or narrows the machine file's value; set it in the repo file only to differ from your machine | `crew_config.py --set secondOpinion.provider=JSON --apply --repo` |
 | `secondOpinion.mode` | a repo value, even at the default, overrides or narrows the machine file's value; set it in the repo file only to differ from your machine | `crew_config.py --set secondOpinion.mode=JSON --apply --repo` |
 | `memory.mode` | a repo value, even at the default, overrides or narrows the machine file's value; set it in the repo file only to differ from your machine | `crew_config.py --set memory.mode=JSON --apply --repo` |
+| `verifyGateOutsideGit` | a repo value, even at the default, overrides or narrows the machine file's value; set it in the repo file only to differ from your machine | `crew_config.py --set verifyGateOutsideGit=JSON --apply --repo` |
 | `context.autoClear.method` | a repo value, even at the default, overrides or narrows the machine file's value; set it in the repo file only to differ from your machine | `crew_config.py --set context.autoClear.method=JSON --apply --repo` |
 | `context.autoClear.delaySeconds` | a repo value, even at the default, overrides or narrows the machine file's value; set it in the repo file only to differ from your machine | `crew_config.py --set context.autoClear.delaySeconds=JSON --apply --repo` |
 | `context.autoClear.minHandoffLines` | a repo value, even at the default, overrides or narrows the machine file's value; set it in the repo file only to differ from your machine | `crew_config.py --set context.autoClear.minHandoffLines=JSON --apply --repo` |
@@ -179,7 +180,7 @@ Copy to `.crew/config.json`. 59 keys in the blank, 37 left out.
 
 ## Machine blank: `global.blank.json`
 
-Copy to `~/.claude/crew/config.json`. 59 keys in the blank, 5 left out.
+Copy to `~/.claude/crew/config.json`. 60 keys in the blank, 5 left out.
 
 ### `core`
 
@@ -203,6 +204,7 @@ Copy to `~/.claude/crew/config.json`. 59 keys in the blank, 5 left out.
 | `change.requireForProduction` | `false` | both, ratchet | `true` \| `false` (ratchet: narrower layer wins; listed narrowest first) | 0.19.31 | Require an approved change request before `/crew:promote production`: a repo may turn it on, never off. |
 | `git.forbiddenTrailers` | `[]` | both | list of trailer tokens (letters, digits and `-`, no `:`) (checked in `hooks/scripts/crew_trailers.py`) | 1.0.328 | Commit trailer tokens the owner forbids, reported by `/crew:done`. The two layers combine by union, so a repo can add a token and never remove the machine owner's; a value that is not a list of tokens makes the list unknown, never empty (docs/crew/config-rationale.md). |
 | `route.enabled` | `false` | both | `false` \| `true` (checked in `hooks/scripts/crew_route.py`) | 1.0.42 | Route plain-text prompts to `/crew:` commands; only the JSON value `true` arms it. |
+| `verifyGateOutsideGit` | `"skip"` | both | `skip` \| `run` | 1.3.225 | What the Stop verify gate does in a directory git says is not a work tree: `skip` (default) exits 0 quietly, because with no work tree there is no diff and nothing a rule could check; `run` keeps the older behaviour ("0 rules ran" and a block every turn). Only git's own "not a work tree" answer skips; git missing or failing any other way still runs the gate, and `--ci` / `--all` ignore the key. Read from the repo file, then the machine file (a non-git folder often has no repo file). |
 
 ### `providers`
 

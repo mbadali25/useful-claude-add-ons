@@ -582,6 +582,16 @@ PROMOTE_DEFAULTS = {"deadlineSeconds": None}
 VERIFY_DEFAULTS = {"stopBudgetSeconds": 60}
 STOP_BUDGET_BOUNDS = (1, 540)
 
+# crew 1.3.225 `verifyGateOutsideGit`: what the Stop verify gate does in a directory git says is
+# NOT a work tree. `skip` (the default) exits 0 quietly: with no work tree there is no diff, no
+# baseline file to write and nothing a rule could check, so the gate used to print "0 rules ran"
+# and block every turn. `run` keeps that older behaviour. Both layers: a non-git folder usually has
+# no `.crew/config.json`, so the machine file and the built-in default must answer. The reader is
+# `verify-gate.sh`; it skips only on git's own "not a work tree" answer, never on a git error of
+# any other kind, and `--ci` / `--all` ignore the key.
+VERIFY_GATE_OUTSIDE_GIT_VALUES = ("skip", "run")
+VERIFY_GATE_OUTSIDE_GIT_DEFAULT = "skip"
+
 # crew 1.3.50 `reaper.*`: the orphan reaper (crew_reaper.py). Defined there, beside the code that
 # reads it, and referenced here. Both layers declare it, but the reader takes the MACHINE file only.
 REAPER_DEFAULTS = crew_reaper.DEFAULTS

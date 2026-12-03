@@ -555,7 +555,7 @@ by tier (R-01, R-35, R-A1, R-36) calls <code>crew_tiers.resolve</code>.</p>
 <h2 id="reference-generated">Reference (Generated)</h2>
 <p>Generated from the code by <code>python3 docs/guides/crew/src/config_reference.py --write</code>. Do not edit by hand:
 <code>python3 scripts/check-marketplace.py</code> fails when this file is stale.</p>
-<p><strong>103 keys</strong>: 64 settable in the machine-global file, 39 repo-only.</p>
+<p><strong>104 keys</strong>: 65 settable in the machine-global file, 39 repo-only.</p>
 <p>Columns:</p>
 <ul>
 <li><strong>Layer</strong>: which file may set the key.</li>
@@ -610,6 +610,14 @@ by tier (R-01, R-35, R-A1, R-36) calls <code>crew_tiers.resolve</code>.</p>
 <td>not validated - read by <code>plugin/crew/hooks/scripts/verify-gate.sh</code> (expects boolean)</td>
 <td>0.11.0 or earlier</td>
 <td>Run the Stop verify gate.</td>
+</tr>
+<tr>
+<td><code>verifyGateOutsideGit</code></td>
+<td>both</td>
+<td><code>"skip"</code></td>
+<td><code>skip</code> | <code>run</code></td>
+<td>1.3.225</td>
+<td>What the Stop verify gate does in a directory git says is not a work tree: <code>skip</code> (default) exits 0 quietly, because with no work tree there is no diff and nothing a rule could check; <code>run</code> keeps the older behaviour ("0 rules ran" and a block every turn). Only git's own "not a work tree" answer skips; git missing or failing any other way still runs the gate, and <code>--ci</code> / <code>--all</code> ignore the key. Read from the repo file, then the machine file (a non-git folder often has no repo file).</td>
 </tr>
 <tr>
 <td><code>tiers</code></td>

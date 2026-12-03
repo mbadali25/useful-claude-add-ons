@@ -770,6 +770,33 @@ if grep -q '"verifyGate"[[:space:]]*:[[:space:]]*false' "$CREW_REPO_CONFIG" 2>/d
   exit 0
 fi
 
+# verifyGateOutsideGit (crew 1.3.225). On the plain Stop path, a directory git says is NOT
+# inside a work tree has nothing to diff and no place for the diff baseline, so by default
+# (`skip`) the gate exits 0 quietly instead of printing "0 rules ran" and "could not write
+# the diff baseline" and blocking every turn. The value is the repo's own config, then the
+# machine file (a non-git folder often has no repo config), then `skip`; a value that is
+# neither `skip` nor `run` is ignored. Only git's own answer skips: "false", or "not a git
+# repository". Git missing, or failing any other way (for example dubious ownership), falls
+# through to the unchanged gate, and `run` always does. --ci and --all are never affected.
+if [ "$CI_MODE" -eq 0 ] && [ "$CI_ALL_SEEN" -eq 0 ] && command -v git >/dev/null 2>&1; then
+  _crew_og=skip
+  for _crew_cfg in "$CREW_REPO_CONFIG" "${HOME:-}/.claude/crew/config.json"; do
+    _crew_v=$(grep -o '"verifyGateOutsideGit"[[:space:]]*:[[:space:]]*"[a-z]*"' "$_crew_cfg" 2>/dev/null | head -n 1)
+    _crew_v=${_crew_v%\"}
+    _crew_v=${_crew_v##*\"}
+    case "$_crew_v" in skip|run) _crew_og=$_crew_v; break ;; esac
+  done
+  if [ "$_crew_og" = skip ]; then
+    _crew_wt=$(LC_ALL=C git -c core.fsmonitor=false rev-parse --is-inside-work-tree 2>&1)
+    _crew_wt_rc=$?
+    if [ "$_crew_wt_rc" -eq 0 ] && [ "$_crew_wt" = false ]; then exit 0; fi
+    if [ "$_crew_wt_rc" -ne 0 ]; then
+      case "$_crew_wt" in *"not a git repository"*) exit 0 ;; esac
+    fi
+  fi
+  unset _crew_og _crew_cfg _crew_v _crew_wt _crew_wt_rc
+fi
+
 _crew_gate_quiet_install
 
 # The first line of a marker or base file the gate reads, with surrounding

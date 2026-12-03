@@ -115,6 +115,7 @@
   "route": {
     "enabled": false
   },
+  "verifyGateOutsideGit": "skip",
   "unattendedCloud": {
     "aws": {
       "readOnly": {

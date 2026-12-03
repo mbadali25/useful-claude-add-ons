@@ -193,6 +193,15 @@ KEY_META = {
                              _S + "crew_recall.py", "path or null"),
     "verifyGate": _unv("Run the Stop verify gate.", FIRST, _S + "verify-gate.sh",
                        "boolean"),
+    "verifyGateOutsideGit": _row("What the Stop verify gate does in a directory git says is not a "
+                                 "work tree: `skip` (default) exits 0 quietly, because with no "
+                                 "work tree there is no diff and nothing a rule could check; `run` "
+                                 "keeps the older behaviour (\"0 rules ran\" and a block every "
+                                 "turn). Only git's own \"not a work tree\" answer skips; git "
+                                 "missing or failing any other way still runs the gate, and "
+                                 "`--ci` / `--all` ignore the key. Read from the repo file, then "
+                                 "the machine file (a non-git folder often has no repo file).",
+                                 "tuple", crew_state.VERIFY_GATE_OUTSIDE_GIT_VALUES, "1.3.225"),
     # --- context
     "context.enabled": _unv("Run the context watcher.", FIRST, _S + "context-watch.sh",
                             "boolean"),
@@ -798,6 +807,7 @@ _SHADOWING = (
     "environments.prodUnattended", "change.requireForProduction",
     "git.forbiddenTrailers",
     "route.enabled",
+    "verifyGateOutsideGit",
     "tiers",
 )
 _PERSONAL = ("autopilot.mode", "autopilot.maxPhases", "autopilot.deploy",

@@ -55,6 +55,7 @@
     "vaultPath": null
   },
   "verifyGate": true,
+  "verifyGateOutsideGit": "skip",
   "context": {
     "enabled": true,
     "warnAt": 0.4,

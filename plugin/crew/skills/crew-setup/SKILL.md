@@ -248,6 +248,7 @@ deleting a global `find-skills`. Setup itself still writes only the repo file.
     "vaultPath": null
   },
   "verifyGate": true,
+  "verifyGateOutsideGit": "skip",
   "context": {
     "enabled": true,
     "warnAt": 0.4,
