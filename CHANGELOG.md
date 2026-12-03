@@ -160,6 +160,13 @@ read entries under any `## [` heading.
 - crew 1.3.159: re-bump only - interim number on the stop-budget reader branch (PR #788, pushed, never on main); the accepted-value test changed plugin/crew after the number was set, so the branch moved to 1.3.160; the change is recorded under crew 1.3.160
 - crew 1.3.36: re-bump only - interim number on the promote-gate branch before main reached 1.3.40; the change is recorded under crew 1.3.41
 
+### Fixed — crew 1.3.221: the scope guard's verify-trust rule stops reading a PR review step as a trust-store change (PR #829)
+
+- **Summary.** `crew` 1.3.221 stops the scope guard refusing a command that only mentions a trust verb in a pull-request review step, while still refusing a trust verb handed to a script.
+- **What.** `_segment_verb` in `scope_guard.py` reports the script it read the verb from, so a clean script that is not a trust script is judged on what it is; the review round hardened the clean-script test for a trust verb.
+- **Tests.** `test_scope_guard_trust.py` gains the clean-script cases; two `sabotage_trust.py` anchors (an executable copy run by path, any word after an interpreter's script) are re-pointed at the rewritten lines, and each mutant still fails its paired test.
+- **Version.** 1.3.221, the next number not used by main (1.3.220) or any open PR (1.3.222 and 1.3.223 are claimed by PRs #810 and #830).
+
 ### Fixed — crew 1.3.220: a background task's notification is no longer garbled by the approval guard on UserPromptSubmit (CLDDEV-136)
 
 - **Summary.** `crew` 1.3.220 stops a task-notification that merely mentions "approved" from waking the approval guard, and lets a well-formed notification through when that guard times out or dies instead of blocking it.
