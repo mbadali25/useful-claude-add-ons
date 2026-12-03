@@ -100,11 +100,7 @@ How it writes, whatever the arguments say:
   60, what the gate already used): the seconds the Stop row of the verify gate may spend before it
   defers the rest to CI. Anything else (0, a negative, over 540, a float, a string, a boolean) is
   refused with the range named, not stored; `null` or `--unset` removes it. `--all` and `--ci` ignore it.
-- **`verifyGateOutsideGit` (crew 1.3.224).** Either layer; the repo file wins, then the machine file, then the default.
-  `skip` (default) or `run`; anything else is refused. In a directory git says is not a work tree the Stop
-  verify gate exits 0 quietly under `skip` (nothing to diff, no place for its baseline), and keeps the older
-  "0 rules ran" block under `run`. A non-git folder often has no repo file, so set it in the machine layer.
-  Only git's own "not a git repository" answer skips; any other git error still runs the gate, and `--all` and `--ci` ignore it.
+- **`verifyGateOutsideGit` (crew 1.3.224).** Either layer (repo, then machine, then default). `skip` (default) or `run`, else refused: outside a git work tree the Stop verify gate exits 0 quietly under `skip` and blocks as before under `run`; a non-git folder has no repo file, so set it in the machine layer. Any other git error still runs the gate; `--all` and `--ci` ignore it.
 - **`humanOnly.approve` / `humanOnly.promoteMarker` (crew 1.3.9).** Either
   writer, either layer, takes `true`; the machine layer also takes `null` and
   `--unset`. A `false` (the owner's opt-out of a human-only rule) is refused:
