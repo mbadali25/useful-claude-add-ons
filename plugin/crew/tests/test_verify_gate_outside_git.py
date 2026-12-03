@@ -1,4 +1,4 @@
-"""`verifyGateOutsideGit` (crew 1.3.224): what the Stop verify gate does in a directory that is not a git work tree.
+"""`verifyGateOutsideGit` (crew 1.3.225): what the Stop verify gate does in a directory that is not a git work tree.
 
 Before the key, the plain Stop path in such a directory printed "0 rules ran" and "could not
 write the diff baseline" and exited 2 (a block) on EVERY turn: with no work tree there is no

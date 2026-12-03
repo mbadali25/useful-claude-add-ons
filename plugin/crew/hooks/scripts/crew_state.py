@@ -582,7 +582,7 @@ PROMOTE_DEFAULTS = {"deadlineSeconds": None}
 VERIFY_DEFAULTS = {"stopBudgetSeconds": 60}
 STOP_BUDGET_BOUNDS = (1, 540)
 
-# crew 1.3.224 `verifyGateOutsideGit`: what the Stop verify gate does in a directory git says is
+# crew 1.3.225 `verifyGateOutsideGit`: what the Stop verify gate does in a directory git says is
 # NOT a work tree. `skip` (the default) exits 0 quietly: with no work tree there is no diff, no
 # baseline file to write and nothing a rule could check, so the gate used to print "0 rules ran"
 # and block every turn. `run` keeps that older behaviour. Both layers: a non-git folder usually has

@@ -503,7 +503,7 @@ not errors, and neither blocks the turn:
   run. Nothing was checked, so `.crew/.verify-verified-at` is not written or advanced. Only the
   diff baseline `.crew/.verify-gate.base-at` moves (when nothing committed differs from the base),
   so a later commit is still in scope. If that file cannot be written the turn exits 2 and says so.
-  In a directory that is not a git work tree the baseline can never be written, so since crew 1.3.224 the
+  In a directory that is not a git work tree the baseline can never be written, so since crew 1.3.225 the
   gate does not get that far: `verifyGateOutsideGit` is `skip` by default and exits 0 silently there. To get
   the older block back, set it to `run` (`/crew:config verifyGateOutsideGit run`, or in `~/.claude/crew/config.json`).
   Only git's own "not a git repository" answer skips; a git error of any other kind (for example a dubious-ownership

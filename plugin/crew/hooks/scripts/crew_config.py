@@ -290,7 +290,7 @@ def default_config():
         # crew_context.inject_enabled.
         "memory": {"mode": "repo", "vaultPath": None},
         "verifyGate": True,
-        # crew 1.3.224. What the Stop gate does outside a git work tree: `skip` (default) or `run`.
+        # crew 1.3.225. What the Stop gate does outside a git work tree: `skip` (default) or `run`.
         # In both layers: a non-git folder has no repo config, so the machine file answers there.
         "verifyGateOutsideGit": crew_state.VERIFY_GATE_OUTSIDE_GIT_DEFAULT,
         "context": copy.deepcopy(crew_state.CONTEXT_DEFAULTS),
@@ -641,7 +641,7 @@ def default_global_config():
         # T-0023's routing switch, settable machine-wide (see the comment in
         # `default_config()` for why a repo file can still veto it).
         "route": {"enabled": False},
-        # crew 1.3.224. A non-git folder has no repo config, so the machine layer must be able to
+        # crew 1.3.225. A non-git folder has no repo config, so the machine layer must be able to
         # say what the Stop gate does there (`verify-gate.sh` reads it).
         "verifyGateOutsideGit": crew_state.VERIFY_GATE_OUTSIDE_GIT_DEFAULT,
         # T-0040. Which shell is fast is a fact about the machine (Git Bash's

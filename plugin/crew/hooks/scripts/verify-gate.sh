@@ -770,7 +770,7 @@ if grep -q '"verifyGate"[[:space:]]*:[[:space:]]*false' "$CREW_REPO_CONFIG" 2>/d
   exit 0
 fi
 
-# verifyGateOutsideGit (crew 1.3.224). On the plain Stop path, a directory git says is NOT
+# verifyGateOutsideGit (crew 1.3.225). On the plain Stop path, a directory git says is NOT
 # inside a work tree has nothing to diff and no place for the diff baseline, so by default
 # (`skip`) the gate exits 0 quietly instead of printing "0 rules ran" and "could not write
 # the diff baseline" and blocking every turn. The value is the repo's own config, then the

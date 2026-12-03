@@ -201,7 +201,7 @@ KEY_META = {
                                  "missing or failing any other way still runs the gate, and "
                                  "`--ci` / `--all` ignore the key. Read from the repo file, then "
                                  "the machine file (a non-git folder often has no repo file).",
-                                 "tuple", crew_state.VERIFY_GATE_OUTSIDE_GIT_VALUES, "1.3.224"),
+                                 "tuple", crew_state.VERIFY_GATE_OUTSIDE_GIT_VALUES, "1.3.225"),
     # --- context
     "context.enabled": _unv("Run the context watcher.", FIRST, _S + "context-watch.sh",
                             "boolean"),
