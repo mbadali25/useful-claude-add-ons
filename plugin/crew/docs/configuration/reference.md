@@ -5,7 +5,7 @@ Generated from the code by `python3 docs/guides/crew/src/config_reference.py --w
 layer rules, the sections below and, per family, every key's allowed values and
 arrival version. The reasoning behind the keys is in `docs/crew/config-rationale.md`.
 
-103 keys: 64 settable in the machine-global file, 39 repo-only.
+104 keys: 65 settable in the machine-global file, 39 repo-only.
 
 ## The two layers
 
@@ -436,7 +436,7 @@ SessionStart notice).
 
 | Family | Keys |
 |---|---|
-| `core` | 27 |
+| `core` | 28 |
 | `providers` | 18 |
 | `guards` | 3 |
 | `cloud` | 14 |
@@ -447,12 +447,13 @@ SessionStart notice).
 | `memory` | 2 |
 | `platform` | 4 |
 
-## `core` keys (27)
+## `core` keys (28)
 
 | Key | Layer | Default | Values | Since | Summary |
 |---|---|---|---|---|---|
 | `schema` | repo | `8` | not validated - read by `hooks/scripts/crew_state.py` (expects integer) | 0.11.0 or earlier | Config schema version; `/crew:migrate` upgrades an older one. |
 | `verifyGate` | repo | `true` | not validated - read by `hooks/scripts/verify-gate.sh` (expects boolean) | 0.11.0 or earlier | Run the Stop verify gate. |
+| `verifyGateOutsideGit` | both | `"skip"` | `skip` \| `run` | 1.3.224 | What the Stop verify gate does in a directory git says is not a work tree: `skip` (default) exits 0 quietly, because with no work tree there is no diff and nothing a rule could check; `run` keeps the older behaviour ("0 rules ran" and a block every turn). Only git's own "not a work tree" answer skips; git missing or failing any other way still runs the gate, and `--ci` / `--all` ignore the key. Read from the repo file, then the machine file (a non-git folder often has no repo file). |
 | `humanOnly.approve` | human-only opt-out | `null` | `null` \| `true` \| `false` (checked in `hooks/scripts/crew_humanonly.py`) | 1.3.9 | The owner's opt-out of `/crew:approve` being human-only. null or `true` keeps it human-only; `false` opts out only from the machine file or an untracked repo file, only after `/crew:confirm-config` twice, and a `true` in either layer vetoes. crew 1.3.27: with an opt-out in force a cli-recorded approval counts (`crew_ticket.cli_approval_allowed`). |
 | `humanOnly.promoteMarker` | human-only opt-out | `null` | `null` \| `true` \| `false` (checked in `hooks/scripts/crew_humanonly.py`) | 1.3.9 | The same opt-out for the production promote marker `.crew/.approved-<env>-<sha>`, under the same rules. crew 1.3.9: no hook acts on it yet, and no hook today checks who created the marker. |
 | `worktrees.root` | both | `null` | absolute path or null (coerced in `hooks/scripts/crew_worktrees.py`) | 1.3.19 | The base directory for this repo's git worktrees, OUTSIDE the repo: they go in `<root>/<repo>-<digest>/<name>`. null is `~/.claude/crew/worktrees`; `~` is expanded, a relative path or one inside the repo is refused (never replaced by the default). It places the worktrees crew places (`/crew:emergency`, `crew_worktrees.py path`) and, once the owner registers the opt-in `WorktreeCreate` hook, the ones Claude Code creates; without the hook Claude Code keeps using `.claude/worktrees/`. |

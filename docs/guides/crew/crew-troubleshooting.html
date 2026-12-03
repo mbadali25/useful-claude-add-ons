@@ -680,7 +680,12 @@ not errors, and neither blocks the turn:</p>
 <li><strong><code>verify-gate: 0 rules ran ...</code></strong>: nothing changed, or nothing that changed has a rule Stop can
   run. Nothing was checked, so <code>.crew/.verify-verified-at</code> is not written or advanced. Only the
   diff baseline <code>.crew/.verify-gate.base-at</code> moves (when nothing committed differs from the base),
-  so a later commit is still in scope. If that file cannot be written the turn exits 2 and says so.</li>
+  so a later commit is still in scope. If that file cannot be written the turn exits 2 and says so.
+  In a directory that is not a git work tree the baseline can never be written, so since crew 1.3.224 the
+  gate does not get that far: <code>verifyGateOutsideGit</code> is <code>skip</code> by default and exits 0 silently there. To get
+  the older block back, set it to <code>run</code> (<code>/crew:config verifyGateOutsideGit run</code>, or in <code>~/.claude/crew/config.json</code>).
+  Only git's own "not a git repository" answer skips; a git error of any other kind (for example a dubious-ownership
+  refusal) still runs the gate, and <code>--all</code> and <code>--ci</code> ignore the key.</li>
 <li><strong><code>rules[N] is permanently over budget ... deferred to CI</code></strong> and <strong><code>NOT VERIFIED ON THIS TREE -
   ... deferred to CI</code></strong> (since crew 1.2.39 the quiet Stop path counts these in the verdict line's
   <code>over-budget</code> and <code>deferred</code> figures and writes the per-rule text to <code>.crew/.verify-gate.log</code>;

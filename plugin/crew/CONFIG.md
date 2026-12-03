@@ -2,7 +2,7 @@
 
 Generated from the code by `python3 docs/guides/crew/src/config_reference.py --write`. Do not edit by hand: `python3 scripts/check-marketplace.py` fails when this file is stale.
 
-103 keys: 64 settable in the machine-global file, 39 repo-only.
+104 keys: 65 settable in the machine-global file, 39 repo-only.
 
 One line per key below. Everything else is in `docs/configuration/` beside this file:
 
@@ -42,6 +42,7 @@ One line per key below. Everything else is in `docs/configuration/` beside this 
 | `memory.mode` | both | `"repo"` | `memory` | Where memory lives (`repo`, or a vault). |
 | `memory.vaultPath` | both | `null` | `memory` | The Obsidian vault used for memory. |
 | `verifyGate` | repo | `true` | `core` | Run the Stop verify gate. |
+| `verifyGateOutsideGit` | both | `"skip"` | `core` | What the Stop verify gate does in a directory git says is not a work tree: `skip` (default) exits 0 quietly, because with no work tree there is no diff and nothing a rule could check; `run` keeps the older behaviour ("0 rules ran" and a block every turn). Only git's own "not a work tree" answer skips; git missing or failing any other way still runs the gate, and `--ci` / `--all` ignore the key. Read from the repo file, then the machine file (a non-git folder often has no repo file). |
 | `context.enabled` | repo | `true` | `context` | Run the context watcher. |
 | `context.warnAt` | repo | `0.4` | `context` | Fraction of the budget at which the watcher warns, wraps up and auto-clears; default 0.4 since 1.2.40 (was 0.5), an explicit value is kept. |
 | `context.reserveTokens` | repo | `0` | `context` | Tokens held back from the budget; `null` means off. |

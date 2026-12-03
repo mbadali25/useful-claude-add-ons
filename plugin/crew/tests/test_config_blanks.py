@@ -152,6 +152,7 @@ MACHINE_FIXTURES = {
     "autopilot.approval": "human",
     "autopilot.questions": "human",
     "route.enabled": True,
+    "verifyGateOutsideGit": "run",
     "unattendedCloud.aws.readOnly.profile": "zz-readonly",
     "unattendedCloud.aws.readOnly.identity": "arn:aws:sts::123456789012:assumed-role/zz/",
     "unattendedCloud.aws.readOnly.region": "eu-west-1",
@@ -256,6 +257,7 @@ REPO_FIXTURES = {
     "autopilot.reviewPolicy": "clean-only",
     "tickets.baseBranch": "develop",
     "route.enabled": True,
+    "verifyGateOutsideGit": "run",
     "tiers": {"host:zz-db": {"tier": "dev"}},
 }
 

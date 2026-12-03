@@ -160,6 +160,15 @@ read entries under any `## [` heading.
 - crew 1.3.159: re-bump only - interim number on the stop-budget reader branch (PR #788, pushed, never on main); the accepted-value test changed plugin/crew after the number was set, so the branch moved to 1.3.160; the change is recorded under crew 1.3.160
 - crew 1.3.36: re-bump only - interim number on the promote-gate branch before main reached 1.3.40; the change is recorded under crew 1.3.41
 
+### Added — crew 1.3.224: the Stop verify gate stands down quietly outside a git repository, behind a new `verifyGateOutsideGit` setting
+
+- **Summary.** `crew` 1.3.224 stops the Stop verify gate blocking every turn in a folder that is not a git repository; a new `verifyGateOutsideGit` setting (`skip` by default, or `run`) controls it.
+- **What.** In a directory that is not a git work tree the gate printed `0 rules ran` and `could not write the diff baseline (.crew/.verify-gate.base-at)` and exited 2 on every turn, because there is no diff to take and nowhere to write the baseline. `verify-gate.sh` now asks git first: when git answers `false` or `not a git repository` and the setting is `skip`, the plain Stop path exits 0 with no output. `run` keeps the old behaviour. Only git's own "not a work tree" answer skips: git missing, or failing any other way (a dubious-ownership refusal, a broken git config), still runs the gate, and `--ci` and `--all` ignore the key.
+- **Setting.** `verifyGateOutsideGit`, values `skip` (default) and `run`, in both layers. The value is the repo's `.crew/config.json`, then the machine file `~/.claude/crew/config.json` (a non-git folder usually has no repo file), then `skip`; a value that is neither is ignored, and `/crew:config` refuses it on write. Declared in the templates, `crew_keys.KEY_META`, `crew_config.enum_values` and the L-0725 key set.
+- **Tests.** `test_verify_gate_outside_git.py` (16 cases): non-repo default, `skip`, an unrecognised value, machine `run`, repo-over-machine both ways, a repo `null`, git answering `false`, a git error other than "not a git repository", `--ci` and `--all` in a non-repo, and a real work tree. Sabotage: treating every git error as "not a work tree" turns the git-error case red; ignoring the setting turns the `run` cases red.
+- **Docs.** The configuration reference, `CONFIG.md`, the annotated template, `README.md`, `commands/config.md`, the guide and the troubleshooting guide.
+- **Version.** 1.3.224, the next number not used by main (1.3.221) or any open PR (#810 holds 1.3.222, #830 holds 1.3.223).
+
 ### Fixed — crew 1.3.221: the scope guard's verify-trust rule stops reading a PR review step as a trust-store change (PR #829)
 
 - **Summary.** `crew` 1.3.221 stops the scope guard refusing a command that only mentions a trust verb in a pull-request review step, while still refusing a trust verb handed to a script.

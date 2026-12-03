@@ -290,6 +290,9 @@ def default_config():
         # crew_context.inject_enabled.
         "memory": {"mode": "repo", "vaultPath": None},
         "verifyGate": True,
+        # crew 1.3.224. What the Stop gate does outside a git work tree: `skip` (default) or `run`.
+        # In both layers: a non-git folder has no repo config, so the machine file answers there.
+        "verifyGateOutsideGit": crew_state.VERIFY_GATE_OUTSIDE_GIT_DEFAULT,
         "context": copy.deepcopy(crew_state.CONTEXT_DEFAULTS),
         # T-0006. In both layers, but only the MACHINE layer can arm it:
         # `crew_resume.settings` reads `true` from the global file alone and
@@ -638,6 +641,9 @@ def default_global_config():
         # T-0023's routing switch, settable machine-wide (see the comment in
         # `default_config()` for why a repo file can still veto it).
         "route": {"enabled": False},
+        # crew 1.3.224. A non-git folder has no repo config, so the machine layer must be able to
+        # say what the Stop gate does there (`verify-gate.sh` reads it).
+        "verifyGateOutsideGit": crew_state.VERIFY_GATE_OUTSIDE_GIT_DEFAULT,
         # T-0040. Which shell is fast is a fact about the machine (Git Bash's
         # per-fork cost differs 16-21x between two of the owner's hosts), so
         # the shell route is settable here; a repo may still override it.
@@ -3381,6 +3387,8 @@ def enum_values(dotted):
         return tuple(crew_state.AUTHORITIES)
     if crew_humanonly.is_path(dotted):
         return crew_humanonly.VALUES
+    if dotted == "verifyGateOutsideGit":
+        return tuple(crew_state.VERIFY_GATE_OUTSIDE_GIT_VALUES)
     if dotted == "qa.provider":
         return ("auto",) + tuple(QA_PROVIDERS)
     if dotted == "dev.provider":
