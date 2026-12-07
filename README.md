@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.226**: The cloud guard stops refusing some read-only python as a Terraform apply. `crew` 1.3.226 no longer refuses python as a Terraform apply just for using `os` to read paths and the environment, defining `__init__`, testing `__name__`, or passing `encoding=`.
 - **crew 1.3.221**: The scope guard's verify-trust rule stops reading a PR review step as a trust-store change (PR #829). `crew` 1.3.221 stops the scope guard refusing a command that only mentions a trust verb in a pull-request review step, while still refusing a trust verb handed to a script.
-- **crew 1.3.220**: A background task's notification is no longer garbled by the approval guard on UserPromptSubmit. `crew` 1.3.220 stops a task-notification that merely mentions "approved" from waking the approval guard, and lets a well-formed notification through when that guard times out or dies instead of blocking it.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

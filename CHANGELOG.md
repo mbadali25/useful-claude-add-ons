@@ -160,6 +160,13 @@ read entries under any `## [` heading.
 - crew 1.3.159: re-bump only - interim number on the stop-budget reader branch (PR #788, pushed, never on main); the accepted-value test changed plugin/crew after the number was set, so the branch moved to 1.3.160; the change is recorded under crew 1.3.160
 - crew 1.3.36: re-bump only - interim number on the promote-gate branch before main reached 1.3.40; the change is recorded under crew 1.3.41
 
+### Fixed — crew 1.3.226: the cloud guard stops refusing some read-only python as a Terraform apply (SRL-2344, PR #832)
+
+- **Summary.** `crew` 1.3.226 no longer refuses python as a Terraform apply just for using `os` to read paths and the environment, defining `__init__`, testing `__name__`, or passing `encoding=`.
+- **What.** `_py_harmless` in `crew_guards.py` blanks those shapes only in their exact forms, and only in ASCII code; a source-coding cookie is read only from a comment on the first two lines. No process call is excused, `git` and `gh` included, and `exec` of text read from a file is still refused.
+- **Tests.** `test_cloud_guard_srl2344.py` holds the allowed shapes and the refused controls (plain, prefixed, quoted, in-code and hidden applies).
+- **Version.** 1.3.226, the next number not used by main (1.3.221) or any open PR (#810 holds 1.3.222, #830 holds 1.3.223, #831 holds 1.3.225 and used 1.3.224).
+
 ### Fixed — crew 1.3.221: the scope guard's verify-trust rule stops reading a PR review step as a trust-store change (PR #829)
 
 - **Summary.** `crew` 1.3.221 stops the scope guard refusing a command that only mentions a trust verb in a pull-request review step, while still refusing a trust verb handed to a script.
