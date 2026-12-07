@@ -99,6 +99,10 @@ REFUSED = {
         "import subprocess",
         "os.environ['GIT_EXTERNAL_DIFF'] = 'terra' + 'form apply'",
         "subprocess.run(['git', 'diff'])"),
+    "py-os-fullwidth": _py(
+        "import os", "ｏs.ｓystem('terraform apply')"),
+    "py-glob-fullwidth": _py(
+        "import glob", "glob.ｏs.ｓystem('tofu apply')"),
     "py-coding-cookie": _py(
         "# coding: raw_unicode_escape", "import json",
         "print(json.dumps('terraform'))"),

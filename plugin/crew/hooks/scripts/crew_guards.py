@@ -3082,6 +3082,9 @@ def _py_harmless(bare):
     """`(scan, safe)`: python's scanned text `bare` with the harmless shapes
     blanked, and the extra modules its imports may name. No process call is
     ever excused: even a written-out `git` runs hooks, aliases and config."""
+    if not bare.isascii():
+        # Python folds identifiers (NFKC): a fullwidth `os` is `os`.
+        return bare, ()
     scan = _blank(bare, [m.span() for m in _PY_HARMLESS_DUNDER_RE.finditer(bare)])
     # `os`: all of its uses are reads, or none is blanked.
     spans = [m.span() for m in _PY_OS_READ_RE.finditer(scan)]
