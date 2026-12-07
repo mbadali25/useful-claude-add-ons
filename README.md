@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **obsidian-vault 0.5.4**: The gardener works when `claude` is a `.cmd` on Windows. The scheduled gardener no longer hangs on Windows installs where `claude` is a `.cmd` launcher.
 - **crew 1.3.221**: The scope guard's verify-trust rule stops reading a PR review step as a trust-store change (PR #829). `crew` 1.3.221 stops the scope guard refusing a command that only mentions a trust verb in a pull-request review step, while still refusing a trust verb handed to a script.
-- **crew 1.3.220**: A background task's notification is no longer garbled by the approval guard on UserPromptSubmit. `crew` 1.3.220 stops a task-notification that merely mentions "approved" from waking the approval guard, and lets a well-formed notification through when that guard times out or dies instead of blocking it.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

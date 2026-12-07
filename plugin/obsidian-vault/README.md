@@ -187,9 +187,18 @@ log. An item whose session page (`session_id:` under `wiki/sessions/`) already
 exists is acknowledged without being distilled again, and
 `vault_ops.py reconcile` (dry run until `--apply`) does the same for the whole
 queue. The processor runs `claude -p --settings '{"disableAllHooks":true}'`
-with `CREW_HOOKS=off` and `OBSIDIAN_VAULT_GARDENER=1` in its environment, so no
+with the prompt on stdin (a Windows `claude.cmd` cuts a multi-line argument at
+its first line), `--strict-mcp-config`, only Read/Write/Edit/Grep/Glob, a pinned
+model, and `CREW_HOOKS=off` and `OBSIDIAN_VAULT_GARDENER=1` in its environment, so no
 hook - crew's, or this plugin's own capture - runs inside the vault. `drain`
-works a backlog in the same bounded batches, dry run first.
+works a backlog in the same bounded batches, dry run first. A processor still
+running at the time bound is stopped with every process it started. An item that
+fails 3 times on the host is set aside: it stays pending but is not run again,
+each run and `queue` name it, and deleting its lines in
+`inbox/garden-failed.<host>.md` retries it. A run exits non-zero while any item
+is set aside. With a `.cmd` launcher, an item whose transcript folder holds
+`& | < > ^ % ! ( ) "` is refused (not run, not counted as a failure) and the run
+exits non-zero, because `cmd.exe` would interpret it.
 `schedule --os cron|systemd|windows` prints the unit; nothing here installs
 one. See the `obsidian-scheduling` skill.
 
