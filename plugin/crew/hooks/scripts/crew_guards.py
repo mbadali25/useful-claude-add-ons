@@ -3064,20 +3064,10 @@ _PY_HARMLESS_DUNDER_RE = re.compile(
 _PY_OS_READ_RE = re.compile(
     r"(?<![\w.])os\.(?:path\.(?:abspath|basename|dirname|exists|expanduser"
     r"|getmtime|getsize|isdir|isfile|join|realpath|relpath|splitext)"
-    r"|environ\.get|environ(?!\.)|getcwd|listdir|stat|walk)\b")
+    r"|environ\.get(?=\()|getcwd|listdir|stat|walk)\b")
 _PY_PLAIN_IMPORT_RE = re.compile(
     r"(?<![\w.])import[ \t]+[A-Za-z_]\w*(?:[ \t]*,[ \t]*[A-Za-z_]\w*)*"
     r"(?=[ \t]*(?:[;\n#]|\Z))")
-_PY_LIT = r"""(?:'[^'\\\n]*'|"[^"\\\n]*")"""
-# `subprocess.run(['gh' or 'git', <literals>])`: the program and every argument
-# are written out, so nothing the code assembles elsewhere reaches it.
-_PY_LITERAL_CALL_RE = re.compile(
-    r"(?<![\w.])subprocess\.(?:run|check_output|check_call|call)\("
-    r"""\s*\[\s*(?:'(?:gh|git)'|"(?:gh|git)")"""
-    r"(?:\s*,\s*" + _PY_LIT + r")*\s*,?\s*\]"
-    r"(?:\s*,\s*(?:capture_output|text|check)\s*=\s*(?:True|False)"
-    r"|\s*,\s*encoding\s*=\s*" + _PY_LIT +
-    r"|\s*,\s*timeout\s*=\s*\d+)*\s*,?\s*\)")
 
 
 def _blank(text, spans):
@@ -3088,10 +3078,10 @@ def _blank(text, spans):
     return "".join(out)
 
 
-def _py_harmless(code, bare):
-    """`(scan, safe, built)`: python's scanned text `bare` with the harmless shapes
-    blanked, the extra modules its imports may name, and that text again with literal
-    gh and git calls blanked (for the built-name rule)."""
+def _py_harmless(bare):
+    """`(scan, safe)`: python's scanned text `bare` with the harmless shapes
+    blanked, and the extra modules its imports may name. No process call is
+    ever excused: even a written-out `git` runs hooks, aliases and config."""
     scan = _blank(bare, [m.span() for m in _PY_HARMLESS_DUNDER_RE.finditer(bare)])
     # `os`: all of its uses are reads, or none is blanked.
     spans = [m.span() for m in _PY_OS_READ_RE.finditer(scan)]
@@ -3102,18 +3092,7 @@ def _py_harmless(code, bare):
     safe = ()
     if not re.search(r"\bos\b", without):
         scan, safe = without, ("os", "glob")
-    # `subprocess`: the same, for literal gh and git calls.
-    spans = [(m.start(), m.start() + len("subprocess"))
-             for m in _PY_LITERAL_CALL_RE.finditer(code)
-             if scan.startswith("subprocess", m.start())]
-    if spans:
-        for clause in _PY_PLAIN_IMPORT_RE.finditer(scan):
-            spans += [(clause.start() + m.start(), clause.start() + m.end())
-                      for m in re.finditer(r"\bsubprocess\b", clause.group(0))]
-        without = _blank(scan, spans)
-        if not re.search(r"\bsubprocess\b", without):
-            return scan, safe, without
-    return scan, safe, scan
+    return scan, safe
 
 
 def _built_name(code, scan, reach, assembly, label):
@@ -3194,13 +3173,14 @@ def _py_spawns(code, whole=False):
     # Python reads a codec only from a comment on the first two lines, so
     # `encoding=` further on is not one (SRL-2344).
     cookie = code if whole else "\n".join(
-        line for line in code.splitlines()[:2] if line.lstrip().startswith("#"))
+        line for line in re.split(r"\r\n|\r|\n", code)[:2]
+        if line.lstrip().startswith("#"))
     if re.search(r"coding[:=]", cookie):
         return "coding"  # a source codec may turn string text into code
     bare = reach = code if whole else _py_without_text(code)
     safe = ()
     if not whole:
-        reach, safe, _ = _py_harmless(code, bare)
+        reach, safe = _py_harmless(bare)
     found = _PY_SPAWN_RE.search(reach)
     if found:
         return found.group(0)
@@ -3296,8 +3276,7 @@ def _code_verdict(code, spec, top, dynamic=False, whole=False):
                 f"({spawn!r})"))
         bare = code
         if not whole:
-            # A literal gh or git call starts nothing the code can rename.
-            bare = _py_harmless(code, _py_without_text(code))[2]
+            bare = _py_harmless(_py_without_text(code))[0]
         return _built_name(code, bare, _PY_REACH_RE, _PY_ASSEMBLY_RE, "python")
     if family == "php":
         return _code_mention(code, top) or "php"

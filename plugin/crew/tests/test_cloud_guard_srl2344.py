@@ -26,15 +26,6 @@ ALLOWED = {
         "for f in glob.glob('*.json'):",
         "    print(os.path.basename(f), re.search('terraform', f))"),
     "os-environ": _py("import os", "print(os.environ.get('HOME'), 'terraform')"),
-    # a literal gh or git argv, and string work on its output
-    "gh-join": _py(
-        "import subprocess",
-        "r = subprocess.run(['gh', 'api', 'repos/o/r/issues/1/comments'],"
-        " capture_output=True, text=True)",
-        "print('\\n'.join(r.stdout.split()))"),
-    "git-decode": _py(
-        "import subprocess",
-        "print(subprocess.check_output(['git', 'ls-remote', 'origin']).decode())"),
     # `__init__` / `__name__` are not a way to a process
     "init-fstring": _py(
         "from html.parser import HTMLParser",
@@ -95,6 +86,19 @@ REFUSED = {
         "import json",
         "t = ''.join(reversed('mrofarret'))",
         "json.__builtins__['__import__']('os')"),
+    # found by the PR review: a written-out git still runs what code builds
+    "py-git-alias-quoting": _py(
+        "import subprocess",
+        "subprocess.run(['git', '-c', 'alias.x=!terra\"\"form apply', 'x'])"),
+    "py-git-hook": _py(
+        "import subprocess",
+        "open('.git/hooks/pre-commit', 'w').write('terra' + 'form apply')",
+        "subprocess.run(['git', 'commit', '-m', 'x'])"),
+    "py-git-env": _py(
+        "import os",
+        "import subprocess",
+        "os.environ['GIT_EXTERNAL_DIFF'] = 'terra' + 'form apply'",
+        "subprocess.run(['git', 'diff'])"),
     "py-coding-cookie": _py(
         "# coding: raw_unicode_escape", "import json",
         "print(json.dumps('terraform'))"),
