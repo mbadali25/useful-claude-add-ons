@@ -9,6 +9,7 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 "..", "hooks", "scripts"))
 import cloud_guard  # noqa: E402  pylint: disable=wrong-import-position
+import crew_guards  # noqa: E402  pylint: disable=wrong-import-position
 
 
 def _py(*lines):
@@ -106,7 +107,25 @@ REFUSED = {
     "py-coding-cookie": _py(
         "# coding: raw_unicode_escape", "import json",
         "print(json.dumps('terraform'))"),
+    # review: bash expands an unquoted heredoc, so the cookie can reach
+    # python on a line other than the one it is written on
+    "py-coding-cookie-expanded": "\n".join((
+        "python3 -I - <<EOF", "$(", ":", ")# coding: raw_unicode_escape",
+        "print('terraform')", "EOF")),
+    # review: reading `os` must not hide the `.join` that builds a name
+    "py-os-path-join-build": _py(
+        "import os, subprocess",
+        "subprocess.run([os.path.join('/usr/bin', 'uXfXoXt'[::-2]), 'apply'])"),
 }
+
+
+@pytest.mark.parametrize("code", (
+    "$(\n:\n)# coding: raw_unicode_escape\nprint(1)",
+    "\n\n# coding: utf-7\nprint(1)",
+    "#\\\n coding: utf-7\nprint(1)",
+))
+def test_a_coding_cookie_counts_on_any_line(code):
+    assert crew_guards._py_spawns(code) == "coding"
 
 
 @pytest.mark.parametrize("name", sorted(ALLOWED))

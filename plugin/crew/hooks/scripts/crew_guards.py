@@ -3060,11 +3060,13 @@ def _expansion_in_call(code):
 _PY_HARMLESS_DUNDER_RE = re.compile(
     r"\bdef[ \t]+__init__(?=\()|\bsuper\(\)\.__init__(?=\()"
     r"|(?<![\w.])__(?:name|file)__\b")
-# `os` used only to read paths, files and the environment.
+# `os` used only to read paths, files and the environment. Only the word `os`
+# is blanked: what follows it (`.join`) still counts as building a name.
 _PY_OS_READ_RE = re.compile(
-    r"(?<![\w.])os\.(?:path\.(?:abspath|basename|dirname|exists|expanduser"
-    r"|getmtime|getsize|isdir|isfile|join|realpath|relpath|splitext)"
-    r"|environ\.get(?=\()|getcwd|listdir|stat|walk)\b")
+    r"(?<![\w.])os(?:\.environ\.get(?=\()"
+    r"|(?=\.(?:path\.(?:abspath|basename|dirname|exists|expanduser|getmtime"
+    r"|getsize|isdir|isfile|join|realpath|relpath|splitext)"
+    r"|getcwd|listdir|stat|walk)\b))")
 _PY_PLAIN_IMPORT_RE = re.compile(
     r"(?<![\w.])import[ \t]+[A-Za-z_]\w*(?:[ \t]*,[ \t]*[A-Za-z_]\w*)*"
     r"(?=[ \t]*(?:[;\n#]|\Z))")
@@ -3173,11 +3175,10 @@ def _py_spawns(code, whole=False):
     could load a module the code itself wrote, or run later than read).
     `whole`: `code` is a shell line read as the code (python reading a
     pipe), whose quoted words are the code itself, so no text is blanked."""
-    # Python reads a codec only from a comment on the first two lines, so
-    # `encoding=` further on is not one (SRL-2344).
-    cookie = code if whole else "\n".join(
-        line for line in re.split(r"\r\n|\r|\n", code)[:2]
-        if line.lstrip().startswith("#"))
+    # A codec cookie never has a quote after its `=`, so the `encoding='...'`
+    # argument is not one (SRL-2344). Lines are not counted: the shell may
+    # move text between them before python reads it.
+    cookie = code if whole else re.sub(r"\bencoding=(?=['\"])", "", code)
     if re.search(r"coding[:=]", cookie):
         return "coding"  # a source codec may turn string text into code
     bare = reach = code if whole else _py_without_text(code)
