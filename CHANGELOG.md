@@ -160,6 +160,14 @@ read entries under any `## [` heading.
 - crew 1.3.159: re-bump only - interim number on the stop-budget reader branch (PR #788, pushed, never on main); the accepted-value test changed plugin/crew after the number was set, so the branch moved to 1.3.160; the change is recorded under crew 1.3.160
 - crew 1.3.36: re-bump only - interim number on the promote-gate branch before main reached 1.3.40; the change is recorded under crew 1.3.41
 
+### Fixed - obsidian-vault 0.5.3: the gardener works when `claude` is a `.cmd` on Windows
+
+- **Summary.** The scheduled gardener no longer hangs on Windows installs where `claude` is a `.cmd` launcher.
+- The prompt goes on stdin: as an argument, `claude.CMD` cut it at its first line and dropped every flag after it.
+- A timeout now stops the whole process tree, not just `cmd.exe`.
+- The processor adds `--strict-mcp-config`, `--tools Read,Write,Edit,Grep,Glob` (no Agent) and `--model claude-sonnet-5-5`.
+- An item that fails 3 times on a host is set aside and named by every run (`inbox/garden-failed.<host>.md`).
+
 ### Fixed — crew 1.3.221: the scope guard's verify-trust rule stops reading a PR review step as a trust-store change (PR #829)
 
 - **Summary.** `crew` 1.3.221 stops the scope guard refusing a command that only mentions a trust verb in a pull-request review step, while still refusing a trust verb handed to a script.

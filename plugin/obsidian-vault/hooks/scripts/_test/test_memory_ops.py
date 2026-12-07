@@ -30,6 +30,11 @@ The guards pinned here, each sabotage-tested (reintroduce the bug -> red):
     `reconcile` without --apply writes nothing
   * the default processor runs with --settings disableAllHooks, CREW_HOOKS=off
     and OBSIDIAN_VAULT_GARDENER=1, and leaves no .crew/ in the vault
+  * its prompt arrives whole on stdin and every flag survives, through a real
+    `claude.cmd` stub on Windows; no argv part holds a newline
+  * a timeout stops the processor's whole process tree, not just the child
+  * 3 failures set an item aside, visibly; a processor that cannot start, or a
+    timeout on a part-spent budget, does not count
   * ack requires attribution: a changed file only counts for an item if its
     frontmatter carries that item's id - an unrelated vault change in the same
     before/after window acks nothing and is never credited or committed
@@ -696,12 +701,12 @@ argv = sys.argv[1:]
 settings = {}
 if "--settings" in argv:
     settings = json.loads(argv[argv.index("--settings") + 1])
-prompt = argv[argv.index("-p") + 1] if "-p" in argv else ""
+prompt = sys.stdin.buffer.read().decode("utf-8")
 match = re.search(r"session_id: ([A-Za-z0-9_.-]+)", prompt)
 ident = match.group(1) if match else "unknown"
 out = os.environ["FAKE_CLAUDE_RECORD"]
 with open(out, "w") as fh:
-    json.dump({"argv": argv, "CREW_HOOKS": os.environ.get("CREW_HOOKS"),
+    json.dump({"argv": argv, "prompt": prompt, "CREW_HOOKS": os.environ.get("CREW_HOOKS"),
                "OBSIDIAN_VAULT_GARDENER": os.environ.get("OBSIDIAN_VAULT_GARDENER")}, fh)
 if settings.get("disableAllHooks") is not True:
     os.makedirs(".crew", exist_ok=True)
@@ -712,6 +717,86 @@ with open(os.path.join("wiki", "daily", "fake.md"), "a") as fh:
     fh.write("---\nsession_id: " + ident + "\n---\ndigest\n")
 print("GARDENER-WROTE: wiki/daily/fake.md")
 '''
+
+
+def _claude_stub(bindir, source):
+    """A `claude` on PATH: on Windows a claude.cmd launcher, as npm installs."""
+    script = os.path.join(bindir, "claude" if os.name == "posix" else "fake_claude.py")
+    with open(script, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(f"#!{sys.executable}\n" + source)
+    if os.name == "posix":
+        os.chmod(script, 0o755)
+        return
+    with open(os.path.join(bindir, "claude.cmd"), "w", encoding="utf-8", newline="\r\n") as fh:
+        fh.write(f'@echo off\n"{sys.executable}" "{script}" %*\n')
+
+
+# Starts a grandchild that writes `late` after a delay unless it is killed.
+TREE = r'''
+import subprocess, sys, time
+late = sys.argv[1]
+subprocess.Popen([sys.executable, "-c",
+                  "import time; open(%r, 'w').close(); time.sleep(6); open(%r, 'w').close()"
+                  % (late + ".started", late)])
+time.sleep(60)
+'''
+
+
+def _t_timeout_kills_the_process_tree():
+    with Sandbox() as sb:
+        late = os.path.join(sb.tmp, "late")
+        bindir = os.path.join(sb.tmp, "bin")
+        os.makedirs(bindir)
+        _claude_stub(bindir, TREE)
+        launcher = os.path.join(bindir, "claude" if os.name == "posix" else "claude.cmd")
+        began = time.monotonic()
+        ok, _, detail = vault_garden.run_processor([launcher, late], sb.tmp, 3, "p\n")
+        check("a hung processor is not ok", ok, False)
+        check_in("and is reported as timed out", "timed out", detail)
+        check_true("the grandchild had started", os.path.exists(late + ".started"))
+        time.sleep(max(0, 11 - (time.monotonic() - began)))
+        check_true("the grandchild was killed with its launcher", not os.path.exists(late))
+
+
+def _t_set_aside_after_three_failures():
+    with Sandbox() as sb:
+        vault, _, proc = _garden_fixture(sb, 2)
+        crash = json.loads(_proc(proc, "crash"))
+        for attempt in (1, 2):
+            summary = vault_garden.garden_run(vault, max_items=1, processor=crash)
+            check(f"attempt {attempt} does not set the item aside", summary["set_aside"], [])
+        summary = vault_garden.garden_run(vault, max_items=1, processor=crash)
+        check("the third failure sets it aside", summary["set_aside"], ["s0"])
+        summary = vault_garden.garden_run(vault, max_items=1,
+                                          processor=json.loads(_proc(proc, "ok")))
+        check("a set-aside item frees its slot", summary["acked"], ["s1"])
+        check("and is still named by the run", summary["set_aside"], ["s0"])
+        check_true("it is not acked", "- s0 |" not in _ledger_text(vault))
+        _, out = run_cli(["queue"])
+        check_in("queue shows it", "s0   [set aside after 3 failures]", out)
+        _, out = run_cli(["queue", "--json", "--max", "5"])
+        check("queue --json lists it apart", (json.loads(out)["set_aside"],
+                                              json.loads(out)["items"]), (["s0"], []))
+        _, out = run_cli(["drain"])
+        check_in("drain counts it", "1 set aside after 3 failures, 0 unresolved", out)
+        os.remove(vault_garden.failures_path(vault))
+        os.remove(os.path.join(vault, "wiki", "daily", "s0.md"))  # what the crashes wrote
+        summary = vault_garden.garden_run(vault, processor=json.loads(_proc(proc, "ok")))
+        check("deleting its lines retries it", summary["acked"], ["s0"])
+
+
+def _t_unfair_failures_do_not_count():
+    with Sandbox() as sb:
+        vault, _, _ = _garden_fixture(sb, 1)
+        for _ in range(3):
+            vault_garden.garden_run(vault, processor=[os.path.join(sb.tmp, "no-such-program")])
+        check("a processor that cannot start counts nothing",
+              vault_garden.failure_counts(vault), {})
+    # pylint: disable=protected-access
+    check("a later item's timeout is not counted",
+          vault_garden._blames_item("timed out after 3s", False), False)
+    check("the first item's timeout is",
+          vault_garden._blames_item("timed out after 600s", True), True)
 
 
 def _queue_line(sid, transcript, ts="2026-09-20 10:00"):
@@ -1467,22 +1552,20 @@ def _t_processor_runs_with_hooks_off():
     settings = argv[argv.index("--settings") + 1] if "--settings" in argv else "{}"
     check("the default processor passes --settings with disableAllHooks true",
           json.loads(settings).get("disableAllHooks"), True)
-    if os.name != "posix":
-        print("SKIP: no POSIX shebang - fake-claude end-to-end case not run")
-        return
     with Sandbox() as sb:
         vault, _, _ = _garden_fixture(sb, 1)
         bindir = os.path.join(sb.tmp, "bin")
         os.makedirs(bindir)
-        fake = os.path.join(bindir, "claude")
-        with open(fake, "w", encoding="utf-8", newline="\n") as fh:
-            fh.write(f"#!{sys.executable}\n" + FAKE_CLAUDE)
-        os.chmod(fake, 0o755)
+        _claude_stub(bindir, FAKE_CLAUDE)
         record = os.path.join(sb.tmp, "fake-claude.json")
         saved = {k: os.environ.get(k) for k in ("PATH", "FAKE_CLAUDE_RECORD")}
         os.environ["PATH"] = bindir + os.pathsep + os.environ.get("PATH", "")
         os.environ["FAKE_CLAUDE_RECORD"] = record
         try:
+            found = os.path.normcase(shutil.which("claude") or "")
+            if not found.startswith(os.path.normcase(bindir)):
+                FAILURES.append(f"the stub is not what PATH resolves ({found}) - not run")
+                return
             summary = vault_garden.garden_run(vault)
         finally:
             for k, v in saved.items():
@@ -1492,6 +1575,22 @@ def _t_processor_runs_with_hooks_off():
                     os.environ[k] = v
         seen = json.loads(_read_or_none(record) or "{}")
         check("the real default argv reached the fake claude", seen.get("argv", [])[:1], ["-p"])
+        item = {"id": "s0", "text": "x", "transcript": "?"}
+        prompt = seen.get("prompt", "").replace("\r\n", "\n")
+        check("the whole multi-line prompt arrived on stdin",
+              prompt.count("\n"), vault_garden.default_prompt(vault, item).count("\n"))
+        check_in("including its last line", "GARDENER-WROTE: <path>", prompt)
+        got = seen.get("argv", [])
+        for flag, value in (("--model", vault_garden.PROCESSOR_MODEL),
+                            ("--tools", "Read,Write,Edit,Grep,Glob"),
+                            ("--allowedTools", "Read,Write,Edit,Grep,Glob"),
+                            ("--permission-mode", "acceptEdits"), ("--max-turns", "40")):
+            check(f"{flag} survives the launcher",
+                  got[got.index(flag) + 1] if flag in got else None, value)
+        check_true("--strict-mcp-config reaches claude", "--strict-mcp-config" in got)
+        check_true("--add-dir, the last flag, reaches claude", "--add-dir" in got)
+        check_true("no argv part holds a newline",
+                   not any("\n" in part for part in vault_garden.default_processor(vault, item)))
         check("CREW_HOOKS=off in the processor's environment", seen.get("CREW_HOOKS"), "off")
         check("OBSIDIAN_VAULT_GARDENER=1 in the processor's environment",
               seen.get("OBSIDIAN_VAULT_GARDENER"), "1")
@@ -1627,7 +1726,8 @@ for case in (_t_adopt, _t_import, _t_recall, _t_recall_relevance, _t_garden_boun
              _t_processor_runs_with_hooks_off, _t_snapshot_bounds_and_touch,
              _t_garden_unattributed_change_is_not_acked, _t_bounded_stream_reader_caps_memory,
              _t_garden_snapshot_reuses_hashes_across_items,
-             _t_garden_snapshot_time_counts_against_deadline):
+             _t_garden_snapshot_time_counts_against_deadline, _t_timeout_kills_the_process_tree,
+             _t_set_aside_after_three_failures, _t_unfair_failures_do_not_count):
     try:
         case()
     except Exception as exc:  # pylint: disable=broad-except
