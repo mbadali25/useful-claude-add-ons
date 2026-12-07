@@ -18,6 +18,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- obsidian-vault 0.5.3: re-bump only - interim number on the gardener `.cmd` branch (PR #833, commit 3dcfaf491, pushed, never on main) before review found a command injection; the change is recorded under obsidian-vault 0.5.4
 - crew 1.3.219: re-bump only - number on the CLDDEV-136 notification branch (PR #828, commit 557364f3e, pushed, never on main); the regenerated opt-in inventory (commit 58c8efd16) changed plugin/crew after the number was set, so the branch moved to 1.3.220. 1.3.220 was also an earlier interim number on this branch (commit 85ae33f6b, local only, never pushed) while 1.3.219 was reserved for PR #827; the change is recorded under crew 1.3.220
 - crew 1.3.205: re-bump only - interim number on the promote-dispatch branch (PR #817, commit 4992de2ee, pushed, never on main) before the fix-verification review found two more ways past it; the change is recorded under crew 1.3.206
 - crew 1.3.204: re-bump only - interim number on the promote-dispatch branch (PR #817, commit dbd1c6f06, pushed, never on main) before an independent review found two ways past it; the change is recorded under crew 1.3.206
@@ -160,7 +161,7 @@ read entries under any `## [` heading.
 - crew 1.3.159: re-bump only - interim number on the stop-budget reader branch (PR #788, pushed, never on main); the accepted-value test changed plugin/crew after the number was set, so the branch moved to 1.3.160; the change is recorded under crew 1.3.160
 - crew 1.3.36: re-bump only - interim number on the promote-gate branch before main reached 1.3.40; the change is recorded under crew 1.3.41
 
-### Fixed - obsidian-vault 0.5.3: the gardener works when `claude` is a `.cmd` on Windows
+### Fixed - obsidian-vault 0.5.4: the gardener works when `claude` is a `.cmd` on Windows
 
 - **Summary.** The scheduled gardener no longer hangs on Windows installs where `claude` is a `.cmd` launcher.
 - The prompt goes on stdin: as an argument, `claude.CMD` cut it at its first line and dropped every flag after it.
