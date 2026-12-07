@@ -166,7 +166,8 @@ read entries under any `## [` heading.
 - The prompt goes on stdin: as an argument, `claude.CMD` cut it at its first line and dropped every flag after it.
 - A timeout now stops the whole process tree, not just `cmd.exe`.
 - The processor adds `--strict-mcp-config`, `--tools Read,Write,Edit,Grep,Glob` (no Agent) and `--model claude-sonnet-5-5`.
-- An item that fails 3 times on a host is set aside and named by every run (`inbox/garden-failed.<host>.md`).
+- An item that fails 3 times on a host is set aside and named by every run (`inbox/garden-failed.<host>.md`). A run exits non-zero while any item is set aside.
+- With a `.cmd`/`.bat` processor, an item whose transcript folder holds a `cmd.exe` metacharacter is refused, not run, so a queue line cannot inject a command.
 
 ### Fixed — crew 1.3.221: the scope guard's verify-trust rule stops reading a PR review step as a trust-store change (PR #829)
 

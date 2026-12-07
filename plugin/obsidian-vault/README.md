@@ -195,7 +195,10 @@ works a backlog in the same bounded batches, dry run first. A processor still
 running at the time bound is stopped with every process it started. An item that
 fails 3 times on the host is set aside: it stays pending but is not run again,
 each run and `queue` name it, and deleting its lines in
-`inbox/garden-failed.<host>.md` retries it.
+`inbox/garden-failed.<host>.md` retries it. A run exits non-zero while any item
+is set aside. With a `.cmd` launcher, an item whose transcript folder holds
+`& | < > ^ % ! ( ) "` is refused (not run, not counted as a failure) and the run
+exits non-zero, because `cmd.exe` would interpret it.
 `schedule --os cron|systemd|windows` prints the unit; nothing here installs
 one. See the `obsidian-scheduling` skill.
 

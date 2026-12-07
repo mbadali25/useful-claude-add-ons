@@ -34,7 +34,9 @@ The guards pinned here, each sabotage-tested (reintroduce the bug -> red):
     `claude.cmd` stub on Windows; no argv part holds a newline
   * a timeout stops the processor's whole process tree, not just the child
   * 3 failures set an item aside, visibly; a processor that cannot start, or a
-    timeout on a part-spent budget, does not count
+    timeout on a part-spent budget, does not count; a run exits non-zero while
+    any item is set aside
+  * a `.cmd`/`.bat` processor is never given a value cmd.exe would interpret
   * ack requires attribution: a changed file only counts for an item if its
     frontmatter carries that item's id - an unrelated vault change in the same
     before/after window acks nothing and is never credited or committed
@@ -771,6 +773,10 @@ def _t_set_aside_after_three_failures():
                                           processor=json.loads(_proc(proc, "ok")))
         check("a set-aside item frees its slot", summary["acked"], ["s1"])
         check("and is still named by the run", summary["set_aside"], ["s0"])
+        code, _ = run_cli(["garden-run", "--processor", _proc(proc, "ok")])
+        check("garden-run exits non-zero while an item is set aside", code, 1)
+        code, _ = run_cli(["drain", "--apply", "--processor", _proc(proc, "ok")])
+        check("so does drain --apply", code, 1)
         check_true("it is not acked", "- s0 |" not in _ledger_text(vault))
         _, out = run_cli(["queue"])
         check_in("queue shows it", "s0   [set aside after 3 failures]", out)
@@ -797,6 +803,61 @@ def _t_unfair_failures_do_not_count():
           vault_garden._blames_item("timed out after 3s", False), False)
     check("the first item's timeout is",
           vault_garden._blames_item("timed out after 600s", True), True)
+
+
+def _t_batch_processor_refuses_cmd_metacharacters():
+    with Sandbox() as sb:
+        vault, tdir, _ = _garden_fixture(sb, 1)
+        # No space in the name, so list2cmdline would not quote it.
+        hostile = os.path.join(tdir, "a&md,pwned")
+        os.makedirs(hostile)
+        transcript = os.path.join(hostile, "evil.jsonl")
+        with open(transcript, "w", encoding="utf-8") as fh:
+            fh.write("{}\n")
+        with open(os.path.join(vault, "inbox", "pending-reflect.hosta.md"), "w",
+                  encoding="utf-8") as fh:
+            fh.write(_queue_line("evil", transcript))
+        bindir = os.path.join(sb.tmp, "bin")
+        os.makedirs(bindir)
+        ran = os.path.join(sb.tmp, "stub-ran")
+        _claude_stub(bindir, f"open({ran!r}, 'w').close()\n")
+        launcher = os.path.join(bindir, "claude.cmd")
+        saved = shutil.which
+        shutil.which = lambda name, *a, **k: launcher if name == "claude" else saved(name, *a, **k)
+        try:
+            for _ in range(vault_garden.MAX_FAILURES):
+                summary = vault_garden.garden_run(vault)
+            code, _ = run_cli(["garden-run"])
+            drain_code, drain_out = run_cli(["drain", "--apply"])
+        finally:
+            shutil.which = saved
+        check("the item is refused", summary["refused"], ["evil"])
+        check("and not run, so not left queued as a failure", summary["failed"], [])
+        check("a refusal is not counted", vault_garden.failure_counts(vault), {})
+        check_true("the processor never started", not os.path.exists(ran))
+        check_true("nothing was injected", not os.path.exists(os.path.join(vault, "pwned")))
+        check("garden-run exits non-zero", code, 1)
+        check("drain --apply exits non-zero", drain_code, 1)
+        check_in("and says why", "cmd.exe would interpret", drain_out)
+        item = {"id": "s0", "text": "x", "transcript": transcript}
+        check("a non-batch processor is not refused", vault_garden.refused_for_batch(
+            [sys.executable, "{transcript}"], vault, item), False)
+        for bad in "&|<>^%!()\"":
+            check(f"a batch processor refuses {bad!r}", vault_garden.refused_for_batch(
+                ["x.BAT", "{transcript}"], vault, dict(item, transcript="a" + bad)), True)
+
+
+def _t_only_the_first_items_timeout_counts():
+    with Sandbox() as sb:
+        vault, _, _ = _garden_fixture(sb, 2)
+        saved = vault_garden.run_processor
+        vault_garden.run_processor = lambda *a, **k: (False, [], "timed out after 3s")
+        try:
+            vault_garden.garden_run(vault)
+        finally:
+            vault_garden.run_processor = saved
+        check("the run counts the first item's timeout, not the second's",
+              vault_garden.failure_counts(vault), {"s0": 1})
 
 
 def _queue_line(sid, transcript, ts="2026-09-20 10:00"):
@@ -1727,7 +1788,9 @@ for case in (_t_adopt, _t_import, _t_recall, _t_recall_relevance, _t_garden_boun
              _t_garden_unattributed_change_is_not_acked, _t_bounded_stream_reader_caps_memory,
              _t_garden_snapshot_reuses_hashes_across_items,
              _t_garden_snapshot_time_counts_against_deadline, _t_timeout_kills_the_process_tree,
-             _t_set_aside_after_three_failures, _t_unfair_failures_do_not_count):
+             _t_set_aside_after_three_failures, _t_unfair_failures_do_not_count,
+             _t_batch_processor_refuses_cmd_metacharacters,
+             _t_only_the_first_items_timeout_counts):
     try:
         case()
     except Exception as exc:  # pylint: disable=broad-except

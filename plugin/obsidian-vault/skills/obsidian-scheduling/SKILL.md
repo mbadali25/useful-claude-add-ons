@@ -31,7 +31,11 @@ The bounds are enforced in code, not asked of a model:
 - **Set aside after 3 failures.** Each failed attempt is a line in
   `inbox/garden-failed.<host>.md`. At 3 the item is not run again; every run and
   `queue` name it. Fix the cause, then delete its lines to retry. A broken
-  `claude` login counts too, so check these after an outage.
+  `claude` login counts too, so check these after an outage. The run exits
+  non-zero while any item is set aside.
+- **Refused on a `.cmd` launcher.** An item whose transcript folder holds
+  `& | < > ^ % ! ( ) "` is not run and the run exits non-zero; move the
+  transcript or install the native `claude` executable.
 - **One designated host.** `garden-run` refuses on any host other than config
   `gardener.host`. Two schedules on two machines syncing one vault would
   distil the same sessions twice.

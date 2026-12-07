@@ -21,7 +21,11 @@ Bounds, enforced here rather than asked of a model:
     stopped together with every process it started;
   * an item whose processor has failed MAX_FAILURES (3) times on this host
     (`inbox/garden-failed.<host>.md`) is set aside: still pending, never run
-    again, and named by every run and by `queue`. Deleting its lines retries it;
+    again, and named by every run and by `queue`. Deleting its lines retries it.
+    A run exits non-zero while any item is set aside;
+  * with a `.cmd`/`.bat` processor, an item whose value on the command line
+    holds a cmd.exe metacharacter is refused: not run, not counted as a
+    failure, no slot used, and the run exits non-zero;
   * an item is acknowledged only after its processor exited 0 AND at least one
     file in the vault (outside dot-directories and inbox/) is new or changed in
     content between snapshots taken just before and just after it ran. What
@@ -47,6 +51,7 @@ An item whose transcript is not readable on this host is left queued and
 reported as unresolved-here; it does not use up one of the five slots, or a
 host that cannot read another host's transcripts would stall on them forever.
 """
+import contextlib
 import datetime
 import glob
 import hashlib
@@ -544,6 +549,26 @@ def processor_argv(template, vault, item):
             for part in template]
 
 
+# What cmd.exe can act on in a batch launcher's command line. list2cmdline
+# quotes only for whitespace, and no quoting stops %VAR% expansion.
+CMD_META = frozenset('&|<>^%!()"\r\n')
+BATCH_REFUSAL = ("a value for the .cmd/.bat processor's command line holds a character "
+                 "cmd.exe would interpret (& | < > ^ % ! ( ) \") - not run")
+
+
+def refused_for_batch(template, vault, item):
+    """True when the processor is a batch file and a value taken from the item
+    (or the vault path) on its command line holds a cmd.exe metacharacter."""
+    argv = processor_argv(template, vault, item)
+    if not argv[0].lower().endswith((".cmd", ".bat")):
+        return False
+    if template is None:
+        values = argv[argv.index("--add-dir") + 1:] if "--add-dir" in argv else []
+    else:
+        values = [part for part, raw in zip(argv, template) if part != raw]
+    return any(CMD_META.intersection(value) for value in values)
+
+
 def processor_env():
     return dict(os.environ, **PROCESSOR_ENV)
 
@@ -609,21 +634,48 @@ class _BoundedStreamReader:
 def _kill_tree(proc):
     """Stop `proc` and everything it started. Killing only the child leaves a
     `.cmd` launcher's real process running. POSIX: the child leads its own
-    session, so its process group is the tree."""
+    session, so its process group is the tree. Returns None, or why the tree
+    may still be running."""
+    problem = None
     if os.name == "posix":
         try:
-            os.killpg(proc.pid, signal.SIGKILL)
-        except OSError:
+            os.killpg(proc.pid, signal.SIGKILL)  # pylint: disable=no-member
+        except ProcessLookupError:
             pass
+        except OSError as exc:
+            problem = f"killpg failed: {exc}"
     else:
         taskkill = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"),
                                 "System32", "taskkill.exe")
         try:
-            subprocess.run([taskkill, "/T", "/F", "/PID", str(proc.pid)], check=False,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
-        except (OSError, subprocess.TimeoutExpired):
-            pass
+            code = subprocess.run([taskkill, "/T", "/F", "/PID", str(proc.pid)], check=False,
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                  timeout=15).returncode
+            if code != 0:
+                problem = f"taskkill exited {code}"
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            problem = f"taskkill did not run: {exc}"
     proc.kill()
+    return problem
+
+
+@contextlib.contextmanager
+def _stop_signals_raise():
+    """The processor leads its own session on POSIX, so a SIGTERM or SIGHUP sent
+    to the runner's group does not reach it. Turn them into an exception, which
+    stops the tree. An ignored signal (nohup) stays ignored."""
+    saved = {}
+    if os.name == "posix" and threading.current_thread() is threading.main_thread():
+        def _raise(signum, _frame):
+            raise SystemExit(128 + signum)
+        for sig in (signal.SIGTERM, signal.SIGHUP):  # pylint: disable=no-member
+            if signal.getsignal(sig) == signal.SIG_DFL:
+                saved[sig] = signal.signal(sig, _raise)
+    try:
+        yield
+    finally:
+        for sig, old in saved.items():
+            signal.signal(sig, old)
 
 
 def run_processor(argv, vault, timeout, prompt=None):
@@ -649,19 +701,21 @@ def run_processor(argv, vault, timeout, prompt=None):
     out_reader = _BoundedStreamReader(proc.stdout)
     err_reader = _BoundedStreamReader(proc.stderr)
     try:
-        proc.wait(timeout=max(1, timeout))
-    except KeyboardInterrupt:
+        with _stop_signals_raise():
+            proc.wait(timeout=max(1, timeout))
+    except (KeyboardInterrupt, SystemExit):
         _kill_tree(proc)
         raise
     except subprocess.TimeoutExpired:
-        _kill_tree(proc)
+        problem = _kill_tree(proc)
         try:
             proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
             pass
         out_reader.join(timeout=5)
         err_reader.join(timeout=5)
-        return False, [], (f"timed out after {int(timeout)}s; "
+        left = f"its process tree may still be running ({problem}); " if problem else ""
+        return False, [], (f"timed out after {int(timeout)}s; " + left
                            + _streams(out_reader.text(), err_reader.text()))
     out_reader.join(timeout=5)
     err_reader.join(timeout=5)
@@ -841,7 +895,8 @@ def garden_run(vault, max_items=MAX_ITEMS, processor=None, seconds=RUN_SECONDS,
     """
     max_items = max(0, min(int(max_items), MAX_ITEMS))
     deadline = clock() + min(seconds, RUN_SECONDS)
-    summary = {"acked": [], "deduped": [], "failed": [], "set_aside": [], "unresolved_here": [],
+    summary = {"acked": [], "deduped": [], "failed": [], "set_aside": [], "refused": [],
+               "unresolved_here": [],
                "not_started": 0, "written": [], "commit": None}
     if not take_lock(vault):
         summary["locked"] = True
@@ -865,10 +920,13 @@ def garden_run(vault, max_items=MAX_ITEMS, processor=None, seconds=RUN_SECONDS,
                 _log(f"set aside {item['id']}: failed {MAX_FAILURES} times, not run "
                      f"(delete its lines in {os.path.relpath(failures_path(vault), vault)} "
                      "to retry)")
-            elif transcript_readable(item):
-                runnable.append(item)
-            else:
+            elif not transcript_readable(item):
                 summary["unresolved_here"].append(item["id"])
+            elif refused_for_batch(processor, vault, item):
+                summary["refused"].append(item["id"])
+                _log(f"left queued {item['id']}: {BATCH_REFUSAL}")
+            else:
+                runnable.append(item)
         batch = runnable[:max_items]
         summary["not_started"] = len(runnable) - len(batch)
         carry_snapshot = None
@@ -968,13 +1026,22 @@ def _print_summary(summary):
           f"left queued {len(summary['failed'])}, "
           f"not started {summary['not_started']}, "
           f"set aside {len(summary.get('set_aside', []))}, "
+          f"refused {len(summary.get('refused', []))}, "
           f"unresolved on this host {len(summary['unresolved_here'])}")
     for fail in summary["failed"]:
         print(f"  left queued {fail['id']}: {fail['reason']}")
     for ident in summary.get("set_aside", []):
         print(f"  set aside {ident}: failed {MAX_FAILURES} times, not run again")
+    for ident in summary.get("refused", []):
+        print(f"  refused {ident}: {BATCH_REFUSAL}")
     if summary.get("commit"):
         print(f"  git: {summary['commit'][1]}")
+
+
+def _run_failed(summary):
+    """Whether a run must exit non-zero: an item left unprocessed for a reason
+    that will not clear by itself is not a success."""
+    return any(summary.get(key) for key in ("locked", "failed", "set_aside", "refused"))
 
 
 def _processor_arg(raw):
@@ -1002,7 +1069,7 @@ def cmd_garden_run(args, prober):  # pylint: disable=unused-argument
         print(json.dumps(summary, indent=2))
     else:
         _print_summary(summary)
-    return EXIT_PROBLEMS if summary.get("locked") or summary["failed"] else EXIT_OK
+    return EXIT_PROBLEMS if _run_failed(summary) else EXIT_OK
 
 
 def cmd_drain(args, prober):  # pylint: disable=unused-argument
@@ -1029,7 +1096,7 @@ def cmd_drain(args, prober):  # pylint: disable=unused-argument
         print(f"  first batch: {item['id']}  {item['text'][:80]}")
     if not args.apply:
         print("\nDry run - nothing processed. Re-run with --apply.")
-        return EXIT_PROBLEMS if runnable or distilled else EXIT_OK
+        return EXIT_PROBLEMS if runnable or distilled or stuck else EXIT_OK
     if not _host_ok(args.force_host):
         return EXIT_PROBLEMS
     try:
@@ -1042,7 +1109,7 @@ def cmd_drain(args, prober):  # pylint: disable=unused-argument
         summary = garden_run(vault, MAX_ITEMS, processor, commit=args.commit)
         print(f"batch {number}:", end=" ")
         _print_summary(summary)
-        failed = failed or bool(summary["failed"]) or bool(summary.get("locked"))
+        failed = failed or _run_failed(summary)
         if not summary["acked"]:
             break
     return EXIT_PROBLEMS if failed else EXIT_OK
