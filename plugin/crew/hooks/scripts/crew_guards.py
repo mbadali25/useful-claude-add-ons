@@ -3175,10 +3175,13 @@ def _py_spawns(code, whole=False):
     could load a module the code itself wrote, or run later than read).
     `whole`: `code` is a shell line read as the code (python reading a
     pipe), whose quoted words are the code itself, so no text is blanked."""
-    # A codec cookie never has a quote after its `=`, so the `encoding='...'`
-    # argument is not one (SRL-2344). Lines are not counted: the shell may
-    # move text between them before python reads it.
-    cookie = code if whole else re.sub(r"\bencoding=(?=['\"])", "", code)
+    # A codec cookie never has a quote after its `=`, so the argument
+    # `encoding='...'` is not one (SRL-2344). Excused only as a whole call
+    # argument, and never when the shell may expand the code and strip the
+    # quotes. Lines are not counted: expansion can move text between them.
+    cookie = code
+    if not whole and "$" not in code and "`" not in code:
+        cookie = re.sub(r"\bencoding=(?=(['\"])[\w.-]+\1[ \t]*[,)])", "", code)
     if re.search(r"coding[:=]", cookie):
         return "coding"  # a source codec may turn string text into code
     bare = reach = code if whole else _py_without_text(code)

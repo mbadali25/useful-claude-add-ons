@@ -123,6 +123,11 @@ REFUSED = {
     "$(\n:\n)# coding: raw_unicode_escape\nprint(1)",
     "\n\n# coding: utf-7\nprint(1)",
     "#\\\n coding: utf-7\nprint(1)",
+    # second review: the shell strips these quotes before python reads them
+    "# $(echo encoding='raw_unicode_escape')\nprint(1)",
+    "# `echo encoding='utf-7'`\nprint(1)",
+    "# $(echo encoding='utf-7')\nprint(1)",
+    "# encoding=''utf-7\nprint(1)",
 ))
 def test_a_coding_cookie_counts_on_any_line(code):
     assert crew_guards._py_spawns(code) == "coding"
