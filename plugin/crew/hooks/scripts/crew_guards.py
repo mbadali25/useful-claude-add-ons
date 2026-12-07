@@ -3053,6 +3053,53 @@ def _expansion_in_call(code):
     return None
 
 
+# --- harmless python shapes (SRL-2344) ---------------------------------------
+#
+# Each is blanked out of the scanned text ONLY in the exact form listed; any
+# other spelling stays and counts as before.
+_PY_HARMLESS_DUNDER_RE = re.compile(
+    r"\bdef[ \t]+__init__(?=\()|\bsuper\(\)\.__init__(?=\()"
+    r"|(?<![\w.])__(?:name|file)__\b")
+# `os` used only to read paths, files and the environment. Only the word `os`
+# is blanked: what follows it (`.join`) still counts as building a name.
+_PY_OS_READ_RE = re.compile(
+    r"(?<![\w.])os(?:\.environ\.get(?=\()"
+    r"|(?=\.(?:path\.(?:abspath|basename|dirname|exists|expanduser|getmtime"
+    r"|getsize|isdir|isfile|join|realpath|relpath|splitext)"
+    r"|getcwd|listdir|stat|walk)\b))")
+_PY_PLAIN_IMPORT_RE = re.compile(
+    r"(?<![\w.])import[ \t]+[A-Za-z_]\w*(?:[ \t]*,[ \t]*[A-Za-z_]\w*)*"
+    r"(?=[ \t]*(?:[;\n#]|\Z))")
+
+
+def _blank(text, spans):
+    """`text` with each of `spans` turned to blanks, same length."""
+    out = list(text)
+    for start, end in spans:
+        out[start:end] = " " * (end - start)
+    return "".join(out)
+
+
+def _py_harmless(bare):
+    """`(scan, safe)`: python's scanned text `bare` with the harmless shapes
+    blanked, and the extra modules its imports may name. No process call is
+    ever excused: even a written-out `git` runs hooks, aliases and config."""
+    if not bare.isascii():
+        # Python folds identifiers (NFKC): a fullwidth `os` is `os`.
+        return bare, ()
+    scan = _blank(bare, [m.span() for m in _PY_HARMLESS_DUNDER_RE.finditer(bare)])
+    # `os`: all of its uses are reads, or none is blanked.
+    spans = [m.span() for m in _PY_OS_READ_RE.finditer(scan)]
+    for clause in _PY_PLAIN_IMPORT_RE.finditer(scan):
+        spans += [(clause.start() + m.start(), clause.start() + m.end())
+                  for m in re.finditer(r"\bos\b", clause.group(0))]
+    without = _blank(scan, spans)
+    safe = ()
+    if not re.search(r"\bos\b", without):
+        scan, safe = without, ("os", "glob")
+    return scan, safe
+
+
 def _built_name(code, scan, reach, assembly, label):
     """An `InterpreterHit` when `code` reaches a process (`reach`, its
     regex, read over `scan`: the code, or python's without its string text)
@@ -3128,10 +3175,20 @@ def _py_spawns(code, whole=False):
     could load a module the code itself wrote, or run later than read).
     `whole`: `code` is a shell line read as the code (python reading a
     pipe), whose quoted words are the code itself, so no text is blanked."""
-    if re.search(r"coding[:=]", code):
+    # A codec cookie never has a quote after its `=`, so the argument
+    # `encoding='...'` is not one (SRL-2344). Excused only as a whole call
+    # argument, and never when the shell may expand the code and strip the
+    # quotes. Lines are not counted: expansion can move text between them.
+    cookie = code
+    if not whole and "$" not in code and "`" not in code:
+        cookie = re.sub(r"\bencoding=(?=(['\"])[\w.-]+\1[ \t]*[,)])", "", code)
+    if re.search(r"coding[:=]", cookie):
         return "coding"  # a source codec may turn string text into code
-    bare = code if whole else _py_without_text(code)
-    found = _PY_SPAWN_RE.search(bare)
+    bare = reach = code if whole else _py_without_text(code)
+    safe = ()
+    if not whole:
+        reach, safe = _py_harmless(bare)
+    found = _PY_SPAWN_RE.search(reach)
     if found:
         return found.group(0)
     write = re.search(r"\bopen\b|\bwrite", code)
@@ -3139,7 +3196,7 @@ def _py_spawns(code, whole=False):
         names = [match.group(1)] if match.group(1) else \
             [n.split()[0] for n in match.group(2).split(",")]
         for name in names:
-            if name.split(".")[0] not in _PY_SAFE_MODULES:
+            if name.split(".")[0] not in _PY_SAFE_MODULES | set(safe):
                 return "import " + name
         prefix = code[code.rfind("\n", 0, match.start()) + 1:match.start()]
         nested = bool(prefix) and (prefix[0].isspace() or ":" in prefix
@@ -3224,7 +3281,9 @@ def _code_verdict(code, spec, top, dynamic=False, whole=False):
             return InterpreterHit(named, (
                 f"python code that names {named!r} and may start a process "
                 f"({spawn!r})"))
-        bare = code if whole else _py_without_text(code)
+        bare = code
+        if not whole:
+            bare = _py_harmless(_py_without_text(code))[0]
         return _built_name(code, bare, _PY_REACH_RE, _PY_ASSEMBLY_RE, "python")
     if family == "php":
         return _code_mention(code, top) or "php"

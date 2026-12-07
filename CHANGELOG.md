@@ -18,6 +18,8 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 1.3.227: re-bump only - interim number on the SRL-2344 branch (PR #832, commit 4ed3c5e99, pushed, never on main) before the second review's fix changed plugin/crew; the change is recorded under crew 1.3.228
+- crew 1.3.226: re-bump only - interim number on the SRL-2344 branch (PR #832, commit 3af7d5c91, pushed, never on main) before the review fixes changed plugin/crew; the change is recorded under crew 1.3.228
 - obsidian-vault 0.5.3: re-bump only - interim number on the gardener `.cmd` branch (PR #833, commit 3dcfaf491, pushed, never on main) before review found a command injection; the change is recorded under obsidian-vault 0.5.4
 - crew 1.3.219: re-bump only - number on the CLDDEV-136 notification branch (PR #828, commit 557364f3e, pushed, never on main); the regenerated opt-in inventory (commit 58c8efd16) changed plugin/crew after the number was set, so the branch moved to 1.3.220. 1.3.220 was also an earlier interim number on this branch (commit 85ae33f6b, local only, never pushed) while 1.3.219 was reserved for PR #827; the change is recorded under crew 1.3.220
 - crew 1.3.205: re-bump only - interim number on the promote-dispatch branch (PR #817, commit 4992de2ee, pushed, never on main) before the fix-verification review found two more ways past it; the change is recorded under crew 1.3.206
@@ -160,6 +162,13 @@ read entries under any `## [` heading.
 - crew 1.3.160: re-bump only - interim number on the stop-budget reader branch (PR #788, pushed, never on main); main reached 1.3.161 and open PR #774 holds 1.3.157, so the branch re-bumped to 1.3.162; the change is recorded under crew 1.3.167
 - crew 1.3.159: re-bump only - interim number on the stop-budget reader branch (PR #788, pushed, never on main); the accepted-value test changed plugin/crew after the number was set, so the branch moved to 1.3.160; the change is recorded under crew 1.3.160
 - crew 1.3.36: re-bump only - interim number on the promote-gate branch before main reached 1.3.40; the change is recorded under crew 1.3.41
+
+### Fixed — crew 1.3.228: the cloud guard stops refusing some read-only python as a Terraform apply (SRL-2344, PR #832)
+
+- **Summary.** `crew` 1.3.228 no longer refuses python as a Terraform apply just for using `os` to read paths and the environment, defining `__init__`, testing `__name__`, or passing `encoding=`.
+- **What.** `_py_harmless` in `crew_guards.py` blanks those shapes only in their exact forms, and only in ASCII code; only a quoted `encoding=` call argument, in code with no `$` or backtick, is excused from the source-coding cookie check. No process call is excused, `git` and `gh` included, and `exec` of text read from a file is still refused.
+- **Tests.** `test_cloud_guard_srl2344.py` holds the allowed shapes and the refused controls (plain, prefixed, quoted, in-code and hidden applies).
+- **Version.** 1.3.228, the next number not used by main (1.3.221) or any open PR (#810 holds 1.3.222, #830 holds 1.3.223, #831 holds 1.3.225 and used 1.3.224; 1.3.226 and 1.3.227 were this branch's interim numbers).
 
 ### Fixed - obsidian-vault 0.5.4: the gardener works when `claude` is a `.cmd` on Windows
 

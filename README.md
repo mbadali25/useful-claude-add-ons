@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.228**: The cloud guard stops refusing some read-only python as a Terraform apply. `crew` 1.3.228 no longer refuses python as a Terraform apply just for using `os` to read paths and the environment, defining `__init__`, testing `__name__`, or passing `encoding=`.
 - **obsidian-vault 0.5.4**: The gardener works when `claude` is a `.cmd` on Windows. The scheduled gardener no longer hangs on Windows installs where `claude` is a `.cmd` launcher.
-- **crew 1.3.221**: The scope guard's verify-trust rule stops reading a PR review step as a trust-store change (PR #829). `crew` 1.3.221 stops the scope guard refusing a command that only mentions a trust verb in a pull-request review step, while still refusing a trust verb handed to a script.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
