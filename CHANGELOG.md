@@ -163,6 +163,13 @@ read entries under any `## [` heading.
 - crew 1.3.159: re-bump only - interim number on the stop-budget reader branch (PR #788, pushed, never on main); the accepted-value test changed plugin/crew after the number was set, so the branch moved to 1.3.160; the change is recorded under crew 1.3.160
 - crew 1.3.36: re-bump only - interim number on the promote-gate branch before main reached 1.3.40; the change is recorded under crew 1.3.41
 
+### Fixed — crew 1.3.229: python that starts no process is not refused for mentioning Terraform (CLDDEV-178)
+
+- **Summary.** `crew` 1.3.229 stops refusing python as a Terraform apply when crew can show it starts no process, even if it names Terraform or builds strings: `re.compile`, a word like `system` in a comment, `type(e).__name__` or `import re` after a file read no longer count.
+- **What.** `crew_pyinert.py` reads the parsed code and answers yes only when every import, name and attribute is one it lists, and no import follows a file write. `crew_guards.py` asks it only about code python gets byte for byte (a quoted word, heredoc or here-string). Anything else is judged as before, `subprocess`, `importlib`, `exec` and repo modules included.
+- **Tests.** `test_cloud_guard_clddev178.py` holds the allowed shapes and the refused controls.
+- **Version.** 1.3.229, above main (1.3.228) and every open PR.
+
 ### Fixed — crew 1.3.228: the cloud guard stops refusing some read-only python as a Terraform apply (SRL-2344, PR #832)
 
 - **Summary.** `crew` 1.3.228 no longer refuses python as a Terraform apply just for using `os` to read paths and the environment, defining `__init__`, testing `__name__`, or passing `encoding=`.

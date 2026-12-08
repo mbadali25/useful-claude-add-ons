@@ -31,6 +31,8 @@ import os
 import re
 import shlex
 
+import crew_pyinert
+
 # What crew may do when a skill it needs is NOT installed. Ordered least to most
 # permissive and read only through `install_policy_rank`, the same contract
 # `crew_state.AUTHORITIES` carries and for the same reason. Append only, never
@@ -3326,6 +3328,42 @@ def _perl_magic(spec, words, codes, unknown):
     return None
 
 
+# --- python that starts no process (CLDDEV-178) -------------------------------
+#
+# The proof (`crew_pyinert`) reads the code, so it is asked only when the
+# interpreter gets that code byte for byte: a quoted word or heredoc, or one
+# bash has nothing to rewrite in. Options that read stdin line by line (`-i`)
+# or hand it to a module (`-m`) run it differently, so they are never asked.
+_PY_PLAIN_OPT_RE = re.compile(r"-(?:[BEIOSqsu]*c?)?")
+_VERBATIM_WORD_RE = re.compile(r"'[^']*'|\"[^\"\\$`]*\"")
+
+
+def _py_plain_options(words):
+    """True when every option before the script, `-` or `-c` code is one
+    that does not change how the code is run."""
+    for word in words:
+        if not word.startswith("-"):
+            break
+        if not _PY_PLAIN_OPT_RE.fullmatch(word):
+            return False
+        if word == "-" or word.endswith("c"):
+            break
+    return True
+
+
+def _inert_python(spec, words, code, verbatim):
+    """True when `code`, fed to this python command, can start no process."""
+    return spec[7] == "python" and verbatim and _py_plain_options(words) \
+        and crew_pyinert.provably_inert(code)
+
+
+def _quoted_on(code, top):
+    """True when `code` is written on line `top` as one quoted word that bash
+    hands over unchanged."""
+    return f"'{code}'" in top and "'" not in code or \
+        f'"{code}"' in top and not re.search(r"[\\$`\"]", code)
+
+
 def _interpreter_names(spec, raw_words, meta, line, resolved):  # pylint: disable=too-many-locals
     """The word naming why an interpreter command may run the tool, or
     None: its `-c`/`-e`/... code, a heredoc or here-string fed to it, or --
@@ -3341,6 +3379,10 @@ def _interpreter_names(spec, raw_words, meta, line, resolved):  # pylint: disabl
         words.append(value)
     codes, stdin = _interp_codes(spec, words)
     for index, code in codes:
+        if index not in unknown and _inert_python(
+                spec, words, code,
+                bool(_VERBATIM_WORD_RE.fullmatch(raw_words[index]))):
+            continue
         named = _judge_code(code, spec, line.top, index in unknown)
         if named is not None:
             return named
@@ -3348,11 +3390,19 @@ def _interpreter_names(spec, raw_words, meta, line, resolved):  # pylint: disabl
     if named is not None:
         return named
     meta = meta or {"bodies": [], "here": []}
-    feeds = []
+    feeds, inert = [], 0
     for body, quoted in meta["bodies"]:
+        if _inert_python(spec, words, body,
+                         quoted or not re.search(r"[\\$`]", body)):
+            inert += 1
+            continue
         value = body if quoted else _expand_known(body, resolved, True)
         feeds.append((body, True) if value is None else (value, False))
     for raw in meta["here"]:
+        if _VERBATIM_WORD_RE.fullmatch(raw) and _inert_python(
+                spec, words, raw[1:-1], True):
+            inert += 1
+            continue
         value = _expand_known(raw, resolved)
         feeds.append((_shell_unquote(raw), True) if value is None
                      else (value, False))
@@ -3360,7 +3410,7 @@ def _interpreter_names(spec, raw_words, meta, line, resolved):  # pylint: disabl
         named = _judge_code(body, spec, line.top, runtime)
         if named is not None:
             return named
-    if stdin and not feeds:
+    if stdin and not feeds and not inert:
         return _judge_code(line.text, spec, line.top,
                            bool(re.search(r"[$`]", line.text)), True)
     return None
@@ -4734,6 +4784,8 @@ class _TerraformTool:
             return None
         codes, stdin = _interp_codes(spec, args)
         for _index, code in codes:
+            if _inert_python(spec, args, code, _quoted_on(code, top)):
+                continue
             # A `_HOLE` is a value made at run time (SRL-2308 r3): 1.2.35's
             # rule first, then the code with a `$` where it was.
             named = _judge_code(code.replace(_HOLE, "$_"), spec, top,

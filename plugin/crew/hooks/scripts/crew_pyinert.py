@@ -1,0 +1,249 @@
+"""Python that provably starts no process (CLDDEV-178).
+
+`crew_guards` reads Python code by words: `compile` in `re.compile`, a
+variable named `nt`, `system` in a comment, or an `import json` below a file
+read all count as "may start a process", and the line is then refused for
+naming Terraform or for building a string. This module answers a narrower,
+positive question from the parsed code: is every construct in it one that
+cannot start a process or load code? Anything not listed here answers no,
+and the word reading decides as before.
+
+`provably_inert` is only ever asked about code that reaches the interpreter
+byte for byte (`crew_guards._interpreter_names`).
+"""
+import ast
+import re
+
+# The modules the code may import, each with the only attributes it may use.
+# A module is never used bare (passed, aliased, subscripted), so nothing a
+# module re-exports (`glob.os`, `json.codecs`) is reachable.
+_MODULES = {
+    "base64": "b64decode b64encode urlsafe_b64decode urlsafe_b64encode",
+    "collections": "Counter OrderedDict defaultdict deque namedtuple",
+    "copy": "copy deepcopy",
+    "csv": "DictReader DictWriter QUOTE_ALL QUOTE_MINIMAL QUOTE_NONE reader "
+           "writer",
+    "datetime": "date datetime time timedelta timezone UTC",
+    "difflib": "SequenceMatcher context_diff get_close_matches ndiff "
+               "unified_diff",
+    "functools": "cmp_to_key lru_cache partial reduce",
+    "glob": "escape glob iglob",
+    "hashlib": "md5 sha1 sha256 sha384 sha512",
+    "html": "escape unescape",
+    "html.parser": "HTMLParser",
+    "io": "BytesIO StringIO",
+    "itertools": "accumulate chain combinations count cycle dropwhile "
+                 "groupby islice permutations product repeat starmap "
+                 "takewhile zip_longest",
+    "json": "JSONDecodeError dump dumps load loads",
+    "math": "ceil floor fsum inf isclose isinf isnan log log10 log2 pi prod "
+            "sqrt trunc",
+    "os": "environ getcwd getenv listdir path sep stat walk",
+    "os.path": "abspath basename commonpath dirname exists expanduser "
+               "getmtime getsize isabs isdir isfile join normpath realpath "
+               "relpath sep split splitext",
+    "pathlib": "Path PurePath PurePosixPath",
+    "pprint": "pformat pprint",
+    "re": "A ASCII DOTALL I IGNORECASE M MULTILINE S VERBOSE X compile "
+          "error escape findall finditer fullmatch match search split sub "
+          "subn",
+    "statistics": "mean median mode pstdev stdev",
+    "string": "Template ascii_letters ascii_lowercase ascii_uppercase digits "
+              "hexdigits punctuation whitespace",
+    "sys": "argv exit maxsize platform stderr stdin stdout version "
+           "version_info",
+    "textwrap": "dedent fill indent shorten wrap",
+    "time": "gmtime localtime mktime monotonic perf_counter sleep strftime "
+            "strptime time",
+    "urllib.parse": "parse_qs quote quote_plus unquote urlencode urljoin "
+                    "urlparse urlsplit",
+}
+_MODULES = {name: frozenset(attrs.split()) for name, attrs in _MODULES.items()}
+
+# Builtins that run code, reach a name computed at run time, or (python 2's
+# `input`) evaluate what they read. Banned by name, bound in the code or not.
+_BANNED_NAMES = frozenset((
+    "breakpoint", "compile", "copyright", "credits", "delattr", "eval",
+    "exec", "execfile", "getattr", "globals", "help", "input", "license",
+    "locals", "reload", "setattr", "vars"))
+_PLAIN_DUNDERS = frozenset(("__doc__", "__file__", "__name__"))
+# Attributes that lead from an ordinary object to a frame or its globals.
+_FRAME_ATTR_RE = re.compile(r"_|(?:gi|cr|ag|tb|co|f)_")
+# Attributes that name a module or start a process on whatever holds them:
+# an ordinary object can hand one out (`Path.parser` is `posixpath`).
+_DANGER_ATTR_RE = re.compile(
+    r"(?:builtins|genericpath|modules|ntpath|os|parser|pathmod|posix|posixpath"
+    r"|startfile|sys|system|(?:exec|fork|popen|posix_spawn|spawn)\w*)\Z")
+# Attributes that can put a file where a later import would load it, called
+# or only read (`w = path.rename`).
+_WRITE_ATTRS = frozenset((
+    "copy_into", "hardlink_to", "link_to", "mkdir", "move", "move_into",
+    "open", "rename", "symlink_to", "touch", "write", "write_bytes",
+    "write_text", "writelines"))
+# A source codec is a comment on line 1 or 2 (PEP 263); one line more is read.
+# `encoding=` in code is not a comment, so it is not one.
+_COOKIE_RE = re.compile("[\ufeff \t\f\v]*#.*coding[:=]")
+_COOKIE_LINES = 3
+_MAX_CODE = 200_000
+
+
+class _No(Exception):
+    """The code is not one this module can vouch for."""
+
+
+def _imports(tree):
+    """`(modules, names)` bound by the module-level imports: alias -> module
+    name for `import`, and the plain names `from` binds. Every import must
+    be a statement of the module itself and listed in `_MODULES`."""
+    top = [s for s in tree.body if isinstance(s, (ast.Import, ast.ImportFrom))]
+    if sum(isinstance(n, (ast.Import, ast.ImportFrom))
+           for n in ast.walk(tree)) != len(top):
+        raise _No("nested import")
+    # A name that two imports bind would be read against the wrong list
+    # between them.
+    bound = {}
+    for node in top:
+        for item in node.names:
+            name = item.asname or item.name.split(".")[0]
+            source = (getattr(node, "module", None), item.name)
+            if bound.setdefault(name, source) != source:
+                raise _No("name imported twice " + name)
+    modules = {}
+    for node in top:
+        if isinstance(node, ast.Import):
+            for item in node.names:
+                if item.name not in _MODULES:
+                    raise _No("import " + item.name)
+                if "." in item.name and not item.asname:
+                    # `import os.path` binds `os`.
+                    root = item.name.split(".")[0]
+                    if item.name != "os.path":
+                        raise _No("dotted import")
+                    modules[root] = root
+                else:
+                    modules[item.asname or item.name] = item.name
+            continue
+        allowed = _MODULES.get(node.module or "")
+        if node.level or allowed is None:
+            raise _No("from import")
+        for item in node.names:
+            if item.name not in allowed:
+                raise _No("from import " + item.name)
+            if node.module == "os" and item.name == "path":
+                modules[item.asname or "path"] = "os.path"
+    return modules
+
+
+def _read_only_open(call):
+    """True for `open(path)` and `open(path, 'r'...)`, written out."""
+    if any(k.arg is None for k in call.keywords) or \
+            any(isinstance(a, ast.Starred) for a in call.args):
+        return False
+    mode = call.args[1] if len(call.args) > 1 else next(
+        (k.value for k in call.keywords if k.arg == "mode"), None)
+    return mode is None or (
+        isinstance(mode, ast.Constant) and mode.value in ("r", "rb", "rt"))
+
+
+def _writes(statement, modules):
+    """True when `statement` may write or move a file."""
+    calls = {id(n.func): n for n in ast.walk(statement)
+             if isinstance(n, ast.Call)}
+    for node in ast.walk(statement):
+        call = calls.get(id(node))
+        if isinstance(node, ast.Name) and node.id == "open":
+            if call is None or not _read_only_open(call):
+                return True
+        elif isinstance(node, ast.Attribute):
+            module = modules.get(node.value.id) \
+                if isinstance(node.value, ast.Name) else None
+            if node.attr in _WRITE_ATTRS:
+                return True
+            # `str.replace` takes two arguments or more, `Path.replace`
+            # one; `dict.copy` none, `Path.copy` its target.
+            if node.attr == "replace" and (call is None or len(call.args) < 2):
+                return True
+            if node.attr == "copy" and module != "copy" and (
+                    call is None or call.args or call.keywords):
+                return True
+    return False
+
+
+def _imports_follow_no_write(tree, modules):
+    """Refuse an import that runs after anything that may have written the
+    module it loads. Only calls in this code can have; a function defined
+    here and called before the import is read with its definition."""
+    wrote = False
+    for statement in tree.body:
+        if isinstance(statement, (ast.Import, ast.ImportFrom)):
+            if wrote:
+                raise _No("import after a write")
+            continue
+        wrote = wrote or _writes(statement, modules)
+
+
+def _check_attribute(node, modules):
+    base = node.value
+    if isinstance(base, ast.Name) and base.id in modules:
+        if node.attr not in _MODULES[modules[base.id]]:
+            raise _No(f"{base.id}.{node.attr}")
+        return
+    if isinstance(base, ast.Attribute) and isinstance(base.value, ast.Name) \
+            and modules.get(base.value.id) == "os" and base.attr == "path":
+        if node.attr not in _MODULES["os.path"]:
+            raise _No("os.path." + node.attr)
+        return
+    if node.attr == "__name__" and isinstance(node.ctx, ast.Load):
+        return
+    if node.attr == "__init__" and isinstance(base, ast.Call) \
+            and isinstance(base.func, ast.Name) and base.func.id == "super":
+        return
+    if _DANGER_ATTR_RE.match(node.attr):
+        raise _No("attribute " + node.attr)
+    own = isinstance(base, ast.Name) and base.id == "self" \
+        and node.attr.startswith("_") and not node.attr.startswith("__")
+    if _FRAME_ATTR_RE.match(node.attr) and not own:
+        raise _No("attribute " + node.attr)
+
+
+def _check(tree):
+    modules = _imports(tree)
+    _imports_follow_no_write(tree, modules)
+    # Each module name may appear only as the object of an attribute.
+    owners = {id(n.value) for n in ast.walk(tree)
+              if isinstance(n, ast.Attribute)}
+    # `os.path` is itself only the object of an attribute.
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and node.attr == "path" \
+                and isinstance(node.value, ast.Name) \
+                and modules.get(node.value.id) == "os" and id(node) not in owners:
+            raise _No("bare os.path")
+    for node in ast.walk(tree):
+        if type(node).__name__.startswith("Match"):
+            # `case object(__class__=c)` reads an attribute with no
+            # Attribute node.
+            raise _No("match statement")
+        if isinstance(node, ast.Name):
+            if node.id in modules:
+                if id(node) not in owners:
+                    raise _No("bare module " + node.id)
+            elif node.id in _BANNED_NAMES or (
+                    node.id.startswith("__") and node.id not in _PLAIN_DUNDERS):
+                raise _No("name " + node.id)
+        elif isinstance(node, ast.Attribute):
+            _check_attribute(node, modules)
+
+
+def provably_inert(code):
+    """True when python `code`, run exactly as written, can start no process
+    and load no code. False for anything else, a syntax error included."""
+    if len(code) > _MAX_CODE or "\0" in code:
+        return False
+    if any(_COOKIE_RE.match(line)
+           for line in re.split(r"\r\n|\r|\n", code)[:_COOKIE_LINES]):
+        return False
+    try:
+        _check(ast.parse(code))
+    except (_No, SyntaxError, ValueError, RecursionError, MemoryError):
+        return False
+    return True
