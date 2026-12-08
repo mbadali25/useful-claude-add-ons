@@ -5233,7 +5233,12 @@ def _ps_argv_trigger(words, normal, helpers, depth, copies, cmd=None,
     if not _PS_NAME_RE.match(first):
         # `& $tf destroy`, `& ("terra"+"form") destroy`: which program runs is
         # made at run time. Gated only on a line naming one of the words a
-        # line running the tool needs, as in bash.
+        # line running the tool needs, as in bash. A tool with
+        # `ps_expression` (promote-gate's) may know an UNCALLED statement is
+        # an expression PowerShell evaluates, which runs no command word.
+        expression = getattr(tool, "ps_expression", lambda *_: False)
+        if not called and expression(words, normal):
+            return None
         return tool.hole(sym, normal, "powershell")
     direct = tool.direct(sym, [], depth)
     if direct is not False:

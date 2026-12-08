@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.230**: The promote gate stops refusing read-only PowerShell expressions. The promote gate no longer refuses PowerShell such as a process listing as a deploy it cannot read, just because it assigns or filters a variable.
 - **crew 1.3.228**: The cloud guard stops refusing some read-only python as a Terraform apply. `crew` 1.3.228 no longer refuses python as a Terraform apply just for using `os` to read paths and the environment, defining `__init__`, testing `__name__`, or passing `encoding=`.
-- **obsidian-vault 0.5.4**: The gardener works when `claude` is a `.cmd` on Windows. The scheduled gardener no longer hangs on Windows installs where `claude` is a `.cmd` launcher.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

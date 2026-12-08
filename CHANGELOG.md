@@ -163,6 +163,13 @@ read entries under any `## [` heading.
 - crew 1.3.159: re-bump only - interim number on the stop-budget reader branch (PR #788, pushed, never on main); the accepted-value test changed plugin/crew after the number was set, so the branch moved to 1.3.160; the change is recorded under crew 1.3.160
 - crew 1.3.36: re-bump only - interim number on the promote-gate branch before main reached 1.3.40; the change is recorded under crew 1.3.41
 
+### Fixed - crew 1.3.230: the promote gate stops refusing read-only PowerShell expressions
+
+- **Summary.** The promote gate no longer refuses PowerShell such as a process listing as a deploy it cannot read, just because it assigns or filters a variable.
+- `$c=$c -replace ...`, `$_.Name -match ...` and `$c=$c.Substring(0,9)` run no command, but reached the dispatch reader as command words made at run time and were refused with "`$now=Get-Date` is not a plain literal".
+- The exemption needs all of: no `&`/`.` on the statement; an assignment, operator expression or pure method call; and a line with no `workflow`/`dispatches`, no `iex`/`Start-Process`-like word, no method outside a short pure list, and no quoting the check does not follow. Bash reading, the cloud guard and the containment match on declared deploys are unchanged.
+- Known limit: such a line holding `$(...)` inside double quotes is still refused.
+
 ### Fixed — crew 1.3.228: the cloud guard stops refusing some read-only python as a Terraform apply (SRL-2344, PR #832)
 
 - **Summary.** `crew` 1.3.228 no longer refuses python as a Terraform apply just for using `os` to read paths and the environment, defining `__init__`, testing `__name__`, or passing `encoding=`.

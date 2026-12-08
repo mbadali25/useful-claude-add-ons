@@ -500,8 +500,121 @@ def _read_only_api(argv):
     return True
 
 
+# POWERSHELL EXPRESSIONS (crew 1.3.230). `$c=$c -replace 'a','b'`,
+# `$_.Name -match 'x'` and `$c=$c.Substring(0,9)` run no command: PowerShell
+# runs a variable's value only behind `&` or `.`. The lexer joins an
+# unspaced assignment into the first word, so these reached `hole` as command
+# words made at run time and a read-only listing was refused. `ps_expression`
+# below says "expression" only for the shapes it names, only without `&`/`.`
+# (crew_guards asks it nothing otherwise), and only on a line where
+# `_ps_inert_line` holds.
+_PS_OPERATOR = re.compile(
+    r"-(?:[ic]?(?:match|notmatch|replace|split|like|notlike|eq|ne|gt|ge|lt|le|"
+    r"contains|notcontains|in|notin)|join|f|and|or|xor|band|bor|is|isnot|as)",
+    re.IGNORECASE)
+# Methods that run no code of their argument's choosing. EVERY call on the
+# line must be one of these: `Start`, `Invoke`, `InvokeScript`, `Create` and
+# any name made at run time keep the line with the reader.
+_PS_PURE_METHODS = frozenset((
+    "substring", "trim", "trimstart", "trimend", "split", "tostring",
+    "toupper", "tolower", "indexof", "startswith", "endswith", "contains",
+    "containskey", "addseconds", "addminutes", "addhours", "adddays",
+    "round", "min", "max", "getcurrent", "isinrole",
+    "getenvironmentvariable"))
+# `.name(` or `::name(`; the name may be empty (`.('Sta'+'rt')(`), quoted or a
+# variable, none of which is in the set above.
+_PS_CALL = re.compile(r"(?:\.|::)\s*([^\s().;|,=\[\]]*)(?:\[[^\]]*\])?\(")
+# `$x=`, `$a[$k]+=`, and a hashtable entry's `Name=`, written without spaces.
+_PS_ATTACHED = re.compile(
+    r"(?:\$[\w:]+(?:\[[^\]]*\]|\.\w+)*(?:\+|-|\*|/|\?\?)?|\w+)=(.*)", re.DOTALL)
+# What an expression starts with: a variable, a type, or `0,[Math]::Min`.
+_PS_OPERAND = re.compile(r"(?:\d+,)?(?:\$[\w:?$^]|\[[A-Za-z])[^=&;|{}]*")
+
+
+def _ps_code(text):
+    """`text` with single-quoted contents emptied, or None when the quoting is
+    one this does not follow: outside quotes a comment, `<` or a here-string;
+    anywhere `--%`, `${...}` or a typographic quote; `$(` inside double
+    quotes; or an unclosed quote."""
+    if re.search(r"[\u2018-\u201f]|--%|\$\{", text):
+        return None
+    out, quote, start, index = [], "", 0, 0
+    while index < len(text):
+        char = text[index]
+        if char == "`" and quote != "'":
+            if not quote:
+                out.append(text[index + 1:index + 2])
+            index += 2
+            continue
+        if not quote:
+            if char in "#<":
+                return None  # a comment, or input redirection
+            if char == "@" and text[index + 1:index + 2] in ("'", '"'):
+                return None  # a here-string
+            if char in "'\"":
+                quote, start = char, index
+            out.append(char)
+        elif char == quote:
+            if quote == '"':
+                inner = text[start + 1:index]
+                if "$(" in inner:
+                    return None
+                out.append(inner)
+            out.append(char)
+            quote = ""
+        index += 1
+    return None if quote else "".join(out)
+
+
+# Words that run a string or a program: a line holding one keeps the reader.
+_PS_RUNNERS = re.compile(
+    r"(?<![\w-])(?:iex|icm|saps|sajb|Invoke-Expression|Invoke-Command|"
+    r"Start-Process|Start-Job|Start-ThreadJob)(?![\w-])", re.IGNORECASE)
+
+
+def _ps_inert_line(text):
+    """True when `text` says no dispatch, names no command that runs a string
+    or a program, and every method it calls is pure."""
+    code = _ps_code(text)
+    if code is None or _PS_RUNNERS.search(code) or re.search(r"\bworkflow\b|dispatches",
+                                 re.sub(r"[\"'`^]", "", text), re.IGNORECASE):
+        return False
+    return all(name.lower() in _PS_PURE_METHODS
+               for name in _PS_CALL.findall(code))
+
+
+def _ps_statement_is_expression(words):
+    """True when an uncalled PowerShell statement of `words` is one of: an
+    assignment of a value or of a `Get-` cmdlet's output, an operator
+    expression, or a pure method call."""
+    head, rest, assigned = str(words[0]), list(words[1:]), False
+    attached = _PS_ATTACHED.fullmatch(head)
+    if attached:
+        head, assigned = attached.group(1), True
+        if not head:
+            if not rest:
+                return False
+            if type(rest[0]).__name__ != "_Bare":
+                return True  # `$d=(Get-Date).AddMinutes(9)`: a value
+            head, rest = str(rest[0]), rest[1:]
+        if re.fullmatch(r"Get-[A-Za-z]+", head):
+            return True  # `$p=Get-Process -Id $x`: it only reads
+    if not _PS_OPERAND.fullmatch(head):
+        return False
+    if not rest:
+        return assigned
+    if type(rest[0]).__name__ == "_Bare":
+        return bool(_PS_OPERATOR.fullmatch(str(rest[0])))
+    method = re.search(r"(?:\.|::)(\w+)$", head)
+    return bool(method) and method.group(1).lower() in _PS_PURE_METHODS
+
+
 class _Narrow(crew_dispatch._DispatchTool):  # pylint: disable=protected-access
     """The dispatch reader's trigger, minus the shapes that cannot send."""
+
+    @staticmethod
+    def ps_expression(words, top):
+        return _ps_statement_is_expression(words) and _ps_inert_line(top)
 
     @staticmethod
     def hole(argv, top, shell="bash"):

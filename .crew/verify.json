@@ -162,10 +162,11 @@
                 "plugin/crew/tests/test_promote_gate_github.py",
                 "plugin/crew/tests/test_promote_gate_match.py",
                 "plugin/crew/tests/test_promote_gate_dispatch.py",
-                "plugin/crew/tests/test_promote_dispatch_reader.py"],
+                "plugin/crew/tests/test_promote_dispatch_reader.py",
+                "plugin/crew/tests/test_promote_gate_ps_expressions.py"],
       "seconds": 482,
       "coveredBy": "crew-suite",
-      "run": ["python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_promote_gate_rows.py plugin/crew/tests/test_promote_gate_github.py plugin/crew/tests/test_promote_gate_match.py plugin/crew/tests/test_promote_gate_dispatch.py plugin/crew/tests/test_promote_dispatch_reader.py plugin/crew/tests/test_promote_gate_one_process.py -q"],
+      "run": ["python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_promote_gate_rows.py plugin/crew/tests/test_promote_gate_github.py plugin/crew/tests/test_promote_gate_match.py plugin/crew/tests/test_promote_gate_dispatch.py plugin/crew/tests/test_promote_dispatch_reader.py plugin/crew/tests/test_promote_gate_one_process.py plugin/crew/tests/test_promote_gate_ps_expressions.py -q"],
       "reach": "local",
       "why": "Windows 482s (win-repo-2, 2026-10-24): over the 60s Stop budget, deferred on a cold Windows checkout. The real promote gates on throwaway repositories for the rules L-0665 (the newest PROMOTIONS.md row decides), L-0647 (nothing... Full rationale: docs/crew/verify-rationale.md#promote-gate-rows" },
 
