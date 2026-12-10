@@ -911,7 +911,8 @@ it *would* refuse before enforcing with `"block"`.
   quoted heredoc or here-string, importing only listed data modules (under `python -I`, except
   `sys`), with no `exec`, `eval`, `getattr` or underscore attributes and no import after a file
   write. `subprocess`, `importlib` and a module from the repo are judged as before. Code under a
-  source codec comment other than UTF-8, ASCII, Latin-1 or cp1252 is refused. **Fix:** write the command plainly
+  source codec comment other than UTF-8, ASCII, Latin-1 or cp1252, or with a name crew cannot
+  resolve, is refused; under ASCII, Latin-1 or cp1252 the code must also be all ASCII. **Fix:** write the command plainly
   (`terraform apply` as its own command, where it is judged), or keep the name out of code that
   starts a process. Code that reads its command from the environment or a file and never names the
   tool is not caught (the credentials boundary is the control).

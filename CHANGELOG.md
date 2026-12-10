@@ -18,6 +18,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 1.3.230: re-bump only - interim number on the CLDDEV-178 branch (PR #834, commit c3eb8b08d, pushed, never on main) before the Codex round 2 fix (a UTF-8 codec comment refused inert python) changed plugin/crew; the change is recorded under crew 1.3.234
 - crew 1.3.229: re-bump only - interim number on the CLDDEV-178 branch (PR #834, pushed, never on main) before the review fix changed plugin/crew; the change is recorded under crew 1.3.230
 - crew 1.3.227: re-bump only - interim number on the SRL-2344 branch (PR #832, commit 4ed3c5e99, pushed, never on main) before the second review's fix changed plugin/crew; the change is recorded under crew 1.3.228
 - crew 1.3.226: re-bump only - interim number on the SRL-2344 branch (PR #832, commit 3af7d5c91, pushed, never on main) before the review fixes changed plugin/crew; the change is recorded under crew 1.3.228
@@ -164,13 +165,14 @@ read entries under any `## [` heading.
 - crew 1.3.159: re-bump only - interim number on the stop-budget reader branch (PR #788, pushed, never on main); the accepted-value test changed plugin/crew after the number was set, so the branch moved to 1.3.160; the change is recorded under crew 1.3.160
 - crew 1.3.36: re-bump only - interim number on the promote-gate branch before main reached 1.3.40; the change is recorded under crew 1.3.41
 
-### Fixed — crew 1.3.230: python that starts no process is not refused for mentioning Terraform (CLDDEV-178)
+### Fixed — crew 1.3.234: python that starts no process is not refused for mentioning Terraform (CLDDEV-178)
 
-- **Summary.** `crew` 1.3.230 stops refusing python as a Terraform apply when crew can show it starts no process, even if it names Terraform or builds strings: `re.compile`, a word like `system` in a comment, `type(e).__name__` or `import re` after a file read no longer count.
+- **Summary.** `crew` 1.3.234 stops refusing python as a Terraform apply when crew can show it starts no process, even if it names Terraform or builds strings: `re.compile`, a word like `system` in a comment, `type(e).__name__` or `import re` after a file read no longer count.
 - **What.** `crew_pyinert.py` reads the parsed code and answers yes only when every import, name and attribute is one it lists, and no import follows a file write. `crew_guards.py` asks it only about code python gets byte for byte (a quoted word, heredoc or here-string). Anything else is judged as before, `subprocess`, `importlib`, `exec` and repo modules included.
 - **Tests.** `test_cloud_guard_clddev178.py` holds the allowed shapes and the refused controls.
 - **Review and gaps.** Any import other than `sys` is vouched for only under `python -I`. Three older gaps now refuse: a source codec comment crew cannot read through, an import after a `Path` move or rename, and backslash escapes in an unquoted heredoc that cannot be expanded.
-- **Version.** 1.3.230, above main (1.3.228) and every open PR.
+- **Review round 2.** A source codec comment naming UTF-8 (any spelling python accepts, `utf-8-sig` included, which python reads as UTF-8) no longer refuses inert code. ASCII, Latin-1 and cp1252 are vouched for only when the code is all ASCII, since they read other bytes differently from the hook; any other or unknown codec name is refused. Names are resolved as `codecs.lookup` does, through `encodings.aliases`, without importing anything.
+- **Version.** 1.3.234, above main (1.3.228) and every open PR (#836 holds 1.3.233 and used 1.3.230 to 1.3.232).
 
 ### Fixed — crew 1.3.228: the cloud guard stops refusing some read-only python as a Terraform apply (SRL-2344, PR #832)
 

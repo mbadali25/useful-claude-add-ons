@@ -245,3 +245,64 @@ def test_a_gap_found_on_main_is_closed(name):
 ))
 def test_the_gap_fixes_add_no_refusal_to_these(line):
     assert "terraformApply" not in _rules(line)
+
+
+# Codex round 2 on #834: a UTF-8 codec comment refused inert code. Only a codec
+# outside UTF-8, ASCII, Latin-1 and cp1252 is refused, and the last three only
+# over all-ASCII code (they read other bytes differently from the hook).
+def test_a_utf8_codec_comment_is_not_refused():
+    line = _py("# coding: utf-8", "import re", "print(re.compile('terraform'))")
+    assert "terraformApply" not in _rules(line)
+
+
+@pytest.mark.parametrize("cookie", (
+    "# coding: utf-8", "# -*- coding: UTF-8 -*-", "# coding=utf8",
+    "# vim: set fileencoding=UTF8 :", "# coding: utf_8", "# coding: utf-8-sig",
+    "# coding: ascii", "# coding: US-ASCII", "# coding: latin-1",
+    "# coding: ISO-8859-1", "# coding: cp1252", "# coding: Windows-1252",
+))
+def test_the_proof_allows_a_codec_it_reads_as_the_hook_does(cookie):
+    code = cookie + "\nimport re\nprint(re.compile('terraform'))"
+    assert crew_pyinert.provably_inert(code, True)
+    assert crew_pyinert.provably_inert("#!/usr/bin/env python3\n" + code, True)
+
+
+@pytest.mark.parametrize("code", (
+    "# coding: cp437\nprint(1)",
+    "# -*- coding: CP437 -*-\nprint(1)",
+    "# coding: no_such_codec\nprint(1)",
+    "# coding: \nprint(1)",
+    "# coding: latin.1\nprint(1)",
+    "# coding: utf-16\nprint(1)",
+    "# coding: utf-8 coding: unicode_escape\nprint(1)",
+    "# coding: latin-1\nprint('é')",
+    "# coding: cp1252\nprint('é')",
+    "#!/usr/bin/env python3\n# coding: cp437\nprint(1)",
+))
+def test_the_proof_refuses_a_codec_it_cannot_read_through(code):
+    assert not crew_pyinert.provably_inert(code, True)
+
+
+def test_a_utf8_codec_comment_over_non_ascii_code_is_vouched_for():
+    assert crew_pyinert.provably_inert("# coding: utf-8\nprint('é')", True)
+
+
+@pytest.mark.parametrize("name", (
+    "utf-8", "UTF8", "utf_8", "U8", "cp65001", "ascii", "us-ascii", "646",
+    "latin-1", "Latin1", "iso-8859-1", "ISO8859_1", "l1", "cp819", "8859",
+    "cp1252", "windows-1252", "cp437", "utf-16", "utf-7", "unicode_escape",
+    "raw_unicode_escape", "mbcs", "no_such_codec",
+))
+def test_the_codec_names_follow_codecs_lookup(name):
+    import codecs  # pylint: disable=import-outside-toplevel
+    try:
+        real = codecs.lookup(name).name
+    except LookupError:
+        real = None
+    allowed = {"utf-8": "utf_8", "ascii": "ascii", "iso8859-1": "latin_1",
+               "cp1252": "cp1252"}
+    got = crew_pyinert._codec(name)  # pylint: disable=protected-access
+    if real in allowed:
+        assert got == allowed[real]
+    else:
+        assert got not in ("utf_8", "ascii", "latin_1", "cp1252")

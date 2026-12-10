@@ -12,6 +12,8 @@ and the word reading decides as before.
 byte for byte (`crew_guards._interpreter_names`).
 """
 import ast
+import encodings
+import encodings.aliases
 import re
 
 # The modules the code may import, each with the only attributes it may use.
@@ -83,7 +85,15 @@ _WRITE_ATTRS = frozenset((
 # A source codec is a comment on line 1 or 2 (PEP 263); one line more is read.
 # `encoding=` in code is not a comment, so it is not one.
 _COOKIE_RE = re.compile("[\ufeff \t\f\v]*#.*coding[:=]")
+# Every name such a comment gives, as the tokenizer reads it (`[-\w.]`, ASCII,
+# after spaces and tabs). An empty name is not one crew can read.
+_COOKIE_NAME_RE = re.compile(r"coding[:=][ \t]*([-\w.]*)", re.ASCII)
 _COOKIE_LINES = 3
+# The codecs the code may name, by their `encodings` module. Every one reads
+# ASCII as ASCII; only UTF-8 reads the rest as the hook does, so the other
+# three are vouched for only when the code is all ASCII.
+_UTF8 = "utf_8"
+_ASCII_CODECS = frozenset(("ascii", "latin_1", "cp1252"))
 _MAX_CODE = 200_000
 
 
@@ -292,14 +302,52 @@ def _check(tree, isolated):
             _check_attribute(node, modules)
 
 
+def _codec(name):
+    """The `encodings` module python decodes source under codec `name` with,
+    found as python finds it but without importing anything: the tokenizer
+    reads `utf-8-*` as UTF-8 and `latin-1-*` (and the ISO spellings) as
+    Latin-1, then `codecs.lookup` lowercases, normalises and follows
+    `encodings.aliases`. `utf-8-sig` is therefore UTF-8, as python treats it.
+    None for a name crew does not follow (a dot, which `lookup` may read as
+    a submodule)."""
+    if not name or "." in name:
+        return None
+    low = name.lower().replace("_", "-")
+    if low == "utf-8" or low.startswith("utf-8-"):
+        return _UTF8
+    if any(low == p or low.startswith(p + "-")
+           for p in ("latin-1", "iso-8859-1", "iso-latin-1")):
+        return "latin_1"
+    norm = encodings.normalize_encoding(low)
+    return encodings.aliases.aliases.get(norm, norm)
+
+
+def _cookie_readable(code):
+    """True when no source codec comment can make python read `code`
+    differently from the hook: every name such a comment gives is UTF-8, or
+    ASCII, Latin-1 or cp1252 over all-ASCII code. An unknown name is no."""
+    for line in re.split(r"\r\n|\r|\n", code)[:_COOKIE_LINES]:
+        if not _COOKIE_RE.match(line):
+            continue
+        names = _COOKIE_NAME_RE.findall(line)
+        if not names:
+            return False
+        for name in names:
+            codec = _codec(name)
+            if codec == _UTF8:
+                continue
+            if codec not in _ASCII_CODECS or not code.isascii():
+                return False
+    return True
+
+
 def provably_inert(code, isolated=False):
     """True when python `code`, run exactly as written, can start no process
     and load no code. `isolated`: it runs under `python -I`. False for
     anything else, a syntax error included."""
     if len(code) > _MAX_CODE or "\0" in code:
         return False
-    if any(_COOKIE_RE.match(line)
-           for line in re.split(r"\r\n|\r|\n", code)[:_COOKIE_LINES]):
+    if not _cookie_readable(code):
         return False
     try:
         _check(ast.parse(code), isolated)
