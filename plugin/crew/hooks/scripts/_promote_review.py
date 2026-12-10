@@ -68,6 +68,36 @@ main or excluded by check E, ignored build output, and who wrote the ledger
 (local JSON, protected only by scope_guard's textual refusal) - is stated in
 promote.md and the README.
 
+EXTERNAL REVIEW (opt-in, development only by default). When no ledger
+covers the sha, an environment entry may name the repository's OWN merge gate
+as the evidence instead:
+
+    "externalReview": {"command": ["php", "scripts/qa/verdict.php", "gate",
+                                   "--pr", "{pr}", "--sha", "{sha}"],
+                       "match": "tree", "expect": "GATE CLEAN:",
+                       "timeoutSeconds": 8}
+
+`external_spec` reads it and refuses a malformed one (a problem, never
+ignored). It is honoured only for an environment named `development` or
+`dev` (case folded) unless the entry ALSO sets
+`"externalReviewOutsideDevelopment": true` - so `production`, `prod` and every
+other name are refused by default. `external_candidates` lists the reviewed
+heads it may ask about: with `match: "sha"` only the deployed sha; with
+`match: "tree"` the deployed sha plus each of its parents whose TREE equals
+the deployed sha's tree (a merge commit of an up-to-date PR head). `{pr}` is
+the number in the deployed commit's subject when that subject is exactly
+GitHub's `Merge pull request #N from <branch>`, and only for its second
+parent; a command that uses `{pr}` is not run for a candidate with no number.
+`run_external` runs the argv as a list (never a shell string; a `.bat`/`.cmd`
+on Windows is refused), in the deploying tree, in its own process group,
+bounded by `timeoutSeconds` AND what is left of the gate's deadline. Cover is
+exit 0 with UTF-8 stdout and, when `expect` is set, a stdout line starting
+with it. Anything else - non-zero, timeout, killed, command not found,
+undecodable output, no `expect` line, no candidate - is no cover, and review
+stays required. What this does NOT prove: who wrote the gate's inputs (verdict
+files, local, out of scope as for the ledger), or anything the repository's
+gate itself does not check.
+
 BOUNDED. The search runs in a CHILD process in its own process group (it
 rebuilds a bundle, and a git call inside review_patch may wait 30s). The
 parent waits only until the gate's deadline (and never more than
@@ -391,6 +421,202 @@ def search(tree, sha, seconds):
                        f"{tail[0]})")
 
 
+# --------------------------------------------------------------------------
+# externalReview: the repository's own merge gate as review evidence (opt-in)
+
+EXTERNAL_KEYS = ("COMMAND", "MATCH", "EXPECT", "TIMEOUTSECONDS")
+EXTERNAL_DEFAULT_SECONDS = 8.0
+EXTERNAL_MAX_SECONDS = 60.0
+OUTSIDE_DEV_KEY = "EXTERNALREVIEWOUTSIDEDEVELOPMENT"
+_DEV_NAMES = ("DEVELOPMENT", "DEV")
+_PLACEHOLDER = re.compile(r"\{([A-Za-z_]+)\}")
+_PLACEHOLDERS = ("sha", "deployed", "pr")
+_GITHUB_MERGE = re.compile(r"Merge pull request #([1-9][0-9]{0,8}) from \S+")
+
+
+def external_spec(env, cfg):
+    """(spec or None, problem or None) for one environment's `externalReview`.
+
+    None, None: the key is absent (behaviour unchanged). A malformed value is
+    a problem that blocks the environment, never read as absent. A
+    well-formed value on an environment it is not honoured for comes back
+    as a spec carrying `refused`, so the refusal can say why."""
+    if "EXTERNALREVIEW" not in cfg:
+        if OUTSIDE_DEV_KEY in cfg:
+            return None, (f"'{env}' sets externalReviewOutsideDevelopment without externalReview. "
+                          "Fix: remove it, or add the externalReview it is meant to allow.")
+        return None, None
+    raw = cfg["EXTERNALREVIEW"]
+    bad = f"'{env}' has an externalReview that is not usable: "
+    if not isinstance(raw, dict):
+        return None, bad + "it must be an object with command and match."
+    unknown = [k for k in raw if k not in EXTERNAL_KEYS]
+    if unknown:
+        return None, bad + f"unknown key(s) {', '.join(sorted(unknown))}."
+    command = raw.get("COMMAND")
+    if (not isinstance(command, list) or not command
+            or not all(isinstance(a, str) and a and "\x00" not in a for a in command)):
+        return None, bad + "command must be a non-empty list of non-empty strings (an argv)."
+    for arg in command:
+        for name in _PLACEHOLDER.findall(arg):
+            if name not in _PLACEHOLDERS:
+                return None, bad + (f"placeholder {{{name}}} is not one of "
+                                    f"{', '.join('{' + p + '}' for p in _PLACEHOLDERS)}.")
+    if _PLACEHOLDER.search(command[0]):
+        return None, bad + "the program (command[0]) may not be a placeholder."
+    match = raw.get("MATCH")
+    if match not in ("tree", "sha"):
+        return None, bad + 'match must be "tree" or "sha".'
+    expect = raw.get("EXPECT")
+    if expect is not None and (not isinstance(expect, str) or not expect.strip()
+                               or "\n" in expect or "\r" in expect):
+        return None, bad + "expect must be a non-empty one-line string."
+    seconds = raw.get("TIMEOUTSECONDS", EXTERNAL_DEFAULT_SECONDS)
+    if (isinstance(seconds, bool) or not isinstance(seconds, (int, float))
+            or not 0 < seconds <= EXTERNAL_MAX_SECONDS):
+        return None, bad + f"timeoutSeconds must be a number above 0 and at most " \
+                           f"{EXTERNAL_MAX_SECONDS:g}."
+    outside = cfg.get(OUTSIDE_DEV_KEY, False)
+    if not isinstance(outside, bool):
+        return None, (f"'{env}' has externalReviewOutsideDevelopment: {json.dumps(outside)}, "
+                      "which is not true or false.")
+    spec = {"command": list(command), "match": match, "expect": expect,
+            "seconds": float(seconds), "refused": None}
+    if fold(env) not in _DEV_NAMES and outside is not True:
+        spec["refused"] = (f"externalReview is honoured only for an environment named development "
+                           f"or dev, and '{env}' does not set externalReviewOutsideDevelopment: "
+                           "true")
+    return spec, None
+
+
+def _git_bounded(tree, args, deadline):
+    """(exit code, stdout) of one git call bounded by the gate's deadline;
+    could-not-tell raises."""
+    try:
+        done = subprocess.run([crew_common.require_tool("git"), "--no-replace-objects", "-C", tree]
+                              + args, capture_output=True, text=True, check=False,
+                              timeout=_left(deadline), stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise CouldNotTell(f"git could not be run: {exc}") from exc
+    return done.returncode, done.stdout
+
+
+def external_candidates(tree, sha, match, deadline):
+    """[(reviewed head, pr number or None)] the external gate may be asked
+    about for deploying `sha`: `sha` itself, and with match "tree" each parent
+    whose tree is `sha`'s tree. Could-not-tell raises."""
+    code, out = _git_bounded(tree, ["rev-list", "--parents", "-n", "1", sha, "--"], deadline)
+    shas = out.strip().lower().split()
+    if code != 0 or not shas or shas[0] != sha or not all(_FULL_SHA.fullmatch(s) for s in shas):
+        raise CouldNotTell(f"the parents of {sha} could not be read")
+    candidates = [(sha, None)]
+    parents = shas[1:]
+    if match != "tree" or not parents:
+        return candidates
+    try:
+        done = subprocess.run(
+            [crew_common.require_tool("git"), "--no-replace-objects", "-C", tree, "cat-file",
+             "--batch-check=%(objectname) %(objecttype)"],
+            input="".join(f"{s}^{{tree}}\n" for s in shas), capture_output=True, text=True,
+            check=False, timeout=_left(deadline))
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise CouldNotTell(f"the trees of {sha} and its parents could not be read: {exc}") from exc
+    lines = done.stdout.split("\n")[:len(shas)]
+    if done.returncode != 0 or len(lines) != len(shas) or not all(
+            line.endswith(" tree") for line in lines):
+        raise CouldNotTell(f"the trees of {sha} and its parents could not be read")
+    want = lines[0]
+    code, subject = _git_bounded(tree, ["log", "-1", "--format=%s", sha, "--"], deadline)
+    if code != 0:
+        raise CouldNotTell(f"the subject of {sha} could not be read")
+    found = _GITHUB_MERGE.fullmatch(subject.strip("\r\n"))
+    pr = found.group(1) if found and len(parents) == 2 else None
+    for index, (parent, line) in enumerate(zip(parents, lines[1:]), start=1):
+        if line == want:
+            candidates.append((parent, pr if index == 2 else None))
+    return candidates
+
+
+def _argv(command, head, deployed, pr):
+    """The argv with placeholders filled, or None when it needs `{pr}` and
+    there is none."""
+    values = {"sha": head, "deployed": deployed, "pr": pr}
+    if pr is None and any("{pr}" in a for a in command):
+        return None
+    return [_PLACEHOLDER.sub(lambda m: values[m.group(1)], a) for a in command]
+
+
+def run_external(tree, argv, expect, seconds):
+    """(covered, detail) for one run of the repository's gate. Fail closed."""
+    if seconds < MIN_SECONDS:
+        return False, (f"could not tell: only {max(seconds, 0):.1f}s of the gate's deadline was "
+                       "left to run the external review gate")
+    program = argv[0]
+    if os.path.dirname(program):
+        resolved = program if os.path.isabs(program) else os.path.join(tree, program)
+        resolved = resolved if os.path.isfile(resolved) else None
+    else:
+        resolved = crew_common.resolve_tool(program)
+    if resolved is None:
+        return False, f"the external review command {program!r} was not found"
+    if os.name == "nt" and resolved.lower().endswith((".bat", ".cmd")):
+        return False, (f"the external review command resolves to a batch file ({resolved}), "
+                       "which Windows runs through cmd.exe; name the real executable")
+    kwargs = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt"
+              else {"start_new_session": True})
+    try:
+        proc = subprocess.Popen(  # pylint: disable=consider-using-with
+            [resolved] + argv[1:], cwd=tree, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, **kwargs)
+    except OSError as exc:
+        return False, f"the external review command could not be started: {exc}"
+    try:
+        out, _err = proc.communicate(timeout=seconds)
+    except subprocess.TimeoutExpired:
+        _stop(proc)
+        return False, (f"the external review command did not finish inside {seconds:.1f}s and "
+                       "was stopped")
+    if proc.returncode != 0:
+        return False, f"the external review command exited {proc.returncode}"
+    try:
+        text = out.decode("utf-8")
+    except UnicodeDecodeError:
+        return False, "the external review command's output is not UTF-8, so it cannot be read"
+    if expect is not None:
+        lines = [line.rstrip("\r") for line in text.split("\n")]
+        hit = next((line for line in lines if line.startswith(expect)), None)
+        if hit is None:
+            return False, (f"the external review command exited 0 but printed no line starting "
+                           f"{expect!r}")
+        return True, hit[:200]
+    return True, "exit 0"
+
+
+def external_cover(tree, sha, spec, deadline):
+    """(covered, detail) from `spec` (external_spec) for deploying `sha`."""
+    if spec["refused"]:
+        return False, spec["refused"]
+    try:
+        candidates = external_candidates(tree, sha, spec["match"], deadline)
+    except CouldNotTell as exc:
+        return False, f"could not tell: {exc}"
+    reasons = []
+    for head, pr in candidates:
+        argv = _argv(spec["command"], head, sha, pr)
+        if argv is None:
+            reasons.append(f"{head[:12]}: no PR number for {{pr}}")
+            continue
+        try:
+            seconds = min(spec["seconds"], budget(deadline))
+        except CouldNotTell as exc:
+            return False, f"could not tell: {exc}"
+        ok, why = run_external(tree, argv, spec["expect"], seconds)
+        if ok:
+            return True, f"external review gate for reviewed head {head[:12]}: {why}"
+        reasons.append(f"{head[:12]}: {why}")
+    return False, "the external review gate did not pass - " + "; ".join(reasons)
+
+
 def project_map_text(deadline):
     """The PROJECT DIR's `.crew/verify.json` text (the cwd), read ONCE, and -
     when HEAD carries a map - only when those bytes are the map committed at
@@ -504,7 +730,7 @@ def main(argv):
         print(f"_promote_review.py: {exc}", file=sys.stderr)
         return 3
     environments = doc.get("ENVIRONMENTS", {}) if isinstance(doc, dict) else {}
-    problems, needing = [], []
+    problems, needing, specs = [], [], {}
     base = None
     if any(isinstance(c, dict) and c.get("REQUIREREVIEW") is False
            for c in (environments.get(fold(e)) for e in envs)
@@ -512,7 +738,11 @@ def main(argv):
         base = train_base_sha(tree, sha, deadline)
     for env in envs:
         cfg = environments.get(fold(env), {}) if isinstance(environments, dict) else {}
-        need, problem = requirement(env, cfg if isinstance(cfg, dict) else {}, base)
+        cfg = cfg if isinstance(cfg, dict) else {}
+        need, problem = requirement(env, cfg, base)
+        if not problem and need:
+            spec, problem = external_spec(env, cfg)
+            specs[env] = spec
         if problem:
             problems.append((env, problem))
         elif need:
@@ -526,13 +756,30 @@ def main(argv):
             return 2
         covered, detail = search(tree, sha, seconds)
         if not covered:
+            # externalReview (opt-in): asked only when no ledger covers the
+            # sha, once per distinct spec, each run bounded by the deadline.
+            asked = {}
+            for env in list(needing):
+                spec = specs.get(env)
+                if spec is None:
+                    continue
+                key = json.dumps(spec, sort_keys=True)
+                if key not in asked:
+                    asked[key] = external_cover(tree, sha, spec, deadline)
+                ok, why = asked[key]
+                if ok:
+                    needing.remove(env)
+                else:
+                    specs[env] = dict(spec, detail=why)
             for env in needing:
+                extra = (f" The externalReview did not cover it: {specs[env]['detail']}."
+                         if specs.get(env) else "")
                 problems.append((env, (
                     f"'{env}' requires an accepted review of the sha being deployed ({sha}), "
                     f"and there is none: {detail}. Run /crew:review on this exact tree and get "
                     f"it accepted, or set requireReview: false plus a reviewReason and a reviewWaiverSha "
                     f"(the train base: {base or 'could not be told'}) on '{env}' "
-                    "in .crew/verify.json.")))
+                    "in .crew/verify.json." + extra)))
     sys.stdout.write(SEP.join(f"[{env}] {msg}" if len(envs) > 1 else msg
                               for env, msg in problems))
     return 0
