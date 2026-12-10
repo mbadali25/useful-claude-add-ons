@@ -910,7 +910,10 @@ it *would* refuse before enforcing with `"block"`.
   crew can show starts no process is allowed whatever it names or builds: quoted `-c` code, a
   quoted heredoc or here-string, importing only listed data modules (under `python -I`, except
   `sys`), with no `exec`, `eval`, `getattr` or underscore attributes and no import after a file
-  write. `subprocess`, `importlib` and a module from the repo are judged as before. Code under a
+  write. A `pathlib` move or write counts as one under any name (`from pathlib import Path as P`,
+  `import pathlib as pl`, `type(p)`), called off the class or an instance, with the destination
+  given by position or as `target=`; a `pathlib` class or `type` that is passed on or rebound
+  is not vouched for. `subprocess`, `importlib` and a module from the repo are judged as before. Code under a
   source codec comment other than UTF-8, ASCII, Latin-1 or cp1252, or with a name crew cannot
   resolve, is refused; under ASCII, Latin-1 or cp1252 the code must also be all ASCII. **Fix:** write the command plainly
   (`terraform apply` as its own command, where it is judged), or keep the name out of code that

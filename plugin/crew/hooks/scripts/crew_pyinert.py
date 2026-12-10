@@ -155,9 +155,9 @@ def _read_only_open(call):
         isinstance(mode, ast.Constant) and mode.value in ("r", "rb", "rt"))
 
 
-def _writes(statement, modules):
+def _writes(statement, modules, paths):
     """True when `statement` may write or move a file."""
-    if _moves(statement):
+    if _moves(statement, paths):
         return True
     calls = {id(n.func): n for n in ast.walk(statement)
              if isinstance(n, ast.Call)}
@@ -181,7 +181,7 @@ def _writes(statement, modules):
     return False
 
 
-def _imports_follow_no_write(tree, modules):
+def _imports_follow_no_write(tree, modules, paths):
     """Refuse an import that runs after anything that may have written the
     module it loads. Only calls in this code can have; a function defined
     here and called before the import is read with its definition."""
@@ -191,32 +191,96 @@ def _imports_follow_no_write(tree, modules):
             if wrote:
                 raise _No("import after a write")
             continue
-        wrote = wrote or _writes(statement, modules)
+        wrote = wrote or _writes(statement, modules, paths)
 
 
 # `Path` methods that can put a file where a later import loads it.
 _MOVE_ATTRS = frozenset((
     "copy", "copy_into", "hardlink_to", "link_to", "move", "move_into",
-    "rename", "replace", "symlink_to"))
+    "rename", "replace", "symlink_to", "write_bytes", "write_text"))
+# The keywords those methods take a destination (or, called off the class,
+# the path itself) by. `str.replace` takes none of them.
+_DEST_KEYWORDS = frozenset(("self", "target", "target_dir"))
 
 
-def _moves(statement):
-    """True when `statement` may move or link a file with a `Path` method.
-    `replace` and `copy` written as `str`, `dict` and `copy.copy` use them
-    (two or more arguments for `replace`, none for `copy`) are not."""
+def _pathlib_names(tree):
+    """`(classes, modules)`: the names this code binds to a `pathlib` class
+    (`from pathlib import Path as P`, and `Q = P` after it) and to the
+    `pathlib` module itself (`import pathlib as pl`). Every import is read,
+    nested or not; an assignment is followed until nothing new is bound."""
+    classes, modules = set(), set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module == "pathlib":
+            classes.update(item.asname or item.name for item in node.names)
+        elif isinstance(node, ast.Import):
+            for item in node.names:
+                if item.name == "pathlib":
+                    modules.add(item.asname or "pathlib")
+    pairs = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            pairs += [(t, node.value) for t in node.targets]
+        elif isinstance(node, (ast.AnnAssign, ast.NamedExpr)) and node.value:
+            pairs.append((node.target, node.value))
+    grew = True
+    while grew:
+        grew = False
+        for target, value in pairs:
+            if isinstance(target, ast.Name) and target.id not in classes \
+                    and _is_path_class(value, classes, modules):
+                classes.add(target.id)
+                grew = True
+    return classes, modules
+
+
+def _is_path_class(node, classes, modules):
+    """True when `node` may be a `pathlib` class: a name bound to one, an
+    attribute of the `pathlib` module, a name ending in `Path`, or what
+    `type(...)` returns."""
+    if isinstance(node, ast.Name):
+        return node.id in classes or node.id.endswith("Path")
+    if isinstance(node, ast.Attribute):
+        return isinstance(node.value, ast.Name) and node.value.id in modules \
+            or node.attr.endswith("Path")
+    return isinstance(node, ast.Call) and isinstance(node.func, ast.Name) \
+        and node.func.id == "type"
+
+
+def _names_a_destination(call):
+    """True when `call` hands a method a destination as `Path` methods take
+    one: one positional argument, an unpacked one, or a destination keyword
+    (`target=`, `target_dir=`, `self=`, or `**`)."""
+    if any(isinstance(a, ast.Starred) for a in call.args):
+        return True
+    if any(k.arg is None or k.arg in _DEST_KEYWORDS for k in call.keywords):
+        return True
+    return len(call.args) == 1
+
+
+def _moves(statement, paths=(frozenset(), frozenset())):
+    """True when `statement` may move, link or write a file with a `Path`
+    method, called off the class (under any name it is bound to) or off an
+    instance. `replace` and `copy` written as `str`, `dict`, `datetime` and
+    `copy.copy` use them (two or more positional arguments for `replace`,
+    none for `copy`, and no destination keyword) are not."""
+    classes, modules = paths
     calls = {id(n.func): n for n in ast.walk(statement)
              if isinstance(n, ast.Call)}
     for node in ast.walk(statement):
         if not isinstance(node, ast.Attribute) or node.attr not in _MOVE_ATTRS:
             continue
-        base = getattr(node.value, "id", getattr(node.value, "attr", ""))
-        if base == "copy" and node.attr == "copy":
+        owner = node.value
+        base = getattr(owner, "id", getattr(owner, "attr", ""))
+        if base == "copy" and node.attr == "copy" and base not in classes:
             continue
         call = calls.get(id(node))
-        if call is None or base.endswith("Path"):
+        if call is None or _is_path_class(owner, classes, modules):
             return True
+        if isinstance(owner, ast.Call) and \
+                _is_path_class(owner.func, classes, modules):
+            return True  # an instance, made here
         if node.attr == "replace":
-            if len(call.args) == 1 and not call.keywords:
+            if _names_a_destination(call):
                 return True
         elif node.attr != "copy" or call.args or call.keywords:
             return True
@@ -230,16 +294,39 @@ def import_follows_move(code):
     if len(code) > _MAX_CODE:
         return False
     try:
+        tree = ast.parse(code)
+        paths = _pathlib_names(tree)
         moved = False
-        for statement in ast.parse(code).body:
+        for statement in tree.body:
             if isinstance(statement, (ast.Import, ast.ImportFrom)):
                 if moved:
                     return True
             else:
-                moved = moved or _moves(statement)
+                moved = moved or _moves(statement, paths)
     except (SyntaxError, ValueError, RecursionError, MemoryError):
         return False
     return False
+
+
+def _check_bound_only_where_called(tree, paths):
+    """A `pathlib` class, and `type`, may only be called or have an attribute
+    read: passed on or rebound (`f(Path)`, `Q = P`, `t = type`), the name
+    could reach a move under a name nothing here follows."""
+    classes, modules = paths
+    used = {id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)}
+    used |= {id(n.value) for n in ast.walk(tree)
+             if isinstance(n, ast.Attribute)}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) \
+                and (node.id in classes or node.id == "type"):
+            named = node.id
+        elif isinstance(node, ast.Attribute) and \
+                isinstance(node.value, ast.Name) and node.value.id in modules:
+            named = node.value.id + "." + node.attr
+        else:
+            continue
+        if id(node) not in used:
+            raise _No("bare " + named)
 
 
 def _check_attribute(node, modules):
@@ -276,7 +363,9 @@ def _check(tree, isolated):
             if isinstance(node, (ast.Import, ast.ImportFrom))
             for item in node.names):
         raise _No("import without -I")
-    _imports_follow_no_write(tree, modules)
+    paths = _pathlib_names(tree)
+    _check_bound_only_where_called(tree, paths)
+    _imports_follow_no_write(tree, modules, paths)
     # Each module name may appear only as the object of an attribute.
     owners = {id(n.value) for n in ast.walk(tree)
               if isinstance(n, ast.Attribute)}

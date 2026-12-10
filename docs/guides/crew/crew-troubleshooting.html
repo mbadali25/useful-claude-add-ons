@@ -1131,7 +1131,10 @@ it <em>would</em> refuse before enforcing with <code>"block"</code>.</p>
   crew can show starts no process is allowed whatever it names or builds: quoted <code>-c</code> code, a
   quoted heredoc or here-string, importing only listed data modules (under <code>python -I</code>, except
   <code>sys</code>), with no <code>exec</code>, <code>eval</code>, <code>getattr</code> or underscore attributes and no import after a file
-  write. <code>subprocess</code>, <code>importlib</code> and a module from the repo are judged as before. Code under a
+  write. A <code>pathlib</code> move or write counts as one under any name (<code>from pathlib import Path as P</code>,
+  <code>import pathlib as pl</code>, <code>type(p)</code>), called off the class or an instance, with the destination
+  given by position or as <code>target=</code>; a <code>pathlib</code> class or <code>type</code> that is passed on or rebound
+  is not vouched for. <code>subprocess</code>, <code>importlib</code> and a module from the repo are judged as before. Code under a
   source codec comment other than UTF-8, ASCII, Latin-1 or cp1252, or with a name crew cannot
   resolve, is refused; under ASCII, Latin-1 or cp1252 the code must also be all ASCII. <strong>Fix:</strong> write the command plainly
   (<code>terraform apply</code> as its own command, where it is judged), or keep the name out of code that

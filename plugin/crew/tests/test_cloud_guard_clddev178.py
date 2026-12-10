@@ -306,3 +306,120 @@ def test_the_codec_names_follow_codecs_lookup(name):
         assert got == allowed[real]
     else:
         assert got not in ("utf_8", "ascii", "latin_1", "cp1252")
+
+
+# Codex round 3 on #834 (owner granted one extra round, 2026-12-10): a
+# pathlib class reached under another name, or a destination given as a
+# keyword, moved a file into place before an import unseen.
+_ROUND3_REPRO_ALIAS = ("from pathlib import Path as P\n"
+                       "P.replace(P('payload'), '/w/site-packages/statistics.py')\n"
+                       "import statistics\nprint('terraform')")
+_ROUND3_REPRO_KEYWORD = ("from pathlib import Path\n"
+                         "Path('a.txt').replace(target='json.py')\n"
+                         "import json\nprint('terraform')")
+
+ROUND3_PLANTS = {
+    "alias-class-replace": _ROUND3_REPRO_ALIAS,
+    "keyword-target": _ROUND3_REPRO_KEYWORD,
+    "module-alias-class-replace": (
+        "import pathlib as pl\n"
+        "pl.Path.replace(pl.Path('a'), 'statistics.py')\nimport statistics"),
+    "module-class-rename": (
+        "import pathlib\n"
+        "pathlib.Path.rename(pathlib.Path('a'), 'json.py')\nimport json"),
+    "alias-class-copy": (
+        "from pathlib import Path as P\nP.copy(P('a'), 'json.py')\nimport json"),
+    "alias-class-symlink-to": (
+        "from pathlib import Path as P\nP.symlink_to(P('json.py'), 'a')\n"
+        "import json"),
+    "alias-class-hardlink-to": (
+        "from pathlib import Path as P\nP.hardlink_to(P('json.py'), 'a')\n"
+        "import json"),
+    "alias-class-write-text": (
+        "from pathlib import Path as P\nP.write_text(P('json.py'), 'x = 1')\n"
+        "import json"),
+    "alias-class-write-bytes": (
+        "from pathlib import Path as P\nP.write_bytes(P('json.py'), b'x = 1')\n"
+        "import json"),
+    "keyword-target-on-a-name": (
+        "from pathlib import Path\np = Path('a.txt')\n"
+        "p.replace(target='json.py')\nimport json"),
+    "keyword-self-and-target": (
+        "from pathlib import Path\n"
+        "Path.replace(self=Path('a'), target='json.py')\nimport json"),
+    "keyword-target-dir": (
+        "from pathlib import Path\n"
+        "Path('json.py').move_into(target_dir='lib')\nimport json"),
+    "keywords-unpacked": (
+        "from pathlib import Path\n"
+        "Path('a').replace(**{'target': 'json.py'})\nimport json"),
+    "class-assigned-on": (
+        "from pathlib import Path as P\nQ = P\n"
+        "Q.replace(Q('a'), 'json.py')\nimport json"),
+    "class-passed-on": (
+        "from pathlib import Path\ndef f(c):\n"
+        "    c.replace(c('a'), 'json.py')\nf(Path)\nimport json"),
+    "class-from-type": (
+        "from pathlib import Path\np = Path('a')\n"
+        "type(p).replace(p, 'json.py')\nimport json"),
+    "type-assigned-on": (
+        "from pathlib import Path\nt = type\np = Path('a')\n"
+        "t(p).replace(p, 'json.py')\nimport json"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(ROUND3_PLANTS))
+def test_a_pathlib_move_under_another_name_is_not_vouched_for(name):
+    assert not crew_pyinert.provably_inert(ROUND3_PLANTS[name], True)
+
+
+# The word reading must refuse these too: the proof says no, so it decides.
+ROUND3_GUARD = {
+    "alias-class-replace": _py(*_ROUND3_REPRO_ALIAS.split("\n")),
+    "keyword-target": _py(*_ROUND3_REPRO_KEYWORD.split("\n")),
+    "module-alias-class-replace": _py(
+        "import pathlib as pl",
+        "pl.Path.replace(pl.Path('a'), 'statistics.py')",
+        "import statistics", "print('terraform')"),
+    "keyword-self-and-target": _py(
+        "from pathlib import Path",
+        "Path.replace(self=Path('a'), target='json.py')",
+        "import json", "print('terraform')"),
+    "keywords-unpacked": _py(
+        "from pathlib import Path",
+        "Path('a').replace(**{'target': 'json.py'})",
+        "import json", "print('terraform')"),
+    "class-assigned-on": _py(
+        "from pathlib import Path as P", "Q = P",
+        "Q.replace(Q('a'), 'json.py')", "import json", "print('terraform')"),
+    "class-from-type": _py(
+        "from pathlib import Path", "p = Path('a')",
+        "type(p).replace(p, 'json.py')", "import json", "print('terraform')"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(ROUND3_GUARD))
+def test_a_pathlib_move_under_another_name_is_refused(name):
+    assert "terraformApply" in _rules(ROUND3_GUARD[name])
+
+
+@pytest.mark.parametrize("line", (
+    _py("from datetime import datetime",
+        "d = datetime(2020, 1, 1).replace(year=2021)",
+        "import json", "print(json.dumps(str(d)), 'terraform')"),
+    _py("s = 'a b'.replace('a', 'b', count=1)",
+        "import json", "print(json.dumps(s), 'terraform')"),
+    _py("from pathlib import Path as P", "import json",
+        "print(json.dumps(str(P('a'))), 'terraform')"),
+))
+def test_the_round3_fix_adds_no_refusal_to_these(line):
+    assert "terraformApply" not in _rules(line)
+
+
+@pytest.mark.parametrize("code", (
+    "from pathlib import Path as P\nimport json\nprint(json.dumps(str(P('a'))))",
+    "import pathlib as pl\nimport json\nprint(json.dumps(pl.Path('a').name))",
+    "s = 'ab'.replace('a', 'b')\nimport json\nprint(json.dumps(s))",
+))
+def test_the_proof_still_vouches_for_these(code):
+    assert crew_pyinert.provably_inert(code, True)

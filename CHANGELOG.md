@@ -18,6 +18,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 1.3.234: re-bump only - interim number on the CLDDEV-178 branch (PR #834, commit 3cbea03e8, pushed, never on main) before the Codex round 3 fix (an aliased pathlib class and a `target=` keyword moved a file before an import unseen) changed plugin/crew; the change is recorded under crew 1.3.235
 - crew 1.3.230: re-bump only - interim number on the CLDDEV-178 branch (PR #834, commit c3eb8b08d, pushed, never on main) before the Codex round 2 fix (a UTF-8 codec comment refused inert python) changed plugin/crew; the change is recorded under crew 1.3.234
 - crew 1.3.229: re-bump only - interim number on the CLDDEV-178 branch (PR #834, pushed, never on main) before the review fix changed plugin/crew; the change is recorded under crew 1.3.230
 - crew 1.3.227: re-bump only - interim number on the SRL-2344 branch (PR #832, commit 4ed3c5e99, pushed, never on main) before the second review's fix changed plugin/crew; the change is recorded under crew 1.3.228
@@ -165,14 +166,15 @@ read entries under any `## [` heading.
 - crew 1.3.159: re-bump only - interim number on the stop-budget reader branch (PR #788, pushed, never on main); the accepted-value test changed plugin/crew after the number was set, so the branch moved to 1.3.160; the change is recorded under crew 1.3.160
 - crew 1.3.36: re-bump only - interim number on the promote-gate branch before main reached 1.3.40; the change is recorded under crew 1.3.41
 
-### Fixed — crew 1.3.234: python that starts no process is not refused for mentioning Terraform (CLDDEV-178)
+### Fixed — crew 1.3.235: python that starts no process is not refused for mentioning Terraform (CLDDEV-178)
 
-- **Summary.** `crew` 1.3.234 stops refusing python as a Terraform apply when crew can show it starts no process, even if it names Terraform or builds strings: `re.compile`, a word like `system` in a comment, `type(e).__name__` or `import re` after a file read no longer count.
+- **Summary.** `crew` 1.3.235 stops refusing python as a Terraform apply when crew can show it starts no process, even if it names Terraform or builds strings: `re.compile`, a word like `system` in a comment, `type(e).__name__` or `import re` after a file read no longer count.
 - **What.** `crew_pyinert.py` reads the parsed code and answers yes only when every import, name and attribute is one it lists, and no import follows a file write. `crew_guards.py` asks it only about code python gets byte for byte (a quoted word, heredoc or here-string). Anything else is judged as before, `subprocess`, `importlib`, `exec` and repo modules included.
 - **Tests.** `test_cloud_guard_clddev178.py` holds the allowed shapes and the refused controls.
 - **Review and gaps.** Any import other than `sys` is vouched for only under `python -I`. Three older gaps now refuse: a source codec comment crew cannot read through, an import after a `Path` move or rename, and backslash escapes in an unquoted heredoc that cannot be expanded.
 - **Review round 2.** A source codec comment naming UTF-8 (any spelling python accepts, `utf-8-sig` included, which python reads as UTF-8) no longer refuses inert code. ASCII, Latin-1 and cp1252 are vouched for only when the code is all ASCII, since they read other bytes differently from the hook; any other or unknown codec name is refused. Names are resolved as `codecs.lookup` does, through `encodings.aliases`, without importing anything.
-- **Version.** 1.3.234, above main (1.3.228) and every open PR (#836 holds 1.3.233 and used 1.3.230 to 1.3.232).
+- **Review round 3 (owner-granted extra round).** A `pathlib` move or write before an import is seen under any name: `from pathlib import Path as P`, `import pathlib as pl`, a name assigned from one, or `type(p)`, called off the class or an instance (`replace`, `rename`, `copy`, `copy_into`, `move`, `move_into`, `symlink_to`, `hardlink_to`, `link_to`, `write_text`, `write_bytes`), and with the destination given as `target=`, `target_dir=`, `self=` or `**` as well as by position. The proof also refuses a `pathlib` class or `type` that is passed on or rebound rather than called. The owner granted the extra round on 2026-12-10: "Fix both and grant one extra round (Recommended)".
+- **Version.** 1.3.235, above main (1.3.228) and every open PR (#836 holds 1.3.233 and used 1.3.230 to 1.3.232).
 
 ### Fixed — crew 1.3.228: the cloud guard stops refusing some read-only python as a Terraform apply (SRL-2344, PR #832)
 
