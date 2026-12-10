@@ -297,9 +297,9 @@ _FOLLOWUPS = {"prefix": "ACCEPTED-FOLLOWUPS:", "authors": ["mbadali25", "anew-mb
 _VARIANTS = [["--followups-accepted", "{followups_url}"], ["--single-pass"]]
 
 
-def _comment(cid, login, body, created):
+def _comment(cid, login, body, created, updated=None):
     return {"id": cid, "user": {"login": login}, "body": body, "created_at": created,
-            "html_url": f"{_PR_URL}{cid}"}
+            "updated_at": updated or created, "html_url": f"{_PR_URL}{cid}"}
 
 
 class FakeGh:
@@ -429,3 +429,21 @@ def test_malformed_variants_and_followups_are_problems(tmp_path, monkeypatch, ca
         out = _run(repo, monkeypatch, capsys)
         assert "externalReview that is not usable" in out, (spec, out)
         assert repo.calls() == []
+
+
+def test_followups_edited_comment_ignored(tmp_path, monkeypatch, capsys):
+    """Must-block: an allowlisted acceptance comment that was EDITED (updated_at
+    differs from created_at, or is missing) no longer counts - a collaborator
+    with write access can edit another author's comment. The variant is
+    skipped; a fresh comment is needed."""
+    edited = _comment(100, "mbadali25", "ACCEPTED-FOLLOWUPS: a-F1", "2026-12-01T00:00:00Z",
+                      updated="2026-12-05T00:00:00Z")
+    unstamped = _comment(101, "mbadali25", "ACCEPTED-FOLLOWUPS: a-F1", "2026-12-02T00:00:00Z")
+    del unstamped["updated_at"]
+    FakeGh(tmp_path, monkeypatch, comments=[edited, unstamped])
+    spec = _spec(variants=[_VARIANTS[0]], followupsComment=_FOLLOWUPS)
+    repo = Repo(tmp_path, _map(spec=spec), mode="needs-followups")
+    out = _run(repo, monkeypatch, capsys)
+    assert "requires an accepted review" in out
+    assert "skipped, no comment on PR #42" in out
+    assert all("--followups-accepted" not in call for call in repo.calls())

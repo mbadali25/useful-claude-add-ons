@@ -112,7 +112,10 @@ fails, times out, or answers something unreadable. Every try is bounded by
 `timeoutSeconds` and what is left of the gate's deadline; when too little is
 left, the search stops and that is no cover. The author allowlist is the one
 check here the repository's gate may not make itself; it proves which account
-GitHub says posted the comment, not who typed it. What this does NOT prove: who wrote the gate's inputs (verdict
+GitHub says posted the comment, not who typed it. A comment whose `updated_at`
+differs from its `created_at` (or lacks either) is ignored: a collaborator
+with write access can edit another author's comment, so an edited acceptance
+no longer counts - post a fresh one. What this does NOT prove: who wrote the gate's inputs (verdict
 files, local, out of scope as for the ledger), or anything the repository's
 gate itself does not check.
 
@@ -769,6 +772,12 @@ def followups_url(tree, pr, followups, seconds, deadline):
             continue
         user, body, url = item.get("user"), item.get("body"), item.get("html_url")
         login = user.get("login") if isinstance(user, dict) else None
+        # An edited comment no longer counts: a collaborator with write access
+        # can edit another author's comment, so its text may not be the
+        # allowlisted author's. A missing or different updated_at is "edited".
+        created = item.get("created_at")
+        if not isinstance(created, str) or not created or item.get("updated_at") != created:
+            continue
         if not (_allowlisted(login, followups) and isinstance(body, str)
                 and body.startswith(followups["prefix"])
                 and isinstance(url, str) and want.fullmatch(url)):
