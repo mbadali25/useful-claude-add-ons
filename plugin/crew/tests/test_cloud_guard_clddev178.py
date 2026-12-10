@@ -47,7 +47,7 @@ ALLOWED = {
         "h = open('p.html', encoding='utf-8').read()",
         "h = h.replace('old', '<li>%s</li>' % 'Terraform Cloud')",
         "open('p.html', 'w', encoding='utf-8').write(h)"),
-    "dash-c": "python3 -c 'import re; print(re.compile(\"Terraform\"))'",
+    "dash-c": "python3 -I -c 'import re; print(re.compile(\"Terraform\"))'",
     "here-string": "python3 <<< 'nt = \"terraform\"; print(nt)'",
     "unquoted-plain-body": _py("nt = 1", "print(nt, 'terraform')",
                                head="python3 - <<EOF"),
@@ -123,7 +123,7 @@ def test_a_real_or_possible_apply_is_still_found(name):
     "def f(:",
 ))
 def test_the_proof_refuses_what_it_cannot_vouch_for(code):
-    assert not crew_pyinert.provably_inert(code)
+    assert not crew_pyinert.provably_inert(code, True)
 
 
 @pytest.mark.parametrize("code", (
@@ -142,7 +142,7 @@ def test_the_proof_refuses_what_it_cannot_vouch_for(code):
     "from pathlib import Path\nw = Path('a').rename\nw('json.py')\nimport json",
 ))
 def test_the_proof_follows_no_side_door(code):
-    assert not crew_pyinert.provably_inert(code)
+    assert not crew_pyinert.provably_inert(code, True)
 
 
 @pytest.mark.parametrize("code", (
@@ -151,10 +151,97 @@ def test_the_proof_follows_no_side_door(code):
     "class A:\n    def f(self):\n        return self._x",
 ))
 def test_the_proof_allows_the_plain_forms(code):
-    assert crew_pyinert.provably_inert(code)
+    assert crew_pyinert.provably_inert(code, True)
 
 
 def test_one_name_for_two_modules_is_not_vouched_for():
     # uses between the two imports would be read against the wrong list
     assert not crew_pyinert.provably_inert(
-        "import glob as m\nm.environ\nimport os as m")
+        "import glob as m\nm.environ\nimport os as m", True)
+
+
+# review round 1: without -I the working directory is on sys.path, so a module
+# already there, or written by a shell redirect, runs on import
+_PLAIN_HEAD = "python3 - <<'EOF'"
+
+
+@pytest.mark.parametrize("line", (
+    _py("import re", "print(re.compile('Terraform'))", head=_PLAIN_HEAD),
+    "python3 -c 'import re; print(re.compile(\"Terraform\"))'",
+    _py("# system", "print('import os', flush=True)", "import glob",
+        "print(glob.glob('terraform'), f'{1}', ''.join(['a']))",
+        head="python3 - > glob.py <<'EOF'") + "\n",
+    _py("import re", "print(re.compile('Terraform'))",
+        head="python3 - -I <<'EOF'"),
+))
+def test_an_import_without_isolated_mode_is_judged_as_before(line):
+    assert "terraformApply" in _rules(line)
+
+
+def test_the_proof_vouches_for_no_import_without_isolated_mode():
+    assert not crew_pyinert.provably_inert("import json")
+    assert crew_pyinert.provably_inert("nt = 1")
+
+
+# the three gaps found on main during CLDDEV-178 (owner: "Fix in #834"); each
+# only adds a refusal. The tool's name is split or escaped so that only the
+# reading under test can find it.
+def _hidden_cookie(codec):
+    return _py(f"# coding: {codec}",
+               r"# \u000aimport os\u000aos.system('terraform apply')",
+               "print(1)")
+
+
+GAPS = {
+    "cookie-raw-unicode-escape": _hidden_cookie("raw_unicode_escape"),
+    "cookie-on-line-two": _py(
+        "#!/usr/bin/env python3",
+        "# -*- coding: unicode_escape -*-",
+        r"# \u000aimport os\u000aos.system('terraform apply')"),
+    "path-replace-plants-a-module": _py(
+        "from pathlib import Path",
+        "Path('a.txt').replace('json.py')",
+        "import json",
+        "print('terraform')"),
+    "path-rename-plants-a-module": _py(
+        "from pathlib import Path",
+        "Path('a.txt').rename('json.py')",
+        "import json",
+        "print('terraform')"),
+    "path-method-passed-on": _py(
+        "from pathlib import Path",
+        "move = Path('a.txt').replace",
+        "move('json.py')",
+        "import json",
+        "print('terraform')"),
+    "path-replace-off-the-class": _py(
+        "from pathlib import Path",
+        "Path.replace(Path('a.txt'), 'json.py')",
+        "import json",
+        "print('terraform')"),
+    # bash halves the backslashes, so what reads as string text is code; the
+    # unresolved variable keeps the body from being expanded
+    "unquoted-heredoc-backslashes": _py(
+        "# $UNSET_ELSEWHERE",
+        r"""x = '\\\'; import os; os.system('terra' 'form ' 'app' 'ly') #'""",
+        head="python3 - <<EOF"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(GAPS))
+def test_a_gap_found_on_main_is_closed(name):
+    assert "terraformApply" in _rules(GAPS[name])
+
+
+@pytest.mark.parametrize("line", (
+    _py("# -*- coding: utf-8 -*-", "print('Terraform Cloud')"),
+    _py("from pathlib import Path",
+        "s = 'a'.replace('a', 'b')",
+        "import json",
+        "Path('a.txt').replace('b.txt')",
+        "print(json.dumps(s), 'terraform')"),
+    _py("import json", "print(json.dumps(r'a\\\\b'), 'terraform')",
+        head="python3 -I - <<EOF"),
+))
+def test_the_gap_fixes_add_no_refusal_to_these(line):
+    assert "terraformApply" not in _rules(line)

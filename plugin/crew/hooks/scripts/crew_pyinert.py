@@ -147,6 +147,8 @@ def _read_only_open(call):
 
 def _writes(statement, modules):
     """True when `statement` may write or move a file."""
+    if _moves(statement):
+        return True
     calls = {id(n.func): n for n in ast.walk(statement)
              if isinstance(n, ast.Call)}
     for node in ast.walk(statement):
@@ -182,6 +184,54 @@ def _imports_follow_no_write(tree, modules):
         wrote = wrote or _writes(statement, modules)
 
 
+# `Path` methods that can put a file where a later import loads it.
+_MOVE_ATTRS = frozenset((
+    "copy", "copy_into", "hardlink_to", "link_to", "move", "move_into",
+    "rename", "replace", "symlink_to"))
+
+
+def _moves(statement):
+    """True when `statement` may move or link a file with a `Path` method.
+    `replace` and `copy` written as `str`, `dict` and `copy.copy` use them
+    (two or more arguments for `replace`, none for `copy`) are not."""
+    calls = {id(n.func): n for n in ast.walk(statement)
+             if isinstance(n, ast.Call)}
+    for node in ast.walk(statement):
+        if not isinstance(node, ast.Attribute) or node.attr not in _MOVE_ATTRS:
+            continue
+        base = getattr(node.value, "id", getattr(node.value, "attr", ""))
+        if base == "copy" and node.attr == "copy":
+            continue
+        call = calls.get(id(node))
+        if call is None or base.endswith("Path"):
+            return True
+        if node.attr == "replace":
+            if len(call.args) == 1 and not call.keywords:
+                return True
+        elif node.attr != "copy" or call.args or call.keywords:
+            return True
+    return False
+
+
+def import_follows_move(code):
+    """True when a module-level import of `code` comes after a statement that
+    may have moved a file into the place it loads from. False for code that
+    does not parse."""
+    if len(code) > _MAX_CODE:
+        return False
+    try:
+        moved = False
+        for statement in ast.parse(code).body:
+            if isinstance(statement, (ast.Import, ast.ImportFrom)):
+                if moved:
+                    return True
+            else:
+                moved = moved or _moves(statement)
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return False
+    return False
+
+
 def _check_attribute(node, modules):
     base = node.value
     if isinstance(base, ast.Name) and base.id in modules:
@@ -206,8 +256,16 @@ def _check_attribute(node, modules):
         raise _No("attribute " + node.attr)
 
 
-def _check(tree):
+def _check(tree, isolated):
     modules = _imports(tree)
+    # Without `-I` the working directory is on `sys.path`: a module already
+    # there, or one a shell redirect writes, runs on import. `sys` is built in.
+    if not isolated and any(
+            (item.name if isinstance(node, ast.Import) else node.module)
+            != "sys" for node in tree.body
+            if isinstance(node, (ast.Import, ast.ImportFrom))
+            for item in node.names):
+        raise _No("import without -I")
     _imports_follow_no_write(tree, modules)
     # Each module name may appear only as the object of an attribute.
     owners = {id(n.value) for n in ast.walk(tree)
@@ -234,16 +292,17 @@ def _check(tree):
             _check_attribute(node, modules)
 
 
-def provably_inert(code):
+def provably_inert(code, isolated=False):
     """True when python `code`, run exactly as written, can start no process
-    and load no code. False for anything else, a syntax error included."""
+    and load no code. `isolated`: it runs under `python -I`. False for
+    anything else, a syntax error included."""
     if len(code) > _MAX_CODE or "\0" in code:
         return False
     if any(_COOKIE_RE.match(line)
            for line in re.split(r"\r\n|\r|\n", code)[:_COOKIE_LINES]):
         return False
     try:
-        _check(ast.parse(code))
+        _check(ast.parse(code), isolated)
     except (_No, SyntaxError, ValueError, RecursionError, MemoryError):
         return False
     return True

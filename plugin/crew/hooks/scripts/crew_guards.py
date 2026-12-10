@@ -3205,6 +3205,28 @@ def _py_spawns(code, whole=False):
                                    or not prefix.rstrip().endswith(";"))
         if nested or write and match.start() > write.start():
             return match.group(0)
+    if crew_pyinert.import_follows_move(code):
+        return "import after a file move"
+    return None
+
+
+# A source codec comment (PEP 263), on line 1 or 2, and the codecs that read
+# ASCII code as written. Any other can turn a comment's text into code, so
+# what the code does cannot be read at all.
+_PY_CODEC_RE = re.compile(
+    "[\ufeff \t\f]*#.*?coding[:=][ \t]*([-_.a-zA-Z0-9]+)")
+_PY_READ_AS_WRITTEN = frozenset((
+    "utf-8", "utf-8-sig", "utf8", "ascii", "us-ascii", "latin-1", "latin1",
+    "iso-8859-1", "cp1252"))
+
+
+def _py_codec(code):
+    """The codec `code` declares that crew cannot read through, or None."""
+    for line in re.split(r"\r\n|\r|\n", code)[:2]:
+        found = _PY_CODEC_RE.match(line)
+        if found and found.group(1).lower().replace("_", "-") \
+                not in _PY_READ_AS_WRITTEN:
+            return found.group(1)
     return None
 
 
@@ -3261,6 +3283,11 @@ def _code_verdict(code, spec, top, dynamic=False, whole=False):
     is a shell line (`_py_spawns`)."""
     del dynamic
     family = spec[7]
+    codec = _py_codec(code) if family == "python" else None
+    if codec is not None:
+        return InterpreterHit("coding", (
+            f"python code under the source codec {codec!r}, which can turn "
+            "text into code that crew cannot read"))
     if family in ("python", "node") and \
             len(_TRIPLE_OR_TICK_RE.findall(code)) > _QUOTE_LIMIT:
         # Read before anything that scans literals, whose cost grows with
@@ -3338,23 +3365,30 @@ _PY_PLAIN_OPT_RE = re.compile(r"-(?:[BEIOSqsu]*c?)?")
 _VERBATIM_WORD_RE = re.compile(r"'[^']*'|\"[^\"\\$`]*\"")
 
 
-def _py_plain_options(words):
-    """True when every option before the script, `-` or `-c` code is one
-    that does not change how the code is run."""
+def _py_options(words):
+    """The options before the script, `-` or `-c` code, or None when one of
+    them changes how the code is run."""
+    found = ""
     for word in words:
         if not word.startswith("-"):
             break
         if not _PY_PLAIN_OPT_RE.fullmatch(word):
-            return False
+            return None
+        found += word[1:]
         if word == "-" or word.endswith("c"):
             break
-    return True
+    return found
+
+
+# The only escapes bash applies in an unquoted heredoc body.
+_BODY_ESCAPE_RE = re.compile(r"\\([\\$`\n])")
 
 
 def _inert_python(spec, words, code, verbatim):
     """True when `code`, fed to this python command, can start no process."""
-    return spec[7] == "python" and verbatim and _py_plain_options(words) \
-        and crew_pyinert.provably_inert(code)
+    options = _py_options(words)
+    return spec[7] == "python" and verbatim and options is not None \
+        and crew_pyinert.provably_inert(code, "I" in options)
 
 
 def _quoted_on(code, top):
@@ -3398,6 +3432,13 @@ def _interpreter_names(spec, raw_words, meta, line, resolved):  # pylint: disabl
             continue
         value = body if quoted else _expand_known(body, resolved, True)
         feeds.append((body, True) if value is None else (value, False))
+        if value is None:
+            # bash still applies its backslash escapes to a body crew cannot
+            # expand, so that reading is judged too.
+            plain = _BODY_ESCAPE_RE.sub(
+                lambda m: "" if m.group(1) == "\n" else m.group(1), body)
+            if plain != body:
+                feeds.append((plain, True))
     for raw in meta["here"]:
         if _VERBATIM_WORD_RE.fullmatch(raw) and _inert_python(
                 spec, words, raw[1:-1], True):
