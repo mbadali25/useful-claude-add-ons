@@ -239,7 +239,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 1.3.230**: Promote-gate can take the repository's own merge gate as review evidence (opt-in, development only by default). `crew` 1.3.230 lets an environment in `.crew/verify.json` name the repository's own merge gate (for example a Codex verdict gate) as the review evidence for a deploy, when no crew review ledger covers the sha.
+- **crew 1.3.231**: Promote-gate can take the repository's own merge gate as review evidence (opt-in, development only by default). `crew` 1.3.231 lets an environment in `.crew/verify.json` name the repository's own merge gate (for example a Codex verdict gate) as the review evidence for a deploy, when no crew review ledger covers the sha.
 - **crew 1.3.228**: The cloud guard stops refusing some read-only python as a Terraform apply. `crew` 1.3.228 no longer refuses python as a Terraform apply just for using `os` to read paths and the environment, defining `__init__`, testing `__name__`, or passing `encoding=`.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

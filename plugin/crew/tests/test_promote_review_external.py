@@ -35,8 +35,36 @@ if mode == "fail":
 if mode == "quiet":
     print("nothing to see")
     sys.exit(0)
+if mode == "slowfail":
+    time.sleep(3.2)
+    sys.exit(1)
+if mode == "needs-followups" and "--followups-accepted" not in sys.argv:
+    print("GATE NOT CLEAN: 1 follow-up(s) await the owner's acceptance")
+    sys.exit(1)
+if mode == "needs-single" and "--single-pass" not in sys.argv:
+    print("GATE NOT CLEAN: no adversarial verdict")
+    sys.exit(1)
 print("GATE CLEAN: fixture")
 '''
+
+# A stand-in for `gh`: records its argv, then answers from comments.json as
+# `gh api --paginate` does (one JSON array per page, back to back), or fails
+# or hangs as gh-mode.txt says.
+_FAKE_GH = r'''import json, pathlib, sys, time
+here = pathlib.Path(__file__).resolve().parent
+with open(here / "gh-argv.jsonl", "a", encoding="utf-8") as fh:
+    fh.write(json.dumps(sys.argv[1:]) + "\n")
+mode = (here / "gh-mode.txt").read_text(encoding="utf-8").strip()
+if mode == "fail":
+    print("HTTP 404", file=sys.stderr)
+    sys.exit(1)
+if mode == "sleep":
+    time.sleep(30)
+comments = json.loads((here / "comments.json").read_text(encoding="utf-8"))
+sys.stdout.write(json.dumps(comments[:1]) + json.dumps(comments[1:]))
+'''
+
+_PR_URL = "https://github.com/example/repo/pull/42#issuecomment-"
 
 _ROLLBACK = {"rollback": "none", "rollbackReason": "fixture"}
 
@@ -74,6 +102,7 @@ class Repo:
         _git(self.root, "config", "user.name", "T")
         _git(self.root, "config", "commit.gpgsign", "false")
         seed_train_base(self.root)
+        _git(self.root, "remote", "add", "origin", "https://github.com/example/repo.git")
         (self.root / ".gitignore").write_text("gate-mode.txt\ngate-argv.jsonl\n.work/\n",
                                               encoding="utf-8")
         (self.root / ".crew").mkdir()
@@ -259,3 +288,144 @@ def test_waiver_unaffected_by_external_key(tmp_path, monkeypatch, capsys):
     out = _run(repo, monkeypatch, capsys)
     assert out == ""
     assert repo.calls() == []
+
+
+# --------------------------------------------------------------------------
+# variants and {followups_url}
+
+_FOLLOWUPS = {"prefix": "ACCEPTED-FOLLOWUPS:", "authors": ["mbadali25", "anew-mbadali"]}
+_VARIANTS = [["--followups-accepted", "{followups_url}"], ["--single-pass"]]
+
+
+def _comment(cid, login, body, created):
+    return {"id": cid, "user": {"login": login}, "body": body, "created_at": created,
+            "html_url": f"{_PR_URL}{cid}"}
+
+
+class FakeGh:
+    """The fake gh lives outside the repository, and `_gh_program` is pointed
+    at it - the module has no environment override to do it with."""
+
+    def __init__(self, tmp_path, monkeypatch, comments=(), mode="ok"):
+        self.dir = tmp_path / "fakegh"
+        self.dir.mkdir()
+        (self.dir / "gh.py").write_text(_FAKE_GH, encoding="utf-8")
+        (self.dir / "comments.json").write_text(json.dumps(list(comments)), encoding="utf-8")
+        (self.dir / "gh-mode.txt").write_text(mode + "\n", encoding="utf-8")
+        monkeypatch.setattr(_promote_review, "_gh_program",
+                            lambda: [sys.executable, str(self.dir / "gh.py")])
+
+    def calls(self):
+        path = self.dir / "gh-argv.jsonl"
+        if not path.exists():
+            return []
+        return [json.loads(line) for line in path.read_text(encoding="utf-8").split("\n") if line]
+
+
+def _variant_spec(**over):
+    return _spec(variants=_VARIANTS, followupsComment=_FOLLOWUPS, **over)
+
+
+def test_followups_variant_uses_newest_allowlisted_comment(tmp_path, monkeypatch, capsys):
+    """Must-allow: the base gate is NOT CLEAN (a follow-up awaits acceptance);
+    the variant runs with the html_url of the NEWEST comment by an
+    allowlisted author whose body starts with the prefix. A newer comment by
+    someone else, and a newer allowlisted one not starting with the prefix,
+    are ignored. The repo comes from the origin remote."""
+    gh = FakeGh(tmp_path, monkeypatch, comments=[
+        _comment(100, "mbadali25", "ACCEPTED-FOLLOWUPS: a-F1", "2026-12-01T00:00:00Z"),
+        _comment(200, "Anew-Mbadali", "ACCEPTED-FOLLOWUPS: a-F1, a-F2", "2026-12-02T00:00:00Z"),
+        _comment(300, "intruder", "ACCEPTED-FOLLOWUPS: a-F1, a-F2", "2026-12-03T00:00:00Z"),
+        _comment(400, "mbadali25", "thanks; ACCEPTED-FOLLOWUPS: later", "2026-12-04T00:00:00Z"),
+    ])
+    repo = Repo(tmp_path, _map(spec=_variant_spec()), mode="needs-followups")
+    assert _run(repo, monkeypatch, capsys) == ""
+    base = ["--pr", "42", "--sha", repo.pr_head, "--deployed", repo.deployed]
+    assert repo.calls()[-2:] == [base, base + ["--followups-accepted", f"{_PR_URL}200"]]
+    assert len(gh.calls()) == 1
+    assert "repos/example/repo/issues/42/comments?per_page=100" in gh.calls()[0]
+    assert gh.calls()[0][:4] == ["api", "--hostname", "github.com", "--paginate"]
+
+
+def test_followups_non_allowlisted_author_ignored(tmp_path, monkeypatch, capsys):
+    """Must-block: the only prefixed comment is by an author not on the list,
+    so the follow-ups variant is skipped, never run with a hole in it."""
+    FakeGh(tmp_path, monkeypatch, comments=[
+        _comment(300, "intruder", "ACCEPTED-FOLLOWUPS: a-F1", "2026-12-03T00:00:00Z")])
+    spec = _spec(variants=[_VARIANTS[0]], followupsComment=_FOLLOWUPS)
+    repo = Repo(tmp_path, _map(spec=spec), mode="needs-followups")
+    out = _run(repo, monkeypatch, capsys)
+    assert "requires an accepted review" in out
+    assert "skipped, no comment on PR #42" in out
+    assert all("--followups-accepted" not in call for call in repo.calls())
+
+
+def test_followups_gh_failure_or_timeout_no_cover(tmp_path, monkeypatch, capsys):
+    """Must-block: gh exiting non-zero, or hanging past the timeout, gives no
+    url; the variant is skipped and review stays required."""
+    for mode, said in (("fail", "gh exited 1"), ("sleep", "gh did not finish inside")):
+        sub = tmp_path / mode
+        sub.mkdir()
+        FakeGh(sub, monkeypatch, comments=[
+            _comment(100, "mbadali25", "ACCEPTED-FOLLOWUPS: a-F1", "2026-12-01T00:00:00Z")],
+            mode=mode)
+        spec = _spec(variants=[_VARIANTS[0]], followupsComment=_FOLLOWUPS, timeoutSeconds=1.5)
+        repo = Repo(sub, _map(spec=spec), mode="needs-followups")
+        start = time.monotonic()
+        out = _run(repo, monkeypatch, capsys)
+        assert time.monotonic() - start < 12
+        assert "requires an accepted review" in out, out
+        assert said in out, out
+        assert all("--followups-accepted" not in call for call in repo.calls())
+
+
+def test_single_pass_variant(tmp_path, monkeypatch, capsys):
+    """Must-allow: no follow-ups comment exists, so that variant is skipped,
+    and the `--single-pass` variant (a docs-only PR) covers."""
+    FakeGh(tmp_path, monkeypatch, comments=[])
+    repo = Repo(tmp_path, _map(spec=_variant_spec()), mode="needs-single")
+    assert _run(repo, monkeypatch, capsys) == ""
+    base = ["--pr", "42", "--sha", repo.pr_head, "--deployed", repo.deployed]
+    assert repo.calls()[-2:] == [base, base + ["--single-pass"]]
+
+
+def test_variants_stop_when_deadline_runs_out(tmp_path, monkeypatch):
+    """Must-block: the base try spends the time that is left, so no variant
+    is started, and running out of time is no cover."""
+    FakeGh(tmp_path, monkeypatch, comments=[])
+    spec_raw = _spec(match="sha", command=[sys.executable, "gate.py", "{sha}"],
+                     variants=[["--single-pass"]])
+    repo = Repo(tmp_path, _map(spec=spec_raw), mode="slowfail")
+    cfg = _promote_review.no_case_twins(list(spec_raw.items()))
+    spec, problem = _promote_review.external_spec("development", {"EXTERNALREVIEW": cfg})
+    assert problem is None
+    start = time.monotonic()
+    covered, detail = _promote_review.external_cover(str(repo.root), repo.deployed, spec,
+                                                     time.time() + 4)
+    assert time.monotonic() - start < 5
+    assert covered is False
+    assert repo.calls() == [[repo.deployed]], detail
+    assert "deadline ran out" in detail or "did not finish inside" in detail, detail
+
+
+def test_malformed_variants_and_followups_are_problems(tmp_path, monkeypatch, capsys):
+    bad = [
+        _spec(variants="--single-pass"),
+        _spec(variants=[[]]),
+        _spec(variants=[["--x"]] * 5),
+        _spec(variants=[["--followups-accepted", "{followups_url}"]]),    # no followupsComment
+        _spec(followupsComment=_FOLLOWUPS),                                # nothing uses it
+        _spec(variants=_VARIANTS, followupsComment={"prefix": "A:", "authors": []}),
+        _spec(variants=_VARIANTS, followupsComment={"prefix": "A:", "authors": ["a b"]}),
+        _spec(variants=_VARIANTS, followupsComment={"prefix": "", "authors": ["a"]}),
+        _spec(variants=_VARIANTS, followupsComment={"prefix": "A:", "authors": ["a"],
+                                                    "repo": "not a repo"}),
+        _spec(variants=_VARIANTS, followupsComment={**_FOLLOWUPS, "extra": 1}),
+    ]
+    for i, spec in enumerate(bad):
+        sub = tmp_path / str(i)
+        sub.mkdir()
+        repo = Repo(sub, _map(spec=spec))
+        out = _run(repo, monkeypatch, capsys)
+        assert "externalReview that is not usable" in out, (spec, out)
+        assert repo.calls() == []
