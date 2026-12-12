@@ -1,0 +1,152 @@
+[
+ {
+  "tool": "PowerShell",
+  "command": "$code=@'\nimport sys, importlib.util\nspec=importlib.util.spec_from_file_location(\"spg\", r\"C:\\Users\\user\\.claude\\hooks\\secret_print_guard.py\")\nm=importlib.util.module_from_spec(spec); spec.loader.exec_module(m)\nimport json\ndoc=json.load(open(m.TRUSTED_SCRIPTS_FILE,encoding=\"utf-8\"))\nprint(\"per-entry valid:\", [m._valid_entry(e) for e in doc[\"scripts\"]])\nt=m._load_trusted_entries()\nprint(\"loaded:\", len(t), [e[\"sha256\"][:8] for e in t])\n'@\npython -B -I -c $code",
+  "rule": "it imports from the plugin scripts direc"
+ },
+ {
+  "tool": "Bash",
+  "command": "cd /tmp/scratch && C:/Python314/python.exe -c \"\nimport importlib.util as u\ns=u.spec_from_file_location('n','secret_print_guard.py');m=u.module_from_spec(s);s.loader.exec_module(m)\nm.TRUSTED_SCRIPTS_FILE='nope'\nprint(m.scan(\\\"env 'BASH_FUNC_git%%=() { ./evil.sh; }' bash harmless.sh\\\",'Bash','/tmp/scratch'))\n\"",
+  "rule": "it imports from the plugin scripts direc"
+ },
+ {
+  "tool": "Bash",
+  "command": "S=/tmp/scratch; for f in $S/bypass.py $S/bypass3.py $S/SRL-4794/review5/*.py $S/SRL-4794/review6/*.py; do echo \"== $f\"; grep -m2 -iE \"usage|sys.argv\" $f; done",
+  "rule": "a wildcard script path is given a variab"
+ },
+ {
+  "tool": "Bash",
+  "command": "R=/tmp/scratch; bash $R/export.sh 1655b26129 pre | tail -1 && cp $R/head/TSSwebsite/tests/unit/Scripts/ShipstationCreate*Test.php $R/pre/TSSwebsite/tests/unit/Scripts/ && bash $R/dock.sh $R/pre new-tests.sh 2>&1 | grep -vE '^\\s*(/src|#[0-9])' | head -90",
+  "rule": "a wildcard script path is given a variab"
+ },
+ {
+  "tool": "Bash",
+  "command": "B=/g/cx/tmp/coc-base; W=/wt/wt-coc-boot; cp $W/_verify/cases/verify-shipstation-create-*.php $B/_verify/cases/ && MSYS_NO_PATHCONV=1 docker run --rm --network none -v \"$(cygpath -w $B):/w\" -w /w php:8.3-cli sh -c 'php _verify/cases/verify-shipstation-create-order-closed-list.php; echo rc=$?; php _verify/cases/verify-shipstation-create-paid-pickup-closed-list.php; echo rc=$?'",
+  "rule": "a wildcard script path is given a variab"
+ },
+ {
+  "tool": "Bash",
+  "command": "cd /wt/wt-clddev-165 && sed -n 360,366p .crew/codemap/verification-harness.md | cut -c1-400; grep -n \"plugin-evals\" docs/crew/verify-rationale.md | cut -c1-50; grep -o '.\\{200\\}plugin-evals.\\{200\\}' docs/crew/verify-rationale.md | head -2",
+  "rule": "it writes a verify-* file under crew's c"
+ },
+ {
+  "tool": "Bash",
+  "command": "cd \"/wt/wt-clddev-165\"; grep -n \"plugin-evals\\|plugin_evals\" scripts/ci-select.py scripts/gate-runner.py scripts/_test/ci-select.py .github/workflows/marketplace.yml docs/qa/README.md docs/crew/verify-rationale.md | head -40; ls scripts/_test | head -80; grep -n \"HARNESS\" -A25 scripts/check-tooling-pr.py | grep -n \"workflows\" ",
+  "rule": "it writes a verify-* file under crew's c"
+ },
+ {
+  "tool": "Bash",
+  "command": "cd /c/repos/personal/useful-claude-add-ons; git diff origin/main...6211dfef3 -- .github/workflows/marketplace.yml docs/crew/verify-rationale.md; git show 6211dfef3:scripts/_test/draft-check-name.py | sed -n 1,200p",
+  "rule": "it writes a verify-* file under crew's c"
+ },
+ {
+  "tool": "Bash",
+  "command": "cd /wt/wt-clddev-166 && grep -n -E \"^## (next-free-version|changelog-per-version|powershell-lint|ci-select|pwsh-cache-isolation)\" docs/crew/verify-rationale.md; grep -n -E '\"id\": *\"(changelog-per-version|next-free-version|powershell-lint|ci-select|pwsh-cache-isolation)\"' .crew/verify.json; sed -n 100,104p ../wt-clddev-160/scripts/_test/draft-check-name.py; git -C /c/repos/personal/useful-claude-add-ons show origin/main:scripts/_test/draft-check-name.py | grep -c \"eval(\"",
+  "rule": "it writes a verify-* file under crew's c"
+ },
+ {
+  "tool": "Bash",
+  "command": "cd /wt/wt-clddev-166 && git diff origin/main...HEAD -- scripts/gate-runner.py .crew/verify.json docs/crew/verify-rationale.md scripts/_test/gate-runner.list.golden.txt; git log -1 --format=%B",
+  "rule": "it writes a verify-* file under crew's c"
+ },
+ {
+  "tool": "Bash",
+  "command": "cd \"/wt/wt-clddev-166\" && grep -n \"check-changelog\\|ci-select\" .crew/verify.json scripts/gate-runner.py scripts/_test/gate-runner.list.golden.txt .github/workflows/*.yml docs/crew/verify-rationale.md CLAUDE.md | cut -c1-260; grep -n \"HARNESS\" -A25 scripts/check-tooling-pr.py | head -60; git ls-files .github/workflows",
+  "rule": "it writes a verify-* file under crew's c"
+ },
+ {
+  "tool": "Bash",
+  "command": "cd \"/wt/wt-clddev-166\" && git grep -ln \"sync-updates.py\\|check-windows-shards\" -- '*.md' | head; sed -n 130,145p docs/crew/verify-rationale.md | cut -c1-300; sed -n 1,25p docs/crew/verify-rationale.md | cut -c1-200",
+  "rule": "it writes a verify-* file under crew's c"
+ },
+ {
+  "tool": "Bash",
+  "command": "cd /wt/wt-clddev-166 && grep -n \"^## \" docs/crew/verify-rationale.md | sed -n '/changelog-per-version/,+2p;/ci-select/,+2p;/next-free-version/p'; file docs/crew/verify-rationale.md",
+  "rule": "it writes a verify-* file under crew's c"
+ },
+ {
+  "tool": "Bash",
+  "command": "cd \"/wt/wt-clddev-174\" && grep -n \"test_crew_tracker_archive\" .crew/verify.json docs/crew/verify-rationale.md | cut -c1-300; grep -rn \"crew_tracker.py\" plugin/crew/README.md plugin/crew/commands/obsidian-sync.md docs/guides/crew/src/*.md .crew/codemap/*.md plugin/PLUGINS.md | cut -c1-200 | head -30; sed -n 25,50p plugin/crew/commands/obsidian-sync.md",
+  "rule": "it writes a verify-* file under crew's c"
+ },
+ {
+  "tool": "Bash",
+  "command": "cd /wt/wt-clddev-160 && sed -n 55,100p scripts/check-tooling-pr.py; sed -n 745,755p .crew/verify.json | cut -c1-900; sed -n 312,320p docs/crew/verify-rationale.md | cut -c1-1500",
+  "rule": "it writes a verify-* file under crew's c"
+ },
+ {
+  "tool": "Bash",
+  "command": "cd /wt/wt-clddev-160 && sed -n 315p docs/crew/verify-rationale.md | cut -c1-1800; sed -n 750p .crew/verify.json | cut -c1-1200",
+  "rule": "it writes a verify-* file under crew's c"
+ },
+ {
+  "tool": "Bash",
+  "command": "cd /wt/wt-clddev-160 && (python scripts/_test/draft-check-name.py 2>&1 | tail -8); echo ---; python -c \"import yaml;yaml.safe_load(open('.github/workflows/marketplace.yml'));print('yaml ok')\"; echo ---; python scripts/gate-runner.py --check-ci 2>&1 | tail -5; echo ---; git diff origin/main...HEAD -- docs/crew/verify-rationale.md; grep -rn \"pending at land\\|REPO-03\" .crew/standards.md | head; git diff origin/main...HEAD --name-only; git status --short | head",
+  "rule": "it writes a verify-* file under crew's c"
+ },
+ {
+  "tool": "Bash",
+  "command": "S=/tmp/scratch; wc -l $S/guard-r5-review/*.py $S/guard-r6/*.py; sed -n '1,80p' $S/guard-r5-review/runprobe.py",
+  "rule": "a wildcard script path is given a variab"
+ },
+ {
+  "tool": "Bash",
+  "command": "S=/tmp/scratch; mkdir -p $S/v6b $S/live && cp /home/user/.claude/hooks/backups/secret_print_guard.py.bak-20261202-pre-round6c $S/v6b/secret_print_guard.py && cp /home/user/.claude/hooks/secret_print_guard.py $S/live/secret_print_guard.py && sha256sum $S/v6b/*.py $S/live/*.py; ls /tmp/scratch | grep guard",
+  "rule": "a wildcard script path is given a variab"
+ },
+ {
+  "tool": "Bash",
+  "command": "cd /c/repos/personal/wt-diagram-ci && grep -n -i \"workflow\\|diagram\\|\\.yml\" docs/crew/verify-rationale.md | head -30; echo ===; sed -n 330,365p .crew/codemap/verification-harness.md; echo ===; sed -n 1,30p docs/qa/README.md; head -20 .crew/codemap/verification-harness.md",
+  "rule": "it writes a verify-* file under crew's c"
+ },
+ {
+  "tool": "Bash",
+  "command": "cd /c/repos/personal/wt-diagram-ci && sed -n '115,125p;181,190p;361,372p' docs/crew/verify-rationale.md | cut -c1-900",
+  "rule": "it writes a verify-* file under crew's c"
+ },
+ {
+  "tool": "Bash",
+  "command": "cd /wt/wt-clddev-171 && sed -n 124p docs/crew/reference/10-the-daily-loop.md; echo ----; sed -n 237,242p docs/crew/verify-rationale.md; echo ----; sed -n 990,1002p .crew/codemap/crew.md; echo; grep -n \"commands/\\|40 \\|confirm-config\" .crew/codemap/crew.md | grep -i \"command\" | head",
+  "rule": "it writes a verify-* file under crew's c"
+ },
+ {
+  "tool": "Bash",
+  "command": "cd /c/repos/personal/wt-evals-pin && sed -n 50,140p scripts/check-tooling-pr.py; grep -n \"plugin-evals\\|run-plugin-evals\" scripts/gate-runner.py scripts/ci-select.py scripts/_test/ci-select.py .crew/verify.json docs/qa/README.md docs/crew/verify-rationale.md docs/crew/reference/25-command-and-agent-reference.md .crew/codemap/verification-harness.md docs/diagrams/README.md .github/workflows/marketplace.yml TODO.md",
+  "rule": "it writes a verify-* file under crew's c"
+ },
+ {
+  "tool": "Bash",
+  "command": "cd /c/repos/personal/wt-docs-prelanding && grep -n \"def _full\" -A 12 plugin/crew/hooks/scripts/crew_refresh_check.py; sed -n 70,110p .crew/standards.md; sed -n 30,55p plugin/crew/skills/crew-docs/SKILL.md; sed -n 1,30p docs/crew/verify-rationale.md | cut -c1-400",
+  "rule": "it writes a verify-* file under crew's c"
+ },
+ {
+  "tool": "Bash",
+  "command": "cd \"/tmp/scratch\" && grep -rnE \"rebas|bump|REPO-03|land branch|land time|at land\" plugin/crew/commands/*.md plugin/crew/skills/*/SKILL.md docs/crew/reference docs/crew/verify-rationale.md docs/adr docs/claude-md-evidence.md docs/guides/crew/src/*.md .github/*.md 2>/dev/null | cut -c1-420 | head -60; echo; grep -rlE \"land branch\" --include='*.md' . 2>/dev/null | grep -v node_modules | head -20",
+  "rule": "it writes a verify-* file under crew's c"
+ },
+ {
+  "tool": "Bash",
+  "command": "P=/home/user/.claude/plugins/cache/useful-claude-add-ons/crew/1.3.200; wc -l $P/docs/configuration/*.md $P/commands/config*.md $P/hooks/scripts/crew_config*.py $P/hooks/scripts/crew_guards.py $P/hooks/scripts/crew_humanonly.py; ls $P/commands | grep -i -E \"config|confirm\"; grep -rn \"promote-gate\" -l $P/hooks | head",
+  "rule": "a wildcard script path is given a variab"
+ },
+ {
+  "tool": "PowerShell",
+  "command": "Set-Location 'G:\\worktrees\\aws-managed-services-7223b3\\terraform-cloud-mcp-scripts\\terraform-cloud-mcp'; $total = 0; foreach ($p in @('scripts\\Set-TerraformCloudMcpSecrets.ps1','scripts\\Set-TerraformCloudMcpTeam.ps1','test\\support\\secrets-script-harness.ps1','test\\support\\team-script-harness.ps1')) { $tk = $null; $pe = $null; [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $p).Path, [ref]$tk, [ref]$pe); \"$p errors=$($pe.Count)\"; $total += $pe.Count }; \"total=$total\"",
+  "rule": "a wildcard script path is given a variab"
+ },
+ {
+  "tool": "PowerShell",
+  "command": "$S='G:\\claude-scratch\\claude\\s\\548053842099\\scratchpad\\iisrender'; New-Item -ItemType Directory -Force \"$S\\mod\\scripts\" | Out-Null; Copy-Item C:\\repos\\solomon\\aws-shared-infrastructure\\ram-study\\scripts\\0*.ps1 \"$S\\mod\\scripts\\\"; Copy-Item C:\\repos\\solomon\\aws-shared-infrastructure\\ram-study\\ssm_variables.tf \"$S\\mod\\\"; python \"$S\\build.py\" \"$S\\mod\"; Set-Location \"$S\\mod\"; terraform init -backend=false -input=false | Select-Object -Last 2",
+  "rule": "a wildcard script path is given a variab"
+ },
+ {
+  "tool": "Bash",
+  "command": "d=\"/tmp/scratch\"; ls -la \"$d\"; for f in \"$d\"/*.ps1 \"$d\"/*.py \"$d\"/*.sh \"$d\"/*.fio \"$d\"/*.txt \"$d\"/*.bat; do [ -f \"$f\" ] && { echo \"=== $f\"; head -c 6000 \"$f\"; echo; }; done",
+  "rule": "a wildcard script path is given a variab"
+ },
+ {
+  "tool": "Bash",
+  "command": "P=/home/user/.claude/plugins/cache/useful-claude-add-ons/crew/1.3.228; grep -rn \"baseBranch\" $P/hooks/scripts/*.py $P/CONFIG.md | head -20",
+  "rule": "a wildcard script path is given a variab"
+ }
+]

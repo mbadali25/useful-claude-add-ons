@@ -168,6 +168,15 @@ read entries under any `## [` heading.
 - crew 1.3.236: re-bump only - interim number on the cloud-guard read-only branch (PR #844, pushed, never on main) before the backtick fix changed plugin/crew after the number was set; the change is recorded under crew 1.3.238
 - crew 1.3.237: re-bump only - interim number on the cloud-guard read-only branch (PR #844, pushed, never on main) before merging main (crew 1.3.233) changed plugin/crew after the number was set; the change is recorded under crew 1.3.238
 
+### Fixed — crew 1.3.239: scope guard stops refusing harmless commands that only look like they touch the trust store (PR #848, no ticket yet)
+
+- **Summary.** `crew` 1.3.239 narrows `scope_guard.py` so commands that merely mention the trust-store paths, a wildcard script name or a run-time import are no longer refused, while the attack shapes stay refused. A read-only scan of 11 days of transcripts found 272 refusals of Bash and PowerShell calls by sub-agents; 33 or more real false positives from them now pass.
+- **What.** A quoted here-document written to a prose file is data only while nothing later runs, sources, imports, pipes or copies that file; one that is run stays refused. `echo` and `printf` no longer count as file-only programs (bash expands the wildcard into the real script name before they print it). `..` and `.` segments in a path under the config directory are folded before the trust-store path rules judge it. Wildcard-plus-variable rules apply only to commands that take a script, so operands of file-only programs (`ls`, `cat`, `grep`, `wc`, `cp` and similar) are not scripts given a verb. The narrower loader allowance for a literal path was tried and reverted after review, since a renamed copy of the trust module loads the same way. PowerShell type literals are not bracket wildcards.
+- **Not changed.** An obfuscated run-time import built from string pieces is allowed here as on main. A prose file run by a later separate call, or through a command word the guard cannot read, is not seen. A guard script of a throwaway copy loaded by a literal path under the plugin scripts directory is refused again, as on main; the route is a driver script file run by name.
+- **Tests.** `test_scope_guard_trust_fp.py` (must-allow), `test_scope_guard_trust_attacks.py` (104 attack and control cases) and the existing trust and shape suites; the false-positive mutations in `sabotage_trust.py` go red.
+- **Docs.** none - harness-only guard change; the README paragraph on the trust gate stays true.
+- **Version.** 1.3.239: main holds 1.3.238 and no open PR holds a higher number. The PR was a draft on the unbumped lane and is now ready, so the version-drift check applies.
+
 ### Fixed — crew 1.3.238: cloud guard no longer reads `command -v php` or a text substitution as terraform
 
 - **Summary.** `crew` 1.3.238 stops the cloud guard refusing two kinds of read-only command line as terraform: a `command -v` lookup, and a perl `s///` text edit.

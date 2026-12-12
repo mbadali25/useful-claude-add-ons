@@ -243,7 +243,6 @@ WILDCARD_ROUTES = [
     pytest.param("Bash", f"Add-Row $n.key {_PROPERTY} $X", id="bash-cast-property"),
     pytest.param("Bash", f"ls {_INDEXED} $X", id="bash-indexed-is-a-wildcard"),
     pytest.param("PowerShell", "Write-Output *.py.bak `$x", id="ps-escaped-variable"),
-    pytest.param("Bash", "cat *.py.bak $X", id="file-command-py-bak"),
 ]
 
 WILDCARD_CONTROLS = [
@@ -255,7 +254,6 @@ WILDCARD_CONTROLS = [
     pytest.param("PowerShell", "& python v*.$e $x", id="ps-variable-extension-where-something-runs"),
     pytest.param("Bash", "./v*.py `tool`", id="backtick-where-something-runs"),
     pytest.param("Bash", "python3 v*.py.bak $X", id="py-bak-where-something-runs"),
-    pytest.param("Bash", "ls *.py $X", id="file-command-py"),
 ]
 
 
