@@ -30,6 +30,14 @@ name: crew plugin evals
 # never text substituted into a script body.
 on:
   pull_request:
+    # CLDDEV-165: `types` lists the default three plus ready_for_review, so a PR
+    # marked ready starts the job once. Pushes to a DRAFT PR still start the
+    # workflow, but the job-level `if:` below skips the job before a runner is
+    # allocated, so nothing is billed. A skipped job reports "Skipped", which
+    # counts as passing for a required check, so a ready PR is never stuck
+    # "expected". Base branch is deliberately not filtered: a ready PR into
+    # batch/* runs too (see the PR body for that policy choice).
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'plugin/crew/**'
       - 'scripts/run-plugin-evals.sh'
@@ -46,6 +54,9 @@ concurrency:
 
 jobs:
   evals:
+    # Draft PR pushes skip; ready PRs and workflow_dispatch (no pull_request
+    # payload) run.
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
