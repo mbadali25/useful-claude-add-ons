@@ -86,6 +86,10 @@ ALLOWED = [
     ("Bash", _heredoc("python - ", "import sys, importlib.util\nsys.path.insert(0, '/tmp/probe')\n"
                       "s = importlib.util.spec_from_file_location('g', '/tmp/probe/g.py')\n"
                       "print(t.verify_files())\n", "'PY'", "PY"), "file-loader-abs-sys-path"),
+    # -- a guard script of a throwaway copy, loaded by literal path (coordinator's third report)
+    ("Bash", "python3 -c \"import importlib.util as u; s=u.spec_from_file_location('cg', "
+             "'/tmp/copy/plugin/crew/hooks/scripts/cloud_guard.py'); m=u.module_from_spec(s); "
+             "s.loader.exec_module(m)\"", "copy-loaded-by-literal-path"),
     # -- file operands of a program that only reads or moves files
     # `ls *.py $X` and `cat *.py.bak $X` were pinned as refused by test_scope_guard_trust_shapes
     # (crew 1.3.208); neither program runs its operands, so they are the same false positive.
@@ -180,10 +184,19 @@ IMPORTS = [
     "python3 -c 'import sys; sys.path.insert(0, \"/tmp/x\"); eval(\"__import__(n)\")'",
     "python3 -c 'import importlib.util as u; s = u.spec_from_file_location(\"v\", "
     "\"/p/hooks/scripts/verify_trust.py\"); m = u.module_from_spec(s); s.loader.exec_module(m)'",
-    "python3 -c 'import importlib.util as u; s = u.spec_from_file_location(\"v\", "
-    "\"/p/crew/1.3/hooks/scripts/a.py\")'",
     "python3 -c 'import importlib.util as u, sys; sys.path.insert(0, \".\"); "
     "s = u.spec_from_file_location(\"v\", p)'",
+    # a copy of the scripts directory holds the same code: name unknown or trust-like stays refused
+    "python3 -c 'import importlib.util as u; s = u.spec_from_file_location(\"v\", "
+    "\"/tmp/copy/hooks/scripts/verify_trust.py\")'",
+    "python3 -c 'import importlib.util as u; s = u.spec_from_file_location(\"v\", "
+    "\"/tmp/copy/hooks/scripts/\" + n)'",
+    "python3 -c 'import importlib.util as u; s = u.spec_from_file_location(\"v\", "
+    "\"/tmp/copy/hooks/scripts/cg.py\"); import importlib; importlib.import_module(n)'",
+    "python3 -c 'import importlib.util as u; s = u.spec_from_file_location(\"v\", "
+    "\"hooks/scripts/cg.py\")'",
+    "python3 -c 'import importlib.util as u; s = u.spec_from_file_location(\"v\", "
+    "\"/tmp/copy/hooks/scripts/cg.py\"); exec(open(p).read())'",
     "python3 -c 'import importlib.util as u, sys; sys.path.insert(0, p); "
     "s = u.spec_from_file_location(\"v\", \"/tmp/x/a.py\")'",
     "python3 -c 'import importlib.util as u, sys; sys.path.insert(0, \"/tmp/x\"); "

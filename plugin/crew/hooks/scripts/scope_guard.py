@@ -214,12 +214,27 @@ _FILE_LOADER_RE = re.compile(
     r"\bmodule_from_spec\b|\bexec_module\b")
 
 
+# `spec_from_file_location("name", "/abs/dir/file.py")`: a literal absolute path to a
+# Python file whose whole path has no `trust` and no `verify_`.
+_LITERAL_LOADER_RE = re.compile(
+    r"spec_from_file_location\(\s*[rR]?([\"']?)[\w.]+\1\s*,\s*[rR]?([\"']?)"
+    r"(?:[A-Za-z]:[\\/]|/(?![\\/]))(?:(?!trust|verify_)[^\"'\n$`{}%,()])*\.py\2\s*[,)]",
+    re.IGNORECASE)
+
+
 def _dynamic_import_near_scripts(text):
     """True when `text` imports at run time and points at the plugin scripts
     directory or the trust module (`_SCRIPTS_DIR_RE`, `_FILE_LOADER_RE`)."""
     if not _DYNAMIC_IMPORT_RE.search(text):
         return False
-    if _SCRIPTS_DIR_RE.search(text):
+    # A module loaded from one literal absolute file path that names neither the trust
+    # module nor `verify_` is a file the guard can read: its directory is not a reach.
+    # Only when nothing else imports at run time (a copy of the scripts directory under
+    # /tmp holds the same code, so a name the guard cannot read stays refused).
+    hinted = text
+    if not _DYNAMIC_IMPORT_RE.search(_FILE_LOADER_RE.sub("", text)):
+        hinted = _LITERAL_LOADER_RE.sub("spec_from_file_location(", text)
+    if _SCRIPTS_DIR_RE.search(hinted):
         return True
     paths = _SYS_PATH_RE.findall(text)
     if not paths:
