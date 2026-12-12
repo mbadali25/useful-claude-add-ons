@@ -27,6 +27,11 @@ def _write(path, data):
     return str(path)
 
 
+def _sha256(path):
+    with open(path, "rb") as fh:
+        return hashlib.sha256(fh.read()).hexdigest()
+
+
 def _set(cfg, dotted, value):
     parts = dotted.split(".")
     node = cfg
@@ -289,11 +294,11 @@ def test_newer_schema_flag_in_report(tmp_path, capsys):
 def test_files_are_byte_identical_after_a_run(tmp_path):
     cfg = _set(_set(_repo(), "pm.maxLines", 3), "zzTypo", SENTINEL)
     rf, mf, argv = _run(tmp_path, cfg, _set(_machine(), "zzOther", 1))
-    before = {p: hashlib.sha256(open(p, "rb").read()).hexdigest() for p in (rf, mf)}
+    before = {p: _sha256(p) for p in (rf, mf)}
     mtimes = {p: os.stat(p).st_mtime_ns for p in (rf, mf)}
     doctor.main(argv)
     doctor.main(argv + ["--json"])
-    after = {p: hashlib.sha256(open(p, "rb").read()).hexdigest() for p in (rf, mf)}
+    after = {p: _sha256(p) for p in (rf, mf)}
     assert before == after
     assert mtimes == {p: os.stat(p).st_mtime_ns for p in (rf, mf)}
     assert sorted(os.listdir(tmp_path / "repo" / ".crew")) == ["config.json"]
