@@ -3256,7 +3256,8 @@ def _py_static(code):  # pylint: disable=too-many-return-statements,too-many-bra
 # whose replacement merely said "can". Delimiters that do not nest, and no
 # `e` flag; `_PERL_RE_CODE_RE` is a regex that runs code, `_PERL_SUB_VAR_RE`
 # the only `$` allowed (`$1`..`$9`, or an anchor): `@{[ ... ]}`, `${\ ...}`
-# and a subscript all run what they hold.
+# and a subscript all run what they hold. No backtick either: in double quotes
+# the shell runs it before perl sees the code.
 _PERL_SUB_OPEN_RE = re.compile(r"[\s;]*s([/|#!,])")
 _PERL_SUB_FLAGS_RE = re.compile(r"[gimsx]*(?=[\s;]|\Z)")
 _PERL_SUB_VAR_RE = re.compile(r"\$(?:[1-9](?![\w{\[:'-])|(?=[)|]|\Z))")
@@ -3288,7 +3289,11 @@ def _perl_part_end(code, pos, delim):
 
 def _perl_only_substitutes(code):
     """True when perl `code` is one or more `s///` substitutions that run
-    nothing, and nothing else."""
+    nothing, and nothing else. A backtick anywhere refuses it: inside double
+    quotes the shell runs it as a command substitution before perl reads the
+    code, and single-quoted backticks are refused too, for one simple rule."""
+    if "`" in code:
+        return False
     pos, seen = 0, False
     while code[pos:].strip(" \t\r\n;"):
         opened = _PERL_SUB_OPEN_RE.match(code, pos)

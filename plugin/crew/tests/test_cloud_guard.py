@@ -2535,6 +2535,7 @@ _READ_ONLY_NOT_TERRAFORM = (
     "if command -v php >/dev/null; then php -v | grep '8'; fi",
     "perl -pe 's/ can$/ open (the) system/' f > g",
     "perl -0pi -e 's|a can|do & use -> $1|g; s#(x)#$1 sort#' f",
+    'perl -pe "s/a can/b open/" f',
 )
 
 
@@ -2572,6 +2573,10 @@ _STILL_REFUSED = tuple(
     "perl -pe 's/(?{ system(q(ls)) })//' f",
     "perl -pe 's/a/b/; system(q(ls))' f",
     "perl -pe 's/a/b/' -e 'system(q(ls))' f",
+    # A backtick in the replacement: the shell runs it inside double quotes
+    # (found in review of #844); refused in single quotes too, one rule.
+    'perl -pe "s/a/`sh deploy.sh`/" f',
+    "perl -pe 's/a/`ls`/' f",
 )
 
 
@@ -2599,6 +2604,8 @@ def test_terraform_and_running_perl_stay_refused(tmp_path, command):
     ("s/a/$x/", False),
     ("s/a/$1->[system 1]/", False),
     ("s/a/@x/", False),
+    ("s/a/`ls`/", False),
+    ("s/`a`/b/", False),
     ("s/(??{ 'a' })/b/", False),
     ("s/a\\/b/c/; print", False),
 ])

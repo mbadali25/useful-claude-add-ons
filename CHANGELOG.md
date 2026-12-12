@@ -166,7 +166,7 @@ read entries under any `## [` heading.
 ### Fixed — crew 1.3.236: cloud guard no longer reads `command -v php` or a text substitution as terraform
 
 - **Summary.** `crew` 1.3.236 stops the cloud guard refusing two kinds of read-only command line as terraform: a `command -v` lookup, and a perl `s///` text edit.
-- **What.** `crew_guards.py`: `command -v|-V NAME` is treated as running nothing, and a perl program of `s///` substitutions alone is not read as reaching a process. Both only when the line names no terraform, tofu or terragrunt; the lookup also needs no `$`, backquote or process substitution on the line.
+- **What.** `crew_guards.py`: `command -v|-V NAME` is treated as running nothing, and a perl program of `s///` substitutions alone (no `@`, no backtick, `$` only as `$1`-`$9` or an anchor) is not read as reaching a process. Both only when the line names no terraform, tofu or terragrunt; the lookup also needs no `$`, backquote or process substitution on the line.
 - **Not changed.** `php -r` code that does more than print, and `sed` scripts built from a shell variable, can still be refused. `cp "$(command -v terraform)" ./tf; ./tf destroy` ran unjudged before this change and still does, and so does `command -v php > p; read P < p; $P -r 'system(q(ls));'` (verified: allowed on unchanged origin/main 58872fd1c too).
 - **Tests.** Must-allow and must-refuse cases in `test_cloud_guard.py`, including `apply` and `destroy` for terraform, tofu and terragrunt after each newly passed shape.
 - **Version.** 1.3.236: main holds 1.3.228 and the open PRs hold up to 1.3.235 (#834), so this is the next number nobody uses.
