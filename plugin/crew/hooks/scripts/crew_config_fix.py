@@ -14,7 +14,7 @@ Every other finding is reported and left exactly as written: a removed key
 holding another value (the owner decides), a key crew's registry does not list
 (`unregistered`: the registry lags the code, so it may still be read), a
 wrong-layer or out-of-range value, and EVERY key under a humanOnly, trust-root
-or protected root (`crew_protected`, `crew_humanonly`, `scope.allowCliApproval`,
+or protected root (the protected-key comparator, `crew_humanonly`, `scope.allowCliApproval`,
 `guards.git.allow`, `approvals.*`, `environments`...), which the owner changes
 with their own words. Nothing is moved from one layer to the other.
 
