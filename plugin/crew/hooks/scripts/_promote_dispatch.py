@@ -395,16 +395,17 @@ def _shape(word):
     return shaped if _HOLE in shaped and not word.raw.startswith("@") else _HOLE
 
 
-def _names_a_dispatch(args, shell):
+def _names_a_dispatch(args, shell, code_flags=True):
     """True when an argument of a run-time command word is part of how a
-    dispatch is spelled, or could make the word a shell running a string."""
+    dispatch is spelled, or (`code_flags`) could make the word a shell
+    running a string."""
     positionals = crew_dispatch._gh_words(args)[0]  # pylint: disable=protected-access
     if positionals and positionals[0] in ("run", "api", "workflow"):
         return True
     # `$SHELL -c ...`, `"$D/rbash" -lc ...`, `& $ps -Command ...`.
     code = re.compile(r"-[A-Za-z]*c[A-Za-z]*|-(com|enc)\w*",
                       re.IGNORECASE if shell == "powershell" else 0)
-    if any(code.fullmatch(arg) for arg in args):
+    if code_flags and any(code.fullmatch(arg) for arg in args):
         return True
     for arg in args:
         low = arg.lower()
@@ -440,11 +441,217 @@ def _gh_rejects(args):
     return False
 
 
+# A PowerShell statement that opens with an EXPRESSION is never a command:
+# PowerShell runs a program only by a literal command word, `&` or `.`, so
+# `$x = ...`, `$x.Prop`, `[Environment]::GetEnvironmentVariable(...)`,
+# `(...)`, `@{...}`, `{...}`, a number or a quoted string runs nothing by its
+# first word. The reader counted that word as "a command word made at run
+# time" (the hole) and refused the line. Only the first word is cleared: a
+# `gh` or a `workflow` anywhere on the line, a call operator, or a construct
+# that launches a program or runs code held in a value keeps the reader's
+# answer, as does every other statement of the line (it is judged by its own
+# command word).
+_PS_EXPRESSION_START = re.compile(
+    r"""^(?:
+        \$(?:\{[^}]*\}|[A-Za-z_?^$][\w:]*)(?:\.\w|\[|\s*[-+*/%]?=|,|$|\|)  # $x.P $x[0] $x= $x,
+      | \[[\w.,\[\] ]+\](?:::|\(|\[|\$|$)                            # [T]::M [T]( [T][U] [T]$x
+      | [(@{,'"\d]                                                   # (..) @{..} {..} lists, strings, numbers
+    )""", re.VERBOSE)
+# The static members a PowerShell expression statement may call and still run
+# nothing: a type is cleared by name, never by the shape of the brackets.
+_PS_TYPES_RUN_NOTHING = re.compile(
+    r"^\[\s*(?:system\.)?(?:environment|math|convert|string|int|int32|int64|"
+    r"long|double|bool|boolean|byte|char|datetime|timespan|guid|version|uri|"
+    r"regex|void|array|xml|hashtable|psobject|pscustomobject|ordered|"
+    r"io\.(?:file|path|directory|driveinfo|fileinfo|directoryinfo)|"
+    r"text\.[\w.]+|security\.principal\.[\w.]+|"
+    r"xml\.(?:xmlreadersettings|xmlreader|xmldocument)|"
+    r"management\.automation\.psserializer)\s*\]",
+    re.IGNORECASE)
+# What keeps a PowerShell line out of the expression rule: a call operator, a
+# launcher, or code held in a value. (The reader already treats a line naming
+# gh, `workflow` or `dispatches` as dispatch-shaped; that check runs first.)
+_PS_RUNS_SOMETHING = re.compile(
+    r"&|(?<![\w.$])\.\s+[$\"'(\[]|\|\s*\.\s|"
+    r"\b(?:iex|icm|saps|sajb|invoke-\w+|start-\w+|add-type|set-alias|"
+    r"new-alias|sal|nal|register-\w+)\b|-comobject|"
+    r"scriptblock|\.invoke|\.start\b|::start|diagnostics|\.run\(|\.exec\(|"
+    r"shellexecute|wscript|shell\.application|activator|reflection|marshal",
+    re.IGNORECASE)
+_GH_TOKEN = re.compile(r"(?<![\w.-])gh(?:\.exe|\.cmd)?(?![\w-])", re.IGNORECASE)
+
+
+def _ps_statements(top, text):
+    """The text of each PowerShell statement of `top` that opens with `text`:
+    from the word to the next `;` or newline outside every quote, bracket and
+    here-string. `None` when `text` is not found, or is found anywhere but
+    at the start of an expression, so the caller does not judge it."""
+    found, at = [], top.find(text)
+    if at == -1:
+        return None
+    while at != -1:
+        tail = top[at + len(text):at + len(text) + 1]
+        if (text[-1].isalnum() or text[-1] == "_") and (
+                tail.isalnum() or tail == "_"):
+            at = top.find(text, at + 1)  # inside a longer word
+            continue
+        before = top[:at].rstrip(" \t")
+        if before and before[-1] not in ";\n{}()=,]":
+            # Not the first word of an expression: `& $x`, `. $x`, `| $x`,
+            # an argument of a command. Whatever it is, it is not judged here.
+            return None
+        depth, i, quote = 0, at, ""
+        while i < len(top):
+            char = top[i]
+            if quote:
+                if quote in ("@'", '@"'):
+                    if top.startswith("\n" + quote[1] + "@", i):
+                        quote, i = "", i + 2
+                elif char == "`" and quote == '"':
+                    i += 1
+                elif char == quote[0] and top[i + 1:i + 2] == quote[0]:
+                    i += 1  # '' inside '...' and "" inside "..."
+                elif char == quote[0]:
+                    quote = ""
+            elif char == "@" and top[i + 1:i + 2] in ("'", '"') \
+                    and top[i + 2:i + 3] in ("\n", "\r"):
+                quote, i = "@" + top[i + 1], i + 1
+            elif char in "'\"":
+                quote = char
+            elif char in "([{":
+                depth += 1
+            elif char in ")]}":
+                depth = max(0, depth - 1)
+            elif char in ";\n" and depth == 0:
+                break
+            i += 1
+        found.append(top[at:i])
+        at = top.find(text, at + len(text))
+    return found or None
+
+
+def _ps_expression_word(word, top):
+    """True when `word`, the first of a PowerShell statement, opens an
+    expression that runs nothing (see `_PS_EXPRESSION_START`): every
+    statement of the line that opens with it names no gh and holds no
+    launcher, call operator or code held in a value."""
+    text = getattr(word, "raw", "") or str(word)
+    hashed = re.match(r"^[A-Za-z_]\w*=", text) and "@{" in top
+    if not (hashed or _PS_EXPRESSION_START.match(text)):
+        return False
+    if text.startswith("[") and not _PS_TYPES_RUN_NOTHING.match(text):
+        return False
+    texts = _ps_statements(top, text) or []
+    return bool(texts) and not any(_GH_TOKEN.search(re.sub(r"[\"'`^]", "", one))
+                   or _PS_RUNS_SOMETHING.search(one) for one in texts)
+
+
+# A bash command word that is one variable (`"$p" -c '...'`, `$P -r '...'`)
+# cannot be gh when the line itself binds the variable to programs that are
+# not gh: `for p in python python3; do ...`, or an unguarded `P=bin/php`
+# before it. Each bound value must end in a literal program name that is not
+# gh, a shell, a wrapper or an opaque runner; the variable may only head the
+# value as a directory (`$LOCALAPPDATA/Programs/Python/python.exe`). A line
+# that reassigns by `read`, `eval`, `source`, `declare` and the like, or
+# guards the assignment by anything but `cd <dir> &&`, is left to the reader.
+_BASH_COMMAND_VARIABLE = re.compile(
+    r"""(?:^|[;&|(\n]|\b(?:do|then|else|elif)\b)[ \t]*["']?\$(?:\{(\w+)\}|(\w+))["']?(?=[ \t;&|)]|$)""")
+_BASH_REBINDS = re.compile(
+    r"(?:^|[;&|\n]|\bdo\b|\bthen\b|\belse\b)[ \t]*(?:read|eval|source|\.|"
+    r"mapfile|readarray|getopts|unset|printf[ \t]+-v|exec)\b(?=[ \t]|$)")
+_BASH_WORD = re.compile(r"""(?:[^\s'"]|'[^']*'|"[^"]*")+""")
+_NOT_A_BOUND_PROGRAM = frozenset((
+    "gh", "eval", "find", "parallel", "watch", "ssh", "xargs", "command",
+    "exec", "builtin", "nohup", "time", "timeout", "sudo", "env"))
+
+
+def _bound_program(value):
+    """True when the bash word `value` runs a program that is not gh and not
+    one that runs what follows it."""
+    text = re.sub(r"[\"']", "", value)
+    if not text or re.search(r"`|\$\(|[*?\[{}~]|\\", text):
+        return False
+    path = text.replace("\\", "/")
+    base = path.rsplit("/", 1)[-1]
+    if "$" in base or not base or base.startswith("-"):
+        return False
+    if "$" in path and not re.match(r"^\$(\{\w+\}|\w+)/", path):
+        return False
+    named = re.sub(r"\.(exe|cmd|bat|ps1)$", "", base.lower())
+    return named not in _NOT_A_PROGRAM and named not in _NOT_A_BOUND_PROGRAM \
+        and not crew_dispatch._gh_name(base)  # pylint: disable=protected-access
+
+
+def _bound_to_programs(top, name):
+    """True when the line certainly binds `name`, and only to programs
+    `_bound_program` accepts."""
+    if _BASH_REBINDS.search(top) or re.search(
+            r"\b(?:export|declare|local|typeset|readonly)[ \t]+(?:-\w+[ \t]+)*"
+            + re.escape(name) + r"\b", top):
+        return False
+    values = []
+    for match_ in re.finditer(
+            r"(?:^|[;\n])[ \t]*for[ \t]+" + re.escape(name)
+            + r"[ \t]+in[ \t]+([^;\n]*?)[ \t]*(?:;|\n)[ \t]*do\b", top):
+        values += _BASH_WORD.findall(match_.group(1))
+    for match_ in re.finditer(
+            r"(?:^|[;\n]|&&)[ \t]*(" + re.escape(name)
+            + r"=(\"[^\"]*\"|'[^']*'|[^\s;&|<>()]*))[ \t]*(?=[;\n]|$)", top):
+        # Unguarded: only `cd <dir> &&` may stand before it on the line, and
+        # no branch, loop, pipe or `||`.
+        before = re.sub(r"(?:^|[;&\n])[ \t]*cd[ \t]+(?:\"[^\"]*\"|\S+)[ \t]*&&",
+                        " ", top[:match_.start(1)])
+        if re.search(r"&&|\|\||\||\bif\b|\bcase\b|\bwhile\b|\buntil\b|"
+                     r"\bthen\b|\bdo\b|\belse\b|\bfor\b|[({]", before):
+            return False
+        values.append(match_.group(2))
+    return bool(values) and all(_bound_program(v) for v in values)
+
+
+def _mask_single_quotes(text):
+    """`text` with the inside of every single-quoted string blanked, reading
+    quotes as bash does: a `'` inside double quotes, or after a backslash, is
+    text and opens nothing."""
+    out, quote, i = [], "", 0
+    while i < len(text):
+        char = text[i]
+        if quote == "'":
+            if char == "'":
+                quote = ""
+                out.append(char)
+            else:
+                out.append(" ")
+        else:
+            out.append(char)
+            if char == "\\" and i + 1 < len(text):
+                i += 1
+                out.append(text[i])
+            elif quote == '"':
+                quote = "" if char == '"' else quote
+            elif char in "'\"":
+                quote = char
+        i += 1
+    return "".join(out)
+
+
+def _command_variables_bound(top):
+    """True when every variable that heads a command on `top` is bound by
+    `_bound_to_programs`, and there is at least one."""
+    names = [a or b for a, b in _BASH_COMMAND_VARIABLE.findall(
+        _mask_single_quotes(top))]
+    return bool(names) and all(_bound_to_programs(top, n) for n in set(names))
+
+
 def _cannot_dispatch(argv, top, shell):
     """True when a command whose first word is made at run time cannot send a
     dispatch, by one of the shapes above."""
     words = [_shape(w) for w in argv]
     if all(_ASSIGNMENT.match(w) for w in words):
+        return True
+    # PowerShell reserves `<`: it is no input redirection there.
+    if shell == "powershell" and not re.search(
+            r"\bworkflow\b|dispatches", re.sub(r"[\"'\\`^]", "", top),
+            re.IGNORECASE) and _ps_expression_word(argv[0], top):
         return True
     args = words[1:]
     flat = re.sub(r"[\"'\\`^]", "", top)
@@ -452,6 +659,9 @@ def _cannot_dispatch(argv, top, shell):
         return False  # the line says it, or feeds a program its input
     if _PIPE_INTO_VARIABLE.search(top):
         return False  # a shell held in a variable would read the pipe
+    if shell == "bash" and words[0] == _HOLE and _command_variables_bound(top) \
+            and not _names_a_dispatch(args, shell, code_flags=False):
+        return True  # bound to programs that are not gh: `-c` is theirs
     if _names_a_dispatch(args, shell):
         return False
     # `& $x\run.exe` in PowerShell keeps the command word as written.
@@ -527,6 +737,118 @@ class _Narrow(crew_dispatch._DispatchTool):  # pylint: disable=protected-access
         return out
 
 
+# A bash line the reader refuses only for a word that is not a plain literal
+# (`echo "exit=$?"`, `grep -B1 "Active account: true"`) is read again after
+# two changes that cannot alter what it runs:
+#
+# - a double-quoted string holding nothing the shell expands (no `$`,
+#   backtick, backslash or `'`) becomes the same string in single quotes;
+# - a statement of an inert command (`echo`, `printf`, `sleep`, `[ ... ]` ...)
+#   whose words hold no more than a plain `$NAME`, `${NAME}` or `$?` becomes
+#   `true`: those commands run nothing, whatever the variable holds.
+#
+# The line is left alone (the reader's answer stands) when it holds anything
+# that could redefine a command or run text: a substitution, a backslash, a
+# here-document, a group, a function, an alias, `eval`, `source`, `exec`, a
+# trap, a redirection on an inert statement.
+_INERT = frozenset((
+    "echo", "printf", "true", ":", "sleep", "date", "pwd", "test", "[", "[[",
+    "false", "wait", "cd", "ls", "mkdir", "touch", "stat", "basename",
+    "dirname", "wc", "cat", "head", "tail", "cut", "sort", "uniq", "tr",
+    "grep", "egrep", "fgrep", "jq", "column", "nl", "rev"))
+_TIDY_REFUSES = re.compile(
+    r"`|\$\(|\\|<<|[(){}]|(?:^|[\s;&|])(?:alias|function|eval|source|exec|"
+    r"trap|hash|enable|builtin|command|coproc|shopt|unalias)(?=[\s;&|]|$)|"
+    r"(?:^|[\s;&|])\.(?=\s)")
+_PLAIN_EXPANSION = re.compile(r"\$(?:\{\w+\}|\w+|[?#$!@*0-9-])")
+
+
+def _tidy_split(text):
+    """`text` as `[(statement, separator)]`, split at `;`, newline, `&&`,
+    `||`, `|` and `&` outside quotes, or None when a quote is left open."""
+    out, quote, start, i = [], "", 0, 0
+    while i < len(text):
+        char = text[i]
+        if quote:
+            if char == quote:
+                quote = ""
+        elif char in "'\"":
+            quote = char
+        elif char in ";\n&|":
+            sep = text[i:i + 2] if text[i:i + 2] in ("&&", "||") else char
+            out.append((text[start:i], sep))
+            i += len(sep)
+            start = i
+            continue
+        i += 1
+    if quote:
+        return None
+    out.append((text[start:], ""))
+    return out
+
+
+def _tidy_quotes(statement):
+    """`statement` with each double-quoted string that holds nothing the
+    shell expands written in single quotes."""
+    out, i = [], 0
+    while i < len(statement):
+        char = statement[i]
+        if char == "'":
+            end = statement.find("'", i + 1)
+            end = len(statement) - 1 if end == -1 else end
+            out.append(statement[i:end + 1])
+            i = end + 1
+        elif char == '"':
+            end = statement.find('"', i + 1)
+            inner = statement[i + 1:end] if end != -1 else None
+            if inner is not None and not re.search(r"[$`\\'!]", inner):
+                out.append("'" + inner + "'")
+            else:
+                out.append(statement[i:end + 1] if end != -1 else statement[i:])
+            i = len(statement) if end == -1 else end + 1
+        else:
+            out.append(char)
+            i += 1
+    return "".join(out)
+
+
+def _inert(statement):
+    """True when `statement` is one of `_INERT` whose words hold only plain
+    variables and no redirection: it runs nothing."""
+    words = _BASH_WORD.findall(statement)
+    if not words or words[0] not in _INERT:
+        return False
+    if re.search(r"[<>]", _mask_single_quotes(statement)):
+        return False
+    if any(w.startswith("--compress-program") for w in words):
+        return False
+    return "$" not in _PLAIN_EXPANSION.sub("", re.sub(r"'[^']*'", "", statement))
+
+
+def _tidy(command):
+    """`command` with inert statements as `true`, a pipe into an inert
+    statement as `;`, and plain double-quoted strings single-quoted, or None
+    when it holds a construct that could change what a statement runs."""
+    if _TIDY_REFUSES.search(_mask_single_quotes(command)):
+        return None
+    pieces = _tidy_split(command)
+    if pieces is None:
+        return None
+    inert = [_inert(statement) for statement, _sep in pieces]
+    out = []
+    for index, (statement, sep) in enumerate(pieces):
+        if sep == "|" and index + 1 < len(pieces):
+            if not inert[index + 1]:
+                return None  # a pipe into a command crew does not read
+            sep = ";"  # what feeds an inert filter is read on its own
+        # A statement naming gh keeps its quotes as written: a dispatch is
+        # read exactly as before.
+        quoted = statement if _GH_TOKEN.search(statement) \
+            else _tidy_quotes(statement)
+        out.append((" true " if inert[index] else quoted) + sep)
+    return "".join(out)
+
+
 def _could_send_a_dispatch(command, shell):
     """The reader's trigger over `command` with `_Narrow`: False only when
     nothing on the line could send a dispatch."""
@@ -545,6 +867,14 @@ def _decide(command, shell, maps):
     if not _could_send_a_dispatch(command, shell):
         return []
     kind, why, scopes = crew_dispatch.dispatch_read(command, shell)
+    if kind == "none" or (kind == "read" and not scopes):
+        return []
+    if kind == "unsure" and shell == "bash" and "is not a plain literal" in why:
+        tidy = _tidy(command)
+        if tidy is not None and tidy != command:
+            again = crew_dispatch.dispatch_read(tidy, shell)
+            if again[0] != "unsure":
+                kind, why, scopes = again
     if kind == "none" or (kind == "read" and not scopes):
         return []
     if kind == "unsure":

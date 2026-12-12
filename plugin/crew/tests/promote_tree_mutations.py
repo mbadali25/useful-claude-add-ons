@@ -632,3 +632,8 @@ PROMOTE_TREE_MUTATIONS = (
 from promote_gate_mutations import PROMOTE_GATE_MUTATIONS  # noqa: E402  pylint: disable=wrong-import-position
 
 PROMOTE_TREE_MUTATIONS = PROMOTE_TREE_MUTATIONS + PROMOTE_GATE_MUTATIONS
+
+# The "could not tell" false-positive fix's mutations, appended the same way.
+from promote_false_block_mutations import PROMOTE_FALSE_BLOCK_MUTATIONS  # noqa: E402  pylint: disable=wrong-import-position
+
+PROMOTE_TREE_MUTATIONS = PROMOTE_TREE_MUTATIONS + PROMOTE_FALSE_BLOCK_MUTATIONS
