@@ -1447,7 +1447,11 @@ as if it were absent.</p>
   start, the <code>inert</code> line in <code>/crew:status</code>, or <code>python3 "&lt;crew&gt;/hooks/scripts/crew_config.py"
   --root . --inert</code>. Each names <code>key=value (why)</code>: a ticket id means the installed crew does not
   implement it yet; <code>unknown key</code> means a typo or a key from another crew version; <code>global,
-  repo-only</code> means the machine file may not set it, so it takes effect nowhere.</li>
+  repo-only</code> means the machine file may not set it, so it takes effect nowhere.
+  For one read-only report across both files (removed keys, unregistered keys that crew's registry does not list and may still read, wrong-layer keys,
+  out-of-range values, an old or newer schema) run <code>python3 "&lt;crew&gt;/hooks/scripts/crew_config_doctor.py"
+  --repo .</code>: it prints key names and kinds, never a value, writes nothing, and exits 0 (nothing
+  found), 1 (findings) or 3 (a file could not be read).</li>
 <li><strong>Fix:</strong> move a repo-only key into the repo's <code>.crew/config.json</code>, correct a typo, or wait for
   (or install) the crew version that brings the ticket. Nothing is refused while a key is inert.</li>
 </ul>

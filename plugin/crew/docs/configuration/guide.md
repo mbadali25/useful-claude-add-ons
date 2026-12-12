@@ -61,6 +61,15 @@ are left out of the blank, each with its reason; `template.annotated.md` shows w
 
    `--check` warns about the repo file, `--check-global` about the machine file, and `--inert`
    lists settings crew does not act on: a misspelt key, or a key in the wrong file.
+   To see everything stale in both files at once, run the read-only doctor:
+
+   ```
+   python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_config_doctor.py" --repo .
+   ```
+
+   It names obsolete (removed), unregistered, wrong-layer and out-of-range keys and an old or newer
+   schema, never prints a value, writes nothing, and exits 0 (none), 1 (findings) or 3 (a file
+   could not be read). Keys under humanOnly, trust-root and protected roots are only reported.
 5. An older repository set up by crew 0.20 needs `/crew:migrate` first. After a plugin update, run
    step 4 again: `--check-global` lists keys the machine file does not set. `/crew:help` lists more.
 
