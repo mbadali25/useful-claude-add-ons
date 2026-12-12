@@ -1237,6 +1237,10 @@ as if it were absent.
   --root . --inert`. Each names `key=value (why)`: a ticket id means the installed crew does not
   implement it yet; `unknown key` means a typo or a key from another crew version; `global,
   repo-only` means the machine file may not set it, so it takes effect nowhere.
+  For one read-only report across both files (removed keys, unregistered keys that crew's registry does not list and may still read, wrong-layer keys,
+  out-of-range values, an old or newer schema) run `python3 "<crew>/hooks/scripts/crew_config_doctor.py"
+  --repo .`: it prints key names and kinds, never a value, writes nothing, and exits 0 (nothing
+  found), 1 (findings) or 3 (a file could not be read).
 - **Fix:** move a repo-only key into the repo's `.crew/config.json`, correct a typo, or wait for
   (or install) the crew version that brings the ticket. Nothing is refused while a key is inert.
 

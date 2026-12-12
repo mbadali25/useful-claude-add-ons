@@ -18,6 +18,7 @@ Arguments: $ARGUMENTS
   `global`, `repo`, `repo+global`; `repo-only` marked, `held down by <layer>`
   for a personal or ratcheted key), then the `shadow:` and `profile drift:`
   findings. Ask nothing, write nothing.
+  List obsolete, unregistered and out-of-range keys (names only): `crew_config_doctor.py --repo <repo>`.
 - `--rebuild --repo|--global [--no-profile]` — regenerate a lost or corrupt
   config from the template plus the owner's saved profile
   (`~/.claude/crew/profile.json`; the vault copy when `memory.vaultPath` is
