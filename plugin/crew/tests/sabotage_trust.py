@@ -25,6 +25,7 @@ _S_ = "tests/test_scope_guard_trust.py::"
 _N_ = "tests/test_scope_guard_trust_shapes.py::test_a_trust_name_outside_the_narrow_file_command_rule_is_refused"
 _W_ = "tests/test_scope_guard_trust_shapes.py::test_a_wildcard_script_given_a_variable_is_refused"
 _SH_ = "tests/test_scope_guard_trust_shapes.py::"
+_FP_ = "tests/test_scope_guard_trust_fp.py::"
 _X_ = _SH_ + "test_a_shape_outside_its_limits_or_a_run_pattern_is_refused"
 _O_ = _SH_ + "test_an_ordinary_command_near_the_wildcard_rule_is_allowed"
 _R_ = _SH_ + "test_a_run_the_fourth_review_found_is_refused"
@@ -549,7 +550,7 @@ TRUST_MUTATIONS = (
      "    if False:\n",
      _S_ + "test_a_runtime_built_trust_change_is_refused[main-from-argv-module]"),
     ("scope guard: a dynamic import of the trust module is allowed (L-0888)", GUARD,
-     "    if _DYNAMIC_IMPORT_RE.search(text) and _SCRIPTS_DIR_RE.search(text):\n",
+     "    if _dynamic_import_near_scripts(text):\n",
      "    if False:\n",
      _S_ + "test_a_runtime_built_trust_change_is_refused[dynamic-module-name-module]"),
     ("scope guard: the store override variable is allowed (L-0888)", GUARD,
@@ -559,7 +560,7 @@ TRUST_MUTATIONS = (
      "    if names and _SESSION_VAR_RE.search(text):\n", "    if False:\n",
      _S_ + "test_a_runtime_built_trust_change_is_refused[session-var-env-u-module]"),
     ("scope guard: a write of a verify-* file under crew's config directory is allowed (L-0888)",
-     GUARD, "    if _STORE_DIR_RE.search(text) and _WRITES_RE.search(text):\n", "    if False:\n",
+     GUARD, "    if _store_dir_named(text) and _WRITES_RE.search(text):\n", "    if False:\n",
      _S_ + "test_a_runtime_built_trust_change_is_refused[store-dir-write-module]"),
     ("scope guard: a verb word inside a path argument is read as the verb (L-0888)", GUARD,
      "(?<![/\\\\.=:~])\\b(?:approve", "\\b(?:approve",
@@ -785,4 +786,77 @@ TRUST_MUTATIONS = (
      "                if exc.errno in (errno.ENOTEMPTY, errno.EEXIST) or os.path.lexists(self.path):\n",
      "                if os.path.lexists(self.path):\n",
      _T + "test_lock_publish_waits_when_the_holder_releases_during_the_failed_rename"),
+    # --- the false-positive narrowing (test_scope_guard_trust_fp.py): each narrowing has an
+    # --- over-block mutation (the original refusal returns) and a fail-open one (an unknown
+    # --- reads as harmless).
+    ("scope guard: any file under crew/verify-* is the store again, so the repo's own doc is refused "
+     "(the original over-block)", GUARD,
+     '        if "trust".startswith(word) or word.startswith("trust"):\n            return True\n',
+     "        return True\n",
+     _FP_ + "test_a_harmless_command_is_allowed"),
+    ("scope guard: a name that may still become verify-trust (empty or a prefix of trust) is read as "
+     "another file (fail-open)", GUARD,
+     '        if "trust".startswith(word) or word.startswith("trust"):\n',
+     '        if word.startswith("trust"):\n',
+     _FP_ + "test_a_write_that_may_be_the_store_is_refused"),
+    ("scope guard: a dynamic import beside the scripts directory or the module name is allowed (fail-open)",
+     GUARD, "    if _SCRIPTS_DIR_RE.search(text):\n        return True\n    paths = ",
+     "    paths = ",
+     _FP_ + "test_a_run_time_import_that_may_reach_the_trust_module_is_refused"),
+    ("scope guard: any sys.path edit beside a dynamic import is harmless (fail-open)", GUARD,
+     "    return len(paths) != len(_SYS_PATH_LITERAL_RE.findall(text))\n", "    return False\n",
+     _FP_ + "test_a_run_time_import_that_may_reach_the_trust_module_is_refused"),
+    ("scope guard: import_module, exec and eval are read as file loaders (fail-open)", GUARD,
+     '    if _DYNAMIC_IMPORT_RE.search(_FILE_LOADER_RE.sub("", text)):\n        return True\n',
+     "", _FP_ + "test_a_run_time_import_that_may_reach_the_trust_module_is_refused"),
+    ("scope guard: a module loaded from a literal file path is a dynamic import again "
+     "(the original over-block)", GUARD,
+     '    if _DYNAMIC_IMPORT_RE.search(_FILE_LOADER_RE.sub("", text)):\n',
+     "    if _DYNAMIC_IMPORT_RE.search(text):\n",
+     _FP_ + "test_a_harmless_command_is_allowed"),
+    ("scope guard: every quoted here-document body is inert data (fail-open)", GUARD,
+     "                inert = bool(dest) and dest.rsplit(\".\", 1)[-1].lower() in _PROSE_EXTENSIONS \\\n"
+     "                    and \".\" in dest.rsplit(\"/\", 1)[-1]\n",
+     "                inert = True\n",
+     _FP_ + "test_a_here_document_that_is_not_inert_data_is_refused"),
+    ("scope guard: a destination variable assigned twice is read as the first value (fail-open)", GUARD,
+     "        if len(found) != 1:\n            return None\n", "        if not found:\n            return None\n",
+     _FP_ + "test_a_here_document_that_is_not_inert_data_is_refused"),
+    ("scope guard: Python on stdin may start a process and still be inert (fail-open)", GUARD,
+     "                and not _SCRIPT_REACH_RE.search(body):\n            inert = True\n",
+     "                and True:\n            inert = True\n",
+     _FP_ + "test_a_here_document_that_is_not_inert_data_is_refused"),
+    ("scope guard: a here-document body is never read as data (the original over-block)", GUARD,
+     '    if tool != "Bash" or "<<" not in command:\n        return command\n',
+     "    return command\n",
+     _FP_ + "test_a_harmless_command_is_allowed"),
+    ("scope guard: every program's operands are files, so a wildcard script given a variable "
+     "passes (fail-open)", GUARD,
+     '    return first if (word.lower() if tool == "PowerShell" else word) in names else None\n',
+     "    return first\n",
+     _FP_ + "test_a_wildcard_script_given_a_variable_stays_refused"),
+    ("scope guard: a substitution inside a file command's operands is not read (fail-open)", GUARD,
+     "    if not names or not tokens or _SUBSTITUTION_RE.search(segment):\n",
+     "    if not names or not tokens:\n",
+     _FP_ + "test_a_wildcard_script_given_a_variable_stays_refused"),
+    ("scope guard: a bracket wildcard of a file command is read as harmless (fail-open)", GUARD,
+     '            if data_at is not None and position > data_at and "[" not in before:\n',
+     "            if data_at is not None and position > data_at:\n",
+     _SH_ + "test_a_wildcard_script_given_a_variable_is_refused"),
+    ("scope guard: a file command's glob and variable is a wildcard script again "
+     "(the original over-block)", GUARD,
+     "        data_at = _data_command_index(segment, [word for word, _ in pairs], tool)\n",
+     "        data_at = None\n",
+     _FP_ + "test_a_harmless_command_is_allowed"),
+    ("scope guard: any bracket word is a PowerShell type literal (fail-open)", GUARD,
+     "r\"pscustomobject|[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)+)(?:\\[\\])?\\]\"",
+     "r\"pscustomobject|[A-Za-z_][A-Za-z0-9_]*)(?:\\[\\])?\\]\"",
+     _FP_ + "test_a_powershell_type_literal_lookalike_stays_refused"),
+    ("scope guard: a bracket after path text is a PowerShell type literal (fail-open)", GUARD,
+     "    r\"()(?<![\\w./\\\\-])\\[(?:void|", "    r\"()\\[(?:void|",
+     _FP_ + "test_a_powershell_type_literal_lookalike_stays_refused"),
+    ("scope guard: a PowerShell type literal is a wildcard again (the original over-block)", GUARD,
+     '    "PowerShell": (_BOLD_PROPERTY_RE, _INDEXED_PROPERTY_RE, _TYPE_LITERAL_RE),\n',
+     '    "PowerShell": (_BOLD_PROPERTY_RE, _INDEXED_PROPERTY_RE),\n',
+     _FP_ + "test_a_harmless_command_is_allowed"),
 )
