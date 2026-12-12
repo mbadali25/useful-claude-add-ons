@@ -78,7 +78,7 @@ def _load(path):
 
 
 def _leaf_set(cfg):
-    return {parts: value for parts, value in doctor._leaves(cfg)}  # pylint: disable=protected-access
+    return dict(doctor._leaves(cfg))  # pylint: disable=protected-access
 
 
 def _git_init(path):
@@ -157,7 +157,8 @@ def test_report_file_has_names_not_values(tmp_path):
     repo_dir, rf, mf = _setup(tmp_path, cfg, None)
     assert _apply(repo_dir, mf) == 0
     (backup,) = _backups(rf)
-    body = open(backup + ".report.json", encoding="utf-8").read()
+    with open(backup + ".report.json", encoding="utf-8") as fh:
+        body = fh.read()
     data = json.loads(body)
     assert data["valuesIncluded"] is False and any(k.startswith("docs") for k in data["keptUnknown"])
     assert SENTINEL not in body
@@ -312,7 +313,7 @@ def test_a_newer_schema_is_warned_about_and_not_rewritten(tmp_path, capsys):
 def test_newer_schema_text_says_so(tmp_path, capsys):
     cfg = _repo()
     cfg["schema"] = crew_state.SCHEMA_CURRENT + 5
-    repo_dir, rf, mf = _setup(tmp_path, cfg, None)
+    repo_dir, _, mf = _setup(tmp_path, cfg, None)
     assert _apply(repo_dir, mf) == 1
     assert "newer than this crew: not rewritten" in capsys.readouterr().out
 
@@ -467,7 +468,7 @@ def _intruder(monkeypatch, path, times):
 
 
 def test_a_concurrent_write_is_picked_up_by_one_re_read(tmp_path, monkeypatch):
-    repo_dir, rf, mf = _setup(tmp_path, None, _machine())
+    repo_dir, _, mf = _setup(tmp_path, None, _machine())
     _intruder(monkeypatch, mf, times=1)
     assert _apply(repo_dir, mf) == 0
     now = _load(mf)
@@ -478,7 +479,7 @@ def test_a_concurrent_write_is_picked_up_by_one_re_read(tmp_path, monkeypatch):
 
 
 def test_a_second_concurrent_write_gives_up_without_overwriting(tmp_path, monkeypatch, capsys):
-    repo_dir, rf, mf = _setup(tmp_path, None, _machine())
+    repo_dir, _, mf = _setup(tmp_path, None, _machine())
     _intruder(monkeypatch, mf, times=2)
     assert _apply(repo_dir, mf, "--json") == 1
     layer = {i["layer"]: i for i in json.loads(capsys.readouterr().out)["layers"]}["machine"]
@@ -502,7 +503,7 @@ def test_two_back_to_back_fixes_get_two_distinct_backups(tmp_path):
 # --- the doctor module itself stays a reader ------------------------------------------
 
 def test_diagnose_never_writes_even_with_tombstones(tmp_path):
-    repo_dir, rf, mf = _setup(tmp_path, _repo(), _machine())
+    _, rf, mf = _setup(tmp_path, _repo(), _machine())
     before = (_bytes(rf), _bytes(mf))
     doctor.diagnose(rf, mf)
     assert (_bytes(rf), _bytes(mf)) == before

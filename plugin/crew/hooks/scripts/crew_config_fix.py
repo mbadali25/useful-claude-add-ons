@@ -166,7 +166,7 @@ def _plan(layer, raw):
     new_cfg = copy.deepcopy(cfg)
     for key in removed:
         _remove_key(new_cfg, tuple(key.split(".")))
-    before = {parts: value for parts, value in doctor._leaves(cfg)}  # pylint: disable=protected-access
+    before = dict(doctor._leaves(cfg))  # pylint: disable=protected-access
     # A protected parent (`autopilot`...) whose tombstoned children all went stays as
     # `{}`: that new empty leaf is expected, not a defect.
     after = {parts: value for parts, value in doctor._leaves(new_cfg)  # pylint: disable=protected-access
@@ -219,7 +219,7 @@ def _exclusive_copy(path, data, stamp):
 def _write_once(layer, path, raw, stamp, info):
     """One attempt from the bytes `raw`. Returns the layer result, or raises
     `_Changed` (the file moved under us; the backup is already removed)."""
-    cfg, new_cfg, removed, findings = _plan(layer, raw)
+    _, new_cfg, removed, findings = _plan(layer, raw)
     result = _classify(findings, removed)
     if not removed:
         return CLEAN, result, None
