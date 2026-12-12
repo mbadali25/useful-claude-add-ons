@@ -182,7 +182,7 @@ PROMOTE_TREE_MUTATIONS = (
      "    if False:\n",
      _D + _BLOCKS + "[sh-$G -v deploy.yml-& $cmd -v $args deploy.yml]"),
     ("_promote_dispatch.py allows a code-string flag on a variable program", DISPATCH,
-     "    if any(code.fullmatch(arg) for arg in args):\n",
+     "    if code_flags and any(code.fullmatch(arg) for arg in args):\n",
      "    if False:\n",
      _D + _BLOCKS + "[sh-$SHELL -c 'gh $SUB run x'-& $ps -Command 'gh $sub run x']"),
     ("_promote_dispatch.py ignores what the rest of the line says", DISPATCH,

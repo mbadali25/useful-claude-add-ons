@@ -189,6 +189,9 @@ PS_BLOCK = {
     "a call operator in a parenthesis": "[void](& $g $a)",
     "a launcher fed variables": "$g = 'x'; Start-Process $g -ArgumentList $a",
     "a process started from a type": "[System.Diagnostics.Process]::Start($g, $a)",
+    "a program started by the VisualBasic shell":
+        "[Microsoft.VisualBasic.Interaction]::Shell($c)",
+    "a scriptblock invoked from a variable": "$sb = Get-Command $x; $sb.Invoke()",
     "a scriptblock built from text": "$sb = [scriptblock]::Create($c); $sb.Invoke()",
     "gh with a variable subcommand": "$x = gh $sub run deploy.yml",
     "gh in a parenthesis": "$p = (gh api $e)",
