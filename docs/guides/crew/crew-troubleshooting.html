@@ -1451,7 +1451,10 @@ as if it were absent.</p>
   For one read-only report across both files (removed keys, unregistered keys that crew's registry does not list and may still read, wrong-layer keys,
   out-of-range values, an old or newer schema) run <code>python3 "&lt;crew&gt;/hooks/scripts/crew_config_doctor.py"
   --repo .</code>: it prints key names and kinds, never a value, writes nothing, and exits 0 (nothing
-  found), 1 (findings) or 3 (a file could not be read).</li>
+  found), 1 (findings) or 3 (a file could not be read).
+  Add <code>--apply</code> to remove only the removed (tombstoned) keys that still hold their old default:
+  each file is backed up first (<code>&lt;file&gt;.bak-&lt;UTC&gt;</code>), every other key is kept as written, and a
+  repo schema newer than the plugin is left alone. Kept values are preserved but the file is re-serialised (<code>1e5</code> becomes <code>100000.0</code>, <code>1.10</code> becomes <code>1.1</code>, <code>\u00e9</code> becomes UTF-8, inline arrays are expanded, the indent is normalised, a trailing newline is added). The backup is owner-only on POSIX only (on Windows its mode reads back 0o666, like the config itself). A write by another session landing between the final re-read and the replace, mostly on the shared machine file, is lost: there is no lock, and the backup holds what was read.</li>
 <li><strong>Fix:</strong> move a repo-only key into the repo's <code>.crew/config.json</code>, correct a typo, or wait for
   (or install) the crew version that brings the ticket. Nothing is refused while a key is inert.</li>
 </ul>

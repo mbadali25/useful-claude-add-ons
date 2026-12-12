@@ -18,7 +18,7 @@ Arguments: $ARGUMENTS
   `global`, `repo`, `repo+global`; `repo-only` marked, `held down by <layer>`
   for a personal or ratcheted key), then the `shadow:` and `profile drift:`
   findings. Ask nothing, write nothing.
-  List obsolete, unregistered and out-of-range keys (names only): `crew_config_doctor.py --repo <repo>`.
+  To list obsolete, unregistered and out-of-range keys (names only, no values): `crew_config_doctor.py --repo <repo>`. `--apply` removes only removed (tombstoned) keys still at their old default, after a `<file>.bak-<UTC>` backup; other keys are kept, but the file is re-serialised, the backup is owner-only on POSIX only, and there is no lock, so a write by another session in the final window can be lost (config guide, step 4).
 - `--rebuild --repo|--global [--no-profile]` — regenerate a lost or corrupt
   config from the template plus the owner's saved profile
   (`~/.claude/crew/profile.json`; the vault copy when `memory.vaultPath` is

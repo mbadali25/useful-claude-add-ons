@@ -330,6 +330,12 @@ def atomic_write(path, data, mode=None):
             os.chmod(tmp, mode)
         os.replace(tmp, path)
     except BaseException:
+        if mode is not None:
+            # a read-only temp file cannot be deleted on Windows
+            try:
+                os.chmod(tmp, 0o600)
+            except OSError:
+                pass
         _remove(tmp)
         raise
 

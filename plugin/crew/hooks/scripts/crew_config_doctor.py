@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Config doctor: a READ-ONLY report of what is stale or wrong in the two crew
-config layers. It writes nothing, to any file, ever.
+config layers. Without `--apply` it writes nothing, to any file, ever.
 
     python crew_config_doctor.py [--repo DIR] [--global-file PATH] [--json]
+    python crew_config_doctor.py [--repo DIR] [--global-file PATH] [--json] --apply
 
 Slice 1 of "when crew has a new version, validate the configuration and remove
-the fields that no longer exist". This slice only finds and reports; the apply
-step (backup, rewrite, report) and the SessionStart notice are separate.
+the fields that no longer exist" finds and reports (this module's `diagnose`
+never writes). `--apply` (slice 2) hands the same findings to `crew_config_fix`,
+which removes ONLY a tombstoned key still at its old default, after a backup;
+see that module. The SessionStart notice is a separate slice.
 
 Layers: the machine file (`~/.claude/crew/config.json`) and the repo file
 (`.crew/config.json`). Per layer, each finding has a `kind`:
@@ -190,7 +193,9 @@ def _schema_findings(cfg):
     value = cfg["schema"]
     if isinstance(value, bool) or not isinstance(value, int):
         return [_finding("repo", "schema", "schema", REPORT_ONLY,
-                         f"schema is not an integer: run /crew:migrate (current is {current})")]
+                         f"schema is not an integer: could not tell if it is newer; "
+                         f"nothing will be rewritten (current is {current})",
+                         unreadableSchema=True)]
     if value < current:
         return [_finding("repo", "schema", "schema", REPORT_ONLY,
                          f"schema is below {current}: run /crew:migrate")]
@@ -336,6 +341,7 @@ def diagnose(repo_file, global_file, source=None, note="", problem=None):
     return {"crew": version, "layers": layers, "source": source or "own",
             "inherited": source == crew_common.SOURCE_MAIN, "sourceNote": note, "findings": findings, "counts": counts,
             "total": len(findings), "newerSchema": any(f.get("newer") for f in findings),
+            "schemaUnreadable": any(f.get("unreadableSchema") for f in findings),
             "changed": False, "exit": exit_code}
 
 
@@ -364,12 +370,19 @@ def render(report):
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Read-only report of obsolete, unknown and invalid crew config keys.",
-        epilog="Exit codes: 0 no findings, 1 findings, 3 could not tell. Writes nothing.")
+        epilog="Exit codes: 0 no findings, 1 findings, 3 could not tell. Writes nothing "
+               "unless --apply (see crew_config_fix.py).")
     parser.add_argument("--repo", default=".", help="repo directory (default: the current one)")
     parser.add_argument("--global-file", default=None,
                         help="machine config file (default: ~/.claude/crew/config.json)")
     parser.add_argument("--json", action="store_true", help="machine-readable output")
+    parser.add_argument("--apply", action="store_true",
+                        help="remove tombstoned keys at their old default, after a backup "
+                             "(crew_config_fix); without it nothing is written")
     args = parser.parse_args(argv)
+    if args.apply:
+        import crew_config_fix  # pylint: disable=import-outside-toplevel
+        return crew_config_fix.main_apply(args.repo, args.global_file, args.json)
     repo_file, source, note, problem = resolve_repo(os.path.abspath(args.repo))
     global_file = args.global_file if args.global_file else crew_config.GLOBAL_CONFIG_PATH
     report = diagnose(repo_file, global_file, source, note, problem)
