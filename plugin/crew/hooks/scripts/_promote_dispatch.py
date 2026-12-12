@@ -45,6 +45,11 @@ THE RULE.
   of that name (case ignored), so a development or qa dispatch is never read
   as the production deploy whose declaration omits `environment`; with no
   environment of that name declared it is could-not-tell, which blocks.
+- One dispatch gives `environment` once. Two `environment` fields, in any
+  flag spelling or letter case, are could-not-tell and are never retried; and
+  a declared deploy is not stripped for the retry while what follows it on
+  its own command still spells one (`<the dev deploy> -f
+  environment=production`).
 - Could not tell, which blocks: a dispatch-shaped command the reader refuses;
   a command input the reader cannot name or read; one input given two
   values; a workflow that is not a file name; a declared dispatch the reader
@@ -147,6 +152,15 @@ def workflow_file(scope, whose):
 def command_inputs(scope):
     """`{name: value}` for the command's inputs, or Block."""
     got = {}
+    selectors = [name for name, _value, _why in scope.get("inputs", [])
+                 if fold(name) == fold(SELECTOR)]
+    if len(selectors) > 1:
+        # One dispatch, two `environment` fields: which one the workflow gets
+        # is gh's business, and a declared deploy stripped from the line would
+        # leave the other unread. Never retried (`Selector`).
+        raise Selector("the command gives the input `environment` two values, "
+                       "or the same one twice, so which environment it deploys "
+                       "cannot be told. Give it once")
     for name, value, why in scope.get("inputs", []):
         if value is None or name == "*":
             raise Block(f"the command's input cannot be read: {why}")
@@ -274,9 +288,15 @@ def working_envs():
                       "environments", {})
 
 
-def without_declared(command, maps):
+_STRIPPED = "\x00"
+
+
+def without_declared(command, maps, tails=None):
     """`command` with every declared deploy it contains (ignoring case, as
-    the gates' containment match reads it) replaced by the word `true`."""
+    the gates' containment match reads it) replaced by the word `true`.
+    `tails`, a list, is given what follows each one on its own command: the
+    text up to the next `;`, newline, `&` or `|`, or to the end of `command`
+    when a quote stands in between (the separator may be inside it)."""
     texts = set()
     for _label, envs in maps:
         for cfg in envs.values():
@@ -289,14 +309,19 @@ def without_declared(command, maps):
         folded, needle = fold(command), fold(text)
         at = folded.find(needle)
         while at != -1:
-            command = command[:at] + "true" + command[at + len(text):]
+            command = command[:at] + _STRIPPED + command[at + len(text):]
             folded = fold(command)
-            at = folded.find(needle, at + len("true"))
-    return command
+            at = folded.find(needle, at + len(_STRIPPED))
+    if tails is not None:
+        for piece in command.split(_STRIPPED)[1:]:
+            tail = re.split(r"[;\n&|]", piece, maxsplit=1)[0]
+            tails.append(piece if re.search(r"[\"'`]", tail) else tail)
+    return command.replace(_STRIPPED, "true")
 
 
-def decide(command, shell="bash"):
+def decide(command, shell="bash", plain=False):
     """The records to print for `command`, read as `shell` would run it.
+    `plain`: read without this file's narrowings (`as_read` says when).
 
     The gates run this whether or not their containment match found an
     environment (group review r2), and add what it prints. A command holding
@@ -310,16 +335,33 @@ def decide(command, shell="bash"):
     if not any(any(declared(envs)) for _label, envs in maps):
         return []
     try:
-        return _decide(command, shell, maps)
+        return _decide(command, shell, maps, plain)
     except Selector:
         # L-0948: the command's own `environment` contradicts the declared
         # deploy it contains; stripping that deploy would hide the selector.
         raise
     except Block:
-        rest = without_declared(command, maps)
-        if rest == command:
+        tails = []
+        rest = without_declared(command, maps, tails)
+        if rest == command or _STRIPPED in command:
             raise
-        return _decide(rest, shell, maps)
+        if any(_SELECTOR_TEXT.search(re.sub(r"[\"'\\`^]", "", tail))
+               or "$'" in tail for tail in tails):
+            # What follows a stripped deploy on its own command still spells
+            # an `environment` field: that deploy is not the whole of the
+            # dispatch (`<the dev deploy> -f environment=production`), so
+            # containment's hit on it must not be all that judges the line.
+            # `$'...'` can spell the word with escapes, so it counts as one.
+            raise
+        # The rest is read as it was before any narrowing below (`plain`): a
+        # line that held a declared deploy gets the reader's own answer for
+        # every other word of it.
+        return _decide(rest, shell, maps, plain=True)
+
+
+# An `environment` field in a command's text, however the flag before it is
+# spelled (`-f`, `-F`, `--field`, `--raw-field`, `inputs[environment]=`).
+_SELECTOR_TEXT = re.compile(r"environment\s*\]?\s*=", re.IGNORECASE)
 
 
 # --- lines that cannot send a dispatch --------------------------------------
@@ -458,16 +500,57 @@ _PS_EXPRESSION_START = re.compile(
       | [(@{,'"\d]                                                   # (..) @{..} {..} lists, strings, numbers
     )""", re.VERBOSE)
 # The static members a PowerShell expression statement may call and still run
-# nothing: a type is cleared by name, never by the shape of the brackets.
-_PS_TYPES_RUN_NOTHING = re.compile(
-    r"^\[\s*(?:system\.)?(?:environment|math|convert|string|int|int32|int64|"
-    r"long|double|bool|boolean|byte|char|datetime|timespan|guid|version|uri|"
-    r"regex|void|array|xml|hashtable|psobject|pscustomobject|ordered|"
-    r"io\.(?:file|path|directory|driveinfo|fileinfo|directoryinfo)|"
-    r"text\.[\w.]+|security\.principal\.[\w.]+|"
-    r"xml\.(?:xmlreadersettings|xmlreader|xmldocument)|"
-    r"management\.automation\.psserializer)\s*\]",
-    re.IGNORECASE)
+# nothing: a type is cleared by name, never by the shape of the brackets, and
+# (round 4) a member by name too: `[Environment]::SetEnvironmentVariable`
+# changes where a command word is looked up, `[Environment]::Exit` is not a
+# read. `None`: every member of the type computes a value and nothing else.
+_PS_ANY = None
+_PS_FILE_READS = frozenset((
+    "exists", "readalltext", "readalllines", "readallbytes", "readlines",
+    "open", "openread", "opentext", "getattributes", "getlastwritetime",
+    "getlastwritetimeutc", "getcreationtime", "getcreationtimeutc"))
+# Writing a file runs nothing, but a file can be what a command word runs: a
+# script, or a module that PowerShell loads by itself the first time a cmdlet
+# of that name is called (a module earlier on `PSModulePath` shadows
+# `Get-Date`: the author's pwsh 7 probe). So a write is on the list only for
+# a line that holds NO cmdlet at all (`_ps_commands_listed`): expressions and
+# keywords look no command up.
+_PS_FILE_WRITES = frozenset((
+    "writealltext", "writealllines", "writeallbytes", "appendalltext",
+    "appendalllines", "create", "copy", "move", "delete", "openwrite",
+    "createdirectory"))
+_PS_STATIC_MEMBERS = (
+    (r"environment", frozenset((
+        "getenvironmentvariable", "getenvironmentvariables", "newline",
+        "machinename", "username", "userdomainname", "osversion", "version",
+        "is64bitprocess", "is64bitoperatingsystem", "processorcount",
+        "currentdirectory", "systemdirectory", "getfolderpath", "tickcount",
+        "processid", "commandline", "getcommandlineargs"))),
+    (r"math|convert|string|int|int32|int64|long|double|decimal|bool|boolean|"
+     r"byte|char|datetime|timespan|guid|version|uri|regex|array|"
+     r"io\.path|text\.[\w.]+", _PS_ANY),
+    (r"io\.file", _PS_FILE_READS | _PS_FILE_WRITES),
+    (r"io\.directory", frozenset((
+        "exists", "getfiles", "getdirectories", "getfilesystementries",
+        "enumeratefiles", "enumeratedirectories", "getcurrentdirectory",
+        "getparent", "createdirectory"))),  # createdirectory: a write, below
+    (r"io\.driveinfo", frozenset(("getdrives", "new"))),
+    (r"io\.(?:fileinfo|directoryinfo)|hashtable|psobject|pscustomobject|"
+     r"xml\.(?:xmlreadersettings|xmldocument)", frozenset(("new",))),
+    (r"security\.principal\.[\w.]+", frozenset(("getcurrent", "new"))),
+    (r"xml\.xmlreader", frozenset(("create",))),
+)
+_PS_STATIC_MEMBERS = tuple(
+    (re.compile(r"\[\s*(?:system\.)?(?:" + types + r")\s*\]", re.IGNORECASE),
+     members) for types, members in _PS_STATIC_MEMBERS)
+
+
+def _ps_static_listed(kind, member):
+    """True when `[kind]::member` is a static member the whitelist holds."""
+    for types, members in _PS_STATIC_MEMBERS:
+        if types.fullmatch(kind):
+            return members is _PS_ANY or member.lower() in members
+    return False
 # What keeps a PowerShell line out of the expression rule: a call operator, a
 # launcher, or code held in a value. (The reader already treats a line naming
 # gh, `workflow` or `dispatches` as dispatch-shaped; that check runs first.)
@@ -486,8 +569,9 @@ _GH_TOKEN = re.compile(r"(?<![\w.-])gh(?:\.exe|\.cmd)?(?![\w-])", re.IGNORECASE)
 #
 # - no call operator, launcher or code-in-a-value word anywhere on the line,
 #   quoted or backtick-escaped or not (`& ($g) $a`, `i`ex $c`);
-# - every `::` follows a type `_PS_TYPES_RUN_NOTHING` lists (never a variable
-#   or a parenthesis: `$t::Start(...)`, `([type]$n)::Start(...)`);
+# - every `::` follows a type, and names a member, `_PS_STATIC_MEMBERS` lists
+#   (never a variable or a parenthesis: `$t::Start(...)`,
+#   `([type]$n)::Start(...)`);
 # - every `.Name(` call is one of `_PS_INERT_METHODS`;
 # - no member named at run time (`$x.$m($c)`, `$x."Create"($c)`);
 # - no word naming a shell, a wrapper or an interpreter (`[void](cmd /c $c)`,
@@ -503,7 +587,7 @@ _PS_INERT_METHODS = frozenset((
     "indexof", "lastindexof", "padleft", "padright", "equals", "close",
     "dispose"))
 _PS_METHOD_CALL = re.compile(r"\.\s*([A-Za-z_]\w*)\s*\(")
-_PS_STATIC = re.compile(r"(\[[^\[\]]*\])?\s*::")
+_PS_STATIC = re.compile(r"(\[[^\[\]]*\])?\s*::\s*([A-Za-z_]\w*)?")
 _PS_DYNAMIC_MEMBER = re.compile(r"(?:(?<!\.)\.|::)\s*[\"'$(]")
 _PS_WORD = re.compile(r"(?<![\w$.:-])[A-Za-z_][\w-]*(?![\w:-])")
 _PS_RUNNERS = (_NOT_A_PROGRAM - frozenset((".", ":::", "::::"))) | frozenset((
@@ -512,6 +596,363 @@ _PS_RUNNERS = (_NOT_A_PROGRAM - frozenset((".", ":::", "::::"))) | frozenset((
 _PS_PROGRAM_FILE = re.compile(
     r"\.(?:ps1|psm1|py|sh|js|mjs|ts|rb|pl|bat|cmd|vbs|wsf|hta|exe|com|lnk|msi)"
     r"(?!\w)", re.IGNORECASE)
+
+
+# ROUND 4. The rules above judge the expression statements; three lines got
+# past them by what an expression statement DEFINES for a literal command
+# word elsewhere on the line, which the reader takes at its word:
+#
+#   $alias:h=('g'+'h'); h ('wor'+'kflow') run deploy.yml ...     an alias
+#   $alias:h=$g; [void](h $w run deploy.yml ...)                 the same, cast
+#   [IO.File]::WriteAllText($n,'@'+$c); .\x                      a file, then run
+#
+# On main the expression statement is a hole and the line is could-not-tell.
+# So the whitelist now also holds EVERY COMMAND WORD of the line, and fails
+# closed (`_ps_commands_listed`):
+#
+# - the text is plain (`_ps_mask`): ASCII, no backtick, no `#`, no control
+#   character, no braced name (`${...}`), every quote opens and closes at a
+#   word boundary, none doubled, a here-string only as `@'` newline ...
+#   newline `'@` holding no quote.
+#   Each string is then replaced by one variable, so no quote is left for
+#   this reader and PowerShell to read differently;
+# - no provider drive: `$alias:`, `$function:`, `$variable:`, an `alias:`,
+#   `function:`, `variable:` or `env:` path in or out of a string, and no
+#   assignment to `$env:NAME`
+#   (`$env:PATH`, `$env:PATHEXT` change what a command word runs);
+# - every command the PowerShell lexer reads in the masked text, at any
+#   depth (a parenthesis, `$(...)` in a string, a script block, a hashtable
+#   value, after `=`), opens with an expression, with `foreach`, `if`,
+#   `elseif` or `else`, or with one of `_PS_SAFE_COMMANDS`: cmdlets that read
+#   and print. Any other word in a command position (`h`, `.\x`, `cmd`,
+#   `Set-Alias`, `7z`, `try`, `function`) refuses the line;
+# - the same is read a second way, without the lexer, and both must agree:
+#   every `=` of the masked text, and every `in`, is followed by an
+#   expression, a listed keyword or a safe cmdlet (`$x[(1)]=.\x`,
+#   `foreach ($i in .\x)`), and so is the first word after every `;`,
+#   newline, brace, parenthesis and pipe (`_ps_segments_listed`);
+# - a file is written only by a line that holds no cmdlet, and never by a
+#   redirection (`>`); `$env:NAME` is only read: no `=`, `++` or `--` after
+#   it in its statement, never a `foreach` variable, and nothing is assigned
+#   to a parenthesis (`($env:PATH) = ...`). `PSModulePath` decides which
+#   module a safe cmdlet's name loads;
+# - a script block is only a BODY: after the parenthesis of `foreach`, `if`
+#   or `elseif`, after `else`, after `ForEach-Object` or `Where-Object`, or
+#   the braces of a hashtable. A block that is a value (`$h = { ... }`,
+#   `@{e={ ... }}`, `.ForEach{ ... }`, `-replace 'a', { ... }`) can be handed
+#   to the engine's command-lookup hooks, which decide what a safe cmdlet's
+#   name runs;
+# - `ForEach-Object` and `Where-Object` stand directly before a script
+#   block. Bare, they take a member NAME, and `$PSDefaultParameterValues`
+#   (which a safe cmdlet can reach: `Get-Content variable:...` hands back the
+#   live table) can supply one: `ForEach-Object` then CALLS that method.
+#   With the block written, real pwsh 7 runs the block (the author's probe).
+#
+# A line this passes runs the safe cmdlets and nothing else, so what its
+# expressions write or define has no command word to reach.
+_PS_SAFE_COMMANDS = frozenset((
+    "get-date", "get-content", "get-item", "get-itemproperty",
+    "get-itempropertyvalue", "get-childitem", "get-location", "get-process",
+    "get-service", "get-winevent", "test-path", "join-path", "split-path",
+    "resolve-path", "write-output", "write-host", "select-object",
+    "sort-object", "measure-object", "where-object", "foreach-object",
+    "format-table", "format-list", "out-string", "out-null", "select-string",
+    "convertto-json", "convertfrom-json", "new-object"))
+# These take a member NAME as well as a script block (`ForEach-Object Invoke`
+# calls a method): only the script-block form, which the lexer reads apart.
+_PS_BLOCK_ONLY = frozenset(("foreach-object", "where-object"))
+_PS_BLOCK_TAKER = re.compile(
+    r"(?<![\w-])(?:foreach|where)-object(?![\w-])(?![ \t]*\{)", re.IGNORECASE)
+_PS_KEYWORDS_READ = frozenset(("foreach", "if", "elseif", "else"))
+_PS_NEW_ARRAY = re.compile(r"(?:byte|char|int|string|object)\[\]", re.IGNORECASE)
+_PS_ASSIGNS = frozenset(("=", "+=", "-=", "*=", "/=", "%=", "??="))
+_PS_NUMBER = r"-?\d+(?:\.\d+)?"
+# A bare word that can open a statement without being a command name: a
+# number or a list of them, the `-Name` left of a command the lexer split at
+# a brace, `@` before a hashtable.
+_PS_OPENER = re.compile(
+    _PS_NUMBER + r"(?:(?:,|\.\.)" + _PS_NUMBER + r")*(?:,[$\[].*)?|"
+    r"-[A-Za-z]+|@", re.DOTALL)
+# A bare word that is an operand or an operator, never a command name. Not
+# for a first word: `%` and `?` there are `ForEach-Object` and `Where-Object`.
+_PS_OPERAND = re.compile(
+    r"[$\[].*|" + _PS_OPENER.pattern + r"|[-+*/%,!]", re.DOTALL)
+# Every type literal of the line, cast or static: `[Windows.Markup.XamlReader]
+# $x` runs what the text says with no `::` on the line. An attribute
+# (`[ValidateScript({...})]`) and a generic type are not in this form at all.
+_PS_TYPE_OPENS = re.compile(r"\[\s*[A-Za-z_]")
+_PS_TYPE = re.compile(r"\[\s*[A-Za-z_][\w.]*(?:\[\s*\])?\s*\]")
+_PS_CASTS = re.compile(
+    r"\[\s*(?:system\.)?(?:void|string|int|int32|int64|long|double|decimal|"
+    r"bool|boolean|byte|char|object|datetime|timespan|guid|version|uri|regex|"
+    r"array|hashtable|pscustomobject|ordered|xml)(?:\[\s*\])?\s*\]",
+    re.IGNORECASE)
+_PS_SCOPES = frozenset(("env", "script", "global", "local", "private", "using"))
+_PS_QUALIFIED = re.compile(r"\$([A-Za-z_]\w*):")
+_PS_ENV = re.compile(r"\$env:\w+", re.IGNORECASE)
+_PS_ENV_SET = re.compile(r"=|\+\+|--")
+_PS_GROUP_SET = re.compile(r"[)}][ \t]*(?:[-+*/%]=|\?\?=|=|\+\+|--)")
+_PS_WRITES = re.compile(
+    r"(?:io\.file|io\.directory)\s*\]\s*::\s*(?:"
+    + "|".join(sorted(_PS_FILE_WRITES)) + r")(?!\w)", re.IGNORECASE)
+_PS_NAMES_A_CMDLET = re.compile(
+    r"(?<![\w-])(?:" + "|".join(sorted(_PS_SAFE_COMMANDS)) + r")(?![\w-])",
+    re.IGNORECASE)
+_PS_PROVIDER = re.compile(r"(?<![\w$])(?:alias|function|variable|env)\s*:",
+                          re.IGNORECASE)
+_PS_UNPLAIN = re.compile(r"[\x00-\x08\x0b-\x1f\x7f`#]")
+_PS_MASK = "$_Q"
+_PS_AFTER_EQUALS = re.compile(
+    r"(?:=|(?<![\w$.-])in(?=[ \t]))[ \t]*(?![ \t])"
+    r"(?:(\n|$|[$\[(@{]|-?\d)|([^\s;|)}\]]*))")
+_PS_SEGMENT = re.compile(r"[;\n{}()|]")
+# What may stand before a `{`: see "a script block is only a BODY" above.
+_PS_BODY = re.compile(
+    r"(?:\)\s*|(?<![\w$.-])else\s*|@|"
+    r"(?<![\w-])(?:foreach|where)-object[ \t]*)\Z", re.IGNORECASE)
+_PS_DEPTH = 24
+
+
+def _ps_subexpressions(body):
+    """The text of each `$(...)` in the double-quoted `body`, or None when
+    one is left open or holds a quote."""
+    found, at = [], body.find("$(")
+    while at != -1:
+        depth, end = 1, at + 2
+        while end < len(body) and depth:
+            depth += {"(": 1, ")": -1}.get(body[end], 0)
+            end += 1
+        if depth or re.search(r"['\"]", body[at + 2:end - 1]):
+            return None
+        found.append(body[at + 2:end - 1])
+        at = body.find("$(", end)
+    return found
+
+
+def _ps_mask(text):
+    """`(masked, nested)` for a PowerShell text whose quotes read one way
+    only: `masked` is `text` with every string as the variable `_PS_MASK`,
+    `nested` the `$(...)` texts its double-quoted strings hold. None when the
+    text is not plain (see ROUND 4 above)."""
+    if not text.isascii() or _PS_UNPLAIN.search(text):
+        return None
+    if "${" in text:
+        return None  # a braced name: `${alias:h}`, `${function:h}`, `${a b}`
+    out, nested, i = [], [], 0
+    while i < len(text):
+        char = text[i]
+        if char not in "'\"":
+            out.append(char)
+            i += 1
+            continue
+        here = bool(out) and out[-1] == "@"
+        if here:
+            out.pop()
+            if text[i + 1:i + 2] != "\n":
+                return None  # `@'` with text after it on the line
+            end = text.find("\n" + char + "@", i + 1)
+            body = text[i + 2:end] if end > i else ""
+            if end == -1 or re.search(r"['\"]", body):
+                return None
+            after = end + 3
+        else:
+            end, j = -1, i + 1
+            while j < len(text):
+                if text[j] == char:
+                    end = j
+                    break
+                if char == '"' and text.startswith("$(", j):
+                    depth, j = 1, j + 2
+                    while j < len(text) and depth:
+                        depth += {"(": 1, ")": -1}.get(text[j], 0)
+                        j += 1
+                    continue
+                j += 1
+            if end == -1:
+                return None  # a string with no closing quote
+            body, after = text[i + 1:end], end + 1
+        before = out[-1][-1:] if out else ""
+        if before and before not in " \t\n(,=+[{;:|-":
+            return None  # a quote glued to a word: `h''`, `$x.'Name'`, `'a''b'`
+        if text[after:after + 1] and text[after] not in " \t\n),;]}+|.[=-":
+            return None  # a word glued to the closing quote, or a doubled quote
+        if char == '"':
+            inner = _ps_subexpressions(body)
+            if inner is None:
+                return None
+            nested += inner
+        out.append(_PS_MASK)
+        i = after
+    return "".join(out), nested
+
+
+def _ps_assigned(word):
+    """What follows the first `=` outside brackets in the bare `word`
+    (`$b=New-Object` gives `New-Object`), or None when it holds none."""
+    depth = 0
+    for index, char in enumerate(word):
+        if char == "[":
+            depth += 1
+        elif char == "]":
+            depth = max(0, depth - 1)
+        elif char == "=" and depth == 0:
+            return word[index + 1:]
+    return None
+
+
+def _ps_words_listed(words, hashed):
+    """True when the command `words` (`(bare, text)` pairs of a masked text)
+    opens with an expression, a listed keyword or a safe cmdlet."""
+    if not words:
+        return True
+    bare, text = words[0]
+    rest = words[1:]
+    if not bare:
+        return _ps_operands_listed(rest, hashed)  # a group: `(...)`, `$(...)`
+    if text in _PS_ASSIGNS:
+        return _ps_words_listed(rest, hashed)
+    low = text.lower()
+    if low in _PS_KEYWORDS_READ:
+        # `foreach` with no parenthesis after it is `ForEach-Object`.
+        return not any(is_bare for is_bare, _text in rest) and (
+            bool(rest) or low == "else")
+    entry = hashed and re.match(r"[A-Za-z_]\w*=", text)
+    if text[:1] in "$[" or entry:
+        value = _ps_assigned(text)
+        if value is None:
+            return _ps_operands_listed(rest, hashed)
+        return _ps_words_listed(([(True, value)] if value else []) + rest,
+                                hashed)
+    if _PS_OPENER.fullmatch(text):
+        return _ps_operands_listed(rest, hashed)
+    if low not in _PS_SAFE_COMMANDS:
+        return False  # a command word the list does not hold
+    if low in _PS_BLOCK_ONLY:
+        return not rest
+    if low == "new-object":
+        return len(rest) == 2 and all(is_bare for is_bare, _text in rest) \
+            and bool(_PS_NEW_ARRAY.fullmatch(rest[0][1])) and rest[1][1].isdigit()
+    return True
+
+
+def _ps_operands_listed(words, hashed):
+    """True when the `words` after an expression's first are operands and
+    operators, up to an assignment: what follows that is judged as a command
+    (`$x = Get-Date`, `$a, $b = bash -c $c`)."""
+    for index, (bare, text) in enumerate(words):
+        if not bare:
+            continue
+        if text in _PS_ASSIGNS:
+            return _ps_words_listed(words[index + 1:], hashed)
+        if text[:1] in "$[" and _ps_assigned(text) is not None:
+            return _ps_words_listed(words[index:], hashed)
+        if not _PS_OPERAND.fullmatch(text) and not (
+                index == 0 and text == "in"):
+            return False  # a name where only an operand can stand
+    return True
+
+
+def _ps_commands_listed(text, depth=0):
+    """True when every command of the PowerShell `text`, at any depth, is an
+    expression, a listed keyword or a safe cmdlet (see ROUND 4 above)."""
+    masked = _ps_mask(text) if depth < _PS_DEPTH else None
+    if masked is None:
+        return False
+    masked, nested = masked
+    if any(found.group(1).lower() not in _PS_SCOPES
+           for found in _PS_QUALIFIED.finditer(masked)):
+        return False  # `$alias:h`, `$function:h`, `$variable:x`
+    if not _ps_env_only_read(masked):
+        return False  # `$env:PATH = ...`, `foreach ($env:PSModulePath in ...)`
+    flat = re.sub(r"[\"'^]", "", text)
+    if ">" in masked or (_PS_WRITES.search(flat)
+                         and _PS_NAMES_A_CMDLET.search(flat)):
+        return False  # a file written beside a cmdlet, or by a redirection
+    if _PS_PROVIDER.search(flat):
+        return False  # a provider path, quoted or not: `Get-Item 'alias:h'`
+    if _PS_BLOCK_TAKER.search(masked):
+        return False  # `ForEach-Object` with no script block after it
+    if any(not _PS_BODY.search(masked, 0, found.start())
+           for found in re.finditer(r"\{", masked)):
+        return False  # a script block that is a value, not a body
+    for found in _PS_TYPE_OPENS.finditer(masked):
+        kind = _PS_TYPE.match(masked, found.start())
+        if kind is None or not (_PS_CASTS.fullmatch(kind.group()) or any(
+                types.fullmatch(kind.group())
+                for types, _members in _PS_STATIC_MEMBERS)):
+            return False  # a type literal the lists do not hold, an attribute
+    for found in _PS_AFTER_EQUALS.finditer(masked):
+        if found.group(1) is None and found.group(2).lower() not in (
+                _PS_SAFE_COMMANDS | _PS_KEYWORDS_READ):
+            return False  # `=`, or `in`, and then a name that is no safe cmdlet
+    if not _ps_segments_listed(masked, "@{" in masked):
+        return False
+    return _ps_lexed_listed(masked, "@{" in masked, depth) and all(
+        _ps_commands_listed(one, depth + 1) for one in nested)
+
+
+def _ps_env_only_read(masked):
+    """True when no statement of `masked` can assign an environment variable:
+    after `$env:NAME` its statement holds no `=`, `++` or `--`, none stands
+    before it, it is not a `foreach` variable, and no parenthesis or block is
+    assigned to."""
+    if not _PS_ENV.search(masked):
+        return True
+    if _PS_GROUP_SET.search(masked):
+        return False  # `($env:PATH) = ...`
+    for segment in _PS_SEGMENT.split(masked):
+        found = _PS_ENV.search(segment)
+        if found is None:
+            continue
+        if _PS_ENV_SET.search(segment, found.end()) or re.search(
+                r"\+\+|--", segment[:found.start()]):
+            return False  # `$env:X = 1`, `$a, $env:X = 1, 2`, `++$env:X`
+        if re.match(r"\s+in\b", segment[found.end():]) \
+                and not segment[:found.start()].strip():
+            return False  # `foreach ($env:X in ...)`
+    return True
+
+
+def _ps_segments_listed(masked, hashed):
+    """The lexer-free reading of `_ps_commands_listed`: True when the first
+    word after every `;`, newline, brace, parenthesis and pipe of `masked`
+    is an operand, an operator, a member (`.AddDays`), a listed keyword, a
+    hashtable key or a safe cmdlet."""
+    start, closed = 0, ""
+    for found in list(_PS_SEGMENT.finditer(masked)) + [None]:
+        end = len(masked) if found is None else found.start()
+        words = masked[start:end].split()
+        word = words[0] if words else ""
+        start = end + 1
+        after, closed = closed, "" if found is None else found.group()
+        if not word or word[0] in "$[@,!+-" or word[0].isdigit():
+            continue
+        if after in (")", "}") and (word[0] in "]=:?<>*/%" or (
+                word[0] == "." and word[1:2].isalpha())):
+            continue  # what follows a group: `(Get-Date).AddDays`, `(1) * 2`
+        if word.lower() in _PS_SAFE_COMMANDS | _PS_KEYWORDS_READ:
+            continue
+        if hashed and re.match(r"[A-Za-z_]\w*=", word):
+            continue  # a hashtable key; what follows its `=` is read above
+        return False
+    return True
+
+
+def _ps_lexed_listed(masked, hashed, depth):
+    """`_ps_commands_listed` for a text that holds no quote."""
+    if depth >= _PS_DEPTH:
+        return False
+    cmds, subs = crew_dispatch._gate_helpers()[5](masked)  # pylint: disable=protected-access
+    for cmd in cmds:
+        if getattr(cmd, "called", False):
+            return False  # `&`, `.`
+        words = [(type(word).__name__ == "_Bare", str(word))
+                 for word in cmd.words]
+        if words and not words[0][0] and 0 not in getattr(cmd, "opens", ()):
+            return False  # a first word this reader cannot take apart
+        if not _ps_words_listed(words, hashed):
+            return False
+    return all(_ps_lexed_listed(sub, hashed, depth + 1) for sub in subs)
 
 
 def _ps_line_runs_nothing(top):
@@ -528,10 +969,12 @@ def _ps_line_runs_nothing(top):
     for found in _PS_STATIC.finditer(top):
         if found.group(1) is None:
             return False  # `$t::Start(...)`: the type is held in a value
-        if not _PS_TYPES_RUN_NOTHING.fullmatch(found.group(1)):
-            return False  # a type the list does not hold
-    return all(name.lower() in _PS_INERT_METHODS
-               for name in _PS_METHOD_CALL.findall(flat))
+        if not _ps_static_listed(found.group(1), found.group(2) or ""):
+            return False  # a type, or a member, the list does not hold
+    if not all(name.lower() in _PS_INERT_METHODS
+               for name in _PS_METHOD_CALL.findall(flat)):
+        return False
+    return _ps_commands_listed(top)
 
 
 def _ps_list_from_command(statement):
@@ -900,7 +1343,7 @@ def _mask_single_quotes(text):
 # hands `_cannot_dispatch` the text of a nested part as `top` (the inside of a
 # parenthesis, of a script block); the two whitelists are about the WHOLE
 # command, so it is kept here for the length of one read.
-_WHOLE = {"text": None, "shell": None}
+_WHOLE = {"text": None, "shell": None, "plain": False}
 
 
 def _cannot_dispatch(argv, top, shell):
@@ -910,8 +1353,9 @@ def _cannot_dispatch(argv, top, shell):
     words = [_shape(w) for w in argv]
     if all(_ASSIGNMENT.match(w) for w in words):
         return True
+    plain = _WHOLE["plain"]  # the rest of a line that held a declared deploy
     # PowerShell reserves `<`: it is no input redirection there.
-    if shell == "powershell" and not re.search(
+    if shell == "powershell" and not plain and not re.search(
             r"\bworkflow\b|dispatches", re.sub(r"[\"'\\`^]", "", top),
             re.IGNORECASE) and _ps_line_runs_nothing(whole) \
             and _ps_expression_word(argv[0], top):
@@ -922,8 +1366,9 @@ def _cannot_dispatch(argv, top, shell):
         return False  # the line says it, or feeds a program its input
     if _PIPE_INTO_VARIABLE.search(top):
         return False  # a shell held in a variable would read the pipe
+    whole_is_bash = _WHOLE["shell"] in (None, "bash") and not plain
     if shell == "bash" and words[0] == _HOLE and _bound_grammar(whole) \
-            and _WHOLE["shell"] in (None, "bash") \
+            and whole_is_bash \
             and not _names_a_dispatch(args, shell, code_flags=False):
         return True  # bound to programs that are not gh: `-c` is theirs
     if _names_a_dispatch(args, shell):
@@ -1114,12 +1559,13 @@ def _tidy(command):
     return "".join(out)
 
 
-def _could_send_a_dispatch(command, shell):
+def _could_send_a_dispatch(command, shell, plain=False):
     """The reader's trigger over `command` with `_Narrow`: False only when
-    nothing on the line could send a dispatch."""
+    nothing on the line could send a dispatch. `plain`: without the
+    expression rule and the bound-command grammar."""
     # pylint: disable=protected-access
     helpers = crew_dispatch._gate_helpers()
-    _WHOLE.update(text=command, shell=shell)
+    _WHOLE.update(text=command, shell=shell, plain=plain)
     try:
         if shell == "powershell":
             found = crew_guards.ps_trigger(helpers[3](command)[0], helpers, 0,
@@ -1128,17 +1574,18 @@ def _could_send_a_dispatch(command, shell):
             found = crew_guards._bash_trigger(command, command, helpers, 0,
                                               None, _Narrow())
     finally:
-        _WHOLE.update(text=None, shell=None)
+        _WHOLE.update(text=None, shell=None, plain=False)
     return found is not None
 
 
-def _decide(command, shell, maps):
-    if not _could_send_a_dispatch(command, shell):
+def _decide(command, shell, maps, plain=False):
+    if not _could_send_a_dispatch(command, shell, plain):
         return []
     kind, why, scopes = crew_dispatch.dispatch_read(command, shell)
     if kind == "none" or (kind == "read" and not scopes):
         return []
-    if kind == "unsure" and shell == "bash" and "is not a plain literal" in why:
+    if kind == "unsure" and shell == "bash" and not plain \
+            and "is not a plain literal" in why:
         tidy = _tidy(command)
         if tidy is not None and tidy != command:
             again = crew_dispatch.dispatch_read(tidy, shell)
@@ -1168,6 +1615,16 @@ def _git_allowed(command):
         return False
 
 
+def as_read(command):
+    """`(text, plain)`: the command as `decide` reads it, every CR dropped,
+    and whether it must be read without the narrowings. A CR that is not
+    part of a CRLF ends a line for PowerShell and is dropped here, so the
+    text read (`$v.Trim().\\x`) is not the text run (`$v.Trim()`, then
+    `.\\x`): no whitelist may vouch for it."""
+    text = command.replace("\r", "").rstrip("\n")
+    return text, "\r" in command.rstrip("\r\n").replace("\r\n", "\n")
+
+
 def main(argv):
     shell = "bash"
     if len(argv) > 2 and argv[1] == "--shell" and argv[2] in ("bash", "powershell"):
@@ -1179,13 +1636,13 @@ def main(argv):
     # terminator: a CR inside it (`git status\rgh workflow run prod`) is refused
     # there, never stripped into one word (PR #769 review round 9).
     as_sent = command[:-2] if command.endswith("\r\n") else command.rstrip("\n")
-    command = command.replace("\r", "").rstrip("\n")
+    command, plain = as_read(command)
     if shell == "powershell" and command.strip() and _git_allowed(as_sent):
         # promote-gate.ps1 exits 0 on this record, before any other is read.
         print("allow\tguards.git.allow")
         return 0
     try:
-        records = decide(command, shell) if command.strip() else []
+        records = decide(command, shell, plain) if command.strip() else []
     except Block as why:
         text = str(why)
         if "could not tell" not in text:

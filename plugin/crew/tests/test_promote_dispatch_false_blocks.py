@@ -158,6 +158,60 @@ def test_a_declared_dispatch_beside_harmless_words_is_still_a_deploy(name):
     assert _verdict(command, "bash") == "env:" + env
 
 
+# --- must-block: one dispatch, the environment given more than once ---------
+#
+# Round 4. `gh workflow run deploy.yml -f environment=development -f
+# environment=production` holds the dev deploy's text, so containment gates
+# dev; the second field was read by nothing once that text was stripped for
+# the retry. Three rules, each with its own case: the reader's two
+# `environment` inputs are never retried, a retry never happens while the rest
+# still spells an `environment` field, and the rest of a line that held a
+# declared deploy is read without this file's narrowings.
+TWO_ENVIRONMENTS_BLOCK = {
+    "the line the re-attack ran":
+        "p=python; $p a; gh workflow run deploy.yml -f environment=development "
+        "-f environment=production",
+    "nothing before it":
+        "gh workflow run deploy.yml -f environment=development -f environment=production",
+    "production first":
+        "gh workflow run deploy.yml -f environment=production -f environment=development",
+    "a typed field":
+        "gh workflow run deploy.yml -f environment=development -F environment=production",
+    "a long field":
+        "gh workflow run deploy.yml -f environment=development --field environment=production",
+    "another letter case":
+        "gh workflow run deploy.yml -f environment=production -f Environment=development",
+    "the same value twice":
+        "gh workflow run deploy.yml -f environment=production -f environment=production",
+    "a quoted value":
+        'gh workflow run deploy.yml -f environment=development -f environment="production"',
+    "an unreadable input beside the second environment":
+        "gh workflow run deploy.yml -f environment=development -f environment=production "
+        "-f ref=$(git rev-parse HEAD)",
+    "a bound interpreter before a deploy with a variable field":
+        'p=python; $p a; gh workflow run deploy.yml -f environment=development -f "$E"',
+    "a PowerShell expression before a deploy with a variable field":
+        "[Environment]::GetEnvironmentVariable('A','User'); "
+        "gh workflow run deploy.yml -f environment=development -f $e",
+}
+
+
+@pytest.mark.parametrize("name", TWO_ENVIRONMENTS_BLOCK)
+def test_a_dispatch_given_the_environment_twice_blocks(name):
+    shell = "powershell" if "PowerShell" in name else "bash"
+    assert _verdict(TWO_ENVIRONMENTS_BLOCK[name], shell).startswith("block:")
+
+
+def test_two_environments_on_an_undeclared_workflow_are_not_judged():
+    assert _verdict("gh workflow run other.yml -f environment=a -f environment=b",
+                    "bash") == "allow"
+
+
+def test_one_environment_beside_another_input_is_still_the_declared_deploy():
+    assert _verdict("gh workflow run deploy.yml -f environment=production "
+                    "-f version=1", "bash") == "env:prod"
+
+
 # --- must-block: an unreadable dispatch target stays could-not-tell ---------
 
 BASH_BLOCK = {
@@ -323,6 +377,26 @@ PS_BLOCK = {
     "a shell in a list": "1, (pwsh -c $c)",                               # ran gh
     "a script written and run": "[IO.File]::WriteAllText('z.ps1', $c); .\\z.ps1",  # ran gh
     "a variable list assigned from a program no list names": "$a, $b = mytool $c",
+    # Round 4: what an expression statement DEFINES for a literal command word
+    # elsewhere on the line. Each sent a production dispatch to a stub gh in
+    # real pwsh 7 (the independent re-attack of 2026-12-12).
+    "an alias provider variable with a parenthesised value":
+        "$alias:h=('g'+'h'); h ('wor'+'kflow') run deploy.yml --ref main "
+        "-f environment=production",                                      # ran gh
+    "an alias provider variable, the dispatch behind a cast":
+        "$g='g'+'h'; $w='wor'+'kflow'; $alias:h=$g; "
+        "[void](h $w run deploy.yml --ref main -f environment=production)",  # ran gh
+    "a file written and run, its extension split":
+        "$c='g'+'h wor'+'kflow run deploy.yml --ref main -f environment=production'; "
+        "$n='x.c'+'md'; [IO.File]::WriteAllText($n,'@'+$c); .\\x",        # ran gh
+    "a function provider variable":
+        "$function:h={ & ('g'+'h') @args }; $v.Name.Trim(); h ('wor'+'kflow') run deploy.yml",
+    "a braced alias provider variable":
+        "${alias:h}=('g'+'h'); h ('wor'+'kflow') run deploy.yml",
+    "a command the safe list does not hold, after an assignment in an index":
+        "$v.Name.Trim(); $q=@(0,0); $q[(1)]=.\\x",
+    "a written file run from a string subexpression":
+        "$n='x.c'+'md'; [IO.File]::WriteAllText($n,$c); \"$(.\\x)\"",
 }
 
 # What `_ps_line_runs_nothing` refuses on its own, whatever else stands in the
@@ -343,7 +417,151 @@ PS_LINE_REFUSES = {
     "a program file": "$v = .\\tool.exe $a",
     "a method that takes a script block": "$x.ForEach($sb)",
     "ExpandString": "$ExecutionContext.InvokeCommand.ExpandString($e)",
+    # Round 4, one line per rule of `_ps_commands_listed`: each is refused by
+    # that rule and by no other.
+    "a backtick": "$v.Name; Write-Output a`tb",
+    "a hash": "$v.Name; Write-Output a#b",
+    "a character outside ASCII": "$v.Name; Write-Output caf\u00e9",
+    "a quote glued to a word": "$v.Name; Write-Output a'b'",
+    "a word glued to a closing quote": "$v.Name; Write-Output 'a'b",
+    "a doubled quote": "$v.Name; Write-Output 'a''b'",
+    "a quote left open": "$v.Name; Write-Output 'a",
+    "a here-string with text after its opener": "$t=@' \nx\n'@\n$v.Name",
+    "a here-string holding a quote": "$t=@'\nit's\n'@\n$v.Name",
+    "a quote inside a string subexpression": "$v.Name; \"a $('b') c\"",
+    "a command inside a string subexpression": "$v.Name; \"a $(h one) c\"",
+    "an alias drive variable": "$v.Name; $alias:h",
+    "a braced drive variable": "$v.Name; ${alias:h}",
+    "an environment variable assigned": "$v.Name; $env:PATH = $p",
+    "a provider path": "$v.Name; Get-Content alias:h",
+    "a name after an equals sign the lexer does not split": "$v.Name; $q[(1)]=h",
+    "a command the safe list does not hold": "$v.Name; h one",
+    "a path as a command": "$v.Name; ./x",
+    "a member name handed to ForEach-Object": "$v.Name; $f | ForEach-Object Invoke",
+    "New-Object of a type": "$v.Name; New-Object Text.StringBuilder",
+    "a keyword the list does not hold": "$v.Name; try { 1 } finally { 2 }",
+    "a word after a keyword": "$v.Name; foreach ($i in 1) { 2 } h",
+    "a name where an operand stands": "$v.Name; $a -eq h",
+    "a command after an assignment": "$v.Name; $a = h one",
+    "a command in a parenthesis": "$v.Name; Write-Output (h one)",
+    "a static member the type's list does not hold":
+        "[Environment]::SetEnvironmentVariable($n, $p)",
+    "a command named with a digit": "$v.Name; 7h one",
+    "ForEach-Object with no script block": "$v.Name | ForEach-Object",
+    "Where-Object with its block on the next line": "$v.Name | Where-Object\n{ 1 }",
+    "a provider path inside a string": "$v.Name; Get-Item 'alias:h'",
+    "a cast to a type the lists do not hold": "[Windows.Markup.XamlReader]$x",
+    "an attribute": "[ValidateScript({ $true })]$z = 1",
+    "a command after in": "foreach ($i in zq) { 1 }",
+    "a script block assigned": "$v.Name; $f = { 1 }",
+    "a script block as a hashtable value":
+        "$v.Name; 1 | Select-Object @{n='a';e={ 1 }}",
+    "a script block handed to a method with no parenthesis": "(1,2).ForEach{ 1 }",
+    "a script block as an operand": "$v.Name; 'a' -replace 'a', { 1 }",
+    "a script block as an argument": "$v.Name; 1 | Sort-Object { 1 }",
+    "a file written beside a cmdlet":
+        "[IO.File]::WriteAllText($n, $t); Get-Date",
+    "a directory made beside a cmdlet":
+        "[IO.Directory]::CreateDirectory($d); Get-WinEvent -ListLog $l",
+    "a redirection": "$v.Name.Trim() > out.txt",
+    "an environment variable in a list assignment": "$env:PSModulePath, $b = $p, 1",
+    "an environment variable as a foreach variable":
+        "foreach ($env:PSModulePath in $p) { 1 }",
+    "an environment variable incremented": "$v.Name; $env:N++",
+    "an environment variable in an assigned parenthesis": "($env:PATH) = $p",
 }
+
+# `_ps_commands_listed` reads the command words twice, with the lexer and
+# without it, and both must pass. Each reading is held on its own here, so
+# neither can lean on the other.
+PS_LEXED_REFUSES = {
+    "a command the safe list does not hold": "$v.Name; h one",
+    "a path": "$v.Name; ./x",
+    "a call operator": "& $f",
+    "a member name handed to ForEach-Object": "$f | ForEach-Object Invoke",
+    "New-Object of a type": "New-Object Text.StringBuilder 8",
+    "New-Object of an array with a word after it": "New-Object byte[] 8 h",
+    "foreach with no parenthesis": "$f | foreach",
+    "a word after a keyword": "if ($a) h",
+    "the percent alias": "$f | %",
+    "a name where an operand stands": "$a -eq h",
+    "a command after an assignment": "$a = h one",
+    "a command glued to an assignment": "$a=h",
+    "a command after a second assignment": "$a, $b=h",
+    "a hashtable value that is a command": "$u = @{a=h}",
+    "a command in a parenthesis": "Write-Output (h one)",
+    "a command in a script block": "$f = { h one }",
+    "a command named with a digit": "7h one",
+}
+PS_SEGMENT_REFUSES = {
+    "a command the safe list does not hold": "$v.Name; h one",
+    "the percent alias after a pipe": "$f | % { 1 }",
+    "a path after a group": "Write-Output (1) .\\x",
+    "a command after a block": "if ($a) { 1 } h",
+    "a command in a parenthesis": "Write-Output (h one)",
+    "a dot-source": "$v.Name; . x",
+    "a command on the next line": "$v.Name\nh one",
+}
+
+
+def _masked(line):
+    masked = helper._ps_mask(line)[0]  # pylint: disable=protected-access
+    return masked, "@{" in masked
+
+
+@pytest.mark.parametrize("name", PS_LEXED_REFUSES)
+def test_the_lexer_reading_refuses_a_command_word_off_the_list(name):
+    masked, hashed = _masked(PS_LEXED_REFUSES[name])
+    assert not helper._ps_lexed_listed(masked, hashed, 0)  # pylint: disable=protected-access
+
+
+@pytest.mark.parametrize("name", PS_SEGMENT_REFUSES)
+def test_the_lexer_free_reading_refuses_a_command_word_off_the_list(name):
+    masked, hashed = _masked(PS_SEGMENT_REFUSES[name])
+    assert not helper._ps_segments_listed(masked, hashed)  # pylint: disable=protected-access
+
+
+@pytest.mark.parametrize("name", [
+    n for n in PS_ALLOW if n != "gh read-only beside an expression"])
+def test_both_readings_take_every_must_allow_powershell_line(name):
+    masked, hashed = _masked(PS_ALLOW[name])
+    assert helper._ps_lexed_listed(masked, hashed, 0)  # pylint: disable=protected-access
+    assert helper._ps_segments_listed(masked, hashed)  # pylint: disable=protected-access
+
+
+def test_the_lexer_free_reading_is_part_of_the_whitelist():
+    """A line only the lexer-free reading refuses: to the lexer `.\\x` is an
+    argument of Write-Output."""
+    line = "Write-Output (1) .\\x"
+    masked, hashed = _masked(line)
+    assert helper._ps_lexed_listed(masked, hashed, 0)  # pylint: disable=protected-access
+    assert not helper._ps_commands_listed(line)  # pylint: disable=protected-access
+
+
+def test_the_lexer_reading_is_part_of_the_whitelist():
+    """A line only the lexer reading refuses: its first word is a variable."""
+    line = "$a -eq h"
+    masked, hashed = _masked(line)
+    assert helper._ps_segments_listed(masked, hashed)  # pylint: disable=protected-access
+    assert not helper._ps_commands_listed(line)  # pylint: disable=protected-access
+
+
+@pytest.mark.parametrize("line", [
+    "$x = $env:TEMP", "Write-Output $env:PATH", "if ($env:CI) { 1 }",
+    "$a = $env:A + $env:B", "$u = @{a=$env:X; b=1}", '"$env:TEMP\\a".Trim()',
+    "foreach ($i in 1)\n{ if ($i) { 1 } elseif ($a) { 2 } else { 3 } }",
+    "1 | ForEach-Object { $_.ToString() } | Where-Object { $_ }",
+    "[IO.File]::WriteAllText($n, $t); $n.Trim()",
+])
+def test_an_environment_read_and_a_write_beside_no_cmdlet_pass(line):
+    assert helper._ps_commands_listed(line)  # pylint: disable=protected-access
+
+
+def test_the_lexer_reading_fails_closed_past_its_depth():
+    assert helper._ps_lexed_listed("Get-Date", False, 0)  # pylint: disable=protected-access
+    assert not helper._ps_lexed_listed("Get-Date", False, helper._PS_DEPTH)  # pylint: disable=protected-access
+    deep = "(" * 30 + "1" + ")" * 30
+    assert not helper._ps_commands_listed("$v = " + deep)  # pylint: disable=protected-access
 
 
 @pytest.mark.parametrize("name", PS_LINE_REFUSES)
@@ -355,6 +573,36 @@ def test_a_powershell_line_outside_the_whitelist_is_refused(name):
     n for n in PS_ALLOW if n != "gh read-only beside an expression"])  # the reader's own case
 def test_every_must_allow_powershell_line_is_inside_the_whitelist(name):
     assert helper._ps_line_runs_nothing(PS_ALLOW[name])  # pylint: disable=protected-access
+
+
+@pytest.mark.parametrize("text,expect", [
+    ("'a' + \"b\"", ("$_Q + $_Q", [])),
+    ("$t=@'\n<b>x; y</b>\n'@\n$t", ("$t=$_Q\n$t", [])),
+    ('"who: $($id.Name) $(Get-Date)"', ("$_Q", ["$id.Name", "Get-Date"])),
+    ("@{a='b';c=1}", ("@{a=$_Q;c=1}", [])),
+    ("Write-Output a'b'", None), ("'a'b", None), ("'a''b'", None), ("'a", None),
+    ("h`x", None), ("a#b", None), ("${v}", None), ("caf\u00e9", None), ("a\x0cb", None),
+    ("$t=@'x\n'@", None), ("$t=@'\nit's\n'@", None), ('"$(\'a\')"', None),
+    ('"$(a"', None),
+])
+def test_the_powershell_mask_takes_only_quotes_that_read_one_way(text, expect):
+    assert helper._ps_mask(text) == expect  # pylint: disable=protected-access
+
+
+@pytest.mark.parametrize("kind,member,ok", [
+    ("[Environment]", "GetEnvironmentVariable", True),
+    ("[System.Environment]", "NewLine", True),
+    ("[Environment]", "SetEnvironmentVariable", False),
+    ("[Environment]", "Exit", False), ("[Math]", "Min", True),
+    ("[IO.File]", "AppendAllText", True), ("[IO.File]", "Open", True),
+    ("[System.IO.File]", "Replace", False), ("[IO.Directory]", "Delete", False),
+    ("[Security.Principal.WindowsIdentity]", "GetCurrent", True),
+    ("[System.Xml.XmlReader]", "Create", True), ("[xml]", "new", False),
+    ("[Diagnostics.Process]", "Start", False), ("[powershell]", "Create", False),
+    ("[scriptblock]", "Create", False), ("[IO.File]", "", False),
+])
+def test_a_static_member_is_cleared_by_type_and_by_name(kind, member, ok):
+    assert helper._ps_static_listed(kind, member) is ok  # pylint: disable=protected-access
 
 
 @pytest.mark.parametrize("statement,expect", [
@@ -451,6 +699,25 @@ def test_gate_an_unreadable_dispatch_target_blocks_before_any_precondition(repo,
     assert CNT in err
     assert "dirty" not in err
     assert repo.in_flight() is None
+
+
+def test_gate_a_dispatch_given_two_environments_blocks_before_any_precondition(repo):
+    """The re-attack's line: the clean tree lets the dev deploy run, so
+    nothing but could-not-tell stands between the line and the second,
+    production, environment."""
+    code, err = gate(repo, "p=python; $p a; gh workflow run deploy.yml "
+                     "-f environment=development -f environment=production", "sh")
+    assert code == 2, err
+    assert CNT in err
+    assert repo.in_flight() is None
+
+
+@pytest.mark.parametrize("flavour", tree.FLAVOURS[1:])
+def test_gate_a_command_defined_by_a_powershell_expression_blocks(flavour, repo):
+    code, err = gate(repo, "$alias:h=('g'+'h'); h ('wor'+'kflow') run deploy.yml "
+                     "--ref main -f environment=production", flavour)
+    assert code == 2, err
+    assert CNT in err
 
 
 @pytest.mark.parametrize("flavour", tree.FLAVOURS[1:])
