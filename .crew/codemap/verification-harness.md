@@ -360,7 +360,7 @@ scripts/_test/crew-outcome-eval.py` after the plugin-eval runner suite).
   `plugin/crew/hooks/scripts/ci_receipt.py check` accepts only for the exact sha, tree and `verify.json` blob (workflow
   header `:3-6`; rule `ci-receipt`, `.crew/verify.json:741`). `runner-autostart.yml` restarts the runner host when an idle stop
   deleted `CREW_RUNNER`. `pylint.yml` also carries a `ruff` job. `plugin-evals.yml` makes billed model calls and runs only on
-  a PR touching the plugin and only with an `ANTHROPIC_API_KEY` secret; it pins the Claude Code CLI version, logs which
+  a manual `workflow_dispatch` (no automatic trigger) and only with an `ANTHROPIC_API_KEY` secret; it pins the Claude Code CLI version, logs which
   `claude` it resolved, and `scripts/run-plugin-evals.sh` exits 3 before any billed call when `claude plugin --help` lacks
   `eval`.
 

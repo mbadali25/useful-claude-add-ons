@@ -500,7 +500,7 @@
    "home": "crew-promote",
    "in": "core",
    "kind": "exec",
-   "line": 96,
+   "line": 97,
    "target": "hooks/scripts/notify.sh"
   },
   {
