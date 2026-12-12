@@ -8,6 +8,7 @@ import glob
 import hashlib
 import json
 import os
+import stat
 import subprocess
 
 import pytest
@@ -505,3 +506,68 @@ def test_diagnose_never_writes_even_with_tombstones(tmp_path):
     before = (_bytes(rf), _bytes(mf))
     doctor.diagnose(rf, mf)
     assert (_bytes(rf), _bytes(mf)) == before
+
+
+# --- review defects (CLDDEV-180) ---------------------------------------------------
+
+def test_a_protected_parent_left_empty_by_the_removal_is_not_a_failure(tmp_path, capsys):
+    cfg = {"schema": crew_state.SCHEMA_CURRENT, "autopilot": {"ciTimeoutMinutes": 60}}
+    repo_dir, rf, mf = _setup(tmp_path, cfg, None)
+    assert doctor.is_protected("autopilot")
+    assert _apply(repo_dir, mf, "--json") == 0
+    repo = {i["layer"]: i for i in json.loads(capsys.readouterr().out)["layers"]}["repo"]
+    assert repo["status"] == fix.WROTE and repo["removed"] == ["autopilot.ciTimeoutMinutes"]
+    assert json.loads(_bytes(rf).decode("utf-8")).get("autopilot") == {}
+
+
+def test_the_self_check_still_catches_a_removal_that_took_something_else(monkeypatch):
+    raw = json.dumps({"schema": crew_state.SCHEMA_CURRENT, "autopilot": {"ciTimeoutMinutes": 60},
+                      "keep": {"a": 1}}).encode()
+    real = fix._remove_key  # pylint: disable=protected-access
+
+    def greedy(cfg, parts):
+        real(cfg, parts)
+        cfg.pop("keep", None)
+
+    monkeypatch.setattr(fix, "_remove_key", greedy)
+    with pytest.raises(fix._Internal):  # pylint: disable=protected-access
+        fix._plan("repo", raw)  # pylint: disable=protected-access
+
+
+def test_a_failed_backup_write_leaves_no_partial_backup(tmp_path, monkeypatch, capsys):
+    repo_dir, rf, mf = _setup(tmp_path, _repo(), None)
+    before = _bytes(rf)
+
+    def boom(_fd):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(fix.os, "fsync", boom)
+    assert _apply(repo_dir, mf, "--json") == 3
+    capsys.readouterr()
+    assert _bytes(rf) == before
+    assert not glob.glob(rf + ".bak-*")
+
+
+def test_a_non_integer_schema_is_not_rewritten(tmp_path, capsys):
+    cfg = _repo()
+    cfg["schema"] = 9.0
+    repo_dir, rf, mf = _setup(tmp_path, cfg, None)
+    before = _bytes(rf)
+    assert _apply(repo_dir, mf, "--json") == 3
+    repo = {i["layer"]: i for i in json.loads(capsys.readouterr().out)["layers"]}["repo"]
+    assert repo["status"] == fix.SKIP_UNREADABLE and "schema" in repo["why"]
+    assert _bytes(rf) == before and not _backups(rf)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="read-only files block os.replace on Windows only")
+def test_atomic_write_leaves_no_temp_file_when_the_target_is_read_only(tmp_path):
+    target = tmp_path / "config.json"
+    target.write_bytes(b'{"a": 1}\n')
+    os.chmod(target, stat.S_IREAD)
+    try:
+        with pytest.raises(OSError):
+            crew_migrate.atomic_write(str(target), b'{"secret": "SENTINEL"}\n', stat.S_IREAD)
+        assert not glob.glob(str(target) + ".*" + crew_migrate.TMP_SUFFIX)
+        assert target.read_bytes() == b'{"a": 1}\n'
+    finally:
+        os.chmod(target, stat.S_IWRITE | stat.S_IREAD)

@@ -185,7 +185,9 @@ def _schema_findings(cfg):
     value = cfg["schema"]
     if isinstance(value, bool) or not isinstance(value, int):
         return [_finding("repo", "schema", "schema", REPORT_ONLY,
-                         f"schema is not an integer: run /crew:migrate (current is {current})")]
+                         f"schema is not an integer: could not tell if it is newer; "
+                         f"nothing will be rewritten (current is {current})",
+                         unreadableSchema=True)]
     if value < current:
         return [_finding("repo", "schema", "schema", REPORT_ONLY,
                          f"schema is below {current}: run /crew:migrate")]
@@ -331,6 +333,7 @@ def diagnose(repo_file, global_file, source=None, note="", problem=None):
     return {"crew": version, "layers": layers, "source": source or "own",
             "inherited": source == crew_common.SOURCE_MAIN, "sourceNote": note, "findings": findings, "counts": counts,
             "total": len(findings), "newerSchema": any(f.get("newer") for f in findings),
+            "schemaUnreadable": any(f.get("unreadableSchema") for f in findings),
             "changed": False, "exit": exit_code}
 
 

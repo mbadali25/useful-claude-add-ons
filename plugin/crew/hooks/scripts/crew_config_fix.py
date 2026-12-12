@@ -39,6 +39,10 @@ checkout's file seen from a linked worktree, a file that is a symlink, and one
 that cannot be read. Run twice, the second run finds nothing to remove and
 writes nothing and no backup (idempotent).
 
+Why removing a tombstoned key at its old default is safe: `crew_dropped.DROPPED` is
+append-only and no key in it is ever revived with a different default. If either
+stopped being true, a key removed here could once have been a live setting.
+
 A residual window remains between step 3 and the replace (microseconds, no
 cross-process lock): a write landing inside it is lost. The backup holds the
 bytes this tool read, so nothing is unrecoverable.
@@ -163,7 +167,10 @@ def _plan(layer, raw):
     for key in removed:
         _remove_key(new_cfg, tuple(key.split(".")))
     before = {parts: value for parts, value in doctor._leaves(cfg)}  # pylint: disable=protected-access
-    after = {parts: value for parts, value in doctor._leaves(new_cfg)}  # pylint: disable=protected-access
+    # A protected parent (`autopilot`...) whose tombstoned children all went stays as
+    # `{}`: that new empty leaf is expected, not a defect.
+    after = {parts: value for parts, value in doctor._leaves(new_cfg)  # pylint: disable=protected-access
+             if not (value == {} and parts not in before)}
     expect = {parts: value for parts, value in before.items() if ".".join(parts) not in removed}
     if after != expect:
         raise _Internal("the result is not the original minus the removed keys")
@@ -196,10 +203,15 @@ def _exclusive_copy(path, data, stamp):
                          0o600)
         except FileExistsError:
             continue
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(data)
-            handle.flush()
-            os.fsync(handle.fileno())
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(data)
+                handle.flush()
+                os.fsync(handle.fileno())
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.remove(name)  # a failed write leaves no partial restore point
+            raise
         return name
     raise OSError("no free backup name")
 
@@ -308,6 +320,9 @@ def run(repo_dir, global_file=None, apply=False, stamp=None):
                      "run it from the main checkout")
     elif report["layers"]["repo"] == "unreadable":
         repo_skip = (SKIP_UNREADABLE, "could not tell: the repo config cannot be read")
+    elif report["schemaUnreadable"]:
+        repo_skip = (SKIP_UNREADABLE, "could not tell: the repo config's schema is not an "
+                     "integer, so it may be newer than this crew: not rewritten")
     layers.append(fix_layer("repo", repo_file, apply, repo_skip, report["newerSchema"], stamp,
                             version))
     machine_skip = ((SKIP_UNREADABLE, "could not tell: the machine config cannot be read")

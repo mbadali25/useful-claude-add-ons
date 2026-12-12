@@ -21,7 +21,7 @@ Arguments: $ARGUMENTS
   To list obsolete, unregistered and out-of-range keys in both files (names only, no
   values, nothing written): `crew_config_doctor.py --repo <repo>`. Add `--apply` to remove
   only the removed (tombstoned) keys that still hold their old default, after a
-  `<file>.bak-<UTC>` backup of each file; every other key is reported and kept.
+  `<file>.bak-<UTC>` backup of each file; every other key is reported and kept. Kept values are preserved but the file is re-serialised (`1e5` becomes `100000.0`, `1.10` becomes `1.1`, `\u00e9` becomes UTF-8, inline arrays are expanded, the indent is normalised, a trailing newline is added). The backup is owner-only on POSIX only (on Windows its mode reads back 0o666, like the config itself). A write by another session landing between the final re-read and the replace, mostly on the shared machine file, is lost: there is no lock, and the backup holds what was read.
 - `--rebuild --repo|--global [--no-profile]` — regenerate a lost or corrupt
   config from the template plus the owner's saved profile
   (`~/.claude/crew/profile.json`; the vault copy when `memory.vaultPath` is
