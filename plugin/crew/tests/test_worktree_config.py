@@ -596,6 +596,10 @@ ALLOWED = {
     # R-04: `explain` reads the repo layer's raw worktrees.root only to report that
     # crew_paths ignores it; no location is ever resolved from that read.
     "crew_paths.py": (1, "_repo_layer_root: report-only read of the ignored repo worktrees.root"),
+    # CLDDEV-180: the config doctor's LABELS table, the display name of the repo layer
+    # in its report; a message label like role_write_guard's, never opened. Its reads
+    # go through crew_common.repo_config_dir.
+    "crew_config_doctor.py": (1, "LABELS: the repo layer's display name in the report, never opened"),
 }
 
 

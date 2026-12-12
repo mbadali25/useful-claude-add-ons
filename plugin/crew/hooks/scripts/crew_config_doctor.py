@@ -35,9 +35,8 @@ and an `action` for a later write step: `would-remove` ONLY for a key in
 `crew_dropped.DROPPED` holding its dropped default (a tombstoned key),
 `needs-owner` (obsolete holding another value), and `report-only` for
 everything else, unregistered keys included, and for EVERY key under a humanOnly,
-trust-root or protected root (`crew_protected.PROTECTED`, `LEAVES`,
-`crew_humanonly.PATHS`, `crew_state.UNATTENDED_CLOUD_MACHINE_ONLY`), which no
-tool rewrites on its own.
+trust-root or protected root (`TRUST_ROOTS` below, `crew_humanonly.PATHS`,
+`crew_state.UNATTENDED_CLOUD_MACHINE_ONLY`), which no tool rewrites on its own.
 
 A config VALUE is never printed, in text or JSON: values may be secrets or
 private paths. Key names and kinds only.
@@ -60,7 +59,6 @@ import crew_config
 import crew_dropped
 import crew_humanonly
 import crew_keys
-import crew_protected
 import crew_state
 
 EXIT_CLEAN, EXIT_FINDINGS, EXIT_COULD_NOT_TELL = 0, 1, 3
@@ -75,13 +73,23 @@ LABELS = {"repo": ".crew/config.json", "machine": "~/.claude/crew/config.json"}
 RUNTIME_ROOTS = ("platform",)
 
 
+# The protected roots (plan 4.3). Not imported from the protected-policy
+# comparator: nothing in the plugin may reach it until R-32b wires it
+# (its own suite guards that), so this list is the doctor's own and fails
+# closed. tests/test_config_doctor.py checks it still covers that module's
+# roots, so a new protected key cannot be left out silently.
+TRUST_ROOTS = ("guards", "approvals", "humanOnly", "environments", "production", "tiers",
+               "cloud", "unattendedCloud", "worktrees.root", "autopilot.sleep", "scope", "mode",
+               "decider", "serious", "accounts", "applications", "admin")
+
+
 def protected_roots():
-    """Every dotted root a tool must only report on: derived from the modules
-    that define them, so a new protected key needs no edit here."""
-    roots = set(crew_protected.PROTECTED) | set(crew_protected.LEAVES)
-    roots |= set(crew_protected.RECEIPT_BOUND) | set(crew_humanonly.PATHS)
+    """Every dotted root a tool must only report on: the trust roots here plus
+    the humanOnly and unattended-cloud tables, so a new key there needs no edit."""
+    roots = set(TRUST_ROOTS) | set(crew_humanonly.PATHS)
     roots |= set(crew_state.UNATTENDED_CLOUD_MACHINE_ONLY)
-    roots |= {"scope.allowCliApproval", "guards.git.allow"}
+    roots |= {"humanOnly.approve", "humanOnly.promoteMarker", "scope.allowCliApproval",
+              "guards.git.allow", "environments.prodUnattended"}
     return tuple(sorted(roots))
 
 
