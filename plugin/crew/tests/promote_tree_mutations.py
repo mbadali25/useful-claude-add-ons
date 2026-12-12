@@ -166,7 +166,7 @@ PROMOTE_TREE_MUTATIONS = (
      _T + "test_an_unreadable_committed_map_is_could_not_tell_while_the_map_is_dirty[ps1]"),
     # A line that cannot send a dispatch is not read; these hold both directions.
     ("_promote_dispatch.py reads every line for a dispatch again", DISPATCH,
-     "    if not _could_send_a_dispatch(command, shell):\n",
+     "    if not _could_send_a_dispatch(command, shell, plain):\n",
      "    if False:\n",
      _D + _RUNS + "[sh-x=$(date); echo $x-$x = Get-Date; Write-Output $x]"),
     ("_promote_dispatch.py never finds a line that could send", DISPATCH,
@@ -182,7 +182,7 @@ PROMOTE_TREE_MUTATIONS = (
      "    if False:\n",
      _D + _BLOCKS + "[sh-$G -v deploy.yml-& $cmd -v $args deploy.yml]"),
     ("_promote_dispatch.py allows a code-string flag on a variable program", DISPATCH,
-     "    if any(code.fullmatch(arg) for arg in args):\n",
+     "    if code_flags and any(code.fullmatch(arg) for arg in args):\n",
      "    if False:\n",
      _D + _BLOCKS + "[sh-$SHELL -c 'gh $SUB run x'-& $ps -Command 'gh $sub run x']"),
     ("_promote_dispatch.py ignores what the rest of the line says", DISPATCH,
@@ -253,7 +253,7 @@ PROMOTE_TREE_MUTATIONS = (
      '            records = []\n',
      _D + "test_the_rest_spelling_of_a_prod_deploy_is_gated[sh]"),
     ("_promote_dispatch.py does not read a command again without its declared deploys",
-     DISPATCH, "        return _decide(rest, shell, maps)\n", "        return []\n",
+     DISPATCH, "        return _decide(rest, shell, maps, plain=True)\n", "        return []\n",
      _D + "test_a_contained_deploy_does_not_hide_a_second_dispatch[sh-declared-dispatch]"),
     ('_promote_gate.py reads a dispatch only when containment matched nothing', GATE,
      '        names = list(names)\n        for record in records:\n',
@@ -632,3 +632,8 @@ PROMOTE_TREE_MUTATIONS = (
 from promote_gate_mutations import PROMOTE_GATE_MUTATIONS  # noqa: E402  pylint: disable=wrong-import-position
 
 PROMOTE_TREE_MUTATIONS = PROMOTE_TREE_MUTATIONS + PROMOTE_GATE_MUTATIONS
+
+# The "could not tell" false-positive fix's mutations, appended the same way.
+from promote_false_block_mutations import PROMOTE_FALSE_BLOCK_MUTATIONS  # noqa: E402  pylint: disable=wrong-import-position
+
+PROMOTE_TREE_MUTATIONS = PROMOTE_TREE_MUTATIONS + PROMOTE_FALSE_BLOCK_MUTATIONS
