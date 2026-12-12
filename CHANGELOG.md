@@ -168,6 +168,16 @@ read entries under any `## [` heading.
 - crew 1.3.236: re-bump only - interim number on the cloud-guard read-only branch (PR #844, pushed, never on main) before the backtick fix changed plugin/crew after the number was set; the change is recorded under crew 1.3.238
 - crew 1.3.237: re-bump only - interim number on the cloud-guard read-only branch (PR #844, pushed, never on main) before merging main (crew 1.3.233) changed plugin/crew after the number was set; the change is recorded under crew 1.3.238
 
+### Added — crew 1.3.240: config doctor and fix (CLDDEV-180), tracker retitle (CLDDEV-174), codemap anchor note (CLDDEV-140), landed as one batch
+
+- **Summary.** `crew` 1.3.240 adds a config doctor that reports obsolete and unknown config keys and, with `--apply`, removes removed keys that still hold their old default; adds `crew_tracker.py retitle`; and lets a codemap `anchor:` line carry a trailing note.
+- **Config doctor, slice 1 (#842, CLDDEV-180, epic CLDDEV-14).** New `crew_config_doctor.py` is a read-only report over the machine and repo config: obsolete keys, unregistered keys, pending keys, wrong-layer keys, out-of-range values and schema drift, with protected roots always report-only. Output never contains a config value. Exit 0 none, 1 findings, 3 could not tell.
+- **Config fix, slice 2 (#845, CLDDEV-180, epic CLDDEV-14).** New `crew_config_fix.py`, reached through `crew_config_doctor.py --apply`, removes a key only when it is tombstoned in `crew_dropped.DROPPED` and still holds its old default. A byte-exact backup and a value-free report are written first, the write is atomic, the machine file is re-read before the replace, and a newer-schema repo, an inherited worktree config, a symlink or an unreadable file is skipped. Nothing else is touched: unregistered keys, non-default values and protected roots are left alone.
+- **Tracker retitle (#841, CLDDEV-174, no epic).** `crew_tracker.py retitle --ticket <KEY> --title <t>` rewrites a card's title in the INDEX, Board.md and the ticket note, INDEX first; a rerun finishes a partial write. The ticket note is no longer strictly write-once.
+- **Codemap anchor note (#840, CLDDEV-140, no epic).** `_ANCHOR_RE` in `crew_freshness.py` and its copy in `crew_context.py` accept a note after the sha, so `anchor: repo@c08cfe6 (origin/main tip)` no longer reads as unanchored.
+- **Docs.** README, `commands/config.md`, `commands/migrate.md`, `commands/obsidian-sync.md`, the configuration guide and reference, the crew guide and troubleshooting sources with rebuilt outputs, the codemap and its INDEX.
+- **Version.** 1.3.240: main holds 1.3.239 and the highest open PR head holds 1.3.235 (#834). The four lane PRs were unbumped drafts at 1.3.228 and land together under this one number.
+
 ### Fixed — crew 1.3.239: scope guard stops refusing harmless commands that only look like they touch the trust store (PR #848, no ticket yet)
 
 - **Summary.** `crew` 1.3.239 narrows `scope_guard.py` so commands that merely mention the trust-store paths, a wildcard script name or a run-time import are no longer refused, while the attack shapes stay refused. A read-only scan of 11 days of transcripts found 272 refusals of Bash and PowerShell calls by sub-agents; 33 or more real false positives from them now pass.
