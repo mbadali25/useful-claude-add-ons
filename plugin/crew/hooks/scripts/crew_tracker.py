@@ -1211,10 +1211,20 @@ def add_card(board, ticket, title, key):
     return _place(board, key, [f"- [ ] [[{ticket}]] {title}{_ending(board['lines'])}"]), None
 
 
-def retitle_card(board, ticket, title):
-    """`(new_text, None)` or `(None, problem)`: the text after the card's first id
-    on its first line becomes `title`. Continuation lines and every other byte
-    are kept. Unchanged text comes back as the same text."""
+def _leading_title(text, titles):
+    """The longest of `titles` that `text` starts with, ending at a word break
+    (the end of the text or whitespace), or None."""
+    held = [t for t in titles if t and text.startswith(t) and (len(text) == len(t) or text[len(t)].isspace())]
+    return max(held, key=len) if held else None
+
+
+def retitle_card(board, ticket, title, olds):
+    """`(new_text, None)` or `(None, problem)`. Only the leading title of the
+    card's first line changes: the text after the first id must start with one
+    of `olds` (the titles INDEX and the note held before the call), or with
+    `title` already (unchanged). Whatever follows the title -- a dependency, a
+    tag, a due date -- is kept byte for byte. Text that starts with none of
+    them is refused: it is a person's, and nothing here may drop it."""
     card, problem = find_card(board, ticket)
     if problem:
         return None, problem
@@ -1222,7 +1232,15 @@ def retitle_card(board, ticket, title):
     line = lines[card["start"]]
     body = _bare(line)
     found = _FIRST_ID.search(body)
-    lines[card["start"]] = body[:found.end()] + " " + title + line[len(body):]
+    rest = body[found.end():]
+    text = rest.lstrip()
+    lead = rest[:len(rest) - len(text)]
+    held = _leading_title(text, [title, *olds])
+    if held is None:
+        return None, (f"{ticket}'s card text differs from its INDEX title, so it was not changed "
+                      f"(nothing was written); edit the card by hand to start with the title INDEX holds")
+    text = title + text[len(held):]
+    lines[card["start"]] = body[:found.end()] + lead + text + line[len(body):]
     return "".join(lines), None
 
 
@@ -1610,7 +1628,8 @@ def _create_note_once(paths, text):
 # Unknown is never "ours", and nothing on a shared board can make it so: ids
 # start over in every repo and titles repeat ("Fix tests"), so a card's text
 # matching this repo's INDEX row is not evidence (review round 3). The human
-# puts `repo-id:` in the note; an existing note is never rewritten.
+# puts `repo-id:` in the note; `create` never rewrites an existing note, and
+# `retitle` rewrites only its `title:` line and `# <ID>` heading.
 # `\r` is trailing space here: `$` under re.M stops before `\n` only, so a
 # CRLF note would otherwise carry the `\r` into the id and read as foreign.
 # A quote is stripped only as a matched pair around the whole value (T-0071
@@ -1944,6 +1963,17 @@ def retitle_note(text, ticket, title):
     return "".join(parts), None
 
 
+def note_heading_title(text, ticket):
+    """The title in the note's `# <ID> <title>` heading, or None."""
+    for line in _board_lines(text):
+        bare = _bare(line)
+        if bare.startswith(f"# {ticket} "):
+            return bare[len(f"# {ticket} "):]
+        if bare == f"# {ticket}":
+            return ""
+    return None
+
+
 def _note_retitle_write(paths, ticket, title):
     """Atomic update of the live note's title and heading."""
     shown = paths["noteShown"]
@@ -1967,45 +1997,48 @@ def _note_retitle_write(paths, ticket, title):
 
 
 def _retitle_preflight(root, settings, ticket, title):
-    """`(paths, None)` or `(None, problem)`: every refusal that can be told
+    """`(paths, olds, None)` or `(None, None, problem)`; `olds` are the titles
+    INDEX and the note hold now: every refusal that can be told
     before the first byte is written, the note's shape included, so a refusal
     leaves INDEX, the board and the note as they were."""
     columns = settings["columns"]
     here = repo_id(root)
     paths, problem = _vault_paths(root, settings, _note_names(settings, ticket))
     if problem:
-        return None, problem
+        return None, None, problem
     where, why = _note_where(paths)
     if where == crew_common.COMPLETE:
-        return None, _archived(ticket)
+        return None, None, _archived(ticket)
     if where == crew_common.COULD_NOT_TELL:
-        return None, f"could not tell where {ticket}'s note lives: {why}"
+        return None, None, f"could not tell where {ticket}'s note lives: {why}"
     if where == crew_common.ABSENT:
-        return None, f"no note for {ticket} at {paths['noteShown']}"
-    if _files_read(root, ticket)["state"] != READ:
-        return None, f"no {INDEX_REL} row for {ticket} in this repo"
+        return None, None, f"no note for {ticket} at {paths['noteShown']}"
+    row = _files_read(root, ticket)
+    if row["state"] != READ:
+        return None, None, f"no {INDEX_REL} row for {ticket} in this repo"
     if here is None:
-        return None, _no_identity(root)
+        return None, None, _no_identity(root)
     board, problem = _load_board(paths, columns)
     if problem:
-        return None, problem
-    _, problem = retitle_card(board, ticket, title)
-    if problem:
-        return None, problem
+        return None, None, problem
     owner, detail, _ = _card_owner(paths, here)
     if owner == FOREIGN:
-        return None, _foreign(paths, ticket, detail, here)
+        return None, None, _foreign(paths, ticket, detail, here)
     if owner == UNKNOWN:
-        return None, _unclaimed(paths, ticket, detail, here)
+        return None, None, _unclaimed(paths, ticket, detail, here)
     try:
         raw = _read_bytes(paths["note"])
     except OSError as exc:
-        return None, f"{paths['noteShown']}: {exc.strerror or exc}"
+        return None, None, f"{paths['noteShown']}: {exc.strerror or exc}"
     text, problem = _decode(raw, paths["noteShown"])
     if not problem:
         _, problem = retitle_note(text, ticket, title)
         problem = f"{paths['noteShown']}: {problem}" if problem else None
-    return (None, problem) if problem else (paths, None)
+    if problem:
+        return None, None, problem
+    olds = [t for t in (row.get("title"), note_heading_title(text, ticket)) if t]
+    _, problem = retitle_card(board, ticket, title, olds)
+    return (None, None, problem) if problem else (paths, olds, None)
 
 
 def _obsidian_retitle(root, settings, ticket, title):
@@ -2013,7 +2046,7 @@ def _obsidian_retitle(root, settings, ticket, title):
     order), each atomic on its own. A write that fails stops the call; INDEX
     and the board are never rolled back, and rerunning `retitle` with the same
     title completes the files still holding the old one."""
-    paths, problem = _retitle_preflight(root, settings, ticket, title)
+    paths, olds, problem = _retitle_preflight(root, settings, ticket, title)
     if problem:
         return [_result("obsidian", FAILED, problem)]
     columns = settings["columns"]
@@ -2022,7 +2055,7 @@ def _obsidian_retitle(root, settings, ticket, title):
         return [files]
 
     def edit(current):
-        new, problem = retitle_card(current, ticket, title)
+        new, problem = retitle_card(current, ticket, title, olds)
         if problem:
             return None, _result("obsidian", FAILED, problem)
         if new == "".join(current["lines"]):
