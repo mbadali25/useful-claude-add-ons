@@ -289,7 +289,7 @@ pwsh), `tests/test_cloud_guard_environments.py` and `tests/test_crew_tfplan.py`
 (workflow dispatches), and the `cloud-guard.sh` section of
 `hooks/scripts/_test/run-tests.sh`.
 
-**Two read-only shapes it no longer refuses (crew 1.3.237).** `command -v
+**Two read-only shapes it no longer refuses (crew 1.3.238).** `command -v
 php` (or `-V`) only looks a name up, yet it was read as `php` running its
 standard input, and any such PHP is could-not-tell. A perl program made only of
 `s///` substitutions was refused when its replacement text held a word such as

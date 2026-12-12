@@ -165,15 +165,16 @@ read entries under any `## [` heading.
 - crew 1.3.160: re-bump only - interim number on the stop-budget reader branch (PR #788, pushed, never on main); main reached 1.3.161 and open PR #774 holds 1.3.157, so the branch re-bumped to 1.3.162; the change is recorded under crew 1.3.167
 - crew 1.3.159: re-bump only - interim number on the stop-budget reader branch (PR #788, pushed, never on main); the accepted-value test changed plugin/crew after the number was set, so the branch moved to 1.3.160; the change is recorded under crew 1.3.160
 - crew 1.3.36: re-bump only - interim number on the promote-gate branch before main reached 1.3.40; the change is recorded under crew 1.3.41
-- crew 1.3.236: re-bump only - interim number on the cloud-guard read-only branch (PR #844, pushed, never on main) before the backtick fix changed plugin/crew after the number was set; the change is recorded under crew 1.3.237
+- crew 1.3.236: re-bump only - interim number on the cloud-guard read-only branch (PR #844, pushed, never on main) before the backtick fix changed plugin/crew after the number was set; the change is recorded under crew 1.3.238
+- crew 1.3.237: re-bump only - interim number on the cloud-guard read-only branch (PR #844, pushed, never on main) before merging main (crew 1.3.233) changed plugin/crew after the number was set; the change is recorded under crew 1.3.238
 
-### Fixed — crew 1.3.237: cloud guard no longer reads `command -v php` or a text substitution as terraform
+### Fixed — crew 1.3.238: cloud guard no longer reads `command -v php` or a text substitution as terraform
 
-- **Summary.** `crew` 1.3.237 stops the cloud guard refusing two kinds of read-only command line as terraform: a `command -v` lookup, and a perl `s///` text edit.
+- **Summary.** `crew` 1.3.238 stops the cloud guard refusing two kinds of read-only command line as terraform: a `command -v` lookup, and a perl `s///` text edit.
 - **What.** `crew_guards.py`: `command -v|-V NAME` is treated as running nothing, and a perl program of `s///` substitutions alone (no `@`, no backtick, `$` only as `$1`-`$9` or an anchor) is not read as reaching a process. Both only when the line names no terraform, tofu or terragrunt; the lookup also needs no `$`, backquote or process substitution on the line.
 - **Not changed.** `php -r` code that does more than print, and `sed` scripts built from a shell variable, can still be refused. `cp "$(command -v terraform)" ./tf; ./tf destroy` ran unjudged before this change and still does, and so does `command -v php > p; read P < p; $P -r 'system(q(ls));'` (verified: allowed on unchanged origin/main 58872fd1c too).
 - **Tests.** Must-allow and must-refuse cases in `test_cloud_guard.py`, including `apply` and `destroy` for terraform, tofu and terragrunt after each newly passed shape.
-- **Version.** 1.3.237: main holds 1.3.233 and the open PRs hold up to 1.3.235 (#834), so this is the next number nobody uses. It supersedes 1.3.236, an interim number on this branch (PR #844, pushed, never on main) that was re-bumped because the backtick fix changed plugin/crew after 1.3.236 was set.
+- **Version.** 1.3.238: main holds 1.3.233 and the open PRs hold up to 1.3.235 (#834), so this is the next number nobody uses. It supersedes 1.3.236 and 1.3.237, interim numbers on this branch (PR #844, pushed, never on main): 1.3.236 was re-bumped because the backtick fix changed plugin/crew after it was set, and 1.3.237 because merging main (crew 1.3.233) changed plugin/crew after it was set.
 
 ### Added — crew 1.3.233: promote-gate can take the repository's own merge gate as review evidence (opt-in, development only by default)
 

@@ -239,7 +239,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 1.3.237**: Cloud guard no longer reads `command -v php` or a text substitution as terraform. `crew` 1.3.237 stops the cloud guard refusing two kinds of read-only command line as terraform: a `command -v` lookup, and a perl `s///` text edit.
+- **crew 1.3.238**: Cloud guard no longer reads `command -v php` or a text substitution as terraform. `crew` 1.3.238 stops the cloud guard refusing two kinds of read-only command line as terraform: a `command -v` lookup, and a perl `s///` text edit.
 - **crew 1.3.233**: Promote-gate can take the repository's own merge gate as review evidence (opt-in, development only by default). `crew` 1.3.233 lets an environment in `.crew/verify.json` name the repository's own merge gate (for example a Codex verdict gate) as the review evidence for a deploy, when no crew review ledger covers the sha.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
