@@ -118,6 +118,13 @@ BASH_ALLOW = {
     "a literal dispatch of an undeclared workflow, then an echo of $?":
         "gh workflow run site-lambda.yaml --ref main -f site=a -f environment=dev-mig; "
         'echo "exit=$?"; gh auth status 2>&1 | grep -B1 "Active account: true"',
+    "a program path assigned on its own line":
+        "P=bin/php\n$P -v | head -1\n$P -r 'echo 1;'",
+    "two names, each bound once":
+        'A=python; B=python3; $A -V; "$B" -c "print(1)"',
+    "a cd to a variable directory beside an undeclared dispatch":
+        'cd "$DIR"; gh workflow run other.yml -f x=1; echo "rc=$?"',
+    "an apostrophe in a comment, no dispatch": "echo start # don't wait\nls",
     "an undeclared dispatch, an echo and a pipe into a filter":
         'gh workflow run other.yml -f x=1 && echo "ok $?" | tail -1',
 }
@@ -183,7 +190,81 @@ def test_an_unreadable_bash_dispatch_target_stays_could_not_tell(name):
     assert _verdict(BASH_BLOCK[name], "bash").startswith("block:")
 
 
+# A command word that is a variable is credited only per variable, and only
+# when the line provably binds it once, at the top level, to a literal program.
+# Every line below ran gh in real bash with a stub `gh`; `workflow` and
+# `dispatches` are off the line, so only the binding rules stand in the way.
+BOUND_BLOCK = {
+    "a prefix assignment rebinds": "p=python; A=1 p=gh; $p $a $b",
+    "a || branch rebinds": "p=python; false || p=gh; $p $a $b",
+    "an if branch rebinds": "p=python; if true; then p=gh; fi; $p $a $b",
+    "a comment hides nothing: the next line uses the rebound name":
+        "p=python; p=gh # c\n$p $a $b",
+    "an append rebinds": "p=g; p+=h; $p $a $b",
+    "a brace group rebinds": "p=python; { p=gh; }; $p $a $b",
+    "a substitution binds": "p=$(echo gh); $p $a $b",
+    "an array element rebinds": "p=python; p[0]=gh; $p $a $b",
+    "export rebinds": "p=python; export A=1 p=gh; $p $a $b",
+    "declare of a computed name rebinds": 'p=python; declare "$r=gh"; $p $a $b',
+    "a nameref rebinds": "p=python; declare -n q=p; q=gh; $p $a $b",
+    "a sourced file rebinds": "p=python; . ./s; $p $a $b",
+    "a while condition rebinds": "p=python; while p=gh; do break; done; $p $a $b",
+    "a binding read from a comment": ": # ;p=python\n$p $a $b",
+    "a binding read from a quoted string": "echo ';p=python;'; $p $a $b",
+    "a loop body rebinds the loop variable":
+        "for p in python python3; do p=gh; $p $a; done",
+    "a binding that comes after the use": "$p $a $b; p=python",
+    "a binding backgrounded": "p=python & $p $a $b",
+    "a binding on a pipe": "p=python | cat; $p $a $b",
+    "a here-document line": "p=python; cat <<EOF\np=gh\nEOF\n$p $a $b",
+    # one bound variable does not clear a different, unbound command word
+    "another variable after a prefix assignment": "p=python; $p -V; X=1 $q $a $b",
+    "another variable after if": "p=python; $p -V; if $q $a $b; then :; fi",
+    "another variable after !": "p=python; $p -V; ! $q $a $b",
+    "another variable after while": "p=python; $p -V; while $q $a $b; do break; done",
+    "another variable after time": "p=python; $p -V; time $q $a $b",
+    "another variable after env": "p=python; $p -V; env $q $a $b",
+    "another variable after nohup": "p=python; $p -V; nohup $q $a $b",
+    "another variable after sudo": "p=python; $p -V; sudo $q $a $b",
+    "another variable after timeout": "p=python; $p -V; timeout 5 $q $a $b",
+    "another variable in a brace group": "p=python; $p -V; { $q $a $b; }",
+    "another variable after a wrapper not on any list": "p=python; $p -V; nice $q $a $b",
+    "the same name used as a different word": "p=python; $p -V; $p$q $a $b",
+}
+
+
+@pytest.mark.parametrize("name", BOUND_BLOCK)
+def test_a_binding_the_line_cannot_prove_stays_could_not_tell(name):
+    assert _verdict(BOUND_BLOCK[name], "bash").startswith("block:")
+
+
+# A `#` comment may hold an apostrophe: it must not open a quote that swallows
+# the next lines into one inert statement. A line with a comment is not tidied.
+COMMENT_BLOCK = {
+    "an apostrophe in a comment before a dispatch of a declared workflow":
+        'echo "start" # don\'t wait\n'
+        'gh workflow run deploy.yml --ref main -f environment=production\n'
+        'echo "done" # that\'s it',
+    "an apostrophe in a comment after a cd":
+        'cd repo # don\'t forget\n'
+        'gh workflow run deploy.yml --ref main -f environment=production\n'
+        "ls # that's all",
+    "an apostrophe in a comment before a variable workflow":
+        'echo "start" # don\'t wait\n'
+        'gh workflow run $W -f environment=production\n'
+        'echo "done" # that\'s it',
+}
+
+
+@pytest.mark.parametrize("name", COMMENT_BLOCK)
+def test_a_comment_apostrophe_never_hides_a_dispatch_from_the_gate(name):
+    assert _verdict(COMMENT_BLOCK[name], "bash").startswith("block:")
+
+
 PS_BLOCK = {
+    "a variable list assigned from a shell": "$a, $b = bash -c $c",
+    "a variable list assigned from a program": "$a, $b = & $c",
+    "a variable assigned from a shell": "$a = bash -c $c",
     "a call on a variable program": "& $cmd $args",
     "a call operator inside an assignment": "$x = & $g $a",
     "a call operator in a parenthesis": "[void](& $g $a)",

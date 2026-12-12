@@ -478,6 +478,9 @@ _PS_RUNS_SOMETHING = re.compile(
     r"scriptblock|\.invoke|\.start\b|::start|diagnostics|\.run\(|\.exec\(|"
     r"shellexecute|wscript|shell\.application|activator|reflection|marshal",
     re.IGNORECASE)
+# `$a, $b = <bare word> ...`: a variable list assigned from a command.
+_PS_LIST_FROM_COMMAND = re.compile(
+    r"^\$\w+\s*(?:,\s*\$\w+\s*)+=\s*[^\s$(\[@'\"{\d]")
 _GH_TOKEN = re.compile(r"(?<![\w.-])gh(?:\.exe|\.cmd)?(?![\w-])", re.IGNORECASE)
 
 
@@ -542,23 +545,50 @@ def _ps_expression_word(word, top):
     if text.startswith("[") and not _PS_TYPES_RUN_NOTHING.match(text):
         return False
     texts = _ps_statements(top, text) or []
+    if any(_PS_LIST_FROM_COMMAND.match(one) for one in texts):
+        return False  # `$a, $b = bash -c $c` runs bash
     return bool(texts) and not any(_GH_TOKEN.search(re.sub(r"[\"'`^]", "", one))
                    or _PS_RUNS_SOMETHING.search(one) for one in texts)
 
 
 # A bash command word that is one variable (`"$p" -c '...'`, `$P -r '...'`)
-# cannot be gh when the line itself binds the variable to programs that are
-# not gh: `for p in python python3; do ...`, or an unguarded `P=bin/php`
-# before it. Each bound value must end in a literal program name that is not
-# gh, a shell, a wrapper or an opaque runner; the variable may only head the
-# value as a directory (`$LOCALAPPDATA/Programs/Python/python.exe`). A line
-# that reassigns by `read`, `eval`, `source`, `declare` and the like, or
-# guards the assignment by anything but `cd <dir> &&`, is left to the reader.
-_BASH_COMMAND_VARIABLE = re.compile(
-    r"""(?:^|[;&|(\n]|\b(?:do|then|else|elif)\b)[ \t]*["']?\$(?:\{(\w+)\}|(\w+))["']?(?=[ \t;&|)]|$)""")
-_BASH_REBINDS = re.compile(
-    r"(?:^|[;&|\n]|\bdo\b|\bthen\b|\belse\b)[ \t]*(?:read|eval|source|\.|"
-    r"mapfile|readarray|getopts|unset|printf[ \t]+-v|exec)\b(?=[ \t]|$)")
+# cannot be gh when the line itself binds THAT variable, and only that one, to
+# programs that are not gh: `for p in python python3; do ...`, or a plain
+# `P=bin/php` statement before it. Each bound value must end in a literal
+# program name that is not gh, a shell, a wrapper or an opaque runner; the
+# variable may only head the value as a directory
+# (`$LOCALAPPDATA/Programs/Python/python.exe`).
+#
+# The credit is given only for what the line PROVES (`_command_variables_bound`
+# reads the line as statements, quotes and comments aside):
+#
+# - the line holds no comment, backslash, substitution, here-document, group,
+#   brace or `${x=...}`: what hides a rebinding, or a binding, from the reader;
+# - the name is assigned ONCE in the whole line: one `NAME=literal` statement
+#   on its own, at the top level (after `;`, a newline, the start, or a
+#   `cd <dir> &&`; never after `||`, `&&`, `|`, `&`, `if`, `then`, a loop
+#   body's other statements), or one `for NAME in <literals>` header;
+# - the binding comes before the first use;
+# - no `export`, `declare`, `read`, `eval`, `source`, `.`... statement, no
+#   prefix assignment and no compound keyword (`if`, `while`, `!`, `time`,
+#   `{`...) is on the line: any of them could rebind the name or make a
+#   different variable the command;
+# - a literal command that is not inert (`nice $q`, `env $q`, `sudo $q`) gets no
+#   bare variable argument: it may run it.
+#
+# The credit is per variable: every variable that heads a statement must be
+# bound this way, and the others stay with the reader.
+_VARIABLE_WORD = re.compile(r"""^"?\$(?:\{(\w+)\}|(\w+))"?$""")
+_ASSIGNMENT_WORD = re.compile(r"^([A-Za-z_]\w*)(\[[^\]]*\])?(\+?)=(.*)$", re.DOTALL)
+_COMPOUND_START = frozenset((
+    "if", "then", "else", "elif", "fi", "while", "until", "case", "esac",
+    "select", "!", "time", "coproc", "function", "{", "}", "(", ")", "break",
+    "continue", "return"))
+_REBINDING = frozenset((
+    "export", "declare", "typeset", "local", "readonly", "read", "mapfile",
+    "readarray", "getopts", "unset", "eval", "source", ".", "exec", "let",
+    "alias", "unalias", "trap", "hash", "enable", "builtin", "command",
+    "shopt"))
 _BASH_WORD = re.compile(r"""(?:[^\s'"]|'[^']*'|"[^"]*")+""")
 _NOT_A_BOUND_PROGRAM = frozenset((
     "gh", "eval", "find", "parallel", "watch", "ssh", "xargs", "command",
@@ -582,30 +612,137 @@ def _bound_program(value):
         and not crew_dispatch._gh_name(base)  # pylint: disable=protected-access
 
 
-def _bound_to_programs(top, name):
-    """True when the line certainly binds `name`, and only to programs
-    `_bound_program` accepts."""
-    if _BASH_REBINDS.search(top) or re.search(
-            r"\b(?:export|declare|local|typeset|readonly)[ \t]+(?:-\w+[ \t]+)*"
-            + re.escape(name) + r"\b", top):
-        return False
-    values = []
-    for match_ in re.finditer(
-            r"(?:^|[;\n])[ \t]*for[ \t]+" + re.escape(name)
-            + r"[ \t]+in[ \t]+([^;\n]*?)[ \t]*(?:;|\n)[ \t]*do\b", top):
-        values += _BASH_WORD.findall(match_.group(1))
-    for match_ in re.finditer(
-            r"(?:^|[;\n]|&&)[ \t]*(" + re.escape(name)
-            + r"=(\"[^\"]*\"|'[^']*'|[^\s;&|<>()]*))[ \t]*(?=[;\n]|$)", top):
-        # Unguarded: only `cd <dir> &&` may stand before it on the line, and
-        # no branch, loop, pipe or `||`.
-        before = re.sub(r"(?:^|[;&\n])[ \t]*cd[ \t]+(?:\"[^\"]*\"|\S+)[ \t]*&&",
-                        " ", top[:match_.start(1)])
-        if re.search(r"&&|\|\||\||\bif\b|\bcase\b|\bwhile\b|\buntil\b|"
-                     r"\bthen\b|\bdo\b|\belse\b|\bfor\b|[({]", before):
-            return False
-        values.append(match_.group(2))
-    return bool(values) and all(_bound_program(v) for v in values)
+def _has_comment(text):
+    """True when bash would read a `#` comment in `text`, or `text` holds a
+    quote form this reader does not follow (`$'...'`): a comment may hold an
+    apostrophe, and quotes read past it go wrong."""
+    quote, i = "", 0
+    while i < len(text):
+        char = text[i]
+        if quote == "'":
+            quote = "" if char == "'" else quote
+        elif char == "\\":
+            i += 1
+        elif quote == '"':
+            quote = "" if char == '"' else quote
+        elif char in "'\"":
+            if i and text[i - 1] == "$":
+                return True  # `$'...'` has escapes of its own
+            quote = char
+        elif char == "#" and (i == 0 or text[i - 1] in " \t\n;&|("):
+            return True
+        i += 1
+    return False
+
+
+def _bash_statements(text):
+    """`text` as `[(words, separator)]` split at `;`, newline, `&&`, `||`, `|`
+    and `&` outside quotes, or None when it holds a comment, a backslash, a
+    substitution, a here-document, a group, a brace or a `${x=...}` form
+    outside single quotes, or a quote left open."""
+    if _has_comment(text):
+        return None
+    out, quote, start, i = [], "", 0, 0
+    while i < len(text):
+        char = text[i]
+        if quote == "'":
+            quote = "" if char == "'" else quote
+        elif char in "\\`" or text.startswith(("$(", "<<"), i) \
+                or (char == "$" and re.match(r"\$\{[^}]*=", text[i:])):
+            return None
+        elif quote == '"':
+            quote = "" if char == '"' else quote
+        elif char in "'\"":
+            quote = char
+        elif char in "(){}" and not (
+                char == "{" and text[i - 1:i] == "$"
+                or char == "}" and "${" in text[start:i]):
+            return None
+        elif char in ";\n&|":
+            sep = text[i:i + 2] if text[i:i + 2] in ("&&", "||") else char
+            out.append((text[start:i], sep))
+            i += len(sep)
+            start = i
+            continue
+        i += 1
+    if quote:
+        return None
+    out.append((text[start:], ""))
+    return out
+
+
+def _rebinds_by_option(words):
+    """True for `printf -v NAME` and `wait -p NAME`: they assign a variable."""
+    option = {"printf": "-v", "wait": "-p"}.get(words[0])
+    return option in words
+
+
+def _bound_to_programs(top):
+    """The set of variables that head a statement of `top`, or None when the
+    line cannot be read as the comment above `_VARIABLE_WORD` says or one of
+    them is not bound that way, to programs `_bound_program` accepts."""
+    statements = _bash_statements(top)
+    if statements is None:
+        return None
+    used, bound, loop = set(), {}, ""
+    before_sep, before_words, earlier_sep = None, [], None
+    for text, sep in statements:
+        words = _BASH_WORD.findall(text)
+        if words and words[0] == "do":
+            if loop != "for":
+                return None
+            words = words[1:]
+        if not words or words == ["done"]:
+            earlier_sep, before_sep, before_words = before_sep, sep, []
+            continue
+        first = words[0]
+        # What may stand before a binding: the start of the line, `;` or a
+        # newline, or `cd <dir> &&` that itself follows one of those.
+        top_level = before_sep in (None, ";", "\n") or (
+            before_sep == "&&" and before_words[:1] == ["cd"]
+            and len(before_words) <= 3 and earlier_sep in (None, ";", "\n"))
+        if first in _COMPOUND_START or first in _REBINDING \
+                or _rebinds_by_option(words):
+            return None
+        settled = top_level and sep in ("", ";", "\n")
+        match_ = _ASSIGNMENT_WORD.match(first)
+        if first == "for":
+            if len(words) < 4 or words[2] != "in" or not top_level \
+                    or not re.fullmatch(r"\w+", words[1]) or sep not in (";", "\n"):
+                return None
+            name = words[1]
+            if name in bound:
+                return None
+            bound[name] = words[3:]
+            loop = "for"
+        elif match_:
+            name, element, append, value = match_.groups()
+            if len(words) > 1 or element or append or name in bound \
+                    or not settled:
+                return None
+            bound[name] = [value]
+        else:
+            held = _VARIABLE_WORD.match(first)
+            if held:
+                name = held.group(1) or held.group(2)
+                if name not in bound \
+                        or not all(_bound_program(v) for v in bound[name]):
+                    return None
+                used.add(name)
+            elif "$" in first:
+                return None
+            else:
+                program = re.sub(r"\.(exe|cmd|bat|ps1)$", "",
+                                 first.strip("\"'").rsplit("/", 1)[-1].lower())
+                if program not in _INERT and (
+                        any(_VARIABLE_WORD.match(w) for w in words[1:])
+                        or ("$" in text and (program in _NOT_A_PROGRAM
+                                             or program in _NOT_A_BOUND_PROGRAM))):
+                    return None  # `nice $q`, `env $q`: it may run the variable
+                if any(w.startswith("--compress-program") for w in words):
+                    return None
+        earlier_sep, before_sep, before_words = before_sep, sep, words
+    return used
 
 
 def _mask_single_quotes(text):
@@ -635,11 +772,9 @@ def _mask_single_quotes(text):
 
 
 def _command_variables_bound(top):
-    """True when every variable that heads a command on `top` is bound by
-    `_bound_to_programs`, and there is at least one."""
-    names = [a or b for a, b in _BASH_COMMAND_VARIABLE.findall(
-        _mask_single_quotes(top))]
-    return bool(names) and all(_bound_to_programs(top, n) for n in set(names))
+    """True when `top` reads as `_bound_to_programs` says and at least one
+    variable heads a statement: each of them is bound, once, to programs."""
+    return bool(_bound_to_programs(top))
 
 
 def _cannot_dispatch(argv, top, shell):
@@ -829,8 +964,9 @@ def _tidy(command):
     """`command` with inert statements as `true`, a pipe into an inert
     statement as `;`, and plain double-quoted strings single-quoted, or None
     when it holds a construct that could change what a statement runs."""
-    if _TIDY_REFUSES.search(_mask_single_quotes(command)):
-        return None
+    if _has_comment(command) or _TIDY_REFUSES.search(
+            _mask_single_quotes(command)):
+        return None  # a comment may hold an apostrophe that opens a 'quote'
     pieces = _tidy_split(command)
     if pieces is None:
         return None

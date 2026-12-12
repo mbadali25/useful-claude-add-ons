@@ -22,6 +22,8 @@ _PS_ALLOW = _F + "test_a_powershell_expression_statement_is_not_could_not_tell[{
 _BASH_ALLOW = _F + "test_a_bash_line_that_cannot_run_gh_is_not_could_not_tell[{}]"
 _BASH_BLOCK = _F + "test_an_unreadable_bash_dispatch_target_stays_could_not_tell[{}]"
 _PS_BLOCK = _F + "test_an_unreadable_powershell_dispatch_target_stays_could_not_tell[{}]"
+_BOUND_BLOCK = _F + "test_a_binding_the_line_cannot_prove_stays_could_not_tell[{}]"
+_COMMENT_BLOCK = _F + "test_a_comment_apostrophe_never_hides_a_dispatch_from_the_gate[{}]"
 _GATED = _F + "test_a_declared_dispatch_beside_harmless_words_is_still_a_deploy[{}]"
 
 PROMOTE_FALSE_BLOCK_MUTATIONS = (
@@ -64,7 +66,7 @@ PROMOTE_FALSE_BLOCK_MUTATIONS = (
      _PS_BLOCK.format("a scriptblock invoked from a variable")),
     ("_promote_dispatch.py takes any command variable for bound",
      DISPATCH,
-     '    return bool(names) and all(_bound_to_programs(top, n) for n in set(names))\n',
+     '    return bool(_bound_to_programs(top))\n',
      '    return True\n',
      _BASH_BLOCK.format("an unbound variable program")),
     ("_promote_dispatch.py takes gh, a wrapper or a shell for a bound program",
@@ -74,17 +76,60 @@ PROMOTE_FALSE_BLOCK_MUTATIONS = (
      _BASH_BLOCK.format("a loop that includes gh")),
     ("_promote_dispatch.py takes a guarded assignment for a certain binding",
      DISPATCH,
-     '        if re.search(r"&&|\\|\\||\\||\\bif\\b|\\bcase\\b|\\bwhile\\b|\\buntil\\b|"\n',
-     '        if False and re.search(r"&&|\\|\\||\\||\\bif\\b|\\bcase\\b|\\bwhile\\b|\\buntil\\b|"\n',
+     '                    or not settled:\n',
+     '                    or False:\n',
      _BASH_BLOCK.format("an assignment guarded by &&")),
     ("_promote_dispatch.py ignores a variable read from input",
      DISPATCH,
-     '    if _BASH_REBINDS.search(top) or re.search(\n',
-     '    if False or re.search(\n',
+     '        if first in _COMPOUND_START or first in _REBINDING \\\n',
+     '        if first in _COMPOUND_START \\\n',
      _BASH_BLOCK.format("a variable read from input")),
     ("_promote_dispatch.py tidies a pipe into a command it does not read",
      DISPATCH,
      '                return None  # a pipe into a command crew does not read\n',
      '                pass\n',
      _BASH_BLOCK.format("a nested shell fed by a pipe")),
+    # --- narrowing (a): a variable list assigned from a shell ---------------
+    ("_promote_dispatch.py clears `$a, $b = bash -c $c` as an expression statement",
+     DISPATCH,
+     '    if any(_PS_LIST_FROM_COMMAND.match(one) for one in texts):\n',
+     '    if False:\n',
+     _PS_BLOCK.format("a variable list assigned from a shell")),
+    # --- narrowing (b), (c): a binding the line cannot prove -----------------
+    ("_promote_dispatch.py reads past a comment: an apostrophe in it swallows the next lines",
+     DISPATCH,
+     '    if _has_comment(command) or _TIDY_REFUSES.search(\n',
+     '    if _TIDY_REFUSES.search(\n',
+     _COMMENT_BLOCK.format("an apostrophe in a comment before a dispatch of a declared workflow")),
+    ("_promote_dispatch.py reads a binding out of a comment",
+     DISPATCH,
+     '    if _has_comment(text):\n',
+     '    if False:\n',
+     _BOUND_BLOCK.format("a binding read from a comment")),
+    ("_promote_dispatch.py credits a prefix assignment (`A=1 p=gh`) as a binding",
+     DISPATCH,
+     '            if len(words) > 1 or element or append or name in bound \\\n',
+     '            if element or append or name in bound \\\n',
+     _BOUND_BLOCK.format("a prefix assignment rebinds")),
+    ("_promote_dispatch.py keeps the first of two assignments of one name",
+     DISPATCH,
+     '            if len(words) > 1 or element or append or name in bound \\\n'
+     '                    or not settled:\n'
+     '                return None\n'
+     '            bound[name] = [value]\n',
+     '            if len(words) > 1 or element or append \\\n'
+     '                    or not settled:\n'
+     '                return None\n'
+     '            bound.setdefault(name, [value])\n',
+     _BASH_BLOCK.format("two assignments, one is gh")),
+    ("_promote_dispatch.py credits a binding inside an if or while",
+     DISPATCH,
+     '        if first in _COMPOUND_START or first in _REBINDING \\\n',
+     '        if first in _REBINDING \\\n',
+     _BOUND_BLOCK.format("an if branch rebinds")),
+    ("_promote_dispatch.py clears a variable after a wrapper because another one is bound",
+     DISPATCH,
+     '                if program not in _INERT and (\n',
+     '                if False and (\n',
+     _BOUND_BLOCK.format("another variable after env")),
 )
