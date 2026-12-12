@@ -108,7 +108,8 @@ def _seed(world, payload, text, root=None):
 
 
 def _counts(world):
-    return sorted(name for name in os.listdir(world["state"]) if name.startswith("crew-stop-unknown."))
+    return sorted(name for name in os.listdir(world["state"])
+                  if name.startswith("crew-stop-unknown.") and not name.endswith((".lock", ".tmp")))
 
 
 # --- must-block -------------------------------------------------------------------------------------------------
@@ -249,6 +250,56 @@ def test_b12_a_project_that_cannot_be_named_blocks_every_time_and_writes_no_coun
         code, _, err = _dispatch(world, _stop(), root="")
         assert code == 2 and "count could not be told" in err
     assert _counts(world) == []
+
+
+def test_b13_a_count_file_with_a_valid_prefix_and_more_after_it_blocks_as_unreadable(world, monkeypatch):
+    Spy(monkeypatch)
+    payload = _stop()
+    _seed(world, payload, str(BOUND) + " " * 63 + "garbage")
+
+    code, _, err = _dispatch(world, payload)
+
+    assert code == 2 and "could not be read" in err
+    assert crew_hook._stop_unknown_read(_count_file(world, payload)) is None
+
+
+def test_b14_a_stop_that_cannot_take_the_count_lock_blocks_uncounted(world, monkeypatch):
+    Spy(monkeypatch)
+    monkeypatch.setattr(crew_hook, "_STOP_LOCK_WAIT", 0.05)
+    payload = _stop()
+    _seed(world, payload, "1")
+    held = crew_hook._stop_unknown_lock(_count_file(world, payload))
+    assert held is not None
+    try:
+        code, _, err = _dispatch(world, payload)
+    finally:
+        crew_hook._stop_unknown_unlock(held)
+
+    assert code == 2 and "could not be counted" in err
+    assert _count(world, payload) == 1, "a Stop that did not hold the lock must not move the count"
+    code, _, err = _dispatch(world, payload)
+    assert code == 2 and f"block 2 of {BOUND}" in err
+
+
+def test_b15_with_the_direct_route_off_the_audit_is_named_unchecked_and_nothing_is_spawned(world, monkeypatch):
+    spy = Spy(monkeypatch)
+
+    code, _, err = _dispatch(world, _stop(), direct=False)
+
+    assert code == 2 and f"block 1 of {BOUND}" in err
+    assert "completion-audit.sh" in err and "verify-gate.sh" in err and "context-watch.sh" in err
+    assert spy.calls == []
+
+
+def test_b16_a_direct_audit_result_that_falls_back_to_the_wrapper_is_named_unchecked(world, monkeypatch):
+    spy = Spy(monkeypatch, audit=_result(1, b"Traceback: boom\n"))
+
+    code, _, err = _dispatch(world, _stop())
+
+    assert code == 2 and f"block 1 of {BOUND}" in err
+    assert "completion-audit.sh" in err
+    assert spy.spawned() == ["completion_audit.py"]
+    assert spy.any_bash() == []
 
 
 # --- must-allow -------------------------------------------------------------------------------------------------

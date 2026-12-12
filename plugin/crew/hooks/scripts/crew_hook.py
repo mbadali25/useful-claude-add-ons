@@ -595,16 +595,21 @@ def _stop_unknown_path(raw, root, state_dir=None):
     return os.path.join(base, f"crew-stop-unknown.{sid}-{_posix_cksum(key)}")
 
 
+_STOP_COUNT_MAX = 64  # the writer emits at most a few digits; a longer file is not one it wrote
+
+
 def _stop_unknown_read(path):
-    """The blocks already counted: 0 when there is no file, None when it could not be told (unreadable, not a
-    non-negative integer). None is never read as exhausted."""
+    """The blocks already counted: 0 when there is no file, None when it could not be told (unreadable, longer
+    than `_STOP_COUNT_MAX` bytes, not a non-negative integer). None is never read as exhausted."""
     try:
         with open(path, "rb") as handle:
-            data = handle.read(64)
+            data = handle.read(_STOP_COUNT_MAX + 1)
     except (FileNotFoundError, NotADirectoryError):
         return 0
     except OSError:
         return None
+    if len(data) > _STOP_COUNT_MAX:
+        return None  # a valid prefix with more after it is not a count this hook wrote
     try:
         count = int(data.decode("ascii").strip())
     except (UnicodeDecodeError, ValueError):
@@ -612,21 +617,83 @@ def _stop_unknown_read(path):
     return count if count >= 0 else None
 
 
+_REPLACE_TRIES = 5  # Windows refuses os.replace while another process has the target open; bounded, then False
+
+
 def _stop_unknown_write(path, count):
-    """Write the count through a temp file and `os.replace` (never open the target "w"). False on failure."""
-    tmp = f"{path}.{os.getpid()}.tmp"
-    text = str(count)
+    """Write the count to a `mkstemp` sibling, fsync it, `os.replace` it over the target (a bounded retry on
+    Windows' transient PermissionError); never open the target "w". False on failure, the sibling removed."""
+    text = str(count).encode("ascii")
+    tmp = None
     try:
-        with open(tmp, "w", encoding="ascii") as handle:
+        fd, tmp = tempfile.mkstemp(prefix=os.path.basename(path) + ".", suffix=".tmp",
+                                   dir=os.path.dirname(path) or None)
+        with os.fdopen(fd, "wb") as handle:
             handle.write(text)
-        os.replace(tmp, path)
-        return True
+            handle.flush()
+            os.fsync(handle.fileno())
+        for attempt in range(_REPLACE_TRIES):
+            try:
+                os.replace(tmp, path)
+                return True
+            except PermissionError:
+                if attempt == _REPLACE_TRIES - 1:
+                    raise
+                time.sleep(0.02 * (attempt + 1))
     except OSError:
+        pass
+    if tmp is not None:
         try:
             os.remove(tmp)
         except OSError:
             pass
-        return False
+    return False
+
+
+_STOP_LOCK_WAIT = 1.0  # seconds a Stop waits for another same-key Stop's count update before blocking uncounted
+
+
+def _stop_unknown_lock(path):
+    """An exclusive OS lock on `<path>.lock` (`fcntl.flock` / `msvcrt.locking` on byte 0), so two same-key Stops
+    never both read the same count (GEN-02). The OS drops it when the process dies, so it can never go stale.
+    Returns the open fd, or None when it could not be opened or taken within `_STOP_LOCK_WAIT`."""
+    try:
+        fd = os.open(path + ".lock", os.O_RDWR | os.O_CREAT, 0o600)
+    except OSError:
+        return None
+    end = time.monotonic() + _STOP_LOCK_WAIT
+    while True:
+        try:
+            if os.name == "nt":
+                import msvcrt  # pylint: disable=import-outside-toplevel,import-error
+                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl  # pylint: disable=import-outside-toplevel,import-error
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return fd
+        except OSError:
+            if time.monotonic() >= end:
+                os.close(fd)
+                return None
+            time.sleep(0.02)
+
+
+def _stop_unknown_unlock(fd):
+    """Release and close what `_stop_unknown_lock` took. Errors change nothing (closing drops the lock)."""
+    try:
+        if os.name == "nt":
+            import msvcrt  # pylint: disable=import-outside-toplevel,import-error
+            os.lseek(fd, 0, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl  # pylint: disable=import-outside-toplevel,import-error
+            fcntl.flock(fd, fcntl.LOCK_UN)
+    except OSError:
+        pass
+    try:
+        os.close(fd)
+    except OSError:
+        pass
 
 
 def _stop_unknown_clear(raw, root, state_dir=None):
@@ -1083,6 +1150,18 @@ def _stop_unknown_verdict(raw, root, state_dir):
     except ValueError:
         return True, "The Stop-block count could not be told (the project cannot be named), so it was not counted.", \
             "blocked count-unknown"
+    lock = _stop_unknown_lock(path)
+    if lock is None:
+        return True, ("This Stop block could not be counted (another Stop held the count, or its lock could not "
+                      "be opened)."), "blocked uncounted"
+    try:
+        return _stop_unknown_counted(path)
+    finally:
+        _stop_unknown_unlock(lock)
+
+
+def _stop_unknown_counted(path):
+    """The read, bound check and increment of `_stop_unknown_verdict`, run under the count's lock."""
     count = _stop_unknown_read(path)
     if count is None:
         return True, "The Stop-block count for this session could not be read, so this Stop is blocked.", \
@@ -1117,7 +1196,7 @@ def _settle_stop_unknown(event, merge_in, notes, faults, heard, unchecked, root,
     block, why, decision = _stop_unknown_verdict(stop["raw"], root, stop["state"])
     _stop_unknown_log(root, decision, rows)
     if block:
-        message = f"{_no_bash_message(problem)} {why}\n"
+        message = f"{_no_bash_message(problem)} {why}\n{notice}\n"  # names every row that did not run
         return 2, b"", (merged["stderr"] + "".join(heard) + "".join(notes) + message).encode("utf-8")
     line = f"{notice} Let through because {why}."
     merge_in = merge_in + [{"exit": 0, "stdout": json.dumps({"systemMessage": line}) + "\n", "stderr": line + "\n"}]
