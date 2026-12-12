@@ -1,6 +1,6 @@
 """crew_tracker.py and the Complete/ archive (L-0509): ids beyond T- and the
-archive move, split out of test_crew_tracker.py to keep that module under
-pylint's 3,400-line cap. The shared fixtures stay there and are imported.
+archive move, and `retitle` (CLDDEV-174), split out of test_crew_tracker.py to keep
+that module under pylint's 3,400-line cap. The shared fixtures stay there and are imported.
 
     python3 -m pytest plugin/crew/tests/test_crew_tracker_archive.py -q
 """
@@ -687,3 +687,339 @@ def test_rename_note_refuses_an_existing_destination(tmp_path):
     assert (problem, got["state"], (_board_dir(vault) / f"{CARD}.md").read_bytes(),
             (_board_dir(vault) / ARCHIVED / f"{CARD}.md").read_text(encoding="utf-8")) == (
         None, "could not update", live, "theirs\n")
+
+
+# --- retitle (CLDDEV-174) -----------------------------------------------------------
+
+OLD = "Fix token refresh on 401"
+NEW = "Fix token refresh (v2) [urgent]"
+
+
+def _retitle_repo(tmp_path):
+    """T-0042 with its INDEX row, board card and a note `create` would have written."""
+    vault = _make_vault(tmp_path / "vault")
+    root = _obsidian_repo(tmp_path, vault, own=False)
+    note = _board_dir(vault) / f"{CARD}.md"
+    note.write_text(crew_tracker._note_text(root, CARD, OLD, crew_tracker.repo_id(str(root))),  # pylint: disable=protected-access
+                    encoding="utf-8", newline="\n")
+    return root, vault, note
+
+
+def _retitle(root, title, ticket=CARD):
+    return _cli(root, "retitle", "--ticket", ticket, "--title", title)
+
+
+def _places(root, vault, note):
+    return ((root / ".work" / "INDEX.md").read_text(encoding="utf-8"),
+            (_board_dir(vault) / "Board.md").read_text(encoding="utf-8"),
+            note.read_text(encoding="utf-8"))
+
+
+def test_retitle_updates_index_card_and_note(tmp_path):
+    root, vault, note = _retitle_repo(tmp_path)
+
+    done = _retitle(root, NEW)
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    index, board, text = _places(root, vault, note)
+    assert index == f"{CARD} | spec | low | repo | {NEW}\n"
+    assert f"- [ ] [[{CARD}]] {NEW}\n" in board
+    assert f"title: {json.dumps(NEW)}\n" in text
+    assert f"# {CARD} {NEW}\n" in text
+    assert f"repo-id: {crew_tracker.repo_id(str(root))}" in text
+
+
+def test_retitle_keeps_every_other_byte_of_the_board(tmp_path):
+    root, vault, note = _retitle_repo(tmp_path)
+    before = (_board_dir(vault) / "Board.md").read_text(encoding="utf-8")
+
+    _retitle(root, NEW)
+
+    after = (_board_dir(vault) / "Board.md").read_text(encoding="utf-8")
+    assert after == before.replace(f"[[{CARD}]] {OLD}", f"[[{CARD}]] {NEW}")
+    assert note.exists()
+
+
+def test_retitle_rerun_is_unchanged(tmp_path):
+    root, _, _ = _retitle_repo(tmp_path)
+    _retitle(root, NEW)
+    before = _snapshot(tmp_path)
+
+    done = _retitle(root, NEW)
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "updated" not in done.stdout
+    assert _snapshot(tmp_path) == before
+
+
+def test_retitle_unknown_key_writes_nothing(tmp_path):
+    root, _, _ = _retitle_repo(tmp_path)
+    before = _snapshot(tmp_path)
+
+    done = _retitle(root, NEW, ticket="T-0099")
+
+    assert done.returncode == 1 and "T-0099" in done.stdout
+    assert _snapshot(tmp_path) == before
+
+
+def test_retitle_files_tracker_unknown_key_writes_nothing(tmp_path):
+    root = _files_repo(tmp_path, ROW)
+    before = _index(root)
+
+    done = _retitle(root, NEW, ticket="T-0099")
+
+    assert done.returncode == 1
+    assert _index(root) == before
+
+
+def test_retitle_files_tracker_changes_only_the_title_cell(tmp_path):
+    root = _files_repo(tmp_path, "T-0001 | done | low | repo | keep\n" + ROW)
+
+    done = _retitle(root, NEW)
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert _index(root) == f"T-0001 | done | low | repo | keep\n{CARD} | spec | low | repo | {NEW}\n"
+
+
+@pytest.mark.parametrize("title", ["a | b", "two\nlines", "x\u2028y", " lead", "trail "])
+def test_retitle_refuses_a_title_that_breaks_a_format(tmp_path, title):
+    root, _, _ = _retitle_repo(tmp_path)
+    before = _snapshot(tmp_path)
+
+    done = _retitle(root, title)
+
+    assert done.returncode == 1, done.stdout
+    assert _snapshot(tmp_path) == before
+
+
+def test_retitle_empty_title_is_a_usage_error_and_writes_nothing(tmp_path):
+    root, _, _ = _retitle_repo(tmp_path)
+    before = _snapshot(tmp_path)
+
+    done = _retitle(root, "")
+
+    assert done.returncode == 2
+    assert _snapshot(tmp_path) == before
+
+
+def test_retitle_brackets_and_quotes_round_trip(tmp_path):
+    root, vault, note = _retitle_repo(tmp_path)
+    title = 'Rework [[T-0001]] "quoted" [x] \\ path'
+
+    done = _retitle(root, title)
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    _, board, text = _places(root, vault, note)
+    parsed, problem = crew_tracker.parse_board(board, crew_tracker.resolve(str(root))["settings"]["columns"])
+    assert problem is None
+    assert crew_tracker.find_card(parsed, CARD)[0]["id"] == CARD
+    assert f"title: {json.dumps(title)}\n" in text
+
+
+def _fail_replace_of(monkeypatch, name):
+    real = os.replace
+
+    def replace(src, dst, *args, **kwargs):
+        if os.path.basename(str(dst)) == name:
+            raise OSError(5, "injected write failure")
+        return real(src, dst, *args, **kwargs)
+
+    monkeypatch.setattr(os, "replace", replace)
+    return lambda: monkeypatch.setattr(os, "replace", real)
+
+
+def test_retitle_failure_after_index_is_finished_by_a_rerun(tmp_path, monkeypatch):
+    root, vault, note = _retitle_repo(tmp_path)
+    undo = _fail_replace_of(monkeypatch, "Board.md")
+
+    report = crew_tracker.retitle(str(root), CARD, NEW)
+
+    assert crew_tracker.exit_code(report) == 1
+    assert [r["state"] for r in report["results"]] == [crew_tracker.UPDATED, crew_tracker.FAILED]
+    assert "rerun retitle" in report["results"][-1]["reason"]
+    index, board, text = _places(root, vault, note)
+    assert NEW in index and OLD in board and OLD in text
+    undo()
+
+    again = crew_tracker.retitle(str(root), CARD, NEW)
+
+    assert crew_tracker.exit_code(again) == 0
+    assert [r["state"] for r in again["results"]] == [crew_tracker.UNCHANGED, crew_tracker.UPDATED,
+                                                      crew_tracker.UPDATED]
+    index, board, text = _places(root, vault, note)
+    assert NEW in index and NEW in board and OLD not in text
+
+
+def test_retitle_failure_after_the_board_is_finished_by_a_rerun(tmp_path, monkeypatch):
+    root, vault, note = _retitle_repo(tmp_path)
+    undo = _fail_replace_of(monkeypatch, note.name)
+
+    report = crew_tracker.retitle(str(root), CARD, NEW)
+
+    assert crew_tracker.exit_code(report) == 1
+    assert [r["state"] for r in report["results"]] == [crew_tracker.UPDATED, crew_tracker.UPDATED,
+                                                      crew_tracker.FAILED]
+    index, board, text = _places(root, vault, note)
+    assert NEW in index and NEW in board and OLD in text
+    undo()
+
+    again = crew_tracker.retitle(str(root), CARD, NEW)
+
+    assert crew_tracker.exit_code(again) == 0
+    assert NEW in _places(root, vault, note)[2]
+
+
+def test_retitle_note_that_cannot_be_read_as_a_note_writes_nothing(tmp_path):
+    root, _, note = _retitle_repo(tmp_path)
+    note.write_text(f"# {CARD}\n\n- repo-id: {crew_tracker.repo_id(str(root))}\n", encoding="utf-8", newline="\n")
+    before = _snapshot(tmp_path)
+
+    done = _retitle(root, NEW)
+
+    assert done.returncode == 1 and "no frontmatter" in done.stdout
+    assert _snapshot(tmp_path) == before
+
+
+def test_retitle_refuses_another_repos_card(tmp_path):
+    root, _, note = _retitle_repo(tmp_path)
+    note.write_text(note.read_text(encoding="utf-8").replace(crew_tracker.repo_id(str(root)), "other/repo"),
+                    encoding="utf-8", newline="\n")
+    before = _snapshot(tmp_path)
+
+    done = _retitle(root, NEW)
+
+    assert done.returncode == 1 and "another repo" in done.stdout
+    assert _snapshot(tmp_path) == before
+
+
+def test_retitle_jira_is_delegated(tmp_path):
+    root = make_repo(tmp_path)
+    _crew_json(root, {"kind": "jira"})
+
+    done = _retitle(root, NEW, ticket="ABC-12")
+
+    assert done.returncode == 3, done.stdout + done.stderr
+
+
+# --- retitle: text a person added, CRLF, look-alike ids, a different title (review of #841) ---
+
+TAIL = " (depends on T-0005) #urgent @due(2026-01-01)"
+
+
+def _board_path(vault):
+    return _board_dir(vault) / "Board.md"
+
+
+def _edit_board(vault, old, new):
+    path = _board_path(vault)
+    path.write_bytes(path.read_bytes().replace(old.encode(), new.encode()))
+
+
+def test_retitle_keeps_the_text_a_person_added_after_the_title(tmp_path):
+    root, vault, note = _retitle_repo(tmp_path)
+    _edit_board(vault, f"[[{CARD}]] {OLD}", f"[[{CARD}|alias]] {OLD}{TAIL}")
+
+    done = _retitle(root, "NEWT")
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert f"- [ ] [[{CARD}|alias]] NEWT{TAIL}\n" in _places(root, vault, note)[1]
+
+
+def test_retitle_refuses_a_card_whose_text_is_not_the_index_title(tmp_path):
+    root, vault, note = _retitle_repo(tmp_path)
+    _edit_board(vault, f"[[{CARD}]] {OLD}", f"[[{CARD}]] Something a person rewrote")
+    before = _snapshot(tmp_path)
+
+    done = _retitle(root, NEW)
+
+    assert done.returncode == 1
+    assert "differs from its INDEX title" in done.stdout and "nothing was written" in done.stdout
+    assert _snapshot(tmp_path) == before
+    assert note.exists()
+
+
+def test_retitle_refuses_a_title_that_only_shares_a_prefix_with_the_card(tmp_path):
+    root, vault, _ = _retitle_repo(tmp_path)
+    _edit_board(vault, f"[[{CARD}]] {OLD}", f"[[{CARD}]] {OLD}s")
+    before = _snapshot(tmp_path)
+
+    assert _retitle(root, NEW).returncode == 1
+    assert _snapshot(tmp_path) == before
+
+
+def test_retitle_rerun_with_trailing_text_is_unchanged(tmp_path):
+    root, vault, note = _retitle_repo(tmp_path)
+    _edit_board(vault, f"[[{CARD}]] {OLD}", f"[[{CARD}]] {OLD}{TAIL}")
+    assert _retitle(root, NEW).returncode == 0
+    before = _snapshot(tmp_path)
+
+    done = _retitle(root, NEW)
+
+    assert done.returncode == 0 and "updated" not in done.stdout
+    assert _snapshot(tmp_path) == before
+    assert f"[[{CARD}]] {NEW}{TAIL}\n" in _places(root, vault, note)[1]
+
+
+@pytest.mark.parametrize("new", ["Fix token", OLD + " and more"])
+def test_retitle_where_one_title_is_a_prefix_of_the_other(tmp_path, monkeypatch, new):
+    root, vault, note = _retitle_repo(tmp_path)
+    _edit_board(vault, f"[[{CARD}]] {OLD}", f"[[{CARD}]] {OLD}{TAIL}")
+    undo = _fail_replace_of(monkeypatch, "Board.md")
+    assert crew_tracker.exit_code(crew_tracker.retitle(str(root), CARD, new)) == 1
+    undo()
+
+    again = crew_tracker.retitle(str(root), CARD, new)
+
+    assert crew_tracker.exit_code(again) == 0
+    index, board, text = _places(root, vault, note)
+    assert index == f"{CARD} | spec | low | repo | {new}\n"
+    assert f"[[{CARD}]] {new}{TAIL}\n" in board
+    assert f"# {CARD} {new}\n" in text
+    before = _snapshot(tmp_path)
+    assert crew_tracker.exit_code(crew_tracker.retitle(str(root), CARD, new)) == 0
+    assert _snapshot(tmp_path) == before
+
+
+def test_retitle_with_a_different_title_on_rerun_follows_the_latest(tmp_path):
+    root, vault, note = _retitle_repo(tmp_path)
+    assert _retitle(root, NEW).returncode == 0
+
+    assert _retitle(root, "Third title").returncode == 0
+
+    index, board, text = _places(root, vault, note)
+    assert "Third title" in index and f"[[{CARD}]] Third title\n" in board
+    assert f"# {CARD} Third title\n" in text and NEW not in index + board + text
+
+
+def test_retitle_keeps_crlf_on_all_three_files(tmp_path):
+    root, vault, note = _retitle_repo(tmp_path)
+    for path in (root / ".work" / "INDEX.md", _board_path(vault), note):
+        path.write_bytes(path.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+
+    done = _retitle(root, NEW)
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    for path in (root / ".work" / "INDEX.md", _board_path(vault), note):
+        data = path.read_bytes()
+        assert data.count(b"\n") == data.count(b"\r\n"), path
+        assert NEW.encode() in data, path
+
+
+def test_retitle_touches_only_its_own_key_when_another_is_a_prefix_or_is_quoted(tmp_path):
+    root, vault, note = _retitle_repo(tmp_path)
+    other = f"{CARD}1"
+    _edit_board(vault, f"- [ ] [[{CARD}]] {OLD}\n",
+                f"- [ ] [[{CARD}]] {OLD}\n- [ ] [[{other}]] Other card\n- [ ] [[T-0077]] Follow up {CARD} {OLD}\n")
+    index = root / ".work" / "INDEX.md"
+    index.write_text(index.read_text(encoding="utf-8") + f"{other} | spec | low | repo | Other card\n"
+                     f"T-0077 | spec | low | repo | Follow up {CARD} {OLD}\n", encoding="utf-8", newline="\n")
+
+    done = _retitle(root, NEW)
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    text_index, board, _ = _places(root, vault, note)
+    assert f"{other} | spec | low | repo | Other card\n" in text_index
+    assert f"T-0077 | spec | low | repo | Follow up {CARD} {OLD}\n" in text_index
+    assert f"- [ ] [[{other}]] Other card\n" in board
+    assert f"- [ ] [[T-0077]] Follow up {CARD} {OLD}\n" in board
+    assert f"- [ ] [[{CARD}]] {NEW}\n" in board
