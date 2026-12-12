@@ -54,7 +54,8 @@ def write_tree(root: str, version: str, plugin_json_version: str | None = None) 
     os.makedirs(os.path.join(root, "plugin", "crew", ".claude-plugin"), exist_ok=True)
     with open(os.path.join(root, ".claude-plugin", "marketplace.json"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write(m["marketplace"])
-    with open(os.path.join(root, "plugin", "crew", ".claude-plugin", "plugin.json"), "w", encoding="utf-8", newline="\n") as fh:
+    plugin_path = os.path.join(root, "plugin", "crew", ".claude-plugin", "plugin.json")
+    with open(plugin_path, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(m["plugin"])
 
 
@@ -81,7 +82,8 @@ class Fixture:
         sh(self.clone, "checkout", "-b", name, "main")
         if spec == "BAD-JSON":
             os.makedirs(os.path.join(self.clone, ".claude-plugin"), exist_ok=True)
-            with open(os.path.join(self.clone, ".claude-plugin", "marketplace.json"), "w", encoding="utf-8", newline="\n") as fh:
+            bad_path = os.path.join(self.clone, ".claude-plugin", "marketplace.json")
+            with open(bad_path, "w", encoding="utf-8", newline="\n") as fh:
                 fh.write("{not json")
         elif isinstance(spec, tuple):
             write_tree(self.clone, spec[0], spec[1])
@@ -126,7 +128,7 @@ def line_for(out: str, needle: str) -> str:
 def stub_gh(tmp: str, payload) -> str:
     path = os.path.join(tmp, "gh_stub.py").replace("\\", "/")
     with open(path, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write("import json,sys\nprint(json.dumps(%r))\n" % (payload,))
+        fh.write(f"import json,sys\nprint(json.dumps({payload!r}))\n")
     return f'"{PY.replace(chr(92), "/")}" "{path}"'
 
 
@@ -173,7 +175,8 @@ def main() -> int:
               f"rc={rc}\n{out}{err}")
 
         # 5. Duplicates above main and equals-main.
-        fx = fresh("1.3.211", {"d1": "1.3.214", "d2": "1.3.214", "same": "1.3.211", "low1": "1.3.200", "low2": "1.3.200"})
+        fx = fresh("1.3.211", {"d1": "1.3.214", "d2": "1.3.214", "same": "1.3.211",
+                               "low1": "1.3.200", "low2": "1.3.200"})
         rc, out, err = fx.run("--no-worktrees")
         check("duplicate: flagged above main", "DUPLICATE" in line_for(out, "origin/d1")
               and "DUPLICATE" in line_for(out, "origin/d2"), out)
@@ -238,8 +241,10 @@ def main() -> int:
         check("base unreadable: exit 3 and NOT SAFE", rc == 3 and "NOT SAFE" in out, f"rc={rc}\n{out}")
 
         # 11. Not a repo: exit 2 on stderr.
-        p = subprocess.run([PY, SCRIPT, "--repo", tmp_root], capture_output=True, encoding="utf-8", env=ENV, check=False)
-        check("not a git repo: exit 2 with stderr", p.returncode == 2 and "not a git repository" in p.stderr, p.stdout + p.stderr)
+        p = subprocess.run([PY, SCRIPT, "--repo", tmp_root], capture_output=True,
+                           encoding="utf-8", env=ENV, check=False)
+        check("not a git repo: exit 2 with stderr",
+              p.returncode == 2 and "not a git repository" in p.stderr, p.stdout + p.stderr)
     finally:
         shutil.rmtree(tmp_root, ignore_errors=True)
 
