@@ -395,6 +395,12 @@ Jira status (`jira: target: In Progress`) and checks the issue's last seen
 status first, and every tracker comment carries a durable event id, so a post
 that timed out is searched for before it is ever posted again.
 
+A card's title can be changed after create with `crew_tracker.py retitle --ticket <id>
+--title "<new title>"`. It rewrites the INDEX row, the board card and the ticket note in
+that order; if a write fails part-way, run the same command again and it finishes the
+files still holding the old title. Text you added after the title on the card is kept; a card
+whose text does not start with the title INDEX holds is refused, and nothing is changed.
+
 Deeper: [Memory and Obsidian](memory-and-obsidian.md).
 
 ## Multi-session work
