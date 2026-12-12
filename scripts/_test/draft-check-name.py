@@ -23,6 +23,11 @@ and the `if:` of each check-marketplace.py step:
     (no --pending-bump) and report `check`, or every PR would wait forever
     for a context nothing reports;
   - a ready PR into a non-main base must take --pending-bump;
+  - the pull_request trigger lists opened, synchronize, reopened and
+    ready_for_review, so marking a draft ready re-runs the full check on the
+    same head (without it a draft run's green could stand for a ready PR).
+    `edited` is deliberately NOT required: the job is heavy, and a retargeted
+    base is re-run by a push or a reopen (see the rationale doc).
   - it must carry no job-level `if:`, because a skipped job reports a
     conclusion branch protection accepts;
   - neither the job nor any of its steps may carry `continue-on-error`
@@ -73,6 +78,7 @@ SCENARIOS = (
     ("a manual run", None, "workflow_dispatch", "", False),
 )
 _WORDS = {"and", "or", "True", "False", "None"}
+TRIGGER_TYPES = ("opened", "synchronize", "reopened", "ready_for_review")
 
 
 def evaluate(expr, draft, event, base):
@@ -131,9 +137,23 @@ def has_pending_bump(job: dict) -> bool:
                for step in job.get("steps") or [] if isinstance(step, dict))
 
 
+def trigger_problems(doc: dict, wf: str) -> list:
+    """The pull_request trigger must list every type in TRIGGER_TYPES."""
+    on = (doc or {}).get("on", (doc or {}).get(True))  # YAML reads a bare `on` as True
+    pr = on.get("pull_request") if isinstance(on, dict) else None
+    types = pr.get("types") if isinstance(pr, dict) else None
+    if not isinstance(types, list):
+        return [f"{wf}: the pull_request trigger has no `types:` list, so "
+                "ready_for_review does not re-run the check"]
+    return [f"{wf}: the pull_request trigger lacks type {t!r}"
+            for t in TRIGGER_TYPES if t not in types]
+
+
 def problems(doc: dict, wf: str) -> list:
     out = []
     jobs = (doc or {}).get("jobs") or {}
+    if any(isinstance(j, dict) and has_pending_bump(j) for j in jobs.values()):
+        out += trigger_problems(doc, wf)
     for job_id, job in jobs.items():
         if not isinstance(job, dict) or not has_pending_bump(job):
             continue
@@ -198,7 +218,7 @@ PEND_IF = f"{DRAFT} == true || {NONMAIN}"
 
 
 def fixture(name=None, job_if=None, matrix=False, job_coe=None, step_coe=None,
-            full_if=FULL_IF, pend_if=PEND_IF) -> dict:
+            full_if=FULL_IF, pend_if=PEND_IF, types=TRIGGER_TYPES) -> dict:
     job = {"runs-on": "ubuntu-latest", "steps": [
         {"run": "python3 scripts/check-marketplace.py", "if": full_if},
         {"run": "python3 scripts/check-marketplace.py --pending-bump", "if": pend_if},
@@ -214,7 +234,8 @@ def fixture(name=None, job_if=None, matrix=False, job_coe=None, step_coe=None,
     if step_coe is not None:
         job["steps"].append({"name": "a suite", "run": "python3 x.py",
                              "continue-on-error": step_coe})
-    return {"jobs": {"check": job}}
+    on = {"pull_request": {"types": list(types)} if types is not None else None}
+    return {True: on, "jobs": {"check": job}}
 
 
 PENDING_NAME = "'check-draft (version bump pending at land)'"
@@ -244,6 +265,19 @@ CASES = (
      "a ready PR into batch/x takes --pending-bump and reports the REQUIRED context 'check'"),
     ("a step if the suite cannot evaluate fails as could-not-tell",
      fixture(FIXED, pend_if="contains(github.base_ref, 'batch')"), True, "could not tell"),
+    # The trigger types: each one removed turns it red.
+    ("a trigger without ready_for_review fails",
+     fixture(FIXED, types=("opened", "synchronize", "reopened")), True,
+     "lacks type 'ready_for_review'"),
+    ("a trigger without synchronize fails",
+     fixture(FIXED, types=("opened", "reopened", "ready_for_review")), True,
+     "lacks type 'synchronize'"),
+    ("a trigger without opened or reopened fails",
+     fixture(FIXED, types=("synchronize", "ready_for_review")), True, "lacks type 'opened'"),
+    ("a pull_request trigger with no types list fails", fixture(FIXED, types=None), True,
+     "no `types:` list"),
+    ("extra trigger types (edited) are allowed",
+     fixture(FIXED, types=TRIGGER_TYPES + ("edited",)), False, ""),
     ("the pre-fix shape (no name: draft reports `check`) fails", fixture(), True,
      "a draft PR into main (--pending-bump) reports the REQUIRED context 'check'"),
     ("a literal name `check` fails", fixture("check"), True, "REQUIRED context 'check'"),
