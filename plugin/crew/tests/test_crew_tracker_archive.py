@@ -741,7 +741,7 @@ def test_retitle_keeps_every_other_byte_of_the_board(tmp_path):
 
 
 def test_retitle_rerun_is_unchanged(tmp_path):
-    root, vault, note = _retitle_repo(tmp_path)
+    root, _, _ = _retitle_repo(tmp_path)
     _retitle(root, NEW)
     before = _snapshot(tmp_path)
 
