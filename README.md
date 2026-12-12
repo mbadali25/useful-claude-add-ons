@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.240**: Config doctor and fix (CLDDEV-180), tracker retitle (CLDDEV-174), codemap anchor note (CLDDEV-140), landed as one batch. `crew` 1.3.240 adds a config doctor that reports obsolete and unknown config keys and, with `--apply`, removes removed keys that still hold their old default; adds `crew_tracker.py retitle`; and lets a codemap `anchor:` line carry a trailing note.
 - **crew 1.3.239**: Scope guard stops refusing harmless commands that only look like they touch the trust store (PR #848, no ticket yet). `crew` 1.3.239 narrows `scope_guard.py` so commands that merely mention the trust-store paths, a wildcard script name or a run-time import are no longer refused, while the attack shapes stay refused. A read-only scan of 11 days of transcripts found 272 refusals of Bash and PowerShell calls by sub-agents; 33 or more real false positives from them now pass.
-- **crew 1.3.238**: Cloud guard no longer reads `command -v php` or a text substitution as terraform. `crew` 1.3.238 stops the cloud guard refusing two kinds of read-only command line as terraform: a `command -v` lookup, and a perl `s///` text edit.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
