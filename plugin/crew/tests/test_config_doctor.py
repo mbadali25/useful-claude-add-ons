@@ -15,6 +15,7 @@ import crew_config
 import crew_config_doctor as doctor
 import crew_dropped
 import crew_keys
+import crew_protected
 import crew_state
 
 SENTINEL = "SENTINEL-VALUE-123"
@@ -202,6 +203,14 @@ def test_protected_roots_are_derived_not_hard_coded():
         assert needed in roots, needed
     assert doctor.is_protected("approvals.run.anything")
     assert not doctor.is_protected("qa.provider")
+
+
+def test_trust_roots_cover_every_root_the_comparator_protects():
+    roots = set(doctor.protected_roots())
+    wanted = set(crew_protected.PROTECTED) | set(crew_protected.LEAVES)
+    wanted |= set(crew_protected.RECEIPT_BOUND)
+    for root in sorted(wanted):
+        assert root in roots or any(root.startswith(r + ".") for r in roots), root
 
 
 def test_dropped_key_under_a_protected_root_is_never_would_remove(monkeypatch):
