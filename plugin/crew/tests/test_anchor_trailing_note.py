@@ -32,6 +32,16 @@ MATCH = [
     (f"# map\nanchor: {SHA7} (note)\n\nbody", SHA7),
 ]
 
+# DOCUMENTED LIMITATION, not a goal. Ending at `\b` means a 7+ character
+# all-hex word that is followed by prose parses as a sha. A bare
+# `anchor: defaced` already matched before CLDDEV-140; the trailing-note change
+# only extends that to `anchor: defaced the file`. A note that starts with a
+# non-hex word, or sits on its own line, is unaffected.
+KNOWN_TRADEOFF = [
+    ("anchor: defaced the file", "defaced"),
+    ("anchor: deadbeefcafe-not-a-sha", "deadbeefcafe"),
+]
+
 NO_MATCH = [
     "anchor: zzzzzzz",                  # non-hex
     "anchor: c08cf",                    # too short
@@ -58,6 +68,14 @@ def test_anchor_line_matches(pattern, text, sha):
 @pytest.mark.parametrize("text", NO_MATCH)
 def test_not_an_anchor_line(pattern, text):
     assert not pattern.search(text), f"{text!r} wrongly read as an anchor"
+
+
+@pytest.mark.parametrize("pattern", PATTERNS)
+@pytest.mark.parametrize("text,sha", KNOWN_TRADEOFF)
+def test_known_tradeoff_hex_word_then_prose_reads_as_sha(pattern, text, sha):
+    """Pins the accepted limitation above so a change to it is deliberate."""
+    found = pattern.search(text)
+    assert found and found.group(1) == sha
 
 
 def test_crew_state_reexport_is_the_same_pattern():

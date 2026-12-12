@@ -1,13 +1,13 @@
 # Code map — index
 
 Not counted as a subsystem by the freshness reader (`read_knowledge` at
-`plugin/crew/hooks/scripts/crew_freshness.py:374`; `_NOT_SUBSYSTEMS` at
-`plugin/crew/hooks/scripts/crew_freshness.py:68` lists `INDEX.md`, `UPGRADE.md`
+`plugin/crew/hooks/scripts/crew_freshness.py:378`; `_NOT_SUBSYSTEMS` at
+`plugin/crew/hooks/scripts/crew_freshness.py:72` lists `INDEX.md`, `UPGRADE.md`
 and `MIGRATION.md`, so `UPGRADE.md` in this directory is not a subsystem either).
 It exists purely as a table of contents.
 
 Every subsystem file below carries an `anchor:` line
-(`_ANCHOR_RE`, `plugin/crew/hooks/scripts/crew_freshness.py:63`, is the regex that
+(`_ANCHOR_RE`, `plugin/crew/hooks/scripts/crew_freshness.py:67`, is the regex that
 reads it) naming the short commit hash the file's claims were checked against.
 
 **Since crew 0.19.13 that read has three outcomes, not two**, and the difference
@@ -27,10 +27,14 @@ two apart does the cheap thing. The writer now records
 `git merge-base HEAD origin/main`, a commit already on the trunk, which survives
 a squash.
 
-**The anchor line's shape is load-bearing.** `_ANCHOR_RE` ends `\s*$`, so
-anything after the sha on that line — a parenthetical note included — stops it
-matching and puts the note straight into `unresolvable`. Commentary goes on the
-next line.
+**The anchor line's shape is load-bearing.** `_ANCHOR_RE` must start the line
+with `anchor:`, then the sha (7-40 hex, optionally `repo@sha`) ending at a word
+boundary, on that same line. Since CLDDEV-140 a note may follow the sha on the
+same line (`anchor: repo@c08cfe6 (origin/main tip)` is read as anchored); before
+that the pattern ended `\s*$`, so any trailing text put the map into
+`unresolvable`. A sha on the NEXT line does not match, and a hex-looking word
+(`anchor: defaced the file`) is read as a sha, so start a note with a non-hex
+word or put it on its own line.
 
 **That prompt is much coarser than the real test, and treating the two as the
 same thing is how the trigger stops meaning anything.** `crew_freshness.py` compares
@@ -75,7 +79,7 @@ one** (`grep -c '^%% Anchors:' docs/diagrams/*.mmd` returns 1 for each; the seve
 each is hand-re-verifiable via the path diff.
 
 Diagrams are read by a *different* regex — `_DIAGRAM_ANCHOR_RE`,
-`plugin/crew/hooks/scripts/crew_freshness.py:127`. It cannot be the same one: a bare
+`plugin/crew/hooks/scripts/crew_freshness.py:131`. It cannot be the same one: a bare
 `anchor:` line is a syntax error in a Mermaid source, so the provenance has to
 live inside a `%%` comment. Both `%% anchor: <sha>` and
 `%% Generated from <repo>@<sha> on <date>.` are accepted.
