@@ -10,7 +10,8 @@ plugin/skill suite should skip when that component did not change". The four
 workflows that call this -- pytest-crew.yml, pylint.yml, shell-suites.yml and
 mcp-servers.yml -- read their decision from this ONE script, so the rule cannot
 drift between them. marketplace.yml, instruction-budgets.yml, verify-gate.yml
-and plugin-evals.yml never call it and always run.
+and plugin-evals.yml never call it. The first three always run; plugin-evals.yml never
+runs automatically (manual workflow_dispatch only).
 
 Not an `on: pull_request: paths:` filter: that drops the whole workflow and
 leaves its required checks pending. Every job still runs and reports its
