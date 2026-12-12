@@ -108,18 +108,18 @@ def test_a_powershell_expression_statement_is_not_could_not_tell(name):
 BASH_ALLOW = {
     "a loop variable bound to literal programs":
         'for p in python python3; do echo "=== $p"; "$p" -I -c "import sys; print(sys.version)"; done',
-    "a loop list whose entries start with an environment directory":
-        'for p in /c/Python313/python.exe "$LOCALAPPDATA/Programs/Python/Python313/python.exe"; '
+    "a loop list of interpreter paths":
+        'for p in /c/Python313/python.exe /c/Python312/python.exe; '
         'do "$p" -c "import pytest; print(1)"; done',
     "a program path assigned before use":
-        "P=bin/php; $P -v | head -1; $P -r 'die(\"x\\n\");'",
+        "P=bin/php; $P -v; $P -r 'die(\"x\\n\");'",
     "a program path assigned after a cd":
-        "cd /repo && P=bin/php; $P -r 'echo 1;'",
+        "cd /repo; P=bin/php; $P -r 'echo 1;'",
     "a literal dispatch of an undeclared workflow, then an echo of $?":
         "gh workflow run site-lambda.yaml --ref main -f site=a -f environment=dev-mig; "
         'echo "exit=$?"; gh auth status 2>&1 | grep -B1 "Active account: true"',
     "a program path assigned on its own line":
-        "P=bin/php\n$P -v | head -1\n$P -r 'echo 1;'",
+        "P=bin/php\n$P -v\n$P -r 'echo 1;'",
     "two names, each bound once":
         'A=python; B=python3; $A -V; "$B" -c "print(1)"',
     "a cd to a variable directory beside an undeclared dispatch":
@@ -190,10 +190,32 @@ def test_an_unreadable_bash_dispatch_target_stays_could_not_tell(name):
     assert _verdict(BASH_BLOCK[name], "bash").startswith("block:")
 
 
-# A command word that is a variable is credited only per variable, and only
-# when the line provably binds it once, at the top level, to a literal program.
-# Every line below ran gh in real bash with a stub `gh`; `workflow` and
-# `dispatches` are off the line, so only the binding rules stand in the way.
+# A command word that is a variable is credited only when the WHOLE command
+# reads in the whitelist grammar (`_bound_grammar`): it binds the name once to
+# a listed interpreter and holds nothing else but safe commands. `workflow`
+# and `dispatches` are off these lines, so only the grammar stands in the way.
+# The full corpus, and the real-bash oracle, are test_promote_bound_grammar.py.
+#
+# Three harmless shapes the first drafts credited are could-not-tell again,
+# as on main, because the grammar has no pipe, no `&&` and no expansion in a
+# bound value: the price of a rule that fails closed.
+REOPENED_BLOCK = {
+    "a pipe into a filter beside a bound program":
+        "P=bin/php; $P -v | head -1; $P -r 'die(\"x\\n\");'",
+    "a program path assigned after cd &&":
+        "cd /repo && P=bin/php; $P -r 'echo 1;'",
+    "a loop list whose entries start with an environment directory":
+        'for p in /c/Python313/python.exe "$LOCALAPPDATA/Programs/Python/Python313/python.exe"; '
+        'do "$p" -c "import pytest; print(1)"; done',
+}
+
+
+@pytest.mark.parametrize("name", REOPENED_BLOCK)
+def test_a_shape_outside_the_grammar_is_could_not_tell_again(name):
+    assert _verdict(REOPENED_BLOCK[name], "bash").startswith("block:")
+
+
+
 BOUND_BLOCK = {
     "a prefix assignment rebinds": "p=python; A=1 p=gh; $p $a $b",
     "a || branch rebinds": "p=python; false || p=gh; $p $a $b",
@@ -279,7 +301,72 @@ PS_BLOCK = {
     "gh named through a variable alias": "Set-Alias g $x; g workflow run deploy.yml",
     "a workflow spelled out": "$g='gh'; & $g workflow run deploy.yml",
     "a COM shell": "$sh = New-Object -ComObject WScript.Shell; $sh.Run($c)",
+    # The expression rule holds the WHOLE line to a whitelist
+    # (`_ps_line_runs_nothing`). Each line below was let through by the list of
+    # known launchers alone; the ones marked ran gh in real pwsh 7 beside a
+    # stub gh (the author's oracle run of 2026-12-12; not repeated by CI).
+    "a call operator on a parenthesis": "& ($g) $a",                      # ran gh
+    "a cast variable list assigned from a shell": "[string]$a, $b = bash -c $c",  # ran gh
+    "a scoped variable list assigned from a shell": "$script:a, $b = bash -c $c",  # ran gh
+    "a braced variable list assigned from a shell": "$a, ${b} = bash -c $c",  # ran gh
+    "a static call on a type held in a variable":
+        "$t = [powershell]; $t::Create().AddScript($c).BeginInvoke()",    # ran gh
+    "a static call on a type cast from a variable": "$t = [type]$n; $t::Shell($c)",
+    "a method the list does not hold": "$x.Create($c)",
+    "a COM object opened by a method no launcher list names":
+        "$sh = New-Object -Com $n; $sh.Open($g)",
+    "an unlisted type behind an assignment with no blanks":
+        "$r=[Microsoft.VisualBasic.Interaction]::Shell($c)",
+    "a process started inside a chained assignment":
+        "$a = $b = [Diagnostics.Process]::Start($g, $a)",
+    "a shell behind a cast": "[void](cmd /c $c)",                         # ran gh
+    "a shell in a list": "1, (pwsh -c $c)",                               # ran gh
+    "a script written and run": "[IO.File]::WriteAllText('z.ps1', $c); .\\z.ps1",  # ran gh
+    "a variable list assigned from a program no list names": "$a, $b = mytool $c",
 }
+
+# What `_ps_line_runs_nothing` refuses on its own, whatever else stands in the
+# way of the same line.
+PS_LINE_REFUSES = {
+    "a launcher spelled with a backtick": "$x = 1; i`ex $c",
+    "a member named by a variable": "$x.$m($c)",
+    "a static member named by a variable": "[Environment]::$m($c)",
+    "a member named by a string": '$x."Create"($c)',
+    "a call operator": "$x = 1; & $g",
+    "a dot-source": "$x = 1; . $g",
+    "a launcher inside a string subexpression": '"$(iex $c)"',
+    "a type in a parenthesis": "([type]$n)::Start($g)",
+    "a static call on a variable": "$t::Shell($c)",
+    "a generic type": "[System.Collections.Generic.List[string]]::new()",
+    "an interpreter": "$v = python -c $c",
+    "a wrapper": "$v = env $g",
+    "a program file": "$v = .\\tool.exe $a",
+    "a method that takes a script block": "$x.ForEach($sb)",
+    "ExpandString": "$ExecutionContext.InvokeCommand.ExpandString($e)",
+}
+
+
+@pytest.mark.parametrize("name", PS_LINE_REFUSES)
+def test_a_powershell_line_outside_the_whitelist_is_refused(name):
+    assert not helper._ps_line_runs_nothing(PS_LINE_REFUSES[name])  # pylint: disable=protected-access
+
+
+@pytest.mark.parametrize("name", [
+    n for n in PS_ALLOW if n != "gh read-only beside an expression"])  # the reader's own case
+def test_every_must_allow_powershell_line_is_inside_the_whitelist(name):
+    assert helper._ps_line_runs_nothing(PS_ALLOW[name])  # pylint: disable=protected-access
+
+
+@pytest.mark.parametrize("statement,expect", [
+    ("$a, $b = bash -c $c", True), ("$a,$b=bash -c $c", True),
+    ("[string]$a, $b = cmd /c $c", True), ("$script:a, ${b} = sh -c $c", True),
+    ("$a, $b = .\\gh.cmd", True), ("$a, $b = 1, 2", False),
+    ("$a, $b = $x", False), ("$a = bash -c $c", False),
+    ("$v = [Environment]::GetEnvironmentVariable($n,$s)", False),
+    ("Level=1,2,3", False), ("$h = @{a=1,2}", False),
+])
+def test_a_list_assigned_from_a_command_is_told_from_a_list_of_values(statement, expect):
+    assert helper._ps_list_from_command(statement) is expect  # pylint: disable=protected-access
 
 
 @pytest.mark.parametrize("name", PS_BLOCK)
