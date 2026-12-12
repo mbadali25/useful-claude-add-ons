@@ -1,6 +1,6 @@
 # R-P6: Serious classifier: the closed list; could not place is serious; cost threshold
 
-Status: blocked: waits for R-01.
+Status: done (PR #809, merged 2026-11-20, merge commit ae1fb2cdf).
 Phase: Phase 5 — Plan of record (new in revision 3)
 Size: S
 Model tier: Opus 5.5
