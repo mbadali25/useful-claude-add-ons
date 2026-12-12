@@ -28,13 +28,21 @@ NOT SAFE, and the exit code is 3. It is never skipped and never counted as 0.
 Never writes: only `git show`, `git rev-parse`, `git for-each-ref`,
 `git worktree list`, `git log -g` and file reads. It fetches only with --fetch.
 
-Exit: 0 every ref read; 3 at least one could not tell, or the base could not be
-read; 2 usage error or no git repository (message on stderr).
+Times: each per-ref "[ref last moved ...]" is when that remote ref last changed
+(its reflog), not when it was fetched. One "last fetch:" line gives the mtime of
+FETCH_HEAD in the git common dir, or "could not tell" when there is none; no
+staleness threshold is applied. Pass --fetch to refresh.
+
+Exit: 0 every ref read and nothing PARTIAL; 3 at least one ref could not tell,
+the base could not be read, or the answer is PARTIAL (for example --open-prs was
+asked for and gh is missing or failed) - the printed number is then marked
+NOT SAFE or PARTIAL; 2 usage error or no git repository (message on stderr).
 """
 
 from __future__ import annotations
 
 import argparse
+import datetime
 import json
 import os
 import re
@@ -148,10 +156,27 @@ def read_worktree(path: str, plugin: str):
     return declared(mp, pj, plugin)
 
 
-def fetched_when(repo: str, ref: str) -> str:
+def last_fetch(repo: str) -> str:
+    """mtime of FETCH_HEAD in the common git dir, or a could-not-tell line."""
+    hint = "pass --fetch to refresh"
+    rc, out, _ = git(repo, "rev-parse", "--git-common-dir")
+    if rc != 0 or not out.strip():
+        return f"last fetch: could not tell (git common dir unknown; {hint})"
+    common = out.strip()
+    if not os.path.isabs(common):
+        common = os.path.join(repo, common)
+    try:
+        mt = os.stat(os.path.join(common, "FETCH_HEAD")).st_mtime
+    except OSError:
+        return f"last fetch: could not tell (no FETCH_HEAD in {common}; {hint})"
+    when = datetime.datetime.fromtimestamp(mt).astimezone().isoformat(timespec="seconds")
+    return f"last fetch: {when} (FETCH_HEAD mtime; {hint})"
+
+
+def ref_last_moved(repo: str, ref: str) -> str:
     rc, out, _ = git(repo, "log", "-g", "-1", "--date=iso-strict", "--format=%gd", ref)
     m = re.search(r"\{(.+)\}", out)
-    return m.group(1) if rc == 0 and m else "fetch time unknown"
+    return m.group(1) if rc == 0 and m else None
 
 
 def add_row(rows: list, row: Row) -> None:
@@ -209,7 +234,7 @@ def main(argv=None) -> int:
         sha, ver, why = read_at_ref(repo, ref, args.plugin)
         row = Row(label, sha, ver, why)
         if sha:
-            row.when = fetched_when(repo, ref) if ref.startswith(("origin/", "refs/remotes/")) else None
+            row.when = ref_last_moved(repo, ref) if ref.startswith(("origin/", "refs/remotes/")) else None
         add_row(rows, row)
         return row
 
@@ -263,6 +288,7 @@ def main(argv=None) -> int:
 
     base_ver = base_row.version
     print(f"plugin: {args.plugin}   repo: {repo}")
+    print(last_fetch(repo))
     print("declared versions (version, source, flags):")
     for r in sorted(rows, key=lambda r: (r.version is None, r.version or (), r.labels[0])):
         flags = []
@@ -279,7 +305,7 @@ def main(argv=None) -> int:
                      and o.version == r.version and (base_ver is None or r.version > base_ver)]
             if twins:
                 flags.append("DUPLICATE of " + ", ".join(o.labels[0] for o in twins))
-        stamp = f"  [{r.when}]" if r.when else ""
+        stamp = f"  [ref last moved {r.when}]" if r.when else ""
         ver = fmt(r.version) if r.version else "could not tell"
         print(f"  {ver:<15} {' + '.join(r.labels)}{stamp}" + (f"   <- {'; '.join(flags)}" if flags else ""))
     for n in notes:
@@ -296,7 +322,10 @@ def main(argv=None) -> int:
             print(f"next free: {fmt(nxt)} is NOT SAFE - {why}; it is only above what could be read "
                   f"(highest read {fmt(top_v)}).")
         else:
-            tail = " (PARTIAL, see above)" if notes else ""
+            tail = ""
+            if notes:
+                exit_code = EXIT_CNT
+                tail = " (PARTIAL, see above; exit 3)"
             print(f"next free: {fmt(nxt)}  (highest declared {fmt(top_v)}){tail}")
     else:
         exit_code = EXIT_CNT

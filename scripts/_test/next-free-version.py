@@ -200,6 +200,7 @@ def main() -> int:
 
         # 8. gh absent: PARTIAL, not a silent number.
         rc, out, err = fx.run("--no-worktrees", "--open-prs", "--gh", os.path.join(fx.tmp, "no-such-gh"))
+        check("gh absent with --open-prs: exits non-zero (3)", rc == 3, f"rc={rc}\n{out}")
         check("gh absent: PARTIAL labelled", "PARTIAL" in out, out)
         check("gh absent: next-free line carries PARTIAL", "PARTIAL" in line_for(out, "next free"), out)
         check("gh absent: still reads origin branches", "next free: 1.3.214" in out, out)
@@ -212,6 +213,25 @@ def main() -> int:
         check("gh: PR number shown on the head it read", "PR #7" in line_for(out, "origin/b213"), out)
         check("gh: absent head is could not tell, NOT SAFE, exit 3",
               rc == 3 and "could not tell" in line_for(out, "PR #8") and "NOT SAFE" in out, f"rc={rc}\n{out}")
+
+        # 9b. Without --open-prs nothing is partial: exit 0.
+        rc, out, err = fx.run("--no-worktrees")
+        check("no --open-prs: exit 0, no PARTIAL", rc == 0 and "PARTIAL" not in out, f"rc={rc}\n{out}")
+
+        # 9c. Fetch time: FETCH_HEAD mtime, labelled apart from "ref last moved".
+        fh = os.path.join(fx.clone, ".git", "FETCH_HEAD")
+        check("fixture: FETCH_HEAD exists after the fixture's fetch", os.path.exists(fh))
+        rc, out, err = fx.run("--no-worktrees")
+        last = line_for(out, "last fetch:")
+        check("FETCH_HEAD present: last fetch time printed with the --fetch hint",
+              last != "" and "could not tell" not in last and "--fetch" in last, out)
+        check("per-ref stamp is labelled as ref last moved", "ref last moved" in out
+              and "fetched" not in line_for(out, "origin/b213").lower(), out)
+        os.remove(fh)
+        rc, out, err = fx.run("--no-worktrees")
+        last = line_for(out, "last fetch:")
+        check("FETCH_HEAD absent: last fetch could not tell, with the --fetch hint, exit still 0",
+              "could not tell" in last and "--fetch" in last and rc == 0, f"rc={rc}\n{out}")
 
         # 10. Base unreadable: no silent default.
         rc, out, err = fx.run("--no-worktrees", "--base", "origin/nope")
