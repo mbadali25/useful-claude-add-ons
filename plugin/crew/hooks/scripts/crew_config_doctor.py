@@ -15,9 +15,10 @@ Layers: the machine file (`~/.claude/crew/config.json`) and the repo file
                  detail says whether it holds the default it had or another
                  value, never the value. A key in `NARROWED` also says that its
                  non-default value used to restrict something.
-  unknown        not in `crew_keys.KEY_META`, `COMING` or `DROPPED`, and not a
-                 runtime-written root (`platform`): a typo or a key from another
-                 crew version.
+  unregistered   not in `crew_keys.KEY_META`, `COMING` or `DROPPED`, and not a
+                 runtime-written root (`platform`). crew's registry lags the
+                 code, so this is NOT evidence the key is dead: it may still be
+                 read, and nothing will remove it.
   pending        a key in `crew_keys.COMING`: approved, not landed yet. Kept.
   wrong-layer    a known key in a layer that ignores it.
   invalid-value  a value outside the registry's allowed set (the key and the
@@ -27,9 +28,10 @@ Layers: the machine file (`~/.claude/crew/config.json`) and the repo file
   unreadable     the file is there and cannot be read: "could not tell" for
                  that layer, never "no findings".
 
-and an `action` for a later write step: `would-remove` (obsolete at its old
-default, and unknown keys), `needs-owner` (obsolete holding another value), and
-`report-only` for everything else, and for EVERY key under a humanOnly,
+and an `action` for a later write step: `would-remove` ONLY for a key in
+`crew_dropped.DROPPED` holding its dropped default (a tombstoned key),
+`needs-owner` (obsolete holding another value), and `report-only` for
+everything else, unregistered keys included, and for EVERY key under a humanOnly,
 trust-root or protected root (`crew_protected.PROTECTED`, `LEAVES`,
 `crew_humanonly.PATHS`, `crew_state.UNATTENDED_CLOUD_MACHINE_ONLY`), which no
 tool rewrites on its own.
@@ -38,7 +40,11 @@ A config VALUE is never printed, in text or JSON: values may be secrets or
 private paths. Key names and kinds only.
 
 Exit codes: 0 no findings; 1 findings; 3 could not tell (a layer's file is
-unreadable). A missing file is "absent", not an error.
+unreadable or has a repeated key, the directory is not in a git repo, or git
+cannot say where the repo config lives). A missing file is "absent", not an
+error. The repo is resolved to its top level, so a subdirectory works; a linked
+worktree with no `.crew/` of its own reads the main checkout's, says so, and
+carries `inherited: true` in the JSON (a write step must refuse on it).
 """
 
 import argparse
@@ -56,7 +62,7 @@ import crew_state
 
 EXIT_CLEAN, EXIT_FINDINGS, EXIT_COULD_NOT_TELL = 0, 1, 3
 
-KINDS = ("obsolete", "unknown", "pending", "wrong-layer", "invalid-value", "schema",
+KINDS = ("obsolete", "unregistered", "pending", "wrong-layer", "invalid-value", "schema",
          "unreadable")
 WOULD_REMOVE, NEEDS_OWNER, REPORT_ONLY = "would-remove", "needs-owner", "report-only"
 LAYERS = ("repo", "machine")
@@ -231,9 +237,9 @@ def diagnose_layer(layer, cfg):
             block = ".".join(parts[:cut])
             if block not in seen_unknown:
                 seen_unknown.add(block)
-                findings.append(_finding(layer, block, "unknown", WOULD_REMOVE,
-                                         "not read by this crew: a typo, or a key from "
-                                         "another crew version"))
+                findings.append(_finding(layer, block, "unregistered", REPORT_ONLY,
+                                         "crew's registry does not list this key; it may "
+                                         "still be read, and nothing will remove it"))
             continue
         if layer == "machine" and not crew_config.is_global_path(dotted):
             findings.append(_finding(layer, dotted, "wrong-layer", REPORT_ONLY,
@@ -259,23 +265,54 @@ def diagnose_layer(layer, cfg):
     return findings
 
 
+def _no_repeats(pairs):
+    seen = set()
+    for key, _ in pairs:
+        if key in seen:
+            raise ValueError("repeated key")
+        seen.add(key)
+    return dict(pairs)
+
+
 def _read(path):
-    """`(state, cfg, why)`: state is `absent`, `present` or `unreadable`."""
+    """`(state, cfg, why)`: state is `absent`, `present` or `unreadable`. A
+    repeated key in one object is unreadable: which value wins is a guess."""
     why = crew_config._unreadable_config(path)  # pylint: disable=protected-access
     if why:
         return "unreadable", None, why
     if not path or not os.path.lexists(path):
         return "absent", {}, None
-    with open(path, encoding="utf-8-sig") as handle:
-        return "present", json.load(handle), None
+    try:
+        with open(path, encoding="utf-8-sig") as handle:
+            return "present", json.load(handle, object_pairs_hook=_no_repeats), None
+    except ValueError:
+        return "unreadable", None, f"{os.path.basename(path)} repeats a key in one object"
 
 
-def diagnose(repo_file, global_file):
-    """The whole report from two file paths. Reads both, writes nothing."""
+def resolve_repo(directory):
+    """`(repo_file, source, note, problem)` for a directory anywhere in a repo:
+    the top level via git (as crew's own readers are given), then
+    `crew_common.repo_config_dir` for where the config is read from. `problem`
+    is a could-not-tell reason, else None. `note` is crew's own source line."""
+    top = crew_common.git_out(directory, "rev-parse", "--show-toplevel")
+    if not top:
+        return None, None, "", "not inside a git repository"
+    top = os.path.normpath(top)
+    crew_dir, source, detail = crew_common.repo_config_dir(top)
+    if source == crew_common.SOURCE_UNKNOWN:
+        return None, source, "", f"could not tell where the repo config lives ({detail})"
+    return (os.path.join(crew_dir, "config.json"), source,
+            crew_common.repo_config_source_line(top), None)
+
+
+def diagnose(repo_file, global_file, source=None, note="", problem=None):
+    """The whole report from two file paths. Reads both, writes nothing.
+    `source`, `note` and `problem` come from `resolve_repo`."""
     version = crew_config.installed_version() or "unknown"
     layers, findings = {}, []
     for layer, path in (("repo", repo_file), ("machine", global_file)):
-        state, cfg, why = _read(path)
+        state, cfg, why = _read(path) if not (layer == "repo" and problem) else (
+            "unreadable", None, problem)
         layers[layer] = state
         if state == "unreadable":
             findings.append({"layer": layer, "key": LABELS[layer], "kind": "unreadable",
@@ -288,7 +325,8 @@ def diagnose(repo_file, global_file):
               "reportOnly": sum(f["action"] == REPORT_ONLY for f in findings)}
     exit_code = (EXIT_COULD_NOT_TELL if "unreadable" in layers.values()
                  else EXIT_FINDINGS if findings else EXIT_CLEAN)
-    return {"crew": version, "layers": layers, "findings": findings, "counts": counts,
+    return {"crew": version, "layers": layers, "source": source or "own",
+            "inherited": source == crew_common.SOURCE_MAIN, "sourceNote": note, "findings": findings, "counts": counts,
             "total": len(findings), "newerSchema": any(f.get("newer") for f in findings),
             "changed": False, "exit": exit_code}
 
@@ -304,6 +342,8 @@ def render(report):
     lines = []
     for layer in LAYERS:
         lines.append(f"{layer} layer ({LABELS[layer]}): {report['layers'][layer]}")
+    if report["sourceNote"]:
+        lines.append(f"repo config source: {_shown(report['sourceNote'])}")
     for item in report["findings"]:
         lines.append(f"  [{item['layer']}] {_shown(item['key'])}: {item['kind']} - "
                      f"{item['detail']} ({item['action']})")
@@ -322,9 +362,9 @@ def main(argv=None):
                         help="machine config file (default: ~/.claude/crew/config.json)")
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     args = parser.parse_args(argv)
-    repo_file = crew_common.repo_config_file(os.path.abspath(args.repo), "config.json")
+    repo_file, source, note, problem = resolve_repo(os.path.abspath(args.repo))
     global_file = args.global_file if args.global_file else crew_config.GLOBAL_CONFIG_PATH
-    report = diagnose(repo_file, global_file)
+    report = diagnose(repo_file, global_file, source, note, problem)
     print(json.dumps(report, indent=2, sort_keys=True) if args.json else render(report))
     return report["exit"]
 

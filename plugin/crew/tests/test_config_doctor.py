@@ -5,6 +5,8 @@ import copy
 import hashlib
 import json
 import os
+import re
+import subprocess
 
 import pytest
 
@@ -116,12 +118,13 @@ def test_machine_shell_route_default_is_the_machine_one():
     assert row["action"] == doctor.WOULD_REMOVE
 
 
-def test_unknown_key_would_remove_and_block_is_named_once():
+def test_unregistered_key_is_report_only_and_block_is_named_once():
     cfg = _repo()
     cfg["zzTypo"] = {"a": 1, "b": 2}
     rows = _find(doctor.diagnose_layer("repo", cfg), "zzTypo")
-    assert len(rows) == 1 and rows[0]["kind"] == "unknown"
-    assert rows[0]["action"] == doctor.WOULD_REMOVE
+    assert len(rows) == 1 and rows[0]["kind"] == "unregistered"
+    assert rows[0]["action"] == doctor.REPORT_ONLY
+    assert "nothing will remove it" in rows[0]["detail"]
     assert not _find(doctor.diagnose_layer("repo", cfg), "zzTypo.a")
 
 
@@ -174,7 +177,7 @@ def test_unknown_key_under_protected_root_is_report_only(key):
     rows = doctor.diagnose_layer("repo", _set(_repo(), key, SENTINEL))
     assert rows, key
     if key.startswith("zzTop"):
-        assert [r["action"] for r in rows] == [doctor.WOULD_REMOVE]  # control: not protected
+        assert [r["kind"] for r in rows] == ["unregistered"]  # control: not protected
         return
     assert {r["action"] for r in rows} == {doctor.REPORT_ONLY}, rows
 
@@ -206,9 +209,16 @@ def test_dropped_key_under_a_protected_root_is_never_would_remove(monkeypatch):
 
 # --- files, exit codes, output -----------------------------------------------
 
+def _git_init(path):
+    if not (path / ".git").exists():
+        subprocess.run(["git", "init", "-q", str(path)], check=True, stdin=subprocess.DEVNULL,
+                       capture_output=True)
+
+
 def _run(tmp_path, repo, machine, *extra):
     repo_dir = tmp_path / "repo"
     (repo_dir / ".crew").mkdir(parents=True, exist_ok=True)
+    _git_init(repo_dir)
     rf = _write(repo_dir / ".crew" / "config.json", repo) if repo is not None else None
     if repo is None and (repo_dir / ".crew" / "config.json").exists():
         os.remove(repo_dir / ".crew" / "config.json")
@@ -231,8 +241,8 @@ def test_findings_exit_1_and_summary_line_shape(tmp_path, capsys):
     _, _, argv = _run(tmp_path, cfg, _machine())
     assert doctor.main(argv) == 1
     last = capsys.readouterr().out.strip().splitlines()[-1]
-    assert last.startswith("crew ") and "2 config findings (1 removable, 1 need the owner, " \
-        "0 report-only) - nothing was changed" in last
+    assert last.startswith("crew ") and "2 config findings (0 removable, 1 need the owner, " \
+        "1 report-only) - nothing was changed" in last
 
 
 def test_unreadable_file_is_could_not_tell_exit_3(tmp_path, capsys):
@@ -287,3 +297,123 @@ def test_files_are_byte_identical_after_a_run(tmp_path):
     assert before == after
     assert mtimes == {p: os.stat(p).st_mtime_ns for p in (rf, mf)}
     assert sorted(os.listdir(tmp_path / "repo" / ".crew")) == ["config.json"]
+
+
+# --- review round: tombstones only are removable -----------------------------
+
+READ_BUT_UNREGISTERED = ["docs.diagramsDir", "webtest.storageState", "coord.remote",
+                         "change.actions", "context.tempDir", "dev.order"]
+
+
+@pytest.mark.parametrize("key", READ_BUT_UNREGISTERED)
+def test_keys_crew_reads_today_are_never_would_remove(key):
+    rows = doctor.diagnose_layer("repo", _set(_repo(), key, SENTINEL))
+    assert all(r["action"] != doctor.WOULD_REMOVE for r in rows), rows
+
+
+def _scan_config_reads():
+    """Dotted keys that crew's scripts read from a config dict, found by regex:
+    `x.get("root").get("leaf")`, `["root"]["leaf"]`, `<root>.get("leaf")` where the
+    variable is named like a registered root, and dotted string literals under a
+    registered root. It cannot see keys built at run time, read through a helper
+    with a variable name, or read from a dict named otherwise."""
+    roots = ({k.split(".")[0] for k in crew_keys.KEY_META}
+             | {k.split(".")[0] for k in crew_dropped.DROPPED})
+    scripts = os.path.dirname(doctor.__file__)
+    chain = re.compile(r'\.get\(\s*"(\w+)"\s*(?:,\s*\{\}\s*)?\)\s*\.get\(\s*"(\w+)"')
+    sub = re.compile(r'\["(\w+)"\]\s*\[\s*"(\w+)"\s*\]')
+    var = re.compile(r'\b(\w+)\.get\(\s*"(\w+)"')
+    dotted = re.compile(r'"([a-z][A-Za-z]*(?:\.[A-Za-z]+)+)"')
+    skip = {"json", "md", "txt", "sh", "exe", "log", "py", "com", "lock", "yml", "yaml", "ps1"}
+    found = set(READ_BUT_UNREGISTERED)
+    for name in sorted(os.listdir(scripts)):
+        if not name.endswith(".py") or name == "crew_config_doctor.py":
+            continue
+        with open(os.path.join(scripts, name), encoding="utf-8") as fh:
+            text = fh.read()
+        for a, b in chain.findall(text) + sub.findall(text) + var.findall(text):
+            if a in roots:
+                found.add(f"{a}.{b}")
+        for d in dotted.findall(text):
+            if d.split(".")[0] in roots and d.split(".")[-1] not in skip:
+                found.add(d)
+    return sorted(found)
+
+
+def test_no_key_the_code_reads_is_ever_would_remove(capsys):
+    found = _scan_config_reads()
+    assert len(found) > 100
+    unregistered = []
+    for dotted in found:
+        for layer in ("repo", "machine"):
+            rows = doctor.diagnose_layer(layer, _set({}, dotted, SENTINEL))
+            for row in rows:
+                if row["action"] == doctor.WOULD_REMOVE:
+                    assert row["kind"] == "obsolete", (dotted, row)
+                    assert crew_dropped.DROPPED.get(row["key"]) is not None, (dotted, row)
+        if dotted not in crew_keys.KEY_META and not any(
+                dotted == d or dotted.startswith(d + ".") for d in crew_dropped.DROPPED) \
+                and not any(dotted.startswith(k + ".") for k in crew_keys.KEY_META):
+            unregistered.append(dotted)
+    with capsys.disabled():
+        print("\nread-but-unregistered keys (registry follow-up):", ", ".join(unregistered))
+
+
+def test_only_a_tombstone_at_its_default_is_would_remove():
+    for layer, base in (("repo", _repo()), ("machine", _machine())):
+        for name, (default, _) in crew_dropped.DROPPED.items():
+            rows = doctor.diagnose_layer(layer, _set(copy.deepcopy(base), name, default))
+            assert all(r["action"] != doctor.WOULD_REMOVE or r["kind"] == "obsolete"
+                       for r in rows), (name, rows)
+
+
+# --- review round: location, worktree, repeated keys ---------------------------
+
+def test_run_from_a_subdirectory_finds_the_repo_config(tmp_path, capsys):
+    cfg = _set(_repo(), "pm.maxLines", 3)
+    _, _, argv = _run(tmp_path, cfg, None, "--json")
+    deep = tmp_path / "repo" / "sub" / "deep"
+    deep.mkdir(parents=True)
+    argv[argv.index("--repo") + 1] = str(deep)
+    assert doctor.main(argv) == 1
+    data = json.loads(capsys.readouterr().out)
+    assert data["layers"]["repo"] == "present" and data["total"] == 1
+
+
+def test_outside_a_git_repo_is_could_not_tell_not_clean(tmp_path, capsys, monkeypatch):
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+    assert doctor.main(["--repo", str(plain), "--global-file", str(tmp_path / "m.json")]) == 3
+    out = capsys.readouterr().out
+    assert "not inside a git repository" in out and "could not tell" in out
+
+
+def test_linked_worktree_without_crew_dir_reports_inheritance(tmp_path, capsys):
+    main = tmp_path / "main"
+    main.mkdir()
+    env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t",
+               GIT_COMMITTER_EMAIL="t@t")
+    for args in (["init", "-q", str(main)],):
+        subprocess.run(["git"] + args, check=True, capture_output=True, env=env)
+    subprocess.run(["git", "-C", str(main), "commit", "-q", "--allow-empty", "-m", "x"],
+                   check=True, capture_output=True, env=env)
+    (main / ".crew").mkdir()
+    _write(main / ".crew" / "config.json", _set(_repo(), "pm.maxLines", 3))
+    work = tmp_path / "wt"
+    subprocess.run(["git", "-C", str(main), "worktree", "add", "-q", "-b", "b", str(work)],
+                   check=True, capture_output=True, env=env)
+    assert doctor.main(["--repo", str(work), "--global-file", str(tmp_path / "m.json"),
+                        "--json"]) == 1
+    data = json.loads(capsys.readouterr().out)
+    assert data["inherited"] is True and "main checkout" in data["sourceNote"]
+    own = doctor.main(["--repo", str(main), "--global-file", str(tmp_path / "m.json"), "--json"])
+    assert own == 1 and json.loads(capsys.readouterr().out)["inherited"] is False
+
+
+def test_repeated_key_in_one_object_is_could_not_tell(tmp_path, capsys):
+    _, _, argv = _run(tmp_path, '{"schema": 8, "qa": {"provider": "auto", "provider": "x"}}',
+                      None)
+    assert doctor.main(argv) == 3
+    out = capsys.readouterr().out
+    assert "repeats a key" in out and "x" not in out.split("repeats a key")[1].splitlines()[0]

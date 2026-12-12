@@ -67,7 +67,7 @@ are left out of the blank, each with its reason; `template.annotated.md` shows w
    python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_config_doctor.py" --repo .
    ```
 
-   It names obsolete (removed), unknown, wrong-layer and out-of-range keys and an old or newer
+   It names obsolete (removed), unregistered, wrong-layer and out-of-range keys and an old or newer
    schema, never prints a value, writes nothing, and exits 0 (none), 1 (findings) or 3 (a file
    could not be read). Keys under humanOnly, trust-root and protected roots are only reported.
 5. An older repository set up by crew 0.20 needs `/crew:migrate` first. After a plugin update, run
