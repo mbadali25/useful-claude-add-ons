@@ -32,6 +32,7 @@ _GATED = _F + "test_a_declared_dispatch_beside_harmless_words_is_still_a_deploy[
 _ATTACK = _G + "test_a_line_outside_the_grammar_stays_could_not_tell[{}]"
 _REOPENED = _G + "test_a_harmless_line_outside_the_grammar_is_could_not_tell_again[{}]"
 _REFUSES = _G + "test_the_grammar_refuses_what_it_does_not_model[{}]"
+_CODE = _G + "test_a_bound_interpreter_handed_code_stays_could_not_tell[{}]"
 _TWO = _F + "test_a_dispatch_given_the_environment_twice_blocks[{}]"
 _PS_MASK = _F + "test_the_powershell_mask_takes_only_quotes_that_read_one_way[{}]"
 _PS_STATIC = _F + "test_a_static_member_is_cleared_by_type_and_by_name[{}]"
@@ -210,6 +211,22 @@ PROMOTE_FALSE_BLOCK_MUTATIONS = (
      '    if len(word) != 1:\n        return None\n    kind, text = word[0]\n',
      '    if not word:\n        return None\n    kind, text = word[0]\n',
      _REOPENED.format("a use glued to an empty variable")),
+    # --- round 5: a bound interpreter is handed no code ----------------------
+    ("_promote_dispatch.py credits a bound interpreter handed code",
+     DISPATCH,
+     '            if any(_g_option(word) for word in words[1:]):\n',
+     '            if False:\n',
+     _CODE.format("the line the fifth review ran")),
+    ("_promote_dispatch.py reads an option behind an empty variable as a plain word",
+     DISPATCH,
+     '            flat += _G_EXPANSION.sub("", text)\n',
+     '            flat += text\n',
+     _CODE.format("an option behind an empty variable in double quotes")),
+    ("_promote_dispatch.py takes any option that starts like a listed one",
+     DISPATCH,
+     '    return flat.startswith("-") and not (written and flat in _G_OPTIONS)\n',
+     '    return flat.startswith("-") and not flat.startswith(tuple(_G_OPTIONS))\n',
+     _CODE.format("a code option glued to a listed one")),
     # --- round 4: one dispatch, the environment given more than once ---------
     ("_promote_dispatch.py reads two environment inputs of one dispatch as one",
      DISPATCH,

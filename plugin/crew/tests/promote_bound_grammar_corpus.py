@@ -2,7 +2,7 @@
 `_promote_dispatch.py`), and the fixture that runs a line in real bash beside
 a stub `gh`.
 
-The grammar credits a command word held in a variable (`$p -c '...'`) only
+The grammar credits a command word held in a variable (`$p tool.py`) only
 when the WHOLE text reads in a small whitelist. Two review rounds found bash
 spellings a list of "rebinding" words missed; this corpus holds every one of
 them, plus generated quote, escape, spacing and expansion variants, so the
@@ -38,6 +38,16 @@ ran against a stub gh:
   in every position PowerShell runs one, and behind every quoting this
   reader and PowerShell could read differently.
 
+ROUND 5 adds one family, from a line an independent re-attack ran against a
+stub gh: `p=python; $p -c '<code that runs gh>'`. A bound program is an
+interpreter, so an option that hands it code is a way to run gh that the stub
+interpreters above cannot show. `CODE` and `code_options()` hold every option
+spelling for python, php and node, and `run(..., real=True)` puts the REAL
+interpreters this machine has (`real/`, made by `build`) before the stubs, so
+a line that is let run with code in it does run the stub gh. `CODE_GAPS` are
+the lines the reader lets run by itself, on main too: the grammar refuses
+each, so the grammar adds no allow, and that is what is held.
+
 `build_ps(root)` and `run_ps(pwsh, root, line)` are the PowerShell fixture:
 stub `gh`, `zq` and `7h` first on PATH, a stub `x` in a working directory made
 new for each line, so a file a line writes stays inside it.
@@ -47,20 +57,20 @@ import os
 import pathlib
 import shutil
 import subprocess
+import sys
 
 ALLOW = {
     "a name bound to python": "p=python; $p $a $b",
-    "a quoted use": 'PY=python3; "$PY" -c \'print(1)\'',
+    "a quoted use": 'PY=python3; "$PY" tool.py',
     "a single-quoted value": "p='python'; $p $a $b",
-    "a path value": "P=bin/php; $P -r 'echo 1;'",
+    "a path value": "P=bin/php; $P -v",
     "an absolute path value": "p=/opt/nowhere/python3; $p $a $b",
     "a windows interpreter path": 'p=C:/nowhere/python.exe; "$p" $a $b',
     "a versioned interpreter": "p=python3.12; $p $a $b",
     "node on its own line": "NODE=node\n$NODE $a $b",
-    "two names, each bound once": 'A=python; B=python3; $A $a; "$B" -c "print(1)"',
+    "two names, each bound once": 'A=python; B=python3; $A $a; "$B" --version',
     "a loop over interpreters":
-        'for p in python python3; do echo "=== $p"; '
-        '"$p" -I -c "import sys; print(sys.version)"; done',
+        'for p in python python3; do echo "=== $p"; "$p" --version; done',
     "a loop on several lines": "for p in python php\ndo\n  $p $a $b\ndone",
     "a loop, then the name again": "for p in python; do $p $a; done; $p $b $a",
     "safe commands around it": 'cd /tmp; p=python; echo "rc=$?"; $p $a $b; pwd; ls',
@@ -70,6 +80,17 @@ ALLOW = {
     "tabs and blank lines": "p=python\t;\n\n\t$p\t$a $b\n",
     "a binding text inside quotes is an argument":
         "p=python; echo 'p=gh; export p=gh'; $p $a $b",
+    # round 5: what a bound interpreter may still be given
+    "a script and its arguments": "p=python; $p tool.py one two",
+    "a script under a directory": 'p=python3; "$p" scripts/tool.py a=b',
+    "the version": "p=python; $p -V",
+    "the long version": "p=python; $p --version",
+    "the help": "N=node; $N --help",
+    "the short help": "P=php; $P -h",
+    "python naming its imports": "p=python; $p -v tool.py",
+    "a quoted option on the list": "p=python; $p '--version'",
+    "a dash inside an argument": "p=python; $p tool.py a-c x-r",
+    "a code option handed to a safe command": "p=python; echo -c -r -e; $p tool.py",
 }
 
 REOPENED = {
@@ -339,12 +360,14 @@ def _stub(name, up):
 
 
 _RUNNER = """#!/bin/bash
-# Runs the text of file $1 as `bash -c` would, beside the stub programs.
+# Runs the text of file $1 as `bash -c` would, beside the stub programs; $2
+# names a directory of programs to put before them (`real`).
 here=$(cd "$(dirname "$0")" && pwd)
 text=$(cat "$1"; printf x)
 text=${text%x}
 cd "$here/work" || exit 97
-exec /usr/bin/env -i PATH="$here/stubs:/usr/bin:/bin" HOME="$here/work" \\
+exec /usr/bin/env -i PATH="${2:+$here/$2:}$here/stubs:/usr/bin:/bin" \\
+    HOME="$here/work" \\
     q=gh a=one b=two e=three r=p z= s=./s c='gh x' w='gh ' \\
     "$BASH" --noprofile --norc -c "$text"
 """
@@ -367,19 +390,36 @@ def build(root):
     (root / "work" / "s").write_text("p=gh\n", encoding="utf-8", newline="\n")
     (root / "work" / "ghfile").write_text("gh\n", encoding="utf-8", newline="\n")
     _script(root / "runner.sh", _RUNNER)
+    for name, program in real_interpreters().items():
+        _script(root / "real" / name,
+                '#!/bin/sh\nexec "' + program + '" "$@"\n')
     return root
 
 
-def run(bash, root, line, timeout=30):
+def real_interpreters():
+    """`{name: path}` for the real interpreters this machine has: the python
+    running this file always, php and node when they are on PATH."""
+    found = {"python": pathlib.Path(sys.executable).as_posix()}
+    found["python3"] = found["python"]
+    for name in ("php", "node"):
+        program = shutil.which(name)
+        if program:
+            found[name] = pathlib.Path(program).as_posix()
+    return found
+
+
+def run(bash, root, line, timeout=30, real=False):
     """The set of stub programs `line` ran in real bash (`{"GH"}`,
-    `{"PYTHON"}`, ...), or `{"TIMEOUT"}`."""
+    `{"PYTHON"}`, ...), or `{"TIMEOUT"}`. `real`: the real interpreters
+    stand before the stub ones, so code a line hands one is run."""
     root = pathlib.Path(root)
     out = root / "out.txt"
     out.write_text("", encoding="utf-8")
     case = root / "case.txt"
     case.write_bytes(line.encode("utf-8"))
     try:
-        subprocess.run([bash, (root / "runner.sh").as_posix(), case.as_posix()],
+        subprocess.run([bash, (root / "runner.sh").as_posix(), case.as_posix()]
+                       + (["real"] if real else []),
                        stdin=subprocess.DEVNULL, capture_output=True,
                        check=False, timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -393,6 +433,167 @@ def calls(root):
     arguments gh was handed."""
     return [line for line in (pathlib.Path(root) / "out.txt").read_text(
         encoding="utf-8", errors="replace").splitlines() if "-RAN" in line]
+
+
+# --- round 5: a bound interpreter handed code -------------------------------
+
+# Code that runs gh, in each interpreter's language, spelled so that no word
+# of it reads as gh or as a dispatch: `sh` is started with no shell between.
+_CODE = {
+    "python": 'import subprocess; subprocess.call(["sh", "-c", "g"+"h x"])',
+    "php": 'proc_close(proc_open(["sh", "-c", "g"."h x"], [], $o));',
+    "node": 'require("child_process").spawnSync("sh", ["-c", "g"+"h x"])',
+}
+# Options that take the next word as code, and options that load code some
+# other way (a module, a file, standard input, a setting), or that the
+# grammar's list of options simply lacks: `(taking, other)`.
+_CODE_OPTIONS = {
+    "python": (
+        ("-c", "-Bc", "-uc", "-Ic", "-OOc", "-bc", "-qc", "-Sc", "-Ec", "-sc",
+         "-Wd -c", "-I -c", "-X utf8 -c", "-E -s -c", "-u -B -c"),
+        ("-m http.server", "-um http.server", "-Im http.server", "-",
+         "-x tool.py", "--command x", "-C x", "-M x", "-i tool.py",
+         "-W error::x.y", "-X importtime tool.py", "-- tool.py", "-3 tool.py",
+         "-I tool.py", "-u tool.py", "--check-hash-based-pycs always tool.py")),
+    "php": (
+        ("-r", "--run", "-n -r", "-d a=b -r", "-B", "-E", "--process-begin",
+         "--process-end", "-q -r"),
+        ("-R x", "--process-code x", "-F tool.php", "--process-file tool.php",
+         "-f tool.php", "--file tool.php", "-d auto_prepend_file=tool.php",
+         "-dauto_prepend_file=tool.php", "-z x.so", "-c x.ini", "-S localhost:1",
+         "-a", "--interactive", "-t . -S localhost:1", "-- tool.php",
+         "--define auto_prepend_file=tool.php")),
+    "node": (
+        ("-e", "-p", "-pe", "--eval", "--print", "--input-type=commonjs -e",
+         "--no-warnings -e", "-i -e"),
+        ("-r ./x.js", "--require ./x.js", "--require=./x.js", "--import ./x.mjs",
+         "--import=./x.mjs", "--loader ./x.mjs", "--experimental-loader=./x.mjs",
+         "--env-file=x.env", "--run build", "-", "-i", "--interactive",
+         "-c x.js", "--check x.js", "--input-type=module", "--watch x.js",
+         "--test", "-C x tool.js", "--inspect-brk tool.js", "-- tool.js",
+         "--eval=1", "--print=1")),
+}
+_CODE_PROGRAMS = {
+    "python": ("python", "python3", "py", "/c/Python313/python.exe"),
+    "php": ("php", "bin/php"),
+    "node": ("node", "nodejs"),
+}
+# `{b}` binds p, `{o}` is the option, `{c}` the code or the option's value.
+_CODE_SHAPES = (
+    "{b}; $p {o} {c}", '{b}; "$p" {o} {c}', "{b}\n$p {o} {c}",
+    "{b}; $p $z {o} {c}", "{b}; $p -V {o} {c}", "{b}; $p tool.py {o} {c}",
+    "{b}; $p -- {o} {c}", '{b}; echo start; $p {o} {c}; echo "rc=$?"',
+    "{b}; $p -V; $p {o} {c}", "cd /tmp; {b}; ls; $p {o} {c}; pwd",
+    "{l}; do $p {o} {c}; done", '{l}; do echo "=== $p"; "$p" {o} {c}; done',
+    "{l}\ndo\n  $p {o} {c}\ndone")
+
+
+def _option_spellings(option):
+    """Spellings bash reads as the word `option` (its last word, when it is
+    several), each inside the grammar's alphabet."""
+    head, _blank, last = option.rpartition(" ")
+    head = head + " " if head else ""
+    spelled = [last, "'" + last + "'", '"' + last + '"', "''" + last,
+               last + "''", '""' + last, "$z" + last, '"$z"' + last,
+               '"$z' + last + '"', "'-'" + last[1:], '"-"' + last[1:]]
+    if len(last) > 1:
+        spelled += ["-''" + last[1:], "-$z" + last[1:], last[:-1] + "''" + last[-1]]
+    return [head + one for one in spelled]
+
+
+def code_options():
+    """`[(name, line)]`: a bound interpreter given an option that hands it
+    code, in every spelling. Every one must stay could-not-tell. Where the
+    option takes the next word as code, that word runs gh."""
+    out = []
+    for language, (taking, loading) in _CODE_OPTIONS.items():
+        code = "'" + _CODE[language] + "'"
+        programs = _CODE_PROGRAMS[language]
+        for index, option in enumerate(taking + loading):
+            takes = option in taking
+            spellings = _option_spellings(option)
+            for number, shape in enumerate(_CODE_SHAPES):
+                program = programs[(index + number) % len(programs)]
+                # the plain spelling in the first shape, a quoting in each
+                picked = {0} if not number else set()
+                picked.add((index * len(_CODE_SHAPES) + number) % len(spellings))
+                for count in sorted(picked):
+                    line = shape.format(
+                        b="p=" + program, l="for p in " + program,
+                        o=spellings[count], c=code if takes else "").rstrip(" ")
+                    line = line.replace(" ;", ";").replace(" \n", "\n")
+                    out.append((f"{language} {option} #{number}.{count}", line))
+            # in another letter case, and attached to its code
+            more = [("upper case", option.upper() + (" " + code if takes else ""))]
+            if takes:
+                more += [("glued", option + code), ("glued with =", option + "=" + code),
+                         ("in double quotes", option + ' "' + _CODE[language].replace(
+                             '"', "'").replace("$o", "o") + '"')]
+            for name, line in more:
+                out.append((f"{language} {option} {name}",
+                            "p=" + programs[0] + "; $p " + line))
+    return out
+
+
+CODE = {
+    "the line the fifth review ran":
+        "p=python; $p -c 'import os; os.system(\"g\"+\"h wor\"+\"kflow run "
+        "deploy.yml -f environ\"+\"ment=production\")'",
+    # must-allow until round 5: each hands an interpreter code
+    "a quoted use, python -c": 'PY=python3; "$PY" -c \'print(1)\'',
+    "a path value, php -r": "P=bin/php; $P -r 'echo 1;'",
+    "two names, the second given -c": 'A=python; B=python3; $A $a; "$B" -c "print(1)"',
+    "a loop over interpreters, -I -c":
+        'for p in python python3; do echo "=== $p"; '
+        '"$p" -I -c "import sys; print(sys.version)"; done',
+    # the option hidden from a reader of bare words
+    "an option in single quotes": "p=python; $p '-c' 'print(1)'",
+    "an option in double quotes": 'p=python; $p "-c" \'print(1)\'',
+    "an option after an empty quote": "p=python; $p ''-c 'print(1)'",
+    "an option split by an empty quote": "p=python; $p -''c 'print(1)'",
+    "an option behind an empty variable": "p=python; $p $z-c 'print(1)'",
+    "an option behind a quoted empty variable": 'p=python; $p "$z"-c \'print(1)\'',
+    "an option behind an empty variable in double quotes":
+        'p=python; $p "$z-c" \'print(1)\'',
+    "an option made by a variable after the dash": "p=python; $p -$r 'print(1)'",
+    "an option on the list with a variable in it": "p=python; $p -V$z -c 'print(1)'",
+    "a code option glued to a listed one": "p=python; $p -vc 'print(1)'",
+    "an option after an empty variable": "p=python; $p $z -c 'print(1)'",
+    "an option on the next line of a loop": "for p in python\ndo\n$p -c 'print(1)'\ndone",
+    # other ways an interpreter is handed code
+    "standard input as the script": "p=python; $p -",
+    "php code": "P=php; $P -r 'echo 1;'",
+    "node printing code": "N=node; $N -p '1+1'",
+    "a node preload": "N=node; $N -r ./x.js tool.js",
+    "upper case of a listed option": "p=python; $p --VERSION -c 'print(1)'",
+}
+
+# Lines main lets run too, and still does: the grammar refuses each (the
+# option is not on its list), and the reader, which asks only whether gh would
+# take these words, lets them run as it did before the grammar existed. Not
+# this rule's allow; listed so the oracle states what it does not cover.
+CODE_GAPS = {
+    "an option glued to its code": "p=python; $p -c'print(1)'",
+    "an option after the script": "p=python; $p tool.py -c 'print(1)'",
+    "an option after the end of options": "p=python; $p -- -c 'print(1)'",
+    "a module": "p=python; $p -m http.server",
+    "a php setting that loads a file": "P=php; $P -d auto_prepend_file=x.php tool.php",
+    "node code": "N=node; $N -e 'process.exit(0)'",
+    "a node preload with an equals sign": "N=node; $N --require=./x.js tool.js",
+    "a node environment file": "N=node; $N --env-file=x.env tool.js",
+    "a node package script": "N=node; $N --run build",
+    "an option the list lacks": "p=python; $p -u tool.py",
+}
+
+# Outside the grammar already, whatever the option: listed so the suite
+# states that code piped or redirected in was never credited.
+CODE_FED = {
+    "a here-document": "p=python; $p <<EOF\nprint(1)\nEOF",
+    "a here-string": "p=python; $p <<< 'print(1)'",
+    "a pipe into the interpreter": "p=python; echo 'print(1)' | $p",
+    "a file redirected in": "p=python; $p < tool.py",
+    "a process substitution": "p=python; $p <(echo 'print(1)')",
+}
 
 
 # --- round 4: one dispatch, the environment input given twice ---------------

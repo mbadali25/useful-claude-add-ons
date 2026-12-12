@@ -1065,9 +1065,9 @@ def _ps_expression_word(word, top):
         _GH_TOKEN.search(re.sub(r"[\"'`^]", "", one)) for one in texts)
 
 
-# A bash command word that is one variable (`"$p" -c '...'`, `$P -r '...'`)
-# cannot be gh when the command binds THAT variable to a program that is not
-# gh. Two review rounds showed that a list of the ways bash can rebind a name
+# A bash command word that is one variable (`"$p" tool.py`, `$P -v`) cannot
+# be gh when the command binds THAT variable to a program that is not gh.
+# Two review rounds showed that a list of the ways bash can rebind a name
 # is never complete (`printf -v`, `"export"`, `$_`, IFS, a multi-word value,
 # a quoted wrapper...), so the credit is a WHITELIST GRAMMAR that fails
 # closed: it is given only when the WHOLE command text, every statement of
@@ -1077,9 +1077,11 @@ def _ps_expression_word(word, top):
 #   text       := statement { (";" | newline) statement }
 #   statement  := empty | assignment | invocation | loop
 #   assignment := NAME "=" program            exactly one word, nothing else
-#   invocation := command { argument }
-#   command    := one of _G_SAFE, bare        `echo`, `cd`, `cat`...
-#               | "$NAME" or $NAME            NAME bound earlier in the text
+#   invocation := safe { argument } | bound { plain }
+#   safe       := one of _G_SAFE, bare        `echo`, `cd`, `cat`...
+#   bound      := "$NAME" or $NAME            NAME bound earlier in the text
+#   plain      := an argument that is no option, or is one of _G_OPTIONS
+#                 (`-V`, `-v`, `--version`, `-h`, `--help`) written out
 #   loop       := "for" NAME "in" program {program} (";"|newline)
 #                 "do" invocation { (";"|newline) invocation } (";"|newline)
 #                 "done"
@@ -1100,8 +1102,24 @@ def _ps_expression_word(word, top):
 # `time`), no builtin that can bind a name (`export`, `declare`, `read`,
 # `printf`, `eval`, `.`, `trap`...) and no program that runs its arguments
 # (`env`, `nice`, `sudo`, `xargs`...), however it is quoted. No control
-# character but tab and newline, anywhere. A text in the grammar runs only
-# the `_G_SAFE` commands and the listed interpreters.
+# character but tab and newline, anywhere.
+#
+# A bound program is an INTERPRETER, and an interpreter handed code runs it:
+# `p=python; $p -c 'import os; os.system("g"+"h wor"+"kflow run ...")'` sent
+# a production dispatch to a stub gh in real bash (fifth review round). So an
+# argument of a bound command that reads as an option gets no credit: one
+# that starts with `-` once its quotes and its `$NAME` are taken away (`-c`,
+# `-Bc`, `"-c"`, `''-c`, `$z-c`, `--eval=...`, `-r`, `-e`, `-m`, `-`, `--`),
+# in any position, unless the word is exactly one of `_G_OPTIONS`. That is a
+# whitelist too: a list of code options misses `php -d auto_prepend_file=`,
+# `node --env-file`, `node --run`, `python -W` and the next one.
+#
+# WHAT THE CREDIT GUARANTEES: a text in the grammar starts only the `_G_SAFE`
+# commands and the listed interpreters, and starts no interpreter with an
+# option that hands it code, a module, a preload or its standard input as a
+# script. It does NOT say what a script FILE the interpreter is given does
+# (`$p tool.py`), nor what an argument that is a variable holds (`$p $a`):
+# as for a literal `python tool.py`, which this reader never looked into.
 #
 # The corpus and the real-bash oracle that hold this are
 # tests/promote_bound_grammar_corpus.py and tests/test_promote_bound_grammar.py.
@@ -1110,6 +1128,9 @@ _G_BARE = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
                     "0123456789_./:@%+,=-")
 _G_SAFE = frozenset(("echo", "true", "false", ":", "cd", "pwd", "ls", "cat",
                      "head", "tail", "grep", "wc", "sleep", "date"))
+# The options a bound interpreter may be given: each prints a version or a
+# help text, or (`python -v`) names what is imported, in every listed one.
+_G_OPTIONS = frozenset(("-V", "-v", "--version", "-h", "--help"))
 _G_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 _G_EXPANSION = re.compile(r"\$(?:(" + _G_NAME + r")|\?)")
 _G_DOUBLE = re.compile(r"(?:[^\"$`\\]|\$(?:" + _G_NAME + r"|\?))*")
@@ -1215,6 +1236,22 @@ def _g_variable(word):
     return None
 
 
+def _g_option(word):
+    """True when an argument of a bound command reads as an option the
+    grammar does not list: with its quotes and its `$NAME` taken away it
+    starts with `-`, and it is not one of `_G_OPTIONS` written out."""
+    flat, written = "", True
+    for kind, text in word:
+        if kind == "variable":
+            written = False
+        elif kind == "double":
+            written = written and "$" not in text
+            flat += _G_EXPANSION.sub("", text)
+        else:
+            flat += text
+    return flat.startswith("-") and not (written and flat in _G_OPTIONS)
+
+
 def _g_assignment(words):
     """The NAME a statement binds to a program, or None when it is not
     exactly one `NAME=program` word."""
@@ -1248,8 +1285,10 @@ def _g_loop(words):
 
 def _bound_grammar(text):
     """True when the whole of `text` reads in the grammar above and at least
-    one command word is a bound variable: the text then runs only the
-    `_G_SAFE` commands and the listed interpreters, never gh."""
+    one command word is a bound variable: the text then starts only the
+    `_G_SAFE` commands and the listed interpreters, and hands no interpreter
+    an option that carries code. What a script file it names does is not
+    read."""
     statements = _g_statements(text)
     if statements is None:
         return False
@@ -1268,6 +1307,8 @@ def _bound_grammar(text):
         if name is not None:
             if name not in bound:
                 return False  # unbound, or bound only later in the text
+            if any(_g_option(word) for word in words[1:]):
+                return False  # `-c`, `-r`, `-e`, `-m`, `-`: code to run
             used = True
         elif _g_literal(words[0]) in _G_SAFE and words[0][0][0] == "bare":
             continue
@@ -1370,7 +1411,7 @@ def _cannot_dispatch(argv, top, shell):
     if shell == "bash" and words[0] == _HOLE and _bound_grammar(whole) \
             and whole_is_bash \
             and not _names_a_dispatch(args, shell, code_flags=False):
-        return True  # bound to programs that are not gh: `-c` is theirs
+        return True  # bound to programs that are not gh, given no code
     if _names_a_dispatch(args, shell):
         return False
     # `& $x\run.exe` in PowerShell keeps the command word as written.

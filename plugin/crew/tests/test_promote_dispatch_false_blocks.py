@@ -107,21 +107,21 @@ def test_a_powershell_expression_statement_is_not_could_not_tell(name):
 
 BASH_ALLOW = {
     "a loop variable bound to literal programs":
-        'for p in python python3; do echo "=== $p"; "$p" -I -c "import sys; print(sys.version)"; done',
+        'for p in python python3; do echo "=== $p"; "$p" --version; done',
     "a loop list of interpreter paths":
         'for p in /c/Python313/python.exe /c/Python312/python.exe; '
-        'do "$p" -c "import pytest; print(1)"; done',
+        'do "$p" tools/check.py; done',
     "a program path assigned before use":
-        "P=bin/php; $P -v; $P -r 'die(\"x\\n\");'",
+        "P=bin/php; $P -v; $P artisan migrate:status",
     "a program path assigned after a cd":
-        "cd /repo; P=bin/php; $P -r 'echo 1;'",
+        "cd /repo; P=bin/php; $P -v",
     "a literal dispatch of an undeclared workflow, then an echo of $?":
         "gh workflow run site-lambda.yaml --ref main -f site=a -f environment=dev-mig; "
         'echo "exit=$?"; gh auth status 2>&1 | grep -B1 "Active account: true"',
     "a program path assigned on its own line":
-        "P=bin/php\n$P -v\n$P -r 'echo 1;'",
+        "P=bin/php\n$P -v\n$P artisan about",
     "two names, each bound once":
-        'A=python; B=python3; $A -V; "$B" -c "print(1)"',
+        'A=python; B=python3; $A -V; "$B" --version',
     "a cd to a variable directory beside an undeclared dispatch":
         'cd "$DIR"; gh workflow run other.yml -f x=1; echo "rc=$?"',
     "an apostrophe in a comment, no dispatch": "echo start # don't wait\nls",
@@ -267,6 +267,36 @@ REOPENED_BLOCK = {
 @pytest.mark.parametrize("name", REOPENED_BLOCK)
 def test_a_shape_outside_the_grammar_is_could_not_tell_again(name):
     assert _verdict(REOPENED_BLOCK[name], "bash").startswith("block:")
+
+
+# A bound program is an interpreter, and an interpreter handed code runs it:
+# `p=python; $p -c 'import os; os.system("g"+"h wor"+"kflow run ...")'` sent
+# a production dispatch to a stub gh in real bash (fifth review round). Each
+# of these was must-allow until then; all are could-not-tell again, as on
+# main. The option spellings are in test_promote_bound_grammar.py.
+CODE_BLOCK = {
+    "the line the fifth review ran":
+        "p=python; $p -c 'import os; os.system(\"g\"+\"h wor\"+\"kflow run "
+        "deploy.yml -f environ\"+\"ment=production\")'",
+    "a loop variable bound to literal programs, given -c":
+        'for p in python python3; do echo "=== $p"; "$p" -I -c "import sys; print(sys.version)"; done',
+    "a loop list of interpreter paths, given -c":
+        'for p in /c/Python313/python.exe /c/Python312/python.exe; '
+        'do "$p" -c "import pytest; print(1)"; done',
+    "a program path assigned before use, given -r":
+        "P=bin/php; $P -v; $P -r 'die(\"x\\n\");'",
+    "a program path assigned after a cd, given -r":
+        "cd /repo; P=bin/php; $P -r 'echo 1;'",
+    "a program path assigned on its own line, given -r":
+        "P=bin/php\n$P -v\n$P -r 'echo 1;'",
+    "two names, the second given -c":
+        'A=python; B=python3; $A -V; "$B" -c "print(1)"',
+}
+
+
+@pytest.mark.parametrize("name", CODE_BLOCK)
+def test_a_bound_interpreter_handed_code_is_could_not_tell_again(name):
+    assert _verdict(CODE_BLOCK[name], "bash").startswith("block:")
 
 
 
@@ -691,6 +721,9 @@ def test_gate_an_undeclared_dispatch_beside_an_echo_runs_from_a_dirty_tree(repo)
     "W=workflow; gh $W run deploy.yml -f environment=production",
     "for p in python gh; do \"$p\" -r main; done",
     "echo ok; $CMD",
+    # fifth review round: a bound interpreter handed code that runs gh
+    "p=python; $p -c 'import os; os.system(\"g\"+\"h wor\"+\"kflow run "
+    "deploy.yml -f environ\"+\"ment=production\")'",
 ])
 def test_gate_an_unreadable_dispatch_target_blocks_before_any_precondition(repo, command):
     repo.dirty_main()

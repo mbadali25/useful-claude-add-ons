@@ -1,7 +1,7 @@
 """promote-gate's bound-command grammar, held by a corpus and by real bash.
 
 `_promote_dispatch._bound_grammar` credits a command word held in a variable
-(`$p -c '...'`) only when the WHOLE command reads in a small whitelist grammar
+(`$p tool.py`) only when the WHOLE command reads in a small whitelist grammar
 (see the comment above `_G_NAME`). A list of the ways bash can rebind a name
 was tried twice and was incomplete both times, so this suite checks the rule
 two ways:
@@ -33,6 +33,18 @@ each line came from):
   passes exists at all. What the gate lets run without the whitelist's say-so
   is main's own reading (`Set-Content x.cmd ...; .\\x` ran there before this
   change, and still does): listed in the README, not judged here.
+
+ROUND 5 holds one more rule: a bound interpreter is handed no option that
+carries code. `p=python; $p -c '<code that runs gh>'` was credited, and the
+stub interpreters of the oracle above could not show it (a stub runs no code).
+
+- by table: the line the re-attack ran and every option spelling for python,
+  php and node are refused by the grammar, and the grammar changes the verdict
+  of none of them: what the reader lets run by itself (`CODE_GAPS`: `$N -e
+  ...`, `$p -m ...`, on main too) it still does, no more;
+- by ORACLE beside the REAL interpreters this machine has: the line is shown
+  to run the stub gh when bash is handed it, and no line the grammar credits
+  runs gh.
 """
 import json
 
@@ -369,3 +381,90 @@ def test_no_line_the_whitelist_passes_runs_a_stub_in_real_powershell(ps_fixture)
     ran = {name: line for name, line in passed.items()
            if corpus.run_ps(_PWSH, ps_fixture, line)}
     assert not ran, ran
+
+
+# --- round 5: a bound interpreter handed code -------------------------------
+
+@pytest.mark.parametrize("name", corpus.CODE)
+def test_a_bound_interpreter_handed_code_stays_could_not_tell(name):
+    assert not _grammar(corpus.CODE[name])
+    assert _verdict(corpus.CODE[name]) == "block"
+
+
+@pytest.mark.parametrize("name", corpus.CODE_FED)
+def test_code_fed_to_a_bound_interpreter_was_never_in_the_grammar(name):
+    assert not _grammar(corpus.CODE_FED[name])
+    assert _verdict(corpus.CODE_FED[name]) == "block"
+
+
+@pytest.mark.parametrize("name", corpus.CODE_GAPS)
+def test_the_grammar_refuses_a_code_option_the_reader_itself_lets_run(name):
+    """Not this rule's allow: the grammar says no to each."""
+    assert not _grammar(corpus.CODE_GAPS[name])
+
+
+def test_the_grammar_credits_no_generated_code_option(monkeypatch):
+    """Every spelling is outside the grammar, and the grammar changes no
+    verdict: a line that runs, runs by the reader's own answer (as on main),
+    and the lines the reader refuses are refused."""
+    generated = corpus.code_options()
+    assert len(generated) >= 1000
+    credited = [line for _name, line in generated if _grammar(line)]
+    assert not credited, credited
+    verdicts = {line: _verdict(line) for _name, line in generated}
+    assert sum(verdict == "block" for verdict in verdicts.values()) >= 400
+    monkeypatch.setattr(helper, "_bound_grammar", lambda text: False)
+    widened = [line for line, verdict in verdicts.items()
+               if verdict != _verdict(line)]
+    assert not widened, widened
+
+
+def _words(text):
+    """The words of the one statement `text`, as the grammar reads them."""
+    return helper._g_statements(text)[0]  # pylint: disable=protected-access
+
+
+@pytest.mark.parametrize("word,refused", [
+    ("-V", False), ("-v", False), ("--version", False), ("-h", False),
+    ("--help", False), ("'--version'", False), ('"-V"', False),
+    ("tool.py", False), ("a-c", False), ("a=-c", False), ("$a", False),
+    ('"$a"', False), ("''", False), ("x$z-c", False),
+    ("-c", True), ("-C", True), ("-", True), ("--", True), ("-m", True),
+    ("-r", True), ("-e", True), ("-p", True), ("-Bc", True), ("-I", True),
+    ("-u", True), ("-d", True), ("--eval=1", True), ("--VERSION", True),
+    ("-Vc", True), ("-vv", True), ("--version=1", True), ("'-c'", True),
+    ('"-c"', True), ("''-c", True), ("-''c", True), ("$z-c", True),
+    ('"$z"-c', True), ('"$z-c"', True), ('"$?-c"', True), ("-$r", True),
+    ("-V$z", True), ('"-V$z"', True), ("$z-V", True), ("$a$z-c", True),
+])
+def test_only_a_listed_option_written_out_is_credited(word, refused):
+    assert helper._g_option(_words(word)[0]) is refused  # pylint: disable=protected-access
+
+
+@_NEEDS_BASH
+def test_the_oracle_sees_a_real_interpreter_run_the_code_it_is_handed(fixture):
+    """What the stub interpreters cannot show, and why the rule exists: bash
+    handed this line runs the stub gh. `decide` blocks it."""
+    line = "p=python; $p -c '" + corpus._CODE["python"] + "'"  # pylint: disable=protected-access
+    assert _verdict(line) == "block"
+    assert corpus.run(_BASH, fixture, line) == {"PYTHON"}
+    assert corpus.run(_BASH, fixture, line, real=True) == {"GH"}
+    assert corpus.run(_BASH, fixture, "p=python; $p -V", real=True) == set()
+
+
+@_NEEDS_BASH
+def test_no_line_the_grammar_credits_runs_gh_beside_real_interpreters(fixture):
+    """THE PROPERTY, round 5. Every line of the code families and of `ALLOW`
+    that the GRAMMAR credits is run beside the real interpreters; none may
+    run gh. The code families are asserted above to be refused, so what runs
+    here is `ALLOW` and anything a later change credits by mistake."""
+    lines = dict(corpus.ALLOW)
+    lines.update(corpus.CODE)
+    lines.update(corpus.CODE_GAPS)
+    lines.update(("generated: " + name, line)
+                 for name, line in corpus.code_options())
+    credited = {name: line for name, line in lines.items() if _grammar(line)}
+    assert set(corpus.ALLOW) <= set(credited)
+    ran_gh = {name: line for name, line in credited.items()
+              if corpus.run(_BASH, fixture, line, real=True) & {"GH", "TIMEOUT"}}
+    assert not ran_gh, ran_gh
