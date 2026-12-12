@@ -70,6 +70,9 @@ are left out of the blank, each with its reason; `template.annotated.md` shows w
    It names obsolete (removed), unregistered, wrong-layer and out-of-range keys and an old or newer
    schema, never prints a value, writes nothing, and exits 0 (none), 1 (findings) or 3 (a file
    could not be read). Keys under humanOnly, trust-root and protected roots are only reported.
+   To remove the removed (tombstoned) keys that still hold their old default, add `--apply`: each
+   file is backed up first as `<file>.bak-<UTC>`, only those keys go, every other key stays as
+   written, and a repo schema newer than the plugin is warned about and left alone. Kept values are preserved but the file is re-serialised (`1e5` becomes `100000.0`, `1.10` becomes `1.1`, `\u00e9` becomes UTF-8, inline arrays are expanded, the indent is normalised, a trailing newline is added). The backup is owner-only on POSIX only (on Windows its mode reads back 0o666, like the config itself). A write by another session landing between the final re-read and the replace, mostly on the shared machine file, is lost: there is no lock, and the backup holds what was read.
 5. An older repository set up by crew 0.20 needs `/crew:migrate` first. After a plugin update, run
    step 4 again: `--check-global` lists keys the machine file does not set. `/crew:help` lists more.
 

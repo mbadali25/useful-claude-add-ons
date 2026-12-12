@@ -1241,6 +1241,9 @@ as if it were absent.
   out-of-range values, an old or newer schema) run `python3 "<crew>/hooks/scripts/crew_config_doctor.py"
   --repo .`: it prints key names and kinds, never a value, writes nothing, and exits 0 (nothing
   found), 1 (findings) or 3 (a file could not be read).
+  Add `--apply` to remove only the removed (tombstoned) keys that still hold their old default:
+  each file is backed up first (`<file>.bak-<UTC>`), every other key is kept as written, and a
+  repo schema newer than the plugin is left alone. Kept values are preserved but the file is re-serialised (`1e5` becomes `100000.0`, `1.10` becomes `1.1`, `\u00e9` becomes UTF-8, inline arrays are expanded, the indent is normalised, a trailing newline is added). The backup is owner-only on POSIX only (on Windows its mode reads back 0o666, like the config itself). A write by another session landing between the final re-read and the replace, mostly on the shared machine file, is lost: there is no lock, and the backup holds what was read.
 - **Fix:** move a repo-only key into the repo's `.crew/config.json`, correct a typo, or wait for
   (or install) the crew version that brings the ticket. Nothing is refused while a key is inert.
 
