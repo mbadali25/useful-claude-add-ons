@@ -225,7 +225,9 @@ under `plugin/crew/evals/` with a `case.yaml`) and add `--scaffold` where the
 case names a `scaffold_script`. With no case at all they print `no eval cases`
 and exit 0 without calling `claude`, and the CI job
 (`.github/workflows/plugin-evals.yml`) skips its billed steps with the same
-notice — nothing ran, which is said rather than reported as a pass.
+notice — nothing ran, which is said rather than reported as a pass. That job
+runs only when started by hand (`workflow_dispatch`, the Actions tab): it no
+longer runs on pull requests while the API credits are empty.
 
 Before the first case, both scripts check that `claude plugin --help` lists
 `eval`. A `claude` that lacks it (or whose `plugin --help` fails) stops the run
