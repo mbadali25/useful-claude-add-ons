@@ -100,7 +100,7 @@ def evaluate(expr, draft, event, base):
     if re.search(r"[^A-Za-z_.=!()\s]", bare):
         return None
     try:
-        return (eval(text, {"__builtins__": {}}, {}),)  # nosec - whitelisted above
+        return (eval(text, {"__builtins__": {}}, {}),)  # pylint: disable=eval-used  # nosec - whitelisted above
     except Exception:  # pylint: disable=broad-except
         return None
 
