@@ -202,8 +202,8 @@ TRUST_MUTATIONS = (
      "    if _may_name_store(parts[-1]):\n        return False\n", "",
      _N_ + "[store-wildcard-source]"),
     ("scope guard: the cast-property shape for any Add-* command is back (1.3.208, round 3)", GUARD,
-     '    "PowerShell": (_BOLD_PROPERTY_RE, _INDEXED_PROPERTY_RE),\n',
-     '    "PowerShell": (_BOLD_PROPERTY_RE, _INDEXED_PROPERTY_RE, re.compile(\n'
+     '    "PowerShell": (_BOLD_PROPERTY_RE, _INDEXED_PROPERTY_RE, _TYPE_LITERAL_RE),\n',
+     '    "PowerShell": (_BOLD_PROPERTY_RE, _INDEXED_PROPERTY_RE, _TYPE_LITERAL_RE, re.compile(\n'
      '        r"((?:\\A|(?<=\\n))" + _FOREACH + r")Add-[A-Za-z]+(?: \\$\\w+(?:\\.\\w+)*)*"\n'
      '        r" \\(\\[string\\]\\(" + _PLAIN_PROPERTY + r"\\)\\)(?= )", re.ASCII)),\n',
      _X_ + "[ps-cast-property-after-a-function]"),
