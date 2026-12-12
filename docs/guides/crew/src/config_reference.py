@@ -861,7 +861,8 @@ removed (ticket L-0725) and are now constants in `crew_state`
 one is reported as having no effect (`crew_config.py --inert`, `/crew:status`, and the
 SessionStart notice). `crew_config_doctor.py --repo <dir>` reports every stale key in both files
 at once, read-only: removed, unregistered, wrong-layer and out-of-range keys and an old or newer
-schema, by name and never by value (exit 0 none, 1 findings, 3 could not tell).
+schema, by name and never by value (exit 0 none, 1 findings, 3 could not tell). Its `--apply`
+removes only a removed key that still holds its old default, after a `<file>.bak-<UTC>` backup.
 
 ## Counts by family
 

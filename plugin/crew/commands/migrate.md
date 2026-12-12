@@ -7,7 +7,7 @@ allowed-tools: Bash, Read
 Move this repo's crew data onto the 1.0 layout, once, and only where `/crew:status` says `run /crew:migrate` (a 0.20 setup;
 an `/crew:init` repo has nothing to move). `.crew/config.json` stays the config crew reads; `crew.json` is a record of it.<!-- claim: crew-config-file:config.json -->
 
-A read-only list of the stale keys in both config files, before any migration: `crew_config_doctor.py --repo .` (exit 0 none, 1 findings, 3 could not tell; writes nothing).
+A read-only list of the stale keys in both config files, before any migration: `crew_config_doctor.py --repo .` (exit 0 none, 1 findings, 3 could not tell; writes nothing). `--apply` on the same command removes only the removed keys that still hold their old default, after a backup (`<file>.bak-<UTC>`), and keeps every other key as written; it never moves a key between files and never touches the humanOnly or trust-root keys.
 
 ## Step 1 - preview (always first)
 

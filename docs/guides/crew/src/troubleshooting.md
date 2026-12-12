@@ -1241,6 +1241,9 @@ as if it were absent.
   out-of-range values, an old or newer schema) run `python3 "<crew>/hooks/scripts/crew_config_doctor.py"
   --repo .`: it prints key names and kinds, never a value, writes nothing, and exits 0 (nothing
   found), 1 (findings) or 3 (a file could not be read).
+  Add `--apply` to remove only the removed (tombstoned) keys that still hold their old default:
+  each file is backed up first (`<file>.bak-<UTC>`), every other key is kept as written, and a
+  repo schema newer than the plugin is left alone.
 - **Fix:** move a repo-only key into the repo's `.crew/config.json`, correct a typo, or wait for
   (or install) the crew version that brings the ticket. Nothing is refused while a key is inert.
 

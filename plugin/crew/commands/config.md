@@ -19,7 +19,9 @@ Arguments: $ARGUMENTS
   for a personal or ratcheted key), then the `shadow:` and `profile drift:`
   findings. Ask nothing, write nothing.
   To list obsolete, unregistered and out-of-range keys in both files (names only, no
-  values, nothing written): `crew_config_doctor.py --repo <repo>`.
+  values, nothing written): `crew_config_doctor.py --repo <repo>`. Add `--apply` to remove
+  only the removed (tombstoned) keys that still hold their old default, after a
+  `<file>.bak-<UTC>` backup of each file; every other key is reported and kept.
 - `--rebuild --repo|--global [--no-profile]` — regenerate a lost or corrupt
   config from the template plus the owner's saved profile
   (`~/.claude/crew/profile.json`; the vault copy when `memory.vaultPath` is
