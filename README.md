@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.235**: Python that starts no process is not refused for mentioning Terraform. `crew` 1.3.235 stops refusing python as a Terraform apply when crew can show it starts no process, even if it names Terraform or builds strings: `re.compile`, a word like `system` in a comment, `type(e).__name__` or `import re` after a file read no longer count.
 - **crew 1.3.228**: The cloud guard stops refusing some read-only python as a Terraform apply. `crew` 1.3.228 no longer refuses python as a Terraform apply just for using `os` to read paths and the environment, defining `__init__`, testing `__name__`, or passing `encoding=`.
-- **obsidian-vault 0.5.4**: The gardener works when `claude` is a `.cmd` on Windows. The scheduled gardener no longer hangs on Windows installs where `claude` is a `.cmd` launcher.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
