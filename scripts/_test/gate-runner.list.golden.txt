@@ -24,6 +24,7 @@ cheap    standards-export             timeout=  300s  {python} plugin/crew/hooks
 cheap    sync-updates-suite           timeout=  300s  {python} scripts/_test/sync-updates.py
 cheap    check-changelog              timeout=  300s  {python} scripts/check-changelog.py
 cheap    check-changelog-suite        timeout=  300s  {python} scripts/_test/check-changelog.py
+cheap    next-free-version-suite      timeout=  300s  {python} scripts/_test/next-free-version.py
 cheap    install-prerequisites-syntax timeout=  300s  bash -n scripts/install-prerequisites.sh
 cheap    menu-groups                  timeout=  300s  bash scripts/_test/menu-groups.sh
 cheap    check-powershell-suite       timeout=  300s  bash scripts/_test/check-powershell.sh
