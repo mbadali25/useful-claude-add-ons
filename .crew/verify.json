@@ -754,6 +754,12 @@
       "reach": "local",
       "why": "C-0001: scripts/ci-select.py decides which heavy suites a pull request runs in the four workflows listed, so a wrong answer is a suite skipped on a PR that needed it, with nothing red until main's push run. Full rationale: docs/crew/verify-rationale.md#ci-select" },
 
+    { "id": "next-free-version", "paths": ["scripts/next-free-version.py", "scripts/_test/next-free-version.py"],
+      "seconds": 35,
+      "run": ["python3 scripts/_test/next-free-version.py"],
+      "reach": "local",
+      "why": "CLDDEV-166: scripts/next-free-version.py is the read-only lister that picks the next free plugin version above main and every open head; a wrong max or an unreadable ref counted as 0 hands out a number REPO-03 forbids. Full rationale: docs/crew/verify-rationale.md#next-free-version" },
+
     { "id": "pwsh-cache-isolation","paths": ["plugin/crew/tests/test_pwsh_cache_isolation.py",
                 "plugin/crew/hooks/scripts/_test/test_flavour_guard.py",
                 "plugin/obsidian-vault/hooks/scripts/_test/**",
