@@ -289,6 +289,21 @@ pwsh), `tests/test_cloud_guard_environments.py` and `tests/test_crew_tfplan.py`
 (workflow dispatches), and the `cloud-guard.sh` section of
 `hooks/scripts/_test/run-tests.sh`.
 
+**Two read-only shapes it no longer refuses (crew 1.3.236).** `command -v
+php` (or `-V`) only looks a name up, yet it was read as `php` running its
+standard input, and any such PHP is could-not-tell. A perl program made only of
+`s///` substitutions was refused when its replacement text held a word such as
+`can` or `open`. Both now pass, and only when nothing on the line or in the
+code names terraform. The lookup exception also needs the line to hold no `$`,
+backquote or process substitution. The perl exception needs one of the
+delimiters `/ | # ! ,`, flags from `gimsx`, and no `@`, no `$` other than
+`$1`-`$9` or an end anchor, and no `(?{`. Still refused as before: `php -r`
+with any code that does more than print, and a `sed` script built from a shell
+variable on a line the guard cannot split.
+
+One older gap, found while testing this and not changed: `cp "$(command -v
+terraform)" ./tf; ./tf destroy` runs unjudged.
+
 #### What the guard does not catch
 
 The guard is a tripwire for an agent's accidental or direct destructive

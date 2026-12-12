@@ -3251,6 +3251,62 @@ def _py_static(code):  # pylint: disable=too-many-return-statements,too-many-bra
     return True
 
 
+# A perl program of `s///` substitutions and nothing else edits text. The
+# family's wide reading (`can`, `open`, `do`, `->`, `&` anywhere) refused one
+# whose replacement merely said "can". Delimiters that do not nest, and no
+# `e` flag; `_PERL_RE_CODE_RE` is a regex that runs code, `_PERL_SUB_VAR_RE`
+# the only `$` allowed (`$1`..`$9`, or an anchor): `@{[ ... ]}`, `${\ ...}`
+# and a subscript all run what they hold.
+_PERL_SUB_OPEN_RE = re.compile(r"[\s;]*s([/|#!,])")
+_PERL_SUB_FLAGS_RE = re.compile(r"[gimsx]*(?=[\s;]|\Z)")
+_PERL_SUB_VAR_RE = re.compile(r"\$(?:[1-9](?![\w{\[:'-])|(?=[)|]|\Z))")
+_PERL_RE_CODE_RE = re.compile(r"\(\s*[?*][?p]?\s*\{")
+
+
+def _perl_part_end(code, pos, delim):
+    """The index of the `delim` closing the substitution part at `pos`, or
+    None when it does not close or the part may run something."""
+    start = pos
+    while pos < len(code):
+        char = code[pos]
+        if char == "\\":
+            pos += 2
+            continue
+        if char == delim:
+            return None if _PERL_RE_CODE_RE.search(code[start:pos]) else pos
+        if char == "@":
+            return None
+        if char == "$":
+            # What follows inside this part; a `|` delimiter ends it too.
+            end = code.find(delim, pos + 1)
+            rest = code[pos:] if end == -1 else code[pos:end]
+            if not _PERL_SUB_VAR_RE.match(rest):
+                return None
+        pos += 1
+    return None
+
+
+def _perl_only_substitutes(code):
+    """True when perl `code` is one or more `s///` substitutions that run
+    nothing, and nothing else."""
+    pos, seen = 0, False
+    while code[pos:].strip(" \t\r\n;"):
+        opened = _PERL_SUB_OPEN_RE.match(code, pos)
+        if opened is None:
+            return False
+        delim, pos = opened.group(1), opened.end()
+        for _part in ("pattern", "replacement"):
+            end = _perl_part_end(code, pos, delim)
+            if end is None:
+                return False
+            pos = end + 1
+        flags = _PERL_SUB_FLAGS_RE.match(code, pos)
+        if flags is None:
+            return False
+        pos, seen = flags.end(), True
+    return seen
+
+
 def _code_verdict(code, spec, top, dynamic=False, whole=False):
     """The word naming why interpreter `code` (of `spec`'s family) may run
     the tool, or None: the rule in the section comment. An
@@ -3298,6 +3354,8 @@ def _code_verdict(code, spec, top, dynamic=False, whole=False):
                 f"({found.group(0)!r})"))
         return _built_name(code, code, _NODE_REACH_RE, _NODE_ASSEMBLY_RE,
                            "node")
+    if family == "perl" and named is None and _perl_only_substitutes(code):
+        return None
     return named or found.group(0)
 
 
@@ -3366,6 +3424,33 @@ def _interpreter_names(spec, raw_words, meta, line, resolved):  # pylint: disabl
     return None
 
 
+_LOOKUP_OPTS_RE = re.compile(r"^-p*[vV][pvV]*$")
+_LOOKUP_NAME_RE = re.compile(r"^[A-Za-z0-9_.+/-]+$")
+_LOOKUP_LEADS = frozenset(("if", "elif", "while", "until", "then", "else",
+                           "do", "!", "{"))
+
+
+def _lookup_only(words, top):
+    """True for `command -v NAME` / `command -V NAME`, which prints what NAME
+    is and runs nothing: `_unwrap` strips `command` and its options, so
+    `command -v php` read as `php` running its stdin. Only on a line `top`
+    that names terraform nowhere and holds no `$`, backquote or process
+    substitution (`$(command -v python3) -c ...` and `read P; $P ...` run
+    what it found), with every NAME a literal."""
+    while words and words[0] in _LOOKUP_LEADS:
+        words = words[1:]
+    if words[:1] != ["command"]:
+        return False
+    rest = words[1:]
+    asked = False
+    while rest and _LOOKUP_OPTS_RE.match(rest[0]):
+        asked, rest = True, rest[1:]
+    return (asked and bool(rest)
+            and all(_LOOKUP_NAME_RE.match(w) for w in rest)
+            and not any(mark in top for mark in ("$", "`", "<(", ">("))
+            and names_terraform(top, "bash") is None)
+
+
 def interpreted_on_line(text, stdin):
     """The precise path's question for an interpreter command (SRL-2308 r2):
     the word naming why an interpreter command in bash `text` may run the
@@ -3385,7 +3470,7 @@ def interpreted_on_line(text, stdin):
         while words and (words[0] in _FALLBACK_RESERVED
                          or _FALLBACK_ASSIGN_RE.match(words[0])):
             words = words[1:]
-        if not words:
+        if not words or _lookup_only(words, text):
             continue
         heads = range(len(words)) if _head_name(_dequote(
             words[0])) in _FALLBACK_WRAPPERS else range(1)
@@ -4832,6 +4917,8 @@ def _argv_trigger(argv, top, helpers, depth, line, tool=_TF_TOOL):
     (`_TerraformTool`, or T-0009's `_DispatchTool`)."""
     unwrap, shell_args, pwsh_payload, ps_normalise, head_name, _lex = \
         helpers
+    if tool is _TF_TOOL and _lookup_only(argv, top):
+        return None
     fed = GateFed()
     argv = unwrap(argv, {}, fed, {"cd": False})
     if fed.unknown is not None:
