@@ -239,7 +239,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 1.3.253**: Reaper spinner tests no longer flake under CPU load. `crew` 1.3.253 makes two reaper tests independent of runner load; nothing a user runs changes.
+- **crew 1.3.255**: Reaper spinner tests no longer flake under CPU load. `crew` 1.3.255 makes two reaper tests independent of runner load; nothing a user runs changes.
 - **crew 1.3.252**: Config doctor and fix keep exit 3 on hostile input and keep a confirmed guards.git.allow. `crew` 1.3.252 makes the config doctor and `crew_config_fix.py --apply` report "could not tell" (exit 3) on deeply nested or oddly shaped config instead of a traceback, and stops a machine-file `--apply` from silently turning off a confirmed `guards.git.allow`.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
