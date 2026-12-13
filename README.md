@@ -240,7 +240,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- BEGIN CHANGELOG.md -->
 
 - **crew 1.3.244**: Pylint superfluous-parens in the sabotage harness test. `crew` 1.3.244 removes a pair of redundant parentheses in one test assertion so the Pylint job passes again; nothing a user runs changes.
-- **crew 1.3.241**: Config doctor and fix (CLDDEV-180), tracker retitle (CLDDEV-174), codemap anchor note (CLDDEV-140), landed as one batch. `crew` 1.3.241 adds a config doctor that reports obsolete and unknown config keys and, with `--apply`, removes removed keys that still hold their old default; adds `crew_tracker.py retitle`; and lets a codemap `anchor:` line carry a trailing note.
+- **crew 1.3.243**: Promote gate reader: ordinary lines no longer refused as could-not-tell. `crew` 1.3.243 stops the promote gate answering "could not tell whether this command deploys" on ordinary lines that dispatch nothing, while every line main blocks as a possible deploy stays blocked.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
