@@ -1262,9 +1262,7 @@ def retitle_card(board, ticket, title, olds):
     rest = body[found.end():]
     text = rest.lstrip()
     lead = rest[:len(rest) - len(text)]
-    held = _leading_title(text, olds)
-    if held is None and text == title:
-        held = title
+    held = title if text == title else _leading_title(text, olds)
     if held is None:
         return None, (f"{ticket}'s card text differs from its INDEX title, so it was not changed "
                       f"(nothing was written); edit the card by hand to start with the title INDEX holds")

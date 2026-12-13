@@ -1121,3 +1121,19 @@ def test_retitle_card_already_holding_exactly_the_new_title_is_unchanged(tmp_pat
     assert index == f"{CARD} | spec | low | repo | Beta\n"
     assert f"[[{CARD}]] Beta\n" in board and f"# {CARD} Beta\n" in text
     assert "card title already set" in done.stdout
+
+
+def test_retitle_exact_new_title_wins_over_an_old_title_that_is_its_prefix(tmp_path):
+    """INDEX and note hold `Beta`; a person added ` gamma` to the card; retitling to
+    `Beta gamma` must leave the card alone, not double the added word."""
+    root, vault, note = _retitle_repo(tmp_path)
+    _hold_title(root, vault, note, OLD, "Beta")
+    _edit_board(vault, f"[[{CARD}]] Beta", f"[[{CARD}]] Beta gamma")
+
+    done = _retitle(root, "Beta gamma")
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    index, board, text = _places(root, vault, note)
+    assert f"[[{CARD}]] Beta gamma\n" in board and "gamma gamma" not in board
+    assert index == f"{CARD} | spec | low | repo | Beta gamma\n"
+    assert f"# {CARD} Beta gamma\n" in text
