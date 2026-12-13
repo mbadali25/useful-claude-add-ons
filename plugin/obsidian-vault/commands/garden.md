@@ -16,4 +16,6 @@ For an unattended-style run that enforces the bounds in code rather than in
 the agent's instructions, use `vault_ops.py garden-run --force-host` instead
 (`--force-host` because an attended run need not be on the designated gardener
 host). For a large backlog, `vault_ops.py drain` shows the batch plan; add
-`--apply --batches N` once the user agrees. Report what came back.
+`--apply --batches N` once the user agrees. Report what came back. A line
+`stopped on the run limit ...` with exit 0 is a success: the run spent its time
+after acking items and the rest stay queued; exit 1 is a real failure.

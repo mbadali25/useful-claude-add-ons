@@ -172,6 +172,13 @@ read entries under any `## [` heading.
 - crew 1.3.237: re-bump only - interim number on the cloud-guard read-only branch (PR #844, pushed, never on main) before merging main (crew 1.3.233) changed plugin/crew after the number was set; the change is recorded under crew 1.3.238
 - crew 1.3.240: re-bump only - interim number on the config doctor and fix batch branch (PR #849, pushed, never on main); the BUDGETS.md line-count fix landed after the version was set (drift check); the change is recorded under crew 1.3.241
 
+### Fixed - obsidian-vault 0.5.5: a gardener run that stops on its own time limit exits 0 (CLDDEV-194)
+
+- **Summary.** The gardener no longer reports a failure when it simply ran out of its 10-minute budget after distilling sessions; it says it stopped on the limit and what is left.
+- A run that acked at least one item and stopped only because `RUN_SECONDS` ran out exits 0 and prints `stopped on the run limit after Ns; N item(s) left in the queue: <ids>`. The cut-off item and any not started stay queued and no failure is counted. A crash, a processor error exit, a timeout on the item that had the whole run, a run that distilled nothing, a set-aside item and a refused item still exit non-zero.
+- An item after the first starts only with `MIN_START_SECONDS` (120 s, the shortest of the measured 2 to 3.5 minute sessions) left in the run, so none is started that cannot fit.
+- Items with a recorded failure are tried after those with none, so one oversized session at the front cannot use every run: the rest of the queue drains, and it is retried and set aside after 3 failures. Docs: `plugin/obsidian-vault/README.md`, `commands/garden.md`, `skills/obsidian-scheduling/SKILL.md`.
+
 ### Fixed — crew 1.3.252: config doctor and fix keep exit 3 on hostile input and keep a confirmed guards.git.allow (CLDDEV-180)
 
 - **Summary.** `crew` 1.3.252 makes the config doctor and `crew_config_fix.py --apply` report "could not tell" (exit 3) on deeply nested or oddly shaped config instead of a traceback, and stops a machine-file `--apply` from silently turning off a confirmed `guards.git.allow`.
