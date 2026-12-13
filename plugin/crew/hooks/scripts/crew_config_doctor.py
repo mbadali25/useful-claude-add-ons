@@ -146,8 +146,8 @@ def _under_open_table(parts, table):
 
 def _dropped_row(parts):
     """`(name, default)` of the DROPPED key at or above the key path `parts`, or
-    None. Matched by PATH, never by the joined string: a flat one-part key spelled
-    like a dotted tombstone (`"autopilot.ciTimeoutMinutes"`) is not that key."""
+    None. Matched by PATH, never by the joined string: a flat one-part key whose
+    text is a dotted tombstone's text is not that key."""
     for name, row in crew_dropped.DROPPED.items():
         want = tuple(name.split("."))
         if parts[:len(want)] == want:
