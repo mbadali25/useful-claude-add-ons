@@ -718,7 +718,7 @@ def test_an_entry_needing_a_capability_runs_only_where_the_host_has_it(
     assert sabotage.main() == code
     printed = capsys.readouterr().out
     assert ("PLATFORM-ONLY, NOT EXERCISED (a host that can link)" in printed) is not able
-    assert (f"({0 if able else 1} platform-only, not exercised on") in printed
+    assert f"({0 if able else 1} platform-only, not exercised on" in printed
     assert ran == applied
 
 
