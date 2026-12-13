@@ -534,7 +534,7 @@ CREW_HOOK_MUTATIONS = (
      "    try:\n        return int(data.decode('ascii').strip())\n    except (UnicodeDecodeError, ValueError):\n"
      "        return None\n",
      _K + "test_b15_a_count_file_the_writer_never_writes_blocks[padded-then-junk]"),
-    ("B-124: the count file is read through a prefix shorter than the file (a long value is cut into a valid one)", HOOK,
+    ("B-124: the count file is read through a prefix shorter than the file (a long value is cut to a valid one)", HOOK,
      "            data = handle.read(8)\n",
      "            data = handle.read(6)\n",
      _K + "test_b15_a_count_file_the_writer_never_writes_blocks[seven-digits]"),
