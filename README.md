@@ -239,7 +239,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 1.3.242**: Promote gate reader: ordinary lines no longer refused as could-not-tell. `crew` 1.3.242 stops the promote gate answering "could not tell whether this command deploys" on ordinary lines that dispatch nothing, while every line main blocks as a possible deploy stays blocked.
+- **crew 1.3.243**: Promote gate reader: ordinary lines no longer refused as could-not-tell. `crew` 1.3.243 stops the promote gate answering "could not tell whether this command deploys" on ordinary lines that dispatch nothing, while every line main blocks as a possible deploy stays blocked.
 - **crew 1.3.241**: Config doctor and fix (CLDDEV-180), tracker retitle (CLDDEV-174), codemap anchor note (CLDDEV-140), landed as one batch. `crew` 1.3.241 adds a config doctor that reports obsolete and unknown config keys and, with `--apply`, removes removed keys that still hold their old default; adds `crew_tracker.py retitle`; and lets a codemap `anchor:` line carry a trailing note.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
