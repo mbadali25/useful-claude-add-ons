@@ -956,7 +956,9 @@ def _ps_env(root):
     """A small environment for the PowerShell under test: the stubs first on
     PATH, then the system directory `cmd` lives in, and a home of its own.
     TMP/TEMP are added by `run_ps`, inside `crew_fixtures.msys_tmp_pinned`
-    (test_msys_tmp_pin.py holds every crew test to that)."""
+    (test_msys_tmp_pin.py holds every crew test to that), and so is
+    XDG_CACHE_HOME, at the spawn site where test_pwsh_cache_isolation.py's
+    static scan can see it (L-0557)."""
     home = str(root / "home")
     system = os.environ.get("SystemRoot", r"C:\Windows")
     path = [str(root / "stubs")] + (
@@ -965,9 +967,7 @@ def _ps_env(root):
     env = {"PATH": os.pathsep.join(path), "HOME": home, "USERPROFILE": home,
            "LOCALAPPDATA": home, "APPDATA": home,
            "POWERSHELL_TELEMETRY_OPTOUT": "1",
-           "POWERSHELL_UPDATECHECK": "Off", "NO_COLOR": "1",
-           "XDG_CACHE_HOME": os.environ.get("XDG_CACHE_HOME",
-                                            str(root / "cache"))}
+           "POWERSHELL_UPDATECHECK": "Off", "NO_COLOR": "1"}
     for name in ("SystemRoot", "SystemDrive", "ComSpec", "PATHEXT", "windir",
                  "ProgramFiles", "ProgramData", "NUMBER_OF_PROCESSORS",
                  "PROCESSOR_ARCHITECTURE", "OS"):
@@ -992,7 +992,8 @@ def run_ps(pwsh, root, line, timeout=90):
     else:
         _script(work / "x", _stub("GH", ".."))
     tmp = str(root / "tmp")
-    env = dict(_ps_env(root), TMP=tmp, TEMP=tmp)
+    env = dict(_ps_env(root), TMP=tmp, TEMP=tmp,
+               XDG_CACHE_HOME=os.environ.get("XDG_CACHE_HOME", str(root / "cache")))
     with crew_fixtures.msys_tmp_pinned(crew_fixtures.resolve_bash(), env):
         try:
             subprocess.run([pwsh, "-NoLogo", "-NoProfile", "-NonInteractive",
