@@ -172,10 +172,10 @@ read entries under any `## [` heading.
 - crew 1.3.237: re-bump only - interim number on the cloud-guard read-only branch (PR #844, pushed, never on main) before merging main (crew 1.3.233) changed plugin/crew after the number was set; the change is recorded under crew 1.3.238
 - crew 1.3.240: re-bump only - interim number on the config doctor and fix batch branch (PR #849, pushed, never on main); the BUDGETS.md line-count fix landed after the version was set (drift check); the change is recorded under crew 1.3.241
 
-### Fixed — crew 1.3.251: reaper spinner tests no longer flake under CPU load (CLDDEV-183)
+### Fixed — crew 1.3.252: config doctor and fix keep exit 3 on hostile input and keep a confirmed guards.git.allow (CLDDEV-180)
 
-- **Summary.** `crew` 1.3.251 makes two reaper tests independent of runner load; nothing a user runs changes.
-- **Reaper tests (CLDDEV-183, epic CLDDEV-158).** `test_a_spinning_orphan_is_ended` and `test_dry_run_ends_nothing` in `plugin/crew/tests/test_crew_reaper.py` now use a low test `spinCpuPct`, so a loaded runner cannot fail them, while they still run a real orphan, take a real CPU sample and do a real kill. `crew_reaper.py` is unchanged. Test-only; no production code and no behaviour change.
+- **Summary.** `crew` 1.3.252 makes the config doctor and `crew_config_fix.py --apply` report "could not tell" (exit 3) on deeply nested or oddly shaped config instead of a traceback, and stops a machine-file `--apply` from silently turning off a confirmed `guards.git.allow`.
+- **Config doctor and fix (CLDDEV-180 slice 2b, epic CLDDEV-14).** Too-deep JSON, a non-integer schema and a flat key spelled like a dotted removed key are handled by key path, not by guess; `--apply` on a machine file re-binds a confirmed `guards.git.allow` receipt to the rewritten bytes (it never creates one) and reports `gitAllowRebound`. Docs: `plugin/crew/README.md` and the troubleshooting guide.
 
 ### Fixed — crew 1.3.249: Pylint superfluous-parens in the sabotage harness test (CLDDEV-184)
 
