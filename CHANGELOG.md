@@ -169,6 +169,11 @@ read entries under any `## [` heading.
 - crew 1.3.237: re-bump only - interim number on the cloud-guard read-only branch (PR #844, pushed, never on main) before merging main (crew 1.3.233) changed plugin/crew after the number was set; the change is recorded under crew 1.3.238
 - crew 1.3.240: re-bump only - interim number on the config doctor and fix batch branch (PR #849, pushed, never on main); the BUDGETS.md line-count fix landed after the version was set (drift check); the change is recorded under crew 1.3.241
 
+### Fixed — crew 1.3.244: Pylint superfluous-parens in the sabotage harness test (CLDDEV-184)
+
+- **Summary.** `crew` 1.3.244 removes a pair of redundant parentheses in one test assertion so the Pylint job passes again; nothing a user runs changes.
+- **Pylint (CLDDEV-184, epic CLDDEV-158).** `plugin/crew/tests/test_sabotage_harness.py` line 721 read `assert (f"...") in printed`; Pylint 3.11 reports C0325 superfluous-parens there. The parentheses are gone and the assertion means the same. Test-only; no production code and no behaviour change.
+
 ### Added — crew 1.3.241: config doctor and fix (CLDDEV-180), tracker retitle (CLDDEV-174), codemap anchor note (CLDDEV-140), landed as one batch
 
 - **Summary.** `crew` 1.3.241 adds a config doctor that reports obsolete and unknown config keys and, with `--apply`, removes removed keys that still hold their old default; adds `crew_tracker.py retitle`; and lets a codemap `anchor:` line carry a trailing note.
