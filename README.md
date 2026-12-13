@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 1.3.250**: Tracker retitle keeps the three title copies in step and refuses in preflight. `crew` 1.3.250 makes `crew_tracker.py retitle` refuse, before it writes anything, a note heading with hand-added text, a malformed INDEX row, duplicate INDEX rows and a card that only starts with the new title, so the card, the note and the INDEX row never disagree.
-- **crew 1.3.249**: Pylint superfluous-parens in the sabotage harness test. `crew` 1.3.249 removes a pair of redundant parentheses in one test assertion so the Pylint job passes again; nothing a user runs changes.
+- **crew 1.3.254**: Tracker retitle keeps the three title copies in step and refuses in preflight. `crew` 1.3.254 makes `crew_tracker.py retitle` refuse, before it writes anything, a note heading with hand-added text, a malformed INDEX row, duplicate INDEX rows and a card that only starts with the new title, so the card, the note and the INDEX row never disagree.
+- **crew 1.3.252**: Config doctor and fix keep exit 3 on hostile input and keep a confirmed guards.git.allow. `crew` 1.3.252 makes the config doctor and `crew_config_fix.py --apply` report "could not tell" (exit 3) on deeply nested or oddly shaped config instead of a traceback, and stops a machine-file `--apply` from silently turning off a confirmed `guards.git.allow`.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

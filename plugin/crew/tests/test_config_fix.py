@@ -9,7 +9,9 @@ import hashlib
 import json
 import os
 import stat
+import pathlib
 import subprocess
+import sys
 
 import pytest
 
@@ -17,7 +19,9 @@ import context  # noqa: F401  pylint: disable=unused-import
 import crew_config
 import crew_config_doctor as doctor
 import crew_config_fix as fix
+import crew_confirm_config
 import crew_dropped
+import crew_gitallow
 import crew_migrate
 import crew_state
 
@@ -572,3 +576,153 @@ def test_atomic_write_leaves_no_temp_file_when_the_target_is_read_only(tmp_path)
         assert target.read_bytes() == b'{"a": 1}\n'
     finally:
         os.chmod(target, stat.S_IWRITE | stat.S_IREAD)
+
+
+# --- CLDDEV-180 slice 2b: hostile inputs and the git-allow receipt ----------------
+
+_DOCTOR = pathlib.Path(__file__).resolve().parents[1] / "hooks" / "scripts" / "crew_config_doctor.py"
+
+
+def _siblings(path):
+    """Every file beside `path` other than `path` itself (backups, temp files)."""
+    here = pathlib.Path(path)
+    return sorted(p.name for p in here.parent.iterdir() if p.name != here.name)
+
+
+def test_apply_deep_json_is_exit_3_and_writes_nothing(tmp_path, capsys):
+    """T6: 100,000 `[` through the CLI and `fix.run`: exit 3, bytes unchanged, no
+    backup, no temp file, no traceback."""
+    repo_dir, rf, mf = _setup(tmp_path, None, _machine())
+    with open(rf, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write("[" * 100_000)
+    before, siblings = _bytes(rf), _siblings(rf)
+    assert _apply(repo_dir, mf, "--json") == 3
+    capsys.readouterr()
+    report = fix.run(repo_dir, mf, apply=True)
+    repo = {i["layer"]: i for i in report["layers"]}["repo"]
+    assert report["exit"] == 3 and repo["status"] == fix.SKIP_UNREADABLE
+    proc = subprocess.run([sys.executable, "-B", str(_DOCTOR), "--repo", repo_dir,
+                           "--global-file", mf, "--apply"], capture_output=True, text=True,
+                          check=False, stdin=subprocess.DEVNULL)
+    assert proc.returncode == 3 and "Traceback" not in proc.stderr, proc.stderr[-400:]
+    assert _bytes(rf) == before and not _backups(rf) and _siblings(rf) == siblings
+
+
+def test_fix_layer_maps_a_recursion_error_to_could_not_tell(tmp_path, monkeypatch):
+    """F1: the bytes re-read inside the write step can overflow too (belt and braces)."""
+    _, rf, _ = _setup(tmp_path, _repo(), None)
+
+    def boom(*_args, **_kwargs):
+        raise RecursionError
+
+    monkeypatch.setattr(fix, "_plan", boom)
+    out = fix.fix_layer("repo", rf, True)
+    assert out["status"] == fix.SKIP_UNREADABLE and not _backups(rf)
+
+
+def test_flat_and_nested_tombstone_apply(tmp_path, capsys):
+    """T7: both spellings of `autopilot.ciTimeoutMinutes` at 60. `--apply` exits 0, the
+    nested key goes, the flat (unregistered) key is kept and listed, one backup, no
+    KeyError. (The flat key is never deleted: it is not the tombstoned key.)"""
+    cfg = _repo()
+    cfg["autopilot.ciTimeoutMinutes"] = 60
+    repo_dir, rf, mf = _setup(tmp_path, cfg, None)
+    assert _apply(repo_dir, mf, "--json") == 0
+    repo = {i["layer"]: i for i in json.loads(capsys.readouterr().out)["layers"]}["repo"]
+    now = _load(rf)
+    assert now["autopilot.ciTimeoutMinutes"] == 60
+    assert "ciTimeoutMinutes" not in now.get("autopilot", {})
+    assert "autopilot.ciTimeoutMinutes" in repo["keptUnknown"]
+    assert "autopilot.ciTimeoutMinutes" in repo["removed"]
+    assert len(_backups(rf)) == 1
+
+
+def test_removable_is_deduplicated(monkeypatch):
+    """T8: the same key reported twice is removed once."""
+    cfg = _repo(**{"graph.tool": "graphify"})
+    row = doctor.diagnose_layer("repo", cfg)
+    twice = [f for f in row if f["key"] == "graph.tool"] * 2
+    monkeypatch.setattr(doctor, "diagnose_layer", lambda *_a: twice)
+    assert fix.removable("repo", cfg) == ["graph.tool"]
+
+
+def test_remove_key_on_a_path_already_gone_is_a_no_op():
+    cfg = {"a": {"b": 1}}
+    fix._remove_key(cfg, ("a", "c"))  # pylint: disable=protected-access
+    fix._remove_key(cfg, ("x", "y"))  # pylint: disable=protected-access
+    assert cfg == {"a": {"b": 1}}
+
+
+def _machine_with_switch(tmp_path, monkeypatch, confirmed=True):
+    """A machine file holding a tombstone and `guards.git.allow: all`, plus a tmp git
+    repo. Confirmed the real way (propose + two confirms), never a hand-written receipt."""
+    home = tmp_path / "home"
+    mf = home / ".claude" / "crew" / "config.json"
+    mf.parent.mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.setattr(crew_config, "GLOBAL_CONFIG_PATH", str(mf))
+    for name in ("CI", "CREW_UNATTENDED"):
+        monkeypatch.delenv(name, raising=False)
+    cfg = _machine()
+    if confirmed:
+        _put(mf, cfg)
+        cid = crew_confirm_config.propose("machine", crew_gitallow.KEY, global_path=str(mf),
+                                          value="all")["change_id"]
+        crew_confirm_config.confirm(cid, "user-prompt", f"p1-{cid}", global_path=str(mf))
+        record = crew_confirm_config.confirm(cid, "user-prompt", f"p2-{cid}",
+                                             global_path=str(mf))
+        assert record["state"] == "applied", record
+    else:
+        _set(cfg, crew_gitallow.KEY, "all")
+        _put(mf, cfg)
+    repo_dir = tmp_path / "repo"
+    _git_init(repo_dir)
+    (repo_dir / ".crew").mkdir(exist_ok=True)
+    return str(repo_dir), str(mf)
+
+
+def _switch(repo_dir, mf):
+    return crew_gitallow.settings(repo_dir, global_path=mf)["allow"]
+
+
+def test_machine_apply_keeps_confirmed_git_allow(tmp_path, monkeypatch):
+    """T9 (must-allow): a confirmed switch survives the machine-file rewrite."""
+    repo_dir, mf = _machine_with_switch(tmp_path, monkeypatch)
+    assert _switch(repo_dir, mf) == "all"
+    report = fix.run(repo_dir, mf, apply=True)
+    machine = {i["layer"]: i for i in report["layers"]}["machine"]
+    assert "shellRoute.mode" in machine["removed"] and machine["status"] == fix.WROTE
+    assert "shellRoute" not in _load(mf) or "mode" not in _load(mf)["shellRoute"]
+    assert _switch(repo_dir, mf) == "all"
+    assert machine["gitAllowRebound"] is True
+
+
+def test_machine_apply_without_receipt_stays_off(tmp_path, monkeypatch):
+    """T10 (must-block): a hand-written `guards.git.allow` has no receipt; the fix
+    never mints one."""
+    repo_dir, mf = _machine_with_switch(tmp_path, monkeypatch, confirmed=False)
+    assert _switch(repo_dir, mf) == "off"
+    report = fix.run(repo_dir, mf, apply=True)
+    machine = {i["layer"]: i for i in report["layers"]}["machine"]
+    assert machine["status"] == fix.WROTE and machine["gitAllowRebound"] is None
+    assert _switch(repo_dir, mf) == "off"
+
+
+def test_repo_apply_never_rebinds(tmp_path, monkeypatch):
+    """T11: only the machine file carries the switch; a repo-layer apply never calls rebind."""
+    calls = []
+    monkeypatch.setattr(crew_gitallow, "rebind", lambda *a, **k: calls.append(a))
+    monkeypatch.setattr(crew_gitallow, "backing", lambda *a, **k: calls.append(a))
+    repo_dir, rf, mf = _setup(tmp_path, _repo(), None)
+    assert _apply(repo_dir, mf) == 0 and _backups(rf)
+    assert not calls
+
+
+def test_a_failed_rebind_does_not_fail_the_fix_and_says_so(tmp_path, monkeypatch, capsys):
+    repo_dir, mf = _machine_with_switch(tmp_path, monkeypatch)
+    monkeypatch.setattr(crew_gitallow, "rebind", lambda *a, **k: False)
+    assert _apply(repo_dir, mf) == 0
+    out = capsys.readouterr().out
+    assert "could not be re-bound" in out and "confirmed again" in out
+    assert _switch(repo_dir, mf) == "off"

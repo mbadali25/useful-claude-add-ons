@@ -172,10 +172,15 @@ read entries under any `## [` heading.
 - crew 1.3.237: re-bump only - interim number on the cloud-guard read-only branch (PR #844, pushed, never on main) before merging main (crew 1.3.233) changed plugin/crew after the number was set; the change is recorded under crew 1.3.238
 - crew 1.3.240: re-bump only - interim number on the config doctor and fix batch branch (PR #849, pushed, never on main); the BUDGETS.md line-count fix landed after the version was set (drift check); the change is recorded under crew 1.3.241
 
-### Fixed — crew 1.3.250: tracker retitle keeps the three title copies in step and refuses in preflight (CLDDEV-187)
+### Fixed — crew 1.3.254: tracker retitle keeps the three title copies in step and refuses in preflight (CLDDEV-187)
 
-- **Summary.** `crew` 1.3.250 makes `crew_tracker.py retitle` refuse, before it writes anything, a note heading with hand-added text, a malformed INDEX row, duplicate INDEX rows and a card that only starts with the new title, so the card, the note and the INDEX row never disagree.
-- **Retitle (CLDDEV-187, no epic).** The four review nits from CLDDEV-174: a refusal now gives its true reason, every refusal sits in `_retitle_preflight`, and the INDEX cell it rewrites is always the right one. Each has a failing test first in `plugin/crew/tests/test_crew_tracker_archive.py`.
+- **Summary.** `crew` 1.3.254 makes `crew_tracker.py retitle` refuse, before it writes anything, a note heading with hand-added text, a malformed INDEX row, duplicate INDEX rows and a card that only starts with the new title, so the card, the note and the INDEX row never disagree.
+- **Retitle (CLDDEV-187, no epic).** The four review nits from CLDDEV-174: a refusal now gives its true reason, every refusal sits in `_retitle_preflight`, and the INDEX cell it rewrites is always the right one; a card that already holds exactly the new title is left as it is even when an old title is a word-break prefix of it. Each has a failing test first in `plugin/crew/tests/test_crew_tracker_archive.py`.
+
+### Fixed — crew 1.3.252: config doctor and fix keep exit 3 on hostile input and keep a confirmed guards.git.allow (CLDDEV-180)
+
+- **Summary.** `crew` 1.3.252 makes the config doctor and `crew_config_fix.py --apply` report "could not tell" (exit 3) on deeply nested or oddly shaped config instead of a traceback, and stops a machine-file `--apply` from silently turning off a confirmed `guards.git.allow`.
+- **Config doctor and fix (CLDDEV-180 slice 2b, epic CLDDEV-14).** Too-deep JSON, a non-integer schema and a flat key spelled like a dotted removed key are handled by key path, not by guess; `--apply` on a machine file re-binds a confirmed `guards.git.allow` receipt to the rewritten bytes (it never creates one) and reports `gitAllowRebound`. Docs: `plugin/crew/README.md` and the troubleshooting guide.
 
 ### Fixed — crew 1.3.249: Pylint superfluous-parens in the sabotage harness test (CLDDEV-184)
 
