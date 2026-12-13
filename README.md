@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.251**: Reaper spinner tests no longer flake under CPU load. `crew` 1.3.251 makes two reaper tests independent of runner load; nothing a user runs changes.
 - **crew 1.3.249**: Pylint superfluous-parens in the sabotage harness test. `crew` 1.3.249 removes a pair of redundant parentheses in one test assertion so the Pylint job passes again; nothing a user runs changes.
-- **crew 1.3.243**: Promote gate reader: ordinary lines no longer refused as could-not-tell. `crew` 1.3.243 stops the promote gate answering "could not tell whether this command deploys" on ordinary lines that dispatch nothing, while every line main blocks as a possible deploy stays blocked.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
