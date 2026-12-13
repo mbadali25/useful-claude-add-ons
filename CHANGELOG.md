@@ -18,6 +18,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 1.3.244: re-bump only - first number on the CLDDEV-184 branch (PR #852, pushed, never on main); re-set to 1.3.247 so the version-setting commit is the last to touch plugin/crew after main moved (1.3.243 merged in), and 1.3.245/1.3.246 are held by other open PR heads
 - crew 1.3.242: re-bump only - first number on the promote gate reader branch (PR #847, commit a04346520, pushed, never on main) before CI's pwsh cache-isolation scan (L-0557) needed XDG_CACHE_HOME set at the PowerShell oracle's spawn site and the fix changed plugin/crew; the change is recorded under crew 1.3.243
 - crew 1.3.232: re-bump only - third number on the promote externalReview branch (PR #836, commit c4f8f92ae, pushed, never on main) before CI found the opt-in inventory stale (a promote.md line moved) and the regenerated file changed plugin/crew; the change is recorded under crew 1.3.233
 - crew 1.3.231: re-bump only - second number on the promote externalReview branch (PR #836, commit bf42cb459, pushed, never on main) before the security-review fix (edited follow-ups comments ignored) changed plugin/crew; the change is recorded under crew 1.3.232
@@ -170,9 +171,9 @@ read entries under any `## [` heading.
 - crew 1.3.237: re-bump only - interim number on the cloud-guard read-only branch (PR #844, pushed, never on main) before merging main (crew 1.3.233) changed plugin/crew after the number was set; the change is recorded under crew 1.3.238
 - crew 1.3.240: re-bump only - interim number on the config doctor and fix batch branch (PR #849, pushed, never on main); the BUDGETS.md line-count fix landed after the version was set (drift check); the change is recorded under crew 1.3.241
 
-### Fixed — crew 1.3.244: Pylint superfluous-parens in the sabotage harness test (CLDDEV-184)
+### Fixed — crew 1.3.247: Pylint superfluous-parens in the sabotage harness test (CLDDEV-184)
 
-- **Summary.** `crew` 1.3.244 removes a pair of redundant parentheses in one test assertion so the Pylint job passes again; nothing a user runs changes.
+- **Summary.** `crew` 1.3.247 removes a pair of redundant parentheses in one test assertion so the Pylint job passes again; nothing a user runs changes.
 - **Pylint (CLDDEV-184, epic CLDDEV-158).** `plugin/crew/tests/test_sabotage_harness.py` line 721 read `assert (f"...") in printed`; Pylint 3.11 reports C0325 superfluous-parens there. The parentheses are gone and the assertion means the same. Test-only; no production code and no behaviour change.
 
 ### Fixed — crew 1.3.243: promote gate reader: ordinary lines no longer refused as could-not-tell (PR #847, no ticket yet; the leftover reader gaps equal to main are CLDDEV-188)
