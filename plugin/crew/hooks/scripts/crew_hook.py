@@ -241,11 +241,28 @@ def merge(event, results):
     code = 0
     parsed = [(r, _json_object(r["stdout"])) for r in live]
     if len(live) == 1:
-        return {"exit": code, "stdout": live[0]["stdout"], "stderr": stderr}
+        return _raw(event, {"exit": code, "stdout": live[0]["stdout"], "stderr": stderr})
     if not any(obj is not None for _, obj in parsed):
-        return {"exit": code, "stderr": stderr,
-                "stdout": "\n".join(r["stdout"].rstrip("\n") for r in live) + ("\n" if live else "")}
+        return _raw(event, {"exit": code, "stderr": stderr,
+                            "stdout": "\n".join(r["stdout"].rstrip("\n") for r in live) + ("\n" if live else "")})
     return {"exit": code, "stderr": stderr, "stdout": _merge_json(event, parsed)}
+
+
+_NOTE_CHARS = 200
+
+
+def _raw(event, result):
+    """Stdout passed on as text (one child, or several with no JSON among them). Claude Code reads
+    stdout that starts with `{` as a JSON object and reports a hook error when it is not one
+    (CLDDEV-172: a third-party hook's truncated JSON). Such text goes to stderr, cut to
+    _NOTE_CHARS, with a note that names the cause; nothing is passed to Claude Code."""
+    out = result["stdout"]
+    if not out.strip().startswith("{") or _json_object(out) is not None:
+        return result
+    shown = out.strip()[:_NOTE_CHARS].replace("\n", "\\n")
+    note = (f"crew hook dispatcher: {event} child output starts with '{{' but is not a JSON object - "
+            f"moved to stderr, not passed to Claude Code: {shown}\n")
+    return {"exit": result["exit"], "stdout": "", "stderr": _ensure_newline(result["stderr"]) + note}
 
 
 def _ensure_newline(text):

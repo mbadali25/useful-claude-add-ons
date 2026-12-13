@@ -10,7 +10,8 @@ way. The rule (spec U2) is exercised here without running any hook:
   additionalContext and systemMessage are concatenated in registration order;
   plain stdout folds into additionalContext when another child emitted JSON;
   suppressOutput only when every child set it;
-  stdout starting with `{` that does not parse is plain text, never dropped.
+  stdout starting with `{` that does not parse is plain text, never dropped, when another child
+  emitted JSON; with no JSON child at all it is moved to stderr with a note (CLDDEV-172).
 """
 import json
 
@@ -137,10 +138,67 @@ def test_stdout_that_starts_with_a_brace_but_does_not_parse_is_plain_text_never_
     assert "{not json at all" in got["hookSpecificOutput"]["additionalContext"]
 
 
-def test_a_malformed_brace_child_alone_is_passed_through():
+NOTE = "not a JSON object"
+
+
+def test_a_malformed_brace_child_alone_becomes_a_stderr_note():
+    result = crew_hook.merge("SessionStart", [child('{"a":')])
+
+    assert result["exit"] == 0 and result["stdout"] == ""
+    assert NOTE in result["stderr"] and '{"a":' in result["stderr"]
+    assert "SessionStart" in result["stderr"] and result["stderr"].endswith("\n")
+
+
+def test_a_malformed_brace_child_alone_on_stop_becomes_a_stderr_note():
     result = crew_hook.merge("Stop", [child("{oops\n")])
 
-    assert result["stdout"] == "{oops\n"
+    assert (result["exit"], result["stdout"]) == (0, "")
+    assert NOTE in result["stderr"] and "{oops" in result["stderr"]
+
+
+def test_several_plain_children_whose_text_starts_with_a_brace_and_does_not_parse_become_a_note():
+    result = crew_hook.merge("SessionStart", [child("{x\n"), child("y\n")])
+
+    assert (result["exit"], result["stdout"]) == (0, "")
+    assert NOTE in result["stderr"] and "{x\\ny" in result["stderr"]
+
+
+def test_a_malformed_child_keeps_its_own_stderr_and_the_note_follows_it():
+    result = crew_hook.merge("SessionStart", [child('{"a":', stderr="child warning")])
+
+    assert result["stdout"] == ""
+    assert result["stderr"].startswith("child warning\n")
+    assert result["stderr"].index("child warning") < result["stderr"].index(NOTE)
+
+
+def test_a_long_malformed_child_is_cut_to_200_characters_in_the_note():
+    body = "{" + "x" * 299
+    result = crew_hook.merge("SessionStart", [child(body)])
+
+    assert result["stdout"] == ""
+    assert "x" * 199 in result["stderr"] and "x" * 200 not in result["stderr"]
+    assert len(result["stderr"]) < 200 + 200
+
+
+def test_valid_single_child_json_passes_through_unchanged():
+    out = pre("deny", "no")
+
+    result = crew_hook.merge("PreToolUse", [child(out)])
+
+    assert (result["exit"], result["stdout"], result["stderr"]) == (0, out, "")
+
+
+def test_a_single_plain_text_child_is_unchanged():
+    result = crew_hook.merge("SessionStart", [child("## status\n")])
+
+    assert (result["stdout"], result["stderr"]) == ("## status\n", "")
+
+
+def test_a_single_json_array_child_is_left_alone():
+    """Only text starting with `{` is moved: Claude Code's error names a JSON object."""
+    result = crew_hook.merge("SessionStart", [child("[1, 2\n")])
+
+    assert result["stdout"] == "[1, 2\n"
 
 
 def test_decision_block_from_any_child_wins_with_its_reason():
