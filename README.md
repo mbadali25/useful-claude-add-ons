@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.250**: Tracker retitle keeps the three title copies in step and refuses in preflight. `crew` 1.3.250 makes `crew_tracker.py retitle` refuse, before it writes anything, a note heading with hand-added text, a malformed INDEX row, duplicate INDEX rows and a card that only starts with the new title, so the card, the note and the INDEX row never disagree.
 - **crew 1.3.249**: Pylint superfluous-parens in the sabotage harness test. `crew` 1.3.249 removes a pair of redundant parentheses in one test assertion so the Pylint job passes again; nothing a user runs changes.
-- **crew 1.3.243**: Promote gate reader: ordinary lines no longer refused as could-not-tell. `crew` 1.3.243 stops the promote gate answering "could not tell whether this command deploys" on ordinary lines that dispatch nothing, while every line main blocks as a possible deploy stays blocked.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
