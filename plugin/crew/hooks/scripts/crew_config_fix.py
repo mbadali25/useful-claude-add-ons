@@ -51,8 +51,15 @@ A config VALUE is never printed, in text, JSON or the report file.
 
 Exit codes: 0 every layer was fixed or had nothing to remove; 1 a layer was
 skipped for a safe reason (newer schema, inherited, symlink, changed during the
-apply); 3 could not tell or could not write (unreadable file, not in a git
-repo, write failure).
+apply); 3 could not tell or could not write (unreadable file, a file nested too
+deeply to read, a repo `schema` that is not an integer, not in a git repo,
+write failure).
+
+The machine file carries the owner's confirmed `guards.git.allow`: that
+receipt is bound to the file's bytes, so after the rewrite it is re-bound to the
+new bytes (`crew_gitallow.rebind`, best effort, fails closed to "off"). A switch
+that was not confirmed is never turned on, and the result says `gitAllowRebound`
+(true, false, or null when no receipt backed the file).
 """
 
 import contextlib
@@ -67,6 +74,7 @@ import crew_common
 import crew_config
 import crew_config_doctor as doctor
 import crew_dropped
+import crew_gitallow
 import crew_migrate
 
 EXIT_OK, EXIT_SKIPPED, EXIT_COULD_NOT = 0, 1, 3
@@ -120,7 +128,11 @@ def _remove_key(cfg, parts):
     (one that was already empty, or is protected, stays)."""
     chain = [cfg]
     for part in parts[:-1]:
+        if not isinstance(chain[-1].get(part), dict):
+            return  # already gone (the same key listed twice): nothing to remove
         chain.append(chain[-1][part])
+    if parts[-1] not in chain[-1]:
+        return
     del chain[-1][parts[-1]]
     for depth in range(len(parts) - 1, 0, -1):
         if chain[depth] == {} and not doctor.is_protected(".".join(parts[:depth])):
@@ -153,7 +165,7 @@ def removable(layer, cfg):
         if node is _MISSING or type(node) is not type(default) or node != default:
             continue
         out.append(key)
-    return sorted(out)
+    return sorted(set(out))
 
 
 def _plan(layer, raw):
@@ -171,7 +183,8 @@ def _plan(layer, raw):
     # `{}`: that new empty leaf is expected, not a defect.
     after = {parts: value for parts, value in doctor._leaves(new_cfg)  # pylint: disable=protected-access
              if not (value == {} and parts not in before)}
-    expect = {parts: value for parts, value in before.items() if ".".join(parts) not in removed}
+    gone = {tuple(key.split(".")) for key in removed}  # by path: a flat key spelled the same stays
+    expect = {parts: value for parts, value in before.items() if parts not in gone}
     if after != expect:
         raise _Internal("the result is not the original minus the removed keys")
     return cfg, new_cfg, removed, findings
@@ -234,7 +247,15 @@ def _write_once(layer, path, raw, stamp, info):
         if _read_bytes(path) != raw:
             os.remove(backup)  # the plan is stale: this copy is not its restore point
             raise _Changed
+        # Machine file only: the receipt that backs `guards.git.allow` is bound to the
+        # file's bytes, so the rewrite must re-bind it (as crew's own writer does).
+        # It is read here, before the replace, and never created.
+        before = None
+        if layer == "machine" and crew_gitallow.KEY not in removed:
+            before = crew_gitallow.backing(path, global_path=path)
         crew_migrate.atomic_write(path, new_bytes, mode)
+        if layer == "machine":
+            info["gitAllowRebound"] = _rebind(path, before)
     except _Changed:
         raise
     except BaseException:
@@ -243,6 +264,18 @@ def _write_once(layer, path, raw, stamp, info):
                 os.remove(backup)  # the write did not land: the copy is redundant
         raise
     return WROTE, result, backup
+
+
+def _rebind(path, before):
+    """True when the receipt was re-bound to the rewritten file, False when it
+    could not be (the switch then reads off until confirmed again, never on),
+    None when no receipt backed the file. Best effort: never fails the fix."""
+    if before is None:
+        return None
+    try:
+        return bool(crew_gitallow.rebind(path, before, global_path=path))
+    except Exception:  # noqa: BLE001  # pylint: disable=broad-except
+        return False
 
 
 def _write_report(backup, layer, result, crew_version, stamp):
@@ -261,7 +294,7 @@ def fix_layer(layer, path, apply, skip=None, newer=False, stamp=None, crew_versi
     `newer` the repo's newer-schema flag. Returns the layer's result dict."""
     out = {"layer": layer, "file": doctor.LABELS[layer], "status": ABSENT, "removed": [],
            "keptUnknown": [], "needsOwner": [], "protectedKept": [], "otherKept": [],
-           "backup": None, "reportFile": None, "why": ""}
+           "backup": None, "reportFile": None, "why": "", "gitAllowRebound": None}
     if skip:
         out["status"], out["why"] = skip
         return out
@@ -276,7 +309,7 @@ def fix_layer(layer, path, apply, skip=None, newer=False, stamp=None, crew_versi
         out["why"] = "the file is a symlink: not rewritten"
         return out
     stamp = stamp or _utc_stamp()
-    info = {"apply": apply}
+    info = {"apply": apply, "gitAllowRebound": None}
     try:
         raw = _read_bytes(path)
         for attempt in (1, 2):
@@ -291,14 +324,19 @@ def fix_layer(layer, path, apply, skip=None, newer=False, stamp=None, crew_versi
                 raw = _read_bytes(path)
         out.update(result)
         out["status"] = status
+        out["gitAllowRebound"] = info["gitAllowRebound"]
         if backup:
             out["backup"] = backup
             try:
                 out["reportFile"] = _write_report(backup, layer, result, crew_version, stamp)
             except OSError as exc:  # the fix landed; only its report file did not
                 out["why"] = f"fixed, but the report file could not be written ({type(exc).__name__})"
-    except (OSError, ValueError, _Internal) as exc:
-        out["status"] = FAILED if isinstance(exc, (OSError, _Internal)) else SKIP_UNREADABLE
+    except RecursionError:
+        out["status"] = SKIP_UNREADABLE
+        out["why"] = "could not tell: the file is nested too deeply to read; nothing written"
+    except (OSError, ValueError, _Internal, KeyError) as exc:
+        out["status"] = (FAILED if isinstance(exc, (OSError, _Internal, KeyError))
+                         else SKIP_UNREADABLE)
         out["why"] = f"{type(exc).__name__}: {exc}"
     return out
 
@@ -354,6 +392,9 @@ def render(report):
             if item[key]:
                 lines.append(f"  {label}: "
                              + ", ".join(doctor._shown(k) for k in item[key]))  # pylint: disable=protected-access
+        if item.get("gitAllowRebound") is False:
+            lines.append("  guards.git.allow receipt could not be re-bound: the switch reads "
+                         "as off until confirmed again")
         if item["backup"]:
             lines.append(f"  backup: {doctor._shown(item['backup'])}")  # pylint: disable=protected-access
             lines.append(f"  report: {doctor._shown(item['reportFile'])}")  # pylint: disable=protected-access
