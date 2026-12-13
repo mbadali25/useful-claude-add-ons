@@ -9,6 +9,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 WATCH = ROOT / "integrations" / "claude-code" / "aiconnect_watch.py"
 HOOKS = ROOT / "hooks" / "hooks.json"
@@ -121,7 +123,8 @@ def _stubbed_watch(tmp_path, exit_code, stub_name="powershell.exe", on_path=Fals
     stub_dir.mkdir()
     argv_file = tmp_path / "argv"
     stub = stub_dir / stub_name
-    stub.write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > "{argv_file}"\nexit {exit_code}\n', encoding="utf-8", newline="\n")
+    body = f'#!/bin/sh\nprintf "%s\\n" "$@" > "{argv_file}"\nexit {exit_code}\n'
+    stub.write_text(body, encoding="utf-8", newline="\n")
     stub.chmod(0o755)
     if not on_path:
         sh = sh.replace(WIN_PS_LINE, f'WIN_PS="{stub.as_posix()}"')
