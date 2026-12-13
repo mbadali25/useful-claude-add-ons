@@ -18,6 +18,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 1.3.242: re-bump only - first number on the promote gate reader branch (PR #847, commit a04346520, pushed, never on main) before CI's pwsh cache-isolation scan (L-0557) needed XDG_CACHE_HOME set at the PowerShell oracle's spawn site and the fix changed plugin/crew; the change is recorded under crew 1.3.243
 - crew 1.3.232: re-bump only - third number on the promote externalReview branch (PR #836, commit c4f8f92ae, pushed, never on main) before CI found the opt-in inventory stale (a promote.md line moved) and the regenerated file changed plugin/crew; the change is recorded under crew 1.3.233
 - crew 1.3.231: re-bump only - second number on the promote externalReview branch (PR #836, commit bf42cb459, pushed, never on main) before the security-review fix (edited follow-ups comments ignored) changed plugin/crew; the change is recorded under crew 1.3.232
 - crew 1.3.230: re-bump only - first number on the promote externalReview branch (PR #836, commit 0d0c5dc08, pushed, never on main) before the variants and `{followups_url}` changed plugin/crew; the change is recorded under crew 1.3.231
@@ -168,6 +169,15 @@ read entries under any `## [` heading.
 - crew 1.3.236: re-bump only - interim number on the cloud-guard read-only branch (PR #844, pushed, never on main) before the backtick fix changed plugin/crew after the number was set; the change is recorded under crew 1.3.238
 - crew 1.3.237: re-bump only - interim number on the cloud-guard read-only branch (PR #844, pushed, never on main) before merging main (crew 1.3.233) changed plugin/crew after the number was set; the change is recorded under crew 1.3.238
 - crew 1.3.240: re-bump only - interim number on the config doctor and fix batch branch (PR #849, pushed, never on main); the BUDGETS.md line-count fix landed after the version was set (drift check); the change is recorded under crew 1.3.241
+
+### Fixed — crew 1.3.243: promote gate reader: ordinary lines no longer refused as could-not-tell (PR #847, no ticket yet; the leftover reader gaps equal to main are CLDDEV-188)
+
+- **Summary.** `crew` 1.3.243 stops the promote gate answering "could not tell whether this command deploys" on ordinary lines that dispatch nothing, while every line main blocks as a possible deploy stays blocked.
+- **What.** `_promote_dispatch.py`: a bash whitelist grammar credits a variable-bound interpreter (`p=python; "$p" tool.py`) only when it runs listed safe commands and interpreters with no option that hands it code, a module, a preload or stdin; any argument that reads as an option, other than `-V`, `-v`, `--version`, `-h`, `--help` written out, leaves the line could-not-tell, as on main. Comments and quotes are read before the line is judged. A PowerShell line is credited only by a whole-line whitelist: plain text, every command one of a short list of cmdlets that read and print, no alias, function or variable drive, type literals on a list. A dispatch given `environment` twice is could-not-tell, and the rest of a line after a declared deploy is read the way main reads it (the second-environment rule).
+- **Not changed.** A bound interpreter given a code flag (`$p -c ...`, `$N -e ...`) stays could-not-tell. The gaps main also lets run (the literal `python -c '<code>'`, `$p -- -c ...`, `$p -m ...`, the PowerShell alias and written-file shapes) are not closed here and are tracked as CLDDEV-188.
+- **Tests.** `test_promote_bound_grammar.py`, `test_promote_dispatch_false_blocks.py` and their corpus, with must-allow and must-block cases, a real Git Bash and PowerShell oracle against stub programs, and mutations in `promote_false_block_mutations.py` that go red.
+- **Docs.** `plugin/crew/README.md` and `docs/crew/reference/23-promotion-development-to-qa-to-production.md`.
+- **Version.** 1.3.243: main holds 1.3.241 and no other open PR head holds a higher number (the highest other is #834 at 1.3.235); 1.3.242 was this branch's first number. The PR was an unbumped draft and is now ready, so the version-drift check applies.
 
 ### Added — crew 1.3.241: config doctor and fix (CLDDEV-180), tracker retitle (CLDDEV-174), codemap anchor note (CLDDEV-140), landed as one batch
 
