@@ -59,6 +59,8 @@ import shutil
 import subprocess
 import sys
 
+import crew_fixtures
+
 ALLOW = {
     "a name bound to python": "p=python; $p $a $b",
     "a quoted use": 'PY=python3; "$PY" tool.py',
@@ -952,15 +954,17 @@ def build_ps(root):
 
 def _ps_env(root):
     """A small environment for the PowerShell under test: the stubs first on
-    PATH, then the system directory `cmd` lives in, and a home of its own."""
+    PATH, then the system directory `cmd` lives in, and a home of its own.
+    TMP/TEMP are added by `run_ps`, inside `crew_fixtures.msys_tmp_pinned`
+    (test_msys_tmp_pin.py holds every crew test to that)."""
     home = str(root / "home")
     system = os.environ.get("SystemRoot", r"C:\Windows")
     path = [str(root / "stubs")] + (
         [os.path.join(system, "System32"), system] if os.name == "nt"
         else ["/usr/bin", "/bin"])
     env = {"PATH": os.pathsep.join(path), "HOME": home, "USERPROFILE": home,
-           "LOCALAPPDATA": home, "APPDATA": home, "TEMP": str(root / "tmp"),
-           "TMP": str(root / "tmp"), "POWERSHELL_TELEMETRY_OPTOUT": "1",
+           "LOCALAPPDATA": home, "APPDATA": home,
+           "POWERSHELL_TELEMETRY_OPTOUT": "1",
            "POWERSHELL_UPDATECHECK": "Off", "NO_COLOR": "1",
            "XDG_CACHE_HOME": os.environ.get("XDG_CACHE_HOME",
                                             str(root / "cache"))}
@@ -987,12 +991,15 @@ def run_ps(pwsh, root, line, timeout=90):
         (work / "x.cmd").write_bytes(_PS_STUB.encode("ascii"))
     else:
         _script(work / "x", _stub("GH", ".."))
-    try:
-        subprocess.run([pwsh, "-NoLogo", "-NoProfile", "-NonInteractive",
-                        "-ExecutionPolicy", "Bypass", "-File", str(case)],
-                       stdin=subprocess.DEVNULL, capture_output=True,
-                       check=False, timeout=timeout, cwd=str(work),
-                       env=_ps_env(root))
-    except subprocess.TimeoutExpired:
-        return True
+    tmp = str(root / "tmp")
+    env = dict(_ps_env(root), TMP=tmp, TEMP=tmp)
+    with crew_fixtures.msys_tmp_pinned(crew_fixtures.resolve_bash(), env):
+        try:
+            subprocess.run([pwsh, "-NoLogo", "-NoProfile", "-NonInteractive",
+                            "-ExecutionPolicy", "Bypass", "-File", str(case)],
+                           stdin=subprocess.DEVNULL, capture_output=True,
+                           check=False, timeout=timeout, cwd=str(work),
+                           env=env)
+        except subprocess.TimeoutExpired:
+            return True
     return "GH-RAN" in out.read_text(encoding="utf-8", errors="replace")
