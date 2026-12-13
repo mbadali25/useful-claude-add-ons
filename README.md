@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.252**: Config doctor and fix keep exit 3 on hostile input and keep a confirmed guards.git.allow. `crew` 1.3.252 makes the config doctor and `crew_config_fix.py --apply` report "could not tell" (exit 3) on deeply nested or oddly shaped config instead of a traceback, and stops a machine-file `--apply` from silently turning off a confirmed `guards.git.allow`.
 - **crew 1.3.249**: Pylint superfluous-parens in the sabotage harness test. `crew` 1.3.249 removes a pair of redundant parentheses in one test assertion so the Pylint job passes again; nothing a user runs changes.
-- **crew 1.3.243**: Promote gate reader: ordinary lines no longer refused as could-not-tell. `crew` 1.3.243 stops the promote gate answering "could not tell whether this command deploys" on ordinary lines that dispatch nothing, while every line main blocks as a possible deploy stays blocked.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
