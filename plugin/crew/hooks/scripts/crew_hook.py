@@ -1191,7 +1191,7 @@ def _settle_stop_unknown(event, merge_in, notes, faults, heard, unchecked, root,
         return 2, b"", (merged["stderr"] + "".join(heard) + text + notice + "\n").encode("utf-8")
     if not any(guard for _, guard in unchecked):
         stderr = merged["stderr"] + "".join(heard) + "".join(notes) + notice + "\n"
-        return merged["exit"], merged["stdout"].encode("utf-8"), stderr.encode("utf-8")
+        return merged["exit"], merged["stdout"].encode("utf-8"), stderr.encode("utf-8")  # unchecked non-guard: note only
     block, why, decision = _stop_unknown_verdict(stop["raw"], root, stop["state"])
     _stop_unknown_log(root, decision, rows)
     if block:
