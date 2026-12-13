@@ -53,9 +53,9 @@ Ops
 Packaging for this marketplace
   - Upstream's integrations/claude-code/plugin/ (plugin.json, hooks.json,
     watch.sh) restructured into .claude-plugin/plugin.json and
-    hooks/hooks.json, with hooks/watch.sh and a hooks/watch.ps1 twin
-    (shell: powershell) so Windows runs the watcher without Git Bash; each
-    stands down on the other's platform.
+    hooks/hooks.json, with hooks/watch.sh and a hooks/watch.ps1 that watch.sh
+    starts on Windows (ai-connect 0.2.18; before that hooks.json registered
+    watch.ps1 as its own shell: powershell hook).
   - Upstream's .claude-plugin/marketplace.json, .github/ and traffic data
     were not copied.
   - installer.py no longer adds a local marketplace or installs the plugin;
