@@ -171,6 +171,7 @@ read entries under any `## [` heading.
 - crew 1.3.236: re-bump only - interim number on the cloud-guard read-only branch (PR #844, pushed, never on main) before the backtick fix changed plugin/crew after the number was set; the change is recorded under crew 1.3.238
 - crew 1.3.237: re-bump only - interim number on the cloud-guard read-only branch (PR #844, pushed, never on main) before merging main (crew 1.3.233) changed plugin/crew after the number was set; the change is recorded under crew 1.3.238
 - crew 1.3.240: re-bump only - interim number on the config doctor and fix batch branch (PR #849, pushed, never on main); the BUDGETS.md line-count fix landed after the version was set (drift check); the change is recorded under crew 1.3.241
+- crew 1.3.251: re-bump only - interim number on the CLDDEV-183 branch (PR #856, pushed, never on main); main moved to crew 1.3.252 before merge, so the change is recorded under crew 1.3.253
 
 ### Fixed — crew 1.3.253: reaper spinner tests no longer flake under CPU load (CLDDEV-183)
 
