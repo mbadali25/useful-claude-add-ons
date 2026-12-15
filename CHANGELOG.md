@@ -172,6 +172,11 @@ read entries under any `## [` heading.
 - crew 1.3.237: re-bump only - interim number on the cloud-guard read-only branch (PR #844, pushed, never on main) before merging main (crew 1.3.233) changed plugin/crew after the number was set; the change is recorded under crew 1.3.238
 - crew 1.3.240: re-bump only - interim number on the config doctor and fix batch branch (PR #849, pushed, never on main); the BUDGETS.md line-count fix landed after the version was set (drift check); the change is recorded under crew 1.3.241
 
+### Fixed — ai-connect 0.2.19: client request timeout is 30 s, and AI_CONNECT_REQUEST_TIMEOUT overrides it (no ticket)
+
+- **Summary.** `ai-connect` 0.2.19 raises the client's wait for a Bridge answer from 5 s to 30 s, so a slow peer no longer ends in a late reply reported as an unknown message ID.
+- **Change.** `REQUEST_TIMEOUT_SECONDS` in `client/bridge_client.py` is now 30.0 (was 5.0). The environment variable `AI_CONNECT_REQUEST_TIMEOUT` (float seconds) overrides it; an unparsable, non-finite or `<= 0` value is ignored and the default stays. Evidence: five `Connection error: Received a response for an unknown message ID` lines in the ai-connect MCP log between 2026-12-12 and 2026-12-13, and peer calls to a haiku agent routinely take 40 to 120 s end to end; Bridge and Tailscale latency measured healthy (TCP connect about 1 ms). Version 0.2.18 is held by open PR #854.
+
 ### Fixed — crew 1.3.252: config doctor and fix keep exit 3 on hostile input and keep a confirmed guards.git.allow (CLDDEV-180)
 
 - **Summary.** `crew` 1.3.252 makes the config doctor and `crew_config_fix.py --apply` report "could not tell" (exit 3) on deeply nested or oddly shaped config instead of a traceback, and stops a machine-file `--apply` from silently turning off a confirmed `guards.git.allow`.

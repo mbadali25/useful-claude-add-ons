@@ -151,7 +151,38 @@ def test_queue_bytes_are_counted_as_json():
     assert client._queued_bytes == 0  # pylint: disable=protected-access
 
 
+def test_request_timeout_defaults_to_30_seconds(monkeypatch):
+    monkeypatch.delenv("AI_CONNECT_REQUEST_TIMEOUT", raising=False)
+    assert bridge_client.REQUEST_TIMEOUT_SECONDS == 30.0
+    assert bridge_client.request_timeout_seconds() == 30.0
+
+
+@pytest.mark.parametrize("raw, expected", [("12.5", 12.5), (" 90 ", 90.0), ("0.05", 0.05),
+                                           ("", 30.0), ("abc", 30.0), ("0", 30.0), ("-3", 30.0),
+                                           ("nan", 30.0), ("inf", 30.0)])
+def test_request_timeout_env_override_ignores_invalid_values(monkeypatch, raw, expected):
+    monkeypatch.setenv("AI_CONNECT_REQUEST_TIMEOUT", raw)
+    assert bridge_client.request_timeout_seconds() == expected
+
+
+def test_request_uses_the_env_timeout(monkeypatch):
+    monkeypatch.setenv("AI_CONNECT_REQUEST_TIMEOUT", "0.05")
+
+    async def go():
+        client = _client()
+
+        async def fake_send(_data):
+            return True
+
+        client._send = fake_send  # pylint: disable=protected-access
+        with pytest.raises(asyncio.TimeoutError):
+            await client.list_peers()  # no answer ever comes
+
+    asyncio.run(go())
+
+
 def test_a_late_answer_to_an_abandoned_request_is_not_given_to_the_next(monkeypatch):
+    monkeypatch.delenv("AI_CONNECT_REQUEST_TIMEOUT", raising=False)
     monkeypatch.setattr(bridge_client, "REQUEST_TIMEOUT_SECONDS", 0.05)
 
     async def go():
