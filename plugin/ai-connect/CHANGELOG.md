@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.19] - 2026-12-15
+
+The client waits 30 s (was 5 s) for a Bridge answer to `peer_list` and `peer_history`. `AI_CONNECT_REQUEST_TIMEOUT` (float seconds) overrides it; an invalid or `<= 0` value is ignored. 0.2.18 is held by another open PR.
+
 ## [0.2.17] - 2026-11-09
 
 Release bump only: merges main's 0.2.13 (configurable root install) and 0.2.14 (test fix) into the TLS pinned-fingerprint line. `install.sh` opens both ports (9999, 10000) through `$SUDO`. No other behaviour change.

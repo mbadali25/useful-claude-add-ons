@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **ai-connect 0.2.19**: Client request timeout is 30 s, and AI_CONNECT_REQUEST_TIMEOUT overrides it (no ticket). `ai-connect` 0.2.19 raises the client's wait for a Bridge answer from 5 s to 30 s, so a slow peer no longer ends in a late reply reported as an unknown message ID.
 - **crew 1.3.252**: Config doctor and fix keep exit 3 on hostile input and keep a confirmed guards.git.allow. `crew` 1.3.252 makes the config doctor and `crew_config_fix.py --apply` report "could not tell" (exit 3) on deeply nested or oddly shaped config instead of a traceback, and stops a machine-file `--apply` from silently turning off a confirmed `guards.git.allow`.
-- **crew 1.3.249**: Pylint superfluous-parens in the sabotage harness test. `crew` 1.3.249 removes a pair of redundant parentheses in one test assertion so the Pylint job passes again; nothing a user runs changes.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

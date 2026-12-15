@@ -4,6 +4,7 @@
 import asyncio
 import json
 import logging
+import math
 import os
 import uuid
 from collections.abc import Callable
@@ -19,8 +20,27 @@ from config_loader import DEFAULT_MAX_MESSAGE_BYTES, connect_options, ws_uri
 
 logger = logging.getLogger(__name__)
 
-# How long a request to the Bridge (peer list, history) may take
-REQUEST_TIMEOUT_SECONDS = 5.0
+# How long a request to the Bridge (peer list, history) may take. The default is
+# 30 s (0.2.19; it was 5 s, too short for a busy peer: a late answer surfaced as
+# "Received a response for an unknown message ID"). AI_CONNECT_REQUEST_TIMEOUT
+# (float seconds) overrides it; an unparsable, non-finite or <= 0 value is ignored
+REQUEST_TIMEOUT_SECONDS = 30.0
+REQUEST_TIMEOUT_ENV = "AI_CONNECT_REQUEST_TIMEOUT"
+
+
+def request_timeout_seconds() -> float:
+    """The request timeout: the env override when valid, else REQUEST_TIMEOUT_SECONDS."""
+    raw = os.environ.get(REQUEST_TIMEOUT_ENV, "").strip()
+    if raw:
+        try:
+            value = float(raw)
+        except ValueError:
+            return REQUEST_TIMEOUT_SECONDS
+        if math.isfinite(value) and value > 0:
+            return value
+    return REQUEST_TIMEOUT_SECONDS
+
+
 PING_INTERVAL_SECONDS = 25
 # Sender of the client's own notices in the message queue, like the Bridge's
 NOTICE_SENDER = "Bridge"
@@ -316,7 +336,7 @@ class BridgeClient:
             try:
                 if not await self._send({**data, "request_id": request_id}):
                     raise ConnectionError("Not connected to the Bridge")
-                return await asyncio.wait_for(future, timeout=REQUEST_TIMEOUT_SECONDS)
+                return await asyncio.wait_for(future, timeout=request_timeout_seconds())
             finally:
                 self._pending.pop(response_type, None)
                 self._pending_ids.pop(response_type, None)
