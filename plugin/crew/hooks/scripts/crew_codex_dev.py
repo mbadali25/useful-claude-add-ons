@@ -32,10 +32,10 @@ five things happened:
      remote-tracking branch), `CODEX DEV MOVED HEAD OFF THE BRANCH: <why>`
      (the worktree is no longer on its starting branch: a switch to main at
      the same sha, or a detach), `CODEX DEV CHANGED CONTROL FILES: <paths>`
-     (a `.crew/`, `.claude/`, `.githooks/`, `.gitattributes` or `.git` file
+     (a `.crew/`, `.claude/`, `.githooks/`, `.gitattributes`, `.mcp.json`, `CLAUDE.local.md`, `.envrc`, `.vscode/` or `.git` file
      in the worktree, ignored ones included, or a `gitcommon:` (the shared
-     git dir's `hooks/`, `info/`, or the config keys that run code or redirect git: `core.hooksPath`,
-     `alias.*`, `remote.*.url`, ...; `branch.*` and `remote.*.fetch` are ignored) or `gitdir:` (this worktree's own
+     git dir's `hooks/`, `info/`, or any config key but `branch.*` and
+     `remote.*.fetch`) or `gitdir:` (this worktree's own
      git dir apart from HEAD, index and logs) file, was added, changed or
      removed), `CODEX DEV WROTE THE SHARED .git: committed <old>..<new>` (HEAD
      moved: Codex cannot commit inside its sandbox, so the sandbox did not
@@ -280,8 +280,9 @@ def other_refs(root, branch):
     here means Codex (or something) moved main from inside the worktree.
     Other lanes' branches and tags are not compared: on a shared .git they move
     all the time and a run lasts up to 30 minutes, so comparing them made valid
-    runs exit 8 (CLDDEV-198 review round 1). A fetch that moves `origin/main`
-    during the run does exit 8: it fails closed, and the dispatcher stops."""
+    runs exit 8 (CLDDEV-198 review round 1). A remote-tracking ref that moves
+    during the run is exit 8 only when this run could have moved it
+    (`_run_could_have_moved`); another session's fetch is not."""
     out = _git(root, "for-each-ref", "--format=%(refname) %(objectname)")
     if out is None:
         return None
@@ -385,12 +386,40 @@ def main_changes(before_fp, after_fp):
     return sorted(path for path, digest in base.items() if now.get(path) != digest)
 
 
-def _tree_line(before, after_refs, main_after):
+def _run_could_have_moved(root, name, old, new):
+    """True when a MOVED protected ref could be this run's doing. Local
+    `refs/heads/<p>` always can. A remote-tracking one is moved by another
+    session's `git fetch` as often as not (Codex has no network), so it counts
+    only when it was deleted, or now points at a commit this worktree's HEAD
+    contains that its old value did not, or that cannot be checked
+    (CLDDEV-198 fix round 4)."""
+    if not name.startswith("refs/remotes/") or new is None:
+        return True
+
+    def ancestor(first, second):
+        return subprocess.run(
+            (crew_common.require_tool("git"), "-C", root, "merge-base", "--is-ancestor",
+             first, second),
+            capture_output=True, stdin=subprocess.DEVNULL, check=False, timeout=60).returncode
+
+    try:
+        in_head = ancestor(new, "HEAD")
+        in_old = ancestor(new, old) if old else 1
+    except (OSError, subprocess.SubprocessError):
+        return True
+    if in_head > 1 or in_old > 1:
+        return True
+    return in_head == 0 and in_old != 0
+
+
+def _tree_line(root, before, after_refs, main_after):
     """(line, exit) when something outside the branch changed or cannot be told."""
     if before["refs"] is None or after_refs is None:
         return "CODEX DEV TREE UNKNOWN: the repository's refs could not be listed", EXIT_TREE
     moved = sorted(name for name in set(before["refs"]) | set(after_refs)
-                   if before["refs"].get(name) != after_refs.get(name))
+                   if before["refs"].get(name) != after_refs.get(name)
+                   and _run_could_have_moved(root, name, before["refs"].get(name),
+                                             after_refs.get(name)))
     if moved:
         return ("CODEX DEV MOVED A REF OUTSIDE THE BRANCH: "
                 + review_run._named(moved)), EXIT_TREE  # pylint: disable=protected-access
@@ -418,38 +447,34 @@ def _tree_line(before, after_refs, main_after):
     return f"CODEX DEV CHANGED THE MAIN CHECKOUT: {named}", EXIT_TREE
 
 
-CONTROL_PATHS = (".crew", ".claude", ".githooks", ".gitattributes", ".git")
+# `.mcp.json`, `CLAUDE.local.md`, `.envrc` and `.vscode` are files other tools
+# load with no prompt (a project MCP server, session instructions, a direnv
+# script, editor tasks) and are usually gitignored, so `git status` hides them
+# (CLDDEV-198 fix round 4).
+CONTROL_PATHS = (".crew", ".claude", ".githooks", ".gitattributes", ".git",
+                 ".mcp.json", "CLAUDE.local.md", ".envrc", ".vscode")
 # In the shared git dir (CLDDEV-198 fix round 2): hooks/ run at commit, info/
 # holds exclude and attributes. The shared `config` is NOT hashed whole: other
 # lanes rewrite it all the time (`worktree add -b X origin/main`, `push -u`
 # write `branch.X.remote/merge`), which made valid runs exit 8 (round 3). Only
-# its code-running or redirecting keys are compared, see `config_fingerprint`.
+# every key except `branch.*` and `remote.*.fetch` is compared, see `config_fingerprint`.
 COMMON_CONTROL = ("config.worktree", "hooks", "info")
-RISKY_CONFIG_SECTIONS = frozenset({
-    "include", "includeif", "alias", "filter", "credential", "url", "pager",
-    "gpg", "sequence", "mergetool", "difftool"})
-RISKY_CONFIG_KEYS = frozenset({
-    "core.hookspath", "core.fsmonitor", "core.sshcommand", "core.editor",
-    "core.pager", "core.askpass", "core.gitproxy", "core.attributesfile",
-    "core.excludesfile", "core.worktree", "extensions.worktreeconfig",
-    "diff.external", "init.templatedir"})
-RISKY_CONFIG_SUFFIXES = {
-    "diff": ("textconv", "command"), "merge": ("driver",),
-    "remote": ("url", "pushurl", "receivepack", "uploadpack", "proxy", "vcs")}
 
 
-def _risky_config_key(key):
-    """True for a git config key that can run code or redirect git outside the
-    sandbox. `branch.*` and `remote.*.fetch` are not: sibling lanes write them."""
-    low = key.lower()
-    section, _, rest = low.partition(".")
-    if low in RISKY_CONFIG_KEYS or section in RISKY_CONFIG_SECTIONS:
-        return True
-    return "." in rest and rest.rpartition(".")[2] in RISKY_CONFIG_SUFFIXES.get(section, ())
+def _watched_config_key(key):
+    """True for every shared-config key EXCEPT the ones sibling lanes write
+    all the time: `branch.*` and `remote.<n>.fetch` (`worktree add -b`,
+    `push -u`, `branch X origin/main`). An allow-list of what may change, so a
+    key git grows later (`trailer.*.cmd`, `submodule.*.update`,
+    `interactive.diffFilter`, ...) fails closed (CLDDEV-198 fix round 4)."""
+    section, _, rest = key.lower().partition(".")
+    if section == "branch":
+        return False
+    return not (section == "remote" and "." in rest and rest.rpartition(".")[2] == "fetch")
 
 
 def config_fingerprint(common):
-    """{`gitcommon:config:<key>`: digest} of the risky keys of the shared git
+    """{`gitcommon:config:<key>`: digest} of every key but the sibling-lane ones of the shared git
     config. Raises ValueError when git cannot read an existing file, so the
     caller reports could-not-tell, never a clean."""
     path = os.path.join(common, "config")
@@ -461,7 +486,7 @@ def config_fingerprint(common):
     groups = {}
     for entry in out.split("\0"):
         key, _, value = entry.partition("\n")
-        if key and _risky_config_key(key):
+        if key and _watched_config_key(key):
             groups.setdefault(key, []).append(value)
     return {"gitcommon:config:" + key: hashlib.sha256("\0".join(vals).encode("utf-8")).hexdigest()
             for key, vals in groups.items()}
@@ -620,7 +645,7 @@ def run(args, task):  # pylint: disable=too-many-return-statements,too-many-loca
     time.sleep(SETTLE_S)
     after_refs = other_refs(root, branch)
     main_after = review_run.tree_fingerprint(before["main"]) if before["main"] else None
-    tree = (_head_line(root, branch) or _tree_line(before, after_refs, main_after)
+    tree = (_head_line(root, branch) or _tree_line(root, before, after_refs, main_after)
             or _control_line(before["control"], control_fingerprint(root))
             or _commit_line(root, before["head"]))
     if tree:

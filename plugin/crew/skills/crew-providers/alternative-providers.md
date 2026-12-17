@@ -153,8 +153,10 @@ any Copilot `kimi-*` pin, and the reverse.
 - **Collected:** stdout is Codex's JSON events; the final message is relayed with secrets redacted. Codex does
   not commit: a linked worktree commits into the shared `.git`, outside the write sandbox, and the prompt forbids it.
   A HEAD move on the branch is therefore exit 8 (`CODEX DEV WROTE THE SHARED .git`), never OK. The shared git
-  dir's `hooks/` and `info/`, its config keys that run code or redirect git (`core.hooksPath`, `alias.*`,
-  `remote.*.url` and similar; sibling lanes' `branch.*` and `remote.*.fetch` writes are ignored) and this worktree's own git dir (apart from HEAD, index, logs) are
+  dir's `hooks/` and `info/`, every key of its config except sibling lanes' `branch.*` and `remote.*.fetch`
+  writes (an allow-list of what may change, so a code-running key git adds later fails closed), this worktree's own
+  git dir (apart from HEAD, index, logs) and the worktree's `.crew/`, `.claude/`, `.githooks/`, `.gitattributes`,
+  `.mcp.json`, `CLAUDE.local.md`, `.envrc` and `.vscode/`, gitignored or not, are
   fingerprinted before and after; a change is `CODEX DEV CHANGED CONTROL FILES` (8).
   The dispatcher reviews the `changed:` files (`git status`, `git diff`, plus new files), commits with crew's trailers and records the dispatch with
   `crew_state.py --record-dispatch dev --role developer --provider codex --model <model>`, so QA's family guard
@@ -175,8 +177,10 @@ any Copilot `kimi-*` pin, and the reverse.
   session made before launch and left alone is not an alarm, an edit during the run is. Not compared: other lanes'
   branches and tags, untracked and ignored files, and the generated `graphify-out/`, which siblings and background
   rebuilds change during a long run. A main-checkout HEAD that moved with every tracked file unchanged is not an
-  alarm; with a tracked file changed it is `CODEX DEV TREE UNKNOWN` (8). A fetch or pull that moves a protected
-  ref during the run is exit 8 too, by design. A live write run against the real CLI is unprobed; the tests use a
+  alarm; with a tracked file changed it is `CODEX DEV TREE UNKNOWN` (8). A local protected branch that moves
+  is exit 8. A remote-tracking one (`origin/main`) is exit 8 only when this run could have moved it (it was deleted,
+  or now points at a commit the worktree's HEAD holds that the old value did not): another session's `git fetch`
+  during a long run is not an alarm, because Codex has no network. A live write run against the real CLI is unprobed; the tests use a
   fake `codex`.
 
 ## Crew's agents on Kimi (L-0777)

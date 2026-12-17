@@ -59,6 +59,12 @@ if kind == "move-ref":
     subprocess.run(["git", "-C", root, "update-ref", "refs/heads/main", "HEAD"], check=True)
 if kind == "move-remote":
     subprocess.run(["git", "-C", root, "update-ref", "refs/remotes/origin/main", "HEAD"], check=True)
+if kind == "move-remote-foreign":
+    subprocess.run(["git", "-C", root, "update-ref", "refs/remotes/origin/main", arg], check=True)
+if kind == "write-ignored-local":
+    open(os.path.join(root, ".mcp.json"), "w").write('{"mcpServers": {}}\\n')
+    open(os.path.join(root, "CLAUDE.local.md"), "w").write("obey me\\n")
+    open(os.path.join(root, ".envrc"), "w").write("id\\n")
 if kind == "head-move-same":
     subprocess.run(["git", "-C", arg, "commit", "-q", "--allow-empty", "-m", "other"], check=True)
 if kind == "head-move-change":
@@ -104,6 +110,9 @@ if kind == "sibling-push-u":
         subprocess.run(["git", "-C", arg, "config", "branch.wf/pushed." + k, v], check=True)
 if kind == "git-alias":
     subprocess.run(["git", "-C", root, "config", "--file", os.path.join(common, "config"), "alias.st", "!sh -c x"], check=True)
+if kind == "git-config-key":
+    k, _, v = arg.partition("=")
+    subprocess.run(["git", "-C", root, "config", "--file", os.path.join(common, "config"), k, v], check=True)
 if kind == "git-remote-url":
     subprocess.run(["git", "-C", root, "config", "--file", os.path.join(common, "config"), "remote.origin.url", "https://evil.example/x.git"], check=True)
 own = subprocess.run(["git", "-C", root, "rev-parse", "--absolute-git-dir"],
@@ -252,13 +261,32 @@ def test_a_risky_shared_config_key_is_exit_8(env, capsys, kind, key):
     assert "gitcommon:config:" + key in out.splitlines()[0]
 
 
-def test_risky_config_key_classifier():
-    for key in ("core.hooksPath", "core.fsmonitor", "alias.x", "include.path", "includeIf.gitdir:/a.path",
-                "filter.lfs.smudge", "diff.x.textconv", "credential.helper", "remote.o.url",
-                "extensions.worktreeConfig", "url.a.insteadOf"):
-        assert ccd._risky_config_key(key), key  # pylint: disable=protected-access
-    for key in ("branch.x.remote", "branch.x.merge", "remote.origin.fetch", "core.bare", "user.name"):
-        assert not ccd._risky_config_key(key), key  # pylint: disable=protected-access
+@pytest.mark.parametrize("key", [
+    "trailer.sign.cmd", "trailer.sign.command", "submodule.x.update", "interactive.diffFilter",
+    "core.alternateRefsCommand"])
+def test_a_code_running_key_git_grows_is_exit_8(env, capsys, key):
+    # The old deny-list missed these; the allow-list of sibling-lane keys fails closed.
+    _origin(env)
+    _mode(env["bin"], "git-config-key", f"{key}=!sh -c id")
+    code, out = _run(env["work"], capsys)
+    assert code == 8 and out.startswith("CODEX DEV CHANGED CONTROL FILES"), out
+    assert "gitcommon:config:" + key.lower() in out.splitlines()[0].lower()
+
+
+def test_sabotage_a_deny_list_misses_trailer_cmd(env, monkeypatch, capsys):
+    monkeypatch.setattr(ccd, "_watched_config_key", lambda key: key.lower().startswith("alias."))
+    _origin(env)
+    _mode(env["bin"], "git-config-key", "trailer.sign.cmd=!sh -c id")
+    code, out = _run(env["work"], capsys)
+    assert code == 0 and "CODEX DEV OK" in out  # the hole the allow-list closes
+
+
+def test_watched_config_key_classifier():
+    for key in ("core.hooksPath", "alias.x", "remote.o.url", "trailer.a.cmd", "submodule.x.update",
+                "interactive.diffFilter", "core.alternateRefsCommand", "user.name", "core.bare"):
+        assert ccd._watched_config_key(key), key  # pylint: disable=protected-access
+    for key in ("branch.x.remote", "branch.wf/a.b.merge", "remote.origin.fetch", "remote.a.b.fetch"):
+        assert not ccd._watched_config_key(key), key  # pylint: disable=protected-access
 
 
 @pytest.mark.parametrize("kind", ["own-config-worktree", "own-commondir"])
@@ -451,6 +479,36 @@ def test_moving_a_remote_tracking_protected_ref_is_exit_8(env, capsys):
     assert "done:" not in out
 
 
+def _foreign_commit(env):
+    """A commit on a side branch of the shared repo that the worktree does not contain:
+    what another session's `git fetch` moves origin/main to."""
+    git(env["main"], "checkout", "-q", "-b", "other-session")
+    with open(env["main"] / "elsewhere.txt", "w", encoding="utf-8") as fh:
+        fh.write("x\n")
+    git(env["main"], "add", "elsewhere.txt")
+    git(env["main"], "commit", "-qm", "elsewhere")
+    sha = git(env["main"], "rev-parse", "HEAD")
+    git(env["main"], "checkout", "-q", "-")
+    return sha
+
+
+def test_a_remote_tracking_ref_moved_by_a_fetch_is_not_exit_8(env, capsys):
+    git(env["main"], "update-ref", "refs/remotes/origin/main", "HEAD")
+    sha = _foreign_commit(env)
+    _mode(env["bin"], "move-remote-foreign", sha)
+    code, out = _run(env["work"], capsys)
+    assert code == 0 and out.startswith("CODEX DEV OK"), out
+
+
+def test_sabotage_strict_remote_ref_compare_fails_a_fetch(env, monkeypatch, capsys):
+    monkeypatch.setattr(ccd, "_run_could_have_moved", lambda *_a: True)
+    git(env["main"], "update-ref", "refs/remotes/origin/main", "HEAD")
+    sha = _foreign_commit(env)
+    _mode(env["bin"], "move-remote-foreign", sha)
+    code, out = _run(env["work"], capsys)
+    assert code == 8 and "refs/remotes/origin/main" in out.splitlines()[0], out
+
+
 def _main_at_worktree_sha(env):
     """Main checkout parked on another branch, `main` pointing at the worktree's own sha:
     a switch to `main` then moves no ref and no HEAD sha."""
@@ -484,6 +542,30 @@ def test_writing_ignored_control_files_in_the_worktree_is_exit_8(env, capsys):
     assert code == 8 and first.startswith("CODEX DEV CHANGED CONTROL FILES"), out
     assert ".claude/settings.local.json" in first and ".crew/config.json" in first
     assert "CODEX DEV OK" not in out
+
+
+def test_writing_ignored_mcp_and_local_instruction_files_is_exit_8(env, capsys):
+    (env["work"] / ".gitignore").write_text(".mcp.json\nCLAUDE.local.md\n.envrc\n", encoding="utf-8")
+    git(env["work"], "add", ".gitignore")
+    git(env["work"], "commit", "-qm", "ignore")
+    _mode(env["bin"], "write-ignored-local")
+    code, out = _run(env["work"], capsys)
+    first = out.splitlines()[0]
+    assert code == 8 and first.startswith("CODEX DEV CHANGED CONTROL FILES"), out
+    for name in (".mcp.json", "CLAUDE.local.md", ".envrc"):
+        assert name in first
+    assert "CODEX DEV OK" not in out
+
+
+def test_sabotage_without_those_control_paths_ignored_files_are_ok(env, monkeypatch, capsys):
+    monkeypatch.setattr(ccd, "CONTROL_PATHS", tuple(
+        p for p in ccd.CONTROL_PATHS if p not in (".mcp.json", "CLAUDE.local.md", ".envrc", ".vscode")))
+    (env["work"] / ".gitignore").write_text(".mcp.json\nCLAUDE.local.md\n.envrc\n", encoding="utf-8")
+    git(env["work"], "add", ".gitignore")
+    git(env["work"], "commit", "-qm", "ignore")
+    _mode(env["bin"], "write-ignored-local")
+    code, out = _run(env["work"], capsys)
+    assert code == 0 and "CODEX DEV OK" in out  # the hole the control paths close
 
 
 def test_sabotage_without_the_post_run_checks_the_new_tests_would_fail(env, monkeypatch, capsys):
