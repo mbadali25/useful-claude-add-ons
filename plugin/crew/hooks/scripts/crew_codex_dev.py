@@ -268,15 +268,20 @@ def main_checkout(root):
 
 
 def changed_files(root):
-    """Paths git sees as changed or new in the worktree, or None when it cannot tell."""
-    out = _git(root, "status", "--porcelain", "-z", "--untracked-files=all")
-    if out is None:
+    """Paths git sees as changed or new in the worktree, or None when it cannot tell.
+    `--no-renames` keeps each `-z` entry one `XY path` (a rename would add a
+    second, bare original-path entry), and the output is NOT stripped: the
+    first entry's leading space (` M path`) is part of its status code."""
+    try:
+        done = subprocess.run(
+            ("git", "-C", root, "status", "--porcelain=v1", "-z", "--no-renames",
+             "--untracked-files=all"), capture_output=True, text=True, encoding="utf-8",
+            errors="surrogateescape", stdin=subprocess.DEVNULL, check=False, timeout=60)
+    except (OSError, subprocess.SubprocessError):
         return None
-    paths = []
-    for entry in out.split("\0"):
-        if len(entry) > 3:
-            paths.append(entry[3:])
-    return sorted(paths)
+    if done.returncode != 0:
+        return None
+    return sorted({entry[3:] for entry in done.stdout.split("\0") if len(entry) > 3})
 
 
 def _config_problem(root):

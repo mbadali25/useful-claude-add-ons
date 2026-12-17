@@ -325,6 +325,19 @@ def test_moving_a_remote_tracking_protected_ref_is_exit_8(env, capsys):
     assert "done:" not in out
 
 
+def test_changed_files_keeps_a_leading_space_status_whole(env):
+    # ` M seed.txt` is the only entry, so it is first: stripping it mangled the path.
+    with open(env["work"] / "seed.txt", "a", encoding="utf-8") as fh:
+        fh.write("edit\n")
+    assert ccd.changed_files(str(env["work"])) == ["seed.txt"]
+
+
+def test_changed_files_survives_a_rename(env):
+    # Without --no-renames, `-z` gives `R  new\0old\0` and the bare old path was mangled.
+    git(env["work"], "mv", "seed.txt", "renamed.txt")
+    assert ccd.changed_files(str(env["work"])) == ["renamed.txt", "seed.txt"]
+
+
 @pytest.mark.parametrize("extra", [
     ["--dangerously-bypass-approvals-and-sandbox"], ["--full-auto"], ["--yolo"],
     ["--add-dir", "/elsewhere"], ["-c", "sandbox_workspace_write.writable_roots=['/']"],
