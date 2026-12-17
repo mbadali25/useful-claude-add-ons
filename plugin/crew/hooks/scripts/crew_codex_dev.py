@@ -46,7 +46,7 @@ five things happened:
      ignored ones included, but not crew's own session state: `.crew/guard.log`
      and `.crew/.autoclear.log` may only grow (an edit or truncation counts),
      and the Stop gate's `.crew/.verify-gate.log` and `.last-stop`, their
-     temp files and `.crew/STATUS.md` are set aside, a symlink at any of
+     temp files are set aside (`.crew/STATUS.md` is not), a symlink at any of
      those paths still counts; context-watch's `.handoff-requested*` and
      `.autoclear-sent*` markers are NOT; or a `gitcommon:` (the shared git dir's
      `hooks/`, `info/`, or any config key but `branch.*` and
@@ -622,8 +622,10 @@ def config_fingerprint(common):
 #                     only an append passes, an edit or truncation of what was
 #                     there at launch is exit 8.
 #   CREW_SESSION_STATE  rewritten whole: the quiet Stop gate's log and dedupe
-#                     state (verify-gate.sh, `_log` / `_state`) and
-#                     /crew:init's phase table, read by no guard or gate.
+#                     state (verify-gate.sh, `_log` / `_state`), read by no
+#                     guard or gate. Not /crew:init's phase table (STATUS.md):
+#                     no crew script writes it mid-run, so a write there is
+#                     exit 8 (fails safe).
 #   CREW_SESSION_PREFIXES  their mktemp siblings.
 # NOT set aside (round 10): context-watch's `.handoff-requested*` and
 # `.autoclear-sent*` markers. A hook READS them to decide (crew_ticket
@@ -632,7 +634,7 @@ def config_fingerprint(common):
 # gate's records (fingerprint, passes, timings, the verified marker): the run
 # holds the gate off instead (`hold_gate`), so the gate writes none of them.
 CREW_APPEND_LOGS = (".crew/guard.log", ".crew/.autoclear.log")
-CREW_SESSION_STATE = (".crew/.verify-gate.log", ".crew/.verify-gate.last-stop", ".crew/STATUS.md")
+CREW_SESSION_STATE = (".crew/.verify-gate.log", ".crew/.verify-gate.last-stop")
 CREW_SESSION_PREFIXES = (".crew/.verify-gate.log.tmp", ".crew/.verify-gate.last-stop.tmp")
 _APPEND = "append"
 

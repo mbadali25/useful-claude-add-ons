@@ -162,9 +162,9 @@ any Copilot `kimi-*` pin, and the reverse.
   fingerprinted before and after; a change is `CODEX DEV CHANGED CONTROL FILES` (8). crew's own session state
   there is not: the dispatcher's hooks keep writing the worktree's `.crew/` while Codex runs. `.crew/guard.log`
   and `.crew/.autoclear.log` may only grow (an edit or truncation of what was there at launch is 8); the Stop
-  gate's `.crew/.verify-gate.log` and `.verify-gate.last-stop`, their temp files and `.crew/STATUS.md` are set
-  aside. A symlink at any of those paths still counts, and every other `.crew/` file (config, verify map, incident,
-  verified marker, context-watch's `.handoff-requested*` / `.autoclear-sent*` markers, which a hook reads to decide)
+  gate's `.crew/.verify-gate.log` and `.verify-gate.last-stop` and their temp files are set aside. A symlink at
+  any of those paths still counts, and every other `.crew/` file (config, verify map, incident, verified marker,
+  `/crew:init`'s `.crew/STATUS.md`, which no crew script writes mid-run, context-watch's `.handoff-requested*` / `.autoclear-sent*` markers, which a hook reads to decide)
   stays watched. The Stop gate's own records are not set aside either: the run takes the gate's lock,
   `.crew/.verify-gate.lock` (a `deadline` past `--timeout`, a `token` and an `owner` line the gate can ask the
   liveness of), before the first fingerprint and releases it after the last check, so a Stop that fires mid-run

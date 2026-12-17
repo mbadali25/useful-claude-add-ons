@@ -102,12 +102,14 @@ if kind == "crew-logs":
     crew = os.path.join(root, ".crew")
     for name in ("guard.log", ".autoclear.log"):
         open(os.path.join(crew, name), "a").write("crew-hook Stop gitbash-unknown\\n")
-    for name in (".verify-gate.log", ".verify-gate.last-stop", "STATUS.md",
-                 ".verify-gate.log.tmpAB12CD"):
+    for name in (".verify-gate.log", ".verify-gate.last-stop", ".verify-gate.log.tmpAB12CD"):
         open(os.path.join(crew, name), "w").write("state\\n")
     if arg in (".handoff-requested-s1", ".autoclear-sent"):
         # context-watch's markers: a hook READS them to decide (round 10), never set aside.
         open(os.path.join(crew, arg), "w").write('{"trusted": true}\\n')
+    if arg == "status-md":
+        # /crew:init's phase table: no crew script writes it, so a mid-run write is Codex's.
+        open(os.path.join(crew, "STATUS.md"), "w").write("phase: done\\n")
     if arg == "drop-lock":
         import shutil
         shutil.rmtree(os.path.join(crew, ".verify-gate.lock"))
@@ -512,10 +514,14 @@ def test_crew_session_state_in_the_worktree_is_not_exit_8(env, capsys, ignored):
     assert code == 0 and out.splitlines()[0].startswith("CODEX DEV OK"), out
 
 
-def test_the_round_9_probe_crew_state_in_the_worktree_is_not_exit_8(env, capsys):
+def test_the_round_9_probe_status_md_in_the_worktree_is_exit_8(env, capsys):
+    # Must-block: `.crew/STATUS.md` is no longer set aside (no crew script
+    # writes it mid-run), so a write there during the run fails safe.
     _mode(env["bin"], "crew-state", str(env["work"]))
     code, out = _run(env["work"], capsys)
-    assert code == 0 and out.splitlines()[0].startswith("CODEX DEV OK"), out
+    first = out.splitlines()[0]
+    assert code == 8 and first.startswith("CODEX DEV CHANGED CONTROL FILES"), out
+    assert ".crew/STATUS.md" in first and ".verify-gate.log" not in first, out
 
 
 @pytest.mark.parametrize("arg, named", [
@@ -526,6 +532,7 @@ def test_the_round_9_probe_crew_state_in_the_worktree_is_not_exit_8(env, capsys)
     (".handoff-requested-s1", ".crew/.handoff-requested-s1"),
     (".autoclear-sent", ".crew/.autoclear-sent"),
     ("drop-lock", ".crew/.verify-gate.lock/"),
+    ("status-md", ".crew/STATUS.md"),
 ])
 def test_crew_steering_files_and_log_rewrites_are_still_exit_8(env, capsys, arg, named):
     _seed_worktree_crew_state(env, ignored=True)
@@ -533,7 +540,7 @@ def test_crew_steering_files_and_log_rewrites_are_still_exit_8(env, capsys, arg,
     code, out = _run(env["work"], capsys)
     first = out.splitlines()[0]
     assert code == 8 and first.startswith("CODEX DEV CHANGED CONTROL FILES"), out
-    assert named in first and ".verify-gate.log" not in first and "STATUS.md" not in first
+    assert named in first and ".verify-gate.log" not in first
     assert "CODEX DEV OK" not in out
 
 
@@ -571,6 +578,13 @@ def test_sabotage_without_the_set_aside_crew_state_is_exit_8(env, monkeypatch, c
     _mode(env["bin"], "crew-logs")
     code, out = _run(env["work"], capsys)
     assert code == 8, out  # the valid run the set-aside lets through
+
+
+def test_sabotage_setting_aside_status_md_passes_a_mid_run_write(env, monkeypatch, capsys):
+    monkeypatch.setattr(ccd, "CREW_SESSION_STATE", ccd.CREW_SESSION_STATE + (".crew/STATUS.md",))
+    _mode(env["bin"], "crew-logs", "status-md")
+    code, out = _run(env["work"], capsys)
+    assert code == 0 and "CODEX DEV OK" in out  # the hole dropping it from the set-aside closes
 
 
 def test_sabotage_skipping_logs_whole_passes_a_rewritten_guard_log(env, monkeypatch, capsys):
