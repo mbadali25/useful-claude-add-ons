@@ -143,7 +143,8 @@ any Copilot `kimi-*` pin, and the reverse.
   -c sandbox_workspace_write.network_access=false` (plus `exclude_slash_tmp` and `exclude_tmpdir_env_var`, so
   `/tmp` is not writable), `--model`, `-c model_reasoning_effort`, and the prompt. Never passed:
   `--dangerously-bypass-approvals-and-sandbox`, `--yolo`, `--full-auto`, `danger-full-access`, `--add-dir`,
-  extra writable roots, the hook-trust bypass. `command_problem` re-checks this before every launch.
+  extra writable roots, the hook-trust bypass. `command_problem` re-checks this before every launch: also any `-s`, `--sandbox=`, a second `--sandbox`, and any
+  `sandbox_mode` or `approval_policy` override.
 - **Where it may run:** only the top of a linked git worktree on a named branch that is not main, master, develop,
   development or trunk. The main checkout, a subdirectory, a detached HEAD and a non-repo are `CODEX DEV REFUSED`
   (exit 4) and nothing is launched.
@@ -151,7 +152,10 @@ any Copilot `kimi-*` pin, and the reverse.
   set; no value is printed or logged.
 - **Collected:** stdout is Codex's JSON events; the final message is relayed with secrets redacted. Codex does
   not commit: a linked worktree commits into the shared `.git`, outside the write sandbox, and the prompt forbids it.
-  The dispatcher reviews `git diff`, commits with crew's trailers and records the dispatch with
+  A HEAD move on the branch is therefore exit 8 (`CODEX DEV WROTE THE SHARED .git`), never OK. The shared git
+  dir's `config`, `hooks/` and `info/` and this worktree's own git dir (apart from HEAD, index, logs) are
+  fingerprinted before and after; a change is `CODEX DEV CHANGED CONTROL FILES` (8).
+  The dispatcher reviews the `changed:` files (`git status`, `git diff`, plus new files), commits with crew's trailers and records the dispatch with
   `crew_state.py --record-dispatch dev --role developer --provider codex --model <model>`, so QA's family guard
   sees a `gpt` author and the reviewer is never the author.
 - **Contract (line 1, exit code):** `CODEX DEV OK` (0); `CODEX DEV UNAVAILABLE: <state>` (3: `not-routed`,

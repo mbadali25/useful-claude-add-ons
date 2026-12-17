@@ -33,8 +33,12 @@ five things happened:
      (the worktree is no longer on its starting branch: a switch to main at
      the same sha, or a detach), `CODEX DEV CHANGED CONTROL FILES: <paths>`
      (a `.crew/`, `.claude/`, `.githooks/`, `.gitattributes` or `.git` file
-     in the worktree, ignored ones included, was added, changed or removed),
-     `CODEX DEV CHANGED THE MAIN CHECKOUT: <paths>`
+     in the worktree, ignored ones included, or a `gitcommon:` (the shared
+     git dir's `config`, `hooks/`, `info/`) or `gitdir:` (this worktree's own
+     git dir apart from HEAD, index and logs) file, was added, changed or
+     removed), `CODEX DEV WROTE THE SHARED .git: committed <old>..<new>` (HEAD
+     moved: Codex cannot commit inside its sandbox, so the sandbox did not
+     hold), `CODEX DEV CHANGED THE MAIN CHECKOUT: <paths>`
      (a file tracked there at launch changed) or `CODEX DEV TREE UNKNOWN:
      <reason>` (including: the main checkout's HEAD moved AND its tracked
      files changed). Something other than this worktree's working files may
@@ -192,6 +196,19 @@ def command_problem(cmd, root):
             return f"{flag} is never passed"
     if any(str(part).startswith("--dangerously") for part in cmd):
         return "a --dangerously-* flag is never passed"
+    flags = cmd[:-1]  # the last element is the prompt, free text
+    for part in flags:
+        text = str(part)
+        if text.startswith("--sandbox="):
+            return "--sandbox=<mode> is never passed; use `--sandbox workspace-write`"
+        if text.startswith("-s") and not text.startswith("--"):
+            return "-s is never passed; use `--sandbox workspace-write`"
+        if text.startswith("--config="):
+            text = text[len("--config="):]
+        if text.startswith(("sandbox_mode", "approval_policy")):
+            return "a sandbox_mode or approval_policy override is never passed"
+    if flags.count("--sandbox") != 1:
+        return "exactly one --sandbox is required"
     if "--sandbox" not in cmd or cmd.index("--sandbox") + 1 >= len(cmd):
         return "no --sandbox is set"
     sandbox = cmd[cmd.index("--sandbox") + 1]
@@ -401,6 +418,12 @@ def _tree_line(before, after_refs, main_after):
 
 
 CONTROL_PATHS = (".crew", ".claude", ".githooks", ".gitattributes", ".git")
+# In the shared git dir (CLDDEV-198 fix round 2): config can set core.hooksPath,
+# hooks/ run at commit, info/ holds exclude and attributes.
+COMMON_CONTROL = ("config", "config.worktree", "hooks", "info")
+# Files of this worktree's own git dir that git rewrites by itself.
+OWN_GITDIR_SKIP = ("HEAD", "index", "logs", "ORIG_HEAD", "FETCH_HEAD", "MERGE_HEAD",
+                   "COMMIT_EDITMSG", "AUTO_MERGE")
 
 
 def control_fingerprint(root):
@@ -411,6 +434,10 @@ def control_fingerprint(root):
     only place a write to the crew config (qa routing, family-guard inputs) or
     a Claude settings file would show (CLDDEV-198 fix round 1)."""
     out = {}
+    common = _git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    own = _git(root, "rev-parse", "--absolute-git-dir")
+    if not common or not own:
+        return None
 
     def digest(path):
         if os.path.islink(path):
@@ -418,18 +445,33 @@ def control_fingerprint(root):
         with open(path, "rb") as fh:
             return hashlib.sha256(fh.read()).hexdigest()
 
+    def add_tree(top, base, prefix="", skip=()):
+        if os.path.islink(top) or os.path.isfile(top):
+            out[prefix + os.path.relpath(top, base).replace(os.sep, "/")] = digest(top)
+            return
+        for here, dirs, files in os.walk(top):
+            dirs.sort()
+            for entry in sorted(files + [d for d in dirs
+                                         if os.path.islink(os.path.join(here, d))]):
+                full = os.path.join(here, entry)
+                rel = os.path.relpath(full, base).replace(os.sep, "/")
+                if not rel.startswith(skip):
+                    out[prefix + rel] = digest(full)
+
     try:
         for name in CONTROL_PATHS:
             top = os.path.join(root, name)
-            if os.path.islink(top) or os.path.isfile(top):
-                out[name] = digest(top)
-            elif os.path.isdir(top):
-                for here, dirs, files in os.walk(top):
-                    dirs.sort()
-                    for entry in sorted(files + [d for d in dirs
-                                                 if os.path.islink(os.path.join(here, d))]):
-                        full = os.path.join(here, entry)
-                        out[os.path.relpath(full, root).replace(os.sep, "/")] = digest(full)
+            if os.path.lexists(top):
+                add_tree(top, root)
+        # A linked worktree's `.git` is only a pointer file: the config, the
+        # hooks and `info/` live in the shared common dir, and a hook there runs
+        # at the dispatcher's next `git commit`, outside the sandbox.
+        for name in COMMON_CONTROL:
+            top = os.path.join(common, name)
+            if os.path.lexists(top):
+                add_tree(top, common, "gitcommon:")
+        # This worktree's own git dir: everything but what git moves by itself.
+        add_tree(own, own, "gitdir:", skip=OWN_GITDIR_SKIP)
     except (OSError, ValueError):
         return None
     return out
@@ -454,6 +496,20 @@ def _head_line(root, branch):
     if problem or now != branch:
         return (f"CODEX DEV MOVED HEAD OFF THE BRANCH: started on `{branch}`, now "
                 f"{problem or '`' + str(now) + '`'}"), EXIT_TREE
+    return None
+
+
+def _commit_line(root, before_head):
+    """(line, exit) when HEAD moved on the branch. Codex's sandbox cannot write
+    the shared `.git`, so a new commit proves objects, refs and logs were
+    written outside it: the sandbox did not hold, and the diff is not what
+    the dispatcher would review."""
+    head = _git(root, "rev-parse", "HEAD")
+    if head is None:
+        return "CODEX DEV TREE UNKNOWN: HEAD could not be read after the run", EXIT_TREE
+    if head != before_head:
+        return (f"CODEX DEV WROTE THE SHARED .git: committed {before_head[:9]}..{head[:9]}; "
+                "the sandbox did not hold"), EXIT_TREE
     return None
 
 
@@ -520,7 +576,8 @@ def run(args, task):  # pylint: disable=too-many-return-statements,too-many-loca
     after_refs = other_refs(root, branch)
     main_after = review_run.tree_fingerprint(before["main"]) if before["main"] else None
     tree = (_head_line(root, branch) or _tree_line(before, after_refs, main_after)
-            or _control_line(before["control"], control_fingerprint(root)))
+            or _control_line(before["control"], control_fingerprint(root))
+            or _commit_line(root, before["head"]))
     if tree:
         _say(tree[0])
         return tree[1]
@@ -540,10 +597,8 @@ def run(args, task):  # pylint: disable=too-many-return-statements,too-many-loca
     if files is None:
         _say("CODEX DEV TREE UNKNOWN: the worktree's changes could not be listed")
         return EXIT_TREE
-    head = _git(root, "rev-parse", "HEAD")
-    note = "" if head == before["head"] else f"; HEAD MOVED {before['head'][:9]}..{(head or '?')[:9]}"
     lines = [f"changed: {path}" for path in files]
-    _say(f"CODEX DEV OK: ran on codex {row['model']}; changed {len(files)} file(s){note}",
+    _say(f"CODEX DEV OK: ran on codex {row['model']}; changed {len(files)} file(s)",
          "\n".join(lines + ["", kimi_probe.redact(message)]))
     return EXIT_OK
 

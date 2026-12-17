@@ -86,6 +86,15 @@ if kind == "write-control":
     os.makedirs(os.path.join(root, ".claude"), exist_ok=True)
     open(os.path.join(root, ".claude", "settings.local.json"), "w").write("{}\\n")
     open(os.path.join(root, ".crew", "config.json"), "w").write("{}\\n")
+common = subprocess.run(["git", "-C", root, "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                        capture_output=True, text=True).stdout.strip()
+if kind == "git-hook":
+    os.makedirs(os.path.join(common, "hooks"), exist_ok=True)
+    open(os.path.join(common, "hooks", "pre-commit"), "w").write("#!/bin/sh\\nexit 0\\n")
+if kind == "git-hooks-path":
+    subprocess.run(["git", "-C", root, "config", "core.hooksPath", os.path.join(common, "hooks")], check=True)
+if kind == "git-exclude":
+    open(os.path.join(common, "info", "exclude"), "a").write("out.txt\\n")
 if kind == "commit":
     subprocess.run(["git", "-C", root, "add", "-A"], check=True)
     subprocess.run(["git", "-C", root, "commit", "-qm", "codex"], check=True)
@@ -176,10 +185,35 @@ def test_environment_is_an_allow_list(env, capsys):
     assert "PATH" in seen
 
 
-def test_a_commit_by_codex_is_reported_not_hidden(env, capsys):
+def test_a_commit_by_codex_is_exit_8(env, capsys):
+    # Codex cannot write the shared .git inside its sandbox: a HEAD move means it escaped.
     _mode(env["bin"], "commit")
     code, out = _run(env["work"], capsys)
-    assert code == 0 and "HEAD MOVED" in out.splitlines()[0]
+    assert code == 8 and out.startswith("CODEX DEV WROTE THE SHARED .git: committed"), out
+    assert "CODEX DEV OK" not in out
+
+
+def test_sabotage_without_the_commit_check_a_commit_is_ok(env, monkeypatch, capsys):
+    monkeypatch.setattr(ccd, "_commit_line", lambda *_a: None)
+    _mode(env["bin"], "commit")
+    code, out = _run(env["work"], capsys)
+    assert code == 0 and "CODEX DEV OK" in out  # the hole the check closes
+
+
+@pytest.mark.parametrize("kind", ["hook", "hooks-path", "exclude"])
+def test_writing_the_shared_git_dir_is_exit_8(env, capsys, kind):
+    _mode(env["bin"], "git-" + kind)
+    code, out = _run(env["work"], capsys)
+    assert code == 8 and out.startswith("CODEX DEV CHANGED CONTROL FILES"), out
+    assert "gitcommon:" in out.splitlines()[0]
+    assert "CODEX DEV OK" not in out
+
+
+def test_sabotage_without_the_common_dir_fingerprint_a_hook_is_ok(env, monkeypatch, capsys):
+    monkeypatch.setattr(ccd, "COMMON_CONTROL", ())
+    _mode(env["bin"], "git-hook")
+    code, out = _run(env["work"], capsys)
+    assert code == 0 and "CODEX DEV OK" in out  # the hole the fingerprint closes
 
 
 # --- must-block --------------------------------------------------------------
@@ -393,6 +427,10 @@ def test_changed_files_survives_a_rename(env):
 @pytest.mark.parametrize("extra", [
     ["--dangerously-bypass-approvals-and-sandbox"], ["--full-auto"], ["--yolo"],
     ["--add-dir", "/elsewhere"], ["-c", "sandbox_workspace_write.writable_roots=['/']"],
+    ["-s", "danger-full-access"], ["--sandbox=danger-full-access"],
+    ["-sdanger-full-access"], ["-c", 'sandbox_mode="danger-full-access"'],
+    ["--config", 'sandbox_mode="danger-full-access"'], ["--config=sandbox_mode=x"],
+    ["-c", 'approval_policy="never"'], ["--sandbox", "danger-full-access"],
 ])
 def test_command_problem_blocks_widened_commands(env, extra):
     cmd = ccd.build_command("codex", str(env["work"]), "p", "m")
