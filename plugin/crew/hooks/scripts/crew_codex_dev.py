@@ -32,9 +32,10 @@ five things happened:
      remote-tracking branch), `CODEX DEV MOVED HEAD OFF THE BRANCH: <why>`
      (the worktree is no longer on its starting branch: a switch to main at
      the same sha, or a detach), `CODEX DEV CHANGED CONTROL FILES: <paths>`
-     (a `.crew/`, `.claude/`, `.githooks/`, `.gitattributes`, `.mcp.json`, `CLAUDE.local.md`, `.envrc`, `.vscode/` or `.git` file
-     in the worktree, ignored ones included, or a `gitcommon:` (the shared
-     git dir's `hooks/`, `info/`, or any config key but `branch.*` and
+     (a `.crew/`, `.claude/`, `.githooks/`, `.gitattributes`, `.mcp.json`,
+     `CLAUDE.local.md`, `.envrc`, `.vscode/` or `.git` file in the worktree,
+     ignored ones included, or a `gitcommon:` (the shared git dir's
+     `hooks/`, `info/`, or any config key but `branch.*` and
      `remote.*.fetch`) or `gitdir:` (this worktree's own
      git dir apart from HEAD, index and logs) file, was added, changed or
      removed), `CODEX DEV WROTE THE SHARED .git: committed <old>..<new>` (HEAD

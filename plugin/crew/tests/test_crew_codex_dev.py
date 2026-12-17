@@ -737,3 +737,10 @@ def test_contract_line_is_one_line(env, capsys):
 def test_prompt_forbids_commits_and_trailers():
     text = textwrap.dedent(ccd.INSTRUCTIONS)
     assert "git commit" in text and "Co-Authored-By" in text and ".crew/config.json" in text
+
+
+def test_source_lines_fit_the_lint_limit():
+    """The lint gate (pylint C0301, max 120) failed on a docstring line; hold it here."""
+    with open(ccd.__file__, encoding="utf-8") as fh:
+        long_lines = [n for n, line in enumerate(fh, 1) if len(line.rstrip("\n")) > 120]
+    assert not long_lines, f"lines over 120 characters: {long_lines}"
