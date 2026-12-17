@@ -172,6 +172,11 @@ read entries under any `## [` heading.
 - crew 1.3.237: re-bump only - interim number on the cloud-guard read-only branch (PR #844, pushed, never on main) before merging main (crew 1.3.233) changed plugin/crew after the number was set; the change is recorded under crew 1.3.238
 - crew 1.3.240: re-bump only - interim number on the config doctor and fix batch branch (PR #849, pushed, never on main); the BUDGETS.md line-count fix landed after the version was set (drift check); the change is recorded under crew 1.3.241
 
+### Added — crew 1.3.256: supported automated Codex dev run for /crew:implement (CLDDEV-198)
+
+- **Summary.** `crew` 1.3.256 gives `dev.provider=codex` a real launcher, `hooks/scripts/crew_codex_dev.py`, so `/crew:implement` runs a Codex developer in a sandboxed worktree instead of following prose.
+- **Codex dev run (CLDDEV-198, epic CLDDEV-2).** One `codex exec` call with a `workspace-write` sandbox rooted at the ticket's linked worktree, network off, an allow-listed environment, a timeout with process-tree reaping and the Stop gate held off the run; it refuses the main checkout, a detached HEAD and a protected branch. Codex edits and does not commit; the dispatcher reviews and commits. A missing CLI or model is `UNAVAILABLE` (exit 3), never a silent Claude fallback; a moved ref or a changed main checkout after the run is exit 8, a best-effort tripwire rather than a complete one. The dispatch is recorded as codex, so QA still bars a `gpt` reviewer. Tests use a fake `codex`; no real Codex run was made. Docs: `plugin/crew/README.md`, `commands/implement.md`, the crew-providers skill, the configuration guide and the Working with Codex guide.
+
 ### Fixed — crew 1.3.252: config doctor and fix keep exit 3 on hostile input and keep a confirmed guards.git.allow (CLDDEV-180)
 
 - **Summary.** `crew` 1.3.252 makes the config doctor and `crew_config_fix.py --apply` report "could not tell" (exit 3) on deeply nested or oddly shaped config instead of a traceback, and stops a machine-file `--apply` from silently turning off a confirmed `guards.git.allow`.
