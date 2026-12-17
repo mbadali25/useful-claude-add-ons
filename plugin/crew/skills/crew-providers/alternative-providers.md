@@ -153,7 +153,8 @@ any Copilot `kimi-*` pin, and the reverse.
 - **Collected:** stdout is Codex's JSON events; the final message is relayed with secrets redacted. Codex does
   not commit: a linked worktree commits into the shared `.git`, outside the write sandbox, and the prompt forbids it.
   A HEAD move on the branch is therefore exit 8 (`CODEX DEV WROTE THE SHARED .git`), never OK. The shared git
-  dir's `config`, `hooks/` and `info/` and this worktree's own git dir (apart from HEAD, index, logs) are
+  dir's `hooks/` and `info/`, its config keys that run code or redirect git (`core.hooksPath`, `alias.*`,
+  `remote.*.url` and similar; sibling lanes' `branch.*` and `remote.*.fetch` writes are ignored) and this worktree's own git dir (apart from HEAD, index, logs) are
   fingerprinted before and after; a change is `CODEX DEV CHANGED CONTROL FILES` (8).
   The dispatcher reviews the `changed:` files (`git status`, `git diff`, plus new files), commits with crew's trailers and records the dispatch with
   `crew_state.py --record-dispatch dev --role developer --provider codex --model <model>`, so QA's family guard

@@ -34,7 +34,8 @@ five things happened:
      the same sha, or a detach), `CODEX DEV CHANGED CONTROL FILES: <paths>`
      (a `.crew/`, `.claude/`, `.githooks/`, `.gitattributes` or `.git` file
      in the worktree, ignored ones included, or a `gitcommon:` (the shared
-     git dir's `config`, `hooks/`, `info/`) or `gitdir:` (this worktree's own
+     git dir's `hooks/`, `info/`, or the config keys that run code or redirect git: `core.hooksPath`,
+     `alias.*`, `remote.*.url`, ...; `branch.*` and `remote.*.fetch` are ignored) or `gitdir:` (this worktree's own
      git dir apart from HEAD, index and logs) file, was added, changed or
      removed), `CODEX DEV WROTE THE SHARED .git: committed <old>..<new>` (HEAD
      moved: Codex cannot commit inside its sandbox, so the sandbox did not
@@ -418,9 +419,52 @@ def _tree_line(before, after_refs, main_after):
 
 
 CONTROL_PATHS = (".crew", ".claude", ".githooks", ".gitattributes", ".git")
-# In the shared git dir (CLDDEV-198 fix round 2): config can set core.hooksPath,
-# hooks/ run at commit, info/ holds exclude and attributes.
-COMMON_CONTROL = ("config", "config.worktree", "hooks", "info")
+# In the shared git dir (CLDDEV-198 fix round 2): hooks/ run at commit, info/
+# holds exclude and attributes. The shared `config` is NOT hashed whole: other
+# lanes rewrite it all the time (`worktree add -b X origin/main`, `push -u`
+# write `branch.X.remote/merge`), which made valid runs exit 8 (round 3). Only
+# its code-running or redirecting keys are compared, see `config_fingerprint`.
+COMMON_CONTROL = ("config.worktree", "hooks", "info")
+RISKY_CONFIG_SECTIONS = frozenset({
+    "include", "includeif", "alias", "filter", "credential", "url", "pager",
+    "gpg", "sequence", "mergetool", "difftool"})
+RISKY_CONFIG_KEYS = frozenset({
+    "core.hookspath", "core.fsmonitor", "core.sshcommand", "core.editor",
+    "core.pager", "core.askpass", "core.gitproxy", "core.attributesfile",
+    "core.excludesfile", "core.worktree", "extensions.worktreeconfig",
+    "diff.external", "init.templatedir"})
+RISKY_CONFIG_SUFFIXES = {
+    "diff": ("textconv", "command"), "merge": ("driver",),
+    "remote": ("url", "pushurl", "receivepack", "uploadpack", "proxy", "vcs")}
+
+
+def _risky_config_key(key):
+    """True for a git config key that can run code or redirect git outside the
+    sandbox. `branch.*` and `remote.*.fetch` are not: sibling lanes write them."""
+    low = key.lower()
+    section, _, rest = low.partition(".")
+    if low in RISKY_CONFIG_KEYS or section in RISKY_CONFIG_SECTIONS:
+        return True
+    return "." in rest and rest.rpartition(".")[2] in RISKY_CONFIG_SUFFIXES.get(section, ())
+
+
+def config_fingerprint(common):
+    """{`gitcommon:config:<key>`: digest} of the risky keys of the shared git
+    config. Raises ValueError when git cannot read an existing file, so the
+    caller reports could-not-tell, never a clean."""
+    path = os.path.join(common, "config")
+    if not os.path.isfile(path):
+        return {}
+    out = _git(common, "config", "--file", path, "--list", "-z")
+    if out is None:
+        raise ValueError("git config --list failed")
+    groups = {}
+    for entry in out.split("\0"):
+        key, _, value = entry.partition("\n")
+        if key and _risky_config_key(key):
+            groups.setdefault(key, []).append(value)
+    return {"gitcommon:config:" + key: hashlib.sha256("\0".join(vals).encode("utf-8")).hexdigest()
+            for key, vals in groups.items()}
 # Files of this worktree's own git dir that git rewrites by itself.
 OWN_GITDIR_SKIP = ("HEAD", "index", "logs", "ORIG_HEAD", "FETCH_HEAD", "MERGE_HEAD",
                    "COMMIT_EDITMSG", "AUTO_MERGE")
@@ -470,6 +514,7 @@ def control_fingerprint(root):
             top = os.path.join(common, name)
             if os.path.lexists(top):
                 add_tree(top, common, "gitcommon:")
+        out.update(config_fingerprint(common))
         # This worktree's own git dir: everything but what git moves by itself.
         add_tree(own, own, "gitdir:", skip=OWN_GITDIR_SKIP)
     except (OSError, ValueError):

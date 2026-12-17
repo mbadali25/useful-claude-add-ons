@@ -93,6 +93,25 @@ if kind == "git-hook":
     open(os.path.join(common, "hooks", "pre-commit"), "w").write("#!/bin/sh\\nexit 0\\n")
 if kind == "git-hooks-path":
     subprocess.run(["git", "-C", root, "config", "core.hooksPath", os.path.join(common, "hooks")], check=True)
+if kind == "sibling-worktree":
+    # Another session in the main checkout: crew_worktrees.py makes lanes this way.
+    subprocess.run(["git", "-C", arg, "worktree", "add", "-q", "-b", "wf/sibling", arg + "-sib", "origin/main"], check=True)
+if kind == "sibling-branch":
+    subprocess.run(["git", "-C", arg, "branch", "-q", "wf/sib2", "origin/main"], check=True)
+if kind == "sibling-push-u":
+    # What `git push -u origin <branch>` writes into the shared config.
+    for k, v in (("remote", "origin"), ("merge", "refs/heads/wf/pushed")):
+        subprocess.run(["git", "-C", arg, "config", "branch.wf/pushed." + k, v], check=True)
+if kind == "git-alias":
+    subprocess.run(["git", "-C", root, "config", "--file", os.path.join(common, "config"), "alias.st", "!sh -c x"], check=True)
+if kind == "git-remote-url":
+    subprocess.run(["git", "-C", root, "config", "--file", os.path.join(common, "config"), "remote.origin.url", "https://evil.example/x.git"], check=True)
+own = subprocess.run(["git", "-C", root, "rev-parse", "--absolute-git-dir"],
+                     capture_output=True, text=True).stdout.strip()
+if kind == "own-config-worktree":
+    open(os.path.join(own, "config.worktree"), "w").write("[core]\\n\\thooksPath = /x\\n")
+if kind == "own-commondir":
+    open(os.path.join(own, "commondir"), "a").write("\\n")
 if kind == "git-exclude":
     open(os.path.join(common, "info", "exclude"), "a").write("out.txt\\n")
 if kind == "commit":
@@ -207,6 +226,71 @@ def test_writing_the_shared_git_dir_is_exit_8(env, capsys, kind):
     assert code == 8 and out.startswith("CODEX DEV CHANGED CONTROL FILES"), out
     assert "gitcommon:" in out.splitlines()[0]
     assert "CODEX DEV OK" not in out
+
+
+def _origin(env):
+    git(env["main"], "remote", "add", "origin", "https://example.invalid/x.git")
+    git(env["main"], "update-ref", "refs/remotes/origin/main", "HEAD")
+
+
+@pytest.mark.parametrize("kind", ["sibling-worktree", "sibling-branch", "sibling-push-u"])
+def test_a_sibling_lane_writing_the_shared_config_is_not_exit_8(env, capsys, kind):
+    # `worktree add -b X origin/main`, `branch X origin/main` and `push -u` write
+    # branch.X.remote/merge into the shared config during a long run (round 3).
+    _origin(env)
+    _mode(env["bin"], kind, str(env["main"]))
+    code, out = _run(env["work"], capsys)
+    assert code == 0 and out.splitlines()[0].startswith("CODEX DEV OK"), out
+
+
+@pytest.mark.parametrize("kind,key", [("git-alias", "alias.st"), ("git-remote-url", "remote.origin.url")])
+def test_a_risky_shared_config_key_is_exit_8(env, capsys, kind, key):
+    _origin(env)
+    _mode(env["bin"], kind)
+    code, out = _run(env["work"], capsys)
+    assert code == 8 and out.startswith("CODEX DEV CHANGED CONTROL FILES"), out
+    assert "gitcommon:config:" + key in out.splitlines()[0]
+
+
+def test_risky_config_key_classifier():
+    for key in ("core.hooksPath", "core.fsmonitor", "alias.x", "include.path", "includeIf.gitdir:/a.path",
+                "filter.lfs.smudge", "diff.x.textconv", "credential.helper", "remote.o.url",
+                "extensions.worktreeConfig", "url.a.insteadOf"):
+        assert ccd._risky_config_key(key), key  # pylint: disable=protected-access
+    for key in ("branch.x.remote", "branch.x.merge", "remote.origin.fetch", "core.bare", "user.name"):
+        assert not ccd._risky_config_key(key), key  # pylint: disable=protected-access
+
+
+@pytest.mark.parametrize("kind", ["own-config-worktree", "own-commondir"])
+def test_writing_this_worktrees_own_git_dir_is_exit_8(env, capsys, kind):
+    _mode(env["bin"], kind)
+    code, out = _run(env["work"], capsys)
+    assert code == 8 and out.startswith("CODEX DEV CHANGED CONTROL FILES"), out
+    assert "gitdir:" in out.splitlines()[0]
+
+
+def test_sabotage_without_the_own_git_dir_walk_a_write_there_is_ok(env, monkeypatch, capsys):
+    monkeypatch.setattr(ccd, "OWN_GITDIR_SKIP", ("",))  # skips every path: the walk is a no-op
+    _mode(env["bin"], "own-config-worktree")
+    code, out = _run(env["work"], capsys)
+    assert code == 0 and "CODEX DEV OK" in out  # the hole the walk closes
+
+
+def test_sabotage_the_old_whole_config_hash_failed_a_sibling_lane(env, monkeypatch, capsys):
+    # Proves the sibling test bites: hashing the whole config file brings exit 8 back.
+    real = ccd.config_fingerprint
+
+    def whole(common):
+        out = real(common)
+        with open(os.path.join(common, "config"), "rb") as fh:
+            out["gitcommon:config"] = fh.read().hex()
+        return out
+
+    monkeypatch.setattr(ccd, "config_fingerprint", whole)
+    _origin(env)
+    _mode(env["bin"], "sibling-branch", str(env["main"]))
+    code, out = _run(env["work"], capsys)
+    assert code == 8 and "gitcommon:config" in out.splitlines()[0], out
 
 
 def test_sabotage_without_the_common_dir_fingerprint_a_hook_is_ok(env, monkeypatch, capsys):
