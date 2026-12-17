@@ -157,18 +157,21 @@ any Copilot `kimi-*` pin, and the reverse.
 - **Contract (line 1, exit code):** `CODEX DEV OK` (0); `CODEX DEV UNAVAILABLE: <state>` (3: `not-routed`,
   `not-installed`, `model-missing`, `model-unavailable`, `timed-out`, `failed`, `too-large`; the worktree may hold
   partial edits); `CODEX DEV REFUSED` (4); `CODEX DEV MOVED A REF OUTSIDE THE BRANCH`, `CODEX DEV CHANGED THE MAIN
-  CHECKOUT` or `CODEX DEV TREE UNKNOWN` (8); `crew-codex-dev:` (2: no task, unreadable config). Exit 3 is
+  CHECKOUT: <paths>` or `CODEX DEV TREE UNKNOWN` (8); `crew-codex-dev:` (2: no task, unreadable config). Exit 3 is
   could-not-tell: the dispatcher stops and reports it. It never falls back to Claude on its own; writing the code
   on Claude is the owner's decision (re-pin `dev.roles.developer`).
 - **Timeout and reaping:** `--timeout` (default 1800 s). `review_run.launch` runs Codex in its own process
   group, or a job object on Windows, and ends the whole tree on timeout; `stop_survivors` ends what a finished run
   left behind; `crew_reaper.py` is the orphan sweep for anything that still escapes.
 - **Limits, not claims:** the write sandbox is Codex's. Its Windows behaviour is not tested here and this script
-  says nothing about it. A write outside the worktree is caught only where the script looks: the protected local
-  branches (a moved `main`, `master`, `develop`, `development`, `trunk`) and the main checkout's tree. Other lanes'
-  branches, tags and remote-tracking refs, and the generated `graphify-out/` in the main checkout, are not
-  compared, since siblings and background rebuilds change them during a long run; a sibling pulling `main` in the
-  main checkout during the run still reads as exit 8, by design. A live write run against the real CLI is unprobed; the tests use a
+  says nothing about it. A write outside the worktree is caught only where the script looks: the protected
+  branches, local and remote-tracking (`main`, `master`, `develop`, `development`, `trunk`, and `<remote>/` each),
+  and the content of the files tracked in the main checkout at launch, against that baseline: an edit another
+  session made before launch and left alone is not an alarm, an edit during the run is. Not compared: other lanes'
+  branches and tags, untracked and ignored files, and the generated `graphify-out/`, which siblings and background
+  rebuilds change during a long run. A main-checkout HEAD that moved with every tracked file unchanged is not an
+  alarm; with a tracked file changed it is `CODEX DEV TREE UNKNOWN` (8). A fetch or pull that moves a protected
+  ref during the run is exit 8 too, by design. A live write run against the real CLI is unprobed; the tests use a
   fake `codex`.
 
 ## Crew's agents on Kimi (L-0777)

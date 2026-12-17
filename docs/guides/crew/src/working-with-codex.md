@@ -52,8 +52,14 @@ settings explicitly instead:
 
 ```bash
 codex exec --json --sandbox read-only "<review prompt>"   # the reviewer (review_run.py's command_for)
-codex exec --sandbox workspace-write "<task>"              # only if you choose Codex to implement
+python3 "$S/crew_codex_dev.py" --root <worktree> < task.txt  # Codex implements (dev.provider codex)
 ```
+
+When the developer role is pinned to Codex (`dev.provider` or `dev.roles.developer`, with
+`dev.codex.model` set), `/crew:implement` runs it through `crew_codex_dev.py` rather than a hand-typed
+`codex exec`: a `workspace-write` sandbox rooted at the ticket's linked worktree, never the main
+checkout or a protected branch, and Codex does not commit. The flags, the exit codes and the limits
+are in `skills/crew-providers/alternative-providers.md`, "Codex dev run".
 
 To check that Codex answers before you rely on it, run the probe from anywhere:
 
