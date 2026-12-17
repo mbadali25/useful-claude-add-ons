@@ -128,9 +128,45 @@ when asked. The owner's three ids:
 | `dev.roles.planner` | kimi | `k3` (valid and family-guarded; no command reads it yet) |
 
 `dev.provider: kimi` is recognised, validated, recorded and family-guarded, but
-crew launches no automated Kimi dev run - dispatch is the same prose
-`/crew:implement` uses for codex. A Kimi-authored diff bars both `kimi` QA and
+crew launches no automated Kimi dev run - dispatch is prose in `/crew:implement`. A Kimi-authored diff bars both `kimi` QA and
 any Copilot `kimi-*` pin, and the reverse.
+
+## Codex dev run (CLDDEV-198)
+
+`dev.provider: codex` (or `dev.roles.developer` pinned to codex) is the one dev provider crew launches itself:
+`/crew:implement` pipes the task and the dev checklist into
+`python3 hooks/scripts/crew_codex_dev.py --root <worktree>`. The model is `dev.codex.model` (for example
+`gpt-6.3-astra`) and the effort `dev.codex.reasoningEffort`, through `resolve_role`; an unpinned model is
+`model-missing`, never a CLI default.
+
+- **The call:** `codex exec --json --sandbox workspace-write --skip-git-repo-check -C <worktree>
+  -c sandbox_workspace_write.network_access=false` (plus `exclude_slash_tmp` and `exclude_tmpdir_env_var`, so
+  `/tmp` is not writable), `--model`, `-c model_reasoning_effort`, and the prompt. Never passed:
+  `--dangerously-bypass-approvals-and-sandbox`, `--yolo`, `--full-auto`, `danger-full-access`, `--add-dir`,
+  extra writable roots, the hook-trust bypass. `command_problem` re-checks this before every launch.
+- **Where it may run:** only the top of a linked git worktree on a named branch that is not main, master, develop,
+  development or trunk. The main checkout, a subdirectory, a detached HEAD and a non-repo are `CODEX DEV REFUSED`
+  (exit 4) and nothing is launched.
+- **Environment:** an allow-list (`ENV_ALLOW`), not the caller's whole environment. `OPENAI_API_KEY` passes when
+  set; no value is printed or logged.
+- **Collected:** stdout is Codex's JSON events; the final message is relayed with secrets redacted. Codex does
+  not commit: a linked worktree commits into the shared `.git`, outside the write sandbox, and the prompt forbids it.
+  The dispatcher reviews `git diff`, commits with crew's trailers and records the dispatch with
+  `crew_state.py --record-dispatch dev --role developer --provider codex --model <model>`, so QA's family guard
+  sees a `gpt` author and the reviewer is never the author.
+- **Contract (line 1, exit code):** `CODEX DEV OK` (0); `CODEX DEV UNAVAILABLE: <state>` (3: `not-routed`,
+  `not-installed`, `model-missing`, `model-unavailable`, `timed-out`, `failed`, `too-large`; the worktree may hold
+  partial edits); `CODEX DEV REFUSED` (4); `CODEX DEV MOVED A REF OUTSIDE THE BRANCH`, `CODEX DEV CHANGED THE MAIN
+  CHECKOUT` or `CODEX DEV TREE UNKNOWN` (8); `crew-codex-dev:` (2: no task, unreadable config). Exit 3 is
+  could-not-tell: the dispatcher stops and reports it. It never falls back to Claude on its own; writing the code
+  on Claude is the owner's decision (re-pin `dev.roles.developer`).
+- **Timeout and reaping:** `--timeout` (default 1800 s). `review_run.launch` runs Codex in its own process
+  group, or a job object on Windows, and ends the whole tree on timeout; `stop_survivors` ends what a finished run
+  left behind; `crew_reaper.py` is the orphan sweep for anything that still escapes.
+- **Limits, not claims:** the write sandbox is Codex's. Its Windows behaviour is not tested here and this script
+  says nothing about it. A write outside the worktree is caught only where the script looks: every other ref
+  (a moved `main`) and the main checkout's tree. A live write run against the real CLI is unprobed; the tests use a
+  fake `codex`.
 
 ## Crew's agents on Kimi (L-0777)
 

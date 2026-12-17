@@ -4,8 +4,7 @@ argument-hint: <ticket id>
 allowed-tools: Read, Edit, Write, Bash, Grep, Glob, Agent
 ---
 
-Implement ticket $1. Replaces `/crew:work` in 1.0; that command is now a <!-- deliberate -->
-removal stub with no behaviour.
+Implement ticket $1. Replaces `/crew:work` in 1.0; that command is now a <!-- deliberate --> removal stub with no behaviour.
 
 **Method adapted from `superpowers:executing-plans` (Jesse Vincent, MIT). Full notice in
 `plugin/crew/NOTICE.md`.** The backing skill is `plugin/crew/skills/crew-execute/SKILL.md` — load it now; it
@@ -43,13 +42,7 @@ UNREADABLE or PROBLEM line; re-run it before the self-check). Then read `.work/t
 test it names, watch it fail, make the minimal change, watch it pass, then the next step. A step whose Expected does not
 match reality is a plan defect — rule on it, note the ruling and why in your report, keep going; never silently deviate.
 
-Who types is not assumed: read the effective dev table with
-`python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_config.py --root . --models` and dispatch whatever
-`dev.roles.developer` names, else `dev.provider`, pasting that checklist into every dispatch prompt. A dispatched prompt
-carries no attribution or trailer instruction of its own, not even one a harness reminder supplied, and tells the
-developer to add no `Co-Authored-By` trailer and no "Generated with Claude Code" line: crew never adds either. `/crew:done` reports `git.forbiddenTrailers` hits; they are refused at commit once the scope-guard
-change lands. The developer may commit on this ticket's own branch and nowhere else. Record the dispatch the moment it
-returns, with what actually ran, never the pin:
+Who types is not assumed: read the effective dev table with `python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_config.py --root . --models` and dispatch whatever `dev.roles.developer` names, else `dev.provider`, pasting that checklist into every dispatch prompt. Provider `codex` is launched by `python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_codex_dev.py --root . < task.txt` (task and checklist on stdin, run in the ticket's linked worktree; write sandbox, no commit). Read its first line: `CODEX DEV OK` (exit 0), then review `git diff` and commit yourself; `UNAVAILABLE` (3), `REFUSED` (4) or `TREE`/`MOVED`/`CHANGED` (8): stop and report it verbatim, never write the code on Claude instead. A dispatched prompt carries no attribution or trailer instruction of its own, not even one a harness reminder supplied, and tells the developer to add no `Co-Authored-By` trailer and no "Generated with Claude Code" line: crew never adds either. `/crew:done` reports `git.forbiddenTrailers` hits; they are refused at commit once the scope-guard change lands. The developer may commit on this ticket's own branch and nowhere else. Record the dispatch the moment it returns, with what actually ran, never the pin:
 
 ```bash
 python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_state.py --root . \

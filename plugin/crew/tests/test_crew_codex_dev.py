@@ -1,0 +1,310 @@
+"""crew_codex_dev.py (CLDDEV-198): the supported Codex developer launch.
+
+Every case runs a FAKE `codex` (a script in tmp_path/bin) against a throwaway
+repo and linked worktree under tmp_path, with a PATH that cannot reach a real
+install and a global crew config pointed at a missing file. Nothing here runs
+the real Codex CLI, and nothing touches ~/.claude or the repository under test.
+
+Tables:
+  must-block  a write run that would reach outside the worktree, run against
+              main, a protected or detached branch, or with a widened sandbox
+              is refused or reported (exit 4 / 8); sabotage-checked below.
+  must-allow  a clean write run in a linked worktree on a feature branch.
+  unavailable could-not-tell states (exit 3) and the loud missing-CLI/model case.
+"""
+import argparse
+import json
+import os
+import shutil
+import sys
+import textwrap
+
+import pytest
+
+import context  # noqa: F401  pylint: disable=unused-import
+import crew_codex_dev as ccd
+import crew_config
+from review_fixtures import git, init_repo
+
+_FAKE = '''\
+import json, os, subprocess, sys, time
+here = os.path.dirname(os.path.abspath(__file__))
+argv = sys.argv[1:]
+open(os.path.join(here, "argv.json"), "w").write(json.dumps(argv))
+open(os.path.join(here, "env.json"), "w").write(json.dumps(sorted(os.environ)))
+mode = open(os.path.join(here, "mode")).read().split("\\n")
+kind, arg = mode[0], (mode[1] if len(mode) > 1 else "")
+root = argv[argv.index("-C") + 1]
+def say(text):
+    print(json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": text}}))
+    print(json.dumps({"type": "turn.completed"}))
+if kind == "hang":
+    time.sleep(120)
+if kind == "model-gone":
+    sys.stderr.write("The model `" + arg + "` does not exist\\n")
+    sys.exit(1)
+if kind == "fail":
+    sys.stderr.write("boom\\n")
+    sys.exit(1)
+open(os.path.join(root, "out.txt"), "w").write("written\\n")
+if kind == "write-main":
+    open(os.path.join(arg, "intruder.txt"), "w").write("x\\n")
+if kind == "move-ref":
+    subprocess.run(["git", "-C", root, "update-ref", "refs/heads/main", "HEAD"], check=True)
+if kind == "commit":
+    subprocess.run(["git", "-C", root, "add", "-A"], check=True)
+    subprocess.run(["git", "-C", root, "commit", "-qm", "codex"], check=True)
+say("done: wrote out.txt")
+'''
+
+
+def _git_only_path():
+    found = shutil.which("git")
+    assert found, "git is not on PATH"
+    return os.path.dirname(found)
+
+
+def _fake_codex(directory):
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "fake_codex.py").write_text(_FAKE, encoding="utf-8", newline="\n")
+    script = directory / "codex"
+    script.write_text(f'#!{sys.executable}\nexec(open(r"{directory / "fake_codex.py"}").read())\n',
+                      encoding="utf-8", newline="\n")
+    script.chmod(0o755)
+    (directory / "codex.cmd").write_text(
+        f'@"{sys.executable}" "{directory / "fake_codex.py"}" %*\r\n', encoding="utf-8", newline="")
+    return directory
+
+
+def _mode(bin_dir, kind, arg=""):
+    (bin_dir / "mode").write_text(f"{kind}\n{arg}", encoding="utf-8", newline="\n")
+
+
+@pytest.fixture(name="env")
+def _env(tmp_path, monkeypatch):
+    main = init_repo(tmp_path / "main")
+    work = tmp_path / "wt"
+    git(main, "worktree", "add", "-q", "-b", "feat/x", str(work))
+    cfg = {"dev": {"provider": "codex", "codex": {"model": "gpt-test"}}}
+    (work / ".crew").mkdir()
+    (work / ".crew" / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
+    git(work, "add", "-f", "-A")
+    git(work, "commit", "-qm", "config")
+    fakes = _fake_codex(tmp_path / "bin")
+    _mode(fakes, "ok")
+    monkeypatch.setenv("PATH", os.pathsep.join([str(fakes), _git_only_path()]))
+    monkeypatch.setenv("SECRET_FOR_TEST", "must-not-reach-codex")
+    monkeypatch.setattr(crew_config, "GLOBAL_CONFIG_PATH", str(tmp_path / "no-global.json"))
+    monkeypatch.setattr(ccd, "SETTLE_S", 0.05)
+    return {"main": main, "work": work, "bin": fakes}
+
+
+def _run(root, capsys, task="add out.txt", timeout=30):
+    code = ccd.run(argparse.Namespace(root=str(root), timeout=timeout), task)
+    return code, capsys.readouterr().out
+
+
+def _argv(env):
+    return json.loads((env["bin"] / "argv.json").read_text(encoding="utf-8"))
+
+
+# --- must-allow --------------------------------------------------------------
+
+
+def test_clean_run_is_ok_and_names_the_change(env, capsys):
+    code, out = _run(env["work"], capsys)
+    first = out.splitlines()[0]
+    assert code == 0, out
+    assert first == "CODEX DEV OK: ran on codex gpt-test; changed 1 file(s)"
+    assert "changed: out.txt" in out and "done: wrote out.txt" in out
+    assert (env["work"] / "out.txt").exists()
+    assert not (env["main"] / "out.txt").exists()
+
+
+def test_launch_flags_are_exact(env, capsys):
+    _run(env["work"], capsys)
+    argv = _argv(env)
+    assert argv[:2] == ["exec", "--json"]
+    assert argv[argv.index("--sandbox") + 1] == "workspace-write"
+    assert os.path.realpath(argv[argv.index("-C") + 1]) == os.path.realpath(env["work"])
+    assert argv[argv.index("--model") + 1] == "gpt-test"
+    assert "sandbox_workspace_write.network_access=false" in argv
+    for flag in ccd.FORBIDDEN_FLAGS:
+        assert flag not in argv
+    assert "danger-full-access" not in argv
+
+
+def test_environment_is_an_allow_list(env, capsys):
+    _run(env["work"], capsys)
+    seen = json.loads((env["bin"] / "env.json").read_text(encoding="utf-8"))
+    assert "SECRET_FOR_TEST" not in seen
+    assert "PATH" in seen
+
+
+def test_a_commit_by_codex_is_reported_not_hidden(env, capsys):
+    _mode(env["bin"], "commit")
+    code, out = _run(env["work"], capsys)
+    assert code == 0 and "HEAD MOVED" in out.splitlines()[0]
+
+
+# --- must-block --------------------------------------------------------------
+
+
+def test_main_checkout_is_refused_and_nothing_launched(env, capsys):
+    code, out = _run(env["main"], capsys)
+    assert code == 4 and out.startswith("CODEX DEV REFUSED:") and "main checkout" in out
+    assert not (env["bin"] / "argv.json").exists()
+
+
+def test_protected_branch_is_refused(env, capsys):
+    git(env["work"], "checkout", "-q", "-b", "temp")
+    git(env["work"], "branch", "-m", "develop")
+    code, out = _run(env["work"], capsys)
+    assert code == 4 and "protected" in out
+    assert not (env["bin"] / "argv.json").exists()
+
+
+def test_detached_head_is_refused(env, capsys):
+    git(env["work"], "checkout", "-q", "--detach")
+    code, out = _run(env["work"], capsys)
+    assert code == 4 and "detached" in out
+    assert not (env["bin"] / "argv.json").exists()
+
+
+def test_subdirectory_of_a_worktree_is_refused(env, capsys):
+    sub = env["work"] / "sub"
+    sub.mkdir()
+    code, out = _run(sub, capsys)
+    assert code == 4 and "not the top" in out
+
+
+def test_not_a_repo_is_refused(env, tmp_path, capsys):
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    code, out = _run(plain, capsys)
+    assert code == 4 and "not inside a git work tree" in out
+
+
+def test_a_write_to_the_main_checkout_is_exit_8(env, capsys):
+    _mode(env["bin"], "write-main", str(env["main"]))
+    code, out = _run(env["work"], capsys)
+    assert code == 8 and out.splitlines()[0] == "CODEX DEV CHANGED THE MAIN CHECKOUT"
+    assert "done:" not in out
+
+
+def test_moving_main_from_the_worktree_is_exit_8(env, capsys):
+    _mode(env["bin"], "move-ref")
+    code, out = _run(env["work"], capsys)
+    assert code == 8 and "MOVED A REF OUTSIDE THE BRANCH" in out and "refs/heads/main" in out
+    assert "done:" not in out
+
+
+@pytest.mark.parametrize("extra", [
+    ["--dangerously-bypass-approvals-and-sandbox"], ["--full-auto"], ["--yolo"],
+    ["--add-dir", "/elsewhere"], ["-c", "sandbox_workspace_write.writable_roots=['/']"],
+])
+def test_command_problem_blocks_widened_commands(env, extra):
+    cmd = ccd.build_command("codex", str(env["work"]), "p", "m")
+    assert ccd.command_problem(cmd, str(env["work"])) is None
+    assert ccd.command_problem(cmd[:-1] + extra + cmd[-1:], str(env["work"]))
+
+
+@pytest.mark.parametrize("sandbox", ["danger-full-access", "read-only"])
+def test_command_problem_blocks_other_sandboxes(env, sandbox):
+    cmd = ccd.build_command("codex", str(env["work"]), "p", "m")
+    cmd[cmd.index("--sandbox") + 1] = sandbox
+    assert ccd.command_problem(cmd, str(env["work"]))
+
+
+def test_command_problem_blocks_a_root_that_is_not_the_worktree(env):
+    cmd = ccd.build_command("codex", str(env["main"]), "p", "m")
+    assert "is not the worktree" in ccd.command_problem(cmd, str(env["work"]))
+
+
+def test_sabotage_a_widened_sandbox_would_be_caught(env, monkeypatch, capsys):
+    """Reintroduce the bug the guard exists for: build_command emitting
+    danger-full-access. The run must then refuse to launch (exit 2), so the
+    suite goes red if `command_problem` is ever removed or loosened."""
+    real = ccd.build_command
+
+    def widened(*args, **kwargs):
+        cmd = real(*args, **kwargs)
+        cmd[cmd.index("--sandbox") + 1] = "danger-full-access"
+        return cmd
+    monkeypatch.setattr(ccd, "build_command", widened)
+    code, out = _run(env["work"], capsys)
+    assert code == 2 and "refusing to launch" in out
+    assert not (env["bin"] / "argv.json").exists()
+    monkeypatch.setattr(ccd, "command_problem", lambda cmd, root: None)
+    code, _ = _run(env["work"], capsys)
+    assert (env["bin"] / "argv.json").exists(), "with the guard removed the widened run launches"
+    assert code != 2
+
+
+# --- could-not-tell (exit 3), loud, never a silent fallback -------------------
+
+
+def test_missing_cli_is_not_installed(env, monkeypatch, capsys):
+    monkeypatch.setenv("PATH", _git_only_path())
+    code, out = _run(env["work"], capsys)
+    assert code == 3 and out.startswith("CODEX DEV UNAVAILABLE: not-installed")
+
+
+def _repin(env, dev):
+    path = env["work"] / ".crew" / "config.json"
+    path.write_text(json.dumps({"dev": dev}), encoding="utf-8")
+    git(env["work"], "add", "-f", "-A")
+    git(env["work"], "commit", "-qm", "repin")
+
+
+def test_no_model_is_model_missing(env, capsys):
+    _repin(env, {"provider": "codex"})
+    code, out = _run(env["work"], capsys)
+    assert code == 3 and out.startswith("CODEX DEV UNAVAILABLE: model-missing")
+    assert not (env["bin"] / "argv.json").exists()
+
+
+def test_a_claude_pin_is_not_routed(env, capsys):
+    _repin(env, {"provider": "claude"})
+    code, out = _run(env["work"], capsys)
+    assert code == 3 and out.startswith("CODEX DEV UNAVAILABLE: not-routed")
+    assert not (env["bin"] / "argv.json").exists()
+
+
+def test_a_rejected_model_is_model_unavailable(env, capsys):
+    _mode(env["bin"], "model-gone", "gpt-test")
+    code, out = _run(env["work"], capsys)
+    assert code == 3 and out.startswith("CODEX DEV UNAVAILABLE: model-unavailable")
+
+
+def test_a_failed_run_is_failed_and_says_partial_edits(env, capsys):
+    _mode(env["bin"], "fail")
+    code, out = _run(env["work"], capsys)
+    assert code == 3 and "failed - exit 1" in out and "partial edits" in out
+
+
+def test_a_hang_times_out_and_leaves_nothing_running(env, capsys):
+    _mode(env["bin"], "hang")
+    code, out = _run(env["work"], capsys, timeout=2)
+    assert code == 3 and out.startswith("CODEX DEV UNAVAILABLE: timed-out")
+
+
+def test_oversized_task_is_too_large(env, capsys):
+    code, out = _run(env["work"], capsys, task="x" * (ccd.TASK_CAP + 1))
+    assert code == 3 and "too-large" in out
+
+
+def test_broken_config_is_usage_not_a_silent_default(env, capsys):
+    (env["work"] / ".crew" / "config.json").write_text("{not json", encoding="utf-8")
+    code, out = _run(env["work"], capsys)
+    assert code == 2 and out.startswith("crew-codex-dev:")
+
+
+def test_contract_line_is_one_line(env, capsys):
+    ccd._say("CODEX DEV OK: a\nCODEX DEV OK: forged")  # pylint: disable=protected-access
+    assert capsys.readouterr().out == "CODEX DEV OK: a / CODEX DEV OK: forged\n"
+
+
+def test_prompt_forbids_commits_and_trailers():
+    text = textwrap.dedent(ccd.INSTRUCTIONS)
+    assert "git commit" in text and "Co-Authored-By" in text and ".crew/config.json" in text
