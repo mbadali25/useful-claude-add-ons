@@ -27,12 +27,14 @@ five things happened:
      dispatcher can rely on; a `timed-out` or `failed` run may leave PARTIAL
      edits in the worktree (inspect `git status`, never assume clean). States:
      not-routed, not-installed, model-missing, model-unavailable, timed-out,
-     failed, too-large. This is could-not-tell, and the dispatcher STOPS and
+     failed, too-large, gate-busy (the Stop gate's lock stayed held, see
+     THE STOP GATE below; nothing launched). This is could-not-tell, and the dispatcher STOPS and
      reports it. It never falls back to Claude on its own: writing the code on
      Claude instead is the owner's decision (re-pin `dev.roles.developer`).
   4  `CODEX DEV REFUSED: <reason>`. The root is not a safe place to write: not
      a linked git worktree, not its own top level, the main checkout, a
-     protected or detached branch. Nothing was launched.
+     protected or detached branch, a `.crew` that is not a plain directory.
+     Nothing was launched.
   8  `CODEX DEV MOVED A REF OUTSIDE THE BRANCH: <refs>` (a protected local or
      remote-tracking branch), `CODEX DEV MOVED HEAD OFF THE BRANCH: <why>`
      (the worktree is no longer on its starting branch: a switch to main at
@@ -43,8 +45,9 @@ five things happened:
      ignored ones included, but not crew's own session state: `.crew/guard.log`
      and `.crew/.autoclear.log` may only grow (an edit or truncation counts),
      and the Stop gate's `.crew/.verify-gate.log` and `.last-stop`, their
-     temp files, `.crew/STATUS.md` and context-watch's markers are set aside,
-     a symlink at any of those paths still counts; or a `gitcommon:` (the shared git dir's
+     temp files and `.crew/STATUS.md` are set aside, a symlink at any of
+     those paths still counts; context-watch's `.handoff-requested*` and
+     `.autoclear-sent*` markers are NOT; or a `gitcommon:` (the shared git dir's
      `hooks/`, `info/`, or any config key but `branch.*` and
      `remote.*.fetch`) or `gitdir:` (this worktree's own
      git dir apart from HEAD, index and logs) file, was added, changed or
@@ -72,6 +75,13 @@ before every launch, and the tests hold it. Model and effort come from
 pin) through `crew_state.resolve_role`.
 
 ENVIRONMENT is an allow-list (`codex_env`), not the caller's whole environment.
+
+THE STOP GATE: the dispatcher's Stop gate fires mid-run (a run outlasts one
+Bash call) and, once a rule matches Codex's files, rewrites its records in
+`.crew/`. So the run holds the gate's own lock, `.crew/.verify-gate.lock`, from
+before the first snapshot to after the last check (`hold_gate`): a Stop in
+between backs off with exit 0 and "NOTHING WAS VERIFIED this turn". A lock
+another run holds is waited for up to LOCK_WAIT_S, then `gate-busy`.
 
 TIMEOUT AND REAPING: `review_run.launch` (own process group, or a job object on
 Windows, ended on timeout) then `review_run.stop_survivors`; what still escapes
@@ -602,12 +612,16 @@ def config_fingerprint(common):
 #   CREW_SESSION_STATE  rewritten whole: the quiet Stop gate's log and dedupe
 #                     state (verify-gate.sh, `_log` / `_state`) and
 #                     /crew:init's phase table, read by no guard or gate.
-#   CREW_SESSION_PREFIXES  their mktemp siblings and context-watch's markers
-#                     (review_run.CREW_MARKERS), bare or `-<session key>`.
+#   CREW_SESSION_PREFIXES  their mktemp siblings.
+# NOT set aside (round 10): context-watch's `.handoff-requested*` and
+# `.autoclear-sent*` markers. A hook READS them to decide (crew_ticket
+# CREW_STATE_PATHS: crew_autocycle.read_marker allows the /clear send,
+# auto-clear.sh stands it down), so one Codex plants is exit 8. Nor the Stop
+# gate's records (fingerprint, passes, timings, the verified marker): the run
+# holds the gate off instead (`hold_gate`), so the gate writes none of them.
 CREW_APPEND_LOGS = (".crew/guard.log", ".crew/.autoclear.log")
 CREW_SESSION_STATE = (".crew/.verify-gate.log", ".crew/.verify-gate.last-stop", ".crew/STATUS.md")
-CREW_SESSION_PREFIXES = (".crew/.verify-gate.log.tmp", ".crew/.verify-gate.last-stop.tmp",
-                         ".crew/.handoff-requested", ".crew/.autoclear-sent")
+CREW_SESSION_PREFIXES = (".crew/.verify-gate.log.tmp", ".crew/.verify-gate.last-stop.tmp")
 _APPEND = "append"
 
 
@@ -797,6 +811,115 @@ def _commit_line(root, before_head):
     return None
 
 
+# HOLDING THE STOP GATE OFF (CLDDEV-198 fix round 10). A run outlasts one Bash
+# call, so the dispatcher's turn ends and its Stop gate (verify-gate.sh, cwd
+# the worktree) fires mid-run. Once Codex has written a file a rule matches,
+# the gate runs it and rewrites `.crew/.verify-gate.fingerprint`,
+# `.passes.json`, `.record.json`, `.timings.json` and `.verify-verified-at`,
+# and every valid run was exit 8. Those files cannot be set aside: the
+# verified marker steers the gate. So the run takes the gate's OWN lock, the
+# way a second gate would: `mkdir .crew/.verify-gate.lock`, then a `deadline`
+# past the run's timeout, a `token`, and an `owner` line the gate can ask the
+# liveness of. A Stop that finds it backs off with exit 0 and says "NOTHING
+# WAS VERIFIED this turn" (verify-gate.sh lock_back_off); a dead holder is
+# reclaimed (lock_owner_state). The lock is part of the control fingerprint,
+# so Codex removing or editing it is exit 8. Released only while the token is
+# ours, after the post-run checks.
+GATE_LOCK = ".crew/.verify-gate.lock"
+LOCK_MARGIN_S = 900   # settle, ls-remote per moved ref, ignored-file hashing
+LOCK_WAIT_S = 120     # how long a run waits for a gate that holds the lock
+LOCK_POLL_S = 1.0
+
+
+def _owner_line(token):
+    """`win <pid> <epoch> <token>` or `proc <pid> <start ticks> <token>`, the
+    forms verify_record.owner_state asks the liveness of, or None."""
+    if os.name == "nt":
+        return f"win {os.getpid()} {int(time.time())} {token}"
+    try:
+        with open(f"/proc/{os.getpid()}/stat", encoding="ascii", errors="replace") as fh:
+            start = int(fh.read().rsplit(")", 1)[1].split()[19])
+    except (OSError, IndexError, ValueError):
+        return None
+    return f"proc {os.getpid()} {start} {token}"
+
+
+def _write_lock_file(path, text):
+    tmp = f"{path}.tmp.{os.getpid()}"
+    with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(text + "\n")
+    os.replace(tmp, path)
+
+
+def hold_gate(root, timeout):
+    """Take the Stop gate's lock for this run. Returns (held, problem): `held`
+    is (lock path, token, crew dir if this created it) to pass to
+    `release_gate`; `problem`, when the run must not start, says so and
+    returns its exit code."""
+    crew = os.path.join(root, ".crew")
+    made = None
+    if os.path.islink(crew) or (os.path.lexists(crew) and not os.path.isdir(crew)):
+        return None, lambda: refused("`.crew` in the worktree is not a plain directory: the "
+                                     "Stop gate cannot be held off it")
+    lock = os.path.join(root, GATE_LOCK)
+    took = False
+    try:
+        if not os.path.lexists(crew):
+            os.mkdir(crew)
+            made = crew
+        waited = time.monotonic() + LOCK_WAIT_S
+        while True:
+            try:
+                os.mkdir(lock)
+                took = True
+                break
+            except FileExistsError:
+                if time.monotonic() >= waited:
+                    return None, lambda: unavailable(
+                        "gate-busy", f"the Stop gate's lock {GATE_LOCK} is still held (a gate "
+                                     f"run, or another Codex run) after {LOCK_WAIT_S}s; nothing "
+                                     "was launched")
+                time.sleep(LOCK_POLL_S)
+        token = f"codex-dev-{os.getpid()}-{int(time.time())}-{os.urandom(4).hex()}"
+        _write_lock_file(os.path.join(lock, "deadline"),
+                         str(int(time.time()) + int(timeout) + LOCK_MARGIN_S))
+        _write_lock_file(os.path.join(lock, "token"), token)
+        owner = _owner_line(token)
+        if owner:
+            _write_lock_file(os.path.join(lock, "owner"), owner)
+    except OSError as exc:
+        if took:
+            shutil.rmtree(lock, ignore_errors=True)
+        if made:
+            try:
+                os.rmdir(made)
+            except OSError:
+                pass
+        why = f"the Stop gate's lock could not be taken: {exc}"
+        return None, lambda: unavailable("failed", why)
+    return (lock, token, made), None
+
+
+def release_gate(held):
+    """Remove the lock only while its token is still ours, then a `.crew` this
+    run made, if it is empty. Never raises."""
+    if not held:
+        return
+    lock, token, made = held
+    try:
+        with open(os.path.join(lock, "token"), encoding="utf-8") as fh:
+            mine = fh.read().strip() == token
+    except OSError:
+        mine = False
+    if mine and not os.path.islink(lock):
+        shutil.rmtree(lock, ignore_errors=True)
+    if made:
+        try:
+            os.rmdir(made)
+        except OSError:
+            pass
+
+
 def _snapshot(root, branch):
     main = main_checkout(root)
     return {"branch": branch, "control": control_fingerprint(root),
@@ -806,7 +929,7 @@ def _snapshot(root, branch):
             "head": _git(root, "rev-parse", "HEAD")}
 
 
-def run(args, task):  # pylint: disable=too-many-return-statements,too-many-locals
+def run(args, task):  # pylint: disable=too-many-return-statements
     root = os.path.abspath(args.root)
     if crew_common.resolve_tool("git") is None:
         # Before check_root: without git every probe there returns None, and
@@ -829,6 +952,18 @@ def run(args, task):  # pylint: disable=too-many-return-statements,too-many-loca
     exe = review_checks.resolve_executable("codex")
     if not exe:
         return unavailable("not-installed", "the `codex` CLI is not on PATH")
+    held, busy = hold_gate(root, args.timeout)
+    if busy:
+        return busy()
+    try:
+        return _launch_and_judge(args, task, root, branch, row, exe)
+    finally:
+        release_gate(held)
+
+
+def _launch_and_judge(args, task, root, branch, row, exe):
+    """The run itself, with the Stop gate held off (`hold_gate`): snapshot,
+    launch, and judge the tree before the lock is released."""
     before = _snapshot(root, branch)
     unread = [key for key in ("refs", "head", "control", "siblings", "ignored")
               if before[key] is None]
@@ -884,6 +1019,8 @@ def run(args, task):  # pylint: disable=too-many-return-statements,too-many-loca
             else "failed"
         return unavailable(state, f"exit {code}: {detail}; the worktree may hold partial edits")
     files = changed_files(root)
+    if files is not None:
+        files = [path for path in files if not path.startswith(GATE_LOCK + "/")]
     ignored_after = ignored_fingerprint(root)
     if files is None or ignored_after is None:
         _say("CODEX DEV TREE UNKNOWN: the worktree's changes could not be listed")

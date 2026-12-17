@@ -22,6 +22,7 @@ import os
 import shutil
 import sys
 import textwrap
+import time
 
 import pytest
 
@@ -102,8 +103,14 @@ if kind == "crew-logs":
     for name in ("guard.log", ".autoclear.log"):
         open(os.path.join(crew, name), "a").write("crew-hook Stop gitbash-unknown\\n")
     for name in (".verify-gate.log", ".verify-gate.last-stop", "STATUS.md",
-                 ".verify-gate.log.tmpAB12CD", ".handoff-requested-s1", ".autoclear-sent"):
+                 ".verify-gate.log.tmpAB12CD"):
         open(os.path.join(crew, name), "w").write("state\\n")
+    if arg in (".handoff-requested-s1", ".autoclear-sent"):
+        # context-watch's markers: a hook READS them to decide (round 10), never set aside.
+        open(os.path.join(crew, arg), "w").write('{"trusted": true}\\n')
+    if arg == "drop-lock":
+        import shutil
+        shutil.rmtree(os.path.join(crew, ".verify-gate.lock"))
     if arg == "config":
         open(os.path.join(crew, "config.json"), "w").write("{}\\n")
     if arg == "rewrite-log":
@@ -192,6 +199,7 @@ def _mode(bin_dir, kind, arg=""):
 
 @pytest.fixture(name="env")
 def _env(tmp_path, monkeypatch):
+    full_path = os.environ.get("PATH", "")  # the suite's, for the real Stop gate
     main = init_repo(tmp_path / "main")
     work = tmp_path / "wt"
     git(main, "worktree", "add", "-q", "-b", "feat/x", str(work))
@@ -206,7 +214,9 @@ def _env(tmp_path, monkeypatch):
     monkeypatch.setenv("SECRET_FOR_TEST", "must-not-reach-codex")
     monkeypatch.setattr(crew_config, "GLOBAL_CONFIG_PATH", str(tmp_path / "no-global.json"))
     monkeypatch.setattr(ccd, "SETTLE_S", 0.05)
-    return {"main": main, "work": work, "bin": fakes}
+    monkeypatch.setattr(ccd, "LOCK_WAIT_S", 0.2)
+    monkeypatch.setattr(ccd, "LOCK_POLL_S", 0.05)
+    return {"main": main, "work": work, "bin": fakes, "path": full_path}
 
 
 def _run(root, capsys, task="add out.txt", timeout=30):
@@ -513,6 +523,9 @@ def test_the_round_9_probe_crew_state_in_the_worktree_is_not_exit_8(env, capsys)
     ("rewrite-log", ".crew/guard.log"),
     ("remove-log", ".crew/guard.log"),
     ("verified-marker", ".crew/.verify-verified-at"),
+    (".handoff-requested-s1", ".crew/.handoff-requested-s1"),
+    (".autoclear-sent", ".crew/.autoclear-sent"),
+    ("drop-lock", ".crew/.verify-gate.lock/"),
 ])
 def test_crew_steering_files_and_log_rewrites_are_still_exit_8(env, capsys, arg, named):
     _seed_worktree_crew_state(env, ignored=True)
@@ -567,6 +580,111 @@ def test_sabotage_skipping_logs_whole_passes_a_rewritten_guard_log(env, monkeypa
     _mode(env["bin"], "crew-logs", "rewrite-log")
     code, out = _run(env["work"], capsys)
     assert code == 0 and "CODEX DEV OK" in out  # the hole the append-only check closes
+
+
+def test_sabotage_setting_aside_the_markers_passes_a_planted_handoff(env, monkeypatch, capsys):
+    monkeypatch.setattr(ccd, "CREW_SESSION_PREFIXES", ccd.CREW_SESSION_PREFIXES
+                        + (".crew/.handoff-requested", ".crew/.autoclear-sent"))
+    _mode(env["bin"], "crew-logs", ".handoff-requested-s1")
+    code, out = _run(env["work"], capsys)
+    assert code == 0 and "CODEX DEV OK" in out  # the round-9 hole round 10 closes
+
+
+# --- the Stop gate fires mid-run (round 10) -----------------------------------
+
+_GATE_SH = os.path.join(os.path.dirname(os.path.abspath(ccd.__file__)), "verify-gate.sh")
+
+
+def _gate_mid_run(env, monkeypatch):
+    """A committed verify map whose rule matches Codex's out.txt, and the REAL
+    verify-gate.sh run once after the fake Codex wrote it, as the dispatcher's
+    Stop hook would while a backgrounded run goes on. Returns the gate results."""
+    import crew_fixtures  # pylint: disable=import-outside-toplevel
+    import review_run  # pylint: disable=import-outside-toplevel
+    rules = {"rules": [{"paths": ["*.txt"], "run": ["echo RAN-ok"]}], "unmapped": "warn"}
+    (env["work"] / ".crew" / "verify.json").write_text(json.dumps(rules), encoding="utf-8")
+    git(env["work"], "add", "-f", "-A")
+    git(env["work"], "commit", "-qm", "verify map")
+    bash = crew_fixtures.resolve_bash()
+    if not bash:
+        pytest.skip("no bash to run the Stop gate with")
+    original, results = review_run.launch, []
+
+    def launch_then_stop(*a, **kw):
+        done = original(*a, **kw)
+        gate_env = dict(os.environ, PATH=env["path"], CLAUDE_PROJECT_DIR=str(env["work"]))
+        results.append(crew_fixtures.run_gate(
+            [bash, _GATE_SH], input="{}", cwd=str(env["work"]), env=gate_env,
+            capture_output=True, text=True, check=False))
+        return done
+    monkeypatch.setattr(review_run, "launch", launch_then_stop)
+    return results
+
+
+def test_the_stop_gate_firing_mid_run_backs_off_and_the_run_is_ok(env, monkeypatch, capsys):
+    gates = _gate_mid_run(env, monkeypatch)
+    code, out = _run(env["work"], capsys)
+    gate = gates[0]
+    assert gate.returncode == 0 and "NOTHING WAS VERIFIED" in gate.stderr, gate.stderr
+    assert "RAN-ok" not in (gate.stdout or "") + (gate.stderr or "")
+    assert code == 0 and out.splitlines()[0].startswith("CODEX DEV OK"), out
+    assert "changed: out.txt" in out and ".verify-gate.lock" not in out
+    assert not (env["work"] / ".crew" / ".verify-gate.lock").exists()
+
+
+def test_sabotage_without_holding_the_gate_its_records_are_exit_8(env, monkeypatch, capsys):
+    # The round-10 probe: the gate runs the rule and rewrites its records.
+    monkeypatch.setattr(ccd, "hold_gate", lambda *_a: (None, None))
+    gates = _gate_mid_run(env, monkeypatch)
+    code, out = _run(env["work"], capsys)
+    assert gates[0].returncode == 0 and "NOTHING WAS VERIFIED" not in gates[0].stderr, gates[0].stderr
+    first = out.splitlines()[0]
+    assert code == 8 and first.startswith("CODEX DEV CHANGED CONTROL FILES"), out
+    assert ".crew/.verify-verified-at" in first or ".crew/.verify-gate.fingerprint" in first, out
+
+
+def test_a_held_gate_lock_is_gate_busy_and_nothing_launched(env, capsys):
+    lock = env["work"] / ".crew" / ".verify-gate.lock"
+    lock.mkdir()
+    (lock / "token").write_text("sh-1-2-3\n", encoding="utf-8")
+    code, out = _run(env["work"], capsys)
+    assert code == 3 and out.startswith("CODEX DEV UNAVAILABLE: gate-busy"), out
+    assert not (env["bin"] / "argv.json").exists() and not (env["work"] / "out.txt").exists()
+    assert (lock / "token").read_text(encoding="utf-8") == "sh-1-2-3\n"  # never ours to remove
+
+
+def test_the_lock_names_a_deadline_past_the_timeout_and_a_live_owner(env, monkeypatch, capsys):
+    seen = {}
+    original = ccd.control_fingerprint
+
+    def peek(root):
+        lock = os.path.join(root, ".crew", ".verify-gate.lock")
+        seen.update({n: open(os.path.join(lock, n), encoding="utf-8").read().strip()
+                     for n in os.listdir(lock)})
+        return original(root)
+    monkeypatch.setattr(ccd, "control_fingerprint", peek)
+    code, out = _run(env["work"], capsys, timeout=30)
+    assert code == 0, out
+    assert int(seen["deadline"]) >= int(time.time()) + 30
+    owner = seen["owner"].split()
+    assert owner[0] in ("win", "proc") and owner[1] == str(os.getpid())
+    assert owner[3] == seen["token"]
+    import verify_record  # pylint: disable=import-outside-toplevel
+    assert verify_record.owner_state(owner[0], owner[1], owner[2]) == "alive"
+
+
+def test_the_lock_is_released_when_the_run_fails(env, capsys):
+    _mode(env["bin"], "fail")
+    code, _out = _run(env["work"], capsys)
+    assert code == 3 and not (env["work"] / ".crew" / ".verify-gate.lock").exists()
+
+
+def test_a_crew_dir_the_lock_made_is_removed_again(env):
+    shutil.rmtree(env["work"] / ".crew")
+    held, busy = ccd.hold_gate(str(env["work"]), 30)
+    assert busy is None and (env["work"] / ".crew" / ".verify-gate.lock").is_dir()
+    ccd.release_gate(held)
+    assert not (env["work"] / ".crew").exists()
 
 
 def test_another_session_committing_in_main_is_not_exit_8(env, capsys):

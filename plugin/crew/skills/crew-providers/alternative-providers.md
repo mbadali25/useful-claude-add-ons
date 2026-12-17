@@ -146,8 +146,8 @@ any Copilot `kimi-*` pin, and the reverse.
   extra writable roots, the hook-trust bypass. `command_problem` re-checks this before every launch: also any `-s`, `--sandbox=`, a second `--sandbox`, and any
   `sandbox_mode` or `approval_policy` override.
 - **Where it may run:** only the top of a linked git worktree on a named branch that is not main, master, develop,
-  development or trunk. The main checkout, a subdirectory, a detached HEAD and a non-repo are `CODEX DEV REFUSED`
-  (exit 4) and nothing is launched.
+  development or trunk. The main checkout, a subdirectory, a detached HEAD, a non-repo and a `.crew` that is not a plain
+  directory are `CODEX DEV REFUSED` (exit 4) and nothing is launched.
 - **Environment:** an allow-list (`ENV_ALLOW`), not the caller's whole environment. `OPENAI_API_KEY` passes when
   set; no value is printed or logged.
 - **Collected:** stdout is Codex's JSON events; the final message is relayed with secrets redacted. Codex does
@@ -161,9 +161,15 @@ any Copilot `kimi-*` pin, and the reverse.
   fingerprinted before and after; a change is `CODEX DEV CHANGED CONTROL FILES` (8). crew's own session state
   there is not: the dispatcher's hooks keep writing the worktree's `.crew/` while Codex runs. `.crew/guard.log`
   and `.crew/.autoclear.log` may only grow (an edit or truncation of what was there at launch is 8); the Stop
-  gate's `.crew/.verify-gate.log` and `.verify-gate.last-stop`, their temp files, `.crew/STATUS.md` and
-  context-watch's `.handoff-requested` / `.autoclear-sent` markers are set aside. A symlink at any of those paths
-  still counts, and every other `.crew/` file (config, verify map, incident, verified marker) stays watched. Every other linked
+  gate's `.crew/.verify-gate.log` and `.verify-gate.last-stop`, their temp files and `.crew/STATUS.md` are set
+  aside. A symlink at any of those paths still counts, and every other `.crew/` file (config, verify map, incident,
+  verified marker, context-watch's `.handoff-requested*` / `.autoclear-sent*` markers, which a hook reads to decide)
+  stays watched. The Stop gate's own records are not set aside either: the run takes the gate's lock,
+  `.crew/.verify-gate.lock` (a `deadline` past `--timeout`, a `token` and an `owner` line the gate can ask the
+  liveness of), before the first fingerprint and releases it after the last check, so a Stop that fires mid-run
+  backs off with exit 0 and "NOTHING WAS VERIFIED this turn" instead of rewriting its fingerprint and verified
+  marker. A lock another run holds is waited for briefly, then `gate-busy` (3, nothing launched); Codex removing or
+  editing the lock is exit 8. Every other linked
   worktree's HEAD and `config.worktree` in the shared git dir are read too: a sibling HEAD that now names a
   protected branch it did not name at launch, a sibling detached from a branch, or a changed `config.worktree` is
   `CODEX DEV CHANGED A SIBLING WORKTREE` (8); a sibling switching to another feature branch is not.
@@ -177,7 +183,7 @@ any Copilot `kimi-*` pin, and the reverse.
   `crew_state.py --record-dispatch dev --role developer --provider codex --model <model>`, so QA's family guard
   sees a `gpt` author and the reviewer is never the author.
 - **Contract (line 1, exit code):** `CODEX DEV OK` (0); `CODEX DEV UNAVAILABLE: <state>` (3: `not-routed`,
-  `not-installed`, `model-missing`, `model-unavailable`, `timed-out`, `failed`, `too-large`; the worktree may hold
+  `not-installed`, `model-missing`, `model-unavailable`, `timed-out`, `failed`, `too-large`, `gate-busy`; the worktree may hold
   partial edits); `CODEX DEV REFUSED` (4); `CODEX DEV MOVED A REF OUTSIDE THE BRANCH`, `CODEX DEV MOVED HEAD OFF THE BRANCH`, `CODEX DEV CHANGED CONTROL
   FILES`, `CODEX DEV CHANGED A SIBLING WORKTREE`, `CODEX DEV CHANGED THE MAIN CHECKOUT: <paths>` or `CODEX DEV TREE UNKNOWN` (8); `crew-codex-dev:` (2: no task, unreadable config). Exit 3 is
   could-not-tell: the dispatcher stops and reports it. It never falls back to Claude on its own; writing the code
