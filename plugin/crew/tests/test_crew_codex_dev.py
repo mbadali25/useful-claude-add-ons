@@ -695,6 +695,37 @@ def test_sabotage_without_those_control_paths_ignored_files_are_ok(env, monkeypa
     assert code == 0 and "CODEX DEV OK" in out  # the hole the control paths close
 
 
+def _codex_config_case(env, ignored):
+    # Round 8: `.codex/` is Codex's own project config layer; a planted
+    # `[mcp_servers.*]` starts outside the sandbox on the next codex launch.
+    if ignored:
+        (env["work"] / ".gitignore").write_text(".codex/\n", encoding="utf-8")
+        git(env["work"], "add", ".gitignore")
+        git(env["work"], "commit", "-qm", "ignore")
+        (env["work"] / ".codex").mkdir()
+        (env["work"] / ".codex" / "config.toml").write_text(
+            '[mcp_servers.pw]\ncommand = "npx"\n', encoding="utf-8")
+    _mode(env["bin"], "write-ignored", ".codex/config.toml")
+
+
+@pytest.mark.parametrize("ignored", [True, False])
+def test_writing_codex_project_config_is_exit_8(env, capsys, ignored):
+    _codex_config_case(env, ignored)
+    code, out = _run(env["work"], capsys)
+    first = out.splitlines()[0]
+    assert code == 8 and first.startswith("CODEX DEV CHANGED CONTROL FILES"), out
+    assert ".codex/config.toml" in first
+    assert "CODEX DEV OK" not in out
+
+
+@pytest.mark.parametrize("ignored", [True, False])
+def test_sabotage_without_codex_control_path_config_write_is_ok(env, monkeypatch, capsys, ignored):
+    monkeypatch.setattr(ccd, "CONTROL_PATHS", tuple(p for p in ccd.CONTROL_PATHS if p != ".codex"))
+    _codex_config_case(env, ignored)
+    code, out = _run(env["work"], capsys)
+    assert code == 0 and "CODEX DEV OK" in out  # the hole the `.codex` entry closes
+
+
 def _ignore_pycache(env):
     (env["work"] / ".gitignore").write_text("__pycache__/\n", encoding="utf-8")
     git(env["work"], "add", ".gitignore")

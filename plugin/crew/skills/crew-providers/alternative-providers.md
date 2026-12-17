@@ -156,7 +156,8 @@ any Copilot `kimi-*` pin, and the reverse.
   dir's `hooks/` and `info/`, every key of its config except sibling lanes' `branch.*` and `remote.*.fetch`
   writes (an allow-list of what may change, so a code-running key git adds later fails closed), this worktree's own
   git dir (apart from HEAD, index, logs) and the worktree's `.crew/`, `.claude/`, `.githooks/`, `.gitattributes`,
-  `.mcp.json`, `CLAUDE.local.md`, `.envrc` and `.vscode/`, gitignored or not, are
+  `.mcp.json`, `CLAUDE.local.md`, `.envrc`, `.vscode/` and `.codex/` (Codex's own project config, whose
+  `[mcp_servers.*]` the next codex launch starts), gitignored or not, are
   fingerprinted before and after; a change is `CODEX DEV CHANGED CONTROL FILES` (8). Every other linked
   worktree's HEAD and `config.worktree` in the shared git dir are read too: a sibling HEAD that now names a
   protected branch it did not name at launch, a sibling detached from a branch, or a changed `config.worktree` is

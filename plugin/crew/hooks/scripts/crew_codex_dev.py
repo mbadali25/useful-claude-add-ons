@@ -38,7 +38,8 @@ five things happened:
      (the worktree is no longer on its starting branch: a switch to main at
      the same sha, or a detach), `CODEX DEV CHANGED CONTROL FILES: <paths>`
      (a `.crew/`, `.claude/`, `.githooks/`, `.gitattributes`, `.mcp.json`,
-     `CLAUDE.local.md`, `.envrc`, `.vscode/` or `.git` file in the worktree,
+     `CLAUDE.local.md`, `.envrc`, `.vscode/`, `.codex/` or `.git` file in the
+     worktree,
      ignored ones included, or a `gitcommon:` (the shared git dir's
      `hooks/`, `info/`, or any config key but `branch.*` and
      `remote.*.fetch`) or `gitdir:` (this worktree's own
@@ -540,9 +541,11 @@ def _tree_line(root, before, after_refs, main_after):
 # `.mcp.json`, `CLAUDE.local.md`, `.envrc` and `.vscode` are files other tools
 # load with no prompt (a project MCP server, session instructions, a direnv
 # script, editor tasks) and are usually gitignored, so `git status` hides them
-# (CLDDEV-198 fix round 4).
+# (CLDDEV-198 fix round 4). `.codex` is Codex's own project config layer
+# (`config.toml` with `[mcp_servers.*]`), loaded by the next codex launch in
+# this worktree, so a planted server would start outside the sandbox (round 8).
 CONTROL_PATHS = (".crew", ".claude", ".githooks", ".gitattributes", ".git",
-                 ".mcp.json", "CLAUDE.local.md", ".envrc", ".vscode")
+                 ".mcp.json", "CLAUDE.local.md", ".envrc", ".vscode", ".codex")
 # In the shared git dir (CLDDEV-198 fix round 2): hooks/ run at commit, info/
 # holds exclude and attributes. The shared `config` is NOT hashed whole: other
 # lanes rewrite it all the time (`worktree add -b X origin/main`, `push -u`
