@@ -389,6 +389,40 @@ def test_missing_cli_is_not_installed(env, monkeypatch, capsys):
     assert code == 3 and out.startswith("CODEX DEV UNAVAILABLE: not-installed")
 
 
+def test_missing_git_is_not_installed_and_nothing_launched(env, monkeypatch, capsys):
+    real = ccd.crew_common.resolve_tool
+    monkeypatch.setattr(ccd.crew_common, "resolve_tool",
+                        lambda name: None if name == "git" else real(name))
+    code, out = _run(env["work"], capsys)
+    assert code == 3, out
+    assert out.startswith("CODEX DEV UNAVAILABLE: not-installed - `git` is not on PATH")
+    assert "could not tell" in out
+    assert not (env["bin"] / "argv.json").exists()
+
+
+def test_git_runs_through_require_tool_at_every_call_site(env, monkeypatch):
+    real = ccd.crew_common.require_tool
+    asked = []
+
+    def recording(name):
+        asked.append(name)
+        return real(name)
+
+    monkeypatch.setattr(ccd.crew_common, "require_tool", recording)
+    assert ccd._git(str(env["work"]), "rev-parse", "HEAD")  # pylint: disable=protected-access
+    assert ccd.changed_files(str(env["work"])) == []
+    assert asked == ["git", "git"]
+
+
+def test_git_vanishing_mid_run_is_none_never_a_guess(env, monkeypatch):
+    def gone(name):
+        raise ccd.crew_common.ToolNotFound(2, f"{name} is not on PATH", name)
+
+    monkeypatch.setattr(ccd.crew_common, "require_tool", gone)
+    assert ccd._git(str(env["work"]), "rev-parse", "HEAD") is None  # pylint: disable=protected-access
+    assert ccd.changed_files(str(env["work"])) is None
+
+
 def _repin(env, dev):
     path = env["work"] / ".crew" / "config.json"
     path.write_text(json.dumps({"dev": dev}), encoding="utf-8")

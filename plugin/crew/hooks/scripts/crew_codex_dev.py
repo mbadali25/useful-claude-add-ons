@@ -58,8 +58,13 @@ script's. On Windows Codex's sandbox support is its own; this script cannot
 test it and reports nothing about it. A write outside the worktree is caught
 only where this script looks: protected branch refs (local and
 remote-tracking), and the content of the files tracked in the main checkout
-at launch; a new untracked file there is not compared. Flag spellings are those of `codex exec --help` (codex-cli 0.155.1,
+at launch; a new untracked file there is not compared. Flag spellings are
+those of `codex exec --help` (codex-cli 0.155.1,
 docs/external-tool-formats.md); a live write run is unprobed.
+
+GIT is resolved on PATH (`crew_common.require_tool`), never run by bare name.
+No git on PATH is `CODEX DEV UNAVAILABLE: not-installed` (exit 3), checked
+before anything else: without git the root's safety cannot be told.
 """
 from __future__ import annotations
 
@@ -197,9 +202,11 @@ def command_problem(cmd, root):
 
 
 def _git(root, *args):
-    """stdout of `git -C root args` stripped, or None on any failure."""
+    """stdout of `git -C root args` stripped, or None on any failure (git not
+    on PATH included: `ToolNotFound` is an OSError)."""
     try:
-        done = subprocess.run(("git", "-C", root) + args, capture_output=True, text=True,
+        done = subprocess.run((crew_common.require_tool("git"), "-C", root) + args,
+                              capture_output=True, text=True,
                               stdin=subprocess.DEVNULL, check=False, timeout=60)
     except (OSError, subprocess.SubprocessError):
         return None
@@ -274,7 +281,8 @@ def changed_files(root):
     first entry's leading space (` M path`) is part of its status code."""
     try:
         done = subprocess.run(
-            ("git", "-C", root, "status", "--porcelain=v1", "-z", "--no-renames",
+            (crew_common.require_tool("git"), "-C", root, "status", "--porcelain=v1", "-z",
+             "--no-renames",
              "--untracked-files=all"), capture_output=True, text=True, encoding="utf-8",
             errors="surrogateescape", stdin=subprocess.DEVNULL, check=False, timeout=60)
     except (OSError, subprocess.SubprocessError):
@@ -395,6 +403,11 @@ def _snapshot(root, branch):
 
 def run(args, task):  # pylint: disable=too-many-return-statements,too-many-locals
     root = os.path.abspath(args.root)
+    if crew_common.resolve_tool("git") is None:
+        # Before check_root: without git every probe there returns None, and
+        # "not inside a git work tree" would be a guess, not a finding.
+        return unavailable("not-installed", "`git` is not on PATH; could not tell whether "
+                                            f"{root} is a safe worktree")
     problem, branch = check_root(root)
     if problem:
         return refused(problem)
