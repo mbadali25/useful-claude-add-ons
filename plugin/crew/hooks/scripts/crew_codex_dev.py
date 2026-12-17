@@ -229,9 +229,13 @@ def check_root(root):
 
 
 def other_refs(root, branch):
-    """{ref: sha} of every ref except this branch's own, or None when it cannot
-    be listed. A change here means Codex (or something) moved main or another
-    branch from inside the worktree."""
+    """{ref: sha} of every PROTECTED local branch (`refs/heads/<name>` for each
+    of PROTECTED_BRANCHES) other than this one, or None when it cannot be
+    listed. A change here means Codex (or something) moved main from inside the
+    worktree. Other lanes' branches, tags and remote-tracking refs are not
+    compared: on a shared .git they move all the time (a sibling lane, a
+    fetch) and a run lasts up to 30 minutes, so comparing them made valid runs
+    exit 8 (CLDDEV-198 review round 1)."""
     out = _git(root, "for-each-ref", "--format=%(refname) %(objectname)")
     if out is None:
         return None
@@ -239,7 +243,8 @@ def other_refs(root, branch):
     refs = {}
     for line in out.splitlines():
         name, _, sha = line.partition(" ")
-        if name and name != own:
+        if name and name != own and name.startswith("refs/heads/") \
+                and name[len("refs/heads/"):].lower() in PROTECTED_BRANCHES:
             refs[name] = sha
     return refs
 
@@ -300,6 +305,18 @@ def route(root):
     return row, None
 
 
+GENERATED_PREFIXES = ("graphify-out/",)
+
+
+def _comparable(fingerprint):
+    """The main checkout's fingerprint without generated paths that a
+    background rebuild (graphify) rewrites on every commit or pull."""
+    if fingerprint is None:
+        return None
+    return {key: value for key, value in fingerprint.items()
+            if not key.startswith(GENERATED_PREFIXES)}
+
+
 def _tree_line(before, after_refs, main_after):
     """(line, exit) when something outside the branch changed or cannot be told."""
     if before["refs"] is None or after_refs is None:
@@ -309,7 +326,7 @@ def _tree_line(before, after_refs, main_after):
     if moved:
         return ("CODEX DEV MOVED A REF OUTSIDE THE BRANCH: "
                 + review_run._named(moved)), EXIT_TREE  # pylint: disable=protected-access
-    if before["main"] is not None and (main_after is None or main_after != before["main_fp"]):
+    if before["main"] is not None and (main_after is None or _comparable(main_after) != _comparable(before["main_fp"])):
         return ("CODEX DEV CHANGED THE MAIN CHECKOUT" if main_after is not None else
                 "CODEX DEV TREE UNKNOWN: the main checkout could not be fingerprinted"), EXIT_TREE
     return None

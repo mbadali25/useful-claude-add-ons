@@ -51,6 +51,12 @@ if kind == "write-main":
     open(os.path.join(arg, "intruder.txt"), "w").write("x\\n")
 if kind == "move-ref":
     subprocess.run(["git", "-C", root, "update-ref", "refs/heads/main", "HEAD"], check=True)
+if kind == "sibling-lane":
+    subprocess.run(["git", "-C", root, "branch", "-f", "wf/other", "HEAD"], check=True)
+    subprocess.run(["git", "-C", root, "tag", "-f", "sibling-tag", "HEAD"], check=True)
+if kind == "graphify":
+    os.makedirs(os.path.join(arg, "graphify-out"), exist_ok=True)
+    open(os.path.join(arg, "graphify-out", "graph.json"), "w").write("{}\\n")
 if kind == "commit":
     subprocess.run(["git", "-C", root, "add", "-A"], check=True)
     subprocess.run(["git", "-C", root, "commit", "-qm", "codex"], check=True)
@@ -190,6 +196,25 @@ def test_a_write_to_the_main_checkout_is_exit_8(env, capsys):
     code, out = _run(env["work"], capsys)
     assert code == 8 and out.splitlines()[0] == "CODEX DEV CHANGED THE MAIN CHECKOUT"
     assert "done:" not in out
+
+
+def test_a_sibling_lane_moving_its_own_branch_is_not_exit_8(env, capsys):
+    # Shared .git: other lanes move their branches and tags during a long run.
+    _mode(env["bin"], "sibling-lane")
+    code, out = _run(env["work"], capsys)
+    assert code == 0 and out.splitlines()[0].startswith("CODEX DEV OK"), out
+
+
+def test_a_background_graph_rebuild_in_main_is_not_exit_8(env, capsys):
+    _mode(env["bin"], "graphify", str(env["main"]))
+    code, out = _run(env["work"], capsys)
+    assert code == 0 and out.splitlines()[0].startswith("CODEX DEV OK"), out
+
+
+def test_other_refs_lists_only_protected_branches(env):
+    git(env["main"], "branch", "wf/other")
+    refs = ccd.other_refs(str(env["work"]), "feat/x")
+    assert set(refs) == {"refs/heads/main"} or set(refs) == {"refs/heads/master"}, refs
 
 
 def test_moving_main_from_the_worktree_is_exit_8(env, capsys):
