@@ -181,7 +181,8 @@ python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_config.py" --set dev.codex.mod
 
 A missing `codex` CLI or an unpinned or rejected model stops the run with `CODEX DEV UNAVAILABLE`; crew does not
 quietly write the code on Claude instead. No key is added: `dev.codex.model` and `dev.codex.reasoningEffort` are
-the existing keys.
+the existing keys. Codex's sandbox is what keeps the run in the worktree; crew's checks after the run are a
+best-effort tripwire with known limits, listed under "Codex dev run" in that skill file.
 
 More examples arrive with the keys they need (R-M1, R-A1, R-40).
 

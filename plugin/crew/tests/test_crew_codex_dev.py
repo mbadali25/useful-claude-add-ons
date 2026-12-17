@@ -659,8 +659,9 @@ def test_the_lock_names_a_deadline_past_the_timeout_and_a_live_owner(env, monkey
 
     def peek(root):
         lock = os.path.join(root, ".crew", ".verify-gate.lock")
-        seen.update({n: open(os.path.join(lock, n), encoding="utf-8").read().strip()
-                     for n in os.listdir(lock)})
+        for name in os.listdir(lock):
+            with open(os.path.join(lock, name), encoding="utf-8") as fh:
+                seen[name] = fh.read().strip()
         return original(root)
     monkeypatch.setattr(ccd, "control_fingerprint", peek)
     code, out = _run(env["work"], capsys, timeout=30)

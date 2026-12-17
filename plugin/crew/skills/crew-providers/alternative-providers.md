@@ -143,8 +143,9 @@ any Copilot `kimi-*` pin, and the reverse.
   -c sandbox_workspace_write.network_access=false` (plus `exclude_slash_tmp` and `exclude_tmpdir_env_var`, so
   `/tmp` is not writable), `--model`, `-c model_reasoning_effort`, and the prompt. Never passed:
   `--dangerously-bypass-approvals-and-sandbox`, `--yolo`, `--full-auto`, `danger-full-access`, `--add-dir`,
-  extra writable roots, the hook-trust bypass. `command_problem` re-checks this before every launch: also any `-s`, `--sandbox=`, a second `--sandbox`, and any
-  `sandbox_mode` or `approval_policy` override.
+  extra writable roots, the hook-trust bypass. `command_problem` checks the built command before every launch for the
+  spellings it knows: also any `-s`, `--sandbox=`, a second `--sandbox`, and a `sandbox_mode` or `approval_policy`
+  override. It is a best-effort check: it does not cover every spelling of a sandbox override.
 - **Where it may run:** only the top of a linked git worktree on a named branch that is not main, master, develop,
   development or trunk. The main checkout, a subdirectory, a detached HEAD, a non-repo and a `.crew` that is not a plain
   directory are `CODEX DEV REFUSED` (exit 4) and nothing is launched.
@@ -208,6 +209,19 @@ any Copilot `kimi-*` pin, and the reverse.
   pass. A fetch followed by a new push to the remote before the check is also exit 8: fail closed. The control
   files are compared before `ls-remote` runs, so it never runs on a git config Codex rewrote. A live write run against the real CLI is unprobed; the tests use a
   fake `codex`.
+- **The sandbox is the control; the tripwire is best effort.** Codex's write sandbox is what keeps a run inside the
+  worktree. Everything exit 8 reports comes from a denylist of paths and refs checked after the run: it is meant to
+  fail safe, but it is not complete.
+
+### Known limits
+
+- The command-line flag check does not cover every spelling of a sandbox override.
+- The ignored-file hash has no size cap: a worktree with large gitignored files makes every run read them twice.
+- `git update-index --assume-unchanged` can hide an edit from the tracked-file compare.
+- Behaviour against a real codex CLI and the Windows sandbox is not exercised by the tests (all use a fake
+  `codex`); a supervised probe is still to run.
+- A context-watch marker written mid-run gives exit 8. That fails safe: the run stops and reports.
+- The control-file check is a denylist; a follow-up ticket covers an allowlist redesign.
 
 ## Crew's agents on Kimi (L-0777)
 

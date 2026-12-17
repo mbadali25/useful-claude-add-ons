@@ -59,7 +59,23 @@ When the developer role is pinned to Codex (`dev.provider` or `dev.roles.develop
 `dev.codex.model` set), `/crew:implement` runs it through `crew_codex_dev.py` rather than a hand-typed
 `codex exec`: a `workspace-write` sandbox rooted at the ticket's linked worktree, never the main
 checkout or a protected branch, and Codex does not commit. The flags, the exit codes and the limits
-are in `skills/crew-providers/alternative-providers.md`, "Codex dev run".
+are in `skills/crew-providers/alternative-providers.md`, "Codex dev run". Review every `changed:`
+file it names before you commit, not only `git diff`, which does not show untracked files.
+
+Codex's sandbox is the real control on where a dev run can write. What `crew_codex_dev.py` checks
+after the run (protected refs, control files such as `.crew/` and `.claude/`, sibling worktrees,
+the main checkout) is a **best-effort tripwire**: a denylist that is meant to fail safe, not a
+complete list of what a run could change.
+
+### Known limits
+
+- The command-line flag check does not cover every spelling of a sandbox override.
+- The hash of the worktree's gitignored files has no size cap.
+- `git update-index --assume-unchanged` can hide an edit from the tracked-file compare.
+- Behaviour against a real codex CLI and the Windows sandbox is not exercised by the tests, which
+  all use a fake `codex`. A supervised probe is still to run.
+- A context-watch marker written mid-run gives exit 8. That fails safe: the run stops and reports.
+- The control-file check is a denylist; a follow-up ticket covers an allowlist redesign.
 
 To check that Codex answers before you rely on it, run the probe from anywhere:
 

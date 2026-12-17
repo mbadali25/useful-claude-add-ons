@@ -19,7 +19,8 @@ five things happened:
      the worktree), then Codex's final message (secrets
      redacted). Codex does NOT commit: its sandbox cannot write the shared
      `.git` directory a linked worktree commits into, and it is told not to
-     try. The dispatcher reviews `git diff`, commits on the ticket's branch
+     try. The dispatcher reviews every `changed:` file (`git diff` alone
+     misses untracked ones), commits on the ticket's branch
      with crew's own trailers, and records the dispatch (`crew_state.py
      --record-dispatch dev --role developer --provider codex --model <model>`)
      so QA's family guard knows a `gpt` model wrote the diff.
@@ -69,8 +70,10 @@ THE LAUNCH (`build_command`): `codex exec --json --sandbox workspace-write
 workspace-write` lets Codex write under `-C` and nowhere else; the network is
 off; `/tmp` and `$TMPDIR` are not writable roots. Never passed:
 `--dangerously-bypass-approvals-and-sandbox`, `--full-auto`, `danger-full-access`,
-`--add-dir` and the hook-trust bypass. `command_problem` re-checks all of this
-before every launch, and the tests hold it. Model and effort come from
+`--add-dir` and the hook-trust bypass. `command_problem` checks the built
+command for the spellings it knows before every launch; it does not cover
+every spelling of a sandbox override, so it is a best-effort check, not the
+control. Model and effort come from
 `dev.codex.model` / `dev.codex.reasoningEffort` (or the `dev.roles.developer`
 pin) through `crew_state.resolve_role`.
 
@@ -88,7 +91,16 @@ Windows, ended on timeout) then `review_run.stop_survivors`; what still escapes
 is the orphan sweep `crew_reaper.py` finds.
 
 LIMITS, stated so nobody assumes more: the write sandbox is Codex's, not this
-script's. On Windows Codex's sandbox support is its own; this script cannot
+script's, and it is the real control. Everything exit 8 reports is a
+BEST-EFFORT tripwire: a denylist of paths and refs, checked after the run,
+that is meant to fail safe but is not complete.
+Known limits: the command-line check does not cover every spelling of a
+sandbox override; the ignored-file hash has no size cap; `git update-index
+--assume-unchanged` can hide an edit from the tracked-file compare; a
+context-watch marker written mid-run gives exit 8 (fails safe); the tests
+run a fake `codex` only, so a real codex CLI and the Windows sandbox are not
+exercised, and a supervised probe is still to run. An allowlist redesign is
+a follow-up ticket. On Windows Codex's sandbox support is its own; this script cannot
 test it and reports nothing about it. A write outside the worktree is caught
 only where this script looks: protected branch refs (local, and
 remote-tracking unless the live remote, asked with `git ls-remote`, holds
