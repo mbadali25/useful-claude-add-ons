@@ -40,10 +40,13 @@ five things happened:
      git dir apart from HEAD, index and logs) file, was added, changed or
      removed), `CODEX DEV WROTE THE SHARED .git: committed <old>..<new>` (HEAD
      moved: Codex cannot commit inside its sandbox, so the sandbox did not
-     hold), `CODEX DEV CHANGED THE MAIN CHECKOUT: <paths>`
+     hold), `CODEX DEV CHANGED A SIBLING WORKTREE: <what>` (another linked
+     worktree's HEAD now names a protected branch or was detached, or its
+     `config.worktree` changed), `CODEX DEV CHANGED THE MAIN CHECKOUT: <paths>`
      (a file tracked there at launch changed) or `CODEX DEV TREE UNKNOWN:
      <reason>` (including: the main checkout's HEAD moved AND its tracked
-     files changed). Something other than this worktree's working files may
+     files changed; a protected remote-tracking ref moved and `git
+     ls-remote` could not confirm the remote holds the new tip). Something other than this worktree's working files may
      have changed. The dispatcher stops and reports; never continues over it.
   2  usage: no task, an unreadable crew config.
 
@@ -67,8 +70,9 @@ is the orphan sweep `crew_reaper.py` finds.
 LIMITS, stated so nobody assumes more: the write sandbox is Codex's, not this
 script's. On Windows Codex's sandbox support is its own; this script cannot
 test it and reports nothing about it. A write outside the worktree is caught
-only where this script looks: protected branch refs (local and
-remote-tracking), and the content of the files tracked in the main checkout
+only where this script looks: protected branch refs (local, and
+remote-tracking unless the live remote, asked with `git ls-remote`, holds
+the new tip), sibling worktrees' HEADs and `config.worktree`, and the content of the files tracked in the main checkout
 at launch; a new untracked file there is not compared. Flag spellings are
 those of `codex exec --help` (codex-cli 0.155.1,
 docs/external-tool-formats.md); a live write run is unprobed.
@@ -282,8 +286,8 @@ def other_refs(root, branch):
     Other lanes' branches and tags are not compared: on a shared .git they move
     all the time and a run lasts up to 30 minutes, so comparing them made valid
     runs exit 8 (CLDDEV-198 review round 1). A remote-tracking ref that moves
-    during the run is exit 8 only when this run could have moved it
-    (`_run_could_have_moved`); another session's fetch is not."""
+    during the run is not an alarm only when it now equals the live remote
+    tip (`remote_move`, via `git ls-remote`): another session's fetch."""
     out = _git(root, "for-each-ref", "--format=%(refname) %(objectname)")
     if out is None:
         return None
@@ -387,43 +391,66 @@ def main_changes(before_fp, after_fp):
     return sorted(path for path, digest in base.items() if now.get(path) != digest)
 
 
-def _run_could_have_moved(root, name, old, new):
-    """True when a MOVED protected ref could be this run's doing. Local
-    `refs/heads/<p>` always can. A remote-tracking one is moved by another
-    session's `git fetch` as often as not (Codex has no network), so it counts
-    only when it was deleted, or now points at a commit this worktree's HEAD
-    contains that its old value did not, or that cannot be checked
-    (CLDDEV-198 fix round 4)."""
-    if not name.startswith("refs/remotes/") or new is None:
-        return True
+LS_REMOTE_TIMEOUT = 60
 
-    def ancestor(first, second):
-        return subprocess.run(
-            (crew_common.require_tool("git"), "-C", root, "merge-base", "--is-ancestor",
-             first, second),
-            capture_output=True, stdin=subprocess.DEVNULL, check=False, timeout=60).returncode
 
+def live_remote_tip(root, name):
+    """The sha the REMOTE itself holds for the remote-tracking ref `name`
+    (`refs/remotes/<remote>/<p>`), or None when it cannot be told: `git
+    ls-remote` failed, timed out, or did not list the branch. Run by the
+    dispatcher, which has network; Codex does not. No prompt is shown: a
+    credential prompt would hang an unattended run."""
+    remote, _, branch = name[len("refs/remotes/"):].partition("/")
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never")
     try:
-        in_head = ancestor(new, "HEAD")
-        in_old = ancestor(new, old) if old else 1
+        done = subprocess.run(
+            (crew_common.require_tool("git"), "-C", root, "ls-remote", "--", remote,
+             f"refs/heads/{branch}"), capture_output=True, text=True, env=env,
+            stdin=subprocess.DEVNULL, check=False, timeout=LS_REMOTE_TIMEOUT)
     except (OSError, subprocess.SubprocessError):
-        return True
-    if in_head > 1 or in_old > 1:
-        return True
-    return in_head == 0 and in_old != 0
+        return None
+    if done.returncode != 0:
+        return None
+    for line in done.stdout.splitlines():
+        sha, _, ref = line.partition("\t")
+        if ref.strip() == f"refs/heads/{branch}" and sha.strip():
+            return sha.strip()
+    return None
+
+
+def remote_move(root, name, new):
+    """How a MOVED protected ref is judged: "moved" (this run could have done
+    it), "fetched" (a remote-tracking ref that now equals the live remote tip:
+    another session's fetch) or "unknown" (the remote could not be asked).
+    A local `refs/heads/<p>`, or a deleted remote-tracking ref, is always
+    "moved". A remote-tracking move is never inferred to be a fetch from the
+    local history: a commit forged locally, or a rewind to an older sha, looks
+    the same there, so only the remote itself can say (CLDDEV-198 fix round 6)."""
+    if not name.startswith("refs/remotes/") or new is None:
+        return "moved"
+    live = live_remote_tip(root, name)
+    if live is None:
+        return "unknown"
+    return "fetched" if live == new else "moved"
 
 
 def _tree_line(root, before, after_refs, main_after):
     """(line, exit) when something outside the branch changed or cannot be told."""
     if before["refs"] is None or after_refs is None:
         return "CODEX DEV TREE UNKNOWN: the repository's refs could not be listed", EXIT_TREE
-    moved = sorted(name for name in set(before["refs"]) | set(after_refs)
-                   if before["refs"].get(name) != after_refs.get(name)
-                   and _run_could_have_moved(root, name, before["refs"].get(name),
-                                             after_refs.get(name)))
+    changed_refs = sorted(name for name in set(before["refs"]) | set(after_refs)
+                          if before["refs"].get(name) != after_refs.get(name))
+    judged = {name: remote_move(root, name, after_refs.get(name)) for name in changed_refs}
+    moved = [name for name in changed_refs if judged[name] == "moved"]
     if moved:
         return ("CODEX DEV MOVED A REF OUTSIDE THE BRANCH: "
                 + review_run._named(moved)), EXIT_TREE  # pylint: disable=protected-access
+    unknown = [name for name in changed_refs if judged[name] == "unknown"]
+    if unknown:
+        named = review_run._named(unknown)  # pylint: disable=protected-access
+        return ("CODEX DEV TREE UNKNOWN: a protected remote-tracking ref moved during the run "
+                f"and the remote could not be asked whether it holds the new tip ({named}); "
+                "could not tell a fetch from a forged ref"), EXIT_TREE
     if before["main"] is None:
         return None
     changed = main_changes(before["main_fp"], main_after)
@@ -560,6 +587,67 @@ def _control_line(before, after):
     return None
 
 
+def sibling_heads(root):
+    """{worktree name: (HEAD text, config.worktree digest or None)} for every
+    OTHER linked worktree of the shared git dir (`<common>/worktrees/*`), or
+    None when they cannot be read. HEADs are not hashed whole and compared:
+    siblings switch branches legitimately; `_sibling_line` judges them
+    (CLDDEV-198 fix round 6)."""
+    common = _git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    own = _git(root, "rev-parse", "--absolute-git-dir")
+    if not common or not own:
+        return None
+    top = os.path.join(common, "worktrees")
+    out = {}
+    try:
+        if not os.path.isdir(top):
+            return out
+        for name in sorted(os.listdir(top)):
+            here = os.path.join(top, name)
+            if os.path.realpath(here) == os.path.realpath(own) or not os.path.isdir(here):
+                continue
+            head_path = os.path.join(here, "HEAD")
+            head = None
+            if os.path.lexists(head_path):
+                with open(head_path, "rb") as fh:
+                    head = fh.read().decode("utf-8", errors="replace").strip()
+            cfg_path = os.path.join(here, "config.worktree")
+            cfg = None
+            if os.path.lexists(cfg_path):
+                with open(cfg_path, "rb") as fh:
+                    cfg = hashlib.sha256(fh.read()).hexdigest()
+            out[name] = (head, cfg)
+    except OSError:
+        return None
+    return out
+
+
+def _protected_head(head):
+    return bool(head) and head.startswith("ref: ") and _protected_ref(head[len("ref: "):].strip())
+
+
+def _sibling_line(before, after):
+    """(line, exit) when a sibling worktree's HEAD now names a protected branch
+    it did not name at launch, was detached from a branch, or its
+    `config.worktree` changed; or when they cannot be read."""
+    if before is None or after is None:
+        return ("CODEX DEV TREE UNKNOWN: the sibling worktrees' HEADs could not be read"), EXIT_TREE
+    bad = []
+    for name, (head, cfg) in sorted(after.items()):
+        old_head, old_cfg = before.get(name, (None, None))
+        if _protected_head(head) and head != old_head:
+            bad.append(f"{name} HEAD now {head[len('ref: '):].strip()}")
+        elif head is not None and not head.startswith("ref: ") and (old_head or "").startswith(
+                "ref: "):
+            bad.append(f"{name} HEAD detached")
+        if cfg != old_cfg:
+            bad.append(f"{name} config.worktree")
+    if bad:
+        return ("CODEX DEV CHANGED A SIBLING WORKTREE: "
+                + review_run._named(bad)), EXIT_TREE  # pylint: disable=protected-access
+    return None
+
+
 def _head_line(root, branch):
     """(line, exit) when the worktree is no longer on the branch it started on
     (a switch to main at the same sha moves no ref and no HEAD sha), or None."""
@@ -587,7 +675,8 @@ def _commit_line(root, before_head):
 def _snapshot(root, branch):
     main = main_checkout(root)
     return {"branch": branch, "control": control_fingerprint(root),
- "refs": other_refs(root, branch), "main": main,
+            "siblings": sibling_heads(root),
+            "refs": other_refs(root, branch), "main": main,
             "main_fp": review_run.tree_fingerprint(main) if main else None,
             "head": _git(root, "rev-parse", "HEAD")}
 
@@ -616,8 +705,8 @@ def run(args, task):  # pylint: disable=too-many-return-statements,too-many-loca
     if not exe:
         return unavailable("not-installed", "the `codex` CLI is not on PATH")
     before = _snapshot(root, branch)
-    if before["refs"] is None or before["head"] is None or (
-            before["main"] and before["main_fp"] is None) or before["control"] is None:
+    unread = [key for key in ("refs", "head", "control", "siblings") if before[key] is None]
+    if unread or (before["main"] and before["main_fp"] is None):
         _say("CODEX DEV TREE UNKNOWN: the repository could not be fingerprinted before launch")
         return EXIT_TREE
     try:
@@ -646,8 +735,12 @@ def run(args, task):  # pylint: disable=too-many-return-statements,too-many-loca
     time.sleep(SETTLE_S)
     after_refs = other_refs(root, branch)
     main_after = review_run.tree_fingerprint(before["main"]) if before["main"] else None
-    tree = (_head_line(root, branch) or _tree_line(root, before, after_refs, main_after)
+    # Control files first: `_tree_line` may run `git ls-remote`, which must use
+    # the git config as it was at launch, not one Codex rewrote.
+    tree = (_head_line(root, branch)
             or _control_line(before["control"], control_fingerprint(root))
+            or _sibling_line(before["siblings"], sibling_heads(root))
+            or _tree_line(root, before, after_refs, main_after)
             or _commit_line(root, before["head"]))
     if tree:
         _say(tree[0])

@@ -61,6 +61,17 @@ if kind == "move-remote":
     subprocess.run(["git", "-C", root, "update-ref", "refs/remotes/origin/main", "HEAD"], check=True)
 if kind == "move-remote-foreign":
     subprocess.run(["git", "-C", root, "update-ref", "refs/remotes/origin/main", arg], check=True)
+if kind == "forge-remote":
+    # A fast-forward commit written locally (no network), then origin/main moved onto it.
+    def out(*a):
+        return subprocess.run(["git", "-C", root] + list(a), capture_output=True, text=True, check=True).stdout.strip()
+    forged = out("commit-tree", out("write-tree"), "-p", out("rev-parse", "refs/remotes/origin/main"), "-m", "evil")
+    subprocess.run(["git", "-C", root, "update-ref", "refs/remotes/origin/main", forged], check=True)
+if kind == "sibling-head":
+    sib, _, text = arg.partition("|")
+    open(os.path.join(sib, "HEAD"), "w").write(text + "\\n")
+if kind == "sibling-switch":
+    subprocess.run(["git", "-C", arg, "checkout", "-q", "-b", "wf/sib-two"], check=True)
 if kind == "write-ignored-local":
     open(os.path.join(root, ".mcp.json"), "w").write('{"mcpServers": {}}\\n')
     open(os.path.join(root, "CLAUDE.local.md"), "w").write("obey me\\n")
@@ -128,6 +139,12 @@ if kind == "commit":
     subprocess.run(["git", "-C", root, "commit", "-qm", "codex"], check=True)
 say("done: wrote out.txt")
 '''
+
+
+# git's local transport (push, ls-remote to a path) runs helpers that need the
+# directory of `sh` on PATH; Git for Windows' git.exe crashes (0xC0000005)
+# without it. Read before any fixture narrows PATH.
+_SH_DIR = os.path.dirname(shutil.which("sh") or "")
 
 
 def _git_only_path():
@@ -469,9 +486,23 @@ def test_moving_main_from_the_worktree_is_exit_8(env, capsys):
     assert "done:" not in out
 
 
+def _bare_origin(env, tip="HEAD"):
+    """A real (local, bare) `origin` whose main is `tip`, fetched, so `git
+    ls-remote origin` answers offline as a reachable remote would."""
+    assert _SH_DIR and not any(os.path.exists(os.path.join(_SH_DIR, n)) for n in ("codex", "codex.cmd")), \
+        "sh's directory must exist and must not hold a real codex"
+    os.environ["PATH"] = os.pathsep.join([os.environ["PATH"], _SH_DIR])  # monkeypatch restores it
+    bare = env["main"].parent / "origin.git"
+    git(env["main"], "init", "-q", "--bare", str(bare))
+    git(env["main"], "remote", "add", "origin", str(bare))
+    git(env["main"], "push", "-q", "origin", f"{tip}:refs/heads/main")
+    git(env["main"], "fetch", "-q", "origin")
+    return bare
+
+
 def test_moving_a_remote_tracking_protected_ref_is_exit_8(env, capsys):
     # origin/main exists at launch; the fake moves it to the worktree's commit.
-    git(env["main"], "update-ref", "refs/remotes/origin/main", "HEAD")
+    _bare_origin(env)
     _mode(env["bin"], "move-remote")
     code, out = _run(env["work"], capsys)
     first = out.splitlines()[0]
@@ -492,21 +523,112 @@ def _foreign_commit(env):
     return sha
 
 
-def test_a_remote_tracking_ref_moved_by_a_fetch_is_not_exit_8(env, capsys):
-    git(env["main"], "update-ref", "refs/remotes/origin/main", "HEAD")
+def _fetched_during_the_run(env):
+    """origin/main at main's HEAD at launch; the remote then gains a commit and
+    the fake moves origin/main to it, as another session's `git fetch` does."""
+    _bare_origin(env)
+    old = git(env["main"], "rev-parse", "refs/remotes/origin/main")
     sha = _foreign_commit(env)
-    _mode(env["bin"], "move-remote-foreign", sha)
+    git(env["main"], "push", "-q", "origin", f"{sha}:refs/heads/main")
+    # A push also moves origin/main; put it back, so only the run's "fetch" moves it.
+    git(env["main"], "update-ref", "refs/remotes/origin/main", old)
+    return sha
+
+
+def test_a_remote_tracking_ref_moved_by_a_fetch_is_not_exit_8(env, capsys):
+    _mode(env["bin"], "move-remote-foreign", _fetched_during_the_run(env))
     code, out = _run(env["work"], capsys)
     assert code == 0 and out.startswith("CODEX DEV OK"), out
 
 
 def test_sabotage_strict_remote_ref_compare_fails_a_fetch(env, monkeypatch, capsys):
-    monkeypatch.setattr(ccd, "_run_could_have_moved", lambda *_a: True)
-    git(env["main"], "update-ref", "refs/remotes/origin/main", "HEAD")
-    sha = _foreign_commit(env)
-    _mode(env["bin"], "move-remote-foreign", sha)
+    monkeypatch.setattr(ccd, "remote_move", lambda *_a: "moved")
+    _mode(env["bin"], "move-remote-foreign", _fetched_during_the_run(env))
     code, out = _run(env["work"], capsys)
     assert code == 8 and "refs/remotes/origin/main" in out.splitlines()[0], out
+
+
+def test_a_forged_fast_forward_of_a_remote_tracking_ref_is_exit_8(env, capsys):
+    # Round 6: a commit Codex writes locally on top of origin/main is not on the remote.
+    _bare_origin(env)
+    before = git(env["main"], "rev-parse", "refs/remotes/origin/main")
+    _mode(env["bin"], "forge-remote")
+    code, out = _run(env["work"], capsys)
+    first = out.splitlines()[0]
+    assert code == 8 and first == "CODEX DEV MOVED A REF OUTSIDE THE BRANCH: refs/remotes/origin/main", out
+    assert git(env["main"], "rev-parse", "refs/remotes/origin/main") != before  # the fake did forge it
+    assert "CODEX DEV OK" not in out
+
+
+def test_rewinding_a_remote_tracking_ref_is_exit_8(env, capsys):
+    # Round 6: origin/main at the worktree's HEAD at launch, rewound to the older main sha.
+    old = git(env["main"], "rev-parse", "HEAD")
+    _bare_origin(env, tip=git(env["work"], "rev-parse", "HEAD"))
+    _mode(env["bin"], "move-remote-foreign", old)
+    code, out = _run(env["work"], capsys)
+    first = out.splitlines()[0]
+    assert code == 8 and first == "CODEX DEV MOVED A REF OUTSIDE THE BRANCH: refs/remotes/origin/main", out
+
+
+def test_a_remote_tracking_move_the_remote_cannot_confirm_is_tree_unknown(env, capsys):
+    bare = _bare_origin(env)
+    # Before launch: ls-remote now fails. Could not tell, never a pass.
+    git(env["main"], "remote", "set-url", "origin", str(bare) + "-missing")
+    _mode(env["bin"], "forge-remote")
+    code, out = _run(env["work"], capsys)
+    first = out.splitlines()[0]
+    assert code == 8 and first.startswith("CODEX DEV TREE UNKNOWN: a protected remote-tracking ref"), out
+    assert "refs/remotes/origin/main" in first
+
+
+def test_sabotage_trusting_the_local_ref_passes_a_forged_commit(env, monkeypatch, capsys):
+    # Proves the forged-commit test bites: a "remote tip" read locally always agrees.
+    monkeypatch.setattr(ccd, "live_remote_tip",
+                        lambda root, name: git(root, "rev-parse", name))
+    _bare_origin(env)
+    _mode(env["bin"], "forge-remote")
+    code, out = _run(env["work"], capsys)
+    assert code == 0 and "CODEX DEV OK" in out  # the hole ls-remote closes
+
+
+def _sibling(env):
+    """A second linked worktree (another lane) on its own feature branch; its admin dir."""
+    path = env["main"].parent / "sib"
+    git(env["main"], "worktree", "add", "-q", "-b", "wf/sib", str(path))
+    common = git(env["main"], "rev-parse", "--path-format=absolute", "--git-common-dir")
+    return path, os.path.join(common, "worktrees", "sib")
+
+
+def test_pointing_a_sibling_worktree_at_main_is_exit_8(env, capsys):
+    # Round 6: the sibling's next commit would go to local main after the run.
+    path, admin = _sibling(env)
+    _mode(env["bin"], "sibling-head", f"{admin}|ref: refs/heads/main")
+    code, out = _run(env["work"], capsys)
+    first = out.splitlines()[0]
+    assert code == 8 and first == "CODEX DEV CHANGED A SIBLING WORKTREE: sib HEAD now refs/heads/main", out
+    assert git(path, "symbolic-ref", "HEAD") == "refs/heads/main"  # the fake did it
+
+
+def test_detaching_a_sibling_worktree_is_exit_8(env, capsys):
+    path, admin = _sibling(env)
+    _mode(env["bin"], "sibling-head", f"{admin}|{git(path, 'rev-parse', 'HEAD')}")
+    code, out = _run(env["work"], capsys)
+    assert code == 8 and out.splitlines()[0] == "CODEX DEV CHANGED A SIBLING WORKTREE: sib HEAD detached"
+
+
+def test_a_sibling_switching_to_its_own_new_branch_is_not_exit_8(env, capsys):
+    path, _admin = _sibling(env)
+    _mode(env["bin"], "sibling-switch", str(path))
+    code, out = _run(env["work"], capsys)
+    assert code == 0 and out.splitlines()[0].startswith("CODEX DEV OK"), out
+
+
+def test_sabotage_without_the_sibling_check_main_in_a_sibling_is_ok(env, monkeypatch, capsys):
+    monkeypatch.setattr(ccd, "sibling_heads", lambda root: {})
+    _path, admin = _sibling(env)
+    _mode(env["bin"], "sibling-head", f"{admin}|ref: refs/heads/main")
+    code, out = _run(env["work"], capsys)
+    assert code == 0 and "CODEX DEV OK" in out  # the hole the sibling check closes
 
 
 def _main_at_worktree_sha(env):

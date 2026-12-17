@@ -157,14 +157,17 @@ any Copilot `kimi-*` pin, and the reverse.
   writes (an allow-list of what may change, so a code-running key git adds later fails closed), this worktree's own
   git dir (apart from HEAD, index, logs) and the worktree's `.crew/`, `.claude/`, `.githooks/`, `.gitattributes`,
   `.mcp.json`, `CLAUDE.local.md`, `.envrc` and `.vscode/`, gitignored or not, are
-  fingerprinted before and after; a change is `CODEX DEV CHANGED CONTROL FILES` (8).
+  fingerprinted before and after; a change is `CODEX DEV CHANGED CONTROL FILES` (8). Every other linked
+  worktree's HEAD and `config.worktree` in the shared git dir are read too: a sibling HEAD that now names a
+  protected branch it did not name at launch, a sibling detached from a branch, or a changed `config.worktree` is
+  `CODEX DEV CHANGED A SIBLING WORKTREE` (8); a sibling switching to another feature branch is not.
   The dispatcher reviews the `changed:` files (`git status`, `git diff`, plus new files), commits with crew's trailers and records the dispatch with
   `crew_state.py --record-dispatch dev --role developer --provider codex --model <model>`, so QA's family guard
   sees a `gpt` author and the reviewer is never the author.
 - **Contract (line 1, exit code):** `CODEX DEV OK` (0); `CODEX DEV UNAVAILABLE: <state>` (3: `not-routed`,
   `not-installed`, `model-missing`, `model-unavailable`, `timed-out`, `failed`, `too-large`; the worktree may hold
   partial edits); `CODEX DEV REFUSED` (4); `CODEX DEV MOVED A REF OUTSIDE THE BRANCH`, `CODEX DEV MOVED HEAD OFF THE BRANCH`, `CODEX DEV CHANGED CONTROL
-  FILES`, `CODEX DEV CHANGED THE MAIN CHECKOUT: <paths>` or `CODEX DEV TREE UNKNOWN` (8); `crew-codex-dev:` (2: no task, unreadable config). Exit 3 is
+  FILES`, `CODEX DEV CHANGED A SIBLING WORKTREE`, `CODEX DEV CHANGED THE MAIN CHECKOUT: <paths>` or `CODEX DEV TREE UNKNOWN` (8); `crew-codex-dev:` (2: no task, unreadable config). Exit 3 is
   could-not-tell: the dispatcher stops and reports it. It never falls back to Claude on its own; writing the code
   on Claude is the owner's decision (re-pin `dev.roles.developer`).
 - **Timeout and reaping:** `--timeout` (default 1800 s). `review_run.launch` runs Codex in its own process
@@ -178,9 +181,13 @@ any Copilot `kimi-*` pin, and the reverse.
   branches and tags, untracked and ignored files, and the generated `graphify-out/`, which siblings and background
   rebuilds change during a long run. A main-checkout HEAD that moved with every tracked file unchanged is not an
   alarm; with a tracked file changed it is `CODEX DEV TREE UNKNOWN` (8). A local protected branch that moves
-  is exit 8. A remote-tracking one (`origin/main`) is exit 8 only when this run could have moved it (it was deleted,
-  or now points at a commit the worktree's HEAD holds that the old value did not): another session's `git fetch`
-  during a long run is not an alarm, because Codex has no network. A live write run against the real CLI is unprobed; the tests use a
+  is exit 8. A remote-tracking one (`origin/main`) that moves is checked against the remote itself: the
+  dispatcher runs `git ls-remote <remote> refs/heads/<p>` (Codex has no network, the dispatcher does). It is not
+  an alarm only when the new local value equals the live remote tip, which is what another session's `git fetch`
+  leaves; a commit forged locally, a rewind or a deletion is `CODEX DEV MOVED A REF OUTSIDE THE BRANCH` (8), and
+  a remote that cannot be asked (offline, no credentials, unknown remote) is `CODEX DEV TREE UNKNOWN` (8), never a
+  pass. A fetch followed by a new push to the remote before the check is also exit 8: fail closed. The control
+  files are compared before `ls-remote` runs, so it never runs on a git config Codex rewrote. A live write run against the real CLI is unprobed; the tests use a
   fake `codex`.
 
 ## Crew's agents on Kimi (L-0777)
