@@ -161,6 +161,12 @@ any Copilot `kimi-*` pin, and the reverse.
   worktree's HEAD and `config.worktree` in the shared git dir are read too: a sibling HEAD that now names a
   protected branch it did not name at launch, a sibling detached from a branch, or a changed `config.worktree` is
   `CODEX DEV CHANGED A SIBLING WORKTREE` (8); a sibling switching to another feature branch is not.
+  Every gitignored file in the worktree (outside those control paths) is hashed before and after too, and each one
+  the run added, changed or removed is named on the OK body as `ignored-changed: <path>` (line 1 adds `; <k>
+  ignored file(s) added, changed or removed`): a `__pycache__/*.pyc`, `node_modules/.bin/` or `.venv/` file is code
+  a later gate runs outside the sandbox, and `git status` alone hides it. It is reported, not refused, because test
+  runs write caches all the time; the dispatcher inspects or deletes each `ignored-changed:` path before running
+  anything in the worktree.
   The dispatcher reviews the `changed:` files (`git status`, `git diff`, plus new files), commits with crew's trailers and records the dispatch with
   `crew_state.py --record-dispatch dev --role developer --provider codex --model <model>`, so QA's family guard
   sees a `gpt` author and the reviewer is never the author.
@@ -178,7 +184,8 @@ any Copilot `kimi-*` pin, and the reverse.
   branches, local and remote-tracking (`main`, `master`, `develop`, `development`, `trunk`, and `<remote>/` each),
   and the content of the files tracked in the main checkout at launch, against that baseline: an edit another
   session made before launch and left alone is not an alarm, an edit during the run is. Not compared: other lanes'
-  branches and tags, untracked and ignored files, and the generated `graphify-out/`, which siblings and background
+  branches and tags, untracked and ignored files in the main checkout (the worktree's own ignored files are reported,
+  see above), and the generated `graphify-out/`, which siblings and background
   rebuilds change during a long run. A main-checkout HEAD that moved with every tracked file unchanged is not an
   alarm; with a tracked file changed it is `CODEX DEV TREE UNKNOWN` (8). A local protected branch that moves
   is exit 8. A remote-tracking one (`origin/main`) that moves is checked against the remote itself: the

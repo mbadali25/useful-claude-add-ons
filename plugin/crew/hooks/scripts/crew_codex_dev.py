@@ -10,8 +10,13 @@ contract the dispatcher can act on. It is NOT a hook and registers nothing.
 THE CONTRACT. Line 1 of stdout is machine-readable; the exit code says which of
 five things happened:
 
-  0  `CODEX DEV OK: ran on codex <model>; changed <n> file(s)`, then one
-     `changed: <path>` line per file, then Codex's final message (secrets
+  0  `CODEX DEV OK: ran on codex <model>; changed <n> file(s)` (plus `; <k>
+     ignored file(s) added, changed or removed` when k > 0), then one
+     `changed: <path>` line per file, one `ignored-changed: <path>` line per
+     gitignored file the run added, changed or removed (a `__pycache__/*.pyc`,
+     `node_modules/`, `.venv/`: code a later gate may run outside the sandbox,
+     so the dispatcher inspects or deletes each one before running anything in
+     the worktree), then Codex's final message (secrets
      redacted). Codex does NOT commit: its sandbox cannot write the shared
      `.git` directory a linked worktree commits into, and it is told not to
      try. The dispatcher reviews `git diff`, commits on the ticket's branch
@@ -73,7 +78,9 @@ test it and reports nothing about it. A write outside the worktree is caught
 only where this script looks: protected branch refs (local, and
 remote-tracking unless the live remote, asked with `git ls-remote`, holds
 the new tip), sibling worktrees' HEADs and `config.worktree`, and the content of the files tracked in the main checkout
-at launch; a new untracked file there is not compared. Flag spellings are
+at launch; a new untracked file there is not compared. In the worktree itself
+every gitignored file is hashed before and after (`ignored_fingerprint`) and
+reported, not refused: test runs write caches there all the time. Flag spellings are
 those of `codex exec --help` (codex-cli 0.155.1,
 docs/external-tool-formats.md); a live write run is unprobed.
 
@@ -225,7 +232,8 @@ def command_problem(cmd, root):
     given = cmd[cmd.index("-C") + 1]
     if os.path.realpath(given) != os.path.realpath(root):
         return f"-C {given} is not the worktree {root}"
-    if any("sandbox_workspace_write.writable_roots" in str(part) for part in cmd):
+    # Flags only: the prompt (cmd[-1]) is free text and may name this key.
+    if any("sandbox_workspace_write.writable_roots" in str(part) for part in flags):
         return "extra writable roots are never added"
     return None
 
@@ -320,6 +328,60 @@ def changed_files(root):
     if done.returncode != 0:
         return None
     return sorted({entry[3:] for entry in done.stdout.split("\0") if len(entry) > 3})
+
+
+def _digest(path):
+    if os.path.islink(path):
+        return "link " + os.readlink(path)
+    with open(path, "rb") as fh:
+        return hashlib.sha256(fh.read()).hexdigest()
+
+
+def ignored_fingerprint(root):
+    """{path: content digest} of every gitignored file in the worktree outside
+    CONTROL_PATHS (those are fingerprinted, and fail closed, on their own), or
+    None when git cannot list them or a file cannot be read. `git status`
+    without `--ignored` hides these, so `changed:` never names them, yet an
+    ignored file can be code a later gate runs outside the sandbox: a
+    `__pycache__/*.pyc` Python loads instead of its source, `node_modules/.bin/`,
+    a `.venv` interpreter (CLDDEV-198 fix round 7). `--ignored=traditional` with
+    `--untracked-files=all` names each file inside an ignored directory."""
+    try:
+        done = subprocess.run(
+            (crew_common.require_tool("git"), "-C", root, "status", "--porcelain=v1", "-z",
+             "--no-renames", "--ignored=traditional", "--untracked-files=all"),
+            capture_output=True, text=True, encoding="utf-8", errors="surrogateescape",
+            stdin=subprocess.DEVNULL, check=False, timeout=120)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if done.returncode != 0:
+        return None
+    out = {}
+    try:
+        for entry in done.stdout.split("\0"):
+            if not entry.startswith("!! "):
+                continue
+            rel = entry[3:]
+            if rel.split("/", 1)[0] in CONTROL_PATHS:
+                continue
+            full = os.path.join(root, rel.rstrip("/"))
+            if os.path.isdir(full) and not os.path.islink(full):
+                for here, dirs, files in os.walk(full):
+                    dirs.sort()
+                    for name in sorted(files + [d for d in dirs
+                                                if os.path.islink(os.path.join(here, d))]):
+                        path = os.path.join(here, name)
+                        out[os.path.relpath(path, root).replace(os.sep, "/")] = _digest(path)
+            elif os.path.lexists(full):
+                out[rel] = _digest(full)
+    except OSError:
+        return None
+    return out
+
+
+def ignored_changes(before, after):
+    """Sorted ignored paths added, changed or removed during the run."""
+    return sorted(p for p in set(before) | set(after) if before.get(p) != after.get(p))
 
 
 def _config_problem(root):
@@ -536,15 +598,9 @@ def control_fingerprint(root):
     if not common or not own:
         return None
 
-    def digest(path):
-        if os.path.islink(path):
-            return "link " + os.readlink(path)
-        with open(path, "rb") as fh:
-            return hashlib.sha256(fh.read()).hexdigest()
-
     def add_tree(top, base, prefix="", skip=()):
         if os.path.islink(top) or os.path.isfile(top):
-            out[prefix + os.path.relpath(top, base).replace(os.sep, "/")] = digest(top)
+            out[prefix + os.path.relpath(top, base).replace(os.sep, "/")] = _digest(top)
             return
         for here, dirs, files in os.walk(top):
             dirs.sort()
@@ -553,7 +609,7 @@ def control_fingerprint(root):
                 full = os.path.join(here, entry)
                 rel = os.path.relpath(full, base).replace(os.sep, "/")
                 if not rel.startswith(skip):
-                    out[prefix + rel] = digest(full)
+                    out[prefix + rel] = _digest(full)
 
     try:
         for name in CONTROL_PATHS:
@@ -675,7 +731,7 @@ def _commit_line(root, before_head):
 def _snapshot(root, branch):
     main = main_checkout(root)
     return {"branch": branch, "control": control_fingerprint(root),
-            "siblings": sibling_heads(root),
+            "siblings": sibling_heads(root), "ignored": ignored_fingerprint(root),
             "refs": other_refs(root, branch), "main": main,
             "main_fp": review_run.tree_fingerprint(main) if main else None,
             "head": _git(root, "rev-parse", "HEAD")}
@@ -705,7 +761,8 @@ def run(args, task):  # pylint: disable=too-many-return-statements,too-many-loca
     if not exe:
         return unavailable("not-installed", "the `codex` CLI is not on PATH")
     before = _snapshot(root, branch)
-    unread = [key for key in ("refs", "head", "control", "siblings") if before[key] is None]
+    unread = [key for key in ("refs", "head", "control", "siblings", "ignored")
+              if before[key] is None]
     if unread or (before["main"] and before["main_fp"] is None):
         _say("CODEX DEV TREE UNKNOWN: the repository could not be fingerprinted before launch")
         return EXIT_TREE
@@ -758,11 +815,15 @@ def run(args, task):  # pylint: disable=too-many-return-statements,too-many-loca
             else "failed"
         return unavailable(state, f"exit {code}: {detail}; the worktree may hold partial edits")
     files = changed_files(root)
-    if files is None:
+    ignored_after = ignored_fingerprint(root)
+    if files is None or ignored_after is None:
         _say("CODEX DEV TREE UNKNOWN: the worktree's changes could not be listed")
         return EXIT_TREE
-    lines = [f"changed: {path}" for path in files]
-    _say(f"CODEX DEV OK: ran on codex {row['model']}; changed {len(files)} file(s)",
+    ignored = ignored_changes(before["ignored"], ignored_after)
+    lines = ([f"changed: {path}" for path in files]
+             + [f"ignored-changed: {path}" for path in ignored])
+    tail = f"; {len(ignored)} ignored file(s) added, changed or removed" if ignored else ""
+    _say(f"CODEX DEV OK: ran on codex {row['model']}; changed {len(files)} file(s){tail}",
          "\n".join(lines + ["", kimi_probe.redact(message)]))
     return EXIT_OK
 

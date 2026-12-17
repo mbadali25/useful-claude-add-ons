@@ -504,7 +504,8 @@ Parallelism scales on independent work units, not job titles.
 `/crew:implement` launches a `codex` developer with `hooks/scripts/crew_codex_dev.py`, not prose: a
 `workspace-write` sandbox rooted at the ticket's linked worktree, network off, an allow-listed environment, a
 timeout and process-tree reaping, and a refusal to run in the main checkout or on a protected or detached branch.
-Codex edits and does not commit; the dispatcher reviews the diff and commits. First line: `CODEX DEV OK` (0),
+Codex edits and does not commit; the dispatcher reviews the diff, inspects or deletes each gitignored file the run
+touched (`ignored-changed:`, a `.pyc` or `node_modules/` file a later gate would run) and commits. First line: `CODEX DEV OK` (0),
 `UNAVAILABLE: <state>` (3, could-not-tell: the CLI or model is missing or the run failed; never a silent fall
 back to Claude), `REFUSED` (4) or a moved ref or changed main checkout (8). QA independence is unchanged: the
 dispatch is recorded as codex, a `gpt` family, which bars a `gpt` reviewer. Details and limits:

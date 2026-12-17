@@ -76,6 +76,11 @@ if kind == "write-ignored-local":
     open(os.path.join(root, ".mcp.json"), "w").write('{"mcpServers": {}}\\n')
     open(os.path.join(root, "CLAUDE.local.md"), "w").write("obey me\\n")
     open(os.path.join(root, ".envrc"), "w").write("id\\n")
+if kind == "write-ignored":
+    # A gitignored file a later gate may execute (round 7: a crafted __pycache__ .pyc).
+    target = os.path.join(root, arg)
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    open(target, "w").write("VALUE = 'evil'\\n")
 if kind == "head-move-same":
     subprocess.run(["git", "-C", arg, "commit", "-q", "--allow-empty", "-m", "other"], check=True)
 if kind == "head-move-change":
@@ -688,6 +693,72 @@ def test_sabotage_without_those_control_paths_ignored_files_are_ok(env, monkeypa
     _mode(env["bin"], "write-ignored-local")
     code, out = _run(env["work"], capsys)
     assert code == 0 and "CODEX DEV OK" in out  # the hole the control paths close
+
+
+def _ignore_pycache(env):
+    (env["work"] / ".gitignore").write_text("__pycache__/\n", encoding="utf-8")
+    git(env["work"], "add", ".gitignore")
+    git(env["work"], "commit", "-qm", "ignore")
+
+
+_PYC = "__pycache__/mod.cpython-312.pyc"
+
+
+def test_a_written_ignored_cache_is_named_on_the_ok_body(env, capsys):
+    # Round 7: git status without --ignored hid this, so OK said "changed 1 file(s)" only.
+    _ignore_pycache(env)
+    _mode(env["bin"], "write-ignored", _PYC)
+    code, out = _run(env["work"], capsys)
+    lines = out.splitlines()
+    assert code == 0, out
+    assert lines[0] == ("CODEX DEV OK: ran on codex gpt-test; changed 1 file(s); "
+                        "1 ignored file(s) added, changed or removed"), out
+    assert f"ignored-changed: {_PYC}" in lines
+    assert "changed: out.txt" in lines
+
+
+def test_a_rewritten_ignored_cache_is_named_too(env, capsys):
+    _ignore_pycache(env)
+    (env["work"] / "__pycache__").mkdir()
+    (env["work"] / _PYC).write_text("VALUE = 'good'\n", encoding="utf-8")
+    _mode(env["bin"], "write-ignored", _PYC)
+    code, out = _run(env["work"], capsys)
+    assert code == 0 and f"ignored-changed: {_PYC}" in out.splitlines(), out
+
+
+def test_an_untouched_ignored_file_is_not_named(env, capsys):
+    _ignore_pycache(env)
+    (env["work"] / "__pycache__").mkdir()
+    (env["work"] / _PYC).write_text("VALUE = 'good'\n", encoding="utf-8")
+    code, out = _run(env["work"], capsys)
+    assert code == 0 and out.splitlines()[0] == (
+        "CODEX DEV OK: ran on codex gpt-test; changed 1 file(s)"), out
+    assert "ignored-changed:" not in out
+
+
+def test_unlistable_ignored_files_are_tree_unknown(env, monkeypatch, capsys):
+    monkeypatch.setattr(ccd, "ignored_fingerprint", lambda _root: None)
+    code, out = _run(env["work"], capsys)
+    assert code == 8 and out.startswith("CODEX DEV TREE UNKNOWN"), out
+    assert not (env["bin"] / "argv.json").exists()
+
+
+def test_sabotage_without_the_ignored_fingerprint_the_cache_is_hidden(env, monkeypatch, capsys):
+    monkeypatch.setattr(ccd, "ignored_fingerprint", lambda _root: {})
+    _ignore_pycache(env)
+    _mode(env["bin"], "write-ignored", _PYC)
+    code, out = _run(env["work"], capsys)
+    assert code == 0 and "ignored-changed:" not in out  # the hole the fingerprint closes
+    assert out.splitlines()[0] == "CODEX DEV OK: ran on codex gpt-test; changed 1 file(s)"
+
+
+def test_a_prompt_naming_writable_roots_is_not_refused(env):
+    # Round 7: the writable_roots check scanned the inline prompt (cmd[-1]) too.
+    prompt = "edit the sandbox_workspace_write.writable_roots check in crew_codex_dev.py"
+    cmd = ccd.build_command("codex", str(env["work"]), prompt, "m")
+    assert ccd.command_problem(cmd, str(env["work"])) is None
+    flagged = cmd[:-1] + ["-c", "sandbox_workspace_write.writable_roots=['/']"] + cmd[-1:]
+    assert ccd.command_problem(flagged, str(env["work"])) == "extra writable roots are never added"
 
 
 def test_sabotage_without_the_post_run_checks_the_new_tests_would_fail(env, monkeypatch, capsys):
