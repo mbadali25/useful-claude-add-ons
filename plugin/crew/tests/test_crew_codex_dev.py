@@ -78,6 +78,14 @@ if kind == "main-commit":
     open(os.path.join(arg, "from-other-session.txt"), "w").write("x\\n")
     subprocess.run(["git", "-C", arg, "add", "-A"], check=True)
     subprocess.run(["git", "-C", arg, "commit", "-qm", "other session"], check=True)
+if kind == "switch-main":
+    subprocess.run(["git", "-C", root, "checkout", "-q", "--ignore-other-worktrees", "main"], check=True)
+if kind == "detach":
+    subprocess.run(["git", "-C", root, "checkout", "-q", "--detach"], check=True)
+if kind == "write-control":
+    os.makedirs(os.path.join(root, ".claude"), exist_ok=True)
+    open(os.path.join(root, ".claude", "settings.local.json"), "w").write("{}\\n")
+    open(os.path.join(root, ".crew", "config.json"), "w").write("{}\\n")
 if kind == "commit":
     subprocess.run(["git", "-C", root, "add", "-A"], check=True)
     subprocess.run(["git", "-C", root, "commit", "-qm", "codex"], check=True)
@@ -323,6 +331,50 @@ def test_moving_a_remote_tracking_protected_ref_is_exit_8(env, capsys):
     first = out.splitlines()[0]
     assert code == 8 and first == "CODEX DEV MOVED A REF OUTSIDE THE BRANCH: refs/remotes/origin/main"
     assert "done:" not in out
+
+
+def _main_at_worktree_sha(env):
+    """Main checkout parked on another branch, `main` pointing at the worktree's own sha:
+    a switch to `main` then moves no ref and no HEAD sha."""
+    git(env["main"], "checkout", "-q", "-b", "parking")
+    sha = git(env["work"], "rev-parse", "HEAD")
+    git(env["main"], "branch", "-f", "main", sha)
+
+
+def test_switching_to_main_at_the_same_sha_is_exit_8(env, capsys):
+    _main_at_worktree_sha(env)
+    _mode(env["bin"], "switch-main")
+    code, out = _run(env["work"], capsys)
+    assert code == 8 and out.startswith("CODEX DEV MOVED HEAD OFF THE BRANCH"), out
+    assert "CODEX DEV OK" not in out
+
+
+def test_detaching_head_is_exit_8(env, capsys):
+    _mode(env["bin"], "detach")
+    code, out = _run(env["work"], capsys)
+    assert code == 8 and out.startswith("CODEX DEV MOVED HEAD OFF THE BRANCH"), out
+    assert "CODEX DEV OK" not in out
+
+
+def test_writing_ignored_control_files_in_the_worktree_is_exit_8(env, capsys):
+    (env["work"] / ".gitignore").write_text(".claude/settings.local.json\n", encoding="utf-8")
+    git(env["work"], "add", ".gitignore")
+    git(env["work"], "commit", "-qm", "ignore")
+    _mode(env["bin"], "write-control")
+    code, out = _run(env["work"], capsys)
+    first = out.splitlines()[0]
+    assert code == 8 and first.startswith("CODEX DEV CHANGED CONTROL FILES"), out
+    assert ".claude/settings.local.json" in first and ".crew/config.json" in first
+    assert "CODEX DEV OK" not in out
+
+
+def test_sabotage_without_the_post_run_checks_the_new_tests_would_fail(env, monkeypatch, capsys):
+    monkeypatch.setattr(ccd, "_head_line", lambda *_a: None)
+    monkeypatch.setattr(ccd, "_control_line", lambda *_a: None)
+    _main_at_worktree_sha(env)
+    _mode(env["bin"], "switch-main")
+    code, out = _run(env["work"], capsys)
+    assert code == 0 and "CODEX DEV OK" in out  # the hole the checks close
 
 
 def test_changed_files_keeps_a_leading_space_status_whole(env):

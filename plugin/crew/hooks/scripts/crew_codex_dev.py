@@ -29,7 +29,12 @@ five things happened:
      a linked git worktree, not its own top level, the main checkout, a
      protected or detached branch. Nothing was launched.
   8  `CODEX DEV MOVED A REF OUTSIDE THE BRANCH: <refs>` (a protected local or
-     remote-tracking branch), `CODEX DEV CHANGED THE MAIN CHECKOUT: <paths>`
+     remote-tracking branch), `CODEX DEV MOVED HEAD OFF THE BRANCH: <why>`
+     (the worktree is no longer on its starting branch: a switch to main at
+     the same sha, or a detach), `CODEX DEV CHANGED CONTROL FILES: <paths>`
+     (a `.crew/`, `.claude/`, `.githooks/`, `.gitattributes` or `.git` file
+     in the worktree, ignored ones included, was added, changed or removed),
+     `CODEX DEV CHANGED THE MAIN CHECKOUT: <paths>`
      (a file tracked there at launch changed) or `CODEX DEV TREE UNKNOWN:
      <reason>` (including: the main checkout's HEAD moved AND its tracked
      files changed). Something other than this worktree's working files may
@@ -69,6 +74,7 @@ before anything else: without git the root's safety cannot be told.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import re
 import shutil
@@ -394,9 +400,67 @@ def _tree_line(before, after_refs, main_after):
     return f"CODEX DEV CHANGED THE MAIN CHECKOUT: {named}", EXIT_TREE
 
 
+CONTROL_PATHS = (".crew", ".claude", ".githooks", ".gitattributes", ".git")
+
+
+def control_fingerprint(root):
+    """{path: digest} of the worktree's crew/Claude/git control paths, tracked
+    or ignored alike (`git status` hides the ignored ones: `.crew/*` and
+    `.claude/settings.local.json` are gitignored in most repos), or None when
+    it cannot be read. The worktree root is writable by design, so this is the
+    only place a write to the crew config (qa routing, family-guard inputs) or
+    a Claude settings file would show (CLDDEV-198 fix round 1)."""
+    out = {}
+
+    def digest(path):
+        if os.path.islink(path):
+            return "link " + os.readlink(path)
+        with open(path, "rb") as fh:
+            return hashlib.sha256(fh.read()).hexdigest()
+
+    try:
+        for name in CONTROL_PATHS:
+            top = os.path.join(root, name)
+            if os.path.islink(top) or os.path.isfile(top):
+                out[name] = digest(top)
+            elif os.path.isdir(top):
+                for here, dirs, files in os.walk(top):
+                    dirs.sort()
+                    for entry in sorted(files + [d for d in dirs
+                                                 if os.path.islink(os.path.join(here, d))]):
+                        full = os.path.join(here, entry)
+                        out[os.path.relpath(full, root).replace(os.sep, "/")] = digest(full)
+    except (OSError, ValueError):
+        return None
+    return out
+
+
+def _control_line(before, after):
+    """(line, exit) when a control path was added, changed or removed, or cannot be told."""
+    if before is None or after is None:
+        return ("CODEX DEV TREE UNKNOWN: the worktree's crew/Claude control files could not "
+                "be fingerprinted"), EXIT_TREE
+    changed = sorted(p for p in set(before) | set(after) if before.get(p) != after.get(p))
+    if changed:
+        return ("CODEX DEV CHANGED CONTROL FILES: "
+                + review_run._named(changed)), EXIT_TREE  # pylint: disable=protected-access
+    return None
+
+
+def _head_line(root, branch):
+    """(line, exit) when the worktree is no longer on the branch it started on
+    (a switch to main at the same sha moves no ref and no HEAD sha), or None."""
+    problem, now = check_root(root)
+    if problem or now != branch:
+        return (f"CODEX DEV MOVED HEAD OFF THE BRANCH: started on `{branch}`, now "
+                f"{problem or '`' + str(now) + '`'}"), EXIT_TREE
+    return None
+
+
 def _snapshot(root, branch):
     main = main_checkout(root)
-    return {"branch": branch, "refs": other_refs(root, branch), "main": main,
+    return {"branch": branch, "control": control_fingerprint(root),
+ "refs": other_refs(root, branch), "main": main,
             "main_fp": review_run.tree_fingerprint(main) if main else None,
             "head": _git(root, "rev-parse", "HEAD")}
 
@@ -426,7 +490,7 @@ def run(args, task):  # pylint: disable=too-many-return-statements,too-many-loca
         return unavailable("not-installed", "the `codex` CLI is not on PATH")
     before = _snapshot(root, branch)
     if before["refs"] is None or before["head"] is None or (
-            before["main"] and before["main_fp"] is None):
+            before["main"] and before["main_fp"] is None) or before["control"] is None:
         _say("CODEX DEV TREE UNKNOWN: the repository could not be fingerprinted before launch")
         return EXIT_TREE
     try:
@@ -455,7 +519,8 @@ def run(args, task):  # pylint: disable=too-many-return-statements,too-many-loca
     time.sleep(SETTLE_S)
     after_refs = other_refs(root, branch)
     main_after = review_run.tree_fingerprint(before["main"]) if before["main"] else None
-    tree = _tree_line(before, after_refs, main_after)
+    tree = (_head_line(root, branch) or _tree_line(before, after_refs, main_after)
+            or _control_line(before["control"], control_fingerprint(root)))
     if tree:
         _say(tree[0])
         return tree[1]

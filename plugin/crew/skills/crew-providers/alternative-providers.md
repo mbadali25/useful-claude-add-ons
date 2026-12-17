@@ -156,8 +156,8 @@ any Copilot `kimi-*` pin, and the reverse.
   sees a `gpt` author and the reviewer is never the author.
 - **Contract (line 1, exit code):** `CODEX DEV OK` (0); `CODEX DEV UNAVAILABLE: <state>` (3: `not-routed`,
   `not-installed`, `model-missing`, `model-unavailable`, `timed-out`, `failed`, `too-large`; the worktree may hold
-  partial edits); `CODEX DEV REFUSED` (4); `CODEX DEV MOVED A REF OUTSIDE THE BRANCH`, `CODEX DEV CHANGED THE MAIN
-  CHECKOUT: <paths>` or `CODEX DEV TREE UNKNOWN` (8); `crew-codex-dev:` (2: no task, unreadable config). Exit 3 is
+  partial edits); `CODEX DEV REFUSED` (4); `CODEX DEV MOVED A REF OUTSIDE THE BRANCH`, `CODEX DEV MOVED HEAD OFF THE BRANCH`, `CODEX DEV CHANGED CONTROL
+  FILES`, `CODEX DEV CHANGED THE MAIN CHECKOUT: <paths>` or `CODEX DEV TREE UNKNOWN` (8); `crew-codex-dev:` (2: no task, unreadable config). Exit 3 is
   could-not-tell: the dispatcher stops and reports it. It never falls back to Claude on its own; writing the code
   on Claude is the owner's decision (re-pin `dev.roles.developer`).
 - **Timeout and reaping:** `--timeout` (default 1800 s). `review_run.launch` runs Codex in its own process
