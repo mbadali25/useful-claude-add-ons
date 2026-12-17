@@ -28,10 +28,12 @@ five things happened:
   4  `CODEX DEV REFUSED: <reason>`. The root is not a safe place to write: not
      a linked git worktree, not its own top level, the main checkout, a
      protected or detached branch. Nothing was launched.
-  8  `CODEX DEV MOVED A REF OUTSIDE THE BRANCH: <refs>`,
-     `CODEX DEV CHANGED THE MAIN CHECKOUT` or `CODEX DEV TREE UNKNOWN:
-     <reason>`. Something other than this worktree's working files may have
-     changed. The dispatcher stops and reports; never continues over it.
+  8  `CODEX DEV MOVED A REF OUTSIDE THE BRANCH: <refs>` (a protected local or
+     remote-tracking branch), `CODEX DEV CHANGED THE MAIN CHECKOUT: <paths>`
+     (a file tracked there at launch changed) or `CODEX DEV TREE UNKNOWN:
+     <reason>` (including: the main checkout's HEAD moved AND its tracked
+     files changed). Something other than this worktree's working files may
+     have changed. The dispatcher stops and reports; never continues over it.
   2  usage: no task, an unreadable crew config.
 
 THE LAUNCH (`build_command`): `codex exec --json --sandbox workspace-write
@@ -54,8 +56,9 @@ is the orphan sweep `crew_reaper.py` finds.
 LIMITS, stated so nobody assumes more: the write sandbox is Codex's, not this
 script's. On Windows Codex's sandbox support is its own; this script cannot
 test it and reports nothing about it. A write outside the worktree is caught
-only where this script looks: refs of other branches, and the main checkout's
-tree. Flag spellings are those of `codex exec --help` (codex-cli 0.155.1,
+only where this script looks: protected branch refs (local and
+remote-tracking), and the content of the files tracked in the main checkout
+at launch; a new untracked file there is not compared. Flag spellings are those of `codex exec --help` (codex-cli 0.155.1,
 docs/external-tool-formats.md); a live write run is unprobed.
 """
 from __future__ import annotations
@@ -228,25 +231,32 @@ def check_root(root):
     return None, branch
 
 
+def _protected_ref(name):
+    """True for `refs/heads/<p>` and `refs/remotes/<remote>/<p>`, p in
+    PROTECTED_BRANCHES (case-insensitive)."""
+    if name.startswith("refs/heads/"):
+        return name[len("refs/heads/"):].lower() in PROTECTED_BRANCHES
+    if name.startswith("refs/remotes/"):
+        _remote, _, tail = name[len("refs/remotes/"):].partition("/")
+        return tail.lower() in PROTECTED_BRANCHES
+    return False
+
+
 def other_refs(root, branch):
-    """{ref: sha} of every PROTECTED local branch (`refs/heads/<name>` for each
-    of PROTECTED_BRANCHES) other than this one, or None when it cannot be
-    listed. A change here means Codex (or something) moved main from inside the
-    worktree. Other lanes' branches, tags and remote-tracking refs are not
-    compared: on a shared .git they move all the time (a sibling lane, a
-    fetch) and a run lasts up to 30 minutes, so comparing them made valid runs
-    exit 8 (CLDDEV-198 review round 1)."""
+    """{ref: sha} of every PROTECTED branch ref other than this one: the local
+    `refs/heads/<p>` and the remote-tracking `refs/remotes/<remote>/<p>` for
+    each p in PROTECTED_BRANCHES, or None when they cannot be listed. A change
+    here means Codex (or something) moved main from inside the worktree.
+    Other lanes' branches and tags are not compared: on a shared .git they move
+    all the time and a run lasts up to 30 minutes, so comparing them made valid
+    runs exit 8 (CLDDEV-198 review round 1). A fetch that moves `origin/main`
+    during the run does exit 8: it fails closed, and the dispatcher stops."""
     out = _git(root, "for-each-ref", "--format=%(refname) %(objectname)")
     if out is None:
         return None
     own = f"refs/heads/{branch}"
-    refs = {}
-    for line in out.splitlines():
-        name, _, sha = line.partition(" ")
-        if name and name != own and name.startswith("refs/heads/") \
-                and name[len("refs/heads/"):].lower() in PROTECTED_BRANCHES:
-            refs[name] = sha
-    return refs
+    return {name: sha for name, _, sha in (line.partition(" ") for line in out.splitlines())
+            if name and name != own and _protected_ref(name)}
 
 
 def main_checkout(root):
@@ -308,28 +318,34 @@ def route(root):
 GENERATED_PREFIXES = ("graphify-out/",)
 
 
-def _comparable(fingerprint):
-    """The main checkout's fingerprint without what other sessions legitimately
-    change: generated paths a background rebuild (graphify) rewrites, and every
-    IGNORED entry (status `!!`: crew's own `.crew/` session state, logs, caches),
-    so a hook or gate writing there during a long run is not a Codex write.
-    When HEAD moved, a commit or pull happened in the main checkout; the
-    tracked content then changed by that move, so only the HEAD key is kept
-    (a protected branch moving is still caught by the ref comparison)."""
-    if fingerprint is None:
-        return None
-    kept = {key: value for key, value in fingerprint.items()
-            if not key.startswith(GENERATED_PREFIXES) and not str(value).startswith("!! ")}
-    return kept
+def _tracked(fingerprint):
+    """{path: content digest} of the main checkout's TRACKED, non-generated
+    files, from a `review_run.tree_fingerprint` (`{path: "<XY> <digest>"}`).
+    Left out: HEAD and the index (staging by another session is not a write),
+    untracked (`??`) and ignored (`!!`) entries -- other sessions' scratch
+    files, crew's `.crew/` state, logs and caches appear there all hour -- and
+    GENERATED_PREFIXES, which a background rebuild (graphify) rewrites. The
+    status code is dropped, so only CONTENT counts, not staged-or-not."""
+    meta = (review_run.HEAD_KEY, review_run.INDEX_KEY)
+    return {key: str(value)[3:] for key, value in fingerprint.items()
+            if key not in meta and not key.startswith(GENERATED_PREFIXES)
+            and str(value)[:2] not in ("??", "!!")}
 
 
-def _main_changed(before_fp, after_fp):
+def main_changes(before_fp, after_fp):
+    """Sorted paths tracked in the main checkout AT LAUNCH whose content differs
+    after the run (changed, deleted or no longer tracked), or None when either
+    fingerprint is missing (could not tell). The baseline is the fingerprint
+    taken before launch, so a file another session had already edited and
+    left alone during the run compares equal; one edited DURING the run does
+    not, whoever edited it, and fails closed. Not compared: a path that was
+    untracked or absent at launch (an untracked file in main is another
+    session's as often as not; the run could only have created it, and the
+    review of the worktree diff is where a stray file shows)."""
     if before_fp is None or after_fp is None:
-        return True
-    head = review_run.HEAD_KEY
-    if before_fp.get(head) != after_fp.get(head):
-        return False  # someone moved HEAD; protected refs are checked separately
-    return _comparable(after_fp) != _comparable(before_fp)
+        return None
+    base, now = _tracked(before_fp), _tracked(after_fp)
+    return sorted(path for path, digest in base.items() if now.get(path) != digest)
 
 
 def _tree_line(before, after_refs, main_after):
@@ -341,11 +357,28 @@ def _tree_line(before, after_refs, main_after):
     if moved:
         return ("CODEX DEV MOVED A REF OUTSIDE THE BRANCH: "
                 + review_run._named(moved)), EXIT_TREE  # pylint: disable=protected-access
-    if before["main"] is not None and (main_after is None or
-                                       _main_changed(before["main_fp"], main_after)):
-        return ("CODEX DEV CHANGED THE MAIN CHECKOUT" if main_after is not None else
-                "CODEX DEV TREE UNKNOWN: the main checkout could not be fingerprinted"), EXIT_TREE
-    return None
+    if before["main"] is None:
+        return None
+    changed = main_changes(before["main_fp"], main_after)
+    if changed is None:
+        return "CODEX DEV TREE UNKNOWN: the main checkout could not be fingerprinted", EXIT_TREE
+    if not changed:
+        # Decision (CLDDEV-198 round 2): a main-checkout HEAD that moved while
+        # every file tracked at launch is byte-identical is NOT an alarm. The
+        # must-block is "codex never writes main, a protected ref or the main
+        # checkout's tracked files"; protected refs (local and remote-tracking)
+        # were compared above, and an unchanged tracked tree means no such file
+        # was written. Another session committing or switching to a branch
+        # with the same content is that case, and must not stop a valid run.
+        return None
+    named = review_run._named(changed)  # pylint: disable=protected-access
+    if before["main_fp"].get(review_run.HEAD_KEY) != main_after.get(review_run.HEAD_KEY):
+        # HEAD moved too: a checkout or pull by another session changes tracked
+        # files on its own, so who wrote them cannot be told. Fail closed.
+        return ("CODEX DEV TREE UNKNOWN: the main checkout's HEAD moved during the run and "
+                f"files tracked at launch changed ({named}); could not tell whether Codex "
+                "wrote them"), EXIT_TREE
+    return f"CODEX DEV CHANGED THE MAIN CHECKOUT: {named}", EXIT_TREE
 
 
 def _snapshot(root, branch):

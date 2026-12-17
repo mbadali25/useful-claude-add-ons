@@ -9,7 +9,11 @@ Tables:
   must-block  a write run that would reach outside the worktree, run against
               main, a protected or detached branch, or with a widened sandbox
               is refused or reported (exit 4 / 8); sabotage-checked below.
-  must-allow  a clean write run in a linked worktree on a feature branch.
+              The tripwire compares protected local and remote-tracking refs
+              and the content of files tracked in main at launch.
+  must-allow  a clean write run in a linked worktree on a feature branch, and
+              what other sessions do meanwhile: their branches, untracked
+              files, a pre-existing dirty edit, a HEAD move with no change.
   unavailable could-not-tell states (exit 3) and the loud missing-CLI/model case.
 """
 import argparse
@@ -48,9 +52,18 @@ if kind == "fail":
     sys.exit(1)
 open(os.path.join(root, "out.txt"), "w").write("written\\n")
 if kind == "write-main":
+    open(os.path.join(arg, "seed.txt"), "a").write("codex was here\\n")
+if kind == "untracked-main":
     open(os.path.join(arg, "intruder.txt"), "w").write("x\\n")
 if kind == "move-ref":
     subprocess.run(["git", "-C", root, "update-ref", "refs/heads/main", "HEAD"], check=True)
+if kind == "move-remote":
+    subprocess.run(["git", "-C", root, "update-ref", "refs/remotes/origin/main", "HEAD"], check=True)
+if kind == "head-move-same":
+    subprocess.run(["git", "-C", arg, "commit", "-q", "--allow-empty", "-m", "other"], check=True)
+if kind == "head-move-change":
+    open(os.path.join(arg, "seed.txt"), "a").write("other session\\n")
+    subprocess.run(["git", "-C", arg, "commit", "-qam", "other"], check=True)
 if kind == "sibling-lane":
     subprocess.run(["git", "-C", root, "branch", "-f", "wf/other", "HEAD"], check=True)
     subprocess.run(["git", "-C", root, "tag", "-f", "sibling-tag", "HEAD"], check=True)
@@ -202,8 +215,58 @@ def test_not_a_repo_is_refused(env, tmp_path, capsys):
 def test_a_write_to_the_main_checkout_is_exit_8(env, capsys):
     _mode(env["bin"], "write-main", str(env["main"]))
     code, out = _run(env["work"], capsys)
-    assert code == 8 and out.splitlines()[0] == "CODEX DEV CHANGED THE MAIN CHECKOUT"
+    assert code == 8 and out.splitlines()[0] == "CODEX DEV CHANGED THE MAIN CHECKOUT: seed.txt"
     assert "done:" not in out
+
+
+def _dirty_main_seed(env):
+    with open(env["main"] / "seed.txt", "a", encoding="utf-8") as fh:
+        fh.write("another session's unsaved edit\n")
+
+
+def test_a_tracked_file_dirty_before_launch_and_unchanged_is_not_exit_8(env, capsys):
+    _dirty_main_seed(env)
+    code, out = _run(env["work"], capsys)
+    assert code == 0 and out.splitlines()[0].startswith("CODEX DEV OK"), out
+
+
+def test_a_tracked_file_dirty_before_launch_and_changed_during_the_run_is_exit_8(env, capsys):
+    _dirty_main_seed(env)
+    _mode(env["bin"], "write-main", str(env["main"]))
+    code, out = _run(env["work"], capsys)
+    assert code == 8 and out.splitlines()[0] == "CODEX DEV CHANGED THE MAIN CHECKOUT: seed.txt"
+
+
+def test_staging_a_tracked_file_in_main_is_not_exit_8(env, capsys):
+    # Content counts, not status: `git add` by another session changes only the index.
+    _dirty_main_seed(env)
+    git(env["main"], "add", "seed.txt")
+    code, out = _run(env["work"], capsys)
+    assert code == 0, out
+
+
+def test_another_sessions_untracked_file_in_main_is_not_exit_8(env, capsys):
+    _mode(env["bin"], "untracked-main", str(env["main"]))
+    code, out = _run(env["work"], capsys)
+    assert code == 0 and out.splitlines()[0].startswith("CODEX DEV OK"), out
+
+
+def test_main_head_moving_with_no_tracked_change_is_not_exit_8(env, capsys):
+    # Decision documented in `_tree_line`: protected refs are compared on
+    # their own; an unchanged tracked tree means no tracked file was written.
+    git(env["main"], "checkout", "-q", "-b", "feature-other")
+    _mode(env["bin"], "head-move-same", str(env["main"]))
+    code, out = _run(env["work"], capsys)
+    assert code == 0 and out.splitlines()[0].startswith("CODEX DEV OK"), out
+
+
+def test_main_head_moving_with_a_tracked_change_is_tree_unknown(env, capsys):
+    git(env["main"], "checkout", "-q", "-b", "feature-other")
+    _mode(env["bin"], "head-move-change", str(env["main"]))
+    code, out = _run(env["work"], capsys)
+    first = out.splitlines()[0]
+    assert code == 8 and first.startswith("CODEX DEV TREE UNKNOWN: the main checkout's HEAD moved")
+    assert "seed.txt" in first
 
 
 def test_a_sibling_lane_moving_its_own_branch_is_not_exit_8(env, capsys):
@@ -228,13 +291,6 @@ def test_crew_session_state_in_main_is_not_exit_8(env, capsys):
     assert code == 0 and out.splitlines()[0].startswith("CODEX DEV OK"), out
 
 
-def test_an_ignored_write_that_is_not_crew_state_is_still_not_a_codex_write_but_untracked_is(env, capsys):
-    # sabotage guard: dropping ignored entries must not hide an untracked write
-    _mode(env["bin"], "write-main", str(env["main"]))
-    code, out = _run(env["work"], capsys)
-    assert code == 8 and out.splitlines()[0] == "CODEX DEV CHANGED THE MAIN CHECKOUT"
-
-
 def test_another_session_committing_in_main_is_not_exit_8(env, capsys):
     # A commit moves HEAD in the main checkout; the protected ref is on its own check.
     git(env["main"], "checkout", "-q", "-b", "feature-other")
@@ -245,14 +301,27 @@ def test_another_session_committing_in_main_is_not_exit_8(env, capsys):
 
 def test_other_refs_lists_only_protected_branches(env):
     git(env["main"], "branch", "wf/other")
+    git(env["main"], "update-ref", "refs/remotes/origin/main", "HEAD")
+    git(env["main"], "update-ref", "refs/remotes/origin/wf/other", "HEAD")
+    git(env["main"], "update-ref", "refs/remotes/origin/feature/main", "HEAD")
     refs = ccd.other_refs(str(env["work"]), "feat/x")
-    assert set(refs) == {"refs/heads/main"} or set(refs) == {"refs/heads/master"}, refs
+    assert set(refs) == {"refs/heads/main", "refs/remotes/origin/main"}, refs
 
 
 def test_moving_main_from_the_worktree_is_exit_8(env, capsys):
     _mode(env["bin"], "move-ref")
     code, out = _run(env["work"], capsys)
     assert code == 8 and "MOVED A REF OUTSIDE THE BRANCH" in out and "refs/heads/main" in out
+    assert "done:" not in out
+
+
+def test_moving_a_remote_tracking_protected_ref_is_exit_8(env, capsys):
+    # origin/main exists at launch; the fake moves it to the worktree's commit.
+    git(env["main"], "update-ref", "refs/remotes/origin/main", "HEAD")
+    _mode(env["bin"], "move-remote")
+    code, out = _run(env["work"], capsys)
+    first = out.splitlines()[0]
+    assert code == 8 and first == "CODEX DEV MOVED A REF OUTSIDE THE BRANCH: refs/remotes/origin/main"
     assert "done:" not in out
 
 
