@@ -40,7 +40,11 @@ five things happened:
      (a `.crew/`, `.claude/`, `.githooks/`, `.gitattributes`, `.mcp.json`,
      `CLAUDE.local.md`, `.envrc`, `.vscode/`, `.codex/` or `.git` file in the
      worktree,
-     ignored ones included, or a `gitcommon:` (the shared git dir's
+     ignored ones included, but not crew's own session state: `.crew/guard.log`
+     and `.crew/.autoclear.log` may only grow (an edit or truncation counts),
+     and the Stop gate's `.crew/.verify-gate.log` and `.last-stop`, their
+     temp files, `.crew/STATUS.md` and context-watch's markers are set aside,
+     a symlink at any of those paths still counts; or a `gitcommon:` (the shared git dir's
      `hooks/`, `info/`, or any config key but `branch.*` and
      `remote.*.fetch`) or `gitdir:` (this worktree's own
      git dir apart from HEAD, index and logs) file, was added, changed or
@@ -583,8 +587,68 @@ def config_fingerprint(common):
             groups.setdefault(key, []).append(value)
     return {"gitcommon:config:" + key: hashlib.sha256("\0".join(vals).encode("utf-8")).hexdigest()
             for key, vals in groups.items()}
+# crew's own session state in the WORKTREE's `.crew/` (CLDDEV-198 fix round
+# 9). The dispatcher's CLAUDE_PROJECT_DIR is the worktree, and a run longer
+# than one Bash call goes on while its Stop and PreToolUse hooks fire, so these
+# are written mid-run by crew itself and made every valid run exit 8. Fixed
+# tuples, never config. Everything else under `.crew/` (config.json, crew.json,
+# verify.json, incident.json, `.approved-*`, the verified marker, ...) stays
+# watched; a symlink at one of these paths is never set aside, since the
+# hooks would then write through it outside the sandbox.
+#   CREW_APPEND_LOGS  appended by the guards (crew_guards.py GUARD_LOG_PATH,
+#                     crew_config._log_guard, cloud_guard._log) and auto-clear:
+#                     only an append passes, an edit or truncation of what was
+#                     there at launch is exit 8.
+#   CREW_SESSION_STATE  rewritten whole: the quiet Stop gate's log and dedupe
+#                     state (verify-gate.sh, `_log` / `_state`) and
+#                     /crew:init's phase table, read by no guard or gate.
+#   CREW_SESSION_PREFIXES  their mktemp siblings and context-watch's markers
+#                     (review_run.CREW_MARKERS), bare or `-<session key>`.
+CREW_APPEND_LOGS = (".crew/guard.log", ".crew/.autoclear.log")
+CREW_SESSION_STATE = (".crew/.verify-gate.log", ".crew/.verify-gate.last-stop", ".crew/STATUS.md")
+CREW_SESSION_PREFIXES = (".crew/.verify-gate.log.tmp", ".crew/.verify-gate.last-stop.tmp",
+                         ".crew/.handoff-requested", ".crew/.autoclear-sent")
+_APPEND = "append"
+
+
+def _set_aside_crew_state(root, out):
+    """Drop crew's rewritten session state from `out` and turn each append-only
+    log into (`append`, size, digest, path); symlinks keep their link entry."""
+    for rel in list(out):
+        full = os.path.join(root, rel)
+        if os.path.islink(full) or not os.path.isfile(full):
+            continue
+        if rel in CREW_APPEND_LOGS:
+            with open(full, "rb") as fh:
+                data = fh.read()
+            out[rel] = (_APPEND, len(data), hashlib.sha256(data).hexdigest(), full)
+        elif rel in CREW_SESSION_STATE or rel.startswith(CREW_SESSION_PREFIXES):
+            del out[rel]
+
+
+def _appended_only(old, new):
+    """True when `new` is the same log as `old` with bytes added at the end."""
+    if not (isinstance(old, tuple) and isinstance(new, tuple)) or new[1] < old[1]:
+        return False
+    try:
+        with open(new[3], "rb") as fh:
+            head = fh.read(old[1])
+    except OSError:
+        return False
+    return len(head) == old[1] and hashlib.sha256(head).hexdigest() == old[2]
+
+
+def _control_changed(old, new):
+    """False when a control entry is unchanged, or an append-only log only grew."""
+    if old == new:
+        return False
+    if isinstance(new, tuple) and old is None:
+        return False  # a guard's first row created the log during the run
+    return not _appended_only(old, new)
+
+
 # Files of this worktree's own git dir that git rewrites by itself.
-OWN_GITDIR_SKIP = ("HEAD", "index", "logs", "ORIG_HEAD", "FETCH_HEAD", "MERGE_HEAD",
+OWN_GITDIR_SKIP =("HEAD", "index", "logs", "ORIG_HEAD", "FETCH_HEAD", "MERGE_HEAD",
                    "COMMIT_EDITMSG", "AUTO_MERGE")
 
 
@@ -619,6 +683,7 @@ def control_fingerprint(root):
             top = os.path.join(root, name)
             if os.path.lexists(top):
                 add_tree(top, root)
+        _set_aside_crew_state(root, out)
         # A linked worktree's `.git` is only a pointer file: the config, the
         # hooks and `info/` live in the shared common dir, and a hook there runs
         # at the dispatcher's next `git commit`, outside the sandbox.
@@ -639,7 +704,8 @@ def _control_line(before, after):
     if before is None or after is None:
         return ("CODEX DEV TREE UNKNOWN: the worktree's crew/Claude control files could not "
                 "be fingerprinted"), EXIT_TREE
-    changed = sorted(p for p in set(before) | set(after) if before.get(p) != after.get(p))
+    changed = sorted(p for p in set(before) | set(after)
+                     if _control_changed(before.get(p), after.get(p)))
     if changed:
         return ("CODEX DEV CHANGED CONTROL FILES: "
                 + review_run._named(changed)), EXIT_TREE  # pylint: disable=protected-access

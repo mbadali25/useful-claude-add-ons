@@ -96,6 +96,22 @@ if kind == "crew-state":
     os.makedirs(os.path.join(arg, ".crew"), exist_ok=True)
     open(os.path.join(arg, ".crew", "STATUS.md"), "w").write("session state\\n")
     open(os.path.join(arg, ".crew", ".verify-gate.log"), "w").write("log\\n")
+if kind == "crew-logs":
+    # The dispatcher's own hooks and Stop gate, writing into the WORKTREE's .crew/ (round 9).
+    crew = os.path.join(root, ".crew")
+    for name in ("guard.log", ".autoclear.log"):
+        open(os.path.join(crew, name), "a").write("crew-hook Stop gitbash-unknown\\n")
+    for name in (".verify-gate.log", ".verify-gate.last-stop", "STATUS.md",
+                 ".verify-gate.log.tmpAB12CD", ".handoff-requested-s1", ".autoclear-sent"):
+        open(os.path.join(crew, name), "w").write("state\\n")
+    if arg == "config":
+        open(os.path.join(crew, "config.json"), "w").write("{}\\n")
+    if arg == "rewrite-log":
+        open(os.path.join(crew, "guard.log"), "w").write("forged\\n")
+    if arg == "remove-log":
+        os.remove(os.path.join(crew, "guard.log"))
+    if arg == "verified-marker":
+        open(os.path.join(crew, ".verify-verified-at"), "w").write("0" * 40 + "\\n")
 if kind == "main-commit":
     open(os.path.join(arg, "from-other-session.txt"), "w").write("x\\n")
     subprocess.run(["git", "-C", arg, "add", "-A"], check=True)
@@ -465,6 +481,92 @@ def test_crew_session_state_in_main_is_not_exit_8(env, capsys):
     _mode(env["bin"], "crew-state", str(env["main"]))
     code, out = _run(env["work"], capsys)
     assert code == 0 and out.splitlines()[0].startswith("CODEX DEV OK"), out
+
+
+def _seed_worktree_crew_state(env, ignored):
+    # Rows crew's guards wrote before launch, as in a real lane (round 9).
+    if ignored:
+        with open(env["main"] / ".git" / "info" / "exclude", "a", encoding="utf-8") as fh:
+            fh.write(".crew/\n")
+    for name in ("guard.log", ".verify-gate.log"):
+        (env["work"] / ".crew" / name).write_text("row before launch\n", encoding="utf-8")
+
+
+@pytest.mark.parametrize("ignored", [True, False])
+def test_crew_session_state_in_the_worktree_is_not_exit_8(env, capsys, ignored):
+    # The dispatcher's CLAUDE_PROJECT_DIR is the worktree: its guards append
+    # guard.log and its Stop gate rewrites .verify-gate.log mid-run.
+    _seed_worktree_crew_state(env, ignored)
+    _mode(env["bin"], "crew-logs")
+    code, out = _run(env["work"], capsys)
+    assert code == 0 and out.splitlines()[0].startswith("CODEX DEV OK"), out
+
+
+def test_the_round_9_probe_crew_state_in_the_worktree_is_not_exit_8(env, capsys):
+    _mode(env["bin"], "crew-state", str(env["work"]))
+    code, out = _run(env["work"], capsys)
+    assert code == 0 and out.splitlines()[0].startswith("CODEX DEV OK"), out
+
+
+@pytest.mark.parametrize("arg, named", [
+    ("config", ".crew/config.json"),
+    ("rewrite-log", ".crew/guard.log"),
+    ("remove-log", ".crew/guard.log"),
+    ("verified-marker", ".crew/.verify-verified-at"),
+])
+def test_crew_steering_files_and_log_rewrites_are_still_exit_8(env, capsys, arg, named):
+    _seed_worktree_crew_state(env, ignored=True)
+    _mode(env["bin"], "crew-logs", arg)
+    code, out = _run(env["work"], capsys)
+    first = out.splitlines()[0]
+    assert code == 8 and first.startswith("CODEX DEV CHANGED CONTROL FILES"), out
+    assert named in first and ".verify-gate.log" not in first and "STATUS.md" not in first
+    assert "CODEX DEV OK" not in out
+
+
+def test_a_symlink_in_place_of_the_guard_log_is_exit_8(env, capsys, tmp_path):
+    probe = tmp_path / "link-probe"
+    try:
+        os.symlink(str(tmp_path), str(probe))
+    except (OSError, NotImplementedError):
+        pytest.skip("this machine cannot create symlinks")
+    log = env["work"] / ".crew" / "guard.log"
+    log.write_text("row before launch\n", encoding="utf-8")
+    real = env["work"] / ".crew" / "real.log"
+    real.write_text("row before launch\n", encoding="utf-8")
+    # Not the fake: swap the log for a link between the two fingerprints.
+    original = ccd.control_fingerprint
+    calls = []
+
+    def swapping(root):
+        calls.append(root)
+        if len(calls) == 2:
+            log.unlink()
+            os.symlink(str(real), str(log))
+        return original(root)
+    ccd.control_fingerprint = swapping
+    try:
+        code, out = _run(env["work"], capsys)
+    finally:
+        ccd.control_fingerprint = original
+    assert code == 8 and ".crew/guard.log" in out.splitlines()[0], out
+
+
+def test_sabotage_without_the_set_aside_crew_state_is_exit_8(env, monkeypatch, capsys):
+    monkeypatch.setattr(ccd, "_set_aside_crew_state", lambda *_a: None)
+    _seed_worktree_crew_state(env, ignored=True)
+    _mode(env["bin"], "crew-logs")
+    code, out = _run(env["work"], capsys)
+    assert code == 8, out  # the valid run the set-aside lets through
+
+
+def test_sabotage_skipping_logs_whole_passes_a_rewritten_guard_log(env, monkeypatch, capsys):
+    monkeypatch.setattr(ccd, "_control_changed",
+                        lambda old, new: old != new and not isinstance(new, tuple))
+    _seed_worktree_crew_state(env, ignored=True)
+    _mode(env["bin"], "crew-logs", "rewrite-log")
+    code, out = _run(env["work"], capsys)
+    assert code == 0 and "CODEX DEV OK" in out  # the hole the append-only check closes
 
 
 def test_another_session_committing_in_main_is_not_exit_8(env, capsys):

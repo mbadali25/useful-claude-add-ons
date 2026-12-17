@@ -158,7 +158,12 @@ any Copilot `kimi-*` pin, and the reverse.
   git dir (apart from HEAD, index, logs) and the worktree's `.crew/`, `.claude/`, `.githooks/`, `.gitattributes`,
   `.mcp.json`, `CLAUDE.local.md`, `.envrc`, `.vscode/` and `.codex/` (Codex's own project config, whose
   `[mcp_servers.*]` the next codex launch starts), gitignored or not, are
-  fingerprinted before and after; a change is `CODEX DEV CHANGED CONTROL FILES` (8). Every other linked
+  fingerprinted before and after; a change is `CODEX DEV CHANGED CONTROL FILES` (8). crew's own session state
+  there is not: the dispatcher's hooks keep writing the worktree's `.crew/` while Codex runs. `.crew/guard.log`
+  and `.crew/.autoclear.log` may only grow (an edit or truncation of what was there at launch is 8); the Stop
+  gate's `.crew/.verify-gate.log` and `.verify-gate.last-stop`, their temp files, `.crew/STATUS.md` and
+  context-watch's `.handoff-requested` / `.autoclear-sent` markers are set aside. A symlink at any of those paths
+  still counts, and every other `.crew/` file (config, verify map, incident, verified marker) stays watched. Every other linked
   worktree's HEAD and `config.worktree` in the shared git dir are read too: a sibling HEAD that now names a
   protected branch it did not name at launch, a sibling detached from a branch, or a changed `config.worktree` is
   `CODEX DEV CHANGED A SIBLING WORKTREE` (8); a sibling switching to another feature branch is not.
