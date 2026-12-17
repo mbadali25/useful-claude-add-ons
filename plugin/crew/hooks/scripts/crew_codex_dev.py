@@ -309,12 +309,27 @@ GENERATED_PREFIXES = ("graphify-out/",)
 
 
 def _comparable(fingerprint):
-    """The main checkout's fingerprint without generated paths that a
-    background rebuild (graphify) rewrites on every commit or pull."""
+    """The main checkout's fingerprint without what other sessions legitimately
+    change: generated paths a background rebuild (graphify) rewrites, and every
+    IGNORED entry (status `!!`: crew's own `.crew/` session state, logs, caches),
+    so a hook or gate writing there during a long run is not a Codex write.
+    When HEAD moved, a commit or pull happened in the main checkout; the
+    tracked content then changed by that move, so only the HEAD key is kept
+    (a protected branch moving is still caught by the ref comparison)."""
     if fingerprint is None:
         return None
-    return {key: value for key, value in fingerprint.items()
-            if not key.startswith(GENERATED_PREFIXES)}
+    kept = {key: value for key, value in fingerprint.items()
+            if not key.startswith(GENERATED_PREFIXES) and not str(value).startswith("!! ")}
+    return kept
+
+
+def _main_changed(before_fp, after_fp):
+    if before_fp is None or after_fp is None:
+        return True
+    head = review_run.HEAD_KEY
+    if before_fp.get(head) != after_fp.get(head):
+        return False  # someone moved HEAD; protected refs are checked separately
+    return _comparable(after_fp) != _comparable(before_fp)
 
 
 def _tree_line(before, after_refs, main_after):
@@ -326,7 +341,8 @@ def _tree_line(before, after_refs, main_after):
     if moved:
         return ("CODEX DEV MOVED A REF OUTSIDE THE BRANCH: "
                 + review_run._named(moved)), EXIT_TREE  # pylint: disable=protected-access
-    if before["main"] is not None and (main_after is None or _comparable(main_after) != _comparable(before["main_fp"])):
+    if before["main"] is not None and (main_after is None or
+                                       _main_changed(before["main_fp"], main_after)):
         return ("CODEX DEV CHANGED THE MAIN CHECKOUT" if main_after is not None else
                 "CODEX DEV TREE UNKNOWN: the main checkout could not be fingerprinted"), EXIT_TREE
     return None

@@ -57,6 +57,14 @@ if kind == "sibling-lane":
 if kind == "graphify":
     os.makedirs(os.path.join(arg, "graphify-out"), exist_ok=True)
     open(os.path.join(arg, "graphify-out", "graph.json"), "w").write("{}\\n")
+if kind == "crew-state":
+    os.makedirs(os.path.join(arg, ".crew"), exist_ok=True)
+    open(os.path.join(arg, ".crew", "STATUS.md"), "w").write("session state\\n")
+    open(os.path.join(arg, ".crew", ".verify-gate.log"), "w").write("log\\n")
+if kind == "main-commit":
+    open(os.path.join(arg, "from-other-session.txt"), "w").write("x\\n")
+    subprocess.run(["git", "-C", arg, "add", "-A"], check=True)
+    subprocess.run(["git", "-C", arg, "commit", "-qm", "other session"], check=True)
 if kind == "commit":
     subprocess.run(["git", "-C", root, "add", "-A"], check=True)
     subprocess.run(["git", "-C", root, "commit", "-qm", "codex"], check=True)
@@ -207,6 +215,30 @@ def test_a_sibling_lane_moving_its_own_branch_is_not_exit_8(env, capsys):
 
 def test_a_background_graph_rebuild_in_main_is_not_exit_8(env, capsys):
     _mode(env["bin"], "graphify", str(env["main"]))
+    code, out = _run(env["work"], capsys)
+    assert code == 0 and out.splitlines()[0].startswith("CODEX DEV OK"), out
+
+
+def test_crew_session_state_in_main_is_not_exit_8(env, capsys):
+    # .crew/ is ignored; hooks and gates of other sessions write there all hour.
+    with open(env["main"] / ".git" / "info" / "exclude", "a", encoding="utf-8") as fh:
+        fh.write(".crew/\n")
+    _mode(env["bin"], "crew-state", str(env["main"]))
+    code, out = _run(env["work"], capsys)
+    assert code == 0 and out.splitlines()[0].startswith("CODEX DEV OK"), out
+
+
+def test_an_ignored_write_that_is_not_crew_state_is_still_not_a_codex_write_but_untracked_is(env, capsys):
+    # sabotage guard: dropping ignored entries must not hide an untracked write
+    _mode(env["bin"], "write-main", str(env["main"]))
+    code, out = _run(env["work"], capsys)
+    assert code == 8 and out.splitlines()[0] == "CODEX DEV CHANGED THE MAIN CHECKOUT"
+
+
+def test_another_session_committing_in_main_is_not_exit_8(env, capsys):
+    # A commit moves HEAD in the main checkout; the protected ref is on its own check.
+    git(env["main"], "checkout", "-q", "-b", "feature-other")
+    _mode(env["bin"], "main-commit", str(env["main"]))
     code, out = _run(env["work"], capsys)
     assert code == 0 and out.splitlines()[0].startswith("CODEX DEV OK"), out
 
