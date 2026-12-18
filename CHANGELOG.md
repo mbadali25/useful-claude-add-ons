@@ -173,6 +173,11 @@ read entries under any `## [` heading.
 - crew 1.3.237: re-bump only - interim number on the cloud-guard read-only branch (PR #844, pushed, never on main) before merging main (crew 1.3.233) changed plugin/crew after the number was set; the change is recorded under crew 1.3.238
 - crew 1.3.240: re-bump only - interim number on the config doctor and fix batch branch (PR #849, pushed, never on main); the BUDGETS.md line-count fix landed after the version was set (drift check); the change is recorded under crew 1.3.241
 
+### Fixed — crew 1.3.262: protected-policy baseline.json no longer stores unrowed protected values in plaintext (CLDDEV-175)
+
+- **Summary.** `crew` 1.3.262 stores a sha256 digest, not the value, for protected keys no reader row covers (`admin.*`, `accounts.*`, `applications.*`) in the machine `protected-policy/baseline.json`, so the baseline file no longer holds those values.
+- **Protected-policy baseline (CLDDEV-175 slice A).** Unrowed values are hashed at the source (`_unrowed_digest`) and each entry carries `unrowedForm: "sha256-v1"`; any change is still UNKNOWN and the baseline does not advance. An old plaintext entry is read and compared by digest without a false free, and an unknown or malformed form reads as could-not-tell. Existing files keep their plaintext until their next advance (no backfill). Docs: none - internal storage form of baseline.json, no README, CONFIG or guide page describes it; codemap updated.
+
 ### Fixed - obsidian-vault 0.5.5: a gardener run that stops on its own time limit exits 0 (CLDDEV-194)
 
 - **Summary.** The gardener no longer reports a failure when it simply ran out of its 10-minute budget after distilling sessions; it says it stopped on the limit and what is left.
