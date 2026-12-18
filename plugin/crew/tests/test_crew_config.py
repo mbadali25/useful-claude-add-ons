@@ -20,8 +20,10 @@ import errno
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -1205,6 +1207,52 @@ def test_a_written_global_file_does_not_leak_a_repo_key(tmp_path, monkeypatch):
 
 
 # --- the CLI ---------------------------------------------------------------
+
+
+def _run_guide(home, script, *args):
+    env = {"HOME": str(home), "USERPROFILE": str(home),
+           "PYTHONIOENCODING": "utf-8", "CLAUDE_PLUGIN_ROOT": str(home)}
+    if "SystemRoot" in os.environ:
+        env["SystemRoot"] = os.environ["SystemRoot"]
+    return subprocess.run(
+        [sys.executable, "-B", script, "--guide", *args], cwd=home, env=env,
+        capture_output=True, encoding="utf-8", errors="strict", timeout=30,
+        check=False)
+
+
+@pytest.mark.parametrize("args", [(), ("--guard", "unknown")])
+def test_cli_guide_prints_only_the_installed_path(tmp_path, args):
+    done = _run_guide(tmp_path, Path(crew_config.__file__).resolve(), *args)
+    assert done.returncode == 0, done.stderr
+    assert done.stderr == ""
+    path, = done.stdout.splitlines()
+    assert os.path.isabs(path)
+    assert path.replace("\\", "/").endswith("/docs/configuration/guide.md")
+    assert os.path.isfile(path)
+
+
+def test_cli_guide_reports_missing_file(tmp_path):
+    crew = Path(__file__).resolve().parents[1]
+    copy_root = tmp_path / "plugin" / "crew"
+    for folder in ("hooks/scripts", ".claude-plugin", "skills/crew-graph/scripts"):
+        shutil.copytree(crew / folder, copy_root / folder,
+                        ignore=shutil.ignore_patterns("__pycache__"))
+    done = _run_guide(tmp_path, copy_root / "hooks/scripts/crew_config.py")
+    missing = copy_root / "docs/configuration/guide.md"
+    assert done.returncode == 1
+    assert done.stdout == ""
+    assert done.stderr == (
+        f"crew_config.py --guide: could not find the configuration guide at {missing}\n")
+
+
+@pytest.mark.parametrize("surface", [
+    "commands/init.md", "commands/help.md", "commands/config.md",
+    "skills/crew-setup/SKILL.md",
+])
+def test_config_guide_pointer(surface):
+    path = Path(__file__).resolve().parents[1] / surface
+    with path.open(encoding="utf-8", errors="strict", newline=None) as handle:
+        assert "${CLAUDE_PLUGIN_ROOT}/docs/configuration/guide.md" in handle.read()
 
 
 def test_cli_set_is_a_dry_run_without_apply(tmp_path, monkeypatch, capsys):

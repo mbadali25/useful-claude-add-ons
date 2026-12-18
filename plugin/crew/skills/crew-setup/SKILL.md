@@ -172,6 +172,7 @@ one at `~/.claude/crew/config.json`. If that file exists it sets defaults for
 every crew repo on this machine, with the repo file you are about to write
 taking precedence over it — see "Global config, and how it layers with the
 repo file" in `README.md` §11.
+For step-by-step instructions and examples of both files, see `${CLAUDE_PLUGIN_ROOT}/docs/configuration/guide.md`.
 One global block is machine-only in the stronger sense: `unattendedCloud`
 (T-0044), the cloud identity `crew_unattended.py launch` hands an unattended
 run, is read from the machine file alone. Never write it into a repo's
