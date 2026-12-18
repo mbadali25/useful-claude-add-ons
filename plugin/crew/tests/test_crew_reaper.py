@@ -20,8 +20,12 @@ import crew_selflimit
 
 HOOKS = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "hooks", "scripts")
 NOWIN = 0x08000000 if os.name == "nt" else 0
-# Thresholds that make a fresh fixture eligible; a real config cannot say 0.
-EAGER = {"enabled": True, "dryRun": True, "spinCpuPct": 50.0, "spinMinAgeMin": 0.0,
+# A starved spinner still clears this; a blocked one (< BLOCKED_CPU_PCT) cannot.
+SPIN_TEST_PCT = 5.0
+assert SPIN_TEST_PCT > crew_reaper.BLOCKED_CPU_PCT
+# Thresholds that make a fresh fixture eligible on a loaded runner: low on purpose (a real
+# config uses spinCpuPct 50 and cannot say 0 minutes).
+EAGER = {"enabled": True, "dryRun": True, "spinCpuPct": SPIN_TEST_PCT, "spinMinAgeMin": 0.0,
          "blockedMinAgeHours": 0.0, "protectedRegex": None, "intervalMin": 10, "onSessionStart": False}
 SPIN = "while True:\n    pass\n"
 POSIX = os.name != "nt"
@@ -146,7 +150,7 @@ def _fleet():
 
 def judge(pid, apply=False, cfg=None):
     """The reaper's record for `pid`. A spinner is judged again (up to 4 passes) when a
-    pass saw it under the CPU limit, or not at all. On a loaded shared runner the spinner
+    pass saw it under the configured spin limit, or not at all. On a loaded shared runner the spinner
     can get less than one CPU-second in a sample window (ps reports whole seconds on
     POSIX): that is sampling noise, not a decision. Such a pass is left, never ended as
     "blocked" (see below), so the retry cannot hide a kill."""
@@ -161,7 +165,7 @@ def judge(pid, apply=False, cfg=None):
         records = crew_reaper.run(dict(config), apply=apply, sample_s=1.5, pids={pid},
                                   snap=posix_view() if POSIX and pid in ORPHANS else None)
         rec = next((r for r in records if r["pid"] == pid), None)
-        if not spinner or (rec is not None and (rec.get("cpuPct") or 0) >= 50):
+        if not spinner or (rec is not None and (rec.get("cpuPct") or 0) >= config["spinCpuPct"]):
             break
         if rec is not None and rec.get("applied"):
             break
@@ -194,7 +198,7 @@ def test_a_spinning_orphan_is_ended(fleet):
     pid = fleet.orphan(SPIN)
     rec = judge(pid, apply=True)
     assert rec["decision"] == "kill" and rec["applied"] is True, rec
-    assert rec["parent"] == "dead" and rec["cpuPct"] >= 50
+    assert rec["parent"] == "dead" and rec["cpuPct"] >= SPIN_TEST_PCT
     assert wait_gone(pid)
 
 
