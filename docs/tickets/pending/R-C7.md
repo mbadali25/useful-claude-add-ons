@@ -1,6 +1,6 @@
 # R-C7: Built HTML, DOCX and PDF from the same source
 
-Status: blocked: waits for R-C3.
+Status: R-C3 complete. R-C7 done in PR pending (CLDDEV-114).
 Phase: Phase 13 — Configuration guide shipped in the plugin (new in revision 3; starts right after Phase 0)
 Size: S
 Model tier: Sonnet 5.5

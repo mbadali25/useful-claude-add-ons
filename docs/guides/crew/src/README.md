@@ -53,8 +53,15 @@ than shipped as separate linked files:
 | `crew-working-with-codex.{html,docx,pdf}` | `working-with-codex.md` |
 | `crew-troubleshooting.{html,docx,pdf}` | `troubleshooting.md` + `auto-cycle.md` |
 | `crew-guide.{html,docx,pdf}` | `guide.md` |
+| `crew-configuration-guide.{html,docx,pdf}` | `plugin/crew/docs/configuration/guide.md` (outside `src/`, read in place, relative links rewritten to GitHub blob URLs on `main`) — PR pending |
 | `crew-configuration-reference.{html,docx,pdf}` | `configuration-reference.md`, itself written by `config_reference.py --write` |
 | `crew-autopilot.{html,docx,pdf}` | `autopilot.md` |
+
+A `GUIDES` source entry containing `/` is relative to the repository root.
+The builder reads it in place so the plugin and all three formats share one
+hand-written Configuration Guide, as specified in the [revamp plan](../../../plans/crew-revamp-2026-11-18.md#L598).
+For sources outside `src/`, it checks relative links and rewrites them to
+GitHub URLs so readers can follow them from downloaded documents.
 
 `build.py --check` rebuilds every guide's HTML in memory and exits 1 naming any
 committed HTML that differs (2 when it cannot run). DOCX and PDF are not

@@ -26,6 +26,8 @@ a temp copy whose guide changed by one character (naming `crew-guide.html`),
 and pins every guide's built files at their version-free `crew-<name>.*`
 names with no `crew-1.<n>-*` file left (C-0006), and 2 when `markdown`
 cannot be imported (never 0: a check that compared nothing is not current).
+The Configuration Guide checks cover source drift, unsafe paths, missing
+targets, tracked GitHub links, fragments, and literal code examples.
 
 Each rule has must-block and must-allow cases on temp copies of the guide.
 Run: python3 scripts/_test/crew-guide.py
@@ -39,6 +41,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
@@ -46,6 +49,8 @@ SRC = os.path.join(REPO, "docs", "guides", "crew", "src")
 GUIDE = os.path.join(SRC, "guide.md")
 COMMANDS = os.path.join(REPO, "plugin", "crew", "commands")
 BUILD = os.path.join(SRC, "build.py")
+CONFIG_GUIDE = "plugin/crew/docs/configuration/guide.md"
+BLOB_URL = "https://github.com/mbadali25/useful-claude-add-ons/blob/main/"
 
 EXTENSIONS = (".md", ".py", ".sh", ".ps1", ".json", ".jsonl", ".html", ".docx", ".pdf",
               ".yml", ".yaml", ".txt", ".log", ".toml")
@@ -170,14 +175,43 @@ _HIDE_MARKDOWN = (
 )
 
 
-# Loads build.py, swaps render_engine for a recorder, and checks which platforms
-# reach soffice. Word is first reported absent so win32 takes the skip branch
-# (SKIPPED_RC, not 0), then present with a fake build_report.to_word.
-_OS_GATE = (
+_LOAD_BUILD = (
     "import importlib.util, sys\n"
     "spec = importlib.util.spec_from_file_location('build_under_test', sys.argv[1])\n"
     "mod = importlib.util.module_from_spec(spec)\n"
     "spec.loader.exec_module(mod)\n"
+)
+
+_BAD_SOURCES = _LOAD_BUILD + """
+for entry in ('../guide.md', 'docs/../guide.md', str(mod.SRC / 'guide.md')):
+    try:
+        mod.source_path(entry)
+    except ValueError:
+        continue
+    raise AssertionError(entry)
+"""
+
+_LINKS = _LOAD_BUILD + f"""
+source = mod.source_path({CONFIG_GUIDE!r})
+text = source.read_bytes().decode('utf-8')
+result = mod.rewrite_links(mod.dedent_fences(text), source)
+assert '[r]({BLOB_URL}plugin/crew/docs/configuration/reference.md#git-commands)' in result
+assert '```text\\n[x](keys.json)\\n```' in result
+assert '`[x](keys.json)`' in result
+"""
+
+_FULL_GUIDE = _LOAD_BUILD + """
+mod._load_builders()
+pal = mod.house_style.Palette(mod.resolve_brand.resolve('neutral', theme='midnight'))
+_, html = mod.render_html(mod.GUIDES['guide'], pal)
+assert html == (mod.GUIDES_DIR / 'crew-guide.html').read_text(encoding='utf-8')
+"""
+
+
+# Swap render_engine for a recorder and check which platforms reach soffice.
+# Word is first reported absent so win32 takes the skip branch (SKIPPED_RC,
+# not 0), then present with a fake build_report.to_word.
+_OS_GATE = _LOAD_BUILD + (
     "g = mod.__dict__\n"
     "calls = []\n"
     "class Fake:\n"
@@ -221,7 +255,7 @@ def guide_names():
 
 
 def copy_guides(tmp):
-    """docs/guides/crew (sources and built HTML) plus doc-builder, at the
+    """Guides, plugin configuration docs and doc-builder, at the
     same relative paths, so the copy's build.py resolves its own tree."""
     shutil.copytree(os.path.join(REPO, "docs", "guides", "crew"),
                     os.path.join(tmp, "docs", "guides", "crew"),
@@ -229,7 +263,54 @@ def copy_guides(tmp):
     shutil.copytree(os.path.join(REPO, "skills", "doc-builder"),
                     os.path.join(tmp, "skills", "doc-builder"),
                     ignore=shutil.ignore_patterns("__pycache__", "_test"))
+    config = Path(CONFIG_GUIDE).parent
+    shutil.copytree(Path(REPO) / config, Path(tmp) / config)
+    shutil.copy2(Path(REPO) / "plugin/crew/CONFIG.md", Path(tmp) / "plugin/crew")
     return os.path.join(tmp, "docs", "guides", "crew", "src")
+
+
+def check_sources(report):
+    with tempfile.TemporaryDirectory() as tmp:
+        src = copy_guides(tmp)
+        guide = Path(tmp) / CONFIG_GUIDE
+        original = guide.read_bytes()
+        # House style title-cases headings, so a case-only edit can disappear.
+        changed = original.replace(b"# Configuring crew", b"# Configuring crew!", 1)
+        guide.write_bytes(changed)
+        code, out = run_build_check(src)
+        report(len(changed) == len(original) + 1 and code == 1
+               and "crew-configuration-guide.html" in out,
+               "one changed byte makes the Configuration Guide stale", out)
+
+        line = original.count(b"\n") + 2
+        for target, reason in (("nosuch.md", "does not exist"),
+                               ("../../../../../../outside.md", "outside repository")):
+            guide.write_bytes(original + f"\n[x]({target})\n".encode("utf-8"))
+            code, out = run_build_check(src)
+            report(code == 2 and "DID NOT RUN" in out and target in out
+                   and f"guide.md:{line}:" in out and reason in out,
+                   f"reject invalid link to {target}", out)
+
+        guide.write_bytes(original + b"\n[r](reference.md#git-commands)\n"
+                          b"```text\n[x](keys.json)\n```\n`[x](keys.json)`\n")
+        for probe, label in ((_BAD_SOURCES, "reject parent and absolute source paths"),
+                             (_LINKS, "keep fragments and leave code examples alone"),
+                             (_FULL_GUIDE, "the in-src full guide still matches its HTML")):
+            code, out = run_build_check(src, extra=probe)
+            report(code == 0, label, out)
+
+
+def check_config_links(report, files):
+    path = Path(SRC).parent / "crew-configuration-guide.html"
+    if not path.is_file():
+        report(False, f"missing {path.name}")
+        return
+    hrefs = re.findall(r'href="([^"]*)"', path.read_bytes().decode("utf-8"))
+    relative = [h for h in hrefs if not h.startswith(("http:", "https:", "mailto:", "#", "/"))]
+    report(not relative, "Configuration Guide has no relative links", repr(relative))
+    targets = {h.removeprefix(BLOB_URL).partition("#")[0] for h in hrefs if h.startswith(BLOB_URL)}
+    report("plugin/crew/CONFIG.md" in targets and targets <= files,
+           "Configuration Guide links to tracked files on main", repr(targets - files))
 
 
 def main():
@@ -289,6 +370,8 @@ def main():
 
     code, out = run_build_check(SRC)
     report(code == 0, "build.py --check exits 0 on the tree", f"exit {code}: {out}")
+    check_sources(report)
+    check_config_links(report, files)
     # C-0006: built guides carry no version in their names, so no release
     # ever renames them. Every guide's three files exist as crew-<name>.*,
     # and no crew-1.<n>-* file remains beside them.
