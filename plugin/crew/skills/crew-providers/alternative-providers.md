@@ -128,9 +128,100 @@ when asked. The owner's three ids:
 | `dev.roles.planner` | kimi | `k3` (valid and family-guarded; no command reads it yet) |
 
 `dev.provider: kimi` is recognised, validated, recorded and family-guarded, but
-crew launches no automated Kimi dev run - dispatch is the same prose
-`/crew:implement` uses for codex. A Kimi-authored diff bars both `kimi` QA and
+crew launches no automated Kimi dev run - dispatch is prose in `/crew:implement`. A Kimi-authored diff bars both `kimi` QA and
 any Copilot `kimi-*` pin, and the reverse.
+
+## Codex dev run (CLDDEV-198)
+
+`dev.provider: codex` (or `dev.roles.developer` pinned to codex) is the one dev provider crew launches itself:
+`/crew:implement` pipes the task and the dev checklist into
+`python3 hooks/scripts/crew_codex_dev.py --root <worktree>`. The model is `dev.codex.model` (for example
+`gpt-6.3-astra`) and the effort `dev.codex.reasoningEffort`, through `resolve_role`; an unpinned model is
+`model-missing`, never a CLI default.
+
+- **The call:** `codex exec --json --sandbox workspace-write --skip-git-repo-check -C <worktree>
+  -c sandbox_workspace_write.network_access=false` (plus `exclude_slash_tmp` and `exclude_tmpdir_env_var`, so
+  `/tmp` is not writable), `--model`, `-c model_reasoning_effort`, and the prompt. Never passed:
+  `--dangerously-bypass-approvals-and-sandbox`, `--yolo`, `--full-auto`, `danger-full-access`, `--add-dir`,
+  extra writable roots, the hook-trust bypass. `command_problem` checks the built command before every launch for the
+  spellings it knows: also any `-s`, `--sandbox=`, a second `--sandbox`, and a `sandbox_mode` or `approval_policy`
+  override. It is a best-effort check: it does not cover every spelling of a sandbox override.
+- **Where it may run:** only the top of a linked git worktree on a named branch that is not main, master, develop,
+  development or trunk. The main checkout, a subdirectory, a detached HEAD, a non-repo and a `.crew` that is not a plain
+  directory are `CODEX DEV REFUSED` (exit 4) and nothing is launched.
+- **Environment:** an allow-list (`ENV_ALLOW`), not the caller's whole environment. `OPENAI_API_KEY` passes when
+  set; no value is printed or logged.
+- **Collected:** stdout is Codex's JSON events; the final message is relayed with secrets redacted. Codex does
+  not commit: a linked worktree commits into the shared `.git`, outside the write sandbox, and the prompt forbids it.
+  A HEAD move on the branch is therefore exit 8 (`CODEX DEV WROTE THE SHARED .git`), never OK. The shared git
+  dir's `hooks/` and `info/`, every key of its config except sibling lanes' `branch.*` and `remote.*.fetch`
+  writes (an allow-list of what may change, so a code-running key git adds later fails closed), this worktree's own
+  git dir (apart from HEAD, index, logs) and the worktree's `.crew/`, `.claude/`, `.githooks/`, `.gitattributes`,
+  `.mcp.json`, `CLAUDE.local.md`, `.envrc`, `.vscode/` and `.codex/` (Codex's own project config, whose
+  `[mcp_servers.*]` the next codex launch starts), gitignored or not, are
+  fingerprinted before and after; a change is `CODEX DEV CHANGED CONTROL FILES` (8). crew's own session state
+  there is not: the dispatcher's hooks keep writing the worktree's `.crew/` while Codex runs. `.crew/guard.log`
+  and `.crew/.autoclear.log` may only grow (an edit or truncation of what was there at launch is 8); the Stop
+  gate's `.crew/.verify-gate.log` and `.verify-gate.last-stop` and their temp files are set aside. A symlink at
+  any of those paths still counts, and every other `.crew/` file (config, verify map, incident, verified marker,
+  `/crew:init`'s `.crew/STATUS.md`, which no crew script writes mid-run, context-watch's `.handoff-requested*` / `.autoclear-sent*` markers, which a hook reads to decide)
+  stays watched. The Stop gate's own records are not set aside either: the run takes the gate's lock,
+  `.crew/.verify-gate.lock` (a `deadline` past `--timeout`, a `token` and an `owner` line the gate can ask the
+  liveness of), before the first fingerprint and releases it after the last check, so a Stop that fires mid-run
+  backs off with exit 0 and "NOTHING WAS VERIFIED this turn" instead of rewriting its fingerprint and verified
+  marker. A lock another run holds is waited for briefly, then `gate-busy` (3, nothing launched); Codex removing or
+  editing the lock is exit 8. Every other linked
+  worktree's HEAD and `config.worktree` in the shared git dir are read too: a sibling HEAD that now names a
+  protected branch it did not name at launch, a sibling detached from a branch, or a changed `config.worktree` is
+  `CODEX DEV CHANGED A SIBLING WORKTREE` (8); a sibling switching to another feature branch is not.
+  Every gitignored file in the worktree (outside those control paths) is hashed before and after too, and each one
+  the run added, changed or removed is named on the OK body as `ignored-changed: <path>` (line 1 adds `; <k>
+  ignored file(s) added, changed or removed`): a `__pycache__/*.pyc`, `node_modules/.bin/` or `.venv/` file is code
+  a later gate runs outside the sandbox, and `git status` alone hides it. It is reported, not refused, because test
+  runs write caches all the time; the dispatcher inspects or deletes each `ignored-changed:` path before running
+  anything in the worktree.
+  The dispatcher reviews the `changed:` files (`git status`, `git diff`, plus new files), commits with crew's trailers and records the dispatch with
+  `crew_state.py --record-dispatch dev --role developer --provider codex --model <model>`, so QA's family guard
+  sees a `gpt` author and the reviewer is never the author.
+- **Contract (line 1, exit code):** `CODEX DEV OK` (0); `CODEX DEV UNAVAILABLE: <state>` (3: `not-routed`,
+  `not-installed`, `model-missing`, `model-unavailable`, `timed-out`, `failed`, `too-large`, `gate-busy`; the worktree may hold
+  partial edits); `CODEX DEV REFUSED` (4); `CODEX DEV MOVED A REF OUTSIDE THE BRANCH`, `CODEX DEV MOVED HEAD OFF THE BRANCH`, `CODEX DEV CHANGED CONTROL
+  FILES`, `CODEX DEV CHANGED A SIBLING WORKTREE`, `CODEX DEV CHANGED THE MAIN CHECKOUT: <paths>` or `CODEX DEV TREE UNKNOWN` (8); `crew-codex-dev:` (2: no task, unreadable config). Exit 3 is
+  could-not-tell: the dispatcher stops and reports it. It never falls back to Claude on its own; writing the code
+  on Claude is the owner's decision (re-pin `dev.roles.developer`).
+- **Timeout and reaping:** `--timeout` (default 1800 s). `review_run.launch` runs Codex in its own process
+  group, or a job object on Windows, and ends the whole tree on timeout; `stop_survivors` ends what a finished run
+  left behind; `crew_reaper.py` is the orphan sweep for anything that still escapes.
+- **Limits, not claims:** the write sandbox is Codex's. Its Windows behaviour is not tested here and this script
+  says nothing about it. A write outside the worktree is caught only where the script looks: the protected
+  branches, local and remote-tracking (`main`, `master`, `develop`, `development`, `trunk`, and `<remote>/` each),
+  and the content of the files tracked in the main checkout at launch, against that baseline: an edit another
+  session made before launch and left alone is not an alarm, an edit during the run is. Not compared: other lanes'
+  branches and tags, untracked and ignored files in the main checkout (the worktree's own ignored files are reported,
+  see above), and the generated `graphify-out/`, which siblings and background
+  rebuilds change during a long run. A main-checkout HEAD that moved with every tracked file unchanged is not an
+  alarm; with a tracked file changed it is `CODEX DEV TREE UNKNOWN` (8). A local protected branch that moves
+  is exit 8. A remote-tracking one (`origin/main`) that moves is checked against the remote itself: the
+  dispatcher runs `git ls-remote <remote> refs/heads/<p>` (Codex has no network, the dispatcher does). It is not
+  an alarm only when the new local value equals the live remote tip, which is what another session's `git fetch`
+  leaves; a commit forged locally, a rewind or a deletion is `CODEX DEV MOVED A REF OUTSIDE THE BRANCH` (8), and
+  a remote that cannot be asked (offline, no credentials, unknown remote) is `CODEX DEV TREE UNKNOWN` (8), never a
+  pass. A fetch followed by a new push to the remote before the check is also exit 8: fail closed. The control
+  files are compared before `ls-remote` runs, so it never runs on a git config Codex rewrote. A live write run against the real CLI is unprobed; the tests use a
+  fake `codex`.
+- **The sandbox is the control; the tripwire is best effort.** Codex's write sandbox is what keeps a run inside the
+  worktree. Everything exit 8 reports comes from a denylist of paths and refs checked after the run: it is meant to
+  fail safe, but it is not complete.
+
+### Known limits
+
+- The command-line flag check does not cover every spelling of a sandbox override.
+- The ignored-file hash has no size cap: a worktree with large gitignored files makes every run read them twice.
+- `git update-index --assume-unchanged` can hide an edit from the tracked-file compare.
+- Behaviour against a real codex CLI and the Windows sandbox is not exercised by the tests (all use a fake
+  `codex`); a supervised probe is still to run.
+- A context-watch marker written mid-run gives exit 8. That fails safe: the run stops and reports.
+- The control-file check is a denylist; a follow-up ticket covers an allowlist redesign.
 
 ## Crew's agents on Kimi (L-0777)
 

@@ -1834,45 +1834,42 @@ def settings(root):
     effective_personal`); `maxAutoReplans`, `sleep` and T-0011's `ship`
     are repo-only (`crew_state.REPO_ONLY_AUTOPILOT`). `scope.allowCliApproval`,
     which `crew_ticket.cli_approval_allowed` reads, is still the repo file's alone.
-    `mode` arms only when it is
-    exactly the string `plan`; `maxPhases` must be a positive int, else 12;
-    `deploy` is exactly one of DEPLOY_VALUES, else `none`; `approval` and
-    `questions` must be one of POLICIES, else `human`; `maxAutoReplans` (T-0074)
-    must be a non-negative int, else 0 (off), and reads at most
-    MAX_AUTO_REPLANS; `ship` is exactly one of SHIP_POLICIES, else `pr` (the
-    non-merging direction).
+    Only plan and backlog arm autopilot. Invalid maxPhases, deploy, policy,
+    maxAutoReplans and ship values read as 12, none, human, 0 and pr respectively.
+    Replans are capped at MAX_AUTO_REPLANS.
 
-    A `.crew/config.json` or machine-global file that is present but
-    unreadable, or an `autopilot` value in either that is not an object, is
-    could-not-tell: both policies read
-    UNKNOWN, `mode` reads `off`, `deploy` reads `none`, and a warning names
-    the cause. That is never the default `risk`, which `resolve_config` would
-    otherwise hand back for both. An absent file or an absent (or null) block
-    is known and reads the defaults. `deploy_allowed` reads `_settings_at`,
-    after its own per-layer checks, not this."""
+    If either present file fails to decode on any read, or its autopilot block
+    is malformed, both policies read UNKNOWN, mode off and deploy none with a
+    warning. Absent files and absent or null blocks use defaults. deploy_allowed
+    checks its own layers before calling _settings_at directly."""
     top = crew_ticket.toplevel(root) or os.path.abspath(root)
-    cause = _unreadable_autopilot(top)
-    if cause:  # L-0653 review r2: the sleep-log warnings survive an unreadable config
-        return crew_autopilot_sleep.with_log_warnings(top, {
-                "mode": "off", "armed": False, "maxPhases": crew_state.AUTOPILOT_DEFAULTS["maxPhases"],
-                "saw": None, "deploy": "none", "deploySaw": None, "approval": UNKNOWN,
-                "questions": UNKNOWN, "maxAutoReplans": 0, "reviewPolicy": UNKNOWN,  # T-0067
-                "day": {"approval": UNKNOWN, "questions": UNKNOWN},
-                "sleep": {"state": crew_sleep.UNKNOWN, "schedule": None, "applied": [],
-                          "overrides": {key: None for key in crew_sleep.OVERRIDES}},
-                "ship": "pr",
-                **{key: crew_state.AUTOPILOT_DEFAULTS[key] for key in BACKLOG_CAPS},
-                "warnings": [(f"{cause}, so autopilot.approval and autopilot.questions "
-                              "could not be told (both read as unknown, which never "
-                              "approves or takes an answer) and autopilot reads as off")],
-                "policyWarnings": []})
-    result = crew_autopilot_sleep.with_log_warnings(top, _settings_at(top))  # L-0653
-    inert, policy = crew_config.autopilot_inert_split(top, _failure, ("approval", "questions"))
-    result["warnings"] += inert  # T-0070
-    result["policyWarnings"] += policy  # T-0027: an object policy value names its inert keys
-    return result
+    try:
+        cause = _unreadable_autopilot(top)
+        if not cause:
+            result = crew_autopilot_sleep.with_log_warnings(top, _settings_at(top))  # L-0653
+            with crew_state.require_readable_config():
+                inert, policy = crew_config.autopilot_inert_split(top, _failure, ("approval", "questions"))
+            result["warnings"] += inert  # T-0070
+            result["policyWarnings"] += policy  # T-0027: an object policy value names its inert keys
+            return result
+    except (RecursionError, crew_state.ConfigDecodeError) as exc:
+        cause = f"autopilot config could not be read ({_failure(exc)})"
+    return crew_autopilot_sleep.with_log_warnings(top, {
+            "mode": "off", "armed": False, "maxPhases": crew_state.AUTOPILOT_DEFAULTS["maxPhases"],
+            "saw": None, "deploy": "none", "deploySaw": None, "approval": UNKNOWN,
+            "questions": UNKNOWN, "maxAutoReplans": 0, "reviewPolicy": UNKNOWN,  # T-0067
+            "day": {"approval": UNKNOWN, "questions": UNKNOWN},
+            "sleep": {"state": crew_sleep.UNKNOWN, "schedule": None, "applied": [],
+                      "overrides": {key: None for key in crew_sleep.OVERRIDES}},
+            "ship": "pr",
+            **{key: crew_state.AUTOPILOT_DEFAULTS[key] for key in BACKLOG_CAPS},
+            "warnings": [(f"{cause}, so autopilot.approval and autopilot.questions "
+                          "could not be told (both read as unknown, which never "
+                          "approves or takes an answer) and autopilot reads as off")],
+            "policyWarnings": []})
 
 
+@crew_state.require_readable_config()
 def _settings_at(top):
     """`settings` for a checkout root already resolved: no lookup of its own,
     so `deploy_allowed` reads the settings of the one root it judged."""
@@ -1981,6 +1978,9 @@ def _sleep_at(top, block):
         sleep = _sleep_block(top, block)
         return crew_sleep.resolve(sleep, crew_sleep.now(), POLICIES, crew_autopilot_sleep._manual_found(top),
                                   crew_ticket.cli_approval_allowed(top))
+    except RecursionError:
+        # cli_approval_allowed decodes the repo file again at a deeper stack.
+        raise
     except Exception as exc:  # pylint: disable=broad-except
         try:
             found = crew_sleep.read_overrides(sleep, POLICIES)[0]

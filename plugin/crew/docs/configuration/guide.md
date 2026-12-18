@@ -168,6 +168,22 @@ with `--set` as in section 3. `schema` is the exception: the repo writer refuses
   and one prod target. The names are placeholders. Tiers are report-only until R-01 lands, and a
   target the map does not list resolves to `unknown`.
 
+### Having Codex write the code
+
+Pin the developer to Codex and name its model, then `/crew:implement` runs it through `crew_codex_dev.py`
+(`workspace-write` sandbox in the ticket's worktree; see `skills/crew-providers/alternative-providers.md`,
+"Codex dev run"):
+
+```
+python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_config.py" --set dev.provider=codex
+python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_config.py" --set dev.codex.model=gpt-6.3-astra
+```
+
+A missing `codex` CLI or an unpinned or rejected model stops the run with `CODEX DEV UNAVAILABLE`; crew does not
+quietly write the code on Claude instead. No key is added: `dev.codex.model` and `dev.codex.reasoningEffort` are
+the existing keys. Codex's sandbox is what keeps the run in the worktree; crew's checks after the run are a
+best-effort tripwire with known limits, listed under "Codex dev run" in that skill file.
+
 More examples arrive with the keys they need (R-M1, R-A1, R-40).
 
 ## 6. Where each key family is explained
