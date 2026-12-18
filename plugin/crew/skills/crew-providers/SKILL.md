@@ -53,13 +53,11 @@ Crew fills every role with Claude except these:
 | QA review | `qa.roles.review` | codex | `gpt-6.2-sol` |
 | QA gating | `qa.roles.gate` | codex | `gpt-5.6-luna` |
 
-Use the role key to distinguish the two reviews. `qa.roles.phase1` uses
-`gpt-5.6-sol`, `qa.roles.review` uses `gpt-6.2-sol`, and `qa.roles.gate` uses
-`gpt-5.6-luna`.
+Two rows say "review", so read the key, not the label: `qa.roles.phase1` is
+`gpt-5.6-sol`, `qa.roles.review` is `gpt-6.2-sol`.
 
-**Every role not named above runs on claude.** An absent `roles` entry is not an
-error state — it is the claude default, and that is how most of the roster is
-filled.
+**Every role not named above runs on claude.** An absent `roles` entry is the
+claude default, not an error state; that is how most of the roster is filled.
 
 Copilot's **Kimi 2.7 (`kimi-k2.7-code`)** must also be selectable as a `dev`
 provider, pinned the same way any other `dev.roles.<role>` model is pinned:
@@ -106,16 +104,13 @@ Evaluation happens in this order, and the order is the whole interlock:
    CLI is `kimi` whatever it is pinned to, because its id `k3` reads as `k`.
 2. **The pin applies second**, to whatever families survive step 1.
 
-A pin that beat the guard would let a model review its own family's diff, which
-is the single thing this interlock exists to prevent. Never document it, or
-build it, the other way round.
+A pin that beat the guard would let a model review its own family's diff, the one
+thing this interlock exists to prevent. Never document or build it the other way.
 
-`gpt-5.6-sol`, `gpt-6.2-sol` and `gpt-5.6-luna` are the same `gpt`
-family as `gpt-6-astra`, so when `developer` or `security` are pinned to
-`gpt-6-astra` and codex writes the
-diff, the guard bars **all** `gpt` models from reviewing it — including all QA
-pins above. QA falls to `claude` or to Copilot pinned to Kimi 2.7. **The Sol and
-Luna pins therefore apply to work codex did not write.**
+When codex writes a diff as `developer` or `security` on `gpt-6-astra`, the guard
+bars **all** `gpt` models from review, including every QA pin above. QA falls to
+`claude` or Copilot pinned to Kimi 2.7. **The Sol and Luna pins therefore apply
+to work codex did not write.**
 
 State this plainly whenever these pins are discussed: pinning the senior
 developer to codex means most dev work is codex-authored, so the Sol and Luna
@@ -281,8 +276,7 @@ while `kimi-k2.7-code` answers. Kimi 3's id (`kimi-k3`) happens to match its
 display name, which is exactly why the 2.7 mismatch has to be stated rather
 than assumed. Say "Kimi 2.7" to a person; write `kimi-k2.7-code` into config.
 Verified available as of the same probe: `gpt-6-astra`, `gpt-5.6-sol`,
-`gpt-5.6-luna`, `kimi-k2.7-code`, `kimi-k3`. The current Codex default is
-`gpt-6.2-sol`. Probe it before use.
+`gpt-5.6-luna`, `kimi-k2.7-code`, `kimi-k3`; the default `gpt-6.2-sol` was not probed.
 
 **There is no `copilot` command that lists models.** `--model list` is rejected
 like any other bad name and `copilot help` does not enumerate them, so a previous
