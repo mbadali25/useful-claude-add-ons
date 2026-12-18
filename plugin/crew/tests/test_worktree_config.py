@@ -600,6 +600,10 @@ ALLOWED = {
     # in its report; a message label like role_write_guard's, never opened. Its reads
     # go through crew_common.repo_config_dir.
     "crew_config_doctor.py": (1, "LABELS: the repo layer's display name in the report, never opened"),
+    # CLDDEV-190: load_config's decode-failure label, the layer name passed to
+    # record_config_error for the could-not-tell message; never opened. The read
+    # itself goes through crew_common.repo_config_file.
+    "crew_state.py": (1, "record_config_error label naming the repo layer, never opened"),
 }
 
 

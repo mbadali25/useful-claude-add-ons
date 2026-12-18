@@ -906,9 +906,10 @@ def read_global_config(path=None):
         return {}
     try:
         parsed = json.loads(text)
-    except (ValueError, RecursionError):
+    except (ValueError, RecursionError) as exc:
         # RecursionError: a deeply nested file. "Never raises" covers it, so
         # `explain_config` reaches `crew_tiers`, which names the file unreadable.
+        crew_state.record_config_error("machine-global config", exc)
         return {}
     return parsed if isinstance(parsed, dict) else {}
 
@@ -2644,6 +2645,8 @@ def autopilot_inert_split(top, failure=lambda exc: f"{type(exc).__name__}: {exc}
                     for e in inert_settings(top) if e["key"].startswith("autopilot.")
                     and not (e["key"] == "autopilot.deploy" and e["kind"] == "pending")]
     except Exception as exc:  # pylint: disable=broad-except
+        if isinstance(exc, RecursionError):
+            crew_state.record_config_error("config during inert settings check", exc)
         return [f"inert: could not tell which settings are inert ({failure(exc)})"], []
     return [text for _e, text in rendered], [
         text for e, text in rendered

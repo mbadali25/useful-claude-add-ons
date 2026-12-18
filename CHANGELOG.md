@@ -18,10 +18,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 1.3.235: re-bump only - interim number on the CLDDEV-178 branch (PR #834, commit 71725810c, pushed, never on main) before merging main (crew 1.3.256) changed plugin/crew; the change is recorded under crew 1.3.257
-- crew 1.3.234: re-bump only - interim number on the CLDDEV-178 branch (PR #834, commit 3cbea03e8, pushed, never on main) before the Codex round 3 fix (an aliased pathlib class and a `target=` keyword moved a file before an import unseen) changed plugin/crew; the change is recorded under crew 1.3.235
-- crew 1.3.230: re-bump only - interim number on the CLDDEV-178 branch (PR #834, commit c3eb8b08d, pushed, never on main) before the Codex round 2 fix (a UTF-8 codec comment refused inert python) changed plugin/crew; the change is recorded under crew 1.3.234
-- crew 1.3.229: re-bump only - interim number on the CLDDEV-178 branch (PR #834, pushed, never on main) before the review fix changed plugin/crew; the change is recorded under crew 1.3.230
+- crew 1.3.258: re-bump only - interim number on the CLDDEV-190 branch (PR #863, commit 3039fc10d, pushed, never on main) before CI found the repo-config reader audit counting the new decode-failure label and the test allowlist changed plugin/crew; the change is recorded under crew 1.3.259
 - crew 1.3.244: re-bump only - first number on the CLDDEV-184 branch (PR #852, pushed, never on main); re-set to 1.3.249 so the version-setting commit is the last to touch plugin/crew after main moved (1.3.243 merged in), and 1.3.245 to 1.3.248 are held by other open PR heads or earlier numbers on this branch
 - crew 1.3.247: re-bump only - interim number on the CLDDEV-184 branch (PR #852, pushed, never on main) before PR #853 took 1.3.248 and the version was re-set to 1.3.249; the change is recorded under crew 1.3.249
 - crew 1.3.242: re-bump only - first number on the promote gate reader branch (PR #847, commit a04346520, pushed, never on main) before CI's pwsh cache-isolation scan (L-0557) needed XDG_CACHE_HOME set at the PowerShell oracle's spawn site and the fix changed plugin/crew; the change is recorded under crew 1.3.243
@@ -175,16 +172,30 @@ read entries under any `## [` heading.
 - crew 1.3.236: re-bump only - interim number on the cloud-guard read-only branch (PR #844, pushed, never on main) before the backtick fix changed plugin/crew after the number was set; the change is recorded under crew 1.3.238
 - crew 1.3.237: re-bump only - interim number on the cloud-guard read-only branch (PR #844, pushed, never on main) before merging main (crew 1.3.233) changed plugin/crew after the number was set; the change is recorded under crew 1.3.238
 - crew 1.3.240: re-bump only - interim number on the config doctor and fix batch branch (PR #849, pushed, never on main); the BUDGETS.md line-count fix landed after the version was set (drift check); the change is recorded under crew 1.3.241
+- crew 1.3.250: re-bump only - interim number on the CLDDEV-187 retitle branch (PR #858, pushed, never on main) before merging main (crew 1.3.252) moved the base; the change is recorded under crew 1.3.261
+- crew 1.3.254: re-bump only - interim number on the CLDDEV-187 retitle branch (PR #858, pushed, never on main) before merging main moved the base; the change is recorded under crew 1.3.261
 
-### Fixed — crew 1.3.257: python that starts no process is not refused for mentioning Terraform (CLDDEV-178)
+### Fixed — crew 1.3.261: tracker retitle keeps the three title copies in step and refuses in preflight (CLDDEV-187)
 
-- **Summary.** `crew` 1.3.257 stops refusing python as a Terraform apply when crew can show it starts no process, even if it names Terraform or builds strings: `re.compile`, a word like `system` in a comment, `type(e).__name__` or `import re` after a file read no longer count.
-- **What.** `crew_pyinert.py` reads the parsed code and answers yes only when every import, name and attribute is one it lists, and no import follows a file write. `crew_guards.py` asks it only about code python gets byte for byte (a quoted word, heredoc or here-string). Anything else is judged as before, `subprocess`, `importlib`, `exec` and repo modules included.
-- **Tests.** `test_cloud_guard_clddev178.py` holds the allowed shapes and the refused controls.
-- **Review and gaps.** Any import other than `sys` is vouched for only under `python -I`. Three older gaps now refuse: a source codec comment crew cannot read through, an import after a `Path` move or rename, and backslash escapes in an unquoted heredoc that cannot be expanded.
-- **Review round 2.** A source codec comment naming UTF-8 (any spelling python accepts, `utf-8-sig` included, which python reads as UTF-8) no longer refuses inert code. ASCII, Latin-1 and cp1252 are vouched for only when the code is all ASCII, since they read other bytes differently from the hook; any other or unknown codec name is refused. Names are resolved as `codecs.lookup` does, through `encodings.aliases`, without importing anything.
-- **Review round 3 (owner-granted extra round).** A `pathlib` move or write before an import is seen under any name: `from pathlib import Path as P`, `import pathlib as pl`, a name assigned from one, or `type(p)`, called off the class or an instance (`replace`, `rename`, `copy`, `copy_into`, `move`, `move_into`, `symlink_to`, `hardlink_to`, `link_to`, `write_text`, `write_bytes`), and with the destination given as `target=`, `target_dir=`, `self=` or `**` as well as by position. The proof also refuses a `pathlib` class or `type` that is passed on or rebound rather than called. The owner granted the extra round on 2026-12-10: "Fix both and grant one extra round (Recommended)".
-- **Version.** 1.3.257, above main (1.3.256, merged into this branch 2026-12-17) and every open PR head (the highest is #856 at 1.3.255). 1.3.229, 1.3.230, 1.3.234 and 1.3.235 were earlier numbers on this branch.
+- **Summary.** `crew` 1.3.261 makes `crew_tracker.py retitle` refuse, before it writes anything, a note heading with hand-added text, a malformed INDEX row, duplicate INDEX rows and a card that only starts with the new title, so the card, the note and the INDEX row never disagree.
+- **Retitle (CLDDEV-187, no epic).** The four review nits from CLDDEV-174: a refusal now gives its true reason, every refusal sits in `_retitle_preflight`, and the INDEX cell it rewrites is always the right one; a card that already holds exactly the new title is left as it is even when an old title is a word-break prefix of it. Each has a failing test first in `plugin/crew/tests/test_crew_tracker_archive.py`.
+
+### Fixed — crew 1.3.262: protected-policy baseline.json no longer stores unrowed protected values in plaintext (CLDDEV-175)
+
+- **Summary.** `crew` 1.3.262 stores a sha256 digest, not the value, for protected keys no reader row covers (`admin.*`, `accounts.*`, `applications.*`) in the machine `protected-policy/baseline.json`, so the baseline file no longer holds those values.
+- **Protected-policy baseline (CLDDEV-175 slice A).** Unrowed values are hashed at the source (`_unrowed_digest`) and each entry carries `unrowedForm: "sha256-v1"`; any change is still UNKNOWN and the baseline does not advance. An old plaintext entry is read and compared by digest without a false free, and an unknown or malformed form reads as could-not-tell. Existing files keep their plaintext until their next advance (no backfill). Docs: none - internal storage form of baseline.json, no README, CONFIG or guide page describes it; codemap updated.
+
+### Fixed - obsidian-vault 0.5.5: a gardener run that stops on its own time limit exits 0 (CLDDEV-194)
+
+- **Summary.** The gardener no longer reports a failure when it simply ran out of its 10-minute budget after distilling sessions; it says it stopped on the limit and what is left.
+- A run that acked at least one item and stopped only because `RUN_SECONDS` ran out exits 0 and prints `stopped on the run limit after Ns; N item(s) left in the queue: <ids>`. The cut-off item and any not started stay queued and no failure is counted. A crash, a processor error exit, a timeout on the item that had the whole run, a run that distilled nothing, a set-aside item and a refused item still exit non-zero.
+- An item after the first starts only with `MIN_START_SECONDS` (120 s, the shortest of the measured 2 to 3.5 minute sessions) left in the run, so none is started that cannot fit.
+- Items with a recorded failure are tried after those with none, so one oversized session at the front cannot use every run: the rest of the queue drains, and it is retried and set aside after 3 failures. Docs: `plugin/obsidian-vault/README.md`, `commands/garden.md`, `skills/obsidian-scheduling/SKILL.md`.
+
+### Fixed — crew 1.3.259: an undecodable repo config reads as could-not-tell in autopilot, never as defaults (CLDDEV-190)
+
+- **Summary.** `crew` 1.3.259 stops autopilot from treating a repo `.crew/config.json` it cannot decode (for example one nested too deeply for the interpreter) as if it were absent, so approval and questions settings no longer fall back to risky defaults on Python 3.11.
+- **Autopilot settings (CLDDEV-190, epic CLDDEV-158).** A present repo config that fails to decode is now reported as could-not-tell and the settings refuse, instead of reading as defaults; the two deeply-nested override cases in `test_crew_autopilot_sleep.py` hold on 3.11, 3.12 and 3.13, with a deterministic test for the undecodable case. Docs: none - behaviour fix, no documented key or default changed.
 
 ### Added — crew 1.3.256: supported automated Codex dev run for /crew:implement (CLDDEV-198)
 

@@ -1023,3 +1023,117 @@ def test_retitle_touches_only_its_own_key_when_another_is_a_prefix_or_is_quoted(
     assert f"- [ ] [[{other}]] Other card\n" in board
     assert f"- [ ] [[T-0077]] Follow up {CARD} {OLD}\n" in board
     assert f"- [ ] [[{CARD}]] {NEW}\n" in board
+
+
+# --- retitle: review nits (CLDDEV-187) ---------------------------------------------
+
+def _rewrite(path, old, new):
+    path.write_bytes(path.read_bytes().replace(old.encode(), new.encode()))
+
+
+def _hold_title(root, vault, note, old, new):
+    """INDEX, board card and note all read `new` instead of `old`."""
+    for path in (root / ".work" / "INDEX.md", _board_path(vault), note):
+        _rewrite(path, old, new)
+
+
+def test_retitle_refuses_a_note_heading_with_text_a_person_added(tmp_path):
+    root, _, note = _retitle_repo(tmp_path)
+    _rewrite(note, f"# {CARD} {OLD}", f"# {CARD} {OLD} (blocked on Bob)")
+    before = _snapshot(tmp_path)
+
+    done = _retitle(root, NEW)
+
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "nothing was written" in done.stdout
+    assert _snapshot(tmp_path) == before
+
+
+def test_retitle_note_heading_that_matches_frontmatter_is_rewritten(tmp_path):
+    root, vault, note = _retitle_repo(tmp_path)
+    _rewrite(note, f'title: "{OLD}"', f'title: "{OLD} (blocked)"')
+    _rewrite(note, f"# {CARD} {OLD}", f"# {CARD} {OLD} (blocked)")
+
+    done = _retitle(root, NEW)
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert f"# {CARD} {NEW}\n" in _places(root, vault, note)[2]
+
+
+@pytest.mark.parametrize("tracker", ["files", "obsidian"])
+@pytest.mark.parametrize("row", [
+    "|| T-0042 | spec | low | repo | Old |\n",
+    "| T-0042 || spec | low | repo | Old |\n",
+    "T-0042 | spec | low | repo | Old ||\n",
+])
+def test_retitle_refuses_a_malformed_index_row(tmp_path, tracker, row):
+    if tracker == "files":
+        root = _files_repo(tmp_path, row)
+    else:
+        root, _, _ = _retitle_repo(tmp_path)
+        (root / ".work" / "INDEX.md").write_text(row, encoding="utf-8", newline="\n")
+        _edit_board(tmp_path / "vault", f"[[{CARD}]] {OLD}", f"[[{CARD}]] Old")
+        _rewrite(tmp_path / "vault" / "Boards" / "repo" / f"{CARD}.md", OLD, "Old")
+    before = _snapshot(tmp_path)
+
+    done = _retitle(root, NEW)
+
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "malformed" in done.stdout and "could not tell which cell" in done.stdout
+    assert _snapshot(tmp_path) == before
+
+
+def test_retitle_duplicate_index_rows_name_the_duplicates(tmp_path):
+    root, _, _ = _retitle_repo(tmp_path)
+    index = root / ".work" / "INDEX.md"
+    index.write_text(index.read_text(encoding="utf-8") * 2, encoding="utf-8", newline="\n")
+    before = _snapshot(tmp_path)
+
+    done = _retitle(root, NEW)
+
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert f"2 rows for {CARD}" in done.stdout and "no .work/INDEX.md row" not in done.stdout
+    assert _snapshot(tmp_path) == before
+
+
+def test_retitle_refuses_a_card_that_only_starts_with_the_new_title(tmp_path):
+    root, vault, note = _retitle_repo(tmp_path)
+    _hold_title(root, vault, note, OLD, "Alpha")
+    _edit_board(vault, f"[[{CARD}]] Alpha", f"[[{CARD}]] Beta gamma")
+    before = _snapshot(tmp_path)
+
+    done = _retitle(root, "Beta")
+
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "differs from its INDEX title" in done.stdout
+    assert _snapshot(tmp_path) == before
+
+
+def test_retitle_card_already_holding_exactly_the_new_title_is_unchanged(tmp_path):
+    root, vault, note = _retitle_repo(tmp_path)
+    _hold_title(root, vault, note, OLD, "Alpha")
+    _edit_board(vault, f"[[{CARD}]] Alpha", f"[[{CARD}]] Beta")
+
+    done = _retitle(root, "Beta")
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    index, board, text = _places(root, vault, note)
+    assert index == f"{CARD} | spec | low | repo | Beta\n"
+    assert f"[[{CARD}]] Beta\n" in board and f"# {CARD} Beta\n" in text
+    assert "card title already set" in done.stdout
+
+
+def test_retitle_exact_new_title_wins_over_an_old_title_that_is_its_prefix(tmp_path):
+    """INDEX and note hold `Beta`; a person added ` gamma` to the card; retitling to
+    `Beta gamma` must leave the card alone, not double the added word."""
+    root, vault, note = _retitle_repo(tmp_path)
+    _hold_title(root, vault, note, OLD, "Beta")
+    _edit_board(vault, f"[[{CARD}]] Beta", f"[[{CARD}]] Beta gamma")
+
+    done = _retitle(root, "Beta gamma")
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    index, board, text = _places(root, vault, note)
+    assert f"[[{CARD}]] Beta gamma\n" in board and "gamma gamma" not in board
+    assert index == f"{CARD} | spec | low | repo | Beta gamma\n"
+    assert f"# {CARD} Beta gamma\n" in text
