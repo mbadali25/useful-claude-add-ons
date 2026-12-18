@@ -175,6 +175,7 @@ read entries under any `## [` heading.
 - crew 1.3.251: re-bump only - interim number on the CLDDEV-183 branch (PR #856, pushed, never on main); main moved to crew 1.3.252 before merge, then to 1.3.253 and 1.3.260 (see below), so the change is recorded under crew 1.3.263
 - crew 1.3.253: re-bump only - interim number on the CLDDEV-183 branch (PR #856, pushed, never on main); PR #858 already holds crew 1.3.254, so the change is recorded under crew 1.3.263
 - crew 1.3.255: re-bump only - interim number on the CLDDEV-183 branch (PR #856, pushed, never on main); main moved to crew 1.3.259 before merge, so the change is recorded under crew 1.3.263
+- crew 1.3.260: re-bump only - interim number on the CLDDEV-183 branch (PR #856, commit 523ac64, pushed, never on main); main moved to crew 1.3.262 before merge, so the change is recorded under crew 1.3.263
 - crew 1.3.250: re-bump only - interim number on the CLDDEV-187 retitle branch (PR #858, pushed, never on main) before merging main (crew 1.3.252) moved the base; the change is recorded under crew 1.3.261
 - crew 1.3.254: re-bump only - interim number on the CLDDEV-187 retitle branch (PR #858, pushed, never on main) before merging main moved the base; the change is recorded under crew 1.3.261
 
