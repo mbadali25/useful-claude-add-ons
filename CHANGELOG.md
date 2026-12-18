@@ -172,6 +172,11 @@ read entries under any `## [` heading.
 - crew 1.3.237: re-bump only - interim number on the cloud-guard read-only branch (PR #844, pushed, never on main) before merging main (crew 1.3.233) changed plugin/crew after the number was set; the change is recorded under crew 1.3.238
 - crew 1.3.240: re-bump only - interim number on the config doctor and fix batch branch (PR #849, pushed, never on main); the BUDGETS.md line-count fix landed after the version was set (drift check); the change is recorded under crew 1.3.241
 
+### Fixed — crew 1.3.258: an undecodable repo config reads as could-not-tell in autopilot, never as defaults (CLDDEV-190)
+
+- **Summary.** `crew` 1.3.258 stops autopilot from treating a repo `.crew/config.json` it cannot decode (for example one nested too deeply for the interpreter) as if it were absent, so approval and questions settings no longer fall back to risky defaults on Python 3.11.
+- **Autopilot settings (CLDDEV-190, epic CLDDEV-158).** A present repo config that fails to decode is now reported as could-not-tell and the settings refuse, instead of reading as defaults; the two deeply-nested override cases in `test_crew_autopilot_sleep.py` hold on 3.11, 3.12 and 3.13, with a deterministic test for the undecodable case. Docs: none - behaviour fix, no documented key or default changed.
+
 ### Added — crew 1.3.256: supported automated Codex dev run for /crew:implement (CLDDEV-198)
 
 - **Summary.** `crew` 1.3.256 gives `dev.provider=codex` a real launcher, `hooks/scripts/crew_codex_dev.py`, so `/crew:implement` runs a Codex developer in a sandboxed worktree instead of following prose.
