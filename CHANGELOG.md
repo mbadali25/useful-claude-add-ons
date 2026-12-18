@@ -173,6 +173,7 @@ read entries under any `## [` heading.
 - crew 1.3.237: re-bump only - interim number on the cloud-guard read-only branch (PR #844, pushed, never on main) before merging main (crew 1.3.233) changed plugin/crew after the number was set; the change is recorded under crew 1.3.238
 - crew 1.3.240: re-bump only - interim number on the config doctor and fix batch branch (PR #849, pushed, never on main); the BUDGETS.md line-count fix landed after the version was set (drift check); the change is recorded under crew 1.3.241
 - crew 1.3.250: re-bump only - interim number on the CLDDEV-187 retitle branch (PR #858, pushed, never on main) before merging main (crew 1.3.252) moved the base; the change is recorded under crew 1.3.261
+- crew 1.3.254: re-bump only - interim number on the CLDDEV-187 retitle branch (PR #858, pushed, never on main) before merging main moved the base; the change is recorded under crew 1.3.261
 
 ### Fixed — crew 1.3.261: tracker retitle keeps the three title copies in step and refuses in preflight (CLDDEV-187)
 
