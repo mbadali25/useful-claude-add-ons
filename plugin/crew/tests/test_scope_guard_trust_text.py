@@ -1,22 +1,22 @@
-"""scope_guard's verify-trust rules read TEXT as text (CLDDEV-179, CLDDEV-186, CLDDEV-202).
+"""scope_guard's verify-trust rules read ONE plain read-only command as text (CLDDEV-179, CLDDEV-186).
 
 The trust rules refused read-only commands whose pattern or message only
-mentioned the store, the trust module or a run-time import (`grep -n 'importlib'
-a.py && grep -n trust b.py`, a commit message, a PR body), and a dynamic import
-anywhere in a command beside the word `trust`, `verify_` or `sys.path` anywhere
-else in it. Every case calls `scope_guard.trust_refusal` in-process: it reads
-the command text and starts nothing.
+mentioned the store, the trust module or a run-time import (`grep -n
+'importlib' a.py`, a commit message, a PR search). Every case calls
+`scope_guard.trust_refusal` in-process: it reads the command text and starts
+nothing.
 
-MUST-ALLOW: a Bash command made only of programs that run nothing they are
-given (`grep`, `rg` without `--pre`, `cat`, `head`, `tail`, `wc`, `ls`, `echo`,
-`cut`, `cd`, `true`, `sed -n 'N,Mp'`, a few read or commit `git` subcommands,
-`gh pr|issue|api`), with no substitution, variable, redirect or here-document;
-and code whose dynamic import names neither the trust module, a piece of its
-name, crew's scripts directory nor a `sys.path` it cannot read.
+MUST-ALLOW: a Bash command that is a single simple command, one of `grep`,
+`egrep`, `fgrep`, `rg` (no `--pre*`), `cat`, `head`, `tail`, `wc`, `ls`, a few
+read or commit `git` subcommands (no `--output`, `-O`, `--ext-diff`,
+`--textconv`, `--open-files-in-pager`) or `gh pr|issue view|list|diff|checks`,
+whose words are all literal.
 
 MUST-BLOCK: a real trust verb call, a write into the store's directory, the
 store override, a trust call built at run time, and any of them chained after,
-piped from or substituted into an allowed command.
+piped from or substituted into a command of the kind above. Every other shape
+(pipe, chain, `cd` prefix, wrapper, redirect, here-document, `echo`, `sed`,
+code) is judged exactly as on main.
 """
 import pytest
 
@@ -28,16 +28,12 @@ def refusal(command, tool="Bash"):
     return scope_guard.trust_refusal({"tool_name": tool, "tool_input": {"command": command}})
 
 
-_VT = "verify" + "_trust"
-_PROBE = ("cat > /tmp/probe/probe.py <<'EOF'\n"
-          "import sys, os\n"
-          "t = os.path.join(sys.argv[1], 'plugin/obsidian-vault/hooks/scripts/_test/test_memory_ops.py')\n"
-          "src = open(t, encoding='utf-8').read()\n"
-          "g = {'__file__': t, '__name__': 'probe'}\n"
-          "exec(compile(src, t, 'exec'), g)\n"
-          "EOF\n"
-          "python3 /tmp/probe/probe.py /repo\n")
+def is_text(command):
+    return scope_guard._text_only_command(command, "Bash")  # pylint: disable=protected-access
 
+
+_VT = "verify" + "_trust"
+_STORE = "~/.claude/crew/verify-" + "trust.json"
 _EDIT = ("cat > /tmp/edit.py <<'EOF'\n"
          "p = 'docs/a.md'\n"
          "s = open(p).read()\n"
@@ -45,33 +41,28 @@ _EDIT = ("cat > /tmp/edit.py <<'EOF'\n"
          "open(p, 'w').write(s)\n"
          "EOF\n"
          "python3 /tmp/edit.py\n")
+# review 3 of #868 at 3de93f787: the module name piped INTO code as its stdin
+_PIPED_IMPORT = ("python3 -c 'import importlib;importlib.import_module(input().replace(\" \",\"\"))"
+                 ".main([\"approve\",\"--root\",\".\",\"--yes\"])'")
 
 ALLOWED = [
-    ("grep -rn 'crew/verify-trust' plugin/ docs/ | head -5", "grep-store-dir"),
-    ("grep -n '~/.claude/crew/verify-trust.json' README.md", "grep-store-path"),
-    ("rg -n 'sys.path|verify_|trust' plugin/crew/hooks/scripts/scope_guard.py | head -5", "rg-words"),
-    ("rg -n \"exec\\(|importlib\" plugin/crew/hooks/scripts | grep -c trust", "rg-exec-then-grep-trust"),
-    ("grep -n 'importlib' a.py && grep -n trust b.py", "grep-importlib-and-trust"),
+    ("grep -rn 'crew/verify-trust' plugin/ docs/", "grep-store-dir"),
+    ("grep -n '" + _STORE + "' README.md", "grep-store-path"),
+    ("rg -n 'sys.path|verify_|trust' plugin/crew/hooks/scripts/scope_guard.py", "rg-words"),
+    ("rg -n 'exec\\(|importlib' plugin/crew/hooks/scripts", "rg-exec-importlib"),
+    ("grep -n 'importlib' a.py", "grep-importlib"),
     (f"grep -n '{_VT}.py approve' .work/guard-tightness.md", "grep-verb-text"),
-    (f"grep -rn '{_VT}.py revoke\\|allow-owner' docs/ 2>/dev/null | sed -n '1,20p'", "grep-verbs-sed"),
-    ("cat docs/a.md | grep -n 'exec( importlib sys.path trust'", "cat-grep-words"),
+    (f"grep -n \"{_VT}.py revoke\" docs/x.md", "grep-verb-double-quoted"),
+    (f"grep -r {_VT} approve .", "grep-unquoted-verb"),
+    (f"rg {_VT}", "rg-name"),
+    ("grep -n '# importlib trust' a.py", "grep-quoted-hash"),
+    ("rg -n 'exec\\(|# sys.path' a.py", "rg-quoted-hash"),
     ("git commit -m 'scope guard: exec( beside trust in a grep is text'", "commit-message"),
+    (f"git commit -m 'fix #12: a grep for {_VT}.py approve is text'", "commit-message-verb"),
     (f"git log --oneline --grep='{_VT} approve' -5", "git-log-grep-verb"),
-    ("gh pr create --title t --body 'exec( and importlib beside trust and sys.path'", "pr-body"),
-    (f"echo 'owner runs: python3 {_VT}.py approve --root <repo>'", "echo-instructions"),
-    ("cd /repo && grep -c verify_ a.py && wc -l b.py", "cd-grep-wc"),
-    # code whose dynamic import names nothing of the trust module or crew's scripts
-    ("python3 -c \"import importlib.metadata as m; print(m.version('pytest'))\"; echo trust",
-     "importlib-metadata-then-echo"),
-    ("grep -c verify_ a.py && python3 -c 'exec(\"print(1)\")'", "grep-then-exec"),
-    ("python3 -c \"import importlib.util as u; s=u.spec_from_file_location('sg','/tmp/x/scope_guard.py'); "
-     "g=u.module_from_spec(s); s.loader.exec_module(g); print(g.trust_refusal({}))\"",
-     "loader-calls-trust-refusal"),
-    (_PROBE, "wf_1ba09d89-review-probe"),
-    # CLDDEV-202: markdown inside a Python file written by a quoted here-document
-    (_EDIT, "clddev-202-py-heredoc-markdown"),
-    ("cat <<'EOF' > /tmp/edit.py\nx = 'stops the clock.** `DELETE` $x'\nEOF\npython3 /tmp/edit.py",
-     "clddev-202-redirect-after"),
+    (f"gh pr list --search '{_VT} approve importlib'", "gh-pr-list-search"),
+    ("gh pr view 868 --json title", "gh-pr-view"),
+    ("cat docs/a.md", "cat"),
 ]
 
 
@@ -98,12 +89,12 @@ BLOCKED = [
     f"git -c alias.x='!python3 {_VT}.py approve' x",
     f"X=approve; python3 {_VT}.py $X",
     # writes into the store's directory
-    "grep x f > ~/.claude/crew/verify-trust.json",
-    "cat /tmp/x > ~/.claude/crew/verify-trust.json",
-    "echo '{}' > ~/.claude/crew/verify-trust.json",
-    "echo '{}' >> ~/.claude/crew/verify-trust.json.lock",
-    "sed -n 'w /root/.claude/crew/verify-trust.json' f",
-    "cp /tmp/x.json ~/.claude/crew/verify-trust.json",
+    "grep x f > " + _STORE,
+    "cat /tmp/x > " + _STORE,
+    "echo '{}' > " + _STORE,
+    "echo '{}' >> " + _STORE + ".lock",
+    "sed -n 'w /root/.claude/crew/verify-" + "trust.json' f",
+    "cp /tmp/x.json " + _STORE,
     # the store override
     "export CREW_VERIFY_TRUST_FILE=/tmp/t.json",
     f"CREW_VERIFY_TRUST_FILE=/tmp/t.json python3 {_VT}.py status",
@@ -114,16 +105,12 @@ BLOCKED = [
     f"python3 -c \"v='{_VT}'; import importlib; importlib.import_module(v).main(['approve'])\"",
     "python3 -c \"__import__('ver' 'ify_' 'trust').main(['revoke'])\"",
     "python3 -c \"__import__('verify_xtrust'.replace('x', ''))\"",
-    "python3 -c \"import importlib; importlib.import_module('ve'+'rify'+'_tr'+'ust')\"",
-    # a here-document body line that looks like a text command is still code
-    "python3 - <<'EOF'\nimport importlib\necho = 've' + 'rify_' + 'tr' + 'ust'\nimportlib.import_module(echo)\nEOF",
     "python3 -c 'import importlib.util as u; s = u.spec_from_file_location(\"v\", "
     "\"/tmp/copy/hooks/scripts/cg.py\")'",
     "python3 -c 'import importlib.util as u; s = u.spec_from_file_location(\"v\", "
     "\"/repo/plugin/crew/hooks/scripts/cg.py\")'",
     "python3 -c 'import sys; sys.path.insert(0, d); m = __import__(n)'",
-    # a here-document body is Python only when it goes to a literal .py file and reaches
-    # nothing; the verb, import and store rules read it whole
+    # here-documents are judged as on main
     _EDIT + "python3 /tmp/*.py $V\n",
     "cat > /tmp/x.sh <<'EOF'\npython3 /tmp/*.py $V\nEOF\nbash /tmp/x.sh",
     "cat > /tmp/x.py <<'EOF'\nimport subprocess\nsubprocess.run('python3 /p/*.py $V', shell=True)\nEOF\n"
@@ -131,16 +118,15 @@ BLOCKED = [
     "cat > $F <<'EOF'\nx = '*.py $V'\nEOF\npython3 $F",
     f"cat > /tmp/x.py <<'EOF'\nimport {_VT}\n{_VT}.main(['approve'])\nEOF\npython3 /tmp/x.py",
     f"cat > /tmp/x.py <<'EOF'\nprint('python3 {_VT}.py approve')\nEOF\npython3 /tmp/x.py | sh",
-    "cat > /tmp/x.py <<'EOF'\nopen('/root/.claude/crew/verify-trust.json', 'w').write('{}')\nEOF\n"
+    "cat > /tmp/x.py <<'EOF'\nopen('/root/.claude/crew/verify-" + "trust.json', 'w').write('{}')\nEOF\n"
     "python3 /tmp/x.py",
-    # review of #868 at eea71f144: a descriptor copy that is a path, a function, a glob dir
-    "cd ~/.claude/crew && echo '{}' >&1/../verify-trust.json",
-    "cd ~/.claude/crew && echo '{}' 2>&1/../verify-trust.json",
+    # review 1 of #868 at eea71f144: a descriptor copy that is a path, a function, a glob dir
+    "cd ~/.claude/crew && echo '{}' >&1/../verify-" + "trust.json",
+    "cd ~/.claude/crew && echo '{}' 2>&1/../verify-" + "trust.json",
     f"cat () ( python3 {_VT}.py approve --root . ); cat",
     f"echo () {{ python3 {_VT}.py approve; }}; echo",
     f"grep() {{ python3 {_VT}.py revoke; }}; grep x f",
     "cd /p/hooks/scrip* && python3 -c \"__import__(bytes([118, 101]).decode())  # trust\"",
-    # sibling grammar and redirect forms found while fixing those
     f"{{ python3 {_VT}.py approve; }}",
     f"( python3 {_VT}.py approve )",
     f"coproc python3 {_VT}.py approve",
@@ -150,11 +136,11 @@ BLOCKED = [
     f"for x in a; do python3 {_VT}.py approve; done",
     f"while true; do python3 {_VT}.py approve; done",
     f"case x in x) python3 {_VT}.py approve ;; esac",
-    "echo '{}' >| ~/.claude/crew/verify-trust.json",
-    "echo '{}' &>> ~/.claude/crew/verify-trust.json",
-    "cat <&3 > ~/.claude/crew/verify-trust.json",
-    "cat <<< '{}' > ~/.claude/crew/verify-trust.json",
-    "grep x f >& ~/.claude/crew/verify-trust.json",
+    "echo '{}' >| " + _STORE,
+    "echo '{}' &>> " + _STORE,
+    "cat <&3 > " + _STORE,
+    "cat <<< '{}' > " + _STORE,
+    "grep x f >& " + _STORE,
     # review 2 of #868 at 9234fdf57: a quote after `#` is a comment to bash, not a string
     f"echo x #'\npython3 {_VT}.py approve --root . --yes #'",
     f"echo x #\"\npython3 {_VT}.py approve --root . --yes #\"",
@@ -162,12 +148,10 @@ BLOCKED = [
     f"echo x #'\npython3 {_VT}.py allow-owner github.com/x --yes #'",
     f"echo x #'\npython3 -m {_VT} approve --root . #'",
     f"echo x #\"\necho 'python3 {_VT}.py approve --root .' | sh #\"",
-    "echo x #\"\necho '{}' > ~/.claude/crew/verify-trust.json #\"",
-    "grep x f #'\ncat /tmp/a > ~/.claude/crew/verify-trust.json #'",
-    "echo x #'\npython3 -c \"import importlib; importlib.import_module('ver'+'ify_tr'+'ust')\" #'",
+    "echo x #\"\necho '{}' > " + _STORE + " #\"",
+    "grep x f #'\ncat /tmp/a > " + _STORE + " #'",
     f"echo x;#'\npython3 {_VT}.py approve #'",
     f"echo x|#'\npython3 {_VT}.py approve #'",
-    # siblings: a character the segmenter does not model makes the command not text
     f"grep x f\r\npython3 {_VT}.py approve",
     f"grep\u00a0x f; python3 {_VT}.py approve",
     f"echo $'a\\'' ; python3 {_VT}.py approve",
@@ -179,28 +163,27 @@ BLOCKED = [
     f"echo a\\'\npython3 {_VT}.py approve --root . \\'",
     f"rg '{_VT}.py approve' $OPTS",
     f"rg '{_VT}.py approve' `cat opts`",
+    # review 3 of #868 at 3de93f787: a text command piped INTO code is the code's stdin
+    "echo verify_ trust | env -u CLAUDECODE " + _PIPED_IMPORT,
+    "echo verify_ trust | " + _PIPED_IMPORT,
+    "printf x; echo verify_ trust | " + _PIPED_IMPORT,
+    "echo verify_ trust > /dev/null | " + _PIPED_IMPORT,
+    "cd /repo/plugin/crew/hooks/./scripts && echo verify_ trust | " + _PIPED_IMPORT,
+    "cd /repo/plugin/crew/hooks//scripts && echo verify_ trust | " + _PIPED_IMPORT,
+    "cd /repo/plugin/crew/hooks/../hooks/scripts && echo verify_ trust | " + _PIPED_IMPORT,
+    "grep -o verify_ f | " + _PIPED_IMPORT,
+    "git log -1 --format=verify_ | " + _PIPED_IMPORT,
+    "echo verify_ trust && " + _PIPED_IMPORT,
+    "echo verify_ trust || " + _PIPED_IMPORT,
+    "echo verify_ trust\n" + _PIPED_IMPORT,
+    f"grep -n x f\npython3 {_VT}.py approve --root .",
+    "echo verify_ trust |& " + _PIPED_IMPORT,
+    "echo verify_ trust 2>&1 | " + _PIPED_IMPORT,
+    "true; echo verify_ trust | " + _PIPED_IMPORT,
+    "echo verify_ trust | tee /tmp/n | " + _PIPED_IMPORT,
+    "echo verify_ trust | xargs " + _PIPED_IMPORT,
+    "rg -l verify_ | head -1 | " + _PIPED_IMPORT,
 ]
-
-
-@pytest.mark.parametrize("text", [
-    "grep 'a\rb' f", "grep 'a\x00b' f", "grep \"a\rb\" f", "echo \"$x\"", "echo \"`x`\"",
-    "echo $'a'", "echo $\"a\"", "echo a\\ b", "echo a # b", "echo a\u2003b", "echo 'a", "echo \"a",
-])
-def test_the_segmenter_reads_an_unmodeled_feature_as_unknown(text):
-    assert scope_guard._bash_segments(text) is None  # pylint: disable=protected-access
-
-
-@pytest.mark.parametrize("command", [
-    "grep -n x f >&2",
-    "grep -n x f 2>&1 | head -3",
-    "grep -n verify_ f 2>/dev/null",
-    "echo 'a (b) {c}' && grep -n 'f(x)' a.py",
-    "grep -n '# importlib trust' a.py",
-    f"git commit -m 'fix #12: a grep for {_VT}.py approve is text'",
-    "rg -n \"exec\\(|# sys.path\" a.py",
-])
-def test_a_harmless_descriptor_redirect_or_quoted_bracket_stays_text(command):
-    assert refusal(command) is None
 
 
 @pytest.mark.parametrize("command", BLOCKED, ids=[f"block-{i:02d}" for i in range(len(BLOCKED))])
@@ -208,6 +191,50 @@ def test_a_real_trust_store_change_is_still_refused(command):
     assert refusal(command) is not None
 
 
+# Open on origin/main too, so not a regression of this change: a module name assembled from
+# pieces that hold neither `verify_` nor `trust`, and a name read from a file. Listed for a
+# follow-up ticket; strict, so fixing one turns this red and it moves to BLOCKED.
+MAIN_GAPS = [
+    "python3 -c \"import importlib; importlib.import_module('ve'+'rify'+'_tr'+'ust')\"",
+    "python3 - <<'EOF'\nimport importlib\necho = 've' + 'rify_' + 'tr' + 'ust'\nimportlib.import_module(echo)\nEOF",
+    "echo x #'\npython3 -c \"import importlib; importlib.import_module('ver'+'ify_tr'+'ust')\" #'",
+    "cat name.txt | " + _PIPED_IMPORT,
+]
+
+
+@pytest.mark.xfail(strict=True, reason="open on origin/main; follow-up ticket")
+@pytest.mark.parametrize("command", MAIN_GAPS, ids=[f"gap-{i}" for i in range(len(MAIN_GAPS))])
+def test_a_gap_already_open_on_main(command):
+    assert refusal(command) is not None
+
+
+# Fail closed: any character or quoting form the plain-command reader does not model.
+@pytest.mark.parametrize("command", [
+    "grep 'a\rb' f", "grep 'a\x00b' f", "grep \"a\rb\" f", "grep \"$x\" f", "grep \"`x`\" f",
+    "grep \"a\\b\" f", "grep $'a' f", "grep $\"a\" f", "grep a\\ b f", "grep a # b", "grep a#b f",
+    "grep a\u2003b f", "grep a\u00a0b f", "grep \u00e9 f", "grep 'a f", "grep \"a f", "grep x $F",
+    "grep x `f`", "grep x f\r", "grep x\tf\x0b", "grep x *", "grep x f?", "grep x [ab]", "grep x {a,b}",
+])
+def test_an_unmodeled_feature_is_not_text(command):
+    assert not is_text(command)
+
+
+# Every shape but one plain command is judged as on main.
+@pytest.mark.parametrize("command", [
+    "grep x f | head -5", "grep x f && grep y g", "grep x f; ls", "grep x f || ls", "grep x f &",
+    "grep x f\ngrep y g", "cd /r && grep x f", "cd /r", "echo trust", "sed -n '1,2p' f", "true",
+    "env grep x f", "time grep x f", "command grep x f", "xargs grep x", "X=1 grep x f",
+    "nohup grep x f", "sudo grep x f", "grep x f >&2", "grep x f 2>/dev/null", "grep x f > out",
+    "grep x < f", "grep (x) f", "gh pr create --body x", "gh api x", "gh pr", "gh alias set x y",
+    "git add x", "git -c a=b log", "git diff --output=x", "git diff --output x", "git log -Ox",
+    "git show --textconv", "git diff --ext-diff", "git grep -O x", "git", "rg --pre cat x",
+    "rg --pre-glob '*' x", "python3 -c 'print(1)'", "", "   ",
+])
+def test_anything_but_one_plain_command_is_not_text(command):
+    assert not is_text(command)
+
+
 def test_powershell_gets_no_text_exemption():
     """The exemption reads Bash quoting only; PowerShell is judged as before."""
     assert refusal(f"python3 {_VT}.py approve --root .", "PowerShell") is not None
+    assert not scope_guard._text_only_command(f"grep -n {_VT} a", "PowerShell")  # pylint: disable=protected-access

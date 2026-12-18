@@ -192,41 +192,20 @@ _ASSEMBLY_RE = re.compile(r"[\"']\s*\+\s*[\"']|\.join\(|\bchr\(|__import__|\bimp
                           re.IGNORECASE)
 _DYNAMIC_IMPORT_RE = re.compile(r"__import__|\bimportlib\b|\bexec\(|\beval\(|\bexecfile\(",
                                 re.IGNORECASE)
-# What points a run-time import at the plugin scripts directory or the trust module
-# (CLDDEV-179/186: read as a name, not as any word in the text):
-# - a `hooks/scripts` directory that is not another plugin's (`plugin/obsidian-vault/hooks/
-#   scripts` is not crew's; `/tmp/copy/hooks/scripts` may be a copy of it);
-# - the module's whole name anywhere (`verify_trust`, `verify-trust`);
-# - a quoted module-name-like literal that holds `trust` or `verify_`, or is a piece of the
-#   name two or more letters long (`'ver' 'ify_'`, `"tru"+"st"`,
-#   `__import__('verify_xtrust'.replace('x', ''))`). A `trust_refusal` identifier, a
-#   `test_trust.py` path in a sentence or a `grep trust` is no hint;
-# - `sys.path`, read below.
-# A glob or variable after `hooks/` may expand to `scripts` (`cd hooks/scrip*`).
-_SCRIPTS_DIR_RE = re.compile(r"hooks[\\/]+(?:scripts|[\w.-]*[*?\[{$][^\s\\/]*)", re.IGNORECASE)
-_OTHER_PLUGIN_SCRIPTS_RE = re.compile(r"plugins?[\\/]+(?!crew[\\/])[\w.-]+[\\/]+hooks[\\/]+scripts",
-                                      re.IGNORECASE)
-_TRUST_WHOLE_NAME_RE = re.compile(r"verify[_-]?trust", re.IGNORECASE)
-_NAME_LITERAL_RE = re.compile(r"\"([\w./\\:-]+)\"|'([\w./\\:-]+)'")
+# What points a run-time import at the plugin scripts directory or the trust module: the
+# directory, the module's name or a piece of it (`verify_` of any length, `trust` of any
+# length), or `sys.path`. A dynamic import beside any of them is refused. This is main's
+# own list and it applies whenever anything but the file loader imports at run time
+# (`__import__('verify_xtrust'.replace('x', ''))` is refused through `verify_`).
+_SCRIPTS_DIR_BROAD_RE = re.compile(r"hooks[\\/]+scripts|\bsys\.path\b|verify_|trust", re.IGNORECASE)
+# Only a command whose SOLE run-time import is the file loader reads these narrower hints
+# (the field's false positives: `t.verify_files()` and `TRUSTED_SCRIPTS_FILE` beside a
+# guard script loaded by path): the scripts directory, `verify_` outside a method call,
+# a bare `trust` (not `trusted`).
+_LOADER_HINT_RE = re.compile(
+    r"hooks[\\/]+scripts|verify_|(?<![A-Za-z0-9])trust(?![A-Za-z])", re.IGNORECASE)
+_VERIFY_METHOD_RE = re.compile(r"\.\s*verify_\w*\s*\(")
 _SYS_PATH_RE = re.compile(r"\bsys\.path\b")
-
-
-def _scripts_dir_hint(text):
-    """True when `text` names a `hooks/scripts` directory that may be crew's."""
-    return len(_SCRIPTS_DIR_RE.findall(text)) > len(_OTHER_PLUGIN_SCRIPTS_RE.findall(text))
-
-
-def _trust_name_hint(text):
-    """True when `text` names the trust module, whole or as a quoted piece."""
-    if _TRUST_WHOLE_NAME_RE.search(text):
-        return True
-    for hit in _NAME_LITERAL_RE.finditer(text):
-        for word in re.split(r"[\\/]", (hit.group(1) or hit.group(2)).lower()):
-            if "trust" in word or "verify_" in word or "verify-" in word:
-                return True
-            if len(word) >= 2 and (word in "verify_trust" or word in "verify-trust"):
-                return True
-    return False
 # The one `sys.path` edit read as harmless: a literal ABSOLUTE directory.
 _SYS_PATH_LITERAL_RE = re.compile(
     r"\bsys\.path\.(?:insert\(\s*-?\d+\s*,|append\()\s*[rR]?([\"']?)"
@@ -241,19 +220,18 @@ _FILE_LOADER_RE = re.compile(
 
 def _dynamic_import_near_scripts(text):
     """True when `text` imports at run time and points at the plugin scripts
-    directory or the trust module (`_scripts_dir_hint`, `_trust_name_hint`).
+    directory or the trust module (`_SCRIPTS_DIR_BROAD_RE`, `_LOADER_HINT_RE`).
 
-    A module loaded from a literal file path under a directory that may be crew's
-    scripts is NOT read as harmless: a copy of the trust module under another name is
-    the same code, and a verb handed to it later (`g.main(['approve'])`) is no word the
-    guard can tell from any other argument. Anything but the file loader (`__import__`,
-    `import_module`, `exec`, `eval`) also reads any `sys.path` as a hint."""
+    A module loaded from a literal file path is NOT read as harmless, whatever the
+    path: a copy of the trust module under another name is the same code, and a verb
+    handed to it later (`g.main(['approve'])`) is no word the guard can tell from any
+    other argument."""
     if not _DYNAMIC_IMPORT_RE.search(text):
         return False
-    if _scripts_dir_hint(text) or _trust_name_hint(text):
-        return True
     if _DYNAMIC_IMPORT_RE.search(_FILE_LOADER_RE.sub("", text)):
-        return bool(_SYS_PATH_RE.search(text))
+        return bool(_SCRIPTS_DIR_BROAD_RE.search(text))
+    if _LOADER_HINT_RE.search(_VERIFY_METHOD_RE.sub("", text)):
+        return True
     paths = _SYS_PATH_RE.findall(text)
     return bool(paths) and len(paths) != len(_SYS_PATH_LITERAL_RE.findall(text))
 
@@ -1220,165 +1198,53 @@ def _without_property_shapes(text, tool):
     return text
 
 
-# CLDDEV-179/186/202: a Bash command made only of programs that run nothing they are given
-# reads its words as text. A grep pattern, a commit message or a PR body that names the
-# store, the trust verbs or a run-time import changes nothing. Each program maps to a test
-# of its arguments; anything not listed (an interpreter, a shell, `xargs`, `find`, `awk`,
-# `sort`, `tee`, a path to a program, a builtin that evaluates its arguments) is not text.
-_SED_PRINT_RE = re.compile(r"(?:\d+|\$)(?:,(?:\d+|\$))?p")
+# CLDDEV-179/186: ONE plain read-only command reads its words as text, so a grep pattern,
+# a commit message or a PR title that names the store, the trust verbs or a run-time import
+# changes nothing. Plain means the whole command is a single simple command: a listed
+# program first, then only literal words (`_PLAIN_COMMAND_RE`). No pipe, chain, newline,
+# redirect, bracket, comment, escape, variable, substitution or non-ASCII character can
+# appear, and no wrapper or `cd` can come first. Anything else is read as code, as before.
+_PLAIN_COMMAND_RE = re.compile(
+    r"(?:[\w \t./:=,+@%~^-]"         # an unquoted word character (a glob is not one)
+    r"|'[ -&(-~]*'"                  # '...': printable ASCII but '
+    r"|\"[ !#%-\[\]-_a-~]*\")+",     # "...": printable ASCII but " $ \ `
+    re.ASCII)
+# Options that make a git command write a file or run a program.
+_GIT_RUNNING_OPTIONS_RE = re.compile(r"--output|--ext-diff|--textconv|--open-files-in-pager|-O")
 _GIT_TEXT_SUBCOMMANDS = frozenset({"log", "show", "diff", "status", "ls-files", "rev-parse",
-                                   "blame", "add", "commit"})
-_GIT_RUNNING_OPTIONS_RE = re.compile(r"--output|--ext-diff|--open-files-in-pager|-O")
-
-
-def _sed_prints_lines(args):
-    """`sed -n 'N,Mp' FILE...`: the one sed that neither writes (`w`) nor runs (`e`)."""
-    options = [a for a in args if a.startswith("-")]
-    operands = [a for a in args if not a.startswith("-")]
-    return ("-n" in options and set(options) <= {"-n", "-E", "-r"} and bool(operands)
-            and bool(_SED_PRINT_RE.fullmatch(operands[0])))
-
-
+                                   "blame", "commit"})
 _TEXT_PROGRAMS = {
-    **{name: lambda args: True for name in ("grep", "egrep", "fgrep", "cat", "head", "tail", "wc",
-                                             "ls", "echo", "cut", "cd", "true")},
+    **{name: lambda args: True for name in ("grep", "egrep", "fgrep", "cat", "head", "tail",
+                                             "wc", "ls")},
     # `--pre` runs a program on every file.
     "rg": lambda args: not any(a.startswith("--pre") for a in args),
-    "sed": _sed_prints_lines,
-    # No option before the subcommand (`-c alias.x=!cmd`), no subcommand that runs or
-    # writes outside the repo (`grep -O`, `diff --output`).
+    # The subcommand first (`-c alias.x=!cmd` is not), nothing that writes or runs.
     "git": lambda args: bool(args) and args[0] in _GIT_TEXT_SUBCOMMANDS
     and not any(_GIT_RUNNING_OPTIONS_RE.match(a) for a in args),
-    # Not `gh alias` or an extension, which run programs.
-    "gh": lambda args: bool(args) and args[0] in ("pr", "issue", "api"),
+    "gh": lambda args: len(args) >= 2 and args[0] in ("pr", "issue")
+    and args[1] in ("view", "list", "diff", "checks"),
 }
-# Outside any quote: a backslash, a comment, a variable or substitution, or anything but
-# printable ASCII, space, tab and newline.
-_UNMODELED_CHAR_RE = re.compile(r"[\\#$`]|[^\x20-\x7e\t\n]")
-# A redirect a text command may carry: to /dev/null or to another descriptor.
-# The descriptor ends the word: `>&1/../x` is a file named after a folder `1`, and
-# `>& file` writes both streams to a file.
-_HARMLESS_REDIRECT_RE = re.compile(r">&\d+(?=[\s;&|]|$)|>>?[ \t]*/dev/null(?=[\s;&|]|$)")
-
-
-def _bash_segments(text):
-    """`text` split into simple commands at each unquoted `;`, `&`, `|` and newline,
-    as (raw, outside_single_quotes, redirect) triples: `redirect` is True when the
-    segment holds an unquoted `<`, a `>` other than `_HARMLESS_REDIRECT_RE`, or a
-    bracket that groups or defines (`(`, `)`, `{`, `}`: a subshell, a group, a function
-    named like a text program), the harmless redirect being
-    left out of `raw` (its descriptor digit too).
-
-    None for every feature this does not model, so the caller reads the command as
-    code (`_UNMODELED_CHAR_RE` and the branches below; the full table is in the PR
-    that added it, CLDDEV-179): a quote left open; a CR or NUL anywhere; outside
-    single quotes, a `$` or backtick (variables, `$'..'`, `$"..."`, substitutions);
-    outside any quote, a backslash (escapes, line continuations), a `#` (a comment
-    hides what follows from this reader, not from bash) or any character other than
-    printable ASCII, space, tab and newline (Unicode or control whitespace)."""
-    if "\r" in text or "\x00" in text:
-        return None
-    segments, raw, unsingle, redirect = [], [], [], False
-    quote, index = None, 0
-    while index < len(text):
-        this = text[index]
-        if quote == "'":
-            raw.append(this)
-            quote = None if this == "'" else quote
-        elif quote == '"':
-            if this in "$`":
-                return None
-            if this == "\\":
-                raw.append(text[index:index + 2])
-                unsingle.append(text[index:index + 2])
-                index += 2
-                continue
-            raw.append(this)
-            unsingle.append(this)
-            quote = None if this == '"' else quote
-        elif _UNMODELED_CHAR_RE.match(this):
-            return None
-        elif this in "'\"":
-            quote = this
-            raw.append(this)
-            unsingle.append(this)
-        elif this in ";&|\n":
-            segments.append(("".join(raw), "".join(unsingle), redirect))
-            raw, unsingle, redirect = [], [], False
-        elif this in "(){}":
-            redirect = True
-            raw.append(this)
-            unsingle.append(this)
-        elif this in "<>":
-            harmless = _HARMLESS_REDIRECT_RE.match(text, index) if this == ">" else None
-            if harmless:
-                if raw and raw[-1].isdigit() and (len(raw) < 2 or raw[-2].isspace()):
-                    raw.pop()
-                index = harmless.end()
-                continue
-            redirect = True
-            raw.append(this)
-            unsingle.append(this)
-        else:
-            raw.append(this)
-            unsingle.append(this)
-        index += 1
-    if quote:
-        return None
-    segments.append(("".join(raw), "".join(unsingle), redirect))
-    return segments
-
-
-def _text_segment(segment):
-    """True when one `_bash_segments` segment runs a `_TEXT_PROGRAMS` program on
-    literal words: no redirect, no assignment before it (`_bash_segments` already
-    refused a variable, a substitution and every other unmodeled feature)."""
-    raw, _unsingle, redirect = segment
-    if redirect:
-        return False
-    try:
-        words = shlex.split(raw)
-    except ValueError:
-        return False
-    if not words:
-        return True
-    check = _TEXT_PROGRAMS.get(words[0])
-    return bool(check) and check(words[1:])
 
 
 def _text_only_command(written, tool):
-    """True when `written`, the whole Bash command as given, is nothing but
-    `_text_segment`s: no here-document, no line continuation, every quote closed.
-    PowerShell and an unknown shell are never text (their quoting is not read)."""
-    if tool != "Bash" or not isinstance(written, str) or "<<" in written \
-            or _BASH_CONTINUATION_RE.search(written):
+    """True when `written`, the whole Bash command as given, is one `_TEXT_PROGRAMS`
+    command on literal words (`_PLAIN_COMMAND_RE`). PowerShell and an unknown shell are
+    never text (their quoting is not read)."""
+    if tool != "Bash" or not isinstance(written, str) or not _PLAIN_COMMAND_RE.fullmatch(written):
         return False
-    segments = _bash_segments(written)
-    return segments is not None and all(_text_segment(s) for s in segments)
+    try:
+        words = shlex.split(written)
+    except ValueError:
+        return False
+    check = _TEXT_PROGRAMS.get(words[0]) if words else None
+    return bool(check) and check(words[1:])
 
 
-def _code_text(text, tool):
-    """`text` without its `_text_segment`s, for the dynamic-import rule: a `grep trust`
-    beside `python3 -c 'exec(...)'` is not a hint to it. The whole text when it is
-    not Bash, holds a here-document (whose body lines are not commands) or cannot be
-    split for certain."""
-    if tool != "Bash" or "<<" in text:
-        return text
-    segments = _bash_segments(text)
-    if segments is None:
-        return text
-    # A `cd` stays: where a relative path then points (`cd hooks/scripts && python3 -c
-    # ...`) is a hint to the code after it.
-    return "\n".join(seg[0] for seg in segments
-                     if not _text_segment(seg) or re.match(r"\s*cd\b", seg[0]))
-
-
-def _assembled_trust_refusal(text, plain=False, tool=None):
+def _assembled_trust_refusal(text, plain=False):
     """Why `text` (one reading of a shell command) is refused for building a
     trust-store change at run time, or None. With `plain` (the command is one
     `_plain_file_command`), a trust name is a file it lists, reads or copies;
-    every other check still runs. `tool` (the shell) lets the dynamic-import
-    rule leave out the text-only commands of a Bash reading (`_code_text`)."""
+    every other check still runs."""
     names = list(_TRUST_NAME_RE.finditer(text))
     for hit in [] if plain else names:
         span = re.split(r"[\n;&|]", text[hit.end():], maxsplit=1)[0]
@@ -1392,7 +1258,7 @@ def _assembled_trust_refusal(text, plain=False, tool=None):
         return "it builds a verify_trust call at run time; only a person at a terminal trusts a repo"
     if names and _TRUST_IMPORT_RE.search(text) and _TRUST_WRITER_CALL_RE.search(text):
         return "it calls the verify trust store's writers; only a person at a terminal trusts a repo"
-    if _dynamic_import_near_scripts(_code_text(text, tool)):
+    if _dynamic_import_near_scripts(text):
         return ("it imports from the plugin scripts directory at run time, which can reach the "
                 "verify trust store; only a person at a terminal trusts a repo")
     if _STORE_OVERRIDE_RE.search(text):
@@ -1786,19 +1652,6 @@ def _prose_file_is_run(rest, names, base):
     return False
 
 
-def _python_file_dest(head, tail, before):
-    """True when a here-document's head and tail write it to one literal `.py` path
-    (`cat > /tmp/edit.py <<'EOF'`, `cat <<'EOF' > edit.py`) and nothing else."""
-    if re.fullmatch(r"cat", head):
-        found = re.fullmatch(r"\s*>>?\s*(?:\"([^\"\n]+)\"|'([^'\n]+)'|(\S+))\s*", tail)
-    else:
-        found = _CAT_DEST_RE.fullmatch(head + " ") if not tail.strip() else None
-    if not found:
-        return False
-    dest = _literal_dest(next(g for g in found.groups() if g is not None), before)
-    return bool(dest) and dest.rsplit("/", 1)[-1].lower().endswith((".py", ".pyw"))
-
-
 def _strip_heredocs(command, tool, consumer):
     """`command` with the body of each quoted here-document that `consumer`
     (`"prose"` or `"interpreter"`, above) makes inert removed; the command line
@@ -1848,10 +1701,6 @@ def _strip_heredocs(command, tool, consumer):
         elif _PY_STDIN_RE.fullmatch(head + " ") and _STDIN_TAIL_RE.fullmatch(tail) \
                 and not _SCRIPT_REACH_RE.search(body):
             inert = True
-        elif not _SCRIPT_REACH_RE.search(body):
-            # CLDDEV-202: a body written to a literal `.py` file is Python, not shell words,
-            # for the wildcard rule only; the verb, import and store rules read it whole.
-            inert = _python_file_dest(head, tail, command[:opened.start()])
         out.append(command[pos:body_start])
         if not inert:
             out.append(body)
@@ -1883,7 +1732,7 @@ def _trust_reading_refusal(command, written=None, tool=None):
                     "terminal trusts a repo")
         if TRUST_STORE_NAME in text.lower() and _WRITES_RE.search(text):
             return "it writes the verify trust store, which only a person at a terminal may change"
-        assembled = _assembled_trust_refusal(text, plain, tool)
+        assembled = _assembled_trust_refusal(text, plain)
         if assembled:
             return assembled
         scripted = _script_verb_refusal(text)
