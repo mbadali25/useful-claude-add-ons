@@ -172,12 +172,12 @@ read entries under any `## [` heading.
 - crew 1.3.236: re-bump only - interim number on the cloud-guard read-only branch (PR #844, pushed, never on main) before the backtick fix changed plugin/crew after the number was set; the change is recorded under crew 1.3.238
 - crew 1.3.237: re-bump only - interim number on the cloud-guard read-only branch (PR #844, pushed, never on main) before merging main (crew 1.3.233) changed plugin/crew after the number was set; the change is recorded under crew 1.3.238
 - crew 1.3.240: re-bump only - interim number on the config doctor and fix batch branch (PR #849, pushed, never on main); the BUDGETS.md line-count fix landed after the version was set (drift check); the change is recorded under crew 1.3.241
-- crew 1.3.251: re-bump only - interim number on the CLDDEV-183 branch (PR #856, pushed, never on main); main moved to crew 1.3.252 before merge, then to 1.3.253 and 1.3.255 (see below), so the change is recorded under crew 1.3.255
-- crew 1.3.253: re-bump only - interim number on the CLDDEV-183 branch (PR #856, pushed, never on main); PR #858 already holds crew 1.3.254, so the change is recorded under crew 1.3.255
+- crew 1.3.251: re-bump only - interim number on the CLDDEV-183 branch (PR #856, pushed, never on main); main moved to crew 1.3.252 before merge, then to 1.3.253 and 1.3.260 (see below), so the change is recorded under crew 1.3.260
+- crew 1.3.253: re-bump only - interim number on the CLDDEV-183 branch (PR #856, pushed, never on main); PR #858 already holds crew 1.3.254, so the change is recorded under crew 1.3.260
 
-### Fixed — crew 1.3.255: reaper spinner tests no longer flake under CPU load (CLDDEV-183)
+### Fixed — crew 1.3.260: reaper spinner tests no longer flake under CPU load (CLDDEV-183)
 
-- **Summary.** `crew` 1.3.255 makes two reaper tests independent of runner load; nothing a user runs changes.
+- **Summary.** `crew` 1.3.260 makes two reaper tests independent of runner load; nothing a user runs changes.
 - **Reaper tests (CLDDEV-183, epic CLDDEV-158).** `test_a_spinning_orphan_is_ended` and `test_dry_run_ends_nothing` in `plugin/crew/tests/test_crew_reaper.py` now use a low test `spinCpuPct`, so a loaded runner cannot fail them, while they still run a real orphan, take a real CPU sample and do a real kill. `crew_reaper.py` is unchanged. Test-only; no production code and no behaviour change.
 
 ### Fixed - obsidian-vault 0.5.5: a gardener run that stops on its own time limit exits 0 (CLDDEV-194)
