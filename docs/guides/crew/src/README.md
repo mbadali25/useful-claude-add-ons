@@ -53,7 +53,7 @@ than shipped as separate linked files:
 | `crew-working-with-codex.{html,docx,pdf}` | `working-with-codex.md` |
 | `crew-troubleshooting.{html,docx,pdf}` | `troubleshooting.md` + `auto-cycle.md` |
 | `crew-guide.{html,docx,pdf}` | `guide.md` |
-| `crew-configuration-guide.{html,docx,pdf}` | `plugin/crew/docs/configuration/guide.md` (outside `src/`, read in place, relative links rewritten to GitHub blob URLs on `main`) — PR pending |
+| `crew-configuration-guide.{html,docx,pdf}` | `plugin/crew/docs/configuration/guide.md` (outside `src/`, read in place, relative links rewritten to GitHub blob URLs on `main`) — PR #870 |
 | `crew-configuration-reference.{html,docx,pdf}` | `configuration-reference.md`, itself written by `config_reference.py --write` |
 | `crew-autopilot.{html,docx,pdf}` | `autopilot.md` |
 
