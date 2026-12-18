@@ -18,6 +18,11 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 1.3.265: re-bump only - first number on the CLDDEV-179 branch (PR #868, commit 2af3c2fa1, pushed, never on main) before CI found the opt-in inventory stale and the regenerated file changed plugin/crew; the change is recorded under crew 1.3.266
+- crew 1.3.257: re-bump only - interim number on the CLDDEV-178 branch (PR #834, commit 734f2a5e4, pushed, never on main); dropped when main (crew 1.3.262) was merged in, and the lander sets the version this change ships under; the change is recorded under crew 1.3.264
+- crew 1.3.235: re-bump only - interim number on the CLDDEV-178 branch (PR #834, commit 71725810c, pushed, never on main) before merging main (crew 1.3.256) changed plugin/crew
+- crew 1.3.234: re-bump only - interim number on the CLDDEV-178 branch (PR #834, commit 3cbea03e8, pushed, never on main) before the Codex round 3 fix changed plugin/crew
+- crew 1.3.229: re-bump only - first number on the CLDDEV-178 branch (PR #834, commit 69b3aa553, pushed, never on main) before the review fix changed plugin/crew
 - crew 1.3.258: re-bump only - interim number on the CLDDEV-190 branch (PR #863, commit 3039fc10d, pushed, never on main) before CI found the repo-config reader audit counting the new decode-failure label and the test allowlist changed plugin/crew; the change is recorded under crew 1.3.259
 - crew 1.3.244: re-bump only - first number on the CLDDEV-184 branch (PR #852, pushed, never on main); re-set to 1.3.249 so the version-setting commit is the last to touch plugin/crew after main moved (1.3.243 merged in), and 1.3.245 to 1.3.248 are held by other open PR heads or earlier numbers on this branch
 - crew 1.3.247: re-bump only - interim number on the CLDDEV-184 branch (PR #852, pushed, never on main) before PR #853 took 1.3.248 and the version was re-set to 1.3.249; the change is recorded under crew 1.3.249
@@ -178,6 +183,16 @@ read entries under any `## [` heading.
 - crew 1.3.260: re-bump only - interim number on the CLDDEV-183 branch (PR #856, commit 523ac64, pushed, never on main); main moved to crew 1.3.262 before merge, so the change is recorded under crew 1.3.263
 - crew 1.3.250: re-bump only - interim number on the CLDDEV-187 retitle branch (PR #858, pushed, never on main) before merging main (crew 1.3.252) moved the base; the change is recorded under crew 1.3.261
 - crew 1.3.254: re-bump only - interim number on the CLDDEV-187 retitle branch (PR #858, pushed, never on main) before merging main moved the base; the change is recorded under crew 1.3.261
+
+### Fixed — crew 1.3.266: the scope guard no longer refuses a plain search command that only mentions the trust store (CLDDEV-179, CLDDEV-186)
+
+- **Summary.** `crew` 1.3.266 stops the scope guard refusing one plain `grep`, `rg`, `cat`, `git log` or `gh pr` command just because its text mentions the trust store's words; every other command is judged as before.
+- **Scope guard (CLDDEV-179, no epic; CLDDEV-186, epic CLDDEV-3).** The trust-store text rule in `plugin/crew/hooks/scripts/scope_guard.py` is narrowed for the Bash tool: one simple command from a short list (`grep`, `rg` without `--pre`, `cat`, `head`, `tail`, `wc`, `ls`, a reading `git` subcommand without options that run a program or write a file, `gh pr` or `gh issue` view, list, diff or checks), on literal words only, with no pipe, chain, redirect, variable or substitution, is no longer refused for naming the words. The store's test override is still refused by name, and anything else that names the words is refused as before. Tests in `plugin/crew/tests/test_scope_guard_trust_text.py` and `plugin/crew/tests/sabotage_trust.py`; the crew README says what is allowed.
+
+### Fixed — crew 1.3.264: the cloud guard no longer refuses python that only names Terraform as a Terraform apply (CLDDEV-178)
+
+- **Summary.** `crew` 1.3.264 stops the cloud guard refusing Python that starts no process as a `terraformApply`, while a real Terraform apply is still refused however it is written.
+- **Cloud guard (CLDDEV-178, no epic).** New `plugin/crew/hooks/scripts/crew_pyinert.py` reads the parsed code and vouches only for listed imports, names and attributes; `crew_guards.py` asks it only about code Python receives byte for byte (quoted `-c` code, a quoted heredoc or here-string). Text that merely names `terraform`, `terragrunt` or `tofu` in such code is allowed. `subprocess`, `importlib`, `exec`, `eval`, `getattr`, underscore attributes, a module from the repo, an import after a file write, a `pathlib` move or write under any name, and an unresolvable name or non-UTF-8-family source codec are judged as before or refused. Tests in `plugin/crew/tests/test_cloud_guard_clddev178.py`; the troubleshooting guide says what is allowed.
 
 ### Fixed — crew 1.3.263: reaper spinner tests no longer flake under CPU load (CLDDEV-183)
 

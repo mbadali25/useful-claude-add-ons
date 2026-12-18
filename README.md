@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 1.3.263**: Reaper spinner tests no longer flake under CPU load. `crew` 1.3.263 makes two reaper tests independent of runner load; nothing a user runs changes.
-- **crew 1.3.261**: Tracker retitle keeps the three title copies in step and refuses in preflight. `crew` 1.3.261 makes `crew_tracker.py retitle` refuse, before it writes anything, a note heading with hand-added text, a malformed INDEX row, duplicate INDEX rows and a card that only starts with the new title, so the card, the note and the INDEX row never disagree.
+- **crew 1.3.266**: The scope guard no longer refuses a plain search command that only mentions the trust store. `crew` 1.3.266 stops the scope guard refusing one plain `grep`, `rg`, `cat`, `git log` or `gh pr` command just because its text mentions the trust store's words; every other command is judged as before.
+- **crew 1.3.264**: The cloud guard no longer refuses python that only names Terraform as a Terraform apply. `crew` 1.3.264 stops the cloud guard refusing Python that starts no process as a `terraformApply`, while a real Terraform apply is still refused however it is written.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
