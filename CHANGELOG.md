@@ -180,6 +180,11 @@ read entries under any `## [` heading.
 - **Summary.** `crew` 1.3.261 makes `crew_tracker.py retitle` refuse, before it writes anything, a note heading with hand-added text, a malformed INDEX row, duplicate INDEX rows and a card that only starts with the new title, so the card, the note and the INDEX row never disagree.
 - **Retitle (CLDDEV-187, no epic).** The four review nits from CLDDEV-174: a refusal now gives its true reason, every refusal sits in `_retitle_preflight`, and the INDEX cell it rewrites is always the right one; a card that already holds exactly the new title is left as it is even when an old title is a word-break prefix of it. Each has a failing test first in `plugin/crew/tests/test_crew_tracker_archive.py`.
 
+### Fixed — crew 1.3.262: protected-policy baseline.json no longer stores unrowed protected values in plaintext (CLDDEV-175)
+
+- **Summary.** `crew` 1.3.262 stores a sha256 digest, not the value, for protected keys no reader row covers (`admin.*`, `accounts.*`, `applications.*`) in the machine `protected-policy/baseline.json`, so the baseline file no longer holds those values.
+- **Protected-policy baseline (CLDDEV-175 slice A).** Unrowed values are hashed at the source (`_unrowed_digest`) and each entry carries `unrowedForm: "sha256-v1"`; any change is still UNKNOWN and the baseline does not advance. An old plaintext entry is read and compared by digest without a false free, and an unknown or malformed form reads as could-not-tell. Existing files keep their plaintext until their next advance (no backfill). Docs: none - internal storage form of baseline.json, no README, CONFIG or guide page describes it; codemap updated.
+
 ### Fixed - obsidian-vault 0.5.5: a gardener run that stops on its own time limit exits 0 (CLDDEV-194)
 
 - **Summary.** The gardener no longer reports a failure when it simply ran out of its 10-minute budget after distilling sessions; it says it stopped on the limit and what is left.
