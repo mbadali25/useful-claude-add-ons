@@ -1,16 +1,17 @@
-"""scope_guard's verify-trust rules read ONE plain read-only command as text (CLDDEV-179, CLDDEV-186).
+"""scope_guard's verify-trust rules read ONE plain reading command as text (CLDDEV-179, CLDDEV-186).
 
 The trust rules refused read-only commands whose pattern or message only
 mentioned the store, the trust module or a run-time import (`grep -n
-'importlib' a.py`, a commit message, a PR search). Every case calls
+'importlib' a.py`, a `git log --grep`, a PR search). Every case calls
 `scope_guard.trust_refusal` in-process: it reads the command text and starts
 nothing.
 
 MUST-ALLOW: a Bash command that is a single simple command, one of `grep`,
-`egrep`, `fgrep`, `rg` (no `--pre*`), `cat`, `head`, `tail`, `wc`, `ls`, a few
-read or commit `git` subcommands (no `--output`, `-O`, `--ext-diff`,
-`--textconv`, `--open-files-in-pager`) or `gh pr|issue view|list|diff|checks`,
-whose words are all literal.
+`egrep`, `fgrep`, `rg` (no `--pre*`), `cat`, `head`, `tail`, `wc`, `ls`,
+`git log|show|diff|status|ls-files|rev-parse|blame` (no `--output`, `-O`,
+`--ext-diff`, `--textconv`, `--open-files-in-pager`) or
+`gh pr|issue view|list|diff|checks`, whose words are all literal. `git commit`
+is not one: it writes and runs hooks, so it is judged as on main.
 
 MUST-BLOCK: a real trust verb call, a write into the store's directory, the
 store override, a trust call built at run time, and any of them chained after,
@@ -57,8 +58,6 @@ ALLOWED = [
     (f"rg {_VT}", "rg-name"),
     ("grep -n '# importlib trust' a.py", "grep-quoted-hash"),
     ("rg -n 'exec\\(|# sys.path' a.py", "rg-quoted-hash"),
-    ("git commit -m 'scope guard: exec( beside trust in a grep is text'", "commit-message"),
-    (f"git commit -m 'fix #12: a grep for {_VT}.py approve is text'", "commit-message-verb"),
     (f"git log --oneline --grep='{_VT} approve' -5", "git-log-grep-verb"),
     (f"gh pr list --search '{_VT} approve importlib'", "gh-pr-list-search"),
     ("gh pr view 868 --json title", "gh-pr-view"),
@@ -177,6 +176,12 @@ BLOCKED = [
     "echo verify_ trust || " + _PIPED_IMPORT,
     "echo verify_ trust\n" + _PIPED_IMPORT,
     f"grep -n x f\npython3 {_VT}.py approve --root .",
+    # review 4 of #868 at f7dae4590: git commit writes and runs hooks, so it is judged as on main
+    f"git commit -m 'fix #12: a grep for {_VT}.py approve is text'",
+    f"git commit --allow-empty -m '{_VT}.py approve --root .'",
+    f"git commit -e -m '{_VT}.py approve --root .'",
+    f"git commit -F msg.txt -m '{_VT}.py approve'",
+    f"git commit --template=t.txt -m '{_VT}.py approve'",
     "echo verify_ trust |& " + _PIPED_IMPORT,
     "echo verify_ trust 2>&1 | " + _PIPED_IMPORT,
     "true; echo verify_ trust | " + _PIPED_IMPORT,
@@ -226,7 +231,7 @@ def test_an_unmodeled_feature_is_not_text(command):
     "env grep x f", "time grep x f", "command grep x f", "xargs grep x", "X=1 grep x f",
     "nohup grep x f", "sudo grep x f", "grep x f >&2", "grep x f 2>/dev/null", "grep x f > out",
     "grep x < f", "grep (x) f", "gh pr create --body x", "gh api x", "gh pr", "gh alias set x y",
-    "git add x", "git -c a=b log", "git diff --output=x", "git diff --output x", "git log -Ox",
+    "git add x", "git commit -m x", "git -c a=b log", "git diff --output=x", "git diff --output x", "git log -Ox",
     "git show --textconv", "git diff --ext-diff", "git grep -O x", "git", "rg --pre cat x",
     "rg --pre-glob '*' x", "python3 -c 'print(1)'", "", "   ",
 ])

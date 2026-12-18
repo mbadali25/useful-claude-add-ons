@@ -994,4 +994,8 @@ TRUST_MUTATIONS = (
      '    return bool(check) and check(words[1:])\n',
      '    return False\n',
      _TX_ + "test_text_that_only_mentions_the_trust_store_is_allowed"),
+    ('scope guard: git commit is a plain reading command again (fail-open)', GUARD,
+     '                                   "blame"})\n',
+     '                                   "blame", "commit"})\n',
+     _TX_ + "test_a_real_trust_store_change_is_still_refused"),
 )

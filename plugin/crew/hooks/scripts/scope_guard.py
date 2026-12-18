@@ -1198,12 +1198,14 @@ def _without_property_shapes(text, tool):
     return text
 
 
-# CLDDEV-179/186: ONE plain read-only command reads its words as text, so a grep pattern,
-# a commit message or a PR title that names the store, the trust verbs or a run-time import
-# changes nothing. Plain means the whole command is a single simple command: a listed
-# program first, then only literal words (`_PLAIN_COMMAND_RE`). No pipe, chain, newline,
-# redirect, bracket, comment, escape, variable, substitution or non-ASCII character can
-# appear, and no wrapper or `cd` can come first. Anything else is read as code, as before.
+# CLDDEV-179/186: the words of ONE plain command from a short list of commands that only
+# read are text, so a grep pattern, a `git log --grep` or a `gh pr list --search` that
+# names the store, the trust verbs or a run-time import changes nothing. `git commit` is
+# not on the list (it writes and runs hooks): it is judged as before. Plain means the
+# whole command is a single simple command: a listed program first, then only literal
+# words (`_PLAIN_COMMAND_RE`). No pipe, chain, newline, redirect, bracket, comment, escape,
+# variable, substitution or non-ASCII character can appear, and no wrapper or `cd` can come
+# first. Anything else is read as code, as before.
 _PLAIN_COMMAND_RE = re.compile(
     r"(?:[\w \t./:=,+@%~^-]"         # an unquoted word character (a glob is not one)
     r"|'[ -&(-~]*'"                  # '...': printable ASCII but '
@@ -1212,13 +1214,14 @@ _PLAIN_COMMAND_RE = re.compile(
 # Options that make a git command write a file or run a program.
 _GIT_RUNNING_OPTIONS_RE = re.compile(r"--output|--ext-diff|--textconv|--open-files-in-pager|-O")
 _GIT_TEXT_SUBCOMMANDS = frozenset({"log", "show", "diff", "status", "ls-files", "rev-parse",
-                                   "blame", "commit"})
+                                   "blame"})
 _TEXT_PROGRAMS = {
     **{name: lambda args: True for name in ("grep", "egrep", "fgrep", "cat", "head", "tail",
                                              "wc", "ls")},
     # `--pre` runs a program on every file.
     "rg": lambda args: not any(a.startswith("--pre") for a in args),
-    # The subcommand first (`-c alias.x=!cmd` is not), nothing that writes or runs.
+    # A subcommand that only reads, first (`-c alias.x=!cmd` is not), and none of the
+    # options above that write a file or run a program.
     "git": lambda args: bool(args) and args[0] in _GIT_TEXT_SUBCOMMANDS
     and not any(_GIT_RUNNING_OPTIONS_RE.match(a) for a in args),
     "gh": lambda args: len(args) >= 2 and args[0] in ("pr", "issue")
