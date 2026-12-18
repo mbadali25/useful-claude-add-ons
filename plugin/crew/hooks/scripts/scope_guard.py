@@ -128,6 +128,7 @@ import fnmatch
 import json
 import os
 import re
+import shlex
 import sys
 import time
 
@@ -1197,6 +1198,51 @@ def _without_property_shapes(text, tool):
     return text
 
 
+# CLDDEV-179/186: the words of ONE plain command from a short list of commands that only
+# read are text, so a grep pattern, a `git log --grep` or a `gh pr list --search` that
+# names the store, the trust verbs or a run-time import changes nothing. `git commit` is
+# not on the list (it writes and runs hooks): it is judged as before. Plain means the
+# whole command is a single simple command: a listed program first, then only literal
+# words (`_PLAIN_COMMAND_RE`). No pipe, chain, newline, redirect, bracket, comment, escape,
+# variable, substitution or non-ASCII character can appear, and no wrapper or `cd` can come
+# first. Anything else is read as code, as before.
+_PLAIN_COMMAND_RE = re.compile(
+    r"(?:[\w \t./:=,+@%~^-]"         # an unquoted word character (a glob is not one)
+    r"|'[ -&(-~]*'"                  # '...': printable ASCII but '
+    r"|\"[ !#%-\[\]-_a-~]*\")+",     # "...": printable ASCII but " $ \ `
+    re.ASCII)
+# Options that make a git command write a file or run a program.
+_GIT_RUNNING_OPTIONS_RE = re.compile(r"--output|--ext-diff|--textconv|--open-files-in-pager|-O")
+_GIT_TEXT_SUBCOMMANDS = frozenset({"log", "show", "diff", "status", "ls-files", "rev-parse",
+                                   "blame"})
+_TEXT_PROGRAMS = {
+    **{name: lambda args: True for name in ("grep", "egrep", "fgrep", "cat", "head", "tail",
+                                             "wc", "ls")},
+    # `--pre` runs a program on every file.
+    "rg": lambda args: not any(a.startswith("--pre") for a in args),
+    # A subcommand that only reads, first (`-c alias.x=!cmd` is not), and none of the
+    # options above that write a file or run a program.
+    "git": lambda args: bool(args) and args[0] in _GIT_TEXT_SUBCOMMANDS
+    and not any(_GIT_RUNNING_OPTIONS_RE.match(a) for a in args),
+    "gh": lambda args: len(args) >= 2 and args[0] in ("pr", "issue")
+    and args[1] in ("view", "list", "diff", "checks"),
+}
+
+
+def _text_only_command(written, tool):
+    """True when `written`, the whole Bash command as given, is one `_TEXT_PROGRAMS`
+    command on literal words (`_PLAIN_COMMAND_RE`). PowerShell and an unknown shell are
+    never text (their quoting is not read)."""
+    if tool != "Bash" or not isinstance(written, str) or not _PLAIN_COMMAND_RE.fullmatch(written):
+        return False
+    try:
+        words = shlex.split(written)
+    except ValueError:
+        return False
+    check = _TEXT_PROGRAMS.get(words[0]) if words else None
+    return bool(check) and check(words[1:])
+
+
 def _assembled_trust_refusal(text, plain=False):
     """Why `text` (one reading of a shell command) is refused for building a
     trust-store change at run time, or None. With `plain` (the command is one
@@ -1674,6 +1720,11 @@ def _trust_reading_refusal(command, written=None, tool=None):
     as given and `tool` its shell: only they can grant the file-command
     exemption, because a joined reading can make several lines look like one.
     Without both there is none. The property shapes are read on this reading."""
+    if _text_only_command(written, tool):
+        # Its words are text (CLDDEV-179): only the store override stays refused by name.
+        if _STORE_OVERRIDE_RE.search(command):
+            return "it names CREW_VERIFY_TRUST_FILE, the verify trust store's test seam"
+        return None
     plain = isinstance(written, str) and _plain_file_command(written, tool)
     for text in (command, _QUOTE_RE.sub("", command)):
         if _TRUST_RE.search(text):
