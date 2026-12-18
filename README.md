@@ -240,7 +240,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- BEGIN CHANGELOG.md -->
 
 - **obsidian-vault 0.5.5**: A gardener run that stops on its own time limit exits 0. The gardener no longer reports a failure when it simply ran out of its 10-minute budget after distilling sessions; it says it stopped on the limit and what is left.
-- **crew 1.3.252**: Config doctor and fix keep exit 3 on hostile input and keep a confirmed guards.git.allow. `crew` 1.3.252 makes the config doctor and `crew_config_fix.py --apply` report "could not tell" (exit 3) on deeply nested or oddly shaped config instead of a traceback, and stops a machine-file `--apply` from silently turning off a confirmed `guards.git.allow`.
+- **crew 1.3.259**: An undecodable repo config reads as could-not-tell in autopilot, never as defaults. `crew` 1.3.259 stops autopilot from treating a repo `.crew/config.json` it cannot decode (for example one nested too deeply for the interpreter) as if it were absent, so approval and questions settings no longer fall back to risky defaults on Python 3.11.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

@@ -624,6 +624,46 @@ def _deep_text(levels=985):
     return "[" * levels + '"self"' + "]" * levels
 
 
+@pytest.mark.parametrize("layer", ["repo", "machine"])
+def test_decode_failure_inside_resolve_config_stops_autopilot(tmp_path, monkeypatch, layer):
+    root = _repo(tmp_path, approval="human", questions="human", risk="low")
+    repo = root / ".crew" / "config.json"
+    machine = tmp_path / "machine.json"
+    monkeypatch.setattr(crew_config, "GLOBAL_CONFIG_PATH", str(machine))
+    config = json.loads(repo.read_text(encoding="utf-8"))
+    config["autopilot"]["deploy"] = "nonprod"
+    if layer == "machine":
+        _write(machine, json.dumps({"autopilot": {"approval": "human", "questions": "human"}}))
+        config["autopilot"].update(approval="self", questions="self")
+    _write(repo, json.dumps(config))
+    target = (machine if layer == "machine" else repo).read_text(encoding="utf-8")
+    resolve, loads = crew_config.resolve_config, json.loads
+
+    def decode(text, **kwargs):
+        if text == target:
+            raise RecursionError("nested config")
+        return loads(text, **kwargs)
+
+    def resolve_at_depth(*args, **kwargs):
+        # Only the resolver's decode fails. The earlier raw checks succeed.
+        with monkeypatch.context() as patch:
+            patch.setattr(json, "loads", decode)
+            return resolve(*args, **kwargs)
+
+    top = str(root)
+    conf = crew_autopilot.settings(top)
+    assert (conf["armed"], conf["approval"], conf["questions"]) == (True, "human", "human")
+    assert crew_autopilot.deploy_allowed(top, "dev", "nonProd")["verdict"] == "allow"
+    monkeypatch.setattr(crew_config, "resolve_config", resolve_at_depth)
+    conf = crew_autopilot.settings(top)
+    assert (conf["armed"], conf["mode"], conf["approval"], conf["questions"]) == (
+        False, "off", "unknown", "unknown")
+    assert any("RecursionError" in warning for warning in conf["warnings"])
+    assert crew_autopilot.approval_policy(top, T)["allow"] is False
+    assert crew_autopilot.question_policy(top, T)["action"] == "stop"
+    assert crew_autopilot.deploy_allowed(top, "dev", "nonProd")["verdict"] == "ask"
+
+
 @pytest.mark.parametrize("deep_key", ["approval", "questions"])
 def test_a_deeply_nested_override_drops_no_other_override(tmp_path, clock, deep_key):
     clock(NIGHT)
@@ -632,18 +672,15 @@ def test_a_deeply_nested_override_drops_no_other_override(tmp_path, clock, deep_
     root = _repo(tmp_path, approval="self", questions="self", sleep=sleep, risk="low")
     path = root / ".crew" / "config.json"
     base = path.read_text(encoding="utf-8")
-    # The reviewer's repro: the deepest value the config reader still decodes
-    # at this stack depth, which an unbounded repr further down cannot render.
-    # The depth that decodes varies with the stack (pytest, xdist), so it is
-    # found, not fixed: step down from 999 until settings reads the file.
-    conf = None
+    # Exercise both sides of the decoder limit when it depends on stack depth.
     for levels in range(999, 600, -1):
         _write(path, base.replace('"DEEP"', _deep_text(levels)))
-        try:
-            conf = crew_autopilot.settings(str(root))
-        except RecursionError:
-            continue
-        break
+        conf = crew_autopilot.settings(str(root))
+        if conf[other] != "unknown":
+            break
+        assert (conf["armed"], conf[deep_key], conf["sleep"]["state"]) == (
+            False, "unknown", "unknown")
+        assert any("RecursionError" in warning for warning in conf["warnings"])
 
     # The deep value itself is not a policy, so it counts as human whether or
     # not it can be rendered at this depth, and the OTHER key's tightening
