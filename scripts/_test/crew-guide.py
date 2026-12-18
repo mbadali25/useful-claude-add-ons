@@ -7,10 +7,12 @@ script can check:
 (a) every backticked token that looks like a path in THIS repository (it holds
     a `/` and ends in a known extension or in `/`) exists at HEAD, tracked or
     as a directory. Tokens with a placeholder (`<id>`, `*`, `$`, `~`) are not
-    paths, nor are the files crew writes in YOUR repository (`RUNTIME`), nor
-    anything inside a fenced block marked `text`;
+    paths, nor are the files crew or Claude Code writes in YOUR repository
+    (`RUNTIME`, `RUNTIME_DIRS`), nor anything inside a fenced block marked
+    `text`;
 (b) every `/crew:<name>` has `plugin/crew/commands/<name>.md`, unless its line
-    names a ticket (`T-0025` style), which marks a command not landed yet;
+    names a ticket (`T-0025` or `CLDDEV-171` style), which marks a command not
+    landed yet;
 (c) every ticket id the guide names is in `crew_keys.COMING` or in the
     guide's own "What is coming" table, so no promise goes unlisted;
 (d) no line states a key count (`\\d+ keys` / `\\d+ settings`): counts belong to
@@ -53,9 +55,12 @@ EXTENSIONS = (".md", ".py", ".sh", ".ps1", ".json", ".jsonl", ".html", ".docx", 
 # hold them, so they are not checked against HEAD.
 RUNTIME = (".crew/config.json", ".crew/crew.json", ".crew/guard.log", ".crew/metrics.md",
            ".crew/metrics.jsonl", ".work/INDEX.md", ".work/HANDOFF.md")
-RUNTIME_DIRS = (".work/",)
+# `.claude/worktrees/` is where Claude Code itself puts its agent worktrees
+# (`claude --worktree`, an Agent with `isolation: worktree`) in that repository.
+RUNTIME_DIRS = (".work/", ".claude/worktrees/")
 PLACEHOLDER = re.compile(r"[<>*$~{}\s]")
-TICKET = re.compile(r"\bT-\d{4}\b")
+# Local `T-NNNN` ids and the Jira `CLDDEV-N` keys the repository moved to.
+TICKET = re.compile(r"\b(?:T-\d{4}|CLDDEV-\d+)\b")
 COMMAND = re.compile(r"/crew:([a-z][a-z-]*)")
 COUNT = re.compile(r"\b\d+ (keys|settings)\b")
 FENCE = re.compile(r"^\s*(```|~~~)(\S*)")
@@ -265,6 +270,10 @@ def main():
          + "\n## Autopilot today\n\nPlan approval and open questions stop too, unless\n"
            "`autopilot.approval` and `autopilot.questions` allow otherwise. Both also need\n"
            "`scope.allowCliApproval: true`. Autopilot never merges.\n"),
+        ("an orphan CLDDEV ticket id", base + "\nThis arrives with CLDDEV-99998.\n"),
+        ("/crew:nosuch naming an orphan CLDDEV ticket", base
+         + "\nRun /crew:nosuch (CLDDEV-99998).\n"),
+        ("a Claude Code path that is not runtime", base + "\nSee `.claude/nosuch/`.\n"),
         ("questions tied to allowCliApproval (named)", base
          + "\n## Autopilot today\n\nPlan approval and open questions also need\n"
            "`scope.allowCliApproval: true`.\n"),
@@ -278,6 +287,9 @@ def main():
         ("a real path and command", base + "\n`plugin/crew/CONFIG.md` and /crew:review.\n"),
         ("a runtime path", base + "\nIt writes `.crew/config.json` and `.work/tickets/`.\n"),
         ("a placeholder path", base + "\nUnder `.crew/codemap/<subsystem>.md`.\n"),
+        ("Claude Code's agent worktrees", base + "\nThey stay under `.claude/worktrees/`.\n"),
+        ("/crew:nosuch (CLDDEV-171) in the What is coming table",
+         base + "| CLDDEV-171 | y |\n\n`/crew:nosuch` (CLDDEV-171) is not landed.\n"),
         ("a ticket in COMING", base + "\nShipping arrives with T-0011.\n"),
         ("allowCliApproval for plan approval only", base
          + "\n## Autopilot today\n\nPlan approval also needs\n"
