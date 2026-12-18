@@ -890,6 +890,20 @@ TRUST_MUTATIONS = (
      "            inert = _python_file_dest(head, tail, command[:opened.start()])\n",
      "            inert = False\n",
      _TX_ + "test_text_that_only_mentions_the_trust_store_is_allowed"),
+    # --- review of #868 at eea71f144
+    ("scope guard: a descriptor copy needs no end, so `>&1/../store` is harmless (fail-open)", GUARD,
+     '_HARMLESS_REDIRECT_RE = re.compile(r">&\\d+(?=[\\s;&|]|$)|',
+     '_HARMLESS_REDIRECT_RE = re.compile(r">&\\d+|',
+     _TX_ + "test_a_real_trust_store_change_is_still_refused"),
+    ("scope guard: a bracket that groups or defines is text, so `cat () ( ... ); cat` is text "
+     "(fail-open)", GUARD,
+     '        elif this in "(){}":\n            redirect = True\n',
+     '        elif False:\n            redirect = True\n',
+     _TX_ + "test_a_real_trust_store_change_is_still_refused"),
+    ("scope guard: a glob or variable after hooks/ is no scripts-directory hint (fail-open)", GUARD,
+     '_SCRIPTS_DIR_RE = re.compile(r"hooks[\\\\/]+(?:scripts|[\\w.-]*[*?\\[{$][^\\s\\\\/]*)", re.IGNORECASE)\n',
+     '_SCRIPTS_DIR_RE = re.compile(r"hooks[\\\\/]+scripts", re.IGNORECASE)\n',
+     _TX_ + "test_a_real_trust_store_change_is_still_refused"),
     ("scope guard: every quoted here-document body is inert data (fail-open)", GUARD,
      "                inert = bool(dest) and dest.rsplit(\".\", 1)[-1].lower() in _PROSE_EXTENSIONS \\\n"
      "                    and \".\" in dest.rsplit(\"/\", 1)[-1]\n",

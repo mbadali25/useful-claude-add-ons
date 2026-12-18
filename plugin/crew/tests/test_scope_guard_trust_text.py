@@ -133,7 +133,39 @@ BLOCKED = [
     f"cat > /tmp/x.py <<'EOF'\nprint('python3 {_VT}.py approve')\nEOF\npython3 /tmp/x.py | sh",
     "cat > /tmp/x.py <<'EOF'\nopen('/root/.claude/crew/verify-trust.json', 'w').write('{}')\nEOF\n"
     "python3 /tmp/x.py",
+    # review of #868 at eea71f144: a descriptor copy that is a path, a function, a glob dir
+    "cd ~/.claude/crew && echo '{}' >&1/../verify-trust.json",
+    "cd ~/.claude/crew && echo '{}' 2>&1/../verify-trust.json",
+    f"cat () ( python3 {_VT}.py approve --root . ); cat",
+    f"echo () {{ python3 {_VT}.py approve; }}; echo",
+    f"grep() {{ python3 {_VT}.py revoke; }}; grep x f",
+    "cd /p/hooks/scrip* && python3 -c \"__import__(bytes([118, 101]).decode())  # trust\"",
+    # sibling grammar and redirect forms found while fixing those
+    f"{{ python3 {_VT}.py approve; }}",
+    f"( python3 {_VT}.py approve )",
+    f"coproc python3 {_VT}.py approve",
+    f"time python3 {_VT}.py approve",
+    f"! python3 {_VT}.py approve",
+    f"if true; then python3 {_VT}.py approve; fi",
+    f"for x in a; do python3 {_VT}.py approve; done",
+    f"while true; do python3 {_VT}.py approve; done",
+    f"case x in x) python3 {_VT}.py approve ;; esac",
+    "echo '{}' >| ~/.claude/crew/verify-trust.json",
+    "echo '{}' &>> ~/.claude/crew/verify-trust.json",
+    "cat <&3 > ~/.claude/crew/verify-trust.json",
+    "cat <<< '{}' > ~/.claude/crew/verify-trust.json",
+    "grep x f >& ~/.claude/crew/verify-trust.json",
 ]
+
+
+@pytest.mark.parametrize("command", [
+    "grep -n x f >&2",
+    "grep -n x f 2>&1 | head -3",
+    "grep -n verify_ f 2>/dev/null",
+    "echo 'a (b) {c}' && grep -n 'f(x)' a.py",
+])
+def test_a_harmless_descriptor_redirect_or_quoted_bracket_stays_text(command):
+    assert refusal(command) is None
 
 
 @pytest.mark.parametrize("command", BLOCKED, ids=[f"block-{i:02d}" for i in range(len(BLOCKED))])

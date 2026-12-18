@@ -202,7 +202,8 @@ _DYNAMIC_IMPORT_RE = re.compile(r"__import__|\bimportlib\b|\bexec\(|\beval\(|\be
 #   `__import__('verify_xtrust'.replace('x', ''))`). A `trust_refusal` identifier, a
 #   `test_trust.py` path in a sentence or a `grep trust` is no hint;
 # - `sys.path`, read below.
-_SCRIPTS_DIR_RE = re.compile(r"hooks[\\/]+scripts", re.IGNORECASE)
+# A glob or variable after `hooks/` may expand to `scripts` (`cd hooks/scrip*`).
+_SCRIPTS_DIR_RE = re.compile(r"hooks[\\/]+(?:scripts|[\w.-]*[*?\[{$][^\s\\/]*)", re.IGNORECASE)
 _OTHER_PLUGIN_SCRIPTS_RE = re.compile(r"plugins?[\\/]+(?!crew[\\/])[\w.-]+[\\/]+hooks[\\/]+scripts",
                                       re.IGNORECASE)
 _TRUST_WHOLE_NAME_RE = re.compile(r"verify[_-]?trust", re.IGNORECASE)
@@ -1252,13 +1253,17 @@ _TEXT_PROGRAMS = {
     "gh": lambda args: bool(args) and args[0] in ("pr", "issue", "api"),
 }
 # A redirect a text command may carry: to /dev/null or to another descriptor.
-_HARMLESS_REDIRECT_RE = re.compile(r">&\d+|>>?[ \t]*/dev/null(?=[\s;&|]|$)")
+# The descriptor ends the word: `>&1/../x` is a file named after a folder `1`, and
+# `>& file` writes both streams to a file.
+_HARMLESS_REDIRECT_RE = re.compile(r">&\d+(?=[\s;&|]|$)|>>?[ \t]*/dev/null(?=[\s;&|]|$)")
 
 
 def _bash_segments(text):
     """`text` split into simple commands at each unquoted `;`, `&`, `|` and newline,
     as (raw, outside_single_quotes, redirect) triples: `redirect` is True when the
-    segment holds an unquoted `<` or a `>` other than `_HARMLESS_REDIRECT_RE`, which is
+    segment holds an unquoted `<`, a `>` other than `_HARMLESS_REDIRECT_RE`, or a
+    bracket that groups or defines (`(`, `)`, `{`, `}`: a subshell, a group, a function
+    named like a text program), the harmless redirect being
     left out of `raw` (its descriptor digit too). None when a quote is not closed or a
     backslash ends the text: what a shell would read is then not known."""
     segments, raw, unsingle, redirect = [], [], [], False
@@ -1285,6 +1290,10 @@ def _bash_segments(text):
         elif this in ";&|\n":
             segments.append(("".join(raw), "".join(unsingle), redirect))
             raw, unsingle, redirect = [], [], False
+        elif this in "(){}":
+            redirect = True
+            raw.append(this)
+            unsingle.append(this)
         elif this in "<>":
             harmless = _HARMLESS_REDIRECT_RE.match(text, index) if this == ">" else None
             if harmless:
