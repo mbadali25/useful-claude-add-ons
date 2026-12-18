@@ -18,6 +18,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 1.3.258: re-bump only - interim number on the CLDDEV-190 branch (PR #863, commit 3039fc10d, pushed, never on main) before CI found the repo-config reader audit counting the new decode-failure label and the test allowlist changed plugin/crew; the change is recorded under crew 1.3.259
 - crew 1.3.244: re-bump only - first number on the CLDDEV-184 branch (PR #852, pushed, never on main); re-set to 1.3.249 so the version-setting commit is the last to touch plugin/crew after main moved (1.3.243 merged in), and 1.3.245 to 1.3.248 are held by other open PR heads or earlier numbers on this branch
 - crew 1.3.247: re-bump only - interim number on the CLDDEV-184 branch (PR #852, pushed, never on main) before PR #853 took 1.3.248 and the version was re-set to 1.3.249; the change is recorded under crew 1.3.249
 - crew 1.3.242: re-bump only - first number on the promote gate reader branch (PR #847, commit a04346520, pushed, never on main) before CI's pwsh cache-isolation scan (L-0557) needed XDG_CACHE_HOME set at the PowerShell oracle's spawn site and the fix changed plugin/crew; the change is recorded under crew 1.3.243
@@ -178,6 +179,16 @@ read entries under any `## [` heading.
 
 - **Summary.** `crew` 1.3.255 makes two reaper tests independent of runner load; nothing a user runs changes.
 - **Reaper tests (CLDDEV-183, epic CLDDEV-158).** `test_a_spinning_orphan_is_ended` and `test_dry_run_ends_nothing` in `plugin/crew/tests/test_crew_reaper.py` now use a low test `spinCpuPct`, so a loaded runner cannot fail them, while they still run a real orphan, take a real CPU sample and do a real kill. `crew_reaper.py` is unchanged. Test-only; no production code and no behaviour change.
+
+### Fixed — crew 1.3.259: an undecodable repo config reads as could-not-tell in autopilot, never as defaults (CLDDEV-190)
+
+- **Summary.** `crew` 1.3.259 stops autopilot from treating a repo `.crew/config.json` it cannot decode (for example one nested too deeply for the interpreter) as if it were absent, so approval and questions settings no longer fall back to risky defaults on Python 3.11.
+- **Autopilot settings (CLDDEV-190, epic CLDDEV-158).** A present repo config that fails to decode is now reported as could-not-tell and the settings refuse, instead of reading as defaults; the two deeply-nested override cases in `test_crew_autopilot_sleep.py` hold on 3.11, 3.12 and 3.13, with a deterministic test for the undecodable case. Docs: none - behaviour fix, no documented key or default changed.
+
+### Added — crew 1.3.256: supported automated Codex dev run for /crew:implement (CLDDEV-198)
+
+- **Summary.** `crew` 1.3.256 gives `dev.provider=codex` a real launcher, `hooks/scripts/crew_codex_dev.py`, so `/crew:implement` runs a Codex developer in a sandboxed worktree instead of following prose.
+- **Codex dev run (CLDDEV-198, epic CLDDEV-2).** One `codex exec` call with a `workspace-write` sandbox rooted at the ticket's linked worktree, network off, an allow-listed environment, a timeout with process-tree reaping and the Stop gate held off the run; it refuses the main checkout, a detached HEAD and a protected branch. Codex edits and does not commit; the dispatcher reviews and commits. A missing CLI or model is `UNAVAILABLE` (exit 3), never a silent Claude fallback; a moved ref or a changed main checkout after the run is exit 8, a best-effort tripwire rather than a complete one. The dispatch is recorded as codex, so QA still bars a `gpt` reviewer. Tests use a fake `codex`; no real Codex run was made. Docs: `plugin/crew/README.md`, `commands/implement.md`, the crew-providers skill, the configuration guide and the Working with Codex guide.
 
 ### Fixed — crew 1.3.252: config doctor and fix keep exit 3 on hostile input and keep a confirmed guards.git.allow (CLDDEV-180)
 

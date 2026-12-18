@@ -8,6 +8,8 @@ traceback.
 
 import argparse
 import calendar
+import contextlib
+import contextvars
 import copy
 import hashlib
 import json
@@ -285,6 +287,34 @@ def _table_status(line, ticket_text):
     return None
 
 
+_CONFIG_ERRORS = contextvars.ContextVar("crew_config_errors", default=None)
+
+
+class ConfigDecodeError(ValueError):
+    """A config reader had to discard a layer during a checked read."""
+
+
+@contextlib.contextmanager
+def require_readable_config():
+    """Reject a result built from a failed decode without making the shared
+    readers raise. A shallow preflight can succeed where a deeper read fails."""
+    errors = []
+    token = _CONFIG_ERRORS.set(errors)
+    try:
+        yield
+    finally:
+        _CONFIG_ERRORS.reset(token)
+    if errors:
+        raise ConfigDecodeError(errors[0])
+
+
+def record_config_error(layer, exc):
+    """Keep the failure local to the decision that requested checked reads."""
+    errors = _CONFIG_ERRORS.get()
+    if errors is not None:
+        errors.append(f"{layer} could not be decoded ({type(exc).__name__})")
+
+
 def load_config(root):
     """Parse .crew/config.json -- the main checkout's in a linked worktree with no
     config of its own (`crew_common.repo_config_dir`). Returns {} when absent,
@@ -294,7 +324,8 @@ def load_config(root):
         return {}
     try:
         parsed = json.loads(text)
-    except (ValueError, RecursionError):  # RecursionError: a deeply nested file
+    except (ValueError, RecursionError) as exc:
+        record_config_error(".crew/config.json", exc)
         return {}
     return parsed if isinstance(parsed, dict) else {}
 
