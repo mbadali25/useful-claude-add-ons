@@ -400,6 +400,7 @@ A card's title can be changed after create with `crew_tracker.py retitle --ticke
 that order; if a write fails part-way, run the same command again and it finishes the
 files still holding the old title. Text you added after the title on the card is kept; a card
 whose text does not start with the title INDEX holds is refused, and nothing is changed.
+A note heading you added text to, or a malformed INDEX row, is refused the same way.
 
 Deeper: [Memory and Obsidian](memory-and-obsidian.md).
 
