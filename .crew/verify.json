@@ -228,6 +228,7 @@
                 "plugin/crew/hooks/scripts/crew_dispatch.py",
                 "plugin/crew/hooks/scripts/cloud-guard.sh",
                 "plugin/crew/hooks/scripts/crew_tfplan.py",
+                "plugin/crew/hooks/scripts/crew_pyinert.py",
                 "plugin/crew/tests/test_cloud_guard*.py",
                 "plugin/crew/tests/test_crew_tfplan.py"],
       "seconds": 47,
