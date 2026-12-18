@@ -18,6 +18,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 1.3.265: re-bump only - interim number on the CLDDEV-112 branch (PR #869, commit a81c5a2c1, pushed, never on main); dropped when main (crew 1.3.264) was merged in, and the lander sets the version this change ships under
 - crew 1.3.257: re-bump only - interim number on the CLDDEV-178 branch (PR #834, commit 734f2a5e4, pushed, never on main); dropped when main (crew 1.3.262) was merged in, and the lander sets the version this change ships under; the change is recorded under crew 1.3.264
 - crew 1.3.235: re-bump only - interim number on the CLDDEV-178 branch (PR #834, commit 71725810c, pushed, never on main) before merging main (crew 1.3.256) changed plugin/crew
 - crew 1.3.234: re-bump only - interim number on the CLDDEV-178 branch (PR #834, commit 3cbea03e8, pushed, never on main) before the Codex round 3 fix changed plugin/crew
