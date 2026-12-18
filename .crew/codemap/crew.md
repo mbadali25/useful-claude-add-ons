@@ -2261,7 +2261,8 @@ Obsidian vault). A CLI the commands call, not a hook.
   (`_board_following_index`, at most `WRITE_TRIES`), as a create whose INDEX half refuses writes no card.
   `retitle` (CLDDEV-174, JUDGEMENT on line numbers: grep the names) is `_files_retitle`, then the board
   card (`retitle_card`, via `_board_write`), then the note (`retitle_note`, `_note_retitle_write`), after
-  `_retitle_preflight` has refused everything it can tell before any write; a write that fails stops the
+  `_retitle_preflight` has refused everything it can tell before any write (a note heading with hand-added
+  text, a malformed INDEX row, duplicate INDEX rows, a card that only starts with the new title); a write that fails stops the
   call and a rerun with the same title finishes it. It is the only code that rewrites a note after
   `_create_note_once`.
   Jira/SDP answer `delegated` with `<sync> <KEY> --push --to <status>` at
