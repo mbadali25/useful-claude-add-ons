@@ -33,6 +33,13 @@ The bounds are enforced in code, not asked of a model:
   `queue` name it. Fix the cause, then delete its lines to retry. A broken
   `claude` login counts too, so check these after an outage. The run exits
   non-zero while any item is set aside.
+- **Stopped on the run limit.** A run that spent its 10 minutes after acking at
+  least one item exits 0 and logs `stopped on the run limit after Ns; N item(s)
+  left in the queue: ...`. Those items stay queued, no failure is counted, and
+  the next night picks them up. An item after the first is not started with under
+  120 seconds left, and items that already failed are tried after fresh ones. A
+  crash, an error exit, a timeout on the item that had the whole run, or a run
+  that distilled nothing still exits non-zero.
 - **Refused on a `.cmd` launcher.** An item whose transcript folder holds
   `& | < > ^ % ! ( ) "` is not run and the run exits non-zero; move the
   transcript or install the native `claude` executable.

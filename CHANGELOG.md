@@ -180,6 +180,13 @@ read entries under any `## [` heading.
 - **Summary.** `crew` 1.3.255 makes two reaper tests independent of runner load; nothing a user runs changes.
 - **Reaper tests (CLDDEV-183, epic CLDDEV-158).** `test_a_spinning_orphan_is_ended` and `test_dry_run_ends_nothing` in `plugin/crew/tests/test_crew_reaper.py` now use a low test `spinCpuPct`, so a loaded runner cannot fail them, while they still run a real orphan, take a real CPU sample and do a real kill. `crew_reaper.py` is unchanged. Test-only; no production code and no behaviour change.
 
+### Fixed - obsidian-vault 0.5.5: a gardener run that stops on its own time limit exits 0 (CLDDEV-194)
+
+- **Summary.** The gardener no longer reports a failure when it simply ran out of its 10-minute budget after distilling sessions; it says it stopped on the limit and what is left.
+- A run that acked at least one item and stopped only because `RUN_SECONDS` ran out exits 0 and prints `stopped on the run limit after Ns; N item(s) left in the queue: <ids>`. The cut-off item and any not started stay queued and no failure is counted. A crash, a processor error exit, a timeout on the item that had the whole run, a run that distilled nothing, a set-aside item and a refused item still exit non-zero.
+- An item after the first starts only with `MIN_START_SECONDS` (120 s, the shortest of the measured 2 to 3.5 minute sessions) left in the run, so none is started that cannot fit.
+- Items with a recorded failure are tried after those with none, so one oversized session at the front cannot use every run: the rest of the queue drains, and it is retried and set aside after 3 failures. Docs: `plugin/obsidian-vault/README.md`, `commands/garden.md`, `skills/obsidian-scheduling/SKILL.md`.
+
 ### Fixed — crew 1.3.259: an undecodable repo config reads as could-not-tell in autopilot, never as defaults (CLDDEV-190)
 
 - **Summary.** `crew` 1.3.259 stops autopilot from treating a repo `.crew/config.json` it cannot decode (for example one nested too deeply for the interpreter) as if it were absent, so approval and questions settings no longer fall back to risky defaults on Python 3.11.
