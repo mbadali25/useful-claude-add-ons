@@ -423,3 +423,47 @@ def test_the_round3_fix_adds_no_refusal_to_these(line):
 ))
 def test_the_proof_still_vouches_for_these(code):
     assert crew_pyinert.provably_inert(code, True)
+
+
+# The rule is judged by the command run (the terraform binary with `apply`),
+# not by the words on the line. A real apply is found however it is written;
+# a read-only command that only carries the words as text is not.
+REAL_APPLY = (
+    "terraform apply",
+    "terraform.exe apply",
+    "terraform apply -auto-approve -var x=1",
+    "terraform -chdir=infra apply -auto-approve",
+    "/usr/bin/terraform apply",
+    "C:/tools/terraform.exe apply -auto-approve",
+    "env TF_LOG=1 terraform apply",
+    "sudo terraform apply -auto-approve",
+    "sh -c 'terraform apply'",
+    "bash -c \"terraform apply -auto-approve\"",
+)
+
+TEXT_ONLY = (
+    "grep -rn 'terraform apply' docs/",
+    "rg \"terraform apply\" plugin",
+    "cat notes/terraform-apply.md",
+    "git log --oneline --grep 'terraform apply'",
+    "jq '.terraform.apply' x.json",
+    "python3 -c \"print(open('x.txt').read().count('terraform apply'))\"",
+    "cat <<'EOF'\nterraform apply\nEOF",
+    "echo 'run terraform apply later'",
+    "pytest -k test_terraform_apply_refused",
+    "python3 -m pytest plugin/crew/tests/test_cloud_guard.py"
+    " -k 'terraform and apply'",
+    _py("import re",
+        "print(re.findall('terraform apply', open('a.md').read()))",
+        head="python3 - <<'EOF'"),
+)
+
+
+@pytest.mark.parametrize("line", REAL_APPLY)
+def test_a_real_terraform_apply_is_refused_however_written(line):
+    assert "terraformApply" in _rules(line)
+
+
+@pytest.mark.parametrize("line", TEXT_ONLY)
+def test_a_read_only_command_naming_terraform_apply_is_allowed(line):
+    assert "terraformApply" not in _rules(line)
