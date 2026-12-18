@@ -239,7 +239,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 1.3.265**: `crew_config.py --guide` and pointers to the configuration guide. `crew` 1.3.265 makes the shipped configuration guide findable from where configuring starts: `crew_config.py --guide` prints its absolute path, and `/crew:init`, `/crew:help`, `/crew:config` and the `crew-setup` skill each name `${CLAUDE_PLUGIN_ROOT}/docs/configuration/guide.md`.
+- **crew 1.3.264**: The cloud guard no longer refuses python that only names Terraform as a Terraform apply. `crew` 1.3.264 stops the cloud guard refusing Python that starts no process as a `terraformApply`, while a real Terraform apply is still refused however it is written.
 - **crew 1.3.263**: Reaper spinner tests no longer flake under CPU load. `crew` 1.3.263 makes two reaper tests independent of runner load; nothing a user runs changes.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

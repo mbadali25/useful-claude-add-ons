@@ -18,6 +18,10 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 1.3.257: re-bump only - interim number on the CLDDEV-178 branch (PR #834, commit 734f2a5e4, pushed, never on main); dropped when main (crew 1.3.262) was merged in, and the lander sets the version this change ships under; the change is recorded under crew 1.3.264
+- crew 1.3.235: re-bump only - interim number on the CLDDEV-178 branch (PR #834, commit 71725810c, pushed, never on main) before merging main (crew 1.3.256) changed plugin/crew
+- crew 1.3.234: re-bump only - interim number on the CLDDEV-178 branch (PR #834, commit 3cbea03e8, pushed, never on main) before the Codex round 3 fix changed plugin/crew
+- crew 1.3.229: re-bump only - first number on the CLDDEV-178 branch (PR #834, commit 69b3aa553, pushed, never on main) before the review fix changed plugin/crew
 - crew 1.3.258: re-bump only - interim number on the CLDDEV-190 branch (PR #863, commit 3039fc10d, pushed, never on main) before CI found the repo-config reader audit counting the new decode-failure label and the test allowlist changed plugin/crew; the change is recorded under crew 1.3.259
 - crew 1.3.244: re-bump only - first number on the CLDDEV-184 branch (PR #852, pushed, never on main); re-set to 1.3.249 so the version-setting commit is the last to touch plugin/crew after main moved (1.3.243 merged in), and 1.3.245 to 1.3.248 are held by other open PR heads or earlier numbers on this branch
 - crew 1.3.247: re-bump only - interim number on the CLDDEV-184 branch (PR #852, pushed, never on main) before PR #853 took 1.3.248 and the version was re-set to 1.3.249; the change is recorded under crew 1.3.249
@@ -179,10 +183,10 @@ read entries under any `## [` heading.
 - crew 1.3.250: re-bump only - interim number on the CLDDEV-187 retitle branch (PR #858, pushed, never on main) before merging main (crew 1.3.252) moved the base; the change is recorded under crew 1.3.261
 - crew 1.3.254: re-bump only - interim number on the CLDDEV-187 retitle branch (PR #858, pushed, never on main) before merging main moved the base; the change is recorded under crew 1.3.261
 
-### Added — crew 1.3.265: `crew_config.py --guide` and pointers to the configuration guide (CLDDEV-112)
+### Fixed — crew 1.3.264: the cloud guard no longer refuses python that only names Terraform as a Terraform apply (CLDDEV-178)
 
-- **Summary.** `crew` 1.3.265 makes the shipped configuration guide findable from where configuring starts: `crew_config.py --guide` prints its absolute path, and `/crew:init`, `/crew:help`, `/crew:config` and the `crew-setup` skill each name `${CLAUDE_PLUGIN_ROOT}/docs/configuration/guide.md`.
-- **Guide pointers (CLDDEV-112, epic CLDDEV-14).** The read-only `--guide` flag resolves the path from the script's own location and exits 0; if the file is missing it exits 1 and names the path it looked for. Tests in `plugin/crew/tests/test_crew_config.py` cover both and assert the four pointers. Docs: `plugin/crew/README.md` and `docs/tickets/pending/R-C5.md` updated.
+- **Summary.** `crew` 1.3.264 stops the cloud guard refusing Python that starts no process as a `terraformApply`, while a real Terraform apply is still refused however it is written.
+- **Cloud guard (CLDDEV-178, no epic).** New `plugin/crew/hooks/scripts/crew_pyinert.py` reads the parsed code and vouches only for listed imports, names and attributes; `crew_guards.py` asks it only about code Python receives byte for byte (quoted `-c` code, a quoted heredoc or here-string). Text that merely names `terraform`, `terragrunt` or `tofu` in such code is allowed. `subprocess`, `importlib`, `exec`, `eval`, `getattr`, underscore attributes, a module from the repo, an import after a file write, a `pathlib` move or write under any name, and an unresolvable name or non-UTF-8-family source codec are judged as before or refused. Tests in `plugin/crew/tests/test_cloud_guard_clddev178.py`; the troubleshooting guide says what is allowed.
 
 ### Fixed — crew 1.3.263: reaper spinner tests no longer flake under CPU load (CLDDEV-183)
 
