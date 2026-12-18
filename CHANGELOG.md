@@ -179,6 +179,11 @@ read entries under any `## [` heading.
 - crew 1.3.250: re-bump only - interim number on the CLDDEV-187 retitle branch (PR #858, pushed, never on main) before merging main (crew 1.3.252) moved the base; the change is recorded under crew 1.3.261
 - crew 1.3.254: re-bump only - interim number on the CLDDEV-187 retitle branch (PR #858, pushed, never on main) before merging main moved the base; the change is recorded under crew 1.3.261
 
+### Added — crew 1.3.265: `crew_config.py --guide` and pointers to the configuration guide (CLDDEV-112)
+
+- **Summary.** `crew` 1.3.265 makes the shipped configuration guide findable from where configuring starts: `crew_config.py --guide` prints its absolute path, and `/crew:init`, `/crew:help`, `/crew:config` and the `crew-setup` skill each name `${CLAUDE_PLUGIN_ROOT}/docs/configuration/guide.md`.
+- **Guide pointers (CLDDEV-112, epic CLDDEV-14).** The read-only `--guide` flag resolves the path from the script's own location and exits 0; if the file is missing it exits 1 and names the path it looked for. Tests in `plugin/crew/tests/test_crew_config.py` cover both and assert the four pointers. Docs: `plugin/crew/README.md` and `docs/tickets/pending/R-C5.md` updated.
+
 ### Fixed — crew 1.3.263: reaper spinner tests no longer flake under CPU load (CLDDEV-183)
 
 - **Summary.** `crew` 1.3.263 makes two reaper tests independent of runner load; nothing a user runs changes.

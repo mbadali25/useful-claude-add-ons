@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.265**: `crew_config.py --guide` and pointers to the configuration guide. `crew` 1.3.265 makes the shipped configuration guide findable from where configuring starts: `crew_config.py --guide` prints its absolute path, and `/crew:init`, `/crew:help`, `/crew:config` and the `crew-setup` skill each name `${CLAUDE_PLUGIN_ROOT}/docs/configuration/guide.md`.
 - **crew 1.3.263**: Reaper spinner tests no longer flake under CPU load. `crew` 1.3.263 makes two reaper tests independent of runner load; nothing a user runs changes.
-- **crew 1.3.261**: Tracker retitle keeps the three title copies in step and refuses in preflight. `crew` 1.3.261 makes `crew_tracker.py retitle` refuse, before it writes anything, a note heading with hand-added text, a malformed INDEX row, duplicate INDEX rows and a card that only starts with the new title, so the card, the note and the INDEX row never disagree.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
