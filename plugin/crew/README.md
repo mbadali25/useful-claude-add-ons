@@ -499,6 +499,19 @@ Parallelism scales on independent work units, not job titles.
 
 **Model tiers are part of the design, not a cost knob.** QA walks `qa.order` (`qa.provider` ships as `auto`) and takes the first provider that probes clean — Codex, then Copilot pinned to a non-Claude model, then `reviewer` on `opus`. The ordering is not a preference ranking; it is a family-diversity ranking. A different model family is what makes review independent, so a provider that would land back on the author's own family is skipped rather than used, and if you cannot have a different family at all, the strongest model in this one is the only compensation left. The read-only roles run on `sonnet`: narrow brief, clean context, one deliverable. `explorer` is the exception and runs on `opus`: it maps unfamiliar code with only Read/Grep/Glob when no semantic index is available, and a wrong map is inherited by every role that works from it.
 
+#### Codex dev run (since CLDDEV-198)
+
+`/crew:implement` launches a `codex` developer with `hooks/scripts/crew_codex_dev.py`, not prose: a
+`workspace-write` sandbox rooted at the ticket's linked worktree, network off, an allow-listed environment, a
+timeout and process-tree reaping, the Stop gate held off the worktree for the run (its own lock), and a refusal to run in the main checkout or on a protected or detached branch.
+Codex edits and does not commit; the dispatcher reviews every `changed:` file (`git diff` alone misses untracked ones), inspects or deletes each gitignored file the run
+touched (`ignored-changed:`, a `.pyc` or `node_modules/` file a later gate would run) and commits. First line: `CODEX DEV OK` (0),
+`UNAVAILABLE: <state>` (3, could-not-tell: the CLI or model is missing or the run failed; never a silent fall
+back to Claude), `REFUSED` (4) or a moved ref or changed main checkout (8). QA independence is unchanged: the
+dispatch is recorded as codex, a `gpt` family, which bars a `gpt` reviewer. Codex's sandbox is the real
+control; the exit-8 checks after the run are a best-effort tripwire (a denylist), not a complete one. Details
+and known limits: `skills/crew-providers/alternative-providers.md`, "Codex dev run".
+
 #### Agents on Kimi (since L-0777)
 
 Claude Code's subagent `model` field takes Claude models only (`sonnet`, `opus`, `haiku`, `fable`, a full
