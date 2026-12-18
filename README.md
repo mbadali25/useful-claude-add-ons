@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 1.3.261**: Tracker retitle keeps the three title copies in step and refuses in preflight. `crew` 1.3.261 makes `crew_tracker.py retitle` refuse, before it writes anything, a note heading with hand-added text, a malformed INDEX row, duplicate INDEX rows and a card that only starts with the new title, so the card, the note and the INDEX row never disagree.
-- **crew 1.3.262**: Protected-policy baseline.json no longer stores unrowed protected values in plaintext. `crew` 1.3.262 stores a sha256 digest, not the value, for protected keys no reader row covers (`admin.*`, `accounts.*`, `applications.*`) in the machine `protected-policy/baseline.json`, so the baseline file no longer holds those values.
+- **crew 1.3.264**: The cloud guard no longer refuses python that only names Terraform as a Terraform apply. `crew` 1.3.264 stops the cloud guard refusing Python that starts no process as a `terraformApply`, while a real Terraform apply is still refused however it is written.
+- **crew 1.3.263**: Reaper spinner tests no longer flake under CPU load. `crew` 1.3.263 makes two reaper tests independent of runner load; nothing a user runs changes.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
