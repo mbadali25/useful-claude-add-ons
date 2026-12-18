@@ -172,6 +172,13 @@ read entries under any `## [` heading.
 - crew 1.3.236: re-bump only - interim number on the cloud-guard read-only branch (PR #844, pushed, never on main) before the backtick fix changed plugin/crew after the number was set; the change is recorded under crew 1.3.238
 - crew 1.3.237: re-bump only - interim number on the cloud-guard read-only branch (PR #844, pushed, never on main) before merging main (crew 1.3.233) changed plugin/crew after the number was set; the change is recorded under crew 1.3.238
 - crew 1.3.240: re-bump only - interim number on the config doctor and fix batch branch (PR #849, pushed, never on main); the BUDGETS.md line-count fix landed after the version was set (drift check); the change is recorded under crew 1.3.241
+- crew 1.3.250: re-bump only - interim number on the CLDDEV-187 retitle branch (PR #858, pushed, never on main) before merging main (crew 1.3.252) moved the base; the change is recorded under crew 1.3.261
+- crew 1.3.254: re-bump only - interim number on the CLDDEV-187 retitle branch (PR #858, pushed, never on main) before merging main moved the base; the change is recorded under crew 1.3.261
+
+### Fixed — crew 1.3.261: tracker retitle keeps the three title copies in step and refuses in preflight (CLDDEV-187)
+
+- **Summary.** `crew` 1.3.261 makes `crew_tracker.py retitle` refuse, before it writes anything, a note heading with hand-added text, a malformed INDEX row, duplicate INDEX rows and a card that only starts with the new title, so the card, the note and the INDEX row never disagree.
+- **Retitle (CLDDEV-187, no epic).** The four review nits from CLDDEV-174: a refusal now gives its true reason, every refusal sits in `_retitle_preflight`, and the INDEX cell it rewrites is always the right one; a card that already holds exactly the new title is left as it is even when an old title is a word-break prefix of it. Each has a failing test first in `plugin/crew/tests/test_crew_tracker_archive.py`.
 
 ### Fixed - obsidian-vault 0.5.5: a gardener run that stops on its own time limit exits 0 (CLDDEV-194)
 
