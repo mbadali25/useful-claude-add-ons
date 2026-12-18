@@ -203,7 +203,7 @@ QA rungs it just disqualified:
 | `kimi` (Kimi Code CLI, any model; or a Kimi Copilot pin) | `kimi` QA and any Copilot Kimi pin | the next family in `qa.order` |
 
 The family is the model's leading letters after any `vendor/` prefix, except that `claude` and `kimi` are decided by the provider (the Kimi Code id `k3` would otherwise read as family `k` and clear Kimi to review Kimi).
-That is why **`gpt-5.6-sol` and `gpt-5.6-luna` are the same `gpt` family as `gpt-6-astra`**: a diff written by codex bars all three, and QA falls to claude or kimi. Codex QA pins therefore apply to work codex did **not** write.
+That is why **`gpt-5.6-sol`, `gpt-6.2-sol` and `gpt-5.6-luna` are the same `gpt` family as `gpt-6-astra`**: a diff written by codex bars all four, and QA falls to claude or kimi. Codex QA pins therefore apply to work codex did **not** write.
 
 Say this consequence out loud whenever the QA pins are named:
 
@@ -239,7 +239,7 @@ a claim, not a change.
 /crew:model dev.provider codex                   # then read step 3 out loud
 /crew:model dev.roles.developer '{"provider": "codex", "model": "gpt-6-astra"}'
 /crew:model dev.roles.developer '{"provider": "claude", "model": "fable"}'   # explicit opt-in only
-/crew:model qa.roles.review '{"provider": "codex", "model": "gpt-5.6-luna"}'
+/crew:model qa.roles.review '{"provider": "codex", "model": "gpt-6.2-sol"}'
 /crew:model dev.fallback claude-sonnet-5
 ```
 

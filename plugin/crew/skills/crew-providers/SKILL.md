@@ -50,10 +50,12 @@ Crew fills every role with Claude except these:
 | `developer` (senior) | `dev.roles.developer` | codex | `gpt-6-astra` |
 | `security` | `dev.roles.security` | codex | `gpt-6-astra` |
 | QA phase-1 review, and the smoke test | `qa.roles.phase1`, `qa.roles.smoke` | codex | `gpt-5.6-sol` |
-| QA review, and gating | `qa.roles.review`, `qa.roles.gate` | codex | `gpt-5.6-luna` |
+| QA review | `qa.roles.review` | codex | `gpt-6.2-sol` |
+| QA gating | `qa.roles.gate` | codex | `gpt-5.6-luna` |
 
-Two rows carry the word "review" against two different models, so read the key
-and not the label: `qa.roles.phase1` is Sol, `qa.roles.review` is Luna.
+Use the role key to distinguish the two reviews. `qa.roles.phase1` uses
+`gpt-5.6-sol`, `qa.roles.review` uses `gpt-6.2-sol`, and `qa.roles.gate` uses
+`gpt-5.6-luna`.
 
 **Every role not named above runs on claude.** An absent `roles` entry is not an
 error state — it is the claude default, and that is how most of the roster is
@@ -98,7 +100,7 @@ Evaluation happens in this order, and the order is the whole interlock:
 
 1. **The family guard runs first.** The family that wrote the diff is struck
    from the QA walk. `family()` is the model's leading letters after any
-   `vendor/` prefix, lowercased, so `gpt-6-astra`, `gpt-5.6-sol` and
+   `vendor/` prefix, lowercased, so `gpt-6-astra`, `gpt-5.6-sol`, `gpt-6.2-sol` and
    `gpt-5.6-luna` are all `gpt`, and `kimi-k2.7-code` and `kimi-k3` are both
    `kimi`. `claude` and `kimi` are decided by provider instead: the Kimi Code
    CLI is `kimi` whatever it is pinned to, because its id `k3` reads as `k`.
@@ -108,10 +110,10 @@ A pin that beat the guard would let a model review its own family's diff, which
 is the single thing this interlock exists to prevent. Never document it, or
 build it, the other way round.
 
-The consequence is concrete. `gpt-5.6-sol` and `gpt-5.6-luna` are the same `gpt`
+`gpt-5.6-sol`, `gpt-6.2-sol` and `gpt-5.6-luna` are the same `gpt`
 family as `gpt-6-astra`, so when `developer` or `security` are pinned to
 `gpt-6-astra` and codex writes the
-diff, the guard bars **all** `gpt` models from reviewing it — including both QA
+diff, the guard bars **all** `gpt` models from reviewing it — including all QA
 pins above. QA falls to `claude` or to Copilot pinned to Kimi 2.7. **The Sol and
 Luna pins therefore apply to work codex did not write.**
 
@@ -279,7 +281,8 @@ while `kimi-k2.7-code` answers. Kimi 3's id (`kimi-k3`) happens to match its
 display name, which is exactly why the 2.7 mismatch has to be stated rather
 than assumed. Say "Kimi 2.7" to a person; write `kimi-k2.7-code` into config.
 Verified available as of the same probe: `gpt-6-astra`, `gpt-5.6-sol`,
-`gpt-5.6-luna`, `kimi-k2.7-code`, `kimi-k3`.
+`gpt-5.6-luna`, `kimi-k2.7-code`, `kimi-k3`. The current Codex default is
+`gpt-6.2-sol`. Probe it before use.
 
 **There is no `copilot` command that lists models.** `--model list` is rejected
 like any other bad name and `copilot help` does not enumerate them, so a previous
@@ -438,6 +441,10 @@ Codex or Copilot can write the code, not just review it. `dev.provider` ships as
   "copilot": { "model": null }
 }
 ```
+
+When Codex implements a change, a role model overrides `dev.codex.model`.
+The default is `gpt-6.2-sol`. With `null` and no role model, `crew_codex_dev.py`
+reports `model-missing` and skips the launch.
 
 Reach for this when the work plays to a different model's shape rather than
 because a change felt hard. This project's own pin — see "Role pins for this
