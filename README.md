@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **obsidian-vault 0.5.5**: A gardener run that stops on its own time limit exits 0. The gardener no longer reports a failure when it simply ran out of its 10-minute budget after distilling sessions; it says it stopped on the limit and what is left.
 - **crew 1.3.259**: An undecodable repo config reads as could-not-tell in autopilot, never as defaults. `crew` 1.3.259 stops autopilot from treating a repo `.crew/config.json` it cannot decode (for example one nested too deeply for the interpreter) as if it were absent, so approval and questions settings no longer fall back to risky defaults on Python 3.11.
-- **crew 1.3.256**: Supported automated Codex dev run for /crew:implement. `crew` 1.3.256 gives `dev.provider=codex` a real launcher, `hooks/scripts/crew_codex_dev.py`, so `/crew:implement` runs a Codex developer in a sandboxed worktree instead of following prose.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
