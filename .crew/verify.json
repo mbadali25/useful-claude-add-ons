@@ -78,6 +78,23 @@
       {"tool": "actionlint", "command": ["uvx", "--from", "actionlint-py==1.7.12.25", "actionlint"]}
     ]
   },
+  "_note_slices": "Named slices for scripts/gate-runner.py --slice NAME (R-82, CLDDEV-105): a rule runs in a slice when its paths are hit by changed paths inside the slice globs. verify-gate does not read this key yet (R-81).",
+  "slices": {
+    "web": {
+      "paths": [
+        "plugin/crew/hooks/scripts/webtest*",
+        "plugin/crew/tests/test_webtest*",
+        "plugin/crew/commands/webtest.md",
+        "plugin/crew/skills/stack-web/**",
+        "skills/web-testing-playwright/**"
+      ],
+      "why": "web testing: the webtest guard, its suites, the command and the two web skills"
+    },
+    "docs": {
+      "paths": ["**/*.md", "docs/**", "**/*.mmd", "**/*.html"],
+      "why": "documentation and diagram sources"
+    }
+  },
   "rules": [
     { "id": "marketplace-manifests", "paths": [".claude-plugin/marketplace.json", "**/.claude-plugin/plugin.json",
                 "**/pyproject.toml", "plugin/**", "skills/**", "MARKETPLACE.md",
