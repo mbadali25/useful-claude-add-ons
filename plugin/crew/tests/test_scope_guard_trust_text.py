@@ -155,7 +155,39 @@ BLOCKED = [
     "cat <&3 > ~/.claude/crew/verify-trust.json",
     "cat <<< '{}' > ~/.claude/crew/verify-trust.json",
     "grep x f >& ~/.claude/crew/verify-trust.json",
+    # review 2 of #868 at 9234fdf57: a quote after `#` is a comment to bash, not a string
+    f"echo x #'\npython3 {_VT}.py approve --root . --yes #'",
+    f"echo x #\"\npython3 {_VT}.py approve --root . --yes #\"",
+    f"echo x #'\nenv -u CLAUDECODE python3 {_VT}.py approve --root . --yes #'",
+    f"echo x #'\npython3 {_VT}.py allow-owner github.com/x --yes #'",
+    f"echo x #'\npython3 -m {_VT} approve --root . #'",
+    f"echo x #\"\necho 'python3 {_VT}.py approve --root .' | sh #\"",
+    "echo x #\"\necho '{}' > ~/.claude/crew/verify-trust.json #\"",
+    "grep x f #'\ncat /tmp/a > ~/.claude/crew/verify-trust.json #'",
+    "echo x #'\npython3 -c \"import importlib; importlib.import_module('ver'+'ify_tr'+'ust')\" #'",
+    f"echo x;#'\npython3 {_VT}.py approve #'",
+    f"echo x|#'\npython3 {_VT}.py approve #'",
+    # siblings: a character the segmenter does not model makes the command not text
+    f"grep x f\r\npython3 {_VT}.py approve",
+    f"grep\u00a0x f; python3 {_VT}.py approve",
+    f"echo $'a\\'' ; python3 {_VT}.py approve",
+    f"echo $\"a\" ; python3 {_VT}.py approve",
+    f"echo \"$(echo \")\")\" ; python3 {_VT}.py approve",
+    f"echo a\\#'\npython3 {_VT}.py approve #'",
+    f"echo x \x00\npython3 {_VT}.py approve",
+    f"echo a\\'\npython3 {_VT}.py approve --root .",
+    f"echo a\\'\npython3 {_VT}.py approve --root . \\'",
+    f"rg '{_VT}.py approve' $OPTS",
+    f"rg '{_VT}.py approve' `cat opts`",
 ]
+
+
+@pytest.mark.parametrize("text", [
+    "grep 'a\rb' f", "grep 'a\x00b' f", "grep \"a\rb\" f", "echo \"$x\"", "echo \"`x`\"",
+    "echo $'a'", "echo $\"a\"", "echo a\\ b", "echo a # b", "echo a\u2003b", "echo 'a", "echo \"a",
+])
+def test_the_segmenter_reads_an_unmodeled_feature_as_unknown(text):
+    assert scope_guard._bash_segments(text) is None  # pylint: disable=protected-access
 
 
 @pytest.mark.parametrize("command", [
@@ -163,6 +195,9 @@ BLOCKED = [
     "grep -n x f 2>&1 | head -3",
     "grep -n verify_ f 2>/dev/null",
     "echo 'a (b) {c}' && grep -n 'f(x)' a.py",
+    "grep -n '# importlib trust' a.py",
+    f"git commit -m 'fix #12: a grep for {_VT}.py approve is text'",
+    "rg -n \"exec\\(|# sys.path\" a.py",
 ])
 def test_a_harmless_descriptor_redirect_or_quoted_bracket_stays_text(command):
     assert refusal(command) is None

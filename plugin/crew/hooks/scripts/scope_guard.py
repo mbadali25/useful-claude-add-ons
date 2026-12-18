@@ -1252,6 +1252,9 @@ _TEXT_PROGRAMS = {
     # Not `gh alias` or an extension, which run programs.
     "gh": lambda args: bool(args) and args[0] in ("pr", "issue", "api"),
 }
+# Outside any quote: a backslash, a comment, a variable or substitution, or anything but
+# printable ASCII, space, tab and newline.
+_UNMODELED_CHAR_RE = re.compile(r"[\\#$`]|[^\x20-\x7e\t\n]")
 # A redirect a text command may carry: to /dev/null or to another descriptor.
 # The descriptor ends the word: `>&1/../x` is a file named after a folder `1`, and
 # `>& file` writes both streams to a file.
@@ -1264,8 +1267,17 @@ def _bash_segments(text):
     segment holds an unquoted `<`, a `>` other than `_HARMLESS_REDIRECT_RE`, or a
     bracket that groups or defines (`(`, `)`, `{`, `}`: a subshell, a group, a function
     named like a text program), the harmless redirect being
-    left out of `raw` (its descriptor digit too). None when a quote is not closed or a
-    backslash ends the text: what a shell would read is then not known."""
+    left out of `raw` (its descriptor digit too).
+
+    None for every feature this does not model, so the caller reads the command as
+    code (`_UNMODELED_CHAR_RE` and the branches below; the full table is in the PR
+    that added it, CLDDEV-179): a quote left open; a CR or NUL anywhere; outside
+    single quotes, a `$` or backtick (variables, `$'..'`, `$"..."`, substitutions);
+    outside any quote, a backslash (escapes, line continuations), a `#` (a comment
+    hides what follows from this reader, not from bash) or any character other than
+    printable ASCII, space, tab and newline (Unicode or control whitespace)."""
+    if "\r" in text or "\x00" in text:
+        return None
     segments, raw, unsingle, redirect = [], [], [], False
     quote, index = None, 0
     while index < len(text):
@@ -1273,16 +1285,19 @@ def _bash_segments(text):
         if quote == "'":
             raw.append(this)
             quote = None if this == "'" else quote
-        elif this == "\\":
-            if index + 1 >= len(text):
-                return None
-            raw.append(text[index:index + 2])
-            unsingle.append(text[index:index + 2])
-            index += 1
         elif quote == '"':
+            if this in "$`":
+                return None
+            if this == "\\":
+                raw.append(text[index:index + 2])
+                unsingle.append(text[index:index + 2])
+                index += 2
+                continue
             raw.append(this)
             unsingle.append(this)
             quote = None if this == '"' else quote
+        elif _UNMODELED_CHAR_RE.match(this):
+            return None
         elif this in "'\"":
             quote = this
             raw.append(this)
@@ -1316,10 +1331,10 @@ def _bash_segments(text):
 
 def _text_segment(segment):
     """True when one `_bash_segments` segment runs a `_TEXT_PROGRAMS` program on
-    literal words: no redirect, no `$` or backtick outside single quotes (a variable
-    may hold an option, a substitution runs a command), no assignment before it."""
-    raw, unsingle, redirect = segment
-    if redirect or "$" in unsingle or "`" in unsingle:
+    literal words: no redirect, no assignment before it (`_bash_segments` already
+    refused a variable, a substitution and every other unmodeled feature)."""
+    raw, _unsingle, redirect = segment
+    if redirect:
         return False
     try:
         words = shlex.split(raw)
