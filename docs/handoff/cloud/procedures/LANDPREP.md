@@ -44,6 +44,7 @@ A feature batch of 5-6 review-clean, Windows-green PRs lands as ONE batch PR:
 4. Re-measure BUDGETS, regenerate rules, rebuild changed guides (before the version commit).
    Run the FULL plugin/crew/tests on the batch branch before pushing, not the mapped subset: batch 6's only BLOCK (test_tool_resolution pins exact crew_*.py line numbers; a member moved one) showed only in the full run.
    Once #499 (L-1518) is on main: run `python3 scripts/sync-updates.py` IN the version commit, after the CHANGELOG heading is final, so the README "What's new" block matches. CI's `--check` fails otherwise. The batch heading `### crew X.Y.Z — batch <n>: <tickets>` with `####` per-PR entries renders as one line listing the parts.
+   Since CLDDEV-217 the same run also regenerates crew's opt-in inventory (`plugin/crew/tests/data/optin_inventory.json`) and the version-stamped standards exports (`crew_standards.py export`), so run it after every version bump and every sabotage-mutation or `scope_guard` change, before the first push; `--check` reports either one stale.
 5. Open the batch PR: title `Batch <n>: <TICKET>, <TICKET>, ...`, body `Tickets: ...` naming every ticket and `Lands: #a, #b, ...`. Its CI is the gate (all 6+3 Windows shards and the gate job). A merge-resolution review covers any real content conflict.
 6. Merge the batch PR (merge commit). GitHub marks each original PR merged because its head is now in main; if one is not, close it with a comment "landed in batch PR #N".
 Harness PRs still land ALONE, never in a batch PR.

@@ -36,17 +36,31 @@ directory's own file, and they stay although each source now has one host:
   correct in at most one host depth, and a second host can come back. Keep links in the preamble, which is
   never mirrored, and write paths in the sections as inline code.
 
-Run with no arguments to rewrite every block. Run with ``--check`` to verify the
-blocks are current -- it writes nothing, prints what is stale, and exits 1.
+**The generated crew files (CLDDEV-217).** Two more files are derived from the
+tree and fail CI when left behind, and neither README rule above regenerates
+them: crew's opt-in inventory, which moves whenever a PR adds a sabotage
+mutation, and crew's version-stamped standards exports, which move on every
+crew version bump. The lander's regenerate step ran only this script, so both
+reached CI stale (``test_inventory_matches_what_the_tree_generates`` and
+"standards export STALE"). This script now runs their own generators too, so
+one command after a bump or a ``scope_guard`` change leaves nothing stale. Each
+generator keeps its own logic; this script only runs its ``--check`` and, when
+that says stale, its write mode, then checks again.
 
-Exit codes: 0 everything current (or written), 1 a block is stale under
-``--check``, 2 a structural problem the script will not paper over.
+Run with no arguments to rewrite every block and regenerate every stale
+generated file. Run with ``--check`` to verify all of it is current -- it writes
+nothing, prints what is stale, and exits 1.
+
+Exit codes: 0 everything current (or written), 1 something is stale under
+``--check``, 2 a structural problem the script will not paper over (including a
+generator that is missing, or still stale after its own write).
 """
 
 from __future__ import annotations
 
 import argparse
 import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import NoReturn
@@ -60,6 +74,18 @@ SOURCES = {
     "skills": ("skills/README.md",),
     "mcp-servers": ("mcp-servers/README.md",),
 }
+
+# Generated files whose own generator owns the content (CLDDEV-217): a label for
+# the messages, the generator's argv after the interpreter (run from ROOT), and
+# the extra arguments for its check and write modes. Each generator's --check
+# exits 0 when current and non-zero when stale.
+GENERATORS = (
+    ("plugin/crew/tests/data/optin_inventory.json",
+     ("plugin/crew/tests/optin_inventory.py",), ("--check",), ("--write",)),
+    ("crew standards exports",
+     ("plugin/crew/hooks/scripts/crew_standards.py", "export"),
+     ("--check", "--root", "."), ("--write", "--root", ".")),
+)
 
 CHANGELOG = "CHANGELOG.md"
 WHATS_NEW_HOST = "README.md"
@@ -325,6 +351,49 @@ def render_whats_new(changelog: str) -> str:
     return "\n".join(lines) + f"\n\nFull history: [{CHANGELOG}]({CHANGELOG})."
 
 
+def run_generator(argv: tuple[str, ...], mode: tuple[str, ...]) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, *argv, *mode], cwd=ROOT, capture_output=True,
+                          text=True, check=False)
+
+
+def generator_output(result: subprocess.CompletedProcess) -> str:
+    return "\n".join(part.strip() for part in (result.stdout, result.stderr) if part.strip())
+
+
+def generated(check: bool) -> list[str]:
+    """Check, and unless ``check`` regenerate, every file in GENERATORS.
+
+    Returns the labels still stale (``check`` only) and prints what it wrote.
+    A missing generator is structural, never skipped: skipping would report a
+    file "current" that nothing looked at. A write that leaves the file stale
+    is structural too, so a generator that crashes is not mistaken for one
+    that only had work to do.
+    """
+    stale = []
+    for label, argv, check_args, write_args in GENERATORS:
+        script = ROOT / argv[0]
+        if not script.is_file():
+            fail(f"{argv[0]} does not exist, so {label} cannot be checked")
+        result = run_generator(argv, check_args)
+        if result.returncode == 0:
+            continue
+        if check:
+            print(f"sync-updates: {label} is stale -- run scripts/sync-updates.py")
+            detail = generator_output(result)
+            if detail:
+                print(detail)
+            stale.append(label)
+            continue
+        wrote = run_generator(argv, write_args)
+        again = run_generator(argv, check_args)
+        if wrote.returncode != 0 or again.returncode != 0:
+            fail(f"{label} is still stale after {' '.join(argv + write_args)} "
+                 f"(write exit {wrote.returncode}, check exit {again.returncode}):\n"
+                 + (generator_output(wrote) or generator_output(again)))
+        print(f"sync-updates: wrote {label}")
+    return stale
+
+
 def fail(message: str) -> NoReturn:
     print(f"sync-updates: {message}", file=sys.stderr)
     raise SystemExit(2)
@@ -368,11 +437,13 @@ def main() -> int:
     stale = sorted(target for target, text in updated.items() if text != read(ROOT / target))
 
     if args.check:
-        if stale:
-            for target in stale:
-                print(f"sync-updates: {target} is stale -- run scripts/sync-updates.py")
+        for target in stale:
+            print(f"sync-updates: {target} is stale -- run scripts/sync-updates.py")
+        stale_generated = generated(check=True)
+        if stale or stale_generated:
             return 1
-        print(f"sync-updates: {len(updated)} README files current")
+        print(f"sync-updates: {len(updated)} README files and {len(GENERATORS)} generated "
+              "files current")
         return 0
 
     for target in stale:
@@ -380,6 +451,7 @@ def main() -> int:
         print(f"sync-updates: wrote {target}")
     if not stale:
         print(f"sync-updates: {len(updated)} README files already current")
+    generated(check=False)
     return 0
 
 
