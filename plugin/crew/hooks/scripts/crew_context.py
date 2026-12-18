@@ -87,7 +87,8 @@ VAULT_TOOL_RE = re.compile(r"^mcp__.*(obsidian|vault|basic[-_]memory)", re.IGNOR
 _FILE_TOOLS = frozenset({"Read", "Edit", "Write", "MultiEdit", "NotebookEdit", "apply_patch"})
 _PATCH_FILE_RE = re.compile(r"^\*\*\* (?:Update|Add|Delete) File: (.+)$", re.MULTILINE)
 _NOT_SUBSYSTEMS = frozenset({"INDEX.md", "UPGRADE.md", "MIGRATION.md"})
-_ANCHOR_RE = re.compile(r"^anchor:\s*(?:\S*@)?([0-9a-f]{7,40})\s*$", re.MULTILINE | re.IGNORECASE)
+# Same pattern as crew_freshness._ANCHOR_RE (CLDDEV-140): a note may follow the sha.
+_ANCHOR_RE = re.compile(r"^anchor:[ \t]*(?:\S*@)?([0-9a-f]{7,40})\b", re.MULTILINE | re.IGNORECASE)
 _PATHS_LINE_RE = re.compile(r"^paths:\s*(.+)$", re.MULTILINE | re.IGNORECASE)
 _CITED_RE = re.compile(r"`([A-Za-z0-9_.][A-Za-z0-9_.@+-]*(?:/[A-Za-z0-9_.@+-]+)+)(?::[\d,-]+)?`")
 _WINDOWS = (("[1m]", 1_000_000), ("fable", 1_000_000), ("opus-5", 1_000_000),

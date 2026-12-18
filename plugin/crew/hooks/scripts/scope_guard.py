@@ -191,12 +191,96 @@ _ASSEMBLY_RE = re.compile(r"[\"']\s*\+\s*[\"']|\.join\(|\bchr\(|__import__|\bimp
                           re.IGNORECASE)
 _DYNAMIC_IMPORT_RE = re.compile(r"__import__|\bimportlib\b|\bexec\(|\beval\(|\bexecfile\(",
                                 re.IGNORECASE)
-_SCRIPTS_DIR_RE = re.compile(r"hooks[\\/]+scripts|\bsys\.path\b|verify_|trust", re.IGNORECASE)
+# What points a run-time import at the plugin scripts directory or the trust module: the
+# directory, the module's name or a piece of it (`verify_` of any length, `trust` of any
+# length), or `sys.path`. A dynamic import beside any of them is refused. This is main's
+# own list and it applies whenever anything but the file loader imports at run time
+# (`__import__('verify_xtrust'.replace('x', ''))` is refused through `verify_`).
+_SCRIPTS_DIR_BROAD_RE = re.compile(r"hooks[\\/]+scripts|\bsys\.path\b|verify_|trust", re.IGNORECASE)
+# Only a command whose SOLE run-time import is the file loader reads these narrower hints
+# (the field's false positives: `t.verify_files()` and `TRUSTED_SCRIPTS_FILE` beside a
+# guard script loaded by path): the scripts directory, `verify_` outside a method call,
+# a bare `trust` (not `trusted`).
+_LOADER_HINT_RE = re.compile(
+    r"hooks[\\/]+scripts|verify_|(?<![A-Za-z0-9])trust(?![A-Za-z])", re.IGNORECASE)
+_VERIFY_METHOD_RE = re.compile(r"\.\s*verify_\w*\s*\(")
+_SYS_PATH_RE = re.compile(r"\bsys\.path\b")
+# The one `sys.path` edit read as harmless: a literal ABSOLUTE directory.
+_SYS_PATH_LITERAL_RE = re.compile(
+    r"\bsys\.path\.(?:insert\(\s*-?\d+\s*,|append\()\s*[rR]?([\"']?)"
+    r"(?:[A-Za-z]:[\\/]|/(?![\\/]))[^\"'\n$`{}%,()]*\1\s*\)")
+# A module loaded from a file path (`importlib.util.spec_from_file_location`) is the
+# only dynamic import read as naming no module. Anything else (`import_module`,
+# `__import__`, `exec`, `eval`, `importlib.reload`) keeps every `sys.path` use a hint.
+_FILE_LOADER_RE = re.compile(
+    r"\bimport\s+importlib\.util\b|\bimportlib\.util\b|\bspec_from_file_location\b|"
+    r"\bmodule_from_spec\b|\bexec_module\b")
+
+
+def _dynamic_import_near_scripts(text):
+    """True when `text` imports at run time and points at the plugin scripts
+    directory or the trust module (`_SCRIPTS_DIR_BROAD_RE`, `_LOADER_HINT_RE`).
+
+    A module loaded from a literal file path is NOT read as harmless, whatever the
+    path: a copy of the trust module under another name is the same code, and a verb
+    handed to it later (`g.main(['approve'])`) is no word the guard can tell from any
+    other argument."""
+    if not _DYNAMIC_IMPORT_RE.search(text):
+        return False
+    if _DYNAMIC_IMPORT_RE.search(_FILE_LOADER_RE.sub("", text)):
+        return bool(_SCRIPTS_DIR_BROAD_RE.search(text))
+    if _LOADER_HINT_RE.search(_VERIFY_METHOD_RE.sub("", text)):
+        return True
+    paths = _SYS_PATH_RE.findall(text)
+    return bool(paths) and len(paths) != len(_SYS_PATH_LITERAL_RE.findall(text))
+
+
 _TRUST_WRITER_CALL_RE = re.compile(r"\bmain\s*\(|\bcmd_\w+|\bupdate_store\b|\b_Lock\b|"
                                    r"\bsys\.argv\b|\bparse_args\b|\bbuild_parser\b")
 _STORE_OVERRIDE_RE = re.compile(r"\bCREW_VERIFY_TRUST_FILE\b")
 _SESSION_VAR_RE = re.compile(r"\bCLAUDECODE\b")
 _STORE_DIR_RE = re.compile(r"[\\/]crew[\\/]+verify-", re.IGNORECASE)
+# A file under a `crew/` directory whose name only begins `verify-` is the store only when
+# it may become `verify-trust*` (`docs/crew/verify-rationale.md` is a repo document). The
+# literal letters right after `verify-` decide: once they differ from `trust` nothing
+# that follows (a glob, a variable, a quote, a `+`) can make the name the store's, and
+# while they are empty, or a prefix of `trust` or start with it, anything may.
+_VERIFY_WORD_RE = re.compile(r"[A-Za-z0-9._-]*")
+
+
+# A path component followed by `/..`, and a `/./`: both fold away when the shell opens the
+# file (`crew/verify-rationale/../verify-t*` is `crew/verify-t*`).
+_DOTDOT_RE = re.compile(
+    r"([^\\/\s\"'`;&|<>()]{1,255})[\\/]+\.\.(?=[\\/]|[\s\"'`;&|<>()]|$)[\\/]*")
+_DOT_RE = re.compile(r"(?<=[\\/])\.[\\/]+")
+
+
+def _fold_one(hit):
+    """A component and the `..` after it cancel; a `.` or `..` component stays."""
+    return hit.group() if hit.group(1) in (".", "..") else ""
+
+
+def _fold_dotdot(text):
+    """`text` with each `name/..` and `/./` collapsed, as a path is when it is opened."""
+    while True:
+        folded = _DOT_RE.sub("", _DOTDOT_RE.sub(_fold_one, text))
+        if folded == text:
+            return text
+        text = folded
+
+
+def _store_dir_named(text):
+    """True when `text` names a file under a `crew/` directory that may be the
+    verify trust store or its lock (`_STORE_DIR_RE`, `_VERIFY_WORD_RE`). Every
+    `crew/verify-` is judged, in the text as written and with `..` folded."""
+    if not _STORE_DIR_RE.search(text) and "crew" not in text.lower():
+        return False
+    for reading in (text, _fold_dotdot(text)):
+        for hit in _STORE_DIR_RE.finditer(reading):
+            word = _VERIFY_WORD_RE.match(reading, hit.end()).group().lower()
+            if "trust".startswith(word) or word.startswith("trust"):
+                return True
+    return False
 # A line continuation: bash's backslash-newline, which the shell deletes (so it
 # can split a word), and PowerShell's backtick-newline, which reads as a space.
 _BASH_CONTINUATION_RE = re.compile(r"\\\r?\n")
@@ -656,9 +740,18 @@ _BOLD_PROPERTY_RE = re.compile(
 _INDEXED_PROPERTY_RE = re.compile(
     r"(\A" + _FOREACH + r")Add-Content [\w./-]+ \(\"[^\"'$`();&|\r\n]*\" -f "
     + _PROPERTY.format(index=r"\[[0-9]+\]") + r",(?= )", re.ASCII)
+# A PowerShell type literal at the start of a word or after `(`, `=`, `,` (`[void][System.
+# Management.Automation.Language.Parser]::ParseFile($f)`, `[ref]$e`): read as a bracket
+# wildcard it makes a word with `.P` beside a variable. Only a few type names and dotted
+# `A.B` names count; a class such as `[v]` or `[a-z]`, and any bracket that follows path
+# text (`ver[int]fy`), stays a wildcard.
+_TYPE_LITERAL_RE = re.compile(
+    r"()(?<![\w./\\-])\[(?:void|ref|string|int|long|bool|object|xml|regex|datetime|"
+    r"pscustomobject|[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+)(?:\[\])?\]"
+    r"(?=::|\[|\$)", re.IGNORECASE)
 _PROPERTY_SHAPE_RES = {
     "Bash": (),
-    "PowerShell": (_BOLD_PROPERTY_RE, _INDEXED_PROPERTY_RE),
+    "PowerShell": (_BOLD_PROPERTY_RE, _INDEXED_PROPERTY_RE, _TYPE_LITERAL_RE),
 }
 # What only prints or stores its words (fix round 3): a runner word among them is
 # text, unless a substitution or block opens it (`_opened_command_runs`), or a later
@@ -1122,14 +1215,14 @@ def _assembled_trust_refusal(text, plain=False):
         return "it builds a verify_trust call at run time; only a person at a terminal trusts a repo"
     if names and _TRUST_IMPORT_RE.search(text) and _TRUST_WRITER_CALL_RE.search(text):
         return "it calls the verify trust store's writers; only a person at a terminal trusts a repo"
-    if _DYNAMIC_IMPORT_RE.search(text) and _SCRIPTS_DIR_RE.search(text):
+    if _dynamic_import_near_scripts(text):
         return ("it imports from the plugin scripts directory at run time, which can reach the "
                 "verify trust store; only a person at a terminal trusts a repo")
     if _STORE_OVERRIDE_RE.search(text):
         return "it names CREW_VERIFY_TRUST_FILE, the verify trust store's test seam"
     if names and _SESSION_VAR_RE.search(text):
         return "it names CLAUDECODE beside verify_trust; the session variable is not the model's"
-    if _STORE_DIR_RE.search(text) and _WRITES_RE.search(text):
+    if _store_dir_named(text) and _WRITES_RE.search(text):
         return "it writes a verify-* file under crew's config directory, the verify trust store"
     return None
 
@@ -1335,7 +1428,67 @@ def _script_verb_refusal(text):
     return None
 
 
-def _wildcard_script_refusal(text, runs_by_segment):
+# Programs whose operands are only ever files or text, never a program to run: none of
+# these options or arguments starts a process. A wildcard operand of one of them
+# (`wc -l $S/a/*.py $S/b/*.py`, `for f in "$d"/*.py $E`) is a list of files, not a
+# script given a verb. Not listed: anything that runs, compiles or interprets its
+# operands (`sed`, `awk`, `find`, `xargs`, `git`, `file`, `env`, `eval`, a shell), and
+# not `echo` or `printf`: they print their operands, and bash has already expanded a
+# wildcard into the script's real name, so `echo /p/verify_t*st.py $V | bash` hands a
+# shell the script and its verb. Nor `for`: its body may run what it collects.
+_DATA_COMMANDS = {
+    "Bash": frozenset({"ls", "cat", "head", "tail", "wc", "grep", "egrep", "fgrep", "cp", "mv",
+                       "rm", "diff", "cmp", "stat", "uniq", "cut", "du", "sha256sum",
+                       "sha1sum", "md5sum", "mkdir", "touch"}),
+    "PowerShell": frozenset({"get-childitem", "gci", "ls", "dir", "copy-item", "cp", "copy",
+                             "remove-item", "rm", "del", "select-string", "get-content", "cat",
+                             "type", "test-path", "get-item", "measure-object", "get-filehash",
+                             "write-output", "write-host", "echo"}),
+}
+_SUBSTITUTION_RE = re.compile(r"\$\(|`|<\(|>\(")
+
+
+# What may stand around a `for` header without running what the loop collects: the loop's
+# own words, a print, and the file-only programs. Any other command in the same text (a
+# program given `$A`, a pipe into `xargs`) may run the words the loop builds.
+_LOOP_WORDS = frozenset({"for", "do", "done", "echo", "printf", "cd", "true", "false", ":",
+                         "[", "test", "{", "}", "if", "fi", "then", "else"})
+_QUOTED_RE = re.compile(r"\"[^\"\n]*\"|'[^'\n]*'")
+
+
+def _loop_is_data(text, tool):
+    """True when every command of `text` is a loop word or file-only program, so a
+    `for` header's words are only listed (`for f in "$d"/*.py $E; do echo $f; done`)."""
+    names = _DATA_COMMANDS.get(tool, frozenset())
+    for segment in re.split(r"[\n;&|]", _QUOTED_RE.sub('""', text)):
+        tokens = [word for word, _ in _words(segment)]
+        while tokens and (tokens[0] in ("do", "then", "else") or _ASSIGNMENT_RE.match(tokens[0])):
+            tokens = tokens[1:]
+        if tokens and tokens[0] not in _LOOP_WORDS and tokens[0] not in names:
+            return False
+    return True
+
+
+def _data_command_index(segment, tokens, tool, loops_are_data=False):
+    """The index of the command word of `segment` when that program only reads or
+    moves files and the segment opens no substitution (one inside its arguments
+    would run a command of its own), else None. `for` counts only when
+    `loops_are_data` (`_loop_is_data`)."""
+    names = _DATA_COMMANDS.get(tool)
+    if not names or not tokens or _SUBSTITUTION_RE.search(segment):
+        return None
+    first = _first_word_index(tokens)
+    if first is None:
+        return None
+    word = tokens[first]
+    if re.search(r"[/\\$\"'*?\[{]", word):
+        return None
+    if word == "for" and tool == "Bash":
+        return first if loops_are_data else None
+    return first if (word.lower() if tool == "PowerShell" else word) in names else None
+
+
+def _wildcard_script_refusal(text, runs_by_segment, tool=None, loops_are_data=False):
     """Why a reading is refused for a wildcard script path given a variable, or
     None. The first check is main's: a wildcard word with `.p` anywhere in it
     before a variable, whatever stands in front of it. The second adds to it
@@ -1348,8 +1501,13 @@ def _wildcard_script_refusal(text, runs_by_segment):
         runs_by_segment = [True] * len(segments)
     for segment, runs in zip(segments, runs_by_segment):
         pairs = _words(segment)
-        for (before, _), (after, after_raw) in zip(pairs, pairs[1:]):
+        data_at = _data_command_index(segment, [word for word, _ in pairs], tool,
+                                      loops_are_data)
+        for position, ((before, _), (after, after_raw)) in enumerate(zip(pairs, pairs[1:])):
             if not _GLOB_SCRIPT_RE.search(before):
+                continue
+            # A bracket is read as a wildcard whatever it was meant for (kept as before).
+            if data_at is not None and position > data_at and "[" not in before:
                 continue
             dotted = ".p" in before.lower()
             refused = dotted and after.startswith(("$", "`"))
@@ -1359,6 +1517,153 @@ def _wildcard_script_refusal(text, runs_by_segment):
                 return ("a wildcard script path is given a variable where the verify trust verb "
                         "goes; only a person at a terminal trusts a repo")
     return None
+
+
+# A quoted here-document (`<<'EOF'`): bash expands nothing in its body and runs none of
+# it. Two consumers make the body inert for the checks that read SHELL words: `cat` into
+# one literal prose file (a PR body, a note), whose whole body is then data for every
+# check; and a Python interpreter reading its program from stdin, whose body is Python
+# (a `$` or `*` in it is no shell word) unless it can start a process or import by
+# name (`_SCRIPT_REACH_RE`), and only for the wildcard-script rule. Anything else (an
+# unquoted delimiter, `bash <<'EOF'`, a destination that may be code, a variable that
+# is not one literal assignment in the same command) keeps the body judged as commands.
+_HEREDOC_OPEN_RE = re.compile(r"<<(-?)[ \t]*(['\"])([A-Za-z_][A-Za-z0-9_]*)\2([^\n]*)\n")
+_PROSE_EXTENSIONS = frozenset({"md", "txt", "json", "yml", "yaml", "log", "csv", "html",
+                               "diff", "patch"})
+_LITERAL_DEST_RE = re.compile(r"[^\s$`*?\[\]{}()<>|;&\\\"'~%!]+")
+_CAT_DEST_RE = re.compile(r"cat\s+>>?\s*(?:\"([^\"\n]+)\"|'([^'\n]+)'|(\S+))\s*")
+_PY_STDIN_RE = re.compile(
+    r"(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:python[0-9.]*|py|pypy[0-9.]*)(?:\.exe)?"
+    r"(?:\s+-(?:I|B|u|E|s|S|3|IB|BI))*\s*(?:\s-)?\s*", re.IGNORECASE)
+_STDIN_TAIL_RE = re.compile(r"\s*(?:2>&1\s*)?")
+_ASSIGN_VALUE_RE = r"(?:\"([^\"\n$`]*)\"|'([^'\n]*)'|([^\s;&|\"'$`()<>]+))"
+
+
+def _literal_dest(dest, before):
+    """`dest` with a leading `$NAME` or `${NAME}` replaced by that name's one literal
+    assignment in `before` (the command text ahead of the here-document), or None when
+    it is not one plain literal path."""
+    var = re.match(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))", dest)
+    if var:
+        name = var.group(1) or var.group(2)
+        found = list(re.finditer(rf"(?:^|[\s;&|])(?:export\s+)?{name}={_ASSIGN_VALUE_RE}", before))
+        if len(found) != 1:
+            return None
+        value = next((g for g in found[0].groups() if g is not None), None)
+        if value is None:
+            return None
+        dest = value + dest[var.end():]
+    return dest if _LITERAL_DEST_RE.fullmatch(dest) else None
+
+
+# Programs that only read, list or hand a file to a service, and never run it: a prose
+# file named beside one of them is still prose. Not `cp` or `mv` (a copy under a script
+# name is then run), `tee`, `sed` or `awk`; not an interpreter, `source`, `eval`, `xargs`.
+_PROSE_READERS = frozenset({"cat", "ls", "grep", "egrep", "fgrep", "head", "tail", "wc", "stat",
+                            "diff", "cmp", "git", "gh", "du", "sha256sum", "sha1sum", "md5sum",
+                            "rm", "echo", "printf", "test", "[", "cd"})
+_STAGE_LEAD = frozenset({"do", "then", "else", "elif", "if", "while", "until", "{", "(", "!"})
+_FD_REDIRECT_RE = re.compile(r"\d*>&\d+|&>|\d*>>?\s*/dev/null|\d*>>?\s*\$null")
+_CAT_OF_NAME_RE = re.compile(r"\$\(\s*cat\s+[^\s)|;&<>`$]+\s*\)|`\s*cat\s+[^\s`|;&<>$]+\s*`")
+
+
+def _mentions_prose_file(stage, names, base):
+    """True when a pipeline stage names the prose file: its path or name as text, or a
+    word that a wildcard, a brace list or a variable may expand into it (`bash *.md`,
+    `. $F`)."""
+    if any(name in stage for name in names):
+        return True
+    for word in stage.split():
+        word = re.sub(r"\{[^}]*\}", "*", re.sub(r"\$\{?\w+\}?", "*", word.strip("\"'()`")))
+        if word.startswith("./"):
+            word = word[2:]
+        if (any(mark in word for mark in "*?[") or word == "*") and any(
+                fnmatch.fnmatchcase(name, word) for name in (*names, base)):
+            return True
+    return False
+
+
+def _prose_file_is_run(rest, names, base):
+    """True when the rest of the command (everything but the here-document's own head
+    and body) may run, source, import, pipe or copy the prose file the body was written
+    to: a stage that names it and is not a plain reader, a pipeline that feeds it to
+    anything that is not a plain reader, a redirect to or from it, or a substitution
+    around it that is not `$(cat FILE)`. A prose file only handed to `git`, `gh`,
+    `cat`, `grep` and the like stays prose."""
+    rest = _FD_REDIRECT_RE.sub(" ", rest)
+    for pipeline in re.split(r"&&|\|\||[;&\n]", rest):
+        stages = pipeline.split("|")
+        named = [_mentions_prose_file(stage, names, base) for stage in stages]
+        if not any(named):
+            continue
+        for stage, hit in zip(stages, named):
+            words = [w.strip("\"'") for w in stage.split()]
+            while words and (words[0] in _STAGE_LEAD or _ASSIGNMENT_RE.match(words[0])):
+                words = words[1:]
+            if words and words[0] not in _PROSE_READERS:
+                return True
+            if hit:
+                plain = _CAT_OF_NAME_RE.sub(" ", stage)
+                if _SUBSTITUTION_RE.search(plain) or re.search(r"[<>]", plain):
+                    return True
+    return False
+
+
+def _strip_heredocs(command, tool, consumer):
+    """`command` with the body of each quoted here-document that `consumer`
+    (`"prose"` or `"interpreter"`, above) makes inert removed; the command line
+    itself, redirect and path included, stays and is judged as before. Only Bash
+    has here-documents; a text this cannot read for certain is returned whole."""
+    if tool != "Bash" or "<<" not in command:
+        return command
+    out, pos = [], 0
+    while True:
+        opened = _HEREDOC_OPEN_RE.search(command, pos)
+        if not opened:
+            break
+        dash, delimiter, tail = opened.group(1), opened.group(3), opened.group(4)
+        body_start = opened.end()
+        end = re.search(r"(?m)^" + ("\t*" if dash else "") + re.escape(delimiter) + r"$",
+                        command[body_start:])
+        if not end:
+            break
+        body = command[body_start:body_start + end.start()]
+        line_start = command.rfind("\n", 0, opened.start()) + 1
+        head = re.split(r"&&|\|\||[;&|]", command[line_start:opened.start()])[-1].strip()
+        inert = False
+        if consumer == "prose":
+            if re.fullmatch(r"cat", head):
+                redirect = re.fullmatch(r"\s*>>?\s*(?:\"([^\"\n]+)\"|'([^'\n]+)'|(\S+))\s*", tail)
+            else:
+                redirect = None
+                found = _CAT_DEST_RE.fullmatch(head + " ")
+                if found and not tail.strip():
+                    redirect = found
+            if redirect:
+                dest = next(g for g in redirect.groups() if g is not None)
+                dest = _literal_dest(dest, command[:opened.start()])
+                inert = bool(dest) and dest.rsplit(".", 1)[-1].lower() in _PROSE_EXTENSIONS \
+                    and "." in dest.rsplit("/", 1)[-1]
+                if inert:
+                    # Written by the here-document, then run, sourced or piped to a shell:
+                    # the body is a program, so it is judged.
+                    raw_head = re.split(r"&&|\|\||[;&|]", command[line_start:opened.start()])[-1]
+                    rest = (command[:opened.start() - len(raw_head)] + "\n"
+                            + command[body_start + end.end():])
+                    base = dest.rsplit("/", 1)[-1]
+                    raw = next(g for g in redirect.groups() if g is not None)
+                    names = {dest, base, raw, raw.replace("$", "${", 1) + "}"
+                             if raw.startswith("$") else raw}
+                    inert = not _prose_file_is_run(rest, {n for n in names if n}, base)
+        elif _PY_STDIN_RE.fullmatch(head + " ") and _STDIN_TAIL_RE.fullmatch(tail) \
+                and not _SCRIPT_REACH_RE.search(body):
+            inert = True
+        out.append(command[pos:body_start])
+        if not inert:
+            out.append(body)
+        pos = body_start + end.start()
+    out.append(command[pos:])
+    return "".join(out)
 
 
 def _trust_reading_refusal(command, written=None, tool=None):
@@ -1387,10 +1692,13 @@ def _trust_reading_refusal(command, written=None, tool=None):
             return scripted
     if plain:
         return None
-    shaped = _without_property_shapes(command, tool)
+    shaped = _without_property_shapes(_strip_heredocs(command, tool, "interpreter"), tool)
     bare = _QUOTE_RE.sub("", shaped)
     runs = _runs_in_either_reading(shaped, bare, tool)
-    return _wildcard_script_refusal(shaped, runs) or _wildcard_script_refusal(bare, runs)
+    # Whether a `for` only lists its words is read where the quotes still show.
+    listing = _loop_is_data(shaped, tool)
+    return (_wildcard_script_refusal(shaped, runs, tool, listing)
+            or _wildcard_script_refusal(bare, runs, tool, listing))
 
 
 def trust_refusal(data):
@@ -1405,6 +1713,8 @@ def trust_refusal(data):
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
         if not isinstance(command, str):
             return None
+        # The body of a quoted here-document written to a prose file is data.
+        command = _strip_heredocs(command, tool, "prose")
         # Each distinct reading once (review 4), as `shell_refusal` does.
         for reading in dict.fromkeys(_joined(command)):
             reason = _trust_reading_refusal(reading, command, tool)

@@ -61,6 +61,18 @@ are left out of the blank, each with its reason; `template.annotated.md` shows w
 
    `--check` warns about the repo file, `--check-global` about the machine file, and `--inert`
    lists settings crew does not act on: a misspelt key, or a key in the wrong file.
+   To see everything stale in both files at once, run the read-only doctor:
+
+   ```
+   python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_config_doctor.py" --repo .
+   ```
+
+   It names obsolete (removed), unregistered, wrong-layer and out-of-range keys and an old or newer
+   schema, never prints a value, writes nothing, and exits 0 (none), 1 (findings) or 3 (a file
+   could not be read). Keys under humanOnly, trust-root and protected roots are only reported.
+   To remove the removed (tombstoned) keys that still hold their old default, add `--apply`: each
+   file is backed up first as `<file>.bak-<UTC>`, only those keys go, every other key stays as
+   written, and a repo schema newer than the plugin is warned about and left alone. Kept values are preserved but the file is re-serialised (`1e5` becomes `100000.0`, `1.10` becomes `1.1`, `\u00e9` becomes UTF-8, inline arrays are expanded, the indent is normalised, a trailing newline is added). The backup is owner-only on POSIX only (on Windows its mode reads back 0o666, like the config itself). A write by another session landing between the final re-read and the replace, mostly on the shared machine file, is lost: there is no lock, and the backup holds what was read.
 5. An older repository set up by crew 0.20 needs `/crew:migrate` first. After a plugin update, run
    step 4 again: `--check-global` lists keys the machine file does not set. `/crew:help` lists more.
 
@@ -155,6 +167,22 @@ with `--set` as in section 3. `schema` is the exception: the repo writer refuses
 - [`examples/machine-tiers.json`](examples/machine-tiers.json): a tier map with one dev, one qa
   and one prod target. The names are placeholders. Tiers are report-only until R-01 lands, and a
   target the map does not list resolves to `unknown`.
+
+### Having Codex write the code
+
+Pin the developer to Codex and name its model, then `/crew:implement` runs it through `crew_codex_dev.py`
+(`workspace-write` sandbox in the ticket's worktree; see `skills/crew-providers/alternative-providers.md`,
+"Codex dev run"):
+
+```
+python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_config.py" --set dev.provider=codex
+python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_config.py" --set dev.codex.model=gpt-6.3-astra
+```
+
+A missing `codex` CLI or an unpinned or rejected model stops the run with `CODEX DEV UNAVAILABLE`; crew does not
+quietly write the code on Claude instead. No key is added: `dev.codex.model` and `dev.codex.reasoningEffort` are
+the existing keys. Codex's sandbox is what keeps the run in the worktree; crew's checks after the run are a
+best-effort tripwire with known limits, listed under "Codex dev run" in that skill file.
 
 More examples arrive with the keys they need (R-M1, R-A1, R-40).
 

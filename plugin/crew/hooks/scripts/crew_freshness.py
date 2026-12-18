@@ -60,8 +60,12 @@ import re
 from crew_common import dict_or_empty, git_out, read_text
 
 
+# `anchor: <sha>` may carry a note after the sha (`anchor: repo@c08cfe6 (origin/main
+# tip)`): CLDDEV-140. It ends at `\b`, like _DIAGRAM_ANCHOR_RE, not at end of line, so a
+# note no longer reads the map as unanchored. The sha is still 7-40 hex and still
+# must end on a word boundary, and the whitespace after `anchor:` stays on the line.
 _ANCHOR_RE = re.compile(
-    r"^anchor:\s*(?:\S*@)?([0-9a-f]{7,40})\s*$", re.MULTILINE | re.IGNORECASE
+    r"^anchor:[ \t]*(?:\S*@)?([0-9a-f]{7,40})\b", re.MULTILINE | re.IGNORECASE
 )
 
 # Files under .crew/codemap/ that describe the map rather than a subsystem.

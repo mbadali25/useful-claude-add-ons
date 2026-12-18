@@ -2506,3 +2506,109 @@ def test_srl2308_r2_the_precise_reader_gives_up_on_a_mixed_delimiter():
     with pytest.raises(crew_guards._Unsure):  # pylint: disable=protected-access
         crew_guards._GateReader(  # pylint: disable=protected-access
             "cat <<\"'END'\"\n'END'\nterraform apply\nEND", 0, []).read()
+
+
+# --- `command -v` and perl `s///`: read-only lines refused as terraform ------
+#
+# Three real lines from a session's guard.log, none naming terraform. `command
+# -v php` was read as `php` running its stdin (any PHP is could-not-tell), and
+# a perl substitution whose replacement said "can" as perl reaching a process.
+
+_LOOKUP_LINE = (
+    "ls .codex-verdicts/ | grep -i '3371'; echo \"--- worktrees\"; git "
+    "worktree list | grep -iE '81d31ce|apk|3371'; echo \"--- php\"; command "
+    "-v php; php -v | head -1")
+_PERL_LINE = (
+    "cd /c/w/records && git cat-file blob HEAD~1:.crew/STATUS.md | "
+    "PERLIO=:raw perl -pe 's/F2 accepted\\. Follow-up\\./F2 accepted. A second "
+    "High, F1 (panel can cover live-show controls); recorded as \"High, "
+    "accepted earlier\" (read 2026-11-30)./' > .crew/STATUS.md && git diff "
+    "--numstat HEAD~1")
+
+_READ_ONLY_NOT_TERRAFORM = (
+    _LOOKUP_LINE,
+    _PERL_LINE,
+    _PERL_LINE.replace("HEAD~1:", "26bfc90040407f71bf77cf9b5264319e91663b70:"),
+    "command -v php; php -v",
+    "command -V python3; python3 --version; echo 'a b'",
+    "command -pv php && php -v | grep -i '8.3'",
+    "if command -v php >/dev/null; then php -v | grep '8'; fi",
+    "perl -pe 's/ can$/ open (the) system/' f > g",
+    "perl -0pi -e 's|a can|do & use -> $1|g; s#(x)#$1 sort#' f",
+    'perl -pe "s/a can/b open/" f',
+)
+
+
+@pytest.mark.parametrize("command", _READ_ONLY_NOT_TERRAFORM)
+def test_read_only_lines_are_not_terraform(tmp_path, command):
+    _allow("python", tmp_path, ("read-only", "Bash", command))
+
+
+# Each still refused. The first block is terraform/tofu/terragrunt itself,
+# alone and after each newly-passed shape; the rest are what the two
+# exceptions must not reach.
+_STILL_REFUSED = tuple(
+    f"{before}{tool} {verb}"
+    for tool in ("terraform", "tofu", "terragrunt")
+    for verb in ("apply", "destroy", "apply -auto-approve")
+    for before in ("", "command ", "command -p ", "command -v php; ",
+                   "perl -pe 's/a/b/' f; ")
+) + (
+    _LOOKUP_LINE + "; terraform destroy",
+    "$(command -v terraform) destroy",
+    "`command -v tofu` apply",
+    "T=$(command -v terraform); $T apply",
+    "command -V terraform | sh",
+    "command -v terraform | xargs -I% % destroy",
+    "command -v php; php -r 'system(\"terraform apply\");'",
+    "$(command -v php) -r 'system(\"terraform destroy\");'",
+    "$(command -v python3) -c \"import os; os.system('ter'+'raform destroy')\"",
+    "perl -e 'system(\"terraform apply\")'",
+    "perl -pe 's/a/terraform destroy/' f | sh",
+    # A substitution that runs something, with no name to be read.
+    "perl -pe 's/x/system(\"ter\".\"raform destroy\")/e' f",
+    "perl -pe 's/x/@{[ system(\"ter\".\"raform destroy\") ]}/' f",
+    "perl -pe 's/x/${\\ system(q(ls))}/' f",
+    "perl -pe 's/x/$h{system(q(ls))}/' f",
+    "perl -pe 's/(?{ system(q(ls)) })//' f",
+    "perl -pe 's/a/b/; system(q(ls))' f",
+    "perl -pe 's/a/b/' -e 'system(q(ls))' f",
+    # A backtick in the replacement: the shell runs it inside double quotes
+    # (found in review of #844); refused in single quotes too, one rule.
+    'perl -pe "s/a/`sh deploy.sh`/" f',
+    "perl -pe 's/a/`ls`/' f",
+)
+
+
+@pytest.mark.parametrize("command", _STILL_REFUSED)
+def test_terraform_and_running_perl_stay_refused(tmp_path, command):
+    _fixture(tmp_path, ARMED)
+    decision, reason, code, err = run_hook("python", tmp_path, "Bash",
+                                           command)
+    assert code == 0, err
+    assert decision == "deny", (command, reason, err)
+
+
+@pytest.mark.parametrize("code,pure", [
+    ("s/a/b/", True),
+    ("s/a can/b/g; s|x|y|; s#(z)#$1#", True),
+    ("s/ $/ $/", True),
+    ("", False),
+    ("s/a/b/e", False),
+    ("s/a/b/ee", False),
+    ("s/a/b", False),
+    ("s{a}{b}", False),
+    ("s?a?b?", False),
+    ("y/a/b/", False),
+    ("s/a/b/ if system(1)", False),
+    ("s/a/$x/", False),
+    ("s/a/$1->[system 1]/", False),
+    ("s/a/@x/", False),
+    ("s/a/`ls`/", False),
+    ("s/`a`/b/", False),
+    ("s/(??{ 'a' })/b/", False),
+    ("s/a\\/b/c/; print", False),
+])
+def test_perl_only_substitutes(code, pure):
+    found = crew_guards._perl_only_substitutes(code)  # pylint: disable=protected-access
+    assert found is pure, code

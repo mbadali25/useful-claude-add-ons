@@ -7,6 +7,11 @@ touches this repository's files. Two mutation cases at the end prove the suite
 can go red: a checker that accepts every entry, and one that ignores the
 intermediate versions, must each fail at least one case.
 
+Each case runs with GITHUB_BASE_REF cleared unless the case sets it, so the
+result does not depend on the caller (a CI run of a stacked PR exports it). A
+third mutation, leaving the variable set with the isolation removed, proves the
+isolation matters.
+
 Run: python3 scripts/_test/check-changelog.py
 """
 
@@ -78,6 +83,19 @@ def repo(tmp):
     return tmp
 
 
+@contextlib.contextmanager
+def isolated_env(overrides=None):
+    """GITHUB_BASE_REF is removed for the case, then `overrides` applied; restored after."""
+    saved = os.environ.pop("GITHUB_BASE_REF", None)
+    try:
+        os.environ.update(overrides or {})
+        yield
+    finally:
+        os.environ.pop("GITHUB_BASE_REF", None)
+        if saved is not None:
+            os.environ["GITHUB_BASE_REF"] = saved
+
+
 def run(module, root):
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -92,12 +110,12 @@ def bump(tmp, version, changelog, message=None):
 
 
 def cases(module):
-    """(label, expected exit code, expected text or None, builder) rows."""
+    """(label, expected exit code, expected text or None, env or None, builder) rows."""
     rows = []
 
-    def case(label, code, text=None):
+    def case(label, code, text=None, env=None):
         def deco(fn):
-            rows.append((label, code, text, fn))
+            rows.append((label, code, text, env, fn))
             return fn
         return deco
 
@@ -193,6 +211,23 @@ def cases(module):
         write(tmp, ".claude-plugin/marketplace.json", json.dumps(data))
         commit(tmp, "add fresh")
 
+    def stack(tmp):
+        """crew 1.3.1 on the lane with no entry, then a ref for it, then 1.3.2 with an entry."""
+        market(tmp, "1.3.1")
+        commit(tmp, "crew 1.3.1, no entry (the stacked base)")
+        sh(tmp, "git", "update-ref", "refs/remotes/origin/feat/stacked-base", "HEAD")
+        bump(tmp, "1.3.2", log(entries="### Fixed - crew 1.3.2: on the stack\n\n- s\n\n"))
+
+    case("PASS stacked on a non-main base: GITHUB_BASE_REF names it", 0,
+         env={"GITHUB_BASE_REF": "feat/stacked-base"})(stack)
+    case("FAIL the same stack measured from origin/main owes the base's version", 1, "crew 1.3.1")(stack)
+
+    @case("UNKNOWN GITHUB_BASE_REF names a branch with no origin ref (exit 77, never a pass)", 77,
+          "not a ref", env={"GITHUB_BASE_REF": "missing/branch"})
+    def _(tmp):
+        write(tmp, "x.txt", "x")
+        commit(tmp, "unrelated")
+
     @case("UNKNOWN origin/main is not a ref (exit 77, never a pass)", 77, "not a ref")
     def _(tmp):
         sh(tmp, "git", "update-ref", "-d", "refs/remotes/origin/main")
@@ -202,11 +237,12 @@ def cases(module):
 
 def run_all(module):
     failures = []
-    for label, code, text, build in cases(module):
+    for label, code, text, env, build in cases(module):
         with tempfile.TemporaryDirectory() as tmp:
             repo(tmp)
             build(tmp)
-            got, err = run(module, tmp)
+            with isolated_env(env):
+                got, err = run(module, tmp)
         ok = got == code and (text is None or text in err)
         print(("ok   " if ok else "FAIL ") + label + ("" if ok else f"  (exit {got}, wanted {code}; {err.strip()})"))
         if not ok:
@@ -240,7 +276,22 @@ def main():
     with contextlib.redirect_stdout(io.StringIO()):
         final_only_failures = run_all(module)
     module.introduced = original_introduced
-    for label, red in (("accept-everything", accept_all), ("ignore-intermediates", final_only_failures)):
+    # Third mutation: the variable leaks in and the isolation is a no-op.
+    saved_ref = os.environ.get("GITHUB_BASE_REF")
+    original_isolated = globals()["isolated_env"]
+    try:
+        os.environ["GITHUB_BASE_REF"] = "feat/sabotage-not-a-ref"
+        globals()["isolated_env"] = lambda *_a, **_k: contextlib.nullcontext()
+        with contextlib.redirect_stdout(io.StringIO()):
+            leak_failures = run_all(module)
+    finally:
+        globals()["isolated_env"] = original_isolated
+        if saved_ref is None:
+            os.environ.pop("GITHUB_BASE_REF", None)
+        else:
+            os.environ["GITHUB_BASE_REF"] = saved_ref
+    for label, red in (("accept-everything", accept_all), ("ignore-intermediates", final_only_failures),
+                       ("leak-base-ref", leak_failures)):
         if not red:
             print(f"SABOTAGE NOT DETECTED: the {label} mutation left the suite green")
             return 1
