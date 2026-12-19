@@ -67,6 +67,18 @@ def _repo(tmp_path, sentinel, verify=True, smoke=None, remote=None):
 @pytest.fixture(name="store")
 def _store(tmp_path, monkeypatch):
     """A real decision: no `testTrustAll`, so the conftest seam is replaced."""
+    monkeypatch.setattr(verify_trust, "_account_home", lambda: str(tmp_path))
+    # The gate launches isolated Python. Substitute the account lookup only
+    # in its private script copy so production has no test override.
+    scripts = tmp_path / "isolated/hooks/scripts"
+    shutil.copytree(os.path.dirname(_SH), scripts,
+                    ignore=shutil.ignore_patterns("__pycache__", "_test"))
+    trust = scripts / "verify_trust.py"
+    source = trust.read_bytes()
+    lookup = b"home = _account_home()"
+    assert source.count(lookup) == 1
+    trust.write_bytes(source.replace(lookup, f"home = {str(tmp_path)!r}".encode()))
+    monkeypatch.setitem(globals(), "_SH", str(scripts / "verify-gate.sh"))
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "machine"))
     path = tmp_path / "trust" / "verify-trust.json"
     monkeypatch.setenv(verify_trust.ENV_STORE, str(path))
@@ -1000,7 +1012,7 @@ def test_gate_the_documented_function_scrub_boundary_names_its_own_words():
 
 
 def _auto(tmp_path, root, owner):
-    path = tmp_path / "machine/crew/config.json"
+    path = tmp_path / ".claude/crew/config.json"
     path.parent.mkdir(parents=True)
     path.write_bytes(b'{"verifyTrust":{"autoOwners":[{"owner":"github.com/example"}]}}')
     _git(root, "remote", "add", "origin", f"https://github.com/{owner}/repo.git")

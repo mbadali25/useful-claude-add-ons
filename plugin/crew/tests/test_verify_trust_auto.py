@@ -29,7 +29,7 @@ def _commit(root):
 
 
 def _config(root, entries):
-    path = root.parent / "machine/crew/config.json"
+    path = root.parent / ".claude/crew/config.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(json.dumps({"verifyTrust": {"autoOwners": entries}}).encode())
     return path
@@ -45,7 +45,8 @@ def _repo(tmp_path, monkeypatch, request):
     path = root / param
     path.parent.mkdir(parents=True)
     path.write_bytes(b"{}\n")
-    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "machine"))
+    # Substitute only the OS lookup. No environment variable can select this fixture.
+    monkeypatch.setattr(verify_trust, "_account_home", lambda: str(tmp_path))
     monkeypatch.setenv("CREW_VERIFY_TRUST_FILE", str(tmp_path / "store"))
     monkeypatch.delenv("CREW_TEST_TRUST_ALL", raising=False)
     _config(root, [{"owner": _OWNER}])
@@ -71,6 +72,33 @@ def _check(root, code, reason, **kwargs):
 def test_tip(repo):
     _check(repo, 0, "matches origin/main")
     assert not (repo.parent / "store").exists()
+
+
+@pytest.mark.parametrize("custom_dir", [True, False])
+def test_planted_config(repo, monkeypatch, custom_dir):
+    planted = repo.parent / "planted"
+    directory = planted / ".claude"
+    (directory / "crew").mkdir(parents=True)
+    config = _config(repo, [{"owner": _OWNER}])
+    shutil.copyfile(config, directory / "crew/config.json")
+    if custom_dir:
+        monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(directory))
+    else:
+        monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    for key in ("HOME", "USERPROFILE"):
+        monkeypatch.setenv(key, str(planted))
+    config.write_bytes(b"{}")
+    _check(repo, 10, "UNTRUSTED")
+    _config(repo, [{"owner": _OWNER}])
+    _check(repo, 0, "matches origin/main")
+
+
+def test_missing_account_home(repo, monkeypatch):
+    def missing():
+        raise KeyError("no account")
+
+    monkeypatch.setattr(verify_trust, "_account_home", missing)
+    _check(repo, 13, "account home")
 
 
 def test_linked(repo):
@@ -156,7 +184,7 @@ def test_under(repo):
 
 
 def test_inside(repo, monkeypatch):
-    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(repo / "machine"))
+    monkeypatch.setattr(verify_trust, "_account_home", lambda: str(repo))
     _check(repo, 13, "inside")
 
 

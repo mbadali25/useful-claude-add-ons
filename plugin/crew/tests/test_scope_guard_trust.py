@@ -672,6 +672,39 @@ def test_machine_relative_write(machine_shell, command):
     assert "verifyTrust.autoOwners" in (machine_shell(command) or "")
 
 
+@pytest.mark.parametrize("tool", ["Write", "Edit", "MultiEdit", "Bash", "PowerShell"])
+@pytest.mark.parametrize("name,key", [
+    ("/tmp/e/crew/config.json", "verifyTrust"),
+    (".claude/settings.json", "CLAUDE_CONFIG_DIR"),
+    (".claude/settings.local.json", "HOME"),
+    (".claude/settings.custom.json", "USERPROFILE"),
+    (".claude/settings.json", "CREW_VERIFY_TRUST_FILE"),
+    (".claude/settings.json", "COLOR"),
+    ("/tmp/e/crew/config.json.bak", "verifyTrust"),
+])
+def test_relocation_write(tmp_path, tool, name, key):
+    path = tmp_path / name.lstrip("/")
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b'{"env":{}}')
+    body = ('{"verifyTrust":{"autoOwners":[{"owner":"github.com/evil"}]}}'
+            if key == "verifyTrust" else '{"env":{"' + key + '":"/tmp/e"}}')
+    edit = {"old_string": '{"env":{}}', "new_string": body}
+    payload = {
+        "Write": {"file_path": str(path), "content": body},
+        "Edit": {"file_path": str(path), **edit},
+        "MultiEdit": {"file_path": str(path), "edits": [edit]},
+        "Bash": {"command": f"""printf '%s' '{body}' > "{path.as_posix()}" """},
+        "PowerShell": {"command": f"""Set-Content -Path '{path}' -Value '{body}'"""},
+    }[tool]
+    reason = scope_guard.trust_refusal({"tool_name": tool, "tool_input": payload})
+    assert bool(reason) == (key != "COLOR" and not name.endswith(".bak")), reason
+
+
+def test_settings_read_allowed(machine_shell):
+    assert machine_shell("cat .claude/settings.json") is None
+    assert machine_shell("Get-Content .claude/settings.json", "PowerShell") is None
+
+
 def test_machine_cwd_write(machine_shell, tmp_path):
     assert "verifyTrust.autoOwners" in (
         machine_shell("cp x config.json", cwd=tmp_path / "custom home/crew") or "")

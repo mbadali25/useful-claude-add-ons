@@ -39,6 +39,12 @@ def _git(root, *args):
     subprocess.run(("git",) + args, cwd=root, check=True, capture_output=True, timeout=60)
 
 
+@pytest.fixture(autouse=True)
+def _isolated_account(tmp_path, monkeypatch):
+    """Isolate the OS profile lookup independently of the store's env overrides."""
+    monkeypatch.setattr(verify_trust, "_account_home", lambda: str(tmp_path))
+
+
 @pytest.fixture(name="store")
 def _store(tmp_path, monkeypatch):
     path = tmp_path / "trust" / "verify-trust.json"

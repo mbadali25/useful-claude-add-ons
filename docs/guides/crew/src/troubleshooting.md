@@ -567,7 +567,9 @@ machine trusts. Otherwise it prints one line, runs nothing, writes no pass recor
   standard Git for Windows install does), or approve the repo by hash: `approve` runs in your own terminal with your
   own PATH, and a hash-approved repo is recognised without git.
 
-- **Your own checkout still says UNTRUSTED.** Check every fetch and push URL, the checkout's
+- **Your own checkout still says UNTRUSTED.** Check `verifyTrust.autoOwners` in
+  `.claude/crew/config.json` under your OS account's home directory. The gate ignores
+  `CLAUDE_CONFIG_DIR`, `HOME` and `USERPROFILE` for this lookup. Check every fetch and push URL, the checkout's
   location against `under`, and the local remote-tracking branch. Fetch from your trusted origin
   yourself if the ref is missing. Line-ending changes count as edits. A conflicting fetch or
   clone record also blocks automatic trust. Investigate the source before using a hash approval.

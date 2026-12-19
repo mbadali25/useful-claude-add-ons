@@ -111,7 +111,9 @@ A repository adds its own in the **overlay**, `.crew/standards.md` (set `REPO`, 
 ### Scope and approval
 
 The verify gate's trust check can cover your own worktrees without a hash approval for each map.
-Hand-edit `verifyTrust.autoOwners` in the machine config. Every fetch and push URL must belong to
+Hand-edit `verifyTrust.autoOwners` in `.claude/crew/config.json` under your OS account's
+home directory. The gate ignores `CLAUDE_CONFIG_DIR`, `HOME` and `USERPROFILE` for this lookup.
+Every fetch and push URL must belong to
 a listed owner. The map or fallback smoke script must match the local `origin/main` tip or its
 merge base with HEAD exactly. The scope guard refuses agent edits to this trust setting.
 

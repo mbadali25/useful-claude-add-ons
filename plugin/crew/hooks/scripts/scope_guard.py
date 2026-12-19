@@ -1716,7 +1716,13 @@ _AUTO_REFUSAL = ("it changes verifyTrust.autoOwners, the verify gate's trust roo
                  "only the owner hand-edits it")
 
 
-def _machine_edit_changes(tool, payload, path):
+_TRUST_ENV = {"CLAUDE_CONFIG_DIR", "HOME", "USERPROFILE", "CREW_VERIFY_TRUST_FILE"}
+_SETTINGS_NAME = re.compile(r"settings[^/\\'\";&|\r\n]*\.json(?![\w.-])", re.I)
+_TRUST_ENV_NAME = re.compile(r"(?<![$/\\\w])(?:" + "|".join(sorted(_TRUST_ENV)) + r")\b", re.I)
+_SETTINGS_REFUSAL = "it sets a project environment variable that redirects verify trust"
+
+
+def _machine_edit_changes(tool, payload, path, settings=False):
     """Replay literal edits. Unknown before/after or ambiguous matches refuse."""
     try:
         raw = verify_trust.read_regular(path)
@@ -1745,8 +1751,10 @@ def _machine_edit_changes(tool, payload, path):
         if not isinstance(text, str):
             return True
         after = verify_trust.parse_machine_config(text)
-        return (json.dumps(before.get("verifyTrust"), sort_keys=True)
-                != json.dumps(after.get("verifyTrust"), sort_keys=True))
+        if settings:
+            env = after.get("env", {})
+            return not isinstance(env, dict) or any(key.upper() in _TRUST_ENV for key in env)
+        return "verifyTrust" in before or "verifyTrust" in after or "autoOwners" in after
     except (ValueError, RecursionError):
         return True
 
@@ -1780,13 +1788,16 @@ def _machine_config_named(text, cwd):
     Like the store check, a partial literal can grow into the protected
     name, but a longer literal such as config.json.bak cannot.
     """
-    if "verifytrust" in text.lower():
+    # Removing backslashes on the second reading joins a Windows directory
+    # to the filename. Still recognise a literal backup suffix there.
+    if "verifytrust" in text.lower() and not re.search(r"config\.json\.[\w.-]+", text, re.I):
         return True
     text = text.replace("\\", "/")
     machine = os.path.normcase(os.path.realpath(verify_trust.machine_config_path()))
     directory = os.path.dirname(machine)
     cwd = cwd or os.getcwd()
-    nearby = os.path.normcase(os.path.realpath(cwd)) == directory
+    current = os.path.normcase(os.path.realpath(cwd))
+    nearby = current == directory or os.path.basename(current).lower() == "crew"
     # Long commands may repeat thousands of shell fragments. Resolve each
     # distinct path once and leave bare non-path words to the text checks.
     words = (next(value for value in match.groups() if value) for match in _PATH_WORD.finditer(text))
@@ -1817,8 +1828,11 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None):
         return None
     plain = isinstance(written, str) and _plain_file_command(written, tool)
     for text in (command, _QUOTE_RE.sub("", command)):
-        if _WRITES_RE.search(text) and _machine_config_named(text, cwd):
-            return _AUTO_REFUSAL
+        if _WRITES_RE.search(text):
+            if _machine_config_named(text, cwd):
+                return _AUTO_REFUSAL
+            if _SETTINGS_NAME.search(text) and _TRUST_ENV_NAME.search(text):
+                return _SETTINGS_REFUSAL
         if _TRUST_RE.search(text):
             return ("it changes the verify trust store (`verify_trust.py approve`, `allow-owner`, "
                     "`disallow-owner` or `revoke`); only a person at a terminal trusts a repo")
@@ -1876,7 +1890,13 @@ def trust_refusal(data):
         if tool in ("Write", "Edit", "MultiEdit"):
             machine = os.path.realpath(verify_trust.machine_config_path())
             candidate = os.path.join(data.get("cwd") or os.getcwd(), target)
-            if (os.path.normcase(os.path.realpath(candidate)) == os.path.normcase(machine)
+            resolved = os.path.realpath(candidate)
+            names = [os.path.normpath(p).replace("\\", "/").lower() for p in (candidate, resolved)]
+            if (any(re.search(r"(?:^|/)\.claude/settings[^/]*\.json$", p) for p in names)
+                    and _machine_edit_changes(tool, tool_input, candidate, settings=True)):
+                return _SETTINGS_REFUSAL
+            if ((os.path.normcase(resolved) == os.path.normcase(machine)
+                 or any(p.endswith("/crew/config.json") for p in names))
                     and _machine_edit_changes(tool, tool_input, candidate)):
                 return _AUTO_REFUSAL
         for path in (absolute, real):

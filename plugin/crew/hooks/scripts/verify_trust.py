@@ -830,10 +830,30 @@ def owner_trust(root, identity, toplevel, owners, euid=None):
 
 
 
+def _account_home():
+    """Ask the OS for the account profile. Project settings can supply any env var."""
+    if os.name == "nt":
+        import ctypes  # pylint: disable=import-outside-toplevel
+        # GetCurrentProcessToken pseudo-handle, borrowed for this call.
+        profile = ctypes.create_unicode_buffer(32768)
+        size = ctypes.c_ulong(len(profile))
+        if not ctypes.windll.userenv.GetUserProfileDirectoryW(
+                ctypes.c_void_p(-4), profile, ctypes.byref(size)):
+            raise TrustError("cannot determine Windows account profile")
+        return profile.value
+    import pwd  # pylint: disable=import-outside-toplevel
+    return pwd.getpwuid(os.geteuid()).pw_dir
+
+
 def machine_config_path():
-    """Only the machine layer can supply the automatic trust list."""
-    base = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
-    return os.path.join(base, "crew", "config.json")
+    """Automatic trust always uses the account's default Claude directory."""
+    try:
+        home = _account_home()
+    except (ImportError, KeyError, OSError, AttributeError) as exc:
+        raise TrustError("cannot determine account home for machine config") from exc
+    if not os.path.isabs(home):
+        raise TrustError("machine config needs an absolute account home")
+    return os.path.join(home, ".claude", "crew", "config.json")
 
 
 def _unique_keys(pairs):
