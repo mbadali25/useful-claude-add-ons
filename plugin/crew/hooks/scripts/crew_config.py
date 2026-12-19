@@ -3668,6 +3668,8 @@ def unset_allowed(dotted, layer):
     key's tuple, and a repo may always clear its own veto-only key."""
     reason = (_repo_refusal(dotted) if layer == "repo" and dotted in REPO_VETO_ONLY
               else _layer_path_refusal(dotted, layer, None))
+    if layer == "machine" and dotted == "verifyTrust" and reason:
+        return reason  # The parent refusal already names the protected leaf.
     if reason is None and _shape(dotted) not in ("leaf", "open"):
         reason = "not a leaf; --unset removes one key at a time"
     return None if reason is None else f"{dotted} - {reason}"
@@ -4733,10 +4735,13 @@ def plan_restore(root, layer, stamp, global_path=None, force_invalid=False):
                 f"{path} with a file nothing can read. Pass --force-invalid to "
                 "restore it anyway")
         return data, None
+    disabled = crew_state.VERIFY_TRUST_MACHINE_DEFAULTS
     if (layer == "machine" and "verifyTrust" in restored
-            and not _same_trust(current.get("verifyTrust", _MISSING), restored)):
+            and not _same_trust(disabled, restored)
+            and not _same_trust(current.get("verifyTrust", disabled), restored)):
         raise RebuildRefused(
-            f"backup {stamp} would change verifyTrust: {_consent_refusal('verifyTrust')}")
+            f"backup {stamp} would widen {_consent_refusal('verifyTrust')}. "
+            "A missing or corrupt machine file counts as having no trusted owners.")
     return data, _diff_changes(current, restored, layer, machine_view(global_path)[0])
 
 

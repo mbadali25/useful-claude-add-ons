@@ -38,29 +38,59 @@ def test_verify_trust_rebuild_ignores_profile(tmp_path, capsys, vault_copy, owne
         assert "verifyTrust" not in output.out
 
 
-def test_verify_trust_restore_refuses_changed_block(tmp_path, capsys):
+_OFF = b'{"verifyTrust":{"autoOwners":[]}}\n'
+_MINE = b'{"verifyTrust":{"autoOwners":[{"owner":"github.com/mine"}]}}'
+
+
+@pytest.mark.parametrize("before", [None, b"garbage{", _OFF, _MINE])
+def test_verify_trust_restore_refuses_changed_block(tmp_path, capsys, before):
     path = tmp_path / "g.json"
     path.write_bytes(b'{"verifyTrust":{"autoOwners":[{"owner":"github.com/evil"}]}}')
     stamp = crew_backup.backup(str(path))
-    before = b'{"verifyTrust":{"autoOwners":[]}}\n'
-    path.write_bytes(before)
+    if before is None:
+        path.unlink()
+    else:
+        path.write_bytes(before)
     code = crew_config.main(["--root", str(tmp_path), "--global-path", str(path),
                              "--restore", stamp, "--global", "--apply"])
     assert code == 2
-    assert "verifyTrust" in capsys.readouterr().err
-    assert path.read_bytes() == before
+    error = capsys.readouterr().err
+    assert "widen verifyTrust.autoOwners" in error
+    if before is None:
+        assert not path.exists()
+    else:
+        assert path.read_bytes() == before
 
 
-@pytest.mark.parametrize("backup", [b'{}', b'{"verifyTrust":{"autoOwners":[]}}'])
-def test_verify_trust_restore_allows_missing_or_identical_block(tmp_path, backup):
+@pytest.mark.parametrize(("before", "backup"), [
+    (_OFF, b'{}'), (b'{"verifyTrust":{"autoOwners":[]},"qa":{"provider":"codex"}}', _OFF),
+    (None, _OFF), (b"garbage{", _OFF),
+    (_MINE, _OFF), (_MINE, _MINE),
+])
+def test_verify_trust_restore_allows_missing_or_identical_block(tmp_path, before, backup):
     path = tmp_path / "g.json"
     path.write_bytes(backup)
     stamp = crew_backup.backup(str(path))
-    path.write_bytes(b'{"verifyTrust":{"autoOwners":[]},"qa":{"provider":"codex"}}')
+    if before is None:
+        path.unlink()
+    else:
+        path.write_bytes(before)
     code = crew_config.main(["--root", str(tmp_path), "--global-path", str(path),
                              "--restore", stamp, "--global", "--apply"])
     assert code == 0
     assert path.read_bytes() == backup
+
+
+def test_verify_trust_unset_names_refused_key_once(tmp_path, capsys):
+    path = tmp_path / "g.json"
+    path.write_bytes(_MINE)
+    code = crew_config.main(["--root", str(tmp_path), "--global-path", str(path),
+                             "--global", "--unset", "verifyTrust", "--apply"])
+    assert code == 2
+    error = capsys.readouterr().err
+    assert error.count("verifyTrust.autoOwners") == 1
+    assert "verifyTrust - verifyTrust.autoOwners" not in error
+    assert path.read_bytes() == _MINE
 
 
 @pytest.mark.parametrize("trust", [
