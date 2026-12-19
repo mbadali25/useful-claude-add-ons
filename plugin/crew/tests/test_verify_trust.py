@@ -305,6 +305,12 @@ def test_evaluate_a_home_inside_the_repo_is_unknown(tmp_path, monkeypatch):
 
     assert _code(root) == verify_trust.EXIT_UNKNOWN
 
+    # Neither the machine config check nor a failed Git probe should satisfy this case.
+    monkeypatch.setattr(verify_trust, "machine_config_path", lambda: str(tmp_path / "config.json"))
+    verdict = verify_trust.evaluate(str(root))
+    assert verdict.code == verify_trust.EXIT_UNKNOWN
+    assert "(HOME) resolves inside the repo" in verdict.message
+
 
 def test_approve_with_a_store_inside_the_repo_writes_nothing(tmp_path, monkeypatch):
     root = _repo(tmp_path)
