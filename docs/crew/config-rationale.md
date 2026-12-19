@@ -2464,6 +2464,16 @@ installed and the real classifier can run.
 
 ---
 
+## `verifyTrust.autoOwners`
+
+The machine owner decides which remote owners the verify gate can trust.
+A repo that could add its own owner could grant itself permission to run
+its verification commands. Crew therefore ignores repo copies and refuses
+writes through both config layers. The owner hand-edits
+`~/.claude/crew/config.json` so a session cannot widen trust through a
+guided flow, including `humanOnly` confirmation. An absent or empty list
+leaves auto-trust off. Nothing reads the list until CLDDEV-33.
+
 ## `verify.stopBudgetSeconds` and the Stop gate's per-rule record
 
 `verifyGate` and `verify.stopBudgetSeconds` are the only two config keys this

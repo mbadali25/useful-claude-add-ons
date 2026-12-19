@@ -458,16 +458,22 @@ def test_no_legacy_guard_row_remains():
     assert legacy == []
 
 
-def test_key_set_is_the_l0725_set_plus_machine_timing():
+def test_verify_trust_is_machine_only_and_off_by_default():
+    assert "verifyTrust.autoOwners" in crew_keys.KEY_META
+    assert crew_keys.layer_of("verifyTrust.autoOwners") == "machine-only"
+    assert crew_config.default_global_config()["verifyTrust"] == {"autoOwners": []}
+
+
+def test_key_set_is_the_l0725_set_plus_machine_timing_and_trust():
     repo = set(crew_config.leaf_paths(crew_config.default_config()))
     machine = set(crew_config.leaf_paths(crew_config.default_global_config()))
 
-    timing = {"production.hours", "production.windows"}
-    assert repo | machine == l0725_keyset.L0725_KEYS | timing
+    additions = {"production.hours", "production.windows", "verifyTrust.autoOwners"}
+    assert repo | machine == l0725_keyset.L0725_KEYS | additions
     assert repo == l0725_keyset.L0725_REPO_KEYS
-    assert machine == l0725_keyset.L0725_MACHINE_KEYS | timing
+    assert machine == l0725_keyset.L0725_MACHINE_KEYS | additions
     assert (len(l0725_keyset.L0725_KEYS), len(repo | machine), len(repo), len(machine)) == (
-        105, 107, 101, 68)
+        105, 108, 101, 69)
 
 
 def test_no_dropped_key_is_a_leaf():

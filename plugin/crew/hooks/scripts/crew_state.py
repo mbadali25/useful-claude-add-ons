@@ -638,6 +638,11 @@ AUTOCLEAR_MACHINE_ONLY_KEYS = ("onlyRepos", "onlySessions")
 PRODUCTION_MACHINE_DEFAULTS = {"hours": None, "windows": []}
 PRODUCTION_MACHINE_ONLY_KEYS = ("hours", "windows")
 
+# Trust root of the verify gate. The owner hand-edits the machine file only.
+# Nothing reads this key until CLDDEV-33.
+VERIFY_TRUST_MACHINE_DEFAULTS = {"autoOwners": []}
+VERIFY_TRUST_MACHINE_ONLY_KEYS = ("autoOwners",)
+
 # R-05 `tiers`: the machine-owned tier map, `<kind>:<name>` -> `{"tier": ...}`.
 # Empty: every target is `unknown`. Here (beside `CONTEXT_DEFAULTS`, below) so
 # `crew_upgrade.CONFIG_BLOCKS` can reach it. Read by `crew_tiers.resolve` ONLY,

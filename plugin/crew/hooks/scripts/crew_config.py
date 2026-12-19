@@ -660,6 +660,7 @@ def default_global_config():
         # table (one leaf), like `dev.roles`.
         "unattendedCloud": copy.deepcopy(crew_state.UNATTENDED_CLOUD_DEFAULTS),
         "production": copy.deepcopy(crew_state.PRODUCTION_MACHINE_DEFAULTS),
+        "verifyTrust": copy.deepcopy(crew_state.VERIFY_TRUST_MACHINE_DEFAULTS),
     }
 
 
@@ -779,8 +780,9 @@ def null_shadows(repo_cfg, global_cfg, defaults=None):
         parts = tuple(dotted.split("."))
         # The repo must actually hold the key, and hold it as null. `_MISSING`
         # means the key is absent, which already inherits and needs no help.
-        if _dig(repo_cfg, parts) is not None or dotted in _PRODUCTION_MACHINE_PATHS:
-            # A machine-only timing key cannot shadow anything. Keep even
+        if (_dig(repo_cfg, parts) is not None
+                or dotted in _PRODUCTION_MACHINE_PATHS + _VERIFY_TRUST_MACHINE_PATHS):
+            # A machine-only key cannot shadow anything. Keep even
             # a repo null for the ignored-value diagnostic.
             continue
         # And the global must decide a real value there -- `_layer_supplies`
@@ -2039,7 +2041,10 @@ _AUTOCLEAR_MACHINE_ONLY_PATHS = tuple(
 
 _PRODUCTION_MACHINE_PATHS = tuple(
     "production." + key for key in crew_state.PRODUCTION_MACHINE_ONLY_KEYS)
-_MACHINE_PATHS = tuple(crew_state.UNATTENDED_CLOUD_MACHINE_ONLY) + _PRODUCTION_MACHINE_PATHS
+_VERIFY_TRUST_MACHINE_PATHS = tuple(
+    "verifyTrust." + key for key in crew_state.VERIFY_TRUST_MACHINE_ONLY_KEYS)
+_MACHINE_PATHS = (tuple(crew_state.UNATTENDED_CLOUD_MACHINE_ONLY)
+                  + _PRODUCTION_MACHINE_PATHS + _VERIFY_TRUST_MACHINE_PATHS)
 
 
 def _without_machine_only(repo_cfg):
@@ -2527,7 +2532,8 @@ def inert_settings(root, path=None):
         # nothing, so it would narrow everything if it were read).
         repo_value = _dig(repo_cfg, parts)
         if ((dotted in _AUTOCLEAR_MACHINE_ONLY_PATHS and repo_value not in (None, _MISSING))
-                or (dotted in _PRODUCTION_MACHINE_PATHS and repo_value is not _MISSING)):
+                or (dotted in _PRODUCTION_MACHINE_PATHS + _VERIFY_TRUST_MACHINE_PATHS
+                    and repo_value is not _MISSING)):
             entries[(dotted, "inert")] = {
                 "key": dotted, "value": repo_value, "effect": _REPO_IGNORED_EFFECT,
                 "ticket": None,
@@ -3474,6 +3480,9 @@ def assignments(updates):
 # Consent keys, refused at the machine layer by name and reason (the
 # structural rule behind them is still `is_global_path`).
 MACHINE_REFUSED = {
+    "verifyTrust.autoOwners": (
+        "the verify gate's trust root; the owner hand-edits ~/.claude/crew/config.json, "
+        "no guided flow or session may grant it"),
     "graph.obsidian.confirmed": (
         "consent to write into your own notes outside the repo; no guided "
         "flow may grant it"),
@@ -3526,6 +3535,8 @@ def null_means(dotted, layer):
 
 def _consent_refusal(dotted):
     for key, reason in MACHINE_REFUSED.items():
+        if dotted == "verifyTrust" and key.startswith(dotted + "."):
+            return f"{key} - {reason}"
         if dotted == key or dotted.startswith(key + "."):
             return reason
     return None
@@ -3672,7 +3683,9 @@ def _content_problem(dotted, layer, value):
     key in the machine file is pruned by `filter_global` on every read, so
     refusing it would lock a machine file (this owner's holds `autopilot.mode`
     ahead of T-0070) that nothing reads the key from."""
-    if layer == "machine" and _consent_refusal(dotted):
+    # A hand-edited trust list is valid existing content on an unrelated write.
+    if (layer == "machine" and dotted not in _VERIFY_TRUST_MACHINE_PATHS
+            and _consent_refusal(dotted)):
         return _consent_refusal(dotted)
     shape = _shape(dotted)
     if shape == "under":
@@ -3887,7 +3900,8 @@ def plan_global_write(updates, path=None, snapshot=None):
         refused_paths = [p for p in problems if " - " in p]
         suffix = ""
         if refused_paths:
-            allowed = sorted(leaf_paths(default_global_config()))
+            allowed = sorted(key for key in leaf_paths(default_global_config())
+                             if not _consent_refusal(key))
             suffix = f" (allowed: {', '.join(allowed)})"
         raise GlobalWriteRefused(
             "refused at the machine layer: " + "; ".join(problems) + suffix)
@@ -3962,6 +3976,9 @@ class WriteBackupRefused(GlobalWriteRefused, RepoWriteRefused):
 # audit (which diffs tracked files) never sees -- a session could disarm its
 # own guard. It stays a hand edit by the owner, or `/crew:init`.
 REPO_REFUSED = {
+    "verifyTrust.autoOwners": (
+        "machine-only trust root of the verify gate; a repo value would do nothing "
+        "and no repo may widen it"),
     "platform": "written only by platform-sync, which repairs it every "
                 "SessionStart",
     "schema": "the file's layout version, set by /crew:init and "
