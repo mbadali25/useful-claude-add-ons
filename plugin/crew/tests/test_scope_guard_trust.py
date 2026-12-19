@@ -673,6 +673,30 @@ def test_machine_relative_write(machine_shell, command):
     assert "verifyTrust.autoOwners" in (machine_shell(command) or "")
 
 
+@pytest.mark.parametrize("tool,command", [
+    ("Bash", "cd ~/.claude && cp /tmp/x crew/config.json"),
+    ("Bash", "cd ~/.claude && cd crew && cp /tmp/x config.json"),
+    ("Bash", "pushd ~/.claude; cp /tmp/x crew/config.json"),
+    ("PowerShell", r"Set-Location ~/.claude; Copy-Item C:\tmp\x crew\config.json"),
+    ("PowerShell", r"Push-Location ~/.claude; cd crew; Copy-Item C:\tmp\x config.json"),
+    ("Bash", 'cd "custom home" && cd crew && cp /tmp/x config.json'),
+    ("Bash", 'cd "custom home/sub" && cp /tmp/x ../crew/config.json'),
+])
+def test_machine_cd_chain_write(machine_shell, tool, command):
+    assert "verifyTrust.autoOwners" in (machine_shell(command, tool) or "")
+
+
+@pytest.mark.parametrize("command", [
+    "cd ~/.claude && ls",
+    "cd /tmp && cp a b",
+    "cd /tmp && cp a crew/config.json",
+    "cd ~/.claude && cd /tmp && cp a crew/config.json",
+    "cd ~/.claude && cp /tmp/x settings.json",
+])
+def test_machine_cd_unrelated(machine_shell, command):
+    assert machine_shell(command) is None
+
+
 @pytest.mark.parametrize("tool", ["Write", "Edit", "MultiEdit", "Bash", "PowerShell"])
 @pytest.mark.parametrize("name,key", [
     ("/tmp/e/crew/config.json", "verifyTrust"),
@@ -740,6 +764,7 @@ def test_machine_copy_resolved_directory(machine_shell, tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("command", [
     "git add plugin/crew/$name", "tar -xf x.tar -C plugin/crew",
+    "ls plugin/crew/*", "git add plugin/crew/*",
     'git commit -m "fix the crew config"',
     'gh pr create --title "crew: config" --body x',
     'git commit -m "crew" && echo "$d/$f"',

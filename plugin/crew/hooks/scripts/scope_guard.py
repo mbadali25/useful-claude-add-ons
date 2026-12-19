@@ -1774,6 +1774,48 @@ _LIST_CREW = re.compile(r"ls +(?:-[a-zA-Z]+ +)*~/\.claude/crew/\* *")
 _CONFIG_PART = re.compile(r"""(?<![\w.-])(?P<name>c[a-z0-9_.-]*)
                             (?P<join>[$*`?\['"+])?""", re.I | re.X)
 _PATH_WORD = re.compile(r""" "([^"]+)" | '([^']+)' | ([^\s'";&|<>()=,]+) """, re.X)
+_LOCATION = re.compile(r"\b(?:cd|pushd|Set-Location|Push-Location)\b", re.I)
+
+
+def _cd_near_config(text, current, machine):
+    """Recognise crew operands relative to an earlier change of directory."""
+    if not _LOCATION.search(text):
+        return False
+    home = os.path.dirname(os.path.dirname(machine)) if machine else None
+    target = home.replace("\\", "/").split("/") if home else None
+    # Keep components so a long chain of relative cds never recopies or
+    # resolves the entire growing prefix on each step.
+    parts = current.replace("\\", "/").split("/")
+    changing = False
+    moved = False
+    for match in _PATH_WORD.finditer(text):
+        word = next(value for value in match.groups() if value)
+        if not changing and _LOCATION.fullmatch(word):
+            changing = True
+            continue
+        if not changing and not moved:
+            continue
+        if changing and word.lower() in {"--", "-p", "-l", "-path", "-literalpath"}:
+            continue
+        path = os.path.normcase(os.path.normpath(os.path.expanduser(word)))
+        # normpath leaves only leading '..' components. Inspect a relative
+        # operand against that ancestor without changing the running cwd.
+        steps = path.replace("\\", "/").split("/")
+        up = 0
+        while up < len(steps) and steps[up] == "..":
+            up += 1
+        depth = 0 if os.path.isabs(path) else max(0, len(parts) - up)
+        if depth and up < len(steps) and steps[up].lower() == "crew":
+            if (parts[depth - 1].lower() == ".claude"
+                    or (target and depth == len(target) and parts[:depth] == target)):
+                return True
+        if changing:
+            del parts[depth:]
+            if path != ".":
+                parts.extend(steps[up:])
+            moved = True
+            changing = False
+    return False
 
 
 def _assembled_config_named(text, nearby):
@@ -1835,6 +1877,7 @@ def _machine_config_named(text, cwd):
         return False
     text = text.replace("\\", "/")
     machine = _resolved_machine_config()
+    nearby = nearby or _cd_near_config(text, current, machine)
     if machine is None:
         return _assembled_config_named(text, nearby=nearby)
     directory = os.path.dirname(machine)
