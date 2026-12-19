@@ -275,17 +275,17 @@
       "layer": "both",
       "kind": "unvalidated",
       "default": {
-        "repo": null,
-        "machine": null
+        "repo": "gpt-6.2-sol",
+        "machine": "gpt-6.2-sol"
       },
       "values": null,
       "valuesByOs": null,
       "type": "string or null",
       "source": "skills/crew-providers/SKILL.md",
-      "summary": "Codex model for implementation.",
+      "summary": "Codex model for implementation; defaults to `gpt-6.2-sol` (CLDDEV-117). With `null` and no role model, crew skips the launch (`model-missing`).",
       "since": "0.14.6",
       "blank": {
-        "repo": "included",
+        "repo": "excluded: a repo value, even at the default, overrides or narrows the machine file's value; set it in the repo file only to differ from your machine",
         "machine": "included"
       }
     },
