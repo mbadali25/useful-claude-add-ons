@@ -888,6 +888,18 @@ def _auto_owners(root):
     return owners
 
 
+def _fetch_owner(url):
+    """Restore Git's omitted SSH user only for anonymised FETCH_HEAD URLs."""
+    if url.startswith("ssh://"):
+        return parse_remote("ssh://git@" + url[len("ssh://"):])
+    if url.startswith("https://"):
+        return parse_remote(url)
+    # A drive-relative Windows path must not become an scp remote.
+    if url[1:2] == ":":
+        return None
+    return parse_remote("git@" + url)
+
+
 def _evidence_error(root, ref, owners):
     for name in ("FETCH_HEAD", "logs/" + ref):
         location = _git(root, "rev-parse", "--git-path", name)
@@ -904,11 +916,13 @@ def _evidence_error(root, ref, owners):
                 continue
             if name == "FETCH_HEAD":
                 url = line.split("\t", 2)[-1].rsplit(" of ", 1)[-1]
+                owner = _fetch_owner(url.rstrip("\r"))
             else:
                 _, marker, url = line.partition("\tclone: from ")
                 if not marker:
                     continue
-            if parse_remote(url.rstrip("\r")) not in owners:
+                owner = parse_remote(url.rstrip("\r"))
+            if owner not in owners:
                 return name + " disagrees with the allowlist (fetch or clone)"
     return None
 

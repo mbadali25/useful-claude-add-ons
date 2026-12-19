@@ -225,10 +225,28 @@ def test_failed_probe(repo, monkeypatch, probe):
     _check(repo, 10, "could not tell")
 
 
-def test_matching_fetch(repo):
-    (repo / ".git/FETCH_HEAD").write_bytes(
-        _git(repo, "rev-parse", "HEAD") + b"\t\tbranch 'main' of " + _URL.encode() + b"\n")
+@pytest.mark.parametrize(("remote", "fetched"), [
+    ("git@github.com:mbadali25/useful-claude-add-ons.git",
+     b"github.com:mbadali25/useful-claude-add-ons"),
+    ("ssh://git@github.com/mbadali25/repo.git", b"ssh://github.com/mbadali25/repo"),
+    ("https://github.com/mbadali25/repo.git", b"https://github.com/mbadali25/repo"),
+])
+def test_matching_fetch(repo, remote, fetched):
+    _config(repo, [{"owner": "github.com/mbadali25"}])
+    _git(repo, "remote", "set-url", "origin", remote)
+    (repo / ".git/logs" / _REF).write_bytes(b"record\tclone: from " + remote.encode() + b"\n")
+    head = repo / ".git/FETCH_HEAD"
+    tip = _git(repo, "rev-parse", "HEAD")
+    good = tip + b"\t\tbranch 'main' of " + fetched + b"\n"
+    head.write_bytes(good)
     _check(repo, 0, "matches origin/main")
+    for bad in (b"github.com:evil/repo", b"other.com:mbadali25/repo",
+                b"github.com:mbadali25/repo/extra", b"git@github.com:evil/repo",
+                b"git@github.com:mbadali25/repo", b"ssh://git@github.com/mbadali25/repo",
+                b"github.com:mbadali25/repo?", b"git://github.com/mbadali25/repo",
+                b"/local/mbadali25/repo", b"../mbadali25/repo", b""):
+        head.write_bytes(good + tip + b"\tnot-for-merge\tbranch 'topic' of " + bad + b"\n")
+        _check(repo, 10, "FETCH_HEAD")
 
 
 @pytest.mark.parametrize("repo", ["sha256"], indirect=True)
