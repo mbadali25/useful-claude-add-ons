@@ -52,7 +52,7 @@
       "type": null,
       "source": null,
       "summary": "Operating mode. `guided` (default) asks the person at each step; `directive` lets crew plan and decide routine questions itself. Only the machine file may set `directive`, and switching to it is a protected widening; a repo, ticket or `--guided` run may only set `guided`. Unknown or unreadable reads as `guided`. Nothing reads it before R-D4.",
-      "since": "1.3.270",
+      "since": "1.3.273",
       "blank": {
         "repo": "included",
         "machine": "included"

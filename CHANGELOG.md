@@ -184,6 +184,11 @@ read entries under any `## [` heading.
 - crew 1.3.250: re-bump only - interim number on the CLDDEV-187 retitle branch (PR #858, pushed, never on main) before merging main (crew 1.3.252) moved the base; the change is recorded under crew 1.3.261
 - crew 1.3.254: re-bump only - interim number on the CLDDEV-187 retitle branch (PR #858, pushed, never on main) before merging main moved the base; the change is recorded under crew 1.3.261
 
+### Added — crew 1.3.273: the `mode` key, a machine-owned operating mode that is `guided` by default (CLDDEV-39)
+
+- **Summary.** `crew` 1.3.273 adds the `mode` key (R-M1): a machine-owned operating mode, `guided` by default; a repo, ticket or `--guided` run may only set `guided`, and a `directive` there is ignored and reported.
+- **Change (CLDDEV-39, epic CLDDEV-4).** New `plugin/crew/hooks/scripts/crew_mode.py` resolves the mode and reports its source and every ignored setting (`crew_mode.py show`). `/crew:init` writes `mode: guided` to the machine file when it is absent, with the owner's approval. `mode` is protected: `guided -> directive` is a widening. The key is registered in the key registry, the config doctor and menu, the templates and the Configuration Guide; the `NOT_YET` placeholder for `mode` is retired. Nothing reads it yet (R-D4, R-M2). Tests in `plugin/crew/tests/test_crew_mode.py`, `test_crew_protected.py`, `test_crew_config.py`, `test_config_doctor.py`, `test_config_menu.py`, `test_config_blanks.py` and `test_config_examples.py`.
+
 ### Added — crew 1.3.271: an inert production hours and windows module, with two machine-only protected config keys (CLDDEV-77)
 
 - **Summary.** `crew` 1.3.271 adds `crew_prodwindow.py`, an unwired report-only function that says for one instant whether a production change is `eligible`, `queued` or `ask`, from the new machine-only `production.hours` and `production.windows` keys.
