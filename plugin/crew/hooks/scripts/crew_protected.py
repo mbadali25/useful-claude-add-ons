@@ -638,10 +638,12 @@ def _judge(before, after, route):
     receipt, receipt_why = _policy_receipt(_digest(before), _digest(after))
     for leaf in LEAVES:
         old, new = before["policy"].get(leaf), after["policy"].get(leaf)
+        if real and leaf == "mode" and leaf not in before["policy"]:
+            old = "guided"  # pre-R-M1 the effective mode was always guided
         change = compare(leaf, old, new)
         row = {"leaf": leaf, "before": _jsonable(old), "after": _jsonable(new),
                "change": change, "outcome": change, "reason": ""}
-        if real and leaf == "mode" and leaf not in before["policy"] and new in crew_mode.MODES:
+        if real and leaf == "mode" and leaf not in before["policy"] and change == UNCHANGED:
             # Pre-R-M1 baselines have no operating mode to compare against.
             row.update(change=UNCHANGED, outcome=UNCHANGED, reason="no baseline for this leaf")
         elif change == WIDENING:

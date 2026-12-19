@@ -168,6 +168,51 @@ def test_pre_mode_baseline(tmp_path):
     assert result["advanced"]
 
 
+def _mode_drift(tmp_path, machine_mode, drop_mode):
+    """Baseline with the machine file absent, optionally stripped of its `mode`
+    entry (a pre-R-M1 baseline), then the machine file set and drift judged
+    with `advance=True`. Returns the result and whether the baseline moved."""
+    root, machine = str(tmp_path), tmp_path / "machine.json"
+    baseline = tmp_path / "baseline.json"
+    assert crew_protected.init_baseline(root, str(machine), path=baseline)[0]
+    if drop_mode:
+        data = json.loads(baseline.read_bytes())
+        entry, = data["repos"].values()
+        del entry["policy"]["mode"]
+        entry["sha256"] = crew_protected._digest_entry(entry)  # pylint: disable=protected-access
+        baseline.write_bytes(json.dumps(data).encode("utf-8"))
+    if machine_mode is not None:
+        machine.write_bytes(json.dumps({"mode": machine_mode}).encode("utf-8"))
+    before = baseline.read_bytes()
+    result = crew_protected.judge_drift(root, str(machine), path=baseline, advance=True)
+    return result, baseline.read_bytes() != before
+
+
+def test_pre_mode_baseline_directive_is_widening(tmp_path):
+    result, moved = _mode_drift(tmp_path, "directive", drop_mode=True)
+    assert _row(result, "mode")["change"] == "widening"
+    assert _row(result, "mode")["outcome"] == "widening"
+    assert result["status"] != FREE
+    assert not result["advanced"]
+    assert not moved
+
+
+@pytest.mark.parametrize("machine_mode", ["guided", None])
+def test_pre_mode_baseline_guided_or_absent_is_unchanged(tmp_path, machine_mode):
+    result, _ = _mode_drift(tmp_path, machine_mode, drop_mode=True)
+    assert _row(result, "mode")["change"] == "unchanged"
+    assert result["status"] == FREE
+    assert result["advanced"]
+
+
+def test_mode_baseline_guided_to_directive_is_widening(tmp_path):
+    result, moved = _mode_drift(tmp_path, "directive", drop_mode=False)
+    assert _row(result, "mode")["change"] == "widening"
+    assert result["status"] != FREE
+    assert not result["advanced"]
+    assert not moved
+
+
 def _dir_link(target, link):
     """A directory link: a junction on Windows, a symlink elsewhere. Returns
     why it could not be made, or ""."""
