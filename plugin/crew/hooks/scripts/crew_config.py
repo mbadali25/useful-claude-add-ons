@@ -360,9 +360,8 @@ def default_config():
         # and `guards.prodServer` say how much of production crew may reach,
         # which is a machine fact and ratchets; `production.databases` and
         # `production.hosts` say WHAT production IS, which is a fact about
-        # this checkout. Absent from `default_global_config()`, so
-        # `filter_global` prunes it out of a global file and reports it --
-        # one repo's hostnames must never become every repo's.
+        # this checkout. filter_global prunes and reports both globs.
+        # Only hours and windows belong to the machine file.
         "production": copy.deepcopy(crew_state.PRODUCTION_DEFAULTS),
         # REPO ONLY, for `production`'s reason: which AWS profile/region and
         # Azure subscription THIS checkout's commands are pinned to is a fact
@@ -647,6 +646,7 @@ def default_global_config():
         # and `explain_config` reports one as ignored. `nonProd` is an open
         # table (one leaf), like `dev.roles`.
         "unattendedCloud": copy.deepcopy(crew_state.UNATTENDED_CLOUD_DEFAULTS),
+        "production": copy.deepcopy(crew_state.PRODUCTION_MACHINE_DEFAULTS),
     }
 
 
@@ -766,7 +766,9 @@ def null_shadows(repo_cfg, global_cfg, defaults=None):
         parts = tuple(dotted.split("."))
         # The repo must actually hold the key, and hold it as null. `_MISSING`
         # means the key is absent, which already inherits and needs no help.
-        if _dig(repo_cfg, parts) is not None:
+        if _dig(repo_cfg, parts) is not None or dotted in _PRODUCTION_MACHINE_PATHS:
+            # A machine-only timing key cannot shadow anything. Keep even
+            # a repo null for the ignored-value diagnostic.
             continue
         # And the global must decide a real value there -- `_layer_supplies`
         # rather than a bare `_dig`, so a scalar-over-dict or an empty dict is
@@ -2015,19 +2017,21 @@ _AUTOCLEAR_MACHINE_ONLY_PATHS = tuple(
     "context.autoClear." + key for key in crew_state.AUTOCLEAR_MACHINE_ONLY_KEYS)
 
 
+_PRODUCTION_MACHINE_PATHS = tuple(
+    "production." + key for key in crew_state.PRODUCTION_MACHINE_ONLY_KEYS)
+_MACHINE_PATHS = tuple(crew_state.UNATTENDED_CLOUD_MACHINE_ONLY) + _PRODUCTION_MACHINE_PATHS
+
+
 def _without_machine_only(repo_cfg):
-    """`repo_cfg` minus every block that is read from the machine file ONLY
-    (T-0044's `unattendedCloud`). Does not mutate. A repo copy decides
-    nothing, so it must not reach the resolved config either."""
+    """Drop machine-only blocks and leaves without changing the raw report input."""
     if not isinstance(repo_cfg, dict) or not any(
-            key in repo_cfg for key in crew_state.UNATTENDED_CLOUD_MACHINE_ONLY):
+            _dig(repo_cfg, path.split(".")) is not _MISSING for path in _MACHINE_PATHS):
         return repo_cfg
-    return {key: value for key, value in repo_cfg.items()
-            if key not in crew_state.UNATTENDED_CLOUD_MACHINE_ONLY}
+    return _without_paths(repo_cfg, _MACHINE_PATHS)
 
 
 def _is_machine_only_block_path(dotted):
-    return dotted.split(".", 1)[0] in crew_state.UNATTENDED_CLOUD_MACHINE_ONLY
+    return any(dotted == path or dotted.startswith(path + ".") for path in _MACHINE_PATHS)
 
 
 def _without_repo_tiers(repo_cfg):
@@ -2115,10 +2119,8 @@ def explain_config(root, path=None, all_keys=False):
                 root, GLOBAL_CONFIG_PATH if path is None else path))
             continue
         if _is_machine_only_block_path(dotted):
-            # T-0044: `crew_unattended.py` reads `unattendedCloud` from the
-            # machine file alone. Judge the global layer against the block's
-            # own defaults (it is absent from `default_config()`), and flag a
-            # repo copy as ignored rather than crediting it.
+            # Judge each machine-only leaf against its machine defaults.
+            # A shared parent such as production has different repo leaves.
             block = {parts[0]: copy.deepcopy(
                 default_global_config()[parts[0]])}
             only_value = _dig(crew_state.merge_defaults(
@@ -2496,12 +2498,11 @@ def inert_settings(root, path=None):
         pending = INERT_PENDING.get(dotted)
         # Any repo value, `[]` and `""` included (an empty scope matches
         # nothing, so it would narrow everything if it were read).
-        if dotted in _AUTOCLEAR_MACHINE_ONLY_PATHS and _dig(repo_cfg, parts) not in (
-                None, _MISSING):
-            # Read from the machine file only (crew_autocycle.settings): a
-            # repo value narrows nothing.
+        repo_value = _dig(repo_cfg, parts)
+        if ((dotted in _AUTOCLEAR_MACHINE_ONLY_PATHS and repo_value not in (None, _MISSING))
+                or (dotted in _PRODUCTION_MACHINE_PATHS and repo_value is not _MISSING)):
             entries[(dotted, "inert")] = {
-                "key": dotted, "value": _dig(repo_cfg, parts), "effect": _REPO_IGNORED_EFFECT,
+                "key": dotted, "value": repo_value, "effect": _REPO_IGNORED_EFFECT,
                 "ticket": None,
                 "kind": "repo-ignored", "layer": "repo"}
             continue
@@ -2563,7 +2564,7 @@ def _leaf_items(node, prefix=()):
     out = []
     for key, value in node.items():
         here = prefix + (str(key),)
-        if isinstance(value, dict) and value:
+        if isinstance(value, dict) and value and ".".join(here) not in _PRODUCTION_MACHINE_PATHS:
             out.extend(_leaf_items(value, here))
         else:
             out.append((here, value))
@@ -3407,7 +3408,8 @@ def leaf_updates(updates):
     does an `_OPAQUE_TABLES` map, whole."""
     out = []
     for dotted, value in updates.items():
-        if isinstance(value, dict) and value and dotted not in _OPAQUE_TABLES:
+        if (isinstance(value, dict) and value
+                and dotted not in _OPAQUE_TABLES + _PRODUCTION_MACHINE_PATHS):
             out.extend(leaf_updates(
                 {f"{dotted}.{key}": inner for key, inner in value.items()}))
         else:
@@ -3519,6 +3521,8 @@ def _guard_path_refusal(dotted):
 
 
 def _layer_path_refusal(dotted, layer, value):
+    if any(dotted.startswith(path + ".") for path in _PRODUCTION_MACHINE_PATHS):
+        return "set the whole production timing value"
     if _under_opaque(dotted):
         return OPAQUE_REFUSAL
     reason =(_guard_path_refusal(dotted) or crew_humanonly.write_refusal(dotted, layer, value)
@@ -3946,7 +3950,7 @@ if "scope.allowCliApproval" in REPO_REFUSED:
 REPO_REFUSED.update({
     path: "read from the machine-global file only; a repo value would do "
           "nothing"
-    for path in _AUTOCLEAR_MACHINE_ONLY_PATHS
+    for path in _AUTOCLEAR_MACHINE_ONLY_PATHS + _PRODUCTION_MACHINE_PATHS
 })
 
 # Keys whose readers ARM only from the machine file. A repo may veto them

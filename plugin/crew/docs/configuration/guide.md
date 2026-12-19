@@ -89,19 +89,18 @@ Follow these steps in order. Do not ask the owner anything this guide or `keys.j
    ```
 
 3. Ask the owner only these questions, and only for values not already set the way they want:
-   - Which tracker holds tickets (`tracker`: `files`, `obsidian`, `jira` or `sdp`), and for Jira
-     the project (`jira.project`). Repo file. Do not ask for `jira.cloudId`: `/crew:jira-sync`
-     caches it.
+   - Which `tracker` to use (`files`, `obsidian`, `jira` or `sdp`) and, for Jira, which
+     `jira.project`. Repo file. Skip `jira.cloudId` because `/crew:jira-sync` caches it.
    - Which reviewers to try and in what order (`qa.provider`, usually `auto`, and `qa.order`), and
      any model pin (`qa.codex.model`, `qa.kimi.model`). Machine file, unless this one repo differs.
    - Which targets are dev, qa or prod (`tiers`, entries `<kind>:<name>`). Machine file.
    - Which hosts and databases are production (`production.hosts`, `production.databases`) and
      which Terraform targets are not (`environments.nonProd`). Repo file.
    - How much the PM may do on its own (`pm.authority`: `report-only`, `act` or `autonomous`).
-4. Do not ask about, and do not set, keys that have not landed yet:
-   - The run mode (`mode`) arrives with R-M1; do not set it yet.
-   - Service accounts (`accounts`) arrive with R-A1; do not set them yet.
-   - Production hours (`production.hours`) arrive with R-40; do not set them yet.
+   - Ask the owner for protected business hours and the time zone. Set `production.hours`
+     and `production.windows` only in the machine file, never from a repo file. Both are
+     protected. Confirmed windows override business hours. Until R-45 nothing acts on the report.
+4. Skip run mode (`mode`, R-M1) and service accounts (`accounts`, R-A1) until they land.
 5. Write a repo key with a dry run first, show it to the owner, then apply it with both digests
    the dry run printed: `digest:` goes to `--expect` and `machine digest:` to `--expect-global`, so
    the write refuses if either file changed since the dry run:
@@ -151,14 +150,11 @@ no confirmation; [`reference.md`](reference.md), "Git commands", says how.
 
 ## 5. Worked examples
 
-Each file is a partial config: it holds only the keys it shows, every other key stays at its
-default, and it passes the checks in CI. A `repo-` file is a repo file; a `machine-` file is a
-machine file. To use one, copy it into a layer that has no file yet, or apply its keys one at a time
-with `--set` as in section 3. `schema` is the exception: the repo writer refuses it, and
-`/crew:init` sets it.
+Each checked example covers one layer, named by its `repo-` or `machine-` prefix.
+Copy it into an empty layer or apply individual keys with `--set` as in section 3.
+Only `/crew:init` sets `schema`. The repo writer refuses it.
 
-- [`examples/repo-minimal.json`](examples/repo-minimal.json): the smallest repo file, the schema
-  version and a tracker.
+- [`examples/repo-minimal.json`](examples/repo-minimal.json): the schema version and a tracker.
 - [`examples/repo-production.json`](examples/repo-production.json): production hosts and
   databases as globs, and the Terraform targets that are not production.
 - [`examples/machine-reviewers-kimi-first.json`](examples/machine-reviewers-kimi-first.json):
@@ -184,8 +180,6 @@ A missing `codex` CLI or an unpinned or rejected model stops the run with `CODEX
 quietly write the code on Claude instead. No key is added: `dev.codex.model` and `dev.codex.reasoningEffort` are
 the existing keys. Codex's sandbox is what keeps the run in the worktree; crew's checks after the run are a
 best-effort tripwire with known limits, listed under "Codex dev run" in that skill file.
-
-More examples arrive with the keys they need (R-M1, R-A1, R-40).
 
 ## 6. Where each key family is explained
 

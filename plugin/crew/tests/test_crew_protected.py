@@ -34,6 +34,7 @@ import crew_guards
 import crew_humanonly
 import crew_keys
 import crew_policy
+import crew_prodwindow
 import crew_protected
 import crew_state
 import crew_ticket
@@ -815,6 +816,9 @@ def _direct(world):
     for key, guard in (("hosts", "prodServer"), ("databases", "prodDatabase")):
         out[f"production.{key}"] = sorted(
             json.dumps(v) for v in set(crew_config.production_declaration(root, guard).patterns))
+    timing = crew_prodwindow.read_policy(machine)
+    out["production.hours"] = timing.get("hours")
+    out["production.windows"] = timing.get("windows", [])
     pins, _problem = cloud_guard.cloud_pins(root)
     for key, values in pins.items():
         out[f"cloud.{key}"] = sorted(json.dumps(v) for v in set(values))
@@ -888,6 +892,22 @@ def case_coverage(mod, world=None):
         assert _under(key, mod.PROTECTED) or key in mod.NOT_PROTECTED, key
 
 
+def case_timing_pinned(mod, world):
+    timing = {"hours": {"timezone": "UTC"}, "windows": [{"id": "a"}]}
+    world.put("machine", {"production": timing})
+    world.put("repo", {"production": {"hours": None, "windows": []}})
+    snap = mod.effective_protected(str(world.root), global_path=str(world.machine))
+    for key, value in timing.items():
+        leaf = "production." + key
+        assert mod.DIRECTIONS.get(leaf) == ("pinned", None)
+        assert mod.READERS[leaf][2] == "machine"
+        assert snap["policy"][leaf] == value
+
+
+def test_timing_pinned(tmp_path, monkeypatch):
+    case_timing_pinned(crew_protected, World(tmp_path, monkeypatch))
+
+
 def test_coverage():
     case_coverage(crew_protected)
 
@@ -951,6 +971,8 @@ def test_the_cli(world):
 # --- sabotage: each weakened copy must turn a named case red -------------------------------
 
 MUTATIONS = (
+    ("missing timing row", '    "production.hours": ("pinned", None),', "",
+     ("case_timing_pinned",)),
     ("unknown read as unchanged",
      "    if isinstance(before, Unknown) or isinstance(after, Unknown):\n        return UNKNOWN",
      "    if isinstance(before, Unknown) or isinstance(after, Unknown):\n        return UNCHANGED",

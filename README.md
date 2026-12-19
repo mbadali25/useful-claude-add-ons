@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.271**: An inert production hours and windows module, with two machine-only protected config keys. `crew` 1.3.271 adds `crew_prodwindow.py`, an unwired report-only function that says for one instant whether a production change is `eligible`, `queued` or `ask`, from the new machine-only `production.hours` and `production.windows` keys.
 - **crew 1.3.270**: `crew_config.py --guide` prints where the configuration guide is, and the setup commands point to it. `crew` 1.3.270 adds `crew_config.py --guide`, which prints the absolute path of the shipped configuration guide, and `/crew:init`, `/crew:help`, `/crew:config` and the crew-setup skill now name that guide.
-- **crew 1.3.269**: An inert escalation-by-round module and per-ticket re-route and restart counters. `crew` 1.3.269 adds `crew_orchestrate.py`, an unwired script that picks the fix model for each round and keeps per-ticket re-route and restart counters, so a later change can use them.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
