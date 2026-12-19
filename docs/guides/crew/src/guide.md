@@ -99,6 +99,12 @@ file. The template leaves out the five personal `autopilot.*` settings, so your
 machine-wide defaults for them apply. For a new config it sets `scope.mode` to `auto`: the scope guard reports
 for the first ten approved tickets, then blocks.
 
+The separate top-level `mode` defaults to `guided` if the machine setting is missing,
+unreadable or invalid. With your approval, `/crew:init` adds `mode: guided` to the
+machine file only when absent. Switching to `directive` is a protected choice for
+the machine owner. A repo, ticket header or run may only request `guided`.
+The operating mode does not change how crew handles tickets yet.
+
 Init also keeps `.gitignore` right for the languages it finds:
 `crew_gitignore.py apply` adds the missing patterns, without asking, inside
 one `# crew:gitignore:managed` block at the top of `.gitignore`, and never

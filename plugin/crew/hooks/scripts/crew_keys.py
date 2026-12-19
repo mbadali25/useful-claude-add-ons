@@ -50,6 +50,7 @@ import crew_autopilot
 import crew_config
 import crew_guards
 import crew_humanonly
+import crew_mode
 import crew_notify
 import crew_platform
 import crew_sleep
@@ -495,6 +496,12 @@ KEY_META = {
                   "value; report-only until R-01.", "open-table", since="1.3.190",
                   source=_S + "crew_tiers.py",
                   type_="object of `<kind>:<name>` to {tier}"),
+    "mode": _row("Operating mode. `guided` (default) asks the person at each step; "
+                 "`directive` lets crew plan and decide routine questions itself. Only the "
+                 "machine file may set `directive`, and switching to it is a protected "
+                 "widening; a repo, ticket or `--guided` run may only set `guided`. Unknown "
+                 "or unreadable reads as `guided`. Nothing reads it before R-D4.",
+                 "tuple", crew_mode.MODES, "1.3.277"),
     # --- change requests
     "change.requireForProduction": _rat("Require an approved change request before "
                                         "`/crew:promote production`: a repo may turn it "
@@ -609,6 +616,7 @@ KEY_META = {
 # named is `core`. Counting the core plugin's keys is "every family but
 # autopilot, trackers and cloud" (L-0724).
 _FAMILY_OF_KEY = {
+    "mode": "core",
     "tracker": "trackers",
     "tickets.baseBranch": "core",
     "resume.auto": "context",
@@ -719,6 +727,8 @@ def layer_of(key):
     if key in ("guards.profile", "guards.overrides"):
         return "both, ratchet"
     if key == "tiers":  # R-05: the machine map is the authority; a repo may only narrow
+        return "both, ratchet"
+    if key == "mode":  # R-M1: the machine decides, a repo may only narrow to guided
         return "both, ratchet"
     if key in crew_config._RATCHETED:  # pylint: disable=protected-access
         return "both, widening warned"

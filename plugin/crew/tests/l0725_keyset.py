@@ -3,8 +3,8 @@ plus the two `humanOnly` keys crew 1.3.9 added, the `worktrees.root` key crew 1.
 the `environments.preProduction` key crew 1.3.23 added,
 the `promote.deadlineSeconds` key crew 1.3.41 added, the eight
 `reaper.*` keys crew 1.3.50 added and the repo-only `verify.stopBudgetSeconds`
-key crew 1.3.158 added, the `tiers` map R-05 added and `relay.transport` (CLDDEV-213):
-104, 100 and 65) and the
+key crew 1.3.158 added, the `tiers` map R-05 added, `relay.transport` (CLDDEV-213)
+and the `mode` key R-M1 added: 105, 101 and 66) and the
 60 keys it drops. Generated once from the reviewed Disposition in
 `.work/tickets/L-0725/spec.md`; changing a key here is a spec amendment, not a
 test fix. `guards.profile` and `guards.overrides` replace the twelve
@@ -64,6 +64,7 @@ L0725_KEYS = frozenset((
     "jira.project",
     "memory.mode",
     "memory.vaultPath",
+    "mode",
     "notify.chatId",
     "notify.events",
     "relay.transport",
@@ -171,6 +172,7 @@ L0725_REPO_KEYS = frozenset((
     "jira.project",
     "memory.mode",
     "memory.vaultPath",
+    "mode",
     "notify.chatId",
     "notify.events",
     "relay.transport",
@@ -250,6 +252,7 @@ L0725_MACHINE_KEYS = frozenset((
     "install.policy",
     "memory.mode",
     "memory.vaultPath",
+    "mode",
     "notify.chatId",
     "notify.events",
     "relay.transport",

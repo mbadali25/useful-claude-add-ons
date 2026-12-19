@@ -101,6 +101,11 @@ This walks nine phases, **stopping after each one** so you can check the result
 before the next thing is built on it. It is resumable — `/crew:init --status`
 shows where you are, and it picks up from the first incomplete phase.
 
+After repo setup, `/crew:init` offers to add `mode: guided` to your machine file
+if the key is absent. Only the machine owner can opt in to `directive`, a protected
+widening. A repo, ticket header or run can only request `guided`. Crew reports
+the operating mode now. It has no effect on workflow decisions yet.
+
 | # | Phase | Produces |
 |---|---|---|
 | 0 | Platform | OS/WSL detection, CRLF and filesystem fixes |

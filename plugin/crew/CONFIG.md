@@ -2,7 +2,7 @@
 
 Generated from the code by `python3 docs/guides/crew/src/config_reference.py --write`. Do not edit by hand: `python3 scripts/check-marketplace.py` fails when this file is stale.
 
-106 keys: 67 settable in the machine-global file, 39 repo-only.
+107 keys: 68 settable in the machine-global file, 39 repo-only.
 
 One line per key below. Everything else is in `docs/configuration/` beside this file:
 
@@ -16,6 +16,7 @@ One line per key below. Everything else is in `docs/configuration/` beside this 
 | Key | Layer | Default | Family | Summary |
 |---|---|---|---|---|
 | `schema` | repo | `8` | `core` | Config schema version; `/crew:migrate` upgrades an older one. |
+| `mode` | both, ratchet | `null` (repo), `"guided"` (machine) | `core` | Operating mode. `guided` (default) asks the person at each step; `directive` lets crew plan and decide routine questions itself. Only the machine file may set `directive`, and switching to it is a protected widening; a repo, ticket or `--guided` run may only set `guided`. Unknown or unreadable reads as `guided`. Nothing reads it before R-D4. |
 | `qa.provider` | both | `"auto"` | `providers` | Who reviews: `auto` walks `qa.order`; a named provider is used as-is. |
 | `qa.order` | both | `["codex", "kimi", "copilot", "claude"]` | `providers` | The reviewers `auto` tries, in order. A list is one leaf, replaced wholesale. |
 | `qa.fallback` | both | `"claude-sonnet-5"` | `providers` | Model a gone pin falls back to, on its family's provider (L-0712). |

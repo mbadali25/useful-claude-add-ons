@@ -183,7 +183,7 @@ python3 &quot;${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_config.py&quot; --inert
    - Ask the owner for protected business hours and the time zone. Set <code>production.hours</code>
      and <code>production.windows</code> only in the machine file, never from a repo file. Both are
      protected. Confirmed windows override business hours. Until R-45 nothing acts on the report.</li>
-<li>Skip run mode (<code>mode</code>, R-M1) and service accounts (<code>accounts</code>, R-A1) until they land.</li>
+<li>Skip service accounts (<code>accounts</code>, R-A1) until they land.</li>
 <li>Write a repo key with a dry run first, show it to the owner, then apply it with both digests
    the dry run printed: <code>digest:</code> goes to <code>--expect</code> and <code>machine digest:</code> to <code>--expect-global</code>, so
    the write refuses if either file changed since the dry run:</li>
@@ -254,6 +254,14 @@ python3 &quot;${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_config.py&quot; --set dev
 quietly write the code on Claude instead. No key is added: <code>dev.codex.model</code> and <code>dev.codex.reasoningEffort</code> are
 the existing keys. Codex's sandbox is what keeps the run in the worktree; crew's checks after the run are a
 best-effort tripwire with known limits, listed under "Codex dev run" in that skill file.</p>
+<p><strong>Operating mode</strong> (<a href="https://github.com/mbadali25/useful-claude-add-ons/blob/main/plugin/crew/docs/configuration/examples/machine-mode-guided.json">machine example</a>).
+With your approval, <code>/crew:init</code> adds <code>mode: guided</code> to the machine file when the key is absent.
+Only the machine owner can opt in to <code>directive</code>, a protected widening. A repo can set
+<code>mode</code> to <code>guided</code> or inherit with <code>null</code>. A ticket header can request <code>mode: guided</code>, and a
+run can request guided mode. The resolver reports and ignores <code>directive</code> in any of those
+three places. Missing, unreadable or invalid machine settings default to <code>guided</code>.
+Run <code>python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_mode.py" show</code> to see the source and
+any ignored settings. The mode does not change crew's decisions yet.</p>
 <h2 id="6-where-each-key-family-is-explained">6. Where Each Key Family Is Explained</h2>
 <p>Every key belongs to one family; <code>keys.json</code> gives each key's <code>family</code>. For each family,
 <a href="https://github.com/mbadali25/useful-claude-add-ons/blob/main/plugin/crew/docs/configuration/reference.md"><code>reference.md</code></a> has the reference table, <code>keys.json</code> the per-key facts and <code>template.annotated.md</code> the

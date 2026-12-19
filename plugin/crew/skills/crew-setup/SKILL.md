@@ -194,6 +194,7 @@ deleting a global `find-skills`. Setup itself still writes only the repo file.
 ```json
 {
   "schema": 8,
+  "mode": null,
   "qa": {
     "provider": "auto",
     "order": [

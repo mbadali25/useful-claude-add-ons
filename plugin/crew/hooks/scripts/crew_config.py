@@ -271,6 +271,7 @@ def default_config():
     """
     return {
         "schema": crew_state.SCHEMA_CURRENT,
+        "mode": None,
         "qa": copy.deepcopy(crew_state.QA_DEFAULTS),
         "dev": copy.deepcopy(crew_state.DEV_DEFAULTS),
         "secondOpinion": {
@@ -547,6 +548,7 @@ def default_global_config():
     reads as "what the global one leaves out" rather than as a reordering.
     """
     return {
+        "mode": "guided",
         "qa": copy.deepcopy(crew_state.QA_DEFAULTS),
         "dev": copy.deepcopy(crew_state.DEV_DEFAULTS),
         "secondOpinion": {
@@ -990,6 +992,10 @@ def resolve_config(root):
     repo_cfg = _without_repo_tiers(_without_machine_only(repo_cfg))
     merged = crew_state.merge_defaults(default_config(), global_cfg)
     merged = crew_state.merge_defaults(merged, repo_cfg)
+    # Keep the nullable template value when unset. A hand-edited repo must
+    # never inject a wider operating mode into the generic merged view.
+    if repo_cfg.get("mode") not in (None, "guided"):
+        merged["mode"] = global_cfg.get("mode")
     if not isinstance(merged.get("relay"), dict):
         merged["relay"] = {}
     merged["relay"]["transport"] = _relay_transport(merged)
@@ -2124,6 +2130,13 @@ def explain_config(root, path=None, all_keys=False):
             continue
         from_global = _layer_supplies(global_cfg, parts, defaults)
         value = _relay_transport(resolved) if dotted == "relay.transport" else _dig(resolved, parts)
+        if dotted == "mode":
+            import crew_mode  # pylint: disable=import-outside-toplevel
+            mode = crew_mode.resolve(root, global_path=path)
+            rows.append({"path": dotted, "value": mode["mode"],
+                         "source": "global" if mode["source"] == "machine" else mode["source"],
+                         "ignored": mode["ignored"]})
+            continue
         if dotted == "tiers":
             # R-05: the effective tier per target, from `crew_tiers` (the one
             # reader), never the merged map. Imported HERE so the SessionStart
@@ -3383,6 +3396,9 @@ def enum_values(dotted):
     """The values `dotted` may take, as a tuple, or None for an open key: the
     tuple its READER normalises against, never a second list, so both writers
     refuse a value outside it rather than let it collapse on read (T-0075)."""
+    if dotted == "mode":
+        import crew_mode  # pylint: disable=import-outside-toplevel
+        return crew_mode.MODES
     spec = crew_state.ratchet_spec(dotted)
     if spec is not None:
         return tuple(spec[0])
@@ -3425,7 +3441,8 @@ def leaf_updates(updates):
     out = []
     for dotted, value in updates.items():
         if (isinstance(value, dict) and value
-                and dotted not in _OPAQUE_TABLES + _PRODUCTION_MACHINE_PATHS):
+                and dotted not in _OPAQUE_TABLES + _PRODUCTION_MACHINE_PATHS
+                and dotted != "mode"):
             out.extend(leaf_updates(
                 {f"{dotted}.{key}": inner for key, inner in value.items()}))
         else:
@@ -3551,6 +3568,8 @@ def _layer_path_refusal(dotted, layer, value):
         if not is_global_path(dotted):
             return "not settable in the machine-global config (repo-only or unknown)"
         return None
+    if dotted == "mode" and value not in (None, "guided"):
+        return "only the machine file may set mode to directive; a repo may set guided only"
     reason = _repo_refusal(dotted)
     if reason is None and not is_repo_path(dotted):
         reason = ("not a settable leaf of .crew/config.json (a block is set "

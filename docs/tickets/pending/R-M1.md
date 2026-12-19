@@ -1,6 +1,6 @@
 # R-M1: `mode` key: machine-owned, protected; repo, ticket and run may only set `guided`; unknown is `guided`
 
-Status: blocked: waits for R-32.
+Status: landed (CLDDEV-39).
 Phase: Phase 3 — Modes and the decider (new in revision 3)
 Size: S
 Model tier: Opus 5.5

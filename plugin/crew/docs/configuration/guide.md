@@ -100,7 +100,7 @@ Follow these steps in order. Do not ask the owner anything this guide or `keys.j
    - Ask the owner for protected business hours and the time zone. Set `production.hours`
      and `production.windows` only in the machine file, never from a repo file. Both are
      protected. Confirmed windows override business hours. Until R-45 nothing acts on the report.
-4. Skip run mode (`mode`, R-M1) and service accounts (`accounts`, R-A1) until they land.
+4. Skip service accounts (`accounts`, R-A1) until they land.
 5. Write a repo key with a dry run first, show it to the owner, then apply it with both digests
    the dry run printed: `digest:` goes to `--expect` and `machine digest:` to `--expect-global`, so
    the write refuses if either file changed since the dry run:
@@ -180,6 +180,15 @@ A missing `codex` CLI or an unpinned or rejected model stops the run with `CODEX
 quietly write the code on Claude instead. No key is added: `dev.codex.model` and `dev.codex.reasoningEffort` are
 the existing keys. Codex's sandbox is what keeps the run in the worktree; crew's checks after the run are a
 best-effort tripwire with known limits, listed under "Codex dev run" in that skill file.
+
+**Operating mode** ([machine example](examples/machine-mode-guided.json)).
+With your approval, `/crew:init` adds `mode: guided` to the machine file when the key is absent.
+Only the machine owner can opt in to `directive`, a protected widening. A repo can set
+`mode` to `guided` or inherit with `null`. A ticket header can request `mode: guided`, and a
+run can request guided mode. The resolver reports and ignores `directive` in any of those
+three places. Missing, unreadable or invalid machine settings default to `guided`.
+Run `python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_mode.py" show` to see the source and
+any ignored settings. The mode does not change crew's decisions yet.
 
 ## 6. Where each key family is explained
 

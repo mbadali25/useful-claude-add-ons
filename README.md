@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.277**: The `mode` key, a machine-owned operating mode that is `guided` by default. `crew` 1.3.277 adds the `mode` key (R-M1): a machine-owned operating mode, `guided` by default; a repo, ticket or `--guided` run may only set `guided`, and a `directive` there is ignored and reported.
 - **crew 1.3.272**: The session relay sends through AI Connect first and falls back to internal messaging, set by a new `relay.transport` key. `crew` 1.3.272 makes the `session-relay` agent send peer messages through AI Connect first, falling back once to internal SendMessage only when the send clearly did not happen, and adds the `relay.transport` key (`auto`, `ai-connect`, `internal`) to choose.
-- **crew 1.3.271**: An inert production hours and windows module, with two machine-only protected config keys. `crew` 1.3.271 adds `crew_prodwindow.py`, an unwired report-only function that says for one instant whether a production change is `eligible`, `queued` or `ask`, from the new machine-only `production.hours` and `production.windows` keys.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
