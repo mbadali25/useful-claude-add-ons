@@ -634,6 +634,15 @@ UNATTENDED_CLOUD_MACHINE_ONLY, UNATTENDED_CLOUD_PROVIDERS = ("unattendedCloud",)
 # restricted to a repo the hooks do not actually restrict it to.
 AUTOCLEAR_MACHINE_ONLY_KEYS = ("onlyRepos", "onlySessions")
 
+# R-40 timing belongs to the machine. Production target globs stay repo-only.
+PRODUCTION_MACHINE_DEFAULTS = {"hours": None, "windows": []}
+PRODUCTION_MACHINE_ONLY_KEYS = ("hours", "windows")
+
+# Trust root of the verify gate. The owner hand-edits the machine file only.
+# Nothing reads this key until CLDDEV-33.
+VERIFY_TRUST_MACHINE_DEFAULTS = {"autoOwners": []}
+VERIFY_TRUST_MACHINE_ONLY_KEYS = ("autoOwners",)
+
 # R-05 `tiers`: the machine-owned tier map, `<kind>:<name>` -> `{"tier": ...}`.
 # Empty: every target is `unknown`. Here (beside `CONTEXT_DEFAULTS`, below) so
 # `crew_upgrade.CONFIG_BLOCKS` can reach it. Read by `crew_tiers.resolve` ONLY,
@@ -1014,9 +1023,9 @@ PM_DEFAULTS = {
 # OFFER that table instead; see `skills/crew-setup/global-config.md`.
 FALLBACK_DEFAULT = "claude-sonnet-5"
 
-# The Codex model `qa.codex.model` pins from crew 1.3.166 on (owner decision, 2026-11-18).
-# Before that the default was null ("pass no flag"). `dev.codex.model` is still null, and the
-# per-role `gpt-6-astra` pins in crew-setup's table are separate, deliberate choices.
+# `qa.codex.model` defaults to this id from crew 1.3.166, and `dev.codex.model` from the
+# release carrying CLDDEV-117 (owner decision 2026-11-18 via the #790 cleanup list).
+# Both previously defaulted to null ("pass no flag"). Per-role `gpt-6-astra` pins stay separate.
 CODEX_DEFAULT_MODEL = "gpt-6.2-sol"
 
 # `kimi` is second in `order` (T-0028): its family is known without a pin, so
@@ -1037,7 +1046,7 @@ QA_DEFAULTS = {
 DEV_DEFAULTS = {
     "provider": "claude",
     "fallback": FALLBACK_DEFAULT,
-    "codex": {"model": None, "reasoningEffort": None},
+    "codex": {"model": CODEX_DEFAULT_MODEL, "reasoningEffort": None},
     "copilot": {"model": None},
     "kimi": {"model": None},
     "roles": {},

@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **obsidian-vault 0.5.5**: A gardener run that stops on its own time limit exits 0. The gardener no longer reports a failure when it simply ran out of its 10-minute budget after distilling sessions; it says it stopped on the limit and what is left.
-- **crew 1.3.259**: An undecodable repo config reads as could-not-tell in autopilot, never as defaults. `crew` 1.3.259 stops autopilot from treating a repo `.crew/config.json` it cannot decode (for example one nested too deeply for the interpreter) as if it were absent, so approval and questions settings no longer fall back to risky defaults on Python 3.11.
+- **crew 1.3.280**: `verifyTrust.autoOwners` is declared as a machine-only key that crew's writers refuse. `crew` 1.3.280 declares `verifyTrust.autoOwners` (default `[]`, off) as a key only the machine owner can set by hand: `--set`, `/crew:config`, the menu, `--rebuild` and `--restore` all refuse to write it, and a repo file can never supply it; nothing reads it yet.
+- **crew 1.3.279**: Wall-clock tests no longer flake on a busy runner, the relay's AI-Connect-first order is tested, and `production.*` keys name the version they shipped in. `crew` 1.3.279 is test and metadata only: five process-timeout and linear-time tests assert their behaviour instead of a tight wall-clock number, a new test pins that the session relay tries AI Connect first, and `production.hours` / `production.windows` record `since` 1.3.271.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

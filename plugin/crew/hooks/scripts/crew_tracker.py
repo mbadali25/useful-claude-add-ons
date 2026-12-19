@@ -911,6 +911,21 @@ def _set_title(line, title):
     return "|".join(parts) + ending
 
 
+def _title_cell_problem(line, ticket):
+    """Why the title cell of INDEX row `line` cannot be told, or None. `_cells`
+    strips every edge pipe, so a row such as `|| T-1 | a | b | c | d |` reads as
+    five cells while its cell positions are off by one: count the raw cells
+    after removing exactly one leading and one trailing pipe instead."""
+    body = line.strip()
+    body = body[1:] if body.startswith("|") else body
+    body = body[:-1] if body.endswith("|") else body
+    count = len(body.split("|"))
+    if count != 5:
+        return (f"could not tell which cell of the {INDEX_REL} row for {ticket} is its title "
+                f"(malformed row: {count} cells counting empty ones, expected 5)")
+    return None
+
+
 def _files_retitle(root, ticket, title):
     """The INDEX half of `retitle`: the row's title cell, nothing else."""
     backend = "files"
@@ -924,11 +939,9 @@ def _files_retitle(root, ticket, title):
         if len(found) != 1:
             why = f"no {INDEX_REL} row for {ticket}" if not found else f"{INDEX_REL} has {len(found)} rows for {ticket}"
             return None, _result(backend, FAILED, why)
-        cells = _cells(lines[found[0]])
-        if len(cells) != 5:
-            return None, _result(backend, FAILED, (
-                f"could not tell which cell of the {INDEX_REL} row for {ticket} is its title "
-                f"({len(cells)} cells, expected 5)"))
+        malformed = _title_cell_problem(lines[found[0]], ticket)
+        if malformed:
+            return None, _result(backend, FAILED, malformed)
         new = _set_title(lines[found[0]], title)
         if new == lines[found[0]]:
             return None, _result(backend, UNCHANGED, f"{INDEX_REL} title already set")
@@ -936,6 +949,18 @@ def _files_retitle(root, ticket, title):
         return "".join(lines).encode("utf-8"), _result(backend, UPDATED, f"{INDEX_REL} title updated")
 
     return _atomic_update(os.path.join(root, ".work", "INDEX.md"), INDEX_REL, backend, compute)
+
+
+def _index_row_line(root, ticket):
+    """The INDEX row for `ticket` as written (no line ending), or "" when it
+    cannot be read or is not exactly one row."""
+    try:
+        text, problem = _decode(_read_bytes(os.path.join(root, ".work", "INDEX.md")), INDEX_REL)
+    except OSError:
+        return ""
+    lines = [] if problem else text.splitlines()
+    found = _rows(lines, ticket)
+    return lines[found[0]] if len(found) == 1 else ""
 
 
 def _files_read(root, ticket):
@@ -1221,8 +1246,10 @@ def _leading_title(text, titles):
 def retitle_card(board, ticket, title, olds):
     """`(new_text, None)` or `(None, problem)`. Only the leading title of the
     card's first line changes: the text after the first id must start with one
-    of `olds` (the titles INDEX and the note held before the call), or with
-    `title` already (unchanged). Whatever follows the title -- a dependency, a
+    of `olds` (the titles INDEX and the note held before the call), or be
+    exactly `title` (unchanged). A card that merely starts with the new title
+    and carries other words is refused unless INDEX already holds that title
+    (`title in olds`: an earlier partial run wrote it). Whatever follows the title -- a dependency, a
     tag, a due date -- is kept byte for byte. Text that starts with none of
     them is refused: it is a person's, and nothing here may drop it."""
     card, problem = find_card(board, ticket)
@@ -1235,7 +1262,7 @@ def retitle_card(board, ticket, title, olds):
     rest = body[found.end():]
     text = rest.lstrip()
     lead = rest[:len(rest) - len(text)]
-    held = _leading_title(text, [title, *olds])
+    held = title if text == title else _leading_title(text, olds)
     if held is None:
         return None, (f"{ticket}'s card text differs from its INDEX title, so it was not changed "
                       f"(nothing was written); edit the card by hand to start with the title INDEX holds")
@@ -1940,10 +1967,23 @@ def _obsidian_read(root, settings, ticket):
     return [files, _result("obsidian", READ, "; ".join(notes) or None, lane=card["lane"], disagree=disagree)]
 
 
-def retitle_note(text, ticket, title):
+def _frontmatter_title(line):
+    """The value of a `title:` frontmatter line: JSON string when it parses as
+    one (as `_note_text` writes it), else the raw text (a YAML plain scalar)."""
+    raw = line[len("title:"):].strip()
+    try:
+        value = json.loads(raw)
+    except ValueError:
+        return raw
+    return value if isinstance(value, str) else raw
+
+
+def retitle_note(text, ticket, title, olds=()):
     """`(new_text, None)` or `(None, problem)`: the note's frontmatter `title:`
     line and its `# <ID> <title>` heading, as `_note_text` wrote them. A note
-    whose shape is not that is could-not-tell, never guessed at."""
+    whose shape is not that is could-not-tell, never guessed at. The heading's
+    text must be empty or one of the titles the other copies hold (`title`,
+    the frontmatter title, `olds`); text a person added to it is refused."""
     parts = _board_lines(text)
     if not parts or _bare(parts[0]) != "---":
         return None, "the note has no frontmatter"
@@ -1957,6 +1997,10 @@ def retitle_note(text, ticket, title):
              if _bare(parts[i]) == f"# {ticket}" or _bare(parts[i]).startswith(f"# {ticket} ")]
     if not heads:
         return None, f"the note has no '# {ticket}' heading"
+    held = _bare(parts[heads[0]])[len(f"# {ticket}"):].strip(" ")
+    if held and held not in (title, _frontmatter_title(_bare(parts[keys[0]])), *olds):
+        return None, (f"the note's '# {ticket}' heading holds text other than its title, so it was not changed "
+                      f"(nothing was written); edit the heading by hand to read '# {ticket} <the title INDEX holds>'")
     for index, new in ((keys[0], f"title: {json.dumps(title)}"), (heads[0], f"# {ticket} {title}")):
         line = parts[index]
         parts[index] = new + line[len(_bare(line)):]
@@ -1974,7 +2018,7 @@ def note_heading_title(text, ticket):
     return None
 
 
-def _note_retitle_write(paths, ticket, title):
+def _note_retitle_write(paths, ticket, title, olds=()):
     """Atomic update of the live note's title and heading."""
     shown = paths["noteShown"]
 
@@ -1982,7 +2026,7 @@ def _note_retitle_write(paths, ticket, title):
         text, problem = _decode(old, shown)
         if problem or old is None:
             return None, _result("obsidian-note", FAILED, problem or f"{shown} is missing")
-        new, problem = retitle_note(text, ticket, title)
+        new, problem = retitle_note(text, ticket, title, olds)
         if problem:
             return None, _result("obsidian-note", FAILED, f"{shown}: {problem}")
         if new == text:
@@ -2015,6 +2059,11 @@ def _retitle_preflight(root, settings, ticket, title):
         return None, None, f"no note for {ticket} at {paths['noteShown']}"
     row = _files_read(root, ticket)
     if row["state"] != READ:
+        reason = row.get("reason") or ""
+        if f"rows for {ticket}" in reason:
+            return None, None, f"{INDEX_REL} has {reason}"
+        if reason and not reason.startswith(f"no {INDEX_REL} row"):
+            return None, None, reason
         return None, None, f"no {INDEX_REL} row for {ticket} in this repo"
     if here is None:
         return None, None, _no_identity(root)
@@ -2032,8 +2081,11 @@ def _retitle_preflight(root, settings, ticket, title):
         return None, None, f"{paths['noteShown']}: {exc.strerror or exc}"
     text, problem = _decode(raw, paths["noteShown"])
     if not problem:
-        _, problem = retitle_note(text, ticket, title)
+        _, problem = retitle_note(text, ticket, title, [row.get("title")])
         problem = f"{paths['noteShown']}: {problem}" if problem else None
+    if problem:
+        return None, None, problem
+    problem = _title_cell_problem(_index_row_line(root, ticket), ticket)
     if problem:
         return None, None, problem
     olds = [t for t in (row.get("title"), note_heading_title(text, ticket)) if t]
@@ -2064,7 +2116,7 @@ def _obsidian_retitle(root, settings, ticket, title):
 
     results = [files, _board_write(paths, columns, edit)]
     if results[-1]["state"] != FAILED:
-        results.append(_note_retitle_write(paths, ticket, title))
+        results.append(_note_retitle_write(paths, ticket, title, olds))
     if results[-1]["state"] == FAILED:
         results[-1]["reason"] = f"{results[-1]['reason']}; rerun retitle with the same title to finish"
     return results

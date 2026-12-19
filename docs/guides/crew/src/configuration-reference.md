@@ -61,7 +61,10 @@ lists the machine file's (add `--repo` for the repo file's) and
 `~/.claude/crew/profile.json` (and in your vault when `memory.vaultPath` is
 set), so `--rebuild --repo` or `--rebuild --global` regenerates a lost or
 corrupt file from the template plus that profile, as a dry run until
-`--apply`.
+`--apply`. A global rebuild ignores the profile's `verifyTrust` values.
+It keeps the current machine file's block or uses an empty owner list if
+the block is unavailable. A global restore accepts a backup only if it
+omits `verifyTrust` or its block matches the current file.
 
 ## Common setups
 
@@ -479,7 +482,7 @@ by tier (R-01, R-35, R-A1, R-36) calls `crew_tiers.resolve`.
 Generated from the code by `python3 docs/guides/crew/src/config_reference.py --write`. Do not edit by hand:
 `python3 scripts/check-marketplace.py` fails when this file is stale.
 
-**103 keys**: 64 settable in the machine-global file, 39 repo-only.
+**108 keys**: 69 settable in the machine-global file, 39 repo-only.
 
 Columns:
 
@@ -504,6 +507,7 @@ Columns:
 | Setting | Layer | Default | Values | Since | Summary |
 |---|---|---|---|---|---|
 | `schema` | repo | `8` | not validated - read by `plugin/crew/hooks/scripts/crew_state.py` (expects integer) | 0.11.0 or earlier | Config schema version; `/crew:migrate` upgrades an older one. |
+| `mode` | both, ratchet | `null` (repo), `"guided"` (machine) | `guided` \| `directive` | 1.3.277 | Operating mode. `guided` (default) asks the person at each step; `directive` lets crew plan and decide routine questions itself. Only the machine file may set `directive`, and switching to it is a protected widening; a repo, ticket or `--guided` run may only set `guided`. Unknown or unreadable reads as `guided`. Nothing reads it before R-D4. |
 | `tracker` | repo | `"files"` | `files` \| `obsidian` \| `jira` \| `sdp` | 0.11.0 or earlier | Where tickets live; `crew_tracker.resolve` answers `could not tell` when two configs disagree. |
 | `verifyGate` | repo | `true` | not validated - read by `plugin/crew/hooks/scripts/verify-gate.sh` (expects boolean) | 0.11.0 or earlier | Run the Stop verify gate. |
 | `tiers` | both, ratchet | `{}` | object of `<kind>:<name>` to {tier} (checked in `plugin/crew/hooks/scripts/crew_tiers.py`) | 1.3.190 | Machine-owned tier per target (`<kind>:<name>` -> `{"tier": "dev"\|"qa"\|"prod"}`); dev < qa < prod < unknown, an unlisted target is `unknown`, and a repo entry may only narrow. Written whole (`--set tiers=<map>`). Read through `crew_tiers` only, never the merged value; report-only until R-01. |
@@ -527,7 +531,7 @@ Columns:
 |---|---|---|---|---|---|
 | `dev.provider` | both | `"claude"` | `claude` \| `codex` \| `copilot` \| `kimi` | 0.14.6 | Who implements. |
 | `dev.fallback` | both | `"claude-sonnet-5"` | not validated - read by `plugin/crew/skills/crew-providers/SKILL.md` (expects model id) | 0.16.6 | Model a gone dev pin falls back to, on its family's provider. |
-| `dev.codex.model` | both | `null` | not validated - read by `plugin/crew/skills/crew-providers/SKILL.md` (expects string or null) | 0.14.6 | Codex model for implementation. |
+| `dev.codex.model` | both | `"gpt-6.2-sol"` | not validated - read by `plugin/crew/skills/crew-providers/SKILL.md` (expects string or null) | 0.14.6 | Codex model for implementation; defaults to `gpt-6.2-sol` (CLDDEV-117). With `null` and no role model, crew skips the launch (`model-missing`). |
 | `dev.codex.reasoningEffort` | both | `null` | `none` \| `minimal` \| `low` \| `medium` \| `high` \| `xhigh` \| `max` (listed in `plugin/crew/commands/review.md`; not validated) | 0.14.6 | Codex reasoning effort for implementation. |
 | `dev.copilot.model` | both | `null` | not validated - read by `plugin/crew/skills/crew-providers/SKILL.md` (expects string or null) | 0.14.6 | Copilot model for implementation. |
 | `dev.kimi.model` | both | `null` | not validated - read by `plugin/crew/skills/crew-providers/SKILL.md` (expects string or null) | 1.0.39 | Kimi Code model id for implementation, as `qa.kimi.model`. |
@@ -628,6 +632,12 @@ Columns:
 | `emergency.standDown` | repo | `true` | not validated - read by `plugin/crew/hooks/scripts/_common.sh` (expects boolean) | 0.11.0 or earlier | Whether a declared incident may stand gates down; `false` forbids it. |
 | `emergency.maxTtlMinutes` | repo | `480` | integer (coerced in `plugin/crew/hooks/scripts/crew_incident.py`) | 0.11.0 or earlier | Longest incident lifetime; never below `ttlMinutes`. |
 
+### `relay`
+
+| Setting | Layer | Default | Values | Since | Summary |
+|---|---|---|---|---|---|
+| `relay.transport` | both | `"auto"` | `auto` \| `ai-connect` \| `internal` | 1.3.272 | Outbound session relay. `auto` tries AI Connect first and falls back once to internal messaging only on a definite failure to send. Invalid values read as `auto`. |
+
 ### `notify`
 
 | Setting | Layer | Default | Values | Since | Summary |
@@ -679,6 +689,8 @@ Columns:
 |---|---|---|---|---|---|
 | `production.databases` | repo | `[]` | not validated - read by `plugin/crew/hooks/scripts/crew_config.py` (expects list of globs) | 0.19.30 | Globs naming production databases. |
 | `production.hosts` | repo | `[]` | not validated - read by `plugin/crew/hooks/scripts/crew_config.py` (expects list of globs) | 0.19.30 | Globs naming production hosts. |
+| `production.hours` | machine-only | `null` | null or object with IANA timezone and nonempty ranges of days (mon to sun), start and end (HH:MM) (coerced in `plugin/crew/hooks/scripts/crew_prodwindow.py`) | 1.3.271 | Protected business hours. Machine file only. Report-only until R-45 wires it. |
+| `production.windows` | machine-only | `[]` | list of objects with unique id, offset-aware ISO start and end, and confirmed (by, offset-aware at, sha256 digest of canonical id/start/end JSON) (coerced in `plugin/crew/hooks/scripts/crew_prodwindow.py`) | 1.3.271 | Owner-confirmed change windows. Machine file only. Protected. Report-only until R-45 wires it. |
 
 ### `cloud`
 
@@ -756,6 +768,12 @@ Columns:
 | `unattendedCloud.aws.readOnly.identity` | machine-only | `null` | ARN prefix ending in `/`, or null (coerced in `plugin/crew/hooks/scripts/crew_unattended.py`) | 1.1.10 | The assumed-role ARN prefix STS must report for that profile, ending in `/`; null refuses every launch. Machine file only. |
 | `unattendedCloud.aws.readOnly.region` | machine-only | `null` | region, or null (coerced in `plugin/crew/hooks/scripts/crew_unattended.py`) | 1.1.10 | The AWS region the unattended run gets; null is `us-east-1`. Machine file only. |
 | `unattendedCloud.aws.nonProd` | machine-only | `{}` | object: environment name -> {profile, identity, region?} (checked in `plugin/crew/hooks/scripts/crew_unattended.py`) | 1.1.10 | Environment name -> `{profile, identity, region?}` (region optional, default `us-east-1`) for `launch --environment NAME`; usable only where the repo's `environments.nonProd` agrees. Machine file only. |
+
+### `verifyTrust`
+
+| Setting | Layer | Default | Values | Since | Summary |
+|---|---|---|---|---|---|
+| `verifyTrust.autoOwners` | machine-only | `[]` | list of objects with owner (host/owner), optional under (list of paths) and optional branch (default main) (coerced in `plugin/crew/hooks/scripts/crew_config.py`) | 1.3.279 | Owners whose repos the verify gate trusts when the verify map matches main. Machine file only, hand-edited. Read by nothing until CLDDEV-33. |
 
 ## Coming (not in code yet)
 

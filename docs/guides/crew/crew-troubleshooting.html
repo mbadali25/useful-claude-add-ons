@@ -403,7 +403,10 @@ worktree of the same repo spends the same budget (<code>review_ledger.py</code>)
 <pre><code class="language-bash">python3 &quot;&lt;crew&gt;/hooks/scripts/crew_status.py&quot; --root .
 python3 &quot;&lt;crew&gt;/hooks/scripts/ci_receipt.py&quot; check --root .
 </code></pre>
-<p><strong>Fix:</strong> commit and push the branch so the <code>verify-gate</code> workflow runs the whole map, then rerun
+<p><strong>Consumer repos</strong> get this message even if they copied the workflow:
+  <code>CI receipts are crew-source-only. HEAD contains none of crew's gate implementation files. Run /crew:verify --all locally to satisfy /crew:done Check 2.</code>
+  Run <code>/crew:verify --all</code> locally, then retry <code>/crew:done</code>. Pushing cannot produce a usable receipt.</p>
+<p><strong>In the crew source repo</strong>, commit and push the branch so the <code>verify-gate</code> workflow runs the whole map, then rerun
   <code>/crew:done</code> once <code>CI_RECEIPT VERIFIED</code> names HEAD. After the PR merged, close from a branch at
   <code>origin/main</code>: the merge has no run of its own, and the PR head's run counts when its tree is
   exactly the merge's (it reads <code>through &lt;sha&gt;, which has the same tree</code>); if <code>main</code> moved before
@@ -1127,7 +1130,16 @@ it <em>would</em> refuse before enforcing with <code>"block"</code>.</p>
   terragrunt or tofu (in the code or anywhere on the line), or reaches a process and builds the
   name: the denial says which, for example <code>python code that spells 'terraform' out of fragments</code>
   or <code>builds a name at run time ('chr(')</code>. <code>import os</code>, <code>import requests</code>, <code>os.environ.get(...)</code>
-  and <code>node -e "console.log(process.env.X)"</code> alone are allowed. <strong>Fix:</strong> write the command plainly
+  and <code>node -e "console.log(process.env.X)"</code> alone are allowed. Since CLDDEV-178, Python that
+  crew can show starts no process is allowed whatever it names or builds: quoted <code>-c</code> code, a
+  quoted heredoc or here-string, importing only listed data modules (under <code>python -I</code>, except
+  <code>sys</code>), with no <code>exec</code>, <code>eval</code>, <code>getattr</code> or underscore attributes and no import after a file
+  write. A <code>pathlib</code> move or write counts as one under any name (<code>from pathlib import Path as P</code>,
+  <code>import pathlib as pl</code>, <code>type(p)</code>), called off the class or an instance, with the destination
+  given by position or as <code>target=</code>; a <code>pathlib</code> class or <code>type</code> that is passed on or rebound
+  is not vouched for. <code>subprocess</code>, <code>importlib</code> and a module from the repo are judged as before. Code under a
+  source codec comment other than UTF-8, ASCII, Latin-1 or cp1252, or with a name crew cannot
+  resolve, is refused; under ASCII, Latin-1 or cp1252 the code must also be all ASCII. <strong>Fix:</strong> write the command plainly
   (<code>terraform apply</code> as its own command, where it is judged), or keep the name out of code that
   starts a process. Code that reads its command from the environment or a file and never names the
   tool is not caught (the credentials boundary is the control).</p>
@@ -1678,6 +1690,10 @@ it marks a repo value that widens a guard with <code>!</code>, and names a repo 
 down. The same menu can delete a repo's <code>.crew/config.json</code>: it moves the file to a backup in one
 rename, compares it with what the preview read (a file that changed since is put back and nothing
 is deleted), and prints the command that restores it for sh, cmd and PowerShell.</p>
+<p>To check the operating mode, run
+<code>python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_mode.py" show</code> in the repo.
+It reports the source and any ignored settings. Only the machine file can select
+<code>directive</code>. A missing or invalid machine value falls back to <code>guided</code>.</p>
 <h2 id="web-testing">Web Testing</h2>
 <p><strong>Symptom:</strong> <code>--select web-testing</code> (or the ticked default row) fails, or Playwright
 runs but the visual rule never passes.</p>

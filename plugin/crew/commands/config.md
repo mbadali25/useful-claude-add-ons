@@ -5,7 +5,7 @@ allowed-tools: Read, Write, Edit, Bash, Grep, Glob, Skill, AskUserQuestion
 ---
 
 Crew config, both layers: the machine-global `~/.claude/crew/config.json` and
-this repo's `.crew/config.json`.
+this repo's `.crew/config.json`. See `${CLAUDE_PLUGIN_ROOT}/docs/configuration/guide.md` for worked examples of both files.
 
 Arguments: $ARGUMENTS
 - no argument — the menu. Follow

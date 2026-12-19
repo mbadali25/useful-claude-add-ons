@@ -122,9 +122,9 @@ _ABSENT = object()
 # so the reverse import would be the real cycle `crew_state.CONTEXT_DEFAULTS`'s
 # own comment already documents for the same reason.
 #
-# `graph` and `production` are deliberately absent -- both are entirely
-# repo-only, so they keep seeding every leaf regardless of what the repo
-# supplied, exactly as before this fix. `context` is also absent: it is only
+# `graph` is repo-only. Production has disjoint defaults by layer, so
+# CONFIG_BLOCKS selects only the repo patterns before merging. Machine
+# hours and windows must never be seeded. `context` is also absent: it is only
 # PARTIALLY global (its `autoClear` subtree only), so it gets
 # its own branch in `_prune_unsupplied_global_leaves` rather than a place in
 # this set.
@@ -199,7 +199,7 @@ def _prune_unsupplied_global_leaves(block_key, merged, supplied):
     that this one is not the floor). Pruning them removes a value that was
     never doing anything either way.
 
-    Repo-only blocks (`graph`, `production`, and every `context` leaf besides
+    Repo-only defaults (`graph`, production patterns, and every `context` leaf besides
     `autoClear`) are untouched -- see `_GLOBAL_WHOLE_BLOCKS`.
     """
     supplied = supplied if isinstance(supplied, dict) else {}
@@ -295,11 +295,10 @@ CONFIG_BLOCKS = (
     # No `guards` row since L-0725: the twelve per-guard keys are rewritten
     # into `guards.profile` + `guards.overrides` by `rewrite_guards`, from the
     # incoming file, and never seeded from defaults.
-    # Repo-only, one of the two blocks here that is. `default_global_config()`
-    # does not carry it, so `filter_global` prunes a `production` block out
-    # of a machine-global file and reports it: the level ratchets across
-    # both layers, the patterns are a fact about this checkout.
-    ("production", crew_state.PRODUCTION_DEFAULTS),
+    # R-40: seed only checkout patterns, even if timing defaults later move
+    # into the same table. Preserve any existing user values during migration.
+    ("production", {key: crew_state.PRODUCTION_DEFAULTS[key]
+                    for key in ("hosts", "databases")}),
     # Repo-only for the same reason: the cloud guard's identity pins.
     ("cloud", crew_state.CLOUD_DEFAULTS),
     ("change", CHANGE_BLOCK),

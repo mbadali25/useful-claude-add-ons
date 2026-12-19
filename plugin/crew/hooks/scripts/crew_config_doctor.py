@@ -114,7 +114,7 @@ def _leaves(node, prefix=()):
         here, items = stack[-1]
         for key, value in items:
             path = here + (str(key),)
-            if isinstance(value, dict) and value:
+            if isinstance(value, dict) and value and path != ("mode",):
                 stack.append((path, iter(value.items())))
                 break
             out.append((path, value))
@@ -178,7 +178,7 @@ def _finding(layer, key, kind, action, detail, **extra):
     return out
 
 
-def _value_problem(key, value):
+def _value_problem(layer, key, value):
     """The allowed set when `value` is outside it, else None. Only keys whose
     registry row lists values are checked."""
     row = crew_keys.KEY_META.get(key)
@@ -190,6 +190,11 @@ def _value_problem(key, value):
         return None
     if allowed is None:
         return None
+    if key == "mode":
+        # A scalar on both layers. Only the machine can opt into directive.
+        if crew_config.value_allowed(key, layer, value) is None:
+            return None
+        return ["null", "guided"] if layer == "repo" else list(allowed)
     items = value if isinstance(value, list) else [value]
     try:
         bad = any(item not in allowed for item in items)
@@ -283,7 +288,7 @@ def diagnose_layer(layer, cfg):
                                      "read from the machine file only: a repo value "
                                      "does nothing"))
             continue
-        allowed = _value_problem(dotted, value)
+        allowed = _value_problem(layer, dotted, value)
         if allowed is not None:
             findings.append(_finding(layer, dotted, "invalid-value", REPORT_ONLY,
                                      "value is outside the allowed set: "
