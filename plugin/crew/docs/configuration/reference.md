@@ -5,7 +5,7 @@ Generated from the code by `python3 docs/guides/crew/src/config_reference.py --w
 layer rules, the sections below and, per family, every key's allowed values and
 arrival version. The reasoning behind the keys is in `docs/crew/config-rationale.md`.
 
-103 keys: 64 settable in the machine-global file, 39 repo-only.
+104 keys: 65 settable in the machine-global file, 39 repo-only.
 
 ## The two layers
 
@@ -439,7 +439,7 @@ removes only a removed key that still holds its old default, after a `<file>.bak
 
 | Family | Keys |
 |---|---|
-| `core` | 27 |
+| `core` | 28 |
 | `providers` | 18 |
 | `guards` | 3 |
 | `cloud` | 14 |
@@ -450,7 +450,7 @@ removes only a removed key that still holds its old default, after a `<file>.bak
 | `memory` | 2 |
 | `platform` | 4 |
 
-## `core` keys (27)
+## `core` keys (28)
 
 | Key | Layer | Default | Values | Since | Summary |
 |---|---|---|---|---|---|
@@ -471,6 +471,7 @@ removes only a removed key that still holds its old default, after a `<file>.bak
 | `reaper.onSessionStart` | both | `false` | boolean (coerced in `hooks/scripts/crew_reaper.py`) | 1.3.50 | When true and `reaper.enabled` is true, the SessionStart context hook starts one detached reaper pass (at most one per `intervalMin`) and does not wait for it. false by default. |
 | `emergency.standDown` | repo | `true` | not validated - read by `hooks/scripts/_common.sh` (expects boolean) | 0.11.0 or earlier | Whether a declared incident may stand gates down; `false` forbids it. |
 | `emergency.maxTtlMinutes` | repo | `480` | integer (coerced in `hooks/scripts/crew_incident.py`) | 0.11.0 or earlier | Longest incident lifetime; never below `ttlMinutes`. |
+| `relay.transport` | both | `"auto"` | `auto` \| `ai-connect` \| `internal` | 1.3.268 | Outbound session relay. `auto` tries AI Connect first and falls back once to internal messaging only on a definite failure to send. Invalid values read as `auto`. |
 | `pm.authority` | both, widening warned | `"report-only"` | `report-only` \| `act` \| `autonomous` | 0.11.0 or earlier | How much the PM may do unasked. A widening is warned about; the two layers combine by precedence. |
 | `pm.maxDispatches` | both | `3` | integer (coerced in `hooks/scripts/crew_state.py`) | 0.11.0 or earlier | Roles the PM may dispatch in one pass. |
 | `graph.out` | repo | `"graphify-out"` | not validated - read by `hooks/scripts/crew_state.py` (expects path) | 0.11.0 or earlier | Where the code graph is written. |

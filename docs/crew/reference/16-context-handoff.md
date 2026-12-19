@@ -544,9 +544,11 @@ itself before a run or a wave when `.crew/config.json` has a `coord` block.)
 
 ### Cross-session messages (`crew_bridge.py`)
 
-Since 1.2.0. Sessions on one channel may talk over Claude Code's messaging
-bridge (`ListAgents` / `SendMessage`, Remote Control included), and
-`/crew:autopilot` may use both tools (section 9). The channel
+The main session reads `relay.transport` and dispatches `session-relay` with
+`TRANSPORT: <value>` and `RELAY OUT to <name>:`. By default, `auto` checks AI Connect
+first and falls back once to the internal bridge (`ListAgents` / `SendMessage`)
+only if no send occurred. An ambiguous name or timeout stops the attempt.
+Use `ai-connect` or `internal` for a single transport. The channel
 `crew-coord/<channel>` stays **the record**; a message is only **the
 doorbell**, one line in a closed grammar that `crew_bridge.py` composes and
 classifies:
@@ -562,7 +564,7 @@ python3 hooks/scripts/crew_bridge.py receive --channel <c> --remote origin   # t
 
 - **`ring`** fetches the channel and prints exactly that line, `tip` being the
   fetched tip; the session rings only after its own change to the record is
-  pushed, and passes the line to `SendMessage` unchanged. It never carries a
+  pushed, and passes the line to the relay unchanged. It never carries a
   URL, a ticket body, a question or an answer, and is at most 200 characters.
   A failed fetch prints `unknown - could not fetch` (exit 3) and an absent
   channel is refused (exit 1), with no line to send; a `--kind` outside the
@@ -610,8 +612,8 @@ python3 hooks/scripts/crew_bridge.py receive --channel <c> --remote origin   # t
   usual: being a linked worktree alone proves nothing. `receive` and `pending` are not restricted. The wave's lane prompt
   tells a lane to return a question for another session in its report, for
   the main session to file and ring, and `validate-prompts.py` fails any
-  crew agent granted `SendMessage` or `ListAgents` and a lane prompt naming
-  either. **Limit:** this is a refusal in crew's own script and a prompt
+  crew agent except the relay granted `SendMessage`, `ListAgents` or
+  `mcp__ai-connect__peer_send`, and any lane prompt naming one of them. **Limit:** this is a refusal in crew's own script and a prompt
   rule, not a block on the tool: a lane that Claude Code offers `SendMessage`
   regardless of its prompt can still call it directly. No hook blocks it.
 - Apart from `ring --to`, no command here writes: no ref, working tree,

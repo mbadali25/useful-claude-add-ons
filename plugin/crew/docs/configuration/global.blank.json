@@ -44,6 +44,9 @@
     "mode": "repo",
     "vaultPath": null
   },
+  "relay": {
+    "transport": "auto"
+  },
   "notify": {
     "provider": null,
     "tokenEnv": null,
