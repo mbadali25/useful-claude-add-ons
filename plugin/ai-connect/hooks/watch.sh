@@ -4,11 +4,24 @@
 # message arrived), 0 = another watcher already runs or AI-Connect was never
 # set up on this machine, 1 = error (reason on stderr).
 #
-# Flavour guard. hooks.json registers this and watch.ps1 for the same events,
-# and on Windows Claude Code runs both (this one through Git Bash). Stand down
-# there and let watch.ps1 run, so one session never starts two watchers.
-# $OS is 'Windows_NT' in Git Bash on Windows and unset on Linux/macOS.
+# Windows. hooks.json registers only this script, for every OS: a second `shell: "powershell"`
+# registration exits 127 on a macOS or Linux machine without PowerShell (CLDDEV-172). On
+# Windows (Git Bash: $OS is 'Windows_NT' there, unset on Linux/macOS) this script starts
+# watch.ps1 and exits with its exit code, so asyncRewake's exit 2 (wake) passes through.
+# Windows PowerShell is looked up at its system path first, not on a PATH a project's settings
+# could set; the caller's PATH is the fallback only where that file is missing. -File returns
+# the script's own exit code. watch.ps1 keeps its own guards (venv trust, PYTHON* scrub,
+# USERPROFILE checks).
+DIR="$(cd "$(dirname "$0")" && pwd)"
 if [ "${OS:-}" = "Windows_NT" ]; then
+    WIN_PS="/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
+    for ps in "$WIN_PS" pwsh.exe powershell.exe; do
+        if [ -x "$ps" ] || { case "$ps" in /*) false ;; *) command -v "$ps" >/dev/null 2>&1 ;; esac; }; then
+            "$ps" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$DIR/watch.ps1"
+            exit $?
+        fi
+    done
+    echo "ai-connect watch.sh: no PowerShell (powershell.exe or pwsh.exe) found - the Windows watcher did not start (exit 0)." >&2
     exit 0
 fi
 

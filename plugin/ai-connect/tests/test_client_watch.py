@@ -2,9 +2,14 @@
 
 import importlib.util
 import json
+import os
 import re
+import shutil
+import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 WATCH = ROOT / "integrations" / "claude-code" / "aiconnect_watch.py"
@@ -80,32 +85,115 @@ def _command_hooks():
                     yield event, hook
 
 
-def test_watch_hook_registered_once_per_flavour():
-    """Each watcher event has exactly one bash and one PowerShell entry, no more."""
+def test_watch_hook_registered_once_and_never_for_powershell():
+    """Each watcher event has exactly one entry, the sh one. A `shell: "powershell"` entry exits 127 on a
+    macOS or Linux machine without PowerShell (CLDDEV-172); on Windows watch.sh starts watch.ps1."""
     flavours = {}
     for event, hook in _command_hooks():
         flavours.setdefault(event, []).append(hook.get("shell", "bash"))
-    assert flavours == {"SessionStart": ["bash", "powershell"], "Stop": ["bash", "powershell"]}
-
-
-def test_powershell_watch_hook_reraises_exit_code():
-    """asyncRewake wakes the session on exit 2; PowerShell's -Command turns it into 1 unless re-raised."""
-    for _, hook in _command_hooks():
-        assert '"${CLAUDE_PLUGIN_ROOT}/hooks/watch.' in hook["command"]
+        assert hook["command"].startswith('sh "${CLAUDE_PLUGIN_ROOT}/hooks/watch.sh"')
         assert hook["asyncRewake"] is True
-        if hook.get("shell") == "powershell":
-            assert hook["command"].rstrip().endswith("exit $LASTEXITCODE")
+    assert flavours == {"SessionStart": ["bash"], "Stop": ["bash"]}
 
 
-def test_watch_wrappers_exist_and_stand_down_on_the_other_flavour():
+def test_watch_wrappers_exist_and_ps1_stands_down_off_windows():
     sh = (ROOT / "hooks" / "watch.sh").read_text(encoding="utf-8")
     ps1 = (ROOT / "hooks" / "watch.ps1").read_text(encoding="utf-8")
     assert 'if [ "${OS:-}" = "Windows_NT" ]; then' in sh
+    assert "exit $?" in sh
+    assert "watch.ps1" in sh
     assert "if ($env:OS -ne 'Windows_NT') { exit 0 }" in ps1
     assert "$IsWindows" not in ps1.replace("Do not use $IsWindows", "")
     assert ps1.rstrip().endswith("exit $LASTEXITCODE")
     for text in (sh, ps1):
         assert chr(13) not in text
+
+
+WIN_PS_LINE = 'WIN_PS="/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"'
+
+
+def _stubbed_watch(tmp_path, exit_code, stub_name="powershell.exe", on_path=False):
+    """A copy of watch.sh whose system PowerShell path (and, when on_path, only the PATH) is a stub that
+    records its argv and exits exit_code. Returns (script, argv_file, stub_dir)."""
+    hooks = tmp_path / "hooks"
+    hooks.mkdir()
+    sh = (ROOT / "hooks" / "watch.sh").read_text(encoding="utf-8")
+    assert WIN_PS_LINE in sh, "the system PowerShell path line moved: update this test"
+    stub_dir = tmp_path / "stubbin"
+    stub_dir.mkdir()
+    argv_file = tmp_path / "argv"
+    stub = stub_dir / stub_name
+    body = f'#!/bin/sh\nprintf "%s\\n" "$@" > "{argv_file}"\nexit {exit_code}\n'
+    stub.write_text(body, encoding="utf-8", newline="\n")
+    stub.chmod(0o755)
+    if not on_path:
+        sh = sh.replace(WIN_PS_LINE, f'WIN_PS="{stub.as_posix()}"')
+    else:
+        sh = sh.replace(WIN_PS_LINE, 'WIN_PS="/nonexistent/powershell.exe"')
+    script = hooks / "watch.sh"
+    script.write_text(sh, encoding="utf-8", newline="\n")
+    return script, argv_file, stub_dir
+
+
+def _run_sh(script, path=None, windows=True):
+    env = {k: v for k, v in os.environ.items() if k != "OS"}
+    if path is not None:
+        env["PATH"] = path
+    if windows:
+        env["OS"] = "Windows_NT"
+    sh = shutil.which("sh")
+    if sh is None:
+        pytest.skip("no sh on PATH")
+    return subprocess.run([sh, str(script)], capture_output=True, text=True, check=False, env=env,
+                          stdin=subprocess.DEVNULL, timeout=60)
+
+
+def test_watch_sh_on_windows_hands_over_to_watch_ps1_and_passes_exit_2_through(tmp_path):
+    """Windows: watch.sh runs watch.ps1 through PowerShell and exits with its code, so asyncRewake's
+    wake (exit 2) is not lost. Red if the stub never ran (no watcher at all) or `exit $?` is `exit 0`."""
+    script, argv_file, _ = _stubbed_watch(tmp_path, 2)
+    result = _run_sh(script)
+    assert argv_file.exists(), f"the PowerShell stub was never invoked: {result!r}"
+    argv = argv_file.read_text(encoding="utf-8").split("\n")
+    assert "-File" in argv
+    assert any(a.replace("\\", "/").endswith("hooks/watch.ps1") for a in argv), argv
+    assert result.returncode == 2, result
+
+
+def test_watch_sh_on_windows_passes_other_exit_codes_through(tmp_path):
+    for code in (0, 1):
+        sub = tmp_path / f"c{code}"
+        sub.mkdir()
+        script, argv_file, _ = _stubbed_watch(sub, code)
+        assert _run_sh(script).returncode == code
+        assert argv_file.exists()
+
+
+def test_watch_sh_on_windows_falls_back_to_powershell_on_path(tmp_path):
+    """Where the system path has no PowerShell, the caller's PATH is the fallback."""
+    script, argv_file, stub_dir = _stubbed_watch(tmp_path, 2, stub_name="pwsh.exe", on_path=True)
+    result = _run_sh(script, path=f"{stub_dir}{os.pathsep}{os.environ['PATH']}")
+    assert argv_file.exists(), result
+    assert result.returncode == 2
+
+
+def test_watch_sh_on_windows_without_powershell_is_loud_but_exits_0(tmp_path):
+    script, argv_file, _ = _stubbed_watch(tmp_path, 2, on_path=True)
+    sh = shutil.which("sh")
+    result = _run_sh(script, path=str(Path(sh).parent))  # sh's own dir only: no stub, no PowerShell
+    if shutil.which("powershell.exe", path=str(Path(sh).parent)) or shutil.which("pwsh.exe", path=str(Path(sh).parent)):
+        pytest.skip("PowerShell sits beside sh on this machine")
+    assert not argv_file.exists()
+    assert result.returncode == 0
+    assert "no PowerShell" in result.stderr
+
+
+def test_watch_sh_off_windows_does_not_start_powershell(tmp_path):
+    """macOS and Linux: OS is unset, so no PowerShell is looked for (the exit 127 of CLDDEV-172)."""
+    script, argv_file, _ = _stubbed_watch(tmp_path, 2)
+    result = _run_sh(script, windows=False)
+    assert not argv_file.exists()
+    assert "PowerShell" not in result.stderr
 
 
 if __name__ == "__main__":

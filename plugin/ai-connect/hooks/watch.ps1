@@ -2,11 +2,10 @@
 # AI-Connect message watcher with the venv this machine was set up with. Exit 2
 # wakes the session (a message arrived), 0 = another watcher already runs or
 # AI-Connect was never set up on this machine, 1 = error (reason on stderr).
-# hooks.json re-raises the exit code with '; exit $LASTEXITCODE',
-# without which PowerShell's -Command would turn the 2 into a 1.
+# Started by watch.sh on Windows (hooks.json registers only watch.sh, for every OS; watch.sh runs
+# this with -File, which returns this script's exit code).
 
-# Flavour guard. Both flavours are registered for every event; stand down
-# unless this is provably Windows, where watch.sh stands down instead.
+# Flavour guard. Stand down unless this is provably Windows.
 # $env:OS is 'Windows_NT' on both Windows PowerShell 5.1 and PowerShell 7 and
 # unset elsewhere. Do not use $IsWindows: it does not exist in 5.1.
 if ($env:OS -ne 'Windows_NT') { exit 0 }

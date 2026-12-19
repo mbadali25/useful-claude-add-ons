@@ -20,9 +20,14 @@ directory (install.sh), and where deploy puts it, outside the plugin directory
 
 Each test builds a throwaway plugin root and HOME; nothing real is read.
 The command lines are the ones in hooks/hooks.json, run as Claude Code runs
-them. The PowerShell flavour runs here only where a PowerShell 7 is found,
-and outside Windows only with OS=Windows_NT forced so that watch.ps1 does
-not stand down: that exercises its branches, not Windows itself.
+them. hooks.json registers only watch.sh (CLDDEV-172: a second `shell:
+"powershell"` registration exits 127 on a macOS or Linux machine without
+PowerShell); on Windows watch.sh starts watch.ps1. The PowerShell flavour's
+branches keep their full coverage by running watch.ps1 directly, with the
+command line the retired registration used (PS_COMMAND), where a PowerShell 7
+is found, and outside Windows only with OS=Windows_NT forced so that watch.ps1
+does not stand down: that exercises its branches, not Windows itself. The
+hand-off from watch.sh to watch.ps1 is tested in test_client_watch.py.
 """
 
 import json
@@ -47,10 +52,22 @@ WAKE = 2
 WATCHER = Path("integrations", "claude-code", "aiconnect_watch.py")
 
 
-def hook_commands() -> list[tuple[str, dict]]:
+# How watch.ps1 was started when hooks.json registered it as its own hook. Not registered any more;
+# the tests run watch.ps1 this way so that its own guards stay covered.
+PS_COMMAND = '& "${CLAUDE_PLUGIN_ROOT}/hooks/watch.ps1"; exit $LASTEXITCODE'
+
+
+def registered_hooks() -> list[tuple[str, dict]]:
     """Every hook in hooks.json as (event, hook)."""
     hooks = json.loads(HOOKS.read_text(encoding="utf-8"))["hooks"]
     return [(event, hook) for event, groups in hooks.items() for group in groups for hook in group["hooks"]]
+
+
+def hook_commands() -> list[tuple[str, dict]]:
+    """The registered hooks, plus watch.ps1 run directly for each event (see the module docstring)."""
+    registered = registered_hooks()
+    direct = [(event, {**hook, "shell": "powershell", "command": PS_COMMAND}) for event, hook in registered]
+    return registered + direct
 
 
 def flavour(hook: dict) -> str:
@@ -154,7 +171,7 @@ def runs_here(hook: dict) -> bool:
 
 def need(hook: dict) -> None:
     if not runs_here(hook):
-        why = "no PowerShell 7 found" if flavour(hook) == "powershell" else "Windows: watch.sh stands down"
+        why = "no PowerShell 7 found" if flavour(hook) == "powershell" else "Windows: watch.sh hands over to watch.ps1"
         pytest.skip(f"the {flavour(hook)} flavour cannot be run here ({why})")
 
 
@@ -174,11 +191,15 @@ def test_hooks_json_has_no_mcp_tool_hook():
     assert "mcp_tool" not in HOOKS.read_text(encoding="utf-8")
 
 
-def test_every_hook_command_is_one_of_the_two_watch_wrappers():
-    """What the three-state tests below cover is everything hooks.json can run."""
-    for _, hook in COMMANDS:
-        script = "watch.ps1" if flavour(hook) == "powershell" else "watch.sh"
-        assert f'"${{CLAUDE_PLUGIN_ROOT}}/hooks/{script}"' in hook["command"], hook["command"]
+def test_every_registered_hook_is_watch_sh_and_none_is_powershell():
+    """hooks.json registers only watch.sh: a `shell: "powershell"` entry exits 127 on a macOS or Linux
+    machine without PowerShell (CLDDEV-172). On Windows watch.sh starts watch.ps1."""
+    registered = registered_hooks()
+    assert registered, "hooks.json lists no hook at all"
+    for _, hook in registered:
+        assert "shell" not in hook, hook
+        assert hook["command"].startswith('sh "${CLAUDE_PLUGIN_ROOT}/hooks/watch.sh"'), hook["command"]
+    assert '"powershell"' not in HOOKS.read_text(encoding="utf-8")
 
 
 # ---------------------------------------------------------------- never set up: silent
@@ -193,13 +214,13 @@ def test_never_set_up_every_hook_is_silent(tmp_path, event, hook):  # pylint: di
 
 
 @pytest.mark.parametrize(("event", "hook"), COMMANDS, ids=IDS)
-def test_never_set_up_the_other_flavour_is_silent_too(tmp_path, event, hook):  # pylint: disable=unused-argument
-    """Both flavours are registered for every event, so each also runs on the other's machine."""
-    if flavour(hook) == "powershell" and PWSH is None:
+def test_never_set_up_watch_ps1_off_windows_is_silent_too(tmp_path, event, hook):  # pylint: disable=unused-argument
+    """watch.ps1 stands down where it is not Windows. (watch.sh on Windows starts it: test_client_watch.py.)"""
+    if flavour(hook) != "powershell":
+        pytest.skip("watch.sh on a Windows machine hands over to watch.ps1; see test_client_watch.py")
+    if PWSH is None:
         pytest.skip("no PowerShell 7 found")
-    if flavour(hook) == "bash" and WINDOWS and shutil.which("sh") is None:
-        pytest.skip("no sh on PATH")
-    result = Machine(tmp_path).run(hook, windows=not as_windows(hook))
+    result = Machine(tmp_path).run(hook, windows=False)
     assert (result.returncode, result.stdout, result.stderr) == (0, "", "")
 
 
