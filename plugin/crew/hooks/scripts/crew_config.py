@@ -697,11 +697,6 @@ def _without_paths(cfg, paths):
     return out
 
 
-# Leave routing implicit in setup templates so new repos inherit the machine
-# choice and a machine without a preference follows the built-in default.
-_TEMPLATE_OMISSIONS = PERSONAL_PATHS + ("relay.transport",)
-
-
 def template_config():
     """What a NEW `.crew/config.json` holds: `default_config()` minus the
     personal keys and relay transport, a block left empty dropped.
@@ -713,15 +708,15 @@ def template_config():
     so a global `plan` could never reach a repo initialised from it).
     `default_config()` stays the defaults layer and the shape every reader
     walks."""
-    return _without_paths(default_config(), _TEMPLATE_OMISSIONS)
+    return _without_paths(default_config(), PERSONAL_PATHS + ("relay.transport",))
 
 
 def global_template_config():
-    """`default_global_config()` minus personal keys and relay transport: the committed
+    """`default_global_config()` minus personal keys: the committed
     `templates/global.template.json`. The global file may set them, and the
     walkthrough asks about each; a template that spelled them would set the
     owner's personal defaults to crew's on a copy."""
-    return _without_paths(default_global_config(), _TEMPLATE_OMISSIONS)
+    return _without_paths(default_global_config(), PERSONAL_PATHS)
 
 
 # R-05 (D8): top-level open tables written WHOLE, never descended into. A target
