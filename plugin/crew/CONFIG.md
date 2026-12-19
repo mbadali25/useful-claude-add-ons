@@ -2,7 +2,7 @@
 
 Generated from the code by `python3 docs/guides/crew/src/config_reference.py --write`. Do not edit by hand: `python3 scripts/check-marketplace.py` fails when this file is stale.
 
-107 keys: 68 settable in the machine-global file, 39 repo-only.
+108 keys: 69 settable in the machine-global file, 39 repo-only.
 
 One line per key below. Everything else is in `docs/configuration/` beside this file:
 
@@ -122,3 +122,4 @@ One line per key below. Everything else is in `docs/configuration/` beside this 
 | `unattendedCloud.aws.nonProd` | machine-only | `{}` | `cloud` | Environment name -> `{profile, identity, region?}` (region optional, default `us-east-1`) for `launch --environment NAME`; usable only where the repo's `environments.nonProd` agrees. Machine file only. |
 | `production.hours` | machine-only | `null` | `cloud` | Protected business hours. Machine file only. Report-only until R-45 wires it. |
 | `production.windows` | machine-only | `[]` | `cloud` | Owner-confirmed change windows. Machine file only. Protected. Report-only until R-45 wires it. |
+| `verifyTrust.autoOwners` | machine-only | `[]` | `core` | Owners whose repos the verify gate trusts when the verify map matches main. Machine file only, hand-edited. Read by nothing until CLDDEV-33. |

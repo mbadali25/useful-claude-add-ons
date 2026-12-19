@@ -271,6 +271,7 @@ FIXTURE_SKIPPED = {
     "machine": {
         "production.hours": "report-only until R-45, covered by test_crew_prodwindow",
         "production.windows": "report-only until R-45, covered by test_crew_prodwindow",
+        "verifyTrust.autoOwners": "read by nothing until CLDDEV-33",
     },
 }
 
@@ -479,6 +480,11 @@ def test_layer_key_counts():
     assert crew_keys.machine_layer_keys() == [
         k for k in leaves
         if crew_config.is_global_path(k) and crew_keys.layer_of(k) != "repo"]
+
+
+def test_verify_trust_only_appears_in_the_machine_blank():
+    assert "verifyTrust" not in committed_blank("repo")
+    assert committed_blank("machine")["verifyTrust"] == {"autoOwners": []}
 
 
 def test_machine_blank_is_the_global_template_in_content():  # D3

@@ -660,6 +660,7 @@ def default_global_config():
         # table (one leaf), like `dev.roles`.
         "unattendedCloud": copy.deepcopy(crew_state.UNATTENDED_CLOUD_DEFAULTS),
         "production": copy.deepcopy(crew_state.PRODUCTION_MACHINE_DEFAULTS),
+        "verifyTrust": copy.deepcopy(crew_state.VERIFY_TRUST_MACHINE_DEFAULTS),
     }
 
 
@@ -779,8 +780,9 @@ def null_shadows(repo_cfg, global_cfg, defaults=None):
         parts = tuple(dotted.split("."))
         # The repo must actually hold the key, and hold it as null. `_MISSING`
         # means the key is absent, which already inherits and needs no help.
-        if _dig(repo_cfg, parts) is not None or dotted in _PRODUCTION_MACHINE_PATHS:
-            # A machine-only timing key cannot shadow anything. Keep even
+        if (_dig(repo_cfg, parts) is not None
+                or dotted in _PRODUCTION_MACHINE_PATHS + _VERIFY_TRUST_MACHINE_PATHS):
+            # A machine-only key cannot shadow anything. Keep even
             # a repo null for the ignored-value diagnostic.
             continue
         # And the global must decide a real value there -- `_layer_supplies`
@@ -2039,7 +2041,10 @@ _AUTOCLEAR_MACHINE_ONLY_PATHS = tuple(
 
 _PRODUCTION_MACHINE_PATHS = tuple(
     "production." + key for key in crew_state.PRODUCTION_MACHINE_ONLY_KEYS)
-_MACHINE_PATHS = tuple(crew_state.UNATTENDED_CLOUD_MACHINE_ONLY) + _PRODUCTION_MACHINE_PATHS
+_VERIFY_TRUST_MACHINE_PATHS = tuple(
+    "verifyTrust." + key for key in crew_state.VERIFY_TRUST_MACHINE_ONLY_KEYS)
+_MACHINE_PATHS = (tuple(crew_state.UNATTENDED_CLOUD_MACHINE_ONLY)
+                  + _PRODUCTION_MACHINE_PATHS + _VERIFY_TRUST_MACHINE_PATHS)
 
 
 def _without_machine_only(repo_cfg):
@@ -2527,7 +2532,8 @@ def inert_settings(root, path=None):
         # nothing, so it would narrow everything if it were read).
         repo_value = _dig(repo_cfg, parts)
         if ((dotted in _AUTOCLEAR_MACHINE_ONLY_PATHS and repo_value not in (None, _MISSING))
-                or (dotted in _PRODUCTION_MACHINE_PATHS and repo_value is not _MISSING)):
+                or (dotted in _PRODUCTION_MACHINE_PATHS + _VERIFY_TRUST_MACHINE_PATHS
+                    and repo_value is not _MISSING)):
             entries[(dotted, "inert")] = {
                 "key": dotted, "value": repo_value, "effect": _REPO_IGNORED_EFFECT,
                 "ticket": None,
@@ -3474,6 +3480,9 @@ def assignments(updates):
 # Consent keys, refused at the machine layer by name and reason (the
 # structural rule behind them is still `is_global_path`).
 MACHINE_REFUSED = {
+    "verifyTrust.autoOwners": (
+        "the verify gate's trust root; the owner hand-edits ~/.claude/crew/config.json, "
+        "no guided flow or session may grant it"),
     "graph.obsidian.confirmed": (
         "consent to write into your own notes outside the repo; no guided "
         "flow may grant it"),
@@ -3526,6 +3535,8 @@ def null_means(dotted, layer):
 
 def _consent_refusal(dotted):
     for key, reason in MACHINE_REFUSED.items():
+        if dotted == "verifyTrust" and key.startswith(dotted + "."):
+            return f"{key} - {reason}"
         if dotted == key or dotted.startswith(key + "."):
             return reason
     return None
@@ -3657,6 +3668,8 @@ def unset_allowed(dotted, layer):
     key's tuple, and a repo may always clear its own veto-only key."""
     reason = (_repo_refusal(dotted) if layer == "repo" and dotted in REPO_VETO_ONLY
               else _layer_path_refusal(dotted, layer, None))
+    if layer == "machine" and dotted == "verifyTrust" and reason:
+        return reason  # The parent refusal already names the protected leaf.
     if reason is None and _shape(dotted) not in ("leaf", "open"):
         reason = "not a leaf; --unset removes one key at a time"
     return None if reason is None else f"{dotted} - {reason}"
@@ -3689,12 +3702,23 @@ def _content_problem(dotted, layer, value):
     return f"= {value!r} is not one of its values ({_values_text(allowed)}); {_FIX_FIRST}"
 
 
-def merged_problems(merged, touched, label, layer):
+def _same_trust(expected, candidate):
+    """Compare the entire JSON block, distinguishing missing, null and nested true vs 1."""
+    return (expected is not _MISSING and "verifyTrust" in candidate
+            and json.dumps(expected, sort_keys=True)
+            == json.dumps(candidate["verifyTrust"], sort_keys=True))
+
+
+def merged_problems(merged, touched, label, layer, *, expected_trust=_MISSING):
     """Refusals for the FILE a write would produce at `layer`: every leaf not
     written now, by `_content_problem`, named pre-existing; then
     `validate_providers` on the merged file."""
+    # An unrelated write may carry even a malformed hand edit unchanged.
+    keep_trust = layer == "machine" and _same_trust(expected_trust, merged)
     problems = []
     for leaf in leaf_paths(merged):
+        if keep_trust and leaf.partition(".")[0] == "verifyTrust":
+            continue
         if any(leaf == key or leaf.startswith(key + ".") for key in touched):
             continue
         value = _dig(merged, tuple(leaf.split(".")))
@@ -3780,7 +3804,8 @@ def _plan_on(base, updates, layer, label, global_cfg=None):
            for d, _v in units):
         _fold_guard_widenings(
             changes, _guard_derived_changes(base, merged, layer, global_cfg))
-    problems = merged_problems(merged, {d for d, _v in units}, label, layer)
+    problems = merged_problems(merged, {d for d, _v in units}, label, layer,
+                               expected_trust=base.get("verifyTrust", _MISSING))
     if problems:
         error = GlobalWriteRefused if layer == "machine" else RepoWriteRefused
         raise error(f"refused at the {layer} layer: " + "; ".join(problems))
@@ -3887,7 +3912,8 @@ def plan_global_write(updates, path=None, snapshot=None):
         refused_paths = [p for p in problems if " - " in p]
         suffix = ""
         if refused_paths:
-            allowed = sorted(leaf_paths(default_global_config()))
+            allowed = sorted(key for key in leaf_paths(default_global_config())
+                             if not _consent_refusal(key))
             suffix = f" (allowed: {', '.join(allowed)})"
         raise GlobalWriteRefused(
             "refused at the machine layer: " + "; ".join(problems) + suffix)
@@ -3962,6 +3988,9 @@ class WriteBackupRefused(GlobalWriteRefused, RepoWriteRefused):
 # audit (which diffs tracked files) never sees -- a session could disarm its
 # own guard. It stays a hand edit by the owner, or `/crew:init`.
 REPO_REFUSED = {
+    "verifyTrust.autoOwners": (
+        "machine-only trust root of the verify gate; a repo value would do nothing "
+        "and no repo may widen it"),
     "platform": "written only by platform-sync, which repairs it every "
                 "SessionStart",
     "schema": "the file's layout version, set by /crew:init and "
@@ -4599,8 +4628,8 @@ def plan_rebuild(root, layer, use_profile=True, global_path=None):
     reads, never writes.
 
     The target is the layer's template plus the profile's values for it (a
-    repo by `profile_key`). A readable current repo file's `platform` block
-    is carried over. `notes` names the current file's state (ok, absent, or
+    repo by `profile_key`). Carry over the repo's `platform` or the machine's
+    `verifyTrust` from a readable file. `notes` names its state (ok, absent, or
     corrupt with its size) and where the profile came from. Raises
     `ProfileUnreadable` (exit 3), `ProfileAbsent` without `--no-profile`, and
     `RebuildRefused` for a repo with no `.crew/` or a target crew would
@@ -4612,6 +4641,11 @@ def plan_rebuild(root, layer, use_profile=True, global_path=None):
     path = _layer_file(root, layer, global_path)
     state, current, _raw = _file_state(path)
     target = _layer_template(layer)
+    expected_trust = _MISSING
+    if layer == "machine":
+        # Only the current file or, if absent, the disabled template default.
+        expected_trust = current.get("verifyTrust", target["verifyTrust"])
+        target["verifyTrust"] = copy.deepcopy(expected_trust)
     notes = [f"current {path}: {state}"]
     if use_profile:
         profile, source = read_profile(global_path)
@@ -4625,6 +4659,8 @@ def plan_rebuild(root, layer, use_profile=True, global_path=None):
             entry = profile.get("global")
         values = (entry or {}).get("values") or {}
         for dotted, value in values.items():
+            if layer == "machine" and dotted.partition(".")[0] == "verifyTrust":
+                continue
             if _under_opaque(dotted):
                 # R-05 (D8), review round 4: a profile key UNDER `tiers` cannot
                 # be split on `.` (`workflow:deploy.yml`), so it is refused
@@ -4645,7 +4681,8 @@ def plan_rebuild(root, layer, use_profile=True, global_path=None):
     if layer == "repo" and isinstance(current.get("platform"), dict):
         target["platform"] = copy.deepcopy(current["platform"])
     global_cfg = machine_view(global_path)[0]
-    problems = merged_problems(target, set(), "the rebuilt file", layer)
+    problems = merged_problems(target, set(), "the rebuilt file", layer,
+                               expected_trust=expected_trust)
     if problems:
         raise RebuildRefused("the rebuilt file would be refused: " + "; ".join(problems))
     text = json.dumps(target, indent=2) + "\n"
@@ -4698,6 +4735,13 @@ def plan_restore(root, layer, stamp, global_path=None, force_invalid=False):
                 f"{path} with a file nothing can read. Pass --force-invalid to "
                 "restore it anyway")
         return data, None
+    disabled = crew_state.VERIFY_TRUST_MACHINE_DEFAULTS
+    if (layer == "machine" and "verifyTrust" in restored
+            and not _same_trust(disabled, restored)
+            and not _same_trust(current.get("verifyTrust", disabled), restored)):
+        raise RebuildRefused(
+            f"backup {stamp} would widen {_consent_refusal('verifyTrust')}. "
+            "A missing or corrupt machine file counts as having no trusted owners.")
     return data, _diff_changes(current, restored, layer, machine_view(global_path)[0])
 
 

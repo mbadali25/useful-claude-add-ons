@@ -5,7 +5,7 @@ Generated from the code by `python3 docs/guides/crew/src/config_reference.py --w
 layer rules, the sections below and, per family, every key's allowed values and
 arrival version. The reasoning behind the keys is in `docs/crew/config-rationale.md`.
 
-107 keys: 68 settable in the machine-global file, 39 repo-only.
+108 keys: 69 settable in the machine-global file, 39 repo-only.
 
 ## The two layers
 
@@ -439,7 +439,7 @@ removes only a removed key that still holds its old default, after a `<file>.bak
 
 | Family | Keys |
 |---|---|
-| `core` | 29 |
+| `core` | 30 |
 | `providers` | 18 |
 | `guards` | 3 |
 | `cloud` | 16 |
@@ -450,7 +450,7 @@ removes only a removed key that still holds its old default, after a `<file>.bak
 | `memory` | 2 |
 | `platform` | 4 |
 
-## `core` keys (29)
+## `core` keys (30)
 
 | Key | Layer | Default | Values | Since | Summary |
 |---|---|---|---|---|---|
@@ -483,6 +483,7 @@ removes only a removed key that still holds its old default, after a `<file>.bak
 | `scope.allowCliApproval` | repo | `false` | `false` \| `true` (checked in `hooks/scripts/crew_ticket.py`) | 1.0.25 | Whether a CLI-written approval receipt counts; only exactly `true` allows it. `autopilot.approval: self` or `risk` needs it, and `autopilot.mode: plan` or `backlog`, to approve anything. A hand edit by the owner in the repo's `.crew/config.json` (`"scope": {"allowCliApproval": true}`); `crew_config.py --set` refuses it. |
 | `tickets.baseBranch` | repo | `null` | branch name or null (checked in `hooks/scripts/scope_base.py`) | 1.0.158 | The branch ticket branches are cut from; null tries origin/HEAD's target, then origin/main, then main. A value that is not a branch name, or names no commit, makes the scope base could not tell. |
 | `route.enabled` | both | `false` | `false` \| `true` (checked in `hooks/scripts/crew_route.py`) | 1.0.42 | Route plain-text prompts to `/crew:` commands; only the JSON value `true` arms it. |
+| `verifyTrust.autoOwners` | machine-only | `[]` | list of objects with owner (host/owner), optional under (list of paths) and optional branch (default main) (coerced in `hooks/scripts/crew_config.py`) | 1.3.279 | Owners whose repos the verify gate trusts when the verify map matches main. Machine file only, hand-edited. Read by nothing until CLDDEV-33. |
 
 ## `providers` keys (18)
 

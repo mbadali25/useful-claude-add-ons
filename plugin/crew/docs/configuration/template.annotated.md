@@ -181,7 +181,7 @@ Copy to `.crew/config.json`. 59 keys in the blank, 39 left out.
 
 ## Machine blank: `global.blank.json`
 
-Copy to `~/.claude/crew/config.json`. 63 keys in the blank, 5 left out.
+Copy to `~/.claude/crew/config.json`. 64 keys in the blank, 5 left out.
 
 ### `core`
 
@@ -207,6 +207,7 @@ Copy to `~/.claude/crew/config.json`. 63 keys in the blank, 5 left out.
 | `change.requireForProduction` | `false` | both, ratchet | `true` \| `false` (ratchet: narrower layer wins; listed narrowest first) | 0.19.31 | Require an approved change request before `/crew:promote production`: a repo may turn it on, never off. |
 | `git.forbiddenTrailers` | `[]` | both | list of trailer tokens (letters, digits and `-`, no `:`) (checked in `hooks/scripts/crew_trailers.py`) | 1.0.328 | Commit trailer tokens the owner forbids, reported by `/crew:done`. The two layers combine by union, so a repo can add a token and never remove the machine owner's; a value that is not a list of tokens makes the list unknown, never empty (docs/crew/config-rationale.md). |
 | `route.enabled` | `false` | both | `false` \| `true` (checked in `hooks/scripts/crew_route.py`) | 1.0.42 | Route plain-text prompts to `/crew:` commands; only the JSON value `true` arms it. |
+| `verifyTrust.autoOwners` | `[]` | machine-only | list of objects with owner (host/owner), optional under (list of paths) and optional branch (default main) (coerced in `hooks/scripts/crew_config.py`) | 1.3.279 | Owners whose repos the verify gate trusts when the verify map matches main. Machine file only, hand-edited. Read by nothing until CLDDEV-33. |
 
 ### `providers`
 

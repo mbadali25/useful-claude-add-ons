@@ -132,5 +132,8 @@
   "production": {
     "hours": null,
     "windows": []
+  },
+  "verifyTrust": {
+    "autoOwners": []
   }
 }

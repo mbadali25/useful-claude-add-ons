@@ -464,6 +464,12 @@ KEY_META = {
         "type", since="1.3.271", source=_S + "crew_prodwindow.py",
         type_="list of objects with unique id, offset-aware ISO start and end, and confirmed "
               "(by, offset-aware at, sha256 digest of canonical id/start/end JSON)"),
+    "verifyTrust.autoOwners": _row(
+        "Owners whose repos the verify gate trusts when the verify map matches main. Machine "
+        "file only, hand-edited. Read by nothing until CLDDEV-33.",
+        "type", since="1.3.279", source=_S + "crew_config.py",
+        type_="list of objects with owner (host/owner), optional under (list of paths) and "
+              "optional branch (default main)"),
     "production.databases": _unv("Globs naming production databases.", "0.19.30",
                                  _S + "crew_config.py", "list of globs"),
     "production.hosts": _unv("Globs naming production hosts.", "0.19.30",
@@ -626,6 +632,7 @@ _FAMILY_OF_KEY = {
     "environments.preProduction": "cloud",
 }
 _FAMILY_OF_SEGMENT = {
+    "verifyTrust": "core",
     "qa": "providers", "dev": "providers", "secondOpinion": "providers",
     "guards": "guards",
     "cloud": "cloud", "production": "cloud", "unattendedCloud": "cloud", "tiers": "cloud",
@@ -701,6 +708,7 @@ def values_of(key):
 # the request URL, so a cloned repo may not choose it).
 _MACHINE_ONLY = (tuple("context.autoClear." + k for k in crew_state.AUTOCLEAR_MACHINE_ONLY_KEYS)
                  + tuple("production." + k for k in crew_state.PRODUCTION_MACHINE_ONLY_KEYS)
+                 + tuple("verifyTrust." + k for k in crew_state.VERIFY_TRUST_MACHINE_ONLY_KEYS)
                  + tuple("notify." + k for k in crew_notify.GLOBAL_ONLY_KEYS))
 
 
