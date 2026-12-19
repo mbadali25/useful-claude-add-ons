@@ -184,6 +184,11 @@ read entries under any `## [` heading.
 - crew 1.3.250: re-bump only - interim number on the CLDDEV-187 retitle branch (PR #858, pushed, never on main) before merging main (crew 1.3.252) moved the base; the change is recorded under crew 1.3.261
 - crew 1.3.254: re-bump only - interim number on the CLDDEV-187 retitle branch (PR #858, pushed, never on main) before merging main moved the base; the change is recorded under crew 1.3.261
 
+### Fixed — crew 1.3.268: the CI receipt check tells a consumer repo that receipts are crew-source-only (CLDDEV-139)
+
+- **Summary.** `crew` 1.3.268 makes `ci_receipt.py check` say that CI receipts are crew-source-only, and to run `/crew:verify --all` locally, when a repo has none of crew's gate implementation files.
+- **Change (CLDDEV-139, epic not checked).** In `plugin/crew/hooks/scripts/ci_receipt.py`, `check()` on a repo with a live verify map but none of the gate implementation files under the hooks directory returns UNVERIFIED with that message instead of the opaque missing-GATE_IMPL reason; crew's own repo behaves as before. Documented in `plugin/crew/README.md` and the daily-workflow and troubleshooting guides; tests in `plugin/crew/tests/test_ci_receipt.py`.
+
 ### Changed — crew 1.3.267: the recommended review model and the shipped Codex dev model are now gpt-6.2-sol (CLDDEV-117)
 
 - **Summary.** `crew` 1.3.267 recommends Codex `gpt-6.2-sol` for the review role and ships it as the default `dev.codex.model`, so a fresh config reviews and develops with that model.
