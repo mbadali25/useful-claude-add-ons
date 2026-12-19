@@ -4945,6 +4945,14 @@ def _save_profile(args):
     return 0
 
 
+def guide_path(base=None):
+    """Return the absolute guide path relative to the scripts directory."""
+    if base is None:
+        base = os.path.dirname(os.path.abspath(__file__))
+    return os.path.normpath(os.path.join(
+        os.path.abspath(base), os.pardir, os.pardir, "docs", "configuration", "guide.md"))
+
+
 def main(argv=None):
     """Report the config layering, or write the global file.
 
@@ -4953,6 +4961,9 @@ def main(argv=None):
     than its status. Exit 2 is reserved for a usage error or a refused write.
     """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--guide", action="store_true",
+                        help="print the absolute path of the configuration guide "
+                             "(docs/configuration/guide.md) and exit")
     parser.add_argument("--root", default=os.getcwd())
     parser.add_argument("--global-path", default=None,
                         help="override ~/.claude/crew/config.json (testing)")
@@ -5030,6 +5041,15 @@ def main(argv=None):
                              "command can carry anything typed inline")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
+
+    if args.guide:
+        path = guide_path()
+        if not os.path.isfile(path):
+            print(f"crew_config.py --guide: could not find the configuration guide at {path}",
+                  file=sys.stderr)
+            return 1
+        print(path)
+        return 0
 
     if args.guard is not None:
         # ONE resolver for both shell flavours. `guard.sh` and `guard.ps1`
