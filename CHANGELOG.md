@@ -184,6 +184,11 @@ read entries under any `## [` heading.
 - crew 1.3.250: re-bump only - interim number on the CLDDEV-187 retitle branch (PR #858, pushed, never on main) before merging main (crew 1.3.252) moved the base; the change is recorded under crew 1.3.261
 - crew 1.3.254: re-bump only - interim number on the CLDDEV-187 retitle branch (PR #858, pushed, never on main) before merging main moved the base; the change is recorded under crew 1.3.261
 
+### Added — crew 1.3.270: an inert production hours and windows module, with two machine-only protected config keys (CLDDEV-77)
+
+- **Summary.** `crew` 1.3.270 adds `crew_prodwindow.py`, an unwired report-only function that says for one instant whether a production change is `eligible`, `queued` or `ask`, from the new machine-only `production.hours` and `production.windows` keys.
+- **Change (CLDDEV-77, epic CLDDEV-8).** New `plugin/crew/hooks/scripts/crew_prodwindow.py` (R-40); a missing, unreadable or unconfirmed config gives `ask`, never `eligible`, and a repo-layer `production.hours` is ignored and reported. Both keys are registered in the key registry, the protected-key comparator and the Configuration Guide; the `NOT_YET` placeholder for `production.hours` is retired. No module imports it yet. Tests in `plugin/crew/tests/test_crew_prodwindow.py`.
+
 ### Added — crew 1.3.269: an inert escalation-by-round module and per-ticket re-route and restart counters (CLDDEV-98)
 
 - **Summary.** `crew` 1.3.269 adds `crew_orchestrate.py`, an unwired script that picks the fix model for each round and keeps per-ticket re-route and restart counters, so a later change can use them.
