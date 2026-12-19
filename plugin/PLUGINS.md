@@ -151,6 +151,7 @@ measured.
 | | |
 |---|---|
 | **Source** | [`crew/`](crew) |
+| **Operating mode** | `/crew:init` offers to save `guided` when the machine has no `mode`. Only the machine owner may opt in to `directive`. The setting has no effect on decisions yet. |
 | **Version** | 1.3.269<!-- claim: plugin-version:crew --> |
 | **Install** | `claude plugin install crew@useful-claude-add-ons` |
 | **Menu item** | 21, `repo-plugins` — **off by default**. Menu item 22, `graphify`, is a separate, also-off-by-default install of the `graphify` CLI this plugin's graph feature depends on — see **The code graph** below. |

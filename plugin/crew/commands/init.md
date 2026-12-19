@@ -23,6 +23,13 @@ Arguments: $ARGUMENTS
 Phase 1 also runs `crew_gitignore.py apply --root .` (phases.md): language ignore patterns, added
 without asking, only inside its managed block of `.gitignore`.
 
+After Phase 1 sets up the repo, run
+`python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_mode.py" ensure-machine`.
+If it proposes adding `mode: guided`, show the plan. Only on the owner's go,
+repeat the command with `--apply --expect <machine digest>` using that plan's digest.
+On conflict, show a fresh plan before asking again. Leave existing values alone.
+Never offer a mode choice here. Switching to `directive` is a protected owner opt-in.
+
 ## Standards export (offer once, default no)
 
 When the repo has `.crew/standards.md`, offer to publish crew's standards to PR-side

@@ -1381,6 +1381,11 @@ down. The same menu can delete a repo's `.crew/config.json`: it moves the file t
 rename, compares it with what the preview read (a file that changed since is put back and nothing
 is deleted), and prints the command that restores it for sh, cmd and PowerShell.
 
+To check the operating mode, run
+`python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_mode.py" show` in the repo.
+It reports the source and any ignored settings. Only the machine file can select
+`directive`. A missing or invalid machine value falls back to `guided`.
+
 ## Web testing
 
 **Symptom:** `--select web-testing` (or the ticked default row) fails, or Playwright

@@ -66,6 +66,7 @@ import crew_config
 import crew_gitallow
 import crew_guards
 import crew_humanonly
+import crew_mode
 import crew_state
 
 REPORT_ONLY = True
@@ -99,7 +100,7 @@ LEAVES = GUARD_LEAVES + (
     "cloud.awsProfiles", "cloud.awsRegions", "cloud.azureSubscriptions",
     "humanOnly.approve", "humanOnly.promoteMarker", "scope.mode", "scope.allowCliApproval",
     "autopilot.sleep.schedule", "autopilot.sleep.approval", "autopilot.sleep.questions",
-    "autopilot.sleep.deploy") + UNATTENDED_LEAVES + ("worktrees.root", "tiers")
+    "autopilot.sleep.deploy") + UNATTENDED_LEAVES + ("worktrees.root", "tiers", "mode")
 
 # leaf (or `guards.<name>` for the twelve guards) -> (enforcing reader, where, layers)
 READERS = {
@@ -132,6 +133,7 @@ READERS = {
                            "machine"),
     "worktrees.root": ("crew_worktrees.resolve", "crew_worktrees.py:130", "both"),
     "tiers": ("crew_tiers.read_layers", "crew_tiers.py:269", "both"),
+    "mode": ("crew_mode.resolve", "crew_mode.py:36", "both"),
 }
 
 _SLEEP_TIERS = {key: crew_guards.PERSONAL_KEYS[f"autopilot.{key}"][1] for key in SLEEP_KEYS}
@@ -161,6 +163,7 @@ DIRECTIONS = {
     "environments.preProduction": ("pinned", None),
     "unattendedCloud.**": ("pinned", None),
     "tiers": ("pinned", None),
+    "mode": ("enum-order", crew_mode.MODES),
 }
 
 
@@ -393,6 +396,7 @@ def _compute(ctx):
     root, machine, store = ctx["root"], ctx["machine"], ctx["store"]
     layers = ctx["layers"]
     policy, raw, honour = {}, {}, {}
+    policy["mode"] = crew_mode.resolve(root, global_path=machine)["mode"]
     for name in crew_guards.ALL_GUARD_NAMES:
         policy[f"guards.{name}"] = _guard_leaf(ctx, name)
     derived = _guards_derived(ctx)
@@ -626,7 +630,10 @@ def _judge(before, after, route):
         change = compare(leaf, old, new)
         row = {"leaf": leaf, "before": _jsonable(old), "after": _jsonable(new),
                "change": change, "outcome": change, "reason": ""}
-        if change == WIDENING:
+        if real and leaf == "mode" and leaf not in before["policy"] and new in crew_mode.MODES:
+            # Pre-R-M1 baselines have no operating mode to compare against.
+            row.update(change=UNCHANGED, outcome=UNCHANGED, reason="no baseline for this leaf")
+        elif change == WIDENING:
             if leaf in RECEIPT_BOUND and real:
                 row["outcome"], row["reason"] = "confirmed", "the enforcing reader honoured it"
             elif leaf == "scope.allowCliApproval" and real and _follows_opt_out(after):

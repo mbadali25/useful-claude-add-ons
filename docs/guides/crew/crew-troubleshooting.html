@@ -1690,6 +1690,10 @@ it marks a repo value that widens a guard with <code>!</code>, and names a repo 
 down. The same menu can delete a repo's <code>.crew/config.json</code>: it moves the file to a backup in one
 rename, compares it with what the preview read (a file that changed since is put back and nothing
 is deleted), and prints the command that restores it for sh, cmd and PowerShell.</p>
+<p>To check the operating mode, run
+<code>python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_mode.py" show</code> in the repo.
+It reports the source and any ignored settings. Only the machine file can select
+<code>directive</code>. A missing or invalid machine value falls back to <code>guided</code>.</p>
 <h2 id="web-testing">Web Testing</h2>
 <p><strong>Symptom:</strong> <code>--select web-testing</code> (or the ticked default row) fails, or Playwright
 runs but the visual rule never passes.</p>

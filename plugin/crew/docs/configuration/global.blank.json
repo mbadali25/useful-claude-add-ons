@@ -1,4 +1,5 @@
 {
+  "mode": "guided",
   "qa": {
     "provider": "auto",
     "order": [

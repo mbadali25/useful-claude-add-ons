@@ -1992,6 +1992,21 @@ def test_is_repo_veto_is_identity_not_equality(value, veto):
     assert crew_config.is_repo_veto(value) is veto
 
 
+def test_operating_mode_writer(tmp_path, capsys):
+    root = _repo(tmp_path, crew_config.default_config())
+    before = _repo_bytes(root)
+    args = ["--root", str(root), "--repo", "--global-path", str(tmp_path / "machine"), "--set"]
+    assert crew_config.main(args + ['mode="directive"', "--apply"]) == 2
+    assert "only the machine file may set mode to directive" in capsys.readouterr().err
+    assert crew_config.main(args + ['mode="guided"']) == 0
+    assert crew_config.main(args + ["mode=null"]) == 0
+    assert _repo_bytes(root) == before
+    for value in ("guided", "directive"):
+        assert crew_config.value_allowed("mode", "machine", value) is None
+    for value in (True, [], {}, 1, "Directive", None):
+        assert crew_config.value_allowed("mode", "machine", value)
+
+
 def test_repo_write_merges_and_keeps_unknown_keys(tmp_path):
     cfg = crew_config.default_config()
     cfg["x-local"] = 1

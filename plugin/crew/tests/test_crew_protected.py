@@ -141,6 +141,32 @@ def _change(mod, before, after, **kw):
     return mod.judge_change(enc, new, **kw)
 
 
+def test_operating_mode_direction():
+    assert crew_protected.compare("mode", "guided", "directive") == "widening"
+    assert crew_protected.compare("mode", "directive", "guided") == "narrowing"
+    assert crew_protected.compare("mode", "guided", "guided") == "unchanged"
+
+
+@pytest.mark.parametrize("layer,expected", [("machine", "widening"), ("repo", "unchanged")])
+def test_operating_mode_change(layer, expected):
+    result = _change(crew_protected, {layer: {}}, {layer: {"mode": "directive"}})
+    assert _row(result, "mode")["change"] == expected
+
+
+def test_pre_mode_baseline(tmp_path):
+    root, machine = str(tmp_path), str(tmp_path / "machine.json")
+    baseline = tmp_path / "baseline.json"
+    assert crew_protected.init_baseline(root, machine, path=baseline)[0]
+    data = json.loads(baseline.read_bytes())
+    entry, = data["repos"].values()
+    del entry["policy"]["mode"]
+    entry["sha256"] = crew_protected._digest_entry(entry)  # pylint: disable=protected-access
+    baseline.write_bytes(json.dumps(data).encode("utf-8"))
+    result = crew_protected.judge_drift(root, machine, path=baseline, advance=True)
+    assert _row(result, "mode")["reason"] == "no baseline for this leaf"
+    assert result["advanced"]
+
+
 def _dir_link(target, link):
     """A directory link: a junction on Windows, a symlink elsewhere. Returns
     why it could not be made, or ""."""

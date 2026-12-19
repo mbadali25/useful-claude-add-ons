@@ -17,6 +17,7 @@ import crew_autopilot
 import crew_config
 import crew_guards
 import crew_keys
+import crew_mode
 import crew_platform
 import crew_resume
 import crew_route
@@ -90,6 +91,7 @@ def test_a_restated_tier_tuple_is_a_problem(monkeypatch):
     ("dev.provider", crew_state.DEV_PROVIDERS),
     ("qa.order", crew_state.QA_PROVIDERS),
     ("pm.authority", crew_state.AUTHORITIES),
+    ("mode", crew_mode.MODES),
     ("scope.mode", crew_ticket.MODES),
     ("tracker", crew_tracker.KINDS),
     ("autopilot.deploy", crew_autopilot.DEPLOY_VALUES),
@@ -431,7 +433,7 @@ def test_key_set_is_the_l0725_set():
     assert repo | machine == l0725_keyset.L0725_KEYS
     assert repo == l0725_keyset.L0725_REPO_KEYS
     assert machine == l0725_keyset.L0725_MACHINE_KEYS
-    assert (len(l0725_keyset.L0725_KEYS), len(repo), len(machine)) == (103, 99, 64)
+    assert (len(l0725_keyset.L0725_KEYS), len(repo), len(machine)) == (104, 100, 65)
 
 
 def test_no_dropped_key_is_a_leaf():

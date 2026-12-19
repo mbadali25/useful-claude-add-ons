@@ -77,13 +77,12 @@ CHECK_GLOBAL_INFO = frozenset({"missing-keys", "authority"})
 
 # Key families the plan adds that have no key yet (plan line 596). A backticked
 # token under one of these roots is checked even before the family lands.
-PLANNED_FAMILIES = ("mode", "decider", "serious", "accounts", "applications", "admin")
+PLANNED_FAMILIES = ("decider", "serious", "accounts", "applications", "admin")
 
 # The only way the guide may name a key that has not landed: key -> ticket, and
 # the guide line naming it must name the ticket too. The ticket that adds the
 # key deletes its entry here in the same PR (`test_not_yet_has_not_landed`).
 NOT_YET = {
-    "mode": "R-M1",              # plan line 667; docs/tickets/pending/R-M1.md
     "accounts": "R-A1",          # plan line 709 (account registry)
     "production.hours": "R-40",  # plan lines 330 and 727
 }
@@ -1133,13 +1132,13 @@ def test_s12c_live_command_passes(keys, help_flags, cmd):
 
 
 def test_s13a_planned_family_sub_key(keys, help_flags):
-    problems = _guide(keys, help_flags, text="Set `mode.default` (R-M1).")
-    assert any("`mode.default`" in p for p in problems), problems
+    problems = _guide(keys, help_flags, text="Set `accounts.default` (R-A1).")
+    assert any("`accounts.default`" in p for p in problems), problems
 
 
 def test_s13f_planned_families_is_what_catches_s13a(keys, help_flags):
-    problems = _guide(keys, help_flags, text="Set `mode.default` (R-M1).", planned=())
-    assert not any("`mode.default`" in p for p in problems), problems
+    problems = _guide(keys, help_flags, text="Set `accounts.default` (R-A1).", planned=())
+    assert not any("`accounts.default`" in p for p in problems), problems
 
 
 @pytest.mark.parametrize("token", ["qa.nosuch", "production.nosuch"])
@@ -1148,7 +1147,7 @@ def test_s13b_unknown_key(keys, help_flags, token):
     assert any(f"`{token}`" in p for p in problems), problems
 
 
-@pytest.mark.parametrize("token", ["production.hours", "mode"])
+@pytest.mark.parametrize("token", ["production.hours", "accounts"])
 def test_s13c_not_yet_without_ticket(keys, help_flags, token):
     problems = _guide(keys, help_flags, text=f"Set `{token}` soon.")
     assert any("has not landed" in p and token in p for p in problems), problems

@@ -98,7 +98,6 @@ Follow these steps in order. Do not ask the owner anything this guide or `keys.j
      which Terraform targets are not (`environments.nonProd`). Repo file.
    - How much the PM may do on its own (`pm.authority`: `report-only`, `act` or `autonomous`).
 4. Do not ask about, and do not set, keys that have not landed yet:
-   - The run mode (`mode`) arrives with R-M1; do not set it yet.
    - Service accounts (`accounts`) arrive with R-A1; do not set them yet.
    - Production hours (`production.hours`) arrive with R-40; do not set them yet.
 5. Write a repo key with a dry run first, show it to the owner, then apply it with both digests
@@ -184,7 +183,16 @@ quietly write the code on Claude instead. No key is added: `dev.codex.model` and
 the existing keys. Codex's sandbox is what keeps the run in the worktree; crew's checks after the run are a
 best-effort tripwire with known limits, listed under "Codex dev run" in that skill file.
 
-More examples arrive with the keys they need (R-M1, R-A1, R-40).
+**Operating mode** ([machine example](examples/machine-mode-guided.json)).
+With your approval, `/crew:init` adds `mode: guided` to the machine file when the key is absent.
+Only the machine owner can opt in to `directive`, a protected widening. A repo can set
+`mode` to `guided` or inherit with `null`. A ticket header can request `mode: guided`, and a
+run can request guided mode. The resolver reports and ignores `directive` in any of those
+three places. Missing, unreadable or invalid machine settings default to `guided`.
+Run `python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_mode.py" show` to see the source and
+any ignored settings. The mode does not change crew's decisions yet.
+
+More examples arrive with the keys they need (R-A1, R-40).
 
 ## 6. Where each key family is explained
 
