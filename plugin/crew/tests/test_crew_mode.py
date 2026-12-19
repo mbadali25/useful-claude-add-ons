@@ -1,10 +1,15 @@
 """R-M1 operating mode and the init-only machine default."""
 import json
+import os
+import stat
+import subprocess
+import sys
 
 import pytest
 
-import context  # noqa: F401  pylint: disable=unused-import
+import context
 import crew_config
+import crew_config_files
 import crew_keys
 import crew_mode
 
@@ -53,6 +58,102 @@ def test_unreadable(tmp_path, machine, raw):
     assert (result["mode"], result["source"], result["machine"]) == (
         "guided", "default", "unreadable")
     assert [i["source"] for i in result["ignored"]] == ["machine"]
+
+
+def _as_fifo(monkeypatch, target):
+    """Make `os.fstat` report a FIFO for the descriptor of `target`, so the
+    non-regular path runs on every platform (Windows has no mkfifo)."""
+    real = os.fstat
+    wanted = os.path.normcase(os.path.realpath(target))
+    fifo_fds = set()
+    real_open = os.open
+
+    def spy_open(path, *args, **kwargs):
+        fd = real_open(path, *args, **kwargs)
+        if os.path.normcase(os.path.realpath(path)) == wanted:
+            fifo_fds.add(fd)
+        return fd
+
+    def spy_fstat(fd):
+        result = real(fd)
+        if fd in fifo_fds:
+            fifo_fds.discard(fd)  # descriptors are reused once closed
+            fields = list(result)
+            fields[0] = stat.S_IFIFO | 0o644
+            return os.stat_result(fields)
+        return result
+
+    monkeypatch.setattr(os, "open", spy_open)
+    monkeypatch.setattr(os, "fstat", spy_fstat)
+
+
+@pytest.mark.parametrize("layer", ["machine", "repo"])
+def test_non_regular_file_is_unreadable_not_read(tmp_path, machine, monkeypatch, layer):
+    """CLDDEV-39 CI: a FIFO at a config path hung `crew_config --explain`
+    through crew_mode's plain blocking open. Both layers now read through
+    the non-blocking regular-file reader, and a non-regular file reads like
+    an unparsable one: guided, never the file's content."""
+    repo = tmp_path / ".crew" / "config.json"
+    _put(machine, "guided" if layer == "repo" else "directive")
+    _put(repo, "directive" if layer == "repo" else None)
+    calls = []
+    real = crew_config_files.read_strict
+
+    def spy(path, *args, **kwargs):
+        calls.append(kwargs.get("regular"))
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(crew_config_files, "read_strict", spy)
+    _as_fifo(monkeypatch, machine if layer == "machine" else repo)
+    result = crew_mode.resolve(tmp_path, global_path=machine)
+    assert calls == [True, True]
+    assert result["mode"] == "guided"
+    if layer == "machine":
+        assert (result["source"], result["machine"]) == ("default", "unreadable")
+    item, = result["ignored"]
+    assert (item["source"], item["value"]) == (layer, "unreadable")
+    assert "not a regular file" in item["why"]
+
+
+def test_show_ticket_non_regular_is_ignored(tmp_path, machine, monkeypatch, capsys):
+    _put(machine, "directive")
+    ticket = tmp_path / "ticket.md"
+    ticket.write_bytes(b"# T mode: guided")
+    _as_fifo(monkeypatch, ticket)
+    assert crew_mode.main(["show", "--root", str(tmp_path), "--ticket", str(ticket),
+                           "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["mode"] == "directive"
+    assert [(i["source"], i["value"]) for i in result["ignored"]] == [("ticket", "unreadable")]
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no FIFOs on this platform")
+@pytest.mark.parametrize("layer", ["machine", "repo", "ticket"])
+def test_real_fifo_never_blocks(tmp_path, layer):
+    """POSIX: a real FIFO nobody writes to, in a child with a short timeout,
+    so a hang fails fast as TimeoutExpired instead of stalling the run."""
+    machine = tmp_path / "machine.json"
+    repo = tmp_path / ".crew" / "config.json"
+    ticket = tmp_path / "ticket.md"
+    repo.parent.mkdir()
+    machine.write_bytes(b'{"mode": "directive"}')
+    ticket.write_bytes(b"# T risk: low")
+    target = {"machine": machine, "repo": repo, "ticket": ticket}[layer]
+    if target.exists():
+        target.unlink()
+    os.mkfifo(target)
+    code = ("import json, sys\nsys.path.insert(0, sys.argv[1])\nimport crew_config\n"
+            "crew_config.GLOBAL_CONFIG_PATH = sys.argv[2]\nimport crew_mode\n"
+            "sys.exit(crew_mode.main(['show', '--root', sys.argv[3], '--ticket', sys.argv[4],"
+            " '--json']))\n")
+    scripts = os.path.join(context._ROOT, "hooks", "scripts")  # pylint: disable=protected-access
+    out = subprocess.run([sys.executable, "-c", code, scripts, str(machine), str(tmp_path),
+                          str(ticket)], capture_output=True, check=False, timeout=20,
+                         stdin=subprocess.DEVNULL)
+    assert out.returncode == 0, out
+    result = json.loads(out.stdout)
+    assert result["mode"] == ("guided" if layer == "machine" else "directive")
+    assert (layer, "unreadable") in [(i["source"], i["value"]) for i in result["ignored"]]
 
 
 @pytest.mark.parametrize("layer", ["repo", "ticket", "run"])

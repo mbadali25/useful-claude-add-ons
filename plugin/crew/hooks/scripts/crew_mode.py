@@ -3,7 +3,6 @@ import argparse
 import json
 import re
 import sys
-from pathlib import Path
 
 import crew_config
 import crew_config_files
@@ -22,7 +21,9 @@ def _ignored(source, value, why):
 
 def _read(path, layer, ignored):
     try:
-        data, _ = crew_config_files.read_strict(path, allow_empty=True)
+        # regular: a FIFO at a config path must read as unreadable, never
+        # block (`crew_config --explain` calls this; CLDDEV-39 CI).
+        data, _ = crew_config_files.read_strict(path, allow_empty=True, regular=True)
     except crew_config_files.Unreadable as exc:
         if exc.kind != "absent":
             ignored.append(_ignored(layer, "unreadable", str(exc)))
@@ -75,7 +76,7 @@ def _show(args):
     problem = None
     if args.ticket is not None:
         try:
-            raw = Path(args.ticket).read_bytes()
+            raw = crew_config_files.read_regular_bytes(args.ticket)
         except (OSError, ValueError) as exc:
             problem = str(exc)
         else:
