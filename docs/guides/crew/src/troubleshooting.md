@@ -238,7 +238,11 @@ worktree of the same repo spends the same budget (`review_ledger.py`).
   python3 "<crew>/hooks/scripts/crew_status.py" --root .
   python3 "<crew>/hooks/scripts/ci_receipt.py" check --root .
   ```
-  **Fix:** commit and push the branch so the `verify-gate` workflow runs the whole map, then rerun
+  **Consumer repos** get this message even if they copied the workflow:
+  `CI receipts are crew-source-only. HEAD contains none of crew's gate implementation files. Run /crew:verify --all locally to satisfy /crew:done Check 2.`
+  Run `/crew:verify --all` locally, then retry `/crew:done`. Pushing cannot produce a usable receipt.
+
+  **In the crew source repo**, commit and push the branch so the `verify-gate` workflow runs the whole map, then rerun
   `/crew:done` once `CI_RECEIPT VERIFIED` names HEAD. After the PR merged, close from a branch at
   `origin/main`: the merge has no run of its own, and the PR head's run counts when its tree is
   exactly the merge's (it reads `through <sha>, which has the same tree`); if `main` moved before

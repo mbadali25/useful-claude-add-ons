@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 1.3.266**: The scope guard no longer refuses a plain search command that only mentions the trust store. `crew` 1.3.266 stops the scope guard refusing one plain `grep`, `rg`, `cat`, `git log` or `gh pr` command just because its text mentions the trust store's words; every other command is judged as before.
-- **crew 1.3.264**: The cloud guard no longer refuses python that only names Terraform as a Terraform apply. `crew` 1.3.264 stops the cloud guard refusing Python that starts no process as a `terraformApply`, while a real Terraform apply is still refused however it is written.
+- **crew 1.3.269**: An inert escalation-by-round module and per-ticket re-route and restart counters. `crew` 1.3.269 adds `crew_orchestrate.py`, an unwired script that picks the fix model for each round and keeps per-ticket re-route and restart counters, so a later change can use them.
+- **crew 1.3.268**: The CI receipt check tells a consumer repo that receipts are crew-source-only. `crew` 1.3.268 makes `ci_receipt.py check` say that CI receipts are crew-source-only, and to run `/crew:verify --all` locally, when a repo has none of crew's gate implementation files.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

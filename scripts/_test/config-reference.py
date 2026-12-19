@@ -220,7 +220,9 @@ def _keys_line_before_layers(tmp, line):
 
 def _shadowing_back(tmp):
     """Sabotage: `dev.provider` back in the repo blank, the shadowing D2 removed."""
-    edit(tmp, _KEYS, '"dev.provider", "dev.fallback", "dev.roles",', '"dev.fallback", "dev.roles",')
+    edit(tmp, _KEYS,
+         '"dev.provider", "dev.fallback", "dev.codex.model", "dev.roles",',
+         '"dev.fallback", "dev.codex.model", "dev.roles",')
 
 
 def _blank_reason(tmp):

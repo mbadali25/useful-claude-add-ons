@@ -1145,8 +1145,16 @@ def _repin(env, dev):
     git(env["work"], "commit", "-qm", "repin")
 
 
-def test_no_model_is_model_missing(env, capsys):
+def test_omitted_model_launches_with_default(env, capsys):
     _repin(env, {"provider": "codex"})
+    code, out = _run(env["work"], capsys)
+    assert code == 0, out
+    argv = _argv(env)
+    assert argv[argv.index("--model") + 1] == "gpt-6.2-sol"
+
+
+def test_no_model_is_model_missing(env, capsys):
+    _repin(env, {"provider": "codex", "codex": {"model": None}})
     code, out = _run(env["work"], capsys)
     assert code == 3 and out.startswith("CODEX DEV UNAVAILABLE: model-missing")
     assert not (env["bin"] / "argv.json").exists()

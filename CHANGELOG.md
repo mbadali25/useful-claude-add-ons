@@ -184,6 +184,21 @@ read entries under any `## [` heading.
 - crew 1.3.250: re-bump only - interim number on the CLDDEV-187 retitle branch (PR #858, pushed, never on main) before merging main (crew 1.3.252) moved the base; the change is recorded under crew 1.3.261
 - crew 1.3.254: re-bump only - interim number on the CLDDEV-187 retitle branch (PR #858, pushed, never on main) before merging main moved the base; the change is recorded under crew 1.3.261
 
+### Added — crew 1.3.269: an inert escalation-by-round module and per-ticket re-route and restart counters (CLDDEV-98)
+
+- **Summary.** `crew` 1.3.269 adds `crew_orchestrate.py`, an unwired script that picks the fix model for each round and keeps per-ticket re-route and restart counters, so a later change can use them.
+- **Change (CLDDEV-98, epic CLDDEV-11).** New `plugin/crew/hooks/scripts/crew_orchestrate.py` with `model_for_round(start_model, round)` per plan 4.8 (round 10 means restart) and a counter ledger that refuses a third re-route and a second restart; a corrupt or unreadable counter is `could not tell` (exit 3) and nothing is written. Nothing calls it yet. Documented in `plugin/crew/README.md` and `plugin/crew/BUDGETS.md`; tests in `plugin/crew/tests/test_crew_orchestrate.py`.
+
+### Fixed — crew 1.3.268: the CI receipt check tells a consumer repo that receipts are crew-source-only (CLDDEV-139)
+
+- **Summary.** `crew` 1.3.268 makes `ci_receipt.py check` say that CI receipts are crew-source-only, and to run `/crew:verify --all` locally, when a repo has none of crew's gate implementation files.
+- **Change (CLDDEV-139, epic not checked).** In `plugin/crew/hooks/scripts/ci_receipt.py`, `check()` on a repo with a live verify map but none of the gate implementation files under the hooks directory returns UNVERIFIED with that message instead of the opaque missing-GATE_IMPL reason; crew's own repo behaves as before. Documented in `plugin/crew/README.md` and the daily-workflow and troubleshooting guides; tests in `plugin/crew/tests/test_ci_receipt.py`.
+
+### Changed — crew 1.3.267: the recommended review model and the shipped Codex dev model are now gpt-6.2-sol (CLDDEV-117)
+
+- **Summary.** `crew` 1.3.267 recommends Codex `gpt-6.2-sol` for the review role and ships it as the default `dev.codex.model`, so a fresh config reviews and develops with that model.
+- **Model pins (CLDDEV-117, epic CLDDEV-2).** The recommended pin for `qa.roles.review` is now `{"provider": "codex", "model": "gpt-6.2-sol"}` (the gate role stays on luna), and the shipped default for `dev.codex.model` is `"gpt-6.2-sol"` in `DEV_DEFAULTS`, both config templates and the generated configuration reference. A `null` `dev.codex.model` now reads as model-missing instead of a CLI default. Skills, `CONFIG.md`, `commands/model.md` and the guide say so; tests in `plugin/crew/tests/test_crew_config.py`, `test_crew_keys.py`, `test_crew_codex_dev.py` and `test_upgrade.py`.
+
 ### Fixed — crew 1.3.266: the scope guard no longer refuses a plain search command that only mentions the trust store (CLDDEV-179, CLDDEV-186)
 
 - **Summary.** `crew` 1.3.266 stops the scope guard refusing one plain `grep`, `rg`, `cat`, `git log` or `gh pr` command just because its text mentions the trust store's words; every other command is judged as before.

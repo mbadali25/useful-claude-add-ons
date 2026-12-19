@@ -24,7 +24,7 @@ file (`plugin/crew/CONFIG.md` is the one-line-per-key index).
 
 ## Repo blank: `config.blank.json`
 
-Copy to `.crew/config.json`. 59 keys in the blank, 37 left out.
+Copy to `.crew/config.json`. 58 keys in the blank, 38 left out.
 
 ### `core`
 
@@ -52,7 +52,6 @@ Copy to `.crew/config.json`. 59 keys in the blank, 37 left out.
 | `qa.codex.reasoningEffort` | `null` | both | `none` \| `minimal` \| `low` \| `medium` \| `high` \| `xhigh` \| `max` (listed in `commands/review.md`; not validated) | 0.14.6 | Codex reasoning effort for review; null passes no flag. |
 | `qa.copilot.model` | `null` | both | not validated - read by `commands/review.md` (expects string or null) | 0.14.6 | Copilot model for review; null uses the CLI default. |
 | `qa.kimi.model` | `null` | both | not validated - read by `commands/review.md` (expects string or null) | 1.0.39 | Kimi Code model id for review (`k3`, `kimi-for-coding`, ...); null uses the CLI's own default. |
-| `dev.codex.model` | `null` | both | not validated - read by `skills/crew-providers/SKILL.md` (expects string or null) | 0.14.6 | Codex model for implementation. |
 | `dev.codex.reasoningEffort` | `null` | both | `none` \| `minimal` \| `low` \| `medium` \| `high` \| `xhigh` \| `max` (listed in `commands/review.md`; not validated) | 0.14.6 | Codex reasoning effort for implementation. |
 | `dev.copilot.model` | `null` | both | not validated - read by `skills/crew-providers/SKILL.md` (expects string or null) | 0.14.6 | Copilot model for implementation. |
 | `dev.kimi.model` | `null` | both | not validated - read by `skills/crew-providers/SKILL.md` (expects string or null) | 1.0.39 | Kimi Code model id for implementation, as `qa.kimi.model`. |
@@ -146,6 +145,7 @@ Copy to `.crew/config.json`. 59 keys in the blank, 37 left out.
 | `qa.roles` | a repo value, even at the default, overrides or narrows the machine file's value; set it in the repo file only to differ from your machine | `crew_config.py --set qa.roles=JSON --apply --repo` |
 | `dev.provider` | a repo value, even at the default, overrides or narrows the machine file's value; set it in the repo file only to differ from your machine | `crew_config.py --set dev.provider=JSON --apply --repo` |
 | `dev.fallback` | a repo value, even at the default, overrides or narrows the machine file's value; set it in the repo file only to differ from your machine | `crew_config.py --set dev.fallback=JSON --apply --repo` |
+| `dev.codex.model` | a repo value, even at the default, overrides or narrows the machine file's value; set it in the repo file only to differ from your machine | `crew_config.py --set dev.codex.model=JSON --apply --repo` |
 | `dev.roles` | a repo value, even at the default, overrides or narrows the machine file's value; set it in the repo file only to differ from your machine | `crew_config.py --set dev.roles=JSON --apply --repo` |
 | `secondOpinion.provider` | a repo value, even at the default, overrides or narrows the machine file's value; set it in the repo file only to differ from your machine | `crew_config.py --set secondOpinion.provider=JSON --apply --repo` |
 | `secondOpinion.mode` | a repo value, even at the default, overrides or narrows the machine file's value; set it in the repo file only to differ from your machine | `crew_config.py --set secondOpinion.mode=JSON --apply --repo` |
@@ -218,7 +218,7 @@ Copy to `~/.claude/crew/config.json`. 59 keys in the blank, 5 left out.
 | `qa.roles` | `{}` | both | object of role pins; each pin's provider is checked (checked in `hooks/scripts/crew_config.py`) | 0.16.6 | Per-role reviewer pins, `qa.roles.<role>.provider` / `.model`; a pin beats the provider block for that role. |
 | `dev.provider` | `"claude"` | both | `claude` \| `codex` \| `copilot` \| `kimi` | 0.14.6 | Who implements. |
 | `dev.fallback` | `"claude-sonnet-5"` | both | not validated - read by `skills/crew-providers/SKILL.md` (expects model id) | 0.16.6 | Model a gone dev pin falls back to, on its family's provider. |
-| `dev.codex.model` | `null` | both | not validated - read by `skills/crew-providers/SKILL.md` (expects string or null) | 0.14.6 | Codex model for implementation. |
+| `dev.codex.model` | `"gpt-6.2-sol"` | both | not validated - read by `skills/crew-providers/SKILL.md` (expects string or null) | 0.14.6 | Codex model for implementation; defaults to `gpt-6.2-sol` (CLDDEV-117). With `null` and no role model, crew skips the launch (`model-missing`). |
 | `dev.codex.reasoningEffort` | `null` | both | `none` \| `minimal` \| `low` \| `medium` \| `high` \| `xhigh` \| `max` (listed in `commands/review.md`; not validated) | 0.14.6 | Codex reasoning effort for implementation. |
 | `dev.copilot.model` | `null` | both | not validated - read by `skills/crew-providers/SKILL.md` (expects string or null) | 0.14.6 | Copilot model for implementation. |
 | `dev.kimi.model` | `null` | both | not validated - read by `skills/crew-providers/SKILL.md` (expects string or null) | 1.0.39 | Kimi Code model id for implementation, as `qa.kimi.model`. |

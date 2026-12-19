@@ -13,7 +13,6 @@
   },
   "dev": {
     "codex": {
-      "model": null,
       "reasoningEffort": null
     },
     "copilot": {
