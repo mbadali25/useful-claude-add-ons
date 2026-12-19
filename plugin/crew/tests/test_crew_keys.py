@@ -159,6 +159,12 @@ def test_every_row_has_a_summary_and_a_values_kind():
     assert not crew_keys.problems()
 
 
+def test_dev_codex_model_summary_reports_missing_model():
+    summary = crew_keys.KEY_META["dev.codex.model"]["summary"]
+    assert "null passes no flag" not in summary
+    assert "model-missing" in summary
+
+
 def test_every_source_is_a_file_in_the_plugin():
     for key, row in crew_keys.KEY_META.items():
         if row["source"]:

@@ -154,7 +154,8 @@ KEY_META = {
     "dev.fallback": _unv("Model a gone dev pin falls back to, on its family's provider.",
                          "0.16.6", "skills/crew-providers/SKILL.md", "model id"),
     "dev.codex.model": _unv("Codex model for implementation; defaults to `gpt-6.2-sol` "
-                            "(CLDDEV-117), null passes no flag.", "0.14.6",
+                            "(CLDDEV-117). With `null` and no role model, crew skips "
+                            "the launch (`model-missing`).", "0.14.6",
                             "skills/crew-providers/SKILL.md", "string or null"),
     "dev.codex.reasoningEffort": _row("Codex reasoning effort for implementation.",
                                       "prose",
