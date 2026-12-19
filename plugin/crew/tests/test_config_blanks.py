@@ -93,6 +93,7 @@ SCHEMA = crew_config.default_config()["schema"]
 # by name, until it has a row here or in FIXTURE_SKIPPED.
 
 MACHINE_FIXTURES = {
+    "mode": "directive",
     "qa.provider": "claude",
     "qa.order": ["claude", "codex"],
     "qa.fallback": "claude-sonnet-5-zz",
@@ -162,6 +163,7 @@ MACHINE_FIXTURES = {
 }
 
 REPO_FIXTURES = {
+    "mode": "guided",
     "qa.provider": "claude",
     "qa.order": ["claude", "codex"],
     "qa.fallback": "claude-sonnet-5-zz",
@@ -557,6 +559,13 @@ def test_inert_alone_names_are_live():
 def test_fixture_has_an_effect(layer, key, effects, probe):
     """A fixture the readers ignore would make its probe case pass emptily."""
     alone = effects[layer][key]
+    if (layer, key) == ("repo", "mode"):
+        # Guided matches the fallback. It must narrow a directive machine.
+        assert not alone
+        machine = nest(key, MACHINE_FIXTURES[key])
+        narrowed = repo_file(nest(key, REPO_FIXTURES[key]))
+        assert diff(probe.policy(repo_file(), machine), probe.policy(narrowed, machine))
+        return
     if key not in INERT_ALONE:
         assert alone, f"{layer} fixture {key} changes no policy entry on its own"
         return

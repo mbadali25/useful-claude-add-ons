@@ -425,6 +425,15 @@ def test_review_and_gate_recommendations():
     assert menu.RECOMMENDATIONS["qa.roles.gate"][0]["model"] == "gpt-5.6-luna"
 
 
+@pytest.mark.parametrize("layer, default", [("repo", None), ("machine", "guided")])
+def test_mode_recommends_layer_default(tmp_path, layer, default):
+    root, gpath = _repo(tmp_path)
+    row, = [r for r in _rows(menu.menu_spec(root, layer, gpath)) if r["path"] == "mode"]
+    assert row["default"] == row["recommendation"]["value"] == default
+    assert row["choices"][0]["value"] == default
+    assert "recommended" in row["choices"][0]["tags"]
+
+
 def test_recommendation_is_listed_first(tmp_path):
     root, gpath = _repo(tmp_path)
 

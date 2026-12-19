@@ -69,6 +69,27 @@ def test_default_layers_are_clean():
     assert doctor.diagnose_layer("machine", _machine()) == []
 
 
+@pytest.mark.parametrize("layer, cfg", [
+    ("repo", {}), ("repo", {"mode": None}), ("repo", {"mode": "guided"}),
+    ("machine", {"mode": "guided"}), ("machine", {"mode": "directive"}),
+])
+def test_mode_valid_for_layer_is_clean(layer, cfg):
+    if layer == "repo":
+        cfg = {"schema": _repo()["schema"], **cfg}
+    assert doctor.diagnose_layer(layer, cfg) == []
+
+
+@pytest.mark.parametrize("layer, value", [
+    ("repo", "directive"), ("repo", "junk"), ("repo", ["guided"]),
+    ("repo", {"nested": True}), ("machine", None), ("machine", "junk"),
+    ("machine", []), ("machine", {"nested": True}),
+])
+def test_invalid_mode_is_report_only(layer, value):
+    row = _action(layer, {"mode": value}, "mode")
+    assert (row["kind"], row["action"]) == ("invalid-value", doctor.REPORT_ONLY)
+    assert row["allowed"] == (["null", "guided"] if layer == "repo" else ["guided", "directive"])
+
+
 def test_every_registry_key_at_a_valid_value_is_clean():
     for key, row in crew_keys.KEY_META.items():
         if row["kind"] not in ("tuple", "ratchet"):
@@ -87,7 +108,10 @@ def test_every_registry_key_at_a_valid_value_is_clean():
                 cfg = _set({}, key, [value] if row["type"] == "list of" else value)
                 bad = [f for f in doctor.diagnose_layer(layer, cfg)
                        if f["kind"] == "invalid-value" and f["key"] == key]
-                assert not bad, (layer, key, bad)
+                if (layer, key, value) == ("repo", "mode", "directive"):
+                    assert len(bad) == 1 and bad[0]["action"] == doctor.REPORT_ONLY
+                else:
+                    assert not bad, (layer, key, bad)
 
 
 def test_platform_runtime_keys_are_not_flagged():
