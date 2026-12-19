@@ -23,11 +23,11 @@ import os
 import random
 import subprocess
 import sys
-import time
 import types
 
 import pytest
 
+from complexity import count_growth
 import context  # noqa: F401  pylint: disable=unused-import
 import crew_gitallow
 import crew_guards
@@ -499,28 +499,11 @@ def test_a_tie_keeps_the_earlier_reading():
     assert rules(result) == ["tf-state-unseen"]
 
 
-LONG = 4000
-# Quadratic reading took 3.9 s at 2000 repeats in review round 3, so 4000
-# repeats would take about 16 s; the linear reading takes well under 0.5 s.
-#
-# CLDDEV-218: the test used to assert an absolute 2.0 s budget, and case 6 took
-# 2.16 s on a loaded CI runner (Pytest 3.11, main 65316d5fb) against about
-# 0.15 s on a desktop. It now compares the time at two sizes, LONG // 4 and
-# LONG, each the fastest of a few runs: linear reading grows about 4x, quadratic
-# about 16x. A busy runner slows both sizes alike, so the ratio holds where an
-# absolute bound does not. The floor keeps a run of a few milliseconds at the
-# small size from turning timer noise into a failure.
-LONG_RATIO_LIMIT = 8.0
-LONG_FLOOR_SECONDS = 0.05
-LONG_TRIES = 3
-# The R13 self-check (case_long_swallowed_exec_chain_is_linear against its
-# quadratic mutant) also fails a large-size run over this fixed bound. Under
-# bursty load the small size can be inflated more than the large one, dragging
-# the mutant's ratio under LONG_RATIO_LIMIT (8 of 20 WSL runs in review); load
-# only slows the mutant, so it stays over the bound. Measured, fastest of
-# LONG_TRIES at LONG: real module 0.026 s (Windows), quadratic mutant 2.6-3.6 s.
-# The main test above keeps the ratio alone: an absolute bound is what flaked.
-LONG_SELF_CHECK_SECONDS = 1.0
+# CLDDEV-218's wall-time ratio still flaked on shape 6 in run 50544873935.
+# Neighbouring workers can delay the two sizes unequally. Count Python lines
+# at 250 and 1000 repeats so even the quadratic controls stay cheap.
+LONG_SMALL = 250
+LONG_GROWTH_LIMIT = 6.0
 LONG_COMMANDS = (
     (lambda n: "echo " + "--unknown exec " * n + "terraform state rm x", "clear"),
     (lambda n: "terragrunt " + "--unknown exec " * n + "terraform state rm x", "hit"),
@@ -537,24 +520,31 @@ LONG_COMMANDS = (
 )
 
 
-def _fastest_judgement(command, verdict):
-    """The fastest of LONG_TRIES judgements of `command`, each checked."""
-    best = None
-    for _ in range(LONG_TRIES):
-        started = time.perf_counter()
-        got = run(crew_oneway, command)["verdict"]
-        took = time.perf_counter() - started
+def _check_growth(mod, make, judge):
+    # _variant compiles the mutant under a different name but copies __file__.
+    files = {mod.judge.__code__.co_filename, crew_guards.tf_skip_options.__code__.co_filename,
+             crew_gitallow.subcommand.__code__.co_filename}
+    growth = count_growth(judge, make, LONG_SMALL, filenames=files)
+    assert growth <= LONG_GROWTH_LIMIT, growth
+
+
+def _check_long_command(mod, make, verdict):
+    def judge(command):
+        got = run(mod, command)["verdict"]
         assert got == verdict
-        best = took if best is None else min(best, took)
-    return best
+
+    _check_growth(mod, make, judge)
+
+
+def _long_git_chain_is_linear(mod):
+    # Already covered on the real module by parameter 6 below.
+    _check_long_command(mod, *LONG_COMMANDS[6])
 
 
 @pytest.mark.parametrize("make,verdict", LONG_COMMANDS,
                          ids=[str(n) for n in range(len(LONG_COMMANDS))])
 def test_a_long_command_is_judged_in_linear_time(make, verdict):
-    small = _fastest_judgement(make(LONG // 4), verdict)
-    large = _fastest_judgement(make(LONG), verdict)
-    assert large < LONG_RATIO_LIMIT * max(small, LONG_FLOOR_SECONDS), (small, large)
+    _check_long_command(crew_oneway, make, verdict)
 
 
 @pytest.mark.parametrize("repeat", [1, 100, 300, 2000])
@@ -1333,18 +1323,8 @@ def case_bash_star_is_a_word(mod):
 
 
 def case_long_swallowed_exec_chain_is_linear(mod):
-    def fastest(repeat):
-        command = "terragrunt " + "--unknown exec " * repeat + "terraform state rm x"
-        best = None
-        for _ in range(LONG_TRIES):
-            started = time.perf_counter()
-            assert_hit(mod, command, "tf-state-write")
-            took = time.perf_counter() - started
-            best = took if best is None else min(best, took)
-        return best
-    small, large = fastest(LONG // 4), fastest(LONG)
-    assert large < LONG_RATIO_LIMIT * max(small, LONG_FLOOR_SECONDS), (small, large)
-    assert large < LONG_SELF_CHECK_SECONDS, (small, large)
+    _check_growth(mod, LONG_COMMANDS[1][0],
+                  lambda command: assert_hit(mod, command, "tf-state-write"))
 
 
 def case_block_fd_copy_glued_to_a_word(mod):
@@ -1712,6 +1692,11 @@ MUTATIONS = (
      "        end = scan.end[at + 1]\n",
      "        end = crew_guards.tf_skip_options(scan.words, at + 1)\n",
      ("case_long_swallowed_exec_chain_is_linear",)),
+    # A plain suffix slice copies in C. Spell out the copy to expose every word to tracing.
+    ("S2 every git start reads all remaining words",
+     "info.words[head + 1:head + 1 + size]",
+     "[info.words[i] for i in range(head + 1, len(info.words))]",
+     ("_long_git_chain_is_linear",)),
     ("R14 an fd copy takes the digit prefix of a longer word",
      'r"[<>]&(?:[0-9]+|-)" + _WORD_END + "|"', 'r"[<>]&(?:[0-9]+|-)|"',
      ("case_block_fd_copy_glued_to_a_word",)),

@@ -28,6 +28,7 @@ import time
 
 import pytest
 
+from complexity import cpu_budget, cpu_growth
 import context  # noqa: F401  pylint: disable=unused-import
 import crew_config
 import crew_fixtures
@@ -469,24 +470,31 @@ def test_latency_bound():
     assert per_call < 0.150, per_call
 
 
-@pytest.mark.parametrize("word", ["x" + "[a" * 100000, "x" + "[" * 100000,
-                                  "x" + "{a" * 100000],
-                         ids=["open-brackets-with-text", "open-brackets",
-                              "open-braces"])
-def test_latency_bound_on_a_huge_program_word(word):
+@pytest.mark.wallclock
+@pytest.mark.parametrize("piece", ["[a", "[", "{a"],
+                         ids=["open-brackets-with-text", "open-brackets", "open-braces"])
+def test_latency_bound_on_a_huge_program_word(piece):
     """Security pass 2: the glob test on the program word was one regular
     expression, quadratic on repeated `[` (13 s for 200 KB)."""
-    start = time.perf_counter()
-    env_guard.findings(word, "bash")
-    assert time.perf_counter() - start < 2.0
+    def run(size):
+        return env_guard.findings("x" + piece * (25_000 * size), "bash")
+
+    growth = cpu_growth(run)
+    assert growth <= 8.0, growth
 
 
+@pytest.mark.wallclock
 def test_latency_bound_on_a_huge_code_cluster():
     """Security pass: reading every split of a code-letter run was quadratic,
     24 s for a 28,000-letter cluster, past the 15 s hook timeout."""
-    start = time.perf_counter()
-    labels = env_guard.findings("python3 -" + "c" * 28000 + " 0; env", "bash")
-    assert time.perf_counter() - start < 2.0
+    def run(size):
+        return env_guard.findings("python3 -" + "c" * (7000 * size) + " 0; env", "bash")
+
+    growth = cpu_growth(run)
+    budget = cpu_budget(lambda: run(4))
+    assert growth <= 8.0, growth
+    assert budget <= 6.0, budget
+    labels = run(4)
     assert "could-not-tell:code-cluster" in labels
 
 

@@ -37,10 +37,10 @@ read, and its segment counts as a run.
 """
 import json
 import re
-import time
 
 import pytest
 
+from complexity import cpu_budget, cpu_growth
 import context  # noqa: F401  pylint: disable=unused-import
 import scope_guard
 from scope_fixtures import make_repo
@@ -545,29 +545,33 @@ def test_a_command_with_no_continuation_is_judged_once(monkeypatch):
     assert seen == ["ls docs"]
 
 
+@pytest.mark.wallclock
 @pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
 @pytest.mark.parametrize("opener", ["( ", "{ ", "$( ", "` ", "A=1 ( "])
 def test_a_long_line_of_openers_is_judged_well_inside_the_guard_cap(tool, opener):
     # 16,000 since fix round 5: each word is cheaper to read, so 6,000 no longer took
     # 3 s with `_OPENED_WORDS` removed (10 s now, 0.1 s with it).
-    command = "echo " + opener * 16_000 + "v*.[p]y $X"
-
-    start = time.perf_counter()
-    refusal(tool, command)
-    elapsed = time.perf_counter() - start
-
-    assert elapsed < 3, f"{elapsed:.1f}s for {len(command)} characters"
+    _check_cost(tool, lambda size: "echo " + opener * (4000 * size) + "v*.[p]y $X")
 
 
-def timed(tool, command):
-    """(the refusal, the seconds it took) for one command."""
-    start = time.perf_counter()
-    reason = refusal(tool, command)
-    return reason, time.perf_counter() - start
+# Historical seconds describe the regressions. The cap check now uses
+# calibration units to catch constant slowdowns even when growth stays linear.
+def _check_cost(tool, make):
+    commands = {size: make(size) for size in (1, 4)}
+
+    def run(size):
+        return refusal(tool, commands[size])
+
+    growth = cpu_growth(run)
+    budget = cpu_budget(lambda: run(4))
+    assert growth <= 8.0, growth
+    assert budget <= 6.0, budget
+    return run(4)
 
 
 # Review 5, finding 1: the openers above stand apart, one word each. Glued into one
 # word, each one read the rest of the word again: 13 s for 40,000 of them.
+@pytest.mark.wallclock
 @pytest.mark.parametrize("tool,opener", [
     pytest.param("Bash", "(", id="bash-parentheses"),
     pytest.param("Bash", "$(", id="bash-substitutions"),
@@ -578,47 +582,48 @@ def timed(tool, command):
     pytest.param("PowerShell", "{", id="ps-braces"),
 ])
 def test_openers_glued_into_one_word_are_judged_well_inside_the_guard_cap(tool, opener):
-    command = "echo " + opener * (40_000 // len(opener)) + " v*.[p]y $X"
+    def make(size):
+        return "echo " + opener * (10_000 * size // len(opener)) + " v*.[p]y $X"
 
-    reason, elapsed = timed(tool, command)
-
+    reason = _check_cost(tool, make)
     # What the glued openers start cannot be told, so the wildcard word is refused.
     assert reason is not None
-    assert elapsed < 3, f"{elapsed:.1f}s for {len(command)} characters"
 
 
-def json_body():
-    """About 157,000 characters of minified JSON, built here: one word, with
+def json_body(size):
+    """At full size, about 157,000 characters of minified JSON, built here: one word, with
     12,000 braces that are openers once its quotes are deleted."""
-    return json.dumps([{"id": i, "v": {"k": [i, {"z": i}]}} for i in range(4000)],
+    return json.dumps([{"id": i, "v": {"k": [i, {"z": i}]}} for i in range(1000 * size)],
                       separators=(",", ":"))
 
 
 # An ordinary upload of a large body: 15.3 s (Bash) and 15.9 s (PowerShell) before,
 # past crew_hook's cap, so the guard refused it; 0.3 s before 1.3.208.
+@pytest.mark.wallclock
 @pytest.mark.parametrize("tool,before,quote,after", [
     pytest.param("Bash", "curl -d ", "'", " $URL", id="bash-single-quoted-json"),
     pytest.param("Bash", "curl -d ", '"', " $URL", id="bash-double-quoted-json"),
     pytest.param("PowerShell", "Invoke-RestMethod -Body ", "'", " $u", id="ps-single-quoted-json"),
 ])
 def test_a_large_quoted_json_body_is_allowed_well_inside_the_guard_cap(tool, before, quote, after):
-    body = json_body().replace('"', '\\"') if quote == '"' else json_body()
-    command = before + quote + body + quote + after
+    def make(size):
+        body = json_body(size)
+        if quote == '"':
+            body = body.replace('"', '\\"')
+        return before + quote + body + quote + after
 
-    reason, elapsed = timed(tool, command)
-
+    reason = _check_cost(tool, make)
     assert reason is None
-    assert elapsed < 3, f"{elapsed:.1f}s for {len(command)} characters"
 
 
+@pytest.mark.wallclock
 @pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
 def test_a_large_quoted_word_of_calls_is_allowed_well_inside_the_guard_cap(tool):
-    command = "echo '" + "f(x)" * 30_000 + "'"
+    def make(size):
+        return "echo '" + "f(x)" * (7500 * size) + "'"
 
-    reason, elapsed = timed(tool, command)
-
+    reason = _check_cost(tool, make)
     assert reason is None
-    assert elapsed < 3, f"{elapsed:.1f}s for {len(command)} characters"
 
 
 # Every opener asks whether the same following words are runners, and `_is_runner`
@@ -639,13 +644,13 @@ def test_a_word_is_worked_out_as_a_runner_once_for_all_openers(tool, monkeypatch
 
 # Words just inside `_OPENED_HEAD`, each full of openers, and every opener asking
 # about the same 32 following words (fix round 5 called this the worst case).
+@pytest.mark.wallclock
 @pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
 def test_words_full_of_openers_are_judged_well_inside_the_guard_cap(tool):
-    command = ("(a" * 128 + " ") * 160
+    def make(size):
+        return ("(a" * 128 + " ") * (40 * size)
 
-    _reason, elapsed = timed(tool, command)
-
-    assert elapsed < 3, f"{elapsed:.1f}s for {len(command)} characters"
+    _check_cost(tool, make)
 
 
 @pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
@@ -666,6 +671,7 @@ def test_a_word_too_long_to_read_after_an_opener_counts_as_a_run(tool):
 # 120 s for a PowerShell variable word. Now the openers of one reading read 500,000
 # characters of words between them; past that the opener's segment counts as a run,
 # so the wildcard word is refused.
+@pytest.mark.wallclock
 @pytest.mark.parametrize("tool,word", [
     pytest.param("Bash", "a" * 150_000, id="bash-plain-word"),
     pytest.param("PowerShell", "a" * 150_000, id="ps-plain-word"),
@@ -674,27 +680,30 @@ def test_a_word_too_long_to_read_after_an_opener_counts_as_a_run(tool):
     pytest.param("Bash", "A=" + "a" * 150_000, id="bash-assignment-word"),
 ])
 def test_glued_openers_before_one_long_word_are_judged_well_inside_the_guard_cap(tool, word):
-    command = "echo " + ("(" * 256 + " ") * 31 + word + " v*.[p]y $X"
+    def make(size):
+        return "echo " + ("(" * (64 * size) + " ") * 31 + word[:len(word) * size // 4] + " v*.[p]y $X"
 
-    reason, elapsed = timed(tool, command)
-
+    reason = _check_cost(tool, make)
     assert reason is not None
-    assert elapsed < 3, f"{elapsed:.1f}s for {len(command)} characters"
 
 
 # The same openers with a head each (`(A=(A=`), so no two of them read the same
 # words, and the same shape repeated in ten segments of one line (14.6 s before).
+@pytest.mark.wallclock
 @pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
-@pytest.mark.parametrize("command", [
-    pytest.param("echo " + ("(A=" * 85 + " ") * 31 + "a" * 150_000 + " v*.[p]y $X", id="a-head-each"),
-    pytest.param(" ; ".join(["echo " + ("(" * 256 + " ") * 31 + "a" * 7_000 + " v*.[p]y $X"] * 10),
-                 id="ten-segments"),
+@pytest.mark.parametrize("opener,count,length,segments", [
+    pytest.param("(A=", 85, 150_000, 1, id="a-head-each"),
+    pytest.param("(", 256, 7000, 10, id="ten-segments"),
 ])
-def test_glued_openers_in_other_shapes_are_judged_well_inside_the_guard_cap(tool, command):
-    reason, elapsed = timed(tool, command)
+def test_glued_openers_in_other_shapes_are_judged_well_inside_the_guard_cap(
+        tool, opener, count, length, segments):
+    def make(size):
+        heads = (opener * (count * size // 4) + " ") * 31
+        segment = "echo " + heads + "a" * (length * size // 4) + " v*.[p]y $X"
+        return " ; ".join([segment] * segments)
 
+    reason = _check_cost(tool, make)
     assert reason is not None
-    assert elapsed < 3, f"{elapsed:.1f}s for {len(command)} characters"
 
 
 @pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
@@ -728,14 +737,14 @@ def test_what_openers_may_read_is_counted_over_every_segment_of_a_reading(tool):
 
 # Review 5, finding 2: a variable followed by a long run of `::name` and no call was
 # read once from every `::`: 4.7 s for 15,000 characters and 18.4 s for 30,000.
+@pytest.mark.wallclock
 @pytest.mark.parametrize("length", [15_000, 30_000])
 @pytest.mark.parametrize("front", ["", "( "], ids=["command-word", "after-an-opener"])
 def test_a_long_static_call_chain_is_judged_well_inside_the_guard_cap(front, length):
-    command = front + "$a" + "::b" * (length // 3) + " v*.[p]y $X"
+    def make(size):
+        return front + "$a" + "::b" * (length * size // 12) + " v*.[p]y $X"
 
-    _reason, elapsed = timed("PowerShell", command)
-
-    assert elapsed < 3, f"{elapsed:.1f}s for {len(command)} characters"
+    _check_cost("PowerShell", make)
 
 
 @pytest.mark.parametrize("word,expected", [
