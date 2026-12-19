@@ -735,7 +735,7 @@ by tier (R-01, R-35, R-A1, R-36) calls <code>crew_tiers.resolve</code>.</p>
 <td><code>"gpt-6.2-sol"</code></td>
 <td>not validated - read by <code>plugin/crew/skills/crew-providers/SKILL.md</code> (expects string or null)</td>
 <td>0.14.6</td>
-<td>Codex model for implementation; defaults to <code>gpt-6.2-sol</code> (CLDDEV-117), null passes no flag.</td>
+<td>Codex model for implementation; defaults to <code>gpt-6.2-sol</code> (CLDDEV-117). With <code>null</code> and no role model, crew skips the launch (<code>model-missing</code>).</td>
 </tr>
 <tr>
 <td><code>dev.codex.reasoningEffort</code></td>

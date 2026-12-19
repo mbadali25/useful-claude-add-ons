@@ -218,7 +218,7 @@ Copy to `~/.claude/crew/config.json`. 59 keys in the blank, 5 left out.
 | `qa.roles` | `{}` | both | object of role pins; each pin's provider is checked (checked in `hooks/scripts/crew_config.py`) | 0.16.6 | Per-role reviewer pins, `qa.roles.<role>.provider` / `.model`; a pin beats the provider block for that role. |
 | `dev.provider` | `"claude"` | both | `claude` \| `codex` \| `copilot` \| `kimi` | 0.14.6 | Who implements. |
 | `dev.fallback` | `"claude-sonnet-5"` | both | not validated - read by `skills/crew-providers/SKILL.md` (expects model id) | 0.16.6 | Model a gone dev pin falls back to, on its family's provider. |
-| `dev.codex.model` | `"gpt-6.2-sol"` | both | not validated - read by `skills/crew-providers/SKILL.md` (expects string or null) | 0.14.6 | Codex model for implementation; defaults to `gpt-6.2-sol` (CLDDEV-117), null passes no flag. |
+| `dev.codex.model` | `"gpt-6.2-sol"` | both | not validated - read by `skills/crew-providers/SKILL.md` (expects string or null) | 0.14.6 | Codex model for implementation; defaults to `gpt-6.2-sol` (CLDDEV-117). With `null` and no role model, crew skips the launch (`model-missing`). |
 | `dev.codex.reasoningEffort` | `null` | both | `none` \| `minimal` \| `low` \| `medium` \| `high` \| `xhigh` \| `max` (listed in `commands/review.md`; not validated) | 0.14.6 | Codex reasoning effort for implementation. |
 | `dev.copilot.model` | `null` | both | not validated - read by `skills/crew-providers/SKILL.md` (expects string or null) | 0.14.6 | Copilot model for implementation. |
 | `dev.kimi.model` | `null` | both | not validated - read by `skills/crew-providers/SKILL.md` (expects string or null) | 1.0.39 | Kimi Code model id for implementation, as `qa.kimi.model`. |

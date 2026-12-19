@@ -26,7 +26,7 @@ One line per key below. Everything else is in `docs/configuration/` beside this 
 | `qa.roles` | both | `{}` | `providers` | Per-role reviewer pins, `qa.roles.<role>.provider` / `.model`; a pin beats the provider block for that role. |
 | `dev.provider` | both | `"claude"` | `providers` | Who implements. |
 | `dev.fallback` | both | `"claude-sonnet-5"` | `providers` | Model a gone dev pin falls back to, on its family's provider. |
-| `dev.codex.model` | both | `"gpt-6.2-sol"` | `providers` | Codex model for implementation; defaults to `gpt-6.2-sol` (CLDDEV-117), null passes no flag. |
+| `dev.codex.model` | both | `"gpt-6.2-sol"` | `providers` | Codex model for implementation; defaults to `gpt-6.2-sol` (CLDDEV-117). With `null` and no role model, crew skips the launch (`model-missing`). |
 | `dev.codex.reasoningEffort` | both | `null` | `providers` | Codex reasoning effort for implementation. |
 | `dev.copilot.model` | both | `null` | `providers` | Copilot model for implementation. |
 | `dev.kimi.model` | both | `null` | `providers` | Kimi Code model id for implementation, as `qa.kimi.model`. |
