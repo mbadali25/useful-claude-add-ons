@@ -419,6 +419,12 @@ def test_role_row_names_both_layers_it_merges(tmp_path, repo_pin, global_pin,
         {"provider": "codex", "model": "gpt-5.6-luna"}, source)
 
 
+def test_review_and_gate_recommendations():
+    assert menu.RECOMMENDATIONS["qa.roles.review"][0] == {
+        "provider": "codex", "model": "gpt-6.2-sol"}
+    assert menu.RECOMMENDATIONS["qa.roles.gate"][0]["model"] == "gpt-5.6-luna"
+
+
 def test_recommendation_is_listed_first(tmp_path):
     root, gpath = _repo(tmp_path)
 

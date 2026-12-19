@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **obsidian-vault 0.5.5**: A gardener run that stops on its own time limit exits 0. The gardener no longer reports a failure when it simply ran out of its 10-minute budget after distilling sessions; it says it stopped on the limit and what is left.
-- **crew 1.3.259**: An undecodable repo config reads as could-not-tell in autopilot, never as defaults. `crew` 1.3.259 stops autopilot from treating a repo `.crew/config.json` it cannot decode (for example one nested too deeply for the interpreter) as if it were absent, so approval and questions settings no longer fall back to risky defaults on Python 3.11.
+- **crew 1.3.267**: The recommended review model and the shipped Codex dev model are now gpt-6.2-sol. `crew` 1.3.267 recommends Codex `gpt-6.2-sol` for the review role and ships it as the default `dev.codex.model`, so a fresh config reviews and develops with that model.
+- **crew 1.3.266**: The scope guard no longer refuses a plain search command that only mentions the trust store. `crew` 1.3.266 stops the scope guard refusing one plain `grep`, `rg`, `cat`, `git log` or `gh pr` command just because its text mentions the trust store's words; every other command is judged as before.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
