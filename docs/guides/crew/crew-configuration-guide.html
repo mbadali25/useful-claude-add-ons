@@ -164,7 +164,8 @@ python3 &quot;${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_config.py&quot; --inert
 <h2 id="3-how-an-ai-model-should-configure-crew">3. How an AI Model Should Configure Crew</h2>
 <p>Follow these steps in order. Do not ask the owner anything this guide or <code>keys.json</code> answers.</p>
 <ol>
-<li>Read this guide and <code>keys.json</code>, both in <code>${CLAUDE_PLUGIN_ROOT}/docs/configuration/</code>.</li>
+<li>Read this guide and <code>keys.json</code>, both in <code>${CLAUDE_PLUGIN_ROOT}/docs/configuration/</code>.
+   <code>crew_config.py --guide</code> prints the absolute path of this guide.</li>
 <li>See what is set now, and which layer set it:</li>
 </ol>
 <pre><code>python3 &quot;${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_config.py&quot; --explain --all
