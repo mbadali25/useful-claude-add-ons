@@ -19,6 +19,7 @@ GATE = os.path.join(_S, "verify-gate.sh")
 GUARD = os.path.join(_S, "scope_guard.py")
 CHECKER = os.path.join(os.path.dirname(os.path.dirname(CREW)), "scripts", "check-tooling-pr.py")
 
+_AUTO = "tests/test_verify_trust_auto.py::"
 _T = "tests/test_verify_trust.py::"
 _G = "tests/test_verify_gate_trust.py::"
 _S_ = "tests/test_scope_guard_trust.py::"
@@ -104,10 +105,10 @@ TRUST_MUTATIONS = (
      "        return Verdict(EXIT_TRUSTED, f\"VERIFY GATE: UNKNOWN",
      _T + "test_evaluate_a_corrupt_store_is_unknown"),
     ("trust store: the testTrustAll store flag is honoured again (L-0888)", TRUST,
-     "    store = load_store(path)\n    current, _targets = digest(root, verify_file)\n",
+     "    store = load_store(path)\n    current, records = _digest_records(root, verify_file)\n",
      "    store = load_store(path)\n    if store.get(\"testTrustAll\") is True:\n"
      "        return Verdict(EXIT_TRUSTED, \"verify trust: trusted (test store)\")\n"
-     "    current, _targets = digest(root, verify_file)\n",
+     "    current, records = _digest_records(root, verify_file)\n",
      _T + "test_evaluate_a_test_trust_all_flag_in_the_store_trusts_nothing"),
     ("trust store: a relative store override is accepted (L-0888)", TRUST,
      "    if not os.path.isabs(path):\n", "    if False:\n",
@@ -998,4 +999,27 @@ TRUST_MUTATIONS = (
      '                                   "blame"})\n',
      '                                   "blame", "commit"})\n',
      _TX_ + "test_a_real_trust_store_change_is_still_refused"),
+    ("auto trust: a short ref can be shadowed", TRUST,
+     'ref = f"refs/remotes/origin/{branch}"', 'ref = f"origin/{branch}"',
+     _AUTO + "test_shadow"),
+    ("auto trust: CRLF is normalised", TRUST,
+     '    blob = hashlib.new(fmt.strip(),',
+     '    data = data.replace(b"\\r\\n", b"\\n")\n    blob = hashlib.new(fmt.strip(),',
+     _AUTO + "test_raw"),
+    ("auto trust: a failed ref lookup matches", TRUST,
+     'return EXIT_UNTRUSTED, f"could not tell: no remote-tracking',
+     'return EXIT_TRUSTED, f"could not tell: no remote-tracking',
+     _AUTO + "test_missing_ref"),
+    ("auto trust: machine config location unchecked", TRUST,
+     '    _check_store_location(path, "machine config", root)\n', '',
+     _AUTO + "test_inside"),
+    ("auto trust: push owner ignored", TRUST,
+     'for url in raw + pushes.get(name, []):', 'for url in raw:',
+     _AUTO + "test_push"),
+    ("auto trust: merge base omitted", TRUST,
+     'dict.fromkeys((tip.strip(), base.strip()))', '(tip.strip(),)',
+     _AUTO + "test_stale"),
+    ("auto trust: machine config edit allowed", GUARD,
+     'and _machine_edit_changes(tool, tool_input, candidate)', 'and False',
+     _S_ + "test_machine_edit"),
 )

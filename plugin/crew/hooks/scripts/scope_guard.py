@@ -1712,6 +1712,45 @@ def _strip_heredocs(command, tool, consumer):
     return "".join(out)
 
 
+_AUTO_REFUSAL = ("it changes verifyTrust.autoOwners, the verify gate's trust root; "
+                 "only the owner hand-edits it")
+
+
+def _machine_edit_changes(tool, payload, path):
+    """Replay literal edits. Unknown before/after or ambiguous matches refuse."""
+    try:
+        raw = verify_trust.read_regular(path)
+    except FileNotFoundError:
+        raw = b"{}"
+    except (verify_trust.TrustError, OSError):
+        return True
+    try:
+        text = raw.decode("utf-8", "strict")
+        before = verify_trust.parse_machine_config(text)
+        if tool == "Write":
+            text = payload.get("content")
+        else:
+            edits = [payload] if tool == "Edit" else payload.get("edits")
+            if not isinstance(edits, list) or not edits:
+                return True
+            for edit in edits:
+                if not isinstance(edit, dict) or (tool == "MultiEdit" and edit.get("file_path")):
+                    return True
+                old, new = edit.get("old_string"), edit.get("new_string")
+                if not isinstance(old, str) or not old or not isinstance(new, str):
+                    return True
+                if old not in text or (text.count(old) != 1 and edit.get("replace_all") is not True):
+                    return True
+                text = text.replace(old, new)
+        if not isinstance(text, str):
+            return True
+        after = verify_trust.parse_machine_config(text)
+        return (json.dumps(before.get("verifyTrust"), sort_keys=True)
+                != json.dumps(after.get("verifyTrust"), sort_keys=True))
+    except (ValueError, RecursionError):
+        return True
+
+
 def _trust_reading_refusal(command, written=None, tool=None):
     """Why one reading of a shell command is refused for the verify trust
     store, or None. Judged on the reading as written AND with every quote and
@@ -1727,6 +1766,9 @@ def _trust_reading_refusal(command, written=None, tool=None):
         return None
     plain = isinstance(written, str) and _plain_file_command(written, tool)
     for text in (command, _QUOTE_RE.sub("", command)):
+        if (re.search(r"verifyTrust|(?<![.\w])crew[\\/]+config\.json", text, re.IGNORECASE)
+                and _WRITES_RE.search(text)):
+            return _AUTO_REFUSAL
         if _TRUST_RE.search(text):
             return ("it changes the verify trust store (`verify_trust.py approve`, `allow-owner`, "
                     "`disallow-owner` or `revoke`); only a person at a terminal trusts a repo")
@@ -1781,6 +1823,12 @@ def trust_refusal(data):
     for target in targets(data):
         absolute = os.path.abspath(target)
         real = role_write_guard._resolve_real_target(absolute)  # pylint: disable=protected-access
+        if tool in ("Write", "Edit", "MultiEdit"):
+            machine = os.path.realpath(verify_trust.machine_config_path())
+            candidate = os.path.join(data.get("cwd") or os.getcwd(), target)
+            if (os.path.normcase(os.path.realpath(candidate)) == os.path.normcase(machine)
+                    and _machine_edit_changes(tool, tool_input, candidate)):
+                return _AUTO_REFUSAL
         for path in (absolute, real):
             if os.path.basename(path).lower() in (TRUST_STORE_NAME, TRUST_STORE_NAME + ".lock") \
                     or (store and os.path.normcase(path) in (store, store + ".lock")):

@@ -567,6 +567,11 @@ machine trusts. Otherwise it prints one line, runs nothing, writes no pass recor
   standard Git for Windows install does), or approve the repo by hash: `approve` runs in your own terminal with your
   own PATH, and a hash-approved repo is recognised without git.
 
+- **Your own checkout still says UNTRUSTED.** Check every fetch and push URL, the checkout's
+  location against `under`, and the local remote-tracking branch. Fetch from your trusted origin
+  yourself if the ref is missing. Line-ending changes count as edits. A conflicting fetch or
+  clone record also blocks automatic trust. Investigate the source before using a hash approval.
+
 - **A directory with a hand-made `.git` says UNTRUSTED though its verify map is byte-identical to an approved
   repo's**: working as designed (crew 1.3.89, round 11). A repo's identity is taken only from a plain `.git`
   directory, a linked worktree that the main repository's own `worktrees/<name>/gitdir` record confirms, or a

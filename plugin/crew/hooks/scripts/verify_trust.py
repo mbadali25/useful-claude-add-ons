@@ -15,7 +15,7 @@ verify map enough to run the commands it names?
 would run both on its first Stop. `verify-gate.sh` therefore calls `check`
 before it runs either, and runs nothing unless the answer is exit 0.
 
-A repo is trusted two ways, and only these two:
+A repo is trusted three ways:
 
 1. By HASH. `approve` records the sha256 of exactly what the gate would run
    (the verify.json bytes when that file exists, otherwise the bytes of the
@@ -23,7 +23,11 @@ A repo is trusted two ways, and only these two:
    change is CHANGED until approved again. The identity is the real path of
    the parent of `git rev-parse --git-common-dir`, so linked worktrees of one
    repo share an entry; each worktree's own bytes still need their own hash.
-2. By REMOTE OWNER. `allow-owner github.com/someone` trusts a repo whose every
+2. By MACHINE ALLOWLIST and exact blob at the local origin tip or merge base.
+   No pin is written. Fetch and clone records can contradict a rewritten URL,
+   but the same OS user can forge the entire .git including those records.
+   Restrict entries with under. This check never fetches.
+3. By REMOTE OWNER. `allow-owner github.com/someone` trusts a repo whose every
    remote URL in its LOCAL git config parses strictly to that host/owner. The
    first allowlisted run writes a pin (the sorted remote URL set); a later run
    whose set differs is REMOTE CHANGED until `approve` re-pins it. This is the
@@ -491,6 +495,7 @@ def update_store(path, mutate):
 def _git(root, *args):
     env = {k: v for k, v in os.environ.items()
            if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")}
+    env.update(GIT_NO_LAZY_FETCH="1", GIT_NO_REPLACE_OBJECTS="1")
     try:
         git = crew_common.require_tool("git")
     except crew_common.ToolNotFound as exc:
@@ -500,7 +505,8 @@ def _git(root, *args):
                           "fixed list: /mingw64/bin, /ucrt64/bin and /clangarm64/bin on Windows, "
                           "/usr/local/bin, /usr/bin, /bin and /opt/homebrew/bin elsewhere)") from exc
     try:
-        proc = subprocess.run([git, *args], cwd=root,
+        proc = subprocess.run([git, "-c", "core.fsmonitor=false", "-c",
+                               f"core.hooksPath={os.devnull}", *args], cwd=root,
                               capture_output=True, env=env, stdin=subprocess.DEVNULL,
                               timeout=GIT_TIMEOUT, check=False)
     except (OSError, subprocess.SubprocessError):
@@ -771,9 +777,8 @@ def _identity_confirmed(root, top, common):
     return False
 
 
-def owner_trust(root, identity, toplevel, store, euid=None):
-    """`(ok, reason, remotes)`: whether the allowlist trusts this repo now."""
-    owners = store["owners"]
+def owner_trust(root, identity, toplevel, owners, euid=None):
+    """`(ok, reason, (remotes, origin URLs))`: whether the allowlist trusts this repo now."""
     if not owners:
         return False, "no remote owner is allowlisted", None
     if toplevel is None:
@@ -812,7 +817,7 @@ def owner_trust(root, identity, toplevel, store, euid=None):
         if under and not _under(toplevel, under):
             return False, f"{owner} is allowlisted only under {', '.join(under)}", None
     if os.name == "posix":
-        uid = os.geteuid() if euid is None else euid
+        uid = os.geteuid() if euid is None else euid  # pylint: disable=no-member
         for path in (toplevel, identity):
             try:
                 if os.stat(path).st_uid != uid:
@@ -821,7 +826,133 @@ def owner_trust(root, identity, toplevel, store, euid=None):
                 return False, f"cannot stat {path}", None
     remotes = sorted([u for vals in urls.values() for u in vals]
                      + ["push:" + u for vals in pushes.values() for u in vals])
-    return True, "", remotes
+    return True, "", (remotes, urls.get("origin", []))
+
+
+
+def machine_config_path():
+    """Only the machine layer can supply the automatic trust list."""
+    base = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+    return os.path.join(base, "crew", "config.json")
+
+
+def _unique_keys(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("duplicate config key")
+    return result
+
+
+def _invalid_constant(value):
+    raise ValueError(value)
+
+
+def parse_machine_config(text):
+    """Shared with the guard so an ambiguous edit cannot grant trust."""
+    data = json.loads(text, object_pairs_hook=_unique_keys, parse_constant=_invalid_constant)
+    if not isinstance(data, dict) or not isinstance(data.get("verifyTrust", {}), dict):
+        raise ValueError("invalid machine config")
+    return data
+
+
+def _auto_owners(root):
+    path = machine_config_path()
+    _check_store_location(path, "machine config", root)
+    try:
+        raw = read_regular(path)
+    except FileNotFoundError:
+        return {}
+    try:
+        data = parse_machine_config(raw.decode("utf-8", "strict"))
+    except (ValueError, RecursionError) as exc:
+        raise TrustError("invalid machine config JSON") from exc
+    entries = data.get("verifyTrust", {}).get("autoOwners", [])
+    if not isinstance(entries, list):
+        raise TrustError("machine config verifyTrust.autoOwners must be a list")
+    owners = {}
+    for entry in entries:
+        if not isinstance(entry, dict) or entry.keys() - {"owner", "branch", "under"}:
+            raise TrustError("bad machine config autoOwners entry")
+        owner = entry.get("owner")
+        branch = entry.get("branch", "main")
+        under = entry.get("under", [])
+        if not _text_ok(owner) or not _OWNER_ARG.fullmatch(owner) or ".." in owner or owner in owners:
+            raise TrustError("bad or duplicate machine config autoOwners owner")
+        if (not _text_ok(branch) or not _SEG.fullmatch(branch) or ".." in branch
+                or branch.startswith(".") or branch.endswith((".", ".lock"))):
+            raise TrustError("bad machine config autoOwners branch")
+        if not isinstance(under, list) or not all(
+                _text_ok(d) and "\0" not in d and os.path.isabs(d) for d in under):
+            raise TrustError("bad machine config autoOwners under")
+        owners[owner] = entry
+    return owners
+
+
+def _evidence_error(root, ref, owners):
+    for name in ("FETCH_HEAD", "logs/" + ref):
+        location = _git(root, "rev-parse", "--git-path", name)
+        if not location:
+            return "could not tell where git keeps " + name
+        try:
+            content = read_regular(os.path.join(root, location.rstrip("\r\n")))
+        except FileNotFoundError:
+            continue
+        except TrustError:
+            return "could not read " + name
+        for line in content.decode("utf-8", "backslashreplace").split("\n"):
+            if not line:
+                continue
+            if name == "FETCH_HEAD":
+                url = line.split("\t", 2)[-1].rsplit(" of ", 1)[-1]
+            else:
+                _, marker, url = line.partition("\tclone: from ")
+                if not marker:
+                    continue
+            if parse_remote(url.rstrip("\r")) not in owners:
+                return name + " disagrees with the allowlist (fetch or clone)"
+    return None
+
+
+def _main_match(root, target, owners, origins, hashes):
+    """Return (exit code, reason). Never ask git to filter or open working bytes."""
+    if not origins:
+        return EXIT_UNTRUSTED, "no origin remote"
+    owner = parse_remote(origins[0])
+    branch = owners[owner].get("branch", "main")
+    if any(owners[parse_remote(url)].get("branch", "main") != branch for url in origins):
+        return EXIT_UNTRUSTED, "origin owners disagree on branch"
+    label, path, data = target
+    if _reparse_in_path(path) or not _single_link(path):
+        return EXIT_UNTRUSTED, "gate path contains a link or reparse point"
+    relative = ".crew/verify.json" if label == "verify.json" else label.removeprefix("smoke:")
+    fmt = _git(root, "rev-parse", "--show-object-format")
+    if fmt not in ("sha1\n", "sha256\n"):
+        return EXIT_UNTRUSTED, "could not tell: object format not understood"
+    blob = hashlib.new(fmt.strip(), b"blob %d\0" % len(data) + data).hexdigest()
+    ref = f"refs/remotes/origin/{branch}"
+    tip = _git(root, "rev-parse", "--verify", "--quiet", "--end-of-options", ref + "^{commit}")
+    if not tip:
+        return EXIT_UNTRUSTED, f"could not tell: no remote-tracking origin/{branch}; fetch it"
+    base = _git(root, "merge-base", "HEAD", tip.strip())
+    if not base:
+        return EXIT_UNTRUSTED, "could not tell the merge base"
+    error = _evidence_error(root, ref, owners)
+    if error:
+        return EXIT_UNTRUSTED, error
+    matched = regular = False
+    for commit in dict.fromkeys((tip.strip(), base.strip())):
+        row = _git(root, "ls-tree", "-z", commit, "--", relative)
+        if row is None:
+            return EXIT_UNTRUSTED, "could not tell the tree entry"
+        regular |= row.startswith("100644 blob ")
+        if row == f"100644 blob {blob}\t{relative}\0":
+            matched = True
+    if not matched:
+        if not regular:
+            return EXIT_UNTRUSTED, "no 100644 blob at the gate path"
+        code = EXIT_CHANGED if hashes else EXIT_UNTRUSTED
+        return code, f"target differs from origin/{branch} and its merge base"
+    return EXIT_TRUSTED, f"matches origin/{branch} ({blob[:12]}) of allowlisted {owner}"
 
 
 # -------------------------------------------------------------------- digest
@@ -844,6 +975,12 @@ def digest(root, verify_file=None):
     [])` when the gate would run nothing. Raises TrustError when a file the
     gate would run cannot be read. `verify_file` stands in for the repo's own
     verify.json (a map the operator named, as `--price` can)."""
+    current, records = _digest_records(root, verify_file)
+    return current, [(label, path) for label, path, _ in records]
+
+
+def _digest_records(root, verify_file):
+    records = []
     targets = [("verify.json", verify_file)] if verify_file else gate_target(root)
     if not targets:
         return None, []
@@ -853,9 +990,10 @@ def digest(root, verify_file=None):
             data = read_regular(path)
         except OSError as exc:
             raise TrustError(f"cannot read {path}: {exc.__class__.__name__}") from exc
+        records.append((label, path, data))
         name = label.encode("utf-8")
         sha.update(len(name).to_bytes(8, "big") + name + len(data).to_bytes(8, "big") + data)
-    return sha.hexdigest(), targets
+    return sha.hexdigest(), records
 
 
 # ------------------------------------------------------------------- verdict
@@ -880,7 +1018,7 @@ def evaluate(root, path=None, write_pin=True, euid=None, verify_file=None):
 
 def _evaluate(root, path, write_pin, euid, verify_file=None):
     store = load_store(path)
-    current, _targets = digest(root, verify_file)
+    current, records = _digest_records(root, verify_file)
     if current is None:
         return Verdict(EXIT_TRUSTED, "verify trust: nothing to run here")
     git_missing = None
@@ -902,14 +1040,29 @@ def _evaluate(root, path, write_pin, euid, verify_file=None):
     if current in hashes:
         return Verdict(EXIT_TRUSTED, f"verify trust: trusted (approved bytes {current[:12]})",
                        digest=current, identity=identity)
-    if git_missing is not None and store["owners"]:
+    auto = {} if verify_file else _auto_owners(root)
+    if git_missing is not None and (store["owners"] or auto):
         # The allowlist cannot be consulted without git. With no owner allowlisted
         # there is nothing to consult, and the verdict below needs no git.
         raise git_missing
-    ok, why, remotes = owner_trust(root, identity, toplevel, store, euid)
+    if auto:
+        ok, reason, details = owner_trust(root, identity, toplevel, auto, euid)
+        code = EXIT_UNTRUSTED
+        if ok:
+            code, reason = _main_match(root, records[0], auto, details[1], hashes)
+        if code == EXIT_TRUSTED:
+            return Verdict(EXIT_TRUSTED, "verify trust: trusted - " + reason,
+                           digest=current, identity=identity)
+        if not store["owners"]:
+            status = "CHANGED" if code == EXIT_CHANGED else "UNTRUSTED"
+            return Verdict(code,
+                           f"VERIFY GATE: {status}, not run - nothing was verified. "
+                           + ascii(reason)[1:-1], identity=identity, owner_reason=reason)
+    ok, why, details = owner_trust(root, identity, toplevel, store["owners"], euid)
     if ok and verify_file:
         ok, why = False, "a named verify map is trusted by its approved bytes only"
     if ok:
+        remotes = details[0]
         pin = entry.get("pin")
         if pin is not None and pin != remotes:
             return Verdict(EXIT_REMOTE_CHANGED,
