@@ -266,6 +266,15 @@ def test_a_wrong_typed_nested_block_is_kept_and_reported_not_destroyed():
         assert got.get("schema") != crew_state.SCHEMA_CURRENT, bad
 
 
+def test_dev_codex_model_upgrade_preserves_explicit_null():
+    upgraded = _cfg({"dev": {"codex": {"model": None}}})
+    assert upgraded["dev"]["codex"]["model"] is None
+    merged = crew_state.merge_defaults(crew_state.DEV_DEFAULTS, upgraded["dev"])
+    assert merged["codex"]["model"] is None
+    absent = crew_state.merge_defaults(crew_state.DEV_DEFAULTS, {})
+    assert absent["codex"]["model"] == "gpt-6.2-sol"
+
+
 def test_a_legitimate_nested_override_still_wins():
     """`qa` is globally-settable, so a sibling the repo never named
     (`reasoningEffort`, alongside the `codex.model` it DID name) is left
