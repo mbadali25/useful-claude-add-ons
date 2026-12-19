@@ -192,6 +192,38 @@ def test_notify_env_name_keys_render_as_machine_only():
     assert crew_keys.layer_of("notify.chatId") == "both"
 
 
+def test_relay_transport_contract():
+    key = "relay.transport"
+    assert crew_config.default_config()["relay"]["transport"] == "auto"
+    assert crew_config.default_global_config()["relay"]["transport"] == "auto"
+    assert crew_keys.layer_of(key) == "both"
+    assert crew_keys.values_of(key) == crew_config.enum_values(key) == ("auto", "ai-connect", "internal")
+    assert not crew_config.crew_humanonly.is_path(key)
+
+
+@pytest.mark.parametrize("machine, repo, expected", [
+    ("internal", {}, "internal"),
+    ("internal", {"transport": "ai-connect"}, "ai-connect"),
+    ("internal", {"transport": "auto"}, "auto"),
+    ("internal", {"transport": "other"}, "auto"),
+    (["bad"], {}, "auto"),
+])
+def test_relay_transport_resolution(tmp_path, monkeypatch, machine, repo, expected):
+    path = _machine(tmp_path, {"relay": {"transport": machine}})
+    monkeypatch.setattr(crew_config, "GLOBAL_CONFIG_PATH", path)
+    root = _repo(tmp_path, {"relay": repo})
+    assert crew_config.resolve_config(root)["relay"]["transport"] == expected
+    rows = crew_config.explain_config(root)
+    assert next(r["value"] for r in rows if r["path"] == "relay.transport") == expected
+
+
+@pytest.mark.parametrize("value, warns", [("invalid", True), ("internal", False)])
+def test_relay_transport_check(tmp_path, capsys, value, warns):
+    root = _repo(tmp_path, {"relay": {"transport": value}})
+    assert crew_config.main(["--check", "--root", root, "--global-path", _machine(tmp_path, {})]) == 0
+    assert ("relay.transport" in capsys.readouterr().out) == warns
+
+
 def test_layer_follows_is_global_path():
     for key in crew_keys.KEY_META:
         layer = crew_keys.layer_of(key)
@@ -435,7 +467,7 @@ def test_key_set_is_the_l0725_set_plus_machine_timing():
     assert repo == l0725_keyset.L0725_REPO_KEYS
     assert machine == l0725_keyset.L0725_MACHINE_KEYS | timing
     assert (len(l0725_keyset.L0725_KEYS), len(repo | machine), len(repo), len(machine)) == (
-        104, 106, 100, 67)
+        105, 107, 101, 68)
 
 
 def test_no_dropped_key_is_a_leaf():

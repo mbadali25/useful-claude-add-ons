@@ -129,6 +129,7 @@ MACHINE_FIXTURES = {
     "reaper.enabled": True,
     "reaper.dryRun": False,
     "reaper.spinCpuPct": 57,
+    "relay.transport": "internal",
     "reaper.spinMinAgeMin": 22,
     "reaper.blockedMinAgeHours": 9,
     "reaper.protectedRegex": "zz-protected",
@@ -207,6 +208,7 @@ REPO_FIXTURES = {
     "reaper.enabled": True,
     "reaper.dryRun": False,
     "reaper.spinCpuPct": 57,
+    "relay.transport": "ai-connect",
     "reaper.spinMinAgeMin": 22,
     "reaper.blockedMinAgeHours": 9,
     "reaper.protectedRegex": "zz-protected",
@@ -481,6 +483,12 @@ def test_layer_key_counts():
 
 def test_machine_blank_is_the_global_template_in_content():  # D3
     assert committed_blank("machine") == crew_config.global_template_config()
+
+
+def test_relay_transport_inherits_the_machine_choice():
+    assert crew_config.global_template_config()["relay"]["transport"] == "auto"
+    assert "transport" not in crew_config.template_config().get("relay", {})
+    assert "transport" not in committed_blank("repo").get("relay", {})
 
 
 def test_repo_blank_holds_the_schema_stamp():  # D5: a file without it reads unmigrated

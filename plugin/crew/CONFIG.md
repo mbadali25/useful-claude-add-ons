@@ -2,7 +2,7 @@
 
 Generated from the code by `python3 docs/guides/crew/src/config_reference.py --write`. Do not edit by hand: `python3 scripts/check-marketplace.py` fails when this file is stale.
 
-106 keys: 67 settable in the machine-global file, 39 repo-only.
+107 keys: 68 settable in the machine-global file, 39 repo-only.
 
 One line per key below. Everything else is in `docs/configuration/` beside this file:
 
@@ -69,6 +69,7 @@ One line per key below. Everything else is in `docs/configuration/` beside this 
 | `reaper.onSessionStart` | both | `false` | `core` | When true and `reaper.enabled` is true, the SessionStart context hook starts one detached reaper pass (at most one per `intervalMin`) and does not wait for it. false by default. |
 | `emergency.standDown` | repo | `true` | `core` | Whether a declared incident may stand gates down; `false` forbids it. |
 | `emergency.maxTtlMinutes` | repo | `480` | `core` | Longest incident lifetime; never below `ttlMinutes`. |
+| `relay.transport` | both | `"auto"` | `core` | Outbound session relay. `auto` tries AI Connect first and falls back once to internal messaging only on a definite failure to send. Invalid values read as `auto`. |
 | `notify.provider` | both | `null` | `notify` | Where notifications go: `telegram`, `teams` or `none` (off). A repo null inherits the machine provider; a repo `none` opts this repo out. |
 | `notify.tokenEnv` | machine-only | `null` | `notify` | Name of the environment variable holding the Telegram bot token; null may be filled from the notify skill's `bot_token_env`. Honoured from the machine file only. |
 | `notify.chatId` | both | `null` | `notify` | Telegram chat id; null may be filled from the notify skill's `chat_id`, and the skill's example value counts as unset. |

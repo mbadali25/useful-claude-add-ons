@@ -248,6 +248,15 @@ def validate_providers(cfg):
     return cfg
 
 
+RELAY_TRANSPORTS = ("auto", "ai-connect", "internal")
+
+
+def _relay_transport(cfg):
+    """Return the effective transport even for a malformed relay block."""
+    value = _dig(cfg, ("relay", "transport"))
+    return value if value in RELAY_TRANSPORTS else "auto"
+
+
 def default_config():
     """A fresh, current `.crew/config.json`, as a plain dict.
 
@@ -321,6 +330,7 @@ def default_config():
             "standDown": True,
             "maxTtlMinutes": 480,
         },
+        "relay": {"transport": "auto"},
         # `provider` is null, not "none": a repo that leaves it null inherits the
         # machine-global provider (`null_shadows`), and an explicit repo "none" is
         # a deliberate opt-out that wins. crew_notify.py reads this block (T-0051).
@@ -547,6 +557,7 @@ def default_global_config():
             "model": None,
         },
         "memory": {"mode": "repo", "vaultPath": None},
+        "relay": {"transport": "auto"},
         "notify": {
             "provider": None,
             "tokenEnv": None,
@@ -690,7 +701,7 @@ def _without_paths(cfg, paths):
 
 def template_config():
     """What a NEW `.crew/config.json` holds: `default_config()` minus the
-    personal keys (`PERSONAL_PATHS`), a block left empty dropped.
+    personal keys and relay transport, a block left empty dropped.
 
     The committed `templates/config.template.json`, crew-setup's inline copy
     and `crew_platform.heal_config` all equal this, not `default_config()`.
@@ -699,11 +710,11 @@ def template_config():
     so a global `plan` could never reach a repo initialised from it).
     `default_config()` stays the defaults layer and the shape every reader
     walks."""
-    return _without_paths(default_config(), PERSONAL_PATHS)
+    return _without_paths(default_config(), PERSONAL_PATHS + ("relay.transport",))
 
 
 def global_template_config():
-    """`default_global_config()` minus the personal keys: the committed
+    """`default_global_config()` minus personal keys: the committed
     `templates/global.template.json`. The global file may set them, and the
     walkthrough asks about each; a template that spelled them would set the
     owner's personal defaults to crew's on a copy."""
@@ -985,6 +996,9 @@ def resolve_config(root):
     # never inject a wider operating mode into the generic merged view.
     if repo_cfg.get("mode") not in (None, "guided"):
         merged["mode"] = global_cfg.get("mode")
+    if not isinstance(merged.get("relay"), dict):
+        merged["relay"] = {}
+    merged["relay"]["transport"] = _relay_transport(merged)
     if "schema" in repo_cfg:
         merged["schema"] = repo_cfg["schema"]
     else:
@@ -2115,7 +2129,7 @@ def explain_config(root, path=None, all_keys=False):
                          "repoOnly": True})
             continue
         from_global = _layer_supplies(global_cfg, parts, defaults)
-        value = _dig(resolved, parts)
+        value = _relay_transport(resolved) if dotted == "relay.transport" else _dig(resolved, parts)
         if dotted == "mode":
             import crew_mode  # pylint: disable=import-outside-toplevel
             mode = crew_mode.resolve(root, global_path=path)
@@ -3401,6 +3415,8 @@ def enum_values(dotted):
         return tuple(crew_state.AUTHORITIES)
     if crew_humanonly.is_path(dotted):
         return crew_humanonly.VALUES
+    if dotted == "relay.transport":
+        return RELAY_TRANSPORTS
     if dotted == "qa.provider":
         return ("auto",) + tuple(QA_PROVIDERS)
     if dotted == "dev.provider":
@@ -5209,6 +5225,11 @@ def main(argv=None):
 
     if args.check:
         findings = environments_findings(args.root)
+        for layer, cfg in (("repo", crew_state.load_config(args.root)),
+                           ("machine", read_global_config(args.global_path))):
+            value = _dig(cfg, ("relay", "transport"))
+            if value is not _MISSING and value not in RELAY_TRANSPORTS:
+                findings.append(f"{layer} relay.transport is invalid, reads as auto when selected")
         for finding in findings:
             print(f"- [warn] {finding}")
         if not findings:
