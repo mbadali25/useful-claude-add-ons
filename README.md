@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.278**: Wall-clock tests no longer flake on a busy runner, the relay's AI-Connect-first order is tested, and `production.*` keys name the version they shipped in. `crew` 1.3.278 is test and metadata only: five process-timeout and linear-time tests assert their behaviour instead of a tight wall-clock number, a new test pins that the session relay tries AI Connect first, and `production.hours` / `production.windows` record `since` 1.3.271.
 - **crew 1.3.277**: The `mode` key, a machine-owned operating mode that is `guided` by default. `crew` 1.3.277 adds the `mode` key (R-M1): a machine-owned operating mode, `guided` by default; a repo, ticket or `--guided` run may only set `guided`, and a `directive` there is ignored and reported.
-- **crew 1.3.272**: The session relay sends through AI Connect first and falls back to internal messaging, set by a new `relay.transport` key. `crew` 1.3.272 makes the `session-relay` agent send peer messages through AI Connect first, falling back once to internal SendMessage only when the send clearly did not happen, and adds the `relay.transport` key (`auto`, `ai-connect`, `internal`) to choose.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
