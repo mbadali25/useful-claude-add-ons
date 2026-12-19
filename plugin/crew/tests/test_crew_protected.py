@@ -159,7 +159,8 @@ def test_pre_mode_baseline(tmp_path):
     baseline = tmp_path / "baseline.json"
     assert crew_protected.init_baseline(root, machine, path=baseline)[0]
     data = json.loads(baseline.read_bytes())
-    entry, = data["repos"].values()
+    assert len(data["repos"]) == 1
+    entry = next(iter(data["repos"].values()))
     del entry["policy"]["mode"]
     entry["sha256"] = crew_protected._digest_entry(entry)  # pylint: disable=protected-access
     baseline.write_bytes(json.dumps(data).encode("utf-8"))
@@ -177,7 +178,8 @@ def _mode_drift(tmp_path, machine_mode, drop_mode):
     assert crew_protected.init_baseline(root, str(machine), path=baseline)[0]
     if drop_mode:
         data = json.loads(baseline.read_bytes())
-        entry, = data["repos"].values()
+        assert len(data["repos"]) == 1
+        entry = next(iter(data["repos"].values()))
         del entry["policy"]["mode"]
         entry["sha256"] = crew_protected._digest_entry(entry)  # pylint: disable=protected-access
         baseline.write_bytes(json.dumps(data).encode("utf-8"))

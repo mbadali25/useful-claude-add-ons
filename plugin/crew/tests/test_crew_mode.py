@@ -110,7 +110,8 @@ def test_non_regular_file_is_unreadable_not_read(tmp_path, machine, monkeypatch,
     assert result["mode"] == "guided"
     if layer == "machine":
         assert (result["source"], result["machine"]) == ("default", "unreadable")
-    item, = result["ignored"]
+    assert len(result["ignored"]) == 1
+    item = result["ignored"][0]
     assert (item["source"], item["value"]) == (layer, "unreadable")
     assert "not a regular file" in item["why"]
 
