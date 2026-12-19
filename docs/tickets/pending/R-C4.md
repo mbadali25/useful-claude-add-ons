@@ -1,6 +1,6 @@
 # R-C4: `CONFIG.md` becomes a generated index under its cap; prose and family tables move to the guide; budgets read and set
 
-Status: blocked: waits for R-C2.
+Status: done (PR #812, merged 2026-11-20, merge commit 7725446a0).
 Phase: Phase 13 — Configuration guide shipped in the plugin (new in revision 3; starts right after Phase 0)
 Size: S
 Model tier: Sonnet 5.5

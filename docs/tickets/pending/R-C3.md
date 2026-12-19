@@ -1,6 +1,6 @@
 # R-C3: `guide.md`: layers, owner set-up, the AI procedure, worked examples as files validated in CI
 
-Status: blocked: waits for R-C2.
+Status: done (PR #811, merged 2026-11-20, merge commit fde75a37b).
 Phase: Phase 13 — Configuration guide shipped in the plugin (new in revision 3; starts right after Phase 0)
 Size: M
 Model tier: Sonnet 5.5
