@@ -742,7 +742,9 @@ machine trusts. Otherwise it prints one line, runs nothing, writes no pass recor
   own PATH, and a hash-approved repo is recognised without git.</p>
 </li>
 <li>
-<p><strong>Your own checkout still says UNTRUSTED.</strong> Check every fetch and push URL, the checkout's
+<p><strong>Your own checkout still says UNTRUSTED.</strong> Check <code>verifyTrust.autoOwners</code> in
+  <code>.claude/crew/config.json</code> under your OS account's home directory. The gate ignores
+  <code>CLAUDE_CONFIG_DIR</code>, <code>HOME</code> and <code>USERPROFILE</code> for this lookup. Check every fetch and push URL, the checkout's
   location against <code>under</code>, and the local remote-tracking branch. Fetch from your trusted origin
   yourself if the ref is missing. Line-ending changes count as edits. A conflicting fetch or
   clone record also blocks automatic trust. Investigate the source before using a hash approval.</p>
