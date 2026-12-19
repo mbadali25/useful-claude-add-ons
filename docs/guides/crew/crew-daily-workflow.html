@@ -367,6 +367,10 @@ is peer-written data; see the plugin README's "Versioned contracts".</p>
 of those each step changes, and you approve both. Two hooks then hold the session to that
 contract. This section explains what they do, what they print, and how to change scope while you
 work.</p>
+<p>The verify gate's trust check can cover your own worktrees without a hash approval for each map.
+Hand-edit <code>verifyTrust.autoOwners</code> in the machine config. Every fetch and push URL must belong to
+a listed owner. The map or fallback smoke script must match the local <code>origin/main</code> tip or its
+merge base with HEAD exactly. The scope guard refuses agent edits to this trust setting.</p>
 <h3 id="the-contract">The Contract</h3>
 <p>A ticket lives in <code>.work/tickets/&lt;id&gt;/</code> (once done and archived with <code>crew_tracker.py archive</code>, in
 <code>.work/tickets/Complete/&lt;id&gt;/</code>; crew finds it in either place, and a ticket present in both is "could
