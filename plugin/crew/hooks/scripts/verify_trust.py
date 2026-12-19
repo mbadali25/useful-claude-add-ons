@@ -841,8 +841,8 @@ def _account_home():
                 ctypes.c_void_p(-4), profile, ctypes.byref(size)):
             raise TrustError("cannot determine Windows account profile")
         return profile.value
-    import pwd  # pylint: disable=import-outside-toplevel
-    return pwd.getpwuid(os.geteuid()).pw_dir
+    import pwd  # pylint: disable=import-outside-toplevel,import-error
+    return pwd.getpwuid(os.geteuid()).pw_dir  # pylint: disable=no-member
 
 
 def machine_config_path():
