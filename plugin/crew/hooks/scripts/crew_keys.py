@@ -453,15 +453,15 @@ KEY_META = {
         "--receive-pack`, `submodule foreach`, ...) or a `git config` write is never exempt.", "type",
         since="1.3.125", source=_S + "crew_gitallow.py",
         type_="null, `\"off\"`, `\"all\"` or a list of git subcommand names"),
-    # R-40: lander replaces both provisional since values at release.
+    # R-40: both keys shipped in crew 1.3.271 (#873, merge 4fef8432b; CLDDEV-221).
     "production.hours": _row(
         "Protected business hours. Machine file only. Report-only until R-45 wires it.",
-        "type", since="1.3.268", source=_S + "crew_prodwindow.py",
+        "type", since="1.3.271", source=_S + "crew_prodwindow.py",
         type_="null or object with IANA timezone and nonempty ranges of days (mon to sun), "
               "start and end (HH:MM)"),
     "production.windows": _row(
         "Owner-confirmed change windows. Machine file only. Protected. Report-only until R-45 wires it.",
-        "type", since="1.3.268", source=_S + "crew_prodwindow.py",
+        "type", since="1.3.271", source=_S + "crew_prodwindow.py",
         type_="list of objects with unique id, offset-aware ISO start and end, and confirmed "
               "(by, offset-aware at, sha256 digest of canonical id/start/end JSON)"),
     "production.databases": _unv("Globs naming production databases.", "0.19.30",

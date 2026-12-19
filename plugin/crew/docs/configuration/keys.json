@@ -2267,7 +2267,7 @@
       "type": "null or object with IANA timezone and nonempty ranges of days (mon to sun), start and end (HH:MM)",
       "source": "hooks/scripts/crew_prodwindow.py",
       "summary": "Protected business hours. Machine file only. Report-only until R-45 wires it.",
-      "since": "1.3.268",
+      "since": "1.3.271",
       "blank": {
         "repo": "not in this layer",
         "machine": "included"
@@ -2286,7 +2286,7 @@
       "type": "list of objects with unique id, offset-aware ISO start and end, and confirmed (by, offset-aware at, sha256 digest of canonical id/start/end JSON)",
       "source": "hooks/scripts/crew_prodwindow.py",
       "summary": "Owner-confirmed change windows. Machine file only. Protected. Report-only until R-45 wires it.",
-      "since": "1.3.268",
+      "since": "1.3.271",
       "blank": {
         "repo": "not in this layer",
         "machine": "included"

@@ -500,33 +500,53 @@ def test_a_tie_keeps_the_earlier_reading():
 
 
 LONG = 4000
-LONG_BUDGET_SECONDS = 2.0
 # Quadratic reading took 3.9 s at 2000 repeats in review round 3, so 4000
 # repeats would take about 16 s; the linear reading takes well under 0.5 s.
+#
+# CLDDEV-218: the test used to assert an absolute 2.0 s budget, and case 6 took
+# 2.16 s on a loaded CI runner (Pytest 3.11, main 65316d5fb) against about
+# 0.15 s on a desktop. It now compares the time at two sizes, LONG // 4 and
+# LONG, each the fastest of a few runs: linear reading grows about 4x, quadratic
+# about 16x. A busy runner slows both sizes alike, so the ratio holds where an
+# absolute bound does not. The floor keeps a run of a few milliseconds at the
+# small size from turning timer noise into a failure.
+LONG_RATIO_LIMIT = 8.0
+LONG_FLOOR_SECONDS = 0.05
+LONG_TRIES = 3
 LONG_COMMANDS = (
-    ("echo " + "--unknown exec " * LONG + "terraform state rm x", "clear"),
-    ("terragrunt " + "--unknown exec " * LONG + "terraform state rm x", "hit"),
-    ("terragrunt " + "--unknown state " * LONG + "rm x", "hit"),
-    ("terragrunt " + "exec --unknown " * LONG + "terraform plan", "could-not-tell"),
-    ("terraform " + "-x " * LONG + "state list", "clear"),
+    (lambda n: "echo " + "--unknown exec " * n + "terraform state rm x", "clear"),
+    (lambda n: "terragrunt " + "--unknown exec " * n + "terraform state rm x", "hit"),
+    (lambda n: "terragrunt " + "--unknown state " * n + "rm x", "hit"),
+    (lambda n: "terragrunt " + "exec --unknown " * n + "terraform plan", "could-not-tell"),
+    (lambda n: "terraform " + "-x " * n + "state list", "clear"),
     # R-34b: a head-keyed row at every exec start is judged in constant time.
-    ("terragrunt " + "exec -- cp " * LONG + "terraform.tfstate", "hit"),
+    (lambda n: "terragrunt " + "exec -- cp " * n + "terraform.tfstate", "hit"),
     # the first git's subcommand is `exec` (unlisted): could-not-tell.
-    ("terragrunt " + "exec -- git " * LONG + "rm terraform.tfstate " + "-x " * LONG,
+    (lambda n: "terragrunt " + "exec -- git " * n + "rm terraform.tfstate " + "-x " * n,
      "could-not-tell"),
-    ("terragrunt " + "exec -- aws " * LONG + "terraform.tfstate " + "-x " * LONG,
+    (lambda n: "terragrunt " + "exec -- aws " * n + "terraform.tfstate " + "-x " * n,
      "could-not-tell"),
 )
 
 
-@pytest.mark.parametrize("command,verdict", LONG_COMMANDS,
+def _fastest_judgement(command, verdict):
+    """The fastest of LONG_TRIES judgements of `command`, each checked."""
+    best = None
+    for _ in range(LONG_TRIES):
+        started = time.perf_counter()
+        got = run(crew_oneway, command)["verdict"]
+        took = time.perf_counter() - started
+        assert got == verdict
+        best = took if best is None else min(best, took)
+    return best
+
+
+@pytest.mark.parametrize("make,verdict", LONG_COMMANDS,
                          ids=[str(n) for n in range(len(LONG_COMMANDS))])
-def test_a_long_command_is_judged_in_linear_time(command, verdict):
-    started = time.perf_counter()
-    got = run(crew_oneway, command)["verdict"]
-    took = time.perf_counter() - started
-    assert got == verdict
-    assert took < LONG_BUDGET_SECONDS, took
+def test_a_long_command_is_judged_in_linear_time(make, verdict):
+    small = _fastest_judgement(make(LONG // 4), verdict)
+    large = _fastest_judgement(make(LONG), verdict)
+    assert large < LONG_RATIO_LIMIT * max(small, LONG_FLOOR_SECONDS), (small, large)
 
 
 @pytest.mark.parametrize("repeat", [1, 100, 300, 2000])
@@ -1305,11 +1325,17 @@ def case_bash_star_is_a_word(mod):
 
 
 def case_long_swallowed_exec_chain_is_linear(mod):
-    command = "terragrunt " + "--unknown exec " * LONG + "terraform state rm x"
-    started = time.perf_counter()
-    assert_hit(mod, command, "tf-state-write")
-    took = time.perf_counter() - started
-    assert took < LONG_BUDGET_SECONDS, took
+    def fastest(repeat):
+        command = "terragrunt " + "--unknown exec " * repeat + "terraform state rm x"
+        best = None
+        for _ in range(LONG_TRIES):
+            started = time.perf_counter()
+            assert_hit(mod, command, "tf-state-write")
+            took = time.perf_counter() - started
+            best = took if best is None else min(best, took)
+        return best
+    small, large = fastest(LONG // 4), fastest(LONG)
+    assert large < LONG_RATIO_LIMIT * max(small, LONG_FLOOR_SECONDS), (small, large)
 
 
 def case_block_fd_copy_glued_to_a_word(mod):
