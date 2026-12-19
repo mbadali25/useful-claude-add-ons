@@ -9,6 +9,16 @@ Settings are few on purpose. A key that no measured configuration ever changed b
 ---
 
 
+## Automatic trust for your own worktrees
+
+The verify gate's trust check reads `verifyTrust.autoOwners` from the machine file alone.
+Only the owner should hand-edit it. A repo or session choosing its owners could grant itself
+permission to run commands. The local merge base keeps an unchanged feature checkout usable
+after the remote-tracking tip advances. Checking only those two commits excludes arbitrary
+older versions. No network request or trust record is needed. Limit each entry with `under`
+because a process running as you can forge Git objects, refs and logs together. Matching a
+map leaves the contents of scripts it calls outside the check.
+
 ## The two layers
 
 | Layer | File | Read by |

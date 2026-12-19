@@ -110,6 +110,11 @@ A repository adds its own in the **overlay**, `.crew/standards.md` (set `REPO`, 
 
 ### Scope and approval
 
+The verify gate's trust check can cover your own worktrees without a hash approval for each map.
+Hand-edit `verifyTrust.autoOwners` in the machine config. Every fetch and push URL must belong to
+a listed owner. The map or fallback smoke script must match the local `origin/main` tip or its
+merge base with HEAD exactly. The scope guard refuses agent edits to this trust setting.
+
 A crew 1.0 ticket is a directory, `.work/tickets/<id>/` — or, once archived by `crew_tracker.py archive` (L-0509), `.work/tickets/Complete/<id>/` — holding `direction.md`, `spec.md` (Intent, Exclusions, Evidence, Unknowns, **Touch**, Acceptance checks) and `plan.md` (steps, each with `Files:`, `Lines:`, `Test:`, `Risk:` and `Standards:`; `Lines:` and the kind tag on each production `Files:` entry are the planner's projection against a 300-production-line cap that `/crew:plan` states and `crew_ticket.validate` does not yet check, L-0714). Every reader outside the review/gate harness finds the folder through one resolver, `crew_common.locate_ticket`: live first, else `Complete/`; both present, or a `stat` that fails with anything but not-found, is "could not tell", which refuses and never reads as "no such ticket". `Complete` is reserved, never a ticket id, and an id is `LETTERS-digits` with any prefix (`T-`, `L-`, `W-`). The harness modules (`crew_ticket.ticket_dir`, the scope guard's own-files prefix, approval, the review prompt and `review_run`) still read the live folder only; routing them is L-0509's harness follow-up, landing alone (T-0087), so until then a session cannot write into an archived ticket's folder. `## Touch` is one repo-relative glob or path per bullet line; `*`, `?` and `[...]` match within one path segment and never cross `/`, `**` spans segments, and an entry with no wildcard also covers everything under it as a directory. These scripts in `hooks/scripts/` enforce it:
 
 | Script | What it does |

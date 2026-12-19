@@ -11,6 +11,11 @@ of those each step changes, and you approve both. Two hooks then hold the sessio
 contract. This section explains what they do, what they print, and how to change scope while you
 work.
 
+The verify gate's trust check can cover your own worktrees without a hash approval for each map.
+Hand-edit `verifyTrust.autoOwners` in the machine config. Every fetch and push URL must belong to
+a listed owner. The map or fallback smoke script must match the local `origin/main` tip or its
+merge base with HEAD exactly. The scope guard refuses agent edits to this trust setting.
+
 ## The contract
 
 A ticket lives in `.work/tickets/<id>/` (once done and archived with `crew_tracker.py archive`, in

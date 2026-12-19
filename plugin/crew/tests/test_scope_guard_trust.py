@@ -618,3 +618,44 @@ def test_a_file_command_or_escape_near_the_trust_rule_is_allowed(flavour, repo, 
     code, _, err = _shell(flavour, repo, command, tool)
 
     assert (code, err) == (0, "")
+
+
+@pytest.mark.parametrize("tool", ["Write", "Edit", "MultiEdit"])
+@pytest.mark.parametrize("key", ["verifyTrust", "other"])
+def test_machine_edit(tmp_path, monkeypatch, tool, key):
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
+    path = tmp_path / "crew/config.json"
+    path.parent.mkdir()
+    path.write_bytes(b'{"other":{}}')
+    edit = {"old_string": '"other":{}', "new_string": f'"{key}":{{"autoOwners":[]}}'}
+    payload = {"Write": {"content": "{" + edit["new_string"] + "}"},
+               "Edit": edit, "MultiEdit": {"edits": [edit]}}[tool]
+    payload["file_path"] = str(path)
+    reason = scope_guard.trust_refusal({"tool_name": tool, "tool_input": payload})
+    if key == "verifyTrust":
+        assert "verifyTrust.autoOwners" in (reason or "")
+    else:
+        assert reason is None
+    assert scope_guard.trust_refusal({"tool_name": "Read", "tool_input": payload}) is None
+
+
+@pytest.mark.parametrize("command", ["sed -i s/a/b/ ~/.claude/crew/config.json",
+                                     "echo x > ~/.claude/crew/config.json",
+                                     "python -c 'print(verifyTrust)'"])
+def test_machine_shell(command):
+    def refusal(text):
+        return scope_guard.trust_refusal({"tool_name": "Bash", "tool_input": {"command": text}})
+    assert "verifyTrust.autoOwners" in (refusal(command) or "")
+    assert refusal("cat ~/.claude/crew/config.json") is None
+
+
+@pytest.mark.parametrize("replacement", ['"x"', '"github.com/other"', ''])
+def test_existing_machine_trust(tmp_path, monkeypatch, replacement):
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
+    path = tmp_path / "crew/config.json"
+    path.parent.mkdir()
+    path.write_bytes(b'{"verifyTrust":{"autoOwners":[{"owner":"github.com/example"}]}}')
+    payload = {"file_path": str(path), "old_string": '"github.com/example"',
+               "new_string": replacement}
+    reason = scope_guard.trust_refusal({"tool_name": "Edit", "tool_input": payload})
+    assert "verifyTrust.autoOwners" in (reason or "")

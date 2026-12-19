@@ -67,6 +67,7 @@ def _repo(tmp_path, sentinel, verify=True, smoke=None, remote=None):
 @pytest.fixture(name="store")
 def _store(tmp_path, monkeypatch):
     """A real decision: no `testTrustAll`, so the conftest seam is replaced."""
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "machine"))
     path = tmp_path / "trust" / "verify-trust.json"
     monkeypatch.setenv(verify_trust.ENV_STORE, str(path))
     monkeypatch.delenv("CREW_TEST_TRUST_ALL", raising=False)
@@ -305,7 +306,8 @@ def test_gate_a_python_in_the_main_checkout_of_a_linked_worktree_is_never_run_fo
 
 
 @pytest.mark.skipif(os.name != "posix", reason="the git shim is a POSIX script")
-def test_gate_a_verify_json_rewritten_between_the_two_checks_runs_nothing(tmp_path, store):
+@pytest.mark.parametrize("auto", [True, False])
+def test_gate_a_verify_json_rewritten_between_the_two_checks_runs_nothing(tmp_path, store, auto):
     """The first check runs under a fixed PATH, so the git shim never sees it.
     The first call the shim sees AFTER that check is the tree snapshot's
     `git ls-files -z` (the gate takes it just before the matcher). The shim swaps
@@ -318,7 +320,11 @@ def test_gate_a_verify_json_rewritten_between_the_two_checks_runs_nothing(tmp_pa
     swapped.write_text(_map(sentinel), encoding="utf-8")
     original = root / ".crew" / "verify.json"
     original.write_text(_map(sentinel, "true"), encoding="utf-8")
-    _approve(root)
+    if auto:
+        _git(root, "commit", "-qam", "original")
+        _auto(tmp_path, root, "example")
+    else:
+        _approve(root)
     shim = tmp_path / "shim"
     shim.mkdir()
     script = shim / "git"
@@ -337,7 +343,7 @@ def test_gate_a_verify_json_rewritten_between_the_two_checks_runs_nothing(tmp_pa
     assert flag.exists(), "fixture: the shim never saw the identity lookup"
     assert done.returncode == 0, done.stderr
     assert not sentinel.exists(), "the swapped verify.json ran"
-    assert "CHANGED, not run" in done.stdout + done.stderr
+    assert ("UNTRUSTED, not run" if auto else "CHANGED, not run") in done.stdout + done.stderr
     assert not (root / _MARKER).exists()
 
 
@@ -991,3 +997,24 @@ def test_gate_the_documented_function_scrub_boundary_names_its_own_words():
     assert "BASH_FUNC_compgen%%" in text and "BASH_FUNC_unset%%" in text
     assert "removes every inherited function before anything is called" not in text
     assert "every shell function it inherits" not in text
+
+
+def _auto(tmp_path, root, owner):
+    path = tmp_path / "machine/crew/config.json"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b'{"verifyTrust":{"autoOwners":[{"owner":"github.com/example"}]}}')
+    _git(root, "remote", "add", "origin", f"https://github.com/{owner}/repo.git")
+    _git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+
+
+@pytest.mark.parametrize("owner", ["example", "evil"])
+def test_auto_gate(tmp_path, store, owner):
+    sentinel = tmp_path / "ran.txt"
+    root = _repo(tmp_path, sentinel)
+    _auto(tmp_path, root, owner)
+    done = _run(root, "--all")
+    if owner == "example":
+        assert done.returncode == 0 and sentinel.exists(), done.stderr
+    else:
+        _nothing_ran(done, root, sentinel, "not run - nothing was verified")
+    assert not store.exists()
