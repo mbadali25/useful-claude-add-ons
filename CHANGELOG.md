@@ -184,6 +184,11 @@ read entries under any `## [` heading.
 - crew 1.3.250: re-bump only - interim number on the CLDDEV-187 retitle branch (PR #858, pushed, never on main) before merging main (crew 1.3.252) moved the base; the change is recorded under crew 1.3.261
 - crew 1.3.254: re-bump only - interim number on the CLDDEV-187 retitle branch (PR #858, pushed, never on main) before merging main moved the base; the change is recorded under crew 1.3.261
 
+### Added — crew 1.3.269: an inert escalation-by-round module and per-ticket re-route and restart counters (CLDDEV-98)
+
+- **Summary.** `crew` 1.3.269 adds `crew_orchestrate.py`, an unwired script that picks the fix model for each round and keeps per-ticket re-route and restart counters, so a later change can use them.
+- **Change (CLDDEV-98, epic CLDDEV-11).** New `plugin/crew/hooks/scripts/crew_orchestrate.py` with `model_for_round(start_model, round)` per plan 4.8 (round 10 means restart) and a counter ledger that refuses a third re-route and a second restart; a corrupt or unreadable counter is `could not tell` (exit 3) and nothing is written. Nothing calls it yet. Documented in `plugin/crew/README.md` and `plugin/crew/BUDGETS.md`; tests in `plugin/crew/tests/test_crew_orchestrate.py`.
+
 ### Fixed — crew 1.3.268: the CI receipt check tells a consumer repo that receipts are crew-source-only (CLDDEV-139)
 
 - **Summary.** `crew` 1.3.268 makes `ci_receipt.py check` say that CI receipts are crew-source-only, and to run `/crew:verify --all` locally, when a repo has none of crew's gate implementation files.
