@@ -649,6 +649,69 @@ def test_machine_shell(command):
     assert refusal("cat ~/.claude/crew/config.json") is None
 
 
+@pytest.fixture(name="machine_shell")
+def _machine_shell(tmp_path, monkeypatch):
+    machine = tmp_path / "custom home"
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(machine))
+    directory = machine / "crew"
+    directory.mkdir(parents=True)
+
+    def refusal(command, tool="Bash", cwd=tmp_path):
+        command = command.replace("@dir", directory.as_posix())
+        return scope_guard.trust_refusal({"tool_name": tool, "cwd": str(cwd),
+                                         "tool_input": {"command": command}})
+    return refusal
+
+
+@pytest.mark.parametrize("command", [
+    "cd ~/.claude/crew && cp /tmp/x config.json",
+    'cd "@dir" && mv x ./config.json',
+    'cp x "@dir/sub/../config.json"',
+])
+def test_machine_relative_write(machine_shell, command):
+    assert "verifyTrust.autoOwners" in (machine_shell(command) or "")
+
+
+def test_machine_cwd_write(machine_shell, tmp_path):
+    assert "verifyTrust.autoOwners" in (
+        machine_shell("cp x config.json", cwd=tmp_path / "custom home/crew") or "")
+    assert machine_shell("cp x config.json") is None
+
+
+def test_machine_resolved_write(machine_shell, tmp_path, monkeypatch):
+    # Model a config file reached through a link even on hosts without symlink privileges.
+    target = tmp_path / "other.json"
+    monkeypatch.setattr(scope_guard.verify_trust, "machine_config_path", lambda: str(target))
+    assert "verifyTrust.autoOwners" in (machine_shell('cp x "other.json"') or "")
+
+
+@pytest.mark.parametrize("tool,command", [
+    ("Bash", 'n=config.json; cp x "$CLAUDE_CONFIG_DIR/crew/$n"'),
+    ("Bash", 'cp x ~/.claude/crew/conf${part}.json'),
+    ("Bash", 'd=~/.claude/crew; cp x "$d/$name"'),
+    ("Bash", """python -c 'open("@dir/"+"config"+".json","w").write("{}")'"""),
+    ("PowerShell", '$p = Join-Path "@dir" ("conf" + "ig.json"); Copy-Item x $p'),
+])
+def test_machine_runtime_write(machine_shell, tool, command):
+    assert "verifyTrust.autoOwners" in (machine_shell(command, tool) or "")
+
+
+@pytest.mark.parametrize("command", [
+    'cp $SRC ~/.claude/crew/config.json.bak',
+    'mv "$SRC" "@dir/config.json.old"',
+    'cd "@dir" && cp x config.json.bak',
+    'cp x .crew/config.json',
+])
+def test_machine_backup_allowed(machine_shell, command):
+    assert machine_shell(command) is None
+
+
+@pytest.mark.parametrize("read", ["grep -n verifyTrust", "cat", "git diff --", "ls"])
+@pytest.mark.parametrize("name", ["config.json", "verify-trust.json"])
+def test_machine_read_allowed(machine_shell, read, name):
+    assert machine_shell(f"{read} ~/.claude/crew/{name}") is None
+
+
 @pytest.mark.parametrize("replacement", ['"x"', '"github.com/other"', ''])
 def test_existing_machine_trust(tmp_path, monkeypatch, replacement):
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))

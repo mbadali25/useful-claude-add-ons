@@ -1751,7 +1751,58 @@ def _machine_edit_changes(tool, payload, path):
         return True
 
 
-def _trust_reading_refusal(command, written=None, tool=None):
+_CREW_DIRECTORY = re.compile(r"(?<![.\w])crew/*(?=[\s'\";&|)]|$)", re.I)
+_CONFIG_PART = re.compile(r"""(?<![\w.-])(?P<direct>crew/+)?(?P<name>c[a-z0-9_.-]*)
+                            (?P<join>[$*`?\['"+])?""", re.I | re.X)
+_PATH_WORD = re.compile(r""" "([^"]+)" | '([^']+)' | ([^\s'";&|<>()=,]+) """, re.X)
+
+
+def _assembled_config_named(text, nearby):
+    """A config directory and a possible config name can be separate shell words."""
+    folded = _fold_dotdot(text)
+    if re.search(r"(?<![.\w])crew/+[$*`?\[]", folded, re.I):
+        return True
+    nearby = nearby or _CREW_DIRECTORY.search(folded)
+    if nearby and re.search(r"/[$`]", folded):
+        return True
+    for part in _CONFIG_PART.finditer(folded):
+        if nearby or part["direct"]:
+            name = part["name"].lower()
+            if name == "config.json" or (part["join"] and "config.json".startswith(name)):
+                return True
+    return False
+
+
+def _machine_config_named(text, cwd):
+    """Check literal targets and directory + filename assembled separately.
+
+    Keep the conventional crew directory even with a custom config home.
+    Like the store check, a partial literal can grow into the protected
+    name, but a longer literal such as config.json.bak cannot.
+    """
+    if "verifytrust" in text.lower():
+        return True
+    text = text.replace("\\", "/")
+    machine = os.path.normcase(os.path.realpath(verify_trust.machine_config_path()))
+    directory = os.path.dirname(machine)
+    cwd = cwd or os.getcwd()
+    nearby = os.path.normcase(os.path.realpath(cwd)) == directory
+    # Long commands may repeat thousands of shell fragments. Resolve each
+    # distinct path once and leave bare non-path words to the text checks.
+    words = (next(value for value in match.groups() if value) for match in _PATH_WORD.finditer(text))
+    for word in dict.fromkeys(words):
+        if word.startswith("//") or ("/" not in word and not nearby
+                                     and word.lower() != os.path.basename(machine).lower()):
+            continue
+        path = os.path.normcase(os.path.realpath(os.path.join(cwd, os.path.expanduser(word))))
+        if path == machine:
+            return True
+        if path == directory:
+            nearby = True
+    return _assembled_config_named(text, nearby)
+
+
+def _trust_reading_refusal(command, written=None, tool=None, cwd=None):
     """Why one reading of a shell command is refused for the verify trust
     store, or None. Judged on the reading as written AND with every quote and
     backslash deleted, so `ap''prove`, `"approve"` and `app\\rove` (which a
@@ -1766,8 +1817,7 @@ def _trust_reading_refusal(command, written=None, tool=None):
         return None
     plain = isinstance(written, str) and _plain_file_command(written, tool)
     for text in (command, _QUOTE_RE.sub("", command)):
-        if (re.search(r"verifyTrust|(?<![.\w])crew[\\/]+config\.json", text, re.IGNORECASE)
-                and _WRITES_RE.search(text)):
+        if _WRITES_RE.search(text) and _machine_config_named(text, cwd):
             return _AUTO_REFUSAL
         if _TRUST_RE.search(text):
             return ("it changes the verify trust store (`verify_trust.py approve`, `allow-owner`, "
@@ -1810,7 +1860,7 @@ def trust_refusal(data):
         command = _strip_heredocs(command, tool, "prose")
         # Each distinct reading once (review 4), as `shell_refusal` does.
         for reading in dict.fromkeys(_joined(command)):
-            reason = _trust_reading_refusal(reading, command, tool)
+            reason = _trust_reading_refusal(reading, command, tool, data.get("cwd"))
             if reason:
                 return reason
         return None
