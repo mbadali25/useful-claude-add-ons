@@ -7,10 +7,12 @@ script can check:
 (a) every backticked token that looks like a path in THIS repository (it holds
     a `/` and ends in a known extension or in `/`) exists at HEAD, tracked or
     as a directory. Tokens with a placeholder (`<id>`, `*`, `$`, `~`) are not
-    paths, nor are the files crew writes in YOUR repository (`RUNTIME`), nor
-    anything inside a fenced block marked `text`;
+    paths, nor are the files crew or Claude Code writes in YOUR repository
+    (`RUNTIME`, `RUNTIME_DIRS`), nor anything inside a fenced block marked
+    `text`;
 (b) every `/crew:<name>` has `plugin/crew/commands/<name>.md`, unless its line
-    names a ticket (`T-0025` style), which marks a command not landed yet;
+    names a ticket (`T-0025` or `CLDDEV-171` style), which marks a command not
+    landed yet;
 (c) every ticket id the guide names is in `crew_keys.COMING` or in the
     guide's own "What is coming" table, so no promise goes unlisted;
 (d) no line states a key count (`\\d+ keys` / `\\d+ settings`): counts belong to
@@ -26,6 +28,8 @@ a temp copy whose guide changed by one character (naming `crew-guide.html`),
 and pins every guide's built files at their version-free `crew-<name>.*`
 names with no `crew-1.<n>-*` file left (C-0006), and 2 when `markdown`
 cannot be imported (never 0: a check that compared nothing is not current).
+The Configuration Guide checks cover source drift, unsafe paths, missing
+targets, tracked GitHub links, fragments, and literal code examples.
 
 Each rule has must-block and must-allow cases on temp copies of the guide.
 Run: python3 scripts/_test/crew-guide.py
@@ -39,6 +43,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
@@ -46,6 +51,8 @@ SRC = os.path.join(REPO, "docs", "guides", "crew", "src")
 GUIDE = os.path.join(SRC, "guide.md")
 COMMANDS = os.path.join(REPO, "plugin", "crew", "commands")
 BUILD = os.path.join(SRC, "build.py")
+CONFIG_GUIDE = "plugin/crew/docs/configuration/guide.md"
+BLOB_URL = "https://github.com/mbadali25/useful-claude-add-ons/blob/main/"
 
 EXTENSIONS = (".md", ".py", ".sh", ".ps1", ".json", ".jsonl", ".html", ".docx", ".pdf",
               ".yml", ".yaml", ".txt", ".log", ".toml")
@@ -53,9 +60,12 @@ EXTENSIONS = (".md", ".py", ".sh", ".ps1", ".json", ".jsonl", ".html", ".docx", 
 # hold them, so they are not checked against HEAD.
 RUNTIME = (".crew/config.json", ".crew/crew.json", ".crew/guard.log", ".crew/metrics.md",
            ".crew/metrics.jsonl", ".work/INDEX.md", ".work/HANDOFF.md")
-RUNTIME_DIRS = (".work/",)
+# `.claude/worktrees/` is where Claude Code itself puts its agent worktrees
+# (`claude --worktree`, an Agent with `isolation: worktree`) in that repository.
+RUNTIME_DIRS = (".work/", ".claude/worktrees/")
 PLACEHOLDER = re.compile(r"[<>*$~{}\s]")
-TICKET = re.compile(r"\bT-\d{4}\b")
+# Local `T-NNNN` ids and the Jira `CLDDEV-N` keys the repository moved to.
+TICKET = re.compile(r"\b(?:T-\d{4}|CLDDEV-\d+)\b")
 COMMAND = re.compile(r"/crew:([a-z][a-z-]*)")
 COUNT = re.compile(r"\b\d+ (keys|settings)\b")
 FENCE = re.compile(r"^\s*(```|~~~)(\S*)")
@@ -170,14 +180,43 @@ _HIDE_MARKDOWN = (
 )
 
 
-# Loads build.py, swaps render_engine for a recorder, and checks which platforms
-# reach soffice. Word is first reported absent so win32 takes the skip branch
-# (SKIPPED_RC, not 0), then present with a fake build_report.to_word.
-_OS_GATE = (
+_LOAD_BUILD = (
     "import importlib.util, sys\n"
     "spec = importlib.util.spec_from_file_location('build_under_test', sys.argv[1])\n"
     "mod = importlib.util.module_from_spec(spec)\n"
     "spec.loader.exec_module(mod)\n"
+)
+
+_BAD_SOURCES = _LOAD_BUILD + """
+for entry in ('../guide.md', 'docs/../guide.md', str(mod.SRC / 'guide.md')):
+    try:
+        mod.source_path(entry)
+    except ValueError:
+        continue
+    raise AssertionError(entry)
+"""
+
+_LINKS = _LOAD_BUILD + f"""
+source = mod.source_path({CONFIG_GUIDE!r})
+text = source.read_bytes().decode('utf-8')
+result = mod.rewrite_links(mod.dedent_fences(text), source)
+assert '[r]({BLOB_URL}plugin/crew/docs/configuration/reference.md#git-commands)' in result
+assert '```text\\n[x](keys.json)\\n```' in result
+assert '`[x](keys.json)`' in result
+"""
+
+_FULL_GUIDE = _LOAD_BUILD + """
+mod._load_builders()
+pal = mod.house_style.Palette(mod.resolve_brand.resolve('neutral', theme='midnight'))
+_, html = mod.render_html(mod.GUIDES['guide'], pal)
+assert html == (mod.GUIDES_DIR / 'crew-guide.html').read_text(encoding='utf-8')
+"""
+
+
+# Swap render_engine for a recorder and check which platforms reach soffice.
+# Word is first reported absent so win32 takes the skip branch (SKIPPED_RC,
+# not 0), then present with a fake build_report.to_word.
+_OS_GATE = _LOAD_BUILD + (
     "g = mod.__dict__\n"
     "calls = []\n"
     "class Fake:\n"
@@ -221,7 +260,7 @@ def guide_names():
 
 
 def copy_guides(tmp):
-    """docs/guides/crew (sources and built HTML) plus doc-builder, at the
+    """Guides, plugin configuration docs and doc-builder, at the
     same relative paths, so the copy's build.py resolves its own tree."""
     shutil.copytree(os.path.join(REPO, "docs", "guides", "crew"),
                     os.path.join(tmp, "docs", "guides", "crew"),
@@ -229,7 +268,54 @@ def copy_guides(tmp):
     shutil.copytree(os.path.join(REPO, "skills", "doc-builder"),
                     os.path.join(tmp, "skills", "doc-builder"),
                     ignore=shutil.ignore_patterns("__pycache__", "_test"))
+    config = Path(CONFIG_GUIDE).parent
+    shutil.copytree(Path(REPO) / config, Path(tmp) / config)
+    shutil.copy2(Path(REPO) / "plugin/crew/CONFIG.md", Path(tmp) / "plugin/crew")
     return os.path.join(tmp, "docs", "guides", "crew", "src")
+
+
+def check_sources(report):
+    with tempfile.TemporaryDirectory() as tmp:
+        src = copy_guides(tmp)
+        guide = Path(tmp) / CONFIG_GUIDE
+        original = guide.read_bytes()
+        # House style title-cases headings, so a case-only edit can disappear.
+        changed = original.replace(b"# Configuring crew", b"# Configuring crew!", 1)
+        guide.write_bytes(changed)
+        code, out = run_build_check(src)
+        report(len(changed) == len(original) + 1 and code == 1
+               and "crew-configuration-guide.html" in out,
+               "one changed byte makes the Configuration Guide stale", out)
+
+        line = original.count(b"\n") + 2
+        for target, reason in (("nosuch.md", "does not exist"),
+                               ("../../../../../../outside.md", "outside repository")):
+            guide.write_bytes(original + f"\n[x]({target})\n".encode("utf-8"))
+            code, out = run_build_check(src)
+            report(code == 2 and "DID NOT RUN" in out and target in out
+                   and f"guide.md:{line}:" in out and reason in out,
+                   f"reject invalid link to {target}", out)
+
+        guide.write_bytes(original + b"\n[r](reference.md#git-commands)\n"
+                          b"```text\n[x](keys.json)\n```\n`[x](keys.json)`\n")
+        for probe, label in ((_BAD_SOURCES, "reject parent and absolute source paths"),
+                             (_LINKS, "keep fragments and leave code examples alone"),
+                             (_FULL_GUIDE, "the in-src full guide still matches its HTML")):
+            code, out = run_build_check(src, extra=probe)
+            report(code == 0, label, out)
+
+
+def check_config_links(report, files):
+    path = Path(SRC).parent / "crew-configuration-guide.html"
+    if not path.is_file():
+        report(False, f"missing {path.name}")
+        return
+    hrefs = re.findall(r'href="([^"]*)"', path.read_bytes().decode("utf-8"))
+    relative = [h for h in hrefs if not h.startswith(("http:", "https:", "mailto:", "#", "/"))]
+    report(not relative, "Configuration Guide has no relative links", repr(relative))
+    targets = {h.removeprefix(BLOB_URL).partition("#")[0] for h in hrefs if h.startswith(BLOB_URL)}
+    report("plugin/crew/CONFIG.md" in targets and targets <= files,
+           "Configuration Guide links to tracked files on main", repr(targets - files))
 
 
 def main():
@@ -265,6 +351,10 @@ def main():
          + "\n## Autopilot today\n\nPlan approval and open questions stop too, unless\n"
            "`autopilot.approval` and `autopilot.questions` allow otherwise. Both also need\n"
            "`scope.allowCliApproval: true`. Autopilot never merges.\n"),
+        ("an orphan CLDDEV ticket id", base + "\nThis arrives with CLDDEV-99998.\n"),
+        ("/crew:nosuch naming an orphan CLDDEV ticket", base
+         + "\nRun /crew:nosuch (CLDDEV-99998).\n"),
+        ("a Claude Code path that is not runtime", base + "\nSee `.claude/nosuch/`.\n"),
         ("questions tied to allowCliApproval (named)", base
          + "\n## Autopilot today\n\nPlan approval and open questions also need\n"
            "`scope.allowCliApproval: true`.\n"),
@@ -278,6 +368,9 @@ def main():
         ("a real path and command", base + "\n`plugin/crew/CONFIG.md` and /crew:review.\n"),
         ("a runtime path", base + "\nIt writes `.crew/config.json` and `.work/tickets/`.\n"),
         ("a placeholder path", base + "\nUnder `.crew/codemap/<subsystem>.md`.\n"),
+        ("Claude Code's agent worktrees", base + "\nThey stay under `.claude/worktrees/`.\n"),
+        ("/crew:nosuch (CLDDEV-171) in the What is coming table",
+         base + "| CLDDEV-171 | y |\n\n`/crew:nosuch` (CLDDEV-171) is not landed.\n"),
         ("a ticket in COMING", base + "\nShipping arrives with T-0011.\n"),
         ("allowCliApproval for plan approval only", base
          + "\n## Autopilot today\n\nPlan approval also needs\n"
@@ -289,6 +382,8 @@ def main():
 
     code, out = run_build_check(SRC)
     report(code == 0, "build.py --check exits 0 on the tree", f"exit {code}: {out}")
+    check_sources(report)
+    check_config_links(report, files)
     # C-0006: built guides carry no version in their names, so no release
     # ever renames them. Every guide's three files exist as crew-<name>.*,
     # and no crew-1.<n>-* file remains beside them.
