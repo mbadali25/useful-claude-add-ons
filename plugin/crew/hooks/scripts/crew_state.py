@@ -634,6 +634,10 @@ UNATTENDED_CLOUD_MACHINE_ONLY, UNATTENDED_CLOUD_PROVIDERS = ("unattendedCloud",)
 # restricted to a repo the hooks do not actually restrict it to.
 AUTOCLEAR_MACHINE_ONLY_KEYS = ("onlyRepos", "onlySessions")
 
+# R-40 timing belongs to the machine. Production target globs stay repo-only.
+PRODUCTION_MACHINE_DEFAULTS = {"hours": None, "windows": []}
+PRODUCTION_MACHINE_ONLY_KEYS = ("hours", "windows")
+
 # R-05 `tiers`: the machine-owned tier map, `<kind>:<name>` -> `{"tier": ...}`.
 # Empty: every target is `unknown`. Here (beside `CONTEXT_DEFAULTS`, below) so
 # `crew_upgrade.CONFIG_BLOCKS` can reach it. Read by `crew_tiers.resolve` ONLY,

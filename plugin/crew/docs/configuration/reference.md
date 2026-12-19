@@ -5,7 +5,7 @@ Generated from the code by `python3 docs/guides/crew/src/config_reference.py --w
 layer rules, the sections below and, per family, every key's allowed values and
 arrival version. The reasoning behind the keys is in `docs/crew/config-rationale.md`.
 
-103 keys: 64 settable in the machine-global file, 39 repo-only.
+105 keys: 66 settable in the machine-global file, 39 repo-only.
 
 ## The two layers
 
@@ -442,7 +442,7 @@ removes only a removed key that still holds its old default, after a `<file>.bak
 | `core` | 27 |
 | `providers` | 18 |
 | `guards` | 3 |
-| `cloud` | 14 |
+| `cloud` | 16 |
 | `trackers` | 5 |
 | `autopilot` | 15 |
 | `context` | 11 |
@@ -513,7 +513,7 @@ removes only a removed key that still holds its old default, after a `<file>.bak
 | `guards.overrides` | both, ratchet | `{}` | object of guard name to tier (checked in `hooks/scripts/crew_guards.py`) | 1.2.62 | `guards.overrides.<guard>`: one guard's tier, replacing the profile's value for it. Each entry is checked against that guard's own tiers; a bad one reads as the floor. |
 | `guards.git.allow` | both | `null` | null, `"off"`, `"all"` or a list of git subcommand names (coerced in `hooks/scripts/crew_gitallow.py`) | 1.3.125 | The owner's switch that stops crew's command guards blocking or asking on git commands: `"all"` lets a line of only plain git commands past the force-push rule and the promote gate (unless a declared deploy is itself a git command); a list of subcommands (`["commit", "push"]`) lets only those through, with every option they take (listing `push` lets `push --force` through). null or `"off"` changes nothing. Machine file only, and only after `/crew:confirm-config` twice (`crew_confirm_config.py propose --key guards.git.allow --value ...`); a value written any other way, or any later change to the machine file outside crew's config writer, reads as off, and a repo `"off"` or unreadable repo file vetoes it. FAIL-CLOSED ALLOWLIST: a line is exempt only when it is ONE command, exactly `git` with plain literal words (no `$`, backtick, glob, brace, leading `~`, parenthesis, PowerShell expression or `%NAME%`; no separator, redirection, heredoc, continuation or comment, so a chain is judged as before); a git command carrying `-c`, a command to run (`rebase --exec`, `push --receive-pack`, `submodule foreach`, ...) or a `git config` write is never exempt. |
 
-## `cloud` keys (14)
+## `cloud` keys (16)
 
 | Key | Layer | Default | Values | Since | Summary |
 |---|---|---|---|---|---|
@@ -531,6 +531,8 @@ removes only a removed key that still holds its old default, after a `<file>.bak
 | `unattendedCloud.aws.readOnly.identity` | machine-only | `null` | ARN prefix ending in `/`, or null (coerced in `hooks/scripts/crew_unattended.py`) | 1.1.10 | The assumed-role ARN prefix STS must report for that profile, ending in `/`; null refuses every launch. Machine file only. |
 | `unattendedCloud.aws.readOnly.region` | machine-only | `null` | region, or null (coerced in `hooks/scripts/crew_unattended.py`) | 1.1.10 | The AWS region the unattended run gets; null is `us-east-1`. Machine file only. |
 | `unattendedCloud.aws.nonProd` | machine-only | `{}` | object: environment name -> {profile, identity, region?} (checked in `hooks/scripts/crew_unattended.py`) | 1.1.10 | Environment name -> `{profile, identity, region?}` (region optional, default `us-east-1`) for `launch --environment NAME`; usable only where the repo's `environments.nonProd` agrees. Machine file only. |
+| `production.hours` | machine-only | `null` | null or object with IANA timezone and nonempty ranges of days (mon to sun), start and end (HH:MM) (coerced in `hooks/scripts/crew_prodwindow.py`) | 1.3.268 | Protected business hours. Machine file only. Report-only until R-45 wires it. |
+| `production.windows` | machine-only | `[]` | list of objects with unique id, offset-aware ISO start and end, and confirmed (by, offset-aware at, sha256 digest of canonical id/start/end JSON) (coerced in `hooks/scripts/crew_prodwindow.py`) | 1.3.268 | Owner-confirmed change windows. Machine file only. Protected. Report-only until R-45 wires it. |
 
 ## `trackers` keys (5)
 
