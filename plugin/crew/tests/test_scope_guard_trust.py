@@ -794,6 +794,27 @@ def test_guard_missing_account_home(machine_shell, monkeypatch, tmp_path, tool):
     assert "verifyTrust.autoOwners" in (scope_guard.trust_refusal(data) or "")
 
 
+@pytest.mark.parametrize("parent", ["plugin", "docs"])
+@pytest.mark.parametrize("command", [
+    'git commit -m "fix config"',
+    'git commit -m "fix the crew config"',
+    'gh pr create --title "crew: config" --body x',
+    'git commit -m "crew" && echo "$d/$f"',
+    'git commit -m "docs(crew): rebuild config"',
+])
+def test_unrelated_crew_cwd_allowed(machine_shell, tmp_path, parent, command):
+    cwd = tmp_path / parent / "crew"
+    cwd.mkdir(parents=True)
+    assert machine_shell(command, cwd=cwd) is None
+
+
+def test_machine_config_from_unrelated_crew_cwd(machine_shell, tmp_path):
+    cwd = tmp_path / "plugin" / "crew"
+    cwd.mkdir(parents=True)
+    assert "verifyTrust.autoOwners" in (
+        machine_shell("cp x ~/.claude/crew/config.json", cwd=cwd) or "")
+
+
 def test_machine_cwd_write(machine_shell, tmp_path):
     assert "verifyTrust.autoOwners" in (
         machine_shell("cp x config.json", cwd=tmp_path / "custom home/crew") or "")

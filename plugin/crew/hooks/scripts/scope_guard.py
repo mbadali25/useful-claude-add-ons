@@ -1870,13 +1870,14 @@ def _machine_config_named(text, cwd):
         return True
     cwd = cwd or os.getcwd()
     current = os.path.normcase(os.path.realpath(cwd))
-    nearby = os.path.basename(current).lower() == "crew"
+    crew_cwd = os.path.basename(current).lower() == "crew"
     # Escaped JSON quotes alone do not make each field a Windows path.
-    if (not nearby and "crew" not in lower and ".json" not in lower
+    if (not crew_cwd and "crew" not in lower and ".json" not in lower
             and "/" not in text and "\\" not in text.replace('\\"', '')):
         return False
     text = text.replace("\\", "/")
     machine = _resolved_machine_config()
+    nearby = machine is None and crew_cwd
     nearby = nearby or _cd_near_config(text, current, machine)
     if machine is None:
         return _assembled_config_named(text, nearby=nearby)
