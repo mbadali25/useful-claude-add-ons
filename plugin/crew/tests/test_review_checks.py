@@ -2355,9 +2355,22 @@ def test_the_post_kill_drain_and_reap_share_one_deadline(tmp_path, fake, monkeyp
 
     # CLDDEV-218: with a 1 s timeout a loaded CI runner (#871, 2026-12-18)
     # killed the fake linter before it had spawned the holder that keeps the
-    # pipes open, so the post-kill drain had nothing to wait on. 3 s gives it
-    # room to start; the bound below is that timeout + _REAP_SECONDS + 5 s of
-    # slack, a hang guard only. The share-one-deadline property is `bounded`.
+    # pipes open, so the post-kill drain had nothing to wait on. The Popen
+    # below now returns only once the holder's pid file exists (up to 60 s),
+    # so the timeout starts with the holder running; that wait is left out of
+    # `elapsed`. The bound below is timeout + _REAP_SECONDS + 5 s of slack, a
+    # hang guard only. The share-one-deadline property is `bounded`.
+    real_init = subprocess.Popen.__init__
+    waited = []
+
+    def init(self, *args, **kwargs):
+        real_init(self, *args, **kwargs)
+        began = time.monotonic()
+        while not pid_out.exists() and time.monotonic() < began + 60:
+            time.sleep(0.05)
+        waited.append(time.monotonic() - began)
+    monkeypatch.setattr(subprocess.Popen, "__init__", init)
+
     timeout = 3
     started = time.monotonic()
     try:
@@ -2366,7 +2379,7 @@ def test_the_post_kill_drain_and_reap_share_one_deadline(tmp_path, fake, monkeyp
     finally:
         if pid_out.exists():
             _kill_quietly(int(pid_out.read_text(encoding="utf-8")))
-    elapsed = time.monotonic() - started
+    elapsed = time.monotonic() - started - sum(waited)
 
     bounded = [g for g in given if g is not None]
     assert (bounded != [] and max(bounded) <= 0.5, elapsed < timeout + 2 + 5) == (

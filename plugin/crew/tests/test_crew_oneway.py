@@ -513,6 +513,14 @@ LONG = 4000
 LONG_RATIO_LIMIT = 8.0
 LONG_FLOOR_SECONDS = 0.05
 LONG_TRIES = 3
+# The R13 self-check (case_long_swallowed_exec_chain_is_linear against its
+# quadratic mutant) also fails a large-size run over this fixed bound. Under
+# bursty load the small size can be inflated more than the large one, dragging
+# the mutant's ratio under LONG_RATIO_LIMIT (8 of 20 WSL runs in review); load
+# only slows the mutant, so it stays over the bound. Measured, fastest of
+# LONG_TRIES at LONG: real module 0.026 s (Windows), quadratic mutant 2.6-3.6 s.
+# The main test above keeps the ratio alone: an absolute bound is what flaked.
+LONG_SELF_CHECK_SECONDS = 1.0
 LONG_COMMANDS = (
     (lambda n: "echo " + "--unknown exec " * n + "terraform state rm x", "clear"),
     (lambda n: "terragrunt " + "--unknown exec " * n + "terraform state rm x", "hit"),
@@ -1336,6 +1344,7 @@ def case_long_swallowed_exec_chain_is_linear(mod):
         return best
     small, large = fastest(LONG // 4), fastest(LONG)
     assert large < LONG_RATIO_LIMIT * max(small, LONG_FLOOR_SECONDS), (small, large)
+    assert large < LONG_SELF_CHECK_SECONDS, (small, large)
 
 
 def case_block_fd_copy_glued_to_a_word(mod):
