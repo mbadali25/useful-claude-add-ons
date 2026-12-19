@@ -81,6 +81,7 @@ are left out of the blank, each with its reason; `template.annotated.md` shows w
 Follow these steps in order. Do not ask the owner anything this guide or `keys.json` answers.
 
 1. Read this guide and `keys.json`, both in `${CLAUDE_PLUGIN_ROOT}/docs/configuration/`.
+   `crew_config.py --guide` prints the absolute path of this guide.
 2. See what is set now, and which layer set it:
 
    ```

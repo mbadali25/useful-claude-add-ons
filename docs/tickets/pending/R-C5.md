@@ -1,6 +1,6 @@
 # R-C5: Pointers from crew-setup, `/crew:init`, `/crew:help`, `/crew:config`; `crew_config.py --guide`
 
-Status: blocked: waits for R-C3.
+Status: in progress: CLDDEV-112 (PR to follow).
 Phase: Phase 13 — Configuration guide shipped in the plugin (new in revision 3; starts right after Phase 0)
 Size: S
 Model tier: Sonnet 5.5
