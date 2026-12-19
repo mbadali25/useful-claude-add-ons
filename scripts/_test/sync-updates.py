@@ -85,10 +85,15 @@ ROOT_README = """# Root
 
 
 # Stand-ins for the two generators sync-updates.py runs (CLDDEV-217). Each keeps
-# its state in "<script>.state" ("current" or "stale", or "broken" to fail every
-# mode with exit 2) and appends every argv it is called with to "<script>.log",
-# so a case can tell what was checked and what was written.
-STUB = '''import sys
+# its state in "<script>.state" and appends every argv it is called with to
+# "<script>.log", so a case can tell what was checked and what was written.
+# States: "current"; "stale" (--write fixes it); "stuck" (--write exits 0 but
+# leaves it stale); "crash" (every mode raises, a traceback with exit 1, the same
+# exit code as stale); "broken" (every mode exits 2). A stale check exits 1 and
+# writes the real generator's stale marker to stderr: the text of
+# "<script>.marker" (the standards export's "standards export STALE"), or
+# nothing when there is no marker file (the inventory's silent --check).
+STUB = '''import os, sys
 state_path = __file__ + ".state"
 with open(__file__ + ".log", "a", encoding="utf-8") as log:
     log.write(" ".join(sys.argv[1:]) + "\\n")
@@ -97,14 +102,20 @@ with open(state_path, encoding="utf-8") as handle:
 if state == "broken":
     print("stub: broken", file=sys.stderr)
     sys.exit(2)
+if state == "crash":
+    raise RuntimeError("stub: crashed")
 if "--write" in sys.argv:
-    with open(state_path, "w", encoding="utf-8") as handle:
-        handle.write("current")
+    if state != "stuck":
+        with open(state_path, "w", encoding="utf-8") as handle:
+            handle.write("current")
     sys.exit(0)
 if "--check" in sys.argv:
-    if state != "current":
-        print("stub: STALE", file=sys.stderr)
-    sys.exit(0 if state == "current" else 1)
+    if state == "current":
+        sys.exit(0)
+    if os.path.exists(__file__ + ".marker"):
+        with open(__file__ + ".marker", encoding="utf-8") as handle:
+            print(handle.read().strip() + ": stub", file=sys.stderr)
+    sys.exit(1)
 sys.exit(3)
 '''
 INVENTORY = "plugin/crew/tests/optin_inventory.py"
@@ -136,6 +147,7 @@ def build(tmp: str, log: str, root_readme: str = ROOT_README) -> None:
     write(tmp, "CHANGELOG.md", log)
     stub(tmp, INVENTORY)
     stub(tmp, STANDARDS)
+    write(tmp, STANDARDS + ".marker", "standards export STALE")
 
 
 def write(tmp: str, rel: str, text: str) -> None:
@@ -360,7 +372,6 @@ def case_stale_inventory_fails_check(tmp):
     assert check.returncode == 1, (check.returncode, check.stdout, check.stderr)
     assert STALE_INVENTORY in check.stdout.splitlines(), check.stdout
     assert STALE_STANDARDS not in check.stdout, check.stdout
-    assert "stub: STALE" in check.stdout, check.stdout
     # --check writes nothing.
     assert read(tmp, INVENTORY + ".state") == "stale"
     assert all("--write" not in line for line in calls(tmp, INVENTORY)), calls(tmp, INVENTORY)
@@ -374,6 +385,7 @@ def case_stale_standards_fails_check(tmp):
     assert check.returncode == 1, (check.returncode, check.stdout, check.stderr)
     assert STALE_STANDARDS in check.stdout.splitlines(), check.stdout
     assert STALE_INVENTORY not in check.stdout, check.stdout
+    assert "standards export STALE: stub" in check.stdout, check.stdout
     assert read(tmp, STANDARDS + ".state") == "stale"
     assert calls(tmp, STANDARDS)[-1] == "export --check --root .", calls(tmp, STANDARDS)
 
@@ -414,9 +426,46 @@ def case_missing_generator_is_structural(tmp):
 def case_broken_generator_is_structural(tmp):
     build(tmp, changelog(ENTRY_A, ENTRY_B))
     write(tmp, INVENTORY + ".state", "broken")
+    for args in ((), ("--check",)):
+        result = run(tmp, *args)
+        assert result.returncode == 2, (args, result.returncode, result.stdout, result.stderr)
+        assert "crashed (exit 2)" in result.stderr and "stub: broken" in result.stderr, result.stderr
+
+
+def case_crashing_check_is_structural_not_stale(tmp):
+    # A traceback exits 1, the same code as a clean stale report (N1).
+    for rel in (INVENTORY, STANDARDS):
+        build(tmp, changelog(ENTRY_A, ENTRY_B))
+        write(tmp, rel + ".state", "crash")
+        for args in (("--check",), ()):
+            result = run(tmp, *args)
+            assert result.returncode == 2, (rel, args, result.returncode, result.stdout, result.stderr)
+            assert STALE_INVENTORY not in result.stdout and STALE_STANDARDS not in result.stdout, \
+                (rel, args, result.stdout)
+            assert "crashed (exit 1)" in result.stderr and "RuntimeError" in result.stderr, result.stderr
+        shutil.rmtree(tmp)
+        os.makedirs(tmp)
+
+
+def case_unmarked_failure_is_structural_not_stale(tmp):
+    # Exit 1 without the generator's own stale marker is not a stale report.
+    build(tmp, changelog(ENTRY_A, ENTRY_B))
+    os.remove(os.path.join(tmp, STANDARDS + ".marker"))
+    write(tmp, STANDARDS + ".state", "stale")
+    result = run(tmp, "--check")
+    assert result.returncode == 2, (result.returncode, result.stdout, result.stderr)
+    assert "crashed (exit 1)" in result.stderr, result.stderr
+
+
+def case_write_that_leaves_it_stale_is_structural(tmp):
+    # The write exits 0 but the re-check is still stale (N2).
+    build(tmp, changelog(ENTRY_A, ENTRY_B))
+    write(tmp, INVENTORY + ".state", "stuck")
     result = run(tmp)
     assert result.returncode == 2, (result.returncode, result.stdout, result.stderr)
-    assert "still stale after" in result.stderr and "stub: broken" in result.stderr, result.stderr
+    assert "still stale after" in result.stderr and "write exit 0, check exit 1" in result.stderr, \
+        result.stderr
+    assert calls(tmp, INVENTORY) == ["--check", "--write", "--check"], calls(tmp, INVENTORY)
 
 
 CASES = [
@@ -430,7 +479,13 @@ CASES = [
     ("edge: a current generated file is checked, not rewritten",
      case_current_generated_files_are_not_rewritten),
     ("structural: a missing generator exits 2, never skipped", case_missing_generator_is_structural),
-    ("structural: a generator still stale after its write exits 2", case_broken_generator_is_structural),
+    ("structural: a generator exiting 2 exits 2 in both modes", case_broken_generator_is_structural),
+    ("structural: a check that crashes (traceback, exit 1) exits 2, not stale, in both modes",
+     case_crashing_check_is_structural_not_stale),
+    ("structural: exit 1 without the generator's stale marker exits 2, not stale",
+     case_unmarked_failure_is_structural_not_stale),
+    ("structural: a write that exits 0 but leaves the file stale exits 2",
+     case_write_that_leaves_it_stale_is_structural),
     ("must-block: a block left on older entries fails --check and is not written",
      case_older_entries_fail_check),
     ("must-block: a block missing the second entry fails --check", case_missing_entry_fails_check),

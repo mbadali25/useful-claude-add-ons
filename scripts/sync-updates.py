@@ -77,15 +77,24 @@ SOURCES = {
 
 # Generated files whose own generator owns the content (CLDDEV-217): a label for
 # the messages, the generator's argv after the interpreter (run from ROOT), and
-# the extra arguments for its check and write modes. Each generator's --check
-# exits 0 when current and non-zero when stale.
+# the extra arguments for its check and write modes, and its stale marker.
+#
+# Each generator's --check exits 0 when current and 1 when stale -- but Python
+# also exits 1 on an uncaught exception, so the exit code alone cannot tell
+# "stale" from "crashed". The stale marker is each generator's own contract for
+# a clean stale report: optin_inventory.py --check prints nothing at all (None:
+# stderr must be empty), crew_standards.py export --check writes lines starting
+# "standards export STALE" to stderr. A check is stale only when it exits 1,
+# its stderr carries no traceback, and the marker holds; anything else non-zero
+# is a crashed generator, which is structural (exit 2), never "stale".
 GENERATORS = (
     ("plugin/crew/tests/data/optin_inventory.json",
-     ("plugin/crew/tests/optin_inventory.py",), ("--check",), ("--write",)),
+     ("plugin/crew/tests/optin_inventory.py",), ("--check",), ("--write",), None),
     ("crew standards exports",
      ("plugin/crew/hooks/scripts/crew_standards.py", "export"),
-     ("--check", "--root", "."), ("--write", "--root", ".")),
+     ("--check", "--root", "."), ("--write", "--root", "."), "standards export STALE"),
 )
+TRACEBACK = "Traceback (most recent call last):"
 
 CHANGELOG = "CHANGELOG.md"
 WHATS_NEW_HOST = "README.md"
@@ -360,23 +369,34 @@ def generator_output(result: subprocess.CompletedProcess) -> str:
     return "\n".join(part.strip() for part in (result.stdout, result.stderr) if part.strip())
 
 
+def is_stale_report(result: subprocess.CompletedProcess, marker: str | None) -> bool:
+    """True when a non-zero check is the generator's clean "stale" report (see GENERATORS)."""
+    if result.returncode != 1 or TRACEBACK in result.stderr:
+        return False
+    return not result.stderr.strip() if marker is None else marker in result.stderr
+
+
 def generated(check: bool) -> list[str]:
     """Check, and unless ``check`` regenerate, every file in GENERATORS.
 
     Returns the labels still stale (``check`` only) and prints what it wrote.
     A missing generator is structural, never skipped: skipping would report a
-    file "current" that nothing looked at. A write that leaves the file stale
-    is structural too, so a generator that crashes is not mistaken for one
-    that only had work to do.
+    file "current" that nothing looked at. A check that crashed rather than
+    reported stale is structural in both modes, and so is a write that leaves
+    the file stale, so a broken generator is never mistaken for one that only
+    had work to do.
     """
     stale = []
-    for label, argv, check_args, write_args in GENERATORS:
+    for label, argv, check_args, write_args, marker in GENERATORS:
         script = ROOT / argv[0]
         if not script.is_file():
             fail(f"{argv[0]} does not exist, so {label} cannot be checked")
         result = run_generator(argv, check_args)
         if result.returncode == 0:
             continue
+        if not is_stale_report(result, marker):
+            fail(f"{' '.join(argv + check_args)} crashed (exit {result.returncode}) instead of "
+                 f"reporting {label} current or stale:\n" + generator_output(result))
         if check:
             print(f"sync-updates: {label} is stale -- run scripts/sync-updates.py")
             detail = generator_output(result)
