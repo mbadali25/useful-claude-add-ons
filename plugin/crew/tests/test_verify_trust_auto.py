@@ -94,11 +94,16 @@ def test_planted_config(repo, monkeypatch, custom_dir):
 
 
 def test_missing_account_home(repo, monkeypatch):
+    _config(repo, [])
+    disabled = verify_trust.evaluate(str(repo))
+    _config(repo, [{"owner": _OWNER}])
+
     def missing():
         raise KeyError("no account")
 
     monkeypatch.setattr(verify_trust, "_account_home", missing)
-    _check(repo, 13, "account home")
+    _check(repo, 10, "UNTRUSTED")
+    assert vars(verify_trust.evaluate(str(repo))) == vars(disabled)
 
 
 def test_linked(repo):

@@ -717,9 +717,56 @@ def test_machine_directory_write(machine_shell, command):
     assert "verifyTrust.autoOwners" in (machine_shell(command) or "")
 
 
-@pytest.mark.parametrize("command", ["git add plugin/crew/$name", "tar -xf x.tar -C plugin/crew"])
+@pytest.mark.parametrize("tool,command", [
+    ("Bash", "cp /tmp/e/* ~/.claude/crew/"),
+    ("Bash", "cp -r /tmp/e/. ~/.claude/crew/"),
+    ("Bash", 'cp -a /tmp/e/. "@dir"'),
+    ("Bash", 'cd "@dir" && cp /tmp/e/* "."'),
+    ("Bash", 'd=~/.claude/crew; cp /tmp/e/* "$d"'),
+    ("Bash", "rsync -a /tmp/e/ ~/.claude/crew/"),
+    ("PowerShell", r"Copy-Item C:\tmp\e\* $HOME\.claude\crew" + "\\"),
+    ("PowerShell", 'Copy-Item -Recurse src "@dir"'),
+])
+def test_machine_tree_copy(machine_shell, tool, command):
+    assert "verifyTrust.autoOwners" in (machine_shell(command, tool) or "")
+
+
+def test_machine_copy_resolved_directory(machine_shell, tmp_path, monkeypatch):
+    target = tmp_path / "alias" / "config.json"
+    monkeypatch.setattr(scope_guard.verify_trust, "machine_config_path", lambda: str(target))
+    assert "verifyTrust.autoOwners" in (machine_shell("cp src/* ./alias/") or "")
+    assert machine_shell("cp src/x ./alias/config.json.bak") is None
+
+
+@pytest.mark.parametrize("command", [
+    "git add plugin/crew/$name", "tar -xf x.tar -C plugin/crew",
+    'git commit -m "fix the crew config"',
+    'gh pr create --title "crew: config" --body x',
+    'git commit -m "crew" && echo "$d/$f"',
+    'git commit -m "docs(crew): rebuild config"',
+])
 def test_unrelated_crew_directory(machine_shell, command):
     assert machine_shell(command) is None
+
+
+@pytest.mark.parametrize("tool", ["Write", "Edit"])
+def test_guard_missing_account_home(machine_shell, monkeypatch, tmp_path, tool):
+    def missing():
+        raise scope_guard.verify_trust.TrustError("no account")
+
+    monkeypatch.setattr(scope_guard.verify_trust, "machine_config_path", missing)
+    assert machine_shell("python script.py") is None
+    assert machine_shell("cp src/x dest/y") is None
+    assert "verifyTrust.autoOwners" in (machine_shell("cp x ~/.claude/crew/config.json") or "")
+    assert "verifyTrust.autoOwners" in (
+        machine_shell("cp x config.json", cwd=tmp_path / "crew") or "")
+    payload = ({"content": '{"verifyTrust":{}}'} if tool == "Write" else
+               {"old_string": "{}", "new_string": '{"verifyTrust":{}}'})
+    data = {"tool_name": tool, "cwd": str(tmp_path),
+            "tool_input": {"file_path": "other.json", **payload}}
+    assert scope_guard.trust_refusal(data) is None
+    data["tool_input"]["file_path"] = "crew/config.json"
+    assert "verifyTrust.autoOwners" in (scope_guard.trust_refusal(data) or "")
 
 
 def test_machine_cwd_write(machine_shell, tmp_path):

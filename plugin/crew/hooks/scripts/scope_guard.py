@@ -1760,7 +1760,10 @@ def _machine_edit_changes(tool, payload, path, settings=False):
 
 
 _CREW_DIRECTORY = re.compile(
-    r"(?:\.claude/+|\$[\w:{}]+/+|%\w+%/+|(?<![./\w]))crew(?=/|[\s'\";&|)]|$)", re.I)
+    r"(?:\.claude/+|\$[\w:{}]+/+|%\w+%/+)crew(?=/|[\s'\";&|)]|$)", re.I)
+_COPY_COMMAND = re.compile(r"(?<![.\w-])(?:cp|copy|Copy-Item|rsync)\b", re.I)
+_COPY_DIRECTORY = re.compile(r"""(?:\bcrew|(?<![^\s'"])\.)/*(?=[\s'";&|)]|$)""", re.I)
+_COPY_VARIABLE = re.compile(r"""\$[\w:{}]+/*['"]?\s*(?=[;&|)]|$)""")
 _TREE_COPY = re.compile(r"(?<![.\w-])(?:tar|unzip|Expand-Archive|robocopy|xcopy)\b", re.I)
 _DIRECTORY_REMOVE = re.compile(
     r"(?<![.\w-])(?:mv|rm|rmdir|move|ren|"
@@ -1785,6 +1788,15 @@ def _assembled_config_named(text, nearby):
     # even when the command names only the destination directory.
     if _TREE_COPY.search(folded):
         return True
+    # A source glob or tree can supply the filename. A literal backup
+    # operand such as crew/config.json.bak is not a directory destination.
+    copy_command = _COPY_COMMAND.search(folded)
+    if copy_command:
+        if _COPY_DIRECTORY.search(folded, copy_command.end()):
+            return True
+        if (_DIRECTORY_OPERAND.search(folded, 0, copy_command.start())
+                and _COPY_VARIABLE.search(folded, copy_command.end())):
+            return True
     removal = _DIRECTORY_REMOVE.search(folded)
     if removal and _DIRECTORY_OPERAND.search(folded, removal.end()):
         return True
@@ -1795,6 +1807,11 @@ def _assembled_config_named(text, nearby):
         if name == "config.json" or (part["join"] and "config.json".startswith(name)):
             return True
     return False
+
+
+def _resolved_machine_config():
+    path = verify_trust.optional_machine_config_path()
+    return os.path.normcase(os.path.realpath(path)) if path else None
 
 
 def _machine_config_named(text, cwd):
@@ -1809,28 +1826,38 @@ def _machine_config_named(text, cwd):
     lower = text.lower()
     if "verifytrust" in lower and not re.search(r"config\.json\.[\w.-]+", text, re.I):
         return True
-    machine = os.path.normcase(os.path.realpath(verify_trust.machine_config_path()))
-    directory = os.path.dirname(machine)
     cwd = cwd or os.getcwd()
     current = os.path.normcase(os.path.realpath(cwd))
-    nearby = current == directory or os.path.basename(current).lower() == "crew"
-    # Keep resolved aliases and cwd-relative names even without a literal crew path.
-    basename = os.path.basename(machine).lower()
+    nearby = os.path.basename(current).lower() == "crew"
     # Escaped JSON quotes alone do not make each field a Windows path.
-    if (not nearby and "crew" not in lower and basename not in lower
+    if (not nearby and "crew" not in lower and ".json" not in lower
             and "/" not in text and "\\" not in text.replace('\\"', '')):
         return False
     text = text.replace("\\", "/")
+    machine = _resolved_machine_config()
+    if machine is None:
+        return _assembled_config_named(text, nearby=nearby)
+    directory = os.path.dirname(machine)
+    basename = os.path.basename(machine).lower()
+    nearby = nearby or current == directory
     # A quoted script can contain a second level of quotes around the directory.
     nearby = nearby or directory.replace("\\", "/").lower() + "/" in text.lower()
     # Long commands may repeat thousands of shell fragments. Resolve each
     # distinct path once and leave bare non-path words to the text checks.
-    words = (next(value for value in match.groups() if value) for match in _PATH_WORD.finditer(text))
-    for word in dict.fromkeys(words):
-        if word.startswith("//") or ("/" not in word and not nearby and word.lower() != basename):
+    # Keep the last position so a resolved directory alias used as a copy
+    # operand is distinguishable from a preceding cd into that directory.
+    words = {next(value for value in match.groups() if value): match.start()
+             for match in _PATH_WORD.finditer(text)}
+    copy = _COPY_COMMAND.search(text)
+    for word, position in words.items():
+        operand = copy and position >= copy.end()
+        if word.startswith("//") or ("/" not in word and not nearby and not operand
+                                     and word.lower() != basename):
             continue
         path = os.path.normcase(os.path.realpath(os.path.join(cwd, os.path.expanduser(word))))
         if path == machine:
+            return True
+        if operand and path == directory:
             return True
         if path == directory or os.path.dirname(path) == directory:
             nearby = True
@@ -1924,15 +1951,14 @@ def trust_refusal(data):
         absolute = os.path.abspath(target)
         real = role_write_guard._resolve_real_target(absolute)  # pylint: disable=protected-access
         if tool in ("Write", "Edit", "MultiEdit"):
-            machine = os.path.realpath(verify_trust.machine_config_path())
             candidate = os.path.join(data.get("cwd") or os.getcwd(), target)
             resolved = os.path.realpath(candidate)
             names = [os.path.normpath(p).replace("\\", "/").lower() for p in (candidate, resolved)]
             if (any(re.search(r"(?:^|/)\.claude/settings[^/]*\.json$", p) for p in names)
                     and _machine_edit_changes(tool, tool_input, candidate, settings=True)):
                 return _SETTINGS_REFUSAL
-            if ((os.path.normcase(resolved) == os.path.normcase(machine)
-                 or any(p.endswith("/crew/config.json") for p in names))
+            if ((any(p.endswith("/crew/config.json") for p in names)
+                 or os.path.normcase(resolved) == _resolved_machine_config())
                     and _machine_edit_changes(tool, tool_input, candidate)):
                 return _AUTO_REFUSAL
         for path in (absolute, real):

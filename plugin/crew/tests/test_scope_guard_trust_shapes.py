@@ -662,13 +662,18 @@ def test_a_word_too_long_to_read_after_an_opener_counts_as_a_run(tool):
 
 def test_only_a_possible_config_path_needs_an_assembly_scan(monkeypatch, tmp_path):
     scans = []
+    lookups = []
+    monkeypatch.setattr(scope_guard.verify_trust, "machine_config_path",
+                        lambda: lookups.append(True))
     monkeypatch.setattr(scope_guard, "_assembled_config_named",
                         lambda text, nearby: scans.append(text))
     command = "echo " + ("(A=" * 85 + " ") * 31 + "a" * 150_000
     scope_guard._machine_config_named(command, str(tmp_path))
     assert not scans
+    assert not lookups
     scope_guard._machine_config_named(command + " ~/.claude/crew/*", str(tmp_path))
     assert len(scans) == 1
+    assert len(lookups) == 1
 
 
 # Review 6, finding 2: 31 words of 256 glued brackets hold 7,936 openers, and every

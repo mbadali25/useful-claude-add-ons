@@ -875,8 +875,18 @@ def parse_machine_config(text):
     return data
 
 
+def optional_machine_config_path():
+    """Without an account home there is no source of automatic grants."""
+    try:
+        return machine_config_path()
+    except TrustError:
+        return None
+
+
 def _auto_owners(root):
-    path = machine_config_path()
+    path = optional_machine_config_path()
+    if path is None:
+        return {}
     _check_store_location(path, "machine config", root)
     try:
         raw = read_regular(path)
