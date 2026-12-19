@@ -1759,25 +1759,41 @@ def _machine_edit_changes(tool, payload, path, settings=False):
         return True
 
 
-_CREW_DIRECTORY = re.compile(r"(?<![.\w])crew/*(?=[\s'\";&|)]|$)", re.I)
-_CONFIG_PART = re.compile(r"""(?<![\w.-])(?P<direct>crew/+)?(?P<name>c[a-z0-9_.-]*)
+_CREW_DIRECTORY = re.compile(
+    r"(?:\.claude/+|\$[\w:{}]+/+|%\w+%/+|(?<![./\w]))crew(?=/|[\s'\";&|)]|$)", re.I)
+_TREE_COPY = re.compile(r"(?<![.\w-])(?:tar|unzip|Expand-Archive|robocopy|xcopy)\b", re.I)
+_DIRECTORY_REMOVE = re.compile(
+    r"(?<![.\w-])(?:mv|rm|rmdir|move|ren|"
+    r"Move-Item|Remove-Item|Rename-Item)\b", re.I)
+_DIRECTORY_OPERAND = re.compile(r"\bcrew/*(?=[\s'\";&|)]|$)", re.I)
+_CONFIG_GLOB = re.compile(r"(?<![.\w])crew/+[$*`?\[]", re.I)
+_LIST_CREW = re.compile(r"ls +(?:-[a-zA-Z]+ +)*~/\.claude/crew/\* *")
+_CONFIG_PART = re.compile(r"""(?<![\w.-])(?P<name>c[a-z0-9_.-]*)
                             (?P<join>[$*`?\['"+])?""", re.I | re.X)
 _PATH_WORD = re.compile(r""" "([^"]+)" | '([^']+)' | ([^\s'";&|<>()=,]+) """, re.X)
 
 
 def _assembled_config_named(text, nearby):
     """A config directory and a possible config name can be separate shell words."""
-    folded = _fold_dotdot(text)
-    if re.search(r"(?<![.\w])crew/+[$*`?\[]", folded, re.I):
-        return True
+    folded = _fold_dotdot(text) if "/." in text else text
     nearby = nearby or _CREW_DIRECTORY.search(folded)
-    if nearby and re.search(r"/[$`]", folded):
+    if not nearby:
+        return False
+    if _CONFIG_GLOB.search(folded):
+        return True
+    # Extractors and tree copies can supply config.json from their input
+    # even when the command names only the destination directory.
+    if _TREE_COPY.search(folded):
+        return True
+    removal = _DIRECTORY_REMOVE.search(folded)
+    if removal and _DIRECTORY_OPERAND.search(folded, removal.end()):
+        return True
+    if re.search(r"/[$`]", folded):
         return True
     for part in _CONFIG_PART.finditer(folded):
-        if nearby or part["direct"]:
-            name = part["name"].lower()
-            if name == "config.json" or (part["join"] and "config.json".startswith(name)):
-                return True
+        name = part["name"].lower()
+        if name == "config.json" or (part["join"] and "config.json".startswith(name)):
+            return True
     return False
 
 
@@ -1790,27 +1806,43 @@ def _machine_config_named(text, cwd):
     """
     # Removing backslashes on the second reading joins a Windows directory
     # to the filename. Still recognise a literal backup suffix there.
-    if "verifytrust" in text.lower() and not re.search(r"config\.json\.[\w.-]+", text, re.I):
+    lower = text.lower()
+    if "verifytrust" in lower and not re.search(r"config\.json\.[\w.-]+", text, re.I):
         return True
-    text = text.replace("\\", "/")
     machine = os.path.normcase(os.path.realpath(verify_trust.machine_config_path()))
     directory = os.path.dirname(machine)
     cwd = cwd or os.getcwd()
     current = os.path.normcase(os.path.realpath(cwd))
     nearby = current == directory or os.path.basename(current).lower() == "crew"
+    # Keep resolved aliases and cwd-relative names even without a literal crew path.
+    basename = os.path.basename(machine).lower()
+    # Escaped JSON quotes alone do not make each field a Windows path.
+    if (not nearby and "crew" not in lower and basename not in lower
+            and "/" not in text and "\\" not in text.replace('\\"', '')):
+        return False
+    text = text.replace("\\", "/")
+    # A quoted script can contain a second level of quotes around the directory.
+    nearby = nearby or directory.replace("\\", "/").lower() + "/" in text.lower()
     # Long commands may repeat thousands of shell fragments. Resolve each
     # distinct path once and leave bare non-path words to the text checks.
     words = (next(value for value in match.groups() if value) for match in _PATH_WORD.finditer(text))
     for word in dict.fromkeys(words):
-        if word.startswith("//") or ("/" not in word and not nearby
-                                     and word.lower() != os.path.basename(machine).lower()):
+        if word.startswith("//") or ("/" not in word and not nearby and word.lower() != basename):
             continue
         path = os.path.normcase(os.path.realpath(os.path.join(cwd, os.path.expanduser(word))))
         if path == machine:
             return True
-        if path == directory:
+        if path == directory or os.path.dirname(path) == directory:
             nearby = True
     return _assembled_config_named(text, nearby)
+
+
+def _config_read_only(written, tool):
+    # A literal home-directory listing has no writable operand. Validate
+    # its options using the same allowlist as other read-only commands.
+    if tool == "Bash" and _LIST_CREW.fullmatch(written):
+        written = written.replace("~", ".").replace("*", "x")
+    return _read_only(written)
 
 
 def _trust_reading_refusal(command, written=None, tool=None, cwd=None):
@@ -1827,12 +1859,16 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None):
             return "it names CREW_VERIFY_TRUST_FILE, the verify trust store's test seam"
         return None
     plain = isinstance(written, str) and _plain_file_command(written, tool)
+    previous = None
     for text in (command, _QUOTE_RE.sub("", command)):
-        if _WRITES_RE.search(text):
-            if _machine_config_named(text, cwd):
-                return _AUTO_REFUSAL
-            if _SETTINGS_NAME.search(text) and _TRUST_ENV_NAME.search(text):
-                return _SETTINGS_REFUSAL
+        if text == previous:
+            continue
+        previous = text
+        if _machine_config_named(text, cwd) and not (written and _config_read_only(written, tool)):
+            return _AUTO_REFUSAL
+        if ("settings" in text.lower() and _WRITES_RE.search(text)
+                and _SETTINGS_NAME.search(text) and _TRUST_ENV_NAME.search(text)):
+            return _SETTINGS_REFUSAL
         if _TRUST_RE.search(text):
             return ("it changes the verify trust store (`verify_trust.py approve`, `allow-owner`, "
                     "`disallow-owner` or `revoke`); only a person at a terminal trusts a repo")

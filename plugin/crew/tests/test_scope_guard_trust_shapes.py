@@ -660,6 +660,17 @@ def test_a_word_too_long_to_read_after_an_opener_counts_as_a_run(tool):
     assert refusal(tool, unread + " v*.[p]y $X") is not None
 
 
+def test_only_a_possible_config_path_needs_an_assembly_scan(monkeypatch, tmp_path):
+    scans = []
+    monkeypatch.setattr(scope_guard, "_assembled_config_named",
+                        lambda text, nearby: scans.append(text))
+    command = "echo " + ("(A=" * 85 + " ") * 31 + "a" * 150_000
+    scope_guard._machine_config_named(command, str(tmp_path))
+    assert not scans
+    scope_guard._machine_config_named(command + " ~/.claude/crew/*", str(tmp_path))
+    assert len(scans) == 1
+
+
 # Review 6, finding 2: 31 words of 256 glued brackets hold 7,936 openers, and every
 # one of them reads the same 32 following words. One plain word of 150,000
 # characters among those was read once for each: 22.5 s in both shells, and past

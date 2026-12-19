@@ -652,8 +652,9 @@ def test_machine_shell(command):
 @pytest.fixture(name="machine_shell")
 def _machine_shell(tmp_path, monkeypatch):
     machine = tmp_path / "custom home"
-    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(machine))
     directory = machine / "crew"
+    monkeypatch.setattr(scope_guard.verify_trust, "machine_config_path",
+                        lambda: str(directory / "config.json"))
     directory.mkdir(parents=True)
 
     def refusal(command, tool="Bash", cwd=tmp_path):
@@ -705,9 +706,27 @@ def test_settings_read_allowed(machine_shell):
     assert machine_shell("Get-Content .claude/settings.json", "PowerShell") is None
 
 
+@pytest.mark.parametrize("command", [
+    'mv "@dir" old && mv replacement "@dir"',
+    'rm -rf "@dir" && mkdir "@dir"',
+    "rm -rf ~/.claude/crew && mkdir ~/.claude/crew",
+    "cp x ~/.claude/crew/*",
+    "cp x $HOME/.claude/crew/$name",
+])
+def test_machine_directory_write(machine_shell, command):
+    assert "verifyTrust.autoOwners" in (machine_shell(command) or "")
+
+
+@pytest.mark.parametrize("command", ["git add plugin/crew/$name", "tar -xf x.tar -C plugin/crew"])
+def test_unrelated_crew_directory(machine_shell, command):
+    assert machine_shell(command) is None
+
+
 def test_machine_cwd_write(machine_shell, tmp_path):
     assert "verifyTrust.autoOwners" in (
         machine_shell("cp x config.json", cwd=tmp_path / "custom home/crew") or "")
+    assert "verifyTrust.autoOwners" in (
+        machine_shell("tar -xf x.tar", cwd=tmp_path / "custom home/crew") or "")
     assert machine_shell("cp x config.json") is None
 
 
@@ -733,16 +752,57 @@ def test_machine_runtime_write(machine_shell, tool, command):
     'cp $SRC ~/.claude/crew/config.json.bak',
     'mv "$SRC" "@dir/config.json.old"',
     'cd "@dir" && cp x config.json.bak',
+    'cd "@dir" && copy x.tar config.json.bak',
     'cp x .crew/config.json',
 ])
 def test_machine_backup_allowed(machine_shell, command):
     assert machine_shell(command) is None
 
 
-@pytest.mark.parametrize("read", ["grep -n verifyTrust", "cat", "git diff --", "ls"])
+@pytest.mark.parametrize("relative", [False, True])
+@pytest.mark.parametrize("tool,command", [
+    ("PowerShell", r"copy C:\tmp\x FILE"),
+    ("PowerShell", "move x FILE"),
+    ("PowerShell", "ren FILE old.json"),
+    ("Bash", "curl -o FILE url"),
+    ("Bash", "wget -O FILE url"),
+    ("Bash", "tar -xf x.tar -C DIR"),
+    ("Bash", "unzip -o x.zip -d DIR"),
+    ("Bash", "git checkout abc -- FILE"),
+    ("PowerShell", '[IO.File]::WriteAllText(FILE, "x")'),
+    ("PowerShell", "Invoke-WebRequest url -OutFile FILE"),
+    ("PowerShell", "iwr -o FILE url"),
+    ("PowerShell", "Expand-Archive x.zip -DestinationPath DIR"),
+    ("PowerShell", "robocopy src DIR"),
+    ("PowerShell", "xcopy src DIR /E"),
+    ("Bash", """ruby -e 'File.write(FILE, "x")'"""),
+    ("PowerShell", "cmd /c copy x FILE"),
+    ("PowerShell", "certutil -decode x FILE"),
+    ("Bash", "git diff --output=FILE"),
+    ("Bash", "cat FILE && copy x FILE"),
+])
+def test_machine_unlisted_write(machine_shell, tool, command, relative):
+    # A temp path can itself contain a write alias (e.g. Windows AC).
+    home = r"$HOME\.claude\crew" if tool == "PowerShell" else "/home/user/.claude/crew"
+    directory = "." if relative else home
+    separator = "\\" if tool == "PowerShell" else "/"
+    target = "config.json" if relative else home + separator + "config.json"
+    command = command.replace("FILE", f'"{target}"').replace("DIR", f'"{directory}"')
+    if relative:
+        command = f'cd {home}; ' + command
+    assert "verifyTrust.autoOwners" in (machine_shell(command, tool) or "")
+
+
+@pytest.mark.parametrize("read", ["grep -n verifyTrust", "cat", "git diff --", "ls",
+                                  "git log --", "git show --", "git status --",
+                                  "head", "tail", "wc"])
 @pytest.mark.parametrize("name", ["config.json", "verify-trust.json"])
 def test_machine_read_allowed(machine_shell, read, name):
     assert machine_shell(f"{read} ~/.claude/crew/{name}") is None
+
+
+def test_machine_read_pipeline_allowed(machine_shell):
+    assert machine_shell('cat "@dir/config.json" | head -n 1') is None
 
 
 @pytest.mark.parametrize("replacement", ['"x"', '"github.com/other"', ''])
