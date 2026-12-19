@@ -129,13 +129,15 @@ def test_every_global_key_is_a_real_repo_config_key():
     """A global key the repo shape has never heard of would resolve into
     every repo and be read by nothing.
 
-    The one exception is a MACHINE-ONLY block (T-0044's `unattendedCloud`):
-    it is read from the machine file alone by `crew_unattended.py`, so the
-    repo shape must NOT carry it -- that is asserted, not just allowed."""
+    The repo must omit the unattendedCloud block and the machine-only
+    timing leaves of the shared production block."""
     repo = crew_config.default_config()
     for path in crew_config.leaf_paths(crew_config.default_global_config()):
         if path.split(".")[0] in crew_state.UNATTENDED_CLOUD_MACHINE_ONLY:
             assert path.split(".")[0] not in repo, path
+            continue
+        if path in {"production.hours", "production.windows"}:
+            assert path.split(".")[1] not in repo["production"], path
             continue
         node = repo
         for part in path.split("."):

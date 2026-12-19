@@ -179,7 +179,7 @@ def test_the_schema_6_bump_reaches_a_repo_at_schema_5(tmp_path):
     # `test_install_policy.py`'s sibling.
     assert "guards" not in written
     assert "github" not in written
-    # `production` is repo-only and untouched by the fix, so it still lands
+    # The production patterns are repo-only, so their block still lands
     # whole: the production pair lands at `none` WITH an empty `production`
     # block, so the strictest level there refuses the empty set until
     # somebody declares a pattern -- which is what let them ship inside a
@@ -854,32 +854,34 @@ def test_the_two_production_guards_are_declared_in_both_layers_at_none():
 
 
 def test_production_is_repo_only_and_a_global_one_is_reported():
-    """The asymmetry that makes the design work: the LEVEL is a machine fact
-    and ratchets; WHAT IS PRODUCTION is a fact about this checkout. A global
-    `production` block would carry one repo's hostnames into every other repo
-    on the machine, so it is pruned -- and REPORTED, because a key that
-    silently does nothing is worse than one refused out loud."""
-    assert "production" in crew_config.default_config()
-    assert "production" not in crew_config.default_global_config()
+    """Only timing belongs on the machine. Report any global patterns
+    so one checkout's hostnames and databases cannot reach another."""
+    assert set(crew_config.default_config()["production"]) == {"hosts", "databases"}
+    timing = {"hours": None, "windows": []}
+    assert crew_config.default_global_config()["production"] == timing
+    assert crew_config.is_global_path("production.hours")
+    assert crew_config.is_global_path("production.windows")
     assert not crew_config.is_global_path("production.hosts")
     assert not crew_config.is_global_path("production.databases")
 
     kept, ignored = crew_config.filter_global(
-        {"production": {"hosts": ["prod-web-*"]}, "guards": {"prodServer": "read"}})
+        {"production": {**timing, "hosts": ["prod-web-*"], "databases": ["prod-db-*"]},
+         "guards": {"prodServer": "read"}})
 
-    assert "production" not in kept
-    assert any(path.startswith("production") for path in ignored)
+    assert kept["production"] == timing
+    assert "production.hosts" in ignored
+    assert "production.databases" in ignored
 
 
 def test_production_patterns_never_read_the_global_layer(tmp_path,
                                                          monkeypatch):
     """Enforced by reading the repo file rather than by a rule in prose: a
-    `production` block in a global file must reach no repo, and the way to
+    production pattern in a global file must reach no repo, and the way to
     guarantee that is to never read the global layer here at all.
 
     `GLOBAL_CONFIG_PATH` is pointed at the fixture rather than only passing
     `path`, and that is what gives the test teeth. `filter_global` already
-    prunes `production` out of the merged layer, so a mutation that routed
+    prunes production patterns out of the merged layer, so a mutation that routed
     this through `resolve_config` would change nothing and the test would pass
     against it -- protected twice, tested against neither. Patching the path a
     DIRECT global read would use covers the second guard as well."""
