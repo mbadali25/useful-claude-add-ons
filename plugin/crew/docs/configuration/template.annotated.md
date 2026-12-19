@@ -186,7 +186,7 @@ Copy to `~/.claude/crew/config.json`. 62 keys in the blank, 5 left out.
 
 | Key | Blank value | Layer | Allowed values | Since | What it does |
 |---|---|---|---|---|---|
-| `relay.transport` | `"auto"` | both | `auto` \| `ai-connect` \| `internal` | 1.3.268 | Outbound session relay. `auto` tries AI Connect first and falls back once to internal messaging only on a definite failure to send. Invalid values read as `auto`. |
+| `relay.transport` | `"auto"` | both | `auto` \| `ai-connect` \| `internal` | 1.3.272 | Outbound session relay. `auto` tries AI Connect first and falls back once to internal messaging only on a definite failure to send. Invalid values read as `auto`. |
 | `pm.authority` | `"report-only"` | both, widening warned | `report-only` \| `act` \| `autonomous` | 0.11.0 or earlier | How much the PM may do unasked. A widening is warned about; the two layers combine by precedence. |
 | `pm.maxDispatches` | `3` | both | integer (coerced in `hooks/scripts/crew_state.py`) | 0.11.0 or earlier | Roles the PM may dispatch in one pass. |
 | `humanOnly.approve` | `null` | human-only opt-out | `null` \| `true` \| `false` (checked in `hooks/scripts/crew_humanonly.py`) | 1.3.9 | The owner's opt-out of `/crew:approve` being human-only. null or `true` keeps it human-only; `false` opts out only from the machine file or an untracked repo file, only after `/crew:confirm-config` twice, and a `true` in either layer vetoes. crew 1.3.27: with an opt-out in force a cli-recorded approval counts (`crew_ticket.cli_approval_allowed`). |

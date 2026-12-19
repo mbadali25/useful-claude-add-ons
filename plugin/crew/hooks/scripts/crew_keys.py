@@ -353,7 +353,7 @@ KEY_META = {
     "relay.transport": _row("Outbound session relay. `auto` tries AI Connect first and falls back "
                             "once to internal messaging only on a definite failure to send. "
                             "Invalid values read as `auto`.", "tuple", crew_config.RELAY_TRANSPORTS,
-                            "1.3.268", _S + "crew_config.py"),
+                            "1.3.272", _S + "crew_config.py"),
     # --- notify (crew_notify.py since T-0051; notify.sh is a wrapper)
     "notify.provider": _row("Where notifications go: `telegram`, `teams` or `none` (off). A "
                             "repo null inherits the machine provider; a repo `none` opts "
