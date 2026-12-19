@@ -501,7 +501,7 @@ KEY_META = {
                  "machine file may set `directive`, and switching to it is a protected "
                  "widening; a repo, ticket or `--guided` run may only set `guided`. Unknown "
                  "or unreadable reads as `guided`. Nothing reads it before R-D4.",
-                 "tuple", crew_mode.MODES, "1.3.276"),
+                 "tuple", crew_mode.MODES, "1.3.277"),
     # --- change requests
     "change.requireForProduction": _rat("Require an approved change request before "
                                         "`/crew:promote production`: a repo may turn it "
