@@ -14,6 +14,11 @@ entry, a hand-edited line. The must-allow case is a fresh render. The edge
 cases are the shapes a changelog really has: one entry, an entry with no
 ``**Summary.**`` bullet, an entry with no bullet at all.
 
+The script also runs two crew generators (CLDDEV-217). The fixture gives it
+stub generators that record their calls, so the cases check that ``--check``
+reports a stale one without writing, a plain run writes it and checks again,
+and a missing or broken generator exits 2 rather than passing.
+
 Run: python3 scripts/_test/sync-updates.py
 """
 
@@ -79,6 +84,55 @@ ROOT_README = """# Root
 """
 
 
+# Stand-ins for the two generators sync-updates.py runs (CLDDEV-217). Each keeps
+# its state in "<script>.state" and appends every argv it is called with to
+# "<script>.log", so a case can tell what was checked and what was written.
+# States: "current"; "stale" (--write fixes it); "stuck" (--write exits 0 but
+# leaves it stale); "crash" (every mode raises, a traceback with exit 1, the same
+# exit code as stale); "broken" (every mode exits 2). A stale check exits 1 and
+# writes the real generator's stale marker to stderr: the text of
+# "<script>.marker" (the standards export's "standards export STALE"), or
+# nothing when there is no marker file (the inventory's silent --check).
+STUB = '''import os, sys
+state_path = __file__ + ".state"
+with open(__file__ + ".log", "a", encoding="utf-8") as log:
+    log.write(" ".join(sys.argv[1:]) + "\\n")
+with open(state_path, encoding="utf-8") as handle:
+    state = handle.read().strip()
+if state == "broken":
+    print("stub: broken", file=sys.stderr)
+    sys.exit(2)
+if state == "crash":
+    raise RuntimeError("stub: crashed")
+if "--write" in sys.argv:
+    if state != "stuck":
+        with open(state_path, "w", encoding="utf-8") as handle:
+            handle.write("current")
+    sys.exit(0)
+if "--check" in sys.argv:
+    if state == "current":
+        sys.exit(0)
+    if os.path.exists(__file__ + ".marker"):
+        with open(__file__ + ".marker", encoding="utf-8") as handle:
+            print(handle.read().strip() + ": stub", file=sys.stderr)
+    sys.exit(1)
+sys.exit(3)
+'''
+INVENTORY = "plugin/crew/tests/optin_inventory.py"
+STANDARDS = "plugin/crew/hooks/scripts/crew_standards.py"
+
+
+def stub(tmp: str, rel: str, state: str = "current") -> None:
+    os.makedirs(os.path.dirname(os.path.join(tmp, rel)), exist_ok=True)
+    write(tmp, rel, STUB)
+    write(tmp, rel + ".state", state)
+
+
+def calls(tmp: str, rel: str) -> list[str]:
+    path = os.path.join(tmp, rel + ".log")
+    return read(tmp, rel + ".log").splitlines() if os.path.exists(path) else []
+
+
 def build(tmp: str, log: str, root_readme: str = ROOT_README) -> None:
     os.makedirs(os.path.join(tmp, "scripts"))
     shutil.copy(SCRIPT, os.path.join(tmp, "scripts", "sync-updates.py"))
@@ -91,6 +145,9 @@ def build(tmp: str, log: str, root_readme: str = ROOT_README) -> None:
               f"Nothing new in {name}.\n\n<!-- END {name}/UPDATE.md -->\n")
     write(tmp, "README.md", root_readme)
     write(tmp, "CHANGELOG.md", log)
+    stub(tmp, INVENTORY)
+    stub(tmp, STANDARDS)
+    write(tmp, STANDARDS + ".marker", "standards export STALE")
 
 
 def write(tmp: str, rel: str, text: str) -> None:
@@ -302,8 +359,133 @@ def case_batch_mode_word_is_not_a_batch(tmp):
     assert block(tmp)[0] == "- **crew 1.0.3**: Batch-mode retries. S.", block(tmp)
 
 
+STALE_INVENTORY = ("sync-updates: plugin/crew/tests/data/optin_inventory.json is stale -- "
+                   "run scripts/sync-updates.py")
+STALE_STANDARDS = "sync-updates: crew standards exports is stale -- run scripts/sync-updates.py"
+
+
+def case_stale_inventory_fails_check(tmp):
+    build(tmp, changelog(ENTRY_A, ENTRY_B))
+    assert run(tmp).returncode == 0
+    write(tmp, INVENTORY + ".state", "stale")
+    check = run(tmp, "--check")
+    assert check.returncode == 1, (check.returncode, check.stdout, check.stderr)
+    assert STALE_INVENTORY in check.stdout.splitlines(), check.stdout
+    assert STALE_STANDARDS not in check.stdout, check.stdout
+    # --check writes nothing.
+    assert read(tmp, INVENTORY + ".state") == "stale"
+    assert all("--write" not in line for line in calls(tmp, INVENTORY)), calls(tmp, INVENTORY)
+
+
+def case_stale_standards_fails_check(tmp):
+    build(tmp, changelog(ENTRY_A, ENTRY_B))
+    assert run(tmp).returncode == 0
+    write(tmp, STANDARDS + ".state", "stale")
+    check = run(tmp, "--check")
+    assert check.returncode == 1, (check.returncode, check.stdout, check.stderr)
+    assert STALE_STANDARDS in check.stdout.splitlines(), check.stdout
+    assert STALE_INVENTORY not in check.stdout, check.stdout
+    assert "standards export STALE: stub" in check.stdout, check.stdout
+    assert read(tmp, STANDARDS + ".state") == "stale"
+    assert calls(tmp, STANDARDS)[-1] == "export --check --root .", calls(tmp, STANDARDS)
+
+
+def case_run_regenerates_stale_generated_files(tmp):
+    build(tmp, changelog(ENTRY_A, ENTRY_B))
+    write(tmp, INVENTORY + ".state", "stale")
+    write(tmp, STANDARDS + ".state", "stale")
+    wrote = run(tmp)
+    assert wrote.returncode == 0, (wrote.stdout, wrote.stderr)
+    assert "sync-updates: wrote plugin/crew/tests/data/optin_inventory.json" in wrote.stdout, wrote.stdout
+    assert "sync-updates: wrote crew standards exports" in wrote.stdout, wrote.stdout
+    assert calls(tmp, INVENTORY) == ["--check", "--write", "--check"], calls(tmp, INVENTORY)
+    assert calls(tmp, STANDARDS) == ["export --check --root .", "export --write --root .",
+                                     "export --check --root ."], calls(tmp, STANDARDS)
+    check = run(tmp, "--check")
+    assert check.returncode == 0, (check.stdout, check.stderr)
+
+
+def case_current_generated_files_are_not_rewritten(tmp):
+    build(tmp, changelog(ENTRY_A, ENTRY_B))
+    wrote = run(tmp)
+    assert wrote.returncode == 0, (wrote.stdout, wrote.stderr)
+    assert calls(tmp, INVENTORY) == ["--check"], calls(tmp, INVENTORY)
+    assert calls(tmp, STANDARDS) == ["export --check --root ."], calls(tmp, STANDARDS)
+    assert "wrote plugin/crew" not in wrote.stdout and "wrote crew" not in wrote.stdout, wrote.stdout
+
+
+def case_missing_generator_is_structural(tmp):
+    build(tmp, changelog(ENTRY_A, ENTRY_B))
+    os.remove(os.path.join(tmp, STANDARDS))
+    for args in ((), ("--check",)):
+        result = run(tmp, *args)
+        assert result.returncode == 2, (args, result.returncode, result.stdout, result.stderr)
+        assert "crew_standards.py does not exist" in result.stderr, result.stderr
+
+
+def case_broken_generator_is_structural(tmp):
+    build(tmp, changelog(ENTRY_A, ENTRY_B))
+    write(tmp, INVENTORY + ".state", "broken")
+    for args in ((), ("--check",)):
+        result = run(tmp, *args)
+        assert result.returncode == 2, (args, result.returncode, result.stdout, result.stderr)
+        assert "crashed (exit 2)" in result.stderr and "stub: broken" in result.stderr, result.stderr
+
+
+def case_crashing_check_is_structural_not_stale(tmp):
+    # A traceback exits 1, the same code as a clean stale report (N1).
+    for rel in (INVENTORY, STANDARDS):
+        build(tmp, changelog(ENTRY_A, ENTRY_B))
+        write(tmp, rel + ".state", "crash")
+        for args in (("--check",), ()):
+            result = run(tmp, *args)
+            assert result.returncode == 2, (rel, args, result.returncode, result.stdout, result.stderr)
+            assert STALE_INVENTORY not in result.stdout and STALE_STANDARDS not in result.stdout, \
+                (rel, args, result.stdout)
+            assert "crashed (exit 1)" in result.stderr and "RuntimeError" in result.stderr, result.stderr
+        shutil.rmtree(tmp)
+        os.makedirs(tmp)
+
+
+def case_unmarked_failure_is_structural_not_stale(tmp):
+    # Exit 1 without the generator's own stale marker is not a stale report.
+    build(tmp, changelog(ENTRY_A, ENTRY_B))
+    os.remove(os.path.join(tmp, STANDARDS + ".marker"))
+    write(tmp, STANDARDS + ".state", "stale")
+    result = run(tmp, "--check")
+    assert result.returncode == 2, (result.returncode, result.stdout, result.stderr)
+    assert "crashed (exit 1)" in result.stderr, result.stderr
+
+
+def case_write_that_leaves_it_stale_is_structural(tmp):
+    # The write exits 0 but the re-check is still stale (N2).
+    build(tmp, changelog(ENTRY_A, ENTRY_B))
+    write(tmp, INVENTORY + ".state", "stuck")
+    result = run(tmp)
+    assert result.returncode == 2, (result.returncode, result.stdout, result.stderr)
+    assert "still stale after" in result.stderr and "write exit 0, check exit 1" in result.stderr, \
+        result.stderr
+    assert calls(tmp, INVENTORY) == ["--check", "--write", "--check"], calls(tmp, INVENTORY)
+
+
 CASES = [
     ("must-allow: a fresh render passes --check", case_fresh_render_passes),
+    ("must-block: a stale opt-in inventory fails --check and is not written (CLDDEV-217)",
+     case_stale_inventory_fails_check),
+    ("must-block: a stale standards export fails --check and is not written (CLDDEV-217)",
+     case_stale_standards_fails_check),
+    ("must-allow: a plain run regenerates both stale generated files, then --check passes",
+     case_run_regenerates_stale_generated_files),
+    ("edge: a current generated file is checked, not rewritten",
+     case_current_generated_files_are_not_rewritten),
+    ("structural: a missing generator exits 2, never skipped", case_missing_generator_is_structural),
+    ("structural: a generator exiting 2 exits 2 in both modes", case_broken_generator_is_structural),
+    ("structural: a check that crashes (traceback, exit 1) exits 2, not stale, in both modes",
+     case_crashing_check_is_structural_not_stale),
+    ("structural: exit 1 without the generator's stale marker exits 2, not stale",
+     case_unmarked_failure_is_structural_not_stale),
+    ("structural: a write that exits 0 but leaves the file stale exits 2",
+     case_write_that_leaves_it_stale_is_structural),
     ("must-block: a block left on older entries fails --check and is not written",
      case_older_entries_fail_check),
     ("must-block: a block missing the second entry fails --check", case_missing_entry_fails_check),
