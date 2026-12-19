@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.269**: An inert escalation-by-round module and per-ticket re-route and restart counters. `crew` 1.3.269 adds `crew_orchestrate.py`, an unwired script that picks the fix model for each round and keeps per-ticket re-route and restart counters, so a later change can use them.
 - **crew 1.3.268**: The CI receipt check tells a consumer repo that receipts are crew-source-only. `crew` 1.3.268 makes `ci_receipt.py check` say that CI receipts are crew-source-only, and to run `/crew:verify --all` locally, when a repo has none of crew's gate implementation files.
-- **crew 1.3.267**: The recommended review model and the shipped Codex dev model are now gpt-6.2-sol. `crew` 1.3.267 recommends Codex `gpt-6.2-sol` for the review role and ships it as the default `dev.codex.model`, so a fresh config reviews and develops with that model.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
