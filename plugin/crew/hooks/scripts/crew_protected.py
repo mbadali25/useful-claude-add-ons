@@ -95,6 +95,7 @@ UNATTENDED_LEAVES = ("unattendedCloud.aws.nonProd", "unattendedCloud.aws.readOnl
 LEAVES = GUARD_LEAVES + (
     "guards.profile", "guards.overrides", "guards.git.allow",
     "environments.prodUnattended", "environments.nonProd", "environments.workflows",
+    "production.hours", "production.windows",
     "environments.preProduction", "production.hosts", "production.databases",
     "cloud.awsProfiles", "cloud.awsRegions", "cloud.azureSubscriptions",
     "humanOnly.approve", "humanOnly.promoteMarker", "scope.mode", "scope.allowCliApproval",
@@ -113,6 +114,8 @@ READERS = {
     "environments.workflows": ("cloud_guard.environments_config", "cloud_guard.py:2608", "repo"),
     "environments.preProduction": ("cloud_guard.environments_config", "cloud_guard.py:2608",
                                    "repo"),
+    "production.hours": ("crew_prodwindow.read_policy", "crew_prodwindow.py:62", "machine"),
+    "production.windows": ("crew_prodwindow.read_policy", "crew_prodwindow.py:62", "machine"),
     "production.hosts": ("crew_config.production_declaration", "crew_config.py:1547", "repo"),
     "production.databases": ("crew_config.production_declaration", "crew_config.py:1547",
                              "repo"),
@@ -145,6 +148,9 @@ DIRECTIONS = {
     "cloud.awsProfiles": ("allow-set", None),
     "cloud.awsRegions": ("allow-set", None),
     "cloud.azureSubscriptions": ("allow-set", None),
+    # Moving hours can open time as well as close it. Windows have no safe ordering.
+    "production.hours": ("pinned", None),
+    "production.windows": ("pinned", None),
     "production.hosts": ("restrict-set", None),
     "production.databases": ("restrict-set", None),
     "humanOnly.approve": ("strict-bool", True),
@@ -458,6 +464,11 @@ def _compute(ctx):
     where = crew_worktrees.resolve(root)
     policy["worktrees.root"] = {"base": where["base"], "problem": bool(where["problem"])}
     policy.update(_tier_map_policy(layers))
+    timing = layers["machine"]["cfg"].get("production", {})
+    for key, default in crew_state.PRODUCTION_MACHINE_DEFAULTS.items():
+        policy[f"production.{key}"] = (_canon(timing.get(key, default))
+                                      if isinstance(timing, dict)
+                                      else Unknown("production must be an object"))
 
     envs = cloud_guard.environments_config(root)
     for key in ("nonProd", "workflows", "preProduction"):

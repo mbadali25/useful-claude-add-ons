@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 1.3.268**: The CI receipt check tells a consumer repo that receipts are crew-source-only. `crew` 1.3.268 makes `ci_receipt.py check` say that CI receipts are crew-source-only, and to run `/crew:verify --all` locally, when a repo has none of crew's gate implementation files.
-- **crew 1.3.267**: The recommended review model and the shipped Codex dev model are now gpt-6.2-sol. `crew` 1.3.267 recommends Codex `gpt-6.2-sol` for the review role and ships it as the default `dev.codex.model`, so a fresh config reviews and develops with that model.
+- **crew 1.3.271**: An inert production hours and windows module, with two machine-only protected config keys. `crew` 1.3.271 adds `crew_prodwindow.py`, an unwired report-only function that says for one instant whether a production change is `eligible`, `queued` or `ask`, from the new machine-only `production.hours` and `production.windows` keys.
+- **crew 1.3.270**: `crew_config.py --guide` prints where the configuration guide is, and the setup commands point to it. `crew` 1.3.270 adds `crew_config.py --guide`, which prints the absolute path of the shipped configuration guide, and `/crew:init`, `/crew:help`, `/crew:config` and the crew-setup skill now name that guide.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

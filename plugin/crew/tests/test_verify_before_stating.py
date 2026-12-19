@@ -100,8 +100,10 @@ def test_plan_and_brainstorm_look_up_prior_decisions():
 def _tree(tmp_path):
     """A copy of the prompt tree the validator reads, rooted where it chdirs to."""
     root = tmp_path / "plugin" / "crew"
+    # docs/ is kept: prompts name ${CLAUDE_PLUGIN_ROOT}/docs/configuration/guide.md,
+    # and the validator checks every such path exists.
     shutil.copytree(CREW, root, ignore=shutil.ignore_patterns(
-        "tests", "__pycache__", "*.pyc", "evals", "docs"))
+        "tests", "__pycache__", "*.pyc", "evals"))
     return root
 
 

@@ -456,14 +456,15 @@ def test_no_legacy_guard_row_remains():
     assert legacy == []
 
 
-def test_key_set_is_the_l0725_set():
+def test_key_set_is_the_l0725_set_plus_machine_timing():
     repo = set(crew_config.leaf_paths(crew_config.default_config()))
     machine = set(crew_config.leaf_paths(crew_config.default_global_config()))
 
-    assert repo | machine == l0725_keyset.L0725_KEYS
+    timing = {"production.hours", "production.windows"}
+    assert repo | machine == l0725_keyset.L0725_KEYS | timing
     assert repo == l0725_keyset.L0725_REPO_KEYS
-    assert machine == l0725_keyset.L0725_MACHINE_KEYS
-    assert (len(l0725_keyset.L0725_KEYS), len(repo), len(machine)) == (104, 100, 65)
+    assert machine == l0725_keyset.L0725_MACHINE_KEYS | timing
+    assert (len(repo | machine), len(repo), len(machine)) == (106, 100, 67)
 
 
 def test_no_dropped_key_is_a_leaf():

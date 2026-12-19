@@ -180,7 +180,7 @@ Copy to `.crew/config.json`. 58 keys in the blank, 39 left out.
 
 ## Machine blank: `global.blank.json`
 
-Copy to `~/.claude/crew/config.json`. 60 keys in the blank, 5 left out.
+Copy to `~/.claude/crew/config.json`. 62 keys in the blank, 5 left out.
 
 ### `core`
 
@@ -247,6 +247,8 @@ Copy to `~/.claude/crew/config.json`. 60 keys in the blank, 5 left out.
 | `unattendedCloud.aws.readOnly.identity` | `null` | machine-only | ARN prefix ending in `/`, or null (coerced in `hooks/scripts/crew_unattended.py`) | 1.1.10 | The assumed-role ARN prefix STS must report for that profile, ending in `/`; null refuses every launch. Machine file only. |
 | `unattendedCloud.aws.readOnly.region` | `null` | machine-only | region, or null (coerced in `hooks/scripts/crew_unattended.py`) | 1.1.10 | The AWS region the unattended run gets; null is `us-east-1`. Machine file only. |
 | `unattendedCloud.aws.nonProd` | `{}` | machine-only | object: environment name -> {profile, identity, region?} (checked in `hooks/scripts/crew_unattended.py`) | 1.1.10 | Environment name -> `{profile, identity, region?}` (region optional, default `us-east-1`) for `launch --environment NAME`; usable only where the repo's `environments.nonProd` agrees. Machine file only. |
+| `production.hours` | `null` | machine-only | null or object with IANA timezone and nonempty ranges of days (mon to sun), start and end (HH:MM) (coerced in `hooks/scripts/crew_prodwindow.py`) | 1.3.268 | Protected business hours. Machine file only. Report-only until R-45 wires it. |
+| `production.windows` | `[]` | machine-only | list of objects with unique id, offset-aware ISO start and end, and confirmed (by, offset-aware at, sha256 digest of canonical id/start/end JSON) (coerced in `hooks/scripts/crew_prodwindow.py`) | 1.3.268 | Owner-confirmed change windows. Machine file only. Protected. Report-only until R-45 wires it. |
 
 ### `context`
 

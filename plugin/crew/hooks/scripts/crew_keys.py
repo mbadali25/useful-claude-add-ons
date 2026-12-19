@@ -452,6 +452,17 @@ KEY_META = {
         "--receive-pack`, `submodule foreach`, ...) or a `git config` write is never exempt.", "type",
         since="1.3.125", source=_S + "crew_gitallow.py",
         type_="null, `\"off\"`, `\"all\"` or a list of git subcommand names"),
+    # R-40: lander replaces both provisional since values at release.
+    "production.hours": _row(
+        "Protected business hours. Machine file only. Report-only until R-45 wires it.",
+        "type", since="1.3.268", source=_S + "crew_prodwindow.py",
+        type_="null or object with IANA timezone and nonempty ranges of days (mon to sun), "
+              "start and end (HH:MM)"),
+    "production.windows": _row(
+        "Owner-confirmed change windows. Machine file only. Protected. Report-only until R-45 wires it.",
+        "type", since="1.3.268", source=_S + "crew_prodwindow.py",
+        type_="list of objects with unique id, offset-aware ISO start and end, and confirmed "
+              "(by, offset-aware at, sha256 digest of canonical id/start/end JSON)"),
     "production.databases": _unv("Globs naming production databases.", "0.19.30",
                                  _S + "crew_config.py", "list of globs"),
     "production.hosts": _unv("Globs naming production hosts.", "0.19.30",
@@ -681,6 +692,7 @@ def values_of(key):
 # from the machine file alone (T-0051: each names the variable whose value becomes
 # the request URL, so a cloned repo may not choose it).
 _MACHINE_ONLY = (tuple("context.autoClear." + k for k in crew_state.AUTOCLEAR_MACHINE_ONLY_KEYS)
+                 + tuple("production." + k for k in crew_state.PRODUCTION_MACHINE_ONLY_KEYS)
                  + tuple("notify." + k for k in crew_notify.GLOBAL_ONLY_KEYS))
 
 

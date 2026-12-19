@@ -184,6 +184,21 @@ read entries under any `## [` heading.
 - crew 1.3.250: re-bump only - interim number on the CLDDEV-187 retitle branch (PR #858, pushed, never on main) before merging main (crew 1.3.252) moved the base; the change is recorded under crew 1.3.261
 - crew 1.3.254: re-bump only - interim number on the CLDDEV-187 retitle branch (PR #858, pushed, never on main) before merging main moved the base; the change is recorded under crew 1.3.261
 
+### Added — crew 1.3.271: an inert production hours and windows module, with two machine-only protected config keys (CLDDEV-77)
+
+- **Summary.** `crew` 1.3.271 adds `crew_prodwindow.py`, an unwired report-only function that says for one instant whether a production change is `eligible`, `queued` or `ask`, from the new machine-only `production.hours` and `production.windows` keys.
+- **Change (CLDDEV-77, epic CLDDEV-8).** New `plugin/crew/hooks/scripts/crew_prodwindow.py` (R-40); a missing, unreadable or unconfirmed config gives `ask`, never `eligible`, and a repo-layer `production.hours` is ignored and reported. Both keys are registered in the key registry, the protected-key comparator and the Configuration Guide; the `NOT_YET` placeholder for `production.hours` is retired. No module imports it yet. Tests in `plugin/crew/tests/test_crew_prodwindow.py`.
+
+### Added — crew 1.3.270: `crew_config.py --guide` prints where the configuration guide is, and the setup commands point to it (CLDDEV-112)
+
+- **Summary.** `crew` 1.3.270 adds `crew_config.py --guide`, which prints the absolute path of the shipped configuration guide, and `/crew:init`, `/crew:help`, `/crew:config` and the crew-setup skill now name that guide.
+- **Change (CLDDEV-112, epic CLDDEV-14, R-C5).** `crew_config.py --guide` is read-only and standalone: it prints the absolute path of `docs/configuration/guide.md` and exits 0, or, when the file is missing, prints nothing on stdout, names the path it looked for on stderr and exits 1. `commands/init.md`, `commands/help.md`, `commands/config.md` and `skills/crew-setup/SKILL.md` name `${CLAUDE_PLUGIN_ROOT}/docs/configuration/guide.md`; the guide and `plugin/crew/README.md` name `--guide`. Tests in `plugin/crew/tests/test_crew_config.py`.
+
+### Added — crew 1.3.269: an inert escalation-by-round module and per-ticket re-route and restart counters (CLDDEV-98)
+
+- **Summary.** `crew` 1.3.269 adds `crew_orchestrate.py`, an unwired script that picks the fix model for each round and keeps per-ticket re-route and restart counters, so a later change can use them.
+- **Change (CLDDEV-98, epic CLDDEV-11).** New `plugin/crew/hooks/scripts/crew_orchestrate.py` with `model_for_round(start_model, round)` per plan 4.8 (round 10 means restart) and a counter ledger that refuses a third re-route and a second restart; a corrupt or unreadable counter is `could not tell` (exit 3) and nothing is written. Nothing calls it yet. Documented in `plugin/crew/README.md` and `plugin/crew/BUDGETS.md`; tests in `plugin/crew/tests/test_crew_orchestrate.py`.
+
 ### Fixed — crew 1.3.268: the CI receipt check tells a consumer repo that receipts are crew-source-only (CLDDEV-139)
 
 - **Summary.** `crew` 1.3.268 makes `ci_receipt.py check` say that CI receipts are crew-source-only, and to run `/crew:verify --all` locally, when a repo has none of crew's gate implementation files.

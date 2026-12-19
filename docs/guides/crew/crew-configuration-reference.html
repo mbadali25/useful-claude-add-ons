@@ -555,7 +555,7 @@ by tier (R-01, R-35, R-A1, R-36) calls <code>crew_tiers.resolve</code>.</p>
 <h2 id="reference-generated">Reference (Generated)</h2>
 <p>Generated from the code by <code>python3 docs/guides/crew/src/config_reference.py --write</code>. Do not edit by hand:
 <code>python3 scripts/check-marketplace.py</code> fails when this file is stale.</p>
-<p><strong>104 keys</strong>: 65 settable in the machine-global file, 39 repo-only.</p>
+<p><strong>105 keys</strong>: 66 settable in the machine-global file, 39 repo-only.</p>
 <p>Columns:</p>
 <ul>
 <li><strong>Layer</strong>: which file may set the key.</li>
@@ -1231,29 +1231,6 @@ by tier (R-01, R-35, R-A1, R-36) calls <code>crew_tiers.resolve</code>.</p>
 </tr>
 </tbody>
 </table>
-<h3 id="relay"><code>Relay</code></h3>
-<table>
-<thead>
-<tr>
-<th width="20%">Setting</th>
-<th width="11%">Layer</th>
-<th>Default</th>
-<th>Values</th>
-<th width="9%">Since</th>
-<th>Summary</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>relay.transport</code></td>
-<td>both</td>
-<td><code>"auto"</code></td>
-<td><code>auto</code> | <code>ai-connect</code> | <code>internal</code></td>
-<td>1.3.268</td>
-<td>Outbound session relay. <code>auto</code> tries AI Connect first and falls back once to internal messaging only on a definite failure to send. Invalid values read as <code>auto</code>.</td>
-</tr>
-</tbody>
-</table>
 <h3 id="notify"><code>Notify</code></h3>
 <table>
 <thead>
@@ -1492,6 +1469,22 @@ by tier (R-01, R-35, R-A1, R-36) calls <code>crew_tiers.resolve</code>.</p>
 <td>not validated - read by <code>plugin/crew/hooks/scripts/crew_config.py</code> (expects list of globs)</td>
 <td>0.19.30</td>
 <td>Globs naming production hosts.</td>
+</tr>
+<tr>
+<td><code>production.hours</code></td>
+<td>machine-only</td>
+<td><code>null</code></td>
+<td>null or object with IANA timezone and nonempty ranges of days (mon to sun), start and end (HH:MM) (coerced in <code>plugin/crew/hooks/scripts/crew_prodwindow.py</code>)</td>
+<td>1.3.268</td>
+<td>Protected business hours. Machine file only. Report-only until R-45 wires it.</td>
+</tr>
+<tr>
+<td><code>production.windows</code></td>
+<td>machine-only</td>
+<td><code>[]</code></td>
+<td>list of objects with unique id, offset-aware ISO start and end, and confirmed (by, offset-aware at, sha256 digest of canonical id/start/end JSON) (coerced in <code>plugin/crew/hooks/scripts/crew_prodwindow.py</code>)</td>
+<td>1.3.268</td>
+<td>Owner-confirmed change windows. Machine file only. Protected. Report-only until R-45 wires it.</td>
 </tr>
 </tbody>
 </table>

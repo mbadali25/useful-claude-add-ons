@@ -110,8 +110,10 @@ VALIDATOR = os.path.join("hooks", "scripts", "_test", "validate-prompts.py")
 
 def _validate_copy(tmp_path, agent, new_model):
     root = tmp_path / "plugin" / "crew"
+    # docs/ is kept: prompts name ${CLAUDE_PLUGIN_ROOT}/docs/configuration/guide.md,
+    # and the validator checks every such path exists.
     shutil.copytree(PLUGIN, root, ignore=shutil.ignore_patterns(
-        "tests", "__pycache__", "*.pyc", "evals", "docs"))
+        "tests", "__pycache__", "*.pyc", "evals"))
     path = root / "agents" / agent
     text = path.read_text(encoding="utf-8")
     new = re.sub(r"^model:.*$", f"model: {new_model}", text, count=1, flags=re.M)

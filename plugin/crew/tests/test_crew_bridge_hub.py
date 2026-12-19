@@ -216,8 +216,10 @@ def test_lane_prompt_returns_a_question_for_another_session_to_the_main_session(
 
 def _tree(tmp_path):
     root = tmp_path / "plugin" / "crew"
+    # docs/ is kept: prompts name ${CLAUDE_PLUGIN_ROOT}/docs/configuration/guide.md,
+    # and the validator checks every such path exists.
     shutil.copytree(CREW, root, ignore=shutil.ignore_patterns(
-        "tests", "__pycache__", "*.pyc", "evals", "docs"))
+        "tests", "__pycache__", "*.pyc", "evals"))
     return root
 
 
