@@ -479,7 +479,7 @@ by tier (R-01, R-35, R-A1, R-36) calls `crew_tiers.resolve`.
 Generated from the code by `python3 docs/guides/crew/src/config_reference.py --write`. Do not edit by hand:
 `python3 scripts/check-marketplace.py` fails when this file is stale.
 
-**104 keys**: 65 settable in the machine-global file, 39 repo-only.
+**106 keys**: 67 settable in the machine-global file, 39 repo-only.
 
 Columns:
 
@@ -680,6 +680,8 @@ Columns:
 |---|---|---|---|---|---|
 | `production.databases` | repo | `[]` | not validated - read by `plugin/crew/hooks/scripts/crew_config.py` (expects list of globs) | 0.19.30 | Globs naming production databases. |
 | `production.hosts` | repo | `[]` | not validated - read by `plugin/crew/hooks/scripts/crew_config.py` (expects list of globs) | 0.19.30 | Globs naming production hosts. |
+| `production.hours` | machine-only | `null` | null or object with IANA timezone and nonempty ranges of days (mon to sun), start and end (HH:MM) (coerced in `plugin/crew/hooks/scripts/crew_prodwindow.py`) | 1.3.268 | Protected business hours. Machine file only. Report-only until R-45 wires it. |
+| `production.windows` | machine-only | `[]` | list of objects with unique id, offset-aware ISO start and end, and confirmed (by, offset-aware at, sha256 digest of canonical id/start/end JSON) (coerced in `plugin/crew/hooks/scripts/crew_prodwindow.py`) | 1.3.268 | Owner-confirmed change windows. Machine file only. Protected. Report-only until R-45 wires it. |
 
 ### `cloud`
 

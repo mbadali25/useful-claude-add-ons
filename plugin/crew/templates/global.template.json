@@ -125,5 +125,9 @@
       },
       "nonProd": {}
     }
+  },
+  "production": {
+    "hours": null,
+    "windows": []
   }
 }

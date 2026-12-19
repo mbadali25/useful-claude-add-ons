@@ -10,6 +10,7 @@ Follow `${CLAUDE_PLUGIN_ROOT}/skills/crew-setup/phases.md` exactly. It defines a
 nine phases, the status file format, and the rules about stopping between phases.
 Phase 1 writes the repo config to `.crew/config.json`, the one file crew reads repo<!-- claim: crew-config-file:config.json -->
 settings from. A repository set up here never needs `/crew:migrate` (that is for a crew 0.20 setup).
+For step-by-step instructions on filling in both config files, see `${CLAUDE_PLUGIN_ROOT}/docs/configuration/guide.md`.
 
 Arguments: $ARGUMENTS
 - `--status` — print the phase table from `.crew/STATUS.md` and stop

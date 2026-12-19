@@ -266,7 +266,10 @@ FIXTURES = {"machine": MACHINE_FIXTURES, "repo": REPO_FIXTURES}
 FIXTURE_SKIPPED = {
     "repo": {"schema": "the file-format stamp: every repo fixture file carries the real "
                        "one, and policy() leaves it out of the comparison"},
-    "machine": {},
+    "machine": {
+        "production.hours": "report-only until R-45, covered by test_crew_prodwindow",
+        "production.windows": "report-only until R-45, covered by test_crew_prodwindow",
+    },
 }
 
 INERT_ALONE = {
