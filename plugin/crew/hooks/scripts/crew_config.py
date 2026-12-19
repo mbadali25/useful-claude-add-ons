@@ -3683,9 +3683,7 @@ def _content_problem(dotted, layer, value):
     key in the machine file is pruned by `filter_global` on every read, so
     refusing it would lock a machine file (this owner's holds `autopilot.mode`
     ahead of T-0070) that nothing reads the key from."""
-    # A hand-edited trust list is valid existing content on an unrelated write.
-    if (layer == "machine" and dotted not in _VERIFY_TRUST_MACHINE_PATHS
-            and _consent_refusal(dotted)):
+    if layer == "machine" and _consent_refusal(dotted):
         return _consent_refusal(dotted)
     shape = _shape(dotted)
     if shape == "under":
@@ -3702,12 +3700,23 @@ def _content_problem(dotted, layer, value):
     return f"= {value!r} is not one of its values ({_values_text(allowed)}); {_FIX_FIRST}"
 
 
-def merged_problems(merged, touched, label, layer):
+def _same_trust(expected, candidate):
+    """Compare the entire JSON block, distinguishing missing, null and nested true vs 1."""
+    return (expected is not _MISSING and "verifyTrust" in candidate
+            and json.dumps(expected, sort_keys=True)
+            == json.dumps(candidate["verifyTrust"], sort_keys=True))
+
+
+def merged_problems(merged, touched, label, layer, *, expected_trust=_MISSING):
     """Refusals for the FILE a write would produce at `layer`: every leaf not
     written now, by `_content_problem`, named pre-existing; then
     `validate_providers` on the merged file."""
+    # An unrelated write may carry even a malformed hand edit unchanged.
+    keep_trust = layer == "machine" and _same_trust(expected_trust, merged)
     problems = []
     for leaf in leaf_paths(merged):
+        if keep_trust and leaf.partition(".")[0] == "verifyTrust":
+            continue
         if any(leaf == key or leaf.startswith(key + ".") for key in touched):
             continue
         value = _dig(merged, tuple(leaf.split(".")))
@@ -3793,7 +3802,8 @@ def _plan_on(base, updates, layer, label, global_cfg=None):
            for d, _v in units):
         _fold_guard_widenings(
             changes, _guard_derived_changes(base, merged, layer, global_cfg))
-    problems = merged_problems(merged, {d for d, _v in units}, label, layer)
+    problems = merged_problems(merged, {d for d, _v in units}, label, layer,
+                               expected_trust=base.get("verifyTrust", _MISSING))
     if problems:
         error = GlobalWriteRefused if layer == "machine" else RepoWriteRefused
         raise error(f"refused at the {layer} layer: " + "; ".join(problems))
@@ -4616,8 +4626,8 @@ def plan_rebuild(root, layer, use_profile=True, global_path=None):
     reads, never writes.
 
     The target is the layer's template plus the profile's values for it (a
-    repo by `profile_key`). A readable current repo file's `platform` block
-    is carried over. `notes` names the current file's state (ok, absent, or
+    repo by `profile_key`). Carry over the repo's `platform` or the machine's
+    `verifyTrust` from a readable file. `notes` names its state (ok, absent, or
     corrupt with its size) and where the profile came from. Raises
     `ProfileUnreadable` (exit 3), `ProfileAbsent` without `--no-profile`, and
     `RebuildRefused` for a repo with no `.crew/` or a target crew would
@@ -4629,6 +4639,11 @@ def plan_rebuild(root, layer, use_profile=True, global_path=None):
     path = _layer_file(root, layer, global_path)
     state, current, _raw = _file_state(path)
     target = _layer_template(layer)
+    expected_trust = _MISSING
+    if layer == "machine":
+        # Only the current file or, if absent, the disabled template default.
+        expected_trust = current.get("verifyTrust", target["verifyTrust"])
+        target["verifyTrust"] = copy.deepcopy(expected_trust)
     notes = [f"current {path}: {state}"]
     if use_profile:
         profile, source = read_profile(global_path)
@@ -4642,6 +4657,8 @@ def plan_rebuild(root, layer, use_profile=True, global_path=None):
             entry = profile.get("global")
         values = (entry or {}).get("values") or {}
         for dotted, value in values.items():
+            if layer == "machine" and dotted.partition(".")[0] == "verifyTrust":
+                continue
             if _under_opaque(dotted):
                 # R-05 (D8), review round 4: a profile key UNDER `tiers` cannot
                 # be split on `.` (`workflow:deploy.yml`), so it is refused
@@ -4662,7 +4679,8 @@ def plan_rebuild(root, layer, use_profile=True, global_path=None):
     if layer == "repo" and isinstance(current.get("platform"), dict):
         target["platform"] = copy.deepcopy(current["platform"])
     global_cfg = machine_view(global_path)[0]
-    problems = merged_problems(target, set(), "the rebuilt file", layer)
+    problems = merged_problems(target, set(), "the rebuilt file", layer,
+                               expected_trust=expected_trust)
     if problems:
         raise RebuildRefused("the rebuilt file would be refused: " + "; ".join(problems))
     text = json.dumps(target, indent=2) + "\n"
@@ -4715,6 +4733,10 @@ def plan_restore(root, layer, stamp, global_path=None, force_invalid=False):
                 f"{path} with a file nothing can read. Pass --force-invalid to "
                 "restore it anyway")
         return data, None
+    if (layer == "machine" and "verifyTrust" in restored
+            and not _same_trust(current.get("verifyTrust", _MISSING), restored)):
+        raise RebuildRefused(
+            f"backup {stamp} would change verifyTrust: {_consent_refusal('verifyTrust')}")
     return data, _diff_changes(current, restored, layer, machine_view(global_path)[0])
 
 

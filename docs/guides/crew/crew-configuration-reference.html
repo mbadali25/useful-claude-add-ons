@@ -140,7 +140,10 @@ lists the machine file's (add <code>--repo</code> for the repo file's) and
 <code>~/.claude/crew/profile.json</code> (and in your vault when <code>memory.vaultPath</code> is
 set), so <code>--rebuild --repo</code> or <code>--rebuild --global</code> regenerates a lost or
 corrupt file from the template plus that profile, as a dry run until
-<code>--apply</code>.</p>
+<code>--apply</code>. A global rebuild ignores the profile's <code>verifyTrust</code> values.
+It keeps the current machine file's block or uses an empty owner list if
+the block is unavailable. A global restore accepts a backup only if it
+omits <code>verifyTrust</code> or its block matches the current file.</p>
 <h2 id="common-setups">Common Setups</h2>
 <ul>
 <li><strong>Personal defaults once, for every repo.</strong> Put providers, models,
