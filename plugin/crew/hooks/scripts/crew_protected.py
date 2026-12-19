@@ -37,6 +37,10 @@ Rules this file holds (each is a test):
   * A widening of any other leaf is confirmed only by a one-way
     `widen-policy` receipt binding both digests, and no such receipt exists
     until R-23 (`_policy_receipt`), so today it is always unconfirmed.
+  * Unrowed protected values are stored and compared as per-path sha256 digests
+    (`unrowedForm` `sha256-v1`); a baseline written before that is read by
+    digesting its plaintext in memory, and rewritten in digest form at its
+    next advance.
   * The baseline advances only when every change is a provable narrowing or
     a confirmed widening; `baseline --init` will not absorb a widening.
 
@@ -477,14 +481,27 @@ def _compute(ctx):
     return policy, raw, honour
 
 
+UNROWED_FORM = "sha256-v1"
+
+
+def _unrowed_digest(path, layer, canon):
+    """Hex sha256 of one unrowed value, bound to its path and layer, so the
+    baseline never holds the value itself and equal values under two keys
+    differ."""
+    text = json.dumps(canon, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    data = b"crew-protected-unrowed-v1\0" + "\0".join((path, layer, text)).encode("utf-8")
+    return hashlib.sha256(data).hexdigest()
+
+
 def _unrowed(layers):
-    """Raw values of protected paths no row reads, per layer: any change to
-    one is unknown (decision 5: no row, no direction)."""
+    """Digests of the values of protected paths no row reads, per layer: any
+    change to one is unknown (decision 5: no row, no direction). Hashed here,
+    so no snapshot holds a plaintext value."""
     out = {}
     for layer in ("machine", "repo"):
         for path, value in _protected_leaves(layers[layer]["cfg"]).items():
             if not _covered(path):
-                out.setdefault(path, {})[layer] = _canon(value)
+                out.setdefault(path, {})[layer] = _unrowed_digest(path, layer, _canon(value))
     return out
 
 
@@ -749,16 +766,47 @@ def read_baseline(path):
     for key, entry in data["repos"].items():
         if not isinstance(entry, dict) or entry.get("sha256") != _digest_entry(entry):
             return None, f"{path}: the entry for {key} does not match its digest"
+        bad = _unrowed_problem(entry)
+        if bad:
+            return None, f"{path}: the entry for {key} has {bad}"
     return data, ""
+
+
+def _is_hex64(value):
+    return isinstance(value, str) and len(value) == 64 and all(c in "0123456789abcdef"
+                                                                for c in value)
+
+
+def _unrowed_problem(entry):
+    """Why the entry's unrowed table cannot be trusted, or "". No form key is
+    the old plaintext form, which `_snapshot_of` digests in memory."""
+    table = entry.get("unrowed")
+    if not isinstance(table, dict) or not all(isinstance(v, dict) for v in table.values()):
+        return "a malformed unrowed table"
+    if "unrowedForm" not in entry:
+        return ""
+    form = entry["unrowedForm"]
+    if form != UNROWED_FORM:
+        return f"unknown unrowed form {form!r}"
+    if not all(_is_hex64(d) for layers in table.values() for d in layers.values()):
+        return "a malformed unrowed digest"
+    return ""
 
 
 def _digest_entry(entry):
     body = {k: entry.get(k) for k in ("policy", "raw", "unrowed", "targets")}
+    if "unrowedForm" in entry:
+        body["unrowedForm"] = entry["unrowedForm"]
     return hashlib.sha256(json.dumps(body, sort_keys=True).encode("utf-8")).hexdigest()
 
 
 def _snapshot_of(entry):
-    return {k: copy.deepcopy(entry[k]) for k in ("policy", "raw", "unrowed", "targets")}
+    snap = {k: copy.deepcopy(entry[k]) for k in ("policy", "raw", "unrowed", "targets")}
+    if "unrowedForm" not in entry:  # old plaintext form: compare digest to digest
+        snap["unrowed"] = {path: {layer: _unrowed_digest(path, layer, value)
+                                  for layer, value in layers.items()}
+                           for path, layers in snap["unrowed"].items()}
+    return snap
 
 
 def _write_baseline(path, store):
@@ -779,7 +827,7 @@ def _write_baseline(path, store):
 def _entry(snapshot, now=None):
     entry = {"policy": _jsonable(snapshot["policy"]), "raw": _jsonable(snapshot["raw"]),
              "unrowed": _jsonable(snapshot["unrowed"]), "targets": dict(snapshot["targets"]),
-             "time": time.time() if now is None else now}
+             "unrowedForm": UNROWED_FORM, "time": time.time() if now is None else now}
     entry["sha256"] = _digest_entry(entry)
     return entry
 

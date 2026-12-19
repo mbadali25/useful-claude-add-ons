@@ -124,7 +124,7 @@ RECOMMENDATIONS = {
                         "global-config.md role-pin table"),
     "qa.roles.smoke": ({"provider": "codex", "model": "gpt-5.6-sol"},
                        "global-config.md role-pin table"),
-    "qa.roles.review": ({"provider": "codex", "model": "gpt-5.6-luna"},
+    "qa.roles.review": ({"provider": "codex", "model": "gpt-6.2-sol"},
                         "global-config.md role-pin table"),
     "qa.roles.gate": ({"provider": "codex", "model": "gpt-5.6-luna"},
                       "global-config.md role-pin table"),

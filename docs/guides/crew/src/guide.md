@@ -400,6 +400,7 @@ A card's title can be changed after create with `crew_tracker.py retitle --ticke
 that order; if a write fails part-way, run the same command again and it finishes the
 files still holding the old title. Text you added after the title on the card is kept; a card
 whose text does not start with the title INDEX holds is refused, and nothing is changed.
+A note heading you added text to, or a malformed INDEX row, is refused the same way.
 
 Deeper: [Memory and Obsidian](memory-and-obsidian.md).
 
@@ -522,6 +523,7 @@ guide describes them as present.
 | T-0046 | Release bookkeeping admitted without a Touch entry |
 | T-0054 | A separate autopilot guide with worked examples |
 | T-0506 | The cause of the pwsh profile-cache crash |
+| CLDDEV-171 | The `/crew:allow-run` command, the prompt half of the owner-typed run approval |
 
 The configuration reference lists the settings each of these adds, under
 "Coming".
@@ -584,12 +586,13 @@ repo's verify map used to need you at a terminal. With
 `approvals.run.classes` naming `verify-trust` in the machine file, an agent
 can ask instead: its plain `verify_trust.py approve --root <repo>` is still
 refused, but the refusal carries a request id; you type
-`/crew:allow-run <id>` in your own prompt, and the agent may then run that one
-command once, with ` --receipt <id>`, within 15 minutes. The receipt covers
-that exact command, worktree, session and verify map and nothing else; no
-answer means no. This version ships the harness half only: the keys are set
-by hand in the machine file and the `/crew:allow-run` command file arrives
-with the next change, so the route is not usable from a prompt yet. It is a
+`/crew:allow-run <id>` (CLDDEV-171, not landed) in your own prompt, and the
+agent may then run that one command once, with ` --receipt <id>`, within 15
+minutes. The receipt covers that exact command, worktree, session and verify
+map and nothing else; no answer means no. This version ships the harness half
+only: the keys are set by hand in the machine file, and the command file for
+`/crew:allow-run` arrives with CLDDEV-171, so the route is not usable from a
+prompt yet. It is a
 tripwire, not a sandbox: a child Claude that resumes your session is handed
 your session's id, and only the guard's refusal of that command stands in
 front of it. The configuration reference's "The owner-typed run approval"

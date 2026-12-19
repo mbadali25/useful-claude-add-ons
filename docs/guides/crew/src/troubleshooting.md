@@ -906,7 +906,16 @@ it *would* refuse before enforcing with `"block"`.
   terragrunt or tofu (in the code or anywhere on the line), or reaches a process and builds the
   name: the denial says which, for example `python code that spells 'terraform' out of fragments`
   or `builds a name at run time ('chr(')`. `import os`, `import requests`, `os.environ.get(...)`
-  and `node -e "console.log(process.env.X)"` alone are allowed. **Fix:** write the command plainly
+  and `node -e "console.log(process.env.X)"` alone are allowed. Since CLDDEV-178, Python that
+  crew can show starts no process is allowed whatever it names or builds: quoted `-c` code, a
+  quoted heredoc or here-string, importing only listed data modules (under `python -I`, except
+  `sys`), with no `exec`, `eval`, `getattr` or underscore attributes and no import after a file
+  write. A `pathlib` move or write counts as one under any name (`from pathlib import Path as P`,
+  `import pathlib as pl`, `type(p)`), called off the class or an instance, with the destination
+  given by position or as `target=`; a `pathlib` class or `type` that is passed on or rebound
+  is not vouched for. `subprocess`, `importlib` and a module from the repo are judged as before. Code under a
+  source codec comment other than UTF-8, ASCII, Latin-1 or cp1252, or with a name crew cannot
+  resolve, is refused; under ASCII, Latin-1 or cp1252 the code must also be all ASCII. **Fix:** write the command plainly
   (`terraform apply` as its own command, where it is judged), or keep the name out of code that
   starts a process. Code that reads its command from the environment or a file and never names the
   tool is not caught (the credentials boundary is the control).

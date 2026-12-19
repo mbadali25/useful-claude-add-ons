@@ -143,6 +143,25 @@ def test_every_global_key_is_a_real_repo_config_key():
             node = node[part]
 
 
+def test_dev_codex_model_defaults():
+    assert crew_state.DEV_DEFAULTS["codex"]["model"] == "gpt-6.2-sol"
+    assert crew_config.default_global_config()["dev"]["codex"]["model"] == "gpt-6.2-sol"
+    assert crew_config.default_config()["dev"]["codex"]["model"] == "gpt-6.2-sol"
+    assert _committed_template()["dev"]["codex"]["model"] == "gpt-6.2-sol"
+
+
+def test_fresh_template_review_uses_codex_default():
+    cfg = _committed_template()
+    assert cfg["qa"]["roles"] == {}
+    assert cfg["qa"]["provider"] == "auto"
+    assert crew_state.resolve_role(cfg, "qa", "review")["provider"] == "auto"
+    row = crew_config.order_candidates(
+        cfg, "claude", which=lambda name: name, probe=lambda *_: True, launchable={"codex"})[0]
+    assert row["eligible"]
+    assert row["provider"] == "codex"
+    assert row["model"] == cfg["qa"]["codex"]["model"] == "gpt-6.2-sol"
+
+
 def test_default_global_config_returns_a_fresh_object_each_call():
     first = crew_config.default_global_config()
     first["pm"]["authority"] = "act"
