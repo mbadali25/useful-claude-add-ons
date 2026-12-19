@@ -1,4 +1,4 @@
-﻿"""Measure Python work by line events and native work by process CPU ratios."""
+"""Measure Python work by line events and native work by process CPU ratios."""
 import re
 import sys
 import time

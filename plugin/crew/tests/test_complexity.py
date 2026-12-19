@@ -1,4 +1,4 @@
-﻿"""Controls for the operation counts and CPU ratios used by guard tests."""
+"""Controls for the operation counts and CPU ratios used by guard tests."""
 import re
 import sys
 
