@@ -31,7 +31,9 @@ independent eyes.
 | `security` | Read-only review of risky changes | No Write or Edit |
 | `researcher` | Reads external sources only | Does not edit the repo |
 
-A fifth file, `session-relay`, is not a role: it is a transport agent on Haiku 5.5 that carries messages between sessions (SendMessage and ListAgents only; no Read, Write, Edit or Bash). If ListAgents is unavailable at runtime, it still sends to the name exactly as given and marks that line `could not verify recipient` in its report.
+A fifth file, `session-relay`, is not a role: it is a transport agent on Haiku 5.5 that carries messages between sessions. The main session reads `relay.transport` and includes `TRANSPORT: <value>` with each outbound dispatch. The default `auto` checks AI Connect with `peer_list` and sends with `peer_send`. It falls back once to internal messaging if the tools are missing, the Bridge is disconnected, the connection is lost or the message is too large. Ambiguous recipients and timeouts are reported without retry. Choose `ai-connect` or `internal` to use one transport exclusively. The relay has no Read, Write, Edit or Bash and never attaches files.
+
+Internal messaging uses ListAgents and SendMessage. If ListAgents is unavailable at runtime, it still sends to the name exactly as given and marks that line `could not verify recipient` in its report.
 
 **The coordinator is a model pin, not a role.** Set `dev.roles.coordinator` (for example
 `{"provider": "claude", "model": "claude-opus-5-5"}`) and `dev.roles.developer` (for example

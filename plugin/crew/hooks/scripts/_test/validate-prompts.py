@@ -340,22 +340,22 @@ def check_skills():
 
 # L-0637: the main session is the hub; lanes never message a peer. A subagent's
 # SendMessage goes out under its parent's address and the reply lands in the
-# parent's conversation, so no crew agent is granted either bridge tool, and the
+# parent's conversation, so only the relay may hold bridge tools, and the
 # wave's lane prompt (crew_wave.lane_prompt, rendered from this source file)
-# never names one. KNOWN_TOOLS keeps both: they are real tools, valid elsewhere.
-BRIDGE_TOOLS = ("SendMessage", "ListAgents")
+# never names one. MCP_TOOL recognises AI Connect names.
+BRIDGE_TOOLS = ("SendMessage", "ListAgents", "mcp__ai-connect__peer_send")
 # L-0797: the one carve-out. The owner's rule is that every peer message goes
 # through ONE relay subagent, so the relay is granted the bridge tools; the hub
 # rule still holds because the main session dispatches it and owns its replies.
 # Keyed by agent name, with the reason; an entry is a reviewed decision.
 BRIDGE_ALLOWED = {
-    "session-relay": "the single transport agent peer messages go through (L-0797)",
+    "session-relay": "the sole relay for AI Connect and internal messages (CLDDEV-213)",
 }
 LANE_PROMPT_SOURCE = "hooks/scripts/crew_wave.py"
 
 
 def check_bridge_tools():
-    """No agent grants a bridge tool; the lane prompt names none."""
+    """Only the relay may hold bridge tools; the lane prompt names none."""
     print("=== BRIDGE TOOLS ===")
     for path in sorted(glob.glob("agents/*.md")):
         name = os.path.basename(path)

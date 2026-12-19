@@ -1,7 +1,7 @@
 """agents/session-relay.md: the Haiku 5.5 relay is a pin on a transport agent (L-0797).
 
 It is not a fifth role: no tier, no `dev.roles`/`qa.roles` kind. What it must
-stay is cheap (Haiku), narrow (two tools, none of them a read or write tool) and
+stay is cheap (Haiku), narrow (four tools, none of them a read or write tool) and
 transport-only (the never-list is in the prompt).
 """
 
@@ -43,10 +43,16 @@ def test_the_relay_is_pinned_to_haiku_5_5():
 
 def test_the_relay_holds_exactly_the_transport_tools():
     tools = {t.strip() for t in _field("tools").split(",")}
-    assert tools == {"SendMessage", "ListAgents"}
+    assert tools == {
+        "SendMessage", "ListAgents", "mcp__ai-connect__peer_list", "mcp__ai-connect__peer_send",
+    }
 
 
-@pytest.mark.parametrize("tool", ["Read", "Write", "Edit", "MultiEdit", "Bash", "PowerShell", "NotebookEdit"])
+@pytest.mark.parametrize("tool", [
+    "Read", "Write", "Edit", "MultiEdit", "Bash", "PowerShell", "NotebookEdit",
+    "mcp__ai-connect__peer_read", "mcp__ai-connect__peer_context",
+    "mcp__ai-connect__peer_set_state", "mcp__ai-connect__peer_set_status",
+])
 def test_the_relay_holds_no_read_write_or_shell_tool(tool):
     assert tool not in {t.strip() for t in _field("tools").split(",")}
 
@@ -87,6 +93,11 @@ def test_the_write_guard_blocks_a_relay_write(tmp_path, agent_type):
     "FROM>TO | TYPE | IDS | NEED:",
     "RELAY OUT to <name>",
     "PEER IN from <name>",
+    "TRANSPORT: auto", "TRANSPORT: ai-connect", "TRANSPORT: internal",
+    "Fall back to internal once", "NOT_CONNECTED", "connection to the Bridge lost", "TOO_LARGE",
+    "ambiguous recipient", "not retried", "Never pass `file` or `lines`",
+    "recipient not online, delivery unconfirmed",
+    "to | via ai-connect|internal | summary | msg_id", " | fell back: <reason>",
     "could not verify recipient",
     "do not invent or alter a name",
 ])

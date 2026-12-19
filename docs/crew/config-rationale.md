@@ -425,14 +425,24 @@ additionally accepts `"auto"`; a `dev.provider` of `"auto"` is **not** valid —
 unguarded comparison against a string is a `TypeError` that takes out every
 session in the repo.
 
-### The session relay is pinned in its agent file, not in config
+### The relay model is pinned and the transport is configurable
 
 `agents/session-relay.md` (L-0797) carries messages between sessions on Haiku 5.5. Its model is the
 frontmatter line `model: claude-haiku-5-5` (the full id, probed accepted in a scratch HOME on 2026-10-16), which plugin frontmatter fixes at ship
 time, so there is **no** `relay.model` key and nothing in `qa.roles` or `dev.roles` for it: it is not
 a role, and `/crew:model` reports roles only. To run a relay on another model, pass `model` when
-dispatching it. `tests/test_session_relay.py` pins the model, the two tools (no `Read`) and the transport-only
-rules. The tools line keeps `ListAgents` even though it can be missing at runtime: the prompt, not
+dispatching it. `tests/test_session_relay.py` pins the model, the four tools (no `Read`) and the transport-only
+rules. The main session reads `relay.transport` and passes `TRANSPORT: <value>` alongside
+`RELAY OUT` because the relay cannot read config. The repo overrides the machine. This routing
+choice grants no additional tools, so it needs no humanOnly restriction.
+
+Missing or invalid values select `auto`. The relay checks AI Connect with `peer_list` and sends
+with `peer_send` without file arguments. Missing tools, disconnection, a lost Bridge connection
+or an oversized message allow one internal fallback. Retrying a timeout could duplicate a send,
+and changing transports on an ambiguous name could reach the wrong peer. Both errors go back
+to the main session. Select `ai-connect` or `internal` to disable fallback.
+
+The internal tools are `SendMessage` and `ListAgents` even though it can be missing at runtime: the prompt, not
 the grant, handles that case (send to the name as given, report `could not verify recipient`).
 
 ### The coordinator and lane model pins (L-0799)

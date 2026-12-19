@@ -479,7 +479,7 @@ by tier (R-01, R-35, R-A1, R-36) calls `crew_tiers.resolve`.
 Generated from the code by `python3 docs/guides/crew/src/config_reference.py --write`. Do not edit by hand:
 `python3 scripts/check-marketplace.py` fails when this file is stale.
 
-**105 keys**: 66 settable in the machine-global file, 39 repo-only.
+**106 keys**: 67 settable in the machine-global file, 39 repo-only.
 
 Columns:
 
@@ -627,6 +627,12 @@ Columns:
 |---|---|---|---|---|---|
 | `emergency.standDown` | repo | `true` | not validated - read by `plugin/crew/hooks/scripts/_common.sh` (expects boolean) | 0.11.0 or earlier | Whether a declared incident may stand gates down; `false` forbids it. |
 | `emergency.maxTtlMinutes` | repo | `480` | integer (coerced in `plugin/crew/hooks/scripts/crew_incident.py`) | 0.11.0 or earlier | Longest incident lifetime; never below `ttlMinutes`. |
+
+### `relay`
+
+| Setting | Layer | Default | Values | Since | Summary |
+|---|---|---|---|---|---|
+| `relay.transport` | both | `"auto"` | `auto` \| `ai-connect` \| `internal` | 1.3.272 | Outbound session relay. `auto` tries AI Connect first and falls back once to internal messaging only on a definite failure to send. Invalid values read as `auto`. |
 
 ### `notify`
 

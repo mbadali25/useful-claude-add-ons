@@ -241,11 +241,19 @@ def test_validator_passes_on_the_repo_and_an_untouched_copy(tmp_path):
     assert _validate(_tree(tmp_path))[0] == 0
 
 
-def test_validator_fails_an_agent_granted_send_message(tmp_path):
+def test_validator_allows_peer_send_on_the_relay(tmp_path):
     root = _tree(tmp_path)
-    _grant(root / "agents" / "explorer.md", "SendMessage")
+    relay = (root / "agents" / "session-relay.md").read_text(encoding="utf-8")
+    assert re.search(r"^tools: .*mcp__ai-connect__peer_send", relay, re.M)
+    assert _validate(root)[0] == 0
+
+
+@pytest.mark.parametrize("tool", ["SendMessage", "mcp__ai-connect__peer_send"])
+def test_validator_fails_an_agent_granted_send_message(tmp_path, tool):
+    root = _tree(tmp_path)
+    _grant(root / "agents" / "explorer.md", tool)
     code, out = _validate(root)
-    assert code == 1 and "explorer.md" in out and "SendMessage" in out
+    assert code == 1 and f"explorer.md: grants {tool}" in out
 
 
 def test_validator_fails_an_agent_granted_list_agents(tmp_path):
@@ -266,16 +274,17 @@ def test_validator_fails_a_new_agent_granted_either(tmp_path):
     assert code == 1 and "courier.md" in out
 
 
-def test_validator_fails_a_lane_prompt_naming_either_tool(tmp_path):
+@pytest.mark.parametrize("tool", ["SendMessage", "mcp__ai-connect__peer_send"])
+def test_validator_fails_a_lane_prompt_naming_a_bridge_tool(tmp_path, tool):
     root = _tree(tmp_path)
     source = root / "hooks" / "scripts" / "crew_wave.py"
     text = source.read_text(encoding="utf-8")
     anchor = '"Never, at any setting: accepting'
     assert text.count(anchor) == 1
-    source.write_text(text.replace(anchor, '"Ask a peer with SendMessage. " ' + anchor), encoding="utf-8",
+    source.write_text(text.replace(anchor, f'"Ask a peer with {tool}. " ' + anchor), encoding="utf-8",
                       newline="\n")
     code, out = _validate(root)
-    assert code == 1 and "lane prompt" in out and "SendMessage" in out
+    assert code == 1 and "lane prompt" in out and tool in out
 
 
 def test_validator_keeps_both_tool_names_known():

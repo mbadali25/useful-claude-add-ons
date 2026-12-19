@@ -1164,6 +1164,30 @@
       }
     },
     {
+      "key": "relay.transport",
+      "family": "core",
+      "layer": "both",
+      "kind": "tuple",
+      "default": {
+        "repo": "auto",
+        "machine": "auto"
+      },
+      "values": [
+        "auto",
+        "ai-connect",
+        "internal"
+      ],
+      "valuesByOs": null,
+      "type": null,
+      "source": "hooks/scripts/crew_config.py",
+      "summary": "Outbound session relay. `auto` tries AI Connect first and falls back once to internal messaging only on a definite failure to send. Invalid values read as `auto`.",
+      "since": "1.3.272",
+      "blank": {
+        "repo": "excluded: a repo value, even at the default, overrides or narrows the machine file's value; set it in the repo file only to differ from your machine",
+        "machine": "included"
+      }
+    },
+    {
       "key": "notify.provider",
       "family": "notify",
       "layer": "both",

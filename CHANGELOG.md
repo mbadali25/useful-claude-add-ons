@@ -184,6 +184,11 @@ read entries under any `## [` heading.
 - crew 1.3.250: re-bump only - interim number on the CLDDEV-187 retitle branch (PR #858, pushed, never on main) before merging main (crew 1.3.252) moved the base; the change is recorded under crew 1.3.261
 - crew 1.3.254: re-bump only - interim number on the CLDDEV-187 retitle branch (PR #858, pushed, never on main) before merging main moved the base; the change is recorded under crew 1.3.261
 
+### Added — crew 1.3.272: the session relay sends through AI Connect first and falls back to internal messaging, set by a new `relay.transport` key (CLDDEV-213)
+
+- **Summary.** `crew` 1.3.272 makes the `session-relay` agent send peer messages through AI Connect first, falling back once to internal SendMessage only when the send clearly did not happen, and adds the `relay.transport` key (`auto`, `ai-connect`, `internal`) to choose.
+- **Change (CLDDEV-213, no epic).** `agents/session-relay.md` gains only `mcp__ai-connect__peer_list` and `mcp__ai-connect__peer_send` and follows a `TRANSPORT` line the main session passes (`skills/crew-context/SKILL.md`). `relay.transport` defaults to `auto` in both layers, is not humanOnly, reads an invalid value as `auto`, and `crew_config.py --check` warns on one. `validate-prompts.py` allows `mcp__ai-connect__peer_send` for the relay only. The key is in the key registry, the machine template and blank, and the Configuration Guide.
+
 ### Added — crew 1.3.271: an inert production hours and windows module, with two machine-only protected config keys (CLDDEV-77)
 
 - **Summary.** `crew` 1.3.271 adds `crew_prodwindow.py`, an unwired report-only function that says for one instant whether a production change is `eligible`, `queued` or `ask`, from the new machine-only `production.hours` and `production.windows` keys.
