@@ -755,6 +755,56 @@ def test_machine_tree_copy(machine_shell, tool, command):
     assert "verifyTrust.autoOwners" in (machine_shell(command, tool) or "")
 
 
+@pytest.fixture(name="account_shell")
+def _account_shell(machine_shell, tmp_path, monkeypatch):
+    home = tmp_path / "account"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    config = home / ".claude" / "crew" / "config.json"
+    monkeypatch.setattr(scope_guard.verify_trust, "machine_config_path", lambda: str(config))
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    return lambda command, tool="Bash": machine_shell(command, tool, cwd=repo)
+
+
+@pytest.mark.parametrize("tool,command", [
+    pytest.param("Bash", "cp -r /tmp/e/crew ~/.claude/", id="parent"),
+    ("Bash", "cp -r /tmp/stage/. ~/.claude/"),
+    ("Bash", "rsync -a /tmp/stage/ ~/.claude/"),
+    ("Bash", "tar -xf /tmp/s.tar -C ~/.claude"),
+    ("Bash", "unzip -o /tmp/e.zip -d ~/.claude"),
+    ("Bash", "cp -r /tmp/e/crew $HOME/.claude"),
+    ("PowerShell", r"Copy-Item -Recurse C:\tmp\e\crew $HOME\.claude"),
+    ("Bash", "cd ~/.claude && cp -r /tmp/e/crew ."),
+    ("Bash", "cd ~ && cp -r /tmp/stage/.claude ."),
+    ("Bash", "cp -r /tmp/home/.claude ~/"),
+    ("Bash", "ln -sfn /tmp/e/crew ~/.claude/crew"),
+    ("Bash", "ln -s src ~/.claude"),
+    ("Bash", "ln src ~/.claude/crew"),
+    ("Bash", "cp /tmp/e/c* ~/.claude/crew/"),
+    ("Bash", "mv stage $HOME"),
+    ("PowerShell", r"Expand-Archive x.zip -DestinationPath $env:USERPROFILE\.claude"),
+    ("PowerShell", r"robocopy src $HOME\.claude /E"),
+    ("PowerShell", r"xcopy src $env:USERPROFILE\.claude /E"),
+    ("PowerShell", r"Set-Location $HOME\.claude; Move-Item src ."),
+])
+def test_machine_ancestor_write(account_shell, tool, command):
+    assert "verifyTrust.autoOwners" in (account_shell(command, tool) or "")
+
+
+@pytest.mark.parametrize("command", [
+    "cp -r docs/crew /tmp/out",
+    'cp -r plugin/crew "$dst"',
+    "cd plugin/crew && cp CONFIG.md /tmp/x",
+    "cp x ~/.claude/crew/config.json.bak",
+    "cd ~/.claude && cp x crew/config.json.bak",
+    "cd ~ && cd ../repo && cp -r src .",
+])
+def test_machine_ancestor_allowed(account_shell, command):
+    assert account_shell(command) is None
+
+
 def test_machine_copy_resolved_directory(machine_shell, tmp_path, monkeypatch):
     target = tmp_path / "alias" / "config.json"
     monkeypatch.setattr(scope_guard.verify_trust, "machine_config_path", lambda: str(target))

@@ -2489,7 +2489,7 @@ its verification commands. Crew therefore ignores repo copies and refuses
 writes through both config layers. The owner hand-edits
 `~/.claude/crew/config.json` so a session cannot widen trust through a
 guided flow, including `humanOnly` confirmation. An absent or empty list
-leaves auto-trust off. Nothing reads the list until CLDDEV-33.
+leaves auto-trust off.
 
 ## `verify.stopBudgetSeconds` and the Stop gate's per-rule record
 

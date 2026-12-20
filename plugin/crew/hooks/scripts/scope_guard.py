@@ -1761,10 +1761,13 @@ def _machine_edit_changes(tool, payload, path, settings=False):
 
 _CREW_DIRECTORY = re.compile(
     r"(?:\.claude/+|\$[\w:{}]+/+|%\w+%/+)crew(?=/|[\s'\";&|)]|$)", re.I)
-_COPY_COMMAND = re.compile(r"(?<![.\w-])(?:cp|copy|Copy-Item|rsync)\b", re.I)
+_COPY_COMMAND = re.compile(r"(?<![.\w-])(?:cp|copy|Copy-Item|rsync|ln)\b", re.I)
 _COPY_DIRECTORY = re.compile(r"""(?:\bcrew|(?<![^\s'"])\.)/*(?=[\s'";&|)]|$)""", re.I)
 _COPY_VARIABLE = re.compile(r"""\$[\w:{}]+/*['"]?\s*(?=[;&|)]|$)""")
 _TREE_COPY = re.compile(r"(?<![.\w-])(?:tar|unzip|Expand-Archive|robocopy|xcopy)\b", re.I)
+_TRANSFER = re.compile(
+    rf"{_COPY_COMMAND.pattern}|{_TREE_COPY.pattern}|(?<![.\w-])(?:mv|move|Move-Item)\b", re.I)
+_HOME_WORD = re.compile(r"^\$(?:HOME|env:USERPROFILE|\{HOME\}|\{env:USERPROFILE\})(?=/|$)", re.I)
 _DIRECTORY_REMOVE = re.compile(
     r"(?<![.\w-])(?:mv|rm|rmdir|move|ren|"
     r"Move-Item|Remove-Item|Rename-Item)\b", re.I)
@@ -1777,17 +1780,21 @@ _PATH_WORD = re.compile(r""" "([^"]+)" | '([^']+)' | ([^\s'";&|<>()=,]+) """, re
 _LOCATION = re.compile(r"\b(?:cd|pushd|Set-Location|Push-Location)\b", re.I)
 
 
-def _cd_near_config(text, current, machine):
-    """Recognise crew operands relative to an earlier change of directory."""
+def _config_word(word):
+    return os.path.expanduser(_HOME_WORD.sub("~", word))
+
+
+def _cd_near_config(text, current, machine, transfer):
+    """Report proximity and direct transfers relative to an earlier cd."""
     if not _LOCATION.search(text):
-        return False
-    home = os.path.dirname(os.path.dirname(machine)) if machine else None
-    target = home.replace("\\", "/").split("/") if home else None
+        return False, False
+    target = os.path.dirname(machine).replace("\\", "/").split("/") if machine else []
     # Keep components so a long chain of relative cds never recopies or
     # resolves the entire growing prefix on each step.
     parts = current.replace("\\", "/").split("/")
     changing = False
     moved = False
+    nearby = False
     for match in _PATH_WORD.finditer(text):
         word = next(value for value in match.groups() if value)
         if not changing and _LOCATION.fullmatch(word):
@@ -1797,7 +1804,7 @@ def _cd_near_config(text, current, machine):
             continue
         if changing and word.lower() in {"--", "-p", "-l", "-path", "-literalpath"}:
             continue
-        path = os.path.normcase(os.path.normpath(os.path.expanduser(word)))
+        path = os.path.normcase(os.path.normpath(_config_word(word)))
         # normpath leaves only leading '..' components. Inspect a relative
         # operand against that ancestor without changing the running cwd.
         steps = path.replace("\\", "/").split("/")
@@ -1807,15 +1814,22 @@ def _cd_near_config(text, current, machine):
         depth = 0 if os.path.isabs(path) else max(0, len(parts) - up)
         if depth and up < len(steps) and steps[up].lower() == "crew":
             if (parts[depth - 1].lower() == ".claude"
-                    or (target and depth == len(target) and parts[:depth] == target)):
-                return True
+                    or (depth == len(target) - 1 and parts[:depth] == target[:-1])):
+                nearby = True
+        if (not changing and transfer and match.start() >= transfer.end()
+                and 0 < depth <= len(target)):
+            # Compare only prefixes bounded by the fixed config path.
+            tail = [] if path == "." else steps[up:]
+            if (parts[:depth] == target[:depth]
+                    and tail == target[depth:depth + len(tail)]):
+                return True, True
         if changing:
             del parts[depth:]
             if path != ".":
                 parts.extend(steps[up:])
             moved = True
             changing = False
-    return False
+    return nearby, False
 
 
 def _assembled_config_named(text, nearby):
@@ -1871,14 +1885,18 @@ def _machine_config_named(text, cwd):
     cwd = cwd or os.getcwd()
     current = os.path.normcase(os.path.realpath(cwd))
     crew_cwd = os.path.basename(current).lower() == "crew"
+    copy = _TRANSFER.search(text)
     # Escaped JSON quotes alone do not make each field a Windows path.
-    if (not crew_cwd and "crew" not in lower and ".json" not in lower
+    if (not (copy or crew_cwd) and "crew" not in lower and ".json" not in lower
             and "/" not in text and "\\" not in text.replace('\\"', '')):
         return False
     text = text.replace("\\", "/")
     machine = _resolved_machine_config()
     nearby = machine is None and crew_cwd
-    nearby = nearby or _cd_near_config(text, current, machine)
+    cd_nearby, direct = _cd_near_config(text, current, machine, copy)
+    if direct:
+        return True
+    nearby = nearby or cd_nearby
     if machine is None:
         return _assembled_config_named(text, nearby=nearby)
     directory = os.path.dirname(machine)
@@ -1892,16 +1910,17 @@ def _machine_config_named(text, cwd):
     # operand is distinguishable from a preceding cd into that directory.
     words = {next(value for value in match.groups() if value): match.start()
              for match in _PATH_WORD.finditer(text)}
-    copy = _COPY_COMMAND.search(text)
     for word, position in words.items():
         operand = copy and position >= copy.end()
         if word.startswith("//") or ("/" not in word and not nearby and not operand
                                      and word.lower() != basename):
             continue
-        path = os.path.normcase(os.path.realpath(os.path.join(cwd, os.path.expanduser(word))))
+        path = os.path.normcase(os.path.realpath(os.path.join(cwd, _config_word(word))))
         if path == machine:
             return True
         if operand and path == directory:
+            return True
+        if operand and directory.startswith(path.rstrip(os.sep) + os.sep):
             return True
         if path == directory or os.path.dirname(path) == directory:
             nearby = True
