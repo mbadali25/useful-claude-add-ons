@@ -18,6 +18,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 1.3.283: re-bump only - sabotage anchor test fix after the bump; the change is recorded under crew 1.3.284
 - doc-builder 1.7.2: re-bump only - not a new number: main's doc-builder version since PR #214 (bc6a3a09f, before this file's every-version rule), seen again by check-changelog only because the CLDDEV-33 branch (PR #879) merged main twice (b5120ae7e at 1.7.2, then main at 1.7.3)
 - crew 1.3.282: re-bump only - plugin/crew changed after 1.3.281 was set (8bcb01fc6): the CLDDEV-229 merge and the PR #881 review fixes (CPU growth and budget checks for long one-way commands, measured margins); the change is recorded under crew 1.3.281
 - crew 1.3.265: re-bump only - first number on the CLDDEV-179 branch (PR #868, commit 2af3c2fa1, pushed, never on main) before CI found the opt-in inventory stale and the regenerated file changed plugin/crew; the change is recorded under crew 1.3.266
@@ -192,9 +193,9 @@ read entries under any `## [` heading.
 - crew 1.3.276: re-bump only - number on the CLDDEV-39 branch (PR #876, commit c1e9bd499, pushed, never on main) whose required Pylint job failed: `test_crew_mode.py` unpacked `item, = result["ignored"]` (W0632 unbalanced-tuple-unpacking); the test now asserts the length and indexes, and the change is recorded under crew 1.3.277
 - crew 1.3.278: re-bump only - number on the CLDDEV-218/223/221 branch (PR #878, commit cd2a6aef1, pushed, never on main) whose review found the ratio-only R13 self-check let the quadratic mutant pass under bursty load; the fix moved it to crew 1.3.279
 
-### Added — crew 1.3.283: verify maps that match main are trusted on the owner's own repos (CLDDEV-33)
+### Added — crew 1.3.284: verify maps that match main are trusted on the owner's own repos (CLDDEV-33)
 
-- **Summary.** `crew` 1.3.283 trusts a gate target with no pin when it is byte-identical to the one on the remote branch tip or its merge base, in a repo whose every remote is on the machine-only `verifyTrust.autoOwners` list; an empty or absent list changes nothing.
+- **Summary.** `crew` 1.3.284 trusts a gate target with no pin when it is byte-identical to the one on the remote branch tip or its merge base, in a repo whose every remote is on the machine-only `verifyTrust.autoOwners` list; an empty or absent list changes nothing.
 - `verify_trust.py`: a third trust route compares the git blob id of the verify map (else the smoke script) with the blob at `refs/remotes/origin/<branch>` or its merge base with HEAD; git calls disable fsmonitor and hooks, and FETCH_HEAD corroboration reads git's anonymised SSH url.
 - `scope_guard.py`: refuses an agent Write, Edit or MultiEdit of the machine config that changes `verifyTrust`, and shell writes naming that file.
 - Tests: new `test_verify_trust_auto.py`, extended gate and scope-guard trust suites, eight new sabotage mutations; docs in the README, the daily-loop reference, the scope and troubleshooting guides and the config rationale.
