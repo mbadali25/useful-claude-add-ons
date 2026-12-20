@@ -36,6 +36,9 @@ from review_fixtures import init_repo
 SCRIPTS = pathlib.Path(__file__).resolve().parent.parent / "hooks" / "scripts"
 PWSH = crew_fixtures.resolve_pwsh()
 BASH = crew_fixtures.resolve_bash()
+# Check for a real procfs. Native Windows Python resolves "/proc" on the current
+# drive, so a stray G:\proc let these tests run without detecting children (CLDDEV-244).
+PROCFS = os.path.isfile("/proc/self/cmdline")
 REAL = os.path.realpath(sys.executable)
 CLAIM = [sys.executable, str(SCRIPTS / "event_claim.py")]
 
@@ -720,7 +723,7 @@ def test_probe_tokens_are_unique_per_call(tmp_path):
         True, True, True)
 
 
-@pytest.mark.skipif(not os.path.isdir("/proc"), reason="needs /proc to find the child")
+@pytest.mark.skipif(not PROCFS, reason="needs a procfs (/proc/self/cmdline) to find the child - NOT run")
 @needs_pwsh
 def test_the_ps1_probe_timeout_kills_the_launchers_child_too(tmp_path):
     token = _probe_token(tmp_path)
@@ -736,7 +739,7 @@ def test_the_ps1_probe_timeout_kills_the_launchers_child_too(tmp_path):
     assert (resolved, left) == (REAL, [])
 
 
-@pytest.mark.skipif(not os.path.isdir("/proc"), reason="needs /proc to find the child")
+@pytest.mark.skipif(not PROCFS, reason="needs a procfs (/proc/self/cmdline) to find the child - NOT run")
 @needs_bash
 @pytest.mark.wallclock
 def test_the_bash_probe_is_bounded_and_kills_the_launchers_child_too(tmp_path):

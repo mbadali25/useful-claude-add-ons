@@ -193,6 +193,11 @@ read entries under any `## [` heading.
 - crew 1.3.276: re-bump only - number on the CLDDEV-39 branch (PR #876, commit c1e9bd499, pushed, never on main) whose required Pylint job failed: `test_crew_mode.py` unpacked `item, = result["ignored"]` (W0632 unbalanced-tuple-unpacking); the test now asserts the length and indexes, and the change is recorded under crew 1.3.277
 - crew 1.3.278: re-bump only - number on the CLDDEV-218/223/221 branch (PR #878, commit cd2a6aef1, pushed, never on main) whose review found the ratio-only R13 self-check let the quadratic mutant pass under bursty load; the fix moved it to crew 1.3.279
 
+### Fixed — crew 1.3.287: the two child-kill probe tests no longer run on Windows through a stray /proc folder (CLDDEV-244)
+
+- **Summary.** `crew` 1.3.287 changes tests only: two Linux-only probe tests now skip on Windows instead of running and failing there.
+- `test_event_claim_crash_safety.py`: `test_the_ps1_probe_timeout_kills_the_launchers_child_too` and `test_the_bash_probe_is_bounded_and_kills_the_launchers_child_too` were gated on `os.path.isdir("/proc")`, which native Windows Python resolves against the current drive, so a stray `G:\proc` folder let them run where their `/proc/<pid>/cmdline` scan can find nothing; they failed on interpreter path spelling (`/c/Python314/python.exe` vs `C:\Python314\python.exe`). Both now need a real procfs (`/proc/self/cmdline`) and skip with a named NOT-run reason otherwise. No product code changed.
+
 ### Added — crew 1.3.284: verify maps that match main are trusted on the owner's own repos (CLDDEV-33)
 
 - **Summary.** `crew` 1.3.284 trusts a gate target with no pin when it is byte-identical to the one on the remote branch tip or its merge base, in a repo whose every remote is on the machine-only `verifyTrust.autoOwners` list; an empty or absent list changes nothing.
