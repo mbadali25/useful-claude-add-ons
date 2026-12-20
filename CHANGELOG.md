@@ -195,6 +195,11 @@ read entries under any `## [` heading.
 - crew 1.3.278: re-bump only - number on the CLDDEV-218/223/221 branch (PR #878, commit cd2a6aef1, pushed, never on main) whose review found the ratio-only R13 self-check let the quadratic mutant pass under bursty load; the fix moved it to crew 1.3.279
 - crew 1.3.286: re-bump only - number on the CLDDEV-204/243 branch (PR #886, commit be9fc068e, pushed, never on main) before merging main (crew 1.3.285, PR #883) changed plugin/crew; the change is recorded under crew 1.3.287
 
+### Fixed — crew 1.3.288: the two child-kill probe tests no longer run on Windows through a stray /proc folder (CLDDEV-244)
+
+- **Summary.** `crew` 1.3.288 changes tests only: two Linux-only probe tests now skip on Windows instead of running and failing there.
+- `test_event_claim_crash_safety.py`: `test_the_ps1_probe_timeout_kills_the_launchers_child_too` and `test_the_bash_probe_is_bounded_and_kills_the_launchers_child_too` were gated on `os.path.isdir("/proc")`, which native Windows Python resolves against the current drive, so a stray `G:\proc` folder let them run where their `/proc/<pid>/cmdline` scan can find nothing; they failed on interpreter path spelling (`/c/Python314/python.exe` vs `C:\Python314\python.exe`). Both now need a real procfs (`/proc/self/cmdline`) and skip with a named NOT-run reason otherwise. No product code changed.
+
 ### Fixed — crew 1.3.287, ai-connect 0.2.21: two Windows-only test failures no longer block the local gate (CLDDEV-204, CLDDEV-243)
 
 - **Summary.** Tests only: two suites that failed on a Windows dev machine on clean main now compare files instead of path spellings; no plugin behaviour changes.
