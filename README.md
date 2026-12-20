@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 1.3.288**: The scope guard reads trust-store mentions in messages, test names and unrun probe bodies as data. `crew` 1.3.288 stops the scope guard refusing commands that only mention the trust store or its verbs as data: a literal commit, tag or `gh` message, a pytest test-module name, and a quoted here-document body that `cat` writes to an ordinary `.py` probe the same command does not run. Anything the command runs, imports, sources or pipes is still judged.
-- **crew 1.3.285**: The promote-gate worktree parity test runs in the serial wallclock step. `crew` 1.3.285 changes tests only: the one PowerShell promote-gate worktree test that ran under CI's parallel run now runs in the serial wallclock step, so CI load no longer spends the gate's 16-second deadline before the test can pass.
+- **crew 1.3.289**: The scope guard reads trust-store mentions in messages, test names and unrun probe bodies as data. `crew` 1.3.289 stops the scope guard refusing commands that only mention the trust store or its verbs as data: a literal commit, tag or `gh` message, a pytest test-module name, and a quoted here-document body that `cat` writes to an ordinary `.py` probe the same command does not run. Anything the command runs, imports, sources or pipes is still judged.
+- **crew 1.3.288**: The two child-kill probe tests no longer run on Windows through a stray /proc folder. `crew` 1.3.288 changes tests only: two Linux-only probe tests now skip on Windows instead of running and failing there.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

@@ -193,12 +193,24 @@ read entries under any `## [` heading.
 - crew 1.3.275: re-bump only - number on the CLDDEV-39 branch (PR #876, commit b8ed4e7fe, pushed, never on main) whose CI failed: `crew_mode` read config files with a blocking open, so a FIFO at a config path hung `crew_config --explain`; the fix moved it to crew 1.3.276
 - crew 1.3.276: re-bump only - number on the CLDDEV-39 branch (PR #876, commit c1e9bd499, pushed, never on main) whose required Pylint job failed: `test_crew_mode.py` unpacked `item, = result["ignored"]` (W0632 unbalanced-tuple-unpacking); the test now asserts the length and indexes, and the change is recorded under crew 1.3.277
 - crew 1.3.278: re-bump only - number on the CLDDEV-218/223/221 branch (PR #878, commit cd2a6aef1, pushed, never on main) whose review found the ratio-only R13 self-check let the quadratic mutant pass under bursty load; the fix moved it to crew 1.3.279
+- crew 1.3.286: re-bump only - number on the CLDDEV-204/243 branch (PR #886, commit be9fc068e, pushed, never on main) before merging main (crew 1.3.285, PR #883) changed plugin/crew; the change is recorded under crew 1.3.287
 
-### Fixed — crew 1.3.288: the scope guard reads trust-store mentions in messages, test names and unrun probe bodies as data (CLDDEV-228)
+### Fixed — crew 1.3.289: the scope guard reads trust-store mentions in messages, test names and unrun probe bodies as data (CLDDEV-228)
 
-- **Summary.** `crew` 1.3.288 stops the scope guard refusing commands that only mention the trust store or its verbs as data: a literal commit, tag or `gh` message, a pytest test-module name, and a quoted here-document body that `cat` writes to an ordinary `.py` probe the same command does not run. Anything the command runs, imports, sources or pipes is still judged.
+- **Summary.** `crew` 1.3.289 stops the scope guard refusing commands that only mention the trust store or its verbs as data: a literal commit, tag or `gh` message, a pytest test-module name, and a quoted here-document body that `cat` writes to an ordinary `.py` probe the same command does not run. Anything the command runs, imports, sources or pipes is still judged.
 - `scope_guard.py`: a trust name inside a `test_*.py` basename in a pytest run segment skips only the run-time assembly check; a quoted here-document body written to a plain `.py` probe is data unless the same command runs, imports, sources or pipes it (startup files, conftest files, `.pth`, and paths under `.git` or `hooks` stay judged, and so does a body pairing the trust module import with a granting verb); single-quoted, or double-quoted with no `$`, backtick or backslash, values of `git commit -m`/`--message`, `git tag -m` and `gh pr|issue create|edit|comment` title and body options are blanked before the trust reading, only beside plain listed commands; a message on a `git push` with options, and a here-document probe followed by a redirect or pipe, stay judged. PowerShell is unchanged.
 - Tests: new `test_scope_guard_trust_mentions.py`, six new sabotage mutations in `sabotage_trust.py`, five literal `git commit -m` cases moved from blocked to must-allow; docs in the crew README and the troubleshooting guide.
+
+### Fixed — crew 1.3.288: the two child-kill probe tests no longer run on Windows through a stray /proc folder (CLDDEV-244)
+
+- **Summary.** `crew` 1.3.288 changes tests only: two Linux-only probe tests now skip on Windows instead of running and failing there.
+- `test_event_claim_crash_safety.py`: `test_the_ps1_probe_timeout_kills_the_launchers_child_too` and `test_the_bash_probe_is_bounded_and_kills_the_launchers_child_too` were gated on `os.path.isdir("/proc")`, which native Windows Python resolves against the current drive, so a stray `G:\proc` folder let them run where their `/proc/<pid>/cmdline` scan can find nothing; they failed on interpreter path spelling (`/c/Python314/python.exe` vs `C:\Python314\python.exe`). Both now need a real procfs (`/proc/self/cmdline`) and skip with a named NOT-run reason otherwise. No product code changed.
+
+### Fixed — crew 1.3.287, ai-connect 0.2.21: two Windows-only test failures no longer block the local gate (CLDDEV-204, CLDDEV-243)
+
+- **Summary.** Tests only: two suites that failed on a Windows dev machine on clean main now compare files instead of path spellings; no plugin behaviour changes.
+- `plugin/crew/tests/test_ps1_python_probe.py`: `_bash_resolver` asks the same bash to run `/usr/bin/cygpath -w` instead of looking for `cygpath` on the pytest process PATH, which lacks Git's `usr/bin` under PowerShell; three alias cases failed there and passed under Git Bash (CLDDEV-204).
+- `plugin/ai-connect/tests/test_ops_firewall.py`: `test_child_sees_the_built_environment_not_the_callers` checks the child's HOME with bash's `-ef`; under Git Bash on Windows `/g/...` read back through `os.path.realpath` became `G:\g\...` (CLDDEV-243). The exact HOME and PATH text checks stay on POSIX.
 
 ### Fixed — crew 1.3.285: the promote-gate worktree parity test runs in the serial wallclock step (CLDDEV-241)
 
