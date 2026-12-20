@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **ai-connect 0.2.20**: Client request timeout is 30 s, and AI_CONNECT_REQUEST_TIMEOUT overrides it. `ai-connect` 0.2.20 raises the client's wait for a Bridge answer to `peer_list` and `peer_history` from 5 s to 30 s, so a slow peer no longer ends in a late reply logged as an unknown message ID.
-- **crew 1.3.288**: A run-time sed line range and python that only reads git are no longer refused as terraformApply. `crew` 1.3.288 stops the cloud guard refusing `sed -n "${n},$((n+45))p"` when `n` can only be digits, arithmetic or the line numbers of one `grep -n`, and `python -I` code whose only process is a written-out read-only `git` call; nothing else is allowed that was not before.
+- **crew 1.3.288**: The two child-kill probe tests no longer run on Windows through a stray /proc folder. `crew` 1.3.288 changes tests only: two Linux-only probe tests now skip on Windows instead of running and failing there.
+- **crew 1.3.287, ai-connect 0.2.21**: Two Windows-only test failures no longer block the local gate. Tests only: two suites that failed on a Windows dev machine on clean main now compare files instead of path spellings; no plugin behaviour changes.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

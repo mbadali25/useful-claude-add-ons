@@ -161,12 +161,14 @@ def _bash_resolver(fn, path_entries):
     done = subprocess.run([BASH, "-c", script], env=env, stdin=subprocess.DEVNULL,
                           capture_output=True, text=True, check=False, timeout=60)
     out = done.stdout.strip() if done.returncode == 0 else ""
-    cygpath = shutil.which("cygpath") if os.name == "nt" else None
-    if out.startswith("/") and cygpath:
-        # bash spells a Windows file the MSYS way (/c/...); pwsh spells the
-        # same file C:\...  Compare the file, not the spelling (T-0076).
-        out = subprocess.run([cygpath, "-w", out], capture_output=True, text=True,
-                             check=False, timeout=30).stdout.strip() or out
+    if os.name == "nt" and out.startswith("/"):
+        # Compare the file, not the spelling (T-0076). Ask the same bash to
+        # translate /c/... because pytest's PATH may lack Git's usr/bin.
+        converted = subprocess.run([BASH, "-c", '/usr/bin/cygpath -w "$0"', out],
+                                   env=env, stdin=subprocess.DEVNULL, capture_output=True,
+                                   text=True, check=False, timeout=30)
+        if converted.returncode == 0:
+            out = converted.stdout.strip() or out
     return out
 
 
