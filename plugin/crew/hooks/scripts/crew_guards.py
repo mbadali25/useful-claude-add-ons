@@ -3450,8 +3450,10 @@ _BODY_ESCAPE_RE = re.compile(r"\\([\\$`\n])")
 def _inert_python(spec, words, code, verbatim):
     """True when `code`, fed to this python command, can start no process."""
     options = _py_options(words)
-    return spec[7] == "python" and verbatim and options is not None \
-        and crew_pyinert.provably_inert(code, "I" in options)
+    if spec[7] != "python" or not verbatim or options is None:
+        return False
+    return crew_pyinert.provably_inert(code, "I" in options) or (
+        "I" in options and crew_pyinert.provably_git_reads(code))
 
 
 def _quoted_on(code, top):
@@ -3847,6 +3849,141 @@ def _sed_runs(script):  # pylint: disable=too-many-branches
     return False
 
 
+# --- a sed line range made at run time (CLDDEV-178 follow-up) ----------------
+#
+# `sed -n "${n},$((n+45))p" f` was refused: `_sed_runs` cannot read `$`/`(`.
+# Such a script is skipped only when it is nothing but a numbered range: every
+# expansion in it is `$((arithmetic))` (bash makes an integer) or a variable
+# the line sets ONLY to digits, arithmetic or the line numbers of
+# `grep -n ... | cut -d: -f1`, and the line names neither the tool nor
+# destroy/apply/workspace. Anything else is judged as before.
+_ARITH_OPERAND = r"(?:\d+|\$?[A-Za-z_]\w*|\$\{[A-Za-z_]\w*\})"
+_ARITH = (r"\$\(\(\s*" + _ARITH_OPERAND + r"(?:\s*[-+*/%]\s*" + _ARITH_OPERAND
+          + r")*\s*\)\)")
+_ARITH_RE = re.compile(_ARITH)
+_NUM_REF_RE = re.compile(r"\$\{([A-Za-z_]\w*)\}|\$([A-Za-z_]\w*)")
+_SED_RANGE_RE = re.compile(
+    r"\d+(?:,\+?\d+)?[pdq=](?:;\s*\d+(?:,\+?\d+)?[pdq=])*")
+_NUM_TOKEN_RE = re.compile(
+    r"[ \t]*(?:(\|)|(2>/dev/null)|('[^']*')|(\"(?:[^\"\\`]|\\.)*\")"
+    r"|(\$\{?[A-Za-z_]\w*\}?(?:[:/][A-Za-z0-9_./-]+)?)"
+    r"|([A-Za-z0-9_./:=@%+,-]+))(?=[ \t|]|$)|[ \t]*(\|)")
+_GREP_FLAGS_RE = re.compile(r"-[niEFwxsa]+|-m\d+")
+_NUM_SPOILERS = frozenset((
+    "alias", "coproc", "declare", "enable", "eval", "export", "function",
+    "getopts", "let", "local", "mapfile", "read", "readarray", "readonly",
+    "source", ".", "trap", "typeset", "unset"))
+_NUM_ENV_RE = re.compile(
+    r"(?<![\w$])(?:PATH|IFS|BASH_ENV|ENV|GREP_OPTIONS|SHELLOPTS|BASHOPTS)\+?=")
+
+
+def _num_stages(inner):
+    """The pipeline stages of `inner` as lists of raw words, or None when it
+    holds anything but words, pipes and `2>/dev/null`."""
+    stages, pos, inner = [[]], 0, inner.strip()
+    while pos < len(inner):
+        match = _NUM_TOKEN_RE.match(inner, pos)
+        if match is None:
+            return None
+        pos = match.end()
+        if match.group(1) or match.group(7):
+            stages.append([])
+        elif not match.group(2):
+            word = next(g for g in match.groups()[2:6] if g is not None)
+            if "$(" in word and not word.startswith("'"):
+                return None
+            stages[-1].append(word)
+    return stages
+
+
+def _line_numbers(raw, resolved):
+    """True when assignment value `raw` is `$(...)` whose output is the line
+    numbers of one input: `[git show X |] grep -n PATTERN [FILE]
+    [| head -1] | cut -d: -f1`."""
+    if not (raw.startswith("$(") and raw.endswith(")")):
+        return False
+    stages = _num_stages(raw[2:-1])
+    if not stages or len(stages) < 2 \
+            or [_dequote(w) for w in stages[-1]] != ["cut", "-d:", "-f1"]:
+        return False
+    stages = stages[:-1]
+    if stages[-1] in (["head", "-1"], ["head", "-n1"], ["head", "-n", "1"],
+                      ["tail", "-1"], ["tail", "-n1"], ["tail", "-n", "1"]):
+        stages = stages[:-1]
+    piped = len(stages) == 2 and stages[0][:2] == ["git", "show"]
+    if len(stages) != 1 + piped or stages[-1][:1] != ["grep"]:
+        return False
+    words, numbered = stages[-1][1:], False
+    while words and words[0].startswith("-"):
+        if not _GREP_FLAGS_RE.fullmatch(words[0]):
+            return False
+        numbered = numbered or not words[0].startswith("-m") and "n" in words[0]
+        words = words[1:]
+    if not numbered or len(words) != (1 if piped else 2):
+        return False
+    # The pattern is not an option, whatever a variable in it holds.
+    if _dequote(words[0]).startswith(("-", "$")):
+        return False
+    if piped:
+        return True
+    # One file: with two, grep prints the file name first, not the number.
+    value = _expand_known(words[1], resolved)
+    return value is not None and not value.startswith("-") \
+        and not re.search(r"[\s*?\[\]{}$`]", value)
+
+
+def _numeric_name(name, line, resolved):
+    """True when every way line `line` sets variable `name` gives digits,
+    and it sets it at least once."""
+    if _NUM_ENV_RE.search(line.top) \
+            or re.search(r"\$\{[#!]?" + name + r"[^}\w]", line.top):
+        return False
+    splitter = _CommandSplitter(line.top)
+    try:
+        commands, _subs = splitter.split()
+    except _Unsure:
+        return False
+    found = False
+    for words, meta in zip(commands, splitter.metas):
+        if _sets_unseen(words, words):
+            return False
+        rest = list(words)
+        while rest and rest[0] in _FALLBACK_RESERVED:
+            rest = rest[1:]
+        if rest and (_dequote(rest[0]) in _NUM_SPOILERS
+                     or meta["after"] == "("
+                     or _dequote(rest[0]) == "printf"
+                     and any(_dequote(w).startswith("-v") for w in rest[1:])):
+            return False
+        for word in rest:
+            assign = _FALLBACK_ASSIGN_RE.match(word)
+            if assign and assign.group(1) == name:
+                raw = assign.group(2)
+                if not word.startswith(name + "=") or not (
+                        raw.isdigit() or _ARITH_RE.fullmatch(raw)
+                        or _line_numbers(raw, resolved)):
+                    return False
+                found = True
+            elif _dequote(word) == name \
+                    or _dequote(word).startswith(name + "["):
+                return False  # `for n in`, `read n`, `n[0]=x`
+    return found
+
+
+def _numbered_range(raw, line, resolved):
+    """True when raw sed script word `raw`, holding expansions, can only be
+    a numbered range such as `12,57p` (see the section comment)."""
+    if "$" not in raw or line.text != line.top \
+            or _verb_on_line(line.top) is not None:
+        return False
+    body = raw[1:-1] if len(raw) > 1 and raw[0] == raw[-1] == '"' else raw
+    body = _ARITH_RE.sub("1", body)
+    for match in _NUM_REF_RE.finditer(body):
+        if not _numeric_name(match.group(1) or match.group(2), line, resolved):
+            return False
+    return _SED_RANGE_RE.fullmatch(_NUM_REF_RE.sub("1", body)) is not None
+
+
 def _stream_editor_names(head, raw_words, line, resolved):
     """The word naming why an awk or sed command (`head`, its raw argument
     words; `busybox awk` too) may run the tool, or None: the rule in the
@@ -3873,6 +4010,9 @@ def _stream_editor_names(head, raw_words, line, resolved):
             if named is None and found is not None:
                 named = _code_mention(code, line.top) or found
         else:
+            if index in unknown and index < len(raw_words) \
+                    and _numbered_range(raw_words[index], line, resolved):
+                continue
             named = names_terraform(line.top, "bash") \
                 if index in unknown else None
             if named is None and _sed_runs(code):

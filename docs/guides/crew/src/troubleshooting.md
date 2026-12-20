@@ -924,7 +924,11 @@ it *would* refuse before enforcing with `"block"`.
   write. A `pathlib` move or write counts as one under any name (`from pathlib import Path as P`,
   `import pathlib as pl`, `type(p)`), called off the class or an instance, with the destination
   given by position or as `target=`; a `pathlib` class or `type` that is passed on or rebound
-  is not vouched for. `subprocess`, `importlib` and a module from the repo are judged as before. Code under a
+  is not vouched for. `subprocess`, `importlib` and a module from the repo are judged as before, with one
+  exception (CLDDEV-247): under `python -I`, `subprocess.run`, `call`, `check_call` or `check_output` of a written-out
+  `git` argument list with a read-only subcommand (`log`, `show`, `diff`, `status`, `rev-parse` and similar) and only listed
+  options, with no environment access and no file write. A `sed -n "${n},$((n+45))p"` line range is allowed when `n` is set
+  only to digits, arithmetic or the line numbers of one `grep -n ... | cut -d: -f1` on the same line. Code under a
   source codec comment other than UTF-8, ASCII, Latin-1 or cp1252, or with a name crew cannot
   resolve, is refused; under ASCII, Latin-1 or cp1252 the code must also be all ASCII. **Fix:** write the command plainly
   (`terraform apply` as its own command, where it is judged), or keep the name out of code that

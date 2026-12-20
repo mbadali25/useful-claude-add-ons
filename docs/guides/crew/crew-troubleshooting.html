@@ -1145,7 +1145,11 @@ it <em>would</em> refuse before enforcing with <code>"block"</code>.</p>
   write. A <code>pathlib</code> move or write counts as one under any name (<code>from pathlib import Path as P</code>,
   <code>import pathlib as pl</code>, <code>type(p)</code>), called off the class or an instance, with the destination
   given by position or as <code>target=</code>; a <code>pathlib</code> class or <code>type</code> that is passed on or rebound
-  is not vouched for. <code>subprocess</code>, <code>importlib</code> and a module from the repo are judged as before. Code under a
+  is not vouched for. <code>subprocess</code>, <code>importlib</code> and a module from the repo are judged as before, with one
+  exception (CLDDEV-247): under <code>python -I</code>, <code>subprocess.run</code>, <code>call</code>, <code>check_call</code> or <code>check_output</code> of a written-out
+  <code>git</code> argument list with a read-only subcommand (<code>log</code>, <code>show</code>, <code>diff</code>, <code>status</code>, <code>rev-parse</code> and similar) and only listed
+  options, with no environment access and no file write. A <code>sed -n "${n},$((n+45))p"</code> line range is allowed when <code>n</code> is set
+  only to digits, arithmetic or the line numbers of one <code>grep -n ... | cut -d: -f1</code> on the same line. Code under a
   source codec comment other than UTF-8, ASCII, Latin-1 or cp1252, or with a name crew cannot
   resolve, is refused; under ASCII, Latin-1 or cp1252 the code must also be all ASCII. <strong>Fix:</strong> write the command plainly
   (<code>terraform apply</code> as its own command, where it is judged), or keep the name out of code that
