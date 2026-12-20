@@ -77,19 +77,18 @@ ruff-no-new, check-tooling-pr) are allowed.
 
 Map mode (opt-in, nothing calls it yet; R-81 wires the verify gate to it):
   python3 scripts/gate-runner.py --map .crew/verify.json --changed-file F|- [--tier fast|heavy|all]
-  python3 scripts/gate-runner.py --map .crew/verify.json --base REF --slice K/N [--plan]
+  python3 scripts/gate-runner.py --map .crew/verify.json --base REF --slice K/N|NAME [--plan]
 selects the rules of the .crew/verify.json map that the changed set requires
 (the matcher of verify-gate.sh; bookkeeping paths dropped; an unmatched path is
 unmapped unless a refresh artifact; `always`; `default` exactly when nothing is
 left to run after `always` and reach exclusion; `unmapped` read from the parsed
 top-level key, an unknown value failing closed -- verify-gate greps the literal
-"fail", a recorded divergence), then runs ONE tier per round or ONE
-deterministic slice K of N of the whole selected set. Selection never drops what
+"fail", a recorded divergence), then runs one tier or slice. Selection never drops what
 the map requires: --tier fast lists every matched heavy unit under other_tier
 (SKIP, NOT VERIFIED - heavy, runs at Gate) and --tier heavy does the same for the
 fast ones; the last stdout line counts them. A rule is `fast` only by a
 measurement on THIS machine (.crew/.verify-gate.timings.json) below
---fast-seconds (default 120); declared `seconds` alone is heavy. A slice
+--fast-seconds (default 120); declared `seconds` alone is heavy. K/N
 partitions every matched rule (reach-excluded and requiresCleanTree ones too,
 exclusions are applied inside the slice as SKIP NOT VERIFIED) by declared
 `seconds` only, longest first onto the lightest slice, so every machine computes
@@ -98,6 +97,13 @@ the same partition from the map bytes and the changed list alone; @always,
 its superset's unit and is credited (PASS, credited_by) only when the superset
 is PASS in this run, PYTEST_ADDOPTS is empty and the tree snapshots before the
 superset and before the credit are equal; otherwise it runs as itself.
+
+--slice NAME filters the remaining changed paths by slices.NAME.paths. Any rule
+hit by those paths brings its whole unit into the run. Synthetic units always
+run, and other_slice lists each matched rule left out as SKIP, NOT VERIFIED.
+Named slices can overlap: a rule hit by both runs in both. verify-gate does
+not read slices yet, and R-81 must not assume named slices form a partition.
+
 status.json gains `map`: head, changed_digest, map_digest, partition_digest
 (R-81 checks that n slices share all four and that their unit lists are disjoint
 and union to the selection), workers, units, other_tier, carried (preReview is
@@ -1837,10 +1843,37 @@ def probe_workers(meminfo: str = "/proc/meminfo", cpus=None, probe_cpus=True):
         f"{count} cpus, {avail // GIB} GiB available"
 
 
+SLICE_NAME = re.compile(r"[a-z][a-z0-9-]{0,31}")
+
+
+def named_patterns(cfg: dict, name: str, path: str) -> list:
+    """Validate the entire slices object only for a named request."""
+    slices = cfg.get("slices", {})
+    if not isinstance(slices, dict):
+        raise Refusal(f"slices.{name}: slices must be an object")
+    for key, entry in slices.items():
+        if not SLICE_NAME.fullmatch(key):
+            raise Refusal(f"slices.{key!r}: invalid slice name")
+        if not isinstance(entry, dict):
+            raise Refusal(f"slices.{key}: expected an object")
+        extra = entry.keys() - {"paths", "why"}
+        if extra:
+            raise Refusal(f"slices.{key}: unknown keys {sorted(extra)}")
+        paths = entry.get("paths")
+        if not isinstance(paths, list) or not paths or not all(isinstance(p, str) for p in paths):
+            raise Refusal(f"slices.{key}: paths must be a non-empty list of strings")
+        if "why" in entry and not isinstance(entry["why"], str):
+            raise Refusal(f"slices.{key}: why must be a string")
+    if name not in slices:
+        known = ", ".join(sorted(slices)) or "none"
+        raise Refusal(f"--slice {name}: no such slice in {path} (known: {known})")
+    return slices[name]["paths"]
+
+
 def parse_slice(text: str):
     match = re.fullmatch(r"(\d+)/(\d+)", text or "")
     if not match:
-        raise Refusal(f"--slice {text!r}: expected k/n with whole numbers")
+        raise Refusal(f"--slice {text}: expected k/n or a slice name")
     k, n = int(match.group(1)), int(match.group(2))
     if not 1 <= n <= MAX_SLICES or not 1 <= k <= n:
         raise Refusal(f"--slice {text}: need 1 <= k <= n <= {MAX_SLICES}")
@@ -1901,15 +1934,24 @@ def build_plan(args, root: str) -> dict:
     timings, tnote = read_timings(root)
     for unit in units:
         classify_tier(unit, rules, timings, helpers, args.fast_seconds)
-    slice_k, n = (parse_slice(args.slice) if args.slice is not None else (None, 1))
+    slice_k, n = None, 1
+    slice_name, slice_paths, slice_rules = None, [], set()
+    if args.slice is not None:
+        if SLICE_NAME.fullmatch(args.slice):
+            slice_name = args.slice
+            patterns = named_patterns(cfg, slice_name, args.map)
+            slice_paths = sorted(p for p in sel["changed"] if any(matches(p, g) for g in patterns))
+            slice_rules = {rules[i]["id"] for i in sel["matched"]
+                           if any(matches(p, g) for p in slice_paths for g in rules[i]["paths"])}
+        else:
+            slice_k, n = parse_slice(args.slice)
     assignment = partition(units, n)
     for unit in units:
         unit["slice"] = assignment[unit["id"]]
     notices = helpers.notices + sel["notices"] + ([tnote] if tnote else []) + \
         ([um_notice] if um_notice else [])
     tier = "all" if args.slice is not None else (args.tier or "all")
-    # Disposition of every matched rule: exactly one of run, other_tier, excluded (test 2).
-    other, dispositions = [], {}
+    other, other_slice, dispositions = [], [], {}
     run_units = []
     for unit in units:
         if unit["id"] == "@unmapped":
@@ -1917,6 +1959,13 @@ def build_plan(args, root: str) -> dict:
                 run_units.append(unit)
             continue
         if slice_k is not None and unit["slice"] != slice_k:
+            continue
+        if (slice_name and unit["id"] not in SYNTHETIC
+                and slice_rules.isdisjoint(unit["rules"])):
+            for rid in unit["rules"]:
+                other_slice.append({"id": rid, "unit": unit["id"], "state": SKIP,
+                                    "reason": f"NOT VERIFIED - outside slice {slice_name}"})
+                dispositions[rid] = "other_slice"
             continue
         if slice_k is None and tier != "all" and unit["tier"] != tier:
             why = NOT_VERIFIED_HEAVY if unit["tier"] == "heavy" else NOT_VERIFIED_FAST
@@ -1935,6 +1984,7 @@ def build_plan(args, root: str) -> dict:
                         "round; not run here"})
     head = _git(root, "rev-parse", "HEAD")
     return {"helpers": helpers, "rules": rules, "units": units, "run_units": run_units,
+            "slice_name": slice_name, "slice_paths": slice_paths, "other_slice": other_slice,
             "other_tier": other, "carried": carried, "dispositions": dispositions,
             "notices": notices, "matched": [rules[i]["id"] for i in sel["matched"]],
             "unmapped": sel["unmapped"], "tier": tier, "slice_k": slice_k, "n": n,
@@ -1943,19 +1993,28 @@ def build_plan(args, root: str) -> dict:
             "partition_digest": partition_digest(units, assignment, n)}
 
 
-def plan_json(plan: dict) -> dict:
+def map_summary(plan: dict) -> dict:
+    """Fields shared by --plan and the status map."""
+    numeric = f"{plan['slice_k']}/{plan['n']}" if plan["slice_k"] else None
+    selected = numeric or plan["slice_name"]
     return {
-        "mode": f"slice {plan['slice_k']}/{plan['n']}" if plan["slice_k"] else f"tier {plan['tier']}",
+        "mode": f"slice {selected}" if selected else f"tier {plan['tier']}",
+        "slice": numeric, "slice_name": plan["slice_name"], "slice_paths": plan["slice_paths"],
+        "other_slice": plan["other_slice"],
         "head": plan["head"], "changed_digest": plan["changed_digest"],
         "map_digest": plan["map_digest"], "partition_digest": plan["partition_digest"],
-        "matched": plan["matched"], "unmapped": plan["unmapped"],
         "units": [{"id": u["id"], "kind": u["kind"], "rules": u["rules"], "slice": u["slice"],
                    "tier": u["tier"], "tier_basis": u["tier_basis"], "cost": u["cost"],
                    "cost_basis": u["cost_basis"],
                    "run_here": u in plan["run_units"]} for u in plan["units"]],
-        "dispositions": plan["dispositions"], "other_tier": plan["other_tier"],
+        "other_tier": plan["other_tier"],
         "carried": plan["carried"], "notices": plan["notices"],
     }
+
+
+def plan_json(plan: dict) -> dict:
+    return {**map_summary(plan), "matched": plan["matched"], "unmapped": plan["unmapped"],
+            "dispositions": plan["dispositions"]}
 
 
 # ---- map mode: running a unit -------------------------------------------
@@ -2216,8 +2275,10 @@ def map_last_line(results: list, plan: dict, state: str, hr_label: str, workers:
     credited = [r for r in results if r.get("credited_by")]
     skipped = [r["id"] for r in results if r["state"] == SKIP]
     ran = [r for r in results if r["state"] != SKIP and not r.get("credited_by")]
+    outside = (f"{len(plan['other_slice'])} outside slice {plan['slice_name']}, NOT VERIFIED, "
+               if plan["slice_name"] else "")
     return (f"overall: {state}  ran {len(ran)}, credited {len(credited)}, "
-            f"other_tier {len(plan['other_tier'])}, SKIPPED {len(skipped)} "
+            f"other_tier {len(plan['other_tier'])}, {outside}SKIPPED {len(skipped)} "
             f"(NOT VERIFIED: {', '.join(skipped) or 'none'}), carried {len(plan['carried'])}  "
             f"workers: {workers[0]} ({workers[1]})  heavy_run: {hr_label}  status: {status_path}")
 
@@ -2250,13 +2311,8 @@ def run_map(args) -> int:
         "dirty": ctx.tree_dirty, "heavy_run": hr,
         "started": datetime.now(timezone.utc).isoformat(timespec="seconds"), "ended": None,
         "overall": "RUNNING", "steps": [],
-        "map": {"mode": plan_json(plan)["mode"], "tier": plan["tier"],
-                "slice": f"{plan['slice_k']}/{plan['n']}" if plan["slice_k"] else None,
-                "head": plan["head"], "changed_digest": plan["changed_digest"],
-                "map_digest": plan["map_digest"], "partition_digest": plan["partition_digest"],
-                "workers": {"n": workers[0], "source": workers[1], "why": workers[2]},
-                "units": plan_json(plan)["units"], "other_tier": plan["other_tier"],
-                "carried": plan["carried"], "notices": plan["notices"]}}
+        "map": {**map_summary(plan), "tier": plan["tier"],
+                "workers": {"n": workers[0], "source": workers[1], "why": workers[2]}}}
     by_unit: dict = {}
     lock = threading.Lock()
 
@@ -2272,7 +2328,7 @@ def run_map(args) -> int:
     for unit in plan["run_units"]:
         if unit["id"] == "@unmapped":
             by_unit[unit["id"]] = [run_member(unit["specs"][0], unit["id"], ctx)]
-    if plan["slice_k"]:
+    if plan["slice_k"] or plan["slice_name"]:
         direct, heavy = [], to_run
     else:
         direct = [u for u in to_run if u["tier"] == "fast"]
@@ -2442,7 +2498,7 @@ def parse_args(argv):
     ap.add_argument("--changed-file", metavar="PATH", help="map mode: newline list of changed paths (- = stdin)")
     ap.add_argument("--base", metavar="REF", help="map mode: changed = git diff REF...HEAD plus dirty paths")
     ap.add_argument("--tier", choices=("fast", "heavy", "all"), help="map mode: run one tier")
-    ap.add_argument("--slice", metavar="K/N", help="map mode: run slice K of N of the whole selected set")
+    ap.add_argument("--slice", metavar="K/N or NAME", help="map mode: run K/N or NAME")
     ap.add_argument("--fast-seconds", type=_duration, default=None,
                     help=f"map mode: measured seconds below which a rule is fast (default {DEFAULT_FAST_SECONDS})")
     ap.add_argument("--workers", type=_workers, default=None,
@@ -2478,7 +2534,7 @@ def main(argv=None) -> int:
                      if val is not None and val is not False]
             if clash:
                 raise Refusal(f"--map cannot be combined with {', '.join(clash)}")
-            if args.tier is not None and args.slice is not None:
+            if args.tier is not None and args.slice is not None and re.fullmatch(r"\d+/\d+", args.slice):
                 raise Refusal("--tier and --slice are exclusive")
             if (args.changed_file is None) == (args.base is None):
                 raise Refusal("map mode needs exactly one of --changed-file and --base")

@@ -17,6 +17,7 @@ import subprocess
 import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
+import review_checks
 import review_run
 import review_verdict as rv
 
@@ -115,14 +116,47 @@ def test_the_doc_cites_a_source_for_every_tool(tool):
     assert re.search(r"^Probed:", section, re.M), f"## {tool} has no Probed: line"
 
 
-def test_installed_codex_exec_help_lists_the_flags_crew_passes():
-    if not shutil.which("codex"):
+_CODEX_FLAGS = ("--json", "--sandbox", "--skip-git-repo-check", "--cd", "--model", "--config")
+
+
+def _codex_exec_help():
+    exe = review_checks.resolve_executable("codex")
+    if exe is None:
         pytest.skip("codex is not on PATH here: the codex exec --help probe did not run")
+    return exe, _help(exe, "exec", "--help")
 
-    text = _help("codex", "exec", "--help")
 
-    for flag in ("--json", "--sandbox", "--skip-git-repo-check", "--cd", "--model", "--config"):
+def test_installed_codex_exec_help_lists_the_flags_crew_passes():
+    _, text = _codex_exec_help()
+
+    for flag in _CODEX_FLAGS:
         assert flag in text, flag
+
+
+@pytest.mark.skipif(
+    os.name != "nt",
+    reason="the npm .cmd shim and CreateProcess's .exe-only lookup exist on Windows only")
+def test_codex_exec_help_runs_the_cmd_shim(tmp_path, monkeypatch):
+    (tmp_path / "codex").write_bytes(b"extensionless")
+    (tmp_path / "codex.cmd").write_bytes(
+        b"@echo off\r\necho --json --sandbox --skip-git-repo-check --cd --model --config\r\n")
+    monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.setenv("PATHEXT", ".COM;.EXE;.BAT;.CMD")
+
+    exe, text = _codex_exec_help()
+
+    assert exe.lower().endswith(".cmd")
+    for flag in _CODEX_FLAGS:
+        assert flag in text, flag
+
+
+def test_codex_exec_help_skips_when_codex_is_missing(tmp_path, monkeypatch):
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    monkeypatch.setenv("PATH", str(empty))
+
+    with pytest.raises(pytest.skip.Exception):
+        _codex_exec_help()
 
 
 def test_installed_gh_pr_review_help_lists_the_flags_review_md_uses():
@@ -238,11 +272,12 @@ def test_an_over_limit_prompt_says_over_limit_even_through_a_shim(tmp_path, caps
 def test_live_codex_stream_parses(tmp_path):
     if os.environ.get("CREW_PROBE_LIVE") != "1":
         pytest.skip("live Codex probe is opt-in: set CREW_PROBE_LIVE=1 (it spends a real call)")
-    if not shutil.which("codex"):
+    exe = review_checks.resolve_executable("codex")
+    if exe is None:
         pytest.skip("CREW_PROBE_LIVE=1 but codex is not on PATH")
 
     proc = subprocess.run(
-        ["codex", "exec", "--json", "--sandbox", "read-only", "--skip-git-repo-check",
+        [exe, "exec", "--json", "--sandbox", "read-only", "--skip-git-repo-check",
          "-C", str(tmp_path), "Reply with exactly the single word CLEAN and nothing else."],
         capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL,
         timeout=300, check=False)

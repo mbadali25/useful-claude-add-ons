@@ -9,6 +9,23 @@ Settings are few on purpose. A key that no measured configuration ever changed b
 ---
 
 
+## Automatic trust for your own worktrees
+
+The verify gate reads `verifyTrust.autoOwners` only from `.claude/crew/config.json` under
+the home directory reported by the OS for the current account. Project settings can supply
+`CLAUDE_CONFIG_DIR`, `HOME` and `USERPROFILE`, so none of them selects this file.
+The scope guard also checks writes to other `crew/config.json` paths for trust settings
+and blocks project settings that redirect these variables or `CREW_VERIFY_TRUST_FILE`.
+Only the owner should hand-edit the machine config. A tree or glob copy into its directory
+can replace the file without spelling out its name, so the guard refuses those copies too.
+If the OS cannot supply an account home, automatic trust is off. The guard still checks
+literal config paths. A repo or session choosing its owners could grant itself
+permission to run commands. The local merge base keeps an unchanged feature checkout usable
+after the remote-tracking tip advances. Checking only those two commits excludes arbitrary
+older versions. No network request or trust record is needed. Limit each entry with `under`
+because a process running as you can forge Git objects, refs and logs together. Matching a
+map leaves the contents of scripts it calls outside the check.
+
 ## The two layers
 
 | Layer | File | Read by |
@@ -2472,7 +2489,7 @@ its verification commands. Crew therefore ignores repo copies and refuses
 writes through both config layers. The owner hand-edits
 `~/.claude/crew/config.json` so a session cannot widen trust through a
 guided flow, including `humanOnly` confirmation. An absent or empty list
-leaves auto-trust off. Nothing reads the list until CLDDEV-33.
+leaves auto-trust off.
 
 ## `verify.stopBudgetSeconds` and the Stop gate's per-rule record
 

@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 1.3.280**: `verifyTrust.autoOwners` is declared as a machine-only key that crew's writers refuse. `crew` 1.3.280 declares `verifyTrust.autoOwners` (default `[]`, off) as a key only the machine owner can set by hand: `--set`, `/crew:config`, the menu, `--rebuild` and `--restore` all refuse to write it, and a repo file can never supply it; nothing reads it yet.
-- **crew 1.3.279**: Wall-clock tests no longer flake on a busy runner, the relay's AI-Connect-first order is tested, and `production.*` keys name the version they shipped in. `crew` 1.3.279 is test and metadata only: five process-timeout and linear-time tests assert their behaviour instead of a tight wall-clock number, a new test pins that the session relay tries AI Connect first, and `production.hours` / `production.windows` record `since` 1.3.271.
+- **crew 1.3.284**: Verify maps that match main are trusted on the owner's own repos. `crew` 1.3.284 trusts a gate target with no pin when it is byte-identical to the one on the remote branch tip or its merge base, in a repo whose every remote is on the machine-only `verifyTrust.autoOwners` list; an empty or absent list changes nothing.
+- **crew 1.3.281**: Installed-codex probes launch the resolved path, and the verify map gains named slices. `crew` 1.3.281 documents a new verify-map `slices` key and a per-tier smoke template, fixes a test that could not launch an npm `codex.cmd` shim on Windows, and stops the complexity tests from flaking under CI load.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

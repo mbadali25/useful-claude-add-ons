@@ -463,7 +463,9 @@ def main(argv=None):
 
     engine, why = choose_engine(args.renderer)
     print(f"engine   : {engine}\nwhy      : {why}")
-    print(f"word     : {'available (COM)' if _word_com_available() else 'ABSENT'}")
+    ok, reason = word_com_status()
+    word = "available (COM)" if ok else f"ABSENT - {reason}"
+    print(f"word     : {word}")
     version = soffice_version()
     print(f"soffice  : {version or 'ABSENT'}")
 
@@ -495,24 +497,34 @@ def _unreadable(path):
     return None
 
 
-def _word_com_available():
+def word_com_status():
+    """Return (available, reason), with None for the reason when available.
+
+    If both prerequisites are missing, report pywin32 first. The next build
+    checks Word registration once the import works.
+    """
     if sys.platform != "win32":
-        return False
+        return False, f"not Windows ({sys.platform}); Word over COM exists only on Windows"
     try:
         import win32com.client  # noqa: F401  pylint: disable=import-outside-toplevel,unused-import
-    except ImportError:
-        return False
+    except ImportError as exc:
+        return False, (f"pywin32 cannot be imported by {sys.executable} ({exc}); install it with "
+                       f'"{sys.executable}" -m pip install --user pywin32')
     try:
         import winreg  # pylint: disable=import-outside-toplevel
-        for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
-            try:
-                with winreg.OpenKey(hive, r"SOFTWARE\Classes\Word.Application\CurVer"):
-                    return True
-            except OSError:
-                continue
     except ImportError:
-        return False
-    return False
+        return False, "winreg is unavailable, so the Word COM registration cannot be read"
+    for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+        try:
+            with winreg.OpenKey(hive, r"SOFTWARE\Classes\Word.Application\CurVer"):
+                return True, None
+        except OSError:
+            continue
+    return False, r"Microsoft Word is not installed (no Word.Application\CurVer key under HKLM or HKCU)"
+
+
+def _word_com_available():
+    return word_com_status()[0]
 
 
 if __name__ == "__main__":

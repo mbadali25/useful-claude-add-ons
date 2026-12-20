@@ -39,6 +39,12 @@ def _git(root, *args):
     subprocess.run(("git",) + args, cwd=root, check=True, capture_output=True, timeout=60)
 
 
+@pytest.fixture(autouse=True)
+def _isolated_account(tmp_path, monkeypatch):
+    """Isolate the OS profile lookup independently of the store's env overrides."""
+    monkeypatch.setattr(verify_trust, "_account_home", lambda: str(tmp_path))
+
+
 @pytest.fixture(name="store")
 def _store(tmp_path, monkeypatch):
     path = tmp_path / "trust" / "verify-trust.json"
@@ -304,6 +310,12 @@ def test_evaluate_a_home_inside_the_repo_is_unknown(tmp_path, monkeypatch):
     monkeypatch.setenv("USERPROFILE", str(root / "home"))
 
     assert _code(root) == verify_trust.EXIT_UNKNOWN
+
+    # Neither the machine config check nor a failed Git probe should satisfy this case.
+    monkeypatch.setattr(verify_trust, "machine_config_path", lambda: str(tmp_path / "config.json"))
+    verdict = verify_trust.evaluate(str(root))
+    assert verdict.code == verify_trust.EXIT_UNKNOWN
+    assert "(HOME) resolves inside the repo" in verdict.message
 
 
 def test_approve_with_a_store_inside_the_repo_writes_nothing(tmp_path, monkeypatch):
