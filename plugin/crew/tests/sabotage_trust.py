@@ -1016,7 +1016,7 @@ TRUST_MUTATIONS = (
      '"crew", "config.json")',
      _AUTO + "test_planted_config"),
     ("auto trust: alternate crew config allowed", GUARD,
-     'or any(p.endswith("/crew/config.json") for p in names)', 'or False',
+     'any(p.endswith("/crew/config.json") for p in names)', 'False',
      _S_ + "test_relocation_write"),
     ("auto trust: settings redirect allowed", GUARD,
      'if settings:\n            env = after.get("env", {})',
