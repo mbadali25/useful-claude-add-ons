@@ -27,7 +27,7 @@ import types
 
 import pytest
 
-from complexity import count_growth
+from complexity import count_growth, cpu_budget, cpu_growth
 import context  # noqa: F401  pylint: disable=unused-import
 import crew_gitallow
 import crew_guards
@@ -545,6 +545,24 @@ def _long_git_chain_is_linear(mod):
                          ids=[str(n) for n in range(len(LONG_COMMANDS))])
 def test_a_long_command_is_judged_in_linear_time(make, verdict):
     _check_long_command(crew_oneway, make, verdict)
+
+
+# PR #881 review: Python line events miss C-level regex work. These shapes
+# add 15 or 16 characters per repeat, the longest in LONG_COMMANDS.
+@pytest.mark.wallclock
+@pytest.mark.parametrize("make,verdict", [LONG_COMMANDS[i] for i in (0, 1, 2, 3, 6, 7)],
+                         ids=["0", "1", "2", "3", "6", "7"])
+def test_latency_bound_on_a_long_command(make, verdict):
+    commands = {size: make(1000 * size) for size in (1, 4)}
+
+    def judge(size):
+        assert run(crew_oneway, commands[size])["verdict"] == verdict
+
+    growth = cpu_growth(judge)
+    budget = cpu_budget(lambda: judge(4))
+    # Windows 2026-12-19 maxima: growth 4.75, budget 1.25.
+    assert growth <= 8.0, growth
+    assert budget <= 6.0, budget
 
 
 @pytest.mark.parametrize("repeat", [1, 100, 300, 2000])

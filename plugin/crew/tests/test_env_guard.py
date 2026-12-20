@@ -480,7 +480,10 @@ def test_latency_bound_on_a_huge_program_word(piece):
         return env_guard.findings("x" + piece * (25_000 * size), "bash")
 
     growth = cpu_growth(run)
+    budget = cpu_budget(lambda: run(4))
+    # Windows 2026-12-19 maxima: growth 4.80, budget 0.33.
     assert growth <= 8.0, growth
+    assert budget <= 6.0, budget
 
 
 @pytest.mark.wallclock
@@ -492,6 +495,7 @@ def test_latency_bound_on_a_huge_code_cluster():
 
     growth = cpu_growth(run)
     budget = cpu_budget(lambda: run(4))
+    # Windows 2026-12-19 measured growth 3.33, budget 0.12.
     assert growth <= 8.0, growth
     assert budget <= 6.0, budget
     labels = run(4)

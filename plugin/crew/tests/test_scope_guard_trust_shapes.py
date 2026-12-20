@@ -564,6 +564,8 @@ def _check_cost(tool, make):
 
     growth = cpu_growth(run)
     budget = cpu_budget(lambda: run(4))
+    # Windows 2026-12-19 maxima: growth 6.55 for Bash quoted f(x) (6.0 in review,
+    # budget 1.83 here), budget 5.08 for the PowerShell member chain.
     assert growth <= 8.0, growth
     assert budget <= 6.0, budget
     return run(4)
