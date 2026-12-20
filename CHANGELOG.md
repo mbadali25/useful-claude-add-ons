@@ -18,6 +18,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- doc-builder 1.7.2: re-bump only - not a new number: main's doc-builder version since PR #214 (bc6a3a09f, before this file's every-version rule), seen again by check-changelog only because the CLDDEV-33 branch (PR #879) merged main twice (b5120ae7e at 1.7.2, then main at 1.7.3)
 - crew 1.3.282: re-bump only - plugin/crew changed after 1.3.281 was set (8bcb01fc6): the CLDDEV-229 merge and the PR #881 review fixes (CPU growth and budget checks for long one-way commands, measured margins); the change is recorded under crew 1.3.281
 - crew 1.3.265: re-bump only - first number on the CLDDEV-179 branch (PR #868, commit 2af3c2fa1, pushed, never on main) before CI found the opt-in inventory stale and the regenerated file changed plugin/crew; the change is recorded under crew 1.3.266
 - crew 1.3.257: re-bump only - interim number on the CLDDEV-178 branch (PR #834, commit 734f2a5e4, pushed, never on main); dropped when main (crew 1.3.262) was merged in, and the lander sets the version this change ships under; the change is recorded under crew 1.3.264
