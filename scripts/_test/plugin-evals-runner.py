@@ -41,6 +41,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS = os.path.dirname(HERE)
 SH = os.path.join(SCRIPTS, "run-plugin-evals.sh")
 PS1 = os.path.join(SCRIPTS, "run-plugin-evals.ps1")
+WINDOWS_BASH_FALLBACKS = (r"C:\Program Files\Git\bin\bash.exe",
+                          r"C:\Program Files\Git\usr\bin\bash.exe")
 
 SCORED = {"cases": [{"name": "x", "aggregates": {"score": 1.0, "delta": 0.5},
                      "arms": {"with": [{"costUsd": 0.01}], "without": []}}]}
@@ -88,13 +90,14 @@ def bash_path(candidates=None) -> str | None:
     if candidates is None:
         candidates = [shutil.which("bash")]
         if os.name == "nt":
-            candidates.extend([r"C:\Program Files\Git\usr\bin\bash.exe",
-                               r"C:\Program Files\Git\bin\bash.exe"])
+            candidates.extend(WINDOWS_BASH_FALLBACKS)
     for candidate in candidates:
         if not candidate or not os.path.isfile(candidate):
             continue
         path = Path(candidate).absolute()
-        if any(PureWindowsPath(p).match("System32/bash.exe") for p in (path, path.resolve())):
+        if any(p.match("System32/bash.exe")
+               or any(part.casefold() == "windowsapps" for part in p.parts)
+               for p in (PureWindowsPath(path), PureWindowsPath(path.resolve()))):
             continue
         return str(path)
     return None
@@ -279,15 +282,23 @@ def case_unreadable_case_dir(runner, tmp):
             and not calls), (code, out[-300:], calls)
 
 
+def case_git_bash_order(_runner, _tmp):
+    expected = (r"C:\Program Files\Git\bin\bash.exe",
+                r"C:\Program Files\Git\usr\bin\bash.exe")
+    return WINDOWS_BASH_FALLBACKS == expected, WINDOWS_BASH_FALLBACKS
+
+
 def case_skip_wsl(_runner, tmp):
     launcher = os.path.join(tmp, "Windows", "sYsTeM32", "BASH.exe")
+    alias = os.path.join(tmp, "Microsoft", "wInDoWsApPs", "bash.exe")
     git_bash = os.path.join(tmp, "Program Files", "Git", "bin", "bash.exe")
-    for path in (launcher, git_bash):
+    for path in (launcher, alias, git_bash):
         os.makedirs(os.path.dirname(path))
         with open(path, "xb"):
             pass
-    resolved = bash_path([launcher, git_bash]), bash_path([launcher])
-    return resolved == (git_bash, None), resolved
+    resolved = (bash_path([launcher, git_bash]), bash_path([launcher]),
+                bash_path([alias, git_bash]), bash_path([alias]))
+    return resolved == (git_bash, None, git_bash, None), resolved
 
 
 def case_git_bash_wrapper(_runner, _tmp):
@@ -298,7 +309,8 @@ def case_git_bash_wrapper(_runner, _tmp):
 
 
 HELPER_CASES = (
-    ("must-block: skip the System32 WSL launcher even when it resolves first", case_skip_wsl),
+    ("must-block: skip System32 and WindowsApps WSL launchers", case_skip_wsl),
+    ("must-allow: prefer Git's Bash launcher so coreutils are on PATH", case_git_bash_order),
     ("must-allow: Git Bash wrapper quotes paths and uses LF", case_git_bash_wrapper),
 )
 
