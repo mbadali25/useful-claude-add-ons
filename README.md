@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 1.3.286, ai-connect 0.2.20**: Two Windows-only test failures no longer block the local gate. Tests only: two suites that failed on a Windows dev machine on clean main now compare files instead of path spellings; no plugin behaviour changes.
-- **crew 1.3.284**: Verify maps that match main are trusted on the owner's own repos. `crew` 1.3.284 trusts a gate target with no pin when it is byte-identical to the one on the remote branch tip or its merge base, in a repo whose every remote is on the machine-only `verifyTrust.autoOwners` list; an empty or absent list changes nothing.
+- **crew 1.3.286, ai-connect 0.2.21**: Two Windows-only test failures no longer block the local gate. Tests only: two suites that failed on a Windows dev machine on clean main now compare files instead of path spellings; no plugin behaviour changes.
+- **crew 1.3.285**: The promote-gate worktree parity test runs in the serial wallclock step. `crew` 1.3.285 changes tests only: the one PowerShell promote-gate worktree test that ran under CI's parallel run now runs in the serial wallclock step, so CI load no longer spends the gate's 16-second deadline before the test can pass.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
