@@ -193,6 +193,11 @@ read entries under any `## [` heading.
 - crew 1.3.276: re-bump only - number on the CLDDEV-39 branch (PR #876, commit c1e9bd499, pushed, never on main) whose required Pylint job failed: `test_crew_mode.py` unpacked `item, = result["ignored"]` (W0632 unbalanced-tuple-unpacking); the test now asserts the length and indexes, and the change is recorded under crew 1.3.277
 - crew 1.3.278: re-bump only - number on the CLDDEV-218/223/221 branch (PR #878, commit cd2a6aef1, pushed, never on main) whose review found the ratio-only R13 self-check let the quadratic mutant pass under bursty load; the fix moved it to crew 1.3.279
 
+### Fixed — crew 1.3.285: the promote-gate worktree parity test runs in the serial wallclock step (CLDDEV-241)
+
+- **Summary.** `crew` 1.3.285 changes tests only: the one PowerShell promote-gate worktree test that ran under CI's parallel run now runs in the serial wallclock step, so CI load no longer spends the gate's 16-second deadline before the test can pass.
+- CLDDEV-241: `test_a_clean_worktree_deploys_while_the_main_checkout_is_dirty[ps1]` in `plugin/crew/tests/test_promote_gate_effective_tree.py` failed in `test (3.12)` (run 50625350147, both attempts) with "the gate's deadline passed": `promote-gate.ps1` measures 16s from its own process start (L-0703), and under `-n 16` PowerShell start-up alone used it up. The case is now marked `wallclock`, as `test_promote_gate_review.py` and `test_promote_gate_tree_policy.py` already mark theirs; the gate's deadline, timeout and assertions are unchanged.
+
 ### Added — crew 1.3.284: verify maps that match main are trusted on the owner's own repos (CLDDEV-33)
 
 - **Summary.** `crew` 1.3.284 trusts a gate target with no pin when it is byte-identical to the one on the remote branch tip or its merge base, in a repo whose every remote is on the machine-only `verifyTrust.autoOwners` list; an empty or absent list changes nothing.
