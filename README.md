@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.289**: The scope guard reads trust-store mentions in messages, test names and unrun probe bodies as data. `crew` 1.3.289 stops the scope guard refusing commands that only mention the trust store or its verbs as data: a literal commit, tag or `gh` message, a pytest test-module name, and a quoted here-document body that `cat` writes to an ordinary `.py` probe the same command does not run. Anything the command runs, imports, sources or pipes is still judged.
 - **crew 1.3.288**: The two child-kill probe tests no longer run on Windows through a stray /proc folder. `crew` 1.3.288 changes tests only: two Linux-only probe tests now skip on Windows instead of running and failing there.
-- **crew 1.3.287, ai-connect 0.2.21**: Two Windows-only test failures no longer block the local gate. Tests only: two suites that failed on a Windows dev machine on clean main now compare files instead of path spellings; no plugin behaviour changes.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
