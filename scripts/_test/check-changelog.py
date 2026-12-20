@@ -171,6 +171,57 @@ def cases(module):
         write(tmp, "CHANGELOG.md", log(entries="### Added - fresh 0.1.0: a new plugin\n\n- s\n\n"))
         commit(tmp, "add fresh")
 
+    previous = "### Fixed - crew 1.3.1: main fix\n"
+    current = "### Fixed - crew 1.3.2: lane fix\n"
+    misplaced = ("ORDER: crew 1.3.2 (line 6) sits below crew 1.3.1 (line 5); "
+                 "move its entry above every older crew entry")
+
+    def advance_main(tmp, version="1.3.1", entries=previous):
+        sh(tmp, "git", "checkout", "-q", "main")
+        bump(tmp, version, log(entries=entries))
+        sh(tmp, "git", "update-ref", "refs/remotes/origin/main", "HEAD")
+        sh(tmp, "git", "checkout", "-q", "lane")
+        sh(tmp, "git", "merge", "-q", "--ff-only", "main")
+
+    @case("FAIL new entry below an older main entry", 1, misplaced)
+    def _(tmp):
+        advance_main(tmp)
+        bump(tmp, "1.3.2", log(entries=previous + current))
+
+    @case("FAIL multi-plugin entry below an older main entry", 1, misplaced)
+    def _(tmp):
+        advance_main(tmp)
+        bump(tmp, "1.3.2", log(entries=previous + "### Fixed - crew 1.3.2 and other 1.0.1: x\n"))
+
+    @case("PASS new entry above an older main entry", 0)
+    def _(tmp):
+        advance_main(tmp)
+        bump(tmp, "1.3.2", log(entries=current + previous))
+
+    @case("PASS inversion already on main", 0)
+    def _(tmp):
+        history = "### Fixed - crew 1.2.9: x\n### Fixed - crew 1.2.10: y\n"
+        advance_main(tmp, "1.3.0", history)
+        bump(tmp, "1.3.1", log(entries=previous + history))
+
+    @case("PASS HEAD has only a re-number line", 0)
+    def _(tmp):
+        advance_main(tmp)
+        bump(tmp, "1.3.2", log(ledger="- crew 1.3.2: re-bump only - follows main\n",
+                               entries=previous))
+
+    @case("PASS another plugin interleaves crew entries", 0)
+    def _(tmp):
+        bump(tmp, "1.3.1", log(entries=previous + "### Fixed - other 1.0.0: x\n"))
+
+    @case("PASS title mentions an older version", 0)
+    def _(tmp):
+        bump(tmp, "1.3.1", log(entries="### Fixed - crew 1.3.1: undo what crew 1.2.9 did\n"))
+
+    @case("PASS fenced example above the entry", 0)
+    def _(tmp):
+        bump(tmp, "1.3.1", log(entries="```\n### Fixed - crew 1.0.0: x\n```\n" + previous))
+
     @case("FAIL bump with no CHANGELOG entry", 1, "crew 1.3.1")
     def _(tmp):
         bump(tmp, "1.3.1", log())
