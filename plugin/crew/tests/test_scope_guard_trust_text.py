@@ -11,7 +11,7 @@ MUST-ALLOW: a Bash command that is a single simple command, one of `grep`,
 `git log|show|diff|status|ls-files|rev-parse|blame` (no `--output`, `-O`,
 `--ext-diff`, `--textconv`, `--open-files-in-pager`) or
 `gh pr|issue view|list|diff|checks`, whose words are all literal. `git commit`
-is not one: it writes and runs hooks, so it is judged as on main.
+is not one. Its literal messages are covered in test_scope_guard_trust_mentions.py.
 
 MUST-BLOCK: a real trust verb call, a write into the store's directory, the
 store override, a trust call built at run time, and any of them chained after,
@@ -176,12 +176,6 @@ BLOCKED = [
     "echo verify_ trust || " + _PIPED_IMPORT,
     "echo verify_ trust\n" + _PIPED_IMPORT,
     f"grep -n x f\npython3 {_VT}.py approve --root .",
-    # review 4 of #868 at f7dae4590: git commit writes and runs hooks, so it is judged as on main
-    f"git commit -m 'fix #12: a grep for {_VT}.py approve is text'",
-    f"git commit --allow-empty -m '{_VT}.py approve --root .'",
-    f"git commit -e -m '{_VT}.py approve --root .'",
-    f"git commit -F msg.txt -m '{_VT}.py approve'",
-    f"git commit --template=t.txt -m '{_VT}.py approve'",
     "echo verify_ trust |& " + _PIPED_IMPORT,
     "echo verify_ trust 2>&1 | " + _PIPED_IMPORT,
     "true; echo verify_ trust | " + _PIPED_IMPORT,

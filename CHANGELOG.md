@@ -195,6 +195,18 @@ read entries under any `## [` heading.
 - crew 1.3.278: re-bump only - number on the CLDDEV-218/223/221 branch (PR #878, commit cd2a6aef1, pushed, never on main) whose review found the ratio-only R13 self-check let the quadratic mutant pass under bursty load; the fix moved it to crew 1.3.279
 - crew 1.3.286: re-bump only - number on the CLDDEV-204/243 branch (PR #886, commit be9fc068e, pushed, never on main) before merging main (crew 1.3.285, PR #883) changed plugin/crew; the change is recorded under crew 1.3.287
 
+### Fixed — crew 1.3.291: a literal `sys.argv[N]` in a quoted Python program is not read as a wildcard script path (CLDDEV-242)
+
+- **Summary.** `crew` 1.3.291 stops the scope guard refusing a read-only `python -I -c "...sys.argv[2]...'main.py'..." $D/live.zip` with "a wildcard script path is given a variable". The `[` of `sys.argv[2]` and the `.p` of `'main.py'` sat in one shell word before a `$` word; as a glob, a literal `sys.argv[N]` can only name a file spelled `sys.argvN`.
+- `scope_guard.py`: `_wildcard_script_refusal` reads each `sys.argv[<digits>]` (not preceded by a name character or `.`) as `sys.argv` before its glob test. Every other `[`, `*` and `?` still counts: a slice (`sys.argv[1:]`), a name index (`sys.argv[i]`), another name's `argv`, and a glob character in the same word stay refused. The property-word refusal is unchanged (out of scope, CLDDEV-245).
+- Tests: new `test_scope_guard_trust_argv.py` (must-allow: the reporter's command and its neighbours; must-refuse: the wildcard trust-script shapes, the kept limits, and the out-of-scope property-word shapes); four new sabotage mutations in `sabotage_trust.py`. Docs: none - the README and troubleshooting guide describe the rule as "a wildcard path", and a literal `sys.argv` index never was one.
+
+### Fixed — crew 1.3.289: the scope guard reads trust-store mentions in messages, test names and unrun probe bodies as data (CLDDEV-228)
+
+- **Summary.** `crew` 1.3.289 stops the scope guard refusing commands that only mention the trust store or its verbs as data: a literal commit, tag or `gh` message, a pytest test-module name, and a quoted here-document body that `cat` writes to an ordinary `.py` probe the same command does not run. Anything the command runs, imports, sources or pipes is still judged.
+- `scope_guard.py`: a trust name inside a `test_*.py` basename in a pytest run segment skips only the run-time assembly check; a quoted here-document body written to a plain `.py` probe is data unless the same command runs, imports, sources or pipes it (startup files, conftest files, `.pth`, and paths under `.git` or `hooks` stay judged, and so does a body pairing the trust module import with a granting verb); single-quoted, or double-quoted with no `$`, backtick or backslash, values of `git commit -m`/`--message`, `git tag -m` and `gh pr|issue create|edit|comment` title and body options are blanked before the trust reading, only beside plain listed commands; a message on a `git push` with options, and a here-document probe followed by a redirect or pipe, stay judged. PowerShell is unchanged.
+- Tests: new `test_scope_guard_trust_mentions.py`, sixteen new sabotage mutations in `sabotage_trust.py`, five literal `git commit -m` cases moved from blocked to must-allow; docs in the crew README and the troubleshooting guide.
+
 ### Fixed — crew 1.3.288: the two child-kill probe tests no longer run on Windows through a stray /proc folder (CLDDEV-244)
 
 - **Summary.** `crew` 1.3.288 changes tests only: two Linux-only probe tests now skip on Windows instead of running and failing there.
