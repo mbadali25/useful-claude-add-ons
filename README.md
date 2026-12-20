@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.288**: The scope guard reads trust-store mentions in messages, test names and unrun probe bodies as data. `crew` 1.3.288 stops the scope guard refusing commands that only mention the trust store or its verbs as data: a literal commit, tag or `gh` message, a pytest test-module name, and a quoted here-document body that `cat` writes to an ordinary `.py` probe the same command does not run. Anything the command runs, imports, sources or pipes is still judged.
 - **crew 1.3.285**: The promote-gate worktree parity test runs in the serial wallclock step. `crew` 1.3.285 changes tests only: the one PowerShell promote-gate worktree test that ran under CI's parallel run now runs in the serial wallclock step, so CI load no longer spends the gate's 16-second deadline before the test can pass.
-- **ai-connect 0.2.20**: Client request timeout is 30 s, and AI_CONNECT_REQUEST_TIMEOUT overrides it. `ai-connect` 0.2.20 raises the client's wait for a Bridge answer to `peer_list` and `peer_history` from 5 s to 30 s, so a slow peer no longer ends in a late reply logged as an unknown message ID.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

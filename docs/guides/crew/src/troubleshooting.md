@@ -631,7 +631,7 @@ including the message, as before.
 
 Write probes with the Write tool, or use
 `cat` with a quoted here-document delimiter and a literal `.py` path. Run the probe in a
-separate command. The guard still checks bodies for startup files, `conftest.py`, paths
+separate command. The guard still checks bodies for startup files, pytest conftest.py files, paths
 under `.git` or `hooks`, and files run, imported, sourced or piped to an interpreter in the same command.
 A probe that imports the trust module and names a granting verb still triggers the guard.
 

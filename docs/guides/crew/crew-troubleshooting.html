@@ -806,7 +806,7 @@ parentheses, braces, pipe or redirect. Otherwise the guard checks the whole line
 including the message, as before.</p>
 <p>Write probes with the Write tool, or use
 <code>cat</code> with a quoted here-document delimiter and a literal <code>.py</code> path. Run the probe in a
-separate command. The guard still checks bodies for startup files, <code>conftest.py</code>, paths
+separate command. The guard still checks bodies for startup files, pytest conftest.py files, paths
 under <code>.git</code> or <code>hooks</code>, and files run, imported, sourced or piped to an interpreter in the same command.
 A probe that imports the trust module and names a granting verb still triggers the guard.</p>
 <p>A model-run <code>approve</code>, <code>allow-owner</code>, <code>disallow-owner</code> or <code>revoke</code> is refused by the scope guard: only a person
