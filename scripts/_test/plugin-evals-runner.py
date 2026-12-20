@@ -2,7 +2,7 @@
 """Suite for scripts/run-plugin-evals.{sh,ps1} (L-0713).
 
 The runners discover their cases from `<plugin>/evals/*/case.yaml`. Every case
-for a runner builds a throwaway plugin directory in a temp dir and puts a stub `claude`
+here builds a throwaway plugin directory in a temp dir and puts a stub `claude`
 first on PATH, so no real model call is ever made and nothing in this
 repository is read as a case. The stub records its argv and writes the result
 JSON the case asks it to.
