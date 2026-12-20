@@ -799,7 +799,9 @@ option and its value.</p>
 <p>The guard treats a literal message as data only when every command on the line is a plain
 <code>git add</code>, <code>git commit</code>, <code>git tag</code>, <code>git push</code>, <code>git status</code>, <code>gh pr create</code>, <code>gh pr edit</code>,
 <code>gh pr comment</code>, <code>gh issue create</code>, <code>gh issue comment</code>, <code>cat</code>, <code>ls</code>, <code>grep</code>, <code>wc</code>, <code>echo</code>, <code>cd</code>
-or <code>mkdir</code>. Outside the message, the line must contain no substitution, variable,
+or <code>mkdir</code>. A plain <code>git push</code> accepts only a bare remote name, simple refspecs and the
+<code>-u</code> option. With any other option or a remote path or URL, the guard checks the message too.
+Outside the message, the line must contain no substitution, variable,
 parentheses, braces, pipe or redirect. Otherwise the guard checks the whole line,
 including the message, as before.</p>
 <p>Write probes with the Write tool, or use
