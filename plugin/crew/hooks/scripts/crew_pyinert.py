@@ -452,26 +452,24 @@ def provably_inert(code, isolated=False):
 # as a list, the program and subcommand literals, every option listed, no
 # word that could be an unlisted option, no file write and no environment
 # access anywhere in the code. The caller requires `python -I`.
+# CLDDEV-247 round 3 (Codex r2 on #888): only object and ref reads. `diff`,
+# `log`, `show`, `status` and `ls-files` can start clean/smudge filters, text
+# conversion, a diff helper, the file-system monitor or signature checking
+# (gpg) from configuration the code cannot see, so they are not on the list.
 _GIT_READS = frozenset((
-    "cat-file", "diff", "for-each-ref", "log", "ls-files", "ls-tree",
-    "merge-base", "rev-list", "rev-parse", "show", "status"))
+    "cat-file", "for-each-ref", "ls-tree", "merge-base", "rev-list",
+    "rev-parse"))
+# The one git that is run (no PATH lookup) and the one environment it gets
+# (nothing inherited: no GIT_* variables, no HOME config, no system config).
+_GIT_PROGRAM = "/usr/bin/git"
+_GIT_ENV = {"GIT_CONFIG_NOSYSTEM": "1"}
 _GIT_FLAG_RE = re.compile(
     r"--|-[rzpqste]|-[Un]\d+|-\d+|--(?:abbrev-ref|cached|count|is-ancestor"
     r"|name-only|name-status|no-color|no-ext-diff|no-renames|no-textconv"
-    r"|numstat|oneline|porcelain|quiet|reverse|short|stat|verify)"
-    r"|--(?:format|pretty|unified)=[^\n]*")
-# CLDDEV-247 round 2. A configured helper or an index write is reachable from
-# a git read the code cannot see the repository's config for, so a call must
-# carry the words that switch each off: `--no-textconv` (and `--no-ext-diff`
-# for `diff`) where git would run a diff helper, and `--no-optional-locks`
-# with `-c core.fsmonitor=false` (before the subcommand) where git refreshes
-# the index. A `%G` placeholder in a format runs gpg, so it is refused.
-_GIT_NEEDS_TEXTCONV = frozenset(("diff", "log", "show"))
-_GIT_NEEDS_QUIET_INDEX = frozenset(("diff", "ls-files", "status"))
-_GIT_SIGNATURE_RE = re.compile(r"%[-+ ]*G|%\(")
+    r"|numstat|oneline|porcelain|quiet|reverse|short|stat|verify)")
 _RUNNERS = frozenset(("call", "check_call", "check_output", "run"))
 _RUN_KEYS = frozenset((
-    "capture_output", "check", "cwd", "encoding", "errors", "stderr",
+    "capture_output", "check", "encoding", "env", "errors", "stderr",
     "stdout", "text", "timeout", "universal_newlines"))
 _STREAMS = frozenset(("DEVNULL", "PIPE", "STDOUT"))
 _SUB_ATTRS = _STREAMS | frozenset(("CalledProcessError",))
@@ -523,43 +521,32 @@ def _not_an_option(node, loops):
     return bool(value) and not value.startswith("-")
 
 
+def _env_is_clean(node):
+    """True when `node` is the written-out dict `_GIT_ENV`, exactly."""
+    return isinstance(node, ast.Dict) and len(node.keys) == len(_GIT_ENV) \
+        and all(_text(k) in _GIT_ENV and _text(v) == _GIT_ENV[_text(k)]
+                for k, v in zip(node.keys, node.values) if k is not None) \
+        and None not in node.keys
+
+
 def _check_git_call(call, loops):
     if len(call.args) != 1 or \
             not isinstance(call.args[0], (ast.List, ast.Tuple)):
         raise _No("argv not written out")
+    envs = [k for k in call.keywords if k.arg == "env"]
+    if len(envs) != 1 or not _env_is_clean(envs[0].value):
+        raise _No("git environment not the written-out clean one")
     for key in call.keywords:
         if key.arg not in _RUN_KEYS or key.arg in ("stdout", "stderr") \
                 and not _sub_attr(key.value, _STREAMS):
             raise _No("run option")
     argv = list(call.args[0].elts)
     if any(isinstance(a, ast.Starred) for a in argv) or not argv \
-            or _text(argv[0]) != "git":
+            or _text(argv[0]) != _GIT_PROGRAM:
         raise _No("program")
-    rest, quiet, fsmonitor = argv[1:], False, False
-    while rest:
-        word = _text(rest[0])
-        if word == "-C" and len(rest) > 1:
-            rest = rest[2:]
-        elif word == "--no-optional-locks":
-            quiet, rest = True, rest[1:]
-        elif word == "-c" and len(rest) > 1 \
-                and _text(rest[1]) == "core.fsmonitor=false":
-            fsmonitor, rest = True, rest[2:]
-        else:
-            break
+    rest = argv[1:]
     if not rest or _text(rest[0]) not in _GIT_READS:
         raise _No("subcommand")
-    sub, options = _text(rest[0]), []
-    for arg in rest[1:]:
-        if _text(arg) == "--":
-            break
-        options.append(_text(arg))
-    if sub in _GIT_NEEDS_QUIET_INDEX and not (quiet and fsmonitor):
-        raise _No("index refresh not switched off")
-    if sub in _GIT_NEEDS_TEXTCONV and "--no-textconv" not in options:
-        raise _No("diff helper not switched off")
-    if sub == "diff" and "--no-ext-diff" not in options:
-        raise _No("external diff not switched off")
     paths = False
     for arg in rest[1:]:
         value = _text(arg)
@@ -568,8 +555,7 @@ def _check_git_call(call, loops):
         if value == "--":
             paths = True
         elif value is not None and value.startswith("-"):
-            if not _GIT_FLAG_RE.fullmatch(value) \
-                    or _GIT_SIGNATURE_RE.search(value):
+            if not _GIT_FLAG_RE.fullmatch(value):
                 raise _No("git option " + value)
         elif value is None and not _not_an_option(arg, loops):
             raise _No("word that may be an option")

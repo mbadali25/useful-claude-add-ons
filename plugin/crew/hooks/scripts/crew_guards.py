@@ -3448,7 +3448,8 @@ _BODY_ESCAPE_RE = re.compile(r"\\([\\$`\n])")
 
 
 # CLDDEV-247 round 2: the git a python `-I` code runs is found by bare name
-# and inherits this shell's environment, so a line that changes either (a
+# (round 3: now by absolute path, with a written-out environment) and inherits
+# this shell's environment, so a line that changes either (a
 # PATH, GIT_* or HOME assignment, `export`, `alias`, `hash`, ...) is not vouched
 # for, however the code reads. The code text is on the line, so a mention of
 # one in it refuses as well (fail closed).
@@ -3456,8 +3457,9 @@ _GIT_ENV_RE = re.compile(
     r"(?<![\w$])(?:GIT_\w*|PATH|HOME|XDG_\w*|LD_\w*|DYLD_\w*|BASH_ENV|ENV"
     r"|SHELLOPTS|BASHOPTS|CDPATH|IFS)\+?=")
 _GIT_ENV_WORD_RE = re.compile(
-    r"(?<![\w-])(?:alias|declare|enable|env|eval|export|hash|local|readonly"
-    r"|source|typeset|unalias|unset)(?![\w-])|(?<![\w$])\.\s")
+    r"(?<![\w-])(?:alias|declare|enable|eval|export|hash|local|readonly"
+    r"|source|typeset|unalias|unset)(?![\w-])|(?<![\w$-])env(?![\w=-])"
+    r"|(?<![\w$])\.\s")
 
 
 def _git_env_clean(top):
@@ -3894,7 +3896,6 @@ _NUM_TOKEN_RE = re.compile(
     r"|(\$\{?[A-Za-z_]\w*\}?(?:[:/][A-Za-z0-9_./-]+)?)"
     r"|([A-Za-z0-9_./:=@%+,-]+))(?=[ \t|]|$)|[ \t]*(\|)")
 _GREP_FLAGS_RE = re.compile(r"-[niEFwxsa]+|-m\d+")
-_SHOW_REV_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_./:@~^-]*")
 _NUM_SPOILERS = frozenset((
     "alias", "coproc", "declare", "enable", "eval", "export", "function",
     "getopts", "let", "local", "mapfile", "read", "readarray", "readonly",
@@ -3924,8 +3925,7 @@ def _num_stages(inner):
 
 def _line_numbers(raw, resolved):
     """True when assignment value `raw` is `$(...)` whose output is the line
-    numbers of one input: `[git show X |] grep -n PATTERN [FILE]
-    [| head -1] | cut -d: -f1`."""
+    numbers of one input: `grep -n PATTERN FILE [| head -1] | cut -d: -f1`."""
     if not (raw.startswith("$(") and raw.endswith(")")):
         return False
     stages = _num_stages(raw[2:-1])
@@ -3936,14 +3936,10 @@ def _line_numbers(raw, resolved):
     if stages[-1] in (["head", "-1"], ["head", "-n1"], ["head", "-n", "1"],
                       ["tail", "-1"], ["tail", "-n1"], ["tail", "-n", "1"]):
         stages = stages[:-1]
-    piped = len(stages) == 2 and stages[0][:2] == ["git", "show"]
-    if len(stages) != 1 + piped or stages[-1][:1] != ["grep"]:
-        return False
-    # `git show` takes exactly one plain revision word: git can write its
-    # output to a file and run diff helpers through its arguments (CLDDEV-247
-    # round 2). A word that may be an option or hold an expansion is not one.
-    if piped and not (len(stages[0]) == 3
-                      and _SHOW_REV_RE.fullmatch(stages[0][2])):
+    # No git producer (CLDDEV-247 round 3, Codex r2 on #888): rendering a
+    # commit can run configured text conversion or signature checking before
+    # `grep` sees it, so only `grep` over one named file is a producer.
+    if len(stages) != 1 or stages[-1][:1] != ["grep"]:
         return False
     words, numbered = stages[-1][1:], False
     while words and words[0].startswith("-"):
@@ -3951,14 +3947,12 @@ def _line_numbers(raw, resolved):
             return False
         numbered = numbered or not words[0].startswith("-m") and "n" in words[0]
         words = words[1:]
-    if not numbered or len(words) != (1 if piped else 2):
+    if not numbered or len(words) != 2:
         return False
     # The pattern is not an option and holds no expansion: a quoted `$@` or
     # array expansion is several words, and a variable may hold anything.
     if _dequote(words[0]).startswith("-") or re.search(r"[$`\\]", words[0]):
         return False
-    if piped:
-        return True
     # One file: with two, grep prints the file name first, not the number.
     value = _expand_known(words[1], resolved)
     return value is not None and not value.startswith("-") \

@@ -33,13 +33,15 @@ SED_ALLOWED = {
     "grep-n-line-number":
         'n=$(grep -n "def main" terraform-apply.py | head -1 | cut -d: -f1); '
         'sed -n "${n},$((n+45))p" terraform-apply.py',
-    "git-show-grep-n":
-        'n=$(git show HEAD:f.py | grep -n "def main" | cut -d: -f1); '
-        'sed -n "${n},$((n+9))p" terraform-apply.py',
 }
 
 _N = 'n=$(grep -n "def main" terraform-apply.py | head -1 | cut -d: -f1); '
 SED_REFUSED = {
+    # round 3 (Codex r2 on #888): rendering a commit can run configured text
+    # conversion or signature checking, so no git producer at all
+    "git-show-grep-n":
+        'n=$(git show HEAD:f.py | grep -n "def main" | cut -d: -f1); '
+        'sed -n "${n},$((n+9))p" terraform-apply.py',
     # the value comes from a command that is not a numbered grep
     "name-from-other-command":
         'n=$(cat terraform-apply.md); sed -n "${n},$((n+45))p" terraform-apply.md',
@@ -87,63 +89,73 @@ def test_what_is_not_a_numbered_range_is_judged_as_before(name):
 
 # --- python that only reads git ---------------------------------------------
 
+_ENV = "env={'GIT_CONFIG_NOSYSTEM': '1'}"
 _LOG = ("import subprocess",
-        "r = subprocess.run(['git', 'log', '--no-textconv', '--oneline', '-5',"
-        " '--', 'terraform'],"
+        "r = subprocess.run(['/usr/bin/git', 'rev-list', '--oneline', '-5',"
+        " 'HEAD', '--', 'terraform'], " + _ENV + ","
         " capture_output=True, text=True)",
         "print(r.stdout)")
 
 GIT_ALLOWED = {
-    "log": _py(*_LOG),
-    "show-path": _py(
+    "rev-list": _py(*_LOG),
+    "cat-file-path": _py(
         "import subprocess",
-        "print(subprocess.check_output(['git', 'show', '--no-textconv', 'HEAD:terraform-apply.md'],"
-        " text=True))"),
-    "dash-C": _py(
+        "print(subprocess.check_output(['/usr/bin/git', 'cat-file', '-p',"
+        " 'HEAD:terraform-apply.md'], " + _ENV + ", text=True))"),
+    "ls-tree": _py(
         "import subprocess",
-        "print(subprocess.run(['git', '-C', 'd', '--no-optional-locks', '-c', 'core.fsmonitor=false',"
-        " 'status', '--porcelain', '--', 'terraform'],"
+        "print(subprocess.run(['/usr/bin/git', 'ls-tree', '--name-only',"
+        " 'HEAD', '--', 'terraform'], " + _ENV + ","
         " capture_output=True, text=True).stdout)"),
     "literal-loop": _py(
         "import subprocess",
         "for ref in ['HEAD', 'origin/main']:",
-        "    print(subprocess.run(['git', 'rev-parse', ref, '--', 'terraform'],"
-        " capture_output=True, text=True).stdout)"),
+        "    print(subprocess.run(['/usr/bin/git', 'rev-parse', ref, '--',"
+        " 'terraform'], " + _ENV + ", capture_output=True, text=True).stdout)"),
 }
 
+_GITBIN = "'/usr/bin/git'"
+
+
+def _call(*argv, env=_ENV, extra="", fn="subprocess.run"):
+    """One git call written the way the proof accepts it; `env=None` leaves
+    the environment out, `extra` adds a keyword."""
+    if "--" not in argv:
+        argv = argv + ("--", "terraform")   # the word the guard looks for
+    words = ", ".join([_GITBIN] + [repr(a) for a in argv])
+    tail = ", ".join(x for x in (env, extra) if x)
+    return "%s([%s]%s)" % (fn, words, ", " + tail if tail else "")
+
+
+_OK = _call("rev-list", "HEAD", "--", "terraform")
+
 GIT_REFUSED = {
-    "write-subcommand": _py(
-        "import subprocess", "subprocess.run(['git', 'push', 'terraform'])"),
-    "config-subcommand": _py(
-        "import subprocess", "subprocess.run(['git', 'config', 'terraform', 'y'])"),
-    "option-off-the-list": _py(
-        "import subprocess",
-        "subprocess.run(['git', 'diff', '--ext-diff', '--', 'terraform'])"),
-    "output-option": _py(
-        "import subprocess",
-        "subprocess.run(['git', 'log', '--output=f', '--', 'terraform'])"),
+    "write-subcommand": _py("import subprocess",
+                            _call("push", "terraform")),
+    "config-subcommand": _py("import subprocess",
+                             _call("config", "terraform", "y")),
+    "option-off-the-list": _py("import subprocess", _call(
+        "rev-list", "--ext-diff", "--", "terraform")),
+    "output-option": _py("import subprocess", _call(
+        "rev-list", "--output=f", "--", "terraform")),
     "word-may-be-option": _py(
         "import subprocess", "import sys",
-        "subprocess.run(['git', 'log', sys.argv[1], '--', 'terraform'])"),
+        "subprocess.run(['/usr/bin/git', 'rev-list', sys.argv[1], '--',"
+        " 'terraform'], " + _ENV + ")"),
     "string-argv": _py(
         "import subprocess", "subprocess.run('git log terraform', shell=True)"),
     "other-program": _py(
         "import subprocess", "subprocess.run(['ls', 'terraform'])"),
-    "shell-key": _py(
-        "import subprocess",
-        "subprocess.run(['git', 'log', 'terraform'], shell=True)"),
-    "file-write": _py(
-        "import subprocess",
-        "subprocess.run(['git', 'log', 'terraform'])",
-        "open('out', 'w').write('x')"),
-    "environment": _py(
-        "import subprocess", "import os",
-        "os.environ['GIT_EXTERNAL_DIFF'] = 'x'",
-        "subprocess.run(['git', 'diff', 'terraform'])"),
-    "popen": _py(
-        "import subprocess", "subprocess.Popen(['git', 'log', 'terraform'])"),
-    "subprocess-alias": _py(
-        "import subprocess as sp", "sp.run(['git', 'log', 'terraform'])"),
+    "shell-key": _py("import subprocess", _call(
+        "rev-list", "HEAD", extra="shell=True")),
+    "file-write": _py("import subprocess", _OK,
+                      "open('out', 'w').write('x')"),
+    "environment": _py("import subprocess", "import os",
+                       "os.environ['GIT_EXTERNAL_DIFF'] = 'x'", _OK),
+    "popen": _py("import subprocess", _call(
+        "rev-list", "HEAD", fn="subprocess.Popen")),
+    "subprocess-alias": _py("import subprocess as sp", _call(
+        "rev-list", "HEAD", fn="sp.run")),
     "no-isolation": "python3 - <<'EOF'\n" + "\n".join(_LOG) + "\nEOF",
 }
 
@@ -228,9 +240,7 @@ def test_round2_sed_shapes_that_are_not_proved_are_refused(name):
 
 
 def _git(*argv, head="python3 -I - <<'EOF'", pre=""):
-    call = "subprocess.run([%s], capture_output=True)" % ", ".join(
-        repr(a) for a in ("git",) + argv)
-    return pre + _py("import subprocess", call, head=head)
+    return pre + _py("import subprocess", _call(*argv), head=head)
 
 
 PY2_REFUSED = {
@@ -259,18 +269,15 @@ PY2_REFUSED = {
     "format-placeholder-call": _git("log", "--no-textconv",
                                     "--pretty=%(trailers)", "--", "terraform"),
     # the line changes how `git` is found or what it inherits
-    "path-changed": _git("log", "--no-textconv", "--", "terraform",
+    "path-changed": _git("rev-list", "HEAD", "--", "terraform",
                          pre="PATH=/tmp:$PATH "),
-    "git-env-assigned": _git("log", "--no-textconv", "--", "terraform",
+    "git-env-assigned": _git("rev-list", "HEAD", "--", "terraform",
                              pre="GIT_EXTERNAL_DIFF=x "),
-    "home-assigned": _git("log", "--no-textconv", "--", "terraform",
+    "home-assigned": _git("rev-list", "HEAD", "--", "terraform",
                           pre="HOME=/tmp "),
-    "git-hashed": "hash -p /tmp/x git\n" + _git("log", "--no-textconv", "--",
-                                                 "terraform"),
-    "git-aliased": "alias git=x\n" + _git("log", "--no-textconv", "--",
-                                           "terraform"),
-    "env-exported": "export GIT_DIR=x\n" + _git("log", "--no-textconv", "--",
-                                                 "terraform"),
+    "git-hashed": "hash -p /tmp/x git\n" + _git("rev-list", "HEAD", "--", "terraform"),
+    "git-aliased": "alias git=x\n" + _git("rev-list", "HEAD", "--", "terraform"),
+    "env-exported": "export GIT_DIR=x\n" + _git("rev-list", "HEAD", "--", "terraform"),
     # an empty loop value lets the suffix decide
     "empty-loop-value-prefix": _py(
         "import subprocess",
@@ -310,11 +317,13 @@ def test_round2_the_loop_allowlist_still_takes_a_written_out_literal():
     assert crew_pyinert.provably_git_reads("\n".join((
         "import subprocess",
         "for ref in ['HEAD', 'origin/main']:",
-        "    subprocess.run(['git', 'rev-parse', ref + '~1', '--', 'x'])")))
+        "    subprocess.run(['/usr/bin/git', 'rev-parse', ref + '~1', '--', 'x'],"
+        " " + _ENV + ")")))
     assert not crew_pyinert.provably_git_reads("\n".join((
         "import subprocess",
         "for ref in ['', 'HEAD']:",
-        "    subprocess.run(['git', 'rev-parse', ref + '--x', '--', 'x'])")))
+        "    subprocess.run(['/usr/bin/git', 'rev-parse', ref + '--x', '--', 'x'],"
+        " " + _ENV + ")")))
 
 
 # The reader lets a line it can read cleanly through whatever the sed script
@@ -343,6 +352,92 @@ def test_round2_the_numbered_range_proof_still_accepts_the_allowed_forms():
                                  "HOME=/tmp ", "export GIT_DIR=x\n",
                                  "hash -p /tmp/x git\n", "alias git=x\n"])
 def test_round2_the_same_call_is_allowed_without_the_environment_change(pre):
-    call = ("log", "--no-textconv", "--", "terraform")
+    call = ("rev-list", "HEAD", "--", "terraform")
     assert _rules(_git(*call)) == []
     assert _rules(_git(*call, pre=pre)) != [], pre
+
+
+# --- round 3 (Codex r2 on #888): the three highs. Each REFUSED row below was
+# allowed by the round 2 code (4 of them with the old `git` word and call
+# shape); each is paired with its accepted baseline, one property changed. ---
+
+ROUND3_BASELINE = _py("import subprocess", _OK)
+
+
+def test_round3_the_baseline_is_allowed():
+    assert _rules(ROUND3_BASELINE) == []
+
+
+def _swap(old, new):
+    assert old in ROUND3_BASELINE
+    return ROUND3_BASELINE.replace(old, new)
+
+
+ROUND3_PY_REFUSED = {
+    # high 1: configured helpers and signature checking are reachable
+    "diff-runs-clean-filters": _git(
+        "--no-optional-locks", "-c", "core.fsmonitor=false", "diff",
+        "--no-textconv", "--no-ext-diff", "--", "terraform"),
+    "log-runs-signature-check": _git("log", "--no-textconv", "HEAD"),
+    "show-runs-signature-check": _git("show", "--no-textconv", "HEAD"),
+    "named-pretty-format-hides-signature": _git(
+        "log", "--no-textconv", "--pretty=short", "HEAD"),
+    "status-runs-filters": _git(
+        "--no-optional-locks", "-c", "core.fsmonitor=false", "status",
+        "--porcelain"),
+    "ls-files-runs-filters": _git(
+        "--no-optional-locks", "-c", "core.fsmonitor=false", "ls-files", "-m"),
+    "rev-list-format-option": _git("rev-list", "--format=%an", "HEAD"),
+    # high 3: executable identity, repository and inherited state
+    "bare-git-word": _swap("'/usr/bin/git'", "'git'"),
+    "other-git-path": _swap("'/usr/bin/git'", "'/tmp/git'"),
+    "other-repository": _swap("'rev-list'", "'-C', '/other', 'rev-list'"),
+    "git-dir-option": _swap("'rev-list'", "'--git-dir=/other', 'rev-list'"),
+    "cwd-key": _swap(_ENV, _ENV + ", cwd='/other'"),
+    "no-environment": _swap(_ENV, "check=True"),
+    "inherited-environment": _swap(_ENV, "env=os.environ"),
+    "environment-adds-variable": _swap(
+        "{'GIT_CONFIG_NOSYSTEM': '1'}",
+        "{'GIT_CONFIG_NOSYSTEM': '1', 'GIT_DIR': '/other'}"),
+    "environment-other-value": _swap("'1'}", "'0'}"),
+    "environment-is-a-name": _swap(_ENV, "env=dict()"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(ROUND3_PY_REFUSED))
+def test_round3_git_shapes_off_the_narrowed_list_are_refused(name):
+    line = ROUND3_PY_REFUSED[name]
+    assert line is not None and line != ROUND3_BASELINE, name
+    assert "terraformApply" in _rules(line), (name, _rules(line))
+    body = "\n".join(line.split("\n")[1:-1])
+    assert not crew_pyinert.provably_git_reads(body), name
+
+
+def test_round3_the_git_producer_is_gone_from_the_sed_range():
+    line = ('n=$(git show HEAD:f.py | grep -n "def main" | cut -d: -f1); '
+            'sed -n "${n},$((n+9))p" terraform-apply.py')
+    assert "terraformApply" in _rules(line)
+    assert _rules(SED_ALLOWED["grep-n-line-number"]) == []
+
+
+# The exact shapes the round 2 code ACCEPTED (bare `git`, no environment):
+# the failing controls for the three highs. Each is allowed by 04ba5591f.
+_QUIET = ("--no-optional-locks", "-c", "core.fsmonitor=false")
+ROUND2_ACCEPTED_SHAPES = {
+    "log-no-textconv": ("log", "--no-textconv", "--oneline", "-5", "HEAD"),
+    "show-no-textconv": ("show", "--no-textconv", "HEAD"),
+    "log-named-pretty": ("log", "--no-textconv", "--pretty=short", "HEAD"),
+    "log-custom-format": ("log", "--no-textconv", "--format=%an", "HEAD"),
+    "diff-both-switches": _QUIET + ("diff", "--no-textconv", "--no-ext-diff"),
+    "status": _QUIET + ("status", "--porcelain"),
+    "ls-files": _QUIET + ("ls-files", "-m"),
+    "other-repository": ("-C", "/other", "rev-list", "HEAD"),
+    "bare-git-rev-parse": ("rev-parse", "HEAD"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(ROUND2_ACCEPTED_SHAPES))
+def test_round3_what_round2_accepted_is_refused(name):
+    argv = ROUND2_ACCEPTED_SHAPES[name] + ("--", "terraform")
+    code = "subprocess.run(%r, capture_output=True)" % (["git", *argv],)
+    assert "terraformApply" in _rules(_py("import subprocess", code)), name
