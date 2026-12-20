@@ -845,6 +845,33 @@ def _account_shell(machine_shell, tmp_path, monkeypatch):
     ("Bash", "d=..; cp -r stage $d"),
     ("Bash", "d=~; mv stage $d/.claude"),
     ("PowerShell", r"& {sl $HOME\.claude; unzip x.zip}"),
+    pytest.param("Bash", "bsdtar -xf s.tar -C ~/.claude", id="bsdtar"),
+    ("Bash", "bsdtar -xf s.tar -C ~/.claude/crew"),
+    ("Bash", "bsdtar -xf s.tar --directory $HOME/.claude"),
+    ("Bash", "7z x a.7z -o~/.claude/crew"),
+    ("Bash", "7z x a.7z -o$HOME/.claude/crew"),
+    ("Bash", "7za x a.7z -o~/.claude"),
+    ("Bash", "7zr x a.7z -o$HOME/.claude"),
+    ("Bash", "d=~/.claude; 7z x a.7z -o$d file"),
+    ("Bash", "scp host:/x/crew ~/.claude/"),
+    ("Bash", "scp -r src ~/.claude/crew"),
+    ("Bash", r"scp -r src %USERPROFILE%\.claude\crew"),
+    ("Bash", "install -m 644 f ~/.claude/crew/config.json"),
+    ("Bash", "install -d ~/.claude/crew"),
+    ("Bash", "install -t ~/.claude/crew f"),
+    ("Bash", "install -D -t$HOME/.claude/crew f"),
+    ("Bash", "d=~/.claude; install -t $d f"),
+    ("Bash", "ditto src ~/.claude"),
+    ("Bash", "rclone copy src ~/.claude"),
+    ("Bash", "cd ~/.claude && jar xf a.jar"),
+    ("Bash", "cd ~/.claude && cpio -id < a.cpio"),
+    ("Bash", "cd ~ && cpio -i -d < a.cpio"),
+    ("Bash", "cd ~/.claude && pax -r -f a.pax"),
+    ("Bash", "dd if=f of=~/.claude/crew/config.json"),
+    ("Bash", "tee ~/.claude/crew/config.json"),
+    ("Bash", "gunzip -c a.gz > ~/.claude/crew/config.json"),
+    ("PowerShell", r"Set-Content $HOME\.claude\crew\config.json x"),
+    ("PowerShell", r"Out-File $HOME\.claude\crew\config.json"),
 ])
 def test_machine_ancestor_write(account_shell, tool, command):
     assert "verifyTrust.autoOwners" in (account_shell(command, tool) or "")
@@ -858,6 +885,7 @@ def test_machine_literal_ancestor_variable(account_shell, tmp_path):
 @pytest.mark.parametrize("alias", ["sl", "chdir"])
 @pytest.mark.parametrize("transfer", [
     pytest.param(r"Expand-Archive C:\tmp\x.zip", id="expand"),
+    "bsdtar -xf s.tar", "7z x a.7z", "7za x a.7z -ocrew", "scp -r src .", "install -d crew",
     r"tar -xf C:\tmp\s.tar", "unzip x.zip", "Copy-Item -Recurse src .", "Move-Item src .",
 ])
 def test_machine_location_alias(account_shell, alias, transfer):
@@ -904,6 +932,14 @@ def test_machine_msys_home(account_shell, tmp_path):
     "cd ~/.claude && cd ../../repo && tar -xf /tmp/s.tar",
     pytest.param("cd ~/.claude && tar -xf a.tar -C /tmp/out", id="explicit"),
     "cd ~/.claude && unzip a.zip -d /tmp/out",
+    "bsdtar -xf s.tar -C /tmp/out", "cd ~ && bsdtar -xf s.tar --directory /tmp/out",
+    "7z x a.7z -o/tmp/out", "cd ~ && 7za x a.7z -o/tmp/out",
+    "scp a host:/tmp/", "install -m 755 build/tool ~/bin/tool",
+    "pip install x", "npm install", "make install", "apt install foo",
+    'git commit -m "install 7z and scp notes"',
+    "cat notes.7z ~/.claude", "foo.install ~/.claude", "my-scp ~/.claude",
+    "cd ~ && cat x.7z x", "cd ~ && 7z l a.7z", "cd ~ && jar tf a.jar",
+    "cd ~ && pax -f a.pax", "cd ~ && cpio -o > a.cpio", "ditto src /tmp/out",
 ])
 def test_machine_ancestor_allowed(account_shell, command):
     assert account_shell(command) is None

@@ -1761,10 +1761,14 @@ def _machine_edit_changes(tool, payload, path, settings=False):
 
 _CREW_DIRECTORY = re.compile(
     r"(?:\.claude/+|\$[\w:{}]+/+|%\w+%/+)crew(?=/|[\s'\";&|)]|$)", re.I)
-_COPY_COMMAND = re.compile(r"(?<![.\w-])(?:cp|copy|Copy-Item|cpi|ci|rsync|ln)\b", re.I)
+_COPY_COMMAND = re.compile(
+    r"(?<![.\w-])(?:cp|scp|install|ditto|copy|Copy-Item|cpi|ci|rsync|ln)\b", re.I)
 _COPY_DIRECTORY = re.compile(r"""(?:\bcrew|(?<![^\s'"])\.)/*(?=[\s'";&|)]|$)""", re.I)
 _COPY_VARIABLE = re.compile(r"""\$[\w:{}]+/*['"]?\s*(?=[;&|)]|$)""")
-_EXTRACT = re.compile(r"(?<![.\w-])(?:tar|unzip|Expand-Archive)\b", re.I)
+_EXTRACT = re.compile(
+    r"(?<![.\w-])(?:tar|bsdtar|unzip|Expand-Archive|7z[ar]?(?=[ \t]+[xe]\b)|"
+    r"jar(?=[ \t]+(?:-?x[vf]*|--extract)\b)|cpio(?=[ \t]+(?:-i[duvm]*|--extract)\b)|"
+    r"pax(?=[ \t]+-r\b))\b", re.I)
 _TREE_COPY = re.compile(rf"{_EXTRACT.pattern}|(?<![.\w-])(?:robocopy|xcopy)\b", re.I)
 _TRANSFER = re.compile(
     rf"{_COPY_COMMAND.pattern}|{_TREE_COPY.pattern}|(?<![.\w-])(?:mv|mi|move|Move-Item)\b", re.I)
@@ -1772,16 +1776,19 @@ _MESSAGE_COMMAND = re.compile(
     r"[ \t]*(?:echo|git[ \t]+(?:commit|ci)|gh[ \t]+pr[ \t]+create|npm[ \t]+ci)(?=[ \t]|$)", re.I)
 _FILE_TO_HOME = re.compile(r"[ \t]*cp[ \t]+(?!-)[\w./-]+[ \t]+(?:~|\$HOME)/*[ \t]*")
 _ATTACHED_DEST = re.compile(r"^-(?:[A-Za-z]*?[Cdt]|o)(?=.)")
-_DEST_OPTIONS = {"tar": ("-c", "--directory"), "unzip": ("-d",),
-                 "expand-archive": ("-destinationpath",)}
+_DEST_OPTIONS = {
+    "tar": ("-C", "--directory"), "bsdtar": ("-C", "--directory"),
+    "jar": ("-C", "--directory"), "cpio": ("-D", "--directory"), "pax": (),
+    "7z": ("-o",), "7za": ("-o",), "7zr": ("-o",),
+    "unzip": ("-d",), "expand-archive": ("-destinationpath",)}
 _EXTRACT_TOKEN = re.compile(
     rf"(?i:{_EXTRACT.pattern})|[;&|\n`()]|(?<!\S)"
-    r"(?:-[A-Za-z]*?(?P<dest>[Cd])|--directory\b|(?i:-DestinationPath\b))")
+    r"(?:(?i:-DestinationPath\b)|-o(?=\S)|-D|-[A-Za-z]*?(?P<dest>[Cd])|--directory\b)")
 _HOME_NAME = r"(?:HOME|(?:env:)?USERPROFILE)"
 _COMMIT_MESSAGE = re.compile(
     r"""[ \t]*git[ \t]+commit[ \t]+-m[ \t]+"""
     rf"""(?:'[^'\r\n]*'|"(?:[^"\\$`\r\n]|\$(?:{_HOME_NAME}|\{{{_HOME_NAME}\}}))*")[ \t]*""")
-_HOME_WORD = re.compile(rf"^\$(?:{_HOME_NAME}|\{{{_HOME_NAME}\}})(?=/|$)", re.I)
+_HOME_WORD = re.compile(rf"^(?:\$(?:{_HOME_NAME}|\{{{_HOME_NAME}\}})|%USERPROFILE%)(?=/|$)", re.I)
 _MSYS_DRIVE = re.compile(r"^/([A-Za-z])/")
 _CD_END = re.compile(r"[ \t\r]*(?:[;&|\n)]|$)")
 _DIRECTORY_REMOVE = re.compile(
@@ -1797,7 +1804,7 @@ _LOCATION = re.compile(r"\b(?:cd|pushd|Set-Location|Push-Location)\b", re.I)
 _LOCATION_ALIAS = re.compile(r"(?:^|[;&|\n({])[ \t]*(sl|chdir)(?=[\s;&|)}]|$)", re.I)
 _UNRESOLVED = rf"\$(?!(?i:{_HOME_NAME}|\{{{_HOME_NAME}\}})/)[\w:{{}}]+"
 _VARIABLE_DEST = re.compile(
-    r"""-(?:[A-Za-z]*[Cdt]|(?i:Destination(?:Path)?)|-directory|-target-directory)"""
+    r"""-(?:[A-Za-z]*[Cdt]|o|(?i:Destination(?:Path)?)|-directory|-target-directory)"""
     rf"""[ \t:=]*["']?{_UNRESOLVED}|"""
     rf"""{_UNRESOLVED}(?:/\.claude)?/*["']?(?:[ \t]+[-/][\w:-]+)*[ \t]*(?=[;&|\r\n)]|$)""")
 
@@ -1810,21 +1817,23 @@ def _config_word(word):
 
 def _implicit_extracts(text):
     """Offsets of extractors without a destination in their own command."""
-    options = ()
+    options = None
     offset = 0
     for token in _EXTRACT_TOKEN.finditer(text):
         word = token.group()
         if word.startswith("-"):
             if token["dest"]:
                 word = "-" + token["dest"]
-            if word.lower() in options:
-                options = ()
+            if len(word) > 2:
+                word = word.lower()
+            if options and word in options:
+                options = None
             continue
-        if options:
+        if options is not None:
             yield offset
-        options = _DEST_OPTIONS.get(word.lower(), ())
+        options = _DEST_OPTIONS.get(word.lower())
         offset = token.start()
-    if options:
+    if options is not None:
         yield offset
 
 
