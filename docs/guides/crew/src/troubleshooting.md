@@ -623,7 +623,9 @@ option and its value.
 The guard treats a literal message as data only when every command on the line is a plain
 `git add`, `git commit`, `git tag`, `git push`, `git status`, `gh pr create`, `gh pr edit`,
 `gh pr comment`, `gh issue create`, `gh issue comment`, `cat`, `ls`, `grep`, `wc`, `echo`, `cd`
-or `mkdir`. Outside the message, the line must contain no substitution, variable,
+or `mkdir`. A plain `git push` accepts only a bare remote name, simple refspecs and the
+`-u` option. With any other option or a remote path or URL, the guard checks the message too.
+Outside the message, the line must contain no substitution, variable,
 parentheses, braces, pipe or redirect. Otherwise the guard checks the whole line,
 including the message, as before.
 

@@ -128,6 +128,9 @@ def test_indirect_probe_blocked(path, body, rest):
     f"gh issue comment -b '{_SEAM}'",
     f'git commit -m "crew: {_CALL} is still refused for agents"',
     f'git add x && git commit -m "{_SEAM}" && git push',
+    f'git commit -m "{_SEAM}" && git push origin wf/x',
+    f'git commit -m "{_SEAM}" && git push -u origin HEAD',
+    f'git commit -m "{_SEAM}" && git push origin HEAD:refs/heads/x',
     f"git commit -m 'fix #12: a grep for {_CALL} is text'",
     f"git commit --allow-empty -m '{_CALL} --root .'",
     f"git commit -e -m '{_CALL} --root .'",
@@ -140,6 +143,35 @@ def test_message_allowed(command):
 
 _REDIRECT = f"echo x > {_STORE}"
 _COMMIT = f"git commit -m '{_REDIRECT}'"
+
+
+@pytest.mark.parametrize("payload", [
+    pytest.param(_REDIRECT, id="write"),
+    pytest.param(f"python {_CALL}", id="grant"),
+    pytest.param(f"{_SEAM}=/tmp/s python x.py", id="seam"),
+    pytest.param(f'echo {{"verifyTrust":{{"autoOwners":[]}}}} > {_CONFIG}', id="config"),
+])
+@pytest.mark.parametrize("message,option", [
+    pytest.param("git commit --allow-empty -m '{}'", "--receive-pack='sh .git/COMMIT_EDITMSG'", id="receive"),
+    pytest.param("git commit --allow-empty -m '{}'", "--exec='sh .git/COMMIT_EDITMSG'", id="exec"),
+    pytest.param("git commit --allow-empty -m '{}'", '"--receive-pack=sh .git/COMMIT_EDITMSG"', id="quoted"),
+    pytest.param("git commit --allow-empty -m '{}'", "--rec='sh .git/COMMIT_EDITMSG'", id="short"),
+    pytest.param("git tag -m '{}' v9", "--receive-pack='sh .git/TAG_EDITMSG'", id="tag"),
+    pytest.param("gh pr create --body '{}'", "--receive-pack='sh .git/COMMIT_EDITMSG'", id="pr"),
+])
+def test_push_message_blocked(message, option, payload):
+    command = message.format(payload) + f" && git push {option} . HEAD:refs/heads/t"
+    # An unlisted final stage forces the original reading.
+    expected = refusal(command + " && true")
+    assert expected and refusal(command) == expected
+
+
+@pytest.mark.parametrize("args", [
+    ".", "..", "/x", "./x", "file://x", "ext::x", "--repo=origin", "-o x origin",
+    "origin HEAD --exe=x", "--push-option=x origin", "--no-verify origin",
+])
+def test_nonplain_push_blocked(args):
+    assert refusal(_COMMIT + " && git push " + args)
 
 
 @pytest.mark.parametrize("command", [

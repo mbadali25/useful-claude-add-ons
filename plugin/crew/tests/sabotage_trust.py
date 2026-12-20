@@ -1156,7 +1156,7 @@ TRUST_MUTATIONS = (
      'r"[$`(){}|<>]", stripped', 'r"[$`(){}<>]", stripped',
      _MENTIONS + "test_consumed_message_blocked[pipe]"),
     ("trust guard: message stripping accepts any stage", GUARD,
-     "if not all(_MESSAGE_STAGE.match(stage) for stage in stages if stage):", "if False:",
+     "if not all(_plain_message_stage(stage) for stage in stages if stage):", "if False:",
      _MENTIONS + "test_message_chain_blocked[ash]"),
     ("trust guard: message stripping accepts command substitutions", GUARD,
      'if stripped == command or re.search(r"[$`(){}|<>]", stripped):',
@@ -1171,4 +1171,7 @@ TRUST_MUTATIONS = (
     ("trust guard: message stripping applies to every command", GUARD,
      "stripped = _blank_message_literals(command)", """return re.sub(r'"[^"]*"', "''", command)""",
      _MENTIONS + "test_message_blocked[shell]"),
+    ("trust guard: any push arguments leave messages blank", GUARD,
+     'if not match or not match["push"]:', 'if True:',
+     _MENTIONS + "test_push_message_blocked[receive-write]"),
 )

@@ -2127,7 +2127,19 @@ def _blank_message_literals(command):
 
 
 _MESSAGE_STAGE = re.compile(
-    rf"{_MESSAGE_HEAD.pattern}|(?:git[ \t]+(?:add|push|status)|cat|ls|grep|wc|echo|cd|mkdir)(?=[ \t]|$)")
+    rf"{_MESSAGE_HEAD.pattern}|(?:git[ \t]+(?:add|(?P<push>push)|status)|cat|ls|grep|wc|echo|cd|mkdir)(?=[ \t]|$)")
+_PUSH_REMOTE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
+_PUSH_REF = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_./-]*(:[A-Za-z0-9_][A-Za-z0-9_./-]*)?")
+
+
+def _plain_message_stage(stage):
+    match = _MESSAGE_STAGE.match(stage)
+    if not match or not match["push"]:
+        return bool(match)
+    # Only -u (record upstream) is allowed. Git accepts abbreviated command options.
+    words = [word for word in re.findall(r"[^ \t]+", stage[match.end():]) if word != "-u"]
+    return not words or bool(_PUSH_REMOTE.fullmatch(words[0]) and all(
+        _PUSH_REF.fullmatch(word) for word in words[1:]))
 
 
 def _without_message_arguments(command, tool):
@@ -2138,7 +2150,7 @@ def _without_message_arguments(command, tool):
     if stripped == command or re.search(r"[$`(){}|<>]", stripped):
         return command
     stages = (part.strip(" \t") for part in re.split(r"[;&\n]", stripped))
-    if not all(_MESSAGE_STAGE.match(stage) for stage in stages if stage):
+    if not all(_plain_message_stage(stage) for stage in stages if stage):
         return command
     return stripped
 
