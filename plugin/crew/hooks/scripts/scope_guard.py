@@ -1795,25 +1795,26 @@ def _config_word(word):
 
 def _implicit_extracts(text):
     """Offsets of extractors without a destination in their own command."""
-    pending = None
+    options = ()
+    offset = 0
     for token in _EXTRACT_TOKEN.finditer(text):
         word = token.group()
         if word.startswith("-"):
-            if pending and word.lower() in pending[1]:
-                pending = None
+            if word.lower() in options:
+                options = ()
             continue
-        if pending:
-            yield pending[0]
-        options = _DEST_OPTIONS.get(word.lower())
-        pending = (token.start(), options) if options else None
-    if pending:
-        yield pending[0]
+        if options:
+            yield offset
+        options = _DEST_OPTIONS.get(word.lower(), ())
+        offset = token.start()
+    if options:
+        yield offset
 
 
 def _config_words(text, transfer):
     """Keep the literal path as well as any attached destination."""
     for match in _PATH_WORD.finditer(text):
-        word = next(value for value in match.groups() if value)
+        word = match.group(match.lastindex)
         yield word, match.start()
         if transfer and match.start() >= transfer.end() and _ATTACHED_DEST.match(word):
             yield word[2:], match.start() + 2

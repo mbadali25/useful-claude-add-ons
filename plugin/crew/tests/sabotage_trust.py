@@ -1079,7 +1079,7 @@ TRUST_MUTATIONS = (
      'if changing and path == os.sep:', 'if False:',
      _S_ + "test_machine_ancestor_write[root-extract]"),
     ("auto trust: shell ignores explicit extraction destinations", GUARD,
-     'if pending and word.lower() in pending[1]:', 'if False:',
+     'if word.lower() in options:', 'if False:',
      _S_ + "test_machine_ancestor_allowed[explicit]"),
     ("auto trust: shell misses PowerShell copy aliases", GUARD,
      'Copy-Item|cpi|ci|rsync', 'Copy-Item|rsync',
