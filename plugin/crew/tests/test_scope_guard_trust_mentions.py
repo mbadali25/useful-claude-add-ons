@@ -29,6 +29,7 @@ def refusal(command, tool="Bash"):
     f"A=b timeout 20 python3.12.exe -B -m pytest {_PATH} $T/a.py",
     f"pytest {_PATH} $T/a.py",
     f"py.test {_PATH} $T/a.py",
+    f'python -m pytest "{_PATH}" > $S/o',
 ])
 def test_pytest_allowed(command):
     assert refusal(command) is None
@@ -64,6 +65,8 @@ def test_probe_allowed(command):
 
 @pytest.mark.parametrize("command", [
     pytest.param(probe("/tmp/p.py") + "python /tmp/p.py", id="run"),
+    probe("probe.py") + "python -m probe",
+    probe("probe.py") + 'python -c "import probe"',
     probe("/tmp/p.py") + "source /tmp/p.py",
     probe("/tmp/p.py") + "cat /tmp/p.py | python",
     pytest.param(probe("conftest.py"), id="conftest"),
@@ -86,6 +89,7 @@ def test_probe_blocked(command):
 @pytest.mark.parametrize("command", [
     f'git commit -m "docs: the test seam {_SEAM} is unchanged"',
     f"git commit --message '{_SEAM}'",
+    f"git commit -m 'subject\n\n{_SEAM}'",
     f'git tag -m "{_SEAM}" v1',
     f'gh pr create --title t --body "{_SEAM} only"',
     f"gh pr edit -t '{_SEAM}' -b '{_CALL}'",
@@ -119,6 +123,8 @@ def test_message_allowed(command):
     pytest.param(f'bash -c "{_SEAM}=x y"', id="shell"),
     f"gh pr comment -t '{_SEAM}'",
     f"git commit -m '{_SEAM}'$suffix",
+    f"git commit -- -m '{_SEAM}'",
+    f"git commit -m -m '{_SEAM}'",
 ])
 def test_message_blocked(command):
     assert refusal(command)

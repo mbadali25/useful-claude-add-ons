@@ -74,6 +74,10 @@ backslash-newline deleted, PowerShell's backtick-newline a space), so a
 continuation cannot split an approval across the newline a check stops at; a
 bare newline still separates commands.
 
+The Bash trust check treats literal Git and GitHub message arguments,
+pytest test module names and quoted here-document bodies saved as ordinary
+unrun Python probes as data, while still checking commands and destinations.
+
 `crew_autopilot.py approve` (T-0010) is the one approval a session may run,
 and only as the whole command `python3 [-B] <path>/crew_autopilot.py approve
 [--root .] --ticket <ID>` -- nothing chained, piped, substituted or quoted --
@@ -1258,9 +1262,13 @@ def _pytest_mentions(text):
         if not runner:
             continue
         for word in re.finditer(r"[^\s<>)}]+", segment.group()):
-            base = word.group().rsplit("/", 1)[-1]
+            path = word.group()
+            end = segment.start() + word.end()
+            if len(path) >= 2 and path[0] in "'\"" and path[-1] == path[0]:
+                path = path[1:-1]
+                end -= 1
+            base = path.rsplit("/", 1)[-1]
             if _TEST_MODULE.fullmatch(base):
-                end = segment.start() + word.end()
                 positions.update(hit.start() for hit in _TRUST_NAME_RE.finditer(text, end - len(base), end))
     return positions
 
@@ -1732,6 +1740,9 @@ def _strip_heredocs(command, tool, consumer):
                     raw = next(g for g in redirect.groups() if g is not None)
                     names = {dest, base, raw, raw.replace("$", "${", 1) + "}"
                              if raw.startswith("$") else raw}
+                    if probe:
+                        # Python can also run the file by its module name.
+                        names.add(base[:-3])
                     inert = not _prose_file_is_run(rest, {n for n in names if n}, base)
         elif _PY_STDIN_RE.fullmatch(head + " ") and _STDIN_TAIL_RE.fullmatch(tail) \
                 and not _SCRIPT_REACH_RE.search(body):
@@ -2067,7 +2078,7 @@ _MESSAGE_HEAD = re.compile(
     r"|issue[ \t]+(?:create|comment)))(?=[ \t])")
 _BODY = {"-b", "--body"}
 _MESSAGE_WORD = re.compile(
-    r"""[ \t]*(?:([;&|\n])|('[^'\r\n]*'|"[^"$`\\\r\n]*"|[\w./:@=,+%-]+)(?=[ \t;&|\n]|$))""")
+    r"""[ \t]*(?:([;&|\n])|('[^']*'|"[^"$`\\]*"|[\w./:@=,+%-]+)(?=[ \t;&|\n]|$))""")
 
 
 def _without_message_arguments(command, tool):
@@ -2096,9 +2107,12 @@ def _without_message_arguments(command, tool):
             if token[1]:
                 break
             word = token[2]
-            if pending and word[0] in "'\"":
-                out.append(command[start:token.start(2)] + "''")
-                start = pos
+            if pending:
+                if word[0] in "'\"":
+                    out.append(command[start:token.start(2)] + "''")
+                    start = pos
+                pending = False
+                continue
             if word == "--":
                 options = set()
             pending = word in options

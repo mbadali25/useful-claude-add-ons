@@ -612,12 +612,18 @@ trusted on first sight). `status` shows the verdict, `revoke` removes a repo, `d
 - “Changes `verifyTrust.autoOwners`” means the guard sees a possible change to the machine trust setting.
   Only the owner should edit it by hand.
 
-In Bash, use a single-quoted literal for a Git commit or tag message, or a GitHub PR or issue
-title or body. Double quotes also work without dollar signs, backticks or backslashes.
+In Bash, put a single-quoted literal after a supported message option. Double quotes
+also work without dollar signs, backticks or backslashes. Use a space between the
+option and its value.
+
+- Use `-m` for `git commit` or `git tag`. Commits also accept `--message`.
+- Use `-t` or `--title` and `-b` or `--body` with `gh pr create`, `gh pr edit` or
+  `gh issue create`. For comments, use `-b` or `--body`.
+
 The guard still checks surrounding commands. Write probes with the Write tool, or use
 `cat` with a quoted here-document delimiter and a literal `.py` path. Run the probe in a
 separate command. The guard still checks bodies for startup files, `conftest.py`, paths
-under `.git` or `hooks`, and files run, sourced or piped to an interpreter in the same command.
+under `.git` or `hooks`, and files run, imported, sourced or piped to an interpreter in the same command.
 A probe that imports the trust module and names a granting verb still triggers the guard.
 
 A model-run `approve`, `allow-owner`, `disallow-owner` or `revoke` is refused by the scope guard: only a person
