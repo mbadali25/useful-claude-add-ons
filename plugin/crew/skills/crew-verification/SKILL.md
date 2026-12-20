@@ -102,6 +102,7 @@ without ever running.
 | Key | Read by |
 |---|---|
 | `paths`, `run`, `always`, `default`, `unmapped` | the `Stop` hook. These execute. |
+| `slices` | Nothing in the `Stop` hook yet. The repo tool `scripts/gate-runner.py --slice NAME` selects the rules hit by changed paths in the named slice. R-81 wires the gate to it. |
 | `agents` | `/crew:review` - the hook cannot spawn a subagent, so specialist review is a review-time concern |
 | `agents`, continued | any installed subagent, not only crew's own. See below. |
 | `environments` and everything under it | `/crew:promote` |
