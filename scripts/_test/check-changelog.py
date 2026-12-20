@@ -3,14 +3,14 @@
 
 Every case builds a throwaway git repo in a temp directory (origin/main is a
 local ref there) and runs the real checker against it with --root. Nothing
-touches this repository's files. Two mutation cases at the end prove the suite
-can go red: a checker that accepts every entry, and one that ignores the
-intermediate versions, must each fail at least one case.
+touches this repository's files. Four mutations at the end prove the suite
+can go red. Accepting every entry and ignoring intermediate versions must
+each fail at least one case.
 
 Each case runs with GITHUB_BASE_REF cleared unless the case sets it, so the
-result does not depend on the caller (a CI run of a stacked PR exports it). A
-third mutation, leaving the variable set with the isolation removed, proves the
-isolation matters.
+result does not depend on the caller (a CI run of a stacked PR exports it).
+Leaking the variable proves the isolation matters. The drop-order-rule
+mutation disables ordering checks and must fail exactly the two misplaced-entry cases.
 
 Run: python3 scripts/_test/check-changelog.py
 """
@@ -341,10 +341,25 @@ def main():
             os.environ.pop("GITHUB_BASE_REF", None)
         else:
             os.environ["GITHUB_BASE_REF"] = saved_ref
+    original_order = module.order_problems
+    try:
+        module.order_problems = lambda *_a, **_k: []
+        with contextlib.redirect_stdout(io.StringIO()):
+            order_failures = run_all(module)
+    finally:
+        module.order_problems = original_order
+    expected_order = {
+        "FAIL new entry below an older main entry",
+        "FAIL multi-plugin entry below an older main entry",
+    }
     for label, red in (("accept-everything", accept_all), ("ignore-intermediates", final_only_failures),
-                       ("leak-base-ref", leak_failures)):
+                       ("leak-base-ref", leak_failures), ("drop-order-rule", order_failures)):
         if not red:
             print(f"SABOTAGE NOT DETECTED: the {label} mutation left the suite green")
+            return 1
+        if label == "drop-order-rule" and set(red) != expected_order:
+            print(f"SABOTAGE drop-order-rule: missing {sorted(expected_order.difference(red))}, "
+                  f"unexpected {sorted(set(red) - expected_order)}")
             return 1
         print(f"ok   sabotage {label}: {len(red)} case(s) went red")
     print("all cases passed")
