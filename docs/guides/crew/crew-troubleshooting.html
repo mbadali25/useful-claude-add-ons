@@ -796,7 +796,13 @@ option and its value.</p>
 <li>Use <code>-t</code> or <code>--title</code> and <code>-b</code> or <code>--body</code> with <code>gh pr create</code>, <code>gh pr edit</code> or
   <code>gh issue create</code>. For comments, use <code>-b</code> or <code>--body</code>.</li>
 </ul>
-<p>The guard checks messages when a pipeline or another command could execute them. Write probes with the Write tool, or use
+<p>The guard treats a literal message as data only when every command on the line is a plain
+<code>git add</code>, <code>git commit</code>, <code>git tag</code>, <code>git push</code>, <code>git status</code>, <code>gh pr create</code>, <code>gh pr edit</code>,
+<code>gh pr comment</code>, <code>gh issue create</code>, <code>gh issue comment</code>, <code>cat</code>, <code>ls</code>, <code>grep</code>, <code>wc</code>, <code>echo</code>, <code>cd</code>
+or <code>mkdir</code>. Outside the message, the line must contain no substitution, variable,
+parentheses, braces, pipe or redirect. Otherwise the guard checks the whole line,
+including the message, as before.</p>
+<p>Write probes with the Write tool, or use
 <code>cat</code> with a quoted here-document delimiter and a literal <code>.py</code> path. Run the probe in a
 separate command. The guard still checks bodies for startup files, <code>conftest.py</code>, paths
 under <code>.git</code> or <code>hooks</code>, and files run, imported, sourced or piped to an interpreter in the same command.
