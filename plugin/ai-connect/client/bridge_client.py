@@ -4,6 +4,7 @@
 import asyncio
 import json
 import logging
+import math
 import os
 import uuid
 from collections.abc import Callable
@@ -19,8 +20,12 @@ from config_loader import DEFAULT_MAX_MESSAGE_BYTES, connect_options, ws_uri
 
 logger = logging.getLogger(__name__)
 
-# How long a request to the Bridge (peer list, history) may take
-REQUEST_TIMEOUT_SECONDS = 5.0
+# Peer list and history calls can be slow. Allow 30 s by default (5 s up to
+# 0.2.17) because late replies were logged as having an unknown message ID.
+# AI_CONNECT_REQUEST_TIMEOUT overrides this in seconds. Ignore empty,
+# unparsable, non-finite or non-positive values.
+REQUEST_TIMEOUT_SECONDS = 30.0
+REQUEST_TIMEOUT_ENV = "AI_CONNECT_REQUEST_TIMEOUT"
 PING_INTERVAL_SECONDS = 25
 # Sender of the client's own notices in the message queue, like the Bridge's
 NOTICE_SENDER = "Bridge"
@@ -46,6 +51,18 @@ OLDER_BRIDGE_NOTICE = (
     "joined as {machine} instead of {session}. Only one session of this machine is online at a "
     "time until the Bridge is updated; the others wait on standby."
 )
+
+
+def request_timeout_seconds() -> float:
+    """Read the Bridge request timeout for this call."""
+    raw = os.environ.get(REQUEST_TIMEOUT_ENV, "").strip()
+    if not raw:
+        return REQUEST_TIMEOUT_SECONDS
+    try:
+        value = float(raw)
+    except ValueError:
+        return REQUEST_TIMEOUT_SECONDS
+    return value if math.isfinite(value) and value > 0 else REQUEST_TIMEOUT_SECONDS
 
 
 class MessageTooLarge(ValueError):
@@ -316,7 +333,7 @@ class BridgeClient:
             try:
                 if not await self._send({**data, "request_id": request_id}):
                     raise ConnectionError("Not connected to the Bridge")
-                return await asyncio.wait_for(future, timeout=REQUEST_TIMEOUT_SECONDS)
+                return await asyncio.wait_for(future, timeout=request_timeout_seconds())
             finally:
                 self._pending.pop(response_type, None)
                 self._pending_ids.pop(response_type, None)
