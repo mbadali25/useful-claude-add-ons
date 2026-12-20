@@ -1771,12 +1771,19 @@ _TRANSFER = re.compile(
 _MESSAGE_COMMAND = re.compile(
     r"[ \t]*(?:echo|git[ \t]+(?:commit|ci)|gh[ \t]+pr[ \t]+create|npm[ \t]+ci)(?=[ \t]|$)", re.I)
 _FILE_TO_HOME = re.compile(r"[ \t]*cp[ \t]+(?!-)[\w./-]+[ \t]+(?:~|\$HOME)/*[ \t]*")
-_ATTACHED_DEST = re.compile(r"^-[Cdto](?=.)")
+_ATTACHED_DEST = re.compile(r"^-(?:[A-Za-z]*?[Cdt]|o)(?=.)")
 _DEST_OPTIONS = {"tar": ("-c", "--directory"), "unzip": ("-d",),
                  "expand-archive": ("-destinationpath",)}
 _EXTRACT_TOKEN = re.compile(
-    rf"(?i:{_EXTRACT.pattern})|[;&|\n`()]|(?<!\S)(?:-C|-d|--directory\b|(?i:-DestinationPath\b))")
-_HOME_WORD = re.compile(r"^\$(?:HOME|env:USERPROFILE|\{HOME\}|\{env:USERPROFILE\})(?=/|$)", re.I)
+    rf"(?i:{_EXTRACT.pattern})|[;&|\n`()]|(?<!\S)"
+    r"(?:-[A-Za-z]*?(?P<dest>[Cd])|--directory\b|(?i:-DestinationPath\b))")
+_HOME_NAME = r"(?:HOME|(?:env:)?USERPROFILE)"
+_COMMIT_MESSAGE = re.compile(
+    r"""[ \t]*git[ \t]+commit[ \t]+-m[ \t]+"""
+    rf"""(?:'[^'\r\n]*'|"(?:[^"\\$`\r\n]|\$(?:{_HOME_NAME}|\{{{_HOME_NAME}\}}))*")[ \t]*""")
+_HOME_WORD = re.compile(rf"^\$(?:{_HOME_NAME}|\{{{_HOME_NAME}\}})(?=/|$)", re.I)
+_MSYS_DRIVE = re.compile(r"^/([A-Za-z])/")
+_CD_END = re.compile(r"[ \t\r]*(?:[;&|\n)]|$)")
 _DIRECTORY_REMOVE = re.compile(
     r"(?<![.\w-])(?:mv|rm|rmdir|move|ren|"
     r"Move-Item|Remove-Item|Rename-Item)\b", re.I)
@@ -1790,6 +1797,8 @@ _LOCATION = re.compile(r"\b(?:cd|pushd|Set-Location|Push-Location)\b", re.I)
 
 
 def _config_word(word):
+    if os.name == "nt" and _MSYS_DRIVE.match(word):
+        return word[1] + ":" + word[2:]
     return os.path.expanduser(_HOME_WORD.sub("~", word))
 
 
@@ -1800,6 +1809,8 @@ def _implicit_extracts(text):
     for token in _EXTRACT_TOKEN.finditer(text):
         word = token.group()
         if word.startswith("-"):
+            if token["dest"]:
+                word = "-" + token["dest"]
             if word.lower() in options:
                 options = ()
             continue
@@ -1816,8 +1827,8 @@ def _config_words(text, transfer):
     for match in _PATH_WORD.finditer(text):
         word = match.group(match.lastindex)
         yield word, match.start()
-        if transfer and match.start() >= transfer.end() and _ATTACHED_DEST.match(word):
-            yield word[2:], match.start() + 2
+        if transfer and match.start() >= transfer.end() and (prefix := _ATTACHED_DEST.match(word)):
+            yield word[prefix.end():], match.start() + prefix.end()
 
 
 def _cd_near_config(text, current, machine, transfer):
@@ -1838,7 +1849,10 @@ def _cd_near_config(text, current, machine, transfer):
             return True, True
         if not changing and _LOCATION.fullmatch(word):
             changing = True
-            continue
+            if word.lower() not in {"cd", "pushd"} or not _CD_END.match(text, position + len(word)):
+                continue
+            # Apply the implicit home now so the next command keeps its own offset.
+            word = "~"
         if not changing and not moved:
             continue
         if changing and word.lower() in {"--", "-p", "-l", "-path", "-literalpath"}:
@@ -1914,7 +1928,7 @@ def _resolved_machine_config():
     return os.path.normcase(os.path.realpath(path)) if path else None
 
 
-def _machine_config_named(text, cwd):
+def _machine_config_named(text, cwd, message=False):
     """Check literal targets and directory + filename assembled separately.
 
     Keep the conventional crew directory even with a custom config home.
@@ -1932,7 +1946,7 @@ def _machine_config_named(text, cwd):
     copy = _TRANSFER.search(text)
     # Only discount verbs known to be arguments of one literal command.
     # Wrappers, scripts, substitutions and command lists remain possible transfers.
-    if copy and _MESSAGE_COMMAND.match(text) and _PLAIN_COMMAND_RE.fullmatch(text):
+    if copy and (message or _MESSAGE_COMMAND.match(text) and _PLAIN_COMMAND_RE.fullmatch(text)):
         copy = None
     # Escaped JSON quotes alone do not make each field a Windows path.
     if (not (copy or crew_cwd) and "crew" not in lower and ".json" not in lower
@@ -1999,12 +2013,15 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None):
             return "it names CREW_VERIFY_TRUST_FILE, the verify trust store's test seam"
         return None
     plain = isinstance(written, str) and _plain_file_command(written, tool)
+    # The joined reading loses the quotes around a literal commit message.
+    message = tool == "Bash" and isinstance(written, str) and _COMMIT_MESSAGE.fullmatch(written)
     previous = None
     for text in (command, _QUOTE_RE.sub("", command)):
         if text == previous:
             continue
         previous = text
-        if _machine_config_named(text, cwd) and not (written and _config_read_only(written, tool)):
+        if _machine_config_named(text, cwd, message) and not (
+                written and _config_read_only(written, tool)):
             return _AUTO_REFUSAL
         if ("settings" in text.lower() and _WRITES_RE.search(text)
                 and _SETTINGS_NAME.search(text) and _TRUST_ENV_NAME.search(text)):

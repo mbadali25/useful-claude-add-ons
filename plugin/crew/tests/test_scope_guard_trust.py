@@ -801,6 +801,19 @@ def _account_shell(machine_shell, tmp_path, monkeypatch):
     ("Bash", "cp $src ~/"),
     pytest.param("Bash", "cp src/* ~/", id="glob-home"),
     pytest.param("Bash", "tar -xf /tmp/s.tar -C~/.claude", id="attached"),
+    pytest.param("Bash", "tar -xC$HOME/.claude -f /tmp/s.tar", id="bundle"),
+    ("Bash", "unzip -qd$HOME/.claude /tmp/e.zip"),
+    ("Bash", "cp -rt$HOME/.claude /tmp/e/crew"),
+    pytest.param("Bash", "cp -r /tmp/e/crew $USERPROFILE/.claude", id="profile"),
+    ("Bash", "cp -r /tmp/e/crew ${USERPROFILE}/.claude"),
+    pytest.param("Bash", "cd && tar -xf /tmp/home.tar", id="bare-cd"),
+    ("Bash", "cd; unzip /tmp/e.zip"),
+    ("Bash", "cd && cp -r /tmp/stage/. ."),
+    ("Bash", "pushd || unzip /tmp/e.zip"),
+    ("Bash", "cd | tar -xf /tmp/home.tar"),
+    ("Bash", "cd & unzip /tmp/e.zip"),
+    ("Bash", "cd\ntar -xf /tmp/home.tar"),
+    ("Bash", "(cd); unzip /tmp/e.zip"),
     ("Bash", "tar -xf /tmp/s.tar -C$HOME/.claude"),
     ("Bash", "unzip /tmp/e.zip -d$HOME/.claude"),
     ("Bash", "cp -r -t~/.claude src"),
@@ -819,8 +832,25 @@ def test_machine_ancestor_write(account_shell, tool, command):
     assert "verifyTrust.autoOwners" in (account_shell(command, tool) or "")
 
 
+@pytest.mark.skipif(os.name != "nt", reason="MSYS drive paths require Windows")
+def test_machine_msys_home(account_shell, tmp_path):
+    home = (tmp_path / "account").as_posix()
+    msys = "/" + home[0].lower() + home[2:]
+    for command in (f'cp -r /tmp/e/crew "{msys}/.claude"',
+                    f'cd "{msys}/.claude" && unzip /tmp/e.zip'):
+        assert "verifyTrust.autoOwners" in (account_shell(command) or "")
+
+
 @pytest.mark.parametrize("command", [
     "cp -r docs/crew /tmp/out",
+    "tar -xC/tmp/out -f /tmp/s.tar",
+    "cd ~ && tar -xC/tmp/out -f /tmp/s.tar",
+    "cd ~ && unzip -qd/tmp/out /tmp/e.zip",
+    "cd && git status",
+    "cp -r /tmp/e/crew $USERPROFILE/out",
+    'git commit -m "tar -xC$HOME/.claude -f /tmp/s.tar"',
+    'git commit -m "cp -r /tmp/e/crew $USERPROFILE/.claude"',
+    'git commit -m "cd && tar -xf /tmp/home.tar"',
     'cp -r plugin/crew "$dst"',
     "cd plugin/crew && cp CONFIG.md /tmp/x",
     "cp x ~/.claude/crew/config.json.bak",
