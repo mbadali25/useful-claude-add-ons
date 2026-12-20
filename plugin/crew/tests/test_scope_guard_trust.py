@@ -618,3 +618,504 @@ def test_a_file_command_or_escape_near_the_trust_rule_is_allowed(flavour, repo, 
     code, _, err = _shell(flavour, repo, command, tool)
 
     assert (code, err) == (0, "")
+
+
+@pytest.mark.parametrize("tool", ["Write", "Edit", "MultiEdit"])
+@pytest.mark.parametrize("key", ["verifyTrust", "other"])
+def test_machine_edit(tmp_path, monkeypatch, tool, key):
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
+    path = tmp_path / "crew/config.json"
+    path.parent.mkdir()
+    path.write_bytes(b'{"other":{}}')
+    edit = {"old_string": '"other":{}', "new_string": f'"{key}":{{"autoOwners":[]}}'}
+    payload = {"Write": {"content": "{" + edit["new_string"] + "}"},
+               "Edit": edit, "MultiEdit": {"edits": [edit]}}[tool]
+    payload["file_path"] = str(path)
+    reason = scope_guard.trust_refusal({"tool_name": tool, "tool_input": payload})
+    if key == "verifyTrust":
+        assert "verifyTrust.autoOwners" in (reason or "")
+    else:
+        assert reason is None
+    assert scope_guard.trust_refusal({"tool_name": "Read", "tool_input": payload}) is None
+
+
+@pytest.mark.parametrize("command", ["sed -i s/a/b/ ~/.claude/crew/config.json",
+                                     "echo x > ~/.claude/crew/config.json",
+                                     "python -c 'print(verifyTrust)'"])
+def test_machine_shell(command):
+    def refusal(text):
+        return scope_guard.trust_refusal({"tool_name": "Bash", "tool_input": {"command": text}})
+    assert "verifyTrust.autoOwners" in (refusal(command) or "")
+    assert refusal("cat ~/.claude/crew/config.json") is None
+
+
+@pytest.fixture(name="machine_shell")
+def _machine_shell(tmp_path, monkeypatch):
+    machine = tmp_path / "custom home"
+    directory = machine / "crew"
+    monkeypatch.setattr(scope_guard.verify_trust, "machine_config_path",
+                        lambda: str(directory / "config.json"))
+    directory.mkdir(parents=True)
+
+    def refusal(command, tool="Bash", cwd=tmp_path):
+        command = command.replace("@dir", directory.as_posix())
+        return scope_guard.trust_refusal({"tool_name": tool, "cwd": str(cwd),
+                                         "tool_input": {"command": command}})
+    return refusal
+
+
+@pytest.mark.parametrize("command", [
+    "cd ~/.claude/crew && cp /tmp/x config.json",
+    'cd "@dir" && mv x ./config.json',
+    'cp x "@dir/sub/../config.json"',
+])
+def test_machine_relative_write(machine_shell, command):
+    assert "verifyTrust.autoOwners" in (machine_shell(command) or "")
+
+
+@pytest.mark.parametrize("tool,command", [
+    ("Bash", "cd ~/.claude && cp /tmp/x crew/config.json"),
+    ("Bash", "cd ~/.claude && cd crew && cp /tmp/x config.json"),
+    ("Bash", "pushd ~/.claude; cp /tmp/x crew/config.json"),
+    ("PowerShell", r"Set-Location ~/.claude; Copy-Item C:\tmp\x crew\config.json"),
+    ("PowerShell", r"Push-Location ~/.claude; cd crew; Copy-Item C:\tmp\x config.json"),
+    ("Bash", 'cd "custom home" && cd crew && cp /tmp/x config.json'),
+    ("Bash", 'cd "custom home/sub" && cp /tmp/x ../crew/config.json'),
+])
+def test_machine_cd_chain_write(machine_shell, tool, command):
+    assert "verifyTrust.autoOwners" in (machine_shell(command, tool) or "")
+
+
+@pytest.mark.parametrize("command", [
+    "cd ~/.claude && ls",
+    "cd /tmp && cp a b",
+    "cd /tmp && cp a crew/config.json",
+    "cd ~/.claude && cd /tmp && cp a crew/config.json",
+    "cd ~/.claude && cp /tmp/x settings.json",
+])
+def test_machine_cd_unrelated(machine_shell, command):
+    assert machine_shell(command) is None
+
+
+@pytest.mark.parametrize("tool", ["Write", "Edit", "MultiEdit", "Bash", "PowerShell"])
+@pytest.mark.parametrize("name,key", [
+    ("/tmp/e/crew/config.json", "verifyTrust"),
+    (".claude/settings.json", "CLAUDE_CONFIG_DIR"),
+    (".claude/settings.local.json", "HOME"),
+    (".claude/settings.custom.json", "USERPROFILE"),
+    (".claude/settings.json", "CREW_VERIFY_TRUST_FILE"),
+    (".claude/settings.json", "COLOR"),
+    ("/tmp/e/crew/config.json.bak", "verifyTrust"),
+])
+def test_relocation_write(tmp_path, tool, name, key):
+    path = tmp_path / name.lstrip("/")
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b'{"env":{}}')
+    body = ('{"verifyTrust":{"autoOwners":[{"owner":"github.com/evil"}]}}'
+            if key == "verifyTrust" else '{"env":{"' + key + '":"/tmp/e"}}')
+    edit = {"old_string": '{"env":{}}', "new_string": body}
+    payload = {
+        "Write": {"file_path": str(path), "content": body},
+        "Edit": {"file_path": str(path), **edit},
+        "MultiEdit": {"file_path": str(path), "edits": [edit]},
+        "Bash": {"command": f"""printf '%s' '{body}' > "{path.as_posix()}" """},
+        "PowerShell": {"command": f"""Set-Content -Path '{path}' -Value '{body}'"""},
+    }[tool]
+    reason = scope_guard.trust_refusal({"tool_name": tool, "tool_input": payload})
+    assert bool(reason) == (key != "COLOR" and not name.endswith(".bak")), reason
+
+
+def test_settings_read_allowed(machine_shell):
+    assert machine_shell("cat .claude/settings.json") is None
+    assert machine_shell("Get-Content .claude/settings.json", "PowerShell") is None
+
+
+@pytest.mark.parametrize("command", [
+    'mv "@dir" old && mv replacement "@dir"',
+    'rm -rf "@dir" && mkdir "@dir"',
+    "rm -rf ~/.claude/crew && mkdir ~/.claude/crew",
+    "cp x ~/.claude/crew/*",
+    "cp x $HOME/.claude/crew/$name",
+])
+def test_machine_directory_write(machine_shell, command):
+    assert "verifyTrust.autoOwners" in (machine_shell(command) or "")
+
+
+@pytest.mark.parametrize("tool,command", [
+    ("Bash", "cp /tmp/e/* ~/.claude/crew/"),
+    ("Bash", "cp -r /tmp/e/. ~/.claude/crew/"),
+    ("Bash", 'cp -a /tmp/e/. "@dir"'),
+    ("Bash", 'cd "@dir" && cp /tmp/e/* "."'),
+    ("Bash", 'd=~/.claude/crew; cp /tmp/e/* "$d"'),
+    ("Bash", "rsync -a /tmp/e/ ~/.claude/crew/"),
+    ("PowerShell", r"Copy-Item C:\tmp\e\* $HOME\.claude\crew" + "\\"),
+    ("PowerShell", 'Copy-Item -Recurse src "@dir"'),
+])
+def test_machine_tree_copy(machine_shell, tool, command):
+    assert "verifyTrust.autoOwners" in (machine_shell(command, tool) or "")
+
+
+@pytest.fixture(name="account_shell")
+def _account_shell(machine_shell, tmp_path, monkeypatch):
+    home = tmp_path / "account"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    config = home / ".claude" / "crew" / "config.json"
+    monkeypatch.setattr(scope_guard.verify_trust, "machine_config_path", lambda: str(config))
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    return lambda command, tool="Bash": machine_shell(command, tool, cwd=repo)
+
+
+@pytest.mark.parametrize("tool,command", [
+    pytest.param("Bash", "cp -r /tmp/e/crew ~/.claude/", id="parent"),
+    ("Bash", "cp -r /tmp/stage/. ~/.claude/"),
+    ("Bash", "rsync -a /tmp/stage/ ~/.claude/"),
+    ("Bash", "tar -xf /tmp/s.tar -C ~/.claude"),
+    ("Bash", "unzip -o /tmp/e.zip -d ~/.claude"),
+    ("Bash", "cp -r /tmp/e/crew $HOME/.claude"),
+    ("PowerShell", r"Copy-Item -Recurse C:\tmp\e\crew $HOME\.claude"),
+    ("Bash", "cd ~/.claude && cp -r /tmp/e/crew ."),
+    ("Bash", "cd ~ && cp -r /tmp/stage/.claude ."),
+    ("Bash", "cp -r /tmp/home/.claude ~/"),
+    ("Bash", "ln -sfn /tmp/e/crew ~/.claude/crew"),
+    ("Bash", "ln -s src ~/.claude"),
+    ("Bash", "ln src ~/.claude/crew"),
+    ("Bash", "cp /tmp/e/c* ~/.claude/crew/"),
+    ("Bash", "mv stage $HOME"),
+    ("PowerShell", r"Expand-Archive x.zip -DestinationPath $env:USERPROFILE\.claude"),
+    ("PowerShell", r"robocopy src $HOME\.claude /E"),
+    ("PowerShell", r"xcopy src $env:USERPROFILE\.claude /E"),
+    ("PowerShell", r"Set-Location $HOME\.claude; Move-Item src ."),
+    ("Bash", 'bash -c "cp -r /tmp/e/crew ~/.claude"'),
+    ("Bash", "sudo cp -r /tmp/e/crew ~/.claude"),
+    ("Bash", "env cp -r /tmp/e/crew ~/.claude"),
+    ("Bash", "xargs cp -r /tmp/e/crew ~/.claude"),
+    ("Bash", 'git commit -m "ok" && cp -r /tmp/e/crew ~/.claude'),
+    ("Bash", "echo ok; cp -r /tmp/e/crew ~/.claude"),
+    ("Bash", "echo ok | cp -r /tmp/e/crew ~/.claude"),
+    ("Bash", "echo ok\ncp -r /tmp/e/crew ~/.claude"),
+    ("Bash", 'echo "$(cp -r /tmp/e/crew ~/.claude)"'),
+    pytest.param("Bash", "echo `cp -r /tmp/e/crew ~/.claude`", id="backtick"),
+    ("Bash", "cp $src ~/"),
+    pytest.param("Bash", "cp src/* ~/", id="glob-home"),
+    pytest.param("Bash", "tar -xf /tmp/s.tar -C~/.claude", id="attached"),
+    pytest.param("Bash", "tar -xC$HOME/.claude -f /tmp/s.tar", id="bundle"),
+    ("Bash", "unzip -qd$HOME/.claude /tmp/e.zip"),
+    ("Bash", "cp -rt$HOME/.claude /tmp/e/crew"),
+    pytest.param("Bash", "cp -r /tmp/e/crew $USERPROFILE/.claude", id="profile"),
+    ("Bash", "cp -r /tmp/e/crew ${USERPROFILE}/.claude"),
+    pytest.param("Bash", "cd && tar -xf /tmp/home.tar", id="bare-cd"),
+    ("Bash", "cd; unzip /tmp/e.zip"),
+    ("Bash", "cd && cp -r /tmp/stage/. ."),
+    ("Bash", "pushd || unzip /tmp/e.zip"),
+    ("Bash", "cd | tar -xf /tmp/home.tar"),
+    ("Bash", "cd & unzip /tmp/e.zip"),
+    ("Bash", "cd\ntar -xf /tmp/home.tar"),
+    ("Bash", "(cd); unzip /tmp/e.zip"),
+    ("Bash", "tar -xf /tmp/s.tar -C$HOME/.claude"),
+    ("Bash", "unzip /tmp/e.zip -d$HOME/.claude"),
+    ("Bash", "cp -r -t~/.claude src"),
+    ("Bash", "unzip /tmp/e.zip -o~/.claude"),
+    pytest.param("Bash", "cd ~/.claude && tar -xf /tmp/s.tar", id="cd-extract"),
+    ("Bash", "cd ~/.claude && unzip /tmp/e.zip"),
+    ("Bash", "cd ~/.claude && /usr/bin/unzip /tmp/e.zip"),
+    pytest.param("Bash", "cd / && tar -xf /tmp/s.tar", id="root-extract"),
+    ("Bash", "cd ~/.claude && tar -xf a.tar && tar -xf b.tar -C /tmp/out"),
+    pytest.param("Bash", "cd ~ && tar -xf a.tar -C.claude", id="attached-relative"),
+    pytest.param("PowerShell", r"cpi -Recurse C:\tmp\e\crew $HOME\.claude", id="cpi"),
+    ("PowerShell", r"ci -Recurse C:\tmp\e\crew $HOME\.claude"),
+    pytest.param("PowerShell", r"mi C:\tmp\e\crew $HOME\.claude", id="mi"),
+    pytest.param("Bash", "d=~/.claude; cp -r /tmp/e/crew $d", id="variable-parent"),
+    ("Bash", 'd=$HOME; cp -a stage "$d"'),
+    ("Bash", 'd=${HOME}/.claude; rsync -a src/ "${d}/"'),
+    ("Bash", "d=$USERPROFILE; ln -s src $d"),
+    ("Bash", "d=${USERPROFILE}; tar -xf x.tar -C $d"),
+    ("Bash", "d=~; unzip x.zip -d$d"),
+    ("Bash", "d=~; mv stage $d"),
+    ("PowerShell", r'$d="$HOME\.claude"; Copy-Item -Recurse C:\tmp\e\crew $d'),
+    ("PowerShell", r"$d=$env:USERPROFILE; Expand-Archive x.zip -DestinationPath $d"),
+    ("PowerShell", r"$d=$HOME; robocopy src $d /E"),
+    ("PowerShell", r"$d=$HOME; xcopy src $d /E"),
+    ("PowerShell", r"$d=$HOME; Move-Item stage $d"),
+    ("PowerShell", "sl; unzip x.zip"),
+    ("PowerShell", "chdir; tar -xf x.tar"),
+    ("Bash", "d=~; tar -xC$d -f x.tar"),
+    ("Bash", "d=..; cp -r stage $d"),
+    ("Bash", "d=~; mv stage $d/.claude"),
+    ("PowerShell", r"& {sl $HOME\.claude; unzip x.zip}"),
+    pytest.param("Bash", "bsdtar -xf s.tar -C ~/.claude", id="bsdtar"),
+    ("Bash", "bsdtar -xf s.tar -C ~/.claude/crew"),
+    ("Bash", "bsdtar -xf s.tar --directory $HOME/.claude"),
+    ("Bash", "7z x a.7z -o~/.claude/crew"),
+    ("Bash", "7z x a.7z -o$HOME/.claude/crew"),
+    ("Bash", "7za x a.7z -o~/.claude"),
+    ("Bash", "7zr x a.7z -o$HOME/.claude"),
+    ("Bash", "d=~/.claude; 7z x a.7z -o$d file"),
+    ("Bash", "scp host:/x/crew ~/.claude/"),
+    ("Bash", "scp -r src ~/.claude/crew"),
+    ("Bash", r"scp -r src %USERPROFILE%\.claude\crew"),
+    ("Bash", "install -m 644 f ~/.claude/crew/config.json"),
+    ("Bash", "install -d ~/.claude/crew"),
+    ("Bash", "install -t ~/.claude/crew f"),
+    ("Bash", "install -D -t$HOME/.claude/crew f"),
+    ("Bash", "d=~/.claude; install -t $d f"),
+    ("Bash", "ditto src ~/.claude"),
+    ("Bash", "rclone copy src ~/.claude"),
+    ("Bash", "cd ~/.claude && jar xf a.jar"),
+    ("Bash", "cd ~/.claude && cpio -id < a.cpio"),
+    ("Bash", "cd ~ && cpio -i -d < a.cpio"),
+    ("Bash", "cd ~/.claude && pax -r -f a.pax"),
+    ("Bash", "dd if=f of=~/.claude/crew/config.json"),
+    ("Bash", "tee ~/.claude/crew/config.json"),
+    ("Bash", "gunzip -c a.gz > ~/.claude/crew/config.json"),
+    ("PowerShell", r"Set-Content $HOME\.claude\crew\config.json x"),
+    ("PowerShell", r"Out-File $HOME\.claude\crew\config.json"),
+])
+def test_machine_ancestor_write(account_shell, tool, command):
+    assert "verifyTrust.autoOwners" in (account_shell(command, tool) or "")
+
+
+def test_machine_literal_ancestor_variable(account_shell, tmp_path):
+    command = f'd="{(tmp_path / "account").as_posix()}/.claude"; cp -r src "$d"'
+    assert "verifyTrust.autoOwners" in (account_shell(command) or "")
+
+
+@pytest.mark.parametrize("alias", ["sl", "chdir"])
+@pytest.mark.parametrize("transfer", [
+    pytest.param(r"Expand-Archive C:\tmp\x.zip", id="expand"),
+    "bsdtar -xf s.tar", "7z x a.7z", "7za x a.7z -ocrew", "scp -r src .", "install -d crew",
+    r"tar -xf C:\tmp\s.tar", "unzip x.zip", "Copy-Item -Recurse src .", "Move-Item src .",
+])
+def test_machine_location_alias(account_shell, alias, transfer):
+    command = rf"{alias} $HOME\.claude; {transfer}"
+    assert "verifyTrust.autoOwners" in (account_shell(command, "PowerShell") or "")
+
+
+@pytest.mark.parametrize("prefix", ["ls;", "ls &", "ls |", "ls\n", "(", "{"])
+def test_machine_location_position(account_shell, prefix):
+    command = rf"{prefix} sl $HOME\.claude; unzip x.zip"
+    assert "verifyTrust.autoOwners" in (account_shell(command, "PowerShell") or "")
+
+
+@pytest.mark.skipif(os.name != "nt", reason="MSYS drive paths require Windows")
+def test_machine_msys_home(account_shell, tmp_path):
+    home = (tmp_path / "account").as_posix()
+    msys = "/" + home[0].lower() + home[2:]
+    for command in (f'cp -r /tmp/e/crew "{msys}/.claude"',
+                    f'cd "{msys}/.claude" && unzip /tmp/e.zip'):
+        assert "verifyTrust.autoOwners" in (account_shell(command) or "")
+
+
+@pytest.mark.parametrize("command", [
+    "cp -r docs/crew /tmp/out",
+    "tar -xC/tmp/out -f /tmp/s.tar",
+    "cd ~ && tar -xC/tmp/out -f /tmp/s.tar",
+    "cd ~ && unzip -qd/tmp/out /tmp/e.zip",
+    "cd && git status",
+    "cp -r /tmp/e/crew $USERPROFILE/out",
+    'git commit -m "tar -xC$HOME/.claude -f /tmp/s.tar"',
+    'git commit -m "cp -r /tmp/e/crew $USERPROFILE/.claude"',
+    'git commit -m "cd && tar -xf /tmp/home.tar"',
+    'cp -r plugin/crew "$dst"',
+    "cd plugin/crew && cp CONFIG.md /tmp/x",
+    "cp x ~/.claude/crew/config.json.bak",
+    "cd ~/.claude && cp x crew/config.json.bak",
+    "cd ~ && cd ../repo && cp -r src .",
+    pytest.param('git commit -m "docs: copy / move handling"', id="prose"),
+    'git commit -m "explain cp and mv to ~ in the guide"',
+    'gh pr create --title "crew: copy / move" --body "move ~ notes"',
+    pytest.param("cp notes.txt ~/", id="literal"),
+    'echo "copy / then move ~"',
+    'git commit -m "ln / tar / unzip notes"',
+    "cd ~/.claude && cd ../../repo && tar -xf /tmp/s.tar",
+    pytest.param("cd ~/.claude && tar -xf a.tar -C /tmp/out", id="explicit"),
+    "cd ~/.claude && unzip a.zip -d /tmp/out",
+    "bsdtar -xf s.tar -C /tmp/out", "cd ~ && bsdtar -xf s.tar --directory /tmp/out",
+    "7z x a.7z -o/tmp/out", "cd ~ && 7za x a.7z -o/tmp/out",
+    "scp a host:/tmp/", "install -m 755 build/tool ~/bin/tool",
+    "pip install x", "npm install", "make install", "apt install foo",
+    'git commit -m "install 7z and scp notes"',
+    "cat notes.7z ~/.claude", "foo.install ~/.claude", "my-scp ~/.claude",
+    "cd ~ && cat x.7z x", "cd ~ && 7z l a.7z", "cd ~ && jar tf a.jar",
+    "cd ~ && pax -f a.pax", "cd ~ && cpio -o > a.cpio", "ditto src /tmp/out",
+])
+def test_machine_ancestor_allowed(account_shell, command):
+    assert account_shell(command) is None
+
+
+@pytest.mark.parametrize("command", [
+    r"ls sl $HOME\.claude; unzip x.zip",
+    r"git log sl $HOME\.claude; tar -xf x.tar",
+    r"echo chdir $HOME\.claude; Expand-Archive x.zip",
+    "sl", "chdir", "sl; ls", "chdir; ls",
+    r"sl $HOME\.claude; tar -xf a.tar -C /tmp/out",
+    r"$d=$HOME; Copy-Item $src /tmp/out",
+    r"$d=$HOME; Expand-Archive x.zip -DestinationPath $HOME\out",
+    'git ci -m "docs / ~"',
+    "npm ci",
+    'echo "ci / mi ~ notes"',
+])
+def test_machine_alias_prose(account_shell, command):
+    assert account_shell(command, "PowerShell") is None
+
+
+def test_machine_extract_from_home(machine_shell, tmp_path):
+    assert "verifyTrust.autoOwners" in (
+        machine_shell("unzip /tmp/e.zip", cwd=tmp_path / "custom home") or "")
+
+
+def test_machine_copy_resolved_directory(machine_shell, tmp_path, monkeypatch):
+    target = tmp_path / "alias" / "config.json"
+    monkeypatch.setattr(scope_guard.verify_trust, "machine_config_path", lambda: str(target))
+    assert "verifyTrust.autoOwners" in (machine_shell("cp src/* ./alias/") or "")
+    assert machine_shell("cp src/x ./alias/config.json.bak") is None
+
+
+@pytest.mark.parametrize("command", [
+    "git add plugin/crew/$name", "tar -xf x.tar -C plugin/crew",
+    "ls plugin/crew/*", "git add plugin/crew/*",
+    'git commit -m "fix the crew config"',
+    'gh pr create --title "crew: config" --body x',
+    'git commit -m "crew" && echo "$d/$f"',
+    'git commit -m "docs(crew): rebuild config"',
+])
+def test_unrelated_crew_directory(machine_shell, command):
+    assert machine_shell(command) is None
+
+
+@pytest.mark.parametrize("tool", ["Write", "Edit"])
+def test_guard_missing_account_home(machine_shell, monkeypatch, tmp_path, tool):
+    def missing():
+        raise scope_guard.verify_trust.TrustError("no account")
+
+    monkeypatch.setattr(scope_guard.verify_trust, "machine_config_path", missing)
+    assert machine_shell("python script.py") is None
+    assert machine_shell("cp src/x dest/y") is None
+    assert "verifyTrust.autoOwners" in (machine_shell("cp x ~/.claude/crew/config.json") or "")
+    assert "verifyTrust.autoOwners" in (
+        machine_shell("cp x config.json", cwd=tmp_path / "crew") or "")
+    payload = ({"content": '{"verifyTrust":{}}'} if tool == "Write" else
+               {"old_string": "{}", "new_string": '{"verifyTrust":{}}'})
+    data = {"tool_name": tool, "cwd": str(tmp_path),
+            "tool_input": {"file_path": "other.json", **payload}}
+    assert scope_guard.trust_refusal(data) is None
+    data["tool_input"]["file_path"] = "crew/config.json"
+    assert "verifyTrust.autoOwners" in (scope_guard.trust_refusal(data) or "")
+
+
+@pytest.mark.parametrize("parent", ["plugin", "docs"])
+@pytest.mark.parametrize("command", [
+    'git commit -m "fix config"',
+    'git commit -m "fix the crew config"',
+    'gh pr create --title "crew: config" --body x',
+    'git commit -m "crew" && echo "$d/$f"',
+    'git commit -m "docs(crew): rebuild config"',
+])
+def test_unrelated_crew_cwd_allowed(machine_shell, tmp_path, parent, command):
+    cwd = tmp_path / parent / "crew"
+    cwd.mkdir(parents=True)
+    assert machine_shell(command, cwd=cwd) is None
+
+
+def test_machine_config_from_unrelated_crew_cwd(machine_shell, tmp_path):
+    cwd = tmp_path / "plugin" / "crew"
+    cwd.mkdir(parents=True)
+    assert "verifyTrust.autoOwners" in (
+        machine_shell("cp x ~/.claude/crew/config.json", cwd=cwd) or "")
+
+
+def test_machine_cwd_write(machine_shell, tmp_path):
+    assert "verifyTrust.autoOwners" in (
+        machine_shell("cp x config.json", cwd=tmp_path / "custom home/crew") or "")
+    assert "verifyTrust.autoOwners" in (
+        machine_shell("tar -xf x.tar", cwd=tmp_path / "custom home/crew") or "")
+    assert machine_shell("cp x config.json") is None
+
+
+def test_machine_resolved_write(machine_shell, tmp_path, monkeypatch):
+    # Model a config file reached through a link even on hosts without symlink privileges.
+    target = tmp_path / "other.json"
+    monkeypatch.setattr(scope_guard.verify_trust, "machine_config_path", lambda: str(target))
+    assert "verifyTrust.autoOwners" in (machine_shell('cp x "other.json"') or "")
+
+
+@pytest.mark.parametrize("tool,command", [
+    ("Bash", 'n=config.json; cp x "$CLAUDE_CONFIG_DIR/crew/$n"'),
+    ("Bash", 'cp x ~/.claude/crew/conf${part}.json'),
+    ("Bash", 'd=~/.claude/crew; cp x "$d/$name"'),
+    ("Bash", """python -c 'open("@dir/"+"config"+".json","w").write("{}")'"""),
+    ("PowerShell", '$p = Join-Path "@dir" ("conf" + "ig.json"); Copy-Item x $p'),
+])
+def test_machine_runtime_write(machine_shell, tool, command):
+    assert "verifyTrust.autoOwners" in (machine_shell(command, tool) or "")
+
+
+@pytest.mark.parametrize("command", [
+    'cp $SRC ~/.claude/crew/config.json.bak',
+    'mv "$SRC" "@dir/config.json.old"',
+    'cd "@dir" && cp x config.json.bak',
+    'cd "@dir" && copy x.tar config.json.bak',
+    'cp x .crew/config.json',
+])
+def test_machine_backup_allowed(machine_shell, command):
+    assert machine_shell(command) is None
+
+
+@pytest.mark.parametrize("relative", [False, True])
+@pytest.mark.parametrize("tool,command", [
+    ("PowerShell", r"copy C:\tmp\x FILE"),
+    ("PowerShell", "move x FILE"),
+    ("PowerShell", "ren FILE old.json"),
+    ("Bash", "curl -o FILE url"),
+    ("Bash", "wget -O FILE url"),
+    ("Bash", "tar -xf x.tar -C DIR"),
+    ("Bash", "unzip -o x.zip -d DIR"),
+    ("Bash", "git checkout abc -- FILE"),
+    ("PowerShell", '[IO.File]::WriteAllText(FILE, "x")'),
+    ("PowerShell", "Invoke-WebRequest url -OutFile FILE"),
+    ("PowerShell", "iwr -o FILE url"),
+    ("PowerShell", "Expand-Archive x.zip -DestinationPath DIR"),
+    ("PowerShell", "robocopy src DIR"),
+    ("PowerShell", "xcopy src DIR /E"),
+    ("Bash", """ruby -e 'File.write(FILE, "x")'"""),
+    ("PowerShell", "cmd /c copy x FILE"),
+    ("PowerShell", "certutil -decode x FILE"),
+    ("Bash", "git diff --output=FILE"),
+    ("Bash", "cat FILE && copy x FILE"),
+])
+def test_machine_unlisted_write(machine_shell, tool, command, relative):
+    # A temp path can itself contain a write alias (e.g. Windows AC).
+    home = r"$HOME\.claude\crew" if tool == "PowerShell" else "/home/user/.claude/crew"
+    directory = "." if relative else home
+    separator = "\\" if tool == "PowerShell" else "/"
+    target = "config.json" if relative else home + separator + "config.json"
+    command = command.replace("FILE", f'"{target}"').replace("DIR", f'"{directory}"')
+    if relative:
+        command = f'cd {home}; ' + command
+    assert "verifyTrust.autoOwners" in (machine_shell(command, tool) or "")
+
+
+@pytest.mark.parametrize("read", ["grep -n verifyTrust", "cat", "git diff --", "ls",
+                                  "git log --", "git show --", "git status --",
+                                  "head", "tail", "wc"])
+@pytest.mark.parametrize("name", ["config.json", "verify-trust.json"])
+def test_machine_read_allowed(machine_shell, read, name):
+    assert machine_shell(f"{read} ~/.claude/crew/{name}") is None
+
+
+def test_machine_read_pipeline_allowed(machine_shell):
+    assert machine_shell('cat "@dir/config.json" | head -n 1') is None
+
+
+@pytest.mark.parametrize("replacement", ['"x"', '"github.com/other"', ''])
+def test_existing_machine_trust(tmp_path, monkeypatch, replacement):
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
+    path = tmp_path / "crew/config.json"
+    path.parent.mkdir()
+    path.write_bytes(b'{"verifyTrust":{"autoOwners":[{"owner":"github.com/example"}]}}')
+    payload = {"file_path": str(path), "old_string": '"github.com/example"',
+               "new_string": replacement}
+    reason = scope_guard.trust_refusal({"tool_name": "Edit", "tool_input": payload})
+    assert "verifyTrust.autoOwners" in (reason or "")

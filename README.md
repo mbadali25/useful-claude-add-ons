@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.284**: Verify maps that match main are trusted on the owner's own repos. `crew` 1.3.284 trusts a gate target with no pin when it is byte-identical to the one on the remote branch tip or its merge base, in a repo whose every remote is on the machine-only `verifyTrust.autoOwners` list; an empty or absent list changes nothing.
 - **crew 1.3.281**: Installed-codex probes launch the resolved path, and the verify map gains named slices. `crew` 1.3.281 documents a new verify-map `slices` key and a per-tier smoke template, fixes a test that could not launch an npm `codex.cmd` shim on Windows, and stops the complexity tests from flaking under CI load.
-- **doc-builder 1.7.3**: A skipped Word pass says whether pywin32 or Word is missing. `doc-builder` 1.7.3 says why DOCX and PDF cannot be built on Windows: pywin32 does not import, or Word is not registered.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

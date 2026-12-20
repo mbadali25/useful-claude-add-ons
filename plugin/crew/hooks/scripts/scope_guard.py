@@ -1712,7 +1712,324 @@ def _strip_heredocs(command, tool, consumer):
     return "".join(out)
 
 
-def _trust_reading_refusal(command, written=None, tool=None):
+_AUTO_REFUSAL = ("it changes verifyTrust.autoOwners, the verify gate's trust root; "
+                 "only the owner hand-edits it")
+
+
+_TRUST_ENV = {"CLAUDE_CONFIG_DIR", "HOME", "USERPROFILE", "CREW_VERIFY_TRUST_FILE"}
+_SETTINGS_NAME = re.compile(r"settings[^/\\'\";&|\r\n]*\.json(?![\w.-])", re.I)
+_TRUST_ENV_NAME = re.compile(r"(?<![$/\\\w])(?:" + "|".join(sorted(_TRUST_ENV)) + r")\b", re.I)
+_SETTINGS_REFUSAL = "it sets a project environment variable that redirects verify trust"
+
+
+def _machine_edit_changes(tool, payload, path, settings=False):
+    """Replay literal edits. Unknown before/after or ambiguous matches refuse."""
+    try:
+        raw = verify_trust.read_regular(path)
+    except FileNotFoundError:
+        raw = b"{}"
+    except (verify_trust.TrustError, OSError):
+        return True
+    try:
+        text = raw.decode("utf-8", "strict")
+        before = verify_trust.parse_machine_config(text)
+        if tool == "Write":
+            text = payload.get("content")
+        else:
+            edits = [payload] if tool == "Edit" else payload.get("edits")
+            if not isinstance(edits, list) or not edits:
+                return True
+            for edit in edits:
+                if not isinstance(edit, dict) or (tool == "MultiEdit" and edit.get("file_path")):
+                    return True
+                old, new = edit.get("old_string"), edit.get("new_string")
+                if not isinstance(old, str) or not old or not isinstance(new, str):
+                    return True
+                if old not in text or (text.count(old) != 1 and edit.get("replace_all") is not True):
+                    return True
+                text = text.replace(old, new)
+        if not isinstance(text, str):
+            return True
+        after = verify_trust.parse_machine_config(text)
+        if settings:
+            env = after.get("env", {})
+            return not isinstance(env, dict) or any(key.upper() in _TRUST_ENV for key in env)
+        return "verifyTrust" in before or "verifyTrust" in after or "autoOwners" in after
+    except (ValueError, RecursionError):
+        return True
+
+
+_CREW_DIRECTORY = re.compile(
+    r"(?:\.claude/+|\$[\w:{}]+/+|%\w+%/+)crew(?=/|[\s'\";&|)]|$)", re.I)
+_COPY_COMMAND = re.compile(
+    r"(?<![.\w-])(?:cp|scp|install|ditto|copy|Copy-Item|cpi|ci|rsync|ln)\b", re.I)
+_COPY_DIRECTORY = re.compile(r"""(?:\bcrew|(?<![^\s'"])\.)/*(?=[\s'";&|)]|$)""", re.I)
+_COPY_VARIABLE = re.compile(r"""\$[\w:{}]+/*['"]?\s*(?=[;&|)]|$)""")
+_EXTRACT = re.compile(
+    r"(?<![.\w-])(?:tar|bsdtar|unzip|Expand-Archive|7z[ar]?(?=[ \t]+[xe]\b)|"
+    r"jar(?=[ \t]+(?:-?x[vf]*|--extract)\b)|cpio(?=[ \t]+(?:-i[duvm]*|--extract)\b)|"
+    r"pax(?=[ \t]+-r\b))\b", re.I)
+_TREE_COPY = re.compile(rf"{_EXTRACT.pattern}|(?<![.\w-])(?:robocopy|xcopy)\b", re.I)
+_TRANSFER = re.compile(
+    rf"{_COPY_COMMAND.pattern}|{_TREE_COPY.pattern}|(?<![.\w-])(?:mv|mi|move|Move-Item)\b", re.I)
+_MESSAGE_COMMAND = re.compile(
+    r"[ \t]*(?:echo|git[ \t]+(?:commit|ci)|gh[ \t]+pr[ \t]+create|npm[ \t]+ci)(?=[ \t]|$)", re.I)
+_FILE_TO_HOME = re.compile(r"[ \t]*cp[ \t]+(?!-)[\w./-]+[ \t]+(?:~|\$HOME)/*[ \t]*")
+_ATTACHED_DEST = re.compile(r"^-(?:[A-Za-z]*?[Cdt]|o)(?=.)")
+_DEST_OPTIONS = {
+    "tar": ("-C", "--directory"), "bsdtar": ("-C", "--directory"),
+    "jar": ("-C", "--directory"), "cpio": ("-D", "--directory"), "pax": (),
+    "7z": ("-o",), "7za": ("-o",), "7zr": ("-o",),
+    "unzip": ("-d",), "expand-archive": ("-destinationpath",)}
+_EXTRACT_TOKEN = re.compile(
+    rf"(?i:{_EXTRACT.pattern})|[;&|\n`()]|(?<!\S)"
+    r"(?:(?i:-DestinationPath\b)|-o(?=\S)|-D|-[A-Za-z]*?(?P<dest>[Cd])|--directory\b)")
+_HOME_NAME = r"(?:HOME|(?:env:)?USERPROFILE)"
+_COMMIT_MESSAGE = re.compile(
+    r"""[ \t]*git[ \t]+commit[ \t]+-m[ \t]+"""
+    rf"""(?:'[^'\r\n]*'|"(?:[^"\\$`\r\n]|\$(?:{_HOME_NAME}|\{{{_HOME_NAME}\}}))*")[ \t]*""")
+_HOME_WORD = re.compile(rf"^(?:\$(?:{_HOME_NAME}|\{{{_HOME_NAME}\}})|%USERPROFILE%)(?=/|$)", re.I)
+_MSYS_DRIVE = re.compile(r"^/([A-Za-z])/")
+_CD_END = re.compile(r"[ \t\r]*(?:[;&|\n)]|$)")
+_DIRECTORY_REMOVE = re.compile(
+    r"(?<![.\w-])(?:mv|rm|rmdir|move|ren|"
+    r"Move-Item|Remove-Item|Rename-Item)\b", re.I)
+_DIRECTORY_OPERAND = re.compile(r"\bcrew/*(?=[\s'\";&|)]|$)", re.I)
+_CONFIG_GLOB = re.compile(r"(?<![.\w])crew/+[$*`?\[]", re.I)
+_LIST_CREW = re.compile(r"ls +(?:-[a-zA-Z]+ +)*~/\.claude/crew/\* *")
+_CONFIG_PART = re.compile(r"""(?<![\w.-])(?P<name>c[a-z0-9_.-]*)
+                            (?P<join>[$*`?\['"+])?""", re.I | re.X)
+_PATH_WORD = re.compile(r""" "([^"]+)" | '([^']+)' | ([^\s'"`;&|<>()=,]+) """, re.X)
+_LOCATION = re.compile(r"\b(?:cd|pushd|Set-Location|Push-Location)\b", re.I)
+_LOCATION_ALIAS = re.compile(r"(?:^|[;&|\n({])[ \t]*(sl|chdir)(?=[\s;&|)}]|$)", re.I)
+_UNRESOLVED = rf"\$(?!(?i:{_HOME_NAME}|\{{{_HOME_NAME}\}})/)[\w:{{}}]+"
+_VARIABLE_DEST = re.compile(
+    r"""-(?:[A-Za-z]*[Cdt]|o|(?i:Destination(?:Path)?)|-directory|-target-directory)"""
+    rf"""[ \t:=]*["']?{_UNRESOLVED}|"""
+    rf"""{_UNRESOLVED}(?:/\.claude)?/*["']?(?:[ \t]+[-/][\w:-]+)*[ \t]*(?=[;&|\r\n)]|$)""")
+
+
+def _config_word(word):
+    if os.name == "nt" and _MSYS_DRIVE.match(word):
+        return word[1] + ":" + word[2:]
+    return os.path.expanduser(_HOME_WORD.sub("~", word))
+
+
+def _implicit_extracts(text):
+    """Offsets of extractors without a destination in their own command."""
+    options = None
+    offset = 0
+    for token in _EXTRACT_TOKEN.finditer(text):
+        word = token.group()
+        if word.startswith("-"):
+            if token["dest"]:
+                word = "-" + token["dest"]
+            if len(word) > 2:
+                word = word.lower()
+            if options and word in options:
+                options = None
+            continue
+        if options is not None:
+            yield offset
+        options = _DEST_OPTIONS.get(word.lower())
+        offset = token.start()
+    if options is not None:
+        yield offset
+
+
+def _config_words(text, transfer):
+    """Keep the literal path as well as any attached destination."""
+    for match in _PATH_WORD.finditer(text):
+        word = match.group(match.lastindex)
+        yield word, match.start()
+        if transfer and match.start() >= transfer.end() and (prefix := _ATTACHED_DEST.match(word)):
+            yield word[prefix.end():], match.start() + prefix.end()
+
+
+def _cd_near_config(text, current, machine, transfer):
+    """Report proximity and direct transfers relative to an earlier cd."""
+    extracting = set(_implicit_extracts(text)) if transfer and machine else set()
+    # A script block can start with "{sl" in one path token.
+    aliases = {match.end(1) for match in _LOCATION_ALIAS.finditer(text)}
+    if not extracting and not aliases and not _LOCATION.search(text):
+        return False, False
+    target = os.path.dirname(machine).replace("\\", "/").split("/") if machine else []
+    # Keep components so a long chain of relative cds never recopies or
+    # resolves the entire growing prefix on each step.
+    parts = current.replace("\\", "/").rstrip("/").split("/")
+    changing = False
+    moved = False
+    nearby = False
+    for word, position in _config_words(text, transfer):
+        if (position + word.rfind("/") + 1 in extracting and len(parts) <= len(target)
+                and parts == target[:len(parts)]):
+            return True, True
+        alias = position + len(word) in aliases
+        if not changing and (_LOCATION.fullmatch(word) or alias):
+            changing = True
+            bare = alias or word.lower() in {"cd", "pushd"}
+            if not bare or not _CD_END.match(text, position + len(word)):
+                continue
+            # Apply the implicit home now so the next command keeps its own offset.
+            word = "~"
+        if not changing and not moved:
+            continue
+        if changing and word.lower() in {"--", "-p", "-l", "-path", "-literalpath"}:
+            continue
+        path = os.path.normcase(os.path.normpath(_config_word(word)))
+        if changing and path == os.sep:
+            parts = [os.path.splitdrive(current)[0]]
+            moved = True
+            changing = False
+            continue
+        # normpath leaves only leading '..' components. Inspect a relative
+        # operand against that ancestor without changing the running cwd.
+        steps = path.replace("\\", "/").split("/")
+        up = 0
+        while up < len(steps) and steps[up] == "..":
+            up += 1
+        depth = 0 if os.path.isabs(path) else max(0, len(parts) - up)
+        if depth and up < len(steps) and steps[up].lower() == "crew":
+            if (parts[depth - 1].lower() == ".claude"
+                    or (depth == len(target) - 1 and parts[:depth] == target[:-1])):
+                nearby = True
+        if (not changing and transfer and position >= transfer.end()
+                and 0 < depth <= len(target)):
+            # Compare only prefixes bounded by the fixed config path.
+            tail = [] if path == "." else steps[up:]
+            if (parts[:depth] == target[:depth]
+                    and tail == target[depth:depth + len(tail)]):
+                return True, True
+        if changing:
+            del parts[depth:]
+            if path != ".":
+                parts.extend(steps[up:])
+            moved = True
+            changing = False
+    return nearby, False
+
+
+def _assembled_config_named(text, nearby):
+    """A config directory and a possible config name can be separate shell words."""
+    folded = _fold_dotdot(text) if "/." in text else text
+    nearby = nearby or _CREW_DIRECTORY.search(folded)
+    if not nearby:
+        return False
+    if _CONFIG_GLOB.search(folded):
+        return True
+    # Extractors and tree copies can supply config.json from their input
+    # even when the command names only the destination directory.
+    if _TREE_COPY.search(folded):
+        return True
+    # A source glob or tree can supply the filename. A literal backup
+    # operand such as crew/config.json.bak is not a directory destination.
+    copy_command = _COPY_COMMAND.search(folded)
+    if copy_command:
+        if _COPY_DIRECTORY.search(folded, copy_command.end()):
+            return True
+        if (_DIRECTORY_OPERAND.search(folded, 0, copy_command.start())
+                and _COPY_VARIABLE.search(folded, copy_command.end())):
+            return True
+    removal = _DIRECTORY_REMOVE.search(folded)
+    if removal and _DIRECTORY_OPERAND.search(folded, removal.end()):
+        return True
+    if re.search(r"/[$`]", folded):
+        return True
+    for part in _CONFIG_PART.finditer(folded):
+        name = part["name"].lower()
+        if name == "config.json" or (part["join"] and "config.json".startswith(name)):
+            return True
+    return False
+
+
+def _resolved_machine_config():
+    path = verify_trust.optional_machine_config_path()
+    return os.path.normcase(os.path.realpath(path)) if path else None
+
+
+def _variable_destination(text):
+    """A transfer can take its destination from an earlier assignment."""
+    for command in re.split(r"[;&|\r\n)]", text):
+        transfer = _TRANSFER.search(command)
+        if transfer and _VARIABLE_DEST.search(command, transfer.end()):
+            return True
+    return False
+
+
+def _machine_config_named(text, cwd, message=False, dynamic=False):
+    """Check literal targets and directory + filename assembled separately.
+
+    Keep the conventional crew directory even with a custom config home.
+    Like the store check, a partial literal can grow into the protected
+    name, but a longer literal such as config.json.bak cannot.
+    """
+    # Removing backslashes on the second reading joins a Windows directory
+    # to the filename. Still recognise a literal backup suffix there.
+    lower = text.lower()
+    if "verifytrust" in lower and not re.search(r"config\.json\.[\w.-]+", text, re.I):
+        return True
+    cwd = cwd or os.getcwd()
+    current = os.path.normcase(os.path.realpath(cwd))
+    crew_cwd = os.path.basename(current).lower() == "crew"
+    copy = _TRANSFER.search(text)
+    # Only discount verbs known to be arguments of one literal command.
+    # Wrappers, scripts, substitutions and command lists remain possible transfers.
+    if copy and (message or _MESSAGE_COMMAND.match(text) and _PLAIN_COMMAND_RE.fullmatch(text)):
+        copy = None
+    # Escaped JSON quotes alone do not make each field a Windows path.
+    if (not (copy or crew_cwd) and "crew" not in lower and ".json" not in lower
+            and "/" not in text and "\\" not in text.replace('\\"', '')):
+        return False
+    text = text.replace("\\", "/")
+    machine = _resolved_machine_config()
+    nearby = machine is None and crew_cwd
+    cd_nearby, direct = _cd_near_config(text, current, machine, copy)
+    if direct:
+        return True
+    nearby = nearby or cd_nearby
+    if machine is None:
+        return _assembled_config_named(text, nearby=nearby)
+    directory = os.path.dirname(machine)
+    basename = os.path.basename(machine).lower()
+    nearby = nearby or current == directory
+    # A quoted script can contain a second level of quotes around the directory.
+    nearby = nearby or directory.replace("\\", "/").lower() + "/" in text.lower()
+    # Long commands may repeat thousands of shell fragments. Resolve each
+    # distinct path once and leave bare non-path words to the text checks.
+    # Keep the last position so a resolved directory alias used as a copy
+    # operand is distinguishable from a preceding cd into that directory.
+    words = dict(_config_words(text, copy))
+    # A plain, nonrecursive file copy cannot populate a subtree under home.
+    # Still check the machine file and its immediate directory below.
+    file_to_home = _FILE_TO_HOME.fullmatch(text)
+    for word, position in words.items():
+        # An earlier ancestor can supply an unresolved destination.
+        operand = copy and (position >= copy.end() or dynamic and (
+            "/" in word or word in {"~", ".", ".."} or _HOME_WORD.match(word)))
+        if word.startswith("//") or ("/" not in word and not nearby and not operand
+                                     and word.lower() != basename):
+            continue
+        path = os.path.normcase(os.path.realpath(os.path.join(cwd, _config_word(word))))
+        if path == machine:
+            return True
+        if operand and path == directory:
+            return True
+        if operand and not file_to_home and directory.startswith(path.rstrip(os.sep) + os.sep):
+            return True
+        if path == directory or os.path.dirname(path) == directory:
+            nearby = True
+    return _assembled_config_named(text, nearby)
+
+
+def _config_read_only(written, tool):
+    # A literal home-directory listing has no writable operand. Validate
+    # its options using the same allowlist as other read-only commands.
+    if tool == "Bash" and _LIST_CREW.fullmatch(written):
+        written = written.replace("~", ".").replace("*", "x")
+    return _read_only(written)
+
+
+def _trust_reading_refusal(command, written=None, tool=None, cwd=None):
     """Why one reading of a shell command is refused for the verify trust
     store, or None. Judged on the reading as written AND with every quote and
     backslash deleted, so `ap''prove`, `"approve"` and `app\\rove` (which a
@@ -1726,7 +2043,25 @@ def _trust_reading_refusal(command, written=None, tool=None):
             return "it names CREW_VERIFY_TRUST_FILE, the verify trust store's test seam"
         return None
     plain = isinstance(written, str) and _plain_file_command(written, tool)
+    # The joined reading loses the quotes around a literal commit message.
+    message = tool == "Bash" and isinstance(written, str) and _COMMIT_MESSAGE.fullmatch(written)
+    # Check variable destinations before joining turns $HOME\out into $HOMEout.
+    variable_dest = "$" in command and _variable_destination(command.replace("\\", "/"))
+    previous = None
     for text in (command, _QUOTE_RE.sub("", command)):
+        if text == previous:
+            continue
+        previous = text
+        if variable_dest:
+            if _machine_config_named(text, cwd, message, dynamic=True) and not (
+                    written and _config_read_only(written, tool)):
+                return _AUTO_REFUSAL
+        elif _machine_config_named(text, cwd, message) and not (
+                written and _config_read_only(written, tool)):
+            return _AUTO_REFUSAL
+        if ("settings" in text.lower() and _WRITES_RE.search(text)
+                and _SETTINGS_NAME.search(text) and _TRUST_ENV_NAME.search(text)):
+            return _SETTINGS_REFUSAL
         if _TRUST_RE.search(text):
             return ("it changes the verify trust store (`verify_trust.py approve`, `allow-owner`, "
                     "`disallow-owner` or `revoke`); only a person at a terminal trusts a repo")
@@ -1768,7 +2103,7 @@ def trust_refusal(data):
         command = _strip_heredocs(command, tool, "prose")
         # Each distinct reading once (review 4), as `shell_refusal` does.
         for reading in dict.fromkeys(_joined(command)):
-            reason = _trust_reading_refusal(reading, command, tool)
+            reason = _trust_reading_refusal(reading, command, tool, data.get("cwd"))
             if reason:
                 return reason
         return None
@@ -1781,6 +2116,17 @@ def trust_refusal(data):
     for target in targets(data):
         absolute = os.path.abspath(target)
         real = role_write_guard._resolve_real_target(absolute)  # pylint: disable=protected-access
+        if tool in ("Write", "Edit", "MultiEdit"):
+            candidate = os.path.join(data.get("cwd") or os.getcwd(), target)
+            resolved = os.path.realpath(candidate)
+            names = [os.path.normpath(p).replace("\\", "/").lower() for p in (candidate, resolved)]
+            if (any(re.search(r"(?:^|/)\.claude/settings[^/]*\.json$", p) for p in names)
+                    and _machine_edit_changes(tool, tool_input, candidate, settings=True)):
+                return _SETTINGS_REFUSAL
+            if ((any(p.endswith("/crew/config.json") for p in names)
+                 or os.path.normcase(resolved) == _resolved_machine_config())
+                    and _machine_edit_changes(tool, tool_input, candidate)):
+                return _AUTO_REFUSAL
         for path in (absolute, real):
             if os.path.basename(path).lower() in (TRUST_STORE_NAME, TRUST_STORE_NAME + ".lock") \
                     or (store and os.path.normcase(path) in (store, store + ".lock")):
