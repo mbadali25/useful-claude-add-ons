@@ -80,6 +80,8 @@ python3 render_engine.py some.pdf            # what actually rendered an existin
 python3 build_report.py --data r.json --to-pdf --renderer libreoffice
 ```
 
+The `word` line shows `ABSENT - <reason>` and distinguishes a pywin32 import failure from missing Word COM registration.
+
 The second form's exit code is an answer, not a formality: **0** every named PDF was read and
 its producer determined, **2** a named PDF could not be read, **3** a named PDF was read and
 its producer could not be determined. It returned 0 unconditionally until 2026-09-22, so
