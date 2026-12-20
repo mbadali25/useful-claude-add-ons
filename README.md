@@ -240,7 +240,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- BEGIN CHANGELOG.md -->
 
 - **ai-connect 0.2.20**: Client request timeout is 30 s, and AI_CONNECT_REQUEST_TIMEOUT overrides it. `ai-connect` 0.2.20 raises the client's wait for a Bridge answer to `peer_list` and `peer_history` from 5 s to 30 s, so a slow peer no longer ends in a late reply logged as an unknown message ID.
-- **crew 1.3.285**: A run-time sed line range and python that only reads git are no longer refused as terraformApply. `crew` 1.3.285 stops the cloud guard refusing `sed -n "${n},$((n+45))p"` when `n` can only be digits, arithmetic or the line numbers of one `grep -n`, and `python -I` code whose only process is a written-out read-only `git` call; nothing else is allowed that was not before.
+- **crew 1.3.288**: A run-time sed line range and python that only reads git are no longer refused as terraformApply. `crew` 1.3.288 stops the cloud guard refusing `sed -n "${n},$((n+45))p"` when `n` can only be digits, arithmetic or the line numbers of one `grep -n`, and `python -I` code whose only process is a written-out read-only `git` call; nothing else is allowed that was not before.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

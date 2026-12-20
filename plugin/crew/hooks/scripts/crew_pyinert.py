@@ -79,8 +79,9 @@ _DANGER_ATTR_RE = re.compile(
 # Attributes that can put a file where a later import would load it, called
 # or only read (`w = path.rename`).
 _WRITE_ATTRS = frozenset((
-    "copy_into", "hardlink_to", "link_to", "mkdir", "move", "move_into",
-    "open", "rename", "symlink_to", "touch", "write", "write_bytes",
+    "chmod", "chown", "copy_into", "hardlink_to", "lchmod", "lchown",
+    "link_to", "mkdir", "move", "move_into", "open", "rename",
+    "rmdir", "symlink_to", "touch", "unlink", "write", "write_bytes",
     "write_text", "writelines"))
 # A source codec is a comment on line 1 or 2 (PEP 263); one line more is read.
 # `encoding=` in code is not a comment, so it is not one.
@@ -452,12 +453,22 @@ def provably_inert(code, isolated=False):
 # word that could be an unlisted option, no file write and no environment
 # access anywhere in the code. The caller requires `python -I`.
 _GIT_READS = frozenset((
-    "blame", "cat-file", "diff", "for-each-ref", "log", "ls-files", "ls-tree",
+    "cat-file", "diff", "for-each-ref", "log", "ls-files", "ls-tree",
     "merge-base", "rev-list", "rev-parse", "show", "status"))
 _GIT_FLAG_RE = re.compile(
     r"--|-[rzpqste]|-[Un]\d+|-\d+|--(?:abbrev-ref|cached|count|is-ancestor"
-    r"|name-only|name-status|no-color|no-renames|numstat|oneline|porcelain"
-    r"|quiet|reverse|short|stat|verify)|--(?:format|pretty|unified)=[^\n]*")
+    r"|name-only|name-status|no-color|no-ext-diff|no-renames|no-textconv"
+    r"|numstat|oneline|porcelain|quiet|reverse|short|stat|verify)"
+    r"|--(?:format|pretty|unified)=[^\n]*")
+# CLDDEV-247 round 2. A configured helper or an index write is reachable from
+# a git read the code cannot see the repository's config for, so a call must
+# carry the words that switch each off: `--no-textconv` (and `--no-ext-diff`
+# for `diff`) where git would run a diff helper, and `--no-optional-locks`
+# with `-c core.fsmonitor=false` (before the subcommand) where git refreshes
+# the index. A `%G` placeholder in a format runs gpg, so it is refused.
+_GIT_NEEDS_TEXTCONV = frozenset(("diff", "log", "show"))
+_GIT_NEEDS_QUIET_INDEX = frozenset(("diff", "ls-files", "status"))
+_GIT_SIGNATURE_RE = re.compile(r"%[-+ ]*G|%\(")
 _RUNNERS = frozenset(("call", "check_call", "check_output", "run"))
 _RUN_KEYS = frozenset((
     "capture_output", "check", "cwd", "encoding", "errors", "stderr",
@@ -479,12 +490,13 @@ def _sub_attr(node, names):
 
 def _literal_loop_names(tree):
     """Names bound only as the target of a `for` over a written-out list of
-    strings none of which starts with `-`."""
+    non-empty strings none of which starts with `-` (an empty one would let
+    a suffix decide whether the word is an option)."""
     good, targets = set(), set()
     for node in ast.walk(tree):
         if isinstance(node, ast.For) and isinstance(node.target, ast.Name) \
                 and isinstance(node.iter, (ast.List, ast.Tuple)) \
-                and all(_text(e) is not None and not _text(e).startswith("-")
+                and all(_text(e) and not _text(e).startswith("-")
                         for e in node.iter.elts):
             good.add(node.target.id)
             targets.add(id(node.target))
@@ -523,11 +535,31 @@ def _check_git_call(call, loops):
     if any(isinstance(a, ast.Starred) for a in argv) or not argv \
             or _text(argv[0]) != "git":
         raise _No("program")
-    rest = argv[1:]
-    if rest and _text(rest[0]) == "-C" and len(rest) > 1:
-        rest = rest[2:]
+    rest, quiet, fsmonitor = argv[1:], False, False
+    while rest:
+        word = _text(rest[0])
+        if word == "-C" and len(rest) > 1:
+            rest = rest[2:]
+        elif word == "--no-optional-locks":
+            quiet, rest = True, rest[1:]
+        elif word == "-c" and len(rest) > 1 \
+                and _text(rest[1]) == "core.fsmonitor=false":
+            fsmonitor, rest = True, rest[2:]
+        else:
+            break
     if not rest or _text(rest[0]) not in _GIT_READS:
         raise _No("subcommand")
+    sub, options = _text(rest[0]), []
+    for arg in rest[1:]:
+        if _text(arg) == "--":
+            break
+        options.append(_text(arg))
+    if sub in _GIT_NEEDS_QUIET_INDEX and not (quiet and fsmonitor):
+        raise _No("index refresh not switched off")
+    if sub in _GIT_NEEDS_TEXTCONV and "--no-textconv" not in options:
+        raise _No("diff helper not switched off")
+    if sub == "diff" and "--no-ext-diff" not in options:
+        raise _No("external diff not switched off")
     paths = False
     for arg in rest[1:]:
         value = _text(arg)
@@ -536,7 +568,8 @@ def _check_git_call(call, loops):
         if value == "--":
             paths = True
         elif value is not None and value.startswith("-"):
-            if not _GIT_FLAG_RE.fullmatch(value):
+            if not _GIT_FLAG_RE.fullmatch(value) \
+                    or _GIT_SIGNATURE_RE.search(value):
                 raise _No("git option " + value)
         elif value is None and not _not_an_option(arg, loops):
             raise _No("word that may be an option")
@@ -576,7 +609,9 @@ def _check_git_reads(tree):
     for node in ast.walk(tree):
         if isinstance(node, ast.ClassDef):
             raise _No("class")
-        if isinstance(node, ast.Attribute) and node.attr == "environ" or \
+        if isinstance(node, ast.Attribute) and node.attr in (
+                "environ", "environb", "getenv", "getenvb", "putenv",
+                "unsetenv") or \
                 isinstance(node, ast.ImportFrom) and node.module == "os":
             raise _No("environment")
         if isinstance(node, ast.Call) and _sub_attr(node.func, _RUNNERS):
