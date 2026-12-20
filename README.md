@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.291**: A literal `sys.argv[N]` in a quoted Python program is not read as a wildcard script path. `crew` 1.3.291 stops the scope guard refusing a read-only `python -I -c "...sys.argv[2]...'main.py'..." $D/live.zip` with "a wildcard script path is given a variable". The `[` of `sys.argv[2]` and the `.p` of `'main.py'` sat in one shell word before a `$` word; as a glob, a literal `sys.argv[N]` can only name a file spelled `sys.argvN`.
 - **crew 1.3.289**: The scope guard reads trust-store mentions in messages, test names and unrun probe bodies as data. `crew` 1.3.289 stops the scope guard refusing commands that only mention the trust store or its verbs as data: a literal commit, tag or `gh` message, a pytest test-module name, and a quoted here-document body that `cat` writes to an ordinary `.py` probe the same command does not run. Anything the command runs, imports, sources or pipes is still judged.
-- **crew 1.3.288**: The two child-kill probe tests no longer run on Windows through a stray /proc folder. `crew` 1.3.288 changes tests only: two Linux-only probe tests now skip on Windows instead of running and failing there.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

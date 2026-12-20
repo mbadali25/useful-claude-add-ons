@@ -30,6 +30,7 @@ _FP_ = "tests/test_scope_guard_trust_fp.py::"
 _A_ = "tests/test_scope_guard_trust_attacks.py::"
 _TX_ = "tests/test_scope_guard_trust_text.py::"
 _MENTIONS = "tests/test_scope_guard_trust_mentions.py::"
+_ARGV_ = "tests/test_scope_guard_trust_argv.py::"
 _X_ = _SH_ + "test_a_shape_outside_its_limits_or_a_run_pattern_is_refused"
 _O_ = _SH_ + "test_an_ordinary_command_near_the_wildcard_rule_is_allowed"
 _R_ = _SH_ + "test_a_run_the_fourth_review_found_is_refused"
@@ -1177,4 +1178,20 @@ TRUST_MUTATIONS = (
     ("trust guard: redirects after a probe leave it inert", GUARD,
      'if re.search(r"[<>|]", rest):', 'if False:',
      _MENTIONS + "test_probe_redirect_blocked[fsmonitor-status]"),
+    # crew 1.3.291 (CLDDEV-242): a literal `sys.argv[N]` is not a wildcard.
+    ("scope guard: a literal sys.argv index is read as a wildcard again (CLDDEV-242)", GUARD,
+     '            before = _ARGV_INDEX_RE.sub("sys.argv", before)\n', "",
+     _ARGV_ + "test_a_python_program_that_only_indexes_argv_is_allowed[S1a-reporter-zip-extract]"),
+    ("scope guard: every bracket pair is dropped, not only a sys.argv index (CLDDEV-242)", GUARD,
+     '            before = _ARGV_INDEX_RE.sub("sys.argv", before)\n',
+     '            before = re.sub(r"\\[[^\\]]*\\]", "", before)\n',
+     _ARGV_ + "test_a_trust_shape_beside_the_argv_reading_stays_refused[R2]"),
+    ("scope guard: another name's .sys.argv index is dropped too (CLDDEV-242)", GUARD,
+     r'_ARGV_INDEX_RE = re.compile(r"(?<![\w.])sys\.argv\[\d+\]")',
+     r'_ARGV_INDEX_RE = re.compile(r"sys\.argv\[\d+\]")',
+     _ARGV_ + "test_a_trust_shape_beside_the_argv_reading_stays_refused[limit-other-module-argv]"),
+    ("scope guard: a sys.argv slice or name index is dropped too (CLDDEV-242)", GUARD,
+     r'_ARGV_INDEX_RE = re.compile(r"(?<![\w.])sys\.argv\[\d+\]")',
+     r'_ARGV_INDEX_RE = re.compile(r"(?<![\w.])sys\.argv\[[^\]]*\]")',
+     _ARGV_ + "test_a_trust_shape_beside_the_argv_reading_stays_refused[limit-argv-slice]"),
 )

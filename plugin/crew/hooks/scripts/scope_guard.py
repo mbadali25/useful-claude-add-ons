@@ -1311,6 +1311,10 @@ _INTERPRETER_RE = re.compile(r"(?:^|[/\\])(?:python[0-9.]*|py|pypy[0-9.]*|(?:ba|
                              re.IGNORECASE)
 _SCRIPT_TOKEN_RE = re.compile(r"\.pyw?$|[*?\[]", re.IGNORECASE)
 _GLOB_SCRIPT_RE = re.compile(r"[*?\[]")
+# A literal `sys.argv[N]` in a quoted Python program (CLDDEV-242). As a glob it can only
+# name a file spelled `sys.argvN`, so the wildcard-script rule reads it as `sys.argv`;
+# every other `[`, `*` and `?` in the word still counts.
+_ARGV_INDEX_RE = re.compile(r"(?<![\w.])sys\.argv\[\d+\]")
 
 
 _ASSIGNMENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
@@ -1583,6 +1587,7 @@ def _wildcard_script_refusal(text, runs_by_segment, tool=None, loops_are_data=Fa
         data_at = _data_command_index(segment, [word for word, _ in pairs], tool,
                                       loops_are_data)
         for position, ((before, _), (after, after_raw)) in enumerate(zip(pairs, pairs[1:])):
+            before = _ARGV_INDEX_RE.sub("sys.argv", before)
             if not _GLOB_SCRIPT_RE.search(before):
                 continue
             # A bracket is read as a wildcard whatever it was meant for (kept as before).
