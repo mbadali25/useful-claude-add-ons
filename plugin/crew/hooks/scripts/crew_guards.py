@@ -1956,6 +1956,9 @@ class _Line:  # pylint: disable=too-few-public-methods
         self.text, self.top = text, top
 
 
+_CONTINUING = frozenset(("&&", "||", "|", "|&"))
+
+
 class _CommandSplitter:
     """`text` as simple commands of RAW words (quotes kept), bash's way only
     as far as word, command and heredoc boundaries go. Collects the bodies of
@@ -2004,6 +2007,11 @@ class _CommandSplitter:
 
         def end_command(op):
             end_word()
+            # CLDDEV-247 round 5: a newline right after `&&`, `||` or a pipe
+            # only continues that operator; it must not become the "before"
+            # of the next command (a conditional assignment is not
+            # unconditional because a newline follows the operator).
+            carry = op == "\n" and not cmd and state["before"] in _CONTINUING
             # A redirection with no target is a syntax error in bash; its
             # target is never the next command's first word.
             state["target"] = None
@@ -2013,7 +2021,9 @@ class _CommandSplitter:
                 self.commands.append(list(cmd))
                 self.metas.append(state["meta"])
             cmd.clear()
-            state["meta"], state["before"] = self._meta(), op
+            state["meta"] = self._meta()
+            if not carry:
+                state["before"] = op
 
         def paren(step):
             state["parens"] += step
@@ -4000,10 +4010,13 @@ def _numeric_name(name, line, resolved, limit=None, seen=()):  # pylint: disable
             rest = rest[1:]
         if depth < 0:
             return False
+        # CLDDEV-247 round 5: a `printf -v` setter anywhere on the command
+        # (`command printf -vn x`, `builtin printf -v n x`) sets the name.
         if rest and (_dequote(rest[0]) in _NUM_SPOILERS
                      or meta["after"] == "("
-                     or _dequote(rest[0]) == "printf"
-                     and any(_dequote(w).startswith("-v") for w in rest[1:])):
+                     or any(_head_name(_dequote(w)) == "printf"
+                            for w in rest)
+                     and any(_dequote(w).startswith("-v") for w in rest)):
             return False
         alone = rest == words and before == 0 and depth == 0 \
             and meta["nest"] == 1 and index < limit \
@@ -4043,7 +4056,14 @@ def _numbered_range(raw, line, resolved):
     for match in _NUM_REF_RE.finditer(body):
         if not _numeric_name(match.group(1) or match.group(2), line, resolved):
             return False
-    return _SED_RANGE_RE.fullmatch(_NUM_REF_RE.sub("1", body)) is not None
+    model = _NUM_REF_RE.sub("1", body)
+    if _SED_RANGE_RE.fullmatch(model) is None:
+        return False
+    # The normal sed script check, on what the script is once every name is
+    # a number (CLDDEV-247 round 5).
+    codes, hidden = _sed_scripts(["-n", model])
+    return not hidden and bool(codes) \
+        and not any(_sed_runs(code) for _index, code in codes)
 
 
 _PLAIN_FILE_RE = re.compile(r"[A-Za-z0-9_./:@%+,][A-Za-z0-9_./:@%+,-]*")

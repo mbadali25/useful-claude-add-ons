@@ -462,22 +462,31 @@ _GIT_READS = frozenset((
 # The one git that is run (no PATH lookup) and the one environment it gets
 # (nothing inherited: no GIT_* variables, no HOME config, no system config).
 _GIT_PROGRAM = "/usr/bin/git"
-_GIT_ENV = {"GIT_CONFIG_NOSYSTEM": "1"}
+# CLDDEV-247 round 5 (Codex r4 on #888): in a partial clone a missing object
+# starts a lazy `git fetch` (a process, the network, a packfile written), so
+# `GIT_NO_LAZY_FETCH=1` (git 2.44 and later; an older git ignores it, see the
+# CHANGELOG) and `core.useReplaceRefs=false` (no replacement object swapped in)
+# are part of the one environment and prefix.
+_GIT_ENV = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_NO_LAZY_FETCH": "1"}
 # CLDDEV-247 round 4 (Codex r3 on #888): every call starts with exactly these
 # global options, so a configured pager (stdout is not a terminal either: it
 # is captured, see `_captures_stdout`), the file-system monitor hook and
 # index refreshes are off before the subcommand is read.
 _GIT_PREFIX = ("--no-pager", "--no-optional-locks", "-c",
-               "core.fsmonitor=false")
+               "core.fsmonitor=false", "-c", "core.useReplaceRefs=false")
 # `cat-file` operands are a full object id or `<object id>:<path>`: a ref,
 # a revision or `:path` resolves through the index, which loads it (and can
 # run the file-system monitor hook).
+_CAT_OPERANDS = 1
 _CAT_OPERAND_RE = re.compile(r"[0-9a-f]{40}(?::(?!\.{1,2}/)[^\0]*)?")
 _GIT_FLAG_RE = re.compile(
     r"--|-[rzpqste]|-[Un]\d+|-\d+|--(?:abbrev-ref|cached|count|is-ancestor"
     r"|name-only|name-status|no-color|no-ext-diff|no-renames|no-textconv"
     r"|numstat|oneline|porcelain|quiet|reverse|short|stat|verify)")
-_RUNNERS = frozenset(("call", "check_call", "check_output", "run"))
+# CLDDEV-247 round 5 (Codex r4 on #888): `call` and `check_call` never read
+# the pipe, so a read that fills it hangs; only `run` and `check_output`
+# (which collect stdout) are vouched for.
+_RUNNERS = frozenset(("check_output", "run"))
 _RUN_KEYS = frozenset((
     "capture_output", "check", "encoding", "env", "errors", "stderr",
     "stdout", "text", "timeout", "universal_newlines"))
@@ -573,12 +582,13 @@ def _check_git_call(call, loops):
     if not rest or _text(rest[0]) not in _GIT_READS:
         raise _No("subcommand")
     objects = _text(rest[0]) == "cat-file"
-    paths = False
+    paths, operands = False, 0
     for arg in rest[1:]:
         value = _text(arg)
         if objects and (value is None or not value.startswith("-")):
             if value is None or not _CAT_OPERAND_RE.fullmatch(value):
                 raise _No("cat-file operand")
+            operands += 1
             continue
         if paths:
             continue
@@ -591,6 +601,8 @@ def _check_git_call(call, loops):
                 raise _No("git option " + value)
         elif value is None and not _not_an_option(arg, loops):
             raise _No("word that may be an option")
+    if objects and operands != _CAT_OPERANDS:
+        raise _No("cat-file operand count")
 
 
 class _Blank(ast.NodeTransformer):

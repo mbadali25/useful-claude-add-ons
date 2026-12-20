@@ -89,8 +89,9 @@ def test_what_is_not_a_numbered_range_is_judged_as_before(name):
 
 # --- python that only reads git ---------------------------------------------
 
-_ENV = "env={'GIT_CONFIG_NOSYSTEM': '1'}"
-_PFX = "'--no-pager', '--no-optional-locks', '-c', 'core.fsmonitor=false', "
+_ENV = "env={'GIT_CONFIG_NOSYSTEM': '1', 'GIT_NO_LAZY_FETCH': '1'}"
+_PFX = ("'--no-pager', '--no-optional-locks', '-c', 'core.fsmonitor=false', "
+        "'-c', 'core.useReplaceRefs=false', ")
 _SHA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 _LOG = ("import subprocess",
         "r = subprocess.run(['/usr/bin/git', " + _PFX + "'rev-list', '--oneline', '-5',"
@@ -119,7 +120,8 @@ GIT_ALLOWED = {
 _GITBIN = "'/usr/bin/git'"
 
 
-_PREFIX = ("--no-pager", "--no-optional-locks", "-c", "core.fsmonitor=false")
+_PREFIX = ("--no-pager", "--no-optional-locks", "-c", "core.fsmonitor=false",
+           "-c", "core.useReplaceRefs=false")
 
 
 def _call(*argv, env=_ENV, extra="capture_output=True", fn="subprocess.run",
@@ -402,8 +404,8 @@ ROUND3_PY_REFUSED = {
     "no-environment": _swap(_ENV, "check=True"),
     "inherited-environment": _swap(_ENV, "env=os.environ"),
     "environment-adds-variable": _swap(
-        "{'GIT_CONFIG_NOSYSTEM': '1'}",
-        "{'GIT_CONFIG_NOSYSTEM': '1', 'GIT_DIR': '/other'}"),
+        "'GIT_NO_LAZY_FETCH': '1'}",
+        "'GIT_NO_LAZY_FETCH': '1', 'GIT_DIR': '/other'}"),
     "environment-other-value": _swap("'1'}", "'0'}"),
     "environment-is-a-name": _swap(_ENV, "env=dict()"),
 }
@@ -454,10 +456,17 @@ def test_round3_what_round2_accepted_is_refused(name):
 # ROUND4_OLD_ACCEPTED are the shapes the round 3 code ACCEPTED (d2fa630c). ---
 
 _SHA = "a" * 40
+def _git_note(*argv):
+    """A git call whose text still names `terraform` (a comment), for the
+    bare-id forms that carry no path: without a word the guard looks for, an
+    accepted call and a refused call would both scan clean."""
+    return _py("import subprocess", _call(*argv), "# terraform")
+
+
 _CAT = ("cat-file", "-p", _SHA + ":terraform-apply.md")
 ROUND4_ACCEPTED = {
     "cat-file-full-id-path": _git(*_CAT),
-    "cat-file-full-id": _git("cat-file", "-t", _SHA + ":terraform-x"),
+    "cat-file-full-id": _git_note("cat-file", "-t", _SHA),
     "rev-list-pipe": _git("rev-list", "HEAD", "--", "terraform"),
     "stdout-pipe": _py("import subprocess", _call(
         "rev-list", "HEAD", extra="stdout=subprocess.PIPE")),
@@ -489,7 +498,8 @@ ROUND4_REFUSED = {
     "cat-file-upper-id": _git("cat-file", "-p", "A" * 40 + ":terraform"),
     "cat-file-relative-path": _git("cat-file", "-p", _SHA + ":./terraform"),
     "cat-file-name": _git("cat-file", "-p", "refs/heads/terraform"),
-    "cat-file-two-words": _git("cat-file", "-p", _SHA + ":terraform", "HEAD"),
+    "cat-file-two-words": _git_note("cat-file", "-p", _SHA, _SHA),
+    "cat-file-ref-bare": _git_note("cat-file", "-t", "HEAD"),
     "cat-file-batch": _git("cat-file", "--batch", _SHA + ":terraform"),
     "cat-file-computed": _py(
         "import subprocess", "import sys",
@@ -502,7 +512,7 @@ ROUND4_REFUSED = {
 }
 
 # The round 3 code accepted each of these; each is refused now.
-_OLD_ENV = "env={'GIT_CONFIG_NOSYSTEM': '1'}"
+_OLD_ENV = "env={'GIT_CONFIG_NOSYSTEM': '1', 'GIT_NO_LAZY_FETCH': '1'}"
 ROUND4_OLD_ACCEPTED = {
     "old-inherited-stdout": _py("import subprocess", _call(
         "rev-list", "HEAD", raw=True, extra="")),
@@ -557,3 +567,88 @@ def test_round4_spaces_around_env_equals_do_not_trigger_the_env_word():
     assert crew_guards._git_env_clean(code)
     assert not crew_guards._git_env_clean("env GIT_DIR=x python3 -I -")
     assert not crew_guards._git_env_clean("env python3 -I -")
+
+
+# --- round 5 (Codex r4 on #888): lazy fetch, the sed proof, call/check_call,
+# the operand count. Each REFUSED row is paired with the accepted baseline
+# (ROUND3_BASELINE / ROUND4_ACCEPTED, one property changed). ---
+
+ROUND5_REFUSED = {
+    # high 1: a missing object starts a lazy fetch in a partial clone
+    "no-lazy-fetch-variable-missing": _swap(
+        ", 'GIT_NO_LAZY_FETCH': '1'", ""),
+    "no-lazy-fetch-variable-off": _swap(
+        "'GIT_NO_LAZY_FETCH': '1'", "'GIT_NO_LAZY_FETCH': '0'"),
+    "replace-refs-option-missing": _swap(
+        "'-c', 'core.useReplaceRefs=false', ", ""),
+    "replace-refs-on": _swap("core.useReplaceRefs=false",
+                             "core.useReplaceRefs=true"),
+    # cheap: call and check_call never read the pipe
+    "call-with-a-pipe": _git("rev-list", "HEAD", "--", "terraform").replace(
+        "subprocess.run(", "subprocess.call("),
+    "check-call-with-a-pipe": _git("rev-list", "HEAD", "--", "terraform"
+                                   ).replace("subprocess.run(",
+                                             "subprocess.check_call("),
+    # cheap: exactly one cat-file operand
+    "cat-file-no-operand": _git_note("cat-file", "-p"),
+    "cat-file-two-bare-ids": _git_note("cat-file", "-p", _SHA, _SHA),
+}
+
+
+def test_round5_the_baselines_stay_allowed():
+    assert _rules(ROUND3_BASELINE) == []
+    assert _rules(ROUND4_ACCEPTED["cat-file-full-id"]) == []
+    assert _rules(ROUND4_ACCEPTED["cat-file-full-id-path"]) == []
+
+
+@pytest.mark.parametrize("name", sorted(ROUND5_REFUSED))
+def test_round5_shapes_that_are_not_proved_are_refused(name):
+    line = ROUND5_REFUSED[name]
+    assert line != ROUND3_BASELINE, name
+    assert "terraformApply" in _rules(line), (name, _rules(line))
+    body = "\n".join(line.split("\n")[1:-1])
+    assert not crew_pyinert.provably_git_reads(body), name
+
+
+_N45 = 'sed -n "${n},$((n+45))p" terraform-apply.py'
+ROUND5_SED_REFUSED = {
+    # high 2: a wrapped `printf -v` with the name attached sets the value
+    "wrapped-printf-attached-name":
+        "n=12; command printf -vn abc; " + _N45,
+    "wrapped-printf-separate-name":
+        "n=12; builtin printf -v n abc; " + _N45,
+    # high 2: a newline after `&&` / `||` / a pipe is still conditional
+    "assignment-after-and-newline": "false &&\nn=12\n" + _N45,
+    "assignment-after-or-newline": "true ||\nn=12\n" + _N45,
+    "assignment-after-pipe-newline": "echo x |\nn=12\n" + _N45,
+}
+
+
+@pytest.mark.parametrize("name", sorted(ROUND5_SED_REFUSED))
+def test_round5_the_sed_proof_refuses_what_it_cannot_prove(name):
+    line = ROUND5_SED_REFUSED[name]
+    assert not crew_guards._numbered_range(
+        '"${n},$((n+45))p"', crew_guards._Line(line, line), {}), name
+
+
+def test_round5_the_sed_proof_still_accepts_the_plain_assignment():
+    for line in ("n=12; " + _N45, "n=12\n" + _N45, "true && x=1; n=12; " + _N45):
+        assert crew_guards._numbered_range(
+            '"${n},$((n+45))p"', crew_guards._Line(line, line), {}), line
+    # a newline after `;` is not an operator
+    assert _rules("n=12;\n" + _N45) == []
+
+
+def test_round5_the_splitter_keeps_the_operator_over_a_newline():
+    splitter = crew_guards._CommandSplitter("a &&\n\nb\nc ||\nd")
+    splitter.split()
+    assert [m["before"] for m in splitter.metas] == [None, "&&", "\n", "||"]
+
+
+def test_round5_the_range_runs_the_normal_sed_script_check(monkeypatch):
+    line = "n=12; " + _N45
+    raw = '"${n},$((n+45))p"'
+    assert crew_guards._numbered_range(raw, crew_guards._Line(line, line), {})
+    monkeypatch.setattr(crew_guards, "_sed_runs", lambda _script: True)
+    assert not crew_guards._numbered_range(
+        raw, crew_guards._Line(line, line), {})
