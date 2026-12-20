@@ -29,6 +29,7 @@ _SH_ = "tests/test_scope_guard_trust_shapes.py::"
 _FP_ = "tests/test_scope_guard_trust_fp.py::"
 _A_ = "tests/test_scope_guard_trust_attacks.py::"
 _TX_ = "tests/test_scope_guard_trust_text.py::"
+_MENTIONS = "tests/test_scope_guard_trust_mentions.py::"
 _X_ = _SH_ + "test_a_shape_outside_its_limits_or_a_run_pattern_is_refused"
 _O_ = _SH_ + "test_an_ordinary_command_near_the_wildcard_rule_is_allowed"
 _R_ = _SH_ + "test_a_run_the_fourth_review_found_is_refused"
@@ -539,7 +540,7 @@ TRUST_MUTATIONS = (
      "        released = self.path\n",
      _T + "test_lock_release_does_not_remove_a_holder_that_replaced_it_mid_release"),
     ("scope guard: a trust change built at run time is not looked for (L-0888)", GUARD,
-     "        assembled = _assembled_trust_refusal(text, plain)\n        if assembled:\n",
+     "        assembled = _assembled_trust_refusal(text, plain, tool)\n        if assembled:\n",
      "        assembled = None\n        if assembled:\n",
      _S_ + "test_a_runtime_built_trust_change_is_refused[round-4-repro-module]"),
     ("scope guard: a variable where the verb goes is allowed (L-0888)", GUARD,
@@ -1127,4 +1128,22 @@ TRUST_MUTATIONS = (
     ("auto trust: shell mistakes backups for config", GUARD,
      'if name == "config.json" or (part["join"]', 'if name.startswith("config.json") or (part["join"]',
      _S_ + "test_machine_backup_allowed"),
+    ("trust guard: the pytest test-file skip ignores the runner check", GUARD,
+     "if not runner:\n            continue", "if False:\n            continue",
+     _MENTIONS + "test_pytest_blocked[direct]"),
+    ("trust guard: any word holding the trust name is skipped", GUARD,
+     "if _TEST_MODULE.fullmatch(base):", "if True:",
+     _MENTIONS + "test_pytest_blocked[script]"),
+    ("trust guard: a here-document .py body is inert even when run in the same command", GUARD,
+     "inert = not _prose_file_is_run(", "inert = probe or not _prose_file_is_run(",
+     _MENTIONS + "test_probe_blocked[run]"),
+    ("trust guard: conftest.py bodies are inert", GUARD,
+     "and parts[-1] not in _AUTO_PYTHON", "",
+     _MENTIONS + "test_probe_blocked[conftest]"),
+    ("trust guard: a double-quoted message with a substitution is stripped", GUARD,
+     '[^"$`', '[^"`',
+     _MENTIONS + "test_message_blocked[substitution]"),
+    ("trust guard: message stripping applies to every command", GUARD,
+     "options = set()\n        if head:", 'options = {"-c"}\n        if head:',
+     _MENTIONS + "test_message_blocked[shell]"),
 )

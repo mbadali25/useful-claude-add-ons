@@ -1,0 +1,145 @@
+"""CLDDEV-228. Judge tool payloads in process without executing their commands."""
+import pytest
+
+import context  # noqa: F401  pylint: disable=unused-import
+import scope_guard
+
+
+_NAME = "verify" + "_trust"
+_SEAM = "CREW_" + _NAME.upper() + "_FILE"
+_GRANT = "app" + "rove"
+_STORE = "~/.claude/crew/verify-" + "trust.json"
+_CONFIG = "~/.claude/crew/config.json"
+_TEST = f"test_{_NAME}.py"
+_PATH = f"plugin/crew/tests/{_TEST}"
+_CALL = f"{_NAME}.py {_GRANT}"
+
+
+def refusal(command, tool="Bash"):
+    return scope_guard.trust_refusal({"tool_name": tool, "tool_input": {"command": command}})
+
+
+@pytest.mark.parametrize("command", [
+    f"S=/tmp/g && python -m pytest -q {_PATH} > $S/x.txt 2>&1; tail $S/x.txt",
+    f"T=plugin/crew/tests; python -m pytest -q $T/{_TEST} $T/test_crew_tiers.py",
+    f"python -m pytest -q {_PATH}",
+    f"python -m pytest plugin/crew/tests/test_crew_{_NAME}_config.py > $S/o",
+    f"cd plugin/crew/tests && timeout 590 python -m pytest {_TEST} test_{_NAME}_auto.py > $G/pt2.log 2>&1",
+    f"python3 plugin/crew/tests/pytest_rule.py {_PATH} -q > $S/o 2>&1",
+    f"A=b timeout 20 python3.12.exe -B -m pytest {_PATH} $T/a.py",
+    f"pytest {_PATH} $T/a.py",
+    f"py.test {_PATH} $T/a.py",
+])
+def test_pytest_allowed(command):
+    assert refusal(command) is None
+
+
+@pytest.mark.parametrize("command", [
+    f"python {_NAME}.py $V",
+    f"python {_NAME}.py $(verb)",
+    f"python {_NAME}.py *",
+    pytest.param(f"python {_PATH} $V", id="direct"),
+    f"python -m pytest {_PATH}; python {_NAME}.py $V",
+    pytest.param(f"python -m pytest {_NAME}.py $V", id="script"),
+    f"python -m pytest {_NAME}.py/{_TEST} $V",
+    f"python -m pytest {_PATH} {_SEAM}",
+    f"python -m pytest {_PATH} python {_CALL}",
+])
+def test_pytest_blocked(command):
+    assert refusal(command)
+
+
+def probe(path):
+    return f"cat > {path} <<'EOF'\nimport {_NAME} as vt\ns = 'a' + 'b'\nEOF\n"
+
+
+@pytest.mark.parametrize("command", [
+    "mkdir -p /tmp/p && " + probe("/tmp/p/probe.py"),
+    probe("/tmp/plugin/crew/tests/test_rv_probe.py"),
+    probe("/tmp/p.py") + "wc -c /tmp/p.py",
+])
+def test_probe_allowed(command):
+    assert refusal(command) is None
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param(probe("/tmp/p.py") + "python /tmp/p.py", id="run"),
+    probe("/tmp/p.py") + "source /tmp/p.py",
+    probe("/tmp/p.py") + "cat /tmp/p.py | python",
+    pytest.param(probe("conftest.py"), id="conftest"),
+    probe("sitecustomize.py"),
+    probe("usercustomize.py"),
+    probe("x.pth"),
+    probe(".git/hooks/pre-commit.py"),
+    probe(".git/p.py"),
+    probe("hooks/p.py"),
+    probe("$D/p.py"),
+    f"cat > p.py <<'EOF'\nimport {_NAME}\n{_NAME}.main(['{_GRANT}'])\nEOF",
+    f"cat > {_STORE} <<'EOF'\nx\nEOF",
+    f"cat > {_CONFIG} <<'EOF'\nx\nEOF",
+    f"python3 - <<'EOF'\nimport {_NAME}\ns = 'a' + 'b'\nEOF",
+])
+def test_probe_blocked(command):
+    assert refusal(command)
+
+
+@pytest.mark.parametrize("command", [
+    f'git commit -m "docs: the test seam {_SEAM} is unchanged"',
+    f"git commit --message '{_SEAM}'",
+    f'git tag -m "{_SEAM}" v1',
+    f'gh pr create --title t --body "{_SEAM} only"',
+    f"gh pr edit -t '{_SEAM}' -b '{_CALL}'",
+    f"gh pr comment --body '{_SEAM}'",
+    f"gh issue create -t '{_SEAM}'",
+    f"gh issue comment -b '{_SEAM}'",
+    f'git commit -m "crew: {_CALL} is still refused for agents"',
+    f'git add x && git commit -m "{_SEAM}" && git push',
+    f"git commit -m 'fix #12: a grep for {_CALL} is text'",
+    f"git commit --allow-empty -m '{_CALL} --root .'",
+    f"git commit -e -m '{_CALL} --root .'",
+    f"git commit -F msg.txt -m '{_CALL}'",
+    f"git commit --template=t.txt -m '{_CALL}'",
+])
+def test_message_allowed(command):
+    assert refusal(command) is None
+
+
+@pytest.mark.parametrize("command", [
+    f"{_SEAM}=/tmp/s python x.py",
+    f"export {_SEAM}=x",
+    f'git commit -m "x" && {_SEAM}=/tmp/s python y.py',
+    pytest.param(f'git commit -m "$(python {_CALL})"', id="substitution"),
+    f'git commit -m "$(printf %s {_SEAM})"',
+    f'git commit -m "`echo {_SEAM}`"',
+    f'git commit -m "$VAR {_SEAM}"',
+    f'git commit -m "x\\y {_SEAM}"',
+    f"""python -c "os.environ['{_SEAM}']='x'" """,
+    f"python - <<'EOF'\nprint('{_SEAM}')\nEOF",
+    f"env {_SEAM}=x cmd",
+    pytest.param(f'bash -c "{_SEAM}=x y"', id="shell"),
+    f"gh pr comment -t '{_SEAM}'",
+    f"git commit -m '{_SEAM}'$suffix",
+])
+def test_message_blocked(command):
+    assert refusal(command)
+
+
+@pytest.mark.parametrize("command", [f"$env:{_SEAM} = 'x'", f"git commit -m '{_SEAM}'"])
+def test_powershell_blocked(command):
+    assert refusal(command, "PowerShell")
+
+
+@pytest.mark.parametrize("command", ["git commit -m", "git tag -m", "gh pr create --body"])
+def test_key_allowed(command):
+    assert refusal(command + ' "crew: declare verifyTrust.autoOwners machine-only"') is None
+
+
+@pytest.mark.parametrize("message", ["x", '"verifyTrust.autoOwners"'])
+def test_key_blocked(message):
+    assert refusal(f"""git commit -m {message} && echo '{{"verifyTrust":{{}}}}' > {_CONFIG}""")
+
+
+@pytest.mark.parametrize("path,blocked", [("/tmp/notes.md", False), (_STORE, True)])
+def test_write_target(path, blocked):
+    payload = {"file_path": path, "content": f"{_SEAM} {_CALL}"}
+    assert bool(scope_guard.trust_refusal({"tool_name": "Write", "tool_input": payload})) == blocked

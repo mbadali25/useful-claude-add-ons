@@ -1201,7 +1201,7 @@ def _without_property_shapes(text, tool):
 # CLDDEV-179/186: the words of ONE plain command from a short list of commands that only
 # read are text, so a grep pattern, a `git log --grep` or a `gh pr list --search` that
 # names the store, the trust verbs or a run-time import changes nothing. `git commit` is
-# not on the list (it writes and runs hooks): it is judged as before. Plain means the
+# not on the list (it writes and runs hooks). Only its literal message is data. Plain means the
 # whole command is a single simple command: a listed program first, then only literal
 # words (`_PLAIN_COMMAND_RE`). No pipe, chain, newline, redirect, bracket, comment, escape,
 # variable, substitution or non-ASCII character can appear, and no wrapper or `cd` can come
@@ -1243,13 +1243,38 @@ def _text_only_command(written, tool):
     return bool(check) and check(words[1:])
 
 
-def _assembled_trust_refusal(text, plain=False):
+_PYTEST_RUN = re.compile(
+    r"[ \t]*(?:[A-Za-z_]\w*=[^\s;&|({]*[ \t]+)*(?:timeout[ \t]+\d+[ \t]+)?"
+    r"(?:py\.?test|python[0-9.]*(?:\.exe)?[ \t]+"
+    r"(?:(?:-[IBuEsSOq]+[ \t]+)*-m[ \t]+pytest|plugin/crew/tests/pytest_rule\.py))(?=[ \t])")
+_TEST_MODULE = re.compile(r"test_\w*\.py")
+
+
+def _pytest_mentions(text):
+    """Index only hits in test basenames. Scan each segment and word once."""
+    positions = set()
+    for segment in re.finditer(r"[^\n;&|({]+", text):
+        runner = _PYTEST_RUN.match(text, *segment.span())
+        if not runner:
+            continue
+        for word in re.finditer(r"[^\s<>)}]+", segment.group()):
+            base = word.group().rsplit("/", 1)[-1]
+            if _TEST_MODULE.fullmatch(base):
+                end = segment.start() + word.end()
+                positions.update(hit.start() for hit in _TRUST_NAME_RE.finditer(text, end - len(base), end))
+    return positions
+
+
+def _assembled_trust_refusal(text, plain=False, tool=None):
     """Why `text` (one reading of a shell command) is refused for building a
     trust-store change at run time, or None. With `plain` (the command is one
     `_plain_file_command`), a trust name is a file it lists, reads or copies;
     every other check still runs."""
     names = list(_TRUST_NAME_RE.finditer(text))
+    mentions = _pytest_mentions(text) if names and not plain and tool == "Bash" else set()
     for hit in [] if plain else names:
+        if hit.start() in mentions:
+            continue
         span = re.split(r"[\n;&|]", text[hit.end():], maxsplit=1)[0]
         dynamic = _DYNAMIC_RE.search(span)
         if dynamic:
@@ -1567,13 +1592,14 @@ def _wildcard_script_refusal(text, runs_by_segment, tool=None, loops_are_data=Fa
 
 # A quoted here-document (`<<'EOF'`): bash expands nothing in its body and runs none of
 # it. Two consumers make the body inert for the checks that read SHELL words: `cat` into
-# one literal prose file (a PR body, a note), whose whole body is then data for every
+# one literal prose file or an unrun Python probe, whose body is then data for every
 # check; and a Python interpreter reading its program from stdin, whose body is Python
 # (a `$` or `*` in it is no shell word) unless it can start a process or import by
 # name (`_SCRIPT_REACH_RE`), and only for the wildcard-script rule. Anything else (an
 # unquoted delimiter, `bash <<'EOF'`, a destination that may be code, a variable that
 # is not one literal assignment in the same command) keeps the body judged as commands.
 _HEREDOC_OPEN_RE = re.compile(r"<<(-?)[ \t]*(['\"])([A-Za-z_][A-Za-z0-9_]*)\2([^\n]*)\n")
+_AUTO_PYTHON = {"conftest.py", "sitecustomize.py", "usercustomize.py"}
 _PROSE_EXTENSIONS = frozenset({"md", "txt", "json", "yml", "yaml", "log", "csv", "html",
                                "diff", "patch"})
 _LITERAL_DEST_RE = re.compile(r"[^\s$`*?\[\]{}()<>|;&\\\"'~%!]+")
@@ -1690,7 +1716,13 @@ def _strip_heredocs(command, tool, consumer):
                 dest = _literal_dest(dest, command[:opened.start()])
                 inert = bool(dest) and dest.rsplit(".", 1)[-1].lower() in _PROSE_EXTENSIONS \
                     and "." in dest.rsplit("/", 1)[-1]
-                if inert:
+                parts = (dest or "").lower().split("/")
+                # Keep a module import paired with a trust verb under review even
+                # in a saved probe (the existing here-document refusal).
+                probe = (parts[-1].endswith(".py") and parts[-1] not in _AUTO_PYTHON
+                         and not {".git", "hooks"}.intersection(parts)
+                         and not (_TRUST_IMPORT_RE.search(body) and _TRUST_VERB_RE.search(body)))
+                if inert or probe:
                     # Written by the here-document, then run, sourced or piped to a shell:
                     # the body is a program, so it is judged.
                     raw_head = re.split(r"&&|\|\||[;&|]", command[line_start:opened.start()])[-1]
@@ -1785,8 +1817,9 @@ _EXTRACT_TOKEN = re.compile(
     rf"(?i:{_EXTRACT.pattern})|[;&|\n`()]|(?<!\S)"
     r"(?:(?i:-DestinationPath\b)|-o(?=\S)|-D|-[A-Za-z]*?(?P<dest>[Cd])|--directory\b)")
 _HOME_NAME = r"(?:HOME|(?:env:)?USERPROFILE)"
+_COMMIT_HEAD = r"git[ \t]+commit"
 _COMMIT_MESSAGE = re.compile(
-    r"""[ \t]*git[ \t]+commit[ \t]+-m[ \t]+"""
+    rf"""[ \t]*{_COMMIT_HEAD}[ \t]+-m[ \t]+"""
     rf"""(?:'[^'\r\n]*'|"(?:[^"\\$`\r\n]|\$(?:{_HOME_NAME}|\{{{_HOME_NAME}\}}))*")[ \t]*""")
 _HOME_WORD = re.compile(rf"^(?:\$(?:{_HOME_NAME}|\{{{_HOME_NAME}\}})|%USERPROFILE%)(?=/|$)", re.I)
 _MSYS_DRIVE = re.compile(r"^/([A-Za-z])/")
@@ -2029,6 +2062,49 @@ def _config_read_only(written, tool):
     return _read_only(written)
 
 
+_MESSAGE_HEAD = re.compile(
+    rf"(?:{_COMMIT_HEAD}|git[ \t]+tag|gh[ \t]+(?:pr[ \t]+(?:create|edit|comment)"
+    r"|issue[ \t]+(?:create|comment)))(?=[ \t])")
+_BODY = {"-b", "--body"}
+_MESSAGE_WORD = re.compile(
+    r"""[ \t]*(?:([;&|\n])|('[^'\r\n]*'|"[^"$`\\\r\n]*"|[\w./:@=,+%-]+)(?=[ \t;&|\n]|$))""")
+
+
+def _without_message_arguments(command, tool):
+    """Blank complete literal message values only. Stop at ambiguous shell syntax."""
+    if tool != "Bash" or "-" not in command:
+        return command
+    out = []
+    start = pos = 0
+    while pos < len(command):
+        pos = re.compile(r"[ \t]*").match(command, pos).end()
+        head = _MESSAGE_HEAD.match(command, pos)
+        options = set()
+        if head:
+            pos = head.end()
+            name = head.group().split()
+            if name[0] == "git":
+                options = {"-m", "--message"} if name[1] == "commit" else {"-m"}
+            else:
+                options = _BODY if name[1:] == ["pr", "comment"] else _BODY | {"-t", "--title"}
+        pending = False
+        while True:
+            token = _MESSAGE_WORD.match(command, pos)
+            if not token:
+                return "".join(out) + command[start:]
+            pos = token.end()
+            if token[1]:
+                break
+            word = token[2]
+            if pending and word[0] in "'\"":
+                out.append(command[start:token.start(2)] + "''")
+                start = pos
+            if word == "--":
+                options = set()
+            pending = word in options
+    return "".join(out) + command[start:]
+
+
 def _trust_reading_refusal(command, written=None, tool=None, cwd=None):
     """Why one reading of a shell command is refused for the verify trust
     store, or None. Judged on the reading as written AND with every quote and
@@ -2045,6 +2121,7 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None):
     plain = isinstance(written, str) and _plain_file_command(written, tool)
     # The joined reading loses the quotes around a literal commit message.
     message = tool == "Bash" and isinstance(written, str) and _COMMIT_MESSAGE.fullmatch(written)
+    command = _without_message_arguments(command, tool)
     # Check variable destinations before joining turns $HOME\out into $HOMEout.
     variable_dest = "$" in command and _variable_destination(command.replace("\\", "/"))
     previous = None
@@ -2070,7 +2147,7 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None):
                     "terminal trusts a repo")
         if TRUST_STORE_NAME in text.lower() and _WRITES_RE.search(text):
             return "it writes the verify trust store, which only a person at a terminal may change"
-        assembled = _assembled_trust_refusal(text, plain)
+        assembled = _assembled_trust_refusal(text, plain, tool)
         if assembled:
             return assembled
         scripted = _script_verb_refusal(text)
@@ -2099,7 +2176,7 @@ def trust_refusal(data):
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
         if not isinstance(command, str):
             return None
-        # The body of a quoted here-document written to a prose file is data.
+        # Remove only bodies written as data, keeping their redirects.
         command = _strip_heredocs(command, tool, "prose")
         # Each distinct reading once (review 4), as `shell_refusal` does.
         for reading in dict.fromkeys(_joined(command)):
