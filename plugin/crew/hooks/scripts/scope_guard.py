@@ -1761,12 +1761,21 @@ def _machine_edit_changes(tool, payload, path, settings=False):
 
 _CREW_DIRECTORY = re.compile(
     r"(?:\.claude/+|\$[\w:{}]+/+|%\w+%/+)crew(?=/|[\s'\";&|)]|$)", re.I)
-_COPY_COMMAND = re.compile(r"(?<![.\w-])(?:cp|copy|Copy-Item|rsync|ln)\b", re.I)
+_COPY_COMMAND = re.compile(r"(?<![.\w-])(?:cp|copy|Copy-Item|cpi|ci|rsync|ln)\b", re.I)
 _COPY_DIRECTORY = re.compile(r"""(?:\bcrew|(?<![^\s'"])\.)/*(?=[\s'";&|)]|$)""", re.I)
 _COPY_VARIABLE = re.compile(r"""\$[\w:{}]+/*['"]?\s*(?=[;&|)]|$)""")
-_TREE_COPY = re.compile(r"(?<![.\w-])(?:tar|unzip|Expand-Archive|robocopy|xcopy)\b", re.I)
+_EXTRACT = re.compile(r"(?<![.\w-])(?:tar|unzip|Expand-Archive)\b", re.I)
+_TREE_COPY = re.compile(rf"{_EXTRACT.pattern}|(?<![.\w-])(?:robocopy|xcopy)\b", re.I)
 _TRANSFER = re.compile(
-    rf"{_COPY_COMMAND.pattern}|{_TREE_COPY.pattern}|(?<![.\w-])(?:mv|move|Move-Item)\b", re.I)
+    rf"{_COPY_COMMAND.pattern}|{_TREE_COPY.pattern}|(?<![.\w-])(?:mv|mi|move|Move-Item)\b", re.I)
+_MESSAGE_COMMAND = re.compile(
+    r"[ \t]*(?:echo|git[ \t]+(?:commit|ci)|gh[ \t]+pr[ \t]+create|npm[ \t]+ci)(?=[ \t]|$)", re.I)
+_FILE_TO_HOME = re.compile(r"[ \t]*cp[ \t]+(?!-)[\w./-]+[ \t]+(?:~|\$HOME)/*[ \t]*")
+_ATTACHED_DEST = re.compile(r"^-[Cdto](?=.)")
+_DEST_OPTIONS = {"tar": ("-c", "--directory"), "unzip": ("-d",),
+                 "expand-archive": ("-destinationpath",)}
+_EXTRACT_TOKEN = re.compile(
+    rf"(?i:{_EXTRACT.pattern})|[;&|\n`()]|(?<!\S)(?:-C|-d|--directory\b|(?i:-DestinationPath\b))")
 _HOME_WORD = re.compile(r"^\$(?:HOME|env:USERPROFILE|\{HOME\}|\{env:USERPROFILE\})(?=/|$)", re.I)
 _DIRECTORY_REMOVE = re.compile(
     r"(?<![.\w-])(?:mv|rm|rmdir|move|ren|"
@@ -1776,7 +1785,7 @@ _CONFIG_GLOB = re.compile(r"(?<![.\w])crew/+[$*`?\[]", re.I)
 _LIST_CREW = re.compile(r"ls +(?:-[a-zA-Z]+ +)*~/\.claude/crew/\* *")
 _CONFIG_PART = re.compile(r"""(?<![\w.-])(?P<name>c[a-z0-9_.-]*)
                             (?P<join>[$*`?\['"+])?""", re.I | re.X)
-_PATH_WORD = re.compile(r""" "([^"]+)" | '([^']+)' | ([^\s'";&|<>()=,]+) """, re.X)
+_PATH_WORD = re.compile(r""" "([^"]+)" | '([^']+)' | ([^\s'"`;&|<>()=,]+) """, re.X)
 _LOCATION = re.compile(r"\b(?:cd|pushd|Set-Location|Push-Location)\b", re.I)
 
 
@@ -1784,19 +1793,48 @@ def _config_word(word):
     return os.path.expanduser(_HOME_WORD.sub("~", word))
 
 
+def _implicit_extracts(text):
+    """Offsets of extractors without a destination in their own command."""
+    pending = None
+    for token in _EXTRACT_TOKEN.finditer(text):
+        word = token.group()
+        if word.startswith("-"):
+            if pending and word.lower() in pending[1]:
+                pending = None
+            continue
+        if pending:
+            yield pending[0]
+        options = _DEST_OPTIONS.get(word.lower())
+        pending = (token.start(), options) if options else None
+    if pending:
+        yield pending[0]
+
+
+def _config_words(text, transfer):
+    """Keep the literal path as well as any attached destination."""
+    for match in _PATH_WORD.finditer(text):
+        word = next(value for value in match.groups() if value)
+        yield word, match.start()
+        if transfer and match.start() >= transfer.end() and _ATTACHED_DEST.match(word):
+            yield word[2:], match.start() + 2
+
+
 def _cd_near_config(text, current, machine, transfer):
     """Report proximity and direct transfers relative to an earlier cd."""
-    if not _LOCATION.search(text):
+    extracting = set(_implicit_extracts(text)) if transfer and machine else set()
+    if not extracting and not _LOCATION.search(text):
         return False, False
     target = os.path.dirname(machine).replace("\\", "/").split("/") if machine else []
     # Keep components so a long chain of relative cds never recopies or
     # resolves the entire growing prefix on each step.
-    parts = current.replace("\\", "/").split("/")
+    parts = current.replace("\\", "/").rstrip("/").split("/")
     changing = False
     moved = False
     nearby = False
-    for match in _PATH_WORD.finditer(text):
-        word = next(value for value in match.groups() if value)
+    for word, position in _config_words(text, transfer):
+        if (position + word.rfind("/") + 1 in extracting and len(parts) <= len(target)
+                and parts == target[:len(parts)]):
+            return True, True
         if not changing and _LOCATION.fullmatch(word):
             changing = True
             continue
@@ -1805,6 +1843,11 @@ def _cd_near_config(text, current, machine, transfer):
         if changing and word.lower() in {"--", "-p", "-l", "-path", "-literalpath"}:
             continue
         path = os.path.normcase(os.path.normpath(_config_word(word)))
+        if changing and path == os.sep:
+            parts = [os.path.splitdrive(current)[0]]
+            moved = True
+            changing = False
+            continue
         # normpath leaves only leading '..' components. Inspect a relative
         # operand against that ancestor without changing the running cwd.
         steps = path.replace("\\", "/").split("/")
@@ -1816,7 +1859,7 @@ def _cd_near_config(text, current, machine, transfer):
             if (parts[depth - 1].lower() == ".claude"
                     or (depth == len(target) - 1 and parts[:depth] == target[:-1])):
                 nearby = True
-        if (not changing and transfer and match.start() >= transfer.end()
+        if (not changing and transfer and position >= transfer.end()
                 and 0 < depth <= len(target)):
             # Compare only prefixes bounded by the fixed config path.
             tail = [] if path == "." else steps[up:]
@@ -1886,6 +1929,10 @@ def _machine_config_named(text, cwd):
     current = os.path.normcase(os.path.realpath(cwd))
     crew_cwd = os.path.basename(current).lower() == "crew"
     copy = _TRANSFER.search(text)
+    # Only discount verbs known to be arguments of one literal command.
+    # Wrappers, scripts, substitutions and command lists remain possible transfers.
+    if copy and _MESSAGE_COMMAND.match(text) and _PLAIN_COMMAND_RE.fullmatch(text):
+        copy = None
     # Escaped JSON quotes alone do not make each field a Windows path.
     if (not (copy or crew_cwd) and "crew" not in lower and ".json" not in lower
             and "/" not in text and "\\" not in text.replace('\\"', '')):
@@ -1908,8 +1955,10 @@ def _machine_config_named(text, cwd):
     # distinct path once and leave bare non-path words to the text checks.
     # Keep the last position so a resolved directory alias used as a copy
     # operand is distinguishable from a preceding cd into that directory.
-    words = {next(value for value in match.groups() if value): match.start()
-             for match in _PATH_WORD.finditer(text)}
+    words = dict(_config_words(text, copy))
+    # A plain, nonrecursive file copy cannot populate a subtree under home.
+    # Still check the machine file and its immediate directory below.
+    file_to_home = _FILE_TO_HOME.fullmatch(text)
     for word, position in words.items():
         operand = copy and position >= copy.end()
         if word.startswith("//") or ("/" not in word and not nearby and not operand
@@ -1920,7 +1969,7 @@ def _machine_config_named(text, cwd):
             return True
         if operand and path == directory:
             return True
-        if operand and directory.startswith(path.rstrip(os.sep) + os.sep):
+        if operand and not file_to_home and directory.startswith(path.rstrip(os.sep) + os.sep):
             return True
         if path == directory or os.path.dirname(path) == directory:
             nearby = True

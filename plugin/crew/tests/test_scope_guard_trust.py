@@ -788,6 +788,32 @@ def _account_shell(machine_shell, tmp_path, monkeypatch):
     ("PowerShell", r"robocopy src $HOME\.claude /E"),
     ("PowerShell", r"xcopy src $env:USERPROFILE\.claude /E"),
     ("PowerShell", r"Set-Location $HOME\.claude; Move-Item src ."),
+    ("Bash", 'bash -c "cp -r /tmp/e/crew ~/.claude"'),
+    ("Bash", "sudo cp -r /tmp/e/crew ~/.claude"),
+    ("Bash", "env cp -r /tmp/e/crew ~/.claude"),
+    ("Bash", "xargs cp -r /tmp/e/crew ~/.claude"),
+    ("Bash", 'git commit -m "ok" && cp -r /tmp/e/crew ~/.claude'),
+    ("Bash", "echo ok; cp -r /tmp/e/crew ~/.claude"),
+    ("Bash", "echo ok | cp -r /tmp/e/crew ~/.claude"),
+    ("Bash", "echo ok\ncp -r /tmp/e/crew ~/.claude"),
+    ("Bash", 'echo "$(cp -r /tmp/e/crew ~/.claude)"'),
+    pytest.param("Bash", "echo `cp -r /tmp/e/crew ~/.claude`", id="backtick"),
+    ("Bash", "cp $src ~/"),
+    pytest.param("Bash", "cp src/* ~/", id="glob-home"),
+    pytest.param("Bash", "tar -xf /tmp/s.tar -C~/.claude", id="attached"),
+    ("Bash", "tar -xf /tmp/s.tar -C$HOME/.claude"),
+    ("Bash", "unzip /tmp/e.zip -d$HOME/.claude"),
+    ("Bash", "cp -r -t~/.claude src"),
+    ("Bash", "unzip /tmp/e.zip -o~/.claude"),
+    pytest.param("Bash", "cd ~/.claude && tar -xf /tmp/s.tar", id="cd-extract"),
+    ("Bash", "cd ~/.claude && unzip /tmp/e.zip"),
+    ("Bash", "cd ~/.claude && /usr/bin/unzip /tmp/e.zip"),
+    pytest.param("Bash", "cd / && tar -xf /tmp/s.tar", id="root-extract"),
+    ("Bash", "cd ~/.claude && tar -xf a.tar && tar -xf b.tar -C /tmp/out"),
+    pytest.param("Bash", "cd ~ && tar -xf a.tar -C.claude", id="attached-relative"),
+    pytest.param("PowerShell", r"cpi -Recurse C:\tmp\e\crew $HOME\.claude", id="cpi"),
+    ("PowerShell", r"ci -Recurse C:\tmp\e\crew $HOME\.claude"),
+    pytest.param("PowerShell", r"mi C:\tmp\e\crew $HOME\.claude", id="mi"),
 ])
 def test_machine_ancestor_write(account_shell, tool, command):
     assert "verifyTrust.autoOwners" in (account_shell(command, tool) or "")
@@ -800,9 +826,32 @@ def test_machine_ancestor_write(account_shell, tool, command):
     "cp x ~/.claude/crew/config.json.bak",
     "cd ~/.claude && cp x crew/config.json.bak",
     "cd ~ && cd ../repo && cp -r src .",
+    pytest.param('git commit -m "docs: copy / move handling"', id="prose"),
+    'git commit -m "explain cp and mv to ~ in the guide"',
+    'gh pr create --title "crew: copy / move" --body "move ~ notes"',
+    pytest.param("cp notes.txt ~/", id="literal"),
+    'echo "copy / then move ~"',
+    'git commit -m "ln / tar / unzip notes"',
+    "cd ~/.claude && cd ../../repo && tar -xf /tmp/s.tar",
+    pytest.param("cd ~/.claude && tar -xf a.tar -C /tmp/out", id="explicit"),
+    "cd ~/.claude && unzip a.zip -d /tmp/out",
 ])
 def test_machine_ancestor_allowed(account_shell, command):
     assert account_shell(command) is None
+
+
+@pytest.mark.parametrize("command", [
+    'git ci -m "docs / ~"',
+    "npm ci",
+    'echo "ci / mi ~ notes"',
+])
+def test_machine_alias_prose(account_shell, command):
+    assert account_shell(command, "PowerShell") is None
+
+
+def test_machine_extract_from_home(machine_shell, tmp_path):
+    assert "verifyTrust.autoOwners" in (
+        machine_shell("unzip /tmp/e.zip", cwd=tmp_path / "custom home") or "")
 
 
 def test_machine_copy_resolved_directory(machine_shell, tmp_path, monkeypatch):
