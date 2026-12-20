@@ -252,6 +252,9 @@ not a bug to route around.
   `<memory.vaultPath>/crew/profile.json` when the vault path is set) now holds
   the values just written. A lost or corrupt config is rebuilt from it with
   `--rebuild --global` or `--rebuild --repo`, a dry run until `--apply`.
+  Global rebuilds ignore saved `verifyTrust` values and keep the current
+  block or default to an empty owner list. Global restores accept a backup
+  only if it omits `verifyTrust` or its block matches the current file.
 
 - The machine layer did not touch any `.crew/config.json`; a repo change is
   the menu's repo layer, through `--set --repo`. The repo layer still wins over

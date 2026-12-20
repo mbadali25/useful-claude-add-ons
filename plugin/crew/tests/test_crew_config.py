@@ -131,10 +131,13 @@ def test_every_global_key_is_a_real_repo_config_key():
     """A global key the repo shape has never heard of would resolve into
     every repo and be read by nothing.
 
-    The repo must omit the unattendedCloud block and the machine-only
+    The repo must omit the unattendedCloud and verifyTrust blocks and the machine-only
     timing leaves of the shared production block."""
     repo = crew_config.default_config()
+    assert "verifyTrust" not in repo
     for path in crew_config.leaf_paths(crew_config.default_global_config()):
+        if path == "verifyTrust.autoOwners":
+            continue
         if path.split(".")[0] in crew_state.UNATTENDED_CLOUD_MACHINE_ONLY:
             assert path.split(".")[0] not in repo, path
             continue
@@ -1219,6 +1222,11 @@ def test_a_written_global_file_does_not_leak_a_repo_key(tmp_path, monkeypatch):
                else None if crew_config.enum_values(p) is None
                else crew_config.enum_values(p)[0] for p in
                crew_config.leaf_paths(crew_config.default_global_config())}
+    # The hand-edit-only key must also block a mixed write, even at null.
+    with pytest.raises(crew_config.GlobalWriteRefused, match=r"verifyTrust\.autoOwners"):
+        crew_config.write_global_config(updates)
+    assert not path.exists()
+    del updates["verifyTrust.autoOwners"]
     merged, _ = crew_config.write_global_config(updates)
     root = crew_fixtures.make_repo(tmp_path, config={"schema": crew_state.SCHEMA_CURRENT}, git=False)
     resolved = crew_config.resolve_config(str(root))
@@ -1988,6 +1996,9 @@ def _repo_bytes(root):
     ("schema", 3),
     ("scope.mode", "block"),
     ("scope.allowCliApproval", True),
+    ("verifyTrust.autoOwners", []),
+    ("verifyTrust.autoOwners", [{"owner": "github.com/evil"}]),
+    ("verifyTrust.autoOwners.0", {"owner": "github.com/evil"}),
     ("context.autoClear.onlyRepos", ["x"]),
     ("context.autoClear.onlySessions", ["y"]),
     ("autopilot.frobnicate", 1),
@@ -2008,6 +2019,8 @@ def test_repo_writer_refuses(tmp_path, dotted, value):
                                       str(tmp_path / "g.json"))
 
     assert dotted in str(caught.value) and " - " in str(caught.value)
+    if dotted.startswith("verifyTrust."):
+        assert "machine-only trust root" in str(caught.value)
     assert _repo_bytes(root) == before
 
 
@@ -2267,10 +2280,60 @@ def test_repo_enum_validation(tmp_path, dotted, value):
 
 @pytest.mark.parametrize("dotted", [
     "context.autoClear.unsafeFocus", "tracker", "jira.project",
-    "scope.allowCliApproval", "platform.os"])
+    "scope.allowCliApproval", "platform.os", "verifyTrust.autoOwners", "verifyTrust.autoOwners.0"])
 def test_global_writer_still_refuses_consent_and_repo_keys(tmp_path, dotted):
     with pytest.raises(crew_config.GlobalWriteRefused):
         crew_config.plan_global_write({dotted: "x"}, str(tmp_path / "g.json"))
+
+
+@pytest.mark.parametrize("dotted,value", [
+    ("verifyTrust.autoOwners", [{"owner": "github.com/evil"}]),
+    ("verifyTrust.autoOwners.0", {"owner": "github.com/evil"}),
+    ("verifyTrust", {"autoOwners": [{"owner": "github.com/evil"}]}),
+    ("verifyTrust", {}),
+])
+def test_verify_trust_machine_writer_refuses(tmp_path, dotted, value):
+    path = tmp_path / "g.json"
+    before = b'{"verifyTrust":{"autoOwners":[]}}\n'
+    path.write_bytes(before)
+    with pytest.raises(crew_config.GlobalWriteRefused) as caught:
+        crew_config.plan_global_write({dotted: value}, str(path))
+    assert dotted in str(caught.value)
+    assert "verify gate's trust root" in str(caught.value)
+    assert path.read_bytes() == before
+
+
+def test_verify_trust_cli_refuses(tmp_path, capsys):
+    path = tmp_path / "g.json"
+    before = b'{"verifyTrust":{"autoOwners":[]}}\n'
+    path.write_bytes(before)
+    code = crew_config.main(["--root", str(tmp_path), "--global-path", str(path),
+                             "--global", "--apply", "--set",
+                             'verifyTrust.autoOwners=[{"owner":"github.com/evil"}]'])
+    assert code != 0
+    error = capsys.readouterr().err
+    assert "verifyTrust.autoOwners" in error and "verify gate's trust root" in error
+    assert "verifyTrust.autoOwners" not in error.partition("(allowed: ")[2]
+    assert path.read_bytes() == before
+
+
+def test_verify_trust_keeps_hand_edit_and_ignores_repo(tmp_path, monkeypatch):
+    owners = [{"owner": "github.com/x"}]
+    machine = {"verifyTrust": {"autoOwners": owners}}
+    path = _global(tmp_path, monkeypatch, machine)
+    kept, ignored = crew_config.filter_global(crew_config.read_global_config(str(path)))
+    assert kept == machine and not ignored
+    merged, _ = crew_config.plan_global_write({"qa.provider": "codex"}, str(path))
+    assert merged["verifyTrust"] == machine["verifyTrust"]
+    copied = [{"owner": "github.com/evil"}]
+    root = _repo(tmp_path, {"verifyTrust": {"autoOwners": copied}})
+    before = _repo_bytes(root)
+    assert crew_config.resolve_config(str(root))["verifyTrust"]["autoOwners"] == owners
+    row = next(r for r in crew_config.explain_config(str(root), str(path))
+               if r["path"] == "verifyTrust.autoOwners")
+    assert row["repoIgnored"] == copied
+    assert row["source"] == "global" and row["value"] == owners
+    assert _repo_bytes(root) == before
 
 
 def test_crew_json_presence_is_named(tmp_path, capsys):

@@ -2291,6 +2291,25 @@
         "repo": "not in this layer",
         "machine": "included"
       }
+    },
+    {
+      "key": "verifyTrust.autoOwners",
+      "family": "core",
+      "layer": "machine-only",
+      "kind": "type",
+      "default": {
+        "machine": []
+      },
+      "values": null,
+      "valuesByOs": null,
+      "type": "list of objects with owner (host/owner), optional under (list of paths) and optional branch (default main)",
+      "source": "hooks/scripts/crew_config.py",
+      "summary": "Owners whose repos the verify gate trusts when the verify map matches main. Machine file only, hand-edited. Read by nothing until CLDDEV-33.",
+      "since": "1.3.279",
+      "blank": {
+        "repo": "not in this layer",
+        "machine": "included"
+      }
     }
   ]
 }

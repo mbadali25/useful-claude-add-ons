@@ -190,6 +190,11 @@ read entries under any `## [` heading.
 - crew 1.3.276: re-bump only - number on the CLDDEV-39 branch (PR #876, commit c1e9bd499, pushed, never on main) whose required Pylint job failed: `test_crew_mode.py` unpacked `item, = result["ignored"]` (W0632 unbalanced-tuple-unpacking); the test now asserts the length and indexes, and the change is recorded under crew 1.3.277
 - crew 1.3.278: re-bump only - number on the CLDDEV-218/223/221 branch (PR #878, commit cd2a6aef1, pushed, never on main) whose review found the ratio-only R13 self-check let the quadratic mutant pass under bursty load; the fix moved it to crew 1.3.279
 
+### Added — crew 1.3.280: `verifyTrust.autoOwners` is declared as a machine-only key that crew's writers refuse (CLDDEV-226)
+
+- **Summary.** `crew` 1.3.280 declares `verifyTrust.autoOwners` (default `[]`, off) as a key only the machine owner can set by hand: `--set`, `/crew:config`, the menu, `--rebuild` and `--restore` all refuse to write it, and a repo file can never supply it; nothing reads it yet.
+- **CLDDEV-226 (epic CLDDEV-3).** The key lives in `default_global_config()` only and is refused by the machine writer and the repo writer with stated reasons; `crew_keys.layer_of` reports `machine-only`. A hand-edited value survives `filter_global`, a malformed `verifyTrust` value does not block unrelated machine writes, and a rebuild from the home or vault profile never changes it. A machine restore from a backup with no `verifyTrust` block drops the owners (this narrows trust and fails safe). The reader and the scope-guard refusal land with CLDDEV-33 (#879). The configuration reference, the blanks and `keys.json` are regenerated; the key's `since` still reads 1.3.279 (a follow-up corrects it).
+
 ### Fixed — crew 1.3.279: wall-clock tests no longer flake on a busy runner, the relay's AI-Connect-first order is tested, and `production.*` keys name the version they shipped in (CLDDEV-218, CLDDEV-223, CLDDEV-221)
 
 - **Summary.** `crew` 1.3.279 is test and metadata only: five process-timeout and linear-time tests assert their behaviour instead of a tight wall-clock number, a new test pins that the session relay tries AI Connect first, and `production.hours` / `production.windows` record `since` 1.3.271.
