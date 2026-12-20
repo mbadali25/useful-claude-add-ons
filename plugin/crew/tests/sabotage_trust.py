@@ -1174,4 +1174,7 @@ TRUST_MUTATIONS = (
     ("trust guard: any push arguments leave messages blank", GUARD,
      'if not match or not match["push"]:', 'if True:',
      _MENTIONS + "test_push_message_blocked[receive-write]"),
+    ("trust guard: redirects after a probe leave it inert", GUARD,
+     'if re.search(r"[<>|]", rest):', 'if False:',
+     _MENTIONS + "test_probe_redirect_blocked[fsmonitor-status]"),
 )

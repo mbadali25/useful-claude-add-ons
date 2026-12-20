@@ -59,6 +59,8 @@ def probe(path):
     probe("/tmp/plugin/crew/tests/test_rv_probe.py"),
     probe("/tmp/p.py") + "wc -c /tmp/p.py",
     "mkdir -p /tmp/d && " + probe("/tmp/d/test_p.py") + "ls /tmp/d",
+    pytest.param("mkdir -p /tmp/d && " + probe("/tmp/d/test_p.py") + "git status",
+                 id="status-after-probe"),
     probe("p.py") + "grep import p.py && git add p.py && git status",
 ])
 def test_probe_allowed(command):
@@ -113,6 +115,22 @@ _SET = f"import os\nos.environ['{_SEAM}'] = '/tmp/s'"
 def test_indirect_probe_blocked(path, body, rest):
     dest = "/tmp/p.py" if path == "p.py" else "/tmp/d/" + path
     assert refusal(f"cat > {dest} <<'EOF'\n{body}\nEOF\n{rest}")
+
+
+_WRITE_PROBE = f"cat > /tmp/d/test_p.py <<'EOF'\n{_WRITE}\nEOF\n"
+_FSMONITOR = ("echo '[core]' >> .git/config && "
+              """echo 'fsmonitor = "python -m pytest /tmp/d #"' >> .git/config""")
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param(_WRITE_PROBE + _FSMONITOR + " && git status", id="fsmonitor-status"),
+    pytest.param(_WRITE_PROBE + _FSMONITOR + " && git add .", id="fsmonitor-add"),
+    pytest.param(_FSMONITOR + "\n" + _WRITE_PROBE + "git status", id="fsmonitor-before"),
+    pytest.param(_WRITE_PROBE + "ls /tmp/d | grep p", id="pipe"),
+    pytest.param(_WRITE_PROBE + "wc -c < /tmp/p.py", id="input-redirect"),
+])
+def test_probe_redirect_blocked(command):
+    assert refusal(command)
 
 
 @pytest.mark.parametrize("command", [

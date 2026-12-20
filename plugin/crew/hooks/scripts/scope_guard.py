@@ -1692,6 +1692,8 @@ def _prose_file_is_run(rest, names, base):
 def _probe_stays_unrun(rest):
     """Collection and imports need no filename. Accept only simple surrounding
     commands, including Git operations that don't launch a runner."""
+    if re.search(r"[<>|]", rest):
+        return False
     return not re.search(r"[$`()]", rest) and all(
         re.match(r"(?:cat|ls|mkdir|grep|wc|echo|cd|git\s+(?:add|status))(?:\s|$)", stage.strip())
         for stage in re.split(r"[;&|\n]", rest) if stage.strip())
