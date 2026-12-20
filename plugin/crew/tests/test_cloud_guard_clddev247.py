@@ -21,6 +21,22 @@ def _rules(line):
     return [f.rule for f in cloud_guard.scan("bash", line)]
 
 
+# Round 6 (Codex r5 on #888) empties `crew_pyinert._GIT_READS`: each of the
+# round 5 subcommands can start a lazy fetch in a partial clone. The rest of
+# the git proof (argv, environment, prefix, options, runners, writes) is still
+# what a subcommand put back on the list would pass through, so the rounds 1
+# to 5 tests below run it against the five non-`cat-file` subcommands patched
+# in. The round 6 tests (named `test_round6_*`) see the real, empty list.
+_TEST_READS = frozenset((
+    "for-each-ref", "ls-tree", "merge-base", "rev-list", "rev-parse"))
+
+
+@pytest.fixture(autouse=True)
+def _vouched_for_the_proof_tests(request, monkeypatch):
+    if not request.node.name.startswith("test_round6_"):
+        monkeypatch.setattr(crew_pyinert, "_GIT_READS", _TEST_READS)
+
+
 def _py(*lines, head="python3 -I - <<'EOF'"):
     return "\n".join((head,) + lines + ("EOF",))
 
@@ -101,10 +117,6 @@ _LOG = ("import subprocess",
 
 GIT_ALLOWED = {
     "rev-list": _py(*_LOG),
-    "cat-file-path": _py(
-        "import subprocess",
-        "print(subprocess.check_output(['/usr/bin/git', " + _PFX + "'cat-file', '-p',"
-        " '" + _SHA + ":terraform-apply.md'], " + _ENV + ", text=True))"),
     "ls-tree": _py(
         "import subprocess",
         "print(subprocess.run(['/usr/bin/git', " + _PFX + "'ls-tree', '--name-only',"
@@ -465,8 +477,6 @@ def _git_note(*argv):
 
 _CAT = ("cat-file", "-p", _SHA + ":terraform-apply.md")
 ROUND4_ACCEPTED = {
-    "cat-file-full-id-path": _git(*_CAT),
-    "cat-file-full-id": _git_note("cat-file", "-t", _SHA),
     "rev-list-pipe": _git("rev-list", "HEAD", "--", "terraform"),
     "stdout-pipe": _py("import subprocess", _call(
         "rev-list", "HEAD", extra="stdout=subprocess.PIPE")),
@@ -584,11 +594,14 @@ ROUND5_REFUSED = {
     "replace-refs-on": _swap("core.useReplaceRefs=false",
                              "core.useReplaceRefs=true"),
     # cheap: call and check_call never read the pipe
-    "call-with-a-pipe": _git("rev-list", "HEAD", "--", "terraform").replace(
-        "subprocess.run(", "subprocess.call("),
-    "check-call-with-a-pipe": _git("rev-list", "HEAD", "--", "terraform"
-                                   ).replace("subprocess.run(",
-                                             "subprocess.check_call("),
+    # (round 6: `stdout=subprocess.PIPE`, the shape round 4 accepted for
+    # these runners; `capture_output=True` makes `call` raise before git runs)
+    "call-with-a-pipe": _py("import subprocess", _call(
+        "rev-list", "HEAD", fn="subprocess.call",
+        extra="stdout=subprocess.PIPE")),
+    "check-call-with-a-pipe": _py("import subprocess", _call(
+        "rev-list", "HEAD", fn="subprocess.check_call",
+        extra="stdout=subprocess.PIPE")),
     # cheap: exactly one cat-file operand
     "cat-file-no-operand": _git_note("cat-file", "-p"),
     "cat-file-two-bare-ids": _git_note("cat-file", "-p", _SHA, _SHA),
@@ -597,8 +610,7 @@ ROUND5_REFUSED = {
 
 def test_round5_the_baselines_stay_allowed():
     assert _rules(ROUND3_BASELINE) == []
-    assert _rules(ROUND4_ACCEPTED["cat-file-full-id"]) == []
-    assert _rules(ROUND4_ACCEPTED["cat-file-full-id-path"]) == []
+    assert _rules(ROUND4_ACCEPTED["stdout-pipe"]) == []
 
 
 @pytest.mark.parametrize("name", sorted(ROUND5_REFUSED))
@@ -652,3 +664,128 @@ def test_round5_the_range_runs_the_normal_sed_script_check(monkeypatch):
     monkeypatch.setattr(crew_guards, "_sed_runs", lambda _script: True)
     assert not crew_guards._numbered_range(
         raw, crew_guards._Line(line, line), {})
+
+
+# --- round 6 (Codex r5 on #888): the duplicate environment key, lazy fetch on
+# every subcommand, an expanded `printf` option, the redirection-only command
+# and the call/check_call fixtures. Each control is red on a9a35cf6. ---
+
+# The shapes round 5 accepted, one per subcommand it vouched for; each can
+# start a lazy fetch in a partial clone (see `crew_pyinert._GIT_READS`).
+ROUND6_FORMER_READS = {
+    "cat-file": _git_note("cat-file", "-t", _SHA),
+    "cat-file-path": _git("cat-file", "-p", _SHA + ":terraform-apply.md"),
+    "for-each-ref": _git("for-each-ref", "refs/heads/terraform"),
+    "ls-tree": _git("ls-tree", "--name-only", "HEAD", "--", "terraform"),
+    "merge-base": _git("merge-base", "HEAD", "origin/main", "--",
+                       "terraform"),
+    "rev-list": ROUND3_BASELINE,
+    "rev-parse": _git("rev-parse", "HEAD~1", "--", "terraform"),
+}
+
+
+def test_round6_no_git_subcommand_is_vouched_for():
+    assert crew_pyinert._GIT_READS == frozenset()
+
+
+@pytest.mark.parametrize("name", sorted(ROUND6_FORMER_READS))
+def test_round6_a_former_read_is_refused(name):
+    line = ROUND6_FORMER_READS[name]
+    body = "\n".join(line.split("\n")[1:-1])
+    assert not crew_pyinert.provably_git_reads(body), name
+    assert "terraformApply" in _rules(line), (name, _rules(line))
+
+
+@pytest.mark.parametrize("name", sorted(ROUND6_FORMER_READS))
+def test_round6_only_the_empty_list_refuses_a_former_read(name, monkeypatch):
+    # the paired baseline: the same call passes once its subcommand is back on
+    # the list, so the refusal above is the allowlist and nothing else
+    line = ROUND6_FORMER_READS[name]
+    sub = name.split("-path")[0]
+    body = "\n".join(line.split("\n")[1:-1])
+    monkeypatch.setattr(crew_pyinert, "_GIT_READS", frozenset((sub,)))
+    if sub != "cat-file":   # round 6 also drops the cat-file operand rules
+        assert crew_pyinert.provably_git_reads(body), name
+
+
+_KEYS = ("GIT_CONFIG_NOSYSTEM", "GIT_NO_LAZY_FETCH")
+ROUND6_ENV_REFUSED = {
+    "duplicate-first-key": "{'GIT_CONFIG_NOSYSTEM': '1', "
+                           "'GIT_CONFIG_NOSYSTEM': '1'}",
+    "duplicate-second-key": "{'GIT_NO_LAZY_FETCH': '1', "
+                            "'GIT_NO_LAZY_FETCH': '1'}",
+    "duplicate-and-both": "{'GIT_CONFIG_NOSYSTEM': '1', "
+                          "'GIT_NO_LAZY_FETCH': '1', 'GIT_NO_LAZY_FETCH': '1'}",
+    "key-is-a-number": "{1: '1', 'GIT_NO_LAZY_FETCH': '1'}",
+}
+
+
+@pytest.mark.parametrize("name", sorted(ROUND6_ENV_REFUSED))
+def test_round6_the_environment_must_name_each_key_once(name, monkeypatch):
+    import ast   # pylint: disable=import-outside-toplevel
+    literal = ROUND6_ENV_REFUSED[name]
+    assert not crew_pyinert._env_is_clean(ast.parse(literal, mode="eval").body)
+    good = "{'GIT_CONFIG_NOSYSTEM': '1', 'GIT_NO_LAZY_FETCH': '1'}"
+    assert crew_pyinert._env_is_clean(ast.parse(good, mode="eval").body)
+    # and through the whole proof, with a subcommand on the list
+    monkeypatch.setattr(crew_pyinert, "_GIT_READS", _TEST_READS)
+    body = "\n".join(ROUND3_BASELINE.split("\n")[1:-1])
+    assert crew_pyinert.provably_git_reads(body)
+    assert not crew_pyinert.provably_git_reads(
+        body.replace(_ENV, "env=" + literal)), name
+
+
+ROUND6_SED_REFUSED = {
+    # high 3: the option reaches printf through an expansion or quotes
+    "expanded-option-wrapped":
+        "n=12; opt=-vn; command printf \"$opt\" abc; " + _N45,
+    "expanded-option": "n=12; opt=-vn; printf \"$opt\" abc; " + _N45,
+    "expanded-option-unquoted": "n=12; opt=-vn; printf $opt abc; " + _N45,
+    "substituted-option": "n=12; printf $(echo -vn) abc; " + _N45,
+    "quote-built-option": "n=12; printf -\"\"vn abc; " + _N45,
+    "quote-built-name": "n=12; printf -v \"n\" abc; " + _N45,
+    # a command word made at run time may be printf
+    "command-word-from-variable": "n=12; p=printf; $p -vn abc; " + _N45,
+    "wrapped-command-word": "n=12; p=printf; command \"$p\" -vn abc; " + _N45,
+}
+
+
+@pytest.mark.parametrize("name", sorted(ROUND6_SED_REFUSED))
+def test_round6_the_sed_proof_refuses_a_printf_it_cannot_read(name):
+    line = ROUND6_SED_REFUSED[name]
+    assert not crew_guards._numbered_range(
+        '"${n},$((n+45))p"', crew_guards._Line(line, line), {}), name
+    assert crew_guards.command_word_names_tool(line) is not None, name
+
+
+def test_round6_the_sed_proof_still_accepts_a_plain_printf():
+    for line in ("n=12; printf abc; " + _N45, "n=12; " + _N45):
+        assert crew_guards._numbered_range(
+            '"${n},$((n+45))p"', crew_guards._Line(line, line), {}), line
+        assert crew_guards.command_word_names_tool(line) is None, line
+
+
+def test_round6_a_redirection_only_command_ends_at_the_newline():
+    line = "true && </dev/null\nn=12\n" + _N45
+    assert crew_guards._numbered_range(
+        '"${n},$((n+45))p"', crew_guards._Line(line, line), {})
+    assert crew_guards.command_word_names_tool(line) is None
+    splitter = crew_guards._CommandSplitter("true && </dev/null\nn=12")
+    splitter.split()
+    assert [m["before"] for m in splitter.metas] == [None, "\n"]
+    # the operator over a newline with no command between is still carried
+    assert crew_guards.command_word_names_tool(
+        "false &&\n\nn=12\n" + _N45) is not None
+
+
+@pytest.mark.parametrize("fn", ["call", "check_call"])
+def test_round6_the_runner_fixtures_use_the_pipe_shape(fn, monkeypatch):
+    line = ROUND5_REFUSED[fn.replace("_", "-") + "-with-a-pipe"]
+    assert "stdout=subprocess.PIPE" in line and "capture_output" not in line
+    body = "\n".join(line.split("\n")[1:-1])
+    monkeypatch.setattr(crew_pyinert, "_GIT_READS", _TEST_READS)
+    assert not crew_pyinert.provably_git_reads(body)
+    # only the runner refuses it: with the runner back on the list it passes
+    monkeypatch.setattr(crew_pyinert, "_RUNNERS",
+                        crew_pyinert._RUNNERS | {fn})
+    assert crew_pyinert.provably_git_reads(body), fn

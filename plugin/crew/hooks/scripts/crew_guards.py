@@ -2011,7 +2011,11 @@ class _CommandSplitter:
             # only continues that operator; it must not become the "before"
             # of the next command (a conditional assignment is not
             # unconditional because a newline follows the operator).
-            carry = op == "\n" and not cmd and state["before"] in _CONTINUING
+            # CLDDEV-247 round 6 (Codex r5 on #888): a redirection-only
+            # command (`true && </dev/null`) is a command; the newline after
+            # it ends the list, so the operator is not carried.
+            carry = op == "\n" and not cmd and not state["meta"]["redirs"] \
+                and state["before"] in _CONTINUING
             # A redirection with no target is a syntax error in bash; its
             # target is never the next command's first word.
             state["target"] = None
@@ -2365,6 +2369,14 @@ def _sets_unseen(words, rest):
     # reading every word can only refuse more).
     setters = set(heads) & _FALLBACK_SETTERS if wrapped else \
         {heads[0]} & _FALLBACK_SETTERS
+    # CLDDEV-247 round 6 (Codex r5 on #888): `printf "$opt" x` with
+    # `opt=-vn` sets `n`, and `printf -""v n x` is `-v` once the quotes go;
+    # a printf with any expansion, substitution, quote or backslash in a
+    # later word may set a variable this scan cannot name, so nothing on the
+    # line is resolved (refusing more, never less).
+    if "printf" in setters and any(
+            c in w for w in rest[1:] for c in "$`'\"\\"):
+        return True
     if not setters or setters == {"printf"} and \
             not any(_dequote(w).startswith("-v") for w in rest[1:]):
         return False
@@ -4010,6 +4022,14 @@ def _numeric_name(name, line, resolved, limit=None, seen=()):  # pylint: disable
             rest = rest[1:]
         if depth < 0:
             return False
+        # CLDDEV-247 round 6 (Codex r5 on #888): a command word made at run
+        # time (`p=printf; $p -vn x`, `command "$p" -vn x`) may be any
+        # builtin that sets the name, so nothing is proved.
+        named = [w for w in rest if not _FALLBACK_ASSIGN_RE.match(w)]
+        if named and (_has_expansion(named[0]) or _head_name(
+                _dequote(named[0])) in _FALLBACK_WRAPPERS and any(
+                    _has_expansion(w) for w in named[1:])):
+            return False
         # CLDDEV-247 round 5: a `printf -v` setter anywhere on the command
         # (`command printf -vn x`, `builtin printf -v n x`) sets the name.
         if rest and (_dequote(rest[0]) in _NUM_SPOILERS
@@ -4040,6 +4060,12 @@ def _numeric_name(name, line, resolved, limit=None, seen=()):  # pylint: disable
                     or _dequote(word).startswith(name + "["):
                 return False  # `for n in`, `read n`, `n[0]=x`
     return found
+
+
+def _has_expansion(word):
+    """True when raw shell `word` holds a parameter expansion or a command
+    substitution (`$`, a backquote), so its value is made at run time."""
+    return "$" in word or "`" in word
 
 
 def _numbered_range(raw, line, resolved):

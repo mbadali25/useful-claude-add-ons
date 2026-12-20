@@ -1177,12 +1177,12 @@ it <em>would</em> refuse before enforcing with <code>"block"</code>.</p>
   write. A <code>pathlib</code> move or write counts as one under any name (<code>from pathlib import Path as P</code>,
   <code>import pathlib as pl</code>, <code>type(p)</code>), called off the class or an instance, with the destination
   given by position or as <code>target=</code>; a <code>pathlib</code> class or <code>type</code> that is passed on or rebound
-  is not vouched for. <code>subprocess</code>, <code>importlib</code> and a module from the repo are judged as before, with one
-  exception (CLDDEV-247): under <code>python -I</code>, <code>subprocess.run</code> or <code>check_output</code> (stdout captured) of a written-out
-  <code>/usr/bin/git</code> argument list with an object or ref read (<code>cat-file</code> with exactly one full object id operand, <code>for-each-ref</code>,
-  <code>ls-tree</code>, <code>merge-base</code>, <code>rev-list</code>, <code>rev-parse</code>) and only listed options, behind the fixed global options and the one fixed
-  environment (no pager, no file-system monitor, no replacement refs, no lazy fetch), with no other environment access and no file write. A <code>sed -n "${n},$((n+45))p"</code> line range is allowed when <code>n</code> is set
-  only to digits, arithmetic or the line numbers of one <code>grep -n ... | cut -d: -f1</code> on the same line. Code under a
+  is not vouched for. <code>subprocess</code>, <code>importlib</code> and a module from the repo are judged as before. Python that
+  only runs <code>git</code> (CLDDEV-247) is judged as before too: no git subcommand is vouched for, because every object or ref read
+  can start a lazy <code>git fetch</code> in a partial clone, and <code>GIT_NO_LAZY_FETCH</code> stops that only on git 2.44.1 and later (and
+  the 2.39.4 backport), which crew cannot see from the code. A <code>sed -n "${n},$((n+45))p"</code> line range is allowed when <code>n</code> is set
+  only to digits, arithmetic or the line numbers of one <code>grep -n ... | cut -d: -f1</code> on the same line, and no <code>printf</code> with
+  an expansion, quote or backslash and no command word made at run time (<code>$p -vn x</code>) is on it. Code under a
   source codec comment other than UTF-8, ASCII, Latin-1 or cp1252, or with a name crew cannot
   resolve, is refused; under ASCII, Latin-1 or cp1252 the code must also be all ASCII. <strong>Fix:</strong> write the command plainly
   (<code>terraform apply</code> as its own command, where it is judged), or keep the name out of code that

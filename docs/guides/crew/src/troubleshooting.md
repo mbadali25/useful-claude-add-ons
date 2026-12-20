@@ -959,12 +959,12 @@ it *would* refuse before enforcing with `"block"`.
   write. A `pathlib` move or write counts as one under any name (`from pathlib import Path as P`,
   `import pathlib as pl`, `type(p)`), called off the class or an instance, with the destination
   given by position or as `target=`; a `pathlib` class or `type` that is passed on or rebound
-  is not vouched for. `subprocess`, `importlib` and a module from the repo are judged as before, with one
-  exception (CLDDEV-247): under `python -I`, `subprocess.run` or `check_output` (stdout captured) of a written-out
-  `/usr/bin/git` argument list with an object or ref read (`cat-file` with exactly one full object id operand, `for-each-ref`,
-  `ls-tree`, `merge-base`, `rev-list`, `rev-parse`) and only listed options, behind the fixed global options and the one fixed
-  environment (no pager, no file-system monitor, no replacement refs, no lazy fetch), with no other environment access and no file write. A `sed -n "${n},$((n+45))p"` line range is allowed when `n` is set
-  only to digits, arithmetic or the line numbers of one `grep -n ... | cut -d: -f1` on the same line. Code under a
+  is not vouched for. `subprocess`, `importlib` and a module from the repo are judged as before. Python that
+  only runs `git` (CLDDEV-247) is judged as before too: no git subcommand is vouched for, because every object or ref read
+  can start a lazy `git fetch` in a partial clone, and `GIT_NO_LAZY_FETCH` stops that only on git 2.44.1 and later (and
+  the 2.39.4 backport), which crew cannot see from the code. A `sed -n "${n},$((n+45))p"` line range is allowed when `n` is set
+  only to digits, arithmetic or the line numbers of one `grep -n ... | cut -d: -f1` on the same line, and no `printf` with
+  an expansion, quote or backslash and no command word made at run time (`$p -vn x`) is on it. Code under a
   source codec comment other than UTF-8, ASCII, Latin-1 or cp1252, or with a name crew cannot
   resolve, is refused; under ASCII, Latin-1 or cp1252 the code must also be all ASCII. **Fix:** write the command plainly
   (`terraform apply` as its own command, where it is judged), or keep the name out of code that

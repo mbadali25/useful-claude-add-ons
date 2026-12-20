@@ -456,17 +456,26 @@ def provably_inert(code, isolated=False):
 # `log`, `show`, `status` and `ls-files` can start clean/smudge filters, text
 # conversion, a diff helper, the file-system monitor or signature checking
 # (gpg) from configuration the code cannot see, so they are not on the list.
-_GIT_READS = frozenset((
-    "cat-file", "for-each-ref", "ls-tree", "merge-base", "rev-list",
-    "rev-parse"))
+# CLDDEV-247 round 6 (Codex r5 on #888): none is left. In a partial clone a
+# missing object starts a lazy `git fetch` (a process, the network, a packfile
+# written), and each of the six round 5 subcommands reaches one, measured with
+# git 2.53.0 and GIT_TRACE against a local promisor remote: `cat-file` and
+# `for-each-ref` on a missing ref target, `ls-tree` and `rev-parse REV:path`
+# under `--filter=tree:0`, `merge-base` under `--filter=object:type=blob` and
+# `rev-list --objects` under `--filter=blob:none`. `GIT_NO_LAZY_FETCH` (kept in
+# the environment below) stops that only on a git that checks it (2.44.1 and
+# later, and the 2.39.4 backport; 2.44.0 does not), which the code cannot
+# show. The proof below stays, so a subcommand that cannot reach an object
+# read can be added back with its own evidence.
+_GIT_READS = frozenset()
 # The one git that is run (no PATH lookup) and the one environment it gets
 # (nothing inherited: no GIT_* variables, no HOME config, no system config).
 _GIT_PROGRAM = "/usr/bin/git"
-# CLDDEV-247 round 5 (Codex r4 on #888): in a partial clone a missing object
-# starts a lazy `git fetch` (a process, the network, a packfile written), so
-# `GIT_NO_LAZY_FETCH=1` (git 2.44 and later; an older git ignores it, see the
-# CHANGELOG) and `core.useReplaceRefs=false` (no replacement object swapped in)
-# are part of the one environment and prefix.
+# CLDDEV-247 round 5 (Codex r4 on #888): `GIT_NO_LAZY_FETCH=1` and
+# `core.useReplaceRefs=false` (no replacement object swapped in) are part of
+# the one environment and prefix. The variable is honoured only by git 2.44.1
+# and later and the 2.39.4 backport (2.44.0 ignores it), so it is not what
+# keeps a lazy fetch out: see `_GIT_READS`.
 _GIT_ENV = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_NO_LAZY_FETCH": "1"}
 # CLDDEV-247 round 4 (Codex r3 on #888): every call starts with exactly these
 # global options, so a configured pager (stdout is not a terminal either: it
@@ -474,11 +483,6 @@ _GIT_ENV = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_NO_LAZY_FETCH": "1"}
 # index refreshes are off before the subcommand is read.
 _GIT_PREFIX = ("--no-pager", "--no-optional-locks", "-c",
                "core.fsmonitor=false", "-c", "core.useReplaceRefs=false")
-# `cat-file` operands are a full object id or `<object id>:<path>`: a ref,
-# a revision or `:path` resolves through the index, which loads it (and can
-# run the file-system monitor hook).
-_CAT_OPERANDS = 1
-_CAT_OPERAND_RE = re.compile(r"[0-9a-f]{40}(?::(?!\.{1,2}/)[^\0]*)?")
 _GIT_FLAG_RE = re.compile(
     r"--|-[rzpqste]|-[Un]\d+|-\d+|--(?:abbrev-ref|cached|count|is-ancestor"
     r"|name-only|name-status|no-color|no-ext-diff|no-renames|no-textconv"
@@ -541,11 +545,16 @@ def _not_an_option(node, loops):
 
 
 def _env_is_clean(node):
-    """True when `node` is the written-out dict `_GIT_ENV`, exactly."""
-    return isinstance(node, ast.Dict) and len(node.keys) == len(_GIT_ENV) \
-        and all(_text(k) in _GIT_ENV and _text(v) == _GIT_ENV[_text(k)]
-                for k, v in zip(node.keys, node.values) if k is not None) \
-        and None not in node.keys
+    """True when `node` is the written-out dict `_GIT_ENV`, exactly: every
+    key written once. CLDDEV-247 round 6 (Codex r5 on #888): a key written
+    twice collapses to one entry, so a duplicate could stand in for a missing
+    key and the child would run without it."""
+    if not isinstance(node, ast.Dict) or None in node.keys:
+        return False
+    keys = [_text(k) for k in node.keys]
+    return len(keys) == len(set(keys)) == len(_GIT_ENV) \
+        and set(keys) == set(_GIT_ENV) \
+        and all(_text(v) == _GIT_ENV[k] for k, v in zip(keys, node.values))
 
 
 def _captures_stdout(call):
@@ -581,28 +590,18 @@ def _check_git_call(call, loops):
     rest = argv[1 + len(_GIT_PREFIX):]
     if not rest or _text(rest[0]) not in _GIT_READS:
         raise _No("subcommand")
-    objects = _text(rest[0]) == "cat-file"
-    paths, operands = False, 0
+    paths = False
     for arg in rest[1:]:
         value = _text(arg)
-        if objects and (value is None or not value.startswith("-")):
-            if value is None or not _CAT_OPERAND_RE.fullmatch(value):
-                raise _No("cat-file operand")
-            operands += 1
-            continue
         if paths:
             continue
         if value == "--":
-            if objects:
-                raise _No("cat-file path separator")
             paths = True
         elif value is not None and value.startswith("-"):
             if not _GIT_FLAG_RE.fullmatch(value):
                 raise _No("git option " + value)
         elif value is None and not _not_an_option(arg, loops):
             raise _No("word that may be an option")
-    if objects and operands != _CAT_OPERANDS:
-        raise _No("cat-file operand count")
 
 
 class _Blank(ast.NodeTransformer):
