@@ -1607,7 +1607,7 @@ def _wildcard_script_refusal(text, runs_by_segment, tool=None, loops_are_data=Fa
 # unquoted delimiter, `bash <<'EOF'`, a destination that may be code, a variable that
 # is not one literal assignment in the same command) keeps the body judged as commands.
 _HEREDOC_OPEN_RE = re.compile(r"<<(-?)[ \t]*(['\"])([A-Za-z_][A-Za-z0-9_]*)\2([^\n]*)\n")
-_AUTO_PYTHON = {"conftest.py", "sitecustomize.py", "usercustomize.py"}
+_AUTO_PYTHON = {"conftest.py", "sitecustomize.py", "usercustomize.py", "__init__.py", "__main__.py"}
 _PROSE_EXTENSIONS = frozenset({"md", "txt", "json", "yml", "yaml", "log", "csv", "html",
                                "diff", "patch"})
 _LITERAL_DEST_RE = re.compile(r"[^\s$`*?\[\]{}()<>|;&\\\"'~%!]+")
@@ -1689,6 +1689,14 @@ def _prose_file_is_run(rest, names, base):
     return False
 
 
+def _probe_stays_unrun(rest):
+    """Collection and imports need no filename. Accept only simple surrounding
+    commands, including Git operations that don't launch a runner."""
+    return not re.search(r"[$`()]", rest) and all(
+        re.match(r"(?:cat|ls|mkdir|grep|wc|echo|cd|git\s+(?:add|status))(?:\s|$)", stage.strip())
+        for stage in re.split(r"[;&|\n]", rest) if stage.strip())
+
+
 def _strip_heredocs(command, tool, consumer):
     """`command` with the body of each quoted here-document that `consumer`
     (`"prose"` or `"interpreter"`, above) makes inert removed; the command line
@@ -1743,7 +1751,8 @@ def _strip_heredocs(command, tool, consumer):
                     if probe:
                         # Python can also run the file by its module name.
                         names.add(base[:-3])
-                    inert = not _prose_file_is_run(rest, {n for n in names if n}, base)
+                    inert = not _prose_file_is_run(rest, {n for n in names if n}, base) \
+                        and (not probe or _probe_stays_unrun(rest))
         elif _PY_STDIN_RE.fullmatch(head + " ") and _STDIN_TAIL_RE.fullmatch(tail) \
                 and not _SCRIPT_REACH_RE.search(body):
             inert = True
@@ -2081,10 +2090,8 @@ _MESSAGE_WORD = re.compile(
     r"""[ \t]*(?:([;&|\n])|('[^']*'|"[^"$`\\]*"|[\w./:@=,+%-]+)(?=[ \t;&|\n]|$))""")
 
 
-def _without_message_arguments(command, tool):
+def _blank_message_literals(command):
     """Blank complete literal message values only. Stop at ambiguous shell syntax."""
-    if tool != "Bash" or "-" not in command:
-        return command
     out = []
     start = pos = 0
     while pos < len(command):
@@ -2117,6 +2124,22 @@ def _without_message_arguments(command, tool):
                 options = set()
             pending = word in options
     return "".join(out) + command[start:]
+
+
+_MESSAGE_CONSUMER = re.compile(
+    r"\||\$_|\$\{_\}|[<>]\(|(?:^|[\s;&(/])(?:\.|eval|source|exec|xargs|(?:ba|da|z|k)?sh|"
+    r"python[\d.]*|py|node|perl|ruby|git\s+(?:log|show|cat-file)|gh\s+(?:pr|issue)\s+view)"
+    r"(?:\.exe)?(?=$|[\s;&|<>()])", re.I)
+
+
+def _without_message_arguments(command, tool):
+    """Keep messages under review when another stage could execute their text."""
+    if tool != "Bash" or "-" not in command:
+        return command
+    stripped = _blank_message_literals(command)
+    if _MESSAGE_HEAD.search(command) and _MESSAGE_CONSUMER.search(_QUOTE_RE.sub("", stripped)):
+        return command
+    return stripped
 
 
 def _trust_reading_refusal(command, written=None, tool=None, cwd=None):

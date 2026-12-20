@@ -620,7 +620,7 @@ option and its value.
 - Use `-t` or `--title` and `-b` or `--body` with `gh pr create`, `gh pr edit` or
   `gh issue create`. For comments, use `-b` or `--body`.
 
-The guard still checks surrounding commands. Write probes with the Write tool, or use
+The guard checks messages when a pipeline or another command could execute them. Write probes with the Write tool, or use
 `cat` with a quoted here-document delimiter and a literal `.py` path. Run the probe in a
 separate command. The guard still checks bodies for startup files, `conftest.py`, paths
 under `.git` or `hooks`, and files run, imported, sourced or piped to an interpreter in the same command.

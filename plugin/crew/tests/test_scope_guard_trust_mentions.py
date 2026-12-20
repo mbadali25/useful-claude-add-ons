@@ -58,6 +58,8 @@ def probe(path):
     "mkdir -p /tmp/p && " + probe("/tmp/p/probe.py"),
     probe("/tmp/plugin/crew/tests/test_rv_probe.py"),
     probe("/tmp/p.py") + "wc -c /tmp/p.py",
+    "mkdir -p /tmp/d && " + probe("/tmp/d/test_p.py") + "ls /tmp/d",
+    probe("p.py") + "grep import p.py && git add p.py && git status",
 ])
 def test_probe_allowed(command):
     assert refusal(command) is None
@@ -86,8 +88,36 @@ def test_probe_blocked(command):
     assert refusal(command)
 
 
+_WRITE = f"open('{_STORE}', 'w').write('x')"
+_RUN = ("import os, subprocess\nos.environ.pop('CLAUDECODE', None)\n"
+        f"subprocess.run(['python', '{_NAME}.py', '{_GRANT}'])")
+_SET = f"import os\nos.environ['{_SEAM}'] = '/tmp/s'"
+
+
+@pytest.mark.parametrize("path,body,rest", [
+    pytest.param("test_p.py", _WRITE, "echo $(pytest /tmp/d)", id="nested"),
+    pytest.param("test_p.py", _RUN, "python -m pytest /tmp/d", id="grant"),
+    pytest.param("test_p.py", _WRITE, "python -m pytest /tmp/d", id="directory"),
+    ("test_p.py", _WRITE, "cd /tmp/d && python -m pytest -q"),
+    ("test_p.py", _WRITE, "cd /tmp/d && python -m unittest discover"),
+    ("test_p.py", _WRITE, "pytest /tmp/d"),
+    ("test_p.py", _WRITE, "py.test /tmp/d"),
+    ("__main__.py", _WRITE, "python /tmp/d"),
+    ("pkg/__init__.py", _WRITE, "cd /tmp/d && python -c 'import pkg'"),
+    ("pkg/__init__.py", _SET, "cd /tmp/d && python -c 'import pkg'"),
+    pytest.param("pkg/__init__.py", _SET, "", id="init"),
+    pytest.param("__main__.py", _WRITE, "", id="main"),
+    pytest.param("p.py", _WRITE, "git -c alias.z='!python /tmp/p.py' z", id="alias"),
+    ("p.py", _WRITE, "git bisect run python /tmp/p.py"),
+])
+def test_indirect_probe_blocked(path, body, rest):
+    dest = "/tmp/p.py" if path == "p.py" else "/tmp/d/" + path
+    assert refusal(f"cat > {dest} <<'EOF'\n{body}\nEOF\n{rest}")
+
+
 @pytest.mark.parametrize("command", [
     f'git commit -m "docs: the test seam {_SEAM} is unchanged"',
+    f"git commit -m 'docs: eval and bash | sh mention {_SEAM}'",
     f"git commit --message '{_SEAM}'",
     f"git commit -m 'subject\n\n{_SEAM}'",
     f'git tag -m "{_SEAM}" v1',
@@ -106,6 +136,22 @@ def test_probe_blocked(command):
 ])
 def test_message_allowed(command):
     assert refusal(command) is None
+
+
+_REDIRECT = f"echo x > {_STORE}"
+_COMMIT = f"git commit -m '{_REDIRECT}'"
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param(f"git commit -m 'x; {_REDIRECT}' | sh", id="pipe"),
+    _COMMIT + " && git log -1 --format=%B | sh",
+    f"git commit -m '{_SEAM}=/tmp/s python x.py' && git log -1 --format=%B | bash",
+    _COMMIT + " && bash <(git log -1 --format=%B)",
+    pytest.param(_COMMIT + '; eval "$_"', id="eval"),
+    f"gh pr create --title t --body '{_REDIRECT}' && gh pr view --json body -q .body | sh",
+])
+def test_consumed_message_blocked(command):
+    assert refusal(command)
 
 
 @pytest.mark.parametrize("command", [
