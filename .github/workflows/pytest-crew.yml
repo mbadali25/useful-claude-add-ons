@@ -8,8 +8,8 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
-  # Nightly full-matrix run: PRs test Python 3.12 only (see RUN_LEG below),
-  # so 3.11/3.13 are covered here and on every push to main.
+  # Nightly full-matrix run: PRs test Python 3.12 only and pushes to main
+  # test 3.11/3.13 only (see RUN_LEG below), so all three are covered here.
   schedule:
     - cron: '17 7 * * *'
 
@@ -33,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       # One leg at a time on every non-PR event (push to main, schedule,
-      # dispatch). Those run all three legs, and the self-hosted pool is six
+      # dispatch). Those run two or three legs, and the self-hosted pool is six
       # runners on ONE 16-vCPU host: three Python legs at once there were the
       # source of main's timing-test flakes (BRIEF 2026-10-01). No merge
       # waits on a non-PR run (protection requires a PR up to date with main,
@@ -45,17 +45,19 @@ jobs:
         # scripts are stdlib-only so there is nothing else to pin against.
         python-version: ["3.11", "3.12", "3.13"]
     env:
-      # PR CI runs Python 3.12 only; push to main, workflow_dispatch and the
-      # nightly schedule run the whole matrix. The 3.11/3.13 legs still EXIST
-      # on a PR, because branch protection requires their check names: a
-      # job-level `if:` cannot read `matrix`, so every step below is gated on
-      # this instead and those legs finish green in seconds having run nothing
-      # but the notice step. Env values are strings, hence == 'true'.
-      RUN_LEG: ${{ github.event_name != 'pull_request' || matrix.python-version == '3.12' }}
+      # PR CI runs Python 3.12 only. A push to main runs 3.11 and 3.13 only:
+      # 3.12 already passed on the PR, which protection keeps up to date with
+      # main (CLDDEV-237). workflow_dispatch and the nightly schedule run the
+      # whole matrix. Skipped legs still EXIST, because branch protection
+      # requires their check names: a job-level `if:` cannot read `matrix`, so
+      # every step below is gated on this instead and those legs finish green
+      # in seconds having run nothing but the notice step. Env values are
+      # strings, hence == 'true'.
+      RUN_LEG: ${{ (github.event_name == 'pull_request' && matrix.python-version == '3.12') || (github.event_name == 'push' && matrix.python-version != '3.12') || (github.event_name != 'pull_request' && github.event_name != 'push') }}
     steps:
-    - name: Python ${{ matrix.python-version }} leg SKIPPED on pull_request
+    - name: Python ${{ matrix.python-version }} leg SKIPPED on ${{ github.event_name }}
       if: env.RUN_LEG != 'true'
-      run: echo "::notice::PR CI runs Python 3.12 only. This ${{ matrix.python-version }} leg was SKIPPED, not passed; it runs on push to main, workflow_dispatch and the nightly schedule."
+      run: echo "::notice::This ${{ matrix.python-version }} leg was SKIPPED, not passed, on ${{ github.event_name }}. PR CI runs 3.12 only, push to main runs 3.11 and 3.13 only; workflow_dispatch and the nightly schedule run all three."
     - uses: actions/checkout@v4
       if: env.RUN_LEG == 'true'
       with:
