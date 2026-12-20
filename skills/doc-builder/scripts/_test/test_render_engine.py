@@ -49,6 +49,7 @@ PyMuPDF returns. Proving that belief needs PyMuPDF installed and a real
 Word-rendered PDF, which is Gate 2 itself, on Windows.
 """
 
+import contextlib
 import os
 import subprocess
 import sys
@@ -154,6 +155,69 @@ def test_default_engine_is_a_platform_branch_with_its_reason(monkeypatch):
     engine, why = render_engine.choose_engine(None)
     assert engine == render_engine.WORD
     assert "reference renderer" in why
+
+
+def test_word_com_off_windows(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setitem(sys.modules, "win32com", None)
+    ok, reason = render_engine.word_com_status()
+    assert ok is False and "not Windows" in reason
+    assert render_engine._word_com_available() is False  # pylint: disable=protected-access
+
+
+def _without_pywin32(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.delitem(sys.modules, "win32com.client", raising=False)
+    monkeypatch.setitem(sys.modules, "win32com", None)
+    monkeypatch.setitem(sys.modules, "winreg", None)
+
+
+def test_word_com_import_error_names_interpreter_and_install_command(monkeypatch):
+    _without_pywin32(monkeypatch)
+    ok, reason = render_engine.word_com_status()
+    assert ok is False
+    assert f"pywin32 cannot be imported by {sys.executable}" in reason
+    assert "win32com" in reason
+    assert f'"{sys.executable}" -m pip install --user pywin32' in reason
+    assert "Word is not installed" not in reason
+    assert "is not available on this Windows machine" not in reason
+
+
+@pytest.mark.parametrize("registered", [False, True])
+def test_word_com_checks_both_hives(monkeypatch, registered):
+    monkeypatch.setattr(sys, "platform", "win32")
+    _with_fake_word(monkeypatch, None)
+    fake = types.ModuleType("winreg")
+    fake.HKEY_LOCAL_MACHINE = "HKLM"
+    fake.HKEY_CURRENT_USER = "HKCU"
+    checked = []
+
+    def open_key(hive, key):
+        assert key == r"SOFTWARE\Classes\Word.Application\CurVer"
+        checked.append(hive)
+        if registered and hive == "HKCU":
+            return contextlib.nullcontext()
+        raise OSError
+
+    fake.OpenKey = open_key
+    monkeypatch.setitem(sys.modules, "winreg", fake)
+    ok, reason = render_engine.word_com_status()
+    assert checked == ["HKLM", "HKCU"]
+    assert ok is registered
+    if registered:
+        assert reason is None
+        assert render_engine._word_com_available() is True  # pylint: disable=protected-access
+    else:
+        assert "Word is not installed" in reason and "CurVer" in reason
+        assert "pywin32" not in reason
+        assert "is not available on this Windows machine" not in reason
+
+
+def test_word_capability_reports_import_error(monkeypatch, capsys):
+    _without_pywin32(monkeypatch)
+    monkeypatch.setattr(render_engine, "soffice_version", lambda: None)
+    assert render_engine.main([]) == 0
+    assert "word     : ABSENT - pywin32" in capsys.readouterr().out
 
 
 def test_every_converted_file_is_labelled_with_its_engine():

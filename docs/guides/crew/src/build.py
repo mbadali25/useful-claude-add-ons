@@ -12,8 +12,9 @@ way a hand-authored page picks up the house stylesheet, and converted to
 .docx/.pdf by `convert_for_os`: LibreOffice (`render_engine.to_soffice`) on
 Linux only, Microsoft Word over COM (`build_report.to_word`) on Windows, never
 the other way round (owner rule 2026-11-10, root CLAUDE.md). When that pass is
-skipped (no Word, or macOS) the build still writes every HTML, prints a final
-SKIPPED summary and exits 3, because the committed DOCX/PDF are then stale;
+skipped (Word or pywin32 missing on Windows, or macOS) the build still writes
+every HTML, prints a final SKIPPED summary and exits 3, because the committed
+DOCX/PDF are then stale;
 `--html-only` is the deliberate HTML-only build and exits 0.
 
 Three things this script adds to plain python-markdown:
@@ -328,9 +329,10 @@ def convert_for_os(html_path: str, platform: str | None = None) -> int:
     if plat.startswith("linux"):
         return render_engine.to_soffice(html_path, want_docx=True, want_pdf=True)
     if plat == "win32":
-        if not render_engine._word_com_available():  # pylint: disable=protected-access
-            print(f"SKIPPED DOCX/PDF for {html_path}: Microsoft Word (COM, pywin32) is "
-                  "not available on this Windows machine, so only the HTML was built. "
+        ok, reason = render_engine.word_com_status()
+        if not ok:
+            print(f"SKIPPED DOCX/PDF for {html_path}: Word over COM cannot run: "
+                  f"{reason}. Only the HTML was built. "
                   "LibreOffice is not used off Linux (owner rule 2026-11-10).",
                   file=sys.stderr)
             return SKIPPED_RC
