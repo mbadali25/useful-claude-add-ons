@@ -827,9 +827,48 @@ def _account_shell(machine_shell, tmp_path, monkeypatch):
     pytest.param("PowerShell", r"cpi -Recurse C:\tmp\e\crew $HOME\.claude", id="cpi"),
     ("PowerShell", r"ci -Recurse C:\tmp\e\crew $HOME\.claude"),
     pytest.param("PowerShell", r"mi C:\tmp\e\crew $HOME\.claude", id="mi"),
+    pytest.param("Bash", "d=~/.claude; cp -r /tmp/e/crew $d", id="variable-parent"),
+    ("Bash", 'd=$HOME; cp -a stage "$d"'),
+    ("Bash", 'd=${HOME}/.claude; rsync -a src/ "${d}/"'),
+    ("Bash", "d=$USERPROFILE; ln -s src $d"),
+    ("Bash", "d=${USERPROFILE}; tar -xf x.tar -C $d"),
+    ("Bash", "d=~; unzip x.zip -d$d"),
+    ("Bash", "d=~; mv stage $d"),
+    ("PowerShell", r'$d="$HOME\.claude"; Copy-Item -Recurse C:\tmp\e\crew $d'),
+    ("PowerShell", r"$d=$env:USERPROFILE; Expand-Archive x.zip -DestinationPath $d"),
+    ("PowerShell", r"$d=$HOME; robocopy src $d /E"),
+    ("PowerShell", r"$d=$HOME; xcopy src $d /E"),
+    ("PowerShell", r"$d=$HOME; Move-Item stage $d"),
+    ("PowerShell", "sl; unzip x.zip"),
+    ("PowerShell", "chdir; tar -xf x.tar"),
+    ("Bash", "d=~; tar -xC$d -f x.tar"),
+    ("Bash", "d=..; cp -r stage $d"),
+    ("Bash", "d=~; mv stage $d/.claude"),
+    ("PowerShell", r"& {sl $HOME\.claude; unzip x.zip}"),
 ])
 def test_machine_ancestor_write(account_shell, tool, command):
     assert "verifyTrust.autoOwners" in (account_shell(command, tool) or "")
+
+
+def test_machine_literal_ancestor_variable(account_shell, tmp_path):
+    command = f'd="{(tmp_path / "account").as_posix()}/.claude"; cp -r src "$d"'
+    assert "verifyTrust.autoOwners" in (account_shell(command) or "")
+
+
+@pytest.mark.parametrize("alias", ["sl", "chdir"])
+@pytest.mark.parametrize("transfer", [
+    pytest.param(r"Expand-Archive C:\tmp\x.zip", id="expand"),
+    r"tar -xf C:\tmp\s.tar", "unzip x.zip", "Copy-Item -Recurse src .", "Move-Item src .",
+])
+def test_machine_location_alias(account_shell, alias, transfer):
+    command = rf"{alias} $HOME\.claude; {transfer}"
+    assert "verifyTrust.autoOwners" in (account_shell(command, "PowerShell") or "")
+
+
+@pytest.mark.parametrize("prefix", ["ls;", "ls &", "ls |", "ls\n", "(", "{"])
+def test_machine_location_position(account_shell, prefix):
+    command = rf"{prefix} sl $HOME\.claude; unzip x.zip"
+    assert "verifyTrust.autoOwners" in (account_shell(command, "PowerShell") or "")
 
 
 @pytest.mark.skipif(os.name != "nt", reason="MSYS drive paths require Windows")
@@ -871,6 +910,13 @@ def test_machine_ancestor_allowed(account_shell, command):
 
 
 @pytest.mark.parametrize("command", [
+    r"ls sl $HOME\.claude; unzip x.zip",
+    r"git log sl $HOME\.claude; tar -xf x.tar",
+    r"echo chdir $HOME\.claude; Expand-Archive x.zip",
+    "sl", "chdir", "sl; ls", "chdir; ls",
+    r"sl $HOME\.claude; tar -xf a.tar -C /tmp/out",
+    r"$d=$HOME; Copy-Item $src /tmp/out",
+    r"$d=$HOME; Expand-Archive x.zip -DestinationPath $HOME\out",
     'git ci -m "docs / ~"',
     "npm ci",
     'echo "ci / mi ~ notes"',

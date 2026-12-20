@@ -1794,6 +1794,12 @@ _CONFIG_PART = re.compile(r"""(?<![\w.-])(?P<name>c[a-z0-9_.-]*)
                             (?P<join>[$*`?\['"+])?""", re.I | re.X)
 _PATH_WORD = re.compile(r""" "([^"]+)" | '([^']+)' | ([^\s'"`;&|<>()=,]+) """, re.X)
 _LOCATION = re.compile(r"\b(?:cd|pushd|Set-Location|Push-Location)\b", re.I)
+_LOCATION_ALIAS = re.compile(r"(?:^|[;&|\n({])[ \t]*(sl|chdir)(?=[\s;&|)}]|$)", re.I)
+_UNRESOLVED = rf"\$(?!(?i:{_HOME_NAME}|\{{{_HOME_NAME}\}})/)[\w:{{}}]+"
+_VARIABLE_DEST = re.compile(
+    r"""-(?:[A-Za-z]*[Cdt]|(?i:Destination(?:Path)?)|-directory|-target-directory)"""
+    rf"""[ \t:=]*["']?{_UNRESOLVED}|"""
+    rf"""{_UNRESOLVED}(?:/\.claude)?/*["']?(?:[ \t]+[-/][\w:-]+)*[ \t]*(?=[;&|\r\n)]|$)""")
 
 
 def _config_word(word):
@@ -1834,7 +1840,9 @@ def _config_words(text, transfer):
 def _cd_near_config(text, current, machine, transfer):
     """Report proximity and direct transfers relative to an earlier cd."""
     extracting = set(_implicit_extracts(text)) if transfer and machine else set()
-    if not extracting and not _LOCATION.search(text):
+    # A script block can start with "{sl" in one path token.
+    aliases = {match.end(1) for match in _LOCATION_ALIAS.finditer(text)}
+    if not extracting and not aliases and not _LOCATION.search(text):
         return False, False
     target = os.path.dirname(machine).replace("\\", "/").split("/") if machine else []
     # Keep components so a long chain of relative cds never recopies or
@@ -1847,9 +1855,11 @@ def _cd_near_config(text, current, machine, transfer):
         if (position + word.rfind("/") + 1 in extracting and len(parts) <= len(target)
                 and parts == target[:len(parts)]):
             return True, True
-        if not changing and _LOCATION.fullmatch(word):
+        alias = position + len(word) in aliases
+        if not changing and (_LOCATION.fullmatch(word) or alias):
             changing = True
-            if word.lower() not in {"cd", "pushd"} or not _CD_END.match(text, position + len(word)):
+            bare = alias or word.lower() in {"cd", "pushd"}
+            if not bare or not _CD_END.match(text, position + len(word)):
                 continue
             # Apply the implicit home now so the next command keeps its own offset.
             word = "~"
@@ -1928,7 +1938,16 @@ def _resolved_machine_config():
     return os.path.normcase(os.path.realpath(path)) if path else None
 
 
-def _machine_config_named(text, cwd, message=False):
+def _variable_destination(text):
+    """A transfer can take its destination from an earlier assignment."""
+    for command in re.split(r"[;&|\r\n)]", text):
+        transfer = _TRANSFER.search(command)
+        if transfer and _VARIABLE_DEST.search(command, transfer.end()):
+            return True
+    return False
+
+
+def _machine_config_named(text, cwd, message=False, dynamic=False):
     """Check literal targets and directory + filename assembled separately.
 
     Keep the conventional crew directory even with a custom config home.
@@ -1975,7 +1994,9 @@ def _machine_config_named(text, cwd, message=False):
     # Still check the machine file and its immediate directory below.
     file_to_home = _FILE_TO_HOME.fullmatch(text)
     for word, position in words.items():
-        operand = copy and position >= copy.end()
+        # An earlier ancestor can supply an unresolved destination.
+        operand = copy and (position >= copy.end() or dynamic and (
+            "/" in word or word in {"~", ".", ".."} or _HOME_WORD.match(word)))
         if word.startswith("//") or ("/" not in word and not nearby and not operand
                                      and word.lower() != basename):
             continue
@@ -2015,12 +2036,18 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None):
     plain = isinstance(written, str) and _plain_file_command(written, tool)
     # The joined reading loses the quotes around a literal commit message.
     message = tool == "Bash" and isinstance(written, str) and _COMMIT_MESSAGE.fullmatch(written)
+    # Check variable destinations before joining turns $HOME\out into $HOMEout.
+    variable_dest = "$" in command and _variable_destination(command.replace("\\", "/"))
     previous = None
     for text in (command, _QUOTE_RE.sub("", command)):
         if text == previous:
             continue
         previous = text
-        if _machine_config_named(text, cwd, message) and not (
+        if variable_dest:
+            if _machine_config_named(text, cwd, message, dynamic=True) and not (
+                    written and _config_read_only(written, tool)):
+                return _AUTO_REFUSAL
+        elif _machine_config_named(text, cwd, message) and not (
                 written and _config_read_only(written, tool)):
             return _AUTO_REFUSAL
         if ("settings" in text.lower() and _WRITES_RE.search(text)
