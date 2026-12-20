@@ -49,6 +49,11 @@ _PWSH = crew_fixtures.resolve_pwsh()
 # promote/verify rule's default run, run by CI's `-m slow` jobs
 # (crew-shell-matrix (ubuntu-latest), crew-windows-slow) - except the one
 # parity case on FLAVOURS_DEFAULT. Every .sh case runs by default.
+# That .ps1 case is marked `wallclock` for CI's serial step. The gate's 16s
+# deadline starts at process start (L-0703). Under CI's `-n 16`, PowerShell
+# start-up alone can spend it. The case reported "the gate's deadline passed"
+# in run 50625350147 test (3.12) (CLDDEV-241). The deadline and assertions
+# are unchanged.
 _NEEDS_PWSH = pytest.mark.skipif(_PWSH is None,
                                  reason="no PowerShell 7 on this machine")
 FLAVOURS = [
@@ -56,7 +61,10 @@ FLAVOURS = [
         _BASH is None, reason="no MSYS/POSIX bash")),
     pytest.param("ps1", marks=[_NEEDS_PWSH, pytest.mark.slow]),
 ]
-FLAVOURS_DEFAULT = [FLAVOURS[0], pytest.param("ps1", marks=_NEEDS_PWSH)]
+FLAVOURS_DEFAULT = [
+    FLAVOURS[0],
+    pytest.param("ps1", marks=[_NEEDS_PWSH, pytest.mark.wallclock]),
+]
 
 _WT_NAME = "deploy-worktree-t0505"
 
