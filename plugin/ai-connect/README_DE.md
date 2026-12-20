@@ -425,6 +425,7 @@ TLS (`server.tls`, optional, beim Start gelesen): `server.tls.enabled` (Vorgabe 
 | `AI_CONNECT_PEER_NAME` | Der ganze Peer-Name, statt `<client.name>:<Label>`. Er muss `client.name` oder `<client.name>:<Label>` sein (Buchstaben, Ziffern, `.`, `_`, `-`, höchstens 64) oder ein Name mit eigenem Token auf der Bridge. Der Client sendet dafür `~/.config/ai-connect/session-tokens/<name>.token`, wenn es die Datei gibt (`deploy/setup.sh session --name <name>` schreibt sie), sonst `client.token`, das die Bridge nur für `client.name` und die Namen darunter annimmt. Die Datei muss nur für den Besitzer lesbar sein (wie bei Namen pro Projekt), und `Bridge` oder `User:...` bekommt nie eines. Hat Vorrang vor `client.name_mode: per-project` |
 | `AI_CONNECT_PROJECT_DIR` | Überschreibt `client.project_dir`, das einzige Verzeichnis, aus dem Dateien geteilt werden dürfen |
 | `AI_CONNECT_PEER_SUFFIX` | STDIO-Client: wird mit Bindestrich an das Label (den Namen der Sitzung, sonst das Projekt) angehängt, `<client.name>:<Projekt>-<Zusatz>`, damit ein Harness, der eine zweite Sitzung in einem Projekt startet, ihren Namen vorher kennt (höchstens 16 Zeichen; ohne ihn hängt die zweite Sitzung ihre Prozess-ID an). `AI_CONNECT_PEER_NAME` hat Vorrang |
+| `AI_CONNECT_REQUEST_TIMEOUT` | Wie lange der Client auf die Antwort der Bridge auf `peer_list` und `peer_history` wartet (in Sekunden, als Gleitkommazahl). Standardwert 30 (bis 0.2.17 waren es 5). Leere, nicht lesbare oder nicht endliche Werte sowie Werte <= 0 werden ignoriert |
 
 ## Fehlersuche
 

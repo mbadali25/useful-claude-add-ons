@@ -240,7 +240,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- BEGIN CHANGELOG.md -->
 
 - **crew 1.3.285**: The promote-gate worktree parity test runs in the serial wallclock step. `crew` 1.3.285 changes tests only: the one PowerShell promote-gate worktree test that ran under CI's parallel run now runs in the serial wallclock step, so CI load no longer spends the gate's 16-second deadline before the test can pass.
-- **crew 1.3.284**: Verify maps that match main are trusted on the owner's own repos. `crew` 1.3.284 trusts a gate target with no pin when it is byte-identical to the one on the remote branch tip or its merge base, in a repo whose every remote is on the machine-only `verifyTrust.autoOwners` list; an empty or absent list changes nothing.
+- **ai-connect 0.2.20**: Client request timeout is 30 s, and AI_CONNECT_REQUEST_TIMEOUT overrides it. `ai-connect` 0.2.20 raises the client's wait for a Bridge answer to `peer_list` and `peer_history` from 5 s to 30 s, so a slow peer no longer ends in a late reply logged as an unknown message ID.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

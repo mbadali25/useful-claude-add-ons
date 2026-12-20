@@ -198,6 +198,11 @@ read entries under any `## [` heading.
 - **Summary.** `crew` 1.3.285 changes tests only: the one PowerShell promote-gate worktree test that ran under CI's parallel run now runs in the serial wallclock step, so CI load no longer spends the gate's 16-second deadline before the test can pass.
 - CLDDEV-241: `test_a_clean_worktree_deploys_while_the_main_checkout_is_dirty[ps1]` in `plugin/crew/tests/test_promote_gate_effective_tree.py` failed in `test (3.12)` (run 50625350147, both attempts) with "the gate's deadline passed": `promote-gate.ps1` measures 16s from its own process start (L-0703), and under `-n 16` PowerShell start-up alone used it up. The case is now marked `wallclock`, as `test_promote_gate_review.py` and `test_promote_gate_tree_policy.py` already mark theirs; the gate's deadline, timeout and assertions are unchanged.
 
+### Fixed — ai-connect 0.2.20: client request timeout is 30 s, and AI_CONNECT_REQUEST_TIMEOUT overrides it (CLDDEV-230)
+
+- **Summary.** `ai-connect` 0.2.20 raises the client's wait for a Bridge answer to `peer_list` and `peer_history` from 5 s to 30 s, so a slow peer no longer ends in a late reply logged as an unknown message ID.
+- **Change (CLDDEV-230, no epic).** `REQUEST_TIMEOUT_SECONDS` in `client/bridge_client.py` is now 30.0 (was 5.0), and `request_timeout_seconds()` reads `AI_CONNECT_REQUEST_TIMEOUT` (float seconds) on each call; an empty, unparsable, non-finite or `<= 0` value is ignored and the default stays. The README and README_DE environment tables list the variable; `tests/test_client_bridge.py` covers the default, the override and the ignored values. This rebuilds open PR #861 (ai-connect 0.2.19); 0.2.18 is held by open PR #854.
+
 ### Added — crew 1.3.284: verify maps that match main are trusted on the owner's own repos (CLDDEV-33)
 
 - **Summary.** `crew` 1.3.284 trusts a gate target with no pin when it is byte-identical to the one on the remote branch tip or its merge base, in a repo whose every remote is on the machine-only `verifyTrust.autoOwners` list; an empty or absent list changes nothing.
