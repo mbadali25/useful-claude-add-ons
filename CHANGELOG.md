@@ -193,6 +193,13 @@ read entries under any `## [` heading.
 - crew 1.3.275: re-bump only - number on the CLDDEV-39 branch (PR #876, commit b8ed4e7fe, pushed, never on main) whose CI failed: `crew_mode` read config files with a blocking open, so a FIFO at a config path hung `crew_config --explain`; the fix moved it to crew 1.3.276
 - crew 1.3.276: re-bump only - number on the CLDDEV-39 branch (PR #876, commit c1e9bd499, pushed, never on main) whose required Pylint job failed: `test_crew_mode.py` unpacked `item, = result["ignored"]` (W0632 unbalanced-tuple-unpacking); the test now asserts the length and indexes, and the change is recorded under crew 1.3.277
 - crew 1.3.278: re-bump only - number on the CLDDEV-218/223/221 branch (PR #878, commit cd2a6aef1, pushed, never on main) whose review found the ratio-only R13 self-check let the quadratic mutant pass under bursty load; the fix moved it to crew 1.3.279
+- crew 1.3.286: re-bump only - number on the CLDDEV-204/243 branch (PR #886, commit be9fc068e, pushed, never on main) before merging main (crew 1.3.285, PR #883) changed plugin/crew; the change is recorded under crew 1.3.287
+
+### Fixed — crew 1.3.287, ai-connect 0.2.21: two Windows-only test failures no longer block the local gate (CLDDEV-204, CLDDEV-243)
+
+- **Summary.** Tests only: two suites that failed on a Windows dev machine on clean main now compare files instead of path spellings; no plugin behaviour changes.
+- `plugin/crew/tests/test_ps1_python_probe.py`: `_bash_resolver` asks the same bash to run `/usr/bin/cygpath -w` instead of looking for `cygpath` on the pytest process PATH, which lacks Git's `usr/bin` under PowerShell; three alias cases failed there and passed under Git Bash (CLDDEV-204).
+- `plugin/ai-connect/tests/test_ops_firewall.py`: `test_child_sees_the_built_environment_not_the_callers` checks the child's HOME with bash's `-ef`; under Git Bash on Windows `/g/...` read back through `os.path.realpath` became `G:\g\...` (CLDDEV-243). The exact HOME and PATH text checks stay on POSIX.
 
 ### Fixed — crew 1.3.285: the promote-gate worktree parity test runs in the serial wallclock step (CLDDEV-241)
 
