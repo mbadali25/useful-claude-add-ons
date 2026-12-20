@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import contextlib
 import glob
 import json
 import os
@@ -35,6 +36,8 @@ import re
 import subprocess
 import sys
 import tempfile
+from collections.abc import Iterator
+from contextvars import ContextVar
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MARKETPLACE = os.path.join(ROOT, ".claude-plugin", "marketplace.json")
@@ -464,10 +467,81 @@ def is_ancestor(older: str, newer: str) -> bool:
 
 
 _DECLARED: dict[tuple[str, str], dict[str, str] | None] = {}
+_BATCH: ContextVar[subprocess.Popen[bytes] | None] = ContextVar("batch", default=None)
+
+
+def _fallback() -> None:
+    """Retry the failed request and all remaining ones through git show."""
+    _BATCH.set(None)
+    print("  note: git cat-file unavailable - using git show for version drift",
+          file=sys.stderr)
+
+
+@contextlib.contextmanager
+def _manifest_batch() -> Iterator[None]:
+    """Keep one child for both walks, including when a finding raises."""
+    try:
+        child = subprocess.Popen(
+            ["git", "-C", ROOT, "cat-file", "--batch"],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        )
+    except OSError:
+        _fallback()
+        yield
+        return
+
+    with child:
+        token = _BATCH.set(child)
+        try:
+            yield
+        finally:
+            _BATCH.reset(token)
+            # A failed flush can leave the same request buffered for close.
+            with contextlib.suppress(OSError):
+                child.stdin.close()
+            try:
+                child.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                child.kill()  # Popen's context manager reaps it.
+
+
+def _batch_blob(child: subprocess.Popen[bytes], spec: str) -> str | None:
+    """Finish one reply before sending another so neither pipe fills up."""
+    # On Windows the git launcher can exit while its child still owns the pipes.
+    if child.poll() is not None:
+        raise OSError("cat-file exited")
+    request = spec.encode("ascii")
+    child.stdin.write(request + b"\n")
+    child.stdin.flush()
+    header = child.stdout.readline()
+    if header == request + b" missing\n":
+        return None
+    match = re.fullmatch(rb"(?:[0-9a-f]{40}|[0-9a-f]{64}) blob ([0-9]+)\n", header)
+    if not match:
+        raise OSError("unexpected cat-file header")
+    size = int(match[1])
+    body = child.stdout.read(size)
+    if len(body) != size or child.stdout.read(1) != b"\n":
+        raise OSError("incomplete cat-file reply")
+    return body.decode("utf-8", errors="strict").strip()
+
+
+def _manifest_blob(commit: str) -> str | None:
+    spec = f"{commit}:.claude-plugin/marketplace.json"
+    child = _BATCH.get()
+    if child is not None:
+        try:
+            return _batch_blob(child, spec)
+        except (OSError, ValueError, OverflowError):
+            _fallback()
+    return git("show", spec)
 
 
 def declared_at(commit: str) -> dict[str, str] | None:
     """{name: version} as the manifest declared it at `commit`, or None if unreadable.
+
+    Both walks share one git cat-file --batch reader. Outside the walk, or
+    from the first failed exchange onward, git show reads each uncached blob.
 
     None ends the caller's walk, which narrows the window rather than widening
     it - the one direction that under-checks. It covers an unreadable blob and
@@ -486,7 +560,7 @@ def declared_at(commit: str) -> dict[str, str] | None:
     """
     key = (ROOT, commit)
     if key not in _DECLARED:
-        blob = git("show", f"{commit}:.claude-plugin/marketplace.json")
+        blob = _manifest_blob(commit)
         try:
             _DECLARED[key] = {e["name"]: e["version"] for e in json.loads(blob)["plugins"]}
         except (ValueError, KeyError, TypeError):
@@ -540,6 +614,7 @@ def bump_candidates(name: str, version: str, histories: list[list[str]]) -> list
     )
 
 
+@_manifest_batch()
 def check_versions(entries, fail):
     """A plugin whose files changed since its version was last set is stale for users.
 
