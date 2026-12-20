@@ -190,11 +190,12 @@ read entries under any `## [` heading.
 - crew 1.3.276: re-bump only - number on the CLDDEV-39 branch (PR #876, commit c1e9bd499, pushed, never on main) whose required Pylint job failed: `test_crew_mode.py` unpacked `item, = result["ignored"]` (W0632 unbalanced-tuple-unpacking); the test now asserts the length and indexes, and the change is recorded under crew 1.3.277
 - crew 1.3.278: re-bump only - number on the CLDDEV-218/223/221 branch (PR #878, commit cd2a6aef1, pushed, never on main) whose review found the ratio-only R13 self-check let the quadratic mutant pass under bursty load; the fix moved it to crew 1.3.279
 
-### Changed — crew 1.3.281: installed-codex probes launch the resolved path, and the verify map gains named slices (CLDDEV-227, CLDDEV-105)
+### Changed — crew 1.3.281: installed-codex probes launch the resolved path, and the verify map gains named slices (CLDDEV-227, CLDDEV-105, CLDDEV-229)
 
-- **Summary.** `crew` 1.3.281 documents a new verify-map `slices` key and a per-tier smoke template, and fixes a test that could not launch an npm `codex.cmd` shim on Windows.
+- **Summary.** `crew` 1.3.281 documents a new verify-map `slices` key and a per-tier smoke template, fixes a test that could not launch an npm `codex.cmd` shim on Windows, and stops the complexity tests from flaking under CI load.
 - CLDDEV-227: the installed-codex probes in `plugin/crew/tests/test_external_tool_formats.py` resolve the absolute path and launch that; adds a Windows-only `codex.cmd` shim test and a must-skip test.
 - CLDDEV-105: `scripts/gate-runner.py --slice NAME` runs the rules hit by changed paths inside the slice's globs plus the synthetic units, and lists the rest as `other_slice`; `.crew/verify.json` gains the `web` and `docs` slices; the key is documented in `crew-verification` and the per-tier smoke template in the `crew-setup` `_verify` README.
+- CLDDEV-229: complexity tests count operations or compare CPU time in calibration units instead of wall-clock seconds, and the timed ones run serially (`wallclock`); new helper `plugin/crew/tests/complexity.py` with its own suite, and one new mutation row (S2) for the git-chain shape.
 
 ### Fixed — doc-builder 1.7.3: a skipped Word pass says whether pywin32 or Word is missing (CLDDEV-220)
 
