@@ -463,6 +463,16 @@ _GIT_READS = frozenset((
 # (nothing inherited: no GIT_* variables, no HOME config, no system config).
 _GIT_PROGRAM = "/usr/bin/git"
 _GIT_ENV = {"GIT_CONFIG_NOSYSTEM": "1"}
+# CLDDEV-247 round 4 (Codex r3 on #888): every call starts with exactly these
+# global options, so a configured pager (stdout is not a terminal either: it
+# is captured, see `_captures_stdout`), the file-system monitor hook and
+# index refreshes are off before the subcommand is read.
+_GIT_PREFIX = ("--no-pager", "--no-optional-locks", "-c",
+               "core.fsmonitor=false")
+# `cat-file` operands are a full object id or `<object id>:<path>`: a ref,
+# a revision or `:path` resolves through the index, which loads it (and can
+# run the file-system monitor hook).
+_CAT_OPERAND_RE = re.compile(r"[0-9a-f]{40}(?::(?!\.{1,2}/)[^\0]*)?")
 _GIT_FLAG_RE = re.compile(
     r"--|-[rzpqste]|-[Un]\d+|-\d+|--(?:abbrev-ref|cached|count|is-ancestor"
     r"|name-only|name-status|no-color|no-ext-diff|no-renames|no-textconv"
@@ -529,6 +539,17 @@ def _env_is_clean(node):
         and None not in node.keys
 
 
+def _captures_stdout(call):
+    """True when the call's stdout is a pipe, never the terminal."""
+    if call.func.attr == "check_output":
+        return not any(k.arg == "stdout" for k in call.keywords)
+    return any(
+        k.arg == "capture_output" and isinstance(k.value, ast.Constant)
+        and k.value.value is True
+        or k.arg == "stdout" and _sub_attr(k.value, ("PIPE",))
+        for k in call.keywords)
+
+
 def _check_git_call(call, loops):
     if len(call.args) != 1 or \
             not isinstance(call.args[0], (ast.List, ast.Tuple)):
@@ -544,15 +565,26 @@ def _check_git_call(call, loops):
     if any(isinstance(a, ast.Starred) for a in argv) or not argv \
             or _text(argv[0]) != _GIT_PROGRAM:
         raise _No("program")
-    rest = argv[1:]
+    if not _captures_stdout(call):
+        raise _No("stdout not captured")
+    if tuple(_text(a) for a in argv[1:1 + len(_GIT_PREFIX)]) != _GIT_PREFIX:
+        raise _No("git global options")
+    rest = argv[1 + len(_GIT_PREFIX):]
     if not rest or _text(rest[0]) not in _GIT_READS:
         raise _No("subcommand")
+    objects = _text(rest[0]) == "cat-file"
     paths = False
     for arg in rest[1:]:
         value = _text(arg)
+        if objects and (value is None or not value.startswith("-")):
+            if value is None or not _CAT_OPERAND_RE.fullmatch(value):
+                raise _No("cat-file operand")
+            continue
         if paths:
             continue
         if value == "--":
+            if objects:
+                raise _No("cat-file path separator")
             paths = True
         elif value is not None and value.startswith("-"):
             if not _GIT_FLAG_RE.fullmatch(value):

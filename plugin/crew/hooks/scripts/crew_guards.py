@@ -3457,8 +3457,9 @@ _GIT_ENV_RE = re.compile(
     r"(?<![\w$])(?:GIT_\w*|PATH|HOME|XDG_\w*|LD_\w*|DYLD_\w*|BASH_ENV|ENV"
     r"|SHELLOPTS|BASHOPTS|CDPATH|IFS)\+?=")
 _GIT_ENV_WORD_RE = re.compile(
-    r"(?<![\w-])(?:alias|declare|enable|eval|export|hash|local|readonly"
-    r"|source|typeset|unalias|unset)(?![\w-])|(?<![\w$-])env(?![\w=-])"
+    r"(?<![\w-])(?:alias|cd|declare|enable|eval|export|hash|local|popd|pushd"
+    r"|readonly|source|typeset|unalias|unset)(?![\w-])"
+    r"|(?<![\w$-])env(?![\w=-])(?!\s*=)"
     r"|(?<![\w$])\.\s")
 
 
