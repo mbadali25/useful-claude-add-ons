@@ -2126,18 +2126,19 @@ def _blank_message_literals(command):
     return "".join(out) + command[start:]
 
 
-_MESSAGE_CONSUMER = re.compile(
-    r"\||\$_|\$\{_\}|[<>]\(|(?:^|[\s;&(/])(?:\.|eval|source|exec|xargs|(?:ba|da|z|k)?sh|"
-    r"python[\d.]*|py|node|perl|ruby|git\s+(?:log|show|cat-file)|gh\s+(?:pr|issue)\s+view)"
-    r"(?:\.exe)?(?=$|[\s;&|<>()])", re.I)
+_MESSAGE_STAGE = re.compile(
+    rf"{_MESSAGE_HEAD.pattern}|(?:git[ \t]+(?:add|push|status)|cat|ls|grep|wc|echo|cd|mkdir)(?=[ \t]|$)")
 
 
 def _without_message_arguments(command, tool):
-    """Keep messages under review when another stage could execute their text."""
+    """Treat literal messages as data only in a chain of plain listed commands."""
     if tool != "Bash" or "-" not in command:
         return command
     stripped = _blank_message_literals(command)
-    if _MESSAGE_HEAD.search(command) and _MESSAGE_CONSUMER.search(_QUOTE_RE.sub("", stripped)):
+    if stripped == command or re.search(r"[$`(){}|<>]", stripped):
+        return command
+    stages = (part.strip(" \t") for part in re.split(r"[;&\n]", stripped))
+    if not all(_MESSAGE_STAGE.match(stage) for stage in stages if stage):
         return command
     return stripped
 

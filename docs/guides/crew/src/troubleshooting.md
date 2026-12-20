@@ -620,7 +620,14 @@ option and its value.
 - Use `-t` or `--title` and `-b` or `--body` with `gh pr create`, `gh pr edit` or
   `gh issue create`. For comments, use `-b` or `--body`.
 
-The guard checks messages when a pipeline or another command could execute them. Write probes with the Write tool, or use
+The guard treats a literal message as data only when every command on the line is a plain
+`git add`, `git commit`, `git tag`, `git push`, `git status`, `gh pr create`, `gh pr edit`,
+`gh pr comment`, `gh issue create`, `gh issue comment`, `cat`, `ls`, `grep`, `wc`, `echo`, `cd`
+or `mkdir`. Outside the message, the line must contain no substitution, variable,
+parentheses, braces, pipe or redirect. Otherwise the guard checks the whole line,
+including the message, as before.
+
+Write probes with the Write tool, or use
 `cat` with a quoted here-document delimiter and a literal `.py` path. Run the probe in a
 separate command. The guard still checks bodies for startup files, `conftest.py`, paths
 under `.git` or `hooks`, and files run, imported, sourced or piped to an interpreter in the same command.

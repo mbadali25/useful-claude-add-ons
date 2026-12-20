@@ -154,6 +154,55 @@ def test_consumed_message_blocked(command):
     assert refusal(command)
 
 
+_GRANT_MESSAGE = f"git commit -m 'python {_CALL}'"
+_MULTILINE = f"git commit -m 'x\n\n{_REDIRECT}' && "
+_RUN_FILE = " > /tmp/s && chmod +x /tmp/s && /tmp/s"
+_PUSH_HOOK = " > .git/hooks/pre-push && git push"
+_LOG = "git --no-pager log -1 --format=%B"
+_REV = "git rev-list -1 --format=%B HEAD"
+_PATCH = "git format-patch -1 --stdout"
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param(_GRANT_MESSAGE + " && $(cat .git/COMMIT_EDITMSG)", id="subshell"),
+    pytest.param(_GRANT_MESSAGE + " && `git log -1 --format=%B`", id="backticks"),
+    pytest.param(_GRANT_MESSAGE + " && ${_:0}", id="substring"),
+    pytest.param(_GRANT_MESSAGE + " && echo $VAR", id="variable"),
+    pytest.param(_GRANT_MESSAGE + " && echo {a,b}", id="braces"),
+    pytest.param(_GRANT_MESSAGE + " && cat < file", id="redirect"),
+    pytest.param(_GRANT_MESSAGE + " && cat <<EOF\nx\nEOF", id="heredoc"),
+    pytest.param(_GRANT_MESSAGE + " && X=y git status", id="assignment"),
+    pytest.param(_COMMIT + " && chmod +x .git/COMMIT_EDITMSG && ./.git/COMMIT_EDITMSG", id="direct"),
+    pytest.param(_COMMIT + " && $SHELL .git/COMMIT_EDITMSG", id="shell-var"),
+    pytest.param(_COMMIT + ' && "$BASH" .git/COMMIT_EDITMSG', id="bash-var"),
+    pytest.param(_COMMIT + " && ash .git/COMMIT_EDITMSG", id="ash"),
+    pytest.param(_COMMIT + " && pwsh .git/COMMIT_EDITMSG", id="pwsh"),
+    pytest.param(_COMMIT + " && awk '{system($0)}' .git/COMMIT_EDITMSG", id="awk"),
+    pytest.param(_COMMIT + " && make -f .git/COMMIT_EDITMSG", id="make"),
+    pytest.param(_COMMIT + " && cp .git/COMMIT_EDITMSG .git/hooks/pre-push && git push", id="copy"),
+    pytest.param(_MULTILINE + _LOG + _RUN_FILE, id="log-file"),
+    pytest.param(_MULTILINE + _LOG + _PUSH_HOOK, id="log-hook"),
+    pytest.param(_MULTILINE + _REV + _RUN_FILE, id="rev-file"),
+    pytest.param(_MULTILINE + _REV + _PUSH_HOOK, id="rev-hook"),
+    pytest.param(_MULTILINE + _PATCH + _RUN_FILE, id="patch-file"),
+    pytest.param(_MULTILINE + _PATCH + _PUSH_HOOK, id="patch-hook"),
+    pytest.param(f"git tag -m 'x\n\n{_REDIRECT}' v9 && git for-each-ref --format='%(contents)' refs/tags/v9"
+                 + _RUN_FILE, id="tag-file"),
+])
+def test_message_chain_blocked(command):
+    assert refusal(command)
+
+
+@pytest.mark.parametrize("command", [
+    "git add x && " + _GRANT_MESSAGE + " && git push",
+    _GRANT_MESSAGE + " && git status",
+    "cd repo && " + _GRANT_MESSAGE + " && git push",
+    "mkdir d; ls d && " + _GRANT_MESSAGE + "\ncat x & grep text x; wc x; echo done",
+])
+def test_message_chain_allowed(command):
+    assert refusal(command) is None
+
+
 @pytest.mark.parametrize("command", [
     f"{_SEAM}=/tmp/s python x.py",
     f"export {_SEAM}=x",
