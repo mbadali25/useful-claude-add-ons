@@ -18,6 +18,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- ai-connect 0.2.17: re-bump only - not a new number: main's ai-connect version since a1e202210 (before CLDDEV-230's 0.2.20), seen by check-changelog only because the CLDDEV-241 branch (PR #883) was cut at 0.2.17 and then merged main at 0.2.20 (a9233404f); this branch does not change ai-connect
 - crew 1.3.283: re-bump only - sabotage anchor test fix after the bump; the change is recorded under crew 1.3.284
 - doc-builder 1.7.2: re-bump only - not a new number: main's doc-builder version since PR #214 (bc6a3a09f, before this file's every-version rule), seen again by check-changelog only because the CLDDEV-33 branch (PR #879) merged main twice (b5120ae7e at 1.7.2, then main at 1.7.3)
 - crew 1.3.282: re-bump only - plugin/crew changed after 1.3.281 was set (8bcb01fc6): the CLDDEV-229 merge and the PR #881 review fixes (CPU growth and budget checks for long one-way commands, measured margins); the change is recorded under crew 1.3.281
@@ -192,6 +193,16 @@ read entries under any `## [` heading.
 - crew 1.3.275: re-bump only - number on the CLDDEV-39 branch (PR #876, commit b8ed4e7fe, pushed, never on main) whose CI failed: `crew_mode` read config files with a blocking open, so a FIFO at a config path hung `crew_config --explain`; the fix moved it to crew 1.3.276
 - crew 1.3.276: re-bump only - number on the CLDDEV-39 branch (PR #876, commit c1e9bd499, pushed, never on main) whose required Pylint job failed: `test_crew_mode.py` unpacked `item, = result["ignored"]` (W0632 unbalanced-tuple-unpacking); the test now asserts the length and indexes, and the change is recorded under crew 1.3.277
 - crew 1.3.278: re-bump only - number on the CLDDEV-218/223/221 branch (PR #878, commit cd2a6aef1, pushed, never on main) whose review found the ratio-only R13 self-check let the quadratic mutant pass under bursty load; the fix moved it to crew 1.3.279
+
+### Fixed — crew 1.3.285: the promote-gate worktree parity test runs in the serial wallclock step (CLDDEV-241)
+
+- **Summary.** `crew` 1.3.285 changes tests only: the one PowerShell promote-gate worktree test that ran under CI's parallel run now runs in the serial wallclock step, so CI load no longer spends the gate's 16-second deadline before the test can pass.
+- CLDDEV-241: `test_a_clean_worktree_deploys_while_the_main_checkout_is_dirty[ps1]` in `plugin/crew/tests/test_promote_gate_effective_tree.py` failed in `test (3.12)` (run 50625350147, both attempts) with "the gate's deadline passed": `promote-gate.ps1` measures 16s from its own process start (L-0703), and under `-n 16` PowerShell start-up alone used it up. The case is now marked `wallclock`, as `test_promote_gate_review.py` and `test_promote_gate_tree_policy.py` already mark theirs; the gate's deadline, timeout and assertions are unchanged.
+
+### Fixed — ai-connect 0.2.20: client request timeout is 30 s, and AI_CONNECT_REQUEST_TIMEOUT overrides it (CLDDEV-230)
+
+- **Summary.** `ai-connect` 0.2.20 raises the client's wait for a Bridge answer to `peer_list` and `peer_history` from 5 s to 30 s, so a slow peer no longer ends in a late reply logged as an unknown message ID.
+- **Change (CLDDEV-230, no epic).** `REQUEST_TIMEOUT_SECONDS` in `client/bridge_client.py` is now 30.0 (was 5.0), and `request_timeout_seconds()` reads `AI_CONNECT_REQUEST_TIMEOUT` (float seconds) on each call; an empty, unparsable, non-finite or `<= 0` value is ignored and the default stays. The README and README_DE environment tables list the variable; `tests/test_client_bridge.py` covers the default, the override and the ignored values. This rebuilds open PR #861 (ai-connect 0.2.19); 0.2.18 is held by open PR #854.
 
 ### Added — crew 1.3.284: verify maps that match main are trusted on the owner's own repos (CLDDEV-33)
 
