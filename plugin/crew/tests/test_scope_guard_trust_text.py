@@ -269,7 +269,7 @@ _EDIT_BLOCKED = [
         ("importlib", "import importlib"), ("exec-body", "exec(code)"),
         ("dynamic-import", "__import__(name)"), ("evaluate", "eval(code)"),
     ]],
-    *[pytest.param(_EDIT.replace("/tmp/edit.py", path), id=path.split("/")[-1]) for path in [
+    *[pytest.param(_EDIT.replace("/tmp/edit.py", path), id=path.rsplit("/", maxsplit=1)[-1]) for path in [
         "/tmp/edit.sh", "/tmp/edit", "/tmp/conftest.py", "/tmp/sitecustomize.py",
         "/tmp/usercustomize.py", "/tmp/__init__.py", "/tmp/__main__.py",
     ]],
