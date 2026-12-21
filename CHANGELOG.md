@@ -195,6 +195,11 @@ read entries under any `## [` heading.
 - crew 1.3.278: re-bump only - number on the CLDDEV-218/223/221 branch (PR #878, commit cd2a6aef1, pushed, never on main) whose review found the ratio-only R13 self-check let the quadratic mutant pass under bursty load; the fix moved it to crew 1.3.279
 - crew 1.3.286: re-bump only - number on the CLDDEV-204/243 branch (PR #886, commit be9fc068e, pushed, never on main) before merging main (crew 1.3.285, PR #883) changed plugin/crew; the change is recorded under crew 1.3.287
 
+### Changed — crew 1.3.296: the refusal for a script trust verb run by a relative path names the actual cause (CLDDEV-186)
+
+- **Summary.** `crew` 1.3.296 makes the scope guard's refusal for a script that is handed a verify-gate trust verb by a relative path say so, and tell the user to name the script by its absolute path, instead of blaming stdin, a copy or a wildcard.
+- `plugin/crew/hooks/scripts/scope_guard.py`, `plugin/crew/tests/sabotage_trust.py`, `plugin/crew/tests/test_scope_guard_trust.py`, `plugin/crew/tests/test_scope_guard_trust_shapes.py`, `plugin/crew/tests/data/optin_inventory.json` and `plugin/crew/README.md`. Reason text only; no allow or refuse verdict changes (20,676 commands compared on main and on the branch: none newly allowed). Harness PR; it lands alone. The README line records the new wording. Follow-up nits are filed as a separate ticket.
+
 ### Changed — crew 1.3.295: narrowed opt-in for a script file written by one literal-destination `cat >` and run only by `python <name>` (CLDDEV-202)
 
 - **Summary.** `crew` 1.3.295 narrows the scope guard's wildcard-script rule so a quoted `.py` here-document body is no longer read as shell words: a file written by one `cat > <literal>.py` here-document and run only by `python <name>` is allowed, and everything else the guard refused before it still refuses. The troubleshooting guide text is updated.
