@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 1.3.288**: The two child-kill probe tests no longer run on Windows through a stray /proc folder. `crew` 1.3.288 changes tests only: two Linux-only probe tests now skip on Windows instead of running and failing there.
-- **crew 1.3.287, ai-connect 0.2.21**: Two Windows-only test failures no longer block the local gate. Tests only: two suites that failed on a Windows dev machine on clean main now compare files instead of path spellings; no plugin behaviour changes.
+- **crew 1.3.296**: The refusal for a script trust verb run by a relative path names the actual cause. `crew` 1.3.296 makes the scope guard's refusal for a script that is handed a verify-gate trust verb by a relative path say so, and tell the user to name the script by its absolute path, instead of blaming stdin, a copy or a wildcard.
+- **crew 1.3.295**: Narrowed opt-in for a script file written by one literal-destination `cat >` and run only by `python <name>`. `crew` 1.3.295 narrows the scope guard's wildcard-script rule so a quoted `.py` here-document body is no longer read as shell words: a file written by one `cat > <literal>.py` here-document and run only by `python <name>` is allowed, and everything else the guard refused before it still refuses. The troubleshooting guide text is updated.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

@@ -180,6 +180,35 @@ def test_a_command_with_a_verb_word_that_is_not_the_verb_is_allowed(flavour, rep
     assert (code, err) == (0, "")
 
 
+# CLDDEV-186: both hook drivers must show the fix without allowing the command.
+@pytest.mark.parametrize("flavour", FLAVOUR_MATRIX)
+@pytest.mark.parametrize("tool,command", [
+    ("Bash", "python3 scripts/bb.py approve 65"),
+    ("Bash", "python3 ./bb.py approve 65"),
+    ("PowerShell", "python scripts/bb.py approve 65"),
+])
+def test_relative_helper_refusal_explains_absolute_path(flavour, repo, tool, command):
+    code, _, err = _shell(flavour, repo, command, tool)
+
+    assert code == 2
+    assert ("it hands a verify trust verb to a script named by a relative path; name it by its "
+            "absolute path so the guard can read it, or run it from a terminal") in err
+
+
+# CLDDEV-186: these refusals have other causes.
+@pytest.mark.parametrize("flavour", FLAVOUR_MATRIX)
+@pytest.mark.parametrize("template", [
+    "python3 {d}/b*.py approve", "python3 {d}/$NAME approve",
+    "python3 ~/bb.py approve", "python3 - approve < bb.py",
+])
+def test_unreadable_script_keeps_reason(flavour, repo, template):
+    code, _, err = _shell(flavour, repo, template.format(d=repo.as_posix()))
+
+    assert code == 2
+    assert ("it hands a verify trust verb to a script read from stdin, a copy or a wildcard "
+            "path; only a person at a terminal trusts a repo") in err
+
+
 def _script(tmp_path, name, body):
     path = tmp_path / name
     path.write_text(body, encoding="utf-8")
