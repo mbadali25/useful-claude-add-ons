@@ -1295,7 +1295,8 @@ _IMPORT_CALL_RE = re.compile(r"\b(?:import_module|__import__|run_module|run_path
 _LITERAL_ARG_RE = re.compile(r"""\s*(?:'[^'\\%\n]*'|"[^"\\%\n]*")\s*[,)]""")
 _IMPORT_WRITER_RE = re.compile(r"\brun_name\s*=")
 _IMPORT_ASSEMBLY_RE = re.compile(
-    r"""(?:'[^'\n]*'|"[^"\n]*")\s*['"]|['"]\s*\[|\.(?:join|format|replace)\s*\(|\b[frbFRB]+['"][^'"\n]*\{|%|\b(?:bytes|chr)\s*\(""")
+    r"""(?:'[^'\n]*'|"[^"\n]*")\s*['"]|['"]\s*\[|\.(?:join|format|replace)\s*\("""
+    r"""|\b[frbFRB]+['"][^'"\n]*\{|%|\b(?:bytes|chr)\s*\(""")
 _IMPORT_READ_RE = re.compile(
     r"\b(?:input\s*\(|sys\.stdin|open\s*\(|os\.environ|getenv\s*\(|sys\.argv|Path\s*\([^)]*\)\.read_text\b)")
 

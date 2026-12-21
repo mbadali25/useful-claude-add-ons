@@ -82,7 +82,8 @@ def test_short_paths(command):
     "git diff --output=$HOME\\.claude\\crew\\" + _NAME,
     r"Set-Content -Path $HOME\.claude\crew\VERIFY~1.JSO -Value x",
     r"Set-Content C:\Users\D3ADE~1\CLAUDE~1\crew\config.json x",
-    r"""python -c "import importlib.util; importlib.util.spec_from_file_location('v',r'C:\r\plugin\crew\hooks\.\scripts\cg.py')" """,
+    r"""python -c "import importlib.util; importlib.util.spec_from_file_location"""
+    r"""('v',r'C:\r\plugin\crew\hooks\.\scripts\cg.py')" """,
 ])
 def test_powershell(command):
     assert refusal(command, "PowerShell")
