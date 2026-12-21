@@ -232,6 +232,8 @@ def _dynamic_import_near_scripts(text):
     other argument."""
     if not _DYNAMIC_IMPORT_RE.search(text):
         return False
+    if ("./" in text or ".\\" in text) and "hooks" in text.lower():
+        text = text + "\n" + _fold_dotdot(text)
     if _DYNAMIC_IMPORT_RE.search(_FILE_LOADER_RE.sub("", text)):
         return bool(_SCRIPTS_DIR_BROAD_RE.search(text))
     if _LOADER_HINT_RE.search(_VERIFY_METHOD_RE.sub("", text)):
@@ -274,6 +276,18 @@ def _fold_dotdot(text):
         text = folded
 
 
+_SHORT_STORE_RE = re.compile(
+    r"""(?:^|[\s/\\'"=<>:])([a-z0-9]{1,6})~[0-9]+(?:\.([a-z0-9]{0,3}))?(?=$|[\s/\\'";&|<>()])""",
+    re.I | re.ASCII)
+
+
+def _short_store(text):
+    """A possible DOS alias, even when the destination does not exist yet."""
+    return "~" in text and any(
+        "verifytrust".startswith(hit[1].lower()) and "json".startswith((hit[2] or "").lower())
+        for hit in _SHORT_STORE_RE.finditer(text))
+
+
 def _store_dir_named(text):
     """True when `text` names a file under a `crew/` directory that may be the
     verify trust store or its lock (`_STORE_DIR_RE`, `_VERIFY_WORD_RE`). Every
@@ -281,6 +295,8 @@ def _store_dir_named(text):
     if not _STORE_DIR_RE.search(text) and "crew" not in text.lower():
         return False
     for reading in (text, _fold_dotdot(text)):
+        if reading != text and _short_store(reading):
+            return True
         for hit in _STORE_DIR_RE.finditer(reading):
             word = _VERIFY_WORD_RE.match(reading, hit.end()).group().lower()
             if "trust".startswith(word) or word.startswith("trust"):
@@ -1135,6 +1151,8 @@ def _may_name_store(part):
     pattern raises; a bracket, brace or more than four `*` reads as may."""
     if re.search(r"[\[\]{}]", part) or part.count("*") > 4:
         return True
+    if _short_store(part):
+        return True
     pattern = "".join(".*" if char == "*" else "." if char == "?" else re.escape(char)
                       for char in part)
     return any(re.fullmatch(pattern, name, re.IGNORECASE | re.DOTALL) for name in _STORE_NAMES)
@@ -1202,8 +1220,8 @@ def _without_property_shapes(text, tool):
     return text
 
 
-# CLDDEV-179/186: the words of ONE plain command from a short list of commands that only
-# read are text, so a grep pattern, a `git log --grep` or a `gh pr list --search` that
+# CLDDEV-179/186: the words of ONE plain command from a short list of reading
+# commands are text, so a grep pattern, a `git log --grep` or a `gh pr list --search` that
 # names the store, the trust verbs or a run-time import changes nothing. `git commit` is
 # not on the list (it writes and runs hooks). Only its literal message is data. Plain means the
 # whole command is a single simple command: a listed program first, then only literal
@@ -1222,8 +1240,8 @@ _GIT_TEXT_SUBCOMMANDS = frozenset({"log", "show", "diff", "status", "ls-files", 
 _TEXT_PROGRAMS = {
     **{name: lambda args: True for name in ("grep", "egrep", "fgrep", "cat", "head", "tail",
                                              "wc", "ls")},
-    # `--pre` runs a program on every file.
-    "rg": lambda args: not any(a.startswith("--pre") for a in args),
+    # Both options can launch programs.
+    "rg": lambda args: not any(a.startswith(("--pre", "--hostname-bin")) for a in args),
     # A subcommand that only reads, first (`-c alias.x=!cmd` is not), and none of the
     # options above that write a file or run a program.
     "git": lambda args: bool(args) and args[0] in _GIT_TEXT_SUBCOMMANDS
@@ -1273,6 +1291,65 @@ def _pytest_mentions(text):
     return positions
 
 
+_IMPORT_CALL_RE = re.compile(r"\b(?:import_module|__import__|run_module|run_path|importlib\.reload)\s*\(")
+_LITERAL_ARG_RE = re.compile(r"""\s*(?:'[^'\\%\n]*'|"[^"\\%\n]*")\s*[,)]""")
+_IMPORT_WRITER_RE = re.compile(r"\brun_name\s*=")
+_IMPORT_ASSEMBLY_RE = re.compile(
+    r"""(?:'[^'\n]*'|"[^"\n]*")\s*['"]|['"]\s*\[|\.(?:join|format|replace)\s*\(|\b[frbFRB]+['"][^'"\n]*\{|%|\b(?:bytes|chr)\s*\(""")
+_IMPORT_READ_RE = re.compile(
+    r"\b(?:input\s*\(|sys\.stdin|open\s*\(|os\.environ|getenv\s*\(|sys\.argv|Path\s*\([^)]*\)\.read_text\b)")
+
+
+def _opaque_dynamic_import(text):
+    """Keep literal first arguments and simple variable lookups harmless.
+
+    Use the quoted reading only. Import machinery itself is an assembly
+    hint for a known trust name, but says nothing about an unknown one.
+    """
+    calls = [hit.end() for hit in _IMPORT_CALL_RE.finditer(text)
+             if not _LITERAL_ARG_RE.match(text, hit.end())]
+    if not calls:
+        return False
+    if _TRUST_VERB_RE.search(text) or _TRUST_WRITER_CALL_RE.search(text) or _IMPORT_WRITER_RE.search(text):
+        return True
+    assembly = any(hit.group().lower() not in ("importlib", "__import__")
+                   for hit in _ASSEMBLY_RE.finditer(text))
+    if assembly or _IMPORT_ASSEMBLY_RE.search(text):
+        return True
+    end = 0
+    for start in calls:
+        if start < end:
+            continue  # Nested calls were already searched with their parent.
+        end = _argument_end(text, start)
+        # An outside read must belong to this argument, not another statement.
+        if _IMPORT_READ_RE.search(text, start, end):
+            return True
+    return False
+
+
+def _argument_end(text, start):
+    """Stop at the first top-level comma or close, allowing nested calls."""
+    depth = 0
+    for index in range(start, len(text)):
+        char = text[index]
+        if not depth and char in ",)":
+            return index
+        if char in "([{":
+            depth += 1
+        elif char in ")]}":
+            depth -= 1
+    return len(text)
+
+
+_GIT_FILE_WRITE_RE = re.compile(
+    r"\bgit(?:\.exe)?[ \t]+[^;&|\n]*?(?:(?<!\S)--output(?:-directory)?[= \t]"
+    r"|\b(?:archive|format-patch)[ \t]+[^;&|\n]*?(?<!\S)-o|\bbundle[ \t]+create\b)", re.I)
+
+
+def _store_write(text):
+    return _WRITES_RE.search(text) or _GIT_FILE_WRITE_RE.search(text)
+
+
 def _assembled_trust_refusal(text, plain=False, tool=None):
     """Why `text` (one reading of a shell command) is refused for building a
     trust-store change at run time, or None. With `plain` (the command is one
@@ -1301,7 +1378,7 @@ def _assembled_trust_refusal(text, plain=False, tool=None):
         return "it names CREW_VERIFY_TRUST_FILE, the verify trust store's test seam"
     if names and _SESSION_VAR_RE.search(text):
         return "it names CLAUDECODE beside verify_trust; the session variable is not the model's"
-    if _store_dir_named(text) and _WRITES_RE.search(text):
+    if _store_dir_named(text) and _store_write(text):
         return "it writes a verify-* file under crew's config directory, the verify trust store"
     return None
 
@@ -1896,7 +1973,7 @@ def _machine_edit_changes(tool, payload, path, settings=False):
 
 
 _CREW_DIRECTORY = re.compile(
-    r"(?:\.claude/+|\$[\w:{}]+/+|%\w+%/+)crew(?=/|[\s'\";&|)]|$)", re.I)
+    r"(?:\.claude/+|(?<![\w.-])claude~[0-9]+/+|\$[\w:{}]+/+|%\w+%/+)crew(?=/|[\s'\";&|)]|$)", re.I)
 _COPY_COMMAND = re.compile(
     r"(?<![.\w-])(?:cp|scp|install|ditto|copy|Copy-Item|cpi|ci|rsync|ln)\b", re.I)
 _COPY_DIRECTORY = re.compile(r"""(?:\bcrew|(?<![^\s'"])\.)/*(?=[\s'";&|)]|$)""", re.I)
@@ -2279,11 +2356,14 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None):
         if _TRUST_IMPORT_RE.search(text) and _TRUST_VERB_RE.search(text):
             return ("it drives the verify trust store through the module; only a person at a "
                     "terminal trusts a repo")
-        if TRUST_STORE_NAME in text.lower() and _WRITES_RE.search(text):
+        if (TRUST_STORE_NAME in text.lower() or _short_store(text)) and _store_write(text):
             return "it writes the verify trust store, which only a person at a terminal may change"
         assembled = _assembled_trust_refusal(text, plain, tool)
         if assembled:
             return assembled
+        if text == command and _opaque_dynamic_import(text):
+            return ("it imports a module whose name is built or read at run time beside a writer "
+                    "call; only a person at a terminal trusts a repo")
         scripted = _script_verb_refusal(text)
         if scripted:
             return scripted
@@ -2340,6 +2420,7 @@ def trust_refusal(data):
                 return _AUTO_REFUSAL
         for path in (absolute, real):
             if os.path.basename(path).lower() in (TRUST_STORE_NAME, TRUST_STORE_NAME + ".lock") \
+                    or _short_store(os.path.basename(path)) \
                     or (store and os.path.normcase(path) in (store, store + ".lock")):
                 return ("it writes the verify trust store, which only a person at a terminal "
                         "may change")

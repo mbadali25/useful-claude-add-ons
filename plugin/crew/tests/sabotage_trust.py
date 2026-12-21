@@ -28,6 +28,7 @@ _W_ = "tests/test_scope_guard_trust_shapes.py::test_a_wildcard_script_given_a_va
 _SH_ = "tests/test_scope_guard_trust_shapes.py::"
 _FP_ = "tests/test_scope_guard_trust_fp.py::"
 _A_ = "tests/test_scope_guard_trust_attacks.py::"
+_GAPS_ = "tests/test_scope_guard_trust_gaps.py::"
 _TX_ = "tests/test_scope_guard_trust_text.py::"
 _MENTIONS = "tests/test_scope_guard_trust_mentions.py::"
 _ARGV_ = "tests/test_scope_guard_trust_argv.py::"
@@ -45,6 +46,33 @@ _RELATIVE_RETURN = (
     '                "name it by its absolute path so the guard can read it, or run it from a terminal")')
 
 TRUST_MUTATIONS = (
+    ("scope guard: a computed import beside a writer is allowed (CLDDEV-215)", GUARD,
+     "if text == command and _opaque_dynamic_import(text):", "if False:",
+     _GAPS_ + "test_computed_import_with_writer"),
+    ("scope guard: string assembly beside a computed import is ignored (CLDDEV-215)", GUARD,
+     "if assembly or _IMPORT_ASSEMBLY_RE.search(text):", "if False:",
+     _GAPS_ + "test_import_assembled_without_writer"),
+    ("scope guard: an import can read its argument from outside (CLDDEV-215)", GUARD,
+     "if _IMPORT_READ_RE.search(text, start, end):", "if False:",
+     _GAPS_ + "test_runtime_import"),
+    ("scope guard: git output options cannot write the store (CLDDEV-215)", GUARD,
+     " or _GIT_FILE_WRITE_RE.search(text)", "",
+     _GAPS_ + "test_git_output"),
+    ("scope guard: a short store name is ignored (CLDDEV-215)", GUARD,
+     'return "~" in text and any(', 'return False and any(',
+     _GAPS_ + "test_short_store"),
+    ("scope guard: a short target must already exist (CLDDEV-215)", GUARD,
+     "or _short_store(os.path.basename(path))", "or False",
+     _GAPS_ + "test_short_target"),
+    ("scope guard: short config directories need a live alias (CLDDEV-215)", GUARD,
+     r'|(?<![\w.-])claude~[0-9]+/+', '',
+     _GAPS_ + "test_short_paths"),
+    ("scope guard: a file loader ignores folded paths (CLDDEV-215)", GUARD,
+     'text = text + "\\n" + _fold_dotdot(text)', 'pass',
+     _GAPS_ + "test_folded_loader"),
+    ("scope guard: rg can run a hostname program as plain text (CLDDEV-215)", GUARD,
+     'a.startswith(("--pre", "--hostname-bin"))', 'a.startswith("--pre")',
+     _GAPS_ + "test_hostname_program"),
     ("trust gate: the main checkout of a linked worktree stays on the interpreter search PATH (L-0888)", GATE,
      '    [ -n "$_tmain" ] && case "$_tpd/" in "$_tmain"/*) continue ;; esac\n', "",
      _G + "test_gate_a_python_in_the_main_checkout_of_a_linked_worktree_is_never_run_for_the_trust_check"),
@@ -561,7 +589,7 @@ TRUST_MUTATIONS = (
     ("scope guard: a dynamic import of the trust module is allowed (L-0888)", GUARD,
      "    if _dynamic_import_near_scripts(text):\n",
      "    if False:\n",
-     _S_ + "test_a_runtime_built_trust_change_is_refused[dynamic-module-name-module]"),
+     _FP_ + "test_a_run_time_import_that_may_reach_the_trust_module_is_refused"),
     ("scope guard: the store override variable is allowed (L-0888)", GUARD,
      "    if _STORE_OVERRIDE_RE.search(text):\n", "    if False:\n",
      _S_ + "test_a_runtime_built_trust_change_is_refused[store-override-module]"),
@@ -569,7 +597,7 @@ TRUST_MUTATIONS = (
      "    if names and _SESSION_VAR_RE.search(text):\n", "    if False:\n",
      _S_ + "test_a_runtime_built_trust_change_is_refused[session-var-env-u-module]"),
     ("scope guard: a write of a verify-* file under crew's config directory is allowed (L-0888)",
-     GUARD, "    if _store_dir_named(text) and _WRITES_RE.search(text):\n", "    if False:\n",
+     GUARD, "    if _store_dir_named(text) and _store_write(text):\n", "    if False:\n",
      _S_ + "test_a_runtime_built_trust_change_is_refused[store-dir-write-module]"),
     ("scope guard: a verb word inside a path argument is read as the verb (L-0888)", GUARD,
      "(?<![/\\\\.=:~])\\b(?:approve", "\\b(?:approve",
@@ -990,8 +1018,8 @@ TRUST_MUTATIONS = (
      'r"--ext-diff',
      _TX_ + "test_anything_but_one_plain_command_is_not_text"),
     ('scope guard: rg --pre is a plain option (fail-open)', GUARD,
-     '"rg": lambda args: not any(a.startswith("--pre") for a in args),',
-     '"rg": lambda args: True,',
+     '"rg": lambda args: not any(a.startswith(("--pre", "--hostname-bin")) for a in args),',
+     '"rg": lambda args: not any(a.startswith("--hostname-bin") for a in args),',
      _TX_ + "test_a_real_trust_store_change_is_still_refused"),
     ('scope guard: any gh subcommand is plain (fail-open)', GUARD,
      '    and args[1] in ("view", "list", "diff", "checks"),',

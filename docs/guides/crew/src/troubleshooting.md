@@ -607,6 +607,9 @@ trusted on first sight). `status` shows the verdict, `revoke` removes a repo, `d
   Use a literal read-only verb. In Bash, a pytest `test_*.py` operand can sit beside a variable.
 - “Builds a … call at run time” means the command constructs a call from pieces.
   “Imports from the plugin scripts directory at run time” means the import can reach the trust store.
+- \u201cImports a module whose name is built or read at run time\u201d means a computed import
+  appears near a writer, a trust verb or string assembly, or reads its name from outside data.
+  Use a literal module name when you know it.
 - “The verify trust store's test seam” means the command names the test seam variable.
   Even a search or an interpreter reading code from stdin can trigger this check.
 - “Changes `verifyTrust.autoOwners`” means the guard sees a possible change to the machine trust setting.
