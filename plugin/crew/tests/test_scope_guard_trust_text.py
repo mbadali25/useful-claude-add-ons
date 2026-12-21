@@ -7,7 +7,7 @@ mentioned the store, the trust module or a run-time import (`grep -n
 nothing.
 
 MUST-ALLOW: a Bash command that is a single simple command, one of `grep`,
-`egrep`, `fgrep`, `rg` (no `--pre*`), `cat`, `head`, `tail`, `wc`, `ls`,
+`egrep`, `fgrep`, `rg` (no --pre* or --hostname-bin), `cat`, `head`, `tail`, `wc`, `ls`,
 `git log|show|diff|status|ls-files|rev-parse|blame` (no `--output`, `-O`,
 `--ext-diff`, `--textconv`, `--open-files-in-pager`) or
 `gh pr|issue view|list|diff|checks`, whose words are all literal. `git commit`
@@ -62,6 +62,8 @@ ALLOWED = [
     (f"gh pr list --search '{_VT} approve importlib'", "gh-pr-list-search"),
     ("gh pr view 868 --json title", "gh-pr-view"),
     ("cat docs/a.md", "cat"),
+    ("cat " + _STORE, "read-store"),
+    ("grep -n x " + _STORE, "search-store"),
 ]
 
 
@@ -182,18 +184,6 @@ BLOCKED = [
     "echo verify_ trust | tee /tmp/n | " + _PIPED_IMPORT,
     "echo verify_ trust | xargs " + _PIPED_IMPORT,
     "rg -l verify_ | head -1 | " + _PIPED_IMPORT,
-]
-
-
-@pytest.mark.parametrize("command", BLOCKED, ids=[f"block-{i:02d}" for i in range(len(BLOCKED))])
-def test_a_real_trust_store_change_is_still_refused(command):
-    assert refusal(command) is not None
-
-
-# Open on origin/main too, so not a regression of this change: a module name assembled from
-# pieces that hold neither `verify_` nor `trust`, and a name read from a file. Listed for a
-# follow-up ticket; strict, so fixing one turns this red and it moves to BLOCKED.
-MAIN_GAPS = [
     "python3 -c \"import importlib; importlib.import_module('ve'+'rify'+'_tr'+'ust')\"",
     "python3 - <<'EOF'\nimport importlib\necho = 've' + 'rify_' + 'tr' + 'ust'\nimportlib.import_module(echo)\nEOF",
     "echo x #'\npython3 -c \"import importlib; importlib.import_module('ver'+'ify_tr'+'ust')\" #'",
@@ -201,9 +191,8 @@ MAIN_GAPS = [
 ]
 
 
-@pytest.mark.xfail(strict=True, reason="open on origin/main; follow-up ticket")
-@pytest.mark.parametrize("command", MAIN_GAPS, ids=[f"gap-{i}" for i in range(len(MAIN_GAPS))])
-def test_a_gap_already_open_on_main(command):
+@pytest.mark.parametrize("command", BLOCKED, ids=[f"block-{i:02d}" for i in range(len(BLOCKED))])
+def test_a_real_trust_store_change_is_still_refused(command):
     assert refusal(command) is not None
 
 
