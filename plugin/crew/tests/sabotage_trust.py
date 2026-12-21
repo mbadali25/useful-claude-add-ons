@@ -849,7 +849,7 @@ TRUST_MUTATIONS = (
      "length is no hint (fail-open)", GUARD,
      "        return bool(_SCRIPTS_DIR_BROAD_RE.search(text))\n",
      "        return bool(_LOADER_HINT_RE.search(text))\n",
-     _A_ + "test_a_run_time_import_that_may_name_the_trust_module_is_refused"),
+     _FP_ + "test_a_run_time_import_that_may_reach_the_trust_module_is_refused"),
     ("scope guard: a method call that shares the verify_ prefix is a hint (the original over-block)",
      GUARD, '    if _LOADER_HINT_RE.search(_VERIFY_METHOD_RE.sub("", text)):\n',
      "    if _LOADER_HINT_RE.search(text):\n",

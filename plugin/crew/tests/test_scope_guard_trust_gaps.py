@@ -119,7 +119,7 @@ def test_hostname_program():
     """python3 -c "importlib.import_module('json').main([])" """,
     """python3 -c "open('x'); importlib.import_module(n)" """,
     """python3 -c "import importlib.util; importlib.util.spec_from_file_location('v','/tmp/a/b/./c.py')" """,
-    "git log --oneline && tool --output=" + _STORE,
+    "git log --oneline -- " + _STORE + " && sort --output=/tmp/x.txt docs/a.md",
     "git format-patch -1 -o " + _DIR, "git diff --output=/tmp/x.patch", "git log --oneline",
     "> " + _SHORT + "config.json.bak",
     "ls " + _SHORT, "> docs/PROGRA~1.TXT", "> docs/VERSIO~1.MD", "> docs/VERIFY~1.TXT",
