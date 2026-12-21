@@ -194,6 +194,12 @@ def test_a_posix_orphan_reparented_to_a_live_process_is_never_ended(fleet):
     assert alive(pid)
 
 
+# The three `wallclock` tests below need the reaper to read a spinner's CPU share over a
+# short wall-clock window. `ps` counts CPU in whole seconds, so beside xdist workers a
+# starved spinner reads 0% on every pass and is left (or dropped, when its parent lives):
+# they run in the serial step (CLDDEV-246). The other spinners in this file are skipped as
+# protected before CPU is looked at.
+@pytest.mark.wallclock
 def test_a_spinning_orphan_is_ended(fleet):
     pid = fleet.orphan(SPIN)
     rec = judge(pid, apply=True)
@@ -228,6 +234,7 @@ def test_the_watcher_pattern_is_recognised_only_when_it_matches_itself():
 
 # ---------------------------------------------------------------- must not kill
 
+@pytest.mark.wallclock
 def test_dry_run_ends_nothing(fleet):
     pid = fleet.orphan(SPIN)
     rec = judge(pid, apply=False)
@@ -236,6 +243,7 @@ def test_dry_run_ends_nothing(fleet):
     assert alive(pid)
 
 
+@pytest.mark.wallclock
 def test_a_live_parent_is_reported_and_never_ended(fleet):
     parent, pid = fleet.live_child(SPIN)
     rec = judge(pid, apply=True)
