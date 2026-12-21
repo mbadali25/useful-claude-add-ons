@@ -195,6 +195,11 @@ read entries under any `## [` heading.
 - crew 1.3.278: re-bump only - number on the CLDDEV-218/223/221 branch (PR #878, commit cd2a6aef1, pushed, never on main) whose review found the ratio-only R13 self-check let the quadratic mutant pass under bursty load; the fix moved it to crew 1.3.279
 - crew 1.3.286: re-bump only - number on the CLDDEV-204/243 branch (PR #886, commit be9fc068e, pushed, never on main) before merging main (crew 1.3.285, PR #883) changed plugin/crew; the change is recorded under crew 1.3.287
 
+### Changed — crew 1.3.295: narrowed opt-in for a script file written by one literal-destination `cat >` and run only by `python <name>` (CLDDEV-202)
+
+- **Summary.** `crew` 1.3.295 narrows the scope guard's wildcard-script rule so a quoted `.py` here-document body is no longer read as shell words: a file written by one `cat > <literal>.py` here-document and run only by `python <name>` is allowed, and everything else the guard refused before it still refuses. The troubleshooting guide text is updated.
+- `plugin/crew/hooks/scripts/scope_guard.py`, `plugin/crew/tests/sabotage_trust.py`, `plugin/crew/tests/test_scope_guard_trust_text.py`, `plugin/crew/tests/data/optin_inventory.json`, `plugin/crew/README.md`, `docs/guides/crew/src/troubleshooting.md` and the rebuilt guide HTML, DOCX and PDF. Harness PR; it lands alone. Not covered, follow-up CLDDEV-215: a `cat >>` append and a `from os import system` or ctypes call, which match main's behaviour.
+
 ### Fixed — crew 1.3.294: the real-gate agreement test runs in the serial wallclock step (CLDDEV-255)
 
 - **Summary.** `crew` 1.3.294 changes one test marker so the first real-gate agreement case no longer fails under CI's parallel load; no shipped behaviour changes.

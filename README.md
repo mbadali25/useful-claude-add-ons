@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.295**: Narrowed opt-in for a script file written by one literal-destination `cat >` and run only by `python <name>`. `crew` 1.3.295 narrows the scope guard's wildcard-script rule so a quoted `.py` here-document body is no longer read as shell words: a file written by one `cat > <literal>.py` here-document and run only by `python <name>` is allowed, and everything else the guard refused before it still refuses. The troubleshooting guide text is updated.
 - **crew 1.3.294**: The real-gate agreement test runs in the serial wallclock step. `crew` 1.3.294 changes one test marker so the first real-gate agreement case no longer fails under CI's parallel load; no shipped behaviour changes.
-- **crew 1.3.293**: The local gate runs the sabotage anchor check when an anchored file or a mutation module changes. `crew` 1.3.293 adds a local gate rule, `sabotage-anchors`, that runs the read-only sabotage anchor test whenever a sabotage target or a mutation module changes, so a broken anchor is caught before CI instead of after it.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
