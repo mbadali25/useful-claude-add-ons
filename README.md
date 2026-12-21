@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.298**: Three reaper CPU-sample tests run in the serial wallclock step. `crew` 1.3.298 is a test-only change: three process-reaper tests that read a spinner's sampled CPU share now run in CI's serial step, so a busy parallel run cannot starve the spinner and fail them.
 - **crew 1.3.297**: The cloud guard's bounded-time test runs in the serial wallclock step. `crew` 1.3.297 is a test-only change: the cloud guard's time-bounded test now runs in CI's serial step, so a busy parallel run cannot make it fail on timing.
-- **crew 1.3.296**: The refusal for a script trust verb run by a relative path names the actual cause. `crew` 1.3.296 makes the scope guard's refusal for a script that is handed a verify-gate trust verb by a relative path say so, and tell the user to name the script by its absolute path, instead of blaming stdin, a copy or a wildcard.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

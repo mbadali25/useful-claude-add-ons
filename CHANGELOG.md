@@ -195,6 +195,11 @@ read entries under any `## [` heading.
 - crew 1.3.278: re-bump only - number on the CLDDEV-218/223/221 branch (PR #878, commit cd2a6aef1, pushed, never on main) whose review found the ratio-only R13 self-check let the quadratic mutant pass under bursty load; the fix moved it to crew 1.3.279
 - crew 1.3.286: re-bump only - number on the CLDDEV-204/243 branch (PR #886, commit be9fc068e, pushed, never on main) before merging main (crew 1.3.285, PR #883) changed plugin/crew; the change is recorded under crew 1.3.287
 
+### Changed — crew 1.3.298: three reaper CPU-sample tests run in the serial wallclock step (CLDDEV-246)
+
+- **Summary.** `crew` 1.3.298 is a test-only change: three process-reaper tests that read a spinner's sampled CPU share now run in CI's serial step, so a busy parallel run cannot starve the spinner and fail them.
+- `plugin/crew/tests/test_crew_reaper.py`: adds the `wallclock` marker to `test_a_spinning_orphan_is_ended`, `test_dry_run_ends_nothing` and `test_a_live_parent_is_reported_and_never_ended`. `crew_reaper.py` and the assertions are unchanged.
+
 ### Changed — crew 1.3.297: the cloud guard's bounded-time test runs in the serial wallclock step (CLDDEV-231)
 
 - **Summary.** `crew` 1.3.297 is a test-only change: the cloud guard's time-bounded test now runs in CI's serial step, so a busy parallel run cannot make it fail on timing.
