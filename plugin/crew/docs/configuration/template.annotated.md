@@ -24,13 +24,14 @@ file (`plugin/crew/CONFIG.md` is the one-line-per-key index).
 
 ## Repo blank: `config.blank.json`
 
-Copy to `.crew/config.json`. 59 keys in the blank, 37 left out.
+Copy to `.crew/config.json`. 59 keys in the blank, 39 left out.
 
 ### `core`
 
 | Key | Blank value | Layer | Allowed values | Since | What it does |
 |---|---|---|---|---|---|
 | `schema` | `8` | repo | not validated - read by `hooks/scripts/crew_state.py` (expects integer) | 0.11.0 or earlier | Config schema version; `/crew:migrate` upgrades an older one. |
+| `mode` | `null` | both, ratchet | `guided` \| `directive` | 1.3.277 | Operating mode. `guided` (default) asks the person at each step; `directive` lets crew plan and decide routine questions itself. Only the machine file may set `directive`, and switching to it is a protected widening; a repo, ticket or `--guided` run may only set `guided`. Unknown or unreadable reads as `guided`. Nothing reads it before R-D4. |
 | `verifyGate` | `true` | repo | not validated - read by `hooks/scripts/verify-gate.sh` (expects boolean) | 0.11.0 or earlier | Run the Stop verify gate. |
 | `humanOnly.approve` | `null` | human-only opt-out | `null` \| `true` \| `false` (checked in `hooks/scripts/crew_humanonly.py`) | 1.3.9 | The owner's opt-out of `/crew:approve` being human-only. null or `true` keeps it human-only; `false` opts out only from the machine file or an untracked repo file, only after `/crew:confirm-config` twice, and a `true` in either layer vetoes. crew 1.3.27: with an opt-out in force a cli-recorded approval counts (`crew_ticket.cli_approval_allowed`). |
 | `humanOnly.promoteMarker` | `null` | human-only opt-out | `null` \| `true` \| `false` (checked in `hooks/scripts/crew_humanonly.py`) | 1.3.9 | The same opt-out for the production promote marker `.crew/.approved-<env>-<sha>`, under the same rules. crew 1.3.9: no hook acts on it yet, and no hook today checks who created the marker. |
@@ -52,7 +53,6 @@ Copy to `.crew/config.json`. 59 keys in the blank, 37 left out.
 | `qa.codex.reasoningEffort` | `null` | both | `none` \| `minimal` \| `low` \| `medium` \| `high` \| `xhigh` \| `max` (listed in `commands/review.md`; not validated) | 0.14.6 | Codex reasoning effort for review; null passes no flag. |
 | `qa.copilot.model` | `null` | both | not validated - read by `commands/review.md` (expects string or null) | 0.14.6 | Copilot model for review; null uses the CLI default. |
 | `qa.kimi.model` | `null` | both | not validated - read by `commands/review.md` (expects string or null) | 1.0.39 | Kimi Code model id for review (`k3`, `kimi-for-coding`, ...); null uses the CLI's own default. |
-| `dev.codex.model` | `null` | both | not validated - read by `skills/crew-providers/SKILL.md` (expects string or null) | 0.14.6 | Codex model for implementation. |
 | `dev.codex.reasoningEffort` | `null` | both | `none` \| `minimal` \| `low` \| `medium` \| `high` \| `xhigh` \| `max` (listed in `commands/review.md`; not validated) | 0.14.6 | Codex reasoning effort for implementation. |
 | `dev.copilot.model` | `null` | both | not validated - read by `skills/crew-providers/SKILL.md` (expects string or null) | 0.14.6 | Copilot model for implementation. |
 | `dev.kimi.model` | `null` | both | not validated - read by `skills/crew-providers/SKILL.md` (expects string or null) | 1.0.39 | Kimi Code model id for implementation, as `qa.kimi.model`. |
@@ -146,6 +146,7 @@ Copy to `.crew/config.json`. 59 keys in the blank, 37 left out.
 | `qa.roles` | a repo value, even at the default, overrides or narrows the machine file's value; set it in the repo file only to differ from your machine | `crew_config.py --set qa.roles=JSON --apply --repo` |
 | `dev.provider` | a repo value, even at the default, overrides or narrows the machine file's value; set it in the repo file only to differ from your machine | `crew_config.py --set dev.provider=JSON --apply --repo` |
 | `dev.fallback` | a repo value, even at the default, overrides or narrows the machine file's value; set it in the repo file only to differ from your machine | `crew_config.py --set dev.fallback=JSON --apply --repo` |
+| `dev.codex.model` | a repo value, even at the default, overrides or narrows the machine file's value; set it in the repo file only to differ from your machine | `crew_config.py --set dev.codex.model=JSON --apply --repo` |
 | `dev.roles` | a repo value, even at the default, overrides or narrows the machine file's value; set it in the repo file only to differ from your machine | `crew_config.py --set dev.roles=JSON --apply --repo` |
 | `secondOpinion.provider` | a repo value, even at the default, overrides or narrows the machine file's value; set it in the repo file only to differ from your machine | `crew_config.py --set secondOpinion.provider=JSON --apply --repo` |
 | `secondOpinion.mode` | a repo value, even at the default, overrides or narrows the machine file's value; set it in the repo file only to differ from your machine | `crew_config.py --set secondOpinion.mode=JSON --apply --repo` |
@@ -160,6 +161,7 @@ Copy to `.crew/config.json`. 59 keys in the blank, 37 left out.
 | `reaper.blockedMinAgeHours` | a repo value, even at the default, overrides or narrows the machine file's value; set it in the repo file only to differ from your machine | `crew_config.py --set reaper.blockedMinAgeHours=JSON --apply --repo` |
 | `reaper.intervalMin` | a repo value, even at the default, overrides or narrows the machine file's value; set it in the repo file only to differ from your machine | `crew_config.py --set reaper.intervalMin=JSON --apply --repo` |
 | `reaper.onSessionStart` | a repo value, even at the default, overrides or narrows the machine file's value; set it in the repo file only to differ from your machine | `crew_config.py --set reaper.onSessionStart=JSON --apply --repo` |
+| `relay.transport` | a repo value, even at the default, overrides or narrows the machine file's value; set it in the repo file only to differ from your machine | `crew_config.py --set relay.transport=JSON --apply --repo` |
 | `notify.events` | a repo value, even at the default, overrides or narrows the machine file's value; set it in the repo file only to differ from your machine | `crew_config.py --set notify.events=JSON --apply --repo` |
 | `pm.authority` | a repo value, even at the default, overrides or narrows the machine file's value; set it in the repo file only to differ from your machine | `crew_config.py --set pm.authority=JSON --apply --repo` |
 | `pm.maxDispatches` | a repo value, even at the default, overrides or narrows the machine file's value; set it in the repo file only to differ from your machine | `crew_config.py --set pm.maxDispatches=JSON --apply --repo` |
@@ -179,12 +181,14 @@ Copy to `.crew/config.json`. 59 keys in the blank, 37 left out.
 
 ## Machine blank: `global.blank.json`
 
-Copy to `~/.claude/crew/config.json`. 59 keys in the blank, 5 left out.
+Copy to `~/.claude/crew/config.json`. 64 keys in the blank, 5 left out.
 
 ### `core`
 
 | Key | Blank value | Layer | Allowed values | Since | What it does |
 |---|---|---|---|---|---|
+| `mode` | `"guided"` | both, ratchet | `guided` \| `directive` | 1.3.277 | Operating mode. `guided` (default) asks the person at each step; `directive` lets crew plan and decide routine questions itself. Only the machine file may set `directive`, and switching to it is a protected widening; a repo, ticket or `--guided` run may only set `guided`. Unknown or unreadable reads as `guided`. Nothing reads it before R-D4. |
+| `relay.transport` | `"auto"` | both | `auto` \| `ai-connect` \| `internal` | 1.3.272 | Outbound session relay. `auto` tries AI Connect first and falls back once to internal messaging only on a definite failure to send. Invalid values read as `auto`. |
 | `pm.authority` | `"report-only"` | both, widening warned | `report-only` \| `act` \| `autonomous` | 0.11.0 or earlier | How much the PM may do unasked. A widening is warned about; the two layers combine by precedence. |
 | `pm.maxDispatches` | `3` | both | integer (coerced in `hooks/scripts/crew_state.py`) | 0.11.0 or earlier | Roles the PM may dispatch in one pass. |
 | `humanOnly.approve` | `null` | human-only opt-out | `null` \| `true` \| `false` (checked in `hooks/scripts/crew_humanonly.py`) | 1.3.9 | The owner's opt-out of `/crew:approve` being human-only. null or `true` keeps it human-only; `false` opts out only from the machine file or an untracked repo file, only after `/crew:confirm-config` twice, and a `true` in either layer vetoes. crew 1.3.27: with an opt-out in force a cli-recorded approval counts (`crew_ticket.cli_approval_allowed`). |
@@ -203,6 +207,7 @@ Copy to `~/.claude/crew/config.json`. 59 keys in the blank, 5 left out.
 | `change.requireForProduction` | `false` | both, ratchet | `true` \| `false` (ratchet: narrower layer wins; listed narrowest first) | 0.19.31 | Require an approved change request before `/crew:promote production`: a repo may turn it on, never off. |
 | `git.forbiddenTrailers` | `[]` | both | list of trailer tokens (letters, digits and `-`, no `:`) (checked in `hooks/scripts/crew_trailers.py`) | 1.0.328 | Commit trailer tokens the owner forbids, reported by `/crew:done`. The two layers combine by union, so a repo can add a token and never remove the machine owner's; a value that is not a list of tokens makes the list unknown, never empty (docs/crew/config-rationale.md). |
 | `route.enabled` | `false` | both | `false` \| `true` (checked in `hooks/scripts/crew_route.py`) | 1.0.42 | Route plain-text prompts to `/crew:` commands; only the JSON value `true` arms it. |
+| `verifyTrust.autoOwners` | `[]` | machine-only | list of objects with owner (host/owner), optional under (list of paths) and optional branch (default main) (coerced in `hooks/scripts/crew_config.py`) | 1.3.279 | Owners whose repos the verify gate trusts when the verify map matches main. Machine file only, hand-edited. Read by nothing until CLDDEV-33. |
 
 ### `providers`
 
@@ -218,7 +223,7 @@ Copy to `~/.claude/crew/config.json`. 59 keys in the blank, 5 left out.
 | `qa.roles` | `{}` | both | object of role pins; each pin's provider is checked (checked in `hooks/scripts/crew_config.py`) | 0.16.6 | Per-role reviewer pins, `qa.roles.<role>.provider` / `.model`; a pin beats the provider block for that role. |
 | `dev.provider` | `"claude"` | both | `claude` \| `codex` \| `copilot` \| `kimi` | 0.14.6 | Who implements. |
 | `dev.fallback` | `"claude-sonnet-5"` | both | not validated - read by `skills/crew-providers/SKILL.md` (expects model id) | 0.16.6 | Model a gone dev pin falls back to, on its family's provider. |
-| `dev.codex.model` | `null` | both | not validated - read by `skills/crew-providers/SKILL.md` (expects string or null) | 0.14.6 | Codex model for implementation. |
+| `dev.codex.model` | `"gpt-6.2-sol"` | both | not validated - read by `skills/crew-providers/SKILL.md` (expects string or null) | 0.14.6 | Codex model for implementation; defaults to `gpt-6.2-sol` (CLDDEV-117). With `null` and no role model, crew skips the launch (`model-missing`). |
 | `dev.codex.reasoningEffort` | `null` | both | `none` \| `minimal` \| `low` \| `medium` \| `high` \| `xhigh` \| `max` (listed in `commands/review.md`; not validated) | 0.14.6 | Codex reasoning effort for implementation. |
 | `dev.copilot.model` | `null` | both | not validated - read by `skills/crew-providers/SKILL.md` (expects string or null) | 0.14.6 | Copilot model for implementation. |
 | `dev.kimi.model` | `null` | both | not validated - read by `skills/crew-providers/SKILL.md` (expects string or null) | 1.0.39 | Kimi Code model id for implementation, as `qa.kimi.model`. |
@@ -245,6 +250,8 @@ Copy to `~/.claude/crew/config.json`. 59 keys in the blank, 5 left out.
 | `unattendedCloud.aws.readOnly.identity` | `null` | machine-only | ARN prefix ending in `/`, or null (coerced in `hooks/scripts/crew_unattended.py`) | 1.1.10 | The assumed-role ARN prefix STS must report for that profile, ending in `/`; null refuses every launch. Machine file only. |
 | `unattendedCloud.aws.readOnly.region` | `null` | machine-only | region, or null (coerced in `hooks/scripts/crew_unattended.py`) | 1.1.10 | The AWS region the unattended run gets; null is `us-east-1`. Machine file only. |
 | `unattendedCloud.aws.nonProd` | `{}` | machine-only | object: environment name -> {profile, identity, region?} (checked in `hooks/scripts/crew_unattended.py`) | 1.1.10 | Environment name -> `{profile, identity, region?}` (region optional, default `us-east-1`) for `launch --environment NAME`; usable only where the repo's `environments.nonProd` agrees. Machine file only. |
+| `production.hours` | `null` | machine-only | null or object with IANA timezone and nonempty ranges of days (mon to sun), start and end (HH:MM) (coerced in `hooks/scripts/crew_prodwindow.py`) | 1.3.271 | Protected business hours. Machine file only. Report-only until R-45 wires it. |
+| `production.windows` | `[]` | machine-only | list of objects with unique id, offset-aware ISO start and end, and confirmed (by, offset-aware at, sha256 digest of canonical id/start/end JSON) (coerced in `hooks/scripts/crew_prodwindow.py`) | 1.3.271 | Owner-confirmed change windows. Machine file only. Protected. Report-only until R-45 wires it. |
 
 ### `context`
 

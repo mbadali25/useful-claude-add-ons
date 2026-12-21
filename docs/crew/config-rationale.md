@@ -9,6 +9,23 @@ Settings are few on purpose. A key that no measured configuration ever changed b
 ---
 
 
+## Automatic trust for your own worktrees
+
+The verify gate reads `verifyTrust.autoOwners` only from `.claude/crew/config.json` under
+the home directory reported by the OS for the current account. Project settings can supply
+`CLAUDE_CONFIG_DIR`, `HOME` and `USERPROFILE`, so none of them selects this file.
+The scope guard also checks writes to other `crew/config.json` paths for trust settings
+and blocks project settings that redirect these variables or `CREW_VERIFY_TRUST_FILE`.
+Only the owner should hand-edit the machine config. A tree or glob copy into its directory
+can replace the file without spelling out its name, so the guard refuses those copies too.
+If the OS cannot supply an account home, automatic trust is off. The guard still checks
+literal config paths. A repo or session choosing its owners could grant itself
+permission to run commands. The local merge base keeps an unchanged feature checkout usable
+after the remote-tracking tip advances. Checking only those two commits excludes arbitrary
+older versions. No network request or trust record is needed. Limit each entry with `under`
+because a process running as you can forge Git objects, refs and logs together. Matching a
+map leaves the contents of scripts it calls outside the check.
+
 ## The two layers
 
 | Layer | File | Read by |
@@ -425,14 +442,24 @@ additionally accepts `"auto"`; a `dev.provider` of `"auto"` is **not** valid —
 unguarded comparison against a string is a `TypeError` that takes out every
 session in the repo.
 
-### The session relay is pinned in its agent file, not in config
+### The relay model is pinned and the transport is configurable
 
 `agents/session-relay.md` (L-0797) carries messages between sessions on Haiku 5.5. Its model is the
 frontmatter line `model: claude-haiku-5-5` (the full id, probed accepted in a scratch HOME on 2026-10-16), which plugin frontmatter fixes at ship
 time, so there is **no** `relay.model` key and nothing in `qa.roles` or `dev.roles` for it: it is not
 a role, and `/crew:model` reports roles only. To run a relay on another model, pass `model` when
-dispatching it. `tests/test_session_relay.py` pins the model, the two tools (no `Read`) and the transport-only
-rules. The tools line keeps `ListAgents` even though it can be missing at runtime: the prompt, not
+dispatching it. `tests/test_session_relay.py` pins the model, the four tools (no `Read`) and the transport-only
+rules. The main session reads `relay.transport` and passes `TRANSPORT: <value>` alongside
+`RELAY OUT` because the relay cannot read config. The repo overrides the machine. This routing
+choice grants no additional tools, so it needs no humanOnly restriction.
+
+Missing or invalid values select `auto`. The relay checks AI Connect with `peer_list` and sends
+with `peer_send` without file arguments. Missing tools, disconnection, a lost Bridge connection
+or an oversized message allow one internal fallback. Retrying a timeout could duplicate a send,
+and changing transports on an ambiguous name could reach the wrong peer. Both errors go back
+to the main session. Select `ai-connect` or `internal` to disable fallback.
+
+The internal tools are `SendMessage` and `ListAgents` even though it can be missing at runtime: the prompt, not
 the grant, handles that case (send to the name as given, report `could not verify recipient`).
 
 ### The coordinator and lane model pins (L-0799)
@@ -2453,6 +2480,16 @@ installed and the real classifier can run.
 
 
 ---
+
+## `verifyTrust.autoOwners`
+
+The machine owner decides which remote owners the verify gate can trust.
+A repo that could add its own owner could grant itself permission to run
+its verification commands. Crew therefore ignores repo copies and refuses
+writes through both config layers. The owner hand-edits
+`~/.claude/crew/config.json` so a session cannot widen trust through a
+guided flow, including `humanOnly` confirmation. An absent or empty list
+leaves auto-trust off.
 
 ## `verify.stopBudgetSeconds` and the Stop gate's per-rule record
 

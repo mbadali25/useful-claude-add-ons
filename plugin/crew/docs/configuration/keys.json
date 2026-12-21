@@ -36,6 +36,29 @@
       }
     },
     {
+      "key": "mode",
+      "family": "core",
+      "layer": "both, ratchet",
+      "kind": "tuple",
+      "default": {
+        "repo": null,
+        "machine": "guided"
+      },
+      "values": [
+        "guided",
+        "directive"
+      ],
+      "valuesByOs": null,
+      "type": null,
+      "source": null,
+      "summary": "Operating mode. `guided` (default) asks the person at each step; `directive` lets crew plan and decide routine questions itself. Only the machine file may set `directive`, and switching to it is a protected widening; a repo, ticket or `--guided` run may only set `guided`. Unknown or unreadable reads as `guided`. Nothing reads it before R-D4.",
+      "since": "1.3.277",
+      "blank": {
+        "repo": "included",
+        "machine": "included"
+      }
+    },
+    {
       "key": "qa.provider",
       "family": "providers",
       "layer": "both",
@@ -275,17 +298,17 @@
       "layer": "both",
       "kind": "unvalidated",
       "default": {
-        "repo": null,
-        "machine": null
+        "repo": "gpt-6.2-sol",
+        "machine": "gpt-6.2-sol"
       },
       "values": null,
       "valuesByOs": null,
       "type": "string or null",
       "source": "skills/crew-providers/SKILL.md",
-      "summary": "Codex model for implementation.",
+      "summary": "Codex model for implementation; defaults to `gpt-6.2-sol` (CLDDEV-117). With `null` and no role model, crew skips the launch (`model-missing`).",
       "since": "0.14.6",
       "blank": {
-        "repo": "included",
+        "repo": "excluded: a repo value, even at the default, overrides or narrows the machine file's value; set it in the repo file only to differ from your machine",
         "machine": "included"
       }
     },
@@ -1161,6 +1184,30 @@
       "blank": {
         "repo": "included",
         "machine": "not in this layer"
+      }
+    },
+    {
+      "key": "relay.transport",
+      "family": "core",
+      "layer": "both",
+      "kind": "tuple",
+      "default": {
+        "repo": "auto",
+        "machine": "auto"
+      },
+      "values": [
+        "auto",
+        "ai-connect",
+        "internal"
+      ],
+      "valuesByOs": null,
+      "type": null,
+      "source": "hooks/scripts/crew_config.py",
+      "summary": "Outbound session relay. `auto` tries AI Connect first and falls back once to internal messaging only on a definite failure to send. Invalid values read as `auto`.",
+      "since": "1.3.272",
+      "blank": {
+        "repo": "excluded: a repo value, even at the default, overrides or narrows the machine file's value; set it in the repo file only to differ from your machine",
+        "machine": "included"
       }
     },
     {
@@ -2202,6 +2249,63 @@
       "source": "hooks/scripts/crew_unattended.py",
       "summary": "Environment name -> `{profile, identity, region?}` (region optional, default `us-east-1`) for `launch --environment NAME`; usable only where the repo's `environments.nonProd` agrees. Machine file only.",
       "since": "1.1.10",
+      "blank": {
+        "repo": "not in this layer",
+        "machine": "included"
+      }
+    },
+    {
+      "key": "production.hours",
+      "family": "cloud",
+      "layer": "machine-only",
+      "kind": "type",
+      "default": {
+        "machine": null
+      },
+      "values": null,
+      "valuesByOs": null,
+      "type": "null or object with IANA timezone and nonempty ranges of days (mon to sun), start and end (HH:MM)",
+      "source": "hooks/scripts/crew_prodwindow.py",
+      "summary": "Protected business hours. Machine file only. Report-only until R-45 wires it.",
+      "since": "1.3.271",
+      "blank": {
+        "repo": "not in this layer",
+        "machine": "included"
+      }
+    },
+    {
+      "key": "production.windows",
+      "family": "cloud",
+      "layer": "machine-only",
+      "kind": "type",
+      "default": {
+        "machine": []
+      },
+      "values": null,
+      "valuesByOs": null,
+      "type": "list of objects with unique id, offset-aware ISO start and end, and confirmed (by, offset-aware at, sha256 digest of canonical id/start/end JSON)",
+      "source": "hooks/scripts/crew_prodwindow.py",
+      "summary": "Owner-confirmed change windows. Machine file only. Protected. Report-only until R-45 wires it.",
+      "since": "1.3.271",
+      "blank": {
+        "repo": "not in this layer",
+        "machine": "included"
+      }
+    },
+    {
+      "key": "verifyTrust.autoOwners",
+      "family": "core",
+      "layer": "machine-only",
+      "kind": "type",
+      "default": {
+        "machine": []
+      },
+      "values": null,
+      "valuesByOs": null,
+      "type": "list of objects with owner (host/owner), optional under (list of paths) and optional branch (default main)",
+      "source": "hooks/scripts/crew_config.py",
+      "summary": "Owners whose repos the verify gate trusts when the verify map matches main. Machine file only, hand-edited. Read by nothing until CLDDEV-33.",
+      "since": "1.3.279",
       "blank": {
         "repo": "not in this layer",
         "machine": "included"

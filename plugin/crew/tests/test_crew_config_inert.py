@@ -161,11 +161,16 @@ def _documented_keys():
     return sorted(keys)
 
 
-def test_every_documented_key_stays_quiet(tmp_path):
+def test_every_documented_key_stays_quiet(tmp_path, monkeypatch):
     defaults = crew_config.default_config()
+    machine = crew_config.default_global_config()
+    machine_only = set(crew_config.leaf_paths(machine)) - set(crew_config.leaf_paths(defaults))
+    global_cfg = {}
     cfg = {}
     for dotted in _documented_keys():
-        node, found = defaults, True
+        # A repo copy of a machine timing key rightly warns as repo-ignored.
+        source, target = (machine, global_cfg) if dotted in machine_only else (defaults, cfg)
+        node, found = source, True
         for part in dotted.split("."):
             if isinstance(node, dict) and part in node:
                 node = node[part]
@@ -174,7 +179,9 @@ def test_every_documented_key_stays_quiet(tmp_path):
                 break
         if found and isinstance(node, dict) and node:
             continue  # a block documented by name; its leaves are covered
-        _deep_merge(cfg, _nested(dotted, copy.deepcopy(node) if found else "x"))
+        _deep_merge(target, _nested(dotted, copy.deepcopy(node) if found else "x"))
+    assert global_cfg["production"] == {"hours": None, "windows": []}
+    _global(tmp_path, monkeypatch, contents=global_cfg)
     root = crew_fixtures.make_repo(tmp_path, config=cfg, git=False)
     loud = [e["key"] for e in crew_config.inert_settings(str(root))]
     assert loud == [], f"documented keys that would warn: {loud}"

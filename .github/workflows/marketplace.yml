@@ -31,7 +31,7 @@ jobs:
     # PR the required `check` stays "expected" until the full run reports it.
     # No job-level `if:` here on purpose: a skipped job reports a conclusion
     # branch protection accepts. scripts/_test/draft-check-name.py holds both.
-    name: ${{ github.event.pull_request.draft && 'check-draft (version bump pending at land)' || 'check' }}
+    name: ${{ (github.event.pull_request.draft || (github.event_name == 'pull_request' && github.base_ref != 'main')) && 'check-draft (version bump pending at land)' || 'check' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -56,11 +56,17 @@ jobs:
       # that one check; every other check still fails). A ready PR, a push to main
       # and a manual run take the full check, so a content change with no bump
       # still cannot merge. The flag is also ignored on branch main.
+      # CLDDEV-160: a PR whose BASE is not main (a lane PR into batch/*) is
+      # unbumped by design and takes --pending-bump even when ready for review;
+      # a PR into main is unchanged. The event_name test matters: a push or a
+      # manual run has an empty base_ref, which is != 'main' and would otherwise
+      # pick the pending run on main itself. The job name and these two `if:`s
+      # share one condition; draft-check-name.py evaluates all three together.
       - name: Check the marketplace is internally consistent
-        if: github.event.pull_request.draft != true
+        if: github.event.pull_request.draft != true && (github.event_name != 'pull_request' || github.base_ref == 'main')
         run: python3 scripts/check-marketplace.py
-      - name: Check the marketplace is internally consistent (draft PR, bump pending at land)
-        if: github.event.pull_request.draft == true
+      - name: Check the marketplace is internally consistent (draft PR or PR not into main, bump pending at land)
+        if: github.event.pull_request.draft == true || (github.event_name == 'pull_request' && github.base_ref != 'main')
         run: python3 scripts/check-marketplace.py --pending-bump
       # The job name above: a draft (--pending-bump) run must never report a
       # REQUIRED context, and the full run must still report `check`.

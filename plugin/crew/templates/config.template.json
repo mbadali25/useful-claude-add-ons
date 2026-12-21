@@ -1,5 +1,6 @@
 {
   "schema": 8,
+  "mode": null,
   "qa": {
     "provider": "auto",
     "order": [
@@ -25,7 +26,7 @@
     "provider": "claude",
     "fallback": "claude-sonnet-5",
     "codex": {
-      "model": null,
+      "model": "gpt-6.2-sol",
       "reasoningEffort": null
     },
     "copilot": {

@@ -1,9 +1,16 @@
 name: crew plugin evals
 
+# MANUAL ONLY (owner, 2026-12-12): this job made billed Anthropic API calls on
+# every pull request and failed every time with "Credit balance is too low",
+# because the API credits are empty. It now runs only from the Actions tab
+# (workflow_dispatch). To run it automatically again once credits exist,
+# restore the `pull_request:` trigger with its `paths:` list in `on:` below
+# (see this file's history, git log -p -- .github/workflows/plugin-evals.yml).
+#
 # Real model calls, billed to whoever's ANTHROPIC_API_KEY runs the job - not
 # a free structural check like the other workflows here, so this does NOT
-# use the repo's usual push-to-main + pull_request triggers. It runs only on a PR that
-# actually touches the plugin under test, and only when a repo secret named
+# use the repo's usual push-to-main + pull_request triggers. It runs only when
+# started by hand, and only when a repo secret named
 # ANTHROPIC_API_KEY exists; the skip step below prints why rather than
 # failing silently or leaving the check missing.
 #
@@ -29,17 +36,11 @@ name: crew plugin evals
 # process environment variable through the runner for `claude` to read,
 # never text substituted into a script body.
 on:
-  pull_request:
-    paths:
-      - 'plugin/crew/**'
-      - 'scripts/run-plugin-evals.sh'
-      - 'scripts/run-plugin-evals.ps1'
-      - '.github/workflows/plugin-evals.yml'
   workflow_dispatch: {}
 
-# Deliberately no push-to-main trigger: every run is billed. A new push to a
-# PR cancels its superseded (billed) run; a manual workflow_dispatch run gets
-# its own group via run_id and is never cancelled.
+# Deliberately no push-to-main trigger: every run is billed. A manual
+# workflow_dispatch run gets its own group via run_id and is never cancelled
+# (the pull_request branch of the expression is kept for re-enabling).
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -47,6 +48,9 @@ concurrency:
 jobs:
   evals:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
     env:
       HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
     steps:
@@ -78,11 +82,40 @@ jobs:
         if: env.HAS_KEY == 'true' && env.EVAL_CASES != '0'
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
+      # Pinned: an unpinned install takes whatever `latest` is at that minute,
+      # and the job's first runs with the key failed with "unknown command
+      # 'eval'" without the log saying which build was installed. 2.1.333 is a
+      # version checked by hand to list `eval` under `claude plugin --help`.
+      # Bump it deliberately, in its own PR.
       - name: Install Claude Code CLI
         if: env.HAS_KEY == 'true' && env.EVAL_CASES != '0'
-        run: npm install -g @anthropic-ai/claude-code
+        run: npm install -g @anthropic-ai/claude-code@2.1.333
+
+      # Diagnostics only: which `claude` the eval step will run, its version, the
+      # node and npm versions,
+      # what npm installed globally, the PATH that resolves it, and whether its
+      # `plugin` command lists `eval`. No secret is in this step's env, and
+      # nothing here prints the environment. It never fails the job - the eval
+      # step's own probe (scripts/run-plugin-evals.sh) does that, before any
+      # billed call.
+      - name: Show which Claude Code CLI will run
+        if: env.HAS_KEY == 'true' && env.EVAL_CASES != '0'
+        run: |
+          echo "PATH=$PATH"
+          echo "--- which -a claude"
+          which -a claude || echo "(no claude on PATH)"
+          echo "--- node --version"
+          node --version || echo "(node --version exited $?)"
+          echo "--- npm --version"
+          npm --version || echo "(npm --version exited $?)"
+          echo "--- claude --version"
+          claude --version || echo "(claude --version exited $?)"
+          echo "--- npm ls -g --depth=0"
+          npm ls -g --depth=0 || echo "(npm ls exited $?)"
+          echo "--- claude plugin --help"
+          claude plugin --help || echo "(claude plugin --help exited $?)"
 
       - name: Run the crew plugin eval suite
         if: env.HAS_KEY == 'true' && env.EVAL_CASES != '0'

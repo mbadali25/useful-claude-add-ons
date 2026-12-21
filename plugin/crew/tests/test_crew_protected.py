@@ -34,6 +34,7 @@ import crew_guards
 import crew_humanonly
 import crew_keys
 import crew_policy
+import crew_prodwindow
 import crew_protected
 import crew_state
 import crew_ticket
@@ -139,6 +140,79 @@ def _change(mod, before, after, **kw):
     new = {k: None if v is None else (v if isinstance(v, bytes) else json.dumps(v).encode())
            for k, v in after.items()}
     return mod.judge_change(enc, new, **kw)
+
+
+def test_operating_mode_direction():
+    assert crew_protected.compare("mode", "guided", "directive") == "widening"
+    assert crew_protected.compare("mode", "directive", "guided") == "narrowing"
+    assert crew_protected.compare("mode", "guided", "guided") == "unchanged"
+
+
+@pytest.mark.parametrize("layer,expected", [("machine", "widening"), ("repo", "unchanged")])
+def test_operating_mode_change(layer, expected):
+    result = _change(crew_protected, {layer: {}}, {layer: {"mode": "directive"}})
+    assert _row(result, "mode")["change"] == expected
+
+
+def test_pre_mode_baseline(tmp_path):
+    root, machine = str(tmp_path), str(tmp_path / "machine.json")
+    baseline = tmp_path / "baseline.json"
+    assert crew_protected.init_baseline(root, machine, path=baseline)[0]
+    data = json.loads(baseline.read_bytes())
+    assert len(data["repos"]) == 1
+    entry = next(iter(data["repos"].values()))
+    del entry["policy"]["mode"]
+    entry["sha256"] = crew_protected._digest_entry(entry)  # pylint: disable=protected-access
+    baseline.write_bytes(json.dumps(data).encode("utf-8"))
+    result = crew_protected.judge_drift(root, machine, path=baseline, advance=True)
+    assert _row(result, "mode")["reason"] == "no baseline for this leaf"
+    assert result["advanced"]
+
+
+def _mode_drift(tmp_path, machine_mode, drop_mode):
+    """Baseline with the machine file absent, optionally stripped of its `mode`
+    entry (a pre-R-M1 baseline), then the machine file set and drift judged
+    with `advance=True`. Returns the result and whether the baseline moved."""
+    root, machine = str(tmp_path), tmp_path / "machine.json"
+    baseline = tmp_path / "baseline.json"
+    assert crew_protected.init_baseline(root, str(machine), path=baseline)[0]
+    if drop_mode:
+        data = json.loads(baseline.read_bytes())
+        assert len(data["repos"]) == 1
+        entry = next(iter(data["repos"].values()))
+        del entry["policy"]["mode"]
+        entry["sha256"] = crew_protected._digest_entry(entry)  # pylint: disable=protected-access
+        baseline.write_bytes(json.dumps(data).encode("utf-8"))
+    if machine_mode is not None:
+        machine.write_bytes(json.dumps({"mode": machine_mode}).encode("utf-8"))
+    before = baseline.read_bytes()
+    result = crew_protected.judge_drift(root, str(machine), path=baseline, advance=True)
+    return result, baseline.read_bytes() != before
+
+
+def test_pre_mode_baseline_directive_is_widening(tmp_path):
+    result, moved = _mode_drift(tmp_path, "directive", drop_mode=True)
+    assert _row(result, "mode")["change"] == "widening"
+    assert _row(result, "mode")["outcome"] == "widening"
+    assert result["status"] != FREE
+    assert not result["advanced"]
+    assert not moved
+
+
+@pytest.mark.parametrize("machine_mode", ["guided", None])
+def test_pre_mode_baseline_guided_or_absent_is_unchanged(tmp_path, machine_mode):
+    result, _ = _mode_drift(tmp_path, machine_mode, drop_mode=True)
+    assert _row(result, "mode")["change"] == "unchanged"
+    assert result["status"] == FREE
+    assert result["advanced"]
+
+
+def test_mode_baseline_guided_to_directive_is_widening(tmp_path):
+    result, moved = _mode_drift(tmp_path, "directive", drop_mode=False)
+    assert _row(result, "mode")["change"] == "widening"
+    assert result["status"] != FREE
+    assert not result["advanced"]
+    assert not moved
 
 
 def _dir_link(target, link):
@@ -510,6 +584,82 @@ def case_mb19_change_never_confirms(mod, world):
     assert _row(result, "humanOnly.approve")["outcome"] == "widening"
 
 
+# --- CLDDEV-175: unrowed values are stored as digests ----------------------------------------
+
+FAKE_ADMIN, FAKE_ACCT, FAKE_APP = "FAKE-ADMIN-7f3e", "FAKE-ACCT-91ab", "FAKE-APP-c0de"
+FAKES = (FAKE_ADMIN, FAKE_ACCT, FAKE_APP)
+
+
+def _fake_values(world, app=FAKE_APP):
+    world.put("machine", {"admin": {"email": FAKE_ADMIN}, "accounts": {"aws": {"id": FAKE_ACCT}},
+                          "applications": {"web": {"token": app}}})
+    world.put("repo", {"applications": {"web": {"token": app}}})
+
+
+def _stored(world):
+    """The one repo's entry, as the file holds it."""
+    store = json.loads(world.baseline.read_text(encoding="utf-8"))
+    return store, next(iter(store["repos"].values()))
+
+
+def _rewrite(mod, world, mutate):
+    """Re-save the entry after `mutate(entry)`, with its digest recomputed
+    the way the module does, so only the content under test differs."""
+    store, entry = _stored(world)
+    mutate(entry)
+    entry["sha256"] = mod._digest_entry(entry)  # pylint: disable=protected-access
+    world.baseline.write_text(json.dumps(store, indent=2, sort_keys=True), encoding="utf-8")
+
+
+def _old_form(entry, app=FAKE_APP):
+    """What origin/main wrote: plaintext values, no form marker."""
+    entry.pop("unrowedForm", None)
+    entry["unrowed"] = {"admin.email": {"machine": FAKE_ADMIN},
+                        "accounts.aws.id": {"machine": FAKE_ACCT},
+                        "applications.web.token": {"machine": app, "repo": app}}
+
+
+def case_mb_unrowed_change_is_unknown_hashed(mod, world):
+    _fake_values(world)
+    assert world.init(mod)[0]
+    before = world.baseline.read_bytes()
+    _fake_values(world, app="FAKE-APP-other")
+    result = world.drift(mod)
+    _blocked(mod, result)
+    assert result["status"] == "unknown" and not result["advanced"]
+    assert _row(result, "applications.web.token")["change"] == "unknown"
+    assert world.baseline.read_bytes() == before
+
+
+def case_mb_old_form_change_is_unknown(mod, world):
+    _fake_values(world)
+    assert world.init(mod)[0]
+    _rewrite(mod, world, lambda e: _old_form(e, app="FAKE-APP-stale"))
+    result = world.drift(mod)
+    _blocked(mod, result)
+    assert result["status"] == "unknown" and not result["advanced"]
+    assert _row(result, "applications.web.token")["change"] == "unknown"
+
+
+def case_mb_unknown_unrowed_form(mod, world):
+    _fake_values(world)
+    assert world.init(mod)[0]
+    _rewrite(mod, world, lambda e: e.update(unrowedForm="sha256-v9"))
+    result = world.drift(mod)
+    _blocked(mod, result)
+    assert result["status"] == "unknown" and "sha256-v9" in result["reason"]
+    assert not world.init(mod)[0]
+
+
+def case_mb_malformed_unrowed_digest(mod, world):
+    _fake_values(world)
+    assert world.init(mod)[0]
+    _rewrite(mod, world, lambda e: e["unrowed"]["admin.email"].update(machine=FAKE_ADMIN))
+    result = world.drift(mod)
+    _blocked(mod, result)
+    assert result["status"] == "unknown" and "malformed unrowed digest" in result["reason"]
+
+
 # --- must-allow -------------------------------------------------------------------------------
 
 def _free_and_advanced(mod, world):
@@ -606,6 +756,31 @@ def case_ma7_raw_narrowing_is_free(mod, world):
         assert world.init(mod)[0]
         world.put("machine", after)
         assert _free_and_advanced(mod, world), after
+
+
+def case_ma_no_plaintext_in_baseline(mod, world):
+    _fake_values(world)
+    assert world.init(mod)[0]
+    text = world.baseline.read_text(encoding="utf-8")
+    assert not [fake for fake in FAKES if fake in text]
+    _, entry = _stored(world)
+    assert entry["unrowedForm"] == "sha256-v1"
+    digests = [d for layers in entry["unrowed"].values() for d in layers.values()]
+    assert len(digests) == 4 and all(len(d) == 64 and int(d, 16) >= 0 for d in digests)
+    result = world.drift(mod, advance=False)
+    assert result["status"] == FREE and result["changed"] == []
+
+
+def case_ma_old_form_same_values_is_free(mod, world):
+    _fake_values(world)
+    assert world.init(mod)[0]
+    _rewrite(mod, world, _old_form)
+    assert FAKE_APP in world.baseline.read_text(encoding="utf-8")
+    result = world.drift(mod)
+    assert result["status"] == FREE and result["changed"] == [], result["changed"]
+    assert result["advanced"]
+    assert not [fake for fake in FAKES if fake in world.baseline.read_text(encoding="utf-8")]
+    assert _stored(world)[1]["unrowedForm"] == "sha256-v1"
 
 
 L_TABLE = [
@@ -714,6 +889,9 @@ def _direct(world):
     for key, guard in (("hosts", "prodServer"), ("databases", "prodDatabase")):
         out[f"production.{key}"] = sorted(
             json.dumps(v) for v in set(crew_config.production_declaration(root, guard).patterns))
+    timing = crew_prodwindow.read_policy(machine)
+    out["production.hours"] = timing.get("hours")
+    out["production.windows"] = timing.get("windows", [])
     pins, _problem = cloud_guard.cloud_pins(root)
     for key, values in pins.items():
         out[f"cloud.{key}"] = sorted(json.dumps(v) for v in set(values))
@@ -787,6 +965,22 @@ def case_coverage(mod, world=None):
         assert _under(key, mod.PROTECTED) or key in mod.NOT_PROTECTED, key
 
 
+def case_timing_pinned(mod, world):
+    timing = {"hours": {"timezone": "UTC"}, "windows": [{"id": "a"}]}
+    world.put("machine", {"production": timing})
+    world.put("repo", {"production": {"hours": None, "windows": []}})
+    snap = mod.effective_protected(str(world.root), global_path=str(world.machine))
+    for key, value in timing.items():
+        leaf = "production." + key
+        assert mod.DIRECTIONS.get(leaf) == ("pinned", None)
+        assert mod.READERS[leaf][2] == "machine"
+        assert snap["policy"][leaf] == value
+
+
+def test_timing_pinned(tmp_path, monkeypatch):
+    case_timing_pinned(crew_protected, World(tmp_path, monkeypatch))
+
+
 def test_coverage():
     case_coverage(crew_protected)
 
@@ -850,6 +1044,8 @@ def test_the_cli(world):
 # --- sabotage: each weakened copy must turn a named case red -------------------------------
 
 MUTATIONS = (
+    ("missing timing row", '    "production.hours": ("pinned", None),', "",
+     ("case_timing_pinned",)),
     ("unknown read as unchanged",
      "    if isinstance(before, Unknown) or isinstance(after, Unknown):\n        return UNKNOWN",
      "    if isinstance(before, Unknown) or isinstance(after, Unknown):\n        return UNCHANGED",
@@ -926,6 +1122,14 @@ MUTATIONS = (
      '                if side == "after" else (tempfile.gettempdir(), '
      "crew_state.GLOBAL_CONFIG_PATH)\n",
      ("case_ma8_same_route_both_sides",)),
+    ("unrowed stored as plaintext",
+     "[layer] = _unrowed_digest(path, layer, _canon(value))", "[layer] = _canon(value)",
+     ("case_ma_no_plaintext_in_baseline",)),
+    ("old-form entry read as unchanged", '    result = _judge(before, now, "drift")\n',
+     '    before["unrowed"] = now["unrowed"] if "unrowedForm" not in entry else before["unrowed"]\n'
+     '    result = _judge(before, now, "drift")\n', ("case_mb_old_form_change_is_unknown",)),
+    ("unknown unrowed form accepted", "    if form != UNROWED_FORM:\n", "    if False:\n",
+     ("case_mb_unknown_unrowed_form",)),
     ("the tier map is read as never changing", '    policy.update(_tier_map_policy(layers))\n',
      '    policy.update(tiers={})\n', ("case_mb17_tier_map_is_pinned",)),
 )

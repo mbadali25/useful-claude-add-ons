@@ -22,6 +22,7 @@ SH = os.path.join(SCRIPTS, "crew-hook.sh")
 PS1 = os.path.join(SCRIPTS, "crew-hook.ps1")
 PASTE = os.path.join(SCRIPTS, "crew_autopilot_paste.py")
 HOOKS_JSON = os.path.join(CREW, "hooks", "hooks.json")
+APPROVAL_SH = os.path.join(SCRIPTS, "approval-hook.sh")
 CI = os.path.join(SCRIPTS, "crew_instructions.py")
 _P = "tests/test_crew_hook_parity.py::"
 _M = "tests/test_crew_hook_merge.py::"
@@ -30,6 +31,7 @@ _S = "tests/test_hooks_json_shape.py::"
 _W = "tests/test_crew_hook_windows.py::"
 _D = "tests/test_crew_hook_direct.py::"
 _N = "tests/test_crew_hook_stop_native.py::"
+_U = "tests/test_ups_notification_failopen.py::"
 
 CREW_HOOK_MUTATIONS = (
     ("a PreToolUse row (cloud-guard) is dropped from TABLE", HOOK,
@@ -162,12 +164,12 @@ CREW_HOOK_MUTATIONS = (
      "    if False:\n",
      _D + "test_a_plain_prompt_on_windows_starts_only_the_context_hook"),
     ("the approval pre-filter forgets crew:confirm-config", HOOK,
-     '    return re.search(rb"approve", raw, re.IGNORECASE) is not None or b"crew:confirm-config" in raw\n',
-     '    return re.search(rb"approve", raw, re.IGNORECASE) is not None\n',
+     '_COMMAND_NAMES = (b"crew:allow-run", b"crew:confirm-config", b"crew:approve")\n',
+     '_COMMAND_NAMES = (b"crew:allow-run", b"crew:approve")\n',
      _D + "test_a_prompt_the_approval_hook_cares_about_runs_its_python_directly[/crew:confirm-config]"),
     ("the approval pre-filter is case sensitive", HOOK,
-     'rb"approve", raw, re.IGNORECASE)',
-     'rb"approve", raw)',
+     '_APPROVE_AT_START = re.compile(r"\\s*(?:please\\s+)?approve", re.IGNORECASE)\n',
+     '_APPROVE_AT_START = re.compile(r"\\s*(?:please\\s+)?approve")\n',
      _D + "test_a_prompt_the_approval_hook_cares_about_runs_its_python_directly[please ApPrOvE it]"),
     ("promote-gate goes direct for a PowerShell call", HOOK,
      '    if tool != "Bash":\n        return None\n',
@@ -431,6 +433,75 @@ CREW_HOOK_MUTATIONS = (
      '    r"|^[ \\t]*\\w*Error:[ \\t]+EAGAIN\\b",\n',
      '    r"|\\bEAGAIN\\b",\n',
      _F + "test_stderr_that_only_quotes_resource_words_is_not_labelled_resource_exhaustion"),
+    # CLDDEV-136: the UserPromptSubmit task-notification pass and the anchored approve pre-filter.
+    ("the unanchored `approve` match is reintroduced in the dispatcher's pre-filter", HOOK,
+     '        return _APPROVE_AT_START.match(prompt) is not None\n',
+     '        return re.search(rb"approve", raw, re.IGNORECASE) is not None\n',
+     _U + "test_the_prefilter_does_not_ask_python_about_a_notification"),
+    ("the unanchored `approve` match is reintroduced in approval-hook.sh", APPROVAL_SH,
+     '  [[ $INPUT =~ $_crew_start ]] || exit 0 ;; esac\n',
+     '  case "$INPUT" in *[Aa][Pp][Pp][Rr][Oo][Vv][Ee]*) ;; *) exit 0 ;; esac ;; esac\n',
+     _U + "test_the_wrapper_never_starts_python_for_a_notification"),
+    ("approval-hook.sh's anchor forgets leading blank space", APPROVAL_SH,
+     '*"([^A-Za-z0-9"\\\\]|\\\\[^u])*(\'"$_crew_word"',
+     '*"(\'"$_crew_word"',
+     _U + "test_the_wrapper_still_starts_python_for_what_the_hook_acts_on"),
+    ("approval-hook.sh's `please` gap takes only ASCII space, not raw UTF-8 spaces (review 1, F1)", APPROVAL_SH,
+     "_crew_ws='([^A-Za-z0-9\"\\\\]|\\\\[^u]|\\\\u[0-9A-Fa-f]{4})'\n",
+     "_crew_ws='([[:space:]]|\\\\[nrtfbv]|\\\\u[0-9A-Fa-f]{4})'\n",
+     _U + "test_the_wrapper_asks_python_whenever_the_dispatchers_prefilter_does"),
+    ("the notification fail-open is widened to a row nobody has read (review 1, F3)", HOOK,
+     'NOTIFICATION_SAFE = frozenset({"approval-hook.sh"})\n',
+     'NOTIFICATION_SAFE = frozenset({"approval-hook.sh", "crew-context.sh"})\n',
+     _U + "test_the_rows_a_notification_may_ride_are_exactly_the_approval_hook"),
+    ("the notification fail-open ignores the allowlist and passes every guard row (review 1, F3)", HOOK,
+     "                if notification and row.script in NOTIFICATION_SAFE:\n",
+     "                if notification:\n",
+     _U + "test_a_row_that_is_not_listed_fails_closed_on_a_notification"),
+    ("the dispatcher-crash pass ignores the allowlist (review 1, F3)", HOOK,
+     "    if notification and all(row.script in NOTIFICATION_SAFE for row in TABLE"
+     " if row.event == event and row.guard):\n",
+     "    if notification:\n",
+     _U + "test_a_dispatcher_crash_fails_closed_on_a_notification_when_a_guard_of_the_event_is_not_listed"),
+    ("a guard's DECISION (exit 2) is let through for a notification, not only a fault", HOOK,
+     '    return merged["exit"], merged["stdout"].encode("utf-8"), stderr.encode("utf-8")\n',
+     '    return (0 if notification else merged["exit"]), merged["stdout"].encode("utf-8"), stderr.encode("utf-8")\n',
+     _U + "test_a_guards_decision_is_never_a_fault_so_a_notification_is_still_blocked_by_it"),
+    ("the fail-open is widened to every UserPromptSubmit prompt, not only a notification", HOOK,
+     'notification=event == "UserPromptSubmit" and is_task_notification(payload))\n',
+     'notification=event == "UserPromptSubmit")\n',
+     _U + "test_a_fault_on_a_look_alike_still_fails_closed"),
+    # (Removed in round 2: "the fail-open is widened to every event". Against its named PreToolUse test the mutation
+    # `notification=True` is vacuous, since no PreToolUse row is in NOTIFICATION_SAFE; the part of it that also drops
+    # is_task_notification duplicates the row above. The two allowlist rows below cover the allowlist layer.)
+    ("the dispatcher-crash path forgets the notification pass", HOOK,
+     '{type(exc).__name__}: {exc}", notification)\n',
+     '{type(exc).__name__}: {exc}")\n',
+     _U + "test_a_dispatcher_crash_does_not_garble_a_genuine_notification"),
+    ("the dispatcher-crash path passes every UserPromptSubmit prompt", HOOK,
+     '            notification = event == "UserPromptSubmit" and is_task_notification(parse_payload(raw))\n',
+     '            notification = event == "UserPromptSubmit"\n',
+     _U + "test_a_dispatcher_crash_on_a_look_alike_still_fails_closed"),
+    ("a notification is recognised with a second one inside or text after it", HOOK,
+     '    if body.count(_NOTIFICATION_OPEN) != 1 or body.count(_NOTIFICATION_CLOSE) != 1:\n        return False\n',
+     '',
+     _U + "test_a_look_alike_is_not_a_notification"),
+    ("a notification naming an approval command is recognised", HOOK,
+     '    return "<task-id>" in inner and _COMMANDISH.search(inner) is None\n',
+     '    return "<task-id>" in inner\n',
+     _U + "test_a_look_alike_is_not_a_notification"),
+    ("a notification with leading text is recognised (strip, not rstrip)", HOOK,
+     '    body = prompt.rstrip()\n',
+     '    body = prompt.strip()\n',
+     _U + "test_a_look_alike_is_not_a_notification"),
+    ("a notification is recognised on any event", HOOK,
+     '    if not isinstance(payload, dict) or payload.get("hook_event_name") != "UserPromptSubmit":\n',
+     '    if not isinstance(payload, dict):\n',
+     _U + "test_a_payload_that_is_not_one_user_prompt_submit_notification_is_not_recognised"),
+    ("the approve pre-filter forgets a payload with no prompt text", HOOK,
+     '    return re.search(rb"approve", raw, re.IGNORECASE) is not None\n\n\n# A harness',
+     '    return False\n\n\n# A harness',
+     _U + "test_a_payload_with_no_prompt_text_to_anchor_on_keeps_the_old_unanchored_test"),
     ("a same-line-count behavioural edit to a frozen autopilot module", PASTE,
      '"\\\\u0020" * len(run.group())',
      '"\\\\u0021" * len(run.group())',

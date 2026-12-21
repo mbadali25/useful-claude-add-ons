@@ -31,6 +31,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 SCRIPT = os.path.join(REPO, "scripts", "ci-select.py")
 WORKFLOWS = ("pytest-crew.yml", "pylint.yml", "shell-suites.yml", "mcp-servers.yml")
+# Workflows that never call ci-select.py. The first three always run; plugin-evals.yml runs
+# only on a manual workflow_dispatch.
 NEVER_SELECTED = ("marketplace.yml", "instruction-budgets.yml", "verify-gate.yml", "plugin-evals.yml")
 CREW = "plugin/crew/tests/"
 # The two crew files every document selects: one reads every tracked file,
@@ -587,7 +589,7 @@ def case_workflows_gate_on_real_keys_and_fail_open_to_running():
             with open(path, encoding="utf-8") as fh:
                 body = fh.read()
             expect("ci-select.py --event" not in body and "select.outputs" not in body,
-                   f"{wf} must always run, but is gated on ci-select")
+                   f"{wf} must not be gated on ci-select")
 
 
 def crew_files(got):

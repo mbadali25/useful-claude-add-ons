@@ -225,7 +225,21 @@ under `plugin/crew/evals/` with a `case.yaml`) and add `--scaffold` where the
 case names a `scaffold_script`. With no case at all they print `no eval cases`
 and exit 0 without calling `claude`, and the CI job
 (`.github/workflows/plugin-evals.yml`) skips its billed steps with the same
-notice — nothing ran, which is said rather than reported as a pass.
+notice — nothing ran, which is said rather than reported as a pass. That job
+runs only when started by hand (`workflow_dispatch`, the Actions tab): it no
+longer runs on pull requests while the API credits are empty.
+
+Before the first case, both scripts check that `claude plugin --help` lists
+`eval`. A `claude` that lacks it (or whose `plugin --help` fails) stops the run
+with exit 3, naming the binary's path and `claude --version` and printing the
+first 20 lines of the help, before any billed call. `eval` counts only as a
+command-list entry (2-4 spaces of indent, `eval` or an alias form `eval|ev`),
+not as the first word of a wrapped description line. The CI job runs on
+Node 22, installs a pinned Claude Code version
+(`@anthropic-ai/claude-code@2.1.333`) and, before the eval step, logs
+`which -a claude`, `node --version`, `npm --version`, `claude --version`,
+`npm ls -g --depth=0`, `PATH` and
+`claude plugin --help`, so a failing run shows which CLI it ran.
 
 ```bash
 bash scripts/run-plugin-evals.sh          # or scripts\run-plugin-evals.ps1 on Windows
@@ -250,7 +264,7 @@ model call on your own account.
 `crew-hook.ps1` was the Windows path and `crew-hook.sh` exited 0 there). Nothing stands the guards down by OS, by
 environment variable or by the shell's build triple. On Windows the dispatcher runs the Python file behind the hot
 `.sh` rows directly (`DIRECT` in `crew_hook.py`: scope-guard, cloud-guard, env-guard, role-write-guard, promote-gate
-for a Bash call, approval-hook after its `approve` pre-filter, crew-context, and the Stop row `completion-audit`,
+for a Bash call, approval-hook after its `approve` pre-filter (the bare word counts only at the start of the prompt; CLDDEV-136), crew-context, and the Stop row `completion-audit`,
 whose blocked-once marker the dispatcher keeps itself, crew 1.3.99), believes the run only when it exits
 with a code the wrapper would have passed through, and otherwise runs the wrapper; `CREW_HOOK_DIRECT=0` takes the
 wrapper route. It runs every other `.sh` script through a strictly resolved

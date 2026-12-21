@@ -55,7 +55,7 @@ def test_edit_and_multiedit_may_write_the_handoff(repo, tool):
 def test_every_other_out_of_touch_path_is_still_refused(flavour, repo, rel):
     ready(repo)
     code, _, err = run_hook(flavour, "scope_guard", edit(repo, repo / rel), repo)
-    assert (code, "outside T-1's spec ## Touch" in err) == (2, True)
+    assert (code, "outside T-1's spec ## Touch" in err) == (2, True), f"exit {code}, stderr: {err!r}"
 
 
 def test_a_handoff_symlink_to_an_out_of_touch_file_is_refused(repo):

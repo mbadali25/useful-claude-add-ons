@@ -8,11 +8,26 @@ draft run reports under that same name, a PR marked ready can merge on the
 draft run's green before the full ready_for_review run reports: PR #758 did,
 6 s after it was marked ready, and main went red.
 
+CLDDEV-160: a PR whose base is not main (a lane PR into batch/*) is unbumped
+by design, so it also takes --pending-bump when ready for review. A push or a
+manual run has an empty base_ref, so the base test needs an event_name guard
+or main itself would take the pending run.
+
 The rule this suite holds, for every job in every workflow that has a
---pending-bump step:
-  - on a draft PR its check-run name must not be a REQUIRED context;
-  - on a ready PR, push or manual run it must still report `check`, or every
-    PR would wait forever for a context nothing reports;
+--pending-bump step, evaluated per scenario (draft or ready PR into main,
+draft or ready PR into batch/x, push to main, manual run) from the job name
+and the `if:` of each check-marketplace.py step:
+  - a run that takes --pending-bump (draft, or base not main) must not report
+    a REQUIRED context;
+  - a ready PR into main, a push and a manual run must take the full check
+    (no --pending-bump) and report `check`, or every PR would wait forever
+    for a context nothing reports;
+  - a ready PR into a non-main base must take --pending-bump;
+  - the pull_request trigger lists opened, synchronize, reopened and
+    ready_for_review, so marking a draft ready re-runs the full check on the
+    same head (without it a draft run's green could stand for a ready PR).
+    `edited` is deliberately NOT required: the job is heavy, and a retargeted
+    base is re-run by a push or a reopen (see the rationale doc).
   - it must carry no job-level `if:`, because a skipped job reports a
     conclusion branch protection accepts;
   - neither the job nor any of its steps may carry `continue-on-error`
@@ -51,22 +66,64 @@ REQUIRED = (
 )
 FULL_NAME = "check"
 DRAFT = "github.event.pull_request.draft"
-# The one expression form evaluated: `${{ <DRAFT> && 'a' || 'b' }}`.
-TERNARY = re.compile(r"^\$\{\{\s*" + re.escape(DRAFT)
-                     + r"\s*&&\s*'([^']*)'\s*\|\|\s*'([^']*)'\s*\}\}$")
+EVENT = "github.event_name"
+BASE = "github.base_ref"
+# (label, draft, event, base_ref, must the run take --pending-bump)
+SCENARIOS = (
+    ("a draft PR into main", True, "pull_request", "main", True),
+    ("a ready PR into main", False, "pull_request", "main", False),
+    ("a draft PR into batch/x", True, "pull_request", "batch/x", True),
+    ("a ready PR into batch/x", False, "pull_request", "batch/x", True),
+    ("a push to main", None, "push", "", False),
+    ("a manual run", None, "workflow_dispatch", "", False),
+)
+_WORDS = {"and", "or", "True", "False", "None"}
+TRIGGER_TYPES = ("opened", "synchronize", "reopened", "ready_for_review")
 
 
-def job_name(job_id: str, job: dict, draft: bool):
+def evaluate(expr, draft, event, base):
+    """Evaluate a GitHub expression over the three contexts this workflow
+    uses (`&&`, `||`, ==, !=, parentheses, string and true/false literals).
+    Returns (value,) or None when it cannot be told; None is never a pass."""
+    text = str(expr).strip()
+    if text.startswith("${{") and text.endswith("}}"):
+        text = text[3:-2].strip()
+    text = (text.replace(DRAFT, repr(draft)).replace(EVENT, repr(event))
+            .replace(BASE, repr(base)))
+    text = re.sub(r"\btrue\b", "True", text)
+    text = re.sub(r"\bfalse\b", "False", text)
+    text = text.replace("&&", " and ").replace("||", " or ")
+    bare = re.sub(r"'[^']*'", "", text)
+    if re.sub(r"==|!=|[()\s]", "", bare) and any(
+            w not in _WORDS for w in re.findall(r"[A-Za-z_][A-Za-z_.]*", bare)):
+        return None
+    if re.search(r"[^A-Za-z_.=!()\s]", bare):
+        return None
+    try:
+        return (eval(text, {"__builtins__": {}}, {}),)  # pylint: disable=eval-used  # nosec - whitelisted above
+    except Exception:  # pylint: disable=broad-except
+        return None
+
+
+def job_name(job_id: str, job: dict, draft=False, event="push", base=""):
     """The check-run name for this job, or None when it cannot be told."""
     name = job.get("name", job_id)
     if not isinstance(name, str):
         return None
     if "${{" not in name:
         return name
-    m = TERNARY.match(name.strip())
-    if not m:
+    got = evaluate(name, draft, event, base)
+    if got is None or not isinstance(got[0], str):
         return None
-    return m.group(1) if draft else m.group(2)
+    return got[0]
+
+
+def step_runs(step: dict, draft, event, base):
+    """Whether a step runs in a scenario; None when its `if:` cannot be told."""
+    if "if" not in step:
+        return True
+    got = evaluate(step["if"], draft, event, base)
+    return None if got is None else bool(got[0])
 
 
 def is_required(name: str, has_matrix: bool) -> bool:
@@ -80,9 +137,23 @@ def has_pending_bump(job: dict) -> bool:
                for step in job.get("steps") or [] if isinstance(step, dict))
 
 
+def trigger_problems(doc: dict, wf: str) -> list:
+    """The pull_request trigger must list every type in TRIGGER_TYPES."""
+    on = (doc or {}).get("on", (doc or {}).get(True))  # YAML reads a bare `on` as True
+    pr = on.get("pull_request") if isinstance(on, dict) else None
+    types = pr.get("types") if isinstance(pr, dict) else None
+    if not isinstance(types, list):
+        return [f"{wf}: the pull_request trigger has no `types:` list, so "
+                "ready_for_review does not re-run the check"]
+    return [f"{wf}: the pull_request trigger lacks type {t!r}"
+            for t in TRIGGER_TYPES if t not in types]
+
+
 def problems(doc: dict, wf: str) -> list:
     out = []
     jobs = (doc or {}).get("jobs") or {}
+    if any(isinstance(j, dict) and has_pending_bump(j) for j in jobs.values()):
+        out += trigger_problems(doc, wf)
     for job_id, job in jobs.items():
         if not isinstance(job, dict) or not has_pending_bump(job):
             continue
@@ -98,19 +169,33 @@ def problems(doc: dict, wf: str) -> list:
                 label = step.get("name") or step.get("run") or step.get("uses") or f"#{n + 1}"
                 out.append(f"{where}: step {label!r} has `continue-on-error`; its "
                            "failure would leave the required context green")
-        draft_name = job_name(job_id, job, draft=True)
-        full_name = job_name(job_id, job, draft=False)
-        if draft_name is None or full_name is None:
-            out.append(f"{where}: could not tell its check-run name from "
-                       f"{job.get('name')!r}")
-            continue
         matrix = bool((job.get("strategy") or {}).get("matrix"))
-        if is_required(draft_name, matrix):
-            out.append(f"{where}: a draft run (--pending-bump) reports the REQUIRED "
-                       f"context {draft_name!r}")
-        if full_name != FULL_NAME:
-            out.append(f"{where}: the full run reports {full_name!r}, not the "
-                       f"required {FULL_NAME!r}")
+        steps = [s for s in job.get("steps") or [] if isinstance(s, dict)]
+        pend = [s for s in steps if "--pending-bump" in str(s.get("run", ""))]
+        full = [s for s in steps if "check-marketplace.py" in str(s.get("run", ""))
+                and "--pending-bump" not in str(s.get("run", ""))]
+        for label, draft, event, base, want_pending in SCENARIOS:
+            name = job_name(job_id, job, draft, event, base)
+            pend_ran = [step_runs(s, draft, event, base) for s in pend]
+            full_ran = [step_runs(s, draft, event, base) for s in full]
+            if name is None or None in pend_ran or None in full_ran:
+                out.append(f"{where}: could not tell its check-run name or step "
+                           f"conditions for {label} from {job.get('name')!r}")
+                continue
+            pending = any(pend_ran)
+            if pending and is_required(name, matrix):
+                out.append(f"{where}: {label} (--pending-bump) reports the REQUIRED "
+                           f"context {name!r}" if draft else
+                           f"{where}: {label} takes --pending-bump and reports the "
+                           f"REQUIRED context {name!r}")
+            if pending != want_pending:
+                out.append(f"{where}: {label} {'does not take' if want_pending else 'takes'} "
+                           "--pending-bump, but must" + ("" if want_pending else " not"))
+            if not want_pending and name != FULL_NAME:
+                out.append(f"{where}: the full run ({label}) reports {name!r}, not the "
+                           f"required {FULL_NAME!r}")
+            if not want_pending and not any(full_ran):
+                out.append(f"{where}: {label} runs no full check-marketplace.py step")
     return out
 
 
@@ -127,10 +212,16 @@ def repo_problems() -> tuple:
     return found, out
 
 
-def fixture(name=None, job_if=None, matrix=False, job_coe=None, step_coe=None) -> dict:
+NONMAIN = f"({EVENT} == 'pull_request' && {BASE} != 'main')"
+FULL_IF = f"{DRAFT} != true && ({EVENT} != 'pull_request' || {BASE} == 'main')"
+PEND_IF = f"{DRAFT} == true || {NONMAIN}"
+
+
+def fixture(name=None, job_if=None, matrix=False, job_coe=None, step_coe=None,
+            full_if=FULL_IF, pend_if=PEND_IF, types=TRIGGER_TYPES) -> dict:
     job = {"runs-on": "ubuntu-latest", "steps": [
-        {"run": "python3 scripts/check-marketplace.py", "if": f"{DRAFT} != true"},
-        {"run": "python3 scripts/check-marketplace.py --pending-bump", "if": f"{DRAFT} == true"},
+        {"run": "python3 scripts/check-marketplace.py", "if": full_if},
+        {"run": "python3 scripts/check-marketplace.py --pending-bump", "if": pend_if},
     ]}
     if name is not None:
         job["name"] = name
@@ -143,17 +234,52 @@ def fixture(name=None, job_if=None, matrix=False, job_coe=None, step_coe=None) -
     if step_coe is not None:
         job["steps"].append({"name": "a suite", "run": "python3 x.py",
                              "continue-on-error": step_coe})
-    return {"jobs": {"check": job}}
+    on = {"pull_request": {"types": list(types)} if types is not None else None}
+    return {True: on, "jobs": {"check": job}}
 
 
-FIXED = "${{ " + DRAFT + " && 'check-draft (version bump pending at land)' || 'check' }}"
+PENDING_NAME = "'check-draft (version bump pending at land)'"
+FIXED = "${{ (" + DRAFT + " || " + NONMAIN + ") && " + PENDING_NAME + " || 'check' }}"
+DRAFT_ONLY = "${{ " + DRAFT + " && " + PENDING_NAME + " || 'check' }}"
+DRAFT_IF = (f"{DRAFT} != true", f"{DRAFT} == true")
 CASES = (
     # (label, doc, must_fail, text the failure must contain)
     ("the fixed shape passes", fixture(FIXED), False, ""),
     ("no spaces in the expression still evaluates", fixture(FIXED.replace(" && ", "&&")
                                                             .replace(" || ", "||")), False, ""),
+    # CLDDEV-160: the base-ref cases.
+    ("a ready PR into batch/x with the draft-only steps (the bug) fails",
+     fixture(DRAFT_ONLY, full_if=DRAFT_IF[0], pend_if=DRAFT_IF[1]), True,
+     "a ready PR into batch/x does not take --pending-bump"),
+    ("a base test without the event guard puts the pending run on a push to main",
+     fixture("${{ (" + DRAFT + " || " + BASE + " != 'main') && " + PENDING_NAME + " || 'check' }}",
+             full_if=f"{DRAFT} != true && {BASE} == 'main'",
+             pend_if=f"{DRAFT} == true || {BASE} != 'main'"), True,
+     "a push to main takes --pending-bump, but must not"),
+    ("a ready PR into main taking the pending run fails",
+     fixture(FIXED, full_if=f"{DRAFT} != true && {BASE} != 'main'",
+             pend_if=f"{DRAFT} == true || {BASE} == 'main'"), True,
+     "a ready PR into main takes --pending-bump, but must not"),
+    ("the name and the steps disagreeing on a batch PR fails (pending run named `check`)",
+     fixture(DRAFT_ONLY), True,
+     "a ready PR into batch/x takes --pending-bump and reports the REQUIRED context 'check'"),
+    ("a step if the suite cannot evaluate fails as could-not-tell",
+     fixture(FIXED, pend_if="contains(github.base_ref, 'batch')"), True, "could not tell"),
+    # The trigger types: each one removed turns it red.
+    ("a trigger without ready_for_review fails",
+     fixture(FIXED, types=("opened", "synchronize", "reopened")), True,
+     "lacks type 'ready_for_review'"),
+    ("a trigger without synchronize fails",
+     fixture(FIXED, types=("opened", "reopened", "ready_for_review")), True,
+     "lacks type 'synchronize'"),
+    ("a trigger without opened or reopened fails",
+     fixture(FIXED, types=("synchronize", "ready_for_review")), True, "lacks type 'opened'"),
+    ("a pull_request trigger with no types list fails", fixture(FIXED, types=None), True,
+     "no `types:` list"),
+    ("extra trigger types (edited) are allowed",
+     fixture(FIXED, types=TRIGGER_TYPES + ("edited",)), False, ""),
     ("the pre-fix shape (no name: draft reports `check`) fails", fixture(), True,
-     "draft run (--pending-bump) reports the REQUIRED context 'check'"),
+     "a draft PR into main (--pending-bump) reports the REQUIRED context 'check'"),
     ("a literal name `check` fails", fixture("check"), True, "REQUIRED context 'check'"),
     ("an inverted expression fails", fixture("${{ " + DRAFT + " && 'check' || 'check-draft' }}"),
      True, "REQUIRED context 'check'"),
@@ -162,8 +288,8 @@ CASES = (
     ("a matrix leg of `build` fails", fixture("${{ " + DRAFT + " && 'build' || 'check' }}",
                                               matrix=True), True, "REQUIRED context 'build'"),
     ("a full run not named `check` fails (every PR would wait forever)",
-     fixture("${{ " + DRAFT + " && 'check-draft' || 'check-full' }}"), True,
-     "the full run reports 'check-full'"),
+     fixture("${{ (" + DRAFT + " || " + NONMAIN + ") && 'check-draft' || 'check-full' }}"), True,
+     "the full run (a ready PR into main) reports 'check-full'"),
     ("an expression it cannot evaluate fails as could-not-tell",
      fixture("${{ format('check{0}', " + DRAFT + ") }}"), True, "could not tell"),
     ("a job-level if (skipped job) fails", fixture(FIXED, job_if=f"{DRAFT} != true"), True,

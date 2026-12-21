@@ -55,7 +55,7 @@ at this repo. The .ps1 runs wherever PowerShell 7 resolves, with
 `OS=Windows_NT` in the child only, as in test_promote_gate_effective_tree.py.
 
 Rule time: every .ps1 case is marked `slow` except the first agreement map,
-which runs both real gates by default; every .sh case runs by default, so the
+which runs both real gates in the serial `wallclock` step (CLDDEV-255); every .sh case runs by default, so the
 default run keeps each must-block and must-allow case on bash. conftest
 deselects `slow` unless `-m slow` or `--run-slow`; CI runs it in
 `crew-shell-matrix (ubuntu-latest)` and `crew-windows-slow`
@@ -661,10 +661,14 @@ def _chosen(flavour, repo, command):
 
 
 def _agreement_params():
-    """One param per agreement map; all but the first are `slow`."""
+    """One param per agreement map; all but the first are `slow`, the first `wallclock`."""
     out = []
     for i in range(len(_AGREEMENT)):
-        marks = [needs_bash, needs_pwsh] + ([pytest.mark.slow] if i else [])
+        # map0 runs by default, so it is `wallclock` (CLDDEV-255): the .ps1
+        # gate's 16s deadline counts from process start and PowerShell
+        # start-up under CI's `-n 16` spends it (BLOCKED where .sh chooses).
+        marks = ([needs_bash, needs_pwsh]
+                 + ([pytest.mark.slow] if i else [pytest.mark.wallclock]))
         out.append(pytest.param(i, marks=marks, id=f"map{i}"))
     return out
 

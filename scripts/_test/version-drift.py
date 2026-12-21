@@ -30,6 +30,7 @@ import os
 import subprocess
 import sys
 import tempfile
+from unittest.mock import patch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TARGET = os.path.join(os.path.dirname(HERE), "check-marketplace.py")
@@ -114,8 +115,49 @@ def init(tmp: str) -> None:
     commit(tmp, "initial", 0)
 
 
-def run_check(tmp: str) -> list[str]:
+def compare_readers(run, counts: list[int] | None = None):
+    """Run cold both times. Popen sees subprocess.run's children too."""
+    popen = subprocess.Popen
+    children = []
+    batches = []
+
+    def start(args, **kwargs):
+        # The caller owns the child. Closing it here would mask a leak.
+        child = popen(args, **kwargs)  # pylint: disable=consider-using-with
+        children.append(child)
+        if "cat-file" in args:
+            batches.append(child)
+        return child
+
+    def without_batch(args, **kwargs):
+        if "cat-file" in args:
+            raise OSError("simulate unavailable cat-file")
+        return popen(args, **kwargs)
+
+    with patch.object(CHECKER, "_DECLARED", {}), patch.object(subprocess, "Popen", start):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            actual = run()
+        assert not out.getvalue(), out.getvalue()
+        assert len(batches) == 1, f"expected one cat-file, got {len(batches)}"
+        assert all(child.poll() is not None for child in batches), "cat-file still running"
+    if counts is not None:
+        counts.append(len(children))
+    with patch.object(CHECKER, "_DECLARED", {}), patch.object(subprocess, "Popen", without_batch):
+        note = io.StringIO()
+        with contextlib.redirect_stderr(note):
+            expected = run()
+        assert actual == expected, (actual, expected)
+        assert len(note.getvalue().splitlines()) == 1, note.getvalue()
+    return actual
+
+
+def run_check(tmp: str, counts: list[int] | None = None) -> list[str]:
     """Run the real check_versions with the checker's ROOT pointed at a fixture."""
+    return compare_readers(lambda: check_fixture(tmp), counts)
+
+
+def check_fixture(tmp: str) -> list[str]:
     old_root, old_manifest = CHECKER.ROOT, CHECKER.MARKETPLACE
     CHECKER.ROOT = tmp
     CHECKER.MARKETPLACE = os.path.join(tmp, ".claude-plugin", "marketplace.json")
@@ -303,6 +345,10 @@ KEPT = ("check_registration", "check_versions")
 
 
 def run_main(tmp: str, *argv: str) -> tuple[int, str]:
+    return compare_readers(lambda: main_fixture(tmp, *argv))
+
+
+def main_fixture(tmp: str, *argv: str) -> tuple[int, str]:
     os.makedirs(os.path.join(tmp, "skills"), exist_ok=True)
     saved = {n: getattr(CHECKER, n) for n in dir(CHECKER) if n.startswith("check_")}
     old_root, old_manifest = CHECKER.ROOT, CHECKER.MARKETPLACE
@@ -397,7 +443,72 @@ def s_pending_bump_keeps_other_failures(tmp: str) -> str | None:
     return None
 
 
+def s_spawn_count(tmp: str) -> str | None:
+    """Other never bumps, so both walks must reach the initial manifest."""
+    init(tmp)
+    counts = []
+    for index in range(1, 60):
+        manifest(tmp, f"1.0.{index}")
+        commit(tmp, "bump crew", index * STEP)
+        if index in (29, 59):
+            assert not run_check(tmp, counts)
+    if max(counts) > 10 or abs(counts[0] - counts[1]) > 2:
+        return f"git spawns at 30 and 60 commits: {counts}"
+    print(f"       git spawns at 30 and 60 commits: {counts}")
+    return None
+
+
+def s_batch_dies(tmp: str) -> str | None:
+    """Losing the reader after HEAD must not hide the branch's earlier bump."""
+    s_main_merged_into_branch(tmp)
+    expected = run_check(tmp)
+    read_blob = CHECKER._batch_blob
+    children = []
+
+    def stop_after_reply(child, spec):
+        result = read_blob(child, spec)
+        children.append(child)
+        child.kill()
+        child.wait(timeout=5)
+        return result
+
+    note = io.StringIO()
+    with patch.object(CHECKER, "_batch_blob", stop_after_reply), contextlib.redirect_stderr(note):
+        assert check_fixture(tmp) == expected
+    if len(children) != 1 or len(note.getvalue().splitlines()) != 1:
+        return "expected one batch and one fallback note"
+    return None
+
+
+def check_gap(tmp: str, missing: bool) -> None:
+    """The change before the gap must fall outside the diff window."""
+    init(tmp)
+    plugin_file(tmp, "crew", "changed before gap\n")
+    path = os.path.join(tmp, ".claude-plugin", "marketplace.json")
+    if missing:
+        os.unlink(path)
+    else:
+        with open(path, "w", encoding="utf-8", errors="strict", newline="\n") as handle:
+            handle.write("not JSON")
+    commit(tmp, "break manifest", 100)
+    manifest(tmp, "1.0.0")
+    commit(tmp, "restore manifest", 200)
+    assert not run_check(tmp)
+
+
+def s_gaps(tmp: str) -> None:
+    """A missing reply has no body. Bound a mistaken read of it."""
+    for kind in ("malformed", "missing"):
+        repo = os.path.join(tmp, kind)
+        os.mkdir(repo)
+        subprocess.run([sys.executable, __file__, "--gap", repo, kind],
+                       check=True, timeout=30)
+
+
 MAIN_CASES = [
+    ("git spawns stay flat from 30 to 60 commits", s_spawn_count),
+    ("cat-file dies after the first reply", s_batch_dies),
+    ("malformed and missing manifests stop the walk", s_gaps),
     ("--pending-bump: drift is pending at land, exit 0", s_pending_bump_reports_and_passes),
     ("no flag: the same drift still fails", s_no_flag_still_fails),
     ("--pending-bump on branch main: ignored, drift fails", s_pending_bump_ignored_on_main),
@@ -441,4 +552,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--gap"]:
+        check_gap(sys.argv[2], sys.argv[3] == "missing")
+        sys.exit(0)
     sys.exit(main())

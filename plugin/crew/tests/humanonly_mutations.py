@@ -120,8 +120,8 @@ HUMANONLY_MUTATIONS = (
      _L + "test_a_quoted_or_padded_confirmation_records_nothing"
           "[please run /crew:confirm-config cc-0123abcd for me]"),
     ("humanOnly live: the wrapper drops a confirm-config prompt", WRAP,
-     "[Aa][Pp][Pp][Rr][Oo][Vv][Ee]*|*crew:confirm-config*) ;;",
-     "[Aa][Pp][Pp][Rr][Oo][Vv][Ee]*) ;;",
+     "*crew:approve*|*crew:confirm-config*) ;; *)\n",
+     "*crew:approve*) ;; *)\n",
      _L + "test_the_wrapper_passes_a_confirm_config_prompt_to_python"),
     ("confirm-config: propose no longer tells the agent the exact command to relay", CC,
      '        f"  To apply it, type /crew:confirm-config {record[\'change_id\']} as its own prompt, "\n',

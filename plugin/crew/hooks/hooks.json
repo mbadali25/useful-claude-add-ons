@@ -4,7 +4,7 @@
       { "hooks": [{"type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew-hook.sh\" SessionStart", "timeout": 30}] }
     ],
     "UserPromptSubmit": [
-      { "hooks": [{"type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew-hook.sh\" UserPromptSubmit", "timeout": 30}] }
+      { "hooks": [{"type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew-hook.sh\" UserPromptSubmit", "timeout": 40}] }
     ],
     "PreToolUse": [
       { "matcher": "Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit",

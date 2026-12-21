@@ -61,6 +61,18 @@ are left out of the blank, each with its reason; `template.annotated.md` shows w
 
    `--check` warns about the repo file, `--check-global` about the machine file, and `--inert`
    lists settings crew does not act on: a misspelt key, or a key in the wrong file.
+   To see everything stale in both files at once, run the read-only doctor:
+
+   ```
+   python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_config_doctor.py" --repo .
+   ```
+
+   It names obsolete (removed), unregistered, wrong-layer and out-of-range keys and an old or newer
+   schema, never prints a value, writes nothing, and exits 0 (none), 1 (findings) or 3 (a file
+   could not be read). Keys under humanOnly, trust-root and protected roots are only reported.
+   To remove the removed (tombstoned) keys that still hold their old default, add `--apply`: each
+   file is backed up first as `<file>.bak-<UTC>`, only those keys go, every other key stays as
+   written, and a repo schema newer than the plugin is warned about and left alone. Kept values are preserved but the file is re-serialised (`1e5` becomes `100000.0`, `1.10` becomes `1.1`, `\u00e9` becomes UTF-8, inline arrays are expanded, the indent is normalised, a trailing newline is added). The backup is owner-only on POSIX only (on Windows its mode reads back 0o666, like the config itself). A write by another session landing between the final re-read and the replace, mostly on the shared machine file, is lost: there is no lock, and the backup holds what was read.
 5. An older repository set up by crew 0.20 needs `/crew:migrate` first. After a plugin update, run
    step 4 again: `--check-global` lists keys the machine file does not set. `/crew:help` lists more.
 
@@ -69,6 +81,7 @@ are left out of the blank, each with its reason; `template.annotated.md` shows w
 Follow these steps in order. Do not ask the owner anything this guide or `keys.json` answers.
 
 1. Read this guide and `keys.json`, both in `${CLAUDE_PLUGIN_ROOT}/docs/configuration/`.
+   `crew_config.py --guide` prints the absolute path of this guide.
 2. See what is set now, and which layer set it:
 
    ```
@@ -76,19 +89,18 @@ Follow these steps in order. Do not ask the owner anything this guide or `keys.j
    ```
 
 3. Ask the owner only these questions, and only for values not already set the way they want:
-   - Which tracker holds tickets (`tracker`: `files`, `obsidian`, `jira` or `sdp`), and for Jira
-     the project (`jira.project`). Repo file. Do not ask for `jira.cloudId`: `/crew:jira-sync`
-     caches it.
+   - Which `tracker` to use (`files`, `obsidian`, `jira` or `sdp`) and, for Jira, which
+     `jira.project`. Repo file. Skip `jira.cloudId` because `/crew:jira-sync` caches it.
    - Which reviewers to try and in what order (`qa.provider`, usually `auto`, and `qa.order`), and
      any model pin (`qa.codex.model`, `qa.kimi.model`). Machine file, unless this one repo differs.
    - Which targets are dev, qa or prod (`tiers`, entries `<kind>:<name>`). Machine file.
    - Which hosts and databases are production (`production.hosts`, `production.databases`) and
      which Terraform targets are not (`environments.nonProd`). Repo file.
    - How much the PM may do on its own (`pm.authority`: `report-only`, `act` or `autonomous`).
-4. Do not ask about, and do not set, keys that have not landed yet:
-   - The run mode (`mode`) arrives with R-M1; do not set it yet.
-   - Service accounts (`accounts`) arrive with R-A1; do not set them yet.
-   - Production hours (`production.hours`) arrive with R-40; do not set them yet.
+   - Ask the owner for protected business hours and the time zone. Set `production.hours`
+     and `production.windows` only in the machine file, never from a repo file. Both are
+     protected. Confirmed windows override business hours. Until R-45 nothing acts on the report.
+4. Skip service accounts (`accounts`, R-A1) until they land.
 5. Write a repo key with a dry run first, show it to the owner, then apply it with both digests
    the dry run printed: `digest:` goes to `--expect` and `machine digest:` to `--expect-global`, so
    the write refuses if either file changed since the dry run:
@@ -138,14 +150,11 @@ no confirmation; [`reference.md`](reference.md), "Git commands", says how.
 
 ## 5. Worked examples
 
-Each file is a partial config: it holds only the keys it shows, every other key stays at its
-default, and it passes the checks in CI. A `repo-` file is a repo file; a `machine-` file is a
-machine file. To use one, copy it into a layer that has no file yet, or apply its keys one at a time
-with `--set` as in section 3. `schema` is the exception: the repo writer refuses it, and
-`/crew:init` sets it.
+Each checked example covers one layer, named by its `repo-` or `machine-` prefix.
+Copy it into an empty layer or apply individual keys with `--set` as in section 3.
+Only `/crew:init` sets `schema`. The repo writer refuses it.
 
-- [`examples/repo-minimal.json`](examples/repo-minimal.json): the smallest repo file, the schema
-  version and a tracker.
+- [`examples/repo-minimal.json`](examples/repo-minimal.json): the schema version and a tracker.
 - [`examples/repo-production.json`](examples/repo-production.json): production hosts and
   databases as globs, and the Terraform targets that are not production.
 - [`examples/machine-reviewers-kimi-first.json`](examples/machine-reviewers-kimi-first.json):
@@ -156,7 +165,30 @@ with `--set` as in section 3. `schema` is the exception: the repo writer refuses
   and one prod target. The names are placeholders. Tiers are report-only until R-01 lands, and a
   target the map does not list resolves to `unknown`.
 
-More examples arrive with the keys they need (R-M1, R-A1, R-40).
+### Having Codex write the code
+
+Pin the developer to Codex and name its model, then `/crew:implement` runs it through `crew_codex_dev.py`
+(`workspace-write` sandbox in the ticket's worktree; see `skills/crew-providers/alternative-providers.md`,
+"Codex dev run"):
+
+```
+python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_config.py" --set dev.provider=codex
+python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_config.py" --set dev.codex.model=gpt-6.3-astra
+```
+
+A missing `codex` CLI or an unpinned or rejected model stops the run with `CODEX DEV UNAVAILABLE`; crew does not
+quietly write the code on Claude instead. No key is added: `dev.codex.model` and `dev.codex.reasoningEffort` are
+the existing keys. Codex's sandbox is what keeps the run in the worktree; crew's checks after the run are a
+best-effort tripwire with known limits, listed under "Codex dev run" in that skill file.
+
+**Operating mode** ([machine example](examples/machine-mode-guided.json)).
+With your approval, `/crew:init` adds `mode: guided` to the machine file when the key is absent.
+Only the machine owner can opt in to `directive`, a protected widening. A repo can set
+`mode` to `guided` or inherit with `null`. A ticket header can request `mode: guided`, and a
+run can request guided mode. The resolver reports and ignores `directive` in any of those
+three places. Missing, unreadable or invalid machine settings default to `guided`.
+Run `python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_mode.py" show` to see the source and
+any ignored settings. The mode does not change crew's decisions yet.
 
 ## 6. Where each key family is explained
 

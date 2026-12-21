@@ -1,7 +1,7 @@
 """agents/session-relay.md: the Haiku 5.5 relay is a pin on a transport agent (L-0797).
 
 It is not a fifth role: no tier, no `dev.roles`/`qa.roles` kind. What it must
-stay is cheap (Haiku), narrow (two tools, none of them a read or write tool) and
+stay is cheap (Haiku), narrow (four tools, none of them a read or write tool) and
 transport-only (the never-list is in the prompt).
 """
 
@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.join(HERE, os.pardir, "hooks", "scripts"))
 
 import context  # noqa: F401,E402  pylint: disable=unused-import
 import crew_fixtures  # noqa: E402  pylint: disable=wrong-import-position
+import crew_keys  # noqa: E402  pylint: disable=wrong-import-position
 import crew_state  # noqa: E402  pylint: disable=wrong-import-position
 import role_write_guard  # noqa: E402  pylint: disable=wrong-import-position
 
@@ -43,10 +44,16 @@ def test_the_relay_is_pinned_to_haiku_5_5():
 
 def test_the_relay_holds_exactly_the_transport_tools():
     tools = {t.strip() for t in _field("tools").split(",")}
-    assert tools == {"SendMessage", "ListAgents"}
+    assert tools == {
+        "SendMessage", "ListAgents", "mcp__ai-connect__peer_list", "mcp__ai-connect__peer_send",
+    }
 
 
-@pytest.mark.parametrize("tool", ["Read", "Write", "Edit", "MultiEdit", "Bash", "PowerShell", "NotebookEdit"])
+@pytest.mark.parametrize("tool", [
+    "Read", "Write", "Edit", "MultiEdit", "Bash", "PowerShell", "NotebookEdit",
+    "mcp__ai-connect__peer_read", "mcp__ai-connect__peer_context",
+    "mcp__ai-connect__peer_set_state", "mcp__ai-connect__peer_set_status",
+])
 def test_the_relay_holds_no_read_write_or_shell_tool(tool):
     assert tool not in {t.strip() for t in _field("tools").split(",")}
 
@@ -87,6 +94,11 @@ def test_the_write_guard_blocks_a_relay_write(tmp_path, agent_type):
     "FROM>TO | TYPE | IDS | NEED:",
     "RELAY OUT to <name>",
     "PEER IN from <name>",
+    "TRANSPORT: auto", "TRANSPORT: ai-connect", "TRANSPORT: internal",
+    "Fall back to internal once", "NOT_CONNECTED", "connection to the Bridge lost", "TOO_LARGE",
+    "ambiguous recipient", "not retried", "Never pass `file` or `lines`",
+    "recipient not online, delivery unconfirmed",
+    "to | via ai-connect|internal | summary | msg_id", " | fell back: <reason>",
     "could not verify recipient",
     "do not invent or alter a name",
 ])
@@ -94,13 +106,69 @@ def test_the_prompt_keeps_the_transport_only_rules(phrase):
     assert phrase in _read(AGENT)
 
 
+_AUTO = "- `TRANSPORT: auto` "
+_FALLBACK = "Fall back to internal once"
+
+
+def _ai_connect_first(text):
+    """True when the `auto` transport goes to AI Connect first and internal
+    messaging only after it: the auto bullet starts with the peer_list check,
+    names no internal step or SendMessage before it, and the fall-back line
+    comes after that bullet (CLDDEV-223)."""
+    lines = text.splitlines()
+    auto = [n for n, line in enumerate(lines) if line.startswith(_AUTO)]
+    fallback = [n for n, line in enumerate(lines) if _FALLBACK in line]
+    if len(auto) != 1 or len(fallback) != 1 or fallback[0] <= auto[0]:
+        return False
+    bullet = lines[auto[0]][len(_AUTO):]
+    if not bullet.startswith("checks `peer_list` (`mcp__ai-connect__peer_list`) first."):
+        return False
+    first_peer = bullet.find("peer_list")
+    return all(word not in bullet[:first_peer]
+               for word in ("internal", "SendMessage", "ListAgents"))
+
+
+def test_auto_uses_ai_connect_first_and_internal_only_after():
+    assert _ai_connect_first(_read(AGENT))
+
+
+@pytest.mark.parametrize("sabotage", [
+    # CLDDEV-223: the reviewer's swap of PR #874 that 76 tests let through.
+    ("checks `peer_list` (`mcp__ai-connect__peer_list`) first.",
+     "uses the internal steps first (SendMessage); only if that fails, checks `peer_list` "
+     "(`mcp__ai-connect__peer_list`)."),
+    ("checks `peer_list` (`mcp__ai-connect__peer_list`) first.",
+     "sends with SendMessage, then checks `peer_list` (`mcp__ai-connect__peer_list`) first."),
+])
+def test_a_swapped_transport_order_is_caught(sabotage):
+    old, new = sabotage
+    text = _read(AGENT)
+    assert old in text
+    assert not _ai_connect_first(text.replace(old, new))
+
+
+def test_a_fallback_moved_ahead_of_auto_is_caught():
+    lines = _read(AGENT).splitlines()
+    fallback = next(n for n, line in enumerate(lines) if _FALLBACK in line)
+    auto = next(n for n, line in enumerate(lines) if line.startswith(_AUTO))
+    lines.insert(auto, lines.pop(fallback))
+    assert not _ai_connect_first("\n".join(lines))
+
+
+def test_the_relay_transport_key_says_ai_connect_first():
+    summary = crew_keys.KEY_META["relay.transport"]["summary"]
+    assert summary.index("AI Connect first") < summary.index("falls back")
+
+
 VALIDATOR = os.path.join("hooks", "scripts", "_test", "validate-prompts.py")
 
 
 def _validate_copy(tmp_path, agent, new_model):
     root = tmp_path / "plugin" / "crew"
+    # docs/ is kept: prompts name ${CLAUDE_PLUGIN_ROOT}/docs/configuration/guide.md,
+    # and the validator checks every such path exists.
     shutil.copytree(PLUGIN, root, ignore=shutil.ignore_patterns(
-        "tests", "__pycache__", "*.pyc", "evals", "docs"))
+        "tests", "__pycache__", "*.pyc", "evals"))
     path = root / "agents" / agent
     text = path.read_text(encoding="utf-8")
     new = re.sub(r"^model:.*$", f"model: {new_model}", text, count=1, flags=re.M)

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build the crew 1.0 guides -- HTML, DOCX and PDF -- from the Markdown
-sources in this directory. Reproduces the commit-cbbdfca2 build (theme
+sources here and in the plugin. Reproduces the commit-cbbdfca2 build (theme
 `midnight`, brand `neutral`, LibreOffice on Linux), so a rebuild after any
 guide edit is one command rather than a remembered ad hoc recipe.
 
@@ -12,11 +12,12 @@ way a hand-authored page picks up the house stylesheet, and converted to
 .docx/.pdf by `convert_for_os`: LibreOffice (`render_engine.to_soffice`) on
 Linux only, Microsoft Word over COM (`build_report.to_word`) on Windows, never
 the other way round (owner rule 2026-11-10, root CLAUDE.md). When that pass is
-skipped (no Word, or macOS) the build still writes every HTML, prints a final
-SKIPPED summary and exits 3, because the committed DOCX/PDF are then stale;
+skipped (Word or pywin32 missing on Windows, or macOS) the build still writes
+every HTML, prints a final SKIPPED summary and exits 3, because the committed
+DOCX/PDF are then stale;
 `--html-only` is the deliberate HTML-only build and exits 0.
 
-Two things this script adds that plain python-markdown does not do for you:
+Three things this script adds to plain python-markdown:
 
 1. **Fence dedent.** `FencedBlockPreprocessor.FENCED_BLOCK_RE`
    (`markdown/extensions/fenced_code.py`) anchors its opening/closing fence on
@@ -32,6 +33,9 @@ Two things this script adds that plain python-markdown does not do for you:
    section (see `README.md`'s "Built artifacts" table): the appendix's own
    headings are demoted one level first, so its top-level heading lands as an
    H2 (or H3, folded under an H2) rather than a second, competing H1.
+3. **Cross-tree links.** The Configuration Guide comes directly from the
+   plugin. Its relative links must resolve inside the repository and become
+   GitHub URLs so they also work in downloaded documents.
 
 The extra code-block CSS this script injects (`CODE_BLOCK_CSS`) uses only
 BARE element selectors (`pre`, never `pre code`) on purpose: LibreOffice's
@@ -70,6 +74,7 @@ GUIDES_DIR = SRC.parent
 # --check's 1 (stale) and 2 (check did not run).
 SKIPPED_RC = 3
 REPO_ROOT = SRC.parents[3]
+REPO_BLOB_URL = "https://github.com/mbadali25/useful-claude-add-ons/blob/main/"
 DOC_BUILDER_SCRIPTS = REPO_ROOT / "skills" / "doc-builder" / "scripts"
 
 sys.path.insert(0, str(DOC_BUILDER_SCRIPTS))
@@ -80,6 +85,8 @@ house_style = resolve_brand = render_engine = None  # pylint: disable=invalid-na
 MD_EXTENSIONS = ["tables", "fenced_code", "sane_lists", "toc"]
 
 # name -> ordered list of source .md files folded into it (parent first).
+# Bare names live in src/. Entries with / are repo-relative and sources
+# outside src/ get their relative links rewritten.
 # Matches README.md's "Built artifacts" table exactly; keep the two in sync.
 GUIDES = {
     "quickstart": ["quickstart.md"],
@@ -88,6 +95,7 @@ GUIDES = {
     "working-with-codex": ["working-with-codex.md"],
     "troubleshooting": ["troubleshooting.md", "auto-cycle.md"],
     "guide": ["guide.md"],
+    "configuration-guide": ["plugin/crew/docs/configuration/guide.md"],
     "configuration-reference": ["configuration-reference.md"],
     "autopilot": ["autopilot.md"],
 }
@@ -150,16 +158,11 @@ def dedent_fences(text: str) -> str:
     return "\n".join(out)
 
 
-def demote_headings(text: str, by: int = 1) -> str:
-    """Raise every ATX heading's level by `by` (# -> ##, capped at ######),
-    skipping lines inside a fenced block so a `#` in example output is never
-    mistaken for a heading. Assumes `dedent_fences` has already run, so every
-    fence here starts at column 0."""
-    lines = text.split("\n")
-    out = []
+def prose_lines(lines: list[str]):
+    """Yield indices and lines outside dedented fences, excluding the fences."""
     in_fence = False
     fence_char = None
-    for line in lines:
+    for index, line in enumerate(lines):
         stripped = line.strip()
         if stripped[:3] in ("```", "~~~"):
             marker = stripped[0]
@@ -167,15 +170,63 @@ def demote_headings(text: str, by: int = 1) -> str:
                 in_fence, fence_char = True, marker
             elif marker == fence_char:
                 in_fence = False
-            out.append(line)
             continue
         if not in_fence:
-            m = _HEADING_RE.match(line)
-            if m:
-                level = min(len(m.group(1)) + by, 6)
-                line = ("#" * level) + m.group(2)
-        out.append(line)
-    return "\n".join(out)
+            yield index, line
+
+
+def demote_headings(text: str, by: int = 1) -> str:
+    """Raise ATX heading levels by `by` (capped at ######) outside fences."""
+    lines = text.split("\n")
+    for index, line in prose_lines(lines):
+        m = _HEADING_RE.match(line)
+        if m:
+            level = min(len(m.group(1)) + by, 6)
+            lines[index] = ("#" * level) + m.group(2)
+    return "\n".join(lines)
+
+
+def source_path(entry: str) -> pathlib.Path:
+    """Resolve a GUIDES entry without allowing rooted paths or parent hops."""
+    path = pathlib.PureWindowsPath(entry)
+    if path.anchor or ".." in path.parts:
+        raise ValueError(f"invalid guide source: {entry}")
+    base = REPO_ROOT if "/" in entry else SRC
+    source = (base / entry).resolve()
+    if not source.is_relative_to(REPO_ROOT):
+        raise ValueError(f"guide source outside repository: {entry}")
+    return source
+
+
+# Match code spans first so a literal example is consumed as a unit. A link
+# can itself have a code-formatted label, e.g. [`keys.json`](keys.json).
+_CODE_OR_LINK = re.compile(
+    r"(?P<ticks>`+)(?!`).*?(?<!`)(?P=ticks)(?!`)|"
+    r"(?P<label>\[[^\]]*\]\()(?P<target>[^)]+)\)"
+)
+
+
+def rewrite_links(text: str, source: pathlib.Path) -> str:
+    """Validate and rebase relative Markdown links outside code examples."""
+    def replace(match: re.Match) -> str:
+        target = match["target"]
+        if (not target or target.lower().startswith(("http:", "https:", "mailto:", "#", "/"))
+                or "${" in target or "<" in target):
+            return match[0]
+        name, sep, fragment = target.partition("#")
+        path = (source.parent / name).resolve()
+        location = f"{source}:{index + 1}: {target}"
+        if not path.is_relative_to(REPO_ROOT):
+            raise ValueError(f"{location} outside repository")
+        if not path.exists():
+            raise ValueError(f"{location} does not exist")
+        relative = path.relative_to(REPO_ROOT).as_posix()
+        return f"{match['label']}{REPO_BLOB_URL}{relative}{sep}{fragment})"
+
+    lines = text.split("\n")
+    for index, line in prose_lines(lines):
+        lines[index] = _CODE_OR_LINK.sub(replace, line)
+    return "\n".join(lines)
 
 
 def build_source(names: list[str]) -> str:
@@ -184,8 +235,12 @@ def build_source(names: list[str]) -> str:
     trailing section."""
     parts = []
     for i, name in enumerate(names):
-        text = strip_frontmatter((SRC / name).read_text(encoding="utf-8"))
-        text = dedent_fences(text)
+        source = source_path(name)
+        with source.open(encoding="utf-8", errors="strict", newline=None) as stream:
+            raw = stream.read()
+        text = dedent_fences(strip_frontmatter(raw))
+        if not source.is_relative_to(SRC):
+            text = rewrite_links(text, source)
         if i > 0:
             text = demote_headings(text, by=1)
         parts.append(text.strip("\n"))
@@ -274,9 +329,10 @@ def convert_for_os(html_path: str, platform: str | None = None) -> int:
     if plat.startswith("linux"):
         return render_engine.to_soffice(html_path, want_docx=True, want_pdf=True)
     if plat == "win32":
-        if not render_engine._word_com_available():  # pylint: disable=protected-access
-            print(f"SKIPPED DOCX/PDF for {html_path}: Microsoft Word (COM, pywin32) is "
-                  "not available on this Windows machine, so only the HTML was built. "
+        ok, reason = render_engine.word_com_status()
+        if not ok:
+            print(f"SKIPPED DOCX/PDF for {html_path}: Word over COM cannot run: "
+                  f"{reason}. Only the HTML was built. "
                   "LibreOffice is not used off Linux (owner rule 2026-11-10).",
                   file=sys.stderr)
             return SKIPPED_RC

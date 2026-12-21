@@ -679,7 +679,10 @@ lists the machine file's (add `--repo` for the repo file's) and
 `~/.claude/crew/profile.json` (and in your vault when `memory.vaultPath` is
 set), so `--rebuild --repo` or `--rebuild --global` regenerates a lost or
 corrupt file from the template plus that profile, as a dry run until
-`--apply`.
+`--apply`. A global rebuild ignores the profile's `verifyTrust` values.
+It keeps the current machine file's block or uses an empty owner list if
+the block is unavailable. A global restore accepts a backup only if it
+omits `verifyTrust` or its block matches the current file.
 
 ## Common setups
 
@@ -859,7 +862,10 @@ until it is deleted or accepted with `--accept-dropped <key>`. {dropped} keys we
 removed (ticket L-0725) and are now constants in `crew_state`
 (`crew_dropped.DROPPED` lists each with its constant); a config still carrying
 one is reported as having no effect (`crew_config.py --inert`, `/crew:status`, and the
-SessionStart notice).
+SessionStart notice). `crew_config_doctor.py --repo <dir>` reports every stale key in both files
+at once, read-only: removed, unregistered, wrong-layer and out-of-range keys and an old or newer
+schema, by name and never by value (exit 0 none, 1 findings, 3 could not tell). Its `--apply`
+removes only a removed key that still holds its old default, after a `<file>.bak-<UTC>` backup.
 
 ## Counts by family
 

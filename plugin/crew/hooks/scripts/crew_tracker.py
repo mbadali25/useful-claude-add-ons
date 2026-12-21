@@ -5,6 +5,7 @@
     python3 crew_tracker.py move    --ticket T-0042 --to spec [--root .] [--json]
     python3 crew_tracker.py read    --ticket T-0042 [--root .] [--json]
     python3 crew_tracker.py archive --ticket L-0509 [--root .] [--json]
+    python3 crew_tracker.py retitle --ticket T-0042 --title "..." [--root .] [--json]
 
 The lifecycle commands call this at their status transitions instead of each
 restating, in prose, how a tracker is written. One line per backend is
@@ -24,7 +25,7 @@ collapses into a safe-looking value, and every write below refuses on it.
 
 - files: `.work/INDEX.md`, one row per ticket, `<id> | <status> | <risk> |
   <repo> | <title>`. `move` rewrites the status cell of the one row whose id
-  cell matches exactly.
+  cell matches exactly. `retitle` rewrites only the title cell of that row.
 - obsidian: files, plus the Kanban board in the vault (below).
 - jira, sdp: `delegated`, with the sync command to run, at the two boundaries
   only (`in-progress`, `done`) and naming the target status; every other move
@@ -250,6 +251,7 @@ _SYNC = {"jira": "/crew:jira-sync", "sdp": "/crew:sdp-sync"}
 # Jira and SDP are pushed at pickup and completion, never mid-task (jira-sync.md).
 _PUSH_AT = ("in-progress", "done")
 _CREATE_DELEGATED = "create the tracker item through MCP, as brainstorm.md step 1 says"
+_RETITLE_DELEGATED = "rename the tracker item through MCP; crew_tracker.py retitle covers INDEX and the board only"
 _EXIT = {FAILED: 1, UNREADABLE: 1, DELEGATED: 3}
 
 
@@ -891,6 +893,76 @@ def _files_move(root, ticket, status, reopen=False):
     return _atomic_update(os.path.join(root, ".work", "INDEX.md"), INDEX_REL, backend, compute)
 
 
+def _set_title(line, title):
+    """`line` with only its title cell's text replaced; padding and pipes kept.
+    The caller has checked `_cells(line)` has exactly five cells and that
+    `title` has no edge whitespace (a cell's padding is read back as its own)."""
+    body = line.rstrip("\r\n")
+    ending = line[len(body):]
+    parts = body.split("|")
+    index = 5 if body.lstrip().startswith("|") else 4
+    cell = parts[index]
+    if cell.strip():
+        lead = cell[:len(cell) - len(cell.lstrip())]
+        trail = cell[len(cell.rstrip()):]
+    else:
+        lead, trail = cell, ""
+    parts[index] = lead + title + trail
+    return "|".join(parts) + ending
+
+
+def _title_cell_problem(line, ticket):
+    """Why the title cell of INDEX row `line` cannot be told, or None. `_cells`
+    strips every edge pipe, so a row such as `|| T-1 | a | b | c | d |` reads as
+    five cells while its cell positions are off by one: count the raw cells
+    after removing exactly one leading and one trailing pipe instead."""
+    body = line.strip()
+    body = body[1:] if body.startswith("|") else body
+    body = body[:-1] if body.endswith("|") else body
+    count = len(body.split("|"))
+    if count != 5:
+        return (f"could not tell which cell of the {INDEX_REL} row for {ticket} is its title "
+                f"(malformed row: {count} cells counting empty ones, expected 5)")
+    return None
+
+
+def _files_retitle(root, ticket, title):
+    """The INDEX half of `retitle`: the row's title cell, nothing else."""
+    backend = "files"
+
+    def compute(old):
+        text, problem = _decode(old, INDEX_REL)
+        if problem:
+            return None, _result(backend, FAILED, problem)
+        lines = text.splitlines(keepends=True)
+        found = _rows(lines, ticket)
+        if len(found) != 1:
+            why = f"no {INDEX_REL} row for {ticket}" if not found else f"{INDEX_REL} has {len(found)} rows for {ticket}"
+            return None, _result(backend, FAILED, why)
+        malformed = _title_cell_problem(lines[found[0]], ticket)
+        if malformed:
+            return None, _result(backend, FAILED, malformed)
+        new = _set_title(lines[found[0]], title)
+        if new == lines[found[0]]:
+            return None, _result(backend, UNCHANGED, f"{INDEX_REL} title already set")
+        lines[found[0]] = new
+        return "".join(lines).encode("utf-8"), _result(backend, UPDATED, f"{INDEX_REL} title updated")
+
+    return _atomic_update(os.path.join(root, ".work", "INDEX.md"), INDEX_REL, backend, compute)
+
+
+def _index_row_line(root, ticket):
+    """The INDEX row for `ticket` as written (no line ending), or "" when it
+    cannot be read or is not exactly one row."""
+    try:
+        text, problem = _decode(_read_bytes(os.path.join(root, ".work", "INDEX.md")), INDEX_REL)
+    except OSError:
+        return ""
+    lines = [] if problem else text.splitlines()
+    found = _rows(lines, ticket)
+    return lines[found[0]] if len(found) == 1 else ""
+
+
 def _files_read(root, ticket):
     try:
         raw = _read_bytes(os.path.join(root, ".work", "INDEX.md"))
@@ -1162,6 +1234,41 @@ def add_card(board, ticket, title, key):
     if any(card["id"] == ticket for card in _cards(board)):
         return "".join(board["lines"]), None
     return _place(board, key, [f"- [ ] [[{ticket}]] {title}{_ending(board['lines'])}"]), None
+
+
+def _leading_title(text, titles):
+    """The longest of `titles` that `text` starts with, ending at a word break
+    (the end of the text or whitespace), or None."""
+    held = [t for t in titles if t and text.startswith(t) and (len(text) == len(t) or text[len(t)].isspace())]
+    return max(held, key=len) if held else None
+
+
+def retitle_card(board, ticket, title, olds):
+    """`(new_text, None)` or `(None, problem)`. Only the leading title of the
+    card's first line changes: the text after the first id must start with one
+    of `olds` (the titles INDEX and the note held before the call), or be
+    exactly `title` (unchanged). A card that merely starts with the new title
+    and carries other words is refused unless INDEX already holds that title
+    (`title in olds`: an earlier partial run wrote it). Whatever follows the title -- a dependency, a
+    tag, a due date -- is kept byte for byte. Text that starts with none of
+    them is refused: it is a person's, and nothing here may drop it."""
+    card, problem = find_card(board, ticket)
+    if problem:
+        return None, problem
+    lines = list(board["lines"])
+    line = lines[card["start"]]
+    body = _bare(line)
+    found = _FIRST_ID.search(body)
+    rest = body[found.end():]
+    text = rest.lstrip()
+    lead = rest[:len(rest) - len(text)]
+    held = title if text == title else _leading_title(text, olds)
+    if held is None:
+        return None, (f"{ticket}'s card text differs from its INDEX title, so it was not changed "
+                      f"(nothing was written); edit the card by hand to start with the title INDEX holds")
+    text = title + text[len(held):]
+    lines[card["start"]] = body[:found.end()] + lead + text + line[len(body):]
+    return "".join(lines), None
 
 
 # --- the Obsidian backend --------------------------------------------------------
@@ -1508,7 +1615,8 @@ def _note_text(root, ticket, title, ident):
 
 
 def _create_note_once(paths, text):
-    """The ticket note, written once and never rewritten. Exclusive create is the
+    """The ticket note, written once; after that only `retitle` rewrites it
+    (its title line and heading, CLDDEV-174). Exclusive create is the
     whole guard: the text is built before the open, and O_EXCL refuses an
     existing note (or a dangling link) instead of truncating it."""
     data = text.encode("utf-8")
@@ -1547,7 +1655,8 @@ def _create_note_once(paths, text):
 # Unknown is never "ours", and nothing on a shared board can make it so: ids
 # start over in every repo and titles repeat ("Fix tests"), so a card's text
 # matching this repo's INDEX row is not evidence (review round 3). The human
-# puts `repo-id:` in the note; an existing note is never rewritten.
+# puts `repo-id:` in the note; `create` never rewrites an existing note, and
+# `retitle` rewrites only its `title:` line and `# <ID>` heading.
 # `\r` is trailing space here: `$` under re.M stops before `\n` only, so a
 # CRLF note would otherwise carry the `\r` into the id and read as foreign.
 # A quote is stripped only as a matched pair around the whole value (T-0071
@@ -1856,6 +1965,161 @@ def _obsidian_read(root, settings, ticket):
         notes += [f"partly archived: the {half} is in {crew_common.ARCHIVE_DIR}/ but the card is "
                   f"still on the board; rerun crew_tracker.py archive --ticket {ticket}"]
     return [files, _result("obsidian", READ, "; ".join(notes) or None, lane=card["lane"], disagree=disagree)]
+
+
+def _frontmatter_title(line):
+    """The value of a `title:` frontmatter line: JSON string when it parses as
+    one (as `_note_text` writes it), else the raw text (a YAML plain scalar)."""
+    raw = line[len("title:"):].strip()
+    try:
+        value = json.loads(raw)
+    except ValueError:
+        return raw
+    return value if isinstance(value, str) else raw
+
+
+def retitle_note(text, ticket, title, olds=()):
+    """`(new_text, None)` or `(None, problem)`: the note's frontmatter `title:`
+    line and its `# <ID> <title>` heading, as `_note_text` wrote them. A note
+    whose shape is not that is could-not-tell, never guessed at. The heading's
+    text must be empty or one of the titles the other copies hold (`title`,
+    the frontmatter title, `olds`); text a person added to it is refused."""
+    parts = _board_lines(text)
+    if not parts or _bare(parts[0]) != "---":
+        return None, "the note has no frontmatter"
+    close = next((i for i in range(1, len(parts)) if _bare(parts[i]) == "---"), None)
+    if close is None:
+        return None, "the note's frontmatter is not closed"
+    keys = [i for i in range(1, close) if parts[i].startswith("title:")]
+    if len(keys) != 1:
+        return None, f"could not tell which frontmatter line is the title ({len(keys)} title: lines)"
+    heads = [i for i in range(close + 1, len(parts))
+             if _bare(parts[i]) == f"# {ticket}" or _bare(parts[i]).startswith(f"# {ticket} ")]
+    if not heads:
+        return None, f"the note has no '# {ticket}' heading"
+    held = _bare(parts[heads[0]])[len(f"# {ticket}"):].strip(" ")
+    if held and held not in (title, _frontmatter_title(_bare(parts[keys[0]])), *olds):
+        return None, (f"the note's '# {ticket}' heading holds text other than its title, so it was not changed "
+                      f"(nothing was written); edit the heading by hand to read '# {ticket} <the title INDEX holds>'")
+    for index, new in ((keys[0], f"title: {json.dumps(title)}"), (heads[0], f"# {ticket} {title}")):
+        line = parts[index]
+        parts[index] = new + line[len(_bare(line)):]
+    return "".join(parts), None
+
+
+def note_heading_title(text, ticket):
+    """The title in the note's `# <ID> <title>` heading, or None."""
+    for line in _board_lines(text):
+        bare = _bare(line)
+        if bare.startswith(f"# {ticket} "):
+            return bare[len(f"# {ticket} "):]
+        if bare == f"# {ticket}":
+            return ""
+    return None
+
+
+def _note_retitle_write(paths, ticket, title, olds=()):
+    """Atomic update of the live note's title and heading."""
+    shown = paths["noteShown"]
+
+    def compute(old):
+        text, problem = _decode(old, shown)
+        if problem or old is None:
+            return None, _result("obsidian-note", FAILED, problem or f"{shown} is missing")
+        new, problem = retitle_note(text, ticket, title, olds)
+        if problem:
+            return None, _result("obsidian-note", FAILED, f"{shown}: {problem}")
+        if new == text:
+            return None, _result("obsidian-note", UNCHANGED, f"{shown} title already set")
+        return new.encode("utf-8"), _result("obsidian-note", UPDATED, f"{shown} title and heading updated")
+
+    try:
+        with _pinned(paths, "note") as (name, fd, check):
+            return _atomic_update(name, shown, "obsidian-note", compute, dir_fd=fd, check=check)
+    except OSError as exc:
+        return _result("obsidian-note", FAILED, _moved(shown, exc))
+
+
+def _retitle_preflight(root, settings, ticket, title):
+    """`(paths, olds, None)` or `(None, None, problem)`; `olds` are the titles
+    INDEX and the note hold now: every refusal that can be told
+    before the first byte is written, the note's shape included, so a refusal
+    leaves INDEX, the board and the note as they were."""
+    columns = settings["columns"]
+    here = repo_id(root)
+    paths, problem = _vault_paths(root, settings, _note_names(settings, ticket))
+    if problem:
+        return None, None, problem
+    where, why = _note_where(paths)
+    if where == crew_common.COMPLETE:
+        return None, None, _archived(ticket)
+    if where == crew_common.COULD_NOT_TELL:
+        return None, None, f"could not tell where {ticket}'s note lives: {why}"
+    if where == crew_common.ABSENT:
+        return None, None, f"no note for {ticket} at {paths['noteShown']}"
+    row = _files_read(root, ticket)
+    if row["state"] != READ:
+        reason = row.get("reason") or ""
+        if f"rows for {ticket}" in reason:
+            return None, None, f"{INDEX_REL} has {reason}"
+        if reason and not reason.startswith(f"no {INDEX_REL} row"):
+            return None, None, reason
+        return None, None, f"no {INDEX_REL} row for {ticket} in this repo"
+    if here is None:
+        return None, None, _no_identity(root)
+    board, problem = _load_board(paths, columns)
+    if problem:
+        return None, None, problem
+    owner, detail, _ = _card_owner(paths, here)
+    if owner == FOREIGN:
+        return None, None, _foreign(paths, ticket, detail, here)
+    if owner == UNKNOWN:
+        return None, None, _unclaimed(paths, ticket, detail, here)
+    try:
+        raw = _read_bytes(paths["note"])
+    except OSError as exc:
+        return None, None, f"{paths['noteShown']}: {exc.strerror or exc}"
+    text, problem = _decode(raw, paths["noteShown"])
+    if not problem:
+        _, problem = retitle_note(text, ticket, title, [row.get("title")])
+        problem = f"{paths['noteShown']}: {problem}" if problem else None
+    if problem:
+        return None, None, problem
+    problem = _title_cell_problem(_index_row_line(root, ticket), ticket)
+    if problem:
+        return None, None, problem
+    olds = [t for t in (row.get("title"), note_heading_title(text, ticket)) if t]
+    _, problem = retitle_card(board, ticket, title, olds)
+    return (None, None, problem) if problem else (paths, olds, None)
+
+
+def _obsidian_retitle(root, settings, ticket, title):
+    """INDEX first, then the board card, then the note (`_obsidian_move`'s
+    order), each atomic on its own. A write that fails stops the call; INDEX
+    and the board are never rolled back, and rerunning `retitle` with the same
+    title completes the files still holding the old one."""
+    paths, olds, problem = _retitle_preflight(root, settings, ticket, title)
+    if problem:
+        return [_result("obsidian", FAILED, problem)]
+    columns = settings["columns"]
+    files = _files_retitle(root, ticket, title)
+    if files["state"] == FAILED:
+        return [files]
+
+    def edit(current):
+        new, problem = retitle_card(current, ticket, title, olds)
+        if problem:
+            return None, _result("obsidian", FAILED, problem)
+        if new == "".join(current["lines"]):
+            return None, _result("obsidian", UNCHANGED, f"{paths['boardShown']} card title already set")
+        return new, _result("obsidian", UPDATED, f"{paths['boardShown']} card title updated")
+
+    results = [files, _board_write(paths, columns, edit)]
+    if results[-1]["state"] != FAILED:
+        results.append(_note_retitle_write(paths, ticket, title, olds))
+    if results[-1]["state"] == FAILED:
+        results[-1]["reason"] = f"{results[-1]['reason']}; rerun retitle with the same title to finish"
+    return results
 
 
 # --- archive (L-0509) ------------------------------------------------------------
@@ -2286,6 +2550,29 @@ def move(root, ticket, status, reopen=False):
     return _report(info, [_files_move(root, ticket, status, reopen)])
 
 
+def retitle(root, ticket, title):
+    """Rewrite the ticket's title in every half of the configured tracker: the
+    INDEX row, and for obsidian the board card and the note. Not an upsert: an
+    id with no INDEX row is refused."""
+    info = resolve(root)
+    stop = _gate(info)
+    if stop:
+        return _report(info, [stop])
+    kind = info["kind"]
+    refused = _folder_refusal(root, ticket)
+    if refused:
+        return _report(info, [_result(kind, FAILED, refused)])
+    if kind in _SYNC:
+        return _report(info, [_result(kind, DELEGATED, _RETITLE_DELEGATED)])
+    if not title_ok(title):
+        return _report(info, [_result(kind, FAILED, "title must be one line with no '|'")])
+    if title != title.strip():
+        return _report(info, [_result(kind, FAILED, "title may not start or end with whitespace")])
+    if kind == "obsidian":
+        return _report(info, _obsidian_retitle(root, info["settings"], ticket, title))
+    return _report(info, [_files_retitle(root, ticket, title)])
+
+
 def read(root, ticket):
     """The ticket's status in every half of the configured tracker."""
     info = resolve(root)
@@ -2410,7 +2697,7 @@ def describe(info):
 def main(argv=None):
     parser = argparse.ArgumentParser(description="crew's one tracker interface")
     parser.add_argument("action", choices=("resolve", "create", "move", "read", "archive",
-                                           "map", "transition", "event", "events"))
+                                           "map", "transition", "event", "events", "retitle"))
     parser.add_argument("op", nargs="?", choices=("begin", "record", "post"),
                         help="event only: begin a post, record its outcome, or post a local event")
     parser.add_argument("--root", default=".")
@@ -2463,6 +2750,10 @@ def main(argv=None):
         if not args.title:
             parser.error("create needs --title")
         report = create(root, args.ticket, args.title)
+    elif args.action == "retitle":
+        if not args.title:
+            parser.error("retitle needs --title")
+        report = retitle(root, args.ticket, args.title)
     elif args.action == "move":
         if not args.status:
             parser.error("move needs --to <status>")

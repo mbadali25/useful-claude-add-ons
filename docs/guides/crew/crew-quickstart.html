@@ -164,6 +164,9 @@ then <code>claude --version</code>.</p>
 <p>Init is phased and resumable: it detects the platform, writes the config, and
 asks before each change. Stop after the config phase if you are short on time;
 <code>/crew:init</code> picks up where it left off.</p>
+<p>If the machine file has no operating mode, init shows a plan to add <code>mode: guided</code>.
+Approve it to save the default. Init leaves any existing value alone and never
+enables <code>directive</code>.</p>
 <p>Init writes the repository's crew config to <code>.crew/config.json</code>.<!-- claim: crew-config-file:config.json -->
 That is the one file crew reads its repo settings from: <code>/crew:config</code> edits it, every gate and
 guard reads it, and nothing needs migrating afterwards.</p>
