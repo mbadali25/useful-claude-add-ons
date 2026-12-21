@@ -1603,14 +1603,12 @@ def _wildcard_script_refusal(text, runs_by_segment, tool=None, loops_are_data=Fa
     return None
 
 
-# A quoted here-document (`<<'EOF'`): bash expands nothing in its body and runs none of
-# it. Two consumers make the body inert for the checks that read SHELL words: `cat` into
-# one literal prose file or an unrun Python probe, whose body is then data for every
-# check; and a Python interpreter reading its program from stdin, whose body is Python
-# (a `$` or `*` in it is no shell word) unless it can start a process or import by
-# name (`_SCRIPT_REACH_RE`), and only for the wildcard-script rule. Anything else (an
-# unquoted delimiter, `bash <<'EOF'`, a destination that may be code, a variable that
-# is not one literal assignment in the same command) keeps the body judged as commands.
+# Bash does not expand a quoted here-document body. The prose consumer drops data
+# written to a literal prose file or an unrun Python probe. The interpreter consumer
+# skips Python bodies only for the wildcard-script rule, since their words are not
+# shell arguments. Python may read stdin or a literal, non-startup .py file named
+# only in plain Python runs. Keep judging bodies that may launch code or import by
+# name. The other trust checks still see the Python program in full.
 _HEREDOC_OPEN_RE = re.compile(r"<<(-?)[ \t]*(['\"])([A-Za-z_][A-Za-z0-9_]*)\2([^\n]*)\n")
 _AUTO_PYTHON = {"conftest.py", "sitecustomize.py", "usercustomize.py", "__init__.py", "__main__.py"}
 _PROSE_EXTENSIONS = frozenset({"md", "txt", "json", "yml", "yaml", "log", "csv", "html",
@@ -1694,6 +1692,37 @@ def _prose_file_is_run(rest, names, base):
     return False
 
 
+def _only_python_runs_file(rest, dest, raw):
+    """Every possible mention must be a standalone Python run of this exact path."""
+    base = dest.rsplit("/", 1)[-1]
+    names = {dest, base, raw}
+    paths = {dest, f"'{dest}'", f'"{dest}"'}
+    # A newline after a pipe continues the pipeline.
+    rest = re.sub(r"\|&?[ \t\n]*", "|", rest)
+    for pipeline in re.split(r"&&|\|\||[;&\n]", rest):
+        stages = pipeline.split("|")
+        for stage in stages:
+            # Separate redirect operands even when there is no intervening space.
+            if not _mentions_prose_file(re.sub(r"[<>]", " ", stage), names, base):
+                continue
+            if len(stages) != 1:
+                return False
+            stage = stage.strip(" \t")
+            # _literal_dest already proved the destination's single assignment.
+            name, _, value = stage.removeprefix("export ").partition("=")
+            if value in paths and raw in {"$" + name, "${" + name + "}"}:
+                continue
+            words = re.split(r"[ \t]+", stage)
+            if len(words) < 2 or words[-1] not in paths:
+                return False
+            if not re.fullmatch(r"(?:python(?:3(?:\.[0-9]+)?)?|py|pypy)(?:\.exe)?", words[0]):
+                return False
+            if any(flag not in {"-I", "-B", "-u", "-E", "-s", "-S", "-IB", "-BI", "-3"}
+                   for flag in words[1:-1]):
+                return False
+    return True
+
+
 def _probe_stays_unrun(rest):
     """Collection and imports need no filename. Accept only simple surrounding
     commands, including Git operations that don't launch a runner."""
@@ -1763,6 +1792,18 @@ def _strip_heredocs(command, tool, consumer):
         elif _PY_STDIN_RE.fullmatch(head + " ") and _STDIN_TAIL_RE.fullmatch(tail) \
                 and not _SCRIPT_REACH_RE.search(body):
             inert = True
+        elif consumer == "interpreter" and not _SCRIPT_REACH_RE.search(body):
+            redirect = None
+            if head == "cat" or not tail.strip():
+                redirect = _CAT_DEST_RE.fullmatch(head + " " + tail)
+            if redirect:
+                raw = next(g for g in redirect.groups() if g is not None)
+                dest = _literal_dest(raw, command[:opened.start()])
+                if dest and dest.endswith(".py") and dest.rsplit("/", 1)[-1].lower() not in _AUTO_PYTHON:
+                    raw_head = re.split(r"&&|\|\||[;&|]", command[line_start:opened.start()])[-1]
+                    rest = (command[:opened.start() - len(raw_head)] + "\n"
+                            + command[body_start + end.end():])
+                    inert = _only_python_runs_file(rest, dest, raw)
         out.append(command[pos:body_start])
         if not inert:
             out.append(body)
