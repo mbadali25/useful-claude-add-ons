@@ -19,7 +19,7 @@ _R = "tests/test_review_refund.py::"
 _W = "tests/test_scope_guard_wave.py::"
 _P = "tests/test_crew_autopilot_replan.py::"
 
-_GRANT_BRANCH = 'r"|g(?:r(?:a(?:n(?:t(?:-(?:r(?:o(?:u(?:nd?)?)?)?)?)?)?)?)?)?)(?![\\w-])",\n'
+_GRANT_BRANCH = 'r"|g(?:r(?:a(?:n(?:t(?:-(?:r(?:o(?:u(?:nd?)?)?)?)?)?)?)?)?)?)(?![\\w-])"]],\n'
 
 BUDGET_MUTATIONS = (
     ("the review budget is lowered to two rounds again", LEDGER,
@@ -59,7 +59,7 @@ BUDGET_MUTATIONS = (
      '        if left < 1:\n', '        if False:\n',
      _T + "test_a_successor_plan_does_not_reopen_the_budget"),
     ("the scope guard lets a subagent run --grant-round", GUARD,
-     _GRANT_BRANCH, 'r")(?![\\w-])",\n',
+     _GRANT_BRANCH, 'r")(?![\\w-])"]],\n',
      _W + "test_subagent_grant_round_and_abbreviations_are_refused[--grant-round]"),
     ("the autopilot policy approves a successor with no round to run", AUTOPILOT,
      '    if no_round:\n', '    if False:\n',
