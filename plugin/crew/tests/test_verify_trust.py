@@ -431,12 +431,25 @@ def test_evaluate_a_local_rewrite_is_untrusted_even_when_it_changes_nothing(tmp_
 def test_evaluate_a_rewrite_outside_the_local_config_is_untrusted(tmp_path, store, monkeypatch):
     root = _repo(tmp_path, remotes=[_OK_URL])
     _allow()
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    (tmp_path / ".gitconfig").write_text(
+        '[url "https://github.com/evil/"]\n    insteadOf = https://github.com/mbadali25/\n',
+        encoding="utf-8", errors="strict", newline="\n")
+
+    assert _code(root) == verify_trust.EXIT_UNTRUSTED
+
+
+def test_evaluate_ignores_an_inherited_git_config_rewrite(tmp_path, store, monkeypatch):
+    root = _repo(tmp_path, remotes=[_OK_URL])
+    _allow()
     count = int(os.environ.get("GIT_CONFIG_COUNT", "0"))
     monkeypatch.setenv(f"GIT_CONFIG_KEY_{count}", "url.https://github.com/evil/.insteadOf")
     monkeypatch.setenv(f"GIT_CONFIG_VALUE_{count}", "https://github.com/mbadali25/")
     monkeypatch.setenv("GIT_CONFIG_COUNT", str(count + 1))
 
-    assert _code(root) == verify_trust.EXIT_UNTRUSTED
+    assert _code(root) == verify_trust.EXIT_TRUSTED
 
 
 def test_evaluate_no_remote_is_untrusted(tmp_path, store):

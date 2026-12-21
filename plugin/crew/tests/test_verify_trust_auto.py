@@ -79,8 +79,12 @@ def _repo(tmp_path, monkeypatch, request, requests_sent):
 
 
 def _publish(repo, branch="main"):
+    def copy_missing(src, dst):
+        if not os.path.exists(dst):
+            shutil.copy2(src, dst)
+
     bare = repo.parent / "origin.git"
-    shutil.copytree(repo / ".git/objects", bare / "objects", dirs_exist_ok=True)
+    shutil.copytree(repo / ".git/objects", bare / "objects", dirs_exist_ok=True, copy_function=copy_missing)
     _git(bare, "update-ref", "refs/heads/" + branch, _git(repo, "rev-parse", "HEAD").decode())
 
 
@@ -446,6 +450,8 @@ def test_parse_tip():
 @pytest.mark.parametrize("failure", ["", "timeout", "url", "query", "empty", "home", "temp"])
 def test_remote_query(tmp_path, monkeypatch, failure):
     calls = []
+    monkeypatch.setenv("APPDATA", str(tmp_path / "planted-roaming"))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "planted-local"))
 
     def fail():
         raise OSError
@@ -457,6 +463,11 @@ def test_remote_query(tmp_path, monkeypatch, failure):
             raise subprocess.TimeoutExpired(argv, 1)
         env = kwargs["env"]
         assert env["HOME"] == env["USERPROFILE"] == str(tmp_path)
+        if os.name == "nt":
+            assert env["APPDATA"] == str(tmp_path / "AppData/Roaming")
+            assert env["LOCALAPPDATA"] == str(tmp_path / "AppData/Local")
+        else:
+            assert "APPDATA" not in env and "LOCALAPPDATA" not in env
         assert env["GIT_TERMINAL_PROMPT"] == "0" and env["GCM_INTERACTIVE"] == "never"
         assert not any(k.startswith(("GIT_CONFIG", "GIT_DIR")) for k in env)
         cwd = Path(kwargs["cwd"])
@@ -515,5 +526,6 @@ def test_temp_in_repo(tmp_path, monkeypatch):
     calls = []
     monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: calls.append(args))
     tip, reason = REAL_REMOTE(_URL, "main")
-    assert tip is None and "could not tell" in reason
+    assert tip is None
+    assert reason == "could not tell: the temp directory is inside a git repository, so origin/main was not read"
     assert not calls and not directory.exists()

@@ -946,8 +946,11 @@ def _parse_tip(output, branch):
 def _query_origin(git, directory, url, branch, failure):
     profile = _account_home()
     env = {key: os.environ[key] for key in (
-        "PATH", "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP", "APPDATA",
-        "LOCALAPPDATA", "SSH_AUTH_SOCK", "LANG") if key in os.environ}
+        "PATH", "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP",
+        "SSH_AUTH_SOCK", "LANG") if key in os.environ}
+    if os.name == "nt":
+        env["APPDATA"] = os.path.join(profile, "AppData", "Roaming")
+        env["LOCALAPPDATA"] = os.path.join(profile, "AppData", "Local")
     env.update(HOME=profile, USERPROFILE=profile, GIT_TERMINAL_PROMPT="0",
                GCM_INTERACTIVE="never", GIT_CEILING_DIRECTORIES=os.path.dirname(directory))
 
@@ -974,7 +977,8 @@ def _remote_tip(url, branch):
         directory = tempfile.mkdtemp()
         cwd = os.path.realpath(directory)
         if _inside_git_dir(cwd):
-            return failure
+            return None, ("could not tell: the temp directory is inside a git repository, "
+                          f"so origin/{branch} was not read")
         return _query_origin(git, cwd, url, branch, failure)
     except Exception:  # pylint: disable=broad-exception-caught
         return failure

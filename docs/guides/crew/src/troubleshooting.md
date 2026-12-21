@@ -579,6 +579,7 @@ machine trusts. Otherwise it prints one line, runs nothing, writes no pass recor
   Someone running as you can still change the global Git config or OS TLS trust.
 
   - **"could not read origin/main"** Check connectivity, DNS and authentication.
+  - **"temp directory is inside a git repository"** Point `TEMP` or `TMPDIR` outside any repository.
   - **"not in this repository; fetch origin"** Fetch from your trusted origin and retry.
   - **"rewrites origin's URL"** Check global Git `insteadOf` rules before retrying.
 
