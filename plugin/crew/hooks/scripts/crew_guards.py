@@ -1956,6 +1956,9 @@ class _Line:  # pylint: disable=too-few-public-methods
         self.text, self.top = text, top
 
 
+_CONTINUING = frozenset(("&&", "||", "|", "|&"))
+
+
 class _CommandSplitter:
     """`text` as simple commands of RAW words (quotes kept), bash's way only
     as far as word, command and heredoc boundaries go. Collects the bodies of
@@ -2004,6 +2007,15 @@ class _CommandSplitter:
 
         def end_command(op):
             end_word()
+            # CLDDEV-247 round 5: a newline right after `&&`, `||` or a pipe
+            # only continues that operator; it must not become the "before"
+            # of the next command (a conditional assignment is not
+            # unconditional because a newline follows the operator).
+            # CLDDEV-247 round 6 (Codex r5 on #888): a redirection-only
+            # command (`true && </dev/null`) is a command; the newline after
+            # it ends the list, so the operator is not carried.
+            carry = op == "\n" and not cmd and not state["meta"]["redirs"] \
+                and state["before"] in _CONTINUING
             # A redirection with no target is a syntax error in bash; its
             # target is never the next command's first word.
             state["target"] = None
@@ -2013,7 +2025,9 @@ class _CommandSplitter:
                 self.commands.append(list(cmd))
                 self.metas.append(state["meta"])
             cmd.clear()
-            state["meta"], state["before"] = self._meta(), op
+            state["meta"] = self._meta()
+            if not carry:
+                state["before"] = op
 
         def paren(step):
             state["parens"] += step
@@ -2355,6 +2369,14 @@ def _sets_unseen(words, rest):
     # reading every word can only refuse more).
     setters = set(heads) & _FALLBACK_SETTERS if wrapped else \
         {heads[0]} & _FALLBACK_SETTERS
+    # CLDDEV-247 round 6 (Codex r5 on #888): `printf "$opt" x` with
+    # `opt=-vn` sets `n`, and `printf -""v n x` is `-v` once the quotes go;
+    # a printf with any expansion, substitution, quote or backslash in a
+    # later word may set a variable this scan cannot name, so nothing on the
+    # line is resolved (refusing more, never less).
+    if "printf" in setters and any(
+            c in w for w in rest[1:] for c in "$`'\"\\"):
+        return True
     if not setters or setters == {"printf"} and \
             not any(_dequote(w).startswith("-v") for w in rest[1:]):
         return False
@@ -3447,11 +3469,39 @@ def _py_options(words):
 _BODY_ESCAPE_RE = re.compile(r"\\([\\$`\n])")
 
 
-def _inert_python(spec, words, code, verbatim):
-    """True when `code`, fed to this python command, can start no process."""
+# CLDDEV-247 round 2: the git a python `-I` code runs is found by bare name
+# (round 3: now by absolute path, with a written-out environment) and inherits
+# this shell's environment, so a line that changes either (a
+# PATH, GIT_* or HOME assignment, `export`, `alias`, `hash`, ...) is not vouched
+# for, however the code reads. The code text is on the line, so a mention of
+# one in it refuses as well (fail closed).
+_GIT_ENV_RE = re.compile(
+    r"(?<![\w$])(?:GIT_\w*|PATH|HOME|XDG_\w*|LD_\w*|DYLD_\w*|BASH_ENV|ENV"
+    r"|SHELLOPTS|BASHOPTS|CDPATH|IFS)\+?=")
+_GIT_ENV_WORD_RE = re.compile(
+    r"(?<![\w-])(?:alias|cd|declare|enable|eval|export|hash|local|popd|pushd"
+    r"|readonly|source|typeset|unalias|unset)(?![\w-])"
+    r"|(?<![\w$-])env(?![\w=-])(?!\s*=)"
+    r"|(?<![\w$])\.\s")
+
+
+def _git_env_clean(top):
+    """True when line `top` changes neither the lookup of `git` nor the
+    environment it inherits (see the comment above)."""
+    return top is not None and _GIT_ENV_RE.search(top) is None \
+        and _GIT_ENV_WORD_RE.search(top) is None
+
+
+def _inert_python(spec, words, code, verbatim, top=None):
+    """True when `code`, fed to this python command, can start no process.
+    `top`: the line, which must leave `git` and its environment alone for
+    the read-only git proof."""
     options = _py_options(words)
-    return spec[7] == "python" and verbatim and options is not None \
-        and crew_pyinert.provably_inert(code, "I" in options)
+    if spec[7] != "python" or not verbatim or options is None:
+        return False
+    return crew_pyinert.provably_inert(code, "I" in options) or (
+        "I" in options and _git_env_clean(top)
+        and crew_pyinert.provably_git_reads(code))
 
 
 def _quoted_on(code, top):
@@ -3478,7 +3528,8 @@ def _interpreter_names(spec, raw_words, meta, line, resolved):  # pylint: disabl
     for index, code in codes:
         if index not in unknown and _inert_python(
                 spec, words, code,
-                bool(_VERBATIM_WORD_RE.fullmatch(raw_words[index]))):
+                bool(_VERBATIM_WORD_RE.fullmatch(raw_words[index])),
+                line.top):
             continue
         named = _judge_code(code, spec, line.top, index in unknown)
         if named is not None:
@@ -3490,7 +3541,8 @@ def _interpreter_names(spec, raw_words, meta, line, resolved):  # pylint: disabl
     feeds, inert = [], 0
     for body, quoted in meta["bodies"]:
         if _inert_python(spec, words, body,
-                         quoted or not re.search(r"[\\$`]", body)):
+                         quoted or not re.search(r"[\\$`]", body),
+                         line.top):
             inert += 1
             continue
         value = body if quoted else _expand_known(body, resolved, True)
@@ -3504,7 +3556,7 @@ def _interpreter_names(spec, raw_words, meta, line, resolved):  # pylint: disabl
                 feeds.append((plain, True))
     for raw in meta["here"]:
         if _VERBATIM_WORD_RE.fullmatch(raw) and _inert_python(
-                spec, words, raw[1:-1], True):
+                spec, words, raw[1:-1], True, line.top):
             inert += 1
             continue
         value = _expand_known(raw, resolved)
@@ -3847,6 +3899,211 @@ def _sed_runs(script):  # pylint: disable=too-many-branches
     return False
 
 
+# --- a sed line range made at run time (CLDDEV-178 follow-up) ----------------
+#
+# `sed -n "${n},$((n+45))p" f` was refused: `_sed_runs` cannot read `$`/`(`.
+# Such a script is skipped only when it is nothing but a numbered range: every
+# expansion in it is `$((arithmetic))` (bash makes an integer) or a variable
+# the line sets ONLY to digits, arithmetic or the line numbers of
+# `grep -n ... | cut -d: -f1`, and the line names neither the tool nor
+# destroy/apply/workspace. Anything else is judged as before.
+_ARITH_OPERAND = r"(?:\d+|\$?[A-Za-z_]\w*|\$\{[A-Za-z_]\w*\})"
+_ARITH = (r"\$\(\(\s*" + _ARITH_OPERAND + r"(?:\s*[-+*/%]\s*" + _ARITH_OPERAND
+          + r")*\s*\)\)")
+_ARITH_RE = re.compile(_ARITH)
+_NUM_REF_RE = re.compile(r"\$\{([A-Za-z_]\w*)\}|\$([A-Za-z_]\w*)")
+_SED_RANGE_RE = re.compile(
+    r"\d+(?:,\+?\d+)?[pdq=](?:;\s*\d+(?:,\+?\d+)?[pdq=])*")
+_NUM_TOKEN_RE = re.compile(
+    r"[ \t]*(?:(\|)|(2>/dev/null)|('[^']*')|(\"(?:[^\"\\`]|\\.)*\")"
+    r"|(\$\{?[A-Za-z_]\w*\}?(?:[:/][A-Za-z0-9_./-]+)?)"
+    r"|([A-Za-z0-9_./:=@%+,-]+))(?=[ \t|]|$)|[ \t]*(\|)")
+_GREP_FLAGS_RE = re.compile(r"-[niEFwxsa]+|-m\d+")
+_NUM_SPOILERS = frozenset((
+    "alias", "coproc", "declare", "enable", "eval", "export", "function",
+    "getopts", "let", "local", "mapfile", "read", "readarray", "readonly",
+    "source", ".", "trap", "typeset", "unset"))
+_NUM_ENV_RE = re.compile(
+    r"(?<![\w$])(?:PATH|IFS|BASH_ENV|ENV|GREP_OPTIONS|SHELLOPTS|BASHOPTS)\+?=")
+
+
+def _num_stages(inner):
+    """The pipeline stages of `inner` as lists of raw words, or None when it
+    holds anything but words, pipes and `2>/dev/null`."""
+    stages, pos, inner = [[]], 0, inner.strip()
+    while pos < len(inner):
+        match = _NUM_TOKEN_RE.match(inner, pos)
+        if match is None:
+            return None
+        pos = match.end()
+        if match.group(1) or match.group(7):
+            stages.append([])
+        elif not match.group(2):
+            word = next(g for g in match.groups()[2:6] if g is not None)
+            if "$(" in word and not word.startswith("'"):
+                return None
+            stages[-1].append(word)
+    return stages
+
+
+def _line_numbers(raw, resolved):
+    """True when assignment value `raw` is `$(...)` whose output is the line
+    numbers of one input: `grep -n PATTERN FILE [| head -1] | cut -d: -f1`."""
+    if not (raw.startswith("$(") and raw.endswith(")")):
+        return False
+    stages = _num_stages(raw[2:-1])
+    if not stages or len(stages) < 2 \
+            or [_dequote(w) for w in stages[-1]] != ["cut", "-d:", "-f1"]:
+        return False
+    stages = stages[:-1]
+    if stages[-1] in (["head", "-1"], ["head", "-n1"], ["head", "-n", "1"],
+                      ["tail", "-1"], ["tail", "-n1"], ["tail", "-n", "1"]):
+        stages = stages[:-1]
+    # No git producer (CLDDEV-247 round 3, Codex r2 on #888): rendering a
+    # commit can run configured text conversion or signature checking before
+    # `grep` sees it, so only `grep` over one named file is a producer.
+    if len(stages) != 1 or stages[-1][:1] != ["grep"]:
+        return False
+    words, numbered = stages[-1][1:], False
+    while words and words[0].startswith("-"):
+        if not _GREP_FLAGS_RE.fullmatch(words[0]):
+            return False
+        numbered = numbered or not words[0].startswith("-m") and "n" in words[0]
+        words = words[1:]
+    if not numbered or len(words) != 2:
+        return False
+    # The pattern is not an option and holds no expansion: a quoted `$@` or
+    # array expansion is several words, and a variable may hold anything.
+    if _dequote(words[0]).startswith("-") or re.search(r"[$`\\]", words[0]):
+        return False
+    # One file: with two, grep prints the file name first, not the number.
+    value = _expand_known(words[1], resolved)
+    return value is not None and not value.startswith("-") \
+        and not re.search(r"[\s*?\[\]{}$`]", value)
+
+
+def _arith_names(text):
+    """The variable names inside the `$((...))` expressions of `text`."""
+    return [n for m in _ARITH_RE.finditer(text) for n in
+            re.findall(r"(?<![\w])[A-Za-z_]\w*", m.group(0)[3:-2])]
+
+
+def _numeric_name(name, line, resolved, limit=None, seen=()):  # pylint: disable=too-many-branches,too-many-locals
+    """True when every way line `line` sets variable `name` gives digits,
+    and it sets it at least once, before command number `limit` (the first
+    sed on the line when None) as a command of its own at the top level that
+    always runs: not after `||`, `&&`, `&` or a pipe, not in a block, not a
+    prefix of another command (`n=1 cmd` sets it for `cmd` alone). An
+    arithmetic value counts only when each name in it is numeric the same
+    way, before this assignment (bash evaluates a name's value as
+    arithmetic, which can run a command: CLDDEV-247 round 2)."""
+    if _NUM_ENV_RE.search(line.top) or name in seen \
+            or re.search(r"\$\{[#!]?" + name + r"[^}\w]", line.top):
+        return False
+    splitter = _CommandSplitter(line.top)
+    try:
+        commands, _subs = splitter.split()
+    except _Unsure:
+        return False
+    if limit is None:
+        limit = next((i for i, words in enumerate(commands) if any(
+            _SED_NAMES_RE.match(_head_name(_dequote(w))) for w in words)),
+                     len(commands))
+    found, depth = False, 0
+    for index, (words, meta) in enumerate(zip(commands, splitter.metas)):
+        if _sets_unseen(words, words) or any(
+                _changes_lookup([w]) for w in words[:1]) \
+                or _changes_lookup(words):
+            return False
+        rest, before = list(words), depth
+        while rest and rest[0] in _FALLBACK_RESERVED:
+            depth += (rest[0] in _FALLBACK_OPENERS) \
+                - (rest[0] in _FALLBACK_CLOSERS)
+            rest = rest[1:]
+        if depth < 0:
+            return False
+        # CLDDEV-247 round 6 (Codex r5 on #888): a command word made at run
+        # time (`p=printf; $p -vn x`, `command "$p" -vn x`) may be any
+        # builtin that sets the name, so nothing is proved.
+        named = [w for w in rest if not _FALLBACK_ASSIGN_RE.match(w)]
+        if named and (_has_expansion(named[0]) or _head_name(
+                _dequote(named[0])) in _FALLBACK_WRAPPERS and any(
+                    _has_expansion(w) for w in named[1:])):
+            return False
+        # CLDDEV-247 round 5: a `printf -v` setter anywhere on the command
+        # (`command printf -vn x`, `builtin printf -v n x`) sets the name.
+        if rest and (_dequote(rest[0]) in _NUM_SPOILERS
+                     or meta["after"] == "("
+                     or any(_head_name(_dequote(w)) == "printf"
+                            for w in rest)
+                     and any(_dequote(w).startswith("-v") for w in rest)):
+            return False
+        alone = rest == words and before == 0 and depth == 0 \
+            and meta["nest"] == 1 and index < limit \
+            and meta["before"] in (None, ";", "\n") \
+            and meta["after"] in (None, ";", "\n") \
+            and all(_FALLBACK_ASSIGN_RE.match(w) for w in rest)
+        for word in rest:
+            assign = _FALLBACK_ASSIGN_RE.match(word)
+            if assign and assign.group(1) == name:
+                raw = assign.group(2)
+                if not alone or not word.startswith(name + "=") or not (
+                        raw.isdigit()
+                        or _ARITH_RE.fullmatch(raw) and all(
+                            _numeric_name(n, line, resolved, index,
+                                          seen + (name,))
+                            for n in _arith_names(raw))
+                        or _line_numbers(raw, resolved)):
+                    return False
+                found = True
+            elif _dequote(word) == name \
+                    or _dequote(word).startswith(name + "["):
+                return False  # `for n in`, `read n`, `n[0]=x`
+    return found
+
+
+def _has_expansion(word):
+    """True when raw shell `word` holds a parameter expansion or a command
+    substitution (`$`, a backquote), so its value is made at run time."""
+    return "$" in word or "`" in word
+
+
+def _numbered_range(raw, line, resolved):
+    """True when raw sed script word `raw`, holding expansions, can only be
+    a numbered range such as `12,57p` (see the section comment)."""
+    if "$" not in raw or line.text != line.top \
+            or _verb_on_line(line.top) is not None:
+        return False
+    body = raw[1:-1] if len(raw) > 1 and raw[0] == raw[-1] == '"' else raw
+    if not all(_numeric_name(n, line, resolved)
+               for n in _arith_names(body)):
+        return False
+    body = _ARITH_RE.sub("1", body)
+    for match in _NUM_REF_RE.finditer(body):
+        if not _numeric_name(match.group(1) or match.group(2), line, resolved):
+            return False
+    model = _NUM_REF_RE.sub("1", body)
+    if _SED_RANGE_RE.fullmatch(model) is None:
+        return False
+    # The normal sed script check, on what the script is once every name is
+    # a number (CLDDEV-247 round 5).
+    codes, hidden = _sed_scripts(["-n", model])
+    return not hidden and bool(codes) \
+        and not any(_sed_runs(code) for _index, code in codes)
+
+
+_PLAIN_FILE_RE = re.compile(r"[A-Za-z0-9_./:@%+,][A-Za-z0-9_./:@%+,-]*")
+
+
+def _numbered_sed_call(raw_words, index):
+    """True when the sed call is exactly `-n SCRIPT FILE...`, the script
+    being word `index` and every file a plain literal: no `-i` (in-place),
+    `-s`, `-f`, `-e` or any other option, and no argument made at run time
+    (CLDDEV-247 round 2: such a call is not proved read-only)."""
+    return index == 1 and raw_words[:1] == ["-n"] and len(raw_words) > 2 \
+        and all(_PLAIN_FILE_RE.fullmatch(w) for w in raw_words[2:])
+
+
 def _stream_editor_names(head, raw_words, line, resolved):
     """The word naming why an awk or sed command (`head`, its raw argument
     words; `busybox awk` too) may run the tool, or None: the rule in the
@@ -3873,6 +4130,10 @@ def _stream_editor_names(head, raw_words, line, resolved):
             if named is None and found is not None:
                 named = _code_mention(code, line.top) or found
         else:
+            if index in unknown and index < len(raw_words) \
+                    and _numbered_sed_call(raw_words, index) \
+                    and _numbered_range(raw_words[index], line, resolved):
+                continue
             named = names_terraform(line.top, "bash") \
                 if index in unknown else None
             if named is None and _sed_runs(code):

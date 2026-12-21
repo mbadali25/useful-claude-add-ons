@@ -79,8 +79,9 @@ _DANGER_ATTR_RE = re.compile(
 # Attributes that can put a file where a later import would load it, called
 # or only read (`w = path.rename`).
 _WRITE_ATTRS = frozenset((
-    "copy_into", "hardlink_to", "link_to", "mkdir", "move", "move_into",
-    "open", "rename", "symlink_to", "touch", "write", "write_bytes",
+    "chmod", "chown", "copy_into", "hardlink_to", "lchmod", "lchown",
+    "link_to", "mkdir", "move", "move_into", "open", "rename",
+    "rmdir", "symlink_to", "touch", "unlink", "write", "write_bytes",
     "write_text", "writelines"))
 # A source codec is a comment on line 1 or 2 (PEP 263); one line more is read.
 # `encoding=` in code is not a comment, so it is not one.
@@ -443,3 +444,231 @@ def provably_inert(code, isolated=False):
     except (_No, SyntaxError, ValueError, RecursionError, MemoryError):
         return False
     return True
+
+
+# --- python that only reads git (CLDDEV-178 follow-up) ----------------------
+#
+# `subprocess` to run read-only `git` and nothing else: the argv written out
+# as a list, the program and subcommand literals, every option listed, no
+# word that could be an unlisted option, no file write and no environment
+# access anywhere in the code. The caller requires `python -I`.
+# CLDDEV-247 round 3 (Codex r2 on #888): only object and ref reads. `diff`,
+# `log`, `show`, `status` and `ls-files` can start clean/smudge filters, text
+# conversion, a diff helper, the file-system monitor or signature checking
+# (gpg) from configuration the code cannot see, so they are not on the list.
+# CLDDEV-247 round 6 (Codex r5 on #888): none is left. In a partial clone a
+# missing object starts a lazy `git fetch` (a process, the network, a packfile
+# written), and each of the six round 5 subcommands reaches one, measured with
+# git 2.53.0 and GIT_TRACE against a local promisor remote: `cat-file` and
+# `for-each-ref` on a missing ref target, `ls-tree` and `rev-parse REV:path`
+# under `--filter=tree:0`, `merge-base` under `--filter=object:type=blob` and
+# `rev-list --objects` under `--filter=blob:none`. `GIT_NO_LAZY_FETCH` (kept in
+# the environment below) stops that only on a git that checks it (2.44.1 and
+# later, and the 2.39.4 backport; 2.44.0 does not), which the code cannot
+# show. The proof below stays, so a subcommand that cannot reach an object
+# read can be added back with its own evidence.
+_GIT_READS = frozenset()
+# The one git that is run (no PATH lookup) and the one environment it gets
+# (nothing inherited: no GIT_* variables, no HOME config, no system config).
+_GIT_PROGRAM = "/usr/bin/git"
+# CLDDEV-247 round 5 (Codex r4 on #888): `GIT_NO_LAZY_FETCH=1` and
+# `core.useReplaceRefs=false` (no replacement object swapped in) are part of
+# the one environment and prefix. The variable is honoured only by git 2.44.1
+# and later and the 2.39.4 backport (2.44.0 ignores it), so it is not what
+# keeps a lazy fetch out: see `_GIT_READS`.
+_GIT_ENV = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_NO_LAZY_FETCH": "1"}
+# CLDDEV-247 round 4 (Codex r3 on #888): every call starts with exactly these
+# global options, so a configured pager (stdout is not a terminal either: it
+# is captured, see `_captures_stdout`), the file-system monitor hook and
+# index refreshes are off before the subcommand is read.
+_GIT_PREFIX = ("--no-pager", "--no-optional-locks", "-c",
+               "core.fsmonitor=false", "-c", "core.useReplaceRefs=false")
+_GIT_FLAG_RE = re.compile(
+    r"--|-[rzpqste]|-[Un]\d+|-\d+|--(?:abbrev-ref|cached|count|is-ancestor"
+    r"|name-only|name-status|no-color|no-ext-diff|no-renames|no-textconv"
+    r"|numstat|oneline|porcelain|quiet|reverse|short|stat|verify)")
+# CLDDEV-247 round 5 (Codex r4 on #888): `call` and `check_call` never read
+# the pipe, so a read that fills it hangs; only `run` and `check_output`
+# (which collect stdout) are vouched for.
+_RUNNERS = frozenset(("check_output", "run"))
+_RUN_KEYS = frozenset((
+    "capture_output", "check", "encoding", "env", "errors", "stderr",
+    "stdout", "text", "timeout", "universal_newlines"))
+_STREAMS = frozenset(("DEVNULL", "PIPE", "STDOUT"))
+_SUB_ATTRS = _STREAMS | frozenset(("CalledProcessError",))
+
+
+def _text(node):
+    value = getattr(node, "value", None) if isinstance(node, ast.Constant) \
+        else None
+    return value if isinstance(value, str) else None
+
+
+def _sub_attr(node, names):
+    return isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) \
+        and node.value.id == "subprocess" and node.attr in names
+
+
+def _literal_loop_names(tree):
+    """Names bound only as the target of a `for` over a written-out list of
+    non-empty strings none of which starts with `-` (an empty one would let
+    a suffix decide whether the word is an option)."""
+    good, targets = set(), set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.For) and isinstance(node.target, ast.Name) \
+                and isinstance(node.iter, (ast.List, ast.Tuple)) \
+                and all(_text(e) and not _text(e).startswith("-")
+                        for e in node.iter.elts):
+            good.add(node.target.id)
+            targets.add(id(node.target))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Load) \
+                and id(node) not in targets:
+            good.discard(node.id)
+        elif isinstance(node, ast.arg):
+            good.discard(node.arg)
+        elif isinstance(node, ast.ExceptHandler):
+            good.discard(node.name)
+    return good
+
+
+def _not_an_option(node, loops):
+    """True when `node`'s value cannot start with `-`."""
+    while isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        node = node.left
+    if isinstance(node, ast.JoinedStr) and node.values:
+        node = node.values[0]
+    if isinstance(node, ast.Name):
+        return node.id in loops
+    value = _text(node)
+    return bool(value) and not value.startswith("-")
+
+
+def _env_is_clean(node):
+    """True when `node` is the written-out dict `_GIT_ENV`, exactly: every
+    key written once. CLDDEV-247 round 6 (Codex r5 on #888): a key written
+    twice collapses to one entry, so a duplicate could stand in for a missing
+    key and the child would run without it."""
+    if not isinstance(node, ast.Dict) or None in node.keys:
+        return False
+    keys = [_text(k) for k in node.keys]
+    return len(keys) == len(set(keys)) == len(_GIT_ENV) \
+        and set(keys) == set(_GIT_ENV) \
+        and all(_text(v) == _GIT_ENV[k] for k, v in zip(keys, node.values))
+
+
+def _captures_stdout(call):
+    """True when the call's stdout is a pipe, never the terminal."""
+    if call.func.attr == "check_output":
+        return not any(k.arg == "stdout" for k in call.keywords)
+    return any(
+        k.arg == "capture_output" and isinstance(k.value, ast.Constant)
+        and k.value.value is True
+        or k.arg == "stdout" and _sub_attr(k.value, ("PIPE",))
+        for k in call.keywords)
+
+
+def _check_git_call(call, loops):
+    if len(call.args) != 1 or \
+            not isinstance(call.args[0], (ast.List, ast.Tuple)):
+        raise _No("argv not written out")
+    envs = [k for k in call.keywords if k.arg == "env"]
+    if len(envs) != 1 or not _env_is_clean(envs[0].value):
+        raise _No("git environment not the written-out clean one")
+    for key in call.keywords:
+        if key.arg not in _RUN_KEYS or key.arg in ("stdout", "stderr") \
+                and not _sub_attr(key.value, _STREAMS):
+            raise _No("run option")
+    argv = list(call.args[0].elts)
+    if any(isinstance(a, ast.Starred) for a in argv) or not argv \
+            or _text(argv[0]) != _GIT_PROGRAM:
+        raise _No("program")
+    if not _captures_stdout(call):
+        raise _No("stdout not captured")
+    if tuple(_text(a) for a in argv[1:1 + len(_GIT_PREFIX)]) != _GIT_PREFIX:
+        raise _No("git global options")
+    rest = argv[1 + len(_GIT_PREFIX):]
+    if not rest or _text(rest[0]) not in _GIT_READS:
+        raise _No("subcommand")
+    paths = False
+    for arg in rest[1:]:
+        value = _text(arg)
+        if paths:
+            continue
+        if value == "--":
+            paths = True
+        elif value is not None and value.startswith("-"):
+            if not _GIT_FLAG_RE.fullmatch(value):
+                raise _No("git option " + value)
+        elif value is None and not _not_an_option(arg, loops):
+            raise _No("word that may be an option")
+
+
+class _Blank(ast.NodeTransformer):
+    """Each checked `subprocess` use becomes the plain values it passes."""
+
+    def visit_Call(self, node):  # pylint: disable=invalid-name
+        if _sub_attr(node.func, _RUNNERS):
+            parts = list(node.args[0].elts) + [
+                k.value for k in node.keywords
+                if k.arg not in ("stdout", "stderr")]
+            return ast.Tuple(elts=[self.visit(p) for p in parts],
+                             ctx=ast.Load())
+        return self.generic_visit(node)
+
+    def visit_Attribute(self, node):  # pylint: disable=invalid-name
+        if _sub_attr(node, _SUB_ATTRS):
+            return ast.Name(id="Exception", ctx=ast.Load())
+        return self.generic_visit(node)
+
+
+def _check_git_reads(tree):
+    imported = False
+    for statement in tree.body:
+        if isinstance(statement, ast.Import):
+            kept = [a for a in statement.names if a.name != "subprocess"
+                    or a.asname]
+            imported = imported or len(kept) != len(statement.names)
+            statement.names = kept
+    if not imported:
+        raise _No("no subprocess import")
+    tree.body = [s for s in tree.body
+                 if not (isinstance(s, ast.Import) and not s.names)]
+    loops, called = _literal_loop_names(tree), set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ClassDef):
+            raise _No("class")
+        if isinstance(node, ast.Attribute) and node.attr in (
+                "environ", "environb", "getenv", "getenvb", "putenv",
+                "unsetenv") or \
+                isinstance(node, ast.ImportFrom) and node.module == "os":
+            raise _No("environment")
+        if isinstance(node, ast.Call) and _sub_attr(node.func, _RUNNERS):
+            _check_git_call(node, loops)
+            called.add(id(node.func))
+    owners = {id(n.value) for n in ast.walk(tree)
+              if isinstance(n, ast.Attribute)
+              and (id(n) in called or _sub_attr(n, _SUB_ATTRS)
+                   and isinstance(n.ctx, ast.Load))}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and node.id == "subprocess" \
+                and id(node) not in owners:
+            raise _No("other use of subprocess")
+    tree = ast.fix_missing_locations(_Blank().visit(tree))
+    modules, paths = _imports(tree), _pathlib_names(tree)
+    if any(_writes(s, modules, paths) for s in tree.body):
+        raise _No("file write")
+    return ast.unparse(tree)
+
+
+def provably_git_reads(code):
+    """True when python `code`, run under `-I`, can start no process but a
+    read-only `git` and load no code. False for anything else."""
+    if len(code) > _MAX_CODE or "\0" in code or not hasattr(ast, "unparse") \
+            or not _cookie_readable(code):
+        return False
+    try:
+        rest = _check_git_reads(ast.parse(code))
+    except (_No, SyntaxError, ValueError, RecursionError, MemoryError):
+        return False
+    return provably_inert(rest, True)

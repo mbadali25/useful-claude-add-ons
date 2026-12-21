@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.292**: A run-time sed line range and python that only reads git are no longer refused as terraformApply. `crew` 1.3.292 stops the cloud guard refusing `sed -n "${n},$((n+45))p"` when `n` can only be digits, arithmetic or the line numbers of one `grep -n`, and `python -I` code whose only process is a written-out read-only `git` call (object and ref reads only); nothing else is allowed that was not before. This supersedes the 1.3.285 and 1.3.288 text of this PR: Codex rounds 1 and 2 on #888 narrowed both allowances (below).
 - **crew 1.3.291**: A literal `sys.argv[N]` in a quoted Python program is not read as a wildcard script path. `crew` 1.3.291 stops the scope guard refusing a read-only `python -I -c "...sys.argv[2]...'main.py'..." $D/live.zip` with "a wildcard script path is given a variable". The `[` of `sys.argv[2]` and the `.p` of `'main.py'` sat in one shell word before a `$` word; as a glob, a literal `sys.argv[N]` can only name a file spelled `sys.argvN`.
-- **crew 1.3.289**: The scope guard reads trust-store mentions in messages, test names and unrun probe bodies as data. `crew` 1.3.289 stops the scope guard refusing commands that only mention the trust store or its verbs as data: a literal commit, tag or `gh` message, a pytest test-module name, and a quoted here-document body that `cat` writes to an ordinary `.py` probe the same command does not run. Anything the command runs, imports, sources or pipes is still judged.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
