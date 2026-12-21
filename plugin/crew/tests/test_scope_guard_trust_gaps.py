@@ -1,4 +1,9 @@
 """Trust guard regression cases for CLDDEV-215. Commands are data only."""
+import io
+import json
+import os
+import subprocess
+import sys
 import time
 
 import pytest
@@ -482,3 +487,170 @@ def test_hostname_program():
 ])
 def test_ordinary_command(command):
     assert refusal(command) is None
+
+
+# CLDDEV-215 review 6: a decision that runs out the hook's time is no decision, and a repo that is
+# not armed then allows. Slow input is refused, by a cheap check first or by the child's deadline.
+_PATHS = "python3 -c import_module(" + "Path(" * 60_000
+_SPLICED_STORE = _DIR + "ver" + _BS + "\n" + "ify-" + "trust.json"
+_WILDCARD = "python3 plugin/crew/hooks/scripts/verify_tr*.py " + _VERB + " ."
+
+
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+@pytest.mark.parametrize("command, says", [
+    (_PATHS + " ; echo x > " + _SPLICED_STORE, "writes the verify trust store"),
+    (_PATHS + " ; " + _WILDCARD, "wildcard path"),
+    (_WILDCARD + " ; " + _PATHS, "wildcard path"),
+], ids=["spliced-store", "wildcard-after", "wildcard-before"])
+def test_review_six_payloads_are_refused_in_time(command, says, tool):
+    """The review's payload took 17 s: the `Path(` arm of the import-read check scanned on
+    from every `Path(`, and the cheap checks of the joined reading came after it."""
+    reason, seconds = decided(command, tool)
+    assert says in reason
+    assert seconds < _CAP
+
+
+def test_every_reading_is_checked_cheaply_before_any_scan(monkeypatch):
+    """The joined reading's cheap refusal is reached before the first reading is scanned
+    (bash deletes a backslash-newline; PowerShell's backtick-newline is a space)."""
+    scans = []
+    monkeypatch.setattr(scope_guard, "_trust_scan_refusal", lambda *args: scans.append(args))
+    assert "writes the verify trust store" in refusal("echo x > " + _SPLICED_STORE)
+    assert not scans
+
+
+def test_path_read_text_is_found_in_one_pass():
+    started = time.process_time()
+    assert scope_guard._IMPORT_READ_RE.search("Path(" * 60_000) is None  # pylint: disable=protected-access
+    assert time.process_time() - started < _CAP
+    for text, found in [("m(Path(a).read_text())", True), ("m(Path ( 'a' ).read_text)", True),
+                        ("m(Path(a) .read_text())", None), ("m(Path(a).read_textx)", None),
+                        ("m(Path(Path(a).read_text()))", True), ("m(XPath(a).read_text())", None),
+                        ("m(Path(a)).read_text", None), ("m(open(a))", True)]:
+        assert scope_guard._IMPORT_READ_RE.search(text, 2, len(text)) == found, text  # pylint: disable=protected-access
+
+
+@pytest.mark.parametrize("name, unit, size", [
+    ("_ADMIN_MERGE_RE", "gh pr merge ", 3_600), ("_ADMIN_MERGE_RE", "gh pr merge ", 400_000),
+    ("_ACCEPT_RE", "review_ledger ", 400_000), ("_APPROVE_RE", "crew_ticket ", 400_000),
+    ("_AUTOPILOT_APPROVE_RE", "crew_autopilot ", 400_000), ("_TRUST_RE", "verify-" + "trust ", 400_000),
+    ("_TRUST_IMPORT_RE", "runpy ", 400_000), ("_DOTGIT_CREW_RE", "git-common-dir ", 400_000),
+    ("_GIT_FILE_WRITE_RE", "git -c ", 400_000), ("_SETTINGS_NAME", "settings ", 400_000),
+])
+def test_in_order_patterns_take_one_pass(name, unit, size):
+    """Each read as `A[^stops]*B...`: as a regex, 4,000 characters of `gh pr merge ` took 38 s
+    (the 3,600 case is the one the regex form fails in seconds, not minutes)."""
+    started = time.process_time()
+    assert not getattr(scope_guard, name).search(unit * (size // len(unit)))
+    assert time.process_time() - started < _CAP
+
+
+@pytest.mark.parametrize("name, text, found", [
+    ("_ADMIN_MERGE_RE", "gh x pr y merge 1 --admin", True), ("_ADMIN_MERGE_RE", "gh pr merge; --admin", False),
+    ("_ADMIN_MERGE_RE", "GH PR MERGE --ADMIN", True), ("_ADMIN_MERGE_RE", "gh merge pr --admin", False),
+    ("_ACCEPT_RE", "review_ledger.py x --acc", True), ("_ACCEPT_RE", "review_ledger --accepted", False),
+    ("_APPROVE_RE", "crew_ticket.py approve", True), ("_APPROVE_RE", "crew_ticket status && approve", False),
+    ("_TRUST_RE", "verify-" + "trust x " + _VERB, True), ("_TRUST_RE", "verify-" + "trust --root=" + _VERB, False),
+    ("_TRUST_IMPORT_RE", "import\nverify_" + "trust", True), ("_TRUST_IMPORT_RE", "runpy\nverify_" + "trust", False),
+    ("_DOTGIT_CREW_RE", "git-common-dir\n;x crew", True), ("_DOTGIT_CREW_RE", "crew git-common-dir", False),
+    ("_GIT_FILE_WRITE_RE", "git archive HEAD -o x", True), ("_GIT_FILE_WRITE_RE", "git -o archive x", False),
+    ("_GIT_FILE_WRITE_RE", "git diff --output x", True), ("_GIT_FILE_WRITE_RE", "git; bundle create", False),
+    ("_SETTINGS_NAME", "settings.local.json", True), ("_SETTINGS_NAME", "settings/x.json", False),
+])
+def test_in_order_patterns_match_as_the_regex_did(name, text, found):
+    assert bool(getattr(scope_guard, name).search(text)) is found
+
+
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+@pytest.mark.parametrize("command", [
+    "git diff v~1 > p.diff", "git diff v~1 >p.diff", "git diff v~1 v~2 > out/v~1.diff", "git show ab~12 > x",
+])
+def test_a_short_revision_is_not_a_store_alias(command, tool):
+    """Review 6 nit: Windows fills an alias's base to eight characters, so `v~1` is a tag."""
+    assert refusal(command, tool) is None
+
+
+@pytest.mark.parametrize("alias", ["VERIFY~1.JSO", "VERIF~12.JS", "VERI~123", "V~123456.J", "verify~9"])
+def test_every_eight_character_alias_is_still_the_store(alias):
+    assert refusal("echo x > " + _DIR + alias)
+
+
+def _guard(command, tmp_path, tool="Bash"):
+    """scope_guard.py run as the hook runs it, in a directory that is not a repo (unarmed)."""
+    payload = json.dumps({"tool_name": tool, "tool_input": {"command": command}, "cwd": str(tmp_path)})
+    env = dict(os.environ, CLAUDE_PROJECT_DIR=str(tmp_path), PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
+    started = time.monotonic()
+    done = subprocess.run([sys.executable, scope_guard.__file__], input=payload.encode(), capture_output=True,
+                          env=env, cwd=str(tmp_path), timeout=120, check=False)
+    return done.returncode, done.stderr.decode("utf-8", "replace"), time.monotonic() - started
+
+
+_HEREDOC = "cat <<'EOF' > notes.md\n" + "Some prose (with parens) and 'quotes', it's fine.\n" * 8000 + "EOF\n"
+_BODY = "gh pr create --title t --body \"" + "Line with (parens) and `code` and it's ok.\n" * 9000 + "\""
+
+
+@pytest.mark.wallclock
+@pytest.mark.parametrize("command, code", [
+    (_PATHS + " ; echo x > " + _SPLICED_STORE, 2),
+    (_PATHS + " ; " + _WILDCARD, 2),
+    ("python3 -c import_module(" + "Path(" * 200_000 + " ; echo x > " + _SPLICED_STORE, 2),
+    (_HEREDOC, 0),
+    (_BODY, 0),
+    ("cat <<'EOF' > notes.md\n" + "Some prose (with parens) and 'quotes', it's fine.\n" * 20_000 + "EOF\n", 0),
+], ids=["review-payload", "wildcard", "one-megabyte-paths", "heredoc-400k", "pr-body-400k", "heredoc-1mb"])
+def test_long_commands_are_decided_by_the_hook_in_time(command, code, tmp_path):
+    """End to end, past `_INLINE_LIMIT`: judged in a child, inside crew_hook's 15 s."""
+    assert len(command) > scope_guard._INLINE_LIMIT  # pylint: disable=protected-access
+    exit_code, said, seconds = _guard(command, tmp_path)
+    assert exit_code == code, said
+    assert seconds < 15
+
+
+def test_a_judge_past_its_deadline_is_a_refusal(capfd):
+    data = {"tool_name": "Bash", "tool_input": {"command": _BODY}}
+    assert scope_guard._judge_in_child(data, seconds=0.01) == 2  # pylint: disable=protected-access
+    assert "still being judged" in capfd.readouterr().err
+
+
+@pytest.mark.parametrize("outcome", [subprocess.CompletedProcess([], 1, b"", b""), OSError("no")])
+def test_a_judge_that_ends_without_a_decision_is_a_refusal(outcome, monkeypatch, capfd):
+    def run(*_args, **_kwargs):
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+    monkeypatch.setattr(scope_guard.subprocess, "run", run)
+    assert scope_guard._judge_in_child({"tool_name": "Bash"}) == 2  # pylint: disable=protected-access
+    assert "SCOPE GUARD: refused" in capfd.readouterr().err
+
+
+@pytest.mark.parametrize("tool, size, judged", [
+    ("Bash", 4_097, True), ("PowerShell", 4_097, True), ("Bash", 4_096, False), ("Write", 9_000, False),
+])
+def test_only_a_long_shell_command_goes_to_a_child(tool, size, judged, monkeypatch, tmp_path):
+    seen = []
+    monkeypatch.setattr(scope_guard, "_judge_in_child", lambda data: seen.append(data) or 0)
+    tool_input = {"command": "x" * size} if tool != "Write" else {"file_path": "a", "content": "x" * size}
+    raw = json.dumps({"tool_name": tool, "tool_input": tool_input, "cwd": str(tmp_path)}).encode()
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(raw)))
+    monkeypatch.setattr(sys, "argv", ["scope_guard.py"])
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    assert scope_guard.main() == 0
+    assert bool(seen) is judged
+
+
+def test_a_child_judges_in_process(monkeypatch, tmp_path):
+    """The child (`_JUDGE_FLAG`) decides itself and never starts another."""
+    monkeypatch.setattr(scope_guard, "_judge_in_child", lambda data: pytest.fail("a child started a child"))
+    raw = json.dumps({"tool_name": "Bash", "tool_input": {"command": "x" * 9_000}, "cwd": str(tmp_path)})
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(raw.encode())))
+    monkeypatch.setattr(sys, "argv", ["scope_guard.py", scope_guard._JUDGE_FLAG])  # pylint: disable=protected-access
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(tmp_path))
+    assert scope_guard.main() == 0
+
+
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+def test_the_slowest_short_shape_is_decided_in_time(tool):
+    """Below `_INLINE_LIMIT` nothing stops a slow rule: the slowest shape measured, a path of
+    `a/` parts (`realpath` walks each), still decides in about a second."""
+    command = "bash -c \"" + "a/" * (scope_guard._INLINE_LIMIT // 2 - 5)  # pylint: disable=protected-access
+    assert decided(command, tool)[1] < 3

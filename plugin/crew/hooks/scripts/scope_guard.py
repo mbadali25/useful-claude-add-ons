@@ -125,7 +125,8 @@ A payload that does not parse, whenever the EFFECTIVE mode is `block`
 (`auto` past its ramp included), or one that names no path under `block`, is
 refused -- an unclassifiable write is not evidence the write is in scope. An
 exception this file did not anticipate fails closed when the configured mode
-is `block` or `auto`, and open (with a note) under `report`.
+is `block` or `auto`, and open (with a note) under `report`. A long shell
+command is judged in a child stopped at a deadline (`_judge_in_child`).
 """
 import bisect
 import fnmatch
@@ -134,6 +135,7 @@ import json
 import os
 import re
 import shlex
+import subprocess
 import sys
 import time
 
@@ -147,24 +149,62 @@ SHELLS = ("Bash", "PowerShell")
 GUARD_LOG = os.path.join(".crew", "guard.log")
 SCOPE_BASE = ".crew/.scope-base"
 
+
+class _InOrder:  # pylint: disable=too-few-public-methods
+    """`re.compile(A + "[^stops]*" + B ...)` (each list in `sequences` one alternative) with a
+    one-pass `search` (True or None). As a regex it backtracks from every start: 4,000
+    characters of `gh pr merge ` took 38 s (CLDDEV-215 review 6). The earliest match of each
+    part is always a right one. A part never matches a stop and reads one as the text's end."""
+
+    def __init__(self, sequences, flags=0, stops="\n;&|"):
+        self.sequences = [[re.compile(part, flags) for part in parts] for parts in sequences]
+        self.stretch = re.compile(f"[^{re.escape(stops)}]+") if stops else None
+
+    def search(self, text, pos=0, endpos=None):
+        end = len(text) if endpos is None else min(endpos, len(text))
+        for start, stop in (hit.span() for hit in self.stretch.finditer(text, pos, end)) \
+                if self.stretch else [(pos, end)]:
+            for parts in self.sequences:
+                at = start
+                for part in parts:
+                    hit = part.search(text, at, stop)
+                    if not hit:
+                        break
+                    at = hit.end()
+                else:
+                    return True
+        return None
+
+
+class _Either:  # pylint: disable=too-few-public-methods
+    """A regex alternation of `searchers` (patterns, `_InOrder`s)."""
+
+    def __init__(self, *searchers):
+        self.searchers = searchers
+
+    def search(self, text, pos=0, endpos=None):
+        end = len(text) if endpos is None else endpos
+        return True if any(searcher.search(text, pos, end) for searcher in self.searchers) else None
+
+
 # One simple command's worth of text: a separator ends the span, so
-# `crew_ticket.py status ... && echo approve` is not an approval.
-_APPROVE_RE = re.compile(r"crew_ticket(?:\.py)?\b[^\n;&|]*\bapprove\b", re.IGNORECASE)
+# `crew_ticket.py status ... && echo approve` is not an approval. Each
+# `_InOrder` below stands for its parts joined by `[^\n;&|]*`.
+_APPROVE_RE = _InOrder([[r"crew_ticket(?:\.py)?\b", r"\bapprove\b"]], re.IGNORECASE)
 # T-0010: any mention of autopilot's approve, and the one bare form allowed.
-_AUTOPILOT_APPROVE_RE = re.compile(r"crew_autopilot(?:\.py)?\b[^\n;&|]*\bapprove\b",
-                                   re.IGNORECASE)
+_AUTOPILOT_APPROVE_RE = _InOrder([[r"crew_autopilot(?:\.py)?\b", r"\bapprove\b"]], re.IGNORECASE)
 _AUTOPILOT_BARE_RE = re.compile(
     r"[ \t]*python3?(?:[ \t]+-B)?[ \t]+[\w./\\:~${}-]*crew_autopilot\.py[ \t]+approve"
     r"(?:[ \t]+--root[ \t]+\.)?[ \t]+--ticket[ \t]+([A-Z][A-Z0-9]*-[0-9]+)[ \t]*")
 # T-0029: the never-list, refused only when the payload shows a subagent.
 # L-0717: `--grant-round` is the owner's one extra review round, so it joins
 # `--accept` and `--reject` here with every abbreviation back to `--g`.
-_ACCEPT_RE = re.compile(r"review_ledger(?:\.py)?\b[^\n;&|]*--(?:a(?:c(?:c(?:e(?:pt?)?)?)?)?"
+_ACCEPT_RE = _InOrder([[r"review_ledger(?:\.py)?\b",
+                        r"--(?:a(?:c(?:c(?:e(?:pt?)?)?)?)?"
                         r"|rej(?:e(?:ct?)?)?"
-                        r"|g(?:r(?:a(?:n(?:t(?:-(?:r(?:o(?:u(?:nd?)?)?)?)?)?)?)?)?)?)(?![\w-])",
-                        re.IGNORECASE)
-_ADMIN_MERGE_RE = re.compile(r"\bgh\b[^\n;&|]*\bpr\b[^\n;&|]*\bmerge\b[^\n;&|]*--admin\b",
-                             re.IGNORECASE)
+                        r"|g(?:r(?:a(?:n(?:t(?:-(?:r(?:o(?:u(?:nd?)?)?)?)?)?)?)?)?)?)(?![\w-])"]],
+                      re.IGNORECASE)
+_ADMIN_MERGE_RE = _InOrder([[r"\bgh\b", r"\bpr\b", r"\bmerge\b", r"--admin\b"]], re.IGNORECASE)
 LANE_REFUSAL = ("a lane may not accept, reject, grant a review round or admin-merge; that is "
                 "the owner's, from the main session")
 _HOOK_RE = re.compile(r"approval[_-]hook(?:\.py|\.sh|\.ps1)?\b", re.IGNORECASE)
@@ -174,12 +214,14 @@ _HOOK_RE = re.compile(r"approval[_-]hook(?:\.py|\.sh|\.ps1)?\b", re.IGNORECASE)
 # A verb standing as a path segment or an option value (`--root /tmp/approve`,
 # `--root=approve`) is an argument, not the verb: argparse reads a positional
 # only as its own word, so a verb glued to `/`, `\\`, `.`, `=`, `:` or `~` is not one.
-_TRUST_RE = re.compile(r"verify[_-]trust(?:\.py)?\b[^\n;&|]*(?<![/\\.=:~])\b(?:approve|allow-owner|"
-                       r"disallow-owner|revoke)\b(?![/\\])", re.IGNORECASE)
+_TRUST_RE = _InOrder([[r"verify[_-]trust(?:\.py)?\b", r"(?<![/\\.=:~])\b(?:approve|allow-owner|"
+                       r"disallow-owner|revoke)\b(?![/\\])"]], re.IGNORECASE)
 # The same verbs reached through the module instead of the script: an import, `-m`
 # or runpy beside any of the verbs (or the writer itself) anywhere in the text.
-_TRUST_IMPORT_RE = re.compile(r"\b(?:import|from)\s+verify[_-]trust\b|-m\s+verify[_-]trust\b|"
-                              r"\brunpy\b[^\n]*verify[_-]trust", re.IGNORECASE)
+# Read in one pass as `\b(?:import|from)\s+verify[_-]trust\b|-m\s+verify[_-]trust\b|\brunpy\b[^\n]*verify[_-]trust`.
+_TRUST_IMPORT_RE = _Either(
+    re.compile(r"\b(?:import|from)\s+verify[_-]trust\b|-m\s+verify[_-]trust\b", re.IGNORECASE),
+    _InOrder([[r"\brunpy\b", r"verify[_-]trust"]], re.IGNORECASE, stops="\n"))
 _TRUST_VERB_RE = re.compile(r"\b(?:approve|allow-owner|disallow-owner|revoke|update_store|"
                             r"cmd_approve|cmd_allow_owner|cmd_revoke)\b", re.IGNORECASE)
 TRUST_STORE_NAME = "verify-trust.json"
@@ -288,14 +330,18 @@ def _fold_dotdot(text):
 
 
 _SHORT_STORE_RE = re.compile(
-    r"""(?:^|[\s/\\'"=<>:])([a-z0-9]{1,6})~[0-9]+(?:\.([a-z0-9]{0,3}))?(?=$|[\s/\\'";&|<>()])""",
+    r"""(?:^|[\s/\\'"=<>:])([a-z0-9]{1,6})~([0-9]+)(?:\.([a-z0-9]{0,3}))?(?=$|[\s/\\'";&|<>()])""",
     re.I | re.ASCII)
 
 
 def _short_store(text):
-    """A possible DOS alias, even when the destination does not exist yet."""
+    """A possible DOS alias, even when the destination does not exist yet. Windows fills an
+    alias's base to eight characters from a long name (`VERIFY~1`, `VERIF~12`, `V~123456`),
+    so a shorter one is not this file's: `git diff v~1 > p.diff` names a tag (CLDDEV-215
+    review 6)."""
     return "~" in text and any(
-        "verifytrust".startswith(hit[1].lower()) and "json".startswith((hit[2] or "").lower())
+        "verifytrust".startswith(hit[1].lower()) and "json".startswith((hit[3] or "").lower())
+        and len(hit[1]) + len(hit[2]) >= 7
         for hit in _SHORT_STORE_RE.finditer(text))
 
 
@@ -320,8 +366,9 @@ def _store_dir_named(text):
 # can split a word), and PowerShell's backtick-newline, which reads as a space.
 _BASH_CONTINUATION_RE = re.compile(r"\\\r?\n")
 _PS_CONTINUATION_RE = re.compile(r"`\r?\n")
-_DOTGIT_CREW_RE = re.compile(r"\.git[\\/]+crew\b|git-common-dir\b.*\bcrew\b",
-                             re.IGNORECASE | re.DOTALL)
+# Read in one pass as `\.git[\\/]+crew\b|git-common-dir\b.*\bcrew\b` (DOTALL).
+_DOTGIT_CREW_RE = _Either(re.compile(r"\.git[\\/]+crew\b", re.IGNORECASE),
+                          _InOrder([[r"git-common-dir\b", r"\bcrew\b"]], re.IGNORECASE, stops=""))
 # The double-confirmation store (`crew_humanonly.store_dir`): the receipts that
 # make a `humanOnly.*: false` count. A shell command naming `confirm-config/`
 # beside a writing word is refused like one naming <git-common-dir>/crew/.
@@ -1317,8 +1364,26 @@ _IMPORT_WRITER_RE = re.compile(r"\brun_name\s*=")
 _IMPORT_ASSEMBLY_RE = re.compile(
     r"""(?:'[^'\n]*'|"[^"\n]*")\s*['"]|['"]\s*\[|\.(?:join|format|replace)\s*\("""
     r"""|\b[frbFRB]+['"][^'"\n]*\{|%|\b(?:bytes|chr)\s*\(""")
-_IMPORT_READ_RE = re.compile(
-    r"\b(?:input\s*\(|sys\.stdin|open\s*\(|os\.environ|getenv\s*\(|sys\.argv|Path\s*\([^)]*\)\.read_text\b)")
+class _PathReadText:  # pylint: disable=too-few-public-methods
+    """`\\bPath\\s*\\([^)]*\\)\\.read_text\\b` in one pass: as a regex each `Path(` scanned on
+    to its `)`, and 60,000 took 17 s (review 6). The `Path(`s before one `)` share it."""
+    _OPEN, _CLOSE = re.compile(r"\bPath\s*\("), re.compile(r"\)\.read_text\b")
+
+    def search(self, text, pos=0, endpos=None):
+        end, close = len(text) if endpos is None else min(endpos, len(text)), -1
+        for hit in self._OPEN.finditer(text, pos, end):
+            if close < hit.end():
+                close = text.find(")", hit.end(), end)
+                if close < 0:
+                    return None
+                if self._CLOSE.match(text, close, end):
+                    return True
+        return None
+
+
+_IMPORT_READ_RE = _Either(
+    re.compile(r"\b(?:input\s*\(|sys\.stdin|open\s*\(|os\.environ|getenv\s*\(|sys\.argv)"),
+    _PathReadText())
 
 
 # No leading word boundary: deleting quotes and backslashes can remove one, and a decoy call
@@ -1935,9 +2000,10 @@ def _argument_end(text, start):
     return len(text)
 
 
-_GIT_FILE_WRITE_RE = re.compile(
-    r"\bgit(?:\.exe)?[ \t]+[^;&|\n]*?(?:(?<!\S)--output(?:-directory)?[= \t]"
-    r"|\b(?:archive|format-patch)[ \t]+[^;&|\n]*?(?<!\S)-o|\bbundle[ \t]+create\b)", re.I)
+# Was `\bgit(?:\.exe)?[ \t]+[^;&|\n]*?(?:(?<!\S)--output...|...-o|\bbundle[ \t]+create\b)`.
+_GIT_WORD = r"\bgit(?:\.exe)?[ \t]+"
+_GIT_FILE_WRITE_RE = _InOrder([[_GIT_WORD, r"(?<!\S)--output(?:-directory)?[= \t]"], [
+    _GIT_WORD, r"\b(?:archive|format-patch)[ \t]+", r"(?<!\S)-o"], [_GIT_WORD, r"\bbundle[ \t]+create\b"]], re.I)
 
 
 def _store_write(text):
@@ -2524,7 +2590,8 @@ _AUTO_REFUSAL = ("it changes verifyTrust.autoOwners, the verify gate's trust roo
 
 
 _TRUST_ENV = {"CLAUDE_CONFIG_DIR", "HOME", "USERPROFILE", "CREW_VERIFY_TRUST_FILE"}
-_SETTINGS_NAME = re.compile(r"settings[^/\\'\";&|\r\n]*\.json(?![\w.-])", re.I)
+# Read in one pass (`_InOrder`) as `settings[^/\\'\";&|\r\n]*\.json(?![\w.-])`.
+_SETTINGS_NAME = _InOrder([["settings", r"\.json(?![\w.-])"]], re.I, stops="/\\'\";&|\r\n")
 _TRUST_ENV_NAME = re.compile(r"(?<![$/\\\w])(?:" + "|".join(sorted(_TRUST_ENV)) + r")\b", re.I)
 _SETTINGS_REFUSAL = "it sets a project environment variable that redirects verify trust"
 
@@ -2914,14 +2981,16 @@ def _without_message_arguments(command, tool):
     return stripped
 
 
-def _trust_reading_refusal(command, written=None, tool=None, cwd=None):
+# pylint: disable-next=too-many-arguments,too-many-positional-arguments
+def _trust_reading_refusal(command, written=None, tool=None, cwd=None, deep=None):
     """Why one reading of a shell command is refused for the verify trust
     store, or None. Judged on the reading as written AND with every quote and
     backslash deleted, so `ap''prove`, `"approve"` and `app\\rove` (which a
     shell joins into the verb) read as the verb. `written` is the whole command
     as given and `tool` its shell: only they can grant the file-command
     exemption, because a joined reading can make several lines look like one.
-    Without both there is none. The property shapes are read on this reading."""
+    Without both there is none. The property shapes are read on this reading.
+    `deep` False runs only the cheap checks, True only `_trust_scan_refusal`, None both."""
     if _text_only_command(written, tool):
         # Its words are text (CLDDEV-179): only the store override stays refused by name.
         if _STORE_OVERRIDE_RE.search(command):
@@ -2933,6 +3002,8 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None):
     command = _without_message_arguments(command, tool)
     # Check variable destinations before joining turns $HOME\out into $HOMEout.
     variable_dest = "$" in command and _variable_destination(command.replace("\\", "/"))
+    if deep:
+        return _trust_scan_refusal(command, plain, tool)
     previous = None
     for text in (command, _QUOTE_RE.sub("", command)):
         if text == previous:
@@ -2962,7 +3033,11 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None):
         scripted = _script_verb_refusal(text)
         if scripted:
             return scripted
-    # The quote scan runs last: every cheap check above has judged both readings first.
+    return None if deep is False else _trust_scan_refusal(command, plain, tool)
+
+
+def _trust_scan_refusal(command, plain, tool):
+    """`_trust_reading_refusal` past its cheap checks: the quote scan, the wildcard-script rule."""
     opaque = _opaque_dynamic_import(command, tool)
     if opaque == _SCAN_OVER:
         return ("the trust check ran out of its work limit reading this command, and a command "
@@ -2995,11 +3070,14 @@ def trust_refusal(data):
             return None
         # Remove only bodies written as data, keeping their redirects.
         command = _strip_heredocs(command, tool, "prose")
-        # Each distinct reading once (review 4), as `shell_refusal` does.
-        for reading in dict.fromkeys(_joined(command)):
-            reason = _trust_reading_refusal(reading, command, tool, data.get("cwd"))
-            if reason:
-                return reason
+        # Each distinct reading once (review 4), as `shell_refusal` does; every reading's cheap
+        # checks before any reading's slow scans (CLDDEV-215 review 6).
+        readings = dict.fromkeys(_joined(command))
+        for deep in (False, True):
+            for reading in readings:
+                reason = _trust_reading_refusal(reading, command, tool, data.get("cwd"), deep)
+                if reason:
+                    return reason
         return None
     try:
         store = os.path.normcase(os.path.abspath(verify_trust.store_path()))
@@ -3232,11 +3310,49 @@ def decide(data):
     return _note(f"scope-guard (report, would block): {path} - {reason}. ({why})")
 
 
+# CLDDEV-215 review 6: a decision that outruns the hook is none (crew_hook kills it, and an
+# unarmed repo then allows). A regex holds the GIL, so only another process can stop one: a
+# shell command past `_INLINE_LIMIT` is judged by this file run with `_JUDGE_FLAG`, killed at
+# `_JUDGE_SECONDS`, and a killed or undecided child is a refusal in every scope.mode. Below the
+# limit the slowest shape measured (2,000 `a/` parts, `realpath`) decides in about a second.
+_INLINE_LIMIT, _JUDGE_SECONDS, _JUDGE_FLAG = 4_096, 9.0, "--judge"
+
+
+def _long_command(data):
+    tool_input = data.get("tool_input") if isinstance(data, dict) else None
+    command = tool_input.get("command") if isinstance(tool_input, dict) else None
+    return isinstance(command, str) and len(command) > _INLINE_LIMIT and data.get("tool_name") in SHELLS
+
+
+def _judge_in_child(data, seconds=_JUDGE_SECONDS):
+    """`decide(data)` in a child, its output relayed; refused when it is still deciding at
+    `seconds`, cannot start, or exits other than 0 or 2."""
+    argv, tool = [sys.executable, os.path.abspath(__file__), _JUDGE_FLAG], data.get("tool_name")
+    try:
+        child = subprocess.run(argv, input=json.dumps(data).encode("utf-8"), capture_output=True,
+                               timeout=seconds, check=False)
+    except subprocess.TimeoutExpired:
+        why = f"it was still being judged after {seconds:g} s"
+    except OSError as exc:
+        why = f"the guard could not start the process that judges a command this long ({type(exc).__name__})"
+    else:
+        for stream, said in ((sys.stdout, child.stdout), (sys.stderr, child.stderr)):
+            stream.buffer.write(said)
+            stream.flush()
+        if child.returncode in (0, 2):
+            return child.returncode
+        why = f"the process judging it exited {child.returncode} without a decision"
+    return _deny([f"SCOPE GUARD: refused this {tool} command -- {why}, and a command the guard cannot "
+                  "judge is refused in every scope.mode; split it into smaller commands."])
+
+
 def main():
     # One process judges one call: remember git's answers for it (see
     # crew_ticket.memoize_git) instead of asking again at every step.
     crew_ticket.memoize_git()
     data = _read_payload()
+    if _JUDGE_FLAG not in sys.argv[1:] and _long_command(data):
+        return _judge_in_child(data)
     try:
         code = decide(data)
     except Exception as exc:  # pylint: disable=broad-except
