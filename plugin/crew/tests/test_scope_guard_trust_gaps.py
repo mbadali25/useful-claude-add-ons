@@ -108,6 +108,34 @@ def test_folded_directory():
     assert refusal('cd /repo/plugin/crew/hooks/./scripts && python3 -c "importlib.import_module(n)"')
 
 
+_VERB = "app" + "rove"
+
+
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+@pytest.mark.parametrize("command", [
+    "cat n.txt | python3 -c 'import importlib as i; i.import_mod''ule(input()).main([\"" + _VERB + "\"])'",
+    "cat n.txt | python3 -c 'import runpy; runpy.run_mo'dule'(input(), run_name=\"__main__\")'",
+    "cat n.txt | python3 -c '__imp'ort__'(input()).main([\"" + _VERB + "\"])'",
+    "python3 -c 'importlib.import_mod\"\"ule(n).main([])'",
+    "python3 -c 'importlib.import_mod''ule(\"json\")'",
+])
+def test_spliced_import_name(command, tool):
+    assert refusal(command, tool)
+
+
+@pytest.mark.parametrize("command", [
+    """python3 -c 'import importlib; importlib.import_module("json")'""",
+    """python3 -c 'import importlib; importlib.import_module("os")'; echo 'a''b'""",
+    """python3 -c '__import__("os")'""",
+    "echo 'it'\"'\"'s here' \"and 'this'\"",
+    "git commit -m \"quote 'import' words\"",
+    "grep -n 'import_module' plugin/crew/hooks/scripts/scope_guard.py",
+    """python3 -c 'print("import" "ing")'""",
+])
+def test_quotes_alone_stay_allowed(command):
+    assert refusal(command) is None
+
+
 def test_hostname_program():
     assert refusal("rg --hostname-bin=x 'importlib trust' docs")
 

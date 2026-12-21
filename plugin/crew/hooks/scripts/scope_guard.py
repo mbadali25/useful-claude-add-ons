@@ -1301,12 +1301,17 @@ _IMPORT_READ_RE = re.compile(
     r"\b(?:input\s*\(|sys\.stdin|open\s*\(|os\.environ|getenv\s*\(|sys\.argv|Path\s*\([^)]*\)\.read_text\b)")
 
 
-def _opaque_dynamic_import(text):
+def _opaque_dynamic_import(text, bare=None):
     """Keep literal first arguments and simple variable lookups harmless.
 
-    Use the quoted reading only. Import machinery itself is an assembly
-    hint for a known trust name, but says nothing about an unknown one.
+    The argument is judged on the quoted reading `text`, where a plain literal
+    still shows. `bare` is the same text with quotes deleted: a call name that
+    appears only there (`import_mod''ule(`, which a shell joins) is opaque.
+    Import machinery itself is an assembly hint for a known trust name, but
+    says nothing about an unknown one.
     """
+    if bare is not None and len(_IMPORT_CALL_RE.findall(bare)) > len(_IMPORT_CALL_RE.findall(text)):
+        return True
     calls = [hit.end() for hit in _IMPORT_CALL_RE.finditer(text)
              if not _LITERAL_ARG_RE.match(text, hit.end())]
     if not calls:
@@ -2362,7 +2367,7 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None):
         assembled = _assembled_trust_refusal(text, plain, tool)
         if assembled:
             return assembled
-        if text == command and _opaque_dynamic_import(text):
+        if text == command and _opaque_dynamic_import(text, _QUOTE_RE.sub("", text)):
             return ("it imports a module whose name is built or read at run time beside a writer "
                     "call; only a person at a terminal trusts a repo")
         scripted = _script_verb_refusal(text)

@@ -47,8 +47,11 @@ _RELATIVE_RETURN = (
 
 TRUST_MUTATIONS = (
     ("scope guard: a computed import beside a writer is allowed (CLDDEV-215)", GUARD,
-     "if text == command and _opaque_dynamic_import(text):", "if False:",
+     "if text == command and _opaque_dynamic_import(text, _QUOTE_RE.sub(\"\", text)):", "if False:",
      _GAPS_ + "test_computed_import_with_writer"),
+    ("scope guard: an import name spliced with empty quotes is read as typed only (CLDDEV-215)", GUARD,
+     "    if bare is not None and len(", "    if False and bare is not None and len(",
+     _GAPS_ + "test_spliced_import_name"),
     ("scope guard: string assembly beside a computed import is ignored (CLDDEV-215)", GUARD,
      "if assembly or _IMPORT_ASSEMBLY_RE.search(text):", "if False:",
      _GAPS_ + "test_import_assembled_without_writer"),
