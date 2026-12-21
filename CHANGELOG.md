@@ -195,6 +195,11 @@ read entries under any `## [` heading.
 - crew 1.3.278: re-bump only - number on the CLDDEV-218/223/221 branch (PR #878, commit cd2a6aef1, pushed, never on main) whose review found the ratio-only R13 self-check let the quadratic mutant pass under bursty load; the fix moved it to crew 1.3.279
 - crew 1.3.286: re-bump only - number on the CLDDEV-204/243 branch (PR #886, commit be9fc068e, pushed, never on main) before merging main (crew 1.3.285, PR #883) changed plugin/crew; the change is recorded under crew 1.3.287
 
+### Changed — crew 1.3.297: the cloud guard's bounded-time test runs in the serial wallclock step (CLDDEV-231)
+
+- **Summary.** `crew` 1.3.297 is a test-only change: the cloud guard's time-bounded test now runs in CI's serial step, so a busy parallel run cannot make it fail on timing.
+- `plugin/crew/tests/test_cloud_guard.py`: adds the `wallclock` marker to `test_l0871_hostile_code_is_read_in_bounded_time_and_refused` (both params). The bound, assertions and params are unchanged.
+
 ### Changed — crew 1.3.296: the refusal for a script trust verb run by a relative path names the actual cause (CLDDEV-186)
 
 - **Summary.** `crew` 1.3.296 makes the scope guard's refusal for a script that is handed a verify-gate trust verb by a relative path say so, and tell the user to name the script by its absolute path, instead of blaming stdin, a copy or a wildcard.
