@@ -1731,12 +1731,16 @@ def _only_python_runs_file(rest, dest, raw):
             continue
         if re.search(r"[$`\\'\"(){}<>*?\[\]~!=#]", stage):
             return False
-        if not re.match(r"(?:cat|ls|grep|head|tail|wc|echo|cd|mkdir|"
-                        r"git[ \t]+(?:status|diff|add|log|show))(?:[ \t]|$)", stage):
+        if not _UNRUN_STAGE_RE.match(stage):
             return False
         if _mentions_prose_file(stage, names, base):
             return False
     return not assignments
+
+
+# Commands that may surround a saved script without running it. One list serves the saved
+# probe and the saved .py edit script, so the second is never wider than the first.
+_UNRUN_STAGE_RE = re.compile(r"(?:cat|ls|mkdir|grep|wc|echo|cd|git\s+(?:add|status))(?:\s|$)")
 
 
 def _probe_stays_unrun(rest):
@@ -1745,7 +1749,7 @@ def _probe_stays_unrun(rest):
     if re.search(r"[<>|]", rest):
         return False
     return not re.search(r"[$`()]", rest) and all(
-        re.match(r"(?:cat|ls|mkdir|grep|wc|echo|cd|git\s+(?:add|status))(?:\s|$)", stage.strip())
+        _UNRUN_STAGE_RE.match(stage.strip())
         for stage in re.split(r"[;&|\n]", rest) if stage.strip())
 
 

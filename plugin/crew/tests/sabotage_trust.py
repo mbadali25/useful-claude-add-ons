@@ -1153,6 +1153,11 @@ TRUST_MUTATIONS = (
      "if not _GLOB_SCRIPT_RE.search(before):",
      'if before.endswith(".**") or not _GLOB_SCRIPT_RE.search(before):',
      _TX_ + "test_edit_blocked[double-star]"),
+    ("scope guard: a saved Python body may be followed by readers wider than a saved probe", GUARD,
+     "if not _UNRUN_STAGE_RE.match(stage):",
+     'if not re.match(r"(?:cat|ls|grep|head|tail|wc|echo|cd|mkdir|git[ \\t]+'
+     '(?:status|diff|add|log|show))(?:[ \\t]|$)", stage):',
+     _TX_ + "test_edit_blocked[git-diff]"),
     ("trust guard: a here-document .py body is inert even when run in the same command", GUARD,
      "inert = not _prose_file_is_run(", "inert = probe or not _prose_file_is_run(",
      _MENTIONS + "test_probe_blocked[run]"),

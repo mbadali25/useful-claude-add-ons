@@ -652,8 +652,10 @@ the interpreter or a package loads by itself.
 Only a plain Python run may name the script. Give Python the exact path, optionally in quotes.
 
 Other commands must leave the script untouched and omit its name. The guard accepts
-`cat`, `ls`, `grep`, `head`, `tail`, `wc`, `echo`, `cd`, `mkdir` and `git` with
-`status`, `diff`, `add`, `log` or `show`. You may use one literal assignment
+`cat`, `ls`, `grep`, `wc`, `echo`, `cd`, `mkdir` and `git` with `status` or `add`,
+the same short list a saved probe gets. Other readers, such as `head`, `git diff`,
+`git show` and `git log`, keep the body under review. `cat >>` is treated like
+`cat >`. You may use one literal assignment
 to set the destination. Otherwise, pipes, redirects, quotes, variables,
 substitutions, globs, comments and assignments keep the body under review.
 

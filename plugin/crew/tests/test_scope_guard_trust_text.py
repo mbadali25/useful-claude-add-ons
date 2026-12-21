@@ -286,6 +286,11 @@ _EDIT_BLOCKED = [
           ("store", f"open('{_STORE}', 'w').write('{{}}')"),
           ("override", "CREW_VERIFY_" + "TRUST_FILE=/tmp/t.json"),
       ]],
+    *[pytest.param(_EDIT.replace(_RUN_EDIT, reader), id=label) for label, reader in [
+        ("git-diff", "git diff"), ("git-ext-diff", "git diff --ext-diff"),
+        ("git-show", "git show"), ("git-log-p", "git log -p"), ("head-x", "head x"),
+        ("tail-x", "tail x"),
+    ]],
     pytest.param(_EDIT.replace("<<'EOF'", "<<EOF"), id="unquoted"),
     pytest.param(_EDIT.replace("\nEOF\n", "\n"), id="unterminated"),
     pytest.param(_EDIT + _EDIT.replace("edit.py", "second.py").replace("python3", "bash"),

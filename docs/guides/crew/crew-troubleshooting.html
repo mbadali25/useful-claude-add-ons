@@ -822,8 +822,10 @@ or importing by name at runtime. This excludes the Python file names that pytest
 the interpreter or a package loads by itself.
 Only a plain Python run may name the script. Give Python the exact path, optionally in quotes.</p>
 <p>Other commands must leave the script untouched and omit its name. The guard accepts
-<code>cat</code>, <code>ls</code>, <code>grep</code>, <code>head</code>, <code>tail</code>, <code>wc</code>, <code>echo</code>, <code>cd</code>, <code>mkdir</code> and <code>git</code> with
-<code>status</code>, <code>diff</code>, <code>add</code>, <code>log</code> or <code>show</code>. You may use one literal assignment
+<code>cat</code>, <code>ls</code>, <code>grep</code>, <code>wc</code>, <code>echo</code>, <code>cd</code>, <code>mkdir</code> and <code>git</code> with <code>status</code> or <code>add</code>,
+the same short list a saved probe gets. Other readers, such as <code>head</code>, <code>git diff</code>,
+<code>git show</code> and <code>git log</code>, keep the body under review. <code>cat &gt;&gt;</code> is treated like
+<code>cat &gt;</code>. You may use one literal assignment
 to set the destination. Otherwise, pipes, redirects, quotes, variables,
 substitutions, globs, comments and assignments keep the body under review.</p>
 <p>The guard still checks the whole script for trust commands, imports, assembled commands,
