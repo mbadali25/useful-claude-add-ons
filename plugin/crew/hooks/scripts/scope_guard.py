@@ -1301,13 +1301,12 @@ _IMPORT_READ_RE = re.compile(
     r"\b(?:input\s*\(|sys\.stdin|open\s*\(|os\.environ|getenv\s*\(|sys\.argv|Path\s*\([^)]*\)\.read_text\b)")
 
 
-# No leading word boundary: deleting quotes can remove one, and a decoy call
+# No leading word boundary: deleting quotes and backslashes can remove one, and a decoy call
 # elsewhere in the command must not hide a spliced one.
 _IMPORT_SPLICE_RE = re.compile(
     r"(?P<name>import_module|__import__|run_module|run_path|importlib\.reload)\s*\(")
 
 
-_ANSI_QUOTED_RE = re.compile(r"\$'((?:[^'\\]|\\.)*)'", re.DOTALL)
 _ANSI_PIECE_RE = re.compile(r"\\(?:x[0-9a-fA-F]{1,2}|u[0-9a-fA-F]{1,4}|U[0-9a-fA-F]{1,8}|[0-7]{1,3}|.)|.", re.DOTALL)
 
 
@@ -1324,57 +1323,441 @@ def _ansi_char(piece):
             "e": "\x1b"}.get(body, body)
 
 
-def _spliced_import_call(text):
-    """True when an import call's name exists only because the shell joins
-    pieces: a quote (`import_mod''ule(`, `$'..'`, `$".."`) inside the call, or a
-    backslash between two name characters (`import_mod\\ule(`). A backslash
-    before punctuation (`import_module\\(` in a search pattern) is not a splice."""
-    kept, origin, quotes, slashes, escapes = [], [], set(), set(), set()
-    index = 0
-    while index < len(text):
-        char, after = text[index], text[index + 1:index + 2]
-        ansi = _ANSI_QUOTED_RE.match(text, index) if char == "$" else None
-        if ansi:
-            # `$'..'` decodes its escapes: `$'\x6d'` is an `m` a shell joins in.
-            quotes.update((index, index + 1, ansi.end() - 1))
-            for piece in _ANSI_PIECE_RE.finditer(ansi.group(1)):
-                at = ansi.start(1) + piece.start()
-                kept.append(_ansi_char(piece.group()))
-                origin.append(at)
-                if piece.group().startswith("\\"):
-                    escapes.add(at)
-            index = ansi.end()
+class _Reading:
+    """One command as a shell reads it, built by a left-to-right scan (CLDDEV-215).
+    `chars` are the characters the shell leaves, `origins` where each stood in the
+    command, `literal` False for the ones that are still syntax (a word break, a
+    brace). `quotes`, `slashes` and `escapes` hold the origins of what the shell
+    removed or decoded: a quote mark, a backslash, an ANSI-C escape."""
+
+    def __init__(self):
+        self.chars, self.origins, self.literal = [], [], []
+        self.quotes, self.slashes, self.escapes = [], [], []
+
+    def put(self, char, at, literal=True):
+        self.chars.append(char)
+        self.origins.append(at)
+        self.literal.append(literal)
+
+    def word_start(self):
+        return not self.chars or (self.chars[-1] == " " and not self.literal[-1])
+
+    def break_word(self, at):
+        if not self.word_start():
+            self.put(" ", at, False)
+
+    def text(self):
+        return "".join(self.chars)
+
+
+_BASH_BREAKS = frozenset(" \t\r\n;&|<>()")
+_BASH_ESCAPABLE = frozenset("$`\"\\")
+_PS_SINGLE = "'\u2018\u2019\u201a\u201b"
+_PS_DOUBLE = "\"\u201c\u201d\u201e"
+_BRACE_RANGE_RE = re.compile(r"(-?\d+|[A-Za-z])\.\.(-?\d+|[A-Za-z])(?:\.\.(-?\d+))?")
+_BRACE_LIMIT = 64
+_JOINABLE_RE = re.compile("[\\\\'\"{\u2018-\u201e]")  # what a shell can remove or expand
+_BRACE_WORK = 1_000_000  # cells one word's brace expansion may scan
+_HEREDOC_RE = re.compile(r"""<<(-?)[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|\\?([A-Za-z_][\w.-]*))""")
+
+
+_PATTERN_EXPANSION_RE = re.compile(r"!?(?:\w+|[@*#?$!-])(?:\[[^\]\n]{0,80}\])?[#%/^,]")
+
+
+def _heredoc_end(text, start, dash, word):
+    """Where the body of a here-document that starts at `start` ends, and where the
+    command goes on after its closing line. An unclosed one runs to the end."""
+    tabs = r"\t*" if dash else ""
+    closing = re.compile(rf"^{tabs}{re.escape(word)}\r?$", re.MULTILINE).search(text, start)
+    return (closing.start(), closing.end()) if closing else (len(text), len(text))
+
+
+def _bash_reading(text):
+    """`text` as bash reads it. States: unquoted `u`, single `s`, double `d`, ANSI-C `a`.
+    A backslash is removed where bash removes it: unquoted, and in double quotes only before
+    `$`, a backtick, `"`, `\\` or a newline (a backslash-newline goes with its newline). A
+    `$'` opens ANSI-C and a `$"` a locale string only unquoted. `$(..)`, `${..}` and backticks
+    start a fresh unquoted reading; `#` at a word start comments out the line. A
+    here-document body is read on its own, so an apostrophe in it cannot change how the
+    command after it is read."""
+    out, stack, state, index = _Reading(), [], "u", 0
+    heredocs, body = [], ()  # pending (dash, word); (end, resume, stack) inside a body
+    while index < len(text) or body:
+        if body and index >= body[0]:
+            state, index, stack, body = "u", body[1], body[2], ()
+            out.break_word(index)
             continue
-        if char in "\"'" or (char == "$" and after and after in "\"'"):
-            quotes.add(index)
+        char, after, step = text[index], text[index + 1:index + 2], 1
+        if state == "u" and char == "\n" and heredocs and not body:
+            dash, word = heredocs.pop(0)
+            end, resume = _heredoc_end(text, index + 1, dash, word)
+            out.break_word(index)
+            body, stack = (end, resume, stack), []
+            index += 1
+            continue
+        if state == "u" and char == "<" and not body and text[index - 1:index] != "<":
+            opener = _HEREDOC_RE.match(text, index)  # never `<<<`: no word starts with `<`
+            if opener:
+                heredocs.append((opener.group(1), opener.group(2) or opener.group(3) or opener.group(4)))
+        if state == "s":
+            if char == "'":
+                out.quotes.append(index)
+                state = "u"
+            else:
+                out.put(char, index)
+        elif state == "a":
+            if char == "'":
+                out.quotes.append(index)
+                state = "u"
+            elif char == "\\":
+                piece = _ANSI_PIECE_RE.match(text, index).group()
+                out.put(_ansi_char(piece), index)
+                out.escapes.append(index)
+                step = len(piece)
+            else:
+                out.put(char, index)
         elif char == "\\":
-            if after.isalnum() or after in ("_", "\r", "\n"):
-                slashes.add(index)
-            # Before punctuation it only escapes it (`import_module\\(`): joined, not a splice.
+            newline = 2 if after == "\n" else 3 if text.startswith("\r\n", index + 1) else 0
+            if newline:
+                out.slashes.extend((index, index + 1))
+                step = newline
+            elif after and (state == "u" or after in _BASH_ESCAPABLE):
+                out.slashes.append(index)
+                out.put(after, index + 1)
+                step = 2
+            else:
+                out.put(char, index)
+        elif char == "'" and state == "u" and not (stack and stack[-1][3:] == [True]):
+            out.quotes.append(index)
+            state = "s"
+        elif char == '"':
+            out.quotes.append(index)
+            state = "d" if state == "u" else "u"
+        elif char == "$" and state == "u" and after in ("'", '"'):
+            out.quotes.extend((index, index + 1))
+            state = "a" if after == "'" else "d"
+            step = 2
+        elif char == "$" and after in ("(", "{"):
+            # In `"${x:-'}"` the `'` is a character; only a pattern operator quotes there.
+            plain = after == "{" and state == "d" and not _PATTERN_EXPANSION_RE.match(text, index + 2)
+            stack.append([state, ")" if after == "(" else "}", 1, plain])
+            out.put(char, index)
+            out.put(after, index + 1)
+            state = "u"
+            step = 2
+        elif char == "`":
+            out.put(char, index)
+            if stack and stack[-1][1] == "`" and state == "u":
+                state = stack.pop()[0]
+            else:
+                stack.append([state, "`", 1])
+                state = "u"
+        elif state == "d":
+            out.put(char, index)
+        elif char == "#" and out.word_start():
+            end = text.find("\n", index)
+            end = len(text) if end < 0 else end
+            for at in range(index, end):
+                out.put(text[at], at)
+            step = end - index
+        elif stack and stack[-1][1] in (")", "}") and char in ("(" if stack[-1][1] == ")" else "{", stack[-1][1]):
+            top = stack[-1]
+            out.put(char, index)
+            top[2] += 1 if char != top[1] else -1
+            if not top[2]:
+                state = stack.pop()[0]
+        elif char in _BASH_BREAKS:
+            out.break_word(index)
         else:
-            kept.append(char)
-            origin.append(index)
-        index += 1
-    if not (quotes or slashes):
+            out.put(char, index, False)
+        index += step
+    return out
+
+
+def _ps_reading(text):
+    """`text` as PowerShell reads it: a single quote doubles to one quote character, a double
+    quote escapes with a backtick or a doubled quote, a here-string runs to a line that starts
+    with its closing mark, `$(..)` starts a fresh reading, and no ANSI-C. A string that starts
+    inside a word (`a'b'`) joins it; one that starts a word is a word of its own, so what
+    follows it is another. Only quotes are recorded: a backtick escape is CLDDEV-260."""
+    out, stack, state, index, joins = _Reading(), [], "u", 0, False
+    while index < len(text):
+        char, after, step = text[index], text[index + 1:index + 2], 1
+        if state in ("s", "d"):
+            marks = _PS_SINGLE if state == "s" else _PS_DOUBLE
+            if char in marks:
+                if after and after in marks:
+                    out.put(char, index)
+                    step = 2
+                else:
+                    state = "u"
+                    if joins:
+                        out.quotes.append(index)
+                    else:
+                        out.break_word(index)
+            elif state == "d" and char == "`" and after:
+                out.put(char, index)
+                out.put(after, index + 1)
+                step = 2
+            elif state == "d" and char == "$" and after == "(":
+                stack.append([state, 1, joins])
+                out.put(char, index)
+                out.put(after, index + 1)
+                state, step = "u", 2
+            else:
+                out.put(char, index)
+        elif state in ("hs", "hd"):
+            closer = "'@" if state == "hs" else '"@'
+            if char == "\n" and text.startswith(closer, index + 1):
+                out.quotes.append(index + 1)
+                state, step = "u", 3
+            else:
+                out.put(char, index)
+        elif char == "`" and after:
+            out.put(char, index)
+            out.put(after, index + 1)
+            step = 2
+        elif char in _PS_SINGLE + _PS_DOUBLE:
+            joins = not out.word_start()
+            state = "s" if char in _PS_SINGLE else "d"
+            if joins:
+                out.quotes.append(index)
+        elif char == "@" and re.match(r"""@['"][ \t]*\r?\n""", text[index:index + 40]):
+            out.quotes.extend((index, index + 1))
+            state = "hs" if after == "'" else "hd"
+            step = 2
+        elif char == "$" and after == "(":
+            stack.append(["u", 1, joins])
+            out.put(char, index)
+            out.put(after, index + 1)
+            step = 2
+        elif char == "<" and after == "#":  # a block comment holds quotes that open nothing
+            end = text.find("#>", index + 2)
+            end = len(text) if end < 0 else end + 2
+            out.break_word(index)
+            for at in range(index, end):
+                out.put(text[at], at)
+            out.break_word(end - 1)
+            step = end - index
+        elif char == "#" and out.word_start():
+            end = text.find("\n", index)
+            end = len(text) if end < 0 else end
+            for at in range(index, end):
+                out.put(text[at], at)
+            step = end - index
+        elif stack and char in "()":
+            out.put(char, index)
+            stack[-1][1] += 1 if char == "(" else -1
+            if not stack[-1][1]:
+                state, _, joins = stack.pop()
+        elif char in " \t\r\n;|&()":
+            out.break_word(index)
+        else:
+            out.put(char, index, False)
+        index += step
+    return out
+
+
+def _brace_group(cells):
+    """The leftmost bash brace expansion in `cells` (`(char, origin, literal)`), as
+    (open, close, alternatives, origins of its syntax), or None. A group needs an unquoted
+    comma at its top level or is a short `a..b` range; `${` is not one (the scan made it
+    literal). One pass over the cells."""
+    opened, best = [], ()
+    for index, (char, _, literal) in enumerate(cells):
+        if literal:
+            continue
+        if char == "{":
+            opened.append([index, []])
+        elif char == "," and opened:
+            opened[-1][1].append(index)
+        elif char == "}" and opened:
+            start, commas = opened.pop()
+            if best and best[0] < start:
+                continue
+            if commas:
+                edges = [start, *commas, index]
+                parts = [cells[edges[i] + 1:edges[i + 1]] for i in range(len(edges) - 1)]
+                best = (start, index, parts, [cells[at][1] for at in edges])
+            elif index - start <= 40:
+                words = _brace_range("".join(c[0] for c in cells[start + 1:index]))
+                if words:
+                    origin = cells[start][1]
+                    best = (start, index, [[(c, origin, False) for c in w] for w in words],
+                            [origin, cells[index][1]])
+    return best or None
+
+
+def _brace_range(spec):
+    """The words of `{spec}` when it is a range (`1..3`, `a..e..2`), else None. Over the
+    limit it gives a word list one longer than the limit, so the caller refuses it."""
+    match = _BRACE_RANGE_RE.fullmatch(spec)
+    if not match:
+        return None
+    left, right, step = match.groups()
+    step = abs(int(step)) if step and int(step) else 1
+    numeric = left.lstrip("-").isdigit()
+    if numeric != right.lstrip("-").isdigit():
+        return None
+    low, high = (int(left), int(right)) if numeric else (ord(left), ord(right))
+    if abs(high - low) // step > _BRACE_LIMIT:
+        return ["x"] * (_BRACE_LIMIT + 1)
+    values = range(low, high + 1, step) if low <= high else range(low, high - 1, -step)
+    padded = any(len(s.lstrip("-")) > 1 and s.lstrip("-").startswith("0") for s in (left, right))
+    width = max(len(left), len(right)) if numeric and padded else 0
+    return [str(v).zfill(width) if numeric else chr(v) for v in values]
+
+
+class _TooManyBraces(Exception):
+    pass
+
+
+def _brace_variants(cells, budget, syntax):
+    """Every word bash makes of `cells` by brace expansion, in order. `syntax` collects the
+    origins of the braces and commas it removed. `budget` is [words, cells scanned];
+    raises `_TooManyBraces` past either."""
+    budget[1] -= len(cells)
+    if budget[1] < 0:
+        raise _TooManyBraces
+    found = _brace_group(cells)
+    if found is None:
+        budget[0] -= 1
+        if budget[0] < 0:
+            raise _TooManyBraces
+        return [cells]
+    start, end, alternatives, origins = found
+    syntax.extend(origins)
+    return [cells[:start] + rest for part in alternatives
+            for rest in _brace_variants(part + cells[end + 1:], budget, syntax)]
+
+
+def _between(points, low, high, inside=False):
+    """True when a sorted list holds a point strictly between `low` and `high` (or on them)."""
+    if inside:
+        at = bisect.bisect_left(points, low)
+        return at < len(points) and points[at] <= high
+    at = bisect.bisect_right(points, low)
+    return at < len(points) and points[at] < high
+
+
+def _reading_words(reading):
+    """The cells of each word of a reading, as lists of `(char, origin, literal)`."""
+    cells = list(zip(reading.chars, reading.origins, reading.literal))
+    word = []
+    for cell in cells:
+        if cell[0] == " " and not cell[2]:
+            if word:
+                yield word
+            word = []
+        else:
+            word.append(cell)
+    if word:
+        yield word
+
+
+def _reading_splices(reading, braces):
+    """True when a call name in `reading` exists only because the shell removed or decoded
+    something inside it (a quote mark, a backslash between name characters, an ANSI-C escape),
+    or (`braces`, bash only) when a word that holds an unquoted brace expansion makes a call.
+    A backslash before the paren is not one: the name stands whole and `_opaque_call_shape`
+    reads the call on the reading."""
+    quotes, slashes = sorted(reading.quotes), sorted(reading.slashes)
+    escapes, braces = sorted(reading.escapes), braces and "{" in reading.chars
+    if not (quotes or slashes or escapes or braces):
         return False
-    for hit in _IMPORT_SPLICE_RE.finditer("".join(kept)):
-        first, name_end, last = origin[hit.start()], origin[hit.end("name") - 1], origin[hit.end() - 1]
-        if (any(first < at < last for at in quotes) or any(first < at < name_end for at in slashes)
-                or any(first <= at <= last for at in escapes)):
-            return True
+    for word in _reading_words(reading):
+        syntax, variants = [], [word]
+        opening = sum(1 for c in word if not c[2] and c[0] == "{") if braces else 0
+        if opening:
+            try:
+                if opening > _BRACE_LIMIT:
+                    raise _TooManyBraces
+                variants = _brace_variants(word, [_BRACE_LIMIT, _BRACE_WORK], syntax)
+            except _TooManyBraces:
+                if any(c[0] == "(" for c in word):
+                    return True
+                continue
+        syntax.sort()
+        for cells in variants:
+            origins = [c[1] for c in cells]
+            for hit in _IMPORT_SPLICE_RE.finditer("".join(c[0] for c in cells)):
+                first, name_end, last = origins[hit.start()], origins[hit.end("name") - 1], origins[hit.end() - 1]
+                if (syntax or _between(quotes, first, last) or _between(slashes, first, name_end)
+                        or _between(escapes, first, last, True)):
+                    return True
     return False
 
 
-def _opaque_dynamic_import(text):
+def _native_reading(reading):
+    """`reading` as a native program gets it from Windows PowerShell 5.1: a double quote
+    left inside an argument is not escaped, so the program's runtime drops it."""
+    out = _Reading()
+    out.quotes, out.slashes, out.escapes = list(reading.quotes), reading.slashes, reading.escapes
+    for char, at, literal in zip(reading.chars, reading.origins, reading.literal):
+        if char == '"':
+            out.quotes.append(at)
+        else:
+            out.put(char, at, literal)
+    return out
+
+
+# A program that reads an argument (or its input) as shell text again.
+_RESHELL_RE = re.compile(
+    r"(?<![\w.-])(?:(?:ba|z|da|k|a)?sh|eval|wsl|su|ssh|pwsh|powershell|cmd|iex|invoke-expression)"
+    r"(?:\.exe)?(?![\w.-])", re.IGNORECASE)
+_RESHELL_DEPTH = 2
+
+
+def _one_level(text, tool):
+    """`(reading, braces)` pairs for one level: bash's always, PowerShell's two unless the
+    tool is Bash."""
+    readings = [(_bash_reading(text), True)]
+    if tool != "Bash":
+        powershell = _ps_reading(text)
+        readings += [(powershell, False), (_native_reading(powershell), False)]
+    return readings
+
+
+def _shell_readings(text, tool):
+    """Every `(reading, braces)` pair to judge. A PowerShell command can hand its text to
+    bash (`bash -c`, `wsl`), so that tool, and an unknown one, is judged under both shells.
+    Where a reading names a program that reads text as shell again (`bash -c '..'`,
+    `eval`, a pipe into `sh`), that reading is read once more, to `_RESHELL_DEPTH`."""
+    seen, level, readings = {text}, [text], []
+    for depth in range(_RESHELL_DEPTH + 1):
+        deeper = []
+        for source in level:
+            for reading, braces in _one_level(source, tool):
+                readings.append((reading, braces))
+                again = reading.text()
+                if depth < _RESHELL_DEPTH and again not in seen and _RESHELL_RE.search(again):
+                    seen.add(again)
+                    deeper.append(again)
+        level = deeper
+    return readings
+
+
+def _opaque_dynamic_import(text, tool=None):
     """Keep literal first arguments and simple variable lookups harmless.
 
-    The argument is judged on the quoted reading `text`, where a plain literal
-    still shows. A call name that a shell joins from pieces is opaque.
-    Import machinery itself is an assembly hint for a known trust name, but
-    says nothing about an unknown one.
+    A call name that a shell joins from pieces is opaque (`_reading_splices`, on a
+    scan that knows which quote the shell is inside). Otherwise the call is
+    judged on `text` as typed and on each shell reading of it (the quotes and
+    backslashes the shell removes are gone there), where an escaped paren is a
+    paren.
     """
-    if _spliced_import_call(text):
+    # With no quote, backslash or brace a shell joins nothing, so no reading is needed.
+    readings = _shell_readings(text, tool) if _JOINABLE_RE.search(text) else []
+    if any(_reading_splices(reading, braces) for reading, braces in readings):
         return True
+    if "(" not in text:
+        return False
+    return any(_opaque_call_shape(variant) for variant in dict.fromkeys(
+        [text, *(reading.text() for reading, _ in readings)]))
+
+
+def _opaque_call_shape(text):
+    """The part of `_opaque_dynamic_import` that reads one text for an opaque call."""
     calls = [hit.end() for hit in _IMPORT_CALL_RE.finditer(text)
              if not _LITERAL_ARG_RE.match(text, hit.end())]
     if not calls:
@@ -2430,7 +2813,7 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None):
         assembled = _assembled_trust_refusal(text, plain, tool)
         if assembled:
             return assembled
-        if text == command and _opaque_dynamic_import(text):
+        if text == command and _opaque_dynamic_import(text, tool):
             return ("it imports a module whose name is built or read at run time beside a writer "
                     "call; only a person at a terminal trusts a repo")
         scripted = _script_verb_refusal(text)

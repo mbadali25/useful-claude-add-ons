@@ -609,7 +609,8 @@ trusted on first sight). `status` shows the verdict, `revoke` removes a repo, `d
   “Imports from the plugin scripts directory at run time” means the import can reach the trust store.
 - “Imports a module whose name is built or read at run time” means a computed import
   appears near a writer, a trust verb or string assembly, or reads its name from outside data.
-  Use a literal module name when you know it.
+  Use a literal module name when you know it. The same message means a call name the shell would
+  join from quotes, backslashes or a brace list: write the name whole.
 - “The verify trust store's test seam” means the command names the test seam variable.
   Even a search or an interpreter reading code from stdin can trigger this check.
 - “Changes `verifyTrust.autoOwners`” means the guard sees a possible change to the machine trust setting.

@@ -1,4 +1,6 @@
 """Trust guard regression cases for CLDDEV-215. Commands are data only."""
+import time
+
 import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
@@ -116,11 +118,19 @@ _VERB = "app" + "rove"
     "cat n.txt | python3 -c 'import importlib as i; i.import_mod''ule(input()).main([\"" + _VERB + "\"])'",
     "cat n.txt | python3 -c 'import runpy; runpy.run_mo'dule'(input(), run_name=\"__main__\")'",
     "cat n.txt | python3 -c '__imp'ort__'(input()).main([\"" + _VERB + "\"])'",
-    "python3 -c 'importlib.import_mod\"\"ule(n).main([])'",
+    "python3 -c importlib.import_mod\"\"ule\\(n\\).main\\(\\)",
     "python3 -c 'importlib.import_mod''ule(\"json\")'",
 ])
 def test_spliced_import_name(command, tool):
     assert refusal(command, tool)
+
+
+def test_double_quotes_inside_single_quotes_splice_only_for_powershell():
+    """Bash hands `""` to python as typed (a syntax error). Windows PowerShell 5.1
+    drops it on the way to a native program, which joins the name."""
+    command = "python3 -c 'importlib.import_mod\"\"ule(n).main([])'"
+    assert refusal(command, "PowerShell")
+    assert refusal(command) is None
 
 
 @pytest.mark.parametrize("command", [
@@ -150,8 +160,10 @@ _JOIN = "cat n.txt | python3 -c 'import importlib as i; i.import_mod''ule(input(
 def test_decoy_does_not_hide_spliced_import(decoy, tool):
     """A quoted fragment whose call name loses its word boundary when quotes go
     must not cancel the real spliced call elsewhere in the command."""
-    assert refusal(_JOIN + "; " + decoy, tool)
-    assert refusal(decoy + "; " + _JOIN, tool)
+    literal = "python3 -c 'importlib.import_mod''ule(\"json\")'"
+    for spliced in (_JOIN, literal):
+        assert refusal(spliced + "; " + decoy, tool)
+        assert refusal(decoy + "; " + spliced, tool)
 
 
 @pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
@@ -190,18 +202,135 @@ def test_spliced_name_in_echo_text_is_refused(tool):
     assert refusal("echo 'use import_''module(name) to load'", tool)
 
 
+_RUN = "cat n.txt | python3 -c "
+_END = "(input()).main(['" + _VERB + "'])\""
+
+
 @pytest.mark.parametrize("command", [
-    "cat n.txt | python3 -c \"import importlib as i; i.import_\"$'mod'\"ule(input()).main(['" + _VERB + "'])\"",
-    "cat n.txt | python3 -c \"import importlib as i; i.import_\"$'mod'ule\"(input()).main(['" + _VERB + "'])\"",
-    "cat n.txt | python3 -c \"import importlib as i; i.import_$\"mod\"ule(input()).main(['" + _VERB + "'])\"",
-    "cat n.txt | python3 -c \"__imp\"$'ort'__\"(input()).main(['" + _VERB + "'])\"",
-    "cat n.txt | python3 -c \"i.import_$'" + _BS + "x6dodule'(input()).main(['" + _VERB + "'])\"",
-    "cat n.txt | python3 -c \"i.import_mod$'" + _BS + "165'le(input()).main(['" + _VERB + "'])\"",
-    "cat n.txt | python3 -c i.import_mod" + _BS + "ule" + _BS + "(input" + _BS + "(" + _BS + ")" + _BS + ")",
-    "cat n.txt | python3 -c 'i.import_mod" + _BS + "\nule(input())'",
+    _RUN + "\"import importlib as i; i.import_\"$'mod'\"ule" + _END,
+    _RUN + "\"__imp\"$'ort'__\"" + _END,
+    _RUN + "\"i.import_\"$\"mod\"\"ule" + _END,
+    _RUN + "\"i.import_\"$'" + _BS + "x6dodule'\"" + _END,
+    _RUN + "\"i.import_mod\"$'" + _BS + "165'\"le" + _END,
+    _RUN + "i.import_mod" + _BS + "ule" + _BS + "(input" + _BS + "(" + _BS + ")" + _BS + ")",
 ])
 def test_dollar_quote_and_backslash_splices(command):
     assert refusal(command)
+
+
+_SPLICE = _RUN + "\"i.import_mod''ule" + _END          # literal `''`: python syntax error
+_CALL = _RUN + "i.import_mod''ule" + _BS + "(input" + _BS + "(" + _BS + ")" + _BS + ")"
+_ARG = "input" + _BS + "(" + _BS + ")" + _BS + ")"
+
+
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+@pytest.mark.parametrize("command", [
+    # R1: a dollar-quote that opens nothing must not swallow the real splice after it.
+    "echo \"a$'\"; " + _CALL,
+    "echo 'a$'; " + _CALL,
+    "echo " + _BS + "$'x'; " + _CALL,
+    "echo \"$'\" 'b'; " + _CALL,
+    "grep \"x$'\" f && " + _CALL,
+    "echo \"cost: $'\"; " + _CALL + "; echo \"'\"",
+    # A here-document body or a block comment with an apostrophe must not desync.
+    "cat <<EOF\ndon't\nEOF\n" + _CALL,
+    "echo \"${x:-'}\"; " + _RUN + "i.import_mod" + _BS + "ule" + _BS + "(" + _BS + "'json" + _BS + "'" + _BS + ")",
+    "echo \"${x#'\"'}\"; " + _CALL,
+    "cat <<-'EOF'\n\tit's\n\tEOF\n" + _CALL,
+    "git commit -m \"$(cat <<'EOF'\nit's done\nEOF\n)\"; " + _CALL,
+    "bash <<EOF\n" + _CALL + "\nEOF",
+])
+def test_splice_after_a_quote_that_opens_nothing(command, tool):
+    assert refusal(command, tool)
+
+
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+@pytest.mark.parametrize("command", [
+    # R2: a backslash bash removes before the paren, with the name whole.
+    _RUN + "i.import_module" + _BS + "(" + _ARG,
+    _RUN + "__import__" + _BS + "(" + _ARG,
+    _RUN + "i.import_module" + _BS + " " + _BS + "(" + _ARG,
+    _RUN + "runpy.run_path" + _BS + "(n" + _BS + ").main" + _BS + "(" + _BS + ")" + " run_name=x",
+    _RUN + "i.import_module" + _BS + "(" + _BS + "'a" + _BS + "'" + _BS + "'b" + _BS + "'" + _BS + ")",
+    # R3: a backslash-newline inside the name, unquoted and in double quotes.
+    _RUN + "i.import_mod" + _BS + "\nule" + _BS + "(" + _ARG,
+    _RUN + "\"i.import_mod" + _BS + "\nule" + _END,
+    _RUN + "\"i.import_mod" + _BS + "\r\nule" + _END,
+    _RUN + "i.import_mod" + _BS + "\nule" + _BS + "(" + _BS + "'json" + _BS + "'" + _BS + ")",
+    _RUN + "\"i.import_mod" + _BS + "\nule('json')\"",
+    # R4: brace expansion builds the name.
+    _RUN + "i.import_mod{ule,}" + _BS + "(" + _ARG,
+    _RUN + "i.import_{module,}" + _BS + "(" + _ARG,
+    _RUN + "{i.import_module" + _BS + "(n" + _BS + "),x}",
+    _RUN + "{i,x}mport_module" + _BS + "(" + _ARG,
+    _RUN + "i.import_modul{e..e}" + _BS + "(" + _ARG,
+    _RUN + "i.import_{m,{n,o}}odule" + _BS + "(" + _ARG,
+    _RUN + "i.import_mod{ule,x}\"" + _END,
+    _RUN + "i.import_mod" + "{a,a}" * 40 + _BS + "(" + _ARG,
+])
+def test_backslash_and_brace_splices(command, tool):
+    assert refusal(command, tool)
+
+
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+@pytest.mark.parametrize("command", [
+    "bash -c '" + _CALL + "'",
+    "sh -c \"" + _RUN + "i.import_mod''ule" + _BS + "(" + _ARG + "\"",
+    "eval '" + _RUN + "i.import_mod" + _BS + "ule" + _BS + "(" + _ARG + "'",
+    "echo '" + _CALL + "' | bash",
+])
+def test_splice_in_text_a_shell_reads_again(command, tool):
+    assert refusal(command, tool)
+
+
+@pytest.mark.parametrize("command", [
+    "<# don't #>\npython3 -c 'i.import_mod'\"ule(n)\"",
+    "<# don't #>\npython3 -c i.import_mod\u2018\u2019ule'(\"json\")'",
+    "python3 -c 'i.import_mod'\"ule(n)\"",
+    "python3 -c i.import_mod\u2018\u2019ule'(n)'",
+])
+def test_powershell_splices(command):
+    assert refusal(command, "PowerShell")
+
+
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+@pytest.mark.parametrize("command", [
+    "grep -rn import_module" + _BS + "( plugin/",
+    "grep -rn \"import_module" + _BS + "(x" + _BS + ")\" plugin/",
+    "rg -n 'importlib|__import__|run_path|reload' plugin/",
+    "rg -n \"(import_module|run_path)" + _BS + "(\" plugin/",
+    "git log -S'import_module(' --oneline",
+    "git log -S \"run_path(\" -- plugin/",
+    "sed -n '/importlib.reload(/p' plugin/crew/loaders.py",
+    "cat plugin/{a,b}/importlib.py; ls src/{x,y}/run_path",
+    "find . -name '*importlib*' -exec grep -l '__import__(' {} " + _BS + ";",
+    "ls plugin/; echo \"import_module(\"'x'\")\"",
+    "echo \"${HOME}/x\" 'reload(' # don't splice import_mod''ule(",
+    "cat <<EOF\nuse importlib.import_module(name) when it's needed\nEOF",
+])
+def test_everyday_searches_stay_allowed(command, tool):
+    assert refusal(command, tool) is None
+
+
+@pytest.mark.parametrize("command", [
+    "echo \"a$'\"", "echo 'a$' 'b'", "python3 -c 'print(1)' \"i.import_mod''ule(\"",
+    "echo \"import_mod" + _BS + "ule(x)\"",
+])
+def test_text_bash_leaves_alone_is_allowed(command):
+    assert refusal(command) is None
+
+
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+@pytest.mark.parametrize("piece", [
+    "a'b'", "\"$(", "${x", "$'" + _BS, _BS, "{a,b}", "{", "{,", "<<a\n", "<#", "`", "#\n", "'@\n",
+    "import_module(", "__import__" + _BS + "(", "Path(", "f'", "(",
+])
+def test_long_adversarial_command_is_read_in_linear_time(piece, tool):
+    """A generous cap: the hook has 15 s, and a quadratic reading takes minutes here."""
+    command = "python3 -c " + piece * (100_000 // len(piece) + 1)
+    started = time.monotonic()
+    refusal(command, tool)
+    assert time.monotonic() - started < 10
 
 
 def test_hostname_program():
