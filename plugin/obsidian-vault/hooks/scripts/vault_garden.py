@@ -96,9 +96,10 @@ MAX_FAILURES = 3
 # Measured gardener sessions (9 to 37 MB transcripts) took 2 to 3.5 minutes each;
 # 120 s is the shortest of those, so below it a start could only be cut off.
 MIN_START_SECONDS = 120
-# The default processor's whole toolbox (no Agent, no Bash) and its model.
+# The default processor's whole toolbox (no Agent, no Bash), model and effort.
 PROCESSOR_TOOLS = "Read,Write,Edit,Grep,Glob"
 PROCESSOR_MODEL = "claude-sonnet-5-6"
+PROCESSOR_EFFORT = "high"
 WROTE_PREFIX = "GARDENER-WROTE:"
 ITEM_RE = re.compile(r"^- \[( |x|X)\] (.*)$")
 TS_RE = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2})")
@@ -549,6 +550,7 @@ def default_processor(vault, item):  # pylint: disable=unused-argument
             "--settings", HOOKS_OFF_SETTINGS,
             "--strict-mcp-config",
             "--model", PROCESSOR_MODEL,
+            "--effort", PROCESSOR_EFFORT,
             "--permission-mode", "acceptEdits",
             "--tools", PROCESSOR_TOOLS,
             "--allowedTools", PROCESSOR_TOOLS,

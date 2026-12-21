@@ -8,7 +8,7 @@
       "copilot",
       "claude"
     ],
-    "fallback": "claude-sonnet-5",
+    "fallback": "claude-sonnet-5-6",
     "codex": {
       "model": "gpt-6.2-sol",
       "reasoningEffort": null
@@ -23,7 +23,7 @@
   },
   "dev": {
     "provider": "claude",
-    "fallback": "claude-sonnet-5",
+    "fallback": "claude-sonnet-5-6",
     "codex": {
       "model": "gpt-6.2-sol",
       "reasoningEffort": null

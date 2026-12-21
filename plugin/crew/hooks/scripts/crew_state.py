@@ -1021,7 +1021,7 @@ PM_DEFAULTS = {
 # the default would route developer work to codex the moment a repo upgraded,
 # with no opt-in left to give. `/crew:init`, `/crew:upgrade` and `/crew:config`
 # OFFER that table instead; see `skills/crew-setup/global-config.md`.
-FALLBACK_DEFAULT = "claude-sonnet-5"
+FALLBACK_DEFAULT = "claude-sonnet-5-6"
 
 # `qa.codex.model` defaults to this id from crew 1.3.166, and `dev.codex.model` from the
 # release carrying CLDDEV-117 (owner decision 2026-11-18 via the #790 cleanup list).

@@ -1812,6 +1812,7 @@ def _t_processor_runs_with_hooks_off():
         check_in("including its last line", "GARDENER-WROTE: <path>", prompt)
         got = seen.get("argv", [])
         for flag, value in (("--model", vault_garden.PROCESSOR_MODEL),
+                            ("--effort", "high"),
                             ("--tools", "Read,Write,Edit,Grep,Glob"),
                             ("--allowedTools", "Read,Write,Edit,Grep,Glob"),
                             ("--permission-mode", "acceptEdits"), ("--max-turns", "40")):

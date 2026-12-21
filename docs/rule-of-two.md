@@ -26,7 +26,7 @@ to `crew` as work, or leave a report to act on later.
 - **Two model naming conventions are in play and they are not interchangeable.**
   Agent frontmatter across all 54 shipped agents uses a bare alias — `sonnet`
   ×52, `opus` ×2, never a full ID. Crew config pins use full IDs
-  (`crew_state.py:966`, `FALLBACK_DEFAULT = "claude-sonnet-5"`).
+  (`crew_state.py:966`, `FALLBACK_DEFAULT = "claude-sonnet-5-6"`).
 
 - **NOT verified: the Fable spelling.** `claude-fable-5-1` was asserted from a
   model list, never tested. Given the split above, `fable` is the likely

@@ -171,7 +171,7 @@ Three things to say before writing any of it:
   `kimi-k2.7` is rejected by the Copilot CLI.
 
 **`qa.fallback` and `dev.fallback`** — the model a role falls back to when its
-pinned model has been retired, defaulting to `claude-sonnet-5`. Different from
+pinned model has been retired, defaulting to `claude-sonnet-5-6`. Different from
 `qa.order`, which covers a provider that is missing or unauthorised. Say that a
 fallback which fires is always announced: a review that quietly ran on the
 fallback looks identical to one that ran on the pin, and the difference matters
