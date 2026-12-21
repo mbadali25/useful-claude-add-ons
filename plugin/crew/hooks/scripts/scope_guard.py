@@ -1413,7 +1413,8 @@ def _script_is_clean(token, text):
     `bb.py approve` (a pull-request approval) through: the verb is then a word for
     some other script. Anything the guard cannot read and judge (a relative path,
     a glob, a variable, `~`, `/dev/stdin`, a file that is not there yet, a copy of
-    the trust script) stays refused. Known non-goals (see the tests): a module the
+    the trust script) stays refused. A literal relative helper path gets advice
+    to name it absolutely. Known non-goals (see the tests): a module the
     script imports by a plain `import` is not followed, and a file changed after
     this check is not seen; the trust script itself refuses `approve` under
     CLAUDECODE and without a terminal, which is the second layer."""
@@ -1483,6 +1484,19 @@ def _segment_verb(tokens, script=None):
     return False
 
 
+def _script_refusal_reason(raw, text):
+    """Choose the message only after refusal. Keep expansion syntax visible."""
+    path = raw.strip("\"'")
+    if (path and path != "-" and not path.startswith(("/", "\\"))
+            and not _ABSOLUTE_PATH_RE.search(path) and not _NON_FILE_RE.search(path)
+            and not _PATH_UNSAFE_RE.search(path) and not _TRUST_SCRIPT_RE.search(text)
+            and _CODE_FILE_RE.fullmatch(os.path.splitext(path)[1])):
+        return ("it hands a verify trust verb to a script named by a relative path; "
+                "name it by its absolute path so the guard can read it, or run it from a terminal")
+    return ("it hands a verify trust verb to a script read from stdin, a copy or a "
+            "wildcard path; only a person at a terminal trusts a repo")
+
+
 def _script_verb_refusal(text):
     """Why a reading is refused for a trust verb standing as the first word
     after a script, wherever that script is read from, or None. Independent of
@@ -1492,22 +1506,23 @@ def _script_verb_refusal(text):
     `verify_t*st.py`) or after anything else an interpreter was handed, is
     refused; a verb after an option (`--root approve`, `-k approve`), glued to
     a path (`/tmp/approve`) or in a command with no interpreter or script
-    token (`grep -n approve`, `echo approve`) is an argument, not the verb."""
+    token (`grep -n approve`, `echo approve`) is an argument, not the verb.
+    A literal relative helper path changes only the reason for refusal."""
     for segment in re.split(r"[\n;&|]", text):
         pairs = [(t.strip("()\"'`{}"), t) for t in segment.split()]
         pairs = [(t, raw) for t, raw in pairs if t]
         tokens = [t for t, _ in pairs]
         script = []
         if _segment_verb(tokens, script) and not (script and _script_is_clean(script[0], text)):
-            return ("it hands a verify trust verb to a script read from stdin, a copy or a "
-                    "wildcard path; only a person at a terminal trusts a repo")
-        for before, after in zip(tokens, tokens[1:]):
+            # _segment_verb retains the actual token object, even for repeated words.
+            raw = next((raw for token, raw in pairs if token is script[0]), "") if script else ""
+            return _script_refusal_reason(raw, text)
+        for (before, raw), after in zip(pairs, tokens[1:]):
             verb = after.lower() in _TRUST_VERBS
             if verb and not before.startswith("-") and _SCRIPT_TOKEN_RE.search(before) \
                     and not _OWN_APPROVER_RE.search(_basename(before)) \
                     and not _script_is_clean(before, text):
-                return ("it hands a verify trust verb to a script read from stdin, a copy or a "
-                        "wildcard path; only a person at a terminal trusts a repo")
+                return _script_refusal_reason(raw, text)
     return None
 
 

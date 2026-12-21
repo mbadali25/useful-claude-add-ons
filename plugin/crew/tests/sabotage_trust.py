@@ -40,6 +40,10 @@ _CALL = '  gate_trust_check "$GATE_SCRIPT_DIR" || _trust_rc=$?\n'
 _RESTORE = ("# Trusted (or --ci, or nothing to run): the user's own PATH is back for the rules.\n"
             'PATH="$GATE_USER_PATH"\n')
 
+_RELATIVE_RETURN = (
+    'return ("it hands a verify trust verb to a script named by a relative path; "\n'
+    '                "name it by its absolute path so the guard can read it, or run it from a terminal")')
+
 TRUST_MUTATIONS = (
     ("trust gate: the main checkout of a linked worktree stays on the interpreter search PATH (L-0888)", GATE,
      '    [ -n "$_tmain" ] && case "$_tpd/" in "$_tmain"/*) continue ;; esac\n', "",
@@ -1217,4 +1221,8 @@ TRUST_MUTATIONS = (
      r'_ARGV_INDEX_RE = re.compile(r"(?<![\w.])sys\.argv\[\d+\]")',
      r'_ARGV_INDEX_RE = re.compile(r"(?<![\w.])sys\.argv\[[^\]]*\]")',
      _ARGV_ + "test_a_trust_shape_beside_the_argv_reading_stays_refused[limit-argv-slice]"),
+    ("scope guard: relative helper falls through to the old reason (CLDDEV-186)", GUARD,
+     _RELATIVE_RETURN, "pass", _SH_ + "test_relative_helper_reason[interpreter]"),
+    ("scope guard: relative helper is allowed (CLDDEV-186)", GUARD,
+     _RELATIVE_RETURN, "return None", _SH_ + "test_relative_helper_reason[adjacent]"),
 )
