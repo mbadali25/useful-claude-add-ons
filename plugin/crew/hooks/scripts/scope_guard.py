@@ -1692,35 +1692,51 @@ def _prose_file_is_run(rest, names, base):
     return False
 
 
+def _destination_assignments(dest, raw):
+    """Possible spellings of the one assignment already resolved by _literal_dest."""
+    var = re.match(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))", raw)
+    if not var:
+        return set()
+    name = var.group(1) or var.group(2)
+    if name == "PATH":
+        return set()
+    value = dest.removesuffix(raw[var.end():])
+    return {f"{name}={value}", f"{name}='{value}'", f'{name}="{value}"'}
+
+
 def _only_python_runs_file(rest, dest, raw):
-    """Every possible mention must be a standalone Python run of this exact path."""
+    """Check every stage, since shell syntax can hide the path or redefine Python."""
+    if "|" in rest:
+        return False
     base = dest.rsplit("/", 1)[-1]
     names = {dest, base, raw}
-    paths = {dest, f"'{dest}'", f'"{dest}"'}
-    # A newline after a pipe continues the pipeline.
-    rest = re.sub(r"\|&?[ \t\n]*", "|", rest)
-    for pipeline in re.split(r"&&|\|\||[;&\n]", rest):
-        stages = pipeline.split("|")
-        for stage in stages:
-            # Separate redirect operands even when there is no intervening space.
-            if not _mentions_prose_file(re.sub(r"[<>]", " ", stage), names, base):
-                continue
-            if len(stages) != 1:
-                return False
-            stage = stage.strip(" \t")
-            # _literal_dest already proved the destination's single assignment.
-            name, _, value = stage.removeprefix("export ").partition("=")
-            if value in paths and raw in {"$" + name, "${" + name + "}"}:
-                continue
-            words = re.split(r"[ \t]+", stage)
+    paths = {f"'{dest}'", f'"{dest}"'}
+    if not re.search(r"[#=]", dest):
+        paths.add(dest)
+    assignments = _destination_assignments(dest, raw)
+    for part in re.split(r"[;&\n]", rest):
+        stage = part.strip(" \t")
+        if not stage:
+            continue
+        if stage.removeprefix("export ") in assignments:
+            assignments.clear()
+            continue
+        words = re.split(r"[ \t]+", stage)
+        if re.fullmatch(r"(?:python(?:3(?:\.[0-9]+)?)?|py|pypy)(?:\.exe)?", words[0]):
             if len(words) < 2 or words[-1] not in paths:
-                return False
-            if not re.fullmatch(r"(?:python(?:3(?:\.[0-9]+)?)?|py|pypy)(?:\.exe)?", words[0]):
                 return False
             if any(flag not in {"-I", "-B", "-u", "-E", "-s", "-S", "-IB", "-BI", "-3"}
                    for flag in words[1:-1]):
                 return False
-    return True
+            continue
+        if re.search(r"[$`\\'\"(){}<>*?\[\]~!=#]", stage):
+            return False
+        if not re.match(r"(?:cat|ls|grep|head|tail|wc|echo|cd|mkdir|"
+                        r"git[ \t]+(?:status|diff|add|log|show))(?:[ \t]|$)", stage):
+            return False
+        if _mentions_prose_file(stage, names, base):
+            return False
+    return not assignments
 
 
 def _probe_stays_unrun(rest):

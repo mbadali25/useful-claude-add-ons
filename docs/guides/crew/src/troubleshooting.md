@@ -648,10 +648,16 @@ python3 -I /tmp/edit.py
 The wildcard check treats this body as Python when `cat` writes one literal
 `.py` file and the script shows no sign of starting a process, evaluating code
 or importing by name at runtime. This excludes `conftest.py`, `sitecustomize.py`,
-`usercustomize.py`, `__init__.py` and `__main__.py`. Every other mention of the
-file must be a plain Python run with its exact path. Shells, variables, globs,
-substitutions, pipes and redirects keep the body under review. The guard still
-checks the whole script for trust commands, imports, assembled commands,
+`usercustomize.py`, `__init__.py` and `__main__.py`. Only a plain Python run may
+name the script. Give Python the exact path, optionally in quotes.
+
+Other commands must leave the script untouched and omit its name. The guard accepts
+`cat`, `ls`, `grep`, `head`, `tail`, `wc`, `echo`, `cd`, `mkdir` and `git` with
+`status`, `diff`, `add`, `log` or `show`. You may use one literal assignment
+to set the destination. Otherwise, pipes, redirects, quotes, variables,
+substitutions, globs, comments and assignments keep the body under review.
+
+The guard still checks the whole script for trust commands, imports, assembled commands,
 store writes and overrides. You can also feed Python directly with
 `python3 - <<'EOF'` or save the script with the Write tool and run it separately.
 

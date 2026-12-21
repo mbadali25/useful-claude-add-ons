@@ -220,6 +220,9 @@ _EDIT_ALLOWED = [
     pytest.param(_EDIT.replace(_RUN_EDIT, "py.exe -B -u '/tmp/edit.py'"), id="quoted"),
     pytest.param(_EDIT.replace("python3", "python3.12 -E -s -S"), id="version"),
     pytest.param(_EDIT.replace("python3", "pypy"), id="pypy"),
+    pytest.param("cd /tmp && " + _EDIT, id="reader-before"),
+    pytest.param(_EDIT + "git status", id="git-after"),
+    pytest.param("export D='/tmp'; " + _EDIT.replace("/tmp", "${D}", 1), id="export-directory"),
 ]
 
 
@@ -228,7 +231,26 @@ def test_edit_allowed(command):
     assert refusal(command) is None
 
 
+_WILDCARD_EDIT = "cat > /tmp/edit.py <<'EOF'\npython3 /p/*.py $V\nEOF\n"
 _EDIT_BLOCKED = [
+    *[pytest.param(_WILDCARD_EDIT + runner, id=label) for label, runner in [
+        ("quote-split", "bash /tmp/ed''it.py"),
+        ("backslash", r"bash /tmp/edit\.py"),
+        ("printf-subst", "bash \"$(printf '/tmp/e%sit.py' d)\""),
+        ("cp-other", "cp /tmp/ed''it.py /tmp/x.sh; bash /tmp/x.sh"),
+        ("env", "env " + _RUN_EDIT), ("exec", "exec " + _RUN_EDIT),
+        ("assignment-prefix", "X=1 " + _RUN_EDIT), ("comment", _RUN_EDIT + " #x"),
+    ]],
+    *[pytest.param(_EDIT + reader, id=label) for label, reader in [
+        ("reader-quote", "echo 'ok'"), ("reader-pipe", "ls | wc"),
+        ("reader-file", "cat /tmp/edit.py"), ("git-other", "git commit"),
+        ("reader-assignment", "echo X=1"), ("reader-glob", "ls *.txt"),
+    ]],
+    *[pytest.param(prefix + _WILDCARD_EDIT + _RUN_EDIT, id=label) for label, prefix in [
+        ("function", 'python3() { bash "$@"; }; '),
+        ("path", "PATH=/tmp/bin:$PATH; "),
+        ("alias", "shopt -s expand_aliases; alias python3=bash\n"),
+    ]],
     *[pytest.param(_EDIT.replace(_RUN_EDIT, runner), id=label) for label, runner in [
         ("bash", "bash /tmp/edit.py"), ("sh", "sh /tmp/edit.py"),
         ("source", "source /tmp/edit.py"), ("dot", ". /tmp/edit.py"),
@@ -244,7 +266,7 @@ _EDIT_BLOCKED = [
     ]],
     *[pytest.param(_EDIT.replace("p = ", code + "\np = "), id=label) for label, code in [
         ("subprocess", "import subprocess"), ("system", "os.system(cmd)"),
-        ("importlib", "import importlib"), ("exec", "exec(code)"),
+        ("importlib", "import importlib"), ("exec-body", "exec(code)"),
         ("dynamic-import", "__import__(name)"), ("evaluate", "eval(code)"),
     ]],
     *[pytest.param(_EDIT.replace("/tmp/edit.py", path), id=path.split("/")[-1]) for path in [
@@ -253,6 +275,8 @@ _EDIT_BLOCKED = [
     ]],
     pytest.param(_EDIT.replace("/tmp/edit.py", "$F"), id="unresolved"),
     pytest.param("F=/tmp/edit.py; " + _EDIT.replace("/tmp/edit.py", "$F"), id="variable-run"),
+    pytest.param("D=/tmp; " + _EDIT.replace("/tmp", "$D", 1) + "D=/tmp", id="reassigned"),
+    pytest.param("PATH=/tmp; " + _EDIT.replace("/tmp", "$PATH", 1), id="path-destination"),
     pytest.param(_EDIT.replace("<<'EOF'", "<<'EOF' > other.py"), id="two-files"),
     *[pytest.param("cat > /tmp/edit.py <<'EOF'\n" + code + "\nEOF\n" + _RUN_EDIT, id=label)
       for label, code in [
