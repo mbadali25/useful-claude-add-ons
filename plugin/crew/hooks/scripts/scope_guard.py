@@ -1487,8 +1487,9 @@ def _segment_verb(tokens, script=None):
 def _script_refusal_reason(raw, text):
     """Choose the message only after refusal. Keep expansion syntax visible."""
     path = raw.strip("\"'")
-    if (path and path != "-" and not path.startswith(("/", "\\"))
-            and not _ABSOLUTE_PATH_RE.search(path) and not _NON_FILE_RE.search(path)
+    relative = (path and path != "-" and not path.startswith(("/", "\\"))
+                and not _ABSOLUTE_PATH_RE.search(path))
+    if (relative and not _NON_FILE_RE.search(path)
             and not _PATH_UNSAFE_RE.search(path) and not _TRUST_SCRIPT_RE.search(text)
             and _CODE_FILE_RE.fullmatch(os.path.splitext(path)[1])):
         return ("it hands a verify trust verb to a script named by a relative path; "
