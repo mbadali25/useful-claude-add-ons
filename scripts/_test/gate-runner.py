@@ -41,6 +41,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 TARGET = os.path.join(os.path.dirname(HERE), "gate-runner.py")
 CALL_TIMEOUT = 180
+# A venv on the developer's machine must not change what these cases see.
+os.environ["CREW_GATE_VENV"] = "none"
 
 
 class Skip(Exception):
@@ -1798,6 +1800,45 @@ def case_module_need_missing_is_skip(tmp: str) -> None:
     runner = load_runner()
     step = next(s for s in runner.TABLE if s.name == "crew-guides-fresh")
     expect("module:markdown" in step.needs, f"crew-guides-fresh needs {step.needs}")
+
+
+def case_gate_venv_tool_is_taken_by_absolute_path(tmp: str) -> None:
+    """CLDDEV-235: with a usable venv a pinned step runs the venv's tool and
+    python; an unpinned step keeps this interpreter and PATH."""
+    runner = load_runner()
+    ruff = os.path.join(tmp, "venv", "bin", "ruff")
+    python = os.path.join(tmp, "venv", "bin", "python")
+    ctx = runner.Context(tmp, os.path.join(tmp, "out"), 1.0, set())
+    ctx.gate = {"path": os.path.join(tmp, "venv"), "code": 0, "problems": [], "versions": {},
+                "python": python, "tools": {"ruff": ruff, "pylint": None}}
+    steps = {s.name: s for s in runner.TABLE}
+    argv = runner.build_argv(steps["ruff"], ctx)
+    expect(runner.preflight(steps["ruff"], ctx, argv) is None and argv[0] == ruff, f"ruff: {argv}")
+    state = runner.preflight(steps["pylint"], ctx, ["pylint"])
+    expect(state is not None and state[0] == runner.CNT, f"pylint absent from the venv: {state}")
+    expect(runner.build_argv(steps["crew-guides-fresh"], ctx)[0] == python, "markdown step python")
+    expect(runner.build_argv(steps["check-marketplace"], ctx)[0] == sys.executable,
+           "a repo script moved to the venv python")
+    ctx.gate = None
+    expect(runner.build_argv(steps["crew-guides-fresh"], ctx)[0] == sys.executable, "no venv")
+
+
+def case_gate_venv_unusable_is_never_a_pass(tmp: str) -> None:
+    """CLDDEV-235: no venv says NOT PINNED; a venv that cannot be checked makes
+    the pinned step COULD-NOT-TELL rather than falling back to PATH; a named
+    venv that does not exist is refused."""
+    steps = [sh_step("lint", "cheap", "exit 0", needs=["ruff"])]
+    _rc, out, _status = run_gate(os.path.join(tmp, "none"), steps)
+    expect("[gate-venv] NOT PINNED" in out, out)
+    broken = os.path.join(tmp, "broken-venv")
+    os.makedirs(broken)
+    rc, out, status = run_gate(os.path.join(tmp, "broken"), steps, "--gate-venv", broken)
+    got = by_name(status)["lint"]
+    expect(got["state"] == "COULD-NOT-TELL" and rc == 3, f"{got['state']} rc={rc}\n{out}")
+    expect("NOT USABLE" in out, out)
+    rc, out, _status = run_gate(os.path.join(tmp, "gone"), steps, "--gate-venv",
+                                os.path.join(tmp, "absent"))
+    expect(rc == 2 and "not a directory" in out, f"rc={rc}\n{out}")
 
 
 def case_no_step_launches_pwsh_directly(tmp: str) -> None:
