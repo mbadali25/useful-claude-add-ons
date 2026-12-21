@@ -75,8 +75,8 @@ function Test-TrustedDir([string]$dir) {
     return $true
 }
 
-# Where deploy\deploy.py (deploy.ps1, setup.ps1) installs: deploy_core.py's
-# APP_HOME, with the venv in it and a copy of the plugin beside that. On
+# Where install.ps1 and deploy\deploy.py (deploy.ps1, setup.ps1) put the venv:
+# deploy_core.py's APP_HOME, where deploy also keeps a copy of the plugin. On
 # Windows that is Path.home() joined with AppData\Local, not %LOCALAPPDATA%.
 $defaultHome = Join-Path (Join-Path (Join-Path $userHome 'AppData') 'Local') 'ai-connect'
 $deployHome = $defaultHome
@@ -87,9 +87,9 @@ $hasConfig = Test-Path -LiteralPath $config
 
 # The first venv that is there, in this order. watch.sh has the same three.
 #   1. AI_CONNECT_VENV, the variable deploy_core.py reads for its venv (trusted, see above)
-#   2. the plugin directory's own venv, where install.cmd creates it
-#   3. deploy's venv
-# $app is the directory the watcher script is run from. With deploy's venv it
+#   2. the per-user venv under $deployHome (install.cmd, deploy), which a plugin update keeps
+#   3. the plugin directory's own venv, where install.cmd used to create it
+# $app is the directory the watcher script is run from. With the per-user venv it
 # is deploy's copy of the plugin when that holds the watcher (`deploy bridge`,
 # `deploy peer --register-mcp`): the MCP server of this machine runs from that
 # copy, with that venv. `deploy peer --install-hooks` alone makes the venv and
@@ -103,14 +103,14 @@ $ownPython = Join-Path $root 'venv\Scripts\python.exe'
 $deployPython = Join-Path $deployHome 'venv\Scripts\python.exe'
 if ($hasConfig -and $envPython -and (Test-TrustedDir $env:AI_CONNECT_VENV) -and (Test-Path -LiteralPath $envPython -PathType Leaf)) {
     $python = $envPython
-} elseif (Test-Path -LiteralPath $ownPython -PathType Leaf) {
-    $python = $ownPython
 } elseif ((Test-Path -LiteralPath $deployPython -PathType Leaf) -and ($hasConfig -or $deployHome -eq $defaultHome)) {
     $python = $deployPython
     $deployApp = Join-Path $deployHome 'app'
     if (Test-Path -LiteralPath (Join-Path $deployApp $watcher) -PathType Leaf) {
         $app = $deployApp
     }
+} elseif (Test-Path -LiteralPath $ownPython -PathType Leaf) {
+    $python = $ownPython
 }
 
 if (-not $python) {
@@ -120,10 +120,10 @@ if (-not $python) {
         exit 0
     }
     # Set up, and no venv anywhere it is looked for. The plugin cache directory
-    # changes on every plugin update, so a venv install.cmd made inside it does
-    # not come along; deploy's lives outside it and does. The message names
-    # places, not the values of the variables.
-    [Console]::Error.WriteLine("ai-connect watch.ps1: no venv found (looked in $(Join-Path $root 'venv'), in deploy's %USERPROFILE%\AppData\Local\ai-connect\venv or under AI_CONNECT_HOME, and at AI_CONNECT_VENV; a variable that is not an absolute path under your home, outside the project, is ignored) - run $(Join-Path $root 'install.cmd') -Client (again after each plugin update), or $(Join-Path (Join-Path $root 'deploy') 'deploy.ps1') peer (or setup.ps1) once")
+    # changes on every plugin update, so a venv an older install.cmd made inside it
+    # does not come along; the per-user one does. The message names places, not
+    # the values of the variables.
+    [Console]::Error.WriteLine("ai-connect watch.ps1: no venv found (looked in %USERPROFILE%\AppData\Local\ai-connect\venv or under AI_CONNECT_HOME, in $(Join-Path $root 'venv'), and at AI_CONNECT_VENV; a variable that is not an absolute path under your home, outside the project, is ignored) - run $(Join-Path $root 'install.cmd') -Client once (its venv survives plugin updates), or $(Join-Path (Join-Path $root 'deploy') 'deploy.ps1') peer (or setup.ps1) once")
     exit 1
 }
 # A project's settings can set PYTHONPATH, PYTHONPYCACHEPREFIX and the like, which would make a

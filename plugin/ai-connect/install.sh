@@ -14,13 +14,17 @@
 #
 # Config and the Claude Code registration are platform independent and live
 # in installer.py; this script does the Linux part: venv and systemd.
+# The venv is per user and outside this directory (a plugin update replaces the directory):
+# ~/.local/share/ai-connect/venv, the one deploy uses; AI_CONNECT_HOME / AI_CONNECT_VENV move it.
 # Root: root_policy.py decides (--allow-root > AI_CONNECT_ALLOW_ROOT > install.allow_root).
 
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_DIR="$HOME/.config/ai-connect"
-PYTHON="$SCRIPT_DIR/venv/bin/python"
+# deploy/deploy_core.py spells the same place; hooks/watch.sh looks there first
+VENV="${AI_CONNECT_VENV:-${AI_CONNECT_HOME:-$HOME/.local/share/ai-connect}/venv}"
+PYTHON="$VENV/bin/python"
 BRIDGE_UNIT=/etc/systemd/system/ai-connect.service
 HTTP_UNIT=/etc/systemd/system/ai-connect-mcp.service
 POLKIT_RULE=/etc/polkit-1/rules.d/50-ai-connect.rules
@@ -113,6 +117,8 @@ do_uninstall() {
     fi
     $SUDO systemctl daemon-reload 2>/dev/null || true
 
+    # An install from before the venv moved has it in this directory
+    [[ -x "$PYTHON" ]] || PYTHON="$SCRIPT_DIR/venv/bin/python"
     if [[ -x "$PYTHON" ]]; then
         "$PYTHON" "$SCRIPT_DIR/installer.py" unregister "${ALLOW_ROOT[@]}"
     else
@@ -140,7 +146,8 @@ do_uninstall() {
         echo -e "  ${GREEN}Config deleted${NC}"
     fi
     echo ""
-    echo "The venv stays; remove it with: rm -rf $SCRIPT_DIR/venv"
+    echo "The venv stays; remove it with: rm -rf $VENV"
+    [[ -d "$SCRIPT_DIR/venv" ]] && echo "An older venv is in this directory too: rm -rf $SCRIPT_DIR/venv"
     exit 0
 }
 
@@ -176,7 +183,8 @@ echo ""
 echo -e "${BLUE}=== AI-Connect $MODE $($UPDATE && echo update || echo installation) ===${NC}"
 
 echo -e "${YELLOW}[1/4]${NC} Python venv and dependencies..."
-[[ -d "$SCRIPT_DIR/venv" ]] || python3 -m venv "$SCRIPT_DIR/venv"
+# Made once, and made again only where its Python no longer runs
+"$PYTHON" -c 'import sys' >/dev/null 2>&1 || python3 -m venv "$VENV"
 "$PYTHON" -m pip install -q --upgrade pip
 "$PYTHON" -m pip install -q --upgrade -r "$SCRIPT_DIR/requirements.txt"
 echo -e "  ${GREEN}Dependencies up to date${NC}"

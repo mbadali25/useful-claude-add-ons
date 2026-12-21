@@ -83,8 +83,8 @@ trusted_dir() {
     return 0
 }
 
-# Where deploy/deploy.py (deploy.sh, setup.sh) installs: deploy_core.py's
-# APP_HOME, with the venv in it and a copy of the plugin beside that. Empty
+# Where install.sh and deploy/deploy.py (deploy.sh, setup.sh) put the venv:
+# deploy_core.py's APP_HOME, where deploy also keeps a copy of the plugin. Empty
 # when there is neither a trusted AI_CONNECT_HOME nor a HOME to look under.
 DEPLOY_HOME=""
 if [ -n "${AI_CONNECT_HOME:-}" ] && trusted_dir "$AI_CONNECT_HOME"; then
@@ -95,9 +95,9 @@ fi
 
 # The first venv that is there, in this order. watch.ps1 has the same three.
 #   1. AI_CONNECT_VENV, the variable deploy_core.py reads for its venv (trusted, see above)
-#   2. the plugin directory's own venv, where install.sh creates it
-#   3. deploy's venv
-# APP is the directory the watcher script is run from. With deploy's venv it is
+#   2. the per-user venv under DEPLOY_HOME (install.sh, deploy), which a plugin update keeps
+#   3. the plugin directory's own venv, where install.sh used to create it
+# APP is the directory the watcher script is run from. With the per-user venv it is
 # deploy's copy of the plugin when that holds the watcher (`deploy bridge`,
 # `deploy peer --register-mcp`): the MCP server of this machine runs from that
 # copy, with that venv. `deploy peer --install-hooks` alone makes the venv and
@@ -110,14 +110,14 @@ if [ -e "$CONFIG" ] && [ -n "${AI_CONNECT_VENV:-}" ] && [ -x "$AI_CONNECT_VENV/b
         && trusted_dir "$AI_CONNECT_VENV" \
         && [ -n "$(find "$AI_CONNECT_VENV/bin/python" -maxdepth 0 -user "$(id -u)" 2>/dev/null)" ]; then
     PYTHON="$AI_CONNECT_VENV/bin/python"
-elif [ -x "$ROOT/venv/bin/python" ]; then
-    PYTHON="$ROOT/venv/bin/python"
 elif [ -n "$DEPLOY_HOME" ] && [ -x "$DEPLOY_HOME/venv/bin/python" ] \
         && { [ -e "$CONFIG" ] || [ "$DEPLOY_HOME" = "${HOME:-}/.local/share/ai-connect" ]; }; then
     PYTHON="$DEPLOY_HOME/venv/bin/python"
     if [ -f "$DEPLOY_HOME/app/$WATCHER" ]; then
         APP="$DEPLOY_HOME/app"
     fi
+elif [ -x "$ROOT/venv/bin/python" ]; then
+    PYTHON="$ROOT/venv/bin/python"
 fi
 
 if [ -z "$PYTHON" ]; then
@@ -127,10 +127,10 @@ if [ -z "$PYTHON" ]; then
         exit 0
     fi
     # Set up, and no venv anywhere it is looked for. The plugin cache directory
-    # changes on every plugin update, so a venv install.sh made inside it does
-    # not come along; deploy's lives outside it and does. The message names
-    # places, not the values of the variables.
-    echo "ai-connect watch.sh: no venv found (looked in $ROOT/venv, in deploy's ~/.local/share/ai-connect/venv or under AI_CONNECT_HOME, and at AI_CONNECT_VENV; a variable that is not an absolute path under your home, outside the project, is ignored) - run $ROOT/install.sh --client (again after each plugin update), or $ROOT/deploy/deploy.sh peer (or deploy/setup.sh) once" >&2
+    # changes on every plugin update, so a venv an older install.sh made inside it
+    # does not come along; the per-user one does. The message names places, not
+    # the values of the variables.
+    echo "ai-connect watch.sh: no venv found (looked in ~/.local/share/ai-connect/venv or under AI_CONNECT_HOME, in $ROOT/venv, and at AI_CONNECT_VENV; a variable that is not an absolute path under your home, outside the project, is ignored) - run $ROOT/install.sh --client once (its venv survives plugin updates), or $ROOT/deploy/deploy.sh peer (or deploy/setup.sh) once" >&2
     exit 1
 fi
 # A project's settings can set PYTHONPATH, PYTHONPYCACHEPREFIX and the like, which would make a

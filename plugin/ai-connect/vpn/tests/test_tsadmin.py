@@ -239,7 +239,8 @@ def test_peer_token_existing_peer_warns_but_mint_still_succeeds(ts, api, bridge_
 
 
 @pytest.mark.parametrize("parts", [("venv", "Scripts", "python.exe"), ("venv", "bin", "python")])
-def test_installer_runs_under_the_venv_beside_it(ts, tmp_path, parts):
+def test_installer_runs_under_the_venv_beside_it(ts, tmp_path, parts, monkeypatch):
+    monkeypatch.setenv("AI_CONNECT_VENV", str(tmp_path / "no-stable-venv"))
     installer = tmp_path / "installer.py"
     installer.write_text("", encoding="utf-8")
     venv_python = tmp_path.joinpath(*parts)
@@ -248,7 +249,17 @@ def test_installer_runs_under_the_venv_beside_it(ts, tmp_path, parts):
     assert ts.installer_python(installer) == str(venv_python)
 
 
-def test_installer_without_a_venv_falls_back_to_this_interpreter(ts, tmp_path):
+def test_the_per_user_venv_comes_before_the_one_beside_the_installer(ts, tmp_path, monkeypatch):
+    stable = tmp_path / "stable" / "bin" / "python"
+    for path in (stable, tmp_path / "venv" / "bin" / "python"):
+        path.parent.mkdir(parents=True)
+        path.write_text("", encoding="utf-8")
+    monkeypatch.setenv("AI_CONNECT_VENV", str(tmp_path / "stable"))
+    assert ts.installer_python(tmp_path / "installer.py") == str(stable)
+
+
+def test_installer_without_a_venv_falls_back_to_this_interpreter(ts, tmp_path, monkeypatch):
+    monkeypatch.setenv("AI_CONNECT_VENV", str(tmp_path / "no-stable-venv"))
     assert ts.installer_python(tmp_path / "installer.py") == sys.executable
 
 

@@ -301,16 +301,22 @@ def cmd_mint_key(args) -> int:
 
 
 def installer_python(installer: Path) -> str:
-    """The interpreter for installer.py: the venv install.sh / install.ps1 built beside it.
+    """The interpreter for installer.py: the per-user venv install.sh / install.ps1 build, else the one an
+    older install built beside it.
 
     installer.py imports PyYAML and the plugin's own modules, which the bare system
     Python running this stdlib-only script usually lacks. With no venv there (a dev
     checkout), fall back to this interpreter.
     """
-    for parts in (("venv", "Scripts", "python.exe"), ("venv", "bin", "python")):
-        cand = installer.parent.joinpath(*parts)
-        if cand.is_file():
-            return str(cand)
+    # The same place as deploy/deploy_core.py's APP_HOME
+    app_home = Path(os.environ.get("AI_CONNECT_HOME") or Path.home().joinpath(
+        *(("AppData", "Local") if os.name == "nt" else (".local", "share")), "ai-connect"))
+    stable = Path(os.environ.get("AI_CONNECT_VENV") or app_home / "venv")
+    for venv in (stable, installer.parent / "venv"):
+        for parts in (("Scripts", "python.exe"), ("bin", "python")):
+            cand = venv.joinpath(*parts)
+            if cand.is_file():
+                return str(cand)
     return sys.executable
 
 

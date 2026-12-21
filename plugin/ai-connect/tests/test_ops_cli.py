@@ -525,7 +525,8 @@ def fake_plugin(root: Path, eol: str) -> Path:
 
 
 def run_cmd(launcher: Path, path: list[str], *args: str) -> subprocess.CompletedProcess:
-    env = {**os.environ, "PATH": os.pathsep.join(path)}
+    # A profile of the test's own: this machine's per-user venv is not the launcher's to find here
+    env = {**os.environ, "PATH": os.pathsep.join(path), "USERPROFILE": str(launcher.parent.parent / "profile")}
     return subprocess.run([str(launcher), *args], capture_output=True, text=True, check=False, env=env,
                           cwd=str(launcher.parent))
 

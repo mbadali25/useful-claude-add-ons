@@ -14,9 +14,10 @@ directory (~/.config/ai-connect/config.yaml) and by a venv:
 - set up (config and venv): the watcher runs and its exit code comes through
 - venv lost after a plugin update (config, no venv): exit 1, naming the fix
 
-A venv is looked for in three places, in order: AI_CONNECT_VENV, the plugin
-directory (install.sh), and where deploy puts it, outside the plugin directory
-(deploy.sh, setup.sh). The last section has one case per place and per order.
+A venv is looked for in three places, in order: AI_CONNECT_VENV, the per-user
+place outside the plugin directory (install.sh, deploy.sh, setup.sh), and the
+plugin directory (where install.sh used to put it). The last section has one
+case per place and per order.
 
 Each test builds a throwaway plugin root and HOME; nothing real is read.
 The command lines are the ones in hooks/hooks.json, run as Claude Code runs
@@ -245,7 +246,7 @@ def test_venv_lost_after_an_update_is_an_error_naming_the_fix(tmp_path, event, h
     assert result.returncode == 1 and result.stdout == ""
     installer = "install.cmd" if flavour(hook) == "powershell" else "install.sh"
     assert "no venv found" in result.stderr and installer in result.stderr, result.stderr
-    assert "after each plugin update" in result.stderr
+    assert "survives plugin updates" in result.stderr
     assert str(machine.root) in result.stderr  # the directory to run it in: the cache path is not guessable
     assert not machine.marker.exists()
     # Both places a venv is looked for are named, and the other way to get one
@@ -257,9 +258,9 @@ def test_venv_lost_after_an_update_is_an_error_naming_the_fix(tmp_path, event, h
 
 # ---------------------------------------------------------------- which venv: three places, in order
 #
-# 1. AI_CONNECT_VENV  2. the plugin directory's own (install.sh / install.cmd)  3. deploy's, outside the
-# plugin directory (deploy.sh / setup.sh and their .ps1 twins). Up to 0.2.0 only the second was looked
-# at, so on a machine deploy had set up the watcher exited 1 on every event and no session was ever woken.
+# 1. AI_CONNECT_VENV  2. the per-user one outside the plugin directory (install.sh / install.cmd, deploy.sh /
+# setup.sh and their .ps1 twins)  3. the plugin directory's own (older installs). Up to 0.2.0 only the last
+# was looked at, so on a machine deploy had set up the watcher exited 1 on every event and no session was ever woken.
 
 
 def stubs(hook: dict) -> None:
@@ -311,18 +312,18 @@ def test_ai_connect_home_moves_deploys_place(tmp_path, event, hook):  # pylint: 
 
 
 @pytest.mark.parametrize(("event", "hook"), COMMANDS, ids=IDS)
-def test_the_plugins_own_venv_comes_before_deploys(tmp_path, event, hook):  # pylint: disable=unused-argument
-    """Both there: install.sh's layout is used as before, with the plugin's own watcher."""
+def test_the_per_user_venv_comes_before_the_plugins_own(tmp_path, event, hook):  # pylint: disable=unused-argument
+    """Both there: the per-user one, which a plugin update keeps, with deploy's copy of the watcher."""
     stubs(hook)
     machine = Machine(tmp_path)
     machine.add_config()
     machine.add_venv()
     home = machine.deploy_home(hook)
     machine.add_venv(home / "venv", "deploy")
-    machine.add_deployed_app(home)
+    script = machine.add_deployed_app(home)
     result = machine.run(hook, windows=as_windows(hook))
     assert (result.returncode, result.stderr) == (WAKE, "")
-    assert machine.started() == ("own", machine.root / WATCHER)
+    assert machine.started() == ("deploy", script)
 
 
 @pytest.mark.parametrize(("event", "hook"), COMMANDS, ids=IDS)

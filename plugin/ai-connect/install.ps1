@@ -14,6 +14,9 @@
 # (started at logon, restarted on failure) and the firewall rule. Tasks and
 # firewall need administrator rights; the script then restarts itself
 # elevated, but the tasks run as the user without elevation.
+# The venv is per user and outside this directory (a plugin update replaces the
+# directory): %USERPROFILE%\AppData\Local\ai-connect\venv, the one deploy uses;
+# AI_CONNECT_HOME / AI_CONNECT_VENV move it.
 # ASCII only: Windows PowerShell 5.1 misreads UTF-8 files without a BOM.
 
 param(
@@ -41,9 +44,14 @@ trap {
     exit 1
 }
 $Repo = $PSScriptRoot
-$Python = Join-Path $Repo 'venv\Scripts\python.exe'
+# deploy\deploy_core.py spells the same place; hooks\watch.ps1 looks there first
+$AppHome = if ($env:AI_CONNECT_HOME) { $env:AI_CONNECT_HOME } else { Join-Path $HOME 'AppData\Local\ai-connect' }
+$Venv = if ($env:AI_CONNECT_VENV) { $env:AI_CONNECT_VENV } else { Join-Path $AppHome 'venv' }
+$Python = Join-Path $Venv 'Scripts\python.exe'
 # pythonw.exe runs without a console window
-$PythonW = Join-Path $Repo 'venv\Scripts\pythonw.exe'
+$PythonW = Join-Path $Venv 'Scripts\pythonw.exe'
+# An install from before the venv moved has it in this directory
+$OldVenv = Join-Path $Repo 'venv'
 $ConfigFile = Join-Path $HOME '.config\ai-connect\config.yaml'
 $BridgeTask = 'AI-Connect Bridge'
 $HttpTask = 'AI-Connect MCP HTTP'
@@ -147,8 +155,10 @@ function Uninstall-AIConnect {
         Remove-NetFirewallRule -DisplayName $FirewallRule
         Write-Host '  Firewall rule removed' -ForegroundColor Green
     }
-    if (Test-Path $Python) {
-        Invoke-Native $Python @((Join-Path $Repo 'installer.py'), 'unregister')
+    $Unregister = @($Python, (Join-Path $OldVenv 'Scripts\python.exe')) |
+        Where-Object { Test-Path $_ } | Select-Object -First 1
+    if ($Unregister) {
+        Invoke-Native $Unregister @((Join-Path $Repo 'installer.py'), 'unregister')
     } else {
         # No venv (a plugin update left this directory without one): installer.py cannot run, but the
         # state hooks it wrote into Claude Code's settings would stay and fail on every prompt.
@@ -185,7 +195,8 @@ function Uninstall-AIConnect {
         }
     }
     Write-Host ''
-    Write-Host "The venv stays; remove it with: Remove-Item -Recurse $(Join-Path $Repo 'venv')"
+    Write-Host "The venv stays; remove it with: Remove-Item -Recurse $Venv"
+    if (Test-Path $OldVenv) { Write-Host "An older venv is in this directory too: Remove-Item -Recurse $OldVenv" }
     if ($Elevated) { Read-Host 'Done. Press Enter to close this window' | Out-Null }
     exit 0
 }
@@ -252,8 +263,14 @@ if ($LASTEXITCODE -ne 0) {
     Write-Host "$($BasePython -join ' ') is not Python 3.10 or newer. Install a current Python." -ForegroundColor Red
     exit 1
 }
-if (-not (Test-Path $Python)) {
-    Invoke-Native $BasePython[0] ($BaseArgs + @('-m', 'venv', (Join-Path $Repo 'venv')))
+# Made once, and made again only where its Python no longer runs
+$VenvWorks = $false
+if (Test-Path $Python) {
+    & $Python -c 'import sys'
+    $VenvWorks = $LASTEXITCODE -eq 0
+}
+if (-not $VenvWorks) {
+    Invoke-Native $BasePython[0] ($BaseArgs + @('-m', 'venv', $Venv))
 }
 Invoke-Native $Python @('-m', 'pip', 'install', '-q', '--upgrade', 'pip')
 Invoke-Native $Python @('-m', 'pip', 'install', '-q', '--upgrade', '-r', (Join-Path $Repo 'requirements.txt'))
