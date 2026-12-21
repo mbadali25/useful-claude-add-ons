@@ -411,7 +411,13 @@ Parallelism scales on independent work units, not job titles.
 
 ## 25. Command and agent reference
 
-**Verify gate trust for your own repos.** Hand-edit `verifyTrust.autoOwners` in `.claude/crew/config.json` under your OS account's home directory (see `CONFIG.md`). The gate ignores `CLAUDE_CONFIG_DIR`, `HOME` and `USERPROFILE` for this lookup. When all fetch and push URLs belong to listed owners, the gate can run a map or fallback smoke script that matches the local `origin/main` tip or its merge base with HEAD byte for byte. This works across linked worktrees without writing a pin or hash. The gate never fetches. Existing trust options remain available.
+**Verify gate trust for your own repos.** Hand-edit `verifyTrust.autoOwners` in `.claude/crew/config.json` under your OS account's home directory (see `CONFIG.md`). The gate ignores `CLAUDE_CONFIG_DIR`, `HOME` and `USERPROFILE` for this lookup. When all fetch and push URLs belong to listed owners, the gate can run a map or fallback smoke script that matches the tip of `main` on origin or its merge base with HEAD byte for byte. This works across linked worktrees without writing a pin or hash.
+
+The gate reads the tip directly from origin with a read-only query outside the repository.
+It downloads no objects. A local ref or graft cannot establish trust. If origin is offline
+or unreachable, or you have not fetched the tip yet, the gate reports "could not tell"
+and runs nothing. A matching hash approval works offline and makes no request.
+Someone running as you can still change the global Git config or OS TLS trust.
 
 **Trust mentions in Bash.** The guard treats a quoted literal in a supported Git or GitHub CLI message option as data only when every command on the line is a plain `git add`, `git commit`, `git tag`, `git push`, `git status`, `gh pr create`, `gh pr edit`, `gh pr comment`, `gh issue create`, `gh issue comment`, `cat`, `ls`, `grep`, `wc`, `echo`, `cd` or `mkdir`. A plain `git push` accepts only a bare remote name, simple refspecs and the `-u` option. With any other option or a remote path or URL, the guard checks the message too. Outside the message, the line must contain no substitution, variable, parentheses, braces, pipe or redirect. Otherwise the guard checks the whole line, including the message, as before. It allows pytest `test_*.py` names beside shell variables and skips quoted here-document bodies that `cat` writes to ordinary Python probes left unrun in that command. It still checks the destination, surrounding commands and probes that pair a trust module import with a granting verb.
 

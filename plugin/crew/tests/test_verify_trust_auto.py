@@ -1,6 +1,7 @@
 """Offline trust decisions against real temporary Git objects."""
 import json
 import os
+from pathlib import Path
 import shutil
 import subprocess
 
@@ -13,6 +14,7 @@ _OWNER = "github.com/example"
 _URL = f"https://{_OWNER}/x.git"
 _EVIL = "https://github.com/evil/x.git"
 _REF = "refs/remotes/origin/main"
+REAL_REMOTE = verify_trust._remote_tip  # pylint: disable=protected-access
 _MAP = ".crew/verify.json"
 
 
@@ -35,8 +37,13 @@ def _config(root, entries):
     return path
 
 
+@pytest.fixture
+def requests_sent():
+    return []
+
+
 @pytest.fixture(name="repo")
-def _repo(tmp_path, monkeypatch, request):
+def _repo(tmp_path, monkeypatch, request, requests_sent):
     root = tmp_path / "repo"
     param = getattr(request, "param", _MAP)
     if param == "sha256":
@@ -59,7 +66,22 @@ def _repo(tmp_path, monkeypatch, request):
     _git(root, "remote", "add", "origin", _URL)
     tip = _git(bare, "rev-parse", "refs/heads/main").decode("ascii")
     _git(root, "update-ref", _REF, tip)
+
+    def remote(url, branch):
+        requests_sent.append(url)
+        try:
+            return _git(bare, "rev-parse", "--verify", "refs/heads/" + branch).decode(), ""
+        except subprocess.CalledProcessError:
+            return None, f"could not tell: could not read origin/{branch}"
+
+    monkeypatch.setattr(verify_trust, "_remote_tip", remote)
     return root
+
+
+def _publish(repo, branch="main"):
+    bare = repo.parent / "origin.git"
+    shutil.copytree(repo / ".git/objects", bare / "objects", dirs_exist_ok=True)
+    _git(bare, "update-ref", "refs/heads/" + branch, _git(repo, "rev-parse", "HEAD").decode())
 
 
 def _check(root, code, reason, **kwargs):
@@ -115,19 +137,20 @@ def test_linked(repo):
 def test_stale(repo):
     (repo / _MAP).write_bytes(b"new")
     _commit(repo)
-    _git(repo, "update-ref", _REF, "HEAD")
+    _publish(repo)
     _git(repo, "worktree", "add", "--detach", "../old", "HEAD^")
     _check(repo.parent / "old", 0, "matches origin/main")
 
 
 def test_missing_ref(repo):
     _git(repo, "update-ref", "-d", _REF)
-    _check(repo, 10, "no remote-tracking")
+    _check(repo, 0, "matches origin/main")
 
 
-def test_hostile(repo):
+def test_hostile(repo, requests_sent):
     _git(repo, "remote", "set-url", "origin", _EVIL)
     _check(repo, 10, "not an allowlisted")
+    assert requests_sent == []
 
 
 def test_push(repo):
@@ -168,9 +191,10 @@ def test_shadow(repo):
     _check(repo, 10, "differs")
 
 
-def test_hash_first(repo):
+def test_hash_first(repo, requests_sent):
     assert verify_trust.main(["approve", "--root", str(repo), "--yes"]) == 0
     _check(repo, 0, "approved bytes")
+    assert requests_sent == []
     (repo / _MAP).write_bytes(b"edited")
     _check(repo, 11, "differs")
 
@@ -201,11 +225,12 @@ def test_invalid(repo, raw):
     _check(repo, 13, "config")
 
 
-def test_disabled(repo):
+def test_disabled(repo, requests_sent):
     path = _config(repo, [])
     _check(repo, 10, "UNTRUSTED")
     path.write_bytes(b"{}")
     _check(repo, 10, "UNTRUSTED")
+    assert requests_sent == []
 
 
 def test_named_and_subdir(repo):
@@ -217,7 +242,7 @@ def test_named_and_subdir(repo):
 
 
 @pytest.mark.parametrize("name", [_MAP, ".crew"])
-def test_link(repo, name):
+def test_link(repo, name, requests_sent):
     path = repo / name
     other = repo.parent / "other"
     path.rename(other)
@@ -230,20 +255,21 @@ def test_link(repo, name):
     except OSError as exc:
         pytest.skip(f"symlinks unavailable: {exc}")
     _check(repo, 10, "link")
+    assert requests_sent == []
 
 
 def test_tree_mode(repo):
     blob = _git(repo, "rev-parse", "HEAD:" + _MAP).decode("ascii")
     _git(repo, "update-index", "--cacheinfo", f"120000,{blob},{_MAP}")
     _git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "link")
-    _git(repo, "update-ref", _REF, "HEAD")
+    _publish(repo)
     _check(repo, 10, "100644")
 
 
 def test_other_branch(repo):
     _config(repo, [{"owner": _OWNER, "branch": "stable"}])
-    _check(repo, 10, "no remote-tracking origin/stable")
-    _git(repo, "update-ref", "refs/remotes/origin/stable", "HEAD")
+    _check(repo, 10, "could not read origin/stable")
+    _publish(repo, "stable")
     _check(repo, 0, "matches origin/stable")
 
 
@@ -300,3 +326,194 @@ def test_git_missing(repo, monkeypatch):
 
     monkeypatch.setattr(verify_trust, "_git", missing)
     _check(repo, 13, "git missing")
+
+
+@pytest.mark.parametrize("method", ["update", "push", "fetch", "redirect", "file"])
+def test_local_ref(repo, method):
+    (repo / _MAP).write_bytes(b"changed")
+    _commit(repo)
+    head = _git(repo, "rev-parse", "HEAD")
+    if method == "update":
+        _git(repo, "update-ref", _REF, "HEAD")
+    elif method == "push":
+        _git(repo, "push", ".", "HEAD:" + _REF)
+    elif method == "fetch":
+        _git(repo, "fetch", "--no-write-fetch-head", ".", "+HEAD:" + _REF)
+    elif method == "redirect":
+        _git(repo, "clone", "--bare", ".", "../other.git")
+        _git(repo, "remote", "set-url", "origin", "../other.git")
+        _git(repo, "fetch", "origin")
+        _git(repo, "remote", "set-url", "origin", _URL)
+        (repo / ".git/FETCH_HEAD").unlink()
+    else:
+        _git(repo, "pack-refs", "--all")
+        path = repo / ".git" / _REF
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(head + b"\n")
+    assert _git(repo, "rev-parse", _REF) == head
+    _check(repo, 10, "target differs")
+
+
+def test_stale_ref(repo):
+    (repo / _MAP).write_bytes(b"new")
+    _commit(repo)
+    _publish(repo)
+    _check(repo, 0, "matches origin/main")
+
+
+@pytest.mark.parametrize("external", [False, True])
+def test_graft(repo, monkeypatch, external):
+    good = _git(repo, "rev-parse", "HEAD")
+    path = repo / ".git/info/grafts"
+    path.parent.mkdir(exist_ok=True)
+    if external:
+        path = repo.parent / "grafts"
+        monkeypatch.setenv("GIT_GRAFT_FILE", str(path))
+    path.write_bytes(good + b"\n")
+    _check(repo, 0, "matches origin/main")
+    _git(repo, "symbolic-ref", "HEAD", "refs/heads/unrelated")
+    (repo / _MAP).write_bytes(b"changed")
+    _commit(repo)
+    path.write_bytes(good + b" " + _git(repo, "rev-parse", "HEAD") + b"\n")
+    _check(repo, 10, "could not tell the merge base")
+
+
+def test_git_env(repo, monkeypatch):
+    def check(code, reason):
+        with monkeypatch.context() as patch:
+            patch.setenv("GIT_CONFIG_COUNT", "1")
+            patch.setenv("GIT_CONFIG_KEY_0", "core.commitGraph")
+            patch.setenv("GIT_CONFIG_VALUE_0", "true")
+            patch.setenv("GIT_OBJECT_DIRECTORY", str(repo / "missing"))
+            patch.setattr(verify_trust, "_remote_tip", lambda *_: (tip, ""))
+            _check(repo, code, reason)
+
+    tip = _git(repo, "rev-parse", "HEAD").decode()
+    check(0, "matches origin/main")
+    (repo / _MAP).write_bytes(b"changed")
+    _commit(repo)
+    _git(repo, "update-ref", _REF, "HEAD")
+    check(10, "target differs")
+
+
+@pytest.mark.parametrize(("size", "reason"), [(40, "not in this repository; fetch origin"),
+                                             (64, "could not tell: could not read origin/main")])
+def test_unknown_tip(repo, monkeypatch, size, reason):
+    monkeypatch.setattr(verify_trust, "_remote_tip", lambda *_: ("a" * size, ""))
+    _check(repo, 10, reason)
+
+
+def test_offline(repo, monkeypatch):
+    monkeypatch.setattr(verify_trust, "_remote_tip", lambda *_: (None, "could not read origin/main"))
+    _check(repo, 10, "could not read origin/main")
+
+
+def test_disagree(repo, monkeypatch):
+    _git(repo, "config", "--add", "remote.origin.url", _URL + "2")
+    _check(repo, 0, "matches origin/main")
+    tip = _git(repo, "rev-parse", "HEAD").decode()
+    monkeypatch.setattr(verify_trust, "_remote_tip",
+                        lambda url, _: (tip if url == _URL else "a" * 40, ""))
+    _check(repo, 10, "origin URLs disagree on main")
+
+
+def test_global_rewrite(repo, monkeypatch):
+    (repo.parent / ".gitconfig").write_bytes(
+        b'[url "https://evil.example/"]\n\tinsteadOf = https://github.com/\n')
+    run = subprocess.run
+
+    def local(argv, **kwargs):
+        if "ls-remote" in argv:
+            assert "--get-url" in argv
+        return run(argv, check=kwargs.pop("check"), **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", local)
+    monkeypatch.setattr(verify_trust, "_remote_tip", REAL_REMOTE)
+    _check(repo, 10, "rewrites")
+
+
+def test_parse_tip():
+    parse = verify_trust._parse_tip  # pylint: disable=protected-access
+    suffix = b"\trefs/heads/main\n"
+    row = b"a" * 40 + suffix
+    for size in (40, 64):
+        assert parse(b"a" * size + suffix, "main") == "a" * size
+    for bad in (b"", row * 2, row.replace(b"/main", b"/x/main"), row[1:], row[:-1],
+                row.upper(), b"g" * 40 + suffix, row + b"\n", row.replace(b"\n", b"\r\n")):
+        assert parse(bad, "main") is None
+
+
+@pytest.mark.parametrize("failure", ["", "timeout", "url", "query", "empty", "home", "temp"])
+def test_remote_query(tmp_path, monkeypatch, failure):
+    calls = []
+
+    def fail():
+        raise OSError
+
+    def run(argv, **kwargs):
+        calls.append(argv)
+        first = len(calls) == 1
+        if failure == "timeout" and not first:
+            raise subprocess.TimeoutExpired(argv, 1)
+        env = kwargs["env"]
+        assert env["HOME"] == env["USERPROFILE"] == str(tmp_path)
+        assert env["GIT_TERMINAL_PROMPT"] == "0" and env["GCM_INTERACTIVE"] == "never"
+        assert not any(k.startswith(("GIT_CONFIG", "GIT_DIR")) for k in env)
+        cwd = Path(kwargs["cwd"])
+        assert not list(cwd.iterdir()) and not cwd.is_relative_to(Path.cwd().resolve())
+        assert env["GIT_CEILING_DIRECTORIES"] == str(cwd.parent)
+        assert kwargs["stdin"] == subprocess.DEVNULL and kwargs["timeout"] == verify_trust.GIT_TIMEOUT
+        assert argv[1:] == [
+            "-c", "http.sslVerify=true", "-c", "protocol.allow=never",
+            "-c", "protocol.https.allow=always", "-c", "protocol.ssh.allow=always",
+            "-c", "core.fsmonitor=false", "-c", f"core.hooksPath={os.devnull}",
+            "ls-remote", *(["--get-url", "--", _URL] if first else ["--", _URL, "refs/heads/main"])]
+        output = (_URL + "\n").encode() if first else b"a" * 40 + b"\trefs/heads/main\n"
+        if failure == "empty" and not first:
+            output = b""
+        if failure == ("url" if first else "query") and kwargs["check"]:
+            raise subprocess.CalledProcessError(1, argv)
+        return subprocess.CompletedProcess(argv, 0, output)
+
+    monkeypatch.setenv("GIT_DIR", "bogus")
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "2")
+    monkeypatch.setattr(verify_trust, "_account_home", fail if failure == "home" else lambda: str(tmp_path))
+    if failure == "temp":
+        monkeypatch.setattr("tempfile.mkdtemp", fail)
+    monkeypatch.setattr(subprocess, "run", run)
+    tip, reason = REAL_REMOTE(_URL, "main")
+    assert len(calls) == {"home": 0, "temp": 0, "url": 1}.get(failure, 2)
+    if failure:
+        assert tip is None and "could not tell: could not read origin/main" in reason
+    else:
+        assert tip == "a" * 40 and not reason
+
+
+def test_local_git_options(tmp_path, monkeypatch):
+    calls = []
+
+    def record(argv, **kwargs):
+        calls.append((argv, kwargs["env"]))
+        return subprocess.CompletedProcess(argv, 0, b"")
+
+    monkeypatch.setattr(subprocess, "run", record)
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    verify_trust._git(str(tmp_path), "status")  # pylint: disable=protected-access
+    assert len(calls) == 1
+    argv, env = calls[0]
+    assert "core.commitGraph=false" in argv
+    assert "GIT_CONFIG_COUNT" not in env
+    assert env["GIT_GRAFT_FILE"] == os.devnull
+
+
+def test_temp_in_repo(tmp_path, monkeypatch):
+    (tmp_path / ".git").mkdir()
+    directory = tmp_path / "query"
+    directory.mkdir()
+    monkeypatch.setattr("tempfile.mkdtemp", lambda: str(directory))
+    monkeypatch.setattr(verify_trust, "_account_home", lambda: str(tmp_path))
+    calls = []
+    monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: calls.append(args))
+    tip, reason = REAL_REMOTE(_URL, "main")
+    assert tip is None and "could not tell" in reason
+    assert not calls and not directory.exists()

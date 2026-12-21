@@ -23,10 +23,11 @@ A repo is trusted three ways:
    change is CHANGED until approved again. The identity is the real path of
    the parent of `git rev-parse --git-common-dir`, so linked worktrees of one
    repo share an entry; each worktree's own bytes still need their own hash.
-2. By MACHINE ALLOWLIST and exact blob at the local origin tip or merge base.
-   No pin is written. Fetch and clone records can contradict a rewritten URL,
-   but the same OS user can forge the entire .git including those records.
-   Restrict entries with under. This check never fetches.
+2. By MACHINE ALLOWLIST and exact blob at origin's tip or its merge base with HEAD.
+   Read-only ls-remote runs outside the repo. Offline means could not tell.
+   Fetch and clone records only corroborate. Ignore grafts, replace objects and
+   the commit-graph. A same-user edit of global Git config or OS TLS trust
+   can still redirect or intercept the query.
 3. By REMOTE OWNER. `allow-owner github.com/someone` trusts a repo whose every
    remote URL in its LOCAL git config parses strictly to that host/owner. The
    first allowlisted run writes a pin (the sorted remote URL set); a later run
@@ -492,20 +493,24 @@ def update_store(path, mutate):
 
 # ----------------------------------------------------------------------- git
 
-def _git(root, *args):
-    env = {k: v for k, v in os.environ.items()
-           if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")}
-    env.update(GIT_NO_LAZY_FETCH="1", GIT_NO_REPLACE_OBJECTS="1")
+def _git_binary():
     try:
-        git = crew_common.require_tool("git")
+        return crew_common.require_tool("git")
     except crew_common.ToolNotFound as exc:
         # No git on PATH is not "not a repo" and not "untrusted": trust cannot
         # be decided, so it is an UNKNOWN that names git.
         raise GitNotFound("git was not found on PATH (the gate does not use your PATH, only a "
                           "fixed list: /mingw64/bin, /ucrt64/bin and /clangarm64/bin on Windows, "
                           "/usr/local/bin, /usr/bin, /bin and /opt/homebrew/bin elsewhere)") from exc
+
+
+def _git(root, *args):
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(GIT_NO_LAZY_FETCH="1", GIT_NO_REPLACE_OBJECTS="1", GIT_GRAFT_FILE=os.devnull)
+    git = _git_binary()
     try:
-        proc = subprocess.run([git, "-c", "core.fsmonitor=false", "-c",
+        proc = subprocess.run([git, "-c", "core.commitGraph=false",
+                               "-c", "core.fsmonitor=false", "-c",
                                f"core.hooksPath={os.devnull}", *args], cwd=root,
                               capture_output=True, env=env, stdin=subprocess.DEVNULL,
                               timeout=GIT_TIMEOUT, check=False)
@@ -930,6 +935,54 @@ def _fetch_owner(url):
     return parse_remote("git@" + url)
 
 
+def _parse_tip(output, branch):
+    """Accept only a single exact head, including its final LF."""
+    sha, _, tail = output.partition(b"\t")
+    if tail != f"refs/heads/{branch}\n".encode() or not re.fullmatch(rb"[0-9a-f]{40}(?:[0-9a-f]{24})?", sha):
+        return None
+    return sha.decode("ascii", "strict")
+
+
+def _query_origin(git, directory, url, branch, failure):
+    profile = _account_home()
+    env = {key: os.environ[key] for key in (
+        "PATH", "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP", "APPDATA",
+        "LOCALAPPDATA", "SSH_AUTH_SOCK", "LANG") if key in os.environ}
+    env.update(HOME=profile, USERPROFILE=profile, GIT_TERMINAL_PROMPT="0",
+               GCM_INTERACTIVE="never", GIT_CEILING_DIRECTORIES=os.path.dirname(directory))
+
+    def query(*args):
+        return subprocess.run(
+            [git, "-c", "http.sslVerify=true", "-c", "protocol.allow=never",
+             "-c", "protocol.https.allow=always", "-c", "protocol.ssh.allow=always",
+             "-c", "core.fsmonitor=false", "-c", f"core.hooksPath={os.devnull}",
+             "ls-remote", *args], cwd=directory, env=env, stdin=subprocess.DEVNULL,
+            capture_output=True, timeout=GIT_TIMEOUT, check=True).stdout
+
+    if query("--get-url", "--", url) != (url + "\n").encode():
+        return None, "the global git config rewrites origin's URL"
+    tip = _parse_tip(query("--", url, f"refs/heads/{branch}"), branch)
+    return (tip, "") if tip else failure
+
+
+def _remote_tip(url, branch):
+    """Keep repository config and refs out of both URL resolution and transport."""
+    git = _git_binary()
+    failure = None, f"could not tell: could not read origin/{branch} from {url}"
+    directory = None
+    try:
+        directory = tempfile.mkdtemp()
+        cwd = os.path.realpath(directory)
+        if _inside_git_dir(cwd):
+            return failure
+        return _query_origin(git, cwd, url, branch, failure)
+    except Exception:  # pylint: disable=broad-exception-caught
+        return failure
+    finally:
+        if directory:
+            shutil.rmtree(directory, ignore_errors=True)
+
+
 def _evidence_error(root, ref, owners):
     for name in ("FETCH_HEAD", "logs/" + ref):
         location = _git(root, "rev-parse", "--git-path", name)
@@ -974,9 +1027,20 @@ def _main_match(root, target, owners, origins, hashes):
         return EXIT_UNTRUSTED, "could not tell: object format not understood"
     blob = hashlib.new(fmt.strip(), b"blob %d\0" % len(data) + data).hexdigest()
     ref = f"refs/remotes/origin/{branch}"
-    tip = _git(root, "rev-parse", "--verify", "--quiet", "--end-of-options", ref + "^{commit}")
-    if not tip:
-        return EXIT_UNTRUSTED, f"could not tell: no remote-tracking origin/{branch}; fetch it"
+    tip = None
+    for url in origins:
+        sha, reason = _remote_tip(url, branch)
+        if not sha:
+            return EXIT_UNTRUSTED, reason
+        if len(sha) != len(blob):
+            return EXIT_UNTRUSTED, f"could not tell: could not read origin/{branch} from {url}"
+        if tip and tip != sha:
+            return EXIT_UNTRUSTED, f"origin URLs disagree on {branch}"
+        tip = sha
+    local = _git(root, "rev-parse", "--verify", "--quiet", "--end-of-options", tip + "^{commit}")
+    if local != tip + "\n":
+        return EXIT_UNTRUSTED, (f"could not tell: origin's {branch} tip {tip[:12]} "
+                                "is not in this repository; fetch origin")
     base = _git(root, "merge-base", "HEAD", tip.strip())
     if not base:
         return EXIT_UNTRUSTED, "could not tell the merge base"

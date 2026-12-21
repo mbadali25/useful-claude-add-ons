@@ -570,9 +570,17 @@ machine trusts. Otherwise it prints one line, runs nothing, writes no pass recor
 - **Your own checkout still says UNTRUSTED.** Check `verifyTrust.autoOwners` in
   `.claude/crew/config.json` under your OS account's home directory. The gate ignores
   `CLAUDE_CONFIG_DIR`, `HOME` and `USERPROFILE` for this lookup. Check every fetch and push URL, the checkout's
-  location against `under`, and the local remote-tracking branch. Fetch from your trusted origin
-  yourself if the ref is missing. Line-ending changes count as edits. A conflicting fetch or
-  clone record also blocks automatic trust. Investigate the source before using a hash approval.
+  location against `under` and the exact file bytes. Line endings count. A conflicting fetch
+  or clone record also blocks automatic trust. Investigate the source before using a hash approval.
+  The gate reads the tip directly from origin with a read-only query outside the repository.
+  It downloads no objects. A local ref or graft cannot establish trust. If origin is offline
+  or unreachable, or you have not fetched the tip yet, the gate reports "could not tell"
+  and runs nothing. A matching hash approval works offline and makes no request.
+  Someone running as you can still change the global Git config or OS TLS trust.
+
+  - **"could not read origin/main"** Check connectivity, DNS and authentication.
+  - **"not in this repository; fetch origin"** Fetch from your trusted origin and retry.
+  - **"rewrites origin's URL"** Check global Git `insteadOf` rules before retrying.
 
 - **A directory with a hand-made `.git` says UNTRUSTED though its verify map is byte-identical to an approved
   repo's**: working as designed (crew 1.3.89, round 11). A repo's identity is taken only from a plain `.git`
