@@ -11,7 +11,9 @@ target under `tmp_path`, because a test for a harness that corrupts files must
 not be able to corrupt the files it is testing against.
 """
 import atexit
+import fnmatch
 import importlib.util
+import json
 import os
 import shutil
 import signal
@@ -417,6 +419,35 @@ def test_every_shipped_anchor_is_present_in_its_target_exactly_once():
     assert not orphans, "\n".join(orphans)
     assert len(sabotage.MUTATIONS) > 100, (
         "the table shrank -- a mutation was deleted rather than re-anchored")
+
+
+def test_sabotage_anchors_rule_covers_every_mutation_target():
+    """Keep local verification in step with the shipped mutation table."""
+    def matches(path, pat):
+        # Mirror verify-gate.sh, including **/ matching zero directories.
+        candidates = {pat, pat.replace("/**/", "/")}
+        if pat.startswith("**/"):
+            candidates.add(pat[3:])
+        return any(fnmatch.fnmatch(path, candidate) for candidate in candidates)
+
+    root = Path(__file__).resolve().parents[3]
+    config = json.loads((root / ".crew" / "verify.json").read_bytes())
+    assert isinstance(config, dict) and isinstance(config.get("rules"), list)
+    rules = [r for r in config["rules"] if isinstance(r, dict)
+             and r.get("id") == "sabotage-anchors"]
+    assert len(rules) == 1, "expected exactly one sabotage-anchors rule"
+    rule = rules[0]
+    for key in ("paths", "run"):
+        assert isinstance(rule.get(key), list) and all(isinstance(s, str) for s in rule[key])
+
+    targets = {Path(target).resolve().relative_to(root).as_posix()
+               for _, target, *_ in sabotage.MUTATIONS}
+    missing = sorted(path for path in targets
+                     if not any(matches(path, pat) for pat in rule["paths"]))
+    assert not missing, "sabotage-anchors misses:\n" + "\n".join(missing)
+    node = ("plugin/crew/tests/test_sabotage_harness.py::"
+            "test_every_shipped_anchor_is_present_in_its_target_exactly_once")
+    assert any(node in command.split() for command in rule["run"]), node
 
 
 @pytest.mark.parametrize("module, name", [
