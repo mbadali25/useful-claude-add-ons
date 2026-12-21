@@ -195,6 +195,12 @@ read entries under any `## [` heading.
 - crew 1.3.278: re-bump only - number on the CLDDEV-218/223/221 branch (PR #878, commit cd2a6aef1, pushed, never on main) whose review found the ratio-only R13 self-check let the quadratic mutant pass under bursty load; the fix moved it to crew 1.3.279
 - crew 1.3.286: re-bump only - number on the CLDDEV-204/243 branch (PR #886, commit be9fc068e, pushed, never on main) before merging main (crew 1.3.285, PR #883) changed plugin/crew; the change is recorded under crew 1.3.287
 
+### Removed - ai-connect 0.2.21: moved to its own repository (CLDDEV-264)
+
+- **Summary.** AI Connect left this marketplace and is now installed from [mbadali25/ai-connect](https://github.com/mbadali25/ai-connect).
+- An existing install: `claude plugin uninstall ai-connect@useful-claude-add-ons`, `claude plugin marketplace add mbadali25/ai-connect`, `claude plugin install ai-connect@ai-connect`, then re-run its installer.
+- Removed `plugin/ai-connect/`, its marketplace entry, both install-script rows, its CI workflow, and the PowerShell checker exemptions only it used. crew's AI Connect relay support stays.
+
 ### Changed — crew 1.3.298: three reaper CPU-sample tests run in the serial wallclock step (CLDDEV-246)
 
 - **Summary.** `crew` 1.3.298 is a test-only change: three process-reaper tests that read a spinner's sampled CPU share now run in CI's serial step, so a busy parallel run cannot starve the spinner and fail them.
