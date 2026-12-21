@@ -3,14 +3,14 @@
 
 Every case builds a throwaway git repo in a temp directory (origin/main is a
 local ref there) and runs the real checker against it with --root. Nothing
-touches this repository's files. Two mutation cases at the end prove the suite
-can go red: a checker that accepts every entry, and one that ignores the
-intermediate versions, must each fail at least one case.
+touches this repository's files. Four mutations at the end prove the suite
+can go red. Accepting every entry and ignoring intermediate versions must
+each fail at least one case.
 
 Each case runs with GITHUB_BASE_REF cleared unless the case sets it, so the
-result does not depend on the caller (a CI run of a stacked PR exports it). A
-third mutation, leaving the variable set with the isolation removed, proves the
-isolation matters.
+result does not depend on the caller (a CI run of a stacked PR exports it).
+Leaking the variable proves the isolation matters. The drop-order-rule
+mutation disables ordering checks and must fail exactly the two misplaced-entry cases.
 
 Run: python3 scripts/_test/check-changelog.py
 """
@@ -171,6 +171,57 @@ def cases(module):
         write(tmp, "CHANGELOG.md", log(entries="### Added - fresh 0.1.0: a new plugin\n\n- s\n\n"))
         commit(tmp, "add fresh")
 
+    previous = "### Fixed - crew 1.3.1: main fix\n"
+    current = "### Fixed - crew 1.3.2: lane fix\n"
+    misplaced = ("ORDER: crew 1.3.2 (line 6) sits below crew 1.3.1 (line 5); "
+                 "move its entry above every older crew entry")
+
+    def advance_main(tmp, version="1.3.1", entries=previous):
+        sh(tmp, "git", "checkout", "-q", "main")
+        bump(tmp, version, log(entries=entries))
+        sh(tmp, "git", "update-ref", "refs/remotes/origin/main", "HEAD")
+        sh(tmp, "git", "checkout", "-q", "lane")
+        sh(tmp, "git", "merge", "-q", "--ff-only", "main")
+
+    @case("FAIL new entry below an older main entry", 1, misplaced)
+    def _(tmp):
+        advance_main(tmp)
+        bump(tmp, "1.3.2", log(entries=previous + current))
+
+    @case("FAIL multi-plugin entry below an older main entry", 1, misplaced)
+    def _(tmp):
+        advance_main(tmp)
+        bump(tmp, "1.3.2", log(entries=previous + "### Fixed - crew 1.3.2 and other 1.0.1: x\n"))
+
+    @case("PASS new entry above an older main entry", 0)
+    def _(tmp):
+        advance_main(tmp)
+        bump(tmp, "1.3.2", log(entries=current + previous))
+
+    @case("PASS inversion already on main", 0)
+    def _(tmp):
+        history = "### Fixed - crew 1.2.9: x\n### Fixed - crew 1.2.10: y\n"
+        advance_main(tmp, "1.3.0", history)
+        bump(tmp, "1.3.1", log(entries=previous + history))
+
+    @case("PASS HEAD has only a re-number line", 0)
+    def _(tmp):
+        advance_main(tmp)
+        bump(tmp, "1.3.2", log(ledger="- crew 1.3.2: re-bump only - follows main\n",
+                               entries=previous))
+
+    @case("PASS another plugin interleaves crew entries", 0)
+    def _(tmp):
+        bump(tmp, "1.3.1", log(entries=previous + "### Fixed - other 1.0.0: x\n"))
+
+    @case("PASS title mentions an older version", 0)
+    def _(tmp):
+        bump(tmp, "1.3.1", log(entries="### Fixed - crew 1.3.1: undo what crew 1.2.9 did\n"))
+
+    @case("PASS fenced example above the entry", 0)
+    def _(tmp):
+        bump(tmp, "1.3.1", log(entries="```\n### Fixed - crew 1.0.0: x\n```\n" + previous))
+
     @case("FAIL bump with no CHANGELOG entry", 1, "crew 1.3.1")
     def _(tmp):
         bump(tmp, "1.3.1", log())
@@ -290,10 +341,25 @@ def main():
             os.environ.pop("GITHUB_BASE_REF", None)
         else:
             os.environ["GITHUB_BASE_REF"] = saved_ref
+    original_order = module.order_problems
+    try:
+        module.order_problems = lambda *_a, **_k: []
+        with contextlib.redirect_stdout(io.StringIO()):
+            order_failures = run_all(module)
+    finally:
+        module.order_problems = original_order
+    expected_order = {
+        "FAIL new entry below an older main entry",
+        "FAIL multi-plugin entry below an older main entry",
+    }
     for label, red in (("accept-everything", accept_all), ("ignore-intermediates", final_only_failures),
-                       ("leak-base-ref", leak_failures)):
+                       ("leak-base-ref", leak_failures), ("drop-order-rule", order_failures)):
         if not red:
             print(f"SABOTAGE NOT DETECTED: the {label} mutation left the suite green")
+            return 1
+        if label == "drop-order-rule" and set(red) != expected_order:
+            print(f"SABOTAGE drop-order-rule: missing {sorted(expected_order.difference(red))}, "
+                  f"unexpected {sorted(set(red) - expected_order)}")
             return 1
         print(f"ok   sabotage {label}: {len(red)} case(s) went red")
     print("all cases passed")
