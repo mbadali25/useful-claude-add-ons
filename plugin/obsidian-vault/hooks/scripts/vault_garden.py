@@ -98,7 +98,7 @@ MAX_FAILURES = 3
 MIN_START_SECONDS = 120
 # The default processor's whole toolbox (no Agent, no Bash) and its model.
 PROCESSOR_TOOLS = "Read,Write,Edit,Grep,Glob"
-PROCESSOR_MODEL = "claude-sonnet-5-5"
+PROCESSOR_MODEL = "claude-sonnet-5-6"
 WROTE_PREFIX = "GARDENER-WROTE:"
 ITEM_RE = re.compile(r"^- \[( |x|X)\] (.*)$")
 TS_RE = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2})")
