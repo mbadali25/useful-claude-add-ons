@@ -786,7 +786,10 @@ trusted on first sight). <code>status</code> shows the verdict, <code>revoke</co
 <li>“Imports a module whose name is built or read at run time” means a computed import
   appears near a writer, a trust verb or string assembly, or reads its name from outside data.
   Use a literal module name when you know it. The same message means a call name the shell would
-  join from quotes, backslashes or a brace list: write the name whole.</li>
+  join from quotes, backslashes or a brace list: write the name whole. It also means a quote or
+  <code>${</code> the shell would leave open before an import call: close each one.</li>
+<li>“Ran out of its work limit” means the command is too large or too nested for the guard to read
+  in time. A command it cannot judge is refused, never allowed: split it into smaller commands.</li>
 <li>“The verify trust store's test seam” means the command names the test seam variable.
   Even a search or an interpreter reading code from stdin can trigger this check.</li>
 <li>“Changes <code>verifyTrust.autoOwners</code>” means the guard sees a possible change to the machine trust setting.

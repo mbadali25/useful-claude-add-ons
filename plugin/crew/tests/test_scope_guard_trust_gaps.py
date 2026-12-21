@@ -333,6 +333,134 @@ def test_long_adversarial_command_is_read_in_linear_time(piece, tool):
     assert time.monotonic() - started < 10
 
 
+_SCRIPT = "verify_" + "trust.py"
+_CAP = 6  # seconds for the trust rule and the shell rule together; the hook has 15
+
+
+def decided(command, tool):
+    """The refusal of the trust rule, or else the shell rule, and the seconds both took."""
+    started = time.monotonic()
+    reason = refusal(command, tool) or scope_guard.shell_refusal(command, None, None, None, tool)
+    return reason, time.monotonic() - started
+
+
+def _padding(word_tail):
+    return " ; ".join("echo " + "{a,b}" * 6 + word_tail for _ in range(60))
+
+
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+def test_padded_trust_command_is_refused_by_a_cheap_check(tool):
+    """Review 5 B1: about 446 KB of brace words once ran the scan past the hook's limit
+    before the quote-deleted reading reached its cheap check."""
+    command = ("cd plugin/crew/hooks/scripts && python3 " + _SCRIPT + " ap''" + _VERB[2:] + " . ; "
+               + _padding("(" + "x" * 7400))
+    reason, seconds = decided(command, tool)
+    assert "changes the verify trust store" in reason
+    assert seconds < _CAP
+
+
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+def test_padded_splice_is_found_past_words_without_a_paren(tool):
+    reason, seconds = decided(_padding("x" * 7400) + " ; " + _CALL, tool)
+    assert "imports a module" in reason
+    assert seconds < _CAP
+
+
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+def test_scan_past_its_work_limit_is_refused(tool):
+    command = "".join("cat <<E\n(it's\nE\n" for _ in range(20000)) + "x("
+    reason, seconds = decided(command, tool)
+    assert "work limit" in reason
+    assert seconds < _CAP
+
+
+_LARGE = 450_000
+
+
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+@pytest.mark.parametrize("command", [
+    " ".join("{a,b}{c,d}{e,f}x'y'(" for _ in range(_LARGE // 20)),
+    "echo " + "{a," * 60 + "b(" + "}" * 60 + " '" + "x" * _LARGE + "'",
+    "echo '" + "{" * (_LARGE // 3) + "'" + "{a,b}(" * (_LARGE // 6),
+    "echo '" + "x" * _LARGE + "' \"(" + "y" * 40_000 + "\"",
+    "".join("cat <<E" + str(i) + "\nit's (\nE" + str(i) + "\n" for i in range(_LARGE // 22)),
+    "cat " + "<<E " * (_LARGE // 4) + "\n'x('",
+    "bash -c '" * 3 + "echo {a,b}'x(" * (_LARGE // 14),
+    "\"$(" * (_LARGE // 3) + "x(",
+    "echo " + "a'('b" * (_LARGE // 5),
+    "echo \"${x:-\"}\" " + "import_module(" * (_LARGE // 14),
+    "echo " + "{a,b}{c,d}{e,f}{g,h}{i,j}{k,l}(" + "z" * 40 + " " * (_LARGE // 72),
+], ids=["many-brace-words", "deep-brace-long-quote", "brace-in-quote", "long-quotes", "many-heredocs",
+        "heredoc-markers", "reshell", "deep-substitution", "word-parens", "open-expansion",
+        "wide-brace"])
+def test_adversarial_input_is_decided_in_time(command, tool):
+    """Many words, deep nesting, huge braces, long quotes, many here-documents, text a
+    shell reads again: refused or allowed, the decision comes well inside the hook's time."""
+    assert decided(command, tool)[1] < _CAP
+
+
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+@pytest.mark.parametrize("command", [
+    "echo " + "{a,b}x " * (_LARGE // 7) + "; " + _CALL,
+    "cat <<EOF\n" + "it's\n" * (_LARGE // 5) + "EOF\n" + _CALL,
+    "echo '" + "x(" * (_LARGE // 2) + "'; " + _CALL,
+], ids=["brace-words", "heredoc-body", "quoted-parens"])
+def test_large_command_with_a_splice_is_refused_in_time(command, tool):
+    reason, seconds = decided(command, tool)
+    assert reason
+    assert seconds < _CAP
+
+
+def test_long_text_command_is_decided_in_time():
+    """A text-only command is read with shlex, which slows down faster than it grows."""
+    reason, seconds = decided("grep -n '" + "x" * 600_000 + "' docs/a.md", "Bash")
+    assert reason is None
+    assert seconds < _CAP
+
+
+def test_deep_dotdot_is_decided_in_time():
+    """Each folding pass removes one `x/..` level; past the pass limit the path may be anything."""
+    reason, seconds = decided("cat a > " + _DIR + "x/" * 8000 + "../" * 8000 + "b", "Bash")
+    assert reason
+    assert seconds < _CAP
+
+
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+@pytest.mark.parametrize("operator", [":-", "-", ":=", ":+", "+", ":?", "@", ":0:"])
+def test_quote_nested_in_a_quoted_expansion(operator, tool):
+    """Review 5 B2: bash never closes `"${x:-"}"`, so it would not run the command as the
+    scan reads it; with an import call shape in it, it is refused."""
+    assert refusal("echo \"${x" + operator + "\"}\"; " + _CALL, tool)
+
+
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+def test_expansion_closes_at_its_first_brace(tool):
+    """bash counts no inner `{` in `${..}`: `"${x:-{}"` is closed, and the call after it unquoted."""
+    assert refusal("echo \"${x:-{}\"; " + _CALL + "; echo \"}\"", tool)
+
+
+def test_bash_pairs_a_quote_in_a_quoted_expansion():
+    """bash pairs (and keeps) the `'` of `"${x:-'}'..}"`, so the ANSI-C string after it is
+    decoded; `sh` reads that `'` alone. Both readings are judged."""
+    assert refusal("echo \"${x:-'}' ; python3 -c $'i.import_mod" + _BS + "x75le(n)' }\"")
+
+
+def test_powershell_braced_variable_holds_its_quote():
+    """In PowerShell `${a"}` is one variable name, so the string closes after it."""
+    assert refusal("echo \"${a\"}\"; python3 -c i.import_mod''ule'(n)' }\"", "PowerShell")
+
+
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+@pytest.mark.parametrize("command", [
+    "echo \"${HOME:-/tmp}\" 'it''s' \"$(date)\"",
+    "x=\"${y:-'a'}\"; python3 -c \"import importlib; importlib.import_module('json')\"",
+    "echo \"${x:-{a}\" \"${y#'p'}\" && git log --oneline",
+    "python3 -c \"print('a(b)')\" # it's fine",
+])
+def test_quoted_expansions_stay_allowed(command, tool):
+    assert refusal(command, tool) is None
+
+
 def test_hostname_program():
     assert refusal("rg --hostname-bin=x 'importlib trust' docs")
 
