@@ -647,9 +647,9 @@ python3 -I /tmp/edit.py
 
 The wildcard check treats this body as Python when `cat` writes one literal
 `.py` file and the script shows no sign of starting a process, evaluating code
-or importing by name at runtime. This excludes `conftest.py`, `sitecustomize.py`,
-`usercustomize.py`, `__init__.py` and `__main__.py`. Only a plain Python run may
-name the script. Give Python the exact path, optionally in quotes.
+or importing by name at runtime. This excludes the Python file names that pytest,
+the interpreter or a package loads by itself.
+Only a plain Python run may name the script. Give Python the exact path, optionally in quotes.
 
 Other commands must leave the script untouched and omit its name. The guard accepts
 `cat`, `ls`, `grep`, `head`, `tail`, `wc`, `echo`, `cd`, `mkdir` and `git` with

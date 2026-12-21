@@ -818,9 +818,9 @@ python3 -I /tmp/edit.py
 </code></pre>
 <p>The wildcard check treats this body as Python when <code>cat</code> writes one literal
 <code>.py</code> file and the script shows no sign of starting a process, evaluating code
-or importing by name at runtime. This excludes <code>conftest.py</code>, <code>sitecustomize.py</code>,
-<code>usercustomize.py</code>, <code>__init__.py</code> and <code>__main__.py</code>. Only a plain Python run may
-name the script. Give Python the exact path, optionally in quotes.</p>
+or importing by name at runtime. This excludes the Python file names that pytest,
+the interpreter or a package loads by itself.
+Only a plain Python run may name the script. Give Python the exact path, optionally in quotes.</p>
 <p>Other commands must leave the script untouched and omit its name. The guard accepts
 <code>cat</code>, <code>ls</code>, <code>grep</code>, <code>head</code>, <code>tail</code>, <code>wc</code>, <code>echo</code>, <code>cd</code>, <code>mkdir</code> and <code>git</code> with
 <code>status</code>, <code>diff</code>, <code>add</code>, <code>log</code> or <code>show</code>. You may use one literal assignment
