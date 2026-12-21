@@ -147,7 +147,8 @@ def _call(*argv, env=_ENV, extra="capture_output=True", fn="subprocess.run",
         argv = _PREFIX + argv
     words = ", ".join([_GITBIN] + [repr(a) for a in argv])
     tail = ", ".join(x for x in (env, extra) if x)
-    return "%s([%s]%s)" % (fn, words, ", " + tail if tail else "")
+    sep = ", " + tail if tail else ""
+    return f"{fn}([{words}]{sep})"
 
 
 _OK = _call("rev-list", "HEAD", "--", "terraform")
@@ -458,7 +459,7 @@ ROUND2_ACCEPTED_SHAPES = {
 @pytest.mark.parametrize("name", sorted(ROUND2_ACCEPTED_SHAPES))
 def test_round3_what_round2_accepted_is_refused(name):
     argv = ROUND2_ACCEPTED_SHAPES[name] + ("--", "terraform")
-    code = "subprocess.run(%r, capture_output=True)" % (["git", *argv],)
+    code = f"subprocess.run({['git', *argv]!r}, capture_output=True)"
     assert "terraformApply" in _rules(_py("import subprocess", code)), name
 
 
