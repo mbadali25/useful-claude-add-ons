@@ -745,9 +745,21 @@ machine trusts. Otherwise it prints one line, runs nothing, writes no pass recor
 <p><strong>Your own checkout still says UNTRUSTED.</strong> Check <code>verifyTrust.autoOwners</code> in
   <code>.claude/crew/config.json</code> under your OS account's home directory. The gate ignores
   <code>CLAUDE_CONFIG_DIR</code>, <code>HOME</code> and <code>USERPROFILE</code> for this lookup. Check every fetch and push URL, the checkout's
-  location against <code>under</code>, and the local remote-tracking branch. Fetch from your trusted origin
-  yourself if the ref is missing. Line-ending changes count as edits. A conflicting fetch or
-  clone record also blocks automatic trust. Investigate the source before using a hash approval.</p>
+  location against <code>under</code> and the exact file bytes. Line endings count. A conflicting fetch
+  or clone record also blocks automatic trust. Investigate the source before using a hash approval.
+  The gate reads the tip directly from origin with a read-only query outside the repository.
+  It downloads no objects. A local ref or graft cannot establish trust. If origin is offline
+  or unreachable, or you have not fetched the tip yet, the gate reports "could not tell"
+  and runs nothing. A matching hash approval works offline and makes no request.
+  Someone running as you can still change the global Git config or OS TLS trust.</p>
+</li>
+<li>
+<p><strong>"could not read origin/main"</strong> Check connectivity, DNS and authentication.</p>
+</li>
+<li><strong>"temp directory is inside a git repository"</strong> Point <code>TEMP</code> or <code>TMPDIR</code> outside any repository.</li>
+<li><strong>"not in this repository; fetch origin"</strong> Fetch from your trusted origin and retry.</li>
+<li>
+<p><strong>"rewrites origin's URL"</strong> Check global Git <code>insteadOf</code> rules before retrying.</p>
 </li>
 <li>
 <p><strong>A directory with a hand-made <code>.git</code> says UNTRUSTED though its verify map is byte-identical to an approved
