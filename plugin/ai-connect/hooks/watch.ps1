@@ -141,7 +141,8 @@ if (Test-Path -LiteralPath (Join-Path $venvDir '.ai-connect-installer') -PathTyp
     $have = ''
     try {
         $sha = [Security.Cryptography.SHA256]::Create()
-        $bytes = [IO.File]::ReadAllBytes((Join-Path $root 'requirements.txt'))
+        # CR dropped, as deploy.py does: line endings are not a change of pins
+        $bytes = [byte[]]@([IO.File]::ReadAllBytes((Join-Path $root 'requirements.txt')) | Where-Object { $_ -ne 13 })
         $want = -join ($sha.ComputeHash($bytes) | ForEach-Object { $_.ToString('x2') })
         $have = [IO.File]::ReadAllText((Join-Path $venvDir '.ai-connect-requirements.sha256')).Trim()
     } catch { $have = '' }

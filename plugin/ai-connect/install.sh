@@ -147,7 +147,7 @@ do_uninstall() {
     fi
     echo ""
     echo "The venv stays. deploy uses it too: remove it only if nothing deploy set up is still wanted: rm -rf \"$VENV\""
-    [[ -d "$SCRIPT_DIR/venv" ]] && echo "An older venv is in this directory too: rm -rf $SCRIPT_DIR/venv"
+    [[ -d "$SCRIPT_DIR/venv" ]] && echo "An older venv is in this directory too: rm -rf \"$SCRIPT_DIR/venv\""
     exit 0
 }
 
@@ -191,7 +191,7 @@ echo -e "${YELLOW}[1/4]${NC} Python venv and dependencies..."
 rm -f "$VENV/.ai-connect-requirements.sha256"
 "$PYTHON" -m pip install -q --upgrade pip
 "$PYTHON" -m pip install -q --upgrade -r "$SCRIPT_DIR/requirements.txt"
-DIGEST="$(sha256sum "$SCRIPT_DIR/requirements.txt")"
+DIGEST="$(tr -d '\r' < "$SCRIPT_DIR/requirements.txt" | sha256sum)"
 echo "${DIGEST%% *}" > "$VENV/.ai-connect-requirements.sha256"
 echo -e "  ${GREEN}Dependencies up to date${NC}"
 

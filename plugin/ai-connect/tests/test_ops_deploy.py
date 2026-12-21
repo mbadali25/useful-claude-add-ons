@@ -225,6 +225,42 @@ def test_deploy_takes_the_watcher_back_from_the_installers_venv(tmp_path, monkey
     assert not marker.exists() and (tmp_path / "app" / "server").is_dir()
 
 
+@pytest.mark.parametrize("leftover_copy", [False, True], ids=["no-copy", "leftover-copy"])
+def test_reinstalled_dependencies_drop_the_installers_mark(tmp_path, monkeypatch, leftover_copy):
+    """`deploy peer` without --register-mcp writes its own digest into the installer's venv: the mark goes with
+    it, or the hook calls the venv stale. With deploy's copy of the watcher there it stays, so that older copy
+    does not take over."""
+    monkeypatch.syspath_prepend(str(DEPLOY_DIR))
+    import deploy  # pylint: disable=import-outside-toplevel,import-error
+    venv, app = tmp_path / "venv", tmp_path / "app"
+    marker = venv / ".ai-connect-installer"
+    venv.mkdir()
+    marker.touch()
+    if leftover_copy:
+        (app / "integrations" / "claude-code").mkdir(parents=True)
+        (app / "integrations" / "claude-code" / "aiconnect_watch.py").touch()
+    monkeypatch.setattr(deploy, "VENV", venv)
+    monkeypatch.setattr(deploy, "APP", app)
+    monkeypatch.setattr(deploy, "REQUIREMENTS_DIGEST", venv / ".ai-connect-requirements.sha256")
+    monkeypatch.setattr(deploy, "venv_python", lambda: venv / "python")
+    monkeypatch.setattr(deploy, "deps_ok", lambda _python: False)
+    monkeypatch.setattr(deploy, "run", lambda *_args, **_kwargs: None)  # no pip
+    monkeypatch.setattr(deploy, "must", lambda *_args: None)
+    deploy.step_deps(deploy.Run(True, total=1))
+    assert marker.is_file()
+    deploy.step_deps(deploy.Run(False, total=1))
+    assert (venv / ".ai-connect-requirements.sha256").is_file()
+    assert marker.is_file() == leftover_copy
+
+
+def test_the_requirements_digest_ignores_line_endings(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(DEPLOY_DIR))
+    import deploy  # pylint: disable=import-outside-toplevel,import-error
+    monkeypatch.setattr(deploy, "PLUGIN", tmp_path)
+    (tmp_path / "requirements.txt").write_bytes(b"a==1\r\nb==2\r\n")
+    assert deploy.requirements_digest() == hashlib.sha256(b"a==1\nb==2\n").hexdigest()
+
+
 def test_a_bridge_owes_a_restart_before_its_installed_files_change(tmp_path, monkeypatch):
     """The marker is written before the copy, so an interrupted copy still restarts the Bridge next time;
     a copy made for the MCP server on a Bridge machine owes the restart too."""

@@ -30,7 +30,7 @@ works() {
 
 # A venv the installer made records the requirements it installed: say so when this plugin's
 # requirements.txt differs. Warns only; pip is never run from here
-STALE='import hashlib,pathlib,sys; d=pathlib.Path(sys.argv[1])/".ai-connect-requirements.sha256"; w=hashlib.sha256(pathlib.Path(sys.argv[2]).read_bytes()).hexdigest(); sys.exit(0 if d.is_file() and d.read_text().strip()==w else 1)'
+STALE='import hashlib,pathlib,sys; d=pathlib.Path(sys.argv[1])/".ai-connect-requirements.sha256"; w=hashlib.sha256(pathlib.Path(sys.argv[2]).read_bytes().replace(bytes([13]),bytes())).hexdigest(); sys.exit(0 if d.is_file() and d.read_text().strip()==w else 1)'
 
 # The per-user venv (install.sh, install.cmd, deploy) first: a plugin update keeps it. It is where the
 # installers put it: AI_CONNECT_VENV, else AI_CONNECT_HOME/venv, else the default, which is looked for

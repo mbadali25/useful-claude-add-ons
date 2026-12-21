@@ -93,10 +93,11 @@ class Machine:
         """What install.sh / install.ps1 leave in a venv: the marker, and the digest of this plugin's
         requirements.txt ("current"), another one, or none at all."""
         requirements = self.root / "requirements.txt"
-        requirements.write_text("example==1.0\n", encoding="utf-8", newline="\n")
+        # CRLF on disk, the digest of the LF text: line endings are not a change of pins
+        requirements.write_bytes(b"example==1.0\r\n")
         (self.inside(venv) / ".ai-connect-installer").write_text("", encoding="utf-8")
         if digest == "current":
-            digest = hashlib.sha256(requirements.read_bytes()).hexdigest()
+            digest = hashlib.sha256(b"example==1.0\n").hexdigest()
         if digest is not None:
             (venv / ".ai-connect-requirements.sha256").write_text(digest + "\n", encoding="utf-8", newline="\n")
 

@@ -12,7 +12,7 @@ set "PLUGIN=%~dp0.."
 set "CLI=%PLUGIN%\ai_connect_cli.py"
 set "CHECK=import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)"
 
-set "STALE=import hashlib,pathlib,sys; d=pathlib.Path(sys.argv[1])/'.ai-connect-requirements.sha256'; w=hashlib.sha256(pathlib.Path(sys.argv[2]).read_bytes()).hexdigest(); sys.exit(0 if d.is_file() and d.read_text().strip()==w else 1)"
+set "STALE=import hashlib,pathlib,sys; d=pathlib.Path(sys.argv[1])/'.ai-connect-requirements.sha256'; w=hashlib.sha256(pathlib.Path(sys.argv[2]).read_bytes().replace(bytes([13]),bytes())).hexdigest(); sys.exit(0 if d.is_file() and d.read_text().strip()==w else 1)"
 
 set "STABLE_VENV="
 if defined USERPROFILE set "STABLE_VENV=%USERPROFILE%\AppData\Local\ai-connect\venv"

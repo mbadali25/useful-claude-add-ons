@@ -29,7 +29,8 @@ exit 0
 
 def assert_recorded(venv: Path, requirements: Path) -> None:
     assert (venv / MARKER).is_file()
-    assert (venv / DIGEST).read_text(encoding="utf-8").strip() == hashlib.sha256(requirements.read_bytes()).hexdigest()
+    lf = requirements.read_bytes().replace(b"\r", b"")
+    assert (venv / DIGEST).read_text(encoding="utf-8").strip() == hashlib.sha256(lf).hexdigest()
 
 
 @pytest.mark.skipif(os.name == "nt", reason="install.sh is Linux's; Windows has install.ps1")
@@ -38,8 +39,9 @@ def test_the_venv_is_per_user_and_made_once(tmp_path, moved):
     plugin, home, bin_dir = tmp_path / "plugin", tmp_path / "home", tmp_path / "bin"
     for path in (plugin / "venv" / "bin", home, bin_dir):
         path.mkdir(parents=True)
-    for name in ("install.sh", "requirements.txt"):
-        shutil.copy(PLUGIN / name, plugin / name)
+    shutil.copy(PLUGIN / "install.sh", plugin / "install.sh")
+    # CRLF, so the recorded digest is shown not to depend on the checkout's line endings
+    (plugin / "requirements.txt").write_bytes(b"example==1.0\r\n")
     old = plugin / "venv" / "bin" / "python"
     old.write_text("older install\n", encoding="utf-8")
     stub = bin_dir / "python3"
@@ -74,7 +76,7 @@ def test_install_ps1_venv_is_made_once_where_the_variables_say(tmp_path, moved):
     for path in (plugin, profile):
         path.mkdir()
     shutil.copy(PLUGIN / "install.ps1", plugin / "install.ps1")
-    (plugin / "requirements.txt").write_text("# nothing to install\n", encoding="utf-8")
+    (plugin / "requirements.txt").write_bytes(b"# nothing to install\r\n")
     # Stands in for installer.py: notes which interpreter ran which step
     (plugin / "installer.py").write_text(
         "import pathlib, sys\nwith open(pathlib.Path(__file__).with_name('calls'), 'a', encoding='utf-8') as log:\n"

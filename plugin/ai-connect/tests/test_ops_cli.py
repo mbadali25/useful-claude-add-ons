@@ -551,12 +551,13 @@ def test_launchers_use_the_moved_venv_and_report_stale_requirements(tmp_path, la
     shutil.copy(PLUGIN / "bin" / launcher_name, launcher)
     (root / "ai_connect_cli.py").write_text("import sys\nprint(sys.prefix)\n", encoding="utf-8")
     requirements = root / "requirements.txt"
-    requirements.write_text("example==1.0\n", encoding="utf-8")
-    moved = tmp_path / "moved home"
+    # CRLF on disk, the digest of the LF text: line endings are not a change of pins
+    requirements.write_bytes(b"example==1.0\r\n")
+    moved =tmp_path / "moved home"
     venv = moved / "venv"
     subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(venv)], check=True, capture_output=True)
     (venv / ".ai-connect-installer").touch()
-    recorded = hashlib.sha256(requirements.read_bytes()).hexdigest() if digest == "current" else digest
+    recorded = hashlib.sha256(b"example==1.0\n").hexdigest() if digest == "current" else digest
     (venv / ".ai-connect-requirements.sha256").write_text(recorded + "\n", encoding="utf-8")
     env = {**_no_venv_env(), variable: str(venv if variable == "AI_CONNECT_VENV" else moved),
            "HOME": str(tmp_path), "USERPROFILE": str(tmp_path)}

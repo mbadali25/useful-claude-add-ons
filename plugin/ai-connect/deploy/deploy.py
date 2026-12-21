@@ -105,7 +105,8 @@ REQUIREMENTS_DIGEST = VENV / ".ai-connect-requirements.sha256"
 
 
 def requirements_digest() -> str:
-    return hashlib.sha256((PLUGIN / "requirements.txt").read_bytes()).hexdigest()
+    # CR dropped: a CRLF and an LF checkout with the same pins give one digest (the installers and hooks too)
+    return hashlib.sha256((PLUGIN / "requirements.txt").read_bytes().replace(b"\r", b"")).hexdigest()
 
 
 def deps_ok(python: Path) -> bool:
@@ -203,6 +204,10 @@ def step_deps(r: Run) -> None:
         must(run([str(venv_python()), "-m", "pip", "install", "-q", "-r", str(requirements)], timeout=900),
              "pip install")
         REQUIREMENTS_DIGEST.write_text(requirements_digest() + "\n", encoding="utf-8")
+        # The venv now holds this checkout's pins, so the installer's mark would make the hook call it stale.
+        # Kept where deploy left a copy of the watcher: without the mark the hook would run that older copy
+        if not (APP / "integrations" / "claude-code" / "aiconnect_watch.py").is_file():
+            (VENV / ".ai-connect-installer").unlink(missing_ok=True)
 
     r.change(f"install {requirements.name} into the venv", install)
 

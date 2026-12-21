@@ -146,7 +146,11 @@ fi
 # differs (or cannot be hashed), say so and stop: a hook never runs pip.
 VENV_DIR="${PYTHON%/bin/python}"
 if [ -e "$VENV_DIR/.ai-connect-installer" ]; then
-    WANT="$( { sha256sum "$ROOT/requirements.txt" || shasum -a 256 "$ROOT/requirements.txt"; } 2>/dev/null )"
+    # CR dropped, as deploy.py does: line endings are not a change of pins
+    WANT=""
+    if [ -r "$ROOT/requirements.txt" ]; then
+        WANT="$( tr -d '\r' < "$ROOT/requirements.txt" | { sha256sum || shasum -a 256; } 2>/dev/null )"
+    fi
     WANT="${WANT%% *}"
     HAVE=""
     { read -r HAVE < "$VENV_DIR/.ai-connect-requirements.sha256"; } 2>/dev/null
