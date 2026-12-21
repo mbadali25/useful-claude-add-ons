@@ -195,7 +195,7 @@ function Uninstall-AIConnect {
         }
     }
     Write-Host ''
-    Write-Host "The venv stays; remove it with: Remove-Item -Recurse $Venv"
+    Write-Host "The venv stays. deploy uses it too: remove it only if nothing deploy set up is still wanted: Remove-Item -Recurse `"$Venv`""
     if (Test-Path $OldVenv) { Write-Host "An older venv is in this directory too: Remove-Item -Recurse $OldVenv" }
     if ($Elevated) { Read-Host 'Done. Press Enter to close this window' | Out-Null }
     exit 0
@@ -272,8 +272,17 @@ if (Test-Path $Python) {
 if (-not $VenvWorks) {
     Invoke-Native $BasePython[0] ($BaseArgs + @('-m', 'venv', $Venv))
 }
+# .ai-connect-installer says the installer made this venv (hooks\watch.ps1 then runs this plugin's watcher).
+# The digest is deploy.py's: removed first, so a failed pip leaves the venv reported as stale
+$Digest = Join-Path $Venv '.ai-connect-requirements.sha256'
+Set-Content -LiteralPath (Join-Path $Venv '.ai-connect-installer') -Value '' -Encoding Ascii
+Remove-Item -LiteralPath $Digest -ErrorAction SilentlyContinue
 Invoke-Native $Python @('-m', 'pip', 'install', '-q', '--upgrade', 'pip')
 Invoke-Native $Python @('-m', 'pip', 'install', '-q', '--upgrade', '-r', (Join-Path $Repo 'requirements.txt'))
+# .NET, not Get-FileHash: Windows PowerShell started from PowerShell 7 can fail to load that cmdlet
+$Sha = [Security.Cryptography.SHA256]::Create()
+$Hash = $Sha.ComputeHash([IO.File]::ReadAllBytes((Join-Path $Repo 'requirements.txt')))
+Set-Content -LiteralPath $Digest -Value (-join ($Hash | ForEach-Object { $_.ToString('x2') })) -Encoding Ascii
 Write-Host '  Dependencies up to date' -ForegroundColor Green
 
 Write-Host '[2/4] Configuration...' -ForegroundColor Yellow

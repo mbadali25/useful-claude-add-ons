@@ -14,10 +14,10 @@ directory (~/.config/ai-connect/config.yaml) and by a venv:
 - set up (config and venv): the watcher runs and its exit code comes through
 - venv lost after a plugin update (config, no venv): exit 1, naming the fix
 
-A venv is looked for in three places, in order: AI_CONNECT_VENV, the per-user
-place outside the plugin directory (install.sh, deploy.sh, setup.sh), and the
-plugin directory (where install.sh used to put it). The last section has one
-case per place and per order.
+A venv is looked for in this order: AI_CONNECT_VENV, the per-user place
+outside the plugin directory when install.sh made it, the plugin directory
+(where install.sh used to put it), and the per-user place when deploy made it.
+The last section has one case per place and per order.
 
 Each test builds a throwaway plugin root and HOME; nothing real is read.
 The command lines are the ones in hooks/hooks.json, run as Claude Code runs
@@ -26,6 +26,7 @@ and outside Windows only with OS=Windows_NT forced so that watch.ps1 does
 not stand down: that exercises its branches, not Windows itself.
 """
 
+import hashlib
 import json
 import os
 import shutil
@@ -87,6 +88,17 @@ class Machine:
         if not path.resolve().is_relative_to(self.tmp.resolve()):
             raise AssertionError(f"{path} is outside this test's tmp dir {self.tmp}")
         return path
+
+    def installed(self, venv: Path, digest: str | None = "current") -> None:
+        """What install.sh / install.ps1 leave in a venv: the marker, and the digest of this plugin's
+        requirements.txt ("current"), another one, or none at all."""
+        requirements = self.root / "requirements.txt"
+        requirements.write_text("example==1.0\n", encoding="utf-8", newline="\n")
+        (self.inside(venv) / ".ai-connect-installer").write_text("", encoding="utf-8")
+        if digest == "current":
+            digest = hashlib.sha256(requirements.read_bytes()).hexdigest()
+        if digest is not None:
+            (venv / ".ai-connect-requirements.sha256").write_text(digest + "\n", encoding="utf-8", newline="\n")
 
     def add_venv(self, venv: Path | None = None, label: str = "own") -> None:
         """A venv whose 'python' is a stub: it notes which venv it is (label) and which script it was
@@ -256,11 +268,12 @@ def test_venv_lost_after_an_update_is_an_error_naming_the_fix(tmp_path, event, h
     assert deploy_venv in result.stderr and deploy in result.stderr, result.stderr
 
 
-# ---------------------------------------------------------------- which venv: three places, in order
+# ---------------------------------------------------------------- which venv: in order
 #
-# 1. AI_CONNECT_VENV  2. the per-user one outside the plugin directory (install.sh / install.cmd, deploy.sh /
-# setup.sh and their .ps1 twins)  3. the plugin directory's own (older installs). Up to 0.2.0 only the last
-# was looked at, so on a machine deploy had set up the watcher exited 1 on every event and no session was ever woken.
+# 1. AI_CONNECT_VENV  2. the per-user one outside the plugin directory, made by install.sh / install.cmd
+# 3. the plugin directory's own (older installs)  4. the per-user one, made by deploy.sh / setup.sh or their
+# .ps1 twins. Up to 0.2.0 only the plugin's own was looked at, so on a machine deploy had set up the watcher
+# exited 1 on every event and no session was ever woken.
 
 
 def stubs(hook: dict) -> None:
@@ -312,18 +325,50 @@ def test_ai_connect_home_moves_deploys_place(tmp_path, event, hook):  # pylint: 
 
 
 @pytest.mark.parametrize(("event", "hook"), COMMANDS, ids=IDS)
-def test_the_per_user_venv_comes_before_the_plugins_own(tmp_path, event, hook):  # pylint: disable=unused-argument
-    """Both there: the per-user one, which a plugin update keeps, with deploy's copy of the watcher."""
+def test_the_plugins_own_venv_comes_before_deploys(tmp_path, event, hook):  # pylint: disable=unused-argument
+    """Both there: the plugin's own layout, with the plugin's own watcher."""
     stubs(hook)
     machine = Machine(tmp_path)
     machine.add_config()
     machine.add_venv()
     home = machine.deploy_home(hook)
     machine.add_venv(home / "venv", "deploy")
-    script = machine.add_deployed_app(home)
+    machine.add_deployed_app(home)
     result = machine.run(hook, windows=as_windows(hook))
     assert (result.returncode, result.stderr) == (WAKE, "")
-    assert machine.started() == ("deploy", script)
+    assert machine.started() == ("own", machine.root / WATCHER)
+
+
+@pytest.mark.parametrize(("event", "hook"), COMMANDS, ids=IDS)
+def test_the_installers_venv_runs_the_plugins_watcher_over_a_leftover_copy(tmp_path, event, hook):  # pylint: disable=unused-argument
+    """install.sh made the per-user venv: it comes first, and a copy an earlier deploy left is not run."""
+    stubs(hook)
+    machine = Machine(tmp_path)
+    machine.add_config()
+    machine.add_venv()
+    home = machine.deploy_home(hook)
+    machine.add_venv(home / "venv", "per-user")
+    machine.installed(home / "venv")
+    machine.add_deployed_app(home)
+    result = machine.run(hook, windows=as_windows(hook))
+    assert (result.returncode, result.stderr) == (WAKE, "")
+    assert machine.started() == ("per-user", machine.root / WATCHER)
+
+
+@pytest.mark.parametrize("digest", ["0" * 64, None], ids=["changed", "missing"])
+@pytest.mark.parametrize(("event", "hook"), COMMANDS, ids=IDS)
+def test_stale_requirements_say_re_run_the_installer(tmp_path, event, hook, digest):  # pylint: disable=unused-argument
+    """The installer's venv holds other pins than this plugin's requirements.txt, or none are recorded."""
+    need(hook)
+    machine = Machine(tmp_path)
+    machine.add_config()
+    home = machine.deploy_home(hook)
+    machine.add_venv(home / "venv", "per-user")
+    machine.installed(home / "venv", digest)
+    result = machine.run(hook, windows=as_windows(hook))
+    assert result.returncode == 1 and not machine.marker.exists()
+    installer = "install.cmd" if flavour(hook) == "powershell" else "install.sh"
+    assert "re-run the installer" in result.stderr and installer in result.stderr, result.stderr
 
 
 @pytest.mark.parametrize(("event", "hook"), COMMANDS, ids=IDS)

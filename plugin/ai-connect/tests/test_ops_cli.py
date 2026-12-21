@@ -9,6 +9,7 @@ wss://; a --plain code over ws:// (transition release); token -> join
 """
 
 import asyncio
+import hashlib
 import http.client
 import json
 import os
@@ -526,9 +527,45 @@ def fake_plugin(root: Path, eol: str) -> Path:
 
 def run_cmd(launcher: Path, path: list[str], *args: str) -> subprocess.CompletedProcess:
     # A profile of the test's own: this machine's per-user venv is not the launcher's to find here
-    env = {**os.environ, "PATH": os.pathsep.join(path), "USERPROFILE": str(launcher.parent.parent / "profile")}
+    env = {**_no_venv_env(), "PATH": os.pathsep.join(path), "USERPROFILE": str(launcher.parent.parent / "profile")}
     return subprocess.run([str(launcher), *args], capture_output=True, text=True, check=False, env=env,
                           cwd=str(launcher.parent))
+
+
+def _no_venv_env() -> dict:
+    return {k: v for k, v in os.environ.items() if k.upper() not in ("AI_CONNECT_VENV", "AI_CONNECT_HOME")}
+
+
+@pytest.mark.parametrize("digest", ["current", "0" * 64], ids=["current", "stale"])
+@pytest.mark.parametrize("variable", ["AI_CONNECT_VENV", "AI_CONNECT_HOME"])
+@pytest.mark.parametrize("launcher_name", ["ai-connect", "ai-connect.cmd"])
+def test_launchers_use_the_moved_venv_and_report_stale_requirements(tmp_path, launcher_name, variable, digest):
+    """The launchers look where the installers put the venv, and warn (only) when its pins are old."""
+    if launcher_name.endswith(".cmd") and os.name != "nt":
+        pytest.skip("cmd.exe's")
+    if launcher_name == "ai-connect" and os.name == "nt":
+        pytest.skip("POSIX sh; on Windows the .cmd is run")
+    root = tmp_path / "plugin"
+    (root / "bin").mkdir(parents=True)
+    launcher = root / "bin" / launcher_name
+    shutil.copy(PLUGIN / "bin" / launcher_name, launcher)
+    (root / "ai_connect_cli.py").write_text("import sys\nprint(sys.prefix)\n", encoding="utf-8")
+    requirements = root / "requirements.txt"
+    requirements.write_text("example==1.0\n", encoding="utf-8")
+    moved = tmp_path / "moved home"
+    venv = moved / "venv"
+    subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(venv)], check=True, capture_output=True)
+    (venv / ".ai-connect-installer").touch()
+    recorded = hashlib.sha256(requirements.read_bytes()).hexdigest() if digest == "current" else digest
+    (venv / ".ai-connect-requirements.sha256").write_text(recorded + "\n", encoding="utf-8")
+    env = {**_no_venv_env(), variable: str(venv if variable == "AI_CONNECT_VENV" else moved),
+           "HOME": str(tmp_path), "USERPROFILE": str(tmp_path)}
+    argv = [str(launcher)] if launcher_name.endswith(".cmd") else [shutil.which("sh"), str(launcher)]
+    result = subprocess.run(argv, capture_output=True, text=True, check=False, env=env, cwd=str(tmp_path),
+                            timeout=60)
+    assert result.returncode == 0, result
+    assert Path(result.stdout.strip()).resolve() == venv.resolve(), result
+    assert ("re-run the installer" in result.stderr) == (digest != "current"), result.stderr
 
 
 @pytest.fixture(scope="module")

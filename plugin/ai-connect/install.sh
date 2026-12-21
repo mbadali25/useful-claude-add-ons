@@ -146,7 +146,7 @@ do_uninstall() {
         echo -e "  ${GREEN}Config deleted${NC}"
     fi
     echo ""
-    echo "The venv stays; remove it with: rm -rf $VENV"
+    echo "The venv stays. deploy uses it too: remove it only if nothing deploy set up is still wanted: rm -rf \"$VENV\""
     [[ -d "$SCRIPT_DIR/venv" ]] && echo "An older venv is in this directory too: rm -rf $SCRIPT_DIR/venv"
     exit 0
 }
@@ -185,8 +185,14 @@ echo -e "${BLUE}=== AI-Connect $MODE $($UPDATE && echo update || echo installati
 echo -e "${YELLOW}[1/4]${NC} Python venv and dependencies..."
 # Made once, and made again only where its Python no longer runs
 "$PYTHON" -c 'import sys' >/dev/null 2>&1 || python3 -m venv "$VENV"
+# .ai-connect-installer says the installer made this venv (hooks/watch.sh then runs this plugin's watcher).
+# The digest is deploy.py's: removed first, so a failed pip leaves the venv reported as stale
+: > "$VENV/.ai-connect-installer"
+rm -f "$VENV/.ai-connect-requirements.sha256"
 "$PYTHON" -m pip install -q --upgrade pip
 "$PYTHON" -m pip install -q --upgrade -r "$SCRIPT_DIR/requirements.txt"
+DIGEST="$(sha256sum "$SCRIPT_DIR/requirements.txt")"
+echo "${DIGEST%% *}" > "$VENV/.ai-connect-requirements.sha256"
 echo -e "  ${GREEN}Dependencies up to date${NC}"
 
 echo -e "${YELLOW}[2/4]${NC} Configuration..."
@@ -207,7 +213,7 @@ After=network.target $AFTER
 Type=simple
 User=$UNIT_USER
 WorkingDirectory=$SCRIPT_DIR
-ExecStart=$PYTHON -m $MODULE
+ExecStart="$PYTHON" -m $MODULE
 Restart=always
 RestartSec=5
 Environment=PYTHONUNBUFFERED=1

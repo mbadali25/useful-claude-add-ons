@@ -3,8 +3,8 @@
 # Link it onto PATH, e.g.: ln -s "<plugin>/bin/ai-connect" ~/.local/bin/ai-connect
 #
 # The Python: the plugin's own venv first (the per-user one that install.sh /
-# install.cmd make, then one inside the plugin), else
-# python3, python or py -3 from PATH. Git Bash ships without python3, so every
+# install.cmd make, where AI_CONNECT_VENV / AI_CONNECT_HOME put it, then one
+# inside the plugin), else python3, python or py -3 from PATH. Git Bash ships without python3, so every
 # candidate is tried, and when none works this says so on stderr and exits 127:
 # never a silent success. Shell built-ins only up to that point.
 
@@ -28,20 +28,38 @@ works() {
     "$@" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' >/dev/null 2>&1
 }
 
-# The per-user venv (install.sh, install.cmd, deploy) first: a plugin update keeps it. Only under an
-# absolute HOME, so it is never a path relative to the directory this runs in
-stable_posix=""
+# A venv the installer made records the requirements it installed: say so when this plugin's
+# requirements.txt differs. Warns only; pip is never run from here
+STALE='import hashlib,pathlib,sys; d=pathlib.Path(sys.argv[1])/".ai-connect-requirements.sha256"; w=hashlib.sha256(pathlib.Path(sys.argv[2]).read_bytes()).hexdigest(); sys.exit(0 if d.is_file() and d.read_text().strip()==w else 1)'
+
+# The per-user venv (install.sh, install.cmd, deploy) first: a plugin update keeps it. It is where the
+# installers put it: AI_CONNECT_VENV, else AI_CONNECT_HOME/venv, else the default, which is looked for
+# only under an absolute HOME, so it is never a path relative to the directory this runs in
+stable=""
 stable_windows=""
-case ${HOME:-} in
-    /*)
-        stable_posix="$HOME/.local/share/ai-connect/venv/bin/python"
-        stable_windows="$HOME/AppData/Local/ai-connect/venv/Scripts/python.exe"
-        ;;
-esac
-for candidate in "$stable_posix" "$stable_windows" "$plugin/venv/bin/python" "$plugin/venv/Scripts/python.exe"; do
-    if [ -n "$candidate" ] && [ -x "$candidate" ] && works "$candidate"; then
-        exec "$candidate" "$cli" "$@"
-    fi
+if [ -n "${AI_CONNECT_VENV:-}" ]; then
+    stable=$AI_CONNECT_VENV
+elif [ -n "${AI_CONNECT_HOME:-}" ]; then
+    stable=$AI_CONNECT_HOME/venv
+else
+    case ${HOME:-} in
+        /*)
+            stable=$HOME/.local/share/ai-connect/venv
+            stable_windows=$HOME/AppData/Local/ai-connect/venv
+            ;;
+    esac
+fi
+for venv in "$stable" "$stable_windows" "$plugin/venv"; do
+    [ -n "$venv" ] || continue
+    for candidate in "$venv/bin/python" "$venv/Scripts/python.exe"; do
+        if [ -x "$candidate" ] && works "$candidate"; then
+            if [ -e "$venv/.ai-connect-installer" ] \
+                    && ! "$candidate" -I -c "$STALE" "$venv" "$plugin/requirements.txt" >/dev/null 2>&1; then
+                echo "ai-connect: the venv's dependencies are stale - re-run the installer: $plugin/install.sh --update (Windows: install.cmd -Update)" >&2
+            fi
+            exec "$candidate" "$cli" "$@"
+        fi
+    done
 done
 for candidate in python3 python; do
     if command -v "$candidate" >/dev/null 2>&1 && works "$candidate"; then

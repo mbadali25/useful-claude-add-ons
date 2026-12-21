@@ -87,13 +87,16 @@ $hasConfig = Test-Path -LiteralPath $config
 
 # The first venv that is there, in this order. watch.sh has the same three.
 #   1. AI_CONNECT_VENV, the variable deploy_core.py reads for its venv (trusted, see above)
-#   2. the per-user venv under $deployHome (install.cmd, deploy), which a plugin update keeps
+#   2. the per-user venv under $deployHome when install.cmd made it (.ai-connect-installer in it),
+#      which a plugin update keeps: the watcher is this plugin's own
 #   3. the plugin directory's own venv, where install.cmd used to create it
-# $app is the directory the watcher script is run from. With the per-user venv it
-# is deploy's copy of the plugin when that holds the watcher (`deploy bridge`,
+#   4. the per-user venv when deploy made it
+# $app is the directory the watcher script is run from. With deploy's venv it is
+# deploy's copy of the plugin when that holds the watcher (`deploy bridge`,
 # `deploy peer --register-mcp`): the MCP server of this machine runs from that
 # copy, with that venv. `deploy peer --install-hooks` alone makes the venv and
-# no copy, and then the watcher is this plugin's own.
+# no copy, and then the watcher is this plugin's own. A leftover copy never
+# overrides the watcher of a machine the installer set up.
 # Anything chosen through a variable needs the config too: a machine that was never set
 # up stays silent whatever the variables say.
 $python = $null
@@ -101,16 +104,20 @@ $app = $root
 $envPython = if ($env:AI_CONNECT_VENV) { Join-Path $env:AI_CONNECT_VENV 'Scripts\python.exe' } else { $null }
 $ownPython = Join-Path $root 'venv\Scripts\python.exe'
 $deployPython = Join-Path $deployHome 'venv\Scripts\python.exe'
+$deployOk = (Test-Path -LiteralPath $deployPython -PathType Leaf) -and ($hasConfig -or $deployHome -eq $defaultHome)
+$installerMarker = Join-Path $deployHome 'venv\.ai-connect-installer'
 if ($hasConfig -and $envPython -and (Test-TrustedDir $env:AI_CONNECT_VENV) -and (Test-Path -LiteralPath $envPython -PathType Leaf)) {
     $python = $envPython
-} elseif ((Test-Path -LiteralPath $deployPython -PathType Leaf) -and ($hasConfig -or $deployHome -eq $defaultHome)) {
+} elseif ($deployOk -and (Test-Path -LiteralPath $installerMarker -PathType Leaf)) {
+    $python = $deployPython
+} elseif (Test-Path -LiteralPath $ownPython -PathType Leaf) {
+    $python = $ownPython
+} elseif ($deployOk) {
     $python = $deployPython
     $deployApp = Join-Path $deployHome 'app'
     if (Test-Path -LiteralPath (Join-Path $deployApp $watcher) -PathType Leaf) {
         $app = $deployApp
     }
-} elseif (Test-Path -LiteralPath $ownPython -PathType Leaf) {
-    $python = $ownPython
 }
 
 if (-not $python) {
@@ -125,6 +132,23 @@ if (-not $python) {
     # the values of the variables.
     [Console]::Error.WriteLine("ai-connect watch.ps1: no venv found (looked in %USERPROFILE%\AppData\Local\ai-connect\venv or under AI_CONNECT_HOME, in $(Join-Path $root 'venv'), and at AI_CONNECT_VENV; a variable that is not an absolute path under your home, outside the project, is ignored) - run $(Join-Path $root 'install.cmd') -Client once (its venv survives plugin updates), or $(Join-Path (Join-Path $root 'deploy') 'deploy.ps1') peer (or setup.ps1) once")
     exit 1
+}
+# A venv install.cmd made records the requirements it installed. When this plugin's requirements.txt
+# differs (or cannot be hashed), say so and stop: a hook never runs pip.
+$venvDir = Split-Path -Parent (Split-Path -Parent $python)
+if (Test-Path -LiteralPath (Join-Path $venvDir '.ai-connect-installer') -PathType Leaf) {
+    $want = ''
+    $have = ''
+    try {
+        $sha = [Security.Cryptography.SHA256]::Create()
+        $bytes = [IO.File]::ReadAllBytes((Join-Path $root 'requirements.txt'))
+        $want = -join ($sha.ComputeHash($bytes) | ForEach-Object { $_.ToString('x2') })
+        $have = [IO.File]::ReadAllText((Join-Path $venvDir '.ai-connect-requirements.sha256')).Trim()
+    } catch { $have = '' }
+    if (-not $want -or $want -ne $have) {
+        [Console]::Error.WriteLine("ai-connect watch.ps1: the venv's dependencies are stale (they were not installed from this plugin's requirements.txt) - re-run the installer: $(Join-Path $root 'install.cmd') -Update")
+        exit 1
+    }
 }
 # A project's settings can set PYTHONPATH, PYTHONPYCACHEPREFIX and the like, which would make a
 # trusted interpreter import the repository's code: every PYTHON* variable is dropped

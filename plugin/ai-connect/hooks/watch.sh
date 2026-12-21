@@ -95,29 +95,38 @@ fi
 
 # The first venv that is there, in this order. watch.ps1 has the same three.
 #   1. AI_CONNECT_VENV, the variable deploy_core.py reads for its venv (trusted, see above)
-#   2. the per-user venv under DEPLOY_HOME (install.sh, deploy), which a plugin update keeps
+#   2. the per-user venv under DEPLOY_HOME when install.sh made it (.ai-connect-installer in it),
+#      which a plugin update keeps: the watcher is this plugin's own
 #   3. the plugin directory's own venv, where install.sh used to create it
-# APP is the directory the watcher script is run from. With the per-user venv it is
+#   4. the per-user venv when deploy made it
+# APP is the directory the watcher script is run from. With deploy's venv it is
 # deploy's copy of the plugin when that holds the watcher (`deploy bridge`,
 # `deploy peer --register-mcp`): the MCP server of this machine runs from that
 # copy, with that venv. `deploy peer --install-hooks` alone makes the venv and
-# no copy, and then the watcher is this plugin's own.
+# no copy, and then the watcher is this plugin's own. A leftover copy never
+# overrides the watcher of a machine the installer set up.
 # Anything chosen through a variable needs the config too: a machine that was never set
 # up stays silent whatever the variables say.
 PYTHON=""
 APP="$ROOT"
+DEPLOY_OK=""
+if [ -n "$DEPLOY_HOME" ] && [ -x "$DEPLOY_HOME/venv/bin/python" ] \
+        && { [ -e "$CONFIG" ] || [ "$DEPLOY_HOME" = "${HOME:-}/.local/share/ai-connect" ]; }; then
+    DEPLOY_OK=1
+fi
 if [ -e "$CONFIG" ] && [ -n "${AI_CONNECT_VENV:-}" ] && [ -x "$AI_CONNECT_VENV/bin/python" ] \
         && trusted_dir "$AI_CONNECT_VENV" \
         && [ -n "$(find "$AI_CONNECT_VENV/bin/python" -maxdepth 0 -user "$(id -u)" 2>/dev/null)" ]; then
     PYTHON="$AI_CONNECT_VENV/bin/python"
-elif [ -n "$DEPLOY_HOME" ] && [ -x "$DEPLOY_HOME/venv/bin/python" ] \
-        && { [ -e "$CONFIG" ] || [ "$DEPLOY_HOME" = "${HOME:-}/.local/share/ai-connect" ]; }; then
+elif [ -n "$DEPLOY_OK" ] && [ -e "$DEPLOY_HOME/venv/.ai-connect-installer" ]; then
+    PYTHON="$DEPLOY_HOME/venv/bin/python"
+elif [ -x "$ROOT/venv/bin/python" ]; then
+    PYTHON="$ROOT/venv/bin/python"
+elif [ -n "$DEPLOY_OK" ]; then
     PYTHON="$DEPLOY_HOME/venv/bin/python"
     if [ -f "$DEPLOY_HOME/app/$WATCHER" ]; then
         APP="$DEPLOY_HOME/app"
     fi
-elif [ -x "$ROOT/venv/bin/python" ]; then
-    PYTHON="$ROOT/venv/bin/python"
 fi
 
 if [ -z "$PYTHON" ]; then
@@ -132,6 +141,19 @@ if [ -z "$PYTHON" ]; then
     # the values of the variables.
     echo "ai-connect watch.sh: no venv found (looked in ~/.local/share/ai-connect/venv or under AI_CONNECT_HOME, in $ROOT/venv, and at AI_CONNECT_VENV; a variable that is not an absolute path under your home, outside the project, is ignored) - run $ROOT/install.sh --client once (its venv survives plugin updates), or $ROOT/deploy/deploy.sh peer (or deploy/setup.sh) once" >&2
     exit 1
+fi
+# A venv install.sh made records the requirements it installed. When this plugin's requirements.txt
+# differs (or cannot be hashed), say so and stop: a hook never runs pip.
+VENV_DIR="${PYTHON%/bin/python}"
+if [ -e "$VENV_DIR/.ai-connect-installer" ]; then
+    WANT="$( { sha256sum "$ROOT/requirements.txt" || shasum -a 256 "$ROOT/requirements.txt"; } 2>/dev/null )"
+    WANT="${WANT%% *}"
+    HAVE=""
+    { read -r HAVE < "$VENV_DIR/.ai-connect-requirements.sha256"; } 2>/dev/null
+    if [ -z "$WANT" ] || [ "$WANT" != "$HAVE" ]; then
+        echo "ai-connect watch.sh: the venv's dependencies are stale (they were not installed from this plugin's requirements.txt) - re-run the installer: $ROOT/install.sh --update" >&2
+        exit 1
+    fi
 fi
 # A project's settings can set PYTHONPATH, PYTHONPYCACHEPREFIX and the like, which would make a
 # trusted interpreter import the repository's code: every PYTHON* variable is dropped.

@@ -208,6 +208,23 @@ def test_requirements_that_changed_are_installed_again(tmp_path, venv):
     assert "would: install requirements.txt into the venv" in dry.out
 
 
+def test_deploy_takes_the_watcher_back_from_the_installers_venv(tmp_path, monkeypatch):
+    """install.sh / install.ps1 mark the venv so the hook runs the plugin's watcher; once deploy installs
+    its copy the hook is to run that one, so the mark goes. A dry run only says so."""
+    monkeypatch.syspath_prepend(str(DEPLOY_DIR))
+    import deploy  # pylint: disable=import-outside-toplevel,import-error
+    marker = tmp_path / "venv" / ".ai-connect-installer"
+    marker.parent.mkdir()
+    marker.touch()
+    monkeypatch.setattr(deploy, "VENV", tmp_path / "venv")
+    monkeypatch.setattr(deploy, "APP", tmp_path / "app")
+    monkeypatch.setattr(deploy, "inspect_config", lambda: {})
+    deploy.step_app(deploy.Run(True, total=1), restart_on_change=False)
+    assert marker.is_file() and not (tmp_path / "app").exists()
+    deploy.step_app(deploy.Run(False, total=1), restart_on_change=False)
+    assert not marker.exists() and (tmp_path / "app" / "server").is_dir()
+
+
 def test_a_bridge_owes_a_restart_before_its_installed_files_change(tmp_path, monkeypatch):
     """The marker is written before the copy, so an interrupted copy still restarts the Bridge next time;
     a copy made for the MCP server on a Bridge machine owes the restart too."""
@@ -218,6 +235,8 @@ def test_a_bridge_owes_a_restart_before_its_installed_files_change(tmp_path, mon
     (app / "server" / "main.py").write_text("# older\n", encoding="utf-8")
     monkeypatch.setattr(deploy, "APP", app)
     monkeypatch.setattr(deploy, "RESTART_PENDING", pending)
+    # step_app removes a marker from VENV: never this machine's own
+    monkeypatch.setattr(deploy, "VENV", tmp_path / "venv")
     monkeypatch.setattr(deploy, "inspect_config",
                         lambda: {"exists": True, "host": "100.64.0.1", "name": "hub", "peers": ["hub"]})
 

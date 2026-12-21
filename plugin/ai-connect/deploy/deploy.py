@@ -148,6 +148,11 @@ def app_files(root: Path) -> dict[str, Path]:
 
 def step_app(r: Run, restart_on_change: bool) -> None:
     """Bring the copy at APP up to this checkout's files; the service and the MCP server run from it."""
+    # install.sh / install.ps1 leave this in the venv so the watcher hook runs the plugin's own watcher.
+    # From here on this machine runs from APP, so the hook is to run APP's
+    marker = VENV / ".ai-connect-installer"
+    if marker.is_file():
+        r.change(f"remove {marker}: the watcher runs from deploy's copy", marker.unlink)
     if PLUGIN.resolve() == APP.resolve():
         r.already(f"deploy runs from {APP} itself")
         return
