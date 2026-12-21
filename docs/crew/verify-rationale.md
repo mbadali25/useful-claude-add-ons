@@ -292,24 +292,6 @@ T-0087: a change to the review/gate harness replays real reviewer output (the go
 
 L-0904 (2026-10-24): priced 254s from 'seconds' 7. win-repo-2 measured 254s on Windows (origin/win-reprice-patch d9f7f02a4bb5, one run on a machine under sabotage load), over the 60s Stop budget, so a cold Windows checkout defers this rule to CI until `/crew:verify --all` times it on that host; L-0905's per-machine cache then prices it from that host's own clean run. The `why` before this change, in full: T-0087: a change to the review/gate harness replays real reviewer output (the golden corpus), checks every format seam (producer-to-consumer contracts), runs a canary review end to end, and refuses feature work riding along... Full rationale: docs/crew/verify-rationale.md#tooling-pr-harness
 
-## sabotage-anchors
-
-CLDDEV-239. An edit can remove a mutation's anchor or leave two copies of it.
-Either way the harness can no longer apply that mutation. CI caught this on
-three heads of #879 and one of #880. At `c07bfea29`, only 4 of 143 distinct
-targets selected a local rule that checked the anchors.
-
-Edits to any target, the sabotage modules, the mutation modules that feed the
-table (`ghdeploy_mutations.py`, `humanonly_mutations.py` and
-`promote_tree_mutations.py`, imported by `sabotage.py`, and
-`promote_gate_mutations.py` and `promote_false_block_mutations.py`, imported by
-`promote_tree_mutations.py`) or the harness test now select the read-only check
-that counts each anchor in its target. It runs no mutations. The drift test
-checks the rule against `sabotage.MUTATIONS` as the table grows, and against
-every `*_mutations.py` module that `sabotage.py` reaches through its imports.
-One Windows run on 2026-12-20 took 1.65 seconds wall time including pytest
-startup, rounded up to 2 seconds for the gate.
-
 ## crew-hook-dispatcher
 
 L-0727 (crew-hook-dispatcher). hooks.json registers one launcher per event per shell (16 entries); crew-hook.sh and crew-hook.ps1 supervise crew_hook.py, which picks the event's rows from TABLE, runs the `.sh` hook scripts concurrently with the payload bytes it read, and merges their results (spec U2: exit 2 wins, deny over ask over allow, decision block and continue false win, additionalContext and systemMessage concatenated, plain text folded into additionalContext when another child emitted JSON, suppressOutput only when every child set it). A dropped row, a swallowed exit 2, a deny lost in the merge, stdin bytes lost or a launcher that reads a dispatcher crash as an allow turns a guard off without any guard's own suite noticing, so test_crew_hook_parity.py replays plugin/crew/tests/golden_hooks/ (recorded by record_golden_hooks.py from the real scripts at the base SHA: every event, every matcher's tool names, a must-block and a must-allow payload per guard, armed and unarmed, BOM, non-ASCII, CRLF and malformed stdin, Codex payloads, and the same matrix with no python) through the real launcher and holds it to an oracle that does not call crew_hook.merge; test_crew_hook_merge.py holds the merge rule; test_crew_hook_faults.py drives both launchers through an exception in main, a syntax error before main, a missing script, a guard past its timeout, a stdin that never closes, a python probe near the deadline and no python, armed (own, inherited, global-only config) and unarmed; test_hooks_json_shape.py holds hooks.json, the launchers' timeouts and the no-python list to TABLE; test_crew_hook_windows.py holds the Windows routing and, on a Windows host, the exactly-once trace. The sabotage rows are in sabotage_crew_hook.py (run through sabotage.py, not this rule). The Windows legs skip off Windows with the reason printed; the win-repo-2 run is the evidence. Measured 2026-10-20 on dadeush-buntu-laptop (Linux, 20 CPUs, load about 2.4): 527 passed, 48 skipped in 25.7s (26.5s wall) without the slow ps1 flavour; re-time rather than trusting it. reach: local - every repository and linked worktree is a throwaway under tmp_path with a temporary HOME; no network call.
@@ -497,6 +479,24 @@ Ported to release/1.2.0 (rush g0): 289 cases, 48.3s with -n 2 on a shared 4-core
 ## crew-wave
 
 T-0029, /crew:autopilot wave (feature half, ported to release/1.2.0 in rush g0). test_crew_wave.py holds crew_wave.py's read-only plan (one test per refusal reason, and a snapshot proving it writes nothing), start and lane-init (a lane runs only in an isolated worktree under <main>/.claude/worktrees/, with the ticket folder and .crew/config.json copied byte-identical, accepted() approved and the scope guard at block there), relaunch without a second review reservation, the lane prompt (no accept, reject, approve or merge command), collect (a missing or unreadable lane reads unknown, never clean), cleanup (never --force, never branch -D) and the router's wave arguments. The scope guard's subagent never-list, test_scope_guard_wave.py and sabotage_wave.py are review harness (T-0087) and came back through the harness lane (H2a); review_ledger.py's allow_abbrev=False was already on main. L-0633 adds test_crew_wave_coord_deps.py: <channel>:<id> and <channel>:<repo>:<id> dependencies in the set file, --deps and the INDEX row (one grammar row per form), closed only by exactly one done claim on the fetched crew-coord/<channel>; working (stale or not), released, no claim, an ambiguous short form, a corrupt claim, an absent channel, a failed fetch and an unconfigured coord.remote each refuse the ticket and start launches no lane; local dependencies are judged first and a ticket with none cross fetches nothing; plan writes nothing (tree, .work/, <git-common-dir>/crew/, HEAD, refs, FETCH_HEAD) and pushes nothing; peer fields pass crew_coord.safe and end [peer-written]. Its sabotage is L-0635 (harness). L-0634 adds test_crew_contract_verify.py here too: plan and start refuse a ticket whose contract binding changed or cannot be told (crew_contract.check_bindings, after the dependencies). Timing: 218 passed in 19.9s through pytest_rule.py (xdist) on a shared 4-core container, 2026-10-05; the 17s on the owner's 20-CPU host (2026-09-26) covered test_crew_wave.py and test_scope_guard_wave.py. reach: local - every case builds throwaway git repositories and worktrees under pytest's tmp_path; no agent is launched and nothing reaches a network. H2a: test_scope_guard_wave.py ran 38 passed (14 slow deselected) in 9.75s on the shared 4-core container, 2026-10-07; scope_guard.py is mapped here as well, so an edit to the never-list runs its suite.
+
+## sabotage-anchors
+
+CLDDEV-239. An edit can remove a mutation's anchor or leave two copies of it.
+Either way the harness can no longer apply that mutation. CI caught this on
+three heads of #879 and one of #880. At `c07bfea29`, only 4 of 143 distinct
+targets selected a local rule that checked the anchors.
+
+Edits to any target, the sabotage modules, the mutation modules that feed the
+table (`ghdeploy_mutations.py`, `humanonly_mutations.py` and
+`promote_tree_mutations.py`, imported by `sabotage.py`, and
+`promote_gate_mutations.py` and `promote_false_block_mutations.py`, imported by
+`promote_tree_mutations.py`) or the harness test now select the read-only check
+that counts each anchor in its target. It runs no mutations. The drift test
+checks the rule against `sabotage.MUTATIONS` as the table grows, and against
+every `*_mutations.py` module that `sabotage.py` reaches through its imports.
+One Windows run on 2026-12-20 took 1.65 seconds wall time including pytest
+startup, rounded up to 2 seconds for the gate.
 
 ## crew-bridge
 
