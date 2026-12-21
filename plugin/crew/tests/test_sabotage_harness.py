@@ -10,6 +10,7 @@ None of these tests touch a real crew source file. Every one builds a throwaway
 target under `tmp_path`, because a test for a harness that corrupts files must
 not be able to corrupt the files it is testing against.
 """
+import ast
 import atexit
 import fnmatch
 import importlib.util
@@ -421,6 +422,40 @@ def test_every_shipped_anchor_is_present_in_its_target_exactly_once():
         "the table shrank -- a mutation was deleted rather than re-anchored")
 
 
+def _mutation_modules_feeding_the_table():
+    """Every `*_mutations.py` that `sabotage.py` reaches through its imports.
+
+    An anchor lives in the mutation module, so editing one there can orphan a
+    mutation as surely as editing its target. Walk the local imports from
+    `sabotage.py` through `sabotage*` and `*_mutations` modules (a mutation
+    module may import another, as `promote_tree_mutations.py` does) and return
+    the `*_mutations.py` files found, repo-relative. Read with `ast`, never
+    imported, so a module that only a standalone test loads is not counted.
+    """
+    here = Path(__file__).resolve().parent
+    root = here.parents[2]
+
+    def local_imports(path):
+        names = set()
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.ImportFrom) and node.module and not node.level:
+                names.add(node.module)
+            elif isinstance(node, ast.Import):
+                names.update(alias.name for alias in node.names)
+        return {n for n in names if (n.startswith("sabotage") or n.endswith("_mutations"))
+                and (here / f"{n}.py").is_file()}
+
+    seen, queue = set(), ["sabotage"]
+    while queue:
+        name = queue.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        queue.extend(local_imports(here / f"{name}.py") - seen)
+    return sorted((here / f"{n}.py").relative_to(root).as_posix()
+                  for n in seen if n.endswith("_mutations"))
+
+
 def test_sabotage_anchors_rule_covers_every_mutation_target():
     """Keep local verification in step with the shipped mutation table."""
     def matches(path, pat):
@@ -445,6 +480,12 @@ def test_sabotage_anchors_rule_covers_every_mutation_target():
     missing = sorted(path for path in targets
                      if not any(matches(path, pat) for pat in rule["paths"]))
     assert not missing, "sabotage-anchors misses:\n" + "\n".join(missing)
+    feeders = _mutation_modules_feeding_the_table()
+    assert len(feeders) >= 5, f"expected the mutation modules, found {feeders}"
+    uncovered = sorted(path for path in feeders
+                       if not any(matches(path, pat) for pat in rule["paths"]))
+    assert not uncovered, ("sabotage-anchors misses mutation modules:\n"
+                           + "\n".join(uncovered))
     node = ("plugin/crew/tests/test_sabotage_harness.py::"
             "test_every_shipped_anchor_is_present_in_its_target_exactly_once")
     assert any(node in command.split() for command in rule["run"]), node

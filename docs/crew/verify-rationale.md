@@ -299,9 +299,14 @@ Either way the harness can no longer apply that mutation. CI caught this on
 three heads of #879 and one of #880. At `c07bfea29`, only 4 of 143 distinct
 targets selected a local rule that checked the anchors.
 
-Edits to any target, the sabotage modules or the harness test now select the
-read-only check that counts each anchor in its target. It runs no mutations.
-The drift test checks the rule against `sabotage.MUTATIONS` as the table grows.
+Edits to any target, the sabotage modules, the mutation modules that feed the
+table (`ghdeploy_mutations.py`, `humanonly_mutations.py` and
+`promote_tree_mutations.py`, imported by `sabotage.py`, and
+`promote_gate_mutations.py` and `promote_false_block_mutations.py`, imported by
+`promote_tree_mutations.py`) or the harness test now select the read-only check
+that counts each anchor in its target. It runs no mutations. The drift test
+checks the rule against `sabotage.MUTATIONS` as the table grows, and against
+every `*_mutations.py` module that `sabotage.py` reaches through its imports.
 One Windows run on 2026-12-20 took 1.65 seconds wall time including pytest
 startup, rounded up to 2 seconds for the gate.
 
