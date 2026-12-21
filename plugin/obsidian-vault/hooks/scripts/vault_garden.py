@@ -752,6 +752,15 @@ def run_processor(argv, vault, timeout, prompt=None):
     return True, reported, None
 
 
+# What a CLI that predates --effort prints before doing anything.
+NO_EFFORT_ERROR = "unknown option '--effort'"
+
+
+def without_effort(argv):
+    at = argv.index("--effort")
+    return argv[:at] + argv[at + 2:]
+
+
 # --- run -------------------------------------------------------------------------------
 
 def log_path():
@@ -885,8 +894,13 @@ def _process_item(vault, item, processor, clock, deadline, before_snapshot=None)
         return False, [], ("the run's time budget was spent snapshotting the vault before "
                            "this item's processor could start"), before, False
     prompt = default_prompt(vault, item) if processor is None else None
-    ok, reported, detail = run_processor(processor_argv(processor, vault, item),
-                                         vault, remaining, prompt)
+    argv = processor_argv(processor, vault, item)
+    ok, reported, detail = run_processor(argv, vault, remaining, prompt)
+    if processor is None and not ok and NO_EFFORT_ERROR in detail:
+        remaining = deadline - clock()
+        if remaining > 0:
+            _log(f"note {item['id']}: this claude CLI rejects --effort; retrying once without it")
+            ok, reported, detail = run_processor(without_effort(argv), vault, remaining, prompt)
     after = snapshot(vault, previous=before)
     if not after["complete"]:
         return False, [], after["detail"], after, False

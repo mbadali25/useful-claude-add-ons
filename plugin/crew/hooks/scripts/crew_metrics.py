@@ -462,7 +462,7 @@ TOKEN_FIELDS = ("input_tokens", "output_tokens", "cache_read_input_tokens",
 # input is ASSUMED (opus-5, opus-4.x, sonnet-4-6, haiku). Haiku 5.5 messages
 # with a prompt above 100K tokens use PRICES_LONG ($0.50 in / $2.50 out, cache
 # read ASSUMED 0.1x). A model with no entry makes cost UNKNOWN, never a partial sum.
-PRICES_AS_OF = "2026-10-06"
+PRICES_AS_OF = "2026-12-21"
 PRICES_SOURCE = ("claude-api skill model table (cached 2026-10-06; "
                  "https://platform.claude.com/docs/en/about-claude/pricing); "
                  "cache write 1.25x (5m) / 2x (1h) of input; cache read as stated "

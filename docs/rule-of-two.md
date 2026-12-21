@@ -26,7 +26,7 @@ to `crew` as work, or leave a report to act on later.
 - **Two model naming conventions are in play and they are not interchangeable.**
   Agent frontmatter across all 54 shipped agents uses a bare alias — `sonnet`
   ×52, `opus` ×2, never a full ID. Crew config pins use full IDs
-  (`crew_state.py:966`, `FALLBACK_DEFAULT = "claude-sonnet-5-6"`).
+  (`crew_state.py:1024`, `FALLBACK_DEFAULT = "claude-sonnet-5-6"`).
 
 - **NOT verified: the Fable spelling.** `claude-fable-5-1` was asserted from a
   model list, never tested. Given the split above, `fable` is the likely
@@ -56,7 +56,7 @@ reviewers tear apart can be this plugin.
 
 **3. Pin-then-fallback is configurable, not hardcoded**, defaulting to the
 requested Fable → Opus 5 pairing. This is crew's own decision, already argued at
-`crew_state.py:955`: *"model names churn, and a hardcoded fallback is the next
+`crew_state.py:1013`: *"model names churn, and a hardcoded fallback is the next
 name to churn."*
 
 **4. No hook.** A review tool is invoked deliberately. Registering a hook would
