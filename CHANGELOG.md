@@ -198,6 +198,16 @@ read entries under any `## [` heading.
 - crew 1.3.278: re-bump only - number on the CLDDEV-218/223/221 branch (PR #878, commit cd2a6aef1, pushed, never on main) whose review found the ratio-only R13 self-check let the quadratic mutant pass under bursty load; the fix moved it to crew 1.3.279
 - crew 1.3.286: re-bump only - number on the CLDDEV-204/243 branch (PR #886, commit be9fc068e, pushed, never on main) before merging main (crew 1.3.285, PR #883) changed plugin/crew; the change is recorded under crew 1.3.287
 
+### Changed — crew 1.3.298: three reaper CPU-sample tests run in the serial wallclock step (CLDDEV-246)
+
+- **Summary.** `crew` 1.3.298 is a test-only change: three process-reaper tests that read a spinner's sampled CPU share now run in CI's serial step, so a busy parallel run cannot starve the spinner and fail them.
+- `plugin/crew/tests/test_crew_reaper.py`: adds the `wallclock` marker to `test_a_spinning_orphan_is_ended`, `test_dry_run_ends_nothing` and `test_a_live_parent_is_reported_and_never_ended`. `crew_reaper.py` and the assertions are unchanged.
+
+### Changed — crew 1.3.297: the cloud guard's bounded-time test runs in the serial wallclock step (CLDDEV-231)
+
+- **Summary.** `crew` 1.3.297 is a test-only change: the cloud guard's time-bounded test now runs in CI's serial step, so a busy parallel run cannot make it fail on timing.
+- `plugin/crew/tests/test_cloud_guard.py`: adds the `wallclock` marker to `test_l0871_hostile_code_is_read_in_bounded_time_and_refused` (both params). The bound, assertions and params are unchanged.
+
 ### Changed — crew 1.3.296: the refusal for a script trust verb run by a relative path names the actual cause (CLDDEV-186)
 
 - **Summary.** `crew` 1.3.296 makes the scope guard's refusal for a script that is handed a verify-gate trust verb by a relative path say so, and tell the user to name the script by its absolute path, instead of blaming stdin, a copy or a wildcard.
@@ -333,15 +343,15 @@ read entries under any `## [` heading.
 - **Summary.** `crew` 1.3.263 makes two reaper tests independent of runner load; nothing a user runs changes.
 - **Reaper tests (CLDDEV-183, epic CLDDEV-158).** `test_a_spinning_orphan_is_ended` and `test_dry_run_ends_nothing` in `plugin/crew/tests/test_crew_reaper.py` now use a low test `spinCpuPct`, so a loaded runner cannot fail them, while they still run a real orphan, take a real CPU sample and do a real kill. `crew_reaper.py` is unchanged. Test-only; no production code and no behaviour change.
 
-### Fixed — crew 1.3.261: tracker retitle keeps the three title copies in step and refuses in preflight (CLDDEV-187)
-
-- **Summary.** `crew` 1.3.261 makes `crew_tracker.py retitle` refuse, before it writes anything, a note heading with hand-added text, a malformed INDEX row, duplicate INDEX rows and a card that only starts with the new title, so the card, the note and the INDEX row never disagree.
-- **Retitle (CLDDEV-187, no epic).** The four review nits from CLDDEV-174: a refusal now gives its true reason, every refusal sits in `_retitle_preflight`, and the INDEX cell it rewrites is always the right one; a card that already holds exactly the new title is left as it is even when an old title is a word-break prefix of it. Each has a failing test first in `plugin/crew/tests/test_crew_tracker_archive.py`.
-
 ### Fixed — crew 1.3.262: protected-policy baseline.json no longer stores unrowed protected values in plaintext (CLDDEV-175)
 
 - **Summary.** `crew` 1.3.262 stores a sha256 digest, not the value, for protected keys no reader row covers (`admin.*`, `accounts.*`, `applications.*`) in the machine `protected-policy/baseline.json`, so the baseline file no longer holds those values.
 - **Protected-policy baseline (CLDDEV-175 slice A).** Unrowed values are hashed at the source (`_unrowed_digest`) and each entry carries `unrowedForm: "sha256-v1"`; any change is still UNKNOWN and the baseline does not advance. An old plaintext entry is read and compared by digest without a false free, and an unknown or malformed form reads as could-not-tell. Existing files keep their plaintext until their next advance (no backfill). Docs: none - internal storage form of baseline.json, no README, CONFIG or guide page describes it; codemap updated.
+
+### Fixed — crew 1.3.261: tracker retitle keeps the three title copies in step and refuses in preflight (CLDDEV-187)
+
+- **Summary.** `crew` 1.3.261 makes `crew_tracker.py retitle` refuse, before it writes anything, a note heading with hand-added text, a malformed INDEX row, duplicate INDEX rows and a card that only starts with the new title, so the card, the note and the INDEX row never disagree.
+- **Retitle (CLDDEV-187, no epic).** The four review nits from CLDDEV-174: a refusal now gives its true reason, every refusal sits in `_retitle_preflight`, and the INDEX cell it rewrites is always the right one; a card that already holds exactly the new title is left as it is even when an old title is a word-break prefix of it. Each has a failing test first in `plugin/crew/tests/test_crew_tracker_archive.py`.
 
 ### Fixed - obsidian-vault 0.5.5: a gardener run that stops on its own time limit exits 0 (CLDDEV-194)
 
