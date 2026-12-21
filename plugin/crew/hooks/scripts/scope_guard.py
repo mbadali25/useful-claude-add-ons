@@ -1301,16 +1301,79 @@ _IMPORT_READ_RE = re.compile(
     r"\b(?:input\s*\(|sys\.stdin|open\s*\(|os\.environ|getenv\s*\(|sys\.argv|Path\s*\([^)]*\)\.read_text\b)")
 
 
-def _opaque_dynamic_import(text, bare=None):
+# No leading word boundary: deleting quotes can remove one, and a decoy call
+# elsewhere in the command must not hide a spliced one.
+_IMPORT_SPLICE_RE = re.compile(
+    r"(?P<name>import_module|__import__|run_module|run_path|importlib\.reload)\s*\(")
+
+
+_ANSI_QUOTED_RE = re.compile(r"\$'((?:[^'\\]|\\.)*)'", re.DOTALL)
+_ANSI_PIECE_RE = re.compile(r"\\(?:x[0-9a-fA-F]{1,2}|u[0-9a-fA-F]{1,4}|U[0-9a-fA-F]{1,8}|[0-7]{1,3}|.)|.", re.DOTALL)
+
+
+def _ansi_char(piece):
+    """The character one `$'..'` piece stands for (an unknown escape is itself)."""
+    if len(piece) < 2:
+        return piece
+    body = piece[1:]
+    if body[0] in "xuU" and len(body) > 1:
+        return chr(int(body[1:], 16)) if int(body[1:], 16) <= 0x10FFFF else "?"
+    if body.isdigit() and body[0] in "01234567":
+        return chr(int(body, 8) & 0xFF)
+    return {"n": "\n", "t": "\t", "r": "\r", "a": "\a", "b": "\b", "f": "\f", "v": "\v",
+            "e": "\x1b"}.get(body, body)
+
+
+def _spliced_import_call(text):
+    """True when an import call's name exists only because the shell joins
+    pieces: a quote (`import_mod''ule(`, `$'..'`, `$".."`) inside the call, or a
+    backslash between two name characters (`import_mod\\ule(`). A backslash
+    before punctuation (`import_module\\(` in a search pattern) is not a splice."""
+    kept, origin, quotes, slashes, escapes = [], [], set(), set(), set()
+    index = 0
+    while index < len(text):
+        char, after = text[index], text[index + 1:index + 2]
+        ansi = _ANSI_QUOTED_RE.match(text, index) if char == "$" else None
+        if ansi:
+            # `$'..'` decodes its escapes: `$'\x6d'` is an `m` a shell joins in.
+            quotes.update((index, index + 1, ansi.end() - 1))
+            for piece in _ANSI_PIECE_RE.finditer(ansi.group(1)):
+                at = ansi.start(1) + piece.start()
+                kept.append(_ansi_char(piece.group()))
+                origin.append(at)
+                if piece.group().startswith("\\"):
+                    escapes.add(at)
+            index = ansi.end()
+            continue
+        if char in "\"'" or (char == "$" and after and after in "\"'"):
+            quotes.add(index)
+        elif char == "\\":
+            if after.isalnum() or after in ("_", "\r", "\n"):
+                slashes.add(index)
+            # Before punctuation it only escapes it (`import_module\\(`): joined, not a splice.
+        else:
+            kept.append(char)
+            origin.append(index)
+        index += 1
+    if not (quotes or slashes):
+        return False
+    for hit in _IMPORT_SPLICE_RE.finditer("".join(kept)):
+        first, name_end, last = origin[hit.start()], origin[hit.end("name") - 1], origin[hit.end() - 1]
+        if (any(first < at < last for at in quotes) or any(first < at < name_end for at in slashes)
+                or any(first <= at <= last for at in escapes)):
+            return True
+    return False
+
+
+def _opaque_dynamic_import(text):
     """Keep literal first arguments and simple variable lookups harmless.
 
     The argument is judged on the quoted reading `text`, where a plain literal
-    still shows. `bare` is the same text with quotes deleted: a call name that
-    appears only there (`import_mod''ule(`, which a shell joins) is opaque.
+    still shows. A call name that a shell joins from pieces is opaque.
     Import machinery itself is an assembly hint for a known trust name, but
     says nothing about an unknown one.
     """
-    if bare is not None and len(_IMPORT_CALL_RE.findall(bare)) > len(_IMPORT_CALL_RE.findall(text)):
+    if _spliced_import_call(text):
         return True
     calls = [hit.end() for hit in _IMPORT_CALL_RE.finditer(text)
              if not _LITERAL_ARG_RE.match(text, hit.end())]
@@ -2367,7 +2430,7 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None):
         assembled = _assembled_trust_refusal(text, plain, tool)
         if assembled:
             return assembled
-        if text == command and _opaque_dynamic_import(text, _QUOTE_RE.sub("", text)):
+        if text == command and _opaque_dynamic_import(text):
             return ("it imports a module whose name is built or read at run time beside a writer "
                     "call; only a person at a terminal trusts a repo")
         scripted = _script_verb_refusal(text)

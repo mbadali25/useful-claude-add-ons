@@ -136,6 +136,74 @@ def test_quotes_alone_stay_allowed(command):
     assert refusal(command) is None
 
 
+_BS = "\\"
+_JOIN = "cat n.txt | python3 -c 'import importlib as i; i.import_mod''ule(input()).main([\"" + _VERB + "\"])'"
+
+
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+@pytest.mark.parametrize("decoy", [
+    "echo x'run_path(\"a\")'",
+    "echo x'__import__(\"a\")'",
+    "echo a'import_module(\"a\")'",
+    "echo x\"run_path('a')\"",
+])
+def test_decoy_does_not_hide_spliced_import(decoy, tool):
+    """A quoted fragment whose call name loses its word boundary when quotes go
+    must not cancel the real spliced call elsewhere in the command."""
+    assert refusal(_JOIN + "; " + decoy, tool)
+    assert refusal(decoy + "; " + _JOIN, tool)
+
+
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+@pytest.mark.parametrize("command", [
+    "grep -rn \"import_module" + _BS + "(\" plugin/",
+    "grep -rn 'import_module" + _BS + "(' plugin/",
+    "rg '__import__" + _BS + "(' plugin/",
+    "rg \"__import__" + _BS + "(\" plugin/",
+    "git grep -n 'importlib.reload" + _BS + "(' -- plugin/",
+    "git grep -n 'importlib" + _BS + ".reload" + _BS + "(' -- plugin/",
+    "python -m pytest -k 'import_module" + _BS + "(' plugin/crew/tests -q",
+    "python -m pytest -k \"import_module" + _BS + "(\" plugin/crew/tests -q",
+    "grep -E '" + _BS + "bimport_module" + _BS + "(' -r plugin/",
+    "grep -rn 'run_path" + _BS + "(' plugin/",
+    "echo 'use import_module(name) to load'",
+])
+def test_escaped_paren_search_stays_allowed(command, tool):
+    """Only a QUOTE (or a backslash inside the name) may create the call name."""
+    assert refusal(command, tool) is None
+
+
+@pytest.mark.parametrize("command", [
+    "Select-String -Pattern 'import_module" + _BS + "(' -Path plugin/*.py",
+    "Select-String -Pattern '__import__" + _BS + "(' -Path plugin/*.py",
+    "Select-String -Pattern \"import_module" + _BS + "(\" -Path plugin/*.py",
+])
+def test_select_string_pattern_stays_allowed(command):
+    assert refusal(command, "PowerShell") is None
+
+
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+def test_spliced_name_in_echo_text_is_refused(tool):
+    """Decision: an echo of a quote-spliced call name is refused. The spliced
+    spelling is the attack shape and cannot be told from text; write the name
+    whole (see the allowed twin in test_escaped_paren_search_stays_allowed)."""
+    assert refusal("echo 'use import_''module(name) to load'", tool)
+
+
+@pytest.mark.parametrize("command", [
+    "cat n.txt | python3 -c \"import importlib as i; i.import_\"$'mod'\"ule(input()).main(['" + _VERB + "'])\"",
+    "cat n.txt | python3 -c \"import importlib as i; i.import_\"$'mod'ule\"(input()).main(['" + _VERB + "'])\"",
+    "cat n.txt | python3 -c \"import importlib as i; i.import_$\"mod\"ule(input()).main(['" + _VERB + "'])\"",
+    "cat n.txt | python3 -c \"__imp\"$'ort'__\"(input()).main(['" + _VERB + "'])\"",
+    "cat n.txt | python3 -c \"i.import_$'" + _BS + "x6dodule'(input()).main(['" + _VERB + "'])\"",
+    "cat n.txt | python3 -c \"i.import_mod$'" + _BS + "165'le(input()).main(['" + _VERB + "'])\"",
+    "cat n.txt | python3 -c i.import_mod" + _BS + "ule" + _BS + "(input" + _BS + "(" + _BS + ")" + _BS + ")",
+    "cat n.txt | python3 -c 'i.import_mod" + _BS + "\nule(input())'",
+])
+def test_dollar_quote_and_backslash_splices(command):
+    assert refusal(command)
+
+
 def test_hostname_program():
     assert refusal("rg --hostname-bin=x 'importlib trust' docs")
 
