@@ -74,6 +74,10 @@ backslash-newline deleted, PowerShell's backtick-newline a space), so a
 continuation cannot split an approval across the newline a check stops at; a
 bare newline still separates commands.
 
+The Bash trust check treats literal Git and GitHub message arguments,
+pytest test module names and quoted here-document bodies saved as ordinary
+unrun Python probes as data, while still checking commands and destinations.
+
 `crew_autopilot.py approve` (T-0010) is the one approval a session may run,
 and only as the whole command `python3 [-B] <path>/crew_autopilot.py approve
 [--root .] --ticket <ID>` -- nothing chained, piped, substituted or quoted --
@@ -1201,7 +1205,7 @@ def _without_property_shapes(text, tool):
 # CLDDEV-179/186: the words of ONE plain command from a short list of commands that only
 # read are text, so a grep pattern, a `git log --grep` or a `gh pr list --search` that
 # names the store, the trust verbs or a run-time import changes nothing. `git commit` is
-# not on the list (it writes and runs hooks): it is judged as before. Plain means the
+# not on the list (it writes and runs hooks). Only its literal message is data. Plain means the
 # whole command is a single simple command: a listed program first, then only literal
 # words (`_PLAIN_COMMAND_RE`). No pipe, chain, newline, redirect, bracket, comment, escape,
 # variable, substitution or non-ASCII character can appear, and no wrapper or `cd` can come
@@ -1243,13 +1247,42 @@ def _text_only_command(written, tool):
     return bool(check) and check(words[1:])
 
 
-def _assembled_trust_refusal(text, plain=False):
+_PYTEST_RUN = re.compile(
+    r"[ \t]*(?:[A-Za-z_]\w*=[^\s;&|({]*[ \t]+)*(?:timeout[ \t]+\d+[ \t]+)?"
+    r"(?:py\.?test|python[0-9.]*(?:\.exe)?[ \t]+"
+    r"(?:(?:-[IBuEsSOq]+[ \t]+)*-m[ \t]+pytest|plugin/crew/tests/pytest_rule\.py))(?=[ \t])")
+_TEST_MODULE = re.compile(r"test_\w*\.py")
+
+
+def _pytest_mentions(text):
+    """Index only hits in test basenames. Scan each segment and word once."""
+    positions = set()
+    for segment in re.finditer(r"[^\n;&|({]+", text):
+        runner = _PYTEST_RUN.match(text, *segment.span())
+        if not runner:
+            continue
+        for word in re.finditer(r"[^\s<>)}]+", segment.group()):
+            path = word.group()
+            end = segment.start() + word.end()
+            if len(path) >= 2 and path[0] in "'\"" and path[-1] == path[0]:
+                path = path[1:-1]
+                end -= 1
+            base = path.rsplit("/", 1)[-1]
+            if _TEST_MODULE.fullmatch(base):
+                positions.update(hit.start() for hit in _TRUST_NAME_RE.finditer(text, end - len(base), end))
+    return positions
+
+
+def _assembled_trust_refusal(text, plain=False, tool=None):
     """Why `text` (one reading of a shell command) is refused for building a
     trust-store change at run time, or None. With `plain` (the command is one
     `_plain_file_command`), a trust name is a file it lists, reads or copies;
     every other check still runs."""
     names = list(_TRUST_NAME_RE.finditer(text))
+    mentions = _pytest_mentions(text) if names and not plain and tool == "Bash" else set()
     for hit in [] if plain else names:
+        if hit.start() in mentions:
+            continue
         span = re.split(r"[\n;&|]", text[hit.end():], maxsplit=1)[0]
         dynamic = _DYNAMIC_RE.search(span)
         if dynamic:
@@ -1278,6 +1311,10 @@ _INTERPRETER_RE = re.compile(r"(?:^|[/\\])(?:python[0-9.]*|py|pypy[0-9.]*|(?:ba|
                              re.IGNORECASE)
 _SCRIPT_TOKEN_RE = re.compile(r"\.pyw?$|[*?\[]", re.IGNORECASE)
 _GLOB_SCRIPT_RE = re.compile(r"[*?\[]")
+# A literal `sys.argv[N]` in a quoted Python program (CLDDEV-242). As a glob it can only
+# name a file spelled `sys.argvN`, so the wildcard-script rule reads it as `sys.argv`;
+# every other `[`, `*` and `?` in the word still counts.
+_ARGV_INDEX_RE = re.compile(r"(?<![\w.])sys\.argv\[\d+\]")
 
 
 _ASSIGNMENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
@@ -1376,7 +1413,8 @@ def _script_is_clean(token, text):
     `bb.py approve` (a pull-request approval) through: the verb is then a word for
     some other script. Anything the guard cannot read and judge (a relative path,
     a glob, a variable, `~`, `/dev/stdin`, a file that is not there yet, a copy of
-    the trust script) stays refused. Known non-goals (see the tests): a module the
+    the trust script) stays refused. A literal relative helper path gets advice
+    to name it absolutely. Known non-goals (see the tests): a module the
     script imports by a plain `import` is not followed, and a file changed after
     this check is not seen; the trust script itself refuses `approve` under
     CLAUDECODE and without a terminal, which is the second layer."""
@@ -1446,6 +1484,20 @@ def _segment_verb(tokens, script=None):
     return False
 
 
+def _script_refusal_reason(raw, text):
+    """Choose the message only after refusal. Keep expansion syntax visible."""
+    path = raw.strip("\"'")
+    relative = (path and path != "-" and not path.startswith(("/", "\\"))
+                and not _ABSOLUTE_PATH_RE.search(path))
+    if (relative and not _NON_FILE_RE.search(path)
+            and not _PATH_UNSAFE_RE.search(path) and not _TRUST_SCRIPT_RE.search(text)
+            and _CODE_FILE_RE.fullmatch(os.path.splitext(path)[1])):
+        return ("it hands a verify trust verb to a script named by a relative path; "
+                "name it by its absolute path so the guard can read it, or run it from a terminal")
+    return ("it hands a verify trust verb to a script read from stdin, a copy or a "
+            "wildcard path; only a person at a terminal trusts a repo")
+
+
 def _script_verb_refusal(text):
     """Why a reading is refused for a trust verb standing as the first word
     after a script, wherever that script is read from, or None. Independent of
@@ -1455,22 +1507,23 @@ def _script_verb_refusal(text):
     `verify_t*st.py`) or after anything else an interpreter was handed, is
     refused; a verb after an option (`--root approve`, `-k approve`), glued to
     a path (`/tmp/approve`) or in a command with no interpreter or script
-    token (`grep -n approve`, `echo approve`) is an argument, not the verb."""
+    token (`grep -n approve`, `echo approve`) is an argument, not the verb.
+    A literal relative helper path changes only the reason for refusal."""
     for segment in re.split(r"[\n;&|]", text):
         pairs = [(t.strip("()\"'`{}"), t) for t in segment.split()]
         pairs = [(t, raw) for t, raw in pairs if t]
         tokens = [t for t, _ in pairs]
         script = []
         if _segment_verb(tokens, script) and not (script and _script_is_clean(script[0], text)):
-            return ("it hands a verify trust verb to a script read from stdin, a copy or a "
-                    "wildcard path; only a person at a terminal trusts a repo")
-        for before, after in zip(tokens, tokens[1:]):
+            # _segment_verb retains the actual token object, even for repeated words.
+            raw = next((raw for token, raw in pairs if token is script[0]), "") if script else ""
+            return _script_refusal_reason(raw, text)
+        for (before, raw), after in zip(pairs, tokens[1:]):
             verb = after.lower() in _TRUST_VERBS
             if verb and not before.startswith("-") and _SCRIPT_TOKEN_RE.search(before) \
                     and not _OWN_APPROVER_RE.search(_basename(before)) \
                     and not _script_is_clean(before, text):
-                return ("it hands a verify trust verb to a script read from stdin, a copy or a "
-                        "wildcard path; only a person at a terminal trusts a repo")
+                return _script_refusal_reason(raw, text)
     return None
 
 
@@ -1550,6 +1603,7 @@ def _wildcard_script_refusal(text, runs_by_segment, tool=None, loops_are_data=Fa
         data_at = _data_command_index(segment, [word for word, _ in pairs], tool,
                                       loops_are_data)
         for position, ((before, _), (after, after_raw)) in enumerate(zip(pairs, pairs[1:])):
+            before = _ARGV_INDEX_RE.sub("sys.argv", before)
             if not _GLOB_SCRIPT_RE.search(before):
                 continue
             # A bracket is read as a wildcard whatever it was meant for (kept as before).
@@ -1565,15 +1619,14 @@ def _wildcard_script_refusal(text, runs_by_segment, tool=None, loops_are_data=Fa
     return None
 
 
-# A quoted here-document (`<<'EOF'`): bash expands nothing in its body and runs none of
-# it. Two consumers make the body inert for the checks that read SHELL words: `cat` into
-# one literal prose file (a PR body, a note), whose whole body is then data for every
-# check; and a Python interpreter reading its program from stdin, whose body is Python
-# (a `$` or `*` in it is no shell word) unless it can start a process or import by
-# name (`_SCRIPT_REACH_RE`), and only for the wildcard-script rule. Anything else (an
-# unquoted delimiter, `bash <<'EOF'`, a destination that may be code, a variable that
-# is not one literal assignment in the same command) keeps the body judged as commands.
+# Bash does not expand a quoted here-document body. The prose consumer drops data
+# written to a literal prose file or an unrun Python probe. The interpreter consumer
+# skips Python bodies only for the wildcard-script rule, since their words are not
+# shell arguments. Python may read stdin or a literal, non-startup .py file named
+# only in plain Python runs. Keep judging bodies that may launch code or import by
+# name. The other trust checks still see the Python program in full.
 _HEREDOC_OPEN_RE = re.compile(r"<<(-?)[ \t]*(['\"])([A-Za-z_][A-Za-z0-9_]*)\2([^\n]*)\n")
+_AUTO_PYTHON = {"conftest.py", "sitecustomize.py", "usercustomize.py", "__init__.py", "__main__.py"}
 _PROSE_EXTENSIONS = frozenset({"md", "txt", "json", "yml", "yaml", "log", "csv", "html",
                                "diff", "patch"})
 _LITERAL_DEST_RE = re.compile(r"[^\s$`*?\[\]{}()<>|;&\\\"'~%!]+")
@@ -1655,6 +1708,67 @@ def _prose_file_is_run(rest, names, base):
     return False
 
 
+def _destination_assignments(dest, raw):
+    """Possible spellings of the one assignment already resolved by _literal_dest."""
+    var = re.match(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))", raw)
+    if not var:
+        return set()
+    name = var.group(1) or var.group(2)
+    if name == "PATH":
+        return set()
+    value = dest.removesuffix(raw[var.end():])
+    return {f"{name}={value}", f"{name}='{value}'", f'{name}="{value}"'}
+
+
+def _only_python_runs_file(rest, dest, raw):
+    """Check every stage, since shell syntax can hide the path or redefine Python."""
+    if "|" in rest:
+        return False
+    base = dest.rsplit("/", 1)[-1]
+    names = {dest, base, raw}
+    paths = {f"'{dest}'", f'"{dest}"'}
+    if not re.search(r"[#=]", dest):
+        paths.add(dest)
+    assignments = _destination_assignments(dest, raw)
+    for part in re.split(r"[;&\n]", rest):
+        stage = part.strip(" \t")
+        if not stage:
+            continue
+        if stage.removeprefix("export ") in assignments:
+            assignments.clear()
+            continue
+        words = re.split(r"[ \t]+", stage)
+        if re.fullmatch(r"(?:python(?:3(?:\.[0-9]+)?)?|py|pypy)(?:\.exe)?", words[0]):
+            if len(words) < 2 or words[-1] not in paths:
+                return False
+            if any(flag not in {"-I", "-B", "-u", "-E", "-s", "-S", "-IB", "-BI", "-3"}
+                   for flag in words[1:-1]):
+                return False
+            continue
+        if re.search(r"[$`\\'\"(){}<>*?\[\]~!=#]", stage):
+            return False
+        if not _UNRUN_STAGE_RE.match(stage):
+            return False
+        if _mentions_prose_file(stage, names, base):
+            return False
+    return not assignments
+
+
+# Commands that may surround a saved script without running it. One list serves the saved
+# probe and the saved .py edit script, so the second is never wider than the first.
+_UNRUN_STAGE_RE = re.compile(r"(?:cat|ls|mkdir|grep|wc|echo|cd|git\s+(?:add|status))(?:\s|$)")
+
+
+def _probe_stays_unrun(rest):
+    """Collection and imports need no filename. Accept only simple surrounding
+    commands, including Git operations that don't launch a runner."""
+    if re.search(r"[<>|]", rest):
+        return False
+    return not re.search(r"[$`()]", rest) and all(
+        _UNRUN_STAGE_RE.match(stage.strip())
+        for stage in re.split(r"[;&|\n]", rest) if stage.strip())
+
+
 def _strip_heredocs(command, tool, consumer):
     """`command` with the body of each quoted here-document that `consumer`
     (`"prose"` or `"interpreter"`, above) makes inert removed; the command line
@@ -1690,7 +1804,13 @@ def _strip_heredocs(command, tool, consumer):
                 dest = _literal_dest(dest, command[:opened.start()])
                 inert = bool(dest) and dest.rsplit(".", 1)[-1].lower() in _PROSE_EXTENSIONS \
                     and "." in dest.rsplit("/", 1)[-1]
-                if inert:
+                parts = (dest or "").lower().split("/")
+                # Keep a module import paired with a trust verb under review even
+                # in a saved probe (the existing here-document refusal).
+                probe = (parts[-1].endswith(".py") and parts[-1] not in _AUTO_PYTHON
+                         and not {".git", "hooks"}.intersection(parts)
+                         and not (_TRUST_IMPORT_RE.search(body) and _TRUST_VERB_RE.search(body)))
+                if inert or probe:
                     # Written by the here-document, then run, sourced or piped to a shell:
                     # the body is a program, so it is judged.
                     raw_head = re.split(r"&&|\|\||[;&|]", command[line_start:opened.start()])[-1]
@@ -1700,10 +1820,26 @@ def _strip_heredocs(command, tool, consumer):
                     raw = next(g for g in redirect.groups() if g is not None)
                     names = {dest, base, raw, raw.replace("$", "${", 1) + "}"
                              if raw.startswith("$") else raw}
-                    inert = not _prose_file_is_run(rest, {n for n in names if n}, base)
+                    if probe:
+                        # Python can also run the file by its module name.
+                        names.add(base[:-3])
+                    inert = not _prose_file_is_run(rest, {n for n in names if n}, base) \
+                        and (not probe or _probe_stays_unrun(rest))
         elif _PY_STDIN_RE.fullmatch(head + " ") and _STDIN_TAIL_RE.fullmatch(tail) \
                 and not _SCRIPT_REACH_RE.search(body):
             inert = True
+        elif consumer == "interpreter" and not _SCRIPT_REACH_RE.search(body):
+            redirect = None
+            if head == "cat" or not tail.strip():
+                redirect = _CAT_DEST_RE.fullmatch(head + " " + tail)
+            if redirect:
+                raw = next(g for g in redirect.groups() if g is not None)
+                dest = _literal_dest(raw, command[:opened.start()])
+                if dest and dest.endswith(".py") and dest.rsplit("/", 1)[-1].lower() not in _AUTO_PYTHON:
+                    raw_head = re.split(r"&&|\|\||[;&|]", command[line_start:opened.start()])[-1]
+                    rest = (command[:opened.start() - len(raw_head)] + "\n"
+                            + command[body_start + end.end():])
+                    inert = _only_python_runs_file(rest, dest, raw)
         out.append(command[pos:body_start])
         if not inert:
             out.append(body)
@@ -1785,8 +1921,9 @@ _EXTRACT_TOKEN = re.compile(
     rf"(?i:{_EXTRACT.pattern})|[;&|\n`()]|(?<!\S)"
     r"(?:(?i:-DestinationPath\b)|-o(?=\S)|-D|-[A-Za-z]*?(?P<dest>[Cd])|--directory\b)")
 _HOME_NAME = r"(?:HOME|(?:env:)?USERPROFILE)"
+_COMMIT_HEAD = r"git[ \t]+commit"
 _COMMIT_MESSAGE = re.compile(
-    r"""[ \t]*git[ \t]+commit[ \t]+-m[ \t]+"""
+    rf"""[ \t]*{_COMMIT_HEAD}[ \t]+-m[ \t]+"""
     rf"""(?:'[^'\r\n]*'|"(?:[^"\\$`\r\n]|\$(?:{_HOME_NAME}|\{{{_HOME_NAME}\}}))*")[ \t]*""")
 _HOME_WORD = re.compile(rf"^(?:\$(?:{_HOME_NAME}|\{{{_HOME_NAME}\}})|%USERPROFILE%)(?=/|$)", re.I)
 _MSYS_DRIVE = re.compile(r"^/([A-Za-z])/")
@@ -2029,6 +2166,79 @@ def _config_read_only(written, tool):
     return _read_only(written)
 
 
+_MESSAGE_HEAD = re.compile(
+    rf"(?:{_COMMIT_HEAD}|git[ \t]+tag|gh[ \t]+(?:pr[ \t]+(?:create|edit|comment)"
+    r"|issue[ \t]+(?:create|comment)))(?=[ \t])")
+_BODY = {"-b", "--body"}
+_MESSAGE_WORD = re.compile(
+    r"""[ \t]*(?:([;&|\n])|('[^']*'|"[^"$`\\]*"|[\w./:@=,+%-]+)(?=[ \t;&|\n]|$))""")
+
+
+def _blank_message_literals(command):
+    """Blank complete literal message values only. Stop at ambiguous shell syntax."""
+    out = []
+    start = pos = 0
+    while pos < len(command):
+        pos = re.compile(r"[ \t]*").match(command, pos).end()
+        head = _MESSAGE_HEAD.match(command, pos)
+        options = set()
+        if head:
+            pos = head.end()
+            name = head.group().split()
+            if name[0] == "git":
+                options = {"-m", "--message"} if name[1] == "commit" else {"-m"}
+            else:
+                options = _BODY if name[1:] == ["pr", "comment"] else _BODY | {"-t", "--title"}
+        pending = False
+        while True:
+            token = _MESSAGE_WORD.match(command, pos)
+            if not token:
+                return "".join(out) + command[start:]
+            pos = token.end()
+            if token[1]:
+                break
+            word = token[2]
+            if pending:
+                if word[0] in "'\"":
+                    out.append(command[start:token.start(2)] + "''")
+                    start = pos
+                pending = False
+                continue
+            if word == "--":
+                options = set()
+            pending = word in options
+    return "".join(out) + command[start:]
+
+
+_MESSAGE_STAGE = re.compile(
+    rf"{_MESSAGE_HEAD.pattern}|(?:git[ \t]+(?:add|(?P<push>push)|status)|cat|ls|grep|wc|echo|cd|mkdir)(?=[ \t]|$)")
+_PUSH_REMOTE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
+_PUSH_REF = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_./-]*(:[A-Za-z0-9_][A-Za-z0-9_./-]*)?")
+
+
+def _plain_message_stage(stage):
+    match = _MESSAGE_STAGE.match(stage)
+    if not match or not match["push"]:
+        return bool(match)
+    # Only -u (record upstream) is allowed. Git accepts abbreviated command options.
+    words = [word for word in re.findall(r"[^ \t]+", stage[match.end():]) if word != "-u"]
+    return not words or bool(_PUSH_REMOTE.fullmatch(words[0]) and all(
+        _PUSH_REF.fullmatch(word) for word in words[1:]))
+
+
+def _without_message_arguments(command, tool):
+    """Treat literal messages as data only in a chain of plain listed commands."""
+    if tool != "Bash" or "-" not in command:
+        return command
+    stripped = _blank_message_literals(command)
+    if stripped == command or re.search(r"[$`(){}|<>]", stripped):
+        return command
+    stages = (part.strip(" \t") for part in re.split(r"[;&\n]", stripped))
+    if not all(_plain_message_stage(stage) for stage in stages if stage):
+        return command
+    return stripped
+
+
 def _trust_reading_refusal(command, written=None, tool=None, cwd=None):
     """Why one reading of a shell command is refused for the verify trust
     store, or None. Judged on the reading as written AND with every quote and
@@ -2045,6 +2255,7 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None):
     plain = isinstance(written, str) and _plain_file_command(written, tool)
     # The joined reading loses the quotes around a literal commit message.
     message = tool == "Bash" and isinstance(written, str) and _COMMIT_MESSAGE.fullmatch(written)
+    command = _without_message_arguments(command, tool)
     # Check variable destinations before joining turns $HOME\out into $HOMEout.
     variable_dest = "$" in command and _variable_destination(command.replace("\\", "/"))
     previous = None
@@ -2070,7 +2281,7 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None):
                     "terminal trusts a repo")
         if TRUST_STORE_NAME in text.lower() and _WRITES_RE.search(text):
             return "it writes the verify trust store, which only a person at a terminal may change"
-        assembled = _assembled_trust_refusal(text, plain)
+        assembled = _assembled_trust_refusal(text, plain, tool)
         if assembled:
             return assembled
         scripted = _script_verb_refusal(text)
@@ -2099,7 +2310,7 @@ def trust_refusal(data):
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
         if not isinstance(command, str):
             return None
-        # The body of a quoted here-document written to a prose file is data.
+        # Remove only bodies written as data, keeping their redirects.
         command = _strip_heredocs(command, tool, "prose")
         # Each distinct reading once (review 4), as `shell_refusal` does.
         for reading in dict.fromkeys(_joined(command)):

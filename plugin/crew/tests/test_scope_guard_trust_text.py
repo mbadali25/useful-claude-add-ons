@@ -11,7 +11,7 @@ MUST-ALLOW: a Bash command that is a single simple command, one of `grep`,
 `git log|show|diff|status|ls-files|rev-parse|blame` (no `--output`, `-O`,
 `--ext-diff`, `--textconv`, `--open-files-in-pager`) or
 `gh pr|issue view|list|diff|checks`, whose words are all literal. `git commit`
-is not one: it writes and runs hooks, so it is judged as on main.
+is not one. Its literal messages are covered in test_scope_guard_trust_mentions.py.
 
 MUST-BLOCK: a real trust verb call, a write into the store's directory, the
 store override, a trust call built at run time, and any of them chained after,
@@ -176,12 +176,6 @@ BLOCKED = [
     "echo verify_ trust || " + _PIPED_IMPORT,
     "echo verify_ trust\n" + _PIPED_IMPORT,
     f"grep -n x f\npython3 {_VT}.py approve --root .",
-    # review 4 of #868 at f7dae4590: git commit writes and runs hooks, so it is judged as on main
-    f"git commit -m 'fix #12: a grep for {_VT}.py approve is text'",
-    f"git commit --allow-empty -m '{_VT}.py approve --root .'",
-    f"git commit -e -m '{_VT}.py approve --root .'",
-    f"git commit -F msg.txt -m '{_VT}.py approve'",
-    f"git commit --template=t.txt -m '{_VT}.py approve'",
     "echo verify_ trust |& " + _PIPED_IMPORT,
     "echo verify_ trust 2>&1 | " + _PIPED_IMPORT,
     "true; echo verify_ trust | " + _PIPED_IMPORT,
@@ -210,6 +204,103 @@ MAIN_GAPS = [
 @pytest.mark.xfail(strict=True, reason="open on origin/main; follow-up ticket")
 @pytest.mark.parametrize("command", MAIN_GAPS, ids=[f"gap-{i}" for i in range(len(MAIN_GAPS))])
 def test_a_gap_already_open_on_main(command):
+    assert refusal(command) is not None
+
+
+_RUN_EDIT = "python3 /tmp/edit.py"
+_EDIT_ALLOWED = [
+    pytest.param(_EDIT, id="literal"),
+    pytest.param(_EDIT.replace("cat > /tmp/edit.py <<'EOF'", "cat <<'EOF' > edit.py")
+                 .replace("/tmp/edit.py", "edit.py"), id="reverse"),
+    pytest.param(_EDIT.replace("python3", "python3 -I"), id="isolated"),
+    pytest.param(_EDIT.replace("p = ", "# python3\n# /path\n# bash\np = "), id="prose"),
+    pytest.param("D=/tmp; " + _EDIT.replace("/tmp", "$D", 1), id="assigned-directory"),
+    pytest.param("F=/tmp/edit.py; " + _EDIT.replace("/tmp/edit.py", "$F", 1), id="assigned-file"),
+    pytest.param(_EDIT.replace(_RUN_EDIT, "git status"), id="no-mention"),
+    pytest.param(_EDIT.replace(_RUN_EDIT, "py.exe -B -u '/tmp/edit.py'"), id="quoted"),
+    pytest.param(_EDIT.replace("python3", "python3.12 -E -s -S"), id="version"),
+    pytest.param(_EDIT.replace("python3", "pypy"), id="pypy"),
+    pytest.param("cd /tmp && " + _EDIT, id="reader-before"),
+    pytest.param(_EDIT + "git status", id="git-after"),
+    pytest.param("export D='/tmp'; " + _EDIT.replace("/tmp", "${D}", 1), id="export-directory"),
+]
+
+
+@pytest.mark.parametrize("command", _EDIT_ALLOWED)
+def test_edit_allowed(command):
+    assert refusal(command) is None
+
+
+_WILDCARD_EDIT = "cat > /tmp/edit.py <<'EOF'\npython3 /p/*.py $V\nEOF\n"
+_EDIT_BLOCKED = [
+    *[pytest.param(_WILDCARD_EDIT + runner, id=label) for label, runner in [
+        ("quote-split", "bash /tmp/ed''it.py"),
+        ("backslash", r"bash /tmp/edit\.py"),
+        ("printf-subst", "bash \"$(printf '/tmp/e%sit.py' d)\""),
+        ("cp-other", "cp /tmp/ed''it.py /tmp/x.sh; bash /tmp/x.sh"),
+        ("env", "env " + _RUN_EDIT), ("exec", "exec " + _RUN_EDIT),
+        ("assignment-prefix", "X=1 " + _RUN_EDIT), ("comment", _RUN_EDIT + " #x"),
+    ]],
+    *[pytest.param(_EDIT + reader, id=label) for label, reader in [
+        ("reader-quote", "echo 'ok'"), ("reader-pipe", "ls | wc"),
+        ("reader-file", "cat /tmp/edit.py"), ("git-other", "git commit"),
+        ("reader-assignment", "echo X=1"), ("reader-glob", "ls *.txt"),
+    ]],
+    *[pytest.param(prefix + _WILDCARD_EDIT + _RUN_EDIT, id=label) for label, prefix in [
+        ("function", 'python3() { bash "$@"; }; '),
+        ("path", "PATH=/tmp/bin:$PATH; "),
+        ("alias", "shopt -s expand_aliases; alias python3=bash\n"),
+    ]],
+    *[pytest.param(_EDIT.replace(_RUN_EDIT, runner), id=label) for label, runner in [
+        ("bash", "bash /tmp/edit.py"), ("sh", "sh /tmp/edit.py"),
+        ("source", "source /tmp/edit.py"), ("dot", ". /tmp/edit.py"),
+        ("xargs", "echo /tmp/edit.py | xargs python3"), ("pipe-shell", "cat /tmp/edit.py | sh"),
+        ("pipe-in", "echo x | " + _RUN_EDIT), ("pipe-out", _RUN_EDIT + " | cat"),
+        ("pipe-newline", "echo x |\n" + _RUN_EDIT),
+        ("redirect-variable", "bash <$F"), ("redirect-glob", "bash </tmp/e*.py"),
+        ("redirect", _RUN_EDIT + " > out"), ("substitution", "echo $(" + _RUN_EDIT + ")"),
+        ("eval", "eval " + _RUN_EDIT), ("mixed", _RUN_EDIT + "; bash /tmp/edit.py"),
+        ("glob-var", "python3 /tmp/*.py $V"), ("variable", "python3 $F"),
+        ("glob", "python3 /tmp/e*.py"), ("brace", "python3 /tmp/{edit,x}.py"),
+        ("basename", "python3 edit.py"), ("extra", _RUN_EDIT + " arg"),
+    ]],
+    *[pytest.param(_EDIT.replace("p = ", code + "\np = "), id=label) for label, code in [
+        ("subprocess", "import subprocess"), ("system", "os.system(cmd)"),
+        ("importlib", "import importlib"), ("exec-body", "exec(code)"),
+        ("dynamic-import", "__import__(name)"), ("evaluate", "eval(code)"),
+    ]],
+    *[pytest.param(_EDIT.replace("/tmp/edit.py", path), id=path.rsplit("/", maxsplit=1)[-1]) for path in [
+        "/tmp/edit.sh", "/tmp/edit", "/tmp/conftest.py", "/tmp/sitecustomize.py",
+        "/tmp/usercustomize.py", "/tmp/__init__.py", "/tmp/__main__.py",
+    ]],
+    pytest.param(_EDIT.replace("/tmp/edit.py", "$F"), id="unresolved"),
+    pytest.param("F=/tmp/edit.py; " + _EDIT.replace("/tmp/edit.py", "$F"), id="variable-run"),
+    pytest.param("D=/tmp; " + _EDIT.replace("/tmp", "$D", 1) + "D=/tmp", id="reassigned"),
+    pytest.param("PATH=/tmp; " + _EDIT.replace("/tmp", "$PATH", 1), id="path-destination"),
+    pytest.param(_EDIT.replace("<<'EOF'", "<<'EOF' > other.py"), id="two-files"),
+    *[pytest.param("cat > /tmp/edit.py <<'EOF'\n" + code + "\nEOF\n" + _RUN_EDIT, id=label)
+      for label, code in [
+          ("verb", f"python3 {_VT}.py revoke"),
+          ("import", f"import {_VT}\n{_VT}.main(['revoke'])"),
+          ("assembly", f"python3 {_VT}.py $V"),
+          ("store", f"open('{_STORE}', 'w').write('{{}}')"),
+          ("override", "CREW_VERIFY_" + "TRUST_FILE=/tmp/t.json"),
+      ]],
+    *[pytest.param(_EDIT.replace(_RUN_EDIT, reader), id=label) for label, reader in [
+        ("git-diff", "git diff"), ("git-ext-diff", "git diff --ext-diff"),
+        ("git-show", "git show"), ("git-log-p", "git log -p"), ("head-x", "head x"),
+        ("tail-x", "tail x"),
+    ]],
+    pytest.param(_EDIT.replace("<<'EOF'", "<<EOF"), id="unquoted"),
+    pytest.param(_EDIT.replace("\nEOF\n", "\n"), id="unterminated"),
+    pytest.param(_EDIT + _EDIT.replace("edit.py", "second.py").replace("python3", "bash"),
+                 id="second-shell"),
+    pytest.param("python3 x.** $V", id="double-star"),
+]
+
+
+@pytest.mark.parametrize("command", _EDIT_BLOCKED)
+def test_edit_blocked(command):
     assert refusal(command) is not None
 
 

@@ -195,6 +195,39 @@ read entries under any `## [` heading.
 - crew 1.3.278: re-bump only - number on the CLDDEV-218/223/221 branch (PR #878, commit cd2a6aef1, pushed, never on main) whose review found the ratio-only R13 self-check let the quadratic mutant pass under bursty load; the fix moved it to crew 1.3.279
 - crew 1.3.286: re-bump only - number on the CLDDEV-204/243 branch (PR #886, commit be9fc068e, pushed, never on main) before merging main (crew 1.3.285, PR #883) changed plugin/crew; the change is recorded under crew 1.3.287
 
+### Changed — crew 1.3.296: the refusal for a script trust verb run by a relative path names the actual cause (CLDDEV-186)
+
+- **Summary.** `crew` 1.3.296 makes the scope guard's refusal for a script that is handed a verify-gate trust verb by a relative path say so, and tell the user to name the script by its absolute path, instead of blaming stdin, a copy or a wildcard.
+- `plugin/crew/hooks/scripts/scope_guard.py`, `plugin/crew/tests/sabotage_trust.py`, `plugin/crew/tests/test_scope_guard_trust.py`, `plugin/crew/tests/test_scope_guard_trust_shapes.py`, `plugin/crew/tests/data/optin_inventory.json` and `plugin/crew/README.md`. Reason text only; no allow or refuse verdict changes (20,676 commands compared on main and on the branch: none newly allowed). Harness PR; it lands alone. The README line records the new wording. Follow-up nits are filed as a separate ticket.
+
+### Changed — crew 1.3.295: narrowed opt-in for a script file written by one literal-destination `cat >` and run only by `python <name>` (CLDDEV-202)
+
+- **Summary.** `crew` 1.3.295 narrows the scope guard's wildcard-script rule so a quoted `.py` here-document body is no longer read as shell words: a file written by one `cat > <literal>.py` here-document and run only by `python <name>` is allowed, and everything else the guard refused before it still refuses. The troubleshooting guide text is updated.
+- `plugin/crew/hooks/scripts/scope_guard.py`, `plugin/crew/tests/sabotage_trust.py`, `plugin/crew/tests/test_scope_guard_trust_text.py`, `plugin/crew/tests/data/optin_inventory.json`, `plugin/crew/README.md`, `docs/guides/crew/src/troubleshooting.md` and the rebuilt guide HTML, DOCX and PDF. Harness PR; it lands alone. Not covered, follow-up CLDDEV-215: a `cat >>` append and a `from os import system` or ctypes call, which match main's behaviour.
+
+### Fixed — crew 1.3.294: the real-gate agreement test runs in the serial wallclock step (CLDDEV-255)
+
+- **Summary.** `crew` 1.3.294 changes one test marker so the first real-gate agreement case no longer fails under CI's parallel load; no shipped behaviour changes.
+- `plugin/crew/tests/test_promote_gate_literal_match.py`: the `map0` agreement case gets the `wallclock` marker, so it runs in the serial wallclock step instead of under `-n 16`, where PowerShell start-up spent the `.ps1` gate's 16 s deadline and reported BLOCKED where the `.sh` gate chose. Cause inferred from the failure shape, not yet confirmed by a green main run. `Docs: none - test marker only`. Version 1.3.292 is skipped: open PR #888 declares it.
+
+### Added — crew 1.3.293: the local gate runs the sabotage anchor check when an anchored file or a mutation module changes (CLDDEV-239)
+
+- **Summary.** `crew` 1.3.293 adds a local gate rule, `sabotage-anchors`, that runs the read-only sabotage anchor test whenever a sabotage target or a mutation module changes, so a broken anchor is caught before CI instead of after it.
+- `.crew/verify.json`: one new rule, `sabotage-anchors` (reach `local`). Its `paths` are every `sabotage.MUTATIONS` target, `plugin/crew/tests/sabotage*.py`, `test_sabotage_harness.py`, and the five mutation modules whose anchors feed `sabotage.MUTATIONS` (`ghdeploy_mutations.py`, `humanonly_mutations.py`, `promote_tree_mutations.py`, `promote_gate_mutations.py`, `promote_false_block_mutations.py`). It runs only `test_every_shipped_anchor_is_present_in_its_target_exactly_once` and applies no mutations. No other rule changed.
+- `test_sabotage_harness.py`: new drift test `test_sabotage_anchors_rule_covers_every_mutation_target` requires exactly one `sabotage-anchors` rule whose `paths` cover every mutation target (matched the way `verify-gate.sh` matches) and whose `run` names the anchor test; it also fails when a `*_mutations.py` module that `sabotage.py` imports is not covered. `docs/crew/verify-rationale.md`: new `## sabotage-anchors` section. Version 1.3.292 is skipped: open PR #888 declares it.
+
+### Fixed — crew 1.3.291: a literal `sys.argv[N]` in a quoted Python program is not read as a wildcard script path (CLDDEV-242)
+
+- **Summary.** `crew` 1.3.291 stops the scope guard refusing a read-only `python -I -c "...sys.argv[2]...'main.py'..." $D/live.zip` with "a wildcard script path is given a variable". The `[` of `sys.argv[2]` and the `.p` of `'main.py'` sat in one shell word before a `$` word; as a glob, a literal `sys.argv[N]` can only name a file spelled `sys.argvN`.
+- `scope_guard.py`: `_wildcard_script_refusal` reads each `sys.argv[<digits>]` (not preceded by a name character or `.`) as `sys.argv` before its glob test. Every other `[`, `*` and `?` still counts: a slice (`sys.argv[1:]`), a name index (`sys.argv[i]`), another name's `argv`, and a glob character in the same word stay refused. The property-word refusal is unchanged (out of scope, CLDDEV-245).
+- Tests: new `test_scope_guard_trust_argv.py` (must-allow: the reporter's command and its neighbours; must-refuse: the wildcard trust-script shapes, the kept limits, and the out-of-scope property-word shapes); four new sabotage mutations in `sabotage_trust.py`. Docs: none - the README and troubleshooting guide describe the rule as "a wildcard path", and a literal `sys.argv` index never was one.
+
+### Fixed — crew 1.3.289: the scope guard reads trust-store mentions in messages, test names and unrun probe bodies as data (CLDDEV-228)
+
+- **Summary.** `crew` 1.3.289 stops the scope guard refusing commands that only mention the trust store or its verbs as data: a literal commit, tag or `gh` message, a pytest test-module name, and a quoted here-document body that `cat` writes to an ordinary `.py` probe the same command does not run. Anything the command runs, imports, sources or pipes is still judged.
+- `scope_guard.py`: a trust name inside a `test_*.py` basename in a pytest run segment skips only the run-time assembly check; a quoted here-document body written to a plain `.py` probe is data unless the same command runs, imports, sources or pipes it (startup files, conftest files, `.pth`, and paths under `.git` or `hooks` stay judged, and so does a body pairing the trust module import with a granting verb); single-quoted, or double-quoted with no `$`, backtick or backslash, values of `git commit -m`/`--message`, `git tag -m` and `gh pr|issue create|edit|comment` title and body options are blanked before the trust reading, only beside plain listed commands; a message on a `git push` with options, and a here-document probe followed by a redirect or pipe, stay judged. PowerShell is unchanged.
+- Tests: new `test_scope_guard_trust_mentions.py`, sixteen new sabotage mutations in `sabotage_trust.py`, five literal `git commit -m` cases moved from blocked to must-allow; docs in the crew README and the troubleshooting guide.
+
 ### Fixed — crew 1.3.288: the two child-kill probe tests no longer run on Windows through a stray /proc folder (CLDDEV-244)
 
 - **Summary.** `crew` 1.3.288 changes tests only: two Linux-only probe tests now skip on Windows instead of running and failing there.

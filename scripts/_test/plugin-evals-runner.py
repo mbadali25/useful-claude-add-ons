@@ -19,6 +19,7 @@ exits 2 (could-not-tell), never
 "no eval cases". Root can list any folder, so as root that case runs the
 runner as `nobody` through setpriv; with neither, it says NOT RUN.
 
+The .sh runs only where a non-WSL bash resolves and reports NOT RUN otherwise.
 The .ps1 runs only where pwsh resolves; when it does not, the suite says so
 rather than counting it as passed.
 
@@ -34,11 +35,14 @@ import stat
 import subprocess
 import sys
 import tempfile
+from pathlib import Path, PureWindowsPath
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS = os.path.dirname(HERE)
 SH = os.path.join(SCRIPTS, "run-plugin-evals.sh")
 PS1 = os.path.join(SCRIPTS, "run-plugin-evals.ps1")
+WINDOWS_BASH_FALLBACKS = (r"C:\Program Files\Git\bin\bash.exe",
+                          r"C:\Program Files\Git\usr\bin\bash.exe")
 
 SCORED = {"cases": [{"name": "x", "aggregates": {"score": 1.0, "delta": 0.5},
                      "arms": {"with": [{"costUsd": 0.01}], "without": []}}]}
@@ -82,6 +86,29 @@ sys.exit(int(os.environ.get("STUB_EXIT", "0")))
 '''
 
 
+def bash_path(candidates=None) -> str | None:
+    if candidates is None:
+        candidates = [shutil.which("bash")]
+        if os.name == "nt":
+            candidates.extend(WINDOWS_BASH_FALLBACKS)
+    for candidate in candidates:
+        if not candidate or not os.path.isfile(candidate):
+            continue
+        path = Path(candidate).absolute()
+        if any(p.match("System32/bash.exe")
+               or any(part.casefold() == "windowsapps" for part in p.parts)
+               for p in (PureWindowsPath(path), PureWindowsPath(path.resolve()))):
+            continue
+        return str(path)
+    return None
+
+
+def git_bash_wrapper(script: str) -> str:
+    python = PureWindowsPath(sys.executable).as_posix()
+    stub = PureWindowsPath(script).as_posix()
+    return f'#!/bin/sh\nexec "{python}" "{stub}" "$@"\n'
+
+
 def pwsh_path() -> str | None:
     for candidate in (shutil.which("pwsh"), "/snap/bin/pwsh", "/usr/bin/pwsh",
                       "/opt/microsoft/powershell/7/pwsh",
@@ -107,14 +134,18 @@ def run(runner: str, tmp: str, plugin: str, prefix: tuple[str, ...] = (),
     bindir = os.path.join(tmp, "bin")
     os.makedirs(bindir, exist_ok=True)
     if os.name == "nt":
-        # Windows runs no shebang: a `claude.cmd` beside the script is what
-        # both pwsh's Get-Command and `& claude` resolve to there.
+        # pwsh uses claude.cmd. Git Bash needs an extensionless wrapper
+        # because it does not resolve a bare claude to a .cmd file.
         script = os.path.join(bindir, "claude_stub.py")
         with open(script, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(STUB)
         with open(os.path.join(bindir, "claude.cmd"), "w", encoding="utf-8",
                   newline="\r\n") as fh:
             fh.write(f'@"{sys.executable}" "{script}" %*\n')
+        if runner == "sh":
+            wrapper = Path(bindir, "claude")
+            wrapper.write_bytes(git_bash_wrapper(script).encode("utf-8"))
+            wrapper.chmod(0o755)
     else:
         claude = os.path.join(bindir, "claude")
         with open(claude, "w", encoding="utf-8", newline="\n") as fh:
@@ -126,7 +157,7 @@ def run(runner: str, tmp: str, plugin: str, prefix: tuple[str, ...] = (),
                HOME=os.path.join(tmp, "home"), USERPROFILE=os.path.join(tmp, "home"),
                STUB_LOG=log, STUB_RESULT=json.dumps(SCORED),
                **{k: str(v) for k, v in stub.items()})
-    argv = [*prefix] + (["bash", SH] if runner == "sh"
+    argv = [*prefix] + ([bash_path(), Path(SH).as_posix()] if runner == "sh"
                         else [pwsh_path(), "-NoProfile", "-NonInteractive", "-File", PS1])
     os.makedirs(os.path.join(tmp, "home"), exist_ok=True)
     done = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
@@ -251,7 +282,40 @@ def case_unreadable_case_dir(runner, tmp):
             and not calls), (code, out[-300:], calls)
 
 
-CASES = (
+def case_git_bash_order(_runner, _tmp):
+    expected = (r"C:\Program Files\Git\bin\bash.exe",
+                r"C:\Program Files\Git\usr\bin\bash.exe")
+    return WINDOWS_BASH_FALLBACKS == expected, WINDOWS_BASH_FALLBACKS
+
+
+def case_skip_wsl(_runner, tmp):
+    launcher = os.path.join(tmp, "Windows", "sYsTeM32", "BASH.exe")
+    alias = os.path.join(tmp, "Microsoft", "wInDoWsApPs", "bash.exe")
+    git_bash = os.path.join(tmp, "Program Files", "Git", "bin", "bash.exe")
+    for path in (launcher, alias, git_bash):
+        os.makedirs(os.path.dirname(path))
+        with open(path, "xb"):
+            pass
+    resolved = (bash_path([launcher, git_bash]), bash_path([launcher]),
+                bash_path([alias, git_bash]), bash_path([alias]))
+    return resolved == (git_bash, None, git_bash, None), resolved
+
+
+def case_git_bash_wrapper(_runner, _tmp):
+    wrapper = git_bash_wrapper(r"G:\test dir\claude_stub.py")
+    expected = (f'#!/bin/sh\nexec "{Path(sys.executable).as_posix()}" '
+                '"G:/test dir/claude_stub.py" "$@"\n')
+    return wrapper == expected, repr(wrapper)
+
+
+HELPER_CASES = (
+    ("must-block: skip System32 and WindowsApps WSL launchers", case_skip_wsl),
+    ("must-allow: prefer Git's Bash launcher so coreutils are on PATH", case_git_bash_order),
+    ("must-allow: Git Bash wrapper quotes paths and uses LF", case_git_bash_wrapper),
+)
+
+
+RUNNER_CASES = (
     ("must-allow: empty evals/ says no eval cases, exit 0, claude never called", case_empty),
     ("must-allow: a plugin with no evals/ folder says no eval cases", case_no_evals_folder),
     ("must-allow: each discovered case runs once, scaffold only where named", case_scored_scaffold),
@@ -271,15 +335,23 @@ CASES = (
 )
 
 
+CASES = {"helpers": HELPER_CASES, "sh": RUNNER_CASES, "ps1": RUNNER_CASES}
+
+
 def main() -> int:
     passed = failed = not_run = 0
-    runners = ["sh"]
+    runners = ["helpers"]
+    if bash_path():
+        runners.append("sh")
+    else:
+        print("  NOT RUN  run-plugin-evals.sh - no Git Bash resolves here; not a pass")
+        not_run += 1
     if pwsh_path():
         runners.append("ps1")
     else:
         print("  NOT RUN  run-plugin-evals.ps1 - pwsh does not resolve here; not a pass")
     for runner in runners:
-        for name, case in CASES:
+        for name, case in CASES[runner]:
             with tempfile.TemporaryDirectory() as tmp:
                 ok, detail = case(runner, tmp)
             if ok is None:

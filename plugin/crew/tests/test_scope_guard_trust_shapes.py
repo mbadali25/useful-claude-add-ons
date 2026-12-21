@@ -50,6 +50,69 @@ def refusal(tool, command):
     return scope_guard.trust_refusal({"tool_name": tool, "tool_input": {"command": command}})
 
 
+# CLDDEV-186: exercise both the interpreter and the adjacent-token fallback.
+@pytest.mark.parametrize("command", [
+    pytest.param("python3 scripts/bb.py approve 65", id="interpreter"),
+    pytest.param("launcher ./bb.py approve 65", id="adjacent"),
+    pytest.param("python scripts/bb.py approve 65", id="python"),
+])
+def test_relative_helper_reason(command):
+    assert refusal("Bash", command) == (
+        "it hands a verify trust verb to a script named by a relative path; name it by its "
+        "absolute path so the guard can read it, or run it from a terminal")
+
+
+# CLDDEV-186: naming the trust script takes precedence over path advice.
+def test_relative_trust_script_reason():
+    name = "verify" + "_trust.py"
+    assert refusal("Bash", f"python3 scripts/{name} approve") == (
+        f"it changes the verify trust store (`{name} approve`, `allow-owner`, "
+        "`disallow-owner` or `revoke`); only a person at a terminal trusts a repo")
+
+
+# CLDDEV-186: unsafe tokens and other trust references keep the generic reason.
+@pytest.mark.parametrize("token", [
+    "b*.py", "$NAME", "~/bb.py", "../bb.py", "/dev/stdin", "dev/fd/x.py",
+    "`bb.py`", "{bb.py}", "//server/share/bb.py",
+])
+def test_other_script_reason(token):
+    expected = ("it hands a verify trust verb to a script read from stdin, a copy or a wildcard "
+                "path; only a person at a terminal trusts a repo")
+    assert refusal("Bash", f"python3 {token} approve") == expected
+
+
+# CLDDEV-186: the whole command must be free of trust script references.
+def test_relative_helper_beside_trust_script():
+    command = "python3 bb.py approve 65; echo verify" + "_trust.py"
+    assert refusal("Bash", command) == (
+        "it hands a verify trust verb to a script read from stdin, a copy or a wildcard "
+        "path; only a person at a terminal trusts a repo")
+
+
+# CLDDEV-186: FP1, FP4 and FP5 stay allowed.
+@pytest.mark.parametrize("command", [
+    "grep -n trust docs/crew/verify-rationale.md docs/crew/verify-guide.md",
+    "git merge topic && git status -- docs/crew/verify-rationale.md && git diff .crew/verify.json",
+    """pwsh -Command '[System.IO.Path]::GetFileName("bb.py")'""",
+    "grep -n 'verify" + r"_trust\|approve' helper.py",
+])
+def test_unrelated_commands_stay_allowed(command):
+    assert refusal("Bash", command) is None
+
+
+# CLDDEV-186: FP2 depends on the loader and the literal directory.
+def test_guard_loader_and_workarounds():
+    loader = ('python3 -c "import importlib.util as u; '
+              "s = u.spec_from_file_location('sg', '{directory}/scope_guard.py'); "
+              'm = u.module_from_spec(s); s.loader.exec_module(m)"')
+    reason = refusal("Bash", loader.format(directory="/tmp/hooks/scripts"))
+    assert "imports from the plugin scripts directory at run time" in reason
+    assert refusal("Bash", loader.format(directory="/tmp")) is None
+    plain = ('python3 -c "import sys; sys.path.insert(0, \'/tmp/hooks/scripts\'); '
+             'import scope_guard"')
+    assert refusal("Bash", plain) is None
+
+
 # --- the narrow rule: one literal read or copy command ------------------------
 
 NAME_ROUTES = [
