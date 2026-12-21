@@ -338,10 +338,11 @@ _CAP = 6  # seconds for the trust rule and the shell rule together; the hook has
 
 
 def decided(command, tool):
-    """The refusal of the trust rule, or else the shell rule, and the seconds both took."""
-    started = time.monotonic()
+    """The refusal of the trust rule, or else the shell rule, and the CPU seconds both took.
+    CPU time, not wall time: parallel test workers share the machine, the hook does not."""
+    started = time.process_time()
     reason = refusal(command, tool) or scope_guard.shell_refusal(command, None, None, None, tool)
-    return reason, time.monotonic() - started
+    return reason, time.process_time() - started
 
 
 def _padding(word_tail):
