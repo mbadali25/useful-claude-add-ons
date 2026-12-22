@@ -37,6 +37,10 @@ Rules this file holds (each is a test):
   * A widening of any other leaf is confirmed only by a one-way
     `widen-policy` receipt binding both digests, and no such receipt exists
     until R-23 (`_policy_receipt`), so today it is always unconfirmed.
+  * Unrowed protected values are stored and compared as per-path sha256 digests
+    (`unrowedForm` `sha256-v1`); a baseline written before that is read by
+    digesting its plaintext in memory, and rewritten in digest form at its
+    next advance.
   * The baseline advances only when every change is a provable narrowing or
     a confirmed widening; `baseline --init` will not absorb a widening.
 
@@ -62,6 +66,7 @@ import crew_config
 import crew_gitallow
 import crew_guards
 import crew_humanonly
+import crew_mode
 import crew_state
 
 REPORT_ONLY = True
@@ -91,11 +96,12 @@ UNATTENDED_LEAVES = ("unattendedCloud.aws.nonProd", "unattendedCloud.aws.readOnl
 LEAVES = GUARD_LEAVES + (
     "guards.profile", "guards.overrides", "guards.git.allow",
     "environments.prodUnattended", "environments.nonProd", "environments.workflows",
+    "production.hours", "production.windows",
     "environments.preProduction", "production.hosts", "production.databases",
     "cloud.awsProfiles", "cloud.awsRegions", "cloud.azureSubscriptions",
     "humanOnly.approve", "humanOnly.promoteMarker", "scope.mode", "scope.allowCliApproval",
     "autopilot.sleep.schedule", "autopilot.sleep.approval", "autopilot.sleep.questions",
-    "autopilot.sleep.deploy") + UNATTENDED_LEAVES + ("worktrees.root", "tiers")
+    "autopilot.sleep.deploy") + UNATTENDED_LEAVES + ("worktrees.root", "tiers", "mode")
 
 # leaf (or `guards.<name>` for the twelve guards) -> (enforcing reader, where, layers)
 READERS = {
@@ -109,6 +115,8 @@ READERS = {
     "environments.workflows": ("cloud_guard.environments_config", "cloud_guard.py:2608", "repo"),
     "environments.preProduction": ("cloud_guard.environments_config", "cloud_guard.py:2608",
                                    "repo"),
+    "production.hours": ("crew_prodwindow.read_policy", "crew_prodwindow.py:62", "machine"),
+    "production.windows": ("crew_prodwindow.read_policy", "crew_prodwindow.py:62", "machine"),
     "production.hosts": ("crew_config.production_declaration", "crew_config.py:1547", "repo"),
     "production.databases": ("crew_config.production_declaration", "crew_config.py:1547",
                              "repo"),
@@ -128,6 +136,7 @@ READERS = {
                            "machine"),
     "worktrees.root": ("crew_worktrees.resolve", "crew_worktrees.py:130", "both"),
     "tiers": ("crew_tiers.read_layers", "crew_tiers.py:269", "both"),
+    "mode": ("crew_mode.resolve", "crew_mode.py:36", "both"),
 }
 
 _SLEEP_TIERS = {key: crew_guards.PERSONAL_KEYS[f"autopilot.{key}"][1] for key in SLEEP_KEYS}
@@ -141,6 +150,9 @@ DIRECTIONS = {
     "cloud.awsProfiles": ("allow-set", None),
     "cloud.awsRegions": ("allow-set", None),
     "cloud.azureSubscriptions": ("allow-set", None),
+    # Moving hours can open time as well as close it. Windows have no safe ordering.
+    "production.hours": ("pinned", None),
+    "production.windows": ("pinned", None),
     "production.hosts": ("restrict-set", None),
     "production.databases": ("restrict-set", None),
     "humanOnly.approve": ("strict-bool", True),
@@ -157,6 +169,7 @@ DIRECTIONS = {
     "environments.preProduction": ("pinned", None),
     "unattendedCloud.**": ("pinned", None),
     "tiers": ("pinned", None),
+    "mode": ("enum-order", crew_mode.MODES),
 }
 
 
@@ -389,6 +402,7 @@ def _compute(ctx):
     root, machine, store = ctx["root"], ctx["machine"], ctx["store"]
     layers = ctx["layers"]
     policy, raw, honour = {}, {}, {}
+    policy["mode"] = crew_mode.resolve(root, global_path=machine)["mode"]
     for name in crew_guards.ALL_GUARD_NAMES:
         policy[f"guards.{name}"] = _guard_leaf(ctx, name)
     derived = _guards_derived(ctx)
@@ -454,6 +468,11 @@ def _compute(ctx):
     where = crew_worktrees.resolve(root)
     policy["worktrees.root"] = {"base": where["base"], "problem": bool(where["problem"])}
     policy.update(_tier_map_policy(layers))
+    timing = layers["machine"]["cfg"].get("production", {})
+    for key, default in crew_state.PRODUCTION_MACHINE_DEFAULTS.items():
+        policy[f"production.{key}"] = (_canon(timing.get(key, default))
+                                      if isinstance(timing, dict)
+                                      else Unknown("production must be an object"))
 
     envs = cloud_guard.environments_config(root)
     for key in ("nonProd", "workflows", "preProduction"):
@@ -477,14 +496,27 @@ def _compute(ctx):
     return policy, raw, honour
 
 
+UNROWED_FORM = "sha256-v1"
+
+
+def _unrowed_digest(path, layer, canon):
+    """Hex sha256 of one unrowed value, bound to its path and layer, so the
+    baseline never holds the value itself and equal values under two keys
+    differ."""
+    text = json.dumps(canon, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    data = b"crew-protected-unrowed-v1\0" + "\0".join((path, layer, text)).encode("utf-8")
+    return hashlib.sha256(data).hexdigest()
+
+
 def _unrowed(layers):
-    """Raw values of protected paths no row reads, per layer: any change to
-    one is unknown (decision 5: no row, no direction)."""
+    """Digests of the values of protected paths no row reads, per layer: any
+    change to one is unknown (decision 5: no row, no direction). Hashed here,
+    so no snapshot holds a plaintext value."""
     out = {}
     for layer in ("machine", "repo"):
         for path, value in _protected_leaves(layers[layer]["cfg"]).items():
             if not _covered(path):
-                out.setdefault(path, {})[layer] = _canon(value)
+                out.setdefault(path, {})[layer] = _unrowed_digest(path, layer, _canon(value))
     return out
 
 
@@ -606,10 +638,15 @@ def _judge(before, after, route):
     receipt, receipt_why = _policy_receipt(_digest(before), _digest(after))
     for leaf in LEAVES:
         old, new = before["policy"].get(leaf), after["policy"].get(leaf)
+        if real and leaf == "mode" and leaf not in before["policy"]:
+            old = "guided"  # pre-R-M1 the effective mode was always guided
         change = compare(leaf, old, new)
         row = {"leaf": leaf, "before": _jsonable(old), "after": _jsonable(new),
                "change": change, "outcome": change, "reason": ""}
-        if change == WIDENING:
+        if real and leaf == "mode" and leaf not in before["policy"] and change == UNCHANGED:
+            # Pre-R-M1 baselines have no operating mode to compare against.
+            row.update(change=UNCHANGED, outcome=UNCHANGED, reason="no baseline for this leaf")
+        elif change == WIDENING:
             if leaf in RECEIPT_BOUND and real:
                 row["outcome"], row["reason"] = "confirmed", "the enforcing reader honoured it"
             elif leaf == "scope.allowCliApproval" and real and _follows_opt_out(after):
@@ -749,16 +786,47 @@ def read_baseline(path):
     for key, entry in data["repos"].items():
         if not isinstance(entry, dict) or entry.get("sha256") != _digest_entry(entry):
             return None, f"{path}: the entry for {key} does not match its digest"
+        bad = _unrowed_problem(entry)
+        if bad:
+            return None, f"{path}: the entry for {key} has {bad}"
     return data, ""
+
+
+def _is_hex64(value):
+    return isinstance(value, str) and len(value) == 64 and all(c in "0123456789abcdef"
+                                                                for c in value)
+
+
+def _unrowed_problem(entry):
+    """Why the entry's unrowed table cannot be trusted, or "". No form key is
+    the old plaintext form, which `_snapshot_of` digests in memory."""
+    table = entry.get("unrowed")
+    if not isinstance(table, dict) or not all(isinstance(v, dict) for v in table.values()):
+        return "a malformed unrowed table"
+    if "unrowedForm" not in entry:
+        return ""
+    form = entry["unrowedForm"]
+    if form != UNROWED_FORM:
+        return f"unknown unrowed form {form!r}"
+    if not all(_is_hex64(d) for layers in table.values() for d in layers.values()):
+        return "a malformed unrowed digest"
+    return ""
 
 
 def _digest_entry(entry):
     body = {k: entry.get(k) for k in ("policy", "raw", "unrowed", "targets")}
+    if "unrowedForm" in entry:
+        body["unrowedForm"] = entry["unrowedForm"]
     return hashlib.sha256(json.dumps(body, sort_keys=True).encode("utf-8")).hexdigest()
 
 
 def _snapshot_of(entry):
-    return {k: copy.deepcopy(entry[k]) for k in ("policy", "raw", "unrowed", "targets")}
+    snap = {k: copy.deepcopy(entry[k]) for k in ("policy", "raw", "unrowed", "targets")}
+    if "unrowedForm" not in entry:  # old plaintext form: compare digest to digest
+        snap["unrowed"] = {path: {layer: _unrowed_digest(path, layer, value)
+                                  for layer, value in layers.items()}
+                           for path, layers in snap["unrowed"].items()}
+    return snap
 
 
 def _write_baseline(path, store):
@@ -779,7 +847,7 @@ def _write_baseline(path, store):
 def _entry(snapshot, now=None):
     entry = {"policy": _jsonable(snapshot["policy"]), "raw": _jsonable(snapshot["raw"]),
              "unrowed": _jsonable(snapshot["unrowed"]), "targets": dict(snapshot["targets"]),
-             "time": time.time() if now is None else now}
+             "unrowedForm": UNROWED_FORM, "time": time.time() if now is None else now}
     entry["sha256"] = _digest_entry(entry)
     return entry
 

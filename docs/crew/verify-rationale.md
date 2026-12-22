@@ -136,7 +136,7 @@ L-0904 (2026-10-24): priced 83s from 'seconds' 15. win-repo-2 measured 83s on Wi
 
 ## changelog-per-version
 
-Owner request 2026-11-09: no version may be silently absent from CHANGELOG.md. The rule runs the checker's suite only (must-pass and must-fail cases in throwaway git repos, plus two mutation runs, an accept-everything checker and one that ignores intermediate versions, that must each turn at least one case red); it never runs check-changelog.py on this checkout, which needs origin/main and belongs to CI and gate-runner. Timed 2026-11-09 on Windows (one run, branch docs/changelog-per-version): 74s, rounded to 80, so a cold Windows checkout defers it to CI. reach: local - every case is a throwaway git repo under a temp directory; no network.
+Owner request 2026-11-09: no version may be silently absent from CHANGELOG.md. The rule runs the checker's suite only (must-pass and must-fail cases in throwaway git repos, plus two mutation runs, an accept-everything checker and one that ignores intermediate versions, that must each turn at least one case red); it never runs check-changelog.py on this checkout, which needs origin/main and belongs to CI and gate-runner. The checker also rejects the branch's own entry below an older entry for the same plugin because the README's "What's new" reads the changelog in file order, as the squash of PR #860 showed. Timed 2026-11-09 on Windows (one run, branch docs/changelog-per-version): 74s, rounded to 80, so a cold Windows checkout defers it to CI. reach: local - every case is a throwaway git repo under a temp directory; no network.
 
 ## powershell-lint
 
@@ -301,6 +301,12 @@ L-0727 (crew-hook-dispatcher). hooks.json registers one launcher per event per s
 L-0708 (2026-10-07): _inside_a_repository asks git rev-parse --git-dir (GIT_* removed, LC_ALL=C, 10s bound, stdin closed); only exit 128 with not a git repository allows, git missing, a timeout, dubious ownership and any other exit refuse, and an empty or read-only .git git rejects allows unless Kimi Code 2.1.1 (which takes any .git as its project root) would read AGENTS.md, agents.md, .kimi-code, .agents or .mcp.json there; test_kimi_probe.py carries must-block (a real repository with and without a commit, a linked worktree, each could-not-tell answer, each Kimi project file) and must-allow (empty .git, 0555 .git, GIT_DIR in the env, the exact not-a-repository answer) cases, 86 passed in 7.1s; the three files passed (131) with TMPDIR under a 0555 empty .git, same 4-CPU container. Six mutations run by hand, each red: any .git refuses, the refusal line deleted, another git exit allowed, Kimi project files ignored, git missing allowed, the env not scrubbed; registering them in sabotage_kimi.py is a harness follow-up. Before it, T-0028 (feature half): the Kimi Code probe's five states, only ok launchable, could-not-tell never ok (an unreadable credentials folder or config.toml, a config.toml that is not a regular file, a scratch directory that cannot be made, an answer other than exactly PROBE_OK are unknown), the read-only agent file and throwaway directory, the scrubbed env and redaction; the stream-json parser (kimi_probe.final_message), checked against fixtures/kimi-stream-2.1.1/ok.jsonl, the owner's one captured run (2026-09-25, session id redacted); and the provider docs. Timed 2026-09-30 on the Linux host under heavy-run: 5.8s wall (97 passed) at e8f41b09, 5.5s pytest; 9 allows for load. L-0527 (tooling only) widened it to the review launch: review_run.py's kimi path, review.md's Kimi rows, test_review_run_kimi.py and sabotage_kimi.py; seconds re-measured then. reach: local - a fake `kimi` on PATH and a fixture KIMI_CODE_HOME under tmp_path, no network and no real Kimi call.
 
 L-0904 (2026-10-24): priced 283s from 'seconds' 9. win-repo-2 measured 283s on Windows (origin/win-reprice-patch d9f7f02a4bb5, one run on a machine under sabotage load), over the 60s Stop budget, so a cold Windows checkout defers this rule to CI until `/crew:verify --all` times it on that host; L-0905's per-machine cache then prices it from that host's own clean run. The `why` before this change, in full: L-0708 (2026-10-07): _inside_a_repository asks git rev-parse --git-dir (GIT_* removed, LC_ALL=C, 10s bound, stdin closed); only exit 128 with not a git repository allows, git missing, a timeout, dubious ownership and any other exit... Full rationale: docs/crew/verify-rationale.md#kimi-provider
+
+## gate-venv
+
+CLDDEV-235. The harness audits logged local lint versions that differ from CI's (ruff 0.17.6 against `~=0.16.0`). `scripts/gate-venv.py build` makes a venv from its `SETS` table (python 3.12), outside every git worktree: `%LOCALAPPDATA%\useful-claude-add-ons\gate-venvs\gate-py3.12` on Windows, `${XDG_CACHE_HOME:-~/.cache}/useful-claude-add-ons/gate-venvs/gate-py3.12` elsewhere, or under `CREW_GATE_VENV_ROOT`. It needs a python 3.12 already installed and downloads none. `check` compares the table to every `pip install` line in `.github/workflows/` and the venv's installed versions to the table; `check --spec-only` needs no venv and is what this rule runs. A version change is a workflow edit plus the table row.
+
+`python-lint` calls `gate-venv.py run --fallback`: with no venv it runs this python3's ruff and pylint as before (exit 77 when missing) and prints `NOT PINNED` on stderr. A venv that exists but has drifted fails with the reason; run `build` again. `scripts/gate-runner.py` takes ruff, pylint and the markdown step from the same venv (`--gate-venv`, `CREW_GATE_VENV`, `none` for PATH), labels each run with the venv or `NOT PINNED`, and marks those steps COULD-NOT-TELL when the venv is unusable. Pytest steps still use the runner's own interpreter.
 
 ## gate-runner
 
@@ -479,6 +485,24 @@ Ported to release/1.2.0 (rush g0): 289 cases, 48.3s with -n 2 on a shared 4-core
 ## crew-wave
 
 T-0029, /crew:autopilot wave (feature half, ported to release/1.2.0 in rush g0). test_crew_wave.py holds crew_wave.py's read-only plan (one test per refusal reason, and a snapshot proving it writes nothing), start and lane-init (a lane runs only in an isolated worktree under <main>/.claude/worktrees/, with the ticket folder and .crew/config.json copied byte-identical, accepted() approved and the scope guard at block there), relaunch without a second review reservation, the lane prompt (no accept, reject, approve or merge command), collect (a missing or unreadable lane reads unknown, never clean), cleanup (never --force, never branch -D) and the router's wave arguments. The scope guard's subagent never-list, test_scope_guard_wave.py and sabotage_wave.py are review harness (T-0087) and came back through the harness lane (H2a); review_ledger.py's allow_abbrev=False was already on main. L-0633 adds test_crew_wave_coord_deps.py: <channel>:<id> and <channel>:<repo>:<id> dependencies in the set file, --deps and the INDEX row (one grammar row per form), closed only by exactly one done claim on the fetched crew-coord/<channel>; working (stale or not), released, no claim, an ambiguous short form, a corrupt claim, an absent channel, a failed fetch and an unconfigured coord.remote each refuse the ticket and start launches no lane; local dependencies are judged first and a ticket with none cross fetches nothing; plan writes nothing (tree, .work/, <git-common-dir>/crew/, HEAD, refs, FETCH_HEAD) and pushes nothing; peer fields pass crew_coord.safe and end [peer-written]. Its sabotage is L-0635 (harness). L-0634 adds test_crew_contract_verify.py here too: plan and start refuse a ticket whose contract binding changed or cannot be told (crew_contract.check_bindings, after the dependencies). Timing: 218 passed in 19.9s through pytest_rule.py (xdist) on a shared 4-core container, 2026-10-05; the 17s on the owner's 20-CPU host (2026-09-26) covered test_crew_wave.py and test_scope_guard_wave.py. reach: local - every case builds throwaway git repositories and worktrees under pytest's tmp_path; no agent is launched and nothing reaches a network. H2a: test_scope_guard_wave.py ran 38 passed (14 slow deselected) in 9.75s on the shared 4-core container, 2026-10-07; scope_guard.py is mapped here as well, so an edit to the never-list runs its suite.
+
+## sabotage-anchors
+
+CLDDEV-239. An edit can remove a mutation's anchor or leave two copies of it.
+Either way the harness can no longer apply that mutation. CI caught this on
+three heads of #879 and one of #880. At `c07bfea29`, only 4 of 143 distinct
+targets selected a local rule that checked the anchors.
+
+Edits to any target, the sabotage modules, the mutation modules that feed the
+table (`ghdeploy_mutations.py`, `humanonly_mutations.py` and
+`promote_tree_mutations.py`, imported by `sabotage.py`, and
+`promote_gate_mutations.py` and `promote_false_block_mutations.py`, imported by
+`promote_tree_mutations.py`) or the harness test now select the read-only check
+that counts each anchor in its target. It runs no mutations. The drift test
+checks the rule against `sabotage.MUTATIONS` as the table grows, and against
+every `*_mutations.py` module that `sabotage.py` reaches through its imports.
+One Windows run on 2026-12-20 took 1.65 seconds wall time including pytest
+startup, rounded up to 2 seconds for the gate.
 
 ## crew-bridge
 

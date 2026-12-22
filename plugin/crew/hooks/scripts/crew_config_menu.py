@@ -124,7 +124,7 @@ RECOMMENDATIONS = {
                         "global-config.md role-pin table"),
     "qa.roles.smoke": ({"provider": "codex", "model": "gpt-5.6-sol"},
                        "global-config.md role-pin table"),
-    "qa.roles.review": ({"provider": "codex", "model": "gpt-5.6-luna"},
+    "qa.roles.review": ({"provider": "codex", "model": "gpt-6.2-sol"},
                         "global-config.md role-pin table"),
     "qa.roles.gate": ({"provider": "codex", "model": "gpt-5.6-luna"},
                       "global-config.md role-pin table"),
@@ -381,7 +381,8 @@ def menu_spec(root, layer, global_path=None, pending=None):
         else:
             reason = crew_config._repo_refusal(dotted)  # pylint: disable=protected-access
         reason = reason or unwritable
-        default = _unmissing(_dig(defaults, dotted))
+        # Mode inherits on the repo layer and defaults to guided on the machine.
+        default = _unmissing(_dig(template if dotted == "mode" else defaults, dotted))
         if table:
             default = NO_PIN
         if dotted.startswith("guards.overrides."):

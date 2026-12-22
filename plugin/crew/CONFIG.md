@@ -2,7 +2,7 @@
 
 Generated from the code by `python3 docs/guides/crew/src/config_reference.py --write`. Do not edit by hand: `python3 scripts/check-marketplace.py` fails when this file is stale.
 
-103 keys: 64 settable in the machine-global file, 39 repo-only.
+108 keys: 69 settable in the machine-global file, 39 repo-only.
 
 One line per key below. Everything else is in `docs/configuration/` beside this file:
 
@@ -16,6 +16,7 @@ One line per key below. Everything else is in `docs/configuration/` beside this 
 | Key | Layer | Default | Family | Summary |
 |---|---|---|---|---|
 | `schema` | repo | `8` | `core` | Config schema version; `/crew:migrate` upgrades an older one. |
+| `mode` | both, ratchet | `null` (repo), `"guided"` (machine) | `core` | Operating mode. `guided` (default) asks the person at each step; `directive` lets crew plan and decide routine questions itself. Only the machine file may set `directive`, and switching to it is a protected widening; a repo, ticket or `--guided` run may only set `guided`. Unknown or unreadable reads as `guided`. Nothing reads it before R-D4. |
 | `qa.provider` | both | `"auto"` | `providers` | Who reviews: `auto` walks `qa.order`; a named provider is used as-is. |
 | `qa.order` | both | `["codex", "kimi", "copilot", "claude"]` | `providers` | The reviewers `auto` tries, in order. A list is one leaf, replaced wholesale. |
 | `qa.fallback` | both | `"claude-sonnet-5"` | `providers` | Model a gone pin falls back to, on its family's provider (L-0712). |
@@ -26,7 +27,7 @@ One line per key below. Everything else is in `docs/configuration/` beside this 
 | `qa.roles` | both | `{}` | `providers` | Per-role reviewer pins, `qa.roles.<role>.provider` / `.model`; a pin beats the provider block for that role. |
 | `dev.provider` | both | `"claude"` | `providers` | Who implements. |
 | `dev.fallback` | both | `"claude-sonnet-5"` | `providers` | Model a gone dev pin falls back to, on its family's provider. |
-| `dev.codex.model` | both | `null` | `providers` | Codex model for implementation. |
+| `dev.codex.model` | both | `"gpt-6.2-sol"` | `providers` | Codex model for implementation; defaults to `gpt-6.2-sol` (CLDDEV-117). With `null` and no role model, crew skips the launch (`model-missing`). |
 | `dev.codex.reasoningEffort` | both | `null` | `providers` | Codex reasoning effort for implementation. |
 | `dev.copilot.model` | both | `null` | `providers` | Copilot model for implementation. |
 | `dev.kimi.model` | both | `null` | `providers` | Kimi Code model id for implementation, as `qa.kimi.model`. |
@@ -68,6 +69,7 @@ One line per key below. Everything else is in `docs/configuration/` beside this 
 | `reaper.onSessionStart` | both | `false` | `core` | When true and `reaper.enabled` is true, the SessionStart context hook starts one detached reaper pass (at most one per `intervalMin`) and does not wait for it. false by default. |
 | `emergency.standDown` | repo | `true` | `core` | Whether a declared incident may stand gates down; `false` forbids it. |
 | `emergency.maxTtlMinutes` | repo | `480` | `core` | Longest incident lifetime; never below `ttlMinutes`. |
+| `relay.transport` | both | `"auto"` | `core` | Outbound session relay. `auto` tries AI Connect first and falls back once to internal messaging only on a definite failure to send. Invalid values read as `auto`. |
 | `notify.provider` | both | `null` | `notify` | Where notifications go: `telegram`, `teams` or `none` (off). A repo null inherits the machine provider; a repo `none` opts this repo out. |
 | `notify.tokenEnv` | machine-only | `null` | `notify` | Name of the environment variable holding the Telegram bot token; null may be filled from the notify skill's `bot_token_env`. Honoured from the machine file only. |
 | `notify.chatId` | both | `null` | `notify` | Telegram chat id; null may be filled from the notify skill's `chat_id`, and the skill's example value counts as unset. |
@@ -118,3 +120,6 @@ One line per key below. Everything else is in `docs/configuration/` beside this 
 | `unattendedCloud.aws.readOnly.identity` | machine-only | `null` | `cloud` | The assumed-role ARN prefix STS must report for that profile, ending in `/`; null refuses every launch. Machine file only. |
 | `unattendedCloud.aws.readOnly.region` | machine-only | `null` | `cloud` | The AWS region the unattended run gets; null is `us-east-1`. Machine file only. |
 | `unattendedCloud.aws.nonProd` | machine-only | `{}` | `cloud` | Environment name -> `{profile, identity, region?}` (region optional, default `us-east-1`) for `launch --environment NAME`; usable only where the repo's `environments.nonProd` agrees. Machine file only. |
+| `production.hours` | machine-only | `null` | `cloud` | Protected business hours. Machine file only. Report-only until R-45 wires it. |
+| `production.windows` | machine-only | `[]` | `cloud` | Owner-confirmed change windows. Machine file only. Protected. Report-only until R-45 wires it. |
+| `verifyTrust.autoOwners` | machine-only | `[]` | `core` | Owners whose repos the verify gate trusts when the verify map matches main. Machine file only, hand-edited. Read by nothing until CLDDEV-33. |

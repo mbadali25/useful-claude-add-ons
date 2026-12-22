@@ -561,11 +561,13 @@ def test_child_sees_the_built_environment_not_the_callers(tmp_path, monkeypatch)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
 
+    built_home = shlex.quote((bin_dir.parent / "_home").as_posix())
     result = run_in_child(
         bin_dir,
         'echo "secret=${AI_CONNECT_TEST_CALLER_SECRET-unset}"\n'
         'echo "bash_env=${BASH_ENV-unset}"\n'
         'echo "home=$HOME"\n'
+        f'if [[ "$HOME" -ef {built_home} ]]; then echo "home_is_built=yes"; else echo "home_is_built=no"; fi\n'
         'echo "path=$PATH"\n',
     )
 
@@ -574,11 +576,11 @@ def test_child_sees_the_built_environment_not_the_callers(tmp_path, monkeypatch)
     assert seen["secret"] == "unset"
     assert seen["bash_env"] == "unset"
     assert not sourced.exists()
-    expected = child_env(bin_dir)
-    assert os.path.realpath(seen["home"]) == os.path.realpath(expected["HOME"])
+    assert seen["home_is_built"] == "yes"
     if os.name == "posix":
-        # Git Bash respells a Windows PATH, so the exact text is checked
-        # where the child takes it as given.
+        # Git Bash respells both HOME and PATH on Windows.
+        expected = child_env(bin_dir)
+        assert os.path.realpath(seen["home"]) == os.path.realpath(expected["HOME"])
         assert seen["path"] == expected["PATH"]
 
 

@@ -50,6 +50,7 @@ import crew_autopilot
 import crew_config
 import crew_guards
 import crew_humanonly
+import crew_mode
 import crew_notify
 import crew_platform
 import crew_sleep
@@ -153,7 +154,9 @@ KEY_META = {
     "dev.provider": _row("Who implements.", "tuple", crew_state.DEV_PROVIDERS, "0.14.6"),
     "dev.fallback": _unv("Model a gone dev pin falls back to, on its family's provider.",
                          "0.16.6", "skills/crew-providers/SKILL.md", "model id"),
-    "dev.codex.model": _unv("Codex model for implementation.", "0.14.6",
+    "dev.codex.model": _unv("Codex model for implementation; defaults to `gpt-6.2-sol` "
+                            "(CLDDEV-117). With `null` and no role model, crew skips "
+                            "the launch (`model-missing`).", "0.14.6",
                             "skills/crew-providers/SKILL.md", "string or null"),
     "dev.codex.reasoningEffort": _row("Codex reasoning effort for implementation.",
                                       "prose",
@@ -348,6 +351,10 @@ KEY_META = {
     "emergency.maxTtlMinutes": _row("Longest incident lifetime; never below "
                                     "`ttlMinutes`.", "type", since=FIRST,
                                     source=_S + "crew_incident.py", type_="integer"),
+    "relay.transport": _row("Outbound session relay. `auto` tries AI Connect first and falls back "
+                            "once to internal messaging only on a definite failure to send. "
+                            "Invalid values read as `auto`.", "tuple", crew_config.RELAY_TRANSPORTS,
+                            "1.3.272", _S + "crew_config.py"),
     # --- notify (crew_notify.py since T-0051; notify.sh is a wrapper)
     "notify.provider": _row("Where notifications go: `telegram`, `teams` or `none` (off). A "
                             "repo null inherits the machine provider; a repo `none` opts "
@@ -446,6 +453,23 @@ KEY_META = {
         "--receive-pack`, `submodule foreach`, ...) or a `git config` write is never exempt.", "type",
         since="1.3.125", source=_S + "crew_gitallow.py",
         type_="null, `\"off\"`, `\"all\"` or a list of git subcommand names"),
+    # R-40: both keys shipped in crew 1.3.271 (#873, merge 4fef8432b; CLDDEV-221).
+    "production.hours": _row(
+        "Protected business hours. Machine file only. Report-only until R-45 wires it.",
+        "type", since="1.3.271", source=_S + "crew_prodwindow.py",
+        type_="null or object with IANA timezone and nonempty ranges of days (mon to sun), "
+              "start and end (HH:MM)"),
+    "production.windows": _row(
+        "Owner-confirmed change windows. Machine file only. Protected. Report-only until R-45 wires it.",
+        "type", since="1.3.271", source=_S + "crew_prodwindow.py",
+        type_="list of objects with unique id, offset-aware ISO start and end, and confirmed "
+              "(by, offset-aware at, sha256 digest of canonical id/start/end JSON)"),
+    "verifyTrust.autoOwners": _row(
+        "Owners whose repos the verify gate trusts when the verify map matches main. Machine "
+        "file only, hand-edited. Read by nothing until CLDDEV-33.",
+        "type", since="1.3.279", source=_S + "crew_config.py",
+        type_="list of objects with owner (host/owner), optional under (list of paths) and "
+              "optional branch (default main)"),
     "production.databases": _unv("Globs naming production databases.", "0.19.30",
                                  _S + "crew_config.py", "list of globs"),
     "production.hosts": _unv("Globs naming production hosts.", "0.19.30",
@@ -478,6 +502,12 @@ KEY_META = {
                   "value; report-only until R-01.", "open-table", since="1.3.190",
                   source=_S + "crew_tiers.py",
                   type_="object of `<kind>:<name>` to {tier}"),
+    "mode": _row("Operating mode. `guided` (default) asks the person at each step; "
+                 "`directive` lets crew plan and decide routine questions itself. Only the "
+                 "machine file may set `directive`, and switching to it is a protected "
+                 "widening; a repo, ticket or `--guided` run may only set `guided`. Unknown "
+                 "or unreadable reads as `guided`. Nothing reads it before R-D4.",
+                 "tuple", crew_mode.MODES, "1.3.277"),
     # --- change requests
     "change.requireForProduction": _rat("Require an approved change request before "
                                         "`/crew:promote production`: a repo may turn it "
@@ -592,6 +622,7 @@ KEY_META = {
 # named is `core`. Counting the core plugin's keys is "every family but
 # autopilot, trackers and cloud" (L-0724).
 _FAMILY_OF_KEY = {
+    "mode": "core",
     "tracker": "trackers",
     "tickets.baseBranch": "core",
     "resume.auto": "context",
@@ -601,6 +632,7 @@ _FAMILY_OF_KEY = {
     "environments.preProduction": "cloud",
 }
 _FAMILY_OF_SEGMENT = {
+    "verifyTrust": "core",
     "qa": "providers", "dev": "providers", "secondOpinion": "providers",
     "guards": "guards",
     "cloud": "cloud", "production": "cloud", "unattendedCloud": "cloud", "tiers": "cloud",
@@ -675,6 +707,8 @@ def values_of(key):
 # from the machine file alone (T-0051: each names the variable whose value becomes
 # the request URL, so a cloned repo may not choose it).
 _MACHINE_ONLY = (tuple("context.autoClear." + k for k in crew_state.AUTOCLEAR_MACHINE_ONLY_KEYS)
+                 + tuple("production." + k for k in crew_state.PRODUCTION_MACHINE_ONLY_KEYS)
+                 + tuple("verifyTrust." + k for k in crew_state.VERIFY_TRUST_MACHINE_ONLY_KEYS)
                  + tuple("notify." + k for k in crew_notify.GLOBAL_ONLY_KEYS))
 
 
@@ -701,6 +735,8 @@ def layer_of(key):
     if key in ("guards.profile", "guards.overrides"):
         return "both, ratchet"
     if key == "tiers":  # R-05: the machine map is the authority; a repo may only narrow
+        return "both, ratchet"
+    if key == "mode":  # R-M1: the machine decides, a repo may only narrow to guided
         return "both, ratchet"
     if key in crew_config._RATCHETED:  # pylint: disable=protected-access
         return "both, widening warned"
@@ -785,14 +821,14 @@ EXCLUSION_REASONS = {"shadows": REASON_SHADOWS, "personal": REASON_PERSONAL}
 
 _SHADOWING = (
     "qa.provider", "qa.order", "qa.fallback", "qa.codex.model", "qa.roles",
-    "dev.provider", "dev.fallback", "dev.roles",
+    "dev.provider", "dev.fallback", "dev.codex.model", "dev.roles",
     "secondOpinion.provider", "secondOpinion.mode",
     "memory.mode",
     "context.autoClear.method", "context.autoClear.delaySeconds",
     "context.autoClear.minHandoffLines",
     "reaper.enabled", "reaper.dryRun", "reaper.spinCpuPct", "reaper.spinMinAgeMin",
     "reaper.blockedMinAgeHours", "reaper.intervalMin", "reaper.onSessionStart",
-    "notify.events",
+    "relay.transport", "notify.events",
     "pm.authority", "pm.maxDispatches",
     "install.policy", "guards.profile", "guards.overrides",
     "environments.prodUnattended", "change.requireForProduction",

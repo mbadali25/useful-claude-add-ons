@@ -124,6 +124,8 @@ def test_crew_providers_family_rule_is_not_the_retired_split():
     text = _read("skills", "crew-providers", "SKILL.md")
 
     assert 'model.split("-")[0]' not in text
+    assert "`qa.roles.review` | codex | `gpt-6.2-sol`" in text
+    assert "`qa.roles.gate` | codex | `gpt-5.6-luna`" in text
     assert len(text.splitlines()) < 500
 
 

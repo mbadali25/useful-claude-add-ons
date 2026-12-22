@@ -197,7 +197,13 @@ running at the time bound is stopped with every process it started. An item that
 fails 3 times on the host is set aside: it stays pending but is not run again,
 each run and `queue` name it, and deleting its lines in
 `inbox/garden-failed.<host>.md` retries it. A run exits non-zero while any item
-is set aside. With a `.cmd` launcher, an item whose transcript folder holds
+is set aside. A run that stops only because it spent its own 10 minutes, after
+acking at least one item, exits 0 and prints `stopped on the run limit after Ns;
+N item(s) left in the queue: ...`; those items stay queued and count no failure.
+An item after the first is not started with under 120 seconds left, and items
+that already failed are tried after fresh ones, so one huge session cannot use
+every run. A crash, an error exit, a timeout on the item that had the whole run,
+or a run that distilled nothing still exits non-zero. With a `.cmd` launcher, an item whose transcript folder holds
 `& | < > ^ % ! ( ) "` is refused (not run, not counted as a failure) and the run
 exits non-zero, because `cmd.exe` would interpret it.
 `schedule --os cron|systemd|windows` prints the unit; nothing here installs

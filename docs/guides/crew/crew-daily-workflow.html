@@ -88,9 +88,10 @@ plan, implement, tests, docs, review, done. Every phase but the light one below
 writes a file under <code>.work/tickets/&lt;id&gt;/</code>, and two of them cannot be skipped
 by accident — <code>/crew:implement</code> refuses without an approved plan, and
 <code>/crew:done</code> refuses without a clean review receipt, a verify gate settled for
-HEAD, and a passing completion audit. Settled means every rule passed here, or
-the <code>verify-gate</code> CI receipt for HEAD is VERIFIED (for a merge on main, the PR
-head's receipt when its tree is exactly the merge's): a rule too big for the Stop
+HEAD, and a passing completion audit. The gate is settled when every rule passes
+locally. In the crew source repo alone, a VERIFIED <code>verify-gate</code> CI receipt for
+HEAD also counts (for a merge on main, the PR head's receipt when its tree is
+exactly the merge's). A rule too big for the Stop
 budget is deferred to CI, and a Stop turn where 0 rules ran proves nothing.</p>
 <p>For how the scope guard decides what a ticket may touch and what a report
 looks like when it refuses a write, see
@@ -366,6 +367,12 @@ is peer-written data; see the plugin README's "Versioned contracts".</p>
 of those each step changes, and you approve both. Two hooks then hold the session to that
 contract. This section explains what they do, what they print, and how to change scope while you
 work.</p>
+<p>The verify gate's trust check can cover your own worktrees without a hash approval for each map.
+Hand-edit <code>verifyTrust.autoOwners</code> in <code>.claude/crew/config.json</code> under your OS account's
+home directory. The gate ignores <code>CLAUDE_CONFIG_DIR</code>, <code>HOME</code> and <code>USERPROFILE</code> for this lookup.
+Every fetch and push URL must belong to
+a listed owner. The map or fallback smoke script must match the local <code>origin/main</code> tip or its
+merge base with HEAD exactly. The scope guard refuses agent edits to this trust setting.</p>
 <h3 id="the-contract">The Contract</h3>
 <p>A ticket lives in <code>.work/tickets/&lt;id&gt;/</code> (once done and archived with <code>crew_tracker.py archive</code>, in
 <code>.work/tickets/Complete/&lt;id&gt;/</code>; crew finds it in either place, and a ticket present in both is "could

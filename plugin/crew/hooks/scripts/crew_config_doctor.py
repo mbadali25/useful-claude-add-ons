@@ -42,8 +42,9 @@ A config VALUE is never printed, in text or JSON: values may be secrets or
 private paths. Key names and kinds only.
 
 Exit codes: 0 no findings; 1 findings; 3 could not tell (a layer's file is
-unreadable or has a repeated key, the directory is not in a git repo, or git
-cannot say where the repo config lives). A missing file is "absent", not an
+unreadable, nested too deeply to read, or has a repeated key; the repo `schema`
+is not an integer; the directory is not in a git repo, or git cannot say where
+the repo config lives). A missing file is "absent", not an
 error. The repo is resolved to its top level, so a subdirectory works; a linked
 worktree with no `.crew/` of its own reads the main checkout's, says so, and
 carries `inherited: true` in the JSON (a write step must refuse on it).
@@ -104,14 +105,21 @@ def is_protected(dotted):
 
 
 def _leaves(node, prefix=()):
-    """`(key tuple, value)` for every leaf (a list or an empty dict is one)."""
+    """`(key tuple, value)` for every leaf (a list or an empty dict is one).
+    Iterative (an explicit stack), so a deeply nested file is walked, never a
+    RecursionError; the order is the same depth-first order a recursion gives."""
     out = []
-    for key, value in node.items():
-        here = prefix + (str(key),)
-        if isinstance(value, dict) and value:
-            out.extend(_leaves(value, here))
+    stack = [(prefix, iter(node.items()))]
+    while stack:
+        here, items = stack[-1]
+        for key, value in items:
+            path = here + (str(key),)
+            if isinstance(value, dict) and value and path != ("mode",):
+                stack.append((path, iter(value.items())))
+                break
+            out.append((path, value))
         else:
-            out.append((here, value))
+            stack.pop()
     return out
 
 
@@ -136,17 +144,22 @@ def _under_open_table(parts, table):
                for i in range(1, len(parts)))
 
 
-def _dropped_row(dotted):
-    """`(name, default)` of the DROPPED key at or above `dotted`, or None."""
+def _dropped_row(parts):
+    """`(name, default)` of the DROPPED key at or above the key path `parts`, or
+    None. Matched by PATH, never by the joined string: a flat one-part key whose
+    text is a dotted tombstone's text is not that key."""
     for name, row in crew_dropped.DROPPED.items():
-        if dotted == name or dotted.startswith(name + "."):
+        want = tuple(name.split("."))
+        if parts[:len(want)] == want:
             return name, row[0]
     return None
 
 
-def _coming_key(dotted):
+def _coming_key(parts):
+    """The COMING key at or above the key path `parts` (by path, as above)."""
     for row in crew_keys.COMING:
-        if dotted == row["key"] or dotted.startswith(row["key"] + "."):
+        want = tuple(row["key"].split("."))
+        if parts[:len(want)] == want:
             return row["key"]
     return None
 
@@ -165,7 +178,7 @@ def _finding(layer, key, kind, action, detail, **extra):
     return out
 
 
-def _value_problem(key, value):
+def _value_problem(layer, key, value):
     """The allowed set when `value` is outside it, else None. Only keys whose
     registry row lists values are checked."""
     row = crew_keys.KEY_META.get(key)
@@ -177,6 +190,11 @@ def _value_problem(key, value):
         return None
     if allowed is None:
         return None
+    if key == "mode":
+        # A scalar on both layers. Only the machine can opt into directive.
+        if crew_config.value_allowed(key, layer, value) is None:
+            return None
+        return ["null", "guided"] if layer == "repo" else list(allowed)
     items = value if isinstance(value, list) else [value]
     try:
         bad = any(item not in allowed for item in items)
@@ -218,12 +236,13 @@ def diagnose_layer(layer, cfg):
             continue
         if layer == "repo" and dotted == "schema":
             continue
-        dropped = _dropped_row(dotted)
+        dropped = _dropped_row(parts)
         if dropped:
             name, default = dropped
             if layer == "machine":
                 default = crew_dropped.GLOBAL_DEFAULTS.get(name, default)
-            holds_default = dotted == name and value == default and type(value) is type(default)
+            holds_default = (parts == tuple(name.split(".")) and value == default
+                             and type(value) is type(default))
             narrowed = name in crew_dropped.NARROWED
             if holds_default:
                 findings.append(_finding(layer, dotted, "obsolete", WOULD_REMOVE,
@@ -235,7 +254,7 @@ def diagnose_layer(layer, cfg):
                 findings.append(_finding(layer, dotted, "obsolete", NEEDS_OWNER, why,
                                          narrowed=narrowed))
             continue
-        coming = _coming_key(dotted)
+        coming = _coming_key(parts)
         if parts not in table and not _under_open_table(parts, table):
             if coming:
                 findings.append(_finding(layer, dotted, "pending", REPORT_ONLY,
@@ -269,7 +288,7 @@ def diagnose_layer(layer, cfg):
                                      "read from the machine file only: a repo value "
                                      "does nothing"))
             continue
-        allowed = _value_problem(dotted, value)
+        allowed = _value_problem(layer, dotted, value)
         if allowed is not None:
             findings.append(_finding(layer, dotted, "invalid-value", REPORT_ONLY,
                                      "value is outside the allowed set: "
@@ -290,7 +309,11 @@ def _no_repeats(pairs):
 def _read(path):
     """`(state, cfg, why)`: state is `absent`, `present` or `unreadable`. A
     repeated key in one object is unreadable: which value wins is a guess."""
-    why = crew_config._unreadable_config(path)  # pylint: disable=protected-access
+    deep = f"{os.path.basename(path or '')} is nested too deeply to read"
+    try:
+        why = crew_config._unreadable_config(path)  # pylint: disable=protected-access
+    except RecursionError:  # json.load on 100,000 `[`: not caught by the shared reader
+        return "unreadable", None, deep
     if why:
         return "unreadable", None, why
     if not path or not os.path.lexists(path):
@@ -298,6 +321,8 @@ def _read(path):
     try:
         with open(path, encoding="utf-8-sig") as handle:
             return "present", json.load(handle, object_pairs_hook=_no_repeats), None
+    except RecursionError:
+        return "unreadable", None, deep
     except ValueError:
         return "unreadable", None, f"{os.path.basename(path)} repeats a key in one object"
 
@@ -336,13 +361,14 @@ def diagnose(repo_file, global_file, source=None, note="", problem=None):
     counts = {"removable": sum(f["action"] == WOULD_REMOVE for f in findings),
               "needOwner": sum(f["action"] == NEEDS_OWNER for f in findings),
               "reportOnly": sum(f["action"] == REPORT_ONLY for f in findings)}
-    exit_code = (EXIT_COULD_NOT_TELL if "unreadable" in layers.values()
+    schema_unreadable = any(f.get("unreadableSchema") for f in findings)
+    exit_code = (EXIT_COULD_NOT_TELL if "unreadable" in layers.values() or schema_unreadable
                  else EXIT_FINDINGS if findings else EXIT_CLEAN)
     return {"crew": version, "layers": layers, "source": source or "own",
-            "inherited": source == crew_common.SOURCE_MAIN, "sourceNote": note, "findings": findings, "counts": counts,
-            "total": len(findings), "newerSchema": any(f.get("newer") for f in findings),
-            "schemaUnreadable": any(f.get("unreadableSchema") for f in findings),
-            "changed": False, "exit": exit_code}
+            "inherited": source == crew_common.SOURCE_MAIN, "sourceNote": note,
+            "findings": findings, "counts": counts, "total": len(findings),
+            "newerSchema": any(f.get("newer") for f in findings),
+            "schemaUnreadable": schema_unreadable, "changed": False, "exit": exit_code}
 
 
 def summary_line(report):

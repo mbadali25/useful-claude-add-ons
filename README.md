@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 1.3.249**: Pylint superfluous-parens in the sabotage harness test. `crew` 1.3.249 removes a pair of redundant parentheses in one test assertion so the Pylint job passes again; nothing a user runs changes.
-- **crew 1.3.243**: Promote gate reader: ordinary lines no longer refused as could-not-tell. `crew` 1.3.243 stops the promote gate answering "could not tell whether this command deploys" on ordinary lines that dispatch nothing, while every line main blocks as a possible deploy stays blocked.
+- **crew 1.3.299**: The scope guard closes more trust-text gaps. `crew` 1.3.299 makes the scope guard refuse more ways a command could write the verify-gate trust record: run-time imports beside a writer call, quote-split or brace-built call names, git commands that write a file into the store, short file-name aliases and dot-segment paths.
+- **crew 1.3.298**: Three reaper CPU-sample tests run in the serial wallclock step. `crew` 1.3.298 is a test-only change: three process-reaper tests that read a spinner's sampled CPU share now run in CI's serial step, so a busy parallel run cannot starve the spinner and fail them.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

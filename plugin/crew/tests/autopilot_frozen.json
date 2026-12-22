@@ -2,7 +2,7 @@
   "note": "crew_autopilot*.py is frozen (L-0727): new lane or wave behaviour goes in plugin/crew/workflows/. Only a bug fix or a removal may change one of these files, and then the same PR updates tests/autopilot_frozen.json (python3 tests/test_autopilot_frozen.py --write) and its body says why and names L-0727.",
   "files": {
     "crew_autopilot.py": {
-      "sha256": "cbea2aedafd4b609c0e28cbb894243d1b58bbb40f929dbe687aaa8696a016504",
+      "sha256": "9c28c2798ecd5cf611d5882c6ab21503f70d2539f6169d48b9c2c99b4715e665",
       "lines": 3398
     },
     "crew_autopilot_backlog.py": {

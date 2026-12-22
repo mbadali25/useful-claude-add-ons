@@ -1418,6 +1418,15 @@ def test_34_a_skip_beside_a_failure_still_deletes_the_fingerprint(
 
 # wallclock (T-0110): an elapsed-time bound, so it runs serially, never under -n.
 # Native -n auto (20 workers): the gate took 17.5s against its 10s bound; serially it passes.
+# CLDDEV-218: serially on the crew-windows-wallclock CI job (main 52fb4b80e) the
+# gate took 15.1s against that 10s bound while it reported only 1s for the
+# rule itself: the rest is Git Bash start-up on a busy runner. The bound is now
+# 60s against a 120s background sleep, so a gate that waits on the grandchild
+# still fails by a clear margin and a slow runner no longer does.
+_34B_SLEEP_S = 120
+_34B_BOUND_S = 60
+
+
 @pytest.mark.wallclock
 @pytest.mark.parametrize("flavour", _FLAVOURS)
 def test_34b_a_backgrounded_grandchild_holding_stdout_does_not_wedge_the_gate(
@@ -1437,22 +1446,22 @@ def test_34b_a_backgrounded_grandchild_holding_stdout_does_not_wedge_the_gate(
     unlike a trap HANDLER) and inherits the rule's own stdout/stderr, so
     the foreground part returns in well under a second while the
     grandchild alone would keep a pipe-based capture blocked for its whole
-    20s sleep.
+    _34B_SLEEP_S (120s) sleep.
 
-    Bounded tight (10s), not at GATE_SUBPROCESS_TIMEOUT_S: the fix makes
-    this return in a fraction of a second. Sabotaged by hand against
-    verify-gate.sh's old `OUT=$(eval "$c" 2>&1 </dev/null)` (reverting only
-    that one line, nothing else) and confirmed red - this test's own
-    10s bound is comfortably under the sleep's 20s, so a regression back to
-    the old pipe capture fails loudly rather than merely running slow.
+    Bounded at _34B_BOUND_S (60s), not at GATE_SUBPROCESS_TIMEOUT_S: the
+    fix makes the rule return in a fraction of a second. Sabotaged by hand
+    against verify-gate.sh's old `OUT=$(eval "$c" 2>&1 </dev/null)`
+    (reverting only that one line, nothing else) and confirmed red - the
+    60s bound is half the sleep's 120s, so a regression back to the old
+    pipe capture fails loudly rather than merely running slow.
     """
-    # The backgrounded `sleep 20 &` outlives the gate's own return (that is
+    # The backgrounded `sleep 120 &` outlives the gate's own return (that is
     # the point of the test - the gate must not wait on it) and ignores
     # SIGTERM by inheriting the parent shell's disposition, so it is not
     # reachable through run_gate's own process-group cleanup: by the time
     # the gate returns, the shell that backgrounded it has already exited
     # and the sleep has been reparented away from that group. Recording its
-    # own pid lets the test reap it directly instead of leaving a 20s
+    # own pid lets the test reap it directly instead of leaving a 120s
     # orphan behind every time this test runs.
     #
     # Single-quoted at the OUTER (JSON/python) level, not double: `$c` is
@@ -1470,7 +1479,7 @@ def test_34b_a_backgrounded_grandchild_holding_stdout_does_not_wedge_the_gate(
     vmap = {
         "version": 1,
         "rules": [{"paths": ["a.py"], "reach": "local", "run": [
-            "sh -c 'trap \"\" TERM; sleep 20 & echo $! > bg.pid'"
+            f"sh -c 'trap \"\" TERM; sleep {_34B_SLEEP_S} & echo $! > bg.pid'"
         ]}],
         "default": [], "unmapped": "ignore",
     }
@@ -1482,7 +1491,7 @@ def test_34b_a_backgrounded_grandchild_holding_stdout_does_not_wedge_the_gate(
         result = _run(flavour, root)
         elapsed = time.time() - started
         assert result.returncode == 0, result.stderr
-        assert elapsed < 10, (
+        assert elapsed < _34B_BOUND_S, (
             f"the gate took {elapsed:.1f}s to return - a backgrounded, "
             "SIGTERM-ignoring grandchild inheriting the rule's stdout wedged "
             "the gate's own read of that rule's output, instead of the read "

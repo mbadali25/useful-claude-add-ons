@@ -77,19 +77,18 @@ ruff-no-new, check-tooling-pr) are allowed.
 
 Map mode (opt-in, nothing calls it yet; R-81 wires the verify gate to it):
   python3 scripts/gate-runner.py --map .crew/verify.json --changed-file F|- [--tier fast|heavy|all]
-  python3 scripts/gate-runner.py --map .crew/verify.json --base REF --slice K/N [--plan]
+  python3 scripts/gate-runner.py --map .crew/verify.json --base REF --slice K/N|NAME [--plan]
 selects the rules of the .crew/verify.json map that the changed set requires
 (the matcher of verify-gate.sh; bookkeeping paths dropped; an unmatched path is
 unmapped unless a refresh artifact; `always`; `default` exactly when nothing is
 left to run after `always` and reach exclusion; `unmapped` read from the parsed
 top-level key, an unknown value failing closed -- verify-gate greps the literal
-"fail", a recorded divergence), then runs ONE tier per round or ONE
-deterministic slice K of N of the whole selected set. Selection never drops what
+"fail", a recorded divergence), then runs one tier or slice. Selection never drops what
 the map requires: --tier fast lists every matched heavy unit under other_tier
 (SKIP, NOT VERIFIED - heavy, runs at Gate) and --tier heavy does the same for the
 fast ones; the last stdout line counts them. A rule is `fast` only by a
 measurement on THIS machine (.crew/.verify-gate.timings.json) below
---fast-seconds (default 120); declared `seconds` alone is heavy. A slice
+--fast-seconds (default 120); declared `seconds` alone is heavy. K/N
 partitions every matched rule (reach-excluded and requiresCleanTree ones too,
 exclusions are applied inside the slice as SKIP NOT VERIFIED) by declared
 `seconds` only, longest first onto the lightest slice, so every machine computes
@@ -98,6 +97,13 @@ the same partition from the map bytes and the changed list alone; @always,
 its superset's unit and is credited (PASS, credited_by) only when the superset
 is PASS in this run, PYTEST_ADDOPTS is empty and the tree snapshots before the
 superset and before the credit are equal; otherwise it runs as itself.
+
+--slice NAME filters the remaining changed paths by slices.NAME.paths. Any rule
+hit by those paths brings its whole unit into the run. Synthetic units always
+run, and other_slice lists each matched rule left out as SKIP, NOT VERIFIED.
+Named slices can overlap: a rule hit by both runs in both. verify-gate does
+not read slices yet, and R-81 must not assume named slices form a partition.
+
 status.json gains `map`: head, changed_digest, map_digest, partition_digest
 (R-81 checks that n slices share all four and that their unit lists are disjoint
 and union to the selection), workers, units, other_tier, carried (preReview is
@@ -112,6 +118,13 @@ verify_trust.py's check -- use this runner on this repo's own map only until
 R-81 owns trust. Not run on Windows here: INFERRED that `bash -c` resolves as the
 table steps' `bash` does.
 
+Pinned tools (CLDDEV-235): the steps that need ruff, pylint or markdown take
+them from the venv scripts/gate-venv.py builds (--gate-venv, else
+$CREW_GATE_VENV, else its default location when that exists; `none` turns it
+off). No venv: PATH as before, and the run says NOT PINNED. A venv that is not
+what the spec says, or cannot be checked: those steps are COULD-NOT-TELL, never
+run from PATH instead. Every other step keeps this interpreter.
+
 Windows: the kill path uses CREATE_NEW_PROCESS_GROUP and `taskkill /T`. Not
 verified on a Windows host.
 """
@@ -121,6 +134,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import hashlib
+import importlib.util
 import json
 import math
 import os
@@ -746,6 +760,62 @@ def print_list(steps: list) -> None:
               f"{' '.join(step.argv)}{cwd}")
 
 
+# ---- the pinned tool venv (CLDDEV-235) ------------------------------------
+
+# A step with one of these needs takes its tool from the venv.
+PINNED_NEEDS = ("ruff", "pylint", "module:markdown")
+
+
+def _gate_venv_module():
+    spec = importlib.util.spec_from_file_location("gate_venv", os.path.join(HERE, "gate-venv.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def resolve_gate_venv(flag: str | None, env) -> dict | None:
+    """None = no venv (PATH). Else {path, code, problems, versions, python};
+    code is gate-venv.py's check of the installed versions, 0 = usable."""
+    value = flag or env.get("CREW_GATE_VENV") or ""
+    if value == "none":
+        return None
+    try:
+        tools = _gate_venv_module()
+    except (OSError, ImportError, SyntaxError) as exc:
+        if value:
+            raise Refusal(f"--gate-venv: scripts/gate-venv.py cannot be loaded: {exc}") from exc
+        return None
+    path = os.path.abspath(value or tools.venv_dir(env=env))
+    if not os.path.isdir(path):
+        if value:
+            raise Refusal(f"gate venv {path} is not a directory")
+        return None
+    try:
+        tools.refuse_location(path)
+        code, problems, versions = tools.check_venv(path)
+    except tools.Refused as exc:
+        raise Refusal(f"gate venv: {exc}") from exc
+    except tools.Unknown as exc:
+        code, problems, versions = EXIT_SKIP, [str(exc)], {}
+    return {"path": path, "code": code, "problems": problems, "versions": versions,
+            "python": tools.tool_path(path, "python"),
+            "tools": {name: tools.tool_path(path, name) for name in ("ruff", "pylint")}}
+
+
+def gate_venv_line(gate: dict | None) -> str:
+    if gate is None:
+        return "[gate-venv] NOT PINNED: using PATH (build it: python3 scripts/gate-venv.py build)"
+    if gate["code"] != 0:
+        return (f"[gate-venv] {gate['path']} NOT USABLE (lint steps are COULD-NOT-TELL): "
+                f"{'; '.join(gate['problems'])}")
+    return (f"[gate-venv] {gate['path']} ruff {gate['versions'].get('ruff')}, "
+            f"pylint {gate['versions'].get('pylint')}")
+
+
+def _pinned(step: Step) -> bool:
+    return any(need in PINNED_NEEDS for need in step.needs)
+
+
 # ---- step execution -------------------------------------------------------
 
 class Context:
@@ -756,22 +826,29 @@ class Context:
         self._probe_lock = threading.Lock()
         self.helpers = None      # map mode: the imported harness modules (Helpers)
         self.tree_dirty = None   # map mode: whether the tree was dirty at the start; None = unknown
+        self.gate = None         # resolve_gate_venv(); None = tools from PATH
 
-    def subst(self, text: str) -> str:
-        return (text.replace("{python}", sys.executable).replace("{root}", self.root)
+    def subst(self, text: str, python: str | None = None) -> str:
+        return (text.replace("{python}", python or sys.executable).replace("{root}", self.root)
                 .replace("{ruff_no_new}", self.ruff_no_new))
 
-    def importable(self, module: str) -> bool:
+    def python_for(self, step: Step) -> str:
+        if self.gate is not None and self.gate["code"] == 0 and _pinned(step):
+            return self.gate["python"]
+        return sys.executable
+
+    def importable(self, module: str, python: str | None = None) -> bool:
+        python = python or sys.executable
         with self._probe_lock:
-            if module not in self._probe:
+            if (python, module) not in self._probe:
                 try:
-                    proc = subprocess.run([sys.executable, "-c", f"import {module}"], cwd=self.root,
+                    proc = subprocess.run([python, "-c", f"import {module}"], cwd=self.root,
                                           capture_output=True, timeout=120, check=False,
                                           stdin=subprocess.DEVNULL)
-                    self._probe[module] = proc.returncode == 0
+                    self._probe[python, module] = proc.returncode == 0
                 except (OSError, subprocess.TimeoutExpired):
-                    self._probe[module] = False
-            return self._probe[module]
+                    self._probe[python, module] = False
+            return self._probe[python, module]
 
 
 def _which(tool: str) -> str | None:
@@ -803,13 +880,16 @@ def build_argv(step: Step, ctx: Context) -> list:
         if arg == "{git_py_files}":
             argv.extend(_git_py_files(ctx.root))
         else:
-            argv.append(ctx.subst(arg))
+            argv.append(ctx.subst(arg, ctx.python_for(step)))
     return argv
 
 
 def preflight(step: Step, ctx: Context, argv: list):
     """(state, reason) when the step must not run, else None. Mutates argv[0]
     to the resolved tool path."""
+    gate = ctx.gate if _pinned(step) else None
+    if gate is not None and gate["code"] != 0:
+        return CNT, f"gate venv {gate['path']} is not usable: {'; '.join(gate['problems'])}"
     for need in step.needs:
         if need.startswith("path:"):
             path = ctx.subst(need[len("path:"):])
@@ -819,10 +899,15 @@ def preflight(step: Step, ctx: Context, argv: list):
             continue
         if need.startswith("module:"):
             module = need[len("module:"):]
-            if not ctx.importable(module):
+            if not ctx.importable(module, ctx.python_for(step)):
                 return SKIP, f"NOT VERIFIED: python module {module} is not importable"
             continue
-        found = _which(need)
+        if gate is not None and need in PINNED_NEEDS:
+            found = gate["tools"].get(need)
+            if found is None:
+                return CNT, f"{need} is not in the gate venv {gate['path']}"
+        else:
+            found = _which(need)
         if found is None:
             return SKIP, f"NOT VERIFIED: {need} not found on PATH"
         if argv and argv[0] == need:
@@ -1094,6 +1179,7 @@ def run_outer(args, steps: list, source: str, ctx: Context, hr: dict, digest: st
 
     print(f"gate-runner: root {ctx.root}  heavy_run: {heavy_run_label(hr)}  status: {status_path}",
           flush=True)
+    print(gate_venv_line(ctx.gate), flush=True)
     save()
     for step in [s for s in steps if s.phase == "cheap"]:
         res = run_step(step, ctx)
@@ -1106,6 +1192,8 @@ def run_outer(args, steps: list, source: str, ctx: Context, hr: dict, digest: st
         part = os.path.join(ctx.out, "heavy-part.json")
         cmd = [sys.executable, os.path.abspath(__file__), "--inner", part, "--root", ctx.root,
                "--out", ctx.out, "--grace", f"{ctx.grace:g}", "--table-digest", digest]
+        if args.gate_venv:
+            cmd += ["--gate-venv", args.gate_venv]
         if source != "builtin":
             cmd += ["--table", source]
         for name in args.skip or ():
@@ -1837,10 +1925,37 @@ def probe_workers(meminfo: str = "/proc/meminfo", cpus=None, probe_cpus=True):
         f"{count} cpus, {avail // GIB} GiB available"
 
 
+SLICE_NAME = re.compile(r"[a-z][a-z0-9-]{0,31}")
+
+
+def named_patterns(cfg: dict, name: str, path: str) -> list:
+    """Validate the entire slices object only for a named request."""
+    slices = cfg.get("slices", {})
+    if not isinstance(slices, dict):
+        raise Refusal(f"slices.{name}: slices must be an object")
+    for key, entry in slices.items():
+        if not SLICE_NAME.fullmatch(key):
+            raise Refusal(f"slices.{key!r}: invalid slice name")
+        if not isinstance(entry, dict):
+            raise Refusal(f"slices.{key}: expected an object")
+        extra = entry.keys() - {"paths", "why"}
+        if extra:
+            raise Refusal(f"slices.{key}: unknown keys {sorted(extra)}")
+        paths = entry.get("paths")
+        if not isinstance(paths, list) or not paths or not all(isinstance(p, str) for p in paths):
+            raise Refusal(f"slices.{key}: paths must be a non-empty list of strings")
+        if "why" in entry and not isinstance(entry["why"], str):
+            raise Refusal(f"slices.{key}: why must be a string")
+    if name not in slices:
+        known = ", ".join(sorted(slices)) or "none"
+        raise Refusal(f"--slice {name}: no such slice in {path} (known: {known})")
+    return slices[name]["paths"]
+
+
 def parse_slice(text: str):
     match = re.fullmatch(r"(\d+)/(\d+)", text or "")
     if not match:
-        raise Refusal(f"--slice {text!r}: expected k/n with whole numbers")
+        raise Refusal(f"--slice {text}: expected k/n or a slice name")
     k, n = int(match.group(1)), int(match.group(2))
     if not 1 <= n <= MAX_SLICES or not 1 <= k <= n:
         raise Refusal(f"--slice {text}: need 1 <= k <= n <= {MAX_SLICES}")
@@ -1901,15 +2016,24 @@ def build_plan(args, root: str) -> dict:
     timings, tnote = read_timings(root)
     for unit in units:
         classify_tier(unit, rules, timings, helpers, args.fast_seconds)
-    slice_k, n = (parse_slice(args.slice) if args.slice is not None else (None, 1))
+    slice_k, n = None, 1
+    slice_name, slice_paths, slice_rules = None, [], set()
+    if args.slice is not None:
+        if SLICE_NAME.fullmatch(args.slice):
+            slice_name = args.slice
+            patterns = named_patterns(cfg, slice_name, args.map)
+            slice_paths = sorted(p for p in sel["changed"] if any(matches(p, g) for g in patterns))
+            slice_rules = {rules[i]["id"] for i in sel["matched"]
+                           if any(matches(p, g) for p in slice_paths for g in rules[i]["paths"])}
+        else:
+            slice_k, n = parse_slice(args.slice)
     assignment = partition(units, n)
     for unit in units:
         unit["slice"] = assignment[unit["id"]]
     notices = helpers.notices + sel["notices"] + ([tnote] if tnote else []) + \
         ([um_notice] if um_notice else [])
     tier = "all" if args.slice is not None else (args.tier or "all")
-    # Disposition of every matched rule: exactly one of run, other_tier, excluded (test 2).
-    other, dispositions = [], {}
+    other, other_slice, dispositions = [], [], {}
     run_units = []
     for unit in units:
         if unit["id"] == "@unmapped":
@@ -1917,6 +2041,13 @@ def build_plan(args, root: str) -> dict:
                 run_units.append(unit)
             continue
         if slice_k is not None and unit["slice"] != slice_k:
+            continue
+        if (slice_name and unit["id"] not in SYNTHETIC
+                and slice_rules.isdisjoint(unit["rules"])):
+            for rid in unit["rules"]:
+                other_slice.append({"id": rid, "unit": unit["id"], "state": SKIP,
+                                    "reason": f"NOT VERIFIED - outside slice {slice_name}"})
+                dispositions[rid] = "other_slice"
             continue
         if slice_k is None and tier != "all" and unit["tier"] != tier:
             why = NOT_VERIFIED_HEAVY if unit["tier"] == "heavy" else NOT_VERIFIED_FAST
@@ -1935,6 +2066,7 @@ def build_plan(args, root: str) -> dict:
                         "round; not run here"})
     head = _git(root, "rev-parse", "HEAD")
     return {"helpers": helpers, "rules": rules, "units": units, "run_units": run_units,
+            "slice_name": slice_name, "slice_paths": slice_paths, "other_slice": other_slice,
             "other_tier": other, "carried": carried, "dispositions": dispositions,
             "notices": notices, "matched": [rules[i]["id"] for i in sel["matched"]],
             "unmapped": sel["unmapped"], "tier": tier, "slice_k": slice_k, "n": n,
@@ -1943,19 +2075,28 @@ def build_plan(args, root: str) -> dict:
             "partition_digest": partition_digest(units, assignment, n)}
 
 
-def plan_json(plan: dict) -> dict:
+def map_summary(plan: dict) -> dict:
+    """Fields shared by --plan and the status map."""
+    numeric = f"{plan['slice_k']}/{plan['n']}" if plan["slice_k"] else None
+    selected = numeric or plan["slice_name"]
     return {
-        "mode": f"slice {plan['slice_k']}/{plan['n']}" if plan["slice_k"] else f"tier {plan['tier']}",
+        "mode": f"slice {selected}" if selected else f"tier {plan['tier']}",
+        "slice": numeric, "slice_name": plan["slice_name"], "slice_paths": plan["slice_paths"],
+        "other_slice": plan["other_slice"],
         "head": plan["head"], "changed_digest": plan["changed_digest"],
         "map_digest": plan["map_digest"], "partition_digest": plan["partition_digest"],
-        "matched": plan["matched"], "unmapped": plan["unmapped"],
         "units": [{"id": u["id"], "kind": u["kind"], "rules": u["rules"], "slice": u["slice"],
                    "tier": u["tier"], "tier_basis": u["tier_basis"], "cost": u["cost"],
                    "cost_basis": u["cost_basis"],
                    "run_here": u in plan["run_units"]} for u in plan["units"]],
-        "dispositions": plan["dispositions"], "other_tier": plan["other_tier"],
+        "other_tier": plan["other_tier"],
         "carried": plan["carried"], "notices": plan["notices"],
     }
+
+
+def plan_json(plan: dict) -> dict:
+    return {**map_summary(plan), "matched": plan["matched"], "unmapped": plan["unmapped"],
+            "dispositions": plan["dispositions"]}
 
 
 # ---- map mode: running a unit -------------------------------------------
@@ -2216,8 +2357,10 @@ def map_last_line(results: list, plan: dict, state: str, hr_label: str, workers:
     credited = [r for r in results if r.get("credited_by")]
     skipped = [r["id"] for r in results if r["state"] == SKIP]
     ran = [r for r in results if r["state"] != SKIP and not r.get("credited_by")]
+    outside = (f"{len(plan['other_slice'])} outside slice {plan['slice_name']}, NOT VERIFIED, "
+               if plan["slice_name"] else "")
     return (f"overall: {state}  ran {len(ran)}, credited {len(credited)}, "
-            f"other_tier {len(plan['other_tier'])}, SKIPPED {len(skipped)} "
+            f"other_tier {len(plan['other_tier'])}, {outside}SKIPPED {len(skipped)} "
             f"(NOT VERIFIED: {', '.join(skipped) or 'none'}), carried {len(plan['carried'])}  "
             f"workers: {workers[0]} ({workers[1]})  heavy_run: {hr_label}  status: {status_path}")
 
@@ -2250,13 +2393,8 @@ def run_map(args) -> int:
         "dirty": ctx.tree_dirty, "heavy_run": hr,
         "started": datetime.now(timezone.utc).isoformat(timespec="seconds"), "ended": None,
         "overall": "RUNNING", "steps": [],
-        "map": {"mode": plan_json(plan)["mode"], "tier": plan["tier"],
-                "slice": f"{plan['slice_k']}/{plan['n']}" if plan["slice_k"] else None,
-                "head": plan["head"], "changed_digest": plan["changed_digest"],
-                "map_digest": plan["map_digest"], "partition_digest": plan["partition_digest"],
-                "workers": {"n": workers[0], "source": workers[1], "why": workers[2]},
-                "units": plan_json(plan)["units"], "other_tier": plan["other_tier"],
-                "carried": plan["carried"], "notices": plan["notices"]}}
+        "map": {**map_summary(plan), "tier": plan["tier"],
+                "workers": {"n": workers[0], "source": workers[1], "why": workers[2]}}}
     by_unit: dict = {}
     lock = threading.Lock()
 
@@ -2272,7 +2410,7 @@ def run_map(args) -> int:
     for unit in plan["run_units"]:
         if unit["id"] == "@unmapped":
             by_unit[unit["id"]] = [run_member(unit["specs"][0], unit["id"], ctx)]
-    if plan["slice_k"]:
+    if plan["slice_k"] or plan["slice_name"]:
         direct, heavy = [], to_run
     else:
         direct = [u for u in to_run if u["tier"] == "fast"]
@@ -2437,12 +2575,14 @@ def parse_args(argv):
     ap.add_argument("--grace", type=_duration, default=30.0, help="seconds between SIGTERM and SIGKILL")
     ap.add_argument("--heavy-timeout", type=_duration, default=None,
                     help="seconds for the whole heavy-run call (default: from the step timeouts)")
+    ap.add_argument("--gate-venv", metavar="DIR",
+                    help="the pinned tool venv (default $CREW_GATE_VENV, else gate-venv.py's; 'none' = PATH)")
     ap.add_argument("--map", help="map mode: select, tier and slice the rules of this verify.json "
                     "(relative to --root); see the module docstring")
     ap.add_argument("--changed-file", metavar="PATH", help="map mode: newline list of changed paths (- = stdin)")
     ap.add_argument("--base", metavar="REF", help="map mode: changed = git diff REF...HEAD plus dirty paths")
     ap.add_argument("--tier", choices=("fast", "heavy", "all"), help="map mode: run one tier")
-    ap.add_argument("--slice", metavar="K/N", help="map mode: run slice K of N of the whole selected set")
+    ap.add_argument("--slice", metavar="K/N or NAME", help="map mode: run K/N or NAME")
     ap.add_argument("--fast-seconds", type=_duration, default=None,
                     help=f"map mode: measured seconds below which a rule is fast (default {DEFAULT_FAST_SECONDS})")
     ap.add_argument("--workers", type=_workers, default=None,
@@ -2474,11 +2614,12 @@ def main(argv=None) -> int:
         if args.map is not None:
             clash = [name for name, val in (("--table", args.table), ("--list", args.list),
                                             ("--check-ci", args.check_ci), ("--only", args.only),
-                                            ("--skip", args.skip), ("--inner", args.inner))
+                                            ("--skip", args.skip), ("--inner", args.inner),
+                                            ("--gate-venv", args.gate_venv))
                      if val is not None and val is not False]
             if clash:
                 raise Refusal(f"--map cannot be combined with {', '.join(clash)}")
-            if args.tier is not None and args.slice is not None:
+            if args.tier is not None and args.slice is not None and re.fullmatch(r"\d+/\d+", args.slice):
                 raise Refusal("--tier and --slice are exclusive")
             if (args.changed_file is None) == (args.base is None):
                 raise Refusal("map mode needs exactly one of --changed-file and --base")
@@ -2516,13 +2657,16 @@ def main(argv=None) -> int:
         install_signal_handlers()
         if args.inner:
             ctx = Context(root, os.path.abspath(args.out), args.grace, set(args.skip or ()))
+            ctx.gate = resolve_gate_venv(args.gate_venv, os.environ)
             return run_inner(args.inner, [s for s in steps if s.phase != "cheap"], ctx)
         mode, path = resolve_heavy_run(os.environ)
+        gate = resolve_gate_venv(args.gate_venv, os.environ)
     except Refusal as exc:
         print(f"gate-runner: {exc}", file=sys.stderr)
         return EXIT_USAGE
     out = os.path.abspath(args.out) if args.out else default_out(root)
     ctx = Context(root, out, args.grace, set(args.skip or ()))
+    ctx.gate = gate
     hr = {"mode": mode, "path": path, "launched": False, "rc": None, "waited_seconds": None,
           "slot": None, "note": "uncapped" if mode == "absent" else None}
     return run_outer(args, steps, source, ctx, hr, digest)

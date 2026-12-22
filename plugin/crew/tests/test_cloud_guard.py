@@ -2028,6 +2028,7 @@ def _fan_out_code(depth):
     return "; ".join(lines)
 
 
+@pytest.mark.wallclock
 @pytest.mark.parametrize("name,command", [
     ("fan-out-assignments",
      "python3 -c \"import os; " + _fan_out_code(40) + "; os.system(a39)\""),

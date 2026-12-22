@@ -82,8 +82,8 @@ PINNED = {
 
 def test_family_derives_gpt_for_every_codex_id():
     """No id is special-cased. `split("-")[0]` already yields `gpt` for all
-    three, which is what makes the derivation survive the next rename."""
-    for model in ("gpt-6-astra", "gpt-5.6-sol", "gpt-5.6-luna"):
+    of them, which is what makes the derivation survive the next rename."""
+    for model in ("gpt-6.2-sol", "gpt-6-astra", "gpt-5.6-sol", "gpt-5.6-luna"):
         assert crew_state.family("codex", model) == "gpt", model
 
 

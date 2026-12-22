@@ -41,12 +41,17 @@ _FAKE = textwrap.dedent(r'''
         print("this is not json"); sys.exit(0)
     if mode == "empty":
         sys.exit(0)
+    def write_pid(pid):
+        # Renamed into place, so a reader never sees an empty file (CLDDEV-218).
+        out = os.environ["FAKE_LINT_PID_OUT"]
+        with open(out + ".tmp", "w", encoding="utf-8") as fh:
+            fh.write(str(pid))
+        os.replace(out + ".tmp", out)
     if mode == "setsid-holder":
         import subprocess
         child = subprocess.Popen([sys.executable, "-c",
                                   "import os, time; os.setsid(); time.sleep(60)"])
-        with open(os.environ["FAKE_LINT_PID_OUT"], "w", encoding="utf-8") as fh:
-            fh.write(str(child.pid))
+        write_pid(child.pid)
         print("[]"); sys.exit(0)
     if mode == "sleep-pid":
         with open(os.environ["FAKE_LINT_PID_OUT"], "w", encoding="utf-8") as fh:
@@ -82,9 +87,11 @@ _FAKE = textwrap.dedent(r'''
         sys.exit(1 if tool == "actionlint" else 0)
     if mode in ("orphan", "orphan-exit"):
         import subprocess
-        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
-        with open(os.environ["FAKE_LINT_PID_OUT"], "w", encoding="utf-8") as fh:
-            fh.write(str(child.pid))
+        # The pid file's path rides along as an argument, so a test can tell
+        # this child from an unrelated process that reuses its pid.
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(300)",
+                                  os.environ["FAKE_LINT_PID_OUT"]])
+        write_pid(child.pid)
         if mode == "orphan":
             time.sleep(60)
         print("[]"); sys.exit(0)
@@ -901,6 +908,21 @@ def _alive(pid):
         return True
 
 
+def _ours(pid, marker):
+    """True while `pid` is a live (not zombie) process whose command line
+    names `marker`: the fake linter's child, never a process that reused its
+    pid. A zombie's command line reads empty, so it counts as gone."""
+    if not _alive(pid):
+        return False
+    if not os.path.isdir("/proc"):
+        return True  # no command line to read (macOS): alive is the best answer
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as fh:
+            return os.fsencode(str(marker)) in fh.read()
+    except OSError:
+        return False
+
+
 @pytest.mark.skipif(os.name == "nt", reason="POSIX process groups; Windows uses taskkill /T")
 @pytest.mark.parametrize("mode", ["orphan", "orphan-exit"])
 def test_the_timeout_holds_when_a_child_keeps_the_output_open(tmp_path, fake, monkeypatch, mode):
@@ -918,12 +940,18 @@ def test_the_timeout_holds_when_a_child_keeps_the_output_open(tmp_path, fake, mo
     result = _one(repo, tmp_path)
     elapsed = time.monotonic() - started
     pid = int(pid_out.read_text(encoding="utf-8"))
-    deadline = time.monotonic() + 5
-    while _alive(pid) and time.monotonic() < deadline:
+    # CLDDEV-218: a SIGKILLed child outlived a 5 s wait twice on loaded CI
+    # runners (3.12 on 2026-12-16, 3.13 on 0e27c17db). The property is that
+    # the group is killed, not how fast the kernel finishes the exit, so the
+    # wait is 60 s against the child's 300 s sleep: a child the timeout did
+    # not kill still fails here. _ours() reads the child's command line, so
+    # a reused pid is not mistaken for the child.
+    deadline = time.monotonic() + 60
+    while _ours(pid, pid_out) and time.monotonic() < deadline:
         time.sleep(0.1)
 
-    assert (result["status"], "timed out" in result["detail"], elapsed < 20, _alive(pid)) == (
-        rc.COULD_NOT, True, True, False), (result, elapsed)
+    assert (result["status"], "timed out" in result["detail"], elapsed < 20,
+            _ours(pid, pid_out)) == (rc.COULD_NOT, True, True, False), (result, elapsed)
 
 
 def test_a_config_renamed_away_is_gone_from_the_bundle(tmp_path, fake, monkeypatch):
@@ -2325,17 +2353,37 @@ def test_the_post_kill_drain_and_reap_share_one_deadline(tmp_path, fake, monkeyp
         return real_wait(self, timeout=timeout)
     monkeypatch.setattr(subprocess.Popen, "wait", wait)
 
+    # CLDDEV-218: with a 1 s timeout a loaded CI runner (#871, 2026-12-18)
+    # killed the fake linter before it had spawned the holder that keeps the
+    # pipes open, so the post-kill drain had nothing to wait on. The Popen
+    # below now returns only once the holder's pid file exists (up to 60 s),
+    # so the timeout starts with the holder running; that wait is left out of
+    # `elapsed`. The bound below is timeout + _REAP_SECONDS + 5 s of slack, a
+    # hang guard only. The share-one-deadline property is `bounded`.
+    real_init = subprocess.Popen.__init__
+    waited = []
+
+    def init(self, *args, **kwargs):
+        real_init(self, *args, **kwargs)
+        began = time.monotonic()
+        while not pid_out.exists() and time.monotonic() < began + 60:
+            time.sleep(0.05)
+        waited.append(time.monotonic() - began)
+    monkeypatch.setattr(subprocess.Popen, "__init__", init)
+
+    timeout = 3
     started = time.monotonic()
     try:
         with pytest.raises(rc.CouldNotCheck, match="timed out"):
-            rc._spawn([sys.executable, fake, "ruff"], str(tmp_path), 1)  # pylint: disable=protected-access
+            rc._spawn([sys.executable, fake, "ruff"], str(tmp_path), timeout)  # pylint: disable=protected-access
     finally:
         if pid_out.exists():
             _kill_quietly(int(pid_out.read_text(encoding="utf-8")))
-    elapsed = time.monotonic() - started
+    elapsed = time.monotonic() - started - sum(waited)
 
     bounded = [g for g in given if g is not None]
-    assert (bounded != [] and max(bounded) <= 0.5, elapsed < 6) == (True, True), (given, elapsed)
+    assert (bounded != [] and max(bounded) <= 0.5, elapsed < timeout + 2 + 5) == (
+        True, True), (given, elapsed)
 
 
 @_LINUX_WAITID

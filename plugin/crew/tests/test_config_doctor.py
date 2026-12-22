@@ -5,8 +5,10 @@ import copy
 import hashlib
 import json
 import os
+import pathlib
 import re
 import subprocess
+import sys
 
 import pytest
 
@@ -67,6 +69,27 @@ def test_default_layers_are_clean():
     assert doctor.diagnose_layer("machine", _machine()) == []
 
 
+@pytest.mark.parametrize("layer, cfg", [
+    ("repo", {}), ("repo", {"mode": None}), ("repo", {"mode": "guided"}),
+    ("machine", {"mode": "guided"}), ("machine", {"mode": "directive"}),
+])
+def test_mode_valid_for_layer_is_clean(layer, cfg):
+    if layer == "repo":
+        cfg = {"schema": _repo()["schema"], **cfg}
+    assert doctor.diagnose_layer(layer, cfg) == []
+
+
+@pytest.mark.parametrize("layer, value", [
+    ("repo", "directive"), ("repo", "junk"), ("repo", ["guided"]),
+    ("repo", {"nested": True}), ("machine", None), ("machine", "junk"),
+    ("machine", []), ("machine", {"nested": True}),
+])
+def test_invalid_mode_is_report_only(layer, value):
+    row = _action(layer, {"mode": value}, "mode")
+    assert (row["kind"], row["action"]) == ("invalid-value", doctor.REPORT_ONLY)
+    assert row["allowed"] == (["null", "guided"] if layer == "repo" else ["guided", "directive"])
+
+
 def test_every_registry_key_at_a_valid_value_is_clean():
     for key, row in crew_keys.KEY_META.items():
         if row["kind"] not in ("tuple", "ratchet"):
@@ -85,7 +108,10 @@ def test_every_registry_key_at_a_valid_value_is_clean():
                 cfg = _set({}, key, [value] if row["type"] == "list of" else value)
                 bad = [f for f in doctor.diagnose_layer(layer, cfg)
                        if f["kind"] == "invalid-value" and f["key"] == key]
-                assert not bad, (layer, key, bad)
+                if (layer, key, value) == ("repo", "mode", "directive"):
+                    assert len(bad) == 1 and bad[0]["action"] == doctor.REPORT_ONLY
+                else:
+                    assert not bad, (layer, key, bad)
 
 
 def test_platform_runtime_keys_are_not_flagged():
@@ -431,3 +457,81 @@ def test_repeated_key_in_one_object_is_could_not_tell(tmp_path, capsys):
     assert doctor.main(argv) == 3
     out = capsys.readouterr().out
     assert "repeats a key" in out and "x" not in out.split("repeats a key")[1].splitlines()[0]
+
+
+# --- CLDDEV-180 slice 2b: hostile inputs keep the exit-3 contract ----------------
+
+_DOCTOR = pathlib.Path(__file__).resolve().parents[1] / "hooks" / "scripts" / "crew_config_doctor.py"
+
+
+def test_deep_array_is_could_not_tell(tmp_path, capsys):
+    """T1: 100,000 `[` is exit 3 ("could not tell"), never a RecursionError traceback."""
+    _, _, argv = _run(tmp_path, "[" * 100_000, None, "--json")
+    assert doctor.main(argv) == 3
+    report = json.loads(capsys.readouterr().out)
+    assert report["layers"]["repo"] == "unreadable" and report["exit"] == 3
+    assert "nested too deeply" in report["findings"][0]["detail"]
+    proc = subprocess.run([sys.executable, "-B", str(_DOCTOR)] + argv,
+                          capture_output=True, text=True, check=False, stdin=subprocess.DEVNULL)
+    assert proc.returncode == 3 and "Traceback" not in proc.stderr, proc.stderr[-400:]
+
+
+def test_deep_objects_is_walked_or_could_not_tell(tmp_path, capsys):
+    """T2: 5,000 nested objects. Chosen: `_leaves` is iterative, so where json.load
+    parses the file (it does on this Python) the walk finishes: exit 1 with an
+    `unregistered` finding. Where json.load overflows instead, that is `unreadable`,
+    exit 3. Never a traceback."""
+    _, _, argv = _run(tmp_path, '{"a":' * 5000 + "1" + "}" * 5000, None, "--json")
+    code = doctor.main(argv)
+    report = json.loads(capsys.readouterr().out)
+    if report["layers"]["repo"] == "unreadable":
+        assert code == 3
+    else:
+        assert code == 1 and any(f["kind"] == "unregistered" for f in report["findings"])
+
+
+def test_leaves_walks_a_deep_dict_without_recursing():
+    node = {"x": 1}
+    for _ in range(5000):
+        node = {"a": node}
+    leaves = doctor._leaves(node)  # pylint: disable=protected-access
+    assert len(leaves) == 1
+    parts, value = leaves[0]
+    assert len(parts) == 5001 and parts[-1] == "x" and value == 1
+
+
+def test_leaves_keeps_depth_first_order():
+    tree = {"a": {"b": 1, "c": {"d": 2}}, "e": 3, "f": {}, "g": {"h": 4}}
+    assert [p for p, _ in doctor._leaves(tree)] == [  # pylint: disable=protected-access
+        ("a", "b"), ("a", "c", "d"), ("e",), ("f",), ("g", "h")]
+
+
+@pytest.mark.parametrize("bad", ['"9"', "9.0", "true", "null"])
+def test_odd_schema_values_are_exit_3(tmp_path, capsys, bad):
+    """T3: a `schema` that is not an integer cannot be called newer or older."""
+    _, _, argv = _run(tmp_path, '{"schema": %s}' % bad, None, "--json")
+    assert doctor.main(argv) == 3
+    report = json.loads(capsys.readouterr().out)
+    assert report["exit"] == 3 and report["schemaUnreadable"] is True
+    assert any(f["kind"] == "schema" and f.get("unreadableSchema") for f in report["findings"])
+
+
+def test_flat_key_named_like_dropped_is_not_would_remove():
+    """T4: `"autopilot.ciTimeoutMinutes"` as ONE key is not the nested tombstone."""
+    findings = [f for f in doctor.diagnose_layer("repo", {"autopilot.ciTimeoutMinutes": 60})
+                if f["kind"] != "schema"]
+    assert findings and not any(f["action"] == doctor.WOULD_REMOVE for f in findings)
+    assert all(f["kind"] == "unregistered" and f["action"] == doctor.REPORT_ONLY
+               for f in findings)
+
+
+def test_nested_dropped_key_is_still_would_remove():
+    """T5: the real nested tombstone at its default stays removable."""
+    row = _action("repo", _set(_repo(), "autopilot.ciTimeoutMinutes", 60),
+                  "autopilot.ciTimeoutMinutes")
+    assert row["action"] == doctor.WOULD_REMOVE
+
+
+def test_doctor_has_no_line_over_100_characters():
+    for number, line in enumerate(_DOCTOR.read_text(encoding="utf-8").splitlines(), 1):
+        assert len(line) <= 100, f"{_DOCTOR.name}:{number}"

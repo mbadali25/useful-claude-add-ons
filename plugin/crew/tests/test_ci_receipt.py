@@ -541,6 +541,44 @@ def test_check_refuses_a_head_without_the_gate_implementation(tmp_path):
 
     assert state == cr.UNVERIFIED
     assert "gate implementation" in reason
+    assert "crew-source-only" not in reason
+
+
+@pytest.mark.parametrize("keep_workflow", [True, False])
+def test_check_in_a_consumer_repo_says_receipts_are_crew_source_only(tmp_path, keep_workflow):
+    root = _repo(tmp_path)
+    paths = [p for p in cr.GATE_IMPL if not keep_workflow or p != cr.WORKFLOW]
+    git(root, "rm", "-q", *paths)
+    git(root, "commit", "-qm", "remove crew gate sources")
+    git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+
+    state, reason, _ = _check(root)
+
+    assert state == cr.UNVERIFIED
+    assert cr.EXIT[state] == 1
+    assert "crew-source-only" in reason
+    assert "/crew:verify --all" in reason
+    assert "\n" not in reason
+
+    result = _cli(root, tmp_path, {})
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "crew-source-only" in result.stdout
+    assert "/crew:verify --all" in result.stdout
+
+
+def test_check_failed_gate_source_probes_are_unknown(tmp_path, monkeypatch):
+    root = _repo(tmp_path)
+    real = cr._git_ok
+
+    def fail_source_probe(repo, *args):
+        if args[:2] == ("cat-file", "-e") and args[2].startswith("HEAD:plugin/crew/hooks/scripts/"):
+            return False
+        return real(repo, *args)
+
+    monkeypatch.setattr(cr, "_git_ok", fail_source_probe)
+    state, reason, _ = _check(root, api={})
+    assert state == cr.UNKNOWN
+    assert "crew-source-only" not in reason
 
 
 def test_check_without_origin_main_could_not_tell(tmp_path):
