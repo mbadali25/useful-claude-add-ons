@@ -199,6 +199,12 @@ read entries under any `## [` heading.
 - crew 1.3.278: re-bump only - number on the CLDDEV-218/223/221 branch (PR #878, commit cd2a6aef1, pushed, never on main) whose review found the ratio-only R13 self-check let the quadratic mutant pass under bursty load; the fix moved it to crew 1.3.279
 - crew 1.3.286: re-bump only - number on the CLDDEV-204/243 branch (PR #886, commit be9fc068e, pushed, never on main) before merging main (crew 1.3.285, PR #883) changed plugin/crew; the change is recorded under crew 1.3.287
 
+### Removed - ai-connect 0.2.21: moved to its own repository (CLDDEV-264)
+
+- **Summary.** AI Connect left this marketplace and is now installed from [mbadali25/ai-connect](https://github.com/mbadali25/ai-connect).
+- An existing install: `claude plugin uninstall ai-connect@useful-claude-add-ons`, `claude plugin marketplace add mbadali25/ai-connect`, `claude plugin install ai-connect@ai-connect`, then re-run its installer.
+- Removed `plugin/ai-connect/`, its marketplace entry, both install-script rows, its CI workflow, and the PowerShell checker exemptions only it used. crew's AI Connect relay support stays.
+
 ### Changed — crew 1.3.300: model pins move from Sonnet and Opus 5.5 to 5.6 (CLDDEV-281)
 
 - **Summary.** `crew` 1.3.300 moves its triage defaults, fallback model, model labels and price table to Sonnet 5.6 and Opus 5.6, with cache-read prices from the pricing page on 2026-12-21. A ticket that still pins a 5.5 model keeps it in rounds 1-3 and steps up from the matching 5.6 rung after that.

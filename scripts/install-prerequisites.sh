@@ -1265,7 +1265,7 @@ MENU_NAME=(
   "SkillUI (npm) + Playwright/Chromium - extract a design system from a URL"
   "Strix AI pentesting CLI (needs Docker + an LLM API key)"
   "Obsidian desktop + claude-obsidian + obsidian-skills plugins"
-  "This repo's plugins: ai-connect, angular-lsp, bash-lsp, crew, css-lsp, gizmoduck, localgpu, obsidian-vault, powershell-lsp, pwsh-lsp, rule-of-two, sql-lsp, terraform-lsp (agents, hooks)"
+  "This repo's plugins: angular-lsp, bash-lsp, crew, css-lsp, gizmoduck, localgpu, obsidian-vault, powershell-lsp, pwsh-lsp, rule-of-two, sql-lsp, terraform-lsp (agents, hooks)"
   "graphify code graph (uv tool install graphifyy; per-repo, not global)"
   "Microsoft MCP servers (mcp-servers/): Graph, Intune, Office 365 user/admin - needs az login or tenant credentials"
   "MCP server: AWS Knowledge (docs + API refs, hosted by AWS, no credentials)"
@@ -1418,7 +1418,6 @@ unset _i
 # and a hook runs whether or not Claude agrees with it, so it is opted into explicitly.
 # Parallel arrays for the same reason SKILL_KEYS uses them - stable order.
 PLUGIN_KEYS=(
-  "ai-connect"
   "angular-lsp"
   "bash-lsp"
   "crew"
@@ -1433,7 +1432,6 @@ PLUGIN_KEYS=(
   "terraform-lsp"
 )
 PLUGIN_NAME=(
-  "ai-connect              - Peer messaging between sessions: bridge, MCP client, state+watch hooks"
   "angular-lsp             - Angular template language server (ngserver). LSP only, no hooks"
   "bash-lsp                - Bash language server (bash-language-server). LSP only, no hooks"
   "crew                    - Virtual dev team: 5 agents, 40 commands, safety hooks"
@@ -1448,7 +1446,6 @@ PLUGIN_NAME=(
   "terraform-lsp           - Terraform language server (terraform-ls). LSP only, no hooks"
 )
 PLUGIN_SPEC=(
-  "ai-connect@useful-claude-add-ons|mbadali25/useful-claude-add-ons|useful-claude-add-ons"
   "angular-lsp@useful-claude-add-ons|mbadali25/useful-claude-add-ons|useful-claude-add-ons"
   "bash-lsp@useful-claude-add-ons|mbadali25/useful-claude-add-ons|useful-claude-add-ons"
   "crew@useful-claude-add-ons|mbadali25/useful-claude-add-ons|useful-claude-add-ons"
@@ -1631,7 +1628,7 @@ GROUP_LABEL=(
   "This repo's marketplace + %s of %s skills  >"
   "Team plugins: %s of %s (superpowers, frontend-design, excalidraw, github)  >"
   "Community marketplaces + %s of %s plugins  >"
-  "This repo's plugins: %s of %s (ai-connect, angular-lsp, bash-lsp, crew, css-lsp, gizmoduck, localgpu, obsidian-vault, powershell-lsp, pwsh-lsp, rule-of-two, sql-lsp, terraform-lsp)  >"
+  "This repo's plugins: %s of %s (angular-lsp, bash-lsp, crew, css-lsp, gizmoduck, localgpu, obsidian-vault, powershell-lsp, pwsh-lsp, rule-of-two, sql-lsp, terraform-lsp)  >"
   "Skill sets: %s of %s (AWS, Terraform + Packer, Fortinet + Cisco Meraki; MSP skills pinned to a commit)  >"
 )
 GROUP_TITLE=(
