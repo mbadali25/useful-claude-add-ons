@@ -759,6 +759,13 @@ def _joined(command):
     return command, bash, _PS_CONTINUATION_RE.sub(" ", command)
 
 
+def _as_written(reading, written):
+    """True when `reading` is the command as given and joining changes nothing in it. A joined
+    reading may not be what the shell runs (after an escaped backslash the newline is text),
+    so it can add a refusal but never an allowance (CLDDEV-288)."""
+    return isinstance(written, str) and all(text == reading for text in (written, *_joined(written)))
+
+
 _QUOTE_RE = re.compile(r"[\"'\\]")
 # crew 1.3.208: a file merely named after the script (`verify-trust-explained.html`)
 # is not the script when the WHOLE command, as written, is one literal read or copy
@@ -832,14 +839,6 @@ _TYPE_LITERAL_RE = re.compile(
     r"()(?<![\w./\\-])\[(?:void|ref|string|int|long|bool|object|xml|regex|datetime|"
     r"pscustomobject|[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+)(?:\[\])?\]"
     r"(?=::|\[|\$)", re.IGNORECASE)
-# A lookup by process id that ends an `if` condition (`if (-not $ids[$p.ProcessId]) { $ids[...]
-# = 1 }`, CLDDEV-288). It is a value the condition tests, and what follows its `)` is a block,
-# not a word given to it. Group 1, the condition before it, is kept and judged. A lookup
-# anywhere else, or by another property, stays a wildcard. Not one of the shapes below: only
-# the wildcard check reads it as `$_`, a value still, and what runs is judged as written.
-_PROCESS_LOOKUP_RE = re.compile(
-    r"((?<![^\s;{}])if \((?:[^\"'`(){};&|\r\n]* )?)"
-    r"\$[A-Za-z_]\w*\[\$[A-Za-z_]\w*\.(?:Parent)?ProcessId\](?=\) \{ )", re.ASCII)
 _PROPERTY_SHAPE_RES = {
     "Bash": (),
     "PowerShell": (_BOLD_PROPERTY_RE, _INDEXED_PROPERTY_RE, _TYPE_LITERAL_RE),
@@ -2942,12 +2941,13 @@ def _machine_config_refusal(command, written, tool, cwd):
     return None
 
 
-def _settings_env_named(command, tool):
+def _settings_env_named(command, written, tool):
     """True when a reading may set a trust variable in a settings file: it names both, and a
-    word that can write. A command that only reads and prints changes neither (CLDDEV-288)."""
+    word that can write. A command that, as written, only reads changes neither (CLDDEV-288)."""
     if "settings" not in _QUOTE_RE.sub("", command).lower():
         return False
-    command = scope_data.without_reads(command) if tool == "Bash" else command
+    if tool == "Bash" and _as_written(command, written):
+        command = scope_data.without_reads(command)
     return any(_WRITES_RE.search(text) and _SETTINGS_NAME.search(text)
                and _TRUST_ENV_NAME.search(text)
                for text in dict.fromkeys((command, _QUOTE_RE.sub("", command))))
@@ -3002,11 +3002,11 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None, deep=None
     plain = isinstance(written, str) and _plain_file_command(written, tool)
     command = _without_message_arguments(command, tool)
     if deep:
-        return _trust_scan_refusal(command, plain, tool)
+        return _trust_scan_refusal(command, plain, tool, written)
     changed = _machine_config_refusal(command, written, tool, cwd)
     if changed:
         return changed
-    if _settings_env_named(command, tool):
+    if _settings_env_named(command, written, tool):
         return _SETTINGS_REFUSAL
     previous = None
     for text in (command, _QUOTE_RE.sub("", command)):
@@ -3027,10 +3027,10 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None, deep=None
         scripted = _script_verb_refusal(text)
         if scripted:
             return scripted
-    return None if deep is False else _trust_scan_refusal(command, plain, tool)
+    return None if deep is False else _trust_scan_refusal(command, plain, tool, written)
 
 
-def _trust_scan_refusal(command, plain, tool):
+def _trust_scan_refusal(command, plain, tool, written=None):
     """`_trust_reading_refusal` past its cheap checks: the quote scan, the wildcard-script rule."""
     opaque = _opaque_dynamic_import(command, tool)
     if opaque == _SCAN_OVER:
@@ -3049,8 +3049,8 @@ def _trust_scan_refusal(command, plain, tool):
     # Whether a `for` only lists its words is read where the quotes still show.
     listing = _loop_is_data(shaped, tool)
     # After `runs`, so that no lookup changes what is seen to run (CLDDEV-288).
-    if tool == "PowerShell" and not _names_runner(shaped):
-        shaped = _PROCESS_LOOKUP_RE.sub(r"\g<1>$_", shaped)
+    if tool == "PowerShell" and _as_written(command, written) and not _names_runner(shaped):
+        shaped = scope_data.PROCESS_LOOKUP_RE.sub(r"\g<1>$_", shaped)
         bare = _QUOTE_RE.sub("", shaped)
     return (_wildcard_script_refusal(shaped, runs, tool, listing)
             or _wildcard_script_refusal(bare, runs, tool, listing))

@@ -311,6 +311,17 @@ def only_compiles(command):
         _stage_compiles(stage) or _stage_reads(stage) or _stage_assigns(stage) for stage in stages)
 
 
+# PowerShell only.
+# A lookup by process id that ends an `if` condition (`if (-not $ids[$p.ProcessId]) { $ids[...]
+# = 1 }`, CLDDEV-288). It is a value the condition tests, and what follows its `)` is a block,
+# not a word given to it. Group 1, the condition before it, is kept and judged. A lookup
+# anywhere else, or by another property, stays a wildcard. Only the
+# guard's wildcard check reads it as `$_`, a value still; what runs is judged as written.
+PROCESS_LOOKUP_RE = re.compile(
+    r"((?<![^\s;{}])if \((?:[^\"'`(){};&|\r\n]* )?)"
+    r"\$[A-Za-z_]\w*\[\$[A-Za-z_]\w*\.(?:Parent)?ProcessId\](?=\) \{ )", re.ASCII)
+
+
 # Literal commit, tag, pull request and issue messages are data too.
 MESSAGE_HEAD = re.compile(
     r"(?:git[ \t]+commit|git[ \t]+tag|gh[ \t]+(?:pr[ \t]+(?:create|edit|comment)"

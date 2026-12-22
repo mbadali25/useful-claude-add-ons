@@ -701,6 +701,9 @@ reads such a lookup as a wildcard script when a variable follows it anywhere els
 command names a shell or an interpreter, even inside a search pattern. Assign the lookup to a
 variable first, and search for one program per command.
 
+Neither the settings file search nor this lookup is accepted in a command that continues a
+line with a trailing backslash or backtick. Write the command without continued lines.
+
 These harmless commands are still refused, because the guard cannot tell them from a write
 to the machine trust setting:
 

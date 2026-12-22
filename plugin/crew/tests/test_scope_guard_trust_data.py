@@ -583,6 +583,29 @@ def test_setting_a_trust_variable_blocked(command):
     assert refusal(command) == REDIRECTS
 
 
+# In double quotes `\\` and a newline are text, and the next quote closes. Joined, the backslash
+# left over escapes that quote, so one `echo` seems to print the copy that Bash runs. The file
+# name is split, so only the joined reading spells it.
+SPLIT = "~/.claude/sett\\\nings" + ".json"
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param(f'echo "{ENV} \\\\\n"; cp a.json {SPLIT} "', id="quote-ends-after-a-backslash"),
+    pytest.param(f'echo "{ENV} \\\\\r\n"; cp a.json ' + SPLIT.replace("\n", "\r\n") + ' "', id="quote-ends-crlf"),
+    pytest.param(f'echo "{ENV} \\\\\n"\ncp a.json {SPLIT} # "', id="quote-ends-then-a-line"),
+    pytest.param(f"echo {ENV} \\\\\ncp a.json {SPLIT}", id="escaped-backslash"),
+    pytest.param(f"echo {ENV} \\\\\r\ncp a.json " + SPLIT.replace("\n", "\r\n"), id="escaped-backslash-crlf"),
+    pytest.param(f"echo '{ENV} \\\n'; cp a.json {SPLIT}", id="backslash-in-quotes"),
+    pytest.param(f"echo {ENV} # x \\\ncp a.json {SPLIT}", id="backslash-ends-a-comment"),
+    pytest.param(f"echo {ENV} `\ncp a.json {SETTINGS}; echo `\n", id="substitution-joined-away"),
+    pytest.param(f"echo {ENV} # '\ncp a.json {SETTINGS} # '", id="quote-in-a-comment"),
+    pytest.param(f"echo {ENV}\r\ncp a.json {SETTINGS}\r\n", id="crlf"),
+    pytest.param(f"echo '{ENV}\n'; cp a.json {SETTINGS}", id="newline-in-quotes"),
+])
+def test_a_joined_reading_allows_no_settings_write(command):
+    assert refusal(command) == REDIRECTS
+
+
 def test_powershell_settings_rule_is_as_before():
     assert refusal(f"cat {SETTINGS}; echo {ENV}", "PowerShell") == REDIRECTS
 
@@ -625,6 +648,11 @@ def test_process_lookup_lookalike_blocked(command):
     assert "wildcard script path" in (refusal(command, "PowerShell") or "")
 
 
+@pytest.mark.parametrize("command", [f"if (-not `\n{LOOKUP}) {{ $v }}", f"$a = 1 + `\n2; if ({LOOKUP}) {{ $v }}"])
+def test_a_process_lookup_beside_a_continued_line_is_judged_as_before(command):
+    assert "wildcard script path" in (refusal(command, "PowerShell") or "")
+
+
 def test_bash_has_no_process_lookup():
     assert "wildcard script path" in (refusal(f"if ({LOOKUP}) {{ $v }}") or "")
 
@@ -634,7 +662,7 @@ def test_bash_has_no_process_lookup():
 def test_process_lookup_is_read_in_bounded_time(unit):
     text = "if (" + unit * (60_000 // len(unit))
     start = time.process_time()
-    scope_guard._PROCESS_LOOKUP_RE.sub("_", text)  # pylint: disable=protected-access
+    scope_data.PROCESS_LOOKUP_RE.sub("_", text)
     assert time.process_time() - start < 2
 
 
