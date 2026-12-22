@@ -27,7 +27,7 @@ violation visible at all. (JUDGEMENT.)
 ## Entry points
 
 - `plugin/obsidian-vault/hooks/hooks.json:3-20` - registers SessionStart, PostToolUse, SessionEnd
-  and PreCompact, each as one bash entry (CLDDEV-172, obsidian-vault 0.5.5: the four
+  and PreCompact, each as one bash entry (CLDDEV-172, obsidian-vault 0.5.7: the four
   `"shell": "powershell"` twins were removed because they exit 127 on a macOS or Linux machine
   without PowerShell, and on Windows every hook ran twice). The three `.ps1` scripts stay,
   unregistered, for their test suites; a follow-up removes them. (DERIVED from the file; the macOS
@@ -290,9 +290,9 @@ violation visible at all. (JUDGEMENT.)
   is verified; the Windows fixture behind it is not, and nobody has reproduced this on a real
   WindowsApps machine. (DERIVED, including the limitation - it is the script's own admission, not
   an inference.)
-- **Both PowerShell flavours no longer run on one host.** Until 0.5.5 `hooks.json` registered every
+- **Both PowerShell flavours no longer run on one host.** Until 0.5.7 `hooks.json` registered every
   event twice, once per flavour, so on a machine with bash *and* `pwsh` both halves of each pair
-  would fire unless the `.ps1` stands down off Windows. 0.5.5 registers only the bash entries, so
+  would fire unless the `.ps1` stands down off Windows. 0.5.7 registers only the bash entries, so
   the `.ps1` guards matter only to their own suite. All three `.ps1` wrappers open with
   `if ($env:OS -ne 'Windows_NT') { exit 0 }` -
   `plugin/obsidian-vault/hooks/scripts/bridge-status.ps1:21`,

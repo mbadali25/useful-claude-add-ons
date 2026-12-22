@@ -1,4 +1,4 @@
-# Not registered in hooks.json since obsidian-vault 0.5.5 (CLDDEV-172); the .sh twin runs on every
+# Not registered in hooks.json since obsidian-vault 0.5.7 (CLDDEV-172); the .sh twin runs on every
 # OS. Kept for its test suites until the follow-up removes it.
 # PostToolUse hook. PowerShell twin of vault-guard.sh -- both delegate to
 # vault_guard.py so neither can drift from the other. This hook can BLOCK

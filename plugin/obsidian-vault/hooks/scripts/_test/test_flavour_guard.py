@@ -3,7 +3,7 @@
 
 ## What this covers and why it exists
 
-obsidian-vault 0.5.5 (CLDDEV-172): `hooks.json` no longer registers a PowerShell hook (a
+obsidian-vault 0.5.7 (CLDDEV-172): `hooks.json` no longer registers a PowerShell hook (a
 `shell: "powershell"` entry exits 127 on a macOS or Linux machine without PowerShell), so this suite
 exits 77 (SKIP) here until the follow-up removes the unregistered `.ps1` and this file. Before that,
 `hooks.json` registers EVERY event twice - a bash `command` and a
@@ -367,7 +367,7 @@ def main():
     hooks = registered_powershell_hooks()
     print(f"== {len(hooks)} powershell hook(s) registered by {HOOKS_JSON.relative_to(PLUGIN)} ==")
     if not hooks:
-        # obsidian-vault 0.5.5 (CLDDEV-172): hooks.json registers no PowerShell hook, because a
+        # obsidian-vault 0.5.7 (CLDDEV-172): hooks.json registers no PowerShell hook, because a
         # `shell: "powershell"` entry exits 127 on a macOS or Linux machine without PowerShell. The
         # .ps1 files stay for their own suites until a follow-up removes them. Nothing registered
         # means nothing for this suite to hold to the guard: SKIP, never a vacuous pass.

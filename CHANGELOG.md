@@ -198,6 +198,13 @@ read entries under any `## [` heading.
 - crew 1.3.278: re-bump only - number on the CLDDEV-218/223/221 branch (PR #878, commit cd2a6aef1, pushed, never on main) whose review found the ratio-only R13 self-check let the quadratic mutant pass under bursty load; the fix moved it to crew 1.3.279
 - crew 1.3.286: re-bump only - number on the CLDDEV-204/243 branch (PR #886, commit be9fc068e, pushed, never on main) before merging main (crew 1.3.285, PR #883) changed plugin/crew; the change is recorded under crew 1.3.287
 
+### Fixed - obsidian-vault 0.5.7: no hook registers `shell: "powershell"` (CLDDEV-172)
+
+- `hooks.json`: the four PowerShell entries are removed; they exit 127 on macOS or Linux without PowerShell, and on
+  Windows every hook ran twice. The bash entries are unchanged. The `.ps1` scripts stay, unregistered (CLDDEV-192).
+- The flavour-guard suite is not run when `hooks.json` registers no PowerShell hook.
+- The ai-connect half of this change moved to mbadali25/ai-connect (PR #2); ai-connect is unchanged here.
+
 ### Changed — crew 1.3.299: the scope guard closes more trust-text gaps (CLDDEV-215)
 
 - **Summary.** `crew` 1.3.299 makes the scope guard refuse more ways a command could write the verify-gate trust record: run-time imports beside a writer call, quote-split or brace-built call names, git commands that write a file into the store, short file-name aliases and dot-segment paths.

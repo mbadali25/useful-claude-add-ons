@@ -14,7 +14,7 @@ Read the **Hooks** section of any plugin before installing it. Commands and agen
 | **Version** | 0.2.21<!-- claim: plugin-version:ai-connect --> |
 | **Install** | `claude plugin install ai-connect@useful-claude-add-ons`, then the plugin directory's own `install.sh --client` / `install.cmd -Client` (or `--server` on the bridge machine). Over Tailscale, one run per machine instead: `deploy/setup.sh` / `deploy\setup.ps1` (`bridge`, `peer`, `session`; `session --project` for the opt-in one-name-per-project mode), which prints its plan and changes nothing until `--apply` |
 | **Menu item** | 19, `repo-plugins` — **off by default**, like every plugin in that group |
-| **Registers** | Hooks on 2 events: a watcher registered once, as `sh watch.sh`, which starts `watch.ps1` itself on Windows. **No agents, no commands, no skills.** The MCP server is registered by the plugin's installer (`claude mcp add -s user ai-connect`), not by the manifest, and the same installer writes four `mcp_tool` state hooks into your Claude Code settings |
+| **Registers** | Hooks on 2 events: a watcher registered once per flavour (`watch.sh` / `watch.ps1`). **No agents, no commands, no skills.** The MCP server is registered by the plugin's installer (`claude mcp add -s user ai-connect`), not by the manifest, and the same installer writes four `mcp_tool` state hooks into your Claude Code settings |
 | **Upstream** | [Peuqui/AI-Connect](https://github.com/Peuqui/AI-Connect) at `be1b7e093f69230f1bd9418dbbf4e7072fd73c55`, MIT. Attribution, the upstream licence and the list of changes are in [`ai-connect/NOTICE`](ai-connect/NOTICE) |
 | **Upstream guide** | [`ai-connect/README.md`](ai-connect/README.md) |
 
@@ -28,7 +28,7 @@ This is a hardened fork. Against upstream it adds per-peer tokens stored as SHA-
 |---|---|---|
 | `watch.sh` / `watch.ps1` | `SessionStart`, `Stop` | `asyncRewake`, 7-day timeout. Runs `integrations/claude-code/aiconnect_watch.py` with the venv this machine was set up with (see "Where the venv lives" below), which waits on the bridge for a message to this session's peer name; on one it prints the message framed as untrusted data and exits 2, which wakes the session. One watcher per session (the bridge turns away a second, which exits 0) |
 
-`hooks.json` registers only `watch.sh`, for every OS (a second `shell: "powershell"` entry exits 127 on a macOS or Linux machine without PowerShell, CLDDEV-172). When `$OS` is `Windows_NT` (Git Bash), `watch.sh` runs `watch.ps1` with `-File` and exits with its exit code, so the wake-up exit 2 comes through; `watch.ps1` stands down when it is not Windows. PowerShell is looked up at `/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe` first, so a `PATH` that a project's settings set does not choose it; the caller's `PATH` is the fallback only where that file is missing. With no PowerShell at all the hook says so on stderr and exits 0.
+The two watcher scripts are a flavour pair: on Windows Claude Code runs both entries, so `watch.sh` stands down when `$OS` is `Windows_NT` and `watch.ps1` stands down when it is not. The PowerShell entry ends with `; exit $LASTEXITCODE`, without which PowerShell's `-Command` turns the wake-up exit 2 into a 1.
 
 **Until the installer has run, the plugin is silent.** With no venv in any of the places below and no `~/.config/ai-connect/config.yaml`, the watcher exits 0 and prints nothing on either event. Once the installer has run and a plugin update then leaves the new directory without a venv (the config is still there, and deploy made no venv either), it exits 1 with a stderr line naming the places it looked and the installer to re-run. Nothing here blocks a tool call or a prompt: the only non-zero exit that changes behaviour is the watcher's 2, and that resumes an idle session rather than stopping one.
 
@@ -804,9 +804,9 @@ Nothing keeps running afterwards — there were no hooks. Ollama, the models it 
 | | |
 |---|---|
 | **Source** | [`obsidian-vault/`](obsidian-vault) |
-| **Version** | 0.5.5<!-- claim: plugin-version:obsidian-vault --> |
+| **Version** | 0.5.7<!-- claim: plugin-version:obsidian-vault --> |
 | **Install** | `claude plugin install obsidian-vault@useful-claude-add-ons` |
-| **Registers** | 2 agents, 11 commands, 3 skills, 8 hook entries (3 scripts × `.sh`/`.ps1`) across 4 events |
+| **Registers** | 2 agents, 11 commands, 3 skills, 4 hook entries (3 `.sh` scripts) across 4 events |
 | **Upstream guide** | [`obsidian-vault/README.md`](obsidian-vault/README.md) |
 
 Makes one or more Obsidian vaults Claude Code's durable, token-efficient
@@ -827,9 +827,8 @@ per vault, never one server juggling two.
 ### Hooks — the part that runs without being asked
 
 Three scripts across four events (`vault-capture` is registered twice, for
-`SessionEnd` and `PreCompact`), each a `.sh`/`.ps1` pair delegating to one
-shared Python module per script, so the two flavours cannot drift - 8 hook
-entries.
+`SessionEnd` and `PreCompact`), 4 hook entries. Only the `.sh` wrappers are
+registered, on every OS (CLDDEV-172); the `.ps1` twins stay for their test suites.
 
 | Script | Event | What it does |
 |---|---|---|

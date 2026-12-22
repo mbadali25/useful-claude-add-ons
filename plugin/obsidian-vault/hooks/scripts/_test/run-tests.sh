@@ -524,7 +524,7 @@ py_suite "all six probes: proof of Python 3.8+, bounded, process tree killed" \
   test_python_probe_proof.py
 
 # --- the PowerShell flavour guard ------------------------------------------
-# Until obsidian-vault 0.5.5 (CLDDEV-172) hooks.json registered every event TWICE, once per
+# Until obsidian-vault 0.5.7 (CLDDEV-172) hooks.json registered every event TWICE, once per
 # flavour; now it registers no PowerShell hook and this suite exits 77 (SKIP). On a host with
 # BOTH interpreters both would run unless each .ps1 stands down off Windows.
 # The suite derives its file list from hooks.json, so a newly registered hook
