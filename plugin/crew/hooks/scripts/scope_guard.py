@@ -832,9 +832,16 @@ _TYPE_LITERAL_RE = re.compile(
     r"()(?<![\w./\\-])\[(?:void|ref|string|int|long|bool|object|xml|regex|datetime|"
     r"pscustomobject|[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+)(?:\[\])?\]"
     r"(?=::|\[|\$)", re.IGNORECASE)
+# A lookup by process id that ends an `if` condition (`if (-not $ids[$p.ProcessId]) { $ids[...]
+# = 1 }`, CLDDEV-288). It is a value the condition tests, and what follows its `)` is a block,
+# not a word given to it. Group 1, the condition before it, is kept and judged. A lookup
+# anywhere else, or by another property, stays a wildcard.
+_PROCESS_LOOKUP_RE = re.compile(
+    r"((?<![^\s;{}])if \((?:[^\"'`(){};&|\r\n]* )?)"
+    r"\$[A-Za-z_]\w*\[\$[A-Za-z_]\w*\.(?:Parent)?ProcessId\](?=\) \{ )", re.ASCII)
 _PROPERTY_SHAPE_RES = {
     "Bash": (),
-    "PowerShell": (_BOLD_PROPERTY_RE, _INDEXED_PROPERTY_RE, _TYPE_LITERAL_RE),
+    "PowerShell": (_BOLD_PROPERTY_RE, _INDEXED_PROPERTY_RE, _TYPE_LITERAL_RE, _PROCESS_LOOKUP_RE),
 }
 # What only prints or stores its words (fix round 3): a runner word among them is
 # text, unless a substitution or block opens it (`_opened_command_runs`), or a later
@@ -2930,6 +2937,17 @@ def _machine_config_refusal(command, written, tool, cwd):
     return None
 
 
+def _settings_env_named(command, tool):
+    """True when a reading may set a trust variable in a settings file: it names both, and a
+    word that can write. A command that only reads and prints changes neither (CLDDEV-288)."""
+    if "settings" not in _QUOTE_RE.sub("", command).lower():
+        return False
+    command = scope_data.without_reads(command) if tool == "Bash" else command
+    return any(_WRITES_RE.search(text) and _SETTINGS_NAME.search(text)
+               and _TRUST_ENV_NAME.search(text)
+               for text in dict.fromkeys((command, _QUOTE_RE.sub("", command))))
+
+
 _MESSAGE_HEAD = scope_data.MESSAGE_HEAD
 _blank_message_literals = scope_data.blank_message_literals
 _MESSAGE_STAGE = re.compile(
@@ -2983,14 +3001,13 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None, deep=None
     changed = _machine_config_refusal(command, written, tool, cwd)
     if changed:
         return changed
+    if _settings_env_named(command, tool):
+        return _SETTINGS_REFUSAL
     previous = None
     for text in (command, _QUOTE_RE.sub("", command)):
         if text == previous:
             continue
         previous = text
-        if ("settings" in text.lower() and _WRITES_RE.search(text)
-                and _SETTINGS_NAME.search(text) and _TRUST_ENV_NAME.search(text)):
-            return _SETTINGS_REFUSAL
         if _TRUST_RE.search(text):
             return ("it changes the verify trust store (`verify_trust.py approve`, `allow-owner`, "
                     "`disallow-owner` or `revoke`); only a person at a terminal trusts a repo")

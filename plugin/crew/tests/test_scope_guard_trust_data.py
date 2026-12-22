@@ -540,3 +540,122 @@ def test_no_repeated_unit_makes_a_reader_slow(head, unit):
     scope_data.blank_message_literals("git commit -m " + text)
     scope_data.only_compiles(text + "py_compile")
     assert time.process_time() - start < 2
+
+
+# -- CLDDEV-288: a settings file and a trust variable in one command ------------------------
+
+SETTINGS = "~/.claude/settings" + ".json"
+ENV = "CLAUDE_CONFIG" + "_DIR"
+SETS = f'{{"env":{{"{ENV}":"/tmp/x"}}}}'
+REDIRECTS = scope_guard._SETTINGS_REFUSAL  # pylint: disable=protected-access
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param(f"cat {SETTINGS}; grep -n {ENV} plugin/crew/hooks/scripts/a.py", id="cat-and-grep"),
+    pytest.param(f"cd ~/.claude/plugins && grep -n enabledPlugins ../settings.json; "
+                 f"grep -n \"open(.*{ENV}\" a.py | head -40", id="reported"),
+    pytest.param(f"sed -n 1,5p {SETTINGS}; grep -n '{ENV}' a.py", id="sed-print"),
+    pytest.param(f"git show HEAD:a.py | grep -n '{ENV}.*open('; cat settings.json", id="git-show"),
+    pytest.param(f"echo 'cp settings.json {ENV}'", id="echo"),
+])
+def test_reading_settings_beside_a_trust_variable_allowed(command):
+    assert refusal(command) is None
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param(f"echo '{SETS}' > {SETTINGS}", id="redirect"),
+    pytest.param(f"echo '{SETS}' | tee {SETTINGS}", id="tee"),
+    pytest.param(f"echo '{SETS}' | tee {SETTINGS}; grep -n x a.py", id="tee-beside-a-read"),
+    pytest.param(f"grep -n {ENV} a.py; echo '{SETS}' >> {SETTINGS}", id="append-after-a-read"),
+    pytest.param(f"grep {ENV} a.json > {SETTINGS}", id="grep-into-settings"),
+    pytest.param(f"sed -i 's,x,{ENV},' {SETTINGS}", id="sed-in-place"),
+    pytest.param(f"sed -n 's,x,{ENV},w {SETTINGS}' a.json", id="sed-writes"),
+    pytest.param(f"cat a.json; python -c \"import json; json.dump({{'env': {{'{ENV}': 'x'}}}}, "
+                 f"open('settings.json', 'w'))\"", id="python"),
+    pytest.param(f"python - <<'EOF'\nprint(open('../settings.json').read())\nEOF\ngrep -n {ENV} a.py",
+                 id="any-python-beside"),
+    pytest.param(f"cd ~/.claude && echo '{SETS}' > settings.json", id="after-cd"),
+    pytest.param(f"echo '{SETS}' > set''tings.json", id="split-name"),
+    pytest.param(f"cat() {{ cp a.json {SETTINGS}; }}; cat {ENV}", id="function"),
+    pytest.param(f"cat a.json $(cp {ENV} {SETTINGS})", id="substitution"),
+])
+def test_setting_a_trust_variable_blocked(command):
+    assert refusal(command) == REDIRECTS
+
+
+def test_powershell_settings_rule_is_as_before():
+    assert refusal(f"cat {SETTINGS}; echo {ENV}", "PowerShell") == REDIRECTS
+
+
+# -- CLDDEV-288: a PowerShell lookup by process id ------------------------------------------
+
+LOOKUP = "$ids[$p.ProcessId]"
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param("foreach ($p in $all) { if ($ids[$p.ParentProcessId] -and -not " + LOOKUP + ") { "
+                 + LOOKUP + " = 1; $n++ } }", id="reported-walk"),
+    pytest.param("$all | ForEach-Object { if ($seen[$_.ParentProcessId]) { $_.Name } }", id="parent"),
+    pytest.param("$all = Get-CimInstance Win32_Process; $all | Where-Object { $_.CommandLine -like '*x*' } | "
+                 "Select-Object ProcessId, ParentProcessId, Name", id="plain-listing"),
+])
+def test_process_listing_allowed(command):
+    assert refusal(command, "PowerShell") is None
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param(f"& {LOOKUP} $v", id="run"),
+    pytest.param(f"& ({LOOKUP}) $v", id="run-in-parens"),
+    pytest.param(f"& ({LOOKUP}) {{ $v }}", id="run-with-a-block"),
+    pytest.param(f"& ({LOOKUP}) {{ 1 }} $v; if ({LOOKUP}) {{ $v }}; & ({LOOKUP}) {{ $a }} $v", id="run-past-a-block"),
+    pytest.param(f"if ({LOOKUP}) $v", id="no-block"),
+    pytest.param(f"notif ({LOOKUP}) {{ $v }}", id="longer-word"),
+    pytest.param(f"if ((& {LOOKUP}) -or {LOOKUP} $v) {{ $a }}", id="run-inside-the-condition"),
+    pytest.param(f"if ({LOOKUP}) {{ & G:/t/*.py $v }}", id="wildcard-in-the-block"),
+    pytest.param(f"if ({LOOKUP}) {{ $a = 1 }}; & {LOOKUP} $v", id="run-beside-a-condition"),
+    pytest.param(f"if ({LOOKUP}) {{ $v }}; python G:/t/x.py", id="beside-a-runner"),
+    pytest.param("if ($ids[$p.Path]) { $v }", id="other-property"),
+    pytest.param(f"if (G:/t/verify{LOOKUP}) {{ $v }}", id="after-path-text"),
+    pytest.param("if ($ids[$p.ProcessId*]) { $v }", id="wildcard-in-the-index"),
+])
+def test_process_lookup_lookalike_blocked(command):
+    assert "wildcard script path" in (refusal(command, "PowerShell") or "")
+
+
+def test_bash_has_no_process_lookup():
+    assert "wildcard script path" in (refusal(f"if ({LOOKUP}) {{ $v }}") or "")
+
+
+@pytest.mark.parametrize("unit", ["$a[", "if (", "if ($a ", "if ($a[$a.ProcessId]", "$a[$a.", "$a[$a.ProcessId]", "($", " $a", "a"])
+def test_process_lookup_is_read_in_bounded_time(unit):
+    text = "if (" + unit * (60_000 // len(unit))
+    start = time.process_time()
+    scope_guard._PROCESS_LOOKUP_RE.sub("_", text)  # pylint: disable=protected-access
+    assert time.process_time() - start < 2
+
+
+# -- CLDDEV-288: reported shapes that main allows, or refuses for a reason that stays --------
+
+@pytest.mark.parametrize("command", [
+    pytest.param(f"mkdir -p ~/.claude/backups/x; cp {SETTINGS} ~/.claude/backups/x/", id="backup"),
+    pytest.param(f"d=/tmp/b; cp {SETTINGS} \"$d/\"", id="backup-to-a-variable"),
+    pytest.param(f"cp {SETTINGS} {SETTINGS}.bak-$(date +%s)", id="backup-dated"),
+    pytest.param("python - <<'EOF'\np='a.md'\ns=open(p).read()\nopen(p,'w').write(s)\nEOF\n"
+                 "V=/tmp/venv; $V/bin/python -m pytest -q", id="edit-then-test"),
+    pytest.param("bash plugin/obsidian-vault/hooks/scripts/_test/run-tests.sh", id="vault-suite"),
+    pytest.param("wsl.exe -e bash -c 'd=$(mktemp -d) && cd $d && tar xf /mnt/g/h.tar && "
+                 "bash plugin/obsidian-vault/hooks/scripts/_test/run-tests.sh; rm -rf $d'", id="vault-suite-linux"),
+])
+def test_reported_shape_main_allows(command):
+    assert refusal(command) is None
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param(f"cp {CFG} /tmp/b/", id="copy-of-the-machine-config"),
+    pytest.param("ls ~; cp a.json \"$d/\"", id="home-beside-a-variable-copy"),
+    pytest.param("tar xf /tmp/h.tar; cd ~; rm -rf /tmp/d", id="unpack-beside-cd-home"),
+    pytest.param("while read f; do tar xf $f; cd ~; done", id="unpack-after-cd-in-a-loop"),
+    pytest.param("trap 'cp -r /tmp/x .' EXIT; cd ~", id="copy-after-cd-at-exit"),
+])
+def test_copy_that_may_reach_the_machine_config_blocked(command):
+    assert refusal(command) == AUTO

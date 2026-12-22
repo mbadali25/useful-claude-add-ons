@@ -674,7 +674,8 @@ substitutions, globs, comments and assignments keep the body under review.
 Put a space or an operator after the closing quote of a delimiter: Bash reads `'EOF'2>&1` as
 the delimiter `EOF2`, so the guard judges such a body in full.
 
-In Bash, this plain command no longer counts as a change to the machine trust setting:
+In Bash, this plain command no longer counts as a change to the machine trust setting, or to
+a Claude settings file named beside a variable such as `CLAUDE_CONFIG_DIR`:
 
 - A search or listing that only names the setting. Every command that runs must be a
   reader, such as `grep`, `rg`, `cat`, `head`, `ls`, `git log`, `git diff` or `git show`,
@@ -693,6 +694,22 @@ Write tool instead.
 The wildcard check also accepts `python -m py_compile FILES` when the command does nothing
 else but read. After a `cd`, inside a loop or beside another program it is judged as before.
 PowerShell commands get none of these allowances.
+
+In PowerShell, a process listing may test a lookup by process id at the end of an `if`
+condition, such as `if (-not $ids[$p.ProcessId]) { $ids[$p.ProcessId] = 1 }`. The guard still
+reads such a lookup as a wildcard script when a variable follows it anywhere else, or when the
+command names a shell or an interpreter, even inside a search pattern. Assign the lookup to a
+variable first, and search for one program per command.
+
+These harmless commands are still refused, because the guard cannot tell them from a write
+to the machine trust setting:
+
+- Inline Python or `jq` that reads a settings file beside a search for `CLAUDE_CONFIG_DIR`.
+  Run them as two commands.
+- A copy into a variable folder, or an unpack, in a command that also names a folder above
+  the setting, such as your home folder or `/`. That includes a closing `cd /`, and the `/`
+  that joins paths in inline Python. Write the target folder out, and use separate commands.
+- A copy of the crew machine config itself. Copy it from your own terminal.
 
 The guard still checks the whole script for trust commands, imports, assembled commands,
 store writes and overrides. You can also feed Python directly with

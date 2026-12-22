@@ -842,7 +842,8 @@ to set the destination. Otherwise, pipes, redirects, quotes, variables,
 substitutions, globs, comments and assignments keep the body under review.</p>
 <p>Put a space or an operator after the closing quote of a delimiter: Bash reads <code>'EOF'2&gt;&amp;1</code> as
 the delimiter <code>EOF2</code>, so the guard judges such a body in full.</p>
-<p>In Bash, this plain command no longer counts as a change to the machine trust setting:</p>
+<p>In Bash, this plain command no longer counts as a change to the machine trust setting, or to
+a Claude settings file named beside a variable such as <code>CLAUDE_CONFIG_DIR</code>:</p>
 <ul>
 <li>A search or listing that only names the setting. Every command that runs must be a
   reader, such as <code>grep</code>, <code>rg</code>, <code>cat</code>, <code>head</code>, <code>ls</code>, <code>git log</code>, <code>git diff</code> or <code>git show</code>,
@@ -859,6 +860,21 @@ Write tool instead.</p>
 <p>The wildcard check also accepts <code>python -m py_compile FILES</code> when the command does nothing
 else but read. After a <code>cd</code>, inside a loop or beside another program it is judged as before.
 PowerShell commands get none of these allowances.</p>
+<p>In PowerShell, a process listing may test a lookup by process id at the end of an <code>if</code>
+condition, such as <code>if (-not $ids[$p.ProcessId]) { $ids[$p.ProcessId] = 1 }</code>. The guard still
+reads such a lookup as a wildcard script when a variable follows it anywhere else, or when the
+command names a shell or an interpreter, even inside a search pattern. Assign the lookup to a
+variable first, and search for one program per command.</p>
+<p>These harmless commands are still refused, because the guard cannot tell them from a write
+to the machine trust setting:</p>
+<ul>
+<li>Inline Python or <code>jq</code> that reads a settings file beside a search for <code>CLAUDE_CONFIG_DIR</code>.
+  Run them as two commands.</li>
+<li>A copy into a variable folder, or an unpack, in a command that also names a folder above
+  the setting, such as your home folder or <code>/</code>. That includes a closing <code>cd /</code>, and the <code>/</code>
+  that joins paths in inline Python. Write the target folder out, and use separate commands.</li>
+<li>A copy of the crew machine config itself. Copy it from your own terminal.</li>
+</ul>
 <p>The guard still checks the whole script for trust commands, imports, assembled commands,
 store writes and overrides. You can also feed Python directly with
 <code>python3 - &lt;&lt;'EOF'</code> or save the script with the Write tool and run it separately.</p>
