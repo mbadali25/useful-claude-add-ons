@@ -48,7 +48,7 @@ worked around:
    numbers); an unreadable report or graph, or a graph with no `links`, is exit 2.
 5. Exit 0 prints the changed paths under the graph directory.
 
-It never stages, commits or pushes. Whoever ran it commits the pair: you, or
+It never stages, commits or pushes. Whoever ran it commits the changed files git tracks: you, or
 the phase that named `/crew:graph --refresh` (`/crew:implement` step 6,
 `/crew:autopilot`'s refresh phase).
 

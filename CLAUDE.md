@@ -209,19 +209,22 @@ models, desktop apps, and the real-`claude` `drift-detection.sh` run. Follow-up,
 
 ## Memory - where the code map and runbooks live
 
-Two maps, both **in this repo**, both tracked; no Obsidian vault. The history and measurements
-behind every rule here are in `docs/claude-md-evidence.md`, "From Memory".
+Two maps, both **in this repo**; no Obsidian vault. The code map is tracked; of the graph only the
+report is. The history and measurements behind every rule here are in `docs/claude-md-evidence.md`, "From Memory".
 
 - **`.crew/codemap/`** — the prose map: one file per subsystem, each claim marked DERIVED (with a
   `path:line`) or JUDGEMENT, each file carrying an `anchor:` commit; `INDEX.md` is the contents.
   Refresh with `/crew:onboard --refresh <subsystem>`. Anchor length does not matter (7-40
   characters all compare on their first 7); grep `[:7] == head[:7]` rather than trusting a line
   number for where that happens.
-- **`graphify-out/graph.json` and `graphify-out/GRAPH_REPORT.md`** — the mechanical graph, both
-  tracked. **`graphify update .` owns the pair** (decided 2026-09-12). A hand-run
-  `graphify . --no-viz --code-only` writes `graph.json` alone and does not reproduce what is in git;
+- **`graphify-out/graph.json` and `graphify-out/GRAPH_REPORT.md`** — the mechanical graph. **Only
+  the report is tracked; `graph.json` is ignored and built locally** (CLDDEV-276, owner decision
+  2026-12-21). A fresh clone or worktree has none: run `graphify update .` at its root (minutes, no
+  API key). Until then `graphStale` fires, but the refresh check says `not applicable` and passes.
+  Never `git add -f` it. **`graphify update .` owns the pair** (decided 2026-09-12): a hand-run
+  `graphify . --no-viz --code-only` writes `graph.json` alone, so the tracked report falls behind;
   if you run it anyway, follow with `graphify cluster-only .` and compare the report's `## Summary`
-  with the graph's `nodes` / `links` (**`links`, not `edges`**) before committing.
+  with the graph's `nodes` / `links` (**`links`, not `edges`**) before committing the report.
 - **A background rebuild starts on every commit, checkout and pull** (log:
   `~/.cache/graphify-rebuild.log`) and will overwrite a build you are measuring. Wait for the log to
   stop growing first.
@@ -231,8 +234,8 @@ behind every rule here are in `docs/claude-md-evidence.md`, "From Memory".
 An `anchor:` behind HEAD means *re-check the claims*, not that they are wrong. Do the per-path check
 first — `git diff --name-only <anchor>..HEAD -- <paths the map documents>` — because a repo-wide
 version bump moves every anchor without invalidating a word. Empty output means current despite the
-lag. The same comparison for `graphify-out/` and `docs/diagrams/` can never come out current: they
-are tracked, so committing one advances HEAD past the sha it records.
+lag. The same comparison for `graphify-out/GRAPH_REPORT.md` and `docs/diagrams/` can never come out
+current: they are tracked, so committing one advances HEAD past the sha it records.
 
 <!-- crew-ignore-policy:list -->
 Decisions in `docs/adr/`. The gitignore policy for the rest, stated once: `.crew/*` is ignored
