@@ -608,6 +608,7 @@ def test_a_trust_variable_after_a_slash_blocked(command):
     pytest.param("bash -c \"sed -i s/a/b/ /home/me/p/settings.json\"", id="home-directory-nested"),
     pytest.param("sed -i 's/a\\/b/c/' /home/me/p/settings.json", id="escaped-slash"),
     pytest.param("cp src/home/settings.json /tmp/x", id="directory-named-home"),
+    pytest.param("cp /mnt/s/users/home/settings.json /tmp/x", id="directory-named-s"),
     pytest.param("sed -i 's/a/b/' $HOME/p/settings.json", id="home-variable"),
     pytest.param(f"sed -i 's/x/COLOR/' {SETTINGS}", id="other-name"),
     pytest.param(f"sed -i 's/x/{ENV}/' a.json", id="other-file"),
@@ -617,13 +618,25 @@ def test_settings_edit_without_a_trust_variable_allowed(command):
     assert refusal(command) is None
 
 
-@pytest.mark.parametrize("unit", ["s/", "s/x/", "/", "s/\\/", "\\", "q/", " s/a", "& ", ". ", "& *.py ", "& $a[", "("])
-def test_the_new_shapes_are_read_in_bounded_time(unit):
-    text = unit * (60_000 // len(unit))
+@pytest.mark.parametrize("head, unit", [
+    ("", "s/"), ("", "s/x/"), ("", "/"), ("", "s/\\/"), ("", "\\"), ("", "q/"), ("", " s/a"), ("", "& "),
+    ("", ". "), ("", "& *.py "), ("", "& $a["), ("", "("), ("", "\n"), ("", "{."), ("", "=. "), ("", "&'"),
+    # One called word, glued: each unclosed index was read to the end of the text (review 1).
+    ("& ", "$a["), ("& ", "["), ("& ", "*.["), ("& *", "$a[]"), ("& '", "$a["), (". ", "$a["),
+])
+def test_the_new_shapes_are_read_in_bounded_time(head, unit):
+    text = head + unit * (120_000 // len(unit))
     start = time.process_time()
-    scope_data.slashed_trust_name(text, text)
-    scope_data.calls_wildcard(text, lambda word: True)
+    for ending in ("", " $v", "' $v"):
+        scope_data.slashed_trust_name(text + ending, text)
+        scope_data.calls_wildcard(text + ending, scope_guard._may_name_python)  # pylint: disable=protected-access
     assert time.process_time() - start < 2
+
+
+def test_a_long_called_word_is_judged_well_inside_the_guard_cap():
+    start = time.process_time()
+    refusal("& " + "$a[" * 40_000, "PowerShell")
+    assert time.process_time() - start < 5
 
 
 # -- CLDDEV-294: PowerShell inside an `if` ---------------------------------------------------
@@ -643,6 +656,12 @@ LOOKUP = "$ids[$p.ProcessId]"
     pytest.param(f"if (& '/t/v*.py' -a {LOOKUP}) {{ 1 }}", id="quoted-call-before-a-lookup"),
     pytest.param(f"if (& /t/v*.[p]y({LOOKUP})) {{ 1 }}", id="lookup-in-brackets"),
     pytest.param("& /t/v*.py -a $v", id="outside-an-if"),
+    pytest.param(". /t/v*.py -a $v", id="source-at-the-start"),
+    pytest.param("ls &&  . /t/v*.py -a $v", id="source-after-and"),
+    pytest.param("if ($a) { 1 } . /t/v*.py -a $v", id="source-after-a-block"),
+    pytest.param("& {. /t/v*.py -a $v}", id="source-in-a-called-block"),
+    pytest.param("return . /t/v*.py -a $v", id="source-returned"),
+    pytest.param(f"& /t/{'v' * 600}*.txt -a $v", id="long-word"),
 ])
 def test_powershell_run_inside_a_condition_blocked(command):
     assert "wildcard script path" in (refusal(command, "PowerShell") or "")
@@ -657,7 +676,7 @@ def test_powershell_run_inside_a_condition_blocked(command):
     pytest.param("& /t/v.py -a $v", id="call-a-literal-path"),
     pytest.param("& $x -Filter *.py -Root $v", id="wildcard-operand"),
     pytest.param("& /t/v*.py; $v", id="variable-in-the-next-command"),
-    pytest.param("Get-ChildItem . *.py -Name; $v", id="dot-as-a-directory"),
+    pytest.param("Get-ChildItem . *.py -Exclude $skip", id="dot-as-a-directory"),
 ])
 def test_powershell_condition_without_a_wildcard_script_allowed(command):
     assert refusal(command, "PowerShell") is None

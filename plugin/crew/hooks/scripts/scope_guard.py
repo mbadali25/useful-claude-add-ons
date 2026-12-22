@@ -3050,10 +3050,10 @@ def _trust_scan_refusal(command, plain, tool, written=None):
     bare = _QUOTE_RE.sub("", shaped)
     runs = _runs_in_either_reading(shaped, bare, tool)
     listing = _loop_is_data(shaped, tool)  # read where the quotes still show
-    if tool == "PowerShell" and any(scope_data.calls_wildcard(text, _may_name_python) for text in (shaped, bare)):
-        return _WILDCARD_REFUSAL
     return (_wildcard_script_refusal(shaped, runs, tool, listing)
-            or _wildcard_script_refusal(bare, runs, tool, listing))
+            or _wildcard_script_refusal(bare, runs, tool, listing)
+            or (_WILDCARD_REFUSAL if tool == "PowerShell" and any(
+                scope_data.calls_wildcard(text, _may_name_python) for text in (shaped, bare)) else None))
 
 
 def trust_refusal(data):
