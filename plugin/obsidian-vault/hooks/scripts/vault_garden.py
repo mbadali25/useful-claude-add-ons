@@ -96,9 +96,10 @@ MAX_FAILURES = 3
 # Measured gardener sessions (9 to 37 MB transcripts) took 2 to 3.5 minutes each;
 # 120 s is the shortest of those, so below it a start could only be cut off.
 MIN_START_SECONDS = 120
-# The default processor's whole toolbox (no Agent, no Bash) and its model.
+# The default processor's whole toolbox (no Agent, no Bash), model and effort.
 PROCESSOR_TOOLS = "Read,Write,Edit,Grep,Glob"
-PROCESSOR_MODEL = "claude-sonnet-5-5"
+PROCESSOR_MODEL = "claude-sonnet-5-6"
+PROCESSOR_EFFORT = "high"
 WROTE_PREFIX = "GARDENER-WROTE:"
 ITEM_RE = re.compile(r"^- \[( |x|X)\] (.*)$")
 TS_RE = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2})")
@@ -549,6 +550,7 @@ def default_processor(vault, item):  # pylint: disable=unused-argument
             "--settings", HOOKS_OFF_SETTINGS,
             "--strict-mcp-config",
             "--model", PROCESSOR_MODEL,
+            "--effort", PROCESSOR_EFFORT,
             "--permission-mode", "acceptEdits",
             "--tools", PROCESSOR_TOOLS,
             "--allowedTools", PROCESSOR_TOOLS,
@@ -750,6 +752,15 @@ def run_processor(argv, vault, timeout, prompt=None):
     return True, reported, None
 
 
+# What a CLI that predates --effort prints before doing anything.
+NO_EFFORT_ERROR = "unknown option '--effort'"
+
+
+def without_effort(argv):
+    at = argv.index("--effort")
+    return argv[:at] + argv[at + 2:]
+
+
 # --- run -------------------------------------------------------------------------------
 
 def log_path():
@@ -883,8 +894,13 @@ def _process_item(vault, item, processor, clock, deadline, before_snapshot=None)
         return False, [], ("the run's time budget was spent snapshotting the vault before "
                            "this item's processor could start"), before, False
     prompt = default_prompt(vault, item) if processor is None else None
-    ok, reported, detail = run_processor(processor_argv(processor, vault, item),
-                                         vault, remaining, prompt)
+    argv = processor_argv(processor, vault, item)
+    ok, reported, detail = run_processor(argv, vault, remaining, prompt)
+    if processor is None and not ok and NO_EFFORT_ERROR in detail:
+        remaining = deadline - clock()
+        if remaining > 0:
+            _log(f"note {item['id']}: this claude CLI rejects --effort; retrying once without it")
+            ok, reported, detail = run_processor(without_effort(argv), vault, remaining, prompt)
     after = snapshot(vault, previous=before)
     if not after["complete"]:
         return False, [], after["detail"], after, False

@@ -19,14 +19,14 @@ One line per key below. Everything else is in `docs/configuration/` beside this 
 | `mode` | both, ratchet | `null` (repo), `"guided"` (machine) | `core` | Operating mode. `guided` (default) asks the person at each step; `directive` lets crew plan and decide routine questions itself. Only the machine file may set `directive`, and switching to it is a protected widening; a repo, ticket or `--guided` run may only set `guided`. Unknown or unreadable reads as `guided`. Nothing reads it before R-D4. |
 | `qa.provider` | both | `"auto"` | `providers` | Who reviews: `auto` walks `qa.order`; a named provider is used as-is. |
 | `qa.order` | both | `["codex", "kimi", "copilot", "claude"]` | `providers` | The reviewers `auto` tries, in order. A list is one leaf, replaced wholesale. |
-| `qa.fallback` | both | `"claude-sonnet-5"` | `providers` | Model a gone pin falls back to, on its family's provider (L-0712). |
+| `qa.fallback` | both | `"claude-sonnet-5-6"` | `providers` | Model a gone pin falls back to, on its family's provider (L-0712). |
 | `qa.codex.model` | both | `"gpt-6.2-sol"` | `providers` | Codex model for review; defaults to `gpt-6.2-sol` (1.3.166), null passes no flag. |
 | `qa.codex.reasoningEffort` | both | `null` | `providers` | Codex reasoning effort for review; null passes no flag. |
 | `qa.copilot.model` | both | `null` | `providers` | Copilot model for review; null uses the CLI default. |
 | `qa.kimi.model` | both | `null` | `providers` | Kimi Code model id for review (`k3`, `kimi-for-coding`, ...); null uses the CLI's own default. |
 | `qa.roles` | both | `{}` | `providers` | Per-role reviewer pins, `qa.roles.<role>.provider` / `.model`; a pin beats the provider block for that role. |
 | `dev.provider` | both | `"claude"` | `providers` | Who implements. |
-| `dev.fallback` | both | `"claude-sonnet-5"` | `providers` | Model a gone dev pin falls back to, on its family's provider. |
+| `dev.fallback` | both | `"claude-sonnet-5-6"` | `providers` | Model a gone dev pin falls back to, on its family's provider. |
 | `dev.codex.model` | both | `"gpt-6.2-sol"` | `providers` | Codex model for implementation; defaults to `gpt-6.2-sol` (CLDDEV-117). With `null` and no role model, crew skips the launch (`model-missing`). |
 | `dev.codex.reasoningEffort` | both | `null` | `providers` | Codex reasoning effort for implementation. |
 | `dev.copilot.model` | both | `null` | `providers` | Copilot model for implementation. |

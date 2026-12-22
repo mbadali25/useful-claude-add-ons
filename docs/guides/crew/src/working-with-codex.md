@@ -162,7 +162,7 @@ reviews each as a change; a merge log it cannot read is written there as `UNREAD
 
 A pin to a model Codex no longer serves falls back to `qa.fallback`, and since L-0712 the fallback
 runs on the provider that serves its family: a `gpt-6.1-sol` fallback dispatches to Codex with that
-model, not to Claude. A fallback in the author's family (the shipped `claude-sonnet-5`, on
+model, not to Claude. A fallback in the author's family (the shipped `claude-sonnet-5-6`, on
 Claude-written work) is skipped for the next provider in `qa.order` that did not write the diff and
 answers, such as Kimi. When none answers, the round is INCOMPLETE and refunded rather than spent on
 a same-family read. `/crew:status` prints the share of same-family rounds across every ticket.
