@@ -1479,4 +1479,16 @@ TRUST_MUTATIONS = (
      "if tokens and tokens[0] not in _LOOP_WORDS and tokens[0] not in names:",
      'if tokens and tokens[0] not in _LOOP_WORDS | {"bash", "pwsh"} and tokens[0] not in names:',
      _DATA_ + "test_wildcard_given_to_a_script_blocked[loop-piped-to-shell]"),
+    # CLDDEV-296: a joined reading can add a refusal, never an allowance.
+    ("scope guard: a joined reading may drop its readers (CLDDEV-296)", GUARD,
+     '    if tool == "Bash" and _as_written(command, written):\n', '    if tool == "Bash":\n',
+     _DATA_ + "test_a_joined_reading_hides_no_config_write[copy-lf]"),
+    ("scope guard: a joined reading may only compile (CLDDEV-296)", GUARD,
+     '"Bash" and _as_written(command, written) and scope_data.only_compiles(command)',
+     '"Bash" and scope_data.only_compiles(command)',
+     _DATA_ + "test_a_joined_reading_hides_no_script_run[echo-suffix-split]"),
+    ("scope guard: any reading counts as the command as given (CLDDEV-296)", GUARD,
+     "all(text == reading for text in (written, *_joined(written)))",
+     "reading in _joined(written)",
+     _DATA_ + "test_a_joined_reading_hides_no_config_write[tee-crlf]"),
 )
