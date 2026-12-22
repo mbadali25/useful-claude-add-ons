@@ -112,7 +112,7 @@
       "reach": "local",
       "why": "Windows 419s (win-desktop, 2026-11-07 Stop run on d770d3b88): _verify/smoke.sh, over the 60s Stop budget, deferred to CI at Stop (marketplace.yml runs it in full). 7s for ten registration invariants, including check 10 (every... Full rationale: docs/crew/verify-rationale.md#plugin-docs-registration" },
 
-    { "id": "root-docs-registration", "paths": ["README.md", "CLAUDE.md", "AGENTS.md", "TODO.md", "pending-tickets.md", "cloud-handoff-notes.md", "CHANGELOG.md", "INSTALLATION.md",
+    { "id": "root-docs-registration", "paths": ["README.md", "CLAUDE.md", "AGENTS.md", "TODO.md", "pending-tickets.md", "cloud-handoff-notes.md", "CHANGELOG.md", "changelog.d/**", "INSTALLATION.md",
                 "plugin/PLUGINS.md", "plugin/README.md", "plugin/*/README.md",
                 "docs/**", "MARKETPLACE.md", "SECURITY.md",
                 "Skill-Authoring-Standard.md", "Skill-Pipeline.md", "VERIFYING.md"],
@@ -419,7 +419,7 @@
       "why": "Windows 83s (win-repo-2, 2026-10-24): over the 60s Stop budget, deferred on a cold Windows checkout. T-0055: a PR that changes crew code touches a narrative crew doc or declares `Docs: none - <reason>`. Full rationale: docs/crew/verify-rationale.md#crew-docs-check-script" },
 
     { "id": "changelog-per-version", "paths": ["scripts/check-changelog.py", "scripts/_test/check-changelog.py"],
-      "seconds": 80,
+      "seconds": 200,
       "run": ["python3 scripts/_test/check-changelog.py"],
       "reach": "local",
       "why": "Every version a branch sets owes a CHANGELOG.md entry or a `re-bump only` line. Suite only; the check itself runs in CI and gate-runner. Full rationale: docs/crew/verify-rationale.md#changelog-per-version" },

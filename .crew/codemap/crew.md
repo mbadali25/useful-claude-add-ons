@@ -2612,7 +2612,7 @@ commands call, not a hook - no `TABLE` row runs it (`plugin/crew/hooks/hooks.jso
   (`plugin/crew/hooks/scripts/crew_refresh_check.py:1673`): before landing the completion audit's
   merged-main set; after landing the paths the landing merge (first commit on the ref's
   first-parent line holding the receipt head) brought; could-not-tell is every path since the
-  base. Check 5's CHANGELOG reads that range (`plugin/crew/hooks/scripts/crew_docs_check.py:301`).
+  base. Check 5's CHANGELOG reads that range (`plugin/crew/hooks/scripts/crew_docs_check.py:317`).
   Check 2's `ci_receipt.check` falls back to a same-tree parent only when HEAD has no run
   (`plugin/crew/hooks/scripts/ci_receipt.py:495`).
 - `REFRESH_ARTIFACT_PATHS` (`plugin/crew/hooks/scripts/crew_refresh_check.py:291-297`: the code map,
@@ -2893,7 +2893,7 @@ merged tree) after review round 3's fixes (`33521aa4`), whose hunks were read in
   `.cursor/BUGBOT.md` and a marked block in a hand-written `AGENTS.md`; `export_write` (`:1402`) writes each
   complete-or-not-at-all, `export_check` (`:1318`) compares a fresh render by byte and reports orphans
   (`_orphans` `:1277`), `export_report` (`:1388`) is `--dry-run`. `crew_docs_check._export_rows`
-  (`plugin/crew/hooks/scripts/crew_docs_check.py:488`) adds the `standards export` row; `.crew/verify.json`
+  (`plugin/crew/hooks/scripts/crew_docs_check.py:534`) adds the `standards export` row; `.crew/verify.json`
   rule `standards-export` runs `export --check` on every change. Tests: `test_standards_export.py`.
   JUDGEMENT: the crew version is in every output's marker, so each crew release PR in an opted-in repo must
   rerun `export --write`.

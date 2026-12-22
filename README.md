@@ -240,7 +240,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- BEGIN CHANGELOG.md -->
 
 - Obsidian-vault 0.5.11 - 2026-12-22 - CLDDEV-192. The unused PowerShell copies of the obsidian-vault hooks are removed.
-- **obsidian-vault 0.5.8**: The README says the hooks need Git Bash on Windows. `plugin/obsidian-vault/README.md`: without Git Bash, Claude Code runs the hook command in PowerShell (inferred from the docs, not tested).
+- **crew 1.3.304**: The docs check accepts a `changelog.d` fragment from a lane that sets no version.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

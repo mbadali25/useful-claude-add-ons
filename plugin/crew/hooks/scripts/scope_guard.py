@@ -759,6 +759,13 @@ def _joined(command):
     return command, bash, _PS_CONTINUATION_RE.sub(" ", command)
 
 
+def _as_written(reading, written):
+    """True when `reading` is the command as given and joining changes nothing in it. A joined
+    reading may not be what the shell runs (after an escaped backslash the newline is text),
+    so it can add a refusal but never an allowance."""
+    return isinstance(written, str) and all(text == reading for text in (written, *_joined(written)))
+
+
 _QUOTE_RE = re.compile(r"[\"'\\]")
 # crew 1.3.208: a file merely named after the script (`verify-trust-explained.html`)
 # is not the script when the WHOLE command, as written, is one literal read or copy
@@ -2914,7 +2921,8 @@ def _machine_config_refusal(command, written, tool, cwd):
     machine config, or None."""
     # The joined reading loses the quotes around a literal commit message.
     message = tool == "Bash" and isinstance(written, str) and _COMMIT_MESSAGE.fullmatch(written)
-    command = scope_data.without_reads(command) if tool == "Bash" else command
+    if tool == "Bash" and _as_written(command, written):
+        command = scope_data.without_reads(command)
     # Check variable destinations before joining turns $HOME\out into $HOMEout.
     variable_dest = "$" in command and _variable_destination(command.replace("\\", "/"))
     for text in dict.fromkeys((command, _QUOTE_RE.sub("", command))):
@@ -2979,7 +2987,7 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None, deep=None
     plain = isinstance(written, str) and _plain_file_command(written, tool)
     command = _without_message_arguments(command, tool)
     if deep:
-        return _trust_scan_refusal(command, plain, tool)
+        return _trust_scan_refusal(command, plain, tool, written)
     changed = _machine_config_refusal(command, written, tool, cwd)
     if changed:
         return changed
@@ -3005,10 +3013,10 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None, deep=None
         scripted = _script_verb_refusal(text)
         if scripted:
             return scripted
-    return None if deep is False else _trust_scan_refusal(command, plain, tool)
+    return None if deep is False else _trust_scan_refusal(command, plain, tool, written)
 
 
-def _trust_scan_refusal(command, plain, tool):
+def _trust_scan_refusal(command, plain, tool, written=None):
     """`_trust_reading_refusal` past its cheap checks: the quote scan, the wildcard-script rule."""
     opaque = _opaque_dynamic_import(command, tool)
     if opaque == _SCAN_OVER:
@@ -3019,7 +3027,7 @@ def _trust_scan_refusal(command, plain, tool):
                 "call; only a person at a terminal trusts a repo")
     if plain:
         return None
-    if tool == "Bash" and scope_data.only_compiles(command):
+    if tool == "Bash" and _as_written(command, written) and scope_data.only_compiles(command):
         return None
     shaped = _without_property_shapes(_strip_heredocs(command, tool, "interpreter"), tool)
     bare = _QUOTE_RE.sub("", shaped)
