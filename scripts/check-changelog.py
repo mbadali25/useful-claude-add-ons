@@ -34,6 +34,25 @@ first heading must precede every lower version of that plugin. The convention
 name in each earlier heading and ignore later references in its title.
 Re-number lines alone have no heading to order.
 
+FRAGMENTS (CLDDEV-161). A lane that sets no version leaves its note in
+`changelog.d/<TICKET>.md` instead of CHANGELOG.md, so two lanes never edit the
+same lines. A fragment is one or more parts, each a heading naming a marketplace
+entry WITHOUT a version, then its body:
+
+    #### Fixed - crew: <title>
+
+    - **Summary.** <one sentence for a user>
+
+`python3 scripts/sync-updates.py --assemble`, run in the landing commit that sets
+the version, turns them into one `###` entry per plugin and deletes them. The
+rule above does not change: a fragment never stands in for the entry a version
+owes. Two things fail here, both on the files in the work tree:
+
+  * a fragment assembly could not use (wrong file name, unknown plugin, a
+    version in the heading, a `#`-`###` heading, an unclosed code fence);
+  * a fragment left behind for a plugin whose version this branch set: that
+    version would ship without the note.
+
 WHAT THIS DOES NOT CHECK. That the entry describes the change truthfully; that
 the version was bumped at all (`check-marketplace.py`'s drift check owns that);
 uncommitted edits (commit first, as CLAUDE.md says for the gate); a plugin
@@ -56,15 +75,30 @@ import os
 import re
 import subprocess
 import sys
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
+from typing import NamedTuple
 
 MARKETPLACE = ".claude-plugin/marketplace.json"
 CHANGELOG = "CHANGELOG.md"
+FRAGMENT_DIR = "changelog.d"
+FRAGMENT_NAME = re.compile(r"([A-Z][A-Z0-9]*)-(\d+)\.md")
+PART_HEADING = re.compile(
+    r"#### (Added|Changed|Fixed|Removed|Deprecated|Security)\s+[\u2014\u2013-]\s+"
+    r"`?([A-Za-z0-9][\w.-]*)`?:\s+(\S.*)")
 EXIT_UNKNOWN = 77
 
 
 class Unknown(Exception):
     """The check could not tell; never a pass."""
+
+
+class Part(NamedTuple):
+    """One `####` part of a changelog fragment."""
+    ticket: str
+    kind: str
+    name: str
+    title: str
+    body: str
 
 
 def _git(root: str, *args: str) -> str:
@@ -81,11 +115,16 @@ def versions_at(root: str, rev: str) -> dict[str, str]:
                            capture_output=True, stdin=subprocess.DEVNULL, check=False)
     if probe.returncode != 0:
         return {}
+    return parse_versions(_git(root, "show", f"{rev}:{MARKETPLACE}"), f"at {rev[:12]}")
+
+
+def parse_versions(text: str, where: str) -> dict[str, str]:
+    """{entry name: version} from marketplace.json's `text`."""
     try:
-        data = json.loads(_git(root, "show", f"{rev}:{MARKETPLACE}"))
+        data = json.loads(text)
         return {p["name"]: str(p["version"]) for p in data["plugins"] if "version" in p}
     except (ValueError, KeyError, TypeError) as exc:
-        raise Unknown(f"{MARKETPLACE} at {rev[:12]} does not parse: {exc}") from exc
+        raise Unknown(f"{MARKETPLACE} {where} does not parse: {exc}") from exc
 
 
 def resolve_base(root: str, explicit: str | None) -> str:
@@ -180,6 +219,76 @@ def order_problems(text: str, head_versions: dict[str, str]) -> list[str]:
     return problems
 
 
+def _parse_fragment(ticket: str, text: str, names: Collection[str]) -> tuple[list[Part], list[str]]:
+    """(parts, what is wrong) for one fragment's text."""
+    parts: list[Part] = []
+    problems: list[str] = []
+    heading: tuple[str, str, str] | None = None
+    body: list[str] = []
+    fenced = False
+
+    def close() -> None:
+        if heading:
+            parts.append(Part(ticket, *heading, "\n".join(body).strip()))
+
+    # Not splitlines(): the body is joined again, so only a newline may split it.
+    for number, line in enumerate(text.split("\n"), 1):
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+        elif not fenced and re.match(r"#{1,4}(\s|$)", line):
+            match = PART_HEADING.fullmatch(line.rstrip())
+            if not match:
+                problems.append(f"line {number}: `{line.strip()}` is not a part heading "
+                                "`#### <Kind> - <name>: <title>` (no version: the landing sets it)")
+                continue
+            if match[2] not in names:
+                problems.append(f"line {number}: {match[2]} is not an entry in {MARKETPLACE}")
+            close()
+            heading, body = (match[1], match[2], match[3]), []
+            continue
+        if heading:
+            body.append(line)
+        elif line.strip() and not problems:
+            problems.append(f"line {number}: text before the first `####` part heading")
+    close()
+    if fenced:
+        problems.append("a code fence is never closed")
+    if not parts and not problems:
+        problems.append("it has no `####` part")
+    return parts, problems
+
+
+def fragments(root: str, names: Collection[str]) -> tuple[list[Part], list[str], list[str]]:
+    """(parts in ticket order, fragment paths, problems) for changelog.d/ on disk.
+
+    Every file there is read or reported, so a note is never dropped in silence.
+    """
+    folder = os.path.join(root, FRAGMENT_DIR)
+    if not os.path.lexists(folder):
+        return [], [], []
+    parts: list[Part] = []
+    paths: list[str] = []
+    problems: list[str] = []
+    found = []
+    try:
+        for entry in sorted(os.listdir(folder)):
+            match = FRAGMENT_NAME.fullmatch(entry)
+            if match and os.path.isfile(os.path.join(folder, entry)):
+                found.append((match[1], int(match[2]), entry))
+            else:
+                problems.append(f"{FRAGMENT_DIR}/{entry}: a fragment is a file named <TICKET>.md, "
+                                "such as CLDDEV-161.md")
+        for _, _, entry in sorted(found):
+            with open(os.path.join(folder, entry), encoding="utf-8-sig") as fh:
+                got, wrong = _parse_fragment(entry[:-len(".md")], fh.read(), names)
+            parts.extend(got)
+            paths.append(f"{FRAGMENT_DIR}/{entry}")
+            problems.extend(f"{FRAGMENT_DIR}/{entry}: {line}" for line in wrong)
+    except (OSError, UnicodeDecodeError) as exc:
+        raise Unknown(f"{FRAGMENT_DIR}/ could not be read: {exc}") from exc
+    return parts, paths, problems
+
+
 def check(root: str, base: str) -> list[str]:
     path = os.path.join(root, CHANGELOG)
     if not os.path.isfile(path):
@@ -198,6 +307,15 @@ def check(root: str, base: str) -> list[str]:
     head = versions_at(root, "HEAD")
     problems.extend(order_problems(text, {name: version for name, version in head.items()
                                           if (name, version) in found}))
+    parts, _, wrong = fragments(root, head)
+    problems.extend(f"FRAGMENT: {line}" for line in wrong)
+    for name in sorted({part.name for part in parts}):
+        if (name, head.get(name)) in found:
+            tickets = ", ".join(dict.fromkeys(p.ticket for p in parts if p.name == name))
+            problems.append(
+                f"UNASSEMBLED: this branch sets {name} {head[name]} but {FRAGMENT_DIR}/ still holds "
+                f"{name} parts ({tickets}). Run `python3 scripts/sync-updates.py --assemble` in the "
+                f"commit that sets the version")
     return problems
 
 
