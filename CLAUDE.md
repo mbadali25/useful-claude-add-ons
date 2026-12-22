@@ -193,9 +193,6 @@ Measured on the Ubuntu 26.04 host, 2026-10-12 - what each rule needs is in `.cre
   rules call `python3 -m <module>` on the system interpreter, so a venv does not satisfy them:
   `pytest` and `markdown` (apt's are not the versions CI pins), `pytest-xdist` (kept beside the
   pytest it loads into) and `ruff` (no apt package on 26.04).
-- **a venv outside every worktree**, `/root/.venvs/ai-connect`, built with `uv` from
-  `plugin/ai-connect/requirements*.txt`: nothing of ai-connect's goes into the system Python, and
-  its rule runs as root only on the owner's say-so.
 - **npm**: `npm --prefix mcp-servers ci` for that suite; `@mermaid-js/mermaid-cli` globally, at the
   version `verify-gate.yml` pins, for the diagram render suite.
 - **`uv tool install`**: `graphifyy`, as `install-prerequisites.sh` does it.

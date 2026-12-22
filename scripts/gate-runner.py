@@ -337,8 +337,6 @@ EXCLUDED_WORKFLOWS = (
     ("diagrams.yml", "renders every docs/diagrams source with mmdc and headless Chromium, which the owner "
                      "does not run locally (2026-12-01); a lane commits the pages that job uploads"),
     ("plugin-evals.yml", "real, billed model calls behind a repository secret"),
-    ("pytest-ai-connect.yml", "needs the ai-connect plugin's own pinned dependencies, which the lane's python3 "
-                              "lacks; .crew/verify.json's plugin/ai-connect rule runs the same two commands"),
     ("publish-mcp-servers.yml", "tag-only npm publish; its npm test is mcp-servers.yml's"),
     ("runner-autostart.yml", "dispatches a start of the self-hosted runner host; checks nothing"),
     ("verify-gate.yml", "runs verify-gate.sh --all on the self-hosted pool and uploads its receipt "
