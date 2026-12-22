@@ -162,8 +162,9 @@ Whether `graph.json` is committed is the repo's choice. Tracked, it travels
 with a clone and the merge driver merges it, but it is rewritten on every build
 and grows with the code (54.5 MB in crew's own repo, which stopped tracking it).
 Ignored, each clone and worktree builds its own; until it does, `--status` says
-`graph=absent` and the refresh check says `not applicable`. `GRAPH_REPORT.md`
-can stay tracked either way, and that alone picks `graphify update .`.
+`graph=absent`. `GRAPH_REPORT.md` can stay tracked either way: that alone picks
+`graphify update .`, and the refresh check then reads `stale` until the graph is
+built once a ticket changed code (with no tracked report, `not applicable`).
 
 **No stamping step, and none should be added.** graphify writes a top-level
 `built_at_commit` field into `graph.json` — the full commit sha it built

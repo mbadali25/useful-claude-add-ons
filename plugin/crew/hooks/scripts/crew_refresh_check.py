@@ -40,6 +40,8 @@ README embeds of the diagrams and the integrations reference:
            the current MD5 (`ast_hash`) of every committed code path that
            moved since then (T-0063, `_manifest_confirms`). A manifest that
            is missing or does not parse leaves the sha answer.
+           No graph.json is `not applicable`, unless GRAPH_REPORT.md is
+           tracked (CLDDEV-276): then a changed code path makes it `stale`.
            While graphify would read a secrets-denylisted path the root
            `.graphifyignore` does not exclude, or that cannot be told, the
            graph is `unknown` and not refreshable, whatever its anchor says
@@ -423,8 +425,8 @@ def _listing(dirpath):
 
 
 def _git_lines(root, *args):
-    # `--no-optional-locks` on every call, though only `rev-parse`,
-    # `cat-file`, `symbolic-ref` and `log` go through here: none writes the
+    # `--no-optional-locks` on every call, though only `rev-parse`, `cat-file`,
+    # `symbolic-ref`, `log` and one-path `ls-files` go through here: none writes the
     # index today, and a read-only check should not depend on that staying
     # true. Newline-split, so never for a list of file names (see the
     # untracked listing in `ticket_freshness`).
@@ -1482,9 +1484,18 @@ def _graph(root, info, graph_out, code, untracked, which):
 
 def _graph_entry(root, info, graph_out, code, untracked, which):
     command = graph_command(info)
+    missing = f"no graph file at {graph_out}/graph.json"
     if not info["present"]:
-        return _entry("graph", graph_out, NOT_APPLICABLE,
-                      f"no graph file at {graph_out}/graph.json", command)
+        # CLDDEV-276: a repo may track GRAPH_REPORT.md and ignore graph.json. The
+        # report still goes stale with the code, so an unbuilt graph needs a build.
+        # Asked again here because `reportTracked` reads a failed listing as False.
+        report = _relative(root, os.path.join(os.path.dirname(info["path"]), "GRAPH_REPORT.md"))
+        tracked = _git_lines(root, "ls-files", "--", report)
+        if tracked is None:
+            return _entry("graph", graph_out, UNKNOWN, f"{missing}, and git could not say "
+                          "whether GRAPH_REPORT.md is tracked", command, refreshable=False)
+        if not tracked:
+            return _entry("graph", graph_out, NOT_APPLICABLE, missing, command)
     if not code:
         return None
     refused = _graph_ignore_refusal(root, graph_out, command)
@@ -1494,6 +1505,9 @@ def _graph_entry(root, info, graph_out, code, untracked, which):
         return _entry("graph", graph_out, UNKNOWN,
                       "graphify missing on this machine, so the graph can be "
                       "neither rebuilt nor confirmed current", command, refreshable=False)
+    if not info["present"]:
+        return _entry("graph", graph_out, STALE, f"{missing}, but GRAPH_REPORT.md is tracked "
+                      "and the ticket changed code: build the graph", command, refreshable=True)
     if not info["builtAt"]:
         return _entry("graph", graph_out, UNKNOWN,
                       "graph.json carries no built_at_commit, so its provenance is unknown",

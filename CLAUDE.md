@@ -220,7 +220,7 @@ report is. The history and measurements behind every rule here are in `docs/clau
 - **`graphify-out/graph.json` and `graphify-out/GRAPH_REPORT.md`** — the mechanical graph. **Only
   the report is tracked; `graph.json` is ignored and built locally** (CLDDEV-276, owner decision
   2026-12-21). A fresh clone or worktree has none: run `graphify update .` at its root (minutes, no
-  API key). Until then `graphStale` fires, but the refresh check says `not applicable` and passes.
+  API key). Until then `graphStale` fires, and a ticket that changed code reads `stale`.
   Never `git add -f` it. **`graphify update .` owns the pair** (decided 2026-09-12): a hand-run
   `graphify . --no-viz --code-only` writes `graph.json` alone, so the tracked report falls behind;
   if you run it anyway, follow with `graphify cluster-only .` and compare the report's `## Summary`
