@@ -194,6 +194,7 @@ _GIT_OPTIONS = {
                      "heading break column show-function and or not all-match color max-depth max-count "
                      "context after-context before-context quiet text"),
     "status": _options("sbz", "u", "short branch porcelain ignored untracked-files long"),
+    "ls-tree": _options("rdtlz", "", "name-only name-status long full-name full-tree abbrev object-only"),
     "ls-files": _options("cdmosuztv", "x", "cached deleted modified others stage unmerged exclude-standard "
                          "error-unmatch ignored full-name directory exclude"),
     "rev-parse": _options("q", "", "short verify quiet abbrev-ref show-toplevel git-dir git-common-dir "
@@ -273,7 +274,10 @@ def _stage_reads(stage):
     strict = bool(check) and stage.words[0] in _OPTIONS_MATTER
     if not check or strict and any("$" in _QUOTED_PIECE_RE.sub("", word) for word in stage.words):
         return False
-    return check([(_unquoted if strict else _outside_quotes)(word) for word in stage.words[1:]])
+    # A wildcard git is handed in quotes is a pathspec or a pattern, never more words. A
+    # variable in double quotes still shows as `$`.
+    shown = _unquoted if strict and stage.words[0] != "git" else _outside_quotes
+    return check([shown(word) for word in stage.words[1:]])
 
 
 def _stage_runs_nothing(stage):
