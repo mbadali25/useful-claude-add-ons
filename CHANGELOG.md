@@ -239,11 +239,24 @@ read entries under any `## [` heading.
 
 - crew 1.3.311: re-bump only - number on this branch (PR #916, commit 37c4d23fa, pushed, never on main) whose review found that a filter value could run a script and a path join could feed a copy; those exemptions are removed and the change is recorded under crew 1.3.312
 
-### Fixed - crew 1.3.312: two PowerShell shapes and two git reads no longer refuse a command
+### Fixed - crew 1.3.312: a PowerShell parser call and two git reads no longer refuse a command
 
-- **Summary.** The scope guard no longer refuses a whole call of the PowerShell parser, or a repeated run of blanks in a PowerShell format list, as a wildcard script path. Reading the machine config beside `git ls-tree`, or a `git grep` with a quoted pathspec, is no longer read as changing it.
-- The parser call set aside is `[System.Management.Automation.Language.Parser]::ParseFile(` or `ParseInput(` standing as its own word, closed, with a plain variable (or `(Resolve-Path $name)`) and two `[ref]` variables as arguments. The repeated string is a quoted run of blanks times a variable, `('  '*$n),`.
+- **Summary.** The scope guard no longer refuses a whole call of the PowerShell parser as a wildcard script path. Reading the machine config beside `git ls-tree`, or a `git grep` with a quoted pathspec, is no longer read as changing it.
+- The parser call set aside is `[System.Management.Automation.Language.Parser]::ParseFile(` or `ParseInput(` standing as its own word, closed, with a plain variable (or `(Resolve-Path $name)`) and two `[ref]` variables as arguments. A repeated run of blanks in a PowerShell list, `('  '*$n),`, gets no exemption, because text listed after it can be piped to a runner.
 - A lone `/` on a line that also names a copy is still refused, in prose, a Python here-document or division alike. So are `*` in `--include=`/`--exclude=`, `-Filter` and `-like` values where they were refused before, and markdown bold before backticks. The guard cannot show from the text that they are harmless.
+
+### Fixed - crew 1.3.310: a trust variable after a slash and hidden PowerShell runs are refused (CLDDEV-294)
+
+- **Summary.** The scope guard now refuses three more ways of changing verify trust: a stream edit that writes a trust variable name after a slash, text piped to a runner from a PowerShell block after a type-cast condition, and a dot-source or call of a wildcard script path followed by a variable.
+- A command with a write word, a Claude settings file and a trust variable name after a slash is refused even when the name is only a search pattern; one plain `sed -n '/NAME/p' FILE` stays allowed. A dot-source or call of a plain variable stays allowed, inside an `if` or not. No option, config key or command changes.
+
+### Changed - crew 1.3.309 - batch: CLDDEV-276
+
+#### Changed - crew: a repository can track the graph report and build graph.json locally (CLDDEV-276)
+
+- **Summary.** The `crew-graph` skill now says a repository may track `graph.json` or ignore it and build it locally, and this repository ignores its own.
+- `graphify-out/graph.json` (54.5 MB) is no longer tracked in this repository; `GRAPH_REPORT.md` still is. A fresh clone or worktree builds the graph with `graphify update .`. History is not rewritten (CLDDEV-276).
+- `crew_refresh_check.py`: with `GRAPH_REPORT.md` tracked and no `graph.json`, a ticket that changed code now reads `stale` and names `/crew:graph --refresh`; it read `not applicable`, so implement and done passed while the tracked report went stale. A git that cannot say whether the report is tracked reads `unknown`. With no tracked report the answer is still `not applicable`.
 
 ### Fixed - crew 1.3.308: a command after a backslash and a Windows line ending is judged (CLDDEV-298)
 

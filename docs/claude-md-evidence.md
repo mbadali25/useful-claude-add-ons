@@ -31,7 +31,13 @@ one, which meant the map lived on one machine and reached nobody who cloned.
   post-commit hook does it automatically. **`graphify . --no-viz --code-only` is not
   interchangeable with either, and the difference lands in a tracked file.**
 
-  `git ls-files graphify-out/` returns **two** tracked files, `graph.json` and `GRAPH_REPORT.md`.
+  **Superseded in part 2026-12-21 (CLDDEV-276, owner decision): `graph.json` is no longer
+  tracked.** It had reached 54.5 MB, 53 percent of the tracked tree. `GRAPH_REPORT.md` stays
+  tracked, `graphify update .` still owns the pair, and a clone builds its own `graph.json`. Old
+  history is not rewritten. Everything below is the record from when both files were tracked;
+  read "two tracked files" and "what is in git" as true of that time only.
+
+  `git ls-files graphify-out/` returned **two** tracked files, `graph.json` and `GRAPH_REPORT.md`.
   The hook rebuilds both — `.git/hooks/post-commit:178` calls `graphify.watch._rebuild_code`, and
   the log it writes says `graph.json, graph.html and GRAPH_REPORT.md updated`. The
   `--no-viz --code-only` form does not: `--no-viz` writes the graph and skips the report, so
@@ -88,8 +94,8 @@ one, which meant the map lived on one machine and reached nobody who cloned.
 An `anchor:` behind HEAD means *re-check the claims*, not that they are wrong. Do the per-path check
 first — `git diff --name-only <anchor>..HEAD -- <paths the map documents>` — because a repo-wide
 version bump moves every anchor without invalidating a word. Empty output means current despite the
-lag. The same comparison for `graphify-out/` and `docs/diagrams/` can never come out current: they
-are tracked, so committing one advances HEAD past the sha it records.
+lag. The same comparison for `graphify-out/GRAPH_REPORT.md` and `docs/diagrams/` can never come out
+current: they are tracked, so committing one advances HEAD past the sha it records.
 
 
 ## From Scope discipline

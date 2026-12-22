@@ -7,9 +7,10 @@ What is only data is found here, and nothing is run:
 * `without_reads`: a command that only reads and prints, without what it reads.
 * `only_compiles`: a wildcard's files are compiled by `py_compile`, not run.
 * `blank_message_literals`: the command without its literal commit and PR messages.
+* `slashed_trust_name`, `calls_wildcard`: two shapes the guard refuses (CLDDEV-294).
 * `reaches`: whether bash surely gets to a place in the command outside comments, quotes and
   here-document bodies, so that a here-document opener there is one (CLDDEV-248).
-* `without_globs`: two PowerShell shapes whose `[` or `*` names no script.
+* `without_parser_calls`: a PowerShell parser call, whose `[` names no script.
 
 A command is read only when all of it is plain: literal words, separators, `2>/dev/null`,
 and variables it has itself set to one plain word (or `$HOME`). Anything else (a substitution,
@@ -396,6 +397,76 @@ def raw_and_joined(rest):
     return rest if joined == rest else f"{rest}\n{joined}"
 
 
+# The environment variables that move the verify trust store or the machine config.
+TRUST_ENV = {"CLAUDE_CONFIG_DIR", "HOME", "USERPROFILE", "CREW_VERIFY_TRUST_FILE"}
+# CLDDEV-294: such a name after a `/`, as `sed -i 's/x/NAME/'` writes it. In lower case `/home`
+# is mostly a directory, so there it counts only as the replacement of an `s`, `y` or `tr`, or
+# in a perl `q/.../`. `home/settings` is a path (`/mnt/s/users/home/settings.json`).
+_SLASHED_NAME_RE = re.compile(
+    "/(?:" + "|".join(rf"(?i:{name})" for name in sorted(TRUST_ENV - {"HOME"})) + r"|HOME)\b")
+_REPLACED_HOME_RE = re.compile(
+    r"(?:(?<![A-Za-z])|(?<=[IM])|(?<=-e)|(?<=-[pn]e))"
+    r"(?:(?:s|y|tr)/[^/]*|q[qw]?)/[^/]*?(?<![$\w])home\b(?!/settings)", re.IGNORECASE)
+_ESCAPE_RE = re.compile(r"\\(.)", re.DOTALL)
+# One whole command that only prints the lines holding a name.
+_PRINTS_LINES_RE = re.compile(r"sed -n (['\"])/\w+/p\1 [\w./~][\w./~-]*")
+
+
+def _escaped(match):
+    char = match.group(1)
+    return " " if char in "nrt" else char if char.isalnum() else "|"
+
+
+def slashed_trust_name(text, written):
+    """True when `text`, one reading of the command `written`, may write a `TRUST_ENV` name
+    that follows a `/`."""
+    if isinstance(written, str) and _PRINTS_LINES_RE.fullmatch(written):
+        return False
+    # An escaped slash is no delimiter: without this it would end the pattern early.
+    return any(_SLASHED_NAME_RE.search(reading) or _REPLACED_HOME_RE.search(reading)
+               for reading in (text, _ESCAPE_RE.sub(_escaped, text)))
+
+
+# PowerShell: the word after `&`, or after a dot that sources, is the command. A dot sources only
+# where a command starts (`Get-ChildItem . *.py` names a directory). The opener, the blanks and
+# the word are matched one after the other: in one pattern two runs of blanks stood side by side,
+# and a long run was split between them in every way (review 2).
+_CALL_RE = re.compile(
+    r"""(?:\A|[\n;|&({}=]|\b(?:return|throw|exit)\b)[^\S\n]*\.(?=[\s"'(])|&""")
+_BLANKS_RE = re.compile(r"[\s(]*")
+_CALLED_WORD_RE = re.compile(r"""\"([^"\n]*)"|'([^'\n]*)'|([^\s"';&|()]+)""")
+_COMMAND_END_RE = re.compile(r"[\n;&|]")
+# An index (`$tools[$name]`) is no wildcard. It ends at the next bracket of either kind, or a run
+# of unclosed ones would be read again from each.
+_INDEX_RE = re.compile(r"\$\w+\[[^\[\]]*\]")
+_GLOB_RE = re.compile(r"[*?\[]")
+_CALLED_WORD_LIMIT = 512  # a longer wildcard word is not read: could not tell, so it may be a script
+
+
+def calls_wildcard(text, may_name_python):
+    """True when a PowerShell reading calls or sources a wildcard path that may be a Python
+    script and a variable follows it anywhere in that command, past an option or a bracket
+    (`if (. /t/v*.py -or $ids[$p.ProcessId]) {`, CLDDEV-294)."""
+    end, last = -1, -1
+    for call in _CALL_RE.finditer(text):
+        match = _CALLED_WORD_RE.match(text, _BLANKS_RE.match(text, call.end()).end())
+        if not match:
+            continue
+        start, stop = match.span(match.lastindex)
+        if stop > end:
+            close = _COMMAND_END_RE.search(text, stop)
+            end = close.start() if close else len(text)
+            last = max(text.rfind("$", stop, end), text.rfind("`", stop, end))
+        if last < stop or not _GLOB_RE.search(text, start, stop):
+            continue
+        if stop - start > _CALLED_WORD_LIMIT:
+            return True
+        path = _INDEX_RE.sub("", text[start:stop])
+        if _GLOB_RE.search(path) and may_name_python(path):
+            return True
+    return False
+
+
 # Literal commit, tag, pull request and issue messages are data too.
 MESSAGE_HEAD = re.compile(
     r"(?:git[ \t]+commit|git[ \t]+tag|gh[ \t]+(?:pr[ \t]+(?:create|edit|comment)"
@@ -405,23 +476,20 @@ _MESSAGE_WORD = re.compile(
     r"""[ \t]*(?:([;&|\n])|('[^']*'|"[^"$`\\]*"|[\w./:@=,+%-]+)(?=[ \t;&|\n]|$))""")
 
 
-# Two shapes set aside for the wildcard-script rule (crew 1.3.312). Everything else is judged
-# as before.
-# A whole call of the PowerShell parser, standing as its own word, with plain variables as its
-# arguments. It reads a file and runs none of it.
+# Set aside for the wildcard-script rule (crew 1.3.312): a whole call of the PowerShell parser,
+# standing as its own word, with plain variables as its arguments. It reads a file and runs none
+# of it. Not a repeated string of blanks, `('  '*$n),`: text listed after it may go to a runner.
 _PARSE_ARGUMENT = r"""(?:\(Resolve-Path \\?\$\w+\)(?:\.\w+)?|\\?\$\w+(?:\.\w+)*)"""
 _PARSER_RE = re.compile(
     r"""(?<![^\s'"=;{(|])\[System\.Management\.Automation\.Language\.Parser\]::"""
     rf"(?=Parse(?:File|Input)\([ \t]*{_PARSE_ARGUMENT}"
     r"(?:[ \t]*,[ \t]*\[ref\][ \t]*\\?\$\w+){2}[ \t]*\))")
-# PowerShell `('  '*$depth),`: a quoted run of blanks, repeated, is a string of blanks.
-_PS_REPEAT_RE = re.compile(r"""\(\s*(?:'[ \t]*'|"[ \t]*")\s*\*\s*\$\w+\s*\),""")
 
 
-def without_globs(shaped, tool):
-    """`shaped`, the command the wildcard-script rule reads, without those two shapes."""
-    shaped = _PARSER_RE.sub("", shaped)
-    return _PS_REPEAT_RE.sub("(),", shaped) if tool == "PowerShell" else shaped
+def without_parser_calls(shaped):
+    """`shaped`, the command the wildcard-script rule reads, with `_` for the type of each such
+    call. The guard reads a word starting `_` as a value (CLDDEV-294)."""
+    return _PARSER_RE.sub("_", shaped)
 
 
 def blank_message_literals(command):

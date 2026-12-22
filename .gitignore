@@ -353,28 +353,25 @@ __marimo__/
 # (qa.copilot.model / dev.copilot.model), so this file must not shadow it.
 .github/copilot/
 
-# graphify code graph. graph.json is deliberately NOT ignored: .gitattributes
-# registers a union merge driver for it, and a union driver only has something
-# to merge if both sides are tracked. Everything else here is rebuildable —
-# cache/ alone is 4.6 MB and churns on every commit via the post-commit hook.
+# graphify code graph. graph.json is ignored since CLDDEV-276 (owner decision
+# 2026-12-21): it had grown to 54.5 MB, over half of the tracked tree, and every
+# clone can rebuild it with `graphify update .` (CLAUDE.md, "Memory").
 # Allowlist, not a denylist: a build drops cache/, .graphify_analysis.json,
-# .graphify_labels.json(.sig), .graphify_root, GRAPH_REPORT.md, manifest.json
-# and a 2.6 MB graph.html, and the set grows with the tool. Enumerating them
-# means the next new artifact lands untracked-but-visible and gets committed by
-# accident. Ignore the directory and re-admit the one file that must be tracked.
+# .graphify_labels.json(.sig), .graphify_root, graph.json, manifest.json and a
+# graph.html, and the set grows with the tool. Enumerating them means the next
+# new artifact lands untracked-but-visible and gets committed by accident.
+# Ignore the directory and re-admit the one file that is tracked, below.
 # Rendered diagrams: build output of crew-diagrams' render.sh. The .mmd sources and the
 # generated docs/diagrams/README.md and index.html are what is committed.
 docs/diagrams/out/
 graphify-out/*
-!graphify-out/graph.json
 
-# The second re-admission, and deliberately only the second. GRAPH_REPORT.md is
-# the human-readable half of the map — community hubs, freshness, the
-# EXTRACTED/INFERRED split — and it is what someone reads to orient in a repo
-# they did not build. graph.json is 7 MB of machine-readable nodes; nobody
-# reads it. 132 KB of markdown that regenerates on every commit is real diff
-# noise, and that is the price: without it the only map that travels is one no
-# human opens. graph.html stays ignored — 382 KB of generated viewer, not a map.
+# The only re-admission. GRAPH_REPORT.md is the human-readable half of the map —
+# community hubs, freshness, the EXTRACTED/INFERRED split — and it is what
+# someone reads to orient in a repo they did not build. Tracking it is also what
+# makes crew name `graphify update .` here (`reportTracked` in crew_freshness.py).
+# Markdown that regenerates on every commit is real diff noise, and that is the
+# price. graph.json and graph.html stay ignored: generated, and nobody reads them.
 !graphify-out/GRAPH_REPORT.md
 
 # --- crew local state ------------------------------------------------------

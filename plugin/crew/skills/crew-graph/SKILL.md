@@ -88,7 +88,7 @@ denylist check above, then the repo's sanctioned command (`graphify update .`
 where `GRAPH_REPORT.md` is tracked beside the graph, which keeps the pair
 consistent; the **Build** line where it is not), then proves the report's
 `## Summary` counts equal `graph.json`'s `nodes` and `links`. It never
-commits: whoever ran it commits the pair. `/crew:graph --status` says in one
+commits: whoever ran it commits what the repo tracks of the pair. `/crew:graph --status` says in one
 line whether the graph is current. **Build** above stays the first build.
 
 ## Secrets denylist
@@ -156,10 +156,15 @@ graphify hook install
 installs a Git hook that rebuilds the graph on every commit, plus a union
 merge driver for `graph.json`. That hook runs graphify directly and bypasses
 crew, so it never runs the denylist check. `/crew:status`'s `graph-ignore`
-line is the warning that the next hook build would read a denylisted file. That merge driver is the reason `graph.json`
-is committed to the repo rather than gitignored — a union driver only has
-something to merge if both sides are tracked. `.gitignore` covers the HTML
-output and the wiki; never `graph.json` itself.
+line is the warning that the next hook build would read a denylisted file.
+
+Whether `graph.json` is committed is the repo's choice. Tracked, it travels
+with a clone and the merge driver merges it, but it is rewritten on every build
+and grows with the code (54.5 MB in crew's own repo, which stopped tracking it).
+Ignored, each clone and worktree builds its own; until it does, `--status` says
+`graph=absent`. `GRAPH_REPORT.md` can stay tracked either way: that alone picks
+`graphify update .`, and the refresh check then reads `stale` until the graph is
+built once a ticket changed code (with no tracked report, `not applicable`).
 
 **No stamping step, and none should be added.** graphify writes a top-level
 `built_at_commit` field into `graph.json` — the full commit sha it built

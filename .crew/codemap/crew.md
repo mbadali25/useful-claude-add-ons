@@ -2613,6 +2613,9 @@ commands call, not a hook - no `TABLE` row runs it (`plugin/crew/hooks/hooks.jso
   docstring); a graph restored by hand from an older commit beside a newer manifest would read
   confirmed. T-0063's sabotage mutations wait for their own harness lane
   (`plugin/crew/tests/sabotage*.py` is in `scripts/check-tooling-pr.py`'s HARNESS).
+  With no `graph.json` the graph is `not applicable` unless git tracks `GRAPH_REPORT.md`
+  (CLDDEV-276, `_graph_entry`): then changed code reads `stale`, refreshable, and a failed
+  `ls-files` reads `unknown`.
 - `/crew:implement` step 6 (`plugin/crew/commands/implement.md`) runs
   it after `/crew:docs` and before `/crew:review` (`:94`), runs each named
   refresh, commits, and re-runs until `fresh`; `fresh-uncommitted` means commit the listed

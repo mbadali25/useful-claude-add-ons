@@ -1,6 +1,6 @@
 """scope_guard false positives that can be proven harmless, and the refusals that stay.
 
-Only two PowerShell shapes are set aside for the wildcard-script rule, and two
+Only a PowerShell parser call is set aside for the wildcard-script rule, and two
 git commands are read as reads. A lone `/` is judged as before: the guard cannot
 tell from the text that it is no destination, so those refusals stay.
 
@@ -28,7 +28,8 @@ def _python(body, opener="python3 - <<'EOF'", after=""):
     return f"{opener}\n{body}\nEOF\n{after}"
 
 
-# A repeated string and a PowerShell filter in the shapes that were refused.
+# A repeated string with values after it. It needs no exemption, and has none: text listed
+# after such a string may go to a runner (`blanks-then-text` below).
 _REPEAT = ("while($c){ \"{0}{1}\" -f ('  '*$d),$c.ProcessId,$c.CreationDate.ToUniversalTime(),"
            "$c.CommandLine }")
 
@@ -129,6 +130,15 @@ TRUST_SHAPES += [
     ("Bash", "python3 " + _PARSER + " $V", "parser-unfinished-call"),
     ("PowerShell", "& " + _PARSER + "$(./verify_tr*.py $v)", "parser-with-a-substitution"),
 ]
+# Text piped to a runner, listed after a shape that is, or once was, set aside.
+_TEXT = '"$py v*.[p]y $x"'
+for _runner in ("Invoke-Expression", "iex", "sh", "& $x"):
+    TRUST_SHAPES += [
+        ("PowerShell", f"('  '*$n), {_TEXT} | {_runner}", f"blanks-then-text-{_runner}"),
+        ("PowerShell", f"{_WHOLE}, {_TEXT} | {_runner}", f"parser-then-text-{_runner}"),
+        ("PowerShell", f"python x.py; {_WHOLE}, {_TEXT} | {_runner}", f"runner-parser-then-text-{_runner}"),
+        ("PowerShell", f"if ({_WHOLE}) {{ {_TEXT} }} | {_runner}", f"parser-condition-{_runner}"),
+    ]
 
 # False positives that stay: nothing in the text proves them harmless.
 KEPT_REFUSED = [
