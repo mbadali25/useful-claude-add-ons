@@ -21,6 +21,7 @@ read entries under any `## [` heading.
 - Local gate lint tools can come from a pinned venv built by `scripts/gate-venv.py`; verify-gate.yml's ruff and
   markdown pins now match pylint.yml and marketplace.yml (CLDDEV-235).
 
+- rule-of-two 0.1.3: re-bump only - not a new number: main's rule-of-two version before CLDDEV-281 (0.1.4), seen by check-changelog only because the CLDDEV-155 branch (PR #826) merged main while main was at 0.1.3 (763e97f6e); this branch does not change rule-of-two
 - ai-connect 0.2.17: re-bump only - not a new number: main's ai-connect version since a1e202210 (before CLDDEV-230's 0.2.20), seen by check-changelog only because the CLDDEV-241 branch (PR #883) was cut at 0.2.17 and then merged main at 0.2.20 (a9233404f); this branch does not change ai-connect
 - crew 1.3.283: re-bump only - sabotage anchor test fix after the bump; the change is recorded under crew 1.3.284
 - doc-builder 1.7.2: re-bump only - not a new number: main's doc-builder version since PR #214 (bc6a3a09f, before this file's every-version rule), seen again by check-changelog only because the CLDDEV-33 branch (PR #879) merged main twice (b5120ae7e at 1.7.2, then main at 1.7.3)
