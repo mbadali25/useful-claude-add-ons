@@ -20,13 +20,6 @@ read entries under any `## [` heading.
 
 - crew 1.3.302: re-bump only - test-only change: `test_pwsh_cache_isolation.py` no longer lists the obsidian-vault suites that CLDDEV-192 removed or stopped running pwsh in; no crew behaviour changes
 
-### obsidian-vault 0.5.10 - 2026-12-21 - CLDDEV-192
-
-- **Summary.** The unused PowerShell copies of the obsidian-vault hooks are removed.
-- Deleted `bridge-status.ps1`, `vault-guard.ps1` and `vault-capture.ps1`, which `hooks.json` has not
-  registered since 0.5.7, with `test_flavour_guard.py`, `test_ps1_legacy_args.sh` and the `.ps1`
-  halves of the other suites.
-
 - obsidian-vault 0.5.9: re-bump only - a main gardener change merged into this branch changed plugin/obsidian-vault after 0.5.8 was set; the change is recorded under its own entry
 - Local gate lint tools can come from a pinned venv built by `scripts/gate-venv.py`; verify-gate.yml's ruff and
   markdown pins now match pylint.yml and marketplace.yml (CLDDEV-235).
@@ -208,6 +201,13 @@ read entries under any `## [` heading.
 - crew 1.3.276: re-bump only - number on the CLDDEV-39 branch (PR #876, commit c1e9bd499, pushed, never on main) whose required Pylint job failed: `test_crew_mode.py` unpacked `item, = result["ignored"]` (W0632 unbalanced-tuple-unpacking); the test now asserts the length and indexes, and the change is recorded under crew 1.3.277
 - crew 1.3.278: re-bump only - number on the CLDDEV-218/223/221 branch (PR #878, commit cd2a6aef1, pushed, never on main) whose review found the ratio-only R13 self-check let the quadratic mutant pass under bursty load; the fix moved it to crew 1.3.279
 - crew 1.3.286: re-bump only - number on the CLDDEV-204/243 branch (PR #886, commit be9fc068e, pushed, never on main) before merging main (crew 1.3.285, PR #883) changed plugin/crew; the change is recorded under crew 1.3.287
+
+### obsidian-vault 0.5.11 - 2026-12-22 - CLDDEV-192
+
+- **Summary.** The unused PowerShell copies of the obsidian-vault hooks are removed.
+- Deleted `bridge-status.ps1`, `vault-guard.ps1` and `vault-capture.ps1`, which `hooks.json` has not
+  registered since 0.5.7, with `test_flavour_guard.py`, `test_ps1_legacy_args.sh` and the `.ps1`
+  halves of the other suites.
 
 ### Changed - obsidian-vault 0.5.8: the README says the hooks need Git Bash on Windows (CLDDEV-172)
 

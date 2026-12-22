@@ -239,7 +239,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- Obsidian-vault 0.5.10 - 2026-12-21 - CLDDEV-192. The unused PowerShell copies of the obsidian-vault hooks are removed.
+- Obsidian-vault 0.5.11 - 2026-12-22 - CLDDEV-192. The unused PowerShell copies of the obsidian-vault hooks are removed.
 - **obsidian-vault 0.5.8**: The README says the hooks need Git Bash on Windows. `plugin/obsidian-vault/README.md`: without Git Bash, Claude Code runs the hook command in PowerShell (inferred from the docs, not tested).
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
