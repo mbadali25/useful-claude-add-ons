@@ -200,6 +200,12 @@ read entries under any `## [` heading.
 - crew 1.3.278: re-bump only - number on the CLDDEV-218/223/221 branch (PR #878, commit cd2a6aef1, pushed, never on main) whose review found the ratio-only R13 self-check let the quadratic mutant pass under bursty load; the fix moved it to crew 1.3.279
 - crew 1.3.286: re-bump only - number on the CLDDEV-204/243 branch (PR #886, commit be9fc068e, pushed, never on main) before merging main (crew 1.3.285, PR #883) changed plugin/crew; the change is recorded under crew 1.3.287
 
+### Fixed - crew 1.3.302: a joined command reading hides no trust write (CLDDEV-296)
+
+- **Summary.** `crew` 1.3.302 closes a hole 1.3.301 opened: a command split over lines could write the machine trust setting, or run the trust script, without the scope guard refusing it.
+- The read-only and compile-only exceptions now apply only to the command as given, when joining its continued lines changes nothing. A joined reading can add a refusal, never an allowance.
+- A wildcard compile check that uses a variable and is split over several lines is refused again; on one line it is still allowed.
+
 ### Fixed - obsidian-vault 0.5.10: the gardener retries without `--effort` only on the CLI's own option error (CLDDEV-286)
 
 - The retry matched `unknown option '--effort'` anywhere in the failure detail, which includes the program's

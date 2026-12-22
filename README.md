@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.302**: A joined command reading hides no trust write. `crew` 1.3.302 closes a hole 1.3.301 opened: a command split over lines could write the machine trust setting, or run the trust script, without the scope guard refusing it.
 - **obsidian-vault 0.5.10**: The gardener retries without `--effort` only on the CLI's own option error. The retry matched `unknown option '--effort'` anywhere in the failure detail, which includes the program's output.
-- **obsidian-vault 0.5.8**: The README says the hooks need Git Bash on Windows. `plugin/obsidian-vault/README.md`: without Git Bash, Claude Code runs the hook command in PowerShell (inferred from the docs, not tested).
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
