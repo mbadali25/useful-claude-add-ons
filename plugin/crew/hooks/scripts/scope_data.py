@@ -364,6 +364,19 @@ def reaches(command, pos, stop, fresh):
     return pos == stop and not pending
 
 
+_STAGE_BREAK_RE = re.compile(r"(?<![\\<>])(?:&&|\|\||[;&|])")
+
+
+def stage_before(command, stop):
+    """The text before `stop` of the one command that a here-document opener at `stop` feeds.
+    A line that ends in a backslash goes on, so its program may stand lines above. An escaped
+    separator, `>|` and `>&` separate nothing (CLDDEV-248)."""
+    start = command.rfind("\n", 0, stop)
+    while start > 0 and command[start - 1] == "\\":
+        start = command.rfind("\n", 0, start)
+    return _STAGE_BREAK_RE.split(command[start + 1:stop])[-1]
+
+
 # Literal commit, tag, pull request and issue messages are data too.
 MESSAGE_HEAD = re.compile(
     r"(?:git[ \t]+commit|git[ \t]+tag|gh[ \t]+(?:pr[ \t]+(?:create|edit|comment)"

@@ -102,6 +102,36 @@ def test_a_joined_reading_does_not_choose_what_is_data():
     assert refusal(command) is not None
 
 
+# The opener is real, and the program that reads the body is not the word just before it.
+FED = {
+    "continued": "bash -s \\\n",
+    "continued-twice": "bash \\\n -s \\\n",
+    "escaped-separator": "bash -s a\\;",
+    "clobber": "bash -s >|",
+    "duplicate": "bash -s 2>&",
+}
+
+
+@pytest.mark.parametrize("name", FED)
+def test_a_body_another_program_reads_is_judged(name):
+    assert refusal(f"{FED[name]}python3 - <<'PY'\n{_WILD}\nPY\n") is not None
+    assert refusal(f"{FED[name]}cat > n.md <<'EOF'\n{_GRANT}\nEOF\n") is not None
+
+
+@pytest.mark.parametrize("name", [name for name in FED if name != "duplicate"])
+def test_bash_feeds_the_body_to_the_other_program(name, tmp_path):
+    """Only `echo` runs here, in an empty directory. (`2>&python3` is an error in bash.)"""
+    bash = shutil.which("bash")
+    if not bash:
+        pytest.skip("no bash")
+    script = tmp_path / "shape.sh"
+    script.write_text(f"{FED[name]}python3 - <<'PY'\necho RAN-$((40 + 2)) >&2\nPY\n",
+                      encoding="utf-8", newline="\n")
+    done = subprocess.run([bash, "shape.sh"], cwd=tmp_path, capture_output=True, text=True,
+                          stdin=subprocess.DEVNULL, check=False, timeout=60)
+    assert "RAN-42" in done.stderr, done.stderr
+
+
 _REAL = "cat > /tmp/n.md <<'EOF'\n" + _GRANT + "\nEOF\n"
 _PYTHON = "python3 - <<'PY'\nprint('*.py $x')\nPY\n"
 
@@ -120,7 +150,9 @@ _PYTHON = "python3 - <<'PY'\nprint('*.py $x')\nPY\n"
     pytest.param("echo $# $((1 + 2)) $'it\\'s'; " + _REAL, id="dollar-words"),
     pytest.param("(cd /tmp; ls); " + _REAL, id="subshell"),
     pytest.param("mkdir -p a \\\n  b\n" + _PYTHON, id="python-after-continued-line"),
-    pytest.param("python3 - <<'PY'\nx = 1 + \\\n  2\nprint('*.py $x')\nPY\n", id="python-body-continued"),
+    pytest.param("cd /tmp \\\n  && " + _PYTHON, id="python-after-continued-chain"),
+    pytest.param("ls 2>&1; " + _PYTHON, id="python-after-redirect"),
+    pytest.param("python3 - <<'PY'\nx = 1 +\\\n  2\nprint('*.py $x')\nPY\n", id="python-body-continued"),
 ])
 def test_a_real_opener_still_makes_its_body_data(command):
     assert refusal(command) is None

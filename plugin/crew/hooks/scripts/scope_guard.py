@@ -2540,8 +2540,8 @@ def _strip_heredocs(command, tool, consumer):
         if not end:
             break
         body = command[body_start:body_start + end.start()]
-        line_start = command.rfind("\n", 0, opened.start()) + 1
-        head = re.split(r"&&|\|\||[;&|]", command[line_start:opened.start()])[-1].strip()
+        raw_head = scope_data.stage_before(command, opened.start())
+        head = _BASH_CONTINUATION_RE.sub("", raw_head).strip()
         inert = False
         if consumer == "prose":
             if re.fullmatch(r"cat", head):
@@ -2565,7 +2565,6 @@ def _strip_heredocs(command, tool, consumer):
                 if inert or probe:
                     # Written by the here-document, then run, sourced or piped to a shell:
                     # the body is a program, so it is judged.
-                    raw_head = re.split(r"&&|\|\||[;&|]", command[line_start:opened.start()])[-1]
                     rest = (command[:opened.start() - len(raw_head)] + "\n"
                             + command[body_start + end.end():])
                     base = dest.rsplit("/", 1)[-1]
@@ -2588,7 +2587,6 @@ def _strip_heredocs(command, tool, consumer):
                 raw = next(g for g in redirect.groups() if g is not None)
                 dest = _literal_dest(raw, command[:opened.start()])
                 if dest and dest.endswith(".py") and dest.rsplit("/", 1)[-1].lower() not in _AUTO_PYTHON:
-                    raw_head = re.split(r"&&|\|\||[;&|]", command[line_start:opened.start()])[-1]
                     rest = (command[:opened.start() - len(raw_head)] + "\n"
                             + command[body_start + end.end():])
                     inert = _only_python_runs_file(rest, dest, raw)
