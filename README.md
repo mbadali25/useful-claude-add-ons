@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.314**: An arithmetic shift no longer hides the lines after it from the guards.
 - **crew 1.3.312**: Two git reads no longer refuse a command. Reading the machine config beside `git ls-tree`, or a `git grep` with a quoted pathspec, is no longer read as changing it.
-- **crew 1.3.310**: A trust variable after a slash and hidden PowerShell runs are refused. The scope guard now refuses three more ways of changing verify trust: a stream edit that writes a trust variable name after a slash, text piped to a runner from a PowerShell block after a type-cast condition, and a dot-source or call of a wildcard script path followed by a variable.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

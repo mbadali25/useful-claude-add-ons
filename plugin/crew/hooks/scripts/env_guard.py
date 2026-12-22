@@ -989,7 +989,23 @@ def _deeper(depth, ctx):
 
 
 def _bash_text(text, depth, ctx):
-    """Judge bash `text` at nesting `depth`."""
+    """Judge bash `text` at nesting `depth`, and again with each arithmetic
+    `<<` as a word: the reader takes one for a here-document and would read
+    the lines after it as data (CLDDEV-299). What the second reading assigns
+    stays in it, so it can add a label and never settle a name."""
+    _bash_reading(text, depth, ctx)
+    import crew_arith  # pylint: disable=import-outside-toplevel
+    plain = crew_arith.shifts_as_words(text)
+    if plain != text:
+        again = _Ctx()
+        again.assigned, again.tainted = dict(ctx.assigned), set(ctx.tainted)
+        _bash_reading(plain, depth, again)
+        for label in again.found:
+            ctx.add(label)
+        ctx.tainted |= again.tainted
+
+
+def _bash_reading(text, depth, ctx):
     try:
         cmds = _BashReader(text).parse()
     except Unparsed as exc:
