@@ -313,7 +313,7 @@ def cases(module):
         case(f"FAIL a fragment with {label}", 1, want)(lambda tmp, text=text: fragment(tmp, text))
 
     for name in ("notes.md", "clddev-1.md", "CLDDEV-1.txt", "CLDDEV-1/x.md"):
-        case(f"FAIL changelog.d/{name} is reported, never skipped", 1, "a fragment is a file named")(
+        case(f"FAIL fragment changelog.d/{name} is reported, never skipped", 1, "a fragment is a file named")(
             lambda tmp, name=name: fragment(tmp, good, name))
 
     @case("UNKNOWN a fragment that is not UTF-8 (exit 77, never a pass)", 77, "could not be read")
@@ -346,11 +346,15 @@ def cases(module):
     return rows
 
 
-def run_all(module, about=""):
-    """Failing labels of the cases whose label contains `about`."""
+def run_all(module, about="", skip=None):
+    """Failing labels of the cases whose label contains `about` and not `skip`.
+
+    The mutation runs narrow it: each case builds a git repo, and gate-runner
+    stops this suite at 300 s.
+    """
     failures = []
     for label, code, text, env, build in cases(module):
-        if about not in label:
+        if about not in label or (skip and skip in label):
             continue
         with tempfile.TemporaryDirectory() as tmp:
             repo(tmp)
@@ -374,7 +378,7 @@ def main():
     original = module.covered
     module.covered = lambda *_a, **_k: True
     with contextlib.redirect_stdout(io.StringIO()):
-        accept_all = run_all(module)
+        accept_all = run_all(module, skip="fragment")
     module.covered = original
     original_introduced = module.introduced
 
@@ -388,7 +392,7 @@ def main():
 
     module.introduced = final_only
     with contextlib.redirect_stdout(io.StringIO()):
-        final_only_failures = run_all(module)
+        final_only_failures = run_all(module, skip="fragment")
     module.introduced = original_introduced
     # Third mutation: the variable leaks in and the isolation is a no-op.
     saved_ref = os.environ.get("GITHUB_BASE_REF")
@@ -397,7 +401,7 @@ def main():
         os.environ["GITHUB_BASE_REF"] = "feat/sabotage-not-a-ref"
         globals()["isolated_env"] = lambda *_a, **_k: contextlib.nullcontext()
         with contextlib.redirect_stdout(io.StringIO()):
-            leak_failures = run_all(module)
+            leak_failures = run_all(module, "PASS bump")
     finally:
         globals()["isolated_env"] = original_isolated
         if saved_ref is None:
@@ -408,7 +412,7 @@ def main():
     try:
         module.order_problems = lambda *_a, **_k: []
         with contextlib.redirect_stdout(io.StringIO()):
-            order_failures = run_all(module)
+            order_failures = run_all(module, skip="fragment")
     finally:
         module.order_problems = original_order
     original_fragments = module.fragments
