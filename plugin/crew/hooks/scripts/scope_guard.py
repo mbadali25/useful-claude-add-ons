@@ -752,11 +752,12 @@ def _autopilot_refusal(command, top):
 
 
 def _joined(command):
-    """`command` as written, as bash joins its continuations, and as
-    PowerShell does -- every check runs on all three, so a newline that only
-    continues the line never ends the span a check reads."""
+    """`command` as written, as bash joins its continuations, as PowerShell does,
+    and as a bash that keeps carriage returns does (Git Bash drops them): to it a backslash
+    before CRLF ends the command (CLDDEV-298). Every check runs on all four, so a newline
+    that only continues the line never ends the span a check reads."""
     bash = _BASH_CONTINUATION_RE.sub("", command)
-    return command, bash, _PS_CONTINUATION_RE.sub(" ", command)
+    return command, bash, _PS_CONTINUATION_RE.sub(" ", command), command.replace("\\\n", "")
 
 
 def _as_written(reading, written):
@@ -3116,7 +3117,7 @@ def shell_refusal(command, common, top=None, agent_type=None, tool=None):
     non-empty string, is a subagent: the never-list is refused too. `tool` is
     the shell (`SHELLS`); without it nothing gets a trust exemption. Every
     distinct reading `_joined` gives is judged, in its order; the first
-    refusal wins. A command with no continuation reads the same three ways,
+    refusal wins. A command with no continuation reads the same all four ways,
     and judging it once matters (A-0013): an autopilot approve runs
     `approval_policy`, about fourteen git calls in a lane, and three of those
     ran past crew_hook's 15 s limit, so the guard failed closed."""
