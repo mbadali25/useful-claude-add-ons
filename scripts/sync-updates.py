@@ -439,7 +439,9 @@ def changelog_rules() -> ModuleType:
 
 def insert_entries(text: str, entries: str) -> str:
     """Put ``entries`` above the first ``###`` under ``## [Unreleased]``."""
-    lines = text.splitlines()
+    # Not splitlines(): it also breaks on control bytes such as 0x1D, which the
+    # history holds, and joining would rewrite them as newlines.
+    lines = text.split("\n")
     fenced = inside = False
     at = None
     for index, line in enumerate(lines):
@@ -457,7 +459,7 @@ def insert_entries(text: str, entries: str) -> str:
     at = len(lines) if at is None else at
     before = "\n".join(lines[:at]).rstrip("\n")
     after = "\n".join(lines[at:])
-    return f"{before}\n\n{entries}\n" + (f"\n{after}\n" if after else "")
+    return f"{before}\n\n{entries}\n" + (f"\n{after}" if after else "")
 
 
 def assemble() -> None:

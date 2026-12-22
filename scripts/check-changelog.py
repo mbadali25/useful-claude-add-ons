@@ -231,7 +231,8 @@ def _parse_fragment(ticket: str, text: str, names: Collection[str]) -> tuple[lis
         if heading:
             parts.append(Part(ticket, *heading, "\n".join(body).strip()))
 
-    for number, line in enumerate(text.splitlines(), 1):
+    # Not splitlines(): the body is joined again, so only a newline may split it.
+    for number, line in enumerate(text.split("\n"), 1):
         if line.lstrip().startswith("```"):
             fenced = not fenced
         elif not fenced and re.match(r"#{1,4}(\s|$)", line):

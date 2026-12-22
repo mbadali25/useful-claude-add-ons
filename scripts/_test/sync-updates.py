@@ -516,6 +516,32 @@ def case_assemble_builds_one_entry(tmp):
     assert run(tmp, "--check").returncode == 0
 
 
+def case_assemble_keeps_every_other_byte(tmp):
+    # str.splitlines() also breaks on these; CHANGELOG.md holds a literal 0x1D and 0x1E.
+    odd = "- a\x1db\x1ec\x0bd\x0ce\x85f\u2028g\u2029h\n"
+    landing(tmp, {"LANE-1.md": "#### Fixed - widget: one\n\n" + odd}, changelog(odd, ENTRY_A + odd, ENTRY_B))
+    result = run(tmp, "--assemble")
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    entry = ("### Fixed - widget 2.1.0 - batch: LANE-1\n\n#### Fixed - widget: one (LANE-1)\n\n"
+             + odd + "\n")
+    assert read(tmp, "CHANGELOG.md") == changelog(odd, entry + ENTRY_A + odd, ENTRY_B), \
+        ascii(read(tmp, "CHANGELOG.md"))
+
+
+def case_assemble_three_parts_of_one_plugin(tmp):
+    landing(tmp, {f"LANE-{n}.md": f"#### Fixed - widget: part {n}\n\n- **Summary.** S{n}.\n"
+                  for n in (3, 1, 2)})
+    result = run(tmp, "--assemble")
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert "assembled 3 fragment(s) into 1 CHANGELOG.md entry" in result.stdout, result.stdout
+    parts = "".join(f"#### Fixed - widget: part {n} (LANE-{n})\n\n- **Summary.** S{n}.\n\n"
+                    for n in (1, 2, 3))
+    assert read(tmp, "CHANGELOG.md") == changelog(
+        "### Fixed - widget 2.1.0 - batch: LANE-1, LANE-2, LANE-3\n\n" + parts + ENTRY_A,
+        ENTRY_B), read(tmp, "CHANGELOG.md")
+    assert left(tmp) == [], left(tmp)
+
+
 def case_assemble_one_entry_per_plugin(tmp):
     landing(tmp, {"LANE-1.md": "#### Fixed - widget: one\n\n#### Fixed - gadget: two\n"})
     result = run(tmp, "--assemble")
@@ -574,6 +600,10 @@ CASES = [
     ("must-allow: --assemble builds one entry, in ticket order, and removes the fragments (CLDDEV-161)",
      case_assemble_builds_one_entry),
     ("must-allow: --assemble writes one entry per plugin", case_assemble_one_entry_per_plugin),
+    ("must-allow: --assemble builds one entry from three lanes' fragments",
+     case_assemble_three_parts_of_one_plugin),
+    ("must-block: --assemble rewrites no control byte in the history or a fragment",
+     case_assemble_keeps_every_other_byte),
     ("edge: --assemble into an [Unreleased] with no entry", case_assemble_into_an_empty_unreleased),
     ("must-allow: --assemble with no fragments changes nothing", case_assemble_with_no_fragments_is_a_noop),
     ("must-block: --assemble before the new version is set", case_assemble_before_the_version_is_set),
