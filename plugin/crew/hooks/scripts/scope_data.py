@@ -195,6 +195,7 @@ _GIT_OPTIONS = {
                      "heading break column show-function and or not all-match color max-depth max-count "
                      "context after-context before-context quiet text"),
     "status": _options("sbz", "u", "short branch porcelain ignored untracked-files long"),
+    "ls-tree": _options("rdtlz", "", "name-only name-status long full-name full-tree abbrev object-only"),
     "ls-files": _options("cdmosuztv", "x", "cached deleted modified others stage unmerged exclude-standard "
                          "error-unmatch ignored full-name directory exclude"),
     "rev-parse": _options("q", "", "short verify quiet abbrev-ref show-toplevel git-dir git-common-dir "
@@ -274,7 +275,10 @@ def _stage_reads(stage):
     strict = bool(check) and stage.words[0] in _OPTIONS_MATTER
     if not check or strict and any("$" in _QUOTED_PIECE_RE.sub("", word) for word in stage.words):
         return False
-    return check([(_unquoted if strict else _outside_quotes)(word) for word in stage.words[1:]])
+    # A wildcard git is handed in quotes is a pathspec or a pattern, never more words. A
+    # variable in double quotes still shows as `$`.
+    shown = _unquoted if strict and stage.words[0] != "git" else _outside_quotes
+    return check([shown(word) for word in stage.words[1:]])
 
 
 def _stage_runs_nothing(stage):
@@ -402,7 +406,7 @@ _MESSAGE_WORD = re.compile(
     r"""[ \t]*(?:([;&|\n])|('[^']*'|"[^"$`\\]*"|[\w./:@=,+%-]+)(?=[ \t;&|\n]|$))""")
 
 
-# A lone `/` as a copy destination (crew 1.3.307). A line that ends an open list or
+# A lone `/` as a copy destination (crew 1.3.309). A line that ends an open list or
 # argument list goes on to the next one; redirects and quoted text hold no command break.
 _OPEN_LINE_RE = re.compile(r"[,(\[][ \t\r]*\n")
 _REDIRECT_AMP_RE = re.compile(r"\d*>&\d+|&>")
@@ -414,12 +418,37 @@ _BOUND_LATER_RE = re.compile(r"\bfunction\b|\bparam\s*\(|\w\s*\(\)\s*\{|\$\{?[0-
                              r"\bfor\s+\$?\w+\s+in\b|\bforeach\b", re.I)
 
 
-def root_received(text, transfers, words):
+# `13 / 18`, `tmp_path / name`: a `/` between an operand and a plain word. In a command it
+# would be a source, since the destination follows it.
+_INFIX_AFTER_RE = re.compile(r"[ \t]+(?:[A-Za-z_]|`\w|\d+(?![\d>]))")
+_PREVIOUS_WORD_RE = re.compile(r"(\S+)[ \t]+\Z")
+# Where the word after a `/` is not the destination, or `/` is a value handed on.
+_SLASH_PASSED_RE = re.compile(r"\b(?:robocopy|xcopy)\b|\bfor\b[^\n]*\bin\b|\bset[ \t]+--", re.I)
+_FUNCTION_NAME_RE = re.compile(r"\bfunction[ \t]+([\w:-]+)|([\w:-]+)[ \t]*\(\)\s*\{", re.I)
+
+
+def _infix_slash(text, at, functions):
+    """True when the lone `/` at `at` is division or a path join in prose or code."""
+    if not _INFIX_AFTER_RE.match(text, at + 1):
+        return False
+    line = text[text.rfind("\n", 0, at) + 1:at]
+    previous = _PREVIOUS_WORD_RE.search(line)
+    if not previous or previous[1].startswith("-") or _SLASH_PASSED_RE.search(line):
+        return False
+    return not functions.intersection(re.findall(r"[\w:-]+", line.lower()))
+
+
+def root_received(text, transfers, words, dynamic=False):
     """True when some command of `text` that `transfers` matches can take a lone `/` of
     `words` (`(word, offset)` pairs): it stands after the copy in that command, or the copy
     takes a parameter a later `/` can fill. A `/` on another line of prose or code (a
-    here-document holds many) is no transfer's destination."""
-    roots = [at for word, at in words if word == "/"]
+    here-document holds many) is no transfer's destination, and neither is one that
+    `_infix_slash` reads as division. With `dynamic`, a destination is a variable, so any
+    other `/` can fill it."""
+    functions = {name.lower() for pair in _FUNCTION_NAME_RE.findall(text) for name in pair if name}
+    roots = [at for word, at in words if word == "/" and not _infix_slash(text, at, functions)]
+    if dynamic or not roots:
+        return bool(roots)
     masked = text
     for pattern, fill in ((_REDIRECT_AMP_RE, " "), (_QUOTED_TEXT_RE, "q"), (_OPEN_LINE_RE, " ")):
         masked = pattern.sub(lambda hit, fill=fill: fill * len(hit.group()), masked)
@@ -434,12 +463,13 @@ def root_received(text, transfers, words):
     return False
 
 
-# Words that hold `*`, `?` or `[` and can name no script (crew 1.3.307). Each is judged
+# Words that hold `*`, `?` or `[` and can name no script (crew 1.3.309). Each is judged
 # narrowly, so the neighbouring words are still read.
 # `[A.Type]::Member`: a file it matched would have `::` in its name.
 _TYPE_ACCESS_RE = re.compile(r"(?:\[[A-Za-z_][\w.]*\])+::(?=[A-Za-z_])")
 # PowerShell `('  '*$depth),`: a repeated string in a format list.
-_PS_REPEAT_RE = re.compile(r"""\(\s*(?:'[^'\n$`]*'|"[^"\n$`]*")\s*\*\s*\$\w+\s*\),""")
+# The quote-deleted reading leaves only the blanks the string held.
+_PS_REPEAT_RE = re.compile(r"""\(\s*(?:'[^'\n$`]*'|"[^"\n$`]*")?\s*\*\s*\$\w+\s*\),""")
 # The value of a `grep`/`rsync` filter option.
 _FILTER_OPTION_RE = re.compile(r"--(?:include|exclude|include-dir|exclude-dir)=")
 # The operand of a PowerShell filter.

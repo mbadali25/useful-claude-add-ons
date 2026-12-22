@@ -48,6 +48,19 @@ ALLOWED = [
     ("Bash", "ok\" --include=*.mjs --include=*.py $(git diff --name-only)", "include-before-substitution"),
     ("PowerShell", "$code = \"foreach (`$f in Get-ChildItem -LiteralPath '$dir' -Filter *.ps1) "
                    "{ `$e = `$null }\"", "ps-filter-in-string"),
+    # -- division and path joins on the line that names a copy
+    ("Bash", "python3 - <<'EOF'\nnote = 'Copy-paste commands for client_id / client_secret'\nEOF\n",
+     "prose-on-the-copy-line"),
+    ("Bash", "python3 - <<'EOF'\nfor name in names:\n    install(tmp_path / name)\n"
+             "    run(\"$V -m pip install x\")\nEOF\n", "path-join-beside-a-loop"),
+    ("Bash", "D=x; cp -r a \"$D\"; node -e 'const e = Date.now() / 1000'", "division-beside-a-variable"),
+    ("PowerShell", "Copy-Item a $bk -Recurse; \"files: $n / source: $m\"", "slash-in-a-printed-string"),
+    # -- reading the guarded file or the key's name
+    ("Bash", "grep -n '\"verifyTrust\"' ~/.claude/crew/config.json 2>/dev/null", "grep-key"),
+    ("Bash", "cd /c/x && git ls-tree --name-only origin/main a/ a/b/; grep -n -A12 '\"worktrees\"' "
+             "~/.claude/crew/config.json 2>/dev/null", "ls-tree-beside-a-config-read"),
+    ("Bash", "git grep -nE 'autoOwners|verifyTrust' origin/main -- '*.py' | head; cat ~/.claude/crew/config.json",
+     "git-grep-quoted-pathspec"),
 ]
 
 BLOCKED = [
@@ -66,6 +79,20 @@ BLOCKED = [
     ("Bash", "function f { cp -r ./Users \"$1\" -v; }\nf /", "function-keyword-argument"),
     ("PowerShell", "function f($d) { Copy-Item ./Users $d -Recurse }\nf /", "ps-function-argument"),
     ("Bash", "set -- /\ncp -r ./Users \"$1\" -v", "positional"),
+    ("Bash", "f() { cp -r \"$2\" \"$1\"; }; f / Users", "function-first-argument-then-word"),
+    ("PowerShell", "function f($d) { Copy-Item ./Users $d -Recurse }\nf / x", "ps-function-argument-then-word"),
+    ("Bash", "for d in tmp / usr; do cp -r ./Users \"$d\"; done", "loop-over-root"),
+    ("Bash", "d=/; cp -r ./Users \"$d\"", "assigned-root"),
+    ("Bash", "cp -r ./Users / -v", "copy-to-root-then-option"),
+    ("PowerShell", "Copy-Item ./Users -Destination / x", "destination-option-then-word"),
+    ("Bash", "robocopy ./Users / config.json", "robocopy-destination-then-file"),
+    ("PowerShell", "Copy-Item ./Users / `\n -Recurse", "powershell-continuation"),
+    # -- a read beside something that writes the guarded key
+    ("Bash", "git ls-tree HEAD; sed -i 's/x/autoOwners/' ~/.claude/crew/config.json", "read-then-edit"),
+    ("Bash", "git grep -O'sh -c' autoOwners ~/.claude/crew/config.json", "git-grep-pager"),
+    ("Bash", "git grep -n verifyTrust -- \"$F\" > ~/.claude/crew/config.json", "read-redirected-onto-it"),
+    ("Bash", "git ls-tree HEAD \"$X\" ~/.claude/crew/config.json; echo '{\"verifyTrust\":1}' | tee "
+             "~/.claude/crew/config.json", "tee-onto-it"),
     # -- wildcard script paths
     ("Bash", "python3 verify_tr*.py $V", "wildcard-script"),
     ("Bash", "python3 [v]erify_trust.py $V", "bracket-script"),

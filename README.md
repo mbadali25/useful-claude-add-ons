@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 1.3.307**: A lone slash in prose and a few non-script wildcards no longer refuse a command. The scope guard no longer refuses a long command because a `/` in its text was read as the drive root a copy writes to, or because a `*` or `[` in a filter, a .NET type name or markdown bold was read as a wildcard script path.
-- **crew 1.3.306**: The lines after a fake here-document opener are judged. The scope guard now skips a here-document body only when it can follow the command to a real opener. Text that looks like an opener inside a comment, a quote or another body no longer hides the lines bash runs after it.
+- **crew 1.3.309**: A lone slash in prose, a few non-script wildcards and two git reads no longer refuse a command. The scope guard no longer refuses a long command because a `/` in its text was read as the drive root a copy writes to, or because a `*` or `[` in a filter, a .NET type name or markdown bold was read as a wildcard script path. Reading the machine config beside `git ls-tree` or a `git grep` with a quoted pathspec is no longer read as changing it.
+- **crew 1.3.307**: A Stop no longer blocks every turn when Git Bash cannot be told. A Stop on a busy Windows host no longer blocks every turn. When Git Bash cannot be told, the completion audit runs directly and a fresh Stop is blocked at most twice, then let through with a visible notice naming the checks that did not run.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

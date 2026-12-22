@@ -2910,7 +2910,7 @@ def _machine_config_named(text, cwd, message=False, dynamic=False):
         # An earlier ancestor can supply an unresolved destination.
         operand = copy and (position >= copy.end() or dynamic and (
             "/" in word or word in {"~", ".", ".."} or _HOME_WORD.match(word))) and (
-                dynamic or word != "/" or scope_data.root_received(text, _TRANSFER, _config_words(text, copy)))
+                word != "/" or scope_data.root_received(text, _TRANSFER, _config_words(text, copy), dynamic))
         if word.startswith("//") or ("/" not in word and not nearby and not operand
                                      and word.lower() != basename):
             continue
