@@ -1242,7 +1242,8 @@ declared done.
 ## The staleness triggers are unsatisfiable for tracked artifacts
 
 `crew_state.py` flags `graphStale`, `diagramsStale` and `knowledgeBehind` on a
-strict `anchor != HEAD` comparison. All three artifacts are tracked
+strict `anchor != HEAD` comparison. All three artifacts were tracked when this was
+filed (`graph.json` is not since CLDDEV-276, 2026-12-21)
 (`graphify-out/graph.json`, `docs/diagrams/*.mmd`, `.crew/codemap/*.md`), so
 committing a refresh advances HEAD past the sha the refresh just recorded. The
 condition is true the instant it is fixed and can never be cleared.
