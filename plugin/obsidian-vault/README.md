@@ -81,7 +81,12 @@ to be asked; hooks do not.
 Every script delegates to one Python module. Only the bash wrapper is registered, on every OS
 (Git Bash on Windows): a `shell: "powershell"` registration exits 127 on a macOS or Linux machine
 without PowerShell (CLDDEV-172). The `.ps1` twins stay in the plugin for their test suites until a
-follow-up removes them. Vault resolution
+follow-up removes them.
+
+**On Windows the hooks need Git Bash.** Without it Claude Code runs the
+command in PowerShell instead (inferred from the Claude Code docs, not tested).
+
+Vault resolution
 (`hooks/scripts/obsidian_common.py`) is documented in full in its own
 docstring: env var and Obsidian's own registry apply only to the default
 vault; a named non-default vault is only ever what config says it is.

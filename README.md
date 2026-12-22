@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **obsidian-vault 0.5.7**: No hook registers `shell: "powershell"`. `hooks.json`: the four PowerShell entries are removed; they exit 127 on macOS or Linux without PowerShell, and on Windows every hook ran twice.
 - **crew 1.3.299**: The scope guard closes more trust-text gaps. `crew` 1.3.299 makes the scope guard refuse more ways a command could write the verify-gate trust record: run-time imports beside a writer call, quote-split or brace-built call names, git commands that write a file into the store, short file-name aliases and dot-segment paths.
-- **crew 1.3.298**: Three reaper CPU-sample tests run in the serial wallclock step. `crew` 1.3.298 is a test-only change: three process-reaper tests that read a spinner's sampled CPU share now run in CI's serial step, so a busy parallel run cannot starve the spinner and fail them.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
