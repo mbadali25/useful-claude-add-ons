@@ -2541,7 +2541,7 @@ def _strip_heredocs(command, tool, consumer):
             break
         body = command[body_start:body_start + end.start()]
         raw_head = scope_data.stage_before(command, opened.start())
-        head = _BASH_CONTINUATION_RE.sub("", raw_head).strip()
+        head = scope_data.stage_head(raw_head)
         inert = False
         if consumer == "prose":
             if re.fullmatch(r"cat", head):
@@ -2567,6 +2567,7 @@ def _strip_heredocs(command, tool, consumer):
                     # the body is a program, so it is judged.
                     rest = (command[:opened.start() - len(raw_head)] + "\n"
                             + command[body_start + end.end():])
+                    rest = scope_data.raw_and_joined(rest)
                     base = dest.rsplit("/", 1)[-1]
                     raw = next(g for g in redirect.groups() if g is not None)
                     names = {dest, base, raw, raw.replace("$", "${", 1) + "}"

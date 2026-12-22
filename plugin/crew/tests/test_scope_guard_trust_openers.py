@@ -118,6 +118,20 @@ def test_a_body_another_program_reads_is_judged(name):
     assert refusal(f"{FED[name]}cat > n.md <<'EOF'\n{_GRANT}\nEOF\n") is not None
 
 
+@pytest.mark.parametrize("command", [
+    # Bash keeps the backslash and newline in single quotes: the file is not `n.md`.
+    pytest.param(f"cat > 'n\\\n.md' <<'EOF'\n{_GRANT}\nEOF\nbash n?????\n", id="quoted-target"),
+    pytest.param(f"cat > \\\n n.md <<'EOF'\n{_GRANT}\nEOF\n", id="target-on-next-line"),
+    # The later use of the file, or its name, is split by a continued line.
+    pytest.param(f"cat > n.md <<'EOF'\n{_GRANT}\nEOF\nbash n.\\\nmd\n", id="split-use"),
+    pytest.param(f"cat > n.md <<'EOF'\n{_GRANT}\nEOF\nba\\\nsh n\\\n.md\n", id="split-program-and-use"),
+    pytest.param(f"cat > n.py <<'EOF'\n{_GRANT}\nEOF\npython3 n.\\\npy\n", id="split-probe-use"),
+    pytest.param(f"F=n.md; F\\\n=n.sh; cat > $F <<'EOF'\n{_GRANT}\nEOF\nbash n.sh\n", id="split-assignment"),
+])
+def test_a_continued_line_that_may_change_a_name_keeps_the_body(command):
+    assert refusal(command) is not None
+
+
 @pytest.mark.parametrize("name", [name for name in FED if name != "duplicate"])
 def test_bash_feeds_the_body_to_the_other_program(name, tmp_path):
     """Only `echo` runs here, in an empty directory. (`2>&python3` is an error in bash.)"""

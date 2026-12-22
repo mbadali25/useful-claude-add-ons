@@ -377,6 +377,20 @@ def stage_before(command, stop):
     return _STAGE_BREAK_RE.split(command[start + 1:stop])[-1]
 
 
+def stage_head(raw):
+    """`stage_before`'s text to compare, or "" when a line continues inside it: bash keeps a
+    backslash and its newline in single quotes, so the joined text may be another name."""
+    head = re.sub(r"\A(?:[ \t]|\\\n)+", "", raw).strip()
+    return "" if "\\\n" in head else head
+
+
+def raw_and_joined(rest):
+    """`rest` as given and, below it, with its continued lines joined, so that a search finds a
+    name that a continuation splits."""
+    joined = rest.replace("\\\n", "")
+    return rest if joined == rest else f"{rest}\n{joined}"
+
+
 # Literal commit, tag, pull request and issue messages are data too.
 MESSAGE_HEAD = re.compile(
     r"(?:git[ \t]+commit|git[ \t]+tag|gh[ \t]+(?:pr[ \t]+(?:create|edit|comment)"
