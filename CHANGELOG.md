@@ -234,6 +234,14 @@ read entries under any `## [` heading.
 - crew 1.3.278: re-bump only - number on the CLDDEV-218/223/221 branch (PR #878, commit cd2a6aef1, pushed, never on main) whose review found the ratio-only R13 self-check let the quadratic mutant pass under bursty load; the fix moved it to crew 1.3.279
 - crew 1.3.286: re-bump only - number on the CLDDEV-204/243 branch (PR #886, commit be9fc068e, pushed, never on main) before merging main (crew 1.3.285, PR #883) changed plugin/crew; the change is recorded under crew 1.3.287
 
+### Changed - crew 1.3.309 - batch: CLDDEV-276
+
+#### Changed - crew: a repository can track the graph report and build graph.json locally (CLDDEV-276)
+
+- **Summary.** The `crew-graph` skill now says a repository may track `graph.json` or ignore it and build it locally, and this repository ignores its own.
+- `graphify-out/graph.json` (54.5 MB) is no longer tracked in this repository; `GRAPH_REPORT.md` still is. A fresh clone or worktree builds the graph with `graphify update .`. History is not rewritten (CLDDEV-276).
+- `crew_refresh_check.py`: with `GRAPH_REPORT.md` tracked and no `graph.json`, a ticket that changed code now reads `stale` and names `/crew:graph --refresh`; it read `not applicable`, so implement and done passed while the tracked report went stale. A git that cannot say whether the report is tracked reads `unknown`. With no tracked report the answer is still `not applicable`.
+
 ### Fixed - crew 1.3.308: a command after a backslash and a Windows line ending is judged (CLDDEV-298)
 
 - **Summary.** The scope guard now also judges a command that follows a backslash and a Windows line ending, which some bash builds run as a separate command.
