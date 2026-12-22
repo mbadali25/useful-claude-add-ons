@@ -853,9 +853,9 @@ substitutions, globs, comments and assignments keep the body under review.</p>
 </ul>
 <p>None of this covers a saved script. One that names the setting can still trigger the guard,
 even if it only reads. Save it with the Write tool instead.</p>
-<p>The wildcard check also accepts syntax checks (<code>bash -n FILES</code> and
-<code>python -m py_compile FILES</code>) and a loop that gives one quoted file to a syntax check
-or to <code>pwsh -File</code>. PowerShell commands get none of these allowances.</p>
+<p>The wildcard check also accepts <code>python -m py_compile FILES</code> when the command does nothing
+else but read. After a <code>cd</code>, inside a loop or beside another program it is judged as before.
+PowerShell commands get none of these allowances.</p>
 <p>The guard still checks the whole script for trust commands, imports, assembled commands,
 store writes and overrides. You can also feed Python directly with
 <code>python3 - &lt;&lt;'EOF'</code> or save the script with the Write tool and run it separately.</p>

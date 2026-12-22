@@ -6,7 +6,7 @@ What is only data is found here, and nothing is run:
 
 * `without_reads`: the command without the pipelines that only read and print.
 * `without_saved_data`: a command that only saves text, without that text.
-* `ONE_FILE_RE`, `syntax_check_index`: a wildcard's files are checked, not run.
+* `only_compiles`: a wildcard's files are compiled by `py_compile`, not run.
 * `blank_message_literals`: the command without its literal commit and PR messages.
 
 A command is read only when all of it is plain: literal words, `$NAME`, separators and
@@ -26,7 +26,6 @@ PROSE_EXTENSIONS = frozenset({"md", "txt", "json", "yml", "yaml", "log", "csv", 
                                "diff", "patch"})
 HEREDOC_OPEN_RE = re.compile(r"<<(-?)[ \t]*(['\"])([A-Za-z_][A-Za-z0-9_]*)\2([^\n]*)\n")
 _QUIET_REDIRECT = r"(?:[12]?>&[12]|(?:&|[12])?>>?[ \t]*/dev/null)(?=[ \t\n;&|]|$)"
-QUIET_RE = re.compile(r"(?<!\S)" + _QUIET_REDIRECT)
 # The whole name or nothing: `$ab` read as `$a` and `b` too makes a failed match exponential.
 _VAR = r"\$(?:[A-Za-z]\w*(?!\w)|\{[A-Za-z]\w*\})"
 _PLAIN_TOKEN_RE = re.compile(
@@ -296,7 +295,8 @@ def _without_heredoc_bodies(command):
     """`command` with each quoted here-document turned into a `< @here:N@` redirect, and how
     many there are; or None when one does not end."""
     out, count, pos = [], 0, 0
-    while opened := HEREDOC_OPEN_RE.search(command, pos):
+    last = command.rfind("\n") + 1  # an opener past it has no body, and is slow to look for
+    while opened := HEREDOC_OPEN_RE.search(command, pos, last):
         dash, delimiter = opened[1], opened[3]
         end = re.compile(r"^" + ("\t*" if dash else "") + re.escape(delimiter) + r"$", re.M).search(
             command, opened.end())
@@ -333,23 +333,20 @@ def without_saved_data(command):
     return parts[0] if saved == parts[1] else None
 
 
-# A loop may also give one quoted word, and nothing after it, to a syntax check or to
-# PowerShell's `-File`: a file on its own, never a script and its verb (CLDDEV-253).
-ONE_FILE_RE = re.compile(
-    r"[ \t]*(?:(?:do|then|else|if)[ \t]+)*(?:(?:ba|z|da|k)?sh[ \t]+-n"
-    r"|python(?:3(?:\.[0-9]+)?)?[ \t]+-m[ \t]+py_compile"
-    r"|(?i:(?:pwsh|powershell)(?:\.exe)?(?:[ \t]+-(?:NoProfile|NonInteractive|NoLogo))*[ \t]+-File))"
-    r"[ \t]+\"\"[ \t]*")
-_SHELL_NAME_RE = re.compile(r"(?:ba|z|da|k)?sh")
+def _stage_compiles(stage):
+    words = stage.words
+    return (not stage.redirects and bool(_PYTHON_WORD_RE.fullmatch("".join(words[:1])))
+            and words[1:3] == ["-m", "py_compile"])
 
 
-def syntax_check_index(tokens):
-    """The index of the last word before the files of `bash -n FILES` or `python -m
-    py_compile FILES`, which read every operand and run none, else None. The first file
-    starts with literal text, so nothing before it turns `-n` off."""
-    at = 1 if _SHELL_NAME_RE.fullmatch(tokens[0]) and tokens[1:2] == ["-n"] else (
-        2 if _PYTHON_WORD_RE.fullmatch(tokens[0]) and tokens[1:3] == ["-m", "py_compile"] else None)
-    return at if at and re.match(r"[\w./~]", "".join(tokens[at + 1:at + 2])) else None
+def only_compiles(command):
+    """True when `command` is `python -m py_compile FILES`, which runs none of its operands,
+    and otherwise only reads or assigns. Any other program, a `cd` or an export may choose
+    which `py_compile` or which `python` runs."""
+    pipelines = _plain_pipelines(command) if "py_compile" in command else None
+    stages = [stage for pipeline in pipelines or () for stage in pipeline]
+    return any(map(_stage_compiles, stages)) and all(
+        _stage_compiles(stage) or _stage_reads(stage) or _stage_assigns(stage) for stage in stages)
 
 
 # Literal commit, tag, pull request and issue messages are data too.

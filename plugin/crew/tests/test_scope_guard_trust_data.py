@@ -357,11 +357,8 @@ def test_copy_to_an_ancestor_blocked(command):
 @pytest.mark.parametrize("command", [
     pytest.param(saved('"$D/doc.md"', "Run plugin/*.py $X"), id="saved-doc"),
     pytest.param("cat <<'EOF' > \"$D/README.md\"\npython tests/*.py $X\nEOF", id="saved-doc-tail"),
-    'for f in scripts/*.ps1 $E; do pwsh -NoProfile -File "$f"; done',
-    'for f in scripts/*.ps1 "$E"; do bash -n "$f" >/dev/null 2>&1 || echo "bad $f"; done',
-    'for f in plugin/*.py $E; do python -m py_compile "$f"; done',
     "python3 -m py_compile plugin/crew/*.py $E",
-    "bash -n hooks/*.py $E",
+    "D=/g/wt; python -m py_compile $D/plugin/*.py $E 2>&1 | tail -5; echo done",
 ])
 def test_wildcard_that_is_no_script_allowed(command):
     assert refusal(command) is None
@@ -384,11 +381,30 @@ GLOB = "verify_t" + "*st.py"
     pytest.param(f'for f in {GLOB} $V; do pwsh -File "$f" $V; done', id="loop-file-and-word"),
     pytest.param(f'for f in {GLOB} $V; do bash -n "$(python $f)"; done', id="loop-substitution"),
     pytest.param(f'for f in {GLOB} $V; do bash "$f"; done', id="loop-shell"),
+    pytest.param(f"for f in {GLOB} $V; do printf '%s ' \"$f\"; done | bash -n \"+n\"", id="loop-piped-to-shell"),
+    pytest.param(f"for f in {GLOB} $V; do printf '%s ' \"$f\"; done | pwsh -File \"-\"", id="loop-piped-to-pwsh"),
+    pytest.param(f"for f in {GLOB} $V; do echo \"$f\"; done > l; bash -n \"+n\" < l", id="loop-read-by-shell"),
+    pytest.param(f'for f in +n {GLOB} $V; do bash -n "$f"; done', id="loop-switches-check-off"),
+    pytest.param(f'for f in {GLOB} $V; do bash -n "$f"; done', id="loop-check"),
+    pytest.param(f'for f in {GLOB} $V; do pwsh -File "$f"; done', id="loop-pwsh-file"),
+    pytest.param(f"cp {SCRIPT} py_compile.py; python -m py_compile {GLOB} $V", id="planted-module"),
+    pytest.param(f"export PYTHONPATH=/tmp/a; python -m py_compile {GLOB} $V", id="exported-module-path"),
+    pytest.param(f"cd /tmp/a; python -m py_compile {GLOB} $V", id="module-folder"),
+    pytest.param(f"python() {{ bash $3 $4; }}; python -m py_compile {GLOB} $V", id="check-function"),
+    pytest.param(f"PATH=/tmp/a; python -m py_compile {GLOB} $V", id="check-path"),
+    pytest.param(f"python -m py_compile {GLOB} $V | bash", id="check-feeds-shell"),
+    pytest.param(f"python -m py_compile {GLOB} $V > /tmp/a.sh", id="check-saved"),
+    pytest.param(f"bash() {{ sh $2 $3; }}; bash -n {GLOB} $V", id="shell-function"),
+    pytest.param(f"PATH=/tmp/a; bash -n {GLOB} $V", id="shell-path"),
+    pytest.param(f"shopt -s nullglob; echo x | bash -n {GLOB} $V", id="shell-reads-pipe"),
+    pytest.param(f"bash -n {GLOB} $V", id="shell-check"),
     pytest.param(saved('"$D/doc.md"', f"python {GLOB} $V", 'bash "$D/doc.md"'), id="saved-run"),
     pytest.param(saved('"$D/doc.sh"', f"python {GLOB} $V"), id="saved-shell-file"),
     pytest.param(saved('"$D/doc.md"', "x", f"python {GLOB} $V"), id="beside-saved"),
 ])
 def test_wildcard_given_to_a_script_blocked(command):
+    # A loop that hands its words to a syntax check is refused too: `bash -n "+n"` and
+    # `pwsh -File "-"` run what they are fed.
     assert "wildcard script path" in (refusal(command) or "")
 
 
@@ -417,6 +433,16 @@ def test_long_commands_are_read_in_bounded_time(command):
     assert time.process_time() - start < 3
 
 
+def test_repeated_openers_are_read_in_linear_time():
+    def cost(count):
+        text = "ls " + "<<'a'" * count
+        start = time.perf_counter()
+        for _ in range(20):
+            scope_data.without_saved_data(text)
+        return time.perf_counter() - start
+    assert min(cost(8_000) for _ in range(3)) < 0.2
+
+
 UNITS = [
     "$ab", "${ab}", '"$ab"', "'$ab'", "$ab ", "$", "a=", "-", "\\", "\t", "> ", ">>", "2>&1", "2>&1 ",
     ">/dev/null ", "&", "; ", "|", "\n", "a.", "do ", "<<", "<<'a'", "<<'a'\n", "<<-'a'\n\t", "\t\n",
@@ -432,6 +458,5 @@ def test_no_repeated_unit_makes_a_reader_slow(head, unit):
     start = time.process_time()
     scope_data.without_reads(text)
     scope_data.blank_message_literals("git commit -m " + text)
-    scope_data.ONE_FILE_RE.fullmatch(scope_data.QUIET_RE.sub(" ", text))
     scope_guard._without_saved_data(text, "Bash")  # pylint: disable=protected-access
     assert time.process_time() - start < 2

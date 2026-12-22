@@ -2296,11 +2296,7 @@ def _loop_is_data(text, tool):
     """True when every command of `text` is a loop word or file-only program, so a
     `for` header's words are only listed (`for f in "$d"/*.py $E; do echo $f; done`)."""
     names = _DATA_COMMANDS.get(tool, frozenset())
-    one_file = tool == "Bash" and not _SUBSTITUTION_RE.search(text)
-    text = scope_data.QUIET_RE.sub(" ", text)
     for segment in re.split(r"[\n;&|]", _QUOTED_RE.sub('""', text)):
-        if one_file and scope_data.ONE_FILE_RE.fullmatch(segment):
-            continue
         tokens = [word for word, _ in _words(segment)]
         while tokens and (tokens[0] in ("do", "then", "else") or _ASSIGNMENT_RE.match(tokens[0])):
             tokens = tokens[1:]
@@ -2317,9 +2313,6 @@ def _data_command_index(segment, tokens, tool, loops_are_data=False):
     names = _DATA_COMMANDS.get(tool)
     if not names or not tokens or _SUBSTITUTION_RE.search(segment):
         return None
-    checked = scope_data.syntax_check_index(tokens) if tool == "Bash" else None
-    if checked:
-        return checked
     first = _first_word_index(tokens)
     if first is None:
         return None
@@ -3043,6 +3036,8 @@ def _trust_scan_refusal(command, plain, tool):
         return None
     saved = _without_saved_data(command, tool)  # words of a file nothing runs are no arguments
     command = command if saved is None else saved
+    if tool == "Bash" and scope_data.only_compiles(command):
+        return None
     shaped = _without_property_shapes(_strip_heredocs(command, tool, "interpreter"), tool)
     bare = _QUOTE_RE.sub("", shaped)
     runs = _runs_in_either_reading(shaped, bare, tool)

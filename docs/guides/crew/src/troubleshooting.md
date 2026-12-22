@@ -685,9 +685,9 @@ In Bash, these plain commands no longer count as a change to the machine trust s
 None of this covers a saved script. One that names the setting can still trigger the guard,
 even if it only reads. Save it with the Write tool instead.
 
-The wildcard check also accepts syntax checks (`bash -n FILES` and
-`python -m py_compile FILES`) and a loop that gives one quoted file to a syntax check
-or to `pwsh -File`. PowerShell commands get none of these allowances.
+The wildcard check also accepts `python -m py_compile FILES` when the command does nothing
+else but read. After a `cd`, inside a loop or beside another program it is judged as before.
+PowerShell commands get none of these allowances.
 
 The guard still checks the whole script for trust commands, imports, assembled commands,
 store writes and overrides. You can also feed Python directly with
