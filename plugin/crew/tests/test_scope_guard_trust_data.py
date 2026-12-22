@@ -633,6 +633,34 @@ def test_the_new_shapes_are_read_in_bounded_time(head, unit):
     assert time.process_time() - start < 2
 
 
+@pytest.mark.parametrize("head", ["&", "& ", ".", "= .", "s/", "-e s/x/", "q/", "$a["])
+@pytest.mark.parametrize("pad", list(" \t\r\n(){}[];|&=./$*?`'\"\\") + ["( ", " .", "= ", ". ("])
+def test_a_long_run_of_one_separator_is_read_in_bounded_time(head, pad):
+    text = head + pad * (60_000 // len(pad))
+    start = time.process_time()
+    for ending in (";", "x", "; & /t/v*.txt -a $v"):
+        scope_data.slashed_trust_name(text + ending, text)
+        scope_data.calls_wildcard(text + ending, scope_guard._may_name_python)  # pylint: disable=protected-access
+    assert time.process_time() - start < 2
+
+
+REFUSED = "; & /t/v*.py $v"
+
+
+@pytest.mark.parametrize("head, pad, ending", [
+    pytest.param("&", " ", ";", id="amp-space"),
+    pytest.param("&", " ", REFUSED, id="amp-space-then-refused"),
+    pytest.param("& (", "\t", REFUSED, id="amp-tab-then-refused"),
+    pytest.param("= .", " ", REFUSED, id="dot-space-then-refused"),
+    pytest.param("&", "\n", REFUSED, id="amp-newline-then-refused"),
+])
+def test_padding_does_not_slow_the_guard(head, pad, ending):
+    start = time.process_time()
+    reason = refusal(head + pad * 60_000 + ending, "PowerShell")
+    assert bool(reason) == (ending == REFUSED)
+    assert time.process_time() - start < 5
+
+
 def test_a_long_called_word_is_judged_well_inside_the_guard_cap():
     start = time.process_time()
     refusal("& " + "$a[" * 40_000, "PowerShell")
@@ -674,6 +702,7 @@ def test_powershell_run_inside_a_condition_blocked(command):
     pytest.param("if (. $x $v) { 1 }", id="source-a-variable"),
     pytest.param("& $tools[$p.Path] -a $v", id="call-an-indexed-tool"),
     pytest.param("& /t/v.py -a $v", id="call-a-literal-path"),
+    pytest.param(f"Invoke-WebRequest 'https://x.test/f?a=1&sig={'b' * 600}' -OutFile $o", id="long-address"),
     pytest.param("& $x -Filter *.py -Root $v", id="wildcard-operand"),
     pytest.param("& /t/v*.py; $v", id="variable-in-the-next-command"),
     pytest.param("Get-ChildItem . *.py -Exclude $skip", id="dot-as-a-directory"),

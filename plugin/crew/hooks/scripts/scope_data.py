@@ -423,17 +423,19 @@ def slashed_trust_name(text, written):
 
 
 # PowerShell: the word after `&`, or after a dot that sources, is the command. A dot sources only
-# where a command starts (`Get-ChildItem . *.py` names a directory). The word is looked at and
-# not consumed, so a call inside it (`& {. x}`) is seen too.
-_CALLED_WORD_RE = re.compile(
-    r"""(?:&[^\S\n]*(?:\.(?=[\s"'(]))?"""
-    r"""|(?:\A|[\n;|({}=]|\b(?:return|throw|exit)\b)[^\S\n]*\.(?=[\s"'(]))"""
-    r"""(?=[\s(]*(?:"([^"\n]*)"|'([^'\n]*)'|([^\s"';&|()]+)))""")
+# where a command starts (`Get-ChildItem . *.py` names a directory). The opener, the blanks and
+# the word are matched one after the other: in one pattern two runs of blanks stood side by side,
+# and a long run was split between them in every way (review 2).
+_CALL_RE = re.compile(
+    r"""(?:\A|[\n;|&({}=]|\b(?:return|throw|exit)\b)[^\S\n]*\.(?=[\s"'(])|&""")
+_BLANKS_RE = re.compile(r"[\s(]*")
+_CALLED_WORD_RE = re.compile(r"""\"([^"\n]*)"|'([^'\n]*)'|([^\s"';&|()]+)""")
 _COMMAND_END_RE = re.compile(r"[\n;&|]")
 # An index (`$tools[$name]`) is no wildcard. It ends at the next bracket of either kind, or a run
 # of unclosed ones would be read again from each.
 _INDEX_RE = re.compile(r"\$\w+\[[^\[\]]*\]")
-_CALLED_WORD_LIMIT = 512  # a longer called word is not read: could not tell, so it may be a script
+_GLOB_RE = re.compile(r"[*?\[]")
+_CALLED_WORD_LIMIT = 512  # a longer wildcard word is not read: could not tell, so it may be a script
 
 
 def calls_wildcard(text, may_name_python):
@@ -441,18 +443,21 @@ def calls_wildcard(text, may_name_python):
     script and a variable follows it anywhere in that command, past an option or a bracket
     (`if (. /t/v*.py -or $ids[$p.ProcessId]) {`, CLDDEV-294)."""
     end, last = -1, -1
-    for match in _CALLED_WORD_RE.finditer(text):
+    for call in _CALL_RE.finditer(text):
+        match = _CALLED_WORD_RE.match(text, _BLANKS_RE.match(text, call.end()).end())
+        if not match:
+            continue
         start, stop = match.span(match.lastindex)
         if stop > end:
             close = _COMMAND_END_RE.search(text, stop)
             end = close.start() if close else len(text)
             last = max(text.rfind("$", stop, end), text.rfind("`", stop, end))
-        if last < stop:
+        if last < stop or not _GLOB_RE.search(text, start, stop):
             continue
         if stop - start > _CALLED_WORD_LIMIT:
             return True
         path = _INDEX_RE.sub("", text[start:stop])
-        if re.search(r"[*?\[]", path) and may_name_python(path):
+        if _GLOB_RE.search(path) and may_name_python(path):
             return True
     return False
 
