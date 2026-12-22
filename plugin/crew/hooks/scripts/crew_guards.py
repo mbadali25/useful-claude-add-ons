@@ -31,6 +31,8 @@ import os
 import re
 import shlex
 
+import crew_pyinert
+
 # What crew may do when a skill it needs is NOT installed. Ordered least to most
 # permissive and read only through `install_policy_rank`, the same contract
 # `crew_state.AUTHORITIES` carries and for the same reason. Append only, never
@@ -3053,6 +3055,53 @@ def _expansion_in_call(code):
     return None
 
 
+# --- harmless python shapes (SRL-2344) ---------------------------------------
+#
+# Each is blanked out of the scanned text ONLY in the exact form listed; any
+# other spelling stays and counts as before.
+_PY_HARMLESS_DUNDER_RE = re.compile(
+    r"\bdef[ \t]+__init__(?=\()|\bsuper\(\)\.__init__(?=\()"
+    r"|(?<![\w.])__(?:name|file)__\b")
+# `os` used only to read paths, files and the environment. Only the word `os`
+# is blanked: what follows it (`.join`) still counts as building a name.
+_PY_OS_READ_RE = re.compile(
+    r"(?<![\w.])os(?:\.environ\.get(?=\()"
+    r"|(?=\.(?:path\.(?:abspath|basename|dirname|exists|expanduser|getmtime"
+    r"|getsize|isdir|isfile|join|realpath|relpath|splitext)"
+    r"|getcwd|listdir|stat|walk)\b))")
+_PY_PLAIN_IMPORT_RE = re.compile(
+    r"(?<![\w.])import[ \t]+[A-Za-z_]\w*(?:[ \t]*,[ \t]*[A-Za-z_]\w*)*"
+    r"(?=[ \t]*(?:[;\n#]|\Z))")
+
+
+def _blank(text, spans):
+    """`text` with each of `spans` turned to blanks, same length."""
+    out = list(text)
+    for start, end in spans:
+        out[start:end] = " " * (end - start)
+    return "".join(out)
+
+
+def _py_harmless(bare):
+    """`(scan, safe)`: python's scanned text `bare` with the harmless shapes
+    blanked, and the extra modules its imports may name. No process call is
+    ever excused: even a written-out `git` runs hooks, aliases and config."""
+    if not bare.isascii():
+        # Python folds identifiers (NFKC): a fullwidth `os` is `os`.
+        return bare, ()
+    scan = _blank(bare, [m.span() for m in _PY_HARMLESS_DUNDER_RE.finditer(bare)])
+    # `os`: all of its uses are reads, or none is blanked.
+    spans = [m.span() for m in _PY_OS_READ_RE.finditer(scan)]
+    for clause in _PY_PLAIN_IMPORT_RE.finditer(scan):
+        spans += [(clause.start() + m.start(), clause.start() + m.end())
+                  for m in re.finditer(r"\bos\b", clause.group(0))]
+    without = _blank(scan, spans)
+    safe = ()
+    if not re.search(r"\bos\b", without):
+        scan, safe = without, ("os", "glob")
+    return scan, safe
+
+
 def _built_name(code, scan, reach, assembly, label):
     """An `InterpreterHit` when `code` reaches a process (`reach`, its
     regex, read over `scan`: the code, or python's without its string text)
@@ -3128,10 +3177,20 @@ def _py_spawns(code, whole=False):
     could load a module the code itself wrote, or run later than read).
     `whole`: `code` is a shell line read as the code (python reading a
     pipe), whose quoted words are the code itself, so no text is blanked."""
-    if re.search(r"coding[:=]", code):
+    # A codec cookie never has a quote after its `=`, so the argument
+    # `encoding='...'` is not one (SRL-2344). Excused only as a whole call
+    # argument, and never when the shell may expand the code and strip the
+    # quotes. Lines are not counted: expansion can move text between them.
+    cookie = code
+    if not whole and "$" not in code and "`" not in code:
+        cookie = re.sub(r"\bencoding=(?=(['\"])[\w.-]+\1[ \t]*[,)])", "", code)
+    if re.search(r"coding[:=]", cookie):
         return "coding"  # a source codec may turn string text into code
-    bare = code if whole else _py_without_text(code)
-    found = _PY_SPAWN_RE.search(bare)
+    bare = reach = code if whole else _py_without_text(code)
+    safe = ()
+    if not whole:
+        reach, safe = _py_harmless(bare)
+    found = _PY_SPAWN_RE.search(reach)
     if found:
         return found.group(0)
     write = re.search(r"\bopen\b|\bwrite", code)
@@ -3139,13 +3198,35 @@ def _py_spawns(code, whole=False):
         names = [match.group(1)] if match.group(1) else \
             [n.split()[0] for n in match.group(2).split(",")]
         for name in names:
-            if name.split(".")[0] not in _PY_SAFE_MODULES:
+            if name.split(".")[0] not in _PY_SAFE_MODULES | set(safe):
                 return "import " + name
         prefix = code[code.rfind("\n", 0, match.start()) + 1:match.start()]
         nested = bool(prefix) and (prefix[0].isspace() or ":" in prefix
                                    or not prefix.rstrip().endswith(";"))
         if nested or write and match.start() > write.start():
             return match.group(0)
+    if crew_pyinert.import_follows_move(code):
+        return "import after a file move"
+    return None
+
+
+# A source codec comment (PEP 263), on line 1 or 2, and the codecs that read
+# ASCII code as written. Any other can turn a comment's text into code, so
+# what the code does cannot be read at all.
+_PY_CODEC_RE = re.compile(
+    "[\ufeff \t\f]*#.*?coding[:=][ \t]*([-_.a-zA-Z0-9]+)")
+_PY_READ_AS_WRITTEN = frozenset((
+    "utf-8", "utf-8-sig", "utf8", "ascii", "us-ascii", "latin-1", "latin1",
+    "iso-8859-1", "cp1252"))
+
+
+def _py_codec(code):
+    """The codec `code` declares that crew cannot read through, or None."""
+    for line in re.split(r"\r\n|\r|\n", code)[:2]:
+        found = _PY_CODEC_RE.match(line)
+        if found and found.group(1).lower().replace("_", "-") \
+                not in _PY_READ_AS_WRITTEN:
+            return found.group(1)
     return None
 
 
@@ -3194,6 +3275,67 @@ def _py_static(code):  # pylint: disable=too-many-return-statements,too-many-bra
     return True
 
 
+# A perl program of `s///` substitutions and nothing else edits text. The
+# family's wide reading (`can`, `open`, `do`, `->`, `&` anywhere) refused one
+# whose replacement merely said "can". Delimiters that do not nest, and no
+# `e` flag; `_PERL_RE_CODE_RE` is a regex that runs code, `_PERL_SUB_VAR_RE`
+# the only `$` allowed (`$1`..`$9`, or an anchor): `@{[ ... ]}`, `${\ ...}`
+# and a subscript all run what they hold. No backtick either: in double quotes
+# the shell runs it before perl sees the code.
+_PERL_SUB_OPEN_RE = re.compile(r"[\s;]*s([/|#!,])")
+_PERL_SUB_FLAGS_RE = re.compile(r"[gimsx]*(?=[\s;]|\Z)")
+_PERL_SUB_VAR_RE = re.compile(r"\$(?:[1-9](?![\w{\[:'-])|(?=[)|]|\Z))")
+_PERL_RE_CODE_RE = re.compile(r"\(\s*[?*][?p]?\s*\{")
+
+
+def _perl_part_end(code, pos, delim):
+    """The index of the `delim` closing the substitution part at `pos`, or
+    None when it does not close or the part may run something."""
+    start = pos
+    while pos < len(code):
+        char = code[pos]
+        if char == "\\":
+            pos += 2
+            continue
+        if char == delim:
+            return None if _PERL_RE_CODE_RE.search(code[start:pos]) else pos
+        if char == "@":
+            return None
+        if char == "$":
+            # What follows inside this part; a `|` delimiter ends it too.
+            end = code.find(delim, pos + 1)
+            rest = code[pos:] if end == -1 else code[pos:end]
+            if not _PERL_SUB_VAR_RE.match(rest):
+                return None
+        pos += 1
+    return None
+
+
+def _perl_only_substitutes(code):
+    """True when perl `code` is one or more `s///` substitutions that run
+    nothing, and nothing else. A backtick anywhere refuses it: inside double
+    quotes the shell runs it as a command substitution before perl reads the
+    code, and single-quoted backticks are refused too, for one simple rule."""
+    if "`" in code:
+        return False
+    pos, seen = 0, False
+    while code[pos:].strip(" \t\r\n;"):
+        opened = _PERL_SUB_OPEN_RE.match(code, pos)
+        if opened is None:
+            return False
+        delim, pos = opened.group(1), opened.end()
+        for _part in ("pattern", "replacement"):
+            end = _perl_part_end(code, pos, delim)
+            if end is None:
+                return False
+            pos = end + 1
+        flags = _PERL_SUB_FLAGS_RE.match(code, pos)
+        if flags is None:
+            return False
+        pos, seen = flags.end(), True
+    return seen
+
+
 def _code_verdict(code, spec, top, dynamic=False, whole=False):
     """The word naming why interpreter `code` (of `spec`'s family) may run
     the tool, or None: the rule in the section comment. An
@@ -3202,6 +3344,11 @@ def _code_verdict(code, spec, top, dynamic=False, whole=False):
     is a shell line (`_py_spawns`)."""
     del dynamic
     family = spec[7]
+    codec = _py_codec(code) if family == "python" else None
+    if codec is not None:
+        return InterpreterHit("coding", (
+            f"python code under the source codec {codec!r}, which can turn "
+            "text into code that crew cannot read"))
     if family in ("python", "node") and \
             len(_TRIPLE_OR_TICK_RE.findall(code)) > _QUOTE_LIMIT:
         # Read before anything that scans literals, whose cost grows with
@@ -3224,7 +3371,9 @@ def _code_verdict(code, spec, top, dynamic=False, whole=False):
             return InterpreterHit(named, (
                 f"python code that names {named!r} and may start a process "
                 f"({spawn!r})"))
-        bare = code if whole else _py_without_text(code)
+        bare = code
+        if not whole:
+            bare = _py_harmless(_py_without_text(code))[0]
         return _built_name(code, bare, _PY_REACH_RE, _PY_ASSEMBLY_RE, "python")
     if family == "php":
         return _code_mention(code, top) or "php"
@@ -3239,6 +3388,8 @@ def _code_verdict(code, spec, top, dynamic=False, whole=False):
                 f"({found.group(0)!r})"))
         return _built_name(code, code, _NODE_REACH_RE, _NODE_ASSEMBLY_RE,
                            "node")
+    if family == "perl" and named is None and _perl_only_substitutes(code):
+        return None
     return named or found.group(0)
 
 
@@ -3267,6 +3418,49 @@ def _perl_magic(spec, words, codes, unknown):
     return None
 
 
+# --- python that starts no process (CLDDEV-178) -------------------------------
+#
+# The proof (`crew_pyinert`) reads the code, so it is asked only when the
+# interpreter gets that code byte for byte: a quoted word or heredoc, or one
+# bash has nothing to rewrite in. Options that read stdin line by line (`-i`)
+# or hand it to a module (`-m`) run it differently, so they are never asked.
+_PY_PLAIN_OPT_RE = re.compile(r"-(?:[BEIOSqsu]*c?)?")
+_VERBATIM_WORD_RE = re.compile(r"'[^']*'|\"[^\"\\$`]*\"")
+
+
+def _py_options(words):
+    """The options before the script, `-` or `-c` code, or None when one of
+    them changes how the code is run."""
+    found = ""
+    for word in words:
+        if not word.startswith("-"):
+            break
+        if not _PY_PLAIN_OPT_RE.fullmatch(word):
+            return None
+        found += word[1:]
+        if word == "-" or word.endswith("c"):
+            break
+    return found
+
+
+# The only escapes bash applies in an unquoted heredoc body.
+_BODY_ESCAPE_RE = re.compile(r"\\([\\$`\n])")
+
+
+def _inert_python(spec, words, code, verbatim):
+    """True when `code`, fed to this python command, can start no process."""
+    options = _py_options(words)
+    return spec[7] == "python" and verbatim and options is not None \
+        and crew_pyinert.provably_inert(code, "I" in options)
+
+
+def _quoted_on(code, top):
+    """True when `code` is written on line `top` as one quoted word that bash
+    hands over unchanged."""
+    return f"'{code}'" in top and "'" not in code or \
+        f'"{code}"' in top and not re.search(r"[\\$`\"]", code)
+
+
 def _interpreter_names(spec, raw_words, meta, line, resolved):  # pylint: disable=too-many-locals
     """The word naming why an interpreter command may run the tool, or
     None: its `-c`/`-e`/... code, a heredoc or here-string fed to it, or --
@@ -3282,6 +3476,10 @@ def _interpreter_names(spec, raw_words, meta, line, resolved):  # pylint: disabl
         words.append(value)
     codes, stdin = _interp_codes(spec, words)
     for index, code in codes:
+        if index not in unknown and _inert_python(
+                spec, words, code,
+                bool(_VERBATIM_WORD_RE.fullmatch(raw_words[index]))):
+            continue
         named = _judge_code(code, spec, line.top, index in unknown)
         if named is not None:
             return named
@@ -3289,11 +3487,26 @@ def _interpreter_names(spec, raw_words, meta, line, resolved):  # pylint: disabl
     if named is not None:
         return named
     meta = meta or {"bodies": [], "here": []}
-    feeds = []
+    feeds, inert = [], 0
     for body, quoted in meta["bodies"]:
+        if _inert_python(spec, words, body,
+                         quoted or not re.search(r"[\\$`]", body)):
+            inert += 1
+            continue
         value = body if quoted else _expand_known(body, resolved, True)
         feeds.append((body, True) if value is None else (value, False))
+        if value is None:
+            # bash still applies its backslash escapes to a body crew cannot
+            # expand, so that reading is judged too.
+            plain = _BODY_ESCAPE_RE.sub(
+                lambda m: "" if m.group(1) == "\n" else m.group(1), body)
+            if plain != body:
+                feeds.append((plain, True))
     for raw in meta["here"]:
+        if _VERBATIM_WORD_RE.fullmatch(raw) and _inert_python(
+                spec, words, raw[1:-1], True):
+            inert += 1
+            continue
         value = _expand_known(raw, resolved)
         feeds.append((_shell_unquote(raw), True) if value is None
                      else (value, False))
@@ -3301,10 +3514,37 @@ def _interpreter_names(spec, raw_words, meta, line, resolved):  # pylint: disabl
         named = _judge_code(body, spec, line.top, runtime)
         if named is not None:
             return named
-    if stdin and not feeds:
+    if stdin and not feeds and not inert:
         return _judge_code(line.text, spec, line.top,
                            bool(re.search(r"[$`]", line.text)), True)
     return None
+
+
+_LOOKUP_OPTS_RE = re.compile(r"^-p*[vV][pvV]*$")
+_LOOKUP_NAME_RE = re.compile(r"^[A-Za-z0-9_.+/-]+$")
+_LOOKUP_LEADS = frozenset(("if", "elif", "while", "until", "then", "else",
+                           "do", "!", "{"))
+
+
+def _lookup_only(words, top):
+    """True for `command -v NAME` / `command -V NAME`, which prints what NAME
+    is and runs nothing: `_unwrap` strips `command` and its options, so
+    `command -v php` read as `php` running its stdin. Only on a line `top`
+    that names terraform nowhere and holds no `$`, backquote or process
+    substitution (`$(command -v python3) -c ...` and `read P; $P ...` run
+    what it found), with every NAME a literal."""
+    while words and words[0] in _LOOKUP_LEADS:
+        words = words[1:]
+    if words[:1] != ["command"]:
+        return False
+    rest = words[1:]
+    asked = False
+    while rest and _LOOKUP_OPTS_RE.match(rest[0]):
+        asked, rest = True, rest[1:]
+    return (asked and bool(rest)
+            and all(_LOOKUP_NAME_RE.match(w) for w in rest)
+            and not any(mark in top for mark in ("$", "`", "<(", ">("))
+            and names_terraform(top, "bash") is None)
 
 
 def interpreted_on_line(text, stdin):
@@ -3326,7 +3566,7 @@ def interpreted_on_line(text, stdin):
         while words and (words[0] in _FALLBACK_RESERVED
                          or _FALLBACK_ASSIGN_RE.match(words[0])):
             words = words[1:]
-        if not words:
+        if not words or _lookup_only(words, text):
             continue
         heads = range(len(words)) if _head_name(_dequote(
             words[0])) in _FALLBACK_WRAPPERS else range(1)
@@ -4675,6 +4915,8 @@ class _TerraformTool:
             return None
         codes, stdin = _interp_codes(spec, args)
         for _index, code in codes:
+            if _inert_python(spec, args, code, _quoted_on(code, top)):
+                continue
             # A `_HOLE` is a value made at run time (SRL-2308 r3): 1.2.35's
             # rule first, then the code with a `$` where it was.
             named = _judge_code(code.replace(_HOLE, "$_"), spec, top,
@@ -4773,6 +5015,8 @@ def _argv_trigger(argv, top, helpers, depth, line, tool=_TF_TOOL):
     (`_TerraformTool`, or T-0009's `_DispatchTool`)."""
     unwrap, shell_args, pwsh_payload, ps_normalise, head_name, _lex = \
         helpers
+    if tool is _TF_TOOL and _lookup_only(argv, top):
+        return None
     fed = GateFed()
     argv = unwrap(argv, {}, fed, {"cd": False})
     if fed.unknown is not None:

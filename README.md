@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 1.3.200**: `CONFIG.md` becomes a generated key index (R-C4). `crew` 1.3.200 turns `plugin/crew/CONFIG.md` into a short generated index with one line per key, so it stays well under its 600-line cap as key families are added; the full reference moves to `plugin/crew/docs/configuration/reference.md`.
-- **crew 1.3.197**: The Configuration Guide and CI-checked worked examples (R-C3). `crew` 1.3.197 adds `plugin/crew/docs/configuration/guide.md`, a hand-written guide to crew's two configuration layers, the owner's set-up, the procedure an AI model follows to change a key, and worked example files, every one of which CI checks.
+- **crew 1.3.300**: Model pins move from Sonnet and Opus 5.5 to 5.6. `crew` 1.3.300 moves its triage defaults, fallback model, model labels and price table to Sonnet 5.6 and Opus 5.6, with cache-read prices from the pricing page on 2026-12-21. A ticket that still pins a 5.5 model keeps it in rounds 1-3 and steps up from the matching 5.6 rung after that.
+- **obsidian-vault 0.5.6**: The gardener runs Sonnet 5.6 at high effort. `obsidian-vault` 0.5.6 pins the gardener to Sonnet 5.6 and passes `--effort high`. If the `claude` CLI rejects `--effort`, it retries once without it. That path was tested with a stubbed old CLI, not a real one.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

@@ -68,6 +68,57 @@ main or excluded by check E, ignored build output, and who wrote the ledger
 (local JSON, protected only by scope_guard's textual refusal) - is stated in
 promote.md and the README.
 
+EXTERNAL REVIEW (opt-in, development only by default). When no ledger
+covers the sha, an environment entry may name the repository's OWN merge gate
+as the evidence instead:
+
+    "externalReview": {"command": ["php", "scripts/qa/verdict.php", "gate",
+                                   "--pr", "{pr}", "--sha", "{sha}"],
+                       "match": "tree", "expect": "GATE CLEAN:",
+                       "timeoutSeconds": 8}
+
+`external_spec` reads it and refuses a malformed one (a problem, never
+ignored). It is honoured only for an environment named `development` or
+`dev` (case folded) unless the entry ALSO sets
+`"externalReviewOutsideDevelopment": true` - so `production`, `prod` and every
+other name are refused by default. `external_candidates` lists the reviewed
+heads it may ask about: with `match: "sha"` only the deployed sha; with
+`match: "tree"` the deployed sha plus each of its parents whose TREE equals
+the deployed sha's tree (a merge commit of an up-to-date PR head). `{pr}` is
+the number in the deployed commit's subject when that subject is exactly
+GitHub's `Merge pull request #N from <branch>`, and only for its second
+parent; a command that uses `{pr}` is not run for a candidate with no number.
+`run_external` runs the argv as a list (never a shell string; a `.bat`/`.cmd`
+on Windows is refused), in the deploying tree, in its own process group,
+bounded by `timeoutSeconds` AND what is left of the gate's deadline. Cover is
+exit 0 with UTF-8 stdout and, when `expect` is set, a stdout line starting
+with it. Anything else - non-zero, timeout, killed, command not found,
+undecodable output, no `expect` line, no candidate - is no cover, and review
+stays required.
+
+VARIANTS. An optional `variants` list (at most 4) of extra argv SUFFIXES is
+tried, in order, for a candidate only after the command itself did not cover
+it, e.g. `[["--followups-accepted", "{followups_url}"], ["--single-pass"]]`;
+the first try that covers ends the search. `{followups_url}` is resolved by
+an optional `followupsComment` {prefix, authors, repo?}: `gh api --hostname
+github.com --paginate repos/<owner>/<repo>/issues/<pr>/comments` (argv, own
+process group, bounded like a gate run), keeping only comments whose author
+login is in `authors` (case folded) and whose body STARTS with `prefix`; the
+newest by created_at wins and its `html_url` (which must be that PR's
+`#issuecomment-N` URL) is the value. `repo` defaults to the deploying tree's
+github.com `origin`. A try that uses `{followups_url}` is skipped - never run
+with a hole in it - when there is no PR number, no qualifying comment, or gh
+fails, times out, or answers something unreadable. Every try is bounded by
+`timeoutSeconds` and what is left of the gate's deadline; when too little is
+left, the search stops and that is no cover. The author allowlist is the one
+check here the repository's gate may not make itself; it proves which account
+GitHub says posted the comment, not who typed it. A comment whose `updated_at`
+differs from its `created_at` (or lacks either) is ignored: a collaborator
+with write access can edit another author's comment, so an edited acceptance
+no longer counts - post a fresh one. What this does NOT prove: who wrote the gate's inputs (verdict
+files, local, out of scope as for the ledger), or anything the repository's
+gate itself does not check.
+
 BOUNDED. The search runs in a CHILD process in its own process group (it
 rebuilds a bundle, and a git call inside review_patch may wait 30s). The
 parent waits only until the gate's deadline (and never more than
@@ -391,6 +442,410 @@ def search(tree, sha, seconds):
                        f"{tail[0]})")
 
 
+# --------------------------------------------------------------------------
+# externalReview: the repository's own merge gate as review evidence (opt-in)
+
+EXTERNAL_KEYS = ("COMMAND", "MATCH", "EXPECT", "TIMEOUTSECONDS", "VARIANTS", "FOLLOWUPSCOMMENT")
+FOLLOWUPS_KEYS = ("PREFIX", "AUTHORS", "REPO")
+EXTERNAL_DEFAULT_SECONDS = 8.0
+EXTERNAL_MAX_SECONDS = 60.0
+EXTERNAL_MAX_VARIANTS = 4
+OUTSIDE_DEV_KEY = "EXTERNALREVIEWOUTSIDEDEVELOPMENT"
+_DEV_NAMES = ("DEVELOPMENT", "DEV")
+_PLACEHOLDER = re.compile(r"\{([A-Za-z_]+)\}")
+_PLACEHOLDERS = ("sha", "deployed", "pr", "followups_url")
+_FOLLOWUPS = "{followups_url}"
+_GITHUB_MERGE = re.compile(r"Merge pull request #([1-9][0-9]{0,8}) from \S+")
+_GH_LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
+_GH_REPO = re.compile(r"([A-Za-z0-9][A-Za-z0-9-]{0,38})/([A-Za-z0-9._-]{1,100})")
+_GH_REMOTE = re.compile(r"(?:https://(?:[^@/\s]+@)?github\.com/|git@github\.com:|"
+                        r"ssh://git@github\.com/)([A-Za-z0-9][A-Za-z0-9-]{0,38})/"
+                        r"([A-Za-z0-9._-]{1,100}?)(?:\.git)?/?")
+
+
+def _argv_problem(argv, what):
+    """Why the argv list `argv` (the command, or one variant suffix) is not
+    usable, or None."""
+    if (not isinstance(argv, list) or not argv
+            or not all(isinstance(a, str) and a and "\x00" not in a for a in argv)):
+        return f"{what} must be a non-empty list of non-empty strings (an argv)."
+    for arg in argv:
+        for name in _PLACEHOLDER.findall(arg):
+            if name not in _PLACEHOLDERS:
+                return (f"placeholder {{{name}}} in {what} is not one of "
+                        f"{', '.join('{' + p + '}' for p in _PLACEHOLDERS)}.")
+    return None
+
+
+def _followups_spec(raw):
+    """(spec or None, problem or None) for `externalReview.followupsComment`."""
+    if not isinstance(raw, dict):
+        return None, "followupsComment must be an object with prefix and authors."
+    unknown = [k for k in raw if k not in FOLLOWUPS_KEYS]
+    if unknown:
+        return None, f"followupsComment has unknown key(s) {', '.join(sorted(unknown))}."
+    prefix = raw.get("PREFIX")
+    if not isinstance(prefix, str) or not prefix.strip() or "\n" in prefix or "\r" in prefix:
+        return None, "followupsComment.prefix must be a non-empty one-line string."
+    authors = raw.get("AUTHORS")
+    if (not isinstance(authors, list) or not authors
+            or not all(isinstance(a, str) and _GH_LOGIN.fullmatch(a) for a in authors)):
+        return None, "followupsComment.authors must be a non-empty list of GitHub logins."
+    repo = raw.get("REPO")
+    if repo is not None and (not isinstance(repo, str) or not _GH_REPO.fullmatch(repo)):
+        return None, 'followupsComment.repo must be "owner/name".'
+    return {"prefix": prefix, "authors": sorted({a.lower() for a in authors}), "repo": repo}, None
+
+
+def external_spec(env, cfg):
+    """(spec or None, problem or None) for one environment's `externalReview`.
+
+    None, None: the key is absent (behaviour unchanged). A malformed value is
+    a problem that blocks the environment, never read as absent. A
+    well-formed value on an environment it is not honoured for comes back
+    as a spec carrying `refused`, so the refusal can say why."""
+    if "EXTERNALREVIEW" not in cfg:
+        if OUTSIDE_DEV_KEY in cfg:
+            return None, (f"'{env}' sets externalReviewOutsideDevelopment without externalReview. "
+                          "Fix: remove it, or add the externalReview it is meant to allow.")
+        return None, None
+    raw = cfg["EXTERNALREVIEW"]
+    bad = f"'{env}' has an externalReview that is not usable: "
+    if not isinstance(raw, dict):
+        return None, bad + "it must be an object with command and match."
+    unknown = [k for k in raw if k not in EXTERNAL_KEYS]
+    if unknown:
+        return None, bad + f"unknown key(s) {', '.join(sorted(unknown))}."
+    command = raw.get("COMMAND")
+    problem = _argv_problem(command, "command")
+    if problem:
+        return None, bad + problem
+    if _PLACEHOLDER.search(command[0]):
+        return None, bad + "the program (command[0]) may not be a placeholder."
+    variants = raw.get("VARIANTS", [])
+    if not isinstance(variants, list) or len(variants) > EXTERNAL_MAX_VARIANTS:
+        return None, bad + (f"variants must be a list of at most {EXTERNAL_MAX_VARIANTS} argv "
+                            "suffixes.")
+    for index, variant in enumerate(variants, start=1):
+        problem = _argv_problem(variant, f"variant {index}")
+        if problem:
+            return None, bad + problem
+    followups = None
+    uses_followups = any(_FOLLOWUPS in a for argv in [command] + variants for a in argv)
+    if "FOLLOWUPSCOMMENT" in raw:
+        followups, problem = _followups_spec(raw["FOLLOWUPSCOMMENT"])
+        if problem:
+            return None, bad + problem
+        if not uses_followups:
+            return None, bad + ("followupsComment is set but no command or variant uses "
+                                f"{_FOLLOWUPS}.")
+    elif uses_followups:
+        return None, bad + f"{_FOLLOWUPS} is used but followupsComment is not set."
+    match = raw.get("MATCH")
+    if match not in ("tree", "sha"):
+        return None, bad + 'match must be "tree" or "sha".'
+    expect = raw.get("EXPECT")
+    if expect is not None and (not isinstance(expect, str) or not expect.strip()
+                               or "\n" in expect or "\r" in expect):
+        return None, bad + "expect must be a non-empty one-line string."
+    seconds = raw.get("TIMEOUTSECONDS", EXTERNAL_DEFAULT_SECONDS)
+    if (isinstance(seconds, bool) or not isinstance(seconds, (int, float))
+            or not 0 < seconds <= EXTERNAL_MAX_SECONDS):
+        return None, bad + f"timeoutSeconds must be a number above 0 and at most " \
+                           f"{EXTERNAL_MAX_SECONDS:g}."
+    outside = cfg.get(OUTSIDE_DEV_KEY, False)
+    if not isinstance(outside, bool):
+        return None, (f"'{env}' has externalReviewOutsideDevelopment: {json.dumps(outside)}, "
+                      "which is not true or false.")
+    spec = {"command": list(command), "variants": [list(v) for v in variants],
+            "followups": followups, "match": match, "expect": expect,
+            "seconds": float(seconds), "refused": None}
+    if fold(env) not in _DEV_NAMES and outside is not True:
+        spec["refused"] = (f"externalReview is honoured only for an environment named development "
+                           f"or dev, and '{env}' does not set externalReviewOutsideDevelopment: "
+                           "true")
+    return spec, None
+
+
+def _git_bounded(tree, args, deadline):
+    """(exit code, stdout) of one git call bounded by the gate's deadline;
+    could-not-tell raises."""
+    try:
+        done = subprocess.run([crew_common.require_tool("git"), "--no-replace-objects", "-C", tree]
+                              + args, capture_output=True, text=True, check=False,
+                              timeout=_left(deadline), stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise CouldNotTell(f"git could not be run: {exc}") from exc
+    return done.returncode, done.stdout
+
+
+def external_candidates(tree, sha, match, deadline):
+    """[(reviewed head, pr number or None)] the external gate may be asked
+    about for deploying `sha`: `sha` itself, and with match "tree" each parent
+    whose tree is `sha`'s tree. Could-not-tell raises."""
+    code, out = _git_bounded(tree, ["rev-list", "--parents", "-n", "1", sha, "--"], deadline)
+    shas = out.strip().lower().split()
+    if code != 0 or not shas or shas[0] != sha or not all(_FULL_SHA.fullmatch(s) for s in shas):
+        raise CouldNotTell(f"the parents of {sha} could not be read")
+    candidates = [(sha, None)]
+    parents = shas[1:]
+    if match != "tree" or not parents:
+        return candidates
+    try:
+        done = subprocess.run(
+            [crew_common.require_tool("git"), "--no-replace-objects", "-C", tree, "cat-file",
+             "--batch-check=%(objectname) %(objecttype)"],
+            input="".join(f"{s}^{{tree}}\n" for s in shas), capture_output=True, text=True,
+            check=False, timeout=_left(deadline))
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise CouldNotTell(f"the trees of {sha} and its parents could not be read: {exc}") from exc
+    lines = done.stdout.split("\n")[:len(shas)]
+    if done.returncode != 0 or len(lines) != len(shas) or not all(
+            line.endswith(" tree") for line in lines):
+        raise CouldNotTell(f"the trees of {sha} and its parents could not be read")
+    want = lines[0]
+    code, subject = _git_bounded(tree, ["log", "-1", "--format=%s", sha, "--"], deadline)
+    if code != 0:
+        raise CouldNotTell(f"the subject of {sha} could not be read")
+    found = _GITHUB_MERGE.fullmatch(subject.strip("\r\n"))
+    pr = found.group(1) if found and len(parents) == 2 else None
+    for index, (parent, line) in enumerate(zip(parents, lines[1:]), start=1):
+        if line == want:
+            candidates.append((parent, pr if index == 2 else None))
+    return candidates
+
+
+def _argv(command, head, deployed, pr, followups_url=None):
+    """The argv with placeholders filled, or None when it needs `{pr}` or
+    `{followups_url}` and there is none."""
+    values = {"sha": head, "deployed": deployed, "pr": pr, "followups_url": followups_url}
+    if pr is None and any("{pr}" in a for a in command):
+        return None
+    if followups_url is None and any(_FOLLOWUPS in a for a in command):
+        return None
+    return [_PLACEHOLDER.sub(lambda m: values[m.group(1)], a) for a in command]
+
+
+def _resolve_program(tree, program):
+    """(path, None) of the program to run, or (None, why not)."""
+    if os.path.dirname(program):
+        resolved = program if os.path.isabs(program) else os.path.join(tree, program)
+        resolved = resolved if os.path.isfile(resolved) else None
+    else:
+        resolved = crew_common.resolve_tool(program)
+    if resolved is None:
+        return None, f"{program!r} was not found"
+    if os.name == "nt" and resolved.lower().endswith((".bat", ".cmd")):
+        return None, (f"{program!r} resolves to a batch file ({resolved}), which Windows runs "
+                      "through cmd.exe; name the real executable")
+    return resolved, None
+
+
+def _run_group(argv, cwd, seconds, env=None):
+    """(exit code, stdout bytes) of `argv` run in its own process group, or
+    (None, None) when it did not finish inside `seconds` and was stopped.
+    OSError when it could not be started."""
+    kwargs = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt"
+              else {"start_new_session": True})
+    proc = subprocess.Popen(  # pylint: disable=consider-using-with
+        argv, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE, env=env, **kwargs)
+    try:
+        out, _err = proc.communicate(timeout=seconds)
+    except subprocess.TimeoutExpired:
+        _stop(proc)
+        return None, None
+    return proc.returncode, out
+
+
+def run_external(tree, argv, expect, seconds):
+    """(covered, detail) for one run of the repository's gate. Fail closed."""
+    if seconds < MIN_SECONDS:
+        return False, (f"could not tell: only {max(seconds, 0):.1f}s of the gate's deadline was "
+                       "left to run the external review gate")
+    resolved, why = _resolve_program(tree, argv[0])
+    if resolved is None:
+        return False, f"the external review command {why}"
+    try:
+        code, out = _run_group([resolved] + argv[1:], tree, seconds)
+    except OSError as exc:
+        return False, f"the external review command could not be started: {exc}"
+    if code is None:
+        return False, (f"the external review command did not finish inside {seconds:.1f}s and "
+                       "was stopped")
+    if code != 0:
+        return False, f"the external review command exited {code}"
+    try:
+        text = out.decode("utf-8")
+    except UnicodeDecodeError:
+        return False, "the external review command's output is not UTF-8, so it cannot be read"
+    if expect is not None:
+        lines = [line.rstrip("\r") for line in text.split("\n")]
+        hit = next((line for line in lines if line.startswith(expect)), None)
+        if hit is None:
+            return False, (f"the external review command exited 0 but printed no line starting "
+                           f"{expect!r}")
+        return True, hit[:200]
+    return True, "exit 0"
+
+
+def _gh_program():
+    """The `gh` the follow-ups lookup runs (a function so tests can replace
+    it; there is deliberately no environment override): an argv prefix, or
+    None."""
+    found = crew_common.resolve_tool("gh")
+    return [found] if found else None
+
+
+def _github_repo(tree, followups, deadline):
+    """(owner, name) the PR comments are read from: `followupsComment.repo`,
+    else the deploying tree's github.com `origin` remote. Could-not-tell raises."""
+    if followups["repo"]:
+        owner, name = followups["repo"].split("/", 1)
+        return owner, name
+    code, out = _git_bounded(tree, ["remote", "get-url", "origin"], deadline)
+    found = _GH_REMOTE.fullmatch(out.strip()) if code == 0 else None
+    if not found:
+        raise CouldNotTell("the deploying tree has no github.com `origin` remote to read PR "
+                           "comments from (set followupsComment.repo)")
+    return found.group(1), found.group(2)
+
+
+def _json_arrays(text):
+    """Every item of the JSON arrays `gh api --paginate` printed back to back."""
+    decoder, items, at = json.JSONDecoder(), [], 0
+    text = text.strip()
+    while at < len(text):
+        page, at = decoder.raw_decode(text, at)
+        if not isinstance(page, list):
+            raise ValueError("a page is not a JSON array")
+        items.extend(page)
+        while at < len(text) and text[at].isspace():
+            at += 1
+    return items
+
+
+def _allowlisted(login, followups):
+    """Whether the comment author `login` is on followupsComment.authors
+    (GitHub logins are case-insensitive)."""
+    return isinstance(login, str) and login.lower() in followups["authors"]
+
+
+def followups_url(tree, pr, followups, seconds, deadline):
+    """(url, None) of the newest comment on PR `pr` whose author is in
+    `followups["authors"]` and whose body starts with `followups["prefix"]`,
+    or (None, why) - no such comment, or anything that could not be read.
+    Fail closed: every failure is "no url", so a variant that needs one is
+    skipped and never run."""
+    if seconds < MIN_SECONDS:
+        return None, "no time was left to look up the follow-ups comment"
+    try:
+        owner, name = _github_repo(tree, followups, deadline)
+    except CouldNotTell as exc:
+        return None, str(exc)
+    program = _gh_program()
+    if not program:
+        return None, "gh was not found, so the follow-ups comment could not be looked up"
+    resolved, why = _resolve_program(tree, program[0])
+    if resolved is None:
+        return None, f"gh {why}"
+    argv = [resolved] + program[1:] + ["api", "--hostname", "github.com", "--paginate",
+                          f"repos/{owner}/{name}/issues/{pr}/comments?per_page=100"]
+    env = dict(os.environ, GH_PROMPT_DISABLED="1", GH_NO_UPDATE_NOTIFIER="1", NO_COLOR="1")
+    try:
+        code, out = _run_group(argv, tree, seconds, env=env)
+    except OSError as exc:
+        return None, f"gh could not be started: {exc}"
+    if code is None:
+        return None, f"gh did not finish inside {seconds:.1f}s and was stopped"
+    if code != 0:
+        return None, f"gh exited {code} reading the PR comments"
+    try:
+        comments = _json_arrays(out.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        return None, f"gh's answer could not be read as JSON ({exc})"
+    want = re.compile(rf"https://github\.com/{re.escape(owner)}/{re.escape(name)}/pull/{pr}"
+                      r"#issuecomment-[0-9]+", re.IGNORECASE)
+    best = None
+    for item in comments:
+        if not isinstance(item, dict):
+            continue
+        user, body, url = item.get("user"), item.get("body"), item.get("html_url")
+        login = user.get("login") if isinstance(user, dict) else None
+        # An edited comment no longer counts: a collaborator with write access
+        # can edit another author's comment, so its text may not be the
+        # allowlisted author's. A missing or different updated_at is "edited".
+        created = item.get("created_at")
+        if not isinstance(created, str) or not created or item.get("updated_at") != created:
+            continue
+        if not (_allowlisted(login, followups) and isinstance(body, str)
+                and body.startswith(followups["prefix"])
+                and isinstance(url, str) and want.fullmatch(url)):
+            continue
+        key = (str(item.get("created_at", "")), item.get("id") if isinstance(item.get("id"), int)
+               else 0)
+        if best is None or key > best[0]:
+            best = (key, url)
+    if best is None:
+        return None, (f"no comment on PR #{pr} by {', '.join(followups['authors'])} starts with "
+                      f"{followups['prefix']!r}")
+    return best[1], None
+
+
+def _seconds_for(spec, deadline):
+    """Seconds one external run may take (its timeout, capped by what is left
+    of the gate's deadline), or None when too little is left."""
+    try:
+        left = budget(deadline)
+    except CouldNotTell:
+        return None
+    return min(spec["seconds"], left) if left >= MIN_SECONDS else None
+
+
+def external_cover(tree, sha, spec, deadline):
+    """(covered, detail) from `spec` (external_spec) for deploying `sha`.
+
+    For each candidate head: the command, then each variant suffix in order,
+    stopping at the first that covers. A try that needs `{pr}` or
+    `{followups_url}` without one is skipped. Out of time is no cover."""
+    if spec["refused"]:
+        return False, spec["refused"]
+    try:
+        candidates = external_candidates(tree, sha, spec["match"], deadline)
+    except CouldNotTell as exc:
+        return False, f"could not tell: {exc}"
+    tries = [spec["command"]] + [spec["command"] + v for v in spec.get("variants", [])]
+    reasons, looked_up = [], {}
+    for head, pr in candidates:
+        for index, template in enumerate(tries):
+            label = f"{head[:12]}" + (f" variant {index}" if index else "")
+            seconds = _seconds_for(spec, deadline)
+            if seconds is None:
+                reasons.append(f"{label}: the gate's deadline ran out before it could run")
+                return False, "the external review gate did not pass - " + "; ".join(reasons)
+            url = None
+            if pr is not None and any(_FOLLOWUPS in a for a in template):
+                if pr not in looked_up:
+                    looked_up[pr] = followups_url(tree, pr, spec["followups"], seconds, deadline)
+                url, why = looked_up[pr]
+                if url is None:
+                    reasons.append(f"{label}: skipped, {why}")
+                    continue
+                seconds = _seconds_for(spec, deadline)
+                if seconds is None:
+                    reasons.append(f"{label}: the gate's deadline ran out before it could run")
+                    return False, "the external review gate did not pass - " + "; ".join(reasons)
+            argv = _argv(template, head, sha, pr, url)
+            if argv is None:
+                reasons.append(f"{label}: no PR number for {{pr}} or {_FOLLOWUPS}")
+                continue
+            ok, why = run_external(tree, argv, spec["expect"], seconds)
+            if ok:
+                return True, (f"external review gate for reviewed head {label}: {why}")
+            reasons.append(f"{label}: {why}")
+    return False, "the external review gate did not pass - " + "; ".join(reasons)
+
+
 def project_map_text(deadline):
     """The PROJECT DIR's `.crew/verify.json` text (the cwd), read ONCE, and -
     when HEAD carries a map - only when those bytes are the map committed at
@@ -504,7 +959,7 @@ def main(argv):
         print(f"_promote_review.py: {exc}", file=sys.stderr)
         return 3
     environments = doc.get("ENVIRONMENTS", {}) if isinstance(doc, dict) else {}
-    problems, needing = [], []
+    problems, needing, specs = [], [], {}
     base = None
     if any(isinstance(c, dict) and c.get("REQUIREREVIEW") is False
            for c in (environments.get(fold(e)) for e in envs)
@@ -512,7 +967,11 @@ def main(argv):
         base = train_base_sha(tree, sha, deadline)
     for env in envs:
         cfg = environments.get(fold(env), {}) if isinstance(environments, dict) else {}
-        need, problem = requirement(env, cfg if isinstance(cfg, dict) else {}, base)
+        cfg = cfg if isinstance(cfg, dict) else {}
+        need, problem = requirement(env, cfg, base)
+        if not problem and need:
+            spec, problem = external_spec(env, cfg)
+            specs[env] = spec
         if problem:
             problems.append((env, problem))
         elif need:
@@ -526,13 +985,30 @@ def main(argv):
             return 2
         covered, detail = search(tree, sha, seconds)
         if not covered:
+            # externalReview (opt-in): asked only when no ledger covers the
+            # sha, once per distinct spec, each run bounded by the deadline.
+            asked = {}
+            for env in list(needing):
+                spec = specs.get(env)
+                if spec is None:
+                    continue
+                key = json.dumps(spec, sort_keys=True)
+                if key not in asked:
+                    asked[key] = external_cover(tree, sha, spec, deadline)
+                ok, why = asked[key]
+                if ok:
+                    needing.remove(env)
+                else:
+                    specs[env] = dict(spec, detail=why)
             for env in needing:
+                extra = (f" The externalReview did not cover it: {specs[env]['detail']}."
+                         if specs.get(env) else "")
                 problems.append((env, (
                     f"'{env}' requires an accepted review of the sha being deployed ({sha}), "
                     f"and there is none: {detail}. Run /crew:review on this exact tree and get "
                     f"it accepted, or set requireReview: false plus a reviewReason and a reviewWaiverSha "
                     f"(the train base: {base or 'could not be told'}) on '{env}' "
-                    "in .crew/verify.json.")))
+                    "in .crew/verify.json." + extra)))
     sys.stdout.write(SEP.join(f"[{env}] {msg}" if len(envs) > 1 else msg
                               for env, msg in problems))
     return 0

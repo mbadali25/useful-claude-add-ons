@@ -319,9 +319,13 @@ def test_dropped_part_with_a_rewritten_bundle_hash_is_incomplete(repo, tmp_path)
             whole.update(pathlib.Path(row["path"]).read_bytes())
         manifest["bundle_sha256"] = whole.hexdigest()
 
-    verdict = _claude_round(repo, tmp_path, drop_last, max_part_bytes=200)
+    # TSS-4123: the rewritten hash is no longer what the tree builds, so the
+    # round is refused as a stale bundle before it is reserved: never CLEAN.
+    with pytest.raises(subprocess.CalledProcessError) as refused:
+        _claude_round(repo, tmp_path, drop_last, max_part_bytes=200)
 
-    assert verdict.returncode == 3, verdict.stdout + verdict.stderr
+    assert (refused.value.returncode, b"stale bundle" in refused.value.stderr,
+            rl.status(str(repo), "T1")["rounds_used"]) == (2, True, 0)
 
 
 @pytest.mark.parametrize("later", ["INCOMPLETE", "FINDINGS", "reserved"])

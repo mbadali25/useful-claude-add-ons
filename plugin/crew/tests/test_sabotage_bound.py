@@ -33,9 +33,18 @@ def _run(argv, mem_mib=_CAP_MIB, timeout_s=60, cwd=None):
                               mem_mib, timeout_s)
 
 
-def _gone(pid):
-    """True when `pid` no longer runs. A zombie counts as gone: in a container
-    whose PID 1 does not reap, a killed orphan stays a zombie forever."""
+# CLDDEV-218: a killed grandchild outlived a 10 s wait on a loaded CI runner
+# (3.12, main 855539efc). The property is that the group is stopped, not how
+# fast the kernel finishes the exit, so each wait is 60 s against children
+# that sleep 300 s: one nobody killed still fails.
+_GONE_WAIT_S = 60
+
+
+def _gone(pid, marker):
+    """True when `pid` no longer runs as the process whose command line names
+    `marker` (a reused pid is some other process, so it counts as gone). A
+    zombie counts as gone: in a container whose PID 1 does not reap, a killed
+    orphan stays a zombie forever, and its command line reads empty."""
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -44,9 +53,19 @@ def _gone(pid):
         return False
     try:
         with open(f"/proc/{pid}/stat", encoding="utf-8") as handle:
-            return handle.read().rsplit(")", 1)[1].split()[0] == "Z"
+            if handle.read().rsplit(")", 1)[1].split()[0] == "Z":
+                return True
+        with open(f"/proc/{pid}/cmdline", "rb") as handle:
+            return os.fsencode(str(marker)) not in handle.read()
     except OSError:
         return True
+
+
+def _wait_gone(pid, marker):
+    deadline = time.monotonic() + _GONE_WAIT_S
+    while not _gone(pid, marker) and time.monotonic() < deadline:
+        time.sleep(0.1)
+    return _gone(pid, marker)
 
 
 # --- must block --------------------------------------------------------------
@@ -81,7 +100,8 @@ def test_a_timeout_stops_the_whole_group_and_returns_124(tmp_path):
     parent; stopping only the leader would leave it running."""
     pidfile = tmp_path / "grandchild.pid"
     child = ("import subprocess, sys, time; "
-             "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(300)']); "
+             "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(300)', "
+             f"{str(pidfile)!r}]); "
              f"open({str(pidfile) + '.tmp'!r}, 'w').write(str(p.pid)); "
              f"import os; os.replace({str(pidfile) + '.tmp'!r}, {str(pidfile)!r}); "
              "time.sleep(300)")
@@ -94,10 +114,7 @@ def test_a_timeout_stops_the_whole_group_and_returns_124(tmp_path):
     if os.name != "posix":
         return  # the grandchild check below reads POSIX process state
     grandchild = int(pidfile.read_text(encoding="utf-8"))
-    deadline = time.monotonic() + 10
-    while not _gone(grandchild) and time.monotonic() < deadline:
-        time.sleep(0.1)
-    assert _gone(grandchild), f"grandchild {grandchild} outlived the timeout"
+    assert _wait_gone(grandchild, pidfile), f"grandchild {grandchild} outlived the timeout"
 
 
 @pytest.mark.parametrize("name, value", [
@@ -188,10 +205,8 @@ def test_the_harness_dying_stops_a_running_child(tmp_path, monkeypatch):
         _run(_py(child))
 
     pid = int(pidfile.read_text(encoding="utf-8"))
-    deadline = time.monotonic() + 10
-    while not _gone(pid) and time.monotonic() < deadline:
-        time.sleep(0.1)
-    assert _gone(pid), f"child {pid} outlived the harness"
+    # The child's own -c code names pidfile, so its command line carries it.
+    assert _wait_gone(pid, pidfile), f"child {pid} outlived the harness"
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX process groups")
@@ -202,18 +217,15 @@ def test_a_same_group_child_left_behind_is_stopped_after_a_normal_exit(tmp_path)
     of reach: the documented limit.)"""
     pidfile = tmp_path / "left.pid"
     child = ("import subprocess, sys; "
-             "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(300)'], "
-             "stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); "
+             "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(300)', "
+             f"{str(pidfile)!r}], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); "
              f"open({str(pidfile)!r}, 'w').write(str(p.pid))")
 
     code, output = _run(_py(child))
 
     assert code == 0, output
     left = int(pidfile.read_text(encoding="utf-8"))
-    deadline = time.monotonic() + 10
-    while not _gone(left) and time.monotonic() < deadline:
-        time.sleep(0.1)
-    assert _gone(left), f"same-group child {left} outlived its entry"
+    assert _wait_gone(left, pidfile), f"same-group child {left} outlived its entry"
 
 
 @pytest.mark.parametrize("release, enforced", [

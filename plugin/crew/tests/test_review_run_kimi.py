@@ -393,7 +393,17 @@ def test_run_kimi_honours_a_configured_graph_out(repo, tmp_path):
 
     result, review = _run(repo, tmp_path, FAKE_KIMI_WRITES="docs/graph/graph.json")
 
-    assert (result.returncode, review["verdict"]) == (0, "CLEAN"), review["reasons"]
+    # Kimi's own fingerprint watch still sets the configured graph.out aside
+    # (no "working tree changed" reason for it), but a graph.out outside
+    # review_patch.EXCLUDED is in the bundle, so a rewrite during the round
+    # means the reviewer read old bytes: INCOMPLETE (tree), TSS-4123, Codex
+    # round 4 of #824. The default graphify-out/ is excluded from the bundle
+    # and stays CLEAN (test_run_kimi_graph_rebuild_during_the_review_...).
+    assert (result.returncode, review["verdict"], review["failure_class"]) == (
+        3, "INCOMPLETE", "tree"), review["reasons"]
+    assert not any("working tree changed" in r for r in review["reasons"]), review["reasons"]
+    assert any("docs/graph/graph.json" in r and "reviewed bundle" in r
+               for r in review["reasons"]), review["reasons"]
 
 
 # --- round 1 FIX kimi_probe.py:219: the probe is watched and read-only ---------

@@ -75,6 +75,32 @@ path). Record the printed `SCRATCH` value and use that exact path everywhere
 `$SCRATCH` appears below - do not recompute it partway through, or step 3 will
 read a different review than the one that ran.
 
+A scratch folder holds one round's bundle (TSS-4123). Before anything is
+reserved, `review_run.py` checks that HEAD is the manifest's `head` and that
+the tree still builds the manifest's `bundle_sha256`; a folder reused after a
+commit or an edit is refused as `stale bundle` (exit 2, no round spent), so
+run `--prepare` again for every round. The ledger row records `reserved_head`
+and `reserved_bundle`, `--status` lists any round whose read bundle differs
+from them under `stale_reads`, and `--auto-accept` refuses such a round. A
+tree that moves while the reviewer runs makes the round INCOMPLETE (`tree`),
+for every provider: a Kimi round whose bundle carries a configured
+`graph.out` (one outside `graphify-out/`) that graphify rewrites mid-round is
+INCOMPLETE too. The check is asked again under the ledger lock, so a tree that
+moved while the run waited for the lock is refused with nothing written; the
+ledger lock is not a checkout lock, so a change after the reservation is left
+to the after-round check.
+`--prepare --scratch <dir>` refuses a folder that already holds
+`manifest.json` or `out.txt` instead of rebuilding it in place, claims the
+folder atomically (of two overlapping prepares, the second stops), and
+refuses a folder inside the checkout that is neither ignored nor under
+`.work/` (git is asked about the folder itself and its `manifest.json`), or
+that is ignored but holds tracked files, since the files it writes there would
+make the bundle stale at once. Only crew's own incident record and skip log may move between prepare
+and the round, matched by their exact plain diff header: a renamed or quoted
+section is never excused. The claude provider's completion call must name
+the bundle its round was reserved on; another folder's bundle makes the
+round INCOMPLETE (`tree`).
+
 ## Which specialists does this diff require (was Step 0b)
 
 **Step 0b - which specialists does this diff require?** Read `.crew/verify.json`.

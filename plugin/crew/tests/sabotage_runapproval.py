@@ -251,7 +251,7 @@ RUNAPPROVAL_MUTATIONS = (
      'case "$INPUT" in *crew:never-typed*) ;; *)\n',
      _T + "test_the_owners_prompt_mints_through_each_hook_flavour[sh]"),
     ("run approval: the dispatcher's pre-filter drops the owner's command", DISPATCHER,
-     '    if b"crew:allow-run" in raw:\n        return True\n', "",
+     '    if any(name in raw for name in _COMMAND_NAMES):\n        return True\n', "",
      _T + "test_the_dispatchers_pre_filter_lets_the_owners_command_through"),
     ("tooling-pr: the run-approval module is feature work, so it cannot land with the hook",
      CHECKER, '    "plugin/crew/hooks/scripts/crew_runapproval.py",\n', "",

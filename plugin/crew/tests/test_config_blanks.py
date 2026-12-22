@@ -93,6 +93,7 @@ SCHEMA = crew_config.default_config()["schema"]
 # by name, until it has a row here or in FIXTURE_SKIPPED.
 
 MACHINE_FIXTURES = {
+    "mode": "directive",
     "qa.provider": "claude",
     "qa.order": ["claude", "codex"],
     "qa.fallback": "claude-sonnet-5-zz",
@@ -128,6 +129,7 @@ MACHINE_FIXTURES = {
     "reaper.enabled": True,
     "reaper.dryRun": False,
     "reaper.spinCpuPct": 57,
+    "relay.transport": "internal",
     "reaper.spinMinAgeMin": 22,
     "reaper.blockedMinAgeHours": 9,
     "reaper.protectedRegex": "zz-protected",
@@ -162,6 +164,7 @@ MACHINE_FIXTURES = {
 }
 
 REPO_FIXTURES = {
+    "mode": "guided",
     "qa.provider": "claude",
     "qa.order": ["claude", "codex"],
     "qa.fallback": "claude-sonnet-5-zz",
@@ -205,6 +208,7 @@ REPO_FIXTURES = {
     "reaper.enabled": True,
     "reaper.dryRun": False,
     "reaper.spinCpuPct": 57,
+    "relay.transport": "ai-connect",
     "reaper.spinMinAgeMin": 22,
     "reaper.blockedMinAgeHours": 9,
     "reaper.protectedRegex": "zz-protected",
@@ -264,7 +268,11 @@ FIXTURES = {"machine": MACHINE_FIXTURES, "repo": REPO_FIXTURES}
 FIXTURE_SKIPPED = {
     "repo": {"schema": "the file-format stamp: every repo fixture file carries the real "
                        "one, and policy() leaves it out of the comparison"},
-    "machine": {},
+    "machine": {
+        "production.hours": "report-only until R-45, covered by test_crew_prodwindow",
+        "production.windows": "report-only until R-45, covered by test_crew_prodwindow",
+        "verifyTrust.autoOwners": "read by nothing until CLDDEV-33",
+    },
 }
 
 INERT_ALONE = {
@@ -474,8 +482,19 @@ def test_layer_key_counts():
         if crew_config.is_global_path(k) and crew_keys.layer_of(k) != "repo"]
 
 
+def test_verify_trust_only_appears_in_the_machine_blank():
+    assert "verifyTrust" not in committed_blank("repo")
+    assert committed_blank("machine")["verifyTrust"] == {"autoOwners": []}
+
+
 def test_machine_blank_is_the_global_template_in_content():  # D3
     assert committed_blank("machine") == crew_config.global_template_config()
+
+
+def test_relay_transport_inherits_the_machine_choice():
+    assert crew_config.global_template_config()["relay"]["transport"] == "auto"
+    assert "transport" not in crew_config.template_config().get("relay", {})
+    assert "transport" not in committed_blank("repo").get("relay", {})
 
 
 def test_repo_blank_holds_the_schema_stamp():  # D5: a file without it reads unmigrated
@@ -557,6 +576,13 @@ def test_inert_alone_names_are_live():
 def test_fixture_has_an_effect(layer, key, effects, probe):
     """A fixture the readers ignore would make its probe case pass emptily."""
     alone = effects[layer][key]
+    if (layer, key) == ("repo", "mode"):
+        # Guided matches the fallback. It must narrow a directive machine.
+        assert not alone
+        machine = nest(key, MACHINE_FIXTURES[key])
+        narrowed = repo_file(nest(key, REPO_FIXTURES[key]))
+        assert diff(probe.policy(repo_file(), machine), probe.policy(narrowed, machine))
+        return
     if key not in INERT_ALONE:
         assert alone, f"{layer} fixture {key} changes no policy entry on its own"
         return

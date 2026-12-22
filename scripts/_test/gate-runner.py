@@ -41,6 +41,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 TARGET = os.path.join(os.path.dirname(HERE), "gate-runner.py")
 CALL_TIMEOUT = 180
+# A venv on the developer's machine must not change what these cases see.
+os.environ["CREW_GATE_VENV"] = "none"
 
 
 class Skip(Exception):
@@ -1800,6 +1802,45 @@ def case_module_need_missing_is_skip(tmp: str) -> None:
     expect("module:markdown" in step.needs, f"crew-guides-fresh needs {step.needs}")
 
 
+def case_gate_venv_tool_is_taken_by_absolute_path(tmp: str) -> None:
+    """CLDDEV-235: with a usable venv a pinned step runs the venv's tool and
+    python; an unpinned step keeps this interpreter and PATH."""
+    runner = load_runner()
+    ruff = os.path.join(tmp, "venv", "bin", "ruff")
+    python = os.path.join(tmp, "venv", "bin", "python")
+    ctx = runner.Context(tmp, os.path.join(tmp, "out"), 1.0, set())
+    ctx.gate = {"path": os.path.join(tmp, "venv"), "code": 0, "problems": [], "versions": {},
+                "python": python, "tools": {"ruff": ruff, "pylint": None}}
+    steps = {s.name: s for s in runner.TABLE}
+    argv = runner.build_argv(steps["ruff"], ctx)
+    expect(runner.preflight(steps["ruff"], ctx, argv) is None and argv[0] == ruff, f"ruff: {argv}")
+    state = runner.preflight(steps["pylint"], ctx, ["pylint"])
+    expect(state is not None and state[0] == runner.CNT, f"pylint absent from the venv: {state}")
+    expect(runner.build_argv(steps["crew-guides-fresh"], ctx)[0] == python, "markdown step python")
+    expect(runner.build_argv(steps["check-marketplace"], ctx)[0] == sys.executable,
+           "a repo script moved to the venv python")
+    ctx.gate = None
+    expect(runner.build_argv(steps["crew-guides-fresh"], ctx)[0] == sys.executable, "no venv")
+
+
+def case_gate_venv_unusable_is_never_a_pass(tmp: str) -> None:
+    """CLDDEV-235: no venv says NOT PINNED; a venv that cannot be checked makes
+    the pinned step COULD-NOT-TELL rather than falling back to PATH; a named
+    venv that does not exist is refused."""
+    steps = [sh_step("lint", "cheap", "exit 0", needs=["ruff"])]
+    _rc, out, _status = run_gate(os.path.join(tmp, "none"), steps)
+    expect("[gate-venv] NOT PINNED" in out, out)
+    broken = os.path.join(tmp, "broken-venv")
+    os.makedirs(broken)
+    rc, out, status = run_gate(os.path.join(tmp, "broken"), steps, "--gate-venv", broken)
+    got = by_name(status)["lint"]
+    expect(got["state"] == "COULD-NOT-TELL" and rc == 3, f"{got['state']} rc={rc}\n{out}")
+    expect("NOT USABLE" in out, out)
+    rc, out, _status = run_gate(os.path.join(tmp, "gone"), steps, "--gate-venv",
+                                os.path.join(tmp, "absent"))
+    expect(rc == 2 and "not a directory" in out, f"rc={rc}\n{out}")
+
+
 def case_no_step_launches_pwsh_directly(tmp: str) -> None:
     """T-0506: every pwsh a step starts goes through scripts/pwsh-isolated.sh,
     which gives it a private startup-profile cache."""
@@ -1976,15 +2017,16 @@ def case_map_every_matched_rule_appears_exactly_once(tmp: str) -> None:
     expected = sorted({r["id"] for p in paths if kinds[p] != "bookkeeping"
                        for r in cfg["rules"] if any(runner.matches(p, g) for g in r["paths"])})
     note = f"seed 80, paths {paths}"
-    for tier in ("all", "fast", "heavy"):
-        plan = plan_of(tmp, REPO, "--tier", tier, changed=paths)
+    for tier in ("all", "fast", "heavy", "web", "docs"):
+        flag = "--slice" if tier in ("web", "docs") else "--tier"
+        plan = plan_of(tmp, REPO, flag, tier, changed=paths)
         disp = {k: v for k, v in plan["dispositions"].items() if not k.startswith("@")}
         assert sorted(disp) == expected, f"{tier}: {sorted(set(disp) ^ set(expected))} ({note})"
-        other = [o["id"] for o in plan["other_tier"]]
+        other = [o["id"] for key in ("other_tier", "other_slice") for o in plan[key]]
         assert len(other) == len(set(other)), note
         for rid, kind in disp.items():
-            assert (kind == "other_tier") == (rid in other), f"{rid} {kind} ({note})"
-            assert kind == "other_tier" or kind == "run" or kind.startswith("excluded:"), (rid, kind)
+            assert (kind in ("other_tier", "other_slice")) == (rid in other), (rid, kind, note)
+            assert rid in other or kind == "run" or kind.startswith("excluded:"), (rid, kind)
     fast = plan_of(tmp, REPO, "--tier", "fast", changed=paths)
     if not os.path.exists(os.path.join(REPO, ".crew", ".verify-gate.timings.json")):
         # no cache: nothing is measured fast, so --tier fast lists every run unit as other_tier
@@ -2171,6 +2213,114 @@ def _det_cfg(tmp: str, order: int = 0) -> dict:
     return {"unmapped": "ignore", "rules": rules}
 
 
+def named_cfg():
+    return {"slices": {"web": {"paths": ["web/**"]}, "docs": {"paths": ["**/*.md"]}},
+            "rules": [rule("web", ["web/**"], ["echo web"]),
+                      rule("docs", ["**/*.md"], ["echo docs"]),
+                      rule("shared", ["**"], ["echo shared"])]}
+
+
+def case_named_selection(tmp: str) -> None:
+    root = mk_root(tmp, named_cfg(), scripts=False, git=False)
+    web = plan_of(tmp, root, "--slice", "web", "--tier", "fast", changed=["web/x"])
+    assert web["slice_name"] == "web" and web["other_tier"] == []
+    assert web["dispositions"] == {"web": "run", "shared": "run"}
+    docs = plan_of(tmp, root, "--slice", "docs", changed=["docs/x.md", "README.md"])
+    assert docs["slice_paths"] == ["README.md", "docs/x.md"]
+    assert docs["dispositions"] == {"docs": "run", "shared": "run"}
+    changed = ["web/x", "docs/x.md"]
+    full = plan_of(tmp, root, changed=changed)
+    ran = set()
+    for name, outside in (("web", "docs"), ("docs", "web")):
+        plan = plan_of(tmp, root, "--slice", name, changed=changed)
+        assert plan["partition_digest"] == full["partition_digest"]
+        assert plan["dispositions"] == {name: "run", "shared": "run", outside: "other_slice"}
+        assert [r["id"] for r in plan["other_slice"]] == [outside]
+        ran.update(u["id"] for u in plan["units"] if u["run_here"])
+    assert ran == set(full["matched"])
+
+    # A member hit brings in the whole coveredBy unit, even when only the
+    # subset's path is in the slice. Use the repo's real cover helpers.
+    cfg = named_cfg()
+    cfg["rules"][0]["coveredBy"] = "docs"
+    fixture = write(os.path.join(tmp, "cover.json"), json.dumps(cfg))
+    covered = plan_of(tmp, REPO, "--map", fixture, "--slice", "web", changed=changed)
+    assert "web" not in unit_ids(covered)
+    assert covered["dispositions"] == {"docs": "run", "web": "run", "shared": "run"}
+    assert not covered["other_slice"]
+
+
+def case_named_real_docs(tmp: str) -> None:
+    plan = plan_of(tmp, REPO, "--slice", "docs", changed=["plugin/crew/README.md"])
+    assert plan["dispositions"]["marketplace-manifests"] == "run", plan["dispositions"]
+    assert plan["carried"][0]["id"] == "preReview"
+
+
+def case_named_empty_and_synthetic(tmp: str) -> None:
+    cfg = named_cfg()
+    root = mk_root(tmp, cfg, scripts=False, git=False)
+    rc, _, _, status = run_map_cli(tmp, root, "--slice", "web", changed=["README.md"])
+    assert rc == load_runner().EXIT_CNT and status["overall"] == "COULD-NOT-TELL"
+    assert not status["steps"] and not status["map"]["slice_paths"]
+    assert {r["id"] for r in status["map"]["other_slice"]} == {"docs", "shared"}
+    root = mk_root(tmp, {"slices": cfg["slices"], "unmapped": "fail"},
+                   scripts=False, git=False, name="unmapped")
+    rc, _, _, status = run_map_cli(tmp, root, "--slice", "web")
+    assert rc == 1 and recs(status)["@unmapped"]["state"] == "FAIL"
+    for key in ("always", "default"):
+        cfg = {"slices": named_cfg()["slices"], key: ["echo smoke"], "unmapped": "fail"}
+        root = mk_root(tmp, cfg, name=key, scripts=False, git=False)
+        plan = plan_of(tmp, root, "--slice", "web")
+        assert {u["id"] for u in plan["units"] if u["run_here"]} == {"@" + key, "@unmapped"}
+        assert not plan["other_slice"]
+
+
+def case_named_refusals(tmp: str) -> None:
+    cfg = named_cfg()
+    for name, message in (("missing", "known: docs, web"), ("Web!", "expected k/n or a slice name"),
+                          ("web", "known: none")):
+        if name == "web":
+            del cfg["slices"]
+        root = mk_root(tmp, cfg, scripts=False, git=False)
+        rc, _, err, status = run_map_cli(tmp, root, "--slice", name)
+        assert rc == 2 and status is None and message in err, err
+    for bad in ([], {"web": {}}, {"web": None}, {"web": {"paths": []}},
+                {"web": {"paths": [1]}}, {"web": {"paths": ["*"], "path": []}},
+                {"web": {"paths": ["*"], "why": 1}}, {"Bad": {"paths": ["*"]}}):
+        cfg["slices"] = bad
+        root = mk_root(tmp, cfg, scripts=False, git=False)
+        rc, _, err, status = run_map_cli(tmp, root, "--slice", "web")
+        assert rc == 2 and status is None and "slices." in err, (bad, err)
+        for flags in (("--slice", "1/1"), ("--tier", "all")):
+            plan = plan_of(tmp, root, *flags)
+            assert plan["dispositions"] == {"shared": "run"} and plan["slice_name"] is None
+
+
+def case_named_globs(tmp: str) -> None:
+    runner = load_runner()
+    tracked = git_run(REPO, "ls-files", "-z").rstrip("\0").split("\0")
+    cfg = read_json_file(os.path.join(REPO, ".crew", "verify.json"))
+    for name in ("web", "docs"):
+        patterns = cfg["slices"][name]["paths"]
+        assert patterns
+        for pat in patterns:
+            assert any(runner.matches(path, pat) for path in tracked), (name, pat)
+
+
+def case_named_status(tmp: str) -> None:
+    root = mk_root(tmp, named_cfg())
+    rc, out, err, status = run_map_cli(tmp, root, "--slice", "web", heavy=fake_heavy_run(tmp),
+                                        changed=["web/x", "README.md"])
+    assert rc == 0 and status["heavy_run"]["launched"], (out, err)
+    m = status["map"]
+    assert m["slice_name"] == "web" and m["slice_paths"] == ["web/x"]
+    assert m["mode"] == "slice web" and m["slice"] is None and m["tier"] == "all"
+    assert m["other_slice"] == [{"id": "docs", "unit": "docs", "state": "SKIP",
+                                 "reason": "NOT VERIFIED - outside slice web"}]
+    assert set(recs(status)) == {"web", "shared"}
+    assert "1 outside slice web, NOT VERIFIED" in out.splitlines()[-1]
+
+
 def case_map_partition_is_machine_independent(tmp: str) -> None:
     runner = load_runner()
     cfg = _det_cfg(tmp)
@@ -2179,6 +2329,8 @@ def case_map_partition_is_machine_independent(tmp: str) -> None:
     ref_map = {u["id"]: u["slice"] for u in ref["units"]}
     assert "clean" in ref_map and "net" in ref_map and "sub" not in ref_map, ref_map
     variants = []
+    named = mk_root(tmp, dict(cfg, slices=named_cfg()["slices"]), name="named")
+    variants.append(("named", plan_of(tmp, named, "--slice", "1/3")))
     reordered = mk_root(tmp, _det_cfg(tmp, order=3), name="reordered")
     variants.append(("shuffled", plan_of(tmp, reordered, "--slice", "1/3")))
     cached = mk_root(tmp, cfg, name="cached")
@@ -2842,6 +2994,12 @@ CASES = [
     case_map_bookkeeping_and_artifacts,
     case_map_partition_covers_selected_set_exactly_once,
     case_map_partition_is_machine_independent,
+    case_named_selection,
+    case_named_real_docs,
+    case_named_empty_and_synthetic,
+    case_named_refusals,
+    case_named_globs,
+    case_named_status,
     case_map_status_records_candidate_identity,
     case_map_refuses_missing_or_duplicate_rule_ids,
     case_map_covered_subset_credited_only_on_superset_pass,

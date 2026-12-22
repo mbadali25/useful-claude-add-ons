@@ -144,8 +144,28 @@ python3 &quot;$S/crew_instructions.py&quot; codex --check
 <p>There are no project-scoped <code>review</code>/<code>work</code> profiles to select with <code>--profile</code> -- pass the
 settings explicitly instead:</p>
 <pre><code class="language-bash">codex exec --json --sandbox read-only &quot;&lt;review prompt&gt;&quot;   # the reviewer (review_run.py's command_for)
-codex exec --sandbox workspace-write &quot;&lt;task&gt;&quot;              # only if you choose Codex to implement
+python3 &quot;$S/crew_codex_dev.py&quot; --root &lt;worktree&gt; &lt; task.txt  # Codex implements (dev.provider codex)
 </code></pre>
+<p>When the developer role is pinned to Codex (<code>dev.provider</code> or <code>dev.roles.developer</code>, with
+<code>dev.codex.model</code> set), <code>/crew:implement</code> runs it through <code>crew_codex_dev.py</code> rather than a hand-typed
+<code>codex exec</code>: a <code>workspace-write</code> sandbox rooted at the ticket's linked worktree, never the main
+checkout or a protected branch, and Codex does not commit. The flags, the exit codes and the limits
+are in <code>skills/crew-providers/alternative-providers.md</code>, "Codex dev run". Review every <code>changed:</code>
+file it names before you commit, not only <code>git diff</code>, which does not show untracked files.</p>
+<p>Codex's sandbox is the real control on where a dev run can write. What <code>crew_codex_dev.py</code> checks
+after the run (protected refs, control files such as <code>.crew/</code> and <code>.claude/</code>, sibling worktrees,
+the main checkout) is a <strong>best-effort tripwire</strong>: a denylist that is meant to fail safe, not a
+complete list of what a run could change.</p>
+<h3 id="known-limits">Known Limits</h3>
+<ul>
+<li>The command-line flag check does not cover every spelling of a sandbox override.</li>
+<li>The hash of the worktree's gitignored files has no size cap.</li>
+<li><code>git update-index --assume-unchanged</code> can hide an edit from the tracked-file compare.</li>
+<li>Behaviour against a real codex CLI and the Windows sandbox is not exercised by the tests, which
+  all use a fake <code>codex</code>. A supervised probe is still to run.</li>
+<li>A context-watch marker written mid-run gives exit 8. That fails safe: the run stops and reports.</li>
+<li>The control-file check is a denylist; a follow-up ticket covers an allowlist redesign.</li>
+</ul>
 <p>To check that Codex answers before you rely on it, run the probe from anywhere:</p>
 <pre><code class="language-bash">python3 &quot;${CLAUDE_PLUGIN_ROOT}/hooks/scripts/provider_probe.py&quot; codex --root &lt;repo&gt;
 </code></pre>
@@ -219,7 +239,7 @@ reviews each as a change; a merge log it cannot read is written there as <code>U
 <h2 id="when-a-pinned-codex-model-is-retired">When a Pinned Codex Model Is Retired</h2>
 <p>A pin to a model Codex no longer serves falls back to <code>qa.fallback</code>, and since L-0712 the fallback
 runs on the provider that serves its family: a <code>gpt-6.1-sol</code> fallback dispatches to Codex with that
-model, not to Claude. A fallback in the author's family (the shipped <code>claude-sonnet-5</code>, on
+model, not to Claude. A fallback in the author's family (the shipped <code>claude-sonnet-5-6</code>, on
 Claude-written work) is skipped for the next provider in <code>qa.order</code> that did not write the diff and
 answers, such as Kimi. When none answers, the round is INCOMPLETE and refunded rather than spent on
 a same-family read. <code>/crew:status</code> prints the share of same-family rounds across every ticket.</p>

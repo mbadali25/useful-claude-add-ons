@@ -52,8 +52,30 @@ settings explicitly instead:
 
 ```bash
 codex exec --json --sandbox read-only "<review prompt>"   # the reviewer (review_run.py's command_for)
-codex exec --sandbox workspace-write "<task>"              # only if you choose Codex to implement
+python3 "$S/crew_codex_dev.py" --root <worktree> < task.txt  # Codex implements (dev.provider codex)
 ```
+
+When the developer role is pinned to Codex (`dev.provider` or `dev.roles.developer`, with
+`dev.codex.model` set), `/crew:implement` runs it through `crew_codex_dev.py` rather than a hand-typed
+`codex exec`: a `workspace-write` sandbox rooted at the ticket's linked worktree, never the main
+checkout or a protected branch, and Codex does not commit. The flags, the exit codes and the limits
+are in `skills/crew-providers/alternative-providers.md`, "Codex dev run". Review every `changed:`
+file it names before you commit, not only `git diff`, which does not show untracked files.
+
+Codex's sandbox is the real control on where a dev run can write. What `crew_codex_dev.py` checks
+after the run (protected refs, control files such as `.crew/` and `.claude/`, sibling worktrees,
+the main checkout) is a **best-effort tripwire**: a denylist that is meant to fail safe, not a
+complete list of what a run could change.
+
+### Known limits
+
+- The command-line flag check does not cover every spelling of a sandbox override.
+- The hash of the worktree's gitignored files has no size cap.
+- `git update-index --assume-unchanged` can hide an edit from the tracked-file compare.
+- Behaviour against a real codex CLI and the Windows sandbox is not exercised by the tests, which
+  all use a fake `codex`. A supervised probe is still to run.
+- A context-watch marker written mid-run gives exit 8. That fails safe: the run stops and reports.
+- The control-file check is a denylist; a follow-up ticket covers an allowlist redesign.
 
 To check that Codex answers before you rely on it, run the probe from anywhere:
 
@@ -140,7 +162,7 @@ reviews each as a change; a merge log it cannot read is written there as `UNREAD
 
 A pin to a model Codex no longer serves falls back to `qa.fallback`, and since L-0712 the fallback
 runs on the provider that serves its family: a `gpt-6.1-sol` fallback dispatches to Codex with that
-model, not to Claude. A fallback in the author's family (the shipped `claude-sonnet-5`, on
+model, not to Claude. A fallback in the author's family (the shipped `claude-sonnet-5-6`, on
 Claude-written work) is skipped for the next provider in `qa.order` that did not write the diff and
 answers, such as Kimi. When none answers, the round is INCOMPLETE and refunded rather than spent on
 a same-family read. `/crew:status` prints the share of same-family rounds across every ticket.

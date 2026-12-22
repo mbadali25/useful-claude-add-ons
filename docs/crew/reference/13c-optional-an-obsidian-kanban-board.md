@@ -99,7 +99,7 @@ through the fd. Windows has no such calls, so it holds the directories instead (
 A platform with neither mechanism refuses the write. On POSIX a move inside the last window
 remains a residual race; on Windows the held handles close it.
 
-**Whose card.** The ticket note is written once and never rewritten, and
+**Whose card.** The ticket note is written once at create; after that only `crew_tracker.py retitle` rewrites it, and only its `title:` line and `# <ID>` heading. It
 records `repo-id:` — the origin URL with `.git` dropped and only its scheme and
 host (with the port) case-folded, or the git common dir's real path when there is no origin or the origin is a relative path
 (`../origin/app.git` from `a/app` and `b/app` is one string naming two

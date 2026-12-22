@@ -26,6 +26,7 @@ of those holds. Per-command outcomes are parsed from the gate log for a
 reader; they are never what acceptance rests on.
 
 WHAT `check` ACCEPTS (local side). VERIFIED needs ALL of:
+  * crew's gate implementation in HEAD (CI receipts are crew-source-only);
   * a verify map that is present and not stood down (else NO_GATE, the same
     two tests `review_gate` makes);
   * nothing material differs from HEAD locally -- the receipt covers the
@@ -519,6 +520,16 @@ def _subject_run(root, fetch, slug, head, tree):
                         f"{tree[:12]} (not pushed, CREW_RUNNER unset, or the run not started)")
 
 
+def _has_any_gate_source(root):
+    """Ignore the workflow, which a consumer may have copied."""
+    sources = [path for path in GATE_IMPL if path.startswith(_HOOKS)]
+    missing = [path for path in sources if not _git_ok(root, "cat-file", "-e", f"HEAD:{path}")]
+    # cat-file -e also exits nonzero on errors. Confirm absence in the tree.
+    if missing and _git(root, "ls-tree", "--name-only", "HEAD", "--", *missing):
+        raise Unreadable("git cat-file could not read a gate source listed in HEAD")
+    return len(missing) < len(sources)
+
+
 def check(root, fetch=None):
     """(state, reason, head) for the checkout at `root`. The newest eligible
     run is chosen BEFORE its status is looked at, so a newer pending or failed
@@ -543,6 +554,10 @@ def check(root, fetch=None):
                                 "receipt covers HEAD's map only"), head
         impl = gate_impl(root)
         if impl is None:
+            if not _has_any_gate_source(root):
+                return UNVERIFIED, ("CI receipts are crew-source-only. HEAD contains none of "
+                                    "crew's gate implementation files. Run /crew:verify --all "
+                                    "locally to satisfy /crew:done Check 2."), head
             return UNVERIFIED, ("HEAD lacks a gate implementation file (GATE_IMPL), so the "
                                 "receipt's gate_impl cannot be matched"), head
         if material:

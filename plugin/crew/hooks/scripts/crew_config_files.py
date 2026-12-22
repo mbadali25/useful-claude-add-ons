@@ -249,16 +249,32 @@ def restorable(data):
     return problem
 
 
-def read_strict(path, allow_empty=False, for_write=False):
+def read_regular_bytes(path):
+    """The bytes of `path` when it is a REGULAR file (symlinks followed), else
+    OSError; a missing file raises FileNotFoundError. Never blocks: a plain
+    `open` of a FIFO with no writer waits for ever, so a FIFO at a config path
+    hung `crew_config --explain` through crew_mode (CLDDEV-39 CI). The open is
+    non-blocking and the type is judged on the descriptor
+    (`crew_common._open_regular`), so nothing swapped in is read."""
+    with open(path, "rb", opener=crew_common._open_regular) as handle:  # pylint: disable=protected-access
+        return handle.read()
+
+
+def read_strict(path, allow_empty=False, for_write=False, regular=False):
     """`(parsed, raw_bytes)`, or raise `Unreadable` with its `kind`.
 
     `allow_empty` admits `{}` (the machine-global file may legitimately be
     one); the repo file never passes it. `for_write` also refuses a file a
     rewrite would change the meaning of (`tier_map_duplicates`, kind
-    `duplicate`): the writers pass it, the diagnostic readers do not."""
+    `duplicate`): the writers pass it, the diagnostic readers do not.
+    `regular` reads through `read_regular_bytes`, so a FIFO, device or
+    directory is `unparsable` at once instead of blocking the reader."""
     try:
-        with open(path, "rb") as handle:
-            raw = handle.read()
+        if regular:
+            raw = read_regular_bytes(path)
+        else:
+            with open(path, "rb") as handle:
+                raw = handle.read()
     except FileNotFoundError as exc:
         raise Unreadable(f"no {path}", "absent") from exc
     except OSError as exc:

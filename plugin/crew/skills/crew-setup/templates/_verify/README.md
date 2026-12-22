@@ -23,6 +23,27 @@ here and is named nowhere is decoration, and the audit will say so.
 Delete the rows that do not apply. An empty file that pretends to be a check is
 worse than a missing one.
 
+## Per-tier smoke
+
+Adapt these entries for the `rules` array in `.crew/verify.json`.
+
+```json
+[
+  { "id": "smoke-fast", "paths": ["src/**"], "run": ["bash _verify/smoke.sh"],
+    "seconds": 90, "why": "Fast tier target for every round, budget 90 seconds" },
+  { "id": "smoke-heavy", "paths": ["src/**"], "run": ["bash _verify/smoke.sh --env qa"],
+    "seconds": 110, "why": "Heavy tier target at Gate against deployed QA, budget 110 seconds" }
+]
+```
+
+The IDs describe the intended tiers. Gate-runner assigns the fast tier only
+when a measurement on this machine falls below `--fast-seconds` (default 120).
+An unmeasured check starts in the heavy tier. Declared `seconds` record the
+budget and do not set the tier. Keep the smoke itself within
+[`smoke.sh`](smoke.sh)'s “under 90 seconds total” target. If a run takes
+120 seconds or more, it has exceeded its budget. Split the check instead of
+raising `seconds`.
+
 ## The contract every script here honours
 
 1. **Exit 0 means pass. Exit 77 means skip** - a tool or environment the check

@@ -17,7 +17,28 @@ check-off in the legacy file (the old gardener's way) also counts as done.
 Bounds, enforced here rather than asked of a model:
   * at most MAX_ITEMS (5) items per run - --max may lower it, never raise it;
   * at most RUN_SECONDS (600) per run - each item's processor gets only what is
-    left, and no item starts once it is spent;
+    left, and no item starts once it is spent; a processor still running then is
+    stopped together with every process it started;
+  * an item whose processor has failed MAX_FAILURES (3) times on this host
+    (`inbox/garden-failed.<host>.md`) is set aside: still pending, never run
+    again, and named by every run and by `queue`. Deleting its lines retries it.
+    A run exits non-zero while any item is set aside;
+  * a run that stops only because it spent its own RUN_SECONDS is a success
+    when it acked at least one item: exit 0, one plain line naming the limit
+    and what is left (`stopped on the run limit after Ns; N item(s) left in
+    the queue: ...`). The item the limit cut off, and any not yet started, stay
+    queued and no failure is counted. A processor crash, an error exit, a
+    timeout on an item that had the whole run, and a run that distilled
+    nothing still exit non-zero;
+  * an item after the first starts only with MIN_START_SECONDS left (the
+    measured sessions took 2 to 3.5 minutes; below the floor one could only be
+    cut off), so none is started that cannot fit;
+  * items with recorded failures are tried after those with none, so one
+    oversized session at the front cannot use every run: the rest of the
+    queue drains and it is retried, and set aside after MAX_FAILURES;
+  * with a `.cmd`/`.bat` processor, an item whose value on the command line
+    holds a cmd.exe metacharacter is refused: not run, not counted as a
+    failure, no slot used, and the run exits non-zero;
   * an item is acknowledged only after its processor exited 0 AND at least one
     file in the vault (outside dot-directories and inbox/) is new or changed in
     content between snapshots taken just before and just after it ran. What
@@ -28,6 +49,9 @@ Bounds, enforced here rather than asked of a model:
     stdout and stderr in the reason;
   * an item whose session page already exists (`session_id:` in a page under
     wiki/sessions/) is acknowledged without running the processor again;
+  * the default processor's prompt goes on STDIN (a `.cmd` launcher cuts an
+    argument at its first newline), with no MCP servers, only the file tools and
+    a pinned model;
   * the processor runs with every hook off (`--settings {"disableAllHooks":
     true}`) and CREW_HOOKS=off / OBSIDIAN_VAULT_GARDENER=1 in its environment;
   * one run at a time per vault (inbox/.garden.lock, stale after LOCK_STALE);
@@ -40,6 +64,7 @@ An item whose transcript is not readable on this host is left queued and
 reported as unresolved-here; it does not use up one of the five slots, or a
 host that cannot read another host's transcripts would stall on them forever.
 """
+import contextlib
 import datetime
 import glob
 import hashlib
@@ -51,6 +76,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -65,6 +91,15 @@ EXIT_USAGE = 2
 MAX_ITEMS = 5
 RUN_SECONDS = 600
 LOCK_STALE = 900
+MAX_FAILURES = 3
+# An item after the first is not started with less than this left in the run.
+# Measured gardener sessions (9 to 37 MB transcripts) took 2 to 3.5 minutes each;
+# 120 s is the shortest of those, so below it a start could only be cut off.
+MIN_START_SECONDS = 120
+# The default processor's whole toolbox (no Agent, no Bash), model and effort.
+PROCESSOR_TOOLS = "Read,Write,Edit,Grep,Glob"
+PROCESSOR_MODEL = "claude-sonnet-5-6"
+PROCESSOR_EFFORT = "high"
 WROTE_PREFIX = "GARDENER-WROTE:"
 ITEM_RE = re.compile(r"^- \[( |x|X)\] (.*)$")
 TS_RE = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2})")
@@ -383,6 +418,47 @@ def ack(vault, ident, wrote, today=None):
     return True, None
 
 
+# --- failures -------------------------------------------------------------------------
+
+def failures_path(vault):
+    return os.path.join(vault, "inbox", f"garden-failed.{obsidian_common.host_id()}.md")
+
+
+def failure_counts(vault):
+    """{id: failed attempts on THIS host}. Another host's failures may be its own
+    environment's, so they do not set an item aside here."""
+    counts = {}
+    try:
+        with open(failures_path(vault), "r", encoding="utf-8") as fh:
+            for line in fh:
+                match = LEDGER_ID_RE.match(line)
+                if match:
+                    counts[match.group(1)] = counts.get(match.group(1), 0) + 1
+    except FileNotFoundError:
+        pass
+    return counts
+
+
+def set_aside_ids(vault):
+    return {ident for ident, n in failure_counts(vault).items() if n >= MAX_FAILURES}
+
+
+def record_failure(vault, ident):
+    """Append one failed attempt and return the count. The reason stays in the
+    run log: it holds processor output, which does not belong in a synced vault."""
+    path = failures_path(vault)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M")
+    line = f"- {ident} | {today} | failed - see gardener.log\n"
+    if not os.path.exists(path):
+        line = ("# Gardener failures on this host\n\n"
+                f"One line per failed attempt. {MAX_FAILURES} lines for one id set it aside: "
+                "it is not run again. Delete its lines to retry.\n\n" + line)
+    with open(path, "a", encoding="utf-8", newline="\n") as fh:
+        fh.write(line)
+    return failure_counts(vault).get(ident, 0)
+
+
 # --- lock ----------------------------------------------------------------------------
 
 def lock_path(vault):
@@ -459,13 +535,25 @@ PROCESSOR_ENV = {"CREW_HOOKS": "off", "OBSIDIAN_VAULT_GARDENER": "1"}
 STREAM_TAIL = 1500
 
 
-def default_processor(vault, item):
+def default_prompt(vault, item):
+    return PROMPT.format(vault=vault, text=item["text"], ident=item["id"],
+                         transcript=item.get("transcript"), prefix=WROTE_PREFIX)
+
+
+def default_processor(vault, item):  # pylint: disable=unused-argument
+    """argv only - the prompt goes on stdin (default_prompt). On Windows
+    `claude` can resolve to claude.CMD, and cmd.exe ends a command line at the
+    first newline: a prompt passed as an argument lost every line after its
+    first, and every flag after it."""
     claude = shutil.which("claude") or "claude"
-    argv = [claude, "-p", PROMPT.format(vault=vault, text=item["text"], ident=item["id"],
-                                        transcript=item.get("transcript"), prefix=WROTE_PREFIX),
+    argv = [claude, "-p",
             "--settings", HOOKS_OFF_SETTINGS,
+            "--strict-mcp-config",
+            "--model", PROCESSOR_MODEL,
+            "--effort", PROCESSOR_EFFORT,
             "--permission-mode", "acceptEdits",
-            "--allowedTools", "Read,Write,Edit,Grep,Glob",
+            "--tools", PROCESSOR_TOOLS,
+            "--allowedTools", PROCESSOR_TOOLS,
             "--max-turns", "40"]
     if item.get("transcript") and item["transcript"] != "?":
         argv += ["--add-dir", os.path.dirname(item["transcript"])]
@@ -478,6 +566,26 @@ def processor_argv(template, vault, item):
     return [part.replace("{item}", item["text"]).replace("{id}", item["id"])
             .replace("{vault}", vault).replace("{transcript}", item.get("transcript") or "")
             for part in template]
+
+
+# What cmd.exe can act on in a batch launcher's command line. list2cmdline
+# quotes only for whitespace, and no quoting stops %VAR% expansion.
+CMD_META = frozenset('&|<>^%!()"\r\n')
+BATCH_REFUSAL = ("a value for the .cmd/.bat processor's command line holds a character "
+                 "cmd.exe would interpret (& | < > ^ % ! ( ) \") - not run")
+
+
+def refused_for_batch(template, vault, item):
+    """True when the processor is a batch file and a value taken from the item
+    (or the vault path) on its command line holds a cmd.exe metacharacter."""
+    argv = processor_argv(template, vault, item)
+    if not argv[0].lower().endswith((".cmd", ".bat")):
+        return False
+    if template is None:
+        values = argv[argv.index("--add-dir") + 1:] if "--add-dir" in argv else []
+    else:
+        values = [part for part, raw in zip(argv, template) if part != raw]
+    return any(CMD_META.intersection(value) for value in values)
 
 
 def processor_env():
@@ -542,7 +650,54 @@ class _BoundedStreamReader:
         return bytes(self._buf[-STREAM_CAP_BYTES:]).decode("utf-8", errors="replace")
 
 
-def run_processor(argv, vault, timeout):
+def _kill_tree(proc):
+    """Stop `proc` and everything it started. Killing only the child leaves a
+    `.cmd` launcher's real process running. POSIX: the child leads its own
+    session, so its process group is the tree. Returns None, or why the tree
+    may still be running."""
+    problem = None
+    if os.name == "posix":
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)  # pylint: disable=no-member
+        except ProcessLookupError:
+            pass
+        except OSError as exc:
+            problem = f"killpg failed: {exc}"
+    else:
+        taskkill = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"),
+                                "System32", "taskkill.exe")
+        try:
+            code = subprocess.run([taskkill, "/T", "/F", "/PID", str(proc.pid)], check=False,
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                  timeout=15).returncode
+            if code != 0:
+                problem = f"taskkill exited {code}"
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            problem = f"taskkill did not run: {exc}"
+    proc.kill()
+    return problem
+
+
+@contextlib.contextmanager
+def _stop_signals_raise():
+    """The processor leads its own session on POSIX, so a SIGTERM or SIGHUP sent
+    to the runner's group does not reach it. Turn them into an exception, which
+    stops the tree. An ignored signal (nohup) stays ignored."""
+    saved = {}
+    if os.name == "posix" and threading.current_thread() is threading.main_thread():
+        def _raise(signum, _frame):
+            raise SystemExit(128 + signum)
+        for sig in (signal.SIGTERM, signal.SIGHUP):  # pylint: disable=no-member
+            if signal.getsignal(sig) == signal.SIG_DFL:
+                saved[sig] = signal.signal(sig, _raise)
+    try:
+        yield
+    finally:
+        for sig, old in saved.items():
+            signal.signal(sig, old)
+
+
+def run_processor(argv, vault, timeout, prompt=None):
     """(ok, reported, detail). `reported` is what the processor SAID it wrote -
     a hint for the log only; the ack decision is made on a vault snapshot.
 
@@ -551,24 +706,35 @@ def run_processor(argv, vault, timeout):
     subprocess.run's capture_output does - a processor that prints without
     bound must not be able to grow this process's memory without bound.
     """
-    try:
-        proc = subprocess.Popen(argv, cwd=vault, stdout=subprocess.PIPE,  # pylint: disable=consider-using-with
-                                stderr=subprocess.PIPE, env=processor_env())
-    except OSError as exc:
-        return False, [], f"could not start: {exc}"
+    # stdin is a file, not a pipe: a child that never reads it cannot block us,
+    # and with no prompt it is empty rather than the caller's own console.
+    with tempfile.TemporaryFile() as stdin:
+        stdin.write((prompt or "").encode("utf-8"))
+        stdin.seek(0)
+        try:
+            proc = subprocess.Popen(argv, cwd=vault, stdin=stdin,  # pylint: disable=consider-using-with
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                    env=processor_env(), start_new_session=os.name == "posix")
+        except OSError as exc:
+            return False, [], f"could not start: {exc}"
     out_reader = _BoundedStreamReader(proc.stdout)
     err_reader = _BoundedStreamReader(proc.stderr)
     try:
-        proc.wait(timeout=max(1, timeout))
+        with _stop_signals_raise():
+            proc.wait(timeout=max(1, timeout))
+    except (KeyboardInterrupt, SystemExit):
+        _kill_tree(proc)
+        raise
     except subprocess.TimeoutExpired:
-        proc.kill()
+        problem = _kill_tree(proc)
         try:
             proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
             pass
         out_reader.join(timeout=5)
         err_reader.join(timeout=5)
-        return False, [], (f"timed out after {int(timeout)}s; "
+        left = f"its process tree may still be running ({problem}); " if problem else ""
+        return False, [], (f"timed out after {int(timeout)}s; " + left
                            + _streams(out_reader.text(), err_reader.text()))
     out_reader.join(timeout=5)
     err_reader.join(timeout=5)
@@ -584,6 +750,15 @@ def run_processor(argv, vault, timeout):
         return False, reported, (f"processor exited {proc.returncode}; "
                                  + _streams(stdout_text, err_reader.text()))
     return True, reported, None
+
+
+# What a CLI that predates --effort prints before doing anything.
+NO_EFFORT_ERROR = "unknown option '--effort'"
+
+
+def without_effort(argv):
+    at = argv.index("--effort")
+    return argv[:at] + argv[at + 2:]
 
 
 # --- run -------------------------------------------------------------------------------
@@ -679,9 +854,28 @@ def already_distilled(pending, index):
     return [(item, index[item["id"]]) for item in pending if item["id"] in index]
 
 
+def _blames_item(detail, had_whole_run):
+    """Whether a processor's failure counts toward setting the item aside. One
+    that never started says nothing about the item, and neither does a timeout
+    after earlier items used part of the run's budget."""
+    if detail.startswith("could not start"):
+        return False
+    return had_whole_run or not detail.startswith("timed out")
+
+
+def _limit_stop(detail, index):
+    """Whether a failed item was only cut off by the run's own time limit: its
+    processor timed out after earlier items used part of the run, or the budget
+    was spent before it could start. The first item had the whole run, so its
+    timeout, or a snapshot that alone spent the whole run, is a real failure."""
+    return index > 0 and (detail.startswith("timed out")
+                          or detail.startswith("the run's time budget was spent"))
+
+
 def _process_item(vault, item, processor, clock, deadline, before_snapshot=None):
-    """(acked, written, detail, snapshot_after) for one item, decided on a
-    before/after snapshot.
+    """(acked, written, detail, snapshot_after, ran) for one item, decided on a
+    before/after snapshot. `ran` is False when no verdict was reached about the
+    processor's work, so the attempt is not counted.
 
     `before_snapshot` is the previous item's after-snapshot (or None for the
     first item in a batch): passing it lets `snapshot()` reuse a hash for
@@ -694,16 +888,22 @@ def _process_item(vault, item, processor, clock, deadline, before_snapshot=None)
     """
     before = snapshot(vault, previous=before_snapshot)
     if not before["complete"]:
-        return False, [], before["detail"], before
+        return False, [], before["detail"], before, False
     remaining = deadline - clock()
     if remaining <= 0:
         return False, [], ("the run's time budget was spent snapshotting the vault before "
-                           "this item's processor could start"), before
-    ok, reported, detail = run_processor(processor_argv(processor, vault, item),
-                                         vault, remaining)
+                           "this item's processor could start"), before, False
+    prompt = default_prompt(vault, item) if processor is None else None
+    argv = processor_argv(processor, vault, item)
+    ok, reported, detail = run_processor(argv, vault, remaining, prompt)
+    if processor is None and not ok and NO_EFFORT_ERROR in detail:
+        remaining = deadline - clock()
+        if remaining > 0:
+            _log(f"note {item['id']}: this claude CLI rejects --effort; retrying once without it")
+            ok, reported, detail = run_processor(without_effort(argv), vault, remaining, prompt)
     after = snapshot(vault, previous=before)
     if not after["complete"]:
-        return False, [], after["detail"], after
+        return False, [], after["detail"], after, False
     written = changed_files(before, after)
     unseen = [r for r in reported if r.replace("\\", "/") not in written]
     if unseen:
@@ -711,20 +911,25 @@ def _process_item(vault, item, processor, clock, deadline, before_snapshot=None)
     if not ok:
         if written:
             detail += f" (it changed {len(written)} file(s): {', '.join(written)})"
-        return False, written, detail, after
+        return False, written, detail, after, True
     if not written:
         said = (f"; it reported {', '.join(reported)}, which is unchanged or absent"
                 if reported else "; it reported nothing either")
         return False, [], ("no file in the vault was created or changed while it ran - "
-                           "nothing proves the item was distilled" + said), after
+                           "nothing proves the item was distilled" + said), after, True
     attributed = attributed_files(vault, written, item["id"])
     if not attributed:
         return False, [], (
             f"{len(written)} file(s) changed ({', '.join(written)}) but none carries this "
             f"item's identity ({item['id']!r} in frontmatter) - an unrelated vault change "
-            "cannot acknowledge this item"), after
+            "cannot acknowledge this item"), after, True
     write_ledger(vault, item["id"], written)
-    return True, written, None, after
+    return True, written, None, after, True
+
+
+def _limit_line(stop):
+    return (f"stopped on the run limit after {stop['after_seconds']}s; "
+            f"{len(stop['left'])} item(s) left in the queue: {', '.join(stop['left'])}")
 
 
 def garden_run(vault, max_items=MAX_ITEMS, processor=None, seconds=RUN_SECONDS,
@@ -736,8 +941,10 @@ def garden_run(vault, max_items=MAX_ITEMS, processor=None, seconds=RUN_SECONDS,
     no slot, since nothing runs for it.
     """
     max_items = max(0, min(int(max_items), MAX_ITEMS))
-    deadline = clock() + min(seconds, RUN_SECONDS)
-    summary = {"acked": [], "deduped": [], "failed": [], "unresolved_here": [],
+    began = clock()
+    deadline = began + min(seconds, RUN_SECONDS)
+    summary = {"acked": [], "deduped": [], "failed": [], "set_aside": [], "refused": [],
+               "unresolved_here": [],
                "not_started": 0, "written": [], "commit": None}
     if not take_lock(vault):
         summary["locked"] = True
@@ -752,30 +959,60 @@ def garden_run(vault, max_items=MAX_ITEMS, processor=None, seconds=RUN_SECONDS,
             _log(f"acked {item['id']} without re-distilling: session page exists "
                  f"({', '.join(pages)})")
         runnable = []
+        aside = set_aside_ids(vault)
         for item in pending:
             if item["id"] in done:
                 continue
-            if transcript_readable(item):
-                runnable.append(item)
-            else:
+            if item["id"] in aside:
+                summary["set_aside"].append(item["id"])
+                _log(f"set aside {item['id']}: failed {MAX_FAILURES} times, not run "
+                     f"(delete its lines in {os.path.relpath(failures_path(vault), vault)} "
+                     "to retry)")
+            elif not transcript_readable(item):
                 summary["unresolved_here"].append(item["id"])
+            elif refused_for_batch(processor, vault, item):
+                summary["refused"].append(item["id"])
+                _log(f"left queued {item['id']}: {BATCH_REFUSAL}")
+            else:
+                runnable.append(item)
+        # Items that already failed go last (stable), so a session too big for
+        # one run cannot take the front of every run and starve the rest.
+        counts = failure_counts(vault)
+        runnable.sort(key=lambda i: counts.get(i["id"], 0))
         batch = runnable[:max_items]
         summary["not_started"] = len(runnable) - len(batch)
+        limit_left = []
         carry_snapshot = None
         for index, item in enumerate(batch):
             remaining = deadline - clock()
-            if remaining <= 0:
-                summary["not_started"] += len(batch) - index
+            if remaining <= 0 or (index > 0 and remaining < MIN_START_SECONDS):
+                rest = [i["id"] for i in batch[index:]]
+                summary["not_started"] += len(rest)
+                limit_left.extend(rest)
+                if remaining > 0:
+                    _log(f"not started: not enough time ({int(remaining)}s left, "
+                         f"{MIN_START_SECONDS}s needed): {', '.join(rest)}")
                 break
-            ok, written, detail, carry_snapshot = _process_item(
+            ok, written, detail, carry_snapshot, ran = _process_item(
                 vault, item, processor, clock, deadline, carry_snapshot)
             if ok:
                 summary["acked"].append(item["id"])
                 summary["written"].extend(w for w in written if w not in summary["written"])
                 _log(f"acked {item['id']}: {', '.join(written)}")
+            elif _limit_stop(detail, index):
+                limit_left.append(item["id"])
+                _log(f"left queued {item['id']}: the run limit stopped it: {detail}")
             else:
                 summary["failed"].append({"id": item["id"], "reason": detail})
                 _log(f"left queued {item['id']}: {detail}")
+                if (ran and _blames_item(detail, index == 0)
+                        and record_failure(vault, item["id"]) >= MAX_FAILURES):
+                    summary["set_aside"].append(item["id"])
+                    _log(f"set aside {item['id']} after {MAX_FAILURES} failures")
+        if limit_left:
+            summary["stopped_on_limit"] = {"after_seconds": int(clock() - began),
+                                           "left": limit_left}
+            _log(_limit_line(summary["stopped_on_limit"]))
         if commit and (summary["acked"] or summary["deduped"]):
             owned = summary["written"] + [os.path.relpath(ledger_path(vault), vault)]
             summary["commit"] = commit_owned(vault, owned, deadline, clock)
@@ -797,11 +1034,19 @@ def cmd_queue(args, prober):  # pylint: disable=unused-argument
     if not vault:
         return EXIT_USAGE
     items = read_queue(vault)
-    shown = items[:args.max] if args.max else items
+    # Set-aside items are listed apart, so they never use up the --max the
+    # gardener agent asks for.
+    aside = set_aside_ids(vault)
+    stuck = [i["id"] for i in items if i["id"] in aside]
+    active = [i for i in items if i["id"] not in aside]
+    shown = active[:args.max] if args.max else active
     if args.json:
-        print(json.dumps({"vault": vault, "pending": len(items), "items": shown}, indent=2))
+        print(json.dumps({"vault": vault, "pending": len(items), "set_aside": stuck,
+                          "items": shown}, indent=2))
     else:
         print(f"{len(items)} pending item(s) in {vault}")
+        for ident in stuck:
+            print(f"  {ident}   [set aside after {MAX_FAILURES} failures]")
         for item in shown:
             here = "" if transcript_readable(item) else "   [transcript not on this host]"
             print(f"  {item['id']}  {item['text'][:100]}{here}")
@@ -845,11 +1090,33 @@ def _print_summary(summary):
           f"acked without re-distilling {len(summary.get('deduped', []))}, "
           f"left queued {len(summary['failed'])}, "
           f"not started {summary['not_started']}, "
+          f"set aside {len(summary.get('set_aside', []))}, "
+          f"refused {len(summary.get('refused', []))}, "
           f"unresolved on this host {len(summary['unresolved_here'])}")
+    if summary.get("stopped_on_limit"):
+        print("  " + _limit_line(summary["stopped_on_limit"])
+              + ("" if _distilled_something(summary) else "; nothing was distilled"))
     for fail in summary["failed"]:
         print(f"  left queued {fail['id']}: {fail['reason']}")
+    for ident in summary.get("set_aside", []):
+        print(f"  set aside {ident}: failed {MAX_FAILURES} times, not run again")
+    for ident in summary.get("refused", []):
+        print(f"  refused {ident}: {BATCH_REFUSAL}")
     if summary.get("commit"):
         print(f"  git: {summary['commit'][1]}")
+
+
+def _distilled_something(summary):
+    return bool(summary.get("acked") or summary.get("deduped"))
+
+
+def _run_failed(summary):
+    """Whether a run must exit non-zero: an item left unprocessed for a reason
+    that will not clear by itself is not a success. Stopping on the run's own
+    limit is one only when the run distilled nothing."""
+    if any(summary.get(key) for key in ("locked", "failed", "set_aside", "refused")):
+        return True
+    return bool(summary.get("stopped_on_limit")) and not _distilled_something(summary)
 
 
 def _processor_arg(raw):
@@ -877,7 +1144,7 @@ def cmd_garden_run(args, prober):  # pylint: disable=unused-argument
         print(json.dumps(summary, indent=2))
     else:
         _print_summary(summary)
-    return EXIT_PROBLEMS if summary.get("locked") or summary["failed"] else EXIT_OK
+    return EXIT_PROBLEMS if _run_failed(summary) else EXIT_OK
 
 
 def cmd_drain(args, prober):  # pylint: disable=unused-argument
@@ -886,11 +1153,14 @@ def cmd_drain(args, prober):  # pylint: disable=unused-argument
         return EXIT_USAGE
     items = read_queue(vault)
     distilled = {item["id"] for item, _ in already_distilled(items, session_notes(vault))}
-    runnable = [i for i in items if transcript_readable(i) and i["id"] not in distilled]
+    aside = set_aside_ids(vault) - distilled
+    stuck = sum(1 for i in items if i["id"] in aside)
+    runnable = [i for i in items if transcript_readable(i) and i["id"] not in distilled | aside]
     batches_needed = -(-len(runnable) // MAX_ITEMS)
     print(f"backlog: {len(items)} pending, {len(runnable)} with a transcript readable here, "
           f"{len(distilled)} already distilled (session page exists), "
-          f"{len(items) - len(runnable) - len(distilled)} unresolved on this host")
+          f"{stuck} set aside after {MAX_FAILURES} failures, "
+          f"{len(items) - len(runnable) - len(distilled) - stuck} unresolved on this host")
     print(f"at {MAX_ITEMS} per batch that is {batches_needed} batch(es); this run would "
           f"do {min(args.batches, batches_needed)}, each bounded to {MAX_ITEMS} items and "
           f"{RUN_SECONDS // 60} minutes")
@@ -901,7 +1171,7 @@ def cmd_drain(args, prober):  # pylint: disable=unused-argument
         print(f"  first batch: {item['id']}  {item['text'][:80]}")
     if not args.apply:
         print("\nDry run - nothing processed. Re-run with --apply.")
-        return EXIT_PROBLEMS if runnable or distilled else EXIT_OK
+        return EXIT_PROBLEMS if runnable or distilled or stuck else EXIT_OK
     if not _host_ok(args.force_host):
         return EXIT_PROBLEMS
     try:
@@ -914,7 +1184,7 @@ def cmd_drain(args, prober):  # pylint: disable=unused-argument
         summary = garden_run(vault, MAX_ITEMS, processor, commit=args.commit)
         print(f"batch {number}:", end=" ")
         _print_summary(summary)
-        failed = failed or bool(summary["failed"]) or bool(summary.get("locked"))
+        failed = failed or _run_failed(summary)
         if not summary["acked"]:
             break
     return EXIT_PROBLEMS if failed else EXIT_OK

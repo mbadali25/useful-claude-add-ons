@@ -420,9 +420,26 @@ GATE_CHANGED = ("the ledger changed since the gate decision: the pre-review and 
                 "were skipped for a spent budget, and a round is now free; run again, nothing spent")
 
 
-def reserve(root, ticket, provider, model=None, gated=True, same_family=None):  # pylint: disable=too-many-arguments,too-many-positional-arguments
+STALE_BUNDLE = "stale bundle: "
+
+
+def reserve(root, ticket, provider, model=None, gated=True, same_family=None,  # pylint: disable=too-many-arguments,too-many-positional-arguments
+            reserved_head=None, reserved_bundle=None, fresh=None):
     """Reserve the next round BEFORE launching a reviewer. Returns
     (True, round_number, message) or (False, None, message).
+
+    `reserved_head` / `reserved_bundle` (TSS-4123) are HEAD and the bundle
+    hash of the live tree when the round was reserved, kept on the row so a
+    round whose recorded `head` / `bundle_sha256` (the bundle the reviewer
+    read) differ from them is visible as a stale read (`stale_reads`).
+
+    `fresh` (TSS-4123, Codex round 4 of #824), when given, is called UNDER
+    the lock, after every budget question, as the last thing before the row
+    is written: it returns (reason, live) like review_run.bundle_staleness.
+    A reason refuses with STALE_BUNDLE + reason and writes nothing; otherwise
+    `live` supplies `reserved_head` / `reserved_bundle`. The ledger lock is
+    not a checkout lock: a tree that moves after this call is caught by
+    review_run.finish (INCOMPLETE, `tree`), not here.
 
     `same_family` (L-0712) is the operator's one-line reason for a read by
     the author's own family; the row is labelled with it. None: unlabelled.
@@ -452,11 +469,19 @@ def reserve(root, ticket, provider, model=None, gated=True, same_family=None):  
             return data, exhausted
         if not gated:
             return None, (False, None, GATE_CHANGED)
+        head, bundle = reserved_head, reserved_bundle
+        if fresh is not None:
+            reason, live = fresh()
+            if reason:
+                return None, (False, None, STALE_BUNDLE + reason)
+            head, bundle = (live or {}).get("head"), (live or {}).get("bundle_sha256")
         number = len(rounds) + 1
         row = {"round": number, "status": "reserved", "reserved_at": _now(),
                "provider": provider, "model": model or None, "pid": os.getpid()}
         if same_family is not None:
             row.update({"same_family": True, "same_family_reason": same_family})
+        if head is not None or bundle is not None:
+            row.update({"reserved_head": head, "reserved_bundle": bundle})
         rounds.append(row)
         data["state"] = IN_REVIEW
         return data, (True, number,
@@ -748,6 +773,22 @@ def _auto_row_problem(row):
     return None
 
 
+def stale_read(row):
+    """TSS-4123: None, or why a completed round read a bundle other than the
+    tree it was reserved on. A row recorded before `reserved_head` existed
+    has nothing to compare and is None (could not tell is not stale)."""
+    if not isinstance(row, dict) or row.get("status") != "completed":
+        return None
+    if "reserved_head" not in row and "reserved_bundle" not in row:
+        return None
+    pairs = (("head", "reserved_head"), ("bundle_sha256", "reserved_bundle"))
+    for read, live in pairs:
+        if row.get(read) != row.get(live):
+            return (f"round {row.get('round')} read {read} {str(row.get(read))[:12]}, but the "
+                    f"tree at reservation had {str(row.get(live))[:12]}: a stale bundle")
+    return None
+
+
 def auto_accept_refusal(data, ticket):
     """None when the latest round may be auto-accepted, else the reason. Pure:
     reads only `data` (a loaded ledger). The tree-hash check needs the
@@ -769,7 +810,7 @@ def auto_accept_refusal(data, ticket):
         failure = f" ({row.get('failure_class')})" if row.get("failure_class") else ""
         return (f"round {row.get('round')} is {row.get('verdict')}{failure}; only a FINDINGS "
                 "round is auto-accepted")
-    problem = _auto_row_problem(row)
+    problem = stale_read(row) or _auto_row_problem(row)
     if problem:
         return problem
     if _charged(data) < _allowance(data):
@@ -1376,7 +1417,11 @@ def summary(data, state, ticket, path):
             # Review of 1b9ce429, FIX3: a malformed history is shown as it is,
             # never as an empty list.
             "superseded": data.get("superseded", []),
-            "acceptance_corrections": data.get("acceptance_corrections", [])}
+            "acceptance_corrections": data.get("acceptance_corrections", []),
+            # TSS-4123: rounds whose reviewer read a bundle other than the tree
+            # they were reserved on.
+            "stale_reads": [{"round": r.get("round"), "reason": stale_read(r)}
+                            for r in rounds if stale_read(r)]}
 
 
 AUTOPILOT_NAME = "autopilot"

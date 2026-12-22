@@ -172,6 +172,7 @@ one at `~/.claude/crew/config.json`. If that file exists it sets defaults for
 every crew repo on this machine, with the repo file you are about to write
 taking precedence over it — see "Global config, and how it layers with the
 repo file" in `README.md` §11.
+For step-by-step instructions and examples of both files, see `${CLAUDE_PLUGIN_ROOT}/docs/configuration/guide.md`.
 One global block is machine-only in the stronger sense: `unattendedCloud`
 (T-0044), the cloud identity `crew_unattended.py launch` hands an unattended
 run, is read from the machine file alone. Never write it into a repo's
@@ -193,6 +194,7 @@ deleting a global `find-skills`. Setup itself still writes only the repo file.
 ```json
 {
   "schema": 8,
+  "mode": null,
   "qa": {
     "provider": "auto",
     "order": [
@@ -201,7 +203,7 @@ deleting a global `find-skills`. Setup itself still writes only the repo file.
       "copilot",
       "claude"
     ],
-    "fallback": "claude-sonnet-5",
+    "fallback": "claude-sonnet-5-6",
     "codex": {
       "model": "gpt-6.2-sol",
       "reasoningEffort": null
@@ -216,9 +218,9 @@ deleting a global `find-skills`. Setup itself still writes only the repo file.
   },
   "dev": {
     "provider": "claude",
-    "fallback": "claude-sonnet-5",
+    "fallback": "claude-sonnet-5-6",
     "codex": {
-      "model": null,
+      "model": "gpt-6.2-sol",
       "reasoningEffort": null
     },
     "copilot": {
@@ -421,7 +423,7 @@ identically. Add an entry to send one role somewhere else:
     "dev": { "roles": { "developer": { "provider": "codex", "model": "gpt-6-astra" } } }
 
 `qa.fallback` / `dev.fallback`: the model a role falls back to when the model it is
-pinned to has been *retired*. Default `claude-sonnet-5`. This is a different failure
+pinned to has been *retired*. Default `claude-sonnet-5-6`. This is a different failure
 from the one `qa.order` handles: `qa.order` covers a provider that is missing or
 unauthorised, this covers a provider that answers fine while the model name is gone —
 `crew-providers` records two names that died exactly that way. Configurable rather than
@@ -467,12 +469,13 @@ is the failure `pm.authority` already taught us. Verified available on this mach
 | `dev.roles.developer` | `codex` / `gpt-6-astra` | gpt |
 | `dev.roles.security` | `codex` / `gpt-6-astra` | gpt |
 | `qa.roles.phase1`, `qa.roles.smoke` | `codex` / `gpt-5.6-sol` | gpt |
-| `qa.roles.review`, `qa.roles.gate` | `codex` / `gpt-5.6-luna` | gpt |
+| `qa.roles.review` | `codex` / `gpt-6.2-sol` | gpt |
+| `qa.roles.gate` | `codex` / `gpt-5.6-luna` | gpt |
 | a Copilot alternative | Kimi 2.7 (`kimi-k2.7-code`), or Kimi 3 (`kimi-k3`) | kimi |
 
 Two things to say before writing any of it:
 
-- **The family guard is evaluated FIRST, the pin second.** `gpt-5.6-sol` and
+- **The family guard is evaluated FIRST, the pin second.** `gpt-5.6-sol`, `gpt-6.2-sol` and
   `gpt-5.6-luna` are the same `gpt` family as `gpt-6-astra`, so on a diff **codex
   wrote** they are barred and QA falls to claude or kimi. **Pinning the developer to
   codex therefore means most dev work is codex-authored, so the Sol and Luna QA pins

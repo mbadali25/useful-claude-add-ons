@@ -17,7 +17,7 @@ It is never a pass.
 
 ## Codex CLI
 
-**What crew calls.** `review_run.command_for` (`plugin/crew/hooks/scripts/review_run.py:849`)
+**What crew calls.** `review_run.command_for` (`plugin/crew/hooks/scripts/review_run.py:874`)
 reads the codex row of `plugin/crew/hooks/scripts/review_providers.py` (R-10), whose
 `_codex_command` runs `codex exec` with these flags and nothing else:
 
@@ -120,9 +120,9 @@ Probed: not probed. The T-0087 host is Linux (Ubuntu) with no `wsl.exe`, so `tes
 **What crew calls.** On Windows, `review_checks.resolve_executable("codex")` or
 `resolve_executable("copilot")` (the absolute `PATH` entries only, never the current
 directory) resolves an npm-installed CLI to its `.cmd` shim. `review_run.through_batch_shim`
-(`plugin/crew/hooks/scripts/review_run.py:449`) names a provider whose resolved
-path ends `.cmd` or `.bat` (`BATCH_SHIM_SUFFIXES`, `:298`), and
-`review_run.prompt_argument` (`:456`) never hands such a provider the prompt
+(`plugin/crew/hooks/scripts/review_run.py:474`) names a provider whose resolved
+path ends `.cmd` or `.bat` (`BATCH_SHIM_SUFFIXES`, `:323`), and
+`review_run.prompt_argument` (`:481`) never hands such a provider the prompt
 inline: it passes the one-line pointer to `prompt.txt` that an over-limit prompt
 already gets, and says why on stderr.
 

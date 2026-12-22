@@ -285,7 +285,7 @@ try {
 # Registration timeout (s) per event, from hooks.json: the largest hook in the
 # event plus 10. A test asserts this equals crew_hook.event_timeout.
 $crewTimeouts = @{
-  SessionStart = 30; UserPromptSubmit = 30; PreToolUse = 30; PostToolUse = 20
+  SessionStart = 30; UserPromptSubmit = 40; PreToolUse = 30; PostToolUse = 20
   SubagentStart = 25; PreCompact = 40; Notification = 25; Stop = 610
 }
 if (-not $crewTimeouts.ContainsKey($HookEvent)) { exit 0 }

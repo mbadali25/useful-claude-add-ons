@@ -248,6 +248,15 @@ def validate_providers(cfg):
     return cfg
 
 
+RELAY_TRANSPORTS = ("auto", "ai-connect", "internal")
+
+
+def _relay_transport(cfg):
+    """Return the effective transport even for a malformed relay block."""
+    value = _dig(cfg, ("relay", "transport"))
+    return value if value in RELAY_TRANSPORTS else "auto"
+
+
 def default_config():
     """A fresh, current `.crew/config.json`, as a plain dict.
 
@@ -262,6 +271,7 @@ def default_config():
     """
     return {
         "schema": crew_state.SCHEMA_CURRENT,
+        "mode": None,
         "qa": copy.deepcopy(crew_state.QA_DEFAULTS),
         "dev": copy.deepcopy(crew_state.DEV_DEFAULTS),
         "secondOpinion": {
@@ -320,6 +330,7 @@ def default_config():
             "standDown": True,
             "maxTtlMinutes": 480,
         },
+        "relay": {"transport": "auto"},
         # `provider` is null, not "none": a repo that leaves it null inherits the
         # machine-global provider (`null_shadows`), and an explicit repo "none" is
         # a deliberate opt-out that wins. crew_notify.py reads this block (T-0051).
@@ -360,9 +371,8 @@ def default_config():
         # and `guards.prodServer` say how much of production crew may reach,
         # which is a machine fact and ratchets; `production.databases` and
         # `production.hosts` say WHAT production IS, which is a fact about
-        # this checkout. Absent from `default_global_config()`, so
-        # `filter_global` prunes it out of a global file and reports it --
-        # one repo's hostnames must never become every repo's.
+        # this checkout. filter_global prunes and reports both globs.
+        # Only hours and windows belong to the machine file.
         "production": copy.deepcopy(crew_state.PRODUCTION_DEFAULTS),
         # REPO ONLY, for `production`'s reason: which AWS profile/region and
         # Azure subscription THIS checkout's commands are pinned to is a fact
@@ -538,6 +548,7 @@ def default_global_config():
     reads as "what the global one leaves out" rather than as a reordering.
     """
     return {
+        "mode": "guided",
         "qa": copy.deepcopy(crew_state.QA_DEFAULTS),
         "dev": copy.deepcopy(crew_state.DEV_DEFAULTS),
         "secondOpinion": {
@@ -546,6 +557,7 @@ def default_global_config():
             "model": None,
         },
         "memory": {"mode": "repo", "vaultPath": None},
+        "relay": {"transport": "auto"},
         "notify": {
             "provider": None,
             "tokenEnv": None,
@@ -647,6 +659,8 @@ def default_global_config():
         # and `explain_config` reports one as ignored. `nonProd` is an open
         # table (one leaf), like `dev.roles`.
         "unattendedCloud": copy.deepcopy(crew_state.UNATTENDED_CLOUD_DEFAULTS),
+        "production": copy.deepcopy(crew_state.PRODUCTION_MACHINE_DEFAULTS),
+        "verifyTrust": copy.deepcopy(crew_state.VERIFY_TRUST_MACHINE_DEFAULTS),
     }
 
 
@@ -688,7 +702,7 @@ def _without_paths(cfg, paths):
 
 def template_config():
     """What a NEW `.crew/config.json` holds: `default_config()` minus the
-    personal keys (`PERSONAL_PATHS`), a block left empty dropped.
+    personal keys and relay transport, a block left empty dropped.
 
     The committed `templates/config.template.json`, crew-setup's inline copy
     and `crew_platform.heal_config` all equal this, not `default_config()`.
@@ -697,11 +711,11 @@ def template_config():
     so a global `plan` could never reach a repo initialised from it).
     `default_config()` stays the defaults layer and the shape every reader
     walks."""
-    return _without_paths(default_config(), PERSONAL_PATHS)
+    return _without_paths(default_config(), PERSONAL_PATHS + ("relay.transport",))
 
 
 def global_template_config():
-    """`default_global_config()` minus the personal keys: the committed
+    """`default_global_config()` minus personal keys: the committed
     `templates/global.template.json`. The global file may set them, and the
     walkthrough asks about each; a template that spelled them would set the
     owner's personal defaults to crew's on a copy."""
@@ -766,7 +780,10 @@ def null_shadows(repo_cfg, global_cfg, defaults=None):
         parts = tuple(dotted.split("."))
         # The repo must actually hold the key, and hold it as null. `_MISSING`
         # means the key is absent, which already inherits and needs no help.
-        if _dig(repo_cfg, parts) is not None:
+        if (_dig(repo_cfg, parts) is not None
+                or dotted in _PRODUCTION_MACHINE_PATHS + _VERIFY_TRUST_MACHINE_PATHS):
+            # A machine-only key cannot shadow anything. Keep even
+            # a repo null for the ignored-value diagnostic.
             continue
         # And the global must decide a real value there -- `_layer_supplies`
         # rather than a bare `_dig`, so a scalar-over-dict or an empty dict is
@@ -906,9 +923,10 @@ def read_global_config(path=None):
         return {}
     try:
         parsed = json.loads(text)
-    except (ValueError, RecursionError):
+    except (ValueError, RecursionError) as exc:
         # RecursionError: a deeply nested file. "Never raises" covers it, so
         # `explain_config` reaches `crew_tiers`, which names the file unreadable.
+        crew_state.record_config_error("machine-global config", exc)
         return {}
     return parsed if isinstance(parsed, dict) else {}
 
@@ -976,6 +994,13 @@ def resolve_config(root):
     repo_cfg = _without_repo_tiers(_without_machine_only(repo_cfg))
     merged = crew_state.merge_defaults(default_config(), global_cfg)
     merged = crew_state.merge_defaults(merged, repo_cfg)
+    # Keep the nullable template value when unset. A hand-edited repo must
+    # never inject a wider operating mode into the generic merged view.
+    if repo_cfg.get("mode") not in (None, "guided"):
+        merged["mode"] = global_cfg.get("mode")
+    if not isinstance(merged.get("relay"), dict):
+        merged["relay"] = {}
+    merged["relay"]["transport"] = _relay_transport(merged)
     if "schema" in repo_cfg:
         merged["schema"] = repo_cfg["schema"]
     else:
@@ -2014,19 +2039,24 @@ _AUTOCLEAR_MACHINE_ONLY_PATHS = tuple(
     "context.autoClear." + key for key in crew_state.AUTOCLEAR_MACHINE_ONLY_KEYS)
 
 
+_PRODUCTION_MACHINE_PATHS = tuple(
+    "production." + key for key in crew_state.PRODUCTION_MACHINE_ONLY_KEYS)
+_VERIFY_TRUST_MACHINE_PATHS = tuple(
+    "verifyTrust." + key for key in crew_state.VERIFY_TRUST_MACHINE_ONLY_KEYS)
+_MACHINE_PATHS = (tuple(crew_state.UNATTENDED_CLOUD_MACHINE_ONLY)
+                  + _PRODUCTION_MACHINE_PATHS + _VERIFY_TRUST_MACHINE_PATHS)
+
+
 def _without_machine_only(repo_cfg):
-    """`repo_cfg` minus every block that is read from the machine file ONLY
-    (T-0044's `unattendedCloud`). Does not mutate. A repo copy decides
-    nothing, so it must not reach the resolved config either."""
+    """Drop machine-only blocks and leaves without changing the raw report input."""
     if not isinstance(repo_cfg, dict) or not any(
-            key in repo_cfg for key in crew_state.UNATTENDED_CLOUD_MACHINE_ONLY):
+            _dig(repo_cfg, path.split(".")) is not _MISSING for path in _MACHINE_PATHS):
         return repo_cfg
-    return {key: value for key, value in repo_cfg.items()
-            if key not in crew_state.UNATTENDED_CLOUD_MACHINE_ONLY}
+    return _without_paths(repo_cfg, _MACHINE_PATHS)
 
 
 def _is_machine_only_block_path(dotted):
-    return dotted.split(".", 1)[0] in crew_state.UNATTENDED_CLOUD_MACHINE_ONLY
+    return any(dotted == path or dotted.startswith(path + ".") for path in _MACHINE_PATHS)
 
 
 def _without_repo_tiers(repo_cfg):
@@ -2104,7 +2134,14 @@ def explain_config(root, path=None, all_keys=False):
                          "repoOnly": True})
             continue
         from_global = _layer_supplies(global_cfg, parts, defaults)
-        value = _dig(resolved, parts)
+        value = _relay_transport(resolved) if dotted == "relay.transport" else _dig(resolved, parts)
+        if dotted == "mode":
+            import crew_mode  # pylint: disable=import-outside-toplevel
+            mode = crew_mode.resolve(root, global_path=path)
+            rows.append({"path": dotted, "value": mode["mode"],
+                         "source": "global" if mode["source"] == "machine" else mode["source"],
+                         "ignored": mode["ignored"]})
+            continue
         if dotted == "tiers":
             # R-05: the effective tier per target, from `crew_tiers` (the one
             # reader), never the merged map. Imported HERE so the SessionStart
@@ -2114,10 +2151,8 @@ def explain_config(root, path=None, all_keys=False):
                 root, GLOBAL_CONFIG_PATH if path is None else path))
             continue
         if _is_machine_only_block_path(dotted):
-            # T-0044: `crew_unattended.py` reads `unattendedCloud` from the
-            # machine file alone. Judge the global layer against the block's
-            # own defaults (it is absent from `default_config()`), and flag a
-            # repo copy as ignored rather than crediting it.
+            # Judge each machine-only leaf against its machine defaults.
+            # A shared parent such as production has different repo leaves.
             block = {parts[0]: copy.deepcopy(
                 default_global_config()[parts[0]])}
             only_value = _dig(crew_state.merge_defaults(
@@ -2495,12 +2530,12 @@ def inert_settings(root, path=None):
         pending = INERT_PENDING.get(dotted)
         # Any repo value, `[]` and `""` included (an empty scope matches
         # nothing, so it would narrow everything if it were read).
-        if dotted in _AUTOCLEAR_MACHINE_ONLY_PATHS and _dig(repo_cfg, parts) not in (
-                None, _MISSING):
-            # Read from the machine file only (crew_autocycle.settings): a
-            # repo value narrows nothing.
+        repo_value = _dig(repo_cfg, parts)
+        if ((dotted in _AUTOCLEAR_MACHINE_ONLY_PATHS and repo_value not in (None, _MISSING))
+                or (dotted in _PRODUCTION_MACHINE_PATHS + _VERIFY_TRUST_MACHINE_PATHS
+                    and repo_value is not _MISSING)):
             entries[(dotted, "inert")] = {
-                "key": dotted, "value": _dig(repo_cfg, parts), "effect": _REPO_IGNORED_EFFECT,
+                "key": dotted, "value": repo_value, "effect": _REPO_IGNORED_EFFECT,
                 "ticket": None,
                 "kind": "repo-ignored", "layer": "repo"}
             continue
@@ -2562,7 +2597,7 @@ def _leaf_items(node, prefix=()):
     out = []
     for key, value in node.items():
         here = prefix + (str(key),)
-        if isinstance(value, dict) and value:
+        if isinstance(value, dict) and value and ".".join(here) not in _PRODUCTION_MACHINE_PATHS:
             out.extend(_leaf_items(value, here))
         else:
             out.append((here, value))
@@ -2644,6 +2679,8 @@ def autopilot_inert_split(top, failure=lambda exc: f"{type(exc).__name__}: {exc}
                     for e in inert_settings(top) if e["key"].startswith("autopilot.")
                     and not (e["key"] == "autopilot.deploy" and e["kind"] == "pending")]
     except Exception as exc:  # pylint: disable=broad-except
+        if isinstance(exc, RecursionError):
+            crew_state.record_config_error("config during inert settings check", exc)
         return [f"inert: could not tell which settings are inert ({failure(exc)})"], []
     return [text for _e, text in rendered], [
         text for e, text in rendered
@@ -3365,6 +3402,9 @@ def enum_values(dotted):
     """The values `dotted` may take, as a tuple, or None for an open key: the
     tuple its READER normalises against, never a second list, so both writers
     refuse a value outside it rather than let it collapse on read (T-0075)."""
+    if dotted == "mode":
+        import crew_mode  # pylint: disable=import-outside-toplevel
+        return crew_mode.MODES
     spec = crew_state.ratchet_spec(dotted)
     if spec is not None:
         return tuple(spec[0])
@@ -3381,6 +3421,8 @@ def enum_values(dotted):
         return tuple(crew_state.AUTHORITIES)
     if crew_humanonly.is_path(dotted):
         return crew_humanonly.VALUES
+    if dotted == "relay.transport":
+        return RELAY_TRANSPORTS
     if dotted == "qa.provider":
         return ("auto",) + tuple(QA_PROVIDERS)
     if dotted == "dev.provider":
@@ -3404,7 +3446,9 @@ def leaf_updates(updates):
     does an `_OPAQUE_TABLES` map, whole."""
     out = []
     for dotted, value in updates.items():
-        if isinstance(value, dict) and value and dotted not in _OPAQUE_TABLES:
+        if (isinstance(value, dict) and value
+                and dotted not in _OPAQUE_TABLES + _PRODUCTION_MACHINE_PATHS
+                and dotted != "mode"):
             out.extend(leaf_updates(
                 {f"{dotted}.{key}": inner for key, inner in value.items()}))
         else:
@@ -3436,6 +3480,9 @@ def assignments(updates):
 # Consent keys, refused at the machine layer by name and reason (the
 # structural rule behind them is still `is_global_path`).
 MACHINE_REFUSED = {
+    "verifyTrust.autoOwners": (
+        "the verify gate's trust root; the owner hand-edits ~/.claude/crew/config.json, "
+        "no guided flow or session may grant it"),
     "graph.obsidian.confirmed": (
         "consent to write into your own notes outside the repo; no guided "
         "flow may grant it"),
@@ -3488,6 +3535,8 @@ def null_means(dotted, layer):
 
 def _consent_refusal(dotted):
     for key, reason in MACHINE_REFUSED.items():
+        if dotted == "verifyTrust" and key.startswith(dotted + "."):
+            return f"{key} - {reason}"
         if dotted == key or dotted.startswith(key + "."):
             return reason
     return None
@@ -3516,6 +3565,8 @@ def _guard_path_refusal(dotted):
 
 
 def _layer_path_refusal(dotted, layer, value):
+    if any(dotted.startswith(path + ".") for path in _PRODUCTION_MACHINE_PATHS):
+        return "set the whole production timing value"
     if _under_opaque(dotted):
         return OPAQUE_REFUSAL
     reason =(_guard_path_refusal(dotted) or crew_humanonly.write_refusal(dotted, layer, value)
@@ -3528,6 +3579,8 @@ def _layer_path_refusal(dotted, layer, value):
         if not is_global_path(dotted):
             return "not settable in the machine-global config (repo-only or unknown)"
         return None
+    if dotted == "mode" and value not in (None, "guided"):
+        return "only the machine file may set mode to directive; a repo may set guided only"
     reason = _repo_refusal(dotted)
     if reason is None and not is_repo_path(dotted):
         reason = ("not a settable leaf of .crew/config.json (a block is set "
@@ -3615,6 +3668,8 @@ def unset_allowed(dotted, layer):
     key's tuple, and a repo may always clear its own veto-only key."""
     reason = (_repo_refusal(dotted) if layer == "repo" and dotted in REPO_VETO_ONLY
               else _layer_path_refusal(dotted, layer, None))
+    if layer == "machine" and dotted == "verifyTrust" and reason:
+        return reason  # The parent refusal already names the protected leaf.
     if reason is None and _shape(dotted) not in ("leaf", "open"):
         reason = "not a leaf; --unset removes one key at a time"
     return None if reason is None else f"{dotted} - {reason}"
@@ -3647,12 +3702,23 @@ def _content_problem(dotted, layer, value):
     return f"= {value!r} is not one of its values ({_values_text(allowed)}); {_FIX_FIRST}"
 
 
-def merged_problems(merged, touched, label, layer):
+def _same_trust(expected, candidate):
+    """Compare the entire JSON block, distinguishing missing, null and nested true vs 1."""
+    return (expected is not _MISSING and "verifyTrust" in candidate
+            and json.dumps(expected, sort_keys=True)
+            == json.dumps(candidate["verifyTrust"], sort_keys=True))
+
+
+def merged_problems(merged, touched, label, layer, *, expected_trust=_MISSING):
     """Refusals for the FILE a write would produce at `layer`: every leaf not
     written now, by `_content_problem`, named pre-existing; then
     `validate_providers` on the merged file."""
+    # An unrelated write may carry even a malformed hand edit unchanged.
+    keep_trust = layer == "machine" and _same_trust(expected_trust, merged)
     problems = []
     for leaf in leaf_paths(merged):
+        if keep_trust and leaf.partition(".")[0] == "verifyTrust":
+            continue
         if any(leaf == key or leaf.startswith(key + ".") for key in touched):
             continue
         value = _dig(merged, tuple(leaf.split(".")))
@@ -3738,7 +3804,8 @@ def _plan_on(base, updates, layer, label, global_cfg=None):
            for d, _v in units):
         _fold_guard_widenings(
             changes, _guard_derived_changes(base, merged, layer, global_cfg))
-    problems = merged_problems(merged, {d for d, _v in units}, label, layer)
+    problems = merged_problems(merged, {d for d, _v in units}, label, layer,
+                               expected_trust=base.get("verifyTrust", _MISSING))
     if problems:
         error = GlobalWriteRefused if layer == "machine" else RepoWriteRefused
         raise error(f"refused at the {layer} layer: " + "; ".join(problems))
@@ -3845,7 +3912,8 @@ def plan_global_write(updates, path=None, snapshot=None):
         refused_paths = [p for p in problems if " - " in p]
         suffix = ""
         if refused_paths:
-            allowed = sorted(leaf_paths(default_global_config()))
+            allowed = sorted(key for key in leaf_paths(default_global_config())
+                             if not _consent_refusal(key))
             suffix = f" (allowed: {', '.join(allowed)})"
         raise GlobalWriteRefused(
             "refused at the machine layer: " + "; ".join(problems) + suffix)
@@ -3920,6 +3988,9 @@ class WriteBackupRefused(GlobalWriteRefused, RepoWriteRefused):
 # audit (which diffs tracked files) never sees -- a session could disarm its
 # own guard. It stays a hand edit by the owner, or `/crew:init`.
 REPO_REFUSED = {
+    "verifyTrust.autoOwners": (
+        "machine-only trust root of the verify gate; a repo value would do nothing "
+        "and no repo may widen it"),
     "platform": "written only by platform-sync, which repairs it every "
                 "SessionStart",
     "schema": "the file's layout version, set by /crew:init and "
@@ -3943,7 +4014,7 @@ if "scope.allowCliApproval" in REPO_REFUSED:
 REPO_REFUSED.update({
     path: "read from the machine-global file only; a repo value would do "
           "nothing"
-    for path in _AUTOCLEAR_MACHINE_ONLY_PATHS
+    for path in _AUTOCLEAR_MACHINE_ONLY_PATHS + _PRODUCTION_MACHINE_PATHS
 })
 
 # Keys whose readers ARM only from the machine file. A repo may veto them
@@ -4557,8 +4628,8 @@ def plan_rebuild(root, layer, use_profile=True, global_path=None):
     reads, never writes.
 
     The target is the layer's template plus the profile's values for it (a
-    repo by `profile_key`). A readable current repo file's `platform` block
-    is carried over. `notes` names the current file's state (ok, absent, or
+    repo by `profile_key`). Carry over the repo's `platform` or the machine's
+    `verifyTrust` from a readable file. `notes` names its state (ok, absent, or
     corrupt with its size) and where the profile came from. Raises
     `ProfileUnreadable` (exit 3), `ProfileAbsent` without `--no-profile`, and
     `RebuildRefused` for a repo with no `.crew/` or a target crew would
@@ -4570,6 +4641,11 @@ def plan_rebuild(root, layer, use_profile=True, global_path=None):
     path = _layer_file(root, layer, global_path)
     state, current, _raw = _file_state(path)
     target = _layer_template(layer)
+    expected_trust = _MISSING
+    if layer == "machine":
+        # Only the current file or, if absent, the disabled template default.
+        expected_trust = current.get("verifyTrust", target["verifyTrust"])
+        target["verifyTrust"] = copy.deepcopy(expected_trust)
     notes = [f"current {path}: {state}"]
     if use_profile:
         profile, source = read_profile(global_path)
@@ -4583,6 +4659,8 @@ def plan_rebuild(root, layer, use_profile=True, global_path=None):
             entry = profile.get("global")
         values = (entry or {}).get("values") or {}
         for dotted, value in values.items():
+            if layer == "machine" and dotted.partition(".")[0] == "verifyTrust":
+                continue
             if _under_opaque(dotted):
                 # R-05 (D8), review round 4: a profile key UNDER `tiers` cannot
                 # be split on `.` (`workflow:deploy.yml`), so it is refused
@@ -4603,7 +4681,8 @@ def plan_rebuild(root, layer, use_profile=True, global_path=None):
     if layer == "repo" and isinstance(current.get("platform"), dict):
         target["platform"] = copy.deepcopy(current["platform"])
     global_cfg = machine_view(global_path)[0]
-    problems = merged_problems(target, set(), "the rebuilt file", layer)
+    problems = merged_problems(target, set(), "the rebuilt file", layer,
+                               expected_trust=expected_trust)
     if problems:
         raise RebuildRefused("the rebuilt file would be refused: " + "; ".join(problems))
     text = json.dumps(target, indent=2) + "\n"
@@ -4656,6 +4735,13 @@ def plan_restore(root, layer, stamp, global_path=None, force_invalid=False):
                 f"{path} with a file nothing can read. Pass --force-invalid to "
                 "restore it anyway")
         return data, None
+    disabled = crew_state.VERIFY_TRUST_MACHINE_DEFAULTS
+    if (layer == "machine" and "verifyTrust" in restored
+            and not _same_trust(disabled, restored)
+            and not _same_trust(current.get("verifyTrust", disabled), restored)):
+        raise RebuildRefused(
+            f"backup {stamp} would widen {_consent_refusal('verifyTrust')}. "
+            "A missing or corrupt machine file counts as having no trusted owners.")
     return data, _diff_changes(current, restored, layer, machine_view(global_path)[0])
 
 
@@ -4938,6 +5024,14 @@ def _save_profile(args):
     return 0
 
 
+def guide_path(base=None):
+    """Return the absolute guide path relative to the scripts directory."""
+    if base is None:
+        base = os.path.dirname(os.path.abspath(__file__))
+    return os.path.normpath(os.path.join(
+        os.path.abspath(base), os.pardir, os.pardir, "docs", "configuration", "guide.md"))
+
+
 def main(argv=None):
     """Report the config layering, or write the global file.
 
@@ -4946,6 +5040,9 @@ def main(argv=None):
     than its status. Exit 2 is reserved for a usage error or a refused write.
     """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--guide", action="store_true",
+                        help="print the absolute path of the configuration guide "
+                             "(docs/configuration/guide.md) and exit")
     parser.add_argument("--root", default=os.getcwd())
     parser.add_argument("--global-path", default=None,
                         help="override ~/.claude/crew/config.json (testing)")
@@ -5023,6 +5120,15 @@ def main(argv=None):
                              "command can carry anything typed inline")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
+
+    if args.guide:
+        path = guide_path()
+        if not os.path.isfile(path):
+            print(f"crew_config.py --guide: could not find the configuration guide at {path}",
+                  file=sys.stderr)
+            return 1
+        print(path)
+        return 0
 
     if args.guard is not None:
         # ONE resolver for both shell flavours. `guard.sh` and `guard.ps1`
@@ -5163,6 +5269,11 @@ def main(argv=None):
 
     if args.check:
         findings = environments_findings(args.root)
+        for layer, cfg in (("repo", crew_state.load_config(args.root)),
+                           ("machine", read_global_config(args.global_path))):
+            value = _dig(cfg, ("relay", "transport"))
+            if value is not _MISSING and value not in RELAY_TRANSPORTS:
+                findings.append(f"{layer} relay.transport is invalid, reads as auto when selected")
         for finding in findings:
             print(f"- [warn] {finding}")
         if not findings:
