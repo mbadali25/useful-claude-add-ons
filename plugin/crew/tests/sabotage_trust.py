@@ -1436,7 +1436,7 @@ TRUST_MUTATIONS = (
      "                if not _OWN_NAME_RE.fullmatch(name):\n", "                if not name:\n",
      _DATA_ + "test_write_beside_a_search_blocked[special-assigned]"),
     ("scope guard: any module only compiles its files (CLDDEV-253)", DATA,
-     'and words[1:3] == ["-m", "py_compile"])', 'and words[1:2] == ["-m"])',
+     'and words[1:3] == ["-m", "py_compile"]', 'and words[1:2] == ["-m"]',
      _DATA_ + "test_wildcard_given_to_a_script_blocked[other-module-beside-check]"),
     ("scope guard: any program may run beside a compile check (CLDDEV-253)", DATA,
      "_stage_compiles(stage) or _stage_reads(stage) or _stage_assigns(stage) for stage in stages)",
