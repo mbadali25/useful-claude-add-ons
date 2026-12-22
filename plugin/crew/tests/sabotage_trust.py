@@ -978,7 +978,7 @@ TRUST_MUTATIONS = (
      "                and True:\n            inert = True\n",
      _FP_ + "test_a_here_document_that_is_not_inert_data_is_refused"),
     ("scope guard: a here-document body is never read as data (the original over-block)", GUARD,
-     '    if tool != "Bash" or "<<" not in command:\n        return command\n',
+     '    if tool != "Bash" or "<<" not in command or "\\r" in command:\n        return command\n',
      "    return command\n",
      _FP_ + "test_a_harmless_command_is_allowed"),
     ("scope guard: every program's operands are files, so a wildcard script given a variable "
