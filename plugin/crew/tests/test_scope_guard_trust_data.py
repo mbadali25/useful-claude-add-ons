@@ -376,6 +376,28 @@ def test_write_beside_a_search_blocked(command):
     assert refusal(command) == AUTO
 
 
+# CLDDEV-296. In double quotes `\\` and a newline are text, and the next quote closes. Joined, the
+# backslash left over escapes that quote, so one `echo` seems to print the write that Bash runs.
+# The name is split, so only the joined reading spells it.
+SPLIT = "~/.claude/cr\\\new/con\\\nfig" + ".json"
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"], ids=["lf", "crlf"])
+@pytest.mark.parametrize("command", [
+    pytest.param(f'echo "x \\\\\n"; cp a.json {SPLIT} "', id="copy"),
+    pytest.param(f'echo "x \\\\\n"; tee {SPLIT} < a.json "', id="tee"),
+    pytest.param(f'echo "x \\\\\n"; echo 1 > {SPLIT} "', id="redirect"),
+    pytest.param(f'grep "x \\\\\n" a.md; cp a.json {SPLIT} "', id="copy-after-grep"),
+    pytest.param('echo "x \\\\\n"; python w.py verify\\\nTrust "', id="key-given-to-a-program"),
+    pytest.param(f'echo "x \\\\\n"\ncp a.json {SPLIT} # "', id="copy-on-its-own-line"),
+    pytest.param(f"echo x \\\\\ncp a.json {SPLIT}", id="escaped-backslash"),
+    pytest.param(f"echo 'x \\\n'; cp a.json {SPLIT}", id="backslash-in-single-quotes"),
+    pytest.param(f"echo x # y \\\ncp a.json {SPLIT}", id="backslash-ends-a-comment"),
+])
+def test_a_joined_reading_hides_no_config_write(command, newline):
+    assert refusal(command.replace("\n", newline)) == AUTO
+
+
 def test_powershell_search_is_judged_as_before():
     assert refusal(f"echo x; Select-String {K} a.md", "PowerShell") == AUTO
 
@@ -473,6 +495,20 @@ def test_wildcard_given_to_a_script_blocked(command):
     # A loop that hands its words to a syntax check is refused too: `bash -n "+n"` and
     # `pwsh -File "-"` run what they are fed.
     assert "wildcard script path" in (refusal(command) or "")
+
+
+@pytest.mark.parametrize("script", [
+    pytest.param("python verify_t*st.p\\\ny $V", id="suffix-split"),
+    pytest.param("python verify_t*\\\nst.py $V", id="split-after-the-star"),
+    pytest.param(f"python {GLOB} \\\n$V", id="split-before-the-variable"),
+])
+@pytest.mark.parametrize("shape", [
+    pytest.param('V=x; echo "x \\\\\n"; {} "; python -m py_compile a.py', id="echo"),
+    pytest.param('V=x; python -m py_compile "x \\\\\n"; {} "', id="compile"),
+])
+def test_a_joined_reading_hides_no_script_run(shape, script):
+    """CLDDEV-296, as `test_a_joined_reading_hides_no_config_write`."""
+    assert "wildcard script path" in (refusal(shape.format(script)) or "")
 
 
 # Bash glues what follows the closing quote to the delimiter, so the text ends before the plain
