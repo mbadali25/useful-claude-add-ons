@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- AI Connect move notes install the new plugin before removing the old one. If you are moving to the new AI Connect repository, install the new plugin before uninstalling the old one, so a failed install does not leave you with neither.
 - **ai-connect 0.2.21**: Moved to its own repository. AI Connect left this marketplace and is now installed from [mbadali25/ai-connect](https://github.com/mbadali25/ai-connect).
-- **crew 1.3.300**: Model pins move from Sonnet and Opus 5.5 to 5.6. `crew` 1.3.300 moves its triage defaults, fallback model, model labels and price table to Sonnet 5.6 and Opus 5.6, with cache-read prices from the pricing page on 2026-12-21. A ticket that still pins a 5.5 model keeps it in rounds 1-3 and steps up from the matching 5.6 rung after that.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

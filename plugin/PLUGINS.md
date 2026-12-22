@@ -9,15 +9,20 @@ Read the **Hooks** section of any plugin before installing it. Commands and agen
 ## AI Connect has moved
 
 AI Connect is no longer part of this marketplace. It lives in its own repository,
-[mbadali25/ai-connect](https://github.com/mbadali25/ai-connect), which is also its marketplace:
+[mbadali25/ai-connect](https://github.com/mbadali25/ai-connect), which is also its marketplace. That
+repository is **private**, so this machine needs GitHub access to it. Install the new plugin first,
+and uninstall the old one only after that install succeeds:
 
 ```bash
-claude plugin uninstall ai-connect@useful-claude-add-ons
 claude plugin marketplace add mbadali25/ai-connect
 claude plugin install ai-connect@ai-connect
+claude plugin uninstall ai-connect@useful-claude-add-ons
 ```
 
-Then re-run its installer from the new plugin directory. crew's AI Connect relay support is unchanged.
+Then re-run its installer from the new plugin directory. The new repository uses git's SHA-256 object
+format, so updating the plugin in place currently fails; remove the marketplace, add it again and
+reinstall, as its `docs/setup/06-switch-marketplace.md` explains. crew's AI Connect relay support is
+unchanged.
 
 ---
 
