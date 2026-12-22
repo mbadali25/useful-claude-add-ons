@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.310**: A trust variable after a slash and hidden PowerShell runs are refused. The scope guard now refuses three more ways of changing verify trust: a stream edit that writes a trust variable name after a slash, text piped to a runner from a PowerShell block after a type-cast condition, and a dot-source or call of a wildcard script path followed by a variable.
 - **crew 1.3.309**: A repository can track the graph report and build graph.json locally.
-- **crew 1.3.308**: A command after a backslash and a Windows line ending is judged. The scope guard now also judges a command that follows a backslash and a Windows line ending, which some bash builds run as a separate command.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
