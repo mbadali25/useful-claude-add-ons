@@ -198,6 +198,11 @@ read entries under any `## [` heading.
 - crew 1.3.278: re-bump only - number on the CLDDEV-218/223/221 branch (PR #878, commit cd2a6aef1, pushed, never on main) whose review found the ratio-only R13 self-check let the quadratic mutant pass under bursty load; the fix moved it to crew 1.3.279
 - crew 1.3.286: re-bump only - number on the CLDDEV-204/243 branch (PR #886, commit be9fc068e, pushed, never on main) before merging main (crew 1.3.285, PR #883) changed plugin/crew; the change is recorded under crew 1.3.287
 
+### Changed - obsidian-vault 0.5.8: the README says the hooks need Git Bash on Windows (CLDDEV-172)
+
+- `plugin/obsidian-vault/README.md`: without Git Bash, Claude Code runs the hook command in PowerShell (inferred from
+  the docs, not tested). Documentation only; no hook changes.
+
 ### Fixed - obsidian-vault 0.5.7: no hook registers `shell: "powershell"` (CLDDEV-172)
 
 - `hooks.json`: the four PowerShell entries are removed; they exit 127 on macOS or Linux without PowerShell, and on

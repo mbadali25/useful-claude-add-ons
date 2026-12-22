@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **obsidian-vault 0.5.8**: The README says the hooks need Git Bash on Windows. `plugin/obsidian-vault/README.md`: without Git Bash, Claude Code runs the hook command in PowerShell (inferred from the docs, not tested).
 - **obsidian-vault 0.5.7**: No hook registers `shell: "powershell"`. `hooks.json`: the four PowerShell entries are removed; they exit 127 on macOS or Linux without PowerShell, and on Windows every hook ran twice.
-- **crew 1.3.299**: The scope guard closes more trust-text gaps. `crew` 1.3.299 makes the scope guard refuse more ways a command could write the verify-gate trust record: run-time imports beside a writer call, quote-split or brace-built call names, git commands that write a file into the store, short file-name aliases and dot-segment paths.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

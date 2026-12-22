@@ -7,7 +7,7 @@ Turns one or more Obsidian vaults into Claude Code's durable memory: a PostToolU
 holds notes to a contract, a SessionEnd/PreCompact capture hook that queues sessions for later
 distillation, gardener and reflector agents that turn that queue into notes, and per-vault MCP
 registration against Obsidian's Local REST API bridge. (DERIVED:
-`plugin/obsidian-vault/hooks/hooks.json:3-20`, `plugin/obsidian-vault/agents/`,
+`plugin/obsidian-vault/hooks/hooks.json:3-15`, `plugin/obsidian-vault/agents/`,
 `plugin/obsidian-vault/hooks/scripts/vault_ops.py:1074-1103`.)
 
 **The guard does not block a write.** It is registered on PostToolUse
@@ -26,7 +26,7 @@ violation visible at all. (JUDGEMENT.)
 
 ## Entry points
 
-- `plugin/obsidian-vault/hooks/hooks.json:3-20` - registers SessionStart, PostToolUse, SessionEnd
+- `plugin/obsidian-vault/hooks/hooks.json:3-15` - registers SessionStart, PostToolUse, SessionEnd
   and PreCompact, each as one bash entry (CLDDEV-172, obsidian-vault 0.5.7: the four
   `"shell": "powershell"` twins were removed because they exit 127 on a macOS or Linux machine
   without PowerShell, and on Windows every hook ran twice). The three `.ps1` scripts stay,
