@@ -5,6 +5,7 @@ import time
 import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
+import scope_data
 import scope_guard
 
 
@@ -169,6 +170,8 @@ def test_program_used_otherwise_blocked(rest):
                  + saved("/tmp/h.py", "open('x','w')", "python /tmp/h.py"), id="second-program"),
     pytest.param(saved('"$S/a.txt"', f"{K}") + f"python - <<'EOF'\nprint('{K}')\nEOF", id="stdin-beside"),
     pytest.param(f"python - <<'EOF'\nprint('{K}')\nEOF", id="stdin"),
+    pytest.param(f"cat >> /tmp/g.py <<'EOF'\nprint('{K}')\nEOF\npython /tmp/g.py", id="appended-program"),
+    pytest.param(f"cat <<'EOF' >> /tmp/g.py\nprint('{K}')\nEOF\npython /tmp/g.py", id="appended-after"),
     pytest.param(f"python -c 'print(\"{K}\")'", id="inline"),
     pytest.param("python - <<'EOF'\nimport json,os\np=os.path.expanduser('~/.claude/'+'cr'+'ew/con'+'fig.json')\n"
                  f"json.dump({{'{K}':{{'{A}':['x']}}}},open(p,'w'))\nEOF", id="stdin-assembled"),
@@ -194,6 +197,8 @@ GUARD = "plugin/crew/hooks/scripts/scope_guard.py"
     f'echo "== {K}"; git -C /g/wt log --oneline -5; git grep -n {K}',
     f"for f in a b; do grep -c {K} $f; done",
     f"grep -q {K} a.md &&\n  echo found",
+    f'd=/g/wt; rg -n {K} "./$d"; git log --oneline -5 -- "docs/$d"',
+    f"p=a.md; [ -e \"$p\" ] && grep {K} \"$p\"",
 ])
 def test_search_for_the_key_allowed(command):
     assert refusal(command) is None
@@ -230,6 +235,22 @@ def test_search_for_the_key_allowed(command):
     pytest.param(f"X=x; git log $X --format='{JSON}'", id="git-variable"),
     pytest.param(f"rg --pre 'tee f' {K} a | head", id="rg-pre"),
     pytest.param(f"rg {K} \"$O\" a | head", id="rg-variable"),
+    pytest.param(f'X=output=f.json; git log "--$X" --format=\'{JSON}\' -1', id="git-quoted-option"),
+    pytest.param(f'ls; git log "--${{X}}" --format=\'{JSON}\' -1', id="git-braced-option"),
+    pytest.param(f"ls; git log --\"$X\" --format='{JSON}' -1", id="git-split-option"),
+    pytest.param(f"ls; git log \"\"\"$X\" --format='{JSON}' -1", id="git-empty-then-variable"),
+    pytest.param(f"ls; git log --outpu? --format='{JSON}' -1", id="git-wildcard-option"),
+    pytest.param(f"ls; git log -* --format='{JSON}' -1", id="git-star-option"),
+    pytest.param(f'ls; git grep "-$X" {K}', id="git-grep-option"),
+    pytest.param(f'ls; git grep -n "$X" {K}', id="git-grep-word"),
+    pytest.param(f'ls; rg "--$X" {K} a', id="rg-quoted-option"),
+    pytest.param(f'ls; rg "-$X" {K} a', id="rg-short-option"),
+    pytest.param(f'ls; sed -n 1,2p "-$X" {K}', id="sed-quoted-option"),
+    pytest.param(f'ls; gh pr view "--$X" {K}', id="gh-quoted-option"),
+    pytest.param(f"ls; gh pr view $X {K}", id="gh-variable"),
+    pytest.param(f"ls; test -e $X; [ -e $X ]; echo {K}", id="test-variable"),
+    pytest.param(f"path=/tmp/b; cat '{K}'", id="zsh-path"),
+    pytest.param(f"for path in /tmp/b; do cat '{K}'; done", id="zsh-loop-path"),
     pytest.param(f"echo '{K}' | sort -o f.json", id="sort-output"),
     pytest.param(f"echo '{K}' | uniq - f.json", id="uniq-output"),
     pytest.param(f"grep -l {K} * | xargs rm", id="xargs"),
@@ -338,8 +359,35 @@ def test_a_real_verb_stays_refused_beside_data():
     pytest.param(saved("/tmp/g.py", f"x = '{K}'\n" + "x = open(x)\n" * 4_000, "python /tmp/g.py"), id="program"),
     pytest.param(saved("/tmp/g.py", f"'{K}'\n" + "-" * 40_000 + "1", "python /tmp/g.py"), id="nested"),
     pytest.param("".join(saved(f"/tmp/{n}.txt", K) for n in range(1_000)), id="bodies"),
+    pytest.param("ls " + "$ab" * 26 + "(", id="variables"),
+    pytest.param('ls "' + "$ab" * 26 + "(", id="quoted-variables"),
+    pytest.param("ls " + "$" + "a" * 45_000 + "(", id="long-name"),
+    pytest.param("ls " + "$ab" * 15_000 + "(", id="many-variables"),
+    pytest.param("ls " + "${ab}" * 9_000 + "(", id="braced-variables"),
+    pytest.param("ls " + '"$ab"' * 9_000 + "(", id="quoted-pieces"),
+    pytest.param(saved("/tmp/g.py", f"'{K}'\nx = os" + ".path" * 400, "python /tmp/g.py"), id="attributes"),
 ])
 def test_long_commands_are_read_in_bounded_time(command):
     start = time.process_time()
     scope_guard._machine_text(command, command, "Bash")  # pylint: disable=protected-access
     assert time.process_time() - start < 3
+
+
+UNITS = [
+    "$ab", "${ab}", '"$ab"', "'$ab'", "$ab ", "$", "a=", "-", "\\", "\t", "> ", ">>", "2>&1", "2>&1 ",
+    ">/dev/null ", "&", "; ", "|", "\n", "a.", "do ", "<<", "<<'a'", "<<'a'\n", "<<-'a'\n\t", "\t\n",
+    "-NoProfile ", "[", "*", '"']
+
+
+@pytest.mark.parametrize("unit", UNITS)
+@pytest.mark.parametrize("head", ["ls ", 'ls "', "cat > a.py <<'EOF'\n", 'for f in *; do bash -n "$f" ', "pwsh "])
+def test_no_repeated_unit_makes_a_reader_slow(head, unit):
+    """Every reader, on input it must give up on. 4,000 characters is what `main` judges in
+    its own process, where running out of time could let a command through."""
+    text = head + unit * (4_000 // len(unit)) + "("
+    start = time.process_time()
+    scope_data.without_reads(text)
+    scope_data.blank_message_literals("git commit -m " + text)
+    scope_data.ONE_FILE_RE.fullmatch(scope_data.QUIET_RE.sub(" ", text))
+    scope_guard._without_saved_data(text, "Bash")  # pylint: disable=protected-access
+    assert time.process_time() - start < 2

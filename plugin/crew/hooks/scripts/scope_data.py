@@ -30,7 +30,8 @@ PROSE_EXTENSIONS = frozenset({"md", "txt", "json", "yml", "yaml", "log", "csv", 
 HEREDOC_OPEN_RE = re.compile(r"<<(-?)[ \t]*(['\"])([A-Za-z_][A-Za-z0-9_]*)\2([^\n]*)\n")
 _QUIET_REDIRECT = r"(?:[12]?>&[12]|(?:&|[12])?>>?[ \t]*/dev/null)(?=[ \t\n;&|]|$)"
 QUIET_RE = re.compile(r"(?<!\S)" + _QUIET_REDIRECT)
-_VAR = r"\$(?:[A-Za-z]\w*|\{[A-Za-z]\w*\})"
+# The whole name or nothing: `$ab` read as `$a` and `b` too makes a failed match exponential.
+_VAR = r"\$(?:[A-Za-z]\w*(?!\w)|\{[A-Za-z]\w*\})"
 _PLAIN_TOKEN_RE = re.compile(
     rf"""(?P<skip>[ \t]+|{_QUIET_REDIRECT})"""
     r"""|(?P<sep>&&|\|\||;(?![;&])|\|(?!&)|&(?!>)|\n)"""
@@ -41,8 +42,11 @@ _PLAIN_TOKEN_RE = re.compile(
 _QUOTED_PIECE_RE = re.compile(r"'([^']*)'|\"((?:[^\"\\]|\\.)*)\"")
 _LEAD_WORDS = frozenset({"do", "then", "else", "elif", "if", "while", "until"})
 _PLAIN_PROGRAM_RE = re.compile(r"[\w./:+~-]+", re.ASCII)
-# A name a session makes up. PATH, IFS, GIT_*, LD_* and the like change what a later word runs.
-_OWN_NAME_RE = re.compile(r"[a-z]\w*|[A-Z][A-Z0-9]?", re.ASCII)
+# A name a session makes up. PATH, IFS, GIT_*, LD_* and the like change what a later word runs,
+# and so do zsh's lowercase `path` and its other tied or special names.
+_OWN_NAME_RE = re.compile(
+    r"(?!(?:(?:|f|cd|man|mail|module_)path|fignore|histchars|argv|options|aliases|functions|commands"
+    r"|builtins)$)[a-z]\w*|[A-Z][A-Z0-9]?", re.ASCII)
 # Builtins and keywords that change what a later word means, or run text.
 _SHELL_STATE_WORDS = frozenset(
     ". alias bg bind break builtin caller case command compgen complete compopt continue coproc "
@@ -138,8 +142,10 @@ def _plain_pipelines(command):
 
 
 def _literal_words(args):
-    """No word can become an option: a variable or wildcard comes after literal text."""
-    return not any(arg[:1] in ("$", "*", "?") for arg in args)
+    """No word can become an option, or another option: quoted or not, a variable or wildcard
+    comes after literal text, and never in a word that starts with `-`."""
+    return not any(arg[:1] in ("$", "*", "?") or arg[:1] == "-" and re.search(r"[$*?]", arg)
+                   for arg in args)
 
 
 def _git_reads(args):
@@ -157,7 +163,7 @@ _READING_COMMANDS = {
     "rg": lambda args: (
         _literal_words(args) and not any(arg.startswith(("--pre", "--hostname-bin")) for arg in args)),
     "git": _git_reads,
-    "gh": lambda args: args[:1] in (["pr"], ["issue"]) and args[1:2] in (
+    "gh": lambda args: _literal_words(args) and args[:1] in (["pr"], ["issue"]) and args[1:2] in (
         ["view"], ["list"], ["diff"], ["checks"]),
     "sort": lambda args: all(re.fullmatch(r"-[bdfghnrsuV]+", arg) for arg in args),
     "uniq": lambda args: all(re.fullmatch(r"-[cdiu]+", arg) for arg in args),
@@ -169,14 +175,14 @@ _READING_COMMANDS = {
 
 
 # Some option of these writes a file or runs a program, so a bare variable, which the shell
-# splits into words, may hold one.
-_OPTIONS_MATTER = frozenset({"git", "rg", "sed"})
+# splits into words, may hold one. Another operand of `test` may run a substitution.
+_OPTIONS_MATTER = frozenset({"git", "gh", "rg", "sed", "test", "["})
 
 
 def _stage_reads(stage):
     check = _READING_COMMANDS.get(stage.words[0]) if stage.words and not stage.redirects else None
     if not check or stage.words[0] in _OPTIONS_MATTER and any(
-            "$" in _QUOTED_PIECE_RE.sub("", word) for word in stage.words):
+            "$" in _QUOTED_PIECE_RE.sub("", word) for word in stage.words if word != "$HOME"):
         return False
     return check([_unquoted(word) for word in stage.words[1:]])
 
@@ -259,7 +265,8 @@ def _dotted(node):
     """`os` or `os.path` for a name or that one attribute, else None."""
     if isinstance(node, ast.Name):
         return node.id
-    if isinstance(node, ast.Attribute) and node.attr == "path" and _dotted(node.value) == "os":
+    if (isinstance(node, ast.Attribute) and node.attr == "path"
+            and isinstance(node.value, ast.Name) and node.value.id == "os"):
         return "os.path"
     return None
 
@@ -346,10 +353,14 @@ def _saved_files(pipelines, bodies):
             if not any(name.startswith("@here:") for name in bodies_here):
                 continue
             dests = [_unquoted(raw) for op, raw in stage.redirects if op != "<"]
+            operators = {op for op, _ in stage.redirects}
             whole = len(pipeline) == 1 and not stage.lead and stage.words == ["cat"]
             if not whole or bodies_here != [f"@here:{seen}@"] or len(dests) != 1:
                 return None
             if dests[0] in saved or not _saved_extension(dests[0]):
+                return None
+            # `>>` keeps what the program already held, which nothing here has read.
+            if _saved_extension(dests[0]) == "py" and operators != {"<", ">"}:
                 return None
             saved[dests[0]] = bodies[seen]
             seen += 1
