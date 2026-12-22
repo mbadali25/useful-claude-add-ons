@@ -2517,14 +2517,21 @@ def _strip_heredocs(command, tool, consumer):
     """`command` with the body of each quoted here-document that `consumer`
     (`"prose"` or `"interpreter"`, above) makes inert removed; the command line
     itself, redirect and path included, stays and is judged as before. Only Bash
-    has here-documents; a text this cannot read for certain is returned whole."""
-    if tool != "Bash" or "<<" not in command:
+    has here-documents; a text this cannot read for certain is returned whole.
+    `command` is the command as given: a joined reading may not be what bash runs."""
+    # Git Bash may drop a carriage return that another bash keeps, which moves comments and end lines.
+    if tool != "Bash" or "<<" not in command or "\r" in command:
         return command
     out, pos = [], 0
     while True:
         opened = _HEREDOC_OPEN_RE.search(command, pos)
         # Bash glues any other character after the closing quote to the delimiter (`'EOF'2>&1`).
         if not opened or opened.group(4)[:1].strip(" \t;&|<>"):
+            break
+        # An opener in a comment, a quote or another body opens nothing, and the body starts on
+        # the next line only when no quote, continuation or second here-document is left open.
+        if not (scope_data.reaches(command, pos, opened.start(), True)
+                and scope_data.reaches(command, opened.start(4), opened.end() - 1, False)):
             break
         dash, delimiter, tail = opened.group(1), opened.group(3), opened.group(4)
         body_start = opened.end()
@@ -2591,6 +2598,17 @@ def _strip_heredocs(command, tool, consumer):
         pos = body_start + end.start()
     out.append(command[pos:])
     return "".join(out)
+
+
+def _without_python_bodies(reading, written, tool):
+    """`reading` without the here-document bodies only Python reads, found in the command as given
+    and then joined: a joined copy may show an opener bash reads as quoted text (CLDDEV-248)."""
+    if "<<" in reading and isinstance(written, str):
+        stripped = _strip_heredocs(written, tool, "interpreter")
+        for whole, part in zip(_joined(written), _joined(stripped)):
+            if whole == reading:
+                return part
+    return reading
 
 
 _AUTO_REFUSAL = ("it changes verifyTrust.autoOwners, the verify gate's trust root; "
@@ -3029,7 +3047,7 @@ def _trust_scan_refusal(command, plain, tool, written=None):
         return None
     if tool == "Bash" and _as_written(command, written) and scope_data.only_compiles(command):
         return None
-    shaped = _without_property_shapes(_strip_heredocs(command, tool, "interpreter"), tool)
+    shaped = _without_property_shapes(_without_python_bodies(command, written, tool), tool)
     bare = _QUOTE_RE.sub("", shaped)
     runs = _runs_in_either_reading(shaped, bare, tool)
     # Whether a `for` only lists its words is read where the quotes still show.

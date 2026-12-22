@@ -32,6 +32,7 @@ _A_ = "tests/test_scope_guard_trust_attacks.py::"
 _GAPS_ = "tests/test_scope_guard_trust_gaps.py::"
 _TX_ = "tests/test_scope_guard_trust_text.py::"
 _DATA_ = "tests/test_scope_guard_trust_data.py::"
+_OPEN_ = "tests/test_scope_guard_trust_openers.py::"
 _MENTIONS = "tests/test_scope_guard_trust_mentions.py::"
 _ARGV_ = "tests/test_scope_guard_trust_argv.py::"
 _X_ = _SH_ + "test_a_shape_outside_its_limits_or_a_run_pattern_is_refused"
@@ -1277,6 +1278,32 @@ TRUST_MUTATIONS = (
      'command = _strip_heredocs(command, tool, "prose")',
      'command = _strip_heredocs(command, tool, "interpreter")',
      _TX_ + "test_edit_blocked[verb]"),
+    # CLDDEV-248: an opener in a comment, a quote or another body opens nothing.
+    ("scope guard: an opener counts wherever it stands (CLDDEV-248)", GUARD,
+     "if not (scope_data.reaches(command, pos, opened.start(), True)", "if not (True",
+     _OPEN_ + "test_a_line_after_a_fake_opener_is_judged[comment-after-command-grant]"),
+    ("scope guard: the rest of an opener's line is not read (CLDDEV-248)", GUARD,
+     "and scope_data.reaches(command, opened.start(4), opened.end() - 1, False)):", "and True):",
+     _OPEN_ + "test_a_line_after_a_fake_opener_is_judged[quote-open-at-line-end-grant]"),
+    ("scope guard: a # inside a word starts a comment (CLDDEV-248)", DATA,
+     'if token["note"] and fresh:', 'if token["note"]:',
+     _OPEN_ + "test_a_line_after_a_fake_opener_is_judged[hash-inside-a-word-grant]"),
+    ("scope guard: a second here-document on the opener's line is ignored (CLDDEV-248)", DATA,
+     "return pos == stop and not pending", "return pos == stop",
+     _OPEN_ + "test_a_line_after_a_fake_opener_is_judged[second-unquoted-body-grant]"),
+    ("scope guard: a continued line ends an unquoted body (CLDDEV-248)", DATA,
+     'if not end or "\\\\\\n" in command[start:end.start()]:', "if not end:",
+     _OPEN_ + "test_a_line_after_a_fake_opener_is_judged[unquoted-body-continued-grant]"),
+    ("scope guard: a case pattern closes a substitution (CLDDEV-248)", DATA,
+     r"(?![^\n]*\bcase\b)", "",
+     _OPEN_ + "test_a_line_after_a_fake_opener_is_judged[quotes-in-substitution-grant]"),
+    ("scope guard: a carriage return is read as bash on Linux reads it (CLDDEV-248)", GUARD,
+     ' or "\\r" in command:', ":",
+     _OPEN_ + "test_an_opener_the_guard_cannot_reach_is_judged_whole[return-before-comment]"),
+    ("scope guard: a joined reading chooses which bodies are data (CLDDEV-248)", GUARD,
+     "_without_property_shapes(_without_python_bodies(command, written, tool), tool)",
+     '_without_property_shapes(_strip_heredocs(command, tool, "interpreter"), tool)',
+     _OPEN_ + "test_a_joined_reading_does_not_choose_what_is_data"),
     ("scope guard: a double-star extension cannot name a script", GUARD,
      "if not _GLOB_SCRIPT_RE.search(before):",
      'if before.endswith(".**") or not _GLOB_SCRIPT_RE.search(before):',
