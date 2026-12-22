@@ -142,6 +142,7 @@ import time
 import crew_runapproval
 import crew_ticket
 import role_write_guard
+import scope_data
 import verify_trust
 
 TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
@@ -1296,8 +1297,7 @@ _PLAIN_COMMAND_RE = re.compile(
     re.ASCII)
 # Options that make a git command write a file or run a program.
 _GIT_RUNNING_OPTIONS_RE = re.compile(r"--output|--ext-diff|--textconv|--open-files-in-pager|-O")
-_GIT_TEXT_SUBCOMMANDS = frozenset({"log", "show", "diff", "status", "ls-files", "rev-parse",
-                                   "blame"})
+_GIT_TEXT_SUBCOMMANDS = scope_data.GIT_TEXT_SUBCOMMANDS
 _TEXT_PROGRAMS = {
     **{name: lambda args: True for name in ("grep", "egrep", "fgrep", "cat", "head", "tail",
                                              "wc", "ls")},
@@ -1312,7 +1312,7 @@ _TEXT_PROGRAMS = {
 }
 
 
-_TEXT_ONLY_LIMIT = 50_000
+_TEXT_ONLY_LIMIT = scope_data.TEXT_ONLY_LIMIT
 
 
 def _text_only_command(written, tool):
@@ -2054,7 +2054,7 @@ _GLOB_SCRIPT_RE = re.compile(r"[*?\[]")
 _ARGV_INDEX_RE = re.compile(r"(?<![\w.])sys\.argv\[\d+\]")
 
 
-_ASSIGNMENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+_ASSIGNMENT_RE = scope_data.ASSIGNMENT_RE
 _WRAPPERS = frozenset({"env", "sudo", "command", "exec", "nohup", "time", "nice", "builtin"})
 # Scripts with a guard and an `approve` verb of their own (judged above, by
 # `_autopilot_refusal` and the `crew_ticket` approve rule): not a trust verb.
@@ -2516,7 +2516,8 @@ def _strip_heredocs(command, tool, consumer):
     out, pos = [], 0
     while True:
         opened = _HEREDOC_OPEN_RE.search(command, pos)
-        if not opened:
+        # Bash glues any other character after the closing quote to the delimiter (`'EOF'2>&1`).
+        if not opened or opened.group(4)[:1].strip(" \t;&|<>"):
             break
         dash, delimiter, tail = opened.group(1), opened.group(3), opened.group(4)
         body_start = opened.end()
@@ -2908,50 +2909,29 @@ def _config_read_only(written, tool):
     return _read_only(written)
 
 
-_MESSAGE_HEAD = re.compile(
-    rf"(?:{_COMMIT_HEAD}|git[ \t]+tag|gh[ \t]+(?:pr[ \t]+(?:create|edit|comment)"
-    r"|issue[ \t]+(?:create|comment)))(?=[ \t])")
-_BODY = {"-b", "--body"}
-_MESSAGE_WORD = re.compile(
-    r"""[ \t]*(?:([;&|\n])|('[^']*'|"[^"$`\\]*"|[\w./:@=,+%-]+)(?=[ \t;&|\n]|$))""")
+def _machine_config_refusal(command, written, tool, cwd):
+    """`_AUTO_REFUSAL` when a reading, as given or with its quotes deleted, may change the
+    machine config, or None."""
+    # The joined reading loses the quotes around a literal commit message.
+    message = tool == "Bash" and isinstance(written, str) and _COMMIT_MESSAGE.fullmatch(written)
+    command = scope_data.without_reads(command) if tool == "Bash" else command
+    # Check variable destinations before joining turns $HOME\out into $HOMEout.
+    variable_dest = "$" in command and _variable_destination(command.replace("\\", "/"))
+    for text in dict.fromkeys((command, _QUOTE_RE.sub("", command))):
+        if not text:
+            continue
+        if variable_dest:
+            if _machine_config_named(text, cwd, message, dynamic=True) and not (
+                    written and _config_read_only(written, tool)):
+                return _AUTO_REFUSAL
+        elif _machine_config_named(text, cwd, message) and not (
+                written and _config_read_only(written, tool)):
+            return _AUTO_REFUSAL
+    return None
 
 
-def _blank_message_literals(command):
-    """Blank complete literal message values only. Stop at ambiguous shell syntax."""
-    out = []
-    start = pos = 0
-    while pos < len(command):
-        pos = re.compile(r"[ \t]*").match(command, pos).end()
-        head = _MESSAGE_HEAD.match(command, pos)
-        options = set()
-        if head:
-            pos = head.end()
-            name = head.group().split()
-            if name[0] == "git":
-                options = {"-m", "--message"} if name[1] == "commit" else {"-m"}
-            else:
-                options = _BODY if name[1:] == ["pr", "comment"] else _BODY | {"-t", "--title"}
-        pending = False
-        while True:
-            token = _MESSAGE_WORD.match(command, pos)
-            if not token:
-                return "".join(out) + command[start:]
-            pos = token.end()
-            if token[1]:
-                break
-            word = token[2]
-            if pending:
-                if word[0] in "'\"":
-                    out.append(command[start:token.start(2)] + "''")
-                    start = pos
-                pending = False
-                continue
-            if word == "--":
-                options = set()
-            pending = word in options
-    return "".join(out) + command[start:]
-
-
+_MESSAGE_HEAD = scope_data.MESSAGE_HEAD
+_blank_message_literals = scope_data.blank_message_literals
 _MESSAGE_STAGE = re.compile(
     rf"{_MESSAGE_HEAD.pattern}|(?:git[ \t]+(?:add|(?P<push>push)|status)|cat|ls|grep|wc|echo|cd|mkdir)(?=[ \t]|$)")
 _PUSH_REMOTE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
@@ -2997,25 +2977,17 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None, deep=None
             return "it names CREW_VERIFY_TRUST_FILE, the verify trust store's test seam"
         return None
     plain = isinstance(written, str) and _plain_file_command(written, tool)
-    # The joined reading loses the quotes around a literal commit message.
-    message = tool == "Bash" and isinstance(written, str) and _COMMIT_MESSAGE.fullmatch(written)
     command = _without_message_arguments(command, tool)
-    # Check variable destinations before joining turns $HOME\out into $HOMEout.
-    variable_dest = "$" in command and _variable_destination(command.replace("\\", "/"))
     if deep:
         return _trust_scan_refusal(command, plain, tool)
+    changed = _machine_config_refusal(command, written, tool, cwd)
+    if changed:
+        return changed
     previous = None
     for text in (command, _QUOTE_RE.sub("", command)):
         if text == previous:
             continue
         previous = text
-        if variable_dest:
-            if _machine_config_named(text, cwd, message, dynamic=True) and not (
-                    written and _config_read_only(written, tool)):
-                return _AUTO_REFUSAL
-        elif _machine_config_named(text, cwd, message) and not (
-                written and _config_read_only(written, tool)):
-            return _AUTO_REFUSAL
         if ("settings" in text.lower() and _WRITES_RE.search(text)
                 and _SETTINGS_NAME.search(text) and _TRUST_ENV_NAME.search(text)):
             return _SETTINGS_REFUSAL
@@ -3046,6 +3018,8 @@ def _trust_scan_refusal(command, plain, tool):
         return ("it imports a module whose name is built or read at run time beside a writer "
                 "call; only a person at a terminal trusts a repo")
     if plain:
+        return None
+    if tool == "Bash" and scope_data.only_compiles(command):
         return None
     shaped = _without_property_shapes(_strip_heredocs(command, tool, "interpreter"), tool)
     bare = _QUOTE_RE.sub("", shaped)

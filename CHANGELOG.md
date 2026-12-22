@@ -218,6 +218,10 @@ read entries under any `## [` heading.
 - An existing install: `claude plugin uninstall ai-connect@useful-claude-add-ons`, `claude plugin marketplace add mbadali25/ai-connect`, `claude plugin install ai-connect@ai-connect`, then re-run its installer.
 - Removed `plugin/ai-connect/`, its marketplace entry, both install-script rows, its CI workflow, and the PowerShell checker exemptions only it used. crew's AI Connect relay support stays.
 
+### Fixed — crew 1.3.301: the scope guard stops refusing text that is only data (CLDDEV-253)
+
+- **Summary.** `crew` 1.3.301 no longer refuses a plain Bash search or compile check just because it names the machine trust setting or passes a wildcard, and it now judges a whole line when a here-document delimiter has text glued to its closing quote.
+
 ### Changed — crew 1.3.300: model pins move from Sonnet and Opus 5.5 to 5.6 (CLDDEV-281)
 
 - **Summary.** `crew` 1.3.300 moves its triage defaults, fallback model, model labels and price table to Sonnet 5.6 and Opus 5.6, with cache-read prices from the pricing page on 2026-12-21. A ticket that still pins a 5.5 model keeps it in rounds 1-3 and steps up from the matching 5.6 rung after that.

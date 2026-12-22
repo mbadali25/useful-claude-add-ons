@@ -73,6 +73,8 @@ HARNESS = (
     # like the three files that call it (approval_hook.py, scope_guard.py, verify_trust.py).
     "plugin/crew/hooks/scripts/crew_runapproval.py",
     "plugin/crew/hooks/scripts/scope_guard.py",
+    # CLDDEV-253: decides which text of a command scope_guard.py may skip.
+    "plugin/crew/hooks/scripts/scope_data.py",
     "plugin/crew/hooks/scripts/scope-guard.sh",
     "plugin/crew/hooks/scripts/scope-guard.ps1",
     "plugin/crew/hooks/scripts/scope_base.py",

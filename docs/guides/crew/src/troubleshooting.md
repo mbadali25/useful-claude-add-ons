@@ -671,6 +671,29 @@ the same short list a saved probe gets. Other readers, such as `head`, `git diff
 to set the destination. Otherwise, pipes, redirects, quotes, variables,
 substitutions, globs, comments and assignments keep the body under review.
 
+Put a space or an operator after the closing quote of a delimiter: Bash reads `'EOF'2>&1` as
+the delimiter `EOF2`, so the guard judges such a body in full.
+
+In Bash, this plain command no longer counts as a change to the machine trust setting:
+
+- A search or listing that only names the setting. Every command that runs must be a
+  reader, such as `grep`, `rg`, `cat`, `head`, `ls`, `git log`, `git diff` or `git show`,
+  with no output saved to a file. Beside any other program, the name still triggers the guard.
+  Only common read-only options are accepted, spelled in full, and no word may start with an
+  unquoted wildcard: write `./*.md`, not `*.md`.
+
+The only variables these commands may use are `$HOME` and ones set earlier in the same command
+to one plain word, with a short or lowercase name. Set them on their own, not after `&&`, in a
+pipe or inside a branch. A copy beside a listing of your home folder is judged as
+before: put the listing in a separate command.
+
+A saved note or script that names the setting can still trigger the guard. Save it with the
+Write tool instead.
+
+The wildcard check also accepts `python -m py_compile FILES` when the command does nothing
+else but read. After a `cd`, inside a loop or beside another program it is judged as before.
+PowerShell commands get none of these allowances.
+
 The guard still checks the whole script for trust commands, imports, assembled commands,
 store writes and overrides. You can also feed Python directly with
 `python3 - <<'EOF'` or save the script with the Write tool and run it separately.

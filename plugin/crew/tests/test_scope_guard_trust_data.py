@@ -1,0 +1,542 @@
+"""CLDDEV-253. Text that is only data to the scope guard's trust rules, each shape beside the
+writes it must not hide. Commands are judged in process and never run."""
+import time
+
+import pytest
+
+import context  # noqa: F401  pylint: disable=unused-import
+import scope_data
+import scope_guard
+
+
+# Built from pieces so that reading this file does not trip an installed guard.
+K = "verify" + "Trust"
+A = "auto" + "Owners"
+CFG = "~/.claude/crew/config" + ".json"
+JSON = f'{{"{K}":{{"{A}":["x"]}}}}'
+SCRIPT = "verify" + "_trust.py"
+AUTO = scope_guard._AUTO_REFUSAL  # pylint: disable=protected-access
+
+
+@pytest.fixture(autouse=True)
+def _account(tmp_path, monkeypatch):
+    """A home of this test's own, so `~` is above the machine config on every machine."""
+    home = tmp_path / "account"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.setattr(scope_guard.verify_trust, "machine_config_path",
+                        lambda: str(home / ".claude" / "crew" / "config.json"))
+    monkeypatch.chdir(tmp_path)
+
+
+def refusal(command, tool="Bash"):
+    return scope_guard.trust_refusal({"tool_name": tool, "tool_input": {"command": command}})
+
+
+def saved(dest, body, rest="", delimiter="'EOF'"):
+    return f"cat > {dest} <<{delimiter}\n{body}\nEOF\n{rest}"
+
+
+# Names the command sets itself. Main's guard places a literal value, so these hold none.
+OWN = "S=$HOME/s D=$HOME/d P=$HOME/z.py; "
+READS = f"print(open('j').read().count('{K}'))"
+
+
+# -- a here-document that only mentions the key ---------------------------------------------
+
+@pytest.mark.parametrize("command", [
+    pytest.param("S=/tmp/x; " + saved('"$S/gen.py"', READS, 'python "$S/gen.py"'), id="assigned"),
+    pytest.param(saved('"$S/gen.py"', f"print('{K}')", 'python "$S/gen.py"'), id="unassigned"),
+    pytest.param(saved('"$P/jq6.py"', f"import json\nfor l in open('j'): print(json.loads(l).get('{K}'))",
+                       'python3 "$P/jq6.py" | head -50'), id="piped-to-head"),
+    pytest.param(saved("scratchpad/cmd41.py", f"t=open('x').read()\nprint(t.count('{K}'), t.count('{A}'))",
+                       "python scratchpad/cmd41.py"), id="literal"),
+    pytest.param(f"cat <<'EOF' > /tmp/n.py\nprint('{K}')\nEOF\npython3 -I /tmp/n.py 2>&1", id="tail-redirect"),
+    pytest.param(f"cat > /tmp/n.py <<'EOF' && python3 /tmp/n.py\nprint('{K}')\nEOF", id="same-line-run"),
+    pytest.param(saved("/tmp/r.py", f"print(open('j', 'r').read().count('{K}'))",
+                       "python /tmp/r.py > /tmp/out.txt; tail /tmp/out.txt"), id="output-file"),
+    pytest.param(saved("/tmp/r.py", "import os, re, sys\nfrom collections import Counter\n"
+                       "seen = Counter()\nfor base, _dirs, files in os.walk(sys.argv[1]):\n"
+                       "    for f in files:\n        p = os.path.join(base, f)\n"
+                       "        with open(p, encoding='utf-8') as h:\n"
+                       f"            seen.update(re.findall(r'{K}\\.\\w+', h.read()))\n"
+                       "print(seen.most_common(5))", "python /tmp/r.py docs"), id="modules"),
+    pytest.param(f"cat > /tmp/n.py <<-'EOF'\n\tprint('{K}')\n\tEOF\npython /tmp/n.py", id="tabs"),
+])
+def test_key_in_a_saved_program_is_judged_as_before(command):
+    assert refusal(command) == AUTO
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param(saved("/tmp/notes.txt", f"the {K}.{A} key"), id="literal"),
+    pytest.param("S=/tmp/x; " + saved('"$S/body.md"', f"the {K}.{A} key"), id="variable"),
+    pytest.param("S=/tmp/x; " + saved('"$S/body.md"', f"the {K}.{A} key", 'wc -l "$S/body.md"; ls -la "$S"'),
+                 id="read-back"),
+    pytest.param(f"S=/tmp/x\ncat >> \"$S/log.md\" <<-'EOF'\n\t{K}\n\tEOF", id="appended"),
+])
+def test_key_in_saved_text_main_allows(command):
+    assert refusal(command) is None
+
+
+@pytest.mark.parametrize("command", [
+    f"grep -n {K} plugin/crew/README.md",
+    f"echo {A}",
+    f"grep -c {A} plugin/crew/README.md",
+    saved("notes.md", f"the {K}.{A} key"),
+    saved("scratchpad/a.py", f"print('{A}')", "python scratchpad/a.py"),
+])
+def test_key_mention_still_allowed(command):
+    assert refusal(command) is None
+
+
+JOINED = "p=os.path.join(os.path.expanduser('~'),'.claude','crew','config.json')\n"
+
+
+@pytest.mark.parametrize("body", [
+    pytest.param("import json,os\n" + JOINED + f"d=json.load(open(p)); d.setdefault('{K}',{{}})['{A}']=['x']\n"
+                 "json.dump(d,open(p,'w'))", id="dump"),
+    pytest.param("import json,os\n" + JOINED + f"print(json.dumps({{'{K}': 1}}), file=open(p,'w'))", id="print-file"),
+    pytest.param("import os\n" + JOINED + f"mode='w'\nopen(p, mode).write('{K}')", id="mode-variable"),
+    pytest.param("import os\n" + JOINED + f"open(p, 'r+').write('{K}')", id="update-mode"),
+    pytest.param("import os\n" + JOINED + f"open(file=p, mode='w').write('{K}')", id="keywords"),
+    pytest.param("import os\n" + JOINED + f"a=(p,'w')\nopen(*a)\n'{K}'", id="star"),
+    pytest.param("import os\n" + JOINED + f"o=open\nprint('{K}', file=o(p,'w'))", id="alias"),
+    pytest.param("import os,pathlib\n" + JOINED + f"pathlib.Path(p).write_text('{K}')", id="pathlib"),
+    pytest.param("import os\n" + JOINED + f"os.replace('/tmp/t', p)\n'{K}'", id="replace"),
+    pytest.param("from os import replace\n" + f"replace('/tmp/t', '{K}')", id="from-os"),
+    pytest.param(f"import glob\nglob.os.rename('/tmp/t', '{K}')", id="module-of-module"),
+    pytest.param(f"import os\nos.path.os.rename('/tmp/t', '{K}')", id="path-os"),
+    pytest.param(f"import os\nm = os\nm.rename('/tmp/t', '{K}')", id="module-alias"),
+    pytest.param(f"import sys\nsys.modules['os'].rename('/tmp/t', '{K}')", id="sys-modules"),
+    pytest.param(f"import shutil\nshutil.copy('/tmp/t', '{K}')", id="shutil"),
+    pytest.param(f"getattr(__builtins__, 'open')('{K}', 'w')", id="getattr"),
+    pytest.param(f"import sys\ntype(sys.stdout.buffer.raw)('{K}', 'w')", id="type"),
+    pytest.param(f"print.__self__.open('{K}', 'w')", id="dunder"),
+    pytest.param(f"g=(x for x in g)\ng.gi_frame.f_builtins['open']('{K}', 'w')", id="frame"),
+    pytest.param(f"match print:\n    case object(__self__=b):\n        b.open('{K}', 'w')", id="match"),
+    pytest.param(f"# coding: unicode_escape\n# \\u000aimport os\nprint('{K}')", id="encoding"),
+    pytest.param(f"#\rimport os\nprint('{K}')", id="carriage-return"),
+    pytest.param(f"print('{K}'", id="unparsable"),
+    pytest.param(f"import subprocess\nsubprocess.run(['{K}'])", id="subprocess"),
+    pytest.param(f"import os\nos.system('{K}')", id="system"),
+    pytest.param(f"exec('{K}')", id="exec"),
+    pytest.param(f"eval('{K}')", id="eval"),
+    pytest.param(f"import importlib\nimportlib.import_module('{K}')", id="importlib"),
+    pytest.param(f"import os\nprint(open(os.path.expanduser('{CFG}')).read().count('{K}'))", id="names-config"),
+    pytest.param(f"def f(): pass\ntry:\n    '{{0.__globals__.zzz}}'.format(f)\nexcept AttributeError as e:\n"
+                 f"    e.obj['__builtins__'].open('{K}', 'w')", id="format-globals"),
+    pytest.param(f"def f(): pass\ntry:\n    '{{0.__globals__.zzz}}'.format(f)\nexcept AttributeError as e:\n"
+                 f"    print('{K}', file=e.obj['__builtins__']['open']('x', 'w'))", id="format-globals-print"),
+])
+def test_program_that_may_write_blocked(body):
+    assert refusal(saved("/tmp/w.py", body, "python /tmp/w.py"))
+
+
+@pytest.mark.parametrize("rest", [
+    pytest.param("bash /tmp/g.py", id="bash"),
+    "sh /tmp/g.py", ". /tmp/g.py", "source /tmp/g.py", "/tmp/g.py",
+    "python /tmp/g.py | sh",
+    pytest.param(f"python /tmp/g.py | tee {CFG}", id="tee-config"),
+    pytest.param("python /tmp/g.py | tee /tmp/z", id="tee"),
+    f"python /tmp/g.py > {CFG}",
+    f'C={CFG}; python /tmp/g.py > "$C"',
+    pytest.param('python /tmp/g.py > "$C"', id="output-variable"),
+    pytest.param("python /tmp/g.py > .crew/config.json", id="output-config"),
+    pytest.param("python /tmp/g.py > /tmp/h.py; python /tmp/h.py", id="output-program"),
+    "cp /tmp/g.py /tmp/h.py && python /tmp/h.py",
+    "python /tmp/*.py", "python $F", "python /tmp/g.py; bash /tmp/g.py",
+    "python $(echo /tmp/g.py)", "xargs python < /tmp/list", "python /tmp/g.py | python -",
+    "PYTHONSTARTUP=/tmp/g.py python", "env python /tmp/g.py | sh", "cd /tmp && python -m g",
+    "PATH=/tmp; python /tmp/g.py", "python() { sh $1; }; python /tmp/g.py",
+    f"python /tmp/g.py; echo {K} > /tmp/x",
+])
+def test_program_used_otherwise_blocked(rest):
+    assert refusal(saved("/tmp/g.py", f"print('{K}')", rest)) == AUTO
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param(saved(CFG, JSON), id="config"),
+    pytest.param(OWN + saved('"$S/body.md"', f"the {K}.{A} key"), id="note"),
+    pytest.param(f"S=/tmp/x\ncat <<'EOF' > \"$S/body.md\"\n{K}\nEOF\n"
+                 + saved('"$S/b.json"', JSON, "git status --short"), id="two-notes"),
+    pytest.param(f'C={CFG}; ' + saved('"$C"', JSON), id="config-variable"),
+    pytest.param(OWN + saved('"$D/config.json"', JSON), id="config-name"),
+    pytest.param(OWN + saved('"$D/config.JSON"', JSON), id="config-case"),
+    pytest.param(OWN + saved('"$D/settings.local.json"', JSON), id="settings"),
+    pytest.param(OWN + saved('"$P"', f"print('{K}')", 'python "$P"'), id="whole-variable"),
+    pytest.param(saved("/tmp/*.py", f"print('{K}')", "python /tmp/a.py"), id="wildcard"),
+    pytest.param(saved("/tmp/g.py", f"print('{K}')", "python /tmp/g.py", "EOF"), id="unquoted"),
+    pytest.param(f"cat > /tmp/g.py <<'EOF'\nprint('{K}')\npython /tmp/g.py", id="unterminated"),
+    pytest.param(f"cat > /tmp/a.py > {CFG} <<'EOF'\n{JSON}\nEOF", id="two-redirects"),
+    pytest.param(f"cat /tmp/z > /tmp/a.txt <<'EOF'\n{JSON}\nEOF\nsh $F", id="cat-operand"),
+    pytest.param(OWN + saved('"$S/x.sh"', f"echo {K}"), id="shell-file"),
+    pytest.param(OWN + saved('"$S/x.txt"', f"echo {K}", 'sh "$S/x.txt"'), id="prose-run"),
+    pytest.param(OWN + saved('"$S/x.txt"', f"echo {K}", 'cat "$S/x.txt" | sh'), id="prose-piped"),
+    pytest.param(OWN + saved('"$S/x.json"', JSON, 'cp "$S/x.json" "$D/"'), id="prose-copied"),
+    pytest.param(OWN + saved('"$S/x.txt"', f"echo {K}", 'sh "$S"/*'), id="prose-wildcard"),
+    pytest.param(OWN + saved('"$S/x.txt"', f"echo {K}", 'sh "$S/X.TXT"'), id="prose-case"),
+    pytest.param(OWN + saved('"$S/x.txt"', f"echo {K}", "python w.py"), id="prose-beside-program"),
+    pytest.param(OWN + saved('"$S/x.txt"', f"echo {K}", 'cd "$S"; ./x.txt'), id="prose-run-relative"),
+    pytest.param(OWN + saved('"$S/x.txt"', f"echo {K}", 'cd "$S" && x.txt'), id="prose-run-bare"),
+    pytest.param(OWN + saved('"$S/x.txt"', f"echo {K}", 'cd "$S"; sh < x.txt'), id="prose-run-stdin"),
+    pytest.param(OWN + saved('"$S/x.json"', JSON, 'cd "$S"; cp x.json "$D/config.json"'), id="prose-copied-relative"),
+    pytest.param(OWN + saved('"$S/x.json"', JSON, 'cd "$S"; mv x.json "$D/"'), id="prose-moved-relative"),
+    pytest.param(OWN + saved('"$S/x.json"', JSON, 'cd "$S"; ln -s "$PWD"/x.json "$D/config.json"'), id="prose-linked"),
+    pytest.param(OWN + saved('"$S/x.json"', JSON, 'cp -r "$S" "$D"'), id="prose-folder-copied"),
+    pytest.param(OWN + saved('"$S/x.json"', JSON, 'cat "$S/x.json" > "$D/config.json"'), id="prose-read-into"),
+    pytest.param(OWN + saved('"$S/x.json"', JSON, 'cat "$S/x.json" | tee "$D/config.json"'), id="prose-piped-into"),
+    pytest.param(OWN + saved('"$S/x.json"', JSON, 'make'), id="prose-beside-any-command"),
+    pytest.param(OWN + saved('"$S/x.txt"', f"echo {K}", '"$S/x.txt"'), id="prose-as-command"),
+    pytest.param(OWN + saved('"$S/body.md"', f"the {K}.{A} key", 'gh pr create --title x --body-file "$S/body.md"'),
+                 id="prose-posted"),
+    pytest.param(OWN + saved('"$S/x.md"', f"the {K} key in {CFG}"), id="prose-names-config"),
+    pytest.param(OWN + saved('"$S/w.py"', f"print('{K}')"), id="program-only-saved"),
+    pytest.param(OWN + saved('"$S/x.txt"', f"$(sh {K})", "", "EOF"), id="unquoted-text"),
+    pytest.param(saved("/tmp/x.json", JSON, f"cp /tmp/x.json {CFG}"), id="copied-to-config"),
+    pytest.param(saved("/tmp/conftest.py", f"print('{K}')", "python -m pytest -q /tmp"), id="conftest"),
+    pytest.param(OWN + saved('"$S/sitecustomize.py"', f"print('{K}')"), id="sitecustomize"),
+    pytest.param(OWN + saved('"$S/usercustomize.py"', f"print('{K}')"), id="usercustomize"),
+    pytest.param(f"# ; cat > \"$S/a.txt\" <<'EOF'\n{K}\nEOF", id="commented-opener"),
+    pytest.param(f"echo '; cat > \"$S/a.txt\" <<'EOF'\n{K}\nEOF\n'", id="quoted-opener"),
+    pytest.param(saved("/tmp/g.py", f"print('{K}')", "python /tmp/g.py\n")
+                 + saved("/tmp/h.py", "open('x','w')", "python /tmp/h.py"), id="second-program"),
+    pytest.param(OWN + saved('"$S/a.txt"', f"{K}") + f"python - <<'EOF'\nprint('{K}')\nEOF", id="stdin-beside"),
+    pytest.param(f"python - <<'EOF'\nprint('{K}')\nEOF", id="stdin"),
+    pytest.param(f"cat >> /tmp/g.py <<'EOF'\nprint('{K}')\nEOF\npython /tmp/g.py", id="appended-program"),
+    pytest.param(f"cat <<'EOF' >> /tmp/g.py\nprint('{K}')\nEOF\npython /tmp/g.py", id="appended-after"),
+    pytest.param(f"python -c 'print(\"{K}\")'", id="inline"),
+    pytest.param("python - <<'EOF'\nimport json,os\np=os.path.expanduser('~/.claude/'+'cr'+'ew/con'+'fig.json')\n"
+                 f"json.dump({{'{K}':{{'{A}':['x']}}}},open(p,'w'))\nEOF", id="stdin-assembled"),
+    pytest.param(f"cat < @here:1@ > /tmp/b.txt\ncat > /tmp/a.txt <<'EOF'\n{K}\nEOF\nsh $F", id="marker"),
+    pytest.param(saved('"$D/a.md"', f"the {K} key"), id="inherited-folder"),
+    pytest.param(saved('"$BASH_EXECUTION_STRING/a.md"', f"the {K} key"), id="command-text-folder"),
+    pytest.param(saved('"$S/a.md"', f"the {K} key", "S=/tmp/x"), id="assigned-later"),
+])
+def test_saved_data_shapes_blocked(command):
+    assert refusal(command) == AUTO
+
+
+# -- a read-only search whose text names the key --------------------------------------------
+
+GUARD = "plugin/crew/hooks/scripts/scope_guard.py"
+
+
+@pytest.mark.parametrize("command", [
+    f"git show origin/main:{GUARD} | grep -n {K}",
+    f'grep -rn "{K}\\|{A}" plugin/crew',
+    f"grep -rn '{K}$' plugin/crew/*.md | head -20",
+    f"cd /g/wt && grep -n {K} {GUARD}",
+    f'W=/g/wt; grep -n {K} "$W/{GUARD}" | sort | uniq -c',
+    f"grep -n {K} a.py; sed -n '10,20p' a.py",
+    f"rg -n {K} plugin/crew 2>/dev/null | wc -l",
+    f'echo "== {K}"; git -C /g/wt log --oneline -5; git grep -n {K}',
+    f"for f in a b; do grep -c {K} $f; done",
+    f"grep -q {K} a.md &&\n  echo found",
+    f"ls; git grep -niE -C3 {K} -- docs; git grep -1 -e {K}",
+    f"ls; git log --oneline -n5 --format='%h %s' -S{K} --since=2026-01-01 -- docs",
+    f"ls; git diff --stat -U0 -M90 origin/main -- docs; git show --name-only HEAD; grep {K} a",
+    f"ls; rg -nS -g '!*.md' --type py -A2 --max-count=5 {K} plugin",
+    f"ls; gh pr view 5 --json body -q .body | grep -c {K}",
+    f'd=/g/wt; rg -n {K} "./$d"; git log --oneline -5 -- "docs/$d"',
+    f"ls $HOME; grep '$x{K}' a.md; d=a; e=$d/b; cat $e",
+    f"p=a.md; [ -e a.md ] && grep {K} \"$p\"",
+    f"p=a.md; test -e \"./$p\" && grep {K} $p",
+    f"grep -rnE --include='*.py' --exclude-dir=node_modules -A3 -e {K} plugin",
+    f"tail -n +5 a.md | cut -d: -f1,3 | grep -c {K}; stat -c '%s' a.md; ls -la --color=never docs",
+    f"for f in a.md b.md; do grep {K} $f; done; for f in c.md; do head -5 $f; done",
+    f"if grep -q {K} a.md; then echo found; fi; W=docs; ls $W",
+])
+def test_search_for_the_key_allowed(command):
+    assert refusal(command) is None
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param(f"echo '{JSON}' > {CFG}", id="echo-config"),
+    pytest.param(f"echo '{JSON}' > .crew/config.json", id="echo-repo-config"),
+    pytest.param(f"echo '{JSON}' &> .crew/config.json", id="both-streams"),
+    pytest.param(f"echo '{JSON}' >| .crew/config.json", id="clobber"),
+    pytest.param(f"echo '\"{A}\": [\"x\"]' >> {CFG}", id="append"),
+    pytest.param(f"echo '{JSON}' | tee .crew/config.json", id="tee"),
+    pytest.param(f"echo '{JSON}' |\n tee .crew/config.json", id="tee-next-line"),
+    pytest.param(f"echo '{JSON}' |& tee .crew/config.json", id="tee-both"),
+    pytest.param(f"sed -i 's/\"{A}\": \\[\\]/\"{A}\": [\"x\"]/' {CFG}", id="sed-config"),
+    pytest.param(f"sed -i 's/{K}/x/' f.json", id="sed"),
+    pytest.param(f"sed -n 's/{K}/x/w f.json' a", id="sed-write"),
+    pytest.param(f"sed -n '1,2p' -i {K}; ls", id="sed-late-option"),
+    pytest.param(f"jq '.{K}.{A}=[\"x\"]' {CFG} > t.json && mv t.json {CFG}", id="jq"),
+    pytest.param(f"jq '.{K}.{A}' {CFG}", id="jq-read"),
+    pytest.param(f"for i in 1; do echo '{JSON}'; done > f.json", id="loop-output"),
+    pytest.param(f"for i in 1; do echo '{JSON}'; done | tee f.json", id="loop-pipe"),
+    pytest.param(f"if true; then echo '{JSON}'; fi > f.json", id="if-output"),
+    pytest.param(f"exec > f.json; echo '{JSON}'", id="exec"),
+    pytest.param(f"alias echo=tee; echo '{JSON}'", id="alias"),
+    pytest.param(f"PATH=/tmp/b; cat '{K}'", id="path"),
+    pytest.param(f"hash -p /bin/cp cat; cat '{K}' x", id="hash"),
+    pytest.param(f"cat() {{ tee f; }}; echo '{K}' | cat", id="function"),
+    pytest.param(f"echo $(tee f.json {K})", id="substitution"),
+    pytest.param(f"echo \"`tee {K}`\"", id="backtick"),
+    pytest.param(f"ls; git log --output=f.json --format='{JSON}' -1", id="git-output"),
+    pytest.param(f"git grep -nO'tee f' {K}", id="git-pager"),
+    pytest.param(f"git -c alias.x='!tee {K}' x", id="git-alias"),
+    pytest.param(f"X=x; git log $X --format='{JSON}'", id="git-variable"),
+    pytest.param(f"rg --pre 'tee f' {K} a | head", id="rg-pre"),
+    pytest.param(f"O=-n; rg {K} \"$O\" a | head", id="rg-variable"),
+    pytest.param(f'X=output=f.json; git log "--$X" --format=\'{JSON}\' -1', id="git-quoted-option"),
+    pytest.param(f'X=x; ls; git log "--${{X}}" --format=\'{JSON}\' -1', id="git-braced-option"),
+    pytest.param(f"X=x; ls; git log --\"$X\" --format='{JSON}' -1", id="git-split-option"),
+    pytest.param(f"X=x; ls; git log \"\"\"$X\" --format='{JSON}' -1", id="git-empty-then-variable"),
+    pytest.param(f"ls; git log --outpu? --format='{JSON}' -1", id="git-wildcard-option"),
+    pytest.param(f"ls; git log -* --format='{JSON}' -1", id="git-star-option"),
+    pytest.param(f"ls; git grep -1O'tee f' {K}", id="git-grep-number-pager"),
+    pytest.param(f"ls; git grep -n -12O'tee f' {K}", id="git-grep-numbers-pager"),
+    pytest.param(f"ls; git grep -hO'tee f' {K}", id="git-grep-cluster-pager"),
+    pytest.param(f"ls; git grep --open-files='tee f' {K}", id="git-grep-short-long-option"),
+    pytest.param(f"ls; git log --show-signature --format='{JSON}'", id="git-unknown-option"),
+    pytest.param(f"ls; git diff --ext-dif {K}", id="git-diff-driver"),
+    pytest.param(f"ls; rg -z {K} a", id="rg-external-unzip"),
+    pytest.param(f"ls; rg -nz {K} a", id="rg-cluster-unzip"),
+    pytest.param(f"ls; rg --search-zip {K} a", id="rg-long-unzip"),
+    pytest.param(f'X=x; ls; git log "--format=$X" -S{K}', id="git-option-value-variable"),
+    pytest.param(f"ls; gh pr view --web {K}", id="gh-browser"),
+    pytest.param(f"ls; gh pr view -cw {K}", id="gh-cluster-browser"),
+    pytest.param(f'X=x; ls; git grep "-$X" {K}', id="git-grep-option"),
+    pytest.param(f'X=x; ls; git grep -n "$X" {K}', id="git-grep-word"),
+    pytest.param(f'X=x; ls; rg "--$X" {K} a', id="rg-quoted-option"),
+    pytest.param(f'X=x; ls; rg "-$X" {K} a', id="rg-short-option"),
+    pytest.param(f'X=x; ls; sed -n 1,2p "-$X" {K}', id="sed-quoted-option"),
+    pytest.param(f'X=x; ls; gh pr view "--$X" {K}', id="gh-quoted-option"),
+    pytest.param(f"X=x; ls; gh pr view $X {K}", id="gh-variable"),
+    pytest.param(f"X=x; ls; test -e $X; [ -e $X ]; echo {K}", id="test-variable"),
+    pytest.param(f"path=/tmp/b; cat '{K}'", id="zsh-path"),
+    pytest.param(f"for path in /tmp/b; do cat '{K}'; done", id="zsh-loop-path"),
+    pytest.param(f"echo '{K}' | sort -o f.json", id="sort-output"),
+    pytest.param(f"echo '{K}' | uniq - f.json", id="uniq-output"),
+    pytest.param(f"grep -l {K} * | xargs rm", id="xargs"),
+    pytest.param(f"W='{JSON}'; ls; python w.py \"$W\"", id="kept-variable"),
+    pytest.param(f"grep {K} a.md; python w.py", id="program-beside"),
+    pytest.param(f"grep {K} a.md; cp a b", id="copy-beside"),
+    pytest.param(f"ls; git -C w* log --format='{JSON}' -1", id="git-folder-wildcard"),
+    pytest.param(f"ls; git -C /g -C ? log --format='{JSON}' -1", id="git-second-folder-wildcard"),
+    pytest.param(f"W=/g; git -C \"$W\" log --format='{JSON}' -1", id="git-folder-variable"),
+    pytest.param(f"ls; git -C -p log --format='{JSON}' -1", id="git-folder-option"),
+    pytest.param(f"ls; [ -f a* ]; echo {K}", id="bracket-wildcard"),
+    pytest.param(f"ls; [ -f ?a ]; echo {K}", id="bracket-first-wildcard"),
+    pytest.param(f"ls; test -e a*; echo {K}", id="test-wildcard"),
+    pytest.param(f"p=a; [ -f \"$p\" ]; echo {K}", id="bracket-variable"),
+    pytest.param(f"p=a; [ -f b$p ]; echo {K}", id="bracket-bare-variable"),
+    pytest.param(f"ls; grep --pager='tee f' {K} a", id="grep-pager"),
+    pytest.param(f"ls; grep --filter='*:tee f' {K} a", id="grep-filter"),
+    pytest.param(f"ls; grep --save-config=f.json {K}", id="grep-config"),
+    pytest.param(f"ls; grep -nQ {K} a", id="grep-unknown-letter"),
+    pytest.param(f"ls; grep {K} *", id="grep-wildcard-word"),
+    pytest.param(f"ls; grep -* {K}", id="grep-wildcard-option"),
+    pytest.param(f"X=x; grep --$X {K}", id="grep-variable-option"),
+    pytest.param(f"ls; cat --pager='tee f' {K}", id="cat-pager"),
+    pytest.param(f"ls; echo {K}; cat *", id="cat-wildcard-word"),
+    pytest.param(f"ls; echo {K}; wc -O a", id="file-unknown-letter"),
+    pytest.param(f"ls; head -nO{K} a", id="file-count-not-a-number"),
+    pytest.param(f"ls; git show -nO{K}", id="git-count-not-a-number"),
+    pytest.param(f"W='a --pager=x'; grep {K} $W", id="value-two-words"),
+    pytest.param(f"W=--pager=x; grep {K} \"$W\"", id="value-option"),
+    pytest.param(f"W='*'; grep {K} $W", id="value-wildcard"),
+    pytest.param(f"W=a*; grep {K} $W", id="value-later-wildcard"),
+    pytest.param(f"W=; grep {K} $W", id="value-empty"),
+    pytest.param(f"for f in --pager=x; do grep {K} $f; done", id="loop-value-option"),
+    pytest.param(f"for f in a 'b --pager=x'; do grep {K} $f; done", id="loop-value-two-words"),
+    pytest.param(f"for f in d/*; do grep {K} $f; done", id="loop-value-wildcard"),
+    pytest.param(f"for f in; do ls; done; grep {K} $f", id="loop-no-value"),
+    pytest.param(f"for f; do grep {K} $f; done", id="loop-arguments"),
+    pytest.param(f"false && W=a; grep {K} $W", id="set-after-and"),
+    pytest.param(f"ls || W=a; grep {K} $W", id="set-after-or"),
+    pytest.param(f"W=a | cat; grep {K} $W", id="set-in-pipe"),
+    pytest.param(f"ls | W=a; grep {K} $W", id="set-at-pipe-end"),
+    pytest.param(f"W=a & grep {K} $W", id="set-in-background"),
+    pytest.param(f"if grep -q x a; then W=a; fi; grep {K} $W", id="set-in-branch"),
+    pytest.param(f"if grep -q x a; then ls; W=a; fi; grep {K} $W", id="set-later-in-branch"),
+    pytest.param(f"while W=a; do grep {K} $W; done", id="set-in-condition"),
+    pytest.param(f"for f in a; do ls; done | cat; grep {K} $f", id="loop-name-after-loop"),
+    pytest.param(f"for f in a; do ls; done & grep {K} $f", id="loop-name-in-background"),
+    pytest.param(f"ls; grep {K} $BASH_EXECUTION_STRING", id="command-text"),
+    pytest.param(f"ls; grep {K} ${{BASH_COMMAND}}", id="command-text-braces"),
+    pytest.param(f'ls; echo "$ZSH_EVAL_CONTEXT {K}"', id="zsh-special"),
+    pytest.param(f"ls; echo $d {K}", id="inherited"),
+    pytest.param(f"echo $d {K}; d=a", id="assigned-later"),
+    pytest.param(f"d=$d; echo {K} $d", id="assigned-from-inherited"),
+    pytest.param(f"BASH_ENV=/tmp/a; echo {K}", id="special-assigned"),
+    pytest.param(f"history=a; echo $history {K}", id="zsh-history"),
+    pytest.param(f"for BASH_ENV in /tmp/a; do echo {K}; done", id="special-loop-name"),
+    pytest.param(f"echo {K} $0", id="shell-name"),
+    pytest.param(f"for\necho {K} > a.json", id="bare-for"),
+    pytest.param(f"echo {K} $@", id="arguments"),
+    pytest.param(f"fc -s {K}", id="fc"),
+    pytest.param(f"echo \"!! {K}\"", id="history-expansion"),
+])
+def test_write_beside_a_search_blocked(command):
+    assert refusal(command) == AUTO
+
+
+def test_powershell_search_is_judged_as_before():
+    assert refusal(f"echo x; Select-String {K} a.md", "PowerShell") == AUTO
+
+
+# -- a copy beside a listing of a high folder is judged as before ----------------------------
+
+@pytest.mark.parametrize("command", [
+    pytest.param("cp -r /g/a $BASH_EXECUTION_STRING\nls -t ~/.claude/crew -- x", id="command-text"),
+    pytest.param("cp -r /g/a ${BASH_COMMAND}; ls -t ~/.claude/crew -- x", id="command-text-braces"),
+    pytest.param("D=/g/b; cp -r /g/a $D; ls ~/.claude/crew", id="assigned-target"),
+    "cp -r /g/a/b /g/a/c && ls -la ~",
+    "cp -r /g/a/b /g/a/c; ls ~ | head",
+    "git worktree add /g/w/x abc; cp /g/a/f.txt /g/b/; ls -d /g/w; test -d ~/ && echo left",
+    "cp a.txt /g/b/ && for f in a b; do [ -e $HOME ] || echo missing $f; done",
+    "cp a.txt /g/b/\nstat ~/.claude",
+    "mv a.txt /g/b/; wc -l /g/b/*.md; ls ~/.claude/",
+    pytest.param("cp -r /g/a/b ~", id="copy"),
+    pytest.param("ls /g; cp -r /g/a/b ~", id="after-listing"),
+    pytest.param("cp -r /g/a/b ~/.claude; ls ~", id="before-listing"),
+    pytest.param("cp -r /g/a ~/.claude/crew && ls", id="crew"),
+    pytest.param("ls ~/.claude/crew; cp config.json $_", id="last-argument"),
+    pytest.param("ls ~/.claude/crew; cp config.json ${_}", id="last-argument-braces"),
+    pytest.param("for d in ~; do ls $d; cp -r x $d; done", id="loop"),
+    pytest.param("cp -r 'a; ls' ~", id="quoted-separator"),
+    pytest.param('cp -r "a\n ls" ~', id="quoted-newline"),
+    pytest.param("cp -r a \\\n ~", id="continuation"),
+    pytest.param("cp -r a $(ls -d ~)", id="substitution"),
+    pytest.param("cp x y; ls -d ~ | xargs cp -r x", id="xargs"),
+    pytest.param("cd ~/.claude/crew && ls; cp /tmp/config.json .", id="cd"),
+    pytest.param("alias ls=cp; cp a b; ls -r x ~", id="alias"),
+    pytest.param("shopt -s expand_aliases; cp a b; ls -r x ~", id="shopt"),
+    pytest.param("hash -p /bin/cp ls; cp a b; ls -r x ~", id="hash"),
+    pytest.param("PATH=/tmp/b; cp a b; ls -r x ~", id="path"),
+    pytest.param("ls() { cp $@; }; ls -r x ~", id="function"),
+    pytest.param("cp a b; $L -r x ~", id="variable-command"),
+])
+def test_copy_to_an_ancestor_blocked(command):
+    assert refusal(command) == AUTO
+
+
+# -- a wildcard or a variable that no script is given ---------------------------------------
+
+@pytest.mark.parametrize("command", [
+    pytest.param("D=/tmp/x; " + saved('"$D/doc.md"', "Run plugin/*.py $X"), id="saved-doc"),
+    pytest.param("D=/tmp/x; cat <<'EOF' > \"$D/README.md\"\npython tests/*.py $X\nEOF", id="saved-doc-tail"),
+    "E=a.py; python3 -m py_compile plugin/crew/*.py $E",
+    "D=/g/wt E=a.py; python -m py_compile $D/plugin/*.py $E 2>&1 | tail -5; echo done",
+])
+def test_wildcard_that_is_no_script_allowed(command):
+    assert refusal(command) is None
+
+
+GLOB = "verify_t" + "*st.py"
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param(f"python {GLOB} $V", id="python"),
+    pytest.param(f"bash {GLOB} $V", id="shell"),
+    pytest.param(f"bash -n $O {GLOB} $V", id="option-variable"),
+    pytest.param(f"bash -n +n {GLOB} $V", id="check-switched-off"),
+    pytest.param(f"bash -x {GLOB} $V", id="shell-trace"),
+    pytest.param(f"python -m runpy {GLOB} $V", id="other-module"),
+    pytest.param(f"V=x; python -m runpy {GLOB} $V; python -m py_compile a.py", id="other-module-beside-check"),
+    pytest.param(f"V=x; PYTHONPATH=/tmp python -m py_compile {GLOB} $V", id="module-path"),
+    pytest.param(f"bash -n $(python {GLOB} $V)", id="check-substitution"),
+    pytest.param(f"for f in {GLOB} $V; do A=\"$A $f\"; done; python $A", id="collected"),
+    pytest.param(f'for f in {GLOB} $V; do python "$f"; done', id="loop-python"),
+    pytest.param(f'for f in {GLOB} $V; do pwsh -File "$f" $V; done', id="loop-file-and-word"),
+    pytest.param(f'for f in {GLOB} $V; do bash -n "$(python $f)"; done', id="loop-substitution"),
+    pytest.param(f'for f in {GLOB} $V; do bash "$f"; done', id="loop-shell"),
+    pytest.param(f"for f in {GLOB} $V; do printf '%s ' \"$f\"; done | bash -n \"+n\"", id="loop-piped-to-shell"),
+    pytest.param(f"for f in {GLOB} $V; do printf '%s ' \"$f\"; done | pwsh -File \"-\"", id="loop-piped-to-pwsh"),
+    pytest.param(f"for f in {GLOB} $V; do echo \"$f\"; done > l; bash -n \"+n\" < l", id="loop-read-by-shell"),
+    pytest.param(f'for f in +n {GLOB} $V; do bash -n "$f"; done', id="loop-switches-check-off"),
+    pytest.param(f'for f in {GLOB} $V; do bash -n "$f"; done', id="loop-check"),
+    pytest.param(f'for f in {GLOB} $V; do pwsh -File "$f"; done', id="loop-pwsh-file"),
+    pytest.param(f"V=x; cp {SCRIPT} py_compile.py; python -m py_compile {GLOB} $V", id="planted-module"),
+    pytest.param(f"V=x; export PYTHONPATH=/tmp/a; python -m py_compile {GLOB} $V", id="exported-module-path"),
+    pytest.param(f"V=x; cd /tmp/a; python -m py_compile {GLOB} $V", id="module-folder"),
+    pytest.param(f"V=x; python() {{ bash $3 $4; }}; python -m py_compile {GLOB} $V", id="check-function"),
+    pytest.param(f"V=x; PATH=/tmp/a; python -m py_compile {GLOB} $V", id="check-path"),
+    pytest.param(f"V=x; python -m py_compile {GLOB} $V | bash", id="check-feeds-shell"),
+    pytest.param(f"V=x; python -m py_compile {GLOB} $V > /tmp/a.sh", id="check-saved"),
+    pytest.param(f"bash() {{ sh $2 $3; }}; bash -n {GLOB} $V", id="shell-function"),
+    pytest.param(f"PATH=/tmp/a; bash -n {GLOB} $V", id="shell-path"),
+    pytest.param(f"shopt -s nullglob; echo x | bash -n {GLOB} $V", id="shell-reads-pipe"),
+    pytest.param(f"bash -n {GLOB} $V", id="shell-check"),
+    pytest.param(f"python -m py_compile {GLOB} $V", id="check-inherited-word"),
+    pytest.param(f"python -m py_compile {GLOB} $BASH_EXECUTION_STRING", id="check-command-text"),
+    pytest.param(saved('"$D/doc.md"', f"python {GLOB} $V", 'bash "$D/doc.md"'), id="saved-run"),
+    pytest.param(saved('"$D/doc.sh"', f"python {GLOB} $V"), id="saved-shell-file"),
+    pytest.param(saved('"$D/doc.md"', "x", f"python {GLOB} $V"), id="beside-saved"),
+])
+def test_wildcard_given_to_a_script_blocked(command):
+    # A loop that hands its words to a syntax check is refused too: `bash -n "+n"` and
+    # `pwsh -File "-"` run what they are fed.
+    assert "wildcard script path" in (refusal(command) or "")
+
+
+# Bash glues what follows the closing quote to the delimiter, so the text ends before the plain
+# `EOF` line and the script in between runs.
+@pytest.mark.parametrize("command", [
+    pytest.param(f"python - <<'EOF'2>&1\nx = 1\nEOF2\npython {GLOB} $V\nEOF\n", id="python-both"),
+    pytest.param(f"python - <<\"EOF\"2>&1\nx = 1\nEOF2\npython {GLOB} $V\nEOF\n", id="python-double-quoted"),
+    pytest.param(f"python - <<'EOF'2>/dev/null\nx = 1\nEOF2\npython {GLOB} $V\nEOF\n", id="python-quiet"),
+    pytest.param(f"python - <<'EOF'1> /tmp/a.md\nx = 1\nEOF1\npython {GLOB} $V\nEOF\n", id="python-output"),
+    pytest.param(f"python - <<'EOF'\r\nx = 1\nEOF\r\npython {GLOB} $V\nEOF\n", id="python-return"),
+    pytest.param(f"python - <<'EOF'\f\nx = 1\nEOF\f\npython {GLOB} $V\nEOF\n", id="python-form-feed"),
+    pytest.param(f"python - <<'EOF'2>&1\npython - <<'Z'\nEOF2\npython {GLOB} $V\nZ\n", id="inner-opener"),
+    pytest.param(f"cat > /tmp/a.md <<'EOF'2>&1\nx\nEOF2\npython {GLOB} $V\nEOF\n", id="cat-both"),
+    pytest.param(f"cat > /tmp/a.md <<'EOF'2>/dev/null\nx\nEOF2\npython {GLOB} $V\nEOF\n", id="cat-quiet"),
+    pytest.param(f"cat <<'EOF'1> /tmp/a.md\nx\nEOF1\npython {GLOB} $V\nEOF\n", id="cat-output"),
+])
+def test_a_longer_delimiter_hides_no_line(command):
+    assert "wildcard script path" in (refusal(command) or "")
+
+
+@pytest.mark.parametrize("tail", ["", " 2>&1"])
+def test_a_plain_delimiter_still_ends_python_text(tail):
+    assert refusal(f"python - <<'EOF'{tail}\nprint('plugin/*.py $V')\nEOF\n") is None
+
+
+def test_a_real_verb_stays_refused_beside_data():
+    verb = "app" + "rove"
+    assert refusal(f"grep x a.md; python {SCRIPT} {verb}")
+    assert refusal(saved('"$D/a.txt"', K, f"python {SCRIPT} {verb}"))
+    assert refusal(saved("/tmp/g.py", f"import verify_trust\nverify_trust.main(['{verb}'])", "python /tmp/g.py"))
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param("cat " + "a" * 49_000 + " \\", id="word"),
+    pytest.param('echo "' + "\\a" * 24_000, id="open-quote"),
+    pytest.param("ls a;" * 9_900 + "\\", id="stages"),
+    pytest.param("ls " + "$ab" * 26 + "(", id="variables"),
+    pytest.param('ls "' + "$ab" * 26 + "(", id="quoted-variables"),
+    pytest.param("ls " + "$" + "a" * 45_000 + "(", id="long-name"),
+    pytest.param("ls " + "$ab" * 15_000 + "(", id="many-variables"),
+    pytest.param("ls " + "${ab}" * 9_000 + "(", id="braced-variables"),
+    pytest.param("ls " + '"$ab"' * 9_000 + "(", id="quoted-pieces"),
+])
+def test_long_commands_are_read_in_bounded_time(command):
+    start = time.process_time()
+    scope_data.without_reads(command)
+    scope_data.only_compiles(command + "py_compile")
+    assert time.process_time() - start < 3
+
+
+UNITS = [
+    "$ab", "${ab}", '"$ab"', "'$ab'", "$ab ", "$", "a=", "-", "\\", "\t", "> ", ">>", "2>&1", "2>&1 ",
+    ">/dev/null ", "&", "; ", "|", "\n", "a.", "do ", "<<", "<<'a'", "<<'a'\n", "<<-'a'\n\t", "\t\n",
+    "-NoProfile ", "[", "*", '"']
+
+
+@pytest.mark.parametrize("unit", UNITS)
+@pytest.mark.parametrize("head", ["ls ", 'ls "', "cat > a.py <<'EOF'\n", 'for f in *; do bash -n "$f" ', "pwsh "])
+def test_no_repeated_unit_makes_a_reader_slow(head, unit):
+    """Every reader, on input it must give up on. 4,000 characters is what `main` judges in
+    its own process, where running out of time could let a command through."""
+    text = head + unit * (4_000 // len(unit)) + "("
+    start = time.process_time()
+    scope_data.without_reads(text)
+    scope_data.blank_message_literals("git commit -m " + text)
+    scope_data.only_compiles(text + "py_compile")
+    assert time.process_time() - start < 2
