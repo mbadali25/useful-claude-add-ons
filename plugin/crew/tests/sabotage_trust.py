@@ -1449,7 +1449,7 @@ TRUST_MUTATIONS = (
      _DATA_ + "test_copy_to_an_ancestor_blocked[last-argument]"),
     ("scope guard: any module only compiles its files (CLDDEV-253)", DATA,
      'and words[1:3] == ["-m", "py_compile"])', 'and words[1:2] == ["-m"])',
-     _DATA_ + "test_wildcard_given_to_a_script_blocked[other-module]"),
+     _DATA_ + "test_wildcard_given_to_a_script_blocked[other-module-beside-check]"),
     ("scope guard: any program may run beside a compile check (CLDDEV-253)", DATA,
      "_stage_compiles(stage) or _stage_reads(stage) or _stage_assigns(stage) for stage in stages)",
      "True for stage in stages)",

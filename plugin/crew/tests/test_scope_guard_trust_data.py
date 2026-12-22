@@ -374,6 +374,7 @@ GLOB = "verify_t" + "*st.py"
     pytest.param(f"bash -n +n {GLOB} $V", id="check-switched-off"),
     pytest.param(f"bash -x {GLOB} $V", id="shell-trace"),
     pytest.param(f"python -m runpy {GLOB} $V", id="other-module"),
+    pytest.param(f"python -m runpy {GLOB} $V; python -m py_compile a.py", id="other-module-beside-check"),
     pytest.param(f"PYTHONPATH=/tmp python -m py_compile {GLOB} $V", id="module-path"),
     pytest.param(f"bash -n $(python {GLOB} $V)", id="check-substitution"),
     pytest.param(f"for f in {GLOB} $V; do A=\"$A $f\"; done; python $A", id="collected"),
