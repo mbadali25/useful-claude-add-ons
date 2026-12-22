@@ -235,6 +235,15 @@ read entries under any `## [` heading.
 - crew 1.3.286: re-bump only - number on the CLDDEV-204/243 branch (PR #886, commit be9fc068e, pushed, never on main) before merging main (crew 1.3.285, PR #883) changed plugin/crew; the change is recorded under crew 1.3.287
 - crew 1.3.311: re-bump only - number on this branch (PR #916, commit 37c4d23fa, pushed, never on main) whose review found that a filter value could run a script and a path join could feed a copy; those exemptions are removed and the change is recorded under crew 1.3.312. Earlier heads of PR #916 also carried 1.3.309 (commit 9b06f4979) and 1.3.310 (commit 31b3f5be1); on main those two numbers are the CLDDEV-276 and CLDDEV-294 changes below
 
+### Fixed - crew 1.3.313 - batch: CLDDEV-299
+
+#### Fixed - crew: an arithmetic shift no longer hides the lines after it from the guards (CLDDEV-299)
+
+- **Summary.** The cloud, environment and Terraform guards and the commit trailer check now judge the lines after a bash arithmetic shift such as `((x=1<<2))`.
+- They took its `<<` for the start of a here-document and read the next lines as data, so a force push, a destructive SQL statement, a `terraform destroy` or an environment dump there passed. The same held for `for ((...))`, `$[...]`, array subscripts and a `((` split over two lines.
+- The cloud guard also judges the text of a here-document that has no end line instead of dropping it.
+- Each guard still judges the command as written, so nothing that was refused before is now allowed.
+
 ### Fixed - crew 1.3.312: two git reads no longer refuse a command
 
 - **Summary.** Reading the machine config beside `git ls-tree`, or a `git grep` with a quoted pathspec, is no longer read as changing it.
