@@ -239,7 +239,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 1.3.310**: Python division, a few non-script wildcards and two git reads no longer refuse a command. The scope guard no longer refuses a command because a division `/` in a Python here-document was read as the drive root a copy writes to, or because a `*` or `[` in a filter or a .NET type name was read as a wildcard script path. Reading the machine config beside `git ls-tree` or a `git grep` with a quoted pathspec is no longer read as changing it.
+- **crew 1.3.311**: Python division, a few non-script wildcards and two git reads no longer refuse a command. The scope guard no longer refuses a command because a division `/` in a Python here-document was read as the drive root a copy writes to, or because a `*` or `[` in a filter or a .NET type name was read as a wildcard script path. Reading the machine config beside `git ls-tree` or a `git grep` with a quoted pathspec is no longer read as changing it.
 - **crew 1.3.308**: A command after a backslash and a Windows line ending is judged. The scope guard now also judges a command that follows a backslash and a Windows line ending, which some bash builds run as a separate command.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

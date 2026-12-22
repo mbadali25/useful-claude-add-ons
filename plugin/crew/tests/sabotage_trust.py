@@ -996,8 +996,7 @@ TRUST_MUTATIONS = (
      _SH_ + "test_a_wildcard_script_given_a_variable_is_refused"),
     ("scope guard: a file command's glob and variable is a wildcard script again "
      "(the original over-block)", GUARD,
-     "        data_at = _data_command_index(segment, [word for word, _ in pairs], tool,\n"
-     "                                      loops_are_data)\n",
+     "        data_at = _data_command_index(segment, [word for word, _ in pairs], tool, loops_are_data)\n",
      "        data_at = None\n",
      _FP_ + "test_a_harmless_command_is_allowed"),
     ("scope guard: any bracket word is a PowerShell type literal (fail-open)", GUARD,
