@@ -36,8 +36,8 @@ A fifth file, `session-relay`, is not a role: it is a transport agent on Haiku 5
 Internal messaging uses ListAgents and SendMessage. If ListAgents is unavailable at runtime, it still sends to the name exactly as given and marks that line `could not verify recipient` in its report.
 
 **The coordinator is a model pin, not a role.** Set `dev.roles.coordinator` (for example
-`{"provider": "claude", "model": "claude-opus-5-5"}`) and `dev.roles.developer` (for example
-`{"provider": "claude", "model": "claude-sonnet-5-5"}`) in `/crew:model`. A wave prints the
+`{"provider": "claude", "model": "claude-opus-5-6"}`) and `dev.roles.developer` (for example
+`{"provider": "claude", "model": "claude-sonnet-5-6"}`) in `/crew:model`. A wave prints the
 coordinator pin and puts the developer model on every lane launch. Both default to unset, which
 changes nothing. A Claude pin takes a full Claude id or `opus`, `sonnet`, `haiku` or `fable`
 (Fable 5.2). Fable runs only when you pin it like this; crew never picks it for you.

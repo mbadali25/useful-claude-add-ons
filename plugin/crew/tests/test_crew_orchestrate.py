@@ -14,13 +14,18 @@ import crew_orchestrate as orch
 # pylint: disable=protected-access
 ROOT = Path(context._ROOT)
 KEY = "CLDDEV-98"
-H, S, O, F = "claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2"
-NAMES = {H: "Haiku 5.5", S: "Sonnet 5.5", O: "Opus 5.5", F: "Fable 5.2", None: None}
+H, S, O, F = "claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6", "claude-fable-5-2"
+S55, O55 = "claude-sonnet-5-5", "claude-opus-5-5"
+NAMES = {H: "Haiku 5.5", S: "Sonnet 5.6", O: "Opus 5.6", F: "Fable 5.2",
+         S55: "Sonnet 5.5", O55: "Opus 5.5", None: None}
 ROWS = {
     H: (H, H, H, S, S, F, F, F, F, None),
     S: (S, S, S, O, O, F, F, F, F, None),
     O: (O, O, O, F, F, F, F, F, F, None),
     F: (F, F, F, F, F, F, F, F, F, None),
+    # CLDDEV-281: a 5.5 pin still runs as given, then steps up from its 5.6 rung.
+    S55: (S55, S55, S55, O, O, F, F, F, F, None),
+    O55: (O55, O55, O55, F, F, F, F, F, F, None),
 }
 FIRST = '{"kind":"route","n":1}'
 SECOND = '{"kind":"route","n":2}'
@@ -68,7 +73,9 @@ def test_reports():
     code, report = _cli("model", "--start", H, "--round", "4", "--json")
     assert code == 0 and json.loads(report) == orch.model_for_round(H, 4)
     code, table = _cli("tables")
-    assert code == 0 and all(name in table for name in ROWS) and "restart" in table
+    assert code == 0 and all(name in table for name in (H, S, O, F)) and "restart" in table
+    # CLDDEV-281: the table lists the current ladder only, not the 5.5 pins it still accepts
+    assert S55 not in table and O55 not in table
 
 
 def _write(path, content):

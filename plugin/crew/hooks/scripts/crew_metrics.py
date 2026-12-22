@@ -457,18 +457,22 @@ TOKEN_FIELDS = ("input_tokens", "output_tokens", "cache_read_input_tokens",
 # published 1.25x (5-minute TTL) and 2x (1-hour TTL) of the input rate. A
 # cache-read rate the table states is used as stated (Fable 5.2 0.20 - $8/$40 and 2.5% per the
 # models overview page, added 2026-11-10, not in the cached table; Fable 5.1 0.25, Fable 5
-# 1.00, Opus 5.5 0.20, Sonnet 0.20); where it states none the standard 0.1x of
+# 1.00, Opus 5.5 0.20, Sonnet 5 0.20; Opus 5.6 0.20, Sonnet 5.6 and 5.5 0.10, from the
+# pricing page 2026-12-21, not in the cached table); where it states none the standard 0.1x of
 # input is ASSUMED (opus-5, opus-4.x, sonnet-4-6, haiku). Haiku 5.5 messages
 # with a prompt above 100K tokens use PRICES_LONG ($0.50 in / $2.50 out, cache
 # read ASSUMED 0.1x). A model with no entry makes cost UNKNOWN, never a partial sum.
-PRICES_AS_OF = "2026-10-06"
+PRICES_AS_OF = "2026-12-21"
 PRICES_SOURCE = ("claude-api skill model table (cached 2026-10-06; "
                  "https://platform.claude.com/docs/en/about-claude/pricing); "
                  "cache write 1.25x (5m) / 2x (1h) of input; cache read as stated "
                  "there, else assumed 0.1x of input; Haiku 5.5 above a 100K prompt at "
                  "$0.50 in / $2.50 out, its cache read assumed 0.1x; claude-fable-5-2 "
                  "($8 in / $40 out, cache read $0.20) is from the models overview "
-                 "page (2026-11-10), not that table")
+                 "page (2026-11-10), not that table; claude-opus-5-6 ($4 in / $20 out, "
+                 "cache read $0.20) and claude-sonnet-5-6 ($2 in / $10 out, cache read "
+                 "$0.10), and claude-sonnet-5-5's cache read $0.10, are from the pricing "
+                 "page (2026-12-21)")
 
 
 def _price(inp, out, cache_read=None):
@@ -483,12 +487,14 @@ PRICES = {
     "claude-mythos-5-1": _price(10.0, 50.0, 0.25),
     "claude-fable-5": _price(10.0, 50.0, 1.0),
     "claude-mythos-5": _price(10.0, 50.0, 1.0),
+    "claude-opus-5-6": _price(4.0, 20.0, 0.20),
     "claude-opus-5-5": _price(4.0, 20.0, 0.20),
     "claude-opus-5": _price(5.0, 25.0),
     "claude-opus-4-8": _price(5.0, 25.0),
     "claude-opus-4-7": _price(5.0, 25.0),
     "claude-opus-4-6": _price(5.0, 25.0),
-    "claude-sonnet-5-5": _price(2.0, 10.0, 0.20),
+    "claude-sonnet-5-6": _price(2.0, 10.0, 0.10),
+    "claude-sonnet-5-5": _price(2.0, 10.0, 0.10),
     "claude-sonnet-5": _price(2.0, 10.0, 0.20),
     "claude-sonnet-4-6": _price(3.0, 15.0),
     "claude-haiku-5-5": _price(0.10, 0.50),

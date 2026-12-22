@@ -29,7 +29,7 @@ PLUGIN = os.path.dirname(os.path.dirname(SCRIPTS))
 REPO = os.path.dirname(os.path.dirname(PLUGIN))  # the repo root, above plugin/
 MODULE = os.path.join(SCRIPTS, "crew_triage.py")
 GONE = object()  # the key is absent
-SONNET, OPUS, FABLE, HAIKU = ("claude-sonnet-5-5", "claude-opus-5-5",
+SONNET, OPUS, FABLE, HAIKU = ("claude-sonnet-5-6", "claude-opus-5-6",
                               "claude-fable-5-2", "claude-haiku-5-5")
 ORDER = (HAIKU, SONNET, OPUS, FABLE)
 
@@ -384,8 +384,8 @@ ROUTE_FACTS = {  # route -> (ticket_status, notify, suggest_breakdown)
     "needs-size": ("Blocked or Parked", True, False),
 }
 MODEL_FACTS = {  # model -> (model_name, effort)
-    HAIKU: ("Haiku 5.5", "low"), SONNET: ("Sonnet 5.5", "medium"),
-    OPUS: ("Opus 5.5", "high"), FABLE: ("Fable 5.2", "high"),
+    HAIKU: ("Haiku 5.5", "low"), SONNET: ("Sonnet 5.6", "medium"),
+    OPUS: ("Opus 5.6", "high"), FABLE: ("Fable 5.2", "high"),
 }
 NULL_ON = {  # key -> routes where it is null (and only there)
     "size": {"needs-size"},
@@ -473,7 +473,7 @@ def check_post(mod):
     """The post line names the size, the score with factors, and the model."""
     out = mod.triage(task(size="M", factors=_fac(complexity=1, risk=2)))
     want = ("size M; score 3 (complexity 1, systems 0, risk 2, ambiguity 0); "
-            "model Opus 5.5")
+            "model Opus 5.6")
     bad = [] if out["post"] == want else [("post", out["post"])]
     out = mod.triage(task(size="L"))
     if "epic: break down" not in out["post"]:
@@ -736,11 +736,11 @@ def test_the_cli_prints_the_tables():
             "  legacy                        +1",
             "  legacy and money              +1 more",
             "  legacy and 2+ systems         +1 more",
-            "  score 0-2                   Sonnet 5.5",
-            "  score 3-5                   Opus 5.5",
+            "  score 0-2                   Sonnet 5.6",
+            "  score 3-5                   Opus 5.6",
             "  score 6+                    Fable 5.2",
-            "  risk 2                        Opus 5.5 at least",
-            "  docs only, risk below 2       Sonnet 5.5",
+            "  risk 2                        Opus 5.6 at least",
+            "  docs only, risk below 2       Sonnet 5.6",
             "Mechanical task types (size S or M): Haiku 5.5"):
         assert line in lines, line
     assert "  " + ", ".join(sorted(MECHANICAL_KINDS)) in lines

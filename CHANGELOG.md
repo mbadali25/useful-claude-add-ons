@@ -198,6 +198,18 @@ read entries under any `## [` heading.
 - crew 1.3.278: re-bump only - number on the CLDDEV-218/223/221 branch (PR #878, commit cd2a6aef1, pushed, never on main) whose review found the ratio-only R13 self-check let the quadratic mutant pass under bursty load; the fix moved it to crew 1.3.279
 - crew 1.3.286: re-bump only - number on the CLDDEV-204/243 branch (PR #886, commit be9fc068e, pushed, never on main) before merging main (crew 1.3.285, PR #883) changed plugin/crew; the change is recorded under crew 1.3.287
 
+### Changed — crew 1.3.300: model pins move from Sonnet and Opus 5.5 to 5.6 (CLDDEV-281)
+
+- **Summary.** `crew` 1.3.300 moves its triage defaults, fallback model, model labels and price table to Sonnet 5.6 and Opus 5.6, with cache-read prices from the pricing page on 2026-12-21. A ticket that still pins a 5.5 model keeps it in rounds 1-3 and steps up from the matching 5.6 rung after that.
+
+### Changed — obsidian-vault 0.5.6: the gardener runs Sonnet 5.6 at high effort (CLDDEV-281)
+
+- **Summary.** `obsidian-vault` 0.5.6 pins the gardener to Sonnet 5.6 and passes `--effort high`. If the `claude` CLI rejects `--effort`, it retries once without it. That path was tested with a stubbed old CLI, not a real one.
+
+### Changed — rule-of-two 0.1.4: the Claude reviewer's fallback is Opus 5.6 (CLDDEV-281)
+
+- **Summary.** `rule-of-two` 0.1.4 changes the fallback model id used for the Claude reviewer from `claude-opus-5` to `claude-opus-5-6`.
+
 ### Changed — crew 1.3.299: the scope guard closes more trust-text gaps (CLDDEV-215)
 
 - **Summary.** `crew` 1.3.299 makes the scope guard refuse more ways a command could write the verify-gate trust record: run-time imports beside a writer call, quote-split or brace-built call names, git commands that write a file into the store, short file-name aliases and dot-segment paths.
