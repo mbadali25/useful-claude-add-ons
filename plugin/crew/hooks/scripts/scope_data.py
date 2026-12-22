@@ -1,17 +1,16 @@
 """Reads for scope_guard.py which part of a Bash command is only data (CLDDEV-253).
 
-The guard's trust rules judge a command by its text, so a search for the auto-owner key, or a
-note that is only saved, read as the change they mention.
+The guard's trust rules judge a command by its text, so a search for the auto-owner key read as
+the change it mentions.
 What is only data is found here, and nothing is run:
 
 * `without_reads`: a command that only reads and prints, without what it reads.
-* `without_saved_data`: a command that only saves text, without that text.
 * `only_compiles`: a wildcard's files are compiled by `py_compile`, not run.
 * `blank_message_literals`: the command without its literal commit and PR messages.
 
-A command is read only when all of it is plain: literal words, separators, simple redirects,
+A command is read only when all of it is plain: literal words, separators, `2>/dev/null`,
 and variables it has itself set to a value (or `$HOME`). Anything else (a substitution,
-subshell, brace, comment, `!`, an unquoted backslash, `&>`, `|&`, a newline inside quotes, an
+redirect, subshell, brace, comment, `!`, an unquoted backslash, `&>`, `|&`, a newline inside quotes, an
 inherited or special variable such as `$BASH_EXECUTION_STRING`, which holds the command's own
 text) gives no reading, and the guard then judges the whole command as before. So does any
 program not listed here: every list is an allowlist, and what is not on it is not data.
@@ -20,19 +19,14 @@ import re
 
 TEXT_ONLY_LIMIT = 50_000  # characters of a command read here or by the text-only rule
 ASSIGNMENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
-_QUOTE_RE = re.compile(r"[\"'\\]")
 GIT_TEXT_SUBCOMMANDS = frozenset({"log", "show", "diff", "status", "ls-files", "rev-parse",
                                    "blame"})
-PROSE_EXTENSIONS = frozenset({"md", "txt", "json", "yml", "yaml", "log", "csv", "html",
-                               "diff", "patch"})
-HEREDOC_OPEN_RE = re.compile(r"<<(-?)[ \t]*(['\"])([A-Za-z_][A-Za-z0-9_]*)\2([^\n]*)\n")
 _QUIET_REDIRECT = r"(?:[12]?>&[12]|(?:&|[12])?>>?[ \t]*/dev/null)(?=[ \t\n;&|]|$)"
 # The whole name or nothing: `$ab` read as `$a` and `b` too makes a failed match exponential.
 _VAR = r"\$(?:[A-Za-z]\w*(?!\w)|\{[A-Za-z]\w*\})"
 _PLAIN_TOKEN_RE = re.compile(
     rf"""(?P<skip>[ \t]+|{_QUIET_REDIRECT})"""
     r"""|(?P<sep>&&|\|\||;(?![;&])|\|(?!&)|&(?!>)|\n)"""
-    r"""|(?P<redirect>\d?(?:>>?|<)(?![<>&(|]))"""
     rf"""|(?P<word>(?:(?:[\w./:=,+@%~^*?-]|'[^'\n]*'|{_VAR}"""
     rf"""|"(?:[^"\\$`!\n]|\\[^\n]|{_VAR}|\$(?=["|) \\]))*")+|[\]\[])(?=[ \t\n;&|<>]|$))""",
     re.ASCII)
@@ -48,24 +42,21 @@ _USED_NAME_RE = re.compile(r"\$\{?(\w+)")
 
 
 class _Stage:  # pylint: disable=too-few-public-methods
-    """One command of a plain pipeline: raw words, `(operator, raw target)` redirects, span."""
+    """One command of a plain pipeline: its raw words and its span."""
 
     def __init__(self):
-        self.lead, self.words, self.redirects, self.start, self.end = [], [], [], None, None
+        self.lead, self.words, self.start, self.end = [], [], None, None
 
-    def add(self, token, operator):
-        if operator:
-            self.redirects.append((operator.strip("0123456789"), token.group()))
-        elif not self.words and token.group() in _LEAD_WORDS:
+    def add(self, token):
+        if not self.words and token.group() in _LEAD_WORDS:
             self.lead.append(token.group())
             return
-        else:
-            self.words.append(token.group())
+        self.words.append(token.group())
         self.start = token.start() if self.start is None else self.start
         self.end = token.end()
 
     def empty(self):
-        return not (self.lead or self.words or self.redirects)
+        return not (self.lead or self.words)
 
 
 def _unquoted(raw):
@@ -76,21 +67,16 @@ def _unquoted(raw):
 
 def _split_plain(command):
     """`command` as a list of pipelines of `_Stage`, or None when any of it is not plain."""
-    pipelines, stage, last, operator, pos = [[]], _Stage(), "\n", "", 0
+    pipelines, stage, last, pos = [[]], _Stage(), "\n", 0
     while pos < len(command):
         token = _PLAIN_TOKEN_RE.match(command, pos)
         if not token:
             return None
         pos = token.end()
-        if token["redirect"]:
-            if operator:
-                return None
-            operator = token.group()
-        elif token["word"]:
-            stage.add(token, operator)
-            operator = ""
+        if token["word"]:
+            stage.add(token)
         elif token["sep"]:
-            if operator or stage.empty() and token.group() != "\n":
+            if stage.empty() and token.group() != "\n":
                 return None
             if stage.empty():  # a blank line, or the newline after `|`, `&&` or `||`
                 continue
@@ -99,7 +85,7 @@ def _split_plain(command):
             stage = _Stage()
             if last != "|":
                 pipelines.append([])
-    if operator or stage.empty() and last in ("|", "&&", "||"):
+    if stage.empty() and last in ("|", "&&", "||"):
         return None
     if not stage.empty():
         pipelines[-1].append(stage)
@@ -107,8 +93,7 @@ def _split_plain(command):
 
 
 def _stage_assigns(stage):
-    return bool(stage.words) and not stage.redirects and all(
-        ASSIGNMENT_RE.match(word) for word in stage.words)
+    return bool(stage.words) and all(ASSIGNMENT_RE.match(word) for word in stage.words)
 
 
 def _names_are_own(stages):
@@ -117,7 +102,7 @@ def _names_are_own(stages):
     own = {"HOME"}
     for stage in stages:
         sets = _stage_assigns(stage)
-        for index, word in enumerate(stage.words + [raw for _, raw in stage.redirects]):
+        for index, word in enumerate(stage.words):
             shown = _QUOTED_PIECE_RE.sub(lambda hit: hit[0] if hit[1] is None else "", word)
             if not own.issuperset(_USED_NAME_RE.findall(shown)):
                 return False
@@ -226,25 +211,16 @@ _OPTIONS_MATTER = frozenset({"git", "gh", "rg", "sed", "test", "["})
 
 
 def _stage_reads(stage):
-    check = _READING_COMMANDS.get(stage.words[0]) if stage.words and not stage.redirects else None
+    check = _READING_COMMANDS.get(stage.words[0]) if stage.words else None
     if not check or stage.words[0] in _OPTIONS_MATTER and any(
             "$" in _QUOTED_PIECE_RE.sub("", word) for word in stage.words if word != "$HOME"):
         return False
     return check([_unquoted(word) for word in stage.words[1:]])
 
 
-AUTO_KEY_RE = re.compile("verifyTrust", re.IGNORECASE)
-
-
-def names_key(text):
-    """True when `text` spells the auto-owner key, joined over quotes or not."""
-    return bool(AUTO_KEY_RE.search(_QUOTE_RE.sub("", text)))
-
-
 def _stage_runs_nothing(stage):
     """True for a `cd`, an assignment or a loop's own words."""
-    return _stage_assigns(stage) or (
-        not stage.redirects and stage.words[:1] in ([], ["cd"], ["for"], ["done"], ["fi"]))
+    return _stage_assigns(stage) or stage.words[:1] in ([], ["cd"], ["for"], ["done"], ["fi"])
 
 
 def without_reads(command):
@@ -262,68 +238,12 @@ def without_reads(command):
     return kept if kept.strip(" \t\n;&|") else ""
 
 
-_SAVED_NAME_RE = re.compile(r"[\w-][\w.-]*\.(\w+)", re.ASCII)
 _PYTHON_WORD_RE = re.compile(r"(?:python(?:3(?:\.[0-9]+)?)?|py|pypy3?)(?:\.exe)?")
-
-
-def _saves_text(dest):
-    """True for a file a here-document may fill with text: a literal last name with a prose
-    extension that is no crew config and no Claude settings file. Never a program."""
-    parts = dest.lower().split("/")
-    name = _SAVED_NAME_RE.fullmatch(parts[-1])
-    if not name or re.search(r"[*?\\]", dest) or {".git", "hooks"}.intersection(parts):
-        return False
-    if re.fullmatch(r"(?:config|settings.*)\.json", parts[-1]):
-        return False
-    return name[1] in PROSE_EXTENSIONS
-
-
-def _without_heredoc_bodies(command):
-    """`command` with each quoted here-document turned into a `< @here:N@` redirect, and how
-    many there are; or None when one does not end."""
-    out, count, pos = [], 0, 0
-    last = command.rfind("\n") + 1  # an opener past it has no body, and is slow to look for
-    while opened := HEREDOC_OPEN_RE.search(command, pos, last):
-        dash, delimiter = opened[1], opened[3]
-        end = re.compile(r"^" + ("\t*" if dash else "") + re.escape(delimiter) + r"$", re.M).search(
-            command, opened.end())
-        if not end:
-            return None
-        out += [command[pos:opened.start()], f" < @here:{count}@ ", opened[4], "\n"]
-        count, pos = count + 1, end.end()
-    return "".join(out) + command[pos:], count
-
-
-def _saves_here(stage, number):
-    """True when `stage` is `cat > FILE` or `cat >> FILE` of here-document `number`, for text."""
-    sources = [raw for op, raw in stage.redirects if op == "<"]
-    dests = [_unquoted(raw) for op, raw in stage.redirects if op != "<"]
-    return (not stage.lead and stage.words == ["cat"] and sources == [f"@here:{number}@"]
-            and len(dests) == 1 and _saves_text(dests[0]))
-
-
-def without_saved_data(command):
-    """`command` without its here-document bodies when all it does is save text, else None:
-    each body goes through `cat` to a prose file, and every other command is a reader or an
-    assignment. Nothing on the line can then run, copy or send the file, by any name."""
-    parts = _without_heredoc_bodies(command) if (
-        "<<" in command and "@here:" not in command and len(command) <= TEXT_ONLY_LIMIT) else None
-    pipelines = _plain_pipelines(parts[0]) if parts and parts[1] else None
-    if pipelines is None:
-        return None
-    saved = 0
-    for pipeline in pipelines:
-        if len(pipeline) == 1 and _saves_here(pipeline[0], saved):
-            saved += 1
-        elif not all(_stage_reads(stage) or _stage_assigns(stage) for stage in pipeline):
-            return None
-    return parts[0] if saved == parts[1] else None
 
 
 def _stage_compiles(stage):
     words = stage.words
-    return (not stage.redirects and bool(_PYTHON_WORD_RE.fullmatch("".join(words[:1])))
-            and words[1:3] == ["-m", "py_compile"])
+    return bool(_PYTHON_WORD_RE.fullmatch("".join(words[:1]))) and words[1:3] == ["-m", "py_compile"]
 
 
 def only_compiles(command):

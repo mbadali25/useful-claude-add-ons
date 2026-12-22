@@ -840,21 +840,20 @@ the same short list a saved probe gets. Other readers, such as <code>head</code>
 <code>cat &gt;</code>. You may use one literal assignment
 to set the destination. Otherwise, pipes, redirects, quotes, variables,
 substitutions, globs, comments and assignments keep the body under review.</p>
-<p>In Bash, these plain commands no longer count as a change to the machine trust setting:</p>
+<p>Put a space or an operator after the closing quote of a delimiter: Bash reads <code>'EOF'2&gt;&amp;1</code> as
+the delimiter <code>EOF2</code>, so the guard judges such a body in full.</p>
+<p>In Bash, this plain command no longer counts as a change to the machine trust setting:</p>
 <ul>
 <li>A search or listing that only names the setting. Every command that runs must be a
   reader, such as <code>grep</code>, <code>rg</code>, <code>cat</code>, <code>head</code>, <code>ls</code>, <code>git log</code>, <code>git diff</code> or <code>git show</code>,
   with no output saved to a file. Beside any other program, the name still triggers the guard.
   For <code>git</code>, <code>rg</code> and <code>gh</code>, only common read-only options are accepted, spelled in full.</li>
-<li>Notes saved by <code>cat</code> with a quoted delimiter to a text file such as <code>.md</code>, <code>.txt</code> or
-  <code>.json</code>, when the command does nothing else but read. Run, copy, commit or post the
-  file in a separate command.</li>
 </ul>
 <p>The only variables these commands may use are ones set earlier in the same command, with a
 short or lowercase name, and <code>$HOME</code>. A copy beside a listing of your home folder is judged as
 before: put the listing in a separate command.</p>
-<p>None of this covers a saved script. One that names the setting can still trigger the guard,
-even if it only reads. Save it with the Write tool instead.</p>
+<p>A saved note or script that names the setting can still trigger the guard. Save it with the
+Write tool instead.</p>
 <p>The wildcard check also accepts <code>python -m py_compile FILES</code> when the command does nothing
 else but read. After a <code>cd</code>, inside a loop or beside another program it is judged as before.
 PowerShell commands get none of these allowances.</p>

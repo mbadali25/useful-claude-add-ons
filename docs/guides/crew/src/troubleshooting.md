@@ -671,22 +671,22 @@ the same short list a saved probe gets. Other readers, such as `head`, `git diff
 to set the destination. Otherwise, pipes, redirects, quotes, variables,
 substitutions, globs, comments and assignments keep the body under review.
 
-In Bash, these plain commands no longer count as a change to the machine trust setting:
+Put a space or an operator after the closing quote of a delimiter: Bash reads `'EOF'2>&1` as
+the delimiter `EOF2`, so the guard judges such a body in full.
+
+In Bash, this plain command no longer counts as a change to the machine trust setting:
 
 - A search or listing that only names the setting. Every command that runs must be a
   reader, such as `grep`, `rg`, `cat`, `head`, `ls`, `git log`, `git diff` or `git show`,
   with no output saved to a file. Beside any other program, the name still triggers the guard.
   For `git`, `rg` and `gh`, only common read-only options are accepted, spelled in full.
-- Notes saved by `cat` with a quoted delimiter to a text file such as `.md`, `.txt` or
-  `.json`, when the command does nothing else but read. Run, copy, commit or post the
-  file in a separate command.
 
 The only variables these commands may use are ones set earlier in the same command, with a
 short or lowercase name, and `$HOME`. A copy beside a listing of your home folder is judged as
 before: put the listing in a separate command.
 
-None of this covers a saved script. One that names the setting can still trigger the guard,
-even if it only reads. Save it with the Write tool instead.
+A saved note or script that names the setting can still trigger the guard. Save it with the
+Write tool instead.
 
 The wildcard check also accepts `python -m py_compile FILES` when the command does nothing
 else but read. After a `cd`, inside a loop or beside another program it is judged as before.

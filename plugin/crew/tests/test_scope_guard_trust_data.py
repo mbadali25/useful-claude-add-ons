@@ -73,12 +73,9 @@ def test_key_in_a_saved_program_is_judged_as_before(command):
     pytest.param("S=/tmp/x; " + saved('"$S/body.md"', f"the {K}.{A} key"), id="variable"),
     pytest.param("S=/tmp/x; " + saved('"$S/body.md"', f"the {K}.{A} key", 'wc -l "$S/body.md"; ls -la "$S"'),
                  id="read-back"),
-    pytest.param(f"S=/tmp/x\ncat <<'EOF' > \"$S/body.md\"\n{K}\nEOF\n" + saved('"$S/b.json"', JSON,
-                 "git status --short"),
-                 id="two-files"),
     pytest.param(f"S=/tmp/x\ncat >> \"$S/log.md\" <<-'EOF'\n\t{K}\n\tEOF", id="appended"),
 ])
-def test_key_in_saved_text_allowed(command):
+def test_key_in_saved_text_main_allows(command):
     assert refusal(command) is None
 
 
@@ -160,6 +157,9 @@ def test_program_used_otherwise_blocked(rest):
 
 @pytest.mark.parametrize("command", [
     pytest.param(saved(CFG, JSON), id="config"),
+    pytest.param(OWN + saved('"$S/body.md"', f"the {K}.{A} key"), id="note"),
+    pytest.param(f"S=/tmp/x\ncat <<'EOF' > \"$S/body.md\"\n{K}\nEOF\n"
+                 + saved('"$S/b.json"', JSON, "git status --short"), id="two-notes"),
     pytest.param(f'C={CFG}; ' + saved('"$C"', JSON), id="config-variable"),
     pytest.param(OWN + saved('"$D/config.json"', JSON), id="config-name"),
     pytest.param(OWN + saved('"$D/config.JSON"', JSON), id="config-case"),
@@ -429,6 +429,29 @@ def test_wildcard_given_to_a_script_blocked(command):
     assert "wildcard script path" in (refusal(command) or "")
 
 
+# Bash glues what follows the closing quote to the delimiter, so the text ends before the plain
+# `EOF` line and the script in between runs.
+@pytest.mark.parametrize("command", [
+    pytest.param(f"python - <<'EOF'2>&1\nx = 1\nEOF2\npython {GLOB} $V\nEOF\n", id="python-both"),
+    pytest.param(f"python - <<\"EOF\"2>&1\nx = 1\nEOF2\npython {GLOB} $V\nEOF\n", id="python-double-quoted"),
+    pytest.param(f"python - <<'EOF'2>/dev/null\nx = 1\nEOF2\npython {GLOB} $V\nEOF\n", id="python-quiet"),
+    pytest.param(f"python - <<'EOF'1> /tmp/a.md\nx = 1\nEOF1\npython {GLOB} $V\nEOF\n", id="python-output"),
+    pytest.param(f"python - <<'EOF'\r\nx = 1\nEOF\r\npython {GLOB} $V\nEOF\n", id="python-return"),
+    pytest.param(f"python - <<'EOF'\f\nx = 1\nEOF\f\npython {GLOB} $V\nEOF\n", id="python-form-feed"),
+    pytest.param(f"python - <<'EOF'2>&1\npython - <<'Z'\nEOF2\npython {GLOB} $V\nZ\n", id="inner-opener"),
+    pytest.param(f"cat > /tmp/a.md <<'EOF'2>&1\nx\nEOF2\npython {GLOB} $V\nEOF\n", id="cat-both"),
+    pytest.param(f"cat > /tmp/a.md <<'EOF'2>/dev/null\nx\nEOF2\npython {GLOB} $V\nEOF\n", id="cat-quiet"),
+    pytest.param(f"cat <<'EOF'1> /tmp/a.md\nx\nEOF1\npython {GLOB} $V\nEOF\n", id="cat-output"),
+])
+def test_a_longer_delimiter_hides_no_line(command):
+    assert "wildcard script path" in (refusal(command) or "")
+
+
+@pytest.mark.parametrize("tail", ["", " 2>&1"])
+def test_a_plain_delimiter_still_ends_python_text(tail):
+    assert refusal(f"python - <<'EOF'{tail}\nprint('plugin/*.py $V')\nEOF\n") is None
+
+
 def test_a_real_verb_stays_refused_beside_data():
     verb = "app" + "rove"
     assert refusal(f"grep x a.md; python {SCRIPT} {verb}")
@@ -440,7 +463,6 @@ def test_a_real_verb_stays_refused_beside_data():
     pytest.param("cat " + "a" * 49_000 + " \\", id="word"),
     pytest.param('echo "' + "\\a" * 24_000, id="open-quote"),
     pytest.param("ls a;" * 9_900 + "\\", id="stages"),
-    pytest.param("".join(saved(f"/tmp/{n}.txt", K) for n in range(1_000)), id="bodies"),
     pytest.param("ls " + "$ab" * 26 + "(", id="variables"),
     pytest.param('ls "' + "$ab" * 26 + "(", id="quoted-variables"),
     pytest.param("ls " + "$" + "a" * 45_000 + "(", id="long-name"),
@@ -450,18 +472,9 @@ def test_a_real_verb_stays_refused_beside_data():
 ])
 def test_long_commands_are_read_in_bounded_time(command):
     start = time.process_time()
-    scope_guard._machine_text(command, command, "Bash")  # pylint: disable=protected-access
+    scope_data.without_reads(command)
+    scope_data.only_compiles(command + "py_compile")
     assert time.process_time() - start < 3
-
-
-def test_repeated_openers_are_read_in_linear_time():
-    def cost(count):
-        text = "ls " + "<<'a'" * count
-        start = time.perf_counter()
-        for _ in range(20):
-            scope_data.without_saved_data(text)
-        return time.perf_counter() - start
-    assert min(cost(8_000) for _ in range(3)) < 0.2
 
 
 UNITS = [
@@ -479,5 +492,5 @@ def test_no_repeated_unit_makes_a_reader_slow(head, unit):
     start = time.process_time()
     scope_data.without_reads(text)
     scope_data.blank_message_literals("git commit -m " + text)
-    scope_guard._without_saved_data(text, "Bash")  # pylint: disable=protected-access
+    scope_data.only_compiles(text + "py_compile")
     assert time.process_time() - start < 2

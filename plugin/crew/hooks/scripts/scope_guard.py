@@ -2362,9 +2362,10 @@ def _wildcard_script_refusal(text, runs_by_segment, tool=None, loops_are_data=Fa
 # shell arguments. Python may read stdin or a literal, non-startup .py file named
 # only in plain Python runs. Keep judging bodies that may launch code or import by
 # name. The other trust checks still see the Python program in full.
-_HEREDOC_OPEN_RE = scope_data.HEREDOC_OPEN_RE
+_HEREDOC_OPEN_RE = re.compile(r"<<(-?)[ \t]*(['\"])([A-Za-z_][A-Za-z0-9_]*)\2([^\n]*)\n")
 _AUTO_PYTHON = {"conftest.py", "sitecustomize.py", "usercustomize.py", "__init__.py", "__main__.py"}
-_PROSE_EXTENSIONS = scope_data.PROSE_EXTENSIONS
+_PROSE_EXTENSIONS = frozenset({"md", "txt", "json", "yml", "yaml", "log", "csv", "html",
+                               "diff", "patch"})
 _LITERAL_DEST_RE = re.compile(r"[^\s$`*?\[\]{}()<>|;&\\\"'~%!]+")
 _CAT_DEST_RE = re.compile(r"cat\s+>>?\s*(?:\"([^\"\n]+)\"|'([^'\n]+)'|(\S+))\s*")
 _PY_STDIN_RE = re.compile(
@@ -2515,7 +2516,8 @@ def _strip_heredocs(command, tool, consumer):
     out, pos = [], 0
     while True:
         opened = _HEREDOC_OPEN_RE.search(command, pos)
-        if not opened:
+        # Bash glues any other character after the closing quote to the delimiter (`'EOF'2>&1`).
+        if not opened or opened.group(4)[:1].strip(" \t;&|<>"):
             break
         dash, delimiter, tail = opened.group(1), opened.group(3), opened.group(4)
         body_start = opened.end()
@@ -2907,29 +2909,12 @@ def _config_read_only(written, tool):
     return _read_only(written)
 
 
-@functools.lru_cache(maxsize=8)
-def _without_saved_data(command, tool):
-    if tool != "Bash" or not isinstance(command, str):
-        return None
-    return scope_data.without_saved_data(command)
-
-
-def _machine_text(command, written, tool):
-    """What the machine-config check reads of one reading of `written`: the reading without
-    its read-only pipelines, and with the auto-owner key blanked where only saved data
-    (`_without_saved_data`) spells it. Every path in the bodies is still read."""
-    rest = _without_saved_data(written, tool)
-    if rest is not None and not scope_data.names_key(rest):
-        command = scope_data.AUTO_KEY_RE.sub("key", command)
-    return scope_data.without_reads(command) if tool == "Bash" else command
-
-
 def _machine_config_refusal(command, written, tool, cwd):
     """`_AUTO_REFUSAL` when a reading, as given or with its quotes deleted, may change the
     machine config, or None."""
     # The joined reading loses the quotes around a literal commit message.
     message = tool == "Bash" and isinstance(written, str) and _COMMIT_MESSAGE.fullmatch(written)
-    command = _machine_text(command, written, tool)
+    command = scope_data.without_reads(command) if tool == "Bash" else command
     # Check variable destinations before joining turns $HOME\out into $HOMEout.
     variable_dest = "$" in command and _variable_destination(command.replace("\\", "/"))
     for text in dict.fromkeys((command, _QUOTE_RE.sub("", command))):
@@ -3034,8 +3019,6 @@ def _trust_scan_refusal(command, plain, tool):
                 "call; only a person at a terminal trusts a repo")
     if plain:
         return None
-    saved = _without_saved_data(command, tool)  # words of a file nothing runs are no arguments
-    command = command if saved is None else saved
     if tool == "Bash" and scope_data.only_compiles(command):
         return None
     shaped = _without_property_shapes(_strip_heredocs(command, tool, "interpreter"), tool)
