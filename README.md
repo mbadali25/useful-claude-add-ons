@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.307**: A Stop no longer blocks every turn when Git Bash cannot be told. A Stop on a busy Windows host no longer blocks every turn. When Git Bash cannot be told, the completion audit runs directly and a fresh Stop is blocked at most twice, then let through with a visible notice naming the checks that did not run.
 - **crew 1.3.306**: The lines after a fake here-document opener are judged. The scope guard now skips a here-document body only when it can follow the command to a real opener. Text that looks like an opener inside a comment, a quote or another body no longer hides the lines bash runs after it.
-- Obsidian-vault 0.5.11 - 2026-12-22 - CLDDEV-192. The unused PowerShell copies of the obsidian-vault hooks are removed.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
