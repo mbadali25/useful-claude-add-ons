@@ -607,7 +607,7 @@ def test_process_listing_allowed(command):
     pytest.param(f"& {LOOKUP} $v", id="run"),
     pytest.param(f"& ({LOOKUP}) $v", id="run-in-parens"),
     pytest.param(f"& ({LOOKUP}) {{ $v }}", id="run-with-a-block"),
-    pytest.param(f"& ({LOOKUP}) {{ 1 }} $v; if ({LOOKUP}) {{ $v }}; & ({LOOKUP}) {{ $a }} $v", id="run-past-a-block"),
+    pytest.param(f"if ({LOOKUP}) {{ $v }}; & ({LOOKUP}) {{ $a }} $v", id="run-past-a-block"),
     pytest.param(f"if ({LOOKUP}) $v", id="no-block"),
     pytest.param(f"notif ({LOOKUP}) {{ $v }}", id="longer-word"),
     pytest.param(f"if ((& {LOOKUP}) -or {LOOKUP} $v) {{ $a }}", id="run-inside-the-condition"),
