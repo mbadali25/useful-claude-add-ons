@@ -1,9 +1,8 @@
 """scope_guard false positives that can be proven harmless, and the refusals that stay.
 
-A lone `/` is dropped only where it is a division operator or a comment of a
-quoted here-document that Python reads from stdin and that is the whole command.
-A few wildcard words are dropped only in shapes that cannot name a script.
-Everything else keeps the refusal, the false positives among it included.
+Only two PowerShell shapes are set aside for the wildcard-script rule, and two
+git commands are read as reads. A lone `/` is judged as before: the guard cannot
+tell from the text that it is no destination, so those refusals stay.
 
 Every case calls `scope_guard.trust_refusal` in-process: it reads the command
 text and starts nothing.
@@ -34,21 +33,10 @@ _REPEAT = ("while($c){ \"{0}{1}\" -f ('  '*$d),$c.ProcessId,$c.CreationDate.ToUn
            "$c.CommandLine }")
 
 ALLOWED = [
-    ("Bash", _python("# keep a copy of the file\nratio = 13 / 18"), "division-and-comment"),
-    ("Bash", _python("# copy a / b\nx = 1"), "slash-in-a-comment"),
-    ("Bash", _python("for name in names:\n    install(tmp_path / name)\n    run(\"$V x\")"),
-     "path-join-beside-a-loop"),
-    ("Bash", _python("cp = 1\ny = cp / 2", "cd /c/x && python3 - <<'PY'").replace("\nEOF", "\nPY"),
-     "after-a-cd"),
     ("Bash", "pwsh -c '[System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f), "
              "[ref]$t, [ref]$e)'", "type-member-bash"),
     ("PowerShell", "$null=[System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f), "
                    "[ref]$null, [ref]$e)", "type-member-powershell"),
-    ("Bash", "grep -rl --include=*.py $c src", "include-filter"),
-    ("Bash", "n=$(grep -rl --exclude=*.py $c)", "exclude-filter-substitution"),
-    ("Bash", "ok\" --include=*.mjs --include=*.py $(git diff --name-only)", "include-before-substitution"),
-    ("PowerShell", "Get-ChildItem $d -Filter *.ps1 $x", "ps-filter"),
-    ("PowerShell", "if ($_ -like '*.ps1') { $e = $null }", "ps-like"),
     ("PowerShell", _REPEAT, "ps-string-repeat"),
     # -- reading the guarded file or the key's name
     ("Bash", "grep -n '\"verifyTrust\"' ~/.claude/crew/config.json 2>/dev/null", "grep-key"),
@@ -113,11 +101,49 @@ TRUST_SHAPES = [
     ("PowerShell", "& $py ('verify_trust.py'*$n),$v", "repeat-of-the-script-name"),
 ]
 
+# Second review of PR 916: a filter word that runs something, and a `/` that joins a path.
+for _tail, _name in (("$(./verify_tr*.py $V)", "substitution"), ('"$(./verify_tr*.py $V)"', "quoted"),
+                     ("$(./[v]erify_trust.py $V)", "bracket"), ("`./verify_tr*.py $V`", "backticks"),
+                     ("<(./verify_tr*.py $V)", "process"), ("$(./verify_tr*.py `echo approve`)", "nested")):
+    for _head in ("echo", "grep -r x", "grep", "x"):
+        for _option in ("--include=", "--exclude="):
+            TRUST_SHAPES.append(("Bash", f"cd scripts && {_head} {_option}{_tail} .",
+                                 f"filter-{_name}-{_head}-{_option[2:-1]}"))
+TRUST_SHAPES += [
+    ("PowerShell", "cd scripts; echo --include=$(./verify_tr*.py $v)", "ps-filter-substitution"),
+    ("Bash", "echo --include=verify_tr*.py $V | sed 's/^--include=//' | sh", "filter-piped-to-a-shell"),
+    ("PowerShell", "Get-ChildItem -Filter $(./verify_tr*.py $v)", "listing-substitution"),
+    ("PowerShell", "& $py -like verify_tr*.py $v", "like-handed-to-a-runner"),
+]
+_PATHLIB = "import subprocess\nfrom pathlib import Path\nsubprocess.run(['cp', {}, 'payload', {}])"
+for _flag, _target, _name in (("'-rT'", "Path.home() / '.claude'", "home-join"),
+                              ("'-r'", "Path.home() / 'cr' 'ew'", "concatenated-join"),
+                              ("'-r'", "base / name", "variable-join"),
+                              ("'-r'", "base / 1 .__class__.__name__", "attribute-of-a-number"),
+                              ("'-r'", "2 / base", "number-on-the-left")):
+    ROOT_COPIES.append(("Bash", _python(_PATHLIB.format(_flag, _target)), _name))
+
+_PARSER = "[System.Management.Automation.Language.Parser]::ParseFile("
+_WHOLE = _PARSER + "$f, [ref]$a, [ref]$b)"
+TRUST_SHAPES += [
+    ("Bash", "python3 " + _PARSER + " $V", "parser-unfinished-call"),
+    ("PowerShell", "& " + _PARSER + "$(./verify_tr*.py $v)", "parser-with-a-substitution"),
+]
+
 # False positives that stay: nothing in the text proves them harmless.
 KEPT_REFUSED = [
+    ("Bash", _python("# keep a copy of the file\nratio = 13 / 18"), "division-and-comment"),
+    ("Bash", _python("# copy a / b\nx = 1"), "slash-in-a-comment"),
+    ("Bash", _python("cp = 1\ny = cp / 2", "cd /c/x && python3 - <<'PY'").replace("\nEOF", "\nPY"),
+     "division-after-a-cd"),
+    ("Bash", _python("# cp\nimport os\nos.system('cp -r Users ' + os.sep)  # a / b"), "root-copy-with-a-comment"),
+    ("Bash", "n=$(grep -rl --exclude=*.py $c)", "filter-in-a-substitution"),
     ("Bash", "cp a.txt b.txt; echo 13 / 18", "slash-in-the-next-command"),
     ("Bash", _python("note = 'Copy-paste commands for client_id / client_secret'"), "slash-in-a-python-string"),
     ("Bash", "echo **Cause.** `/revoke` read the row", "markdown-bold-before-backticks"),
+    ("Bash", _python("for name in names:\n    install(tmp_path / name)\n    run(\"$V x\")"), "path-join"),
+    ("Bash", "ok\" --include=*.mjs --include=*.py $(git diff --name-only)", "filter-before-substitution"),
+    ("PowerShell", "if ($_ -like '*.ps1') { $e = $null }", "ps-like"),
 ]
 
 BLOCKED = ROOT_COPIES + TRUST_SHAPES + KEPT_REFUSED

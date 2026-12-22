@@ -2344,10 +2344,10 @@ def _wildcard_script_refusal(text, runs_by_segment, tool=None, loops_are_data=Fa
     if len(runs_by_segment) != len(segments):
         runs_by_segment = [True] * len(segments)
     for segment, runs in zip(segments, runs_by_segment):
-        pairs = _words(scope_data.without_repeats(segment, tool))
-        data_at = _data_command_index(segment, [word for word, _ in pairs], tool, loops_are_data)
-        for position, ((before, _), (after, after_raw)) in scope_data.script_pairs(
-                pairs, _may_name_python, _is_runner, tool, text):
+        pairs = _words(segment)
+        data_at = _data_command_index(segment, [word for word, _ in pairs], tool,
+                                      loops_are_data)
+        for position, ((before, _), (after, after_raw)) in enumerate(zip(pairs, pairs[1:])):
             before = _ARGV_INDEX_RE.sub("sys.argv", before)
             if not _GLOB_SCRIPT_RE.search(before):
                 continue
@@ -2940,7 +2940,7 @@ def _machine_config_refusal(command, written, tool, cwd):
     # The joined reading loses the quotes around a literal commit message.
     message = tool == "Bash" and isinstance(written, str) and _COMMIT_MESSAGE.fullmatch(written)
     if tool == "Bash" and _as_written(command, written):
-        command = scope_data.without_reads(scope_data.data_slashes(command))
+        command = scope_data.without_reads(command)
     # Check variable destinations before joining turns $HOME\out into $HOMEout.
     variable_dest = "$" in command and _variable_destination(command.replace("\\", "/"))
     for text in dict.fromkeys((command, _QUOTE_RE.sub("", command))):
@@ -3048,10 +3048,10 @@ def _trust_scan_refusal(command, plain, tool, written=None):
     if tool == "Bash" and _as_written(command, written) and scope_data.only_compiles(command):
         return None
     shaped = _without_property_shapes(_without_python_bodies(command, written, tool), tool)
+    shaped = scope_data.without_globs(shaped, tool)
     bare = _QUOTE_RE.sub("", shaped)
     runs = _runs_in_either_reading(shaped, bare, tool)
-    # Whether a `for` only lists its words is read where the quotes still show.
-    listing = _loop_is_data(shaped, tool)
+    listing = _loop_is_data(shaped, tool)  # read where the quotes still show
     return (_wildcard_script_refusal(shaped, runs, tool, listing)
             or _wildcard_script_refusal(bare, runs, tool, listing))
 

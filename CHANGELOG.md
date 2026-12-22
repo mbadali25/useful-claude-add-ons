@@ -233,17 +233,17 @@ read entries under any `## [` heading.
 - crew 1.3.276: re-bump only - number on the CLDDEV-39 branch (PR #876, commit c1e9bd499, pushed, never on main) whose required Pylint job failed: `test_crew_mode.py` unpacked `item, = result["ignored"]` (W0632 unbalanced-tuple-unpacking); the test now asserts the length and indexes, and the change is recorded under crew 1.3.277
 - crew 1.3.278: re-bump only - number on the CLDDEV-218/223/221 branch (PR #878, commit cd2a6aef1, pushed, never on main) whose review found the ratio-only R13 self-check let the quadratic mutant pass under bursty load; the fix moved it to crew 1.3.279
 - crew 1.3.286: re-bump only - number on the CLDDEV-204/243 branch (PR #886, commit be9fc068e, pushed, never on main) before merging main (crew 1.3.285, PR #883) changed plugin/crew; the change is recorded under crew 1.3.287
-- crew 1.3.309: re-bump only - number on this branch (PR #916, commit 9b06f4979, pushed, never on main) whose review found root copies and a wildcard trust approval let through; the narrowed change is recorded under crew 1.3.311
+- crew 1.3.309: re-bump only - number on this branch (PR #916, commit 9b06f4979, pushed, never on main) whose review found root copies and a wildcard trust approval let through; the narrowed change is recorded under crew 1.3.312
 
 - crew 1.3.310: re-bump only - number on this branch (PR #916, commit 31b3f5be1, pushed, never on main) before a sabotage anchor moved; the change is recorded under crew 1.3.311
 
-### Fixed - crew 1.3.311: Python division, a few non-script wildcards and two git reads no longer refuse a command
+- crew 1.3.311: re-bump only - number on this branch (PR #916, commit 37c4d23fa, pushed, never on main) whose review found that a filter value could run a script and a path join could feed a copy; those exemptions are removed and the change is recorded under crew 1.3.312
 
-- **Summary.** The scope guard no longer refuses a command because a division `/` in a Python here-document was read as the drive root a copy writes to, or because a `*` or `[` in a filter or a .NET type name was read as a wildcard script path. Reading the machine config beside `git ls-tree` or a `git grep` with a quoted pathspec is no longer read as changing it.
-- A `/` is set aside only when the whole command is a `cd` (optional) and one `python3` here-document with a quoted delimiter read from stdin, the body parses, and the `/` is the division operator or stands in a comment. A `/` in a string, and every `/` in any other shape, is judged as before.
-- Not read as a script path: `[Some.Type]::Member(`, `--include=`/`--exclude=` values, the pattern of `$x -like`/`-notlike` or of `Get-ChildItem`/`Get-Item ... -Filter|-Include|-Exclude` when nothing is run with `&` or a dot, and in PowerShell a repeated blank, `('  '*$n),`.
-- Read-only for the machine-config check: `git ls-tree`, and a git command whose pathspec or pattern holds a quoted wildcard. A write beside them is still refused.
-- Still refused though harmless, because the text cannot prove it: a lone `/` in shell or PowerShell text, in a `node -e` script or in a Python string, on a line that also names a copy; and a markdown bold ending such as `Auth.**` before a variable or backticks.
+### Fixed - crew 1.3.312: two PowerShell shapes and two git reads no longer refuse a command
+
+- **Summary.** The scope guard no longer refuses a whole call of the PowerShell parser, or a repeated run of blanks in a PowerShell format list, as a wildcard script path. Reading the machine config beside `git ls-tree`, or a `git grep` with a quoted pathspec, is no longer read as changing it.
+- The parser call set aside is `[System.Management.Automation.Language.Parser]::ParseFile(` or `ParseInput(` standing as its own word, closed, with a plain variable (or `(Resolve-Path $name)`) and two `[ref]` variables as arguments. The repeated string is a quoted run of blanks times a variable, `('  '*$n),`.
+- A lone `/` on a line that also names a copy is still refused, in prose, a Python here-document or division alike. So are `*` in `--include=`/`--exclude=`, `-Filter` and `-like` values where they were refused before, and markdown bold before backticks. The guard cannot show from the text that they are harmless.
 
 ### Fixed - crew 1.3.308: a command after a backslash and a Windows line ending is judged (CLDDEV-298)
 
