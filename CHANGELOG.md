@@ -18,6 +18,15 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 1.3.302: re-bump only - test-only change: `test_pwsh_cache_isolation.py` no longer lists the obsidian-vault suites that CLDDEV-192 removed or stopped running pwsh in; no crew behaviour changes
+
+### obsidian-vault 0.5.10 - 2026-12-21 - CLDDEV-192
+
+- **Summary.** The unused PowerShell copies of the obsidian-vault hooks are removed.
+- Deleted `bridge-status.ps1`, `vault-guard.ps1` and `vault-capture.ps1`, which `hooks.json` has not
+  registered since 0.5.7, with `test_flavour_guard.py`, `test_ps1_legacy_args.sh` and the `.ps1`
+  halves of the other suites.
+
 - obsidian-vault 0.5.9: re-bump only - a main gardener change merged into this branch changed plugin/obsidian-vault after 0.5.8 was set; the change is recorded under its own entry
 - Local gate lint tools can come from a pinned venv built by `scripts/gate-venv.py`; verify-gate.yml's ruff and
   markdown pins now match pylint.yml and marketplace.yml (CLDDEV-235).
