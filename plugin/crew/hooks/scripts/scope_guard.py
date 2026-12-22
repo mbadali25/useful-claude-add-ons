@@ -845,7 +845,7 @@ _PROPERTY_SHAPE_RES = {
     "PowerShell": (_BOLD_PROPERTY_RE, _INDEXED_PROPERTY_RE, _TYPE_LITERAL_RE),
 }
 # What only prints or stores its words (fix round 3): a runner word among them is
-# text, unless a substitution or block opens it (`_opened_command_runs`), or a later
+# text, unless a substitution or block opens it (`_segment_kind`), or a later
 # segment of the same pipeline runs what it prints (review 4: `_runs_by_segment`).
 _TEXT_COMMANDS = frozenset({"echo", "printf", "write-output", "write-host", "write-information",
                             "write-verbose", "write-warning", "write-debug"})
@@ -1032,14 +1032,7 @@ def _command_kind(words, tool, called=False, beyond=False, cut=False):  # pylint
         return _RUNS
     if word.startswith("$") or re.search(r"[/\\]", word):
         return _RUNS
-    return _NOTHING
-
-
-def _opened_command_runs(words, tool, beyond=False, cut=False):
-    """True when the command a substitution or block opens may run something.
-    In Bash its command word may be a variable (`$($PY ...)`); in PowerShell
-    `$($x.Name)` is a value."""
-    return _command_kind(words, tool, beyond=beyond, cut=cut) == _RUNS
+    return _TEXT if tool == "PowerShell" and word[0] in "[_" else _NOTHING  # a cast is a value
 
 
 def _segment_kind(segment, openers, tool, called, left):
@@ -1052,6 +1045,7 @@ def _segment_kind(segment, openers, tool, called, left):
     is a one-item list, the characters of words the openers of this reading
     may still read (`_OPENED_CHARS` at its start): each opener takes its own
     off it, and once it is spent the segment of any opener counts as a run."""
+    held = False  # an opened command holds text, so the segment does too (CLDDEV-294)
     spans = [match.span() for match in re.finditer(r"\S+", segment)]
     # Each word is stripped once, here, however many openers read it.
     words = [(segment[start:end].strip("()\"'`{}"), segment[start:end]) for start, end in spans]
@@ -1073,10 +1067,13 @@ def _segment_kind(segment, openers, tool, called, left):
             left[0] -= sum(len(raw) for _, raw in head) + read_to[stop] - read_to[index]
             if left[0] < 0:
                 return _RUNS
-            if _opened_command_runs(head + [pair for pair in words[index:stop] if pair[0]], tool,
-                                    runner_from[stop], stop < len(words)):
+            kind = _command_kind(head + [pair for pair in words[index:stop] if pair[0]], tool,
+                                 beyond=runner_from[stop], cut=stop < len(words))
+            if kind == _RUNS:
                 return _RUNS
-    return _command_kind([pair for pair in words if pair[0]], tool, called)
+            held = held or kind == _TEXT
+    kind = _command_kind([pair for pair in words if pair[0]], tool, called)
+    return _TEXT if held and kind == _NOTHING else kind
 
 
 def _unknown_shell_runs(segment):
@@ -2290,6 +2287,8 @@ _DATA_COMMANDS = {
                              "write-output", "write-host", "echo"}),
 }
 _SUBSTITUTION_RE = re.compile(r"\$\(|`|<\(|>\(")
+_WILDCARD_REFUSAL = ("a wildcard script path is given a variable where the verify trust verb "
+                     "goes; only a person at a terminal trusts a repo")
 
 
 # What may stand around a `for` header without running what the loop collects: the loop's
@@ -2359,8 +2358,7 @@ def _wildcard_script_refusal(text, runs_by_segment, tool=None, loops_are_data=Fa
             if runs and (dotted or _may_name_python(before)):
                 refused = refused or after_raw.lstrip("(\"'{").startswith(("$", "`"))
             if refused:
-                return ("a wildcard script path is given a variable where the verify trust verb "
-                        "goes; only a person at a terminal trusts a repo")
+                return _WILDCARD_REFUSAL
     return None
 
 
@@ -2615,7 +2613,7 @@ _AUTO_REFUSAL = ("it changes verifyTrust.autoOwners, the verify gate's trust roo
                  "only the owner hand-edits it")
 
 
-_TRUST_ENV = {"CLAUDE_CONFIG_DIR", "HOME", "USERPROFILE", "CREW_VERIFY_TRUST_FILE"}
+_TRUST_ENV = scope_data.TRUST_ENV
 # Read in one pass (`_InOrder`) as `settings[^/\\'\";&|\r\n]*\.json(?![\w.-])`.
 _SETTINGS_NAME = _InOrder([["settings", r"\.json(?![\w.-])"]], re.I, stops="/\\'\";&|\r\n")
 _TRUST_ENV_NAME = re.compile(r"(?<![$/\\\w])(?:" + "|".join(sorted(_TRUST_ENV)) + r")\b", re.I)
@@ -3015,7 +3013,8 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None, deep=None
             continue
         previous = text
         if ("settings" in text.lower() and _WRITES_RE.search(text)
-                and _SETTINGS_NAME.search(text) and _TRUST_ENV_NAME.search(text)):
+                and _SETTINGS_NAME.search(text)
+                and (_TRUST_ENV_NAME.search(text) or scope_data.slashed_trust_name(text, written))):
             return _SETTINGS_REFUSAL
         if _TRUST_RE.search(text):
             return ("it changes the verify trust store (`verify_trust.py approve`, `allow-owner`, "
@@ -3050,8 +3049,9 @@ def _trust_scan_refusal(command, plain, tool, written=None):
     shaped = _without_property_shapes(_without_python_bodies(command, written, tool), tool)
     bare = _QUOTE_RE.sub("", shaped)
     runs = _runs_in_either_reading(shaped, bare, tool)
-    # Whether a `for` only lists its words is read where the quotes still show.
-    listing = _loop_is_data(shaped, tool)
+    listing = _loop_is_data(shaped, tool)  # read where the quotes still show
+    if tool == "PowerShell" and any(scope_data.calls_wildcard(text, _may_name_python) for text in (shaped, bare)):
+        return _WILDCARD_REFUSAL
     return (_wildcard_script_refusal(shaped, runs, tool, listing)
             or _wildcard_script_refusal(bare, runs, tool, listing))
 

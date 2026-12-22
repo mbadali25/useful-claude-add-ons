@@ -576,3 +576,88 @@ def test_no_repeated_unit_makes_a_reader_slow(head, unit):
     scope_data.blank_message_literals("git commit -m " + text)
     scope_data.only_compiles(text + "py_compile")
     assert time.process_time() - start < 2
+
+
+# -- CLDDEV-294: a trust variable after a slash, in a command that writes a settings file ----
+
+SETTINGS = "~/.claude/settings" + ".json"
+ENV = "CLAUDE_CONFIG" + "_DIR"
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param(f"sed -i 's/x/{ENV}/' {SETTINGS}", id="reported"),
+    pytest.param(f"sed -i 's/x/{ENV.lower()}/' {SETTINGS}", id="lower-case"),
+    pytest.param(f"sed -i '/x/s//USERPROFILE/' {SETTINGS}", id="empty-pattern"),
+    pytest.param(f"sed -i 's/x/HOME/' {SETTINGS}", id="home"),
+    pytest.param(f"sed -i 's/x/home/' {SETTINGS}", id="home-lower-case"),
+    pytest.param(f"sed -i -es/x/home/ {SETTINGS}", id="home-glued-to-the-option"),
+    pytest.param(f"sed -i 's/x /home/w/tmp/o' {SETTINGS}", id="home-like-a-path"),
+    pytest.param(f"sed -i 's/a\\/b/home/' {SETTINGS}", id="escaped-slash-in-the-pattern"),
+    pytest.param(f"sed -i 's/x/\\HOME/' {SETTINGS}", id="escaped-name"),
+    pytest.param(f"sed -i \"s/x/HO\"'ME/' {SETTINGS}", id="split-name"),
+    pytest.param(f"perl -pi -e 's/x/HOME/' {SETTINGS}", id="perl"),
+    pytest.param(f"sed -n '/HOME/p' a.json; sed -i 's/x/HOME/' {SETTINGS}", id="after-a-print"),
+])
+def test_a_trust_variable_after_a_slash_blocked(command):
+    assert refusal(command) == scope_guard._SETTINGS_REFUSAL  # pylint: disable=protected-access
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param("sed -i 's/a/b/' /home/me/.claude/settings.json", id="home-directory"),
+    pytest.param("sed -i 's/a/b/' \"/home/me/p/settings.json\"", id="home-directory-quoted"),
+    pytest.param("bash -c \"sed -i s/a/b/ /home/me/p/settings.json\"", id="home-directory-nested"),
+    pytest.param("sed -i 's/a\\/b/c/' /home/me/p/settings.json", id="escaped-slash"),
+    pytest.param("cp src/home/settings.json /tmp/x", id="directory-named-home"),
+    pytest.param("sed -i 's/a/b/' $HOME/p/settings.json", id="home-variable"),
+    pytest.param(f"sed -i 's/x/COLOR/' {SETTINGS}", id="other-name"),
+    pytest.param(f"sed -i 's/x/{ENV}/' a.json", id="other-file"),
+    pytest.param(f"sed -n '/{ENV}/p' {SETTINGS}", id="prints-lines"),
+])
+def test_settings_edit_without_a_trust_variable_allowed(command):
+    assert refusal(command) is None
+
+
+@pytest.mark.parametrize("unit", ["s/", "s/x/", "/", "s/\\/", "\\", "q/", " s/a", "& ", ". ", "& *.py ", "& $a[", "("])
+def test_the_new_shapes_are_read_in_bounded_time(unit):
+    text = unit * (60_000 // len(unit))
+    start = time.process_time()
+    scope_data.slashed_trust_name(text, text)
+    scope_data.calls_wildcard(text, lambda word: True)
+    assert time.process_time() - start < 2
+
+
+# -- CLDDEV-294: PowerShell inside an `if` ---------------------------------------------------
+
+FEEDS = 'Write-Output "/t/v*.[p]y $v" | & $x'
+LOOKUP = "$ids[$p.ProcessId]"
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param(f"if ([bool]$a) {{ {FEEDS} }}", id="cast-in-the-condition"),
+    pytest.param(f"$x='ba'+'sh'; if ([bool]$a) {{ {FEEDS} }} else {{ 1 }}", id="reported"),
+    pytest.param(f"while ([int]$a) {{ {FEEDS} }}", id="while"),
+    pytest.param(f"try {{ {FEEDS} }} catch {{ 1 }}", id="try"),
+    pytest.param('if ([bool]$a) { [string]"v*.[p]y $v" | & $x }', id="cast-string"),
+    pytest.param(f"if (. /t/v*.py -or {LOOKUP}) {{ 1 }}", id="source-before-a-lookup"),
+    pytest.param(f"if (& /t/v*.[p]y -a {LOOKUP}) {{ 1 }}", id="call-before-a-lookup"),
+    pytest.param(f"if (& '/t/v*.py' -a {LOOKUP}) {{ 1 }}", id="quoted-call-before-a-lookup"),
+    pytest.param(f"if (& /t/v*.[p]y({LOOKUP})) {{ 1 }}", id="lookup-in-brackets"),
+    pytest.param("& /t/v*.py -a $v", id="outside-an-if"),
+])
+def test_powershell_run_inside_a_condition_blocked(command):
+    assert "wildcard script path" in (refusal(command, "PowerShell") or "")
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param('if ([bool]$a) { Write-Output "$v" | & $x }', id="no-wildcard"),
+    pytest.param('if ([bool]$a) { Write-Output "/t/v*.[p]y $v" }', id="not-piped"),
+    pytest.param('if ([bool]$a) { Write-Output "/t/v*.[p]y $v" | Out-String }', id="piped-to-no-runner"),
+    pytest.param("if (. $x $v) { 1 }", id="source-a-variable"),
+    pytest.param("& $tools[$p.Path] -a $v", id="call-an-indexed-tool"),
+    pytest.param("& /t/v.py -a $v", id="call-a-literal-path"),
+    pytest.param("& $x -Filter *.py -Root $v", id="wildcard-operand"),
+    pytest.param("& /t/v*.py; $v", id="variable-in-the-next-command"),
+    pytest.param("Get-ChildItem . *.py -Name; $v", id="dot-as-a-directory"),
+])
+def test_powershell_condition_without_a_wildcard_script_allowed(command):
+    assert refusal(command, "PowerShell") is None

@@ -7,6 +7,7 @@ What is only data is found here, and nothing is run:
 * `without_reads`: a command that only reads and prints, without what it reads.
 * `only_compiles`: a wildcard's files are compiled by `py_compile`, not run.
 * `blank_message_literals`: the command without its literal commit and PR messages.
+* `slashed_trust_name`, `calls_wildcard`: two shapes the guard refuses (CLDDEV-294).
 * `reaches`: whether bash surely gets to a place in the command outside comments, quotes and
   here-document bodies, so that a here-document opener there is one (CLDDEV-248).
 
@@ -389,6 +390,62 @@ def raw_and_joined(rest):
     name that a continuation splits."""
     joined = rest.replace("\\\n", "")
     return rest if joined == rest else f"{rest}\n{joined}"
+
+
+# The environment variables that move the verify trust store or the machine config.
+TRUST_ENV = {"CLAUDE_CONFIG_DIR", "HOME", "USERPROFILE", "CREW_VERIFY_TRUST_FILE"}
+# CLDDEV-294: such a name after a `/`, as `sed -i 's/x/NAME/'` writes it. In lower case `/home`
+# is mostly a directory, so there it counts only as the replacement of an `s`, `y` or `tr`, or
+# in a perl `q/.../`.
+_SLASHED_NAME_RE = re.compile(
+    "/(?:" + "|".join(rf"(?i:{name})" for name in sorted(TRUST_ENV - {"HOME"})) + r"|HOME)\b")
+_REPLACED_HOME_RE = re.compile(
+    r"(?:(?<![A-Za-z])|(?<=[IM])|(?<=-e)|(?<=-[pn]e))(?:(?:s|y|tr)/[^/]*|q[qw]?)/[^/]*?(?<![$\w])home\b", re.IGNORECASE)
+_ESCAPE_RE = re.compile(r"\\(.)", re.DOTALL)
+# One whole command that only prints the lines holding a name.
+_PRINTS_LINES_RE = re.compile(r"sed -n (['\"])/\w+/p\1 [\w./~][\w./~-]*")
+
+
+def _escaped(match):
+    char = match.group(1)
+    return " " if char in "nrt" else char if char.isalnum() else "|"
+
+
+def slashed_trust_name(text, written):
+    """True when `text`, one reading of the command `written`, may write a `TRUST_ENV` name
+    that follows a `/`."""
+    if isinstance(written, str) and _PRINTS_LINES_RE.fullmatch(written):
+        return False
+    # An escaped slash is no delimiter: without this it would end the pattern early.
+    return any(_SLASHED_NAME_RE.search(reading) or _REPLACED_HOME_RE.search(reading)
+               for reading in (text, _ESCAPE_RE.sub(_escaped, text)))
+
+
+# PowerShell: the word after `&`, or after a dot that sources, is the command. A dot needs a
+# space, quote or bracket after it, and no word before it.
+_CALLED_WORD_RE = re.compile(
+    r"""(?:&|(?<![^\s;|&({=])\.(?=[\s"'(]))[\s(]*(?:"([^"\n]*)"|'([^'\n]*)'|([^\s"';&|()]+))""")
+_COMMAND_END_RE = re.compile(r"[\n;&|]")
+
+
+def calls_wildcard(text, may_name_python):
+    """True when a PowerShell reading calls or sources a wildcard path that may be a Python
+    script and a variable follows it anywhere in that command, past an option or a bracket
+    (`if (. /t/v*.py -or $ids[$p.ProcessId]) {`, CLDDEV-294)."""
+    end, last = -1, -1
+    for match in _CALLED_WORD_RE.finditer(text):
+        word = next(group for group in match.groups() if group is not None)
+        # An index (`$tools[$name]`) is no wildcard.
+        path = re.sub(r"\$\w+\[[^\]]*\]", "", word)
+        if not re.search(r"[*?\[]", path) or not may_name_python(path):
+            continue
+        if match.end() > end:
+            stop = _COMMAND_END_RE.search(text, match.end())
+            end = stop.start() if stop else len(text)
+            last = max(text.rfind("$", match.end(), end), text.rfind("`", match.end(), end))
+        if last >= match.end():
+            return True
+    return False
 
 
 # Literal commit, tag, pull request and issue messages are data too.
