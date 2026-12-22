@@ -677,10 +677,13 @@ In Bash, these plain commands no longer count as a change to the machine trust s
   reader, such as `grep`, `rg`, `cat`, `head`, `ls`, `git log`, `git diff` or `git show`,
   with no output saved to a file. Beside any other program, the name still triggers the guard.
   For `git`, `rg` and `gh`, only common read-only options are accepted, spelled in full.
-- A copy to another folder with `ls`, `stat` or `test` on your home folder on the same line.
 - Notes saved by `cat` with a quoted delimiter to a text file such as `.md`, `.txt` or
   `.json`, when the command does nothing else but read. Run, copy, commit or post the
   file in a separate command.
+
+The only variables these commands may use are ones set earlier in the same command, with a
+short or lowercase name, and `$HOME`. A copy beside a listing of your home folder is judged as
+before: put the listing in a separate command.
 
 None of this covers a saved script. One that names the setting can still trigger the guard,
 even if it only reads. Save it with the Write tool instead.

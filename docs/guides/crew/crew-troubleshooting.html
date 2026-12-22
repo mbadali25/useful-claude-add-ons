@@ -846,11 +846,13 @@ substitutions, globs, comments and assignments keep the body under review.</p>
   reader, such as <code>grep</code>, <code>rg</code>, <code>cat</code>, <code>head</code>, <code>ls</code>, <code>git log</code>, <code>git diff</code> or <code>git show</code>,
   with no output saved to a file. Beside any other program, the name still triggers the guard.
   For <code>git</code>, <code>rg</code> and <code>gh</code>, only common read-only options are accepted, spelled in full.</li>
-<li>A copy to another folder with <code>ls</code>, <code>stat</code> or <code>test</code> on your home folder on the same line.</li>
 <li>Notes saved by <code>cat</code> with a quoted delimiter to a text file such as <code>.md</code>, <code>.txt</code> or
   <code>.json</code>, when the command does nothing else but read. Run, copy, commit or post the
   file in a separate command.</li>
 </ul>
+<p>The only variables these commands may use are ones set earlier in the same command, with a
+short or lowercase name, and <code>$HOME</code>. A copy beside a listing of your home folder is judged as
+before: put the listing in a separate command.</p>
 <p>None of this covers a saved script. One that names the setting can still trigger the guard,
 even if it only reads. Save it with the Write tool instead.</p>
 <p>The wildcard check also accepts <code>python -m py_compile FILES</code> when the command does nothing

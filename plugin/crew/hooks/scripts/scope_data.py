@@ -1,19 +1,20 @@
 """Reads for scope_guard.py which part of a Bash command is only data (CLDDEV-253).
 
-The guard's trust rules judge a command by its text, so a search for the auto-owner key, a
-folder listed beside a copy, or a note that is only saved read as the change they mention.
+The guard's trust rules judge a command by its text, so a search for the auto-owner key, or a
+note that is only saved, read as the change they mention.
 What is only data is found here, and nothing is run:
 
-* `without_reads`: the command without the pipelines that only read and print.
+* `without_reads`: a command that only reads and prints, without what it reads.
 * `without_saved_data`: a command that only saves text, without that text.
 * `only_compiles`: a wildcard's files are compiled by `py_compile`, not run.
 * `blank_message_literals`: the command without its literal commit and PR messages.
 
-A command is read only when all of it is plain: literal words, `$NAME`, separators and
-simple redirects. Anything else (a substitution, subshell, brace, comment, `$_`, `!`, an
-unquoted backslash, `&>`, `|&`, a newline inside quotes, a builtin that changes what a later
-word runs) gives no reading, and the guard then judges the whole command as before. Every
-list here is an allowlist: what is not on it is not data.
+A command is read only when all of it is plain: literal words, separators, simple redirects,
+and variables it has itself set to a value (or `$HOME`). Anything else (a substitution,
+subshell, brace, comment, `!`, an unquoted backslash, `&>`, `|&`, a newline inside quotes, an
+inherited or special variable such as `$BASH_EXECUTION_STRING`, which holds the command's own
+text) gives no reading, and the guard then judges the whole command as before. So does any
+program not listed here: every list is an allowlist, and what is not on it is not data.
 """
 import re
 
@@ -37,18 +38,13 @@ _PLAIN_TOKEN_RE = re.compile(
     re.ASCII)
 _QUOTED_PIECE_RE = re.compile(r"'([^']*)'|\"((?:[^\"\\]|\\.)*)\"")
 _LEAD_WORDS = frozenset({"do", "then", "else", "elif", "if", "while", "until"})
-_PLAIN_PROGRAM_RE = re.compile(r"[\w./:+~-]+", re.ASCII)
-# A name a session makes up. PATH, IFS, GIT_*, LD_* and the like change what a later word runs,
-# and so do zsh's lowercase `path` and its other tied or special names.
+# A name a session makes up. PATH, IFS, BASH_*, GIT_*, LD_* and the like change what a later word
+# runs or hold the command's text, and so do zsh's lowercase `path` and its other special names.
 _OWN_NAME_RE = re.compile(
-    r"(?!(?:(?:|f|cd|man|mail|module_)path|fignore|histchars|argv|options|aliases|functions|commands"
-    r"|builtins)$)[a-z]\w*|[A-Z][A-Z0-9]?", re.ASCII)
-# Builtins and keywords that change what a later word means, or run text.
-_SHELL_STATE_WORDS = frozenset(
-    ". alias bg bind break builtin caller case command compgen complete compopt continue coproc "
-    "declare dirs disown enable esac eval exec exit export fc fg function getopts hash help history "
-    "in jobs let local logout mapfile popd printf pushd read readarray readonly return select set "
-    "shift shopt source suspend time times trap type typeset ulimit umask unalias unset".split())
+    r"(?!(?:(?:|f|cd|man|mail|module_)path|fignore|histchars|argv|options|[gs]?aliases|functions|commands"
+    r"|builtins|history\w*|dis_\w+|nameddirs|userdirs|dirstack|(?:pipe)?status)$)[a-z]\w*|[A-Z][A-Z0-9]?",
+    re.ASCII)
+_USED_NAME_RE = re.compile(r"\$\{?(\w+)")
 
 
 class _Stage:  # pylint: disable=too-few-public-methods
@@ -110,29 +106,33 @@ def _split_plain(command):
     return [pipeline for pipeline in pipelines if pipeline]
 
 
-def _keeps_shell_state(stage, piped):
-    """True when nothing in `stage` changes what the words of another command run."""
-    words = list(stage.words)
-    if not words:
-        return not stage.redirects
-    if words[0] in ("done", "fi"):  # a compound's output carries what its commands print
-        return len(words) == 1 and not stage.redirects and not piped
-    if words[0] == "for":
-        return len(words) > 1 and bool(_OWN_NAME_RE.fullmatch(words[1])) and words[2:3] in ([], ["in"])
-    while words and ASSIGNMENT_RE.match(words[0]):
-        if not _OWN_NAME_RE.fullmatch(words.pop(0).partition("=")[0]):
-            return False
-    return not words or words[0] == "[" or bool(
-        _PLAIN_PROGRAM_RE.fullmatch(words[0])) and words[0] not in _SHELL_STATE_WORDS
+def _stage_assigns(stage):
+    return bool(stage.words) and not stage.redirects and all(
+        ASSIGNMENT_RE.match(word) for word in stage.words)
+
+
+def _names_are_own(stages):
+    """True when every name the command sets is its own, and every variable it uses is one it
+    set earlier, or HOME. A variable inside single quotes is text."""
+    own = {"HOME"}
+    for stage in stages:
+        sets = _stage_assigns(stage)
+        for index, word in enumerate(stage.words + [raw for _, raw in stage.redirects]):
+            shown = _QUOTED_PIECE_RE.sub(lambda hit: hit[0] if hit[1] is None else "", word)
+            if not own.issuperset(_USED_NAME_RE.findall(shown)):
+                return False
+            if sets or index == 1 and stage.words[0] == "for":
+                name = word.partition("=")[0]
+                if not _OWN_NAME_RE.fullmatch(name):
+                    return False
+                own.add(name)
+    return True
 
 
 def _plain_pipelines(command):
-    """`_split_plain` where no command changes what another one runs, else None."""
-    if len(command) > TEXT_ONLY_LIMIT:
-        return None
-    pipelines = _split_plain(command)
-    if pipelines is None or not all(_keeps_shell_state(stage, len(pipeline) > 1)
-                                    for pipeline in pipelines for stage in pipeline):
+    """`_split_plain` where each name is the command's own (`_names_are_own`), else None."""
+    pipelines = _split_plain(command) if len(command) <= TEXT_ONLY_LIMIT else None
+    if pipelines is None or not _names_are_own([stage for pipeline in pipelines for stage in pipeline]):
         return None
     return pipelines
 
@@ -241,11 +241,6 @@ def names_key(text):
     return bool(AUTO_KEY_RE.search(_QUOTE_RE.sub("", text)))
 
 
-def _stage_assigns(stage):
-    return bool(stage.words) and not stage.redirects and all(
-        ASSIGNMENT_RE.match(word) for word in stage.words)
-
-
 def _stage_runs_nothing(stage):
     """True for a `cd`, an assignment or a loop's own words."""
     return _stage_assigns(stage) or (
@@ -253,24 +248,16 @@ def _stage_runs_nothing(stage):
 
 
 def without_reads(command):
-    """`command` without the pipelines that only read and print, for the machine-config check:
-    a search pattern that spells the auto-owner key is not a change to it, and a folder that
-    is only listed is not where a copy beside it writes. A pipeline that feeds any other
-    program stays whole, and so does a command that is not plain. The key counts as search
-    text only when nothing but readers runs: beside a program that may build the config's
-    path itself, its mention is the one sign of the change."""
-    pipelines = _plain_pipelines(command)
-    if pipelines is None:
-        return command
-    out, pos, runs = [], 0, False
-    for pipeline in pipelines:
+    """`command` without its pipelines that only read and print, for the machine-config check:
+    a search pattern that spells the auto-owner key is not a change to it. Beside any other
+    program the command stays whole, since that program may be given a reader's words."""
+    out, pos = [], 0
+    for pipeline in _plain_pipelines(command) or ():
         if all(_stage_reads(stage) for stage in pipeline):
             out.append(command[pos:pipeline[0].start])
             pos = pipeline[-1].end
-        else:
-            runs = runs or not all(_stage_runs_nothing(stage) for stage in pipeline)
-    if runs and names_key(command):
-        return command
+        elif not all(_stage_runs_nothing(stage) for stage in pipeline):
+            return command
     kept = "".join(out) + command[pos:]
     return kept if kept.strip(" \t\n;&|") else ""
 
