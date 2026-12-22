@@ -1319,6 +1319,13 @@ TRUST_MUTATIONS = (
      "_without_property_shapes(_without_python_bodies(command, written, tool), tool)",
      '_without_property_shapes(_strip_heredocs(command, tool, "interpreter"), tool)',
      _OPEN_ + "test_a_joined_reading_does_not_choose_what_is_data"),
+    # CLDDEV-298: a backslash before CRLF ends the command in a bash that keeps the return.
+    ("scope guard: a backslash before CRLF only continues the line (CLDDEV-298)", GUARD,
+     ', command.replace("\\\\\\n", "")\n', "\n",
+     _OPEN_ + "test_a_command_after_a_backslash_and_crlf_is_judged[wildcard-after-ls]"),
+    ("scope guard: a backslash before CRLF never continues the line (CLDDEV-298)", GUARD,
+     r'_BASH_CONTINUATION_RE = re.compile(r"\\\r?\n")', r'_BASH_CONTINUATION_RE = re.compile(r"\\\n")',
+     _OPEN_ + "test_a_word_split_by_a_backslash_and_crlf_is_judged"),
     ("scope guard: a double-star extension cannot name a script", GUARD,
      "if not _GLOB_SCRIPT_RE.search(before):",
      'if before.endswith(".**") or not _GLOB_SCRIPT_RE.search(before):',

@@ -752,11 +752,13 @@ def _autopilot_refusal(command, top):
 
 
 def _joined(command):
-    """`command` as written, as bash joins its continuations, and as
-    PowerShell does -- every check runs on all three, so a newline that only
-    continues the line never ends the span a check reads."""
+    """`command` as written, as bash joins its continuations, as PowerShell does,
+    and as a bash that keeps carriage returns does -- every check runs on all four,
+    so a newline that only continues the line never ends the span a check reads.
+    To that last bash a backslash before CRLF escapes the return, and the newline
+    ends the command. Git Bash drops the return and joins (CLDDEV-298)."""
     bash = _BASH_CONTINUATION_RE.sub("", command)
-    return command, bash, _PS_CONTINUATION_RE.sub(" ", command)
+    return command, bash, _PS_CONTINUATION_RE.sub(" ", command), command.replace("\\\n", "")
 
 
 def _as_written(reading, written):

@@ -8,6 +8,7 @@ commands bash runs, and the guard must judge them.
 guard judges each as text with a trust command there. `test_bash_runs_the_hidden_line` gives the
 same shapes to a real bash with a harmless `echo` there, which proves that the line does run.
 """
+import os
 import shutil
 import subprocess
 
@@ -100,6 +101,40 @@ def test_a_joined_reading_does_not_choose_what_is_data():
     so only the joined copy sees an opener here, and only it shows the split wildcard run."""
     command = "echo \"\\\\\n\" \"\npython3 - <<'PY'\n\"\npython3 /p/*.py \\\n$V\nPY\n"
     assert refusal(command) is not None
+
+
+# CLDDEV-298. A bash that keeps carriage returns ends the command at a backslash before CRLF; Git
+# Bash drops the return and joins the lines. Joined, the next command is only words `ls` or `grep`
+# is given, and as written a plain continuation splits the name the guard looks for.
+@pytest.mark.parametrize("command, reason", [
+    pytest.param("ls \\\r\npython3 /p/*.p\\\ny $V", "wildcard script path", id="wildcard-after-ls"),
+    pytest.param("grep a b \\\r\npython3 /p/*.p\\\ny $V", "wildcard script path", id="wildcard-after-grep"),
+    pytest.param("ls \\\r\nrm .gi\\\nt/crew/y", "<git-common-dir>/crew/", id="state-after-ls"),
+])
+def test_a_command_after_a_backslash_and_crlf_is_judged(command, reason):
+    assert reason in (scope_guard.shell_refusal(command, None, tool="Bash") or "")
+
+
+def test_a_word_split_by_a_backslash_and_crlf_is_judged():
+    """As Git Bash reads it."""
+    assert "<git-common-dir>/crew/" in (
+        scope_guard.shell_refusal("rm .gi\\\r\nt/crew/y", None, tool="Bash") or "")
+
+
+@pytest.mark.parametrize("before", ["ls \\\r\n", "ls \\\n"], ids=["crlf", "lf"])
+def test_a_reader_over_continued_lines_stays_allowed(before):
+    assert scope_guard.shell_refusal(f"{before}a.p\\\ny", None, tool="Bash") is None
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Git Bash drops the carriage return and joins the lines")
+def test_bash_ends_the_command_at_a_backslash_and_crlf(tmp_path):
+    """Only `true` and `echo` run here, in an empty directory."""
+    bash = shutil.which("bash")
+    if not bash:
+        pytest.skip("no bash")
+    done = subprocess.run([bash, "-c", "true \\\r\necho RA\\\nN-$((40 + 2))"], cwd=tmp_path,
+                          capture_output=True, text=True, stdin=subprocess.DEVNULL, check=False, timeout=60)
+    assert "RAN-42" in done.stdout, done.stderr
 
 
 # The opener is real, and the program that reads the body is not the word just before it.
