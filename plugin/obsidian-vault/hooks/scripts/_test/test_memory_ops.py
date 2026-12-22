@@ -733,6 +733,102 @@ def _claude_stub(bindir, source):
         fh.write(f'@echo off\n"{sys.executable}" "{script}" %*\n')
 
 
+# A CLI from before --effort: rejects it, and works without it.
+OLD_CLAUDE = r'''
+import sys
+if "--effort" in sys.argv:
+    print("error: unknown option '--effort'", file=sys.stderr)
+    raise SystemExit(1)
+''' + FAKE_CLAUDE
+
+
+def _t_old_cli_retries_without_effort():
+    with Sandbox() as sb:
+        vault, _, _ = _garden_fixture(sb, 1)
+        bindir = os.path.join(sb.tmp, "bin")
+        os.makedirs(bindir)
+        _claude_stub(bindir, OLD_CLAUDE)
+        record = os.path.join(sb.tmp, "fake-claude.json")
+        saved = {k: os.environ.get(k) for k in ("PATH", "FAKE_CLAUDE_RECORD")}
+        os.environ["PATH"] = bindir + os.pathsep + os.environ.get("PATH", "")
+        os.environ["FAKE_CLAUDE_RECORD"] = record
+        try:
+            found = os.path.normcase(shutil.which("claude") or "")
+            if not found.startswith(os.path.normcase(bindir)):
+                FAILURES.append(f"the stub is not what PATH resolves ({found}) - not run")
+                return
+            summary = vault_garden.garden_run(vault)
+        finally:
+            for k, v in saved.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+        got = json.loads(_read_or_none(record) or "{}").get("argv", [])
+        check_true("the retry drops --effort and its value",
+                   bool(got) and "--effort" not in got and "high" not in got)
+        check("the item is acked on the retry", summary["acked"], ["s0"])
+        check_in("and the retry is logged", "retrying once without it",
+                 _read_or_none(vault_garden.log_path()) or "")
+
+
+# A CLI that fails for its own reason while its output happens to carry the
+# --effort text. FAKE_FAIL_MODE picks where; every call is counted.
+QUOTING_CLAUDE = r'''
+import os, sys
+with open(os.environ["FAKE_CLAUDE_RECORD"], "a") as fh:
+    fh.write("call\n")
+err = "error: unknown option '--effort'"
+mode = os.environ["FAKE_FAIL_MODE"]
+if mode == "on-stdout":
+    print("the transcript says: " + err)
+    print("API Error: overloaded", file=sys.stderr)
+elif mode == "inside-stderr":
+    print("Error: hook output was: " + err, file=sys.stderr)
+elif mode == "with-stdout":
+    print("partial answer")
+    print(err, file=sys.stderr)
+elif mode == "after-other-error":
+    print("API Error: overloaded", file=sys.stderr)
+    print(err, file=sys.stderr)
+elif mode == "did-you-mean":
+    if "--effort" in sys.argv:
+        print(err, file=sys.stderr)
+        print("(Did you mean --error?)", file=sys.stderr)
+raise SystemExit(1)
+'''
+
+
+def _t_effort_retry_only_on_the_clis_own_error():
+    for mode, calls in (("on-stdout", 1), ("inside-stderr", 1), ("with-stdout", 1),
+                        ("after-other-error", 1), ("did-you-mean", 2)):
+        with Sandbox() as sb:
+            vault, _, _ = _garden_fixture(sb, 1)
+            bindir = os.path.join(sb.tmp, "bin")
+            os.makedirs(bindir)
+            _claude_stub(bindir, QUOTING_CLAUDE)
+            record = os.path.join(sb.tmp, "calls.txt")
+            saved = {k: os.environ.get(k)
+                     for k in ("PATH", "FAKE_CLAUDE_RECORD", "FAKE_FAIL_MODE")}
+            os.environ["PATH"] = bindir + os.pathsep + os.environ.get("PATH", "")
+            os.environ["FAKE_CLAUDE_RECORD"] = record
+            os.environ["FAKE_FAIL_MODE"] = mode
+            try:
+                found = os.path.normcase(shutil.which("claude") or "")
+                if not found.startswith(os.path.normcase(bindir)):
+                    FAILURES.append(f"the stub is not what PATH resolves ({found}) - not run")
+                    return
+                vault_garden.garden_run(vault)
+            finally:
+                for k, v in saved.items():
+                    if v is None:
+                        os.environ.pop(k, None)
+                    else:
+                        os.environ[k] = v
+            check(f"processor calls when the --effort text is {mode}",
+                  len((_read_or_none(record) or "").splitlines()), calls)
+
+
 # Starts a grandchild that writes `late` after a delay unless it is killed.
 TREE = r'''
 import subprocess, sys, time
@@ -762,13 +858,17 @@ def _t_timeout_kills_the_process_tree():
 
 def _t_set_aside_after_three_failures():
     with Sandbox() as sb:
-        vault, _, proc = _garden_fixture(sb, 2)
+        vault, tdir, proc = _garden_fixture(sb, 1)
         crash = json.loads(_proc(proc, "crash"))
         for attempt in (1, 2):
             summary = vault_garden.garden_run(vault, max_items=1, processor=crash)
             check(f"attempt {attempt} does not set the item aside", summary["set_aside"], [])
         summary = vault_garden.garden_run(vault, max_items=1, processor=crash)
         check("the third failure sets it aside", summary["set_aside"], ["s0"])
+        # A second item arrives; items that already failed are tried after fresh ones.
+        with open(os.path.join(vault, "inbox", "pending-reflect.hosta.md"), "a",
+                  encoding="utf-8") as fh:
+            fh.write(_queue_line("s1", os.path.join(tdir, "s0.jsonl"), "2026-09-20 10:01"))
         summary = vault_garden.garden_run(vault, max_items=1,
                                           processor=json.loads(_proc(proc, "ok")))
         check("a set-aside item frees its slot", summary["acked"], ["s1"])
@@ -892,6 +992,171 @@ def _garden_fixture(sb, count, host="hosta", legacy=None):
 
 def _proc(proc, mode):
     return json.dumps([sys.executable, proc, "{vault}", "{id}", mode])
+
+
+class _FakeRun:
+    """A clock the fake processor advances, so a run's time limit is exercised
+    without waiting. `cost` maps an item id to the seconds its processor takes;
+    "hang" uses whatever the run has left and reports a timeout."""
+
+    def __init__(self, cost):
+        self.now = 0.0
+        self.cost = cost
+        self.real = vault_garden.run_processor
+
+    def clock(self):
+        return self.now
+
+    def run(self, argv, vault, timeout, prompt=None):
+        ident = argv[argv.index("ok") - 1] if "ok" in argv else argv[-2]
+        cost = self.cost.get(ident, 200)
+        if cost == "hang" or cost > timeout:
+            self.now += timeout
+            return False, [], f"timed out after {int(timeout)}s; "
+        self.now += cost
+        return self.real(argv, vault, timeout, prompt)
+
+
+def _limit_run(vault, proc, fake, max_items=5):
+    saved = vault_garden.run_processor
+    vault_garden.run_processor = fake.run
+    try:
+        return vault_garden.garden_run(vault, max_items=max_items,
+                                       processor=json.loads(_proc(proc, "ok")),
+                                       clock=fake.clock)
+    finally:
+        vault_garden.run_processor = saved
+
+
+def _t_limit_stop_after_work_is_success():
+    with Sandbox() as sb:
+        vault, _, proc = _garden_fixture(sb, 4)
+        fake = _FakeRun({"s0": 200, "s1": 200, "s2": 250})   # s2 is cut off at 600s
+        summary = _limit_run(vault, proc, fake)
+        check("two items acked", summary["acked"], ["s0", "s1"])
+        check("the third was cut off, the fourth never started, none failed",
+              (summary["failed"], vault_garden.failure_counts(vault)), ([], {}))
+        check("the limit stop names what is left",
+              summary["stopped_on_limit"], {"after_seconds": 600, "left": ["s2", "s3"]})
+        check("both stay queued", [i["id"] for i in vault_garden.read_queue(vault)],
+              ["s2", "s3"])
+        check("a limit stop after useful work is not a failed run",
+              vault_garden._run_failed(summary), False)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            vault_garden._print_summary(summary)
+        check_in("and the summary says so plainly",
+                 "stopped on the run limit after 600s; 2 item(s) left in the queue: s2, s3",
+                 out.getvalue())
+
+        orig = vault_garden.garden_run
+        fake2 = _FakeRun({"s2": 200, "s3": 200})
+        vault_garden.run_processor = fake2.run
+        vault_garden.garden_run = lambda *a, **k: orig(*a, clock=fake2.clock, **k)
+        try:
+            code, out = run_cli(["garden-run", "--processor", _proc(proc, "ok")])
+        finally:
+            vault_garden.run_processor = fake2.real
+            vault_garden.garden_run = orig
+        check("garden-run exits 0 when the queue then drains", code, 0)
+
+    with Sandbox() as sb:
+        vault, _, proc = _garden_fixture(sb, 6)
+        fake = _FakeRun({f"s{n}": 200 for n in range(6)})
+        orig = vault_garden.garden_run
+        vault_garden.run_processor = fake.run
+        vault_garden.garden_run = lambda *a, **k: orig(*a, clock=fake.clock, **k)
+        try:
+            code, out = run_cli(["drain", "--apply", "--batches", "1",
+                                 "--processor", _proc(proc, "ok")])
+        finally:
+            vault_garden.run_processor = fake.real
+            vault_garden.garden_run = orig
+        check("drain exits 0 on a limit stop after useful work", code, 0)
+        check_in("and prints the limit line", "stopped on the run limit after 600s; "
+                 "2 item(s) left in the queue: s3, s4", out)
+
+
+def _t_limit_stop_real_failures_stay_non_zero():
+    with Sandbox() as sb:
+        vault, _, proc = _garden_fixture(sb, 3)
+        summary = _limit_run(vault, proc, _FakeRun({"s0": "hang"}))
+        check("a timeout on the item that had the whole run fails the run",
+              (vault_garden._run_failed(summary), [f["id"] for f in summary["failed"]]),
+              (True, ["s0"]))
+        check("and counts against it", vault_garden.failure_counts(vault), {"s0": 1})
+
+    with Sandbox() as sb:
+        vault, _, proc = _garden_fixture(sb, 2)
+        summary = vault_garden.garden_run(vault, processor=json.loads(_proc(proc, "crash")))
+        check("a processor crash fails the run", vault_garden._run_failed(summary), True)
+        summary = vault_garden.garden_run(vault, processor=json.loads(_proc(proc, "nothing")))
+        check("a run that distils nothing fails", vault_garden._run_failed(summary), True)
+
+    with Sandbox() as sb:
+        vault, _, proc = _garden_fixture(sb, 2)
+        fake = _FakeRun({"s0": 100})
+        saved = vault_garden.run_processor
+        vault_garden.run_processor = lambda argv, v, t, p=None: (
+            (False, [], "processor exited 3; boom") if "s0" in argv else fake.run(argv, v, t, p))
+        try:
+            summary = vault_garden.garden_run(vault, processor=json.loads(_proc(proc, "ok")),
+                                              clock=fake.clock)
+        finally:
+            vault_garden.run_processor = saved
+        check("an error exit fails the run even though a later item was fine",
+              (summary["acked"], vault_garden._run_failed(summary)), (["s1"], True))
+
+    with Sandbox() as sb:
+        vault, _, proc = _garden_fixture(sb, 1)
+        fake = _FakeRun({})
+        summary = vault_garden.garden_run(vault, processor=json.loads(_proc(proc, "ok")),
+                                          clock=fake.clock)
+        summary["set_aside"] = ["s9"]
+        check("a set-aside item fails the run", vault_garden._run_failed(summary), True)
+        summary["set_aside"], summary["refused"] = [], ["s9"]
+        check("a refused item fails the run", vault_garden._run_failed(summary), True)
+        summary["refused"], summary["stopped_on_limit"] = [], {"after_seconds": 1, "left": ["s9"]}
+        summary["acked"] = []
+        check("a limit stop that distilled nothing fails the run",
+              vault_garden._run_failed(summary), True)
+
+
+def _t_item_that_cannot_fit_is_not_started():
+    with Sandbox() as sb:
+        vault, _, proc = _garden_fixture(sb, 2)
+        fake = _FakeRun({"s0": 500})           # 100s left: below MIN_START_SECONDS
+        summary = _limit_run(vault, proc, fake)
+        check("only the first ran", summary["acked"], ["s0"])
+        check("the second was not started, not failed, not counted",
+              (summary["failed"], vault_garden.failure_counts(vault), summary["not_started"]),
+              ([], {}, 1))
+        check("it is named as left", summary["stopped_on_limit"]["left"], ["s1"])
+        check("and the run succeeds", vault_garden._run_failed(summary), False)
+        check("the floor is a named constant", vault_garden.MIN_START_SECONDS, 120)
+
+
+def _t_oversized_front_item_does_not_starve_the_queue():
+    with Sandbox() as sb:
+        vault, _, proc = _garden_fixture(sb, 4)
+        fake = _FakeRun({"s0": "hang", "s1": 200, "s2": 200, "s3": 200})
+        first = _limit_run(vault, proc, fake)
+        check("run 1: the oversized item had the whole run and failed",
+              ([f["id"] for f in first["failed"]], first["acked"]), (["s0"], []))
+        fake.now = 0
+        second = _limit_run(vault, proc, fake)
+        check("run 2: the small items go first and drain",
+              second["acked"], ["s1", "s2", "s3"])
+        check("the oversized item is still queued with one failure",
+              ([i["id"] for i in vault_garden.read_queue(vault)],
+               vault_garden.failure_counts(vault)), (["s0"], {"s0": 1}))
+        fake.now = 0
+        third = _limit_run(vault, proc, fake)
+        fake.now = 0
+        fourth = _limit_run(vault, proc, fake)
+        check("it is retried alone and set aside after three failures, with a reason",
+              (vault_garden.failure_counts(vault), fourth["set_aside"] or third["set_aside"]),
+              ({"s0": 3}, ["s0"]))
 
 
 def _t_garden_bound():
@@ -1643,6 +1908,7 @@ def _t_processor_runs_with_hooks_off():
         check_in("including its last line", "GARDENER-WROTE: <path>", prompt)
         got = seen.get("argv", [])
         for flag, value in (("--model", vault_garden.PROCESSOR_MODEL),
+                            ("--effort", "high"),
                             ("--tools", "Read,Write,Edit,Grep,Glob"),
                             ("--allowedTools", "Read,Write,Edit,Grep,Glob"),
                             ("--permission-mode", "acceptEdits"), ("--max-turns", "40")):
@@ -1784,13 +2050,17 @@ for case in (_t_adopt, _t_import, _t_recall, _t_recall_relevance, _t_garden_boun
              _t_garden_note_moved_by_obsidian_is_acked, _t_garden_nothing_written_is_not_acked,
              _t_garden_failed_processor_output_is_captured,
              _t_garden_dedupe_acks_without_processing, _t_reconcile_dry_run_writes_nothing,
-             _t_processor_runs_with_hooks_off, _t_snapshot_bounds_and_touch,
+             _t_processor_runs_with_hooks_off, _t_old_cli_retries_without_effort,
+             _t_effort_retry_only_on_the_clis_own_error,
+             _t_snapshot_bounds_and_touch,
              _t_garden_unattributed_change_is_not_acked, _t_bounded_stream_reader_caps_memory,
              _t_garden_snapshot_reuses_hashes_across_items,
              _t_garden_snapshot_time_counts_against_deadline, _t_timeout_kills_the_process_tree,
              _t_set_aside_after_three_failures, _t_unfair_failures_do_not_count,
              _t_batch_processor_refuses_cmd_metacharacters,
-             _t_only_the_first_items_timeout_counts):
+             _t_only_the_first_items_timeout_counts, _t_limit_stop_after_work_is_success,
+             _t_limit_stop_real_failures_stay_non_zero, _t_item_that_cannot_fit_is_not_started,
+             _t_oversized_front_item_does_not_starve_the_queue):
     try:
         case()
     except Exception as exc:  # pylint: disable=broad-except

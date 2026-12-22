@@ -14,11 +14,21 @@ entry, a hand-edited line. The must-allow case is a fresh render. The edge
 cases are the shapes a changelog really has: one entry, an entry with no
 ``**Summary.**`` bullet, an entry with no bullet at all.
 
+The script also runs two crew generators (CLDDEV-217). The fixture gives it
+stub generators that record their calls, so the cases check that ``--check``
+reports a stale one without writing, a plain run writes it and checks again,
+and a missing or broken generator exits 2 rather than passing.
+
+``--assemble`` (CLDDEV-161) runs with the real check-changelog.py copied in, since
+that script owns the fragment format. Its must-block cases also compare the tree
+before and after: a refused assembly writes nothing and deletes no fragment.
+
 Run: python3 scripts/_test/sync-updates.py
 """
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -27,6 +37,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(os.path.dirname(HERE), "sync-updates.py")
+RULES = os.path.join(os.path.dirname(HERE), "check-changelog.py")
 
 ENTRY_A = """### Added — `widget` 2.0.0: a dial for the widget (T-0001)
 
@@ -79,6 +90,55 @@ ROOT_README = """# Root
 """
 
 
+# Stand-ins for the two generators sync-updates.py runs (CLDDEV-217). Each keeps
+# its state in "<script>.state" and appends every argv it is called with to
+# "<script>.log", so a case can tell what was checked and what was written.
+# States: "current"; "stale" (--write fixes it); "stuck" (--write exits 0 but
+# leaves it stale); "crash" (every mode raises, a traceback with exit 1, the same
+# exit code as stale); "broken" (every mode exits 2). A stale check exits 1 and
+# writes the real generator's stale marker to stderr: the text of
+# "<script>.marker" (the standards export's "standards export STALE"), or
+# nothing when there is no marker file (the inventory's silent --check).
+STUB = '''import os, sys
+state_path = __file__ + ".state"
+with open(__file__ + ".log", "a", encoding="utf-8") as log:
+    log.write(" ".join(sys.argv[1:]) + "\\n")
+with open(state_path, encoding="utf-8") as handle:
+    state = handle.read().strip()
+if state == "broken":
+    print("stub: broken", file=sys.stderr)
+    sys.exit(2)
+if state == "crash":
+    raise RuntimeError("stub: crashed")
+if "--write" in sys.argv:
+    if state != "stuck":
+        with open(state_path, "w", encoding="utf-8") as handle:
+            handle.write("current")
+    sys.exit(0)
+if "--check" in sys.argv:
+    if state == "current":
+        sys.exit(0)
+    if os.path.exists(__file__ + ".marker"):
+        with open(__file__ + ".marker", encoding="utf-8") as handle:
+            print(handle.read().strip() + ": stub", file=sys.stderr)
+    sys.exit(1)
+sys.exit(3)
+'''
+INVENTORY = "plugin/crew/tests/optin_inventory.py"
+STANDARDS = "plugin/crew/hooks/scripts/crew_standards.py"
+
+
+def stub(tmp: str, rel: str, state: str = "current") -> None:
+    os.makedirs(os.path.dirname(os.path.join(tmp, rel)), exist_ok=True)
+    write(tmp, rel, STUB)
+    write(tmp, rel + ".state", state)
+
+
+def calls(tmp: str, rel: str) -> list[str]:
+    path = os.path.join(tmp, rel + ".log")
+    return read(tmp, rel + ".log").splitlines() if os.path.exists(path) else []
+
+
 def build(tmp: str, log: str, root_readme: str = ROOT_README) -> None:
     os.makedirs(os.path.join(tmp, "scripts"))
     shutil.copy(SCRIPT, os.path.join(tmp, "scripts", "sync-updates.py"))
@@ -91,6 +151,9 @@ def build(tmp: str, log: str, root_readme: str = ROOT_README) -> None:
               f"Nothing new in {name}.\n\n<!-- END {name}/UPDATE.md -->\n")
     write(tmp, "README.md", root_readme)
     write(tmp, "CHANGELOG.md", log)
+    stub(tmp, INVENTORY)
+    stub(tmp, STANDARDS)
+    write(tmp, STANDARDS + ".marker", "standards export STALE")
 
 
 def write(tmp: str, rel: str, text: str) -> None:
@@ -302,8 +365,280 @@ def case_batch_mode_word_is_not_a_batch(tmp):
     assert block(tmp)[0] == "- **crew 1.0.3**: Batch-mode retries. S.", block(tmp)
 
 
+STALE_INVENTORY = ("sync-updates: plugin/crew/tests/data/optin_inventory.json is stale -- "
+                   "run scripts/sync-updates.py")
+STALE_STANDARDS = "sync-updates: crew standards exports is stale -- run scripts/sync-updates.py"
+
+
+def case_stale_inventory_fails_check(tmp):
+    build(tmp, changelog(ENTRY_A, ENTRY_B))
+    assert run(tmp).returncode == 0
+    write(tmp, INVENTORY + ".state", "stale")
+    check = run(tmp, "--check")
+    assert check.returncode == 1, (check.returncode, check.stdout, check.stderr)
+    assert STALE_INVENTORY in check.stdout.splitlines(), check.stdout
+    assert STALE_STANDARDS not in check.stdout, check.stdout
+    # --check writes nothing.
+    assert read(tmp, INVENTORY + ".state") == "stale"
+    assert all("--write" not in line for line in calls(tmp, INVENTORY)), calls(tmp, INVENTORY)
+
+
+def case_stale_standards_fails_check(tmp):
+    build(tmp, changelog(ENTRY_A, ENTRY_B))
+    assert run(tmp).returncode == 0
+    write(tmp, STANDARDS + ".state", "stale")
+    check = run(tmp, "--check")
+    assert check.returncode == 1, (check.returncode, check.stdout, check.stderr)
+    assert STALE_STANDARDS in check.stdout.splitlines(), check.stdout
+    assert STALE_INVENTORY not in check.stdout, check.stdout
+    assert "standards export STALE: stub" in check.stdout, check.stdout
+    assert read(tmp, STANDARDS + ".state") == "stale"
+    assert calls(tmp, STANDARDS)[-1] == "export --check --root .", calls(tmp, STANDARDS)
+
+
+def case_run_regenerates_stale_generated_files(tmp):
+    build(tmp, changelog(ENTRY_A, ENTRY_B))
+    write(tmp, INVENTORY + ".state", "stale")
+    write(tmp, STANDARDS + ".state", "stale")
+    wrote = run(tmp)
+    assert wrote.returncode == 0, (wrote.stdout, wrote.stderr)
+    assert "sync-updates: wrote plugin/crew/tests/data/optin_inventory.json" in wrote.stdout, wrote.stdout
+    assert "sync-updates: wrote crew standards exports" in wrote.stdout, wrote.stdout
+    assert calls(tmp, INVENTORY) == ["--check", "--write", "--check"], calls(tmp, INVENTORY)
+    assert calls(tmp, STANDARDS) == ["export --check --root .", "export --write --root .",
+                                     "export --check --root ."], calls(tmp, STANDARDS)
+    check = run(tmp, "--check")
+    assert check.returncode == 0, (check.stdout, check.stderr)
+
+
+def case_current_generated_files_are_not_rewritten(tmp):
+    build(tmp, changelog(ENTRY_A, ENTRY_B))
+    wrote = run(tmp)
+    assert wrote.returncode == 0, (wrote.stdout, wrote.stderr)
+    assert calls(tmp, INVENTORY) == ["--check"], calls(tmp, INVENTORY)
+    assert calls(tmp, STANDARDS) == ["export --check --root ."], calls(tmp, STANDARDS)
+    assert "wrote plugin/crew" not in wrote.stdout and "wrote crew" not in wrote.stdout, wrote.stdout
+
+
+def case_missing_generator_is_structural(tmp):
+    build(tmp, changelog(ENTRY_A, ENTRY_B))
+    os.remove(os.path.join(tmp, STANDARDS))
+    for args in ((), ("--check",)):
+        result = run(tmp, *args)
+        assert result.returncode == 2, (args, result.returncode, result.stdout, result.stderr)
+        assert "crew_standards.py does not exist" in result.stderr, result.stderr
+
+
+def case_broken_generator_is_structural(tmp):
+    build(tmp, changelog(ENTRY_A, ENTRY_B))
+    write(tmp, INVENTORY + ".state", "broken")
+    for args in ((), ("--check",)):
+        result = run(tmp, *args)
+        assert result.returncode == 2, (args, result.returncode, result.stdout, result.stderr)
+        assert "crashed (exit 2)" in result.stderr and "stub: broken" in result.stderr, result.stderr
+
+
+def case_crashing_check_is_structural_not_stale(tmp):
+    # A traceback exits 1, the same code as a clean stale report (N1).
+    for rel in (INVENTORY, STANDARDS):
+        build(tmp, changelog(ENTRY_A, ENTRY_B))
+        write(tmp, rel + ".state", "crash")
+        for args in (("--check",), ()):
+            result = run(tmp, *args)
+            assert result.returncode == 2, (rel, args, result.returncode, result.stdout, result.stderr)
+            assert STALE_INVENTORY not in result.stdout and STALE_STANDARDS not in result.stdout, \
+                (rel, args, result.stdout)
+            assert "crashed (exit 1)" in result.stderr and "RuntimeError" in result.stderr, result.stderr
+        shutil.rmtree(tmp)
+        os.makedirs(tmp)
+
+
+def case_unmarked_failure_is_structural_not_stale(tmp):
+    # Exit 1 without the generator's own stale marker is not a stale report.
+    build(tmp, changelog(ENTRY_A, ENTRY_B))
+    os.remove(os.path.join(tmp, STANDARDS + ".marker"))
+    write(tmp, STANDARDS + ".state", "stale")
+    result = run(tmp, "--check")
+    assert result.returncode == 2, (result.returncode, result.stdout, result.stderr)
+    assert "crashed (exit 1)" in result.stderr, result.stderr
+
+
+def case_write_that_leaves_it_stale_is_structural(tmp):
+    # The write exits 0 but the re-check is still stale (N2).
+    build(tmp, changelog(ENTRY_A, ENTRY_B))
+    write(tmp, INVENTORY + ".state", "stuck")
+    result = run(tmp)
+    assert result.returncode == 2, (result.returncode, result.stdout, result.stderr)
+    assert "still stale after" in result.stderr and "write exit 0, check exit 1" in result.stderr, \
+        result.stderr
+    assert calls(tmp, INVENTORY) == ["--check", "--write", "--check"], calls(tmp, INVENTORY)
+
+
+def landing(tmp: str, fragments: dict[str, str], log: str | None = None) -> None:
+    """A landing tree: widget 2.1.0 and gadget 1.5.0 set, `fragments` in changelog.d/."""
+    build(tmp, log or changelog(ENTRY_A, ENTRY_B))
+    shutil.copy(RULES, os.path.join(tmp, "scripts", "check-changelog.py"))
+    os.makedirs(os.path.join(tmp, ".claude-plugin"))
+    write(tmp, ".claude-plugin/marketplace.json", json.dumps({"plugins": [
+        {"name": "widget", "version": "2.1.0"}, {"name": "gadget", "version": "1.5.0"}]}))
+    if fragments:
+        os.makedirs(os.path.join(tmp, "changelog.d"))
+    for name, text in fragments.items():
+        write(tmp, f"changelog.d/{name}", text)
+
+
+def left(tmp: str) -> list[str]:
+    return sorted(os.listdir(os.path.join(tmp, "changelog.d")))
+
+
+def refused(tmp: str, want: str) -> None:
+    """--assemble exits 2 saying `want`, and the changelog, README and fragments are untouched."""
+    before = (read(tmp, "CHANGELOG.md"), read(tmp, "README.md"), left(tmp))
+    result = run(tmp, "--assemble")
+    assert result.returncode == 2, (result.returncode, result.stdout, result.stderr)
+    assert want in result.stderr, result.stderr
+    assert (read(tmp, "CHANGELOG.md"), read(tmp, "README.md"), left(tmp)) == before, "it wrote"
+
+
+def case_assemble_builds_one_entry(tmp):
+    landing(tmp, {"LANE-10.md": "#### Added - widget: a third knob (LANE-10)\n\n- **Summary.** Ten.\n",
+                  "LANE-9.md": "#### Fixed \u2014 `widget`: no more wobble\n\n- **Summary.** Nine.\n"},
+            changelog("- widget 2.0.9: re-bump only - x\n", ENTRY_A, ENTRY_B))
+    result = run(tmp, "--assemble")
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    entry = ("### Changed - widget 2.1.0 - batch: LANE-9, LANE-10\n\n"
+             "#### Fixed - widget: no more wobble (LANE-9)\n\n- **Summary.** Nine.\n\n"
+             "#### Added - widget: a third knob (LANE-10)\n\n- **Summary.** Ten.\n\n")
+    assert read(tmp, "CHANGELOG.md") == changelog(
+        "- widget 2.0.9: re-bump only - x\n", entry + ENTRY_A, ENTRY_B), read(tmp, "CHANGELOG.md")
+    assert left(tmp) == [], left(tmp)
+    assert block(tmp) == ["- **widget 2.1.0**: No more wobble; a third knob.", LINE_A, FULL], block(tmp)
+    assert run(tmp, "--check").returncode == 0
+
+
+def case_assemble_keeps_every_other_byte(tmp):
+    # str.splitlines() also breaks on these; CHANGELOG.md holds a literal 0x1D and 0x1E.
+    odd = "- a\x1db\x1ec\x0bd\x0ce\x85f\u2028g\u2029h\n"
+    landing(tmp, {"LANE-1.md": "#### Fixed - widget: one\n\n" + odd}, changelog(odd, ENTRY_A + odd, ENTRY_B))
+    result = run(tmp, "--assemble")
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    entry = ("### Fixed - widget 2.1.0 - batch: LANE-1\n\n#### Fixed - widget: one (LANE-1)\n\n"
+             + odd + "\n")
+    assert read(tmp, "CHANGELOG.md") == changelog(odd, entry + ENTRY_A + odd, ENTRY_B), \
+        ascii(read(tmp, "CHANGELOG.md"))
+
+
+def case_assemble_three_parts_of_one_plugin(tmp):
+    landing(tmp, {f"LANE-{n}.md": f"#### Fixed - widget: part {n}\n\n- **Summary.** S{n}.\n"
+                  for n in (3, 1, 2)})
+    result = run(tmp, "--assemble")
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert "assembled 3 fragment(s) into 1 CHANGELOG.md entry" in result.stdout, result.stdout
+    parts = "".join(f"#### Fixed - widget: part {n} (LANE-{n})\n\n- **Summary.** S{n}.\n\n"
+                    for n in (1, 2, 3))
+    assert read(tmp, "CHANGELOG.md") == changelog(
+        "### Fixed - widget 2.1.0 - batch: LANE-1, LANE-2, LANE-3\n\n" + parts + ENTRY_A,
+        ENTRY_B), read(tmp, "CHANGELOG.md")
+    assert left(tmp) == [], left(tmp)
+
+
+def case_assemble_one_entry_per_plugin(tmp):
+    landing(tmp, {"LANE-1.md": "#### Fixed - widget: one\n\n#### Fixed - gadget: two\n"})
+    result = run(tmp, "--assemble")
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert ("## [Unreleased]\n\n### Fixed - gadget 1.5.0 - batch: LANE-1\n\n"
+            "#### Fixed - gadget: two (LANE-1)\n\n### Fixed - widget 2.1.0 - batch: LANE-1\n\n"
+            "#### Fixed - widget: one (LANE-1)\n\n### Added") in read(tmp, "CHANGELOG.md")
+
+
+def case_assemble_into_an_empty_unreleased(tmp):
+    log = "# Changelog\n\n## [Unreleased]\n\n## [0.1.0]\n\n" + ENTRY_C
+    landing(tmp, {"LANE-1.md": "#### Fixed - widget: one\n"}, log)
+    assert run(tmp, "--assemble").returncode == 0
+    assert read(tmp, "CHANGELOG.md") == log.replace(
+        "## [0.1.0]", "### Fixed - widget 2.1.0 - batch: LANE-1\n\n"
+        "#### Fixed - widget: one (LANE-1)\n\n## [0.1.0]"), read(tmp, "CHANGELOG.md")
+
+
+def case_assemble_keeps_blank_lines_above_the_first_entry(tmp):
+    log = "# Changelog\n\n## [Unreleased]\n\n\n\n" + ENTRY_A
+    landing(tmp, {"LANE-1.md": "#### Fixed - widget: one\n"}, log)
+    result = run(tmp, "--assemble")
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert read(tmp, "CHANGELOG.md") == log.replace(
+        ENTRY_A, "### Fixed - widget 2.1.0 - batch: LANE-1\n\n"
+        "#### Fixed - widget: one (LANE-1)\n\n" + ENTRY_A), ascii(read(tmp, "CHANGELOG.md"))
+
+
+def case_assemble_with_no_fragments_is_a_noop(tmp):
+    landing(tmp, {})
+    assert run(tmp).returncode == 0
+    before = (read(tmp, "CHANGELOG.md"), read(tmp, "README.md"))
+    result = run(tmp, "--assemble")
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert "no changelog fragments to assemble" in result.stdout, result.stdout
+    assert (read(tmp, "CHANGELOG.md"), read(tmp, "README.md")) == before
+
+
+def case_assemble_before_the_version_is_set(tmp):
+    landing(tmp, {"LANE-1.md": "#### Fixed - widget: one\n", "LANE-2.md": "#### Fixed - gadget: two\n"},
+            changelog("### Fixed - widget 2.1.0: already out\n", ENTRY_B))
+    refused(tmp, "widget 2.1.0 already has a CHANGELOG.md line")
+
+
+def case_assemble_refuses_a_malformed_fragment(tmp):
+    landing(tmp, {"LANE-1.md": "#### Fixed - widget: one\n", "LANE-2.md": "#### Fixed - widgt: two\n"})
+    refused(tmp, "changelog.d/LANE-2.md: line 1: widgt is not an entry")
+
+
+def case_assemble_refuses_without_unreleased(tmp):
+    landing(tmp, {"LANE-1.md": "#### Fixed - widget: one\n"}, "# Changelog\n\n## [0.1.0]\n\n" + ENTRY_C)
+    refused(tmp, "has no '## [Unreleased]' heading")
+
+
+def case_other_modes_leave_fragments_alone(tmp):
+    landing(tmp, {"LANE-1.md": "#### Fixed - widget: one\n"})
+    before = read(tmp, "CHANGELOG.md")
+    assert run(tmp).returncode == 0
+    assert run(tmp, "--check").returncode == 0
+    assert (left(tmp), read(tmp, "CHANGELOG.md")) == (["LANE-1.md"], before)
+    assert run(tmp, "--check", "--assemble").returncode == 2
+    assert (left(tmp), read(tmp, "CHANGELOG.md")) == (["LANE-1.md"], before)
+
+
 CASES = [
+    ("must-allow: --assemble builds one entry, in ticket order, and removes the fragments (CLDDEV-161)",
+     case_assemble_builds_one_entry),
+    ("must-allow: --assemble writes one entry per plugin", case_assemble_one_entry_per_plugin),
+    ("must-allow: --assemble builds one entry from three lanes' fragments",
+     case_assemble_three_parts_of_one_plugin),
+    ("must-block: --assemble rewrites no control byte in the history or a fragment",
+     case_assemble_keeps_every_other_byte),
+    ("edge: --assemble into an [Unreleased] with no entry", case_assemble_into_an_empty_unreleased),
+    ("edge: --assemble keeps extra blank lines above the first entry",
+     case_assemble_keeps_blank_lines_above_the_first_entry),
+    ("must-allow: --assemble with no fragments changes nothing",case_assemble_with_no_fragments_is_a_noop),
+    ("must-block: --assemble before the new version is set", case_assemble_before_the_version_is_set),
+    ("must-block: --assemble with one malformed fragment", case_assemble_refuses_a_malformed_fragment),
+    ("must-block: --assemble with no [Unreleased] heading", case_assemble_refuses_without_unreleased),
+    ("must-block: a plain run and --check never consume a fragment", case_other_modes_leave_fragments_alone),
     ("must-allow: a fresh render passes --check", case_fresh_render_passes),
+    ("must-block: a stale opt-in inventory fails --check and is not written (CLDDEV-217)",
+     case_stale_inventory_fails_check),
+    ("must-block: a stale standards export fails --check and is not written (CLDDEV-217)",
+     case_stale_standards_fails_check),
+    ("must-allow: a plain run regenerates both stale generated files, then --check passes",
+     case_run_regenerates_stale_generated_files),
+    ("edge: a current generated file is checked, not rewritten",
+     case_current_generated_files_are_not_rewritten),
+    ("structural: a missing generator exits 2, never skipped", case_missing_generator_is_structural),
+    ("structural: a generator exiting 2 exits 2 in both modes", case_broken_generator_is_structural),
+    ("structural: a check that crashes (traceback, exit 1) exits 2, not stale, in both modes",
+     case_crashing_check_is_structural_not_stale),
+    ("structural: exit 1 without the generator's stale marker exits 2, not stale",
+     case_unmarked_failure_is_structural_not_stale),
+    ("structural: a write that exits 0 but leaves the file stale exits 2",
+     case_write_that_leaves_it_stale_is_structural),
     ("must-block: a block left on older entries fails --check and is not written",
      case_older_entries_fail_check),
     ("must-block: a block missing the second entry fails --check", case_missing_entry_fails_check),

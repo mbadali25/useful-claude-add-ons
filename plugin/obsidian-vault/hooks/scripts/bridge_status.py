@@ -48,8 +48,8 @@ This states the ground truth up front. It never blocks a session - SessionStart
 hooks cannot block, and even if they could, "the bridge is down" is
 information, not a reason to refuse the turn.
 
-SessionStart fires once per interpreter that is actually present on the
-machine, which on Windows is normally both bash (Git Bash) and PowerShell.
+SessionStart may fire more than once for one session (for example from two
+registrations of this hook on one host).
 Only one is meant to speak: a claim file per session id, mirroring the pattern
 platform-sync.py uses in the crew plugin, so the second caller is silent
 instead of printing the same context twice.
@@ -119,8 +119,8 @@ def emit(text):
 
 def claim(session_id):
     """True if this call is the first for session_id, across whichever
-    interpreter's SessionStart entry actually fires. Best-effort: a failure to
-    claim just means both flavours print the same context, which is harmless.
+    SessionStart entry actually fires. Best-effort: a failure to
+    claim just means the context prints twice, which is harmless.
     """
     if not session_id:
         return True

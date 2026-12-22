@@ -67,7 +67,7 @@ python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_docs_check.py --root . --ticket
 ```
 
 Read-only. Its CHANGELOG line is one this ticket added under `## [Unreleased]` or `## [<version>]` naming the plugin at
-its own range's version. Any `MISSING` line, or `unknown`, refuses done: quote it. **Do not edit a document here — a write now stales
+its own range's version, or a `changelog.d/<TICKET>.md` part while that version is unchanged. Any `MISSING` line, or `unknown`, refuses done: quote it. **Do not edit a document here — a write now stales
 check 1's receipt.** Fix it in `/crew:implement $1` step 6 (`/crew:docs $1`), commit, then `/crew:review $1` again, then rerun this command.
 
 ## Report — forbidden trailers (never refuses)

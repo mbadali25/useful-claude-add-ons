@@ -893,7 +893,8 @@ def codex_probe(root, plugin_root):
     lines.append(f"project trust: {trust_state} - {trust_detail}")
     lines.append(f"hook trust bypass ({BYPASS_HOOK_TRUST_FLAG}): review_run.py's codex "
                  "launch does not pass it -- review does not rely on hooks, so that is not "
-                 "a gap for it; crew ships no other automated `codex exec` launch today")
+                 "a gap for it; the one other automated `codex exec` launch is the write run "
+                 "`crew_codex_dev.py` (dev.provider codex), which passes no bypass either")
     seen = {}
     for raw in crew_context.read_log(root).splitlines():
         try:

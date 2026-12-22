@@ -7,6 +7,7 @@ allowed-tools: Bash, Read
 Contextual help. **Read-only**: this command edits nothing, writes no file and
 never runs the command it recommends - it prints, and the user (or
 `/crew:autopilot`) runs it.
+For configuration questions, `${CLAUDE_PLUGIN_ROOT}/docs/configuration/guide.md` explains how to fill in both config files.
 
 ## Run it
 

@@ -1,5 +1,6 @@
 {
   "schema": 8,
+  "mode": null,
   "qa": {
     "codex": {
       "reasoningEffort": null
@@ -13,7 +14,6 @@
   },
   "dev": {
     "codex": {
-      "model": null,
       "reasoningEffort": null
     },
     "copilot": {

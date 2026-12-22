@@ -374,6 +374,22 @@ def test_fable_5_2_has_its_own_price_row_not_fable_5s():
     assert "claude-fable-5-2" in cm.PRICES_SOURCE
 
 
+def test_opus_and_sonnet_5_6_have_their_own_price_rows():
+    """CLDDEV-281: the 5.6 pins are priced from the pricing page (Opus $4 / $20, cache
+    read $0.20; Sonnet $2 / $10, cache read $0.10), and the 5.5 rows a user may still
+    have pinned stay priced."""
+    opus, sonnet = cm.price_for("claude-opus-5-6"), cm.price_for("claude-sonnet-5-6")
+
+    assert (opus["input"], opus["output"], opus["cacheRead"]) == (4.0, 20.0, 0.20)
+    assert (sonnet["input"], sonnet["output"], sonnet["cacheRead"]) == (2.0, 10.0, 0.10)
+    assert opus is cm.PRICES["claude-opus-5-6"] and sonnet is cm.PRICES["claude-sonnet-5-6"]
+    assert cm.price_for("claude-opus-5-5") is cm.PRICES["claude-opus-5-5"]
+    assert cm.price_for("claude-sonnet-5-5") is cm.PRICES["claude-sonnet-5-5"]
+    # the pricing page states 0.05x of input for Sonnet 5.5 too ($0.10), not $0.20
+    assert cm.price_for("claude-sonnet-5-5")["cacheRead"] == 0.10
+    assert "claude-opus-5-6" in cm.PRICES_SOURCE and "claude-sonnet-5-6" in cm.PRICES_SOURCE
+
+
 def test_fable_5_2_cost_is_computed_at_the_5_2_rates(tmp_path):
     transcript = _transcript(tmp_path, [
         _asst(1, "m1", model="claude-fable-5-2", input_tokens=1_000_000,

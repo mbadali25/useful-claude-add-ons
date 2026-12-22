@@ -1568,13 +1568,17 @@ def test_with_a_class_on_a_recorded_everyday_command_is_allowed(repo, capsys, id
 
 
 @pytest.mark.parametrize("ident,tool_name,command", _R20_BLOCK, ids=_ids(_R20_BLOCK))
-def test_with_a_class_on_a_shape_no_excuse_recognises_is_still_refused(repo, capsys, ident,
-                                                                       tool_name, command):
-    """R-20 must-block: not a recognised shape, so it is judged exactly as
-    before R-20. With the class off it passes: the store tripwire, and
-    nothing else, is what refuses it."""
-    del ident
+def test_with_a_class_on_a_shape_no_excuse_recognises_is_still_refused(
+        repo, capsys, ident, tool_name, command, monkeypatch):
+    """Isolate the R-20 store check and prove it refuses these commands
+    only when its class is on."""
     turn_on(classes=())
+    if ident in ("copy-into-crew-dir", "copy-into-crew-dir-bare", "crew-dir-dotdot"):
+        # These can also overwrite the machine config. Check that independent
+        # refusal first, then isolate the store's class-off/on controls below.
+        code, err = guard(capsys, shell(repo, command, tool=tool_name))
+        assert (code, "verifyTrust.autoOwners" in err) == (2, True)
+        monkeypatch.setattr(scope_guard, "_machine_config_named", lambda text, cwd, message=False: False)
     assert guard(capsys, shell(repo, command, tool=tool_name))[0] == 0
     turn_on()
 

@@ -93,7 +93,18 @@ def test_machine_menu_keys_are_exactly_the_global_leaves(tmp_path):
     rows = _rows(menu.menu_spec(root, "machine", gpath))
 
     writable = {_table_key(r) for r in rows if r["writable"]}
-    assert writable == _menu_leaves(crew_config.default_global_config())
+    leaves = _menu_leaves(crew_config.default_global_config())
+    assert writable == leaves - set(crew_config.MACHINE_REFUSED)
+
+
+def test_machine_menu_shows_verify_trust_auto_owners_read_only(tmp_path):
+    root, gpath = _repo(tmp_path)
+
+    rows = _rows(menu.menu_spec(root, "machine", gpath))
+
+    matches = [r for r in rows if r["path"] == "verifyTrust.autoOwners"]
+    assert matches
+    assert all(r["writable"] is False for r in matches)
 
 
 def test_repo_menu_keys_are_real_repo_keys(tmp_path):
@@ -417,6 +428,21 @@ def test_role_row_names_both_layers_it_merges(tmp_path, repo_pin, global_pin,
 
     assert (rows["qa.roles.review"]["value"], rows["qa.roles.review"]["source"]) == (
         {"provider": "codex", "model": "gpt-5.6-luna"}, source)
+
+
+def test_review_and_gate_recommendations():
+    assert menu.RECOMMENDATIONS["qa.roles.review"][0] == {
+        "provider": "codex", "model": "gpt-6.2-sol"}
+    assert menu.RECOMMENDATIONS["qa.roles.gate"][0]["model"] == "gpt-5.6-luna"
+
+
+@pytest.mark.parametrize("layer, default", [("repo", None), ("machine", "guided")])
+def test_mode_recommends_layer_default(tmp_path, layer, default):
+    root, gpath = _repo(tmp_path)
+    row, = [r for r in _rows(menu.menu_spec(root, layer, gpath)) if r["path"] == "mode"]
+    assert row["default"] == row["recommendation"]["value"] == default
+    assert row["choices"][0]["value"] == default
+    assert "recommended" in row["choices"][0]["tags"]
 
 
 def test_recommendation_is_listed_first(tmp_path):

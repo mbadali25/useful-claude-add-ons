@@ -8,6 +8,8 @@ traceback.
 
 import argparse
 import calendar
+import contextlib
+import contextvars
 import copy
 import hashlib
 import json
@@ -285,6 +287,34 @@ def _table_status(line, ticket_text):
     return None
 
 
+_CONFIG_ERRORS = contextvars.ContextVar("crew_config_errors", default=None)
+
+
+class ConfigDecodeError(ValueError):
+    """A config reader had to discard a layer during a checked read."""
+
+
+@contextlib.contextmanager
+def require_readable_config():
+    """Reject a result built from a failed decode without making the shared
+    readers raise. A shallow preflight can succeed where a deeper read fails."""
+    errors = []
+    token = _CONFIG_ERRORS.set(errors)
+    try:
+        yield
+    finally:
+        _CONFIG_ERRORS.reset(token)
+    if errors:
+        raise ConfigDecodeError(errors[0])
+
+
+def record_config_error(layer, exc):
+    """Keep the failure local to the decision that requested checked reads."""
+    errors = _CONFIG_ERRORS.get()
+    if errors is not None:
+        errors.append(f"{layer} could not be decoded ({type(exc).__name__})")
+
+
 def load_config(root):
     """Parse .crew/config.json -- the main checkout's in a linked worktree with no
     config of its own (`crew_common.repo_config_dir`). Returns {} when absent,
@@ -294,7 +324,8 @@ def load_config(root):
         return {}
     try:
         parsed = json.loads(text)
-    except (ValueError, RecursionError):  # RecursionError: a deeply nested file
+    except (ValueError, RecursionError) as exc:
+        record_config_error(".crew/config.json", exc)
         return {}
     return parsed if isinstance(parsed, dict) else {}
 
@@ -602,6 +633,15 @@ UNATTENDED_CLOUD_MACHINE_ONLY, UNATTENDED_CLOUD_PROVIDERS = ("unattendedCloud",)
 # would -- crediting it made `/crew:config --show` claim auto-clear was
 # restricted to a repo the hooks do not actually restrict it to.
 AUTOCLEAR_MACHINE_ONLY_KEYS = ("onlyRepos", "onlySessions")
+
+# R-40 timing belongs to the machine. Production target globs stay repo-only.
+PRODUCTION_MACHINE_DEFAULTS = {"hours": None, "windows": []}
+PRODUCTION_MACHINE_ONLY_KEYS = ("hours", "windows")
+
+# Trust root of the verify gate. The owner hand-edits the machine file only.
+# Nothing reads this key until CLDDEV-33.
+VERIFY_TRUST_MACHINE_DEFAULTS = {"autoOwners": []}
+VERIFY_TRUST_MACHINE_ONLY_KEYS = ("autoOwners",)
 
 # R-05 `tiers`: the machine-owned tier map, `<kind>:<name>` -> `{"tier": ...}`.
 # Empty: every target is `unknown`. Here (beside `CONTEXT_DEFAULTS`, below) so
@@ -981,11 +1021,11 @@ PM_DEFAULTS = {
 # the default would route developer work to codex the moment a repo upgraded,
 # with no opt-in left to give. `/crew:init`, `/crew:upgrade` and `/crew:config`
 # OFFER that table instead; see `skills/crew-setup/global-config.md`.
-FALLBACK_DEFAULT = "claude-sonnet-5"
+FALLBACK_DEFAULT = "claude-sonnet-5-6"
 
-# The Codex model `qa.codex.model` pins from crew 1.3.166 on (owner decision, 2026-11-18).
-# Before that the default was null ("pass no flag"). `dev.codex.model` is still null, and the
-# per-role `gpt-6-astra` pins in crew-setup's table are separate, deliberate choices.
+# `qa.codex.model` defaults to this id from crew 1.3.166, and `dev.codex.model` from the
+# release carrying CLDDEV-117 (owner decision 2026-11-18 via the #790 cleanup list).
+# Both previously defaulted to null ("pass no flag"). Per-role `gpt-6-astra` pins stay separate.
 CODEX_DEFAULT_MODEL = "gpt-6.2-sol"
 
 # `kimi` is second in `order` (T-0028): its family is known without a pin, so
@@ -1006,7 +1046,7 @@ QA_DEFAULTS = {
 DEV_DEFAULTS = {
     "provider": "claude",
     "fallback": FALLBACK_DEFAULT,
-    "codex": {"model": None, "reasoningEffort": None},
+    "codex": {"model": CODEX_DEFAULT_MODEL, "reasoningEffort": None},
     "copilot": {"model": None},
     "kimi": {"model": None},
     "roles": {},

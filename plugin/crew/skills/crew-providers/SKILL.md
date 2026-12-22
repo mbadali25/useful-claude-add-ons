@@ -50,14 +50,14 @@ Crew fills every role with Claude except these:
 | `developer` (senior) | `dev.roles.developer` | codex | `gpt-6-astra` |
 | `security` | `dev.roles.security` | codex | `gpt-6-astra` |
 | QA phase-1 review, and the smoke test | `qa.roles.phase1`, `qa.roles.smoke` | codex | `gpt-5.6-sol` |
-| QA review, and gating | `qa.roles.review`, `qa.roles.gate` | codex | `gpt-5.6-luna` |
+| QA review | `qa.roles.review` | codex | `gpt-6.2-sol` |
+| QA gating | `qa.roles.gate` | codex | `gpt-5.6-luna` |
 
-Two rows carry the word "review" against two different models, so read the key
-and not the label: `qa.roles.phase1` is Sol, `qa.roles.review` is Luna.
+Two rows say "review", so read the key, not the label: `qa.roles.phase1` is
+`gpt-5.6-sol`, `qa.roles.review` is `gpt-6.2-sol`.
 
-**Every role not named above runs on claude.** An absent `roles` entry is not an
-error state — it is the claude default, and that is how most of the roster is
-filled.
+**Every role not named above runs on claude.** An absent `roles` entry is the
+claude default, not an error state; that is how most of the roster is filled.
 
 Copilot's **Kimi 2.7 (`kimi-k2.7-code`)** must also be selectable as a `dev`
 provider, pinned the same way any other `dev.roles.<role>` model is pinned:
@@ -74,7 +74,7 @@ the suffix is not optional.
 
 ### Fallback: configurable, and announced when it fires
 
-Every pin above shares the same fallback, `claude-sonnet-5`. It lives in
+Every pin above shares the same fallback, `claude-sonnet-5-6`. It lives in
 config (`qa.fallback` / `dev.fallback`, set via `/crew:model`), not as a
 hardcoded string, because model names retire — `gemini-3.1-pro-preview` and
 `mai-code-1-flash` were both recommended by an earlier revision of this file
@@ -98,22 +98,19 @@ Evaluation happens in this order, and the order is the whole interlock:
 
 1. **The family guard runs first.** The family that wrote the diff is struck
    from the QA walk. `family()` is the model's leading letters after any
-   `vendor/` prefix, lowercased, so `gpt-6-astra`, `gpt-5.6-sol` and
+   `vendor/` prefix, lowercased, so `gpt-6-astra`, `gpt-5.6-sol`, `gpt-6.2-sol` and
    `gpt-5.6-luna` are all `gpt`, and `kimi-k2.7-code` and `kimi-k3` are both
    `kimi`. `claude` and `kimi` are decided by provider instead: the Kimi Code
    CLI is `kimi` whatever it is pinned to, because its id `k3` reads as `k`.
 2. **The pin applies second**, to whatever families survive step 1.
 
-A pin that beat the guard would let a model review its own family's diff, which
-is the single thing this interlock exists to prevent. Never document it, or
-build it, the other way round.
+A pin that beat the guard would let a model review its own family's diff, the one
+thing this interlock exists to prevent. Never document or build it the other way.
 
-The consequence is concrete. `gpt-5.6-sol` and `gpt-5.6-luna` are the same `gpt`
-family as `gpt-6-astra`, so when `developer` or `security` are pinned to
-`gpt-6-astra` and codex writes the
-diff, the guard bars **all** `gpt` models from reviewing it — including both QA
-pins above. QA falls to `claude` or to Copilot pinned to Kimi 2.7. **The Sol and
-Luna pins therefore apply to work codex did not write.**
+When codex writes a diff as `developer` or `security` on `gpt-6-astra`, the guard
+bars **all** `gpt` models from review, including every QA pin above. QA falls to
+`claude` or Copilot pinned to Kimi 2.7. **The Sol and Luna pins therefore apply
+to work codex did not write.**
 
 State this plainly whenever these pins are discussed: pinning the senior
 developer to codex means most dev work is codex-authored, so the Sol and Luna
@@ -279,7 +276,7 @@ while `kimi-k2.7-code` answers. Kimi 3's id (`kimi-k3`) happens to match its
 display name, which is exactly why the 2.7 mismatch has to be stated rather
 than assumed. Say "Kimi 2.7" to a person; write `kimi-k2.7-code` into config.
 Verified available as of the same probe: `gpt-6-astra`, `gpt-5.6-sol`,
-`gpt-5.6-luna`, `kimi-k2.7-code`, `kimi-k3`.
+`gpt-5.6-luna`, `kimi-k2.7-code`, `kimi-k3`; the default `gpt-6.2-sol` was not probed.
 
 **There is no `copilot` command that lists models.** `--model list` is rejected
 like any other bad name and `copilot help` does not enumerate them, so a previous
@@ -438,6 +435,10 @@ Codex or Copilot can write the code, not just review it. `dev.provider` ships as
   "copilot": { "model": null }
 }
 ```
+
+When Codex implements a change, a role model overrides `dev.codex.model`.
+The default is `gpt-6.2-sol`. With `null` and no role model, `crew_codex_dev.py`
+reports `model-missing` and skips the launch.
 
 Reach for this when the work plays to a different model's shape rather than
 because a change felt hard. This project's own pin — see "Role pins for this

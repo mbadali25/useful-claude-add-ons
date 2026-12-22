@@ -310,8 +310,8 @@ def test_t3_the_codex_probe_says_what_main_said(lane, mode, extra, code, probe, 
 
 _FELL_TO_KIMI = (
     "qa.review: FELL BACK -- pinned model `gpt-6-astra` on codex is unavailable; looking for a "
-    "provider outside the claude author family, starting with the fallback `claude-sonnet-5`"
-    "\\x0aqa.review: skipped claude `claude-sonnet-5` -- it speaks as the `claude` family that "
+    "provider outside the claude author family, starting with the fallback `claude-sonnet-5-6`"
+    "\\x0aqa.review: skipped claude `claude-sonnet-5-6` -- it speaks as the `claude` family that "
     "wrote this diff, which is not an independent review\\x0aqa.review: running kimi `k3` "
     "(kimi family) instead, from the qa.order walk\n")
 _FELL_TO_CODEX = (

@@ -1223,6 +1223,7 @@ anchor for this section: e2af2af52
 
 - DERIVED `plugin/crew/hooks/scripts/crew_protected.py:101` `READERS` maps each protected leaf (`:91` `LEAVES`; the twelve guards share the `guards.<name>` row) to the reader that enforces it, with its `path:line` and the layers it reads; `:135` `DIRECTIONS` gives each row one kind (`rank`, `derived`, `allow-set`, `restrict-set`, `strict-bool`, `git-allow`, `enum-order`, `sleep-tier`, `pinned`). `:536` `compare` answers `unchanged`, `narrowing`, `widening` or `unknown` for one leaf; a leaf with no row is unknown on any change.
 - DERIVED `:191` `read_layer` reads each config layer strictly first (unreadable, not UTF-8 JSON, a repeated key, not an object, or a resolved target other than the one the baseline recorded is `unknown`); `:478` `effective_protected` then calls the readers with the machine path patched in (`:270` `_machine_at`) and turns every leaf that reads an unknown layer into `Unknown`.
+- DERIVED (CLDDEV-175) unrowed protected values (a key under a protected prefix with no `READERS` row: `admin.*`, `accounts.*`, `applications.*`) are never stored in plaintext: `crew_protected.py:487` `_unrowed_digest` keys a sha256 on path, layer and the canonical value, `_unrowed` hashes at the source, and each baseline entry carries `unrowedForm` `sha256-v1`. `:780` `_unrowed_problem` makes an unknown form or a non-hex digest unknown; an entry with no `unrowedForm` (the old plaintext form) is digested in memory by `_snapshot_of` and rewritten in the new form at its next advance.
 - DERIVED two entry points, one comparator (`:587` `_judge`): `:688` `judge_change` reads both sides in throwaway roots with an empty receipt store, so it never confirms; `:781` `judge_drift` reads the real paths against `<machine config dir>/protected-policy/baseline.json` and advances it only when the result is free; `:816` `init_baseline` refuses to absorb a widening or an unknown. `:662` `classify` returns `free`, `widen-policy` (route `writer`) or `change-guard-config-directly`.
 - DERIVED for `humanOnly.*` and `guards.git.allow` `:636` `_raw_rows` compares the raw per-layer value too (absent read as the reader's silent default) and keeps the wider outcome; on the real paths a raw widening the reader honoured is confirmed, any other is `would refuse: hand edit not honoured`. `:628` `_follows_opt_out` confirms a `scope.allowCliApproval` widening that comes only from an honoured `humanOnly.approve` opt-out. `:564` `_policy_receipt` returns no receipt until R-23, so every other widening is unconfirmed.
 - DERIVED the reader rows for `environments.nonProd|workflows|preProduction`, `production.*` and `cloud.*` are the repo-only readers (`cloud_guard.environments_config`, `crew_config.production_declaration`, `cloud_guard.cloud_pins`), not `resolve_config`: grepping their consumers at dd0a106ef found none that enforces them through `resolve_config`.
@@ -2272,7 +2273,8 @@ Obsidian vault). A CLI the commands call, not a hook.
   (`_board_following_index`, at most `WRITE_TRIES`), as a create whose INDEX half refuses writes no card.
   `retitle` (CLDDEV-174, JUDGEMENT on line numbers: grep the names) is `_files_retitle`, then the board
   card (`retitle_card`, via `_board_write`), then the note (`retitle_note`, `_note_retitle_write`), after
-  `_retitle_preflight` has refused everything it can tell before any write; a write that fails stops the
+  `_retitle_preflight` has refused everything it can tell before any write (a note heading with hand-added
+  text, a malformed INDEX row, duplicate INDEX rows, a card that only starts with the new title); a write that fails stops the
   call and a rerun with the same title finishes it. It is the only code that rewrites a note after
   `_create_note_once`.
   Jira/SDP answer `delegated` with `<sync> <KEY> --push --to <status>` at
@@ -2622,7 +2624,7 @@ commands call, not a hook - no `TABLE` row runs it (`plugin/crew/hooks/hooks.jso
   (`plugin/crew/hooks/scripts/crew_refresh_check.py:1673`): before landing the completion audit's
   merged-main set; after landing the paths the landing merge (first commit on the ref's
   first-parent line holding the receipt head) brought; could-not-tell is every path since the
-  base. Check 5's CHANGELOG reads that range (`plugin/crew/hooks/scripts/crew_docs_check.py:301`).
+  base. Check 5's CHANGELOG reads that range (`plugin/crew/hooks/scripts/crew_docs_check.py:317`).
   Check 2's `ci_receipt.check` falls back to a same-tree parent only when HEAD has no run
   (`plugin/crew/hooks/scripts/ci_receipt.py:495`).
 - `REFRESH_ARTIFACT_PATHS` (`plugin/crew/hooks/scripts/crew_refresh_check.py:291-297`: the code map,
@@ -2903,7 +2905,7 @@ merged tree) after review round 3's fixes (`33521aa4`), whose hunks were read in
   `.cursor/BUGBOT.md` and a marked block in a hand-written `AGENTS.md`; `export_write` (`:1402`) writes each
   complete-or-not-at-all, `export_check` (`:1318`) compares a fresh render by byte and reports orphans
   (`_orphans` `:1277`), `export_report` (`:1388`) is `--dry-run`. `crew_docs_check._export_rows`
-  (`plugin/crew/hooks/scripts/crew_docs_check.py:488`) adds the `standards export` row; `.crew/verify.json`
+  (`plugin/crew/hooks/scripts/crew_docs_check.py:534`) adds the `standards export` row; `.crew/verify.json`
   rule `standards-export` runs `export --check` on every change. Tests: `test_standards_export.py`.
   JUDGEMENT: the crew version is in every output's marker, so each crew release PR in an opted-in repo must
   rerun `export --write`.

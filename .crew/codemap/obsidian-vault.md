@@ -7,7 +7,7 @@ Turns one or more Obsidian vaults into Claude Code's durable memory: a PostToolU
 holds notes to a contract, a SessionEnd/PreCompact capture hook that queues sessions for later
 distillation, gardener and reflector agents that turn that queue into notes, and per-vault MCP
 registration against Obsidian's Local REST API bridge. (DERIVED:
-`plugin/obsidian-vault/hooks/hooks.json:3-20`, `plugin/obsidian-vault/agents/`,
+`plugin/obsidian-vault/hooks/hooks.json:3-15`, `plugin/obsidian-vault/agents/`,
 `plugin/obsidian-vault/hooks/scripts/vault_ops.py:1074-1103`.)
 
 **The guard does not block a write.** It is registered on PostToolUse
@@ -26,11 +26,15 @@ violation visible at all. (JUDGEMENT.)
 
 ## Entry points
 
-- `plugin/obsidian-vault/hooks/hooks.json:3-20` - registers SessionStart, PostToolUse, SessionEnd
-  and PreCompact, each as a bash + PowerShell pair (bash at `:4,9,14,18`, PowerShell with
-  `"shell": "powershell"` at `:5,11,15,19`). Verified as a pair on all four; this is the defect that
-  shipped once in `crew`, where a bare command went to Git Bash on Windows and the guard stood down.
-  (DERIVED.)
+- `plugin/obsidian-vault/hooks/hooks.json:3-15` - registers SessionStart, PostToolUse, SessionEnd
+  and PreCompact, each as one bash entry (CLDDEV-172, obsidian-vault 0.5.7: the four
+  `"shell": "powershell"` twins were removed because they exit 127 on a macOS or Linux machine
+  without PowerShell, and on Windows every hook ran twice). CLDDEV-192 (2026-12-21) then deleted the
+  three unregistered `.ps1` scripts, `_test/test_flavour_guard.py`, `_test/test_ps1_legacy_args.sh`
+  and the `.ps1` halves of the other suites. `path:line` citations below into the `.sh` files and
+  suites predate that edit and may be off by a few lines; the older "Re-anchor provenance" sections
+  are history and still name deleted files. (DERIVED from the file; the macOS failure itself was NOT
+  reproduced here, there is no macOS host.)
 - `plugin/obsidian-vault/hooks/scripts/vault_guard.py:229-357` - `main()`, the PostToolUse guard,
   fired on Edit/Write/MultiEdit. Reads its config toggles at `:301-306`; early-returns 0 at
   `:308-309` when all three are off. `main()` grew from 69 to 129 lines between anchors: the stdin
@@ -207,16 +211,15 @@ violation visible at all. (JUDGEMENT.)
   `PYTHONIOENCODING=cp1252`, then reverts the decode fix on a throwaway copy and confirms the case
   goes red - see that file's own comments on why it sandboxes a copy rather than editing the
   tracked file in place.)
-  Both wrappers now also `export`/set `PYTHONUTF8=1` before invoking the interpreter -
-  `plugin/obsidian-vault/hooks/scripts/vault-guard.sh:230` and
-  `plugin/obsidian-vault/hooks/scripts/vault-guard.ps1:250` - as a backstop for everything else
+  The wrapper also exports `PYTHONUTF8=1` before invoking the interpreter -
+  `plugin/obsidian-vault/hooks/scripts/vault-guard.sh:230` - as a backstop for everything else
   python does under the process's default encoding (stdout/stderr text, not the stdin decode
   above, which never consults it). Its own comment states the narrower, measured scope rather than
   the wider claim a first draft made. (DERIVED.)
 - **Every claim above is about `vault_guard.py`. Nothing runs it directly.** `hooks.json` invokes
-  the *wrappers* - `plugin/obsidian-vault/hooks/scripts/vault-guard.sh` (`:9`) and
-  `vault-guard.ps1` (`:11`) - and until 2026-09-22 this note documented the Python and never the
-  two scripts that decide whether the Python runs at all. That gap is where the 0.3.13 defect
+  the *wrapper* `plugin/obsidian-vault/hooks/scripts/vault-guard.sh` (`:9`) - and until 2026-09-22
+  this note documented the Python and never the script that decides whether the Python runs at
+  all. That gap is where the 0.3.13 defect
   lived: a guard can be perfectly correct and still check nothing.
   The resolver was `command -v python3 || command -v python || command -v py`
   (`plugin/obsidian-vault/hooks/scripts/vault-guard.sh` at the anchor), which answers "is there a
@@ -265,11 +268,9 @@ violation visible at all. (JUDGEMENT.)
     entries, `${CLAUDE_PLUGIN_ROOT}` points at one plugin, and a host with obsidian-vault and no
     crew is the ordinary case, so there is no path this script could source. **The reason this note
     previously gave for declining a shared copy no longer holds, and the source comment that gives
-    it is now stale.** As of PR #210, `bridge-status.sh` and `vault-capture.sh` (and their `.ps1`
-    twins) no longer carry the naive `command -v python3 || ...` one-liner this comment describes
+    it is now stale.** As of PR #210, `bridge-status.sh` and `vault-capture.sh` no longer carry the naive `command -v python3 || ...` one-liner this comment describes
     them as still carrying - each now has its own independently-copied proven-interpreter resolver
-    (`_bridge_status_resolve_python`, `_vault_capture_resolve_python`, and the PowerShell
-    equivalents), so all three hooks this plugin registers get the WindowsApps-alias defence, not
+    (`_bridge_status_resolve_python`, `_vault_capture_resolve_python`), so all three hooks this plugin registers get the WindowsApps-alias defence, not
     just the one that can block. The comment at `plugin/obsidian-vault/hooks/scripts/vault-guard.sh:47-58`
     itself is unchanged text that still misstates why a
     shared copy was declined; correcting the source is out of scope for this note - reported
@@ -289,50 +290,13 @@ violation visible at all. (JUDGEMENT.)
   is verified; the Windows fixture behind it is not, and nobody has reproduced this on a real
   WindowsApps machine. (DERIVED, including the limitation - it is the script's own admission, not
   an inference.)
-- **Both PowerShell flavours no longer run on one host.** `hooks.json` registers every event twice,
-  once per flavour, so on a machine with bash *and* `pwsh` both halves of each pair would fire
-  unless the `.ps1` stands down off Windows. All three `.ps1` wrappers now open with
-  `if ($env:OS -ne 'Windows_NT') { exit 0 }` -
-  `plugin/obsidian-vault/hooks/scripts/bridge-status.ps1:19`,
-  `plugin/obsidian-vault/hooks/scripts/vault-capture.ps1:24`,
-  `plugin/obsidian-vault/hooks/scripts/vault-guard.ps1:45`. (DERIVED - the first two moved when
-  PR #210 added a header comment ahead of the flavour guard in each file; `vault-guard.ps1`'s
-  own flavour-guard line did not move.)
-  **`$env:OS`, not `$IsWindows`** - and the comment at
-  `plugin/obsidian-vault/hooks/scripts/bridge-status.ps1:14-18` records why: `$IsWindows` does not
-  exist in PowerShell 5.1, so a bare `if (-not $IsWindows)` is truthy there and stands the hook
-  down on the one platform it exists for. crew shipped that inversion once already.
-  The pin derives its file list from `hooks.json` itself
-  (`plugin/obsidian-vault/hooks/scripts/_test/test_flavour_guard.py`), so registering a new hook
-  with no guard turns it red without anyone editing the test - which is the difference between a
-  regression test and a list that goes stale. (DERIVED.)
+- **There is no PowerShell flavour of these hooks** (removed, CLDDEV-192). A new hook registered
+  here as `shell: "powershell"` would exit 127 on a macOS or Linux machine without PowerShell and
+  double-fire on Windows, and no flavour-guard suite in this plugin would catch it. (JUDGEMENT.)
 - The regression suite is `plugin/obsidian-vault/hooks/scripts/_test/run-tests.sh`, sabotage-tested
   per its own header (`:5-6`), with must-block and must-allow sections, five Python `py_suite` sub-suites
-  (`:479-483`), a sixth for the probe proof (`:523`) and three `sh_suite` sub-suites (`:518-522`). A change to any rule above needs a must-block and a must-allow case here before it
+  (`:479-483`), a sixth for the probe proof and two `sh_suite` sub-suites. A change to any rule above needs a must-block and a must-allow case here before it
   ships - this repo's rule for a hook that can block. (DERIVED, re-read 2026-10-26.)
-- **A PowerShell legacy-argument-passing bug rejected every real interpreter, in the opposite
-  direction from the WindowsApps defect above - fail-open-by-standing-down rather than fail-open-
-  by-running-a-stub, but still silent about why.** `vault-guard.ps1` - the only `.ps1` wrapper that HAD
-  an interpreter probe at the previous anchor (`bridge-status.ps1` and `vault-capture.ps1` used a
-  bare `Get-Command python3, python, py` with no probe, per the naive-one-liner bullet above) -
-  used to pass its `-c` program double-quoted:
-  `-c 'import sys; sys.stdout.write("vault-guard-python:" + sys.executable)'`. Under
-  `$PSNativeCommandArgumentPassing = 'Legacy'` - the default on Windows PowerShell 5.1 and on pwsh
-  <=7.2 - PowerShell reconstructs native-command arguments itself and silently strips embedded
-  double quotes before the child process ever sees them, so python received
-  `sys.stdout.write(vault-guard-python: + sys.executable)`, a `SyntaxError`, exit 1, and every real
-  interpreter on the machine was rejected as "ran, but did not answer the interpreter probe" - the
-  same stand-down message a genuinely broken shim earns. Fixed by single-quoting the python string
-  literal, escaped for PowerShell's own single-quoted outer argument as `''...''`
-  (`plugin/obsidian-vault/hooks/scripts/vault-guard.ps1:115`); the probes the other two wrappers
-  GAINED in the same change were written that way from the start
-  (`plugin/obsidian-vault/hooks/scripts/bridge-status.ps1:89`,
-  `plugin/obsidian-vault/hooks/scripts/vault-capture.ps1:95`), which has nothing left for legacy reconstruction to strip. Reproduced without a Windows
-  machine by explicitly setting `$PSNativeCommandArgumentPassing = 'Legacy'` under `pwsh` on Linux,
-  and pinned in the new `plugin/obsidian-vault/hooks/scripts/_test/test_ps1_legacy_args.sh`
-  (198 lines), run from the main suite at `plugin/obsidian-vault/hooks/scripts/_test/run-tests.sh:521-522`. **Like the WindowsApps stub, this
-  reproduction is MODELLED under a forced setting, not observed on a real legacy-mode Windows
-  PowerShell 5.1 host** - the script's own header says so. (DERIVED.)
 - **Crew 1.0 retired two adjacent memory systems this note used to reference by name; both are
   gone from the marketplace.** `claude-memories-vault` and `claude-memories-canvas` no longer exist
   as skills (`.claude-plugin/marketplace.json` no longer lists either; `git show --diff-filter=D
@@ -357,20 +321,18 @@ violation visible at all. (JUDGEMENT.)
   never matched itself). It now says so on stderr and returns (`:143-146`) rather than writing. When
   a transcript exists but the session id does not, `transcript_key` hashes `trigger+transcript`
   (`plugin/obsidian-vault/hooks/scripts/vault_capture.py:45-55`) into a `key=` field so the SAME
-  event firing twice - the `.sh`/`.ps1` twins both registered on one Windows host, or a hook that
-  simply fires twice - dedupes against itself; `already_queued` (`:58-82`) checks the key against
+  event firing twice dedupes against itself; `already_queued` (`:58-82`) checks the key against
   both the new per-host file and the legacy shared one. (DERIVED; pinned in
   `plugin/obsidian-vault/hooks/scripts/_test/test_memory_ops.py`, sabotage-tested per its own header
   - not read in depth, see Unverified.)
-- **All six wrappers (three `.sh`, three `.ps1`) now share one resolver shape, not three
-  independently-drifting ones.** Each walks EVERY PATH match of `python3`/`python`/`py` (bash:
-  `type -aP`, `plugin/obsidian-vault/hooks/scripts/vault-guard.sh:89-97`; PowerShell: the
-  `Get-Command -All` equivalent) rather than the first match per name - crew 1.0's Windows burn-in
+- **All three `.sh` wrappers share one resolver shape, not three
+  independently-drifting ones.** Each walks EVERY PATH match of `python3`/`python`/`py`
+  (`type -aP`, `plugin/obsidian-vault/hooks/scripts/vault-guard.sh:89-97`) rather than the first
+  match per name - crew 1.0's Windows burn-in
   found a path-rule-plus-first-match version discarded three WORKING WindowsApps aliases before
   reaching the real `python.exe` behind them. Each candidate is run and must answer a probe of the
-  shape `vault-guard-python:<major>:<minor>:<impl>:<executable>` (bash:
-  `plugin/obsidian-vault/hooks/scripts/vault-guard.sh:127-128`; PowerShell:
-  `plugin/obsidian-vault/hooks/scripts/vault-guard.ps1:115`), checked for Python >= 3.8, `cpython` or
+  shape `vault-guard-python:<major>:<minor>:<impl>:<executable>`
+  (`plugin/obsidian-vault/hooks/scripts/vault-guard.sh:127-128`), checked for Python >= 3.8, `cpython` or
   `pypy`, and a non-empty, existing `sys.executable` - a plain path with no version/impl check (the
   previous anchor's shape) accepted a Python 2 or a fake printing a missing path. (DERIVED, and
   pinned by the new `plugin/obsidian-vault/hooks/scripts/_test/test_python_probe_proof.py`, run
@@ -378,37 +340,14 @@ violation visible at all. (JUDGEMENT.)
   three Codex-round-1 FAILs this closed.)
   - **An overall deadline, not just a per-candidate timeout.** Each candidate probe is bounded at
     3 seconds, but an 8-second OVERALL deadline (`_vault_guard_deadline=$((SECONDS + 8))`,
-    `plugin/obsidian-vault/hooks/scripts/vault-guard.sh:86`; PowerShell's `$deadline` `Stopwatch`
-    equivalent) stops the PATH walk once spent, because several near-3s-but-under candidates
+    `plugin/obsidian-vault/hooks/scripts/vault-guard.sh:86`) stops the PATH walk once spent, because several near-3s-but-under candidates
     followed by one hung one could otherwise blow past the hook's own timeout even with every
     single probe individually bounded. (DERIVED.)
-  - **The probe string was rebuilt to contain no literal `%`, because it now has to survive
-    `cmd.exe` - and this fix is `.ps1`-only.** The three `.sh` wrappers still build their probe with
-    Python's `%`-formatting (confirmed unchanged: `plugin/obsidian-vault/hooks/scripts/vault-guard.sh:128`
-    still reads `"%d:%d:%s:" % (v[0], v[1], sys.implementation.name)`) - bash never routes a
-    candidate through `cmd.exe`, so the trap below does not apply to it, and
-    `check_no_percent_reaches_cmd` in `test_python_probe_proof.py` only reads the three `.ps1` files
-    for this reason (confirmed by re-reading that function). A `.cmd`/`.bat`-shimmed Python (a
-    pyenv-win install) cannot be launched with
-    `UseShellExecute=false` directly - .NET's `CreateProcess` only starts a real PE executable - so a
-    `.cmd`/`.bat` candidate is routed through `cmd.exe /d /c` instead
-    (`plugin/obsidian-vault/hooks/scripts/vault-guard.ps1:116-129`). `cmd.exe` expands `%...%` pairs
-    in the command line before python ever sees them, and the old probe built its answer with
-    Python's `'%d:%d:%s:' % (...)` formatting - three `%` that a `.cmd`-only Python always failed on.
-    Rebuilt with `str(...)` and string concatenation instead (same
-    `<major>:<minor>:<impl>:<executable>` output shape, zero `%`), matching how crew's own
-    `Resolve-CrewPython` (once in `role-write-guard.ps1`, deleted in L-0727 slice 3 / L-0867; the same
-    function survived in `verify-gate.ps1`, deleted in L-0869, and survives in `plugin/crew/hooks/scripts/crew-hook.ps1:48`) already avoided the same
-    trap by printing a `json.dumps(...)` line, which likewise never contains a bare `%`. Pinned by
-    `check_no_percent_reaches_cmd` and `check_cmd_bat_routing_present` in
-    `test_python_probe_proof.py`, which check the source statically (whether a `%` reaches `cmd.exe`
-    is a fact about the string, not something the sandbox executes end to end). (DERIVED.)
-  - **A timed-out probe is killed and reaped, whole tree, with its own bound.** On timeout,
-    PowerShell tries `$proc.Kill($true)` (recursive kill, .NET Core 3+/PowerShell 7) and falls back
-    to `taskkill /T /F /PID` on Windows PowerShell 5.1, which has no such overload
-    (`plugin/obsidian-vault/hooks/scripts/vault-guard.ps1:141-154`); either way the kill is followed
-    by its own bounded `WaitForExit(2000)` so a killed tree is waited on rather than left torn down
-    indefinitely. Bash's twin gives the candidate its own process group (`set -m`) and a watchdog
+  - **The `.sh` probe uses `%`-formatting** (`plugin/obsidian-vault/hooks/scripts/vault-guard.sh:128`);
+    bash never routes a candidate through `cmd.exe`. `check_no_percent_reaches_cmd` in
+    `test_python_probe_proof.py` now reads only crew's `crew-hook.ps1`. (DERIVED.)
+  - **A timed-out probe is killed and reaped, whole tree, with its own bound.** The wrapper gives
+    the candidate its own process group (`set -m`) and a watchdog
     subshell that tries `taskkill /F /T /PID` under MSYS (via `/proc/$pid/winpid`) before falling
     back to `kill -9` on the group
     (`plugin/obsidian-vault/hooks/scripts/vault-guard.sh:127-141`). **MODELLED, not observed on
@@ -431,10 +370,9 @@ violation visible at all. (JUDGEMENT.)
   (`plugin/obsidian-vault/hooks/scripts/vault_import.py:1-20`). Of these four modules only
   `vault_recall.py` has been read in full (T-0083, its `add_parsers` bullet above); the other three
   were not read past the module docstring and `add_parsers` signature - see Unverified. (DERIVED.)
-- **`bridge-status.sh`/`.ps1` and `vault-capture.sh`/`.ps1` now carry their own proven-interpreter
+- **`bridge-status.sh` and `vault-capture.sh` now carry their own proven-interpreter
   resolvers, closing the gap the previous version of this note flagged as open risk.** Each is an
-  independently-copied near-twin of `vault-guard.sh`'s `_vault_guard_resolve_python` (bash) or
-  `vault-guard.ps1`'s `Resolve-VaultGuardPython` (PowerShell) - own name, own rejection-token
+  independently-copied near-twin of `vault-guard.sh`'s `_vault_guard_resolve_python` - own name, own rejection-token
   prefix (`bridge-status-python:`, `vault-capture-python:`), same walk-every-match and
   probe-and-verify shape (and, like `vault-guard.sh`, no WindowsApps path rule). Both hooks still cannot block (SessionStart and SessionEnd/PreCompact
   have no exit code that stops anything), so the fail-open behaviour is unchanged - what changed is

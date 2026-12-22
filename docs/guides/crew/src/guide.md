@@ -31,11 +31,13 @@ independent eyes.
 | `security` | Read-only review of risky changes | No Write or Edit |
 | `researcher` | Reads external sources only | Does not edit the repo |
 
-A fifth file, `session-relay`, is not a role: it is a transport agent on Haiku 5.5 that carries messages between sessions (SendMessage and ListAgents only; no Read, Write, Edit or Bash). If ListAgents is unavailable at runtime, it still sends to the name exactly as given and marks that line `could not verify recipient` in its report.
+A fifth file, `session-relay`, is not a role: it is a transport agent on Haiku 5.5 that carries messages between sessions. The main session reads `relay.transport` and includes `TRANSPORT: <value>` with each outbound dispatch. The default `auto` checks AI Connect with `peer_list` and sends with `peer_send`. It falls back once to internal messaging if the tools are missing, the Bridge is disconnected, the connection is lost or the message is too large. Ambiguous recipients and timeouts are reported without retry. Choose `ai-connect` or `internal` to use one transport exclusively. The relay has no Read, Write, Edit or Bash and never attaches files.
+
+Internal messaging uses ListAgents and SendMessage. If ListAgents is unavailable at runtime, it still sends to the name exactly as given and marks that line `could not verify recipient` in its report.
 
 **The coordinator is a model pin, not a role.** Set `dev.roles.coordinator` (for example
-`{"provider": "claude", "model": "claude-opus-5-5"}`) and `dev.roles.developer` (for example
-`{"provider": "claude", "model": "claude-sonnet-5-5"}`) in `/crew:model`. A wave prints the
+`{"provider": "claude", "model": "claude-opus-5-6"}`) and `dev.roles.developer` (for example
+`{"provider": "claude", "model": "claude-sonnet-5-6"}`) in `/crew:model`. A wave prints the
 coordinator pin and puts the developer model on every lane launch. Both default to unset, which
 changes nothing. A Claude pin takes a full Claude id or `opus`, `sonnet`, `haiku` or `fable`
 (Fable 5.2). Fable runs only when you pin it like this; crew never picks it for you.
@@ -96,6 +98,12 @@ and a `null` it writes never shadows a value you set in your machine-global
 file. The template leaves out the five personal `autopilot.*` settings, so your
 machine-wide defaults for them apply. For a new config it sets `scope.mode` to `auto`: the scope guard reports
 for the first ten approved tickets, then blocks.
+
+The separate top-level `mode` defaults to `guided` if the machine setting is missing,
+unreadable or invalid. With your approval, `/crew:init` adds `mode: guided` to the
+machine file only when absent. Switching to `directive` is a protected choice for
+the machine owner. A repo, ticket header or run may only request `guided`.
+The operating mode does not change how crew handles tickets yet.
 
 Init also keeps `.gitignore` right for the languages it finds:
 `crew_gitignore.py apply` adds the missing patterns, without asking, inside
@@ -400,6 +408,7 @@ A card's title can be changed after create with `crew_tracker.py retitle --ticke
 that order; if a write fails part-way, run the same command again and it finishes the
 files still holding the old title. Text you added after the title on the card is kept; a card
 whose text does not start with the title INDEX holds is refused, and nothing is changed.
+A note heading you added text to, or a malformed INDEX row, is refused the same way.
 
 Deeper: [Memory and Obsidian](memory-and-obsidian.md).
 
@@ -522,6 +531,7 @@ guide describes them as present.
 | T-0046 | Release bookkeeping admitted without a Touch entry |
 | T-0054 | A separate autopilot guide with worked examples |
 | T-0506 | The cause of the pwsh profile-cache crash |
+| CLDDEV-171 | The `/crew:allow-run` command, the prompt half of the owner-typed run approval |
 
 The configuration reference lists the settings each of these adds, under
 "Coming".
@@ -584,12 +594,13 @@ repo's verify map used to need you at a terminal. With
 `approvals.run.classes` naming `verify-trust` in the machine file, an agent
 can ask instead: its plain `verify_trust.py approve --root <repo>` is still
 refused, but the refusal carries a request id; you type
-`/crew:allow-run <id>` in your own prompt, and the agent may then run that one
-command once, with ` --receipt <id>`, within 15 minutes. The receipt covers
-that exact command, worktree, session and verify map and nothing else; no
-answer means no. This version ships the harness half only: the keys are set
-by hand in the machine file and the `/crew:allow-run` command file arrives
-with the next change, so the route is not usable from a prompt yet. It is a
+`/crew:allow-run <id>` (CLDDEV-171, not landed) in your own prompt, and the
+agent may then run that one command once, with ` --receipt <id>`, within 15
+minutes. The receipt covers that exact command, worktree, session and verify
+map and nothing else; no answer means no. This version ships the harness half
+only: the keys are set by hand in the machine file, and the command file for
+`/crew:allow-run` arrives with CLDDEV-171, so the route is not usable from a
+prompt yet. It is a
 tripwire, not a sandbox: a child Claude that resumes your session is handed
 your session's id, and only the guard's refusal of that command stands in
 front of it. The configuration reference's "The owner-typed run approval"

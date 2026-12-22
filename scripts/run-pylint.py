@@ -34,6 +34,7 @@ WIN32_POSIX_ONLY = (
     "SIGKILL", "geteuid", "getegid", "getuid", "getpgid", "AF_UNIX", "killpg",
     "waitid", "P_PID", "WEXITED", "WNOHANG", "WNOWAIT", "O_DIRECTORY",
     "O_NONBLOCK", "chown", "fchown", "fork", "mkfifo", "posix_spawn", "tzset",
+    "fchmod",  # on Windows only from python 3.13; the pinned gate venv is 3.12
 )
 # POSIX-only stdlib modules whose import pylint reports as E0401 on win32.
 WIN32_POSIX_MODULES = ("resource",)

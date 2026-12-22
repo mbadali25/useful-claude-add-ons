@@ -23,11 +23,11 @@ import os
 import random
 import subprocess
 import sys
-import time
 import types
 
 import pytest
 
+from complexity import count_growth, cpu_budget, cpu_growth
 import context  # noqa: F401  pylint: disable=unused-import
 import crew_gitallow
 import crew_guards
@@ -499,34 +499,70 @@ def test_a_tie_keeps_the_earlier_reading():
     assert rules(result) == ["tf-state-unseen"]
 
 
-LONG = 4000
-LONG_BUDGET_SECONDS = 2.0
-# Quadratic reading took 3.9 s at 2000 repeats in review round 3, so 4000
-# repeats would take about 16 s; the linear reading takes well under 0.5 s.
+# CLDDEV-218's wall-time ratio still flaked on shape 6 in run 50544873935.
+# Neighbouring workers can delay the two sizes unequally. Count Python lines
+# at 250 and 1000 repeats so even the quadratic controls stay cheap.
+LONG_SMALL = 250
+LONG_GROWTH_LIMIT = 6.0
 LONG_COMMANDS = (
-    ("echo " + "--unknown exec " * LONG + "terraform state rm x", "clear"),
-    ("terragrunt " + "--unknown exec " * LONG + "terraform state rm x", "hit"),
-    ("terragrunt " + "--unknown state " * LONG + "rm x", "hit"),
-    ("terragrunt " + "exec --unknown " * LONG + "terraform plan", "could-not-tell"),
-    ("terraform " + "-x " * LONG + "state list", "clear"),
+    (lambda n: "echo " + "--unknown exec " * n + "terraform state rm x", "clear"),
+    (lambda n: "terragrunt " + "--unknown exec " * n + "terraform state rm x", "hit"),
+    (lambda n: "terragrunt " + "--unknown state " * n + "rm x", "hit"),
+    (lambda n: "terragrunt " + "exec --unknown " * n + "terraform plan", "could-not-tell"),
+    (lambda n: "terraform " + "-x " * n + "state list", "clear"),
     # R-34b: a head-keyed row at every exec start is judged in constant time.
-    ("terragrunt " + "exec -- cp " * LONG + "terraform.tfstate", "hit"),
+    (lambda n: "terragrunt " + "exec -- cp " * n + "terraform.tfstate", "hit"),
     # the first git's subcommand is `exec` (unlisted): could-not-tell.
-    ("terragrunt " + "exec -- git " * LONG + "rm terraform.tfstate " + "-x " * LONG,
+    (lambda n: "terragrunt " + "exec -- git " * n + "rm terraform.tfstate " + "-x " * n,
      "could-not-tell"),
-    ("terragrunt " + "exec -- aws " * LONG + "terraform.tfstate " + "-x " * LONG,
+    (lambda n: "terragrunt " + "exec -- aws " * n + "terraform.tfstate " + "-x " * n,
      "could-not-tell"),
 )
 
 
-@pytest.mark.parametrize("command,verdict", LONG_COMMANDS,
+def _check_growth(mod, make, judge):
+    # _variant compiles the mutant under a different name but copies __file__.
+    files = {mod.judge.__code__.co_filename, crew_guards.tf_skip_options.__code__.co_filename,
+             crew_gitallow.subcommand.__code__.co_filename}
+    growth = count_growth(judge, make, LONG_SMALL, filenames=files)
+    assert growth <= LONG_GROWTH_LIMIT, growth
+
+
+def _check_long_command(mod, make, verdict):
+    def judge(command):
+        got = run(mod, command)["verdict"]
+        assert got == verdict
+
+    _check_growth(mod, make, judge)
+
+
+def _long_git_chain_is_linear(mod):
+    # Already covered on the real module by parameter 6 below.
+    _check_long_command(mod, *LONG_COMMANDS[6])
+
+
+@pytest.mark.parametrize("make,verdict", LONG_COMMANDS,
                          ids=[str(n) for n in range(len(LONG_COMMANDS))])
-def test_a_long_command_is_judged_in_linear_time(command, verdict):
-    started = time.perf_counter()
-    got = run(crew_oneway, command)["verdict"]
-    took = time.perf_counter() - started
-    assert got == verdict
-    assert took < LONG_BUDGET_SECONDS, took
+def test_a_long_command_is_judged_in_linear_time(make, verdict):
+    _check_long_command(crew_oneway, make, verdict)
+
+
+# PR #881 review: Python line events miss C-level regex work. These shapes
+# add 15 or 16 characters per repeat, the longest in LONG_COMMANDS.
+@pytest.mark.wallclock
+@pytest.mark.parametrize("make,verdict", [LONG_COMMANDS[i] for i in (0, 1, 2, 3, 6, 7)],
+                         ids=["0", "1", "2", "3", "6", "7"])
+def test_latency_bound_on_a_long_command(make, verdict):
+    commands = {size: make(1000 * size) for size in (1, 4)}
+
+    def judge(size):
+        assert run(crew_oneway, commands[size])["verdict"] == verdict
+
+    growth = cpu_growth(judge)
+    budget = cpu_budget(lambda: judge(4))
+    # Windows 2026-12-19 maxima: growth 4.75, budget 1.25.
+    assert growth <= 8.0, growth
+    assert budget <= 6.0, budget
 
 
 @pytest.mark.parametrize("repeat", [1, 100, 300, 2000])
@@ -1305,11 +1341,8 @@ def case_bash_star_is_a_word(mod):
 
 
 def case_long_swallowed_exec_chain_is_linear(mod):
-    command = "terragrunt " + "--unknown exec " * LONG + "terraform state rm x"
-    started = time.perf_counter()
-    assert_hit(mod, command, "tf-state-write")
-    took = time.perf_counter() - started
-    assert took < LONG_BUDGET_SECONDS, took
+    _check_growth(mod, LONG_COMMANDS[1][0],
+                  lambda command: assert_hit(mod, command, "tf-state-write"))
 
 
 def case_block_fd_copy_glued_to_a_word(mod):
@@ -1677,6 +1710,11 @@ MUTATIONS = (
      "        end = scan.end[at + 1]\n",
      "        end = crew_guards.tf_skip_options(scan.words, at + 1)\n",
      ("case_long_swallowed_exec_chain_is_linear",)),
+    # A plain suffix slice copies in C. Spell out the copy to expose every word to tracing.
+    ("S2 every git start reads all remaining words",
+     "info.words[head + 1:head + 1 + size]",
+     "[info.words[i] for i in range(head + 1, len(info.words))]",
+     ("_long_git_chain_is_linear",)),
     ("R14 an fd copy takes the digit prefix of a longer word",
      'r"[<>]&(?:[0-9]+|-)" + _WORD_END + "|"', 'r"[<>]&(?:[0-9]+|-)|"',
      ("case_block_fd_copy_glued_to_a_word",)),

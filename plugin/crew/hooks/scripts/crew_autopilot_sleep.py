@@ -519,11 +519,10 @@ def log_warnings(top, conf):
 
 def main(args):
     """`sleep`, `wake` (L-0652), `sleep-note` and `sleep-summary` (L-0653).
-    `wake` prints the summary after its state line. A crash is a refusal (exit 1)."""
+    `wake` prints the summary after its state line. A crash refuses: exit 1 (`sleep`, undecodable config: 2)."""
     try:
         if args.action == "sleep-note":
-            code, text = sleep_note(args.root, args.ticket, args.kind, args.text,
-                                    args.taken_asleep or None)
+            code, text = sleep_note(args.root, args.ticket, args.kind, args.text, args.taken_asleep or None)
         elif args.action == "sleep-summary":
             code, text = sleep_summary(args.root)
         elif args.action == "sleep":
@@ -534,7 +533,8 @@ def main(args):
             text += "" if summary == NOTHING else "\n" + summary
             code = code or summary_code  # awake either way; a failed summary is not hidden
     except Exception as exc:  # noqa: BLE001  # pylint: disable=broad-except
-        code, text = 1, ap._one_line(f"refused: {ap._failure(exc)}")
+        undecodable = type(exc).__name__ in ("ConfigDecodeError", "RecursionError")  # CLDDEV-206
+        code, text = 1 + (undecodable and args.action == "sleep"), ap._one_line(f"refused: {ap._failure(exc)}")
     sys.stdout.write(text + "\n")
     return code
 

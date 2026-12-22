@@ -565,9 +565,7 @@ def test_conftest_premise_needs_a_per_test_value(line, covers):
 # from the scan fails here and names it, rather than leaving the rule vacuous.
 SENTINELS = (
     ("plugin/crew/hooks/scripts/_test/test_flavour_guard.py", "pwsh", None),
-    ("plugin/obsidian-vault/hooks/scripts/_test/test_flavour_guard.py", "pwsh", None),
     ("plugin/obsidian-vault/hooks/scripts/_test/test_memory_ops.py", None, None),
-    ("plugin/obsidian-vault/hooks/scripts/_test/test_python_probe_proof.py", "ps1_resolve", None),
 )
 
 
@@ -769,13 +767,10 @@ def test_shell_scan_ignores_comment_mention():
     assert scan_shell("s.sh", text) is None
 
 
-# The nine shell suites that run a real pwsh at L-0557's anchor. The tree scan
-# must still find an invocation in each, so a rename of $PWSH cannot quietly
-# take a suite out of the rule.
+# The shell suites that run a real pwsh. The tree scan must still find an
+# invocation in each, so a rename of $PWSH cannot quietly take a suite out of
+# the rule.
 SHELL_SENTINELS = (
-    "plugin/obsidian-vault/hooks/scripts/_test/test_vault_guard_sh.sh",
-    "plugin/obsidian-vault/hooks/scripts/_test/test_bridge_capture_sh.sh",
-    "plugin/obsidian-vault/hooks/scripts/_test/test_ps1_legacy_args.sh",
     "scripts/_test/check-powershell.sh",
     "scripts/_test/ps-install-keys.sh",
     "scripts/_test/uv-install.sh",

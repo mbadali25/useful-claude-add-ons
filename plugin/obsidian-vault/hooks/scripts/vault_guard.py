@@ -237,7 +237,7 @@ def main():
 
     # Explicit UTF-8, not `json.load(sys.stdin)`. `sys.stdin` decodes with
     # whatever the process's locale says - PYTHONUTF8=1 (set by the wrappers
-    # as a backstop, see vault-guard.sh/.ps1) normally forces UTF-8 there
+    # as a backstop, see vault-guard.sh) normally forces UTF-8 there
     # too, but this is the layer that stays correct even if that env var is
     # ever unset, overridden by PYTHONIOENCODING, or the hook is ever invoked
     # some other way. Without it, a non-ASCII note edited under a non-UTF-8

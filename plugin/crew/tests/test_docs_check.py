@@ -221,6 +221,81 @@ def test_no_changelog_is_not_applicable(tmp_path):
     assert _verdict(_check(root), "CHANGELOG.md")[0] == "not applicable"
 
 
+# --- CHANGELOG: a changelog.d/ fragment while the version is unchanged (CLDDEV-161) ---
+
+_PART = "#### Fixed - crew: app counts to two\n\n- **Summary.** Two.\n"
+
+
+def _fragment_lane(root, text=_PART, name="LANE-7.md"):
+    _write(root, "plugin/crew/hooks/scripts/app.py", "x = 2\n")
+    _write(root, f"changelog.d/{name}", text)
+
+
+@pytest.mark.parametrize("text", [_PART, _PART.replace("- crew:", "\u2014 `crew`:")],
+                         ids=["bare", "backticked"])
+def test_a_fragment_counts_while_the_version_is_unchanged(tmp_path, text):
+    root = _repo(tmp_path)
+    _fragment_lane(root, text)
+
+    got = _check(root)
+
+    verdict, reason = _verdict(got, "CHANGELOG.md (crew 1.0.0)")
+    assert (got["status"], verdict) == ("ok", "updated") and "changelog.d/LANE-7.md" in reason
+
+
+def test_a_fragment_does_not_cover_a_version_the_ticket_sets(tmp_path):
+    root = _repo(tmp_path)
+    _fragment_lane(root)
+    _bump(root)
+
+    verdict, reason = _verdict(_check(root), "CHANGELOG.md (crew 1.0.1)")
+
+    assert verdict == "MISSING" and "must be assembled" in reason
+    _changelog(root, "### Fixed - crew 1.0.1 - batch: LANE-7")
+    assert _verdict(_check(root), "CHANGELOG.md (crew 1.0.1)")[0] == "updated"
+
+
+@pytest.mark.parametrize("text,name", [
+    (_PART.replace("crew", "other"), "LANE-7.md"),
+    (_PART.replace("crew:", "crew 1.0.0:"), "LANE-7.md"),
+    (f"```\n{_PART}```\n", "LANE-7.md"),
+    ("- crew: a bullet\n", "LANE-7.md"),
+    (_PART, "notes.md"),
+], ids=["another-plugin", "versioned-heading", "fenced", "no-part-heading", "not-a-ticket-file"])
+def test_a_fragment_that_does_not_name_the_plugin_is_missing(tmp_path, text, name):
+    root = _repo(tmp_path)
+    _fragment_lane(root, text, name)
+
+    assert _verdict(_check(root), "CHANGELOG.md (crew 1.0.0)")[0] == "MISSING"
+
+
+def test_a_fragment_from_before_this_ticket_does_not_count(tmp_path):
+    root = _repo(tmp_path)
+    _write(root, "changelog.d/LANE-7.md", _PART)
+    _git(root, "add", "-A")
+    _git(root, "commit", "-qm", "another lane")
+    scope_base.record(str(root), "T-3")
+    _write(root, "plugin/crew/hooks/scripts/app.py", "x = 2\n")
+    _write(root, "changelog.d/LANE-7.md", _PART + "- one more bullet\n")
+
+    got = crew_docs_check.ticket_docs(str(root), "T-3")
+
+    assert _verdict(got, "CHANGELOG.md (crew 1.0.0)")[0] == "MISSING"
+
+
+def test_a_fragment_with_the_base_marketplace_corrupt_is_unknown(tmp_path):
+    root = _repo(tmp_path)
+    _write(root, ".claude-plugin/marketplace.json", "{not json\n")
+    _git(root, "commit", "-qam", "corrupt marketplace")
+    scope_base.record(str(root), "T-3")
+    _write(root, ".claude-plugin/marketplace.json", _market(("crew", "1.0.0")))
+    _fragment_lane(root)
+
+    got = crew_docs_check.ticket_docs(str(root), "T-3")
+
+    assert _verdict(got, "CHANGELOG.md (crew 1.0.0)")[0] == "unknown"
+
+
 # --- README, SECURITY.md, TODO.md: judgement with a reason --------------------
 
 def _readme_trigger(root):

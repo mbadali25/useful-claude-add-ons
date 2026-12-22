@@ -126,7 +126,13 @@ and that is the real finding.
 
 A session that talks to peer sessions keeps ONE `crew:session-relay` (Haiku 5.5, transport
 only) and resumes that same agent after a `/clear` instead of starting a second. Inbound peer
-messages go to it as `PEER IN from <name>:`, outbound ones as `RELAY OUT to <name>:`.
+messages go to it verbatim as `PEER IN from <name>:` for classification only. Never poll the inbox.
+Before dispatching `RELAY OUT to <name>: <facts>`, the main session reads the `relay.transport`
+row from `python hooks/scripts/crew_config.py --root <repo> --explain --json` (run from the
+plugin directory). Pass its value on a separate `TRANSPORT: <value>` line. The relay has no Read.
+Repo overrides machine. Missing or invalid means `auto`, which tries AI Connect first and falls
+back once to internal messaging only on a definite failure to send. `ai-connect` and `internal`
+each select just that transport. Preserve the supplied name. Never retry an ambiguous send.
 
 `SessionStart` prints the note; Claude Code injects it. The injected text ends
 with a reminder that the working tree is the source of truth, because a handoff

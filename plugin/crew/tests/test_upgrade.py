@@ -266,6 +266,15 @@ def test_a_wrong_typed_nested_block_is_kept_and_reported_not_destroyed():
         assert got.get("schema") != crew_state.SCHEMA_CURRENT, bad
 
 
+def test_dev_codex_model_upgrade_preserves_explicit_null():
+    upgraded = _cfg({"dev": {"codex": {"model": None}}})
+    assert upgraded["dev"]["codex"]["model"] is None
+    merged = crew_state.merge_defaults(crew_state.DEV_DEFAULTS, upgraded["dev"])
+    assert merged["codex"]["model"] is None
+    absent = crew_state.merge_defaults(crew_state.DEV_DEFAULTS, {})
+    assert absent["codex"]["model"] == "gpt-6.2-sol"
+
+
 def test_a_legitimate_nested_override_still_wins():
     """`qa` is globally-settable, so a sibling the repo never named
     (`reasoningEffort`, alongside the `codex.model` it DID name) is left
@@ -976,9 +985,15 @@ def test_the_suite_cannot_reach_the_real_machine_global_config(tmp_path):
         assert seen.parent == tmp_path, (mod.__name__, str(seen))
 
 
+@pytest.mark.parametrize("schema", [1, 2])
+def test_upgrade_seeds_only_repo_production_patterns(schema):
+    out, _ = crew_upgrade.upgrade_config({"schema": schema})
+    assert out["production"] == {"hosts": [], "databases": []}
+
+
 def test_global_whole_blocks_mirror_stays_in_parity_with_crew_config():
-    """`crew_upgrade._GLOBAL_WHOLE_BLOCKS` (plus the `context.autoClear`
-    special case) is a hand-maintained MIRROR of which blocks/leaves
+    """`crew_upgrade._GLOBAL_WHOLE_BLOCKS` (plus the context and production
+    exceptions) is a hand-maintained MIRROR of which blocks/leaves
     `crew_config.default_global_config()` makes globally settable --
     `crew_upgrade` cannot import `crew_config` at runtime, so nothing keeps
     them honest at import time. Nothing else checks the mirror: a leaf later
@@ -995,9 +1010,8 @@ def test_global_whole_blocks_mirror_stays_in_parity_with_crew_config():
         caught up, forever.
       * every top-level block `default_global_config()` grants that
         `crew_upgrade.CONFIG_BLOCKS` also migrates must be named in
-        `_GLOBAL_WHOLE_BLOCKS`, or be the one documented partial exception,
-        `context` (only its `autoClear` subtree, minus `unsafeFocus`, is
-        global -- see `_prune_unsupplied_global_leaves`)."""
+        `_GLOBAL_WHOLE_BLOCKS` or have a documented split. Context prunes
+        autoClear leaves, and production seeds only repo patterns."""
     import crew_config  # pylint: disable=import-outside-toplevel
 
     global_cfg = crew_config.default_global_config()
@@ -1016,22 +1030,20 @@ def test_global_whole_blocks_mirror_stays_in_parity_with_crew_config():
         assert set(crew_upgrade._WRITTEN_WHEN_EMPTY) <= set(out), out  # pylint: disable=protected-access
         assert not pinned, (
             f"upgrade_config({old_schema_cfg!r}) seeded globally-settable "
-            f"leaf(es) {pinned} that _GLOBAL_WHOLE_BLOCKS (or the "
-            "context.autoClear special case) failed to prune -- a global "
-            "value for these can never reach an upgraded repo again"
+            f"leaf(es) {pinned} despite the upgrade exclusions"
         )
 
     global_blocks = {key for key, value in global_cfg.items()
                      if isinstance(value, dict)}
     config_block_keys = {key for key, _default in crew_upgrade.CONFIG_BLOCKS}
-    covered = crew_upgrade._GLOBAL_WHOLE_BLOCKS | {"context"}  # pylint: disable=protected-access
+    assert set(global_cfg["production"]) == {"hours", "windows"}
+    covered = crew_upgrade._GLOBAL_WHOLE_BLOCKS | {"context", "production"}  # pylint: disable=protected-access
     uncovered = sorted((global_blocks & config_block_keys) - covered)
     assert not uncovered, (
         f"block(s) {uncovered} are globally settable in "
         "crew_config.default_global_config() and migrated by "
         "crew_upgrade.CONFIG_BLOCKS, but are named in neither "
-        "_GLOBAL_WHOLE_BLOCKS nor the documented context.autoClear "
-        "special case"
+        "_GLOBAL_WHOLE_BLOCKS nor the documented context and production exceptions"
     )
 
 

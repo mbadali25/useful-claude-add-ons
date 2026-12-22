@@ -14,15 +14,61 @@ naming that exact version, in one of two forms, and `scripts/check-changelog.py`
 - an entry heading (`###`) containing `<name> <version>`, as below; or
 - for a version that carries no change of its own, one line in the **re-number block** (the lines
   directly under `## [Unreleased]`, before its first `###`; the README generator ignores them):
+  `- <name> <version>: re-bump only - <why: what it follows, or which entry carries the change>`.
+
+A version a branch set and then replaced still gets its line, because merge commits carry it into
+main's history. Only versions a branch newly sets are checked, so older history is not backfilled
+(the gaps below were added once, by hand).
+
+**A lane that sets no version writes a fragment, not this file.** One file per ticket,
+`changelog.d/<TICKET>.md`, so two lanes never edit the same lines here. It holds one or more parts,
+each naming a marketplace entry without a version:
+
+```markdown
+#### Fixed - crew: <title>
+
+- **Summary.** <one sentence on what the change means for a user>
+```
+
+The landing commit sets the version, then runs `python3 scripts/sync-updates.py --assemble`: one
+`###` entry per plugin naming `<name> <version>`, a `####` part per fragment part, the fragments
+deleted and the README refreshed. `scripts/check-changelog.py` fails on a malformed fragment and on
+one left behind for a plugin whose version the branch set. A fragment never replaces the entry a
+version owes.
+
+**Release sections.** Entries stay under `## [Unreleased]`; they are not moved into dated version
+headings. The file is append-only history of thousands of lines, each entry is already stamped with
+its exact version in its heading, and a release here is a merge to `main`, so moving entries would
+rewrite thousands of lines for no reader. A repo that tags a release (see `Skill-Pipeline.md`) may
+still cut a dated `## [x.y.z]` heading above the entries it covers; `sync-updates.py` and the checker
 read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 1.3.245: re-bump only - first number on the B-124 Stop-unknown branch (PR #853, commit 4f8d2c98d, pushed, never on main) before review round 1 found the new settle branch repeated the final return of _settle and the sabotage anchor matched twice; the change is recorded under crew 1.3.248
-- crew 1.3.246: re-bump only - second number on the B-124 Stop-unknown branch (PR #853, commit 6ebf34fc9, pushed, never on main) before CI pylint C0301 (two 121-character lines) needed a fix that changed plugin/crew; the change is recorded under crew 1.3.248
+- crew 1.3.245: re-bump only - first number on the B-124 Stop-unknown branch (PR #853, commit 4f8d2c98d, pushed, never on main) before review round 1 found the new settle branch repeated the final return of _settle and the sabotage anchor matched twice; the change is recorded under the crew entry naming CLDDEV-124
+- crew 1.3.246: re-bump only - second number on the B-124 Stop-unknown branch (PR #853, commit 6ebf34fc9, pushed, never on main) before CI pylint C0301 (two 121-character lines) needed a fix that changed plugin/crew; the change is recorded under the crew entry naming CLDDEV-124
+- obsidian-vault 0.5.12: re-bump only - merging main (obsidian-vault 0.5.10) changed plugin/obsidian-vault after 0.5.11 was set on the CLDDEV-192 branch; the change is recorded under obsidian-vault 0.5.11
+- obsidian-vault 0.5.10: re-bump only - interim number on the CLDDEV-192 branch (PR #910, pushed, never on main); draft PR #908 holds 0.5.10, so the change is recorded under obsidian-vault 0.5.11
+- crew 1.3.305: re-bump only - test-only change: `test_pwsh_cache_isolation.py` no longer lists the obsidian-vault suites that CLDDEV-192 removed or stopped running pwsh in; no crew behaviour changes
+
+- obsidian-vault 0.5.9: re-bump only - a main gardener change merged into this branch changed plugin/obsidian-vault after 0.5.8 was set; the change is recorded under its own entry
+- Local gate lint tools can come from a pinned venv built by `scripts/gate-venv.py`; verify-gate.yml's ruff and
+  markdown pins now match pylint.yml and marketplace.yml (CLDDEV-235).
+
+- rule-of-two 0.1.3: re-bump only - not a new number: main's rule-of-two version before CLDDEV-281 (0.1.4), seen by check-changelog only because the CLDDEV-155 branch (PR #826) merged main while main was at 0.1.3 (763e97f6e); this branch does not change rule-of-two
+- ai-connect 0.2.17: re-bump only - not a new number: main's ai-connect version since a1e202210 (before CLDDEV-230's 0.2.20), seen by check-changelog only because the CLDDEV-241 branch (PR #883) was cut at 0.2.17 and then merged main at 0.2.20 (a9233404f); this branch does not change ai-connect
+- crew 1.3.283: re-bump only - sabotage anchor test fix after the bump; the change is recorded under crew 1.3.284
+- doc-builder 1.7.2: re-bump only - not a new number: main's doc-builder version since PR #214 (bc6a3a09f, before this file's every-version rule), seen again by check-changelog only because the CLDDEV-33 branch (PR #879) merged main twice (b5120ae7e at 1.7.2, then main at 1.7.3)
+- crew 1.3.282: re-bump only - plugin/crew changed after 1.3.281 was set (8bcb01fc6): the CLDDEV-229 merge and the PR #881 review fixes (CPU growth and budget checks for long one-way commands, measured margins); the change is recorded under crew 1.3.281
+- crew 1.3.265: re-bump only - first number on the CLDDEV-179 branch (PR #868, commit 2af3c2fa1, pushed, never on main) before CI found the opt-in inventory stale and the regenerated file changed plugin/crew; the change is recorded under crew 1.3.266
+- crew 1.3.257: re-bump only - interim number on the CLDDEV-178 branch (PR #834, commit 734f2a5e4, pushed, never on main); dropped when main (crew 1.3.262) was merged in, and the lander sets the version this change ships under; the change is recorded under crew 1.3.264
+- crew 1.3.235: re-bump only - interim number on the CLDDEV-178 branch (PR #834, commit 71725810c, pushed, never on main) before merging main (crew 1.3.256) changed plugin/crew
+- crew 1.3.234: re-bump only - interim number on the CLDDEV-178 branch (PR #834, commit 3cbea03e8, pushed, never on main) before the Codex round 3 fix changed plugin/crew
+- crew 1.3.229: re-bump only - first number on the CLDDEV-178 branch (PR #834, commit 69b3aa553, pushed, never on main) before the review fix changed plugin/crew
+- crew 1.3.258: re-bump only - interim number on the CLDDEV-190 branch (PR #863, commit 3039fc10d, pushed, never on main) before CI found the repo-config reader audit counting the new decode-failure label and the test allowlist changed plugin/crew; the change is recorded under crew 1.3.259
 - crew 1.3.244: re-bump only - first number on the CLDDEV-184 branch (PR #852, pushed, never on main); re-set to 1.3.249 so the version-setting commit is the last to touch plugin/crew after main moved (1.3.243 merged in), and 1.3.245 to 1.3.248 are held by other open PR heads or earlier numbers on this branch
 - crew 1.3.247: re-bump only - interim number on the CLDDEV-184 branch (PR #852, pushed, never on main) before PR #853 took 1.3.248 and the version was re-set to 1.3.249; the change is recorded under crew 1.3.249
-- crew 1.3.248: re-bump only - third number on the B-124 Stop-unknown branch (PR #853, commit bb2bda33c, pushed, never on main) after the pylint line-length fix; main then moved to 1.3.249 (PR #852), so the version was re-set to 1.3.250 and the change is recorded under crew 1.3.250
+- crew 1.3.248: re-bump only - third number on the B-124 Stop-unknown branch (PR #853, commit bb2bda33c, pushed, never on main) after the pylint line-length fix; main then moved to 1.3.249 (PR #852), so the version was re-set to 1.3.250 (also never on main from this branch) and then dropped when main (crew 1.3.305) was merged in; the change is recorded under the crew entry naming CLDDEV-124
 - crew 1.3.242: re-bump only - first number on the promote gate reader branch (PR #847, commit a04346520, pushed, never on main) before CI's pwsh cache-isolation scan (L-0557) needed XDG_CACHE_HOME set at the PowerShell oracle's spawn site and the fix changed plugin/crew; the change is recorded under crew 1.3.243
 - crew 1.3.232: re-bump only - third number on the promote externalReview branch (PR #836, commit c4f8f92ae, pushed, never on main) before CI found the opt-in inventory stale (a promote.md line moved) and the regenerated file changed plugin/crew; the change is recorded under crew 1.3.233
 - crew 1.3.231: re-bump only - second number on the promote externalReview branch (PR #836, commit bf42cb459, pushed, never on main) before the security-review fix (edited follow-ups comments ignored) changed plugin/crew; the change is recorded under crew 1.3.232
@@ -174,12 +220,266 @@ read entries under any `## [` heading.
 - crew 1.3.236: re-bump only - interim number on the cloud-guard read-only branch (PR #844, pushed, never on main) before the backtick fix changed plugin/crew after the number was set; the change is recorded under crew 1.3.238
 - crew 1.3.237: re-bump only - interim number on the cloud-guard read-only branch (PR #844, pushed, never on main) before merging main (crew 1.3.233) changed plugin/crew after the number was set; the change is recorded under crew 1.3.238
 - crew 1.3.240: re-bump only - interim number on the config doctor and fix batch branch (PR #849, pushed, never on main); the BUDGETS.md line-count fix landed after the version was set (drift check); the change is recorded under crew 1.3.241
+- crew 1.3.251: re-bump only - interim number on the CLDDEV-183 branch (PR #856, pushed, never on main); main moved to crew 1.3.252 before merge, then to 1.3.253 and 1.3.260 (see below), so the change is recorded under crew 1.3.263
+- crew 1.3.253: re-bump only - interim number on the CLDDEV-183 branch (PR #856, pushed, never on main); PR #858 already holds crew 1.3.254, so the change is recorded under crew 1.3.263
+- crew 1.3.255: re-bump only - interim number on the CLDDEV-183 branch (PR #856, pushed, never on main); main moved to crew 1.3.259 before merge, so the change is recorded under crew 1.3.263
+- crew 1.3.260: re-bump only - interim number on the CLDDEV-183 branch (PR #856, commit 523ac64, pushed, never on main); main moved to crew 1.3.262 before merge, so the change is recorded under crew 1.3.263
+- crew 1.3.250: re-bump only - interim number on the CLDDEV-187 retitle branch (PR #858, pushed, never on main) before merging main (crew 1.3.252) moved the base; the change is recorded under crew 1.3.261
+- crew 1.3.254: re-bump only - interim number on the CLDDEV-187 retitle branch (PR #858, pushed, never on main) before merging main moved the base; the change is recorded under crew 1.3.261
 
-### Fixed — crew 1.3.250: a Stop on a busy Windows host no longer blocks every turn (B-124, CLDDEV-124)
+- crew 1.3.273: re-bump only - interim number on the CLDDEV-39 branch (PR #876, pushed, never on main); the review fix to the protected-key comparator moved it to crew 1.3.274; merging main (crew 1.3.272, PR #874) moved it again, and the change is recorded under crew 1.3.275
+- crew 1.3.274: re-bump only - reviewed number on the CLDDEV-39 branch (PR #876, commit 0661646b2, pushed, never on main) before merging main (crew 1.3.272, PR #874 relay.transport) changed plugin/crew; the change is recorded under crew 1.3.276
+- crew 1.3.275: re-bump only - number on the CLDDEV-39 branch (PR #876, commit b8ed4e7fe, pushed, never on main) whose CI failed: `crew_mode` read config files with a blocking open, so a FIFO at a config path hung `crew_config --explain`; the fix moved it to crew 1.3.276
+- crew 1.3.276: re-bump only - number on the CLDDEV-39 branch (PR #876, commit c1e9bd499, pushed, never on main) whose required Pylint job failed: `test_crew_mode.py` unpacked `item, = result["ignored"]` (W0632 unbalanced-tuple-unpacking); the test now asserts the length and indexes, and the change is recorded under crew 1.3.277
+- crew 1.3.278: re-bump only - number on the CLDDEV-218/223/221 branch (PR #878, commit cd2a6aef1, pushed, never on main) whose review found the ratio-only R13 self-check let the quadratic mutant pass under bursty load; the fix moved it to crew 1.3.279
+- crew 1.3.286: re-bump only - number on the CLDDEV-204/243 branch (PR #886, commit be9fc068e, pushed, never on main) before merging main (crew 1.3.285, PR #883) changed plugin/crew; the change is recorded under crew 1.3.287
 
-- **Summary.** `crew` 1.3.250 stops the end-of-turn loop on a loaded Windows host: when Git Bash cannot be told at `Stop`, the completion audit runs directly and a fresh Stop is blocked at most 2 times per session and project, then let through with a visible `crew-hook: UNKNOWN` notice naming the checks that did not run.
-- **What.** `crew_hook.py` no longer refuses the whole `Stop` when the strict Git Bash probe answers could-not-tell. The completion audit runs on its direct Python route and a real block from it still blocks, as does an audit that reaches no verdict (direct route off, or its direct run failed): the bound covers only the bash-only rows; `verify-gate.sh` and `context-watch.sh` are reported unchecked and not spawned. A continuation is let through only on verify-gate's own two literal `stop_hook_active` spellings before the first NUL. The per-session count lives in the temp directory; a count that cannot be read or written, or is not exactly the digits crew wrote, blocks; a count that cannot be removed when Git Bash answers again is reset to 0. Each outcome writes a `gitbash-unknown` guard-log row when `.crew/` exists. A missing or broken Git Bash, `PreToolUse` and `UserPromptSubmit` block as before. No config key. Consulting the last-known-good Git Bash before probing is deferred (it lives in `crew_shell.py`, outside this harness PR).
-- **Tests.** `test_crew_stop_unknown.py` (must-block B1-B15, must-allow A1-A10) and 17 sabotage rows in `sabotage_crew_hook.py`, each turning a named test red. The count file read is 8 bytes and accepts only 1-6 digits (a long value is never cut into a valid one), a continuation test seeds a count and proves it neither counts nor resets, and the direct-route-off Stop is tested past the bound.
+### obsidian-vault 0.5.11 - 2026-12-22 - CLDDEV-192
+
+- **Summary.** The unused PowerShell copies of the obsidian-vault hooks are removed.
+- Deleted `bridge-status.ps1`, `vault-guard.ps1` and `vault-capture.ps1`, which `hooks.json` has not
+  registered since 0.5.7, with `test_flavour_guard.py`, `test_ps1_legacy_args.sh` and the `.ps1`
+  halves of the other suites.
+
+### Changed - crew 1.3.304 - batch: CLDDEV-161
+
+#### Changed - crew: the docs check accepts a `changelog.d` fragment from a lane that sets no version (CLDDEV-161)
+
+- **Summary.** Several lanes can land under one version without editing the same changelog lines: each adds `changelog.d/<TICKET>.md`, and the docs check accepts it.
+- **The check.** `crew_docs_check.py` reads a `#### <Kind> - <name>: <title>` heading the ticket added to its fragment as that plugin's changelog line, only while the plugin's version is unchanged. A ticket that sets the version still owes the `CHANGELOG.md` line.
+- **In this repository.** `scripts/sync-updates.py --assemble`, run in the landing commit, turns the fragments into one entry per plugin and deletes them. `scripts/check-changelog.py` fails on a malformed fragment and on one left behind for a plugin whose version the branch set.
+
+### Fixed - crew 1.3.303: `sleep` refuses an undecodable config with exit 2 (CLDDEV-206)
+
+- **Summary.** `/crew:autopilot sleep` on a config too deeply nested to decode now answers with the usual refusal (exit 2, nothing written) instead of exit 1.
+
+### Fixed - crew 1.3.302: a joined command reading hides no trust write (CLDDEV-296)
+
+- **Summary.** `crew` 1.3.302 closes a hole 1.3.301 opened: a command split over lines could write the machine trust setting, or run the trust script, without the scope guard refusing it.
+- The read-only and compile-only exceptions now apply only to the command as given, when joining its continued lines changes nothing. A joined reading can add a refusal, never an allowance.
+- A wildcard compile check that uses a variable and is split over several lines is refused again; on one line it is still allowed.
+
+### Fixed - obsidian-vault 0.5.10: the gardener retries without `--effort` only on the CLI's own option error (CLDDEV-286)
+
+- The retry matched `unknown option '--effort'` anywhere in the failure detail, which includes the program's
+  output. It now needs exit 1, that line (plus the CLI's "Did you mean" line, if any) as all of stderr, and an
+  empty stdout. Tested with stubbed CLIs, not a real old one.
+
+### Changed - obsidian-vault 0.5.8: the README says the hooks need Git Bash on Windows (CLDDEV-172)
+
+- `plugin/obsidian-vault/README.md`: without Git Bash, Claude Code runs the hook command in PowerShell (inferred from
+  the docs, not tested). Documentation only; no hook changes.
+
+### Fixed - obsidian-vault 0.5.7: no hook registers `shell: "powershell"` (CLDDEV-172)
+
+- `hooks.json`: the four PowerShell entries are removed; they exit 127 on macOS or Linux without PowerShell, and on
+  Windows every hook ran twice. The bash entries are unchanged. The `.ps1` scripts stay, unregistered (CLDDEV-192).
+- The flavour-guard suite is not run when `hooks.json` registers no PowerShell hook.
+- The ai-connect half of this change moved to mbadali25/ai-connect (PR #2); ai-connect is unchanged here.
+
+### Removed - ai-connect 0.2.21: moved to its own repository (CLDDEV-264)
+
+- **Summary.** AI Connect left this marketplace and is now installed from [mbadali25/ai-connect](https://github.com/mbadali25/ai-connect).
+- An existing install: `claude plugin uninstall ai-connect@useful-claude-add-ons`, `claude plugin marketplace add mbadali25/ai-connect`, `claude plugin install ai-connect@ai-connect`, then re-run its installer.
+- Removed `plugin/ai-connect/`, its marketplace entry, both install-script rows, its CI workflow, and the PowerShell checker exemptions only it used. crew's AI Connect relay support stays.
+
+### Fixed — crew 1.3.301: the scope guard stops refusing text that is only data (CLDDEV-253)
+
+- **Summary.** `crew` 1.3.301 no longer refuses a plain Bash search or compile check just because it names the machine trust setting or passes a wildcard, and it now judges a whole line when a here-document delimiter has text glued to its closing quote.
+
+### Changed — crew 1.3.300: model pins move from Sonnet and Opus 5.5 to 5.6 (CLDDEV-281)
+
+- **Summary.** `crew` 1.3.300 moves its triage defaults, fallback model, model labels and price table to Sonnet 5.6 and Opus 5.6, with cache-read prices from the pricing page on 2026-12-21. A ticket that still pins a 5.5 model keeps it in rounds 1-3 and steps up from the matching 5.6 rung after that.
+
+### Changed — obsidian-vault 0.5.6: the gardener runs Sonnet 5.6 at high effort (CLDDEV-281)
+
+- **Summary.** `obsidian-vault` 0.5.6 pins the gardener to Sonnet 5.6 and passes `--effort high`. If the `claude` CLI rejects `--effort`, it retries once without it. That path was tested with a stubbed old CLI, not a real one.
+
+### Changed — rule-of-two 0.1.4: the Claude reviewer's fallback is Opus 5.6 (CLDDEV-281)
+
+- **Summary.** `rule-of-two` 0.1.4 changes the fallback model id used for the Claude reviewer from `claude-opus-5` to `claude-opus-5-6`.
+
+### Changed — crew 1.3.299: the scope guard closes more trust-text gaps (CLDDEV-215)
+
+- **Summary.** `crew` 1.3.299 makes the scope guard refuse more ways a command could write the verify-gate trust record: run-time imports beside a writer call, quote-split or brace-built call names, git commands that write a file into the store, short file-name aliases and dot-segment paths.
+- `plugin/crew/hooks/scripts/scope_guard.py`: the new refusals apply in every scope mode. Reading the trust store stays allowed. A command too large to judge within the work limit is refused.
+
+### Changed — crew 1.3.298: three reaper CPU-sample tests run in the serial wallclock step (CLDDEV-246)
+
+- **Summary.** `crew` 1.3.298 is a test-only change: three process-reaper tests that read a spinner's sampled CPU share now run in CI's serial step, so a busy parallel run cannot starve the spinner and fail them.
+- `plugin/crew/tests/test_crew_reaper.py`: adds the `wallclock` marker to `test_a_spinning_orphan_is_ended`, `test_dry_run_ends_nothing` and `test_a_live_parent_is_reported_and_never_ended`. `crew_reaper.py` and the assertions are unchanged.
+
+### Changed — crew 1.3.297: the cloud guard's bounded-time test runs in the serial wallclock step (CLDDEV-231)
+
+- **Summary.** `crew` 1.3.297 is a test-only change: the cloud guard's time-bounded test now runs in CI's serial step, so a busy parallel run cannot make it fail on timing.
+- `plugin/crew/tests/test_cloud_guard.py`: adds the `wallclock` marker to `test_l0871_hostile_code_is_read_in_bounded_time_and_refused` (both params). The bound, assertions and params are unchanged.
+
+### Changed — crew 1.3.296: the refusal for a script trust verb run by a relative path names the actual cause (CLDDEV-186)
+
+- **Summary.** `crew` 1.3.296 makes the scope guard's refusal for a script that is handed a verify-gate trust verb by a relative path say so, and tell the user to name the script by its absolute path, instead of blaming stdin, a copy or a wildcard.
+- `plugin/crew/hooks/scripts/scope_guard.py`, `plugin/crew/tests/sabotage_trust.py`, `plugin/crew/tests/test_scope_guard_trust.py`, `plugin/crew/tests/test_scope_guard_trust_shapes.py`, `plugin/crew/tests/data/optin_inventory.json` and `plugin/crew/README.md`. Reason text only; no allow or refuse verdict changes (20,676 commands compared on main and on the branch: none newly allowed). Harness PR; it lands alone. The README line records the new wording. Follow-up nits are filed as a separate ticket.
+
+### Changed — crew 1.3.295: narrowed opt-in for a script file written by one literal-destination `cat >` and run only by `python <name>` (CLDDEV-202)
+
+- **Summary.** `crew` 1.3.295 narrows the scope guard's wildcard-script rule so a quoted `.py` here-document body is no longer read as shell words: a file written by one `cat > <literal>.py` here-document and run only by `python <name>` is allowed, and everything else the guard refused before it still refuses. The troubleshooting guide text is updated.
+- `plugin/crew/hooks/scripts/scope_guard.py`, `plugin/crew/tests/sabotage_trust.py`, `plugin/crew/tests/test_scope_guard_trust_text.py`, `plugin/crew/tests/data/optin_inventory.json`, `plugin/crew/README.md`, `docs/guides/crew/src/troubleshooting.md` and the rebuilt guide HTML, DOCX and PDF. Harness PR; it lands alone. Not covered, follow-up CLDDEV-215: a `cat >>` append and a `from os import system` or ctypes call, which match main's behaviour.
+
+### Fixed — crew 1.3.294: the real-gate agreement test runs in the serial wallclock step (CLDDEV-255)
+
+- **Summary.** `crew` 1.3.294 changes one test marker so the first real-gate agreement case no longer fails under CI's parallel load; no shipped behaviour changes.
+- `plugin/crew/tests/test_promote_gate_literal_match.py`: the `map0` agreement case gets the `wallclock` marker, so it runs in the serial wallclock step instead of under `-n 16`, where PowerShell start-up spent the `.ps1` gate's 16 s deadline and reported BLOCKED where the `.sh` gate chose. Cause inferred from the failure shape, not yet confirmed by a green main run. `Docs: none - test marker only`. Version 1.3.292 is skipped: open PR #888 declares it.
+
+### Added — crew 1.3.293: the local gate runs the sabotage anchor check when an anchored file or a mutation module changes (CLDDEV-239)
+
+- **Summary.** `crew` 1.3.293 adds a local gate rule, `sabotage-anchors`, that runs the read-only sabotage anchor test whenever a sabotage target or a mutation module changes, so a broken anchor is caught before CI instead of after it.
+- `.crew/verify.json`: one new rule, `sabotage-anchors` (reach `local`). Its `paths` are every `sabotage.MUTATIONS` target, `plugin/crew/tests/sabotage*.py`, `test_sabotage_harness.py`, and the five mutation modules whose anchors feed `sabotage.MUTATIONS` (`ghdeploy_mutations.py`, `humanonly_mutations.py`, `promote_tree_mutations.py`, `promote_gate_mutations.py`, `promote_false_block_mutations.py`). It runs only `test_every_shipped_anchor_is_present_in_its_target_exactly_once` and applies no mutations. No other rule changed.
+- `test_sabotage_harness.py`: new drift test `test_sabotage_anchors_rule_covers_every_mutation_target` requires exactly one `sabotage-anchors` rule whose `paths` cover every mutation target (matched the way `verify-gate.sh` matches) and whose `run` names the anchor test; it also fails when a `*_mutations.py` module that `sabotage.py` imports is not covered. `docs/crew/verify-rationale.md`: new `## sabotage-anchors` section. Version 1.3.292 is skipped: open PR #888 declares it.
+
+### Fixed — crew 1.3.291: a literal `sys.argv[N]` in a quoted Python program is not read as a wildcard script path (CLDDEV-242)
+
+- **Summary.** `crew` 1.3.291 stops the scope guard refusing a read-only `python -I -c "...sys.argv[2]...'main.py'..." $D/live.zip` with "a wildcard script path is given a variable". The `[` of `sys.argv[2]` and the `.p` of `'main.py'` sat in one shell word before a `$` word; as a glob, a literal `sys.argv[N]` can only name a file spelled `sys.argvN`.
+- `scope_guard.py`: `_wildcard_script_refusal` reads each `sys.argv[<digits>]` (not preceded by a name character or `.`) as `sys.argv` before its glob test. Every other `[`, `*` and `?` still counts: a slice (`sys.argv[1:]`), a name index (`sys.argv[i]`), another name's `argv`, and a glob character in the same word stay refused. The property-word refusal is unchanged (out of scope, CLDDEV-245).
+- Tests: new `test_scope_guard_trust_argv.py` (must-allow: the reporter's command and its neighbours; must-refuse: the wildcard trust-script shapes, the kept limits, and the out-of-scope property-word shapes); four new sabotage mutations in `sabotage_trust.py`. Docs: none - the README and troubleshooting guide describe the rule as "a wildcard path", and a literal `sys.argv` index never was one.
+
+### Fixed — crew 1.3.289: the scope guard reads trust-store mentions in messages, test names and unrun probe bodies as data (CLDDEV-228)
+
+- **Summary.** `crew` 1.3.289 stops the scope guard refusing commands that only mention the trust store or its verbs as data: a literal commit, tag or `gh` message, a pytest test-module name, and a quoted here-document body that `cat` writes to an ordinary `.py` probe the same command does not run. Anything the command runs, imports, sources or pipes is still judged.
+- `scope_guard.py`: a trust name inside a `test_*.py` basename in a pytest run segment skips only the run-time assembly check; a quoted here-document body written to a plain `.py` probe is data unless the same command runs, imports, sources or pipes it (startup files, conftest files, `.pth`, and paths under `.git` or `hooks` stay judged, and so does a body pairing the trust module import with a granting verb); single-quoted, or double-quoted with no `$`, backtick or backslash, values of `git commit -m`/`--message`, `git tag -m` and `gh pr|issue create|edit|comment` title and body options are blanked before the trust reading, only beside plain listed commands; a message on a `git push` with options, and a here-document probe followed by a redirect or pipe, stay judged. PowerShell is unchanged.
+- Tests: new `test_scope_guard_trust_mentions.py`, sixteen new sabotage mutations in `sabotage_trust.py`, five literal `git commit -m` cases moved from blocked to must-allow; docs in the crew README and the troubleshooting guide.
+
+### Fixed — crew 1.3.288: the two child-kill probe tests no longer run on Windows through a stray /proc folder (CLDDEV-244)
+
+- **Summary.** `crew` 1.3.288 changes tests only: two Linux-only probe tests now skip on Windows instead of running and failing there.
+- `test_event_claim_crash_safety.py`: `test_the_ps1_probe_timeout_kills_the_launchers_child_too` and `test_the_bash_probe_is_bounded_and_kills_the_launchers_child_too` were gated on `os.path.isdir("/proc")`, which native Windows Python resolves against the current drive, so a stray `G:\proc` folder let them run where their `/proc/<pid>/cmdline` scan can find nothing; they failed on interpreter path spelling (`/c/Python314/python.exe` vs `C:\Python314\python.exe`). Both now need a real procfs (`/proc/self/cmdline`) and skip with a named NOT-run reason otherwise. No product code changed.
+
+### Fixed — crew 1.3.287, ai-connect 0.2.21: two Windows-only test failures no longer block the local gate (CLDDEV-204, CLDDEV-243)
+
+- **Summary.** Tests only: two suites that failed on a Windows dev machine on clean main now compare files instead of path spellings; no plugin behaviour changes.
+- `plugin/crew/tests/test_ps1_python_probe.py`: `_bash_resolver` asks the same bash to run `/usr/bin/cygpath -w` instead of looking for `cygpath` on the pytest process PATH, which lacks Git's `usr/bin` under PowerShell; three alias cases failed there and passed under Git Bash (CLDDEV-204).
+- `plugin/ai-connect/tests/test_ops_firewall.py`: `test_child_sees_the_built_environment_not_the_callers` checks the child's HOME with bash's `-ef`; under Git Bash on Windows `/g/...` read back through `os.path.realpath` became `G:\g\...` (CLDDEV-243). The exact HOME and PATH text checks stay on POSIX.
+
+### Fixed — crew 1.3.285: the promote-gate worktree parity test runs in the serial wallclock step (CLDDEV-241)
+
+- **Summary.** `crew` 1.3.285 changes tests only: the one PowerShell promote-gate worktree test that ran under CI's parallel run now runs in the serial wallclock step, so CI load no longer spends the gate's 16-second deadline before the test can pass.
+- CLDDEV-241: `test_a_clean_worktree_deploys_while_the_main_checkout_is_dirty[ps1]` in `plugin/crew/tests/test_promote_gate_effective_tree.py` failed in `test (3.12)` (run 50625350147, both attempts) with "the gate's deadline passed": `promote-gate.ps1` measures 16s from its own process start (L-0703), and under `-n 16` PowerShell start-up alone used it up. The case is now marked `wallclock`, as `test_promote_gate_review.py` and `test_promote_gate_tree_policy.py` already mark theirs; the gate's deadline, timeout and assertions are unchanged.
+
+### Fixed — ai-connect 0.2.20: client request timeout is 30 s, and AI_CONNECT_REQUEST_TIMEOUT overrides it (CLDDEV-230)
+
+- **Summary.** `ai-connect` 0.2.20 raises the client's wait for a Bridge answer to `peer_list` and `peer_history` from 5 s to 30 s, so a slow peer no longer ends in a late reply logged as an unknown message ID.
+- **Change (CLDDEV-230, no epic).** `REQUEST_TIMEOUT_SECONDS` in `client/bridge_client.py` is now 30.0 (was 5.0), and `request_timeout_seconds()` reads `AI_CONNECT_REQUEST_TIMEOUT` (float seconds) on each call; an empty, unparsable, non-finite or `<= 0` value is ignored and the default stays. The README and README_DE environment tables list the variable; `tests/test_client_bridge.py` covers the default, the override and the ignored values. This rebuilds open PR #861 (ai-connect 0.2.19); 0.2.18 is held by open PR #854.
+
+### Added — crew 1.3.284: verify maps that match main are trusted on the owner's own repos (CLDDEV-33)
+
+- **Summary.** `crew` 1.3.284 trusts a gate target with no pin when it is byte-identical to the one on the remote branch tip or its merge base, in a repo whose every remote is on the machine-only `verifyTrust.autoOwners` list; an empty or absent list changes nothing.
+- `verify_trust.py`: a third trust route compares the git blob id of the verify map (else the smoke script) with the blob at `refs/remotes/origin/<branch>` or its merge base with HEAD; git calls disable fsmonitor and hooks, and FETCH_HEAD corroboration reads git's anonymised SSH url.
+- `scope_guard.py`: refuses an agent Write, Edit or MultiEdit of the machine config that changes `verifyTrust`, and shell writes naming that file.
+- Tests: new `test_verify_trust_auto.py`, extended gate and scope-guard trust suites, eight new sabotage mutations; docs in the README, the daily-loop reference, the scope and troubleshooting guides and the config rationale.
+
+### Changed — crew 1.3.281: installed-codex probes launch the resolved path, and the verify map gains named slices (CLDDEV-227, CLDDEV-105, CLDDEV-229)
+
+- **Summary.** `crew` 1.3.281 documents a new verify-map `slices` key and a per-tier smoke template, fixes a test that could not launch an npm `codex.cmd` shim on Windows, and stops the complexity tests from flaking under CI load.
+- CLDDEV-227: the installed-codex probes in `plugin/crew/tests/test_external_tool_formats.py` resolve the absolute path and launch that; adds a Windows-only `codex.cmd` shim test and a must-skip test.
+- CLDDEV-105: `scripts/gate-runner.py --slice NAME` runs the rules hit by changed paths inside the slice's globs plus the synthetic units, and lists the rest as `other_slice`; `.crew/verify.json` gains the `web` and `docs` slices; the key is documented in `crew-verification` and the per-tier smoke template in the `crew-setup` `_verify` README.
+- CLDDEV-229: complexity tests count operations or compare CPU time in calibration units instead of wall-clock seconds, and the timed ones run serially (`wallclock`); new helper `plugin/crew/tests/complexity.py` with its own suite, and one new mutation row (S2) for the git-chain shape.
+
+### Fixed — doc-builder 1.7.3: a skipped Word pass says whether pywin32 or Word is missing (CLDDEV-220)
+
+- **Summary.** `doc-builder` 1.7.3 says why DOCX and PDF cannot be built on Windows: pywin32 does not import, or Word is not registered.
+- CLDDEV-220: `render_engine.word_com_status()` returns the availability and the reason; the `word` line of `render_engine.py` shows it, and the crew guide build (`docs/guides/crew/src/build.py`) prints it when it skips DOCX/PDF.
+
+### Added — crew 1.3.280: `verifyTrust.autoOwners` is declared as a machine-only key that crew's writers refuse (CLDDEV-226)
+
+- **Summary.** `crew` 1.3.280 declares `verifyTrust.autoOwners` (default `[]`, off) as a key only the machine owner can set by hand: `--set`, `/crew:config`, the menu, `--rebuild` and `--restore` all refuse to write it, and a repo file can never supply it; nothing reads it yet.
+- **CLDDEV-226 (epic CLDDEV-3).** The key lives in `default_global_config()` only and is refused by the machine writer and the repo writer with stated reasons; `crew_keys.layer_of` reports `machine-only`. A hand-edited value survives `filter_global`, a malformed `verifyTrust` value does not block unrelated machine writes, and a rebuild from the home or vault profile never changes it. A machine restore from a backup with no `verifyTrust` block drops the owners (this narrows trust and fails safe). The reader and the scope-guard refusal land with CLDDEV-33 (#879). The configuration reference, the blanks and `keys.json` are regenerated; the key's `since` still reads 1.3.279 (a follow-up corrects it).
+
+### Fixed — crew 1.3.279: wall-clock tests no longer flake on a busy runner, the relay's AI-Connect-first order is tested, and `production.*` keys name the version they shipped in (CLDDEV-218, CLDDEV-223, CLDDEV-221)
+
+- **Summary.** `crew` 1.3.279 is test and metadata only: five process-timeout and linear-time tests assert their behaviour instead of a tight wall-clock number, a new test pins that the session relay tries AI Connect first, and `production.hours` / `production.windows` record `since` 1.3.271.
+- **CLDDEV-218 (no epic).** Six main CI failures in four days came from tight absolute bounds on a shared runner. `test_a_long_command_is_judged_in_linear_time` (2.16 s against 2.0 s) now compares the fastest of three judgements at `LONG // 4` and `LONG` repeats and fails above an 8x growth (linear is about 4x; the quadratic R13 reading measured 15.7x). Its R13 mutation case does the same and also fails a large-size run over 1.0 s: under bursty load the ratio alone let the quadratic mutant pass in 8 of 20 WSL runs, while load only slows the mutant (2.6-3.6 s; the real module takes 0.02-0.03 s). `test_the_timeout_holds_when_a_child_keeps_the_output_open` (a killed child still listed after 5 s) and the three `test_sabotage_bound.py` survivor checks wait 60 s against children that sleep 300 s, and match the child's command line, so a reused pid is not read as the child. `test_the_post_kill_drain_and_reap_share_one_deadline` (an empty pid file) gives the fake linter 3 s and starts that timeout only once the holder's pid file exists, and the fake writes pid files by rename. `test_34b` (15.1 s against 10 s on `crew-windows-wallclock`, while the gate reported 1 s for the rule) bounds the gate at 60 s against a 120 s background sleep. The ticket names these files under `plugin/gizmoduck/`; that is pytest's node id on CI, and the tests live in `plugin/crew/tests/`.
+- **CLDDEV-223 (no epic).** `test_session_relay.py` checks that the `TRANSPORT: auto` bullet in `agents/session-relay.md` starts with the `peer_list` check, names no internal step before it, and that the fall-back line follows it; the swapped order from the PR #874 review and two other swaps fail it. An HTML comment beside that bullet says the test pins its opening sentence. The `relay.transport` key text says AI Connect first.
+- **CLDDEV-221 (no epic).** `crew_keys.py` recorded `since` 1.3.268 for `production.hours` and `production.windows`; they shipped in crew 1.3.271 (#873, merge 4fef8432b). The configuration reference, `keys.json`, the annotated template and the built Configuration Reference (HTML, DOCX, PDF) are regenerated.
+
+### Added — crew 1.3.277: the `mode` key, a machine-owned operating mode that is `guided` by default (CLDDEV-39)
+
+- **Summary.** `crew` 1.3.277 adds the `mode` key (R-M1): a machine-owned operating mode, `guided` by default; a repo, ticket or `--guided` run may only set `guided`, and a `directive` there is ignored and reported.
+- **Change (CLDDEV-39, epic CLDDEV-4).** New `plugin/crew/hooks/scripts/crew_mode.py` resolves the mode and reports its source and every ignored setting (`crew_mode.py show`). `/crew:init` writes `mode: guided` to the machine file when it is absent, with the owner's approval. `mode` is protected: `guided -> directive` is a widening, and a protection baseline written before this change (no `mode` entry) reads the old value as `guided`, so a machine move to `directive` is a widening there too and the baseline does not absorb it. The key is registered in the key registry, the config doctor and menu, the templates and the Configuration Guide; the `NOT_YET` placeholder for `mode` is retired. Nothing reads it yet (R-D4, R-M2). `crew_mode` reads the machine file, the repo file and `--ticket` through `crew_config_files.read_regular_bytes` (`read_strict(regular=True)`): a FIFO, device or directory there reads as unreadable (mode `guided`) and never blocks `crew_config --explain`. The tests take the single ignored item or baseline entry by asserting the count and indexing, not by one-element unpacking (pylint W0632). Tests in `plugin/crew/tests/test_crew_mode.py`, `test_crew_protected.py`, `test_crew_config.py`, `test_config_doctor.py`, `test_config_menu.py`, `test_config_blanks.py` and `test_config_examples.py`.
+
+### Added — crew 1.3.272: the session relay sends through AI Connect first and falls back to internal messaging, set by a new `relay.transport` key (CLDDEV-213)
+
+- **Summary.** `crew` 1.3.272 makes the `session-relay` agent send peer messages through AI Connect first, falling back once to internal SendMessage only when the send clearly did not happen, and adds the `relay.transport` key (`auto`, `ai-connect`, `internal`) to choose.
+- **Change (CLDDEV-213, no epic).** `agents/session-relay.md` gains only `mcp__ai-connect__peer_list` and `mcp__ai-connect__peer_send` and follows a `TRANSPORT` line the main session passes (`skills/crew-context/SKILL.md`). `relay.transport` defaults to `auto` in both layers, is not humanOnly, reads an invalid value as `auto`, and `crew_config.py --check` warns on one. `validate-prompts.py` allows `mcp__ai-connect__peer_send` for the relay only. The key is in the key registry, the machine template and blank, and the Configuration Guide.
+
+### Added — crew 1.3.271: an inert production hours and windows module, with two machine-only protected config keys (CLDDEV-77)
+
+- **Summary.** `crew` 1.3.271 adds `crew_prodwindow.py`, an unwired report-only function that says for one instant whether a production change is `eligible`, `queued` or `ask`, from the new machine-only `production.hours` and `production.windows` keys.
+- **Change (CLDDEV-77, epic CLDDEV-8).** New `plugin/crew/hooks/scripts/crew_prodwindow.py` (R-40); a missing, unreadable or unconfirmed config gives `ask`, never `eligible`, and a repo-layer `production.hours` is ignored and reported. Both keys are registered in the key registry, the protected-key comparator and the Configuration Guide; the `NOT_YET` placeholder for `production.hours` is retired. No module imports it yet. Tests in `plugin/crew/tests/test_crew_prodwindow.py`.
+
+### Added — crew 1.3.270: `crew_config.py --guide` prints where the configuration guide is, and the setup commands point to it (CLDDEV-112)
+
+- **Summary.** `crew` 1.3.270 adds `crew_config.py --guide`, which prints the absolute path of the shipped configuration guide, and `/crew:init`, `/crew:help`, `/crew:config` and the crew-setup skill now name that guide.
+- **Change (CLDDEV-112, epic CLDDEV-14, R-C5).** `crew_config.py --guide` is read-only and standalone: it prints the absolute path of `docs/configuration/guide.md` and exits 0, or, when the file is missing, prints nothing on stdout, names the path it looked for on stderr and exits 1. `commands/init.md`, `commands/help.md`, `commands/config.md` and `skills/crew-setup/SKILL.md` name `${CLAUDE_PLUGIN_ROOT}/docs/configuration/guide.md`; the guide and `plugin/crew/README.md` name `--guide`. Tests in `plugin/crew/tests/test_crew_config.py`.
+
+### Added — crew 1.3.269: an inert escalation-by-round module and per-ticket re-route and restart counters (CLDDEV-98)
+
+- **Summary.** `crew` 1.3.269 adds `crew_orchestrate.py`, an unwired script that picks the fix model for each round and keeps per-ticket re-route and restart counters, so a later change can use them.
+- **Change (CLDDEV-98, epic CLDDEV-11).** New `plugin/crew/hooks/scripts/crew_orchestrate.py` with `model_for_round(start_model, round)` per plan 4.8 (round 10 means restart) and a counter ledger that refuses a third re-route and a second restart; a corrupt or unreadable counter is `could not tell` (exit 3) and nothing is written. Nothing calls it yet. Documented in `plugin/crew/README.md` and `plugin/crew/BUDGETS.md`; tests in `plugin/crew/tests/test_crew_orchestrate.py`.
+
+### Fixed — crew 1.3.268: the CI receipt check tells a consumer repo that receipts are crew-source-only (CLDDEV-139)
+
+- **Summary.** `crew` 1.3.268 makes `ci_receipt.py check` say that CI receipts are crew-source-only, and to run `/crew:verify --all` locally, when a repo has none of crew's gate implementation files.
+- **Change (CLDDEV-139, epic not checked).** In `plugin/crew/hooks/scripts/ci_receipt.py`, `check()` on a repo with a live verify map but none of the gate implementation files under the hooks directory returns UNVERIFIED with that message instead of the opaque missing-GATE_IMPL reason; crew's own repo behaves as before. Documented in `plugin/crew/README.md` and the daily-workflow and troubleshooting guides; tests in `plugin/crew/tests/test_ci_receipt.py`.
+
+### Changed — crew 1.3.267: the recommended review model and the shipped Codex dev model are now gpt-6.2-sol (CLDDEV-117)
+
+- **Summary.** `crew` 1.3.267 recommends Codex `gpt-6.2-sol` for the review role and ships it as the default `dev.codex.model`, so a fresh config reviews and develops with that model.
+- **Model pins (CLDDEV-117, epic CLDDEV-2).** The recommended pin for `qa.roles.review` is now `{"provider": "codex", "model": "gpt-6.2-sol"}` (the gate role stays on luna), and the shipped default for `dev.codex.model` is `"gpt-6.2-sol"` in `DEV_DEFAULTS`, both config templates and the generated configuration reference. A `null` `dev.codex.model` now reads as model-missing instead of a CLI default. Skills, `CONFIG.md`, `commands/model.md` and the guide say so; tests in `plugin/crew/tests/test_crew_config.py`, `test_crew_keys.py`, `test_crew_codex_dev.py` and `test_upgrade.py`.
+
+### Fixed — crew 1.3.266: the scope guard no longer refuses a plain search command that only mentions the trust store (CLDDEV-179, CLDDEV-186)
+
+- **Summary.** `crew` 1.3.266 stops the scope guard refusing one plain `grep`, `rg`, `cat`, `git log` or `gh pr` command just because its text mentions the trust store's words; every other command is judged as before.
+- **Scope guard (CLDDEV-179, no epic; CLDDEV-186, epic CLDDEV-3).** The trust-store text rule in `plugin/crew/hooks/scripts/scope_guard.py` is narrowed for the Bash tool: one simple command from a short list (`grep`, `rg` without `--pre`, `cat`, `head`, `tail`, `wc`, `ls`, a reading `git` subcommand without options that run a program or write a file, `gh pr` or `gh issue` view, list, diff or checks), on literal words only, with no pipe, chain, redirect, variable or substitution, is no longer refused for naming the words. The store's test override is still refused by name, and anything else that names the words is refused as before. Tests in `plugin/crew/tests/test_scope_guard_trust_text.py` and `plugin/crew/tests/sabotage_trust.py`; the crew README says what is allowed.
+
+### Fixed — crew 1.3.264: the cloud guard no longer refuses python that only names Terraform as a Terraform apply (CLDDEV-178)
+
+- **Summary.** `crew` 1.3.264 stops the cloud guard refusing Python that starts no process as a `terraformApply`, while a real Terraform apply is still refused however it is written.
+- **Cloud guard (CLDDEV-178, no epic).** New `plugin/crew/hooks/scripts/crew_pyinert.py` reads the parsed code and vouches only for listed imports, names and attributes; `crew_guards.py` asks it only about code Python receives byte for byte (quoted `-c` code, a quoted heredoc or here-string). Text that merely names `terraform`, `terragrunt` or `tofu` in such code is allowed. `subprocess`, `importlib`, `exec`, `eval`, `getattr`, underscore attributes, a module from the repo, an import after a file write, a `pathlib` move or write under any name, and an unresolvable name or non-UTF-8-family source codec are judged as before or refused. Tests in `plugin/crew/tests/test_cloud_guard_clddev178.py`; the troubleshooting guide says what is allowed.
+
+### Fixed — crew 1.3.263: reaper spinner tests no longer flake under CPU load (CLDDEV-183)
+
+- **Summary.** `crew` 1.3.263 makes two reaper tests independent of runner load; nothing a user runs changes.
+- **Reaper tests (CLDDEV-183, epic CLDDEV-158).** `test_a_spinning_orphan_is_ended` and `test_dry_run_ends_nothing` in `plugin/crew/tests/test_crew_reaper.py` now use a low test `spinCpuPct`, so a loaded runner cannot fail them, while they still run a real orphan, take a real CPU sample and do a real kill. `crew_reaper.py` is unchanged. Test-only; no production code and no behaviour change.
+
+### Fixed — crew 1.3.262: protected-policy baseline.json no longer stores unrowed protected values in plaintext (CLDDEV-175)
+
+- **Summary.** `crew` 1.3.262 stores a sha256 digest, not the value, for protected keys no reader row covers (`admin.*`, `accounts.*`, `applications.*`) in the machine `protected-policy/baseline.json`, so the baseline file no longer holds those values.
+- **Protected-policy baseline (CLDDEV-175 slice A).** Unrowed values are hashed at the source (`_unrowed_digest`) and each entry carries `unrowedForm: "sha256-v1"`; any change is still UNKNOWN and the baseline does not advance. An old plaintext entry is read and compared by digest without a false free, and an unknown or malformed form reads as could-not-tell. Existing files keep their plaintext until their next advance (no backfill). Docs: none - internal storage form of baseline.json, no README, CONFIG or guide page describes it; codemap updated.
+
+### Fixed — crew 1.3.261: tracker retitle keeps the three title copies in step and refuses in preflight (CLDDEV-187)
+
+- **Summary.** `crew` 1.3.261 makes `crew_tracker.py retitle` refuse, before it writes anything, a note heading with hand-added text, a malformed INDEX row, duplicate INDEX rows and a card that only starts with the new title, so the card, the note and the INDEX row never disagree.
+- **Retitle (CLDDEV-187, no epic).** The four review nits from CLDDEV-174: a refusal now gives its true reason, every refusal sits in `_retitle_preflight`, and the INDEX cell it rewrites is always the right one; a card that already holds exactly the new title is left as it is even when an old title is a word-break prefix of it. Each has a failing test first in `plugin/crew/tests/test_crew_tracker_archive.py`.
+
+### Fixed - obsidian-vault 0.5.5: a gardener run that stops on its own time limit exits 0 (CLDDEV-194)
+
+- **Summary.** The gardener no longer reports a failure when it simply ran out of its 10-minute budget after distilling sessions; it says it stopped on the limit and what is left.
+- A run that acked at least one item and stopped only because `RUN_SECONDS` ran out exits 0 and prints `stopped on the run limit after Ns; N item(s) left in the queue: <ids>`. The cut-off item and any not started stay queued and no failure is counted. A crash, a processor error exit, a timeout on the item that had the whole run, a run that distilled nothing, a set-aside item and a refused item still exit non-zero.
+- An item after the first starts only with `MIN_START_SECONDS` (120 s, the shortest of the measured 2 to 3.5 minute sessions) left in the run, so none is started that cannot fit.
+- Items with a recorded failure are tried after those with none, so one oversized session at the front cannot use every run: the rest of the queue drains, and it is retried and set aside after 3 failures. Docs: `plugin/obsidian-vault/README.md`, `commands/garden.md`, `skills/obsidian-scheduling/SKILL.md`.
+
+### Fixed — crew 1.3.259: an undecodable repo config reads as could-not-tell in autopilot, never as defaults (CLDDEV-190)
+
+- **Summary.** `crew` 1.3.259 stops autopilot from treating a repo `.crew/config.json` it cannot decode (for example one nested too deeply for the interpreter) as if it were absent, so approval and questions settings no longer fall back to risky defaults on Python 3.11.
+- **Autopilot settings (CLDDEV-190, epic CLDDEV-158).** A present repo config that fails to decode is now reported as could-not-tell and the settings refuse, instead of reading as defaults; the two deeply-nested override cases in `test_crew_autopilot_sleep.py` hold on 3.11, 3.12 and 3.13, with a deterministic test for the undecodable case. Docs: none - behaviour fix, no documented key or default changed.
+
+### Added — crew 1.3.256: supported automated Codex dev run for /crew:implement (CLDDEV-198)
+
+- **Summary.** `crew` 1.3.256 gives `dev.provider=codex` a real launcher, `hooks/scripts/crew_codex_dev.py`, so `/crew:implement` runs a Codex developer in a sandboxed worktree instead of following prose.
+- **Codex dev run (CLDDEV-198, epic CLDDEV-2).** One `codex exec` call with a `workspace-write` sandbox rooted at the ticket's linked worktree, network off, an allow-listed environment, a timeout with process-tree reaping and the Stop gate held off the run; it refuses the main checkout, a detached HEAD and a protected branch. Codex edits and does not commit; the dispatcher reviews and commits. A missing CLI or model is `UNAVAILABLE` (exit 3), never a silent Claude fallback; a moved ref or a changed main checkout after the run is exit 8, a best-effort tripwire rather than a complete one. The dispatch is recorded as codex, so QA still bars a `gpt` reviewer. Tests use a fake `codex`; no real Codex run was made. Docs: `plugin/crew/README.md`, `commands/implement.md`, the crew-providers skill, the configuration guide and the Working with Codex guide.
+
+### Fixed — crew 1.3.252: config doctor and fix keep exit 3 on hostile input and keep a confirmed guards.git.allow (CLDDEV-180)
+
+- **Summary.** `crew` 1.3.252 makes the config doctor and `crew_config_fix.py --apply` report "could not tell" (exit 3) on deeply nested or oddly shaped config instead of a traceback, and stops a machine-file `--apply` from silently turning off a confirmed `guards.git.allow`.
+- **Config doctor and fix (CLDDEV-180 slice 2b, epic CLDDEV-14).** Too-deep JSON, a non-integer schema and a flat key spelled like a dotted removed key are handled by key path, not by guess; `--apply` on a machine file re-binds a confirmed `guards.git.allow` receipt to the rewritten bytes (it never creates one) and reports `gitAllowRebound`. Docs: `plugin/crew/README.md` and the troubleshooting guide.
 
 ### Fixed — crew 1.3.249: Pylint superfluous-parens in the sabotage harness test (CLDDEV-184)
 

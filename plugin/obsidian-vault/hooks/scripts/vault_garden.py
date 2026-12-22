@@ -23,6 +23,19 @@ Bounds, enforced here rather than asked of a model:
     (`inbox/garden-failed.<host>.md`) is set aside: still pending, never run
     again, and named by every run and by `queue`. Deleting its lines retries it.
     A run exits non-zero while any item is set aside;
+  * a run that stops only because it spent its own RUN_SECONDS is a success
+    when it acked at least one item: exit 0, one plain line naming the limit
+    and what is left (`stopped on the run limit after Ns; N item(s) left in
+    the queue: ...`). The item the limit cut off, and any not yet started, stay
+    queued and no failure is counted. A processor crash, an error exit, a
+    timeout on an item that had the whole run, and a run that distilled
+    nothing still exit non-zero;
+  * an item after the first starts only with MIN_START_SECONDS left (the
+    measured sessions took 2 to 3.5 minutes; below the floor one could only be
+    cut off), so none is started that cannot fit;
+  * items with recorded failures are tried after those with none, so one
+    oversized session at the front cannot use every run: the rest of the
+    queue drains and it is retried, and set aside after MAX_FAILURES;
   * with a `.cmd`/`.bat` processor, an item whose value on the command line
     holds a cmd.exe metacharacter is refused: not run, not counted as a
     failure, no slot used, and the run exits non-zero;
@@ -79,9 +92,14 @@ MAX_ITEMS = 5
 RUN_SECONDS = 600
 LOCK_STALE = 900
 MAX_FAILURES = 3
-# The default processor's whole toolbox (no Agent, no Bash) and its model.
+# An item after the first is not started with less than this left in the run.
+# Measured gardener sessions (9 to 37 MB transcripts) took 2 to 3.5 minutes each;
+# 120 s is the shortest of those, so below it a start could only be cut off.
+MIN_START_SECONDS = 120
+# The default processor's whole toolbox (no Agent, no Bash), model and effort.
 PROCESSOR_TOOLS = "Read,Write,Edit,Grep,Glob"
-PROCESSOR_MODEL = "claude-sonnet-5-5"
+PROCESSOR_MODEL = "claude-sonnet-5-6"
+PROCESSOR_EFFORT = "high"
 WROTE_PREFIX = "GARDENER-WROTE:"
 ITEM_RE = re.compile(r"^- \[( |x|X)\] (.*)$")
 TS_RE = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2})")
@@ -532,6 +550,7 @@ def default_processor(vault, item):  # pylint: disable=unused-argument
             "--settings", HOOKS_OFF_SETTINGS,
             "--strict-mcp-config",
             "--model", PROCESSOR_MODEL,
+            "--effort", PROCESSOR_EFFORT,
             "--permission-mode", "acceptEdits",
             "--tools", PROCESSOR_TOOLS,
             "--allowedTools", PROCESSOR_TOOLS,
@@ -733,6 +752,24 @@ def run_processor(argv, vault, timeout, prompt=None):
     return True, reported, None
 
 
+# What a CLI that predates --effort prints before doing anything, as the whole of
+# run_processor's detail: exit 1, the option error as all of stderr (with the
+# CLI's "Did you mean" line when it adds one) and nothing on stdout. The same
+# words anywhere else in a failure are the program's output, not this error.
+NO_EFFORT_ERROR = re.compile(
+    r"processor exited 1; stderr: error: unknown option '--effort'"
+    r"(?:\r?\n\(Did you mean [^\r\n]*\))? \| stdout: \(empty\)")
+
+
+def rejects_effort(detail):
+    return NO_EFFORT_ERROR.fullmatch(detail or "") is not None
+
+
+def without_effort(argv):
+    at = argv.index("--effort")
+    return argv[:at] + argv[at + 2:]
+
+
 # --- run -------------------------------------------------------------------------------
 
 def log_path():
@@ -835,6 +872,15 @@ def _blames_item(detail, had_whole_run):
     return had_whole_run or not detail.startswith("timed out")
 
 
+def _limit_stop(detail, index):
+    """Whether a failed item was only cut off by the run's own time limit: its
+    processor timed out after earlier items used part of the run, or the budget
+    was spent before it could start. The first item had the whole run, so its
+    timeout, or a snapshot that alone spent the whole run, is a real failure."""
+    return index > 0 and (detail.startswith("timed out")
+                          or detail.startswith("the run's time budget was spent"))
+
+
 def _process_item(vault, item, processor, clock, deadline, before_snapshot=None):
     """(acked, written, detail, snapshot_after, ran) for one item, decided on a
     before/after snapshot. `ran` is False when no verdict was reached about the
@@ -857,8 +903,13 @@ def _process_item(vault, item, processor, clock, deadline, before_snapshot=None)
         return False, [], ("the run's time budget was spent snapshotting the vault before "
                            "this item's processor could start"), before, False
     prompt = default_prompt(vault, item) if processor is None else None
-    ok, reported, detail = run_processor(processor_argv(processor, vault, item),
-                                         vault, remaining, prompt)
+    argv = processor_argv(processor, vault, item)
+    ok, reported, detail = run_processor(argv, vault, remaining, prompt)
+    if processor is None and not ok and rejects_effort(detail):
+        remaining = deadline - clock()
+        if remaining > 0:
+            _log(f"note {item['id']}: this claude CLI rejects --effort; retrying once without it")
+            ok, reported, detail = run_processor(without_effort(argv), vault, remaining, prompt)
     after = snapshot(vault, previous=before)
     if not after["complete"]:
         return False, [], after["detail"], after, False
@@ -885,6 +936,11 @@ def _process_item(vault, item, processor, clock, deadline, before_snapshot=None)
     return True, written, None, after, True
 
 
+def _limit_line(stop):
+    return (f"stopped on the run limit after {stop['after_seconds']}s; "
+            f"{len(stop['left'])} item(s) left in the queue: {', '.join(stop['left'])}")
+
+
 def garden_run(vault, max_items=MAX_ITEMS, processor=None, seconds=RUN_SECONDS,
                commit=False, clock=time.monotonic):
     """One bounded run. Returns a summary dict; never processes more than MAX_ITEMS.
@@ -894,7 +950,8 @@ def garden_run(vault, max_items=MAX_ITEMS, processor=None, seconds=RUN_SECONDS,
     no slot, since nothing runs for it.
     """
     max_items = max(0, min(int(max_items), MAX_ITEMS))
-    deadline = clock() + min(seconds, RUN_SECONDS)
+    began = clock()
+    deadline = began + min(seconds, RUN_SECONDS)
     summary = {"acked": [], "deduped": [], "failed": [], "set_aside": [], "refused": [],
                "unresolved_here": [],
                "not_started": 0, "written": [], "commit": None}
@@ -927,13 +984,23 @@ def garden_run(vault, max_items=MAX_ITEMS, processor=None, seconds=RUN_SECONDS,
                 _log(f"left queued {item['id']}: {BATCH_REFUSAL}")
             else:
                 runnable.append(item)
+        # Items that already failed go last (stable), so a session too big for
+        # one run cannot take the front of every run and starve the rest.
+        counts = failure_counts(vault)
+        runnable.sort(key=lambda i: counts.get(i["id"], 0))
         batch = runnable[:max_items]
         summary["not_started"] = len(runnable) - len(batch)
+        limit_left = []
         carry_snapshot = None
         for index, item in enumerate(batch):
             remaining = deadline - clock()
-            if remaining <= 0:
-                summary["not_started"] += len(batch) - index
+            if remaining <= 0 or (index > 0 and remaining < MIN_START_SECONDS):
+                rest = [i["id"] for i in batch[index:]]
+                summary["not_started"] += len(rest)
+                limit_left.extend(rest)
+                if remaining > 0:
+                    _log(f"not started: not enough time ({int(remaining)}s left, "
+                         f"{MIN_START_SECONDS}s needed): {', '.join(rest)}")
                 break
             ok, written, detail, carry_snapshot, ran = _process_item(
                 vault, item, processor, clock, deadline, carry_snapshot)
@@ -941,6 +1008,9 @@ def garden_run(vault, max_items=MAX_ITEMS, processor=None, seconds=RUN_SECONDS,
                 summary["acked"].append(item["id"])
                 summary["written"].extend(w for w in written if w not in summary["written"])
                 _log(f"acked {item['id']}: {', '.join(written)}")
+            elif _limit_stop(detail, index):
+                limit_left.append(item["id"])
+                _log(f"left queued {item['id']}: the run limit stopped it: {detail}")
             else:
                 summary["failed"].append({"id": item["id"], "reason": detail})
                 _log(f"left queued {item['id']}: {detail}")
@@ -948,6 +1018,10 @@ def garden_run(vault, max_items=MAX_ITEMS, processor=None, seconds=RUN_SECONDS,
                         and record_failure(vault, item["id"]) >= MAX_FAILURES):
                     summary["set_aside"].append(item["id"])
                     _log(f"set aside {item['id']} after {MAX_FAILURES} failures")
+        if limit_left:
+            summary["stopped_on_limit"] = {"after_seconds": int(clock() - began),
+                                           "left": limit_left}
+            _log(_limit_line(summary["stopped_on_limit"]))
         if commit and (summary["acked"] or summary["deduped"]):
             owned = summary["written"] + [os.path.relpath(ledger_path(vault), vault)]
             summary["commit"] = commit_owned(vault, owned, deadline, clock)
@@ -1028,6 +1102,9 @@ def _print_summary(summary):
           f"set aside {len(summary.get('set_aside', []))}, "
           f"refused {len(summary.get('refused', []))}, "
           f"unresolved on this host {len(summary['unresolved_here'])}")
+    if summary.get("stopped_on_limit"):
+        print("  " + _limit_line(summary["stopped_on_limit"])
+              + ("" if _distilled_something(summary) else "; nothing was distilled"))
     for fail in summary["failed"]:
         print(f"  left queued {fail['id']}: {fail['reason']}")
     for ident in summary.get("set_aside", []):
@@ -1038,10 +1115,17 @@ def _print_summary(summary):
         print(f"  git: {summary['commit'][1]}")
 
 
+def _distilled_something(summary):
+    return bool(summary.get("acked") or summary.get("deduped"))
+
+
 def _run_failed(summary):
     """Whether a run must exit non-zero: an item left unprocessed for a reason
-    that will not clear by itself is not a success."""
-    return any(summary.get(key) for key in ("locked", "failed", "set_aside", "refused"))
+    that will not clear by itself is not a success. Stopping on the run's own
+    limit is one only when the run distilled nothing."""
+    if any(summary.get(key) for key in ("locked", "failed", "set_aside", "refused")):
+        return True
+    return bool(summary.get("stopped_on_limit")) and not _distilled_something(summary)
 
 
 def _processor_arg(raw):

@@ -151,12 +151,13 @@ short-circuits before validation, so the probe needs a real one). Verified
 |---|---|---|
 | `dev.roles.developer`, `dev.roles.security` | `codex` / `gpt-6-astra` | gpt |
 | `qa.roles.phase1`, `qa.roles.smoke` | `codex` / `gpt-5.6-sol` | gpt |
-| `qa.roles.review`, `qa.roles.gate` | `codex` / `gpt-5.6-luna` | gpt |
+| `qa.roles.review` | `codex` / `gpt-6.2-sol` | gpt |
+| `qa.roles.gate` | `codex` / `gpt-5.6-luna` | gpt |
 | a Copilot alternative | Kimi 2.7 (`kimi-k2.7-code`), or Kimi 3 (`kimi-k3`) | kimi |
 
 Three things to say before writing any of it:
 
-- **The family guard is evaluated FIRST, the pin second.** `gpt-5.6-sol` and
+- **The family guard is evaluated FIRST, the pin second.** `gpt-5.6-sol`, `gpt-6.2-sol` and
   `gpt-5.6-luna` are the same `gpt` family as `gpt-6-astra`, so on a diff
   **codex wrote** they are barred and QA falls to claude or kimi. **Pinning the
   senior developer to codex therefore means most dev work is codex-authored,
@@ -170,7 +171,7 @@ Three things to say before writing any of it:
   `kimi-k2.7` is rejected by the Copilot CLI.
 
 **`qa.fallback` and `dev.fallback`** — the model a role falls back to when its
-pinned model has been retired, defaulting to `claude-sonnet-5`. Different from
+pinned model has been retired, defaulting to `claude-sonnet-5-6`. Different from
 `qa.order`, which covers a provider that is missing or unauthorised. Say that a
 fallback which fires is always announced: a review that quietly ran on the
 fallback looks identical to one that ran on the pin, and the difference matters
@@ -224,7 +225,7 @@ Dry run first — this is the default, and it is what the user says yes to:
 ```
 python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_config.py \
   --set pm.authority='"act"' --set qa.provider='"codex"' \
-  --set qa.roles='{"review": {"provider": "codex", "model": "gpt-5.6-luna"}}'
+  --set qa.roles='{"review": {"provider": "codex", "model": "gpt-6.2-sol"}}'
 ```
 
 Each `--set` takes `path=JSON`, so a string needs its quotes (`'"act"'`; a
@@ -251,6 +252,9 @@ not a bug to route around.
   `<memory.vaultPath>/crew/profile.json` when the vault path is set) now holds
   the values just written. A lost or corrupt config is rebuilt from it with
   `--rebuild --global` or `--rebuild --repo`, a dry run until `--apply`.
+  Global rebuilds ignore saved `verifyTrust` values and keep the current
+  block or default to an empty owner list. Global restores accept a backup
+  only if it omits `verifyTrust` or its block matches the current file.
 
 - The machine layer did not touch any `.crew/config.json`; a repo change is
   the menu's repo layer, through `--set --repo`. The repo layer still wins over

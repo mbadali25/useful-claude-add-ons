@@ -17,6 +17,7 @@ import crew_autopilot
 import crew_config
 import crew_guards
 import crew_keys
+import crew_mode
 import crew_platform
 import crew_resume
 import crew_route
@@ -90,6 +91,7 @@ def test_a_restated_tier_tuple_is_a_problem(monkeypatch):
     ("dev.provider", crew_state.DEV_PROVIDERS),
     ("qa.order", crew_state.QA_PROVIDERS),
     ("pm.authority", crew_state.AUTHORITIES),
+    ("mode", crew_mode.MODES),
     ("scope.mode", crew_ticket.MODES),
     ("tracker", crew_tracker.KINDS),
     ("autopilot.deploy", crew_autopilot.DEPLOY_VALUES),
@@ -159,6 +161,12 @@ def test_every_row_has_a_summary_and_a_values_kind():
     assert not crew_keys.problems()
 
 
+def test_dev_codex_model_summary_reports_missing_model():
+    summary = crew_keys.KEY_META["dev.codex.model"]["summary"]
+    assert "null passes no flag" not in summary
+    assert "model-missing" in summary
+
+
 def test_every_source_is_a_file_in_the_plugin():
     for key, row in crew_keys.KEY_META.items():
         if row["source"]:
@@ -182,6 +190,38 @@ def test_notify_env_name_keys_render_as_machine_only():
     for name in crew_notify.GLOBAL_ONLY_KEYS:
         assert crew_keys.layer_of("notify." + name) == "machine-only"
     assert crew_keys.layer_of("notify.chatId") == "both"
+
+
+def test_relay_transport_contract():
+    key = "relay.transport"
+    assert crew_config.default_config()["relay"]["transport"] == "auto"
+    assert crew_config.default_global_config()["relay"]["transport"] == "auto"
+    assert crew_keys.layer_of(key) == "both"
+    assert crew_keys.values_of(key) == crew_config.enum_values(key) == ("auto", "ai-connect", "internal")
+    assert not crew_config.crew_humanonly.is_path(key)
+
+
+@pytest.mark.parametrize("machine, repo, expected", [
+    ("internal", {}, "internal"),
+    ("internal", {"transport": "ai-connect"}, "ai-connect"),
+    ("internal", {"transport": "auto"}, "auto"),
+    ("internal", {"transport": "other"}, "auto"),
+    (["bad"], {}, "auto"),
+])
+def test_relay_transport_resolution(tmp_path, monkeypatch, machine, repo, expected):
+    path = _machine(tmp_path, {"relay": {"transport": machine}})
+    monkeypatch.setattr(crew_config, "GLOBAL_CONFIG_PATH", path)
+    root = _repo(tmp_path, {"relay": repo})
+    assert crew_config.resolve_config(root)["relay"]["transport"] == expected
+    rows = crew_config.explain_config(root)
+    assert next(r["value"] for r in rows if r["path"] == "relay.transport") == expected
+
+
+@pytest.mark.parametrize("value, warns", [("invalid", True), ("internal", False)])
+def test_relay_transport_check(tmp_path, capsys, value, warns):
+    root = _repo(tmp_path, {"relay": {"transport": value}})
+    assert crew_config.main(["--check", "--root", root, "--global-path", _machine(tmp_path, {})]) == 0
+    assert ("relay.transport" in capsys.readouterr().out) == warns
 
 
 def test_layer_follows_is_global_path():
@@ -418,14 +458,22 @@ def test_no_legacy_guard_row_remains():
     assert legacy == []
 
 
-def test_key_set_is_the_l0725_set():
+def test_verify_trust_is_machine_only_and_off_by_default():
+    assert "verifyTrust.autoOwners" in crew_keys.KEY_META
+    assert crew_keys.layer_of("verifyTrust.autoOwners") == "machine-only"
+    assert crew_config.default_global_config()["verifyTrust"] == {"autoOwners": []}
+
+
+def test_key_set_is_the_l0725_set_plus_machine_timing_and_trust():
     repo = set(crew_config.leaf_paths(crew_config.default_config()))
     machine = set(crew_config.leaf_paths(crew_config.default_global_config()))
 
-    assert repo | machine == l0725_keyset.L0725_KEYS
+    additions = {"production.hours", "production.windows", "verifyTrust.autoOwners"}
+    assert repo | machine == l0725_keyset.L0725_KEYS | additions
     assert repo == l0725_keyset.L0725_REPO_KEYS
-    assert machine == l0725_keyset.L0725_MACHINE_KEYS
-    assert (len(l0725_keyset.L0725_KEYS), len(repo), len(machine)) == (103, 99, 64)
+    assert machine == l0725_keyset.L0725_MACHINE_KEYS | additions
+    assert (len(l0725_keyset.L0725_KEYS), len(repo | machine), len(repo), len(machine)) == (
+        105, 108, 101, 69)
 
 
 def test_no_dropped_key_is_a_leaf():

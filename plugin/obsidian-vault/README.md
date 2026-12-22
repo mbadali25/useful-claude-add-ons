@@ -65,7 +65,7 @@ just left to be discovered.
 | Commands | 10: `init`, `doctor`, `repair`, `install`, `optimize`, `canvas`, `map`, `graph`, `garden`, `reflect` |
 | Agents | 2: `obsidian-vault:gardener`, `obsidian-vault:reflector` |
 | Skills | 3: `obsidian-setup`, `obsidian-memory-contract`, `obsidian-scheduling` |
-| Hooks | 8 entries (3 scripts x `.sh`/`.ps1`) across `SessionStart`, `PostToolUse`, `SessionEnd`, `PreCompact` |
+| Hooks | 4 entries (3 `.sh` scripts) across `SessionStart`, `PostToolUse`, `SessionEnd`, `PreCompact` |
 
 **Read the Hooks section below before installing.** Commands and agents wait
 to be asked; hooks do not.
@@ -74,13 +74,18 @@ to be asked; hooks do not.
 
 | Script | Event | What it does |
 |---|---|---|
-| `bridge-status.sh`/`.ps1` | `SessionStart` | Probes **every** configured vault's Local REST API bridge and states plainly whether each `mcp__obsidian-<name>__*` will work this session. Both ports come from that vault's own `data.json` (`insecurePort` HTTP, `port` HTTPS), never derived from each other. It checks for a port collision across every vault **before** blaming any per-vault setting - `enableInsecureServer` is not the cause when the losing vault never started a server at all. Not-installed ("there is no bridge") and wrong-vault-answering (authenticates, serves someone else's files) are separate verdicts from down and rejected-key, each with its own fix. Never blocks. |
-| `vault-guard.sh`/`.ps1` | `PostToolUse` on `Edit`/`Write`/`MultiEdit` | Enforces the *default* vault's frontmatter contract, ASCII rule, and canvas well-formedness - **the frontmatter and ASCII rules are OFF by default; the canvas shape check is ON** (`checkCanvas` defaults true - a `.canvas` that does not parse opens blank with no error, and checking costs nothing). `/obsidian-vault:init` turns one of the other two on only when it finds the matching rule stated in the target vault's own `CLAUDE.md`. Can block (exit 2) with the specific fix on stderr. Does not apply to a non-default vault. Four basenames - `CLAUDE.md`, `README.md`, `AGENTS.md`, `GEMINI.md` - are excused from *having* frontmatter, and from nothing else: if one of them does carry frontmatter it is still held to the required keys, the title/filename match and the updated date. The ASCII rule still applies to three of the four, because `CLAUDE.md` is separately ASCII-exempt by an older decision. The canvas rule never enters into it: all four are `.md`, and the canvas checks run only on a `.canvas` file. |
-| `vault-capture.sh`/`.ps1` | `SessionEnd`, `PreCompact` | Appends one line (session id, cwd, transcript path) to the primary (default) vault's `inbox/pending-reflect.<host>.md` - one queue file per host, so two machines never append to one synced file. The legacy `inbox/pending-reflect.md` is no longer written but is still read, for de-duplication and by the gardener, so an old backlog drains. A payload with no usable session id AND no transcript path (an unparseable hook payload) is refused rather than queued, with the reason on stderr; a payload with a transcript but no session id is still queued, deduped on a hash of trigger+transcript so it is queued once, not once per invocation. This is the only capture owner. Costs nothing, cannot break a session. |
+| `bridge-status.sh` | `SessionStart` | Probes **every** configured vault's Local REST API bridge and states plainly whether each `mcp__obsidian-<name>__*` will work this session. Both ports come from that vault's own `data.json` (`insecurePort` HTTP, `port` HTTPS), never derived from each other. It checks for a port collision across every vault **before** blaming any per-vault setting - `enableInsecureServer` is not the cause when the losing vault never started a server at all. Not-installed ("there is no bridge") and wrong-vault-answering (authenticates, serves someone else's files) are separate verdicts from down and rejected-key, each with its own fix. Never blocks. |
+| `vault-guard.sh` | `PostToolUse` on `Edit`/`Write`/`MultiEdit` | Enforces the *default* vault's frontmatter contract, ASCII rule, and canvas well-formedness - **the frontmatter and ASCII rules are OFF by default; the canvas shape check is ON** (`checkCanvas` defaults true - a `.canvas` that does not parse opens blank with no error, and checking costs nothing). `/obsidian-vault:init` turns one of the other two on only when it finds the matching rule stated in the target vault's own `CLAUDE.md`. Can block (exit 2) with the specific fix on stderr. Does not apply to a non-default vault. Four basenames - `CLAUDE.md`, `README.md`, `AGENTS.md`, `GEMINI.md` - are excused from *having* frontmatter, and from nothing else: if one of them does carry frontmatter it is still held to the required keys, the title/filename match and the updated date. The ASCII rule still applies to three of the four, because `CLAUDE.md` is separately ASCII-exempt by an older decision. The canvas rule never enters into it: all four are `.md`, and the canvas checks run only on a `.canvas` file. |
+| `vault-capture.sh` | `SessionEnd`, `PreCompact` | Appends one line (session id, cwd, transcript path) to the primary (default) vault's `inbox/pending-reflect.<host>.md` - one queue file per host, so two machines never append to one synced file. The legacy `inbox/pending-reflect.md` is no longer written but is still read, for de-duplication and by the gardener, so an old backlog drains. A payload with no usable session id AND no transcript path (an unparseable hook payload) is refused rather than queued, with the reason on stderr; a payload with a transcript but no session id is still queued, deduped on a hash of trigger+transcript so it is queued once, not once per invocation. This is the only capture owner. Costs nothing, cannot break a session. |
 
-Every script delegates to one Python module shared by both the bash and
-PowerShell wrapper, so the two flavours cannot drift from each other - the
-pattern crew's `platform-sync.sh`/`.ps1` established. Vault resolution
+Every script delegates to one Python module. Each hook is a bash wrapper, on every OS
+(Git Bash on Windows): a `shell: "powershell"` registration exits 127 on a macOS or Linux machine
+without PowerShell (CLDDEV-172), so the `.ps1` twins were removed (CLDDEV-192).
+
+**On Windows the hooks need Git Bash.** Without it Claude Code runs the
+command in PowerShell instead (inferred from the Claude Code docs, not tested).
+
+Vault resolution
 (`hooks/scripts/obsidian_common.py`) is documented in full in its own
 docstring: env var and Obsidian's own registry apply only to the default
 vault; a named non-default vault is only ever what config says it is.
@@ -196,7 +201,13 @@ running at the time bound is stopped with every process it started. An item that
 fails 3 times on the host is set aside: it stays pending but is not run again,
 each run and `queue` name it, and deleting its lines in
 `inbox/garden-failed.<host>.md` retries it. A run exits non-zero while any item
-is set aside. With a `.cmd` launcher, an item whose transcript folder holds
+is set aside. A run that stops only because it spent its own 10 minutes, after
+acking at least one item, exits 0 and prints `stopped on the run limit after Ns;
+N item(s) left in the queue: ...`; those items stay queued and count no failure.
+An item after the first is not started with under 120 seconds left, and items
+that already failed are tried after fresh ones, so one huge session cannot use
+every run. A crash, an error exit, a timeout on the item that had the whole run,
+or a run that distilled nothing still exits non-zero. With a `.cmd` launcher, an item whose transcript folder holds
 `& | < > ^ % ! ( ) "` is refused (not run, not counted as a failure) and the run
 exits non-zero, because `cmd.exe` would interpret it.
 `schedule --os cron|systemd|windows` prints the unit; nothing here installs

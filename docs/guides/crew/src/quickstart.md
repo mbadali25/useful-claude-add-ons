@@ -80,6 +80,10 @@ Init is phased and resumable: it detects the platform, writes the config, and
 asks before each change. Stop after the config phase if you are short on time;
 `/crew:init` picks up where it left off.
 
+If the machine file has no operating mode, init shows a plan to add `mode: guided`.
+Approve it to save the default. Init leaves any existing value alone and never
+enables `directive`.
+
 Init writes the repository's crew config to `.crew/config.json`.<!-- claim: crew-config-file:config.json -->
 That is the one file crew reads its repo settings from: `/crew:config` edits it, every gate and
 guard reads it, and nothing needs migrating afterwards.

@@ -36,19 +36,45 @@ directory's own file, and they stay although each source now has one host:
   correct in at most one host depth, and a second host can come back. Keep links in the preamble, which is
   never mirrored, and write paths in the sections as inline code.
 
-Run with no arguments to rewrite every block. Run with ``--check`` to verify the
-blocks are current -- it writes nothing, prints what is stale, and exits 1.
+**The generated crew files (CLDDEV-217).** Two more files are derived from the
+tree and fail CI when left behind, and neither README rule above regenerates
+them: crew's opt-in inventory, which moves whenever a PR adds a sabotage
+mutation, and crew's version-stamped standards exports, which move on every
+crew version bump. The lander's regenerate step ran only this script, so both
+reached CI stale (``test_inventory_matches_what_the_tree_generates`` and
+"standards export STALE"). This script now runs their own generators too, so
+one command after a bump or a ``scope_guard`` change leaves nothing stale. Each
+generator keeps its own logic; this script only runs its ``--check`` and, when
+that says stale, its write mode, then checks again.
 
-Exit codes: 0 everything current (or written), 1 a block is stale under
-``--check``, 2 a structural problem the script will not paper over.
+**The landing's changelog entry (CLDDEV-161).** ``--assemble`` turns the
+``changelog.d/<TICKET>.md`` fragments of the lanes being landed into one ``###``
+entry per plugin under ``## [Unreleased]``, a ``####`` part per fragment part,
+deletes the fragments, then does everything a plain run does. Run it in the
+landing commit, after the new version is set in ``marketplace.json``. With no
+fragment it is a plain run. It refuses, writing nothing, when a fragment is
+malformed or when the plugin's current version already has a changelog line,
+which means the new version was not set yet. ``check-changelog.py`` owns the
+fragment format; this script loads it rather than restating it.
+
+Run with no arguments to rewrite every block and regenerate every stale
+generated file. Run with ``--check`` to verify all of it is current -- it writes
+nothing, prints what is stale, and exits 1. Neither touches a fragment.
+
+Exit codes: 0 everything current (or written), 1 something is stale under
+``--check``, 2 a structural problem the script will not paper over (including a
+generator that is missing, or still stale after its own write).
 """
 
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import re
+import subprocess
 import sys
 from pathlib import Path
+from types import ModuleType
 from typing import NoReturn
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -60,6 +86,27 @@ SOURCES = {
     "skills": ("skills/README.md",),
     "mcp-servers": ("mcp-servers/README.md",),
 }
+
+# Generated files whose own generator owns the content (CLDDEV-217): a label for
+# the messages, the generator's argv after the interpreter (run from ROOT), and
+# the extra arguments for its check and write modes, and its stale marker.
+#
+# Each generator's --check exits 0 when current and 1 when stale -- but Python
+# also exits 1 on an uncaught exception, so the exit code alone cannot tell
+# "stale" from "crashed". The stale marker is each generator's own contract for
+# a clean stale report: optin_inventory.py --check prints nothing at all (None:
+# stderr must be empty), crew_standards.py export --check writes lines starting
+# "standards export STALE" to stderr. A check is stale only when it exits 1,
+# its stderr carries no traceback, and the marker holds; anything else non-zero
+# is a crashed generator, which is structural (exit 2), never "stale".
+GENERATORS = (
+    ("plugin/crew/tests/data/optin_inventory.json",
+     ("plugin/crew/tests/optin_inventory.py",), ("--check",), ("--write",), None),
+    ("crew standards exports",
+     ("plugin/crew/hooks/scripts/crew_standards.py", "export"),
+     ("--check", "--root", "."), ("--write", "--root", "."), "standards export STALE"),
+)
+TRACEBACK = "Traceback (most recent call last):"
 
 CHANGELOG = "CHANGELOG.md"
 WHATS_NEW_HOST = "README.md"
@@ -325,6 +372,146 @@ def render_whats_new(changelog: str) -> str:
     return "\n".join(lines) + f"\n\nFull history: [{CHANGELOG}]({CHANGELOG})."
 
 
+def run_generator(argv: tuple[str, ...], mode: tuple[str, ...]) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, *argv, *mode], cwd=ROOT, capture_output=True,
+                          text=True, check=False)
+
+
+def generator_output(result: subprocess.CompletedProcess) -> str:
+    return "\n".join(part.strip() for part in (result.stdout, result.stderr) if part.strip())
+
+
+def is_stale_report(result: subprocess.CompletedProcess, marker: str | None) -> bool:
+    """True when a non-zero check is the generator's clean "stale" report (see GENERATORS)."""
+    if result.returncode != 1 or TRACEBACK in result.stderr:
+        return False
+    return not result.stderr.strip() if marker is None else marker in result.stderr
+
+
+def generated(check: bool) -> list[str]:
+    """Check, and unless ``check`` regenerate, every file in GENERATORS.
+
+    Returns the labels still stale (``check`` only) and prints what it wrote.
+    A missing generator is structural, never skipped: skipping would report a
+    file "current" that nothing looked at. A check that crashed rather than
+    reported stale is structural in both modes, and so is a write that leaves
+    the file stale, so a broken generator is never mistaken for one that only
+    had work to do.
+    """
+    stale = []
+    for label, argv, check_args, write_args, marker in GENERATORS:
+        script = ROOT / argv[0]
+        if not script.is_file():
+            fail(f"{argv[0]} does not exist, so {label} cannot be checked")
+        result = run_generator(argv, check_args)
+        if result.returncode == 0:
+            continue
+        if not is_stale_report(result, marker):
+            fail(f"{' '.join(argv + check_args)} crashed (exit {result.returncode}) instead of "
+                 f"reporting {label} current or stale:\n" + generator_output(result))
+        if check:
+            print(f"sync-updates: {label} is stale -- run scripts/sync-updates.py")
+            detail = generator_output(result)
+            if detail:
+                print(detail)
+            stale.append(label)
+            continue
+        wrote = run_generator(argv, write_args)
+        again = run_generator(argv, check_args)
+        if wrote.returncode != 0 or again.returncode != 0:
+            fail(f"{label} is still stale after {' '.join(argv + write_args)} "
+                 f"(write exit {wrote.returncode}, check exit {again.returncode}):\n"
+                 + (generator_output(wrote) or generator_output(again)))
+        print(f"sync-updates: wrote {label}")
+    return stale
+
+
+def changelog_rules() -> ModuleType:
+    """scripts/check-changelog.py as a module: it owns the fragment format."""
+    path = ROOT / "scripts" / "check-changelog.py"
+    if not path.is_file():
+        fail(f"{path.relative_to(ROOT)} does not exist, so no fragment can be read")
+    spec = importlib.util.spec_from_file_location("check_changelog", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def insert_entries(text: str, entries: str) -> str:
+    """Put ``entries`` above the first ``###`` under ``## [Unreleased]``."""
+    # Not splitlines(): it also breaks on control bytes such as 0x1D, which the
+    # history holds, and joining would rewrite them as newlines.
+    lines = text.split("\n")
+    fenced = inside = False
+    at = None
+    for index, line in enumerate(lines):
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+        elif fenced:
+            continue
+        elif inside and line.startswith(("## ", "### ")):
+            at = index
+            break
+        elif line.lower().startswith("## [unreleased]"):
+            inside = True
+    if not inside:
+        fail(f"{CHANGELOG} has no '## [Unreleased]' heading to assemble under")
+    if at is None:
+        return text.rstrip("\n") + f"\n\n{entries}\n"
+    # Everything above the insert point stays byte for byte, extra blank lines
+    # included; a blank line is added only where there is none.
+    before = "\n".join(lines[:at]) + "\n"
+    if not before.endswith("\n\n"):
+        before += "\n"
+    after = "\n".join(lines[at:])
+    return f"{before}{entries}\n\n{after}"
+
+
+def assemble() -> None:
+    """Move every changelog.d/ fragment into CHANGELOG.md (see the module docstring)."""
+    rules = changelog_rules()
+    changelog = ROOT / CHANGELOG
+    market = ROOT / rules.MARKETPLACE
+    for path in (changelog, market):
+        if not path.is_file():
+            fail(f"{path.relative_to(ROOT)} does not exist")
+    try:
+        versions = rules.parse_versions(read(market), "on disk")
+        parts, paths, problems = rules.fragments(str(ROOT), versions)
+    except rules.Unknown as exc:
+        fail(str(exc))
+    if problems:
+        fail("nothing assembled, malformed fragment(s):\n  " + "\n  ".join(problems))
+    if not parts:
+        print("sync-updates: no changelog fragments to assemble")
+        return
+    text = read(changelog)
+    entries = []
+    for name in sorted({part.name for part in parts}):
+        version = versions[name]
+        if rules.covered(text, name, version):
+            fail(f"nothing assembled: {name} {version} already has a {CHANGELOG} line. Set the new "
+                 f"{name} version first, then assemble")
+        own = [part for part in parts if part.name == name]
+        kinds = {part.kind for part in own}
+        kind = kinds.pop() if len(kinds) == 1 else "Changed"
+        tickets = ", ".join(dict.fromkeys(part.ticket for part in own))
+        blocks = [f"### {kind} - {name} {version} - batch: {tickets}"]
+        for part in own:
+            named = re.search(rf"(?<![\w-]){re.escape(part.ticket)}(?!\w)", part.title)
+            title = part.title if named else f"{part.title} ({part.ticket})"
+            blocks.append(f"#### {part.kind} - {name}: {title}")
+            if part.body:
+                blocks.append(part.body)
+        entries.append("\n\n".join(blocks))
+    # The changelog is written before any fragment goes, so a failure loses no note.
+    write(changelog, insert_entries(text, "\n\n".join(entries)))
+    for rel in paths:
+        (ROOT / rel).unlink()
+    print(f"sync-updates: assembled {len(paths)} fragment(s) into {len(entries)} {CHANGELOG} "
+          f"{'entry' if len(entries) == 1 else 'entries'}")
+
+
 def fail(message: str) -> NoReturn:
     print(f"sync-updates: {message}", file=sys.stderr)
     raise SystemExit(2)
@@ -332,12 +519,20 @@ def fail(message: str) -> NoReturn:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--check",
         action="store_true",
         help="verify the blocks are current; write nothing and exit 1 if any is stale",
     )
+    mode.add_argument(
+        "--assemble",
+        action="store_true",
+        help="landing commit only: move the changelog.d/ fragments into CHANGELOG.md first",
+    )
     args = parser.parse_args()
+    if args.assemble:
+        assemble()
 
     # One target README can host several blocks, so build each target's text once
     # and splice every source into it before comparing or writing.
@@ -368,11 +563,13 @@ def main() -> int:
     stale = sorted(target for target, text in updated.items() if text != read(ROOT / target))
 
     if args.check:
-        if stale:
-            for target in stale:
-                print(f"sync-updates: {target} is stale -- run scripts/sync-updates.py")
+        for target in stale:
+            print(f"sync-updates: {target} is stale -- run scripts/sync-updates.py")
+        stale_generated = generated(check=True)
+        if stale or stale_generated:
             return 1
-        print(f"sync-updates: {len(updated)} README files current")
+        print(f"sync-updates: {len(updated)} README files and {len(GENERATORS)} generated "
+              "files current")
         return 0
 
     for target in stale:
@@ -380,6 +577,7 @@ def main() -> int:
         print(f"sync-updates: wrote {target}")
     if not stale:
         print(f"sync-updates: {len(updated)} README files already current")
+    generated(check=False)
     return 0
 
 
