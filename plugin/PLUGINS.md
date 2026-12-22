@@ -6,70 +6,18 @@ Read the **Hooks** section of any plugin before installing it. Commands and agen
 
 ---
 
-## `ai-connect` — peer messaging between Claude Code sessions
+## AI Connect has moved
 
-| | |
-|---|---|
-| **Source** | [`ai-connect/`](ai-connect) |
-| **Version** | 0.2.21<!-- claim: plugin-version:ai-connect --> |
-| **Install** | `claude plugin install ai-connect@useful-claude-add-ons`, then the plugin directory's own `install.sh --client` / `install.cmd -Client` (or `--server` on the bridge machine). Over Tailscale, one run per machine instead: `deploy/setup.sh` / `deploy\setup.ps1` (`bridge`, `peer`, `session`; `session --project` for the opt-in one-name-per-project mode), which prints its plan and changes nothing until `--apply` |
-| **Menu item** | 19, `repo-plugins` — **off by default**, like every plugin in that group |
-| **Registers** | Hooks on 2 events: a watcher registered once per flavour (`watch.sh` / `watch.ps1`). **No agents, no commands, no skills.** The MCP server is registered by the plugin's installer (`claude mcp add -s user ai-connect`), not by the manifest, and the same installer writes four `mcp_tool` state hooks into your Claude Code settings |
-| **Upstream** | [Peuqui/AI-Connect](https://github.com/Peuqui/AI-Connect) at `be1b7e093f69230f1bd9418dbbf4e7072fd73c55`, MIT. Attribution, the upstream licence and the list of changes are in [`ai-connect/NOTICE`](ai-connect/NOTICE) |
-| **Upstream guide** | [`ai-connect/README.md`](ai-connect/README.md) |
-
-Lets Claude Code sessions message each other across machines through one small self-hosted bridge. Three parts: the **bridge** (`server/`, a Python WebSocket server, run as a systemd unit or a Windows scheduled task by the installer on one machine), the **MCP client** (`client/server.py`, one STDIO process per session, joining as `Machine:Project` on the machine's one token, so every session on a machine is online at once), and the **hooks** below. There is no TLS of its own: run the bridge on a VPN address (Tailscale/WireGuard), which is what the installer's default loopback listener and VPN-scoped firewall rule are for.
-
-This is a hardened fork. Against upstream it adds per-peer tokens stored as SHA-256 (a token can register and watch only its own name), refuses a takeover of a live name, makes the observer token read-only, caps message size, rate and stored messages, frames every piece of peer text Claude sees as untrusted data with a random-id delimiter, confines `peer_send` / `peer_context` file paths to the project, and pins every dependency exactly. `installer.py claude` here only registers the MCP server; upstream's local-marketplace install of the plugin is gone, because this marketplace installs it.
-
-### Hooks — the part that runs without being asked
-
-| Hook | Event | What it does |
-|---|---|---|
-| `watch.sh` / `watch.ps1` | `SessionStart`, `Stop` | `asyncRewake`, 7-day timeout. Runs `integrations/claude-code/aiconnect_watch.py` with the venv this machine was set up with (see "Where the venv lives" below), which waits on the bridge for a message to this session's peer name; on one it prints the message framed as untrusted data and exits 2, which wakes the session. One watcher per session (the bridge turns away a second, which exits 0) |
-
-The two watcher scripts are a flavour pair: on Windows Claude Code runs both entries, so `watch.sh` stands down when `$OS` is `Windows_NT` and `watch.ps1` stands down when it is not. The PowerShell entry ends with `; exit $LASTEXITCODE`, without which PowerShell's `-Command` turns the wake-up exit 2 into a 1.
-
-**Until the installer has run, the plugin is silent.** With no venv in any of the places below and no `~/.config/ai-connect/config.yaml`, the watcher exits 0 and prints nothing on either event. Once the installer has run and a plugin update then leaves the new directory without a venv (the config is still there, and deploy made no venv either), it exits 1 with a stderr line naming the places it looked and the installer to re-run. Nothing here blocks a tool call or a prompt: the only non-zero exit that changes behaviour is the watcher's 2, and that resumes an idle session rather than stopping one.
-
-**The installer writes four more hooks into your settings, outside this plugin.** `installer.py claude` (run by `install.sh` / `install.cmd`) registers the MCP server and, next to it, these `mcp_tool` hooks in `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when that is set); `deploy peer` / `deploy join` write them only with both `--install-hooks` and `--register-mcp`, into the user's settings for `--scope user` and the project's `.claude/settings.local.json` for `--scope project`. They are not in `hooks/hooks.json` because an `mcp_tool` hook has no quiet mode: where its server is not registered it is an error on every event, which is what 0.1.8 did on a machine that had only installed the plugin.
-
-| Hook | Event | What it does |
-|---|---|---|
-| `mcp_tool` → `peer_set_state` | `UserPromptSubmit`, `PostToolUse` | Sets this session's state to `busy` on the bridge. Sends the state word only, never the prompt or tool text |
-| `mcp_tool` → `peer_set_state` | `Notification` (`permission_prompt`) | Sets `waiting`. The permission-prompt text is deliberately not sent |
-| `mcp_tool` → `peer_set_state` | `Stop` | Sets `idle`, so `peer_notify_when_idle` can tell another session this one finished |
-
-Writing them is idempotent, keeps every other hook and key in the file, refuses a file that is not valid JSON without touching it, and goes through a temp file and a rename. `installer.py unregister` and `deploy uninstall` remove exactly these (type `mcp_tool`, server `ai-connect`, tool `peer_set_state`) and nothing else. With the venv lost to a plugin update they keep failing with `MCP server 'ai-connect' not connected` until the installer is re-run, alongside the watcher's own error. **Updating from 0.1.8 or earlier, re-run the installer once:** the plugin no longer carries these hooks, so until then the session reports no state.
-
-**Never run a woken session in bypass or auto-approve mode.** A peer message resumes the session's turn; with confirmations off, whatever the message asks would run. The untrusted framing and the bundled behaviour rules (`integrations/claude-code/CLAUDE.md`, which you `@`-import into your own `CLAUDE.md`) tell the model to show peer requests to you and confirm before acting — that is a prompt, not an enforcement mechanism.
-
-### Where the venv lives
-
-The watcher hooks use the first venv that is there, in this order (`watch.sh` and `watch.ps1` alike):
-
-1. `AI_CONNECT_VENV`, when it is set and holds a venv, and is trusted (below).
-2. `venv/` in the plugin directory, next to `installer.py`, where `install.sh` / `install.cmd` create it.
-3. Deploy's venv, outside the plugin directory, where `deploy/deploy.sh` / `deploy/setup.sh` and their `.ps1` twins create it: `~/.local/share/ai-connect/venv` on Linux and macOS, `%USERPROFILE%\AppData\Local\ai-connect\venv` on Windows, or `$AI_CONNECT_HOME/venv` when that variable is set and trusted (below). With this venv the watcher script is run from deploy's copy of the plugin beside it (`.../ai-connect/app`) when there is one, and from the plugin directory otherwise (`deploy peer --install-hooks` without `--register-mcp` makes the venv and no copy).
-
-**The two variables are not trusted blindly.** They choose the interpreter the hook starts at every SessionStart and Stop, and a project's `settings.json` can set environment variables, so a repository could otherwise plant `bin/python` and name it. `AI_CONNECT_VENV` and `AI_CONNECT_HOME` are used only when the value is an absolute path with no `..`, whose real location is under the user's home and not inside the project (the hook's working directory, `CLAUDE_PROJECT_DIR`; a project directory that is the home or above it does not count), and, for `AI_CONNECT_VENV` on Linux and macOS, whose `bin/python` is owned by the user. A value that fails is ignored as if unset. Both also need `~/.config/ai-connect/config.yaml`: on a machine never set up the hook stays silent whatever they say. The exit-1 message names the places looked at, never the variables' values. `watch.ps1` compares paths as text after `Resolve-Path`, which does not follow links, and does not check ownership; neither flavour defends against someone who can already write under the user's home. The hook also drops every `PYTHON*` variable before it starts the interpreter (`PYTHONPATH`, `PYTHONPYCACHEPREFIX` and the like) (a project's settings can set them, and a trusted interpreter would import the repository's code), and a `HOME` (`USERPROFILE` on Windows) that is not the account's home directory and lies inside the project is ignored (`getent passwd`; on Windows `GetFolderPath`). `watch.sh` unsets `CDPATH` and `__PYVENV_LAUNCHER__` and ignores a relative `HOME`; with `CLAUDE_PROJECT_DIR` set to a path that does not exist, neither flavour uses a venv chosen by `AI_CONNECT_VENV` / `AI_CONNECT_HOME` (the project cannot be told, so nothing is trusted); it looks its tools up on a fixed `PATH` and restores the caller's before it starts the watcher; where the account home cannot be read, a `HOME` inside the project is ignored too. On Windows a replaced `USERPROFILE` is also set for the watcher. Not covered: a project's `HOME` that points outside the project, or a Linux or macOS machine where the account database cannot be read. To keep a venv outside the home, use the plugin directory's own (`install.sh`).
-
-Up to 0.2.0 only the second place was looked at, so on a machine set up with deploy the watcher exited 1 on every event and no session was woken by a message.
-
-The plugin cache directory changes with every version, so with `install.sh`'s layout, **after `claude plugin update ai-connect@useful-claude-add-ons`, re-run the installer** from the new directory; the MCP registration it writes points at the venv's interpreter by absolute path. Deploy's venv is outside that directory and survives an update.
-
-### Testing
-
-`plugin/ai-connect/tests/` — 181 cases across the server (tokens, roles, limits, registry, store), the client (config, tools, untrusted framing, file confinement), the watcher and its hook registration, the installer and the firewall step, plus an end-to-end bridge test. They need the plugin's own dependencies (`requirements.txt` + `requirements-dev.txt`); `.crew/verify.json` runs them when `fastmcp`, `websockets`, `aiosqlite`, `yaml` and `pytest` all import, and reports the rule as not run (exit 77) when they do not.
-
-### Uninstall
+AI Connect is no longer part of this marketplace. It lives in its own repository,
+[mbadali25/ai-connect](https://github.com/mbadali25/ai-connect), which is also its marketplace:
 
 ```bash
-"<plugin dir>/venv/bin/python" "<plugin dir>/installer.py" unregister   # Windows: venv\Scripts\python.exe
 claude plugin uninstall ai-connect@useful-claude-add-ons
+claude plugin marketplace add mbadali25/ai-connect
+claude plugin install ai-connect@ai-connect
 ```
 
-`install.sh --uninstall` / `install.cmd -Uninstall` also remove the bridge service. The config and tokens under `~/.config/ai-connect/` and the deny rules the installer added to `~/.claude/settings.json` are left in place.
+Then re-run its installer from the new plugin directory. crew's AI Connect relay support is unchanged.
 
 ---
 
