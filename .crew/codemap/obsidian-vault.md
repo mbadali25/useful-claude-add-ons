@@ -7,7 +7,7 @@ Turns one or more Obsidian vaults into Claude Code's durable memory: a PostToolU
 holds notes to a contract, a SessionEnd/PreCompact capture hook that queues sessions for later
 distillation, gardener and reflector agents that turn that queue into notes, and per-vault MCP
 registration against Obsidian's Local REST API bridge. (DERIVED:
-`plugin/obsidian-vault/hooks/hooks.json:3-20`, `plugin/obsidian-vault/agents/`,
+`plugin/obsidian-vault/hooks/hooks.json:3-15`, `plugin/obsidian-vault/agents/`,
 `plugin/obsidian-vault/hooks/scripts/vault_ops.py:1074-1103`.)
 
 **The guard does not block a write.** It is registered on PostToolUse
@@ -26,11 +26,12 @@ violation visible at all. (JUDGEMENT.)
 
 ## Entry points
 
-- `plugin/obsidian-vault/hooks/hooks.json:3-20` - registers SessionStart, PostToolUse, SessionEnd
-  and PreCompact, each as a bash + PowerShell pair (bash at `:4,9,14,18`, PowerShell with
-  `"shell": "powershell"` at `:5,11,15,19`). Verified as a pair on all four; this is the defect that
-  shipped once in `crew`, where a bare command went to Git Bash on Windows and the guard stood down.
-  (DERIVED.)
+- `plugin/obsidian-vault/hooks/hooks.json:3-15` - registers SessionStart, PostToolUse, SessionEnd
+  and PreCompact, each as one bash entry (CLDDEV-172, obsidian-vault 0.5.7: the four
+  `"shell": "powershell"` twins were removed because they exit 127 on a macOS or Linux machine
+  without PowerShell, and on Windows every hook ran twice). The three `.ps1` scripts stay,
+  unregistered, for their test suites; a follow-up removes them. (DERIVED from the file; the macOS
+  failure itself was NOT reproduced here, there is no macOS host.)
 - `plugin/obsidian-vault/hooks/scripts/vault_guard.py:229-357` - `main()`, the PostToolUse guard,
   fired on Edit/Write/MultiEdit. Reads its config toggles at `:301-306`; early-returns 0 at
   `:308-309` when all three are off. `main()` grew from 69 to 129 lines between anchors: the stdin
@@ -289,13 +290,14 @@ violation visible at all. (JUDGEMENT.)
   is verified; the Windows fixture behind it is not, and nobody has reproduced this on a real
   WindowsApps machine. (DERIVED, including the limitation - it is the script's own admission, not
   an inference.)
-- **Both PowerShell flavours no longer run on one host.** `hooks.json` registers every event twice,
-  once per flavour, so on a machine with bash *and* `pwsh` both halves of each pair would fire
-  unless the `.ps1` stands down off Windows. All three `.ps1` wrappers now open with
+- **Both PowerShell flavours no longer run on one host.** Until 0.5.7 `hooks.json` registered every
+  event twice, once per flavour, so on a machine with bash *and* `pwsh` both halves of each pair
+  would fire unless the `.ps1` stands down off Windows. 0.5.7 registers only the bash entries, so
+  the `.ps1` guards matter only to their own suite. All three `.ps1` wrappers open with
   `if ($env:OS -ne 'Windows_NT') { exit 0 }` -
-  `plugin/obsidian-vault/hooks/scripts/bridge-status.ps1:19`,
-  `plugin/obsidian-vault/hooks/scripts/vault-capture.ps1:24`,
-  `plugin/obsidian-vault/hooks/scripts/vault-guard.ps1:45`. (DERIVED - the first two moved when
+  `plugin/obsidian-vault/hooks/scripts/bridge-status.ps1:21`,
+  `plugin/obsidian-vault/hooks/scripts/vault-capture.ps1:26`,
+  `plugin/obsidian-vault/hooks/scripts/vault-guard.ps1:47`. (DERIVED - the first two moved when
   PR #210 added a header comment ahead of the flavour guard in each file; `vault-guard.ps1`'s
   own flavour-guard line did not move.)
   **`$env:OS`, not `$IsWindows`** - and the comment at
