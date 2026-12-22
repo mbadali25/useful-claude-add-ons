@@ -234,6 +234,11 @@ read entries under any `## [` heading.
 - crew 1.3.278: re-bump only - number on the CLDDEV-218/223/221 branch (PR #878, commit cd2a6aef1, pushed, never on main) whose review found the ratio-only R13 self-check let the quadratic mutant pass under bursty load; the fix moved it to crew 1.3.279
 - crew 1.3.286: re-bump only - number on the CLDDEV-204/243 branch (PR #886, commit be9fc068e, pushed, never on main) before merging main (crew 1.3.285, PR #883) changed plugin/crew; the change is recorded under crew 1.3.287
 
+### Fixed - crew 1.3.308: a command after a backslash and a Windows line ending is judged (CLDDEV-298)
+
+- **Summary.** The scope guard now also judges a command that follows a backslash and a Windows line ending, which some bash builds run as a separate command.
+- The guard gains a fourth reading of the command, with only backslash-newline joined, as a bash that keeps carriage returns reads it. A command is refused if any reading is refused, so this only adds refusals. No option, config key or command changes.
+
 ### Fixed - crew 1.3.307: a Stop no longer blocks every turn when Git Bash cannot be told (CLDDEV-124)
 
 - **Summary.** A Stop on a busy Windows host no longer blocks every turn. When Git Bash cannot be told, the completion audit runs directly and a fresh Stop is blocked at most twice, then let through with a visible notice naming the checks that did not run.
