@@ -9,8 +9,8 @@ What is only data is found here, and nothing is run:
 * `blank_message_literals`: the command without its literal commit and PR messages.
 * `reaches`: whether bash surely gets to a place in the command outside comments, quotes and
   here-document bodies, so that a here-document opener there is one (CLDDEV-248).
-* `root_received` and `script_pairs`: a `/` that no copy takes, and a wildcard word that
-  names no script.
+* `data_slashes` and `script_pairs`: a `/` that is no path, and a wildcard word that names
+  no script.
 
 A command is read only when all of it is plain: literal words, separators, `2>/dev/null`,
 and variables it has itself set to one plain word (or `$HOME`). Anything else (a substitution,
@@ -19,7 +19,11 @@ inherited or special variable such as `$BASH_EXECUTION_STRING`, which holds the 
 text) gives no reading, and the guard then judges the whole command as before. So does any
 program not listed here: every list is an allowlist, and what is not on it is not data.
 """
+import ast
+import functools
+import io
 import re
+import tokenize
 
 TEXT_ONLY_LIMIT = 50_000  # characters of a command read here or by the text-only rule
 ASSIGNMENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
@@ -406,98 +410,96 @@ _MESSAGE_WORD = re.compile(
     r"""[ \t]*(?:([;&|\n])|('[^']*'|"[^"$`\\]*"|[\w./:@=,+%-]+)(?=[ \t;&|\n]|$))""")
 
 
-# A lone `/` as a copy destination (crew 1.3.309). A line that ends an open list or
-# argument list goes on to the next one; redirects and quoted text hold no command break.
-_OPEN_LINE_RE = re.compile(r"[,(\[][ \t\r]*\n")
-_REDIRECT_AMP_RE = re.compile(r"\d*>&\d+|&>")
-_QUOTED_TEXT_RE = re.compile(r"\"[^\"\n]*\"|'[^'\n]*'")
-_COMMAND_BREAK_RE = re.compile(r"[;&|\r\n]")
-# Where a later `/` can be the value of a transfer's parameter: a function, a
-# `param` block, a positional parameter or a loop.
-_BOUND_LATER_RE = re.compile(r"\bfunction\b|\bparam\s*\(|\w\s*\(\)\s*\{|\$\{?[0-9@*]|\$args\b|"
-                             r"\bfor\s+\$?\w+\s+in\b|\bforeach\b", re.I)
+# A `/` that no program can be handed (crew 1.3.309). Shell text cannot be split well enough to
+# prove that a `/` is no operand, so one shape only is read: a here-document with a quoted
+# delimiter that `python3` reads from stdin, and nothing else in the command but a `cd`. There a
+# `/` is the division operator or stands in a comment. In a string it is a value, and stays.
+_PYTHON_STDIN_RE = re.compile(
+    r"\A[ \t\n]*(?:cd [\w./:~-]+[ \t]*(?:&&|;|\n)[ \t]*)?"
+    r"python3?(?: -[IBuEsSq]+)*(?: -)?[ \t]*<<[ \t]*'(\w+)'[ \t]*\n")
+_CODING_RE = re.compile(r"coding[ \t]*[:=]")  # a source codec can make a comment run
+_COMMENT_SLASH_RE = re.compile(r"(?<!\S)/(?!\S)")
 
 
-# `13 / 18`, `tmp_path / name`: a `/` between an operand and a plain word. In a command it
-# would be a source, since the destination follows it.
-_INFIX_AFTER_RE = re.compile(r"[ \t]+(?:[A-Za-z_]|`\w|\d+(?![\d>]))")
-_PREVIOUS_WORD_RE = re.compile(r"(\S+)[ \t]+\Z")
-# Where the word after a `/` is not the destination, or `/` is a value handed on.
-_SLASH_PASSED_RE = re.compile(r"\b(?:robocopy|xcopy)\b|\bfor\b[^\n]*\bin\b|\bset[ \t]+--", re.I)
-_FUNCTION_NAME_RE = re.compile(r"\bfunction[ \t]+([\w:-]+)|([\w:-]+)[ \t]*\(\)\s*\{", re.I)
-
-
-def _infix_slash(text, at, functions):
-    """True when the lone `/` at `at` is division or a path join in prose or code."""
-    if not _INFIX_AFTER_RE.match(text, at + 1):
-        return False
-    line = text[text.rfind("\n", 0, at) + 1:at]
-    previous = _PREVIOUS_WORD_RE.search(line)
-    if not previous or previous[1].startswith("-") or _SLASH_PASSED_RE.search(line):
-        return False
-    return not functions.intersection(re.findall(r"[\w:-]+", line.lower()))
-
-
-def root_received(text, transfers, words, dynamic=False):
-    """True when some command of `text` that `transfers` matches can take a lone `/` of
-    `words` (`(word, offset)` pairs): it stands after the copy in that command, or the copy
-    takes a parameter a later `/` can fill. A `/` on another line of prose or code (a
-    here-document holds many) is no transfer's destination, and neither is one that
-    `_infix_slash` reads as division. With `dynamic`, a destination is a variable, so any
-    other `/` can fill it."""
-    functions = {name.lower() for pair in _FUNCTION_NAME_RE.findall(text) for name in pair if name}
-    roots = [at for word, at in words if word == "/" and not _infix_slash(text, at, functions)]
-    if dynamic or not roots:
-        return bool(roots)
-    masked = text
-    for pattern, fill in ((_REDIRECT_AMP_RE, " "), (_QUOTED_TEXT_RE, "q"), (_OPEN_LINE_RE, " ")):
-        masked = pattern.sub(lambda hit, fill=fill: fill * len(hit.group()), masked)
-    bound = bool(_BOUND_LATER_RE.search(text))
-    start = 0
-    for end in [hit.start() for hit in _COMMAND_BREAK_RE.finditer(masked)] + [len(text)]:
-        transfer = transfers.search(text, start, end)
-        if transfer and (bound and "$" in text[start:end]
-                         or any(transfer.end() <= at < end for at in roots)):
-            return True
-        start = end + 1
-    return False
+def data_slashes(command):
+    """`command` with each `/` that is surely not a path written as `+`, for the machine-config
+    check; unchanged when that cannot be shown."""
+    opener = _PYTHON_STDIN_RE.match(command)
+    if not opener or len(command) > TEXT_ONLY_LIMIT or "\r" in command or "\f" in command:
+        return command
+    lines = command[opener.end():].split("\n")
+    if opener[1] not in lines:
+        return command
+    end = lines.index(opener[1])
+    body = "".join(line + "\n" for line in lines[:end])
+    if "".join(lines[end + 1:]).strip() or _CODING_RE.search("\n".join(lines[:min(end, 2)])):
+        return command
+    starts = [0]
+    for line in lines[:end]:
+        starts.append(starts[-1] + len(line) + 1)
+    out = list(body)
+    try:
+        ast.parse(body)
+        for token in tokenize.generate_tokens(io.StringIO(body).readline):
+            if token.type == tokenize.OP and token.string == "/":
+                out[starts[token.start[0] - 1] + token.start[1]] = "+"
+            elif token.type == tokenize.COMMENT:
+                at = starts[token.start[0] - 1] + token.start[1]
+                out[at:at + len(token.string)] = _COMMENT_SLASH_RE.sub("+", token.string)
+    except (SyntaxError, ValueError, RecursionError, MemoryError, tokenize.TokenError):
+        return command
+    return command[:opener.end()] + "".join(out) + command[opener.end() + len(body):]
 
 
 # Words that hold `*`, `?` or `[` and can name no script (crew 1.3.309). Each is judged
 # narrowly, so the neighbouring words are still read.
-# `[A.Type]::Member`: a file it matched would have `::` in its name.
-_TYPE_ACCESS_RE = re.compile(r"(?:\[[A-Za-z_][\w.]*\])+::(?=[A-Za-z_])")
-# PowerShell `('  '*$depth),`: a repeated string in a format list.
-# The quote-deleted reading leaves only the blanks the string held.
-_PS_REPEAT_RE = re.compile(r"""\(\s*(?:'[^'\n$`]*'|"[^"\n$`]*")?\s*\*\s*\$\w+\s*\),""")
-# The value of a `grep`/`rsync` filter option.
+# `[A.Type]::Member(`: a file it matched would have `::` and `(` in its name.
+_TYPE_ACCESS_RE = re.compile(r"\[[A-Za-z_][\w.]*\]::(?=[A-Za-z_]\w*\()")
+# PowerShell `('  '*$depth),`: repeated blanks in a format list. Never a repeated name, which
+# may be the script's. The quote-deleted reading leaves only the blanks.
+_PS_REPEAT_RE = re.compile(r"""\(\s*(?:(?:'[ \t]*'|"[ \t]*")\s*)?\*\s*\$\w+\s*\),""")
+# The value of a `grep`/`rsync` filter option: an interpreter reads it as an option.
 _FILTER_OPTION_RE = re.compile(r"--(?:include|exclude|include-dir|exclude-dir)=")
-# The operand of a PowerShell filter.
-_PS_FILTERS = frozenset({"-filter", "-include", "-exclude", "-like", "-notlike"})
-# The end of markdown bold, `Auth.**`: letters only, so never `verify_trust.**`.
-_BOLD_END_RE = re.compile(r"(?:\*\*)?[A-Za-z-]+[.:]\*\*")
-_BOLD_START_RE = re.compile(r"\*\*[A-Za-z0-9]")
+_PS_LISTERS = frozenset({"get-childitem", "gci", "get-item"})
+_PS_FILTERS = frozenset({"-filter", "-include", "-exclude"})
+# `&` or `.` in front of a command runs it, whatever its parameters look like.
+_PS_INVOKE_RE = re.compile(r"(?<!&)&(?!&)|(?:^|[;{(|\n])[ \t]*\.[ \t]")
+
+
+@functools.lru_cache(maxsize=4)
+def _invokes(text):
+    return bool(_PS_INVOKE_RE.search(text))
 
 
 def without_repeats(segment, tool):
-    """`segment` without PowerShell's repeated-string format items."""
-    return _PS_REPEAT_RE.sub("(),", segment) if tool == "PowerShell" else segment
+    """`segment` without PowerShell's repeated-blank format items."""
+    return _PS_REPEAT_RE.sub("(),", segment) if tool == "PowerShell" and "*" in segment else segment
 
 
-def script_pairs(pairs, may_name_python, is_runner):
-    """`enumerate(zip(pairs, pairs[1:]))` for the wildcard-script rule: without the words
-    that are a filter or markdown bold, and with `[A.Type]::` taken off the first of each."""
+def _ps_filter_operand(words, position, may_name_python, is_runner):
+    """True when `words[position]` is surely the pattern of a PowerShell listing or comparison."""
+    option = words[position - 1].lower() if position >= 2 else ""
+    if option in ("-like", "-notlike"):
+        return words[position - 2].lstrip("(!{").startswith("$") and not may_name_python(words[position])
+    if option not in _PS_FILTERS or may_name_python(words[position]):
+        return False
+    before = [word.lstrip("({").lower() for word in words[max(0, position - 6):position - 1]]
+    return bool(_PS_LISTERS.intersection(before)) and not any(map(is_runner, before))
+
+
+def script_pairs(pairs, may_name_python, is_runner, tool, text):
+    """`enumerate(zip(pairs, pairs[1:]))` for the wildcard-script rule: without the words that
+    are a filter's pattern, and with `[A.Type]::` taken off the first of each."""
     words = [word for word, _ in pairs]
     for position, ((before, raw), after) in enumerate(zip(pairs, pairs[1:])):
-        if _FILTER_OPTION_RE.match(before):
+        if before[:2] == "--" and _FILTER_OPTION_RE.match(before):
             continue
-        if position and words[position - 1].lower() in _PS_FILTERS and not may_name_python(before):
+        if (tool == "PowerShell" and words[position - 1][:1] == "-"
+                and _ps_filter_operand(words, position, may_name_python, is_runner) and not _invokes(text)):
             continue
-        if (_BOLD_END_RE.fullmatch(before)
-                and any(_BOLD_START_RE.match(word) for word in words[:position + 1])
-                and not any(is_runner(word) for word in words[:position])):
-            continue
-        yield position, ((_TYPE_ACCESS_RE.sub("", before), raw), after)
+        if "]::" in before:
+            before = _TYPE_ACCESS_RE.sub("", before)
+        yield position, ((before, raw), after)
 
 
 def blank_message_literals(command):

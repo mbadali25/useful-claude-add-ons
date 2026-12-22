@@ -234,14 +234,13 @@ read entries under any `## [` heading.
 - crew 1.3.278: re-bump only - number on the CLDDEV-218/223/221 branch (PR #878, commit cd2a6aef1, pushed, never on main) whose review found the ratio-only R13 self-check let the quadratic mutant pass under bursty load; the fix moved it to crew 1.3.279
 - crew 1.3.286: re-bump only - number on the CLDDEV-204/243 branch (PR #886, commit be9fc068e, pushed, never on main) before merging main (crew 1.3.285, PR #883) changed plugin/crew; the change is recorded under crew 1.3.287
 
-### Fixed - crew 1.3.309: a lone slash in prose, a few non-script wildcards and two git reads no longer refuse a command
+### Fixed - crew 1.3.309: Python division, a few non-script wildcards and two git reads no longer refuse a command
 
-- **Summary.** The scope guard no longer refuses a long command because a `/` in its text was read as the drive root a copy writes to, or because a `*` or `[` in a filter, a .NET type name or markdown bold was read as a wildcard script path. Reading the machine config beside `git ls-tree` or a `git grep` with a quoted pathspec is no longer read as changing it.
-- A lone `/` is a destination when it follows a copy, move or unpack in the same command, when a variable is the destination, or when the copy takes a parameter that a function, loop or positional argument can fill.
-- A `/` between an operand and a plain word (`13 / 18`, `tmp_path / name`) is division or a path join, not a destination. It still counts after an option, in a `for ... in` or `set --` line, beside a defined function's name, and with `robocopy` or `xcopy`.
-- Not read as a script path: `[Some.Type]::Member`, `--include=`/`--exclude=` values, the operand of `-Filter`, `-Include`, `-Exclude`, `-like` or `-notlike` unless it could name Python, a closing `word.**` of markdown bold with no runner before it, and in PowerShell `('  '*$n),`.
+- **Summary.** The scope guard no longer refuses a command because a division `/` in a Python here-document was read as the drive root a copy writes to, or because a `*` or `[` in a filter or a .NET type name was read as a wildcard script path. Reading the machine config beside `git ls-tree` or a `git grep` with a quoted pathspec is no longer read as changing it.
+- A `/` is set aside only when the whole command is a `cd` (optional) and one `python3` here-document with a quoted delimiter read from stdin, the body parses, and the `/` is the division operator or stands in a comment. A `/` in a string, and every `/` in any other shape, is judged as before.
+- Not read as a script path: `[Some.Type]::Member(`, `--include=`/`--exclude=` values, the pattern of `$x -like`/`-notlike` or of `Get-ChildItem`/`Get-Item ... -Filter|-Include|-Exclude` when nothing is run with `&` or a dot, and in PowerShell a repeated blank, `('  '*$n),`.
 - Read-only for the machine-config check: `git ls-tree`, and a git command whose pathspec or pattern holds a quoted wildcard. A write beside them is still refused.
-- Residual: in a long command, a copy to `/` that receives the root through a route not listed above (for example a variable the guard does not see as bound, or a shell function defined outside the command and given the root before another word) is no longer refused by this rule.
+- Still refused though harmless, because the text cannot prove it: a lone `/` in shell or PowerShell text, in a `node -e` script or in a Python string, on a line that also names a copy; and a markdown bold ending such as `Auth.**` before a variable or backticks.
 
 ### Fixed - crew 1.3.307: a Stop no longer blocks every turn when Git Bash cannot be told (CLDDEV-124)
 

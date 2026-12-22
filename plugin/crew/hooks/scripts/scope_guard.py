@@ -2346,7 +2346,8 @@ def _wildcard_script_refusal(text, runs_by_segment, tool=None, loops_are_data=Fa
         pairs = _words(scope_data.without_repeats(segment, tool))
         data_at = _data_command_index(segment, [word for word, _ in pairs], tool,
                                       loops_are_data)
-        for position, ((before, _), (after, after_raw)) in scope_data.script_pairs(pairs, _may_name_python, _is_runner):
+        for position, ((before, _), (after, after_raw)) in scope_data.script_pairs(
+                pairs, _may_name_python, _is_runner, tool, text):
             before = _ARGV_INDEX_RE.sub("sys.argv", before)
             if not _GLOB_SCRIPT_RE.search(before):
                 continue
@@ -2909,8 +2910,7 @@ def _machine_config_named(text, cwd, message=False, dynamic=False):
     for word, position in words.items():
         # An earlier ancestor can supply an unresolved destination.
         operand = copy and (position >= copy.end() or dynamic and (
-            "/" in word or word in {"~", ".", ".."} or _HOME_WORD.match(word))) and (
-                word != "/" or scope_data.root_received(text, _TRANSFER, _config_words(text, copy), dynamic))
+            "/" in word or word in {"~", ".", ".."} or _HOME_WORD.match(word)))
         if word.startswith("//") or ("/" not in word and not nearby and not operand
                                      and word.lower() != basename):
             continue
@@ -2940,7 +2940,7 @@ def _machine_config_refusal(command, written, tool, cwd):
     # The joined reading loses the quotes around a literal commit message.
     message = tool == "Bash" and isinstance(written, str) and _COMMIT_MESSAGE.fullmatch(written)
     if tool == "Bash" and _as_written(command, written):
-        command = scope_data.without_reads(command)
+        command = scope_data.without_reads(scope_data.data_slashes(command))
     # Check variable destinations before joining turns $HOME\out into $HOMEout.
     variable_dest = "$" in command and _variable_destination(command.replace("\\", "/"))
     for text in dict.fromkeys((command, _QUOTE_RE.sub("", command))):
