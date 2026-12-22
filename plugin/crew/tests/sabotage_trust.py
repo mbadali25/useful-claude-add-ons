@@ -17,6 +17,7 @@ _S = os.path.join(CREW, "hooks", "scripts")
 TRUST = os.path.join(_S, "verify_trust.py")
 GATE = os.path.join(_S, "verify-gate.sh")
 GUARD = os.path.join(_S, "scope_guard.py")
+DATA = os.path.join(_S, "scope_data.py")
 CHECKER = os.path.join(os.path.dirname(os.path.dirname(CREW)), "scripts", "check-tooling-pr.py")
 
 _AUTO = "tests/test_verify_trust_auto.py::"
@@ -30,6 +31,7 @@ _FP_ = "tests/test_scope_guard_trust_fp.py::"
 _A_ = "tests/test_scope_guard_trust_attacks.py::"
 _GAPS_ = "tests/test_scope_guard_trust_gaps.py::"
 _TX_ = "tests/test_scope_guard_trust_text.py::"
+_DATA_ = "tests/test_scope_guard_trust_data.py::"
 _MENTIONS = "tests/test_scope_guard_trust_mentions.py::"
 _ARGV_ = "tests/test_scope_guard_trust_argv.py::"
 _X_ = _SH_ + "test_a_shape_outside_its_limits_or_a_run_pattern_is_refused"
@@ -1123,7 +1125,7 @@ TRUST_MUTATIONS = (
      '    return bool(check) and check(words[1:])\n',
      '    return False\n',
      _TX_ + "test_text_that_only_mentions_the_trust_store_is_allowed"),
-    ('scope guard: git commit is a plain reading command again (fail-open)', GUARD,
+    ('scope guard: git commit is a plain reading command again (fail-open)', DATA,
      '                                   "blame"})\n',
      '                                   "blame", "commit"})\n',
      _TX_ + "test_a_real_trust_store_change_is_still_refused"),
@@ -1315,7 +1317,7 @@ TRUST_MUTATIONS = (
     ("trust guard: conftest.py bodies are inert", GUARD,
      "and parts[-1] not in _AUTO_PYTHON", "",
      _MENTIONS + "test_probe_blocked[conftest]"),
-    ("trust guard: a double-quoted message with a substitution is stripped", GUARD,
+    ("trust guard: a double-quoted message with a substitution is stripped", DATA,
      '[^"$`', '[^"`',
      _MENTIONS + "test_message_blocked[substitution]"),
     ("trust guard: message stripping applies to every command", GUARD,
@@ -1382,4 +1384,74 @@ TRUST_MUTATIONS = (
     ("scope guard: any `x~N` is the store's alias (CLDDEV-215 review 6)", GUARD,
      "        and len(hit[1]) + len(hit[2]) >= 7\n", "",
      _GAPS_ + "test_a_short_revision_is_not_a_store_alias"),
+    # CLDDEV-253: text that is only data, each condition dropped in turn.
+    ("scope guard: a saved program that writes counts as reading (CLDDEV-253)", DATA,
+     "all(_program_only_reads(saved[dest]) for dest in programs)", "True",
+     _DATA_ + "test_program_that_may_write_blocked[dump]"),
+    ("scope guard: a saved program may open a file in any mode (CLDDEV-253)", DATA,
+     'isinstance(mode, ast.Constant) and mode.value in ("r", "rb", "rt")', "True",
+     _DATA_ + "test_program_that_may_write_blocked[print-file]"),
+    ("scope guard: a saved program may reach a module through a module (CLDDEV-253)", DATA,
+     "return node.attr in _READING_MODULES[module] or", "return True or",
+     _DATA_ + "test_program_that_may_write_blocked[module-of-module]"),
+    ("scope guard: a saved program may name its own encoding (CLDDEV-253)", DATA,
+     "or any(_CODING_RE.search(line)", "or any(False and line",
+     _DATA_ + "test_program_that_may_write_blocked[encoding]"),
+    ("scope guard: any program may run a saved program (CLDDEV-253)", DATA,
+     "and all(_stage_leaves_program(stage, programs)", "and all(stage",
+     _DATA_ + "test_program_used_otherwise_blocked[bash]"),
+    ("scope guard: a saved program's output may go anywhere (CLDDEV-253)", DATA,
+     'op != "<" and _saved_extension(_unquoted(raw)) not in (None, "py")', "raw or op",
+     _DATA_ + "test_program_used_otherwise_blocked[output-config]"),
+    ("scope guard: saved data may take any config name (CLDDEV-253)", DATA,
+     '    if re.fullmatch(r"(?:config|settings.*)\\.json", parts[-1]):\n', '    if not name:\n',
+     _DATA_ + "test_saved_data_shapes_blocked[config-name]"),
+    ("scope guard: a saved prose file may be run (CLDDEV-253)", DATA,
+     "    if any(file_is_run(text, ", "    if False and any(file_is_run(text, ",
+     _DATA_ + "test_saved_data_shapes_blocked[prose-copied]"),
+    ("scope guard: a program may run beside saved prose (CLDDEV-253)", DATA,
+     "if not programs and any(is_runner(", "if False and any(is_runner(",
+     _DATA_ + "test_saved_data_shapes_blocked[prose-beside-program]"),
+    ("scope guard: an unquoted here-document is data (CLDDEV-253)", DATA,
+     r"""<<(-?)[ \t]*(['\"])([A-Za-z_][A-Za-z0-9_]*)\2([^\n]*)\n""",
+     r"""<<(-?)[ \t]*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\2([^\n]*)\n""",
+     _DATA_ + "test_saved_data_shapes_blocked[unquoted]"),
+    ("scope guard: saved data skips the config path checks too (CLDDEV-253)", GUARD,
+     '        command = scope_data.AUTO_KEY_RE.sub("key", command)\n', '        return ""\n',
+     _DATA_ + "test_program_that_may_write_blocked[names-config]"),
+    ("scope guard: a pipeline with one reader only reads (CLDDEV-253)", DATA,
+     "        if all(_stage_reads(stage) for stage in pipeline):\n",
+     "        if any(_stage_reads(stage) for stage in pipeline):\n",
+     _DATA_ + "test_write_beside_a_search_blocked[tee]"),
+    ("scope guard: a redirected reader only reads (CLDDEV-253)", DATA,
+     "if stage.words and not stage.redirects else None", "if stage.words else None",
+     _DATA_ + "test_write_beside_a_search_blocked[echo-repo-config]"),
+    ("scope guard: a git option may write beside a search (CLDDEV-253)", DATA,
+     "and not any(re.match(r\"--(?:o(?!neline$)", "or any(re.match(r\"--(?:o(?!neline$)",
+     _DATA_ + "test_write_beside_a_search_blocked[git-output]"),
+    ("scope guard: a program beside a search is ignored (CLDDEV-253)", DATA,
+     '    if runs and names_key(', '    if False and names_key(',
+     _DATA_ + "test_write_beside_a_search_blocked[program-beside]"),
+    ("scope guard: an alias keeps a reader's name a reader (CLDDEV-253)", DATA,
+     "words[0] not in _SHELL_STATE_WORDS", "words[0]",
+     _DATA_ + "test_copy_to_an_ancestor_blocked[alias]"),
+    ("scope guard: any variable may be set beside a reader (CLDDEV-253)", DATA,
+     'if not _OWN_NAME_RE.fullmatch(words.pop(0).partition("=")[0]):', 'if not words.pop(0):',
+     _DATA_ + "test_copy_to_an_ancestor_blocked[path]"),
+    ("scope guard: the last argument of a listing is lost (CLDDEV-253)", DATA,
+     r'_VAR = r"\$(?:[A-Za-z]\w*|', r'_VAR = r"\$(?:\w+|',
+     _DATA_ + "test_copy_to_an_ancestor_blocked[last-argument]"),
+    ("scope guard: a shell's first option need not be a syntax check (CLDDEV-253)", DATA,
+     'and tokens[1:2] == ["-n"] else (', 'and tokens[1:2] else (',
+     _DATA_ + "test_wildcard_given_to_a_script_blocked[shell-trace]"),
+    ("scope guard: a variable may switch a syntax check off (CLDDEV-253)", DATA,
+     r're.match(r"[\w./~]", "".join(', 're.match(r"", "".join(',
+     _DATA_ + "test_wildcard_given_to_a_script_blocked[option-variable]"),
+    ("scope guard: a loop may hand its file a word (CLDDEV-253)", GUARD,
+     "if one_file and scope_data.ONE_FILE_RE.fullmatch(segment):",
+     "if one_file and scope_data.ONE_FILE_RE.match(segment):",
+     _DATA_ + "test_wildcard_given_to_a_script_blocked[loop-file-and-word]"),
+    ("scope guard: a loop's check may hold a substitution (CLDDEV-253)", GUARD,
+     'one_file = tool == "Bash" and not _SUBSTITUTION_RE.search(text)', 'one_file = tool == "Bash"',
+     _DATA_ + "test_wildcard_given_to_a_script_blocked[loop-substitution]"),
 )

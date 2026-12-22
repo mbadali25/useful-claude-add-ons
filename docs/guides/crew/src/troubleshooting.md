@@ -671,6 +671,19 @@ the same short list a saved probe gets. Other readers, such as `head`, `git diff
 to set the destination. Otherwise, pipes, redirects, quotes, variables,
 substitutions, globs, comments and assignments keep the body under review.
 
+In Bash, these plain commands no longer count as a change to the machine trust setting:
+
+- A search or listing that only names the setting. Every command that runs must be a
+  reader, such as `grep`, `rg`, `cat`, `head`, `ls`, `git log`, `git diff` or `git show`,
+  with no output saved to a file. Beside any other program, the name still triggers the guard.
+- A copy to another folder with `ls`, `stat` or `test` on your home folder on the same line.
+- A note saved by `cat` with a quoted delimiter, when no interpreter runs on that line.
+- A `.py` file saved the same way that can only read files and print, run only by Python.
+
+The wildcard check also accepts syntax checks (`bash -n FILES` and
+`python -m py_compile FILES`) and a loop that gives one quoted file to a syntax check
+or to `pwsh -File`. PowerShell commands get none of these allowances.
+
 The guard still checks the whole script for trust commands, imports, assembled commands,
 store writes and overrides. You can also feed Python directly with
 `python3 - <<'EOF'` or save the script with the Write tool and run it separately.

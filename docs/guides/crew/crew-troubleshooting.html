@@ -840,6 +840,18 @@ the same short list a saved probe gets. Other readers, such as <code>head</code>
 <code>cat &gt;</code>. You may use one literal assignment
 to set the destination. Otherwise, pipes, redirects, quotes, variables,
 substitutions, globs, comments and assignments keep the body under review.</p>
+<p>In Bash, these plain commands no longer count as a change to the machine trust setting:</p>
+<ul>
+<li>A search or listing that only names the setting. Every command that runs must be a
+  reader, such as <code>grep</code>, <code>rg</code>, <code>cat</code>, <code>head</code>, <code>ls</code>, <code>git log</code>, <code>git diff</code> or <code>git show</code>,
+  with no output saved to a file. Beside any other program, the name still triggers the guard.</li>
+<li>A copy to another folder with <code>ls</code>, <code>stat</code> or <code>test</code> on your home folder on the same line.</li>
+<li>A note saved by <code>cat</code> with a quoted delimiter, when no interpreter runs on that line.</li>
+<li>A <code>.py</code> file saved the same way that can only read files and print, run only by Python.</li>
+</ul>
+<p>The wildcard check also accepts syntax checks (<code>bash -n FILES</code> and
+<code>python -m py_compile FILES</code>) and a loop that gives one quoted file to a syntax check
+or to <code>pwsh -File</code>. PowerShell commands get none of these allowances.</p>
 <p>The guard still checks the whole script for trust commands, imports, assembled commands,
 store writes and overrides. You can also feed Python directly with
 <code>python3 - &lt;&lt;'EOF'</code> or save the script with the Write tool and run it separately.</p>
