@@ -602,10 +602,11 @@ def test_a_part_that_may_be_the_store_or_its_lock(part, expected):
 def test_a_command_with_no_continuation_is_judged_once(monkeypatch):
     seen = []
     monkeypatch.setattr(scope_guard, "_trust_reading_refusal",
-                        lambda reading, *_rest: seen.append(reading))
+                        lambda reading, *rest: seen.append((reading, rest[-1])))
 
     assert refusal("Bash", "ls docs") is None
-    assert seen == ["ls docs"]
+    # Once for the cheap checks, once for the scans (CLDDEV-215 review 6).
+    assert seen == [("ls docs", False), ("ls docs", True)]
 
 
 @pytest.mark.wallclock

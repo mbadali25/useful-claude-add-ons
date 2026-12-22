@@ -125,14 +125,17 @@ A payload that does not parse, whenever the EFFECTIVE mode is `block`
 (`auto` past its ramp included), or one that names no path under `block`, is
 refused -- an unclassifiable write is not evidence the write is in scope. An
 exception this file did not anticipate fails closed when the configured mode
-is `block` or `auto`, and open (with a note) under `report`.
+is `block` or `auto`, and open (with a note) under `report`. A long shell
+command is judged in a child stopped at a deadline (`_judge_in_child`).
 """
 import bisect
 import fnmatch
+import functools
 import json
 import os
 import re
 import shlex
+import subprocess
 import sys
 import time
 
@@ -146,24 +149,62 @@ SHELLS = ("Bash", "PowerShell")
 GUARD_LOG = os.path.join(".crew", "guard.log")
 SCOPE_BASE = ".crew/.scope-base"
 
+
+class _InOrder:  # pylint: disable=too-few-public-methods
+    """`re.compile(A + "[^stops]*" + B ...)` (each list in `sequences` one alternative) with a
+    one-pass `search` (True or None). As a regex it backtracks from every start: 4,000
+    characters of `gh pr merge ` took 38 s (CLDDEV-215 review 6). The earliest match of each
+    part is always a right one. A part never matches a stop and reads one as the text's end."""
+
+    def __init__(self, sequences, flags=0, stops="\n;&|"):
+        self.sequences = [[re.compile(part, flags) for part in parts] for parts in sequences]
+        self.stretch = re.compile(f"[^{re.escape(stops)}]+") if stops else None
+
+    def search(self, text, pos=0, endpos=None):
+        end = len(text) if endpos is None else min(endpos, len(text))
+        for start, stop in (hit.span() for hit in self.stretch.finditer(text, pos, end)) \
+                if self.stretch else [(pos, end)]:
+            for parts in self.sequences:
+                at = start
+                for part in parts:
+                    hit = part.search(text, at, stop)
+                    if not hit:
+                        break
+                    at = hit.end()
+                else:
+                    return True
+        return None
+
+
+class _Either:  # pylint: disable=too-few-public-methods
+    """A regex alternation of `searchers` (patterns, `_InOrder`s)."""
+
+    def __init__(self, *searchers):
+        self.searchers = searchers
+
+    def search(self, text, pos=0, endpos=None):
+        end = len(text) if endpos is None else endpos
+        return True if any(searcher.search(text, pos, end) for searcher in self.searchers) else None
+
+
 # One simple command's worth of text: a separator ends the span, so
-# `crew_ticket.py status ... && echo approve` is not an approval.
-_APPROVE_RE = re.compile(r"crew_ticket(?:\.py)?\b[^\n;&|]*\bapprove\b", re.IGNORECASE)
+# `crew_ticket.py status ... && echo approve` is not an approval. Each
+# `_InOrder` below stands for its parts joined by `[^\n;&|]*`.
+_APPROVE_RE = _InOrder([[r"crew_ticket(?:\.py)?\b", r"\bapprove\b"]], re.IGNORECASE)
 # T-0010: any mention of autopilot's approve, and the one bare form allowed.
-_AUTOPILOT_APPROVE_RE = re.compile(r"crew_autopilot(?:\.py)?\b[^\n;&|]*\bapprove\b",
-                                   re.IGNORECASE)
+_AUTOPILOT_APPROVE_RE = _InOrder([[r"crew_autopilot(?:\.py)?\b", r"\bapprove\b"]], re.IGNORECASE)
 _AUTOPILOT_BARE_RE = re.compile(
     r"[ \t]*python3?(?:[ \t]+-B)?[ \t]+[\w./\\:~${}-]*crew_autopilot\.py[ \t]+approve"
     r"(?:[ \t]+--root[ \t]+\.)?[ \t]+--ticket[ \t]+([A-Z][A-Z0-9]*-[0-9]+)[ \t]*")
 # T-0029: the never-list, refused only when the payload shows a subagent.
 # L-0717: `--grant-round` is the owner's one extra review round, so it joins
 # `--accept` and `--reject` here with every abbreviation back to `--g`.
-_ACCEPT_RE = re.compile(r"review_ledger(?:\.py)?\b[^\n;&|]*--(?:a(?:c(?:c(?:e(?:pt?)?)?)?)?"
+_ACCEPT_RE = _InOrder([[r"review_ledger(?:\.py)?\b",
+                        r"--(?:a(?:c(?:c(?:e(?:pt?)?)?)?)?"
                         r"|rej(?:e(?:ct?)?)?"
-                        r"|g(?:r(?:a(?:n(?:t(?:-(?:r(?:o(?:u(?:nd?)?)?)?)?)?)?)?)?)?)(?![\w-])",
-                        re.IGNORECASE)
-_ADMIN_MERGE_RE = re.compile(r"\bgh\b[^\n;&|]*\bpr\b[^\n;&|]*\bmerge\b[^\n;&|]*--admin\b",
-                             re.IGNORECASE)
+                        r"|g(?:r(?:a(?:n(?:t(?:-(?:r(?:o(?:u(?:nd?)?)?)?)?)?)?)?)?)?)(?![\w-])"]],
+                      re.IGNORECASE)
+_ADMIN_MERGE_RE = _InOrder([[r"\bgh\b", r"\bpr\b", r"\bmerge\b", r"--admin\b"]], re.IGNORECASE)
 LANE_REFUSAL = ("a lane may not accept, reject, grant a review round or admin-merge; that is "
                 "the owner's, from the main session")
 _HOOK_RE = re.compile(r"approval[_-]hook(?:\.py|\.sh|\.ps1)?\b", re.IGNORECASE)
@@ -173,12 +214,14 @@ _HOOK_RE = re.compile(r"approval[_-]hook(?:\.py|\.sh|\.ps1)?\b", re.IGNORECASE)
 # A verb standing as a path segment or an option value (`--root /tmp/approve`,
 # `--root=approve`) is an argument, not the verb: argparse reads a positional
 # only as its own word, so a verb glued to `/`, `\\`, `.`, `=`, `:` or `~` is not one.
-_TRUST_RE = re.compile(r"verify[_-]trust(?:\.py)?\b[^\n;&|]*(?<![/\\.=:~])\b(?:approve|allow-owner|"
-                       r"disallow-owner|revoke)\b(?![/\\])", re.IGNORECASE)
+_TRUST_RE = _InOrder([[r"verify[_-]trust(?:\.py)?\b", r"(?<![/\\.=:~])\b(?:approve|allow-owner|"
+                       r"disallow-owner|revoke)\b(?![/\\])"]], re.IGNORECASE)
 # The same verbs reached through the module instead of the script: an import, `-m`
 # or runpy beside any of the verbs (or the writer itself) anywhere in the text.
-_TRUST_IMPORT_RE = re.compile(r"\b(?:import|from)\s+verify[_-]trust\b|-m\s+verify[_-]trust\b|"
-                              r"\brunpy\b[^\n]*verify[_-]trust", re.IGNORECASE)
+# Read in one pass as `\b(?:import|from)\s+verify[_-]trust\b|-m\s+verify[_-]trust\b|\brunpy\b[^\n]*verify[_-]trust`.
+_TRUST_IMPORT_RE = _Either(
+    re.compile(r"\b(?:import|from)\s+verify[_-]trust\b|-m\s+verify[_-]trust\b", re.IGNORECASE),
+    _InOrder([[r"\brunpy\b", r"verify[_-]trust"]], re.IGNORECASE, stops="\n"))
 _TRUST_VERB_RE = re.compile(r"\b(?:approve|allow-owner|disallow-owner|revoke|update_store|"
                             r"cmd_approve|cmd_allow_owner|cmd_revoke)\b", re.IGNORECASE)
 TRUST_STORE_NAME = "verify-trust.json"
@@ -232,6 +275,11 @@ def _dynamic_import_near_scripts(text):
     other argument."""
     if not _DYNAMIC_IMPORT_RE.search(text):
         return False
+    if ("./" in text or ".\\" in text) and "hooks" in text.lower():
+        folded = _fold_dotdot(text)
+        if folded is None:
+            return True
+        text = text + "\n" + folded
     if _DYNAMIC_IMPORT_RE.search(_FILE_LOADER_RE.sub("", text)):
         return bool(_SCRIPTS_DIR_BROAD_RE.search(text))
     if _LOADER_HINT_RE.search(_VERIFY_METHOD_RE.sub("", text)):
@@ -265,13 +313,36 @@ def _fold_one(hit):
     return hit.group() if hit.group(1) in (".", "..") else ""
 
 
+_FOLD_PASSES = 16
+
+
 def _fold_dotdot(text):
-    """`text` with each `name/..` and `/./` collapsed, as a path is when it is opened."""
-    while True:
+    """`text` with each `name/..` and `/./` collapsed, as a path is when it is opened, or
+    None when it still changes after `_FOLD_PASSES` passes. A pass folds one level, so a
+    deep `x/x/../..` would cost passes in proportion to the command; a caller reads None
+    as a path that may name anything (CLDDEV-215 review 5)."""
+    for _ in range(_FOLD_PASSES):
         folded = _DOT_RE.sub("", _DOTDOT_RE.sub(_fold_one, text))
         if folded == text:
             return text
         text = folded
+    return None
+
+
+_SHORT_STORE_RE = re.compile(
+    r"""(?:^|[\s/\\'"=<>:])([a-z0-9]{1,6})~([0-9]+)(?:\.([a-z0-9]{0,3}))?(?=$|[\s/\\'";&|<>()])""",
+    re.I | re.ASCII)
+
+
+def _short_store(text):
+    """A possible DOS alias, even when the destination does not exist yet. Windows fills an
+    alias's base to eight characters from a long name (`VERIFY~1`, `VERIF~12`, `V~123456`),
+    so a shorter one is not this file's: `git diff v~1 > p.diff` names a tag (CLDDEV-215
+    review 6)."""
+    return "~" in text and any(
+        "verifytrust".startswith(hit[1].lower()) and "json".startswith((hit[3] or "").lower())
+        and len(hit[1]) + len(hit[2]) >= 7
+        for hit in _SHORT_STORE_RE.finditer(text))
 
 
 def _store_dir_named(text):
@@ -280,7 +351,12 @@ def _store_dir_named(text):
     `crew/verify-` is judged, in the text as written and with `..` folded."""
     if not _STORE_DIR_RE.search(text) and "crew" not in text.lower():
         return False
-    for reading in (text, _fold_dotdot(text)):
+    folded = _fold_dotdot(text)
+    if folded is None:
+        return True
+    for reading in (text, folded):
+        if reading != text and _short_store(reading):
+            return True
         for hit in _STORE_DIR_RE.finditer(reading):
             word = _VERIFY_WORD_RE.match(reading, hit.end()).group().lower()
             if "trust".startswith(word) or word.startswith("trust"):
@@ -290,8 +366,9 @@ def _store_dir_named(text):
 # can split a word), and PowerShell's backtick-newline, which reads as a space.
 _BASH_CONTINUATION_RE = re.compile(r"\\\r?\n")
 _PS_CONTINUATION_RE = re.compile(r"`\r?\n")
-_DOTGIT_CREW_RE = re.compile(r"\.git[\\/]+crew\b|git-common-dir\b.*\bcrew\b",
-                             re.IGNORECASE | re.DOTALL)
+# Read in one pass as `\.git[\\/]+crew\b|git-common-dir\b.*\bcrew\b` (DOTALL).
+_DOTGIT_CREW_RE = _Either(re.compile(r"\.git[\\/]+crew\b", re.IGNORECASE),
+                          _InOrder([[r"git-common-dir\b", r"\bcrew\b"]], re.IGNORECASE, stops=""))
 # The double-confirmation store (`crew_humanonly.store_dir`): the receipts that
 # make a `humanOnly.*: false` count. A shell command naming `confirm-config/`
 # beside a writing word is refused like one naming <git-common-dir>/crew/.
@@ -1135,6 +1212,8 @@ def _may_name_store(part):
     pattern raises; a bracket, brace or more than four `*` reads as may."""
     if re.search(r"[\[\]{}]", part) or part.count("*") > 4:
         return True
+    if _short_store(part):
+        return True
     pattern = "".join(".*" if char == "*" else "." if char == "?" else re.escape(char)
                       for char in part)
     return any(re.fullmatch(pattern, name, re.IGNORECASE | re.DOTALL) for name in _STORE_NAMES)
@@ -1202,8 +1281,8 @@ def _without_property_shapes(text, tool):
     return text
 
 
-# CLDDEV-179/186: the words of ONE plain command from a short list of commands that only
-# read are text, so a grep pattern, a `git log --grep` or a `gh pr list --search` that
+# CLDDEV-179/186: the words of ONE plain command from a short list of reading
+# commands are text, so a grep pattern, a `git log --grep` or a `gh pr list --search` that
 # names the store, the trust verbs or a run-time import changes nothing. `git commit` is
 # not on the list (it writes and runs hooks). Only its literal message is data. Plain means the
 # whole command is a single simple command: a listed program first, then only literal
@@ -1222,8 +1301,8 @@ _GIT_TEXT_SUBCOMMANDS = frozenset({"log", "show", "diff", "status", "ls-files", 
 _TEXT_PROGRAMS = {
     **{name: lambda args: True for name in ("grep", "egrep", "fgrep", "cat", "head", "tail",
                                              "wc", "ls")},
-    # `--pre` runs a program on every file.
-    "rg": lambda args: not any(a.startswith("--pre") for a in args),
+    # Both options can launch programs.
+    "rg": lambda args: not any(a.startswith(("--pre", "--hostname-bin")) for a in args),
     # A subcommand that only reads, first (`-c alias.x=!cmd` is not), and none of the
     # options above that write a file or run a program.
     "git": lambda args: bool(args) and args[0] in _GIT_TEXT_SUBCOMMANDS
@@ -1233,11 +1312,17 @@ _TEXT_PROGRAMS = {
 }
 
 
+_TEXT_ONLY_LIMIT = 50_000
+
+
 def _text_only_command(written, tool):
     """True when `written`, the whole Bash command as given, is one `_TEXT_PROGRAMS`
     command on literal words (`_PLAIN_COMMAND_RE`). PowerShell and an unknown shell are
-    never text (their quoting is not read)."""
-    if tool != "Bash" or not isinstance(written, str) or not _PLAIN_COMMAND_RE.fullmatch(written):
+    never text (their quoting is not read). Nor is a command past `_TEXT_ONLY_LIMIT`
+    characters: `shlex` slows down faster than the command grows, and a hook that runs
+    out of time allows (CLDDEV-215 review 5)."""
+    if tool != "Bash" or not isinstance(written, str) or len(written) > _TEXT_ONLY_LIMIT \
+            or not _PLAIN_COMMAND_RE.fullmatch(written):
         return False
     try:
         words = shlex.split(written)
@@ -1273,6 +1358,658 @@ def _pytest_mentions(text):
     return positions
 
 
+_IMPORT_CALL_RE = re.compile(r"\b(?:import_module|__import__|run_module|run_path|importlib\.reload)\s*\(")
+_LITERAL_ARG_RE = re.compile(r"""\s*(?:'[^'\\%\n]*'|"[^"\\%\n]*")\s*[,)]""")
+_IMPORT_WRITER_RE = re.compile(r"\brun_name\s*=")
+_IMPORT_ASSEMBLY_RE = re.compile(
+    r"""(?:'[^'\n]*'|"[^"\n]*")\s*['"]|['"]\s*\[|\.(?:join|format|replace)\s*\("""
+    r"""|\b[frbFRB]+['"][^'"\n]*\{|%|\b(?:bytes|chr)\s*\(""")
+class _PathReadText:  # pylint: disable=too-few-public-methods
+    """`\\bPath\\s*\\([^)]*\\)\\.read_text\\b` in one pass: as a regex each `Path(` scanned on
+    to its `)`, and 60,000 took 17 s (review 6). The `Path(`s before one `)` share it."""
+    _OPEN, _CLOSE = re.compile(r"\bPath\s*\("), re.compile(r"\)\.read_text\b")
+
+    def search(self, text, pos=0, endpos=None):
+        end, close = len(text) if endpos is None else min(endpos, len(text)), -1
+        for hit in self._OPEN.finditer(text, pos, end):
+            if close < hit.end():
+                close = text.find(")", hit.end(), end)
+                if close < 0:
+                    return None
+                if self._CLOSE.match(text, close, end):
+                    return True
+        return None
+
+
+_IMPORT_READ_RE = _Either(
+    re.compile(r"\b(?:input\s*\(|sys\.stdin|open\s*\(|os\.environ|getenv\s*\(|sys\.argv)"),
+    _PathReadText())
+
+
+# No leading word boundary: deleting quotes and backslashes can remove one, and a decoy call
+# elsewhere in the command must not hide a spliced one.
+_IMPORT_SPLICE_RE = re.compile(
+    r"(?P<name>import_module|__import__|run_module|run_path|importlib\.reload)\s*\(")
+
+
+_ANSI_PIECE_RE = re.compile(r"\\(?:x[0-9a-fA-F]{1,2}|u[0-9a-fA-F]{1,4}|U[0-9a-fA-F]{1,8}|[0-7]{1,3}|.)|.", re.DOTALL)
+
+
+def _ansi_char(piece):
+    """The character one `$'..'` piece stands for (an unknown escape is itself)."""
+    if len(piece) < 2:
+        return piece
+    body = piece[1:]
+    if body[0] in "xuU" and len(body) > 1:
+        return chr(int(body[1:], 16)) if int(body[1:], 16) <= 0x10FFFF else "?"
+    if body.isdigit() and body[0] in "01234567":
+        return chr(int(body, 8) & 0xFF)
+    return {"n": "\n", "t": "\t", "r": "\r", "a": "\a", "b": "\b", "f": "\f", "v": "\v",
+            "e": "\x1b"}.get(body, body)
+
+
+class _Reading:
+    """One command as a shell reads it, built by a left-to-right scan (CLDDEV-215).
+    `chars` are the characters the shell leaves, `origins` where each stood in the
+    command, `literal` False for the ones that are still syntax (a word break, a
+    brace). `quotes`, `slashes` and `escapes` hold the origins of what the shell
+    removed or decoded: a quote mark, a backslash, an ANSI-C escape. `balanced` is False
+    when the scan ended inside a quote or an expansion; `ambiguous` when bash and its
+    POSIX mode read a quote in it differently."""
+
+    def __init__(self):
+        self.chars, self.origins, self.literal = [], [], []
+        self.quotes, self.slashes, self.escapes = [], [], []
+        self.balanced, self.ambiguous = True, False
+
+    def put(self, char, at, literal=True):
+        self.chars.append(char)
+        self.origins.append(at)
+        self.literal.append(literal)
+
+    def extend(self, text, start, end):
+        """Put `text[start:end]` as quoted characters in one step."""
+        self.chars.extend(text[start:end])
+        self.origins.extend(range(start, end))
+        self.literal.extend([True] * (end - start))
+
+    def word_start(self):
+        return not self.chars or (self.chars[-1] == " " and not self.literal[-1])
+
+    def break_word(self, at):
+        if not self.word_start():
+            self.put(" ", at, False)
+
+    def text(self):
+        return "".join(self.chars)
+
+
+_BASH_BREAKS = frozenset(" \t\r\n;&|<>()")
+_BASH_ESCAPABLE = frozenset("$`\"\\")
+_PS_SINGLE = "'\u2018\u2019\u201a\u201b"
+_PS_DOUBLE = "\"\u201c\u201d\u201e"
+_BRACE_RANGE_RE = re.compile(r"(-?\d+|[A-Za-z])\.\.(-?\d+|[A-Za-z])(?:\.\.(-?\d+))?")
+_BRACE_LIMIT = 64
+_JOINABLE_RE = re.compile("[\\\\'\"{\u2018-\u201e]")  # what a shell can remove or expand
+_HEREDOC_RE = re.compile(r"""<<(-?)[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|\\?([A-Za-z_][\w.-]*))""")
+_BASH_DOUBLE_STOP_RE = re.compile(r'["\\$`]')
+_PS_SINGLE_STOP_RE = re.compile(f"[{_PS_SINGLE}]")
+_PS_DOUBLE_STOP_RE = re.compile(f"[{_PS_DOUBLE}`$]")
+# Characters one command's readings, words and brace variants may scan in all (CLDDEV-215
+# review 5): about a second here. Past it the command is refused, never allowed.
+_SCAN_BUDGET = 3_000_000
+_HEREDOC_COST = 200  # a here-document's closing pattern is compiled
+_SCAN_OVER = "over budget"
+
+
+class _OverBudget(Exception):
+    pass
+
+
+class _Budget:
+    """One work budget shared by every reading, word and brace variant of a command."""
+
+    def __init__(self, units):
+        self.left = units
+
+    def spend(self, units):
+        self.left -= units
+        if self.left < 0:
+            raise _OverBudget
+
+
+_PATTERN_EXPANSION_RE = re.compile(r"!?(?:\w+|[@*#?$!-])(?:\[[^\]\n]{0,80}\])?[#%/^,]")
+
+
+def _heredoc_end(text, start, dash, word):
+    """Where the body of a here-document that starts at `start` ends, and where the
+    command goes on after its closing line. An unclosed one runs to the end."""
+    tabs = r"\t*" if dash else ""
+    closing = re.compile(rf"^{tabs}{re.escape(word)}\r?$", re.MULTILINE).search(text, start)
+    return (closing.start(), closing.end()) if closing else (len(text), len(text))
+
+
+def _bash_reading(text, budget, posix=False):  # pylint: disable=too-many-branches,too-many-statements
+    """`text` as bash reads it. States: unquoted `u`, single `s`, double `d`, ANSI-C `a`.
+    A backslash is removed where bash removes it: unquoted, and in double quotes only before
+    `$`, a backtick, `"`, `\\` or a newline (a backslash-newline goes with its newline). A
+    `$'` opens ANSI-C and a `$"` a locale string only unquoted. `$(..)`, `${..}` and backticks
+    start a fresh unquoted reading; `#` at a word start comments out the line. A `${..}`
+    closes at its first unquoted `}` (bash counts no inner `{`). In a double-quoted `${..}`
+    with no pattern operator, bash pairs a `'` but keeps both marks; its POSIX mode (`sh`)
+    reads the `'` as a plain character (`posix`). A here-document body is read on its own,
+    so an apostrophe in it cannot change how the command after it is read. Quoted runs are
+    copied in one step, so the scan costs one pass."""
+    budget.spend(len(text))
+    out, stack, state, index, kept = _Reading(), [], "u", 0, False
+    heredocs, body = [], ()  # pending (dash, word); (end, resume, stack) inside a body
+    while index < len(text) or body:
+        if body and index >= body[0]:
+            state, index, stack, body, kept = "u", body[1], body[2], (), False
+            out.break_word(index)
+            continue
+        if state in ("s", "d"):
+            limit = body[0] if body else len(text)
+            if state == "s":
+                stop = text.find("'", index, limit)
+            else:
+                found = _BASH_DOUBLE_STOP_RE.search(text, index, limit)
+                stop = found.start() if found else -1
+            stop = limit if stop < 0 else stop
+            if stop > index:
+                out.extend(text, index, stop)
+                index = stop
+                continue
+        char, after, step = text[index], text[index + 1:index + 2], 1
+        if state == "u" and char == "\n" and heredocs and not body:
+            dash, word = heredocs.pop(0)
+            budget.spend(_HEREDOC_COST)
+            end, resume = _heredoc_end(text, index + 1, dash, word)
+            out.break_word(index)
+            body, stack = (end, resume, stack), []
+            index += 1
+            continue
+        if state == "u" and char == "<" and not body and text[index - 1:index] != "<":
+            opener = _HEREDOC_RE.match(text, index)  # never `<<<`: no word starts with `<`
+            if opener:
+                heredocs.append((opener.group(1), opener.group(2) or opener.group(3) or opener.group(4)))
+        if state == "s":
+            if char == "'" and kept:
+                out.put(char, index)
+                state, kept = "u", False
+            elif char == "'":
+                out.quotes.append(index)
+                state = "u"
+            else:
+                out.put(char, index)
+        elif state == "a":
+            if char == "'":
+                out.quotes.append(index)
+                state = "u"
+            elif char == "\\":
+                piece = _ANSI_PIECE_RE.match(text, index).group()
+                out.put(_ansi_char(piece), index)
+                out.escapes.append(index)
+                step = len(piece)
+            else:
+                out.put(char, index)
+        elif char == "\\":
+            newline = 2 if after == "\n" else 3 if text.startswith("\r\n", index + 1) else 0
+            if newline:
+                out.slashes.extend((index, index + 1))
+                step = newline
+            elif after and (state == "u" or after in _BASH_ESCAPABLE):
+                out.slashes.append(index)
+                out.put(after, index + 1)
+                step = 2
+            else:
+                out.put(char, index)
+        elif char == "'" and state == "u" and stack and stack[-1][3]:
+            # A double-quoted `${x:-'..'}`: bash pairs the quote and keeps it, `sh` keeps it alone.
+            out.ambiguous = True
+            out.put(char, index, False)
+            if not posix:
+                state, kept = "s", True
+        elif char == "'" and state == "u":
+            out.quotes.append(index)
+            state = "s"
+        elif char == '"':
+            out.quotes.append(index)
+            state = "d" if state == "u" else "u"
+        elif char == "$" and state == "u" and after in ("'", '"'):
+            out.quotes.extend((index, index + 1))
+            state = "a" if after == "'" else "d"
+            step = 2
+        elif char == "$" and after in ("(", "{"):
+            plain = after == "{" and state == "d" and not _PATTERN_EXPANSION_RE.match(text, index + 2)
+            stack.append([state, ")" if after == "(" else "}", 1, plain])
+            out.put(char, index)
+            out.put(after, index + 1)
+            state = "u"
+            step = 2
+        elif char == "`":
+            out.put(char, index)
+            if stack and stack[-1][1] == "`" and state == "u":
+                state = stack.pop()[0]
+            else:
+                stack.append([state, "`", 1, False])
+                state = "u"
+        elif state == "d":
+            out.put(char, index)
+        elif char == "#" and out.word_start() and not (stack and stack[-1][1] == "}"):
+            end = text.find("\n", index)
+            end = len(text) if end < 0 else end
+            out.extend(text, index, end)
+            step = end - index
+        elif stack and stack[-1][1] == ")" and char in "()":
+            top = stack[-1]
+            out.put(char, index)
+            top[2] += 1 if char == "(" else -1
+            if not top[2]:
+                state = stack.pop()[0]
+        elif stack and stack[-1][1] == "}" and char == "}":
+            out.put(char, index)
+            state = stack.pop()[0]
+        elif char in _BASH_BREAKS:
+            out.break_word(index)
+        else:
+            out.put(char, index, False)
+        index += step
+    out.balanced = state == "u" and not stack
+    return out
+
+
+def _ps_braced_end(text, start):
+    """Where a PowerShell `${name}` that opens at `start` ends (after its `}`), or -1. A
+    backtick escapes the next character of the name."""
+    index = start + 2
+    while index < len(text):
+        if text[index] == "`":
+            index += 2
+        elif text[index] == "}":
+            return index + 1
+        else:
+            index += 1
+    return -1
+
+
+def _ps_reading(text, budget):  # pylint: disable=too-many-branches,too-many-statements
+    """`text` as PowerShell reads it: a single quote doubles to one quote character, a double
+    quote escapes with a backtick or a doubled quote, a here-string runs to a line that starts
+    with its closing mark, `$(..)` starts a fresh reading, `${name}` is one variable name up
+    to its `}` (quotes in it open nothing), and no ANSI-C. A string that starts inside a word
+    (`a'b'`) joins it; one that starts a word is a word of its own, so what follows it is
+    another. Only quotes are recorded: a backtick escape is CLDDEV-260."""
+    budget.spend(len(text))
+    out, stack, state, index, joins = _Reading(), [], "u", 0, False
+    while index < len(text):
+        if state != "u":
+            stop = {"s": _PS_SINGLE_STOP_RE, "d": _PS_DOUBLE_STOP_RE}.get(state)
+            found = stop.search(text, index) if stop else None
+            end = (found.start() if found else len(text)) if stop else text.find("\n", index)
+            end = len(text) if end < 0 else end
+            if end > index:
+                out.extend(text, index, end)
+                index = end
+                continue
+        char, after, step = text[index], text[index + 1:index + 2], 1
+        if char == "$" and after == "{" and state in ("u", "d"):
+            end = _ps_braced_end(text, index)
+            if end < 0:
+                out.balanced, end = False, len(text)
+            for at in range(index, end):
+                out.put(text[at], at, state == "d")
+            step = end - index
+        elif state in ("s", "d"):
+            marks = _PS_SINGLE if state == "s" else _PS_DOUBLE
+            if char in marks:
+                if after and after in marks:
+                    out.put(char, index)
+                    step = 2
+                else:
+                    state = "u"
+                    if joins:
+                        out.quotes.append(index)
+                    else:
+                        out.break_word(index)
+            elif state == "d" and char == "`" and after:
+                out.put(char, index)
+                out.put(after, index + 1)
+                step = 2
+            elif state == "d" and char == "$" and after == "(":
+                stack.append([state, 1, joins])
+                out.put(char, index)
+                out.put(after, index + 1)
+                state, step = "u", 2
+            else:
+                out.put(char, index)
+        elif state in ("hs", "hd"):
+            closer = "'@" if state == "hs" else '"@'
+            if char == "\n" and text.startswith(closer, index + 1):
+                out.quotes.append(index + 1)
+                state, step = "u", 3
+            else:
+                out.put(char, index)
+        elif char == "`" and after:
+            out.put(char, index)
+            out.put(after, index + 1)
+            step = 2
+        elif char in _PS_SINGLE + _PS_DOUBLE:
+            joins = not out.word_start()
+            state = "s" if char in _PS_SINGLE else "d"
+            if joins:
+                out.quotes.append(index)
+        elif char == "@" and re.match(r"""@['"][ \t]*\r?\n""", text[index:index + 40]):
+            out.quotes.extend((index, index + 1))
+            state = "hs" if after == "'" else "hd"
+            step = 2
+        elif char == "$" and after == "(":
+            stack.append(["u", 1, joins])
+            out.put(char, index)
+            out.put(after, index + 1)
+            step = 2
+        elif char == "<" and after == "#":  # a block comment holds quotes that open nothing
+            end = text.find("#>", index + 2)
+            if end < 0:
+                out.balanced = False
+            end = len(text) if end < 0 else end + 2
+            out.break_word(index)
+            out.extend(text, index, end)
+            out.break_word(end - 1)
+            step = end - index
+        elif char == "#" and out.word_start():
+            end = text.find("\n", index)
+            end = len(text) if end < 0 else end
+            out.extend(text, index, end)
+            step = end - index
+        elif stack and char in "()":
+            out.put(char, index)
+            stack[-1][1] += 1 if char == "(" else -1
+            if not stack[-1][1]:
+                state, _, joins = stack.pop()
+        elif char in " \t\r\n;|&()":
+            out.break_word(index)
+        else:
+            out.put(char, index, False)
+        index += step
+    out.balanced = out.balanced and state == "u" and not stack
+    return out
+
+
+def _brace_group(cells):
+    """The leftmost bash brace expansion in `cells` (`(char, origin, literal)`), as
+    (open, close, alternatives, origins of its syntax), or None. A group needs an unquoted
+    comma at its top level or is a short `a..b` range; `${` is not one (the scan made it
+    literal). One pass over the cells."""
+    opened, best = [], ()
+    for index, (char, _, literal) in enumerate(cells):
+        if literal:
+            continue
+        if char == "{":
+            opened.append([index, []])
+        elif char == "," and opened:
+            opened[-1][1].append(index)
+        elif char == "}" and opened:
+            start, commas = opened.pop()
+            if best and best[0] < start:
+                continue
+            if commas:
+                edges = [start, *commas, index]
+                parts = [cells[edges[i] + 1:edges[i + 1]] for i in range(len(edges) - 1)]
+                best = (start, index, parts, [cells[at][1] for at in edges])
+            elif index - start <= 40:
+                words = _brace_range("".join(c[0] for c in cells[start + 1:index]))
+                if words:
+                    origin = cells[start][1]
+                    best = (start, index, [[(c, origin, False) for c in w] for w in words],
+                            [origin, cells[index][1]])
+    return best or None
+
+
+def _brace_range(spec):
+    """The words of `{spec}` when it is a range (`1..3`, `a..e..2`), else None. Over the
+    limit it gives a word list one longer than the limit, so the caller refuses it."""
+    match = _BRACE_RANGE_RE.fullmatch(spec)
+    if not match:
+        return None
+    left, right, step = match.groups()
+    step = abs(int(step)) if step and int(step) else 1
+    numeric = left.lstrip("-").isdigit()
+    if numeric != right.lstrip("-").isdigit():
+        return None
+    low, high = (int(left), int(right)) if numeric else (ord(left), ord(right))
+    if abs(high - low) // step > _BRACE_LIMIT:
+        return ["x"] * (_BRACE_LIMIT + 1)
+    values = range(low, high + 1, step) if low <= high else range(low, high - 1, -step)
+    padded = any(len(s.lstrip("-")) > 1 and s.lstrip("-").startswith("0") for s in (left, right))
+    width = max(len(left), len(right)) if numeric and padded else 0
+    return [str(v).zfill(width) if numeric else chr(v) for v in values]
+
+
+class _TooManyBraces(Exception):
+    pass
+
+
+def _brace_variants(cells, budget, syntax, words):
+    """Every word bash makes of `cells` by brace expansion, in order. `syntax` collects the
+    origins of the braces and commas it removed. Every cell scanned is spent from the
+    command's `budget` (`_OverBudget`); past `words` (a one-item list) words it raises
+    `_TooManyBraces`."""
+    budget.spend(len(cells))
+    found = _brace_group(cells)
+    if found is None:
+        words[0] -= 1
+        if words[0] < 0:
+            raise _TooManyBraces
+        return [cells]
+    start, end, alternatives, origins = found
+    syntax.extend(origins)
+    return [cells[:start] + rest for part in alternatives
+            for rest in _brace_variants(part + cells[end + 1:], budget, syntax, words)]
+
+
+def _between(points, low, high, inside=False):
+    """True when a sorted list holds a point strictly between `low` and `high` (or on them)."""
+    if inside:
+        at = bisect.bisect_left(points, low)
+        return at < len(points) and points[at] <= high
+    at = bisect.bisect_right(points, low)
+    return at < len(points) and points[at] < high
+
+
+def _reading_words(reading, budget):
+    """The cells of each word of a reading that holds a `(`, as lists of
+    `(char, origin, literal)`. A word with no `(` cannot make a call (no expansion makes
+    one), so its cells are never built: a long padded command costs one pass."""
+    text, origins, literal = reading.text(), reading.origins, reading.literal
+    budget.spend(len(text))
+    start = 0
+    for end in [hit.start() for hit in re.finditer(" ", text) if not literal[hit.start()]] + [len(text)]:
+        if text.find("(", start, end) >= 0:
+            budget.spend(end - start)
+            yield [(text[at], origins[at], literal[at]) for at in range(start, end)]
+        start = end + 1
+
+
+def _reading_splices(reading, braces, budget):
+    """True when a call name in `reading` exists only because the shell removed or decoded
+    something inside it (a quote mark, a backslash between name characters, an ANSI-C escape),
+    or (`braces`, bash only) when a word that holds an unquoted brace expansion makes a call.
+    A backslash before the paren is not one: the name stands whole and `_opaque_call_shape`
+    reads the call on the reading."""
+    quotes, slashes = sorted(reading.quotes), sorted(reading.slashes)
+    escapes, braces = sorted(reading.escapes), braces and "{" in reading.chars
+    if not (quotes or slashes or escapes or braces):
+        return False
+    for word in _reading_words(reading, budget):
+        syntax, variants = [], [word]
+        opening = sum(1 for c in word if not c[2] and c[0] == "{") if braces else 0
+        if opening:
+            try:
+                if opening > _BRACE_LIMIT:
+                    raise _TooManyBraces
+                variants = _brace_variants(word, budget, syntax, [_BRACE_LIMIT])
+            except _TooManyBraces:
+                return True  # the word holds a `(`
+        syntax.sort()
+        for cells in variants:
+            origins = [c[1] for c in cells]
+            for hit in _IMPORT_SPLICE_RE.finditer("".join(c[0] for c in cells)):
+                first, name_end, last = origins[hit.start()], origins[hit.end("name") - 1], origins[hit.end() - 1]
+                if (syntax or _between(quotes, first, last) or _between(slashes, first, name_end)
+                        or _between(escapes, first, last, True)):
+                    return True
+    return False
+
+
+def _native_reading(reading, budget):
+    """`reading` as a native program gets it from Windows PowerShell 5.1: a double quote
+    left inside an argument is not escaped, so the program's runtime drops it."""
+    budget.spend(len(reading.chars))
+    out = _Reading()
+    out.quotes, out.slashes, out.escapes = list(reading.quotes), reading.slashes, reading.escapes
+    out.balanced = reading.balanced
+    for char, at, literal in zip(reading.chars, reading.origins, reading.literal):
+        if char == '"':
+            out.quotes.append(at)
+        else:
+            out.put(char, at, literal)
+    return out
+
+
+# A program that reads an argument (or its input) as shell text again.
+_RESHELL_RE = re.compile(
+    r"(?<![\w.-])(?:(?:ba|z|da|k|a)?sh|eval|wsl|su|ssh|pwsh|powershell|cmd|iex|invoke-expression)"
+    r"(?:\.exe)?(?![\w.-])", re.IGNORECASE)
+_RESHELL_DEPTH = 2
+
+
+def _one_level(text, tool, budget):
+    """`(reading, braces)` pairs for one level: bash's always (and its POSIX mode's where the
+    two differ), PowerShell's two unless the tool is Bash."""
+    bash = _bash_reading(text, budget)
+    readings = [(bash, True)]
+    if bash.ambiguous:
+        readings.append((_bash_reading(text, budget, posix=True), True))
+    if tool != "Bash":
+        powershell = _ps_reading(text, budget)
+        readings += [(powershell, False), (_native_reading(powershell, budget), False)]
+    return readings
+
+
+def _shell_readings(text, tool, budget):
+    """Every `(reading, braces)` pair to judge. A PowerShell command can hand its text to
+    bash (`bash -c`, `wsl`), so that tool, and an unknown one, is judged under both shells.
+    Where a reading names a program that reads text as shell again (`bash -c '..'`,
+    `eval`, a pipe into `sh`), that reading is read once more, to `_RESHELL_DEPTH`."""
+    seen, level, readings = {text}, [text], []
+    for depth in range(_RESHELL_DEPTH + 1):
+        deeper = []
+        for source in level:
+            for reading, braces in _one_level(source, tool, budget):
+                readings.append((reading, braces))
+                again = reading.text()
+                if depth < _RESHELL_DEPTH and again not in seen and _RESHELL_RE.search(again):
+                    seen.add(again)
+                    deeper.append(again)
+        level = deeper
+    return readings
+
+
+_SQUEEZE_RE = re.compile("[\\s\\\\'\"{},$`\u2018-\u201e]+")
+
+
+def _import_shape(text):
+    """True when `text` holds an import call name once every quote, backslash, brace,
+    comma, dollar, backtick and space is deleted."""
+    return bool(_IMPORT_SPLICE_RE.search(_SQUEEZE_RE.sub("", text)))
+
+
+@functools.lru_cache(maxsize=8)
+def _opaque_dynamic_import(text, tool=None):
+    """Keep literal first arguments and simple variable lookups harmless. True,
+    False, or `_SCAN_OVER` (refused: the command's work budget ran out).
+
+    A call name that a shell joins from pieces is opaque (`_reading_splices`, on a
+    scan that knows which quote the shell is inside), and so is an import call
+    shape in a command a bash reading ends inside a quote or an expansion of:
+    bash would not run it as read, so the scan cannot say what it joins.
+    Otherwise the call is judged on `text` as typed and on each shell reading of
+    it (the quotes and backslashes the shell removes are gone there), where an
+    escaped paren is a paren. Every reading, word and brace variant spends one
+    budget (`_SCAN_BUDGET`); cached, so the trust and shell rules read a command
+    once.
+    """
+    # No call without a paren, and only an ANSI-C escape decodes one.
+    if "(" not in text and "$'" not in text:
+        return False
+    budget = _Budget(_SCAN_BUDGET)
+    try:
+        # With no quote, backslash or brace a shell joins nothing, so no reading is needed.
+        readings = _shell_readings(text, tool, budget) if _JOINABLE_RE.search(text) else []
+        if any(_reading_splices(reading, braces, budget) for reading, braces in readings):
+            return True
+        for reading, bash in readings:
+            if bash and not reading.balanced:
+                budget.spend(len(text) + len(reading.chars))
+                if _import_shape(text) or _import_shape(reading.text()):
+                    return True
+        if "(" not in text:
+            return False
+        variants = list(dict.fromkeys([text, *(reading.text() for reading, _ in readings)]))
+        budget.spend(sum(len(variant) for variant in variants))
+        return any(_opaque_call_shape(variant) for variant in variants)
+    except _OverBudget:
+        return _SCAN_OVER
+
+
+def _opaque_call_shape(text):
+    """The part of `_opaque_dynamic_import` that reads one text for an opaque call."""
+    calls = [hit.end() for hit in _IMPORT_CALL_RE.finditer(text)
+             if not _LITERAL_ARG_RE.match(text, hit.end())]
+    if not calls:
+        return False
+    if _TRUST_VERB_RE.search(text) or _TRUST_WRITER_CALL_RE.search(text) or _IMPORT_WRITER_RE.search(text):
+        return True
+    assembly = any(hit.group().lower() not in ("importlib", "__import__")
+                   for hit in _ASSEMBLY_RE.finditer(text))
+    if assembly or _IMPORT_ASSEMBLY_RE.search(text):
+        return True
+    end = 0
+    for start in calls:
+        if start < end:
+            continue  # Nested calls were already searched with their parent.
+        end = _argument_end(text, start)
+        # An outside read must belong to this argument, not another statement.
+        if _IMPORT_READ_RE.search(text, start, end):
+            return True
+    return False
+
+
+def _argument_end(text, start):
+    """Stop at the first top-level comma or close, allowing nested calls."""
+    depth = 0
+    for index in range(start, len(text)):
+        char = text[index]
+        if not depth and char in ",)":
+            return index
+        if char in "([{":
+            depth += 1
+        elif char in ")]}":
+            depth -= 1
+    return len(text)
+
+
+# Was `\bgit(?:\.exe)?[ \t]+[^;&|\n]*?(?:(?<!\S)--output...|...-o|\bbundle[ \t]+create\b)`.
+_GIT_WORD = r"\bgit(?:\.exe)?[ \t]+"
+_GIT_FILE_WRITE_RE = _InOrder([[_GIT_WORD, r"(?<!\S)--output(?:-directory)?[= \t]"], [
+    _GIT_WORD, r"\b(?:archive|format-patch)[ \t]+", r"(?<!\S)-o"], [_GIT_WORD, r"\bbundle[ \t]+create\b"]], re.I)
+
+
+def _store_write(text):
+    return _WRITES_RE.search(text) or _GIT_FILE_WRITE_RE.search(text)
+
+
 def _assembled_trust_refusal(text, plain=False, tool=None):
     """Why `text` (one reading of a shell command) is refused for building a
     trust-store change at run time, or None. With `plain` (the command is one
@@ -1301,7 +2038,7 @@ def _assembled_trust_refusal(text, plain=False, tool=None):
         return "it names CREW_VERIFY_TRUST_FILE, the verify trust store's test seam"
     if names and _SESSION_VAR_RE.search(text):
         return "it names CLAUDECODE beside verify_trust; the session variable is not the model's"
-    if _store_dir_named(text) and _WRITES_RE.search(text):
+    if _store_dir_named(text) and _store_write(text):
         return "it writes a verify-* file under crew's config directory, the verify trust store"
     return None
 
@@ -1853,7 +2590,8 @@ _AUTO_REFUSAL = ("it changes verifyTrust.autoOwners, the verify gate's trust roo
 
 
 _TRUST_ENV = {"CLAUDE_CONFIG_DIR", "HOME", "USERPROFILE", "CREW_VERIFY_TRUST_FILE"}
-_SETTINGS_NAME = re.compile(r"settings[^/\\'\";&|\r\n]*\.json(?![\w.-])", re.I)
+# Read in one pass (`_InOrder`) as `settings[^/\\'\";&|\r\n]*\.json(?![\w.-])`.
+_SETTINGS_NAME = _InOrder([["settings", r"\.json(?![\w.-])"]], re.I, stops="/\\'\";&|\r\n")
 _TRUST_ENV_NAME = re.compile(r"(?<![$/\\\w])(?:" + "|".join(sorted(_TRUST_ENV)) + r")\b", re.I)
 _SETTINGS_REFUSAL = "it sets a project environment variable that redirects verify trust"
 
@@ -1896,7 +2634,7 @@ def _machine_edit_changes(tool, payload, path, settings=False):
 
 
 _CREW_DIRECTORY = re.compile(
-    r"(?:\.claude/+|\$[\w:{}]+/+|%\w+%/+)crew(?=/|[\s'\";&|)]|$)", re.I)
+    r"(?:\.claude/+|(?<![\w.-])claude~[0-9]+/+|\$[\w:{}]+/+|%\w+%/+)crew(?=/|[\s'\";&|)]|$)", re.I)
 _COPY_COMMAND = re.compile(
     r"(?<![.\w-])(?:cp|scp|install|ditto|copy|Copy-Item|cpi|ci|rsync|ln)\b", re.I)
 _COPY_DIRECTORY = re.compile(r"""(?:\bcrew|(?<![^\s'"])\.)/*(?=[\s'";&|)]|$)""", re.I)
@@ -2049,6 +2787,10 @@ def _cd_near_config(text, current, machine, transfer):
 def _assembled_config_named(text, nearby):
     """A config directory and a possible config name can be separate shell words."""
     folded = _fold_dotdot(text) if "/." in text else text
+    if folded is None:  # too deep to fold: any crew directory may be meant
+        if nearby or "crew" in text.lower():
+            return True
+        folded = text
     nearby = nearby or _CREW_DIRECTORY.search(folded)
     if not nearby:
         return False
@@ -2239,14 +2981,16 @@ def _without_message_arguments(command, tool):
     return stripped
 
 
-def _trust_reading_refusal(command, written=None, tool=None, cwd=None):
+# pylint: disable-next=too-many-arguments,too-many-positional-arguments
+def _trust_reading_refusal(command, written=None, tool=None, cwd=None, deep=None):
     """Why one reading of a shell command is refused for the verify trust
     store, or None. Judged on the reading as written AND with every quote and
     backslash deleted, so `ap''prove`, `"approve"` and `app\\rove` (which a
     shell joins into the verb) read as the verb. `written` is the whole command
     as given and `tool` its shell: only they can grant the file-command
     exemption, because a joined reading can make several lines look like one.
-    Without both there is none. The property shapes are read on this reading."""
+    Without both there is none. The property shapes are read on this reading.
+    `deep` False runs only the cheap checks, True only `_trust_scan_refusal`, None both."""
     if _text_only_command(written, tool):
         # Its words are text (CLDDEV-179): only the store override stays refused by name.
         if _STORE_OVERRIDE_RE.search(command):
@@ -2258,6 +3002,8 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None):
     command = _without_message_arguments(command, tool)
     # Check variable destinations before joining turns $HOME\out into $HOMEout.
     variable_dest = "$" in command and _variable_destination(command.replace("\\", "/"))
+    if deep:
+        return _trust_scan_refusal(command, plain, tool)
     previous = None
     for text in (command, _QUOTE_RE.sub("", command)):
         if text == previous:
@@ -2279,7 +3025,7 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None):
         if _TRUST_IMPORT_RE.search(text) and _TRUST_VERB_RE.search(text):
             return ("it drives the verify trust store through the module; only a person at a "
                     "terminal trusts a repo")
-        if TRUST_STORE_NAME in text.lower() and _WRITES_RE.search(text):
+        if (TRUST_STORE_NAME in text.lower() or _short_store(text)) and _store_write(text):
             return "it writes the verify trust store, which only a person at a terminal may change"
         assembled = _assembled_trust_refusal(text, plain, tool)
         if assembled:
@@ -2287,6 +3033,18 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None):
         scripted = _script_verb_refusal(text)
         if scripted:
             return scripted
+    return None if deep is False else _trust_scan_refusal(command, plain, tool)
+
+
+def _trust_scan_refusal(command, plain, tool):
+    """`_trust_reading_refusal` past its cheap checks: the quote scan, the wildcard-script rule."""
+    opaque = _opaque_dynamic_import(command, tool)
+    if opaque == _SCAN_OVER:
+        return ("the trust check ran out of its work limit reading this command, and a command "
+                "it cannot judge is refused; split it into smaller commands")
+    if opaque:
+        return ("it imports a module whose name is built or read at run time beside a writer "
+                "call; only a person at a terminal trusts a repo")
     if plain:
         return None
     shaped = _without_property_shapes(_strip_heredocs(command, tool, "interpreter"), tool)
@@ -2312,11 +3070,14 @@ def trust_refusal(data):
             return None
         # Remove only bodies written as data, keeping their redirects.
         command = _strip_heredocs(command, tool, "prose")
-        # Each distinct reading once (review 4), as `shell_refusal` does.
-        for reading in dict.fromkeys(_joined(command)):
-            reason = _trust_reading_refusal(reading, command, tool, data.get("cwd"))
-            if reason:
-                return reason
+        # Each distinct reading once (review 4), as `shell_refusal` does; every reading's cheap
+        # checks before any reading's slow scans (CLDDEV-215 review 6).
+        readings = dict.fromkeys(_joined(command))
+        for deep in (False, True):
+            for reading in readings:
+                reason = _trust_reading_refusal(reading, command, tool, data.get("cwd"), deep)
+                if reason:
+                    return reason
         return None
     try:
         store = os.path.normcase(os.path.abspath(verify_trust.store_path()))
@@ -2340,6 +3101,7 @@ def trust_refusal(data):
                 return _AUTO_REFUSAL
         for path in (absolute, real):
             if os.path.basename(path).lower() in (TRUST_STORE_NAME, TRUST_STORE_NAME + ".lock") \
+                    or _short_store(os.path.basename(path)) \
                     or (store and os.path.normcase(path) in (store, store + ".lock")):
                 return ("it writes the verify trust store, which only a person at a terminal "
                         "may change")
@@ -2548,11 +3310,49 @@ def decide(data):
     return _note(f"scope-guard (report, would block): {path} - {reason}. ({why})")
 
 
+# CLDDEV-215 review 6: a decision that outruns the hook is none (crew_hook kills it, and an
+# unarmed repo then allows). A regex holds the GIL, so only another process can stop one: a
+# shell command past `_INLINE_LIMIT` is judged by this file run with `_JUDGE_FLAG`, killed at
+# `_JUDGE_SECONDS`, and a killed or undecided child is a refusal in every scope.mode. Below the
+# limit the slowest shape measured (2,000 `a/` parts, `realpath`) decides in about a second.
+_INLINE_LIMIT, _JUDGE_SECONDS, _JUDGE_FLAG = 4_096, 9.0, "--judge"
+
+
+def _long_command(data):
+    tool_input = data.get("tool_input") if isinstance(data, dict) else None
+    command = tool_input.get("command") if isinstance(tool_input, dict) else None
+    return isinstance(command, str) and len(command) > _INLINE_LIMIT and data.get("tool_name") in SHELLS
+
+
+def _judge_in_child(data, seconds=_JUDGE_SECONDS):
+    """`decide(data)` in a child, its output relayed; refused when it is still deciding at
+    `seconds`, cannot start, or exits other than 0 or 2."""
+    argv, tool = [sys.executable, os.path.abspath(__file__), _JUDGE_FLAG], data.get("tool_name")
+    try:
+        child = subprocess.run(argv, input=json.dumps(data).encode("utf-8"), capture_output=True,
+                               timeout=seconds, check=False)
+    except subprocess.TimeoutExpired:
+        why = f"it was still being judged after {seconds:g} s"
+    except OSError as exc:
+        why = f"the guard could not start the process that judges a command this long ({type(exc).__name__})"
+    else:
+        for stream, said in ((sys.stdout, child.stdout), (sys.stderr, child.stderr)):
+            stream.buffer.write(said)
+            stream.flush()
+        if child.returncode in (0, 2):
+            return child.returncode
+        why = f"the process judging it exited {child.returncode} without a decision"
+    return _deny([f"SCOPE GUARD: refused this {tool} command -- {why}, and a command the guard cannot "
+                  "judge is refused in every scope.mode; split it into smaller commands."])
+
+
 def main():
     # One process judges one call: remember git's answers for it (see
     # crew_ticket.memoize_git) instead of asking again at every step.
     crew_ticket.memoize_git()
     data = _read_payload()
+    if _JUDGE_FLAG not in sys.argv[1:] and _long_command(data):
+        return _judge_in_child(data)
     try:
         code = decide(data)
     except Exception as exc:  # pylint: disable=broad-except

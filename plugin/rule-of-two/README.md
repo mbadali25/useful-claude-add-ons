@@ -364,7 +364,7 @@ present are overridden.
     "pin": "fable",
     "fallback": "opus",
     "pin_model_id": "claude-fable-5-1",
-    "fallback_model_id": "claude-opus-5"
+    "fallback_model_id": "claude-opus-5-6"
   },
   "codex": { "pin": "gpt-6-astra", "timeout_seconds": 480 }
 }

@@ -18,6 +18,10 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- Local gate lint tools can come from a pinned venv built by `scripts/gate-venv.py`; verify-gate.yml's ruff and
+  markdown pins now match pylint.yml and marketplace.yml (CLDDEV-235).
+
+- rule-of-two 0.1.3: re-bump only - not a new number: main's rule-of-two version before CLDDEV-281 (0.1.4), seen by check-changelog only because the CLDDEV-155 branch (PR #826) merged main while main was at 0.1.3 (763e97f6e); this branch does not change rule-of-two
 - ai-connect 0.2.17: re-bump only - not a new number: main's ai-connect version since a1e202210 (before CLDDEV-230's 0.2.20), seen by check-changelog only because the CLDDEV-241 branch (PR #883) was cut at 0.2.17 and then merged main at 0.2.20 (a9233404f); this branch does not change ai-connect
 - crew 1.3.283: re-bump only - sabotage anchor test fix after the bump; the change is recorded under crew 1.3.284
 - doc-builder 1.7.2: re-bump only - not a new number: main's doc-builder version since PR #214 (bc6a3a09f, before this file's every-version rule), seen again by check-changelog only because the CLDDEV-33 branch (PR #879) merged main twice (b5120ae7e at 1.7.2, then main at 1.7.3)
@@ -201,6 +205,23 @@ read entries under any `## [` heading.
 - An existing install: `claude plugin uninstall ai-connect@useful-claude-add-ons`, `claude plugin marketplace add mbadali25/ai-connect`, `claude plugin install ai-connect@ai-connect`, then re-run its installer.
 - Removed `plugin/ai-connect/`, its marketplace entry, both install-script rows, its CI workflow, and the PowerShell checker exemptions only it used. crew's AI Connect relay support stays.
 
+### Changed — crew 1.3.300: model pins move from Sonnet and Opus 5.5 to 5.6 (CLDDEV-281)
+
+- **Summary.** `crew` 1.3.300 moves its triage defaults, fallback model, model labels and price table to Sonnet 5.6 and Opus 5.6, with cache-read prices from the pricing page on 2026-12-21. A ticket that still pins a 5.5 model keeps it in rounds 1-3 and steps up from the matching 5.6 rung after that.
+
+### Changed — obsidian-vault 0.5.6: the gardener runs Sonnet 5.6 at high effort (CLDDEV-281)
+
+- **Summary.** `obsidian-vault` 0.5.6 pins the gardener to Sonnet 5.6 and passes `--effort high`. If the `claude` CLI rejects `--effort`, it retries once without it. That path was tested with a stubbed old CLI, not a real one.
+
+### Changed — rule-of-two 0.1.4: the Claude reviewer's fallback is Opus 5.6 (CLDDEV-281)
+
+- **Summary.** `rule-of-two` 0.1.4 changes the fallback model id used for the Claude reviewer from `claude-opus-5` to `claude-opus-5-6`.
+
+### Changed — crew 1.3.299: the scope guard closes more trust-text gaps (CLDDEV-215)
+
+- **Summary.** `crew` 1.3.299 makes the scope guard refuse more ways a command could write the verify-gate trust record: run-time imports beside a writer call, quote-split or brace-built call names, git commands that write a file into the store, short file-name aliases and dot-segment paths.
+- `plugin/crew/hooks/scripts/scope_guard.py`: the new refusals apply in every scope mode. Reading the trust store stays allowed. A command too large to judge within the work limit is refused.
+
 ### Changed — crew 1.3.298: three reaper CPU-sample tests run in the serial wallclock step (CLDDEV-246)
 
 - **Summary.** `crew` 1.3.298 is a test-only change: three process-reaper tests that read a spinner's sampled CPU share now run in CI's serial step, so a busy parallel run cannot starve the spinner and fail them.
@@ -346,15 +367,15 @@ read entries under any `## [` heading.
 - **Summary.** `crew` 1.3.263 makes two reaper tests independent of runner load; nothing a user runs changes.
 - **Reaper tests (CLDDEV-183, epic CLDDEV-158).** `test_a_spinning_orphan_is_ended` and `test_dry_run_ends_nothing` in `plugin/crew/tests/test_crew_reaper.py` now use a low test `spinCpuPct`, so a loaded runner cannot fail them, while they still run a real orphan, take a real CPU sample and do a real kill. `crew_reaper.py` is unchanged. Test-only; no production code and no behaviour change.
 
-### Fixed — crew 1.3.261: tracker retitle keeps the three title copies in step and refuses in preflight (CLDDEV-187)
-
-- **Summary.** `crew` 1.3.261 makes `crew_tracker.py retitle` refuse, before it writes anything, a note heading with hand-added text, a malformed INDEX row, duplicate INDEX rows and a card that only starts with the new title, so the card, the note and the INDEX row never disagree.
-- **Retitle (CLDDEV-187, no epic).** The four review nits from CLDDEV-174: a refusal now gives its true reason, every refusal sits in `_retitle_preflight`, and the INDEX cell it rewrites is always the right one; a card that already holds exactly the new title is left as it is even when an old title is a word-break prefix of it. Each has a failing test first in `plugin/crew/tests/test_crew_tracker_archive.py`.
-
 ### Fixed — crew 1.3.262: protected-policy baseline.json no longer stores unrowed protected values in plaintext (CLDDEV-175)
 
 - **Summary.** `crew` 1.3.262 stores a sha256 digest, not the value, for protected keys no reader row covers (`admin.*`, `accounts.*`, `applications.*`) in the machine `protected-policy/baseline.json`, so the baseline file no longer holds those values.
 - **Protected-policy baseline (CLDDEV-175 slice A).** Unrowed values are hashed at the source (`_unrowed_digest`) and each entry carries `unrowedForm: "sha256-v1"`; any change is still UNKNOWN and the baseline does not advance. An old plaintext entry is read and compared by digest without a false free, and an unknown or malformed form reads as could-not-tell. Existing files keep their plaintext until their next advance (no backfill). Docs: none - internal storage form of baseline.json, no README, CONFIG or guide page describes it; codemap updated.
+
+### Fixed — crew 1.3.261: tracker retitle keeps the three title copies in step and refuses in preflight (CLDDEV-187)
+
+- **Summary.** `crew` 1.3.261 makes `crew_tracker.py retitle` refuse, before it writes anything, a note heading with hand-added text, a malformed INDEX row, duplicate INDEX rows and a card that only starts with the new title, so the card, the note and the INDEX row never disagree.
+- **Retitle (CLDDEV-187, no epic).** The four review nits from CLDDEV-174: a refusal now gives its true reason, every refusal sits in `_retitle_preflight`, and the INDEX cell it rewrites is always the right one; a card that already holds exactly the new title is left as it is even when an old title is a word-break prefix of it. Each has a failing test first in `plugin/crew/tests/test_crew_tracker_archive.py`.
 
 ### Fixed - obsidian-vault 0.5.5: a gardener run that stops on its own time limit exits 0 (CLDDEV-194)
 

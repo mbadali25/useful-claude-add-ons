@@ -130,7 +130,7 @@ refusal here, as everywhere else in this table, is a raised `ProviderError`
 naming the key, not a silent drop.
 | `dev.copilot.model` | required when `dev.provider` is `copilot` — the review interlock in step 3 cannot work without knowing which family wrote the code |
 | `qa.roles.<role>` / `dev.roles.<role>` | a `{"provider": ..., "model": ...}` object. Any role name is accepted, including one crew does not ship |
-| `qa.fallback` / `dev.fallback` | a model name. Default `claude-sonnet-5`; configurable precisely because model names churn |
+| `qa.fallback` / `dev.fallback` | a model name. Default `claude-sonnet-5-6`; configurable because model names churn |
 | any `model` | never validated against a hardcoded list. Model catalogs churn; a name this command has never heard of is the user's business |
 
 That last row is deliberate. Do not add an allowlist of model names here — GPT-5
@@ -240,7 +240,7 @@ a claim, not a change.
 /crew:model dev.roles.developer '{"provider": "codex", "model": "gpt-6-astra"}'
 /crew:model dev.roles.developer '{"provider": "claude", "model": "fable"}'   # explicit opt-in only
 /crew:model qa.roles.review '{"provider": "codex", "model": "gpt-6.2-sol"}'
-/crew:model dev.fallback claude-sonnet-5
+/crew:model dev.fallback claude-sonnet-5-6
 ```
 
 A per-role pin belongs in `.crew/config.json` when it is a decision about this
