@@ -546,6 +546,14 @@ options as GNU getopt does (`crew_guards.skip_wrapper_options` `:4189`, through 
 `:4358`): `xargs`, `parallel` and `sem` with complete tables (`WRAPPER_TABLES` `:4341`),
 `aws-vault exec` and `unbuffer` by `unwrap_listed` (`:4395`). DERIVED from the code cited.
 
+**Arithmetic shifts (CLDDEV-299, DERIVED on the ticket's commit, not re-anchored).** The bash readers of
+`cloud_guard.py` (`_lex_bash`), `env_guard.py` (`_BashReader`), `crew_guards.py` (`_GateReader`,
+`_CommandSplitter`) and `crew_trailers.py` (`_strip_bodies`) take the `<<` of `((x=1<<2))` for a
+here-document. `plugin/crew/hooks/scripts/crew_arith.py` `shifts_as_words` returns the text with each
+arithmetic `<<` as underscores, and each guard judges that copy as well as the text as written
+(`scan`, `_bash_text`, `_bash_trigger`, `_both_readings`), so it can only add a refusal. At the top
+level `scan` also judges the text of a here-document that has no end line.
+
 **The ratchet registry (`_RATCHETED`, `plugin/crew/hooks/scripts/crew_config.py:3058-3187`)
 now holds 16 keys** (`len(crew_config._RATCHETED)`, executed 2026-10-22), built in several steps (a
 literal dict at `:3058`, `.update()` calls at `:3073`, `:3097`, `:3108`, `:3118` and `:3128`, a

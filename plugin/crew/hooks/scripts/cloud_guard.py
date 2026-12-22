@@ -128,6 +128,7 @@ import stat
 import sys
 import time
 
+import crew_arith
 import crew_common
 import crew_config
 import crew_gitallow
@@ -502,7 +503,7 @@ def _heredoc_line(text, i, joins):
         return "".join(parts), i
 
 
-def _read_heredocs(text, i, pending, subs):
+def _read_heredocs(text, i, pending, subs, unended):
     """Consume heredoc bodies starting at `text[i]`; attach each to its
     command. An unquoted delimiter leaves the body open to expansion, so its
     substitutions go to `subs` and are judged -- and counted -- as commands.
@@ -511,13 +512,17 @@ def _read_heredocs(text, i, pending, subs):
     heredoc under a shell that ignores CR and not under one that does not,
     and crew cannot tell which will run it. It is read both ways: here as
     the end, and -- through `subs` -- the body and the text after the next
-    exact delimiter line as the other shell reads them."""
+    exact delimiter line as the other shell reads them.
+
+    A body whose end line never comes is everything that is left. Its text is
+    added to `unended`: the opener may be one bash did not see (CLDDEV-299)."""
     n = len(text)
     for delim, strip_tabs, cmd, quoted in pending:
-        lines = []
+        lines, start, ended = [], i, False
         while i < n:
             line, i = _heredoc_line(text, i, not quoted)
             check = line.lstrip("\t") if strip_tabs else line
+            ended = delim in (check, check.rstrip("\r"))
             if check == delim:
                 break
             if check.rstrip("\r") == delim:
@@ -532,6 +537,8 @@ def _read_heredocs(text, i, pending, subs):
                     _expansion_subs("\n".join(alt), subs)
                 break
             lines.append(line)
+        if not ended and text[start:].strip():
+            unended.append(text[start:])
         body = "\n".join(lines)
         if not quoted:
             _expansion_subs(body, subs)
@@ -539,12 +546,14 @@ def _read_heredocs(text, i, pending, subs):
     return i
 
 
-def _lex_bash(text, unsure=None):
+def _lex_bash(text, unsure=None, unended=None):
     """`text` as a list of `_Cmd`, plus every substitution found in it.
     Every place it cannot be sure it reads `text` as bash will is appended
-    to `unsure` (see `_bash_close`'s section)."""
+    to `unsure` (see `_bash_close`'s section), and the text of a
+    here-document with no end line to `unended`."""
     cmds, subs, pending = [], [], []
     unsure = [] if unsure is None else unsure
+    unended = [] if unended is None else unended
     state = {"cur": _Cmd(), "word": None, "redirect": None, "quoted": False,
              "reread": False}
 
@@ -674,7 +683,7 @@ def _lex_bash(text, unsure=None):
             finish()
             i += 1
             if pending:
-                i = _read_heredocs(text, i, pending, subs)
+                i = _read_heredocs(text, i, pending, subs, unended)
                 pending.clear()
             continue
         if c in " \t\r":
@@ -2923,7 +2932,22 @@ def scan(shell, text, env=None, depth=0, ctx=None, seq=None):
             unsure.append("PowerShell's typographic quotes or a bare CR")
         cmds, subs = _lex_ps(normal)
     else:
-        cmds, subs = _lex_bash(text, unsure)
+        unended = []
+        cmds, subs = _lex_bash(text, unsure, unended)
+        plain = crew_arith.shifts_as_words(text)
+        if plain != text:
+            # The lexer takes an arithmetic `<<` for a here-document. The
+            # copy has none left, so this re-read does not recurse. Only the
+            # copy can say which here-document has no end line.
+            subs.append(plain)
+            unended = []
+            _lex_bash(plain, None, unended)
+        if unended and depth == 0:
+            # Only at the top: a `$( )` crew cut short at a `)` in its own
+            # here-document has lost its end line, not its opener, and the
+            # whole of it is read again already (`_SUBST_HARD_RE`).
+            unsure.append("a here-document with no end line")
+            subs.append(unended[0])
         if "\r" in text:
             # The lexer reads CR as a blank. Bash without igncr reads it as
             # a word character (`\r#` is a word, not a comment, and `X=\r`

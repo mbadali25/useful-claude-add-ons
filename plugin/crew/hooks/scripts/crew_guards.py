@@ -31,6 +31,7 @@ import os
 import re
 import shlex
 
+import crew_arith
 import crew_pyinert
 
 # What crew may do when a skill it needs is NOT installed. Ordered least to most
@@ -5109,6 +5110,20 @@ def _copies_terraform(cmds, head_name, copiers=_GATE_COPIERS,
 
 
 def _bash_trigger(text, top, helpers, depth, line=None, tool=_TF_TOOL):
+    """`_bash_trigger_as_read`, asked again with each arithmetic `<<` as a
+    word when it finds nothing: both readers take one for a here-document
+    and would read the lines after it as data (CLDDEV-299)."""
+    found = _bash_trigger_as_read(text, top, helpers, depth, line, tool)
+    if found is None:
+        plain = crew_arith.shifts_as_words(text)
+        if plain != text:
+            found = _bash_trigger_as_read(
+                plain, plain if top == text else crew_arith.shifts_as_words(top),
+                helpers, depth, line, tool)
+    return found
+
+
+def _bash_trigger_as_read(text, top, helpers, depth, line, tool):
     """`(word, unseen)` for the first command in `text` that runs the gated
     tool, with `unseen` true when ANY such command is unseen. `line` is
     shared with every nested script, so a copy made inside `bash -c` still
