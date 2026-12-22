@@ -679,10 +679,12 @@ In Bash, this plain command no longer counts as a change to the machine trust se
 - A search or listing that only names the setting. Every command that runs must be a
   reader, such as `grep`, `rg`, `cat`, `head`, `ls`, `git log`, `git diff` or `git show`,
   with no output saved to a file. Beside any other program, the name still triggers the guard.
-  For `git`, `rg` and `gh`, only common read-only options are accepted, spelled in full.
+  Only common read-only options are accepted, spelled in full, and no word may start with an
+  unquoted wildcard: write `./*.md`, not `*.md`.
 
-The only variables these commands may use are ones set earlier in the same command, with a
-short or lowercase name, and `$HOME`. A copy beside a listing of your home folder is judged as
+The only variables these commands may use are `$HOME` and ones set earlier in the same command
+to one plain word, with a short or lowercase name. Set them on their own, not after `&&`, in a
+pipe or inside a branch. A copy beside a listing of your home folder is judged as
 before: put the listing in a separate command.
 
 A saved note or script that names the setting can still trigger the guard. Save it with the

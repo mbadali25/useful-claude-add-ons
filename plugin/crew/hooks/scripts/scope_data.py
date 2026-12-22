@@ -9,7 +9,7 @@ What is only data is found here, and nothing is run:
 * `blank_message_literals`: the command without its literal commit and PR messages.
 
 A command is read only when all of it is plain: literal words, separators, `2>/dev/null`,
-and variables it has itself set to a value (or `$HOME`). Anything else (a substitution,
+and variables it has itself set to one plain word (or `$HOME`). Anything else (a substitution,
 redirect, subshell, brace, comment, `!`, an unquoted backslash, `&>`, `|&`, a newline inside quotes, an
 inherited or special variable such as `$BASH_EXECUTION_STRING`, which holds the command's own
 text) gives no reading, and the guard then judges the whole command as before. So does any
@@ -39,13 +39,16 @@ _OWN_NAME_RE = re.compile(
     r"|builtins|history\w*|dis_\w+|nameddirs|userdirs|dirstack|(?:pipe)?status)$)[a-z]\w*|[A-Z][A-Z0-9]?",
     re.ASCII)
 _USED_NAME_RE = re.compile(r"\$\{?(\w+)")
+# A value that stays one word, wherever its variable stands, and is never an option.
+_OWN_VALUE_RE = re.compile(r"[\w./~$][\w./:@%+,=~${}-]*", re.ASCII)
 
 
 class _Stage:  # pylint: disable=too-few-public-methods
-    """One command of a plain pipeline: its raw words and its span."""
+    """One command of a plain pipeline: its raw words, its span, the separators around it."""
 
-    def __init__(self):
+    def __init__(self, before="\n"):
         self.lead, self.words, self.start, self.end = [], [], None, None
+        self.before, self.after = before, "\n"
 
     def add(self, token):
         if not self.words and token.group() in _LEAD_WORDS:
@@ -80,9 +83,9 @@ def _split_plain(command):
                 return None
             if stage.empty():  # a blank line, or the newline after `|`, `&&` or `||`
                 continue
-            last = token.group()
+            last = stage.after = token.group()
             pipelines[-1].append(stage)
-            stage = _Stage()
+            stage = _Stage(last)
             if last != "|":
                 pipelines.append([])
     if stage.empty() and last in ("|", "&&", "||"):
@@ -96,21 +99,44 @@ def _stage_assigns(stage):
     return bool(stage.words) and all(ASSIGNMENT_RE.match(word) for word in stage.words)
 
 
+def _set_names(stage, depth):
+    """The names `stage` sets, or None when it may not set one: the name is no session's own,
+    the value may be an option or several words, or the stage may be skipped or run in a shell
+    of its own (after `&&` or `||`, in a pipe, in the background, inside a branch or loop)."""
+    if stage.words[:1] == ["for"]:
+        pairs = [(stage.words[1], word) for word in stage.words[3:]] if stage.words[2:3] == ["in"] else []
+    elif _stage_assigns(stage):
+        pairs = [word.split("=", 1) for word in stage.words]
+    else:
+        return set()
+    if not pairs or depth or stage.before in ("&&", "||", "|") or stage.after in ("|", "&"):
+        return None
+    if not all(_OWN_NAME_RE.fullmatch(name) and _OWN_VALUE_RE.fullmatch(_unquoted(value))
+               for name, value in pairs):
+        return None
+    return {name for name, _ in pairs}
+
+
 def _names_are_own(stages):
-    """True when every name the command sets is its own, and every variable it uses is one it
-    set earlier, or HOME. A variable inside single quotes is text."""
-    own = {"HOME"}
+    """True when every name the command sets is its own, and every variable it uses is HOME or
+    one it has surely set earlier. A variable inside single quotes is text."""
+    own, loop, depth = {"HOME"}, set(), 0
     for stage in stages:
-        sets = _stage_assigns(stage)
-        for index, word in enumerate(stage.words):
+        depth += sum(word in ("if", "while", "until") for word in stage.lead)
+        names = _set_names(stage, depth)
+        if names is None:
+            return False
+        for word in stage.words:
             shown = _QUOTED_PIECE_RE.sub(lambda hit: hit[0] if hit[1] is None else "", word)
             if not own.issuperset(_USED_NAME_RE.findall(shown)):
                 return False
-            if sets or index == 1 and stage.words[0] == "for":
-                name = word.partition("=")[0]
-                if not _OWN_NAME_RE.fullmatch(name):
-                    return False
-                own.add(name)
+        own |= names
+        if stage.words[:1] == ["for"]:
+            loop, depth = names, 1
+        elif stage.words[:1] in (["done"], ["fi"]):
+            depth -= 1
+            if not depth:  # the loop may have run in a pipe's own shell
+                own, loop = own - loop, set()
     return True
 
 
@@ -122,23 +148,36 @@ def _plain_pipelines(command):
     return pipelines
 
 
-def _literal_words(args):
+def _literal_words(args, unsafe="$*?"):
     """No word can become an option, or another option: quoted or not, a variable or wildcard
     comes after literal text, and never in a word that starts with `-`."""
-    return not any(arg[:1] in ("$", "*", "?") or arg[:1] == "-" and re.search(r"[$*?]", arg)
+    return not any(arg[:1] and arg[:1] in unsafe or arg[:1] == "-" and re.search(r"[$*?]", arg)
                    for arg in args)
+
+
+def _one_literal(arg):
+    """`arg` is one operand and stays one: a wildcard may match several names, and what
+    follows the first would take the place of the next word."""
+    return _literal_words([arg]) and arg[:1] != "-" and not re.search(r"[*?]", arg)
+
+
+def _outside_quotes(raw):
+    """`_unquoted`, with a wildcard or `$` that quotes keep literal shown as `x`."""
+    return _unquoted(_QUOTED_PIECE_RE.sub(
+        lambda hit: re.sub(r"[$*?]", "x", hit[0]) if hit[1] is not None
+        else re.sub(r"\\\$|[*?]", "x", hit[0]), raw))
 
 
 def _options(flags, valued="", names=""):
     """Matches one permitted option word: a cluster of `flags`, ended or not by one of the
-    `valued` letters and its value; a whole number; or one of `names` in full, with or
+    `valued` letters and its value, or by a whole number; or one of `names` in full, with or
     without `=value`. An abbreviated name, or a letter not listed, is not permitted."""
     value = rf"(?:[{valued}].*)?" if valued else ""
-    return re.compile(rf"-(?:[{flags}]*{value}|[0-9]+)|--(?:(?:{names.replace(' ', '|')})(?:=.*)?)?")
+    return re.compile(rf"-(?:[{flags}]*{value}|[{flags}]*[0-9]+)|--(?:(?:{names.replace(' ', '|')})(?:=.*)?)?")
 
 
 _GIT_DIFF_OPTIONS = _options(
-    "pswbacmtrRWqizgEFP", "nLSGUMCl",
+    "pswbacmtrRWqizgEFPn", "LSGUMCl",
     "oneline stat shortstat numstat name-only name-status all graph decorate no-decorate no-merges merges "
     "first-parent reverse follow patch no-patch cached staged summary no-color word-diff ignore-all-space "
     "ignore-space-change no-ext-diff no-textconv abbrev-commit exit-code quiet check raw no-renames "
@@ -166,32 +205,47 @@ _RG_OPTIONS = _options(
     "pcre2 only-matching no-filename with-filename word-regexp line-regexp invert-match stats json column "
     "vimgrep trim sort type type-not glob iglob max-count context after-context before-context color "
     "max-columns max-depth replace regexp quiet text")
+_GREP_OPTIONS = _options(
+    "abchHilLnoqrRsvwxEFGPT", "eABCmdDf",
+    "include exclude exclude-dir exclude-from color colour count ignore-case line-number files-with-matches "
+    "files-without-match extended-regexp fixed-strings basic-regexp perl-regexp word-regexp line-regexp "
+    "invert-match only-matching quiet silent no-messages no-filename with-filename recursive "
+    "dereference-recursive regexp file max-count context after-context before-context byte-offset text")
+_FILE_OPTIONS = _options(
+    "aAbBcdfFghHiklLmnNqrRsStuUvwxX", "cdfs",
+    "lines bytes chars words quiet verbose number all almost-all human-readable recursive directory reverse "
+    "color sort time time-style full-time format printf delimiter fields characters output-delimiter "
+    "only-delimited complement dereference")
 _GH_OPTIONS = _options(
     "c", "qRLslAaBHS",
     "json jq repo state limit search label author assignee base head comments name-only patch draft "
     "required color")
 
 
-def _permitted(options, args):
+def _permitted(options, args, unsafe="$*?"):
     """Every word is a literal operand, or an option `options` lists. Checked word by word, so
     an option's value that looks like another option must be a listed one too."""
-    return _literal_words(args) and all(arg[:1] != "-" or options.fullmatch(arg) for arg in args)
+    return _literal_words(args, unsafe) and all(arg[:1] != "-" or options.fullmatch(arg) for arg in args)
 
 
 def _git_reads(args):
     while len(args) > 1 and args[0] == "-C":
+        if not _one_literal(args[1]):
+            return False
         args = args[2:]
     options = _GIT_OPTIONS.get(args[0]) if args else None
     return bool(options) and _permitted(options, args[1:])
 
 
 # Commands that only read and print, whatever file they are given. Not `find`, `awk`, `xargs`, `jq`
-# or `tee`; `test` only for one file question, since other operands are evaluated. Where some
-# option writes a file or runs a program, the permitted options are listed. None does in the
-# first line's commands, so those take any.
+# or `tee`; `test` only for one file question, since other operands are evaluated. The permitted
+# options are listed for all but `echo`: a profile may put a program with a pager or a filter
+# behind any of these names.
 _READING_COMMANDS = {
-    **dict.fromkeys(("grep", "egrep", "fgrep", "cat", "head", "tail", "wc", "ls", "stat", "cut",
-                     "echo"), lambda args: True),
+    "echo": lambda args: True,
+    **dict.fromkeys(("grep", "egrep", "fgrep"), lambda args: _permitted(_GREP_OPTIONS, args, "*?")),
+    **dict.fromkeys(("cat", "head", "tail", "wc", "ls", "stat", "cut"),
+                    lambda args: _permitted(_FILE_OPTIONS, args, "*?")),
     "rg": lambda args: _permitted(_RG_OPTIONS, args),
     "git": _git_reads,
     "gh": lambda args: args[:1] in (["pr"], ["issue"]) and args[1:2] in (
@@ -200,8 +254,9 @@ _READING_COMMANDS = {
     "uniq": lambda args: all(re.fullmatch(r"-[cdiu]+", arg) for arg in args),
     "sed": lambda args: (args[:1] == ["-n"] and bool(re.fullmatch(r"\d+(?:,\d+)?p", "".join(args[1:2])))
                          and _literal_words(args) and not any(arg.startswith("-") for arg in args[2:])),
-    "test": lambda args: len(args) == 2 and args[0] in ("-d", "-e", "-f", "-s"),
-    "[": lambda args: len(args) == 3 and args[0] in ("-d", "-e", "-f", "-s") and args[2] == "]",
+    "test": lambda args: len(args) == 2 and args[0] in ("-d", "-e", "-f", "-s") and _one_literal(args[1]),
+    "[": lambda args: (len(args) == 3 and args[0] in ("-d", "-e", "-f", "-s") and args[2] == "]"
+                       and _one_literal(args[1])),
 }
 
 
@@ -212,10 +267,10 @@ _OPTIONS_MATTER = frozenset({"git", "gh", "rg", "sed", "test", "["})
 
 def _stage_reads(stage):
     check = _READING_COMMANDS.get(stage.words[0]) if stage.words else None
-    if not check or stage.words[0] in _OPTIONS_MATTER and any(
-            "$" in _QUOTED_PIECE_RE.sub("", word) for word in stage.words if word != "$HOME"):
+    strict = bool(check) and stage.words[0] in _OPTIONS_MATTER
+    if not check or strict and any("$" in _QUOTED_PIECE_RE.sub("", word) for word in stage.words):
         return False
-    return check([_unquoted(word) for word in stage.words[1:]])
+    return check([(_unquoted if strict else _outside_quotes)(word) for word in stage.words[1:]])
 
 
 def _stage_runs_nothing(stage):
