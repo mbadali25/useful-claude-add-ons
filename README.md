@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.306**: The lines after a fake here-document opener are judged. The scope guard now skips a here-document body only when it can follow the command to a real opener. Text that looks like an opener inside a comment, a quote or another body no longer hides the lines bash runs after it.
 - Obsidian-vault 0.5.11 - 2026-12-22 - CLDDEV-192. The unused PowerShell copies of the obsidian-vault hooks are removed.
-- **crew 1.3.304**: The docs check accepts a `changelog.d` fragment from a lane that sets no version.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
