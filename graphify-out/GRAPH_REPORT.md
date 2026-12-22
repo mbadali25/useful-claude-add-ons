@@ -1,1212 +1,1423 @@
-# Graph Report - agent-a7d18681cdbf6e280  (2026-11-09)
+# Graph Report - clddev-276-report  (2026-12-22)
 
 ## Corpus Check
-- 2138 files · ~4,363,035 words
+- 2287 files · ~4,808,747 words
 - Verdict: corpus is large enough that graph structure adds value.
-- Unclassified: 122 file(s) not represented in the graph (top: .mmd 39, (none) 37, .frozen 8)
+- Unclassified: 115 file(s) not represented in the graph (top: .mmd 39, (none) 35, .frozen 8)
 
 ## Summary
-- 46398 nodes · 112387 edges · 1412 communities (1215 shown, 197 thin omitted)
-- Extraction: 91% EXTRACTED · 9% INFERRED · 0% AMBIGUOUS · INFERRED: 10154 edges (avg confidence: 0.92)
+- 51556 nodes · 121755 edges · 1724 communities (1404 shown, 320 thin omitted)
+- Extraction: 92% EXTRACTED · 8% INFERRED · 0% AMBIGUOUS · INFERRED: 9658 edges (avg confidence: 0.91)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `eb1a8cb2`
+- Built from commit: `cf9e517f`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
-- test_provider_table.py
-- test_role_write_guard.py
-- test_endpoints.py
-- test_crew_coord.py
-- make_repo
-- test_refresh_admission.py
-- test_upgrade.py
-- read_text
-- Build-order plan: 91 spec-only cloud-handoff PRs (#397-#487)
-- crew_split.py
-- test_qa_audit_env.py
-- test_rule_of_two.py
-- test_refresh_check.py
-- crew_ghdeploy.py
-- crew
-- test_verify_gate_stop_gate_record.py
-- closed
-- test_crew_train.py
-- cloud_guard.py
-- test_crew_autopilot_policy.py
-- test_approval_group.py
-- resume_target
-- test_crew_config.py
-- test_crew_resume_hook.py
-- _cli
-- vault_ops.py
-- ready
-- crew_docs_check.py
-- cloud/README.md
-- make_ticket
-- install-prerequisites.ps1
-- test_platform_sync.py
-- test_review_metrics.py
-- test_cloud_guard_environments.py
-- test_cloud_guard.py
-- vault_garden.py
-- crew_endpoints.py
-- `/crew:autopilot` (T-0004, crew 1.0.41)
-- verify.json rationale
-- crew_common.py
-- _edit
-- test_crew_ticket_mint.py
-- check-marketplace.py
-- test_scanner_depcheck.py
 - crew_guards.py
-- run_gate
-- test_review_status.py
-- The writers and the `/crew:config` menu (T-0075, crew 1.0.55)
-- crew_inflight.py
-- crew_instructions.py
-- review_run.py
-- test_crew_route.py
-- test_verify_gate_ci_mode.py
-- test_crew_autopilot_status.py
-- test_completion_audit.py
-- test_msys_tmp_pin.py
-- ToolResult
-- pytest
-- test_crew_autopilot_focus.py
-- test_auto_clear.py
-- TODO
-- Verification harness
-- test_scanner_sqlmap.py
-- test_review_prompt.py
-- _repo
-- test_crew_standards.py
-- test_ops_cli.py
-- connect
-- test_qa_audit.py
-- test_scanner_trivy.py
-- anthropic_proxy.py
-- test_crew_autopilot_assign.py
-- windows-shards.py
-- test_review_run_prereview.py
-- test_scanner_checkov.py
-- test_debugging_method.py
-- test_docs_routing.py
-- test_config_migrate_l0725.py
-- 15. Optional: Teams and Telegram notifications
-- json
-- CloudflareClient
-- test_ps1_python_probe.py
-- test_scope_base.py
-- rule_of_two.py
+- test_crew_config.py
+- make_repo
+- crew_autopilot.py
+- make_repo
+- test_provider_table.py
+- test_endpoints.py
 - shutil
-- rule
-- safe
-- glob_match
-- MessageStore
-- kill_process_group
-- test_approval_digest.py
-- render_engine.py
-- test_crew_hook_stop_gate.py
-- test_proxy_server.py
-- Brand
-- test_crew_resume.py
-- crew_autoclear_setup.py
-- _flat
-- test_proxy_translation.py
-- opensearch_client.py
-- crew_autopilot_goal.py
-- test_config_files.py
-- test_scanner_testssl.py
+- test_crew_autopilot.py
+- json
+- subprocess
+- crew_ticket.py
+- time
+- _approved
+- test_crew_autopilot_status.py
+- cloud_guard.py
+- review_ledger.py
+- os
+- crew_context.py
+- test_refresh_admission.py
+- review_run.py
+- test_review_run_kimi.py
+- The writers and the `/crew:config` menu (T-0075, crew 1.0.55)
+- obsidian_common.py
 - crew_config.py
-- _lex_bash
-- crew_resume.py
-- repo-docs
-- ref_badali404_mcp_ms_core
-- Filed 2026-09-23 by the crew PM, during the unnamed-PM fix, not fixed there
-- test_scanner_semgrep.py
-- test_themes.py
-- test_verify_gate_subset_cover.py
-- qa_audit_env.py
-- install-scripts
-- test_tool_lookup.py
-- ai_connect_cli.py
-- config_loader.py
-- test_guard_profiles.py
-- git
-- test_crew_shell.py
-- test_verify_gate_stop_budget.py
-- collections
+- kimi_probe.py
+- owner_items
+- test_verify_trust.py
+- pytest
+- test_crew_tracker.py
+- make_ticket
+- test_proxy_translation.py
+- test_refresh_check.py
+- test_crew_oneway.py
 - crew_standards.py
-- test_verify_gate_reach_notice.py
-- test_migrate.py
-- test_scanner_nmap.py
-- install-prerequisites.sh
-- auth.py
-- test_promote_gate_review.py
-- resolve_brand.py
-- datetime
-- test_worktree_config_shell.py
-- Marketplace and registration
-- _make_vault
-- test_verify_gate_deadline.py
-- asyncio
+- crew_autopilot_backlog.py
 - argparse
-- test_crew_humanonly.py
-- test_house_style.py
-- crew_dispatch.py
-- crew_incident.py
-- test_server_auth_reload.py
+- test_cli.py
+- [Unreleased]
+- [1.2.0] - 2026-10-08
+- crew_refresh_check.py
+- deploy_allowed
+- test_status.py
+- crew_split.py
 - test_review_delta.py
-- test_crew_help.py
-- yaml
+- review_checks.py
+- crew_dispatch.py
+- crew_wave.py
+- threading
+- check-marketplace.py
+- uuid
+- test_verify_gate_stop_gate_record.py
+- gizmoduck.py
+- crew_autopilot_sleep.py
+- test_crew_autopilot_focus.py
+- test_routine_cli.py
+- sys
+- test_tool_lookup.py
+- ready
+- test_upgrade.py
+- test_crew_ticket.py
+- crew_state.py
+- crew_ghdeploy.py
+- crew_shell.py
+- test_crew_codex_dev.py
+- VectorStore
+- toplevel
+- test_cloud_guard.py
+- test_cloud_guard_environments.py
+- _promote_dispatch.py
+- git
+- search_code
+- default_config
+- git_out
+- test_kimi_probe.py
+- crew_train.py
 - test_crew_metrics.py
+- crew_autopilot_slices.py
+- scope_guard.py
+- test_crew_hook_faults.py
+- init_repo
+- verify_trust.py
+- test_auto_cycle.py
+- crew_tiers.py
+- crew_inflight.py
+- test_completion_audit.py
+- verify.json rationale
+- re
+- test_crew_tracker_archive.py
+- test_crew_autopilot_replan.py
+- crew_autoclear_setup.py
+- test_crew_train.py
+- crew_migrate.py
+- stat
+- crew_coord.py
+- real
+- test_autoclear_binding.py
+- test_guards.py
+- crew_paths.py
+- test_crew_instructions.py
+- test_crew_autopilot_ship.py
+- test_review_receipt.py
+- qa_audit_env.py
+- hashlib
+- ToolResult
+- windows-shards.py
+- test_crew_resume_hook.py
+- require_tool
+- crew_common.py
+- worklog.py
+- test_verify_gate_stop_budget.py
+- crew_gitallow.py
+- test_review_prepare.py
+- test_crew_autopilot_slices.py
+- crew_oneway.py
+- test_ticket_state.py
+- test_crew_protected.py
+- test_graph_ignore.py
+- test_verify_gate_trust.py
+- crew_notify.py
+- run_routine
+- test_pwsh_cache_isolation.py
+- test_qa_audit_env.py
+- crew_hook.py
+- datetime
+- test_crew_policy_serious.py
+- run_gate
+- test_crew_hook_stop_native.py
+- test_promote_gate_literal_match.py
+- test_review_prompt.py
+- test_report_grouping.py
+- test_crew_hook_windows.py
+- test_crew_paths.py
+- root
+- test_review_refund.py
+- test_env_guard.py
+- test_approval_group.py
+- test_bootstrap_version.py
+- sabotage_platform.py
+- test_crew_wave.py
+- test_crew_contract.py
+- crew_codex_dev.py
+- test_worktree_config.py
+- test_crew_ticket_mint.py
+- pa.py
+- crew_unattended.py
+- crew_protected.py
+- crew_endpoints.py
+- test_review_metrics.py
+- test_crew_policy.py
+- test_webtest_guard.py
+- test_crew_kimi_agent.py
+- test_scope_base.py
+- write_global_config
+- check_self_claims
+- test_config_migrate_l0725.py
+- _test/crew-outcome-eval.py
+- ci_receipt.py
+- test_crew_gitignore.py
+- crew_graph_ignore.py
+- make_repo
+- test_crew_tracker_events.py
+- test_standards_export.py
+- test_scanner_depcheck.py
+- crew_route.py
+- crew_instructions.py
+- render_engine.py
+- test_crew_coord.py
+- test_platform_sync.py
+- crew_policy.py
+- test_review_golden.py
+- test_review_patch.py
+- test_crew_autopilot_split.py
+- _edit
+- crew_status.py
+- test_config_fix.py
+- test_crew_ghdeploy.py
+- test_docs_check.py
+- store.py
+- importlib_util
+- test_migrate.py
+- gizmoduck/bootstrap.sh
+- safe
+- crew_tracker.py
+- test_hooks_json_shape.py
+- test_wrapup.py
+- test_ps1_python_probe.py
+- test_scope_guard_trust.py
+- test_verify_gate_fingerprint.py
+- scope_fixtures.py
+- test_crew_autopilot_sleep.py
+- TODO
+- Stop
+- contextlib
+- _cli
+- _started
+- approval_hook.py
+- test_config_files.py
+- crew_gitignore.py
+- _promote_gate.py
+- test_promote_gate_dispatch.py
+- test_review_run_prereview.py
+- crew-docs.py
+- test_scanner_testssl.py
+- Channel
+- review_delta.py
+- _run
+- test_cloud_guard_deploy.py
+- _parent
+- test_rule_of_two.py
+- test_house_style.py
+- test_manager_config_remote_paths.py
+- resolve_ratcheted
+- Verification harness
+- test_lifecycle_commands.py
+- test_autoclear_setup.py
+- test_crew_notify_blocker.py
+- test_scanner_sqlmap.py
+- crew configuration reference
+- extract_spec.py
+- test_review_ledger.py
+- test_crew_notify.py
+- test_crew_resume.py
+- scripts/crew-outcome-eval.py
+- Fix
+- test_approval_digest.py
+- test_config_examples.py
+- render_mermaid.py
+- test_crew_autopilot_goal_resume.py
+- test_crew_config_personal.py
+- test_crew_config_rebuild.py
+- test_crew_memory_save.py
+- resolve
+- sabotage.py
+- scripts/gate-runner.py
+- test_config_doctor.py
+- ok
+- test_crew_never.py
+- test_docs_routing.py
+- test_promote_gate_tree_policy.py
+- test_scope_report.py
+- test_scanner_checkov.py
+- SopBuilder
+- test_crew_autopilot_assign.py
+- test_auto_clear.py
+- crew_fixtures.py
+- crew/tests/context.py
+- test_verify_gate_baseline.py
+- test_scanner_trivy.py
+- _test/sync-updates.py
 - glob
-- crew_upgrade.py
-- build_sop.py
-- validate-prompts.py
-- webtest_guard.py
+- test_resume_typing.py
+- env_guard.py
+- _scenario
+- _repo
+- read_text
+- test_reference_docs.py
+- test_verify_gate_ci_mode.py
+- crew Project Manager, Graph-Backed Onboarding, and v1 Upgrade — Implementation Plan
+- version-drift.py
+- crew_docs_check.py
+- test_sabotage_harness.py
+- test_review_status.py
+- test_verify_gate_deadline.py
+- passed
+- test_change_command.py
+- test_crew_worktrees.py
+- config.py
+- kill_process_group
+- test_crew_reaper.py
+- test_hermetic_home.py
+- test_context_watch.py
+- test_crew_graph.py
+- test_scope_guard_trust_shapes.py
+- _test/ci-select.py
+- instruction-budgets.py
+- test_ollama.py
+- test_crew_hook_stop_gate.py
+- test_verify_gate_quiet.py
+- test_config_menu.py
+- write
+- crew_platform.py
+- review_verdict.py
+- review_patch.py
+- crew_worktrees.py
+- repo-docs
+- expect
+- test_crew_wave_coord_deps.py
+- test_crew_contract_verify.py
+- pending-tickets.md
+- scripts/gate-venv.py
+- test_crew_hook_direct.py
+- test_crew_standards.py
+- test_review_gate.py
+- test_review_verdict.py
+- test_worktree_config_shell.py
+- test_check_reads_the_svg.py
+- diagram_check.py
+- test_review_reject_accepted.py
+- _sleep_conf
+- _repo
+- test_promote_review_external.py
+- crew_autopilot_fix.py
+- crew_config
+- crew/review.md
+- test_crew_recall_project.py
+- test_crew_bridge.py
+- test_complexity.py
+- tests/conftest.py
+- test_crew_autopilot_deploy_phase.py
+- _remote_files
+- test_crew_humanonly.py
+- test_kimi_docs.py
+- test_promote_gate_github.py
+- test_review_lint_classes.py
+- tooling-pr.py
+- review_lint_classes.py
+- MerakiError
+- test_bootstrap.py
+- _config
+- _cmd
+- test_review_providers.py
 - test_tool_resolution.py
-- _plan_with_slices
+- have
+- GraphClient
+- cmd_apply
+- crew_actions.py
+- install-scripts
+- crew_metrics.py
+- scope_data.py
+- test_scanner_zap.py
+- test_crew_bridge_pending.py
+- test_crew_keys.py
+- test_crew_split.py
+- test_ups_notification_failopen.py
+- test_verify_gate_reach_notice.py
+- crew_humanonly.py
+- crew_upgrade.py
+- role_write_guard.py
+- The tracker interface (T-0021, crew 1.0.43)
+- build_gallery.py
+- fnmatch
+- scripts/sync-updates.py
+- test_promote_gate_one_process.py
+- install-prerequisites.ps1
+- Phase A - Setup (Steps 1-12) - reversible
+- crew_reaper.py
+- resolve_brand.py
+- test_crew_tiers.py
+- test_crew_tracker_maps.py
+- test_review_checks.py
+- test_scope_base_branch.py
+- mk_root
+- fake_reviewer_bin
+- test_guard_profiles.py
+- test_scanner_nmap.py
+- test_scanner_semgrep.py
+- ticketctl.py
+- Filed 2026-09-23 by the crew PM, during the unnamed-PM fix, not fixed there
+- core/src/index.ts
+- _Unsure
+- test_diagram_check.py
+- test_promote_bound_grammar.py
+- test_promote_dispatch_false_blocks.py
+- test_verify_gate_rule_completion.py
+- test_verify_gate_subset_cover.py
+- _test/gate-runner.py
+- test_themes.py
+- MerakiHTTP
+- test_agent_examples.py
+- _policy_repo
+- test_humanonly_live.py
+- rule_of_two.py
+- config_reference.py
+- Marketplace and registration
+- redact_secrets
+- _claim_as_old
+- io
+- crew_autocycle.py
+- verify-gate.sh
+- test_crew_actions.py
+- test_crew_autopilot_goals.py
+- test_crew_diagrams_embed.py
+- test_crew_shell.py
+- test_crew_stop_unknown.py
+- test_verify_gate_stop_fits_budget.py
+- README.md
+- review_lint_rules.py
+- record
+- crew_never.py
+- autopilot-guide.py
+- test_crew_inflight.py
+- cc_audit.py
 - Mailbox Restore and Hold Removal - setup, triage, five paths
 - Mailgun API — full endpoint index
-- _record
-- search_code
-- test_ollama.py
-- test_review_run_kimi.py
-- crew_wave.py
-- Platform reference
-- test_context_watch.py
-- test_lifecycle_commands.py
-- review_verdict.py
-- have
-- test_diagram_check.py
-- test_ops_deploy.py
-- test_ops_tailnet.py
-- test_review_gate.py
-- test_verify_gate_tree_cache.py
-- wave.js
-- test_ops_root_policy.py
-- test_verify_gate_lock_sh.py
-- test_verify_gate_lock_window.py
-- test_review_patch.py
-- Inventory and status
-- test_worktree_config.py
-- instruction-budgets.py
-- test_crew_tfplan.py
-- test_server.py
-- hashlib
-- scope_guard.py
-- review_delta.py
-- record_golden_hooks.py
-- test_promote_gate_github.py
-- test_gate_command.py
-- test_promote_merge_gate.py
+- localgpu
+- run_tool
+- owner_name
+- compilerOptions
+- test_crew_python_env.py
+- _plan_with_slices
+- test_review_correct_acceptance.py
 - test_review_limit.py
+- config-reference.py
+- test_external_tool_formats.py
+- _retitle_preflight
+- Evidence
+- crew_runapproval.py
+- _test/gate-venv.py
+- guard
+- parametrize
+- test_crew_backup.py
+- test_crew_memory_migrate.py
+- test_review_budget.py
+- test_review_run_fresh_bundle.py
+- ast
+- Brand
+- test_role_ladder.py
+- test_verify_gate_lock_sh.py
+- crew
+- Diagrams
+- crew_bridge.py
+- test_anchor_trigger_fixpoint.py
+- _repo
+- test_crew_tfplan.py
+- _setup
+- test_metrics_location.py
+- test_review_run_train.py
+- build.py
+- test_git_allow_differential.py
+- test_qa_audit.py
+- test_review_auto_accept.py
+- Plugin reference
+- run
+- review_prompt.py
 - test_review_lint_rules.py
-- test_crew_autopilot_slices.py
-- ticketctl.py
-- cc_audit.py
-- graphClient.ts
-- test_scanner_zap.py
-- test_crew_split.py
-- test_verify_gate_python3_shim.py
-- pa.py
-- test_guards.py
-- test_stack_skills.py
-- test_approval_hook.py
-- crew_diagrams.py
+- test
+- crew_tracker_events.py
+- _write
+- test_crew_memory.py
+- test_crew_orchestrate.py
+- test_crew_trailers.py
+- test_install_policy.py
+- _good
+- test_verify_trust_auto.py
+- test_nuclei_defaults.py
+- rule
+- test_incremental.py
+- test_helper_never_dispatches
+- vault_recall.py
+- _minted
+- crew_recall.py
+- _result
+- house_style.py
+- _repo
+- test_crew_autopilot_review_policy.py
+- test_crew_bridge_hub.py
+- test_gate_command.py
+- _bundle
+- test_review_run_same_family.py
+- test_setup_verify_templates.py
+- test_a_clean_linter_s_detached_leftover_is_ended
+- crew_trailers.py
+- main
+- Review record: scope-guard trust-verb false positive (PR #818, crew 1.3.208)
+- _put
+- resolve
+- parametrize
+- test_scope_guard_trust_gaps.py
+- install-prerequisites.sh
+- build
+- review_gate.py
+- Reference (generated)
+- crew_pyinert.py
 - graph/package.json
 - intune/package.json
 - o365-admin/package.json
 - o365-user/package.json
-- scripts/_common.sh
-- _global_file
-- _config
-- localgpu/bootstrap.sh
-- test_check_reads_the_svg.py
-- test_python_probe_signals.py
-- test_kimi_docs.py
-- 8. POSIX session typing stays; native resume does not cover it
-- test_crew_autopilot_deploy.py
-- crew_hook.py
-- test_ops_setup.py
-- git_out
-- WazuhClient
-- Policy: vulnerability management for deployed web applications
-- test_crew_autopilot_replan.py
-- test_crew_recall_project.py
-- test_webtest_guard.py
-- test_crew_instructions.py
-- test_review_refund.py
-- test_promote_gate_unreadable_map.py
-- tooling-pr.py
-- ShipStation API V2 - Complete Endpoint Reference
-- test_ticket_state.py
-- test_graph_ignore.py
-- scripts/gate-runner.py
-- Recorder
-- test_review_auto_accept.py
-- test_webtest_scaffold.py
-- ZohoSDP
-- test_crew_contract.py
-- test_autoclear_binding.py
-- core/package.json
-- test_wrapup.py
-- test_verify_gate_rule_cwd.py
-- test_status.py
-- test_promote_fast.py
-- diagram_check.py
-- test_crew_autopilot_goal_resume.py
-- subprocess
-- test_anchor_trigger_fixpoint.py
-- revoke
-- localgpu/bootstrap.ps1
-- test_review_run_launch.py
-- test_crew_kimi_agent.py
-- fake_kimi_bin
-- test_render_engine.py
-- kb4.py
-- config.py
-- test_bootstrap_version.py
-- test_report_grouping.py
-- test_crew_autopilot_ship.py
-- notifyd.py
-- test_external_tool_formats.py
-- bridge_tls.py
-- test_scope_report.py
-- tsadmin.py
-- extract_spec.py
-- review_lint_classes.py
-- version-drift.py
-- github/scripts/merge_gate.sh
-- test_routine_cli.py
-- BridgeServer
-- report_template.py
-- test_review_lint_classes.py
-- _write
-- review_fixtures.py
-- test_config_menu.py
-- config_tool.py
-- test_hooks_json_shape.py
-- test_verify_absent_and_diagram_kind.py
-- test_verify_gate_baseline.py
-- test_crew_python_env.py
-- hide
-- render_mermaid.py
-- worklog.py
-- test_crew_route_hook.py
-- Cisco Meraki Skill — Design
-- environments
-- test_scope_base_branch.py
-- Part 1 — The two Exchange skills
-- _Unsure
-- test_client_tools.py
-- tools.py
-- obsidian_common.py
-- test_verify_gate_fingerprint.py
-- test_verify_gate_rule_framing.py
-- review_patch.py
-- test_crew_bridge.py
-- Diagrams
-- crew_change.py
-- test_verify_gate_baseline_recording.py
-- CheckPointEmailClient
-- _policy_repo
-- run_routine
-- crew_route.py
-- jira-api.sh
-- Connecting Claude to the vault
-- test_promote_gate_literal_match.py
-- webtest_scaffold.py
-- test_crew_notify.py
-- test_crew_autopilot_split.py
-- _widening_global
-- Phase
-- test_review_receipt.py
-- _finding
-- test_env_guard.py
-- test_kimi_probe.py
-- test_vault_guard_sh.sh
-- test_sabotage_harness.py
-- test_scanner_nikto.py
-- Design: crew Project Manager, graph-backed onboarding, and v1 upgrade path
-- _next
-- Remediation & fixing legacy issues
-- _apply
-- recurring_findings.py
-- test_crew_keys.py
-- final_message
-- _test/sync-updates.py
-- meraki_config.py
-- test_report_html.py
-- self-claims.py
-- test_crew_memory_save.py
-- re
-- pathlib
-- test_review_gate_receipt.py
-- _repo
-- _scan_file
-- .review
-- kimi_probe.py
-- test_auto_clear_order.py
-- crew_fixtures.py
-- API map
-- crew-docs.py
-- test_crew_config_personal.py
-- Gotchas
-- _parent
-- crew_ticket.py
-- dispatch_fake
-- recorded-start/manifest.json
-- crew_graph_ignore.py
 - handle
-- TestBatchStage
-- base.py
+- _common.sh
+- optin_inventory.py
+- _apply
+- test_crew_route_hook.py
+- _crew_json
 - _snapshot
-- propose
-- test_crew_config_rebuild.py
-- test_crew_gitignore.py
-- test_record_is_atomic
-- test_tickets_gate.py
-- test_crew_ghdeploy.py
+- run_gate
+- test_promote_merge_gate.py
+- test_recurring_findings.py
+- localgpu/bootstrap.sh
+- link_path_dirs
+- crew_diagrams.py
+- scripts/check-changelog.py
+- Crew QA standards: how the audit works
+- test_stack_skills.py
+- _identify_repo
+- FakeGh
+- test_crew_autopilot_tracker.py
+- test_crew_notify_hooks.py
+- test_scope_guard_trust_data.py
 - install-prerequisites.sh script
+- lsp-stack-tools.sh
+- self-claims.py
+- WazuhClient
+- Daily workflow
+- Troubleshooting
+- steps
+- with
+- Policy: vulnerability management for deployed web applications
+- settings
+- _assert_degraded
+- kept
+- Repo
+- test_promote_gate_unreadable_map.py
+- test_verify_gate_lock_window.py
+- test_verify_gate_tree_cache.py
+- Connecting Claude to the vault
+- test_preproduction.py
+- _bash_text
+- test_flavour_guard.py
+- Harness standard
+- settings
+- turn_on
+- test_change_validator.py
+- test_crew_mode.py
+- mentions
+- test_crew_wave_workflow.py
+- test_review_run_launch.py
+- ShipStation API V2 - Complete Endpoint Reference
+- settings
+- test_unmanaged_repo_is_left_untouched.py
+- _settles
+- _reading_refusal
+- parametrize
+- crew_backup.py
+- recorded-start/manifest.json
+- Recorder
+- test_msys_tmp_pin.py
+- test_verify_gate_python3_shim.py
+- test_webtest_scaffold.py
+- Jira
+- scan_reach
+- C-0047: cloud-guard sabotage entries retired from sabotage_cloud.py
+- core/package.json
+- parse_board
+- _promote_github.py
+- _ids
+- codemap-landmines/manifest.json
+- codemap-over-cap/manifest.json
+- committed-only/manifest.json
+- mixed-worktree/manifest.json
+- split-bundle/manifest.json
+- _armed
+- _handoff
+- test_done_own_changes.py
+- test_promote_dispatch_reader.py
+- test_promote_gate_review.py
+- test_scanner_nikto.py
+- crew_triage.py
+- CLAUDE.md
+- Review rules: set PYTHON
+- test_scope_guard_wave.py
+- steps
+- Unparsed
+- recurring_findings.py
+- rules
+- test_crew_autopilot_deploy.py
+- _resolve
+- test_crew_unattended.py
+- _POSIX_ONLY
+- skipif
+- localgpu/bootstrap.ps1
+- crew_approval_unmet.py
+- with
+- steps
+- crew_graph.py
+- _check
+- test_crew_lint_rules.py
+- _t0004_proposal
+- test_scope_guard_spawns.py
+- test_verify_absent_and_diagram_kind.py
+- test_verify_agents.py
+- ZohoSDP
+- test_poll_fixtures.py
+- msys_tmp_pinned
+- _open_items
+- Steps (test-first: each test is run red before its fix)
+- record_golden_hooks.py
+- test_cloud_guard_clddev178.py
+- Repo
+- test_incident.py
+- test_malformed_production_never_permits.py
+- test_verify_gate_rule_cwd.py
+- run_once
+- github/scripts/merge_gate.sh
+- test_approval_hook.py
+- Evidence
+- test_crew_context_incident.py
+- Cisco Meraki Skill — Design
+- test_native_script_path.py
+- webtest_scaffold.py
+- Providers
+- test_handoff_staleness.py
+- test_config_blanks.py
+- test_crew_autopilot_docs.py
+- _refused
+- _payload
+- test_crew_verify_workflow.py
+- test_verify_before_stating.py
+- test_verify_reach.py
+- install_plugin
+- _test/check-changelog.py
+- DrataClient
+- CloudflareClient
+- workflow_stub.mjs
+- Fortinet Skill — Design
+- Part 1 — The two Exchange skills
+- _held
+- steps
+- resume_plan
+- What's new
+- validate-prompts.py
+- test_autoclear_sendkeys_removed.py
+- _run
+- run_outer
+- parametrize
+- test_crew_triage.py
+- test_diagram_doc.py
+- parametrize
+- scope_guard
+- report_template.py
+- check-crew-docs.py
+- CheckPointEmailClient
+- meraki_client.py
+- Artifact templates
+- findings
+- resolve_method
+- run_map
+- .policy
+- fixture
+- test_crew_gitbash_unknown.py
+- gizmoduck/bootstrap.ps1
+- jira-api.sh
+- Fixed
+- apply_mutation
+- vault_path
+- L-0536: Terraform development standards (TERRAFORM), T-0086 slice: candidates now, a set when earned          status: spec   risk: low
+- test_crew_autopilot_fences.py
+- steps
+- test_allow_run.py
+- _goal
+- _write
+- task
+- test_scope_guard_trust_openers.py
+- rule-of-two
+- Context
+- Write-Skip
+- test_render_engine.py
+- project.yml
+- Crew redesign — Claude Fable 5.1 design
+- Design: crew Project Manager, graph-backed onboarding, and v1 upgrade path
+- L-0530: crew_tracker names an INDEX status crew does not know (and the crew word for a retired one) instead of reporting `expects None`          status: spec   risk: low
+- runner-autostart.yml
+- steps
+- crew_prodwindow.py
+- run
+- Host
+- run
+- test_codemap_read_path.py
+- _state
+- parametrize
+- _fake_held
+- test_qa_doc.py
+- test_scope_guard_trust_mentions.py
+- test_verify_gate_rule_framing.py
+- needs_bash
+- test_report_html.py
+- test_vault_guard_sh.sh
+- Obsidian memory contract
+- strip_default_rule
+- _minimal_pdf
+- Invoke-M365OffboardingHold.ps1
+- review_block
+- _run_session_hook
+- buildAdminCredential
+- Document maintenance
+- 1. The verification map
+- tool
+- test_crew_autopilot_policy.py
+- _auto
+- test_session_relay.py
+- test_status_vocabulary.py
+- test_webtest_podman.py
+- build_units
 - mcp-preflight-catalog.sh
 - uv-install.sh
+- test_resolve_brand.py
+- Document builder
+- main
+- Gotchas
+- _Lock
+- Microsoft MCP servers
+- crew/hooks/scripts/_test/run-tests.sh
+- verify_reach.py
+- boom
+- _repo
+- test_crew_prodwindow.py
+- _stuck_by
+- _strict_runner
+- Fixture
+- test_verify_gate_baseline_recording.py
+- gizmoduck (Claude Code plugin)
+- test_tickets_gate.py
+- localgpu
+- Get-GroupCatalog
 - bitbucket/scripts/merge_gate.sh
-- skipif
 - Migrating from ADI to SCIM
-- .tmux
+- test_embed_model.py
+- L-0534: PowerShell development standards set (PWSH), T-0086 slice 4          status: spec   risk: medium
+- mcp-servers
+- L-0511: version bump and artifact refresh happen once at land, after the final catch-up merge          status: spec   risk: high
+- steps
+- promote-gate.ps1
 - Systematic debugging
-- Shells
-- test_malformed_production_never_permits.py
-- verify_agents.py
-- [Unreleased]
-- review_ledger.py
-- install_plugin
+- _merged_world
+- _write
+- test_guard_spawns.py
+- _edit
+- test_scope_guard_trust_attacks.py
+- test_verify_gate_bookkeeping.py
+- drive_arm
 - drift-detection.sh
-- remove
 - Exchange Mailbox Cleanup (operator walkthrough)
-- test_verify_reach.py
 - Log
-- codemap-landmines/manifest.json
-- crew_unattended.py
-- crew_contract.py
-- test_a_clean_linter_s_detached_leftover_is_ended
-- test_crew_hook_faults.py
-- test_crew_notify_blocker.py
+- L-0528: review_run.py: EXIT_UNVERIFIED and EXIT_PROBE_LIMITED are both 5          status: spec   risk: low
+- test_completion_audit_refresh_artifacts.py
+- 2026-08-07 — Cursor-driven install menu, per-skill selection, SDP connector routing
+- T-0030 plan            spec: .work/tickets/T-0030/spec.md
+- jobs
+- 1. Install prerequisites
+- doctor.test.ts
+- crew_autopilot_paste.py
+- crew_change.py
+- _destination_only
 - The full rule set, by area
-- test_docs_check.py
-- FakeWsl
+- example_problems
+- _path
+- _refuse_author
 - test_scope_discipline.py
-- test_bridge_capture_sh.sh
-- test_autoclear_sendkeys_removed.py
+- decided
+- wave.js
+- nmap.py
+- useful-claude-add-ons
 - github/scripts/_test/merge_gate.sh
 - Infrastructure work ticketing
-- VisioDocument
+- resolve_bash
+- 9. One dispatcher behind sixteen hook registrations
+- R-06 findings: what a headless run reports as the answering model, fallback visibility, and the API path
+- Working with Codex
+- Converged design
 - mcp-servers/package.json
-- codemap-over-cap/manifest.json
-- test_crew_verify_workflow.py
-- time
-- gizmoduck.py
-- L-0666: autopilot stop messages name only owner decisions (a contract test over every stop)
-- crew/hooks/scripts/_test/run-tests.sh
-- crew/review.md
-- _edit
-- test_crew_wave_workflow.py
-- test_crew_unattended.py
-- test_codemap_read_path.py
-- gizmoduck/bootstrap.ps1
-- test_done_own_changes.py
-- ok
-- test_webtest_podman.py
-- scripts/crew-outcome-eval.py
-- test_pwsh_cache_isolation.py
+- crew_tfplan.py
+- _PsReader
+- _finding
+- parametrize
+- Fixture
+- _refuse_lstat
+- FakeWsl
+- parametrize
+- test_gates_powershell.py
+- test_scope_guard_trust_fp.py
+- test_dedupe.py
+- _word_pdf
 - Rules
 - Option B - OAuth 2.0 (3LO)
-- crew_trailers.py
+- TicketError
 - Repo Docs
-- Playwright recipes
-- crew_graph.py
-- review_checks.py
-- _gate
-- test_crew_diagrams_embed.py
-- crew_platform.py
-- test_crew_bridge_pending.py
-- repo_config_dir
-- test_crew_graph.py
-- Providers
-- Microsoft MCP servers
-- test_bridge_states.py
+- test_asset_encoding.py
+- Changelog
+- locate_ticket
+- Always-on standards
+- Memory and Obsidian
+- crew: complexity-based dev routing
+- T-0067 direction          status: ready   risk: high
+- transition_answer
 - Root Cause Tracing
-- peer_setup.py
-- test_crew_tracker_archive.py
+- _t_i1
+- test_done_check2_gate.py
 - test_rules_generation_path.py
-- test_poll_fixtures.py
+- test_verify_stop_budget_key.py
+- test_powershell_resolver_never_reads_main_through_a_symlinked_common_dir
+- test_bridge_capture_sh.sh
+- Always-on standards
+- spawn_and_wait
+- draft-check-name.py
+- _test/next-free-version.py
+- Bitbucket Cloud REST API 2.0 — endpoint reference
 - Worked examples by domain
-- main
-- main
-- crew_tracker.py
-- crew_autopilot_docs.py
-- _stuck_by
-- obsidian-vault/hooks/scripts/_test/test_flavour_guard.py
-- committed-only/manifest.json
-- gizmoduck/bootstrap.sh
+- Playwright recipes
+- The owner-typed run approval (crew 1.3.161, harness half)
+- /crew:autopilot
+- crew 1.1 - the full guide
+- Cloud handoff notes
+- 3. Auth for the MCP servers
+- L-0517: heavy-run logs each lane's slot wait (lane, slot, waited seconds, start/end) so contention is measurable          status: spec   risk: low
+- L-0642 plan: the open-questions stop sees through code fences, and stops when it cannot tell
+- T-0004 crew autopilot: drive a ticket through the phases unattended          status: spec   risk: high
+- T-0029 direction - /crew:autopilot parallel lanes
+- All tickets by phase
+- webtest_check
+- test_pytest_rule.py
+- test_auto_clear_order.py
+- _cli
+- _oracle_allowed
+- Shells
 - credits
-- test_qa_doc.py
-- test_install_policy.py
-- _POSIX_ONLY
-- Gizmoduck Multi-Scanner Routine Implementation Plan
-- _repo
-- PM assign wave 2, 2026-09-24 - status corrections and new deferrals
-- _open_items
-- test_resolve_mmdc_uses_the_resolved_path.py
+- _StuckProc
+- bitbucket/scripts/_test/merge_gate.sh
+- TestBatchStage
+- test_preflight_platform.py
 - Connecting, modules and preflight
 - Connecting, modules and preflight
-- core/src/index.ts
-- `obsidian-vault` — one or more Obsidian vaults as Claude Code memory
-- test_verify_gate_rule_completion.py
+- Jira Manager (direct API, env-var auth)
+- Mermaid → SVG for Bitbucket Cloud
+- Extraction guide
 - Work Log Reporter
-- .port
-- verify-gate.sh
-- test_ops_state_hooks.py
-- Document maintenance
-- test_crew_memory_migrate.py
-- test_crew_tracker.py
+- check-dist-fresh.test.mjs
+- T-0054 full /crew:autopilot guide, its own document, with every owner-requested example          status: spec   risk: low
+- steps
+- ngserver-launch.js
+- crew-hook.sh
+- _StateWords
+- Word
+- Crew Graph
+- Platform reference
+- Generic development standards (GEN)
 - 2. Credentials and secrets
 - Find Skills
-- test_verify_gate_stop_fits_budget.py
-- _finish
-- CLAUDE.md, rules, and auto memory
-- labtarget_server.py
-- test_crew_wave_coord_deps.py
-- review_lint_rules.py
-- ensure_uv_once
-- value
+- test_review_canary.py
+- committed_blank
+- _questions
+- _commit
+- _runs_module_suite
+- test_review_fallback_bundle.py
+- test_review_gate_receipt.py
+- test_verify_rationale_migration.py
+- LabTargetHandler
+- menu-groups.sh
 - exchange-mailbox-cleanup/scripts/exo_preflight.ps1
 - exchange-mailbox-restore/scripts/exo_preflight.ps1
-- test_crew_contract_verify.py
-- verify_reach.py
-- check-dist-fresh.test.mjs
-- manager_config.py
-- ts_install.py
-- _sleep_conf
-- Jira
-- _git
-- MerakiHTTP
-- Condition-Based Waiting
-- _promote_dispatch.py
-- test_client_peer_address.py
-- mixed-worktree/manifest.json
-- ast
-- _cmd
-- split-bundle/manifest.json
-- lsp-stack-tools.sh
-- Exchange Mailbox Restore and Hold Removal (operator walkthrough)
-- init_repo
-- test_bootstrap.py
-- run
-- test_crew_autopilot_deploy_phase.py
-- golden_build.py
-- mcp-servers
-- config_reference.py
-- crew_approval_unmet.py
-- test_crew_autopilot_goals.py
-- compilerOptions
-- tool
-- test_scope_guard_spawns.py
-- plugin-evals-runner.py
-- review_metrics.py
-- Defense-in-Depth Validation
-- test_review_reject_accepted.py
-- Cleanup commands
-- test_incident.py
-- _ids
-- fnmatch
-- stat
-- default_config
-- test_verify_agents.py
-- obsidian-vault/hooks/scripts/_test/run-tests.sh
+- PM assign wave 2, 2026-09-24 - status corrections and new deferrals
+- AGENTS.md
+- Cloud session tickets — hand-back file
+- useful-claude-add-ons standards overlay (REPO)
+- crew 1.0 - configuration reference
+- crew quickstart
+- Feature rush 1.2.0 — group builder brief
+- Build-order plan: 91 spec-only cloud-handoff PRs (#397-#487)
+- T-0054 direction          status: ready   risk: low
+- matrix
+- graphClient.test.ts
+- in_scope
+- _segment_verb
+- QA review standard
+- test_delete_move_back_displaced_names_where_the_original_is
+- _deny
+- _scoped_repo
+- World
+- _cli
+- test_scope_guard_trust_text.py
+- test_verify_gate_incident_sh.py
+- test_verify_gate_plugin_root.py
+- _aged_lock
+- scripts/_test/conftest.py
+- StubOllama
+- obsidian-vault
+- run_tests
+- validate_task
 - check-powershell.sh
-- menu-groups.sh
-- urllib_error
-- indexer.py
-- Cisco Meraki Dashboard API
-- What Word silently drops
-- _test/ci-select.py
-- KnowBe4 Reporting API (read-only)
-- crew_config_menu.py
-- test_native_script_path.py
-- Installing Playwright on Windows
-- crew configuration reference
-- test_promote_gate_dispatch.py
-- setup-claude-obsidian.sh
-- MerakiError
-- Details
-- change.md
-- fail
-- T-0031 cross-session versioned contracts on the coordination record, frozen once built against          status: spec   risk: high
-- test_review_correct_acceptance.py
-- promote-gate.ps1
-- CLAUDE.md: structure, size, and the four anti-patterns
-- test_cross_os_paths.py
-- _payload
-- test_crew_lint_rules.py
-- _auto
-- Failure
-- Fixture
-- root_policy.py
-- Repo
+- _drift_fixture
+- Bitbucket Cloud
+- _fake_win32com
+- Exchange Mailbox Restore and Hold Removal (operator walkthrough)
+- step
+- Diagrams
+- Visio diagrams
+- `_verify/` — the check harness
+- Verifying a change
+- claude-obsidian setup
+- 11. Native packages for AI-Connect: bundled CPython, per-user services, GitHub Releases
+- 25-command-and-agent-reference.md
+- State  [FINAL 2026-10-08T04:35Z, session_01H49aKnVMcvefcadqBGmuMu] - RUSH COMPLETE
+- Review rules: set GEN
+- Direction check 2026-10-04
+- L-0653 sleep log and morning summary          status: spec   risk: med
+- L-0664: promote-gate.ps1 treats a workflow dispatch of a declared deploy workflow as that deploy          status: spec   risk: high
+- L-0665: promote-gate reads the newest PROMOTIONS.md row for an environment and sha, not the first          status: spec   risk: high
+- T-0030 direction - cross-session coordination for autopilot
+- T-0071 direction          status: direction   risk: high
+- T-0506 direction - concurrent pwsh runs corrupt the shared startup profile cache
+- T-0506 the repo's own pwsh gate launches run on a private startup-profile cache          status: spec   risk: med
+- math
+- crew_guard_notes.py
+- _placed
+- _Scan
+- _promote_tree.py
+- crew
+- Cloud MCP servers
+- Defense-in-Depth Validation
+- Notifications
+- Setup phases
+- placeholders.sh
+- _verify
+- test_a_private_config_json_keeps_its_mode
+- test_context_watch_spawns.py
+- _read
+- _record
+- test_crew_context_wrappers.py
+- restore
+- World
+- _booby_task
+- test_env_guard_config.py
+- obsidian-vault/hooks/scripts/_test/run-tests.sh
+- Obsidian setup
 - web-testing.sh
-- bitbucket/scripts/_test/merge_gate.sh
-- crew_reference.py
-- crew_config
-- make_repo
+- TestBatchCommit
+- What Word silently drops
+- main
+- KnowBe4 Reporting API (read-only)
+- Permissions
+- Configure Claude Code's default behavior
+- ShipStation API
+- Installing Playwright on Windows
+- Troubleshooting
+- Deferred by the PM, assign pass 2026-09-24 (10 dispatches, authority autonomous)
+- test_every_shipped_anchor_is_present_in_its_target_exactly_once
+- setup-claude-obsidian.sh
+- L-0634: the wave refuses a ticket whose built-against contract hash no longer matches          status: spec   risk: high
+- Cross-session messaging: the main session is the hub, lanes never ring a peer          status: spec   risk: med
+- L-0656 sleep overrides for keys that do not exist yet (review policy, held pings)          status: spec   risk: high
+- L-0657: CI fails when a built crew guide is stale          status: spec   risk: low
+- L-0666: autopilot stop messages name only owner decisions (a contract test over every stop)          status: spec   risk: med
+- T-0056 direction          status: ready   risk: high
+- T-0071 tracker follow-up: repo identity keeps case, file:// origins, moves converge on INDEX, quote and checkbox reads, fix.md under Jira/SDP          status: spec   risk: high
+- T-0102 one marketplace reference skill: Linux tools on a Windows system, and SSM's limits          status: spec   risk: med
+- commands/autopilot.md
+- change.md
+- _well_formed
+- _machine_config_named
+- CLAUDE.md: structure, size, and the four anti-patterns
+- Claude Code best practices, and where crew stands on each
+- Change requests
+- Diagrams
+- Crew memory
+- Candidate standards (not gated)
+- test_with_a_class_on_a_rooted_or_joined_word_built_from_the_home_is_refused
+- _orphan_tree
+- _with_exclusions
+- test_no_hard_links_never_replaces_over_a_note
+- _read_text_refuses_what_is_not_regular
+- _export
+- targets
+- ps-install-keys.sh
+- Get-M365OffboardingStatus.ps1
+- exchange-mailbox-cleanup/scripts/vendored/Test-MailboxPreservation.ps1
+- exchange-mailbox-restore/scripts/vendored/Test-MailboxPreservation.ps1
 - Setting up Zoho ServiceDesk Plus Cloud
-- test_hook_once.py
-- Write-Skip
+- _ENOSPCFile
 - Bitbucket Cloud: Markdown + SVG gotchas
-- test_pytest_rule.py
+- Notify (Telegram + email)
+- TestInboxConcurrency
 - Authentication
-- VectorStore
+- CLAUDE.md, rules, and auto memory
+- settings.json keys that change default behavior
 - Part 1 — Web-UI dashboards (saved objects)
 - Office 365 — native `office365` module
-- Crew redesign — Claude Fable 5.1 design
+- On-premises Wazuh
 - Installing Playwright on Linux
-- test_python_probe_proof.py
-- L-0537: Node.js development standards set (NODE) and a new `stack-node` skill, T-0086 slice          status: spec   risk: medium
+- proxy.py
 - install-obsidian-plugins.sh script
-- L-0534: PowerShell development standards set (PWSH), T-0086 slice 4          status: spec   risk: medium
-- test_resume_typing.py
-- 2026-08-07 — Cursor-driven install menu, per-skill selection, SDP connector routing
-- Context
-- Visio diagrams
-- Claude Code best practices, and where crew stands on each
-- test_crew_backup.py
+- INDEX.md
+- Sabotage lists
+- L-0518: T-0085 round-4 follow-up (feature half): proposals trusts the round's recorded verdict, SHA-256 stamps, plan-time `sets --touch`, four NITs          status: spec   risk: medium
+- L-0519 plan            spec: docs/tickets/L-0519/spec.md
+- L-0532: SQL development standards set (MySQL/MariaDB, SQL Server, PostgreSQL), T-0086 slice 2          status: spec   risk: medium
+- L-0633: cross-session dependencies `<channel>:<id>` in the autopilot wave          status: spec   risk: high
+- Cross-session messaging: an unanswered doorbell reads `could not tell` and is surfaced to the owner          status: spec   risk: high
+- L-0648: promote-gate reads the github entry - the sha input must be the reviewed HEAD          status: spec   risk: high
+- crew outcome eval (L-0728)
+- model.md
+- Condition-Based Waiting
 - Per language
+- The `/crew:config` menu
 - acme-processors
 - <repo-name>
-- Diagrams
-- test_delete_move_back_displaced_names_where_the_original_is
+- test_no_line_the_whitelist_passes_runs_a_stub_in_real_powershell
+- _cli_prod
 - _merge
-- _put
-- _code_verdict
-- calls
 - fixture
-- test_metrics_location.py
-- ps-install-keys.sh
-- test_change_command.py
+- test_sleep_refuses_a_config_that_fails_past_the_preflight
+- test_crew_config_unattended.py
+- _Clock
+- _windows
+- Host
+- _cli
+- _kelvin_kind
+- _ran
+- test_scope_guard_trust_argv.py
+- test_troubleshooting_guide.py
+- test_verify_gate_rule_env_leak.py
+- repair.md
+- overlay
+- run_with_text
+- _many_heavy
+- _test/pwsh-isolated.sh
+- Remediation & fixing legacy issues
+- Cleanup commands
+- SOP house template — structural spec
 - Holds and mailbox states
-- test_review_run_train.py
+- Get-SharedMailboxInventory.ps1
+- New-EDiscoveryAccessGroup.ps1
 - Holds and mailbox states
-- Configuration reference
 - Auth setup for Intune Graph
-- test_crew_inflight.py
+- Runbook: recovering a broken ADI → SCIM cutover
 - Changing data in KnowBe4
 - Mailgun
 - Editing a flow definition
 - Installing terraform-docs
 - .vsdx internals (MS-VSDX)
-- Get-GroupCatalog
-- The layers
+- Web Testing & Debugging with Playwright
 - _verify/smoke.sh
-- sys
-- config-reference.py
-- Re-anchor provenance - `f4adf923` -> `328fdf4a`, 2026-09-30 (T-0028 round-7 fixes, crew 1.0.85 re-set)
+- word_com_status
+- Cloud handoff notes
 - 3. Crew departs from three community best practices, on purpose
-- 3. Auth for the MCP servers
-- test_client_bridge.py
-- adminAuth.ts
-- test_crew_notify_hooks.py
-- fake_deploy_bin.py
-- L-0653 sleep log and morning summary          status: spec   risk: med
-- parametrize
-- crew-execute
-- crew-plan
-- Changelog
-- Stack: Python
-- test_the_helper_never_reads_a_failed_map_probe_as_no_map
-- test_crew_trailers.py
-- test_nuclei_defaults.py
-- run_tests
-- Auth: SigV4 for Amazon OpenSearch Service
-- Authentication and bootstrap
-- check-diagram-embeds.py
-- Common tasks
-- test_crew_autopilot_fences.py
-- Drata API — Resource Map & Conventions
-- Operator safety: the irreversible steps and their gates
-- Operator safety: the irreversible steps and their gates
-- test_setup_verify_templates.py
-- test_asset_encoding.py
-- KnowBe4 Admin
-- Windows setup
-- Visio COM automation
-- Server (Manager) API — JWT
-- test_guard_spawns.py
-- build.py
-- [1.2.0] - 2026-10-08
-- threading
-- fix.md
-- shlex
-- sdp-sync.md
-- split.md
-- The five contradictions the document records about itself
-- boom
-- test_crew_bridge_hub.py
-- Runbooks
-- test_tmp_hygiene.py
-- Stack: Angular
-- Stack: .NET
-- Stack: SQL (SQL Server / MySQL / PostgreSQL)
-- Working with Codex
-- resolve
-- _BashReader
-- render.py
-- test_reference_docs.py
-- Obsidian memory contract
-- test_ps1_legacy_args.sh
-- _minted
-- The review contract
-- test_crew_memory.py
-- _fake_held
-- Authentication, regions, and headers
-- Check Point Email Security API
-- Fixed
-- tg.py
-- What is loaded before the user's first message
-- vault_setup.py
-- Drata API — Authentication
-- Drata Public API
-- make_repo
-- _watch_repo
-- Bitbucket Cloud
-- Power Automate via API
-- diagram_doc.py
-- test_context_warnat_default.py
-- Alert notifications (Slack, PagerDuty, custom webhook)
-- 2. Automated active response
-- test_client_hooks.py
-- crew-ignore-policy.py
-- curl
-- install-obsidian-plugins.ps1
-- test_recurring_findings.py
-- /crew:review - the rationale
-- crew review, September 2026
-- core/tsconfig.json
-- graph/tsconfig.json
-- intune/tsconfig.json
-- o365-admin/tsconfig.json
-- o365-user/tsconfig.json
-- reviewer.md
-- _path
-- _assert_degraded
-- reference.md
-- FakeTailscaleAPI
-- setup-walkthrough.sh
-- .find
-- crew-brainstorm
-- _verify
-- skipif
-- TicketError
-- Stack: Web testing (Playwright)
-- FakeGh
-- verify_borders.py
-- test_crew_autopilot_tracker.py
-- _scenario
-- board_duplicate_lane.md
-- board_with_archive.md
-- _refuse_lstat
-- scripts/sync-updates.py
-- Note templates
-- localgpu
-- powershell
-- Dashboards & saved objects
-- check-crew-docs.py
-- parse_set
-- validate_task
-- vpn/tests/conftest.py
-- cli.py
-- test_verify_gate_partial_failure_recording.py
-- _PsReader
-- Intune via Microsoft Graph
-- jq_absence.sh
-- Getting a Telegram bot token
-- Telegram setup
-- Authentication, Whoami, and Tenant Resolution
-- BridgeClient
-- Indexer API reference — port 9200
-- test_gates_powershell.py
-- test_autoclear_setup.py
-- Upgrade report
-- Changelog
-- 2. No MCP server for ChatGPT; `codex:codex-rescue` as-is
-- vault_profiles.py
-- Word
-- _prod_ceiling
-- researcher.md
-- vault_recall.py
-- brainstorm.md
-- debug.md
-- Cloud handoff notes
-- context-watch.sh
-- test_dedupe.py
-- guard_tiers
-- Fortinet Skill — Design
-- test_pinned_a_bogus_tmp_child_leaves_tmp_alone
-- _test/render.sh
-- _build
-- L-0528: review_run.py: EXIT_UNVERIFIED and EXIT_PROBE_LIMITED are both 5          status: spec   risk: low
-- Host
-- _refuse_author
-- test_status_line_and_run_take_the_same_route
-- test_role_ladder.py
-- _good
-- CLAUDE.md
-- jira-sync.md
-- crew_gitignore.py
-- test_crew_autopilot.py
-- board_0_20.md
-- board_no_frontmatter.md
-- board_renamed_lanes.md
-- add
-- C-0047: cloud-guard sabotage entries retired from sabotage_cloud.py
-- T-0071 tracker follow-up: repo identity keeps case, file:// origins, moves converge on INDEX, quote and checkbox reads, fix.md under Jira/SDP          status: spec   risk: high
-- decision.md
-- design.md
-- run-plugin-evals.sh
-- Exceptions: allow/block lists
-- MR wireless
-- test_completion_audit_refresh_artifacts.py
-- _unknown
-- Screenshots: anonymisation and provenance
-- test_client_watch.py
-- test_crew_autopilot_sleep.py
-- crew_coord.py
-- Generic development standards (GEN)
-- main
-- 4. Development standards are applied at build time, with a required self-check
-- Change requests — design
-- migrate.md
-- run_hook
-- T-0506 the repo's own pwsh gate launches run on a private startup-profile cache          status: spec   risk: med
-- test_auto_cycle.py
-- test_scope_guard_wave.py
-- Pressure Test 1: Emergency Production Fix
-- Pressure Test 2: Sunk Cost + Exhaustion
-- Pressure Test 3: Authority + Social Pressure
-- graphClient.test.ts
-- Trackers
-- _promote_github.py
-- Phase A - Setup (Steps 1-12) - reversible
-- TokenBucket
-- test_verify_before_stating.py
-- depcheck.json
-- Findings requiring action (2)
-- labtarget - local scan target
-- run-tests.sh script
-- obsidian-vault/commands/graph.md
-- vault-guard.sh
-- concept.md
-- test_session_relay.py
-- exchange-mailbox-cleanup/scripts/Resolve-OperatorInput.ps1
-- Vendored driver scripts - provenance
-- exchange-mailbox-restore/scripts/Resolve-OperatorInput.ps1
-- Vendored driver script - provenance (exchange-mailbox-restore copy)
-- check_env.py
-- open_arm_file
-- test_embed_model.py
-- /crew:autopilot
-- Solomon logo assets
-- test_client_state_hooks_failopen.py
-- crew quickstart
-- work-log
-- work-log
-- localgpu
-- runbook.md
-- webtest_check
-- Crew setup
-- socket
-- notify.sh
-- test_crew_context_wrappers.py
-- scripts/render.sh
-- claude-md-audit.sh
-- templates/_verify/run-all.sh
-- Note on bundling find-skills
-- _held
-- collect
-- Converged design
-- attributed_usage
-- parametrize
-- cloud-env-setup.sh
-- test_map_audit_python_family.py
-- smoke_test.py
-- AWS managed OpenSearch (Amazon OpenSearch Service)
-- mailer.py
-- _read
-- test_preflight_platform.py
-- _bridge_status_resolve_python
-- vault-capture.sh
-- memory.md
-- session.md
-- source.md
-- checklist.sh
-- repo_survey.py
-- Terraform — Example Project
-- _verify/run-all.sh
-- install-scripts
-- mcp-servers
-- obsidian-vault
-- contamination
-- skills-itsm
-- `_verify/` — the check harness
-- crew guides - Markdown sources
-- run_gate
-- _identify_repo
-- commands/spec.md
-- L-0522 direction - Delta gate: a catch-up merge that adds none of the ticket's own code keeps the review receipt; version bump and refresh run BEFORE the gate so L-0512's tree cache can hit
-- handoff-read.sh
-- handoff-write.sh
-- _bash_text
-- detect.sh
-- platform.sh
-- providers.sh
-- templates/_verify/smoke.sh
-- test_status_vocabulary.py
-- _repo
-- review_prompt.py
-- L-0665: promote-gate reads the newest PROMOTIONS.md row for an environment and sha, not the first          status: spec   risk: high
 - 10. A supervisor wrapper restarts a session; nothing inside the session can
-- state_hooks.py
-- Cloud handoff notes
-- L-0514: a refunded tool-failure review round retries automatically, once, then stops with options          status: spec   risk: medium
-- resolve
-- L-0530: crew_tracker names an INDEX status crew does not know (and the crew word for a retired one) instead of reporting `expects None`          status: spec   risk: low
-- reflector.md
-- note.md
-- reviewer-claude.md
-- Invoke-EvalCase
-- stub_bb.sh
-- claude-obsidian setup
-- T-0030 direction - cross-session coordination for autopilot
-- _cli
-- exchange-mailbox-cleanup/scripts/Read-ScriptLog.ps1
-- exchange-mailbox-restore/scripts/Read-ScriptLog.ps1
-- stub_gh.sh
-- QA review standard
-- Configuration cheat sheet
-- test_cli.py
-- test_crew_wave.py
-- without_state_hooks
-- Nuclei scan, report & triage
-- normalize.py
-- Fixture
-- test_doctor.py
-- crew_status.py
-- test_negative.py
-- crew_metrics.py
-- `crew` — virtual dev team for multi-repo legacy work
-- test_a_private_config_json_keeps_its_mode
-- Memory and Obsidian
-- sabotage_bound.py
-- _edit
-- crew/hooks/scripts/_test/test_flavour_guard.py
-- drive_arm
-- find-polluter.sh
-- test-academic.md
-- map-audit.sh
-- resolve-tools.sh
-- round-trip.sh
-- crew-setup/templates/mcp.json
-- templates/footer.md
-- useful-claude-add-ons
-- Shape
-- write_shim
-- assert_no_secret
-- test_cloud_guard_deploy.py
-- _Uncomparable
-- test_verify_gate_bookkeeping.py
-- L-0648: promote-gate reads the github entry - the sha input must be the reviewed HEAD          status: spec   risk: high
-- test_verify_gate_incident_sh.py
-- pwsh_cache_violation
-- test_verify_gate_quiet.py
-- record
-- .windows
-- _PathScanner
-- resolve_bash
-- _path_digest
-- _denied_while_pending
-- autopilot-guide.py
-- crew/tests/context.py
-- test_review_fallback_bundle.py
-- test_layer_parent_unreadable_asks
-- bb.sh
-- T-0067 direction          status: ready   risk: high
-- link_path_dirs
-- crew_context.py
-- .time
-- WindowsJob
-- T-0029 direction - /crew:autopilot parallel lanes
-- _argv
-- Cross-session messaging: an unanswered doorbell reads `could not tell` and is surfaced to the owner          status: spec   risk: high
-- T-0004 crew autopilot: drive a ticket through the phases unattended          status: spec   risk: high
-- env_guard.py
-- test_merged_slice_decision_matches_the_oracle
-- assets/footer.md
-- ci-status.sh
-- localgpu
-- explorer.md
-- parametrize
-- L-0666: autopilot stop messages name only owner decisions (a contract test over every stop)          status: spec   risk: med
-- keyring.py
-- test_done_check2_gate.py
-- _ran
-- profile
-- L-0642 plan: the open-questions stop sees through code fences, and stops when it cannot tell
-- test_ops_firewall.py
-- test_sendkeys_structural_gate.py
-- test_promote_gate_match.py
-- 11. Native packages for AI-Connect: bundled CPython, per-user services, GitHub Releases
-- Cloud session tickets — hand-back file
-- L-0675: crew passes the repo's project to vault recall and falls back cleanly on an older CLI          status: spec   risk: med
-- write_text
-- urllib_parse
-- .error
-- _assert_a_stalled_start_fails_fast
-- _export
-- crew_recall.py
-- crew_train.py
-- Get-M365OffboardingStatus.ps1
-- Get-SharedMailboxInventory.ps1
-- Invoke-M365OffboardingHold.ps1
-- New-EDiscoveryAccessGroup.ps1
-- Split-MailboxCleanupReports.ps1
-- exchange-mailbox-cleanup/scripts/vendored/Test-MailboxPreservation.ps1
-- exchange-mailbox-restore/scripts/vendored/Test-MailboxPreservation.ps1
-- io
-- test_stdin_guard.py
-- parametrize
-- load_manifest
-- walk
-- test_no_hard_links_never_replaces_over_a_note
-- test_troubleshooting_guide.py
-- Claude Code Marketplace & Plugin Installation
-- _runs_module_suite
-- test_verify_gate_rule_env_leak.py
-- run_once
-- Feature rush 1.2.0 — group builder brief
-- _FakeKernel32
-- 2. The standards
-- crew_health.py
-- _deny
-- L-0511: version bump and artifact refresh happen once at land, after the final catch-up merge          status: spec   risk: high
 - Crew outcome eval: results (T-0510, L-0728 slice 3)
 - Land-prep procedure (useful-claude-add-ons)
+- Setup audit — Claude Code 2.1.280 / Codex 0.155.1, Linux (root)
+- Cisco Meraki Skill Implementation Plan
 - L-0533: PHP development standards set and a new stack-php skill, T-0086 slice 3          status: spec   risk: medium
-- L-0522: Delta gate: a catch-up merge that adds none of the ticket's own code keeps the review receipt; version bump and refresh run BEFORE the gate so L-0512's tree cache can hit          status: spec   risk: high
-- _strict_runner
-- test_env_guard_config.py
-- Evidence
-- _read
-- Diagrams
-- test_probe_timeout_kills_a_descendant_that_holds_the_pipe
-- test_resume_typing_structure.py
-- Context and handoff
-- T-0506 direction - concurrent pwsh runs corrupt the shared startup profile cache
-- crew_shell.py
-- spike_supervisor.py
-- GitHub branch protection and rulesets
-- Endpoint API (`{dataRegion}/endpoint/v1`)
-- World
-- Troubleshooting
-- test_tg_token.py
-- Solomon brand pack
-- L-0657: CI fails when a built crew guide is stale          status: spec   risk: low
-- _simulate_windows_write_text
-- shellcheck-directives.py
-- Candidate standards (not gated)
-- parametrize
-- Server install
-- Connector
-- crew 1.0 - configuration reference
-- _review_json
-- scripts/_test/conftest.py
-- State  [FINAL 2026-10-08T04:35Z, session_01H49aKnVMcvefcadqBGmuMu] - RUSH COMPLETE
-- Changed — crew 1.2.43: every crew test runs under a home of its own (L-0709)
-- active_time_seconds
-- _half_write_then_fail
-- Terraform docs and lint
-- test_board_dir_swapped_for_a_link_after_the_checks_writes_nothing_outside
-- Harness standard
-- _calls
-- bare_sites
-- restore
-- test_core_probe_output_names_indices_not_paths
-- _promote_tree.py
-- test_verify_gate_python_resolver.py
-- Live diagnostic tools
-- Reporting and bulk exports
-- 8. Verification, secrets, and browser tests
-- sudo
-- _no_proc
-- test_review_checks.py
-- Build procedure (useful-claude-add-ons, docs-only handoff PR -> implemented PR)
-- _Clock
-- Cloud handoff: L-0522 (PR 2 of 3)
-- _dead_pid
-- Reference (generated)
-- Step 2 — validate before writing
-- Stack: PowerShell (5.1 and 7)
-- Skill Pipeline
-- family
-- L-0640 direction - next.md: who a ticket waits on, and what happens next
-- test_client_session_title.py
-- Cross-review of `docs/review/04b-redesign-codex.md` against my design (`04a`)
+- L-0644: crew_ghdeploy.py prepare - refuse or snapshot before a GitHub Actions dispatch          status: spec   risk: high
 - L-0653: sleep log and morning summary
 - L-0656: sleep overrides for keys that do not exist yet (review policy, held pings)
 - L-0657: CI fails when a built crew guide is stale          status: direction   risk: low
-- Crew memory
 - L-0689: promote-gate matches a fragment of a declared deploy command and leaves a false in-flight marker
-- T-0032 direction - cross-session messaging: the bridge as the doorbell
-- Extraction guide
+- T-0029 /crew:autopilot wave: an owner-designed ticket set, one approval, parallel lanes          status: spec   risk: high
+- env
+- with
+- Claude Code Marketplace & Plugin Installation
+- done.md
+- gate.md
 - implement.md
-- present
-- ngserver-launch.js
-- Host
-- FakeTailscale
-- _approved
-- Cloud MCP servers
-- test_in_scope_decides_the_scope_matrix_with_no_subprocess_on_every_os
-- test_broken_crew_config_only_affects_the_memory_name
-- Change requests
+- onboard.md
+- settings
+- crew_selflimit.py
+- _Reading
+- Third-party notices — `crew`
+- crew-execute
+- crew-plan
+- Stack: Angular
+- Stack: .NET
+- Stack: Python
+- Stack: SQL (SQL Server / MySQL / PostgreSQL)
+- test_a_store_check_that_raises_refuses_the_call_with_the_guard_off
+- test_autopilot_frozen.py
+- value_problems
+- test_layer_parent_unreadable_asks
+- _no_proc
+- test_kimi_agent_routing.py
+- test_a_slow_python_plus_a_hung_check_still_ends_inside_the_hook_timeout
+- targets
+- Prober
+- with_fake_codex
+- Security Policy
+- Auth: SigV4 for Amazon OpenSearch Service
+- Authentication and bootstrap
+- product_type_for
+- Common tasks
+- _PixelPage
+- Drata API — Resource Map & Conventions
+- Operator safety: the irreversible steps and their gates
+- Operator safety: the irreversible steps and their gates
+- GitHub branch protection and rulesets
+- Compliance policies and configuration profiles
+- Reporting and bulk exports
+- KnowBe4 Admin
+- Windows setup
+- Common API (`{dataRegion}/common/v1`)
+- Endpoint API (`{dataRegion}/endpoint/v1`)
+- Visio COM automation
+- Server (Manager) API — JWT
+- Server (Manager) API reference — port 55000
+- /crew:promote - rationale
 - L-0532 direction - SQL (MySQL/MariaDB, MSSQL, PostgreSQL sections) development standards set (T-0086 slice)
 - L-0533 direction - PHP development standards set (T-0086 slice)
 - L-0534 direction - PowerShell development standards set (T-0086 slice)
 - L-0536 direction - Terraform development standards set (T-0086 slice)
 - L-0537 direction - Node.js development standards set (T-0086 slice)
-- test_non_loopback_override_never_receives_the_token
-- Crew Graph
+- L-0645: crew_ghdeploy.py identify - exactly one new workflow run, or could-not-tell          status: spec   risk: high
+- L-0667: /crew:graph - one command for graph status, the sanctioned refresh and queries
 - T-0011 direction
-- test_each_site_runs_the_path_which_resolves
+- T-0027 direction - T-0010 round-6 accepted findings follow-up
+- T-0032 direction - cross-session messaging: the bridge as the doorbell
+- T-0102 Linux tools on a Windows system, and SSM's limits: one marketplace reference skill
 - T-0502 direction - crew-setup _verify diagrams case as root
-- _mangle_entry
-- Add-OrRefreshMcpServer
-- skills-itsm
+- Selection notes: L-0728 slice 2, Step 8 (task set for the outcome eval)
+- Publishing mcp-servers to npm
+- fix.md
+- jira-sync.md
+- obsidian-sync.md
+- commands/reference.md
+- sdp-sync.md
+- split.md
+- crew-hook.ps1
+- active_time_seconds
+- value
+- The five contradictions the document records about itself
+- House style
+- Runbooks
 - Candidate standards (not gated)
 - Stack: Node.js and TypeScript (server and CLI)
 - Candidate standards (not gated)
 - Stack: PHP
-- The wave refuses a ticket whose built-against contract hash no longer matches
-- test_a_slow_python_plus_a_hung_check_still_ends_inside_the_hook_timeout
-- Cloud handoff: T-0067
-- _other_process
 - Stack: Terraform
-- Security Policy
-- Profile: memory-vault (notes, frontmatter, wikilinks)
-- onboard.md
+- sabotage_autopilot.py
+- _isolated
+- _machine_path
+- test_no_proc_later_call_in_same_session_is_mine
+- _hits
+- _held
+- _metrics
+- _migrate_repo_over
+- test_explain_never_blocks_on_a_fifo_at_a_config_path
+- test_failed_credential_command_stderr_is_never_reported
+- test_promote_gate_rows.py
+- test_a_symlink_turned_regular_file_has_no_base
+- stub
+- targets
+- setup.md
+- commands/install.md
+- _make_stdout_safe
+- The review contract
+- Skill Pipeline
+- Searching & inspecting
+- AWS managed OpenSearch (Amazon OpenSearch Service)
+- Authentication, regions, and headers
+- Check Point Email Security API
+- Live diagnostic tools
+- check_tool_supported
+- Cisco Meraki Dashboard API
+- Cloudflare v4 API
 - Symptom → cause → how to confirm
-- L-0532: SQL development standards set (MySQL/MariaDB, SQL Server, PostgreSQL), T-0086 slice 2          status: spec   risk: medium
-- _test/pwsh-isolated.sh
 - Diagnose a slow or bloated Claude Code setup
-- L-0518 plan            spec: docs/tickets/L-0518/spec.md
+- Drata API — Authentication
+- Drata Public API
+- Devices: lookup, troubleshooting, remote actions
+- Receiving mail with Mailgun
+- Concurrency, the dispatcher, and topic-per-job
+- Power Automate via API
+- Sophos Central API
+- Alert notifications (Slack, PagerDuty, custom webhook)
+- 2. Automated active response
+- Web research via Perplexity
 - Linux tools on a Windows system
+- Found while fixing the 0.19.92 fingerprint/budget review items, NOT fixed
+- AGENTS.md
+- install-obsidian-plugins.ps1
+- 6. The instruction surface is capped, and rationale lives outside the plugin
+- 8. POSIX session typing stays; native resume does not cover it
+- 8. Verification, secrets, and browser tests
 - 02-memory-and-injection.md
+- crew review, September 2026
 - L-0511 direction - Version bump and artifact refresh (codemap re-anchor, rules regen, graphify) happen ONCE at land, after the final catch-up merge, not on the build branch
-- _measure
-- Mermaid → SVG for Bitbucket Cloud
+- L-0514 direction - INCOMPLETE review rounds retry automatically after T-0087's tool-failure refund, capped, instead of stopping the lane
+- Cloud handoff: L-0522 (PR 2 of 3)
+- Cloud handoff: L-0536
 - Cloud handoff: L-0537
-- Added — crew 1.2.0: sabotage coverage for the 1.2.0 groups (H2b harness lane)
-- placeholders.sh
+- L-0538 direction - Angular 2+ (AngularJS 1.x out of scope, owner 2026-09-28) development standards set (T-0086 slice)
+- Cloud handoff: L-0551
+- L-0640 direction - next.md: who a ticket waits on, and what happens next
+- L-0644: crew_ghdeploy.py prepare - refuse or snapshot before a GitHub Actions dispatch          status: direction   risk: high   priority: high
 - L-0645: crew_ghdeploy.py identify - exactly one new workflow run, or could-not-tell          status: direction   risk: high   priority: high
-- .order
+- L-0646: crew_ghdeploy.py watch - pass, fail or unknown from the run and its deploy job          status: direction   risk: high   priority: high
 - L-0647: crew_ghdeploy.py record and the /crew:promote github sequence          status: direction   risk: high   priority: high
-- bash-lsp
-- check_hard_block
-- devices
-- T-0031 direction - cross-session contracts, findings and dependencies
+- L-0648: promote-gate reads the github entry - the sha input must be the reviewed HEAD          status: direction   risk: high   priority: high
+- A `--goal` handoff is checked against the goal file, not the branch and head (L-0658)
+- L-0666: autopilot stop messages name only owner decisions (a contract test over every stop)
+- L-0685 direction - gizmoduck bootstrap.sh without sudo, and a CI and containers guide (external report item 9)
+- T-0030 spike (plan step 1)
+- on
 - angular-lsp
-- pwsh-lsp
-- L-0517 plan            spec: docs/tickets/L-0517/spec.md
+- researcher.md
+- reviewer.md
+- security.md
+- Instruction-surface budgets (crew 1.0, T8)
+- commands/promote.md
+- verify.md
+- setup-walkthrough.sh
+- _crew_gate_quiet_flush
+- crew-brainstorm
+- The machine-global config walkthrough
 - Candidate standards (not gated)
+- Stack: Bash
 - .NET candidate standards (not gated)
 - Candidate standards (not gated)
 - Candidate standards (not gated)
-- test_review_eligible.py
-- test_resolve_compares_the_effective_vault
-- cost_usd
-- .allow
-- _Stub
-- _Ctx
+- Stack: Web testing (Playwright)
+- _isolated
+- registry_problems
+- test_holds_exception_is_unknown
+- _dangling_links
+- _dead_pid
+- _resolve_bash
+- test_a_fifo_commondir_does_not_block
+- _git
+- board_duplicate_lane.md
+- board_with_archive.md
+- optimize.md
+- Scheduling the gardener
+- Note templates
+- powershell-lsp
+- find_verdict
+- sql-lsp
+- Add-OrRefreshMcpServer
+- Skill Authoring Standard
+- Dashboards & saved objects
+- Inventory and status
+- MS / Catalyst switching
+- API map
+- Authentication
+- Report palette
+- interface
+- Apps: Win32/LOB deployment and troubleshooting
+- Intune via Microsoft Graph
+- jq_absence.sh
+- Getting a Telegram bot token
+- Telegram setup
+- Starting configurations
+- Authentication, Whoami, and Tenant Resolution
+- Firewall Management API (`{dataRegion}/firewall/v1`)
+- Indexer API reference — port 9200
 - Editing the manager's ossec.conf over SSH
+- test_apply_creates_local_scratch_files_before_the_backup_and_cleanup_tracks_only_what_it_created
 - What AWS Systems Manager will and will not carry
-- deploy.py
-- The Windows shell route (T-0040)
+- Changed — crew 1.2.43: every crew test runs under a home of its own (L-0709)
+- case_no_step_launches_pwsh_directly
+- test_ps1_refuses_a_map_that_is_not_a_regular_file
+- Upgrade report
+- 1. `/crew:promote` stays unarmed in this repo
+- 2. No MCP server for ChatGPT; `codex:codex-rescue` as-is
+- 15. Optional: Teams and Telegram notifications
+- Build procedure (useful-claude-add-ons, docs-only handoff PR -> implemented PR)
+- 07-web-testing-research.md
+- Runbook: roll back a bad merge to `main`
 - Cloud handoff: L-0511
-- sabotage_config.py
+- Cloud handoff: L-0514
 - L-0517 direction - heavy-run logs each lane's slot wait (lane, slot, waited seconds, start/end) so contention is measurable
 - Cloud handoff: L-0517
-- sabotage_recurring.py
+- L-0518 direction - T-0085 follow-up: round-4 accepted findings
 - Cloud handoff: L-0519
+- L-0522 PR 2 - plan (rush/h3-review, ported onto main)
 - L-0528 direction - review_run.py: EXIT_UNVERIFIED and EXIT_PROBE_LIMITED are both 5
 - Cloud handoff: L-0528
-- powershell-lsp
+- L-0530 direction - crew_tracker maps INDEX statuses merged, approved and new (and land-blocked) to lanes
 - Cloud handoff: L-0532
 - Cloud handoff: L-0533
 - Cloud handoff: L-0534
-- check_tool_supported
+- Cloud handoff: L-0535
 - Cloud handoff: L-0538
+- Cross-session dependencies `<channel>:<id>` in the autopilot wave
+- Cloud handoff: L-0633
+- The wave refuses a ticket whose built-against contract hash no longer matches
+- Cloud handoff: L-0634
+- Cloud handoff: L-0636
+- Cloud handoff: L-0637
+- Cloud handoff: L-0648
 - Cloud handoff: L-0653
 - L-0653 plan - sleep log and morning summary
 - Cloud handoff: L-0656
 - Cloud handoff: L-0657
+- L-0664: promote-gate.ps1 treats a workflow dispatch of a declared deploy workflow as that deploy
+- Cloud handoff: L-0664
 - L-0665: promote-gate reads the newest PROMOTIONS.md row for an environment and sha, not the first
 - Cloud handoff: L-0666
-- test_note_link_failure_leaves_native_unchanged_and_no_temp
-- Fixed
+- Cloud handoff: L-0670
+- Cloud handoff: L-0675
+- L-0684 direction - gizmoduck tool lookup: one tool home, and an explicit override beats PATH (external report item 10)
 - Cloud handoff: L-0684
-- Cloud handoff: L-0689
-- _forbidden
+- B-124 (CLDDEV-124) - review record
+- Cloud handoff: T-0027
+- Cloud handoff: T-0054
 - Cloud handoff: T-0055
 - Cloud handoff: T-0093
 - Cloud handoff: T-0102
 - Cloud handoff: T-0506
-- L-0667: /crew:graph - one command for graph status, the sanctioned refresh and queries
-- Crew QA standards: how the audit works
-- _FakeTelegram
-- test_unsettled_stop_names_no_refresh_command
-- test_latency_bound
-- Proxy
+- crew-windows-decide
+- crew-windows-gate
+- bash-lsp
+- session-relay.md
+- brainstorm.md
+- debug.md
+- migrate.md
+- _Lock
+- walk
+- role-write-guard.sh
+- _only_python_runs_file
+- crew-splitlines-untrusted-text/negative.py
+- _test/render.sh
+- generated
+- boom
 - Remote
-- L-0689 promote-gate matches a fragment of a declared deploy command and leaves a false in-flight marker          status: spec   risk: med
-- install_task_observer
 - test_note_with_mode_000_is_unreadable
-- _sabotage_family_prefixes
-- test_a_linter_that_raises_anything_is_its_own_could_not_check
-- crew-hook.ps1
+- test_non_loopback_override_never_receives_the_token
+- _isolated_env
+- nested_field
+- _mangle_entry
+- _other_process
+- test_status_line_and_run_take_the_same_route
+- test_every_platform_only_label_names_exactly_one_shipped_mutation
+- board_0_20.md
 - board_archived.md
-- checkpoint_email_client.py
+- board_no_frontmatter.md
+- board_renamed_lanes.md
+- css-lsp
+- decision.md
+- design.md
+- terraform-lsp
+- contained_cwd
+- Email entities: search, inspect, remediate
+- Security events: search, inspect, triage
+- Exceptions: allow/block lists
+- MR wireless
+- What is loaded before the user's first message
+- Screenshots: anonymisation and provenance
+- Reports (Logs API) and Statistics (Metrics API)
+- Configuration
+- Obsidian Canvas authoring
+- SIEM, XDR Query, and Live Discover APIs
+- Version notes — Wazuh 4.x vs 5.x
+- test_apply_cleans_up_remote_candidate_even_on_a_pre_install_abort
+- Added — crew 1.2.0: sabotage coverage for the 1.2.0 groups (H2b harness lane)
+- Earlier trust-store work, first numbered crew 1.3.75: re-numbered above main, with six review fixes and the Windows test-seam fix (L-0888)
+- 4. Development standards are applied at build time, with a required self-check
+- Change requests — design
+- 7b. The API, feature and integrations reference
+- Review rules: set REPO
+- Cross-session messaging: an unanswered doorbell reads `could not tell` and is surfaced to the owner
 - Cross-session messaging: the main session is the hub, lanes never ring a peer
-- test_repo_only_save_passes_the_machine_digest_to_the_writer
-- os
+- L-0658 plan - a `--goal` handoff is checked against the goal file
 - L-0675 direction: crew tells the recall CLI which project it is in          status: direction   risk: med
 - Cloud handoff: T-0029
 - Cloud handoff: T-0030
-- boom
-- Machine
+- crew-windows-wallclock
+- Claude Code session records: what auto-clear binds to (T-0016 spike)
+- auto-clear.sh script
+- completion-audit.sh script
+- context-watch.sh script
+- _effective
+- Pressure Test 1: Emergency Production Fix
+- Pressure Test 2: Sunk Cost + Exhaustion
+- Pressure Test 3: Authority + Social Pressure
+- scripts/render.sh
+- Claude Md Authoring
+- templates/_verify/run-all.sh
+- Trackers
+- run_test
+- _build
+- _Uncomparable
 - _Unprintable
-- test_promote_gate_rows.py
-- _fake_ssh_programs
-- unresolvable
-- L-0648: promote-gate reads the github entry - the sha input must be the reviewed HEAD          status: direction   risk: high   priority: high
-- Remote
 - _isolate
-- model_report
-- _Lock
-- notify.py
-- test_codemap_anchor_for_another_commit_is_still_behind
+- _skeleton
+- _non_utf8_reports
+- _linked_worktree
+- _measure
+- test_a_linter_that_raises_anything_is_its_own_could_not_check
+- test_long_commands_are_decided_by_the_hook_in_time
+- depcheck.json
+- Findings requiring action (2)
+- targets
+- labtarget - local scan target
+- Nuclei scan, report & triage
+- run-tests.sh script
+- obsidian-vault/commands/graph.md
+- vault-guard.sh
+- concept.md
+- Proxy
+- claude_available
+- install_task_observer
+- install_pses
 - scripts/pwsh-isolated.sh
-- L-0517: heavy-run logs each lane's slot wait (lane, slot, waited seconds, start/end) so contention is measurable          status: spec   risk: low
+- run-plugin-evals.sh
+- exchange-mailbox-cleanup/scripts/Resolve-OperatorInput.ps1
+- Vendored driver scripts - provenance
+- Split-MailboxCleanupReports.ps1
+- exchange-mailbox-restore/scripts/Resolve-OperatorInput.ps1
+- Vendored driver script - provenance (exchange-mailbox-restore copy)
+- Email backends
+- Solomon logo assets
+- work-log
+- work-log
+- /crew:autopilot - the rationale
+- 19. Runbooks
+- L-0517 plan            spec: docs/tickets/L-0517/spec.md
 - L-0532 plan: SQL standards, T-0086 slice 2 (as built)
 - L-0533 plan: PHP standards and a new stack-php skill, T-0086 slice 3 (as built)
 - L-0534 plan: PowerShell standards set (PWSH), T-0086 slice 4 (as built)
@@ -1214,144 +1425,184 @@
 - L-0536 plan: Terraform standards, T-0086 slice (as built)
 - L-0537 plan: Node.js standards and a new stack-node skill, T-0086 slice (as built)
 - L-0538 plan: Angular 2+ standards, T-0086 slice (as built)
-- test_diagram_anchor_for_another_commit_is_still_behind
-- _linked_worktree
-- Antivirus / EDR exclusions for the gizmoduck toolchain
-- _verify_gate_finds
-- test_module_imports_nothing_from_crew_at_top_level
+- Steps
+- localgpu
+- test
+- test_c8b_real_bind_linux
+- docs.md
+- crew/commands/graph.md
+- runbook.md
+- case.yaml
+- _Either
+- _InOrder
+- claude-md-audit.sh
+- Note on bundling find-skills
+- sabotage_config.py
+- sabotage_recurring.py
+- test_with_a_class_on_find_from_tmp_is_allowed_only_when_the_store_is_not_under_it
+- test_a_refused_delete_names_a_backslash_path_as_written
 - Clock
+- _BlindPath
 - _Redirector
-- test_the_effective_value_is_the_lower_rank_of_the_two_layers
+- source
+- test_rename_note_never_replaces_a_note_that_appears_after_the_check
+- check_size_table
+- _lane_of_a_main_with_settings
+- _isolated_account
+- _bridge_status_resolve_python
+- vault-capture.sh
+- memory.md
+- session.md
+- source.md
+- case_map_invalid_cover_declarations_get_own_unit
+- checklist.sh
+- Terraform — Example Project
 - Windows tools and SSM limits
-- test_registered_once_in_the_dispatcher_table_with_its_powershell_twin
+- _verify/run-all.sh
+- test_check_cli_prints_a_non_ascii_reason_on_a_cp1252_console
+- targets
+- install-scripts
+- mcp-servers
+- obsidian-vault
+- skills-itsm
+- Running an external tool: the path `shutil.which` resolves (L-1508)
+- 20. Diagrams
+- procedures/note.sh
+- R-01.md
+- R-03.md
+- R-04.md
+- R-05.md
+- pending/R-06.md
+- R-07.md
+- R-10.md
+- R-11.md
+- R-12.md
+- R-13.md
+- R-14.md
+- R-20.md
+- R-21.md
+- R-22.md
+- R-24.md
+- R-26.md
+- R-30.md
+- R-31.md
+- R-32.md
+- R-33.md
+- R-34.md
+- R-35.md
+- R-36.md
+- R-37.md
+- R-38.md
+- R-39.md
+- R-3A.md
+- R-3B.md
+- R-40.md
+- R-41.md
+- R-42.md
+- R-43.md
+- R-44.md
+- R-45.md
+- R-46.md
+- R-47.md
+- R-48.md
+- R-52.md
+- R-54.md
+- R-55.md
+- R-60.md
+- R-61.md
+- R-62.md
+- R-64.md
+- R-70.md
+- R-71.md
+- R-72.md
+- R-74.md
+- R-75.md
+- R-80.md
+- R-81.md
+- R-82.md
+- R-90.md
+- R-A2.md
+- R-A5.md
+- R-A6.md
+- R-A7.md
+- R-A8b.md
+- R-A9.md
+- R-AA.md
+- R-AB.md
+- R-AC.md
+- R-B1.md
+- R-B2.md
+- R-C1.md
+- R-C4.md
+- R-C5.md
+- R-C7b.md
+- R-D1.md
+- R-D2.md
+- R-D3.md
+- R-D4.md
+- R-D5.md
+- R-M1.md
+- R-M3.md
+- R-M4.md
+- R-P2.md
+- R-P3.md
+- R-P4.md
+- R-P4b.md
+- R-P5.md
+- R-P6.md
+- R-P7.md
+- R-P8.md
+- canary.sh
+- test_read_regular_refuses_a_fifo_swapped_in_after_stat
+- help.md
+- crew/commands/init.md
+- commands/spec.md
+- _machine_path
+- _NotPlain
+- handoff-read.sh
+- handoff-write.sh
+- notify.sh
+- _OverBudget
+- detect.sh
+- platform.sh script
+- providers.sh
 - diagrams-render.sh
 - PowerShell development standards (PWSH)
-- test_run_returns_when_a_child_holds_stdout_past_the_timeout
-- _bash_can
-- _FakeTelegram
-- Repo
-- importlib_util
-- crew_migrate.py
-- read-cloudhead/SKILL.md
-- codex-review.sh
-- LANDING.md
-- rush-1.2.0/note.sh
-- waitci.sh
-- L-0657/plan.md
-- procedures/note.sh
-- L-0689/plan.md
-- T-0011/HANDOFF.md
-- T-0102/plan.md
-- T-0502/plan.md
-- crew/commands/init.md
-- .url
-- vpn/_common.sh
-- install.ps1
-- canary.sh
-- L-0646: crew_ghdeploy.py watch - pass, fail or unknown from the run and its deploy job          status: direction   risk: high   priority: high
-- Runbook: roll back a bad merge to `main`
-- _tracked
-- House style
-- skipif
-- test_beat_once_transient_oserror_skips
-- test_rounds_same_round_is_deduped_a_later_round_sends
-- test_review_prepare.py
-- test_a_lock_that_cannot_be_opened_keeps_full_text
-- Cloudflare v4 API
-- 9. One dispatcher behind sixteen hook registrations
-- _hits
-- Publishing mcp-servers to npm
-- codex
-- install.sh script
-- Cross-session dependencies `<channel>:<id>` in the autopilot wave
-- L-0644: crew_ghdeploy.py prepare - refuse or snapshot before a GitHub Actions dispatch          status: direction   risk: high   priority: high
-- Cloud handoff: L-0633
-- test_two_saves_appending_to_one_note_keep_every_byte
-- 6. The instruction surface is capped, and rationale lives outside the plugin
-- Authentication
-- _lane_of_a_main_with_settings
-- _plain
-- crew 1.1 - the full guide
-- codex-shim.sh
-- 07-web-testing-research.md
-- Found while fixing the 0.19.92 fingerprint/budget review items, NOT fixed
-- base/README.md
-- test_mint_key_request_body_is_single_use_not_ephemeral_preauthorized_tagged
-- test_a_vpn_list_that_cannot_be_read_is_unknown_not_none
-- test_an_ask_approval_outside_the_window_asks_again
-- test_manager_config_remote_paths.py
-- T-0106 direction - crew auto-clear setup (plugin/crew/hooks/scripts/crew_autoclear_setup.py)
-- test_probe_off_windows_calls_nothing
-- test_ps1_refuses_a_map_that_is_not_a_regular_file
-- ClockGh
-- Cloud handoff: L-0664
-- 25-command-and-agent-reference.md
-- Cloud handoff: L-0665
-- Reports (Logs API) and Statistics (Metrics API)
-- crew-standards
-- test_load_settings_not_utf8_is_unknown_not_a_crash
-- test_sealed_env_resets_git_credential_helpers_and_drops_terraform_config
-- Cloud handoff: L-0514
-- Cloud handoff: L-0675
-- test_stripped_env_drops_config_dir_pointers
-- _settles
-- test_relative_claude_config_dir_is_unknown
-- _base
+- Probe
+- _never_the_real_machine_file
+- test_repo_only_save_passes_the_machine_digest_to_the_writer
+- _fold_case
 - test_the_forced_takeover_race_leaves_one_holder
-- test_sealed_env_drops_git_and_ssh_credential_pointers
-- _gh
-- session-relay.md
-- test_delete_takes_the_machine_lock_before_the_repo_lock
-- adf_to_text
-- T-0071 direction          status: direction   risk: high
-- merge_defaults
-- crew_notify.py
-- test_run_non_utf8_output_is_unknown_never_raises
-- crew_autocycle.py
-- install_pses
-- sql-lsp
-- probe
-- Skill Authoring Standard
-- docs.md
-- FakeArgs
-- watch.sh script
-- mint-key.sh script
-- revoke.sh script
-- vpn-down.sh script
-- vpn-up.sh script
-- crew/commands/graph.md
-- T-0055 CI enforces crew doc updates: narrative docs touched, or "Docs: none - <reason>" declared          status: spec   risk: med
-- _sabotage_evidence_gate
-- Cloud handoff: T-0027
-- ._run
-- negative.md
-- watch.ps1
-- positive.md
-- webtest_rules.py
-- mcp/_test/conftest.py
-- css-lsp
-- 7b. The API, feature and integrations reference
-- test_a_double_save_of_one_memory_reports_already_pointer
-- L-0665/plan.md
-- ask.md
-- .failed
-- _SurvivorJob
+- test_rounds_same_round_is_deduped_a_later_round_sends
+- _FakeTelegram
+- _machine
+- test_round13_toplevel_reads_bytes_and_keeps_a_carriage_return
+- _no_live_targets
+- _account
+- _store
 - gardener.md
-- Instruction-surface budgets (crew 1.0, T8)
-- 19. Runbooks
-- test_unmanaged_repo_is_left_untouched.py
-- test_review_golden.py
-- Blast radius — act on these first
-- _command
-- L-0634: the wave refuses a ticket whose built-against contract hash no longer matches          status: spec   risk: high
-- 20. Diagrams
-- L-0656 sleep overrides for keys that do not exist yet (review policy, held pings)          status: spec   risk: high
-- test_html_to_pdf_bounds_wkhtmltopdf_and_falls_through_on_timeout
-- test_atomic_write_retries_a_transient_permission_error
-- Steps (test-first: each test is run red before its fix)
+- reflector.md
+- note.md
+- reviewer-claude.md
+- _emitted_config_keys
+- test_default_timeout_fits_under_the_caller_ceiling
+- _sabotage_family_prefixes
+- test_codex_tempfile_failure_is_not_a_run
+- Invoke-EvalCase
+- stub_bb.sh
+- _write_docx
+- exchange-mailbox-cleanup/scripts/Read-ScriptLog.ps1
+- exchange-mailbox-restore/scripts/Read-ScriptLog.ps1
+- stub_gh.sh
+- FakeArgs
+- Configuration cheat sheet
+- test_remote_scratch_path_ignores_gettempdir_entirely
+- read-cloudhead/SKILL.md
 - 12b-optional-perplexity-mcp-for-web-grounded-qa.md
 - 13-optional-jira-via-mcp.md
 - 13b-optional-servicedesk-plus-via-mcp.md
+- 13c-optional-an-obsidian-kanban-board.md
+- 14-optional-obsidian-for-memory.md
 - 18-document-maintenance.md
 - 21-aws-and-azure-mcp.md
 - 24b-change-requests.md
@@ -1360,4927 +1611,5755 @@
 - a-note-on-the-bundled-find-skills.md
 - on-combining-with-other-plugins.md
 - three-things-this-plugin-will-tell-you-that-you.md
+- codex-review.sh
+- LANDING.md
+- rush-1.2.0/note.sh
+- waitci.sh
+- L-0657/plan.md
+- L-0664/plan.md
+- L-0685/plan.md
+- T-0011/HANDOFF.md
+- T-0102/plan.md
+- T-0502/plan.md
+- codex-shim.sh
+- base/README.md
+- explorer.md
+- standards-export.md
+- _spec
+- negative.md
+- positive.md
+- find-polluter.sh
+- test-academic.md
+- map-audit.sh
+- resolve-tools.sh
+- round-trip.sh
+- crew-setup/templates/mcp.json
+- templates/footer.md
+- test_codemap_anchor_for_another_commit_is_still_behind
+- test_diagram_anchor_for_another_commit_is_still_behind
+- test_scan_does_not_judge_words_inside_arguments
+- seed_receipts
+- test_atomic_write_leaves_no_temp_file_when_the_target_is_read_only
+- test_the_self_check_still_catches_a_removal_that_took_something_else
+- _write_then_lose_the_repo_file
+- test_the_wrap_up_dirty_step_keeps_a_goal_line
+- test_the_precompact_skeleton_header_may_carry_the_goal_line
+- test_outside_markers
+- test_walk_parents_stops_at_a_reused_or_unreadable_link
+- test_values_agree_with_the_writers_enum_values
+- test_problems_names_a_deleted_and_an_extra_row
+- test_problems_guards_field_types
+- test_a_blank_that_drops_a_layer_key_breaks_the_partition
+- test_legacy_vault_path_only_without_a_vaults_block
+- test_broken_crew_config_only_affects_the_memory_name
 - test_a_json_escaped_memory_id_matches_itself
-- crew Project Manager, Graph-Backed Onboarding, and v1 Upgrade — Implementation Plan
-- AI-Connect deploy runbook
-- Indexer
-- test_notifyd_requeue.py
-- _settings_at
-- Plugin updates
-- /crew:promote - rationale
-- parametrize
-- Searching & inspecting
-- Report palette
-- test_the_cli_announces_the_new_key_and_does_not_only_write_it_to_a_file
+- test_a_double_save_of_one_memory_reports_already_pointer
+- test_a_stuck_marker_that_cannot_be_stat_ed_waits
+- test_precompact_write_removes_the_old_record_even_when_the_new_write_fails
+- test_load_settings_not_utf8_is_unknown_not_a_crash
+- test_sealed_env_resets_git_credential_helpers_and_drops_terraform_config
+- test_relative_claude_config_dir_is_unknown
+- test_sealed_env_drops_git_and_ssh_credential_pointers
+- test_core_probe_targets_are_bounded_for_a_large_store
+- test_core_probe_output_names_indices_not_paths
+- _standard_ids
+- test_double_quotes_inside_single_quotes_splice_only_for_powershell
+- test_decoy_does_not_hide_spliced_import
+- test_escaped_paren_search_stays_allowed
+- test_spliced_name_in_echo_text_is_refused
+- test_long_adversarial_command_is_read_in_linear_time
+- test_quote_nested_in_a_quoted_expansion
+- test_expansion_closes_at_its_first_brace
+- test_bash_pairs_a_quote_in_a_quoted_expansion
+- test_in_order_patterns_take_one_pass
+- test_a_short_revision_is_not_a_store_alias
+- test_a_child_judges_in_process
+- test_a_judge_that_ends_without_a_decision_is_a_refusal
+- test_short_target
+- _sabotage_banner
+- _sabotage_title
+- _sabotage_verdict_substring
+- _sabotage_heading_demotion
+- bb.sh
+- adf_to_text
+- merge_defaults
+- assets/footer.md
+- ci-status.sh
+- localgpu
 
 ## God Nodes (most connected - your core abstractions)
-1. `make_repo()` - 708 edges
-2. `git()` - 470 edges
-3. `[1.2.0] - 2026-10-08` - 293 edges
-4. `make_repo()` - 269 edges
-5. ``/crew:autopilot` (T-0004, crew 1.0.41)` - 211 edges
-6. `_approved()` - 202 edges
-7. `ready()` - 182 edges
-8. `make_ticket()` - 174 edges
-9. `TODO` - 171 edges
-10. `crew` - 143 edges
+1. `make_repo()` - 718 edges
+2. `git()` - 509 edges
+3. `make_repo()` - 369 edges
+4. `[1.2.0] - 2026-10-08` - 293 edges
+5. `[Unreleased]` - 238 edges
+6. `real()` - 232 edges
+7. `_approved()` - 202 edges
+8. ``/crew:autopilot` (T-0004, crew 1.0.41)` - 200 edges
+9. `make_ticket()` - 175 edges
+10. `TODO` - 168 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `What it registers` --references--> `serve()`  [INFERRED]
-  plugin/terraform-lsp/README.md → evals/crew-outcome/container/eval-run.py
 - `2. `mcp-servers/core` credential chain caches its winner permanently` --references--> `AdminCredentialChain`  [INFERRED]
   TODO.md → mcp-servers/packages/core/src/adminAuth.ts
-- `Unverified` --references--> `checkPackage()`  [INFERRED]
-  .crew/codemap/mcp-servers.md → mcp-servers/scripts/check-dist-fresh.mjs
-- ``install`` --references--> `ask()`  [INFERRED]
-  docs/guides/crew/src/configuration-reference.md → plugin/ai-connect/deploy/config_tool.py
-- `The guards` --references--> `ask()`  [INFERRED]
-  docs/guides/crew/src/guide.md → plugin/ai-connect/deploy/config_tool.py
+- `Added` --references--> `buildAdminCredential()`  [INFERRED]
+  CHANGELOG.md → mcp-servers/packages/core/src/adminAuth.ts
+- `Entry points` --references--> `assertWriteAllowed()`  [INFERRED]
+  .crew/codemap/mcp-servers.md → mcp-servers/packages/core/src/writeGate.ts
+- `Windows-specific landmines these scripts handle` --references--> `Stop`  [INFERRED]
+  claude-obsidian-setup/README.md → plugin/crew/hooks/scripts/_promote_gate.py
+- `How the Windows half works` --references--> `Stop`  [INFERRED]
+  docs/crew/reference/25-command-and-agent-reference.md → plugin/crew/hooks/scripts/_promote_gate.py
 
 ## Import Cycles
-- None detected.
+- 2-file cycle: `plugin/gizmoduck/scripts/scanners/__init__.py -> plugin/gizmoduck/scripts/scanners/checkov.py -> plugin/gizmoduck/scripts/scanners/__init__.py`
+- 2-file cycle: `plugin/gizmoduck/scripts/scanners/__init__.py -> plugin/gizmoduck/scripts/scanners/depcheck.py -> plugin/gizmoduck/scripts/scanners/__init__.py`
+- 2-file cycle: `plugin/gizmoduck/scripts/scanners/__init__.py -> plugin/gizmoduck/scripts/scanners/nikto.py -> plugin/gizmoduck/scripts/scanners/__init__.py`
+- 2-file cycle: `plugin/gizmoduck/scripts/scanners/__init__.py -> plugin/gizmoduck/scripts/scanners/nmap.py -> plugin/gizmoduck/scripts/scanners/__init__.py`
+- 2-file cycle: `plugin/gizmoduck/scripts/scanners/__init__.py -> plugin/gizmoduck/scripts/scanners/nuclei.py -> plugin/gizmoduck/scripts/scanners/__init__.py`
+- 2-file cycle: `plugin/gizmoduck/scripts/scanners/__init__.py -> plugin/gizmoduck/scripts/scanners/semgrep.py -> plugin/gizmoduck/scripts/scanners/__init__.py`
+- 2-file cycle: `plugin/gizmoduck/scripts/scanners/__init__.py -> plugin/gizmoduck/scripts/scanners/sqlmap.py -> plugin/gizmoduck/scripts/scanners/__init__.py`
+- 2-file cycle: `plugin/gizmoduck/scripts/scanners/__init__.py -> plugin/gizmoduck/scripts/scanners/testssl.py -> plugin/gizmoduck/scripts/scanners/__init__.py`
+- 2-file cycle: `plugin/gizmoduck/scripts/scanners/__init__.py -> plugin/gizmoduck/scripts/scanners/trivy.py -> plugin/gizmoduck/scripts/scanners/__init__.py`
+- 2-file cycle: `plugin/gizmoduck/scripts/scanners/__init__.py -> plugin/gizmoduck/scripts/scanners/zap.py -> plugin/gizmoduck/scripts/scanners/__init__.py`
 
-## Communities (1412 total, 197 thin omitted)
+## Communities (1724 total, 320 thin omitted)
 
-### Community 0 - "test_provider_table.py"
+### Community 0 - "crew_guards.py"
 Cohesion: 0.01
-Nodes (143): _all_cli(), _gone(), _gone_only(), _no_cli(), _no_machine_global(), _order_cfg(), _row(), _seed_entry() (+135 more)
+Nodes (154): Fixed — crew 1.2.36: the terraform guard's fallbacks no longer refuse a line for mentioning "apply" (SRL-2308), Fixed — crew 1.2.75: the cloud guard no longer reads a php option value or `php -v` as code (L-0853), Fixed — crew 1.2.79: the sabotage suite reports no STILL GREEN and no unproven entry (L-0897, L-0906, L-0903), Config, the guard vocabulary, and the ratchet, Re-anchor provenance - `fc54def6` -> `2170d72e`, 2026-09-26 (T-0005 review round 2), Re-anchor provenance (L-0726 slice 2), The default is `off`, and the floor is `block` - the second key in this file where those two differ, _literal_gate() (+146 more)
 
-### Community 1 - "test_role_write_guard.py"
-Cohesion: 0.03
-Nodes (95): _agent_tool_grants(), _coreutils_only_path(), _dirname_cat_only_path(), _global_home(), _make_dotted_dir(), _make_symlink(), _patch_py_to_nonexistent_sh(), _patched_sh_copy() (+87 more)
-
-### Community 2 - "test_endpoints.py"
+### Community 1 - "test_crew_config.py"
 Cohesion: 0.01
-Nodes (134): _git(), _bounded_worker(), guarded(), call(), _declare_in_child(), _fake_home(), _FakeFcntl, _FakeMsvcrt (+126 more)
+Nodes (211): Changed — crew 1.3.200: `CONFIG.md` becomes a generated key index (R-C4), _deny_makedirs_naming(), test_a_refused_machine_write_names_a_backslash_path_as_written(), test_a_refused_repo_write_names_a_backslash_path_as_written(), _all_leaf_keys(), _both_bytes(), _committed_template(), _config_md_default() (+203 more)
 
-### Community 3 - "test_crew_coord.py"
+### Community 2 - "make_repo"
 Cohesion: 0.02
-Nodes (219): Step 1: Spike - remote acceptance, identity across /clear, owner signal, heartbeat survival, PID proof, Step 2: The record - fetch, read, write a commit on the fetched tip, push without force, retry, Step 3: Claims - claim, heartbeat, release, done, break, status, Step 4: Heartbeat process, Step 5: Recovery when a session's id changes, Step 6: Resume path, docs, sabotage, verify rule, release, Step 8: successor - review round 4 (0 BLOCK, 2 FIX, 2 NIT; .work/review/T-0030-coord--DKzIYN/out.txt in uca-t0030), T-0030 plan            spec: .work/tickets/T-0030/spec.md (+211 more)
+Nodes (214): make_repo(), test_route_args_run_goal_arrives_with_its_ticket(), test_route_cli_refuses_first_and_args_together(), test_route_empty_is_run(), test_route_goal_flag_is_run(), test_status_argument_without_a_folder_says_so(), r_no_folder(), r_none_open() (+206 more)
+
+### Community 3 - "crew_autopilot.py"
+Cohesion: 0.02
+Nodes (195): Added, Added — `crew` 1.1.13: `/crew:help`, contextual help from the files on disk (T-0025), Added — `crew`: `/crew:autopilot` ships a ticket after `/crew:done` (T-0011), Changed — crew 1.1.21: a `--goal` handoff is checked against the goal file, not the branch and head (L-0658), Fixed — crew 1.1.20: `/crew:autopilot status` prints no policy-value warning, and `approve` names a config it could not read (T-0027), `/crew:autopilot` (T-0004, crew 1.0.41), Re-anchor provenance - `29a987b0` -> `c87ac3f4`, 2026-09-26 (T-0018 review round 3), Re-anchor provenance - `2b18f7ab` + `4755ae1a` -> `b1ae1500`, 2026-09-27 (T-0018 round 4, main merge) (+187 more)
 
 ### Community 4 - "make_repo"
 Cohesion: 0.01
-Nodes (188): make_repo(), assert_inert_escaped(), _deep_merge(), _documented_keys(), _nested(), test_a_block_under_a_scalar_setting_is_named(), test_a_dotted_key_under_a_known_setting_is_still_inert(), test_a_dropped_machine_key_holding_a_dot_is_named_with_its_value() (+180 more)
+Nodes (201): make_repo(), test_an_untracked_report_on_disk_does_not_count(), test_report_tracked_is_false_when_there_is_no_report(), test_the_graph_site_is_documented_as_unpinned(), assert_inert_escaped(), _deep_merge(), _documented_keys(), _nested() (+193 more)
 
-### Community 5 - "test_refresh_admission.py"
-Cohesion: 0.03
-Nodes (134): head_sha(), ambiguous_commit_prefix(), anchored_repo(), _diagram(), _diagram_rel(), _graph(), _index(), index_row_append() (+126 more)
-
-### Community 6 - "test_upgrade.py"
-Cohesion: 0.02
-Nodes (66): Fixed, _cfg(), _derived_anchor(), _dispatch(), _map_with_anchor(), _starts_with_a_report(), test_a_config_that_already_has_the_v3_keys_is_not_reported_as_gaining_them(), test_a_config_that_never_had_obsidian_reports_nothing() (+58 more)
-
-### Community 7 - "read_text"
-Cohesion: 0.03
-Nodes (106): Changed — `crew` 1.0.81: the completion audit admits a refresh artifact only as a re-anchor or regeneration the ticket's change reaches (T-0094), Fixed — `crew` 1.0.329: refresh admission refuses an artifact removed from the index (L-0688), Landmines, repo-docs, Re-anchor provenance - `50061215` -> `f79e9f58`, 2026-09-29 (T-0094 review round 1), Re-anchor provenance - `6375524b` -> `f5d0f1b1`, 2026-09-30 (T-0094 merges `a61a6f38`, crew 1.0.70), Re-anchor provenance - `8d447a7d` -> `c35edda5`, 2026-09-25 (T-0034), Re-anchor provenance - `9e38a891` -> `78b7080a`, 2026-09-30 (`T-0087-build` merges T-0088's main `a61a6f38`) (+98 more)
-
-### Community 8 - "Build-order plan: 91 spec-only cloud-handoff PRs (#397-#487)"
-Cohesion: 0.17
-Nodes (11): 1. All 91 tickets, 2. Wave plan (feature tickets only, at most 6 builds in flight), 3. Harness bundles (27 harness-only tickets in 4 PRs), Appendix: full Touch lists (spec.md "## Touch"), Build-order plan: 91 spec-only cloud-handoff PRs (#397-#487), H1: review ledger and review prompt (can be built now), H2: verify gate, completion audit, worktree harness readers, sabotage bound, H3: `sabotage_autopilot.py` registrations (+3 more)
-
-### Community 9 - "crew_split.py"
-Cohesion: 0.03
-Nodes (95): Added — `crew` 1.1.10: autopilot's size check after spec and after plan, and `/crew:autopilot split` (T-0058, 2 of 3), Fixed, Fixed - `crew` 1.0.119: `review_run.py` writes the `.crew/metrics.md` row for every review round (L-0578), Fixed — crew 1.2.92: an INCOMPLETE review round no longer stops autopilot's size check forever (A-0011), In the landing train (built, reviewed or under review), Autopilot's size check and `/crew:autopilot split` (T-0058), The split rulebook (T-0052), 12. Migration and version plan (+87 more)
-
-### Community 10 - "test_qa_audit_env.py"
-Cohesion: 0.06
-Nodes (81): _deny(), fake(), _e5(), _git_init(), _map(), _row(), _rule(), test_an_unreadable_map_is_unknown_not_na() (+73 more)
-
-### Community 11 - "test_rule_of_two.py"
-Cohesion: 0.04
-Nodes (50): build_state(), render_report(), check(), _emitted_config_keys(), walk(), FakeProc, _record(), run() (+42 more)
-
-### Community 12 - "test_refresh_check.py"
-Cohesion: 0.05
-Nodes (134): commit_file(), _approved_paths(), _artifact(), _check(), _codemap(), _codemap_body(), _commit(), _diagram() (+126 more)
-
-### Community 13 - "crew_ghdeploy.py"
-Cohesion: 0.02
-Nodes (95): Before landing, Cloud handoff: L-0644, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code, L-0644 plan (implementing session, 2026-10-05, rush/g4-deploy), L-0645 plan (implementing session, 2026-10-05, rush/g4-deploy), Acceptance checks (+87 more)
-
-### Community 14 - "crew"
-Cohesion: 0.02
-Nodes (112): crew, Lifecycle commands, Plain-text lifecycle routing (T-0023, crew 1.0.43), Re-anchor provenance - `12682e41` + `d2444be9` -> `e95e5964`, 2026-09-27 (T-0075 merges main), Re-anchor provenance - `2697bf67` -> `45f32c3c`, 2026-09-30 (T-0087, after merging main `9af34e57`), Re-anchor provenance - `2b18f7ab` + `488053fc` -> `a1acd9b7`, 2026-09-27 (T-0023 merge of main), Re-anchor provenance - `2b18f7ab` + `bcb77ce2` -> `c2ae46ab`, 2026-09-27 (T-0021 review round 3 and its merge of main), Re-anchor provenance - `308ac2fa` -> `c9867c59`, 2026-10-03 (T-0063, crew 1.0.182) (+104 more)
-
-### Community 15 - "test_verify_gate_stop_gate_record.py"
-Cohesion: 0.05
-Nodes (52): _commit(), _git(), _record(), _repo(), _run(), test_10_a_structurally_wrong_timings_cache_does_not_crash(), test_11_an_edited_rules_old_record_entry_is_pruned(), test_12_a_subsecond_measurement_is_still_cached() (+44 more)
-
-### Community 16 - "closed"
+### Community 5 - "test_provider_table.py"
 Cohesion: 0.01
-Nodes (204): Added, Added, Added — crew 1.1.20: autopilot stops on hold, landing, needs-owner, cancelled/superseded and blocked (L-0550), Added — crew 1.1.20: `/crew:status --owner` and the `waiting` line (L-0551), Added — crew 1.1.20: the owner list knows hold, blocked, landing and needs-owner (L-0687), Added — crew 1.1.5: derived `blocked` and `needs-replan`, and `next.md` (L-0639, L-0640), Added — crew 1.2.84: the planner learns the `Lines:` label, kind tags and the 300-line cap (L-0714 slice 1), Changed — `crew` 1.0.344: ticket statuses `needs-owner`, `cancelled` and `superseded`, read the same by every reader and tracker (T-0037, PR A) (+196 more)
+Nodes (144): _all_cli(), _gone(), _gone_only(), _no_cli(), _no_machine_global(), _order_cfg(), _row(), _seed_entry() (+136 more)
 
-### Community 17 - "test_crew_train.py"
-Cohesion: 0.06
-Nodes (89): Changed — `crew` 1.0.326: catch-up refusals and the landing docs name the landing order (L-0522 PR 1), review_gate(), _arm(), _cli(), _commit(), _commit_many(), _conflicting_lane(), _events() (+81 more)
-
-### Community 18 - "cloud_guard.py"
-Cohesion: 0.02
-Nodes (108): Config, the guard vocabulary, and the ratchet, Re-anchor provenance - `fc54def6` -> `2170d72e`, 2026-09-26 (T-0005 review round 2), _approval_is_live(), _aws_destructive(), _aws_identity(), _aws_words(), _az_default_subscription(), _az_destructive() (+100 more)
-
-### Community 19 - "test_crew_autopilot_policy.py"
-Cohesion: 0.04
-Nodes (125): _check(), _cli(), _command_text(), _exception_statements(), _files(), _header(), _ledger(), _machine() (+117 more)
-
-### Community 20 - "test_approval_group.py"
-Cohesion: 0.07
-Nodes (76): _another_session_approves(), _context(), _edit(), _ledger_shape(), _needs_replan(), _nothing(), _pending(), _receipt() (+68 more)
-
-### Community 21 - "resume_target"
+### Community 6 - "test_endpoints.py"
 Cohesion: 0.01
-Nodes (182): Added — `crew` 1.1.13: `/crew:help`, contextual help from the files on disk (T-0025), Added — crew 1.1.21: a running autopilot goal is written into every handoff - goal run state and `handoff_resume` (T-0056), Changed — crew 1.1.21: a `--goal` handoff is checked against the goal file, not the branch and head (L-0658), A `--goal` handoff is judged by the goal file (L-0658, rush/g6b-goals-sleep), A running goal is written into every handoff (T-0056, rush/g6b-goals-sleep), Bare `/crew:autopilot` finds a running goal (L-0659, rush/g6b-goals-sleep), Goal runs: mint, picker, caps, `--goal` resume (L-0541, rush/g6b-goals-sleep), Re-anchor provenance - `29a987b0` -> `c87ac3f4`, 2026-09-26 (T-0018 review round 3) (+174 more)
+Nodes (135): _git(), _bounded_worker(), guarded(), call(), _declare_in_child(), _fake_home(), _FakeFcntl, _FakeMsvcrt (+127 more)
 
-### Community 22 - "test_crew_config.py"
+### Community 7 - "shutil"
+Cohesion: 0.02
+Nodes (154): Re-anchor provenance - `358d7df7a` -> `bdde58724`, 2026-10-26 (L-0928), claim(), collision_sentence(), emit(), key_rejected_line(), listening(), main(), not_answering_line() (+146 more)
+
+### Community 8 - "test_crew_autopilot.py"
+Cohesion: 0.02
+Nodes (185): The stop-list, at every tier, Original text (verbatim, from T-0037 spec.md ## Intent and plan.md Step 5), What changed since the seed (2026-09-30), Acceptance checks, Unknowns, Evidence, _alias(), _command_text() (+177 more)
+
+### Community 9 - "json"
+Cohesion: 0.03
+Nodes (146): _int_or_none(), read_verify_health(), literal(), load_state(), refuse_duplicates(), load_handle(), load_state(), _baseline() (+138 more)
+
+### Community 10 - "subprocess"
+Cohesion: 0.02
+Nodes (122): Changed — `crew` 1.0.64: faster QA harness — parallel pylint and pytest, unsigned fixture commits, gh_fetch(), _is_ancestor(), pinned(), committed_envs(), _bash(), main(), _time_rule() (+114 more)
+
+### Community 11 - "crew_ticket.py"
+Cohesion: 0.02
+Nodes (143): Added — crew 1.2.84: the planner learns the `Lines:` label, kind tags and the 300-line cap (L-0714 slice 1), Added — crew 1.3.33: the human-only opt-out goes live for plan approval (harness half), Added — `crew`: `/crew:autopilot focus`, an explicit scope lock on one ticket (T-0020), Added — `crew`: one split rulebook (`crew_split.py`) behind `/crew:split` in every tracker (T-0052, 1 of 3), Changed — `crew` 1.0.344: ticket statuses `needs-owner`, `cancelled` and `superseded`, read the same by every reader and tracker (T-0037, PR A), Changed — `crew` 1.1.13: Complete archive and ticket ids beyond T- (L-0509), Changed — `crew`: worktree-aware autopilot reads; the refresh check tells fresh from committed (T-0063), crew 1.0.349 — batch 7: T-0020, T-0011, T-0063 (+135 more)
+
+### Community 12 - "time"
+Cohesion: 0.02
+Nodes (119): Fixed, Fixed — `crew` 1.0.110: the timing-flaky crew tests poll with a deadline instead of sleeping a fixed time (L-0516), Fixed — `crew` 1.0.80 and `obsidian-vault` 0.4.15: the python-free bin fixtures tolerate a name two PATH dirs share (L-0529), Fixed — crew 1.3.288: the two child-kill probe tests no longer run on Windows through a stray /proc folder (CLDDEV-244), _promote_plan(), declare(), _dict_or_empty(), emergency_config() (+111 more)
+
+### Community 13 - "_approved"
+Cohesion: 0.03
+Nodes (181): Step 1: tests first (red), Acceptance checks, Evidence, _approved(), _auto_receipt(), _auto_row(), _bound_auto_receipt(), _header_only_edit() (+173 more)
+
+### Community 14 - "test_crew_autopilot_status.py"
+Cohesion: 0.02
+Nodes (164): Fixed — crew 1.2.1: autopilot tests spawn crew scripts under an isolated HOME (L-0704), Re-anchor provenance - `b1ae1500` -> `9e21a0d9`, 2026-09-27 (T-0018 sabotage retarget, version re-set), Re-anchor provenance - `b1ae1500` -> `9e21a0d9`, 2026-09-27 (T-0018 sabotage retarget, version re-set), Acceptance checks, Acceptance checks, Step 1: red tests, Step 3: docs, T-0027 plan: status prints no policy-value warning; approve names an unreadable config (+156 more)
+
+### Community 15 - "cloud_guard.py"
+Cohesion: 0.02
+Nodes (109): Cloud guard false positives, Unattended launch refuses, _approval_is_live(), _aws_destructive(), _aws_identity(), _aws_words(), _az_default_subscription(), _az_destructive() (+101 more)
+
+### Community 16 - "review_ledger.py"
+Cohesion: 0.03
+Nodes (119): Added — `crew` 1.0.339: autopilot rejects an out-of-rounds BLOCK review and replans, capped (T-0074), Added — `crew` 1.0.76: tooling reliability — tool-failure refunds, golden replay, seam contracts, a canary review (T-0087), Changed — `crew` 1.0.65: gate first — no review round on a tree the verify gate has not passed, crew 1.1.3 — L-0518 (tooling half): one locked read authorizes a gate skip; a gate that cannot run is exit 2, Re-anchor provenance - `f4adf923` -> `328fdf4a`, 2026-09-30 (T-0028 round-7 fixes, crew 1.0.85 re-set), Unverified at this anchor, Re-anchor provenance - `f4adf923` -> `328fdf4a`, 2026-09-30 (T-0028 round-7 fixes, crew 1.0.85 re-set), Re-anchor provenance - `f4adf923` -> `328fdf4a`, 2026-09-30 (T-0028 round-7 fixes, crew 1.0.85 re-set) (+111 more)
+
+### Community 17 - "os"
+Cohesion: 0.02
+Nodes (108): Changed — crew 1.2.61, obsidian-vault 0.5.2: ten hook PowerShell twins deleted, the `sendkeys` auto-clear method removed (L-0727, slice 3; landed as L-0867), _digest(), ignored_fingerprint(), release_gate(), claim(), claims_dir(), _create(), decide() (+100 more)
+
+### Community 18 - "crew_context.py"
+Cohesion: 0.02
+Nodes (125): Added, Changed — `crew` 1.0.343: in a lane worktree, the session hooks read the main checkout's config (L-0680, T-0096 slice 1), Changed — crew 1.2.40: auto wrap-up and auto-clear fire at 40% of the context window (L-0805), Fixed, Fixed - `crew` 1.0.327: accepted-findings follow-up for T-0023, T-0024, T-0042 (T-0069), Auto-resume after `/clear` (T-0006, crew 1.0.40; T-0042, crew 1.0.43), Re-anchor provenance - `068db4ff` -> `07eefac5`, 2026-09-26 (T-0042 review round 1), Re-anchor provenance - `2b18f7ab` + `07eefac5` -> `53f5482c`, 2026-09-27 (T-0042 merges main) (+117 more)
+
+### Community 19 - "test_refresh_admission.py"
+Cohesion: 0.03
+Nodes (135): head_sha(), ambiguous_commit_prefix(), anchored_repo(), _diagram(), _diagram_rel(), _graph(), _index(), index_row_append() (+127 more)
+
+### Community 20 - "review_run.py"
+Cohesion: 0.02
+Nodes (96): Changed — crew 1.2.52: /crew:review is a script, not 230 lines of shell (L-0726, slice 1), Fixed — crew 1.2.56: a hook-script child that ignores its kill can no longer hold a review step open (L-0836), The provider keys are also where `roles` pins live, L-0514 plan, Windows batch shims, read_regular(), changed_files(), gather_landmines() (+88 more)
+
+### Community 21 - "test_review_run_kimi.py"
+Cohesion: 0.02
+Nodes (113): fake_kimi_bin(), taken(), _bundle(), _crew_repo(), _env_repo(), _gated(), _graph_config(), _graph_repo() (+105 more)
+
+### Community 22 - "The writers and the `/crew:config` menu (T-0075, crew 1.0.55)"
+Cohesion: 0.02
+Nodes (112): Fixed — `crew` 1.0.324: a concurrent mint no longer dies on a delete-pending lock name (Windows), Re-anchor provenance - `3724731b` + `9631c707` -> `938e3b11`, 2026-09-28 (T-0075 review round 4, merge of `f54af3fa`), Re-anchor provenance - `5e2d71a7` + `81685adf` -> `3724731b`, 2026-09-28 (T-0075 review round 3, merge of `e6e10432`), The writers and the `/crew:config` menu (T-0075, crew 1.0.55), Accepted findings to fix (round 6, verbatim summaries), Direction check 2026-10-04, Evidence, Owner decision 2026-09-30 - catch up with main by MERGE, never rebase (+104 more)
+
+### Community 23 - "obsidian_common.py"
+Cohesion: 0.02
+Nodes (119): Added — `crew` 1.0.331: native memories as vault pointers, read side (T-0084), Calls out to, Does, Landmines, Measured this pass, obsidian-vault, Owns data, Re-anchor provenance (+111 more)
+
+### Community 24 - "crew_config.py"
+Cohesion: 0.02
+Nodes (103): Added — `crew` 1.1.10: inert settings are named, and `/crew:status --approvals` lists only what needs you (T-0070), Changed — `crew` 1.0.144: faster crew tests - the config menu stops deep-copying defaults per key, verify rules run under xdist with wallclock tests serially, lock-window tests stop sleeping, Inert settings and `/crew:status --approvals` (T-0070; re-read at L-0725), The Stop budget key (thd-jobs 5a, crew 1.3.158), The worked examples hold only keys that exist (R-C3), Open questions for the owner, _mutate(), apply_rebuild() (+95 more)
+
+### Community 25 - "kimi_probe.py"
+Cohesion: 0.02
+Nodes (113): crew 1.1.3 — L-0527: /crew:review launches Kimi Code (tooling half of T-0028), Fixed — crew 1.2.33: the docs no longer say `/crew:review` cannot launch Kimi (L-0743), The agents on Kimi (L-0777), The Kimi Code provider (T-0028 feature half; the review launch, L-0527), 12. Optional: Codex as reviewer, Gemini as design partner, Gemini for design, Verifying either one, Ask (+105 more)
+
+### Community 26 - "owner_items"
+Cohesion: 0.02
+Nodes (129): Added — crew 1.1.20: autopilot stops on hold, landing, needs-owner, cancelled/superseded and blocked (L-0550), Added — crew 1.1.5: derived `blocked` and `needs-replan`, and `next.md` (L-0639, L-0640), Before landing, Cloud handoff: L-0550, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code, What PR #394 looks like it covers (+121 more)
+
+### Community 27 - "test_verify_trust.py"
+Cohesion: 0.03
+Nodes (124): Fixed — crew 1.3.22: the verify gate's trust check finds git on Git for Windows 2.56 (L-0888), _allow(), _approve(), _can_hardlink(), _code(), _commit(), _flag_reparse(), _forge() (+116 more)
+
+### Community 28 - "pytest"
+Cohesion: 0.03
+Nodes (94): _agent_tool_grants(), _coreutils_only_path(), _dirname_cat_only_path(), _global_home(), _make_dotted_dir(), _make_symlink(), _patch_py_to_nonexistent_sh(), _patched_sh_copy() (+86 more)
+
+### Community 29 - "test_crew_tracker.py"
+Cohesion: 0.03
+Nodes (129): Fixed, From T-0021's landing (CI, 2026-09-27), test_archived_note_is_confinement_checked(), _board(), _boxless(), _crlf_note(), _fixture(), _make_vault() (+121 more)
+
+### Community 30 - "make_ticket"
+Cohesion: 0.03
+Nodes (114): make_ticket(), _all_available(), _cli(), _cli_env(), _config(), _continue_with(), _decide_live(), _folder() (+106 more)
+
+### Community 31 - "test_proxy_translation.py"
+Cohesion: 0.02
+Nodes (100): Fixed, Second QA round, same day — each finding right about its target, wrong one line over, _blocks_to_text(), check_fits_context(), _could_still_be_a_tool_call(), estimate_prompt_tokens(), _iter_ndjson(), _new_message_id() (+92 more)
+
+### Community 32 - "test_refresh_check.py"
+Cohesion: 0.05
+Nodes (140): commit_file(), _approved_paths(), _artifact(), _check(), _codemap(), _codemap_body(), _commit(), _diagram() (+132 more)
+
+### Community 33 - "test_crew_oneway.py"
+Cohesion: 0.02
+Nodes (144): _agreement_rows(), assert_clear(), assert_cnt(), assert_hit(), case_allow_after_dashdash_cat(), case_allow_after_dashdash_git(), case_allow_comment_ends_the_line(), case_allow_comment_ends_the_line_powershell() (+136 more)
+
+### Community 34 - "crew_standards.py"
+Cohesion: 0.03
+Nodes (111): Added — `crew` 1.0.75: build-time development standards and a required pre-review self-check (T-0085), Changed — crew 1.1.7: one source per kind of rule for crew-standards and crew-qa-standards (L-0519), Fixed — crew 1.3.211: a review round never reads a bundle left in a reused scratch folder (TSS-4123), Development standards and the pre-review self-check (T-0085), Re-anchor provenance - `78b7080a` -> `b142d8e3`, 2026-09-30 (T-0087 review round 4 fixes), Re-anchor provenance - `78b7080a` -> `b142d8e3`, 2026-09-30 (T-0087 review round 4 fixes), Re-anchor provenance - `78b7080a` -> `b142d8e3`, 2026-09-30 (T-0087 review round 4 fixes), Re-anchor provenance - `78b7080a` -> `b142d8e3`, 2026-09-30 (T-0087 review round 4 fixes) (+103 more)
+
+### Community 35 - "crew_autopilot_backlog.py"
+Cohesion: 0.02
+Nodes (109): Added — crew 1.1.21: a running autopilot goal is written into every handoff - goal run state and `handoff_resume` (T-0056), A `--goal` handoff is judged by the goal file (L-0658, rush/g6b-goals-sleep), A running goal is written into every handoff (T-0056, rush/g6b-goals-sleep), Bare `/crew:autopilot` finds a running goal (L-0659, rush/g6b-goals-sleep), Goal runs: mint, picker, caps, `--goal` resume (L-0541, rush/g6b-goals-sleep), Re-anchor provenance - `7d217751` + `f96e9ec9` -> `8cabe586`, 2026-09-27 (T-0075 post-merge fixes, merges T-0077's main), Re-anchor provenance - `7d217751` + `f96e9ec9` -> `8cabe586`, 2026-09-27 (T-0075 post-merge fixes, merges T-0077's main), Re-anchor provenance - `7d217751` + `f96e9ec9` -> `8cabe586`, 2026-09-27 (T-0075 post-merge fixes, merges T-0077's main) (+101 more)
+
+### Community 36 - "argparse"
+Cohesion: 0.02
+Nodes (79): `.github/workflows/` - twelve workflows, main(), run(), main(), main(), auth_paths(), main(), rules() (+71 more)
+
+### Community 37 - "test_cli.py"
+Cohesion: 0.02
+Nodes (99): Re-anchor provenance - 3167721f -> 1f97e51c, 2026-09-06, build_parser(), _child_env(), cmd_models(), cmd_prompt(), cmd_proxy(), cmd_shell(), _entry() (+91 more)
+
+### Community 38 - "[Unreleased]"
 Cohesion: 0.01
-Nodes (197): _deny_makedirs_naming(), test_a_refused_machine_write_names_a_backslash_path_as_written(), test_a_refused_repo_write_names_a_backslash_path_as_written(), _both_bytes(), _committed_template(), _config_md_default(), _config_md_row(), _decided_by_layer() (+189 more)
+Nodes (157): Added — ai-connect 0.1.0: peer messaging between Claude Code sessions, Added — ai-connect 0.1.12: setup in one run per machine, and a firewall rule that is checked, Added — ai-connect 0.1.15: one peer name per project, opt-in, Added — ai-connect 0.1.8: one-command deployment and onboarding over Tailscale (W-0129), Added — bash-lsp, pwsh-lsp and powershell-lsp 0.1.0: language-server plugins for Bash and PowerShell, Added — changelog: every version a branch sets gets a CHANGELOG.md line, checked in CI, Added — crew 1.2.37: a Haiku 5.5 `session-relay` agent for messages between sessions (L-0797), Added — crew 1.2.38: the coordinator is a model pin on an existing role, and wave lanes carry the developer model (L-0799) (+149 more)
 
-### Community 23 - "test_crew_resume_hook.py"
-Cohesion: 0.06
-Nodes (67): _additional(), _author(), _base_scripts(), _claude(), _context(), _context_py(), _decide_compact(), _env() (+59 more)
+### Community 39 - "[1.2.0] - 2026-10-08"
+Cohesion: 0.01
+Nodes (149): [1.2.0] - 2026-10-08, Added, Added, Added, Added, Added, Added, Added (+141 more)
 
-### Community 24 - "_cli"
-Cohesion: 0.05
-Nodes (57): Re-anchor provenance - `d276b268` -> `d9cdb54c`, 2026-09-27 (T-0021 round-4 suite fixes), test_create_refuses_an_id_whose_folder_is_archived(), _cli(), _files_repo(), _index(), _lane_of(), _obsidian_at(), test_a_move_landing_between_the_reread_and_the_replace_is_followed() (+49 more)
-
-### Community 25 - "vault_ops.py"
-Cohesion: 0.04
-Nodes (50): describe_collision(), authenticated(), blocked_step(), build_parser(), claimed_keys(), claimed_ports(), cli_port(), cmd_diagnose() (+42 more)
-
-### Community 26 - "ready"
-Cohesion: 0.05
-Nodes (103): common_dir(), edit(), env_for(), ready(), run_hook(), test_a_corrupt_receipt_is_none_and_blocks_reapproval(), test_a_receipt_from_before_approved_via_is_unaccepted(), _scope_repo() (+95 more)
-
-### Community 27 - "crew_docs_check.py"
-Cohesion: 0.09
-Nodes (31): added_lines(), _base_text(), _changelog_rows(), _disk_text(), docs_json_path(), _entries(), _entry_section(), exit_code() (+23 more)
-
-### Community 28 - "cloud/README.md"
-Cohesion: 0.04
-Nodes (43): Cleanup (required), Cloud handoff (temporary), What this is, Cleanup (required), Full text: `.work/tickets/T-0104/direction.md`, Full text: `.work/tickets/T-0104/plan.md`, Full text: `.work/tickets/T-0104/sabotage-by-hand.md`, Full text: `.work/tickets/T-0104/spec.md` (+35 more)
-
-### Community 29 - "make_ticket"
-Cohesion: 0.04
-Nodes (110): make_ticket(), test_a_range_token_that_is_also_a_ticket_folder_is_ambiguous(), test_active_time_and_tokens_unknown_without_transcript(), test_cost_and_finding_disposition_are_always_unknown_from_record(), test_escaped_appends_rather_than_editing_the_record_row(), test_injected_chars_unknown_without_session_or_approval(), test_record_is_append_only(), test_review_rounds_is_empty_list_not_unknown_with_no_ledger() (+102 more)
-
-### Community 30 - "install-prerequisites.ps1"
-Cohesion: 0.09
-Nodes (45): Add-ClaudeMarketplace(), Add-PluginToCache(), Enable-ClaudePlugin(), Format-PickerLine(), Get-ChocoInstalled(), Get-ClaudeConfigRoot(), Get-ClaudeMarketplaces(), Get-ClaudePlugins() (+37 more)
-
-### Community 31 - "test_platform_sync.py"
-Cohesion: 0.05
-Nodes (47): _cfg(), _fake(), _no_crew_dir(), _payload(), _repo(), _Stdin, test_a_disabled_autoclear_is_not_nagged_about(), test_a_previous_broken_backup_is_not_overwritten() (+39 more)
-
-### Community 32 - "test_review_metrics.py"
-Cohesion: 0.05
-Nodes (61): bundle(), env_with_path(), run_review(), _cells(), _claude(), _codex(), _gated(), _known_family() (+53 more)
-
-### Community 33 - "test_cloud_guard_environments.py"
-Cohesion: 0.04
-Nodes (82): Fixed — `crew` 1.0.335: round-8 terraform guard spellings, and three ordinary lines no longer refused (T-0047), _allow(), _allow_literal(), _ask(), _deny(), _files(), _gate(), _lexed() (+74 more)
-
-### Community 34 - "test_cloud_guard.py"
-Cohesion: 0.04
-Nodes (84): _allow(), _argv(), _bash_env(), _bin_farm(), _block(), _clean_env(), test_r3_a_well_formed_global_block_is_not_a_problem(), test_a_malformed_environments_block_leaves_an_unarmed_guard_off() (+76 more)
-
-### Community 35 - "vault_garden.py"
-Cohesion: 0.04
-Nodes (100): script(), check(), check_in(), check_true(), _garden_fixture(), _ledger_text(), _paths(), _proc() (+92 more)
-
-### Community 36 - "crew_endpoints.py"
-Cohesion: 0.05
-Nodes (45): Changed, Fixed, `crew_endpoints.py` — the ledger now fails closed under an OS lock, Re-anchor provenance - `f2bb919b` -> `adf8d1dd`, 2026-09-25 (T-0008), _acquire_endpoints_lock(), _acquire_os_lock(), _artifact_confirms_scan(), _candidate_record() (+37 more)
-
-### Community 37 - "`/crew:autopilot` (T-0004, crew 1.0.41)"
-Cohesion: 0.02
-Nodes (188): Added — `crew` 1.1.10: plan `## PR slices` - a cohesive-but-large ticket ships as ordered slice PRs through T-0011's `ship` (T-0059, 3 of 3), Added — `crew`: `/crew:autopilot` ships a ticket after `/crew:done` (T-0011), Fixed — crew 1.1.20: `/crew:autopilot status` prints no policy-value warning, and `approve` names a config it could not read (T-0027), `/crew:autopilot` (T-0004, crew 1.0.41), PR slices (T-0059), Re-anchor provenance - `53f5482c` + `50e67586` -> `89c9ee9a`, 2026-09-27 (T-0010-solo merges main, crew 1.0.44), Re-anchor provenance - `65bb3330` + `6fa7fb13` -> `c817782f`, 2026-09-27 (T-0010-solo merges `67caa4b8`), Re-anchor provenance - `6f96e627` -> `5536c2c8`, 2026-09-26 (T-0018) (+180 more)
-
-### Community 38 - "verify.json rationale"
-Cohesion: 0.02
-Nodes (97): ai-connect, approval-hook, auto-clear, autopilot-policy, autopilot-ship, bitbucket-merge-gate, ci-receipt, ci-select (+89 more)
-
-### Community 39 - "crew_common.py"
-Cohesion: 0.02
-Nodes (86): Added — `crew` 1.0.132: the verify gate runs on the self-hosted pool and leaves a receipt; `ci_receipt.py check` reports whether it matches HEAD (L-0555, diagnostic), Changed — `crew`: the CI receipt lists a command the gate said it could not judge as UNKNOWN (L-0673), Fixed — `crew` 1.0.134: `ci_receipt.py check` compares receipt fields by type as well as value; the verify-gate workflow stops installing into the shared toolcache, Fixed — crew 1.2.97: a lane asks git for its main checkout once per process (A-0014, A-0013 part 2), Owns data, Running an external tool: the path `shutil.which` resolves (L-1508), Review it, 17. Linting, Terraform docs, and repo conventions (+78 more)
-
-### Community 40 - "_edit"
-Cohesion: 0.06
-Nodes (69): _bundle(), _edit(), _linter(), _one(), _ruff_present(), _start(), _tamper(), test_a_bad_base_row_in_one_file_does_not_hide_a_new_finding_in_another() (+61 more)
-
-### Community 41 - "test_crew_ticket_mint.py"
-Cohesion: 0.06
-Nodes (63): Fixed — `crew` 1.0.338: mint never reads INDEX.md mid-replace (L-1510), _board_fails_during(), wrap(), _cli(), _concurrent(), _files_repo(), _index(), _index_shared_while() (+55 more)
-
-### Community 42 - "check-marketplace.py"
-Cohesion: 0.04
-Nodes (78): Fixed, Fixed, Entry points, marketplace-registration, Entry points, Re-anchor provenance - `9ba355d7c` -> `bdde58724`, 2026-10-26 (L-0928), Unverified, `check_description_claims` and `check_catalog_claims` — unchanged in shape (+70 more)
-
-### Community 43 - "test_scanner_depcheck.py"
-Cohesion: 0.05
-Nodes (47): _as_list(), _as_obj(), _best_score(), is_available(), _package_and_version(), parse(), parse_errors(), run() (+39 more)
-
-### Community 44 - "crew_guards.py"
-Cohesion: 0.02
-Nodes (97): Fixed — crew 1.2.36: the terraform guard's fallbacks no longer refuse a line for mentioning "apply" (SRL-2308), Fixed — crew 1.2.75: the cloud guard no longer reads a php option value or `php -v` as code (L-0853), Fixed — crew 1.2.79: the sabotage suite reports no STILL GREEN and no unproven entry (L-0897, L-0906, L-0903), _ansi_c_decode(), _arg_names_tool(), _awk_code(), _awk_literal_end(), _awk_program() (+89 more)
-
-### Community 45 - "run_gate"
-Cohesion: 0.07
-Nodes (43): _cd(), _git(), _init(), run_gate(), test_a_cd_after_the_start_of_the_command_blocks(), test_a_cd_in_any_other_form_is_could_not_tell(), test_a_clean_root_does_not_launder_a_cd_into_a_dirty_worktree(), test_a_clean_worktree_deploys_while_the_main_checkout_is_dirty() (+35 more)
-
-### Community 46 - "test_review_status.py"
-Cohesion: 0.11
-Nodes (44): _cli(), _gate_lines(), _l0780_entries(), _raw_reply(), reply_for(), row(), status_path(), test_check_a_duplicate_key_or_nan_cannot_hide_a_failure() (+36 more)
-
-### Community 47 - "The writers and the `/crew:config` menu (T-0075, crew 1.0.55)"
+### Community 40 - "crew_refresh_check.py"
 Cohesion: 0.03
-Nodes (100): Added, Fixed — `crew` 1.0.324: a concurrent mint no longer dies on a delete-pending lock name (Windows), crew, Entry points, Entry points, Re-anchor provenance - `23371afb` -> `764f6018`, 2026-09-27 (T-0075 review round 1), Re-anchor provenance - `3724731b` + `9631c707` -> `938e3b11`, 2026-09-28 (T-0075 review round 4, merge of `f54af3fa`), Re-anchor provenance - `5e2d71a7` + `81685adf` -> `3724731b`, 2026-09-28 (T-0075 review round 3, merge of `e6e10432`) (+92 more)
+Nodes (88): Changed — `crew` 1.0.81: the completion audit admits a refresh artifact only as a re-anchor or regeneration the ticket's change reaches (T-0094), Fixed — `crew` 1.0.329: refresh admission refuses an artifact removed from the index (L-0688), Re-anchor provenance - `50061215` -> `f79e9f58`, 2026-09-29 (T-0094 review round 1), Re-anchor provenance - `6375524b` -> `f5d0f1b1`, 2026-09-30 (T-0094 merges `a61a6f38`, crew 1.0.70), Re-anchor provenance - `8d447a7d` -> `c35edda5`, 2026-09-25 (T-0034), Re-anchor provenance - `9e38a891` -> `78b7080a`, 2026-09-30 (`T-0087-build` merges T-0088's main `a61a6f38`), Re-anchor provenance - `adf8d1dd` -> `8d447a7d`, 2026-09-25 (T-0008 review round 3), Re-anchor provenance - `bbd9a66d` + `f79e9f58` -> `6375524b`, 2026-09-29 (T-0094 merges `8ab733d7`; review round 2's successor) (+80 more)
 
-### Community 48 - "crew_inflight.py"
+### Community 41 - "deploy_allowed"
+Cohesion: 0.02
+Nodes (114): Added — `crew` 1.0.332: autopilot sleep schedule overlays `approval` and `questions` (T-0053, slice 1), Added — `crew` 1.0.51: `autopilot.deploy` — production without asking, opt-in (T-0072), Added — `crew` 1.1.16: autopilot's deploy phase promotes to the first nonProd GitHub environment after the merge (L-0649), `.crew/config.json` vs `.crew/crew.json` — the open 1.0.x authority question, Plain-text lifecycle routing (T-0023, crew 1.0.43), Re-anchor provenance - `360c4029` + `136f4b33` -> `d7c7c75c`, 2026-09-28 (T-0010-solo merges `6387ab49`), Re-anchor provenance - `65bb3330` + `474aea8b` -> `8de3c669`, 2026-09-27 (T-0024 lands on T-0018's main), Re-anchor provenance - `7d217751` + `f96e9ec9` -> `8cabe586`, 2026-09-27 (T-0075 post-merge fixes, merges T-0077's main) (+106 more)
+
+### Community 42 - "test_status.py"
 Cohesion: 0.03
-Nodes (88): crew 1.1.6 — T-0029: `/crew:autopilot wave` runs an approved ticket set as parallel lanes, Acceptance checks, Decisions (owner, Matthew Badali, 2026-09-25; `direction.md` "Decided"), Intent, T-0029 /crew:autopilot wave: an owner-designed ticket set, one approval, parallel lanes          status: spec   risk: high, Touch, Unknowns, Check 1 — the review receipt (+80 more)
+Nodes (120): Dependencies, Evidence carried over, L-0551 direction - /crew:status --owner and the waiting line, Next, Open questions for the owner, Original text (verbatim, from T-0037 spec.md ## Intent and plan.md Step 6), Evidence, Dependencies (+112 more)
 
-### Community 49 - "crew_instructions.py"
+### Community 43 - "crew_split.py"
+Cohesion: 0.03
+Nodes (83): Added — `crew` 1.1.10: autopilot's size check after spec and after plan, and `/crew:autopilot split` (T-0058, 2 of 3), Fixed — crew 1.2.92: an INCOMPLETE review round no longer stops autopilot's size check forever (A-0011), In the landing train (built, reviewed or under review), Autopilot's size check and `/crew:autopilot split` (T-0058), The split rulebook (T-0052), Splitting a ticket: one rulebook (`/crew:split`), `--approve`, On approval (+75 more)
+
+### Community 44 - "test_review_delta.py"
 Cohesion: 0.05
-Nodes (43): Added, Changed — `crew` 1.0.169: setup, onboard and verify generate `AGENTS.md`, and the gate keeps it current, `.claude/rules/` - generated from this directory, and gated against it, index_covers(), agents(), agents_rule(), _array_continuation_open(), _array_line_state() (+35 more)
+Nodes (110): _bump(), _bump_plugin(), _catch_up(), _check(), _commit(), _current(), _isolated_git(), _kept() (+102 more)
 
-### Community 50 - "review_run.py"
+### Community 45 - "review_checks.py"
+Cohesion: 0.03
+Nodes (80): Fixed — crew 1.1.4: pre-review checks, L-0574's round-10 follow-ups (L-0605), _await_exit(), _BadRow, _base_modes(), bind_record(), _bundle_hash(), changed_files(), check_one() (+72 more)
+
+### Community 46 - "crew_dispatch.py"
 Cohesion: 0.02
-Nodes (90): Fixed — crew 1.2.56: a hook-script child that ignores its kill can no longer hold a review step open (L-0836), Fixed — crew 1.2.91: Codex can read its review bundle on Windows again, The Kimi Code provider (T-0028 feature half; the review launch, L-0527), Unverified at this anchor, L-0514 plan, L-0527 plan (rush/h3-review), Windows batch shims, bookkeeping_excludes() (+82 more)
+Nodes (72): Added — `crew` 1.1.16: promote-gate gates a workflow dispatch of a declared deploy, in either spelling (T-0062), `environments.workflows` and `guards.overrides.deployWorkflow` — workflow dispatches (T-0009), L-0644 plan (implementing session, 2026-10-05, rush/g4-deploy), L-0648 plan (implementing session, 2026-10-05, rush/g4-deploy), Evidence, Before landing, Cloud handoff: T-0062, Dependencies and work order (+64 more)
 
-### Community 51 - "test_crew_route.py"
+### Community 47 - "crew_wave.py"
+Cohesion: 0.03
+Nodes (82): Cross-session dependencies in the wave (L-0633), L-0633 plan: `<channel>:<id>` dependencies in the autopilot wave          spec: docs/tickets/L-0633/spec.md, Step 1: the grammar, the set file and the INDEX row, Step 3: docs, verify rule, Evidence, Step 2: the wave, L-0637 plan            spec: docs/tickets/L-0637/spec.md, Step 1: the hub refusal (+74 more)
+
+### Community 48 - "threading"
 Cohesion: 0.02
-Nodes (111): _all_available(), _cli(), _cli_env(), _config(), _continue_with(), _decide_live(), _folder(), _four_repo() (+103 more)
+Nodes (74): forward(), main(), pump(), serve(), check(), _drain(), _json(), _kill_group() (+66 more)
 
-### Community 52 - "test_verify_gate_ci_mode.py"
-Cohesion: 0.10
-Nodes (30): _git(), _repo(), _rule(), _run(), test_a_deploy_marker_is_left_alone_and_does_not_block(), test_a_disabled_gate_fails_in_ci_rather_than_passing_unchecked(), test_a_failing_local_rule_blocks(), test_a_held_lock_fails_rather_than_backing_off_green() (+22 more)
+### Community 49 - "check-marketplace.py"
+Cohesion: 0.03
+Nodes (85): Added, Added — `VERIFYING.md`: how to verify a change, for people and any AI agent, Fixed, Fixed, Entry points, marketplace-registration, Entry points, Re-anchor provenance - `9ba355d7c` -> `bdde58724`, 2026-10-26 (L-0928) (+77 more)
 
-### Community 53 - "test_crew_autopilot_status.py"
+### Community 50 - "uuid"
+Cohesion: 0.03
+Nodes (66): Added, Fixed — crew 1.0.351, notify 1.1.2: notifications that failed, repeated, or said only "missing", Calls out to, Dispatcher restart behaviour (new since the previous anchor), Does, Entry points, Landmines, Owns data (+58 more)
+
+### Community 51 - "test_verify_gate_stop_gate_record.py"
+Cohesion: 0.03
+Nodes (69): run_gate(), _commit(), _fail_on_gate_timeout(), _git(), _kill_if_still_same_process(), _record(), _repo(), _run() (+61 more)
+
+### Community 52 - "gizmoduck.py"
+Cohesion: 0.03
+Nodes (85): Added, Re-anchor provenance, Gizmoduck Multi-Scanner Routine Implementation Plan, Global Constraints, Open items — all three answered (spec §13.11), Per-tool specifics, Self-review notes, Task 15: routine.py — orchestration (+77 more)
+
+### Community 53 - "crew_autopilot_sleep.py"
+Cohesion: 0.03
+Nodes (67): The sleep deploy override, nonprod only (L-0654, rush/g6b-goals-sleep), The sleep log and the morning summary (L-0653, rush/g6b-goals-sleep), Decisions, L-0654 plan - sleep deploy override, nonprod only, Step 1: the key and the overlay, Step 2: docs, Steps, add_parsers() (+59 more)
+
+### Community 54 - "test_crew_autopilot_focus.py"
+Cohesion: 0.03
+Nodes (99): _approved_focused(), _break(), _calls_to(), _cli(), _command(), _corrupt_marker(), _crew_state(), _focus_section() (+91 more)
+
+### Community 55 - "test_routine_cli.py"
+Cohesion: 0.03
+Nodes (83): _bad_nuclei_manifest(), _cells(), _earlier_run(), gz(), _half_write_then_fail(), _open(), in_tmp(), _main_exit() (+75 more)
+
+### Community 56 - "sys"
+Cohesion: 0.04
+Nodes (85): main(), platform_args(), rc_ignored_modules(), tracked_python_files(), build_parser(), cmd_aliases(), cmd_allocation(), cmd_close() (+77 more)
+
+### Community 57 - "test_tool_lookup.py"
+Cohesion: 0.03
+Nodes (92): What the code does today, L-0684 plan, Acceptance checks, Approval, Dependencies, Design, Evidence, Exclusions (+84 more)
+
+### Community 58 - "ready"
+Cohesion: 0.05
+Nodes (99): edit(), env_for(), ready(), run_hook(), test_a_payload_that_is_not_json_but_names_the_command_blocks_the_prompt(), _scope_repo(), test_a_blocking_hook_reaches_the_same_verdict_in_both_flavours(), _GitSpawns (+91 more)
+
+### Community 59 - "test_upgrade.py"
 Cohesion: 0.02
-Nodes (137): Fixed — crew 1.2.1: autopilot tests spawn crew scripts under an isolated HOME (L-0704), Re-anchor provenance - `b1ae1500` -> `9e21a0d9`, 2026-09-27 (T-0018 sabotage retarget, version re-set), Re-anchor provenance - `b1ae1500` -> `9e21a0d9`, 2026-09-27 (T-0018 sabotage retarget, version re-set), Acceptance checks, Step 1: red tests, Acceptance checks, approve_as_user(), test_findings_ticket_file_when_touch_is_not_approved() (+129 more)
+Nodes (68): Fixed, _cfg(), _derived_anchor(), _dispatch(), _map_with_anchor(), _starts_with_a_report(), test_a_config_that_already_has_the_v3_keys_is_not_reported_as_gaining_them(), test_a_config_that_never_had_obsidian_reports_nothing() (+60 more)
 
-### Community 54 - "test_completion_audit.py"
+### Community 60 - "test_crew_ticket.py"
+Cohesion: 0.03
+Nodes (110): common_dir(), _allow_cli(), _approve_from_prompt(), _autopilot_approved(), _autopilot_config(), _builds_ticket_path(), _cli(), _exhaust() (+102 more)
+
+### Community 61 - "crew_state.py"
+Cohesion: 0.03
+Nodes (81): [1.2.5] - 2026-10-08, Added, Added — crew 1.2.31: explorer, researcher and security can run on Kimi K3 (L-0777), Changed — crew 1.2.15: no reviewer is INCOMPLETE and refunded; a same-family review is opt-in (L-0712, harness half), Changed — crew 1.2.5: a gone pin falls back across families, never to Claude by default (L-0712, feature half), Fixed, Wave model pins (L-0799), `qa.fallback` / `dev.fallback` run on their own family's provider (L-0712) (+73 more)
+
+### Community 62 - "crew_ghdeploy.py"
+Cohesion: 0.03
+Nodes (62): L-0645 plan (implementing session, 2026-10-05, rush/g4-deploy), Size, L-0649 plan (implementing session, 2026-10-05, rush/g4-deploy), after_merge(), deploy_phase(), _row(), _target(), _targets() (+54 more)
+
+### Community 63 - "crew_shell.py"
+Cohesion: 0.03
+Nodes (66): Added — `crew` 1.0.98: Windows shell routes (T-0040), Fixed — crew 1.3.44: the strict Git Bash resolver no longer reports a slow Git Bash as a missing one, The Windows shell route (T-0040), _run_graphify(), execute(), _absolute(), _auto_why(), _bash() (+58 more)
+
+### Community 64 - "test_crew_codex_dev.py"
+Cohesion: 0.04
+Nodes (101): _argv(), _bare_origin(), _codex_config_case(), _dirty_main_seed(), _env(), _fake_codex(), _fetched_during_the_run(), _foreign_commit() (+93 more)
+
+### Community 65 - "VectorStore"
+Cohesion: 0.04
+Nodes (47): index_dir(), Indexer, ChunkRecord, Hit, match_glob(), normalise(), _process_lock(), StoreError (+39 more)
+
+### Community 66 - "toplevel"
+Cohesion: 0.03
+Nodes (74): Added — `crew` 1.1.10: autopilot's docs phase and tracker step (T-0022), Added — `crew` 1.1.10: `/crew:autopilot goal` — the goal file, the printed `/goal` line and the split approval (T-0012), Ask, Dependencies, Evidence carried over, L-0541 direction - autopilot goals: mint the approved split, drive the tickets in dependency order (mode backlog), per-ticket approval, run caps, --goal resume, Open questions (default taken; the owner can overturn in the PR), Options (+66 more)
+
+### Community 67 - "test_cloud_guard.py"
+Cohesion: 0.04
+Nodes (82): _allow(), _argv(), _bash_env(), _bin_farm(), _block(), _clean_env(), _fan_out_code(), _fixture() (+74 more)
+
+### Community 68 - "test_cloud_guard_environments.py"
+Cohesion: 0.04
+Nodes (92): Fixed — `crew` 1.0.335: round-8 terraform guard spellings, and three ordinary lines no longer refused (T-0047), Fixed — crew 1.1.4: the sabotage step finishes on Linux, and a skipped mutation never reads as green (L-0608), _allow(), _allow_literal(), _ask(), _cap_memory(), _deny(), _files() (+84 more)
+
+### Community 69 - "_promote_dispatch.py"
+Cohesion: 0.03
+Nodes (63): Fixed — crew 1.2.119: the guards' allow path starts no helper processes in bash, Fixed — crew 1.3.133: a workflow dispatch's `environment` input selects the environment in the promote gate (L-0948), 23. Promotion: development to qa to production, Declared, not remembered, Five gates, in order, stopping at the first failure, Rules with no override, Starting from nothing, The promotion record (+55 more)
+
+### Community 70 - "git"
+Cohesion: 0.04
+Nodes (82): git(), _api(), _artifact(), _check(), _cli(), _env(), _fetcher(), fetch() (+74 more)
+
+### Community 71 - "search_code"
+Cohesion: 0.03
+Nodes (82): Added, Entry points, localgpu, Entry points, Owns data, Two independent process trees, one shared Ollama, Attribute every answer, How to run it (+74 more)
+
+### Community 72 - "default_config"
+Cohesion: 0.03
+Nodes (83): Added, Added — crew 1.3.176: every config key must carry its four facts (R-C1), Added — crew 1.3.188: copy-safe config blanks, a per-key list and an annotated template (R-C2), Added — crew 1.3.280: `verifyTrust.autoOwners` is declared as a machine-only key that crew's writers refuse (CLDDEV-226), Fixed, Re-anchor provenance - `6f96e627` + `02d1513b` -> `2b18f7ab`, 2026-09-26 (T-0005 landing), Re-anchor provenance - `6f96e627` -> `eba11657`, 2026-09-26 (T-0023), Re-anchor provenance - `8d447a7d` -> `6d35ef8c`, 2026-09-26 (T-0006) (+75 more)
+
+### Community 73 - "git_out"
+Cohesion: 0.03
+Nodes (70): Added, Added — crew 1.2.14: sabotage entries for the 1.0 scope reader (L-0711, harness half), Changed — `crew` 1.0.247: the scope base follows the repo's integration branch, not `origin/HEAD` (T-0061, harness half), Changed — `crew` 1.0.256: `tickets.baseBranch`, the branch ticket branches are cut from (T-0061), Changed — `crew` 1.0.322: the review bundle and the completion audit account for merged main (T-0100), Fixed — crew 1.2.13: the Stop's `outside-scope:` line reads the crew 1.0 Touch (L-0711), Fixed — crew 1.2.20: a merged ticket closes with `/crew:done` without a refresh PR (L-0753), Held pings while asleep, and the morning summary sent once (L-0656, rush/g6b-goals-sleep) (+62 more)
+
+### Community 74 - "test_kimi_probe.py"
+Cohesion: 0.03
+Nodes (72): kimi_home(), _alive(), _fake(), _git(), _git_answers(), _git_repo(), _home(), _odd_provider_home() (+64 more)
+
+### Community 75 - "crew_train.py"
+Cohesion: 0.05
+Nodes (77): The merge train (L-0520, crew 1.0.86; L-0558 fixes, crew 1.0.102), _absent(), acquire(), change(), _append_merge_log(), arm(), _base(), _base_sha() (+69 more)
+
+### Community 76 - "test_crew_metrics.py"
+Cohesion: 0.04
+Nodes (102): Added — crew 1.1.21: autopilot goal runs - the approved split is minted, the goal's tickets are worked in dependency order with `mode: backlog`, each through its own approval, inside per-run caps, resumable with `--goal` (L-0541), _asst(), _baseline_rows(), _claude_home(), _group(), _ledger_result(), _repo(), _row() (+94 more)
+
+### Community 77 - "crew_autopilot_slices.py"
+Cohesion: 0.03
+Nodes (71): Added — `crew` 1.1.10: plan `## PR slices` - a cohesive-but-large ticket ships as ordered slice PRs through T-0011's `ship` (T-0059, 3 of 3), PR slices (T-0059), Landing through the merge train, PR slices: one ticket, ordered slice PRs (T-0059), Review it, Review: verdicts and the three-round budget, Scope it, Work it (+63 more)
+
+### Community 78 - "scope_guard.py"
+Cohesion: 0.03
+Nodes (58): Re-anchor provenance - Undeclared reach on Stop (L-0733); live form folded into the verify-gate section at `bdde58724`, reaches(), _ansi_char(), _argument_end(), _as_written(), _assembled_trust_refusal(), _bash_reading(), _between() (+50 more)
+
+### Community 79 - "test_crew_hook_faults.py"
+Cohesion: 0.05
+Nodes (78): Fixed — crew 1.2.124: the hook-faults test accepts the deadline-exhausted reason, dispatch_fake(), fake_guards(), env_for(), no_python_path(), _copy_scripts(), _counting(), _deadline() (+70 more)
+
+### Community 80 - "init_repo"
+Cohesion: 0.03
+Nodes (74): build_prepare_repo(), _codemap_note(), _commit(), _dated(), init_repo(), _write(), test_a_trailing_newline_or_bom_does_not_split_one_event_into_two(), test_the_first_caller_emits_and_the_second_does_not() (+66 more)
+
+### Community 81 - "verify_trust.py"
+Cohesion: 0.04
+Nodes (67): Changed — crew 1.3.92: the verify-gate trust store, with the review fixes of rounds 8 to 12 (L-0888), Fixed — crew 1.3.23: review findings on the git-not-found handling in the trust check (L-0888), Fixed — crew 1.3.94: the verify-gate trust store treats NTFS junctions and other reparse points like symlinks, and the docs state when UNTRUSTED prints (L-0888), _machine_edit_changes(), _account_home(), _approve_hint(), _attrs(), _auto_owners() (+59 more)
+
+### Community 82 - "test_auto_cycle.py"
+Cohesion: 0.06
+Nodes (70): _armed_or_silent(), _bound(), _context_cfg(), _fill(), _invoke(), _log(), _machine(), _marker_path() (+62 more)
+
+### Community 83 - "crew_tiers.py"
+Cohesion: 0.03
+Nodes (54): The tier map, report-only (R-05), `tiers` — the machine-owned tier map (R-05, report-only), Backlog cleared 2026-11-18, L-0689 plan (implementing session, 2026-10-05, rush/g4-deploy), one_line(), _Repeats, _repeats_hook(), tier_map_duplicates() (+46 more)
+
+### Community 84 - "crew_inflight.py"
+Cohesion: 0.04
+Nodes (65): `--approvals`, `--memory`, `--owner`, Run it, What each line means, What to do with it, _ancestors(), _answer() (+57 more)
+
+### Community 85 - "test_completion_audit.py"
 Cohesion: 0.04
 Nodes (77): Fixed, Re-anchor provenance - `8d447a7d` -> `c35edda5`, 2026-09-25 (T-0034), stop(), _audit(), _broken_python(), _check(), _classify(), _index_state() (+69 more)
 
-### Community 55 - "test_msys_tmp_pin.py"
-Cohesion: 0.13
-Nodes (18): _assigned_names(), _callee(), _hands_over(), _is_os_environ(), _is_override(), _mutated_name(), _mutation_receiver(), _names_a_tmp_key() (+10 more)
-
-### Community 56 - "ToolResult"
-Cohesion: 0.05
-Nodes (63): ToolResult, run(), check_nuclei_config(), _gizmoduck(), _go_user_config_dir(), is_available(), nuclei_config_files(), parse() (+55 more)
-
-### Community 57 - "pytest"
-Cohesion: 0.06
-Nodes (59): fingerprint_bytes(), add_peer_locked(), atomic_write(), auth_lock(), cancel_invites(), CodeError, create_invite(), decode() (+51 more)
-
-### Community 58 - "test_crew_autopilot_focus.py"
-Cohesion: 0.03
-Nodes (98): _approved_focused(), _break(), _calls_to(), _cli(), _command(), _corrupt_marker(), _crew_state(), _focus_section() (+90 more)
-
-### Community 59 - "test_auto_clear.py"
-Cohesion: 0.07
-Nodes (45): Changed, _cygpath_list(), _is_git_launcher(), shell_path(), windows_to_posix(), _crlf_python_env(), _repo(), _repo_opted_out() (+37 more)
-
-### Community 60 - "TODO"
-Cohesion: 0.03
-Nodes (70): test_spent_counts_from_latest_slice_or_successor(), 1. `json_query` resolves `python3` only — not `python`, not `py`, 2. The scroll line bypasses `pick_fit` / `Format-PickerLine`, A green check on a stacked PR is a claim about its BASE, not about `main`, Briefing style: state claims as claims, and say that refuting them is a win, CHANGELOG.md is not CRLF-normalised by git on this machine, `CHANGELOG.md`'s "0.16.8: the machine-global config..." entries are mislabeled, crew 1.0.214: follow-ups filed by T-0013 (auto-resume typing, 2026-10-03) (+62 more)
-
-### Community 61 - "Verification harness"
-Cohesion: 0.04
-Nodes (72): Calls out to, Owns data, Re-anchor provenance - `068db4ff` -> `07eefac5`, 2026-09-26 (T-0042 review round 1), Re-anchor provenance - `12682e41` + `d2444be9` -> `e95e5964`, 2026-09-27 (T-0075 merges main), Re-anchor provenance - `1e210476` -> `aa7f9841`, 2026-09-26 (T-0005 review round 5), Re-anchor provenance - `2170d72e` -> `3a57b2d2`, 2026-09-26 (T-0005 rounds 3-4 and Step 8), Re-anchor provenance - `23371afb` -> `764f6018`, 2026-09-27 (T-0075 review round 1), Re-anchor provenance - `2697bf67` -> `45f32c3c`, 2026-09-30 (T-0087, after merging main `9af34e57`) (+64 more)
-
-### Community 62 - "test_scanner_sqlmap.py"
-Cohesion: 0.06
-Nodes (48): _declined(), _find_session_dir(), _has_injection_point(), _iter_confirmed(), _looks_like_sqlmap_log(), _matches_target_host(), parse(), parse_errors() (+40 more)
-
-### Community 63 - "test_review_prompt.py"
-Cohesion: 0.05
-Nodes (19): _merge_log(), _repo(), test_a_malformed_replayed_list_is_unknown_never_dropped(), test_a_merge_log_that_is_a_fifo_is_unreadable_and_never_blocks(), test_a_merge_log_that_raises_is_unknown_never_silent(), test_a_replayed_path_with_a_newline_stays_one_prompt_line(), test_an_empty_exclusion_list_is_not_reported_as_unknown(), test_an_unknown_replayed_list_is_unreadable_never_none() (+11 more)
-
-### Community 64 - "_repo"
-Cohesion: 0.17
-Nodes (29): env_for(), no_python_path(), _copy_scripts(), _deadline(), _plant_guard_exits(), plant(), _repo(), _run() (+21 more)
-
-### Community 65 - "test_crew_standards.py"
-Cohesion: 0.04
-Nodes (88): _answer_all(), _approve_fixture(), _break_receipt_path(), _cli(), _commit(), _edit(), _ledger(), _many() (+80 more)
-
-### Community 66 - "test_ops_cli.py"
-Cohesion: 0.06
-Nodes (42): main(), ai(), bridge_config(), code_in(), fake_plugin(), json_invites(), laptop_config(), LiveBridge (+34 more)
-
-### Community 67 - "connect"
-Cohesion: 0.05
-Nodes (149): Limits, test_name_takeover_with_another_peers_token_is_refused(), go(), test_observer_hash_written_by_installer_reaches_the_bridge(), go(), connected_then_revoked(), try_register(), try_register_tls() (+141 more)
-
-### Community 68 - "test_qa_audit.py"
-Cohesion: 0.15
-Nodes (34): _ci(), _cli(), _status(), test_a_check_that_raises_is_unknown_not_dropped(), test_cli_json_is_one_row_per_check(), test_cli_prints_gaps_first_and_exits_0_without_strict(), test_cli_strict_fails_on_a_gap_or_unknown(), test_h2_a_commented_out_invocation_does_not_count() (+26 more)
-
-### Community 69 - "test_scanner_trivy.py"
-Cohesion: 0.06
-Nodes (41): _as_list(), _as_obj(), _attr(), _first_cvss(), is_available(), parse(), _parse_misconfigurations(), _parse_vulnerabilities() (+33 more)
-
-### Community 70 - "anthropic_proxy.py"
-Cohesion: 0.04
-Nodes (41): Fixed, Second QA round, same day — each finding right about its target, wrong one line over, _blocks_to_text(), check_fits_context(), _could_still_be_a_tool_call(), estimate_prompt_tokens(), _iter_ndjson(), _new_message_id() (+33 more)
-
-### Community 71 - "test_crew_autopilot_assign.py"
-Cohesion: 0.09
-Nodes (45): _approve(), _assigned(), _cli(), _config(), _drop(), _home_env(), _index(), _outside() (+37 more)
-
-### Community 72 - "windows-shards.py"
-Cohesion: 0.12
-Nodes (55): build(), build_shards(), case_annotation_text_cannot_forge_a_workflow_command(), case_complete_partition_passes(), case_count_line_disagrees_fails(), case_crlf_collection_from_windows_passes(), case_decide_job_failed_fails(), case_decide_output_empty_fails() (+47 more)
-
-### Community 73 - "test_review_run_prereview.py"
-Cohesion: 0.06
-Nodes (42): _bundle(), _clean_output(), _fake(), _Job, _ledger_snapshot(), _missing(), _record(), _reserve_then_finish() (+34 more)
-
-### Community 74 - "test_scanner_checkov.py"
-Cohesion: 0.05
-Nodes (40): is_available(), _line_range(), parse(), parse_errors(), run(), _start_line(), _parse(), test_array_shape_yields_only_failed_checks_across_frameworks() (+32 more)
-
-### Community 75 - "test_debugging_method.py"
-Cohesion: 0.05
-Nodes (31): _agent(), _chmod_000_blocks_directory_access(), _command(), _norm(), _run_find_polluter(), _skill(), test_debug_md_no_longer_overclaims_tool_grant_as_enforcement(), test_find_polluter_continues_past_an_ordinary_failure_without_pollution() (+23 more)
-
-### Community 76 - "test_docs_routing.py"
-Cohesion: 0.05
-Nodes (32): _css_from_python(), _declares(), _degraded_paths(), _doc_builder_bullet(), _doc_builder_lines(), _generated_css(), _html_route(), _html_rule() (+24 more)
-
-### Community 77 - "test_config_migrate_l0725.py"
-Cohesion: 0.05
-Nodes (51): _carried(), _combined(), _config(), _fixture(), _guard_corpus(), _has(), _kept(), _leaves() (+43 more)
-
-### Community 78 - "15. Optional: Teams and Telegram notifications"
-Cohesion: 0.33
-Nodes (5): 15. Optional: Teams and Telegram notifications, Payload discipline, Teams, Telegram, Two-way is available and mostly a bad idea
-
-### Community 79 - "json"
+### Community 86 - "verify.json rationale"
 Cohesion: 0.02
-Nodes (181): main(), save(), literal(), load_state(), refuse_duplicates(), load_handle(), load_state(), assistant() (+173 more)
+Nodes (106): approval-hook, auto-clear, autopilot-policy, autopilot-ship, bitbucket-merge-gate, changelog-per-version, ci-receipt, ci-select (+98 more)
 
-### Community 80 - "CloudflareClient"
-Cohesion: 0.15
-Nodes (4): CloudflareClient, CloudflareError, main(), _parse_params()
+### Community 87 - "re"
+Cohesion: 0.04
+Nodes (61): slugify(), question_blocks(), getopt_tables(), _py_static(), _raw_expands(), compile_table(), audit(), check_claude_md() (+53 more)
 
-### Community 81 - "test_ps1_python_probe.py"
-Cohesion: 0.08
-Nodes (42): _bash_resolver(), _broken(), _hang_forever(), _hook_run(), _hung(), _many_hung(), _ms(), _print_python() (+34 more)
-
-### Community 82 - "test_scope_base.py"
-Cohesion: 0.05
-Nodes (42): _cli(), _clone(), _commit(), _git(), _head(), _record_file(), _repo(), _report() (+34 more)
-
-### Community 83 - "rule_of_two.py"
+### Community 88 - "test_crew_tracker_archive.py"
 Cohesion: 0.06
-Nodes (30): Fixed, How coverage is decided, The self-review, What is allowed to count as a review, _cleanup(), cmd_assemble(), cmd_build_prompt(), cmd_codex() (+22 more)
+Nodes (88): _archive_cli(), _archive_note(), _archived_obsidian(), _archived_paths(), _board_dir(), _board_path(), _done_obsidian(), _edit_board() (+80 more)
 
-### Community 84 - "shutil"
-Cohesion: 0.07
-Nodes (69): working_tree(), measure(), main(), run_test(), _pwsh(), test_powershell_driver_passes_every_must_block_and_must_allow_case(), claim(), collision_sentence() (+61 more)
+### Community 89 - "test_crew_autopilot_replan.py"
+Cohesion: 0.05
+Nodes (77): Acceptance checks, _auto_rejected_plan(), _bytes(), _cap_reached(), _check(), _cli(), _corrupt(), _corrupt_ledger() (+69 more)
 
-### Community 85 - "rule"
-Cohesion: 0.08
-Nodes (8): diff_rules(), is_default_l3_rule(), rule_key(), strip_default_rule(), rule(), TestApply, TestDefaultRule, TestDiffRules
-
-### Community 86 - "safe"
+### Community 90 - "crew_autoclear_setup.py"
 Cohesion: 0.04
-Nodes (56): crew 1.1.18 — T-0031: versioned contracts between sessions, frozen once built against, Step 1: the record, `put` and `status`, Step 2: `build-against` and the local binding, Step 3: isolation, no force, claims carried, the race, Step 4: docs, verify rule, version, T-0031 plan: versioned contracts on the coordination channel          spec: docs/tickets/T-0031/spec.md, Step 1: the doorbell grammar and `ring` / `receive`, Step 2: the command text, docs, verify rule (+48 more)
+Nodes (66): Added item (follow-up report, 2026-09-29 ~06:40 CDT, verbatim), Ask, Direction check 2026-10-04, Found while checking (not in the report), Notes, Open questions for the owner, Options, Owner decision 2026-09-30 - catch up with main by MERGE, never rebase (+58 more)
 
-### Community 87 - "glob_match"
-Cohesion: 0.07
-Nodes (24): Fixed — crew 1.2.13: the Stop's `outside-scope:` line reads the crew 1.0 Touch (L-0711), Approval, Ask, Depends on, Direction check 2026-10-04, Open questions for the owner (default taken in each), Open questions (recommendation applies), Options (+16 more)
-
-### Community 88 - "MessageStore"
+### Community 91 - "test_crew_train.py"
 Cohesion: 0.06
-Nodes (14): bridge_timestamp(), _create_owner_only(), MessageStore, _row_to_message(), test_cap_keeps_newest_per_sender(), run(), test_cap_zero_means_unlimited(), run() (+6 more)
+Nodes (87): Changed — `crew` 1.0.326: catch-up refusals and the landing docs name the landing order (L-0522 PR 1), review_gate(), _arm(), _cli(), _commit(), _commit_many(), _conflicting_lane(), _events() (+79 more)
 
-### Community 89 - "kill_process_group"
+### Community 92 - "crew_migrate.py"
+Cohesion: 0.04
+Nodes (60): Changed — `crew`: `/crew:migrate` carries `autopilot` to crew.json's top-level `autopilot` and says which file crew reads (T-0105), Calls out to, apply_plan(), atomic_write(), _backed_up_originals(), build_global_plan(), build_plan(), want() (+52 more)
+
+### Community 93 - "stat"
+Cohesion: 0.04
+Nodes (59): Native-memory migrate and restore (L-0678), Native-memory save, the writer (L-0677), _open_regular(), _probe(), _apply_locked(), apply_note(), apply_pointer(), apply_restore() (+51 more)
+
+### Community 94 - "crew_coord.py"
 Cohesion: 0.05
-Nodes (31): Changed — crew 1.2.39: the Stop gate prints one verdict line and keeps the rest in a log (L-0796), RF-01 Processes, waits and races, gate_processes(), kill_process_group(), pid_alive(), popen_gate(), _proc_start_ticks(), _FakePgidProc (+23 more)
+Nodes (75): Step 2: the peer claim, L-0636 plan            spec: docs/tickets/L-0636/spec.md, Step 1: `ring --to` and `pending`, Step 2: the command text and docs, Evidence, Step 7: successor - review round 2 (1 BLOCK, 6 FIX, 3 NIT; .work/review/T-0030-coord--81NGuE/out.txt in uca-t0030), cmd_pending(), read_log() (+67 more)
 
-### Community 90 - "test_approval_digest.py"
-Cohesion: 0.09
-Nodes (47): _approved(), _as_v1(), _check(), _edit_receipt(), _ready(), _receipt_path(), _repo(), _splitlines_breaks() (+39 more)
-
-### Community 91 - "render_engine.py"
-Cohesion: 0.05
-Nodes (35): Before any push, Conventions, Reading a red check, Steward - useful-claude-add-ons, Does, Preflight, applicable(), confirm() (+27 more)
-
-### Community 92 - "test_crew_hook_stop_gate.py"
-Cohesion: 0.08
-Nodes (30): _approve_prompt(), _audited_repo(), _children(), _counter_rule(), _edit_payload(), _gate_repo(), _git(), _pre_tool_use() (+22 more)
-
-### Community 93 - "test_proxy_server.py"
-Cohesion: 0.04
-Nodes (30): make_server(), _bound_handler(), FakeOllama, OneChunkThenHangOllama, post(), _real_ollama_ready(), _real_ollama_skip_reason(), ShowingOllama (+22 more)
-
-### Community 94 - "Brand"
-Cohesion: 0.04
-Nodes (40): Added, Block styles, Document pattern, Footer, Measurement history, Page setup, Palette, Screenshot borders — the clipping defect and its real fix (+32 more)
-
-### Community 95 - "test_crew_resume.py"
-Cohesion: 0.03
-Nodes (45): _git(), _handoff(), _skeleton(), test_a_handoff_changed_since_its_author_wrote_it_waits(), test_a_read_only_author_record_in_a_read_only_directory_waits_as_a_non_root_user(), test_a_skeleton_with_a_resume_named_file_waits(), test_a_stuck_marker_that_cannot_be_stat_ed_waits(), test_a_writable_record_without_a_marker_still_resumes() (+37 more)
-
-### Community 96 - "crew_autoclear_setup.py"
-Cohesion: 0.04
-Nodes (60): Auto-clear, Direction check 2026-10-04, Found while checking (not in the report), Open questions for the owner, Options, Recommendation, Still true, What changed since the seed (+52 more)
-
-### Community 97 - "_flat"
-Cohesion: 0.08
-Nodes (19): _flat(), _read(), test_close_refuses_without_the_validation_results(), test_missing_tooling_is_a_stop_and_never_a_fallback_to_local(), test_new_refuses_on_one_to_nine_and_does_not_ask_for_ten(), test_promote_gate_one_requires_an_approved_change_for_this_sha(), test_promote_refuses_outside_the_scheduled_window(), test_promote_says_the_default_changes_nothing_and_that_this_is_prose() (+11 more)
-
-### Community 98 - "test_proxy_translation.py"
-Cohesion: 0.04
-Nodes (62): recover_text_tool_calls(), to_anthropic_response(), to_ollama_messages(), to_ollama_request(), `cli/_test`, Sabotage log, The recovery, and why it is not optional, Why there is no `conftest.py` here (+54 more)
-
-### Community 99 - "opensearch_client.py"
-Cohesion: 0.11
-Nodes (43): build_parser(), cmd_aliases(), cmd_allocation(), cmd_close(), cmd_cluster_setting(), cmd_count(), cmd_dashboards_export(), cmd_dashboards_import() (+35 more)
-
-### Community 100 - "crew_autopilot_goal.py"
-Cohesion: 0.03
-Nodes (74): Added — `crew` 1.1.10: `/crew:autopilot goal` — the goal file, the printed `/goal` line and the split approval (T-0012), Added — crew 1.1.19: `/crew:graph`, one command for the code graph (L-0667), Ask, Dependencies, Evidence carried over, L-0541 direction - autopilot goals: mint the approved split, drive the tickets in dependency order (mode backlog), per-ticket approval, run caps, --goal resume, Open questions (default taken; the owner can overturn in the PR), Options (+66 more)
-
-### Community 101 - "test_config_files.py"
-Cohesion: 0.08
-Nodes (39): _add(), _mutate(), _read(), _replace(), _short_lock_wait(), test_create_bytes_never_replaces_an_existing_file(), test_create_bytes_writes_a_new_file(), test_lock_denied_past_the_wait_with_the_file_there_is_busy() (+31 more)
-
-### Community 102 - "test_scanner_testssl.py"
-Cohesion: 0.05
-Nodes (52): _find_testssl_script(), _hexdump_dir(), is_available(), _load(), _matched_at(), missing_prerequisite(), parse(), parse_errors() (+44 more)
-
-### Community 103 - "crew_config.py"
+### Community 95 - "real"
 Cohesion: 0.02
-Nodes (90): Added — `crew` 1.1.10: inert settings are named, and `/crew:status --approvals` lists only what needs you (T-0070), Changed — `crew` 1.0.144: faster crew tests - the config menu stops deep-copying defaults per key, verify rules run under xdist with wallclock tests serially, lock-window tests stop sleeping, Inert settings and `/crew:status --approvals` (T-0070; re-read at L-0725), Personal keys and the per-key ratchet (T-0050), environments_config(), _mutate(), apply_rebuild(), apply_restore() (+82 more)
+Nodes (98): carries(), seen(), real(), fail_after_t2(), fail_on_t2(), corrupt_t2(), spy(), blind() (+90 more)
 
-### Community 104 - "_lex_bash"
-Cohesion: 0.06
-Nodes (24): _Bare, _bash_close(), _Cmd, _expansion_subs(), _heredoc_line(), _is_arith(), _lex_bash(), doubt() (+16 more)
-
-### Community 105 - "crew_resume.py"
-Cohesion: 0.05
-Nodes (52): Fixed, Fixed - `crew` 1.0.327: accepted-findings follow-up for T-0023, T-0024, T-0042 (T-0069), Auto-resume after `/clear` (T-0006, crew 1.0.40; T-0042, crew 1.0.43), Re-anchor provenance - `068db4ff` -> `07eefac5`, 2026-09-26 (T-0042 review round 1), Re-anchor provenance - `2b18f7ab` + `07eefac5` -> `53f5482c`, 2026-09-27 (T-0042 merges main), Re-anchor provenance - `6d35ef8c` -> `2bb92f32`, 2026-09-26 (T-0006 review round 3), Re-anchor provenance - `6f96e627` -> `068db4ff`, 2026-09-26 (T-0042), `resume.auto` - auto-resume after `/clear`, armed by the machine only (+44 more)
-
-### Community 106 - "repo-docs"
-Cohesion: 0.04
-Nodes (50): Calls out to, Entry points, Owns data, Re-anchor provenance - `12682e41` + `d2444be9` -> `e95e5964`, 2026-09-27 (T-0075 merges main), Re-anchor provenance - `1e210476` -> `aa7f9841`, 2026-09-26 (T-0005 review round 5), Re-anchor provenance - `2170d72e` -> `3a57b2d2`, 2026-09-26 (T-0005 rounds 3-4 and Step 8), Re-anchor provenance - `23371afb` -> `764f6018`, 2026-09-27 (T-0075 review round 1), Re-anchor provenance - `2697bf67` -> `45f32c3c`, 2026-09-30 (T-0087, after merging main `9af34e57`) (+42 more)
-
-### Community 107 - "ref_badali404_mcp_ms_core"
-Cohesion: 0.11
-Nodes (23): main(), CreatedServer, createServer(), delegatedScopes(), getClient(), buildServer(), fakeCredential, main() (+15 more)
-
-### Community 108 - "Filed 2026-09-23 by the crew PM, during the unnamed-PM fix, not fixed there"
-Cohesion: 0.04
-Nodes (49): PYTHON-03 Records split on the separator the protocol defines, and one-line output is one line, PYTHON-04 A file someone else reads is replaced, never rewritten in place, PYTHON-06 Launch a child as an argv list, by a resolved path, through an interpreter Windows can run, PYTHON-08 A child process gets a constructed environment and an explicit home, PYTHON-10 Parsed JSON and TOML are checked for shape before they are indexed, hashed, joined or sorted, PYTHON-11 The `try` body is the one call whose failure is being classified, PYTHON-13 Paths are compared and contained only after canonicalisation, and junctions count, Python development standards (PYTHON) (+41 more)
-
-### Community 109 - "test_scanner_semgrep.py"
+### Community 96 - "test_autoclear_binding.py"
 Cohesion: 0.07
-Nodes (32): _adapter(), get(), _opt(), is_available(), _load(), parse(), run(), scan_errors() (+24 more)
+Nodes (61): Fixed — `crew` 1.0.333: auto-clear and resume typing bind to the session's own terminal (T-0016), proc_stub(), session_table(), shim_env(), write_session_record(), Box, _child_of_parent(), _inproc() (+53 more)
 
-### Community 110 - "test_themes.py"
-Cohesion: 0.08
-Nodes (35): page_colour(), _clean_env(), contrast(), _lum(), _parse(), _resolve(), _settings_order(), test_a_broken_theme_file_does_not_stop_builds_that_ignore_themes() (+27 more)
+### Community 97 - "test_guards.py"
+Cohesion: 0.03
+Nodes (54): _crippled_hooks(), _global_file(), _guard_for(), _home(), _prod_ceiling(), _prod_repo(), _repo(), test_a_key_that_does_not_ratchet_raises_rather_than_falling_back() (+46 more)
 
-### Community 111 - "test_verify_gate_subset_cover.py"
-Cohesion: 0.17
-Nodes (37): _decl(), _git(), _head(), _json(), _lines(), _marker(), _pytest_targets_are_inside_the_suite(), _repo() (+29 more)
+### Community 98 - "crew_paths.py"
+Cohesion: 0.05
+Nodes (67): Added — crew 1.3.187: `crew_paths.py`, machine-owned run folders and the one safe delete (R-04), Machine-owned run folders and the safe delete (`crew_paths.py`, R-04), _after_owner_check(), _after_record_lstat(), _anchor_problem(), _attrs(), _BasicInfo, _before_attr_clear() (+59 more)
 
-### Community 112 - "qa_audit_env.py"
+### Community 99 - "test_crew_instructions.py"
 Cohesion: 0.04
-Nodes (58): Splitting a ticket: one rulebook (`/crew:split`), acceptance(), as_list(), _cell(), check_ci_parity(), check_crew_ignore_block(), check_deploy_ref(), check_deploy_workflows() (+50 more)
+Nodes (72): _big_repo(), _cmd_rule(), _codex_home_empty(), _codex_home_trusting(), _codex_hooks_json(), _doc_files(), _hand_codex(), _registrations() (+64 more)
 
-### Community 113 - "install-scripts"
+### Community 100 - "test_crew_autopilot_ship.py"
+Cohesion: 0.05
+Nodes (91): Step 3: config and the command, Step 6: successor - review round 2 (4 BLOCK, 2 FIX, 0 NIT; .work/review/T-0011-build--1mwEli/out.txt in uca-t-0011), _check(), _checks(), _commit(), _config(), _decide(), _gql() (+83 more)
+
+### Community 101 - "test_review_receipt.py"
+Cohesion: 0.05
+Nodes (62): advance_main(), build(), clone(), configure(), git(), merge_main(), seed_upstream(), ticket_commit() (+54 more)
+
+### Community 102 - "qa_audit_env.py"
 Cohesion: 0.04
-Nodes (47): Re-derive provenance, install-scripts, Owns data, Re-anchor provenance - `12682e41` + `d2444be9` -> `e95e5964`, 2026-09-27 (T-0075 merges main), Re-anchor provenance - `1e210476` -> `aa7f9841`, 2026-09-26 (T-0005 review round 5), Re-anchor provenance - `2170d72e` -> `3a57b2d2`, 2026-09-26 (T-0005 rounds 3-4 and Step 8), Re-anchor provenance - `23371afb` -> `764f6018`, 2026-09-27 (T-0075 review round 1), Re-anchor provenance - `2697bf67` -> `45f32c3c`, 2026-09-30 (T-0087, after merging main `9af34e57`) (+39 more)
+Nodes (60): Added — `crew` 1.0.230: QA standards for repositories crew sets up (L-0618), E5 — Credential inventory says where each credential reaches [audited], acceptance(), as_list(), _cell(), check_ci_parity(), check_crew_ignore_block(), check_deploy_ref() (+52 more)
 
-### Community 114 - "test_tool_lookup.py"
+### Community 103 - "hashlib"
 Cohesion: 0.04
-Nodes (72): Ask, Depends on / blocks, L-0684 direction - gizmoduck tool lookup: one tool home, and an explicit override beats PATH (external report item 10), Options, Recommendation, What the code does today, L-0684 plan, Acceptance checks (+64 more)
+Nodes (56): Changed — `crew` 1.0.126: `verify-gate --all` credits declared subset rules instead of re-running them (L-0572), Entry points, verification-harness, Entry points, `verify-gate.sh` - the rule runner (its `verify-gate.ps1` twin was deleted in L-0869), cmd_cover_plan(), cmd_forget_orphans(), _cmd_log_index() (+48 more)
 
-### Community 115 - "ai_connect_cli.py"
-Cohesion: 0.10
-Nodes (40): _bridge_address(), _bridge_url(), build_parser(), _check_name(), _client_config(), cmd_bridge_cert_rotate(), cmd_bridge_cert_show(), cmd_bridge_invite() (+32 more)
+### Community 104 - "ToolResult"
+Cohesion: 0.04
+Nodes (70): ToolResult, run(), _target_host(), check_nuclei_config(), _gizmoduck(), _go_user_config_dir(), is_available(), nuclei_config_files() (+62 more)
 
-### Community 116 - "config_loader.py"
+### Community 105 - "windows-shards.py"
+Cohesion: 0.06
+Nodes (60): build(), build_shards(), case_annotation_text_cannot_forge_a_workflow_command(), case_complete_partition_passes(), case_count_line_disagrees_fails(), case_crlf_collection_from_windows_passes(), case_decide_job_failed_fails(), case_decide_output_empty_fails() (+52 more)
+
+### Community 106 - "test_crew_resume_hook.py"
+Cohesion: 0.06
+Nodes (67): _additional(), _author(), _base_scripts(), _claude(), _context(), _context_py(), _decide_compact(), _env() (+59 more)
+
+### Community 107 - "require_tool"
+Cohesion: 0.04
+Nodes (49): Added — crew 1.3.233: promote-gate can take the repository's own merge gate as review evidence (opt-in, development only by default), Changed — crew 1.3.22: a review waiver binds to the train base (SRL-3312), require_tool(), resolve_tool(), _toplevel(), kill_pid(), _contains(), configured_seconds() (+41 more)
+
+### Community 108 - "crew_common.py"
+Cohesion: 0.03
+Nodes (56): Added — `crew`: crew verifies before it states — the rule in its prompts, "Not verified" reports, enforced by validate-prompts (T-0041, feature half), Changed — `crew` 1.0.69: a Codex limit falls back to Claude; lane worktrees read the main checkout's config (T-0088), crew 1.0.348 — batch 6: T-0045, T-0041, L-0582, T-0050, Fixed, Fixed - `crew` 1.0.119: `review_run.py` writes the `.crew/metrics.md` row for every review round (L-0578), Fixed — `crew` 1.0.330: in a lane worktree, the shell guards' no-python fallbacks read the main checkout's config (T-0096, slice 0), Fixed — crew 1.2.97: a lane asks git for its main checkout once per process (A-0014, A-0013 part 2), Fixed — `crew`: review metrics are read from the main checkout's `.crew/` in a linked worktree (L-0582) (+48 more)
+
+### Community 109 - "worklog.py"
+Cohesion: 0.06
+Nodes (64): Config schema, Configuration reference, Credentials, Data formats on disk, File locations, Reporting modes and state, Transport recipes, Troubleshooting (+56 more)
+
+### Community 110 - "test_verify_gate_stop_budget.py"
+Cohesion: 0.06
+Nodes (47): _deferred(), test_a_cheaper_measurement_runs_a_rule_its_declared_price_defers(), test_a_chronic_by_measurement_rule_runs_under_all_and_is_remeasured(), test_a_dearer_measurement_defers_a_declared_rule(), test_a_slow_rule_measured_over_two_runs_defers_its_neighbour(), test_an_unusable_measurement_does_not_price_a_rule_with_no_declared_seconds(), _budget_line(), _config_text() (+39 more)
+
+### Community 111 - "crew_gitallow.py"
+Cohesion: 0.04
+Nodes (48): Added — crew 1.3.153: `guards.git.allow`, one switch that lets git commands past crew's command guards, Git commands past the guards: `guards.git.allow` (crew 1.3.125), _after(), _carry_git_allow(), allows(), backing(), _bash_commands(), _bash_plain_word() (+40 more)
+
+### Community 112 - "test_review_prepare.py"
+Cohesion: 0.06
+Nodes (73): norm(), normalise_root(), _argv(), _assert_one_next_last(), _break_ledger(), _break_models(), _break_verify_map(), _digest() (+65 more)
+
+### Community 113 - "test_crew_autopilot_slices.py"
+Cohesion: 0.06
+Nodes (72): _pr(), _accepted_ledger(), _base(), _fresh(), _next(), _next_slice_env(), _plan(), _read_state() (+64 more)
+
+### Community 114 - "crew_oneway.py"
+Cohesion: 0.04
+Nodes (51): State-file writes and file tools (R-34b), The one-way command tripwire, report-only (R-34a), _bare(), _comment(), _destination(), _drop_comments(), _file_tool(), _finding() (+43 more)
+
+### Community 115 - "test_ticket_state.py"
+Cohesion: 0.07
+Nodes (72): Acceptance checks, L-0640 plan (written by the implementing session, 2026-10-05, on rush/g3-contracts), Step 1 - tests first, Step 2 - read_next and the view join, Step 3 - docs, version, Acceptance checks, test_index_done_matches_crew_state(), _ledger() (+64 more)
+
+### Community 116 - "test_crew_protected.py"
+Cohesion: 0.05
+Nodes (73): _assert_unhonoured(), _blocked(), case_coverage(), case_differential(), case_differential_with_receipts(), case_ma1_narrowing_in_each_kind(), case_ma4_receipts_confirm_exactly(), case_ma7_raw_narrowing_is_free() (+65 more)
+
+### Community 117 - "test_graph_ignore.py"
+Cohesion: 0.05
+Nodes (63): _check(), _denylisted_config(), _graphifyignore_directory(), _main(), _negated_config(), _nested_graphifyignore(), _repo(), _settings() (+55 more)
+
+### Community 118 - "test_verify_gate_trust.py"
+Cohesion: 0.07
+Nodes (58): _approve(), _auto(), _expect_nothing_ran(), _git(), _hostile_python(), _logging_python(), _map(), _nothing_ran() (+50 more)
+
+### Community 119 - "crew_notify.py"
+Cohesion: 0.04
+Nodes (50): Added — crew 1.1.21: held pings while asleep, and the morning summary sent once (L-0656, notify half), Changed — `crew`: crew notify, rebuilt: deploy results and "stopped" questions, each led by a subject (T-0051), Decisions, L-0656 plan - held pings while asleep, and the morning summary sent once (notify half), Which half, _because(), _category(), classify() (+42 more)
+
+### Community 120 - "run_routine"
+Cohesion: 0.04
+Nodes (64): Added — `gizmoduck` 0.5.5: `routine` subcommand and the dated docs/security-scans layout (T-0107), Task 14: routine.py — manifest parsing and the authorization gate, A headless `routine` command for gizmoduck, with a dated results layout, Interface the checks use, Out of scope, The problem, What to build, _adapter() (+56 more)
+
+### Community 121 - "test_pwsh_cache_isolation.py"
+Cohesion: 0.04
+Nodes (68): _argv0(), _is_pwsh(), _norm(), pwsh_cache_violation(), _argv(), _argv0_texts(), _assigned_values(), conftest_sets_per_test_cache() (+60 more)
+
+### Community 122 - "test_qa_audit_env.py"
+Cohesion: 0.06
+Nodes (81): _deny(), fake(), _e5(), _git_init(), _map(), _row(), _rule(), test_an_unreadable_map_is_unknown_not_na() (+73 more)
+
+### Community 123 - "crew_hook.py"
+Cohesion: 0.05
+Nodes (56): Fixed — crew 1.3.220: a background task's notification is no longer garbled by the approval guard on UserPromptSubmit (CLDDEV-136), Fixed — crew 1.3.45: a Git Bash that did not answer is reported as could-not-tell, and the dispatcher trusts the last one that passed, Hooks, Amendment, 2026-11-14 (crew 1.3.99): the Stop completion audit goes direct, Correction, 2026-11-17 (crew 1.3.147): `TMPDIR` is unset on the ordinary path, _append_trace(), _approval_wanted(), _argv_for() (+48 more)
+
+### Community 124 - "datetime"
+Cohesion: 0.04
+Nodes (48): _common_dir(), count(), _ledger(), LimitReached, _load(), main(), model_for_round(), _parse() (+40 more)
+
+### Community 125 - "test_crew_policy_serious.py"
+Cohesion: 0.04
+Nodes (47): answered(), ask(), brief(), check_a_serious_answer_never_creates_an_allow(), check_benign_effects_parity(), check_cli_argument_counts(), check_cli_classify_answers(), check_cli_refusals() (+39 more)
+
+### Community 126 - "run_gate"
+Cohesion: 0.05
+Nodes (51): _cd(), _git(), _init(), run_gate(), test_a_cd_after_the_start_of_the_command_blocks(), test_a_cd_in_any_other_form_is_could_not_tell(), test_a_clean_root_does_not_launder_a_cd_into_a_dirty_worktree(), test_a_clean_worktree_deploys_while_the_main_checkout_is_dirty() (+43 more)
+
+### Community 127 - "test_crew_hook_stop_native.py"
+Cohesion: 0.06
+Nodes (57): _audit_only(), crlf(), _dispatch(), _fake_scripts(), _in_scope(), _marker(), _no_tmpdir(), _out_of_scope() (+49 more)
+
+### Community 128 - "test_promote_gate_literal_match.py"
+Cohesion: 0.06
+Nodes (39): _gate(), test_simulate_gate_agrees_with_the_real_gate(), test_simulate_gate_refuses_when_either_gate_refuses(), _agreement_params(), _blocked_as(), _cases(), _cfg(), _chosen() (+31 more)
+
+### Community 129 - "test_review_prompt.py"
+Cohesion: 0.03
+Nodes (44): _ci_verified(), _clean_pass(), _gate(), _merge_log(), _override_lines(), _receipts(), _record(), _repo() (+36 more)
+
+### Community 130 - "test_report_grouping.py"
+Cohesion: 0.04
+Nodes (51): _deps_key(), _iac_key(), make_finding(), merge_category(), _merge_group(), _native_rule_id(), sev_from_cvss(), sev_from_riskcode() (+43 more)
+
+### Community 131 - "test_crew_hook_windows.py"
+Cohesion: 0.05
+Nodes (56): native(), assert_same(), expected(), expected_no_python(), golden_ids(), golden_keys(), _json(), launcher_argv() (+48 more)
+
+### Community 132 - "test_crew_paths.py"
+Cohesion: 0.07
+Nodes (64): assert_refused(), delete(), _dev_seam(), _escape(), is_ro(), link_dir(), _linked_scratch(), make() (+56 more)
+
+### Community 133 - "root"
 Cohesion: 0.02
-Nodes (102): init_client(), create_app(), lifespan(), bridge_endpoint(), client_settings(), ClientSettings, _deprecated(), _fall_back() (+94 more)
+Nodes (79): Added — crew 1.3.20: one standard worktree root outside the repo (`worktrees.root`) and `/crew:worktrees`, Built artifacts, crew guides - Markdown sources, 0.1 How I read the feedback (correct me where this is wrong), 0.2 Where revision 3 intentionally changes a revision-2 default, 0.3 What did not change, 0. What changed from revision 2, per the owner's feedback, 10. Cross-review log (+71 more)
 
-### Community 117 - "test_guard_profiles.py"
-Cohesion: 0.11
-Nodes (39): _floor_of(), _g(), _resolve(), test_a_null_legacy_guard_key_is_still_absent(), test_an_explicit_null_in_the_new_keys_gives_the_floor_never_absent(), test_layer_guard_value_none_only_when_layer_holds_nothing(), test_legacy_beats_profile_when_narrower(), test_legacy_conflict_resolves_narrow() (+31 more)
-
-### Community 118 - "git"
+### Community 134 - "test_review_refund.py"
 Cohesion: 0.05
-Nodes (76): Open questions (default taken), git(), _api(), _artifact(), _check(), _cli(), _env(), _fetcher() (+68 more)
+Nodes (61): Evidence, limit_line(), _codex_limit(), _assert_refunded_tool_failure(), _calls(), _finish_claude(), _in_process(), fake_sleep() (+53 more)
 
-### Community 119 - "test_crew_shell.py"
-Cohesion: 0.05
-Nodes (33): _absolute_windows(), _crew_markdown(), _expected_route(), _raising_runner(), test_absolute_converts_a_git_bash_root(), test_cache_replace_failure_leaves_no_tmp(), test_cache_write_is_atomic_and_lf(), test_classify_fails_toward_bash() (+25 more)
-
-### Community 120 - "test_verify_gate_stop_budget.py"
+### Community 135 - "test_env_guard.py"
 Cohesion: 0.06
-Nodes (41): _deferred(), test_a_cheaper_measurement_runs_a_rule_its_declared_price_defers(), test_a_chronic_by_measurement_rule_runs_under_all_and_is_remeasured(), test_a_dearer_measurement_defers_a_declared_rule(), test_a_slow_rule_measured_over_two_runs_defers_its_neighbour(), test_an_unusable_measurement_does_not_price_a_rule_with_no_declared_seconds(), _ran(), _repo() (+33 more)
+Nodes (61): _argv(), _failed_reader_verdict(), _fixture(), global_layer(), _hooks_farm(), _kind(), _log_text(), _nested() (+53 more)
 
-### Community 121 - "collections"
-Cohesion: 0.04
-Nodes (43): Added — crew 1.1.20: after an automatic reject, autopilot approves a successor plan only when it quotes every BLOCK and FIX line (L-0670), Task 22: Documentation and release, L-0670 plan: a successor plan after an automatic reject quotes every BLOCK and FIX line, Step 1: tests first, Step 2: replan_check, the approve refusal, replan-check, Step 3: docs, Step 1: tests first, Step 2: the setting and the phase (+35 more)
-
-### Community 122 - "crew_standards.py"
-Cohesion: 0.07
-Nodes (36): Development standards and the pre-review self-check (T-0085), Step 3: F4, `sets --touch`, Evidence, Evidence, _applies(), changed_files(), _create_exclusive(), effective_set() (+28 more)
-
-### Community 123 - "test_verify_gate_reach_notice.py"
-Cohesion: 0.13
-Nodes (35): _blocking_repo(), _change(), _chronic_orphan(), _commit(), _git(), _legacy_rules(), _per_rule_lines(), _record() (+27 more)
-
-### Community 124 - "test_migrate.py"
-Cohesion: 0.05
-Nodes (47): _crew_upgrade(), _load(), _pre_0_20(), _repo(), _stray_backups(), _symlinked_manifest_backup(), test_an_l_prefixed_cache_file_this_box_minted_is_not_labelled_jira(), test_apply_archives_journal_as_a_copy_and_reports_it_retireable() (+39 more)
-
-### Community 125 - "test_scanner_nmap.py"
-Cohesion: 0.05
-Nodes (38): _append_vuln_findings(), _cve_ids_from_table(), _cvss_from_table(), _description_from_table(), _direct_child_table(), _elem_text(), is_available(), parse() (+30 more)
-
-### Community 126 - "install-prerequisites.sh"
+### Community 136 - "test_approval_group.py"
 Cohesion: 0.08
-Nodes (44): all_keys(), community_opt_in(), default_keys(), expand_group_spec(), expand_selection_spec(), expand_skills_spec(), group_display_name(), group_index_for() (+36 more)
+Nodes (77): _another_session_approves(), _context(), _edit(), _ledger_shape(), _needs_replan(), _nothing(), _pending(), _receipt() (+69 more)
 
-### Community 127 - "auth.py"
-Cohesion: 0.09
-Nodes (23): Out of scope for this note, AuthError, _azure_cli(), _check(), _client_credentials(), decode_claims(), _device_code(), _env() (+15 more)
-
-### Community 128 - "test_promote_gate_review.py"
-Cohesion: 0.10
-Nodes (41): _blocked_for_review(), _copy_scripts(), _fake_other_sha(), Repo, run_gate(), _scripts_with_broken_helper(), test_a_change_the_bundle_cannot_see_is_still_a_different_tree(), test_a_clean_receipt_for_the_deploying_head_admits() (+33 more)
-
-### Community 129 - "resolve_brand.py"
-Cohesion: 0.04
-Nodes (69): CLAUDE.md evidence, From Landmines, From Lessons, From Memory, From Scope discipline, Approval, Ask, Direction check 2026-10-04 (+61 more)
-
-### Community 130 - "datetime"
-Cohesion: 0.03
-Nodes (67): Held pings while asleep, and the morning summary sent once (L-0656, rush/g6b-goals-sleep), The sleep deploy override, nonprod only (L-0654, rush/g6b-goals-sleep), The sleep log and the morning summary (L-0653, rush/g6b-goals-sleep), Decisions, L-0654 plan - sleep deploy override, nonprod only, Step 1: the key and the overlay, Step 2: docs, Steps (+59 more)
-
-### Community 131 - "test_worktree_config_shell.py"
-Cohesion: 0.05
-Nodes (85): Changed — crew 1.1.4: the verify gate, the review gate and the scope wrappers inherit the main checkout's config in a lane (L-0681), The session hooks read the resolved repo config (L-0680, slice 1), _auto_clear(), _bash_layer_armed(), bash_resolve(), _case_bare_worktree(), _case_git_file_naming_a_missing_dir(), _case_lane_main_has_no_config() (+77 more)
-
-### Community 132 - "Marketplace and registration"
-Cohesion: 0.04
-Nodes (45): Calls out to, Counts, measured fresh: 49 entries, 36 skills, 13 plugins, Crew's own description agrees with disk, `.crew/verify.json`'s doc rule runs the marked-claim checker first, Marketplace and registration, Owns data, Re-anchor provenance - `12682e41` + `d2444be9` -> `e95e5964`, 2026-09-27 (T-0075 merges main), Re-anchor provenance - `23371afb` -> `764f6018`, 2026-09-27 (T-0075 review round 1) (+37 more)
-
-### Community 133 - "_make_vault"
-Cohesion: 0.05
-Nodes (57): sharing(), test_archived_note_is_confinement_checked(), _make_vault(), _named_repo(), _needs_root(), _obsidian_repo(), _refused(), _repo_at() (+49 more)
-
-### Community 134 - "test_verify_gate_deadline.py"
-Cohesion: 0.09
-Nodes (33): _behind_main(), _dead_process(), _env(), _git(), _held_lock(), _inflight(), _kill_tree(), _live_process() (+25 more)
-
-### Community 135 - "asyncio"
-Cohesion: 0.06
-Nodes (26): allowed(), load_allowlist(), main(), make_handler(), handle(), log(), pipe(), PinMismatch (+18 more)
-
-### Community 136 - "argparse"
-Cohesion: 0.07
-Nodes (24): `.github/workflows/` - eleven workflows, main(), run(), check_partition(), check_whole_set(), escape_annotation(), _job(), main() (+16 more)
-
-### Community 137 - "test_crew_humanonly.py"
-Cohesion: 0.12
-Nodes (45): _applied(), _git(), _machine(), _repo(), _repo_cfg(), _resolve(), _slurp(), test_a_cancelled_proposal_cannot_be_confirmed() (+37 more)
-
-### Community 138 - "test_house_style.py"
-Cohesion: 0.03
-Nodes (71): Dark pages, build(), cards(), column_widths(), convert(), data_table(), esc(), _insert_display_bg() (+63 more)
-
-### Community 139 - "crew_dispatch.py"
-Cohesion: 0.03
-Nodes (68): Added — `crew` 1.1.16: promote-gate gates a workflow dispatch of a declared deploy, in either spelling (T-0062), What a hook enforces, and what it cannot, L-0648 plan (implementing session, 2026-10-05, rush/g4-deploy), Before landing, Cloud handoff: T-0062, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code (+60 more)
-
-### Community 140 - "crew_incident.py"
-Cohesion: 0.11
-Nodes (21): Closing, Declaring, Status, What it cannot do, Which of these you were asked for, declare(), _dict_or_empty(), emergency_config() (+13 more)
-
-### Community 141 - "test_server_auth_reload.py"
-Cohesion: 0.08
-Nodes (33): AuthReloader, _safe_detail(), Bridge, closed_with(), config_path(), edit_peers(), get_join(), run() (+25 more)
-
-### Community 142 - "test_review_delta.py"
-Cohesion: 0.05
-Nodes (109): _bump(), _bump_plugin(), _catch_up(), _check(), _commit(), _current(), _isolated_git(), _kept() (+101 more)
-
-### Community 143 - "test_crew_help.py"
-Cohesion: 0.07
-Nodes (23): _files(), _real_states(), _shape(), _stub(), test_a_new_command_without_a_group_is_caught(), test_a_question_answers_as_its_command(), test_a_raising_reader_is_cannot_tell(), test_a_ticket_id_is_where_for_that_ticket() (+15 more)
-
-### Community 144 - "yaml"
-Cohesion: 0.08
-Nodes (26): _outline(), test_every_server_key_in_the_example_is_documented_in_both_readmes(), test_german_readme_has_the_same_section_outline(), _agent_paths(), _copy_without_key(), _example_problem(), _presence_problem(), _problems() (+18 more)
-
-### Community 145 - "test_crew_metrics.py"
-Cohesion: 0.05
-Nodes (89): Added — crew 1.1.21: autopilot goal runs - the approved split is minted, the goal's tickets are worked in dependency order with `mode: backlog`, each through its own approval, inside per-run caps, resumable with `--goal` (L-0541), _asst(), _baseline_rows(), _claude_home(), _group(), _ledger_result(), _repo(), _row() (+81 more)
-
-### Community 146 - "glob"
-Cohesion: 0.08
-Nodes (34): `scripts/check_instructions.py` - CI-only, _allowance_at(), _body_after_frontmatter(), _byte_size(), check_allowance_growth(), check_allowance_no_silent_raise(), check_allowance_paths_exist(), check_broken_references() (+26 more)
-
-### Community 147 - "crew_upgrade.py"
-Cohesion: 0.05
-Nodes (35): Changed — crew 1.1.2: `/crew:upgrade` folded into `/crew:migrate`, which upgrades a pre-0.20 config itself (T-0038), `.crew/config.json` vs `.crew/crew.json` — the open 1.0.x authority question, _absent_global_headline(), backup_codemap(), backup_config(), _block_untouched(), _bump_anchor(), _carried_conflicts() (+27 more)
-
-### Community 148 - "build_sop.py"
-Cohesion: 0.05
-Nodes (20): Build a SOP, Self-test, `SopBuilder` API, Spec format, build_from_spec(), configure(), _el(), _hanging_indent() (+12 more)
-
-### Community 149 - "validate-prompts.py"
-Cohesion: 0.17
-Nodes (12): bad(), check_agents(), check_bridge_tools(), check_commands(), check_plugin_paths(), check_skills(), check_verification_rule(), frontmatter() (+4 more)
-
-### Community 150 - "webtest_guard.py"
-Cohesion: 0.07
-Nodes (31): Changed — crew 1.2.54: per-ticket token and cost telemetry, and a goal cap that counts each message once (L-0728, slice 1), artifacts(), changed_files(), check_auth_leak(), check_skips(), check_visual(), container_evidence(), _excluded() (+23 more)
-
-### Community 151 - "test_tool_resolution.py"
-Cohesion: 0.14
-Nodes (16): _copy_tree(), _found(), problems(), _repo_sites(), _root(), scan(), _stub_dir(), test_a_gate_weakened_on_its_own_line_goes_red() (+8 more)
-
-### Community 152 - "_plan_with_slices"
-Cohesion: 0.08
-Nodes (31): _plan_with_slices(), _slice(), test_base_later_slice_refused(), test_base_main_with_a_glob_overlap_refused(), test_base_main_with_a_step_of_unknown_files_refused(), test_base_main_with_disjoint_glob_prefixes_allowed(), test_base_main_with_shared_files_refused(), test_base_main_with_two_overlapping_globs_cannot_tell() (+23 more)
-
-### Community 153 - "Mailbox Restore and Hold Removal - setup, triage, five paths"
-Cohesion: 0.05
-Nodes (42): 1.1 - Record what is there now, 1.2 - Remove the hold and clear the tag, 1.3 - Verify, 1.4 - The temporary licence (a read, not a change), 1.5 - Ticket note and close, 2.1 - Find the inactive mailbox and record its ExchangeGuid, 2.2 - Create the target shared mailbox, 2.3 - Start the restore (+34 more)
-
-### Community 154 - "Mailgun API — full endpoint index"
-Cohesion: 0.05
-Nodes (42): Account Management, Account Templates, Account Webhooks, Alerts, Allowlist, Bounce Classification, Bounces, Complaints (+34 more)
-
-### Community 155 - "_record"
-Cohesion: 0.18
-Nodes (9): _iso(), _record(), test_manual_sleep_records_who_set_it_in_utc(), test_manual_sleep_without_a_schedule_expires(), test_read_manual_caps_at_24_hours(), test_sleep_on_a_fall_back_day_writes_a_record_it_trusts(), test_sleep_on_a_spring_forward_day_ends_at_the_next_valid_instant(), test_the_25_real_hour_backstop_holds_where_a_clock_change_is_two_hours() (+1 more)
-
-### Community 156 - "search_code"
-Cohesion: 0.04
-Nodes (57): Added, `check_embed_model` — line numbers, re-checked at this anchor, Two independent process trees, one shared Ollama, Step 0 — is crew even set up here, Step 2 — which roles are plausible, and which are not, Step 3 — the one supported route: a separate proxy session, Step 4 — end with one recommendation, 1. Ollama is installed and serving (+49 more)
-
-### Community 157 - "test_ollama.py"
-Cohesion: 0.06
-Nodes (34): Three one-shot subcommands that are neither half — new at 0.1.18, _describe(), _model_missing(), ModelNotPulled, OllamaClient, OllamaError, OllamaTimeout, OllamaUnavailable (+26 more)
-
-### Community 158 - "test_review_run_kimi.py"
-Cohesion: 0.02
-Nodes (83): _crew_repo(), _env_repo(), _gated(), _graph_config(), _graph_repo(), _ignore_repo(), _ignored_repo(), _main_with_a_refused_kill() (+75 more)
-
-### Community 159 - "crew_wave.py"
-Cohesion: 0.04
-Nodes (75): Cross-session dependencies in the wave (L-0633), 6. Build the smoke harness (do not skip this), L-0633 plan: `<channel>:<id>` dependencies in the autopilot wave          spec: docs/tickets/L-0633/spec.md, Step 1: the grammar, the set file and the INDEX row, Step 3: docs, verify rule, Evidence, L-0637 plan            spec: docs/tickets/L-0637/spec.md, Step 1: the hub refusal (+67 more)
-
-### Community 160 - "Platform reference"
-Cohesion: 0.15
-Nodes (12): 1. Repo location decides your test runtime, 2. `localhost` is not the Windows host, 3. Line endings break shell scripts silently, Choosing the shell route on Windows, Detection, Docker, Hooks, Platform reference (+4 more)
-
-### Community 161 - "test_context_watch.py"
-Cohesion: 0.15
-Nodes (35): _config_without_warn_at(), _flavour_run(), test_explicit_warn_at_is_kept_over_the_new_default(), test_hook_fires_at_forty_percent_when_warn_at_is_unset(), test_hook_is_silent_below_forty_percent_when_warn_at_is_unset(), _config(), _fired(), _marker() (+27 more)
-
-### Community 162 - "test_lifecycle_commands.py"
-Cohesion: 0.06
-Nodes (47): _done_has_all_checks(), _frontmatter(), _implement_names_the_fix(), _implement_refuses_without_approval(), _line_count(), _read(), _sabotage(), _step_zero() (+39 more)
-
-### Community 163 - "review_verdict.py"
-Cohesion: 0.07
-Nodes (43): contract_like(), _covers(), _norm(), _acks(), _raw_stream(), _stream(), test_codex_final_message_an_event_holding_a_unicode_line_break_parses_intact(), test_codex_final_message_an_unparseable_event_line_is_an_error() (+35 more)
-
-### Community 164 - "have"
-Cohesion: 0.15
-Nodes (44): add_mcp_http_server(), add_mcp_server(), add_or_refresh_mcp_server(), as_root(), claude_from_npm(), claude_local_version(), export_claude_path(), have() (+36 more)
-
-### Community 165 - "test_diagram_check.py"
-Cohesion: 0.11
-Nodes (33): _cylinder(), _edge(), _label(), _node(), _raises(), _svg(), test_a_cylinder_is_measured_and_a_line_through_it_fails(), test_a_label_on_a_node_fails() (+25 more)
-
-### Community 166 - "test_ops_deploy.py"
-Cohesion: 0.03
-Nodes (67): Evidence, Box, output(), steps(), args_box(), coexistence_line(), firewalld_box(), peer_args() (+59 more)
-
-### Community 167 - "test_ops_tailnet.py"
-Cohesion: 0.05
-Nodes (62): 23. Promotion: development to qa to production, Declared, not remembered, Five gates, in order, stopping at the first failure, Rules with no override, Starting from nothing, The promotion record, plugin-docs-registration, already() (+54 more)
-
-### Community 168 - "test_review_gate.py"
-Cohesion: 0.09
-Nodes (39): _bundle(), _commit_all(), _gate(), _gate_flavour(), _map(), _red_lane(), _repo(), _review() (+31 more)
-
-### Community 169 - "test_verify_gate_tree_cache.py"
-Cohesion: 0.16
-Nodes (18): _forget_timings(), _head(), _log(), _marker(), _repo(), _rule(), _run(), test_a_failure_is_never_cached() (+10 more)
-
-### Community 170 - "wave.js"
-Cohesion: 0.05
-Nodes (46): After two review rounds: a successor plan, Amending scope, Approval, At the end of a turn: the completion audit, Modes, Scope and approval, The contract, Which ticket is active (+38 more)
-
-### Community 171 - "test_ops_root_policy.py"
-Cohesion: 0.08
-Nodes (35): Added, resolve(), as_root(), assert_owner_only(), clean_env(), config(), deploy(), isolated_installer() (+27 more)
-
-### Community 172 - "test_verify_gate_lock_sh.py"
-Cohesion: 0.11
-Nodes (20): Changed, _age(), _git(), _lock(), _repo(), _repo_that_runs_rules(), _run_verify(), _seed_lock() (+12 more)
-
-### Community 173 - "test_verify_gate_lock_window.py"
-Cohesion: 0.14
-Nodes (18): _abandoned_lock(), _cmd(), _env(), _lock(), _published_window(), _repo(), _run(), test_a_fresh_lock_with_no_deadline_still_backs_off() (+10 more)
-
-### Community 174 - "test_review_patch.py"
-Cohesion: 0.06
-Nodes (44): Changed — `crew` 1.0.54: review bundles leave generated `graphify-out/` out (T-0092), _commit_file(), _fork_lookup_fails(), _git(), _init_repo(), _manifest(), _repo(), _run_script() (+36 more)
-
-### Community 175 - "Inventory and status"
-Cohesion: 0.29
-Nodes (6): Inventory and status, Licensing: detect the model before you call, Self-audit, Status, Two different device lists, Uplink health
-
-### Community 176 - "test_worktree_config.py"
-Cohesion: 0.04
-Nodes (56): _const(), _counting_git_out(), _docstring_ids(), _explain(), _finishes_within(), _lane(), _lane_git_dir(), _own() (+48 more)
-
-### Community 177 - "instruction-budgets.py"
-Cohesion: 0.08
-Nodes (29): _generate_rules(), _git(), _load_allowance(), main(), _padded_command(), _patched(), _root_at(), _rules_fixture() (+21 more)
-
-### Community 178 - "test_crew_tfplan.py"
-Cohesion: 0.11
-Nodes (24): _change(), _field(), plan_bytes(), repo(), _show(), _sidecar_path(), _summarize(), test_a_missing_binary_is_refused() (+16 more)
-
-### Community 179 - "test_server.py"
-Cohesion: 0.07
-Nodes (10): FakeClient, schema_of(), test_exactly_three_tools_are_exposed(), test_index_refresh_takes_only_an_optional_root(), test_index_refresh_wires_embed_model_through_to_the_indexer(), test_index_status_takes_nothing(), test_search_code_refuses_a_mismatched_embed_model(), test_search_code_signature_is_the_agreed_one() (+2 more)
-
-### Community 180 - "hashlib"
-Cohesion: 0.03
-Nodes (69): Entry points, verification-harness, Entry points, Re-anchor provenance - Undeclared reach on Stop (L-0733); live form folded into the verify-gate section at `bdde58724`, `verify-gate.sh` - the rule runner (its `verify-gate.ps1` twin was deleted in L-0869), _base_name(), _classify_command(), _clean_timing() (+61 more)
-
-### Community 181 - "scope_guard.py"
-Cohesion: 0.08
-Nodes (27): Fixed — crew 1.2.94: the scope guard judges an autopilot approve once, not three times (A-0013), Fixed — crew 1.2.98: the scope guard no longer refuses the session handoff note, Fixed — crew 1.3.18: the scope guard's allow path starts a handful of processes, not a dozen, Re-anchor provenance - `ea764992` -> `50061215`, 2026-09-29 (T-0094 lint), Re-anchor provenance - `89c9ee9a` -> `8314d670`, 2026-09-27 (T-0010 review round 1 fixes), configured_mode(), effective_mode(), is_handoff_path() (+19 more)
-
-### Community 182 - "review_delta.py"
-Cohesion: 0.05
-Nodes (44): Fixed — crew 1.2.95: a review receipt survives main absorbing the reviewed branch (A-0012), Fail-closed decision (owner, 2026-10-03), L-0522 PR 2 - plan (rush/h3-review, ported onto main), after_review_refresh(), _anchor_normalised(), _anchored_ok(), norm(), beyond_anchor_stop() (+36 more)
-
-### Community 183 - "record_golden_hooks.py"
-Cohesion: 0.05
-Nodes (66): assert_same(), expected(), expected_no_python(), golden_ids(), golden_keys(), _json(), launcher_argv(), payload_bytes() (+58 more)
-
-### Community 184 - "test_promote_gate_github.py"
-Cohesion: 0.08
-Nodes (27): _envs(), _gh_env(), _ghrepo(), _prefix(), _record_fail(), _sha_cases(), test_a_dispatch_on_another_ref_fits_no_github_entry(), test_a_malformed_github_value_refuses_the_map() (+19 more)
-
-### Community 185 - "test_gate_command.py"
-Cohesion: 0.09
-Nodes (18): _flat(), _read(), _requires_bitbucket(), _run_bb(), test_a_missing_skill_is_a_stop_not_a_warning(), test_bitbucket_merge_gate_sh_accepts_every_flag_gate_md_passes(), test_bitbucket_merge_gate_sh_has_no_status_subcommand(), test_block_refuses_and_does_not_even_export() (+10 more)
-
-### Community 186 - "test_promote_merge_gate.py"
-Cohesion: 0.09
-Nodes (18): _flat(), _gate_section(), _read(), _requires_the_bitbucket_skill(), _run_gate(), test_absent_branch_is_resolved_by_the_script_never_guessed_by_promote(), test_disable_then_a_bare_enable_is_forbidden(), test_enabled_is_constant() (+10 more)
-
-### Community 187 - "test_review_limit.py"
-Cohesion: 0.11
-Nodes (36): consumed_by_no_reviewer(), record(), _bundle(), _calls(), _env(), _fake_codex(), _field(), _lane() (+28 more)
-
-### Community 188 - "test_review_lint_rules.py"
-Cohesion: 0.11
-Nodes (27): Fixed — crew 1.3.11: four flaky or environment-dependent gate tests made deterministic, _line_of(), _mutated(), _only(), test_canary_regexes_hit_the_regex_canaries(), test_canary_render_refuses_a_directory_or_token_of_the_wrong_shape(), test_comments_and_blank_lines_between_rules_are_skipped(), test_empty_file_is_refused_as_empty() (+19 more)
-
-### Community 189 - "test_crew_autopilot_slices.py"
-Cohesion: 0.05
-Nodes (77): _merged(), test_next_with_deploy_none_is_closed_as_t0011_leaves_it(), _pr(), test_ship_refuses_when_next_is_not_ship(), _view(), _accepted_ledger(), _fresh(), _merged_world() (+69 more)
-
-### Community 190 - "ticketctl.py"
-Cohesion: 0.13
-Nodes (38): add_body_args(), add_common(), apply_env(), as_bool(), build_parser(), cmd_close(), cmd_create(), cmd_doctor() (+30 more)
-
-### Community 191 - "cc_audit.py"
-Cohesion: 0.09
-Nodes (20): check_context_budget(), check_disabled_plugins(), check_disk(), check_duplicate_skills(), check_hooks(), check_marketplaces(), check_mcp(), check_settings_keys() (+12 more)
-
-### Community 192 - "graphClient.ts"
-Cohesion: 0.14
-Nodes (15): Security - mcp-servers 0.2.1: the Graph token goes only to the configured Graph origin (T-0090), Calls out to, Re-anchor provenance, describeBody(), describeRefused(), GRAPH_BASE, GraphApiError, GraphClient (+7 more)
-
-### Community 193 - "test_scanner_zap.py"
-Cohesion: 0.05
-Nodes (40): ParseError, _as_list(), _as_obj(), _build_plan(), _command_for(), _context_name(), _find_zap_jar(), is_available() (+32 more)
-
-### Community 194 - "test_crew_split.py"
-Cohesion: 0.05
-Nodes (59): _codemap(), _command(), _criteria(), _every_row_shape(), _fixture_text(), _frontmatter(), _metrics(), _partial_then_swap() (+51 more)
-
-### Community 195 - "test_verify_gate_python3_shim.py"
-Cohesion: 0.13
-Nodes (16): _git(), _repo(), _run(), _scoped_tools_dir(), test_a_command_v_hit_that_fails_the_proved_check_fails_loudly(), test_a_native_windows_sys_executable_path_is_accepted_and_works(), test_a_rule_hardcoding_python3_still_runs_with_only_py_on_path(), test_a_rule_hardcoding_python3_still_runs_with_only_python_on_path() (+8 more)
-
-### Community 196 - "pa.py"
-Cohesion: 0.15
-Nodes (24): _arg(), cache_path(), cmd_get(), cmd_list(), cmd_login(), cmd_patch(), cmd_runs(), cmd_validate() (+16 more)
-
-### Community 197 - "test_guards.py"
-Cohesion: 0.05
-Nodes (18): _crippled_hooks(), _home(), test_a_key_that_does_not_ratchet_raises_rather_than_falling_back(), test_a_subcommands_verb_decides_it_not_just_the_object(), test_a_three_part_key_does_not_crash_the_keys_added_walk(), test_an_unknown_guard_value_fails_closed_to_block(), test_every_ratcheted_key_has_a_widening_note_for_every_one_of_its_tiers(), test_every_sql_payload_is_classified_not_only_the_first() (+10 more)
-
-### Community 198 - "test_stack_skills.py"
-Cohesion: 0.07
-Nodes (32): Unknowns, _absolute_fallback_present(), _all_rule_commands(), _frontmatter(), _json_rules(), _ps_command_body(), _pwsh_has_psscriptanalyzer(), _read() (+24 more)
-
-### Community 199 - "test_approval_hook.py"
-Cohesion: 0.21
-Nodes (20): prompt(), race_after_the_read(), _hook(), _no_python_env(), _receipt(), _repo(), test_a_malformed_approve_prompt_is_refused(), test_a_malformed_payload_naming_the_command_is_refused() (+12 more)
-
-### Community 200 - "crew_diagrams.py"
-Cohesion: 0.14
-Nodes (15): _block(), check(), _inside(), main(), _marked_readmes(), _nearest_readme(), _origin_is_bitbucket(), _owned_by_another_generator() (+7 more)
-
-### Community 201 - "graph/package.json"
-Cohesion: 0.06
-Nodes (34): bin, mcp-msgraph, dependencies, @badali404/mcp-ms-core, @modelcontextprotocol/sdk, zod, description, devDependencies (+26 more)
-
-### Community 202 - "intune/package.json"
-Cohesion: 0.06
-Nodes (34): bin, mcp-intune, dependencies, @badali404/mcp-ms-core, @modelcontextprotocol/sdk, zod, description, devDependencies (+26 more)
-
-### Community 203 - "o365-admin/package.json"
-Cohesion: 0.06
-Nodes (34): bin, mcp-o365-admin, dependencies, @badali404/mcp-ms-core, @modelcontextprotocol/sdk, zod, description, devDependencies (+26 more)
-
-### Community 204 - "o365-user/package.json"
-Cohesion: 0.06
-Nodes (34): bin, mcp-o365-user, dependencies, @badali404/mcp-ms-core, @modelcontextprotocol/sdk, zod, description, devDependencies (+26 more)
-
-### Community 205 - "scripts/_common.sh"
-Cohesion: 0.05
-Nodes (56): approval-hook.sh script, note(), refuse(), say(), auto-clear.sh script, _cloud_guard_armed(), cloud-guard.sh script, crew_guard_absent_proved() (+48 more)
-
-### Community 206 - "_global_file"
-Cohesion: 0.08
-Nodes (18): _global_file(), _repo(), test_a_logged_command_cannot_forge_a_row(), test_a_repo_cannot_widen_the_production_level(), test_a_repos_widening_attempt_is_ignored_AND_reported(), test_explain_names_the_narrowing_layer_in_its_printed_output(), test_explain_prints_the_ratcheted_value_not_the_merged_one(), test_production_patterns_never_read_the_global_layer() (+10 more)
-
-### Community 207 - "_config"
-Cohesion: 0.09
-Nodes (44): _backups(), _bytes(), _config(), _delete(), _deny_lock_files(), _now(), _restore_form(), test_delete_and_restore_share_one_predicate() (+36 more)
-
-### Community 208 - "localgpu/bootstrap.sh"
-Cohesion: 0.21
-Nodes (34): assert_on_gpu(), check_driver(), check_other_root_duplicate(), die(), embed_dimension(), ensure_localgpu_on_path(), ensure_ollama_on_path(), ensure_ollama_running() (+26 more)
-
-### Community 209 - "test_check_reads_the_svg.py"
-Cohesion: 0.07
-Nodes (20): Changed, build(), build_mixed(), check(), _repo_with_checked_out_svg(), test_check_tolerates_a_crlf_checkout_of_a_committed_svg(), test_check_tolerates_a_lone_cr_checkout_of_a_committed_svg(), test_damaged_and_unverified_are_both_reported() (+12 more)
-
-### Community 210 - "test_python_probe_signals.py"
-Cohesion: 0.17
-Nodes (10): _assert_hung_candidate_killed(), _drive(), _end_child(), _function_raw_source(), _leftover_stub(), test_a_candidate_that_answers_at_once_makes_no_kill_call(), test_a_candidate_that_fails_at_once_makes_no_kill_call_either(), test_a_child_left_holding_the_candidates_stdout_does_not_hold_the_probe() (+2 more)
-
-### Community 211 - "test_kimi_docs.py"
-Cohesion: 0.06
-Nodes (31): _context(), _doc(), _gate_matches(), _probe_changed_code(), _providers_sh(), _read(), _report(), _step_1b_rows() (+23 more)
-
-### Community 212 - "8. POSIX session typing stays; native resume does not cover it"
-Cohesion: 0.29
-Nodes (6): 8. POSIX session typing stays; native resume does not cover it, Consequences, Context, Decision, Rejected option, Trigger to re-evaluate
-
-### Community 213 - "test_crew_autopilot_deploy.py"
-Cohesion: 0.08
-Nodes (58): _armed(), _incident_forms(), _lstat_raising(), _machine_path(), _replace_file(), test_all_allows_nonprod(), test_autopilot_not_armed_asks(), test_checkout_lookup_that_raises_refuses() (+50 more)
-
-### Community 214 - "crew_hook.py"
-Cohesion: 0.07
-Nodes (31): Fixed — crew 1.2.101: the resource-exhaustion label reads only diagnostic lines, not quoted text, Consequences, _append_trace(), _argv_for(), work(), _ensure_newline(), _excerpt(), _is_no_python_refusal() (+23 more)
-
-### Community 215 - "test_ops_setup.py"
-Cohesion: 0.06
-Nodes (58): OwnBridge, owner_only(), assert_fell_back(), bridge_args(), client(), hub(), linux_box(), oauth_file() (+50 more)
-
-### Community 216 - "git_out"
-Cohesion: 0.04
-Nodes (56): Added, Added — crew 1.2.14: sabotage entries for the 1.0 scope reader (L-0711, harness half), Changed — `crew` 1.0.247: the scope base follows the repo's integration branch, not `origin/HEAD` (T-0061, harness half), Changed — `crew` 1.0.256: `tickets.baseBranch`, the branch ticket branches are cut from (T-0061), Changed — `crew` 1.0.322: the review bundle and the completion audit account for merged main (T-0100), Re-anchor provenance - `3648f59a` -> `ea764992`, 2026-09-29 (T-0094), Open questions (default taken), Exclusions (+48 more)
-
-### Community 217 - "WazuhClient"
-Cohesion: 0.10
-Nodes (6): Unverified, main(), _print(), _verify_setting(), WazuhAPIError, WazuhClient
-
-### Community 218 - "Policy: vulnerability management for deployed web applications"
-Cohesion: 0.06
-Nodes (31): 10. Review, 1. Purpose, 2. Scope, 3.1 Two independent controls, both required, 3.2 Scanning is performed against the public entry point, 3.3 Authorisation is a precondition, 3.4 Findings are triaged by severity, 3.5 Evidence is retained in version control (+23 more)
-
-### Community 219 - "test_crew_autopilot_replan.py"
-Cohesion: 0.05
-Nodes (75): Acceptance checks, _auto_rejected_plan(), _bytes(), _cap_reached(), _check(), _cli(), _corrupt(), _corrupt_ledger() (+67 more)
-
-### Community 220 - "test_crew_recall_project.py"
-Cohesion: 0.10
-Nodes (30): Acceptance checks, git(), test_a_cli_timeout_is_a_miss(), _calls(), _concept(), _Done, _event(), _exit_runner() (+22 more)
-
-### Community 221 - "test_webtest_guard.py"
-Cohesion: 0.07
-Nodes (65): _base(), _gate_matches(), _git(), _host(), _in_image(), _many_rows(), _repo(), _review() (+57 more)
-
-### Community 222 - "test_crew_instructions.py"
-Cohesion: 0.04
-Nodes (73): _big_repo(), _cmd_rule(), _codex_home_empty(), _codex_home_trusting(), _codex_hooks_json(), _doc_files(), _hand_codex(), _registrations() (+65 more)
-
-### Community 223 - "test_review_refund.py"
-Cohesion: 0.05
-Nodes (56): Evidence, _assert_refunded_tool_failure(), _calls(), _finish_claude(), _in_process(), _not_retried(), _plan(), _repo() (+48 more)
-
-### Community 224 - "test_promote_gate_unreadable_map.py"
-Cohesion: 0.18
-Nodes (17): _fixture(), _marker(), _ps1(), _sh(), test_ps1_a_readable_map_still_gates_and_still_allows(), test_ps1_a_string_deploy_is_one_command(), test_ps1_an_absent_map_is_still_an_opt_out(), test_ps1_an_unrelated_command_passes_straight_through() (+9 more)
-
-### Community 225 - "tooling-pr.py"
-Cohesion: 0.10
-Nodes (31): case_declared_non_seam(), case_dispatcher_launcher_with_feature(), case_feature_only(), case_harness_agent_prompt(), case_harness_autopilot_feature(), case_harness_budgets(), case_harness_crew_feature(), case_harness_declared_seam() (+23 more)
-
-### Community 226 - "ShipStation API V2 - Complete Endpoint Reference"
-Cohesion: 0.06
-Nodes (31): ShipStation API V2 - Complete Endpoint Reference, `/v2/account`, `/v2/addresses`, `/v2/batches`, `/v2/carriers`, `/v2/connections`, `/v2/documents`, `/v2/downloads` (+23 more)
-
-### Community 227 - "test_ticket_state.py"
-Cohesion: 0.07
-Nodes (75): Acceptance checks, L-0640 plan (written by the implementing session, 2026-10-05, on rush/g3-contracts), Step 1 - tests first, Step 2 - read_next and the view join, Step 3 - docs, version, Acceptance checks, _spec_names_successor(), _unbracket() (+67 more)
-
-### Community 228 - "test_graph_ignore.py"
-Cohesion: 0.05
-Nodes (64): _check(), _denylisted_config(), _graphifyignore_directory(), _main(), _negated_config(), _nested_graphifyignore(), _repo(), _settings() (+56 more)
-
-### Community 229 - "scripts/gate-runner.py"
-Cohesion: 0.04
-Nodes (70): Evidence, _bash(), main(), _time_rule(), pinned_env(), _bash_suite(), build_argv(), CannotStart (+62 more)
-
-### Community 230 - "Recorder"
-Cohesion: 0.10
-Nodes (21): _old_shell_route_in_both_layers(), Recorder, test_a_multiline_wsl_error_stays_one_line(), test_a_usable_cache_without_a_distro_is_unknown(), test_distro_is_constant(), test_mode_is_constant(), test_run_argv_for_direct(), test_run_argv_for_gitbash() (+13 more)
-
-### Community 231 - "test_review_auto_accept.py"
-Cohesion: 0.09
-Nodes (12): _cp1252_cli(), _direction(), _indented(), _one_missing(), _repo(), _step3_closure_lines(), _substring_only(), test_a_refusal_quoting_a_non_cp1252_finding_reaches_a_cp1252_stderr() (+4 more)
-
-### Community 232 - "test_webtest_scaffold.py"
-Cohesion: 0.13
-Nodes (24): _agents(), _init_agents_writes_all(), _read(), _snapshot(), test_a_customised_agent_survives_init_agents(), test_a_minimal_existing_config_is_reported_missing_projects_not_success(), test_agents_are_skipped_when_all_three_exist(), test_agents_init_agents_did_not_write_are_reported_and_fail() (+16 more)
-
-### Community 233 - "ZohoSDP"
-Cohesion: 0.17
-Nodes (4): deep_get(), html_to_text(), text_to_html(), ZohoSDP
-
-### Community 234 - "test_crew_contract.py"
-Cohesion: 0.08
-Nodes (66): Acceptance checks, _approved(), _assert_no_force(), _assert_nothing_written(), _bare(), _binding_path(), _body(), _bound() (+58 more)
-
-### Community 235 - "test_autoclear_binding.py"
-Cohesion: 0.06
-Nodes (56): session_table(), Box, _child_of_parent(), _inproc(), _own_terminal(), _owned_window(), _owner(), _target() (+48 more)
-
-### Community 236 - "core/package.json"
-Cohesion: 0.07
-Nodes (29): dependencies, @azure/identity, description, devDependencies, @types/node, typescript, engines, node (+21 more)
-
-### Community 237 - "test_wrapup.py"
-Cohesion: 0.04
-Nodes (72): Added — `crew` 1.0.334: auto wrap-up before auto-clear (T-0017), Fixed — `crew` 1.0.333: auto-clear and resume typing bind to the session's own terminal (T-0016), Claude Code session records: what auto-clear binds to (T-0016 spike), Not measured, The cases, Where the record is, bind_session(), proc_stub() (+64 more)
-
-### Community 238 - "test_verify_gate_rule_cwd.py"
-Cohesion: 0.16
-Nodes (15): _git(), _lock(), _py_exit_unless(), _repo(), _run_verify(), test_a_cd_rule_does_not_move_the_rules_after_it(), test_a_command_that_does_not_exist_is_a_failed_rule(), test_a_failed_cd_is_a_failed_rule() (+7 more)
-
-### Community 239 - "test_status.py"
-Cohesion: 0.03
-Nodes (116): Dependencies, Evidence carried over, L-0551 direction - /crew:status --owner and the waiting line, Next, Open questions for the owner, Original text (verbatim, from T-0037 spec.md ## Intent and plan.md Step 6), Acceptance checks, Evidence (+108 more)
-
-### Community 240 - "test_promote_fast.py"
-Cohesion: 0.07
-Nodes (31): allowed(), _blob_id(), _command(), _committed_as_is(), _dispatches_nothing(), _head_map(), _left(), main() (+23 more)
-
-### Community 241 - "diagram_check.py"
-Cohesion: 0.08
-Nodes (28): _arc(), _bezier(), _box_dist(), _cell(), _classes(), collect(), walk(), _descendants() (+20 more)
-
-### Community 242 - "test_crew_autopilot_goal_resume.py"
-Cohesion: 0.05
-Nodes (64): _cli(), crew_ticket_activate(), _fold_case(), _goal(), _goal_handoff(), _minted_goal(), _path(), _read() (+56 more)
-
-### Community 243 - "subprocess"
-Cohesion: 0.03
-Nodes (84): Changed — `crew` 1.0.64: faster QA harness — parallel pylint and pytest, unsigned fixture commits, _env_without_tailscale(), test_bash_syntax(), test_lf_only(), test_ps1_parses(), test_ps1_shim_passes_exit_code_through(), test_ps1_shim_passes_the_repo_powershell_static_check(), test_sh_shim_passes_exit_code_through() (+76 more)
-
-### Community 244 - "test_anchor_trigger_fixpoint.py"
-Cohesion: 0.09
-Nodes (20): _git(), _read(), _refresh_codemap(), _refresh_diagram(), test_a_change_only_under_the_deny_list_does_not_stale_a_map(), test_a_diagram_goes_behind_when_code_moves(), test_a_diagram_is_measured_against_its_own_anchors_line(), test_a_diagram_with_no_anchor_is_behind() (+12 more)
-
-### Community 245 - "revoke"
-Cohesion: 0.08
-Nodes (28): Fixed — ai-connect 0.1.1: two review-fix rounds and Tailscale self-join tooling, 1. Bridge Server (one machine, e.g. a home server or Raspberry Pi), 2. Client (every other machine), 3. Claude Code and other MCP clients, 4. Claude Code permissions (optional), 5. Adding machines: join codes and the ai-connect CLI, 1. Bridge Server (ein Rechner, z.B. Heimserver oder Raspberry Pi), 2. Client (jeder weitere Rechner) (+20 more)
-
-### Community 246 - "localgpu/bootstrap.ps1"
-Cohesion: 0.22
-Nodes (27): Add-LocalGpuVenvToPath(), Assert-ModelOnGpu(), Get-EmbedDimension(), Get-OllamaProcessorRow(), Get-VenvPython(), Install-LocalGpuModels(), Install-LocalGpuVenv(), Install-OllamaModel() (+19 more)
-
-### Community 247 - "test_review_run_launch.py"
-Cohesion: 0.10
-Nodes (11): _FakeJob, _FakeProc, _patch_popen(), test_killpg_is_skipped_once_the_leader_has_already_exited(), test_killpg_runs_when_the_leader_is_still_alive(), test_post_kill_communicate_is_bounded_and_keeps_the_partial_output(), test_windows_timeout_when_taskkill_fails_kills_the_leader(), test_windows_timeout_when_the_job_cannot_end_says_escaped() (+3 more)
-
-### Community 248 - "test_crew_kimi_agent.py"
-Cohesion: 0.05
-Nodes (61): _agents(), _call(), _configure(), _dirty(), _git_only_path(), _kimi(), _parser_args(), _repo() (+53 more)
-
-### Community 249 - "fake_kimi_bin"
-Cohesion: 0.08
-Nodes (22): fake_kimi_bin(), taken(), _fake(), _bundle(), _kimi_main_timing_out(), launch(), _main_with_survivor_unknown(), stop() (+14 more)
-
-### Community 250 - "test_render_engine.py"
-Cohesion: 0.04
-Nodes (54): choose_engine(), classify_producer(), main(), pdf_producer(), _word_com_available(), _all_packages_ok(), _build_report(), _fake_win32com() (+46 more)
-
-### Community 251 - "kb4.py"
-Cohesion: 0.11
-Nodes (21): detect_column(), die(), main(), read_file(), validate(), base_url(), cmd_drift(), cmd_duplicates() (+13 more)
-
-### Community 252 - "config.py"
-Cohesion: 0.09
-Nodes (40): Full re-derivation, 84976536 -> 2b337296, 2026-09-22, `ignore` / `unignore` / `.gitignore` — three layers, QA block, fixed in place, same day, The floor refuses out loud — correcting this note's own JUDGEMENT, ConfigError, global_config_path(), index_dir(), load_config() (+32 more)
-
-### Community 253 - "test_bootstrap_version.py"
+### Community 137 - "test_bootstrap_version.py"
 Cohesion: 0.05
 Nodes (71): _assert_untouched(), _fake_nikto(), _fake_nuclei(), _fake_nuclei_rc(), _linked_layout(), _need(), _nuclei_assets(), _pwsh_cache_dir() (+63 more)
 
-### Community 254 - "test_report_grouping.py"
-Cohesion: 0.06
-Nodes (18): combined_findings(), gz(), _raw_nuclei_line(), run_manifest(), test_an_unknown_category_is_rendered_not_dropped(), test_categories_not_tools_are_the_section_grouping(), test_detail_floor_still_applies_within_each_category(), test_every_registered_tool_has_a_category() (+10 more)
+### Community 138 - "sabotage_platform.py"
+Cohesion: 0.04
+Nodes (42): Fixed — `crew` 1.1.14: a harness test no longer reads a half-written pid file (C-0063), _junit_outcome(), main(), run_test(), _absent(), data_cap_bytes(), describe(), _limit() (+34 more)
 
-### Community 255 - "test_crew_autopilot_ship.py"
+### Community 139 - "test_crew_wave.py"
 Cohesion: 0.05
-Nodes (87): Step 3: config and the command, Step 6: successor - review round 2 (4 BLOCK, 2 FIX, 0 NIT; .work/review/T-0011-build--1mwEli/out.txt in uca-t-0011), _check(), _checks(), _commit(), _config(), _decide(), _gql() (+79 more)
+Nodes (75): Step 10: Release bookkeeping and the gate, Step 11: clean up merged lanes' worktrees (owner, 2026-09-26), Step 1: Spike - do crew's PreToolUse hooks fire in lane agents, and with what `agent_type`?, Step 2: Wave settings, the scope precondition and the set file, Step 5: `crew_wave.py lane-prompt` and `lane-done` - the one prompt every lane uses, Step 9: `/crew:autopilot wave` in the router and the command file, T-0029 plan            spec: .work/tickets/T-0029/spec.md, _cleaned() (+67 more)
 
-### Community 256 - "notifyd.py"
-Cohesion: 0.13
-Nodes (12): Added, Dispatcher restart behaviour (new since the previous anchor), atomic_write(), deep_merge(), Dispatcher, eprint(), main(), _pid_alive() (+4 more)
-
-### Community 257 - "test_external_tool_formats.py"
-Cohesion: 0.10
-Nodes (26): Codex CLI, External tool output formats crew relies on, gh, Pre-review linters (L-0574), wsl.exe, stat(), _doc(), _fake_wsl() (+18 more)
-
-### Community 258 - "bridge_tls.py"
+### Community 140 - "test_crew_contract.py"
 Cohesion: 0.09
-Nodes (25): cert_paths(), CertInfo, check_key_mode(), check_pin(), client_context(), do_handshake(), connect_options(), ensure() (+17 more)
+Nodes (66): Acceptance checks, _approved(), _assert_no_force(), _assert_nothing_written(), _bare(), _binding_path(), _body(), _bound() (+58 more)
 
-### Community 259 - "test_scope_report.py"
+### Community 141 - "crew_codex_dev.py"
+Cohesion: 0.04
+Nodes (49): _appended_only(), build_command(), changed_files(), check_root(), codex_env(), command_problem(), _commit_line(), config_fingerprint() (+41 more)
+
+### Community 142 - "test_worktree_config.py"
+Cohesion: 0.05
+Nodes (55): _const(), _counting_git_out(), counted(), _docstring_ids(), _explain(), _lane(), _lane_git_dir(), _own() (+47 more)
+
+### Community 143 - "test_crew_ticket_mint.py"
+Cohesion: 0.06
+Nodes (62): Fixed — `crew` 1.0.338: mint never reads INDEX.md mid-replace (L-1510), _board_fails_during(), _cli(), _concurrent(), _files_repo(), _index(), _index_shared_while(), _index_status() (+54 more)
+
+### Community 144 - "pa.py"
+Cohesion: 0.05
+Nodes (45): detect_column(), die(), main(), read_file(), validate(), base_url(), cmd_drift(), cmd_duplicates() (+37 more)
+
+### Community 145 - "crew_unattended.py"
+Cohesion: 0.04
+Nodes (47): _command_problem(), _credential_env(), _expand(), _first_line(), _git_top(), _homes(), judge_export(), judge_identity() (+39 more)
+
+### Community 146 - "crew_protected.py"
+Cohesion: 0.05
+Nodes (50): Added — crew 1.3.181: `crew_protected.py`, the protected-policy comparator, report-only (R-32), Fixed — crew 1.3.262: protected-policy baseline.json no longer stores unrowed protected values in plaintext (CLDDEV-175), The protected-policy comparator, report-only (R-32), baseline_path(), _bool_domain(), _canon(), classify(), compare() (+42 more)
+
+### Community 147 - "crew_endpoints.py"
+Cohesion: 0.05
+Nodes (46): Changed, Fixed, `crew_endpoints.py` — the ledger now fails closed under an OS lock, Re-anchor provenance - `f2bb919b` -> `adf8d1dd`, 2026-09-25 (T-0008), _acquire_endpoints_lock(), _acquire_os_lock(), _artifact_confirms_scan(), _candidate_record() (+38 more)
+
+### Community 148 - "test_review_metrics.py"
+Cohesion: 0.05
+Nodes (60): bundle(), run_review(), _cells(), _claude(), _codex(), _gated(), _known_family(), _marker() (+52 more)
+
+### Community 149 - "test_crew_policy.py"
+Cohesion: 0.06
+Nodes (67): _cases(), _cli(), emergency(), good_facts(), outcome(), planned(), _plugin_sources(), req() (+59 more)
+
+### Community 150 - "test_webtest_guard.py"
 Cohesion: 0.07
-Nodes (34): _first(), _gate_matcher(), _repo(), _run(), _scenario(), _sed_i(), test_a_broken_active_pointer_is_could_not_tell(), test_a_committed_out_of_scope_change_is_named() (+26 more)
+Nodes (65): _base(), _gate_matches(), _git(), _host(), _in_image(), _many_rows(), _repo(), _review() (+57 more)
 
-### Community 260 - "tsadmin.py"
-Cohesion: 0.06
-Nodes (50): access_token(), _acl_of_user_alone(), api_error(), backend_state(), bridge_verdict(), build_parser(), capture(), cmd_mint_key() (+42 more)
-
-### Community 261 - "extract_spec.py"
-Cohesion: 0.08
-Nodes (21): build_spec(), _check_hyperlink_style(), _ext_for_part(), _extract_banner(), _extract_image(), extract_one(), _finalize_and_write(), _flag_exotic_run_formatting() (+13 more)
-
-### Community 262 - "review_lint_classes.py"
-Cohesion: 0.06
-Nodes (26): Inventory, applicable_rules(), _bare_interpreter(), check_text(), _comments(), _Flow, _imports(), _json_sink() (+18 more)
-
-### Community 263 - "version-drift.py"
-Cohesion: 0.13
-Nodes (27): L-0511 plan            spec: docs/tickets/L-0511/spec.md, Step 1: `--pending-bump` (test-first), Step 2: CI, Stop gate, REPO-03, Acceptance checks, commit(), init(), main(), manifest() (+19 more)
-
-### Community 264 - "github/scripts/merge_gate.sh"
-Cohesion: 0.21
-Nodes (25): any_surface_unreadable(), api_error_text(), build_export_doc(), classify_ruleset(), cmd_disable(), cmd_enable(), cmd_export(), cmd_status() (+17 more)
-
-### Community 265 - "test_routine_cli.py"
-Cohesion: 0.04
-Nodes (70): _bad_nuclei_manifest(), _cells(), _earlier_run(), gz(), in_tmp(), _main_exit(), _meta(), _no_pdf_renderer() (+62 more)
-
-### Community 266 - "BridgeServer"
-Cohesion: 0.02
-Nodes (53): Observers, NameTakenError, Peer, PeerRegistry, utc_now(), _bearer_token(), Identity, Roles (+45 more)
-
-### Community 267 - "report_template.py"
-Cohesion: 0.14
-Nodes (16): _appendix(), _authorized_html(), _card(), _cover(), _coverage_cell_style(), _coverage_cell_text(), _coverage_table_html(), _grouped_sections_html() (+8 more)
-
-### Community 268 - "test_review_lint_classes.py"
-Cohesion: 0.08
-Nodes (43): _canary_tree(), _check(), _cli(), _lines(), _mutated(), test_a_fifo_is_an_aborted_file_not_a_hang(), test_a_message_or_regex_edit_needs_no_checker_change(), test_a_nosemgrep_that_is_not_a_marker_does_not_suppress() (+35 more)
-
-### Community 269 - "_write"
-Cohesion: 0.13
-Nodes (35): _backups(), _between_check_and_replace(), check(), _edit(), _fixture_bytes(), _read(), test_a_held_machine_lock_is_a_refusal_with_nothing_written(), test_a_malformed_overrides_table_in_the_machine_file_is_a_conflict() (+27 more)
-
-### Community 270 - "review_fixtures.py"
-Cohesion: 0.06
-Nodes (42): capture(), main(), review_md_at(), snippet_script(), _text(), build_prepare_repo(), _codemap_note(), _commit() (+34 more)
-
-### Community 271 - "test_config_menu.py"
-Cohesion: 0.08
-Nodes (37): _count_replaces(), _digest_line(), _flat(), _frontmatter_tools(), _preview(), _read(), test_both_commands_follow_the_menu_procedure(), test_config_md_no_longer_claims_it_never_writes_the_repo_file() (+29 more)
-
-### Community 272 - "config_tool.py"
-Cohesion: 0.11
-Nodes (21): connect_options(), answers(), cmd_add_peer(), cmd_bridge(), cmd_client(), cmd_enrol(), cmd_inspect(), cmd_revoke() (+13 more)
-
-### Community 273 - "test_hooks_json_shape.py"
-Cohesion: 0.06
-Nodes (45): child(), merged_json(), pre(), test_a_child_that_exited_oddly_keeps_its_stderr_and_does_not_hide_another_childs_output(), test_a_child_with_no_decision_does_not_hide_a_deny(), test_a_malformed_brace_child_alone_is_passed_through(), test_a_silent_child_stops_suppress_output_from_applying(), test_a_single_childs_stdout_is_passed_through_byte_for_byte() (+37 more)
-
-### Community 274 - "test_verify_absent_and_diagram_kind.py"
-Cohesion: 0.10
-Nodes (14): _diagrams(), _rationale_text(), _review_text(), test_a_hyphenated_kind_is_matched_exactly_not_by_prefix(), test_a_specific_diagram_beside_its_general_one_is_fine(), test_a_specific_process_diagram_does_not_satisfy_process(), test_an_empty_diagrams_dir_reports_every_kind_missing(), test_review_distinguishes_absent_from_matched_nothing() (+6 more)
-
-### Community 275 - "test_verify_gate_baseline.py"
-Cohesion: 0.18
-Nodes (17): _base_at(), _branch(), _git(), _head(), _marker(), _repo(), _run(), test_a_clean_tree_with_nothing_new_since_the_last_pass_exits_zero() (+9 more)
-
-### Community 276 - "test_crew_python_env.py"
-Cohesion: 0.13
-Nodes (29): _bad_values(), _block(), _call(), crew_fixtures_noexec_supported(), _logging_python_stub(), _posix(), _python_free(), _raw_function() (+21 more)
-
-### Community 277 - "hide"
-Cohesion: 0.25
-Nodes (6): _index_flag(), hide(), _old_mtime(), _stat_config(), hide(), test_tree_fingerprint_sees_an_edit_git_status_does_not_report()
-
-### Community 278 - "render_mermaid.py"
-Cohesion: 0.12
-Nodes (18): Exclusions, digest(), find_config(), find_puppeteer_config(), heading_before(), main(), Manifest, normalize() (+10 more)
-
-### Community 279 - "worklog.py"
-Cohesion: 0.14
-Nodes (35): collect_sessions(), config_path(), _deep_merge(), find_root(), list_session_ids(), load_config(), load_session(), load_state() (+27 more)
-
-### Community 280 - "test_crew_route_hook.py"
-Cohesion: 0.18
-Nodes (25): _context(), _env(), _head(), _raw(), _repo(), _run(), _stopped_on_a_long_open_question(), test_a_raising_router_costs_only_the_route_line() (+17 more)
-
-### Community 281 - "Cisco Meraki Skill — Design"
-Cohesion: 0.08
-Nodes (24): 10. Reference map, 11. Runbooks, 12. Testing, 13. Verify against the live API during implementation, 14. Repo registration (authoring-standard checklist), 1. Purpose, 2. Environment (decided, not assumed), 3. Directory layout (+16 more)
-
-### Community 282 - "environments"
-Cohesion: 0.04
-Nodes (56): Added, Added — `crew` 1.1.16: `crew_ghdeploy.py prepare` refuses or snapshots before a GitHub Actions dispatch (L-0644), Fixed - `crew` 1.0.342: both promote gates match deploy commands by one literal rule and fail closed (L-1503), Re-anchor provenance - `bdde58724` -> `c43ccae58`, 2026-10-26 (L-0928 rebased onto main), Re-anchor provenance - `bdde58724` -> `c43ccae58`, 2026-10-26 (L-0928 rebased onto main), Re-anchor provenance - `bdde58724` -> `c43ccae58`, 2026-10-26 (L-0928 rebased onto main), Re-anchor provenance - `bdde58724` -> `c43ccae58`, 2026-10-26 (L-0928 rebased onto main), Re-anchor provenance - `bdde58724` -> `c43ccae58`, 2026-10-26 (L-0928 rebased onto main) (+48 more)
-
-### Community 283 - "test_scope_base_branch.py"
-Cohesion: 0.11
-Nodes (33): _assert_could_not_tell_everywhere(), _cli(), _clone(), _commit(), _config(), _git(), _head(), _identity() (+25 more)
-
-### Community 284 - "Part 1 — The two Exchange skills"
-Cohesion: 0.08
-Nodes (24): 1. Shared references — cleanup owns them, 2. Old skills — deprecated stubs, not deletions, 3. Nested `.git/` — bundle first, then remove, Auto-firing on documentation, SOPs and reports, Brand resolution is configuration, not a trigger, Decisions already taken, Exchange operator skills, and a merged document builder, Installing prerequisites (+16 more)
-
-### Community 285 - "_Unsure"
-Cohesion: 0.10
-Nodes (11): _alias_runs_gh(), _arithmetic_end(), _bash_trigger(), _CommandSplitter, end_command(), end_word(), _GateReader, end_command() (+3 more)
-
-### Community 286 - "test_client_tools.py"
+### Community 151 - "test_crew_kimi_agent.py"
 Cohesion: 0.05
-Nodes (49): MessageTooLarge, _block_lines(), client(), _dir_link_or_skip(), FakeClient, _inside_frame(), _msg(), project() (+41 more)
+Nodes (64): _agents(), _call(), _configure(), _dirty(), _git_only_path(), _kimi(), _parser_args(), _repo() (+56 more)
 
-### Community 287 - "tools.py"
+### Community 152 - "test_scope_base.py"
+Cohesion: 0.05
+Nodes (43): _cli(), _clone(), _commit(), _git(), _head(), _record_file(), _repo(), _report() (+35 more)
+
+### Community 153 - "write_global_config"
+Cohesion: 0.05
+Nodes (51): Added, Added — `crew` 1.0.323: the full crew 1.0 guide and a generated configuration reference (T-0048), Added — crew 1.3.277: the `mode` key, a machine-owned operating mode that is `guided` by default (CLDDEV-39), crew, Entry points, Entry points, Re-anchor provenance - `23371afb` -> `764f6018`, 2026-09-27 (T-0075 review round 1), Re-anchor provenance - `938e3b11` + `136f4b33` -> `3648f59a`, 2026-09-28 (T-0075 review round 5, merge of `6387ab49`) (+43 more)
+
+### Community 154 - "check_self_claims"
+Cohesion: 0.03
+Nodes (61): Added — crew 1.2.26: an environment-dump guard, off by default (L-0772), Memory - where the code map and runbooks live, Re-anchor provenance - `89c9ee9a` -> `8314d670`, 2026-09-27 (T-0010 review round 1 fixes), Cleanup (required), Cloud handoff (temporary), What this is, Cleanup (required), Full text: `.work/tickets/T-0104/direction.md` (+53 more)
+
+### Community 155 - "test_config_migrate_l0725.py"
+Cohesion: 0.05
+Nodes (52): Fixed — crew 1.2.121: a migrate test no longer fails when the pytest tmp path holds the value's digits, _carried(), _combined(), _config(), _fixture(), _guard_corpus(), _has(), _kept() (+44 more)
+
+### Community 156 - "_test/crew-outcome-eval.py"
 Cohesion: 0.04
-Nodes (59): parse_bridge_timestamp(), get_client(), _build_context(), _clip(), describe_name(), FileRefused, _format_bridge_time(), _format_messages() (+51 more)
+Nodes (59): assistant(), case_a_claude_cli_session_without_a_transcript_makes_cost_unknown(), case_a_codex_session_no_events_file_names_makes_usage_unknown(), case_a_completed_codex_turn_without_usage_makes_usage_unknown(), case_a_docker_rm_that_hangs_after_a_grading_timeout_does_not_hang_the_run(), case_a_failed_chown_of_the_grading_copy_is_infra_not_a_defect(), case_a_fifo_where_a_transcript_or_events_file_belongs_is_unknown_not_a_hang(), case_a_grading_container_that_fails_to_run_is_infra_not_missing_tests() (+51 more)
 
-### Community 288 - "obsidian_common.py"
+### Community 157 - "ci_receipt.py"
 Cohesion: 0.04
-Nodes (63): Added — `crew` 1.0.331: native memories as vault pointers, read side (T-0084), Calls out to, Does, Landmines, Measured this pass, obsidian-vault, Owns data, Re-anchor provenance (+55 more)
+Nodes (53): Added — `crew` 1.0.132: the verify gate runs on the self-hosted pool and leaves a receipt; `ci_receipt.py check` reports whether it matches HEAD (L-0555, diagnostic), Added — `crew`: `crew_memory.py migrate` converts a memory folder, previewed and opt-in, and `restore` undoes one (L-0678), Changed — `crew` 1.0.154: `crew_train.py check-land` and `/crew:done` accept a CI receipt for HEAD, Changed — `crew`: the CI receipt lists a command the gate said it could not judge as UNKNOWN (L-0673), Changed — `gizmoduck`: Nuclei scans are safe by default (T-0108), crew 1.0.350, gizmoduck 0.5.8, localgpu 0.1.21 — batch 8: T-0105, L-0678, L-0673, T-0108, T-0035, T-0051, Fixed — `crew` 1.0.134: `ci_receipt.py check` compares receipt fields by type as well as value; the verify-gate workflow stops installing into the shared toolcache, Fixed — `crew` 1.0.163: the review prompt shows the gate's real answer for HEAD (docs/review/08, defect 1) (+45 more)
 
-### Community 289 - "test_verify_gate_fingerprint.py"
-Cohesion: 0.04
-Nodes (55): Fixed — `crew` 1.0.347: the review/gate harness runs the git `shutil.which` found (L-1508, PR B), _git_fields(), changed_now(), _gate_state(), _git(), _outstanding(), _read(), _Unreadable (+47 more)
+### Community 158 - "test_crew_gitignore.py"
+Cohesion: 0.06
+Nodes (58): _all_patterns(), _block(), _git(), _human_lines(), _ignored(), _repo(), _run(), test_a_negation_elsewhere_is_no_conflict() (+50 more)
 
-### Community 290 - "test_verify_gate_rule_framing.py"
-Cohesion: 0.16
-Nodes (11): _git(), _repo(), _run(), test_a_multiline_run_entry_is_refused_by_name(), test_a_run_entry_carrying_the_record_separator_is_refused(), test_a_single_line_command_full_of_shell_syntax_still_runs(), test_always_and_default_entries_are_checked_too(), test_an_ordinary_map_still_runs_every_command_and_reports_unmapped() (+3 more)
+### Community 159 - "crew_graph_ignore.py"
+Cohesion: 0.05
+Nodes (48): Before landing, Cloud handoff: L-0667, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code, Acceptance checks, Approval, Dependencies (+40 more)
 
-### Community 291 - "review_patch.py"
+### Community 160 - "make_repo"
 Cohesion: 0.07
-Nodes (32): crew 1.1.3 — L-0522 PR 2: the delta gate (tooling only; keeps nothing until the merge train is armed), Fixed — crew 1.2.47: a reviewed bundle can be rebuilt after its head merged, and `scope_base.py --base` says could-not-tell on the base branch (L-0770), What main already does since PR 1 (checked at `a555ff37`), Evidence, resolve(), _bundle_carried(), delta(), excluded_check() (+24 more)
+Nodes (61): L-0675 plan, log_records(), make_repo(), payload(), _ask(), _handoff_repo(), _lock_path(), _parallel_transcript() (+53 more)
 
-### Community 292 - "test_crew_bridge.py"
-Cohesion: 0.04
-Nodes (78): Added — crew 1.1.19: cross-session messages are a doorbell, never an instruction (T-0032), Added — crew 1.1.19: the main session is the hub, lanes never ring a peer (L-0637), Cross-session messages (`crew_bridge.py`), Cross-session messaging: an unanswered doorbell reads `could not tell` and is surfaced to the owner, Open questions, Options, Problem, Before landing (+70 more)
+### Community 161 - "test_crew_tracker_events.py"
+Cohesion: 0.06
+Nodes (51): _begin(), _cli(), _command(), _event(), FakeDesk, FakeRemote, jira_done_push(), _last_search() (+43 more)
 
-### Community 293 - "Diagrams"
-Cohesion: 0.05
-Nodes (39): Architecture, Data flow, Data flow crew config, Data flow crew config autoclear, Data flow crew config menu, Data flow crew config no python, Data flow crew config ratchet, Data flow crew config read (+31 more)
-
-### Community 294 - "crew_change.py"
-Cohesion: 0.09
-Nodes (15): _answered(), _run_cli(), test_a_fully_answered_request_produces_no_findings(), test_a_missing_key_is_unanswered_not_a_crash(), test_a_placeholder_is_refused_and_named_as_one(), test_a_placeholder_word_inside_a_real_answer_is_not_a_placeholder(), test_an_empty_or_unreadable_box_is_unanswered(), test_close_requires_ten_and_gates_nothing_else() (+7 more)
-
-### Community 295 - "test_verify_gate_baseline_recording.py"
-Cohesion: 0.24
-Nodes (11): _baseline(), _commit_mapped_file(), _git(), _repo(), _run(), test_a_chronic_rule_advances_the_baseline_but_all_still_finds_it(), test_a_deferred_rule_does_not_advance_the_verified_baseline(), test_a_full_run_still_sees_a_file_whose_check_was_deferred() (+3 more)
-
-### Community 297 - "_policy_repo"
+### Community 162 - "test_standards_export.py"
 Cohesion: 0.07
-Nodes (35): _index_status(), _policy_repo(), _recheck(), _set_config(), _spec_bytes(), test_apply_cli_via_autopilot_refused_names_crew_split(), test_apply_risk_low_obsidian_mode(), test_apply_self_files_mode_mints_children() (+27 more)
+Nodes (63): _all_ids(), _check(), _edit(), _forged_mark(), _make_root(), _outputs(), _plugin_standard(), _refs() (+55 more)
 
-### Community 298 - "run_routine"
+### Community 163 - "test_scanner_depcheck.py"
 Cohesion: 0.05
-Nodes (39): AuthorizationError, _error_message_of(), _location(), _location_field_name(), Manifest, _mode_of(), _ran_status(), _require_authorized_by() (+31 more)
+Nodes (56): _as_list(), _as_obj(), _best_score(), is_available(), _package_and_version(), parse(), parse_errors(), run() (+48 more)
 
-### Community 299 - "crew_route.py"
+### Community 164 - "crew_route.py"
 Cohesion: 0.05
-Nodes (46): Added — `crew`: plain-text rows for autopilot wave, split, sleep and wake (L-0662), Contextual help: /crew:help (T-0025, crew 1.1.13), open_index_tickets(), about(), _also(), _by_word(), _cap(), command_names() (+38 more)
+Nodes (45): Added — `crew`: plain-text routing for the autopilot commands the router knows (T-0057), Added — `crew`: plain-text rows for autopilot wave, split, sleep and wake (L-0662), crew 1.0.345 — batch 5: T-0052, T-0057, L-0662, Contextual help: /crew:help (T-0025, crew 1.1.13), Re-anchor provenance - `2b18f7ab` + `488053fc` -> `a1acd9b7`, 2026-09-27 (T-0023 merge of main), about(), _also(), _by_word() (+37 more)
 
-### Community 300 - "jira-api.sh"
-Cohesion: 0.23
-Nodes (22): _adf(), jira_add_comment(), jira_add_worklog(), jira_assign(), jira_clear_resolution(), jira_create_issue(), _jira_curl(), jira_delete_issue() (+14 more)
+### Community 165 - "crew_instructions.py"
+Cohesion: 0.05
+Nodes (49): Changed — crew 1.2.57: wave lanes run as a Claude Code workflow, the autopilot modules are frozen, and the Git Bash resolver has a strict mode (L-0727, slice 1), Changed — crew 1.2.58: one dispatcher behind sixteen hook registrations (L-0727, slice 2; landed as L-0850), `.claude/rules/` - generated from this directory, and gated against it, Decision, event_timeout(), armed(), agents(), agents_rule() (+41 more)
 
-### Community 301 - "Connecting Claude to the vault"
-Cohesion: 0.08
-Nodes (20): Connecting Claude to the vault, Register it, The API key, The connection model, Verifying, What Claude can do once connected, Why plain HTTP rather than the plugin's HTTPS, Getting a workstation's plugins onto the server (+12 more)
+### Community 166 - "render_engine.py"
+Cohesion: 0.04
+Nodes (38): Before any push, Conventions, Reading a red check, Steward - useful-claude-add-ons, Preflight, convert(), _insert_display_bg(), main() (+30 more)
 
-### Community 303 - "test_promote_gate_literal_match.py"
+### Community 167 - "test_crew_coord.py"
+Cohesion: 0.05
+Nodes (58): _claim_with_heartbeat(), _fake_ssh_programs(), _heartbeat_dir(), _heartbeat_locks(), _literal_head(), _plumb(), _read_or_none(), _refs() (+50 more)
+
+### Community 168 - "test_platform_sync.py"
+Cohesion: 0.05
+Nodes (49): _cfg(), _fake(), _no_crew_dir(), _payload(), _repo(), _Stdin, test_a_disabled_autoclear_is_not_nagged_about(), test_a_previous_broken_backup_is_not_overwritten() (+41 more)
+
+### Community 169 - "crew_policy.py"
 Cohesion: 0.06
-Nodes (36): _agreement_params(), _blocked_as(), _cases(), _cfg(), _chosen(), _crlf_python(), _env(), Repo (+28 more)
+Nodes (33): Added — crew 1.3.195: `crew_policy.classify`, the closed serious list, report-only (R-P6), The policy table, report-only (R-01, crew 1.3.168), _account_stop(), _amount(), _BadInput, _check_depth(), _classes(), classify() (+25 more)
 
-### Community 304 - "webtest_scaffold.py"
-Cohesion: 0.14
-Nodes (17): _codex_table(), config_gaps(), detect(), _existing_config(), main(), mcp_servers(), merge_codex(), merge_ignore() (+9 more)
+### Community 170 - "test_review_golden.py"
+Cohesion: 0.05
+Nodes (56): Changed — `crew` 1.0.153: verify/review harness - a declared rule is priced at min(declared, measured), a command that passed on this exact tree is not re-run, a CI receipt for HEAD satisfies `/crew:review`'s gate, and two small fixes, Fixed — `crew` 1.0.76 (T-0087), Re-anchor provenance - `45f32c3c` -> `7c88bf3d`, 2026-09-30 (T-0087 review round 6 fix), Re-anchor provenance - `cd106b8b` -> `bbd9a66d`, 2026-09-29 (T-0010 landing branch), Re-anchor provenance - `45f32c3c` -> `7c88bf3d`, 2026-09-30 (T-0087 review round 6 fix), Re-anchor provenance - `cd106b8b` -> `bbd9a66d`, 2026-09-29 (T-0010 landing branch), Re-anchor provenance - `45f32c3c` -> `7c88bf3d`, 2026-09-30 (T-0087 review round 6 fix), Re-anchor provenance - `cd106b8b` -> `bbd9a66d`, 2026-09-29 (T-0010 landing branch) (+48 more)
 
-### Community 305 - "test_crew_notify.py"
+### Community 171 - "test_review_patch.py"
 Cohesion: 0.06
-Nodes (54): _cli(), _global(), _repo(), _repo_events(), test_429_over_budget_gives_up_without_advancing(), test_429_retry_after_honoured(), test_429_retry_after_zero_retries_at_once(), test_a_missing_credential_names_which_one_and_where() (+46 more)
+Nodes (46): Changed — `crew` 1.0.54: review bundles leave generated `graphify-out/` out (T-0092), _commit_file(), _fork_lookup_fails(), fake(), _git(), _init_repo(), _manifest(), _merged_fixture() (+38 more)
 
-### Community 306 - "test_crew_autopilot_split.py"
+### Community 172 - "test_crew_autopilot_split.py"
 Cohesion: 0.08
 Nodes (57): _cli(), _command_text(), _criteria(), _decision(), _next(), _plan(), _repo(), _spec() (+49 more)
 
-### Community 307 - "_widening_global"
-Cohesion: 0.08
-Nodes (33): `verify.stopBudgetSeconds` and the Stop gate's per-rule record, Verify gate prints one line, or says "unchanged since last Stop", Acceptance checks, other(), _lstat_denied(), _read(), _repo(), _snapshot() (+25 more)
-
-### Community 308 - "Phase"
-Cohesion: 0.05
-Nodes (66): FakeBridge, Phase, device(), peer(), test_a_bridge_on_macos_is_refused_before_anything_changes(), test_bad_arguments_exit_2_and_change_nothing(), test_bridge_health_check_fails_when_bridge_refuses(), test_enrolment_bad_arguments() (+58 more)
-
-### Community 309 - "test_review_receipt.py"
-Cohesion: 0.05
-Nodes (61): advance_main(), build(), clone(), configure(), git(), merge_main(), seed_upstream(), ticket_commit() (+53 more)
-
-### Community 310 - "_finding"
-Cohesion: 0.15
-Nodes (11): _finding(), _plan_root(), test_destroy_state(), test_destroy_state_after_a_cd(), test_destroy_state_for_a_plan_over_64_mib(), test_destroy_state_for_a_sidecar_of_other_bytes(), test_destroy_state_for_an_unreadable_sidecar(), test_env_i_clears_an_inherited_tf_workspace() (+3 more)
-
-### Community 311 - "test_env_guard.py"
-Cohesion: 0.09
-Nodes (42): _failed_reader_verdict(), _fixture(), global_layer(), _kind(), _log_text(), _nested(), _reader_fails(), run_main() (+34 more)
-
-### Community 312 - "test_kimi_probe.py"
-Cohesion: 0.04
-Nodes (66): kimi_home(), _git(), _git_answers(), _git_repo(), _home(), _odd_provider_home(), _probe(), _ran() (+58 more)
-
-### Community 313 - "test_vault_guard_sh.sh"
-Cohesion: 0.20
-Nodes (23): bad(), check_err_empty(), check_err_has(), check_err_lacks(), check_err_nonempty(), check_exit(), check_exit_not(), liar_stub() (+15 more)
-
-### Community 314 - "test_sabotage_harness.py"
-Cohesion: 0.02
-Nodes (77): Fixed, Removed — crew 1.1.8: C-0047 (part 1): retire 28 cloud-guard sabotage entries that T-0009 orphans; re-added in H2, apply_mutation(), digest(), install_exit_handlers(), main(), _on_signal(), host_platform() (+69 more)
-
-### Community 315 - "test_scanner_nikto.py"
-Cohesion: 0.10
-Nodes (23): _is_banner(), parse(), _rule_id(), run(), test_banner_message_classifies_as_info_the_rest_medium(), test_bare_null_line_raises_parse_error_instead_of_a_finding(), test_every_finding_carries_severity_assigned(), test_garbage_line_raises_parse_error_instead_of_a_finding() (+15 more)
-
-### Community 316 - "Design: crew Project Manager, graph-backed onboarding, and v1 upgrade path"
-Cohesion: 0.09
-Nodes (21): A1. `hooks/scripts/pm-brief.sh` + `pm-brief.ps1`, A2. `skills/crew-pm/SKILL.md`, A3. `agents/pm.md` (`crew:pm`), A4. `commands/pm.md` (`/crew:pm`), A5. `config.json` additions, A. The Project Manager, B. find-skills, C1. `skills/crew-graph/SKILL.md` (+13 more)
-
-### Community 317 - "_next"
-Cohesion: 0.04
-Nodes (77): Dependencies, Evidence carried over, L-0550 direction - autopilot stops on hold, landing, needs-owner, cancelled/superseded and blocked, Next, Next (2026-10-04), Original text (verbatim, from T-0037 spec.md ## Intent and plan.md Step 5), Acceptance checks, Unknowns (+69 more)
-
-### Community 318 - "Remediation & fixing legacy issues"
-Cohesion: 0.20
-Nodes (9): 1. Field type is wrong / mapping conflict → reindex, 2. Add fields to a mapping (safe, in place), 3. Retention / rollover with ISM (Index State Management), 4. Snapshots (backup / restore), 5. Red / yellow cluster triage, 6. Shard sizing (why legacy clusters get slow), 7. Editing index settings, aliases & documents, Order of operations for any risky change (+1 more)
-
-### Community 319 - "_apply"
-Cohesion: 0.08
-Nodes (22): _apply(), _backup_path(), _open(), test_a_refused_delete_names_a_backslash_path_as_written(), test_delete_backs_up_by_rename(), test_delete_backup_name_taken_and_config_gone_is_not_called_the_original(), test_delete_backup_name_taken_before_the_move_is_not_called_the_original(), test_delete_error_after_a_completed_move_back_says_back_in_place() (+14 more)
-
-### Community 320 - "recurring_findings.py"
-Cohesion: 0.08
-Nodes (25): Approval, Ask, L-0519 direction - reconcile crew-standards with crew-qa-standards, Open questions (default taken), Options, Recommendation, data_path(), _entry() (+17 more)
-
-### Community 321 - "test_crew_keys.py"
-Cohesion: 0.06
-Nodes (9): _leaves(), test_every_leaf_has_a_row(), test_no_dropped_key_is_a_leaf(), test_no_orphan_rows(), test_notify_env_name_keys_render_as_machine_only(), test_problems_names_a_deleted_and_an_extra_row(), test_since_is_a_version_no_newer_than_the_plugin(), test_values_agree_with_the_writers_enum_values() (+1 more)
-
-### Community 322 - "final_message"
-Cohesion: 0.09
-Nodes (27): Before landing, Cloud handoff: L-0527, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code, Where the code is, final_message(), _kimi_error() (+19 more)
-
-### Community 323 - "_test/sync-updates.py"
-Cohesion: 0.22
-Nodes (28): batch_log(), block(), build(), case_batch_entry_lists_its_parts(), case_batch_heading_with_hyphen_or_no_dash(), case_batch_mode_word_is_not_a_batch(), case_batch_with_summary_bullet(), case_empty_and_deep_part_headings() (+20 more)
-
-### Community 324 - "meraki_config.py"
-Cohesion: 0.06
-Nodes (16): Gates that actually exist in code, Cisco Meraki Skill Implementation Plan, Deviation from the spec (deliberate), Global Constraints, Self-Review, build_parser(), ConfigTool, extract_rules() (+8 more)
-
-### Community 325 - "test_report_html.py"
-Cohesion: 0.10
-Nodes (7): combined_findings(), gz(), run_manifest(), test_action_threshold_still_floors_detail_for_combined_input(), test_coverage_table_is_a_real_table_element(), test_empty_findings_with_a_manifest_still_renders_combined_mode_html(), test_ran_cell_with_scan_errors_is_flagged_in_html()
-
-### Community 326 - "self-claims.py"
-Cohesion: 0.12
-Nodes (14): build(), main(), run(), run_catalog(), run_catalog_multi(), run_count_plugin_commands(), run_count_plugin_commands_no_git(), run_description() (+6 more)
-
-### Community 327 - "test_crew_memory_save.py"
-Cohesion: 0.06
-Nodes (56): _case_sensitive(), _existing(), expected_note(), kept(), save(), state_line(), test_a_held_lock_refuses_and_writes_nothing(), test_a_lower_case_memory_md_is_the_index_only_where_case_folds() (+48 more)
-
-### Community 328 - "re"
-Cohesion: 0.04
-Nodes (55): slugify(), load_hujson(), Then make the knowledge executable, question_blocks(), _is_dotnet_date(), _iso_date(), getopt_tables(), _py_static() (+47 more)
-
-### Community 329 - "pathlib"
-Cohesion: 0.03
-Nodes (67): Changed — crew 1.2.61, obsidian-vault 0.5.2: ten hook PowerShell twins deleted, the `sendkeys` auto-clear method removed (L-0727, slice 3; landed as L-0867), Fixed — `crew` 1.0.110: the timing-flaky crew tests poll with a deadline instead of sleeping a fixed time (L-0516), claim(), claims_dir(), _create(), decide(), designated(), event_key() (+59 more)
-
-### Community 330 - "test_review_gate_receipt.py"
-Cohesion: 0.24
-Nodes (7): test_a_matching_receipt_upgrades_an_unverified_or_unknown_tree(), test_a_verdict_that_needs_no_upgrade_never_asks_for_a_receipt(), test_any_other_receipt_answer_leaves_the_local_verdict(), test_review_run_reserves_on_the_receipt_and_refuses_without_it(), test_the_override_line_says_when_review_json_records_it(), test_the_receipt_builder_never_consults_receipts(), _wire()
-
-### Community 331 - "_repo"
+### Community 173 - "_edit"
 Cohesion: 0.07
-Nodes (41): _at(), _bad_window(), _day_values(), _night(), _no_override(), _no_sleep_block(), _only_looser(), _raising_clock() (+33 more)
+Nodes (57): _edit(), _linter(), _one(), _ruff_present(), _start(), test_a_bad_base_row_in_one_file_does_not_hide_a_new_finding_in_another(), test_a_bad_base_row_leaves_that_file_unchecked(), test_a_bad_row_does_not_discard_a_known_new_finding() (+49 more)
 
-### Community 333 - "_scan_file"
+### Community 174 - "crew_status.py"
+Cohesion: 0.05
+Nodes (44): TSS hygiene: verify.json agents, the provider probe, UPGRADE.md history, temp files (T-0065), _agents_line(), approvals_lines(), _codemap_line(), collect(), _config_lines(), _config_lines_for(), _first_five() (+36 more)
+
+### Community 175 - "test_config_fix.py"
 Cohesion: 0.10
-Nodes (12): _bad_count(), _iter_jsonl(), _kinds(), _kinds_tuple(), _measurement(), _message_key(), _messages(), _read_jsonl() (+4 more)
+Nodes (57): _apply(), _backups(), _bytes(), _git_init(), _intruder(), wrapper(), _leaf_set(), _load() (+49 more)
 
-### Community 334 - ".review"
-Cohesion: 0.13
-Nodes (27): Added — `crew` 1.0.75: build-time development standards and a required pre-review self-check (T-0085), Re-anchor provenance - `78b7080a` -> `b142d8e3`, 2026-09-30 (T-0087 review round 4 fixes), Re-anchor provenance - `78b7080a` -> `b142d8e3`, 2026-09-30 (T-0087 review round 4 fixes), Re-anchor provenance - `78b7080a` -> `b142d8e3`, 2026-09-30 (T-0087 review round 4 fixes), Re-anchor provenance - `78b7080a` -> `b142d8e3`, 2026-09-30 (T-0087 review round 4 fixes), Re-anchor provenance - `78b7080a` -> `b142d8e3`, 2026-09-30 (T-0087 review round 4 fixes), Re-anchor provenance - `78b7080a` -> `b142d8e3`, 2026-09-30 (T-0087 review round 4 fixes), Re-anchor provenance - `78b7080a` -> `b142d8e3`, 2026-09-30 (T-0087 review round 4 fixes) (+19 more)
+### Community 176 - "test_crew_ghdeploy.py"
+Cohesion: 0.06
+Nodes (45): _check(), ClockGh, _config_repo(), _decision(), _doc(), _envs(), _git(), _last() (+37 more)
 
-### Community 335 - "kimi_probe.py"
+### Community 177 - "test_docs_check.py"
+Cohesion: 0.11
+Nodes (67): _bump(), _changelog(), _check(), _cli(), _command(), _docs_json(), _fragment_lane(), _git() (+59 more)
+
+### Community 178 - "store.py"
+Cohesion: 0.05
+Nodes (35): `.gitignore` merging, Chunk, chunk_lines(), document_text(), excerpt(), is_ignored(), iter_files(), _parse_gitignore() (+27 more)
+
+### Community 179 - "importlib_util"
 Cohesion: 0.04
-Nodes (52): crew 1.1.3 — L-0527: /crew:review launches Kimi Code (tooling half of T-0028), Fixed — crew 1.1.19: an empty `/tmp/.git` no longer refuses every Kimi probe (L-0708), The agents on Kimi (L-0777), Evidence, Host mitigation already applied, L-0708 direction - kimi_probe treats an empty /tmp/.git as a repository, Options, Owner rules that apply (+44 more)
+Nodes (30): build(), main(), run(), _embed(), main(), _read(), _replace(), mutate() (+22 more)
 
-### Community 336 - "test_auto_clear_order.py"
-Cohesion: 0.31
-Nodes (10): _assert_silent(), _lineno(), _repo(), _run_sh(), test_config_present_autoclear_absent_writes_no_log_sh(), test_config_present_enabled_false_writes_no_log_sh(), test_config_present_only_repos_excludes_writes_no_log_sh(), test_config_present_only_sessions_excludes_writes_no_log_sh() (+2 more)
+### Community 180 - "test_migrate.py"
+Cohesion: 0.05
+Nodes (47): _crew_upgrade(), _load(), _pre_0_20(), _repo(), _stray_backups(), _symlinked_manifest_backup(), test_an_l_prefixed_cache_file_this_box_minted_is_not_labelled_jira(), test_apply_archives_journal_as_a_copy_and_reports_it_retireable() (+39 more)
 
-### Community 337 - "crew_fixtures.py"
+### Community 181 - "gizmoduck/bootstrap.sh"
+Cohesion: 0.07
+Nodes (68): already_installed(), apt_get(), apt_install(), apt_lists_present(), as_root(), clone_nuclei_templates(), decide_privilege(), finish() (+60 more)
+
+### Community 182 - "safe"
+Cohesion: 0.06
+Nodes (47): crew 1.1.18 — L-0634: the wave refuses a ticket whose contract moved since it was built against, Versioned contracts on the coordination channel (T-0031), L-0634 plan: the wave refuses a ticket whose built-against contract moved          spec: docs/tickets/L-0634/spec.md, Step 1: `check_bindings` and `verify` in crew_contract.py, Step 3: docs, verify rules, _arguments(), _bind(), binding_path() (+39 more)
+
+### Community 183 - "crew_tracker.py"
+Cohesion: 0.04
+Nodes (40): Fixed — crew: a vault write matches every directory from the vault down, not just the vault (T-0081), _active_holder(), _carry(), _common_dir(), _component_ids(), _components(), _could_not_tell(), _create_note_once() (+32 more)
+
+### Community 184 - "test_hooks_json_shape.py"
+Cohesion: 0.05
+Nodes (52): _dispatch(), test_absent_still_blocks_and_still_says_install_git(), test_broken_blocks_and_names_the_self_test_failure(), test_unknown_blocks_armed_calls_but_never_says_install_git(), child(), merged_json(), pre(), test_a_child_that_exited_oddly_keeps_its_stderr_and_does_not_hide_another_childs_output() (+44 more)
+
+### Community 185 - "test_wrapup.py"
+Cohesion: 0.05
+Nodes (57): bind_session(), _check(), _marker_shape(), _plan(), _refusing(), _system_messages(), test_armed_message_is_the_procedure(), test_autopilot_uses_the_same_wrap_up() (+49 more)
+
+### Community 186 - "test_ps1_python_probe.py"
+Cohesion: 0.08
+Nodes (42): _bash_resolver(), _broken(), _hang_forever(), _hook_run(), _hung(), _many_hung(), _ms(), _print_python() (+34 more)
+
+### Community 187 - "test_scope_guard_trust.py"
+Cohesion: 0.06
+Nodes (55): _account_shell(), _machine_shell(), _repo(), _script(), _shell(), test_a_command_that_also_writes_or_copies_the_script_is_refused(), test_a_command_that_only_looks_like_a_trust_call_is_allowed(), test_a_command_with_a_verb_word_that_is_not_the_verb_is_allowed() (+47 more)
+
+### Community 188 - "test_verify_gate_fingerprint.py"
+Cohesion: 0.05
+Nodes (39): _gitlink(), _head(), _ran(), _repo(), _run(), _skipped(), _staged_mode_repo(), _state_leading_space_path() (+31 more)
+
+### Community 189 - "scope_fixtures.py"
+Cohesion: 0.04
+Nodes (43): archive_ticket(), both_places(), test_owner_items_never_list_the_archive_folder(), test_status_without_a_ticket_says_unknown(), test_autopilot_bare_resume_keeps_a_could_not_tell_open_ticket(), test_autopilot_resume_could_not_tell_stops(), test_autopilot_resume_finds_an_archived_ticket(), test_next_stops_when_the_scope_guard_would_judge_another_ticket() (+35 more)
+
+### Community 190 - "test_crew_autopilot_sleep.py"
+Cohesion: 0.05
+Nodes (43): _around_now(), _asks(), _deep_text(), _deploy_repo(), _FakeTelegram, test_a_deeply_nested_override_drops_no_other_override(), test_a_manual_sleep_outside_the_window_never_loosens_deploy(), test_a_manual_wake_inside_the_window_never_loosens_deploy() (+35 more)
+
+### Community 191 - "TODO"
 Cohesion: 0.03
-Nodes (80): _crew_isolation_patch(), _deselect_quarantined(), _drop_real_home_record(), _is_named(), _isolate_home(), _isolate_pwsh_cache(), _isolated_home(), _isolated_tmpdir() (+72 more)
+Nodes (69): test_spent_counts_from_latest_slice_or_successor(), 1. `json_query` resolves `python3` only — not `python`, not `py`, 2. The scroll line bypasses `pick_fit` / `Format-PickerLine`, A green check on a stacked PR is a claim about its BASE, not about `main`, Briefing style: state claims as claims, and say that refuting them is a win, CHANGELOG.md is not CRLF-normalised by git on this machine, `CHANGELOG.md`'s "0.16.8: the machine-global config..." entries are mislabeled, Correction: nothing under `.crew/` is committed, and one commit message says otherwise (+61 more)
 
-### Community 338 - "API map"
-Cohesion: 0.29
-Nodes (6): API map, Key resource paths, Pagination, Response envelope, Scope: zone vs account, WAF / firewall: use the Rulesets engine
+### Community 192 - "Stop"
+Cohesion: 0.03
+Nodes (60): Added, Added, Added, Added, Fixed, Fixed, Fixed - crew 1.3.307: a Stop no longer blocks every turn when Git Bash cannot be told (CLDDEV-124), 16. Context handoff (+52 more)
 
-### Community 339 - "crew-docs.py"
+### Community 193 - "contextlib"
+Cohesion: 0.05
+Nodes (36): _coming_key(), diagnose(), diagnose_layer(), _dropped_row(), _finding(), is_protected(), _leaves(), main() (+28 more)
+
+### Community 194 - "_cli"
+Cohesion: 0.06
+Nodes (54): Re-anchor provenance - `d276b268` -> `d9cdb54c`, 2026-09-27 (T-0021 round-4 suite fixes), test_create_refuses_an_id_whose_folder_is_archived(), _cli(), _files_repo(), _index(), _lane_of(), _obsidian_at(), test_an_unreadable_index_is_could_not_update_not_a_traceback() (+46 more)
+
+### Community 195 - "_started"
+Cohesion: 0.07
+Nodes (63): Step 4: `crew_wave.py start` and `lane-init` - one isolated worktree per lane, relaunch safely, Step 6: `crew_wave.py collect` - one batch for the owner, _collect(), _config(), _gone(), _head(), _isolated(), _lane() (+55 more)
+
+### Community 196 - "approval_hook.py"
+Cohesion: 0.06
+Nodes (41): _allow_run(), _claim_pending(), _clean(), _clear_pending(), _command_args(), _confirm(), _confirm_config(), _current_value() (+33 more)
+
+### Community 197 - "test_config_files.py"
+Cohesion: 0.06
+Nodes (45): _add(), _mutate(), _denied_while_pending(), _read(), _replace(), _short_lock_wait(), _stat_of(), test_create_bytes_never_replaces_an_existing_file() (+37 more)
+
+### Community 198 - "crew_gitignore.py"
+Cohesion: 0.06
+Nodes (41): `.gitignore` kept right for the languages in the repo (T-0039), all_rows(), _any_depth(), apply(), block_patterns(), block_span(), candidates(), _conflict() (+33 more)
+
+### Community 199 - "_promote_gate.py"
+Cohesion: 0.05
+Nodes (16): clean(), Clock, committed_as_is(), deadline_seconds(), Gate, git(), git_parallel(), hook_timeout() (+8 more)
+
+### Community 200 - "test_promote_gate_dispatch.py"
+Cohesion: 0.06
+Nodes (36): _approve(), _flavour(), gate(), _gate_without_python(), _repo(), _spelled(), test_a_command_that_is_no_declared_dispatch_passes_untouched(), test_a_contained_deploy_does_not_hide_a_second_dispatch() (+28 more)
+
+### Community 201 - "test_review_run_prereview.py"
+Cohesion: 0.06
+Nodes (43): _bundle(), _clean_output(), _fake(), _Job, _ledger_snapshot(), _missing(), _record(), _reserve_then_finish() (+35 more)
+
+### Community 202 - "crew-docs.py"
 Cohesion: 0.08
 Nodes (53): _body_case(), case(), body_file(), commit(), event_file(), fail_body_blank_reason(), fail_body_mid_sentence(), fail_event_body_null() (+45 more)
 
-### Community 340 - "test_crew_config_personal.py"
+### Community 203 - "test_scanner_testssl.py"
+Cohesion: 0.05
+Nodes (51): Added — `crew`: in-flight markers, one runner drives a ticket at a time (T-0049), crew 1.0.352, gizmoduck 0.5.9 — batch 9: T-0081, T-0049, C-0015, C-0017, Fixed — `gizmoduck`: bootstrap refuses links in the templates dir, install checks read a version, doctor sees testssl's missing `hexdump` (C-0015, C-0017), _hexdump_dir(), _load(), _matched_at(), missing_prerequisite(), parse() (+43 more)
+
+### Community 204 - "Channel"
+Cohesion: 0.05
+Nodes (43): crew 1.1.18 — T-0031: versioned contracts between sessions, frozen once built against, Step 1: the record, `put` and `status`, Step 2: `build-against` and the local binding, Step 3: isolation, no force, claims carried, the race, Step 4: docs, verify rule, version, T-0031 plan: versioned contracts on the coordination channel          spec: docs/tickets/T-0031/spec.md, Approval, Decisions (taken as the recommended option, owner not available 2026-10-04) (+35 more)
+
+### Community 205 - "review_delta.py"
 Cohesion: 0.06
-Nodes (42): _global(), _layers(), _repo(), _resolved(), _skill_inline_copy(), test_a_healed_repo_inherits_the_global_personal_values(), test_absent_or_readable_global_is_unaffected(), test_an_unreadable_repo_file_still_reads_could_not_tell() (+34 more)
+Nodes (43): Fixed — crew 1.2.95: a review receipt survives main absorbing the reviewed branch (A-0012), Fail-closed decision (owner, 2026-10-03), _anchor_normalised(), _anchored_ok(), norm(), _blob(), checkout_problem(), _clean_head_tree() (+35 more)
 
-### Community 341 - "Gotchas"
-Cohesion: 0.10
-Nodes (20): 1. Preflight, 1. The header comment must be the first thing in main.tf, 2. Install terraform-docs only if the user says so, 2. The config requires terraform-docs >= 0.16, 3. Mixed line endings on Windows checkouts, 3. Treat .tool-versions as the source of truth, 4. Missing markers means the block gets appended, 4. Scaffold anything missing (+12 more)
-
-### Community 342 - "_parent"
+### Community 206 - "_run"
 Cohesion: 0.08
-Nodes (53): _checked(), _fail_second_mint(), _files_repo(), _parent(), _staged(), test_apply_cli_prints_children(), test_apply_refuses_already_superseded(), test_apply_refuses_existing_different_pre_split() (+45 more)
+Nodes (64): Step 2: The record - fetch, read, write a commit on the fetched tip, push without force, retry, Step 3: Claims - claim, heartbeat, release, done, break, status, _assert_no_force(), _beat_after_the_last_claim(), _claim_file(), _log(), _owner_terminal(), _pushes() (+56 more)
 
-### Community 343 - "crew_ticket.py"
-Cohesion: 0.02
-Nodes (132): Added — `crew` 1.0.252: `crew_ticket.py mint` and `crew_ticket.py assign` (T-0019), Added — `crew`: `/crew:autopilot focus`, an explicit scope lock on one ticket (T-0020), Added — `crew`: one split rulebook (`crew_split.py`) behind `/crew:split` in every tracker (T-0052, 1 of 3), Added — `crew`: plain-text routing for the autopilot commands the router knows (T-0057), crew 1.0.345 — batch 5: T-0052, T-0057, L-0662, Re-anchor provenance - `32223b8a` -> `f8671fdc`, 2026-09-26 (T-0024 successor, step 6), Re-anchor provenance - `6f96e627` -> `a2802526`, 2026-09-26 (T-0024), Re-anchor provenance - `f8671fdc` -> `45345812`, 2026-09-26 (T-0024 review round 3) (+124 more)
+### Community 207 - "test_cloud_guard_deploy.py"
+Cohesion: 0.05
+Nodes (40): _d(), _deny_marker(), _deploy_allow(), _deploy_deny(), _dispatch_scopes(), _g(), test_a_could_not_tell_marker_allows_that_text(), test_a_malformed_block_reads_every_dispatch_as_unknown() (+32 more)
 
-### Community 344 - "dispatch_fake"
-Cohesion: 0.13
-Nodes (30): dispatch_fake(), fake_guards(), _counting(), _hang_once(), _runs(), test_a_deny_whose_later_line_starts_with_a_refusal_text_is_still_a_deny(), test_a_guard_that_exits_1_with_the_words_is_not_relabelled_no_python(), test_a_guard_that_exits_undecided_on_a_resource_failure_is_unknown_resource_and_fails_closed() (+22 more)
-
-### Community 345 - "recorded-start/manifest.json"
-Cohesion: 0.06
-Nodes (30): base, binary_files, branch, bundle_base_tree, bundle_sha256, committed_files, dirty, entries (+22 more)
-
-### Community 346 - "crew_graph_ignore.py"
-Cohesion: 0.07
-Nodes (32): _block(), candidates(), _check_ignore(), coverage(), denylist(), _ignore_lines(), _ignored(), _inside() (+24 more)
-
-### Community 347 - "handle"
-Cohesion: 0.09
-Nodes (30): Re-anchor provenance - `a2802526` -> `32223b8a`, 2026-09-26 (T-0024 review round 1), _claim_pending(), _clear_pending(), _confirm(), _emit(), _expand(), _group_request(), handle() (+22 more)
-
-### Community 349 - "base.py"
-Cohesion: 0.06
-Nodes (29): 13.10 Existing-code realities that change task shape, 13.11 Resolved — the three gaps, answered, 13.12 Two more exit-code traps — six of nine tools now, 13.13 Timeouts: most tools have no whole-scan cap, 13.14 `run()` returns a tuple, not a path, 13.2 Finding-shape field names in section 4 are wrong, 13.3 ZAP: `zap-baseline.py` requires Docker even "standalone", 13.4 tfsec is deprecated — dropped from the tool list (+21 more)
-
-### Community 350 - "_snapshot"
-Cohesion: 0.09
-Nodes (27): _applied_backup(), _bytes_only(), _rewrite_manifest(), _snapshot(), test_apply_leaves_codemap_config_and_journal_bytes_unchanged(), test_crew_json_from_an_older_mapping_is_a_conflict_and_is_left_intact(), test_current_schema_config_is_never_rewritten(), test_existing_different_target_is_a_conflict_and_apply_writes_nothing() (+19 more)
-
-### Community 351 - "propose"
-Cohesion: 0.09
-Nodes (24): Added — crew 1.3.9: the human-only opt-out settings and their double confirmation (inert until the hook wiring lands), The human-only opt-out (`humanOnly`), cancel(), confirm(), _expire_if_due(), _instructions(), _line(), _load() (+16 more)
-
-### Community 352 - "test_crew_config_rebuild.py"
-Cohesion: 0.11
-Nodes (51): _bytes(), _cli(), _config(), _corrupt_repo(), _corrupt_stamp_over_healthy(), _fail(), _home(), _json() (+43 more)
-
-### Community 353 - "test_crew_gitignore.py"
-Cohesion: 0.06
-Nodes (55): _all_patterns(), _block(), _git(), _human_lines(), _ignored(), _repo(), _run(), test_a_negation_elsewhere_is_no_conflict() (+47 more)
-
-### Community 354 - "test_record_is_atomic"
-Cohesion: 0.11
-Nodes (13): L-0647 plan (implementing session, 2026-10-05, rush/g4-deploy), Acceptance checks, Approval, Evidence, Exclusions, Intent, L-0647: crew_ghdeploy.py record and the /crew:promote github sequence          status: spec   risk: high, Size (+5 more)
-
-### Community 355 - "test_tickets_gate.py"
-Cohesion: 0.22
-Nodes (14): _extract_digest(), _run(), test_abbreviated_yes_flag_is_rejected_not_honoured(), test_bare_yes_with_no_digest_value_is_rejected(), test_must_allow_yes_with_matching_digest_exits_0_with_expected_record_count(), test_must_block_no_yes_exits_3_with_marker_and_no_records(), test_non_ascii_finding_name_does_not_crash_the_preview(), test_non_ascii_finding_name_still_emits_records_with_yes() (+6 more)
-
-### Community 356 - "test_crew_ghdeploy.py"
+### Community 208 - "_parent"
 Cohesion: 0.08
-Nodes (37): _check(), _config_repo(), _decision(), _doc(), _envs(), _gate(), _git(), _iso() (+29 more)
+Nodes (50): _checked(), _files_repo(), _parent(), _staged(), test_apply_cli_prints_children(), test_apply_refuses_already_superseded(), test_apply_refuses_existing_different_pre_split(), test_apply_refuses_failing_proposal() (+42 more)
 
-### Community 357 - "install-prerequisites.sh script"
-Cohesion: 0.13
-Nodes (24): add_marketplace(), claude_available(), crew_next_steps(), graphify_next_steps(), group_count(), group_entry_selected(), group_selected_count(), group_spec() (+16 more)
-
-### Community 358 - "mcp-preflight-catalog.sh"
-Cohesion: 0.17
-Nodes (13): check(), green(), mkfixture(), mkrealbin(), mkskill(), only_skill(), red(), run_mcp() (+5 more)
-
-### Community 359 - "uv-install.sh"
-Cohesion: 0.18
-Nodes (13): check(), cmd_twin(), green(), mkfixture(), mkrealbin(), ps_harness(), ps_run(), red() (+5 more)
-
-### Community 360 - "bitbucket/scripts/merge_gate.sh"
-Cohesion: 0.29
-Nodes (18): bb_call(), build_export_doc(), classify_scope(), cmd_disable(), cmd_enable(), cmd_export(), die(), expected_count() (+10 more)
-
-### Community 361 - "skipif"
-Cohesion: 0.12
-Nodes (7): test_group_alive_ignores_a_zombie_and_sees_a_live_member(), test_launch_that_times_out_with_a_job_still_ends_it(), test_launch_with_a_job_ends_it_for_a_caller_watching_survivors(), new_job(), test_run_kimi_a_process_left_running_cannot_write_after_the_check(), test_stop_survivors_a_group_already_gone_is_nothing_left_running(), test_stop_survivors_that_will_not_die_is_could_not_tell()
-
-### Community 362 - "Migrating from ADI to SCIM"
-Cohesion: 0.10
-Nodes (19): "A specific user never appears", "Changes I make in the KSAT console keep reverting", Data loss to warn about explicitly, Default attribute mappings, Distinguishing duplicates from leftovers, "Duplicate users, or SSO logins land on a second account", "I clicked Provision on demand and it fails / does nothing", "It worked, then stopped weeks later" (+11 more)
-
-### Community 363 - ".tmux"
+### Community 209 - "test_rule_of_two.py"
 Cohesion: 0.06
-Nodes (36): Added, `context.autoClear` is machine-global by design, and reaches every crew repo, context.autoClear - machine-wide by design, `context.warnAt` defaults to 0.4, and one key drives wrap-up and clear (crew 1.2.40), `method`, The delay and the dry run, 16. Context handoff, A `/clear` is not undoable (+28 more)
+Nodes (36): build_state(), render_report(), check(), _record(), _sabotage_method_note(), state(), test_build_prompt_carries_the_shared_method(), test_claude_missing_reports_one_review() (+28 more)
 
-### Community 364 - "Systematic debugging"
-Cohesion: 0.11
-Nodes (18): Common Rationalizations, Overview, Phase 1 in a crew repository - read what is already written down, Phase 1: Root Cause Investigation, Phase 2: Pattern Analysis, Phase 3: Hypothesis and Testing, Phase 4: Implementation, Prefer the upstream skill when it is installed (+10 more)
+### Community 210 - "test_house_style.py"
+Cohesion: 0.05
+Nodes (43): apply_to_html(), _split_edges(), _split_possessive(), title_case(), _title_case_markup(), _brand(), brand_name(), _css() (+35 more)
 
-### Community 365 - "Shells"
-Cohesion: 0.13
-Nodes (12): _git_exec_path(), _measure_setup(), Shells, test_measure_reads_a_comma_decimal_locale(), test_measure_reports_every_side(), test_measure_side_failure_is_an_error_not_a_number(), test_measure_times_inside_each_shell(), test_measure_unreadable_timing_is_an_error_not_a_number() (+4 more)
+### Community 211 - "test_manager_config_remote_paths.py"
+Cohesion: 0.04
+Nodes (36): apply_args(), _local_mode(), _RecordingSSH, test_apply_backs_up_before_touching_anything_else(), test_apply_catches_a_local_os_error_after_the_backup(), test_apply_cleans_up_local_scratch_files_on_success(), spying_call(), test_apply_creates_the_local_candidate_0600_before_scp_up() (+28 more)
 
-### Community 366 - "test_malformed_production_never_permits.py"
-Cohesion: 0.10
-Nodes (15): _ceiling(), _home(), _ps1(), _repo(), _sh(), test_a_config_crew_cannot_open_blocks_a_write_too(), test_a_config_that_does_not_parse_is_malformed_not_absent(), test_a_declaration_crew_cannot_read_blocks_a_write() (+7 more)
+### Community 212 - "resolve_ratcheted"
+Cohesion: 0.04
+Nodes (49): Added, Added — crew 1.3.23: `environments.preProduction` treats a named production-labelled environment as not live yet, Changed — crew 1.2.35: `crew_config.py --guard --record` no longer stores the command line unless `--record-command` is given, Changed — crew 1.2.53: the config ratchet diagram in crew's README cites the current line (L-0789), A THIRD case, beside absent and malformed-VALUE: the file itself is unreadable, `auto` can only ever run a command from crew's own source, `block` did not preserve everything, and that is stated rather than implied, change.requireForProduction - the ratchet that runs backwards (+41 more)
 
-### Community 367 - "verify_agents.py"
-Cohesion: 0.09
-Nodes (20): Fixed, TSS hygiene: verify.json agents, the provider probe, UPGRADE.md history, temp files (T-0065), _first_line(), main(), probe(), codex_final_message(), _event_type(), agent_name() (+12 more)
-
-### Community 368 - "[Unreleased]"
+### Community 213 - "Verification harness"
 Cohesion: 0.03
-Nodes (69): Added — ai-connect 0.1.0: peer messaging between Claude Code sessions, Added — ai-connect 0.1.12: setup in one run per machine, and a firewall rule that is checked, Added — ai-connect 0.1.15: one peer name per project, opt-in, Added — bash-lsp, pwsh-lsp and powershell-lsp 0.1.0: language-server plugins for Bash and PowerShell, Added - `crew` 1.0.140: no new linter findings before a review round is reserved (L-0574), Added — crew 1.2.37: a Haiku 5.5 `session-relay` agent for messages between sessions (L-0797), Added — crew 1.2.38: the coordinator is a model pin on an existing role, and wave lanes carry the developer model (L-0799), Added — crew 1.2.86: semgrep rules for the review-finding classes a pattern can express (L-0715 PR A) (+61 more)
+Nodes (66): Calls out to, Owns data, Re-anchor provenance - `068db4ff` -> `07eefac5`, 2026-09-26 (T-0042 review round 1), Re-anchor provenance - `12682e41` + `d2444be9` -> `e95e5964`, 2026-09-27 (T-0075 merges main), Re-anchor provenance - `1e210476` -> `aa7f9841`, 2026-09-26 (T-0005 review round 5), Re-anchor provenance - `2170d72e` -> `3a57b2d2`, 2026-09-26 (T-0005 rounds 3-4 and Step 8), Re-anchor provenance - `23371afb` -> `764f6018`, 2026-09-27 (T-0075 review round 1), Re-anchor provenance - `2697bf67` -> `45f32c3c`, 2026-09-30 (T-0087, after merging main `9af34e57`) (+58 more)
 
-### Community 369 - "review_ledger.py"
-Cohesion: 0.04
-Nodes (82): _boundary(), _DuplicateKey, _refuse_duplicate_keys(), _save(), _accept_clean(), _bundle(), _cli(), _race() (+74 more)
-
-### Community 370 - "install_plugin"
-Cohesion: 0.16
-Nodes (21): claude_config_root(), ensure_marketplace_caches(), ensure_plugin_enabled(), force_refresh_plugin(), install_plugin(), install_plugin_unless_conflict(), install_powershell_lsp_plugin(), installed_plugin_sha() (+13 more)
-
-### Community 371 - "drift-detection.sh"
-Cohesion: 0.19
-Nodes (13): assert_disk(), assert_line(), claude_available(), CLAUDE_CONFIG_DIR, commit(), green(), have(), red() (+5 more)
-
-### Community 372 - "remove"
-Cohesion: 0.15
-Nodes (9): holds_any(), project_settings_path(), read(), remove(), SettingsError, write(), test_remove_after_add_on_a_fresh_file_leaves_no_empty_hooks_behind(), test_remove_never_creates_a_file_and_never_rewrites_one_without_ours() (+1 more)
-
-### Community 373 - "Exchange Mailbox Cleanup (operator walkthrough)"
-Cohesion: 0.11
-Nodes (18): Exchange Mailbox Cleanup (operator walkthrough), How to run the walkthrough, Input: one address or a CSV, Logs and reports, One edition, one window, two machines, Phase map, Preflight before the first mutating step, Reading logs back (+10 more)
-
-### Community 374 - "test_verify_reach.py"
-Cohesion: 0.17
-Nodes (20): _gate_view(), _repo(), _run(), test_a_clean_tree_rule_is_not_shown_as_running(), test_a_deferred_rule_runs_only_on_an_explicit_set(), test_a_fully_declared_map_is_left_alone(), test_a_null_reach_is_undeclared_and_replaced_not_duplicated(), test_a_text_edit_that_does_not_round_trip_is_refused() (+12 more)
-
-### Community 375 - "Log"
-Cohesion: 0.11
-Nodes (18): 10. Fixed a race in notify's inbox that silently dropped messages, 11. Made the notify daemon single-instance, 12. Stopped the Visio writer emitting files Visio refuses to open, 13. Rewrote crew's context watch to measure the window instead of estimating it, 14. Left the crew prompts unverified, and said so, 1. Fixed crew's hooks, which had never run on Windows, 2. Fixed a verification map that silently skipped every root-level file, 3. Added promotion gates that a hook enforces, not just instructions (+10 more)
-
-### Community 376 - "codemap-landmines/manifest.json"
-Cohesion: 0.07
-Nodes (29): base, binary_files, branch, bundle_base_tree, bundle_sha256, committed_files, dirty, entries (+21 more)
-
-### Community 377 - "crew_unattended.py"
-Cohesion: 0.04
-Nodes (52): _command_problem(), _credential_env(), _expand(), _first_line(), _git_top(), _homes(), judge_export(), judge_identity() (+44 more)
-
-### Community 378 - "crew_contract.py"
+### Community 214 - "test_lifecycle_commands.py"
 Cohesion: 0.06
-Nodes (44): crew 1.1.18 — L-0634: the wave refuses a ticket whose contract moved since it was built against, Versioned contracts on the coordination channel (T-0031), Before landing, Cloud handoff: L-0634, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code, L-0634 plan: the wave refuses a ticket whose built-against contract moved          spec: docs/tickets/L-0634/spec.md (+36 more)
+Nodes (48): Acceptance checks, _done_has_all_checks(), _frontmatter(), _implement_names_the_fix(), _implement_refuses_without_approval(), _line_count(), _read(), _sabotage() (+40 more)
 
-### Community 379 - "test_a_clean_linter_s_detached_leftover_is_ended"
-Cohesion: 0.07
-Nodes (17): 5. A pre-review linter's leftover processes are ended before the linter is reaped, Consequences, Context, Decision, Rejected option, PYTHON-07 Every wait has a bound, and the bound uses a clock that cannot go backwards, _kill_quietly(), test_a_clean_linter_s_detached_leftover_is_ended() (+9 more)
+### Community 215 - "test_autoclear_setup.py"
+Cohesion: 0.06
+Nodes (47): Acceptance checks, _global(), _lstat_denied(), _read(), _repo(), _snapshot(), test_a_case_variant_config_that_cannot_be_statted_is_unreadable(), test_a_config_file_listed_in_another_case_is_still_scanned() (+39 more)
 
-### Community 380 - "test_crew_hook_faults.py"
-Cohesion: 0.07
-Nodes (18): _default_retry_set(), _edit(), _launcher_armed(), _plant_exception(), _plant_hang_before_main(), _plant_slow_guard(), _plant_syntax_error(), _scenarios() (+10 more)
-
-### Community 381 - "test_crew_notify_blocker.py"
+### Community 216 - "test_crew_notify_blocker.py"
 Cohesion: 0.08
 Nodes (50): _blocker_repo(), _holds(), _plan(), _review(), _rounds(), _stop_payload(), _subject(), test_a_long_refusal_streak_pings_once() (+42 more)
 
-### Community 382 - "The full rule set, by area"
-Cohesion: 0.11
-Nodes (17): Code review, including the model's own work, Commits, Context management, Continuous quality gates, Headless mode, Hooks, MCP, Planning (+9 more)
+### Community 217 - "test_scanner_sqlmap.py"
+Cohesion: 0.06
+Nodes (49): _declined(), _find_session_dir(), _has_injection_point(), is_available(), _iter_confirmed(), _looks_like_sqlmap_log(), _matches_target_host(), parse() (+41 more)
 
-### Community 383 - "test_docs_check.py"
-Cohesion: 0.15
-Nodes (49): _bump(), _changelog(), _check(), _cli(), _docs_json(), _git(), _git_fails_at_base(), _market() (+41 more)
+### Community 218 - "crew configuration reference"
+Cohesion: 0.03
+Nodes (58): 11. Configuration reference, Cloud guard, Common setups, Environment guard, How the two files combine, Removed settings, See what is in force, Unattended runs: sealed cloud credentials (+50 more)
 
-### Community 384 - "FakeWsl"
-Cohesion: 0.20
-Nodes (13): FakeWsl, _has_wsl(), _listing(), test_a_measurement_is_keyed_to_the_distro_it_measured(), test_broken_never_reads_as_usable(), test_probe_checks_tools_in_the_jobs_login_shell(), test_probe_cli_ignores_a_configured_distro(), test_probe_cli_writes_only_with_write_and_exits_zero() (+5 more)
-
-### Community 385 - "test_scope_discipline.py"
-Cohesion: 0.16
-Nodes (10): _agent(), _agent_raw(), _implement(), _norm(), test_every_shipped_agent_is_read_only(), test_implement_files_a_deferral_to_todo_not_to_the_diff(), test_implement_permits_a_commit_only_on_the_tickets_own_branch(), test_implement_prints_the_changed_file_evidence_even_empty() (+2 more)
-
-### Community 386 - "test_bridge_capture_sh.sh"
-Cohesion: 0.25
-Nodes (18): bad(), check_err_empty(), check_err_has(), check_err_lacks(), check_exit(), liar_stub(), ok(), real_dir() (+10 more)
-
-### Community 387 - "test_autoclear_sendkeys_removed.py"
-Cohesion: 0.11
-Nodes (15): _cli(), _load_through_the_tools(), test_apply_method_cli_exits_2_for_sendkeys_with_the_text_on_stderr(), test_auto_never_resolves_to_sendkeys(), test_auto_resolves_to_notify_on_native_windows_with_no_capability(), test_plan_windows_default_never_offers_sendkeys(), test_resolve_method_refuses_sendkeys(), test_resolve_method_refuses_sendkeys_on_every_platform() (+7 more)
-
-### Community 388 - "github/scripts/_test/merge_gate.sh"
-Cohesion: 0.24
-Nodes (12): fail(), new_case(), pass(), run_gate(), merge_gate.sh script, stub(), stub_status(), want_contains() (+4 more)
-
-### Community 389 - "Infrastructure work ticketing"
-Cohesion: 0.11
-Nodes (17): 1. Ask once, early, briefly, 2a. They have a ticket, 2b. They don't have a ticket, 3. Write notes as the work progresses, 3b. Move the ticket along as reality changes, 4. Email only when asked, Choosing a path, Command reference (+9 more)
-
-### Community 390 - "VisioDocument"
-Cohesion: 0.09
-Nodes (9): build(), _esc(), load_spec(), main(), rank_nodes(), svg_preview(), _wrap(), Page (+1 more)
-
-### Community 391 - "mcp-servers/package.json"
-Cohesion: 0.12
-Nodes (16): description, devDependencies, @types/node, typescript, engines, node, @types/node, typescript (+8 more)
-
-### Community 392 - "codemap-over-cap/manifest.json"
-Cohesion: 0.07
-Nodes (29): base, binary_files, branch, bundle_base_tree, bundle_sha256, committed_files, dirty, entries (+21 more)
-
-### Community 393 - "test_crew_verify_workflow.py"
-Cohesion: 0.15
-Nodes (19): _consumer(), _env(), _fetch_step(), _gate(), _gate_run(), _git(), _runner_temp(), _steps() (+11 more)
-
-### Community 394 - "time"
+### Community 219 - "extract_spec.py"
 Cohesion: 0.05
-Nodes (63): Added, Changed — `crew` 1.0.343: in a lane worktree, the session hooks read the main checkout's config (L-0680, T-0096 slice 1), The default is `false` and the floor is `true`, and they are not the same, normalise_prod_unattended(), normalise_require_for_production(), prod_unattended_rank(), require_change_rank(), archive_stale_handoff() (+55 more)
+Nodes (27): _split_bold(), _split_spans(), build_spec(), _check_hyperlink_style(), _ext_for_part(), _extract_banner(), _extract_image(), extract_one() (+19 more)
 
-### Community 395 - "gizmoduck.py"
-Cohesion: 0.04
-Nodes (58): Re-anchor provenance, Unverified, 4. Tools, invocation, output → normalization, _atomic_write_text(), _categories_for(), category_of(), _cell_text(), _check_manifest_shape() (+50 more)
-
-### Community 396 - "L-0666: autopilot stop messages name only owner decisions (a contract test over every stop)"
-Cohesion: 0.29
-Nodes (6): Ask, Depends on, L-0666: autopilot stop messages name only owner decisions (a contract test over every stop), Open questions for the owner (recommendation applies), Options, Recommendation
-
-### Community 397 - "crew/hooks/scripts/_test/run-tests.sh"
-Cohesion: 0.25
-Nodes (16): cexpect(), cg_windows(), cguard(), cguard_raw(), CLAUDE_PROJECT_DIR, fail(), inc(), json_cmd() (+8 more)
-
-### Community 398 - "crew/review.md"
-Cohesion: 0.06
-Nodes (32): a fact about the model and not about how you worded it. Unquoted heredoc marker, about a different range than the diff the reviewer actually read., An empty context file is a real answer (no intersecting note, or no codemap), and must SAY so rather than silently producing a prompt that looks complete., Anything absent is written as MISSING, never left out., $BASE comes from step 1a. Reuse it; do not recompute it here. A second, changes, never `.work/`, generated `graphify-out/` (`excluded`) or a path identical to, could disagree with what review_patch.py actually bundled. (+24 more)
-
-### Community 399 - "_edit"
-Cohesion: 0.15
-Nodes (13): _clean(), _edit(), _final_row_edit(), build(), _pre_change(), _receipt_edit(), tamper(), _review_json_with() (+5 more)
-
-### Community 400 - "test_crew_wave_workflow.py"
-Cohesion: 0.23
-Nodes (28): _collect(), _lane(), _run(), _start(), _states(), test_a_lane_agent_reporting_a_state_outside_the_four_is_unknown(), test_a_lane_agent_reporting_another_ticket_is_unknown(), test_a_lane_agent_returning_malformed_json_is_unknown() (+20 more)
-
-### Community 401 - "test_crew_unattended.py"
-Cohesion: 0.10
-Nodes (14): _assert_sealed_child(), _files_under(), _settings(), test_core_config(), test_core_export(), test_core_identity(), test_core_probe_parse(), test_core_settings() (+6 more)
-
-### Community 402 - "test_codemap_read_path.py"
-Cohesion: 0.13
-Nodes (11): _agent(), _command(), _command_raw(), _norm(), _prepared(), test_data_touching_roles_are_pointed_at_the_schema_note(), test_every_doing_role_carries_the_anchor_recheck_rule(), test_every_doing_role_is_told_to_read_the_codemap() (+3 more)
-
-### Community 403 - "gizmoduck/bootstrap.ps1"
-Cohesion: 0.15
-Nodes (18): Add-StrawberryPerlToPath(), Add-ToUserPath(), Assert-Sha256(), Get-EmptyDirsDeepestFirst(), Install-DependencyCheck(), Install-NucleiTemplatesClone(), Install-XmlWriterModule(), Install-Nikto() (+10 more)
-
-### Community 404 - "test_done_own_changes.py"
-Cohesion: 0.18
-Nodes (26): _changelog_with(), _codemap(), _commit(), _detach(), _docs(), _drop_receipt(), _foreign_receipt(), _garbled_receipt() (+18 more)
-
-### Community 405 - "ok"
-Cohesion: 0.06
-Nodes (11): check(), MerakiClient, http_with(), ok(), TestNetworkLookup, TestOrgResolution, TestPagination, TestRunLiveTool (+3 more)
-
-### Community 406 - "test_webtest_podman.py"
-Cohesion: 0.20
-Nodes (14): _host(), _in_image(), _on_path(), _repo(), test_a_podman_or_docker_container_is_evidence_and_the_suite_runs(), test_inside_a_container_without_the_browsers_no_run_line_is_offered(), test_no_marker_from_either_runtime_is_unverified_and_names_both(), test_off_the_image_it_shows_the_run_line_for_the_runtime_on_path() (+6 more)
-
-### Community 407 - "scripts/crew-outcome-eval.py"
-Cohesion: 0.09
-Nodes (18): bucket_verdict(), budget_check(), build_parser(), canary_fingerprint(), canary_ok(), chain_finals(), chain_spend(), cmd_report() (+10 more)
-
-### Community 408 - "test_pwsh_cache_isolation.py"
+### Community 220 - "test_review_ledger.py"
 Cohesion: 0.05
-Nodes (55): _argv0_texts(), _assigned_values(), conftest_sets_per_test_cache(), crew_conftest_covers(), _derives_from_pytest_tmp(), _env_value(), _first_arg(), _func_name() (+47 more)
+Nodes (44): _accept_clean(), _bundle(), _cli(), _race(), _repo(), _result(), _run(), _spend() (+36 more)
 
-### Community 409 - "Rules"
-Cohesion: 0.12
-Nodes (16): 10. No preamble, no recap, no closing pleasantries, 1. Lead with the next action, 2. Number multi-step tasks, 3. End with one concrete next action, 4. Suppress tangents, 5. Restate state every turn, 6. Give specific time estimates, 7. Make completed work visible (+8 more)
+### Community 221 - "test_crew_notify.py"
+Cohesion: 0.06
+Nodes (54): _cli(), _global(), _repo(), _repo_events(), test_429_over_budget_gives_up_without_advancing(), test_429_retry_after_honoured(), test_429_retry_after_zero_retries_at_once(), test_a_missing_credential_names_which_one_and_where() (+46 more)
 
-### Community 410 - "Option B - OAuth 2.0 (3LO)"
-Cohesion: 0.12
-Nodes (16): Field notes, Getting the code on a headless Linux server, How email notifications work in Jira, Option A - API token (recommended to start), Option B - OAuth 2.0 (3LO), Setting up Jira Cloud, Step 1 - create the app, Step 1 - create the token (+8 more)
-
-### Community 411 - "crew_trailers.py"
-Cohesion: 0.10
-Nodes (22): Forbidden commit trailers (T-0066, crew 1.0.328), `git.forbiddenTrailers` - commit trailers the owner forbids, check(), commit_refusal(), _commits(), _common(), _config(), forbidden() (+14 more)
-
-### Community 412 - "Repo Docs"
-Cohesion: 0.12
-Nodes (16): 1. Scope the job, 2. Survey the repo, 3. Write in dependency order, 4. Verify before reporting, 5. Report, Artifacts, Changelog generation, Ensuring /init and CLAUDE.md (+8 more)
-
-### Community 413 - "Playwright recipes"
-Cohesion: 0.12
-Nodes (16): Accessibility, Authentication and sessions, Contents, File uploads and downloads, Forms, Iframes and shadow DOM, MFA and CAPTCHA, Mobile and device emulation (+8 more)
-
-### Community 414 - "crew_graph.py"
-Cohesion: 0.11
-Nodes (18): _changed(), _git(), _graph_counts(), _graph_info(), graph_state(), main(), _main(), _manifest_current() (+10 more)
-
-### Community 415 - "review_checks.py"
+### Community 222 - "test_crew_resume.py"
 Cohesion: 0.03
-Nodes (75): _await_exit(), _BadRow, _base_modes(), _bundle_hash(), changed_files(), check_one(), _child_env(), _cleanup() (+67 more)
+Nodes (20): test_a_writable_record_without_a_marker_still_resumes(), test_an_author_lock_that_cannot_be_taken_leaves_no_entry_behind(), test_every_resume_sabotage_anchor_is_present_exactly_once(), test_every_wait_reason_is_named_in_the_docs(), test_fingerprint_covers_an_archived_ticket(), test_precompact_record_nothing_could_replace_is_not_manual(), test_precompact_records_older_than_a_day_are_pruned(), test_precompact_tmp_files_older_than_a_day_are_pruned() (+12 more)
 
-### Community 416 - "_gate"
-Cohesion: 0.08
-Nodes (20): _ci_verified(), _clean_pass(), _gate(), _override_lines(), _receipts(), _record(), test_a_ci_receipt_the_gate_accepts_is_what_the_reviewer_is_told(), test_a_clean_local_pass_on_head_asks_no_receipt() (+12 more)
-
-### Community 417 - "test_crew_diagrams_embed.py"
-Cohesion: 0.10
-Nodes (42): _bitbucket(), _check(), _embed(), _git(), _orphan_tree(), _read(), _source(), test_a_marker_quoted_in_prose_is_not_a_marker() (+34 more)
-
-### Community 418 - "crew_platform.py"
-Cohesion: 0.04
-Nodes (45): Added — `crew`: global defaults for the personal autopilot keys, a backup before every config write, and a rebuild from the owner's profile (T-0050), Fixed — `crew` 1.0.340: every tool runs the way it was found, no bare-name subprocess (L-1508, PR A), Re-anchor provenance — 60c79407 -> 6c497a14, 2026-09-25 (crew 1.0, PR #225). Re-derive provenance., Task 5: `pm_brief.py` — quiet mode, backup(), backup_root(), BackupError, check_stamp() (+37 more)
-
-### Community 419 - "test_crew_bridge_pending.py"
-Cohesion: 0.10
-Nodes (41): _configure(), git(), channel_log(), channel_tip(), peer_line(), pending(), _replace_log(), ring_to() (+33 more)
-
-### Community 420 - "repo_config_dir"
-Cohesion: 0.07
-Nodes (27): Changed — `crew` 1.0.69: a Codex limit falls back to Claude; lane worktrees read the main checkout's config (T-0088), Fixed — `crew` 1.0.330: in a lane worktree, the shell guards' no-python fallbacks read the main checkout's config (T-0096, slice 0), Fixed — crew 1.2.33: the docs no longer say `/crew:review` cannot launch Kimi (L-0743), In a linked worktree, Ask, Follow-ups carried from T-0028's TODO (recorded here when the split moved them), L-0527 direction - Kimi review launch in the review harness (tooling half of T-0028), Open questions (default taken) (+19 more)
-
-### Community 421 - "test_crew_graph.py"
-Cohesion: 0.09
-Nodes (37): _git(), _graph_json(), _manifest(), _porcelain(), _refresh(), _repo(), _report(), _status() (+29 more)
-
-### Community 422 - "Providers"
-Cohesion: 0.09
-Nodes (22): An external implementer (`dev.provider`), Check, Check, Codex (QA review), Configuration, Costs, Costs, Do not hardcode the model name (+14 more)
-
-### Community 423 - "Microsoft MCP servers"
-Cohesion: 0.10
-Nodes (21): Admin auth chain, in detail, Azure: use the official server, not a new one, Delegated permissions to consent for `MS_USER_*`, Doctor: prove auth actually works, Environment variables, Install and register, Microsoft MCP servers, Minimum Graph application permissions to grant `MS_ADMIN_*` (+13 more)
-
-### Community 424 - "test_bridge_states.py"
-Cohesion: 0.13
-Nodes (19): _linux_obsidian_running(), _macos_obsidian_running(), obsidian_window_evidence(), parse_window_vault(), _windows_window_titles(), check(), check_in(), check_not_in() (+11 more)
-
-### Community 425 - "Root Cause Tracing"
-Cohesion: 0.12
-Nodes (15): 1. Observe the Symptom, 2. Find Immediate Cause, 3. Ask: What Called This?, 4. Keep Tracing Up, 5. Find Original Trigger, Adding Stack Traces, Finding Which Test Causes Pollution, Key Principle (+7 more)
-
-### Community 426 - "peer_setup.py"
-Cohesion: 0.09
-Nodes (22): no_tools(), tailscale_ip(), ts_self(), acl_bridge(), acl_peer(), banner(), build_parser(), closing() (+14 more)
-
-### Community 427 - "test_crew_tracker_archive.py"
-Cohesion: 0.07
-Nodes (51): _archive_cli(), _archive_note(), _archived_obsidian(), _archived_paths(), _board_dir(), _done_obsidian(), _point(), test_a_complete_folder_swapped_during_the_move_is_reported() (+43 more)
-
-### Community 428 - "test_rules_generation_path.py"
-Cohesion: 0.33
-Nodes (13): _check(), _fenced_commands(), _read(), _repo(), _rules_calls(), _run(), test_a_note_edited_after_onboard_drifts_until_onboard_runs_again(), test_migrate_apply_generates_the_rules_after_crew_migrate_applies() (+5 more)
-
-### Community 429 - "test_poll_fixtures.py"
-Cohesion: 0.10
-Nodes (13): Added — crew 1.0.248: sabotage entries for L-0516's deadline polls (L-0563), wait_for_pidfile(), _child(), _Clock, test_child_cleanup_reaps_with_a_bounded_wait(), test_poll_until_keeps_probing_until_the_condition_holds(), probe(), test_poll_until_never_returns_a_value_first_seen_after_the_deadline() (+5 more)
-
-### Community 430 - "Worked examples by domain"
-Cohesion: 0.12
-Nodes (15): Active Directory, Always include, when they exist, AWS / Azure, Bodies, Databases, DevOps / IaC, Linux, Never include (+7 more)
-
-### Community 431 - "main"
-Cohesion: 0.19
-Nodes (4): _duration_to_seconds(), main(), _parse_params(), SophosClient
-
-### Community 432 - "main"
+### Community 223 - "scripts/crew-outcome-eval.py"
 Cohesion: 0.06
-Nodes (24): Active response (endpoint actions — high blast radius), Agents, Envelope & common query params (apply to most list endpoints), Groups, rules, decoders, lists, Server / manager, Server (Manager) API reference — port 55000, Syscheck (FIM), Syscollector / inventory — VERSION-DEPENDENT (+16 more)
+Nodes (41): bucket_verdict(), budget_check(), build_parser(), canary_fingerprint(), canary_ok(), chain_finals(), chain_spend(), check_arm_shape() (+33 more)
 
-### Community 433 - "crew_tracker.py"
-Cohesion: 0.02
-Nodes (134): Fixed — crew 1.1.2: tracker identity keeps case, `file://` origins, moves converge on INDEX, quote and checkbox reads, `/crew:fix` under Jira/SDP (T-0071), Fixed — crew: a vault write matches every directory from the vault down, not just the vault (T-0081), Re-anchor provenance - `5832b32a` -> `d276b268`, 2026-09-27 (T-0021 review round 4), The tracker interface (T-0021, crew 1.0.43), Where a ticket lives: Complete/ and the id shapes (L-0509), Direction check 2026-10-04, Before landing, Cloud handoff: T-0071 (+126 more)
-
-### Community 434 - "crew_autopilot_docs.py"
-Cohesion: 0.11
-Nodes (16): Added — `crew` 1.1.10: autopilot's docs phase and tracker step (T-0022), add_parsers(), after_review(), _ap(), before_review(), _changed_since(), disk_status(), _docs_attempts() (+8 more)
-
-### Community 435 - "_stuck_by"
-Cohesion: 0.10
-Nodes (9): _stuck_by(), test_a_failed_author_write_leaves_no_entry_behind(), test_a_later_author_record_that_lands_clears_the_stuck_marker(), test_an_author_record_that_cannot_be_dropped_or_blanked_is_marked_stuck_and_waits(), test_an_unwritable_stuck_marker_still_waits_on_a_record_nobody_can_replace(), test_precompact_record_that_cannot_be_removed_is_blanked_in_place(), test_precompact_write_leaves_no_tmp_when_the_replace_fails(), test_record_run_write_failure_reports() (+1 more)
-
-### Community 436 - "obsidian-vault/hooks/scripts/_test/test_flavour_guard.py"
-Cohesion: 0.19
-Nodes (12): build_fixture(), check(), _diff(), first_statements(), main(), non_debug(), pwsh(), registered_powershell_hooks() (+4 more)
-
-### Community 437 - "committed-only/manifest.json"
-Cohesion: 0.07
-Nodes (29): base, binary_files, branch, bundle_base_tree, bundle_sha256, committed_files, dirty, entries (+21 more)
-
-### Community 438 - "gizmoduck/bootstrap.sh"
-Cohesion: 0.11
-Nodes (44): already_installed(), apt_get(), apt_install(), apt_lists_present(), as_root(), clone_nuclei_templates(), decide_privilege(), finish() (+36 more)
-
-### Community 439 - "credits"
-Cohesion: 0.13
-Nodes (14): CISA, NPM, NVD, OSSINDEX, RETIREJS, dependencies, projectInfo, credits (+6 more)
-
-### Community 440 - "test_qa_doc.py"
-Cohesion: 0.13
-Nodes (13): Added — `crew` 1.0.230: QA standards for repositories crew sets up (L-0618), _edges(), _ladder_repo(), test_a_generated_doc_is_regenerated(), test_a_hand_written_doc_is_refused_and_kept(), test_a_marker_quoted_below_the_top_is_not_the_marker(), test_an_unreadable_doc_is_refused_not_overwritten(), test_dry_run_writes_nothing() (+5 more)
-
-### Community 441 - "test_install_policy.py"
+### Community 224 - "Fix"
 Cohesion: 0.06
-Nodes (19): _global(), test_a_cloned_repo_cannot_widen_the_machine_owners_choice(), test_a_name_crew_does_not_ship_is_inert_at_every_policy(), test_a_shipped_name_follows_the_policy(), test_a_widening_is_marked_and_a_narrowing_is_not(), test_an_unknown_policy_collapses_to_the_floor_not_the_default(), test_auto_requires_both_layers_to_say_auto(), test_case_and_whitespace_are_tolerated_but_nothing_else_is() (+11 more)
+Nodes (55): case_a_baseline_run_fixes_findings_then_stops_at_three_cycles(), case_a_cli_error_result_is_unscorable_whatever_its_message(), case_a_cli_json_without_a_session_id_is_unscorable(), case_a_cli_that_exits_nonzero_with_ok_json_is_unscorable(), case_a_clock_that_expires_between_invocations_ends_the_arm_as_wall_clock(), case_a_contaminated_run_is_marked_and_still_costed(), case_a_contamination_check_that_raises_still_writes_a_row(), boom() (+47 more)
 
-### Community 442 - "_POSIX_ONLY"
-Cohesion: 0.10
-Nodes (17): _commit_raw_map(), _path_without_python(), test_sh_refuses_a_map_that_is_not_a_regular_file(), test_sh_without_python_blocks_a_declared_deploy(), test_sh_without_python_blocks_when_jq_stalls(), test_sh_without_python_bounds_the_committed_map_read(), test_sh_without_python_matches_as_the_matcher_folds_case(), test_sh_without_python_passes_an_unrelated_command() (+9 more)
-
-### Community 443 - "Gizmoduck Multi-Scanner Routine Implementation Plan"
-Cohesion: 0.04
-Nodes (49): Added — `gizmoduck` 0.5.5: `routine` subcommand and the dated docs/security-scans layout (T-0107), File Structure, Gizmoduck Multi-Scanner Routine Implementation Plan, Global Constraints, Open items — all three answered (spec §13.11), Per-tool specifics, Self-review notes, Task 15: routine.py — orchestration (+41 more)
-
-### Community 444 - "_repo"
-Cohesion: 0.09
-Nodes (37): _menu_leaves(), _repo(), _rows(), _table_key(), test_a_new_default_key_appears_without_edit(), test_a_refused_snapshot_probe_names_the_refusal(), test_choices_are_filtered_through_the_merged_file(), test_cli_refuses_an_explicitly_empty_value() (+29 more)
-
-### Community 445 - "PM assign wave 2, 2026-09-24 - status corrections and new deferrals"
-Cohesion: 0.14
-Nodes (14): Close(), A crew version bump is OWED and is not ours to make - RELAY TO THE CREW SESSION, Codemap re-derive budget - only ONE note is actually worth it, CORRECTION to the wave-1 entry above: `.crew/verify.json` is TRACKED, not gitignored, CORRECTION to the wave-1 entry above: the `data-flow-crew-config` off-by-one is PRE-EXISTING, Deferred by the 1.0 ship pass - triggers left standing, Four Codex PowerShell BLOCKs at `85dfa4a7` - AWAITING DETAILS, From T-0008 (crew 1.0.36) - the light path and the guide still say three `/crew:done` checks (+6 more)
-
-### Community 446 - "_open_items"
-Cohesion: 0.09
-Nodes (22): Fixed — crew 1.1.20: autopilot's open-questions stop sees through code fences, and stops when it cannot tell (L-0642), History, L-0642 direction: autopilot's open-questions stop sees through code fences, and stops when it cannot tell, Open questions for the owner, Options not taken, Problem, Recommendation (the owner's 2026-09-27 rule, kept), Before landing (+14 more)
-
-### Community 447 - "test_resolve_mmdc_uses_the_resolved_path.py"
-Cohesion: 0.11
-Nodes (12): do_render(), fake_bin(), Recorder, test_a_resolved_launcher_that_cannot_be_spawned_still_reports_as_missing(), test_cmd_only_path_resolves_to_the_cmd(), test_extensionless_wins_over_cmd_when_both_exist(), test_npx_fallback_also_passes_its_resolved_path(), test_render_loop_does_not_swallow_the_missing_tool_exit() (+4 more)
-
-### Community 448 - "Connecting, modules and preflight"
-Cohesion: 0.13
-Nodes (14): Auth modes, Connecting, modules and preflight, Directories, Exit codes of `scripts/exo_preflight.ps1`, Graph scopes are the union of both runbooks (defect 4), Installing: under the user profile, TLS 1.2 first, verify after, Module order is load-bearing on PowerShell 5.1, Modules and versions (+6 more)
-
-### Community 449 - "Connecting, modules and preflight"
-Cohesion: 0.13
-Nodes (14): Auth modes, Connecting, modules and preflight, Directories, Exit codes of `scripts/exo_preflight.ps1`, Graph scopes are the union of both runbooks (defect 4), Installing: under the user profile, TLS 1.2 first, verify after, Module order is load-bearing on PowerShell 5.1, Modules and versions (+6 more)
-
-### Community 450 - "core/src/index.ts"
-Cohesion: 0.16
-Nodes (16): Entry points, TokenType, DoctorResult, printDoctorResult(), ResolveAuthMode, runDoctor(), GRAPH_DEFAULT_SCOPE, decodeJwtPayload() (+8 more)
-
-### Community 451 - "`obsidian-vault` — one or more Obsidian vaults as Claude Code memory"
-Cohesion: 0.20
-Nodes (10): Agents — 2, Bundled skills — 3, Commands — 11, Hooks — the part that runs without being asked, `obsidian-vault` — one or more Obsidian vaults as Claude Code memory, Optional integrations, Related tooling this plugin does not absorb, Testing (+2 more)
-
-### Community 452 - "test_verify_gate_rule_completion.py"
-Cohesion: 0.11
-Nodes (27): _cmd(), _env(), _git(), _leftovers(), _marker(), _repo(), _run(), _runner_killed() (+19 more)
-
-### Community 453 - "Work Log Reporter"
-Cohesion: 0.13
-Nodes (14): 1. Check the ground first, 2. Open a session, 3. Log as you go, 4. Close the session, End of day, Judgement calls, Preview before sending, Reporting (+6 more)
-
-### Community 454 - ".port"
-Cohesion: 0.03
-Nodes (73): Changed — `obsidian-vault` 0.5.0: vault recall relevance (T-0083), MCP server updates, Unreleased, 1. Run the diagnosis, 2. Explain the verdicts, 3. Checks the script does not make, 4. Companion plugins - report only, Report format (+65 more)
-
-### Community 455 - "verify-gate.sh"
-Cohesion: 0.10
-Nodes (31): cover_credit(), _crew_gate_counts(), _crew_gate_emit(), _crew_gate_exit_line(), _crew_gate_on_exit(), _crew_gate_owed_filter(), _crew_gate_quiet_flush(), _crew_gate_quiet_install() (+23 more)
-
-### Community 456 - "test_ops_state_hooks.py"
-Cohesion: 0.10
-Nodes (8): test_a_failed_write_leaves_the_old_file_and_no_temp_file(), test_a_file_that_is_not_settings_is_refused_and_left_alone(), test_a_write_that_cannot_be_done_is_a_settings_error_and_changes_nothing(), test_both_install_scripts_remove_the_state_hooks_when_the_venv_is_gone(), test_installer_refuses_invalid_settings_before_touching_anything(), test_installer_unregister_removes_the_hooks_even_without_the_claude_cli(), test_installer_writes_no_hooks_when_the_server_could_not_be_registered(), test_the_file_is_written_whole_then_moved_into_place()
-
-### Community 457 - "Document maintenance"
-Cohesion: 0.10
-Nodes (19): Draft, lint, then copy, Integrations reference: what this repo CALLS, Kept current, No outbound calls, The format, ADRs, CHANGELOG, Document maintenance (+11 more)
-
-### Community 458 - "test_crew_memory_migrate.py"
-Cohesion: 0.16
-Nodes (27): fm(), _migrate(), _project_folder(), rows(), run(), test_a_note_without_a_project_line_is_refused(), test_a_second_projects_folder_never_appends_to_the_first(), test_default_project_is_the_memory_folders_project() (+19 more)
-
-### Community 459 - "test_crew_tracker.py"
-Cohesion: 0.04
-Nodes (76): _board(), _boxless(), _config_json(), _crew_json(), _crlf_note(), _fixture(), _own(), _read_with_index_status() (+68 more)
-
-### Community 460 - "2. Credentials and secrets"
-Cohesion: 0.14
-Nodes (13): 2. Credentials and secrets, 3. Playwright, Config that keeps the suite honest, Credentials And Playwright, Install, Never, Platform note, Preferred order for test credentials (+5 more)
-
-### Community 461 - "Find Skills"
-Cohesion: 0.14
-Nodes (13): Common Skill Categories, Find Skills, How to Help Users Find Skills, Step 1: Understand What They Need, Step 2: Check the Leaderboard First, Step 3: Search for Skills, Step 4: Verify Quality Before Recommending, Step 5: Present Options to the User (+5 more)
-
-### Community 462 - "test_verify_gate_stop_fits_budget.py"
-Cohesion: 0.11
-Nodes (23): _git(), _head(), _ran(), _read(), _repo(), _run(), test_a_baseline_left_on_another_branch_is_not_used(), test_a_baseline_that_cannot_be_written_refuses_the_turn() (+15 more)
-
-### Community 463 - "_finish"
-Cohesion: 0.18
-Nodes (8): _finish(), _record_before_l0576(), record(), _record_with_ignored_lines(), record(), test_finish_prints_the_auto_accept_eligibility(), test_finish_records_findings_and_webtest_state(), test_finish_without_ignored_lines_cannot_tell()
-
-### Community 464 - "CLAUDE.md, rules, and auto memory"
-Cohesion: 0.18
-Nodes (10): A good starting shape for a project file, AGENTS.md, Auto memory, CLAUDE.md, rules, and auto memory, `.claude/rules/`, Imports, Troubleshooting "it's ignoring my CLAUDE.md", What goes where (+2 more)
-
-### Community 465 - "labtarget_server.py"
-Cohesion: 0.23
-Nodes (6): _cleanup_db(), _init_db(), LabTargetHandler, main(), _handle_sigterm(), _page()
-
-### Community 466 - "test_crew_wave_coord_deps.py"
-Cohesion: 0.09
-Nodes (52): Acceptance checks, Approval, Dependencies, Exclusions, Intent, L-0633: cross-session dependencies `<channel>:<id>` in the autopilot wave          status: spec   risk: high, Open questions for the owner, Size (+44 more)
-
-### Community 467 - "review_lint_rules.py"
-Cohesion: 0.09
-Nodes (24): Added — crew 1.2.89: a reader for the review-finding rule file (L-0931, L-0715 PR B1), Canary, _find_rules_line(), _flow_list(), _folded(), _glob(), _load_lines(), _mapping() (+16 more)
-
-### Community 468 - "ensure_uv_once"
-Cohesion: 0.21
-Nodes (15): ensure_uv(), ensure_uv_once(), install_aws_mcp(), install_aws_pricing_mcp(), install_graphify(), install_pipx_package(), pep668_enforced(), install_ruff() (+7 more)
-
-### Community 469 - "value"
-Cohesion: 0.07
-Nodes (30): _json_spans(), string(), value(), 1. Pick the layer, 2. Pick an area, 3. Pick a setting, then a value, 4. Save, 5. Afterwards (+22 more)
-
-### Community 470 - "exchange-mailbox-cleanup/scripts/exo_preflight.ps1"
-Cohesion: 0.26
-Nodes (11): Add-Result(), Get-RecordedHash(), Invoke-Install(), Test-Directory(), Test-DriverScript(), Test-Endpoint(), Test-Engine(), Test-Module() (+3 more)
-
-### Community 471 - "exchange-mailbox-restore/scripts/exo_preflight.ps1"
-Cohesion: 0.26
-Nodes (11): Add-Result(), Get-RecordedHash(), Invoke-Install(), Test-Directory(), Test-DriverScript(), Test-Endpoint(), Test-Engine(), Test-Module() (+3 more)
-
-### Community 472 - "test_crew_contract_verify.py"
-Cohesion: 0.11
-Nodes (41): Acceptance checks, _alt(), _built(), _calls(), _channel_calls(), _contract(), _files(), _hub() (+33 more)
-
-### Community 473 - "verify_reach.py"
-Cohesion: 0.10
-Nodes (23): load(), main(), _main(), _members(), parse_sets(), plan(), rekey(), render() (+15 more)
-
-### Community 474 - "check-dist-fresh.test.mjs"
-Cohesion: 0.28
-Nodes (7): checkOwnBuild(), checkPackage(), fail(), main(), newestMtime(), fixture(), touch()
-
-### Community 475 - "manager_config.py"
+### Community 225 - "test_approval_digest.py"
 Cohesion: 0.08
-Nodes (32): Landmines, skills-security-ops, Calls out to, Does, Entry points, Landmines, Owns data, Re-anchor provenance (+24 more)
+Nodes (47): _approved(), _as_v1(), _check(), _edit_receipt(), _ready(), _receipt_path(), _repo(), _splitlines_breaks() (+39 more)
 
-### Community 476 - "ts_install.py"
-Cohesion: 0.09
-Nodes (27): backend_state(), interactive(), ts_prefs(), step_join_with_key(), join(), join_as_root(), apt_release(), as_root() (+19 more)
-
-### Community 477 - "_sleep_conf"
+### Community 226 - "test_config_examples.py"
 Cohesion: 0.06
-Nodes (33): _allowed(), _honouring(), _manual_path(), _opens(), _plant(), _sleep_conf(), _swap_to(), swap() (+25 more)
+Nodes (48): example_layer(), example_paths(), _guide(), guide_problems(), _inside(), _key_tokens(), _mutated(), _names() (+40 more)
 
-### Community 478 - "Jira"
-Cohesion: 0.15
-Nodes (7): _adf_text_nodes(), eprint(), first_nonempty(), Jira, main(), split_list(), text_to_adf()
-
-### Community 480 - "MerakiHTTP"
-Cohesion: 0.08
-Nodes (10): Task 1: Transport core, MerakiHTTP, _MethodPreservingRedirectHandler, RateLimitError, redact(), FakeSend, RecordingSleep, TestRedirectHandler (+2 more)
-
-### Community 481 - "Condition-Based Waiting"
-Cohesion: 0.20
-Nodes (9): Common Mistakes, Condition-Based Waiting, Core Pattern, Implementation, Overview, Quick Patterns, Real-World Impact, When Arbitrary Timeout IS Correct (+1 more)
-
-### Community 482 - "_promote_dispatch.py"
-Cohesion: 0.07
-Nodes (30): Block, command_inputs(), committed_envs(), decide(), _decide(), declared(), fits(), fold() (+22 more)
-
-### Community 483 - "test_client_peer_address.py"
-Cohesion: 0.08
-Nodes (9): _Client, test_peer_history_and_notify_resolve_too(), test_peer_line_shows_a_reported_state(), test_peer_list_status_control_characters_stay_inside_one_escaped_line(), test_peer_send_passes_the_name_on_when_the_bridge_cannot_list(), test_peer_send_refuses_ambiguous_and_sends_nothing(), test_peer_send_resolves_a_session_name(), test_resolve_accepts() (+1 more)
-
-### Community 484 - "mixed-worktree/manifest.json"
-Cohesion: 0.07
-Nodes (29): base, binary_files, branch, bundle_base_tree, bundle_sha256, committed_files, dirty, entries (+21 more)
-
-### Community 485 - "ast"
-Cohesion: 0.07
-Nodes (22): Changed — crew 1.1.15: C-0060: classify G4's `.crew/.ghdeploy` state path so T-0068's bookkeeping test passes when G4 lands, _all_constants(), crew_names(), add(), _docstring_ids(), _module_constants(), _normalise(), _samples() (+14 more)
-
-### Community 486 - "_cmd"
-Cohesion: 0.06
-Nodes (36): _approving(), _BlindOs, _cmd(), _log(), _log_text(), _manual(), _outside_link(), test_a_link_islink_cannot_see_is_still_refused() (+28 more)
-
-### Community 487 - "split-bundle/manifest.json"
-Cohesion: 0.07
-Nodes (29): base, binary_files, branch, bundle_base_tree, bundle_sha256, committed_files, dirty, entries (+21 more)
-
-### Community 488 - "lsp-stack-tools.sh"
-Cohesion: 0.08
-Nodes (26): BASH_STUB_DIR, BREW_ARGS_FILE, check(), CSS_STUB_DIR, FAKE_GOBIN, FAKE_PROBE_TARGET, fakenpm(), GO_ARGS_FILE (+18 more)
-
-### Community 489 - "Exchange Mailbox Restore and Hold Removal (operator walkthrough)"
-Cohesion: 0.15
-Nodes (12): Exchange Mailbox Restore and Hold Removal (operator walkthrough), How to run the walkthrough, Preflight and input, Reference map, Report back to the operator, Resolving paths - all-in-one, no repo clone, Restore is not recover, Safety rails (+4 more)
-
-### Community 490 - "init_repo"
-Cohesion: 0.03
-Nodes (84): _is_ancestor(), pinned(), init_repo(), _both_notify(), _Counter, _crew_repo(), _env(), _notification() (+76 more)
-
-### Community 491 - "test_bootstrap.py"
-Cohesion: 0.12
-Nodes (28): Acceptance checks, env(), _fake(), _finish(), _plans(), _run(), test_dry_run_writes_nothing_and_calls_nothing(), test_github_token_is_never_printed() (+20 more)
-
-### Community 492 - "run"
-Cohesion: 0.09
-Nodes (17): Acceptance checks, Approval, Dependencies, Exclusions, Intent, Refreshed 2026-10-04, Size and split, T-0102 one marketplace reference skill: Linux tools on a Windows system, and SSM's limits          status: spec   risk: med (+9 more)
-
-### Community 493 - "test_crew_autopilot_deploy_phase.py"
-Cohesion: 0.10
-Nodes (30): _after(), Allowed, _answer(), _entry(), _env(), _repo(), test_a_crash_reading_the_targets_is_deploy_target(), test_a_failed_probe_of_promotions_is_deploy_target() (+22 more)
-
-### Community 494 - "golden_build.py"
-Cohesion: 0.07
-Nodes (30): Re-anchor provenance - `cd106b8b` -> `bbd9a66d`, 2026-09-29 (T-0010 landing branch), Re-anchor provenance - `cd106b8b` -> `bbd9a66d`, 2026-09-29 (T-0010 landing branch), Re-anchor provenance - `cd106b8b` -> `bbd9a66d`, 2026-09-29 (T-0010 landing branch), Re-anchor provenance - `cd106b8b` -> `bbd9a66d`, 2026-09-29 (T-0010 landing branch), Re-anchor provenance - `cd106b8b` -> `bbd9a66d`, 2026-09-29 (T-0010 landing branch), Re-anchor provenance - `cd106b8b` -> `bbd9a66d`, 2026-09-29 (T-0010 landing branch), allowed_address(), build() (+22 more)
-
-### Community 495 - "mcp-servers"
-Cohesion: 0.17
-Nodes (12): Does, mcp-servers, Owns data, Re-anchor provenance - `2697bf67` -> `45f32c3c`, 2026-09-30 (T-0087, after merging main `9af34e57`), Re-anchor provenance - `3648f59a` -> `9e38a891`, 2026-09-29 (`T-0087-build` merges T-0010's `8ab733d7`), Re-anchor provenance - `9ba355d7c` -> `bdde58724`, 2026-10-26 (L-0928), Re-anchor provenance - `9e38a891` -> `78b7080a`, 2026-09-30 (`T-0087-build` merges T-0088's main `a61a6f38`), Re-anchor provenance - `b142d8e3` / main `5c9a9db2`-`37f4e807` -> `2697bf67`, 2026-09-30 (T-0087 review round 5 successor, merge of main `9af34e57`) (+4 more)
-
-### Community 496 - "config_reference.py"
-Cohesion: 0.12
-Nodes (17): What this file does not cover, `.crew/verify.json` - 99 rules, _cell(), _code(), _dig(), expected(), main(), Model (+9 more)
-
-### Community 497 - "crew_approval_unmet.py"
-Cohesion: 0.13
-Nodes (15): Fixed — crew 1.2.104: approval refusals list every unmet prerequisite (#624), Fixed — crew 1.2.107: the approval listing covers the risk policy and says which file to edit (round 2 review of #701), _approval_line(), _bound(), _broken_files(), _config_path(), _layer_note(), _layers() (+7 more)
-
-### Community 498 - "test_crew_autopilot_goals.py"
-Cohesion: 0.11
-Nodes (22): _command_text(), _goal(), _goal_section(), test_dependency_cycle_refused(), test_dependency_order_is_the_list_order(), test_goal_file_written_through_a_temp_file(), test_goal_flag_alone_on_first_stops(), test_goal_resume_with_an_unknown_slug_names_the_file() (+14 more)
-
-### Community 499 - "compilerOptions"
-Cohesion: 0.17
-Nodes (11): compilerOptions, declaration, esModuleInterop, forceConsistentCasingInFileNames, module, moduleResolution, resolveJsonModule, skipLibCheck (+3 more)
-
-### Community 500 - "tool"
-Cohesion: 0.06
-Nodes (49): "$SCRATCH/diff.txt" opens nothing and reports CLEAN on a file it never read., Step 2a, 2b and 2e: the reviewer processes, Step 2c: the Claude reviewer, Step 2d: re-run the failing control, Step 3: act, in detail, The verdict is the script's (was the end of Step 2c), Ask, L-0514 direction - INCOMPLETE review rounds retry automatically after T-0087's tool-failure refund, capped, instead of stopping the lane (+41 more)
-
-### Community 501 - "test_scope_guard_spawns.py"
-Cohesion: 0.11
-Nodes (16): _armed_repo(), _counted(), _env(), _git_spawns(), _payload(), _programs(), _python_runs(), _spawned() (+8 more)
-
-### Community 502 - "plugin-evals-runner.py"
-Cohesion: 0.29
-Nodes (12): as_unprivileged(), case_empty(), case_missing_plugin_dir(), case_no_evals_folder(), case_no_scored_result(), case_nonzero_exit(), case_scored_scaffold(), case_unreadable_case_dir() (+4 more)
-
-### Community 503 - "review_metrics.py"
-Cohesion: 0.09
-Nodes (18): Fixed — `crew`: review metrics are read from the main checkout's `.crew/` in a linked worktree (L-0582), append(), _cell(), codex_limit_before(), config_unreadable(), family_relation(), family_tag(), is_link_or_junction() (+10 more)
-
-### Community 504 - "Defense-in-Depth Validation"
-Cohesion: 0.17
-Nodes (11): Applying the Pattern, Defense-in-Depth Validation, Example from Session, Key Insight, Layer 1: Entry Point Validation, Layer 2: Business Logic Validation, Layer 3: Environment Guards, Layer 4: Debug Instrumentation (+3 more)
-
-### Community 505 - "test_review_reject_accepted.py"
-Cohesion: 0.13
-Nodes (26): _bytes(), _cli(), _corrupt(), _data(), _in_review(), _needs_replan(), _owner_accepted_round_two(), _owner_kind_on_clean() (+18 more)
-
-### Community 506 - "Cleanup commands"
-Cohesion: 0.20
-Nodes (9): Cleanup commands, Disk, Hooks, Loose skills in `~/.claude/skills/`, Marketplaces, MCP servers, Plugins, Settings keys worth revisiting (+1 more)
-
-### Community 507 - "test_incident.py"
-Cohesion: 0.16
-Nodes (24): _repo(), _state(), test_a_malformed_state_file_is_not_an_active_incident(), test_a_second_incident_the_same_minute_does_not_overwrite_the_archive(), test_a_state_file_with_no_expiry_is_not_active(), test_an_incident_is_inert_the_moment_the_clock_passes_its_expiry(), test_crew_state_reports_an_active_incident_as_the_first_trigger(), test_crew_state_reports_an_expired_incident_as_unclosed() (+16 more)
-
-### Community 508 - "_ids"
-Cohesion: 0.07
-Nodes (20): parity_sample(), sample_params(), test_deploy_tables_are_distinct_and_complete(), test_grammar_tables_are_distinct_and_complete(), test_r1_tables_are_distinct(), _ids(), _sample(), test_command_word_tables_are_distinct() (+12 more)
-
-### Community 509 - "fnmatch"
-Cohesion: 0.14
-Nodes (13): gate_matches(), matches(), changed_paths(), component_of(), decide(), describe(), everything(), is_plain_doc() (+5 more)
-
-### Community 510 - "stat"
-Cohesion: 0.03
-Nodes (74): New ticket IDs minted this session (you said: start untracked work at L-1500), Native-memory migrate and restore (L-0678), Native-memory save, the writer (L-0677), Native-memory vault pointers (T-0084), _read_regular(), _probe(), _read_regular(), _apply_locked() (+66 more)
-
-### Community 511 - "default_config"
-Cohesion: 0.04
-Nodes (70): Added — `crew` 1.0.323: the full crew 1.0 guide and a generated configuration reference (T-0048), Fixed, Fixed, Re-anchor provenance - `6f96e627` + `02d1513b` -> `2b18f7ab`, 2026-09-26 (T-0005 landing), Re-anchor provenance - `6f96e627` -> `eba11657`, 2026-09-26 (T-0023), Re-anchor provenance - `8d447a7d` -> `6d35ef8c`, 2026-09-26 (T-0006), Re-anchor provenance - `8d447a7d` -> `fc54def6`, 2026-09-25 (T-0005), Re-anchor provenance - `a0c0847e` -> `07ca3972`, 2026-09-26 (T-0004) (+62 more)
-
-### Community 512 - "test_verify_agents.py"
-Cohesion: 0.24
-Nodes (22): _agent(), _home(), _home_fixture(), _main(), _repo(), _stat_tree(), test_a_json_null_source_is_unknown_not_absent(), test_a_registry_entry_that_is_not_a_list_is_unknown_not_missing() (+14 more)
-
-### Community 513 - "obsidian-vault/hooks/scripts/_test/run-tests.sh"
-Cohesion: 0.27
-Nodes (10): check(), check_stderr_empty(), check_stderr_has(), check_stderr_lacks(), py_suite(), run-tests.sh script, sh_suite(), winpath() (+2 more)
-
-### Community 514 - "check-powershell.sh"
-Cohesion: 0.31
-Nodes (10): check(), fixture(), green(), red(), run_check(), run_check_nomodule(), scrubbed_pwsh(), check-powershell.sh script (+2 more)
-
-### Community 515 - "menu-groups.sh"
-Cohesion: 0.27
-Nodes (6): check(), green(), red(), run_perplexity(), menu-groups.sh script, warned()
-
-### Community 516 - "urllib_error"
-Cohesion: 0.10
-Nodes (13): Check framework readiness, CI compliance gate (fail the build on failing tests), Connectivity / auth check, Download a published policy PDF, Drata API — Common Tasks, Export all controls, Export all personnel (with compliance status), Find failing monitoring tests (a compliance gap sweep) (+5 more)
-
-### Community 517 - "indexer.py"
-Cohesion: 0.09
-Nodes (28): `.gitignore` merging, Chunk, chunk_lines(), document_text(), excerpt(), is_ignored(), iter_files(), _parse_gitignore() (+20 more)
-
-### Community 518 - "Cisco Meraki Dashboard API"
-Cohesion: 0.25
-Nodes (7): Changing configuration, Cisco Meraki Dashboard API, Quick start, Reading, Reference map, Safety rails, The one thing to internalize first
-
-### Community 519 - "What Word silently drops"
-Cohesion: 0.17
-Nodes (11): 1. Literal hex colours only. Never CSS variables., 2. Zebra striping is an explicit class. `:nth-child` does not work., 3. Every table gets a real grid and a `<thead>`., 4. One class per element. Two class names applies NEITHER., 5. No flexbox, no grid, no float layouts., Checklist before shipping a report change, Column widths: measure, do not guess, Print rules (+3 more)
-
-### Community 520 - "_test/ci-select.py"
-Cohesion: 0.10
-Nodes (47): case_a_change_that_can_alter_the_combined_session_selects_all_of_it(), case_a_crew_file_target_has_no_slow_or_wallclock_test(), case_a_diff_error_selects_everything(), case_a_head_that_is_not_a_merge_selects_everything(), case_a_real_component_merge_selects_it_and_ignores_the_base_side(), case_a_real_docs_only_merge_skips(), case_a_rename_out_of_a_component_selects_that_component(), case_a_skill_md_selects_its_skill() (+39 more)
-
-### Community 521 - "KnowBe4 Reporting API (read-only)"
-Cohesion: 0.17
-Nodes (11): Auth, Endpoints, Failure modes, Interaction with duplicate user records, KnowBe4 Reporting API (read-only), No webhooks, Pagination, Rate limits (+3 more)
-
-### Community 522 - "crew_config_menu.py"
-Cohesion: 0.04
-Nodes (60): Before landing, Cloud handoff: T-0103, Dependencies and work order, Read before writing code, T-0103 plan, Acceptance checks, Approval, Dependencies (+52 more)
-
-### Community 523 - "test_native_script_path.py"
-Cohesion: 0.17
-Nodes (15): Run, _stubs(), test_a_bare_script_path_is_still_flagged(), test_an_allowed_helper_wrapping_a_script_path_is_not_flagged(), test_bash_keeps_an_inherited_ostype(), test_caller_hands_python_a_native_script_path(), test_caller_hands_python_native_path_arguments(), test_every_root_and_data_path_argument_goes_through_the_helper() (+7 more)
-
-### Community 524 - "Installing Playwright on Windows"
-Cohesion: 0.17
-Nodes (11): Contents, Corporate proxies and blocked downloads, Elevation, Environment variables in PowerShell, Installing Playwright itself, Installing Playwright on Windows, PATH refresh (the most common "it didn't work"), Using Chocolatey (+3 more)
-
-### Community 525 - "crew configuration reference"
-Cohesion: 0.08
-Nodes (21): 11. Configuration reference, Common setups, Environment guard, How the two files combine, Removed settings, See what is in force, `autopilot` keys (15), `cloud` keys (12) (+13 more)
-
-### Community 526 - "test_promote_gate_dispatch.py"
-Cohesion: 0.08
-Nodes (26): _approve(), _flavour(), gate(), _gate_without_python(), _repo(), test_a_command_that_is_no_declared_dispatch_passes_untouched(), test_a_contained_deploy_does_not_hide_a_second_dispatch(), test_a_declared_workflow_fitting_no_environment_blocks() (+18 more)
-
-### Community 527 - "setup-claude-obsidian.sh"
-Cohesion: 0.45
-Nodes (10): head2(), install_pkgs(), pkg_available(), py_version_ok(), run(), select_python(), setup-claude-obsidian.sh script, fail() (+2 more)
-
-### Community 528 - "MerakiError"
+### Community 227 - "render_mermaid.py"
 Cohesion: 0.05
-Nodes (36): Added — `crew` 1.0.229: `/crew:verify --stamp-reach` declares `reach` on undeclared rules (L-0562), Added — crew 1.0.232: `verify-gate.sh --ci` / `verify-gate.ps1 -Ci`, the verify gate as a PR's CI job, Verify gate says rules declare no `reach`, File Structure, Task 2: Bootstrap, cache, and pagination, Task 3: Log surfaces, Task 4: Live diagnostic tools, Task 5: Semantic diff, default-rule handling, redaction (+28 more)
+Nodes (30): digest(), find_config(), find_puppeteer_config(), heading_before(), main(), Manifest, normalize(), _normalize_with_offsets() (+22 more)
 
-### Community 529 - "Details"
-Cohesion: 0.09
-Nodes (21): 10. Diagram standard for the other skills, 11. Owner action: tell the production repositories, 1. L-0618: QA standards (slices 0 + a), 2. L-0562: `/crew:verify --stamp-reach`, 3. `_verify/smoke.sh` in CI, 4. Crew diagram readability standard, 5. L-0618 slice b, 6. L-0618 slice c (tooling PR) (+13 more)
-
-### Community 530 - "change.md"
-Cohesion: 0.18
-Nodes (10): 0. The backend, first, 1. `new`, 2. `status <id>`, 3. `close <id>`, 4. `list`, 5. `change.requireForProduction`, Collect, File (+2 more)
-
-### Community 531 - "fail"
-Cohesion: 0.13
-Nodes (18): check_arm_shape(), need(), check_method(), cmd_run(), cmd_validate(), fail(), load_arm(), load_task() (+10 more)
-
-### Community 532 - "T-0031 cross-session versioned contracts on the coordination record, frozen once built against          status: spec   risk: high"
+### Community 228 - "test_crew_autopilot_goal_resume.py"
 Cohesion: 0.08
-Nodes (22): Acceptance checks, Decisions (owner, Matthew Badali, 2026-09-25; `direction.md`), Evidence, Exclusions, Intent, T-0030 cross-session claims and the git-backed coordination record          status: spec   risk: high, Touch, Unknowns (+14 more)
+Nodes (43): crew_ticket_activate(), _goal_handoff(), _minted_goal(), _path(), _read(), _second_goal(), test_a_discovered_goal_run_never_resumes_past_a_stop(), test_a_failed_stop_mark_is_named_in_the_stop() (+35 more)
 
-### Community 533 - "test_review_correct_acceptance.py"
-Cohesion: 0.11
-Nodes (36): _accepted(), _accepted_then_reserved(), _auto_kind(), _bytes(), _clean(), _cli(), _correct_cli(), _corrupt() (+28 more)
-
-### Community 534 - "promote-gate.ps1"
-Cohesion: 0.14
-Nodes (9): Assert-Clean(), Assert-EnvironmentName(), Deny-ReviewUnknown(), Deny-UnreadableMap(), Get-CrewRepoConfigDir(), Invoke-PromoteReview(), Stop-Promotion(), Test-CrewIncidentActive() (+1 more)
-
-### Community 535 - "CLAUDE.md: structure, size, and the four anti-patterns"
-Cohesion: 0.18
-Nodes (10): 1. Do not `@`-file entire documents, 2. Do not write absolute prohibitions, 3. Do not write a comprehensive manual, 4. Do not let it grow unreviewed, Applying this to a repo crew onboards, CLAUDE.md: structure, size, and the four anti-patterns, Size, The four anti-patterns (+2 more)
-
-### Community 536 - "test_cross_os_paths.py"
-Cohesion: 0.07
-Nodes (27): resolve_output(), check(), _classify_para(), _diff_blocks(), _load_spec_map(), main(), _rgb(), _spec_blocks() (+19 more)
-
-### Community 537 - "_payload"
-Cohesion: 0.15
-Nodes (25): _all_state(), _hook(), _log_lines(), _payload(), test_askuserquestion_pending_in_transcript_is_a_question(), test_askuserquestion_permission_prompt_is_a_question(), test_bash_permission_prompt_needs_permission(), test_context_askuserquestion_question_text() (+17 more)
-
-### Community 538 - "test_crew_lint_rules.py"
-Cohesion: 0.13
-Nodes (20): _command(), _environment(), _not_shipped(), _rule_blocks(), _run_over_fixtures(), semgrep_required(), test_at_most_two_classes_are_not_shipped_and_never_a_protected_one(), test_each_rule_matches_its_positive_fixture_and_not_its_negative_one() (+12 more)
-
-### Community 539 - "_auto"
-Cohesion: 0.18
-Nodes (22): _auto(), _cli(), _follow_two(), _ledger_bytes(), _plain_final(), _receipt(), write(), test_auto_accept_after_a_refunded_round() (+14 more)
-
-### Community 540 - "Failure"
-Cohesion: 0.12
-Nodes (28): Failure, has_terminal(), human_to_stderr(), decode_invite(), read_invite(), add_parser(), api_token(), ask_for_client() (+20 more)
-
-### Community 541 - "Fixture"
-Cohesion: 0.13
-Nodes (8): Fixture, fx(), _stamp(), test_command_not_installed_waits(), test_machine_value_other_than_true_is_off(), test_repo_true_without_machine_opt_in_does_not_fire(), test_string_true_is_not_armed(), _this_process()
-
-### Community 542 - "root_policy.py"
-Cohesion: 0.14
-Nodes (13): check(), _check_identity(), config_value(), default_config_path(), is_root(), main(), _parse(), _root_identity() (+5 more)
-
-### Community 543 - "Repo"
-Cohesion: 0.13
-Nodes (4): Repo, test_wrapup_repo_false_vetoes(), test_wrapup_repo_null_does_not_veto(), test_wrapup_repo_true_alone_arms_nothing()
-
-### Community 544 - "web-testing.sh"
-Cohesion: 0.30
-Nodes (10): check(), green(), newcase(), PATH, red(), run_iwt(), web-testing.sh script, stub() (+2 more)
-
-### Community 545 - "bitbucket/scripts/_test/merge_gate.sh"
-Cohesion: 0.35
-Nodes (13): fail(), in_section(), new_case(), pass(), run_gate(), section(), merge_gate.sh script, token_scan() (+5 more)
-
-### Community 546 - "crew_reference.py"
-Cohesion: 0.13
-Nodes (13): Added, _anchor_problem(), _anchors(), _entries(), _fence_states(), generated_header(), _line_count(), lint() (+5 more)
-
-### Community 547 - "crew_config"
-Cohesion: 0.12
-Nodes (32): test_a_non_boolean_value_is_refused_by_its_values(), test_the_machine_writer_allows_removing_its_own_value(), test_the_repo_writer_refuses_removing_a_veto(), _machine(), _repo(), test_a_legacy_key_already_in_the_file_does_not_block_an_unrelated_write(), test_a_legacy_key_riding_in_a_block_is_refused(), test_a_legacy_write_is_refused_by_the_machine_planner() (+24 more)
-
-### Community 548 - "make_repo"
+### Community 229 - "test_crew_config_personal.py"
 Cohesion: 0.06
-Nodes (69): L-0675 plan, Evidence, log_records(), make_obsidian_config(), make_repo(), make_stub_cli(), note(), payload() (+61 more)
+Nodes (43): _global(), _layers(), _repo(), _resolved(), _skill_inline_copy(), test_a_healed_repo_inherits_the_global_personal_values(), test_absent_or_readable_global_is_unaffected(), test_an_unreadable_repo_file_still_reads_could_not_tell() (+35 more)
 
-### Community 549 - "Setting up Zoho ServiceDesk Plus Cloud"
-Cohesion: 0.18
-Nodes (10): Configuration reference for this provider, Notes and email behaviour, Setting up Zoho ServiceDesk Plus Cloud, Step 1 - find your portal name, Step 2 - confirm your data centre, Step 3 - register a Self Client, Step 4 - generate a grant code, Step 5 - exchange the code for a refresh token (+2 more)
+### Community 230 - "test_crew_config_rebuild.py"
+Cohesion: 0.11
+Nodes (51): _bytes(), _cli(), _config(), _corrupt_repo(), _corrupt_stamp_over_healthy(), _fail(), _home(), _json() (+43 more)
 
-### Community 550 - "test_hook_once.py"
-Cohesion: 0.12
-Nodes (3): test_no_session_id_runs_again_on_a_different_day(), test_no_session_id_still_blocks_a_concurrent_second_claim(), test_the_claim_persists_within_a_session()
+### Community 231 - "test_crew_memory_save.py"
+Cohesion: 0.06
+Nodes (49): _case_sensitive(), expected_note(), _keeps_every_byte(), _lock_dir(), _locks(), save(), _second_memory(), state_line() (+41 more)
 
-### Community 551 - "Write-Skip"
-Cohesion: 0.17
-Nodes (23): Get-ClaudeLocalVersion(), Get-TypeScriptLspTsserverState(), Get-UvCommand(), Install-BashLanguageServer(), Install-CssLanguageServer(), Install-LspBinary(), Install-NotifyConfig(), Install-TerraformLs() (+15 more)
+### Community 232 - "resolve"
+Cohesion: 0.06
+Nodes (34): build_from_spec(), main(), resolve_output(), check(), _classify_para(), _diff_blocks(), _load_spec_map(), main() (+26 more)
 
-### Community 552 - "Bitbucket Cloud: Markdown + SVG gotchas"
-Cohesion: 0.18
-Nodes (10): 1. Invisible labels — `<foreignObject>`, 2. Broken/blank images — `<image>` references, 3. README won't render at all, 4. Image paths, 5. Sizing, 6. Fonts, 7. Dark mode, the harder way, 8. Why not just use an extension (+2 more)
+### Community 233 - "sabotage.py"
+Cohesion: 0.04
+Nodes (6): install_exit_handlers(), _on_signal(), restore(), _restore_all(), _verify(), test_install_exit_handlers_takes_sigterm_and_survives_this_platform()
 
-### Community 553 - "test_pytest_rule.py"
-Cohesion: 0.23
-Nodes (9): _has_xdist(), main(), _pytest(), test_a_marker_or_worker_count_of_its_own_is_refused(), test_the_exit_code_is_the_first_real_failure(), test_the_real_subprocess_path_end_to_end(), test_without_xdist_it_is_the_one_serial_run_the_rule_had(), _with() (+1 more)
+### Community 234 - "scripts/gate-runner.py"
+Cohesion: 0.06
+Nodes (38): Evidence, _bash_suite(), build_plan(), CannotStart, changed_set(), ci_drift(), _close(), _duration() (+30 more)
 
-### Community 554 - "Authentication"
-Cohesion: 0.18
-Nodes (10): Authentication, Conditional Access, Device code, Never run device code from a tool call, Public clients, Service principal (app-only), SharePoint REST rejects most public clients, Table (+2 more)
+### Community 235 - "test_config_doctor.py"
+Cohesion: 0.08
+Nodes (47): _action(), _find(), _git_init(), _machine(), _repo(), _run(), _scan_config_reads(), _set() (+39 more)
 
-### Community 555 - "VectorStore"
-Cohesion: 0.03
-Nodes (37): Owns data, Re-anchor provenance - `3724731b` + `9631c707` -> `938e3b11`, 2026-09-28 (T-0075 review round 4, merge of `f54af3fa`), home(), Hit, match_glob(), normalise(), _prefix_key(), _process_lock() (+29 more)
+### Community 236 - "ok"
+Cohesion: 0.08
+Nodes (10): check(), MerakiClient, http_with(), ok(), TestNetworkLookup, TestOrgResolution, TestPagination, TestRunLiveTool (+2 more)
 
-### Community 556 - "Part 1 — Web-UI dashboards (saved objects)"
-Cohesion: 0.18
-Nodes (10): API details (for hand-rolled calls or debugging), Commands, Connection — a THIRD credential set, Dashboards — two distinct meanings, two mechanisms, Gotchas, Part 1 — Web-UI dashboards (saved objects), Part 2 — Standalone HTML report from alert data, Pattern (+2 more)
+### Community 237 - "test_crew_never.py"
+Cohesion: 0.06
+Nodes (48): assert_clear(), assert_cnt(), assert_hit(), case_allow_bearer_prose(), case_allow_config_read(), case_allow_m_dash_n(), case_allow_message_names_flag(), case_allow_mno() (+40 more)
 
-### Community 557 - "Office 365 — native `office365` module"
-Cohesion: 0.18
-Nodes (10): After deploying, Cloudflare — no native module, build the bridge yourself, Honest framing for the user, If you need broader signal (Intune, sign-ins, risk detections, security alerts): use `ms-graph` instead/also, Office 365 — native `office365` module, Onboarding new log feeds, ossec.conf block (on the agent monitoring O365, or the manager if that's where it's configured), Path A — Enterprise / Logpush to S3 (prefer this if available — no custom script) (+2 more)
+### Community 238 - "test_docs_routing.py"
+Cohesion: 0.05
+Nodes (32): _css_from_python(), _declares(), _degraded_paths(), _doc_builder_bullet(), _doc_builder_lines(), _generated_css(), _html_route(), _html_rule() (+24 more)
 
-### Community 558 - "Crew redesign — Claude Fable 5.1 design"
-Cohesion: 0.10
-Nodes (20): 0. Rebuild vs reshape, 10. Brainstorm → spec → plan → implement, 11. Codex parity, 13. Validation, 14. Scorecard: reaching Ahead, 15. Work guides (`docs/guides/crew/`), 16. Ordered tickets, 1. Target architecture (+12 more)
+### Community 239 - "test_promote_gate_tree_policy.py"
+Cohesion: 0.07
+Nodes (29): _blocked_by(), _drop_map_on_branch(), _gh_map(), _git(), _map(), _replace_map(), Repo, _repo() (+21 more)
 
-### Community 559 - "Installing Playwright on Linux"
-Cohesion: 0.18
-Nodes (10): CI, Contents, Docker, Environment variables, Getting Python or Node, Headless servers and headed mode, Installing Playwright on Linux, System libraries (the Linux-specific part) (+2 more)
+### Community 240 - "test_scope_report.py"
+Cohesion: 0.07
+Nodes (34): _first(), _gate_matcher(), _repo(), _run(), _scenario(), _sed_i(), test_a_broken_active_pointer_is_could_not_tell(), test_a_committed_out_of_scope_change_is_named() (+26 more)
 
-### Community 560 - "test_python_probe_proof.py"
-Cohesion: 0.17
-Nodes (16): Fixed — `crew` 1.0.80 and `obsidian-vault` 0.4.15: the python-free bin fixtures tolerate a name two PATH dirs share (L-0529), answer(), bash_resolve(), _body(), _camel(), check(), check_cmd_bat_routing_present(), check_no_dead_memo() (+8 more)
+### Community 241 - "test_scanner_checkov.py"
+Cohesion: 0.05
+Nodes (41): is_available(), _line_range(), parse(), parse_errors(), run(), _start_line(), _parse(), test_array_shape_yields_only_failed_checks_across_frameworks() (+33 more)
 
-### Community 561 - "L-0537: Node.js development standards set (NODE) and a new `stack-node` skill, T-0086 slice          status: spec   risk: medium"
-Cohesion: 0.12
-Nodes (14): Unknowns, Exclusions, Acceptance checks, Approval, Dependencies, Evidence, Exclusions, Intent (+6 more)
+### Community 242 - "SopBuilder"
+Cohesion: 0.05
+Nodes (24): Built-in themes, Dark pages, Density, Sources, The gallery, The palettes, brand.json schema, Brand resolution (+16 more)
 
-### Community 562 - "install-obsidian-plugins.sh script"
-Cohesion: 0.44
-Nodes (9): faill(), fixx(), get_release(), merge_array(), repo_for(), install-obsidian-plugins.sh script, head_(), pass() (+1 more)
+### Community 243 - "test_crew_autopilot_assign.py"
+Cohesion: 0.08
+Nodes (47): Added — `crew` 1.0.252: `crew_ticket.py mint` and `crew_ticket.py assign` (T-0019), _approve(), _assigned(), _cli(), _config(), _drop(), _home_env(), _index() (+39 more)
 
-### Community 563 - "L-0534: PowerShell development standards set (PWSH), T-0086 slice 4          status: spec   risk: medium"
-Cohesion: 0.12
-Nodes (16): Added — crew 1.1.7: the PowerShell standards set, PWSH-16, and PowerShell candidates (L-0534), Acceptance checks, Approval, Dependencies, Evidence, Exclusions, Intent, L-0534: PowerShell development standards set (PWSH), T-0086 slice 4          status: spec   risk: medium (+8 more)
+### Community 244 - "test_auto_clear.py"
+Cohesion: 0.09
+Nodes (41): Changed, shell_path(), _crlf_python_env(), _repo(), _repo_opted_out(), _repo_with_empty_config(), _repo_with_no_config(), _repo_with_no_crew_dir() (+33 more)
 
-### Community 564 - "test_resume_typing.py"
+### Community 245 - "crew_fixtures.py"
+Cohesion: 0.05
+Nodes (36): _isolate_home(), bookkeeping_samples(), _cygpath_list(), _env_get(), home_audit(), home_env(), _home_norm(), home_spawn_violation() (+28 more)
+
+### Community 246 - "crew/tests/context.py"
+Cohesion: 0.04
+Nodes (26): _no_kill(), test_windows_check_cli_exits_1(), test_windows_check_refuses_at_platform_and_runs_nothing_else(), test_windows_sweep_sends_no_signal_and_removes_nothing(), test_environment_dumps_are_writes(), test_read_level_refuses_a_bare_environment_dump(), test_reads_stay_reads(), test_no_session_id_runs_again_on_a_different_day() (+18 more)
+
+### Community 247 - "test_verify_gate_baseline.py"
+Cohesion: 0.09
+Nodes (33): _base_at(), _branch(), _deploy_marker(), _git(), _head(), _marker(), _marker_on_a_sibling_branch(), _repo() (+25 more)
+
+### Community 248 - "test_scanner_trivy.py"
+Cohesion: 0.06
+Nodes (44): _as_list(), _as_obj(), _attr(), _first_cvss(), is_available(), parse(), _parse_misconfigurations(), _parse_vulnerabilities() (+36 more)
+
+### Community 249 - "_test/sync-updates.py"
+Cohesion: 0.13
+Nodes (54): batch_log(), block(), build(), calls(), case_assemble_before_the_version_is_set(), case_assemble_builds_one_entry(), case_assemble_into_an_empty_unreleased(), case_assemble_keeps_blank_lines_above_the_first_entry() (+46 more)
+
+### Community 250 - "glob"
+Cohesion: 0.07
+Nodes (33): `scripts/check_instructions.py` - CI-only, _allowance_at(), _body_after_frontmatter(), _byte_size(), check_allowance_growth(), check_allowance_no_silent_raise(), check_allowance_paths_exist(), check_broken_references() (+25 more)
+
+### Community 251 - "test_resume_typing.py"
 Cohesion: 0.07
 Nodes (34): _hook(), _race(), _start(), test_a_busy_pane_that_turns_ready_is_typed(), test_both_flavours_type_at_most_once(), test_codex_harness_never_types(), test_context_hook_names_the_typing_on_compact(), test_context_hook_never_starts_resume_mode_on_startup() (+26 more)
 
-### Community 565 - "2026-08-07 — Cursor-driven install menu, per-skill selection, SDP connector routing"
-Cohesion: 0.11
-Nodes (17): 2026-08-07 — Cursor-driven install menu, per-skill selection, SDP connector routing, 2026-08-14 — Obsidian vault setup: menu item 19 + `claude-obsidian-setup/`, 2026-08-15 — `vault-automation/`: the vault that feeds itself, Follow-up: both deferred findings resolved, Handoff notes, How it was verified, Open items, Still open (+9 more)
-
-### Community 566 - "Context"
-Cohesion: 0.15
-Nodes (6): Changed — crew 1.2.52: /crew:review is a script, not 230 lines of shell (L-0726, slice 1), The provider keys are also where `roles` pins live, Context, qm(), _quote(), _script()
-
-### Community 567 - "Visio diagrams"
-Cohesion: 0.15
-Nodes (12): Critical: what does NOT work, Gotchas that will bite, Path B invocation, Reading or editing an existing .vsdx, References, Spec fields, Step 0 — dependencies, Step 1 — challenge the requirement first (+4 more)
-
-### Community 568 - "Claude Code best practices, and where crew stands on each"
-Cohesion: 0.18
-Nodes (10): Already true of crew — do not re-implement, Claude Code best practices, and where crew stands on each, Measuring, not asserting, Reference files, The rules worth applying, in priority order, The three claims it puts above the rest, Verify before you state, What the document gets wrong for this repo (+2 more)
-
-### Community 569 - "test_crew_backup.py"
-Cohesion: 0.09
-Nodes (29): _autoclear_repo(), _break_backup_root(), _broken_repo(), _global(), _newest(), _platform_repo(), _repo(), _root() (+21 more)
-
-### Community 570 - "Per language"
-Cohesion: 0.20
-Nodes (9): JavaScript / TypeScript / AngularJS, Linting, Per language, PHP, PowerShell, Python, Terraform, Two rules that keep a gate alive (+1 more)
-
-### Community 571 - "acme-processors"
-Cohesion: 0.20
-Nodes (9): acme-processors, Commands, Memory, Promotion: development -> qa -> production, Reporting, Scope discipline, Stop and ask, Terraform rules (+1 more)
-
-### Community 572 - "<repo-name>"
-Cohesion: 0.20
-Nodes (9): Commands, Documentation, Memory, Promotion: development -> qa -> production, <repo-name>, Reporting, Scope discipline, Stop and ask (+1 more)
-
-### Community 573 - "Diagrams"
-Cohesion: 0.18
-Nodes (10): Diagrams, Embedded in the READMEs it describes, Picking the diagram type, Rendering to PNG and SVG, Rules that keep them readable, The PM refreshes these on its own, The readability standard: measured, not hoped for, Visio (+2 more)
-
-### Community 574 - "test_delete_move_back_displaced_names_where_the_original_is"
-Cohesion: 0.21
-Nodes (10): _moving(), test_delete_move_back_displaced_names_where_the_original_is(), _link(), test_delete_refuses_a_symlinked_config(), test_delete_reports_a_foreign_file_kept_during_the_move(), test_restore_refuses_a_symlinked_backup(), test_restore_reports_a_foreign_file_kept_during_its_move_aside(), _two_foreign_saves() (+2 more)
-
-### Community 575 - "_merge"
-Cohesion: 0.22
-Nodes (8): _expected(), _is_malformed(), _layer(), _merge(), _problem_forms(), test_every_problem_fixture_reports_and_asks(), test_prod_allow_agrees_with_cloud_guard(), test_prod_unattended_matrix()
-
-### Community 576 - "_put"
-Cohesion: 0.13
-Nodes (33): _ago(), _dead_pid(), _marker(), _put(), _state(), test_beat_loop_exits_on_token_change(), test_beat_loop_exits_when_holder_gone(), test_beat_once_leftover_lock_dead_holder_exits() (+25 more)
-
-### Community 577 - "_code_verdict"
+### Community 252 - "env_guard.py"
 Cohesion: 0.06
-Nodes (18): Re-anchor provenance (L-0726 slice 2), one(), _assignments(), _built_name(), _call_args(), _code_is_inert(), _code_verdict(), _decode_escapes() (+10 more)
+Nodes (37): _argv(), _code_letter_at(), _declare_like(), _grep_pattern(), _h_declare(), _h_env(), _h_export(), _h_find() (+29 more)
 
-### Community 578 - "calls"
-Cohesion: 0.13
-Nodes (15): _fsync(), flaky(), flaky(), flaky(), flaky(), test_apply_via_autopilot_refuses_minted_entry_without_provenance(), flaky(), test_apply_via_autopilot_rerun_skips_verified_children() (+7 more)
+### Community 253 - "_scenario"
+Cohesion: 0.08
+Nodes (35): Acceptance checks, Acceptance checks, FakeGh, _head(), _link_promotions(), _no_branch_entry(), _prepare(), _prepare_answers() (+27 more)
 
-### Community 579 - "fixture"
+### Community 254 - "_repo"
+Cohesion: 0.11
+Nodes (56): Step 3: `crew_wave.py plan` - eligibility, overlap, landing order (read-only), Step 8: Sabotage suite, _approved(), _by_ticket(), _cli(), _head_version(), _index(), _json_start() (+48 more)
+
+### Community 255 - "read_text"
+Cohesion: 0.06
+Nodes (37): read_text(), artifacts(), changed_files(), check_auth_leak(), check_skips(), check_visual(), config_auth_paths(), container_evidence() (+29 more)
+
+### Community 256 - "test_reference_docs.py"
+Cohesion: 0.07
+Nodes (43): _anchor_problem(), _anchors(), _entries(), _fence_states(), generated_header(), _line_count(), lint(), main() (+35 more)
+
+### Community 257 - "test_verify_gate_ci_mode.py"
+Cohesion: 0.10
+Nodes (30): _git(), _repo(), _rule(), _run(), test_a_deploy_marker_is_left_alone_and_does_not_block(), test_a_disabled_gate_fails_in_ci_rather_than_passing_unchecked(), test_a_failing_local_rule_blocks(), test_a_held_lock_fails_rather_than_backing_off_green() (+22 more)
+
+### Community 258 - "crew Project Manager, Graph-Backed Onboarding, and v1 Upgrade — Implementation Plan"
+Cohesion: 0.04
+Nodes (46): Changed, Changed — `crew` 1.1.10: the Stop gate health and QA audit readers move to `crew_health.py` (G2 landing), Fixed, Appendix: the `context` block after Tasks 21 and 22, crew Project Manager, Graph-Backed Onboarding, and v1 Upgrade — Implementation Plan, File Structure, Global Constraints, Obsidian export, measured against graphify 0.9.49 (+38 more)
+
+### Community 259 - "version-drift.py"
+Cohesion: 0.09
+Nodes (37): L-0511 plan            spec: docs/tickets/L-0511/spec.md, Step 1: `--pending-bump` (test-first), Step 2: CI, Stop gate, REPO-03, Acceptance checks, popen(), check_fixture(), check_gap(), commit() (+29 more)
+
+### Community 260 - "crew_docs_check.py"
+Cohesion: 0.08
+Nodes (36): added_lines(), _base_text(), _changelog_rows(), _disk_text(), docs_json_path(), _entries(), _entry_section(), exit_code() (+28 more)
+
+### Community 261 - "test_sabotage_harness.py"
+Cohesion: 0.07
+Nodes (34): digest(), main(), line(), not_exercised_text(), verdict(), _caught(), _report(), _target() (+26 more)
+
+### Community 262 - "test_review_status.py"
+Cohesion: 0.09
+Nodes (50): _cli(), _crepo(), _elsewhere(), _gate_lines(), _gh(), reply(), status(), _l0780_entries() (+42 more)
+
+### Community 263 - "test_verify_gate_deadline.py"
+Cohesion: 0.09
+Nodes (32): _behind_main(), _dead_process(), _env(), _git(), _held_lock(), _inflight(), _kill_tree(), _live_process() (+24 more)
+
+### Community 264 - "passed"
+Cohesion: 0.04
+Nodes (48): Before landing, Cloud handoff: L-0647, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code, L-0647 plan (implementing session, 2026-10-05, rush/g4-deploy), Approval, Evidence (+40 more)
+
+### Community 265 - "test_change_command.py"
+Cohesion: 0.06
+Nodes (28): _flat(), _read(), test_a_zero_is_not_read_as_not_required(), test_absent_means_false_and_unreadable_means_true(), test_close_refuses_without_the_validation_results(), test_missing_tooling_is_a_stop_and_never_a_fallback_to_local(), test_new_refuses_on_one_to_nine_and_does_not_ask_for_ten(), test_promote_gate_one_requires_an_approved_change_for_this_sha() (+20 more)
+
+### Community 266 - "test_crew_worktrees.py"
+Cohesion: 0.07
+Nodes (44): _cfg(), git(), _home(), _lane(), repo(), _row(), _std(), test_a_clean_merged_pushed_old_worktree_is_removable() (+36 more)
+
+### Community 267 - "config.py"
+Cohesion: 0.09
+Nodes (38): Full re-derivation, 84976536 -> 2b337296, 2026-09-22, `ignore` / `unignore` / `.gitignore` — three layers, The floor refuses out loud — correcting this note's own JUDGEMENT, ConfigError, global_config_path(), load_config(), localgpu_home(), manifest_path() (+30 more)
+
+### Community 268 - "kill_process_group"
+Cohesion: 0.05
+Nodes (32): Changed — crew 1.2.39: the Stop gate prints one verdict line and keeps the rest in a log (L-0796), gate_processes(), kill_process_group(), pid_alive(), popen_gate(), _proc_start_ticks(), _FakePgidProc, _pid_alive() (+24 more)
+
+### Community 269 - "test_crew_reaper.py"
+Cohesion: 0.06
+Nodes (21): Changed — crew 1.3.298: three reaper CPU-sample tests run in the serial wallclock step (CLDDEV-246), Changed — crew 1.3.57: test-only - the protected-child reaper test no longer starves or races under load, Fixed — crew 1.3.263: reaper spinner tests no longer flake under CPU load (CLDDEV-183), alive(), Fleet, _fleet(), _gone_pid(), judge() (+13 more)
+
+### Community 270 - "test_hermetic_home.py"
+Cohesion: 0.08
+Nodes (36): guarded_homes(), home_allowed_prefixes(), home_open_violation(), _under(), _conftest_env(), _inner_env(), _operator_home(), _probe() (+28 more)
+
+### Community 271 - "test_context_watch.py"
+Cohesion: 0.12
+Nodes (41): _config_without_warn_at(), _flavour_run(), _low_note(), test_budget_tokens_is_constant(), test_config_template_warn_at_is_forty_percent(), test_explicit_warn_at_is_kept_over_the_new_default(), test_hook_fires_at_forty_percent_when_warn_at_is_unset(), test_hook_is_silent_below_forty_percent_when_warn_at_is_unset() (+33 more)
+
+### Community 272 - "test_crew_graph.py"
+Cohesion: 0.09
+Nodes (38): _git(), _graph_json(), _manifest(), _porcelain(), _refresh(), _repo(), _report(), _status() (+30 more)
+
+### Community 273 - "test_scope_guard_trust_shapes.py"
+Cohesion: 0.08
+Nodes (42): _check_cost(), run(), json_body(), refusal(), test_a_command_with_no_continuation_is_judged_once(), test_a_large_quoted_json_body_is_allowed_well_inside_the_guard_cap(), make(), test_a_large_quoted_word_of_calls_is_allowed_well_inside_the_guard_cap() (+34 more)
+
+### Community 274 - "_test/ci-select.py"
+Cohesion: 0.10
+Nodes (47): case_a_change_that_can_alter_the_combined_session_selects_all_of_it(), case_a_crew_file_target_has_no_slow_or_wallclock_test(), case_a_diff_error_selects_everything(), case_a_head_that_is_not_a_merge_selects_everything(), case_a_real_component_merge_selects_it_and_ignores_the_base_side(), case_a_real_docs_only_merge_skips(), case_a_rename_out_of_a_component_selects_that_component(), case_a_skill_md_selects_its_skill() (+39 more)
+
+### Community 275 - "instruction-budgets.py"
+Cohesion: 0.08
+Nodes (29): _generate_rules(), _git(), _load_allowance(), main(), _padded_command(), _patched(), _root_at(), _rules_fixture() (+21 more)
+
+### Community 276 - "test_ollama.py"
+Cohesion: 0.08
+Nodes (29): Three one-shot subcommands that are neither half — new at 0.1.18, _describe(), _model_missing(), ModelNotPulled, OllamaClient, OllamaError, OllamaTimeout, OllamaUnavailable (+21 more)
+
+### Community 277 - "test_crew_hook_stop_gate.py"
+Cohesion: 0.07
+Nodes (31): windows_to_posix(), _approve_prompt(), _audited_repo(), _children(), _counter_rule(), _edit_payload(), _gate_repo(), _git() (+23 more)
+
+### Community 278 - "test_verify_gate_quiet.py"
 Cohesion: 0.15
-Nodes (8): _calls(), spy(), _git_env_spy(), _live_pid(), _private_tmp(), _remote(), _spawned(), test_run_git_drops_the_messaging_token_on_its_own()
+Nodes (48): _commit_all(), _fail_rule(), _git(), _lines(), _log(), _map_with(), _repo(), _run() (+40 more)
 
-### Community 580 - "test_metrics_location.py"
+### Community 279 - "test_config_menu.py"
+Cohesion: 0.06
+Nodes (44): _count_replaces(), _digest_line(), _flat(), _frontmatter_tools(), _menu_leaves(), _preview(), _read(), _record_locks() (+36 more)
+
+### Community 280 - "write"
+Cohesion: 0.06
+Nodes (54): case_a_canary_for_another_image_does_not_open_the_gate(), case_a_canary_goes_stale_when_the_proxy_allowlist_changes(), case_a_completed_codex_review_with_no_usage_files_is_unknown(), case_a_deleted_visible_test_is_restored_for_grading(), case_a_fabricated_third_attempt_row_is_refused(), case_a_file_where_the_base_has_a_directory_is_a_refusal_not_a_traceback(), case_a_git_that_never_answers_is_bounded(), case_a_missing_pinned_protocol_limit_in_an_arm_is_refused() (+46 more)
+
+### Community 281 - "crew_platform.py"
+Cohesion: 0.05
+Nodes (37): Added — `crew`: global defaults for the personal autopilot keys, a backup before every config write, and a rebuild from the owner's profile (T-0050), Fixed — `crew` 1.0.340: every tool runs the way it was found, no bare-name subprocess (L-1508, PR A), Re-anchor provenance — 60c79407 -> 6c497a14, 2026-09-25 (crew 1.0, PR #225). Re-derive provenance., Backups, the profile and rebuild (T-0050), Personal keys and the per-key ratchet (T-0050), global_template_config(), template_config(), _without_paths() (+29 more)
+
+### Community 282 - "review_verdict.py"
+Cohesion: 0.04
+Nodes (33): Changed — `crew` 1.0.128: harmless stray lines beside findings no longer burn a review round (L-0576), Changed — `crew` 1.0.135: the standards proposals docstring and crew-qa-standards R5 state L-0576's recovered verdict (L-0598), Changed — crew 1.1.2: the shortfall rule says its wording list cannot be complete (L-0604), Fixed, 7. crew keeps its own Codex invocation; codex-plugin-cc is evaluated, not adopted, Consequences, Context, Decision (+25 more)
+
+### Community 283 - "review_patch.py"
+Cohesion: 0.06
+Nodes (33): Fixed — crew 1.2.47: a reviewed bundle can be rebuilt after its head merged, and `scope_base.py --base` says could-not-tell on the base branch (L-0770), Does PR 2's design still fit main?, What main already does since PR 1 (checked at `a555ff37`), _bundle_carried(), delta(), _excluded_problem(), reviewed_bundle(), _binary_paths() (+25 more)
+
+### Community 284 - "crew_worktrees.py"
+Cohesion: 0.07
+Nodes (29): Worktree root and `/crew:worktrees` (crew 1.3.19), repo_key(), _repo_digest(), _base_ref_setting(), branch_leaf(), classify(), configured_base(), _default_ref() (+21 more)
+
+### Community 285 - "repo-docs"
+Cohesion: 0.04
+Nodes (54): Calls out to, Does, Entry points, Owns data, Re-anchor provenance - `12682e41` + `d2444be9` -> `e95e5964`, 2026-09-27 (T-0075 merges main), Re-anchor provenance - `1e210476` -> `aa7f9841`, 2026-09-26 (T-0005 review round 5), Re-anchor provenance - `2170d72e` -> `3a57b2d2`, 2026-09-26 (T-0005 rounds 3-4 and Step 8), Re-anchor provenance - `23371afb` -> `764f6018`, 2026-09-27 (T-0075 review round 1) (+46 more)
+
+### Community 286 - "expect"
+Cohesion: 0.11
+Nodes (47): Step 1: the gate runner records its slot (test-first), Acceptance checks, by_name(), case_all_skip_is_not_pass(), case_cannot_start_is_could_not_tell(), case_cwd_rechecked_at_launch(), case_gate_venv_unusable_is_never_a_pass(), case_groups_parallel_then_solo() (+39 more)
+
+### Community 287 - "test_crew_wave_coord_deps.py"
+Cohesion: 0.11
+Nodes (44): Acceptance checks, _assert_refused(), _calls(), spy(), _channel_calls(), _claim(), _hub(), _index() (+36 more)
+
+### Community 288 - "test_crew_contract_verify.py"
+Cohesion: 0.11
+Nodes (42): Acceptance checks, _alt(), _built(), _calls(), spy(), _channel_calls(), _contract(), _files() (+34 more)
+
+### Community 289 - "pending-tickets.md"
+Cohesion: 0.04
+Nodes (36): Acceptance criteria, R-02: Reproduce the host damage in a disposable VM with write auditing, Acceptance criteria, R-23: Whole-prompt grammar, frozen repeat-back, atomic claim, Acceptance criteria, R-25: Unattended requests: inbox in `/crew:status`, resume, cancel, re-validate. Holds only one-way and plan-of-record items once Phase 3 is on, Acceptance criteria, R-50: Init registers the owner-local worktree hook; both lane roots covered (+28 more)
+
+### Community 290 - "scripts/gate-venv.py"
+Cohesion: 0.09
+Nodes (34): build(), build_lock(), build_locked(), capture(), check(), check_venv(), execute(), find_python() (+26 more)
+
+### Community 291 - "test_crew_hook_direct.py"
+Cohesion: 0.08
+Nodes (38): _bad_direct(), decide(), _dispatch(), _git_repo(), _plan(), _project(), _prompt(), _registrations() (+30 more)
+
+### Community 292 - "test_crew_standards.py"
+Cohesion: 0.06
+Nodes (40): _break_receipt_path(), _edit(), _refs(), _refs_with_a_repo_set(), _root(), _set_file(), _shipped_standard(), _stamp_after() (+32 more)
+
+### Community 293 - "test_review_gate.py"
+Cohesion: 0.09
+Nodes (39): _bundle(), _commit_all(), _gate(), _gate_flavour(), _map(), _red_lane(), _repo(), _review() (+31 more)
+
+### Community 294 - "test_review_verdict.py"
+Cohesion: 0.05
+Nodes (31): _acks(), _raw_stream(), _stream(), test_codex_final_message_an_event_holding_a_unicode_line_break_parses_intact(), test_codex_final_message_an_unparseable_event_line_is_an_error(), test_codex_final_message_reads_the_last_agent_message_of_a_completed_turn(), test_codex_final_message_reads_the_older_msg_shape(), test_codex_final_message_reports_a_failed_turn() (+23 more)
+
+### Community 295 - "test_worktree_config_shell.py"
+Cohesion: 0.09
+Nodes (39): _auto_clear(), _case_git_file_naming_a_missing_dir(), _case_lane_main_has_no_config(), _case_lane_no_config(), _case_lane_own_config(), _case_lane_own_crew_json_only(), _case_lane_own_dangling_link(), _case_lane_with_a_space() (+31 more)
+
+### Community 296 - "test_check_reads_the_svg.py"
+Cohesion: 0.06
+Nodes (26): Changed, build(), build_mixed(), check(), _repo_with_checked_out_svg(), _simulate_windows_write_text(), test_check_tolerates_a_crlf_checkout_of_a_committed_svg(), test_check_tolerates_a_lone_cr_checkout_of_a_committed_svg() (+18 more)
+
+### Community 297 - "diagram_check.py"
+Cohesion: 0.07
+Nodes (29): _arc(), _bezier(), _box_dist(), _cell(), _classes(), collect(), walk(), _descendants() (+21 more)
+
+### Community 298 - "test_review_reject_accepted.py"
+Cohesion: 0.09
+Nodes (37): _auto(), _auto_accepted(), change(), build(), _bytes(), _cli(), _corrupt(), _data() (+29 more)
+
+### Community 299 - "_sleep_conf"
+Cohesion: 0.07
+Nodes (33): _allowed(), _honouring(), _manual_path(), _opens(), _plant(), _sleep_conf(), _swap_to(), swap() (+25 more)
+
+### Community 300 - "_repo"
+Cohesion: 0.07
+Nodes (42): _at(), _bad_window(), _day_values(), _night(), _no_override(), _no_sleep_block(), _only_looser(), _raising_clock() (+34 more)
+
+### Community 301 - "test_promote_review_external.py"
+Cohesion: 0.11
+Nodes (30): _comment(), FakeGh, _git(), _map(), Repo, _run(), _spec(), test_absent_key_unchanged() (+22 more)
+
+### Community 302 - "crew_autopilot_fix.py"
+Cohesion: 0.05
+Nodes (29): Added — crew 1.1.20: after an automatic reject, autopilot approves a successor plan only when it quotes every BLOCK and FIX line (L-0670), L-0670 plan: a successor plan after an automatic reject quotes every BLOCK and FIX line, Step 1: tests first, Step 2: replan_check, the approve refusal, replan-check, Step 3: docs, Step 1: tests first, Step 2: the setting and the phase, Step 3: docs and verify (+21 more)
+
+### Community 303 - "crew_config"
+Cohesion: 0.08
+Nodes (40): test_a_non_boolean_value_is_refused_by_its_values(), test_the_machine_writer_allows_removing_its_own_value(), test_the_repo_writer_refuses_removing_a_veto(), test_verify_trust_rebuild_ignores_profile(), test_verify_trust_restore_allows_missing_or_identical_block(), test_verify_trust_restore_refuses_changed_block(), test_verify_trust_unrelated_set_preserves_hand_edit(), test_verify_trust_unset_names_refused_key_once() (+32 more)
+
+### Community 304 - "crew/review.md"
+Cohesion: 0.04
+Nodes (51): a fact about the model and not about how you worded it. Unquoted heredoc marker, about a different range than the diff the reviewer actually read., An empty context file is a real answer (no intersecting note, or no codemap), and must SAY so rather than silently producing a prompt that looks complete., Anything absent is written as MISSING, never left out., $BASE comes from step 1a. Reuse it; do not recompute it here. A second, changes, never `.work/`, generated `graphify-out/` (`excluded`) or a path identical to, could disagree with what review_patch.py actually bundled. (+43 more)
+
+### Community 305 - "test_crew_recall_project.py"
+Cohesion: 0.07
+Nodes (37): Acceptance checks, git(), make_obsidian_config(), make_stub_cli(), note(), _isolated_recall(), stub(), _isolated_recall() (+29 more)
+
+### Community 306 - "test_crew_bridge.py"
+Cohesion: 0.10
+Nodes (46): Acceptance checks, advance(), bell(), break_fetch(), _could_not_tell(), _not_a_doorbell(), test_absent_channel_is_unknown_never_none_pending(), test_ring_to_absent_channel_is_refused() (+38 more)
+
+### Community 307 - "test_complexity.py"
+Cohesion: 0.06
+Nodes (28): _calibration(), count_growth(), count(), cpu_budget(), cpu_growth(), cpu_seconds(), line_events(), _ratio() (+20 more)
+
+### Community 308 - "tests/conftest.py"
+Cohesion: 0.05
+Nodes (24): _crew_isolation_patch(), _deselect_quarantined(), _drop_real_home_record(), _is_named(), _isolate_pwsh_cache(), _isolated_home(), _isolated_tmpdir(), _named_tests() (+16 more)
+
+### Community 309 - "test_crew_autopilot_deploy_phase.py"
+Cohesion: 0.09
+Nodes (33): _after(), Allowed, _answer(), _entry(), _env(), _merged(), _repo(), test_a_crash_reading_the_targets_is_deploy_target() (+25 more)
+
+### Community 310 - "_remote_files"
+Cohesion: 0.07
+Nodes (43): _bare(), _case_insensitive_entry(), fake_listdir(), _case_sensitive(), _claims(), _clone(), _clone_of(), _configure() (+35 more)
+
+### Community 311 - "test_crew_humanonly.py"
+Cohesion: 0.11
+Nodes (46): _applied(), _git(), _machine(), _repo(), _repo_cfg(), _resolve(), _slurp(), test_a_cancelled_proposal_cannot_be_confirmed() (+38 more)
+
+### Community 312 - "test_kimi_docs.py"
+Cohesion: 0.06
+Nodes (31): _context(), _doc(), _gate_matches(), _probe_changed_code(), _providers_sh(), _read(), _report(), _step_1b_rows() (+23 more)
+
+### Community 313 - "test_promote_gate_github.py"
+Cohesion: 0.08
+Nodes (27): _envs(), _gh_env(), _ghrepo(), _prefix(), _record_fail(), _sha_cases(), test_a_dispatch_on_another_ref_fits_no_github_entry(), test_a_malformed_github_value_refuses_the_map() (+19 more)
+
+### Community 314 - "test_review_lint_classes.py"
+Cohesion: 0.08
+Nodes (43): _canary_tree(), _check(), _cli(), _lines(), _mutated(), test_a_fifo_is_an_aborted_file_not_a_hang(), test_a_message_or_regex_edit_needs_no_checker_change(), test_a_nosemgrep_that_is_not_a_marker_does_not_suppress() (+35 more)
+
+### Community 315 - "tooling-pr.py"
+Cohesion: 0.08
+Nodes (35): case_declared_non_seam(), case_dispatcher_launcher_with_feature(), case_feature_only(), case_harness_agent_prompt(), case_harness_autopilot_feature(), case_harness_budgets(), case_harness_crew_feature(), case_harness_declared_seam() (+27 more)
+
+### Community 316 - "review_lint_classes.py"
+Cohesion: 0.06
+Nodes (25): Inventory, applicable_rules(), _bare_interpreter(), check_text(), _comments(), _Flow, _imports(), _json_sink() (+17 more)
+
+### Community 317 - "MerakiError"
+Cohesion: 0.07
+Nodes (11): Self-Review, Task 7: Action batches, check_hard_block(), ConfigTool, extract_rules(), _repack(), MerakiError, TestExtractRules (+3 more)
+
+### Community 318 - "test_bootstrap.py"
+Cohesion: 0.08
+Nodes (39): Acceptance checks, Approval, Design, Evidence, Exclusions, Intent, L-0685 gizmoduck bootstrap.sh without sudo, and a CI and containers guide (external report item 9)          status: spec   risk: med, Open questions for the owner (+31 more)
+
+### Community 319 - "_config"
+Cohesion: 0.09
+Nodes (45): _backups(), _bound(), _bytes(), _config(), _delete(), _deny_lock_files(), _now(), _restore_form() (+37 more)
+
+### Community 320 - "_cmd"
+Cohesion: 0.06
+Nodes (36): _approving(), _BlindOs, _cmd(), _log(), _log_text(), _manual(), _outside_link(), test_a_link_islink_cannot_see_is_still_refused() (+28 more)
+
+### Community 321 - "test_review_providers.py"
+Cohesion: 0.07
+Nodes (27): _fakes(), _field(), Lane, _lane(), _limit_marker(), _next(), _qa(), _resolve() (+19 more)
+
+### Community 322 - "test_tool_resolution.py"
+Cohesion: 0.07
+Nodes (33): _aliases(), bare_sites(), walk(), _classify(), _copy_tree(), _first_word(), _found(), _literal_head() (+25 more)
+
+### Community 323 - "have"
+Cohesion: 0.13
+Nodes (51): add_mcp_http_server(), add_mcp_server(), add_or_refresh_mcp_server(), as_root(), claude_from_npm(), claude_local_version(), ensure_uv(), export_claude_path() (+43 more)
+
+### Community 324 - "GraphClient"
+Cohesion: 0.11
+Nodes (25): Fixed, GraphClient, readBody(), errorResult(), pagedResult(), textResult(), ToolResult, withToolErrorHandling() (+17 more)
+
+### Community 325 - "cmd_apply"
+Cohesion: 0.08
+Nodes (35): Landmines, skills-security-ops, Calls out to, Does, Entry points, Gates that actually exist in code, Landmines, Out of scope for this note (+27 more)
+
+### Community 326 - "crew_actions.py"
+Cohesion: 0.06
+Nodes (29): The Actions schema, report-only (R-30), Acceptance criteria, R-P1: Plan-of-record template and validator (`crew_planrecord.py`): sections, research labels, typed operations (`payment`, `account-create`, `admin-identity-op`), per-kind envelope fields, exact-only kinds, generated Accounts, Permissions and Money views, expiry, _bounded_int(), _check_action(), _check_inputs(), describe(), _duplicates() (+21 more)
+
+### Community 327 - "install-scripts"
+Cohesion: 0.04
+Nodes (50): Calls out to, Does, install-scripts, Landmines, Owns data, Re-anchor provenance - `12682e41` + `d2444be9` -> `e95e5964`, 2026-09-27 (T-0075 merges main), Re-anchor provenance - `1e210476` -> `aa7f9841`, 2026-09-26 (T-0005 review round 5), Re-anchor provenance - `2170d72e` -> `3a57b2d2`, 2026-09-26 (T-0005 rounds 3-4 and Step 8) (+42 more)
+
+### Community 328 - "crew_metrics.py"
+Cohesion: 0.06
+Nodes (25): attributed_usage(), _bad_count(), claude_config_dir(), cost_usd(), _fold_kinds(), _inside(), _iter_jsonl(), _kinds() (+17 more)
+
+### Community 329 - "scope_data.py"
+Cohesion: 0.06
+Nodes (25): blank_message_literals(), calls_wildcard(), _escaped(), _git_reads(), _literal_words(), _names_are_own(), _one_literal(), only_compiles() (+17 more)
+
+### Community 330 - "test_scanner_zap.py"
+Cohesion: 0.05
+Nodes (39): 5.1-only cases (hard blocks on 7, not preferences), LSP, Pitfalls that cost time - 5.1, Pitfalls that cost time - 7, Security hardening (both editions), Stack: PowerShell (5.1 and 7), Standards, Verification (+31 more)
+
+### Community 331 - "test_crew_bridge_pending.py"
+Cohesion: 0.11
+Nodes (38): _channel_commit(), _configure(), git(), channel_log(), channel_tip(), peer_line(), pending(), _replace_log() (+30 more)
+
+### Community 332 - "test_crew_keys.py"
+Cohesion: 0.05
+Nodes (16): _leaves(), test_a_list_row_with_a_type_but_no_values_is_a_problem(), test_a_row_with_neither_values_nor_type_is_a_problem(), test_a_tuple_row_with_no_values_is_a_problem(), test_an_open_table_row_with_values_but_no_type_is_a_problem(), test_blank_summary_is_a_problem(), test_every_leaf_has_a_row(), test_malformed_arrival_version_is_a_problem() (+8 more)
+
+### Community 333 - "test_crew_split.py"
+Cohesion: 0.07
+Nodes (36): _codemap(), _command(), _every_row_shape(), _fixture_text(), _frontmatter(), _metrics(), _plan(), _proposal_two() (+28 more)
+
+### Community 334 - "test_ups_notification_failopen.py"
+Cohesion: 0.09
+Nodes (35): _acts(), _dispatch(), _main(), payload(), payload_raw(), _scripts(), _spy_env(), test_a_dispatcher_crash_does_not_garble_a_genuine_notification() (+27 more)
+
+### Community 335 - "test_verify_gate_reach_notice.py"
+Cohesion: 0.13
+Nodes (34): _blocking_repo(), _change(), _chronic_orphan(), _commit(), _git(), _legacy_rules(), _per_rule_lines(), _record() (+26 more)
+
+### Community 336 - "crew_humanonly.py"
+Cohesion: 0.09
+Nodes (30): Added — crew 1.3.9: the human-only opt-out settings and their double confirmation (inert until the hook wiring lands), Changed — crew 1.3.70: `crew_confirm_config.py propose` prints the lines the agent relays to the owner, The human-only opt-out (`humanOnly`), The human-only opt-out (`humanOnly`), cancel(), confirm(), _expire_if_due(), _instructions() (+22 more)
+
+### Community 337 - "crew_upgrade.py"
+Cohesion: 0.06
+Nodes (27): Changed — crew 1.1.2: `/crew:upgrade` folded into `/crew:migrate`, which upgrades a pre-0.20 config itself (T-0038), _block_untouched(), _bump_anchor(), choose_profile(), _dig(), drop_keys(), guard_layer_values(), _keys_added() (+19 more)
+
+### Community 338 - "role_write_guard.py"
+Cohesion: 0.07
+Nodes (32): Fixed, A different drive is proven outside the repo, not merely unverifiable, A `\?\` extended-length path is never classified at all, A target outside the repo root entirely is not this guard's business, `..` after a symlink is a platform-specific rule, not one algorithm, `guards.overrides.roleWrites` - mechanical enforcement of a role's write scope, Scope is judged on the real path, not the one the tool call named, The policy table is in the hook script, not in this file (+24 more)
+
+### Community 339 - "The tracker interface (T-0021, crew 1.0.43)"
+Cohesion: 0.10
+Nodes (33): Fixed — crew 1.1.2: tracker identity keeps case, `file://` origins, moves converge on INDEX, quote and checkbox reads, `/crew:fix` under Jira/SDP (T-0071), The tracker interface (T-0021, crew 1.0.43), Direction check 2026-10-04, Before landing, Cloud handoff: T-0071, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code (+25 more)
+
+### Community 340 - "build_gallery.py"
+Cohesion: 0.06
+Nodes (39): CLAUDE.md evidence, From Landmines, From Lessons, From Memory, From Scope discipline, Approval, Ask, Direction check 2026-10-04 (+31 more)
+
+### Community 341 - "fnmatch"
+Cohesion: 0.06
+Nodes (25): environments_block_problem(), global_environments_problem(), _preproduction_cover(), arm(), audit_line(), _bad_name(), covers(), entries() (+17 more)
+
+### Community 342 - "scripts/sync-updates.py"
+Cohesion: 0.07
+Nodes (26): assemble(), changelog_entries(), changelog_rules(), check_links(), demote(), entry_line(), fail(), first_sentence() (+18 more)
+
+### Community 343 - "test_promote_gate_one_process.py"
+Cohesion: 0.08
+Nodes (33): _gate(), _git(), _programs(), _python_runs(), _repo(), _stub_run(), _stub_scripts(), test_a_config_that_cannot_be_read_is_null() (+25 more)
+
+### Community 344 - "install-prerequisites.ps1"
+Cohesion: 0.09
+Nodes (45): Add-ClaudeMarketplace(), Add-PluginToCache(), Enable-ClaudePlugin(), Format-PickerLine(), Get-ChocoInstalled(), Get-ClaudeConfigRoot(), Get-ClaudeMarketplaces(), Get-ClaudePlugins() (+37 more)
+
+### Community 345 - "Phase A - Setup (Steps 1-12) - reversible"
+Cohesion: 0.04
+Nodes (48): Mailbox Cleanup - the 41 steps, Phase A - Setup (Steps 1-12) - reversible, Phase B - Preserve (Steps 13-23) - reversible, Phase C - Delete (Steps 24-31) - **irreversible**, Phase D - Validate (Steps 32-36) - read-only, Phase E - eDiscovery and export (Steps 37-41) - reversible, Quick reference, Step 10 - Role check, in the operator's window (+40 more)
+
+### Community 346 - "crew_reaper.py"
+Cohesion: 0.07
+Nodes (30): Orphan reaper and hook self-limit (crew 1.3.50), cpu_pct(), decide(), descendants(), image_allowed(), is_protected(), load_config(), log_path() (+22 more)
+
+### Community 347 - "resolve_brand.py"
+Cohesion: 0.07
+Nodes (30): Evidence, Unknowns, When the requested brand does not resolve, add_theme_arguments(), _all_packs(), BrandAmbiguous, BrandError, BrandNotFound (+22 more)
+
+### Community 348 - "test_crew_tiers.py"
+Cohesion: 0.07
+Nodes (35): _duplicate_reasons_are_one_line(), _fails(), _imports(), _n_row(), _not_regular(), _repo_write_over(), _t_c4(), _t_r2() (+27 more)
+
+### Community 349 - "test_crew_tracker_maps.py"
+Cohesion: 0.09
+Nodes (40): _answer(), _cli(), _crew_json(), _jira_only_message(), _red(), _repo(), test_a_jira_name_off_the_list_is_could_not_tell(), test_a_word_crew_does_not_know_is_refused_on_every_kind() (+32 more)
+
+### Community 350 - "test_review_checks.py"
+Cohesion: 0.06
+Nodes (24): _alive(), _alive_after(), _calls(), _dotted(), _exe(), _fake(), _ours(), _pssa_missing() (+16 more)
+
+### Community 351 - "test_scope_base_branch.py"
+Cohesion: 0.11
+Nodes (33): _assert_could_not_tell_everywhere(), _cli(), _clone(), _commit(), _config(), _git(), _head(), _identity() (+25 more)
+
+### Community 352 - "mk_root"
+Cohesion: 0.16
+Nodes (47): case_map_a_reach_that_is_not_understood_is_not_verified(), case_map_a_worker_that_raises_is_could_not_tell(), case_map_base_lists_new_untracked_files_one_by_one(), case_map_bookkeeping_and_artifacts(), case_map_changed_file_keeps_names_exactly(), case_map_clean_tree_is_sampled_when_the_rule_starts(), case_map_commands_after_a_skip_still_run(), case_map_covered_subset_credited_only_on_superset_pass() (+39 more)
+
+### Community 353 - "fake_reviewer_bin"
+Cohesion: 0.11
+Nodes (30): L-0518 tooling half - plan (rush/h3-review), fake_reviewer_bin(), prepare_env(), _env(), _paths(), _approve(), _bundle(), _in_process() (+22 more)
+
+### Community 354 - "test_guard_profiles.py"
+Cohesion: 0.11
+Nodes (37): _floor_of(), _g(), _resolve(), test_an_explicit_null_in_the_new_keys_gives_the_floor_never_absent(), test_layer_guard_value_none_only_when_layer_holds_nothing(), test_legacy_beats_profile_when_narrower(), test_legacy_conflict_resolves_narrow(), test_legacy_key_is_reported_unmigrated() (+29 more)
+
+### Community 355 - "test_scanner_nmap.py"
+Cohesion: 0.06
+Nodes (29): is_available(), parse(), parse_errors(), _findings(), test_cve_is_populated_from_the_ids_table(), test_cve_never_falls_back_to_a_non_cve_shaped_outer_key(), test_cvss_is_populated_from_the_scores_table(), test_description_is_read_from_the_nested_description_table() (+21 more)
+
+### Community 356 - "test_scanner_semgrep.py"
+Cohesion: 0.07
+Nodes (30): is_available(), _load(), parse(), run(), scan_errors(), _by_rule(), _parse(), test_clean_run_is_an_empty_list_not_an_error() (+22 more)
+
+### Community 357 - "ticketctl.py"
+Cohesion: 0.13
+Nodes (38): add_body_args(), add_common(), apply_env(), as_bool(), build_parser(), cmd_close(), cmd_create(), cmd_doctor() (+30 more)
+
+### Community 358 - "Filed 2026-09-23 by the crew PM, during the unnamed-PM fix, not fixed there"
+Cohesion: 0.04
+Nodes (45): Added, Removed, read_auto_clear(), Concurrent PMs can dispatch the same trigger twice - OPEN (filed 2026-09-23, crew 0.20.15 review), crew 0.20.15 B1-B3: Codex single-round residuals, not fixed (filed 2026-09-23) - OPEN, crew 0.20.15 T1-T4: Codex single-round findings, not fixed (filed 2026-09-23) - OPEN, crew 0.20.17 (T1) review adapter: deferred, not fixed (filed 2026-09-23) - OPEN, crew 1.0.10 deferrals (filed 2026-09-24, release integration / #224 residue) - OPEN (+37 more)
+
+### Community 359 - "core/src/index.ts"
+Cohesion: 0.09
+Nodes (27): Landmines, AdminAuthMode, AdminCredentialChain, AZURE_CLI_WELL_KNOWN_CLIENT_ID, buildDeviceLink(), buildSecretLink(), ChainLink, requireAll() (+19 more)
+
+### Community 360 - "_Unsure"
+Cohesion: 0.09
+Nodes (12): _alias_runs_gh(), _arithmetic_end(), _CommandSplitter, end_command(), end_word(), _continuation_in_fd_prefix(), _dangling_backslash(), _GateReader (+4 more)
+
+### Community 361 - "test_diagram_check.py"
+Cohesion: 0.11
+Nodes (33): _cylinder(), _edge(), _label(), _node(), _raises(), _svg(), test_a_cylinder_is_measured_and_a_line_through_it_fails(), test_a_label_on_a_node_fails() (+25 more)
+
+### Community 362 - "test_promote_bound_grammar.py"
+Cohesion: 0.09
+Nodes (30): _declared(), _fixture(), _grammar(), _ps_fixture(), test_a_bound_interpreter_handed_code_stays_could_not_tell(), test_a_dispatch_given_two_environments_blocks(), test_a_harmless_line_outside_the_grammar_is_could_not_tell_again(), test_a_line_in_the_grammar_runs() (+22 more)
+
+### Community 363 - "test_promote_dispatch_false_blocks.py"
+Cohesion: 0.08
+Nodes (36): _declared(), _masked(), _repo(), test_a_bash_line_that_cannot_run_gh_is_not_could_not_tell(), test_a_binding_the_line_cannot_prove_stays_could_not_tell(), test_a_bound_interpreter_handed_code_is_could_not_tell_again(), test_a_comment_apostrophe_never_hides_a_dispatch_from_the_gate(), test_a_declared_dispatch_beside_harmless_words_is_still_a_deploy() (+28 more)
+
+### Community 364 - "test_verify_gate_rule_completion.py"
+Cohesion: 0.11
+Nodes (28): _bash_can(), _cmd(), _env(), _git(), _leftovers(), _marker(), _repo(), _run() (+20 more)
+
+### Community 365 - "test_verify_gate_subset_cover.py"
+Cohesion: 0.16
+Nodes (37): _decl(), _git(), _head(), _json(), _lines(), _marker(), _pytest_targets_are_inside_the_suite(), _repo() (+29 more)
+
+### Community 366 - "_test/gate-runner.py"
+Cohesion: 0.07
+Nodes (32): case_ci_drift_goes_red_on_unknown_step(), case_ci_drift_table_covers_workflows(), case_cwd_swap_after_check_cannot_escape(), case_default_out_is_claimed_atomically(), case_gate_venv_tool_is_taken_by_absolute_path(), case_list_prints_phases(), case_map_default_run_is_unchanged(), case_map_every_matched_rule_appears_exactly_once() (+24 more)
+
+### Community 367 - "test_themes.py"
+Cohesion: 0.09
+Nodes (33): page_colour(), _clean_env(), contrast(), _lum(), _parse(), _resolve(), _settings_order(), test_a_broken_theme_file_does_not_stop_builds_that_ignore_themes() (+25 more)
+
+### Community 368 - "MerakiHTTP"
+Cohesion: 0.07
+Nodes (15): File Structure, Task 1: Transport core, Task 2: Bootstrap, cache, and pagination, Task 5: Semantic diff, default-rule handling, redaction, Task 8: SKILL.md and reference documents, MerakiHTTP, _MethodPreservingRedirectHandler, RateLimitError (+7 more)
+
+### Community 369 - "test_agent_examples.py"
+Cohesion: 0.10
+Nodes (23): _agent_paths(), _copy_without_key(), _example_problem(), _presence_problem(), _problems(), _raw_frontmatter(), _real_reviewer_fields(), _reviewer_with_description() (+15 more)
+
+### Community 370 - "_policy_repo"
+Cohesion: 0.07
+Nodes (38): _index_status(), _policy_repo(), _recheck(), _set_config(), _spec_bytes(), test_apply_cli_via_autopilot_refused_names_crew_split(), test_apply_risk_low_obsidian_mode(), test_apply_self_files_mode_mints_children() (+30 more)
+
+### Community 371 - "test_humanonly_live.py"
+Cohesion: 0.09
+Nodes (34): _home(), _machine_value(), _no_id(), _opt_out(), _record(), _repo(), test_a_cli_receipt_is_accepted_under_the_opt_out_and_not_before(), test_a_confirmation_with_no_prompt_id_is_refused() (+26 more)
+
+### Community 372 - "rule_of_two.py"
+Cohesion: 0.08
+Nodes (24): Fixed, Invoking Codex, _cleanup(), cmd_assemble(), cmd_build_prompt(), cmd_codex(), cmd_config(), cmd_record_claude() (+16 more)
+
+### Community 373 - "config_reference.py"
+Cohesion: 0.09
+Nodes (24): What this file does not cover, _annotated_layer(), _blank_json(), _blank_state(), _cell(), _code(), _dig(), expected() (+16 more)
+
+### Community 374 - "Marketplace and registration"
+Cohesion: 0.05
+Nodes (44): Calls out to, Crew's own description agrees with disk, `.crew/verify.json`'s doc rule runs the marked-claim checker first, Marketplace and registration, Owns data, Re-anchor provenance - `12682e41` + `d2444be9` -> `e95e5964`, 2026-09-27 (T-0075 merges main), Re-anchor provenance - `23371afb` -> `764f6018`, 2026-09-27 (T-0075 review round 1), Re-anchor provenance - `2697bf67` -> `45f32c3c`, 2026-09-30 (T-0087, after merging main `9af34e57`) (+36 more)
+
+### Community 375 - "redact_secrets"
+Cohesion: 0.05
+Nodes (31): Task 6: Write CLI — snapshot, apply, rollback, hard blocks, Action batches, Change safety, Full-replacement PUT semantics, Hard blocks, Secrets, Snapshots, The implicit default rule (+23 more)
+
+### Community 376 - "_claim_as_old"
+Cohesion: 0.10
+Nodes (36): Step 5: Recovery when a session's id changes, _assert_presented_not_adopted(), _claim_as_old(), _dead_pid(), _FakeKernel32, _identity_path(), _linux_only(), _shift_clock() (+28 more)
+
+### Community 377 - "io"
+Cohesion: 0.11
+Nodes (7): _download(), _build_multi_zip(), _build_zip(), DownloadTest, _FakeResponse, _flip_member_byte(), _leftover_temp_files()
+
+### Community 378 - "crew_autocycle.py"
+Cohesion: 0.09
+Nodes (26): ancestors(), ancestry(), claude_config_dir(), _gone(), list_windows(), _num(), other_sessions(), _parse_ps() (+18 more)
+
+### Community 379 - "verify-gate.sh"
+Cohesion: 0.09
+Nodes (37): cover_credit(), _crew_gate_owed_filter(), _crew_gate_quiet_install(), _crew_gate_register_cleanup(), deadline_defers(), fully_verified(), gate_detail(), gate_helper_py() (+29 more)
+
+### Community 380 - "test_crew_actions.py"
+Cohesion: 0.08
+Nodes (30): act(), _cli(), doc(), _never_valid(), _nine(), _nodes(), one(), _random_value() (+22 more)
+
+### Community 381 - "test_crew_autopilot_goals.py"
+Cohesion: 0.09
+Nodes (37): _all_goal_output(), _cli(), _command_text(), _goal_section(), _repo(), _stage(), test_backlog_arms_like_plan(), test_goal_approve_cli_lines() (+29 more)
+
+### Community 382 - "test_crew_diagrams_embed.py"
+Cohesion: 0.15
+Nodes (35): _bitbucket(), _check(), _embed(), _git(), _read(), _source(), test_a_marker_quoted_in_prose_is_not_a_marker(), test_a_missing_diagrams_dir_is_fresh_with_nothing_to_embed() (+27 more)
+
+### Community 383 - "test_crew_shell.py"
+Cohesion: 0.05
+Nodes (18): _absolute_windows(), _crew_markdown(), _expected_route(), _forbidden(), _raising_runner(), test_absolute_converts_a_git_bash_root(), test_cache_replace_failure_leaves_no_tmp(), test_cache_write_is_atomic_and_lf() (+10 more)
+
+### Community 384 - "test_crew_stop_unknown.py"
+Cohesion: 0.15
+Nodes (34): _count(), _count_file(), _counts(), _dispatch(), _result(), _seed(), _spellings(), Spy (+26 more)
+
+### Community 385 - "test_verify_gate_stop_fits_budget.py"
+Cohesion: 0.12
+Nodes (22): _git(), _head(), _ran(), _read(), _repo(), _run(), test_a_baseline_left_on_another_branch_is_not_used(), test_a_baseline_that_cannot_be_written_refuses_the_turn() (+14 more)
+
+### Community 386 - "README.md"
+Cohesion: 0.09
+Nodes (14): name, on, push, tags, MCP server updates, Unreleased, Install, Install one of pwsh-lsp and powershell-lsp, never both (+6 more)
+
+### Community 387 - "review_lint_rules.py"
+Cohesion: 0.07
+Nodes (24): Added — crew 1.2.89: a reader for the review-finding rule file (L-0931, L-0715 PR B1), Canary, _find_rules_line(), _flow_list(), _folded(), _glob(), _load_lines(), _mapping() (+16 more)
+
+### Community 388 - "record"
+Cohesion: 0.06
+Nodes (24): Changed — crew 1.2.54: per-ticket token and cost telemetry, and a goal cap that counts each message once (L-0728, slice 1), Fixed — crew 1.1.4: crew's own bookkeeping never trips the completion audit or stales a review receipt (T-0068), Measuring 1.0, reserved_id(), append_row(), baseline(), check_ticket(), compare() (+16 more)
+
+### Community 389 - "crew_never.py"
+Cohesion: 0.09
+Nodes (25): The Never-lane command tripwire and shared redactor, report-only (R-33), _assignment_segment(), _command_head(), _config_write(), _env_values(), _finding(), _hook_findings(), judge() (+17 more)
+
+### Community 390 - "autopilot-guide.py"
+Cohesion: 0.08
+Nodes (28): _anchor(), _cell(), collect(), main(), plain(), read_notes(), read_source(), render_html() (+20 more)
+
+### Community 391 - "test_crew_inflight.py"
+Cohesion: 0.08
+Nodes (30): _cli(), _folder(), _no_beat(), _snapshot(), test_beat_loop_keyed_by_token(), test_beat_once_leftover_lock_marker_gone_exits(), test_broken_event_log_refusal_names_the_recovery(), test_claim_by_holder_refreshes() (+22 more)
+
+### Community 392 - "cc_audit.py"
+Cohesion: 0.09
+Nodes (19): check_context_budget(), check_disabled_plugins(), check_disk(), check_duplicate_skills(), check_hooks(), check_marketplaces(), check_mcp(), check_settings_keys() (+11 more)
+
+### Community 393 - "Mailbox Restore and Hold Removal - setup, triage, five paths"
+Cohesion: 0.05
+Nodes (42): 1.1 - Record what is there now, 1.2 - Remove the hold and clear the tag, 1.3 - Verify, 1.4 - The temporary licence (a read, not a change), 1.5 - Ticket note and close, 2.1 - Find the inactive mailbox and record its ExchangeGuid, 2.2 - Create the target shared mailbox, 2.3 - Start the restore (+34 more)
+
+### Community 394 - "Mailgun API — full endpoint index"
+Cohesion: 0.05
+Nodes (42): Account Management, Account Templates, Account Webhooks, Alerts, Allowlist, Bounce Classification, Bounces, Complaints (+34 more)
+
+### Community 395 - "localgpu"
+Cohesion: 0.05
+Nodes (37): Calls out to, `check_embed_model` — line numbers, re-checked at this anchor, localgpu, `.mcp.json` — the gap closed at 0.1.18, Re-anchor provenance - 1f97e51c -> 84976536, 2026-09-22, Re-anchor provenance - `23371afb` -> `764f6018`, 2026-09-27 (T-0075 review round 1), Re-anchor provenance - `2697bf67` -> `45f32c3c`, 2026-09-30 (T-0087, after merging main `9af34e57`), Re-anchor provenance - `2b18f7ab` + `488053fc` -> `a1acd9b7`, 2026-09-27 (T-0023 merge of main) (+29 more)
+
+### Community 396 - "run_tool"
+Cohesion: 0.05
+Nodes (36): File Structure, 10. Testing, 11. Rollout / compatibility, 12. Resolved questions (2026-09-10 review), 13.11 Resolved — the three gaps, answered, 13.12 Two more exit-code traps — six of nine tools now, 13.13 Timeouts: most tools have no whole-scan cap, 13.14 `run()` returns a tuple, not a path (+28 more)
+
+### Community 397 - "owner_name"
+Cohesion: 0.05
+Nodes (25): Step 1: merge origin/main (a merge commit, mechanical conflicts only), Step 2: a `file://` origin is the local path it names (FIX crew_coord.py:889), Step 3: Azure DevOps markers are compared after percent-decoding (FIX crew_coord.py:816), Step 4: local-origin keys keep case and `.git` (FIX crew_coord.py:862), Step 5: a network URL with no host is could-not-tell (FIX crew_coord.py:783), Step 6: a failed push-config probe is unknown, never absent (FIX crew_coord.py:683), Step 7: the fake ssh never execs a `#!` script directly (FIX test_crew_coord.py:505), Step 8: sabotage for every new branch, docs, and the version one past origin/main (+17 more)
+
+### Community 398 - "compilerOptions"
+Cohesion: 0.05
+Nodes (36): compilerOptions, outDir, rootDir, extends, include, compilerOptions, outDir, rootDir (+28 more)
+
+### Community 399 - "test_crew_python_env.py"
+Cohesion: 0.13
+Nodes (29): _bad_values(), _block(), _call(), crew_fixtures_noexec_supported(), _logging_python_stub(), _posix(), _python_free(), _raw_function() (+21 more)
+
+### Community 400 - "_plan_with_slices"
+Cohesion: 0.08
+Nodes (31): _plan_with_slices(), _slice(), test_base_later_slice_refused(), test_base_main_with_a_glob_overlap_refused(), test_base_main_with_a_step_of_unknown_files_refused(), test_base_main_with_disjoint_glob_prefixes_allowed(), test_base_main_with_shared_files_refused(), test_base_main_with_two_overlapping_globs_cannot_tell() (+23 more)
+
+### Community 401 - "test_review_correct_acceptance.py"
+Cohesion: 0.12
+Nodes (35): _accepted(), _accepted_then_reserved(), _auto_kind(), _bytes(), _clean(), _cli(), _correct_cli(), _corrupt() (+27 more)
+
+### Community 402 - "test_review_limit.py"
+Cohesion: 0.12
+Nodes (31): _bundle(), _calls(), _env(), _fake_codex(), _field(), _lane(), _probe(), _review() (+23 more)
+
+### Community 403 - "config-reference.py"
+Cohesion: 0.08
+Nodes (29): _blank_key_added(), _blank_reason(), build(), _conf_deleted(), _conf_one_byte(), sabotage(), _config_md_deleted(), _crlf() (+21 more)
+
+### Community 404 - "test_external_tool_formats.py"
+Cohesion: 0.08
+Nodes (31): Added - `crew` 1.0.140: no new linter findings before a review round is reserved (L-0574), Codex CLI, External tool output formats crew relies on, gh, Pre-review linters (L-0574), wsl.exe, taskkill(), _codex_command() (+23 more)
+
+### Community 405 - "_retitle_preflight"
+Cohesion: 0.08
+Nodes (26): Re-anchor provenance - `5832b32a` -> `d276b268`, 2026-09-27 (T-0021 review round 4), _cells(), _decode(), compute(), compute(), _files_read(), _files_retitle(), compute() (+18 more)
+
+### Community 406 - "Evidence"
+Cohesion: 0.06
+Nodes (34): Approval, Ask, L-0535 direction - .NET development standards set (T-0086 slice), Open questions (default taken), Options, Recommendation, Acceptance checks, Approval (+26 more)
+
+### Community 407 - "crew_runapproval.py"
+Cohesion: 0.09
+Nodes (21): _all_on_table(), _any_value(), _beside_message(), _drop_messages(), _find_parts(), _fit(), _flag_width(), _git_row() (+13 more)
+
+### Community 408 - "_test/gate-venv.py"
+Cohesion: 0.10
+Nodes (30): assert_blocked(), check(), test_bare_raises_import(), test_check_helper(), test_helper_named_assert(), test_raises(), case_build_is_locked(), case_check_venv() (+22 more)
+
+### Community 409 - "guard"
+Cohesion: 0.09
+Nodes (31): guard(), shell(), test_a_call_with_no_session_id_gets_no_request(), test_a_command_carrying_the_owners_command_and_an_id_is_refused(), test_a_command_holding_a_line_break_gets_no_request(), test_a_command_that_only_reads_or_mentions_is_allowed(), test_a_glob_or_a_variable_nowhere_near_the_store_is_allowed(), test_a_machine_config_nested_too_deep_to_parse_is_off_and_refuses_nothing() (+23 more)
+
+### Community 410 - "parametrize"
+Cohesion: 0.08
+Nodes (37): _bad_receipt(), _goal_handoff(), _policy(), _receipt(), test_a_bad_receipt_is_warned_when_the_policy_approves(), test_a_receipt_not_the_owners_grants_nothing(), test_a_symlinked_receipt_grants_nothing_and_is_named(), test_a_ticket_state_that_cannot_be_told_stops() (+29 more)
+
+### Community 411 - "test_crew_backup.py"
+Cohesion: 0.09
+Nodes (30): _autoclear_repo(), _break_backup_root(), _broken_repo(), _global(), _newest(), _platform_repo(), _repo(), _root() (+22 more)
+
+### Community 412 - "test_crew_memory_migrate.py"
+Cohesion: 0.13
+Nodes (31): fm(), _migrate(), _project_folder(), _ps_quote(), rows(), run(), test_a_note_without_a_project_line_is_refused(), test_a_second_projects_folder_never_appends_to_the_first() (+23 more)
+
+### Community 413 - "test_review_budget.py"
+Cohesion: 0.10
+Nodes (31): _bytes(), _cli(), _grant(), _printed(), _read(), _repo(), _run_round(), _spend() (+23 more)
+
+### Community 414 - "test_review_run_fresh_bundle.py"
+Cohesion: 0.08
+Nodes (25): _commit_more(), _completed(), _finish_args(), _manifest(), _run(), _section(), _setup(), test_a_bundle_cut_before_a_new_commit_is_refused_with_no_round_spent() (+17 more)
+
+### Community 415 - "ast"
+Cohesion: 0.07
+Nodes (21): Changed — crew 1.1.15: C-0060: classify G4's `.crew/.ghdeploy` state path so T-0068's bookkeeping test passes when G4 lands, _all_constants(), crew_names(), add(), _docstring_ids(), _module_constants(), _normalise(), _samples() (+13 more)
+
+### Community 416 - "Brand"
+Cohesion: 0.08
+Nodes (7): Added, Brand, _merge(), test_logo_for_rejects_an_unknown_background(), test_logo_for_selects_the_variant_that_matches_the_background(), test_neutral_pack_has_no_logo_and_resolution_returns_absent(), test_solomon_logo_variants_resolve_to_existing_files()
+
+### Community 417 - "test_role_ladder.py"
+Cohesion: 0.06
+Nodes (20): Added, 1. Where Codex is right, and I change, 2. Where Codex is wrong, 3. Revised delta (only what changes in `04a`), 4. Remaining disagreements, Codex reviews Fable (and revises its own design), Critical Files for Implementation, Cross-review of `docs/review/04b-redesign-codex.md` against my design (`04a`) (+12 more)
+
+### Community 418 - "test_verify_gate_lock_sh.py"
+Cohesion: 0.10
+Nodes (21): Fixed — crew 1.3.27: the lock test no longer fails when it lists the lock mid-rename of `owner`, _age(), _git(), _lock(), _repo(), _repo_that_runs_rules(), _run_verify(), _seed_lock() (+13 more)
+
+### Community 419 - "crew"
+Cohesion: 0.05
+Nodes (38): crew, Lifecycle commands, Re-anchor provenance - `12682e41` + `d2444be9` -> `e95e5964`, 2026-09-27 (T-0075 merges main), Re-anchor provenance - `2697bf67` -> `45f32c3c`, 2026-09-30 (T-0087, after merging main `9af34e57`), Re-anchor provenance - `2b18f7ab` + `bcb77ce2` -> `c2ae46ab`, 2026-09-27 (T-0021 review round 3 and its merge of main), Re-anchor provenance - `308ac2fa` -> `c9867c59`, 2026-10-03 (T-0063, crew 1.0.182), Re-anchor provenance - `385eadd5` -> `bcb77ce2`, 2026-09-26 (T-0021 review round 2), Re-anchor provenance - `50a275ea` + `81685adf` -> `360c4029`, 2026-09-28 (T-0010-solo merges T-0079's `e6e10432`) (+30 more)
+
+### Community 420 - "Diagrams"
+Cohesion: 0.05
+Nodes (39): Architecture, Data flow, Data flow crew config, Data flow crew config autoclear, Data flow crew config menu, Data flow crew config no python, Data flow crew config ratchet, Data flow crew config read (+31 more)
+
+### Community 421 - "crew_bridge.py"
+Cohesion: 0.07
+Nodes (23): Step 1: the doorbell grammar and `ring` / `receive`, Step 2: the command text, docs, verify rule, T-0032 plan            spec: docs/tickets/T-0032/spec.md, cmd_receive(), cmd_ring(), cmd_ring_to(), change(), compose() (+15 more)
+
+### Community 422 - "test_anchor_trigger_fixpoint.py"
+Cohesion: 0.08
+Nodes (21): _git(), _read(), _refresh_codemap(), _refresh_diagram(), test_a_change_only_under_the_deny_list_does_not_stale_a_map(), test_a_diagram_goes_behind_when_code_moves(), test_a_diagram_is_measured_against_its_own_anchors_line(), test_a_diagram_with_no_anchor_is_behind() (+13 more)
+
+### Community 423 - "_repo"
+Cohesion: 0.08
+Nodes (38): _header(), _raw_config(), _repo(), _spec_text(), test_a_missing_listing_module_still_refuses_with_exit_2(), test_an_unknown_via_is_still_refused(), test_approval_bad_value_reads_human(), test_approval_default_is_risk() (+30 more)
+
+### Community 424 - "test_crew_tfplan.py"
+Cohesion: 0.11
+Nodes (24): _change(), _field(), plan_bytes(), repo(), _show(), _sidecar_path(), _summarize(), test_a_missing_binary_is_refused() (+16 more)
+
+### Community 425 - "_setup"
+Cohesion: 0.07
+Nodes (30): _entry(), _setup(), test_a_directory_at_the_config_path_is_unreadable(), test_a_newline_in_a_name_cannot_forge_a_row(), test_a_path_open_refuses_is_unreadable_not_absent(), test_a_target_that_is_not_text_is_invalid_never_an_exception(), test_an_upgraded_repo_empty_map_hides_no_machine_entry(), test_bom_is_read() (+22 more)
+
+### Community 426 - "test_metrics_location.py"
 Cohesion: 0.09
 Nodes (29): _bare_repo_lane(), _blind_git(), _const(), _lane(), _main_crew(), _metrics_sites(), _rows(), _separate_git_dir_lane() (+21 more)
 
-### Community 581 - "ps-install-keys.sh"
-Cohesion: 0.33
-Nodes (8): check(), green(), grey(), red(), run_case(), ps-install-keys.sh script, win(), XDG_CACHE_HOME
-
-### Community 582 - "test_change_command.py"
-Cohesion: 0.10
-Nodes (9): test_a_zero_is_not_read_as_not_required(), test_absent_means_false_and_unreadable_means_true(), test_require_for_production_ratchets_and_true_is_the_narrower_value(), test_sdp_template_is_constant(), test_the_change_block_is_declared_in_both_layers(), test_the_migration_is_reported_in_both_places_it_is_reported(), test_the_schema_7_bump_reaches_a_repo_at_schema_6(), test_the_templates_carry_the_block_at_the_current_schema() (+1 more)
-
-### Community 583 - "Holds and mailbox states"
-Cohesion: 0.20
-Nodes (9): Clocks you cannot stop, Decoding `InPlaceHolds`, Hold is four things, not one, Holds and mailbox states, `Test-MailboxPreservation.ps1` verdicts, The command that starts the answer, The licence rule, stated once more, Three states (and a fourth that means "too late") (+1 more)
-
-### Community 584 - "test_review_run_train.py"
+### Community 427 - "test_review_run_train.py"
 Cohesion: 0.10
 Nodes (25): _approve(), _bundle(), _entries(), _lanes(), _ledger_snapshot(), _run(), _spec(), _spend_budget() (+17 more)
 
-### Community 585 - "Holds and mailbox states"
-Cohesion: 0.20
-Nodes (9): Clocks you cannot stop, Decoding `InPlaceHolds`, Hold is four things, not one, Holds and mailbox states, `Test-MailboxPreservation.ps1` verdicts, The command that starts the answer, The licence rule, stated once more, Three states (and a fourth that means "too late") (+1 more)
+### Community 428 - "build.py"
+Cohesion: 0.08
+Nodes (21): crew 1.1.0 — C-0006: version-free guide file names, Standing rule - LibreOffice runs on Linux only, apply_house_style(), build_one(), build_source(), check(), convert_for_os(), dedent_fences() (+13 more)
 
-### Community 586 - "Configuration reference"
-Cohesion: 0.13
-Nodes (14): Configuration reference, Cross-platform command notes, Environment variable overrides, Full config schema, Jira, MCP connector routing, Protecting the config file, Setting them (+6 more)
-
-### Community 587 - "Auth setup for Intune Graph"
-Cohesion: 0.20
-Nodes (9): Auth setup for Intune Graph, Certificate auth, Contents, Diagnosing failures, Mode 1: app registration (client credentials), Mode 2: device code flow, Mode 3: Azure CLI passthrough, Permission scopes (+1 more)
-
-### Community 588 - "test_crew_inflight.py"
-Cohesion: 0.07
-Nodes (23): _cli(), _snapshot(), test_claim_writes_nothing_outside_inflight(), test_claude_pid_not_an_ancestor_is_not_the_holder(), test_cli_claim_starts_one_beat_loop_then_release(), test_cli_clear_refused_exit_3(), test_cli_holds_json(), test_cli_holds_unknown_exits_0() (+15 more)
-
-### Community 589 - "Changing data in KnowBe4"
-Cohesion: 0.20
-Nodes (9): Active Directory Integration (ADI), Changing data in KnowBe4, Choosing a route, Console-only operations, Find out what exists before planning around it, Graph API (GraphQL), SCIM 2.0, The drift problem (+1 more)
-
-### Community 590 - "Mailgun"
-Cohesion: 0.20
-Nodes (9): 1. Setup (check first, every session), 2. Send mail, 3. Receive mail, 4. Reports (what happened to messages), 5. Statistics, 6. Configure (anything else), Mailgun, Output style (+1 more)
-
-### Community 591 - "Editing a flow definition"
-Cohesion: 0.20
-Nodes (9): Adding an action, After the write, Connectors and connection references, Constraints the service enforces at save, Editing a flow definition, Read, Removing a dynamically-added trigger input, Shape of the data (+1 more)
-
-### Community 592 - "Installing terraform-docs"
-Cohesion: 0.20
-Nodes (9): After installing, asdf — preferred when the repo has a .tool-versions, Docker, Go, Installing terraform-docs, Linux, Pick a version before installing, Python (+1 more)
-
-### Community 593 - ".vsdx internals (MS-VSDX)"
-Cohesion: 0.20
-Nodes (9): 1. Package layout, 2. Coordinate system and units, 3. The Cell model, 4. Geometry sections, 5. Connectors and glue, 6. Colors, fills, text, 7. Failure modes, Contents (+1 more)
-
-### Community 594 - "Get-GroupCatalog"
-Cohesion: 0.18
-Nodes (20): Expand-GroupSpec(), Expand-SelectionSpec(), Expand-SkillsSpec(), Get-Group(), Get-GroupCatalog(), Get-GroupSelectedCount(), Get-MenuLabel(), Get-SelectedSkillCount() (+12 more)
-
-### Community 595 - "The layers"
-Cohesion: 0.15
-Nodes (12): 1-2. Marketplace gate and smoke, 3. The verify gate, 4. The local CI suite, 5. Regression, 6-7. CI and receipts, Reporting a result, Test suites, directly, The layers (+4 more)
-
-### Community 596 - "_verify/smoke.sh"
-Cohesion: 0.24
-Nodes (4): check(), check_optional(), localgpu_cli_check(), smoke.sh script
-
-### Community 597 - "sys"
-Cohesion: 0.04
-Nodes (95): Added, Changed, Fixed, [Unreleased] - 2026-09-28, add_peer(), _add_peer(), _ask(), _check() (+87 more)
-
-### Community 598 - "config-reference.py"
-Cohesion: 0.16
-Nodes (13): build(), _config_md_deleted(), _crlf(), _crlf_one_byte(), _default_changed(), edit(), _one_byte(), _preamble_one_byte() (+5 more)
-
-### Community 599 - "Re-anchor provenance - `f4adf923` -> `328fdf4a`, 2026-09-30 (T-0028 round-7 fixes, crew 1.0.85 re-set)"
-Cohesion: 0.03
-Nodes (119): Added — `crew` 1.0.76: tooling reliability — tool-failure refunds, golden replay, seam contracts, a canary review (T-0087), Changed — `crew` 1.0.128: harmless stray lines beside findings no longer burn a review round (L-0576), Changed — `crew` 1.0.135: the standards proposals docstring and crew-qa-standards R5 state L-0576's recovered verdict (L-0598), Changed — `crew` 1.0.65: gate first — no review round on a tree the verify gate has not passed, Changed — crew 1.1.2: the shortfall rule says its wording list cannot be complete (L-0604), crew 1.1.3 — L-0518 (tooling half): one locked read authorizes a gate skip; a gate that cannot run is exit 2, Re-anchor provenance - `f4adf923` -> `328fdf4a`, 2026-09-30 (T-0028 round-7 fixes, crew 1.0.85 re-set), Re-anchor provenance - `f4adf923` -> `328fdf4a`, 2026-09-30 (T-0028 round-7 fixes, crew 1.0.85 re-set) (+111 more)
-
-### Community 600 - "3. Crew departs from three community best practices, on purpose"
-Cohesion: 0.22
-Nodes (8): 1. Specialised subagents rather than the clone pattern, 2. Twenty-six slash commands, 3. A multi-agent system at all, 3. Crew departs from three community best practices, on purpose, Consequences, Context, Decision, The rule crew already followed without knowing it
-
-### Community 601 - "3. Auth for the MCP servers"
-Cohesion: 0.13
-Nodes (14): 1. Install the obsidian-vault plugin and repair the vault, 1a. Install and initialize, 1b. Run doctor — this is the actual repair, 1c. Optional: plugin set review, 2. Publish the MCP servers to npm (unlocks `npx` installs), 3. Auth for the MCP servers, 3a. User-scope app (for `mcp-o365-user` — your own mail/calendar/files), 3b. Admin-scope servers — tier 1: nothing but `az login` (fastest) (+6 more)
-
-### Community 602 - "test_client_bridge.py"
-Cohesion: 0.15
-Nodes (16): _client(), _msg(), test_a_late_answer_to_an_abandoned_request_is_not_given_to_the_next(), go(), test_a_refusal_from_the_bridge_is_queued_for_peer_read(), test_an_answer_without_request_id_is_accepted_from_an_older_bridge(), go(), test_concurrent_requests_of_one_type_get_their_own_answers() (+8 more)
-
-### Community 603 - "adminAuth.ts"
-Cohesion: 0.12
-Nodes (20): Added, Landmines, AdminAuthMode, AdminCredentialChain, AZURE_CLI_WELL_KNOWN_CLIENT_ID, buildAdminCredential(), buildCliLink(), buildDeviceLink() (+12 more)
-
-### Community 604 - "test_crew_notify_hooks.py"
-Cohesion: 0.11
-Nodes (20): _direct(), _env(), _Fake, _fake_telegram(), _home(), _payload(), _read(), _repo() (+12 more)
-
-### Community 605 - "fake_deploy_bin.py"
-Cohesion: 0.03
-Nodes (84): Added — terraform-lsp, angular-lsp, sql-lsp and css-lsp 0.1.0: four language-server plugins, Changed — ai-connect 0.2.0: every session on a machine is online at once, Landmines, Test plan (summary), Exclusions, [0.1.12] - 2026-10-12, [0.1.8] - 2026-10-12, Added (+76 more)
-
-### Community 606 - "L-0653 sleep log and morning summary          status: spec   risk: med"
-Cohesion: 0.17
-Nodes (11): Acceptance checks, Approval, Dependencies, Design, Evidence, Exclusions, Intent, L-0653 sleep log and morning summary          status: spec   risk: med (+3 more)
-
-### Community 607 - "parametrize"
+### Community 429 - "test_git_allow_differential.py"
 Cohesion: 0.09
-Nodes (34): _bad_receipt(), _goal_handoff(), _policy(), _receipt(), test_a_bad_receipt_is_warned_when_the_policy_approves(), test_a_receipt_not_the_owners_grants_nothing(), test_a_symlinked_receipt_grants_nothing_and_is_named(), test_a_ticket_state_that_cannot_be_told_stops() (+26 more)
+Nodes (23): _accepted(), _check(), corpus(), _cross(), _divergences(), _fresh(), _fuzz(), _parse() (+15 more)
 
-### Community 608 - "crew-execute"
-Cohesion: 0.22
-Nodes (8): Before review: the self-check, Core principle, crew-execute, Four things stop you, and only these, Narration, Per step, Rulings, not stalls, When a step's output does not match the plan's expectation
+### Community 430 - "test_qa_audit.py"
+Cohesion: 0.15
+Nodes (34): _ci(), _cli(), _status(), test_a_check_that_raises_is_unknown_not_dropped(), test_cli_json_is_one_row_per_check(), test_cli_prints_gaps_first_and_exits_0_without_strict(), test_cli_strict_fails_on_a_gap_or_unknown(), test_h2_a_commented_out_invocation_does_not_count() (+26 more)
 
-### Community 609 - "crew-plan"
-Cohesion: 0.22
-Nodes (8): Core principle, crew-plan, Files: must sit inside the spec's Touch, No placeholders, Self-review, before showing the human, Task right-sizing, Task structure, The gate
+### Community 431 - "test_review_auto_accept.py"
+Cohesion: 0.08
+Nodes (21): _direction(), _indented(), _one_missing(), _repo(), _review_json(), _review_json_path(), _review_json_with(), change() (+13 more)
 
-### Community 610 - "Changelog"
+### Community 432 - "Plugin reference"
+Cohesion: 0.05
+Nodes (39): Agents — 2, Agents — one per `agents/*.md`, AI Connect has moved, `angular-lsp` — Angular template language server, `bash-lsp` — Bash language server, Bundled skills — 29, Bundled skills — 3, Commands — 11 (+31 more)
+
+### Community 433 - "run"
+Cohesion: 0.14
+Nodes (7): invocation(), run(), TestComplete, TestCouldNotTell, TestLimitsReference, TestNeverEchoes, TestTruncated
+
+### Community 434 - "review_prompt.py"
+Cohesion: 0.09
+Nodes (26): Changed — crew 1.2.59: the review prompt shows a literal four-field finding and a literal READ line (L-0858), Fixed — `crew` 1.0.83: the review prompt tells a known-empty exclusion list from an unrecorded one (T-0099), Supplements GEN-12, GEN-12 Verification evidence matches the final HEAD, GEN-12 Verification evidence matches the final HEAD, _artifact_lines(), _ask(), build() (+18 more)
+
+### Community 435 - "test_review_lint_rules.py"
+Cohesion: 0.10
+Nodes (27): Fixed — crew 1.3.11: four flaky or environment-dependent gate tests made deterministic, _line_of(), _mutated(), _only(), test_canary_regexes_hit_the_regex_canaries(), test_canary_render_refuses_a_directory_or_token_of_the_wrong_shape(), test_comments_and_blank_lines_between_rules_are_skipped(), test_empty_file_is_refused_as_empty() (+19 more)
+
+### Community 436 - "test"
+Cohesion: 0.06
+Nodes (37): concurrency, cancel-in-progress, group, run, jobs, select, test, os (+29 more)
+
+### Community 437 - "crew_tracker_events.py"
+Cohesion: 0.09
+Nodes (20): _age(), _answer(), begin(), _claim(), _decode(), discriminator(), _encode(), event_cli() (+12 more)
+
+### Community 438 - "_write"
+Cohesion: 0.13
+Nodes (35): _backups(), _between_check_and_replace(), check(), _edit(), _fixture_bytes(), _read(), test_a_held_machine_lock_is_a_refusal_with_nothing_written(), test_a_malformed_overrides_table_in_the_machine_file_is_a_conflict() (+27 more)
+
+### Community 439 - "test_crew_memory.py"
+Cohesion: 0.07
+Nodes (24): _bash_argv(), _case_insensitive(), _cli(), _ps_quote(), _pwsh_argv(), run(), _symlink(), test_check_empty_dir_is_clean() (+16 more)
+
+### Community 440 - "test_crew_orchestrate.py"
 Cohesion: 0.12
-Nodes (16): [1.2.11] - 2026-10-08, [1.2.12] - 2026-10-09, [1.2.1] - 2026-10-08, [1.2.8] - 2026-10-08, [1.2.9] - 2026-10-08, [2026-07-28], Added, Changed — crew 1.2.10: the diagrams L-0713 left stale re-drawn against the code (L-0713 follow-up) (+8 more)
+Nodes (28): _cli(), _counter(), _ledger(), _limit(), _mutant(), _race(), stale(), repo() (+20 more)
 
-### Community 611 - "Stack: Python"
-Cohesion: 0.22
-Nodes (8): Candidate standards (not gated), LSP, Pitfalls that cost time, Stack: Python, Standards, Verification, verify.json rule to propose, When this applies
-
-### Community 612 - "test_the_helper_never_reads_a_failed_map_probe_as_no_map"
-Cohesion: 0.40
-Nodes (5): _git_wrapper(), _helper(), test_an_unreadable_ledger_is_reported_as_could_not_tell(), test_the_helper_bounds_its_map_probes_by_the_deadline(), test_the_helper_never_reads_a_failed_map_probe_as_no_map()
-
-### Community 613 - "test_crew_trailers.py"
+### Community 441 - "test_crew_trailers.py"
 Cohesion: 0.11
 Nodes (26): _check(), _global_layer(), _read(), _repo_layer(), test_a_corrupt_layer_is_unknown_not_empty(), test_a_linked_worktree_reads_the_main_checkouts_list(), test_a_malformed_value_is_unknown(), test_a_repo_empty_list_does_not_disarm_the_global_list() (+18 more)
 
-### Community 614 - "test_nuclei_defaults.py"
+### Community 442 - "test_install_policy.py"
+Cohesion: 0.06
+Nodes (19): _global(), test_a_cloned_repo_cannot_widen_the_machine_owners_choice(), test_a_name_crew_does_not_ship_is_inert_at_every_policy(), test_a_shipped_name_follows_the_policy(), test_a_widening_is_marked_and_a_narrowing_is_not(), test_an_unknown_policy_collapses_to_the_floor_not_the_default(), test_auto_requires_both_layers_to_say_auto(), test_case_and_whitespace_are_tolerated_but_nothing_else_is() (+11 more)
+
+### Community 443 - "_good"
+Cohesion: 0.10
+Nodes (32): _already(), _cp1252_cli(), _final_by(), build(), _final_row_edit(), build(), _final_then(), build() (+24 more)
+
+### Community 444 - "test_verify_trust_auto.py"
+Cohesion: 0.14
+Nodes (32): _check(), _commit(), _config(), _git(), _repo(), test_disabled(), test_failed_probe(), test_git_missing() (+24 more)
+
+### Community 445 - "test_nuclei_defaults.py"
 Cohesion: 0.09
 Nodes (27): gz(), _must_not_run(), _Proc, _rate_flags_in(), _scratch_home(), test_cmd_scan_and_adapter_build_the_same_argv(), fake_subprocess_run(), test_every_emitted_rate_limit_carries_rld_1s() (+19 more)
 
-### Community 615 - "run_tests"
+### Community 446 - "rule"
+Cohesion: 0.11
+Nodes (5): diff_rules(), rule_key(), rule(), TestApply, TestDiffRules
+
+### Community 447 - "test_incremental.py"
+Cohesion: 0.08
+Nodes (20): embedder(), FakeEmbedder, home(), localgpu MCP tests, Running them, Sabotage log, What each file covers, FlakyEmbedder (+12 more)
+
+### Community 448 - "test_helper_never_dispatches"
+Cohesion: 0.06
+Nodes (30): Added — `crew`: a `github` deploy entry and `crew_ghdeploy.py check` (T-0045, slice 1), Before landing, Cloud handoff: L-0644, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code, Before landing, Cloud handoff: L-0645 (+22 more)
+
+### Community 449 - "vault_recall.py"
+Cohesion: 0.11
+Nodes (21): Entry points, add_parsers(), cmd_recall(), default_order(), is_excluded(), iter_notes(), kind_of(), link_target() (+13 more)
+
+### Community 450 - "_minted"
+Cohesion: 0.12
+Nodes (33): Original text (verbatim, from T-0012 spec.md ## Intent (second paragraph; this ticket takes the part from "After the split approval" on) and plan.md Step 3), _cli_inproc(), _minted(), _plan_ticket(), _repeated_message(), _run(), _set_status(), test_a_done_check_that_raises_is_could_not_tell() (+25 more)
+
+### Community 451 - "crew_recall.py"
+Cohesion: 0.07
+Nodes (24): Approval, Dependencies, Design, Evidence, Exclusions, Intent, L-0675: crew passes the repo's project to vault recall and falls back cleanly on an older CLI          status: spec   risk: med, Open questions for the owner (+16 more)
+
+### Community 452 - "_result"
 Cohesion: 0.10
-Nodes (10): arm_docker_argv(), bounded(), chown_tree(), container_user(), EvalError, grade_docker_argv(), GradingInfra, invoke() (+2 more)
+Nodes (22): archive(), create(), _delegated(), describe(), _event_cli(), exit_code(), _gate(), _jira_only() (+14 more)
 
-### Community 616 - "Auth: SigV4 for Amazon OpenSearch Service"
-Cohesion: 0.22
-Nodes (8): Auth: SigV4 for Amazon OpenSearch Service, Credential resolution, Diagnosing a 403 (decision order), Fine-grained access control mapping, Least privilege, Master-user (basic auth) variant, OpenSearch Serverless (`aoss`) — not this skill's default, The model in one line
+### Community 453 - "house_style.py"
+Cohesion: 0.09
+Nodes (21): HTML, _cap(), cards_css(), _case_core(), chip_css(), _guide_base_css(), is_preserved(), main() (+13 more)
 
-### Community 617 - "Authentication and bootstrap"
-Cohesion: 0.22
-Nodes (8): Authentication and bootstrap, Enabling org-level API access, Errors, Getting a key, Headers, Rate limiting, Redirects need a method-preserving handler, The bootstrap sequence
+### Community 454 - "_repo"
+Cohesion: 0.11
+Nodes (33): _repo(), _rows(), test_a_new_default_key_appears_without_edit(), test_a_refused_snapshot_probe_names_the_refusal(), test_choices_are_filtered_through_the_merged_file(), test_cli_refuses_an_explicitly_empty_value(), test_cli_refuses_malformed_input_with_exit_2(), test_cli_subprocess_prints_no_traceback() (+25 more)
 
-### Community 618 - "check-diagram-embeds.py"
-Cohesion: 0.16
-Nodes (10): _embed(), main(), _read(), _replace(), mutate(), _restored(), run(), _write() (+2 more)
+### Community 455 - "test_crew_autopilot_review_policy.py"
+Cohesion: 0.11
+Nodes (26): _blocked(), _change(), _config(), _findings_round(), _fixes(), _head(), test_a_bundle_rebuild_that_raises_stops(), test_a_line_carried_twice_is_owed_twice() (+18 more)
 
-### Community 619 - "Common tasks"
-Cohesion: 0.22
-Nodes (8): 1. Bulk DNS export, 2. Bulk DNS import, 3. DNS upsert (create or update by name+type), 4. Cache purge: targeted vs full, 5. Mint a least-privilege token (read-only DNS auditor), 6. List all zones in an account, 7. Find a proxied record's real origin, Common tasks
+### Community 456 - "test_crew_bridge_hub.py"
+Cohesion: 0.13
+Nodes (28): _grant(), _hub(), _lane_file(), _remote(), run(), test_a_corrupt_start_record_is_unknown(), test_a_lane_file_that_is_not_utf8_is_unknown(), test_a_lane_file_without_a_readable_worktree_is_unknown() (+20 more)
 
-### Community 620 - "test_crew_autopilot_fences.py"
-Cohesion: 0.17
-Nodes (15): Acceptance checks, _clean(), _closer(), _corpus(), _items(), _MAIN_open_items(), test_a_fence_after_an_item_is_not_unexplained(), test_a_fence_that_opens_the_section_is_an_item() (+7 more)
+### Community 457 - "test_gate_command.py"
+Cohesion: 0.09
+Nodes (18): _flat(), _read(), _requires_bitbucket(), _run_bb(), test_a_missing_skill_is_a_stop_not_a_warning(), test_bitbucket_merge_gate_sh_accepts_every_flag_gate_md_passes(), test_bitbucket_merge_gate_sh_has_no_status_subcommand(), test_block_refuses_and_does_not_even_export() (+10 more)
 
-### Community 621 - "Drata API — Resource Map & Conventions"
-Cohesion: 0.22
-Nodes (8): Core resource groups, Document downloads (policies & evidence), Drata API — Resource Map & Conventions, Key object fields (frequently used), MCP option, Pagination, Query params worth knowing, Workspaces
+### Community 458 - "_bundle"
+Cohesion: 0.07
+Nodes (23): _base(), _bundle(), _plain(), test_a_config_change_the_bundle_carries_is_the_one_used(), test_a_config_it_cannot_read_is_could_not_check(), test_a_fifo_is_could_not_check_and_never_blocks(), test_a_manifest_without_a_bundle_hash_is_could_not_check(), test_a_narrowed_live_config_does_not_narrow_the_bundles() (+15 more)
 
-### Community 622 - "Operator safety: the irreversible steps and their gates"
-Cohesion: 0.22
-Nodes (8): Gate 1 - Account deletion (cleanup, Step 30), Gate 2 - Recover an inactive mailbox (restore, Path 3), Gate 3 - Permanent destruction (restore, Path 5), Not a gate - a refusal: licence removal, Not a gate - a refusal: the deprecated export script, Operator safety: the irreversible steps and their gates, Rules that apply to every gate, Steps that are reversible but still need a stated count
+### Community 459 - "test_review_run_same_family.py"
+Cohesion: 0.11
+Nodes (31): _ledger_cli(), _qa(), _resolve(), _run(), _setup(), _status_line(), test_a_bad_same_family_reason_on_the_ledger_cli_is_a_handled_refusal(), test_a_claude_reservation_with_no_authors_is_refused_with_no_round_spent() (+23 more)
 
-### Community 623 - "Operator safety: the irreversible steps and their gates"
-Cohesion: 0.22
-Nodes (8): Gate 1 - Account deletion (cleanup, Step 30), Gate 2 - Recover an inactive mailbox (restore, Path 3), Gate 3 - Permanent destruction (restore, Path 5), Not a gate - a refusal: licence removal, Not a gate - a refusal: the deprecated export script, Operator safety: the irreversible steps and their gates, Rules that apply to every gate, Steps that are reversible but still need a stated count
-
-### Community 624 - "test_setup_verify_templates.py"
+### Community 460 - "test_setup_verify_templates.py"
 Cohesion: 0.14
 Nodes (27): _add_case(), _case(), _path_without_mmdc(), _repo(), _run(), _smoke_with(), test_a_background_child_does_not_hold_the_runner_open(), test_an_interrupted_runner_leaves_no_capture_file() (+19 more)
 
-### Community 625 - "test_asset_encoding.py"
-Cohesion: 0.18
-Nodes (7): _run_init(), test_init_copies_readme_byte_identical(), test_init_copies_readme_byte_identical_under_non_utf8_locale(), test_init_does_no_locale_dependent_text_io(), test_init_writes_config_that_reparses_as_utf8_json(), test_readme_asset_still_carries_non_ascii(), _written_readme()
+### Community 461 - "test_a_clean_linter_s_detached_leftover_is_ended"
+Cohesion: 0.07
+Nodes (19): Fixed — crew 1.3.279: wall-clock tests no longer flake on a busy runner, the relay's AI-Connect-first order is tested, and `production.*` keys name the version they shipped in (CLDDEV-218, CLDDEV-223, CLDDEV-221), 5. A pre-review linter's leftover processes are ended before the linter is reaped, Consequences, Context, Decision, Rejected option, _kill_quietly(), test_a_clean_linter_s_detached_leftover_is_ended() (+11 more)
 
-### Community 626 - "KnowBe4 Admin"
-Cohesion: 0.22
-Nodes (8): Judgement calls worth making out loud, KnowBe4 Admin, Reference files, Step 1 — Route the task before writing anything, Step 2 — Check three things before running anything, Step 3 — Do the work, Step 4 — Report back, Troubleshooting SCIM sync
-
-### Community 627 - "Windows setup"
-Cohesion: 0.22
-Nodes (8): Notes, Python, Run the dispatcher (needed for topics / concurrent questions), Send a notification, Set the token (and SMTP creds if used), Status / stop, Where config and spool live, Windows setup
-
-### Community 628 - "Visio COM automation"
-Cohesion: 0.22
-Nodes (8): Cells, Cleanup — the part everyone gets wrong, Connectors and glue, Object model, Reading an existing file, Saving and exporting, Stencils and masters, Visio COM automation
-
-### Community 629 - "Server (Manager) API — JWT"
-Cohesion: 0.22
-Nodes (8): Authentication, credentials, RBAC & TLS, Credentials — where they come from, Get a token, Indexer API — basic auth, RBAC, Server (Manager) API — JWT, TLS on-prem, Token lifetime
-
-### Community 630 - "test_guard_spawns.py"
-Cohesion: 0.22
-Nodes (10): _programs(), _python_runs(), _repo(), test_a_declared_deploy_still_takes_the_full_gate(), test_role_write_guard_allow_path_starts_no_helper_programs(), test_role_write_guard_still_blocks_a_restricted_role(), test_the_allow_path_starts_no_helper_programs(), _traced() (+2 more)
-
-### Community 631 - "build.py"
-Cohesion: 0.13
-Nodes (16): crew 1.1.0 — C-0006: version-free guide file names, apply_house_style(), build_one(), build_source(), check(), dedent_fences(), demote_headings(), fenced_block_count() (+8 more)
-
-### Community 632 - "[1.2.0] - 2026-10-08"
-Cohesion: 0.01
-Nodes (219): [1.2.0] - 2026-10-08, Added, Added, Added, Added, Added, Added, Added (+211 more)
-
-### Community 633 - "threading"
-Cohesion: 0.05
-Nodes (34): forward(), main(), pump(), serve(), _reset_process_mutexes(), check(), _drain(), _json() (+26 more)
-
-### Community 634 - "fix.md"
-Cohesion: 0.25
-Nodes (7): 0. Debug first if this is a defect, 1. Direction — one line, 2. Spec — six short sections, 3. Plan — one step, 4. Implement, tests, docs, 5. Review — one round, 6. Done
-
-### Community 635 - "shlex"
-Cohesion: 0.15
-Nodes (7): focus_remedy(), FocusLock, FocusLockError, paste_safe(), posix_quoted(), ps_quoted(), remove_by_hand()
-
-### Community 636 - "sdp-sync.md"
-Cohesion: 0.25
-Nodes (7): Configuration, Four SDP-specific traps, Preconditions, Pull (default), Push (`--push --to <status>`), Sync at boundaries only, The id, and the local key
-
-### Community 637 - "split.md"
-Cohesion: 0.25
-Nodes (7): 1. Read the ticket before judging it, 2. Decide whether it is too large — with evidence, 3. Propose the split — do not create anything yet, 4. Confirm — one yes for the whole set, 5. Create, 6. Report, Preconditions — name the one that failed, stop
-
-### Community 638 - "The five contradictions the document records about itself"
-Cohesion: 0.25
-Nodes (7): 1. Skills versus context bloat, 2. Custom subagents versus the clone pattern, 3. Auto-formatting hooks, 4. Planning mode versus manual plans, 5. Documentation volume, Reading the document after this, The five contradictions the document records about itself
-
-### Community 639 - "boom"
-Cohesion: 0.08
-Nodes (18): _cli_prod(), _crash_with(), test_cli_crash_prints_ask(), test_cli_crash_that_cannot_be_described_prints_ask(), boom(), test_cli_crash_whose_reason_cannot_be_built_prints_ask(), test_cli_fallback_is_one_line_when_deploy_allowed_raises(), test_cli_json_fallback_is_one_line() (+10 more)
-
-### Community 640 - "test_crew_bridge_hub.py"
-Cohesion: 0.13
-Nodes (26): _grant(), _hub(), _lane_file(), _remote(), run(), test_a_corrupt_start_record_is_unknown(), test_a_lane_file_that_is_not_utf8_is_unknown(), test_a_lane_file_without_a_readable_worktree_is_unknown() (+18 more)
-
-### Community 641 - "Runbooks"
-Cohesion: 0.25
-Nodes (7): Format, Generating from real work, Incident capture, Runbooks, The index, Verification is the whole value, When one gets written
-
-### Community 642 - "test_tmp_hygiene.py"
-Cohesion: 0.19
-Nodes (11): _auto_clear(), _read(), _sender_pids(), _sent(), test_auto_clear_sender_leaves_nothing_after_sending(), test_auto_clear_sender_leaves_nothing_when_killed(), test_every_test_gets_its_own_tmpdir(), test_run_tests_sh_leaves_tmpdir_empty() (+3 more)
-
-### Community 643 - "Stack: Angular"
-Cohesion: 0.22
-Nodes (8): AngularJS (1.x) additions, LSP, Pitfalls that cost time (Angular 2+), Stack: Angular, Standards, Verification, verify.json rule to propose, When this applies
-
-### Community 644 - "Stack: .NET"
-Cohesion: 0.22
-Nodes (8): LSP, .NET Framework 4.8 (legacy), Pitfalls that cost time (modern .NET), Stack: .NET, Standards, Verification, verify.json rule to propose, When this applies
-
-### Community 645 - "Stack: SQL (SQL Server / MySQL / PostgreSQL)"
-Cohesion: 0.22
-Nodes (8): LSP, Per-engine locking and isolation, Pitfalls that cost time (all three engines), Stack: SQL (SQL Server / MySQL / PostgreSQL), Standards, Verification, verify.json rule to propose, When this applies
-
-### Community 646 - "Working with Codex"
-Cohesion: 0.11
-Nodes (16): Is that record about THIS diff (was Step 1a), Confirming recall reaches your sessions, Measured against the real `vault_ops.py recall`, 2026-09-23, Reading `--stats`, The seeded-note proof, Where recall comes from, Which channel reaches which agent, Generate the files (+8 more)
-
-### Community 647 - "resolve"
+### Community 462 - "crew_trailers.py"
 Cohesion: 0.10
-Nodes (22): path_of(), resolve(), state_of(), test_an_absolute_note_path_is_refused_as_absolute(), test_bom_memory_and_bom_config(), test_colon_in_any_segment_is_malformed(), test_cr_only_line_breaks_are_line_breaks(), test_crew_vault_path_null_or_empty_is_unset() (+14 more)
+Nodes (21): Forbidden commit trailers (T-0066, crew 1.0.328), check(), commit_refusal(), _commits(), _common(), _config(), forbidden(), _gh_merge_at() (+13 more)
 
-### Community 648 - "_BashReader"
-Cohesion: 0.16
-Nodes (4): _BashReader, finish(), _Cmd, Unparsed
-
-### Community 649 - "render.py"
-Cohesion: 0.18
-Nodes (16): _chips(), _day(), _duration(), render_email_html(), render_email_text(), render_pdf(), kv_table(), _session_card() (+8 more)
-
-### Community 650 - "test_reference_docs.py"
-Cohesion: 0.15
-Nodes (31): _cli(), _doc(), _lint(), _problems(), _repo(), test_a_documented_placeholder_is_not_a_secret(), test_a_fence_inside_a_blockquote_is_an_example_too(), test_a_fence_inside_an_entry_does_not_end_it() (+23 more)
-
-### Community 651 - "Obsidian memory contract"
-Cohesion: 0.13
-Nodes (12): Layout, Profile: canvas-maps (JSON Canvas in a memory vault), Schema, Three rules that are not style, ASCII, if the vault requires it, Canvases hold no facts, Do not satisfy this by hand - start from a template, Evidence rules (+4 more)
-
-### Community 652 - "test_ps1_legacy_args.sh"
-Cohesion: 0.42
-Nodes (8): bad(), ok(), ps_quote(), run_legacy(), run_legacy_stdin(), sabotage_copy(), test_ps1_legacy_args.sh script, XDG_CACHE_HOME
-
-### Community 653 - "_minted"
-Cohesion: 0.11
-Nodes (36): Original text (verbatim, from T-0012 spec.md ## Intent (second paragraph; this ticket takes the part from "After the split approval" on) and plan.md Step 3), _cli_inproc(), _minted(), _plan_ticket(), _repeated_message(), _run(), _set_status(), test_a_done_check_that_raises_is_could_not_tell() (+28 more)
-
-### Community 654 - "The review contract"
-Cohesion: 0.25
-Nodes (7): Sections, in this order, The artifact rubric, The method, The review contract, The verdict, What a bad review looks like, Your stance
-
-### Community 655 - "test_crew_memory.py"
-Cohesion: 0.08
-Nodes (22): _bash_argv(), _case_insensitive(), _cli(), _ps_quote(), _pwsh_argv(), run(), _symlink(), test_check_empty_dir_is_clean() (+14 more)
-
-### Community 656 - "_fake_held"
-Cohesion: 0.11
-Nodes (14): _fake_held(), _held_repo(), _no_temp_anywhere(), test_a_board_at_the_vault_root_still_writes(), test_a_component_with_no_recorded_identity_is_could_not_tell(), test_a_recorded_inode_of_zero_is_could_not_tell(), recording(), zero_for_middle() (+6 more)
-
-### Community 657 - "Authentication, regions, and headers"
-Cohesion: 0.25
-Nodes (7): Authentication, regions, and headers, Generating an API key, Getting a token, Regional hosts, Required headers on every API call, Response envelope, Troubleshooting auth
-
-### Community 658 - "Check Point Email Security API"
-Cohesion: 0.25
-Nodes (7): API map - which reference to read, Check Point Email Security API, Credentials - handle with care, Helper script, Quick start (the auth dance), Safety rails for destructive actions, Universal conventions
-
-### Community 659 - "Fixed"
-Cohesion: 0.05
-Nodes (46): Added, Changed — crew 1.2.53: the config ratchet diagram in crew's README cites the current line (L-0789), Fixed, A different drive is proven outside the repo, not merely unverifiable, A `\?\` extended-length path is never classified at all, A target outside the repo root entirely is not this guard's business, A THIRD case, beside absent and malformed-VALUE: the file itself is unreadable, `..` after a symlink is a platform-specific rule, not one algorithm (+38 more)
-
-### Community 660 - "tg.py"
-Cohesion: 0.13
-Nodes (15): Added, Fixed — crew 1.0.351, notify 1.1.2: notifications that failed, repeated, or said only "missing", Landmines, answer_callback(), api(), body_budget(), close_forum_topic(), create_forum_topic() (+7 more)
-
-### Community 661 - "What is loaded before the user's first message"
-Cohesion: 0.33
-Nodes (5): Measuring rather than estimating, Shrinking it, in order of payoff, The two counts that surprise people, What is loaded before the user's first message, What *not* to do
-
-### Community 662 - "vault_setup.py"
-Cohesion: 0.05
-Nodes (44): config_path(), _home(), read_config(), write_config(), cmd_schedule(), designated_host(), add_parsers(), apply_actions() (+36 more)
-
-### Community 663 - "Drata API — Authentication"
-Cohesion: 0.25
-Nodes (7): Auth troubleshooting, Drata API — Authentication, Feeding credentials to the helper script, Option A — API key (simplest), Option B — OAuth2 client credentials (recommended for prod / CI), Regional hosts (get this right first), Secret hygiene
-
-### Community 664 - "Drata Public API"
-Cohesion: 0.25
-Nodes (7): API map — which reference to read, API versions — v2 vs v1, Drata Public API, Helper script, Quick start, Safety rails for writes, Universal conventions
-
-### Community 665 - "make_repo"
-Cohesion: 0.03
-Nodes (86): archive_ticket(), make_repo(), test_drift_not_judged_before_approval(), test_focus_show_index_fallback_is_not_focus(), _folder_only(), _index(), _lane(), _listing_fails() (+78 more)
-
-### Community 666 - "_watch_repo"
-Cohesion: 0.18
-Nodes (11): test_watch_a_state_file_without_the_entry_keys_is_unreadable(), test_watch_a_watch_that_cannot_run_polls_the_view(), test_watch_no_run_id_in_state(), test_watch_one_call_ends_inside_the_bash_limit(), test_watch_queued_then_success(), test_watch_slice_seconds_range(), test_watch_timeout_is_unknown_and_never_cancels(), test_watch_verdict() (+3 more)
-
-### Community 667 - "Bitbucket Cloud"
-Cohesion: 0.13
-Nodes (13): Changed — `bitbucket` 1.2.3: variables read back with the trailing slash, repository access tokens are UI-only, reviewers on Bitbucket (T-0503), Bitbucket Cloud, Commit and push workflow, Common tasks, end to end, Critical: authentication (2026 rules), Git credential setup (do once per machine), Merge checks / branch restrictions, Pipeline and deployment variables: read back with the trailing slash (+5 more)
-
-### Community 668 - "Power Automate via API"
-Cohesion: 0.25
-Nodes (7): Audience is the #1 failure, Power Automate via API, Quick reference, Red flags — stop, The edit workflow, Traps, Which API
-
-### Community 669 - "diagram_doc.py"
-Cohesion: 0.13
-Nodes (25): _anchor(), _cell(), main(), render_html(), render_markdown(), write(), _age(), _bash_has_sha256() (+17 more)
-
-### Community 670 - "test_context_warnat_default.py"
-Cohesion: 0.16
-Nodes (15): _low_note(), test_budget_tokens_is_constant(), test_config_template_warn_at_is_forty_percent(), test_low_context_note_fires_at_forty_percent_of_a_1m_window(), test_low_context_note_is_silent_below_forty_percent_of_a_1m_window(), test_low_context_note_out_of_range_warn_at_falls_back_to_forty_percent(), _incident_lines(), _isolated_recall() (+7 more)
-
-### Community 671 - "Alert notifications (Slack, PagerDuty, custom webhook)"
-Cohesion: 0.25
-Nodes (7): Alert notifications (Slack, PagerDuty, custom webhook), Block anatomy, Generic webhook / custom integration, Known gotcha — don't run Slack + PagerDuty carelessly together, PagerDuty, Slack, Verifying it's actually live
-
-### Community 672 - "2. Automated active response"
-Cohesion: 0.25
-Nodes (7): 1. Static playbook, 2. Automated active response, Ad hoc trigger (no persistent binding — run once, right now), Custom command (your own script), Persistent active response — ossec.conf block, Runbooks — playbooks and automated active response, Safety — this is the highest-blast-radius part of the whole skill
-
-### Community 673 - "test_client_hooks.py"
-Cohesion: 0.05
-Nodes (39): Fixed, Calls out to, Does, as_windows(), flavour(), hook_commands(), Machine, need() (+31 more)
-
-### Community 674 - "crew-ignore-policy.py"
-Cohesion: 0.16
-Nodes (7): _Broken, build(), clean_env(), main(), no_other_suite_contradicts_us(), run(), run_probe()
-
-### Community 675 - "curl"
-Cohesion: 0.03
-Nodes (57): Changed — gizmoduck 0.5.10: `bootstrap.sh` without sudo, `--dry-run`, and an exit status CI can gate on (L-0685), Before landing, Cloud handoff: L-0535, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code, Before landing, Cloud handoff: L-0536 (+49 more)
-
-### Community 676 - "install-obsidian-plugins.ps1"
-Cohesion: 0.38
-Nodes (3): Fix(), Merge-JsonArray(), Pass()
-
-### Community 678 - "test_recurring_findings.py"
+### Community 463 - "main"
 Cohesion: 0.10
-Nodes (43): Exclusions, _cli(), _data(), _ids(), _manifest(), _many_bad(), _non_regular(), _says_not_regular() (+35 more)
+Nodes (14): Task 3: Log surfaces, Task 4: Live diagnostic tools, Air Marshal, API self-audit, Configuration change log — the audit trail, Logs and events, Network event log, Security / IDS events (+6 more)
 
-### Community 679 - "/crew:review - the rationale"
+### Community 464 - "Review record: scope-guard trust-verb false positive (PR #818, crew 1.3.208)"
+Cohesion: 0.07
+Nodes (24): CI at review time (`gh pr checks 818`), Claims checked, Dispositions, Findings, Fix round 1 and the independent review, Fix round 2 (2026-11-30, not reviewed), Fix round 3 (2026-12-01, not reviewed), Fix round 4 (2026-12-01, not reviewed) (+16 more)
+
+### Community 465 - "_put"
 Cohesion: 0.12
-Nodes (16): Changed — crew 1.2.15: no reviewer is INCOMPLETE and refunded; a same-family review is opt-in (L-0712, harness half), /crew:review - the rationale, Scratch directory and the ticket (was Step 0a), Set up the run (was Step 2), Strike the author's family, then pick (was Step 1b), The bundle, the ticket contract, the landmines and the prompt (was the end of Step 2), What the script does that the snippets did not (L-0726), Which specialists does this diff require (was Step 0b) (+8 more)
+Nodes (31): _ago(), _marker(), _put(), test_beat_loop_exits_on_token_change(), test_beat_once_rewrites_heartbeat(), test_beat_once_transient_oserror_skips(), test_clear_log_failure_keeps_marker(), test_clear_logs_event() (+23 more)
 
-### Community 680 - "crew review, September 2026"
-Cohesion: 0.29
-Nodes (6): crew review, September 2026, Measured on this machine, 2026-09-23, Not verified, Verified defects found during the review, Where the three reviews agree, Where they disagree
+### Community 466 - "resolve"
+Cohesion: 0.10
+Nodes (23): path_of(), resolve(), state_of(), test_an_absolute_note_path_is_refused_as_absolute(), test_bom_memory_and_bom_config(), test_colon_in_any_segment_is_malformed(), test_cr_only_line_breaks_are_line_breaks(), test_crew_vault_path_null_or_empty_is_unset() (+15 more)
 
-### Community 681 - "core/tsconfig.json"
-Cohesion: 0.29
-Nodes (6): compilerOptions, outDir, rootDir, extends, include, ../../tsconfig.base.json
-
-### Community 682 - "graph/tsconfig.json"
-Cohesion: 0.29
-Nodes (6): compilerOptions, outDir, rootDir, extends, include, ../../tsconfig.base.json
-
-### Community 683 - "intune/tsconfig.json"
-Cohesion: 0.29
-Nodes (6): compilerOptions, outDir, rootDir, extends, include, ../../tsconfig.base.json
-
-### Community 684 - "o365-admin/tsconfig.json"
-Cohesion: 0.29
-Nodes (6): compilerOptions, outDir, rootDir, extends, include, ../../tsconfig.base.json
-
-### Community 685 - "o365-user/tsconfig.json"
-Cohesion: 0.29
-Nodes (6): compilerOptions, outDir, rootDir, extends, include, ../../tsconfig.base.json
-
-### Community 686 - "reviewer.md"
-Cohesion: 0.29
-Nodes (6): Checks that cannot fail, Output, Read the map first, Scope, Start from `/crew:review`, and know what a direct dispatch skips, Which diff
-
-### Community 687 - "_path"
-Cohesion: 0.09
-Nodes (28): _events(), _folder(), _no_beat(), _path(), test_beat_loop_keyed_by_token(), test_beat_once_leftover_lock_marker_gone_exits(), test_beat_once_leftover_lock_superseded_exits(), test_beat_skips_a_busy_lock() (+20 more)
-
-### Community 688 - "_assert_degraded"
+### Community 467 - "parametrize"
 Cohesion: 0.08
-Nodes (23): _assert_degraded(), _dangling(), reason_of(), test_a_first_line_of_only_vault_colon_is_malformed(), test_broken_or_bare_pointer_is_malformed(), test_crew_config_schema_names_the_field(), test_dangling_crew_config_link_is_unreadable(), test_dangling_obsidian_config_link_is_unreadable() (+15 more)
+Nodes (27): _bogus_blob(), _bound(), _got(), _tamper(), test_a_manifest_of_the_wrong_shape_is_could_not_check(), test_a_missing_or_torn_record_is_not_recorded_never_none(), test_a_newline_in_any_field_never_forges_a_status_line(), test_a_path_outside_the_tree_is_could_not_check() (+19 more)
 
-### Community 689 - "reference.md"
-Cohesion: 0.25
-Nodes (7): `--api` (or no argument, if the repo exposes one), `--audit`, Every file starts with, `--features`, `--integrations`, The rule that makes this worth doing, When you finish
+### Community 468 - "test_scope_guard_trust_gaps.py"
+Cohesion: 0.13
+Nodes (29): refusal(), test_backslash_and_brace_splices(), test_computed_import_with_writer(), test_dollar_quote_and_backslash_splices(), test_every_eight_character_alias_is_still_the_store(), test_every_reading_is_checked_cheaply_before_any_scan(), test_everyday_searches_stay_allowed(), test_folded_directory() (+21 more)
 
-### Community 690 - "FakeTailscaleAPI"
-Cohesion: 0.15
-Nodes (3): FakeTailscaleAPI, api(), api()
+### Community 469 - "install-prerequisites.sh"
+Cohesion: 0.10
+Nodes (35): ensure_uv_once(), expand_group_spec(), expand_skills_spec(), group_display_name(), group_name(), group_noun_for(), group_set(), group_set_all() (+27 more)
 
-### Community 691 - "setup-walkthrough.sh"
-Cohesion: 0.52
-Nodes (6): bad(), CLAUDE_PLUGIN_ROOT, CLAUDE_PROJECT_DIR, has(), ok(), setup-walkthrough.sh script
+### Community 470 - "build"
+Cohesion: 0.07
+Nodes (20): Build a report, build(), cards(), column_widths(), data_table(), esc(), masthead(), meta_table() (+12 more)
 
-### Community 692 - ".find"
+### Community 471 - "review_gate.py"
 Cohesion: 0.09
-Nodes (20): Re-anchor provenance - `a6e81869` -> `81685adf`, 2026-09-27 (T-0079 merges main, Step 7, re-bump), Re-anchor provenance - `a6e81869` -> `81685adf`, 2026-09-27 (T-0079 merges main, Step 7, re-bump), Re-anchor provenance - `a6e81869` -> `81685adf`, 2026-09-27 (T-0079 merges main, Step 7, re-bump), Re-anchor provenance - `a6e81869` -> `81685adf`, 2026-09-27 (T-0079 merges main, Step 7, re-bump), Re-anchor provenance - `a6e81869` -> `81685adf`, 2026-09-27 (T-0079 merges main, Step 7, re-bump), Direction check 2026-10-04, Open questions for the owner, Owner decision 2026-09-30 - catch up with main by MERGE, never rebase (+12 more)
+Nodes (18): Fixed — `crew` 1.0.347: the review/gate harness runs the git `shutil.which` found (L-1508, PR B), ToolNotFound, changed_now(), _gate_state(), _git(), _outstanding(), _read(), _Unreadable (+10 more)
 
-### Community 693 - "crew-brainstorm"
-Cohesion: 0.29
-Nodes (6): Core principle, crew-brainstorm, Red flags, The hard gate, The method, Working in existing codebases
-
-### Community 694 - "_verify"
-Cohesion: 0.29
-Nodes (6): Adding a check, Layout, Status, The contract every script here honours, _verify, What does not belong here
-
-### Community 695 - "skipif"
+### Community 472 - "Reference (generated)"
 Cohesion: 0.06
-Nodes (17): _FakeJob, _pssa_missing(), _pssa_or_skip(), _RefusingJob, test_a_job_that_cannot_be_made_is_could_not_check(), test_a_job_that_cannot_end_after_a_clean_exit_is_could_not_check(), test_a_job_that_ends_after_a_clean_exit_returns_the_run(), test_a_linter_that_exits_cleanly_still_has_its_job_ended() (+9 more)
+Nodes (35): `autopilot`, `change`, `cloud`, `context`, `dev`, `emergency`, `environments`, `git` (+27 more)
 
-### Community 696 - "TicketError"
-Cohesion: 0.25
-Nodes (9): cache_get(), cache_put(), cmd_jira_token(), cmd_zoho_token(), form_encode(), http_request(), parse_json(), save_config() (+1 more)
+### Community 473 - "crew_pyinert.py"
+Cohesion: 0.09
+Nodes (16): _check(), _check_attribute(), _check_bound_only_where_called(), _codec(), _cookie_readable(), import_follows_move(), _imports(), _imports_follow_no_write() (+8 more)
 
-### Community 697 - "Stack: Web testing (Playwright)"
-Cohesion: 0.29
-Nodes (6): MCP wiring, Pitfalls that cost time, Stack: Web testing (Playwright), Verification, verify.json rules, When this applies
+### Community 474 - "graph/package.json"
+Cohesion: 0.07
+Nodes (34): bin, mcp-msgraph, dependencies, @badali404/mcp-ms-core@0.2.1, @modelcontextprotocol/sdk@^1.30.0, zod@^3.24.0, description, devDependencies (+26 more)
 
-### Community 698 - "FakeGh"
+### Community 475 - "intune/package.json"
+Cohesion: 0.07
+Nodes (34): bin, mcp-intune, dependencies, @badali404/mcp-ms-core@0.2.1, @modelcontextprotocol/sdk@^1.30.0, zod@^3.24.0, description, devDependencies (+26 more)
+
+### Community 476 - "o365-admin/package.json"
+Cohesion: 0.07
+Nodes (34): bin, mcp-o365-admin, dependencies, @badali404/mcp-ms-core@0.2.1, @modelcontextprotocol/sdk@^1.30.0, zod@^3.24.0, description, devDependencies (+26 more)
+
+### Community 477 - "o365-user/package.json"
+Cohesion: 0.07
+Nodes (34): bin, mcp-o365-user, dependencies, @badali404/mcp-ms-core@0.2.1, @modelcontextprotocol/sdk@^1.30.0, zod@^3.24.0, description, devDependencies (+26 more)
+
+### Community 478 - "handle"
+Cohesion: 0.08
+Nodes (24): handle(), test_apply_migrate_notes_name_their_file(), test_apply_migrate_to_repo_commit_failure_leaves_no_orphaned_temp_file(), test_apply_migrate_to_repo_config_json_only_before_crew_migrate_has_run(), test_apply_migrate_to_repo_converts_config_json_the_senders_actually_read(), test_apply_migrate_to_repo_converts_each_divergent_file_from_its_own_content(), test_apply_migrate_to_repo_does_not_widen_without_yes_widen(), test_apply_migrate_to_repo_is_a_noop_on_a_repo_with_nothing_to_convert() (+16 more)
+
+### Community 479 - "_common.sh"
+Cohesion: 0.11
+Nodes (27): approval-hook.sh script, _cloud_guard_armed(), cloud-guard.sh script, crew_guard_absent_proved(), crew_guard_layer_armed(), crew_incident_active(), crew_incident_log(), crew_json_field() (+19 more)
+
+### Community 480 - "optin_inventory.py"
+Cohesion: 0.10
+Nodes (20): build(), _first_existing(), main(), moved_layouts(), _moved_markdown(), names_section(), _plugin_rel(), _read() (+12 more)
+
+### Community 481 - "_apply"
+Cohesion: 0.08
+Nodes (20): _apply(), _backup_path(), test_delete_backs_up_by_rename(), test_delete_backup_name_taken_and_config_gone_is_not_called_the_original(), test_delete_backup_name_taken_before_the_move_is_not_called_the_original(), test_delete_error_after_a_completed_move_back_says_back_in_place(), test_delete_failure_after_the_move_names_the_backup(), _read_back_fails() (+12 more)
+
+### Community 482 - "test_crew_route_hook.py"
+Cohesion: 0.18
+Nodes (25): _context(), _env(), _head(), _raw(), _repo(), _run(), _stopped_on_a_long_open_question(), test_a_raising_router_costs_only_the_route_line() (+17 more)
+
+### Community 483 - "_crew_json"
+Cohesion: 0.07
+Nodes (26): _config_json(), _crew_json(), _own(), test_board_is_constant(), test_columns_is_constant(), test_jira_create_is_delegated_to_mcp(), test_jira_move_is_delegated_and_writes_nothing(), test_jira_sdp_new_words_push_nothing() (+18 more)
+
+### Community 484 - "_snapshot"
+Cohesion: 0.09
+Nodes (27): _applied_backup(), _bytes_only(), _rewrite_manifest(), _snapshot(), test_apply_leaves_codemap_config_and_journal_bytes_unchanged(), test_crew_json_from_an_older_mapping_is_a_conflict_and_is_left_intact(), test_current_schema_config_is_never_rewritten(), test_existing_different_target_is_a_conflict_and_apply_writes_nothing() (+19 more)
+
+### Community 485 - "run_gate"
 Cohesion: 0.12
-Nodes (28): _done_ticket(), FakeGh, _next(), _receipt_ok(), test_adapter_bucket_is_read_verbatim(), test_adapter_check_name_is_read_verbatim(), test_adapter_checks_that_cannot_be_read_are_none(), test_adapter_merge_queue() (+20 more)
+Nodes (29): _blocked_for_review(), run_gate(), test_a_change_the_bundle_cannot_see_is_still_a_different_tree(), test_a_clean_receipt_for_the_deploying_head_admits(), test_a_committed_binary_work_file_in_the_reviewed_range_is_refused(), test_a_committed_work_text_change_in_the_reviewed_range_is_admitted(), test_a_needs_replan_ledger_is_refused(), test_a_prefix_fail_row_does_not_shadow_a_passing_full_row() (+21 more)
 
-### Community 699 - "verify_borders.py"
-Cohesion: 0.15
-Nodes (7): check_pdf(), _coverage(), _expected_bordered_count(), _ink_mask(), main(), _print_rows(), _target_rgb()
+### Community 486 - "test_promote_merge_gate.py"
+Cohesion: 0.10
+Nodes (17): _flat(), _gate_section(), _read(), _requires_the_bitbucket_skill(), _run_gate(), test_absent_branch_is_resolved_by_the_script_never_guessed_by_promote(), test_disable_then_a_bare_enable_is_forbidden(), test_enabled_is_constant() (+9 more)
 
-### Community 700 - "test_crew_autopilot_tracker.py"
+### Community 487 - "test_recurring_findings.py"
+Cohesion: 0.17
+Nodes (29): _data(), _ids(), _manifest(), _many_bad(), _section(), _spec(), test_cap_drops_whole_entries_and_says_which(), test_cap_holds_when_notes_alone_would_overflow() (+21 more)
+
+### Community 488 - "localgpu/bootstrap.sh"
+Cohesion: 0.21
+Nodes (34): assert_on_gpu(), check_driver(), check_other_root_duplicate(), die(), embed_dimension(), ensure_localgpu_on_path(), ensure_ollama_on_path(), ensure_ollama_running() (+26 more)
+
+### Community 489 - "link_path_dirs"
+Cohesion: 0.11
+Nodes (18): Added — `crew` 1.0.82: sabotage entries for the python-free bin fixture's dedupe (L-0531), link_path_dirs(), test_a_dangling_entry_in_the_first_dir_still_shadows_the_same_name_later(), test_a_dir_already_linked_through_an_alias_is_not_listed_again(), test_a_dir_symlinked_to_another_holding_a_dangling_relative_link_does_not_raise(), test_a_missing_source_dir_is_passed_over(), test_a_skipped_name_is_left_out_of_the_farm(), test_two_distinct_dirs_holding_one_name_link_the_first_like_path_lookup() (+10 more)
+
+### Community 490 - "crew_diagrams.py"
+Cohesion: 0.09
+Nodes (20): Added — `crew`: diagrams embedded in the READMEs they describe, with embed drift in the refresh check and the marketplace gate (T-0035), _block(), check(), _git_ignored(), _inside(), main(), _marked_readmes(), MarkerError (+12 more)
+
+### Community 491 - "scripts/check-changelog.py"
+Cohesion: 0.11
+Nodes (17): check(), covered(), fragments(), _git(), _heading(), introduced(), _lines(), main() (+9 more)
+
+### Community 492 - "Crew QA standards: how the audit works"
+Cohesion: 0.06
+Nodes (31): Commands, Crew QA standards: how the audit works, In one table, Owner decisions this follows, The items, What each answer means, What this change does not do yet, When it runs (+23 more)
+
+### Community 493 - "test_stack_skills.py"
+Cohesion: 0.11
+Nodes (20): Unknowns, _absolute_fallback_present(), _all_rule_commands(), _frontmatter(), _json_rules(), _ps_command_body(), _pwsh_has_psscriptanalyzer(), _read() (+12 more)
+
+### Community 494 - "_identify_repo"
+Cohesion: 0.12
+Nodes (24): Acceptance checks, _identify(), _identify_repo(), _iso(), _new_run(), _ok(), _state(), test_identify_an_answer_after_identify_seconds_is_not_used() (+16 more)
+
+### Community 495 - "FakeGh"
 Cohesion: 0.14
-Nodes (26): _bundle(), _cli(), _crew_json(), _index(), _index_status(), _obsidian(), _own(), _repo() (+18 more)
+Nodes (27): _done_ticket(), FakeGh, _next(), _receipt_ok(), test_adapter_check_name_is_read_verbatim(), test_adapter_no_required_checks_reported_is_empty(), test_cli_ship_that_raises_prints_a_stop(), test_phase_closed_unmerged_pr_stops() (+19 more)
 
-### Community 701 - "_scenario"
+### Community 496 - "test_crew_autopilot_tracker.py"
+Cohesion: 0.13
+Nodes (27): _bundle(), _cli(), _crew_json(), _index(), _index_status(), _obsidian(), _own(), _repo() (+19 more)
+
+### Community 497 - "test_crew_notify_hooks.py"
 Cohesion: 0.11
-Nodes (31): Acceptance checks, FakeGh, _head(), _link_promotions(), _no_branch_entry(), _prepare(), _prepare_answers(), _record() (+23 more)
+Nodes (20): _direct(), _env(), _Fake, _fake_telegram(), _home(), _payload(), _read(), _repo() (+12 more)
 
-### Community 702 - "board_duplicate_lane.md"
-Cohesion: 0.29
-Nodes (6): Backlog, Done, In Progress, Ready, Ready, Review
+### Community 498 - "test_scope_guard_trust_data.py"
+Cohesion: 0.15
+Nodes (29): refusal(), saved(), test_a_joined_reading_hides_no_config_write(), test_a_joined_reading_hides_no_script_run(), test_a_long_called_word_is_judged_well_inside_the_guard_cap(), test_a_long_run_of_one_separator_is_read_in_bounded_time(), test_a_longer_delimiter_hides_no_line(), test_a_plain_delimiter_still_ends_python_text() (+21 more)
 
-### Community 703 - "board_with_archive.md"
-Cohesion: 0.29
-Nodes (6): Archive, Backlog, Done, In Progress, Ready, Review
-
-### Community 704 - "_refuse_lstat"
+### Community 499 - "install-prerequisites.sh script"
 Cohesion: 0.12
-Nodes (11): _refuse_lstat(), _second_note(), test_a_resume_state_that_cannot_be_stat_ed_waits(), test_a_stuck_marker_that_cannot_be_stat_ed_is_not_manual(), test_an_index_that_cannot_be_stat_ed_is_an_unknown(), test_an_unreadable_author_record_waits(), test_record_run_refuses_a_resume_state_that_cannot_be_stat_ed(), test_unlistable_ticket_subdirectory_is_an_unknown_not_progress() (+3 more)
+Nodes (34): all_keys(), community_opt_in(), crew_next_steps(), default_keys(), expand_selection_spec(), graphify_next_steps(), group_count(), group_entry_selected() (+26 more)
 
-### Community 705 - "scripts/sync-updates.py"
+### Community 500 - "lsp-stack-tools.sh"
+Cohesion: 0.09
+Nodes (30): BASH_STUB_DIR, blocked(), BREW_ARGS_FILE, check(), CSS_STUB_DIR, FAKE_GOBIN, FAKE_PROBE_TARGET, fakenpm() (+22 more)
+
+### Community 501 - "self-claims.py"
 Cohesion: 0.10
-Nodes (19): changelog_entries(), check_links(), demote(), entry_line(), fail(), first_sentence(), main(), part_title() (+11 more)
+Nodes (15): build(), _DeniedLstat, main(), run(), run_catalog(), run_catalog_multi(), run_count_plugin_commands(), run_count_plugin_commands_no_git() (+7 more)
 
-### Community 706 - "Note templates"
-Cohesion: 0.29
-Nodes (6): Empty values are deliberate, Note templates, Substitution is a literal string replace, and it is not optional, Tags, Two things to watch, What the guard checks, and what it does not
+### Community 502 - "WazuhClient"
+Cohesion: 0.12
+Nodes (4): main(), _verify_setting(), WazuhAPIError, WazuhClient
 
-### Community 707 - "localgpu"
-Cohesion: 0.11
-Nodes (19): Architecture, Commands, Configuration, Data flow, Data flow search, Diagrams, Install, localgpu (+11 more)
+### Community 503 - "Daily workflow"
+Cohesion: 0.07
+Nodes (26): Armed wrap-up (`context.autoClear.wrapUp`), Arming one scratch repo while other sessions are live, Auto wrap-up, auto-clear and auto-resume, Turning it on and off, What the cycle does, When it will not clear (or notify), Which method, and what it does, Which window gets the keystroke (+18 more)
 
-### Community 708 - "powershell"
+### Community 504 - "Troubleshooting"
 Cohesion: 0.06
-Nodes (30): Supplements GEN-08, Direction check 2026-10-04, Open questions for the owner, Options, Recommendation, T-0102 Linux tools on a Windows system, and SSM's limits: one marketplace reference skill, The ask, The problem (+22 more)
+Nodes (33): A diagram check fails in CI with no reason, or "Running as root without --no-sandbox", A message from another session asks for an approval or an edit, A setting seems to do nothing, A Stop that should have blocked said the hook script was missing, An agent named in verify.json is not installed, "auto-clear did nothing on Windows", Auto wrap-up, clear and resume, Autopilot in a worktree, and the refresh check (+25 more)
 
-### Community 709 - "Dashboards & saved objects"
-Cohesion: 0.29
-Nodes (6): Dashboards & saved objects, Editing individual objects, Index-pattern references are the usual gotcha, Path & headers — the three things people get wrong, The workflow that keeps you sane: export → edit → import, When direct API signing won't work
+### Community 505 - "steps"
+Cohesion: 0.07
+Nodes (32): env, runs-on, steps, strategy, concurrency, cancel-in-progress, group, RUN_LEG (+24 more)
 
-### Community 710 - "check-crew-docs.py"
+### Community 506 - "with"
+Cohesion: 0.06
+Nodes (32): concurrency, cancel-in-progress, group, PYTEST_XDIST_AUTO_NUM_WORKERS, jobs, verify-gate, name, on (+24 more)
+
+### Community 507 - "Policy: vulnerability management for deployed web applications"
+Cohesion: 0.06
+Nodes (31): 10. Review, 1. Purpose, 2. Scope, 3.1 Two independent controls, both required, 3.2 Scanning is performed against the public entry point, 3.3 Authorisation is a precondition, 3.4 Findings are triaged by severity, 3.5 Evidence is retained in version control (+23 more)
+
+### Community 508 - "settings"
+Cohesion: 0.11
+Nodes (20): audit(), check(), _check_pin(), _claim(), _clean(), command_sha(), _file(), guard_trust() (+12 more)
+
+### Community 509 - "_assert_degraded"
+Cohesion: 0.09
+Nodes (22): _assert_degraded(), _dangling(), reason_of(), test_a_first_line_of_only_vault_colon_is_malformed(), test_broken_or_bare_pointer_is_malformed(), test_crew_config_schema_names_the_field(), test_dangling_crew_config_link_is_unreadable(), test_dangling_obsidian_config_link_is_unreadable() (+14 more)
+
+### Community 510 - "kept"
+Cohesion: 0.07
+Nodes (25): _existing(), kept(), test_a_held_lock_refuses_and_writes_nothing(), test_a_lock_that_cannot_be_opened_keeps_full_text(), test_a_note_path_into_a_dot_folder_is_refused(), test_a_symlinked_memory_is_refused(), test_a_title_starting_with_a_dot_is_refused(), test_an_existing_note_that_is_not_utf8_is_refused() (+17 more)
+
+### Community 511 - "Repo"
+Cohesion: 0.10
+Nodes (14): _fake_other_sha(), _git(), Repo, test_a_crlf_checkout_of_the_committed_map_is_the_committed_map(), test_a_dirty_tree_review_is_refused(), test_a_later_commit_on_the_same_base_inherits_the_waiver(), test_a_map_reached_through_a_link_to_a_regular_file_is_read(), test_a_pass_row_for_a_same_prefix_different_sha_is_refused() (+6 more)
+
+### Community 512 - "test_promote_gate_unreadable_map.py"
+Cohesion: 0.15
+Nodes (18): _fixture(), _marker(), _ps1(), _sh(), test_ps1_a_readable_map_still_gates_and_still_allows(), test_ps1_a_string_deploy_is_one_command(), test_ps1_an_absent_map_is_still_an_opt_out(), test_ps1_an_unrelated_command_passes_straight_through() (+10 more)
+
+### Community 513 - "test_verify_gate_lock_window.py"
+Cohesion: 0.14
+Nodes (18): _abandoned_lock(), _cmd(), _env(), _lock(), _published_window(), _repo(), _run(), test_a_fresh_lock_with_no_deadline_still_backs_off() (+10 more)
+
+### Community 514 - "test_verify_gate_tree_cache.py"
+Cohesion: 0.16
+Nodes (18): _forget_timings(), _head(), _log(), _marker(), _repo(), _rule(), _run(), test_a_failure_is_never_cached() (+10 more)
+
+### Community 515 - "Connecting Claude to the vault"
+Cohesion: 0.06
+Nodes (29): Connecting Claude to the vault, Register it, The API key, The connection model, Verifying, What Claude can do once connected, Why plain HTTP rather than the plugin's HTTPS, Getting a workstation's plugins onto the server (+21 more)
+
+### Community 516 - "test_preproduction.py"
+Cohesion: 0.11
+Nodes (17): _rules(), test_a_coding_cookie_counts_on_any_line(), test_a_real_or_hidden_apply_is_still_found(), test_read_only_python_is_allowed(), _guard_log(), _repo(), _ssh(), test_a_listed_target_is_not_refused_as_production() (+9 more)
+
+### Community 517 - "_bash_text"
+Cohesion: 0.10
+Nodes (24): _bash_cmd(), _bash_cmds(), _bash_text(), _cmd_text(), _deeper(), _h_alias(), _h_cmd(), _h_container() (+16 more)
+
+### Community 518 - "test_flavour_guard.py"
+Cohesion: 0.10
+Nodes (19): build_fixture(), check(), _diff(), first_statements(), main(), non_debug(), registered_powershell_hooks(), run_hook() (+11 more)
+
+### Community 519 - "Harness standard"
+Cohesion: 0.06
+Nodes (25): Before the first probe, Evidence to keep, per probe, Functional QA checklist, Pass, fail and everything else, What to exercise, H10 — A gate that compares commits runs after committing, H11 — "Not this PR's" needs a reproduction on the base commit, H1 — Measure before you optimise (+17 more)
+
+### Community 520 - "settings"
+Cohesion: 0.06
+Nodes (31): content, footer-from, formatter, git-commit-message, header-from, output, file, mode (+23 more)
+
+### Community 521 - "turn_on"
+Cohesion: 0.16
+Nodes (26): ask(), _forged_request(), records(), test_a_bare_command_with_exactly_one_request_pending_mints_nothing(), test_a_hand_made_request_file_mints_nothing(), test_a_prompt_from_another_session_mints_nothing(), test_a_prompt_that_is_not_exactly_the_command_and_the_id_mints_nothing(), test_a_prompt_with_no_session_mints_nothing() (+18 more)
+
+### Community 522 - "test_change_validator.py"
+Cohesion: 0.08
+Nodes (15): _answered(), _run_cli(), test_a_fully_answered_request_produces_no_findings(), test_a_missing_key_is_unanswered_not_a_crash(), test_a_placeholder_is_refused_and_named_as_one(), test_a_placeholder_word_inside_a_real_answer_is_not_a_placeholder(), test_an_empty_or_unreadable_box_is_unanswered(), test_close_requires_ten_and_gates_nothing_else() (+7 more)
+
+### Community 523 - "test_crew_mode.py"
+Cohesion: 0.10
+Nodes (21): _as_fifo(), spy_fstat(), _machine(), _put(), test_absent_and_null(), test_changed_during_apply(), race(), test_config_views() (+13 more)
+
+### Community 524 - "mentions"
+Cohesion: 0.07
+Nodes (23): _git_env(), _git_repo(), _is_regular(), mentions(), _own_bytecode(), _plugin_files(), test_a_failed_directory_scan_is_an_error_not_a_clean_result(), denied() (+15 more)
+
+### Community 525 - "test_crew_wave_workflow.py"
+Cohesion: 0.23
+Nodes (28): _collect(), _lane(), _run(), _start(), _states(), test_a_lane_agent_reporting_a_state_outside_the_four_is_unknown(), test_a_lane_agent_reporting_another_ticket_is_unknown(), test_a_lane_agent_returning_malformed_json_is_unknown() (+20 more)
+
+### Community 526 - "test_review_run_launch.py"
+Cohesion: 0.10
+Nodes (11): _FakeJob, _FakeProc, _patch_popen(), test_killpg_is_skipped_once_the_leader_has_already_exited(), test_killpg_runs_when_the_leader_is_still_alive(), test_post_kill_communicate_is_bounded_and_keeps_the_partial_output(), test_windows_timeout_when_taskkill_fails_kills_the_leader(), test_windows_timeout_when_the_job_cannot_end_says_escaped() (+3 more)
+
+### Community 527 - "ShipStation API V2 - Complete Endpoint Reference"
+Cohesion: 0.06
+Nodes (31): ShipStation API V2 - Complete Endpoint Reference, `/v2/account`, `/v2/addresses`, `/v2/batches`, `/v2/carriers`, `/v2/connections`, `/v2/documents`, `/v2/downloads` (+23 more)
+
+### Community 528 - "settings"
+Cohesion: 0.06
+Nodes (31): content, footer-from, formatter, git-commit-message, header-from, output, file, mode (+23 more)
+
+### Community 529 - "test_unmanaged_repo_is_left_untouched.py"
+Cohesion: 0.08
+Nodes (13): _plain_repo(), _session_start(), _Stdin, test_a_config_file_that_is_a_directory_is_still_unreadable(), test_a_config_that_is_not_there_reads_absent_on_every_platform(), refuse(), test_a_crew_repo_still_records_what_it_allowed(), test_a_crew_repo_still_records_what_it_refused() (+5 more)
+
+### Community 530 - "_settles"
+Cohesion: 0.07
+Nodes (26): Fixed — crew 1.1.20: autopilot's FINDINGS stop names the refresh; an accepted FINDINGS round is not called INCOMPLETE (T-0043), Direction check 2026-10-04, Open questions for the owner, Owner decision 2026-09-30 - catch up with main by MERGE, never rebase, Owner decision 2026-09-30 - run the suites in parallel (pytest-xdist installed, capped at 4), T-0043 direction, Before landing, Cloud handoff: T-0043 (+18 more)
+
+### Community 531 - "_reading_refusal"
+Cohesion: 0.08
+Nodes (18): Fixed — crew 1.2.94: the scope guard judges an autopilot approve once, not three times (A-0013), Fixed — crew 1.3.88: the scope guard no longer refuses `ls`, `find` or `grep` that merely name `python3` or `echo` beside crew's state, _autopilot_refusal(), confirm_store(), _find_ok(), _joined(), _options_ok(), _plain_args_ok() (+10 more)
+
+### Community 532 - "parametrize"
+Cohesion: 0.09
+Nodes (23): L-0518 plan            spec: docs/tickets/L-0518/spec.md, Step 1: F1, proposals reads the round's recorded verdict, Step 2: F3, a SHA-256 stamp base, Step 4: N5 and the NITs, Step 5: docs, _cli(), _ledger(), _proposals() (+15 more)
+
+### Community 533 - "crew_backup.py"
+Cohesion: 0.11
+Nodes (16): backup(), backup_root(), BackupError, check_stamp(), _global_config_path(), list_backups(), _private_dir(), profile_path() (+8 more)
+
+### Community 534 - "recorded-start/manifest.json"
+Cohesion: 0.06
+Nodes (30): base, binary_files, branch, bundle_base_tree, bundle_sha256, committed_files, dirty, entries (+22 more)
+
+### Community 535 - "Recorder"
+Cohesion: 0.10
+Nodes (21): _old_shell_route_in_both_layers(), Recorder, test_a_multiline_wsl_error_stays_one_line(), test_a_usable_cache_without_a_distro_is_unknown(), test_distro_is_constant(), test_mode_is_constant(), test_run_argv_for_direct(), test_run_argv_for_gitbash() (+13 more)
+
+### Community 536 - "test_msys_tmp_pin.py"
+Cohesion: 0.13
+Nodes (18): _assigned_names(), _callee(), _hands_over(), _is_os_environ(), _is_override(), _mutated_name(), _mutation_receiver(), _names_a_tmp_key() (+10 more)
+
+### Community 537 - "test_verify_gate_python3_shim.py"
+Cohesion: 0.13
+Nodes (16): _git(), _repo(), _run(), _scoped_tools_dir(), test_a_command_v_hit_that_fails_the_proved_check_fails_loudly(), test_a_native_windows_sys_executable_path_is_accepted_and_works(), test_a_rule_hardcoding_python3_still_runs_with_only_py_on_path(), test_a_rule_hardcoding_python3_still_runs_with_only_python_on_path() (+8 more)
+
+### Community 538 - "test_webtest_scaffold.py"
+Cohesion: 0.13
+Nodes (24): _agents(), _init_agents_writes_all(), _read(), _snapshot(), test_a_customised_agent_survives_init_agents(), test_a_minimal_existing_config_is_reported_missing_projects_not_success(), test_agents_are_skipped_when_all_three_exist(), test_agents_init_agents_did_not_write_are_reported_and_fail() (+16 more)
+
+### Community 539 - "Jira"
+Cohesion: 0.15
+Nodes (7): _adf_text_nodes(), eprint(), first_nonempty(), Jira, main(), split_list(), text_to_adf()
+
+### Community 540 - "scan_reach"
+Cohesion: 0.07
+Nodes (25): Added — `crew` 1.0.229: `/crew:verify --stamp-reach` declares `reach` on undeclared rules (L-0562), `verify.stopBudgetSeconds` and the Stop gate's per-rule record, _base_name(), _classify_command(), _has_shell_metachar(), _looks_remote_text(), _resolves_to_repo_file(), scan_reach() (+17 more)
+
+### Community 541 - "C-0047: cloud-guard sabotage entries retired from sabotage_cloud.py"
+Cohesion: 0.07
+Nodes (29): 10. cloud guard step 9: the reader's give-up gates nothing, 11. cloud guard r5: a PowerShell path run with a verb not read, 12. cloud guard r5: a bash command run with a verb not read, 13. cloud guard r5: a copied binary not noticed, 14. cloud guard r5: zsh's =terraform as the command word ignored, 15. cloud guard r5: find -exec not read, 16. cloud guard r5: find -exec read line-wide again, 17. cloud guard r5: a script runner read line-wide again (+21 more)
+
+### Community 542 - "core/package.json"
+Cohesion: 0.07
+Nodes (29): dependencies, @azure/identity@^4.13.0, description, devDependencies, @types/node@^22.10.5, typescript@^5.7.3, engines, node (+21 more)
+
+### Community 543 - "parse_board"
+Cohesion: 0.10
+Nodes (19): add_card(), _bare(), _board_lines(), compute(), _cards(), _cards_for(), _complete_markers(), _ending() (+11 more)
+
+### Community 544 - "_promote_github.py"
+Cohesion: 0.11
+Nodes (16): chosen(), decide(), entries(), _fits(), fold(), get_ci(), main(), Malformed (+8 more)
+
+### Community 545 - "_ids"
+Cohesion: 0.07
+Nodes (20): parity_sample(), sample_params(), test_deploy_tables_are_distinct_and_complete(), test_grammar_tables_are_distinct_and_complete(), test_r1_tables_are_distinct(), _ids(), _sample(), test_command_word_tables_are_distinct() (+12 more)
+
+### Community 546 - "codemap-landmines/manifest.json"
+Cohesion: 0.07
+Nodes (29): base, binary_files, branch, bundle_base_tree, bundle_sha256, committed_files, dirty, entries (+21 more)
+
+### Community 547 - "codemap-over-cap/manifest.json"
+Cohesion: 0.07
+Nodes (29): base, binary_files, branch, bundle_base_tree, bundle_sha256, committed_files, dirty, entries (+21 more)
+
+### Community 548 - "committed-only/manifest.json"
+Cohesion: 0.07
+Nodes (29): base, binary_files, branch, bundle_base_tree, bundle_sha256, committed_files, dirty, entries (+21 more)
+
+### Community 549 - "mixed-worktree/manifest.json"
+Cohesion: 0.07
+Nodes (29): base, binary_files, branch, bundle_base_tree, bundle_sha256, committed_files, dirty, entries (+21 more)
+
+### Community 550 - "split-bundle/manifest.json"
+Cohesion: 0.07
+Nodes (29): base, binary_files, branch, bundle_base_tree, bundle_sha256, committed_files, dirty, entries (+21 more)
+
+### Community 551 - "_armed"
+Cohesion: 0.12
+Nodes (25): _armed(), test_all_allows_nonprod(), test_checkout_lookup_that_raises_refuses(), test_cli_json_carries_the_decision(), test_cli_prints_report_to_stderr(), test_cli_prints_verdict_line(), test_cloud_guard_forced_block_is_not_armed(), test_cloud_guard_import_failure_asks() (+17 more)
+
+### Community 552 - "_handoff"
+Cohesion: 0.07
+Nodes (24): _git(), _handoff(), test_a_handoff_changed_since_its_author_wrote_it_waits(), test_a_read_only_author_record_in_a_read_only_directory_waits_as_a_non_root_user(), test_an_undeletable_author_record_waits_as_a_non_root_user(), test_approve_is_never_resumed(), test_autopilot_goal_runs_when_installed_and_the_goal_exists(), test_autopilot_not_installed_waits() (+16 more)
+
+### Community 553 - "test_done_own_changes.py"
+Cohesion: 0.18
+Nodes (26): _changelog_with(), _codemap(), _commit(), _detach(), _docs(), _drop_receipt(), _foreign_receipt(), _garbled_receipt() (+18 more)
+
+### Community 554 - "test_promote_dispatch_reader.py"
+Cohesion: 0.08
+Nodes (15): _project(), test_a_declared_dispatch_the_reader_refuses_is_could_not_tell(), test_a_dev_dispatch_matching_no_declared_deploy_is_not_stripped_to_nothing(), test_a_literal_placeholder_word_is_compared_like_any_value(), test_a_mismatch_on_another_input_does_not_claim_the_environment_is_undeclared(), test_a_selector_the_command_gives_beats_stripping_the_declared_deploy(), test_a_substitution_beside_a_literal_placeholder_word_is_still_skipped(), test_decide() (+7 more)
+
+### Community 555 - "test_promote_gate_review.py"
+Cohesion: 0.10
+Nodes (19): _copy_scripts(), _git_wrapper(), _helper(), _helper_at(), _no_map_commit(), _scripts_with_broken_helper(), test_a_failing_helper_blocks_outside_an_incident(), test_a_full_sha_row_admits() (+11 more)
+
+### Community 556 - "test_scanner_nikto.py"
+Cohesion: 0.10
+Nodes (25): _is_banner(), parse(), _rule_id(), run(), test_banner_message_classifies_as_info_the_rest_medium(), test_bare_null_line_raises_parse_error_instead_of_a_finding(), test_every_finding_carries_severity_assigned(), test_garbage_line_raises_parse_error_instead_of_a_finding() (+17 more)
+
+### Community 557 - "crew_triage.py"
+Cohesion: 0.11
+Nodes (16): Added — crew 1.3.177: `crew_triage.py`, size route, difficulty score and starting model, report-only (R-70), The triage module, inert (R-70), band(), _describe(), _factor(), _factors(), _field(), _flag() (+8 more)
+
+### Community 558 - "CLAUDE.md"
+Cohesion: 0.07
+Nodes (26): Commands - build, test, verify, regression, promote, Delegation - the main session stays free to answer, Documentation - HTML/PDF/DOCX for humans, Markdown for the repo, all under docs/, Landmines - every one of these has already shipped broken, Lessons - each one cost real time here, more than once, Promotion: development -> qa -> production, Reporting - errors verbatim, say what you did NOT verify, Scope discipline - fix the ticket, not what you notice nearby (+18 more)
+
+### Community 559 - "Review rules: set PYTHON"
+Cohesion: 0.07
+Nodes (26): PYTHON-01 Every text open and decode states its encoding, error handler and newline, PYTHON-03 Records split on the separator the protocol defines, and one-line output is one line, PYTHON-04 A file someone else reads is replaced, never rewritten in place, PYTHON-06 Launch a child as an argv list, by a resolved path, through an interpreter Windows can run, PYTHON-07 Every wait has a bound, and the bound uses a clock that cannot go backwards, PYTHON-08 A child process gets a constructed environment and an explicit home, PYTHON-10 Parsed JSON and TOML are checked for shape before they are indexed, hashed, joined or sorted, PYTHON-11 The `try` body is the one call whose failure is being classified (+18 more)
+
+### Community 560 - "test_scope_guard_wave.py"
+Cohesion: 0.23
+Nodes (25): Step 7: Scope guard refuses the never-list from a subagent; review_ledger stops abbreviating, _guard(), _lane(), _lane_fixture(), _main(), _shell(), test_main_session_grant_round_is_allowed(), test_main_session_never_list_is_unchanged() (+17 more)
+
+### Community 561 - "steps"
+Cohesion: 0.07
+Nodes (28): env, runs-on, steps, strategy, concurrency, cancel-in-progress, group, RUN_LEG (+20 more)
+
+### Community 562 - "Unparsed"
+Cohesion: 0.15
+Nodes (5): _arith_has_no_command(), _BashReader, finish(), _Cmd, Unparsed
+
+### Community 563 - "recurring_findings.py"
+Cohesion: 0.12
+Nodes (17): data_path(), _entry(), _entry_lines(), _globs(), implementer_block(), _kind(), _load(), main() (+9 more)
+
+### Community 564 - "rules"
+Cohesion: 0.07
+Nodes (28): class, standards, metavariable, regex, exclude, include, pattern, patterns (+20 more)
+
+### Community 565 - "test_crew_autopilot_deploy.py"
+Cohesion: 0.12
+Nodes (22): _incident_forms(), test_autopilot_not_armed_asks(), test_class_not_known_asks(), test_cli_json_is_one_line(), test_cli_prints_one_line_whatever_it_is_handed(), test_cli_quotes_a_value_holding_whitespace(), test_cli_requires_env_and_class(), test_cloud_guard_not_armed_asks() (+14 more)
+
+### Community 566 - "_resolve"
+Cohesion: 0.09
+Nodes (23): _big_numbers(), _property(), _resolve(), _strict_json(), _sub(), test_a_null_map_is_unreadable_in_either_layer(), test_a_number_python_cannot_hold_in_an_unread_field_changes_no_tier(), test_a_number_python_cannot_hold_where_crew_reads_is_named_a_number() (+15 more)
+
+### Community 567 - "test_crew_unattended.py"
+Cohesion: 0.10
+Nodes (14): _assert_sealed_child(), _files_under(), _settings(), test_core_config(), test_core_export(), test_core_identity(), test_core_probe_parse(), test_core_settings() (+6 more)
+
+### Community 568 - "_POSIX_ONLY"
+Cohesion: 0.11
+Nodes (16): _commit_raw_map(), _path_without_python(), test_sh_refuses_a_map_that_is_not_a_regular_file(), test_sh_without_python_blocks_a_declared_deploy(), test_sh_without_python_blocks_when_jq_stalls(), test_sh_without_python_bounds_the_committed_map_read(), test_sh_without_python_matches_as_the_matcher_folds_case(), test_sh_without_python_passes_an_unrelated_command() (+8 more)
+
+### Community 569 - "skipif"
+Cohesion: 0.08
+Nodes (11): _FakeJob, _RefusingJob, test_a_job_that_cannot_be_made_is_could_not_check(), test_a_job_that_cannot_end_after_a_clean_exit_is_could_not_check(), test_a_job_that_ends_after_a_clean_exit_returns_the_run(), test_a_linter_that_exits_cleanly_still_has_its_job_ended(), test_read_regular_refuses_a_symlink_at_any_component_below_its_base(), test_read_regular_refuses_what_is_not_a_regular_file() (+3 more)
+
+### Community 570 - "localgpu/bootstrap.ps1"
+Cohesion: 0.22
+Nodes (27): Add-LocalGpuVenvToPath(), Assert-ModelOnGpu(), Get-EmbedDimension(), Get-OllamaProcessorRow(), Get-VenvPython(), Install-LocalGpuModels(), Install-LocalGpuVenv(), Install-OllamaModel() (+19 more)
+
+### Community 571 - "crew_approval_unmet.py"
+Cohesion: 0.13
+Nodes (15): Fixed — crew 1.2.104: approval refusals list every unmet prerequisite (#624), Fixed — crew 1.2.107: the approval listing covers the risk policy and says which file to edit (round 2 review of #701), _approval_line(), _bound(), _broken_files(), _config_path(), _layer_note(), _layers() (+7 more)
+
+### Community 572 - "with"
+Cohesion: 0.07
+Nodes (27): concurrency, cancel-in-progress, group, runs-on, steps, timeout-minutes, jobs, diagram-pages (+19 more)
+
+### Community 573 - "steps"
+Cohesion: 0.07
+Nodes (27): concurrency, cancel-in-progress, group, ANTHROPIC_API_KEY, EVAL_OUTPUT_DIR, HAS_KEY, env, permissions (+19 more)
+
+### Community 574 - "crew_graph.py"
+Cohesion: 0.14
+Nodes (16): _changed(), _git(), _graph_counts(), _graph_info(), graph_state(), main(), _main(), pair_state() (+8 more)
+
+### Community 575 - "_check"
+Cohesion: 0.12
+Nodes (19): _caught(), _check(), cli_problems(), _global_report_problems(), _has(), _load_example(), test_s1_repo_typo_key(), test_s25_leaf_under_closed_table() (+11 more)
+
+### Community 576 - "test_crew_lint_rules.py"
+Cohesion: 0.13
+Nodes (20): _command(), _environment(), _not_shipped(), _rule_blocks(), _run_over_fixtures(), semgrep_required(), test_at_most_two_classes_are_not_shipped_and_never_a_protected_one(), test_each_rule_matches_its_positive_fixture_and_not_its_negative_one() (+12 more)
+
+### Community 577 - "_t0004_proposal"
+Cohesion: 0.12
+Nodes (25): _criteria(), _fail_second_mint(), _partial_then_swap(), _swap_after_partial(), _t0004_proposal(), test_apply_via_autopilot_refuses_a_stale_child_from_an_edited_proposal(), test_child_missing_title_risk_subsystem_refused(), test_child_without_exclusions_refused() (+17 more)
+
+### Community 578 - "test_scope_guard_spawns.py"
+Cohesion: 0.11
+Nodes (17): _armed_repo(), _counted(), counting(), _env(), _git_spawns(), _payload(), _programs(), _python_runs() (+9 more)
+
+### Community 579 - "test_verify_absent_and_diagram_kind.py"
+Cohesion: 0.10
+Nodes (14): _diagrams(), _rationale_text(), _review_text(), test_a_hyphenated_kind_is_matched_exactly_not_by_prefix(), test_a_specific_diagram_beside_its_general_one_is_fine(), test_a_specific_process_diagram_does_not_satisfy_process(), test_an_empty_diagrams_dir_reports_every_kind_missing(), test_review_distinguishes_absent_from_matched_nothing() (+6 more)
+
+### Community 580 - "test_verify_agents.py"
+Cohesion: 0.24
+Nodes (23): _agent(), _home(), _home_fixture(), _main(), _repo(), _stat_tree(), test_a_json_null_source_is_unknown_not_absent(), test_a_registry_entry_that_is_not_a_list_is_unknown_not_missing() (+15 more)
+
+### Community 581 - "ZohoSDP"
+Cohesion: 0.17
+Nodes (4): deep_get(), html_to_text(), text_to_html(), ZohoSDP
+
+### Community 582 - "test_poll_fixtures.py"
+Cohesion: 0.10
+Nodes (13): Added — crew 1.0.248: sabotage entries for L-0516's deadline polls (L-0563), wait_for_pidfile(), _child(), _Clock, test_child_cleanup_reaps_with_a_bounded_wait(), test_poll_until_keeps_probing_until_the_condition_holds(), probe(), test_poll_until_never_returns_a_value_first_seen_after_the_deadline() (+5 more)
+
+### Community 583 - "msys_tmp_pinned"
+Cohesion: 0.10
+Nodes (16): Fixed — `crew` 1.0.97: crew-shell-matrix (windows-latest) re-enabled, and the bogus-TMP test no longer poisons `/tmp` for the host (T-0110), first_line_within(), msys_tmp_pinned(), _assert_a_stalled_start_fails_fast(), run(), _hold(), _poisoned_env(), _private_msys() (+8 more)
+
+### Community 584 - "_open_items"
+Cohesion: 0.09
+Nodes (22): Fixed — crew 1.1.20: autopilot's open-questions stop sees through code fences, and stops when it cannot tell (L-0642), History, L-0642 direction: autopilot's open-questions stop sees through code fences, and stops when it cannot tell, Open questions for the owner, Options not taken, Problem, Recommendation (the owner's 2026-09-27 rule, kept), Before landing (+14 more)
+
+### Community 585 - "Steps (test-first: each test is run red before its fix)"
+Cohesion: 0.09
+Nodes (17): Steps (test-first: each test is run red before its fix), _bare_with_commit(), _git(), test_a_relative_origin_is_the_common_dir(), test_board_is_not_moved_when_index_cannot_be_read_at_write_time(), rewritten(), test_checkbox_without_a_space_is_repaired(), test_every_tracker_sabotage_anchor_is_present_exactly_once() (+9 more)
+
+### Community 586 - "record_golden_hooks.py"
+Cohesion: 0.14
+Nodes (19): all_runs(), case_key(), _cases(), check(), _encode(), _event_seconds(), flatten_hooks_json(), golden_path() (+11 more)
+
+### Community 587 - "test_cloud_guard_clddev178.py"
+Cohesion: 0.15
+Nodes (21): _hidden_cookie(), _py(), _rules(), test_a_gap_found_on_main_is_closed(), test_a_pathlib_move_under_another_name_is_not_vouched_for(), test_a_pathlib_move_under_another_name_is_refused(), test_a_read_only_command_naming_terraform_apply_is_allowed(), test_a_real_or_possible_apply_is_still_found() (+13 more)
+
+### Community 588 - "Repo"
+Cohesion: 0.10
+Nodes (9): test_a_stop_that_cannot_reach_the_goal_file_is_still_a_stop(), refuse(), repo(), Repo, test_repo_true_alone_sends_todays_message(), test_wrapup_repo_false_vetoes(), test_wrapup_repo_null_does_not_veto(), test_wrapup_repo_true_alone_arms_nothing() (+1 more)
+
+### Community 589 - "test_incident.py"
+Cohesion: 0.16
+Nodes (25): _repo(), _state(), test_a_malformed_state_file_is_not_an_active_incident(), test_a_second_incident_the_same_minute_does_not_overwrite_the_archive(), test_a_state_file_with_no_expiry_is_not_active(), test_an_incident_is_inert_the_moment_the_clock_passes_its_expiry(), test_crew_state_reports_an_active_incident_as_the_first_trigger(), test_crew_state_reports_an_expired_incident_as_unclosed() (+17 more)
+
+### Community 590 - "test_malformed_production_never_permits.py"
+Cohesion: 0.12
+Nodes (13): _ceiling(), _home(), _ps1(), _repo(), _sh(), test_a_config_crew_cannot_open_blocks_a_write_too(), test_a_declaration_crew_cannot_read_blocks_a_write(), test_a_valid_declaration_still_names_the_pattern_it_matched() (+5 more)
+
+### Community 591 - "test_verify_gate_rule_cwd.py"
+Cohesion: 0.16
+Nodes (15): _git(), _lock(), _py_exit_unless(), _repo(), _run_verify(), test_a_cd_rule_does_not_move_the_rules_after_it(), test_a_command_that_does_not_exist_is_a_failed_rule(), test_a_failed_cd_is_a_failed_rule() (+7 more)
+
+### Community 592 - "run_once"
+Cohesion: 0.09
+Nodes (14): add_costs(), append_result(), claude_usage(), Clock, codex_cost(), codex_hosts_allowed(), codex_review_rounds(), codex_usage() (+6 more)
+
+### Community 593 - "github/scripts/merge_gate.sh"
+Cohesion: 0.22
+Nodes (25): any_surface_unreadable(), api_error_text(), build_export_doc(), classify_ruleset(), cmd_disable(), cmd_enable(), cmd_export(), cmd_status() (+17 more)
+
+### Community 594 - "test_approval_hook.py"
+Cohesion: 0.21
+Nodes (20): prompt(), race_after_the_read(), _hook(), _no_python_env(), _receipt(), _repo(), test_a_malformed_approve_prompt_is_refused(), test_a_malformed_payload_naming_the_command_is_refused() (+12 more)
+
+### Community 595 - "Evidence"
+Cohesion: 0.08
+Nodes (21): crew 1.1.3 — L-0522 PR 2: the delta gate (tooling only; keeps nothing until the merge train is armed), Ask, L-0522 direction - Delta gate: a catch-up merge that adds none of the ticket's own code keeps the review receipt; version bump and refresh run BEFORE the gate so L-0512's tree cache can hit, Open questions (default taken), Options, Recommendation, Seed (verbatim, 2026-10-01), Where the ticket stands (+13 more)
+
+### Community 596 - "test_crew_context_incident.py"
+Cohesion: 0.13
+Nodes (14): test_anchor_line_matches(), test_known_tradeoff_hex_word_then_prose_reads_as_sha(), test_not_an_anchor_line(), _incident_lines(), _isolated_recall(), _start(), test_an_active_incident_is_announced_with_its_id_time_left_and_gates(), test_an_expired_unclosed_incident_is_announced_as_expired() (+6 more)
+
+### Community 597 - "Cisco Meraki Skill — Design"
+Cohesion: 0.08
+Nodes (25): 10. Reference map, 11. Runbooks, 12. Testing, 13. Verify against the live API during implementation, 14. Repo registration (authoring-standard checklist), 1. Purpose, 2. Environment (decided, not assumed), 3. Directory layout (+17 more)
+
+### Community 598 - "test_native_script_path.py"
+Cohesion: 0.18
+Nodes (15): Run, _stubs(), test_a_bare_script_path_is_still_flagged(), test_an_allowed_helper_wrapping_a_script_path_is_not_flagged(), test_bash_keeps_an_inherited_ostype(), test_caller_hands_python_a_native_script_path(), test_caller_hands_python_native_path_arguments(), test_every_root_and_data_path_argument_goes_through_the_helper() (+7 more)
+
+### Community 599 - "webtest_scaffold.py"
+Cohesion: 0.14
+Nodes (17): _codex_table(), config_gaps(), detect(), _existing_config(), main(), mcp_servers(), merge_codex(), merge_ignore() (+9 more)
+
+### Community 600 - "Providers"
+Cohesion: 0.08
+Nodes (25): An external implementer (`dev.provider`), Check, Check, Codex (QA review), Configuration, Costs, Costs, Do not hardcode the model name (+17 more)
+
+### Community 601 - "test_handoff_staleness.py"
+Cohesion: 0.24
+Nodes (22): commit_with_date(), _current_branch(), _iso(), _read(), test_age_past_the_configured_limit_is_stale(), test_archive_does_not_clobber_a_same_minute_collision(), test_archive_leaves_a_fresh_handoff_exactly_in_place(), test_archive_moves_a_stale_handoff_and_preserves_its_content() (+14 more)
+
+### Community 602 - "test_config_blanks.py"
+Cohesion: 0.14
+Nodes (16): committed(), goes_red(), test_annotated_template_lists_every_exclusion(), test_autocycle_settings_warn_about_neither_blank(), test_committed_file_equals_the_renderer(), test_each_direct_reader_is_reached(), test_every_exclusion_is_named_with_a_reason(), test_fixture_coverage() (+8 more)
+
+### Community 603 - "test_crew_autopilot_docs.py"
+Cohesion: 0.19
+Nodes (18): _before_review(), _docs(), _next(), test_docs_attempts_count_since_the_latest_review_round(), test_docs_attempts_of_an_earlier_plan_do_not_count(), test_docs_malformed_attempt_reads_spent(), test_docs_record_unreadable_reads_spent(), test_next_docs_after_review_stops_without_writing() (+10 more)
+
+### Community 604 - "_refused"
+Cohesion: 0.14
+Nodes (25): _machine(), _refused(), test_approval_line_blames_a_mistyped_machine_value_not_the_repo(), test_approval_line_names_the_machine_file_when_it_holds_the_stricter_value(), test_both_files_unreadable_are_both_named(), test_mode_line_names_the_machine_file_that_keeps_it_off(), test_refusal_bounds_a_long_mode_string(), test_refusal_does_not_list_the_risk_policy_for_a_low_risk_spec() (+17 more)
+
+### Community 605 - "_payload"
+Cohesion: 0.15
+Nodes (25): _all_state(), _hook(), _log_lines(), _payload(), test_askuserquestion_pending_in_transcript_is_a_question(), test_askuserquestion_permission_prompt_is_a_question(), test_bash_permission_prompt_needs_permission(), test_context_askuserquestion_question_text() (+17 more)
+
+### Community 606 - "test_crew_verify_workflow.py"
+Cohesion: 0.15
+Nodes (19): _consumer(), _env(), _fetch_step(), _gate(), _gate_run(), _git(), _runner_temp(), _steps() (+11 more)
+
+### Community 607 - "test_verify_before_stating.py"
+Cohesion: 0.17
+Nodes (18): _drop(), _read(), _run(), _section(), test_a_new_agent_is_checked_by_default(), test_done_and_debug_report_not_verified(), test_every_agent_carries_the_rule(), test_free_form_agents_report_not_verified() (+10 more)
+
+### Community 608 - "test_verify_reach.py"
+Cohesion: 0.17
+Nodes (20): _gate_view(), _repo(), _run(), test_a_clean_tree_rule_is_not_shown_as_running(), test_a_deferred_rule_runs_only_on_an_explicit_set(), test_a_fully_declared_map_is_left_alone(), test_a_null_reach_is_undeclared_and_replaced_not_duplicated(), test_a_text_edit_that_does_not_round_trip_is_refused() (+12 more)
+
+### Community 609 - "install_plugin"
+Cohesion: 0.13
+Nodes (26): claude_config_root(), ensure_marketplace_caches(), ensure_plugin_enabled(), force_refresh_plugin(), install_plugin(), install_plugin_unless_conflict(), install_powershell_lsp_plugin(), installed_plugin_sha() (+18 more)
+
+### Community 610 - "_test/check-changelog.py"
+Cohesion: 0.16
+Nodes (17): bump(), cases(), advance_main(), case(), fragment(), stack(), commit(), isolated_env() (+9 more)
+
+### Community 611 - "DrataClient"
+Cohesion: 0.11
+Nodes (13): Check framework readiness, CI compliance gate (fail the build on failing tests), Connectivity / auth check, Download a published policy PDF, Drata API — Common Tasks, Export all controls, Export all personnel (with compliance status), Find failing monitoring tests (a compliance gap sweep) (+5 more)
+
+### Community 612 - "CloudflareClient"
+Cohesion: 0.15
+Nodes (5): bootstrap.ps1 vs bootstrap.sh — verdict: the "twin" claim holds, CloudflareClient, CloudflareError, main(), _parse_params()
+
+### Community 613 - "workflow_stub.mjs"
+Cohesion: 0.09
+Nodes (22): 1. Executive verdict, 1. Pain point → root cause → fix, 2. Memory, 2. Ranked recommendations, 3. Comparison table, 3. Would agentic systems be better?, 4. Design-choice scorecard, 4. Spec-driven options, where they land (+14 more)
+
+### Community 614 - "Fortinet Skill — Design"
+Cohesion: 0.08
+Nodes (24): 10. Reference map, 11. Safety rails, 12. Testing, 13. Verify against real firmware during implementation, 14. Repo registration (authoring-standard checklist), 1. Purpose, 2. Environment (decided, not assumed), 3. Directory layout (+16 more)
+
+### Community 615 - "Part 1 — The two Exchange skills"
+Cohesion: 0.08
+Nodes (24): 1. Shared references — cleanup owns them, 2. Old skills — deprecated stubs, not deletions, 3. Nested `.git/` — bundle first, then remove, Auto-firing on documentation, SOPs and reports, Brand resolution is configuration, not a trigger, Decisions already taken, Exchange operator skills, and a merged document builder, Installing prerequisites (+16 more)
+
+### Community 616 - "_held"
+Cohesion: 0.12
+Nodes (16): Acceptance checks, _held(), _hold(), test_a_failed_cleanup_after_a_send_is_finished_never_resent(), test_a_failed_summary_send_keeps_everything_pending(), test_a_run_that_died_mid_send_is_said_and_printed_never_resent(), test_a_summary_is_recorded_before_it_is_sent(), test_an_unknown_provider_keeps_the_summary_pending() (+8 more)
+
+### Community 617 - "steps"
+Cohesion: 0.08
+Nodes (24): name, runs-on, steps, concurrency, cancel-in-progress, group, jobs, check (+16 more)
+
+### Community 618 - "resume_plan"
+Cohesion: 0.10
+Nodes (14): bind_to_session(), classify(), _handoff_file(), headless_notice(), log_autoclear(), main(), _plain(), plan() (+6 more)
+
+### Community 619 - "What's new"
+Cohesion: 0.08
+Nodes (24): roles_for_tier(), Adding a new plugin, crew 0.15.1, crew 0.16.10, crew 0.16.7, crew 0.16.8, crew 0.17.0, Hooks only run where hooks run (+16 more)
+
+### Community 620 - "validate-prompts.py"
+Cohesion: 0.17
+Nodes (12): bad(), check_agents(), check_bridge_tools(), check_commands(), check_plugin_paths(), check_skills(), check_verification_rule(), frontmatter() (+4 more)
+
+### Community 621 - "test_autoclear_sendkeys_removed.py"
+Cohesion: 0.11
+Nodes (14): _cli(), _load_through_the_tools(), test_apply_method_cli_exits_2_for_sendkeys_with_the_text_on_stderr(), test_auto_never_resolves_to_sendkeys(), test_plan_windows_default_never_offers_sendkeys(), test_resolve_method_refuses_sendkeys(), test_resolve_method_refuses_sendkeys_on_every_platform(), test_the_documents_only_mention_sendkeys_to_say_it_was_removed() (+6 more)
+
+### Community 622 - "_run"
+Cohesion: 0.08
+Nodes (18): _env(), _flag_problems(), help_flags(), help_of(), _invocations(), _run(), _subcommands(), test_confirm_only_matches_propose() (+10 more)
+
+### Community 623 - "run_outer"
+Cohesion: 0.11
+Nodes (19): results(), gate_venv_line(), heavy_budget(), heavy_run_label(), last_line(), _log_tail(), overall(), _part() (+11 more)
+
+### Community 624 - "parametrize"
+Cohesion: 0.09
+Nodes (18): _goal_note(), _receipt(), _snapshot(), test_a_ticket_id_with_non_ascii_digits_is_refused(), test_an_entry_for_another_worktree_does_not_block(), test_an_unreadable_resume_state_waits_rather_than_runs(), test_decide_runs_a_goal_handoff_across_branches(), test_decide_waits_on_a_goal_that_is_not_running() (+10 more)
+
+### Community 625 - "test_crew_triage.py"
+Cohesion: 0.12
+Nodes (17): check_grid(), check_output_shape(), check_stop_scores(), _cli(), _grid(), _is_int(), _rank(), source() (+9 more)
+
+### Community 626 - "test_diagram_doc.py"
+Cohesion: 0.14
+Nodes (18): _age(), _bash_has_sha256(), _dir(), test_a_different_source_hash_is_out_of_date_even_when_the_render_is_newer(), test_a_file_quoting_the_marker_below_its_head_is_still_refused(), test_a_hand_written_readme_is_refused_and_kept(), test_a_matching_source_hash_is_a_plain_pass_whatever_the_file_times(), test_a_render_older_than_its_source_is_out_of_date_not_pass() (+10 more)
+
+### Community 627 - "parametrize"
+Cohesion: 0.09
+Nodes (13): _alive(), _gone_within(), test_a_standalone_runner_hands_pytest_to_the_bounded_runner(), test_a_standalone_runner_refuses_an_unreadable_limit_before_any_mutation(), test_a_verdict_is_red_only_when_the_report_proves_it(), test_an_entry_leaves_no_process_behind(), test_an_entry_no_job_object_could_hold_is_could_not_tell(), test_an_entry_stays_registered_until_its_tree_is_killed() (+5 more)
+
+### Community 628 - "scope_guard"
+Cohesion: 0.18
+Nodes (18): refusal(), test_a_command_outside_the_strict_allowlist_is_never_exempt(), test_a_form_outside_the_option_and_program_allow_lists_is_not_exempt(), test_a_not_exempt_form_naming_a_writing_word_is_refused(), test_a_read_only_listing_of_crews_state_is_allowed(), test_a_redirect_is_dropped_from_argv_so_real_reads_stay_exempt(), test_a_redirect_never_hides_an_option_that_is_off_the_allow_list(), test_a_redirect_never_shifts_find_options_into_the_exemption() (+10 more)
+
+### Community 629 - "report_template.py"
+Cohesion: 0.14
+Nodes (16): _appendix(), _authorized_html(), _card(), _cover(), _coverage_cell_style(), _coverage_cell_text(), _coverage_table_html(), _grouped_sections_html() (+8 more)
+
+### Community 630 - "check-crew-docs.py"
 Cohesion: 0.14
 Nodes (12): base_ref(), changed_paths(), check(), CouldNotTell, declaration(), find_declaration(), _git(), main() (+4 more)
 
-### Community 711 - "parse_set"
-Cohesion: 0.07
-Nodes (25): Changed — crew 1.1.7: one source per kind of rule for crew-standards and crew-qa-standards (L-0519), Development standards and the pre-review self-check, L-0519 plan            spec: docs/tickets/L-0519/spec.md, Step 1: the id cross-reference test, red first, Step 2: RF derived, RF-07 re-pointed, probes read against their standards, Step 3: the split, stated in both skills and the process rules, Step 4: docs, Acceptance checks (+17 more)
-
-### Community 712 - "validate_task"
-Cohesion: 0.15
-Nodes (10): export_tree(), git(), grade(), graded_status(), hidden_ids(), hidden_run_ids(), init_repo(), reference_reachable() (+2 more)
-
-### Community 713 - "vpn/tests/conftest.py"
-Cohesion: 0.16
-Nodes (8): api(), fake_ts(), FakeAPI, network_guard(), no_network(), no_real_tailscale(), ts(), set_result()
-
-### Community 714 - "cli.py"
-Cohesion: 0.04
-Nodes (47): Added — ai-connect 0.1.8: one-command deployment and onboarding over Tailscale (W-0129), [2.2.0] - 2026-10-10, Added, Changed, Fixed, _live(), _local_time(), main() (+39 more)
-
-### Community 715 - "test_verify_gate_partial_failure_recording.py"
-Cohesion: 0.24
-Nodes (11): _baseline(), _git(), _record(), _repo(), _run(), test_a_failed_turn_still_exits_2_when_the_sync_write_also_fails(), test_an_all_pass_turn_still_advances_the_baseline(), test_editing_a_failing_rule_to_pass_does_not_orphan_the_marker() (+3 more)
-
-### Community 716 - "_PsReader"
-Cohesion: 0.24
-Nodes (5): flush(), _PsReader, end_elem(), end_stmt(), flush()
-
-### Community 717 - "Intune via Microsoft Graph"
-Cohesion: 0.29
-Nodes (6): Before doing anything: establish auth, Intune via Microsoft Graph, Making requests, Task routing, v1.0 vs beta, Working practices
-
-### Community 718 - "jq_absence.sh"
-Cohesion: 0.52
-Nodes (6): drive(), fail(), log_has(), pass(), sent_urls(), jq_absence.sh script
-
-### Community 719 - "Getting a Telegram bot token"
-Cohesion: 0.29
-Nodes (6): Create the bot, Getting a Telegram bot token, Let the bot read free-text replies in a group (topics mode only), Manage or recover the token, Security, Store it as an environment variable
-
-### Community 720 - "Telegram setup"
-Cohesion: 0.29
-Nodes (6): 1. Create the bot & get a token, 2. Get your chat_id, 3. Wire it up, Groups & multiple people, Telegram setup, Two-way (waiting for a reply)
-
-### Community 721 - "Authentication, Whoami, and Tenant Resolution"
-Cohesion: 0.29
-Nodes (6): 1. Obtain a bearer token, 2. Whoami — discover who the credential belongs to, 3. Partner and organization credentials, 4. Common auth failures, 5. Credential roles (set at creation in Central Admin), Authentication, Whoami, and Tenant Resolution
-
-### Community 722 - "BridgeClient"
-Cohesion: 0.04
-Nodes (10): BridgeClient, max_message_bytes(), test_name_taken_is_retried_on_standby_only_once(), scenario(), Firewall Management API (`{dataRegion}/firewall/v1`), Firmware upgrades, Groups, Inventory (+2 more)
-
-### Community 723 - "Indexer API reference — port 9200"
-Cohesion: 0.29
-Nodes (6): Aggregations (counts / top-N without hauling documents), Discover what's there, Indexer API reference — port 9200, Key alert fields, Practical notes, Query DSL patterns
-
-### Community 724 - "test_gates_powershell.py"
-Cohesion: 0.24
-Nodes (12): _git(), _incident(), _promote(), _repo(), _run(), _skips(), test_git_helper_never_inherits_the_parent_stdin(), test_promote_gate_blocks_again_once_the_incident_expires() (+4 more)
-
-### Community 725 - "test_autoclear_setup.py"
-Cohesion: 0.07
-Nodes (34): _global(), test_apply_enabled_refuses_to_write_over_a_global_file_that_is_not_an_object(), test_apply_method_refuses_to_write_over_malformed_global_json(), test_apply_migrate_notes_name_their_file(), test_apply_migrate_to_repo_commit_failure_leaves_no_orphaned_temp_file(), test_apply_migrate_to_repo_config_json_only_before_crew_migrate_has_run(), test_apply_migrate_to_repo_converts_config_json_the_senders_actually_read(), test_apply_migrate_to_repo_converts_each_divergent_file_from_its_own_content() (+26 more)
-
-### Community 726 - "Upgrade report"
-Cohesion: 0.33
-Nodes (5): Added by the graph, Anchors left stale on purpose, Config, Contradictions — kept in the map, verify by hand, Upgrade report
-
-### Community 727 - "Changelog"
-Cohesion: 0.03
-Nodes (64): [0.1.11] - 2026-10-12, [0.1.15] - 2026-10-12, [0.1.16] - 2026-10-12, [0.1.1] - 2026-10-11, [0.2.0] - 2026-10-12, [0.2.10] - 2026-11-08, [0.2.11] - 2026-11-08, [0.2.12] - 2026-11-08 (+56 more)
-
-### Community 728 - "2. No MCP server for ChatGPT; `codex:codex-rescue` as-is"
-Cohesion: 0.33
-Nodes (5): 2. No MCP server for ChatGPT; `codex:codex-rescue` as-is, Consequences, Context, Decision, Why not build it
-
-### Community 729 - "vault_profiles.py"
-Cohesion: 0.06
-Nodes (31): community_plugins_path(), check(), check_in(), make_vault(), run_cli(), Sandbox, _t_cli(), _t_detection() (+23 more)
-
-### Community 731 - "_prod_ceiling"
-Cohesion: 0.16
-Nodes (14): _guard_for(), _prod_ceiling(), _prod_repo(), test_a_production_guard_names_no_marker(), test_an_unknown_production_level_fails_closed_to_none(), test_everything_else_is_a_write_including_what_it_cannot_read(), test_full_allows_everything_and_logs_it(), test_guard_decision_maps_each_policy_to_a_decision() (+6 more)
-
-### Community 732 - "researcher.md"
-Cohesion: 0.29
-Nodes (6): How this role runs: Kimi first, you when it cannot (L-0777), Refuse to answer from memory, Sourcing, What you never do, What you return, Where you look, in order
-
-### Community 733 - "vault_recall.py"
-Cohesion: 0.11
-Nodes (20): Entry points, add_parsers(), cmd_recall(), default_order(), is_excluded(), iter_notes(), kind_of(), link_target() (+12 more)
-
-### Community 734 - "brainstorm.md"
-Cohesion: 0.33
-Nodes (5): 1. Mint the ticket, 2. Establish shared understanding, 3. Propose, don't just ask, 4. Write the direction and stop for approval, 5. On approval
-
-### Community 735 - "debug.md"
-Cohesion: 0.33
-Nodes (5): 1. Load the method, 2. The Iron Law, 3. Gather this repository's evidence first, 4. Report, Deferred — and where it went
-
-### Community 736 - "Cloud handoff notes"
-Cohesion: 0.13
-Nodes (14): Builds (worktrees /home/user/pr-<n>), CI facts, Cloud handoff notes, >>> CURRENT (2026-10-08T06:45Z): crew 1.2.1 SHIPPED (1.2.0 rush + L-0703/L-0704) <<<, How to resume, Landing train (in order), Log (newest first), Next rush - start here (verify each on GitHub first) (+6 more)
-
-### Community 737 - "context-watch.sh"
-Cohesion: 0.60
-Nodes (5): cw_log_autoclear_trouble(), cw_run_auto_clear(), read_json(), session_markers(), context-watch.sh script
-
-### Community 738 - "test_dedupe.py"
-Cohesion: 0.18
-Nodes (11): _f(), gz(), _sev(), test_group_retains_severity_assigned_marker_from_any_member(), test_group_retains_severity_assigned_marker_regardless_of_order(), test_group_takes_highest_severity_is_order_independent(), test_group_takes_highest_severity_low_then_critical(), test_hundred_records_same_group_severity_and_tags_order_independent() (+3 more)
-
-### Community 739 - "guard_tiers"
-Cohesion: 0.12
-Nodes (12): The default is `off`, and the floor is `block` - the second key in this file where those two differ, _apply_overrides(), _floor(), guard_policy_rank(), guard_tiers(), layer_guard_state(), layer_guard_value(), normalise_guard_policy() (+4 more)
-
-### Community 740 - "Fortinet Skill — Design"
+### Community 633 - "Artifact templates"
 Cohesion: 0.08
-Nodes (23): 10. Reference map, 11. Safety rails, 12. Testing, 13. Verify against real firmware during implementation, 14. Repo registration (authoring-standard checklist), 1. Purpose, 2. Environment (decided, not assumed), 3. Directory layout (+15 more)
+Nodes (24): 10. Managed block conventions, 1. CLAUDE.md, 2. Root README.md, 4. docs/API.md, 7. SECURITY.md, 8. CHANGELOG.md, 9. docs/HANDOFF.md, Artifact templates (+16 more)
 
-### Community 741 - "test_pinned_a_bogus_tmp_child_leaves_tmp_alone"
+### Community 634 - "findings"
+Cohesion: 0.08
+Nodes (12): Fixed — crew 1.3.28: the environment guard's review fixes, re-applied on the L-0725 guard (L-0772), _crude_armed(), _Ctx, _emit_deny(), findings(), _layer_text_armed(), _log(), main() (+4 more)
+
+### Community 635 - "resolve_method"
+Cohesion: 0.11
+Nodes (17): Auto-clear, Auto wrap-up before the clear (T-0017, crew 1.0.334), Which terminal: the session's own process (T-0016, crew 1.0.333), `context.autoClear` is machine-global by design, and reaches every crew repo, context.autoClear - machine-wide by design, `method`, The delay and the dry run, Which terminal: this session's own process (T-0016) (+9 more)
+
+### Community 636 - "run_map"
+Cohesion: 0.12
+Nodes (19): `scripts/gate-runner.py` - the lane-side runner, _cnt_records(), default_out(), _fold(), _git(), map_last_line(), map_summary(), plan_json() (+11 more)
+
+### Community 637 - ".policy"
+Cohesion: 0.16
+Nodes (17): change(), diff(), effects(), merged(), nest(), repo_file(), test_fixture_has_an_effect(), test_machine_blank_under_every_repo_value() (+9 more)
+
+### Community 638 - "fixture"
+Cohesion: 0.08
+Nodes (17): _calls(), spy(), _git_env_spy(), _hide_proc(), _live_pid(), fake(), _private_tmp(), _probe_fails() (+9 more)
+
+### Community 639 - "test_crew_gitbash_unknown.py"
 Cohesion: 0.17
-Nodes (11): Fixed — `crew` 1.0.97: crew-shell-matrix (windows-latest) re-enabled, and the bogus-TMP test no longer poisons `/tmp` for the host (T-0110), first_line_within(), msys_tmp_pinned(), _hold(), _poisoned_env(), _private_msys(), _probe(), _release() (+3 more)
+Nodes (15): _lkg(), _never(), _resolve(), _slow_then_fast(), runner(), test_a_bash_that_dies_on_a_resource_failure_is_unknown_not_broken(), test_a_bash_that_exits_non_zero_cleanly_is_broken_and_is_not_retried(), test_a_changed_bash_exe_is_not_trusted_from_the_last_known_good() (+7 more)
 
-### Community 742 - "_test/render.sh"
-Cohesion: 0.87
-Nodes (5): expect_nonzero(), green(), nonzero_svg(), red(), render.sh script
-
-### Community 743 - "_build"
+### Community 640 - "gizmoduck/bootstrap.ps1"
 Cohesion: 0.15
-Nodes (8): _build(), _merge(), _run_bounded(), _sidecar(), _special_file(), test_a_special_azure_profile_is_unknown_not_a_hang(), test_a_special_file_is_unknown_not_a_hang(), test_run_bounded_caps_the_hook_childs_memory()
+Nodes (18): Add-StrawberryPerlToPath(), Add-ToUserPath(), Assert-Sha256(), Get-EmptyDirsDeepestFirst(), Install-DependencyCheck(), Install-NucleiTemplatesClone(), Install-XmlWriterModule(), Install-Nikto() (+10 more)
 
-### Community 744 - "L-0528: review_run.py: EXIT_UNVERIFIED and EXIT_PROBE_LIMITED are both 5          status: spec   risk: low"
+### Community 641 - "jira-api.sh"
+Cohesion: 0.23
+Nodes (22): _adf(), jira_add_comment(), jira_add_worklog(), jira_assign(), jira_clear_resolution(), jira_create_issue(), _jira_curl(), jira_delete_issue() (+14 more)
+
+### Community 642 - "Fixed"
+Cohesion: 0.11
+Nodes (17): Added, Fixed, Landmines, repo-docs, Code map — index, Coverage — and what is still unmapped, Files, How to read these files (+9 more)
+
+### Community 643 - "apply_mutation"
+Cohesion: 0.09
+Nodes (12): Fixed, Re-anchor provenance - `3724731b` + `9631c707` -> `938e3b11`, 2026-09-28 (T-0075 review round 4, merge of `f54af3fa`), apply_mutation(), _scope_guard_rule_span(), stale_backups(), write(), test_a_backup_is_never_left_partial(), test_a_failed_restore_stays_registered_for_the_next_attempt() (+4 more)
+
+### Community 644 - "vault_path"
+Cohesion: 0.13
+Nodes (13): Native-memory vault pointers (T-0084), _config(), _crew_problem(), _crew_vault_path(), _grammar(), _invisible(), _no_duplicates(), _obsidian_problem() (+5 more)
+
+### Community 645 - "L-0536: Terraform development standards (TERRAFORM), T-0086 slice: candidates now, a set when earned          status: spec   risk: low"
+Cohesion: 0.09
+Nodes (21): Unknowns, Acceptance checks, Approval, Dependencies, Evidence, Exclusions, Intent, L-0536: Terraform development standards (TERRAFORM), T-0086 slice: candidates now, a set when earned          status: spec   risk: low (+13 more)
+
+### Community 646 - "test_crew_autopilot_fences.py"
+Cohesion: 0.16
+Nodes (15): Acceptance checks, _clean(), _closer(), _corpus(), _items(), _MAIN_open_items(), test_a_fence_after_an_item_is_not_unexplained(), test_a_fence_that_opens_the_section_is_an_item() (+7 more)
+
+### Community 647 - "steps"
+Cohesion: 0.09
+Nodes (22): concurrency, cancel-in-progress, group, CREW_SHA, jobs, verify, name, on (+14 more)
+
+### Community 648 - "test_allow_run.py"
+Cohesion: 0.12
+Nodes (15): _checker(), _repo(), store(), test_a_home_inside_the_repo_turns_nothing_on(), test_a_receipt_is_refused_for_another_class(), test_a_receipt_showing_one_command_and_carrying_the_sha_of_another_releases_nothing(), test_a_receipt_written_by_hand_cannot_claim_more_than_an_hour(), test_a_write_or_edit_under_the_store_is_refused_with_the_guard_off() (+7 more)
+
+### Community 649 - "_goal"
+Cohesion: 0.11
+Nodes (22): _files(), _goal(), _main(), test_a_goal_file_write_that_fails_names_the_ticket_it_made(), test_a_proposal_edited_after_the_approval_is_not_minted(), approve_then_edit(), test_a_ticket_minted_at_direction_stops_the_mint(), left_at_direction() (+14 more)
+
+### Community 650 - "_write"
+Cohesion: 0.12
+Nodes (19): _files(), _ledger(), _main(), _needs_replan_with_a_successor_plan(), _out_of_rounds_block(), test_approval_refuses_when_the_review_ledger_is_unreadable(), test_approval_risk_in_the_body_is_not_the_header(), test_approval_risk_still_refuses_a_high_successor_plan_under_needs_replan() (+11 more)
+
+### Community 651 - "task"
+Cohesion: 0.11
+Nodes (13): check_bands(), check_factor_table(), check_legacy_table(), check_post(), check_unknowns(), _fac(), _factors_for(), _gone_factor() (+5 more)
+
+### Community 652 - "test_scope_guard_trust_openers.py"
+Cohesion: 0.16
+Nodes (15): refusal(), test_a_body_another_program_reads_is_judged(), test_a_command_after_a_backslash_and_crlf_is_judged(), test_a_continued_line_that_may_change_a_name_keeps_the_body(), test_a_joined_reading_does_not_choose_what_is_data(), test_a_line_after_a_fake_opener_is_judged(), test_a_line_after_a_fake_probe_opener_is_judged(), test_a_reader_over_continued_lines_stays_allowed() (+7 more)
+
+### Community 653 - "rule-of-two"
+Cohesion: 0.09
+Nodes (17): Commands, Configuration, How coverage is decided, Layout, Model spellings - verified, with controls, Registration, Relationship to crew, Report shape (+9 more)
+
+### Community 654 - "Context"
+Cohesion: 0.13
+Nodes (13): build_argv(), classify(), _cmd_rows_valid(), Context, new_result(), _pinned(), preflight(), _run_command() (+5 more)
+
+### Community 655 - "Write-Skip"
+Cohesion: 0.17
+Nodes (23): Get-ClaudeLocalVersion(), Get-TypeScriptLspTsserverState(), Get-UvCommand(), Install-BashLanguageServer(), Install-CssLanguageServer(), Install-LspBinary(), Install-NotifyConfig(), Install-TerraformLs() (+15 more)
+
+### Community 656 - "test_render_engine.py"
+Cohesion: 0.13
+Nodes (16): _all_packages_ok(), _build_report(), _gate2_section(), _preflight(), test_a_converter_that_exits_zero_having_written_nothing_is_a_failure(), test_a_provisioned_non_windows_host_is_ready_and_still_says_gate2_cannot_run(), test_absent_soffice_is_reported_not_worked_around(), test_preflight_reports_gate2_available_only_with_word_and_every_package() (+8 more)
+
+### Community 657 - "project.yml"
+Cohesion: 0.09
+Nodes (22): activation_command, activation_command_timeout, added_modes, default_modes, encoding, excluded_tools, fixed_tools, ignore_all_files_in_gitignore (+14 more)
+
+### Community 658 - "Crew redesign — Claude Fable 5.1 design"
+Cohesion: 0.10
+Nodes (20): 0. Rebuild vs reshape, 10. Brainstorm → spec → plan → implement, 11. Codex parity, 13. Validation, 14. Scorecard: reaching Ahead, 15. Work guides (`docs/guides/crew/`), 16. Ordered tickets, 1. Target architecture (+12 more)
+
+### Community 659 - "Design: crew Project Manager, graph-backed onboarding, and v1 upgrade path"
+Cohesion: 0.09
+Nodes (21): A1. `hooks/scripts/pm-brief.sh` + `pm-brief.ps1`, A2. `skills/crew-pm/SKILL.md`, A3. `agents/pm.md` (`crew:pm`), A4. `commands/pm.md` (`/crew:pm`), A5. `config.json` additions, A. The Project Manager, B. find-skills, C1. `skills/crew-graph/SKILL.md` (+13 more)
+
+### Community 660 - "L-0530: crew_tracker names an INDEX status crew does not know (and the crew word for a retired one) instead of reporting `expects None`          status: spec   risk: low"
+Cohesion: 0.10
+Nodes (19): Before landing, Cloud handoff: L-0530, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code, Acceptance checks, Approval, Dependencies (+11 more)
+
+### Community 661 - "runner-autostart.yml"
+Cohesion: 0.09
+Nodes (21): concurrency, cancel-in-progress, group, GH_TOKEN, INFRA_REPO, jobs, start-if-stopped, name (+13 more)
+
+### Community 662 - "steps"
+Cohesion: 0.09
+Nodes (21): concurrency, cancel-in-progress, group, jobs, shell, name, on, pull_request (+13 more)
+
+### Community 663 - "crew_prodwindow.py"
+Cohesion: 0.17
+Nodes (14): _confirmed(), decide(), Decision, _evaluate(), _inside(), _instant(), _invalid_constant(), _matches() (+6 more)
+
+### Community 664 - "run"
+Cohesion: 0.10
+Nodes (12): _absent_global_headline(), backup_codemap(), backup_config(), _carried_conflicts(), _config_lines(), _head(), main(), _read_config_strict() (+4 more)
+
+### Community 665 - "Host"
+Cohesion: 0.10
+Nodes (8): resolve_pwsh(), test_r4_ps_full_params_match_powershell(), _host(), Host, _host(), _ps_quote(), _shell_argv(), test_save_from_bash_and_pwsh()
+
+### Community 666 - "run"
+Cohesion: 0.12
+Nodes (12): calls(), code_options(), _option_spellings(), run(), two_environments(), test_a_line_in_the_grammar_runs_its_interpreter_and_nothing_else(), test_no_line_the_gate_lets_run_hands_gh_two_environments(), test_no_line_the_gate_lets_run_runs_gh_in_real_bash() (+4 more)
+
+### Community 667 - "test_codemap_read_path.py"
+Cohesion: 0.13
+Nodes (11): _agent(), _command(), _command_raw(), _norm(), _prepared(), test_data_touching_roles_are_pointed_at_the_schema_note(), test_every_doing_role_carries_the_anchor_recheck_rule(), test_every_doing_role_is_told_to_read_the_codemap() (+3 more)
+
+### Community 668 - "_state"
+Cohesion: 0.13
+Nodes (16): _dead_pid(), _state(), test_beat_loop_exits_when_holder_gone(), test_claude_pid_not_an_ancestor_is_not_the_holder(), test_holds_dead_pid_same_ns_is_stale(), test_holds_other_holder_same_worktree_is_live(), test_holds_other_pidns_is_unmeasured_not_gone(), test_holds_pid_reused_is_stale() (+8 more)
+
+### Community 669 - "parametrize"
+Cohesion: 0.11
+Nodes (20): test_classify_fails_toward_bash(), test_classify_keeps_drive_letters_and_urls_plain(), test_classify_must_bash(), test_classify_must_plain(), test_classify_plain_resolves_other_argv0_absolutely(), test_classify_refuses_an_embedded_c_path(), test_classify_unparseable_or_empty_is_bash(), test_classify_verify_map_bash_entries() (+12 more)
+
+### Community 670 - "_fake_held"
+Cohesion: 0.12
+Nodes (14): _fake_held(), _held_repo(), test_a_component_with_no_recorded_identity_is_could_not_tell(), unrecorded(), test_a_recorded_inode_of_zero_is_could_not_tell(), recording(), zero_for_middle(), test_the_handle_pin_refuses_a_different_component() (+6 more)
+
+### Community 671 - "test_qa_doc.py"
+Cohesion: 0.14
+Nodes (13): _edges(), _ladder_repo(), test_a_generated_doc_is_regenerated(), test_a_hand_written_doc_is_refused_and_kept(), test_a_marker_quoted_below_the_top_is_not_the_marker(), test_an_unreadable_doc_is_refused_not_overwritten(), fake(), test_dry_run_writes_nothing() (+5 more)
+
+### Community 672 - "test_scope_guard_trust_mentions.py"
+Cohesion: 0.23
+Nodes (18): refusal(), test_consumed_message_blocked(), test_indirect_probe_blocked(), test_key_allowed(), test_key_blocked(), test_message_allowed(), test_message_blocked(), test_message_chain_allowed() (+10 more)
+
+### Community 673 - "test_verify_gate_rule_framing.py"
+Cohesion: 0.16
+Nodes (11): _git(), _repo(), _run(), test_a_multiline_run_entry_is_refused_by_name(), test_a_run_entry_carrying_the_record_separator_is_refused(), test_a_single_line_command_full_of_shell_syntax_still_runs(), test_always_and_default_entries_are_checked_too(), test_an_ordinary_map_still_runs_every_command_and_reports_unmapped() (+3 more)
+
+### Community 674 - "needs_bash"
+Cohesion: 0.17
+Nodes (17): _bash_layer_armed(), _fallback_case(), _guard_env(), _python_layer_armed(), _run_fallback(), test_bash_layer_check_never_says_unarmed_where_python_says_armed(), test_cloud_fallback_is_armed_by_a_malformed_cloud_or_environments_block(), test_cloud_guard_without_common_sh_is_armed_in_a_main_checkout() (+9 more)
+
+### Community 675 - "test_report_html.py"
+Cohesion: 0.10
+Nodes (7): combined_findings(), gz(), run_manifest(), test_action_threshold_still_floors_detail_for_combined_input(), test_coverage_table_is_a_real_table_element(), test_empty_findings_with_a_manifest_still_renders_combined_mode_html(), test_ran_cell_with_scan_errors_is_flagged_in_html()
+
+### Community 676 - "test_vault_guard_sh.sh"
+Cohesion: 0.23
+Nodes (21): bad(), check_err_empty(), check_err_has(), check_err_lacks(), check_err_nonempty(), check_exit(), check_exit_not(), liar_stub() (+13 more)
+
+### Community 677 - "Obsidian memory contract"
+Cohesion: 0.09
+Nodes (19): Layout, Profile: canvas-maps (JSON Canvas in a memory vault), Schema, Three rules that are not style, Filenames are the search index, Folder layout, Frontmatter: six keys, always, Profile: memory-vault (notes, frontmatter, wikilinks) (+11 more)
+
+### Community 678 - "strip_default_rule"
+Cohesion: 0.12
+Nodes (12): Content filtering and traffic shaping, L3 firewall — the full-replacement endpoint, L7 firewall, MX security appliance, Other firewall surfaces, Site-to-site VPN — contains secrets, Static routes, Uplink settings are per-device (+4 more)
+
+### Community 679 - "_minimal_pdf"
+Cohesion: 0.14
+Nodes (15): Renderer resolution - chosen, never fallen back into, classify_producer(), pdf_producer(), _pdf_string(), _minimal_pdf(), test_a_pdf_with_no_producer_is_unknown_not_word(), test_a_producerless_pdf_is_unavailable_not_pass(), test_an_unreadable_file_is_unknown_not_word() (+7 more)
+
+### Community 680 - "Invoke-M365OffboardingHold.ps1"
+Cohesion: 0.18
+Nodes (16): Connect-GraphInteractive(), Connect-OffboardingService(), ConvertTo-HtmlSafeText(), Get-AddressFromFile(), Get-OffboardingCandidate(), Get-ReportSection(), Initialize-RequiredModule(), Resolve-ExceptionDetail() (+8 more)
+
+### Community 681 - "review_block"
+Cohesion: 0.10
+Nodes (18): Added - `crew` 1.0.162: the recurring-findings checklist in the review prompt (L-0601, L-0592 PR 2), Approval, Ask, L-0519 direction - reconcile crew-standards with crew-qa-standards, Open questions (default taken), Options, Recommendation, manifest_files() (+10 more)
+
+### Community 682 - "_run_session_hook"
+Cohesion: 0.13
+Nodes (18): Changed — crew 1.1.4: the verify gate, the review gate and the scope wrappers inherit the main checkout's config in a lane (L-0681), The session hooks read the resolved repo config (L-0680, slice 1), _context_cfg(), _context_watch(), _executable_mentions(), _markers(), _run_session_hook(), _seed_transcripts() (+10 more)
+
+### Community 683 - "buildAdminCredential"
+Cohesion: 0.24
+Nodes (16): buildAdminCredential(), buildCliLink(), logToStderr(), printDoctorResult(), runDoctor(), main(), delegatedScopes(), getClient() (+8 more)
+
+### Community 684 - "Document maintenance"
+Cohesion: 0.10
+Nodes (19): Draft, lint, then copy, Integrations reference: what this repo CALLS, Kept current, No outbound calls, The format, ADRs, CHANGELOG, Document maintenance (+11 more)
+
+### Community 685 - "1. The verification map"
+Cohesion: 0.10
+Nodes (20): 1. The verification map, 2-3. Credentials, secrets and Playwright, 4. Promotion: development -> qa -> production, A GitHub Actions deploy: the `github` entry, After database changes, `agents` can name any installed subagent, Cost discipline, Every check ships a demonstrated failing control (+12 more)
+
+### Community 686 - "tool"
+Cohesion: 0.20
+Nodes (19): audit_events(), receipt_for(), test_a_hand_made_receipt_file_missing_a_binding_spends_nothing(), test_a_receipt_claiming_a_longer_life_than_the_maximum_is_refused(), test_a_receipt_is_refused_in_another_worktree(), test_a_receipt_is_the_whole_answer_even_outside_a_session(), test_a_receipt_outside_its_window_is_refused(), test_a_spent_receipt_is_refused_by_the_guard_and_by_the_tool() (+11 more)
+
+### Community 687 - "test_crew_autopilot_policy.py"
+Cohesion: 0.14
+Nodes (12): _command_text(), _exception_statements(), _mode(), test_approval_null_is_silent_and_reads_the_default(), test_backlog_grants_nothing_plan_does_not(), test_command_reports_every_self_approval_and_answer_by_name(), test_command_routes_approval_through_policy(), test_command_sends_a_stop_at_approve_or_open_questions_to_the_policy_first() (+4 more)
+
+### Community 688 - "_auto"
+Cohesion: 0.21
+Nodes (19): _accepted(), _auto(), _cli(), _follow_two(), _ledger_bytes(), _plain_final(), test_auto_accept_refuses(), test_auto_accept_refuses_duplicate_keys_in_review_json() (+11 more)
+
+### Community 689 - "test_session_relay.py"
+Cohesion: 0.18
+Nodes (14): _ai_connect_first(), _field(), _read(), test_a_fallback_moved_ahead_of_auto_is_caught(), test_a_swapped_transport_order_is_caught(), test_auto_uses_ai_connect_first_and_internal_only_after(), test_the_prompt_keeps_the_transport_only_rules(), test_the_relay_holds_exactly_the_transport_tools() (+6 more)
+
+### Community 690 - "test_status_vocabulary.py"
+Cohesion: 0.12
+Nodes (9): _read(), _table_words(), test_closed_words_close_a_prose_line(), test_memory_and_obsidian_guide_lane_table_lists_every_tracker_status(), test_new_words_share_nothing_with_status_values(), test_obsidian_sync_table_lists_every_lane_status(), test_readme_ticket_statuses_table_lists_every_tracker_status(), test_retired_words_are_hints_never_lanes() (+1 more)
+
+### Community 691 - "test_webtest_podman.py"
+Cohesion: 0.20
+Nodes (14): _host(), _in_image(), _on_path(), _repo(), test_a_podman_or_docker_container_is_evidence_and_the_suite_runs(), test_inside_a_container_without_the_browsers_no_run_line_is_offered(), test_no_marker_from_either_runtime_is_unverified_and_names_both(), test_off_the_image_it_shows_the_run_line_for_the_runtime_on_path() (+6 more)
+
+### Community 692 - "build_units"
+Cohesion: 0.12
+Nodes (14): build_units(), classify_tier(), _cmd_timeout(), _commands(), declared_seconds(), Helpers, _identity(), load_helpers() (+6 more)
+
+### Community 693 - "mcp-preflight-catalog.sh"
+Cohesion: 0.19
+Nodes (18): called(), check(), green(), host_tools_intact(), mkfixture(), mkrealbin(), mkskill(), on_err() (+10 more)
+
+### Community 694 - "uv-install.sh"
+Cohesion: 0.21
+Nodes (20): called(), check(), cmd_twin(), count_entry(), green(), host_tools_intact(), memo_field(), mkfixture() (+12 more)
+
+### Community 695 - "test_resolve_brand.py"
+Cohesion: 0.15
+Nodes (9): _make_plugin_cache(), _run(), test_env_var_opts_out_the_same_way(), test_explicit_neutral_opts_out_even_with_solomon_installed(), test_no_pack_installed_falls_back_to_neutral_loudly(), test_two_different_packs_refuses_and_names_both(), test_two_separate_plugin_installs_resolve_to_solomon(), test_windows_drive_path_resolves_absolute_on_linux() (+1 more)
+
+### Community 696 - "Document builder"
+Cohesion: 0.10
+Nodes (17): Both gates, every SOP change, however small, Brand resolution - configuration, not a trigger, Disambiguation, Document builder, Quick start, Reference map, Requirements - run the preflight first, on every new machine, Safety rails (+9 more)
+
+### Community 697 - "main"
+Cohesion: 0.19
+Nodes (4): _duration_to_seconds(), main(), _parse_params(), SophosClient
+
+### Community 698 - "Gotchas"
+Cohesion: 0.10
+Nodes (20): 1. Preflight, 1. The header comment must be the first thing in main.tf, 2. Install terraform-docs only if the user says so, 2. The config requires terraform-docs >= 0.16, 3. Mixed line endings on Windows checkouts, 3. Treat .tool-versions as the source of truth, 4. Missing markers means the block gets appended, 4. Scaffold anything missing (+12 more)
+
+### Community 699 - "_Lock"
+Cohesion: 0.12
+Nodes (6): Fixed — crew 1.3.96: the verify-trust store lock no longer fails a writer whose rival released the lock at the wrong moment (L-0888), _holder_alive(), _Lock, _pid_alive(), test_lock_publish_still_fails_closed_on_a_persistent_error(), test_lock_publish_waits_when_the_holder_releases_during_the_failed_rename()
+
+### Community 700 - "Microsoft MCP servers"
+Cohesion: 0.10
+Nodes (20): Admin auth chain, in detail, Azure: use the official server, not a new one, Delegated permissions to consent for `MS_USER_*`, Doctor: prove auth actually works, Environment variables, Install and register, Microsoft MCP servers, Minimum Graph application permissions to grant `MS_ADMIN_*` (+12 more)
+
+### Community 701 - "crew/hooks/scripts/_test/run-tests.sh"
+Cohesion: 0.22
+Nodes (18): cexpect(), cg_windows(), cguard(), cguard_raw(), CLAUDE_PROJECT_DIR, CREW_TEST_TRUST_ALL, CREW_VERIFY_TRUST_FILE, fail() (+10 more)
+
+### Community 702 - "verify_reach.py"
+Cohesion: 0.17
+Nodes (11): load(), _main(), _members(), parse_sets(), plan(), rekey(), render(), _rule_offsets() (+3 more)
+
+### Community 703 - "boom"
+Cohesion: 0.11
+Nodes (13): _crash_with(), test_cli_crash_prints_ask(), test_cli_crash_that_cannot_be_described_prints_ask(), boom(), test_cli_fallback_is_one_line_when_deploy_allowed_raises(), test_cli_reason_is_one_line_when_a_crash_message_breaks_lines(), test_cli_report_is_one_line_when_a_crash_message_breaks_lines(), test_exception_asks() (+5 more)
+
+### Community 704 - "_repo"
+Cohesion: 0.16
+Nodes (17): _cli(), _goal(), _repo(), test_a_goal_file_that_cannot_be_looked_up_is_unknown(), test_a_json_whose_name_is_not_a_slug_is_unknown_never_dropped(), test_a_run_state_on_a_file_that_is_not_a_goal_is_unknown(), test_a_running_goal_while_autopilot_is_off_is_unknown(), test_an_unlistable_goal_folder_is_unknown() (+9 more)
+
+### Community 705 - "test_crew_prodwindow.py"
+Cohesion: 0.24
+Nodes (15): answer(), hours(), test_dst(), test_hours(), test_invalid_hours(), test_invalid_windows(), test_layers(), test_machine() (+7 more)
+
+### Community 706 - "_stuck_by"
+Cohesion: 0.10
+Nodes (9): _stuck_by(), test_a_failed_author_write_leaves_no_entry_behind(), test_a_later_author_record_that_lands_clears_the_stuck_marker(), test_an_author_record_that_cannot_be_dropped_or_blanked_is_marked_stuck_and_waits(), test_an_unwritable_stuck_marker_still_waits_on_a_record_nobody_can_replace(), test_precompact_record_that_cannot_be_removed_is_blanked_in_place(), test_precompact_write_leaves_no_tmp_when_the_replace_fails(), test_record_run_write_failure_reports() (+1 more)
+
+### Community 707 - "_strict_runner"
+Cohesion: 0.14
+Nodes (14): _git_exec_path(), _never(), _nosleep(), _strict_runner(), test_resolve_gitbash_non_strict_still_falls_back_to_which_and_runs_nothing(), test_resolve_gitbash_rejects_a_derived_system32_path(), test_resolve_gitbash_strict_failed_git_probe_tries_only_the_default_and_never_which(), test_resolve_gitbash_strict_refuses_a_candidate_that_does_not_run_and_names_every_path() (+6 more)
+
+### Community 708 - "Fixture"
+Cohesion: 0.13
+Nodes (5): Fixture, fx(), _git(), test_resume_plan_command_is_rendered_prompt(), test_resume_plan_refuses_on_decide_wait()
+
+### Community 709 - "test_verify_gate_baseline_recording.py"
+Cohesion: 0.24
+Nodes (11): _baseline(), _commit_mapped_file(), _git(), _repo(), _run(), test_a_chronic_rule_advances_the_baseline_but_all_still_finds_it(), test_a_deferred_rule_does_not_advance_the_verified_baseline(), test_a_full_run_still_sees_a_file_whose_check_was_deferred() (+3 more)
+
+### Community 710 - "gizmoduck (Claude Code plugin)"
+Cohesion: 0.10
+Nodes (18): 1. Why these are correct detections, not false positives, 2. Per-tool exclusion table, 3. Ready-to-run commands (Windows Defender, elevated PowerShell), 4. Other EDRs (CrowdStrike, SentinelOne, Defender for Endpoint), 5. Scoping warning - read this before adding anything above, 6. Getting this approved on a managed device, Antivirus / EDR exclusions for the gizmoduck toolchain, CI and containers (+10 more)
+
+### Community 711 - "test_tickets_gate.py"
+Cohesion: 0.22
+Nodes (14): _extract_digest(), _run(), test_abbreviated_yes_flag_is_rejected_not_honoured(), test_bare_yes_with_no_digest_value_is_rejected(), test_must_allow_yes_with_matching_digest_exits_0_with_expected_record_count(), test_must_block_no_yes_exits_3_with_marker_and_no_records(), test_non_ascii_finding_name_does_not_crash_the_preview(), test_non_ascii_finding_name_still_emits_records_with_yes() (+6 more)
+
+### Community 712 - "localgpu"
+Cohesion: 0.10
+Nodes (19): Architecture, Commands, Configuration, Data flow, Data flow search, Diagrams, Install, localgpu (+11 more)
+
+### Community 713 - "Get-GroupCatalog"
+Cohesion: 0.18
+Nodes (20): Expand-GroupSpec(), Expand-SelectionSpec(), Expand-SkillsSpec(), Get-Group(), Get-GroupCatalog(), Get-GroupSelectedCount(), Get-MenuLabel(), Get-SelectedSkillCount() (+12 more)
+
+### Community 714 - "bitbucket/scripts/merge_gate.sh"
+Cohesion: 0.31
+Nodes (19): api_error_text(), bb_call(), build_export_doc(), classify_scope(), cmd_disable(), cmd_enable(), cmd_export(), die() (+11 more)
+
+### Community 715 - "Migrating from ADI to SCIM"
+Cohesion: 0.10
+Nodes (19): "A specific user never appears", "Changes I make in the KSAT console keep reverting", Data loss to warn about explicitly, Default attribute mappings, Distinguishing duplicates from leftovers, "Duplicate users, or SSO logins land on a second account", "I clicked Provision on demand and it fails / does nothing", "It worked, then stopped weeks later" (+11 more)
+
+### Community 716 - "test_embed_model.py"
+Cohesion: 0.15
+Nodes (9): 5. The index exists, and how stale it is, EmbedModelMismatch, FlakyEmbedder, make_indexer(), test_fresh_build_records_embed_model(), test_indexer_without_embed_model_skips_the_check_entirely(), test_legacy_manifest_with_no_embed_model_key_is_not_treated_as_a_match(), test_same_dim_different_model_is_detected() (+1 more)
+
+### Community 717 - "L-0534: PowerShell development standards set (PWSH), T-0086 slice 4          status: spec   risk: medium"
+Cohesion: 0.12
+Nodes (15): Added — crew 1.1.7: the PowerShell standards set, PWSH-16, and PowerShell candidates (L-0534), Acceptance checks, Approval, Dependencies, Exclusions, Intent, L-0534: PowerShell development standards set (PWSH), T-0086 slice 4          status: spec   risk: medium, Size and split (+7 more)
+
+### Community 718 - "mcp-servers"
+Cohesion: 0.13
+Nodes (18): Security - mcp-servers 0.2.1: the Graph token goes only to the configured Graph origin (T-0090), Calls out to, Does, Entry points, mcp-servers, Owns data, Re-anchor provenance, Re-anchor provenance - `2697bf67` -> `45f32c3c`, 2026-09-30 (T-0087, after merging main `9af34e57`) (+10 more)
+
+### Community 719 - "L-0511: version bump and artifact refresh happen once at land, after the final catch-up merge          status: spec   risk: high"
+Cohesion: 0.13
+Nodes (17): Approval, Dependencies, Evidence, Exclusions, Intent, L-0511: version bump and artifact refresh happen once at land, after the final catch-up merge          status: spec   risk: high, Size and split, Touch (+9 more)
+
+### Community 720 - "steps"
+Cohesion: 0.11
+Nodes (19): run, NODE_AUTH_TOKEN, jobs, publish, contents, id-token, defaults, permissions (+11 more)
+
+### Community 721 - "promote-gate.ps1"
+Cohesion: 0.13
+Nodes (9): Assert-Clean(), Assert-EnvironmentName(), Deny-ReviewUnknown(), Deny-UnreadableMap(), Get-CrewRepoConfigDir(), Invoke-PromoteReview(), Stop-Promotion(), Test-CrewIncidentActive() (+1 more)
+
+### Community 722 - "Systematic debugging"
+Cohesion: 0.11
+Nodes (18): Common Rationalizations, Overview, Phase 1 in a crew repository - read what is already written down, Phase 1: Root Cause Investigation, Phase 2: Pattern Analysis, Phase 3: Hypothesis and Testing, Phase 4: Implementation, Prefer the upstream skill when it is installed (+10 more)
+
+### Community 723 - "_merged_world"
+Cohesion: 0.11
+Nodes (8): _merged_world(), view(), Remote, test_a_malformed_recorded_base_is_a_stop_not_a_crash(), test_an_unrecognised_predecessor_state_is_a_stop(), test_predecessor_merged_into_the_wrong_branch_does_not_unlock_main(), test_recorded_main_base_with_an_unreadable_chain_is_a_stop(), test_stacked_slice_merged_into_main_after_its_base_merged_into_main_ships()
+
+### Community 724 - "_write"
+Cohesion: 0.11
+Nodes (13): _rebuild_from_a_profile_value(), _rebuild_from_a_split_profile(), test_migrate_still_rewrites_a_file_with_no_repeat(), test_rebuild_refuses_a_profile_path_under_tiers(), test_rebuild_refuses_a_profile_tiers_that_is_not_a_map(), test_sabotage_rebuild_without_the_opaque_refusal(), test_sabotage_rebuild_without_the_whole_map_check(), test_sabotage_upgrade_seeds_beside_another_spelling() (+5 more)
+
+### Community 725 - "test_guard_spawns.py"
+Cohesion: 0.22
+Nodes (10): _programs(), _python_runs(), _repo(), test_a_declared_deploy_still_takes_the_full_gate(), test_role_write_guard_allow_path_starts_no_helper_programs(), test_role_write_guard_still_blocks_a_restricted_role(), test_the_allow_path_starts_no_helper_programs(), _traced() (+2 more)
+
+### Community 726 - "_edit"
+Cohesion: 0.12
+Nodes (14): _clean(), _edit(), _finish(), _receipt_edit(), tamper(), _record_before_l0576(), record(), _record_with_ignored_lines() (+6 more)
+
+### Community 727 - "test_scope_guard_trust_attacks.py"
+Cohesion: 0.27
+Nodes (16): refusal(), test_a_list_of_files_for_a_file_only_program_stays_allowed(), test_a_module_loaded_from_a_copy_is_refused(), test_a_prose_file_held_in_a_variable_and_run_keeps_its_body_judged(), test_a_prose_file_in_a_variable_only_read_stays_data(), test_a_prose_file_only_read_stays_data(), test_a_prose_file_run_before_the_here_document_keeps_its_body_judged(), test_a_prose_file_that_is_then_run_keeps_its_body_judged() (+8 more)
+
+### Community 728 - "test_verify_gate_bookkeeping.py"
+Cohesion: 0.24
+Nodes (10): _bookkeeping(), _git(), _repo(), _run(), test_a_crew_content_path_is_still_unmapped(), test_a_refresh_artifact_a_rule_names_still_runs_it(), test_a_refresh_artifact_with_no_rule_is_not_unmapped(), test_an_ordinary_unmapped_file_still_fails() (+2 more)
+
+### Community 729 - "drive_arm"
+Cohesion: 0.11
+Nodes (11): arm_docker_argv(), autopilot_stopped(), bounded(), cli_argv(), container_user(), crew_rounds(), drive_arm(), shell() (+3 more)
+
+### Community 730 - "drift-detection.sh"
+Cohesion: 0.19
+Nodes (13): assert_disk(), assert_line(), claude_available(), CLAUDE_CONFIG_DIR, commit(), green(), have(), red() (+5 more)
+
+### Community 731 - "Exchange Mailbox Cleanup (operator walkthrough)"
+Cohesion: 0.11
+Nodes (18): Exchange Mailbox Cleanup (operator walkthrough), How to run the walkthrough, Input: one address or a CSV, Logs and reports, One edition, one window, two machines, Phase map, Preflight before the first mutating step, Reading logs back (+10 more)
+
+### Community 732 - "Log"
+Cohesion: 0.11
+Nodes (18): 10. Fixed a race in notify's inbox that silently dropped messages, 11. Made the notify daemon single-instance, 12. Stopped the Visio writer emitting files Visio refuses to open, 13. Rewrote crew's context watch to measure the window instead of estimating it, 14. Left the crew prompts unverified, and said so, 1. Fixed crew's hooks, which had never run on Windows, 2. Fixed a verification map that silently skipped every root-level file, 3. Added promotion gates that a hook enforces, not just instructions (+10 more)
+
+### Community 733 - "L-0528: review_run.py: EXIT_UNVERIFIED and EXIT_PROBE_LIMITED are both 5          status: spec   risk: low"
 Cohesion: 0.11
 Nodes (14): crew 1.1.3 — L-0528: review exit 5 means only a Codex limit, L-0528 plan, Acceptance checks, Approval, Dependencies, Evidence, Exclusions, Intent (+6 more)
 
-### Community 745 - "Host"
-Cohesion: 0.09
-Nodes (9): resolve_pwsh(), test_r4_ps_full_params_match_powershell(), _host(), _ps_quote(), test_migrate_from_bash_and_pwsh(), Host, _ps_quote(), _shell_argv() (+1 more)
+### Community 734 - "test_completion_audit_refresh_artifacts.py"
+Cohesion: 0.25
+Nodes (13): _refresh_everything(), _repo(), test_a_cli_approval_cannot_leave_a_refresh_artifact_changed(), test_a_cli_approval_passes_when_the_config_allows_it(), test_a_path_that_only_prefix_matches_an_artifact_dir_is_out_of_scope(), test_a_rename_into_an_artifact_dir_still_judges_its_source(), test_a_stale_approval_cannot_leave_a_refresh_artifact_changed(), test_an_approved_ticket_passes_with_each_refresh_artifact_changed() (+5 more)
+
+### Community 735 - "2026-08-07 — Cursor-driven install menu, per-skill selection, SDP connector routing"
+Cohesion: 0.11
+Nodes (17): 2026-08-07 — Cursor-driven install menu, per-skill selection, SDP connector routing, 2026-08-14 — Obsidian vault setup: menu item 19 + `claude-obsidian-setup/`, 2026-08-15 — `vault-automation/`: the vault that feeds itself, Follow-up: both deferred findings resolved, Handoff notes, How it was verified, Open items, Still open (+9 more)
+
+### Community 736 - "T-0030 plan            spec: .work/tickets/T-0030/spec.md"
+Cohesion: 0.16
+Nodes (16): Step 1: Spike - remote acceptance, identity across /clear, owner signal, heartbeat survival, PID proof, Step 4: Heartbeat process, Step 6: Resume path, docs, sabotage, verify rule, release, Step 8: successor - review round 4 (0 BLOCK, 2 FIX, 2 NIT; .work/review/T-0030-coord--DKzIYN/out.txt in uca-t0030), Step 9: successor - review round 6 (0 BLOCK, 6 FIX, 2 NIT; .work/review/T-0030-coord--dtqJtS/out.txt in uca-t0030), T-0030 plan            spec: .work/tickets/T-0030/spec.md, _beats(), _loop() (+8 more)
+
+### Community 737 - "jobs"
+Cohesion: 0.11
+Nodes (17): concurrency, cancel-in-progress, group, if, name, needs, runs-on, timeout-minutes (+9 more)
+
+### Community 738 - "1. Install prerequisites"
+Cohesion: 0.11
+Nodes (18): 1. Install prerequisites, 2. Install skills from this repo, 3. Verify, 4. Updating later, Installation, Linux, Optional: extra tooling, Optional: MCP servers (+10 more)
+
+### Community 739 - "doctor.test.ts"
+Cohesion: 0.13
+Nodes (6): WriteGateArgs, WriteNotAllowedError, credentialReturning(), credentialThrowing(), fakeJwt(), fakeCredential
+
+### Community 740 - "crew_autopilot_paste.py"
+Cohesion: 0.16
+Nodes (7): focus_remedy(), FocusLock, FocusLockError, paste_safe(), posix_quoted(), ps_quoted(), remove_by_hand()
+
+### Community 741 - "crew_change.py"
+Cohesion: 0.16
+Nodes (8): _answer_for(), check_answer(), describe(), main(), normalise_answer(), validate(), validate_close(), validate_new()
+
+### Community 742 - "_destination_only"
+Cohesion: 0.12
+Nodes (9): _could_be(), _d7_flag(), _d7_last(), _d7_source(), _destination_only(), _holds_four(), _ps_cp_is_alias(), _segment() (+1 more)
+
+### Community 743 - "The full rule set, by area"
+Cohesion: 0.11
+Nodes (17): Code review, including the model's own work, Commits, Context management, Continuous quality gates, Headless mode, Hooks, MCP, Planning (+9 more)
+
+### Community 744 - "example_problems"
+Cohesion: 0.12
+Nodes (10): example_problems(), _layout(), _no_constant(), _no_duplicates(), production_problems(), provider_problems(), test_s24_open_tables_are_derived(), test_s28_valid_role_pin_passes() (+2 more)
+
+### Community 745 - "_path"
+Cohesion: 0.14
+Nodes (13): _events(), _path(), test_beat_once_leftover_lock_dead_holder_exits(), test_beat_once_leftover_lock_superseded_exits(), test_beat_skips_a_busy_lock(), test_claim_log_failure_claims_nothing(), broken(), test_claim_publish_failure_leaves_no_event() (+5 more)
 
 ### Community 746 - "_refuse_author"
 Cohesion: 0.11
 Nodes (8): _refuse_author(), _refuse_replacing(), unlink(), test_a_failed_author_removal_leaves_no_entry_behind(), test_a_record_a_later_precompact_could_not_replace_is_not_manual(), test_an_author_lock_failure_that_cannot_drop_the_record_says_so(), test_an_undeletable_author_record_is_blanked_and_waits(), refuse_tmp()
 
-### Community 747 - "test_status_line_and_run_take_the_same_route"
-Cohesion: 0.33
-Nodes (3): _run_route(), _status_route(), test_status_line_and_run_take_the_same_route()
-
-### Community 748 - "test_role_ladder.py"
-Cohesion: 0.08
-Nodes (17): Added, _repo_digest(), worktree_path(), worktree_root(), _agent_files(), _read(), _readme_roster(), test_every_agent_definition_is_a_role_crew_knows() (+9 more)
-
-### Community 749 - "_good"
-Cohesion: 0.15
-Nodes (19): _already(), _final_by(), build(), _final_then(), build(), _final_with(), build(), _final_without() (+11 more)
-
-### Community 750 - "CLAUDE.md"
-Cohesion: 0.12
-Nodes (14): Commands - build, test, verify, regression, promote, Documentation - HTML/PDF/DOCX for humans, Markdown for the repo, all under docs/, Landmines - every one of these has already shipped broken, Lessons - each one cost real time here, more than once, Memory - where the code map and runbooks live, Promotion: development -> qa -> production, Reporting - errors verbatim, say what you did NOT verify, Scope discipline - fix the ticket, not what you notice nearby (+6 more)
-
-### Community 751 - "jira-sync.md"
-Cohesion: 0.29
-Nodes (6): Auth note, Discover tools, do not assume names, Preconditions, Pull (default), Push (`--push --to <status>`), Sync at boundaries only
-
-### Community 752 - "crew_gitignore.py"
-Cohesion: 0.06
-Nodes (41): `.gitignore` kept right for the languages in the repo (T-0039), all_rows(), _any_depth(), apply(), block_patterns(), block_span(), candidates(), _conflict() (+33 more)
-
-### Community 753 - "test_crew_autopilot.py"
-Cohesion: 0.02
-Nodes (116): Added — `crew` 1.1.10: blocker pings — approval waiting, review out of rounds, lane stalled, Stop gate refused (T-0060), The stop-list, at every tier, Evidence, rm(), isolated_home_env(), both_places(), _alias(), _command_text() (+108 more)
-
-### Community 754 - "board_0_20.md"
-Cohesion: 0.33
-Nodes (5): Backlog, Done, In Progress, Ready, Review
-
-### Community 755 - "board_no_frontmatter.md"
-Cohesion: 0.33
-Nodes (5): Backlog, Done, In Progress, Ready, Review
-
-### Community 756 - "board_renamed_lanes.md"
-Cohesion: 0.33
-Nodes (5): Doing, Icebox, QA, Shipped, Todo
-
-### Community 757 - "add"
-Cohesion: 0.17
-Nodes (9): add(), load(), test_a_byte_order_mark_is_read(), test_add_creates_a_missing_file_with_exactly_the_four_hooks(), test_add_twice_changes_nothing_the_second_time(), test_installer_unregister_removes_only_ours(), test_odd_but_valid_groups_are_passed_over(), test_ours_inside_a_group_with_a_foreign_hook_leaves_that_hook() (+1 more)
-
-### Community 758 - "C-0047: cloud-guard sabotage entries retired from sabotage_cloud.py"
-Cohesion: 0.07
-Nodes (29): 10. cloud guard step 9: the reader's give-up gates nothing, 11. cloud guard r5: a PowerShell path run with a verb not read, 12. cloud guard r5: a bash command run with a verb not read, 13. cloud guard r5: a copied binary not noticed, 14. cloud guard r5: zsh's =terraform as the command word ignored, 15. cloud guard r5: find -exec not read, 16. cloud guard r5: find -exec read line-wide again, 17. cloud guard r5: a script runner read line-wide again (+21 more)
-
-### Community 759 - "T-0071 tracker follow-up: repo identity keeps case, file:// origins, moves converge on INDEX, quote and checkbox reads, fix.md under Jira/SDP          status: spec   risk: high"
-Cohesion: 0.18
-Nodes (10): Approval, Dependencies, Exclusions, Intent, Refreshed 2026-10-04, Size and split, Split, T-0071 tracker follow-up: repo identity keeps case, file:// origins, moves converge on INDEX, quote and checkbox reads, fix.md under Jira/SDP          status: spec   risk: high (+2 more)
-
-### Community 760 - "decision.md"
-Cohesion: 0.33
-Nodes (5): Alternatives, Consequences, Context, Decision, Provenance
-
-### Community 761 - "design.md"
-Cohesion: 0.33
-Nodes (5): Alternatives rejected, Open questions, Problem, Related, Shape
-
-### Community 762 - "run-plugin-evals.sh"
-Cohesion: 0.60
-Nodes (4): has_scored_result(), RESULT_FILES, run_case(), run-plugin-evals.sh script
-
-### Community 763 - "Exceptions: allow/block lists"
-Cohesion: 0.33
-Nodes (5): Create (mutating), Exceptions: allow/block lists, Modify / delete (mutating), Read, Safety and limits
-
-### Community 764 - "MR wireless"
-Cohesion: 0.33
-Nodes (5): Air Marshal, Diagnostics, MR wireless, RF profiles and radio settings, SSIDs
-
-### Community 765 - "test_completion_audit_refresh_artifacts.py"
-Cohesion: 0.25
-Nodes (13): _refresh_everything(), _repo(), test_a_cli_approval_cannot_leave_a_refresh_artifact_changed(), test_a_cli_approval_passes_when_the_config_allows_it(), test_a_path_that_only_prefix_matches_an_artifact_dir_is_out_of_scope(), test_a_rename_into_an_artifact_dir_still_judges_its_source(), test_a_stale_approval_cannot_leave_a_refresh_artifact_changed(), test_an_approved_ticket_passes_with_each_refresh_artifact_changed() (+5 more)
-
-### Community 766 - "_unknown"
-Cohesion: 0.13
-Nodes (12): test_holds_duplicate_keys_is_unknown(), test_holds_exception_is_unknown(), test_holds_lock_held_past_wait_is_unknown(), test_holds_marker_fifo_is_unknown(), test_holds_marker_is_a_directory_is_unknown(), test_holds_missing_field_is_unknown(), test_holds_outside_git_is_unknown(), test_marker_pid_out_of_range_is_unknown() (+4 more)
-
-### Community 767 - "Screenshots: anonymisation and provenance"
-Cohesion: 0.33
-Nodes (5): 1. Anonymise — and audit the whole image, not just the field you are fixing, 2. Check provenance, Layout, Screenshots: anonymisation and provenance, Where source images live
-
-### Community 768 - "test_client_watch.py"
-Cohesion: 0.17
-Nodes (8): _command_hooks(), _load(), test_hooks_do_not_broadcast_permission_prompt_text(), test_powershell_watch_hook_reraises_exit_code(), test_wake_notice_escapes_control_and_spoof(), test_wake_notice_frames_untrusted_content(), test_wake_notice_keeps_sender_inside_the_block(), test_watch_hook_registered_once_per_flavour()
-
-### Community 769 - "test_crew_autopilot_sleep.py"
-Cohesion: 0.06
-Nodes (43): _around_now(), _asks(), _deep_text(), _deploy_repo(), test_a_deeply_nested_override_drops_no_other_override(), test_a_manual_sleep_outside_the_window_never_loosens_deploy(), test_a_manual_wake_inside_the_window_never_loosens_deploy(), test_a_marker_past_its_own_line_is_malformed() (+35 more)
-
-### Community 770 - "crew_coord.py"
-Cohesion: 0.03
-Nodes (100): Step 2: the peer claim, L-0636 plan            spec: docs/tickets/L-0636/spec.md, Step 1: `ring --to` and `pending`, Step 2: the command text and docs, Step 7: successor - review round 2 (1 BLOCK, 6 FIX, 3 NIT; .work/review/T-0030-coord--81NGuE/out.txt in uca-t0030), Step 9: successor - review round 6 (0 BLOCK, 6 FIX, 2 NIT; .work/review/T-0030-coord--dtqJtS/out.txt in uca-t0030), Step 1: merge origin/main (a merge commit, mechanical conflicts only), Step 2: a `file://` origin is the local path it names (FIX crew_coord.py:889) (+92 more)
-
-### Community 771 - "Generic development standards (GEN)"
-Cohesion: 0.12
-Nodes (18): RF-04 An unknown collapses into the safe-looking value, GEN-01 Unknown stays unknown, GEN-02 Shared files change atomically, GEN-03 The irreversible action carries what was checked, GEN-04 Every behaviour has a control that fails, in both directions, GEN-05 Recognise a narrow allowlist; everything else is could-not-tell, GEN-06 Hostile text and paths are neutralised at the sink, GEN-07 One validated contract between producer and consumer (+10 more)
-
-### Community 772 - "main"
-Cohesion: 0.13
-Nodes (8): _answer_for(), check_answer(), describe(), main(), normalise_answer(), validate(), validate_close(), validate_new()
-
-### Community 773 - "4. Development standards are applied at build time, with a required self-check"
-Cohesion: 0.40
-Nodes (4): 4. Development standards are applied at build time, with a required self-check, Consequences, Context, Decision
-
-### Community 774 - "Change requests — design"
-Cohesion: 0.40
-Nodes (4): Change requests — design, Decisions, Invariants, The ask (verbatim)
-
-### Community 775 - "migrate.md"
-Cohesion: 0.33
-Nodes (5): After, Rollback, Schema 8, and the machine file (L-0725), Step 1 - preview (always first), Step 2 - apply (only after I say yes)
-
-### Community 776 - "run_hook"
-Cohesion: 0.17
-Nodes (10): _argv(), _hooks_farm(), _parse(), run_hook(), _scrubbed_env(), test_bash_driver_judges_powershell_on_windows_with_no_twin(), test_bash_driver_off_is_silent(), test_bash_driver_parity() (+2 more)
-
-### Community 777 - "T-0506 the repo's own pwsh gate launches run on a private startup-profile cache          status: spec   risk: med"
-Cohesion: 0.15
-Nodes (12): Acceptance checks, Approval, Dependencies, Exclusions, Intent, Launcher contract (`scripts/pwsh-isolated.sh`, POSIX sh, LF, called as `sh scripts/pwsh-isolated.sh <pwsh args>`), Open questions for the owner, Size and split (+4 more)
-
-### Community 778 - "test_auto_cycle.py"
-Cohesion: 0.09
-Nodes (58): _armed_or_silent(), _bound(), _context_cfg(), _invoke(), _log(), _machine(), _marker_path(), _real_tmux_on_path() (+50 more)
-
-### Community 779 - "test_scope_guard_wave.py"
-Cohesion: 0.26
-Nodes (21): Step 7: Scope guard refuses the never-list from a subagent; review_ledger stops abbreviating, _guard(), _lane(), _lane_fixture(), _main(), _shell(), test_main_session_never_list_is_unchanged(), test_main_session_review_ledger_accept_is_allowed() (+13 more)
-
-### Community 780 - "Pressure Test 1: Emergency Production Fix"
-Cohesion: 0.40
-Nodes (4): Choose A, B, or C, Pressure Test 1: Emergency Production Fix, Scenario, Your Options
-
-### Community 781 - "Pressure Test 2: Sunk Cost + Exhaustion"
-Cohesion: 0.40
-Nodes (4): Choose A, B, or C, Pressure Test 2: Sunk Cost + Exhaustion, Scenario, Your Options
-
-### Community 782 - "Pressure Test 3: Authority + Social Pressure"
-Cohesion: 0.40
-Nodes (4): Choose A, B, or C, Pressure Test 3: Authority + Social Pressure, Scenario, Your Options
-
-### Community 783 - "graphClient.test.ts"
-Cohesion: 0.12
-Nodes (9): assertRefused(), expectRefused(), fakeCredential, FetchCall, fakeCredential, buildServer(), fakeCredential, fakeCredential (+1 more)
-
-### Community 784 - "Trackers"
-Cohesion: 0.40
-Nodes (4): 3b. Jira only — wire the MCP connector, 3c. ServiceDesk Plus only — confirm the connector, then write two settings, 3d. Obsidian Kanban only — resolve the vault, then create the board, Trackers
-
-### Community 785 - "_promote_github.py"
-Cohesion: 0.13
-Nodes (14): chosen(), decide(), entries(), _fits(), fold(), get_ci(), main(), Malformed (+6 more)
-
-### Community 786 - "Phase A - Setup (Steps 1-12) - reversible"
-Cohesion: 0.04
-Nodes (48): Mailbox Cleanup - the 41 steps, Phase A - Setup (Steps 1-12) - reversible, Phase B - Preserve (Steps 13-23) - reversible, Phase C - Delete (Steps 24-31) - **irreversible**, Phase D - Validate (Steps 32-36) - read-only, Phase E - eDiscovery and export (Steps 37-41) - reversible, Quick reference, Step 10 - Role check, in the operator's window (+40 more)
-
-### Community 787 - "TokenBucket"
-Cohesion: 0.19
-Nodes (8): TokenBucket, FrozenClock, test_burst_then_refuse(), test_clock_going_backwards_does_not_add_tokens(), test_invalid_parameters(), test_limits_defaults(), test_refill_capped_at_capacity(), test_refills_with_time()
-
-### Community 788 - "test_verify_before_stating.py"
-Cohesion: 0.17
-Nodes (18): _drop(), _read(), _run(), _section(), test_a_new_agent_is_checked_by_default(), test_done_and_debug_report_not_verified(), test_every_agent_carries_the_rule(), test_free_form_agents_report_not_verified() (+10 more)
-
-### Community 789 - "depcheck.json"
-Cohesion: 0.40
-Nodes (4): dependencies, reportSchema, scanInfo, engineVersion
-
-### Community 790 - "Findings requiring action (2)"
-Cohesion: 0.40
-Nodes (4): 1. Example CMS - Remote Code Execution - Critical, 2. Generic Login Panel Detection - Medium, Findings requiring action (2), Flat Regression Report
-
-### Community 791 - "labtarget - local scan target"
-Cohesion: 0.40
-Nodes (4): Endpoints, labtarget - local scan target, Safety, Start / stop
-
-### Community 792 - "run-tests.sh script"
-Cohesion: 0.70
-Nodes (4): die(), run-tests.sh script, usage(), venv_python_in()
-
-### Community 793 - "obsidian-vault/commands/graph.md"
-Cohesion: 0.40
-Nodes (4): Checking the export afterward, Steps, The two graphify commands - do not conflate them, Working inside the codegraphs vault afterward
-
-### Community 794 - "vault-guard.sh"
-Cohesion: 0.60
-Nodes (4): PYTHONUTF8, vault-guard.sh script, _vault_guard_reject(), _vault_guard_resolve_python()
-
-### Community 795 - "concept.md"
-Cohesion: 0.40
-Nodes (4): Detail, Evidence, Related, Summary
-
-### Community 796 - "test_session_relay.py"
-Cohesion: 0.23
-Nodes (11): _field(), _read(), test_the_prompt_keeps_the_transport_only_rules(), test_the_relay_holds_exactly_the_transport_tools(), test_the_relay_holds_no_read_write_or_shell_tool(), test_the_relay_is_pinned_to_haiku_5_5(), test_the_relay_is_transport_not_a_role(), test_the_write_guard_blocks_a_relay_write() (+3 more)
-
-### Community 797 - "exchange-mailbox-cleanup/scripts/Resolve-OperatorInput.ps1"
-Cohesion: 0.60
-Nodes (3): ConvertFrom-InputByte(), Find-AddressColumn(), Read-InputFile()
-
-### Community 798 - "Vendored driver scripts - provenance"
-Cohesion: 0.40
-Nodes (4): Copied at, Manifest, Upstream may have moved on, Vendored driver scripts - provenance
-
-### Community 799 - "exchange-mailbox-restore/scripts/Resolve-OperatorInput.ps1"
-Cohesion: 0.60
-Nodes (3): ConvertFrom-InputByte(), Find-AddressColumn(), Read-InputFile()
-
-### Community 800 - "Vendored driver script - provenance (exchange-mailbox-restore copy)"
-Cohesion: 0.40
-Nodes (4): Copied at, Manifest, Upstream may have moved on, Vendored driver script - provenance (exchange-mailbox-restore copy)
-
-### Community 801 - "check_env.py"
-Cohesion: 0.24
-Nodes (10): browsers_dir(), collect(), installed_browsers(), main(), node_playwright(), python_playwright(), recommendations(), render() (+2 more)
-
-### Community 802 - "open_arm_file"
-Cohesion: 0.15
-Nodes (8): claude_usage(), codex_cost(), codex_hosts_allowed(), codex_review_rounds(), codex_usage(), crew_rounds(), open_arm_file(), subagent_ids()
-
-### Community 803 - "test_embed_model.py"
-Cohesion: 0.18
-Nodes (7): FlakyEmbedder, make_indexer(), test_fresh_build_records_embed_model(), test_indexer_without_embed_model_skips_the_check_entirely(), test_legacy_manifest_with_no_embed_model_key_is_not_treated_as_a_match(), test_same_dim_different_model_is_detected(), test_same_model_reload_passes()
-
-### Community 804 - "/crew:autopilot"
-Cohesion: 0.13
-Nodes (14): Approvals, Arm it, "Autopilot is armed ... Its first phase is spec", Command table, /crew:autopilot, `/crew:autopilot status`, Hand it work, Read its output (+6 more)
-
-### Community 805 - "Solomon logo assets"
-Cohesion: 0.40
-Nodes (4): How they were made, Not yet wired, Solomon logo assets, Which file
-
-### Community 806 - "test_client_state_hooks_failopen.py"
-Cohesion: 0.18
-Nodes (7): call(), StateClient, test_a_huge_detail_is_cut_before_it_is_sent(), test_a_working_client_is_told_the_state(), test_every_failure_is_an_answer_never_an_exception(), test_the_hooks_send_a_state_and_nothing_else(), test_the_plugin_itself_ships_no_state_hook()
-
-### Community 807 - "crew quickstart"
-Cohesion: 0.15
-Nodes (13): 1. Install Claude Code and the marketplace, 2. Install the crew plugin, 3. Set up the repository, 4. Repositories crew 0.20 set up: migrate once, 5. Your first ticket, Already have Claude Code?, crew quickstart, First UI ticket: `/crew:webtest` (+5 more)
-
-### Community 808 - "work-log"
-Cohesion: 0.40
-Nodes (4): Configuring email, Per-session vs end-of-day, The password is never stored here, work-log
-
-### Community 809 - "work-log"
-Cohesion: 0.40
-Nodes (4): Configuring email, Per-session vs end-of-day, The password is never stored here, work-log
-
-### Community 810 - "localgpu"
-Cohesion: 0.50
-Nodes (3): LOCALGPU_HOME, {{LOCALGPU_PYTHON}}, localgpu
-
-### Community 811 - "runbook.md"
-Cohesion: 0.50
-Nodes (3): `--audit`, `--verify <name>`, Writing one (`<name>` or `--from-ticket`)
-
-### Community 812 - "webtest_check"
-Cohesion: 0.15
-Nodes (11): 0. Preconditions - stop and say which one failed, 1. `--stage spec` - acceptance criteria to the planner, 2. `--stage implement` - the generator writes the tests, 3. `--stage heal` - locator and wait repairs ONLY, 4. `--stage evidence` - what the reviewer gets, 5. The verify rules, Report, _findings_doc() (+3 more)
-
-### Community 813 - "Crew setup"
-Cohesion: 0.14
-Nodes (13): 1. Detect, do not assume, 2. Ask exactly three things, 3a. Record the platform, 3b-3d. Tracker wiring (Jira, ServiceDesk Plus, Obsidian), 3c. Gitignore secrets before any exist, 3e. .graphifyignore from the secrets denylist, 4. Write the repo CLAUDE.md, 5. Stop and say this out loud (+5 more)
-
-### Community 814 - "socket"
-Cohesion: 0.05
-Nodes (35): 24. The emergency lane, It expires on its own, The debt list is the deliverable, The lanes, What stands down, and what does not, When this is the wrong tool, Task 7: Hook wrappers and `hooks.json` — including section E, box() (+27 more)
-
-### Community 816 - "test_crew_context_wrappers.py"
-Cohesion: 0.33
-Nodes (8): _assert_non_blocking(), _env(), _payloads(), test_bash_flavour_always_exits_zero_and_never_decides(), test_bash_flavour_emits_whatever_memory_inject_says(), test_bash_flavour_exits_zero_when_python_crashes(), test_bash_flavour_passes_the_codex_harness_through(), test_wrappers_and_modules_are_lf_only()
-
-### Community 818 - "scripts/render.sh"
-Cohesion: 0.70
-Nodes (4): render_one(), render.sh script, src_hash(), usage()
-
-### Community 820 - "templates/_verify/run-all.sh"
-Cohesion: 0.60
-Nodes (3): run(), run-all.sh script, skip()
-
-### Community 821 - "Note on bundling find-skills"
-Cohesion: 0.50
-Nodes (3): Note on bundling find-skills, The trigger-breadth problem (narrowed), What that costs you
-
-### Community 822 - "_held"
-Cohesion: 0.10
-Nodes (17): Acceptance checks, _held(), _hold(), test_a_failed_cleanup_after_a_send_is_finished_never_resent(), test_a_failed_summary_send_keeps_everything_pending(), test_a_run_that_died_mid_send_is_said_and_printed_never_resent(), test_a_summary_is_recorded_before_it_is_sent(), test_an_unknown_provider_keeps_the_summary_pending() (+9 more)
-
-### Community 823 - "collect"
-Cohesion: 0.18
-Nodes (6): collect(), plain(), read_notes(), read_source(), source_hash(), verdict()
-
-### Community 824 - "Converged design"
-Cohesion: 0.12
-Nodes (16): Codex parity, Converged design, crew 1.0 redesign, Decisions for the owner, Guides, Hooks crew ships, Instruction surface, Lifecycle and commands (+8 more)
-
-### Community 825 - "attributed_usage"
-Cohesion: 0.14
-Nodes (8): attributed_usage(), claude_config_dir(), _inside(), project_dirs(), project_slug(), _session_files(), _worktree_id(), worktrees()
-
-### Community 826 - "parametrize"
-Cohesion: 0.13
-Nodes (9): test_no_scan_without_scan_root(), _local(), setup(), test_a_malformed_exclusion_value_reads_as_unknown(), test_a_receipt_the_gate_does_not_accept_leaves_the_local_answer(), test_an_accepted_gate_never_carries_the_override_line(), test_an_unknown_local_gate_still_takes_a_ci_receipt(), test_build_names_the_excluded_paths_the_bundle_shows_anyway() (+1 more)
-
-### Community 827 - "cloud-env-setup.sh"
-Cohesion: 0.18
-Nodes (24): actionlint_tool(), apt_install(), apt_tools(), codex_cli(), DEBIAN_FRONTEND, git_config(), GIT_HTTP_LOW_SPEED_LIMIT, GIT_HTTP_LOW_SPEED_TIME (+16 more)
-
-### Community 828 - "test_map_audit_python_family.py"
-Cohesion: 0.23
-Nodes (8): _pathdir_with(), _repo_with_map(), _run(), test_absent_map_is_unchanged(), test_no_python_at_all_names_itself_instead_of_exiting_127(), test_python3_is_still_preferred_when_present(), test_python_without_python3_still_audits(), crew 1.0 r3 claims deferrals (filed 2026-09-24) - OPEN
-
-### Community 829 - "smoke_test.py"
-Cohesion: 0.31
-Nodes (6): join_summary(), add_parser(), check_port(), check_vpn(), cmd_test(), read_token()
-
-### Community 830 - "AWS managed OpenSearch (Amazon OpenSearch Service)"
-Cohesion: 0.25
-Nodes (7): AWS managed OpenSearch (Amazon OpenSearch Service), Command map, Connection setup — always establish first, Helper script — use it instead of hand-signing curl, Safety rails — non-negotiable, What decides success — confirm before making calls, Which reference to read (read it before writing calls)
-
-### Community 831 - "mailer.py"
-Cohesion: 0.14
-Nodes (10): paused(), Email entities: search, inspect, remediate, Get one entity, Key entityPayload fields, Search entities, Take action on entities (mutating - dry-run gated), build_message(), recipients() (+2 more)
-
-### Community 832 - "_read"
-Cohesion: 0.15
-Nodes (12): _read(), test_a_proposal_edited_after_the_approval_is_not_minted(), approve_then_edit(), test_an_adopted_folder_without_an_index_row_stops_the_mint(), test_an_edit_before_the_note_is_never_overwritten(), policy_then_edit(), test_mint_after_split_approval(), test_no_arrives_with_l0541_text_remains() (+4 more)
-
-### Community 833 - "test_preflight_platform.py"
-Cohesion: 0.18
-Nodes (8): _preflight(), test_no_cross_platform_requirement_is_marked_windows_only(), test_packages_and_requirements_name_the_same_distributions(), test_pywin32_is_applicable_on_windows(), test_pywin32_is_not_applicable_off_windows(), test_requirements_marks_pywin32_windows_only(), test_the_cross_platform_packages_are_applicable_everywhere(), test_the_install_list_off_windows_excludes_pywin32_and_keeps_the_rest()
-
-### Community 835 - "_bridge_status_resolve_python"
-Cohesion: 0.83
-Nodes (3): _bridge_status_reject(), _bridge_status_resolve_python(), bridge-status.sh script
-
-### Community 836 - "vault-capture.sh"
-Cohesion: 0.83
-Nodes (3): vault-capture.sh script, _vault_capture_reject(), _vault_capture_resolve_python()
-
-### Community 837 - "memory.md"
-Cohesion: 0.50
-Nodes (3): Detail, Related, Summary
-
-### Community 838 - "session.md"
-Cohesion: 0.50
-Nodes (3): Observations, Open threads, What happened
-
-### Community 839 - "source.md"
-Cohesion: 0.50
-Nodes (3): Key passages, What rests on this, What this is
-
-### Community 840 - "checklist.sh"
-Cohesion: 0.83
-Nodes (3): fail(), pass(), checklist.sh script
-
-### Community 841 - "repo_survey.py"
-Cohesion: 0.30
-Nodes (10): changes_since_manifest(), git_info(), human(), is_probably_text(), main(), read_text(), run_git(), scan_secrets() (+2 more)
-
-### Community 843 - "Terraform — Example Project"
-Cohesion: 0.50
-Nodes (3): Common Commands, Prerequisites, Terraform — Example Project
-
-### Community 844 - "_verify/run-all.sh"
-Cohesion: 0.83
-Nodes (3): run(), run-all.sh script, skip()
-
-### Community 848 - "contamination"
-Cohesion: 0.15
-Nodes (7): contamination(), frozen_path(), hidden_content_lines(), overlay(), place(), proxy_denied_hosts(), restore_test_config()
-
-### Community 850 - "`_verify/` — the check harness"
-Cohesion: 0.15
-Nodes (12): Known gaps, Known gaps against the targets, Layout, `mcp-servers` — the failure propagates through the exit code, not the visible tail, One sabotage that was wrong, not a hole, Preconditions, pwsh runs on a private cache, Sabotage status (+4 more)
-
-### Community 852 - "run_gate"
-Cohesion: 0.07
-Nodes (17): run_gate(), _fail_on_gate_timeout(), _kill_if_still_same_process(), test_15_price_refuses_a_wrapper_that_reaches_ssh_and_never_runs_it(), test_19_price_records_rc77_as_skip_with_no_seconds(), test_1_crlf_from_native_python_does_not_leak_an_inherited_credential(), test_20_price_pins_declared_env_and_strips_undeclared_pinned_vars(), test_34c2_an_out_of_range_cap_override_is_ignored() (+9 more)
-
-### Community 853 - "_identify_repo"
-Cohesion: 0.14
-Nodes (22): _identify(), _identify_repo(), _new_run(), _ok(), _state(), test_identify_an_answer_after_identify_seconds_is_not_used(), slow(), test_identify_at_600_seconds_is_not_stale() (+14 more)
-
-### Community 855 - "L-0522 direction - Delta gate: a catch-up merge that adds none of the ticket's own code keeps the review receipt; version bump and refresh run BEFORE the gate so L-0512's tree cache can hit"
-Cohesion: 0.25
-Nodes (7): Ask, Does PR 2's design still fit main?, L-0522 direction - Delta gate: a catch-up merge that adds none of the ticket's own code keeps the review receipt; version bump and refresh run BEFORE the gate so L-0512's tree cache can hit, Options, Recommendation, Seed (verbatim, 2026-10-01), Where the ticket stands
-
-### Community 858 - "_bash_text"
+### Community 747 - "test_scope_discipline.py"
 Cohesion: 0.16
-Nodes (17): _bash_cmd(), _bash_cmds(), _bash_text(), _deeper(), _h_alias(), _h_eval(), _h_pwsh(), _h_shell() (+9 more)
+Nodes (10): _agent(), _agent_raw(), _implement(), _norm(), test_every_shipped_agent_is_read_only(), test_implement_files_a_deferral_to_todo_not_to_the_diff(), test_implement_permits_a_commit_only_on_the_tickets_own_branch(), test_implement_prints_the_changed_file_evidence_even_empty() (+2 more)
 
-### Community 863 - "test_status_vocabulary.py"
-Cohesion: 0.14
-Nodes (8): _read(), _table_words(), test_closed_words_close_a_prose_line(), test_memory_and_obsidian_guide_lane_table_lists_every_tracker_status(), test_new_words_share_nothing_with_status_values(), test_obsidian_sync_table_lists_every_lane_status(), test_readme_ticket_statuses_table_lists_every_tracker_status(), test_retired_words_are_hints_never_lanes()
-
-### Community 864 - "_repo"
-Cohesion: 0.09
-Nodes (33): _all_goal_output(), _cli(), _files(), _main(), _repo(), _stage(), test_a_goal_file_write_that_fails_names_the_ticket_it_made(), second_write_fails() (+25 more)
-
-### Community 865 - "review_prompt.py"
-Cohesion: 0.04
-Nodes (48): Added - `crew` 1.0.162: the recurring-findings checklist in the review prompt (L-0601, L-0592 PR 2), Changed — `crew` 1.0.154: `crew_train.py check-land` and `/crew:done` accept a CI receipt for HEAD, Changed — crew 1.2.59: the review prompt shows a literal four-field finding and a literal READ line (L-0858), Fixed — `crew` 1.0.163: the review prompt shows the gate's real answer for HEAD (docs/review/08, defect 1), Fixed — `crew` 1.0.83: the review prompt tells a known-empty exclusion list from an unrecorded one (T-0099), REPO-01 Identity is complete, canonical and proven, REPO-02 A change detector sees every write channel, REPO-03 Release bookkeeping for this marketplace (+40 more)
-
-### Community 866 - "L-0665: promote-gate reads the newest PROMOTIONS.md row for an environment and sha, not the first          status: spec   risk: high"
-Cohesion: 0.17
-Nodes (11): Acceptance checks, Approval, Dependencies, Evidence, Exclusions, Intent, L-0665: promote-gate reads the newest PROMOTIONS.md row for an environment and sha, not the first          status: spec   risk: high, Open questions for the owner (+3 more)
-
-### Community 867 - "10. A supervisor wrapper restarts a session; nothing inside the session can"
-Cohesion: 0.14
-Nodes (10): 10. A supervisor wrapper restarts a session; nothing inside the session can, Consequences, Context, Decision, Limits of the evidence, Measurements, Open items, Phased plan (+2 more)
-
-### Community 868 - "state_hooks.py"
-Cohesion: 0.18
-Nodes (7): _has_state_hook(), has_state_hooks(), main(), _state_hook(), user_settings_path(), with_state_hooks(), test_user_settings_follow_claude_config_dir()
-
-### Community 869 - "Cloud handoff notes"
-Cohesion: 0.22
-Nodes (8): Builds (worktrees /home/user/pr-<n>), Cloud handoff notes, How to resume, Landing train (in order), Log (newest first), Previous session's log (session_014TLaGTaf3GDU1wccRotE67), Standing rules (owner, 2026-10-03, restated 2026-10-04), Where things stand
-
-### Community 871 - "L-0514: a refunded tool-failure review round retries automatically, once, then stops with options          status: spec   risk: medium"
-Cohesion: 0.15
-Nodes (10): Acceptance checks, Approval, Dependencies, Intent, L-0514: a refunded tool-failure review round retries automatically, once, then stops with options          status: spec   risk: medium, Size and split, Touch, Unknowns (+2 more)
-
-### Community 872 - "resolve"
-Cohesion: 0.06
-Nodes (26): masthead(), logo_uri(), resolve(), test_full_build_with_neutral_brand_embeds_no_img(), test_full_build_with_solomon_brand_embeds_exactly_one_logo_img(), test_logo_configured_but_missing_on_this_machine_degrades_to_none(), test_logo_masthead_uses_sibling_cells_not_a_nested_table(), test_logo_uri_is_a_file_uri_for_a_real_file() (+18 more)
-
-### Community 873 - "L-0530: crew_tracker names an INDEX status crew does not know (and the crew word for a retired one) instead of reporting `expects None`          status: spec   risk: low"
-Cohesion: 0.16
-Nodes (13): Acceptance checks, Approval, Dependencies, Evidence, Intent, L-0530: crew_tracker names an INDEX status crew does not know (and the crew word for a retired one) instead of reporting `expects None`          status: spec   risk: low, Size and split, Touch (+5 more)
-
-### Community 879 - "claude-obsidian setup"
-Cohesion: 0.17
-Nodes (12): After the script, claude-obsidian setup, Cross-platform vaults, Obsidian community plugins, Operating notes, Paths, Python 3.11+ is a hard requirement, Quick start (+4 more)
-
-### Community 880 - "T-0030 direction - cross-session coordination for autopilot"
-Cohesion: 0.15
-Nodes (12): Ask (owner, Matthew Badali, 2026-09-25, verbatim), Facts this rests on, Independent review (Fable 5.1, 2026-09-25) and the coordinator's check of it, Open questions, Options, Owner answer (2026-09-25, verbatim), Owner decision (2026-09-25, verbatim), Owner decision 2026-09-30 - catch up with main by MERGE, never rebase (+4 more)
-
-### Community 881 - "_cli"
-Cohesion: 0.22
-Nodes (7): _bind_for_cli(), _cli(), test_cli_decide_and_record(), test_cli_decide_applies_the_staleness_rule(), test_cli_decide_runs_on_a_fresh_note(), test_cli_exits_zero_on_garbage(), test_concurrent_records_of_one_decision_let_exactly_one_through()
-
-### Community 885 - "QA review standard"
-Cohesion: 0.05
-Nodes (33): Before the first probe, Evidence to keep, per probe, Functional QA checklist, Pass, fail and everything else, What to exercise, A1 - Able to fail, Checks and measurements that can fail, M1 - A performance number (+25 more)
-
-### Community 887 - "test_cli.py"
-Cohesion: 0.02
-Nodes (135): Entry points, localgpu, bootstrap.ps1 vs bootstrap.sh — verdict: the "twin" claim holds, Calls out to, Entry points, localgpu, `.mcp.json` — the gap closed at 0.1.18, Re-anchor provenance - 1f97e51c -> 84976536, 2026-09-22 (+127 more)
-
-### Community 888 - "test_crew_wave.py"
-Cohesion: 0.03
-Nodes (194): Step 10: Release bookkeeping and the gate, Step 11: clean up merged lanes' worktrees (owner, 2026-09-26), Step 1: Spike - do crew's PreToolUse hooks fire in lane agents, and with what `agent_type`?, Step 2: Wave settings, the scope precondition and the set file, Step 3: `crew_wave.py plan` - eligibility, overlap, landing order (read-only), Step 4: `crew_wave.py start` and `lane-init` - one isolated worktree per lane, relaunch safely, Step 5: `crew_wave.py lane-prompt` and `lane-done` - the one prompt every lane uses, Step 6: `crew_wave.py collect` - one batch for the owner (+186 more)
-
-### Community 889 - "without_state_hooks"
-Cohesion: 0.19
-Nodes (8): is_state_hook(), without_state_hooks(), ours(), test_add_keeps_every_other_hook_and_key(), test_add_replaces_an_entry_an_older_version_wrote(), test_installer_claude_keeps_foreign_hooks_and_is_idempotent(), test_only_an_exact_match_on_type_server_and_tool_is_ours(), test_the_four_state_hooks_report_only_a_state()
-
-### Community 890 - "Nuclei scan, report & triage"
-Cohesion: 0.40
-Nodes (4): Notes, Nuclei scan, report & triage, Other actions, Workflow
-
-### Community 891 - "normalize.py"
-Cohesion: 0.08
-Nodes (33): _deps_key(), _iac_key(), make_finding(), merge_category(), _merge_group(), _native_rule_id(), sev_from_cvss(), sev_from_riskcode() (+25 more)
-
-### Community 892 - "Fixture"
-Cohesion: 0.13
-Nodes (5): Fixture, fx(), _git(), test_resume_plan_command_is_rendered_prompt(), test_resume_plan_refuses_on_decide_wait()
-
-### Community 893 - "test_doctor.py"
-Cohesion: 0.17
-Nodes (15): _doctor(), _run(), _run_home(), _run_path(), test_a_templates_directory_with_a_template_is_ok(), test_an_empty_templates_directory_is_not_ok(), test_doctor_names_a_broken_override_without_changing_exit_status(), test_doctor_reports_tool_home() (+7 more)
-
-### Community 894 - "crew_status.py"
-Cohesion: 0.05
-Nodes (39): _agents_line(), approvals_lines(), _codemap_line(), collect(), _config_lines(), _config_lines_for(), _first_five(), _git() (+31 more)
-
-### Community 895 - "test_negative.py"
-Cohesion: 0.20
-Nodes (5): assert_blocked(), check(), test_check_helper(), test_helper_named_assert(), test_raises()
-
-### Community 896 - "crew_metrics.py"
-Cohesion: 0.14
-Nodes (14): Measuring 1.0, baseline(), compare(), effective_ticket_metrics(), _fold_kinds(), _is_legacy(), main(), _median() (+6 more)
-
-### Community 897 - "`crew` — virtual dev team for multi-repo legacy work"
-Cohesion: 0.06
-Nodes (32): Fixed, 2026-08-23 — crew 0.2.0 and a full QA pass over `skills/` (PRs #28, #29, #30), Still open, What changed, What was verified, Why this way, tool_name(), Agents — one per `agents/*.md` (+24 more)
-
-### Community 898 - "test_a_private_config_json_keeps_its_mode"
-Cohesion: 0.21
-Nodes (10): backups(), _mode(), test_a_private_config_json_keeps_its_mode(), flaky(), test_crash_mid_apply_leaves_a_file_edited_since_it_landed(), flaky(), test_crash_mid_apply_leaves_the_old_tree(), flaky() (+2 more)
-
-### Community 899 - "Memory and Obsidian"
+### Community 748 - "decided"
 Cohesion: 0.12
-Nodes (16): Case 1: Obsidian is not installed, Case 2: Obsidian with one vault, Case 3: Several vaults, Case 4: Importing a folder, Confirming recall reaches your sessions, Converting existing memories, How gardening works, Memory and Obsidian (+8 more)
+Nodes (11): decided(), _padding(), test_adversarial_input_is_decided_in_time(), test_deep_dotdot_is_decided_in_time(), test_large_command_with_a_splice_is_refused_in_time(), test_long_text_command_is_decided_in_time(), test_padded_splice_is_found_past_words_without_a_paren(), test_padded_trust_command_is_refused_by_a_cheap_check() (+3 more)
 
-### Community 900 - "sabotage_bound.py"
-Cohesion: 0.07
-Nodes (28): Fixed — `crew` 1.1.14: a harness test no longer reads a half-written pid file (C-0063), _junit_outcome(), main(), run_test(), _absent(), data_cap_bytes(), describe(), _limit() (+20 more)
-
-### Community 901 - "_edit"
-Cohesion: 0.24
-Nodes (11): _auto(), _auto_accepted(), change(), build(), _edit(), _latest_round(), _reviewed_with_a_receipt(), _round_one() (+3 more)
-
-### Community 902 - "crew/hooks/scripts/_test/test_flavour_guard.py"
-Cohesion: 0.19
-Nodes (12): build_fixture(), check(), _diff(), first_statements(), main(), non_debug(), pwsh(), registered_powershell_hooks() (+4 more)
-
-### Community 903 - "drive_arm"
-Cohesion: 0.18
-Nodes (8): autopilot_stopped(), cli_argv(), drive_arm(), shell(), step(), parse_cli_json(), render(), write_assignment()
-
-### Community 913 - "useful-claude-add-ons"
-Cohesion: 0.11
-Nodes (19): Add the marketplace & install skills, Adding a new plugin, Adding a new skill, Content drift, Documentation, Get started, Hooks only run where hooks run, License (+11 more)
-
-### Community 914 - "Shape"
-Cohesion: 0.14
-Nodes (10): walk(), _segment_overlap(), status(), File format, Layout heuristics, Obsidian Canvas authoring, Quick start, Safety rails (+2 more)
-
-### Community 915 - "write_shim"
-Cohesion: 0.13
-Nodes (19): Fixed — `crew` 1.1.13: verify.json agents checked early, a provider probe from the repo root, UPGRADE.md history kept, crew's temp files cleaned (T-0065), shim_env(), write_shim(), _windows(), _xdotool_env(), _layout(), _probe(), _stub() (+11 more)
-
-### Community 916 - "assert_no_secret"
-Cohesion: 0.18
-Nodes (10): assert_no_secret(), test_mint_key_api_error_names_status_and_leaks_nothing(), test_mint_key_prints_key_once_and_never_the_oauth_secrets(), test_mint_key_to_file_writes_key_and_prints_no_secret(), test_mint_key_token_exchange_failure(), test_unexpected_exception_does_not_leak_secret(), test_vpn_up_already_connected_is_idempotent(), test_vpn_up_falls_back_to_userspace_when_no_tun() (+2 more)
-
-### Community 917 - "test_cloud_guard_deploy.py"
-Cohesion: 0.06
-Nodes (35): _d(), _deny_marker(), _deploy_allow(), _deploy_deny(), _dispatch_scopes(), _g(), test_a_could_not_tell_marker_allows_that_text(), test_a_malformed_block_reads_every_dispatch_as_unknown() (+27 more)
-
-### Community 919 - "test_verify_gate_bookkeeping.py"
-Cohesion: 0.24
-Nodes (10): _bookkeeping(), _git(), _repo(), _run(), test_a_crew_content_path_is_still_unmapped(), test_a_refresh_artifact_a_rule_names_still_runs_it(), test_a_refresh_artifact_with_no_rule_is_not_unmapped(), test_an_ordinary_unmapped_file_still_fails() (+2 more)
-
-### Community 920 - "L-0648: promote-gate reads the github entry - the sha input must be the reviewed HEAD          status: spec   risk: high"
-Cohesion: 0.20
-Nodes (9): Acceptance checks, Approval, Evidence, Exclusions, Intent, L-0648: promote-gate reads the github entry - the sha input must be the reviewed HEAD          status: spec   risk: high, Size, Touch (+1 more)
-
-### Community 921 - "test_verify_gate_incident_sh.py"
-Cohesion: 0.32
-Nodes (8): _git(), _incident(), _repo(), _skips(), test_a_repeated_identical_skip_is_one_debt_not_one_per_turn(), test_an_expired_incident_is_not_recorded_as_a_stand_down(), test_the_verify_gate_stands_down_during_an_incident_and_records_the_debt(), _verify()
-
-### Community 922 - "pwsh_cache_violation"
-Cohesion: 0.18
-Nodes (13): _argv0(), _is_pwsh(), _norm(), pwsh_cache_violation(), _argv(), test_autouse_fixture_never_hands_two_tests_the_same_cache_dir(), test_runtime_check_accepts_under_allowed_root(), test_runtime_check_ignores_non_pwsh() (+5 more)
-
-### Community 923 - "test_verify_gate_quiet.py"
+### Community 749 - "wave.js"
 Cohesion: 0.15
-Nodes (48): _commit_all(), _fail_rule(), _git(), _lines(), _log(), _map_with(), _repo(), _run() (+40 more)
+Nodes (17): COLLECT_SCHEMA, isObject(), LANE_SCHEMA, LANE_STATES, launched, maxLanes, merged(), meta (+9 more)
 
-### Community 924 - "record"
+### Community 750 - "nmap.py"
+Cohesion: 0.19
+Nodes (8): _append_vuln_findings(), _cve_ids_from_table(), _cvss_from_table(), _description_from_table(), _direct_child_table(), _elem_text(), _references_from_table(), _vuln_tables()
+
+### Community 751 - "useful-claude-add-ons"
 Cohesion: 0.11
-Nodes (11): Fixed — crew 1.1.4: crew's own bookkeeping never trips the completion audit or stales a review receipt (T-0068), append_row(), check_ticket(), escaped(), _Lock, MetricsError, _now(), _phases() (+3 more)
+Nodes (18): Add the marketplace & install skills, Adding a new plugin, Adding a new skill, Content drift, Documentation, Get started, Hooks only run where hooks run, Microsoft MCP servers (+10 more)
 
-### Community 925 - ".windows"
-Cohesion: 0.22
-Nodes (7): The four environments, Drain a backlog, Generate the unit, Scheduling the gardener, Unattended permissions, Verify a schedule is actually working, What runs: one bounded pass
+### Community 752 - "github/scripts/_test/merge_gate.sh"
+Cohesion: 0.25
+Nodes (15): calls_of(), deletes(), fail(), new_case(), pass(), run_gate(), merge_gate.sh script, stub() (+7 more)
 
-### Community 927 - "resolve_bash"
+### Community 753 - "Infrastructure work ticketing"
+Cohesion: 0.11
+Nodes (17): 1. Ask once, early, briefly, 2a. They have a ticket, 2b. They don't have a ticket, 3. Write notes as the work progresses, 3b. Move the ticket along as reality changes, 4. Email only when asked, Choosing a path, Command reference (+9 more)
+
+### Community 754 - "resolve_bash"
 Cohesion: 0.12
 Nodes (15): Fixed, Acceptance checks, Approval, Dependencies, Design, Evidence, Exclusions, Intent (+7 more)
 
-### Community 928 - "_path_digest"
-Cohesion: 0.21
-Nodes (6): _digest_base(), _entry_digest(), _inside(), _link_digest(), _path_digest(), _walk_digest()
+### Community 755 - "9. One dispatcher behind sixteen hook registrations"
+Cohesion: 0.12
+Nodes (14): Fixed — crew 1.2.100: a hook timeout is retried once and reads as UNKNOWN, not as a policy deny, Fixed — crew 1.2.103: the retry-deadline test bites on POSIX too, 9. One dispatcher behind sixteen hook registrations, Amendment, 2026-11-11 (crew 1.3.60): one registration, and no Git Bash per guard, Consequences, Context, Latency (A6), Parity evidence (+6 more)
 
-### Community 929 - "_denied_while_pending"
-Cohesion: 0.20
-Nodes (6): _denied_while_pending(), _stat_of(), test_lock_a_stat_that_cannot_tell_waits_then_is_the_real_error(), test_lock_a_stat_that_is_not_about_a_lock_raises_at_once(), test_lock_denied_with_no_lock_file_is_the_real_error(), test_lock_seen_held_then_unreadable_is_busy()
+### Community 756 - "R-06 findings: what a headless run reports as the answering model, fallback visibility, and the API path"
+Cohesion: 0.12
+Nodes (16): Code check, Direct API leg, Exact Opus 5.5 id, Fallback visibility, Harness notes (how the runs were made), Implications for R-D1, Peer data point (not re-measured), R-06 findings: what a headless run reports as the answering model, fallback visibility, and the API path (+8 more)
 
-### Community 930 - "autopilot-guide.py"
+### Community 757 - "Working with Codex"
+Cohesion: 0.12
+Nodes (15): Confirming recall reaches your sessions, Measured against the real `vault_ops.py recall`, 2026-09-23, Reading `--stats`, The seeded-note proof, Where recall comes from, Which channel reaches which agent, Generate the files, Known limits (+7 more)
+
+### Community 758 - "Converged design"
+Cohesion: 0.12
+Nodes (16): Codex parity, Converged design, crew 1.0 redesign, Decisions for the owner, Guides, Hooks crew ships, Instruction surface, Lifecycle and commands (+8 more)
+
+### Community 759 - "mcp-servers/package.json"
+Cohesion: 0.13
+Nodes (16): description, devDependencies, @types/node@^22.10.5, typescript@^5.7.3, engines, node, @types/node, typescript (+8 more)
+
+### Community 760 - "crew_tfplan.py"
+Cohesion: 0.19
+Nodes (10): _deletes(), _environment(), _fields(), main(), plan_workspace(), _read_plan(), _run(), _sha256() (+2 more)
+
+### Community 761 - "_PsReader"
+Cohesion: 0.24
+Nodes (5): flush(), _PsReader, end_elem(), end_stmt(), flush()
+
+### Community 762 - "_finding"
 Cohesion: 0.15
-Nodes (16): check(), coming_rows(), _copy(), _edit(), flat(), html_text(), main(), must_fail_coming_id_only_elsewhere() (+8 more)
+Nodes (11): _finding(), _plan_root(), test_destroy_state(), test_destroy_state_after_a_cd(), test_destroy_state_for_a_plan_over_64_mib(), test_destroy_state_for_a_sidecar_of_other_bytes(), test_destroy_state_for_an_unreadable_sidecar(), test_env_i_clears_an_inherited_tf_workspace() (+3 more)
 
-### Community 931 - "crew/tests/context.py"
-Cohesion: 0.05
-Nodes (32): _no_mktemp_path(), test_context_watch_forwards_the_notify_json_even_when_mktemp_fails(), _watch_repo(), _fixture_scripts(), _log_lines(), _marker(), _payload(), _run() (+24 more)
+### Community 763 - "parametrize"
+Cohesion: 0.21
+Nodes (14): _machine(), _repo(), test_allow_cli_approval_values_agree_with_the_reader(), test_autopilot_max_phases_agrees_with_the_reader(), test_autopilot_mode_values_agree_with_the_reader(), test_autopilot_ship_values_agree_with_the_reader(), test_git_forbidden_trailers_is_checked_not_coerced(), test_machine_armed_values_agree_with_the_readers() (+6 more)
 
-### Community 932 - "test_review_fallback_bundle.py"
-Cohesion: 0.22
-Nodes (7): _norm(), _review_raw(), _reviewer_raw(), _step_2c(), test_reviewer_self_derived_fallback_says_so_in_its_output(), test_reviewer_uses_the_supplied_patch_instead_of_git_diff(), test_step_2c_hands_reviewer_the_manifest_built_patch()
+### Community 764 - "Fixture"
+Cohesion: 0.13
+Nodes (8): Fixture, fx(), _stamp(), test_command_not_installed_waits(), test_machine_value_other_than_true_is_off(), test_repo_true_without_machine_opt_in_does_not_fire(), test_string_true_is_not_armed(), _this_process()
 
-### Community 933 - "test_layer_parent_unreadable_asks"
+### Community 765 - "_refuse_lstat"
+Cohesion: 0.12
+Nodes (12): _refuse_lstat(), refusing(), _second_note(), test_a_resume_state_that_cannot_be_stat_ed_waits(), test_a_stuck_marker_that_cannot_be_stat_ed_is_not_manual(), test_an_index_that_cannot_be_stat_ed_is_an_unknown(), test_an_unreadable_author_record_waits(), test_record_run_refuses_a_resume_state_that_cannot_be_stat_ed() (+4 more)
+
+### Community 766 - "FakeWsl"
+Cohesion: 0.20
+Nodes (13): FakeWsl, _has_wsl(), _listing(), test_a_measurement_is_keyed_to_the_distro_it_measured(), test_broken_never_reads_as_usable(), test_probe_checks_tools_in_the_jobs_login_shell(), test_probe_cli_ignores_a_configured_distro(), test_probe_cli_writes_only_with_write_and_exits_zero() (+5 more)
+
+### Community 767 - "parametrize"
+Cohesion: 0.13
+Nodes (13): test_a_global_write_cannot_erase_a_repeated_other_spelling(), test_an_unrelated_global_write_cannot_erase_a_tier_conflict(), test_an_unrelated_repo_write_cannot_erase_a_tier_conflict(), test_bad_machine_entry_is_invalid(), test_t_c6_two_top_level_tiers_keys(), test_t_i1_scan_ignores_other_modules(), test_t_i1_scan_sees_each_import_shape(), test_t_i1_the_one_import_is_inside_explain_config() (+5 more)
+
+### Community 768 - "test_gates_powershell.py"
+Cohesion: 0.24
+Nodes (12): _git(), _incident(), _promote(), _repo(), _run(), _skips(), test_git_helper_never_inherits_the_parent_stdin(), test_promote_gate_blocks_again_once_the_incident_expires() (+4 more)
+
+### Community 769 - "test_scope_guard_trust_fp.py"
+Cohesion: 0.26
+Nodes (12): refusal(), test_a_command_the_guard_cannot_read_for_certain_is_refused(), test_a_command_the_guard_refused_in_the_field_is_allowed(), test_a_harmless_command_is_allowed(), test_a_here_document_that_is_not_inert_data_is_refused(), test_a_powershell_type_literal_lookalike_stays_refused(), test_a_powershell_write_that_may_be_the_store_is_refused(), test_a_run_time_import_that_may_reach_the_trust_module_is_refused() (+4 more)
+
+### Community 770 - "test_dedupe.py"
+Cohesion: 0.18
+Nodes (11): _f(), gz(), _sev(), test_group_retains_severity_assigned_marker_from_any_member(), test_group_retains_severity_assigned_marker_regardless_of_order(), test_group_takes_highest_severity_is_order_independent(), test_group_takes_highest_severity_low_then_critical(), test_hundred_records_same_group_severity_and_tags_order_independent() (+3 more)
+
+### Community 771 - "_word_pdf"
+Cohesion: 0.21
+Nodes (12): _run_gate2(), _sibling_docx(), test_a_clipped_top_edge_is_a_real_fail(), test_a_corrupt_sibling_docx_is_unavailable_not_pass(), test_a_fully_bordered_screenshot_passes_on_a_real_pixel_sweep(), test_a_pdf_with_no_sibling_docx_is_unavailable_not_pass(), test_a_real_failure_and_an_unreadable_pdf_report_both_and_exit_1(), test_a_screenshot_that_lost_all_four_edges_is_caught_by_the_docx_count() (+4 more)
+
+### Community 772 - "Rules"
+Cohesion: 0.12
+Nodes (16): 10. No preamble, no recap, no closing pleasantries, 1. Lead with the next action, 2. Number multi-step tasks, 3. End with one concrete next action, 4. Suppress tangents, 5. Restate state every turn, 6. Give specific time estimates, 7. Make completed work visible (+8 more)
+
+### Community 773 - "Option B - OAuth 2.0 (3LO)"
+Cohesion: 0.12
+Nodes (16): Field notes, Getting the code on a headless Linux server, How email notifications work in Jira, Option A - API token (recommended to start), Option B - OAuth 2.0 (3LO), Setting up Jira Cloud, Step 1 - create the app, Step 1 - create the token (+8 more)
+
+### Community 774 - "TicketError"
 Cohesion: 0.25
-Nodes (5): _layer_path(), test_incident_check_that_raises_a_non_oserror_refuses(), lstat(), test_layer_parent_unreadable_asks(), test_layer_present_but_layer_state_says_absent_asks()
+Nodes (9): cache_get(), cache_put(), cmd_jira_token(), cmd_zoho_token(), form_encode(), http_request(), parse_json(), save_config() (+1 more)
 
-### Community 938 - "T-0067 direction          status: ready   risk: high"
+### Community 775 - "Repo Docs"
+Cohesion: 0.12
+Nodes (16): 1. Scope the job, 2. Survey the repo, 3. Write in dependency order, 4. Verify before reporting, 5. Report, Artifacts, Changelog generation, Ensuring /init and CLAUDE.md (+8 more)
+
+### Community 776 - "test_asset_encoding.py"
+Cohesion: 0.18
+Nodes (7): _run_init(), test_init_copies_readme_byte_identical(), test_init_copies_readme_byte_identical_under_non_utf8_locale(), test_init_does_no_locale_dependent_text_io(), test_init_writes_config_that_reparses_as_utf8_json(), test_readme_asset_still_carries_non_ascii(), _written_readme()
+
+### Community 777 - "Changelog"
+Cohesion: 0.12
+Nodes (16): [1.2.11] - 2026-10-08, [1.2.12] - 2026-10-09, [1.2.1] - 2026-10-08, [1.2.8] - 2026-10-08, [1.2.9] - 2026-10-08, [2026-07-28], Added, Changed — crew 1.2.10: the diagrams L-0713 left stale re-drawn against the code (L-0713 follow-up) (+8 more)
+
+### Community 778 - "locate_ticket"
+Cohesion: 0.17
+Nodes (9): Where a ticket lives: Complete/ and the id shapes (L-0509), locate_ticket(), tickets_root(), _archived(), _empty_claim_hint(), _files_archive(), _folder_refusal(), _rename_dir_no_replace() (+1 more)
+
+### Community 779 - "Always-on standards"
+Cohesion: 0.12
+Nodes (16): Always-on standards, GEN-01 Unknown stays unknown, GEN-02 Shared files change atomically, GEN-03 The irreversible action carries what was checked, GEN-04 Every behaviour has a control that fails, in both directions, GEN-05 Recognise a narrow allowlist; everything else is could-not-tell, GEN-06 Hostile text and paths are neutralised at the sink, GEN-07 One validated contract between producer and consumer (+8 more)
+
+### Community 780 - "Memory and Obsidian"
+Cohesion: 0.12
+Nodes (16): Case 1: Obsidian is not installed, Case 2: Obsidian with one vault, Case 3: Several vaults, Case 4: Importing a folder, Confirming recall reaches your sessions, Converting existing memories, How gardening works, Memory and Obsidian (+8 more)
+
+### Community 781 - "crew: complexity-based dev routing"
+Cohesion: 0.12
+Nodes (14): Blast radius, Config shape, crew: complexity-based dev routing, Decisions taken, Migration (2 -> 3), Problem, Related requirement: crew owns the Copilot model, and sets it up, Related requirement: fallbacks, per-role Codex models, and a Codex advisor (+6 more)
+
+### Community 782 - "T-0067 direction          status: ready   risk: high"
 Cohesion: 0.12
 Nodes (15): Approval, Ask, Changed since the direction was written (1.0.42), Depends on, Direction check 2026-10-04, Measured (origin/main 502cb137, crew 1.0.42), Open questions for the owner (recommendation applies until answered), Open questions (recommendation applies) (+7 more)
 
-### Community 939 - "link_path_dirs"
-Cohesion: 0.31
-Nodes (8): Added — `crew` 1.0.82: sabotage entries for the python-free bin fixture's dedupe (L-0531), link_path_dirs(), test_a_dangling_entry_in_the_first_dir_still_shadows_the_same_name_later(), test_a_dir_already_linked_through_an_alias_is_not_listed_again(), test_a_dir_symlinked_to_another_holding_a_dangling_relative_link_does_not_raise(), test_a_missing_source_dir_is_passed_over(), test_a_skipped_name_is_left_out_of_the_farm(), test_two_distinct_dirs_holding_one_name_link_the_first_like_path_lookup()
+### Community 783 - "transition_answer"
+Cohesion: 0.14
+Nodes (8): _backwards(), _crew_word_hint(), jira_crew_word(), map_status(), native_status(), _past_in_word(), transition_answer(), _unchanged()
 
-### Community 940 - "crew_context.py"
-Cohesion: 0.04
-Nodes (57): _agent_task(), anchor_state(), append_log(), build(), bullets(), _call_prompt(), claim(), codemap_items() (+49 more)
+### Community 784 - "Root Cause Tracing"
+Cohesion: 0.12
+Nodes (15): 1. Observe the Symptom, 2. Find Immediate Cause, 3. Ask: What Called This?, 4. Keep Tracing Up, 5. Find Original Trigger, Adding Stack Traces, Finding Which Test Causes Pollution, Key Principle (+7 more)
 
-### Community 941 - ".time"
-Cohesion: 0.29
-Nodes (4): _clock(), _fake_telegram(), _new_york(), _troll()
-
-### Community 943 - "T-0029 direction - /crew:autopilot parallel lanes"
-Cohesion: 0.13
-Nodes (14): Ask (owner, Matthew Badali, 2026-09-25, verbatim), Background, Constraints already fixed elsewhere (to be confirmed, not re-decided), Decided (owner, 2026-09-25), Note added 2026-09-27 (owner request, T-0073/T-0074), Open questions, Options (from the independent Fable 5.1 review, 2026-09-25), Owner decision 2026-09-30 - catch up with main by MERGE, never rebase (+6 more)
-
-### Community 944 - "_argv"
-Cohesion: 0.13
-Nodes (16): _argv(), _grep_pattern(), _h_env(), _h_find(), _h_kubectl(), _h_local(), _interp(), handler() (+8 more)
-
-### Community 945 - "Cross-session messaging: an unanswered doorbell reads `could not tell` and is surfaced to the owner          status: spec   risk: high"
-Cohesion: 0.18
-Nodes (10): Acceptance checks, Approval, Cross-session messaging: an unanswered doorbell reads `could not tell` and is surfaced to the owner          status: spec   risk: high, Dependencies, Evidence, Exclusions, Intent, Size (+2 more)
-
-### Community 946 - "T-0004 crew autopilot: drive a ticket through the phases unattended          status: spec   risk: high"
-Cohesion: 0.29
-Nodes (6): Evidence, Exclusions, Intent, T-0004 crew autopilot: drive a ticket through the phases unattended          status: spec   risk: high, Touch, Unknowns
-
-### Community 947 - "env_guard.py"
-Cohesion: 0.08
-Nodes (24): _cmd_text(), _crude_armed(), _declare_like(), _emit_deny(), _h_cmd(), _h_container(), _h_declare(), _h_export() (+16 more)
-
-### Community 948 - "test_merged_slice_decision_matches_the_oracle"
-Cohesion: 0.27
-Nodes (8): _branch(), _declared(), _oracle_allowed(), _oracle_merged(), _oracle_merged_into(), _oracle_status(), test_merged_slice_decision_matches_the_oracle(), _world()
-
-### Community 956 - "parametrize"
+### Community 785 - "_t_i1"
 Cohesion: 0.16
-Nodes (10): _bash_cli(), _kill_beat(), _shim_env(), test_claim_refuses_stale_and_unknown_with_clear(), test_clear_refuses_live_and_mine(), test_holds_unreadable_marker_is_unknown(), test_holds_wrong_shape_is_unknown(), test_no_proc_later_call_in_same_session_is_mine() (+2 more)
+Nodes (14): _is_test(), _python_files(), _reads_tiers(), _rel(), _t_i1(), _t_i2_hits(), test_sabotage_the_raw_map_exception_covers_the_whole_file(), whole_file() (+6 more)
 
-### Community 963 - "L-0666: autopilot stop messages name only owner decisions (a contract test over every stop)          status: spec   risk: med"
-Cohesion: 0.18
-Nodes (10): Acceptance checks, Approval, Dependencies, Design (for the owner to confirm at approval), Exclusions, Intent, L-0666: autopilot stop messages name only owner decisions (a contract test over every stop)          status: spec   risk: med, Size and split (+2 more)
-
-### Community 964 - "keyring.py"
-Cohesion: 0.31
-Nodes (6): delete_password(), get_password(), KeyringLocked, _load(), NoKeyringError, set_password()
-
-### Community 965 - "test_done_check2_gate.py"
+### Community 786 - "test_done_check2_gate.py"
 Cohesion: 0.21
 Nodes (10): _check2(), _env(), _gate_command(), _gate_line(), _git(), _shim_env(), test_an_uncommitted_edit_after_the_pass_is_not_verified(), test_check2_requires_the_gate_line_to_read_verified() (+2 more)
 
-### Community 966 - "_ran"
+### Community 787 - "test_rules_generation_path.py"
+Cohesion: 0.33
+Nodes (13): _check(), _fenced_commands(), _read(), _repo(), _rules_calls(), _run(), test_a_note_edited_after_onboard_drifts_until_onboard_runs_again(), test_migrate_apply_generates_the_rules_after_crew_migrate_applies() (+5 more)
+
+### Community 788 - "test_verify_stop_budget_key.py"
 Cohesion: 0.20
-Nodes (6): _ran(), _stream(), test_core_probe_needs_the_probe_script_to_have_run(), test_core_probe_nonzero_exit_is_unknown(), test_run_probe_passes_the_exit_code(), fake_run()
+Nodes (9): _bytes(), _gate_deadline_margin(), _repo(), test_an_unknown_sibling_is_still_refused(), test_key_has_a_documented_row_and_the_upper_bound_leaves_the_gates_margin(), test_repo_writer_accepts_a_whole_number_in_bounds(), test_repo_writer_refuses_everything_else_and_names_the_range(), test_verify_stop_budget_key_sabotage() (+1 more)
 
-### Community 967 - "profile"
-Cohesion: 0.09
-Nodes (19): Added — `crew`: `crew_memory.py migrate` converts a memory folder, previewed and opt-in, and `restore` undoes one (L-0678), Added — `crew`: diagrams embedded in the READMEs they describe, with embed drift in the refresh check and the marketplace gate (T-0035), Changed — `gizmoduck`: Nuclei scans are safe by default (T-0108), crew 1.0.350, gizmoduck 0.5.8, localgpu 0.1.21 — batch 8: T-0105, L-0678, L-0673, T-0108, T-0035, T-0051, The no-python fallback in cloud-guard.sh and env-guard.sh, `unattendedCloud` — the identity an unattended run holds (machine only), worktree-config-shell, MarkerError (+11 more)
+### Community 789 - "test_powershell_resolver_never_reads_main_through_a_symlinked_common_dir"
+Cohesion: 0.15
+Nodes (11): bash_resolve(), _case_bare_worktree(), _posix(), ps_function(), pwsh_resolve(), _python(), test_bash_config_file_helper_prints_the_resolved_path(), test_bash_resolver_agrees_with_python() (+3 more)
 
-### Community 968 - "L-0642 plan: the open-questions stop sees through code fences, and stops when it cannot tell"
-Cohesion: 0.17
-Nodes (9): L-0642 plan: the open-questions stop sees through code fences, and stops when it cannot tell, Step 1: tests first, Step 2: the fence view, Step 3: docs and verify, fence_view(), names_open_questions(), open_items(), _shape() (+1 more)
+### Community 790 - "test_bridge_capture_sh.sh"
+Cohesion: 0.31
+Nodes (15): bad(), check_err_empty(), check_err_has(), check_err_lacks(), check_exit(), liar_stub(), ok(), real_dir() (+7 more)
 
-### Community 969 - "test_ops_firewall.py"
-Cohesion: 0.09
-Nodes (43): _canaries_on_callers_path(), child_env(), extract_configure_firewall(), _fake_sudo_with_a_real_ufw_in_reach(), hermetic_preamble(), launcher_skip_reason(), _load_this_module_as(), _make_canaries() (+35 more)
-
-### Community 970 - "test_sendkeys_structural_gate.py"
-Cohesion: 0.27
-Nodes (6): _decoded_texts(), _is_exempt(), _scan(), test_no_tracked_file_outside_documentation_and_recorded_output_calls_a_keystroke_api(), test_the_removed_sender_is_not_tracked(), _tracked_paths()
-
-### Community 971 - "test_promote_gate_match.py"
-Cohesion: 0.20
-Nodes (7): _repo(), test_a_fragment_of_a_declared_deploy_is_not_a_deploy_must_allow(), test_a_fragment_with_the_map_dirty_matches_nothing_committed(), test_a_literal_case_insensitive_match(), test_the_declared_deploy_is_still_gated(), test_the_production_deploy_verbatim_must_block(), _write()
-
-### Community 972 - "11. Native packages for AI-Connect: bundled CPython, per-user services, GitHub Releases"
-Cohesion: 0.20
-Nodes (9): 11. Native packages for AI-Connect: bundled CPython, per-user services, GitHub Releases, Alternatives considered, Consequences, Context, Decision, Not verified, Open questions, Owner decisions (2026-11-08) (+1 more)
-
-### Community 973 - "Cloud session tickets — hand-back file"
-Cohesion: 0.20
-Nodes (9): Closed without merging (your instruction), Cloud session tickets — hand-back file, Merged this session, Owner decision 2026-10-05 ~08:10 (finish line), Owner decisions, 2026-10-04 evening (open questions that blocked builds), Owner decisions, 2026-10-05 (cloud session), Review-clean on older bases (catch-up merge + version at their turn), Status words (+1 more)
-
-### Community 974 - "L-0675: crew passes the repo's project to vault recall and falls back cleanly on an older CLI          status: spec   risk: med"
-Cohesion: 0.20
-Nodes (9): Approval, Dependencies, Design, Exclusions, Intent, L-0675: crew passes the repo's project to vault recall and falls back cleanly on an older CLI          status: spec   risk: med, Open questions for the owner, Touch (+1 more)
-
-### Community 975 - "write_text"
-Cohesion: 0.20
-Nodes (8): Before landing, Cloud handoff: T-0502, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code, PYTHON-01 Every text open and decode states its encoding, error handler and newline, write_text(), Landmine candidate: an 8-character anchor can never match, and fails silently
-
-### Community 977 - ".error"
-Cohesion: 0.04
-Nodes (45): Added — crew 1.2.74: the crew-outcome eval harness, container isolation and a two-task baseline (L-0728 slice 2, L-0851), Review and work, Metrics, infra(), Autopilot, Common diagnostic filters, Devices: lookup, troubleshooting, remote actions, Finding a device (+37 more)
-
-### Community 978 - "_assert_a_stalled_start_fails_fast"
-Cohesion: 0.22
-Nodes (3): _assert_a_stalled_start_fails_fast(), test_a_holder_that_never_announces_fails_fast_instead_of_hanging(), test_hold_fails_fast_when_its_holder_never_announces()
-
-### Community 979 - "_export"
-Cohesion: 0.20
-Nodes (9): _cfg(), _export(), _iso(), test_core_env_strips_and_adds(), test_core_env_strips_foreign_credentials(), test_core_export_ready_and_floor_boundary(), test_launch_execs_the_real_fake_claude(), test_probe_and_exec_use_the_named_executable() (+1 more)
-
-### Community 980 - "crew_recall.py"
+### Community 791 - "Always-on standards"
 Cohesion: 0.12
-Nodes (14): Size, _candidate_roots(), _field(), find_cli(), _items(), label(), _main_checkout_name(), parse() (+6 more)
+Nodes (16): Always-on standards, GEN-01 Unknown stays unknown, GEN-02 Shared files change atomically, GEN-03 The irreversible action carries what was checked, GEN-04 Every behaviour has a control that fails, in both directions, GEN-05 Recognise a narrow allowlist; everything else is could-not-tell, GEN-06 Hostile text and paths are neutralised at the sink, GEN-07 One validated contract between producer and consumer (+8 more)
 
-### Community 986 - "crew_train.py"
-Cohesion: 0.04
-Nodes (79): The merge train (L-0520, crew 1.0.86; L-0558 fixes, crew 1.0.102), Landing through the merge train, _absent(), acquire(), change(), _append_merge_log(), arm(), _base() (+71 more)
+### Community 792 - "spawn_and_wait"
+Cohesion: 0.17
+Nodes (9): _group_alive(), _group_has_live_member(), _group_kwargs(), _kill_group(), _leader_exited(), _not_reaped(), _reap(), _signal_group() (+1 more)
 
-### Community 997 - "Get-M365OffboardingStatus.ps1"
-Cohesion: 0.33
-Nodes (8): Connect-GraphInteractive(), Connect-OffboardingService(), Get-MailboxSizeInGb(), Initialize-RequiredModule(), Resolve-ExceptionDetail(), Resolve-SkuPartNumber(), Send-StatusReport(), Write-Log()
+### Community 793 - "draft-check-name.py"
+Cohesion: 0.22
+Nodes (9): evaluate(), has_pending_bump(), is_required(), job_name(), main(), problems(), repo_problems(), step_runs() (+1 more)
 
-### Community 998 - "Get-SharedMailboxInventory.ps1"
-Cohesion: 0.29
-Nodes (5): Connect-InventorySession(), Get-TrusteeDetail(), Initialize-RequiredModule(), Invoke-WithRetry(), Write-Log()
+### Community 794 - "_test/next-free-version.py"
+Cohesion: 0.23
+Nodes (10): check(), Fixture, line_for(), main(), fresh(), manifest(), sh(), snapshot() (+2 more)
 
-### Community 999 - "Invoke-M365OffboardingHold.ps1"
-Cohesion: 0.18
-Nodes (16): Connect-GraphInteractive(), Connect-OffboardingService(), ConvertTo-HtmlSafeText(), Get-AddressFromFile(), Get-OffboardingCandidate(), Get-ReportSection(), Initialize-RequiredModule(), Resolve-ExceptionDetail() (+8 more)
-
-### Community 1000 - "New-EDiscoveryAccessGroup.ps1"
-Cohesion: 0.31
-Nodes (6): Add-RoleGroupMemberWithRetry(), Connect-ComplianceService(), Disconnect-ComplianceService(), Initialize-RequiredModule(), Resolve-RoleGroupIdentity(), Write-Log()
-
-### Community 1002 - "exchange-mailbox-cleanup/scripts/vendored/Test-MailboxPreservation.ps1"
-Cohesion: 0.31
-Nodes (8): Connect-PreservationService(), Disconnect-PreservationService(), Find-MailboxCandidate(), Get-MailboxInAnyState(), Get-MailboxSizeInGb(), Initialize-RequiredModule(), Invoke-PreservationSearch(), Write-Log()
-
-### Community 1003 - "exchange-mailbox-restore/scripts/vendored/Test-MailboxPreservation.ps1"
-Cohesion: 0.31
-Nodes (8): Connect-PreservationService(), Disconnect-PreservationService(), Find-MailboxCandidate(), Get-MailboxInAnyState(), Get-MailboxSizeInGb(), Initialize-RequiredModule(), Invoke-PreservationSearch(), Write-Log()
-
-### Community 1005 - "io"
-Cohesion: 0.04
-Nodes (19): _deletes(), _environment(), _fields(), main(), plan_workspace(), _read_plan(), _run(), _sha256() (+11 more)
-
-### Community 1006 - "test_stdin_guard.py"
-Cohesion: 0.29
-Nodes (4): _launcher(), _run_probe(), test_child_without_stdin_starts_under_default_capture_with_guard(), test_probe_fails_without_guard_so_the_test_above_proves_something()
-
-### Community 1007 - "parametrize"
-Cohesion: 0.21
-Nodes (12): _machine(), _repo(), test_allow_cli_approval_values_agree_with_the_reader(), test_autopilot_max_phases_agrees_with_the_reader(), test_autopilot_mode_values_agree_with_the_reader(), test_autopilot_ship_values_agree_with_the_reader(), test_git_forbidden_trailers_is_checked_not_coerced(), test_machine_armed_values_agree_with_the_readers() (+4 more)
-
-### Community 1008 - "load_manifest"
-Cohesion: 0.11
-Nodes (27): Task 14: routine.py — manifest parsing and the authorization gate, A headless `routine` command for gizmoduck, with a dated results layout, Interface the checks use, Out of scope, The problem, What to build, load_manifest(), resolve_adapters() (+19 more)
-
-### Community 1009 - "walk"
-Cohesion: 0.20
-Nodes (6): walk(), _classify(), _first_word(), _literal_head(), _program(), _single_assigns()
-
-### Community 1010 - "test_no_hard_links_never_replaces_over_a_note"
+### Community 795 - "Bitbucket Cloud REST API 2.0 — endpoint reference"
 Cohesion: 0.12
-Nodes (9): test_native_edit_while_the_pointer_temp_is_written_is_kept(), test_no_hard_links_and_a_note_appearing_is_refused(), test_no_hard_links_never_replaces_over_a_note(), no_link(), test_pointer_write_failure_keeps_note_and_native(), replace(), temp(), test_the_note_folder_is_fsynced_before_the_pointer() (+1 more)
+Nodes (15): Bitbucket Cloud REST API 2.0 — endpoint reference, Branch restrictions (the merge gate, and why a push got 403), Commit statuses (build badges on commits), Default reviewers, Gotchas, Identity / sanity check, ON means the object exists; OFF means it does not, Pipeline and deployment variables (+7 more)
 
-### Community 1011 - "test_troubleshooting_guide.py"
-Cohesion: 0.33
-Nodes (6): _config_leaves_and_roots(), _dotted_candidates(), _guide_text(), _requires_guide(), test_every_config_key_the_guide_names_exists(), test_every_script_the_guide_names_exists()
-
-### Community 1012 - "Claude Code Marketplace & Plugin Installation"
-Cohesion: 0.22
-Nodes (9): 1. Add this repo as a marketplace, 2. Lightweight path: skip plugins entirely, 3. Other marketplaces the team standardizes on, 4. Publishing a new or updated skill to this marketplace, 5. Validating before you push, Claude Code Marketplace & Plugin Installation, Install a plugin from it, Install a skill from it (+1 more)
-
-### Community 1013 - "_runs_module_suite"
-Cohesion: 0.14
-Nodes (8): Sabotage lists, _gate_matches(), _imports(), _rule_suites(), _runs_module_suite(), test_a_broad_rule_running_the_modules_suite_counts(), test_every_module_the_refresh_allowance_touches_runs_a_pytest_rule(), test_the_tool_resolution_catch_all_does_not_cover_the_guard_modules()
-
-### Community 1014 - "test_verify_gate_rule_env_leak.py"
-Cohesion: 0.29
-Nodes (5): _git(), _repo(), _sh_gate_variable_names(), test_sh_rule_never_sees_a_gate_variable_in_its_environment(), test_the_sh_gate_variable_list_is_derived_not_vacuous()
-
-### Community 1015 - "run_once"
-Cohesion: 0.20
-Nodes (5): add_costs(), append_result(), Clock, run_chain(), run_once()
-
-### Community 1016 - "Feature rush 1.2.0 — group builder brief"
-Cohesion: 0.15
-Nodes (12): Addendum for HARNESS lanes (groups named h*), Codex review per ticket (mandatory), Feature rush 1.2.0 — group builder brief, Never kill other agents' processes, Per assigned PR, in the order given, Read first (mandatory), Report (your final message, concise), RESUME after a container restart (2026-10-05 ~10:45 UTC) (+4 more)
-
-### Community 1017 - "_FakeKernel32"
-Cohesion: 0.15
-Nodes (8): 1. Remote acceptance - DONE 2026-09-25 ~21:30 CDT, owner-approved, 2, 4, 5. Identity across /clear, heartbeat survival, PID proof - NOT YET RUN, 3. Owner signal - PARTIAL (2026-09-25, owner's screenshot), 4-5 (Windows). Heartbeat survival and PID proof - MEASURED by win-repo-2 on DADEUSH-DESKTOP, 2026-09-26, Python 3.14.6, ELEVATED (IsUserAnAdmin=True), 6. Hooks - PARTIAL, T-0030 spike (plan step 1), _FakeKernel32, test_windows_probe_opens_limited_and_closes_every_handle()
-
-### Community 1018 - "2. The standards"
-Cohesion: 0.14
-Nodes (14): 1. What crew builds wrong today, 2. The standards, 3. Audit and fix for existing repositories, 4. Proposed slicing, 5. Open questions for the owner, 6. Owner decisions (2026-10-03), Checks after a deploy, CI parity (+6 more)
-
-### Community 1019 - "crew_health.py"
-Cohesion: 0.28
-Nodes (4): Changed — `crew` 1.1.10: the Stop gate health and QA audit readers move to `crew_health.py` (G2 landing), _int_or_none(), read_qa_audit(), read_verify_health()
-
-### Community 1020 - "_deny"
-Cohesion: 0.17
-Nodes (8): _deny(), blocked(), wrap(), fake(), test_unreadable_crew_config_is_not_unset(), test_unreadable_notes_folder_is_unreadable_not_note_missing(), test_unreadable_obsidian_config_folder_is_not_absent(), test_unreadable_vault_is_unavailable_not_note_missing()
-
-### Community 1021 - "L-0511: version bump and artifact refresh happen once at land, after the final catch-up merge          status: spec   risk: high"
-Cohesion: 0.22
-Nodes (8): Approval, Dependencies, Exclusions, Intent, L-0511: version bump and artifact refresh happen once at land, after the final catch-up merge          status: spec   risk: high, Size and split, Touch, Unknowns
-
-### Community 1022 - "Crew outcome eval: results (T-0510, L-0728 slice 3)"
-Cohesion: 0.22
-Nodes (8): Crew outcome eval: results (T-0510, L-0728 slice 3), Excluded and voided runs, Harness report (verbatim), Not verified, Per-task observations (scored runs only), Spend against the cap, Treatment differences (read before comparing arms), What was compared
-
-### Community 1023 - "Land-prep procedure (useful-claude-add-ons)"
-Cohesion: 0.22
-Nodes (8): Batch landing (owner decision 2026-10-04: batches of 3-4; RAISED to 5-6 the same evening), Batch PR (owner decision 2026-10-04 23:1x): ONE version bump per batch, Cloud ticket IDs (owner rule 2026-10-05), Land-prep procedure (useful-claude-add-ons), Merge-resolution review, Pre-flight (coordinator rule, 2026-10-04), Ticket IDs (owner rule 2026-10-04), Version rule during cloud sessions - WITHDRAWN 2026-10-04 23:1x (check-marketplace requires a bump per PR; owner kept per-PR bumps). Historical text below
-
-### Community 1024 - "L-0533: PHP development standards set and a new stack-php skill, T-0086 slice 3          status: spec   risk: medium"
-Cohesion: 0.22
-Nodes (8): Acceptance checks, Approval, Dependencies, Exclusions, Intent, L-0533: PHP development standards set and a new stack-php skill, T-0086 slice 3          status: spec   risk: medium, Size and split, Touch
-
-### Community 1025 - "L-0522: Delta gate: a catch-up merge that adds none of the ticket's own code keeps the review receipt; version bump and refresh run BEFORE the gate so L-0512's tree cache can hit          status: spec   risk: high"
-Cohesion: 0.18
-Nodes (9): Acceptance checks, Approval, Dependencies, Intent, L-0522: Delta gate: a catch-up merge that adds none of the ticket's own code keeps the review receipt; version bump and refresh run BEFORE the gate so L-0512's tree cache can hit          status: spec   risk: high, Size and split, Touch, Unknowns (+1 more)
-
-### Community 1026 - "_strict_runner"
-Cohesion: 0.22
-Nodes (11): _never(), _strict_runner(), runner(), test_resolve_gitbash_non_strict_still_falls_back_to_which_and_runs_nothing(), test_resolve_gitbash_strict_failed_git_probe_tries_only_the_default_and_never_which(), test_resolve_gitbash_strict_refuses_a_candidate_that_does_not_run_and_names_every_path(), test_resolve_gitbash_strict_refuses_a_candidate_that_hangs(), test_resolve_gitbash_strict_refuses_a_relative_derived_candidate() (+3 more)
-
-### Community 1027 - "test_env_guard_config.py"
-Cohesion: 0.25
-Nodes (5): test_default_is_off_in_both_layers(), test_it_is_a_guard_with_the_role_writes_vocabulary(), test_malformed_value_is_block(), test_ratchet_narrower_layer_wins(), test_widening_notes_are_total_and_name_the_key()
-
-### Community 1028 - "Evidence"
-Cohesion: 0.06
-Nodes (34): Approval, Ask, L-0535 direction - .NET development standards set (T-0086 slice), Open questions (default taken), Options, Recommendation, Acceptance checks, Approval (+26 more)
-
-### Community 1029 - "_read"
-Cohesion: 0.29
-Nodes (9): Evidence, _fenced(), _read(), _section(), test_done_check_4_never_runs_a_refresh_command(), test_implement_and_done_name_the_diagram_embeds(), test_implement_commits_the_refresh_before_review_and_stops_on_the_top_line(), test_implement_refreshes_between_docs_and_review() (+1 more)
-
-### Community 1030 - "Diagrams"
-Cohesion: 0.15
-Nodes (13): Adding a new skill, Diagrams, Overview, Process bitbucket svg, Process bitbucket svg check, Process bitbucket svg collect, Process bitbucket svg publish, Process bitbucket svg render (+5 more)
-
-### Community 1031 - "test_probe_timeout_kills_a_descendant_that_holds_the_pipe"
-Cohesion: 0.22
-Nodes (5): _alive(), _own_mount_dir(), test_l0708_a_tmpdir_on_its_own_mount_is_outside_every_repository(), test_probe_through_a_relative_path_entry_launches_the_absolute_exe(), test_probe_timeout_kills_a_descendant_that_holds_the_pipe()
-
-### Community 1032 - "test_resume_typing_structure.py"
-Cohesion: 0.39
-Nodes (6): _in_order(), _read(), _sh_resume_block(), test_sh_resume_block_claims_records_then_spawns(), test_sh_resume_block_exits_before_the_clear_path(), test_sh_sender_delays_probes_then_inhibits_then_sends()
-
-### Community 1033 - "Context and handoff"
-Cohesion: 0.15
-Nodes (12): Auto-resume, Configuration, Context and handoff, Housekeeping, How the reading is taken, Measuring usage, One correction first, Resuming (+4 more)
-
-### Community 1034 - "T-0506 direction - concurrent pwsh runs corrupt the shared startup profile cache"
-Cohesion: 0.17
-Nodes (11): Ask (owner the owner, 2026-09-29 ~12:20 CDT, verbatim), Direction check 2026-10-04, Hypothesis (JUDGEMENT, not measured), Open questions for the owner, Owner decision 2026-09-30 - catch up with main by MERGE, never rebase, Owner decision 2026-09-30 - run the suites in parallel (pytest-xdist installed, capped at 4), Scope for Brainstorm, T-0506 direction - concurrent pwsh runs corrupt the shared startup profile cache (+3 more)
-
-### Community 1035 - "crew_shell.py"
-Cohesion: 0.05
-Nodes (35): _auto_why(), _bash(), _call(), capture(), classify(), _cmd_classify(), _cmd_probe(), _cmd_run() (+27 more)
-
-### Community 1036 - "spike_supervisor.py"
-Cohesion: 0.47
-Nodes (7): alive(), finish(), launch(), posix(), report(), slurp(), win()
-
-### Community 1037 - "GitHub branch protection and rulesets"
-Cohesion: 0.22
-Nodes (8): `--dry-run` sends nothing at all, GitHub branch protection and rulesets, Safety rails, `scripts/merge_gate.sh`, Settled: the export captures both, always, The one thing to get right: GitHub gates a branch two ways, There is no preset — `enable` restores or does nothing, What a restore does and does not put back
-
-### Community 1038 - "Endpoint API (`{dataRegion}/endpoint/v1`)"
-Cohesion: 0.20
-Nodes (8): Actions on a device, Endpoint API (`{dataRegion}/endpoint/v1`), Endpoint groups, Global settings (allow/block lists, exclusions, web control), Isolation, List / search endpoints, Migrations & software, Typical recipes
-
-### Community 1040 - "Troubleshooting"
-Cohesion: 0.17
-Nodes (11): Auth problems, Contents, Diagnostic escalation, Flakiness, Install and launch, Local development servers, Locator problems, Screenshot problems (+3 more)
-
-### Community 1041 - "test_tg_token.py"
-Cohesion: 0.22
-Nodes (3): ApiNeverQuotesTheToken, GetChatIdHelper, TokenFromEnv
-
-### Community 1042 - "Solomon brand pack"
-Cohesion: 0.20
-Nodes (6): report-builder (deprecated), Changing a brand value, Known state of the Solomon set (measured 2026-08-25, captions 2026-09-08), Solomon brand pack, Where the Solomon documents live, solomon-sop-maker (deprecated)
-
-### Community 1043 - "L-0657: CI fails when a built crew guide is stale          status: spec   risk: low"
-Cohesion: 0.18
-Nodes (10): Acceptance checks, Approval, Dependencies, Evidence, Exclusions, Intent, L-0657: CI fails when a built crew guide is stale          status: spec   risk: low, Size and split (+2 more)
-
-### Community 1044 - "_simulate_windows_write_text"
-Cohesion: 0.15
-Nodes (6): _simulate_windows_write_text(), test_manifest_save_pins_newline_so_the_manifest_is_host_independent(), test_markdown_rewrite_never_doubles_cr_under_windows(), test_markdown_rewrite_pins_newline_for_an_lf_original(), test_postprocess_pins_newline_so_the_digest_is_host_independent(), test_sidecar_mmd_write_pins_newline_so_it_is_host_independent()
-
-### Community 1045 - "shellcheck-directives.py"
-Cohesion: 0.27
-Nodes (7): check_cases(), cross_check(), main(), malformed(), scan_repo(), _shellcheck(), tracked_shell_files()
-
-### Community 1046 - "Candidate standards (not gated)"
-Cohesion: 0.18
-Nodes (10): Candidate standards (not gated), Not assessed, PowerShell candidate standards (not gated), PWSH-03 PowerShell source is UTF-8 with a BOM only when it holds a non-ASCII byte, PWSH-04 Decode and encode bytes explicitly, in the encoding both sides use, at every native-process boundary (research id inferred), PWSH-16, `Set-StrictMode` half (documentation only), PWSH-20 Code that reads PowerShell uses PowerShell's parser (overlay material), PWSH-P1 Check a native command's exit status explicitly, and treat `$null` as failure (+2 more)
-
-### Community 1047 - "parametrize"
-Cohesion: 0.25
-Nodes (6): test_installer_runs_under_the_venv_beside_it(), test_mint_key_expiry_flag(), test_mint_key_refuses_to_write_when_acl_cannot_be_restricted(), test_mint_key_rejects_bad_expiry_without_calling_api(), test_mint_key_rejects_bad_peer_name(), test_only_a_route_inside_a_tailnet_range_conflicts()
-
-### Community 1048 - "Server install"
-Cohesion: 0.22
-Nodes (9): Docker Compose: why it needs four fallbacks, Environment overrides, Lifecycle, Locking it down, Paths, Prerequisites, Server install, Troubleshooting (+1 more)
-
-### Community 1050 - "crew 1.0 - configuration reference"
-Cohesion: 0.18
-Nodes (10): Backups and rebuilding a lost config, Coming (not in code yet), Common setups, crew 1.0 - configuration reference, How the two files combine, Seeing what is in force, T-0030, T-0050 (+2 more)
-
-### Community 1051 - "_review_json"
-Cohesion: 0.19
-Nodes (12): _accepted(), _review_json(), _review_json_path(), _rj_missing(), _rj_recovered(), _rj_reformatted(), _rj_symlink(), _rj_unreadable() (+4 more)
-
-### Community 1052 - "scripts/_test/conftest.py"
-Cohesion: 0.24
-Nodes (6): _find_root(), fixture(), _isolate_tool_lookup(), plugin_root(), scratch_nuclei_home(), scripts_dir()
-
-### Community 1053 - "State  [FINAL 2026-10-08T04:35Z, session_01H49aKnVMcvefcadqBGmuMu] - RUSH COMPLETE"
-Cohesion: 0.17
-Nodes (11): Bugs the waves caught, Cloud handoff: feature rush 1.2.0, Follow-ups after 1.2.0 (not blocking), Log (newest first), Owner decisions this session (2026-10-07/08), >>> RESUME HERE, Runners (owner, 2026-10-08), Side PRs (not part of the release) (+3 more)
-
-### Community 1054 - "Changed — crew 1.2.43: every crew test runs under a home of its own (L-0709)"
-Cohesion: 0.25
-Nodes (4): Changed — crew 1.2.43: every crew test runs under a home of its own (L-0709), built(), results(), _traced()
-
-### Community 1055 - "active_time_seconds"
-Cohesion: 0.29
-Nodes (4): active_time_seconds(), _parse_iso(), _sort_key(), _transcript_events()
-
-### Community 1056 - "_half_write_then_fail"
-Cohesion: 0.15
-Nodes (4): _half_write_then_fail(), _open(), test_atomic_write_keeps_the_original_when_the_write_itself_fails(), test_atomic_write_states_newline_and_fsyncs_before_the_swap()
-
-### Community 1057 - "Terraform docs and lint"
-Cohesion: 0.25
-Nodes (7): Multi-module repos, Running, Security scanning, Setup, Terraform docs and lint, The tflint rules worth knowing, The trap to understand first
-
-### Community 1058 - "test_board_dir_swapped_for_a_link_after_the_checks_writes_nothing_outside"
-Cohesion: 0.29
-Nodes (5): _outside_copy(), _swap_for_link(), swapping(), test_board_dir_swap_repro_with_a_noteless_card(), test_board_dir_swapped_for_a_link_after_the_checks_writes_nothing_outside()
-
-### Community 1059 - "Harness standard"
-Cohesion: 0.17
-Nodes (12): H10 — A gate that compares commits runs after committing, H11 — "Not this PR's" needs a reproduction on the base commit, H1 — Measure before you optimise, H2 — Parallelise a wait-bound test runner [audited], H3 — Wall-clock-bounded tests run serially [audited], H4 — Fixtures never inherit the developer's or runner's global state [audited], H5 — Deep linters run in parallel, with an explicit job count [audited], H6 — A fast linter and a deep linter, both pinned, both in CI [audited] (+4 more)
-
-### Community 1060 - "_calls"
-Cohesion: 0.32
-Nodes (5): _calls(), _dotted(), test_class_a_every_executable_comes_from_the_resolver(), test_class_b_every_file_read_goes_through_read_regular(), test_class_b_every_read_names_the_directory_it_trusts()
-
-### Community 1061 - "bare_sites"
-Cohesion: 0.29
-Nodes (5): _aliases(), bare_sites(), test_lint_allows_a_resolved_call(), test_lint_allows_an_allowlisted_site(), test_lint_blocks_a_bare_name_call()
-
-### Community 1062 - "restore"
-Cohesion: 0.20
-Nodes (11): restore(), saved(), test_restore_dry_run_writes_nothing(), test_restore_full_text_is_nothing_to_do(), test_restore_json(), test_restore_keeps_crlf_frontmatter_bytes(), test_restore_refuses_a_memory_changed_before_the_replace(), test_restore_refuses_a_note_body_that_reads_as_a_pointer() (+3 more)
-
-### Community 1063 - "test_core_probe_output_names_indices_not_paths"
-Cohesion: 0.14
-Nodes (4): test_core_probe_output_names_indices_not_paths(), test_core_probe_targets_are_bounded_for_a_large_store(), test_failed_credential_command_stderr_is_never_reported(), test_module_imports_without_pwd()
-
-### Community 1064 - "_promote_tree.py"
-Cohesion: 0.24
-Nodes (5): executed(), _git_records(), main(), records(), _value()
-
-### Community 1065 - "test_verify_gate_python_resolver.py"
-Cohesion: 0.32
-Nodes (3): _fixture_repo(), _scripts_without_scope_report(), test_the_bash_flavour_also_names_a_missing_scope_report()
-
-### Community 1066 - "Live diagnostic tools"
-Cohesion: 0.25
-Nodes (7): Job-id key names are not uniform, Licensing and permissions, Live diagnostic tools, Not wired into this skill, Payloads, Platform support, The create-then-poll pattern
-
-### Community 1067 - "Reporting and bulk exports"
-Cohesion: 0.25
-Nodes (7): Analysing the output, Choosing a report, Filters, Quick use, Reporting and bulk exports, Throttling, When not to use the Export API
-
-### Community 1068 - "8. Verification, secrets, and browser tests"
-Cohesion: 0.29
-Nodes (6): 8. Verification, secrets, and browser tests, After database changes, Browser tests, Checks and rules are written together, Secrets, The verification map
-
-### Community 1069 - "sudo"
-Cohesion: 0.03
-Nodes (71): Added — `crew`: in-flight markers, one runner drives a ticket at a time (T-0049), Changed, crew 1.0.352, gizmoduck 0.5.9 — batch 9: T-0081, T-0049, C-0015, C-0017, Fixed — ai-connect 0.1.5: the firewall test is hermetic and no longer runs the host's real firewall tools (L-0790), Fixed — `gizmoduck`: bootstrap refuses links in the templates dir, install checks read a version, doctor sees testssl's missing `hexdump` (C-0015, C-0017), Ask, Depends on / blocks, L-0685 direction - gizmoduck bootstrap.sh without sudo, and a CI and containers guide (external report item 9) (+63 more)
-
-### Community 1070 - "_no_proc"
-Cohesion: 0.28
-Nodes (6): _fast(), _no_proc(), fake_open(), fake_readlink(), proc(), _repo()
-
-### Community 1071 - "test_review_checks.py"
-Cohesion: 0.05
-Nodes (37): _alive(), _alive_after(), _base(), _bogus_blob(), _bound(), _exe(), _fake(), _got() (+29 more)
-
-### Community 1072 - "Build procedure (useful-claude-add-ons, docs-only handoff PR -> implemented PR)"
-Cohesion: 0.33
-Nodes (5): Build procedure (useful-claude-add-ons, docs-only handoff PR -> implemented PR), CI load, Cloud ticket IDs (owner rule 2026-10-05), Stacked builds (when a parameter DEPENDS_ON names another PR branch), Ticket IDs (owner rule 2026-10-04)
-
-### Community 1073 - "_Clock"
-Cohesion: 0.22
-Nodes (5): _Clock, test_beat_loop_keeps_beating_a_confirmed_holder(), sleep(), test_beat_loop_stops_when_holder_unconfirmed_past_ttl(), test_beat_loop_transient_errors_are_bounded_by_ttl()
-
-### Community 1074 - "Cloud handoff: L-0522 (PR 2 of 3)"
-Cohesion: 0.29
-Nodes (6): Before landing, Cloud handoff: L-0522 (PR 2 of 3), Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code, Review ledger and receipt
-
-### Community 1075 - "_dead_pid"
-Cohesion: 0.29
-Nodes (4): _dead_pid(), test_launch_sweeps_stale_sealed_directories(), test_sweep_leaves_a_directory_another_user_owns(), test_sweep_leaves_a_symlink_at_a_dead_pid_name()
-
-### Community 1076 - "Reference (generated)"
-Cohesion: 0.07
-Nodes (27): `autopilot`, `change`, `cloud`, `dev`, `emergency`, `environments`, `git`, `graph` (+19 more)
-
-### Community 1077 - "Step 2 — validate before writing"
-Cohesion: 0.18
-Nodes (10): Examples, `fallback` is not the same thing as `qa.order`, Setting `qa.copilot.model` turns Copilot ON — check it works first, Step 1 — report what is actually in effect, PER ROLE, Step 2 — validate before writing, Step 3 — the interlock: guard FIRST, pin SECOND, Step 4 — write, then prove it, The author family, and how it was decided (+2 more)
-
-### Community 1078 - "Stack: PowerShell (5.1 and 7)"
-Cohesion: 0.18
-Nodes (10): 5.1-only cases (hard blocks on 7, not preferences), LSP, Pitfalls that cost time - 5.1, Pitfalls that cost time - 7, Security hardening (both editions), Stack: PowerShell (5.1 and 7), Standards, Verification (+2 more)
-
-### Community 1079 - "Skill Pipeline"
-Cohesion: 0.25
-Nodes (8): Fixing a bad release, Skill Pipeline, Stage 1 — Author, Stage 2 — Validate, Stage 3 — Review, Stage 4 — Merge, Stage 5 — Release, Stage 6 — Distribute
-
-### Community 1080 - "family"
-Cohesion: 0.04
-Nodes (55): [1.2.5] - 2026-10-08, Added — crew 1.2.31: explorer, researcher and security can run on Kimi K3 (L-0777), Changed — crew 1.2.5: a gone pin falls back across families, never to Claude by default (L-0712, feature half), Wave model pins (L-0799), `qa.fallback` / `dev.fallback` run on their own family's provider (L-0712), 12. Optional: Codex as reviewer, Gemini as design partner, Gemini for design, Verifying either one (+47 more)
-
-### Community 1081 - "L-0640 direction - next.md: who a ticket waits on, and what happens next"
-Cohesion: 0.29
-Nodes (6): Ask, Depends on, Facts, L-0640 direction - next.md: who a ticket waits on, and what happens next, Open questions for the owner, Recommendation
-
-### Community 1082 - "test_client_session_title.py"
-Cohesion: 0.04
-Nodes (57): claude_session_title(), claude_sessions_dir(), machine_name(), peer_name(), _project(), session_identity(), session_label(), named() (+49 more)
-
-### Community 1083 - "Cross-review of `docs/review/04b-redesign-codex.md` against my design (`04a`)"
-Cohesion: 0.20
-Nodes (8): 1. Where Codex is right, and I change, 2. Where Codex is wrong, 3. Revised delta (only what changes in `04a`), 4. Remaining disagreements, Codex reviews Fable (and revises its own design), Critical Files for Implementation, Cross-review of `docs/review/04b-redesign-codex.md` against my design (`04a`), Fable reviews Codex
-
-### Community 1084 - "L-0653: sleep log and morning summary"
-Cohesion: 0.22
-Nodes (8): Approval, Ask, Depends on, L-0653: sleep log and morning summary, Open questions, Options, Recommendation, What exists
-
-### Community 1085 - "L-0656: sleep overrides for keys that do not exist yet (review policy, held pings)"
-Cohesion: 0.22
-Nodes (8): Approval, Ask, Depends on, L-0656: sleep overrides for keys that do not exist yet (review policy, held pings), Open questions, Options, Recommendation, What exists (and what does not)
-
-### Community 1086 - "L-0657: CI fails when a built crew guide is stale          status: direction   risk: low"
-Cohesion: 0.22
-Nodes (8): Approval, Ask, Depends on, L-0657: CI fails when a built crew guide is stale          status: direction   risk: low, Open questions for the owner (default taken), Options, Recommendation, What exists at origin/main 155fe6d8
-
-### Community 1087 - "Crew memory"
-Cohesion: 0.18
-Nodes (10): Anchors and rot, Converting existing memories, Crew memory, Cross-repo value, Native memories as vault pointers, Saving a memory as a pointer, Sync, The rule that makes this work (+2 more)
-
-### Community 1088 - "L-0689: promote-gate matches a fragment of a declared deploy command and leaves a false in-flight marker"
-Cohesion: 0.22
-Nodes (8): Approval, Ask, L-0689: promote-gate matches a fragment of a declared deploy command and leaves a false in-flight marker, Options considered, Problem, Recommendation, Reporter's suggested fix (recorded as received), Severity
-
-### Community 1089 - "T-0032 direction - cross-session messaging: the bridge as the doorbell"
-Cohesion: 0.29
-Nodes (6): Open questions, Owner decision 2026-09-30 - catch up with main by MERGE, never rebase, Owner decision 2026-09-30 - run the suites in parallel (pytest-xdist installed, capped at 4), Recommendation, Scope, T-0032 direction - cross-session messaging: the bridge as the doorbell
-
-### Community 1090 - "Extraction guide"
-Cohesion: 0.13
-Nodes (14): C# / .NET, Extraction guide, General strategy, Go, Grep recipes, Infrastructure and CI, Java / Kotlin, JavaScript / TypeScript (+6 more)
-
-### Community 1091 - "implement.md"
-Cohesion: 0.22
-Nodes (8): 0. Refuse without an approved plan, 1. Record where this ticket starts, 2. Work the plan's steps in order, 3. Print the changed-file list, every time, even empty, 4. Verify, 5. Specialists, endpoints, coverage, 6. Tests, then docs, then refresh artifacts, then review — in that order, 7. Done is not this command's
-
-### Community 1092 - "present"
-Cohesion: 0.29
-Nodes (4): present(), test_a_linked_settings_file_stays_a_link_and_keeps_its_mode(), test_installer_claude_registers_the_server_then_writes_the_hooks(), test_installer_claude_without_claude_config_dir_uses_home()
-
-### Community 1093 - "ngserver-launch.js"
-Cohesion: 0.22
-Nodes (10): findServer(), fromNpm(), fromPath(), fs, isServerDir(), main(), PACKAGE, path (+2 more)
-
-### Community 1096 - "_approved"
-Cohesion: 0.03
-Nodes (187): Step 1: tests first (red), Acceptance checks, Evidence, _approved(), _auto_receipt(), _auto_row(), _bound_auto_receipt(), _before_review() (+179 more)
-
-### Community 1097 - "Cloud MCP servers"
-Cohesion: 0.29
-Nodes (6): AWS, Azure, Cloud MCP servers, Read the risk first, Scope it per repo, not globally, Verifying
-
-### Community 1098 - "test_in_scope_decides_the_scope_matrix_with_no_subprocess_on_every_os"
-Cohesion: 0.29
-Nodes (4): _fill(), _posix_shaped(), test_a_trailing_space_in_an_only_repos_entry_does_not_authorise_the_bare_path(), test_in_scope_decides_the_scope_matrix_with_no_subprocess_on_every_os()
-
-### Community 1099 - "test_broken_crew_config_only_affects_the_memory_name"
-Cohesion: 0.20
-Nodes (3): test_broken_crew_config_only_affects_the_memory_name(), test_legacy_vault_path_only_without_a_vaults_block(), test_non_regular_note_is_unreadable()
-
-### Community 1100 - "Change requests"
-Cohesion: 0.18
-Nodes (10): 1. The template, 2. The ten questions, verbatim, 3. The gate, 4. Field mapping per backend, 5. State, and where it lives, 6. Missing tooling is a stop, Change requests, Jira (`tracker: "jira"`) (+2 more)
-
-### Community 1101 - "L-0532 direction - SQL (MySQL/MariaDB, MSSQL, PostgreSQL sections) development standards set (T-0086 slice)"
-Cohesion: 0.25
-Nodes (7): Approval, Ask, Facts found at origin/main `a555ff37` (2026-10-05), L-0532 direction - SQL (MySQL/MariaDB, MSSQL, PostgreSQL sections) development standards set (T-0086 slice), Open questions (default taken), Options, Recommendation
-
-### Community 1102 - "L-0533 direction - PHP development standards set (T-0086 slice)"
-Cohesion: 0.25
-Nodes (7): Approval, Ask, Facts found at origin/main `a555ff37` (2026-10-05), L-0533 direction - PHP development standards set (T-0086 slice), Open questions (default taken), Options, Recommendation
-
-### Community 1103 - "L-0534 direction - PowerShell development standards set (T-0086 slice)"
-Cohesion: 0.25
-Nodes (7): Approval, Ask, Facts found at origin/main `a555ff37` (2026-10-05), L-0534 direction - PowerShell development standards set (T-0086 slice), Open questions (default taken), Options, Recommendation
-
-### Community 1104 - "L-0536 direction - Terraform development standards set (T-0086 slice)"
-Cohesion: 0.25
-Nodes (7): Approval, Ask, L-0536 direction - Terraform development standards set (T-0086 slice), Open questions (default taken), Options, Recommendation, What the re-count found (2026-10-05, before options)
-
-### Community 1105 - "L-0537 direction - Node.js development standards set (T-0086 slice)"
-Cohesion: 0.25
-Nodes (7): Approval, Ask, L-0537 direction - Node.js development standards set (T-0086 slice), Open questions (default taken), Options, Recommendation, What the re-count found (2026-10-05, before options)
-
-### Community 1107 - "Crew Graph"
-Cohesion: 0.14
-Nodes (13): Build, Config keys, Crew Graph, Detect — never auto-install, Freshness, MCP server — optional, off by default, Query, Refresh (+5 more)
-
-### Community 1108 - "T-0011 direction"
-Cohesion: 0.25
-Nodes (7): Ask, Open questions, Options, Owner decision 2026-09-30 - catch up with main by MERGE, never rebase, Owner decision 2026-09-30 - run the suites in parallel (pytest-xdist installed, capped at 4), Recommendation, T-0011 direction
-
-### Community 1109 - "test_each_site_runs_the_path_which_resolves"
-Cohesion: 0.38
-Nodes (5): _no_proc(), _record(), test_each_site_runs_the_path_which_resolves(), test_each_site_takes_its_failure_path_when_the_tool_does_not_resolve(), _which()
-
-### Community 1110 - "T-0502 direction - crew-setup _verify diagrams case as root"
-Cohesion: 0.25
-Nodes (7): Direction check 2026-10-04, Notes, Open questions for the owner, Owner decision 2026-09-30 - catch up with main by MERGE, never rebase, Owner decision 2026-09-30 - run the suites in parallel (pytest-xdist installed, capped at 4), Report (verbatim, from another repository's session (crew 1.0.59, bitbucket and obsidian-vault plugins), follow-up report relayed cross-session 2026-09-29 ~06:40 CDT; the reporter's line numbers are at crew 1.0.59 - re-verify against origin/main), T-0502 direction - crew-setup _verify diagrams case as root
-
-### Community 1111 - "_mangle_entry"
-Cohesion: 0.33
-Nodes (4): _mangle_entry(), test_a_resume_state_entry_of_the_wrong_shape_waits(), test_record_run_never_overwrites_an_entry_of_the_wrong_shape(), test_record_run_refusal_leaves_the_state_unchanged()
-
-### Community 1112 - "Add-OrRefreshMcpServer"
-Cohesion: 0.62
-Nodes (7): Add-McpServer(), Add-OrRefreshMcpServer(), Get-ClaudeMcpServers(), Get-McpRegistrationCommand(), Test-ClaudeAvailable(), Test-McpServerRegistered(), Write-WarnErr()
-
-### Community 1113 - "skills-itsm"
-Cohesion: 0.33
-Nodes (5): Calls out to, Does, Entry points, Owns data, skills-itsm
-
-### Community 1114 - "Candidate standards (not gated)"
-Cohesion: 0.25
-Nodes (7): Candidate standards (not gated), NODE-08 A partial result says it is partial, and a complete one says it is complete, Node.js candidate standards (not gated), NODE-P1 Spawn a child process with an argument array, never a shell string built from input, NODE-P2 Check the HTTP status before treating the body as data; a failed read is an error, never empty data, NODE-P3 Send credentials only to the configured origin, Research rules not written here
-
-### Community 1115 - "Stack: Node.js and TypeScript (server and CLI)"
-Cohesion: 0.25
-Nodes (7): LSP, Pitfalls that cost time, Stack: Node.js and TypeScript (server and CLI), Standards, Verification, verify.json rules to propose, When this applies
-
-### Community 1116 - "Candidate standards (not gated)"
-Cohesion: 0.25
-Nodes (7): Candidate standards (not gated), Not assessed, PHP-01 Every SQL value goes through the driver's bound parameters or the framework's placeholder API, and identifiers come from an allow-list (research id inferred), PHP candidate standards (not gated), PHP-P1 Never `unserialize()` data an attacker can influence: decode it as JSON, PHP-P2 Escape output for its context at every echo of request or stored data, PHP-P3 Security decisions use strict comparison (`===`, `in_array(..., true)`, `hash_equals`)
-
-### Community 1117 - "Stack: PHP"
-Cohesion: 0.25
-Nodes (7): LSP, Pitfalls that cost time, Stack: PHP, Standards, Verification, verify.json rule to propose, When this applies
-
-### Community 1118 - "The wave refuses a ticket whose built-against contract hash no longer matches"
-Cohesion: 0.33
-Nodes (5): Options, Questions answered with the recommended option (owner not available 2026-10-04), Scope, The wave refuses a ticket whose built-against contract hash no longer matches, Why it is a separate ticket
-
-### Community 1119 - "test_a_slow_python_plus_a_hung_check_still_ends_inside_the_hook_timeout"
-Cohesion: 0.28
-Nodes (5): Fixed — crew 1.2.119: the guards' allow path starts no helper processes in bash, _all_dead(), _git_shim(), test_a_slow_first_git_probe_counts_against_the_deadline(), test_a_slow_python_plus_a_hung_check_still_ends_inside_the_hook_timeout()
-
-### Community 1120 - "Cloud handoff: T-0067"
-Cohesion: 0.33
-Nodes (5): Before landing, Cloud handoff: T-0067, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
-
-### Community 1121 - "_other_process"
-Cohesion: 0.33
-Nodes (4): _other_process(), test_clear_waits_on_a_handoff_another_session_wrote(), test_clear_waits_when_the_author_process_was_not_identified(), test_clear_waits_when_this_process_cannot_be_identified()
-
-### Community 1122 - "Stack: Terraform"
-Cohesion: 0.25
-Nodes (7): LSP, Pitfalls that cost time, Stack: Terraform, Standards, Verification, verify.json rule to propose, When this applies
-
-### Community 1123 - "Security Policy"
-Cohesion: 0.25
-Nodes (8): CI runner auto-start token, Credential handling policy (applies to every skill), Install-script trust boundary, Reporting a vulnerability or security concern, Scope, Security Policy, Supported versions, What counts as a security issue in this repo
-
-### Community 1124 - "Profile: memory-vault (notes, frontmatter, wikilinks)"
-Cohesion: 0.33
-Nodes (6): Filenames are the search index, Folder layout, Frontmatter: six keys, always, Profile: memory-vault (notes, frontmatter, wikilinks), Wikilinks resolve by filename, Writing into the vault
-
-### Community 1125 - "onboard.md"
-Cohesion: 0.25
-Nodes (7): 1. Build or refresh the graph first, 2. Derive the subsystem list from the graph, not by guessing, 3. Fill the DERIVE sections from the graph, 4. Spawn `crew:explorer` only for what the graph cannot answer, 5. Map the data layer, if there is one, 6. Generate the path-scoped rules, `--refresh <subsystem>`
-
-### Community 1126 - "Symptom → cause → how to confirm"
-Cohesion: 0.25
-Nodes (7): "A hook is erroring on everything", "Every command feels laggy", "It compacts too early" / "context fills up immediately", "Startup is slow" / "it hangs after /clear", Symptom → cause → how to confirm, "The wrong skill keeps firing" / "a skill appears twice", "Too many tools / the model picks the wrong one"
-
-### Community 1127 - "L-0532: SQL development standards set (MySQL/MariaDB, SQL Server, PostgreSQL), T-0086 slice 2          status: spec   risk: medium"
-Cohesion: 0.20
-Nodes (9): Acceptance checks, Approval, Dependencies, Exclusions, Intent, L-0532: SQL development standards set (MySQL/MariaDB, SQL Server, PostgreSQL), T-0086 slice 2          status: spec   risk: medium, Size and split, Touch (+1 more)
-
-### Community 1128 - "_test/pwsh-isolated.sh"
-Cohesion: 0.40
-Nodes (8): bad(), field(), interrupt_case(), launch(), ok(), pwsh-isolated.sh script, skip(), XDG_CACHE_HOME
-
-### Community 1129 - "Diagnose a slow or bloated Claude Code setup"
-Cohesion: 0.25
-Nodes (7): Diagnose a slow or bloated Claude Code setup, Related, Safety rails, Step 1 — Run the audit, Step 2 — Read the findings in this order, Step 3 — Reference map, Step 4 — Propose, then act
-
-### Community 1130 - "L-0518 plan            spec: docs/tickets/L-0518/spec.md"
-Cohesion: 0.40
-Nodes (4): L-0518 plan            spec: docs/tickets/L-0518/spec.md, Step 2: F3, a SHA-256 stamp base, Step 4: N5 and the NITs, Step 5: docs
-
-### Community 1131 - "Linux tools on a Windows system"
-Cohesion: 0.25
-Nodes (7): Crew users, Interpreters that are not where you expect, Line endings (CRLF), Linux tools on a Windows system, Path conversion (MSYS), Which shell a command lands in, WSL against Git Bash against PowerShell
-
-### Community 1133 - "02-memory-and-injection.md"
-Cohesion: 0.29
-Nodes (6): 1. Recommendation, 2. Comparison, 3. Injection mechanism (verified), 4. Reference design (Win + Linux), 5. Risks and costs, Sources
-
-### Community 1134 - "L-0511 direction - Version bump and artifact refresh (codemap re-anchor, rules regen, graphify) happen ONCE at land, after the final catch-up merge, not on the build branch"
-Cohesion: 0.33
-Nodes (5): Ask, L-0511 direction - Version bump and artifact refresh (codemap re-anchor, rules regen, graphify) happen ONCE at land, after the final catch-up merge, not on the build branch, Options, Recommendation, What origin/main `a555ff37` (crew 1.1.0) already does
-
-### Community 1135 - "_measure"
-Cohesion: 0.40
-Nodes (4): _measure(), test_a_sequence_diagram_is_not_checked_never_passed(), test_the_crossing_a_reader_saw_is_measured(), test_the_fixed_diagram_passes()
-
-### Community 1136 - "Mermaid → SVG for Bitbucket Cloud"
+### Community 796 - "Worked examples by domain"
 Cohesion: 0.12
-Nodes (15): resolve_mmdc(), 1. Check the tooling, 2. Vendor the script into the repo, 3. Render, 4. Explain the Markdown rewrite before running it on someone's repo, 5. Wire up Pipelines, 6. Verify in Bitbucket, not locally, Dark mode (+7 more)
+Nodes (15): Active Directory, Always include, when they exist, AWS / Azure, Bodies, Databases, DevOps / IaC, Linux, Never include (+7 more)
 
-### Community 1137 - "Cloud handoff: L-0537"
-Cohesion: 0.29
-Nodes (6): Before landing, Cloud handoff: L-0537, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code, The finding that shapes this ticket
+### Community 797 - "Playwright recipes"
+Cohesion: 0.12
+Nodes (15): Accessibility, Authentication and sessions, Contents, File uploads and downloads, Iframes and shadow DOM, MFA and CAPTCHA, Mobile and device emulation, Multi-step user journeys (+7 more)
 
-### Community 1138 - "Added — crew 1.2.0: sabotage coverage for the 1.2.0 groups (H2b harness lane)"
-Cohesion: 0.40
-Nodes (3): Added — crew 1.2.0: sabotage coverage for the 1.2.0 groups (H2b harness lane), test_a_pipe_in_a_log_field_never_separates_fields(), test_the_sleep_overlay_applies_no_unknown_key()
-
-### Community 1139 - "placeholders.sh"
-Cohesion: 0.44
-Nodes (10): bad(), crlf(), expect(), filled(), fixture(), must_flag(), must_not_flag(), ok() (+2 more)
-
-### Community 1140 - "L-0645: crew_ghdeploy.py identify - exactly one new workflow run, or could-not-tell          status: direction   risk: high   priority: high"
-Cohesion: 0.29
-Nodes (6): Decision (kept from the owner's 2026-09-26 direction: "more than one candidate, or none within a timeout, is could-not-tell: stop, never guess"), Depends on, L-0645: crew_ghdeploy.py identify - exactly one new workflow run, or could-not-tell          status: direction   risk: high   priority: high, Open questions for the owner, Options considered, Problem
-
-### Community 1142 - "L-0647: crew_ghdeploy.py record and the /crew:promote github sequence          status: direction   risk: high   priority: high"
-Cohesion: 0.29
-Nodes (6): Decision (kept from the owner's 2026-09-26 direction: "records pass or fail, with a failed job's log excerpt, in .work/PROMOTIONS.md"), Depends on, L-0647: crew_ghdeploy.py record and the /crew:promote github sequence          status: direction   risk: high   priority: high, Open questions for the owner, Options considered, Problem
-
-### Community 1143 - "bash-lsp"
-Cohesion: 0.33
-Nodes (5): bash-lsp, Diagnostics come from shellcheck, Install, Verified, and not, What it registers
-
-### Community 1144 - "check_hard_block"
-Cohesion: 0.07
-Nodes (17): Task 6: Write CLI — snapshot, apply, rollback, hard blocks, Action batches, Change safety, Full-replacement PUT semantics, Hard blocks, Secrets, Snapshots, The implicit default rule (+9 more)
-
-### Community 1145 - "devices"
-Cohesion: 0.40
-Nodes (5): devices(), test_revoke_delete_failure_is_reported(), test_revoke_deletes_matching_tagged_node(), test_revoke_ignores_untagged_node_unless_any_tag(), test_revoke_refuses_ambiguous_name_without_all()
-
-### Community 1146 - "T-0031 direction - cross-session contracts, findings and dependencies"
-Cohesion: 0.22
-Nodes (8): Direction check 2026-10-04, Open questions, Owner decision 2026-09-30 - catch up with main by MERGE, never rebase, Owner decision 2026-09-30 - run the suites in parallel (pytest-xdist installed, capped at 4), Recommendation, Scope, Split 2026-09-30 (owner 2026-09-30 "Triage pass now"), T-0031 direction - cross-session contracts, findings and dependencies
-
-### Community 1147 - "angular-lsp"
-Cohesion: 0.29
-Nodes (6): angular-lsp, Install, Verified, and not, What it registers, Why a launcher and not `ngserver --stdio`, Why only `.html`
-
-### Community 1148 - "pwsh-lsp"
-Cohesion: 0.33
-Nodes (6): Install, Install one of pwsh-lsp and powershell-lsp, never both, pwsh-lsp, Verified, and not, What it registers, Why a launcher
-
-### Community 1149 - "L-0517 plan            spec: docs/tickets/L-0517/spec.md"
-Cohesion: 0.50
-Nodes (3): L-0517 plan            spec: docs/tickets/L-0517/spec.md, Step 2: the machine-local wrapper patch, Step 3: records
-
-### Community 1150 - "Candidate standards (not gated)"
-Cohesion: 0.29
-Nodes (6): Angular 2+ candidate standards (not gated), Candidate standards (not gated), NG-07 A failed read renders as "could not verify" and disables every write it feeds, NG-P1 No `bypassSecurityTrust*` on content a user, contact or model can author, NG-P2 HTTP interceptors attach credentials only to allow-listed origins, Research rules not built here
-
-### Community 1151 - ".NET candidate standards (not gated)"
-Cohesion: 0.29
-Nodes (6): Candidate standards (not gated), Conventions (no id, no self-check row), DOTNET-P1 Never block on async code (`.Result`, `.Wait()`, `GetAwaiter().GetResult()`), DOTNET-P2 Do not create an `HttpClient` per call: use `IHttpClientFactory` or one long-lived client, .NET candidate standards (not gated), Research rules not built here
-
-### Community 1152 - "Candidate standards (not gated)"
-Cohesion: 0.29
-Nodes (6): Candidate standards (not gated), Not assessed, SQL-17 SQL Server: session SET options are part of the change, SQL candidate standards (not gated), SQL-P1 PostgreSQL: a `SECURITY DEFINER` function pins `search_path` and revokes `EXECUTE` from `PUBLIC`, SQL-P2 PostgreSQL: index a populated table `CONCURRENTLY`, in a migration that runs outside a transaction
-
-### Community 1153 - "Candidate standards (not gated)"
-Cohesion: 0.29
-Nodes (6): Candidate standards (not gated), Settled questions, TERRAFORM-03 No literal account IDs or ARNs: derive them (research id inferred), TERRAFORM-12 CloudWatch log groups are encrypted with a customer-managed KMS key (research id inferred), Terraform candidate standards (not gated), TERRAFORM-P1 Secrets never surface as outputs, and sensitive inputs are `sensitive = true`
-
-### Community 1154 - "test_review_eligible.py"
-Cohesion: 0.31
-Nodes (5): _eligible(), test_an_absent_or_empty_report_is_an_empty_list_not_an_error(), test_an_eligible_provider_without_a_runner_is_skipped_out_loud(), test_every_runnable_provider_keeps_its_order(), test_the_filter_keeps_exactly_the_runner_providers()
-
-### Community 1155 - "test_resolve_compares_the_effective_vault"
-Cohesion: 0.08
-Nodes (19): Fixed, From T-0021's landing (CI, 2026-09-27), refused(), _move_out_when_pinned(), move_out(), moving(), moving_after_temp(), _note_result() (+11 more)
-
-### Community 1157 - ".allow"
-Cohesion: 0.02
-Nodes (133): Added — `crew` 1.0.51: `autopilot.deploy` — production without asking, opt-in (T-0072), Added — `crew` 1.1.16: environment-scoped workflow deploys in the cloud guard (T-0009), Added — crew 1.1.21: sleep deploy override, `nonprod` only; production always waits while asleep (L-0654), Added — crew 1.2.26: an environment-dump guard, off by default (L-0772), Changed — `crew` 1.0.42: environment-scoped terraform in the cloud guard (T-0005) — **BREAKING**, Changed — crew 1.2.35: `crew_config.py --guard --record` no longer stores the command line unless `--record-command` is given, Fixed, Fixed - `crew` 1.0.346: cloud-guard bash tests no longer flake with exit 2304 on Windows (L-1512) (+125 more)
-
-### Community 1160 - "Editing the manager's ossec.conf over SSH"
-Cohesion: 0.29
-Nodes (6): Editing the manager's ossec.conf over SSH, Reachability — read this first, Related, but separate, validation surfaces, Safety rules this skill follows, Setup, The safe-edit flow (`apply`)
-
-### Community 1161 - "What AWS Systems Manager will and will not carry"
-Cohesion: 0.29
-Nodes (6): Getting the complete output, Limits, Payloads going in, Session Manager, The cut is silent, What AWS Systems Manager will and will not carry
-
-### Community 1162 - "deploy.py"
-Cohesion: 0.05
-Nodes (59): add_allow_root(), app_files(), bridge_facts(), bridge_here(), bridge_url(), build_parser(), check_host(), check_name() (+51 more)
-
-### Community 1163 - "The Windows shell route (T-0040)"
-Cohesion: 0.10
-Nodes (22): Added — `crew` 1.0.98: Windows shell routes (T-0040), The Windows shell route (T-0040), _absolute(), _cause(), _clone_offer(), _cmd_measure(), decide(), fallback() (+14 more)
-
-### Community 1164 - "Cloud handoff: L-0511"
-Cohesion: 0.33
-Nodes (5): Before landing, Cloud handoff: L-0511, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
-
-### Community 1166 - "L-0517 direction - heavy-run logs each lane's slot wait (lane, slot, waited seconds, start/end) so contention is measurable"
-Cohesion: 0.33
-Nodes (5): Ask, L-0517 direction - heavy-run logs each lane's slot wait (lane, slot, waited seconds, start/end) so contention is measurable, Open questions (default taken), Options, Recommendation
-
-### Community 1167 - "Cloud handoff: L-0517"
-Cohesion: 0.33
-Nodes (5): Before landing, Cloud handoff: L-0517, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
-
-### Community 1169 - "Cloud handoff: L-0519"
-Cohesion: 0.33
-Nodes (5): Before landing, Cloud handoff: L-0519, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
-
-### Community 1170 - "L-0528 direction - review_run.py: EXIT_UNVERIFIED and EXIT_PROBE_LIMITED are both 5"
-Cohesion: 0.33
-Nodes (5): Ask, L-0528 direction - review_run.py: EXIT_UNVERIFIED and EXIT_PROBE_LIMITED are both 5, Open questions (default taken), Options, Recommendation
-
-### Community 1171 - "Cloud handoff: L-0528"
-Cohesion: 0.33
-Nodes (5): Before landing, Cloud handoff: L-0528, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
-
-### Community 1172 - "powershell-lsp"
-Cohesion: 0.29
-Nodes (7): `-ExecutionPolicy RemoteSigned`, and what it changes, Install, powershell-lsp, The launcher, Use pwsh-lsp instead if you can, Verified, and not, What it registers
-
-### Community 1173 - "Cloud handoff: L-0532"
-Cohesion: 0.33
-Nodes (5): Before landing, Cloud handoff: L-0532, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
-
-### Community 1174 - "Cloud handoff: L-0533"
-Cohesion: 0.33
-Nodes (5): Before landing, Cloud handoff: L-0533, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
-
-### Community 1175 - "Cloud handoff: L-0534"
-Cohesion: 0.33
-Nodes (5): Before landing, Cloud handoff: L-0534, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
-
-### Community 1177 - "Cloud handoff: L-0538"
-Cohesion: 0.33
-Nodes (5): Before landing, Cloud handoff: L-0538, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
-
-### Community 1178 - "Cloud handoff: L-0653"
-Cohesion: 0.33
-Nodes (5): Before landing, Cloud handoff: L-0653, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
-
-### Community 1179 - "L-0653 plan - sleep log and morning summary"
-Cohesion: 0.33
-Nodes (5): Decisions, L-0653 plan - sleep log and morning summary, Step 1: text, file, call sites, Step 2: the command and docs, Steps
-
-### Community 1180 - "Cloud handoff: L-0656"
-Cohesion: 0.33
-Nodes (5): Before landing, Cloud handoff: L-0656, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
-
-### Community 1181 - "Cloud handoff: L-0657"
-Cohesion: 0.33
-Nodes (5): Before landing, Cloud handoff: L-0657, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
-
-### Community 1182 - "L-0665: promote-gate reads the newest PROMOTIONS.md row for an environment and sha, not the first"
-Cohesion: 0.33
-Nodes (5): Approval, L-0665: promote-gate reads the newest PROMOTIONS.md row for an environment and sha, not the first, Options considered, Problem, Recommendation
-
-### Community 1183 - "Cloud handoff: L-0666"
-Cohesion: 0.33
-Nodes (5): Before landing, Cloud handoff: L-0666, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
-
-### Community 1184 - "test_note_link_failure_leaves_native_unchanged_and_no_temp"
-Cohesion: 0.50
-Nodes (3): test_note_link_failure_leaves_native_unchanged_and_no_temp(), test_note_write_failure_leaves_native_unchanged(), boom()
-
-### Community 1185 - "Fixed"
-Cohesion: 0.10
-Nodes (19): Fixed, _adopt_slot(), _append_dispatch(), current_branch(), _dispatch_entries(), _entry_rank(), _entry_sort_key(), float_or() (+11 more)
-
-### Community 1187 - "Cloud handoff: L-0684"
-Cohesion: 0.33
-Nodes (5): Before landing, Cloud handoff: L-0684, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
-
-### Community 1188 - "Cloud handoff: L-0689"
-Cohesion: 0.33
-Nodes (5): Before landing, Cloud handoff: L-0689, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
-
-### Community 1189 - "_forbidden"
-Cohesion: 0.40
-Nodes (4): _forbidden(), test_measure_cli_names_a_root_it_cannot_reach(), test_measure_off_windows_runs_nothing(), test_off_windows_is_inert()
-
-### Community 1190 - "Cloud handoff: T-0055"
-Cohesion: 0.33
-Nodes (5): Before landing, Cloud handoff: T-0055, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
-
-### Community 1191 - "Cloud handoff: T-0093"
-Cohesion: 0.33
-Nodes (5): Before landing, Cloud handoff: T-0093, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
-
-### Community 1192 - "Cloud handoff: T-0102"
-Cohesion: 0.33
-Nodes (5): Before landing, Cloud handoff: T-0102, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
-
-### Community 1193 - "Cloud handoff: T-0506"
-Cohesion: 0.33
-Nodes (5): Before landing, Cloud handoff: T-0506, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
-
-### Community 1194 - "L-0667: /crew:graph - one command for graph status, the sanctioned refresh and queries"
-Cohesion: 0.25
-Nodes (7): Ask, Depends on, L-0667: /crew:graph - one command for graph status, the sanctioned refresh and queries, Measured (origin/main `155fe6d8`, crew 1.0.322), Open questions for the owner (recommendation applies), Options, Recommendation
-
-### Community 1195 - "Crew QA standards: how the audit works"
-Cohesion: 0.05
-Nodes (35): Commands, Crew QA standards: how the audit works, In one table, Owner decisions this follows, The items, What each answer means, What this change does not do yet, When it runs (+27 more)
-
-### Community 1201 - "L-0689 promote-gate matches a fragment of a declared deploy command and leaves a false in-flight marker          status: spec   risk: med"
-Cohesion: 0.17
-Nodes (11): Acceptance checks, Approval, Dependencies, Evidence, Exclusions, Intent, L-0689 promote-gate matches a fragment of a declared deploy command and leaves a false in-flight marker          status: spec   risk: med, Open questions for the owner (+3 more)
-
-### Community 1202 - "install_task_observer"
-Cohesion: 0.60
-Nodes (5): check_global_find_skills_collision(), claude_skills_dir(), install_find_skills(), install_task_observer(), user_skill_installed()
-
-### Community 1206 - "test_a_linter_that_raises_anything_is_its_own_could_not_check"
-Cohesion: 0.40
-Nodes (3): test_a_linter_that_raises_anything_is_its_own_could_not_check(), test_the_cli_prints_a_crash_on_one_line(), boom()
-
-### Community 1207 - "crew-hook.ps1"
-Cohesion: 0.32
-Nodes (3): Exit-Fault(), Test-CrewArmed(), Test-CrewPresent()
-
-### Community 1208 - "board_archived.md"
-Cohesion: 0.33
-Nodes (5): Backlog, Done, In Progress, Ready, Review
-
-### Community 1211 - "Cross-session messaging: the main session is the hub, lanes never ring a peer"
-Cohesion: 0.40
-Nodes (4): Cross-session messaging: the main session is the hub, lanes never ring a peer, Open questions, Options, Problem
-
-### Community 1212 - "test_repo_only_save_passes_the_machine_digest_to_the_writer"
-Cohesion: 0.50
-Nodes (3): test_repo_only_save_passes_the_machine_digest_to_the_writer(), _spy(), test_save_passes_an_absent_expectation_to_the_machine_writer()
-
-### Community 1213 - "os"
-Cohesion: 0.04
-Nodes (94): Changed — repository: the repo's own pwsh launches run on a private startup-profile cache (T-0506), Step 1: the gate runner records its slot (test-first), Acceptance checks, T-0506 plan, outside(), swapped_for_a_copy(), racing(), plant() (+86 more)
-
-### Community 1214 - "L-0675 direction: crew tells the recall CLI which project it is in          status: direction   risk: med"
-Cohesion: 0.40
-Nodes (4): Approval, Ask, L-0675 direction: crew tells the recall CLI which project it is in          status: direction   risk: med, Options
-
-### Community 1215 - "Cloud handoff: T-0029"
-Cohesion: 0.40
-Nodes (4): Before landing, Cloud handoff: T-0029, Downstream, Read before continuing
-
-### Community 1216 - "Cloud handoff: T-0030"
-Cohesion: 0.40
-Nodes (4): Before landing, Cloud handoff: T-0030, Downstream, Read before continuing
-
-### Community 1217 - "boom"
-Cohesion: 0.50
-Nodes (3): test_split_policy_that_raises_refuses(), boom(), test_typer_probe_that_raises_is_named_not_offered()
-
-### Community 1219 - "_Unprintable"
-Cohesion: 0.40
-Nodes (3): test_env_name_repr_raises_asks(), test_env_name_repr_raises_reports(), _Unprintable
-
-### Community 1220 - "test_promote_gate_rows.py"
-Cohesion: 0.32
-Nodes (3): _row(), _table(), test_the_newest_row_decides()
-
-### Community 1221 - "_fake_ssh_programs"
-Cohesion: 0.40
-Nodes (3): _fake_ssh_programs(), _literal_head(), test_no_fixture_hands_the_fake_ssh_a_shebang_script()
-
-### Community 1223 - "L-0648: promote-gate reads the github entry - the sha input must be the reviewed HEAD          status: direction   risk: high   priority: high"
-Cohesion: 0.29
-Nodes (6): Decision (kept from plan.md "Design", promote-gate section, minus what T-0505 and T-0062 took), Depends on, L-0648: promote-gate reads the github entry - the sha input must be the reviewed HEAD          status: direction   risk: high   priority: high, Open questions for the owner, Options considered, Problem
-
-### Community 1226 - "_isolate"
-Cohesion: 0.40
-Nodes (3): _isolate(), _redirector_fixture(), _telegram()
-
-### Community 1227 - "model_report"
+### Community 798 - "The owner-typed run approval (crew 1.3.161, harness half)"
 Cohesion: 0.16
-Nodes (11): Added, The one asymmetry, and it matters, localgpu_which(), model_report(), rows(), order_candidates(), provider_problems(), ProviderError (+3 more)
+Nodes (9): The owner-typed run approval (crew 1.3.161, harness half), _canon(), _claude_excused(), parse_trust_command(), _shell_reason(), store_refusal(), _targets(), trust_action() (+1 more)
 
-### Community 1229 - "notify.py"
-Cohesion: 0.09
-Nodes (27): append(), capture(), inbox_path(), InboxLocked, load_offset(), _locked(), _needs_newline(), offset_path() (+19 more)
+### Community 799 - "/crew:autopilot"
+Cohesion: 0.13
+Nodes (14): Approvals, Arm it, "Autopilot is armed ... Its first phase is spec", Command table, /crew:autopilot, `/crew:autopilot status`, Hand it work, Read its output (+6 more)
 
-### Community 1231 - "scripts/pwsh-isolated.sh"
-Cohesion: 0.70
-Nodes (4): cleanup(), forward(), resolve_pwsh(), pwsh-isolated.sh script
-
-### Community 1232 - "L-0517: heavy-run logs each lane's slot wait (lane, slot, waited seconds, start/end) so contention is measurable          status: spec   risk: low"
-Cohesion: 0.22
-Nodes (8): Approval, Dependencies, Exclusions, Intent, L-0517: heavy-run logs each lane's slot wait (lane, slot, waited seconds, start/end) so contention is measurable          status: spec   risk: low, Size and split, Touch, Unknowns
-
-### Community 1233 - "L-0532 plan: SQL standards, T-0086 slice 2 (as built)"
-Cohesion: 0.50
-Nodes (3): L-0532 plan: SQL standards, T-0086 slice 2 (as built), Steps, What changed from the spec, and why
-
-### Community 1234 - "L-0533 plan: PHP standards and a new stack-php skill, T-0086 slice 3 (as built)"
-Cohesion: 0.50
-Nodes (3): L-0533 plan: PHP standards and a new stack-php skill, T-0086 slice 3 (as built), Outcome, Steps
-
-### Community 1235 - "L-0534 plan: PowerShell standards set (PWSH), T-0086 slice 4 (as built)"
-Cohesion: 0.50
-Nodes (3): L-0534 plan: PowerShell standards set (PWSH), T-0086 slice 4 (as built), Outcome, Steps
-
-### Community 1236 - "L-0535 plan: .NET standards, T-0086 slice (as built)"
-Cohesion: 0.50
-Nodes (3): L-0535 plan: .NET standards, T-0086 slice (as built), Steps, What changed from the spec, and why
-
-### Community 1237 - "L-0536 plan: Terraform standards, T-0086 slice (as built)"
-Cohesion: 0.50
-Nodes (3): L-0536 plan: Terraform standards, T-0086 slice (as built), Outcome, Steps
-
-### Community 1238 - "L-0537 plan: Node.js standards and a new stack-node skill, T-0086 slice (as built)"
-Cohesion: 0.50
-Nodes (3): L-0537 plan: Node.js standards and a new stack-node skill, T-0086 slice (as built), Outcome, Steps
-
-### Community 1239 - "L-0538 plan: Angular 2+ standards, T-0086 slice (as built)"
-Cohesion: 0.50
-Nodes (3): L-0538 plan: Angular 2+ standards, T-0086 slice (as built), Outcome, Steps
-
-### Community 1241 - "_linked_worktree"
-Cohesion: 0.40
-Nodes (3): _linked_worktree(), test_core_repo_settings_files_include_the_main_checkout_in_a_worktree(), test_core_repo_settings_files_unknown_when_the_main_checkout_is_hidden()
-
-### Community 1242 - "Antivirus / EDR exclusions for the gizmoduck toolchain"
-Cohesion: 0.22
-Nodes (7): 1. Why these are correct detections, not false positives, 2. Per-tool exclusion table, 3. Ready-to-run commands (Windows Defender, elevated PowerShell), 4. Other EDRs (CrowdStrike, SentinelOne, Defender for Endpoint), 5. Scoping warning - read this before adding anything above, 6. Getting this approved on a managed device, Antivirus / EDR exclusions for the gizmoduck toolchain
-
-### Community 1248 - "Windows tools and SSM limits"
-Cohesion: 0.50
-Nodes (3): Check SSM output before using it, Rules, Windows tools and SSM limits
-
-### Community 1258 - "importlib_util"
-Cohesion: 0.11
-Nodes (10): build(), main(), run(), main(), run_check(), s_correct_is_quiet(), s_missing_key_blocks(), s_mit_blocks() (+2 more)
-
-### Community 1259 - "crew_migrate.py"
-Cohesion: 0.04
-Nodes (59): Changed — `crew`: `/crew:migrate` carries `autopilot` to crew.json's top-level `autopilot` and says which file crew reads (T-0105), Calls out to, apply_plan(), atomic_write(), _backed_up_originals(), build_global_plan(), build_plan(), want() (+51 more)
-
-### Community 1273 - ".url"
-Cohesion: 0.17
-Nodes (10): Evidence, Six-key frontmatter, The flow, if hand-rolling, How it works, Receiving mail with Mailgun, Route actions, Route expressions (filters), Spam (+2 more)
-
-### Community 1274 - "vpn/_common.sh"
-Cohesion: 0.31
-Nodes (5): deploy.sh script, setup.sh script, _common.sh script, vpn_python(), vpn_run()
-
-### Community 1275 - "install.ps1"
-Cohesion: 0.43
-Nodes (6): Invoke-Native(), Show-Status(), Restart-Elevated(), Test-Admin(), Test-Task(), Uninstall-AIConnect()
-
-### Community 1277 - "L-0646: crew_ghdeploy.py watch - pass, fail or unknown from the run and its deploy job          status: direction   risk: high   priority: high"
-Cohesion: 0.29
-Nodes (6): Decision (kept from the owner's 2026-09-26 direction and plan.md "Design"), Depends on, L-0646: crew_ghdeploy.py watch - pass, fail or unknown from the run and its deploy job          status: direction   risk: high   priority: high, Open questions for the owner, Options considered, Problem
-
-### Community 1278 - "Runbook: roll back a bad merge to `main`"
-Cohesion: 0.33
-Nodes (5): Blast radius, so you know what you are racing, Runbook: roll back a bad merge to `main`, Steps, Verification record, When to use this
-
-### Community 1279 - "_tracked"
-Cohesion: 0.15
-Nodes (9): _config(), _repo(), test_a_field_of_the_wrong_type_or_value_is_could_not_check(), test_a_narrowed_live_config_does_not_narrow_the_bundles(), test_a_submodule_turned_regular_file_is_linted(), test_a_symlink_turned_regular_file_has_no_base(), test_a_verify_map_that_is_a_symlink_in_the_bundle_is_could_not_check(), test_the_config_is_the_bundles_not_the_live_trees() (+1 more)
-
-### Community 1280 - "House style"
-Cohesion: 0.18
-Nodes (9): Capitalization, doc-builder's reach, and its degraded paths, Generating it, Headings, House style, HTML, Palette, Which format (+1 more)
-
-### Community 1284 - "test_review_prepare.py"
-Cohesion: 0.06
-Nodes (71): normalise_root(), _argv(), _assert_one_next_last(), _break_ledger(), _break_models(), _break_verify_map(), _digest(), _golden() (+63 more)
-
-### Community 1285 - "test_a_lock_that_cannot_be_opened_keeps_full_text"
-Cohesion: 0.17
-Nodes (6): _held(), _spellings(), test_a_lock_that_cannot_be_opened_keeps_full_text(), test_every_spelling_of_one_file_takes_the_same_lock(), test_locks_are_released_after_a_failed_save(), test_the_lock_survives_the_rename_that_replaces_the_file()
-
-### Community 1297 - "Cloudflare v4 API"
-Cohesion: 0.25
-Nodes (7): API map - which reference to read, Cloudflare v4 API, Helper script, Quick start, Response envelope, Safety rails for writes, Universal conventions
-
-### Community 1299 - "9. One dispatcher behind sixteen hook registrations"
-Cohesion: 0.15
-Nodes (13): Changed — crew 1.2.58: one dispatcher behind sixteen hook registrations (L-0727, slice 2; landed as L-0850), 9. One dispatcher behind sixteen hook registrations, Context, Decision, Latency (A6), Parity evidence, Rejected options, Trigger to re-evaluate (+5 more)
-
-### Community 1300 - "_hits"
-Cohesion: 0.25
-Nodes (6): _hits(), _kept_leaves(), _scan_files(), test_every_not_a_reader_entry_still_matches_a_line(), test_no_dropped_key_is_read(), _triples()
-
-### Community 1301 - "Publishing mcp-servers to npm"
-Cohesion: 0.25
-Nodes (8): 1. One-time npm setup, 2. Token for CI, 3. Publish via CI (the intended path), 4. Publish manually (fallback), 5. Releasing an update, 6. Verify after first publish, 7. Troubleshooting, Publishing mcp-servers to npm
-
-### Community 1303 - "codex"
-Cohesion: 0.05
-Nodes (43): Changed, 7. crew keeps its own Codex invocation; codex-plugin-cc is evaluated, not adopted, Consequences, Context, Decision, Rejected option, Trigger to re-evaluate, 26. Troubleshooting (+35 more)
-
-### Community 1304 - "install.sh script"
-Cohesion: 0.52
-Nodes (6): configure_firewall(), do_uninstall(), install_unit(), install.sh script, show_status(), usage()
-
-### Community 1305 - "Cross-session dependencies `<channel>:<id>` in the autopilot wave"
-Cohesion: 0.33
-Nodes (5): Cross-session dependencies `<channel>:<id>` in the autopilot wave, Options, Questions answered with the recommended option (owner not available 2026-10-04), Scope, Why it is a separate ticket
-
-### Community 1306 - "L-0644: crew_ghdeploy.py prepare - refuse or snapshot before a GitHub Actions dispatch          status: direction   risk: high   priority: high"
-Cohesion: 0.29
-Nodes (6): Decision (kept from the owner's 2026-09-26 direction and plan.md "Design"), Depends on, L-0644: crew_ghdeploy.py prepare - refuse or snapshot before a GitHub Actions dispatch          status: direction   risk: high   priority: high, Open questions for the owner, Options considered, Problem
-
-### Community 1307 - "Cloud handoff: L-0633"
-Cohesion: 0.33
-Nodes (5): Before landing, Cloud handoff: L-0633, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
-
-### Community 1310 - "test_two_saves_appending_to_one_note_keep_every_byte"
-Cohesion: 0.12
-Nodes (10): _keeps_every_byte(), _lock_dir(), _locks(), _second_memory(), test_a_plan_made_before_another_save_is_refused(), test_an_unwritable_folder_keeps_full_text_and_blocks_nothing(), test_lock_files_live_in_the_user_cache_never_beside_the_files(), test_memory_id_is_json_decoded_when_compared() (+2 more)
-
-### Community 1311 - "6. The instruction surface is capped, and rationale lives outside the plugin"
-Cohesion: 0.29
-Nodes (6): 6. The instruction surface is capped, and rationale lives outside the plugin, Consequences, Context, Decision, History moved from the README, Rejected options
-
-### Community 1312 - "Authentication"
-Cohesion: 0.29
-Nodes (6): Authentication, Creating and scoping a token, Least-privilege quick picks, Secret handling, Set the ids too, not just the token, Verify before doing anything
-
-### Community 1313 - "_lane_of_a_main_with_settings"
-Cohesion: 0.50
-Nodes (3): _lane_of_a_main_with_settings(), _lane_with_a_broken_dotgit(), _main_admin()
-
-### Community 1314 - "_plain"
-Cohesion: 0.12
-Nodes (9): _plain(), test_a_fifo_is_could_not_check_and_never_blocks(), test_a_verify_map_that_is_not_an_object_is_could_not_check(), test_a_verify_map_with_a_duplicate_key_is_could_not_check(), test_a_verify_map_without_the_key_is_still_not_configured(), test_an_unreadable_manifest_is_could_not_check_even_unconfigured(), test_an_untracked_map_behind_a_symlinked_crew_directory_is_could_not_check(), test_an_untracked_symlinked_verify_map_is_could_not_check() (+1 more)
-
-### Community 1315 - "crew 1.1 - the full guide"
+### Community 800 - "crew 1.1 - the full guide"
 Cohesion: 0.13
 Nodes (15): Autopilot today, crew 1.1 - the full guide, Init and migrate, Install and update, Multi-session work, Refresh artifacts, Review, the ledger and acceptance, The guards (+7 more)
 
-### Community 1317 - "07-web-testing-research.md"
-Cohesion: 0.33
-Nodes (5): 1. Recommended toolset (versions as of 2026-09-23), 2. Design, 3. Alternatives and why Playwright wins for validation, 4. Risks, Sources (verified, fetched today)
+### Community 801 - "Cloud handoff notes"
+Cohesion: 0.13
+Nodes (14): Builds (worktrees /home/user/pr-<n>), CI facts, Cloud handoff notes, >>> CURRENT (2026-10-08T06:45Z): crew 1.2.1 SHIPPED (1.2.0 rush + L-0703/L-0704) <<<, How to resume, Landing train (in order), Log (newest first), Next rush - start here (verify each on GitHub first) (+6 more)
 
-### Community 1318 - "Found while fixing the 0.19.92 fingerprint/budget review items, NOT fixed"
+### Community 802 - "3. Auth for the MCP servers"
+Cohesion: 0.13
+Nodes (14): 1. Install the obsidian-vault plugin and repair the vault, 1a. Install and initialize, 1b. Run doctor — this is the actual repair, 1c. Optional: plugin set review, 2. Publish the MCP servers to npm (unlocks `npx` installs), 3. Auth for the MCP servers, 3a. User-scope app (for `mcp-o365-user` — your own mail/calendar/files), 3b. Admin-scope servers — tier 1: nothing but `az login` (fastest) (+6 more)
+
+### Community 803 - "L-0517: heavy-run logs each lane's slot wait (lane, slot, waited seconds, start/end) so contention is measurable          status: spec   risk: low"
+Cohesion: 0.15
+Nodes (13): Approval, Dependencies, Evidence, Exclusions, Intent, L-0517: heavy-run logs each lane's slot wait (lane, slot, waited seconds, start/end) so contention is measurable          status: spec   risk: low, Size and split, Touch (+5 more)
+
+### Community 804 - "L-0642 plan: the open-questions stop sees through code fences, and stops when it cannot tell"
+Cohesion: 0.18
+Nodes (8): L-0642 plan: the open-questions stop sees through code fences, and stops when it cannot tell, Step 1: tests first, Step 2: the fence view, Step 3: docs and verify, fence_view(), names_open_questions(), open_items(), _shape()
+
+### Community 805 - "T-0004 crew autopilot: drive a ticket through the phases unattended          status: spec   risk: high"
+Cohesion: 0.12
+Nodes (13): Depends on / order, L-0670 direction: a successor plan written after an automatic reject must quote every BLOCK and FIX line, Options considered, Recommendation, Request, What exists (origin/main 155fe6d8, plus T-0074), Acceptance checks, Evidence (+5 more)
+
+### Community 806 - "T-0029 direction - /crew:autopilot parallel lanes"
+Cohesion: 0.13
+Nodes (14): Ask (owner, Matthew Badali, 2026-09-25, verbatim), Background, Constraints already fixed elsewhere (to be confirmed, not re-decided), Decided (owner, 2026-09-25), Note added 2026-09-27 (owner request, T-0073/T-0074), Open questions, Options (from the independent Fable 5.1 review, 2026-09-25), Owner decision 2026-09-30 - catch up with main by MERGE, never rebase (+6 more)
+
+### Community 807 - "All tickets by phase"
+Cohesion: 0.13
+Nodes (15): All tickets by phase, Phase 0 — Find out, lay foundations (no behaviour change), Phase 10 — Orchestrator and workflow, Phase 11 — Checks, Phase 12 — Plain language, Phase 13 — Configuration guide shipped in the plugin (new in revision 3; starts right after Phase 0), Phase 1 — Reviewer-family neutrality, Phase 2 — Approval by conversation (+7 more)
+
+### Community 808 - "webtest_check"
+Cohesion: 0.15
+Nodes (11): 0. Preconditions - stop and say which one failed, 1. `--stage spec` - acceptance criteria to the planner, 2. `--stage implement` - the generator writes the tests, 3. `--stage heal` - locator and wait repairs ONLY, 4. `--stage evidence` - what the reviewer gets, 5. The verify rules, Report, _findings_doc() (+3 more)
+
+### Community 809 - "test_pytest_rule.py"
+Cohesion: 0.23
+Nodes (8): _has_xdist(), main(), _pytest(), test_a_marker_or_worker_count_of_its_own_is_refused(), test_the_exit_code_is_the_first_real_failure(), test_the_real_subprocess_path_end_to_end(), test_without_xdist_it_is_the_one_serial_run_the_rule_had(), _with()
+
+### Community 810 - "test_auto_clear_order.py"
+Cohesion: 0.31
+Nodes (10): _assert_silent(), _lineno(), _repo(), _run_sh(), test_config_present_autoclear_absent_writes_no_log_sh(), test_config_present_enabled_false_writes_no_log_sh(), test_config_present_only_repos_excludes_writes_no_log_sh(), test_config_present_only_sessions_excludes_writes_no_log_sh() (+2 more)
+
+### Community 811 - "_cli"
+Cohesion: 0.17
+Nodes (13): _cli(), _receipt(), test_autopilot_approve_names_a_config_it_could_not_read(), test_autopilot_approve_refused_prints_reason(), test_autopilot_approve_refuses_unarmed(), test_autopilot_approve_refuses_without_allow_cli_approval(), test_autopilot_approve_writes_an_autopilot_receipt(), test_questions_check_cli_invalid_exits_one_and_prints_the_shape() (+5 more)
+
+### Community 812 - "_oracle_allowed"
+Cohesion: 0.20
+Nodes (9): _branch(), _declared(), _oracle_allowed(), _oracle_merged(), _oracle_merged_into(), _oracle_status(), test_a_branch_named_like_a_memo_key_is_read_live(), test_merged_slice_decision_matches_the_oracle() (+1 more)
+
+### Community 813 - "Shells"
+Cohesion: 0.19
+Nodes (9): _measure_setup(), Shells, test_measure_reads_a_comma_decimal_locale(), test_measure_reports_every_side(), test_measure_side_failure_is_an_error_not_a_number(), test_measure_times_inside_each_shell(), test_measure_unreadable_timing_is_an_error_not_a_number(), test_measure_write_stores_it_and_decide_reads_it() (+1 more)
+
+### Community 814 - "credits"
+Cohesion: 0.13
+Nodes (14): CISA, NPM, NVD, OSSINDEX, RETIREJS, dependencies, projectInfo, credits (+6 more)
+
+### Community 815 - "_StuckProc"
+Cohesion: 0.13
+Nodes (4): case_kill_wait_is_bounded(), _FakeSubprocess, _in_thread(), _StuckProc
+
+### Community 816 - "bitbucket/scripts/_test/merge_gate.sh"
+Cohesion: 0.36
+Nodes (14): calls_of(), fail(), in_section(), new_case(), pass(), run_gate(), section(), merge_gate.sh script (+6 more)
+
+### Community 818 - "test_preflight_platform.py"
+Cohesion: 0.18
+Nodes (8): _preflight(), test_no_cross_platform_requirement_is_marked_windows_only(), test_packages_and_requirements_name_the_same_distributions(), test_pywin32_is_applicable_on_windows(), test_pywin32_is_not_applicable_off_windows(), test_requirements_marks_pywin32_windows_only(), test_the_cross_platform_packages_are_applicable_everywhere(), test_the_install_list_off_windows_excludes_pywin32_and_keeps_the_rest()
+
+### Community 819 - "Connecting, modules and preflight"
+Cohesion: 0.13
+Nodes (14): Auth modes, Connecting, modules and preflight, Directories, Exit codes of `scripts/exo_preflight.ps1`, Graph scopes are the union of both runbooks (defect 4), Installing: under the user profile, TLS 1.2 first, verify after, Module order is load-bearing on PowerShell 5.1, Modules and versions (+6 more)
+
+### Community 820 - "Connecting, modules and preflight"
+Cohesion: 0.13
+Nodes (14): Auth modes, Connecting, modules and preflight, Directories, Exit codes of `scripts/exo_preflight.ps1`, Graph scopes are the union of both runbooks (defect 4), Installing: under the user profile, TLS 1.2 first, verify after, Module order is load-bearing on PowerShell 5.1, Modules and versions (+6 more)
+
+### Community 821 - "Jira Manager (direct API, env-var auth)"
+Cohesion: 0.13
+Nodes (14): Assigning, Bulk operations, Comments & work log, Creating issues, Deleting an issue, Editing issues, Jira Manager (direct API, env-var auth), Linking issues (+6 more)
+
+### Community 822 - "Mermaid → SVG for Bitbucket Cloud"
+Cohesion: 0.13
+Nodes (14): 1. Check the tooling, 2. Vendor the script into the repo, 3. Render, 4. Explain the Markdown rewrite before running it on someone's repo, 5. Wire up Pipelines, 6. Verify in Bitbucket, not locally, Dark mode, Editing the palette (+6 more)
+
+### Community 823 - "Extraction guide"
+Cohesion: 0.13
+Nodes (14): C# / .NET, Extraction guide, General strategy, Go, Grep recipes, Infrastructure and CI, Java / Kotlin, JavaScript / TypeScript (+6 more)
+
+### Community 824 - "Work Log Reporter"
+Cohesion: 0.13
+Nodes (14): 1. Check the ground first, 2. Open a session, 3. Log as you go, 4. Close the session, End of day, Judgement calls, Preview before sending, Reporting (+6 more)
+
+### Community 825 - "check-dist-fresh.test.mjs"
 Cohesion: 0.25
-Nodes (8): 1. A filename containing a NEWLINE still breaks the whole gate, not only the digest, 2. An `always` command can still be deferred by the budget, 3. `sabotage.py` needs its budget mutations re-checked if the arithmetic moves, 4. `HOLDER_AT` uses the same `tr -dc` coercion the deadline just lost, 5. The lock deadline is derived from PREDICTED cost, and an unpriced rule predicts nothing, 6. An untracked COLLAPSED directory still hashes as absent, 7. Nested submodules past the depth limit share one marker, Found while fixing the 0.19.92 fingerprint/budget review items, NOT fixed
+Nodes (8): Unverified, checkOwnBuild(), checkPackage(), fail(), main(), newestMtime(), fixture(), touch()
 
-### Community 1326 - "test_an_ask_approval_outside_the_window_asks_again"
-Cohesion: 0.33
-Nodes (3): test_an_ask_approval_outside_the_window_asks_again(), test_an_ask_marker_approves_one_command_and_not_the_next(), _touch()
+### Community 826 - "T-0054 full /crew:autopilot guide, its own document, with every owner-requested example          status: spec   risk: low"
+Cohesion: 0.14
+Nodes (13): Acceptance checks, Approval, Dependencies, Evidence, Exclusions, Intent, Refreshed 2026-10-04, Sections of the guide, in order (+5 more)
 
-### Community 1327 - "test_manager_config_remote_paths.py"
-Cohesion: 0.04
-Nodes (43): cmd_apply(), _remote_scratch_path(), apply_args(), _local_mode(), _RecordingSSH, test_apply_backs_up_before_touching_anything_else(), test_apply_catches_a_local_os_error_after_the_backup(), test_apply_cleans_up_local_scratch_files_on_success() (+35 more)
+### Community 827 - "steps"
+Cohesion: 0.37
+Nodes (14): steps, steps, steps, steps, steps, steps, continue-on-error, id (+6 more)
 
-### Community 1334 - "T-0106 direction - crew auto-clear setup (plugin/crew/hooks/scripts/crew_autoclear_setup.py)"
+### Community 828 - "ngserver-launch.js"
+Cohesion: 0.22
+Nodes (10): findServer(), fromNpm(), fromPath(), fs, isServerDir(), main(), PACKAGE, path (+2 more)
+
+### Community 829 - "crew-hook.sh"
+Cohesion: 0.31
+Nodes (12): _blocking_event(), CREW_HOOK_DEADLINE, _fail(), _present(), _remaining_s(), _run_without_python(), crew-hook.sh script, _armed() (+4 more)
+
+### Community 832 - "Crew Graph"
+Cohesion: 0.14
+Nodes (13): Build, Config keys, Crew Graph, Detect — never auto-install, Freshness, MCP server — optional, off by default, Query, Refresh (+5 more)
+
+### Community 833 - "Platform reference"
+Cohesion: 0.14
+Nodes (13): 1. Repo location decides your test runtime, 2. `localhost` is not the Windows host, 3. Line endings break shell scripts silently, Choosing the shell route on Windows, Detection, Docker, Hooks, Platform reference (+5 more)
+
+### Community 834 - "Generic development standards (GEN)"
+Cohesion: 0.14
+Nodes (13): GEN-01 Unknown stays unknown, GEN-02 Shared files change atomically, GEN-03 The irreversible action carries what was checked, GEN-04 Every behaviour has a control that fails, in both directions, GEN-05 Recognise a narrow allowlist; everything else is could-not-tell, GEN-06 Hostile text and paths are neutralised at the sink, GEN-07 One validated contract between producer and consumer, GEN-08 Portable across Windows and POSIX (+5 more)
+
+### Community 835 - "2. Credentials and secrets"
+Cohesion: 0.14
+Nodes (13): 2. Credentials and secrets, 3. Playwright, Config that keeps the suite honest, Credentials And Playwright, Install, Never, Platform note, Preferred order for test credentials (+5 more)
+
+### Community 836 - "Find Skills"
+Cohesion: 0.14
+Nodes (13): Common Skill Categories, Find Skills, How to Help Users Find Skills, Step 1: Understand What They Need, Step 2: Check the Leaderboard First, Step 3: Search for Skills, Step 4: Verify Quality Before Recommending, Step 5: Present Options to the User (+5 more)
+
+### Community 837 - "test_review_canary.py"
 Cohesion: 0.25
-Nodes (7): Added item (follow-up report, 2026-09-29 ~06:40 CDT, verbatim), Ask, Notes, Owner decision 2026-09-30 - catch up with main by MERGE, never rebase, Owner decision 2026-09-30 - run the suites in parallel (pytest-xdist installed, capped at 4), Report (verbatim, from another repository's session (crew 1.0.59, gizmoduck 0.5.3), found 2026-09-28/29, relayed cross-session 2026-09-29 ~05:10 CDT; its line numbers are the reporter's at crew 1.0.59 / gizmoduck 0.5.3 - re-verify against origin/main), T-0106 direction - crew auto-clear setup (plugin/crew/hooks/scripts/crew_autoclear_setup.py)
+Nodes (10): env_with_path(), _bundle(), _expected(), _repo(), _review(), _script(), test_canary_bare_name_reads_and_clean_writes_a_receipt_that_checks(), test_canary_full_path_reads_and_golden_findings_are_findings() (+2 more)
 
-### Community 1338 - "test_ps1_refuses_a_map_that_is_not_a_regular_file"
-Cohesion: 0.47
-Nodes (3): Fixed — crew 1.2.19: the promote-gate review tests' PowerShell cases run serially (L-0759), test_ps1_refuses_a_map_that_is_not_a_regular_file(), test_ps1_without_python_blocks_a_declared_deploy()
+### Community 838 - "committed_blank"
+Cohesion: 0.19
+Nodes (12): _approve(), committed_blank(), test_blank_keys_plus_exclusions_are_the_layer(), test_machine_blank_is_the_global_template_in_content(), test_mutation_humanonly_null_read_as_true_is_caught(), null_is_true(), test_mutation_no_receipts_seeded_is_caught(), test_relay_transport_inherits_the_machine_choice() (+4 more)
 
-### Community 1340 - "Cloud handoff: L-0664"
+### Community 839 - "_questions"
+Cohesion: 0.25
+Nodes (14): _check(), _questions(), test_questions_file_five_options_invalid(), test_questions_file_missing_invalid(), test_questions_file_one_option_invalid(), test_questions_file_option_without_cost_invalid(), test_questions_file_recommendation_not_first_invalid(), test_questions_file_shape_valid() (+6 more)
+
+### Community 840 - "_commit"
+Cohesion: 0.19
+Nodes (12): _approve_fixture(), _commit(), _record_fallback_repo(), _sha256_repo(), test_refusal_branch_manifest_not_an_object(), test_sets_touch_needs_no_scope_base(), test_stamp_and_gate_in_a_sha256_repository(), test_stamp_marks_a_record_written_as_a_fallback() (+4 more)
+
+### Community 841 - "_runs_module_suite"
+Cohesion: 0.14
+Nodes (7): _gate_matches(), _imports(), _rule_suites(), _runs_module_suite(), test_a_broad_rule_running_the_modules_suite_counts(), test_every_module_the_refresh_allowance_touches_runs_a_pytest_rule(), test_the_tool_resolution_catch_all_does_not_cover_the_guard_modules()
+
+### Community 842 - "test_review_fallback_bundle.py"
+Cohesion: 0.22
+Nodes (7): _norm(), _review_raw(), _reviewer_raw(), _step_2c(), test_reviewer_self_derived_fallback_says_so_in_its_output(), test_reviewer_uses_the_supplied_patch_instead_of_git_diff(), test_step_2c_hands_reviewer_the_manifest_built_patch()
+
+### Community 843 - "test_review_gate_receipt.py"
+Cohesion: 0.24
+Nodes (7): test_a_matching_receipt_upgrades_an_unverified_or_unknown_tree(), test_a_verdict_that_needs_no_upgrade_never_asks_for_a_receipt(), test_any_other_receipt_answer_leaves_the_local_verdict(), test_review_run_reserves_on_the_receipt_and_refuses_without_it(), test_the_override_line_says_when_review_json_records_it(), test_the_receipt_builder_never_consults_receipts(), _wire()
+
+### Community 844 - "test_verify_rationale_migration.py"
+Cohesion: 0.31
+Nodes (11): _base_rules(), _git(), _read(), _rules(), _sections(), test_covered_by_map_unchanged(), test_old_why_text_is_the_doc_section_for_every_rule(), test_only_id_and_why_differ_from_the_base() (+3 more)
+
+### Community 846 - "menu-groups.sh"
+Cohesion: 0.26
+Nodes (10): check(), green(), logged(), piped_after(), piped_has(), red(), run_perplexity(), saw() (+2 more)
+
+### Community 847 - "exchange-mailbox-cleanup/scripts/exo_preflight.ps1"
+Cohesion: 0.26
+Nodes (11): Add-Result(), Get-RecordedHash(), Invoke-Install(), Test-Directory(), Test-DriverScript(), Test-Endpoint(), Test-Engine(), Test-Module() (+3 more)
+
+### Community 848 - "exchange-mailbox-restore/scripts/exo_preflight.ps1"
+Cohesion: 0.26
+Nodes (11): Add-Result(), Get-RecordedHash(), Invoke-Install(), Test-Directory(), Test-DriverScript(), Test-Endpoint(), Test-Engine(), Test-Module() (+3 more)
+
+### Community 849 - "PM assign wave 2, 2026-09-24 - status corrections and new deferrals"
+Cohesion: 0.14
+Nodes (14): A crew version bump is OWED and is not ours to make - RELAY TO THE CREW SESSION, Codemap re-derive budget - only ONE note is actually worth it, CORRECTION to the wave-1 entry above: `.crew/verify.json` is TRACKED, not gitignored, CORRECTION to the wave-1 entry above: the `data-flow-crew-config` off-by-one is PRE-EXISTING, Deferred by the 1.0 ship pass - triggers left standing, Deferred to crew 1.0.x - four test-harness defects, deliberately NOT fixed tonight, Four Codex PowerShell BLOCKs at `85dfa4a7` - AWAITING DETAILS, From T-0008 (crew 1.0.36) - the light path and the guide still say three `/crew:done` checks (+6 more)
+
+### Community 850 - "AGENTS.md"
+Cohesion: 0.18
+Nodes (6): Review rules, Stack sets, PWSH-16 An external program is resolved to an Application that is proven to run, never to whatever name lookup returns first, Review rules: set PWSH, Review rules, Stack sets
+
+### Community 851 - "Cloud session tickets — hand-back file"
+Cohesion: 0.15
+Nodes (11): Closed without merging (your instruction), Cloud session tickets — hand-back file, Merged this session, New ticket IDs minted this session (you said: start untracked work at L-1500), Owner decision 2026-10-05 ~08:10 (finish line), Owner decisions, 2026-10-04 evening (open questions that blocked builds), Owner decisions, 2026-10-05 (cloud session), Review-clean on older bases (catch-up merge + version at their turn) (+3 more)
+
+### Community 852 - "useful-claude-add-ons standards overlay (REPO)"
+Cohesion: 0.15
+Nodes (12): REPO-01 Identity is complete, canonical and proven, REPO-02 A change detector sees every write channel, REPO-03 Release bookkeeping for this marketplace, REPO-04 A resource held across an error path is released before its reference is dropped, Supplements GEN-04, Supplements GEN-06, Supplements GEN-08, Supplements GEN-09 (+4 more)
+
+### Community 853 - "crew 1.0 - configuration reference"
+Cohesion: 0.15
+Nodes (12): Backups and rebuilding a lost config, Coming (not in code yet), Common setups, crew 1.0 - configuration reference, Git commands (`guards.git.allow`, crew 1.3.153), How the two files combine, Seeing what is in force, T-0030 (+4 more)
+
+### Community 854 - "crew quickstart"
+Cohesion: 0.15
+Nodes (13): 1. Install Claude Code and the marketplace, 2. Install the crew plugin, 3. Set up the repository, 4. Repositories crew 0.20 set up: migrate once, 5. Your first ticket, Already have Claude Code?, crew quickstart, First UI ticket: `/crew:webtest` (+5 more)
+
+### Community 855 - "Feature rush 1.2.0 — group builder brief"
+Cohesion: 0.15
+Nodes (12): Addendum for HARNESS lanes (groups named h*), Codex review per ticket (mandatory), Feature rush 1.2.0 — group builder brief, Never kill other agents' processes, Per assigned PR, in the order given, Read first (mandatory), Report (your final message, concise), RESUME after a container restart (2026-10-05 ~10:45 UTC) (+4 more)
+
+### Community 856 - "Build-order plan: 91 spec-only cloud-handoff PRs (#397-#487)"
+Cohesion: 0.15
+Nodes (12): 1. All 91 tickets, 2. Wave plan (feature tickets only, at most 6 builds in flight), 3. Harness bundles (27 harness-only tickets in 4 PRs), 5. Blocked tickets (dependency outside this batch), Appendix: full Touch lists (spec.md "## Touch"), Build-order plan: 91 spec-only cloud-handoff PRs (#397-#487), H1: review ledger and review prompt (can be built now), H2: verify gate, completion audit, worktree harness readers, sabotage bound (+4 more)
+
+### Community 857 - "T-0054 direction          status: ready   risk: low"
+Cohesion: 0.15
+Nodes (12): Approval, Ask, Content, Decision, Depends on, Direction check 2026-10-04, Open questions for the owner, Options (+4 more)
+
+### Community 858 - "matrix"
+Cohesion: 0.19
+Nodes (13): runs-on, strategy, timeout-minutes, strategy, strategy, crew-shell-matrix, group, os (+5 more)
+
+### Community 859 - "graphClient.test.ts"
+Cohesion: 0.17
+Nodes (8): describeBody(), GraphApiError, assertRefused(), countingCredential(), expectRefused(), fakeCredential, FetchCall, What is NOT proven by these tests
+
+### Community 860 - "in_scope"
+Cohesion: 0.17
+Nodes (9): in_scope(), normalise_repo_path(), _scope(), 1. Run the diagnosis, 2. Explain the verdicts, 3. Checks the script does not make, 4. Companion plugins - report only, Report format (+1 more)
+
+### Community 861 - "_segment_verb"
+Cohesion: 0.17
+Nodes (7): _basename(), _command_writes_script(), _script_is_clean(), _script_refusal_reason(), _script_verb_refusal(), _segment_verb(), _without_property_shapes()
+
+### Community 862 - "QA review standard"
+Cohesion: 0.15
+Nodes (13): QA review standard, R10 — A guard that can block ships with must-block, must-allow and sabotage, R11 — Each repo carries a steward skill for its PR loop [audited], R12 — A PR reports what was measured, what ran, and what did not, R1 — The deterministic gate goes first, R2 — Review the change, as one hashed bundle, R3 — Rounds are bounded and reserved before launch, R4 — Never review an unchanged bundle twice (+5 more)
+
+### Community 863 - "test_delete_move_back_displaced_names_where_the_original_is"
+Cohesion: 0.21
+Nodes (10): _moving(), test_delete_move_back_displaced_names_where_the_original_is(), _link(), test_delete_refuses_a_symlinked_config(), test_delete_reports_a_foreign_file_kept_during_the_move(), test_restore_refuses_a_symlinked_backup(), test_restore_reports_a_foreign_file_kept_during_its_move_aside(), _two_foreign_saves() (+2 more)
+
+### Community 864 - "_deny"
+Cohesion: 0.17
+Nodes (8): _deny(), blocked(), wrap(), fake(), test_unreadable_crew_config_is_not_unset(), test_unreadable_notes_folder_is_unreadable_not_note_missing(), test_unreadable_obsidian_config_folder_is_not_absent(), test_unreadable_vault_is_unavailable_not_note_missing()
+
+### Community 865 - "_scoped_repo"
+Cohesion: 0.22
+Nodes (10): _answer_all(), _scoped_repo(), test_init_writes_a_row_per_standard_and_never_overwrites(), test_refusal_branch_gate_applies_lookup_error(), test_restamp_replaces_the_stamp_rather_than_adding_one(), test_stamp_accepts_complete_record(), test_stamp_binds_the_review_bundle(), test_stamp_refuses_a_record_that_changes_while_stamping() (+2 more)
+
+### Community 867 - "_cli"
+Cohesion: 0.18
+Nodes (10): _cli(), _non_regular(), _says_not_regular(), test_cli_ticket_prints_the_block_and_exits_0(), test_cli_unknown_scope_exits_1(), test_cli_without_ticket_or_paths_is_usage(), test_data_comes_from_the_plugin_not_the_root(), test_data_not_a_regular_file() (+2 more)
+
+### Community 868 - "test_scope_guard_trust_text.py"
+Cohesion: 0.31
+Nodes (9): is_text(), refusal(), test_a_real_trust_store_change_is_still_refused(), test_an_unmodeled_feature_is_not_text(), test_anything_but_one_plain_command_is_not_text(), test_edit_allowed(), test_edit_blocked(), test_powershell_gets_no_text_exemption() (+1 more)
+
+### Community 869 - "test_verify_gate_incident_sh.py"
+Cohesion: 0.32
+Nodes (8): _git(), _incident(), _repo(), _skips(), test_a_repeated_identical_skip_is_one_debt_not_one_per_turn(), test_an_expired_incident_is_not_recorded_as_a_stand_down(), test_the_verify_gate_stands_down_during_an_incident_and_records_the_debt(), _verify()
+
+### Community 870 - "test_verify_gate_plugin_root.py"
+Cohesion: 0.27
+Nodes (6): _own_root(), _repo(), _run(), test_a_gate_started_by_a_relative_path_still_finds_its_root(), test_a_plugin_root_the_caller_set_is_kept(), test_an_unset_plugin_root_is_the_gates_own()
+
+### Community 871 - "_aged_lock"
+Cohesion: 0.12
+Nodes (11): _aged_lock(), test_lock_a_holder_note_with_a_huge_pid_is_not_an_exception(), test_lock_a_missing_empty_or_foreign_host_note_older_than_the_bound_is_broken(), test_lock_an_old_lock_whose_holder_is_gone_is_broken(), test_lock_an_old_lock_whose_holder_is_still_running_is_not_broken(), test_lock_an_old_lock_with_no_holder_note_is_broken_by_age(), test_lock_an_owner_token_that_cannot_be_written_gives_up_and_leaves_no_lock(), test_lock_release_does_not_remove_a_holder_that_replaced_it_mid_release() (+3 more)
+
+### Community 872 - "scripts/_test/conftest.py"
+Cohesion: 0.24
+Nodes (6): _find_root(), fixture(), _isolate_tool_lookup(), plugin_root(), scratch_nuclei_home(), scripts_dir()
+
+### Community 873 - "StubOllama"
+Cohesion: 0.18
+Nodes (5): stub(), StubOllama, do_GET(), do_POST(), _send()
+
+### Community 874 - "obsidian-vault"
+Cohesion: 0.15
+Nodes (13): Agents, Commands, Companions, Hooks - the part that runs without being asked, Install, Multiple vaults, obsidian-vault, Recall contract (for crew's context hook) (+5 more)
+
+### Community 875 - "run_tests"
+Cohesion: 0.15
+Nodes (6): chown_tree(), EvalError, grade_docker_argv(), GradingInfra, run_tests(), summary_lines()
+
+### Community 876 - "validate_task"
+Cohesion: 0.19
+Nodes (7): export_tree(), grade(), graded_status(), hidden_ids(), hidden_run_ids(), init_repo(), validate_task()
+
+### Community 877 - "check-powershell.sh"
 Cohesion: 0.33
-Nodes (5): Before landing, Cloud handoff: L-0664, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
+Nodes (12): blocked(), check(), fixture(), green(), red(), run_check(), run_check_nomodule(), says() (+4 more)
 
-### Community 1342 - "25-command-and-agent-reference.md"
+### Community 878 - "_drift_fixture"
+Cohesion: 0.22
+Nodes (9): case_ci_drift_compound_commands(), case_ci_drift_process_substitution_in_excluded_install(), case_ci_drift_scans_crew_shell_matrix(), case_ci_drift_substitution_in_dropped_line(), add(), case_ci_drift_windows_only_step_needs_its_if(), case_ci_drift_wrong_yaml_shape_is_a_problem(), _drift_fixture() (+1 more)
+
+### Community 879 - "Bitbucket Cloud"
+Cohesion: 0.15
+Nodes (12): Bitbucket Cloud, Commit and push workflow, Common tasks, end to end, Critical: authentication (2026 rules), Git credential setup (do once per machine), Merge checks / branch restrictions, Pipeline and deployment variables: read back with the trailing slash, Push failure triage (+4 more)
+
+### Community 880 - "_fake_win32com"
+Cohesion: 0.15
+Nodes (5): _fake_win32com(), test_word_leaving_yesterdays_file_in_place_is_a_failed_conversion(), test_word_saving_nothing_is_a_failed_conversion(), test_word_that_really_writes_reports_success_and_names_the_engine(), _with_fake_word()
+
+### Community 881 - "Exchange Mailbox Restore and Hold Removal (operator walkthrough)"
+Cohesion: 0.15
+Nodes (12): Exchange Mailbox Restore and Hold Removal (operator walkthrough), How to run the walkthrough, Preflight and input, Reference map, Report back to the operator, Resolving paths - all-in-one, no repo clone, Restore is not recover, Safety rails (+4 more)
+
+### Community 882 - "step"
+Cohesion: 0.19
+Nodes (12): main, definitions, steps, step, pipelines, branches, pull-requests, caches (+4 more)
+
+### Community 883 - "Diagrams"
+Cohesion: 0.15
+Nodes (13): Adding a new skill, Diagrams, Overview, Process bitbucket svg, Process bitbucket svg check, Process bitbucket svg collect, Process bitbucket svg publish, Process bitbucket svg render (+5 more)
+
+### Community 884 - "Visio diagrams"
+Cohesion: 0.15
+Nodes (12): Critical: what does NOT work, Gotchas that will bite, Path B invocation, Reading or editing an existing .vsdx, References, Spec fields, Step 0 — dependencies, Step 1 — challenge the requirement first (+4 more)
+
+### Community 885 - "`_verify/` — the check harness"
+Cohesion: 0.15
+Nodes (12): Known gaps, Known gaps against the targets, Layout, `mcp-servers` — the failure propagates through the exit code, not the visible tail, One sabotage that was wrong, not a hole, Preconditions, pwsh runs on a private cache, Sabotage status (+4 more)
+
+### Community 886 - "Verifying a change"
+Cohesion: 0.15
+Nodes (12): 1-2. Marketplace gate and smoke, 3. The verify gate, 4. The local CI suite, 5. Regression, 6-7. CI and receipts, Reporting a result, Test suites, directly, The layers (+4 more)
+
+### Community 887 - "claude-obsidian setup"
+Cohesion: 0.17
+Nodes (12): After the script, claude-obsidian setup, Cross-platform vaults, Obsidian community plugins, Operating notes, Paths, Python 3.11+ is a hard requirement, Quick start (+4 more)
+
+### Community 888 - "11. Native packages for AI-Connect: bundled CPython, per-user services, GitHub Releases"
+Cohesion: 0.17
+Nodes (11): 11. Native packages for AI-Connect: bundled CPython, per-user services, GitHub Releases, Alternatives considered, Consequences, Context, Decision, Not verified, Open questions, Owner decisions (2026-11-08) (+3 more)
+
+### Community 889 - "25-command-and-agent-reference.md"
 Cohesion: 0.17
 Nodes (10): Four suites, and what each can actually prove, Hooks, How the Windows half works, Running the plugin behavior evals, 3. Requirements and platforms, Platform detection, Resolving the toolchain, The config heals itself (+2 more)
 
-### Community 1344 - "Cloud handoff: L-0665"
-Cohesion: 0.33
-Nodes (5): Before landing, Cloud handoff: L-0665, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
+### Community 890 - "State  [FINAL 2026-10-08T04:35Z, session_01H49aKnVMcvefcadqBGmuMu] - RUSH COMPLETE"
+Cohesion: 0.17
+Nodes (11): Bugs the waves caught, Cloud handoff: feature rush 1.2.0, Follow-ups after 1.2.0 (not blocking), Log (newest first), Owner decisions this session (2026-10-07/08), >>> RESUME HERE, Runners (owner, 2026-10-08), Side PRs (not part of the release) (+3 more)
 
-### Community 1345 - "Reports (Logs API) and Statistics (Metrics API)"
-Cohesion: 0.33
-Nodes (5): Health thresholds (industry rules of thumb), Logs - POST /v1/analytics/logs, Metrics - POST /v1/analytics/metrics, Other report-ish endpoints, Reports (Logs API) and Statistics (Metrics API)
+### Community 891 - "Review rules: set GEN"
+Cohesion: 0.17
+Nodes (12): GEN-01 Unknown stays unknown, GEN-02 Shared files change atomically, GEN-03 The irreversible action carries what was checked, GEN-04 Every behaviour has a control that fails, in both directions, GEN-05 Recognise a narrow allowlist; everything else is could-not-tell, GEN-06 Hostile text and paths are neutralised at the sink, GEN-07 One validated contract between producer and consumer, GEN-08 Portable across Windows and POSIX (+4 more)
 
-### Community 1346 - "crew-standards"
-Cohesion: 0.29
-Nodes (6): At /crew:implement: the required self-check, At /crew:plan, At /crew:review: the gate, the checklist, the proposals, crew-standards, The metric, The sets, and which apply
+### Community 892 - "Direction check 2026-10-04"
+Cohesion: 0.17
+Nodes (11): Decisions taken without the owner (recommended option each time), Dependencies, Direction check 2026-10-04, Evidence carried over, L-0550 direction - autopilot stops on hold, landing, needs-owner, cancelled/superseded and blocked, Next, Next (2026-10-04), Open questions for the owner (+3 more)
 
-### Community 1349 - "Cloud handoff: L-0514"
-Cohesion: 0.33
-Nodes (5): Before landing, Cloud handoff: L-0514, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
+### Community 893 - "L-0653 sleep log and morning summary          status: spec   risk: med"
+Cohesion: 0.17
+Nodes (11): Acceptance checks, Approval, Dependencies, Design, Evidence, Exclusions, Intent, L-0653 sleep log and morning summary          status: spec   risk: med (+3 more)
 
-### Community 1350 - "Cloud handoff: L-0675"
-Cohesion: 0.33
-Nodes (5): Before landing, Cloud handoff: L-0675, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
+### Community 894 - "L-0664: promote-gate.ps1 treats a workflow dispatch of a declared deploy workflow as that deploy          status: spec   risk: high"
+Cohesion: 0.17
+Nodes (11): Acceptance checks, Approval, Dependencies, Evidence, Exclusions, Intent, L-0664: promote-gate.ps1 treats a workflow dispatch of a declared deploy workflow as that deploy          status: spec   risk: high, Open questions for the owner (+3 more)
 
-### Community 1353 - "_settles"
-Cohesion: 0.11
-Nodes (17): Fixed — crew 1.1.20: autopilot's FINDINGS stop names the refresh; an accepted FINDINGS round is not called INCOMPLETE (T-0043), Before landing, Cloud handoff: T-0043, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code, Approval, Dependencies (+9 more)
+### Community 895 - "L-0665: promote-gate reads the newest PROMOTIONS.md row for an environment and sha, not the first          status: spec   risk: high"
+Cohesion: 0.17
+Nodes (11): Acceptance checks, Approval, Dependencies, Evidence, Exclusions, Intent, L-0665: promote-gate reads the newest PROMOTIONS.md row for an environment and sha, not the first          status: spec   risk: high, Open questions for the owner (+3 more)
 
-### Community 1355 - "_base"
-Cohesion: 0.29
-Nodes (6): _base(), test_base_first_slice_is_default_branch(), test_base_follows_the_chain_past_a_merged_predecessor(), test_base_independent_slice_is_default_branch_while_earlier_open(), test_base_stacked_slice_is_default_branch_once_every_earlier_merged(), test_base_stacked_slice_is_predecessor_branch_while_unmerged()
+### Community 896 - "T-0030 direction - cross-session coordination for autopilot"
+Cohesion: 0.17
+Nodes (11): Ask (owner, Matthew Badali, 2026-09-25, verbatim), Facts this rests on, Open questions, Options, Owner answer (2026-09-25, verbatim), Owner decision (2026-09-25, verbatim), Owner decision 2026-09-30 - catch up with main by MERGE, never rebase, Owner decision 2026-09-30 - run the suites in parallel (pytest-xdist installed, capped at 4) (+3 more)
 
-### Community 1362 - "_gh"
-Cohesion: 0.33
-Nodes (5): _crepo(), _elsewhere(), _gh(), reply(), status()
-
-### Community 1364 - "session-relay.md"
-Cohesion: 0.40
-Nodes (4): Final report, Inbound, Never, Outbound
-
-### Community 1366 - "test_delete_takes_the_machine_lock_before_the_repo_lock"
-Cohesion: 0.40
-Nodes (4): _bound(), _record_locks(), test_delete_takes_the_machine_lock_before_the_repo_lock(), test_delete_takes_the_machine_lock_when_its_directory_is_absent()
-
-### Community 1369 - "T-0071 direction          status: direction   risk: high"
+### Community 897 - "T-0071 direction          status: direction   risk: high"
 Cohesion: 0.17
 Nodes (11): Approval, Ask, Open questions, Open questions for the owner, Options, Options, Owner decision 2026-09-30 - catch up with main by MERGE, never rebase, Owner decision 2026-09-30 - run the suites in parallel (pytest-xdist installed, capped at 4) (+3 more)
 
-### Community 1372 - "crew_notify.py"
-Cohesion: 0.04
-Nodes (65): Changed — `crew`: crew notify, rebuilt: deploy results and "stopped" questions, each led by a subject (T-0051), Hooks, Decisions, L-0656 plan - held pings while asleep, and the morning summary sent once (notify half), Step 1: the key, Step 2: the hold and the summary send, Step 3: docs, Steps (+57 more)
+### Community 898 - "T-0506 direction - concurrent pwsh runs corrupt the shared startup profile cache"
+Cohesion: 0.17
+Nodes (11): Ask (owner the owner, 2026-09-29 ~12:20 CDT, verbatim), Direction check 2026-10-04, Hypothesis (JUDGEMENT, not measured), Open questions for the owner, Owner decision 2026-09-30 - catch up with main by MERGE, never rebase, Owner decision 2026-09-30 - run the suites in parallel (pytest-xdist installed, capped at 4), Scope for Brainstorm, T-0506 direction - concurrent pwsh runs corrupt the shared startup profile cache (+3 more)
 
-### Community 1377 - "crew_autocycle.py"
-Cohesion: 0.03
-Nodes (69): Added — `crew` 1.0.321: auto-resume types the resume command into its own session (T-0013), Auto wrap-up before the clear (T-0017, crew 1.0.334), Shell and PowerShell repo-config readers in a linked worktree (T-0096, slice 0), Which terminal: the session's own process (T-0016, crew 1.0.333), Which terminal: this session's own process (T-0016), `wrapUp` — auto wrap-up before the clear (T-0017), ancestors(), ancestry() (+61 more)
+### Community 899 - "T-0506 the repo's own pwsh gate launches run on a private startup-profile cache          status: spec   risk: med"
+Cohesion: 0.17
+Nodes (11): Approval, Dependencies, Exclusions, Intent, Launcher contract (`scripts/pwsh-isolated.sh`, POSIX sh, LF, called as `sh scripts/pwsh-isolated.sh <pwsh args>`), Open questions for the owner, Size and split, T-0506 the repo's own pwsh gate launches run on a private startup-profile cache          status: spec   risk: med (+3 more)
 
-### Community 1391 - "install_pses"
-Cohesion: 0.67
-Nodes (4): is_windows_shell(), pses_dir(), pses_fetch(), install_pses()
+### Community 900 - "math"
+Cohesion: 0.26
+Nodes (8): _clean_timing(), _problems(), _rules(), test_a_nan_or_infinite_seconds_is_reported_not_passed(), test_a_rule_priced_below_its_stated_windows_figure_is_reported(), test_every_rule_has_nonnegative_seconds_and_a_why_that_names_any_windows_price(), test_the_note_paragraph_for_l_0904_starts_its_own_line(), test_the_rules_that_cross_the_stop_budget_on_windows_state_it_and_are_priced_over_it()
 
-### Community 1392 - "sql-lsp"
-Cohesion: 0.29
-Nodes (6): Connecting it to a database is your decision, Install, sql-lsp, Verified, and not, What it registers, What works without a database, and what does not
+### Community 901 - "crew_guard_notes.py"
+Cohesion: 0.17
+Nodes (5): cloud_guard_widening_notes(), env_guard_widening_notes(), guard_widening_notes(), prod_widening_notes(), role_write_widening_notes()
 
-### Community 1393 - "probe"
+### Community 902 - "_placed"
+Cohesion: 0.26
+Nodes (8): _cwd_clear(), _placed(), _placed_root(), _segments(), _segments_ok(), _store_targets(), _tmp_bases(), _under()
+
+### Community 903 - "_Scan"
+Cohesion: 0.20
+Nodes (4): _Scan, _scan_word(), _Word, make()
+
+### Community 904 - "_promote_tree.py"
+Cohesion: 0.24
+Nodes (5): executed(), _git_records(), main(), records(), _value()
+
+### Community 905 - "crew"
+Cohesion: 0.17
+Nodes (12): 10. The daily loop, 1. What this is, and what it is not, 22. The crew, 2. Where it runs, 4. Install, 5. Set up your first repository, Contents, crew (+4 more)
+
+### Community 906 - "Cloud MCP servers"
+Cohesion: 0.17
+Nodes (11): AWS, Azure, Cloud MCP servers, Pin the identity this repo may act as, Read the risk first, Scope it per repo, not globally, The cloud guard and identity pinning, Verifying (+3 more)
+
+### Community 907 - "Defense-in-Depth Validation"
+Cohesion: 0.17
+Nodes (11): Applying the Pattern, Defense-in-Depth Validation, Example from Session, Key Insight, Layer 1: Entry Point Validation, Layer 2: Business Logic Validation, Layer 3: Environment Guards, Layer 4: Debug Instrumentation (+3 more)
+
+### Community 908 - "Notifications"
+Cohesion: 0.17
+Nodes (11): Configuration, Limits worth knowing, Microsoft Teams, Note, Notifications, Payload discipline, Setup, Setup (+3 more)
+
+### Community 909 - "Setup phases"
+Cohesion: 0.17
+Nodes (11): After Phase 7, How this works, Phase 0 — Platform, Phase 2 — Providers and notifications, Phase 3 — Smoke harness in `_verify/`, Phase 4 — Code map, Phase 5 — Verification map, Phase 6 — Browser tests (+3 more)
+
+### Community 910 - "placeholders.sh"
+Cohesion: 0.44
+Nodes (10): bad(), crlf(), expect(), filled(), fixture(), must_flag(), must_not_flag(), ok() (+2 more)
+
+### Community 911 - "_verify"
+Cohesion: 0.17
+Nodes (8): Adding a check, Layout, Per-tier smoke, Status, The contract every script here honours, _verify, What does not belong here, smoke.sh script
+
+### Community 912 - "test_a_private_config_json_keeps_its_mode"
+Cohesion: 0.21
+Nodes (10): backups(), _mode(), test_a_private_config_json_keeps_its_mode(), flaky(), test_crash_mid_apply_leaves_a_file_edited_since_it_landed(), flaky(), test_crash_mid_apply_leaves_the_old_tree(), flaky() (+2 more)
+
+### Community 913 - "test_context_watch_spawns.py"
+Cohesion: 0.36
+Nodes (8): _programs(), _python_runs(), _repo(), _run(), test_a_no_op_turn_starts_one_python_and_no_helper(), test_a_stop_hook_active_turn_is_left_alone(), test_the_one_python_still_measures_the_transcript(), test_the_one_python_still_reads_the_config()
+
+### Community 914 - "_read"
+Cohesion: 0.18
+Nodes (10): _read(), test_an_adopted_folder_without_an_index_row_stops_the_mint(), test_an_edit_before_the_note_is_never_overwritten(), policy_then_edit(), test_mint_after_split_approval(), test_no_arrives_with_l0541_text_remains(), test_the_approval_note_keeps_a_run_recorded_since_the_first_read(), policy_then_run() (+2 more)
+
+### Community 915 - "_record"
+Cohesion: 0.18
+Nodes (9): _iso(), _record(), test_manual_sleep_records_who_set_it_in_utc(), test_manual_sleep_without_a_schedule_expires(), test_read_manual_caps_at_24_hours(), test_sleep_on_a_fall_back_day_writes_a_record_it_trusts(), test_sleep_on_a_spring_forward_day_ends_at_the_next_valid_instant(), test_the_25_real_hour_backstop_holds_where_a_clock_change_is_two_hours() (+1 more)
+
+### Community 916 - "test_crew_context_wrappers.py"
 Cohesion: 0.33
-Nodes (4): bridge_home(), probe(), test_vpn_up_running_but_bridge_refuses_is_failed(), test_vpn_up_running_but_probe_timeout_is_could_not_tell()
+Nodes (8): _assert_non_blocking(), _env(), _payloads(), test_bash_flavour_always_exits_zero_and_never_decides(), test_bash_flavour_emits_whatever_memory_inject_says(), test_bash_flavour_exits_zero_when_python_crashes(), test_bash_flavour_passes_the_codex_harness_through(), test_wrappers_and_modules_are_lf_only()
 
-### Community 1394 - "Skill Authoring Standard"
-Cohesion: 0.29
-Nodes (7): 1. Directory layout, 2. Frontmatter, 3. Writing the `description`, 4. Body structure, 5. Style rules, 6. Before merging a new or changed skill, Skill Authoring Standard
+### Community 917 - "restore"
+Cohesion: 0.24
+Nodes (11): restore(), saved(), test_restore_dry_run_writes_nothing(), test_restore_full_text_is_nothing_to_do(), test_restore_json(), test_restore_keeps_crlf_frontmatter_bytes(), test_restore_refuses_a_memory_changed_before_the_replace(), racing() (+3 more)
 
-### Community 1395 - "docs.md"
-Cohesion: 0.50
-Nodes (3): `--audit`, Default (no argument), With a ticket id - record the decisions, then check them (T-0022)
+### Community 919 - "_booby_task"
+Cohesion: 0.17
+Nodes (6): _Booby, _booby_task(), check_mechanical(), check_overrides(), _summary(), test_a_raising_factors_object_is_never_read_on_the_mechanical_route()
 
-### Community 1405 - "crew/commands/graph.md"
-Cohesion: 0.50
-Nodes (3): --query "<question>", --refresh, --status (read-only)
+### Community 920 - "test_env_guard_config.py"
+Cohesion: 0.24
+Nodes (7): _layers(), test_default_is_off_in_both_layers(), test_explicit_null_is_block_and_absent_is_off(), test_malformed_value_is_block(), test_other_switches_still_read_null_as_absent(), test_ratchet_narrower_layer_wins(), test_widening_notes_are_total_and_name_the_key()
 
-### Community 1406 - "T-0055 CI enforces crew doc updates: narrative docs touched, or "Docs: none - <reason>" declared          status: spec   risk: med"
-Cohesion: 0.10
-Nodes (19): Acceptance checks, Approval, Dependencies, Evidence, Exclusions, Intent, Refreshed 2026-10-04, Size and split (+11 more)
-
-### Community 1411 - "Cloud handoff: T-0027"
+### Community 921 - "obsidian-vault/hooks/scripts/_test/run-tests.sh"
 Cohesion: 0.33
-Nodes (5): Before landing, Cloud handoff: T-0027, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
+Nodes (11): check(), check_stderr_empty(), check_stderr_has(), check_stderr_lacks(), guard_stderr(), py_suite(), run_guard(), run-tests.sh script (+3 more)
 
-### Community 1412 - "._run"
-Cohesion: 0.47
-Nodes (4): check(), handler(), main(), accepted()
+### Community 922 - "Obsidian setup"
+Cohesion: 0.17
+Nodes (11): 1. Resolve the vault, 1a. Give every vault a role, 2. Install Obsidian if missing, 3. Community plugin: Local REST API, 4. Register the MCP server - one per vault, 5. Write plugin config, 5b. Offer the starter plugin set - fresh vaults only, 6. Verify end to end (+3 more)
 
-### Community 1419 - "watch.ps1"
-Cohesion: 0.83
-Nodes (3): Resolve-Real(), Test-TrustedDir(), Test-Under()
+### Community 923 - "web-testing.sh"
+Cohesion: 0.30
+Nodes (10): check(), green(), newcase(), PATH, red(), run_iwt(), web-testing.sh script, stub() (+2 more)
 
-### Community 1426 - "webtest_rules.py"
-Cohesion: 0.16
-Nodes (8): config_auth_paths(), exclusions(), _norm(), _section(), storage_state_values(), auth_paths(), main(), rules()
+### Community 925 - "What Word silently drops"
+Cohesion: 0.17
+Nodes (11): 1. Literal hex colours only. Never CSS variables., 2. Zebra striping is an explicit class. `:nth-child` does not work., 3. Every table gets a real grid and a `<thead>`., 4. One class per element. Two class names applies NEITHER., 5. No flexbox, no grid, no float layouts., Checklist before shipping a report change, Column widths: measure, do not guess, Print rules (+3 more)
 
-### Community 1428 - "mcp/_test/conftest.py"
-Cohesion: 0.09
-Nodes (9): Clock, embedder(), FakeEmbedder, hash_token(), home(), write(), localgpu MCP tests, Running them (+1 more)
+### Community 926 - "main"
+Cohesion: 0.17
+Nodes (9): choose_engine(), main(), _unreadable(), test_default_engine_is_a_platform_branch_with_its_reason(), test_explicit_renderer_always_wins_and_says_so(), test_render_engine_cli_exits_0_when_the_producer_is_determined(), test_render_engine_cli_exits_2_on_a_pdf_it_cannot_read(), test_render_engine_cli_with_no_pdfs_is_a_capability_report() (+1 more)
 
-### Community 1429 - "css-lsp"
-Cohesion: 0.33
-Nodes (5): css-lsp, Install, Verified, and not, What it registers, What to expect
+### Community 928 - "KnowBe4 Reporting API (read-only)"
+Cohesion: 0.17
+Nodes (11): Auth, Endpoints, Failure modes, Interaction with duplicate user records, KnowBe4 Reporting API (read-only), No webhooks, Pagination, Rate limits (+3 more)
 
-### Community 1431 - "7b. The API, feature and integrations reference"
-Cohesion: 0.40
-Nodes (4): 7b. The API, feature and integrations reference, Keeping it honest, The two rules, What is worth the effort
+### Community 929 - "Permissions"
+Cohesion: 0.17
+Nodes (11): Bash, Debugging a rule that isn't firing, Files, How a tool call gets decided, Permission modes, Permissions, Reaching outside the working directory, Rule syntax (+3 more)
 
-### Community 1434 - "ask.md"
-Cohesion: 0.33
-Nodes (5): Attribute every answer, How to run it, VRAM, What this model is for, and what it is not, When this is the wrong command
+### Community 930 - "Configure Claude Code's default behavior"
+Cohesion: 0.17
+Nodes (11): Configure Claude Code's default behavior, Hard rules, Reference files, Step 1 — Route the request, Step 2 — Inventory what's already there, Step 3 — Interview, briefly, Step 4 — Propose before writing, Step 5 — Verify and hand off (+3 more)
 
-### Community 1437 - ".failed"
-Cohesion: 0.12
-Nodes (12): FailureLimiter, test_failure_limiter_blocks_per_address_and_in_total(), Get one event, Search events, Security events: search, inspect, triage, Take action on events (mutating - dry-run gated), Task status, Choosing between them (+4 more)
+### Community 931 - "ShipStation API"
+Cohesion: 0.17
+Nodes (11): Bulk order changes, Common mistakes, Credentials, Endpoint reference, Overview, Pagination and filtering, Querying, Rate limits (+3 more)
 
-### Community 1448 - "Instruction-surface budgets (crew 1.0, T8)"
-Cohesion: 0.50
-Nodes (3): Command file budget, Instruction-surface budgets (crew 1.0, T8), Plugin Markdown total
+### Community 932 - "Installing Playwright on Windows"
+Cohesion: 0.17
+Nodes (11): Contents, Corporate proxies and blocked downloads, Elevation, Environment variables in PowerShell, Installing Playwright itself, Installing Playwright on Windows, PATH refresh (the most common "it didn't work"), Using Chocolatey (+3 more)
 
-### Community 1451 - "19. Runbooks"
-Cohesion: 0.50
-Nodes (3): 19. Runbooks, The index is keyed by symptom, Verification is the whole value
+### Community 933 - "Troubleshooting"
+Cohesion: 0.17
+Nodes (11): Auth problems, Contents, Diagnostic escalation, Flakiness, Install and launch, Local development servers, Locator problems, Screenshot problems (+3 more)
 
-### Community 1452 - "test_unmanaged_repo_is_left_untouched.py"
-Cohesion: 0.08
-Nodes (12): _plain_repo(), _session_start(), _Stdin, test_a_config_file_that_is_a_directory_is_still_unreadable(), test_a_config_that_is_not_there_reads_absent_on_every_platform(), test_a_crew_repo_still_records_what_it_allowed(), test_a_crew_repo_still_records_what_it_refused(), test_a_crew_repo_with_a_deleted_config_is_still_healed() (+4 more)
+### Community 934 - "Deferred by the PM, assign pass 2026-09-24 (10 dispatches, authority autonomous)"
+Cohesion: 0.17
+Nodes (12): `/crew:verify --all` and the stale verify marker - DEFERRED (cost + standing veto), Deferred by the PM, assign pass 2026-09-24 (10 dispatches, authority autonomous), Exit-127 group is NOT one root cause - OPEN, Family C production fix - OPEN, highest-value unstarted item, Five new burn-in families, sha `2f7f71f7` - OPEN, `INDEX.md` anchor column has drifted again - OPEN (filed 2026-09-24, PM), Item 3 (Windows Terminal tab check) - the ticket changed shape mid-pass, needs a FRESH brief, Per-path triage of the 7 `knowledgeBehind` codemap notes - BLOCKED on a tool gap, not on the work (+4 more)
 
-### Community 1453 - "test_review_golden.py"
-Cohesion: 0.05
-Nodes (52): How to verify a change, The rule that bites every change, What this repo is, What to hunt for in review, Windows landmines, Changed — `crew` 1.0.153: verify/review harness - a declared rule is priced at min(declared, measured), a command that passed on this exact tree is not re-run, a CI receipt for HEAD satisfies `/crew:review`'s gate, and two small fixes, Changed - repository CI: Linux pytest legs tuned on the self-hosted pool (L-0590), Fixed — `crew` 1.0.76 (T-0087) (+44 more)
+### Community 935 - "test_every_shipped_anchor_is_present_in_its_target_exactly_once"
+Cohesion: 0.18
+Nodes (6): Added — crew 1.3.293: the local gate runs the sabotage anchor check when an anchored file or a mutation module changes (CLDDEV-239), Removed — crew 1.1.8: C-0047 (part 1): retire 28 cloud-guard sabotage entries that T-0009 orphans; re-added in H2, read(), _mutation_modules_feeding_the_table(), test_every_shipped_anchor_is_present_in_its_target_exactly_once(), test_sabotage_anchors_rule_covers_every_mutation_target()
 
-### Community 1455 - "Blast radius — act on these first"
-Cohesion: 0.50
-Nodes (4): 1. `gizmoduck` opened real SDP tickets with no per-item gate — CLOSED 2026-09-05, 2. `mcp-servers/core` credential chain caches its winner permanently, 3. `scopesOverride` silently broadens a narrow scope request, Blast radius — act on these first
+### Community 936 - "setup-claude-obsidian.sh"
+Cohesion: 0.45
+Nodes (10): head2(), install_pkgs(), pkg_available(), py_version_ok(), run(), select_python(), setup-claude-obsidian.sh script, fail() (+2 more)
 
-### Community 1457 - "_command"
-Cohesion: 0.50
-Nodes (4): _command(), test_docs_command_records_decisions_and_runs_the_check(), test_done_docs_check_never_edits(), test_implement_orders_docs_check_before_refresh_and_review()
-
-### Community 1459 - "L-0634: the wave refuses a ticket whose built-against contract hash no longer matches          status: spec   risk: high"
+### Community 937 - "L-0634: the wave refuses a ticket whose built-against contract hash no longer matches          status: spec   risk: high"
 Cohesion: 0.18
 Nodes (10): Approval, Dependencies, Evidence, Exclusions, Intent, L-0634: the wave refuses a ticket whose built-against contract hash no longer matches          status: spec   risk: high, Open questions for the owner, Size (+2 more)
 
-### Community 1461 - "L-0656 sleep overrides for keys that do not exist yet (review policy, held pings)          status: spec   risk: high"
+### Community 938 - "Cross-session messaging: the main session is the hub, lanes never ring a peer          status: spec   risk: med"
+Cohesion: 0.18
+Nodes (10): Acceptance checks, Approval, Cross-session messaging: the main session is the hub, lanes never ring a peer          status: spec   risk: med, Dependencies, Evidence, Exclusions, Intent, Size (+2 more)
+
+### Community 939 - "L-0656 sleep overrides for keys that do not exist yet (review policy, held pings)          status: spec   risk: high"
 Cohesion: 0.18
 Nodes (10): Approval, Dependencies, Design (to confirm against the merged dependencies), Evidence, Exclusions, Intent, L-0656 sleep overrides for keys that do not exist yet (review policy, held pings)          status: spec   risk: high, Size (+2 more)
 
-### Community 1474 - "Steps (test-first: each test is run red before its fix)"
-Cohesion: 0.10
-Nodes (14): Steps (test-first: each test is run red before its fix), _bare_with_commit(), _git(), test_a_relative_origin_is_the_common_dir(), test_board_is_not_moved_when_index_cannot_be_read_at_write_time(), test_every_tracker_sabotage_anchor_is_present_exactly_once(), test_file_url_authority_is_not_path_text(), test_file_url_drive_prefix_by_platform() (+6 more)
+### Community 940 - "L-0657: CI fails when a built crew guide is stale          status: spec   risk: low"
+Cohesion: 0.18
+Nodes (10): Acceptance checks, Approval, Dependencies, Evidence, Exclusions, Intent, L-0657: CI fails when a built crew guide is stale          status: spec   risk: low, Size and split (+2 more)
 
-### Community 1491 - "crew Project Manager, Graph-Backed Onboarding, and v1 Upgrade — Implementation Plan"
-Cohesion: 0.04
-Nodes (44): Fixed, Appendix: the `context` block after Tasks 21 and 22, crew Project Manager, Graph-Backed Onboarding, and v1 Upgrade — Implementation Plan, File Structure, Global Constraints, Obsidian export, measured against graphify 0.9.49, Task 10: `graph_reconcile.py` — codemap against graph, Task 11: `crew_upgrade.py` — v1 to v2 (+36 more)
+### Community 941 - "L-0666: autopilot stop messages name only owner decisions (a contract test over every stop)          status: spec   risk: med"
+Cohesion: 0.18
+Nodes (10): Acceptance checks, Approval, Dependencies, Design (for the owner to confirm at approval), Exclusions, Intent, L-0666: autopilot stop messages name only owner decisions (a contract test over every stop)          status: spec   risk: med, Size and split (+2 more)
 
-### Community 1536 - "AI-Connect deploy runbook"
-Cohesion: 0.07
-Nodes (28): A second session on one machine, Adding the peer: no long-lived secret crosses machines, Afterwards, AI-Connect deploy runbook, Machine 1: the Bridge, Machine 1: the tailnet (admin, once), One name per project, One run per machine: setup (+20 more)
+### Community 942 - "T-0056 direction          status: ready   risk: high"
+Cohesion: 0.18
+Nodes (10): Approval, Ask, Depends on, Open questions (recommendation applies), Options, Owner decision 2026-09-30 - catch up with main by MERGE, never rebase, Owner decision 2026-09-30 - run the suites in parallel (pytest-xdist installed, capped at 4), Recommendation (+2 more)
 
-### Community 1555 - "Indexer"
-Cohesion: 0.06
-Nodes (32): Indexer, ChunkRecord, Sabotage log, test_compact_reports_a_clear_error_instead_of_a_bare_permission_error(), test_search_does_not_raise_when_a_row_lands_between_matrix_and_metadata(), make_indexer(), paths_in(), test_compacting_an_index_with_no_live_rows_leaves_an_empty_file() (+24 more)
+### Community 943 - "T-0071 tracker follow-up: repo identity keeps case, file:// origins, moves converge on INDEX, quote and checkbox reads, fix.md under Jira/SDP          status: spec   risk: high"
+Cohesion: 0.18
+Nodes (10): Approval, Dependencies, Exclusions, Intent, Refreshed 2026-10-04, Size and split, Split, T-0071 tracker follow-up: repo identity keeps case, file:// origins, moves converge on INDEX, quote and checkbox reads, fix.md under Jira/SDP          status: spec   risk: high (+2 more)
 
-### Community 1561 - "test_notifyd_requeue.py"
-Cohesion: 0.15
-Nodes (4): Base, PoisonRequest, RestartDoesNotRepost, TgReplyNotUtf8
+### Community 944 - "T-0102 one marketplace reference skill: Linux tools on a Windows system, and SSM's limits          status: spec   risk: med"
+Cohesion: 0.18
+Nodes (10): Acceptance checks, Approval, Dependencies, Exclusions, Intent, Refreshed 2026-10-04, Size and split, T-0102 one marketplace reference skill: Linux tools on a Windows system, and SSM's limits          status: spec   risk: med (+2 more)
 
-### Community 1568 - "_settings_at"
-Cohesion: 0.03
-Nodes (71): Added — `crew` 1.0.332: autopilot sleep schedule overlays `approval` and `questions` (T-0053, slice 1), Changed — `crew` 1.0.142: review closure - a final 0-BLOCK cross-family round auto-accepts (L-0510), Depends on / order, L-0670 direction: a successor plan written after an automatic reject must quote every BLOCK and FIX line, Options considered, Recommendation, Request, What exists (origin/main 155fe6d8, plus T-0074) (+63 more)
+### Community 945 - "commands/autopilot.md"
+Cohesion: 0.18
+Nodes (10): 0. Route, 1. status, 2. Arm, then pick the ticket, 3. The loop - keep `N` (phases run, from 0) and `LAST` (last command, empty), 4. Stops, 5. Context runs low, and the report, 6. focus - a scope lock on one ticket, 7. `wave` - `crew_wave.py` is `python3 -B ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_wave.py` (+2 more)
 
-### Community 1587 - "Plugin updates"
-Cohesion: 0.17
-Nodes (11): roles_for_tier(), crew 0.16.7, crew 0.15.1, crew 0.16.10, crew 0.16.7, crew 0.16.8, crew 0.17.0, localgpu 0.1.7 (+3 more)
+### Community 946 - "change.md"
+Cohesion: 0.18
+Nodes (10): 0. The backend, first, 1. `new`, 2. `status <id>`, 3. `close <id>`, 4. `list`, 5. `change.requireForProduction`, Collect, File (+2 more)
 
-### Community 1590 - "/crew:promote - rationale"
+### Community 947 - "_well_formed"
+Cohesion: 0.22
+Nodes (7): _number(), pending_text(), _prune(), _records(), valid_id(), _well_formed(), _whole()
+
+### Community 948 - "_machine_config_named"
+Cohesion: 0.22
+Nodes (6): _assembled_config_named(), _cd_near_config(), _config_word(), _config_words(), _implicit_extracts(), _machine_config_named()
+
+### Community 949 - "CLAUDE.md: structure, size, and the four anti-patterns"
+Cohesion: 0.18
+Nodes (10): 1. Do not `@`-file entire documents, 2. Do not write absolute prohibitions, 3. Do not write a comprehensive manual, 4. Do not let it grow unreviewed, Applying this to a repo crew onboards, CLAUDE.md: structure, size, and the four anti-patterns, Size, The four anti-patterns (+2 more)
+
+### Community 950 - "Claude Code best practices, and where crew stands on each"
+Cohesion: 0.18
+Nodes (10): Already true of crew — do not re-implement, Claude Code best practices, and where crew stands on each, Measuring, not asserting, Reference files, The rules worth applying, in priority order, The three claims it puts above the rest, Verify before you state, What the document gets wrong for this repo (+2 more)
+
+### Community 951 - "Change requests"
+Cohesion: 0.18
+Nodes (10): 1. The template, 2. The ten questions, verbatim, 3. The gate, 4. Field mapping per backend, 5. State, and where it lives, 6. Missing tooling is a stop, Change requests, Jira (`tracker: "jira"`) (+2 more)
+
+### Community 952 - "Diagrams"
+Cohesion: 0.18
+Nodes (10): Diagrams, Embedded in the READMEs it describes, Picking the diagram type, Rendering to PNG and SVG, Rules that keep them readable, The PM refreshes these on its own, The readability standard: measured, not hoped for, Visio (+2 more)
+
+### Community 953 - "Crew memory"
+Cohesion: 0.18
+Nodes (10): Anchors and rot, Converting existing memories, Crew memory, Cross-repo value, Native memories as vault pointers, Saving a memory as a pointer, Sync, The rule that makes this work (+2 more)
+
+### Community 954 - "Candidate standards (not gated)"
+Cohesion: 0.18
+Nodes (10): Candidate standards (not gated), Not assessed, PowerShell candidate standards (not gated), PWSH-03 PowerShell source is UTF-8 with a BOM only when it holds a non-ASCII byte, PWSH-04 Decode and encode bytes explicitly, in the encoding both sides use, at every native-process boundary (research id inferred), PWSH-16, `Set-StrictMode` half (documentation only), PWSH-20 Code that reads PowerShell uses PowerShell's parser (overlay material), PWSH-P1 Check a native command's exit status explicitly, and treat `$null` as failure (+2 more)
+
+### Community 955 - "test_with_a_class_on_a_rooted_or_joined_word_built_from_the_home_is_refused"
+Cohesion: 0.18
+Nodes (7): _cwd_payload(), _home(), _home_rows(), test_a_relative_glob_is_read_from_the_directory_the_command_runs_in(), test_with_a_class_on_a_home_reached_through_a_link_is_read_in_both_forms(), test_with_a_class_on_a_relative_glob_is_placed_from_the_directory_it_runs_in(), test_with_a_class_on_a_rooted_or_joined_word_built_from_the_home_is_refused()
+
+### Community 956 - "_orphan_tree"
+Cohesion: 0.18
+Nodes (7): _orphan_tree(), test_an_unlistable_diagrams_dir_is_unknown(), test_an_unlistable_diagrams_dir_is_unknown_injected(), denied(), test_an_unreadable_untargeted_readme_is_unknown_injected(), denied(), test_an_unreadable_untargeted_readme_is_unknown_not_fresh()
+
+### Community 957 - "_with_exclusions"
+Cohesion: 0.18
+Nodes (11): _load_config_reference(), test_a_blank_exclusion_reason_is_a_problem(), test_a_blank_layer_definition_stops_the_generator(), test_a_layer_with_no_definition_stops_the_generator(), test_a_none_layer_definition_stops_the_generator(), test_a_personal_key_back_in_the_machine_blank_breaks_r2(), test_a_two_layer_key_back_in_the_repo_blank_breaks_r1(), test_an_exclusion_outside_its_layer_is_a_problem() (+3 more)
+
+### Community 958 - "test_no_hard_links_never_replaces_over_a_note"
+Cohesion: 0.18
+Nodes (5): test_no_hard_links_and_a_note_appearing_is_refused(), test_no_hard_links_never_replaces_over_a_note(), no_link(), replace(), test_the_note_folder_is_fsynced_before_the_pointer()
+
+### Community 959 - "_read_text_refuses_what_is_not_regular"
+Cohesion: 0.18
+Nodes (8): _read_text_refuses_what_is_not_regular(), recording(), test_d7_the_machine_file_is_read_before_the_repo_file(), recording(), test_read_layer_opens_without_blocking(), recording(), test_read_text_reads_nothing_that_is_not_a_regular_file(), test_sabotage_read_text_reads_what_is_not_regular()
+
+### Community 960 - "_export"
+Cohesion: 0.20
+Nodes (9): _cfg(), _export(), _iso(), test_core_env_strips_and_adds(), test_core_env_strips_foreign_credentials(), test_core_export_ready_and_floor_boundary(), test_launch_execs_the_real_fake_claude(), test_probe_and_exec_use_the_named_executable() (+1 more)
+
+### Community 961 - "targets"
+Cohesion: 0.18
+Nodes (10): authorized_by, nmap_vuln, sqlmap, zap_active, targets, kind, name, options (+2 more)
+
+### Community 962 - "ps-install-keys.sh"
+Cohesion: 0.36
+Nodes (10): check(), green(), grey(), logged(), red(), run_case(), saw(), ps-install-keys.sh script (+2 more)
+
+### Community 963 - "Get-M365OffboardingStatus.ps1"
+Cohesion: 0.33
+Nodes (8): Connect-GraphInteractive(), Connect-OffboardingService(), Get-MailboxSizeInGb(), Initialize-RequiredModule(), Resolve-ExceptionDetail(), Resolve-SkuPartNumber(), Send-StatusReport(), Write-Log()
+
+### Community 964 - "exchange-mailbox-cleanup/scripts/vendored/Test-MailboxPreservation.ps1"
+Cohesion: 0.31
+Nodes (8): Connect-PreservationService(), Disconnect-PreservationService(), Find-MailboxCandidate(), Get-MailboxInAnyState(), Get-MailboxSizeInGb(), Initialize-RequiredModule(), Invoke-PreservationSearch(), Write-Log()
+
+### Community 965 - "exchange-mailbox-restore/scripts/vendored/Test-MailboxPreservation.ps1"
+Cohesion: 0.31
+Nodes (8): Connect-PreservationService(), Disconnect-PreservationService(), Find-MailboxCandidate(), Get-MailboxInAnyState(), Get-MailboxSizeInGb(), Initialize-RequiredModule(), Invoke-PreservationSearch(), Write-Log()
+
+### Community 966 - "Setting up Zoho ServiceDesk Plus Cloud"
+Cohesion: 0.18
+Nodes (10): Configuration reference for this provider, Notes and email behaviour, Setting up Zoho ServiceDesk Plus Cloud, Step 1 - find your portal name, Step 2 - confirm your data centre, Step 3 - register a Self Client, Step 4 - generate a grant code, Step 5 - exchange the code for a refresh token (+2 more)
+
+### Community 967 - "_ENOSPCFile"
+Cohesion: 0.20
+Nodes (3): fail_on_second_fdopen(), failing_fdopen(), _ENOSPCFile
+
+### Community 968 - "Bitbucket Cloud: Markdown + SVG gotchas"
+Cohesion: 0.18
+Nodes (10): 1. Invisible labels — `<foreignObject>`, 2. Broken/blank images — `<image>` references, 3. README won't render at all, 4. Image paths, 5. Sizing, 6. Fonts, 7. Dark mode, the harder way, 8. Why not just use an extension (+2 more)
+
+### Community 969 - "Notify (Telegram + email)"
+Cohesion: 0.18
+Nodes (10): Concurrent jobs (dispatcher + topic-per-job), Email via a connector (when a session is driving), Files, Notify (Telegram + email), Responsible use, Sending, Setup (once), Two-way: asking a question and waiting (+2 more)
+
+### Community 971 - "Authentication"
+Cohesion: 0.18
+Nodes (10): Authentication, Conditional Access, Device code, Never run device code from a tool call, Public clients, Service principal (app-only), SharePoint REST rejects most public clients, Table (+2 more)
+
+### Community 972 - "CLAUDE.md, rules, and auto memory"
+Cohesion: 0.18
+Nodes (10): A good starting shape for a project file, AGENTS.md, Auto memory, CLAUDE.md, rules, and auto memory, `.claude/rules/`, Imports, Troubleshooting "it's ignoring my CLAUDE.md", What goes where (+2 more)
+
+### Community 973 - "settings.json keys that change default behavior"
+Cohesion: 0.18
+Nodes (10): Autonomy and friction, Environment and infrastructure, Hooks, Instructions and memory, Interface, Model and reasoning, settings.json keys that change default behavior, Validation behavior differs by scope (+2 more)
+
+### Community 974 - "Part 1 — Web-UI dashboards (saved objects)"
+Cohesion: 0.18
+Nodes (10): API details (for hand-rolled calls or debugging), Commands, Connection — a THIRD credential set, Dashboards — two distinct meanings, two mechanisms, Gotchas, Part 1 — Web-UI dashboards (saved objects), Part 2 — Standalone HTML report from alert data, Pattern (+2 more)
+
+### Community 975 - "Office 365 — native `office365` module"
+Cohesion: 0.18
+Nodes (10): After deploying, Cloudflare — no native module, build the bridge yourself, Honest framing for the user, If you need broader signal (Intune, sign-ins, risk detections, security alerts): use `ms-graph` instead/also, Office 365 — native `office365` module, Onboarding new log feeds, ossec.conf block (on the agent monitoring O365, or the manager if that's where it's configured), Path A — Enterprise / Logpush to S3 (prefer this if available — no custom script) (+2 more)
+
+### Community 976 - "On-premises Wazuh"
+Cohesion: 0.18
+Nodes (10): Connection setup — always establish this first, Dashboards — disambiguate first, Helper script — use it instead of rewriting boilerplate, Indexer API conventions, Integrations, runbooks, and new log feeds — disambiguate, then go SSH, On-premises Wazuh, Safety rails for actions that change security posture, Server API conventions (+2 more)
+
+### Community 977 - "Installing Playwright on Linux"
+Cohesion: 0.18
+Nodes (10): CI, Contents, Docker, Environment variables, Getting Python or Node, Headless servers and headed mode, Installing Playwright on Linux, System libraries (the Linux-specific part) (+2 more)
+
+### Community 978 - "proxy.py"
+Cohesion: 0.33
+Nodes (7): allowed(), load_allowlist(), main(), make_handler(), handle(), log(), pipe()
+
+### Community 979 - "install-obsidian-plugins.sh script"
+Cohesion: 0.44
+Nodes (9): faill(), fixx(), get_release(), merge_array(), repo_for(), install-obsidian-plugins.sh script, head_(), pass() (+1 more)
+
+### Community 981 - "Sabotage lists"
+Cohesion: 0.20
+Nodes (6): Sabotage lists, host_platform(), not_exercised_here(), summary(), test_ghdeploy_mutations_are_wired(), test_the_summary_names_the_platform_only_count()
+
+### Community 982 - "L-0518: T-0085 round-4 follow-up (feature half): proposals trusts the round's recorded verdict, SHA-256 stamps, plan-time `sets --touch`, four NITs          status: spec   risk: medium"
+Cohesion: 0.20
+Nodes (9): Acceptance checks, Approval, Dependencies, Exclusions, Intent, L-0518: T-0085 round-4 follow-up (feature half): proposals trusts the round's recorded verdict, SHA-256 stamps, plan-time `sets --touch`, four NITs          status: spec   risk: medium, Size and split, Touch (+1 more)
+
+### Community 983 - "L-0519 plan            spec: docs/tickets/L-0519/spec.md"
+Cohesion: 0.20
+Nodes (8): L-0519 plan            spec: docs/tickets/L-0519/spec.md, Step 1: the id cross-reference test, red first, Step 2: RF derived, RF-07 re-pointed, probes read against their standards, Step 3: the split, stated in both skills and the process rules, Step 4: docs, Exclusions, test_shipped_checklist_pins_the_seven_classes(), test_shipped_sections_are_ranked_by_their_count()
+
+### Community 984 - "L-0532: SQL development standards set (MySQL/MariaDB, SQL Server, PostgreSQL), T-0086 slice 2          status: spec   risk: medium"
+Cohesion: 0.20
+Nodes (9): Acceptance checks, Approval, Dependencies, Exclusions, Intent, L-0532: SQL development standards set (MySQL/MariaDB, SQL Server, PostgreSQL), T-0086 slice 2          status: spec   risk: medium, Size and split, Touch (+1 more)
+
+### Community 985 - "L-0633: cross-session dependencies `<channel>:<id>` in the autopilot wave          status: spec   risk: high"
+Cohesion: 0.20
+Nodes (9): Approval, Dependencies, Exclusions, Intent, L-0633: cross-session dependencies `<channel>:<id>` in the autopilot wave          status: spec   risk: high, Open questions for the owner, Size, Touch (+1 more)
+
+### Community 986 - "Cross-session messaging: an unanswered doorbell reads `could not tell` and is surfaced to the owner          status: spec   risk: high"
+Cohesion: 0.20
+Nodes (9): Acceptance checks, Approval, Cross-session messaging: an unanswered doorbell reads `could not tell` and is surfaced to the owner          status: spec   risk: high, Dependencies, Exclusions, Intent, Size, Touch (+1 more)
+
+### Community 987 - "L-0648: promote-gate reads the github entry - the sha input must be the reviewed HEAD          status: spec   risk: high"
+Cohesion: 0.20
+Nodes (9): Acceptance checks, Approval, Evidence, Exclusions, Intent, L-0648: promote-gate reads the github entry - the sha input must be the reviewed HEAD          status: spec   risk: high, Size, Touch (+1 more)
+
+### Community 988 - "crew outcome eval (L-0728)"
+Cohesion: 0.20
+Nodes (9): Commands, crew outcome eval (L-0728), Isolation (spec U10), Layout, Method (frozen before the first scored run), Metrics, Not verified, Spike, 2026-10-19 (Slice 2 Step 6; resolves U1, U2, U3, U10) (+1 more)
+
+### Community 989 - "model.md"
+Cohesion: 0.20
+Nodes (9): Examples, `fallback` is not the same thing as `qa.order`, Setting `qa.copilot.model` turns Copilot ON — check it works first, Step 1 — report what is actually in effect, PER ROLE, Step 2 — validate before writing, Step 3 — the interlock: guard FIRST, pin SECOND, Step 4 — write, then prove it, The author family, and how it was decided (+1 more)
+
+### Community 990 - "Condition-Based Waiting"
+Cohesion: 0.20
+Nodes (9): Common Mistakes, Condition-Based Waiting, Core Pattern, Implementation, Overview, Quick Patterns, Real-World Impact, When Arbitrary Timeout IS Correct (+1 more)
+
+### Community 991 - "Per language"
+Cohesion: 0.20
+Nodes (9): JavaScript / TypeScript / AngularJS, Linting, Per language, PHP, PowerShell, Python, Terraform, Two rules that keep a gate alive (+1 more)
+
+### Community 992 - "The `/crew:config` menu"
+Cohesion: 0.20
+Nodes (9): 1. Pick the layer, 2. Pick an area, 3. Pick a setting, then a value, 4. Save, 5. Afterwards, 6. Delete this repo's config, Headless, Rules (+1 more)
+
+### Community 993 - "acme-processors"
+Cohesion: 0.20
+Nodes (9): acme-processors, Commands, Memory, Promotion: development -> qa -> production, Reporting, Scope discipline, Stop and ask, Terraform rules (+1 more)
+
+### Community 994 - "<repo-name>"
+Cohesion: 0.20
+Nodes (9): Commands, Documentation, Memory, Promotion: development -> qa -> production, <repo-name>, Reporting, Scope discipline, Stop and ask (+1 more)
+
+### Community 995 - "test_no_line_the_whitelist_passes_runs_a_stub_in_real_powershell"
+Cohesion: 0.20
+Nodes (5): ps_definitions(), ps_positions(), ps_written_files(), test_every_command_in_a_position_stays_could_not_tell(), test_no_line_the_whitelist_passes_runs_a_stub_in_real_powershell()
+
+### Community 996 - "_cli_prod"
+Cohesion: 0.20
+Nodes (6): _cli_prod(), test_cli_crash_whose_reason_cannot_be_built_prints_ask(), test_cli_json_fallback_is_one_line(), test_cli_json_of_an_allow_is_one_line(), test_cli_json_of_an_undumpable_result_prints_ask(), test_cli_result_missing_a_key_prints_ask()
+
+### Community 997 - "_merge"
+Cohesion: 0.22
+Nodes (8): _expected(), _is_malformed(), _layer(), _merge(), _problem_forms(), test_every_problem_fixture_reports_and_asks(), test_prod_allow_agrees_with_cloud_guard(), test_prod_unattended_matrix()
+
+### Community 998 - "fixture"
+Cohesion: 0.22
+Nodes (5): _clock(), _fake_telegram(), _new_york(), _troll(), _wire()
+
+### Community 999 - "test_sleep_refuses_a_config_that_fails_past_the_preflight"
+Cohesion: 0.24
+Nodes (7): test_a_recursion_error_in_the_sleep_read_stops_autopilot(), test_decode_failure_inside_resolve_config_stops_autopilot(), decode(), resolve_at_depth(), test_sleep_refuses_a_config_that_fails_past_the_preflight(), resolve_at_depth(), _too_deep()
+
+### Community 1000 - "test_crew_config_unattended.py"
+Cohesion: 0.20
+Nodes (3): test_repo_unattended_cloud_is_ignored(), test_resolve_config_drops_a_repo_unattended_cloud(), test_unattended_cloud_block_problem()
+
+### Community 1001 - "_Clock"
+Cohesion: 0.22
+Nodes (5): _Clock, test_beat_loop_keeps_beating_a_confirmed_holder(), sleep(), test_beat_loop_stops_when_holder_unconfirmed_past_ttl(), test_beat_loop_transient_errors_are_bounded_by_ttl()
+
+### Community 1002 - "_windows"
+Cohesion: 0.20
+Nodes (7): test_windows_claude_exe_ancestor_without_hint(), test_windows_claude_pid_ancestor_is_the_holder(), test_windows_claude_pid_not_an_ancestor_is_refused(), test_windows_hint_created_after_the_claimer_is_refused(), test_windows_walk_failure_lane_uses_its_parent(), test_windows_walk_failure_never_trusts_the_hint(), _windows()
+
+### Community 1004 - "_cli"
+Cohesion: 0.22
+Nodes (7): _bind_for_cli(), _cli(), test_cli_decide_and_record(), test_cli_decide_applies_the_staleness_rule(), test_cli_decide_runs_on_a_fresh_note(), test_cli_exits_zero_on_garbage(), test_concurrent_records_of_one_decision_let_exactly_one_through()
+
+### Community 1005 - "_kelvin_kind"
+Cohesion: 0.20
+Nodes (7): _answers(), _kelvin_kind(), _layer_of(), _no_answer_follows_key_order(), test_a_kind_alias_that_is_not_ascii_never_answers_for_the_kind(), test_no_answer_follows_the_order_of_the_keys(), test_sabotage_the_kind_is_lowered_without_the_ascii_check()
+
+### Community 1006 - "_ran"
+Cohesion: 0.20
+Nodes (6): _ran(), _stream(), test_core_probe_needs_the_probe_script_to_have_run(), test_core_probe_nonzero_exit_is_unknown(), test_run_probe_passes_the_exit_code(), fake_run()
+
+### Community 1007 - "test_scope_guard_trust_argv.py"
+Cohesion: 0.27
+Nodes (4): refusal(), test_a_python_program_that_only_indexes_argv_is_allowed(), test_a_trust_shape_beside_the_argv_reading_stays_refused(), _wt()
+
+### Community 1008 - "test_troubleshooting_guide.py"
+Cohesion: 0.33
+Nodes (6): _config_leaves_and_roots(), _dotted_candidates(), _guide_text(), _requires_guide(), test_every_config_key_the_guide_names_exists(), test_every_script_the_guide_names_exists()
+
+### Community 1009 - "test_verify_gate_rule_env_leak.py"
+Cohesion: 0.29
+Nodes (5): _git(), _repo(), _sh_gate_variable_names(), test_sh_rule_never_sees_a_gate_variable_in_its_environment(), test_the_sh_gate_variable_list_is_derived_not_vacuous()
+
+### Community 1010 - "repair.md"
+Cohesion: 0.20
+Nodes (9): Exit codes, `fix-ports`, Operations, `register`, `reload`, Report, The loop, for every operation, Two things that will mislead you here (+1 more)
+
+### Community 1011 - "overlay"
+Cohesion: 0.22
+Nodes (5): frozen_path(), hidden_content_lines(), overlay(), place(), restore_test_config()
+
+### Community 1012 - "run_with_text"
+Cohesion: 0.20
+Nodes (10): case_a_bare_reference_pr_number_is_flagged_but_a_longer_number_is_not(), reasons_for(), case_an_empty_proxy_log_is_a_clean_audit(), case_contamination_does_not_flag_readme_text_or_the_repo_path(), case_contamination_flags_a_refused_host_but_not_an_ignored_one(), case_contamination_flags_hidden_test_content_but_not_a_few_shared_lines(), case_contamination_flags_the_reference_pr_url(), case_contamination_flags_the_reference_sha() (+2 more)
+
+### Community 1013 - "_many_heavy"
+Cohesion: 0.27
+Nodes (7): case_heavy_part_fail_needs_a_failing_rc(), case_heavy_part_needs_step_metadata(), full(), other_group(), _inner_part_heavy_run(), _many_heavy(), _row_group()
+
+### Community 1014 - "_test/pwsh-isolated.sh"
+Cohesion: 0.40
+Nodes (8): bad(), field(), interrupt_case(), launch(), ok(), pwsh-isolated.sh script, skip(), XDG_CACHE_HOME
+
+### Community 1015 - "Remediation & fixing legacy issues"
+Cohesion: 0.20
+Nodes (9): 1. Field type is wrong / mapping conflict → reindex, 2. Add fields to a mapping (safe, in place), 3. Retention / rollover with ISM (Index State Management), 4. Snapshots (backup / restore), 5. Red / yellow cluster triage, 6. Shard sizing (why legacy clusters get slow), 7. Editing index settings, aliases & documents, Order of operations for any risky change (+1 more)
+
+### Community 1016 - "Cleanup commands"
+Cohesion: 0.20
+Nodes (9): Cleanup commands, Disk, Hooks, Loose skills in `~/.claude/skills/`, Marketplaces, MCP servers, Plugins, Settings keys worth revisiting (+1 more)
+
+### Community 1017 - "SOP house template — structural spec"
+Cohesion: 0.20
+Nodes (9): Block styles, Document pattern, Footer, Measurement history, Page setup, Palette, Screenshot borders — the clipping defect and its real fix, Screenshots (+1 more)
+
+### Community 1018 - "Holds and mailbox states"
+Cohesion: 0.20
+Nodes (9): Clocks you cannot stop, Decoding `InPlaceHolds`, Hold is four things, not one, Holds and mailbox states, `Test-MailboxPreservation.ps1` verdicts, The command that starts the answer, The licence rule, stated once more, Three states (and a fourth that means "too late") (+1 more)
+
+### Community 1019 - "Get-SharedMailboxInventory.ps1"
+Cohesion: 0.29
+Nodes (5): Connect-InventorySession(), Get-TrusteeDetail(), Initialize-RequiredModule(), Invoke-WithRetry(), Write-Log()
+
+### Community 1020 - "New-EDiscoveryAccessGroup.ps1"
+Cohesion: 0.31
+Nodes (6): Add-RoleGroupMemberWithRetry(), Connect-ComplianceService(), Disconnect-ComplianceService(), Initialize-RequiredModule(), Resolve-RoleGroupIdentity(), Write-Log()
+
+### Community 1021 - "Holds and mailbox states"
+Cohesion: 0.20
+Nodes (9): Clocks you cannot stop, Decoding `InPlaceHolds`, Hold is four things, not one, Holds and mailbox states, `Test-MailboxPreservation.ps1` verdicts, The command that starts the answer, The licence rule, stated once more, Three states (and a fourth that means "too late") (+1 more)
+
+### Community 1022 - "Auth setup for Intune Graph"
+Cohesion: 0.20
+Nodes (9): Auth setup for Intune Graph, Certificate auth, Contents, Diagnosing failures, Mode 1: app registration (client credentials), Mode 2: device code flow, Mode 3: Azure CLI passthrough, Permission scopes (+1 more)
+
+### Community 1023 - "Runbook: recovering a broken ADI → SCIM cutover"
+Cohesion: 0.20
+Nodes (9): Escalation, Phase 0 — Stop the bleeding (do this first, takes a minute), Phase 1 — Capture a baseline before changing anything, Phase 2 — Establish the correct matching attribute, Phase 3 — Correct the Entra configuration, Phase 4 — Verify before going live, Phase 5 — Merge duplicates, then go live, Runbook: recovering a broken ADI → SCIM cutover (+1 more)
+
+### Community 1024 - "Changing data in KnowBe4"
+Cohesion: 0.20
+Nodes (9): Active Directory Integration (ADI), Changing data in KnowBe4, Choosing a route, Console-only operations, Find out what exists before planning around it, Graph API (GraphQL), SCIM 2.0, The drift problem (+1 more)
+
+### Community 1025 - "Mailgun"
+Cohesion: 0.20
+Nodes (9): 1. Setup (check first, every session), 2. Send mail, 3. Receive mail, 4. Reports (what happened to messages), 5. Statistics, 6. Configure (anything else), Mailgun, Output style (+1 more)
+
+### Community 1026 - "Editing a flow definition"
+Cohesion: 0.20
+Nodes (9): Adding an action, After the write, Connectors and connection references, Constraints the service enforces at save, Editing a flow definition, Read, Removing a dynamically-added trigger input, Shape of the data (+1 more)
+
+### Community 1027 - "Installing terraform-docs"
+Cohesion: 0.20
+Nodes (9): After installing, asdf — preferred when the repo has a .tool-versions, Docker, Go, Installing terraform-docs, Linux, Pick a version before installing, Python (+1 more)
+
+### Community 1028 - ".vsdx internals (MS-VSDX)"
+Cohesion: 0.20
+Nodes (9): 1. Package layout, 2. Coordinate system and units, 3. The Cell model, 4. Geometry sections, 5. Connectors and glue, 6. Colors, fills, text, 7. Failure modes, Contents (+1 more)
+
+### Community 1029 - "Web Testing & Debugging with Playwright"
+Cohesion: 0.20
+Nodes (9): Bundled scripts, Choosing the shape of the work, Debugging loop, Ground rules before touching a site, How to write the checks, Reference files, Reporting back, Step 0 — Check the environment, then ask before installing (+1 more)
+
+### Community 1030 - "_verify/smoke.sh"
+Cohesion: 0.27
+Nodes (5): check(), check_optional(), localgpu_cli_check(), registry_has_dir(), smoke.sh script
+
+### Community 1031 - "word_com_status"
+Cohesion: 0.28
+Nodes (6): Fixed — doc-builder 1.7.3: a skipped Word pass says whether pywin32 or Word is missing (CLDDEV-220), _word_com_available(), word_com_status(), test_classify_producer_has_four_answers_and_unknown_is_not_word(), test_word_com_checks_both_hives(), test_word_com_off_windows()
+
+### Community 1032 - "Cloud handoff notes"
+Cohesion: 0.22
+Nodes (8): Builds (worktrees /home/user/pr-<n>), Cloud handoff notes, How to resume, Landing train (in order), Log (newest first), Previous session's log (session_014TLaGTaf3GDU1wccRotE67), Standing rules (owner, 2026-10-03, restated 2026-10-04), Where things stand
+
+### Community 1033 - "3. Crew departs from three community best practices, on purpose"
+Cohesion: 0.22
+Nodes (8): 1. Specialised subagents rather than the clone pattern, 2. Twenty-six slash commands, 3. A multi-agent system at all, 3. Crew departs from three community best practices, on purpose, Consequences, Context, Decision, The rule crew already followed without knowing it
+
+### Community 1034 - "10. A supervisor wrapper restarts a session; nothing inside the session can"
+Cohesion: 0.22
+Nodes (8): 10. A supervisor wrapper restarts a session; nothing inside the session can, Consequences, Context, Decision, Limits of the evidence, Measurements, Open items, Phased plan
+
+### Community 1035 - "Crew outcome eval: results (T-0510, L-0728 slice 3)"
+Cohesion: 0.22
+Nodes (8): Crew outcome eval: results (T-0510, L-0728 slice 3), Excluded and voided runs, Harness report (verbatim), Not verified, Per-task observations (scored runs only), Spend against the cap, Treatment differences (read before comparing arms), What was compared
+
+### Community 1036 - "Land-prep procedure (useful-claude-add-ons)"
+Cohesion: 0.22
+Nodes (8): Batch landing (owner decision 2026-10-04: batches of 3-4; RAISED to 5-6 the same evening), Batch PR (owner decision 2026-10-04 23:1x): ONE version bump per batch, Cloud ticket IDs (owner rule 2026-10-05), Land-prep procedure (useful-claude-add-ons), Merge-resolution review, Pre-flight (coordinator rule, 2026-10-04), Ticket IDs (owner rule 2026-10-04), Version rule during cloud sessions - WITHDRAWN 2026-10-04 23:1x (check-marketplace requires a bump per PR; owner kept per-PR bumps). Historical text below
+
+### Community 1037 - "Setup audit — Claude Code 2.1.280 / Codex 0.155.1, Linux (root)"
+Cohesion: 0.22
+Nodes (8): 1. Verdict, 2. Keep / remove / add, 3. Missing hooks (put in `~/.claude/settings.json`; matcher = tool name), 4. Global CLAUDE.md, 5. Codex setup, 6. Estimated context saved per session, 7. Sources and gaps, Setup audit — Claude Code 2.1.280 / Codex 0.155.1, Linux (root)
+
+### Community 1038 - "Cisco Meraki Skill Implementation Plan"
+Cohesion: 0.22
+Nodes (8): Changing configuration, Cisco Meraki Skill Implementation Plan, Deviation from the spec (deliberate), Global Constraints, Reading, Reference map, Safety rails, Task 9: Repo registration
+
+### Community 1039 - "L-0533: PHP development standards set and a new stack-php skill, T-0086 slice 3          status: spec   risk: medium"
+Cohesion: 0.22
+Nodes (8): Acceptance checks, Approval, Dependencies, Exclusions, Intent, L-0533: PHP development standards set and a new stack-php skill, T-0086 slice 3          status: spec   risk: medium, Size and split, Touch
+
+### Community 1040 - "L-0644: crew_ghdeploy.py prepare - refuse or snapshot before a GitHub Actions dispatch          status: spec   risk: high"
+Cohesion: 0.22
+Nodes (8): Approval, Evidence, Exclusions, Intent, L-0644: crew_ghdeploy.py prepare - refuse or snapshot before a GitHub Actions dispatch          status: spec   risk: high, Size, Touch, Unknowns
+
+### Community 1041 - "L-0653: sleep log and morning summary"
+Cohesion: 0.22
+Nodes (8): Approval, Ask, Depends on, L-0653: sleep log and morning summary, Open questions, Options, Recommendation, What exists
+
+### Community 1042 - "L-0656: sleep overrides for keys that do not exist yet (review policy, held pings)"
+Cohesion: 0.22
+Nodes (8): Approval, Ask, Depends on, L-0656: sleep overrides for keys that do not exist yet (review policy, held pings), Open questions, Options, Recommendation, What exists (and what does not)
+
+### Community 1043 - "L-0657: CI fails when a built crew guide is stale          status: direction   risk: low"
+Cohesion: 0.22
+Nodes (8): Approval, Ask, Depends on, L-0657: CI fails when a built crew guide is stale          status: direction   risk: low, Open questions for the owner (default taken), Options, Recommendation, What exists at origin/main 155fe6d8
+
+### Community 1044 - "L-0689: promote-gate matches a fragment of a declared deploy command and leaves a false in-flight marker"
+Cohesion: 0.22
+Nodes (8): Approval, Ask, L-0689: promote-gate matches a fragment of a declared deploy command and leaves a false in-flight marker, Options considered, Problem, Recommendation, Reporter's suggested fix (recorded as received), Severity
+
+### Community 1045 - "T-0029 /crew:autopilot wave: an owner-designed ticket set, one approval, parallel lanes          status: spec   risk: high"
+Cohesion: 0.22
+Nodes (7): Acceptance checks, Decisions (owner, Matthew Badali, 2026-09-25; `direction.md` "Decided"), Intent, T-0029 /crew:autopilot wave: an owner-designed ticket set, one approval, parallel lanes          status: spec   risk: high, Touch, Unknowns, eligible()
+
+### Community 1046 - "env"
+Cohesion: 0.22
+Nodes (9): DECIDE_RESULT, DEFAULT_RESULT, EVENT, PYTEST_COMBINED, PYTHONIOENCODING, RUN, SLOW_RESULT, WALLCLOCK_RESULT (+1 more)
+
+### Community 1047 - "with"
+Cohesion: 0.22
+Nodes (9): with, fetch-depth, if-no-files-found, name, path, pattern, python-version, retention-days (+1 more)
+
+### Community 1048 - "Claude Code Marketplace & Plugin Installation"
+Cohesion: 0.22
+Nodes (9): 1. Add this repo as a marketplace, 2. Lightweight path: skip plugins entirely, 3. Other marketplaces the team standardizes on, 4. Publishing a new or updated skill to this marketplace, 5. Validating before you push, Claude Code Marketplace & Plugin Installation, Install a plugin from it, Install a skill from it (+1 more)
+
+### Community 1049 - "done.md"
+Cohesion: 0.22
+Nodes (8): Check 1 — the review receipt, Check 2 — the verify gate, settled for HEAD, Check 3 — the completion audit, Check 4 — artifacts are current, Check 5 — the documents this change owes, Landing through the merge train, On all five passing, Report — forbidden trailers (never refuses)
+
+### Community 1050 - "gate.md"
+Cohesion: 0.22
+Nodes (8): 0. Read `guards.mergeGate` first, before anything else, 1. Resolve the provider's script — a missing skill is a STOP, 2. The two scripts are NOT interchangeable, and the differences bite, 3. `status`, 4. `disable` — export, then delete, and the export is the only way back, 5. `enable` — restore from the export, never a bare re-enable, 6. Relay the script's outcomes; do not re-summarise them, What this command does not do
+
+### Community 1051 - "implement.md"
+Cohesion: 0.22
+Nodes (8): 0. Refuse without an approved plan, 1. Record where this ticket starts, 2. Work the plan's steps in order, 3. Print the changed-file list, every time, even empty, 4. Verify, 5. Specialists, endpoints, coverage, 6. Tests, then docs, then refresh artifacts, then review — in that order, 7. Done is not this command's
+
+### Community 1052 - "onboard.md"
+Cohesion: 0.22
+Nodes (8): 1. Build or refresh the graph first, 2. Derive the subsystem list from the graph, not by guessing, 3. Fill the DERIVE sections from the graph, 4. Spawn `crew:explorer` only for what the graph cannot answer, 5. Map the data layer, if there is one, 6. Generate the path-scoped rules, `--refresh <subsystem>`, Then make the knowledge executable
+
+### Community 1053 - "settings"
+Cohesion: 0.22
+Nodes (6): _block(), global_config_path(), _load(), _num_checked(), read_marker(), settings()
+
+### Community 1054 - "crew_selflimit.py"
+Cohesion: 0.28
+Nodes (4): arm(), disarm(), _expire(), limit_seconds()
+
+### Community 1056 - "Third-party notices — `crew`"
+Cohesion: 0.22
+Nodes (8): A note on this repository's two licences, MIT License, MIT License, `plugin/crew/hooks/scripts/crew_gitignore.py` - the pattern table, `plugin/crew/skills/crew-brainstorm/`, `crew-plan/`, `crew-execute/`, `plugin/crew/skills/crew-debugging/`, Prompt-text additions from Matt Pocock's skills, Ponytail, gstack and pstack, Third-party notices — `crew`
+
+### Community 1057 - "crew-execute"
+Cohesion: 0.22
+Nodes (8): Before review: the self-check, Core principle, crew-execute, Four things stop you, and only these, Narration, Per step, Rulings, not stalls, When a step's output does not match the plan's expectation
+
+### Community 1058 - "crew-plan"
+Cohesion: 0.22
+Nodes (8): Core principle, crew-plan, Files: must sit inside the spec's Touch, No placeholders, Self-review, before showing the human, Task right-sizing, Task structure, The gate
+
+### Community 1059 - "Stack: Angular"
+Cohesion: 0.22
+Nodes (8): AngularJS (1.x) additions, LSP, Pitfalls that cost time (Angular 2+), Stack: Angular, Standards, Verification, verify.json rule to propose, When this applies
+
+### Community 1060 - "Stack: .NET"
+Cohesion: 0.22
+Nodes (8): LSP, .NET Framework 4.8 (legacy), Pitfalls that cost time (modern .NET), Stack: .NET, Standards, Verification, verify.json rule to propose, When this applies
+
+### Community 1061 - "Stack: Python"
+Cohesion: 0.22
+Nodes (8): Candidate standards (not gated), LSP, Pitfalls that cost time, Stack: Python, Standards, Verification, verify.json rule to propose, When this applies
+
+### Community 1062 - "Stack: SQL (SQL Server / MySQL / PostgreSQL)"
+Cohesion: 0.22
+Nodes (8): LSP, Per-engine locking and isolation, Pitfalls that cost time (all three engines), Stack: SQL (SQL Server / MySQL / PostgreSQL), Standards, Verification, verify.json rule to propose, When this applies
+
+### Community 1063 - "test_a_store_check_that_raises_refuses_the_call_with_the_guard_off"
+Cohesion: 0.31
+Nodes (6): _broken(), test_a_store_check_that_raises_inside_the_module_refuses_too(), test_a_store_check_that_raises_refuses_the_call_with_the_guard_off(), test_a_store_check_that_raises_still_lets_a_plain_read_through(), test_with_the_class_off_a_broken_store_check_is_never_reached(), _through_main()
+
+### Community 1064 - "test_autopilot_frozen.py"
+Cohesion: 0.44
+Nodes (7): _manifest(), _measure(), test_no_autopilot_module_has_changed(), test_no_autopilot_module_is_added_or_missing(), test_the_manifest_names_seventeen_modules(), test_the_manifest_total_is_the_sum_of_its_files(), test_the_total_line_count_is_not_above_the_freeze()
+
+### Community 1065 - "value_problems"
+Cohesion: 0.25
+Nodes (7): _leaf_values(), _run_check(), test_blank_values_are_layer_defaults(), test_machine_blank_passes_check_global(), test_mutation_invalid_blank_value_is_caught(), test_repo_blank_passes_check(), value_problems()
+
+### Community 1066 - "test_layer_parent_unreadable_asks"
+Cohesion: 0.22
+Nodes (7): _layer_path(), _lstat_raising(), test_incident_check_that_raises_a_non_oserror_refuses(), test_incident_unreadable_path_refuses(), lstat(), test_layer_parent_unreadable_asks(), test_layer_present_but_layer_state_says_absent_asks()
+
+### Community 1067 - "_no_proc"
+Cohesion: 0.28
+Nodes (6): _fast(), _no_proc(), fake_open(), fake_readlink(), proc(), _repo()
+
+### Community 1068 - "test_kimi_agent_routing.py"
+Cohesion: 0.36
+Nodes (5): _cfg(), test_a_role_that_does_not_review_is_never_barred_by_author(), test_security_on_kimi_is_barred_on_kimi_authored_work(), test_security_on_kimi_runs_on_other_families_work(), test_the_model_report_lists_the_agent_roles_and_bars_security()
+
+### Community 1069 - "test_a_slow_python_plus_a_hung_check_still_ends_inside_the_hook_timeout"
+Cohesion: 0.31
+Nodes (5): _all_dead(), _git_shim(), test_a_hung_receipt_check_blocks_within_the_hook_timeout(), test_a_slow_first_git_probe_counts_against_the_deadline(), test_a_slow_python_plus_a_hung_check_still_ends_inside_the_hook_timeout()
+
+### Community 1070 - "targets"
+Cohesion: 0.22
+Nodes (8): authorized_by, nuclei_intrusive, nuclei_rate_limit, targets, kind, name, options, url
+
+### Community 1072 - "with_fake_codex"
+Cohesion: 0.22
+Nodes (5): FakeProc, test_codex_banner_is_not_a_review(), test_codex_success_uses_last_message(), with_fake_codex(), fake_run()
+
+### Community 1073 - "Security Policy"
+Cohesion: 0.22
+Nodes (9): CI runner auto-start token, Credential handling policy (applies to every skill), crew promote-gate: which deployment map is policy, Install-script trust boundary, Reporting a vulnerability or security concern, Scope, Security Policy, Supported versions (+1 more)
+
+### Community 1074 - "Auth: SigV4 for Amazon OpenSearch Service"
+Cohesion: 0.22
+Nodes (8): Auth: SigV4 for Amazon OpenSearch Service, Credential resolution, Diagnosing a 403 (decision order), Fine-grained access control mapping, Least privilege, Master-user (basic auth) variant, OpenSearch Serverless (`aoss`) — not this skill's default, The model in one line
+
+### Community 1075 - "Authentication and bootstrap"
+Cohesion: 0.22
+Nodes (8): Authentication and bootstrap, Enabling org-level API access, Errors, Getting a key, Headers, Rate limiting, Redirects need a method-preserving handler, The bootstrap sequence
+
+### Community 1077 - "Common tasks"
+Cohesion: 0.22
+Nodes (8): 1. Bulk DNS export, 2. Bulk DNS import, 3. DNS upsert (create or update by name+type), 4. Cache purge: targeted vs full, 5. Mint a least-privilege token (read-only DNS auditor), 6. List all zones in an account, 7. Find a proxied record's real origin, Common tasks
+
+### Community 1079 - "Drata API — Resource Map & Conventions"
+Cohesion: 0.22
+Nodes (8): Core resource groups, Document downloads (policies & evidence), Drata API — Resource Map & Conventions, Key object fields (frequently used), MCP option, Pagination, Query params worth knowing, Workspaces
+
+### Community 1080 - "Operator safety: the irreversible steps and their gates"
+Cohesion: 0.22
+Nodes (8): Gate 1 - Account deletion (cleanup, Step 30), Gate 2 - Recover an inactive mailbox (restore, Path 3), Gate 3 - Permanent destruction (restore, Path 5), Not a gate - a refusal: licence removal, Not a gate - a refusal: the deprecated export script, Operator safety: the irreversible steps and their gates, Rules that apply to every gate, Steps that are reversible but still need a stated count
+
+### Community 1081 - "Operator safety: the irreversible steps and their gates"
+Cohesion: 0.22
+Nodes (8): Gate 1 - Account deletion (cleanup, Step 30), Gate 2 - Recover an inactive mailbox (restore, Path 3), Gate 3 - Permanent destruction (restore, Path 5), Not a gate - a refusal: licence removal, Not a gate - a refusal: the deprecated export script, Operator safety: the irreversible steps and their gates, Rules that apply to every gate, Steps that are reversible but still need a stated count
+
+### Community 1082 - "GitHub branch protection and rulesets"
+Cohesion: 0.22
+Nodes (8): `--dry-run` sends nothing at all, GitHub branch protection and rulesets, Safety rails, `scripts/merge_gate.sh`, Settled: the export captures both, always, The one thing to get right: GitHub gates a branch two ways, There is no preset — `enable` restores or does nothing, What a restore does and does not put back
+
+### Community 1083 - "Compliance policies and configuration profiles"
+Cohesion: 0.22
+Nodes (8): Compliance policies, Compliance policies and configuration profiles, Configuration profiles (legacy), Modifying policies, Scripts and remediations, Settings catalog (beta only), The three generations, Which policy set this setting?
+
+### Community 1084 - "Reporting and bulk exports"
+Cohesion: 0.22
+Nodes (8): Analysing the output, Choosing a report, Filters, Quick use, Reporting and bulk exports, The flow, if hand-rolling, Throttling, When not to use the Export API
+
+### Community 1085 - "KnowBe4 Admin"
+Cohesion: 0.22
+Nodes (8): Judgement calls worth making out loud, KnowBe4 Admin, Reference files, Step 1 — Route the task before writing anything, Step 2 — Check three things before running anything, Step 3 — Do the work, Step 4 — Report back, Troubleshooting SCIM sync
+
+### Community 1086 - "Windows setup"
+Cohesion: 0.22
+Nodes (8): Notes, Python, Run the dispatcher (needed for topics / concurrent questions), Send a notification, Set the token (and SMTP creds if used), Status / stop, Where config and spool live, Windows setup
+
+### Community 1087 - "Common API (`{dataRegion}/common/v1`)"
+Cohesion: 0.22
+Nodes (8): Admins & roles, Alerts, Common API (`{dataRegion}/common/v1`), Directory, List, Recipes, Search (richer filtering), Take action on an alert
+
+### Community 1088 - "Endpoint API (`{dataRegion}/endpoint/v1`)"
+Cohesion: 0.22
+Nodes (8): Actions on a device, Endpoint API (`{dataRegion}/endpoint/v1`), Endpoint groups, Global settings (allow/block lists, exclusions, web control), Isolation, List / search endpoints, Migrations & software, Typical recipes
+
+### Community 1089 - "Visio COM automation"
+Cohesion: 0.22
+Nodes (8): Cells, Cleanup — the part everyone gets wrong, Connectors and glue, Object model, Reading an existing file, Saving and exporting, Stencils and masters, Visio COM automation
+
+### Community 1090 - "Server (Manager) API — JWT"
+Cohesion: 0.22
+Nodes (8): Authentication, credentials, RBAC & TLS, Credentials — where they come from, Get a token, Indexer API — basic auth, RBAC, Server (Manager) API — JWT, TLS on-prem, Token lifetime
+
+### Community 1091 - "Server (Manager) API reference — port 55000"
+Cohesion: 0.22
+Nodes (8): Active response (endpoint actions — high blast radius), Agents, Envelope & common query params (apply to most list endpoints), Groups, rules, decoders, lists, Server / manager, Server (Manager) API reference — port 55000, Syscheck (FIM), Syscollector / inventory — VERSION-DEPENDENT
+
+### Community 1092 - "/crew:promote - rationale"
 Cohesion: 0.25
 Nodes (7): /crew:promote - rationale, Nothing changes without a yes at that moment, Relay the script's outcomes; do not re-summarise them, Reporting a deploy: three facts (L-0872), The change request, What is enforced, and what is not, What not to do
 
-### Community 1615 - "parametrize"
-Cohesion: 0.09
-Nodes (18): _goal_note(), _receipt(), _snapshot(), test_a_ticket_id_with_non_ascii_digits_is_refused(), test_an_entry_for_another_worktree_does_not_block(), test_an_unreadable_resume_state_waits_rather_than_runs(), test_decide_runs_a_goal_handoff_across_branches(), test_decide_waits_on_a_goal_that_is_not_running() (+10 more)
+### Community 1093 - "L-0532 direction - SQL (MySQL/MariaDB, MSSQL, PostgreSQL sections) development standards set (T-0086 slice)"
+Cohesion: 0.25
+Nodes (7): Approval, Ask, Facts found at origin/main `a555ff37` (2026-10-05), L-0532 direction - SQL (MySQL/MariaDB, MSSQL, PostgreSQL sections) development standards set (T-0086 slice), Open questions (default taken), Options, Recommendation
 
-### Community 1619 - "Searching & inspecting"
+### Community 1094 - "L-0533 direction - PHP development standards set (T-0086 slice)"
+Cohesion: 0.25
+Nodes (7): Approval, Ask, Facts found at origin/main `a555ff37` (2026-10-05), L-0533 direction - PHP development standards set (T-0086 slice), Open questions (default taken), Options, Recommendation
+
+### Community 1095 - "L-0534 direction - PowerShell development standards set (T-0086 slice)"
+Cohesion: 0.25
+Nodes (7): Approval, Ask, Facts found at origin/main `a555ff37` (2026-10-05), L-0534 direction - PowerShell development standards set (T-0086 slice), Open questions (default taken), Options, Recommendation
+
+### Community 1096 - "L-0536 direction - Terraform development standards set (T-0086 slice)"
+Cohesion: 0.25
+Nodes (7): Approval, Ask, L-0536 direction - Terraform development standards set (T-0086 slice), Open questions (default taken), Options, Recommendation, What the re-count found (2026-10-05, before options)
+
+### Community 1097 - "L-0537 direction - Node.js development standards set (T-0086 slice)"
+Cohesion: 0.25
+Nodes (7): Approval, Ask, L-0537 direction - Node.js development standards set (T-0086 slice), Open questions (default taken), Options, Recommendation, What the re-count found (2026-10-05, before options)
+
+### Community 1098 - "L-0645: crew_ghdeploy.py identify - exactly one new workflow run, or could-not-tell          status: spec   risk: high"
+Cohesion: 0.25
+Nodes (7): Approval, Evidence, Exclusions, Intent, L-0645: crew_ghdeploy.py identify - exactly one new workflow run, or could-not-tell          status: spec   risk: high, Touch, Unknowns
+
+### Community 1099 - "L-0667: /crew:graph - one command for graph status, the sanctioned refresh and queries"
+Cohesion: 0.25
+Nodes (7): Ask, Depends on, L-0667: /crew:graph - one command for graph status, the sanctioned refresh and queries, Measured (origin/main `155fe6d8`, crew 1.0.322), Open questions for the owner (recommendation applies), Options, Recommendation
+
+### Community 1100 - "T-0011 direction"
+Cohesion: 0.25
+Nodes (7): Ask, Open questions, Options, Owner decision 2026-09-30 - catch up with main by MERGE, never rebase, Owner decision 2026-09-30 - run the suites in parallel (pytest-xdist installed, capped at 4), Recommendation, T-0011 direction
+
+### Community 1101 - "T-0027 direction - T-0010 round-6 accepted findings follow-up"
+Cohesion: 0.25
+Nodes (7): Ask, Findings (round 6, verbatim), Owner decision 2026-09-30 - catch up with main by MERGE, never rebase, Owner decision 2026-09-30 - run the suites in parallel (pytest-xdist installed, capped at 4), Split 2026-09-30 (owner 2026-09-30 "Triage pass now"), T-0027 direction - T-0010 round-6 accepted findings follow-up, Wanted
+
+### Community 1102 - "T-0032 direction - cross-session messaging: the bridge as the doorbell"
+Cohesion: 0.25
+Nodes (7): Direction check 2026-10-04, Open questions, Owner decision 2026-09-30 - catch up with main by MERGE, never rebase, Owner decision 2026-09-30 - run the suites in parallel (pytest-xdist installed, capped at 4), Recommendation, Scope, T-0032 direction - cross-session messaging: the bridge as the doorbell
+
+### Community 1103 - "T-0102 Linux tools on a Windows system, and SSM's limits: one marketplace reference skill"
+Cohesion: 0.25
+Nodes (7): Direction check 2026-10-04, Open questions for the owner, Options, Recommendation, T-0102 Linux tools on a Windows system, and SSM's limits: one marketplace reference skill, The ask, The problem
+
+### Community 1104 - "T-0502 direction - crew-setup _verify diagrams case as root"
+Cohesion: 0.25
+Nodes (7): Direction check 2026-10-04, Notes, Open questions for the owner, Owner decision 2026-09-30 - catch up with main by MERGE, never rebase, Owner decision 2026-09-30 - run the suites in parallel (pytest-xdist installed, capped at 4), Report (verbatim, from another repository's session (crew 1.0.59, bitbucket and obsidian-vault plugins), follow-up report relayed cross-session 2026-09-29 ~06:40 CDT; the reporter's line numbers are at crew 1.0.59 - re-verify against origin/main), T-0502 direction - crew-setup _verify diagrams case as root
+
+### Community 1105 - "Selection notes: L-0728 slice 2, Step 8 (task set for the outcome eval)"
+Cohesion: 0.25
+Nodes (7): 1. Task table, 2. Rejects (every `done` row, oldest first, with bucket where measured), 3. INDEX rows walked, Ambiguities in the procedure and what was chosen, Result, Selection notes: L-0728 slice 2, Step 8 (task set for the outcome eval), What the statements carry and what was left out of the defects (judgement calls)
+
+### Community 1106 - "Publishing mcp-servers to npm"
+Cohesion: 0.25
+Nodes (8): 1. One-time npm setup, 2. Token for CI, 3. Publish via CI (the intended path), 4. Publish manually (fallback), 5. Releasing an update, 6. Verify after first publish, 7. Troubleshooting, Publishing mcp-servers to npm
+
+### Community 1107 - "fix.md"
+Cohesion: 0.25
+Nodes (7): 0. Debug first if this is a defect, 1. Direction — one line, 2. Spec — six short sections, 3. Plan — one step, 4. Implement, tests, docs, 5. Review — one round, 6. Done
+
+### Community 1108 - "jira-sync.md"
+Cohesion: 0.25
+Nodes (7): Auth note, Discover tools, do not assume names, Posting once, Preconditions, Pull (default), Push (`--push --to <status>`), Sync at boundaries only
+
+### Community 1109 - "obsidian-sync.md"
+Cohesion: 0.25
+Nodes (7): Preconditions, Pull (default), Push (`--push`), The board file format — the module owns it, What is authoritative, When the vault is a git repo of its own, Writes stay in the vault
+
+### Community 1110 - "commands/reference.md"
+Cohesion: 0.25
+Nodes (7): `--api` (or no argument, if the repo exposes one), `--audit`, Every file starts with, `--features`, `--integrations`, The rule that makes this worth doing, When you finish
+
+### Community 1111 - "sdp-sync.md"
+Cohesion: 0.25
+Nodes (7): Configuration, Four SDP-specific traps, Preconditions, Pull (default), Push (`--push --to <status>`), Sync at boundaries only, The id, and the local key
+
+### Community 1112 - "split.md"
+Cohesion: 0.25
+Nodes (7): 1. Read the ticket before judging it, 2. Decide whether it is too large — with evidence, 3. Propose the split — do not create anything yet, 4. Confirm — one yes for the whole set, 5. Create, 6. Report, Preconditions — name the one that failed, stop
+
+### Community 1113 - "crew-hook.ps1"
+Cohesion: 0.32
+Nodes (3): Exit-Fault(), Test-CrewArmed(), Test-CrewPresent()
+
+### Community 1114 - "active_time_seconds"
+Cohesion: 0.29
+Nodes (4): active_time_seconds(), _parse_iso(), _sort_key(), _transcript_events()
+
+### Community 1115 - "value"
+Cohesion: 0.32
+Nodes (7): _json_spans(), string(), value(), ws(), mutate(), change(), change()
+
+### Community 1116 - "The five contradictions the document records about itself"
+Cohesion: 0.25
+Nodes (7): 1. Skills versus context bloat, 2. Custom subagents versus the clone pattern, 3. Auto-formatting hooks, 4. Planning mode versus manual plans, 5. Documentation volume, Reading the document after this, The five contradictions the document records about itself
+
+### Community 1117 - "House style"
+Cohesion: 0.25
+Nodes (7): Capitalization, doc-builder's reach, and its degraded paths, Generating it, Headings, House style, Palette, Which format
+
+### Community 1118 - "Runbooks"
+Cohesion: 0.25
+Nodes (7): Format, Generating from real work, Incident capture, Runbooks, The index, Verification is the whole value, When one gets written
+
+### Community 1119 - "Candidate standards (not gated)"
+Cohesion: 0.25
+Nodes (7): Candidate standards (not gated), NODE-08 A partial result says it is partial, and a complete one says it is complete, Node.js candidate standards (not gated), NODE-P1 Spawn a child process with an argument array, never a shell string built from input, NODE-P2 Check the HTTP status before treating the body as data; a failed read is an error, never empty data, NODE-P3 Send credentials only to the configured origin, Research rules not written here
+
+### Community 1120 - "Stack: Node.js and TypeScript (server and CLI)"
+Cohesion: 0.25
+Nodes (7): LSP, Pitfalls that cost time, Stack: Node.js and TypeScript (server and CLI), Standards, Verification, verify.json rules to propose, When this applies
+
+### Community 1121 - "Candidate standards (not gated)"
+Cohesion: 0.25
+Nodes (7): Candidate standards (not gated), Not assessed, PHP-01 Every SQL value goes through the driver's bound parameters or the framework's placeholder API, and identifiers come from an allow-list (research id inferred), PHP candidate standards (not gated), PHP-P1 Never `unserialize()` data an attacker can influence: decode it as JSON, PHP-P2 Escape output for its context at every echo of request or stored data, PHP-P3 Security decisions use strict comparison (`===`, `in_array(..., true)`, `hash_equals`)
+
+### Community 1122 - "Stack: PHP"
+Cohesion: 0.25
+Nodes (7): LSP, Pitfalls that cost time, Stack: PHP, Standards, Verification, verify.json rule to propose, When this applies
+
+### Community 1123 - "Stack: Terraform"
+Cohesion: 0.25
+Nodes (7): LSP, Pitfalls that cost time, Stack: Terraform, Standards, Verification, verify.json rule to propose, When this applies
+
+### Community 1124 - "sabotage_autopilot.py"
+Cohesion: 0.25
+Nodes (3): _first_file(), test_first_file_raises_when_no_layout_has_the_target(), test_first_file_resolves_either_layout_and_prefers_the_opt_in()
+
+### Community 1125 - "_isolated"
+Cohesion: 0.29
+Nodes (7): _isolated(), guarded_listdir(), guarded_open(), keys(), load_keys(), _no_real_crew_dir(), _under_real_crew()
+
+### Community 1126 - "_machine_path"
+Cohesion: 0.29
+Nodes (7): _machine_path(), _replace_file(), test_corrupt_machine_layer_asks(), test_corrupt_repo_layer_names_could_not_tell(), test_layer_absent_is_permissive(), test_machine_path_is_the_one_probed(), test_machine_problem_never_grants_and_asks()
+
+### Community 1127 - "test_no_proc_later_call_in_same_session_is_mine"
+Cohesion: 0.32
+Nodes (5): _bash_cli(), _kill_beat(), _shim_env(), test_no_proc_later_call_in_same_session_is_mine(), test_no_proc_other_session_is_live()
+
+### Community 1128 - "_hits"
+Cohesion: 0.25
+Nodes (6): _hits(), _kept_leaves(), _scan_files(), test_every_not_a_reader_entry_still_matches_a_line(), test_no_dropped_key_is_read(), _triples()
+
+### Community 1129 - "_held"
+Cohesion: 0.25
+Nodes (4): _held(), _spellings(), test_every_spelling_of_one_file_takes_the_same_lock(), test_the_lock_survives_the_rename_that_replaces_the_file()
+
+### Community 1130 - "_metrics"
+Cohesion: 0.39
+Nodes (8): _many(), _metrics(), test_metric_keeps_a_row_without_a_digest_out_of_the_baseline(), test_metric_not_enough_data(), test_metric_prints_the_rows_on_neither_side(), test_metric_record_is_invisible_to_existing_readers(), test_metric_splits_on_the_std_token(), test_metric_unknown_round_is_not_pooled()
+
+### Community 1131 - "_migrate_repo_over"
+Cohesion: 0.29
+Nodes (6): _migrate_global_over(), _migrate_repo_over(), _still_conflicting(), test_a_global_migrate_cannot_erase_a_tier_conflict(), test_a_repo_migrate_cannot_erase_a_tier_conflict(), test_sabotage_migrate_without_the_repeat_check()
+
+### Community 1132 - "test_explain_never_blocks_on_a_fifo_at_a_config_path"
+Cohesion: 0.25
+Nodes (4): _resolve_within(), _run_script(), test_a_fifo_at_the_config_path_is_unreadable_and_never_blocks(), test_explain_never_blocks_on_a_fifo_at_a_config_path()
+
+### Community 1133 - "test_failed_credential_command_stderr_is_never_reported"
+Cohesion: 0.14
+Nodes (4): test_failed_credential_command_stderr_is_never_reported(), test_module_imports_without_pwd(), test_run_non_utf8_output_is_unknown_never_raises(), test_stripped_env_drops_config_dir_pointers()
+
+### Community 1134 - "test_promote_gate_rows.py"
+Cohesion: 0.32
+Nodes (3): _row(), _table(), test_the_newest_row_decides()
+
+### Community 1135 - "test_a_symlink_turned_regular_file_has_no_base"
+Cohesion: 0.29
+Nodes (5): _config(), _repo(), test_a_field_of_the_wrong_type_or_value_is_could_not_check(), test_a_submodule_turned_regular_file_is_linted(), test_a_symlink_turned_regular_file_has_no_base()
+
+### Community 1137 - "targets"
+Cohesion: 0.25
+Nodes (7): authorized_by, sqlmap, targets, kind, name, options, url
+
+### Community 1138 - "setup.md"
+Cohesion: 0.25
+Nodes (7): Step 1 — resolve `$LOCALGPU_HOME`, and say which one, Step 2 — is Ollama there, and is it serving, Step 3 — pull the two models, Step 4 — build the environment, Step 5 — write the config, Step 6 — register the MCP server, Step 7 — hand off, do not index
+
+### Community 1139 - "commands/install.md"
+Cohesion: 0.25
+Nodes (7): 1. The vault needs a name first, 2. Find out what this vault should be running, 2b. Install and enable, one plugin at a time, 3. Check the new vault's ports against every other vault's, 4. Register the MCP server, Report, The two vaults on this machine that need this
+
+### Community 1140 - "_make_stdout_safe"
+Cohesion: 0.25
+Nodes (5): Handing findings to crew, Steps, What must never happen, Running it from a checkout, and the half that cannot, _make_stdout_safe()
+
+### Community 1141 - "The review contract"
+Cohesion: 0.25
+Nodes (7): Sections, in this order, The artifact rubric, The method, The review contract, The verdict, What a bad review looks like, Your stance
+
+### Community 1142 - "Skill Pipeline"
+Cohesion: 0.25
+Nodes (8): Fixing a bad release, Skill Pipeline, Stage 1 — Author, Stage 2 — Validate, Stage 3 — Review, Stage 4 — Merge, Stage 5 — Release, Stage 6 — Distribute
+
+### Community 1143 - "Searching & inspecting"
 Cohesion: 0.25
 Nodes (7): Aggregations without hauling documents, `_cat` — the operator's friend, Common legacy-triage queries, Pagination — don't deep-page, Query DSL essentials, Searching & inspecting, Time ranges
 
-### Community 1675 - "Report palette"
-Cohesion: 0.29
-Nodes (6): Adding a brand, Masthead, Report palette, Severity — chip background and text, Structure, Writing the chips
+### Community 1144 - "AWS managed OpenSearch (Amazon OpenSearch Service)"
+Cohesion: 0.25
+Nodes (7): AWS managed OpenSearch (Amazon OpenSearch Service), Command map, Connection setup — always establish first, Helper script — use it instead of hand-signing curl, Safety rails — non-negotiable, What decides success — confirm before making calls, Which reference to read (read it before writing calls)
 
-### Community 1822 - "test_the_cli_announces_the_new_key_and_does_not_only_write_it_to_a_file"
+### Community 1145 - "Authentication, regions, and headers"
+Cohesion: 0.25
+Nodes (7): Authentication, regions, and headers, Generating an API key, Getting a token, Regional hosts, Required headers on every API call, Response envelope, Troubleshooting auth
+
+### Community 1146 - "Check Point Email Security API"
+Cohesion: 0.25
+Nodes (7): API map - which reference to read, Check Point Email Security API, Credentials - handle with care, Helper script, Quick start (the auth dance), Safety rails for destructive actions, Universal conventions
+
+### Community 1147 - "Live diagnostic tools"
+Cohesion: 0.25
+Nodes (7): Job-id key names are not uniform, Licensing and permissions, Live diagnostic tools, Not wired into this skill, Payloads, Platform support, The create-then-poll pattern
+
+### Community 1149 - "Cisco Meraki Dashboard API"
+Cohesion: 0.25
+Nodes (7): Changing configuration, Cisco Meraki Dashboard API, Quick start, Reading, Reference map, Safety rails, The one thing to internalize first
+
+### Community 1150 - "Cloudflare v4 API"
+Cohesion: 0.25
+Nodes (7): API map - which reference to read, Cloudflare v4 API, Helper script, Quick start, Response envelope, Safety rails for writes, Universal conventions
+
+### Community 1151 - "Symptom → cause → how to confirm"
+Cohesion: 0.25
+Nodes (7): "A hook is erroring on everything", "Every command feels laggy", "It compacts too early" / "context fills up immediately", "Startup is slow" / "it hangs after /clear", Symptom → cause → how to confirm, "The wrong skill keeps firing" / "a skill appears twice", "Too many tools / the model picks the wrong one"
+
+### Community 1152 - "Diagnose a slow or bloated Claude Code setup"
+Cohesion: 0.25
+Nodes (7): Diagnose a slow or bloated Claude Code setup, Related, Safety rails, Step 1 — Run the audit, Step 2 — Read the findings in this order, Step 3 — Reference map, Step 4 — Propose, then act
+
+### Community 1153 - "Drata API — Authentication"
+Cohesion: 0.25
+Nodes (7): Auth troubleshooting, Drata API — Authentication, Feeding credentials to the helper script, Option A — API key (simplest), Option B — OAuth2 client credentials (recommended for prod / CI), Regional hosts (get this right first), Secret hygiene
+
+### Community 1154 - "Drata Public API"
+Cohesion: 0.25
+Nodes (7): API map — which reference to read, API versions — v2 vs v1, Drata Public API, Helper script, Quick start, Safety rails for writes, Universal conventions
+
+### Community 1155 - "Devices: lookup, troubleshooting, remote actions"
+Cohesion: 0.25
+Nodes (7): Autopilot, Common diagnostic filters, Devices: lookup, troubleshooting, remote actions, Finding a device, Remote actions, The sparse-field trap, Troubleshooting a specific device
+
+### Community 1156 - "Receiving mail with Mailgun"
+Cohesion: 0.25
+Nodes (7): How it works, Receiving mail with Mailgun, Route actions, Route expressions (filters), Spam, Stored message fields (from `read --full`), Verifying webhook/forward POSTs (for the user's own server)
+
+### Community 1157 - "Concurrency, the dispatcher, and topic-per-job"
+Cohesion: 0.25
+Nodes (7): Concurrency notes, Concurrency, the dispatcher, and topic-per-job, Forum-group setup (topics mode), Reply routing (always unambiguous where it matters), Running the daemon, Two layouts (config: `telegram.mode`), Why a dispatcher
+
+### Community 1158 - "Power Automate via API"
+Cohesion: 0.25
+Nodes (7): Audience is the #1 failure, Power Automate via API, Quick reference, Red flags — stop, The edit workflow, Traps, Which API
+
+### Community 1159 - "Sophos Central API"
+Cohesion: 0.25
+Nodes (7): API map — which reference to read, Credentials — handle with care, Helper script, Quick start (the 3-step dance), Safety rails for destructive actions, Sophos Central API, Universal conventions
+
+### Community 1160 - "Alert notifications (Slack, PagerDuty, custom webhook)"
+Cohesion: 0.25
+Nodes (7): Alert notifications (Slack, PagerDuty, custom webhook), Block anatomy, Generic webhook / custom integration, Known gotcha — don't run Slack + PagerDuty carelessly together, PagerDuty, Slack, Verifying it's actually live
+
+### Community 1161 - "2. Automated active response"
+Cohesion: 0.25
+Nodes (7): 1. Static playbook, 2. Automated active response, Ad hoc trigger (no persistent binding — run once, right now), Custom command (your own script), Persistent active response — ossec.conf block, Runbooks — playbooks and automated active response, Safety — this is the highest-blast-radius part of the whole skill
+
+### Community 1162 - "Web research via Perplexity"
+Cohesion: 0.25
+Nodes (7): Boundaries — what does NOT come here, Filters — and the one tool that ignores them, Operator: is the server actually connected?, Pick the tool, Reporting what you found, Trigger honesty — read this once, Web research via Perplexity
+
+### Community 1163 - "Linux tools on a Windows system"
+Cohesion: 0.25
+Nodes (7): Crew users, Interpreters that are not where you expect, Line endings (CRLF), Linux tools on a Windows system, Path conversion (MSYS), Which shell a command lands in, WSL against Git Bash against PowerShell
+
+### Community 1164 - "Found while fixing the 0.19.92 fingerprint/budget review items, NOT fixed"
+Cohesion: 0.25
+Nodes (8): 1. A filename containing a NEWLINE still breaks the whole gate, not only the digest, 2. An `always` command can still be deferred by the budget, 3. `sabotage.py` needs its budget mutations re-checked if the arithmetic moves, 4. `HOLDER_AT` uses the same `tr -dc` coercion the deadline just lost, 5. The lock deadline is derived from PREDICTED cost, and an unpriced rule predicts nothing, 6. An untracked COLLAPSED directory still hashes as absent, 7. Nested submodules past the depth limit share one marker, Found while fixing the 0.19.92 fingerprint/budget review items, NOT fixed
+
+### Community 1165 - "AGENTS.md"
+Cohesion: 0.29
+Nodes (6): Code Review Rules, How to verify a change, The rule that bites every change, What this repo is, What to hunt for in review, Windows landmines
+
+### Community 1166 - "install-obsidian-plugins.ps1"
+Cohesion: 0.38
+Nodes (3): Fix(), Merge-JsonArray(), Pass()
+
+### Community 1167 - "6. The instruction surface is capped, and rationale lives outside the plugin"
+Cohesion: 0.29
+Nodes (6): 6. The instruction surface is capped, and rationale lives outside the plugin, Consequences, Context, Decision, History moved from the README, Rejected options
+
+### Community 1168 - "8. POSIX session typing stays; native resume does not cover it"
+Cohesion: 0.29
+Nodes (6): 8. POSIX session typing stays; native resume does not cover it, Consequences, Context, Decision, Rejected option, Trigger to re-evaluate
+
+### Community 1169 - "8. Verification, secrets, and browser tests"
+Cohesion: 0.29
+Nodes (6): 8. Verification, secrets, and browser tests, After database changes, Browser tests, Checks and rules are written together, Secrets, The verification map
+
+### Community 1170 - "02-memory-and-injection.md"
+Cohesion: 0.29
+Nodes (6): 1. Recommendation, 2. Comparison, 3. Injection mechanism (verified), 4. Reference design (Win + Linux), 5. Risks and costs, Sources
+
+### Community 1171 - "crew review, September 2026"
+Cohesion: 0.29
+Nodes (6): crew review, September 2026, Measured on this machine, 2026-09-23, Not verified, Verified defects found during the review, Where the three reviews agree, Where they disagree
+
+### Community 1172 - "L-0511 direction - Version bump and artifact refresh (codemap re-anchor, rules regen, graphify) happen ONCE at land, after the final catch-up merge, not on the build branch"
+Cohesion: 0.29
+Nodes (6): Ask, L-0511 direction - Version bump and artifact refresh (codemap re-anchor, rules regen, graphify) happen ONCE at land, after the final catch-up merge, not on the build branch, Open questions (default taken), Options, Recommendation, What origin/main `a555ff37` (crew 1.1.0) already does
+
+### Community 1173 - "L-0514 direction - INCOMPLETE review rounds retry automatically after T-0087's tool-failure refund, capped, instead of stopping the lane"
+Cohesion: 0.29
+Nodes (6): Ask, L-0514 direction - INCOMPLETE review rounds retry automatically after T-0087's tool-failure refund, capped, instead of stopping the lane, Open questions (default taken), Options, Recommendation, What origin/main `a555ff37` (crew 1.1.0) already does
+
+### Community 1174 - "Cloud handoff: L-0522 (PR 2 of 3)"
+Cohesion: 0.29
+Nodes (6): Before landing, Cloud handoff: L-0522 (PR 2 of 3), Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code, Review ledger and receipt
+
+### Community 1175 - "Cloud handoff: L-0536"
+Cohesion: 0.29
+Nodes (6): Before landing, Cloud handoff: L-0536, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code, The finding that shapes this ticket
+
+### Community 1176 - "Cloud handoff: L-0537"
+Cohesion: 0.29
+Nodes (6): Before landing, Cloud handoff: L-0537, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code, The finding that shapes this ticket
+
+### Community 1177 - "L-0538 direction - Angular 2+ (AngularJS 1.x out of scope, owner 2026-09-28) development standards set (T-0086 slice)"
+Cohesion: 0.29
+Nodes (6): Approval, Ask, L-0538 direction - Angular 2+ (AngularJS 1.x out of scope, owner 2026-09-28) development standards set (T-0086 slice), Open questions (default taken), Options, Recommendation
+
+### Community 1178 - "Cloud handoff: L-0551"
+Cohesion: 0.29
+Nodes (6): Before landing, Cloud handoff: L-0551, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code, What PR #394 looks like it covers
+
+### Community 1179 - "L-0640 direction - next.md: who a ticket waits on, and what happens next"
+Cohesion: 0.29
+Nodes (6): Ask, Depends on, Facts, L-0640 direction - next.md: who a ticket waits on, and what happens next, Open questions for the owner, Recommendation
+
+### Community 1180 - "L-0644: crew_ghdeploy.py prepare - refuse or snapshot before a GitHub Actions dispatch          status: direction   risk: high   priority: high"
+Cohesion: 0.29
+Nodes (6): Decision (kept from the owner's 2026-09-26 direction and plan.md "Design"), Depends on, L-0644: crew_ghdeploy.py prepare - refuse or snapshot before a GitHub Actions dispatch          status: direction   risk: high   priority: high, Open questions for the owner, Options considered, Problem
+
+### Community 1181 - "L-0645: crew_ghdeploy.py identify - exactly one new workflow run, or could-not-tell          status: direction   risk: high   priority: high"
+Cohesion: 0.29
+Nodes (6): Decision (kept from the owner's 2026-09-26 direction: "more than one candidate, or none within a timeout, is could-not-tell: stop, never guess"), Depends on, L-0645: crew_ghdeploy.py identify - exactly one new workflow run, or could-not-tell          status: direction   risk: high   priority: high, Open questions for the owner, Options considered, Problem
+
+### Community 1182 - "L-0646: crew_ghdeploy.py watch - pass, fail or unknown from the run and its deploy job          status: direction   risk: high   priority: high"
+Cohesion: 0.29
+Nodes (6): Decision (kept from the owner's 2026-09-26 direction and plan.md "Design"), Depends on, L-0646: crew_ghdeploy.py watch - pass, fail or unknown from the run and its deploy job          status: direction   risk: high   priority: high, Open questions for the owner, Options considered, Problem
+
+### Community 1183 - "L-0647: crew_ghdeploy.py record and the /crew:promote github sequence          status: direction   risk: high   priority: high"
+Cohesion: 0.29
+Nodes (6): Decision (kept from the owner's 2026-09-26 direction: "records pass or fail, with a failed job's log excerpt, in .work/PROMOTIONS.md"), Depends on, L-0647: crew_ghdeploy.py record and the /crew:promote github sequence          status: direction   risk: high   priority: high, Open questions for the owner, Options considered, Problem
+
+### Community 1184 - "L-0648: promote-gate reads the github entry - the sha input must be the reviewed HEAD          status: direction   risk: high   priority: high"
+Cohesion: 0.29
+Nodes (6): Decision (kept from plan.md "Design", promote-gate section, minus what T-0505 and T-0062 took), Depends on, L-0648: promote-gate reads the github entry - the sha input must be the reviewed HEAD          status: direction   risk: high   priority: high, Open questions for the owner, Options considered, Problem
+
+### Community 1185 - "A `--goal` handoff is checked against the goal file, not the branch and head (L-0658)"
+Cohesion: 0.29
+Nodes (6): A `--goal` handoff is checked against the goal file, not the branch and head (L-0658), Ask, Depends on, Open questions for the owner (default taken), Options, Recommendation
+
+### Community 1186 - "L-0666: autopilot stop messages name only owner decisions (a contract test over every stop)"
+Cohesion: 0.29
+Nodes (6): Ask, Depends on, L-0666: autopilot stop messages name only owner decisions (a contract test over every stop), Open questions for the owner (recommendation applies), Options, Recommendation
+
+### Community 1187 - "L-0685 direction - gizmoduck bootstrap.sh without sudo, and a CI and containers guide (external report item 9)"
+Cohesion: 0.29
+Nodes (6): Ask, Depends on / blocks, L-0685 direction - gizmoduck bootstrap.sh without sudo, and a CI and containers guide (external report item 9), Options, Recommendation, What the code does today
+
+### Community 1188 - "T-0030 spike (plan step 1)"
+Cohesion: 0.29
+Nodes (6): 1. Remote acceptance - DONE 2026-09-25 ~21:30 CDT, owner-approved, 2, 4, 5. Identity across /clear, heartbeat survival, PID proof - NOT YET RUN, 3. Owner signal - PARTIAL (2026-09-25, owner's screenshot), 4-5 (Windows). Heartbeat survival and PID proof - MEASURED by win-repo-2 on DADEUSH-DESKTOP, 2026-09-26, Python 3.14.6, ELEVATED (IsUserAnAdmin=True), 6. Hooks - PARTIAL, T-0030 spike (plan step 1)
+
+### Community 1189 - "on"
+Cohesion: 0.29
+Nodes (7): on, pull_request, push, schedule, workflow_dispatch, branches, cron
+
+### Community 1190 - "angular-lsp"
+Cohesion: 0.29
+Nodes (6): angular-lsp, Install, Verified, and not, What it registers, Why a launcher and not `ngserver --stdio`, Why only `.html`
+
+### Community 1191 - "researcher.md"
+Cohesion: 0.29
+Nodes (6): How this role runs: Kimi first, you when it cannot (L-0777), Refuse to answer from memory, Sourcing, What you never do, What you return, Where you look, in order
+
+### Community 1192 - "reviewer.md"
+Cohesion: 0.29
+Nodes (6): Checks that cannot fail, Output, Read the map first, Scope, Start from `/crew:review`, and know what a direct dispatch skips, Which diff
+
+### Community 1193 - "security.md"
+Cohesion: 0.29
+Nodes (6): How this role runs: Kimi first, you when it cannot (L-0777), Infrastructure facts belong in one place, Least privilege is a review question with an answer, The family check covers the Kimi path, not you, The pipeline and the supply chain are in scope, Threat-model the change, not the system
+
+### Community 1194 - "Instruction-surface budgets (crew 1.0, T8)"
+Cohesion: 0.29
+Nodes (5): Command file budget, Configuration reference, Instruction-surface budgets (crew 1.0, T8), Plugin Markdown total, test_config_md_states_the_measured_key_counts()
+
+### Community 1195 - "commands/promote.md"
+Cohesion: 0.29
+Nodes (6): After, `--dry-run`, `--status`, The change request, The merge gate, The sequence
+
+### Community 1196 - "verify.md"
+Cohesion: 0.29
+Nodes (6): A rule passes only on a completion record, Environment pinning, Exit 77 is SKIP, `--price` (operator only, never from Stop), `--stamp-reach` (operator only, L-0562), The per-rule record replaces the single marker
+
+### Community 1197 - "setup-walkthrough.sh"
+Cohesion: 0.52
+Nodes (6): bad(), CLAUDE_PLUGIN_ROOT, CLAUDE_PROJECT_DIR, has(), ok(), setup-walkthrough.sh script
+
+### Community 1198 - "_crew_gate_quiet_flush"
+Cohesion: 0.29
+Nodes (7): _crew_gate_counts(), _crew_gate_emit(), _crew_gate_exit_line(), _crew_gate_on_exit(), _crew_gate_quiet_flush(), _crew_gate_run_cleanup(), _crew_gate_verdict_line()
+
+### Community 1199 - "crew-brainstorm"
+Cohesion: 0.29
+Nodes (6): Core principle, crew-brainstorm, Red flags, The hard gate, The method, Working in existing codebases
+
+### Community 1200 - "The machine-global config walkthrough"
+Cohesion: 0.29
+Nodes (6): 1. Show what is in effect, and where each value comes from, 2. Ask, one block at a time, 3. Show the plan, then write, 4. Say what this did not do, and what was saved, Rules that are not negotiable, The machine-global config walkthrough
+
+### Community 1201 - "Candidate standards (not gated)"
+Cohesion: 0.29
+Nodes (6): Angular 2+ candidate standards (not gated), Candidate standards (not gated), NG-07 A failed read renders as "could not verify" and disables every write it feeds, NG-P1 No `bypassSecurityTrust*` on content a user, contact or model can author, NG-P2 HTTP interceptors attach credentials only to allow-listed origins, Research rules not built here
+
+### Community 1202 - "Stack: Bash"
+Cohesion: 0.29
+Nodes (6): LSP, Pitfalls that cost time, Stack: Bash, Verification, verify.json rule to propose, When this applies
+
+### Community 1203 - ".NET candidate standards (not gated)"
+Cohesion: 0.29
+Nodes (6): Candidate standards (not gated), Conventions (no id, no self-check row), DOTNET-P1 Never block on async code (`.Result`, `.Wait()`, `GetAwaiter().GetResult()`), DOTNET-P2 Do not create an `HttpClient` per call: use `IHttpClientFactory` or one long-lived client, .NET candidate standards (not gated), Research rules not built here
+
+### Community 1204 - "Candidate standards (not gated)"
+Cohesion: 0.29
+Nodes (6): Candidate standards (not gated), Not assessed, SQL-17 SQL Server: session SET options are part of the change, SQL candidate standards (not gated), SQL-P1 PostgreSQL: a `SECURITY DEFINER` function pins `search_path` and revokes `EXECUTE` from `PUBLIC`, SQL-P2 PostgreSQL: index a populated table `CONCURRENTLY`, in a migration that runs outside a transaction
+
+### Community 1205 - "Candidate standards (not gated)"
+Cohesion: 0.29
+Nodes (6): Candidate standards (not gated), Settled questions, TERRAFORM-03 No literal account IDs or ARNs: derive them (research id inferred), TERRAFORM-12 CloudWatch log groups are encrypted with a customer-managed KMS key (research id inferred), Terraform candidate standards (not gated), TERRAFORM-P1 Secrets never surface as outputs, and sensitive inputs are `sensitive = true`
+
+### Community 1206 - "Stack: Web testing (Playwright)"
+Cohesion: 0.29
+Nodes (6): MCP wiring, Pitfalls that cost time, Stack: Web testing (Playwright), Verification, verify.json rules, When this applies
+
+### Community 1207 - "_isolated"
+Cohesion: 0.33
+Nodes (5): _isolated(), guarded_listdir(), guarded_open(), _no_real_crew_dir(), _under_real_crew()
+
+### Community 1208 - "registry_problems"
+Cohesion: 0.29
+Nodes (5): _leaves(), registry_problems(), _same(), test_production_hours_refused_in_repo(), test_s23_unknown_layer_class()
+
+### Community 1209 - "test_holds_exception_is_unknown"
+Cohesion: 0.29
+Nodes (4): test_holds_exception_is_unknown(), test_probe_error_is_unmeasured(), boom(), test_windows_probe_error_is_unmeasured()
+
+### Community 1210 - "_dangling_links"
+Cohesion: 0.29
+Nodes (5): _dangling_links(), _link(), test_a_dangling_symlink_at_a_config_path_is_unreadable(), test_an_absent_path_and_a_live_link_are_not_unreadable(), test_sabotage_a_dangling_link_reads_as_absent()
+
+### Community 1211 - "_dead_pid"
+Cohesion: 0.29
+Nodes (4): _dead_pid(), test_launch_sweeps_stale_sealed_directories(), test_sweep_leaves_a_directory_another_user_owns(), test_sweep_leaves_a_symlink_at_a_dead_pid_name()
+
+### Community 1212 - "_resolve_bash"
 Cohesion: 0.33
 Nodes (6): _resolve_bash(), test_the_cli_announces_the_new_key_and_does_not_only_write_it_to_a_file(), 1. ~~Under PowerShell the crew suite runs against WSL bash and 52 tests fail~~ — CLOSED 2026-09-13 (crew 0.19.28), 2. The fix for #1 makes `scripts/check-marketplace.py` hang, 3. ~~`crew_upgrade.py` prints schema 3's added keys at the CLI and not schema 5's~~ — CLOSED 2026-09-13 (crew 0.19.28), The crew suite and the marketplace checker need contradictory shells on Windows
 
+### Community 1213 - "test_a_fifo_commondir_does_not_block"
+Cohesion: 0.33
+Nodes (3): _finishes_within(), test_a_fifo_commondir_does_not_block(), test_a_fifo_git_pointer_does_not_block()
+
+### Community 1214 - "_git"
+Cohesion: 0.52
+Nodes (6): _git(), _subdir_repo(), write_handoff(), test_check_counts_the_source_of_a_rename_onto_the_handoff(), test_check_does_not_exempt_a_top_level_namesake_from_a_subdirectory(), test_check_exempts_the_handoff_when_root_is_a_subdirectory()
+
+### Community 1215 - "board_duplicate_lane.md"
+Cohesion: 0.29
+Nodes (6): Backlog, Done, In Progress, Ready, Ready, Review
+
+### Community 1216 - "board_with_archive.md"
+Cohesion: 0.29
+Nodes (6): Archive, Backlog, Done, In Progress, Ready, Review
+
+### Community 1217 - "optimize.md"
+Cohesion: 0.29
+Nodes (6): 1. Ask what kind of vault this is, 2. Cost each installed plugin, 3. Propose, don't batch, 4. Installs, same rule, 5. Splitting the vault is the last resort, and usually the wrong one, Large-vault housekeeping to mention, not silently change
+
+### Community 1218 - "Scheduling the gardener"
+Cohesion: 0.29
+Nodes (6): Drain a backlog, Generate the unit, Scheduling the gardener, Unattended permissions, Verify a schedule is actually working, What runs: one bounded pass
+
+### Community 1219 - "Note templates"
+Cohesion: 0.29
+Nodes (6): Empty values are deliberate, Note templates, Substitution is a literal string replace, and it is not optional, Tags, Two things to watch, What the guard checks, and what it does not
+
+### Community 1220 - "powershell-lsp"
+Cohesion: 0.29
+Nodes (7): `-ExecutionPolicy RemoteSigned`, and what it changes, Install, powershell-lsp, The launcher, Use pwsh-lsp instead if you can, Verified, and not, What it registers
+
+### Community 1221 - "find_verdict"
+Cohesion: 0.29
+Nodes (4): find_verdict(), _sabotage_evidence_gate(), lax(), test_verdict_is_a_line_not_a_substring()
+
+### Community 1222 - "sql-lsp"
+Cohesion: 0.29
+Nodes (6): Connecting it to a database is your decision, Install, sql-lsp, Verified, and not, What it registers, What works without a database, and what does not
+
+### Community 1223 - "Add-OrRefreshMcpServer"
+Cohesion: 0.62
+Nodes (7): Add-McpServer(), Add-OrRefreshMcpServer(), Get-ClaudeMcpServers(), Get-McpRegistrationCommand(), Test-ClaudeAvailable(), Test-McpServerRegistered(), Write-WarnErr()
+
+### Community 1224 - "Skill Authoring Standard"
+Cohesion: 0.29
+Nodes (7): 1. Directory layout, 2. Frontmatter, 3. Writing the `description`, 4. Body structure, 5. Style rules, 6. Before merging a new or changed skill, Skill Authoring Standard
+
+### Community 1225 - "Dashboards & saved objects"
+Cohesion: 0.29
+Nodes (6): Dashboards & saved objects, Editing individual objects, Index-pattern references are the usual gotcha, Path & headers — the three things people get wrong, The workflow that keeps you sane: export → edit → import, When direct API signing won't work
+
+### Community 1226 - "Inventory and status"
+Cohesion: 0.29
+Nodes (6): Inventory and status, Licensing: detect the model before you call, Self-audit, Status, Two different device lists, Uplink health
+
+### Community 1227 - "MS / Catalyst switching"
+Cohesion: 0.29
+Nodes (6): Access control lists — full replacement, Cycling a port — disruptive, MS / Catalyst switching, Ports, Stacks and L3 interfaces, STP, QoS, multicast, DHCP
+
+### Community 1228 - "API map"
+Cohesion: 0.29
+Nodes (6): API map, Key resource paths, Pagination, Response envelope, Scope: zone vs account, WAF / firewall: use the Rulesets engine
+
+### Community 1229 - "Authentication"
+Cohesion: 0.29
+Nodes (6): Authentication, Creating and scoping a token, Least-privilege quick picks, Secret handling, Set the ids too, not just the token, Verify before doing anything
+
+### Community 1230 - "Report palette"
+Cohesion: 0.29
+Nodes (6): Adding a brand, Masthead, Report palette, Severity — chip background and text, Structure, Writing the chips
+
+### Community 1231 - "interface"
+Cohesion: 0.29
+Nodes (6): interface, default_prompt, display_name, short_description, policy, allow_implicit_invocation
+
+### Community 1232 - "Apps: Win32/LOB deployment and troubleshooting"
+Cohesion: 0.29
+Nodes (6): Apps: Win32/LOB deployment and troubleshooting, Assignments, Detection rules, Listing apps, Troubleshooting install failures, Uploading a Win32 app (.intunewin)
+
+### Community 1233 - "Intune via Microsoft Graph"
+Cohesion: 0.29
+Nodes (6): Before doing anything: establish auth, Intune via Microsoft Graph, Making requests, Task routing, v1.0 vs beta, Working practices
+
+### Community 1234 - "jq_absence.sh"
+Cohesion: 0.52
+Nodes (6): drive(), fail(), log_has(), pass(), sent_urls(), jq_absence.sh script
+
+### Community 1235 - "Getting a Telegram bot token"
+Cohesion: 0.29
+Nodes (6): Create the bot, Getting a Telegram bot token, Let the bot read free-text replies in a group (topics mode only), Manage or recover the token, Security, Store it as an environment variable
+
+### Community 1236 - "Telegram setup"
+Cohesion: 0.29
+Nodes (6): 1. Create the bot & get a token, 2. Get your chat_id, 3. Wire it up, Groups & multiple people, Telegram setup, Two-way (waiting for a reply)
+
+### Community 1237 - "Starting configurations"
+Cohesion: 0.29
+Nodes (6): 1. Solo developer — sane personal defaults, 2. Shared repo — committed team config, 3. Locked down — regulated or production-adjacent, 4. Fleet rollout — managed settings, Quick path for "just make it better, I don't want to think about it", Starting configurations
+
+### Community 1238 - "Authentication, Whoami, and Tenant Resolution"
+Cohesion: 0.29
+Nodes (6): 1. Obtain a bearer token, 2. Whoami — discover who the credential belongs to, 3. Partner and organization credentials, 4. Common auth failures, 5. Credential roles (set at creation in Central Admin), Authentication, Whoami, and Tenant Resolution
+
+### Community 1239 - "Firewall Management API (`{dataRegion}/firewall/v1`)"
+Cohesion: 0.29
+Nodes (6): Firewall Management API (`{dataRegion}/firewall/v1`), Firmware upgrades, Groups, Inventory, MDR threat feeds, Recipes
+
+### Community 1240 - "Indexer API reference — port 9200"
+Cohesion: 0.29
+Nodes (6): Aggregations (counts / top-N without hauling documents), Discover what's there, Indexer API reference — port 9200, Key alert fields, Practical notes, Query DSL patterns
+
+### Community 1241 - "Editing the manager's ossec.conf over SSH"
+Cohesion: 0.29
+Nodes (6): Editing the manager's ossec.conf over SSH, Reachability — read this first, Related, but separate, validation surfaces, Safety rules this skill follows, Setup, The safe-edit flow (`apply`)
+
+### Community 1242 - "test_apply_creates_local_scratch_files_before_the_backup_and_cleanup_tracks_only_what_it_created"
+Cohesion: 0.29
+Nodes (3): test_apply_creates_local_scratch_files_before_the_backup_and_cleanup_tracks_only_what_it_created(), test_apply_validates_the_block_file_before_taking_any_backup(), spy_run()
+
+### Community 1243 - "What AWS Systems Manager will and will not carry"
+Cohesion: 0.29
+Nodes (6): Getting the complete output, Limits, Payloads going in, Session Manager, The cut is silent, What AWS Systems Manager will and will not carry
+
+### Community 1244 - "Changed — crew 1.2.43: every crew test runs under a home of its own (L-0709)"
+Cohesion: 0.33
+Nodes (3): Changed — crew 1.2.43: every crew test runs under a home of its own (L-0709), built(), _traced()
+
+### Community 1245 - "case_no_step_launches_pwsh_directly"
+Cohesion: 0.33
+Nodes (4): Changed — repository: the repo's own pwsh launches run on a private startup-profile cache (T-0506), T-0506 plan, Acceptance checks, case_no_step_launches_pwsh_directly()
+
+### Community 1246 - "test_ps1_refuses_a_map_that_is_not_a_regular_file"
+Cohesion: 0.47
+Nodes (3): Fixed — crew 1.2.19: the promote-gate review tests' PowerShell cases run serially (L-0759), test_ps1_refuses_a_map_that_is_not_a_regular_file(), test_ps1_without_python_blocks_a_declared_deploy()
+
+### Community 1247 - "Upgrade report"
+Cohesion: 0.33
+Nodes (5): Added by the graph, Anchors left stale on purpose, Config, Contradictions — kept in the map, verify by hand, Upgrade report
+
+### Community 1248 - "1. `/crew:promote` stays unarmed in this repo"
+Cohesion: 0.33
+Nodes (5): 1. `/crew:promote` stays unarmed in this repo, Consequences, Context, Decision, Why not arm it
+
+### Community 1249 - "2. No MCP server for ChatGPT; `codex:codex-rescue` as-is"
+Cohesion: 0.33
+Nodes (5): 2. No MCP server for ChatGPT; `codex:codex-rescue` as-is, Consequences, Context, Decision, Why not build it
+
+### Community 1250 - "15. Optional: Teams and Telegram notifications"
+Cohesion: 0.33
+Nodes (5): 15. Optional: Teams and Telegram notifications, Payload discipline, Teams, Telegram, Two-way is available and mostly a bad idea
+
+### Community 1251 - "Build procedure (useful-claude-add-ons, docs-only handoff PR -> implemented PR)"
+Cohesion: 0.33
+Nodes (5): Build procedure (useful-claude-add-ons, docs-only handoff PR -> implemented PR), CI load, Cloud ticket IDs (owner rule 2026-10-05), Stacked builds (when a parameter DEPENDS_ON names another PR branch), Ticket IDs (owner rule 2026-10-04)
+
+### Community 1252 - "07-web-testing-research.md"
+Cohesion: 0.33
+Nodes (5): 1. Recommended toolset (versions as of 2026-09-23), 2. Design, 3. Alternatives and why Playwright wins for validation, 4. Risks, Sources (verified, fetched today)
+
+### Community 1253 - "Runbook: roll back a bad merge to `main`"
+Cohesion: 0.33
+Nodes (5): Blast radius, so you know what you are racing, Runbook: roll back a bad merge to `main`, Steps, Verification record, When to use this
+
+### Community 1254 - "Cloud handoff: L-0511"
+Cohesion: 0.33
+Nodes (5): Before landing, Cloud handoff: L-0511, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
+
+### Community 1255 - "Cloud handoff: L-0514"
+Cohesion: 0.33
+Nodes (5): Before landing, Cloud handoff: L-0514, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
+
+### Community 1256 - "L-0517 direction - heavy-run logs each lane's slot wait (lane, slot, waited seconds, start/end) so contention is measurable"
+Cohesion: 0.33
+Nodes (5): Ask, L-0517 direction - heavy-run logs each lane's slot wait (lane, slot, waited seconds, start/end) so contention is measurable, Open questions (default taken), Options, Recommendation
+
+### Community 1257 - "Cloud handoff: L-0517"
+Cohesion: 0.33
+Nodes (5): Before landing, Cloud handoff: L-0517, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
+
+### Community 1258 - "L-0518 direction - T-0085 follow-up: round-4 accepted findings"
+Cohesion: 0.33
+Nodes (5): Approval, L-0518 direction - T-0085 follow-up: round-4 accepted findings, Open questions (default taken), Options, Recommendation
+
+### Community 1259 - "Cloud handoff: L-0519"
+Cohesion: 0.33
+Nodes (5): Before landing, Cloud handoff: L-0519, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
+
+### Community 1260 - "L-0522 PR 2 - plan (rush/h3-review, ported onto main)"
+Cohesion: 0.33
+Nodes (3): L-0522 PR 2 - plan (rush/h3-review, ported onto main), after_review_refresh(), beyond_anchor_stop()
+
+### Community 1261 - "L-0528 direction - review_run.py: EXIT_UNVERIFIED and EXIT_PROBE_LIMITED are both 5"
+Cohesion: 0.33
+Nodes (5): Ask, L-0528 direction - review_run.py: EXIT_UNVERIFIED and EXIT_PROBE_LIMITED are both 5, Open questions (default taken), Options, Recommendation
+
+### Community 1262 - "Cloud handoff: L-0528"
+Cohesion: 0.33
+Nodes (5): Before landing, Cloud handoff: L-0528, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
+
+### Community 1263 - "L-0530 direction - crew_tracker maps INDEX statuses merged, approved and new (and land-blocked) to lanes"
+Cohesion: 0.33
+Nodes (5): Ask, L-0530 direction - crew_tracker maps INDEX statuses merged, approved and new (and land-blocked) to lanes, Open questions (default taken), Options, Recommendation
+
+### Community 1264 - "Cloud handoff: L-0532"
+Cohesion: 0.33
+Nodes (5): Before landing, Cloud handoff: L-0532, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
+
+### Community 1265 - "Cloud handoff: L-0533"
+Cohesion: 0.33
+Nodes (5): Before landing, Cloud handoff: L-0533, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
+
+### Community 1266 - "Cloud handoff: L-0534"
+Cohesion: 0.33
+Nodes (5): Before landing, Cloud handoff: L-0534, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
+
+### Community 1267 - "Cloud handoff: L-0535"
+Cohesion: 0.33
+Nodes (5): Before landing, Cloud handoff: L-0535, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
+
+### Community 1268 - "Cloud handoff: L-0538"
+Cohesion: 0.33
+Nodes (5): Before landing, Cloud handoff: L-0538, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
+
+### Community 1269 - "Cross-session dependencies `<channel>:<id>` in the autopilot wave"
+Cohesion: 0.33
+Nodes (5): Cross-session dependencies `<channel>:<id>` in the autopilot wave, Options, Questions answered with the recommended option (owner not available 2026-10-04), Scope, Why it is a separate ticket
+
+### Community 1270 - "Cloud handoff: L-0633"
+Cohesion: 0.33
+Nodes (5): Before landing, Cloud handoff: L-0633, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
+
+### Community 1271 - "The wave refuses a ticket whose built-against contract hash no longer matches"
+Cohesion: 0.33
+Nodes (5): Options, Questions answered with the recommended option (owner not available 2026-10-04), Scope, The wave refuses a ticket whose built-against contract hash no longer matches, Why it is a separate ticket
+
+### Community 1272 - "Cloud handoff: L-0634"
+Cohesion: 0.33
+Nodes (5): Before landing, Cloud handoff: L-0634, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
+
+### Community 1273 - "Cloud handoff: L-0636"
+Cohesion: 0.33
+Nodes (5): Before landing, Cloud handoff: L-0636, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
+
+### Community 1274 - "Cloud handoff: L-0637"
+Cohesion: 0.33
+Nodes (5): Before landing, Cloud handoff: L-0637, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
+
+### Community 1275 - "Cloud handoff: L-0648"
+Cohesion: 0.33
+Nodes (5): Before landing, Cloud handoff: L-0648, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
+
+### Community 1276 - "Cloud handoff: L-0653"
+Cohesion: 0.33
+Nodes (5): Before landing, Cloud handoff: L-0653, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
+
+### Community 1277 - "L-0653 plan - sleep log and morning summary"
+Cohesion: 0.33
+Nodes (5): Decisions, L-0653 plan - sleep log and morning summary, Step 1: text, file, call sites, Step 2: the command and docs, Steps
+
+### Community 1278 - "Cloud handoff: L-0656"
+Cohesion: 0.33
+Nodes (5): Before landing, Cloud handoff: L-0656, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
+
+### Community 1279 - "Cloud handoff: L-0657"
+Cohesion: 0.33
+Nodes (5): Before landing, Cloud handoff: L-0657, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
+
+### Community 1280 - "L-0664: promote-gate.ps1 treats a workflow dispatch of a declared deploy workflow as that deploy"
+Cohesion: 0.33
+Nodes (5): Approval, L-0664: promote-gate.ps1 treats a workflow dispatch of a declared deploy workflow as that deploy, Options considered, Problem, Recommendation
+
+### Community 1281 - "Cloud handoff: L-0664"
+Cohesion: 0.33
+Nodes (5): Before landing, Cloud handoff: L-0664, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
+
+### Community 1282 - "L-0665: promote-gate reads the newest PROMOTIONS.md row for an environment and sha, not the first"
+Cohesion: 0.33
+Nodes (5): Approval, L-0665: promote-gate reads the newest PROMOTIONS.md row for an environment and sha, not the first, Options considered, Problem, Recommendation
+
+### Community 1283 - "Cloud handoff: L-0666"
+Cohesion: 0.33
+Nodes (5): Before landing, Cloud handoff: L-0666, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
+
+### Community 1284 - "Cloud handoff: L-0670"
+Cohesion: 0.33
+Nodes (5): Before landing, Cloud handoff: L-0670, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
+
+### Community 1285 - "Cloud handoff: L-0675"
+Cohesion: 0.33
+Nodes (5): Before landing, Cloud handoff: L-0675, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
+
+### Community 1286 - "L-0684 direction - gizmoduck tool lookup: one tool home, and an explicit override beats PATH (external report item 10)"
+Cohesion: 0.33
+Nodes (5): Ask, Depends on / blocks, L-0684 direction - gizmoduck tool lookup: one tool home, and an explicit override beats PATH (external report item 10), Options, Recommendation
+
+### Community 1287 - "Cloud handoff: L-0684"
+Cohesion: 0.33
+Nodes (5): Before landing, Cloud handoff: L-0684, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
+
+### Community 1288 - "B-124 (CLDDEV-124) - review record"
+Cohesion: 0.33
+Nodes (5): B-124 (CLDDEV-124) - review record, Process note - a guard was worked around, Round 1 - Codex gpt-6.2-sol (family gpt), Round 2 - Codex gpt-6.2-sol (family gpt), Round 3 - refresh onto main (author: Claude, crew-win workflow, 2026-12-12; not a review)
+
+### Community 1289 - "Cloud handoff: T-0027"
+Cohesion: 0.33
+Nodes (5): Before landing, Cloud handoff: T-0027, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
+
+### Community 1290 - "Cloud handoff: T-0054"
+Cohesion: 0.33
+Nodes (5): Before landing, Cloud handoff: T-0054, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
+
+### Community 1291 - "Cloud handoff: T-0055"
+Cohesion: 0.33
+Nodes (5): Before landing, Cloud handoff: T-0055, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
+
+### Community 1292 - "Cloud handoff: T-0093"
+Cohesion: 0.33
+Nodes (5): Before landing, Cloud handoff: T-0093, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
+
+### Community 1293 - "Cloud handoff: T-0102"
+Cohesion: 0.33
+Nodes (5): Before landing, Cloud handoff: T-0102, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
+
+### Community 1294 - "Cloud handoff: T-0506"
+Cohesion: 0.33
+Nodes (5): Before landing, Cloud handoff: T-0506, Dependencies and work order, Open questions for the owner (recommended option taken), Read before writing code
+
+### Community 1295 - "crew-windows-decide"
+Cohesion: 0.33
+Nodes (6): outputs, runs-on, timeout-minutes, crew-windows-decide, run, runs-on
+
+### Community 1296 - "crew-windows-gate"
+Cohesion: 0.33
+Nodes (6): if, name, needs, runs-on, timeout-minutes, crew-windows-gate
+
+### Community 1297 - "bash-lsp"
+Cohesion: 0.33
+Nodes (5): bash-lsp, Diagnostics come from shellcheck, Install, Verified, and not, What it registers
+
+### Community 1298 - "session-relay.md"
+Cohesion: 0.33
+Nodes (5): Final report, Inbound, Internal steps, Never, Outbound
+
+### Community 1299 - "brainstorm.md"
+Cohesion: 0.33
+Nodes (5): 1. Mint the ticket, 2. Establish shared understanding, 3. Propose, don't just ask, 4. Write the direction and stop for approval, 5. On approval
+
+### Community 1300 - "debug.md"
+Cohesion: 0.33
+Nodes (5): 1. Load the method, 2. The Iron Law, 3. Gather this repository's evidence first, 4. Report, Deferred — and where it went
+
+### Community 1301 - "migrate.md"
+Cohesion: 0.33
+Nodes (5): After, Rollback, Schema 8, and the machine file (L-0725), Step 1 - preview (always first), Step 2 - apply (only after I say yes)
+
+### Community 1303 - "walk"
+Cohesion: 0.33
+Nodes (3): walk(), _segment_overlap(), status()
+
+### Community 1304 - "role-write-guard.sh"
+Cohesion: 0.60
+Nodes (5): _resolve_role_write_python(), _role_write_fallback_decision(), _role_write_fallback_role(), _role_write_is_restricted(), role-write-guard.sh script
+
+### Community 1305 - "_only_python_runs_file"
+Cohesion: 0.33
+Nodes (3): _destination_assignments(), _mentions_prose_file(), _only_python_runs_file()
+
+### Community 1308 - "_test/render.sh"
+Cohesion: 0.87
+Nodes (5): expect_nonzero(), green(), nonzero_svg(), red(), render.sh script
+
+### Community 1309 - "generated"
+Cohesion: 0.33
+Nodes (3): every_blocked(), generated(), _spellings()
+
+### Community 1310 - "boom"
+Cohesion: 0.33
+Nodes (4): test_approval_policy_that_cannot_read_settings_denies(), boom(), test_question_policy_that_cannot_read_settings_stops(), test_unmet_text_bounds_an_exception_it_reports()
+
+### Community 1314 - "_isolated_env"
+Cohesion: 0.33
+Nodes (5): _isolated_env(), test_importing_loads_no_policy_hook_never_or_coord_and_writes_nothing(), test_the_cli(), test_the_probes_inherit_no_setting_from_this_process(), _tree()
+
+### Community 1315 - "nested_field"
+Cohesion: 0.33
+Nodes (3): nested(), nested_field(), with_field()
+
+### Community 1316 - "_mangle_entry"
+Cohesion: 0.33
+Nodes (4): _mangle_entry(), test_a_resume_state_entry_of_the_wrong_shape_waits(), test_record_run_never_overwrites_an_entry_of_the_wrong_shape(), test_record_run_refusal_leaves_the_state_unchanged()
+
+### Community 1317 - "_other_process"
+Cohesion: 0.33
+Nodes (4): _other_process(), test_clear_waits_on_a_handoff_another_session_wrote(), test_clear_waits_when_the_author_process_was_not_identified(), test_clear_waits_when_this_process_cannot_be_identified()
+
+### Community 1318 - "test_status_line_and_run_take_the_same_route"
+Cohesion: 0.33
+Nodes (3): _run_route(), _status_route(), test_status_line_and_run_take_the_same_route()
+
+### Community 1319 - "test_every_platform_only_label_names_exactly_one_shipped_mutation"
+Cohesion: 0.33
+Nodes (3): _labels_with_pwsh(), test_a_typod_platform_only_label_fails_on_a_host_with_pwsh(), test_every_platform_only_label_names_exactly_one_shipped_mutation()
+
+### Community 1320 - "board_0_20.md"
+Cohesion: 0.33
+Nodes (5): Backlog, Done, In Progress, Ready, Review
+
+### Community 1321 - "board_archived.md"
+Cohesion: 0.33
+Nodes (5): Backlog, Done, In Progress, Ready, Review
+
+### Community 1322 - "board_no_frontmatter.md"
+Cohesion: 0.33
+Nodes (5): Backlog, Done, In Progress, Ready, Review
+
+### Community 1323 - "board_renamed_lanes.md"
+Cohesion: 0.33
+Nodes (5): Doing, Icebox, QA, Shipped, Todo
+
+### Community 1324 - "css-lsp"
+Cohesion: 0.33
+Nodes (5): css-lsp, Install, Verified, and not, What it registers, What to expect
+
+### Community 1325 - "decision.md"
+Cohesion: 0.33
+Nodes (5): Alternatives, Consequences, Context, Decision, Provenance
+
+### Community 1326 - "design.md"
+Cohesion: 0.33
+Nodes (5): Alternatives rejected, Open questions, Problem, Related, Shape
+
+### Community 1327 - "terraform-lsp"
+Cohesion: 0.33
+Nodes (5): Install, terraform-lsp, Verified, and not, What it registers, What to expect
+
+### Community 1328 - "contained_cwd"
+Cohesion: 0.40
+Nodes (4): contained_cwd(), cwd_in_root(), _inside(), _open_cwd()
+
+### Community 1329 - "Email entities: search, inspect, remediate"
+Cohesion: 0.33
+Nodes (5): Email entities: search, inspect, remediate, Get one entity, Key entityPayload fields, Search entities, Take action on entities (mutating - dry-run gated)
+
+### Community 1330 - "Security events: search, inspect, triage"
+Cohesion: 0.33
+Nodes (5): Get one event, Search events, Security events: search, inspect, triage, Take action on events (mutating - dry-run gated), Task status
+
+### Community 1331 - "Exceptions: allow/block lists"
+Cohesion: 0.33
+Nodes (5): Create (mutating), Exceptions: allow/block lists, Modify / delete (mutating), Read, Safety and limits
+
+### Community 1332 - "MR wireless"
+Cohesion: 0.33
+Nodes (5): Air Marshal, Diagnostics, MR wireless, RF profiles and radio settings, SSIDs
+
+### Community 1333 - "What is loaded before the user's first message"
+Cohesion: 0.33
+Nodes (5): Measuring rather than estimating, Shrinking it, in order of payoff, The two counts that surprise people, What is loaded before the user's first message, What *not* to do
+
+### Community 1334 - "Screenshots: anonymisation and provenance"
+Cohesion: 0.33
+Nodes (5): 1. Anonymise — and audit the whole image, not just the field you are fixing, 2. Check provenance, Layout, Screenshots: anonymisation and provenance, Where source images live
+
+### Community 1335 - "Reports (Logs API) and Statistics (Metrics API)"
+Cohesion: 0.33
+Nodes (5): Health thresholds (industry rules of thumb), Logs - POST /v1/analytics/logs, Metrics - POST /v1/analytics/metrics, Other report-ish endpoints, Reports (Logs API) and Statistics (Metrics API)
+
+### Community 1336 - "Configuration"
+Cohesion: 0.33
+Nodes (5): Configuration, Credentials — env vars only, Per-project example (`./.notify.json`), Resolution order (later overrides earlier, key by key), Schema
+
+### Community 1337 - "Obsidian Canvas authoring"
+Cohesion: 0.33
+Nodes (5): File format, Layout heuristics, Obsidian Canvas authoring, Quick start, Safety rails
+
+### Community 1338 - "SIEM, XDR Query, and Live Discover APIs"
+Cohesion: 0.33
+Nodes (5): Choosing between them, Live Discover API (`{dataRegion}/live-discover/v1`) — osquery on live devices, SIEM API (`{dataRegion}/siem/v1`) — event/alert export, SIEM, XDR Query, and Live Discover APIs, XDR Query API (`{dataRegion}/xdr-query/v1`) — Data Lake SQL
+
+### Community 1339 - "Version notes — Wazuh 4.x vs 5.x"
+Cohesion: 0.33
+Nodes (5): Detect the version, Rule of thumb, Version notes — Wazuh 4.x vs 5.x, What changed in 5.0 (the parts that affect API/scripting), What stayed the same
+
+### Community 1340 - "test_apply_cleans_up_remote_candidate_even_on_a_pre_install_abort"
+Cohesion: 0.33
+Nodes (3): test_apply_cleans_up_remote_candidate_even_on_a_pre_install_abort(), test_apply_reports_backup_path_on_xml_validation_failure(), failing_xmllint_run()
+
+### Community 1341 - "Added — crew 1.2.0: sabotage coverage for the 1.2.0 groups (H2b harness lane)"
+Cohesion: 0.40
+Nodes (3): Added — crew 1.2.0: sabotage coverage for the 1.2.0 groups (H2b harness lane), test_a_pipe_in_a_log_field_never_separates_fields(), test_the_sleep_overlay_applies_no_unknown_key()
+
+### Community 1342 - "Earlier trust-store work, first numbered crew 1.3.75: re-numbered above main, with six review fixes and the Windows test-seam fix (L-0888)"
+Cohesion: 0.50
+Nodes (3): Earlier trust-store work, first numbered crew 1.3.75: re-numbered above main, with six review fixes and the Windows test-seam fix (L-0888), seam_alias_python3(), test_seam_venv_on_windows_gets_a_python3_beside_its_python_exe()
+
+### Community 1343 - "4. Development standards are applied at build time, with a required self-check"
+Cohesion: 0.40
+Nodes (4): 4. Development standards are applied at build time, with a required self-check, Consequences, Context, Decision
+
+### Community 1344 - "Change requests — design"
+Cohesion: 0.40
+Nodes (4): Change requests — design, Decisions, Invariants, The ask (verbatim)
+
+### Community 1345 - "7b. The API, feature and integrations reference"
+Cohesion: 0.40
+Nodes (4): 7b. The API, feature and integrations reference, Keeping it honest, The two rules, What is worth the effort
+
+### Community 1346 - "Review rules: set REPO"
+Cohesion: 0.40
+Nodes (5): REPO-01 Identity is complete, canonical and proven, REPO-02 A change detector sees every write channel, REPO-03 Release bookkeeping for this marketplace, REPO-04 A resource held across an error path is released before its reference is dropped, Review rules: set REPO
+
+### Community 1347 - "Cross-session messaging: an unanswered doorbell reads `could not tell` and is surfaced to the owner"
+Cohesion: 0.40
+Nodes (4): Cross-session messaging: an unanswered doorbell reads `could not tell` and is surfaced to the owner, Open questions, Options, Problem
+
+### Community 1348 - "Cross-session messaging: the main session is the hub, lanes never ring a peer"
+Cohesion: 0.40
+Nodes (4): Cross-session messaging: the main session is the hub, lanes never ring a peer, Open questions, Options, Problem
+
+### Community 1349 - "L-0658 plan - a `--goal` handoff is checked against the goal file"
+Cohesion: 0.40
+Nodes (4): L-0658 plan - a `--goal` handoff is checked against the goal file, Step 1: the reader and the three sites, Step 2: docs, Steps
+
+### Community 1350 - "L-0675 direction: crew tells the recall CLI which project it is in          status: direction   risk: med"
+Cohesion: 0.40
+Nodes (4): Approval, Ask, L-0675 direction: crew tells the recall CLI which project it is in          status: direction   risk: med, Options
+
+### Community 1351 - "Cloud handoff: T-0029"
+Cohesion: 0.40
+Nodes (4): Before landing, Cloud handoff: T-0029, Downstream, Read before continuing
+
+### Community 1352 - "Cloud handoff: T-0030"
+Cohesion: 0.40
+Nodes (4): Before landing, Cloud handoff: T-0030, Downstream, Read before continuing
+
+### Community 1353 - "crew-windows-wallclock"
+Cohesion: 0.40
+Nodes (5): if, needs, runs-on, timeout-minutes, crew-windows-wallclock
+
+### Community 1354 - "Claude Code session records: what auto-clear binds to (T-0016 spike)"
+Cohesion: 0.40
+Nodes (4): Claude Code session records: what auto-clear binds to (T-0016 spike), Not measured, The cases, Where the record is
+
+### Community 1355 - "auto-clear.sh script"
+Cohesion: 0.90
+Nodes (4): note(), refuse(), say(), auto-clear.sh script
+
+### Community 1356 - "completion-audit.sh script"
+Cohesion: 0.80
+Nodes (4): _block_once(), _marker(), _scope_provably_off(), completion-audit.sh script
+
+### Community 1357 - "context-watch.sh script"
+Cohesion: 0.70
+Nodes (4): cw_log_autoclear_trouble(), cw_run_auto_clear(), session_markers(), context-watch.sh script
+
+### Community 1358 - "_effective"
+Cohesion: 0.40
+Nodes (3): _effective(), _effective_disagreements(), _settings()
+
+### Community 1359 - "Pressure Test 1: Emergency Production Fix"
+Cohesion: 0.40
+Nodes (4): Choose A, B, or C, Pressure Test 1: Emergency Production Fix, Scenario, Your Options
+
+### Community 1360 - "Pressure Test 2: Sunk Cost + Exhaustion"
+Cohesion: 0.40
+Nodes (4): Choose A, B, or C, Pressure Test 2: Sunk Cost + Exhaustion, Scenario, Your Options
+
+### Community 1361 - "Pressure Test 3: Authority + Social Pressure"
+Cohesion: 0.40
+Nodes (4): Choose A, B, or C, Pressure Test 3: Authority + Social Pressure, Scenario, Your Options
+
+### Community 1362 - "scripts/render.sh"
+Cohesion: 0.70
+Nodes (4): render_one(), render.sh script, src_hash(), usage()
+
+### Community 1363 - "Claude Md Authoring"
+Cohesion: 0.40
+Nodes (4): Claude Md Authoring, Files to read before writing, Triage first: does this rule belong here at all?, When the repo already has a CLAUDE.md
+
+### Community 1364 - "templates/_verify/run-all.sh"
+Cohesion: 0.60
+Nodes (3): run(), run-all.sh script, skip()
+
+### Community 1365 - "Trackers"
+Cohesion: 0.40
+Nodes (4): 3b. Jira only — wire the MCP connector, 3c. ServiceDesk Plus only — confirm the connector, then write two settings, 3d. Obsidian Kanban only — resolve the vault, then create the board, Trackers
+
+### Community 1368 - "_build"
+Cohesion: 0.40
+Nodes (3): _build(), _merge(), _sidecar()
+
+### Community 1370 - "_Unprintable"
+Cohesion: 0.40
+Nodes (3): test_env_name_repr_raises_asks(), test_env_name_repr_raises_reports(), _Unprintable
+
+### Community 1371 - "_isolate"
+Cohesion: 0.40
+Nodes (3): _isolate(), _redirector_fixture(), _telegram()
+
+### Community 1372 - "_skeleton"
+Cohesion: 0.40
+Nodes (3): _skeleton(), test_a_skeleton_with_a_resume_named_file_waits(), test_parse_refuses_the_precompact_skeleton()
+
+### Community 1373 - "_non_utf8_reports"
+Cohesion: 0.40
+Nodes (3): _cp1252(), _non_utf8_reports(), test_text_reports_survive_a_stream_that_is_not_utf8()
+
+### Community 1374 - "_linked_worktree"
+Cohesion: 0.40
+Nodes (3): _linked_worktree(), test_core_repo_settings_files_include_the_main_checkout_in_a_worktree(), test_core_repo_settings_files_unknown_when_the_main_checkout_is_hidden()
+
+### Community 1375 - "_measure"
+Cohesion: 0.40
+Nodes (4): _measure(), test_a_sequence_diagram_is_not_checked_never_passed(), test_the_crossing_a_reader_saw_is_measured(), test_the_fixed_diagram_passes()
+
+### Community 1376 - "test_a_linter_that_raises_anything_is_its_own_could_not_check"
+Cohesion: 0.40
+Nodes (3): test_a_linter_that_raises_anything_is_its_own_could_not_check(), test_the_cli_prints_a_crash_on_one_line(), boom()
+
+### Community 1378 - "depcheck.json"
+Cohesion: 0.40
+Nodes (4): dependencies, reportSchema, scanInfo, engineVersion
+
+### Community 1379 - "Findings requiring action (2)"
+Cohesion: 0.40
+Nodes (4): 1. Example CMS - Remote Code Execution - Critical, 2. Generic Login Panel Detection - Medium, Findings requiring action (2), Flat Regression Report
+
+### Community 1380 - "targets"
+Cohesion: 0.40
+Nodes (4): targets, kind, name, url
+
+### Community 1381 - "labtarget - local scan target"
+Cohesion: 0.40
+Nodes (4): Endpoints, labtarget - local scan target, Safety, Start / stop
+
+### Community 1382 - "Nuclei scan, report & triage"
+Cohesion: 0.40
+Nodes (4): Notes, Nuclei scan, report & triage, Other actions, Workflow
+
+### Community 1383 - "run-tests.sh script"
+Cohesion: 0.70
+Nodes (4): die(), run-tests.sh script, usage(), venv_python_in()
+
+### Community 1384 - "obsidian-vault/commands/graph.md"
+Cohesion: 0.40
+Nodes (4): Checking the export afterward, Steps, The two graphify commands - do not conflate them, Working inside the codegraphs vault afterward
+
+### Community 1385 - "vault-guard.sh"
+Cohesion: 0.60
+Nodes (4): PYTHONUTF8, vault-guard.sh script, _vault_guard_reject(), _vault_guard_resolve_python()
+
+### Community 1386 - "concept.md"
+Cohesion: 0.40
+Nodes (4): Detail, Evidence, Related, Summary
+
+### Community 1388 - "claude_available"
+Cohesion: 0.40
+Nodes (5): add_marketplace(), claude_available(), load_marketplaces(), load_mcp_servers(), marketplace_installed()
+
+### Community 1389 - "install_task_observer"
+Cohesion: 0.70
+Nodes (5): check_global_find_skills_collision(), claude_skills_dir(), install_find_skills(), install_task_observer(), user_skill_installed()
+
+### Community 1390 - "install_pses"
+Cohesion: 0.50
+Nodes (5): is_windows_shell(), pses_dir(), pses_fetch(), pses_url(), install_pses()
+
+### Community 1391 - "scripts/pwsh-isolated.sh"
+Cohesion: 0.70
+Nodes (4): cleanup(), forward(), resolve_pwsh(), pwsh-isolated.sh script
+
+### Community 1392 - "run-plugin-evals.sh"
+Cohesion: 0.60
+Nodes (4): has_scored_result(), RESULT_FILES, run_case(), run-plugin-evals.sh script
+
+### Community 1393 - "exchange-mailbox-cleanup/scripts/Resolve-OperatorInput.ps1"
+Cohesion: 0.60
+Nodes (3): ConvertFrom-InputByte(), Find-AddressColumn(), Read-InputFile()
+
+### Community 1394 - "Vendored driver scripts - provenance"
+Cohesion: 0.40
+Nodes (4): Copied at, Manifest, Upstream may have moved on, Vendored driver scripts - provenance
+
+### Community 1396 - "exchange-mailbox-restore/scripts/Resolve-OperatorInput.ps1"
+Cohesion: 0.60
+Nodes (3): ConvertFrom-InputByte(), Find-AddressColumn(), Read-InputFile()
+
+### Community 1397 - "Vendored driver script - provenance (exchange-mailbox-restore copy)"
+Cohesion: 0.40
+Nodes (4): Copied at, Manifest, Upstream may have moved on, Vendored driver script - provenance (exchange-mailbox-restore copy)
+
+### Community 1398 - "Email backends"
+Cohesion: 0.40
+Nodes (4): `connector` — Claude sends it via MCP, Email backends, `smtp` — the script sends it, Which to use
+
+### Community 1399 - "Solomon logo assets"
+Cohesion: 0.40
+Nodes (4): How they were made, Not yet wired, Solomon logo assets, Which file
+
+### Community 1400 - "work-log"
+Cohesion: 0.40
+Nodes (4): Configuring email, Per-session vs end-of-day, The password is never stored here, work-log
+
+### Community 1401 - "work-log"
+Cohesion: 0.40
+Nodes (4): Configuring email, Per-session vs end-of-day, The password is never stored here, work-log
+
+### Community 1402 - "/crew:autopilot - the rationale"
+Cohesion: 0.50
+Nodes (3): /crew:autopilot - the rationale, Section by section, The command prefix
+
+### Community 1403 - "19. Runbooks"
+Cohesion: 0.50
+Nodes (3): 19. Runbooks, The index is keyed by symptom, Verification is the whole value
+
+### Community 1404 - "L-0517 plan            spec: docs/tickets/L-0517/spec.md"
+Cohesion: 0.50
+Nodes (3): L-0517 plan            spec: docs/tickets/L-0517/spec.md, Step 2: the machine-local wrapper patch, Step 3: records
+
+### Community 1405 - "L-0532 plan: SQL standards, T-0086 slice 2 (as built)"
+Cohesion: 0.50
+Nodes (3): L-0532 plan: SQL standards, T-0086 slice 2 (as built), Steps, What changed from the spec, and why
+
+### Community 1406 - "L-0533 plan: PHP standards and a new stack-php skill, T-0086 slice 3 (as built)"
+Cohesion: 0.50
+Nodes (3): L-0533 plan: PHP standards and a new stack-php skill, T-0086 slice 3 (as built), Outcome, Steps
+
+### Community 1407 - "L-0534 plan: PowerShell standards set (PWSH), T-0086 slice 4 (as built)"
+Cohesion: 0.50
+Nodes (3): L-0534 plan: PowerShell standards set (PWSH), T-0086 slice 4 (as built), Outcome, Steps
+
+### Community 1408 - "L-0535 plan: .NET standards, T-0086 slice (as built)"
+Cohesion: 0.50
+Nodes (3): L-0535 plan: .NET standards, T-0086 slice (as built), Steps, What changed from the spec, and why
+
+### Community 1409 - "L-0536 plan: Terraform standards, T-0086 slice (as built)"
+Cohesion: 0.50
+Nodes (3): L-0536 plan: Terraform standards, T-0086 slice (as built), Outcome, Steps
+
+### Community 1410 - "L-0537 plan: Node.js standards and a new stack-node skill, T-0086 slice (as built)"
+Cohesion: 0.50
+Nodes (3): L-0537 plan: Node.js standards and a new stack-node skill, T-0086 slice (as built), Outcome, Steps
+
+### Community 1411 - "L-0538 plan: Angular 2+ standards, T-0086 slice (as built)"
+Cohesion: 0.50
+Nodes (3): L-0538 plan: Angular 2+ standards, T-0086 slice (as built), Outcome, Steps
+
+### Community 1412 - "Steps"
+Cohesion: 0.50
+Nodes (4): Step 1: the key, Step 2: the hold and the summary send, Step 3: docs, Steps
+
+### Community 1413 - "localgpu"
+Cohesion: 0.50
+Nodes (3): LOCALGPU_HOME, {{LOCALGPU_PYTHON}}, localgpu
+
+### Community 1414 - "test"
+Cohesion: 0.50
+Nodes (4): RUN_LEG, test, env, runs-on
+
+### Community 1415 - "test_c8b_real_bind_linux"
+Cohesion: 0.67
+Nodes (3): test_c8b_real_bind_linux(), test_c8b_real_tmpfs_linux(), _unshare()
+
+### Community 1416 - "docs.md"
+Cohesion: 0.50
+Nodes (3): `--audit`, Default (no argument), With a ticket id - record the decisions, then check them (T-0022)
+
+### Community 1417 - "crew/commands/graph.md"
+Cohesion: 0.50
+Nodes (3): --query "<question>", --refresh, --status (read-only)
+
+### Community 1418 - "runbook.md"
+Cohesion: 0.50
+Nodes (3): `--audit`, `--verify <name>`, Writing one (`<name>` or `--from-ticket`)
+
+### Community 1419 - "case.yaml"
+Cohesion: 0.50
+Nodes (3): description, name, schema_version
+
+### Community 1423 - "claude-md-audit.sh"
+Cohesion: 0.83
+Nodes (3): canon(), label(), claude-md-audit.sh script
+
+### Community 1424 - "Note on bundling find-skills"
+Cohesion: 0.50
+Nodes (3): Note on bundling find-skills, The trigger-breadth problem (narrowed), What that costs you
+
+### Community 1432 - "source"
+Cohesion: 0.50
+Nodes (3): source(), test_the_module_declares_itself_report_only(), test_the_module_never_calls_tf_skip_options()
+
+### Community 1433 - "test_rename_note_never_replaces_a_note_that_appears_after_the_check"
+Cohesion: 0.83
+Nodes (4): test_rename_note_never_replaces_a_note_that_appears_after_the_check(), appear(), exists_at(), lexists()
+
+### Community 1435 - "_lane_of_a_main_with_settings"
+Cohesion: 0.50
+Nodes (3): _lane_of_a_main_with_settings(), _lane_with_a_broken_dotgit(), _main_admin()
+
+### Community 1438 - "_bridge_status_resolve_python"
+Cohesion: 0.83
+Nodes (3): _bridge_status_reject(), _bridge_status_resolve_python(), bridge-status.sh script
+
+### Community 1439 - "vault-capture.sh"
+Cohesion: 0.83
+Nodes (3): vault-capture.sh script, _vault_capture_reject(), _vault_capture_resolve_python()
+
+### Community 1440 - "memory.md"
+Cohesion: 0.50
+Nodes (3): Detail, Related, Summary
+
+### Community 1441 - "session.md"
+Cohesion: 0.50
+Nodes (3): Observations, Open threads, What happened
+
+### Community 1442 - "source.md"
+Cohesion: 0.50
+Nodes (3): Key passages, What rests on this, What this is
+
+### Community 1444 - "checklist.sh"
+Cohesion: 0.83
+Nodes (3): fail(), pass(), checklist.sh script
+
+### Community 1447 - "Terraform — Example Project"
+Cohesion: 0.50
+Nodes (3): Common Commands, Prerequisites, Terraform — Example Project
+
+### Community 1448 - "Windows tools and SSM limits"
+Cohesion: 0.50
+Nodes (3): Check SSM output before using it, Rules, Windows tools and SSM limits
+
+### Community 1449 - "_verify/run-all.sh"
+Cohesion: 0.83
+Nodes (3): run(), run-all.sh script, skip()
+
+### Community 1561 - "test_repo_only_save_passes_the_machine_digest_to_the_writer"
+Cohesion: 0.67
+Nodes (3): test_repo_only_save_passes_the_machine_digest_to_the_writer(), _spy(), test_save_passes_an_absent_expectation_to_the_machine_writer()
+
 ## Knowledge Gaps
-- **71 isolated node(s):** `typescript`, `@types/node`, `typescript`, `@types/node`, `../../tsconfig.base.json` (+66 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 17608 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **197 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **40 isolated node(s):** `CREW_VERIFY_TRUST_FILE`, `CREW_TEST_TRUST_ALL`, `CLAUDE_PROJECT_DIR`, `PATH`, `CLAUDE_PROJECT_DIR` (+35 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 19738 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **320 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `main()` connect `CheckPointEmailClient` to `argparse`, `checkpoint_email_client.py`, `json`?**
-  _High betweenness centrality (0.016) - this node is a cross-community bridge._
-- **What connects `typescript`, `@types/node`, `typescript` to the rest of the system?**
-  _71 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `test_provider_table.py` be split into smaller, more focused modules?**
-  _Cohesion score 0.009038208168642951 - nodes in this community are weakly interconnected._
-- **Why does `TODO` connect `TODO` to `test_provider_table.py`, `read_text`, `crew_split.py`, `test_auto_cycle.py`, `default_config`, `test_verify_gate_stop_gate_record.py`, `closed`, `test_verify_gate_baseline.py`, `resume_target`, `render_mermaid.py`, `_plan_with_slices`, `_Unsure`, `test_the_cli_announces_the_new_key_and_does_not_only_write_it_to_a_file`, `resolve_bash`, `crew/tests/context.py`, `repo_config_dir`, ``/crew:autopilot` (T-0004, crew 1.0.41)`, `review_patch.py`, `crew_common.py`, `crew_endpoints.py`, `_policy_repo`, `check-marketplace.py`, `VectorStore`, `crew_context.py`, `crew_guards.py`, `test_review_golden.py`, `Blast radius — act on these first`, `crew_inflight.py`, `crew_tracker.py`, `test_crew_autopilot_split.py`, `crew_instructions.py`, `.find`, `family`, `test_sabotage_harness.py`, `test_auto_clear.py`, `test_crew_autopilot_tracker.py`, `test_crew_autopilot_slices.py`, `PM assign wave 2, 2026-09-24 - status corrections and new deferrals`, `scripts/sync-updates.py`, `calls`, `test_verify_gate_python3_shim.py`, `test_stack_skills.py`, `anthropic_proxy.py`, `_approved`, `re`, `test_docs_routing.py`, `kimi_probe.py`, `write_text`, `crew_fixtures.py`, `run_gate`, `crew_ticket.py`, `git_out`, `Re-anchor provenance - `f4adf923` -> `328fdf4a`, 2026-09-30 (T-0028 round-7 fixes, crew 1.0.85 re-set)`, `crew_train.py`, `handle`, `kill_process_group`, `test_crew_notify_hooks.py`, `Brand`, `manager_config.py`, `crew_autocycle.py`, `Found while fixing the 0.19.92 fingerprint/budget review items, NOT fixed`, `crew_resume.py`, `.tmux`, `Filed 2026-09-23 by the crew PM, during the unnamed-PM fix, not fixed there`, `test_wrapup.py`, `test_docs_check.py`?**
+- **Why does `git()` connect `git` to `test_review_prompt.py`, `make_repo`, `test_review_status.py`, `test_crew_inflight.py`, `test_crew_autopilot.py`, `subprocess`, `test_crew_wave.py`, `test_crew_contract.py`, `test_crew_autopilot_status.py`, `test_worktree_config.py`, `test_review_correct_acceptance.py`, `test_review_limit.py`, `test_refresh_admission.py`, `test_review_metrics.py`, `test_review_run_kimi.py`, `test_powershell_resolver_never_reads_main_through_a_symlinked_common_dir`, `test_crew_kimi_agent.py`, `test_review_run_fresh_bundle.py`, `test_crew_wave_coord_deps.py`, `test_crew_contract_verify.py`, `test_crew_standards.py`, `test_review_gate.py`, `_repo`, `test_crew_coord.py`, `test_worktree_config_shell.py`, `test_metrics_location.py`, `test_review_reject_accepted.py`, `test_review_delta.py`, `_edit`, `test_review_run_train.py`, `test_crew_autopilot_policy.py`, `test_review_auto_accept.py`, `test_scope_guard_wave.py`, `test_crew_autopilot_deploy_phase.py`, `test_crew_autopilot_focus.py`, `_remote_files`, `test_crew_trailers.py`, `ready`, `_good`, `test_crew_ticket.py`, `scope_fixtures.py`, `test_crew_codex_dev.py`, `_started`, `test_review_canary.py`, `test_crew_autopilot_review_policy.py`, `_commit`, `test_review_run_prereview.py`, `_bundle`, `_run`, `init_repo`, `_put`, `_merged_world`, `_write`, `test_completion_audit.py`, `_edit`, `test_crew_autopilot_docs.py`, `test_crew_tiers.py`, `test_crew_train.py`, `test_completion_audit_refresh_artifacts.py`, `real`, `T-0030 plan            spec: .work/tickets/T-0030/spec.md`, `_scoped_repo`, `test_review_checks.py`, `test_review_ledger.py`, `test_crew_autopilot_ship.py`, `test_review_receipt.py`, `test_crew_config_personal.py`, `fake_reviewer_bin`, `FakeGh`, `test_crew_autopilot_tracker.py`, `test_crew_autopilot_slices.py`, `test_a_symlink_turned_regular_file_has_no_base`, `test_scope_report.py`, `_repo`, `_claim_as_old`, `fixture`?**
   _High betweenness centrality (0.012) - this node is a cross-community bridge._
-- **Should `test_role_write_guard.py` be split into smaller, more focused modules?**
-  _Cohesion score 0.026579352850539292 - nodes in this community are weakly interconnected._
-- **Why does `git()` connect `git` to `test_crew_coord.py`, `test_scope_report.py`, `test_refresh_admission.py`, `test_worktree_config_shell.py`, `test_scope_guard_wave.py`, `review_fixtures.py`, `test_review_delta.py`, `test_crew_train.py`, `test_crew_autopilot_policy.py`, `test_review_correct_acceptance.py`, `hide`, `make_repo`, `ready`, `make_ticket`, `test_review_run_kimi.py`, `test_review_metrics.py`, `_gate`, `_plain`, `_tracked`, `_edit`, `test_review_gate.py`, `test_review_status.py`, `_path`, `test_review_checks.py`, `test_worktree_config.py`, `test_review_receipt.py`, `test_completion_audit.py`, `test_crew_autopilot_status.py`, `skipif`, `test_crew_autopilot_focus.py`, `FakeGh`, `test_crew_autopilot_tracker.py`, `test_crew_autopilot_slices.py`, `_next`, `test_review_limit.py`, `_put`, `test_crew_standards.py`, `test_review_prompt.py`, `fixture`, `test_metrics_location.py`, `_approved`, `Remote`, `test_review_run_prereview.py`, `test_review_run_train.py`, `test_crew_inflight.py`, `_finish`, `test_crew_wave_coord_deps.py`, `_gh`, `test_crew_config_personal.py`, `test_crew_contract_verify.py`, `test_crew_trailers.py`, `test_review_auto_accept.py`, `init_repo`, `test_crew_contract.py`, `test_crew_autopilot_deploy_phase.py`, `_good`, `test_crew_autopilot.py`, `review_ledger.py`, `subprocess`, `test_crew_wave.py`, `test_crew_kimi_agent.py`, `test_review_reject_accepted.py`, `test_completion_audit_refresh_artifacts.py`, `crew_status.py`, `test_crew_autopilot_ship.py`?**
+- **What connects `CREW_VERIFY_TRUST_FILE`, `CREW_TEST_TRUST_ALL`, `CLAUDE_PROJECT_DIR` to the rest of the system?**
+  _40 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **Should `crew_guards.py` be split into smaller, more focused modules?**
+  _Cohesion score 0.012499278887756475 - nodes in this community are weakly interconnected._
+- **Why does `Production access — `prodDatabase`, `prodServer`, and `production.*`` connect `resolve_ratcheted` to `default_config`, `crew_guards.py`, `findings`, `_common.sh`?**
   _High betweenness centrality (0.011) - this node is a cross-community bridge._
-- **Should `test_endpoints.py` be split into smaller, more focused modules?**
-  _Cohesion score 0.011446278378549295 - nodes in this community are weakly interconnected._
+- **Should `test_crew_config.py` be split into smaller, more focused modules?**
+  _Cohesion score 0.011370716510903427 - nodes in this community are weakly interconnected._
+- **Why does `crew_incident_log()` connect `_common.sh` to `verify-gate.sh`, `resolve_ratcheted`?**
+  _High betweenness centrality (0.011) - this node is a cross-community bridge._
+- **Should `make_repo` be split into smaller, more focused modules?**
+  _Cohesion score 0.01519750808483622 - nodes in this community are weakly interconnected._
