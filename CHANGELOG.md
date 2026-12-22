@@ -45,6 +45,8 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 1.3.245: re-bump only - first number on the B-124 Stop-unknown branch (PR #853, commit 4f8d2c98d, pushed, never on main) before review round 1 found the new settle branch repeated the final return of _settle and the sabotage anchor matched twice; the change is recorded under the crew entry naming CLDDEV-124
+- crew 1.3.246: re-bump only - second number on the B-124 Stop-unknown branch (PR #853, commit 6ebf34fc9, pushed, never on main) before CI pylint C0301 (two 121-character lines) needed a fix that changed plugin/crew; the change is recorded under the crew entry naming CLDDEV-124
 - obsidian-vault 0.5.12: re-bump only - merging main (obsidian-vault 0.5.10) changed plugin/obsidian-vault after 0.5.11 was set on the CLDDEV-192 branch; the change is recorded under obsidian-vault 0.5.11
 - obsidian-vault 0.5.10: re-bump only - interim number on the CLDDEV-192 branch (PR #910, pushed, never on main); draft PR #908 holds 0.5.10, so the change is recorded under obsidian-vault 0.5.11
 - crew 1.3.305: re-bump only - test-only change: `test_pwsh_cache_isolation.py` no longer lists the obsidian-vault suites that CLDDEV-192 removed or stopped running pwsh in; no crew behaviour changes
@@ -66,6 +68,7 @@ read entries under any `## [` heading.
 - crew 1.3.258: re-bump only - interim number on the CLDDEV-190 branch (PR #863, commit 3039fc10d, pushed, never on main) before CI found the repo-config reader audit counting the new decode-failure label and the test allowlist changed plugin/crew; the change is recorded under crew 1.3.259
 - crew 1.3.244: re-bump only - first number on the CLDDEV-184 branch (PR #852, pushed, never on main); re-set to 1.3.249 so the version-setting commit is the last to touch plugin/crew after main moved (1.3.243 merged in), and 1.3.245 to 1.3.248 are held by other open PR heads or earlier numbers on this branch
 - crew 1.3.247: re-bump only - interim number on the CLDDEV-184 branch (PR #852, pushed, never on main) before PR #853 took 1.3.248 and the version was re-set to 1.3.249; the change is recorded under crew 1.3.249
+- crew 1.3.248: re-bump only - third number on the B-124 Stop-unknown branch (PR #853, commit bb2bda33c, pushed, never on main) after the pylint line-length fix; main then moved to 1.3.249 (PR #852), so the version was re-set to 1.3.250 (also never on main from this branch) and then dropped when main (crew 1.3.305) was merged in; the change is recorded under the crew entry naming CLDDEV-124
 - crew 1.3.242: re-bump only - first number on the promote gate reader branch (PR #847, commit a04346520, pushed, never on main) before CI's pwsh cache-isolation scan (L-0557) needed XDG_CACHE_HOME set at the PowerShell oracle's spawn site and the fix changed plugin/crew; the change is recorded under crew 1.3.243
 - crew 1.3.232: re-bump only - third number on the promote externalReview branch (PR #836, commit c4f8f92ae, pushed, never on main) before CI found the opt-in inventory stale (a promote.md line moved) and the regenerated file changed plugin/crew; the change is recorded under crew 1.3.233
 - crew 1.3.231: re-bump only - second number on the promote externalReview branch (PR #836, commit bf42cb459, pushed, never on main) before the security-review fix (edited follow-ups comments ignored) changed plugin/crew; the change is recorded under crew 1.3.232
@@ -230,6 +233,11 @@ read entries under any `## [` heading.
 - crew 1.3.276: re-bump only - number on the CLDDEV-39 branch (PR #876, commit c1e9bd499, pushed, never on main) whose required Pylint job failed: `test_crew_mode.py` unpacked `item, = result["ignored"]` (W0632 unbalanced-tuple-unpacking); the test now asserts the length and indexes, and the change is recorded under crew 1.3.277
 - crew 1.3.278: re-bump only - number on the CLDDEV-218/223/221 branch (PR #878, commit cd2a6aef1, pushed, never on main) whose review found the ratio-only R13 self-check let the quadratic mutant pass under bursty load; the fix moved it to crew 1.3.279
 - crew 1.3.286: re-bump only - number on the CLDDEV-204/243 branch (PR #886, commit be9fc068e, pushed, never on main) before merging main (crew 1.3.285, PR #883) changed plugin/crew; the change is recorded under crew 1.3.287
+
+### Fixed - crew 1.3.307: a Stop no longer blocks every turn when Git Bash cannot be told (CLDDEV-124)
+
+- **Summary.** A Stop on a busy Windows host no longer blocks every turn. When Git Bash cannot be told, the completion audit runs directly and a fresh Stop is blocked at most twice, then let through with a visible notice naming the checks that did not run.
+- When Git Bash cannot be told at `Stop`, the completion audit runs directly and a fresh Stop is blocked at most 2 times per session and project, then let through with a visible `crew-hook: UNKNOWN` notice naming the checks that did not run (`verify-gate.sh`, `context-watch.sh`). A real block from the audit still blocks, as does an audit with no verdict; the bound never covers it. A continuation is let through only on verify-gate's own two literal `stop_hook_active` spellings. A count that cannot be read or written, or is not exactly the digits crew wrote, blocks. A missing or broken Git Bash, `PreToolUse` and `UserPromptSubmit` block as before. No config key. Tests: `test_crew_stop_unknown.py` (must-block B1-B15, must-allow A1-A10) and 17 sabotage rows in `sabotage_crew_hook.py`.
 
 ### Fixed - crew 1.3.306: the lines after a fake here-document opener are judged (CLDDEV-248)
 
