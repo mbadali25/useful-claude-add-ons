@@ -10,7 +10,6 @@ What is only data is found here, and nothing is run:
 * `slashed_trust_name`, `calls_wildcard`: two shapes the guard refuses (CLDDEV-294).
 * `reaches`: whether bash surely gets to a place in the command outside comments, quotes and
   here-document bodies, so that a here-document opener there is one (CLDDEV-248).
-* `without_parser_calls`: a PowerShell parser call, whose `[` names no script.
 
 A command is read only when all of it is plain: literal words, separators, `2>/dev/null`,
 and variables it has itself set to one plain word (or `$HOME`). Anything else (a substitution,
@@ -474,22 +473,6 @@ MESSAGE_HEAD = re.compile(
 _BODY_OPTIONS = {"-b", "--body"}
 _MESSAGE_WORD = re.compile(
     r"""[ \t]*(?:([;&|\n])|('[^']*'|"[^"$`\\]*"|[\w./:@=,+%-]+)(?=[ \t;&|\n]|$))""")
-
-
-# Set aside for the wildcard-script rule (crew 1.3.312): a whole call of the PowerShell parser,
-# standing as its own word, with plain variables as its arguments. It reads a file and runs none
-# of it. Not a repeated string of blanks, `('  '*$n),`: text listed after it may go to a runner.
-_PARSE_ARGUMENT = r"""(?:\(Resolve-Path \\?\$\w+\)(?:\.\w+)?|\\?\$\w+(?:\.\w+)*)"""
-_PARSER_RE = re.compile(
-    r"""(?<![^\s'"=;{(|])\[System\.Management\.Automation\.Language\.Parser\]::"""
-    rf"(?=Parse(?:File|Input)\([ \t]*{_PARSE_ARGUMENT}"
-    r"(?:[ \t]*,[ \t]*\[ref\][ \t]*\\?\$\w+){2}[ \t]*\))")
-
-
-def without_parser_calls(shaped):
-    """`shaped`, the command the wildcard-script rule reads, with `_` for the type of each such
-    call. The guard reads a word starting `_` as a value (CLDDEV-294)."""
-    return _PARSER_RE.sub("_", shaped)
 
 
 def blank_message_literals(command):

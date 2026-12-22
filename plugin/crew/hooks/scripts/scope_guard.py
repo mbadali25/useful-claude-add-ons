@@ -3046,14 +3046,14 @@ def _trust_scan_refusal(command, plain, tool, written=None):
         return None
     if tool == "Bash" and _as_written(command, written) and scope_data.only_compiles(command):
         return None
-    whole = _without_property_shapes(_without_python_bodies(command, written, tool), tool)
-    shaped = scope_data.without_parser_calls(whole)
-    bare = _QUOTE_RE.sub("", shaped)  # `_loop_is_data` reads where the quotes still show
-    runs, listing = _runs_in_either_reading(shaped, bare, tool), _loop_is_data(shaped, tool)
+    shaped = _without_property_shapes(_without_python_bodies(command, written, tool), tool)
+    bare = _QUOTE_RE.sub("", shaped)
+    runs = _runs_in_either_reading(shaped, bare, tool)
+    listing = _loop_is_data(shaped, tool)  # read where the quotes still show
     return (_wildcard_script_refusal(shaped, runs, tool, listing)
             or _wildcard_script_refusal(bare, runs, tool, listing)
-            or (_WILDCARD_REFUSAL if tool == "PowerShell" and any(scope_data.calls_wildcard(
-                text, _may_name_python) for text in (whole, _QUOTE_RE.sub("", whole))) else None))
+            or (_WILDCARD_REFUSAL if tool == "PowerShell" and any(
+                scope_data.calls_wildcard(text, _may_name_python) for text in (shaped, bare)) else None))
 
 
 def trust_refusal(data):

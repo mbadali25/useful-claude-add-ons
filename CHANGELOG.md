@@ -239,10 +239,10 @@ read entries under any `## [` heading.
 
 - crew 1.3.311: re-bump only - number on this branch (PR #916, commit 37c4d23fa, pushed, never on main) whose review found that a filter value could run a script and a path join could feed a copy; those exemptions are removed and the change is recorded under crew 1.3.312
 
-### Fixed - crew 1.3.312: a PowerShell parser call and two git reads no longer refuse a command
+### Fixed - crew 1.3.312: two git reads no longer refuse a command
 
-- **Summary.** The scope guard no longer refuses a whole call of the PowerShell parser as a wildcard script path. Reading the machine config beside `git ls-tree`, or a `git grep` with a quoted pathspec, is no longer read as changing it.
-- The parser call set aside is `[System.Management.Automation.Language.Parser]::ParseFile(` or `ParseInput(` standing as its own word, closed, with a plain variable (or `(Resolve-Path $name)`) and two `[ref]` variables as arguments. A repeated run of blanks in a PowerShell list, `('  '*$n),`, gets no exemption, because text listed after it can be piped to a runner.
+- **Summary.** Reading the machine config beside `git ls-tree`, or a `git grep` with a quoted pathspec, is no longer read as changing it.
+- The wildcard-script rule is unchanged. A PowerShell parser call and a repeated run of blanks, `('  '*$n),`, get no new exemption, because what the call parsed, or text listed after the blanks, can be handed to a runner.
 - A lone `/` on a line that also names a copy is still refused, in prose, a Python here-document or division alike. So are `*` in `--include=`/`--exclude=`, `-Filter` and `-like` values where they were refused before, and markdown bold before backticks. The guard cannot show from the text that they are harmless.
 
 ### Fixed - crew 1.3.310: a trust variable after a slash and hidden PowerShell runs are refused (CLDDEV-294)

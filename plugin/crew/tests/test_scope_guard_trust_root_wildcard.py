@@ -1,8 +1,8 @@
 """scope_guard false positives that can be proven harmless, and the refusals that stay.
 
-Only a PowerShell parser call is set aside for the wildcard-script rule, and two
-git commands are read as reads. A lone `/` is judged as before: the guard cannot
-tell from the text that it is no destination, so those refusals stay.
+Two git commands are read as reads. Nothing is set aside for the wildcard-script
+rule, a PowerShell parser call included: what it parsed can be run later. A lone
+`/` is judged as before: the guard cannot tell that it is no destination.
 
 Every case calls `scope_guard.trust_refusal` in-process: it reads the command
 text and starts nothing.
@@ -34,8 +34,6 @@ _REPEAT = ("while($c){ \"{0}{1}\" -f ('  '*$d),$c.ProcessId,$c.CreationDate.ToUn
            "$c.CommandLine }")
 
 ALLOWED = [
-    ("Bash", "pwsh -c '[System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f), "
-             "[ref]$t, [ref]$e)'", "type-member-bash"),
     ("PowerShell", "$null=[System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f), "
                    "[ref]$null, [ref]$e)", "type-member-powershell"),
     ("PowerShell", _REPEAT, "ps-string-repeat"),
@@ -130,7 +128,14 @@ TRUST_SHAPES += [
     ("Bash", "python3 " + _PARSER + " $V", "parser-unfinished-call"),
     ("PowerShell", "& " + _PARSER + "$(./verify_tr*.py $v)", "parser-with-a-substitution"),
 ]
-# Text piped to a runner, listed after a shape that is, or once was, set aside.
+# Third review of PR 916: what a closed parser call returns is run.
+_INPUT = "[System.Management.Automation.Language.Parser]::ParseInput( $s, [ref]$a, [ref]$b)"
+TRUST_SHAPES += [
+    ("PowerShell", f"{_INPUT}.Extent.Text | iex", "parsed-text-piped"),
+    ("PowerShell", f"python ({_INPUT}.Extent.Text) $v", "parsed-text-operand"),
+    ("Bash", f"pwsh -c '{_INPUT}.GetScriptBlock().Invoke()'", "parsed-text-invoked"),
+]
+# Text piped to a runner, listed after a shape that was once set aside.
 _TEXT = '"$py v*.[p]y $x"'
 for _runner in ("Invoke-Expression", "iex", "sh", "& $x"):
     TRUST_SHAPES += [
@@ -142,6 +147,8 @@ for _runner in ("Invoke-Expression", "iex", "sh", "& $x"):
 
 # False positives that stay: nothing in the text proves them harmless.
 KEPT_REFUSED = [
+    ("Bash", "pwsh -c '[System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f), "
+             "[ref]$t, [ref]$e)'", "type-member-bash"),
     ("Bash", _python("# keep a copy of the file\nratio = 13 / 18"), "division-and-comment"),
     ("Bash", _python("# copy a / b\nx = 1"), "slash-in-a-comment"),
     ("Bash", _python("cp = 1\ny = cp / 2", "cd /c/x && python3 - <<'PY'").replace("\nEOF", "\nPY"),
