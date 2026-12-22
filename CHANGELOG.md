@@ -231,6 +231,13 @@ read entries under any `## [` heading.
 - crew 1.3.278: re-bump only - number on the CLDDEV-218/223/221 branch (PR #878, commit cd2a6aef1, pushed, never on main) whose review found the ratio-only R13 self-check let the quadratic mutant pass under bursty load; the fix moved it to crew 1.3.279
 - crew 1.3.286: re-bump only - number on the CLDDEV-204/243 branch (PR #886, commit be9fc068e, pushed, never on main) before merging main (crew 1.3.285, PR #883) changed plugin/crew; the change is recorded under crew 1.3.287
 
+### Fixed - crew 1.3.307: a lone slash in prose and a few non-script wildcards no longer refuse a command
+
+- **Summary.** The scope guard no longer refuses a long command because a `/` in its text was read as the drive root a copy writes to, or because a `*` or `[` in a filter, a .NET type name or markdown bold was read as a wildcard script path.
+- A lone `/` is a destination when it follows a copy, move or unpack in the same command, when a variable is the destination, or when the copy takes a parameter that a function, loop or positional argument can fill.
+- Not read as a script path: `[Some.Type]::Member`, `--include=`/`--exclude=` values, the operand of `-Filter`, `-Include`, `-Exclude`, `-like` or `-notlike` unless it could name Python, a closing `word.**` of markdown bold with no runner before it, and in PowerShell `('  '*$n),`.
+- Residual: in a long command, a copy to `/` that receives the root through a route not listed above (for example a variable the guard does not see as bound) is no longer refused by this rule.
+
 ### Fixed - crew 1.3.306: the lines after a fake here-document opener are judged (CLDDEV-248)
 
 - **Summary.** The scope guard now skips a here-document body only when it can follow the command to a real opener. Text that looks like an opener inside a comment, a quote or another body no longer hides the lines bash runs after it.

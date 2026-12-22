@@ -2343,10 +2343,10 @@ def _wildcard_script_refusal(text, runs_by_segment, tool=None, loops_are_data=Fa
     if len(runs_by_segment) != len(segments):
         runs_by_segment = [True] * len(segments)
     for segment, runs in zip(segments, runs_by_segment):
-        pairs = _words(segment)
+        pairs = _words(scope_data.without_repeats(segment, tool))
         data_at = _data_command_index(segment, [word for word, _ in pairs], tool,
                                       loops_are_data)
-        for position, ((before, _), (after, after_raw)) in enumerate(zip(pairs, pairs[1:])):
+        for position, ((before, _), (after, after_raw)) in scope_data.script_pairs(pairs, _may_name_python, _is_runner):
             before = _ARGV_INDEX_RE.sub("sys.argv", before)
             if not _GLOB_SCRIPT_RE.search(before):
                 continue
@@ -2909,7 +2909,8 @@ def _machine_config_named(text, cwd, message=False, dynamic=False):
     for word, position in words.items():
         # An earlier ancestor can supply an unresolved destination.
         operand = copy and (position >= copy.end() or dynamic and (
-            "/" in word or word in {"~", ".", ".."} or _HOME_WORD.match(word)))
+            "/" in word or word in {"~", ".", ".."} or _HOME_WORD.match(word))) and (
+                dynamic or word != "/" or scope_data.root_received(text, _TRANSFER, _config_words(text, copy)))
         if word.startswith("//") or ("/" not in word and not nearby and not operand
                                      and word.lower() != basename):
             continue

@@ -9,6 +9,8 @@ What is only data is found here, and nothing is run:
 * `blank_message_literals`: the command without its literal commit and PR messages.
 * `reaches`: whether bash surely gets to a place in the command outside comments, quotes and
   here-document bodies, so that a here-document opener there is one (CLDDEV-248).
+* `root_received` and `script_pairs`: a `/` that no copy takes, and a wildcard word that
+  names no script.
 
 A command is read only when all of it is plain: literal words, separators, `2>/dev/null`,
 and variables it has itself set to one plain word (or `$HOME`). Anything else (a substitution,
@@ -398,6 +400,74 @@ MESSAGE_HEAD = re.compile(
 _BODY_OPTIONS = {"-b", "--body"}
 _MESSAGE_WORD = re.compile(
     r"""[ \t]*(?:([;&|\n])|('[^']*'|"[^"$`\\]*"|[\w./:@=,+%-]+)(?=[ \t;&|\n]|$))""")
+
+
+# A lone `/` as a copy destination (crew 1.3.307). A line that ends an open list or
+# argument list goes on to the next one; redirects and quoted text hold no command break.
+_OPEN_LINE_RE = re.compile(r"[,(\[][ \t\r]*\n")
+_REDIRECT_AMP_RE = re.compile(r"\d*>&\d+|&>")
+_QUOTED_TEXT_RE = re.compile(r"\"[^\"\n]*\"|'[^'\n]*'")
+_COMMAND_BREAK_RE = re.compile(r"[;&|\r\n]")
+# Where a later `/` can be the value of a transfer's parameter: a function, a
+# `param` block, a positional parameter or a loop.
+_BOUND_LATER_RE = re.compile(r"\bfunction\b|\bparam\s*\(|\w\s*\(\)\s*\{|\$\{?[0-9@*]|\$args\b|"
+                             r"\bfor\s+\$?\w+\s+in\b|\bforeach\b", re.I)
+
+
+def root_received(text, transfers, words):
+    """True when some command of `text` that `transfers` matches can take a lone `/` of
+    `words` (`(word, offset)` pairs): it stands after the copy in that command, or the copy
+    takes a parameter a later `/` can fill. A `/` on another line of prose or code (a
+    here-document holds many) is no transfer's destination."""
+    roots = [at for word, at in words if word == "/"]
+    masked = text
+    for pattern, fill in ((_REDIRECT_AMP_RE, " "), (_QUOTED_TEXT_RE, "q"), (_OPEN_LINE_RE, " ")):
+        masked = pattern.sub(lambda hit, fill=fill: fill * len(hit.group()), masked)
+    bound = bool(_BOUND_LATER_RE.search(text))
+    start = 0
+    for end in [hit.start() for hit in _COMMAND_BREAK_RE.finditer(masked)] + [len(text)]:
+        transfer = transfers.search(text, start, end)
+        if transfer and (bound and "$" in text[start:end]
+                         or any(transfer.end() <= at < end for at in roots)):
+            return True
+        start = end + 1
+    return False
+
+
+# Words that hold `*`, `?` or `[` and can name no script (crew 1.3.307). Each is judged
+# narrowly, so the neighbouring words are still read.
+# `[A.Type]::Member`: a file it matched would have `::` in its name.
+_TYPE_ACCESS_RE = re.compile(r"(?:\[[A-Za-z_][\w.]*\])+::(?=[A-Za-z_])")
+# PowerShell `('  '*$depth),`: a repeated string in a format list.
+_PS_REPEAT_RE = re.compile(r"""\(\s*(?:'[^'\n$`]*'|"[^"\n$`]*")\s*\*\s*\$\w+\s*\),""")
+# The value of a `grep`/`rsync` filter option.
+_FILTER_OPTION_RE = re.compile(r"--(?:include|exclude|include-dir|exclude-dir)=")
+# The operand of a PowerShell filter.
+_PS_FILTERS = frozenset({"-filter", "-include", "-exclude", "-like", "-notlike"})
+# The end of markdown bold, `Auth.**`: letters only, so never `verify_trust.**`.
+_BOLD_END_RE = re.compile(r"(?:\*\*)?[A-Za-z-]+[.:]\*\*")
+_BOLD_START_RE = re.compile(r"\*\*[A-Za-z0-9]")
+
+
+def without_repeats(segment, tool):
+    """`segment` without PowerShell's repeated-string format items."""
+    return _PS_REPEAT_RE.sub("(),", segment) if tool == "PowerShell" else segment
+
+
+def script_pairs(pairs, may_name_python, is_runner):
+    """`enumerate(zip(pairs, pairs[1:]))` for the wildcard-script rule: without the words
+    that are a filter or markdown bold, and with `[A.Type]::` taken off the first of each."""
+    words = [word for word, _ in pairs]
+    for position, ((before, raw), after) in enumerate(zip(pairs, pairs[1:])):
+        if _FILTER_OPTION_RE.match(before):
+            continue
+        if position and words[position - 1].lower() in _PS_FILTERS and not may_name_python(before):
+            continue
+        if (_BOLD_END_RE.fullmatch(before)
+                and any(_BOLD_START_RE.match(word) for word in words[:position + 1])
+                and not any(is_runner(word) for word in words[:position])):
+            continue
+        yield position, ((_TYPE_ACCESS_RE.sub("", before), raw), after)
 
 
 def blank_message_literals(command):
