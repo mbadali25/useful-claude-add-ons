@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.309**: A repository can track the graph report and build graph.json locally.
 - **crew 1.3.308**: A command after a backslash and a Windows line ending is judged. The scope guard now also judges a command that follows a backslash and a Windows line ending, which some bash builds run as a separate command.
-- **crew 1.3.307**: A Stop no longer blocks every turn when Git Bash cannot be told. A Stop on a busy Windows host no longer blocks every turn. When Git Bash cannot be told, the completion audit runs directly and a fresh Stop is blocked at most twice, then let through with a visible notice naming the checks that did not run.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

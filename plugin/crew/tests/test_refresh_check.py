@@ -493,6 +493,56 @@ def test_graph_without_a_graph_file_still_names_crew_graph_refresh(tmp_path):
         "not applicable", "/crew:graph --refresh", "graphify . --no-viz --code-only"), item
 
 
+def _report_only(tmp_path):
+    """CLDDEV-276's shape: GRAPH_REPORT.md tracked, graph.json never built here."""
+    root, _start = _repo(tmp_path)
+    _write(root, "graphify-out/GRAPH_REPORT.md", "# report\n")
+    commit_file(root, "graphify-out/GRAPH_REPORT.md")
+    scope_base.record(str(root), "T-0276")
+    return root
+
+
+def _report_only_graph(root, which=_graphify):
+    result = crew_refresh_check.ticket_freshness(str(root), "T-0276", which=which)
+    return result["status"], [
+        (a["status"], a["refreshable"], a["runs"]) for a in result["artifacts"]
+        if a["kind"] == "graph"]
+
+
+def test_a_tracked_report_with_no_graph_file_needs_a_build(tmp_path):
+    root = _report_only(tmp_path)
+    _commit(root, "src/app.py", "print('changed')\n")
+
+    assert _report_only_graph(root) == ("stale", [("stale", True, "graphify update .")])
+
+
+def test_a_tracked_report_with_no_graph_file_ignores_a_docs_only_change(tmp_path):
+    root = _report_only(tmp_path)
+    _commit(root, "docs/notes.md", "# notes\n")
+
+    assert _report_only_graph(root) == ("fresh", [])
+
+
+def test_a_tracked_report_with_no_graph_file_and_no_graphify_is_a_stop(tmp_path):
+    root = _report_only(tmp_path)
+    _commit(root, "src/app.py", "print('changed')\n")
+
+    assert _report_only_graph(root, which=_no_graphify) == (
+        "unknown", [("unknown", False, "graphify update .")])
+
+
+def test_no_graph_file_and_a_git_that_cannot_list_the_report_is_unknown(tmp_path, monkeypatch):
+    root = _report_only(tmp_path)
+    _commit(root, "src/app.py", "print('changed')\n")
+    real = crew_refresh_check._git_lines  # pylint: disable=protected-access
+    monkeypatch.setattr(crew_refresh_check, "_git_lines", lambda top, *args: (
+        None if args[0] == "ls-files" else real(top, *args)))
+
+    status, graph = _report_only_graph(root)
+
+    assert (status, graph[0][:2]) == ("unknown", ("unknown", False))
+
+
 def test_an_anchor_naming_no_commit_is_refreshable(tmp_path):
     root, _start = _repo(tmp_path)
     _codemap(root, "app", "deadbeef", ["src/app.py"])
