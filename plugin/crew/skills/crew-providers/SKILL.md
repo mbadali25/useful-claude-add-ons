@@ -74,7 +74,7 @@ the suffix is not optional.
 
 ### Fallback: configurable, and announced when it fires
 
-Every pin above shares the same fallback, `claude-sonnet-5`. It lives in
+Every pin above shares the same fallback, `claude-sonnet-5-6`. It lives in
 config (`qa.fallback` / `dev.fallback`, set via `/crew:model`), not as a
 hardcoded string, because model names retire — `gemini-3.1-pro-preview` and
 `mai-code-1-flash` were both recommended by an earlier revision of this file

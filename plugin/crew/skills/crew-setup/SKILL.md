@@ -203,7 +203,7 @@ deleting a global `find-skills`. Setup itself still writes only the repo file.
       "copilot",
       "claude"
     ],
-    "fallback": "claude-sonnet-5",
+    "fallback": "claude-sonnet-5-6",
     "codex": {
       "model": "gpt-6.2-sol",
       "reasoningEffort": null
@@ -218,7 +218,7 @@ deleting a global `find-skills`. Setup itself still writes only the repo file.
   },
   "dev": {
     "provider": "claude",
-    "fallback": "claude-sonnet-5",
+    "fallback": "claude-sonnet-5-6",
     "codex": {
       "model": "gpt-6.2-sol",
       "reasoningEffort": null
@@ -423,7 +423,7 @@ identically. Add an entry to send one role somewhere else:
     "dev": { "roles": { "developer": { "provider": "codex", "model": "gpt-6-astra" } } }
 
 `qa.fallback` / `dev.fallback`: the model a role falls back to when the model it is
-pinned to has been *retired*. Default `claude-sonnet-5`. This is a different failure
+pinned to has been *retired*. Default `claude-sonnet-5-6`. This is a different failure
 from the one `qa.order` handles: `qa.order` covers a provider that is missing or
 unauthorised, this covers a provider that answers fine while the model name is gone —
 `crew-providers` records two names that died exactly that way. Configurable rather than

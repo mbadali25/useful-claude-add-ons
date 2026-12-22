@@ -19,11 +19,16 @@ import crew_common
 REPORT_ONLY = True
 _NAMES = {
     "claude-haiku-5-5": "Haiku 5.5",
+    "claude-sonnet-5-6": "Sonnet 5.6",
+    "claude-opus-5-6": "Opus 5.6",
+    "claude-fable-5-2": "Fable 5.2",
+    # CLDDEV-281: the 5.5 pins a ticket may still carry. Rounds 1-3 keep the pin as given;
+    # rounds 4-5 step up from the rung `_RUNG` maps it to.
     "claude-sonnet-5-5": "Sonnet 5.5",
     "claude-opus-5-5": "Opus 5.5",
-    "claude-fable-5-2": "Fable 5.2",
 }
-LADDER = tuple(_NAMES)
+LADDER = ("claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6", "claude-fable-5-2")
+_RUNG = {"claude-sonnet-5-5": "claude-sonnet-5-6", "claude-opus-5-5": "claude-opus-5-6"}
 LIMITS = {"route": 2, "restart": 1}
 _FLAGS = getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
 _CLAIM_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | _FLAGS
@@ -40,7 +45,8 @@ class LimitReached(Exception):
 
 def model_for_round(start_model, round):  # pylint: disable=redefined-builtin
     """Return a report only, without running a model or consuming a restart."""
-    if start_model not in LADDER:
+    rung = _RUNG.get(start_model, start_model)
+    if rung not in LADDER:
         raise UsageError(f"could not tell: unknown start model {start_model!r}")
     if not isinstance(round, int) or isinstance(round, bool) or not 1 <= round <= 10:
         raise UsageError("round must be an integer from 1 to 10")
@@ -50,7 +56,7 @@ def model_for_round(start_model, round):  # pylint: disable=redefined-builtin
     if round <= 3:
         model, reason = start_model, "rounds 1-3 keep the assigned model"
     elif round <= 5:
-        model = LADDER[min(LADDER.index(start_model) + 1, len(LADDER) - 1)]
+        model = LADDER[min(LADDER.index(rung) + 1, len(LADDER) - 1)]
         reason = "rounds 4-5 move one step up, capped at Fable"
     else:
         model, reason = LADDER[-1], "rounds 6-9 use Fable 5.2"
