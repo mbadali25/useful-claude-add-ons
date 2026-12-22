@@ -231,6 +231,10 @@ read entries under any `## [` heading.
 - crew 1.3.278: re-bump only - number on the CLDDEV-218/223/221 branch (PR #878, commit cd2a6aef1, pushed, never on main) whose review found the ratio-only R13 self-check let the quadratic mutant pass under bursty load; the fix moved it to crew 1.3.279
 - crew 1.3.286: re-bump only - number on the CLDDEV-204/243 branch (PR #886, commit be9fc068e, pushed, never on main) before merging main (crew 1.3.285, PR #883) changed plugin/crew; the change is recorded under crew 1.3.287
 
+### Fixed - crew 1.3.306: the lines after a fake here-document opener are judged (CLDDEV-248)
+
+- **Summary.** The scope guard now skips a here-document body only when it can follow the command to a real opener. Text that looks like an opener inside a comment, a quote or another body no longer hides the lines bash runs after it.
+
 ### obsidian-vault 0.5.11 - 2026-12-22 - CLDDEV-192
 
 - **Summary.** The unused PowerShell copies of the obsidian-vault hooks are removed.

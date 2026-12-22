@@ -7,6 +7,8 @@ What is only data is found here, and nothing is run:
 * `without_reads`: a command that only reads and prints, without what it reads.
 * `only_compiles`: a wildcard's files are compiled by `py_compile`, not run.
 * `blank_message_literals`: the command without its literal commit and PR messages.
+* `reaches`: whether bash surely gets to a place in the command outside comments, quotes and
+  here-document bodies, so that a here-document opener there is one (CLDDEV-248).
 
 A command is read only when all of it is plain: literal words, separators, `2>/dev/null`,
 and variables it has itself set to one plain word (or `$HOME`). Anything else (a substitution,
@@ -309,6 +311,84 @@ def only_compiles(command):
     stages = [stage for pipeline in pipelines or () for stage in pipeline]
     return any(map(_stage_compiles, stages)) and all(
         _stage_compiles(stage) or _stage_reads(stage) or _stage_assigns(stage) for stage in stages)
+
+
+# The Bash words `reaches` can follow. Each alternative starts differently and none can end
+# early, so a failed match costs one pass. What is missing is unreadable on purpose: a backtick,
+# `((`, `$[`, `<(`, `=(` and an extended glob, a comment, `<` or `case` inside `$(..)`, `[[` with
+# parentheses, and a here-document whose delimiter is not one plain word.
+_SH_ARITH = r"""\$\(\([^()'"`\\<#$\n]*\)\)"""
+_SH_PARAM = r"""\$\{[#!]?\w[^{}'"`\\<$\n]*\}"""
+_SH_VAR = r"""\$(?:[\w?!@*#$-]|(?![\w?!@*#$({\[\\'-]))"""
+_SH_CALL = (r"""\$\((?!\()(?![^\n]*\bcase\b)(?:[^()'"`\\<#$\n]|'[^'\n]*'"""
+            rf"""|"(?:[^"\\`$\n]|{_SH_VAR}|{_SH_PARAM})*"|{_SH_VAR}|{_SH_PARAM})*\)""")
+_SH_DOUBLE = rf""""(?:[^"\\`$]|\\[\s\S]|\$(?=')|{_SH_VAR}|{_SH_PARAM}|{_SH_ARITH}|{_SH_CALL})*\""""
+_SH_TOKEN_RE = re.compile(
+    r"""(?P<note>\#)"""
+    r"""|(?P<open>[^\\'"`$#<>(\[\n]+|\n|<<<|<(?![<(])|>(?!\()|(?<![?*+@!=])\((?!\())"""
+    r"""|<<(?P<dash>-?)[ \t]*(?P<word>[A-Za-z_][A-Za-z0-9_]*)(?=[ \t\n;&|<>]|$)"""
+    r"""|\\[^\n]|(?<=[ \t])\\\n(?=[^\#\[(<\\])"""
+    r"""|'[^']*'|\$'(?:[^'\\]|\\[\s\S])*'"""
+    rf"""|{_SH_DOUBLE}|{_SH_ARITH}|{_SH_PARAM}|{_SH_CALL}|{_SH_VAR}"""
+    r"""|(?<!\w)\[(?!\[)|(?<=\w)\[[^\[\]'"`\\<#$()\s]*\]"""
+    rf"""|(?<!\w)\[\[(?=[ \t])(?:[^'"`\\<#()\[\]$\n]|{_SH_DOUBLE}|{_SH_VAR}|{_SH_PARAM})*\]\]""")
+
+
+def reaches(command, pos, stop, fresh):
+    """True when bash, reading `command` from `pos`, surely gets to `stop` outside every
+    comment, quote, substitution and here-document body (CLDDEV-248). `fresh` says that a word
+    may start at `pos`, where a `#` starts a comment. False for all it cannot follow."""
+    pending = []
+    while pos < stop:
+        token = _SH_TOKEN_RE.match(command, pos)
+        if not token:
+            return False
+        pos = token.end()
+        if token["note"] and fresh:
+            pos = command.find("\n", pos)
+            if pos < 0:
+                return False
+        elif token["word"]:
+            pending.append(token)
+        elif token.group() == "\n" and pending:
+            start = pos
+            for here in pending:
+                tabs = "\t*" if here["dash"] else ""
+                end = re.compile(rf"^{tabs}{here['word']}$", re.MULTILINE).search(command, start)
+                # Bash joins a continued line of an unquoted body before it looks for the end.
+                if not end or "\\\n" in command[start:end.start()]:
+                    return False
+                start, pos = end.end() + 1, end.end()
+            pending = []
+        fresh = bool(token["open"]) and token.group()[-1] in " \t\n;&|()<>"
+    return pos == stop and not pending
+
+
+_STAGE_BREAK_RE = re.compile(r"(?<![\\<>])(?:&&|\|\||[;&|])")
+
+
+def stage_before(command, stop):
+    """The text before `stop` of the one command that a here-document opener at `stop` feeds.
+    A line that ends in a backslash goes on, so its program may stand lines above. An escaped
+    separator, `>|` and `>&` separate nothing (CLDDEV-248)."""
+    start = command.rfind("\n", 0, stop)
+    while start > 0 and command[start - 1] == "\\":
+        start = command.rfind("\n", 0, start)
+    return _STAGE_BREAK_RE.split(command[start + 1:stop])[-1]
+
+
+def stage_head(raw):
+    """`stage_before`'s text to compare, or "" when a line continues inside it: bash keeps a
+    backslash and its newline in single quotes, so the joined text may be another name."""
+    head = re.sub(r"\A(?:[ \t]|\\\n)+", "", raw).strip()
+    return "" if "\\\n" in head else head
+
+
+def raw_and_joined(rest):
+    """`rest` as given and, below it, with its continued lines joined, so that a search finds a
+    name that a continuation splits."""
+    joined = rest.replace("\\\n", "")
+    return rest if joined == rest else f"{rest}\n{joined}"
 
 
 # Literal commit, tag, pull request and issue messages are data too.

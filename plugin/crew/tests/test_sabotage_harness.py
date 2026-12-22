@@ -375,6 +375,24 @@ def test_main_reports_a_restore_that_did_not_take(tmp_path, monkeypatch,
     os.replace(target + ".bak", target)
 
 
+def test_a_partial_run_says_so_and_refuses_a_text_nothing_holds(tmp_path, monkeypatch, capsys):
+    """`--only TEXT` (CLDDEV-248) selects by label or test, and never reads as the whole table."""
+    target, ran = _target(tmp_path), []
+    monkeypatch.setattr(sabotage, "MUTATIONS", (
+        ("first label", target, "beta", "gamma", "test_one"),
+        ("second label", target, "beta", "gamma", "test_two"),
+    ))
+    monkeypatch.setattr(sabotage, "run_test", lambda test: ran.append(test) or _caught(test))
+
+    assert sabotage.main("second") == 0
+    assert "PARTIAL RUN -- 1 of 2" in capsys.readouterr().out
+    assert sabotage.main("test_one") == 0
+    assert ran == ["test_two", "test_one"]
+    assert sabotage.main("absent") == 2
+    assert sabotage.main("") == 2
+    assert len(ran) == 2
+
+
 def test_a_clean_run_reports_pass_and_leaves_no_backup(tmp_path, monkeypatch,
                                                        capsys):
     """must-allow. A guard that only ever refuses is not a guard."""

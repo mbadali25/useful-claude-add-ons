@@ -674,6 +674,11 @@ substitutions, globs, comments and assignments keep the body under review.
 Put a space or an operator after the closing quote of a delimiter: Bash reads `'EOF'2>&1` as
 the delimiter `EOF2`, so the guard judges such a body in full.
 
+The guard also judges the body in full when it cannot follow the command to the here-document.
+That covers an opener inside a comment, a quote or another here-document, and one that comes after
+backticks, `((`, `<(`, an array assignment, or a carriage return. If a harmless body is
+refused, put the here-document in a command of its own, or save the file with the Write tool.
+
 In Bash, this plain command no longer counts as a change to the machine trust setting:
 
 - A search or listing that only names the setting. Every command that runs must be a
