@@ -18,6 +18,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- obsidian-vault 0.5.9: re-bump only - a main gardener change merged into this branch changed plugin/obsidian-vault after 0.5.8 was set; the change is recorded under its own entry
 - Local gate lint tools can come from a pinned venv built by `scripts/gate-venv.py`; verify-gate.yml's ruff and
   markdown pins now match pylint.yml and marketplace.yml (CLDDEV-235).
 
@@ -198,6 +199,18 @@ read entries under any `## [` heading.
 - crew 1.3.276: re-bump only - number on the CLDDEV-39 branch (PR #876, commit c1e9bd499, pushed, never on main) whose required Pylint job failed: `test_crew_mode.py` unpacked `item, = result["ignored"]` (W0632 unbalanced-tuple-unpacking); the test now asserts the length and indexes, and the change is recorded under crew 1.3.277
 - crew 1.3.278: re-bump only - number on the CLDDEV-218/223/221 branch (PR #878, commit cd2a6aef1, pushed, never on main) whose review found the ratio-only R13 self-check let the quadratic mutant pass under bursty load; the fix moved it to crew 1.3.279
 - crew 1.3.286: re-bump only - number on the CLDDEV-204/243 branch (PR #886, commit be9fc068e, pushed, never on main) before merging main (crew 1.3.285, PR #883) changed plugin/crew; the change is recorded under crew 1.3.287
+
+### Changed - obsidian-vault 0.5.8: the README says the hooks need Git Bash on Windows (CLDDEV-172)
+
+- `plugin/obsidian-vault/README.md`: without Git Bash, Claude Code runs the hook command in PowerShell (inferred from
+  the docs, not tested). Documentation only; no hook changes.
+
+### Fixed - obsidian-vault 0.5.7: no hook registers `shell: "powershell"` (CLDDEV-172)
+
+- `hooks.json`: the four PowerShell entries are removed; they exit 127 on macOS or Linux without PowerShell, and on
+  Windows every hook ran twice. The bash entries are unchanged. The `.ps1` scripts stay, unregistered (CLDDEV-192).
+- The flavour-guard suite is not run when `hooks.json` registers no PowerShell hook.
+- The ai-connect half of this change moved to mbadali25/ai-connect (PR #2); ai-connect is unchanged here.
 
 ### Removed - ai-connect 0.2.21: moved to its own repository (CLDDEV-264)
 

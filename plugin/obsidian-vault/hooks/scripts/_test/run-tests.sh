@@ -524,19 +524,26 @@ py_suite "all six probes: proof of Python 3.8+, bounded, process tree killed" \
   test_python_probe_proof.py
 
 # --- the PowerShell flavour guard ------------------------------------------
-# hooks.json registers every event TWICE, once per flavour. On a host with
+# Until obsidian-vault 0.5.7 (CLDDEV-172) hooks.json registered every event TWICE, once per
+# flavour; now it registers no PowerShell hook and this suite exits 77 (SKIP). On a host with
 # BOTH interpreters both would run unless each .ps1 stands down off Windows.
 # The suite derives its file list from hooks.json, so a newly registered hook
 # with no guard turns this red on its own. Exit 77 means no pwsh here, so the
 # guard could only have been checked statically -- reported as a SKIP and
 # never folded into the pass count, because a static pass is not the same
 # evidence as a behavioural one.
+# With no `shell: "powershell"` registration there is nothing for it to check: not run, and not a SKIP
+# either, or this suite would exit 77 for good (the follow-up removes the .ps1 and the test).
+if grep -q '"shell": *"powershell"' "$DIR/../hooks.json"; then
 fg_out="$("$PY" "$DIR/_test/test_flavour_guard.py" 2>&1)"; fg_rc=$?
 case "$fg_rc" in
   0)  PASS=$((PASS+1)) ;;
   77) SKIP=$((SKIP+1)); echo "SKIP: PowerShell flavour guard -- $fg_out" ;;
   *)  FAIL=$((FAIL+1)); echo "FAIL: PowerShell flavour guard (exit $fg_rc)"; echo "$fg_out" ;;
 esac
+else
+  echo "N/A: PowerShell flavour guard -- hooks.json registers no PowerShell hook (CLDDEV-172)"
+fi
 
 echo
 echo "RESULT: $PASS passed, $FAIL failed, $SKIP skipped"
