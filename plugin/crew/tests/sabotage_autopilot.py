@@ -751,10 +751,10 @@ POLICY_MUTATIONS = (
      '    bash = _BASH_CONTINUATION_RE.sub("", command)\n',
      "    bash = command\n",
      _SG + "test_autopilot_approve_across_a_line_continuation_is_refused"
-     "[before-approve-self-module]"),
+     "[crlf-self-module]"),
     ("the guard reads a PowerShell line continuation as a separator", GUARD,
-     '    return command, bash, _PS_CONTINUATION_RE.sub(" ", command)\n',
-     "    return command, bash, command\n",
+     'return command, bash, _PS_CONTINUATION_RE.sub(" ", command), ',
+     "return command, bash, command, ",
      _SG + "test_an_approval_split_across_a_line_continuation_is_refused[ps-crew-ticket-module]"),
     ("FIX: the command stops at approve before the policy runs", COMMAND,
      "- `stop=1` with `phase=approve` or `phase=open-questions` - not yet a stop",
