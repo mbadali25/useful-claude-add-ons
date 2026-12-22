@@ -240,7 +240,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- BEGIN CHANGELOG.md -->
 
 - AI Connect move notes install the new plugin before removing the old one. If you are moving to the new AI Connect repository, install the new plugin before uninstalling the old one, so a failed install does not leave you with neither.
-- **ai-connect 0.2.21**: Moved to its own repository. AI Connect left this marketplace and is now installed from [mbadali25/ai-connect](https://github.com/mbadali25/ai-connect).
+- **obsidian-vault 0.5.8**: The README says the hooks need Git Bash on Windows. `plugin/obsidian-vault/README.md`: without Git Bash, Claude Code runs the hook command in PowerShell (inferred from the docs, not tested).
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

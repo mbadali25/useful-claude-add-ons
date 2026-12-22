@@ -18,6 +18,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- obsidian-vault 0.5.9: re-bump only - a main gardener change merged into this branch changed plugin/obsidian-vault after 0.5.8 was set; the change is recorded under its own entry
 - Local gate lint tools can come from a pinned venv built by `scripts/gate-venv.py`; verify-gate.yml's ruff and
   markdown pins now match pylint.yml and marketplace.yml (CLDDEV-235).
 
@@ -203,6 +204,17 @@ read entries under any `## [` heading.
 
 - **Summary.** If you are moving to the new AI Connect repository, install the new plugin before uninstalling the old one, so a failed install does not leave you with neither.
 - `plugin/PLUGINS.md` and the 0.2.21 entry below listed the uninstall first. Both now also say the new repository is private and uses SHA-256, so updating needs the marketplace removed and added again. Docs only; no version change.
+### Changed - obsidian-vault 0.5.8: the README says the hooks need Git Bash on Windows (CLDDEV-172)
+
+- `plugin/obsidian-vault/README.md`: without Git Bash, Claude Code runs the hook command in PowerShell (inferred from
+  the docs, not tested). Documentation only; no hook changes.
+
+### Fixed - obsidian-vault 0.5.7: no hook registers `shell: "powershell"` (CLDDEV-172)
+
+- `hooks.json`: the four PowerShell entries are removed; they exit 127 on macOS or Linux without PowerShell, and on
+  Windows every hook ran twice. The bash entries are unchanged. The `.ps1` scripts stay, unregistered (CLDDEV-192).
+- The flavour-guard suite is not run when `hooks.json` registers no PowerShell hook.
+- The ai-connect half of this change moved to mbadali25/ai-connect (PR #2); ai-connect is unchanged here.
 
 ### Removed - ai-connect 0.2.21: moved to its own repository (CLDDEV-264)
 

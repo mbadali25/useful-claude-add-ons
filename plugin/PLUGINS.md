@@ -21,8 +21,10 @@ claude plugin uninstall ai-connect@useful-claude-add-ons
 
 Then re-run its installer from the new plugin directory. The new repository uses git's SHA-256 object
 format, so updating the plugin in place currently fails; remove the marketplace, add it again and
-reinstall, as its `docs/setup/06-switch-marketplace.md` explains. crew's AI Connect relay support is
-unchanged.
+reinstall, as its
+[After every plugin update](https://github.com/mbadali25/ai-connect/blob/main/docs/setup/03-plugin-install.md#after-every-plugin-update)
+steps show.
+crew's AI Connect relay support is unchanged.
 
 ---
 
@@ -757,9 +759,9 @@ Nothing keeps running afterwards — there were no hooks. Ollama, the models it 
 | | |
 |---|---|
 | **Source** | [`obsidian-vault/`](obsidian-vault) |
-| **Version** | 0.5.6<!-- claim: plugin-version:obsidian-vault --> |
+| **Version** | 0.5.9<!-- claim: plugin-version:obsidian-vault --> |
 | **Install** | `claude plugin install obsidian-vault@useful-claude-add-ons` |
-| **Registers** | 2 agents, 11 commands, 3 skills, 8 hook entries (3 scripts × `.sh`/`.ps1`) across 4 events |
+| **Registers** | 2 agents, 11 commands, 3 skills, 4 hook entries (3 `.sh` scripts) across 4 events |
 | **Upstream guide** | [`obsidian-vault/README.md`](obsidian-vault/README.md) |
 
 Makes one or more Obsidian vaults Claude Code's durable, token-efficient
@@ -780,9 +782,8 @@ per vault, never one server juggling two.
 ### Hooks — the part that runs without being asked
 
 Three scripts across four events (`vault-capture` is registered twice, for
-`SessionEnd` and `PreCompact`), each a `.sh`/`.ps1` pair delegating to one
-shared Python module per script, so the two flavours cannot drift - 8 hook
-entries.
+`SessionEnd` and `PreCompact`), 4 hook entries. Only the `.sh` wrappers are
+registered, on every OS (CLDDEV-172); the `.ps1` twins stay for their test suites.
 
 | Script | Event | What it does |
 |---|---|---|
