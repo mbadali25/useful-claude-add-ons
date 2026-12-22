@@ -45,9 +45,9 @@ def inbox_path(vault):
 def transcript_key(trigger, transcript):
     """Stable id for a capture that has a transcript but no usable session id.
 
-    Two invocations of the SAME event (the .sh and .ps1 twins firing for one
-    hook on a Windows host that has both bash and pwsh on PATH, or a hook
-    that simply fires twice) carry the same trigger and transcript path, so
+    Two invocations of the SAME event (a hook that fires twice, for example
+    from two registrations on one host)
+    carry the same trigger and transcript path, so
     this hashes to the same key both times - unlike sid="?", which never
     matched itself and so never deduped at all.
     """
@@ -135,7 +135,7 @@ def main():
 
         if usable_sid is None and usable_transcript is None:
             # Nothing to distil and nothing to dedupe on: queuing this would
-            # add one unusable line per trigger per flavour (bash, PowerShell)
+            # add one unusable line per trigger per invocation
             # that the gardener can never resolve to anything and that can
             # never be told apart from the next one either - the defect this
             # fix closes. Say why on the channel this hook already uses for
@@ -149,8 +149,8 @@ def main():
         if usable_sid is None:
             # A transcript exists but the session id does not: dedupe on
             # trigger+transcript instead of on sid="?", which never matched
-            # itself. This is what stops the .sh/.ps1 twins (or a hook that
-            # simply fires twice for one event) from both queuing the same
+            # itself. This is what stops a hook that
+            # simply fires twice for one event from queuing twice the same
             # transcript.
             key = transcript_key(trigger, usable_transcript)
 

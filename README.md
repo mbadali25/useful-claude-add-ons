@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- Obsidian-vault 0.5.11 - 2026-12-22 - CLDDEV-192. The unused PowerShell copies of the obsidian-vault hooks are removed.
 - **crew 1.3.304**: The docs check accepts a `changelog.d` fragment from a lane that sets no version.
-- **crew 1.3.303**: `sleep` refuses an undecodable config with exit 2. `/crew:autopilot sleep` on a config too deeply nested to decode now answers with the usual refusal (exit 2, nothing written) instead of exit 1.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
