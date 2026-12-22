@@ -15,7 +15,6 @@ there on (`echo a[`), so text with a `[` is also read with no subscripts and bot
 
 At most two passes over the text; nothing is run, and nothing from crew is imported.
 """
-import bisect
 import re
 
 # Each alternative of the delimiter starts with a different character, so no input is retried.
@@ -38,30 +37,53 @@ _COUNTED = {_ARITH: ("(", ")"), _BRACKET: ("[", "]"), _BRACE: ("", "}")}
 
 class _Lines:
     """Where a line with given content next starts, by lookup: a search per
-    here-document would be quadratic in a text of openers with no end line."""
+    here-document would be quadratic in a text of openers with no end line.
+
+    One index serves a whole pass, the bodies nested in it included, and it holds no object per line
+    that the garbage collector tracks. An index per body did, and each full collection it set off
+    also walked everything else the process held. `start` may only grow from one `find` to the next.
+    """
 
     def __init__(self, text):
-        self.exact, self.untabbed, at = {}, {}, 0
-        for line in text.split("\n"):
-            shown = line.rstrip("\r")
-            place = (at, at + len(line))
-            self.exact.setdefault(shown, []).append(place)
-            self.untabbed.setdefault(shown.lstrip("\t"), []).append(place)
-            at += len(line) + 1
+        self.text, self.lines, self.starts, self.tables = text, None, [], {}
 
-    def find(self, delimiter, tabs, start):
-        """`(start, end)` of the first line that is `delimiter` at or after `start`, or None."""
-        places = (self.untabbed if tabs else self.exact).get(delimiter, ())
-        index = bisect.bisect_left(places, (start, 0))
-        return places[index] if index < len(places) else None
+    def _table(self, tabs):
+        """`(first, later)`: the first line with each content, and each line's next one alike."""
+        if self.lines is None:
+            self.lines, at = self.text.split("\n"), 0
+            for line in self.lines:
+                self.starts.append(at)
+                at += len(line) + 1
+        if tabs not in self.tables:
+            first, later = {}, [-1] * len(self.lines)
+            for number in range(len(self.lines) - 1, -1, -1):
+                shown = self.lines[number].rstrip("\r")
+                shown = shown.lstrip("\t") if tabs else shown
+                later[number] = first.get(shown, -1)
+                first[shown] = number
+            self.tables[tabs] = first, later
+        return self.tables[tabs]
+
+    def find(self, delimiter, tabs, start, limit):
+        """`(start, end)` of the first line that is `delimiter` at or after `start` and before
+        `limit`, or None. What follows the last newline before `limit` is an empty line."""
+        first, later = self._table(tabs)
+        number = first.get(delimiter, -1)
+        while number >= 0 and self.starts[number] < start:
+            number = later[number]
+        if delimiter in first:
+            first[delimiter] = number
+        if number >= 0 and self.starts[number] < limit:
+            return self.starts[number], self.starts[number] + len(self.lines[number])
+        return (limit, limit) if not delimiter and self.text[limit - 1:limit] == "\n" else None
 
 
 class _Reader:
-    def __init__(self, text, base, shifts, nest, subscripts):
+    def __init__(self, text, base, shifts, nest, subscripts, lines):
         self.text, self.base, self.shifts, self.nest = text, base, shifts, nest
-        self.subscripts = subscripts
+        self.subscripts, self.lines = subscripts, lines
         self.stack = [[_BODY if nest else _ROOT, 0]]
-        self.pos, self.prev, self.pending, self.lines = 0, "", [], None
+        self.pos, self.prev, self.pending = 0, "", []
         self.tick = 0  # where the open backtick is in `stack`; only one can be open
 
     def _enter(self, kind, width, depth=1):
@@ -214,25 +236,24 @@ class _Reader:
         """Step over the here-document bodies that start here. One with no end line is not
         stepped over, so what follows is still read."""
         pending, self.pending = self.pending, []
-        if pending and self.lines is None:
-            self.lines = _Lines(self.text)
         for word, tabs, quoted in pending:
-            line = self.lines.find(word, tabs, self.pos)
+            line = self.lines.find(word, tabs, self.base + self.pos, self.base + len(self.text))
             if line is None:
                 return
+            start, end = line[0] - self.base, line[1] - self.base
             if not quoted:
-                _mark(self.text[self.pos:line[0]], self.base + self.pos, self.shifts,
-                      self.nest + 1, self.subscripts)
-            self.pos = min(line[1] + 1, len(self.text))
+                _mark(self.text[self.pos:start], self.base + self.pos, self.shifts,
+                      self.nest + 1, self.subscripts, self.lines)
+            self.pos = min(end + 1, len(self.text))
 
 
-def _mark(text, base, shifts, nest, subscripts):
+def _mark(text, base, shifts, nest, subscripts, lines):
     if "<<" not in text:
         return
     if nest > _MAX_NEST:
         shifts.extend((base + m.start(), base + m.end()) for m in _SHIFT_RE.finditer(text))
         return
-    _Reader(text, base, shifts, nest, subscripts).read()
+    _Reader(text, base, shifts, nest, subscripts, lines).read()
 
 
 def shifts_as_words(text):
@@ -240,9 +261,9 @@ def shifts_as_words(text):
     if "<<" not in text or not ("(" in text or "[" in text):
         return text
     shifts = []
-    _mark(text, 0, shifts, 0, True)
+    _mark(text, 0, shifts, 0, True, _Lines(text))
     if "[" in text:
-        _mark(text, 0, shifts, 0, False)
+        _mark(text, 0, shifts, 0, False, _Lines(text))
     out, at = [], 0
     for start, end in sorted(set(shifts)):
         start = max(start, at)  # the two readings can start one run of `<` at different places
