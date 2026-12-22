@@ -227,6 +227,14 @@ read entries under any `## [` heading.
 - crew 1.3.278: re-bump only - number on the CLDDEV-218/223/221 branch (PR #878, commit cd2a6aef1, pushed, never on main) whose review found the ratio-only R13 self-check let the quadratic mutant pass under bursty load; the fix moved it to crew 1.3.279
 - crew 1.3.286: re-bump only - number on the CLDDEV-204/243 branch (PR #886, commit be9fc068e, pushed, never on main) before merging main (crew 1.3.285, PR #883) changed plugin/crew; the change is recorded under crew 1.3.287
 
+### Changed - crew 1.3.304 - batch: CLDDEV-161
+
+#### Changed - crew: the docs check accepts a `changelog.d` fragment from a lane that sets no version (CLDDEV-161)
+
+- **Summary.** Several lanes can land under one version without editing the same changelog lines: each adds `changelog.d/<TICKET>.md`, and the docs check accepts it.
+- **The check.** `crew_docs_check.py` reads a `#### <Kind> - <name>: <title>` heading the ticket added to its fragment as that plugin's changelog line, only while the plugin's version is unchanged. A ticket that sets the version still owes the `CHANGELOG.md` line.
+- **In this repository.** `scripts/sync-updates.py --assemble`, run in the landing commit, turns the fragments into one entry per plugin and deletes them. `scripts/check-changelog.py` fails on a malformed fragment and on one left behind for a plugin whose version the branch set.
+
 ### Fixed - crew 1.3.303: `sleep` refuses an undecodable config with exit 2 (CLDDEV-206)
 
 - **Summary.** `/crew:autopilot sleep` on a config too deeply nested to decode now answers with the usual refusal (exit 2, nothing written) instead of exit 1.
