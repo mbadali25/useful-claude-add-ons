@@ -100,7 +100,7 @@ measured.
 |---|---|
 | **Source** | [`crew/`](crew) |
 | **Operating mode** | `/crew:init` offers to save `guided` when the machine has no `mode`. Only the machine owner may opt in to `directive`. The setting has no effect on decisions yet. |
-| **Version** | 1.3.304<!-- claim: plugin-version:crew --> |
+| **Version** | 1.3.305<!-- claim: plugin-version:crew --> |
 | **Install** | `claude plugin install crew@useful-claude-add-ons` |
 | **Menu item** | 21, `repo-plugins` — **off by default**. Menu item 22, `graphify`, is a separate, also-off-by-default install of the `graphify` CLI this plugin's graph feature depends on — see **The code graph** below. |
 | **Registers** | 4 agents plus the `session-relay` transport agent, 40 commands, 33 skills<!-- claim: plugin-skills:crew -->, 8 hook entries<!-- claim: plugin-hooks:crew --> (a bash launcher per event, running 14 scripts) across 8 events, and the `wave` workflow (`/crew:wave`, in `workflows/`) |
@@ -752,7 +752,7 @@ Nothing keeps running afterwards — there were no hooks. Ollama, the models it 
 | | |
 |---|---|
 | **Source** | [`obsidian-vault/`](obsidian-vault) |
-| **Version** | 0.5.10<!-- claim: plugin-version:obsidian-vault --> |
+| **Version** | 0.5.12<!-- claim: plugin-version:obsidian-vault --> |
 | **Install** | `claude plugin install obsidian-vault@useful-claude-add-ons` |
 | **Registers** | 2 agents, 11 commands, 3 skills, 4 hook entries (3 `.sh` scripts) across 4 events |
 | **Upstream guide** | [`obsidian-vault/README.md`](obsidian-vault/README.md) |
@@ -775,14 +775,14 @@ per vault, never one server juggling two.
 ### Hooks — the part that runs without being asked
 
 Three scripts across four events (`vault-capture` is registered twice, for
-`SessionEnd` and `PreCompact`), 4 hook entries. Only the `.sh` wrappers are
-registered, on every OS (CLDDEV-172); the `.ps1` twins stay for their test suites.
+`SessionEnd` and `PreCompact`), 4 hook entries. The hooks are `.sh` wrappers
+on every OS; the unregistered `.ps1` twins were removed (CLDDEV-192).
 
 | Script | Event | What it does |
 |---|---|---|
-| `bridge-status.sh`/`.ps1` | `SessionStart` | Probes **every configured vault's** Local REST API bridge (each on its own port) and states plainly whether each `mcp__obsidian-<name>__*` will work this session, with the specific fix for each failure mode (not running, wrong port enabled, rejected key). Never blocks - a `SessionStart` hook cannot, and "the bridge is down" is information, not a reason to refuse a turn. Claims the session once via a lock file so both interpreters firing (normal on Windows) does not print the context twice. |
-| `vault-guard.sh`/`.ps1` | `PostToolUse` on `Edit`/`Write`/`MultiEdit` | Enforces the *default* vault's frontmatter contract, ASCII-only rule, and canvas well-formedness. **The frontmatter and ASCII rules ship OFF; the canvas shape check ships ON** in `~/.claude/obsidian/config.json` (`checkCanvas` defaults true - a `.canvas` that does not parse opens blank with no error, and checking costs nothing) - a fresh install must not reject prose against a different vault's house rules. `/obsidian-vault:init` turns a toggle on only when it finds the matching rule stated in the target vault's own `CLAUDE.md`. Can block (exit 2) with the specific violation and fix on stderr. A non-default vault (a generated code-graph vault, say) is never held to this contract. |
-| `vault-capture.sh`/`.ps1` | `SessionEnd`, `PreCompact` | Appends one line (session id, cwd, transcript path) to the default vault's `inbox/pending-reflect.md` for the gardener to process later. Costs nothing, never raises - a capture miss must not break a session. |
+| `bridge-status.sh` | `SessionStart` | Probes **every configured vault's** Local REST API bridge (each on its own port) and states plainly whether each `mcp__obsidian-<name>__*` will work this session, with the specific fix for each failure mode (not running, wrong port enabled, rejected key). Never blocks - a `SessionStart` hook cannot, and "the bridge is down" is information, not a reason to refuse a turn. Claims the session once via a lock file so a second firing does not print the context twice. |
+| `vault-guard.sh` | `PostToolUse` on `Edit`/`Write`/`MultiEdit` | Enforces the *default* vault's frontmatter contract, ASCII-only rule, and canvas well-formedness. **The frontmatter and ASCII rules ship OFF; the canvas shape check ships ON** in `~/.claude/obsidian/config.json` (`checkCanvas` defaults true - a `.canvas` that does not parse opens blank with no error, and checking costs nothing) - a fresh install must not reject prose against a different vault's house rules. `/obsidian-vault:init` turns a toggle on only when it finds the matching rule stated in the target vault's own `CLAUDE.md`. Can block (exit 2) with the specific violation and fix on stderr. A non-default vault (a generated code-graph vault, say) is never held to this contract. |
+| `vault-capture.sh` | `SessionEnd`, `PreCompact` | Appends one line (session id, cwd, transcript path) to the default vault's `inbox/pending-reflect.md` for the gardener to process later. Costs nothing, never raises - a capture miss must not break a session. |
 
 **This is what "the moment the plugin is enabled" means in practice:**
 `bridge-status` fires on every session start once at least one vault resolves,

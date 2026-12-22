@@ -34,9 +34,6 @@ winpath() {
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-# pwsh's startup profile goes in this run's own dir, never the shared
-# ~/.cache/powershell one that concurrent pwsh race on (L-0557). pwsh creates it.
-export XDG_CACHE_HOME="$work/xdg-cache"
 vault="$work/vault"
 vault_win="$(winpath "$vault")"
 mkdir -p "$vault/wiki/concepts" "$vault/wiki/templates" "$vault/wiki/canvases" "$work/outside"
@@ -486,7 +483,7 @@ py_suite "adopt roles, import, recall, gardener bounds, schedule units, per-host
 echo "== the guard WRAPPERS: python resolution (own PATH, own HOME) =="
 
 # Everything above drives vault_guard.py with THIS suite's own interpreter, so
-# none of it touches how vault-guard.sh/.ps1 find one -- which is where the
+# none of it touches how vault-guard.sh finds one -- which is where the
 # 2026-09-22 defect was (a WindowsApps stub resolved, was exec'd, and the hook
 # exited 49 with zero bytes on stderr). Counted as one case here, with its own
 # output shown only when it fails; run it directly for the per-case list.
@@ -494,8 +491,8 @@ sh_suite() {
   local desc="$1" script="$2" out rc skip_lines skip_count
   out="$(bash "$DIR/_test/$script" 2>&1)"
   rc=$?
-  # A sub-suite's own "SKIP:" lines (its .ps1 cases with no pwsh on this
-  # host) are only visible in $out when the whole file FAILS, below - a
+  # A sub-suite's own "SKIP:" lines (cases this host cannot run) are only
+  # visible in $out when the whole file FAILS, below - a
   # clean exit folds straight into PASS with $out discarded, and until this
   # fold existed, that discarded output was the ONLY place a skip was ever
   # recorded. Grepped and re-echoed here regardless of pass/fail so this
@@ -515,40 +512,16 @@ sh_suite() {
   fi
 }
 
-sh_suite "vault-guard.sh/.ps1: stubs, absence, launch failure" test_vault_guard_sh.sh
-sh_suite "bridge-status.sh/.ps1 + vault-capture.sh/.ps1: stubs, absence, must-run" \
+sh_suite "vault-guard.sh: stubs, absence, launch failure" test_vault_guard_sh.sh
+sh_suite "bridge-status.sh + vault-capture.sh: stubs, absence, must-run" \
   test_bridge_capture_sh.sh
-sh_suite "the three .ps1 probes under \$PSNativeCommandArgumentPassing='Legacy'" \
-  test_ps1_legacy_args.sh
-py_suite "all six probes: proof of Python 3.8+, bounded, process tree killed" \
+py_suite "all three probes: proof of Python 3.8+, bounded, process tree killed" \
   test_python_probe_proof.py
-
-# --- the PowerShell flavour guard ------------------------------------------
-# Until obsidian-vault 0.5.7 (CLDDEV-172) hooks.json registered every event TWICE, once per
-# flavour; now it registers no PowerShell hook and this suite exits 77 (SKIP). On a host with
-# BOTH interpreters both would run unless each .ps1 stands down off Windows.
-# The suite derives its file list from hooks.json, so a newly registered hook
-# with no guard turns this red on its own. Exit 77 means no pwsh here, so the
-# guard could only have been checked statically -- reported as a SKIP and
-# never folded into the pass count, because a static pass is not the same
-# evidence as a behavioural one.
-# With no `shell: "powershell"` registration there is nothing for it to check: not run, and not a SKIP
-# either, or this suite would exit 77 for good (the follow-up removes the .ps1 and the test).
-if grep -q '"shell": *"powershell"' "$DIR/../hooks.json"; then
-fg_out="$("$PY" "$DIR/_test/test_flavour_guard.py" 2>&1)"; fg_rc=$?
-case "$fg_rc" in
-  0)  PASS=$((PASS+1)) ;;
-  77) SKIP=$((SKIP+1)); echo "SKIP: PowerShell flavour guard -- $fg_out" ;;
-  *)  FAIL=$((FAIL+1)); echo "FAIL: PowerShell flavour guard (exit $fg_rc)"; echo "$fg_out" ;;
-esac
-else
-  echo "N/A: PowerShell flavour guard -- hooks.json registers no PowerShell hook (CLDDEV-172)"
-fi
 
 echo
 echo "RESULT: $PASS passed, $FAIL failed, $SKIP skipped"
 [ "$FAIL" -eq 0 ] || exit 1
-# A missing pwsh degrades some sub-cases to SKIP without failing anything -
+# A sub-suite can degrade cases to SKIP without failing anything -
 # that used to exit 0 here, and the Stop gate (and any CI step reading this
 # script's exit code) reads 0 as PASS whether or not every check actually
 # ran. Exit 77 instead, this repo's SKIP convention (render.sh does the
