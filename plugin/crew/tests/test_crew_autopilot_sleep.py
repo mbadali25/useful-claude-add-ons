@@ -664,6 +664,53 @@ def test_decode_failure_inside_resolve_config_stops_autopilot(tmp_path, monkeypa
     assert crew_autopilot.deploy_allowed(top, "dev", "nonProd")["verdict"] == "ask"
 
 
+def _too_deep(*_args, **_kwargs):
+    raise RecursionError("nested config")
+
+
+def test_a_recursion_error_in_the_sleep_read_stops_autopilot(tmp_path, clock, monkeypatch):
+    """CLDDEV-206: `_sleep_at` re-raises it, so `settings` reads the whole
+    config as could-not-tell, not only the sleep state."""
+    clock(NIGHT)
+    root = _repo(tmp_path, approval="self", questions="self", sleep=_night(), risk="low")
+    monkeypatch.setattr(crew_ticket, "cli_approval_allowed", _too_deep)
+
+    conf = crew_autopilot.settings(str(root))
+
+    assert (conf["armed"], conf["mode"], conf["approval"], conf["questions"]) == (
+        False, "off", "unknown", "unknown")
+
+
+@pytest.mark.parametrize("fails,name", [("resolver", "ConfigDecodeError"),
+                                        ("allow", "RecursionError")])
+def test_sleep_refuses_a_config_that_fails_past_the_preflight(tmp_path, clock, capsys,
+                                                              monkeypatch, fails, name):
+    """CLDDEV-206: the usual `refused:` and exit 2, nothing written."""
+    clock(EVENING)
+    root = _repo(tmp_path, sleep=TIGHT_NIGHT)
+    if fails == "allow":
+        monkeypatch.setattr(crew_ticket, "cli_approval_allowed", _too_deep)
+    else:
+        target = (root / ".crew" / "config.json").read_text(encoding="utf-8")
+        resolve, loads = crew_config.resolve_config, json.loads
+
+        def decode(text, **kwargs):
+            if text == target:
+                raise RecursionError("nested config")
+            return loads(text, **kwargs)
+
+        def resolve_at_depth(*args, **kwargs):
+            with monkeypatch.context() as patch:
+                patch.setattr(json, "loads", decode)
+                return resolve(*args, **kwargs)
+        monkeypatch.setattr(crew_config, "resolve_config", resolve_at_depth)
+
+    code, out = _cmd(root, capsys, "sleep")
+
+    assert (code, out.startswith("refused:"), name in out,
+            os.path.lexists(_manual_path(root))) == (2, True, True, False)
+
+
 @pytest.mark.parametrize("deep_key", ["approval", "questions"])
 def test_a_deeply_nested_override_drops_no_other_override(tmp_path, clock, deep_key):
     clock(NIGHT)

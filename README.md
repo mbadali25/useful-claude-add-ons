@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **obsidian-vault 0.5.8**: The README says the hooks need Git Bash on Windows. `plugin/obsidian-vault/README.md`: without Git Bash, Claude Code runs the hook command in PowerShell (inferred from the docs, not tested).
-- **obsidian-vault 0.5.7**: No hook registers `shell: "powershell"`. `hooks.json`: the four PowerShell entries are removed; they exit 127 on macOS or Linux without PowerShell, and on Windows every hook ran twice.
+- **crew 1.3.303**: `sleep` refuses an undecodable config with exit 2. `/crew:autopilot sleep` on a config too deeply nested to decode now answers with the usual refusal (exit 2, nothing written) instead of exit 1.
+- **crew 1.3.302**: A joined command reading hides no trust write. `crew` 1.3.302 closes a hole 1.3.301 opened: a command split over lines could write the machine trust setting, or run the trust script, without the scope guard refusing it.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
