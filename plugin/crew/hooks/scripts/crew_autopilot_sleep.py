@@ -41,6 +41,7 @@ import time
 import crew_config
 import crew_notify_hold
 import crew_sleep
+import crew_state
 import crew_ticket
 
 
@@ -120,6 +121,16 @@ def _read_regular(path):
 
 
 def sleep_now(root, by="cli"):
+    """`_sleep_now`, with a config that fails to decode past the preflight
+    (CLDDEV-206) refused like any other unreadable one: exit 2."""
+    try:
+        return _sleep_now(root, by)
+    except (RecursionError, crew_state.ConfigDecodeError) as exc:
+        return 2, ap._one_line(f"refused: autopilot config could not be read ({ap._failure(exc)}), "
+                               "so sleep mode cannot be told")
+
+
+def _sleep_now(root, by):
     """(exit code, text) for `crew_autopilot.py sleep` (L-0652): write an
     `asleep` record until the end of the current or next window, or for
     MANUAL_SLEEP_HOURS with no schedule. Exit 2, writing nothing, unless
