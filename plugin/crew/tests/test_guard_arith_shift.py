@@ -36,6 +36,7 @@ SHIFTS = {
     "hash-is-no-comment": ("(( 1 << 2 # ))", "2"),
     "two-shifts": ("(( x = 1 << 2 | 1 << 3 ))", "2\n3"),
     "over-two-lines": ("(( x = 1 << 2 |\n 1 << 3 ))", "2\n3"),
+    "after-an-open-bracket": ("echo a[\n# it's\n(( 1 << 2 ))", "2"),
     "after-a-real-body": ("cat <<E\n))\nE\n(( 1 << 2 ))", "2"),
 }
 ENDS = ("end-line", "no-end-line")

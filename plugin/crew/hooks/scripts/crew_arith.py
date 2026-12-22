@@ -10,7 +10,10 @@ refusal. It therefore errs toward calling a `<<` a shift (`((cat <<E) )`, which 
 subshell, and `echo a[1<<E]`, a real here-document, both count), and where a here-document is real
 its body is skipped, so data stays data.
 
-One pass over the text; nothing is run, and nothing from crew is imported.
+A `[` after a name opens a subscript, and one that never closes would hide comments and quotes from
+there on (`echo a[`), so text with a `[` is also read with no subscripts and both sets count.
+
+At most two passes over the text; nothing is run, and nothing from crew is imported.
 """
 import bisect
 import re
@@ -54,8 +57,9 @@ class _Lines:
 
 
 class _Reader:
-    def __init__(self, text, base, shifts, nest):
+    def __init__(self, text, base, shifts, nest, subscripts):
         self.text, self.base, self.shifts, self.nest = text, base, shifts, nest
+        self.subscripts = subscripts
         self.stack = [[_BODY if nest else _ROOT, 0]]
         self.pos, self.prev, self.pending, self.lines = 0, "", [], None
         self.tick = 0  # where the open backtick is in `stack`; only one can be open
@@ -179,8 +183,8 @@ class _Reader:
                 self._enter(_ARRAY if self.prev == "=" else _PAREN, 1)
         elif char == ")" and kind in (_PAREN, _ARRAY):
             self._leave(char)
-        elif char == "[" and (self.prev.isalnum() or self.prev == "_"
-                              or kind == _ARRAY and at_word_start):
+        elif char == "[" and self.subscripts and (self.prev.replace("_", "a").isalnum()
+                                                  or kind == _ARRAY and at_word_start):
             self._enter(_BRACKET, 1)
         elif char == "\n":
             self.pos += 1
@@ -217,17 +221,18 @@ class _Reader:
             if line is None:
                 return
             if not quoted:
-                _mark(self.text[self.pos:line[0]], self.base + self.pos, self.shifts, self.nest + 1)
+                _mark(self.text[self.pos:line[0]], self.base + self.pos, self.shifts,
+                      self.nest + 1, self.subscripts)
             self.pos = min(line[1] + 1, len(self.text))
 
 
-def _mark(text, base, shifts, nest):
+def _mark(text, base, shifts, nest, subscripts):
     if "<<" not in text:
         return
     if nest > _MAX_NEST:
         shifts.extend((base + m.start(), base + m.end()) for m in _SHIFT_RE.finditer(text))
         return
-    _Reader(text, base, shifts, nest).read()
+    _Reader(text, base, shifts, nest, subscripts).read()
 
 
 def shifts_as_words(text):
@@ -235,9 +240,12 @@ def shifts_as_words(text):
     if "<<" not in text or not ("(" in text or "[" in text):
         return text
     shifts = []
-    _mark(text, 0, shifts, 0)
+    _mark(text, 0, shifts, 0, True)
+    if "[" in text:
+        _mark(text, 0, shifts, 0, False)
     out, at = [], 0
-    for start, end in shifts:
+    for start, end in sorted(set(shifts)):
+        start = max(start, at)  # the two readings can start one run of `<` at different places
         out += (text[at:start], "_" * (end - start))
-        at = end
+        at = max(at, end)
     return "".join(out) + text[at:] if shifts else text
