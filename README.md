@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 1.3.299**: The scope guard closes more trust-text gaps. `crew` 1.3.299 makes the scope guard refuse more ways a command could write the verify-gate trust record: run-time imports beside a writer call, quote-split or brace-built call names, git commands that write a file into the store, short file-name aliases and dot-segment paths.
-- **crew 1.3.298**: Three reaper CPU-sample tests run in the serial wallclock step. `crew` 1.3.298 is a test-only change: three process-reaper tests that read a spinner's sampled CPU share now run in CI's serial step, so a busy parallel run cannot starve the spinner and fail them.
+- **crew 1.3.300**: Model pins move from Sonnet and Opus 5.5 to 5.6. `crew` 1.3.300 moves its triage defaults, fallback model, model labels and price table to Sonnet 5.6 and Opus 5.6, with cache-read prices from the pricing page on 2026-12-21. A ticket that still pins a 5.5 model keeps it in rounds 1-3 and steps up from the matching 5.6 rung after that.
+- **obsidian-vault 0.5.6**: The gardener runs Sonnet 5.6 at high effort. `obsidian-vault` 0.5.6 pins the gardener to Sonnet 5.6 and passes `--effort high`. If the `claude` CLI rejects `--effort`, it retries once without it. That path was tested with a stubbed old CLI, not a real one.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
