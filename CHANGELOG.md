@@ -234,6 +234,11 @@ read entries under any `## [` heading.
 - crew 1.3.278: re-bump only - number on the CLDDEV-218/223/221 branch (PR #878, commit cd2a6aef1, pushed, never on main) whose review found the ratio-only R13 self-check let the quadratic mutant pass under bursty load; the fix moved it to crew 1.3.279
 - crew 1.3.286: re-bump only - number on the CLDDEV-204/243 branch (PR #886, commit be9fc068e, pushed, never on main) before merging main (crew 1.3.285, PR #883) changed plugin/crew; the change is recorded under crew 1.3.287
 
+### Fixed - crew 1.3.310: a trust variable after a slash and hidden PowerShell runs are refused (CLDDEV-294)
+
+- **Summary.** The scope guard now refuses three more ways of changing verify trust: a stream edit that writes a trust variable name after a slash, text piped to a runner from a PowerShell block after a type-cast condition, and a dot-source or call of a wildcard script path followed by a variable.
+- A command with a write word, a Claude settings file and a trust variable name after a slash is refused even when the name is only a search pattern; one plain `sed -n '/NAME/p' FILE` stays allowed. A dot-source or call of a plain variable stays allowed, inside an `if` or not. No option, config key or command changes.
+
 ### Changed - crew 1.3.309 - batch: CLDDEV-276
 
 #### Changed - crew: a repository can track the graph report and build graph.json locally (CLDDEV-276)
