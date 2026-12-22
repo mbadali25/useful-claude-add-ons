@@ -676,9 +676,14 @@ In Bash, these plain commands no longer count as a change to the machine trust s
 - A search or listing that only names the setting. Every command that runs must be a
   reader, such as `grep`, `rg`, `cat`, `head`, `ls`, `git log`, `git diff` or `git show`,
   with no output saved to a file. Beside any other program, the name still triggers the guard.
+  For `git`, `rg` and `gh`, only common read-only options are accepted, spelled in full.
 - A copy to another folder with `ls`, `stat` or `test` on your home folder on the same line.
-- A note saved by `cat` with a quoted delimiter, when no interpreter runs on that line.
-- A `.py` file saved the same way that can only read files and print, run only by Python.
+- Notes saved by `cat` with a quoted delimiter to a text file such as `.md`, `.txt` or
+  `.json`, when the command does nothing else but read. Run, copy, commit or post the
+  file in a separate command.
+
+None of this covers a saved script. One that names the setting can still trigger the guard,
+even if it only reads. Save it with the Write tool instead.
 
 The wildcard check also accepts syntax checks (`bash -n FILES` and
 `python -m py_compile FILES`) and a loop that gives one quoted file to a syntax check

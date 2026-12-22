@@ -1,11 +1,11 @@
 """Reads for scope_guard.py which part of a Bash command is only data (CLDDEV-253).
 
 The guard's trust rules judge a command by its text, so a search for the auto-owner key, a
-folder listed beside a copy, or a file saved and never run read as the change they mention.
+folder listed beside a copy, or a note that is only saved read as the change they mention.
 What is only data is found here, and nothing is run:
 
 * `without_reads`: the command without the pipelines that only read and print.
-* `without_saved_data`: the command without here-document bodies that are only data.
+* `without_saved_data`: a command that only saves text, without that text.
 * `ONE_FILE_RE`, `syntax_check_index`: a wildcard's files are checked, not run.
 * `blank_message_literals`: the command without its literal commit and PR messages.
 
@@ -15,10 +15,7 @@ unquoted backslash, `&>`, `|&`, a newline inside quotes, a builtin that changes 
 word runs) gives no reading, and the guard then judges the whole command as before. Every
 list here is an allowlist: what is not on it is not data.
 """
-import ast
-import builtins
 import re
-import warnings
 
 TEXT_ONLY_LIMIT = 50_000  # characters of a command read here or by the text-only rule
 ASSIGNMENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
@@ -148,23 +145,73 @@ def _literal_words(args):
                    for arg in args)
 
 
+def _options(flags, valued="", names=""):
+    """Matches one permitted option word: a cluster of `flags`, ended or not by one of the
+    `valued` letters and its value; a whole number; or one of `names` in full, with or
+    without `=value`. An abbreviated name, or a letter not listed, is not permitted."""
+    value = rf"(?:[{valued}].*)?" if valued else ""
+    return re.compile(rf"-(?:[{flags}]*{value}|[0-9]+)|--(?:(?:{names.replace(' ', '|')})(?:=.*)?)?")
+
+
+_GIT_DIFF_OPTIONS = _options(
+    "pswbacmtrRWqizgEFP", "nLSGUMCl",
+    "oneline stat shortstat numstat name-only name-status all graph decorate no-decorate no-merges merges "
+    "first-parent reverse follow patch no-patch cached staged summary no-color word-diff ignore-all-space "
+    "ignore-space-change no-ext-diff no-textconv abbrev-commit exit-code quiet check raw no-renames "
+    "topo-order date-order full-index merge-base format pretty date since until after before author "
+    "committer grep max-count skip diff-filter unified abbrev color branches tags remotes")
+_GIT_OPTIONS = {
+    "log": _GIT_DIFF_OPTIONS, "show": _GIT_DIFF_OPTIONS, "diff": _GIT_DIFF_OPTIONS,
+    "grep": _options("nilLchHvwEFGPoqWpazIr", "eABCm",
+                     "count line-number ignore-case files-with-matches files-without-match name-only "
+                     "word-regexp extended-regexp fixed-strings perl-regexp only-matching cached untracked "
+                     "heading break column show-function and or not all-match color max-depth max-count "
+                     "context after-context before-context quiet text"),
+    "status": _options("sbz", "u", "short branch porcelain ignored untracked-files long"),
+    "ls-files": _options("cdmosuztv", "x", "cached deleted modified others stage unmerged exclude-standard "
+                         "error-unmatch ignored full-name directory exclude"),
+    "rev-parse": _options("q", "", "short verify quiet abbrev-ref show-toplevel git-dir git-common-dir "
+                          "absolute-git-dir is-inside-work-tree show-prefix show-cdup symbolic-full-name"),
+    "blame": _options("wseptlcnfb", "LMC", "porcelain line-porcelain date abbrev show-name show-number "
+                      "show-email root"),
+}
+_RG_OPTIONS = _options(
+    "niSslcwxvFoNHuUaPqpI0", "egtTmABCMrjd",
+    "files hidden no-ignore line-number no-line-number heading no-heading count count-matches "
+    "files-with-matches files-without-match fixed-strings ignore-case smart-case case-sensitive multiline "
+    "pcre2 only-matching no-filename with-filename word-regexp line-regexp invert-match stats json column "
+    "vimgrep trim sort type type-not glob iglob max-count context after-context before-context color "
+    "max-columns max-depth replace regexp quiet text")
+_GH_OPTIONS = _options(
+    "c", "qRLslAaBHS",
+    "json jq repo state limit search label author assignee base head comments name-only patch draft "
+    "required color")
+
+
+def _permitted(options, args):
+    """Every word is a literal operand, or an option `options` lists. Checked word by word, so
+    an option's value that looks like another option must be a listed one too."""
+    return _literal_words(args) and all(arg[:1] != "-" or options.fullmatch(arg) for arg in args)
+
+
 def _git_reads(args):
     while len(args) > 1 and args[0] == "-C":
         args = args[2:]
-    return (bool(args) and args[0] in GIT_TEXT_SUBCOMMANDS | {"grep"} and _literal_words(args)
-            and not any(re.match(r"--(?:o(?!neline$)|ext(?!ended-regexp$)|textc)|-[A-Za-z]*O", arg) for arg in args))
+    options = _GIT_OPTIONS.get(args[0]) if args else None
+    return bool(options) and _permitted(options, args[1:])
 
 
 # Commands that only read and print, whatever file they are given. Not `find`, `awk`, `xargs`, `jq`
-# or `tee`; `test` only for one file question, since other operands are evaluated.
+# or `tee`; `test` only for one file question, since other operands are evaluated. Where some
+# option writes a file or runs a program, the permitted options are listed. None does in the
+# first line's commands, so those take any.
 _READING_COMMANDS = {
     **dict.fromkeys(("grep", "egrep", "fgrep", "cat", "head", "tail", "wc", "ls", "stat", "cut",
                      "echo"), lambda args: True),
-    "rg": lambda args: (
-        _literal_words(args) and not any(arg.startswith(("--pre", "--hostname-bin")) for arg in args)),
+    "rg": lambda args: _permitted(_RG_OPTIONS, args),
     "git": _git_reads,
-    "gh": lambda args: _literal_words(args) and args[:1] in (["pr"], ["issue"]) and args[1:2] in (
-        ["view"], ["list"], ["diff"], ["checks"]),
+    "gh": lambda args: args[:1] in (["pr"], ["issue"]) and args[1:2] in (
+        ["view"], ["list"], ["diff"], ["checks"]) and _permitted(_GH_OPTIONS, args[2:]),
     "sort": lambda args: all(re.fullmatch(r"-[bdfghnrsuV]+", arg) for arg in args),
     "uniq": lambda args: all(re.fullmatch(r"-[cdiu]+", arg) for arg in args),
     "sed": lambda args: (args[:1] == ["-n"] and bool(re.fullmatch(r"\d+(?:,\d+)?p", "".join(args[1:2])))
@@ -174,8 +221,8 @@ _READING_COMMANDS = {
 }
 
 
-# Some option of these writes a file or runs a program, so a bare variable, which the shell
-# splits into words, may hold one. Another operand of `test` may run a substitution.
+# A bare variable, which the shell splits into words, may hold an option these must not be
+# given. Another operand of `test` may run a substitution.
 _OPTIONS_MATTER = frozenset({"git", "gh", "rg", "sed", "test", "["})
 
 
@@ -195,10 +242,15 @@ def names_key(text):
     return bool(AUTO_KEY_RE.search(_QUOTE_RE.sub("", text)))
 
 
+def _stage_assigns(stage):
+    return bool(stage.words) and not stage.redirects and all(
+        ASSIGNMENT_RE.match(word) for word in stage.words)
+
+
 def _stage_runs_nothing(stage):
     """True for a `cd`, an assignment or a loop's own words."""
-    return not stage.redirects and (stage.words[:1] in ([], ["cd"], ["for"], ["done"], ["fi"]) or all(
-        ASSIGNMENT_RE.match(word) for word in stage.words))
+    return _stage_assigns(stage) or (
+        not stage.redirects and stage.words[:1] in ([], ["cd"], ["for"], ["done"], ["fi"]))
 
 
 def without_reads(command):
@@ -224,205 +276,61 @@ def without_reads(command):
     return kept if kept.strip(" \t\n;&|") else ""
 
 
-# What a saved scratch program may take from a module, and the builtins it may name. An
-# allowlist: whatever is not here may write, start code or reach a module that does.
-_READING_MODULES = {
-    "json": {"load", "loads", "dumps", "JSONDecodeError"},
-    "re": {"compile", "search", "match", "fullmatch", "finditer", "findall", "sub", "subn", "split",
-           "escape", "I", "M", "S", "X", "A", "IGNORECASE", "MULTILINE", "DOTALL", "VERBOSE", "ASCII"},
-    "sys": {"argv", "stdin", "stdout", "stderr", "exit", "version", "version_info", "platform"},
-    "os": {"environ", "getcwd", "getenv", "listdir", "walk", "sep", "linesep", "name"},
-    "os.path": {"join", "exists", "isfile", "isdir", "basename", "dirname", "splitext", "getsize",
-                "abspath", "normpath", "realpath", "relpath", "expanduser"},
-    "collections": {"Counter", "defaultdict", "OrderedDict", "deque"},
-    "datetime": {"datetime", "date", "timedelta", "timezone"},
-    "glob": {"glob", "iglob"},
-    "itertools": {"chain", "groupby", "islice", "count", "product", "zip_longest"},
-    "difflib": {"unified_diff"},
-    "hashlib": {"sha256", "sha1", "md5"},
-}
-_READING_BUILTINS = frozenset(
-    "print len range sorted enumerate zip min max sum any all map filter reversed iter next str int "
-    "float bool bytes list dict set tuple frozenset repr ascii ord chr hex oct bin abs round divmod "
-    "isinstance format slice Exception ValueError KeyError IndexError TypeError OSError IOError "
-    "FileNotFoundError UnicodeDecodeError AttributeError StopIteration SystemExit "
-    "KeyboardInterrupt ZeroDivisionError True False None __name__ __file__".split())
-_WRITING_ATTRIBUTES = frozenset({"write", "writelines", "write_text", "write_bytes", "truncate"})
-# Frame and traceback fields lead back to the builtins.
-_INNER_ATTRIBUTE_RE = re.compile(r"_|(?:gi|cr|ag|tb|f)_")
-_CODING_RE = re.compile(r"coding[:=]")
-
-
-def _opens_to_read(call):
-    """True for `open(x)`, `open(x, 'r')` and their encoding keywords, the mode spelled out."""
-    modes = call.args[1:2] + [word.value for word in call.keywords if word.arg == "mode"]
-    return (len(call.args) in (1, 2) and not isinstance(call.args[0], ast.Starred)
-            and all(word.arg in ("mode", "encoding", "errors", "newline") for word in call.keywords)
-            and all(isinstance(mode, ast.Constant) and mode.value in ("r", "rb", "rt") for mode in modes))
-
-
-def _dotted(node):
-    """`os` or `os.path` for a name or that one attribute, else None."""
-    if isinstance(node, ast.Name):
-        return node.id
-    if (isinstance(node, ast.Attribute) and node.attr == "path"
-            and isinstance(node.value, ast.Name) and node.value.id == "os"):
-        return "os.path"
-    return None
-
-
-def _node_reads(node, cleared):
-    """True when one syntax node of a scratch program cannot write or reach other code.
-    `cleared` holds the ids of module names and `open` calls already judged by their parent."""
-    if isinstance(node, ast.Import):
-        return all(name.name in _READING_MODULES and not name.asname for name in node.names)
-    if isinstance(node, ast.ImportFrom):
-        allowed = _READING_MODULES.get(node.module, ()) if not node.level else ()
-        return all(name.name in allowed for name in node.names)
-    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "open":
-        cleared.add(id(node.func))
-        return _opens_to_read(node)
-    if isinstance(node, ast.Attribute):
-        module = _dotted(node.value)
-        if module in _READING_MODULES:
-            cleared.add(id(node.value))
-            return node.attr in _READING_MODULES[module] or (module == "os" and id(node) in cleared)
-        return not _INNER_ATTRIBUTE_RE.match(node.attr) and node.attr not in _WRITING_ATTRIBUTES
-    if isinstance(node, ast.Name) and id(node) not in cleared:
-        return node.id in _READING_BUILTINS or not (
-            node.id in _READING_MODULES or node.id.startswith("__") or hasattr(builtins, node.id))
-    return not isinstance(node, ast.Match)
-
-
-def _program_only_reads(body):
-    """True when `body` parses as Python that can only read files and print. The text must
-    mean to Python what it means here: no encoding line, no lone carriage return."""
-    if re.search(r"[\r\0\f]", body) or any(_CODING_RE.search(line) for line in body.split("\n")[:2]):
-        return False
-    try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            tree = ast.parse(body)
-    except (SyntaxError, ValueError, RecursionError, MemoryError):
-        return False
-    cleared = set()
-    return all(_node_reads(node, cleared) for node in ast.walk(tree))  # parents come first
-
-
-_SAVED_LIMIT = 32  # here-documents: the rest of the command is read once for each
 _SAVED_NAME_RE = re.compile(r"[\w-][\w.-]*\.(\w+)", re.ASCII)
 _PYTHON_WORD_RE = re.compile(r"(?:python(?:3(?:\.[0-9]+)?)?|py|pypy3?)(?:\.exe)?")
-_PYTHON_FLAGS = frozenset({"-I", "-B", "-u", "-E", "-s", "-S", "-IB", "-BI", "-3"})
 
 
-def _saved_extension(dest):
-    """The extension of a file a here-document or a scratch program may fill with data, or
-    None: a literal last name that is no crew config, Claude settings or startup file."""
+def _saves_text(dest):
+    """True for a file a here-document may fill with text: a literal last name with a prose
+    extension that is no crew config and no Claude settings file. Never a program."""
     parts = dest.lower().split("/")
     name = _SAVED_NAME_RE.fullmatch(parts[-1])
     if not name or re.search(r"[*?\\]", dest) or {".git", "hooks"}.intersection(parts):
-        return None
+        return False
     if re.fullmatch(r"(?:config|settings.*)\.json", parts[-1]):
-        return None
-    return name[1] if name[1] == "py" or name[1] in PROSE_EXTENSIONS else None
+        return False
+    return name[1] in PROSE_EXTENSIONS
 
 
 def _without_heredoc_bodies(command):
-    """`command` with each quoted here-document turned into a `< @here:N@` redirect, and the
-    bodies; or None when one does not end."""
-    out, bodies, pos = [], [], 0
+    """`command` with each quoted here-document turned into a `< @here:N@` redirect, and how
+    many there are; or None when one does not end."""
+    out, count, pos = [], 0, 0
     while opened := HEREDOC_OPEN_RE.search(command, pos):
         dash, delimiter = opened[1], opened[3]
         end = re.compile(r"^" + ("\t*" if dash else "") + re.escape(delimiter) + r"$", re.M).search(
             command, opened.end())
         if not end:
             return None
-        body = command[opened.end():end.start()]
-        out += [command[pos:opened.start()], f" < @here:{len(bodies)}@ ", opened[4], "\n"]
-        bodies.append(re.sub(r"(?m)^\t+", "", body) if dash else body)
-        pos = end.end()
-    return "".join(out) + command[pos:], bodies
+        out += [command[pos:opened.start()], f" < @here:{count}@ ", opened[4], "\n"]
+        count, pos = count + 1, end.end()
+    return "".join(out) + command[pos:], count
 
 
-def _saved_files(pipelines, bodies):
-    """{destination: body} when every here-document is one whole `cat > FILE` command, else None."""
-    saved, seen = {}, 0
-    for pipeline in pipelines:
-        for stage in pipeline:
-            bodies_here = [_unquoted(raw) for op, raw in stage.redirects if op == "<"]
-            if not any(name.startswith("@here:") for name in bodies_here):
-                continue
-            dests = [_unquoted(raw) for op, raw in stage.redirects if op != "<"]
-            operators = {op for op, _ in stage.redirects}
-            whole = len(pipeline) == 1 and not stage.lead and stage.words == ["cat"]
-            if not whole or bodies_here != [f"@here:{seen}@"] or len(dests) != 1:
-                return None
-            if dests[0] in saved or not _saved_extension(dests[0]):
-                return None
-            # `>>` keeps what the program already held, which nothing here has read.
-            if _saved_extension(dests[0]) == "py" and operators != {"<", ">"}:
-                return None
-            saved[dests[0]] = bodies[seen]
-            seen += 1
-    return saved if seen == len(bodies) else None
+def _saves_here(stage, number):
+    """True when `stage` is `cat > FILE` or `cat >> FILE` of here-document `number`, for text."""
+    sources = [raw for op, raw in stage.redirects if op == "<"]
+    dests = [_unquoted(raw) for op, raw in stage.redirects if op != "<"]
+    return (not stage.lead and stage.words == ["cat"] and sources == [f"@here:{number}@"]
+            and len(dests) == 1 and _saves_text(dests[0]))
 
 
-def _stage_leaves_program(stage, programs):
-    """True for a stage that may stand beside a saved scratch program: a plain Python run of
-    it that prints to the terminal or a prose file, a reader, `mkdir`, `git add` or
-    `git status`, or an assignment."""
-    words = [_unquoted(word) for word in stage.words]
-    if stage.lead or not words:
-        return False
-    if any(raw.startswith("@here:") for _, raw in stage.redirects):  # judged by `_saved_files`
-        return True
-    if _PYTHON_WORD_RE.fullmatch(stage.words[0]):
-        at = next((n for n, word in enumerate(words[1:], 1) if word not in _PYTHON_FLAGS), 0)
-        return at > 0 and words[at] in programs and all(
-            op != "<" and _saved_extension(_unquoted(raw)) not in (None, "py")
-            for op, raw in stage.redirects)
-    if stage.redirects:
-        return False
-    return (_stage_reads(stage) or stage.words[0] in ("mkdir", "cd")
-            or words[0] == "git" and words[1:2] in (["add"], ["status"])
-            or all(ASSIGNMENT_RE.match(word) for word in stage.words))
-
-
-def without_saved_data(command, startup, file_is_run, is_runner):
-    """`command` without its here-document bodies when every one of them is data, else None: a
-    quoted body `cat` writes to a prose file nothing here runs or copies, or to a `.py` file
-    that only reads (`_program_only_reads`) and that only Python runs, by the same name.
-    `startup` names the files Python loads by itself; `file_is_run(rest, names, base)` and
-    `is_runner(word)` are the guard's own."""
+def without_saved_data(command):
+    """`command` without its here-document bodies when all it does is save text, else None:
+    each body goes through `cat` to a prose file, and every other command is a reader or an
+    assignment. Nothing on the line can then run, copy or send the file, by any name."""
     parts = _without_heredoc_bodies(command) if (
         "<<" in command and "@here:" not in command and len(command) <= TEXT_ONLY_LIMIT) else None
-    if not parts or not 0 < len(parts[1]) <= _SAVED_LIMIT:
+    pipelines = _plain_pipelines(parts[0]) if parts and parts[1] else None
+    if pipelines is None:
         return None
-    rest, bodies = parts
-    pipelines = _plain_pipelines(rest)
-    saved = _saved_files(pipelines, bodies) if pipelines is not None else None
-    if saved is None or startup.intersection(dest.lower().rsplit("/", 1)[-1] for dest in saved):
-        return None
-    spans = [stage for pipeline in pipelines for stage in pipeline
-             if any(raw.startswith("@here:") for _, raw in stage.redirects)]
-    others, pos = [], 0
-    for stage in spans:
-        others.append(rest[pos:stage.start])
-        pos = stage.end
-    others = ("".join(others) + rest[pos:]).lower()
-    programs = {dest for dest in saved if _saved_extension(dest) == "py"}
-    if any(file_is_run(text, {dest.lower()}, dest.lower().rsplit("/", 1)[-1])
-           for dest in saved if dest not in programs for text in (others, _QUOTE_RE.sub("", others))):
-        return None
-    if programs and not (all(_program_only_reads(saved[dest]) for dest in programs)
-                         and all(_stage_leaves_program(stage, programs)
-                                 for pipeline in pipelines for stage in pipeline)):
-        return None
-    # Beside prose, a program of any kind may build a path the guard cannot read.
-    if not programs and any(is_runner(_unquoted(word)) for pipeline in pipelines
-                            for stage in pipeline for word in stage.words):
-        return None
-    return rest
+    saved = 0
+    for pipeline in pipelines:
+        if len(pipeline) == 1 and _saves_here(pipeline[0], saved):
+            saved += 1
+        elif not all(_stage_reads(stage) or _stage_assigns(stage) for stage in pipeline):
+            return None
+    return parts[0] if saved == parts[1] else None
 
 
 # A loop may also give one quoted word, and nothing after it, to a syntax check or to

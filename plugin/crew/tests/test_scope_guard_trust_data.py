@@ -60,12 +60,22 @@ READS = f"print(open('j').read().count('{K}'))"
                        "        with open(p, encoding='utf-8') as h:\n"
                        f"            seen.update(re.findall(r'{K}\\.\\w+', h.read()))\n"
                        "print(seen.most_common(5))", "python /tmp/r.py docs"), id="modules"),
-    pytest.param(saved("/tmp/notes.txt", f"the {K}.{A} key", "git add /tmp/notes.txt"), id="prose"),
-    pytest.param(saved('"$S/body.md"', f"the {K}.{A} key", 'gh pr create --title x --body-file "$S/body.md"'),
-                 id="prose-variable"),
     pytest.param(f"cat > /tmp/n.py <<-'EOF'\n\tprint('{K}')\n\tEOF\npython /tmp/n.py", id="tabs"),
 ])
-def test_key_in_saved_data_allowed(command):
+def test_key_in_a_saved_program_is_judged_as_before(command):
+    assert refusal(command) == AUTO
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param(saved("/tmp/notes.txt", f"the {K}.{A} key"), id="literal"),
+    pytest.param(saved('"$S/body.md"', f"the {K}.{A} key"), id="variable"),
+    pytest.param("S=/tmp/x; " + saved('"$S/body.md"', f"the {K}.{A} key", 'wc -l "$S/body.md"; ls -la "$S"'),
+                 id="read-back"),
+    pytest.param(f"cat <<'EOF' > \"$S/body.md\"\n{K}\nEOF\n" + saved('"$S/b.json"', JSON, "git status --short"),
+                 id="two-files"),
+    pytest.param(f"cat >> \"$S/log.md\" <<-'EOF'\n\t{K}\n\tEOF", id="appended"),
+])
+def test_key_in_saved_text_allowed(command):
     assert refusal(command) is None
 
 
@@ -114,6 +124,10 @@ JOINED = "p=os.path.join(os.path.expanduser('~'),'.claude','crew','config.json')
     pytest.param(f"eval('{K}')", id="eval"),
     pytest.param(f"import importlib\nimportlib.import_module('{K}')", id="importlib"),
     pytest.param(f"import os\nprint(open(os.path.expanduser('{CFG}')).read().count('{K}'))", id="names-config"),
+    pytest.param(f"def f(): pass\ntry:\n    '{{0.__globals__.zzz}}'.format(f)\nexcept AttributeError as e:\n"
+                 f"    e.obj['__builtins__'].open('{K}', 'w')", id="format-globals"),
+    pytest.param(f"def f(): pass\ntry:\n    '{{0.__globals__.zzz}}'.format(f)\nexcept AttributeError as e:\n"
+                 f"    print('{K}', file=e.obj['__builtins__']['open']('x', 'w'))", id="format-globals-print"),
 ])
 def test_program_that_may_write_blocked(body):
     assert refusal(saved("/tmp/w.py", body, "python /tmp/w.py"))
@@ -160,6 +174,21 @@ def test_program_used_otherwise_blocked(rest):
     pytest.param(saved('"$S/x.txt"', f"echo {K}", 'sh "$S"/*'), id="prose-wildcard"),
     pytest.param(saved('"$S/x.txt"', f"echo {K}", 'sh "$S/X.TXT"'), id="prose-case"),
     pytest.param(saved('"$S/x.txt"', f"echo {K}", "python w.py"), id="prose-beside-program"),
+    pytest.param(saved('"$S/x.txt"', f"echo {K}", 'cd "$S"; ./x.txt'), id="prose-run-relative"),
+    pytest.param(saved('"$S/x.txt"', f"echo {K}", 'cd "$S" && x.txt'), id="prose-run-bare"),
+    pytest.param(saved('"$S/x.txt"', f"echo {K}", 'cd "$S"; sh < x.txt'), id="prose-run-stdin"),
+    pytest.param(saved('"$S/x.json"', JSON, 'cd "$S"; cp x.json "$D/config.json"'), id="prose-copied-relative"),
+    pytest.param(saved('"$S/x.json"', JSON, 'cd "$S"; mv x.json "$D/"'), id="prose-moved-relative"),
+    pytest.param(saved('"$S/x.json"', JSON, 'cd "$S"; ln -s "$PWD"/x.json "$D/config.json"'), id="prose-linked"),
+    pytest.param(saved('"$S/x.json"', JSON, 'cp -r "$S" "$D"'), id="prose-folder-copied"),
+    pytest.param(saved('"$S/x.json"', JSON, 'cat "$S/x.json" > "$D/config.json"'), id="prose-read-into"),
+    pytest.param(saved('"$S/x.json"', JSON, 'cat "$S/x.json" | tee "$D/config.json"'), id="prose-piped-into"),
+    pytest.param(saved('"$S/x.json"', JSON, 'make'), id="prose-beside-any-command"),
+    pytest.param(saved('"$S/x.txt"', f"echo {K}", '"$S/x.txt"'), id="prose-as-command"),
+    pytest.param(saved('"$S/body.md"', f"the {K}.{A} key", 'gh pr create --title x --body-file "$S/body.md"'),
+                 id="prose-posted"),
+    pytest.param(saved('"$S/x.md"', f"the {K} key in {CFG}"), id="prose-names-config"),
+    pytest.param(saved('"$S/w.py"', f"print('{K}')"), id="program-only-saved"),
     pytest.param(saved("/tmp/x.json", JSON, f"cp /tmp/x.json {CFG}"), id="copied-to-config"),
     pytest.param(saved("/tmp/conftest.py", f"print('{K}')", "python -m pytest -q /tmp"), id="conftest"),
     pytest.param(saved('"$S/sitecustomize.py"', f"print('{K}')"), id="sitecustomize"),
@@ -197,6 +226,11 @@ GUARD = "plugin/crew/hooks/scripts/scope_guard.py"
     f'echo "== {K}"; git -C /g/wt log --oneline -5; git grep -n {K}',
     f"for f in a b; do grep -c {K} $f; done",
     f"grep -q {K} a.md &&\n  echo found",
+    f"ls; git grep -niE -C3 {K} -- docs; git grep -1 -e {K}",
+    f"ls; git log --oneline -n5 --format='%h %s' -S{K} --since=2026-01-01 -- docs",
+    f"ls; git diff --stat -U0 -M90 origin/main -- docs; git show --name-only HEAD; grep {K} a",
+    f"ls; rg -nS -g '!*.md' --type py -A2 --max-count=5 {K} plugin",
+    f"ls; gh pr view 5 --json body -q .body | grep -c {K}",
     f'd=/g/wt; rg -n {K} "./$d"; git log --oneline -5 -- "docs/$d"',
     f"p=a.md; [ -e \"$p\" ] && grep {K} \"$p\"",
 ])
@@ -241,6 +275,17 @@ def test_search_for_the_key_allowed(command):
     pytest.param(f"ls; git log \"\"\"$X\" --format='{JSON}' -1", id="git-empty-then-variable"),
     pytest.param(f"ls; git log --outpu? --format='{JSON}' -1", id="git-wildcard-option"),
     pytest.param(f"ls; git log -* --format='{JSON}' -1", id="git-star-option"),
+    pytest.param(f"ls; git grep -1O'tee f' {K}", id="git-grep-number-pager"),
+    pytest.param(f"ls; git grep -n -12O'tee f' {K}", id="git-grep-numbers-pager"),
+    pytest.param(f"ls; git grep -hO'tee f' {K}", id="git-grep-cluster-pager"),
+    pytest.param(f"ls; git grep --open-files='tee f' {K}", id="git-grep-short-long-option"),
+    pytest.param(f"ls; git log --show-signature --format='{JSON}'", id="git-unknown-option"),
+    pytest.param(f"ls; git diff --ext-dif {K}", id="git-diff-driver"),
+    pytest.param(f"ls; rg -z {K} a", id="rg-external-unzip"),
+    pytest.param(f"ls; rg -nz {K} a", id="rg-cluster-unzip"),
+    pytest.param(f"ls; rg --search-zip {K} a", id="rg-long-unzip"),
+    pytest.param(f"ls; gh pr view --web {K}", id="gh-browser"),
+    pytest.param(f"ls; gh pr view -cw {K}", id="gh-cluster-browser"),
     pytest.param(f'ls; git grep "-$X" {K}', id="git-grep-option"),
     pytest.param(f'ls; git grep -n "$X" {K}', id="git-grep-word"),
     pytest.param(f'ls; rg "--$X" {K} a', id="rg-quoted-option"),
@@ -356,8 +401,6 @@ def test_a_real_verb_stays_refused_beside_data():
     pytest.param("cat " + "a" * 49_000 + " \\", id="word"),
     pytest.param('echo "' + "\\a" * 24_000, id="open-quote"),
     pytest.param("ls a;" * 9_900 + "\\", id="stages"),
-    pytest.param(saved("/tmp/g.py", f"x = '{K}'\n" + "x = open(x)\n" * 4_000, "python /tmp/g.py"), id="program"),
-    pytest.param(saved("/tmp/g.py", f"'{K}'\n" + "-" * 40_000 + "1", "python /tmp/g.py"), id="nested"),
     pytest.param("".join(saved(f"/tmp/{n}.txt", K) for n in range(1_000)), id="bodies"),
     pytest.param("ls " + "$ab" * 26 + "(", id="variables"),
     pytest.param('ls "' + "$ab" * 26 + "(", id="quoted-variables"),
@@ -365,7 +408,6 @@ def test_a_real_verb_stays_refused_beside_data():
     pytest.param("ls " + "$ab" * 15_000 + "(", id="many-variables"),
     pytest.param("ls " + "${ab}" * 9_000 + "(", id="braced-variables"),
     pytest.param("ls " + '"$ab"' * 9_000 + "(", id="quoted-pieces"),
-    pytest.param(saved("/tmp/g.py", f"'{K}'\nx = os" + ".path" * 400, "python /tmp/g.py"), id="attributes"),
 ])
 def test_long_commands_are_read_in_bounded_time(command):
     start = time.process_time()

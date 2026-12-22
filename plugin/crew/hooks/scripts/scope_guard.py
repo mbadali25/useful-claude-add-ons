@@ -2918,7 +2918,7 @@ def _config_read_only(written, tool):
 def _without_saved_data(command, tool):
     if tool != "Bash" or not isinstance(command, str):
         return None
-    return scope_data.without_saved_data(command, _AUTO_PYTHON, _prose_file_is_run, _is_runner)
+    return scope_data.without_saved_data(command)
 
 
 def _machine_text(command, written, tool):

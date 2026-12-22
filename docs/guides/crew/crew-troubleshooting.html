@@ -844,11 +844,15 @@ substitutions, globs, comments and assignments keep the body under review.</p>
 <ul>
 <li>A search or listing that only names the setting. Every command that runs must be a
   reader, such as <code>grep</code>, <code>rg</code>, <code>cat</code>, <code>head</code>, <code>ls</code>, <code>git log</code>, <code>git diff</code> or <code>git show</code>,
-  with no output saved to a file. Beside any other program, the name still triggers the guard.</li>
+  with no output saved to a file. Beside any other program, the name still triggers the guard.
+  For <code>git</code>, <code>rg</code> and <code>gh</code>, only common read-only options are accepted, spelled in full.</li>
 <li>A copy to another folder with <code>ls</code>, <code>stat</code> or <code>test</code> on your home folder on the same line.</li>
-<li>A note saved by <code>cat</code> with a quoted delimiter, when no interpreter runs on that line.</li>
-<li>A <code>.py</code> file saved the same way that can only read files and print, run only by Python.</li>
+<li>Notes saved by <code>cat</code> with a quoted delimiter to a text file such as <code>.md</code>, <code>.txt</code> or
+  <code>.json</code>, when the command does nothing else but read. Run, copy, commit or post the
+  file in a separate command.</li>
 </ul>
+<p>None of this covers a saved script. One that names the setting can still trigger the guard,
+even if it only reads. Save it with the Write tool instead.</p>
 <p>The wildcard check also accepts syntax checks (<code>bash -n FILES</code> and
 <code>python -m py_compile FILES</code>) and a loop that gives one quoted file to a syntax check
 or to <code>pwsh -File</code>. PowerShell commands get none of these allowances.</p>
