@@ -112,7 +112,7 @@
       "reach": "local",
       "why": "Windows 419s (win-desktop, 2026-11-07 Stop run on d770d3b88): _verify/smoke.sh, over the 60s Stop budget, deferred to CI at Stop (marketplace.yml runs it in full). 7s for ten registration invariants, including check 10 (every... Full rationale: docs/crew/verify-rationale.md#plugin-docs-registration" },
 
-    { "id": "root-docs-registration", "paths": ["README.md", "CLAUDE.md", "AGENTS.md", "TODO.md", "pending-tickets.md", "cloud-handoff-notes.md", "CHANGELOG.md", "INSTALLATION.md",
+    { "id": "root-docs-registration", "paths": ["README.md", "CLAUDE.md", "AGENTS.md", "TODO.md", "pending-tickets.md", "cloud-handoff-notes.md", "CHANGELOG.md", "changelog.d/**", "INSTALLATION.md",
                 "plugin/PLUGINS.md", "plugin/README.md", "plugin/*/README.md",
                 "docs/**", "MARKETPLACE.md", "SECURITY.md",
                 "Skill-Authoring-Standard.md", "Skill-Pipeline.md", "VERIFYING.md"],

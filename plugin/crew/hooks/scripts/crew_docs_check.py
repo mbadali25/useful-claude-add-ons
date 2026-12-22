@@ -47,6 +47,11 @@ docs.json says: a reason cannot waive it. No entry changed: `not needed`. No
 marketplace.json: the repo is one unit and CHANGELOG is judgement -- edited,
 or a recorded reason, or MISSING. No CHANGELOG.md: `not applicable`.
 
+A lane that leaves the entry's version alone may owe its line to the landing
+instead (CLDDEV-161): a `#### <Kind> - <name>: <title>` heading this ticket added
+to a `changelog.d/<TICKET>.md` fragment is `updated` too. Once the range sets the
+entry's version, a fragment no longer counts: the version owes its own line.
+
 ## README.md, SECURITY.md, TODO.md -- judgement with a recorded reason
 
 - An entry's README when the entry's `README_TRIGGERS` changed; the root
@@ -110,6 +115,10 @@ TODO = "TODO.md"
 README = "README.md"
 MARKETPLACE = ".claude-plugin/marketplace.json"
 UNRELEASED = "## [Unreleased]"
+FRAGMENT_PATH = re.compile(r"changelog\.d/[A-Z][A-Z0-9]*-\d+\.md")
+FRAGMENT_PART = re.compile(
+    r"#### (?:Added|Changed|Fixed|Removed|Deprecated|Security)\s+[\u2014\u2013-]\s+"
+    r"`?([A-Za-z0-9][\w.-]*)`?:\s+\S.*")
 
 # T-0008's list, imported so the two can never drift apart.
 RELEASE_PATHS = crew_refresh_check.RELEASE_BOOKKEEPING
@@ -318,6 +327,35 @@ def _range_entries(top, own, entries):
     return found
 
 
+def _fragment_parts(top, own):
+    """`{entry name: fragment path}` for the part headings this ticket's own
+    range added under changelog.d/, code fences aside. Raises GitFailed."""
+    found = {}
+    for rel in sorted(p for p in own["paths"] if FRAGMENT_PATH.fullmatch(p)):
+        new = _range_text(top, own["new"], rel)
+        if new is None:
+            continue
+        added = {index for index, _line in added_lines(_base_text(top, own["old"], rel), new)}
+        fenced = False
+        for index, text in enumerate(new.splitlines()):
+            if text.lstrip().startswith("```"):
+                fenced = not fenced
+                continue
+            part = None if fenced else FRAGMENT_PART.fullmatch(text.rstrip())
+            if part and index in added:
+                found.setdefault(part[1], rel)
+    return found
+
+
+def _old_versions(top, own):
+    """`{entry name: version}` where the ticket's own range starts. Raises GitFailed."""
+    text = _base_text(top, own["old"], MARKETPLACE)
+    found = _entries(text) if text is not None else []
+    if found is None:
+        raise GitFailed(f"{MARKETPLACE} at {own['old'][:12]} does not parse")
+    return {e["name"]: e["version"] for e in found}
+
+
 def _changelog_rows(top, own, changed, changed_raw, entries, reasons):
     now = _disk_text(top, CHANGELOG)
     if now is None:
@@ -335,6 +373,8 @@ def _changelog_rows(top, own, changed, changed_raw, entries, reasons):
         versions = {e["name"]: e["version"] for e in _range_entries(top, own, entries)}
         old = _base_text(top, own["old"], CHANGELOG)
         new = _range_text(top, own["new"], CHANGELOG) or ""
+        parts = _fragment_parts(top, own)
+        before = _old_versions(top, own) if parts else {}
     except GitFailed as exc:
         return [_unknown_row(f"{CHANGELOG} ({e['name']} {e['version']})", exc) for e in touched]
     lines = new.splitlines()
@@ -349,6 +389,12 @@ def _changelog_rows(top, own, changed, changed_raw, entries, reasons):
         if hit:
             rows.append(_row(doc, UPDATED, f"a line this ticket added under {hit} names "
                              f"`{entry['name']}` {version}"))
+        elif entry["name"] in parts and before.get(entry["name"]) == version:
+            rows.append(_row(doc, UPDATED, f"{parts[entry['name']]} holds its part; the landing "
+                             "that sets the version assembles it"))
+        elif entry["name"] in parts:
+            rows.append(_row(doc, MISSING, f"this ticket sets `{entry['name']}` {version}, so "
+                             f"{parts[entry['name']]} must be assembled into {CHANGELOG}"))
         else:
             # Never waived by docs.json: a changed plugin owes its entry.
             rows.append(_row(doc, MISSING, f"{entry['source']}/ changed and no line this ticket "
@@ -584,7 +630,8 @@ def explain():
         "changed set: the ticket's own (crew_refresh_check.own_changes), minus .work/** and "
         "RELEASE_PATHS: " + ", ".join(RELEASE_PATHS),
         "CHANGELOG: each marketplace entry whose source changed needs a line the ticket "
-        f"added under {UNRELEASED} or ## [<version>] naming `<name>` <version> (never waived)",
+        f"added under {UNRELEASED} or ## [<version>] naming `<name>` <version> (never waived), or, "
+        "while its version is unchanged, a changelog.d/<TICKET>.md part naming it",
         "README triggers (under an entry's source): " + ", ".join(README_TRIGGERS)
         + "; root README.md when the entry names differ from the base's",
         "SECURITY_PATHS: " + ", ".join(SECURITY_PATHS),

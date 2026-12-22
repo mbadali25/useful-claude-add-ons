@@ -19,11 +19,16 @@ stub generators that record their calls, so the cases check that ``--check``
 reports a stale one without writing, a plain run writes it and checks again,
 and a missing or broken generator exits 2 rather than passing.
 
+``--assemble`` (CLDDEV-161) runs with the real check-changelog.py copied in, since
+that script owns the fragment format. Its must-block cases also compare the tree
+before and after: a refused assembly writes nothing and deletes no fragment.
+
 Run: python3 scripts/_test/sync-updates.py
 """
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -32,6 +37,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(os.path.dirname(HERE), "sync-updates.py")
+RULES = os.path.join(os.path.dirname(HERE), "check-changelog.py")
 
 ENTRY_A = """### Added — `widget` 2.0.0: a dial for the widget (T-0001)
 
@@ -468,7 +474,112 @@ def case_write_that_leaves_it_stale_is_structural(tmp):
     assert calls(tmp, INVENTORY) == ["--check", "--write", "--check"], calls(tmp, INVENTORY)
 
 
+def landing(tmp: str, fragments: dict[str, str], log: str | None = None) -> None:
+    """A landing tree: widget 2.1.0 and gadget 1.5.0 set, `fragments` in changelog.d/."""
+    build(tmp, log or changelog(ENTRY_A, ENTRY_B))
+    shutil.copy(RULES, os.path.join(tmp, "scripts", "check-changelog.py"))
+    os.makedirs(os.path.join(tmp, ".claude-plugin"))
+    write(tmp, ".claude-plugin/marketplace.json", json.dumps({"plugins": [
+        {"name": "widget", "version": "2.1.0"}, {"name": "gadget", "version": "1.5.0"}]}))
+    if fragments:
+        os.makedirs(os.path.join(tmp, "changelog.d"))
+    for name, text in fragments.items():
+        write(tmp, f"changelog.d/{name}", text)
+
+
+def left(tmp: str) -> list[str]:
+    return sorted(os.listdir(os.path.join(tmp, "changelog.d")))
+
+
+def refused(tmp: str, want: str) -> None:
+    """--assemble exits 2 saying `want`, and the changelog, README and fragments are untouched."""
+    before = (read(tmp, "CHANGELOG.md"), read(tmp, "README.md"), left(tmp))
+    result = run(tmp, "--assemble")
+    assert result.returncode == 2, (result.returncode, result.stdout, result.stderr)
+    assert want in result.stderr, result.stderr
+    assert (read(tmp, "CHANGELOG.md"), read(tmp, "README.md"), left(tmp)) == before, "it wrote"
+
+
+def case_assemble_builds_one_entry(tmp):
+    landing(tmp, {"LANE-10.md": "#### Added - widget: a third knob (LANE-10)\n\n- **Summary.** Ten.\n",
+                  "LANE-9.md": "#### Fixed \u2014 `widget`: no more wobble\n\n- **Summary.** Nine.\n"},
+            changelog("- widget 2.0.9: re-bump only - x\n", ENTRY_A, ENTRY_B))
+    result = run(tmp, "--assemble")
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    entry = ("### Changed - widget 2.1.0 - batch: LANE-9, LANE-10\n\n"
+             "#### Fixed - widget: no more wobble (LANE-9)\n\n- **Summary.** Nine.\n\n"
+             "#### Added - widget: a third knob (LANE-10)\n\n- **Summary.** Ten.\n\n")
+    assert read(tmp, "CHANGELOG.md") == changelog(
+        "- widget 2.0.9: re-bump only - x\n", entry + ENTRY_A, ENTRY_B), read(tmp, "CHANGELOG.md")
+    assert left(tmp) == [], left(tmp)
+    assert block(tmp) == ["- **widget 2.1.0**: No more wobble; a third knob.", LINE_A, FULL], block(tmp)
+    assert run(tmp, "--check").returncode == 0
+
+
+def case_assemble_one_entry_per_plugin(tmp):
+    landing(tmp, {"LANE-1.md": "#### Fixed - widget: one\n\n#### Fixed - gadget: two\n"})
+    result = run(tmp, "--assemble")
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert ("## [Unreleased]\n\n### Fixed - gadget 1.5.0 - batch: LANE-1\n\n"
+            "#### Fixed - gadget: two (LANE-1)\n\n### Fixed - widget 2.1.0 - batch: LANE-1\n\n"
+            "#### Fixed - widget: one (LANE-1)\n\n### Added") in read(tmp, "CHANGELOG.md")
+
+
+def case_assemble_into_an_empty_unreleased(tmp):
+    log = "# Changelog\n\n## [Unreleased]\n\n## [0.1.0]\n\n" + ENTRY_C
+    landing(tmp, {"LANE-1.md": "#### Fixed - widget: one\n"}, log)
+    assert run(tmp, "--assemble").returncode == 0
+    assert read(tmp, "CHANGELOG.md") == log.replace(
+        "## [0.1.0]", "### Fixed - widget 2.1.0 - batch: LANE-1\n\n"
+        "#### Fixed - widget: one (LANE-1)\n\n## [0.1.0]"), read(tmp, "CHANGELOG.md")
+
+
+def case_assemble_with_no_fragments_is_a_noop(tmp):
+    landing(tmp, {})
+    assert run(tmp).returncode == 0
+    before = (read(tmp, "CHANGELOG.md"), read(tmp, "README.md"))
+    result = run(tmp, "--assemble")
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert "no changelog fragments to assemble" in result.stdout, result.stdout
+    assert (read(tmp, "CHANGELOG.md"), read(tmp, "README.md")) == before
+
+
+def case_assemble_before_the_version_is_set(tmp):
+    landing(tmp, {"LANE-1.md": "#### Fixed - widget: one\n", "LANE-2.md": "#### Fixed - gadget: two\n"},
+            changelog("### Fixed - widget 2.1.0: already out\n", ENTRY_B))
+    refused(tmp, "widget 2.1.0 already has a CHANGELOG.md line")
+
+
+def case_assemble_refuses_a_malformed_fragment(tmp):
+    landing(tmp, {"LANE-1.md": "#### Fixed - widget: one\n", "LANE-2.md": "#### Fixed - widgt: two\n"})
+    refused(tmp, "changelog.d/LANE-2.md: line 1: widgt is not an entry")
+
+
+def case_assemble_refuses_without_unreleased(tmp):
+    landing(tmp, {"LANE-1.md": "#### Fixed - widget: one\n"}, "# Changelog\n\n## [0.1.0]\n\n" + ENTRY_C)
+    refused(tmp, "has no '## [Unreleased]' heading")
+
+
+def case_other_modes_leave_fragments_alone(tmp):
+    landing(tmp, {"LANE-1.md": "#### Fixed - widget: one\n"})
+    before = read(tmp, "CHANGELOG.md")
+    assert run(tmp).returncode == 0
+    assert run(tmp, "--check").returncode == 0
+    assert (left(tmp), read(tmp, "CHANGELOG.md")) == (["LANE-1.md"], before)
+    assert run(tmp, "--check", "--assemble").returncode == 2
+    assert (left(tmp), read(tmp, "CHANGELOG.md")) == (["LANE-1.md"], before)
+
+
 CASES = [
+    ("must-allow: --assemble builds one entry, in ticket order, and removes the fragments (CLDDEV-161)",
+     case_assemble_builds_one_entry),
+    ("must-allow: --assemble writes one entry per plugin", case_assemble_one_entry_per_plugin),
+    ("edge: --assemble into an [Unreleased] with no entry", case_assemble_into_an_empty_unreleased),
+    ("must-allow: --assemble with no fragments changes nothing", case_assemble_with_no_fragments_is_a_noop),
+    ("must-block: --assemble before the new version is set", case_assemble_before_the_version_is_set),
+    ("must-block: --assemble with one malformed fragment", case_assemble_refuses_a_malformed_fragment),
+    ("must-block: --assemble with no [Unreleased] heading", case_assemble_refuses_without_unreleased),
+    ("must-block: a plain run and --check never consume a fragment", case_other_modes_leave_fragments_alone),
     ("must-allow: a fresh render passes --check", case_fresh_render_passes),
     ("must-block: a stale opt-in inventory fails --check and is not written (CLDDEV-217)",
      case_stale_inventory_fails_check),

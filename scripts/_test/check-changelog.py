@@ -3,9 +3,10 @@
 
 Every case builds a throwaway git repo in a temp directory (origin/main is a
 local ref there) and runs the real checker against it with --root. Nothing
-touches this repository's files. Four mutations at the end prove the suite
+touches this repository's files. Six mutations at the end prove the suite
 can go red. Accepting every entry and ignoring intermediate versions must
-each fail at least one case.
+each fail at least one case. Two cover the changelog.d/ fragments (CLDDEV-161):
+ignoring what is wrong with one, and ignoring the ones left behind.
 
 Each case runs with GITHUB_BASE_REF cleared unless the case sets it, so the
 result does not depend on the caller (a CI run of a stacked PR exports it).
@@ -262,6 +263,65 @@ def cases(module):
         write(tmp, ".claude-plugin/marketplace.json", json.dumps(data))
         commit(tmp, "add fresh")
 
+    good = "#### Fixed - crew: a lane fix\n\n- **Summary.** s.\n"
+    entry = "### Fixed - crew 1.3.1: a fix\n\n- **Summary.** s.\n\n"
+
+    def fragment(tmp, text, name="CLDDEV-1.md"):
+        write(tmp, f"changelog.d/{name}", text)
+        commit(tmp, f"fragment {name}")
+
+    @case("PASS a lane with a fragment and no version change", 0)
+    def _(tmp):
+        fragment(tmp, good)
+
+    @case("PASS a fragment with several parts, a backticked name and a fenced heading", 0)
+    def _(tmp):
+        fragment(tmp, good + "\n```\n### Fixed - crew 1.0.0: an example\n```\n\n##### deep\n\n"
+                             "#### Added \u2014 `other`: a thing\n")
+
+    @case("PASS crew is set and assembled while another plugin's fragment waits", 0)
+    def _(tmp):
+        bump(tmp, "1.3.1", log(entries=entry))
+        fragment(tmp, "#### Added - other: a thing\n")
+
+    @case("FAIL a version set with neither an entry nor a fragment", 1, "MISSING: crew 1.3.1")
+    def _(tmp):
+        bump(tmp, "1.3.1", log())
+
+    @case("FAIL a fragment does not stand in for the entry a version owes", 1, "MISSING: crew 1.3.1")
+    def _(tmp):
+        write(tmp, "changelog.d/CLDDEV-1.md", good)
+        bump(tmp, "1.3.1", log())
+
+    @case("FAIL a fragment left behind beside the version's entry", 1,
+          "UNASSEMBLED: this branch sets crew 1.3.1")
+    def _(tmp):
+        write(tmp, "changelog.d/CLDDEV-1.md", good)
+        bump(tmp, "1.3.1", log(entries=entry))
+
+    for label, text, want in (
+            ("a version in the part heading", "#### Fixed - crew 1.3.1: x\n", "line 1: `#### Fixed - crew 1.3.1: x`"),
+            ("an unknown plugin", "#### Fixed - crw: x\n", "crw is not an entry"),
+            ("an unknown kind", "#### Tweaked - crew: x\n", "is not a part heading"),
+            ("no title", "#### Fixed - crew:\n", "is not a part heading"),
+            ("a ### heading that would split the entry", good + "\n### Fixed - crew: x\n",
+             "line 5: `### Fixed - crew: x` is not a part heading"),
+            ("a ## heading that would end the section", good + "\n## [1.0.0]\n", "is not a part heading"),
+            ("text before the first part", "note\n\n" + good, "text before the first"),
+            ("an unclosed code fence", good + "\n```\nx\n", "a code fence is never closed"),
+            ("nothing in it", "", "it has no `####` part")):
+        case(f"FAIL a fragment with {label}", 1, want)(lambda tmp, text=text: fragment(tmp, text))
+
+    for name in ("notes.md", "clddev-1.md", "CLDDEV-1.txt", "CLDDEV-1/x.md"):
+        case(f"FAIL changelog.d/{name} is reported, never skipped", 1, "a fragment is a file named")(
+            lambda tmp, name=name: fragment(tmp, good, name))
+
+    @case("UNKNOWN a fragment that is not UTF-8 (exit 77, never a pass)", 77, "could not be read")
+    def _(tmp):
+        fragment(tmp, good)
+        with open(os.path.join(tmp, "changelog.d", "CLDDEV-1.md"), "wb") as fh:
+            fh.write(b"#### Fixed - crew: \xff\n")
+
     def stack(tmp):
         """crew 1.3.1 on the lane with no entry, then a ref for it, then 1.3.2 with an entry."""
         market(tmp, "1.3.1")
@@ -286,9 +346,12 @@ def cases(module):
     return rows
 
 
-def run_all(module):
+def run_all(module, about=""):
+    """Failing labels of the cases whose label contains `about`."""
     failures = []
     for label, code, text, env, build in cases(module):
+        if about not in label:
+            continue
         with tempfile.TemporaryDirectory() as tmp:
             repo(tmp)
             build(tmp)
@@ -348,12 +411,24 @@ def main():
             order_failures = run_all(module)
     finally:
         module.order_problems = original_order
+    original_fragments = module.fragments
+    try:
+        module.fragments = lambda *a: (*original_fragments(*a)[:2], [])
+        with contextlib.redirect_stdout(io.StringIO()):
+            malformed_failures = run_all(module, "fragment")
+        module.fragments = lambda *a: ([], [], original_fragments(*a)[2])
+        with contextlib.redirect_stdout(io.StringIO()):
+            leftover_failures = run_all(module, "fragment")
+    finally:
+        module.fragments = original_fragments
     expected_order = {
         "FAIL new entry below an older main entry",
         "FAIL multi-plugin entry below an older main entry",
     }
     for label, red in (("accept-everything", accept_all), ("ignore-intermediates", final_only_failures),
-                       ("leak-base-ref", leak_failures), ("drop-order-rule", order_failures)):
+                       ("leak-base-ref", leak_failures), ("drop-order-rule", order_failures),
+                       ("accept-malformed-fragments", malformed_failures),
+                       ("ignore-leftover-fragments", leftover_failures)):
         if not red:
             print(f"SABOTAGE NOT DETECTED: the {label} mutation left the suite green")
             return 1
