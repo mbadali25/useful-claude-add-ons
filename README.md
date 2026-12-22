@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **obsidian-vault 0.5.10**: The gardener retries without `--effort` only on the CLI's own option error. The retry matched `unknown option '--effort'` anywhere in the failure detail, which includes the program's output.
 - **obsidian-vault 0.5.8**: The README says the hooks need Git Bash on Windows. `plugin/obsidian-vault/README.md`: without Git Bash, Claude Code runs the hook command in PowerShell (inferred from the docs, not tested).
-- **obsidian-vault 0.5.7**: No hook registers `shell: "powershell"`. `hooks.json`: the four PowerShell entries are removed; they exit 127 on macOS or Linux without PowerShell, and on Windows every hook ran twice.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
