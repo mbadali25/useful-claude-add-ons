@@ -335,7 +335,7 @@ TRUST_MUTATIONS = (
      "    if _may_name_store(parts[-1]):\n        return False\n", "",
      _N_ + "[store-wildcard-source]"),
     ("scope guard: the cast-property shape for any Add-* command is back (1.3.208, round 3)", GUARD,
-     '    "PowerShell": (_BOLD_PROPERTY_RE, _INDEXED_PROPERTY_RE, _TYPE_LITERAL_RE, _PROCESS_LOOKUP_RE),\n',
+     '    "PowerShell": (_BOLD_PROPERTY_RE, _INDEXED_PROPERTY_RE, _TYPE_LITERAL_RE),\n',
      '    "PowerShell": (_BOLD_PROPERTY_RE, _INDEXED_PROPERTY_RE, _TYPE_LITERAL_RE, re.compile(\n'
      '        r"((?:\\A|(?<=\\n))" + _FOREACH + r")Add-[A-Za-z]+(?: \\$\\w+(?:\\.\\w+)*)*"\n'
      '        r" \\(\\[string\\]\\(" + _PLAIN_PROPERTY + r"\\)\\)(?= )", re.ASCII)),\n',
@@ -1007,7 +1007,7 @@ TRUST_MUTATIONS = (
      "    r\"()(?<![\\w./\\\\-])\\[(?:void|", "    r\"()\\[(?:void|",
      _FP_ + "test_a_powershell_type_literal_lookalike_stays_refused"),
     ("scope guard: a PowerShell type literal is a wildcard again (the original over-block)", GUARD,
-     '    "PowerShell": (_BOLD_PROPERTY_RE, _INDEXED_PROPERTY_RE, _TYPE_LITERAL_RE, _PROCESS_LOOKUP_RE),\n',
+     '    "PowerShell": (_BOLD_PROPERTY_RE, _INDEXED_PROPERTY_RE, _TYPE_LITERAL_RE),\n',
      '    "PowerShell": (_BOLD_PROPERTY_RE, _INDEXED_PROPERTY_RE),\n',
      _FP_ + "test_a_harmless_command_is_allowed"),
     # --- review fixes (test_scope_guard_trust_attacks.py): one mutation per fix.
@@ -1492,7 +1492,7 @@ TRUST_MUTATIONS = (
      "               for text in (command,))",
      _DATA_ + "test_setting_a_trust_variable_blocked[split-name]"),
     ("scope guard: a process listing is a wildcard script again (CLDDEV-288)", GUARD,
-     "_TYPE_LITERAL_RE, _PROCESS_LOOKUP_RE),", "_TYPE_LITERAL_RE),",
+     '    if tool == "PowerShell" and not _names_runner(shaped):\n', "    if False:\n",
      _DATA_ + "test_process_listing_allowed[reported-walk]"),
     ("scope guard: a process lookup may be a command given a word (CLDDEV-288)", GUARD,
      r'(?<![^\s;{}])if \((?:[^\"', r'(?:if )?\(?(?:[^\"',
@@ -1510,6 +1510,17 @@ TRUST_MUTATIONS = (
      r'(){};&|\r\n]* )?)"', r'(){};&|\r\n]*)?)"',
      _DATA_ + "test_process_lookup_lookalike_blocked[after-path-text]"),
     ("scope guard: Bash gets the process lookup shape (CLDDEV-288)", GUARD,
-     '    "Bash": (),\n', '    "Bash": (_PROCESS_LOOKUP_RE,),\n',
+     '    if tool == "PowerShell" and not _names_runner(shaped):\n', "    if not _names_runner(shaped):\n",
      _DATA_ + "test_bash_has_no_process_lookup"),
+    ("scope guard: a process lookup counts beside a runner (CLDDEV-288)", GUARD,
+     '    if tool == "PowerShell" and not _names_runner(shaped):\n', '    if tool == "PowerShell":\n',
+     _DATA_ + "test_process_lookup_lookalike_blocked[beside-a-runner]"),
+    ("scope guard: what runs is judged without the lookup (CLDDEV-288 review)", GUARD,
+     "    runs = _runs_in_either_reading(shaped, bare, tool)\n",
+     '    cut = _PROCESS_LOOKUP_RE.sub(r"\\g<1>_", shaped)\n'
+     '    runs = _runs_in_either_reading(cut, _QUOTE_RE.sub("", cut), tool)\n',
+     _DATA_ + "test_process_lookup_lookalike_blocked[block-feeds-a-shell]"),
+    ("scope guard: a lookup is no variable to the wildcard before it (CLDDEV-288 review)", GUARD,
+     'r"\\g<1>$_", shaped)', 'r"\\g<1>_", shaped)',
+     _DATA_ + "test_process_lookup_lookalike_blocked[lookup-given-to-a-wildcard]"),
 )

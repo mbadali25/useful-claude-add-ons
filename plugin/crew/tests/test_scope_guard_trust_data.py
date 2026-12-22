@@ -615,6 +615,9 @@ def test_process_listing_allowed(command):
     pytest.param(f"if ({LOOKUP}) {{ $a = 1 }}; & {LOOKUP} $v", id="run-beside-a-condition"),
     pytest.param(f"if ({LOOKUP}) {{ $v }}; python G:/t/x.py", id="beside-a-runner"),
     pytest.param("if ($ids[$p.Path]) { $v }", id="other-property"),
+    pytest.param(f"$x='ba'+'sh'; if ({LOOKUP}) {{ Write-Output \"/t/v*.[p]y $v\" | & $x }}", id="block-feeds-a-shell"),
+    pytest.param(f"$x='ba'+'sh'; if ({LOOKUP}) {{ \"/t/v*.[p]y $v\" | & $x }}", id="string-feeds-a-shell"),
+    pytest.param(f"if (G:/t/v*.py {LOOKUP}) {{ 1 }}", id="lookup-given-to-a-wildcard"),
     pytest.param(f"if (G:/t/verify{LOOKUP}) {{ $v }}", id="after-path-text"),
     pytest.param("if ($ids[$p.ProcessId*]) { $v }", id="wildcard-in-the-index"),
 ])
@@ -626,7 +629,8 @@ def test_bash_has_no_process_lookup():
     assert "wildcard script path" in (refusal(f"if ({LOOKUP}) {{ $v }}") or "")
 
 
-@pytest.mark.parametrize("unit", ["$a[", "if (", "if ($a ", "if ($a[$a.ProcessId]", "$a[$a.", "$a[$a.ProcessId]", "($", " $a", "a"])
+@pytest.mark.parametrize("unit", [
+    "$a[", "if (", "if ($a ", "if ($a[$a.ProcessId]", "$a[$a.", "$a[$a.ProcessId]", "($", " $a", "a"])
 def test_process_lookup_is_read_in_bounded_time(unit):
     text = "if (" + unit * (60_000 // len(unit))
     start = time.process_time()

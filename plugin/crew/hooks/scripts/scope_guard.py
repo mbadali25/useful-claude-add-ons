@@ -835,13 +835,14 @@ _TYPE_LITERAL_RE = re.compile(
 # A lookup by process id that ends an `if` condition (`if (-not $ids[$p.ProcessId]) { $ids[...]
 # = 1 }`, CLDDEV-288). It is a value the condition tests, and what follows its `)` is a block,
 # not a word given to it. Group 1, the condition before it, is kept and judged. A lookup
-# anywhere else, or by another property, stays a wildcard.
+# anywhere else, or by another property, stays a wildcard. Not one of the shapes below: only
+# the wildcard check reads it as `$_`, a value still, and what runs is judged as written.
 _PROCESS_LOOKUP_RE = re.compile(
     r"((?<![^\s;{}])if \((?:[^\"'`(){};&|\r\n]* )?)"
     r"\$[A-Za-z_]\w*\[\$[A-Za-z_]\w*\.(?:Parent)?ProcessId\](?=\) \{ )", re.ASCII)
 _PROPERTY_SHAPE_RES = {
     "Bash": (),
-    "PowerShell": (_BOLD_PROPERTY_RE, _INDEXED_PROPERTY_RE, _TYPE_LITERAL_RE, _PROCESS_LOOKUP_RE),
+    "PowerShell": (_BOLD_PROPERTY_RE, _INDEXED_PROPERTY_RE, _TYPE_LITERAL_RE),
 }
 # What only prints or stores its words (fix round 3): a runner word among them is
 # text, unless a substitution or block opens it (`_opened_command_runs`), or a later
@@ -1277,12 +1278,16 @@ def _plain_file_command(written, tool):
     return True
 
 
+def _names_runner(text):
+    return any(_RUNNER_RE.match(_basename(word.strip("()\"'`{}")))
+               for word in re.split(r"[\s;&|]+", text))
+
+
 def _without_property_shapes(text, tool):
     """`text` with each property shape of `tool` (`_PROPERTY_SHAPE_RES`)
     replaced by a plain word. Unchanged for an unknown tool, and when a runner
     word stands anywhere in the text."""
-    if any(_RUNNER_RE.match(_basename(word.strip("()\"'`{}")))
-           for word in re.split(r"[\s;&|]+", text)):
+    if _names_runner(text):
         return text
     for shape in _PROPERTY_SHAPE_RES.get(tool, ()):
         text = shape.sub(r"\g<1>_", text)
@@ -3043,6 +3048,10 @@ def _trust_scan_refusal(command, plain, tool):
     runs = _runs_in_either_reading(shaped, bare, tool)
     # Whether a `for` only lists its words is read where the quotes still show.
     listing = _loop_is_data(shaped, tool)
+    # After `runs`, so that no lookup changes what is seen to run (CLDDEV-288).
+    if tool == "PowerShell" and not _names_runner(shaped):
+        shaped = _PROCESS_LOOKUP_RE.sub(r"\g<1>$_", shaped)
+        bare = _QUOTE_RE.sub("", shaped)
     return (_wildcard_script_refusal(shaped, runs, tool, listing)
             or _wildcard_script_refusal(bare, runs, tool, listing))
 
