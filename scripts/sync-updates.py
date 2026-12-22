@@ -456,10 +456,15 @@ def insert_entries(text: str, entries: str) -> str:
             inside = True
     if not inside:
         fail(f"{CHANGELOG} has no '## [Unreleased]' heading to assemble under")
-    at = len(lines) if at is None else at
-    before = "\n".join(lines[:at]).rstrip("\n")
+    if at is None:
+        return text.rstrip("\n") + f"\n\n{entries}\n"
+    # Everything above the insert point stays byte for byte, extra blank lines
+    # included; a blank line is added only where there is none.
+    before = "\n".join(lines[:at]) + "\n"
+    if not before.endswith("\n\n"):
+        before += "\n"
     after = "\n".join(lines[at:])
-    return f"{before}\n\n{entries}\n" + (f"\n{after}" if after else "")
+    return f"{before}{entries}\n\n{after}"
 
 
 def assemble() -> None:

@@ -560,6 +560,16 @@ def case_assemble_into_an_empty_unreleased(tmp):
         "#### Fixed - widget: one (LANE-1)\n\n## [0.1.0]"), read(tmp, "CHANGELOG.md")
 
 
+def case_assemble_keeps_blank_lines_above_the_first_entry(tmp):
+    log = "# Changelog\n\n## [Unreleased]\n\n\n\n" + ENTRY_A
+    landing(tmp, {"LANE-1.md": "#### Fixed - widget: one\n"}, log)
+    result = run(tmp, "--assemble")
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    assert read(tmp, "CHANGELOG.md") == log.replace(
+        ENTRY_A, "### Fixed - widget 2.1.0 - batch: LANE-1\n\n"
+        "#### Fixed - widget: one (LANE-1)\n\n" + ENTRY_A), ascii(read(tmp, "CHANGELOG.md"))
+
+
 def case_assemble_with_no_fragments_is_a_noop(tmp):
     landing(tmp, {})
     assert run(tmp).returncode == 0
@@ -605,7 +615,9 @@ CASES = [
     ("must-block: --assemble rewrites no control byte in the history or a fragment",
      case_assemble_keeps_every_other_byte),
     ("edge: --assemble into an [Unreleased] with no entry", case_assemble_into_an_empty_unreleased),
-    ("must-allow: --assemble with no fragments changes nothing", case_assemble_with_no_fragments_is_a_noop),
+    ("edge: --assemble keeps extra blank lines above the first entry",
+     case_assemble_keeps_blank_lines_above_the_first_entry),
+    ("must-allow: --assemble with no fragments changes nothing",case_assemble_with_no_fragments_is_a_noop),
     ("must-block: --assemble before the new version is set", case_assemble_before_the_version_is_set),
     ("must-block: --assemble with one malformed fragment", case_assemble_refuses_a_malformed_fragment),
     ("must-block: --assemble with no [Unreleased] heading", case_assemble_refuses_without_unreleased),

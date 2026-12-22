@@ -115,7 +115,7 @@ TODO = "TODO.md"
 README = "README.md"
 MARKETPLACE = ".claude-plugin/marketplace.json"
 UNRELEASED = "## [Unreleased]"
-FRAGMENT_PATH = re.compile(r"changelog\.d/[A-Z][A-Z0-9]*-\d+\.md")
+FRAGMENT_PATH = re.compile(rf"changelog\.d/{crew_common.TICKET_ID_CORE}\.md")
 FRAGMENT_PART = re.compile(
     r"#### (?:Added|Changed|Fixed|Removed|Deprecated|Security)\s+[\u2014\u2013-]\s+"
     r"`?([A-Za-z0-9][\w.-]*)`?:\s+\S.*")
