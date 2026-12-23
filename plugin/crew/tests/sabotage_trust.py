@@ -1657,7 +1657,7 @@ TRUST_MUTATIONS = (
     ('scope guard: backticks are no substitution (CLDDEV-312)', DATA,
      '_backticks_as_calls(joined, False), _backticks_as_calls(joined, True))]',
      ')]',
-     _PARSED_ + "test_a_further_way_to_run_parsed_text_is_refused[backticks-variable]"),
+     _PARSED_ + "test_a_further_way_to_run_parsed_text_is_refused[backticks-as-the-command]"),
     ('scope guard: `mapfile` sets no variable (CLDDEV-312)', DATA,
      '"mapfile": "mapfile", ',
      '',
