@@ -1156,20 +1156,20 @@ def test_a_writer_refused_at_the_deadline_is_told_and_nothing_else_is_lost(
     root = crew_fixtures.make_repo(tmp_path)
     monkeypatch.setattr(crew_endpoints, "_ENDPOINTS_LOCK_TIMEOUT_SECONDS", 0.2)
     n = 5
-    refused = threading.Semaphore(0)
+    refusals, all_refused = [], threading.Event()
     real_acquire = crew_endpoints._acquire_endpoints_lock  # pylint: disable=protected-access
     real_fsync = os.fsync
 
     def acquire(root_arg):
         lock, failure = real_acquire(root_arg)
         if lock is None:
-            refused.release()
+            refusals.append(failure)
+            if len(refusals) == n - 1:
+                all_refused.set()
         return lock, failure
 
     def slow_fsync(fd):
-        for _ in range(n - 1):
-            if not refused.acquire(timeout=10):
-                break
+        all_refused.wait(timeout=10)
         return real_fsync(fd)
     monkeypatch.setattr(crew_endpoints, "_acquire_endpoints_lock", acquire)
     monkeypatch.setattr(crew_endpoints.os, "fsync", slow_fsync)
