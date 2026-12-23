@@ -8,12 +8,12 @@ Every case calls `scope_guard.trust_refusal` in-process: it reads the command
 text and starts nothing.
 """
 import os
-import time
 
 import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
 import scope_guard
+from complexity import cpu_fastest
 
 
 def refusal(tool, command):
@@ -189,6 +189,5 @@ SLOW = [
 
 @pytest.mark.parametrize("tool,command", [c[:2] for c in SLOW], ids=[c[2] for c in SLOW])
 def test_judged_in_time(tool, command):
-    started = time.monotonic()
-    refusal(tool, command)
-    assert time.monotonic() - started < 6
+    seconds = cpu_fastest(lambda: refusal(tool, command), 6)[1]
+    assert seconds < 6, seconds

@@ -24,11 +24,10 @@ import os
 import shlex
 import subprocess
 import sys
-import time
 
 import pytest
 
-from complexity import cpu_budget, cpu_growth
+from complexity import cpu_budget, cpu_fastest, cpu_growth
 import context  # noqa: F401  pylint: disable=unused-import
 import crew_config
 import crew_fixtures
@@ -463,10 +462,12 @@ def test_latency_bound():
     timeout. Bound per call, over every case."""
     cases = [(c, "bash") for c in BLOCK_BASH + ALLOW_BASH + CNT_BASH] + \
         [(c, "powershell") for c in BLOCK_PS + ALLOW_PS + CNT_PS]
-    start = time.perf_counter()
-    for command, shell in cases:
-        env_guard.findings(command, shell)
-    per_call = (time.perf_counter() - start) / len(cases)
+
+    def judge_all():
+        for command, shell in cases:
+            env_guard.findings(command, shell)
+
+    per_call = cpu_fastest(judge_all, 0.150 * len(cases))[1] / len(cases)
     assert per_call < 0.150, per_call
 
 

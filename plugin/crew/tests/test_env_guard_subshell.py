@@ -11,11 +11,10 @@ which every command is a function that only prints a marker.
 import random
 import re
 import subprocess
-import time
 
 import pytest
 
-from complexity import cpu_growth, line_events
+from complexity import cpu_fastest, cpu_growth, line_events
 import context  # noqa: F401  pylint: disable=unused-import
 import crew_fixtures
 
@@ -236,9 +235,8 @@ def test_deep_braces_finish_inside_the_self_limit():
     """320 KB of nested `${x:-`: the older reading alone took over half of the 13 s limit."""
     text = PADDED["nested-braces"](25_000)
     assert len(text) > 320_000
-    start = time.process_time()
-    assert env_guard.findings(text)
-    assert time.process_time() - start < 6.5
+    found, seconds = cpu_fastest(lambda: env_guard.findings(text), 6.5)
+    assert found and seconds < 6.5, seconds
 
 
 def test_braces_nested_past_the_limit_are_could_not_tell():

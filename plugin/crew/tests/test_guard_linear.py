@@ -16,7 +16,7 @@ import sys
 
 import pytest
 
-from complexity import cpu_growth, cpu_seconds, line_events
+from complexity import cpu_fastest, cpu_growth, line_events
 
 SCRIPTS = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "hooks", "scripts"))
 sys.path.insert(0, SCRIPTS)
@@ -119,7 +119,7 @@ def test_padding_costs_linear_time(name):
 def test_the_reported_lines_are_judged_well_inside_the_hook_timeout(name, lines):
     """The ticket's own sizes: many seconds of CPU before the change, against a 15 s guard limit."""
     text = _padded(name, lines)
-    seconds = min(cpu_seconds(lambda: _judge(text)) for _ in range(3))
+    seconds = cpu_fastest(lambda: _judge(text), 1.5)[1]
     assert seconds < 1.5, seconds
 
 

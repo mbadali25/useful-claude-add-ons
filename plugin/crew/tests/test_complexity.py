@@ -2,6 +2,7 @@
 import gc
 import re
 import sys
+import time
 
 import pytest
 
@@ -107,3 +108,61 @@ def test_cpu_growth_leaves_out_the_sessions_own_garbage_collection():
             gc.collect()
     assert complexity.cpu_growth(workload) <= 8.0
     assert len(session) == 1_500_000 and gc.get_freeze_count() == 0
+
+
+def _burn(seconds):
+    end = time.process_time() + seconds
+    while time.process_time() < end:
+        pass
+
+
+def test_cpu_fastest_reports_a_run_that_is_slow_every_time():
+    runs = []
+    result, seconds = complexity.cpu_fastest(lambda: runs.append(1) or _burn(0.2) or "read", 0.1)
+    assert (result, len(runs)) == ("read", 3) and seconds >= 0.1
+
+
+def test_cpu_fastest_forgives_one_slow_run_and_stops_at_the_first_quick_one():
+    pauses = [0.3, 0, 0]
+    seconds = complexity.cpu_fastest(lambda: _burn(pauses.pop(0)), 0.1)[1]
+    assert seconds < 0.1 and pauses == [0]
+
+
+def test_cpu_fastest_does_not_count_time_spent_waiting():
+    """What a wall clock counted for the other test workers (main e343b9aac: 2.15 s for a 0.04 s read)."""
+    assert complexity.cpu_fastest(lambda: time.sleep(0.4), 0.2, tries=1)[1] < 0.2
+
+
+def test_every_sample_starts_with_cold_guard_caches():
+    """A second run answered from an `lru_cache` would make a slow guard look quick."""
+    cache = scope_guard._opaque_dynamic_import  # pylint: disable=protected-access
+    misses = []
+
+    def read():
+        cache("echo cold")
+        misses.append(cache.cache_info().misses)
+        _burn(0.05)
+
+    complexity.cpu_fastest(read, 0)
+    assert misses == [1, 1, 1]
+
+
+@pytest.mark.wallclock
+def test_the_deep_match_unit_still_sees_a_guard_that_reads_a_chain_too_often(monkeypatch):
+    """Constant slowness, which growth cannot see: every member chain matched 10 times over."""
+    pattern = scope_guard._PS_METHOD_RE  # pylint: disable=protected-access
+
+    class Slow:
+        """The pattern, 10 times slower."""
+        @staticmethod
+        def match(word):
+            return [pattern.match(word) for _ in range(10)][-1]
+
+    command = "echo " + ("(" * 256 + " ") * 31 + "$a" + ".b" * 75_000 + " v*.[p]y $X"
+
+    def judge():
+        scope_guard.trust_refusal({"tool_name": "PowerShell", "tool_input": {"command": command}})
+
+    assert complexity.cpu_budget(judge, unit=complexity.deep_match_calibration) <= 4.0
+    monkeypatch.setattr(scope_guard, "_PS_METHOD_RE", Slow)
+    assert complexity.cpu_budget(judge, unit=complexity.deep_match_calibration) > 4.0

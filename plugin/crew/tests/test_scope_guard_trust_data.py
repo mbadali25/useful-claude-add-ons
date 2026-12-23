@@ -1,12 +1,11 @@
 """CLDDEV-253. Text that is only data to the scope guard's trust rules, each shape beside the
 writes it must not hide. Commands are judged in process and never run."""
-import time
-
 import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
 import scope_data
 import scope_guard
+from complexity import cpu_fastest
 
 
 # Built from pieces so that reading this file does not trip an installed guard.
@@ -553,10 +552,12 @@ def test_a_real_verb_stays_refused_beside_data():
     pytest.param("ls " + '"$ab"' * 9_000 + "(", id="quoted-pieces"),
 ])
 def test_long_commands_are_read_in_bounded_time(command):
-    start = time.process_time()
-    scope_data.without_reads(command)
-    scope_data.only_compiles(command + "py_compile")
-    assert time.process_time() - start < 3
+    def read():
+        scope_data.without_reads(command)
+        scope_data.only_compiles(command + "py_compile")
+
+    seconds = cpu_fastest(read, 3)[1]
+    assert seconds < 3, seconds
 
 
 UNITS = [
@@ -571,11 +572,14 @@ def test_no_repeated_unit_makes_a_reader_slow(head, unit):
     """Every reader, on input it must give up on. 4,000 characters is what `main` judges in
     its own process, where running out of time could let a command through."""
     text = head + unit * (4_000 // len(unit)) + "("
-    start = time.process_time()
-    scope_data.without_reads(text)
-    scope_data.blank_message_literals("git commit -m " + text)
-    scope_data.only_compiles(text + "py_compile")
-    assert time.process_time() - start < 2
+
+    def read():
+        scope_data.without_reads(text)
+        scope_data.blank_message_literals("git commit -m " + text)
+        scope_data.only_compiles(text + "py_compile")
+
+    seconds = cpu_fastest(read, 2)[1]
+    assert seconds < 2, seconds
 
 
 # -- CLDDEV-294: a trust variable after a slash, in a command that writes a settings file ----
@@ -618,6 +622,14 @@ def test_settings_edit_without_a_trust_variable_allowed(command):
     assert refusal(command) is None
 
 
+def _shapes_seconds(text, endings, limit):
+    def read():
+        for ending in endings:
+            scope_data.slashed_trust_name(text + ending, text)
+            scope_data.calls_wildcard(text + ending, scope_guard._may_name_python)  # pylint: disable=protected-access
+    return cpu_fastest(read, limit)[1]
+
+
 @pytest.mark.parametrize("head, unit", [
     ("", "s/"), ("", "s/x/"), ("", "/"), ("", "s/\\/"), ("", "\\"), ("", "q/"), ("", " s/a"), ("", "& "),
     ("", ". "), ("", "& *.py "), ("", "& $a["), ("", "("), ("", "\n"), ("", "{."), ("", "=. "), ("", "&'"),
@@ -625,23 +637,15 @@ def test_settings_edit_without_a_trust_variable_allowed(command):
     ("& ", "$a["), ("& ", "["), ("& ", "*.["), ("& *", "$a[]"), ("& '", "$a["), (". ", "$a["),
 ])
 def test_the_new_shapes_are_read_in_bounded_time(head, unit):
-    text = head + unit * (120_000 // len(unit))
-    start = time.process_time()
-    for ending in ("", " $v", "' $v"):
-        scope_data.slashed_trust_name(text + ending, text)
-        scope_data.calls_wildcard(text + ending, scope_guard._may_name_python)  # pylint: disable=protected-access
-    assert time.process_time() - start < 2
+    seconds = _shapes_seconds(head + unit * (120_000 // len(unit)), ("", " $v", "' $v"), 2)
+    assert seconds < 2, seconds
 
 
 @pytest.mark.parametrize("head", ["&", "& ", ".", "= .", "s/", "-e s/x/", "q/", "$a["])
 @pytest.mark.parametrize("pad", list(" \t\r\n(){}[];|&=./$*?`'\"\\") + ["( ", " .", "= ", ". ("])
 def test_a_long_run_of_one_separator_is_read_in_bounded_time(head, pad):
-    text = head + pad * (60_000 // len(pad))
-    start = time.process_time()
-    for ending in (";", "x", "; & /t/v*.txt -a $v"):
-        scope_data.slashed_trust_name(text + ending, text)
-        scope_data.calls_wildcard(text + ending, scope_guard._may_name_python)  # pylint: disable=protected-access
-    assert time.process_time() - start < 2
+    seconds = _shapes_seconds(head + pad * (60_000 // len(pad)), (";", "x", "; & /t/v*.txt -a $v"), 2)
+    assert seconds < 2, seconds
 
 
 REFUSED = "; & /t/v*.py $v"
@@ -655,16 +659,14 @@ REFUSED = "; & /t/v*.py $v"
     pytest.param("&", "\n", REFUSED, id="amp-newline-then-refused"),
 ])
 def test_padding_does_not_slow_the_guard(head, pad, ending):
-    start = time.process_time()
-    reason = refusal(head + pad * 60_000 + ending, "PowerShell")
+    reason, seconds = cpu_fastest(lambda: refusal(head + pad * 60_000 + ending, "PowerShell"), 5)
     assert bool(reason) == (ending == REFUSED)
-    assert time.process_time() - start < 5
+    assert seconds < 5, seconds
 
 
 def test_a_long_called_word_is_judged_well_inside_the_guard_cap():
-    start = time.process_time()
-    refusal("& " + "$a[" * 40_000, "PowerShell")
-    assert time.process_time() - start < 5
+    seconds = cpu_fastest(lambda: refusal("& " + "$a[" * 40_000, "PowerShell"), 5)[1]
+    assert seconds < 5, seconds
 
 
 # -- CLDDEV-294: PowerShell inside an `if` ---------------------------------------------------
