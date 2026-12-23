@@ -562,6 +562,12 @@ reading can only add a refusal; the older is skipped once the newer says `could-
 reads a here-document body or the inside of `${ }` with its quotes as written. `_Ctx.subshells` carries the
 choice into nested text. `cloud_guard.py` has its own `_is_arith`.
 
+**The exact reading (CLDDEV-311, DERIVED on the ticket's commit, not re-anchored).** `env_guard.findings` judges
+text that holds a `(`, a backtick, a backslash or a `{` once more, last, with a `_Ctx(exact=True)` of its own.
+There `_BashReader._exact_braces` ends a `${ }` where bash does, reading each substitution once in place, and
+`_other_shell_text` sets `_Ctx.posix` for text handed to a shell that is not in `_ARITH_SHELLS`, where a `((` is
+two subshells. The older readings and their state are untouched.
+
 **Time on a padded line (CLDDEV-307, DERIVED on the ticket's commit, not re-anchored).** The
 questions `crew_guards.py` and `crew_dispatch.py` ask of the whole line once per command on it are pure
 functions remembered by `functools.lru_cache` (`_LINE_CACHE` entries); a new one asked per command belongs

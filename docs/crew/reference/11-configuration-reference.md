@@ -543,8 +543,17 @@ is inside. When the inner `(` does not close straight onto the outer `)`, as in
 `${ }` (`$((${x:-(1)}+2))`), or with a word that starts with `#`, is read as
 commands too, so it can be refused. An unquoted here-document body the guard
 cannot read is could-not-tell, and so are `${ }` nested more than 40 deep. Text
-with a parenthesis, a backtick or a backslash is read twice, so a long command
-can take about twice as long to judge as before.
+with a parenthesis, a backtick or a backslash is read three times and text with
+only a `{` twice, so a long command can take that much longer to judge.
+
+dash and ash have no `(( ))` command: they run `((env))` as a subshell inside a
+subshell. So a `((` in text handed to any shell but bash, zsh, ksh and mksh is
+also read as commands, and so is one handed to a shell the command line does not
+name: `watch`, `ssh host`, `su -c`, `wsl` and `$SHELL -c` (CLDDEV-311). Harmless
+arithmetic there stays allowed unless it reads as something the guard cannot
+judge, such as `sh -c '((x*2>3))'`, where `x*2` is a glob. A `${ }` ends where
+bash ends it: a plain `{` inside does not nest, so the `env` in
+`{ : ${x:-{}; env; }` is judged.
 
 | Refused | Label |
 |---|---|
