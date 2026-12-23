@@ -501,7 +501,7 @@ _POWERSHELL_RE = re.compile(r"\b(?:pwsh|powershell)\b", re.IGNORECASE)
 _RUNS_TEXT_RE = re.compile(
     r"(?<![\w./\\-])(?:iex|invoke-expression)\b(?!-)"
     r"|\b(?:GetScriptBlock|NewScriptBlock|InvokeScript|AddScript|ExpandString)\b"
-    r"|\bscriptblock\]|\bfunction:(?!:)|\bProcess\]\s*::\s*Start\b", re.IGNORECASE)
+    r"|\bscriptblock\]|\bfunction:|\bProcess\]\s*::\s*Start\b", re.IGNORECASE)
 _PARSED_TOKEN_RE = re.compile(
     r"(?P<skip>[^\S\r\n]+|\d?>&\d|\{\})|(?P<end>\|\||&&|[;\r\n])|(?P<pipe>\|)|(?P<amp>&)"
     r"|\$\{(?P<braced>[^{}\r\n]{1,128})\}|(?P<open>\$?[({])|(?P<close>[)}])"
@@ -525,7 +525,7 @@ _RUN_WRAPPERS = frozenset({"sudo", "env", "time", "timeout", "nohup", "command",
 _NAMES_VARIABLE = frozenset({"-ov", "-outvariable", "-variable", "-pv", "-pipelinevariable", "set-variable",
                              "sv", "set", "new-variable", "nv", "for", "-name", "-v"})
 _READS_VARIABLE = frozenset({"get-variable", "gv", "-name"})
-_VARIABLE_DRIVE_RE = re.compile(r"[\"']?variable:[/\\]?(\w+)[\"']?", re.IGNORECASE)
+_VARIABLE_DRIVE_RE = re.compile(r"[\"']?(?:.*\\)?variable:[/\\]?(\w+)[\"']?", re.IGNORECASE)
 _READS_INPUT = {"read": "reply", "mapfile": "mapfile", "readarray": "mapfile"}  # and the name each sets by default
 # What a function or a called block is given, and the methods that hand each item to a block.
 _GIVEN = frozenset({"args", "input", "_", "psitem", "psboundparameters"})
@@ -563,6 +563,7 @@ class _Command:  # pylint: disable=too-few-public-methods,too-many-instance-attr
         self.defines = None     # the function this command defines
         self.param = False      # `param`, whose brackets a command may follow on the same line
         self.further = False    # a runner of CLDDEV-312 stands in this command
+        self.after = False      # what follows those brackets
         self.test = False       # Bash's `[`, whose substitution is compared, not run
 
 
@@ -635,7 +636,7 @@ class _ParsedText:  # pylint: disable=too-few-public-methods,too-many-instance-a
         if now.calls and done.ran and done.given:
             now.runs = True
         if now.param:
-            now.start, now.param = now.start or not now.runs, False
+            now.start, now.after, now.param = now.start or not now.runs, not now.start, False
         if now.switch and done.any:
             self.names.update(_ITEM)
         now.holds, now.any, now.code = now.holds or done.any, now.any or done.any, now.code or done.any
@@ -698,7 +699,7 @@ class _ParsedText:  # pylint: disable=too-few-public-methods,too-many-instance-a
             now.runs = True
             if now.carry:
                 return True
-        elif (now.start or now.left) and name and name not in _NOT_A_NAME:
+        elif (now.start and not now.after or now.left) and name not in _NOT_A_NAME:
             now.left.append(name)
         now.ran = now.ran or now.runs or now.options
         if self._held(name, now):
@@ -739,7 +740,7 @@ class _ParsedText:  # pylint: disable=too-few-public-methods,too-many-instance-a
         now.param = low == "param"
         now.given = now.given or now.param
         if before in ("function", "filter") and low:
-            now.defines = low
+            now.defines = low.rsplit(":", 1)[-1]  # `function script:f`
         if _INVOKE_RE.fullmatch(bare) and "." in bare:
             now.runs = True
         if now.left:
@@ -807,7 +808,8 @@ class _ParsedText:  # pylint: disable=too-few-public-methods,too-many-instance-a
             now.runs = now.runs or now.further
             return now.carry
         runs = bool(_PARSED_RUNNER_RE.fullmatch(base)) or base != bare
-        now.further = (now.further or bool(_FURTHER_RUNNER_RE.fullmatch(base)) or low in self.functions
+        now.further = (now.further or bool(_FURTHER_RUNNER_RE.fullmatch(base))
+                       or low.rsplit(":", 1)[-1] in self.functions
                        or low[:1] == "." and bool(_INVOKE_RE.fullmatch(low)))
         now.runs = runs or now.further
         now.ran = now.ran or now.runs
@@ -827,6 +829,7 @@ _QUOTED_PARSE_RE = re.compile(r"""\\?["']{1,4}(Parse(?:File|Input))\\?["']{1,4}"
 _CALLS_BY_NAME_RE = re.compile(
     r"\bParser\b|::\s*[($]|\.\s*(?:GetMethods?|GetMembers?|GetRuntimeMethods?|InvokeMember)\b", re.IGNORECASE)
 _AFTER_COLONS_RE = re.compile(r"::\s+")
+_VARIABLE_PROVIDER_RE = re.compile(r"\bvariable::", re.IGNORECASE)
 _COMMENT_START_RE = re.compile(r"<#|(?:(?<=[\s;|&(){}:])|\A)#")
 _STRINGS_AND_COMMENTS = {
     "": _COMMENT_START_RE,
@@ -860,8 +863,9 @@ def _without_comments(text, quotes):
 
 
 def _called_by_name(text):
-    """`text` with each other spelling of a parse written as the plain one."""
+    """`text` with each other spelling of a parse, and of the variable drive, written as the plain one."""
     text = _AFTER_COLONS_RE.sub("::", _JOINED_LITERAL_RE.sub("", text))
+    text = _VARIABLE_PROVIDER_RE.sub("variable:", text)
     return _QUOTED_PARSE_RE.sub(r"::\1", text) if _CALLS_BY_NAME_RE.search(text) else text
 
 
