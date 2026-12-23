@@ -40,7 +40,7 @@ import re
 
 import pytest
 
-from complexity import cpu_budget, cpu_growth
+from complexity import cpu_budget, cpu_growth, deep_match_calibration
 import context  # noqa: F401  pylint: disable=unused-import
 import scope_guard
 from scope_fixtures import make_repo
@@ -620,18 +620,18 @@ def test_a_long_line_of_openers_is_judged_well_inside_the_guard_cap(tool, opener
 
 # Historical seconds describe the regressions. The cap check now uses
 # calibration units to catch constant slowdowns even when growth stays linear.
-def _check_cost(tool, make):
+def _check_cost(tool, make, most=6.0, **unit):
     commands = {size: make(size) for size in (1, 4)}
 
     def run(size):
         return refusal(tool, commands[size])
 
     growth = cpu_growth(run)
-    budget = cpu_budget(lambda: run(4))
+    budget = cpu_budget(lambda: run(4), **unit)
     # Windows 2026-12-19 maxima: growth 6.55 for Bash quoted f(x) (6.0 in review,
-    # budget 1.83 here), budget 5.08 for the PowerShell member chain.
+    # budget 1.83 here).
     assert growth <= 8.0, growth
-    assert budget <= 6.0, budget
+    assert budget <= most, budget
     return run(4)
 
 
@@ -765,7 +765,10 @@ def test_glued_openers_before_one_long_word_are_judged_well_inside_the_guard_cap
     def make(size):
         return "echo " + ("(" * (64 * size) + " ") * 31 + word[:len(word) * size // 4] + " v*.[p]y $X"
 
-    reason = _check_cost(tool, make)
+    # The member chain is one regex group repeated 75,000 times. In its own unit it works out at 1.4
+    # to 2.8 on seven kinds of CI machine (CLDDEV-315), so its limit is lower than the others'.
+    deep = {"most": 4.0, "unit": deep_match_calibration} if ".b" in word else {}
+    reason = _check_cost(tool, make, **deep)
     assert reason is not None
 
 
