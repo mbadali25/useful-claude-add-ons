@@ -66,7 +66,7 @@ ENV_SUBSHELL_MUTATIONS = (
      _T + "test_a_here_document_the_guard_cannot_read_is_refused"),
     ("env subshell: a lone backtick does not ask for the newer reading", ENV,
      'for c in "(`\\\\")', 'for c in "(\\\\")',
-     _T + "test_a_here_document_the_guard_cannot_read_is_refused[backticks-only]"),
+     _T + "test_a_here_document_the_guard_cannot_read_is_refused[lone-backtick]"),
     ("env subshell: text in backticks is read the old way", ENV,
      '_BashReader("".join(out), self.subshells, self.exact', '_BashReader("".join(out), False, self.exact',
      _REFUSED + "[in-backticks]"),
@@ -105,7 +105,8 @@ ENV_SUBSHELL_MUTATIONS = (
      "ctx.exact, ctx.posix)\n", "ctx.exact)\n", _PARENS + "[after-a-shift]"),
     ("env exact: a plain `{` nests", ENV,
      "    def _exact_braces(self, word):\n", "    def _exact_braces(self, word):\n        return self._old(word)\n\n"
-     "    def _old(self, word):\n        self.exact = False\n        self._dollar(word, [])\n        self.exact = True\n"
+     "    def _old(self, word):\n        self.exact = False\n        self._dollar(word, [])\n"
+     "        self.exact = True\n"
      "        return\n", _BRACES + "[ticket]"),
     ("env exact: quotes in a `${ }` are characters", ENV,
      "        elif c == '\"':\n            self.i += 1\n            self._dq(inner", "        elif False:\n"
@@ -119,6 +120,7 @@ ENV_SUBSHELL_MUTATIONS = (
     ("env exact: a process substitution in a `${ }` is text", ENV,
      'elif c in "<>" and nxt == "(" and not self.within:', "elif False:", _BRACES + "[process-substitution]"),
     ("env exact: `${ }` nests without a limit", ENV,
-     "        self.nest += 1\n        if self.nest > _PARSE_NEST_LIMIT:\n            raise Unparsed(\"nesting\")\n        self.i += 2\n",
+     "        self.nest += 1\n        if self.nest > _PARSE_NEST_LIMIT:\n"
+     "            raise Unparsed(\"nesting\")\n        self.i += 2\n",
      "        self.i += 2\n        self.nest += 1\n", _T + "test_open_braces_alone_are_nesting"),
 )

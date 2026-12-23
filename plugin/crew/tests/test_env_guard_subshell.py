@@ -78,6 +78,7 @@ UNREAD_BODIES = {
     "past-the-scan-budget": _LOST % ("$(" + "(" * 200 + "true" + ") " * 200 + ")"),
     "unterminated": _LOST % "$(true",
     "backticks-only": "cat <<E\n`env`\n${}\nE",
+    "lone-backtick": "cat <<E\n`env`\n`\nE",
 }
 
 # None runs a command that prints anything secret.
@@ -238,7 +239,7 @@ POSIX_BRACES = {
 
 HARMLESS = (
     "bash -c '((env))'", "zsh -c '((env))'", "ksh -c '((env))'", "mksh -c '((env))'", "bash <<'E'\n((env))\nE",
-    "sh -c 'bash -c \"((env))\"'", "sh -c 'x=1'; ((env))", "eval '((env))'", "sh -c '((i++))'",
+    "sh -c 'bash -c \"((env))\"'", "sh -c 'x=1'; eval '((env))'", "eval '((env))'", "sh -c '((i++))'",
     "sh -c 'echo $((env))'", "sh -c 'echo $(( (1+2)*3 ))'", "ssh h '((x>1)) && ls'", "dash -c '((ls))'",
     "{ : ${x:-{}; date; }", "echo ${x:-{a,b}}", "echo ${x:-{}} env", "echo ${x#'}'} env",
     "echo \"${x#'}'}\" env", "echo \"${x%\\}}\" env", "x={}; echo ${x} env", "{ : \"${x:-'}\"; env; : \"'}\"; }",
@@ -410,7 +411,9 @@ def test_deep_braces_finish_inside_the_self_limit():
 
 def test_braces_nested_past_the_limit_are_could_not_tell():
     assert env_guard.findings('echo "' + "${x:-" * 30 + "$(a)" + "}" * 30 + '"') == []
-    assert env_guard.findings('echo "' + "${x:-" * 60 + "$(a)" + "}" * 60 + '"') == ["could-not-tell:nesting"]
+    deep = 'echo "' + "${x:-" * 60 + "$(a)" + "}" * 60 + '"'
+    assert env_guard.findings(deep) == ["could-not-tell:nesting"]
+    assert _reading(deep, "bash", True) == ["could-not-tell:nesting"]
 
 
 def test_open_braces_alone_are_nesting():
