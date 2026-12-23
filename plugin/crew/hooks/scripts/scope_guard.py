@@ -2933,17 +2933,16 @@ def _config_read_only(written, tool):
 
 
 def _machine_config_refusal(command, written, tool, cwd):
-    """`_AUTO_REFUSAL` when a reading, as given or with its quotes deleted, may change the
-    machine config, or None."""
+    """`_AUTO_REFUSAL` when a reading, also unquoted or joined, may change the machine config, or None."""
     # The joined reading loses the quotes around a literal commit message.
     message = tool == "Bash" and isinstance(written, str) and _COMMIT_MESSAGE.fullmatch(written)
     if tool == "Bash" and _as_written(command, written):
         command = scope_data.without_reads(command)
     # Check variable destinations before joining turns $HOME\out into $HOMEout.
     variable_dest = "$" in command and _variable_destination(command.replace("\\", "/"))
-    for text in dict.fromkeys((command, _QUOTE_RE.sub("", command))):
-        if not text:
-            continue
+    given = (command, _QUOTE_RE.sub("", command))
+    for text in filter(None, dict.fromkeys((*given, *scope_data.joined_writes(command)))):
+        message = message or text not in given  # joined readings come last and hold no copy command
         if variable_dest:
             if _machine_config_named(text, cwd, message, dynamic=True) and not (
                     written and _config_read_only(written, tool)):
@@ -3022,7 +3021,8 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None, deep=None
         if _TRUST_IMPORT_RE.search(text) and _TRUST_VERB_RE.search(text):
             return ("it drives the verify trust store through the module; only a person at a "
                     "terminal trusts a repo")
-        if (TRUST_STORE_NAME in text.lower() or _short_store(text)) and _store_write(text):
+        if ((TRUST_STORE_NAME in text.lower() or _short_store(text)) and _store_write(text)
+                or any(TRUST_STORE_NAME in joined.lower() for joined in scope_data.joined_writes(command))):
             return "it writes the verify trust store, which only a person at a terminal may change"
         assembled = _assembled_trust_refusal(text, plain, tool)
         if assembled:

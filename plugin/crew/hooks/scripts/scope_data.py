@@ -8,6 +8,7 @@ What is only data is found here, and nothing is run:
 * `only_compiles`: a wildcard's files are compiled by `py_compile`, not run.
 * `blank_message_literals`: the command without its literal commit and PR messages.
 * `slashed_trust_name`, `calls_wildcard`: two shapes the guard refuses (CLDDEV-294).
+* `joined_writes`: a writing program's text with its split string literals joined (CLDDEV-254).
 * `reaches`: whether bash surely gets to a place in the command outside comments, quotes and
   here-document bodies, so that a here-document opener there is one (CLDDEV-248).
 
@@ -424,6 +425,30 @@ def slashed_trust_name(text, written):
     # An escaped slash is no delimiter: without this it would end the pattern early.
     return any(_SLASHED_NAME_RE.search(reading) or _REPLACED_HOME_RE.search(reading)
                for reading in (text, _ESCAPE_RE.sub(_escaped, text)))
+
+
+# CLDDEV-254: the gap between two string literals that Python joins, with or without a `+`. Only
+# one run of blanks can stand on each side of the `+`, so a failed match costs one pass. A prefix
+# straight after a quote needs text on both sides: alone, `'rb'` is a string, not a gap.
+_LITERAL_GAP_RE = re.compile(
+    r"""\\?["'](?:[\s)\\]*\+[\s(\\]*[rbuf]{0,2}|[\s)\\]+[rbuf]{0,2}|(?<=\w["'])[rbuf]{1,2}(?=["']\w)|)\\?["']""",
+    re.IGNORECASE)
+# A Python program that writes a file: a write call that is not on a standard stream, a mode that
+# writes, or a file moved into place.
+_PROGRAM_WRITES_RE = re.compile(
+    r"""(?<!stdout)(?<!stderr)(?<!buffer)\.write(?:lines|_text|_bytes)?\s*\("""
+    r"""|[,=(]\s*\\?["'](?:[wax][bt+]*|[rbt]+\+[bt]*)\\?["']"""
+    r"""|\bos\.(?:open|replace|rename|link|symlink)\b|\bshutil\.(?:copy\w*|move)\b""")
+
+
+def joined_writes(command):
+    """The further readings of a `command` whose program writes a file: its neighbouring string
+    literals joined (`'ver' + 'ify'` is `'verify'`), and that with no quote or backslash left.
+    Empty when nothing is joined or nothing is written. They can only add a refusal."""
+    joined = _LITERAL_GAP_RE.sub("", command)
+    if joined == command or not _PROGRAM_WRITES_RE.search(joined):
+        return ()
+    return joined, re.sub(r"[\"'\\]", "", joined)
 
 
 # PowerShell: the word after `&`, or after a dot that sources, is the command. A dot sources only
