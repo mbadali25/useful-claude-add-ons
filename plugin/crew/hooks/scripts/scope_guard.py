@@ -2857,7 +2857,7 @@ def _variable_destination(text):
     return False
 
 
-def _machine_config_named(text, cwd, message=False, dynamic=False):
+def _machine_config_named(text, cwd, message=False, dynamic=False, real=os.path.realpath):
     """Check literal targets and directory + filename assembled separately.
 
     Keep the conventional crew directory even with a custom config home.
@@ -2910,7 +2910,7 @@ def _machine_config_named(text, cwd, message=False, dynamic=False):
         if word.startswith("//") or ("/" not in word and not nearby and not operand
                                      and word.lower() != basename):
             continue
-        path = os.path.normcase(os.path.realpath(os.path.join(cwd, _config_word(word))))
+        path = os.path.normcase(real(os.path.join(cwd, _config_word(word))))
         if path == machine:
             return True
         if operand and path == directory:
@@ -3068,17 +3068,17 @@ def trust_refusal(data):
         if not isinstance(command, str):
             return None
         command = _strip_heredocs(command, tool, "prose")  # only bodies written as data
-        # Each distinct reading once (review 4), as `shell_refusal` does; every reading's cheap
-        # checks before any reading's slow scans (CLDDEV-215 review 6).
+        # Each distinct reading once, as `shell_refusal` does; cheap checks first (CLDDEV-215 review 6).
         readings = dict.fromkeys(_joined(command))
         for deep in (False, True):
             for reading in readings:
                 reason = _trust_reading_refusal(reading, command, tool, data.get("cwd"), deep)
                 if reason:
                     return reason
-        readings = dict.fromkeys(_without_message_arguments(reading, tool) for reading in readings)
+        real = functools.lru_cache(maxsize=None)(os.path.realpath)  # for this one decision
         return scope_data.built_refusal(  # asked last, so it can only add a refusal (CLDDEV-314)
-            readings, tool, lambda text: _machine_config_named(text, data.get("cwd"), True))
+            tool_input["command"], (_without_message_arguments(reading, tool) for reading in readings), tool,
+            lambda text: _machine_config_named(text, data.get("cwd"), True, real=real))
     try:
         store = os.path.normcase(os.path.abspath(verify_trust.store_path()))
     except verify_trust.TrustError:
@@ -3310,18 +3310,18 @@ def decide(data):
     return _note(f"scope-guard (report, would block): {path} - {reason}. ({why})")
 
 
-# CLDDEV-215 review 6: a decision that outruns the hook is none (crew_hook kills it, and an
-# unarmed repo then allows). A regex holds the GIL, so only another process can stop one: a
-# shell command past `_INLINE_LIMIT` is judged by this file run with `_JUDGE_FLAG`, killed at
-# `_JUDGE_SECONDS`, and a killed or undecided child is a refusal in every scope.mode. Below the
-# limit the slowest shape measured (2,000 `a/` parts, `realpath`) decides in about a second.
+# CLDDEV-215 review 6: a decision that outruns the hook is none (crew_hook kills it, and an unarmed repo
+# then allows). A regex holds the GIL, so only another process can stop one: a shell command past
+# `_INLINE_LIMIT`, or that may build a name (CLDDEV-314), is judged by a child, killed at `_JUDGE_SECONDS`,
+# and a killed or undecided child is a refusal in every scope.mode.
 _INLINE_LIMIT, _JUDGE_SECONDS, _JUDGE_FLAG = 4_096, 9.0, "--judge"
 
 
-def _long_command(data):
+def _needs_child(data):
     tool_input = data.get("tool_input") if isinstance(data, dict) else None
     command = tool_input.get("command") if isinstance(tool_input, dict) else None
-    return isinstance(command, str) and len(command) > _INLINE_LIMIT and data.get("tool_name") in SHELLS
+    return isinstance(command, str) and data.get("tool_name") in SHELLS and (
+        len(command) > _INLINE_LIMIT or scope_data.may_build(command, data["tool_name"]))
 
 
 def _judge_in_child(data, seconds=_JUDGE_SECONDS):
@@ -3334,7 +3334,7 @@ def _judge_in_child(data, seconds=_JUDGE_SECONDS):
     except subprocess.TimeoutExpired:
         why = f"it was still being judged after {seconds:g} s"
     except OSError as exc:
-        why = f"the guard could not start the process that judges a command this long ({type(exc).__name__})"
+        why = f"the guard could not start the process that judges it ({type(exc).__name__})"
     else:
         for stream, said in ((sys.stdout, child.stdout), (sys.stderr, child.stderr)):
             stream.buffer.write(said)
@@ -3351,7 +3351,7 @@ def main():
     # crew_ticket.memoize_git) instead of asking again at every step.
     crew_ticket.memoize_git()
     data = _read_payload()
-    if _JUDGE_FLAG not in sys.argv[1:] and _long_command(data):
+    if _JUDGE_FLAG not in sys.argv[1:] and _needs_child(data):
         return _judge_in_child(data)
     try:
         code = decide(data)

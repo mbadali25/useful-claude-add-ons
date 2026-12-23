@@ -1064,11 +1064,18 @@ _GIVES_BACK = frozenset({"decode", "encode", "strip", "trim", "expanduser", "exp
 _PATH_CLASSES = frozenset({"path", "purepath", "posixpath", "windowspath", "pureposixpath", "purewindowspath"})
 _PIECE_LIMIT = 512      # characters kept of one built text: a longer one is noted and its end kept
 _PIECES_LIMIT = 256     # entries kept of one list
-# For all readings of one command, since the hook may judge it in its own process, and a hook that
-# runs out of time allows: the characters built, and the words and path parts looked up on disk.
-_BUILT_LIMIT, _LOOKUP_LIMIT = 4_000_000, 2_000
+_BUILT_LIMIT = 4_000_000    # characters built for all readings of one command, a bound on memory
 _TRUST_NAME_RE = re.compile(r"verifytrust|config\.json|verify-trust\.json", re.IGNORECASE)
-_LOOKUP_RE = re.compile(r"""[/\\]|[^\s'"`;&|<>()=,/\\]+""")
+# The time of the pass has one bound: it runs only for a command `may_build` names, and the hook judges
+# each of those in a process that it kills, and a kill refuses (`scope_guard._judge_in_child`). So this
+# looks for bare words, with no pattern that could itself be slow, past any mark that parts a word.
+_NO_MARKS = str.maketrans("", "", "'\"`\\")
+_CALLED_WRITERS = ("write", "open", "replace", "rename", "link", "remove", "truncate", "rmdir", "copy", "move",
+                   "rmtree", "touch", ".rm", "rmsync", ".cp", "cpsync", "system", "run", "call", "output", "exec",
+                   "spawn")
+_POWERSHELL_WRITERS = ("-content", "out-file", "tee-object", "streamwriter", "-item", "file]")
+_POWERSHELL_SHORT_RE = re.compile(
+    r"\b(?:sc|ac|cpi|cp|copy|mi|mv|move|ri|rm|del|erase|ren|rni|ni|tee)\b|>[ \t]*[\"'`\\($]", re.IGNORECASE)
 
 _FOLD_TOKEN_RE = re.compile(
     r"(?P<blank>\s+|[\\`]\r?\n)|(?P<char>\[char\]\s*(?:0x[0-9a-f]+|\d+))|(?P<cast>\[(?:char|byte)\[\]\])"
@@ -1091,6 +1098,18 @@ _PROGRAM_WORD_RE = {
 _PROGRAM_PIECE_RE = {
     False: re.compile(r"""'([^']*)'|"((?:[^"\\]|\\.)*)"|\\(.)""", re.DOTALL),
     True: re.compile(r"""'((?:[^']|'')*)'|"((?:[^"`\\]|[`\\].|"")*)"|(?!)(.)""", re.DOTALL)}
+
+
+def may_build(command, tool):
+    """Whether one of the programs in `command` could build a string and write a file: asked of the
+    command as written, in time linear in its length. False skips the pass."""
+    joined = command.replace("\r\n", "\n").replace("\\\n", "").replace("`\n", "")
+    bare = joined.translate(_NO_MARKS).lower()
+    if "(" in bare and any(word in bare for word in _CALLED_WRITERS):
+        return True
+    return (tool == "PowerShell" or "pwsh" in bare or "powershell" in bare) and (
+        any(word in bare for word in _POWERSHELL_WRITERS)
+        or any(map(_POWERSHELL_SHORT_RE.search, (command, joined, bare))))
 
 
 class _TooMuch(Exception):
@@ -1139,6 +1158,7 @@ class _Fold:
         self.spent = spent      # `[characters built]`, shared by every pass over one command
         self.levels, self.known = [_FoldLevel()], {}
         self.built, self.writes = {}, False
+        self.started = set()    # the texts given to a call that starts a program, each read once
         self.unclosed = set()   # openers whose end is nowhere in the rest of the text
         self.raw = False
 
@@ -1457,21 +1477,27 @@ class _Fold:
         elif method in _GIVES_BACK:
             return receiver if isinstance(receiver, (_Text, list)) else first
         self._note(receiver)
-        for one in given:
+        for one in _distinct(given):
             self._note(one)
         return None
 
     def _effects(self, on_something, method, given):
         """Set `writes` when this call writes a file."""
-        texts = [one.value for entry in given for one in (entry if isinstance(entry, list) else (entry,))
-                 if isinstance(one, _Text)]
         if method == "open":
             modes = given if on_something else given[1:]
             self.writes |= any(isinstance(mode, _Text) and bool(_WRITE_MODE_RE.fullmatch(mode.value)) for mode in modes)
         elif method == "replace":   # a path's takes one argument, a text's takes two
             self.writes |= bool(on_something) and len(given) == 1
         elif method in _SPAWNS:
+            texts = {one.value for entry in _distinct(given) for one in (entry if isinstance(entry, list) else (entry,))
+                     if isinstance(one, _Text)} - self.started
+            self.started |= texts
             self.writes |= any(map(_WRITING_COMMAND_RE.search, texts))
+
+
+def _distinct(values):
+    """`values`, each object once: a call may be given one long list many times."""
+    return {id(value): value for value in values}.values()
 
 
 def _is_op(item):
@@ -1525,20 +1551,21 @@ def built_writes(command, tool, spent):
     return tuple(built)
 
 
-def built_refusal(readings, tool, names_config):
-    """Why a command, given as its `readings`, is refused for a trust key, config or store that one of
-    its programs builds the name of, or None. `names_config` is the guard's test of one text; it asks
-    the disk about each word, so each name is judged once and past `_LOOKUP_LIMIT` none is."""
+def built_refusal(written, readings, tool, names_config):
+    """Why the command `written`, given as its `readings`, is refused for a trust key, config or store
+    that one of its programs builds the name of, or None. `names_config` is the guard's test of one
+    text; it asks the disk about each word, so each name is judged once. Nothing here, `readings`
+    included, is worked out unless `may_build` says so of what is `written`."""
+    if not may_build(written, tool):
+        return None
     spent = [0]
     try:
-        built = dict.fromkeys(value for reading in readings for value in built_writes(reading, tool, spent)
-                              if _TRUST_NAME_RE.search(value))
+        built = dict.fromkeys(value for reading in dict.fromkeys(readings)
+                              for value in built_writes(reading, tool, spent) if _TRUST_NAME_RE.search(value))
     except _TooMuch:
         return WORK_REFUSAL
     if any("verify-trust.json" in value.lower() for value in built):
         return STORE_REFUSAL
-    if sum(len(_LOOKUP_RE.findall(value)) for value in built) > _LOOKUP_LIMIT:
-        return WORK_REFUSAL
     # Each on its own: a directory in one name and a file in another are no path.
     return AUTO_REFUSAL if any(map(names_config, built)) else None
 
