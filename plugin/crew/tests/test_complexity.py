@@ -193,14 +193,17 @@ def test_wall_seconds_counts_time_spent_waiting():
 
 @pytest.mark.wallclock
 def test_the_deep_match_unit_still_sees_a_guard_that_reads_a_chain_too_often(monkeypatch):
-    """Constant slowness, which growth cannot see: every member chain matched 10 times over."""
+    """Constant slowness, which growth cannot see: every member chain matched 30 times over.
+
+    The match is a seventh of the guard's time on Linux, so 10 times over read 3.87 to 4.01 there,
+    on the limit itself. 30 times over read 8.44 at least, on Python 3.11 to 3.13."""
     pattern = scope_guard._PS_METHOD_RE  # pylint: disable=protected-access
 
     class Slow:
-        """The pattern, 10 times slower."""
+        """The pattern, 30 times slower."""
         @staticmethod
         def match(word):
-            return [pattern.match(word) for _ in range(10)][-1]
+            return [pattern.match(word) for _ in range(30)][-1]
 
     command = "echo " + ("(" * 256 + " ") * 31 + "$a" + ".b" * 75_000 + " v*.[p]y $X"
 
