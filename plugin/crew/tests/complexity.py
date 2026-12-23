@@ -102,18 +102,17 @@ def cpu_growth(run_at, factor=4, tries=3):
 def cpu_fastest(fn, limit, tries=3):
     """The CPU seconds of `fn`, as `(its last result, the fastest run)`. It runs again only while over
     `limit`: a busy machine can slow one run, a slow guard is over it every time."""
-    result, fastest = None, float("inf")
+    results, fastest = [], float("inf")
 
     def run():
-        nonlocal result
-        result = fn()
+        results[:] = [fn()]
 
     with _sessions_objects_aside():
         for _ in range(tries):
             fastest = min(fastest, cpu_seconds(run, 0))
             if fastest < limit:
                 break
-    return result, fastest
+    return results[0], fastest
 
 
 _TEXT = "echo alpha-123 beta-456 " * 50_000
