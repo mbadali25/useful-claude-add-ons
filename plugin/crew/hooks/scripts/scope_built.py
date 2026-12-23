@@ -1,0 +1,118 @@
+"""Whether scope_guard.py asks its further reading, scope_fold.py, about a command, and in what time
+(CLDDEV-314).
+
+scope_guard.py calls `after` last, once every rule of its own has allowed the command, in the process the
+hook started. So what those rules refuse never waits for, or depends on, another process. scope_fold.py can
+be slow in ways nobody has listed, and crew_hook.py kills a guard that is late, which allows in an unarmed
+repo. So it runs in a child that is killed while there is still time to answer, and a kill refuses.
+
+A child costs a Python start, so `may_build` names few commands: a program handed to an interpreter that
+calls a writer and holds a piece of a protected name, or character codes. Those few are refused when a busy
+machine leaves no time to judge them; no other command is.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+_STARTED = time.time()
+# crew_hook.py's limit for the guard, and what is kept of it to kill the child, say so and exit.
+_HOOK_SECONDS, _KEPT_SECONDS, _CHILD_SECONDS = 15.0, 4.0, 9.0
+END_VARIABLE = "CREW_GUARD_END"     # set by crew_hook.py: when it kills this guard, in ms since the epoch
+
+POWERSHELL_RE = re.compile(r"\b(?:pwsh|powershell)\b", re.IGNORECASE)
+# Every pattern here is linear: no repeat can start inside another's match and run on.
+_PROGRAM_RE = re.compile(
+    r"\b(?:py(?:thon[\d.]*w?)?|node(?:js)?|deno|bun|tsx|pwsh|powershell)\b", re.IGNORECASE)
+_HANDED_RE = re.compile(r"<<|\||(?<!\S)--?(?:[a-z]{0,6}[cep]|eval|print|command)(?![\w-])", re.IGNORECASE)
+_PIECE_RE = re.compile(
+    r"verif|trust|crew|\.cla|config\.|fig\.json|\b(?:chr|bytes|bytearray)\b|\bchar\b|charcode|codepoint"
+    r"|\\(?:x[0-9a-f]{2}|u\{?00)", re.IGNORECASE)
+_WRITER_RE = re.compile(
+    r"(?<!stdout)(?<!stderr)(?<!buffer)\.write(?:lines|_text|_bytes)?\s{0,9}\("
+    r"|\.(?:renames?|link|symlink|remove|unlink|truncate|rmdir|removedirs|copy\w{0,9}|move|rmtree|touch|symlink_to"
+    r"|hardlink_to)\b"
+    r"|\b(?:os|shutil)\.replace\b|\.replace\s{0,9}\([^,()]{0,200}\)|Path\([^()]{0,200}\)\.replace\b"
+    r"|\bfrom\s{1,9}(?:os|shutil)\s{1,9}import\b|\bimport\s{1,9}(?:os|shutil)\s{1,9}as\b"
+    r"|\b(?:writeFile|appendFile|copyFile|createWriteStream)|\b(?:rename|unlink|truncate|rm|symlink|link|cp)Sync\b"
+    r"|\bfs\.(?:promises\.)?(?:rm|cp)\b")
+_OPEN_MODE_RE = re.compile(r"""["'](?:[rbt]?[wax][bt+]{0,2}|[rbt]{1,2}\+[bt]?)\\?["']""")
+_SPAWN_RE = re.compile(
+    r"(?:system|popen|run|call|check_output|getoutput|getstatusoutput|exec\w{0,8}|spawn\w{0,4})\s{0,9}\(",
+    re.IGNORECASE)
+_COMMAND_RE = re.compile(
+    r"(?<![\w.-])(?:cp|mv|rm|ln|dd|tee|install|rsync|truncate|touch|unlink|sed|copy|move|del|erase|ren|xcopy|robocopy)"
+    r"(?![\w.(=-])|>|-(?:content|item)\b|out-file", re.IGNORECASE)
+_POWERSHELL_WRITER_RE = re.compile(
+    r"\b(?:(?:Set|Add|Clear)-Content|Out-File|Tee-Object|StreamWriter"
+    r"|(?:Copy|Move|Remove|Rename|New|Set)-Item(?:Property)?)\b|\bFile\]"
+    r"|(?:^|[;|{(&]|\s-c|-command)[ \t]{0,9}(?:sc|ac|cpi|cp|copy|mi|mv|move|ri|rm|del|erase|ren|rni|ni|tee)[ \t]"
+    r"|(?<![-=<>*&\d])>{1,2}[ \t]{0,9}[$(]", re.IGNORECASE | re.MULTILINE)
+_NO_MARKS = str.maketrans("", "", "'\"`\\")
+
+
+def may_build(command, tool):
+    """Whether `command` hands a program to an interpreter that may build a protected name and write a
+    file. Asked in the hook's own process, so in time linear in the command's length."""
+    if not _PIECE_RE.search(command) and command.count(",") < 9:    # `[118, 101, ...]` has no piece
+        return False
+    joined = command.replace("\r\n", "\n").replace("\\\n", "").replace("`\n", "")
+    bare = joined.translate(_NO_MARKS)
+    shell = tool == "PowerShell" or bool(POWERSHELL_RE.search(bare))
+    if shell and _POWERSHELL_WRITER_RE.search(bare):
+        return True
+    if not (_PROGRAM_RE.search(bare) and _HANDED_RE.search(bare)):
+        return False
+    return bool(_WRITER_RE.search(bare) or "open" in bare and _OPEN_MODE_RE.search(command)
+                or _SPAWN_RE.search(bare) and _COMMAND_RE.search(bare))
+
+
+def deny(tool, reason):
+    """Say why on stderr, as scope_guard.py does; the exit code of a refusal."""
+    sys.stderr.write(f"SCOPE GUARD: refused this {tool} command -- {reason}.\n")
+    return 2
+
+
+def seconds_left():
+    """What the child may take, counted from when crew_hook.py started the guard, or from when this
+    process did if nothing says. A time further off than the hook's limit is not believed."""
+    end = _STARTED + _HOOK_SECONDS
+    try:
+        end = min(end, int(os.environ[END_VARIABLE]) / 1000)
+    except (KeyError, ValueError):
+        pass
+    return min(_CHILD_SECONDS, end - _KEPT_SECONDS - time.time())
+
+
+def after(data):
+    """The exit code for a payload that every other rule allows: 0, or 2 with the reason on stderr."""
+    tool_input = data.get("tool_input") if isinstance(data, dict) else None
+    command = tool_input.get("command") if isinstance(tool_input, dict) else None
+    if data.get("tool_name") not in ("Bash", "PowerShell") or not isinstance(command, str):
+        return 0
+    if not may_build(command, data["tool_name"]):
+        return 0
+    seconds = seconds_left()
+    if seconds <= 0:
+        why = "the hook had no time left to read the names it builds"
+    else:
+        try:
+            child = subprocess.run(
+                [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "scope_fold.py")],
+                input=json.dumps(data).encode("utf-8"), capture_output=True, timeout=seconds, check=False)
+        except subprocess.TimeoutExpired:
+            why = f"the names it builds were still being read after {seconds:.1f} s"
+        except OSError as exc:
+            why = f"the process that reads the names it builds did not start ({type(exc).__name__})"
+        else:
+            if child.returncode == 0:
+                return 0
+            said = child.stderr.decode("utf-8", "replace")
+            if child.returncode == 2 and said.startswith("SCOPE GUARD: "):
+                sys.stderr.write(said)
+                return 2
+            why = f"the process that reads the names it builds exited {child.returncode} without a decision"
+    return deny(data["tool_name"], why + ", and a command the guard cannot judge is refused in every scope.mode; "
+                "try again, or split it into smaller commands")

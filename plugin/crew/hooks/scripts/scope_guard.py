@@ -142,6 +142,7 @@ import time
 import crew_runapproval
 import crew_ticket
 import role_write_guard
+import scope_built
 import scope_data
 import verify_trust
 
@@ -2608,7 +2609,8 @@ def _without_python_bodies(reading, written, tool):
     return reading
 
 
-_AUTO_REFUSAL = scope_data.AUTO_REFUSAL
+_AUTO_REFUSAL = ("it changes verifyTrust.autoOwners, the verify gate's trust root; "
+                 "only the owner hand-edits it")
 
 
 _TRUST_ENV = scope_data.TRUST_ENV
@@ -3067,7 +3069,8 @@ def trust_refusal(data):
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
         if not isinstance(command, str):
             return None
-        command = _strip_heredocs(command, tool, "prose")  # only bodies written as data
+        # Remove only bodies written as data, keeping their redirects.
+        command = _strip_heredocs(command, tool, "prose")
         # Each distinct reading once, as `shell_refusal` does; cheap checks first (CLDDEV-215 review 6).
         readings = dict.fromkeys(_joined(command))
         for deep in (False, True):
@@ -3075,10 +3078,7 @@ def trust_refusal(data):
                 reason = _trust_reading_refusal(reading, command, tool, data.get("cwd"), deep)
                 if reason:
                     return reason
-        real = functools.lru_cache(maxsize=None)(os.path.realpath)  # for this one decision
-        return scope_data.built_refusal(  # asked last, so it can only add a refusal (CLDDEV-314)
-            tool_input["command"], (_without_message_arguments(reading, tool) for reading in readings), tool,
-            lambda text: _machine_config_named(text, data.get("cwd"), True, real=real))
+        return None
     try:
         store = os.path.normcase(os.path.abspath(verify_trust.store_path()))
     except verify_trust.TrustError:
@@ -3310,18 +3310,18 @@ def decide(data):
     return _note(f"scope-guard (report, would block): {path} - {reason}. ({why})")
 
 
-# CLDDEV-215 review 6: a decision that outruns the hook is none (crew_hook kills it, and an unarmed repo
-# then allows). A regex holds the GIL, so only another process can stop one: a shell command past
-# `_INLINE_LIMIT`, or that may build a name (CLDDEV-314), is judged by a child, killed at `_JUDGE_SECONDS`,
-# and a killed or undecided child is a refusal in every scope.mode.
+# CLDDEV-215 review 6: a decision that outruns the hook is none (crew_hook kills it, and an
+# unarmed repo then allows). A regex holds the GIL, so only another process can stop one: a
+# shell command past `_INLINE_LIMIT` is judged by this file run with `_JUDGE_FLAG`, killed at
+# `_JUDGE_SECONDS`, and a killed or undecided child is a refusal in every scope.mode. Below the
+# limit the slowest shape measured (2,000 `a/` parts, `realpath`) decides in about a second.
 _INLINE_LIMIT, _JUDGE_SECONDS, _JUDGE_FLAG = 4_096, 9.0, "--judge"
 
 
-def _needs_child(data):
+def _long_command(data):
     tool_input = data.get("tool_input") if isinstance(data, dict) else None
     command = tool_input.get("command") if isinstance(tool_input, dict) else None
-    return isinstance(command, str) and data.get("tool_name") in SHELLS and (
-        len(command) > _INLINE_LIMIT or scope_data.may_build(command, data["tool_name"]))
+    return isinstance(command, str) and len(command) > _INLINE_LIMIT and data.get("tool_name") in SHELLS
 
 
 def _judge_in_child(data, seconds=_JUDGE_SECONDS):
@@ -3334,7 +3334,7 @@ def _judge_in_child(data, seconds=_JUDGE_SECONDS):
     except subprocess.TimeoutExpired:
         why = f"it was still being judged after {seconds:g} s"
     except OSError as exc:
-        why = f"the guard could not start the process that judges it ({type(exc).__name__})"
+        why = f"the guard could not start the process that judges a command this long ({type(exc).__name__})"
     else:
         for stream, said in ((sys.stdout, child.stdout), (sys.stderr, child.stderr)):
             stream.buffer.write(said)
@@ -3351,8 +3351,8 @@ def main():
     # crew_ticket.memoize_git) instead of asking again at every step.
     crew_ticket.memoize_git()
     data = _read_payload()
-    if _JUDGE_FLAG not in sys.argv[1:] and _needs_child(data):
-        return _judge_in_child(data)
+    if _JUDGE_FLAG not in sys.argv[1:] and _long_command(data):
+        return _judge_in_child(data) or scope_built.after(data)
     try:
         code = decide(data)
     except Exception as exc:  # pylint: disable=broad-except
@@ -3377,7 +3377,7 @@ def main():
                           "because the effective scope mode is block."])
         sys.stderr.write("scope-guard: hook payload did not parse; allowed unjudged.\n")
         return 0
-    return code
+    return code or (0 if _JUDGE_FLAG in sys.argv[1:] else scope_built.after(data))  # only adds (CLDDEV-314)
 
 
 def unjudged_mode(root):

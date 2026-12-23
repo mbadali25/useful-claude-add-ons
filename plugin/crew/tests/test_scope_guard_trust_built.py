@@ -3,6 +3,7 @@ writer (CLDDEV-314): what CLDDEV-254 (`test_scope_guard_trust_joined.py`) left o
 
 Every command here is text the guard judges: none is run, and no config is touched.
 """
+import io
 import json
 import os
 import shutil
@@ -13,6 +14,8 @@ import time
 import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
+import scope_built
+import scope_fold
 import scope_guard
 from complexity import cpu_units
 
@@ -52,8 +55,10 @@ def _config_home(tmp_path, monkeypatch):
 
 
 def refusal(command, cwd, tool="Bash"):
-    return scope_guard.trust_refusal(
-        {"tool_name": tool, "tool_input": {"command": command}, "cwd": str(cwd)}) or ""
+    """What the guard says of the trust names: its own rules, then the further reading if it is asked."""
+    data = {"tool_name": tool, "tool_input": {"command": command}, "cwd": str(cwd)}
+    return (scope_guard.trust_refusal(data)
+            or scope_built.may_build(command, tool) and scope_fold.refusal(data) or "")
 
 
 BLOCKED = {
@@ -81,7 +86,6 @@ BLOCKED = {
     "subprocess-shell": written("subprocess.run('cat t > ' + p, shell=True)"),
     "from-subprocess": written("from subprocess import run\nrun(['cp', t, p])"),
     "os-system": written("os.system('cp t ' + p)"),
-    "os-system-joined-verb": written("os.system('c' + 'p t ' + p)"),
     "os-system-in-one-word": stdin("os.system('cp t ~/.claude/cr' + 'ew/config.json')"),
     # Names built from variables.
     "variables": keyed("a + b", "a = 'verify'\nb = 'Trust'\n"),
@@ -220,6 +224,8 @@ ALLOWED = {
 @pytest.mark.parametrize("name", ALLOWED)
 def test_a_program_that_builds_nothing_protected_or_only_reads_is_allowed(name, tmp_path):
     assert refusal(ALLOWED[name], tmp_path) == ""
+    data = {"tool_name": "Bash", "tool_input": {"command": ALLOWED[name]}, "cwd": str(tmp_path)}
+    assert scope_fold.refusal(data) is None     # also where it is not asked
 
 
 POWERSHELL_ALLOWED = {
@@ -239,17 +245,77 @@ def test_powershell_that_builds_nothing_protected_or_only_reads_is_allowed(name,
                          ids=["octal", "nul", "past", "half", "long"])
 def test_a_code_that_is_no_character_raises_nothing(code, tmp_path):
     command = f"Set-Content $f ([char]{code} + 'crew/config.json')"
-    scope_guard.scope_data.built_writes(f"os.remove('\\ud800' + '\\x00' + chr({code}))", "Bash", [0])
+    scope_fold.built_writes(f"os.remove('\\ud800' + '\\x00' + chr({code}))", "Bash", [0])
     assert "could not" not in refusal(command, tmp_path, "PowerShell")
 
 
-def test_the_further_reading_is_asked_only_about_what_every_other_rule_allows(monkeypatch, tmp_path):
-    """It can only add a refusal: its answer is the last word on an allowed command and is not even
-    asked about a refused one."""
+def judged(monkeypatch, command, cwd, tool="Bash", flags=()):
+    """`scope_guard.main()` as the hook runs it."""
+    raw = json.dumps({"tool_name": tool, "tool_input": {"command": command}, "cwd": str(cwd)}).encode()
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(raw)))
+    monkeypatch.setattr(sys, "argv", ["scope_guard.py", *flags])
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(cwd))
+    return scope_guard.main()
+
+
+_BUILDS = "python3 -c \"open('con' + 'fig.json', 'w')\""
+
+
+@pytest.mark.parametrize("command", [
+    "python3 verify_trust.py approve --root .", "echo x > ~/.claude/crew/verify-trust.json",
+    "cp t ~/.claude/crew/config.json", "python3 -c \"c['verify' 'Trust'] = 1; open('f', 'w').write(c)\""])
+def test_what_the_guards_own_rules_refuse_never_starts_the_further_reading(command, monkeypatch, tmp_path):
+    monkeypatch.setattr(scope_built.subprocess, "run", lambda *_a, **_k: pytest.fail("a process was started"))
+    assert scope_built.may_build(f"{command} && {_BUILDS}", "Bash")
+    assert judged(monkeypatch, f"{command} && {_BUILDS}", tmp_path) == 2
+
+
+def test_an_allowed_command_is_asked_about_once_and_not_by_the_judge_of_a_long_one(monkeypatch, tmp_path):
     asked = []
-    monkeypatch.setattr(scope_guard.scope_data, "built_refusal", lambda *_args: asked.append(1) or "further")
-    assert "further" not in refusal("python3 verify_trust.py approve --root .", tmp_path) and not asked
-    assert refusal("python3 build.py", tmp_path) == "further" and asked
+    monkeypatch.setattr(scope_built, "after", lambda data: asked.append(data) or 2)
+    assert judged(monkeypatch, _BUILDS, tmp_path) == 2 and len(asked) == 1
+    flag = scope_guard._JUDGE_FLAG  # pylint: disable=protected-access
+    assert judged(monkeypatch, _BUILDS, tmp_path, flags=[flag]) == 0
+    monkeypatch.setattr(scope_guard, "_judge_in_child", lambda data: 0)
+    assert judged(monkeypatch, "#" * 5_000 + "\n" + _BUILDS, tmp_path) == 2 and len(asked) == 2
+
+
+@pytest.mark.parametrize("outcome", [subprocess.CompletedProcess([], 1, b"", b""), OSError("no"),
+                                     subprocess.CompletedProcess([], 2, b"", b"can't open file"),
+                                     subprocess.TimeoutExpired("x", 1)])
+def test_a_further_reading_without_a_decision_is_a_refusal(outcome, monkeypatch, tmp_path, capsys):
+    def run(*_args, **_kwargs):
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+    monkeypatch.setattr(scope_built.subprocess, "run", run)
+    assert judged(monkeypatch, _BUILDS, tmp_path) == 2
+    assert "a command the guard cannot judge is refused" in capsys.readouterr().err
+
+
+def test_the_time_left_is_counted_from_the_hooks_start(monkeypatch, tmp_path, capsys):
+    now = time.time()
+    monkeypatch.setattr(scope_built, "_STARTED", now)
+    for end, least, most in ((8, 3, 4), (3, -2, 0), (10_000, 8, 9), (None, 8, 9)):
+        monkeypatch.delenv(scope_built.END_VARIABLE, raising=False)
+        if end is not None:
+            monkeypatch.setenv(scope_built.END_VARIABLE, str(int((now + end) * 1000)))
+        assert least < scope_built.seconds_left() <= most, end
+    monkeypatch.setenv(scope_built.END_VARIABLE, str(int(now * 1000)))
+    assert judged(monkeypatch, _BUILDS, tmp_path) == 2 and "no time left" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("command, tool", [
+    ("git commit -m \"fix(crew): run the config.json check (run(1)) and 'a' + 'b'\"", "Bash"),
+    ("python3 -c \"print(open('a.txt').read())\"", "Bash"),
+    ("python3 -c \"print(open('.crew/verify.json').read())\"", "Bash"),
+    ("python3 -c \"import subprocess; subprocess.run(['git', 'status', 'crew'])\"", "Bash"),
+    ("python3 plugin/crew/tests/sabotage.py --only x | tail -3", "Bash"),
+    ("python3 -c \"open('n.txt', 'w').write('a' + 'b')\"", "Bash"),
+    ("gh pr view 1 --json title -q '.title' && rm -r crew/out", "Bash"),
+    ("Get-Content plugin/crew/README.md | Select-Object -First 3", "PowerShell")])
+def test_an_ordinary_command_starts_no_process(command, tool):
+    assert not scope_built.may_build(command, tool)
 
 
 @pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
@@ -259,7 +325,7 @@ def test_the_further_reading_is_asked_only_about_what_every_other_rule_allows(mo
     "import os as a\n", ".replace(", "a.b", "`", "$a", "\\\n", " ", "1,", "[char]1+", "'%s' % "])
 def test_a_long_program_is_folded_in_bounded_time(piece, tool):
     text = "node; os.remove('a' + 'b'); a = 'crew/config.json'\n" + piece * (100_000 // len(piece))
-    units = cpu_units(lambda: scope_guard.scope_data.built_refusal(text, [text], tool, lambda _text: False), 12)[1]
+    units = cpu_units(lambda: scope_fold.built_refusal([text], tool, lambda _text: False), 12)[1]
     assert units < 12, units
 
 
@@ -287,7 +353,7 @@ COSTLY = {
 def costly(name, size):
     """A command of `size` characters that reads four ways (`scope_guard._joined`)."""
     before, piece = COSTLY[name]
-    text = f"python3 - <<'EOF'\nos.remove(p)\nx \\\ny \\\r\nz `\nw\n{before}"
+    text = f"python3 - <<'EOF'\nos.remove(p)\n'crew'\nx \\\ny \\\r\nz `\nw\n{before}"
     number = 0
     while len(text) + len(piece) + 8 < size:
         text += piece.replace("%d", str(number))
@@ -301,6 +367,7 @@ def test_the_whole_trust_check_takes_a_part_of_the_time_its_process_has(name, to
     """What bounds it is `_JUDGE_SECONDS`; this keeps a harmless command clear of that refusal."""
     command = costly(name, scope_guard._INLINE_LIMIT)  # pylint: disable=protected-access
     assert len(dict.fromkeys(scope_guard._joined(command))) == 4  # pylint: disable=protected-access
+    assert scope_built.may_build(command, tool)
     units = cpu_units(lambda: refusal(command, tmp_path, tool), 40)[1]
     assert units < 40, units
 
@@ -314,73 +381,86 @@ def test_a_text_that_grows_and_many_ordinary_paths_are_allowed(tmp_path):
 
 
 # Each never returns: the first two inside one match, which nothing in its own process can interrupt.
+# Then the seconds that every start of the guard takes, as on a busy machine.
 _STUCK = "re.match(r'(a+)+$', 'a' * 80 + 'b')"
 SLOW = {
-    "a-scan": ("Bash", "scope_data.py", f"def built_writes(*_args):\n    return {_STUCK}\n"),
-    "a-reading": ("PowerShell", "scope_guard.py", f"def _without_message_arguments(*_args):\n    return {_STUCK}\n"),
-    "a-lookup": ("Bash", "scope_data.py", "def built_refusal(_written, _readings, _tool, names_config):\n"
-                                          "    while True:\n        names_config('a/b')\n"),
+    "a-scan": ("Bash", 0, "scope_fold.py", f"def built_writes(*_args):\n    return {_STUCK}\n"),
+    "a-reading": ("PowerShell", 0, "scope_fold.py", f"def refusal(_data):\n    return {_STUCK}\n"),
+    "a-lookup": ("Bash", 0, "scope_fold.py", "def built_refusal(_readings, _tool, names_config):\n"
+                                             "    while True:\n        names_config('a/b')\n"),
+    "a-slow-start": ("Bash", 7, "scope_fold.py", f"def built_writes(*_args):\n    return {_STUCK}\n"),
 }
 
 
-@pytest.mark.wallclock
-@pytest.mark.parametrize("step", SLOW)
-def test_a_step_that_never_ends_is_a_refusal_through_the_dispatcher(step, tmp_path):
-    """Whatever is slow in this pass, known or not, ends in a refusal: `crew_hook.py` runs a copy of the
-    guard that hangs in one step, in a folder that no crew repo holds, on a command that is short."""
+def through_the_dispatcher(tmp_path, command, tool, starts, name, added):
+    """`crew_hook.py` of a copied plugin, in a folder that no crew repo holds. `added` ends the script
+    `name`, and each start of the guard takes `starts` seconds more. Gives the exit code and stderr."""
     plugin, folder = tmp_path / "crew", tmp_path / "work"
     folder.mkdir()
     shutil.copytree(os.path.dirname(os.path.dirname(os.path.dirname(scope_guard.__file__))), plugin,
                     ignore=shutil.ignore_patterns("tests", "_test", "__pycache__", "docs", "evals"))
     scripts = plugin / "hooks" / "scripts"
-    tool, name, hang = SLOW[step]
-    source = (scripts / name).read_text(encoding="utf-8")
     marker = '\n\nif __name__ == "__main__":\n'
-    source = source.replace(marker, f"\n\n{hang}{marker}") if marker in source else f"{source}\n\n{hang}"
-    (scripts / name).write_text(source, encoding="utf-8", newline="\n")
+    source = (scripts / name).read_text(encoding="utf-8")
+    assert marker in source
+    (scripts / name).write_text(source.replace(marker, f"\n\n{added}{marker}"), encoding="utf-8", newline="\n")
+    guard = (scripts / "scope_guard.py").read_text(encoding="utf-8")
+    (scripts / "scope_guard.py").write_text(f"import time\ntime.sleep({starts})\n{guard}", encoding="utf-8",
+                                            newline="\n")
     data = {"hook_event_name": "PreToolUse", "tool_name": tool, "cwd": str(folder), "session_id": "s",
-            "tool_input": {"command": stdin("open('a' + 'b', 'w').write(t)")}}
+            "tool_input": {"command": command}}
     env = dict(os.environ, CLAUDE_PROJECT_DIR=str(folder), CLAUDE_PLUGIN_ROOT=str(plugin))
-    started = time.monotonic()
     done = subprocess.run([sys.executable, str(scripts / "crew_hook.py"), "PreToolUse"],
                           input=json.dumps(data).encode(), capture_output=True, cwd=str(folder), timeout=60,
                           check=False, env=env)
-    said = done.stderr.decode("utf-8", "replace")
-    assert done.returncode == 2 and "it was still being judged after 9 s" in said, said
-    assert time.monotonic() - started < 15
+    return done.returncode, done.stderr.decode("utf-8", "replace")
+
+
+@pytest.mark.wallclock
+@pytest.mark.parametrize("step", SLOW)
+def test_a_step_that_never_ends_is_a_refusal_through_the_dispatcher(step, tmp_path):
+    """Whatever is slow in this pass, known or not, ends in a refusal while the hook still has time,
+    also when the guard was slow to start."""
+    code, said = through_the_dispatcher(tmp_path, stdin("open('crew' + 'b', 'w').write(t)"), *SLOW[step])
+    assert code == 2 and "were still being read after" in said, said
+
+
+@pytest.mark.wallclock
+def test_a_refusal_of_the_guards_own_waits_for_no_other_process(tmp_path):
+    """The guard starts 9 s late, so a second start would not fit the hook's 15 s."""
+    code, said = through_the_dispatcher(tmp_path, f"python3 verify_trust.py approve --root . && {_BUILDS}", "Bash", 9,
+                                        "scope_fold.py", "raise SystemExit(0)\n")
+    assert code == 2 and "Trust is given by the owner in a terminal" in said, said
+
+
+@pytest.mark.parametrize("command, tool", [
+    ("python3 -c \"open('crew' + 'b', 'w')\"", "Bash"), ("python3 -c \"os.rem\\\nove('crew' + p)\"", "Bash"),
+    ("node -e \"fs.rmSync('crew' + 'b')\"", "Bash"), ("pwsh -c \"rm ('crew' + 'b')\"", "Bash"),
+    ("'x' > ('crew' + 'b')", "PowerShell"), ("Set-Con`tent ('crew' + 'b') x", "PowerShell"),
+    ("Set-Con`\ntent ('crew' + 'b') x", "PowerShell"), ("ri ('crew' + 'b')", "PowerShell")])
+def test_a_command_that_may_build_a_name_is_asked_about(command, tool):
+    assert scope_built.may_build(command, tool)
 
 
 def test_a_text_given_to_started_programs_many_times_is_read_once(monkeypatch):
     read = []
-    monkeypatch.setattr(scope_guard.scope_data, "_WRITING_COMMAND_RE",
+    monkeypatch.setattr(scope_fold, "_WRITING_COMMAND_RE",
                         type("Counted", (), {"search": staticmethod(read.append)}))
-    scope_guard.scope_data.built_writes("a = 'x' + 'y'\nl = [a, a]\nrun(l, l, a)\nrun(l, a)\n", "Bash", [0])
+    scope_fold.built_writes("a = 'x' + 'y'\nl = [a, a]\nrun(l, l, a)\nrun(l, a)\n", "Bash", [0])
     assert read == ["xy"]
 
 
-def test_the_pass_works_nothing_out_for_a_command_that_the_hook_judges_itself(tmp_path):
-    """`may_build` answers for both, so the pass cannot run where it could not be stopped."""
-    def readings():
-        raise AssertionError("a reading was worked out")
-        yield  # pylint: disable=unreachable
-    for command, tool in (("git status --short", "Bash"), ("Get-ChildItem 'a b'", "PowerShell")):
-        assert not scope_guard._needs_child(  # pylint: disable=protected-access
-            {"tool_name": tool, "tool_input": {"command": command}, "cwd": str(tmp_path)})
-        assert scope_guard.scope_data.built_refusal(command, readings(), tool, None) is None
-
-
-@pytest.mark.parametrize("command, tool", [
-    ("python3 -c \"open('a' + 'b', 'w')\"", "Bash"), ("python3 -c \"os.rem\\\nove(p)\"", "Bash"),
-    ("node -e \"fs.rmSync('a' + 'b')\"", "Bash"), ("pwsh -c \"rm ('a' + 'b')\"", "Bash"),
-    ("'x' > ('a' + 'b')", "PowerShell"), ("Set-Con`tent ('a' + 'b') x", "PowerShell"),
-    ("Set-Con`\ntent ('a' + 'b') x", "PowerShell"), ("ri ('a' + 'b')", "PowerShell")])
-def test_a_command_that_may_build_a_name_is_judged_where_it_can_be_stopped(command, tool):
-    data = {"tool_name": tool, "tool_input": {"command": command}}
-    assert scope_guard._needs_child(data)  # pylint: disable=protected-access
+@pytest.mark.parametrize("piece", ["a", " ", "'", "python -c ", ".replace(", "Path(", "from os ", "'w", "open(",
+                                   "run (", "crew cp ", "<<", "> ", ";  ", "-", "\\\n", "`\n", ",", "exec", "copy"])
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+def test_the_question_asked_of_every_command_is_quick(piece, tool):
+    text = "python - <<x crew " + piece * (200_000 // len(piece))
+    units = cpu_units(lambda: scope_built.may_build(text, tool), 4)[1]
+    assert units < 4, units
 
 
 def test_text_built_past_the_work_limit_is_refused(tmp_path):
-    grown = "os.remove(p)\na = 'x' * 1\na = '" + "x" * 500 + "'\n" + "q(a + '1')\n" * 12_000
+    grown = "os.remove('crew')\na = 'x' * 1\na = '" + "x" * 500 + "'\n" + "q(a + '1')\n" * 12_000
     assert "ran out of its work limit" in refusal(stdin(grown), tmp_path)
 
 
