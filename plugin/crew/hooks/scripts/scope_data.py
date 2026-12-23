@@ -9,7 +9,7 @@ What is only data is found here, and nothing is run:
 * `blank_message_literals`: the command without its literal commit and PR messages.
 * `slashed_trust_name`, `calls_wildcard`: two shapes the guard refuses (CLDDEV-294).
 * `joined_writes`: a writing program's text with its split string literals joined (CLDDEV-254).
-* `parsed_text_refusal`: text PowerShell's parser read from a file is run (CLDDEV-306).
+* `parsed_text_refusal`: text PowerShell's parser read from a file is run (CLDDEV-306, CLDDEV-312).
 * `reaches`: whether bash surely gets to a place in the command outside comments, quotes and
   here-document bodies, so that a here-document opener there is one (CLDDEV-248).
 
@@ -496,10 +496,12 @@ def calls_wildcard(text, may_name_python):
 # in one pass over the tokens below, each once; no token pattern looks behind or ahead of itself.
 _PARSE_CALL_RE = re.compile(r"::\s*[\"']?Parse(?:File|Input)\b", re.IGNORECASE)
 _POWERSHELL_RE = re.compile(r"\b(?:pwsh|powershell)\b", re.IGNORECASE)
-# Beside a parse these run text or a script block wherever they stand.
+# Beside a parse these run text or a script block wherever they stand. The type `[scriptblock]` makes
+# one in many ways, and what the `function:` drive is given is a function's body.
 _RUNS_TEXT_RE = re.compile(
-    r"(?<![\w./\\-])(?:iex|invoke-expression)\b(?!-)|\b(?:GetScriptBlock|NewScriptBlock|InvokeScript|AddScript)\b"
-    r"|\bscriptblock\]\s*::\s*Create\b|\bProcess\]\s*::\s*Start\b", re.IGNORECASE)
+    r"(?<![\w./\\-])(?:iex|invoke-expression)\b(?!-)"
+    r"|\b(?:GetScriptBlock|NewScriptBlock|InvokeScript|AddScript|ExpandString)\b"
+    r"|\bscriptblock\]|\bfunction:(?!:)|\bProcess\]\s*::\s*Start\b", re.IGNORECASE)
 _PARSED_TOKEN_RE = re.compile(
     r"(?P<skip>[^\S\r\n]+|\d?>&\d|\{\})|(?P<end>\|\||&&|[;\r\n])|(?P<pipe>\|)|(?P<amp>&)"
     r"|\$\{(?P<braced>[^{}\r\n]{1,128})\}|(?P<open>\$?[({])|(?P<close>[)}])"
@@ -509,12 +511,26 @@ _PARSED_TOKEN_RE = re.compile(
 _PARSED_RUNNER_RE = re.compile(
     r"(?:python[\w.-]*|py|pypy[\w.-]*|(?:ba|z|da|k|a)?sh|uvx?|pipx|node|perl|ruby|cmd|wsl|eval|source|"
     r"invoke-command|icm|start-process|saps|start|invoke-item|ii)(?:\.exe)?", re.IGNORECASE)
+# CLDDEV-312. Apart from the list above, since a word may follow one of these that is read as before.
+_FURTHER_RUNNER_RE = re.compile(
+    r"(?:(?:c|tc|fi|mk|pdk|x|xon|elvi)sh|nu|bunx?|deno|nodejs|npx|npm|pnpm|pnpx|yarn|tsx|ts-node|perl[\d.]+|"
+    r"ruby[\d.]+|php[\w.-]*|lua[\w.-]*|rscript|julia|osascript|tclsh[\d.]*|expect|busybox|ssh|plink|docker|"
+    r"podman|nerdctl|kubectl|oc|parallel|at|batch|cscript|wscript|mshta|start-job|sajb|start-threadjob|add-type)"
+    r"(?:\.(?:exe|cmd|bat|com))?|[\w-]+\.(?:cmd|bat|com)", re.IGNORECASE)
 _HOST_RE = re.compile(r"(?:pwsh|powershell)(?:\.exe)?", re.IGNORECASE)
+_HOST_CHANNEL_RE = re.compile(r"\b(pwsh|powershell)-(?:preview|lts)\b", re.IGNORECASE)
 _KEEPS_COMMAND = frozenset({"if", "then", "elif", "else", "while", "until", "do", "!", "return", "export",
                             "local", "declare", "readonly", "try", "finally"})
 _RUN_WRAPPERS = frozenset({"sudo", "env", "time", "timeout", "nohup", "command", "nice", "exec", "xargs"})
 _NAMES_VARIABLE = frozenset({"-ov", "-outvariable", "-variable", "-pv", "-pipelinevariable", "set-variable",
-                             "sv", "new-variable", "nv", "for"})
+                             "sv", "set", "new-variable", "nv", "for", "-name", "-v"})
+_READS_VARIABLE = frozenset({"get-variable", "gv", "-name"})
+_VARIABLE_DRIVE_RE = re.compile(r"[\"']?variable:[/\\]?(\w+)[\"']?", re.IGNORECASE)
+_READS_INPUT = {"read": "reply", "mapfile": "mapfile", "readarray": "mapfile"}  # and the name each sets by default
+# What a function or a called block is given, and the methods that hand each item to a block.
+_GIVEN = frozenset({"args", "input", "_", "psitem", "psboundparameters"})
+_EACH_RE = re.compile(r"(?:.*\.)?(?:foreach|where)", re.IGNORECASE)
+_INVOKE_RE = re.compile(r"(?:.*\.)?(?:dynamic)?invoke(?:returnasis|withcontext)?", re.IGNORECASE)
 _NOT_A_NAME = frozenset({"null", "true", "false", "_", "psitem", "input"})
 _ITEM = ("_", "psitem", "input")
 _SETS_RE = re.compile(r"[\w.:\[\]'\"+*/%?,-]*=(?!=)")
@@ -532,6 +548,9 @@ class _Command:  # pylint: disable=too-few-public-methods,too-many-instance-attr
         self.code = False       # parsed text anywhere in that code
         self.carry = False      # parsed text is piped into this command
         self.piped = False      # something is
+        self.ran = False        # a runner stands at this level or in it
+        self.given = False      # so does what a function or a called block is given
+        self.function = None    # the function whose body this level is
         self.restart()
 
     def restart(self):
@@ -539,6 +558,12 @@ class _Command:  # pylint: disable=too-few-public-methods,too-many-instance-attr
         self.runs = self.options = self.expands = self.blocks = self.reads = False
         self.holds = False      # parsed text in this command
         self.left = []          # variables that a `=` would set
+        self.switch = False     # `switch`, which hands its value to its blocks as `$_`
+        self.calls = False      # `& {`: the operands after the block are its `$args`
+        self.defines = None     # the function this command defines
+        self.param = False      # `param`, whose brackets a command may follow on the same line
+        self.further = False    # a runner of CLDDEV-312 stands in this command
+        self.test = False       # Bash's `[`, whose substitution is compared, not run
 
 
 class _ParsedText:  # pylint: disable=too-few-public-methods,too-many-instance-attributes
@@ -549,6 +574,7 @@ class _ParsedText:  # pylint: disable=too-few-public-methods,too-many-instance-a
         self.levels = [_Command()]
         self.names, self.shell_names = set(), set()  # variables that may hold parsed text
         self.sets = []          # (level, name, is a shell's) set by a command not yet ended
+        self.functions = set()  # functions that may run what they are given
         self.word = ""          # the word before this token
         self.line = None        # the state a newline ended, for a pipe that follows it
 
@@ -586,7 +612,9 @@ class _ParsedText:  # pylint: disable=too-few-public-methods,too-many-instance-a
         while self.sets and self.sets[-1][0] >= len(self.levels):
             self.sets.pop()
         now.carry = now.piped = False
+        defines = now.defines if value in "\r\n" else None
         now.restart()
+        now.defines = defines   # its `{` may stand on the next line
 
     @staticmethod
     def _pipe(now, line):
@@ -601,12 +629,26 @@ class _ParsedText:  # pylint: disable=too-few-public-methods,too-many-instance-a
         while self.sets and self.sets[-1][0] > len(self.levels):
             self.sets.pop()
         now = self.levels[-1]
+        now.ran, now.given = now.ran or done.ran or done.runs, now.given or done.given
+        if done.function and done.ran and done.given:
+            self.functions.add(done.function)
+        if now.calls and done.ran and done.given:
+            now.runs = True
+        if now.param:
+            now.start, now.param = now.start or not now.runs, False
+        if now.switch and done.any:
+            self.names.update(_ITEM)
         now.holds, now.any, now.code = now.holds or done.any, now.any or done.any, now.code or done.any
 
     def _open(self, value, now):
+        now.ran = now.ran or now.runs or now.options
+        now.calls = value == "{" and now.called
         if now.options:  # `pwsh -c (...)` is given a value, `pwsh -c {...}` and Bash's are code
             now.runs, now.options = not self.bash and value != "{", False
-        if now.called and value != "{" or now.expands and value == "$(":
+        # Bash runs what a substitution prints when it stands as the command: not `x=$(...)`.
+        printed = (value == "$(" and self.bash and not now.host and now.start and not now.test
+                   and self.word.strip("\"'")[-1:] != "=")
+        if now.called and value != "{" or now.expands and value == "$(" or printed:
             now.runs = True
         for name in now.left:  # `$list.Add(...)`
             self._set(name, now)
@@ -616,8 +658,17 @@ class _ParsedText:  # pylint: disable=too-few-public-methods,too-many-instance-a
             self.names.update(_ITEM)
         elif now.piped and value == "{":
             self.names.difference_update(_ITEM)
+        if now.holds and _EACH_RE.fullmatch(self.word.strip("\"'")):
+            self.names.update(_ITEM)
         now.start = now.called = False
         self.levels.append(_Command(above, now.host))
+        if value == "{":
+            self.levels[-1].function = now.defines
+            self.levels[-1].given = bool(now.defines) and now.given
+        elif now.defines:       # `function f($x) {`: a parameter is what it is given
+            now.given = self.levels[-1].given = True
+        if self.bash and not now.host and value in "({":  # `| (sh)`, `| { sh; }`, `| tee >(sh)`
+            self.levels[-1].carry = now.carry or now.holds and self.word.endswith(">")
         return False
 
     def _set(self, name, now):
@@ -638,6 +689,7 @@ class _ParsedText:  # pylint: disable=too-few-public-methods,too-many-instance-a
 
     def _var(self, value, now):
         name = value.rsplit(":", 1)[-1].lower()
+        now.given = now.given or name in _GIVEN
         if self.word.lower().endswith("[ref]"):
             if len(self.levels) > 1 and self.levels[-2].any:
                 self.names.update({name} - _NOT_A_NAME)
@@ -646,8 +698,16 @@ class _ParsedText:  # pylint: disable=too-few-public-methods,too-many-instance-a
             now.runs = True
             if now.carry:
                 return True
-        elif (now.start or now.left) and name not in _NOT_A_NAME:
+        elif (now.start or now.left) and name and name not in _NOT_A_NAME:
             now.left.append(name)
+        now.ran = now.ran or now.runs or now.options
+        if self._held(name, now):
+            return True
+        inner = re.match(r"[!#]?(\w*)", value)[1].lower()  # Bash's `${a[0]}`, `${!a}`, `${a:-b}`
+        return inner != name and self.bash and not now.host and self._held(inner, now)
+
+    def _held(self, name, now):
+        """A variable is read: True when it holds parsed text and something runs it."""
         shell = self.bash and name in self.shell_names
         if shell or name in self.names and (now.host or not self.bash):
             if self._parsed(now) or now.expands or shell and now.host:
@@ -660,12 +720,28 @@ class _ParsedText:  # pylint: disable=too-few-public-methods,too-many-instance-a
     def _word(self, value, now):
         if now.quote and now.quote in value.replace("\\" + now.quote, ""):
             now.host, now.quote, now.holds = False, None, now.code
-        if self.word.lower() in _NAMES_VARIABLE and not value.startswith("-"):
+        before = self.word.lower()
+        drive = _VARIABLE_DRIVE_RE.fullmatch(value)
+        if before in _NAMES_VARIABLE and not value.startswith("-"):
             self._names(value, now)
+        elif drive:
+            self._names(drive[1], now)
+        if drive or before in _READS_VARIABLE:  # `Get-Variable a -ValueOnly`, `Get-Content variable:a`
+            name = drive[1] if drive else re.sub(r"[^\w]", "", value)
+            start, called = now.start, now.called
+            if name.lower() in self.names and self._held(name.lower(), now):
+                return True
+            now.start, now.called = start, called  # the word may be the command as well
         if now.reads:
             self._names(value, now)
         bare = value.replace('"', "").replace("'", "")
         low = bare.lower()
+        now.param = low == "param"
+        now.given = now.given or now.param
+        if before in ("function", "filter") and low:
+            now.defines = low
+        if _INVOKE_RE.fullmatch(bare) and "." in bare:
+            now.runs = True
         if now.left:
             sets = _SETS_RE.match(value)
             if sets or low == "in":
@@ -715,6 +791,7 @@ class _ParsedText:  # pylint: disable=too-few-public-methods,too-many-instance-a
             self._set(sets[1].lower(), now)
             now.start = sets.end() == len(value.rstrip("'\""))
             return False
+        now.test = now.test or bare in ("[", "[[")
         if not bare or low in _KEEPS_COMMAND or bare[0] in "-[" or bare.isdigit():
             return False
         if low in _RUN_WRAPPERS:
@@ -727,27 +804,129 @@ class _ParsedText:  # pylint: disable=too-few-public-methods,too-many-instance-a
         if _HOST_RE.fullmatch(base):
             now.start, now.options, now.runs, now.blocks = False, True, not self.bash, True
             now.host = self.bash
+            now.runs = now.runs or now.further
             return now.carry
-        now.runs = bool(_PARSED_RUNNER_RE.fullmatch(base)) or base != bare
-        now.blocks = low in ("icm", "invoke-command")
-        now.reads = low == "read"
-        now.start = now.wrapped and not now.runs
+        runs = bool(_PARSED_RUNNER_RE.fullmatch(base)) or base != bare
+        now.further = (now.further or bool(_FURTHER_RUNNER_RE.fullmatch(base)) or low in self.functions
+                       or low[:1] == "." and bool(_INVOKE_RE.fullmatch(low)))
+        now.runs = runs or now.further
+        now.ran = now.ran or now.runs
+        now.blocks = low in ("icm", "invoke-command", "start-job", "sajb", "start-threadjob")
+        now.reads = low in _READS_INPUT
+        if now.reads:
+            self._names(_READS_INPUT[low], now)
+        now.switch = low == "switch"
+        now.start = now.wrapped and not runs
         return now.runs and now.carry
+
+
+# CLDDEV-312: other spellings of a parse. `::ParseFile` is written for each in a further reading.
+_JOINED_LITERAL_RE = re.compile(r"""["']\s*\+\s*["']""")
+_QUOTED_PARSE_RE = re.compile(r"""\\?["']{1,4}(Parse(?:File|Input))\\?["']{1,4}""", re.IGNORECASE)
+# The parser's type, or a method that is found by a name: beside one, a quoted name may be a call.
+_CALLS_BY_NAME_RE = re.compile(
+    r"\bParser\b|::\s*[($]|\.\s*(?:GetMethods?|GetMembers?|GetRuntimeMethods?|InvokeMember)\b", re.IGNORECASE)
+_AFTER_COLONS_RE = re.compile(r"::\s+")
+_COMMENT_START_RE = re.compile(r"<#|(?:(?<=[\s;|&(){}:])|\A)#")
+_STRINGS_AND_COMMENTS = {
+    "": _COMMENT_START_RE,
+    **{quotes: re.compile(rf"[{quotes}]|{_COMMENT_START_RE.pattern}") for quotes in ("'", '"', "'\"")}}
+
+
+def _without_comments(text, quotes):
+    """`text` with a blank for each PowerShell or Bash comment that no string holds. `quotes` are the
+    marks that open a string: which do is not known for code that Bash was given in quotes. A
+    comment or string without its end is left as written."""
+    out, pos, start = [], 0, 0
+    marks = _STRINGS_AND_COMMENTS[quotes]
+    unclosed = set()
+    while True:
+        mark = marks.search(text, pos)
+        if not mark:
+            return "".join(out) + text[start:]
+        opener, pos = mark.group(), mark.end()
+        closer = {"<#": "#>", "#": "\n"}.get(opener, opener)
+        if opener in unclosed:
+            continue
+        end = text.find(closer, pos)
+        if end < 0 and opener != "#":
+            unclosed.add(opener)
+            continue
+        end = len(text) if end < 0 else end
+        if opener in "<#":  # both comments; a line comment leaves its newline
+            out.append(text[start:mark.start()] + " ")
+            start = end + 2 if opener == "<#" else end
+        pos = end + (0 if opener == "#" else len(closer))
+
+
+def _called_by_name(text):
+    """`text` with each other spelling of a parse written as the plain one."""
+    text = _AFTER_COLONS_RE.sub("::", _JOINED_LITERAL_RE.sub("", text))
+    return _QUOTED_PARSE_RE.sub(r"::\1", text) if _CALLS_BY_NAME_RE.search(text) else text
+
+
+_ESCAPED_WORD_RE = re.compile(r"(?<![\w./:\\-])[\w./-]*(?:\\[\w./-]+)+")
+
+
+def _without_escape(match):
+    """Bash drops the backslash of `p\\wsh`. In `C:\\x\\py.exe`, given in quotes, it separates."""
+    word = match.group().replace("\\", "")
+    base = _HOST_CHANNEL_RE.sub(r"\1", word.split("/")[-1])
+    program = any(names.fullmatch(base) for names in (_HOST_RE, _PARSED_RUNNER_RE, _FURTHER_RUNNER_RE))
+    return word if program else match.group()
+
+
+def _backticks_as_calls(text, quoted):
+    """Bash: each pair of backticks as `$(` and `)`. With `quoted`, not one in single quotes."""
+    count = 0
+
+    def bracket(match):
+        nonlocal count
+        if match.group() != "`":
+            return match.group()
+        count += 1
+        return "$(" if count % 2 else ")"
+
+    return re.sub(r"'[^']*'|`" if quoted else "`", bracket, text)
+
+
+def _parse_readings(text, tool):
+    """The readings of a command that `parsed_text_refusal` judges, the plain one first. Each can
+    only add a refusal, so one that misreads a command never allows it."""
+    plain = [text.replace("`", "")]
+    if tool == "Bash":
+        joined = text.replace("\\\n", "").replace("$'", "'").replace('$"', '"')
+        joined = _ESCAPED_WORD_RE.sub(_without_escape, joined)
+        plain += [reading.replace("`", "") for reading in (
+            joined, _backticks_as_calls(joined, False), _backticks_as_calls(joined, True))]
+    else:  # a backtick at the end of a line continues it
+        plain.append(re.sub(r"`\r?\n", " ", text).replace("`", ""))
+    plain = list(dict.fromkeys(plain + [_HOST_CHANNEL_RE.sub(r"\1", reading) for reading in plain]))
+    commented = [_without_comments(reading, quotes) for reading in plain if "#" in reading
+                 for quotes in _STRINGS_AND_COMMENTS]
+    every = list(dict.fromkeys(plain + commented))
+    return dict.fromkeys(every + [_called_by_name(reading) for reading in every])
+
+
+def _runs_parsed_text(text, tool):
+    if not _PARSE_CALL_RE.search(text):
+        return False
+    joined = text.replace('"', "").replace("'", "")
+    if tool == "Bash" and not _POWERSHELL_RE.search(joined):
+        return False
+    return bool(_RUNS_TEXT_RE.search(joined)) or _ParsedText(tool).runs(text)
 
 
 def parsed_text_refusal(text, tool):
     """Why a reading for `tool` is refused, or None: it may run text that PowerShell's parser read
     (`[...Parser]::ParseFile($f, ...)`, `ParseInput`): given or piped to a runner, held in a
-    variable first, or made a script block (CLDDEV-306). A parse whose result is only counted,
-    listed or printed is not one. Not followed: text written to a file that is run later, a
-    function's output, and a member name built at run time."""
-    text = text.replace("`", "")
-    if not _PARSE_CALL_RE.search(text):
+    variable first, handed to a block or function that runs it, or made a script block (CLDDEV-306,
+    CLDDEV-312). A parse whose result is only counted, listed or printed is not one. Not followed:
+    text written to a file that is run later, a function's output, a member name built at run time
+    other than by joining literals, and a runner this file does not list."""
+    if not re.search("parse|input|file", text.replace("`", ""), re.IGNORECASE):
         return None
-    joined = text.replace('"', "").replace("'", "")
-    if tool == "Bash" and not _POWERSHELL_RE.search(joined):
-        return None
-    if _RUNS_TEXT_RE.search(joined) or _ParsedText(tool).runs(text):
+    if any(_runs_parsed_text(reading, tool) for reading in _parse_readings(text, tool)):
         return "it runs text PowerShell's parser read, which the guard cannot see; run the file by its path"
     return None
 
