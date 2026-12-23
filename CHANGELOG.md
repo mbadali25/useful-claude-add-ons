@@ -242,7 +242,10 @@ read entries under any `## [` heading.
 #### Fixed - crew: guard timing tests no longer turn main red on a busy or slow-memory CI machine (CLDDEV-315)
 
 - **Summary.** Nothing changes for users: crew's guard speed tests now measure the guard and not the machine, so main no longer goes red without a slow guard.
-- Timing tests of the guards run in the test process go through `plugin/crew/tests/complexity.py`: CPU time instead of a wall clock, pytest's own objects kept out of garbage collection, cold guard caches (plain dicts included) for every run, and another try only when a run is over its limit. CPU time cannot see a guard that waits, so the env guard and the scope guard each keep an elapsed-time bound of 0.15 s a call, run serially. No limit in seconds and no growth limit changed.
+- Timing tests of the guards run in the test process go through `plugin/crew/tests/complexity.py`: CPU time instead of a wall clock, pytest's own objects kept out of garbage collection, cold guard caches (plain dicts included) for every run, and another try only when a run is over its limit. CPU time cannot see a guard that waits, so the env guard and the scope guard each keep an elapsed-time bound of 0.15 s a call, run serially.
+- Limits on a guard's CPU time are in calibration units instead of seconds. The same guard and command took 4.9 s on one CI runner and 7.3 s on another against a limit of 6 (`heredoc-markers`); in units it is 19.0 to 24.5 against 50. Each converted limit is at least twice the most its test cost.
+- Two growth tests were thin for reasons other than a slow reader. Runs of continuations are now measured with both sizes past a step in match-stack memory (6.65 of 8 before). `python-from-stdin`, which is slightly worse than linear, is measured over 16 times the lines against 64 (6.22 of 8 before).
+- Three bounds on child processes had too little slack: the external-review deadline test runs serially, and two verify-gate capture tests may take 30 s instead of 10 (a gate that waits takes 60).
 - The PowerShell member-chain budget has its own unit, a regex that needs the same match memory. That memory costs about 5 times as much on Windows as on Linux, so the old unit read 1.4 on Linux and 5.7 on a Windows Xeon for the same guard. Its limit goes down from 6 to 4 of the new unit.
 
 ### Security - crew 1.3.319 - batch: CLDDEV-254

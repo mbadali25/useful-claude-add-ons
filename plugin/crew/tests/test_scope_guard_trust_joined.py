@@ -140,15 +140,15 @@ def test_a_program_that_joins_nothing_protected_or_only_reads_is_allowed(name, t
                                    "'+", "'rb", ".write", ", ", "open(p, 'w') "])
 def test_long_programs_are_joined_in_bounded_time(piece):
     text = "open(p, 'w')" + piece * (200_000 // len(piece))
-    seconds = cpu_units(lambda: scope_guard.scope_data.joined_writes(text), 2)[1]
-    assert seconds < 2, seconds
+    units = cpu_units(lambda: scope_guard.scope_data.joined_writes(text), 6)[1]
+    assert units < 6, units
 
 
 @pytest.mark.parametrize("blank", [" ", "\\", ")", "\n"])
 def test_one_long_gap_is_joined_in_bounded_time(blank):
     text = "open(p, 'w') 'a'" + blank * 200_000 + "+" + " " * 200_000 + "x"
-    seconds = cpu_units(lambda: scope_guard.scope_data.joined_writes(text), 2)[1]
-    assert seconds < 2, seconds
+    units = cpu_units(lambda: scope_guard.scope_data.joined_writes(text), 6)[1]
+    assert units < 6, units
 
 
 def test_the_probe_home_is_not_this_machines(tmp_path):

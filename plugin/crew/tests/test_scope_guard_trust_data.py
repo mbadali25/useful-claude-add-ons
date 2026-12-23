@@ -556,8 +556,8 @@ def test_long_commands_are_read_in_bounded_time(command):
         scope_data.without_reads(command)
         scope_data.only_compiles(command + "py_compile")
 
-    seconds = cpu_units(read, 3)[1]
-    assert seconds < 3, seconds
+    units = cpu_units(read, 10)[1]
+    assert units < 10, units
 
 
 UNITS = [
@@ -578,8 +578,8 @@ def test_no_repeated_unit_makes_a_reader_slow(head, unit):
         scope_data.blank_message_literals("git commit -m " + text)
         scope_data.only_compiles(text + "py_compile")
 
-    seconds = cpu_units(read, 2)[1]
-    assert seconds < 2, seconds
+    units = cpu_units(read, 7)[1]
+    assert units < 7, units
 
 
 # -- CLDDEV-294: a trust variable after a slash, in a command that writes a settings file ----
@@ -622,7 +622,7 @@ def test_settings_edit_without_a_trust_variable_allowed(command):
     assert refusal(command) is None
 
 
-def _shapes_seconds(text, endings, limit):
+def _shapes_units(text, endings, limit):
     def read():
         for ending in endings:
             scope_data.slashed_trust_name(text + ending, text)
@@ -637,15 +637,15 @@ def _shapes_seconds(text, endings, limit):
     ("& ", "$a["), ("& ", "["), ("& ", "*.["), ("& *", "$a[]"), ("& '", "$a["), (". ", "$a["),
 ])
 def test_the_new_shapes_are_read_in_bounded_time(head, unit):
-    seconds = _shapes_seconds(head + unit * (120_000 // len(unit)), ("", " $v", "' $v"), 2)
-    assert seconds < 2, seconds
+    units = _shapes_units(head + unit * (120_000 // len(unit)), ("", " $v", "' $v"), 7)
+    assert units < 7, units
 
 
 @pytest.mark.parametrize("head", ["&", "& ", ".", "= .", "s/", "-e s/x/", "q/", "$a["])
 @pytest.mark.parametrize("pad", list(" \t\r\n(){}[];|&=./$*?`'\"\\") + ["( ", " .", "= ", ". ("])
 def test_a_long_run_of_one_separator_is_read_in_bounded_time(head, pad):
-    seconds = _shapes_seconds(head + pad * (60_000 // len(pad)), (";", "x", "; & /t/v*.txt -a $v"), 2)
-    assert seconds < 2, seconds
+    units = _shapes_units(head + pad * (60_000 // len(pad)), (";", "x", "; & /t/v*.txt -a $v"), 7)
+    assert units < 7, units
 
 
 REFUSED = "; & /t/v*.py $v"
@@ -659,14 +659,14 @@ REFUSED = "; & /t/v*.py $v"
     pytest.param("&", "\n", REFUSED, id="amp-newline-then-refused"),
 ])
 def test_padding_does_not_slow_the_guard(head, pad, ending):
-    reason, seconds = cpu_units(lambda: refusal(head + pad * 60_000 + ending, "PowerShell"), 5)
+    reason, units = cpu_units(lambda: refusal(head + pad * 60_000 + ending, "PowerShell"), 16)
     assert bool(reason) == (ending == REFUSED)
-    assert seconds < 5, seconds
+    assert units < 16, units
 
 
 def test_a_long_called_word_is_judged_well_inside_the_guard_cap():
-    seconds = cpu_units(lambda: refusal("& " + "$a[" * 40_000, "PowerShell"), 5)[1]
-    assert seconds < 5, seconds
+    units = cpu_units(lambda: refusal("& " + "$a[" * 40_000, "PowerShell"), 16)[1]
+    assert units < 16, units
 
 
 # -- CLDDEV-294: PowerShell inside an `if` ---------------------------------------------------

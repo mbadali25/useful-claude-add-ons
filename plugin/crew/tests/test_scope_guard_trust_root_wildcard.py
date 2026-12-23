@@ -177,6 +177,7 @@ def test_blocked(tool, command):
 
 
 # The hook gives a long command 9 seconds; the quadratic check took 13.7 and 44 here.
+# CI 2026-12-23: 0.7 units at most.
 SLOW = [
     ("Bash", "cp a b\n" + "x" * 30000 + " / y", "long-token-before-a-slash"),
     ("Bash", "cp a b\n" + "1 / 2 " * 8000, "many-slashes"),
@@ -189,8 +190,8 @@ SLOW = [
 
 @pytest.mark.parametrize("tool,command", [c[:2] for c in SLOW], ids=[c[2] for c in SLOW])
 def test_judged_in_time(tool, command):
-    seconds = cpu_units(lambda: refusal(tool, command), 6)[1]
-    assert seconds < 6, seconds
+    units = cpu_units(lambda: refusal(tool, command), 10)[1]
+    assert units < 10, units
 
 
 @pytest.mark.wallclock

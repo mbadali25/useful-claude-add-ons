@@ -118,21 +118,33 @@ def _burn(seconds):
         pass
 
 
-def test_cpu_fastest_reports_a_run_that_is_slow_every_time():
+def _tenth():
+    """A unit of 0.1 s of CPU, whatever the machine: a burn of 0.2 s costs 2 of it."""
+    _burn(0.1)
+
+
+def test_cpu_units_reports_a_run_that_is_slow_every_time():
     runs = []
-    result, seconds = complexity.cpu_fastest(lambda: runs.append(1) or _burn(0.2) or "read", 0.1)
-    assert (result, len(runs)) == ("read", 3) and seconds >= 0.1
+    result, units = complexity.cpu_units(lambda: runs.append(1) or _burn(0.2) or "read", 1, unit=_tenth)
+    assert (result, len(runs)) == ("read", 3) and units >= 1
 
 
-def test_cpu_fastest_forgives_one_slow_run_and_stops_at_the_first_quick_one():
+def test_cpu_units_forgives_one_slow_run_and_stops_at_the_first_quick_one():
     pauses = [0.3, 0, 0]
-    seconds = complexity.cpu_fastest(lambda: _burn(pauses.pop(0)), 0.1)[1]
-    assert seconds < 0.1 and pauses == [0]
+    units = complexity.cpu_units(lambda: _burn(pauses.pop(0)), 1, unit=_tenth)[1]
+    assert units < 1 and pauses == [0]
 
 
-def test_cpu_fastest_does_not_count_time_spent_waiting():
+def test_cpu_units_does_not_count_time_spent_waiting():
     """What a wall clock counted for the other test workers (main e343b9aac: 2.15 s for a 0.04 s read)."""
-    assert complexity.cpu_fastest(lambda: time.sleep(0.4), 0.2, tries=1)[1] < 0.2
+    assert complexity.cpu_units(lambda: time.sleep(0.4), 2, tries=1, unit=_tenth)[1] < 2
+
+
+@pytest.mark.parametrize("slower", [1, 3])
+def test_cpu_units_reads_the_same_on_a_slower_machine(slower):
+    """What seconds did not (PR 925: 6.6 s against a limit of 6 on one CI runner, 3.8 s on another)."""
+    units = complexity.cpu_units(lambda: _burn(0.3 * slower), 0, unit=lambda: _burn(0.1 * slower))[1]
+    assert 2 < units < 4.5
 
 
 def test_every_sample_starts_with_cold_guard_caches():
@@ -145,7 +157,7 @@ def test_every_sample_starts_with_cold_guard_caches():
         misses.append(cache.cache_info().misses)
         _burn(0.05)
 
-    complexity.cpu_fastest(read, 0)
+    complexity.cpu_units(read, 0, unit=_tenth)
     assert misses == [1, 1, 1]
 
 
@@ -154,9 +166,9 @@ def test_a_slow_first_fill_of_a_plain_cache_is_slow_in_every_run(monkeypatch):
     every real hook pays."""
     basename = scope_guard._basename  # pylint: disable=protected-access
     monkeypatch.setattr(scope_guard, "_basename", lambda token: _burn(0.2) or basename(token))
-    seconds = complexity.cpu_fastest(
-        lambda: scope_guard._is_runner("a-cold-word"), 0.1)[1]  # pylint: disable=protected-access
-    assert seconds >= 0.1
+    units = complexity.cpu_units(
+        lambda: scope_guard._is_runner("a-cold-word"), 1, unit=_tenth)[1]  # pylint: disable=protected-access
+    assert units >= 1
 
 
 def _plain_caches(source):

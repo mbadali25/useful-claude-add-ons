@@ -143,7 +143,8 @@ def deep_match_calibration():
     """The unit for a shape whose cost is one regex group repeated tens of thousands of times. Each
     repeat is kept on a match stack, and on Windows that memory costs 5 times what it does on Linux
     on the same CPU: against `_calibration` one guard read 1.4 on Linux and 5.7 on a Windows Xeon.
-    Nine matches cost what the `findall` above does on Linux, so the unit is the same size there."""
+    Nine matches cost what the `findall` above does on Linux, so the unit is the same size there.
+    On Linux the deep-match budget only catches a guard about 2.5 times slower overall."""
     _python_work()
     for _ in range(9):
         assert _MEMBERS.match(_MEMBER_CHAIN) is None

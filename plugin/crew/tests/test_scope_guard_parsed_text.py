@@ -171,9 +171,9 @@ SLOW = [
 @pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
 @pytest.mark.parametrize("command", [c[0] for c in SLOW], ids=[c[1] for c in SLOW])
 def test_the_parsed_text_rule_is_judged_in_time(tool, command):
-    # The rule alone: the hook gives a whole command 9 seconds.
-    seconds = cpu_units(lambda: scope_guard.scope_data.parsed_text_refusal(command, tool), 2)[1]
-    assert seconds < 2, seconds
+    # The rule alone: the hook gives a whole command 9 seconds. CI 2026-12-23: 1.0 units at most.
+    units = cpu_units(lambda: scope_guard.scope_data.parsed_text_refusal(command, tool), 6)[1]
+    assert units < 6, units
 
 
 _PIECES = [_FILE, "$a", "${a}", "=", "|", ";", "&", "\n", "(", ")", "{", "}", "$(", "'", '"', "pwsh", "-c", "python",
