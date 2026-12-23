@@ -234,7 +234,7 @@ def test_powershell_that_builds_nothing_protected_or_only_reads_is_allowed(name,
                          ids=["octal", "nul", "past", "half", "long"])
 def test_a_code_that_is_no_character_raises_nothing(code, tmp_path):
     command = f"Set-Content $f ([char]{code} + 'crew/config.json')"
-    scope_guard.scope_data.built_writes(f"os.remove('\\ud800' + '\\x00' + chr({code}))", "Bash")
+    scope_guard.scope_data.built_writes(f"os.remove('\\ud800' + '\\x00' + chr({code}))", "Bash", [0])
     assert "could not" not in refusal(command, tmp_path, "PowerShell")
 
 
@@ -254,8 +254,58 @@ def test_the_further_reading_is_asked_only_about_what_every_other_rule_allows(mo
     "import os as a\n", ".replace(", "a.b", "`", "$a", "\\\n", " ", "1,", "[char]1+", "'%s' % "])
 def test_a_long_program_is_folded_in_bounded_time(piece, tool):
     text = "node; os.remove('a' + 'b'); a = 'crew/config.json'\n" + piece * (100_000 // len(piece))
-    units = cpu_units(lambda: scope_guard.scope_data.built_writes(text, tool), 12)[1]
+    units = cpu_units(lambda: scope_guard.scope_data.built_refusal([text], tool, lambda _text: False), 12)[1]
     assert units < 12, units
+
+
+_ONE_CHAR = [chr(0x4E00 + n) for n in range(200)]
+_ROOTS = " ".join("/" + char for char in _ONE_CHAR[:160]) + " config.json5 "
+# What stands before, and what is repeated up to the limit: each builds long names that hold many paths.
+COSTLY = {
+    "words": (f"a='{_ROOTS}'\n", "b=a+'/%d'\n"),
+    "deep": (f"a='/{'/'.join(_ONE_CHAR)}/config.json5'\n", "b=a+'/%d'\n"),
+    "many-roots": (f"a='{' '.join('/a/b/c/d/' + char for char in _ONE_CHAR[:45])} config.json5'\n", "b=a+'%d'\n"),
+    "changes-of-directory": (f"a='{'cd /a;' * 60}/config.json5'\n", "b=a+'/%d'\n"),
+    "parents": (f"a='{'../' * 150}config.json5'\n", "b=a+'/%d'\n"),
+    "list": (f"a='{_ROOTS}'\nl=[{'a,' * 256}]\n", "q(''.join(l)+'%d')\n"),
+    "f-string": (f"a='{_ROOTS}'\n", "q(f'{a}{a}{a}{a}%d')\n"),
+    "format": (f"a='{_ROOTS}'\n", "q('{}{}{}'.format(a,a,'%d'))\n"),
+    "grown": ("a='/a config.json5 '\n", "a+=a+'%d'\n"),
+    "paths": ("", "q(h+'/%d/config.json5')\n"),
+    "programs": ("", "python -c 'q(\"/%d/config.\"+\"json5\")'\n"),
+}
+
+
+def costly(name, size):
+    """A command of `size` characters that reads four ways (`scope_guard._joined`)."""
+    before, piece = COSTLY[name]
+    text = f"python3 - <<'EOF'\nos.remove(p)\nx \\\ny \\\r\nz `\nw\n{before}"
+    number = 0
+    while len(text) + len(piece) + 8 < size:
+        text += piece.replace("%d", str(number))
+        number += 1
+    return text + "EOF\n"
+
+
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+@pytest.mark.parametrize("name", COSTLY)
+def test_the_whole_trust_check_is_bounded_where_no_child_can_be_stopped(name, tool, tmp_path):
+    """Up to `_INLINE_LIMIT` the hook judges in its own process, and one that outruns the hook allows."""
+    command = costly(name, scope_guard._INLINE_LIMIT)  # pylint: disable=protected-access
+    assert len(dict.fromkeys(scope_guard._joined(command))) == 4  # pylint: disable=protected-access
+    units = cpu_units(lambda: refusal(command, tmp_path, tool), 12)[1]
+    assert units < 12, units
+
+
+def test_names_past_the_work_limit_are_refused_and_an_ordinary_number_is_not(tmp_path):
+    assert "ran out of its work limit" in refusal(costly("words", 4_000), tmp_path)
+    paths = "".join(f"q(os.path.join(root, 'app{n}', 'config.json'))\n" for n in range(60))
+    assert refusal(stdin(paths + "os.remove(t)"), tmp_path) == ""
+
+
+def test_text_built_past_the_work_limit_is_refused(tmp_path):
+    grown = "a = 'x' * 1\na = '" + "x" * 500 + "'\n" + "q(a + '1')\n" * 12_000
+    assert "ran out of its work limit" in refusal(stdin(grown), tmp_path)
 
 
 def test_the_probe_home_is_not_this_machines(tmp_path):

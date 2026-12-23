@@ -1029,6 +1029,8 @@ def parsed_text_refusal(text, tool):
 AUTO_REFUSAL = ("it changes verifyTrust.autoOwners, the verify gate's trust root; "
                 "only the owner hand-edits it")
 STORE_REFUSAL = "it writes the verify trust store, which only a person at a terminal may change"
+WORK_REFUSAL = ("the trust check ran out of its work limit on the names this command builds, and a command it "
+                "cannot judge is refused; split it into smaller commands")
 _OS_WRITERS = r"(?:open|replace|renames?|link|symlink|remove|unlink|truncate|rmdir|removedirs|copy\w*|move|rmtree)"
 _BUILT_WRITES_RE = re.compile(
     r"(?<!stdout)(?<!stderr)(?<!buffer)\.write(?:lines|_text|_bytes)?\s*\("
@@ -1062,6 +1064,11 @@ _GIVES_BACK = frozenset({"decode", "encode", "strip", "trim", "expanduser", "exp
 _PATH_CLASSES = frozenset({"path", "purepath", "posixpath", "windowspath", "pureposixpath", "purewindowspath"})
 _PIECE_LIMIT = 512      # characters kept of one built text: a longer one is noted and its end kept
 _PIECES_LIMIT = 256     # entries kept of one list
+# For all readings of one command, since the hook may judge it in its own process, and a hook that
+# runs out of time allows: the characters built, and the words and path parts looked up on disk.
+_BUILT_LIMIT, _LOOKUP_LIMIT = 4_000_000, 2_000
+_TRUST_NAME_RE = re.compile(r"verifytrust|config\.json|verify-trust\.json", re.IGNORECASE)
+_LOOKUP_RE = re.compile(r"""[/\\]|[^\s'"`;&|<>()=,/\\]+""")
 
 _FOLD_TOKEN_RE = re.compile(
     r"(?P<blank>\s+|[\\`]\r?\n)|(?P<char>\[char\]\s*(?:0x[0-9a-f]+|\d+))|(?P<cast>\[(?:char|byte)\[\]\])"
@@ -1084,6 +1091,10 @@ _PROGRAM_WORD_RE = {
 _PROGRAM_PIECE_RE = {
     False: re.compile(r"""'([^']*)'|"((?:[^"\\]|\\.)*)"|\\(.)""", re.DOTALL),
     True: re.compile(r"""'((?:[^']|'')*)'|"((?:[^"`\\]|[`\\].|"")*)"|(?!)(.)""", re.DOTALL)}
+
+
+class _TooMuch(Exception):
+    """More was built than `_BUILT_LIMIT`."""
 
 
 class _Text:  # pylint: disable=too-few-public-methods
@@ -1123,8 +1134,9 @@ class _Fold:
     """One pass over a program that evaluates its strings. `built` holds each string it builds and
     `writes` says that a call it understood writes a file."""
 
-    def __init__(self, text, powershell, node):
+    def __init__(self, text, powershell, node, spent):
         self.text, self.powershell, self.node = text, powershell, node
+        self.spent = spent      # `[characters built]`, shared by every pass over one command
         self.levels, self.known = [_FoldLevel()], {}
         self.built, self.writes = {}, False
         self.unclosed = set()   # openers whose end is nowhere in the rest of the text
@@ -1305,6 +1317,9 @@ class _Fold:
                 self.built[one.value] = None
 
     def _kept(self, text):
+        self.spent[0] += len(text.value)
+        if self.spent[0] > _BUILT_LIMIT:
+            raise _TooMuch
         if len(text.value) > _PIECE_LIMIT:
             self._note(text)
             text = _Text(text.value[-_PIECE_LIMIT:], text.built)
@@ -1498,27 +1513,34 @@ def _writes_by_name(command, powershell):
     return bool(aliases) and any(call[1] in aliases for call in _ALIAS_CALL_RE.finditer(command))
 
 
-def built_writes(command, tool):
+def built_writes(command, tool, spent):
     """The strings that the programs in `command` build, when one of them writes a file; else none."""
     powershell, node = tool == "PowerShell", bool(_NODE_RE.search(command))
     quotings = [False, True] if powershell or _POWERSHELL_RE.search(command) else [False]
-    folds = [_Fold(text, quoting, node).run() for text in _programs(command, powershell) for quoting in quotings]
+    folds = [_Fold(text, quoting, node, spent).run()
+             for text in _programs(command, powershell) for quoting in quotings]
     built = dict.fromkeys(value for fold in folds for value in fold.built)
     if not built or not (any(fold.writes for fold in folds) or _writes_by_name(command, len(quotings) > 1)):
         return ()
     return tuple(built)
 
 
-def built_refusal(command, tool, names_config):
-    """Why `command` is refused for a trust key, config or store that one of its programs builds the
-    name of, or None. `names_config` is the guard's test of one text."""
-    built = [value for value in built_writes(command, tool)
-             if re.search(r"verifytrust|config\.json|verify-trust\.json", value, re.IGNORECASE)]
+def built_refusal(readings, tool, names_config):
+    """Why a command, given as its `readings`, is refused for a trust key, config or store that one of
+    its programs builds the name of, or None. `names_config` is the guard's test of one text; it asks
+    the disk about each word, so each name is judged once and past `_LOOKUP_LIMIT` none is."""
+    spent = [0]
+    try:
+        built = dict.fromkeys(value for reading in readings for value in built_writes(reading, tool, spent)
+                              if _TRUST_NAME_RE.search(value))
+    except _TooMuch:
+        return WORK_REFUSAL
     if any("verify-trust.json" in value.lower() for value in built):
         return STORE_REFUSAL
+    if sum(len(_LOOKUP_RE.findall(value)) for value in built) > _LOOKUP_LIMIT:
+        return WORK_REFUSAL
     # Each on its own: a directory in one name and a file in another are no path.
-    texts = built[:_PIECES_LIMIT] + ["\n".join(built[_PIECES_LIMIT:])]
-    return AUTO_REFUSAL if any(names_config(text) for text in texts if text) else None
+    return AUTO_REFUSAL if any(map(names_config, built)) else None
 
 
 # Literal commit, tag, pull request and issue messages are data too.

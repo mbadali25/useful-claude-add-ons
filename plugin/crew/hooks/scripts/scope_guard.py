@@ -3076,9 +3076,9 @@ def trust_refusal(data):
                 reason = _trust_reading_refusal(reading, command, tool, data.get("cwd"), deep)
                 if reason:
                     return reason
-        further = (scope_data.built_refusal(_without_message_arguments(reading, tool), tool, lambda text:
-                   _machine_config_named(text, data.get("cwd"), True)) for reading in readings)
-        return next(filter(None, further), None)  # asked last, so it can only add a refusal (CLDDEV-314)
+        readings = dict.fromkeys(_without_message_arguments(reading, tool) for reading in readings)
+        return scope_data.built_refusal(  # asked last, so it can only add a refusal (CLDDEV-314)
+            readings, tool, lambda text: _machine_config_named(text, data.get("cwd"), True))
     try:
         store = os.path.normcase(os.path.abspath(verify_trust.store_path()))
     except verify_trust.TrustError:
