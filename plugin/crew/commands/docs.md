@@ -35,7 +35,7 @@ python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_docs_check.py --root . --ticket
 ```
 
 Act on each `MISSING` line and re-run it. A changed plugin's CHANGELOG line (`` `<name>` `` or the bare
-name right before its new version, under `## [Unreleased]` or `## [<version>]`) has no reason that waives it. `unknown` is a stop: report it.
+name right before its new version, under `## [Unreleased]` or `## [<version>]`) has no reason that waives it; a ticket that leaves the version alone may add a `changelog.d/<TICKET>.md` part instead (`crew-docs` skill). `unknown` is a stop: report it.
 
 ## `--audit`
 

@@ -245,6 +245,18 @@ row `completion-audit.sh` is also in `DIRECT` (accept `(0, 2)`); the dispatcher 
 marker on that and on a verdict, never on a timeout. `_audit_scope_unknown` (`CLAUDE_PROJECT_DIR` unset/empty, or `_audit_tmp` cannot
 name the wrapper's `${TMPDIR:-/tmp}`: `TMPDIR` set to a missing directory, or unset/empty without an absolute, drive-qualified `CREW_HOOK_POSIX_TMP`
 directory, which `crew-hook.sh` sets to `/tmp` on the dispatcher's command line since crew 1.3.147) makes `direct_plan` return None, so the wrapper keeps the whole sequence. Test: `plugin/crew/tests/test_crew_hook_stop_native.py`.
+DERIVED (B-124 / CLDDEV-124, at main 706c3774f plus this branch, not at this file's anchor, which is not moved; `plugin/crew/hooks/scripts/crew_hook.py`): an ARMED `Stop` whose strict Git Bash probe is kind
+`unknown` no longer returns `_no_bash` before any row runs (`dispatch`, `:839`, the branch at `:892-895`); `absent`, `broken`, every other event and an
+unarmed repo still do. The rows with a believed direct route (the completion audit) run; each row that needs bash gets an
+`unchecked` result from `run_wrapper` (`:932`) and is never spawned (never the completion audit: an audit with no verdict stays a fault); `_settle` (`:1087`) hands them to `_settle_stop_unknown`
+(`:1179`): a real block or a fault in a row that ran still exits 2 with an `UNKNOWN (Git Bash could not be told, not a pass)`
+notice; otherwise `_stop_unknown_verdict` (`:1151`) lets through a continuation by verify-gate.sh's own narrow rule
+(`_gate_continuation` `:629`, the two literal spellings before the first NUL, deliberately not `_STOP_ACTIVE`), blocks a fresh Stop
+up to `UNKNOWN_STOP_BLOCKS` (`:638`, 2) per session and project, then lets it through with a `systemMessage`. The count is a file
+`<tempdir>/crew-stop-unknown.<sid>-<cksum(normcase(abspath(root)))>` (`_stop_unknown_path` `:642`; `_stop_unknown_read` `:659` reads 8 bytes and accepts only 1-6 digits, so a longer file is never cut into a valid-looking prefix; `dispatch(stop_state=)` points
+it elsewhere), unreadable, unnamable or not exactly the digits crew wrote is could-not-tell and blocks, and a Stop whose probe answered removes it, or resets it to 0 when it cannot (`_stop_unknown_clear` `:691`, called at `:897`). Each
+outcome writes a `gitbash-unknown` row through `crew_config._log_guard` (`_stop_unknown_log` `:1140`). The LKG-before-probe idea is out of scope
+(the cache lives in `crew_shell.py`, outside the harness). Test: `plugin/crew/tests/test_crew_stop_unknown.py`.
 Tests: `test_crew_hook_direct.py`. With no usable python `crew-hook.sh` runs the event's `.sh` scripts directly from a static
 list and `crew-hook.ps1` fails an armed repo closed on the three blocking events. Tests:
 `plugin/crew/tests/test_crew_hook_parity.py`, `test_crew_hook_merge.py`, `test_crew_hook_faults.py`,
@@ -533,6 +545,33 @@ before the subcommand (`crew_guards.tf_skip_options` `:4129`, terragrunt's boole
 options as GNU getopt does (`crew_guards.skip_wrapper_options` `:4189`, through `wrapper_rest`
 `:4358`): `xargs`, `parallel` and `sem` with complete tables (`WRAPPER_TABLES` `:4341`),
 `aws-vault exec` and `unbuffer` by `unwrap_listed` (`:4395`). DERIVED from the code cited.
+
+**Arithmetic shifts (CLDDEV-299, DERIVED on the ticket's commit, not re-anchored).** The bash readers of
+`cloud_guard.py` (`_lex_bash`), `env_guard.py` (`_BashReader`), `crew_guards.py` (`_GateReader`,
+`_CommandSplitter`) and `crew_trailers.py` (`_strip_bodies`) take the `<<` of `((x=1<<2))` for a
+here-document. `plugin/crew/hooks/scripts/crew_arith.py` `shifts_as_words` returns the text with each
+arithmetic `<<` as underscores, and each guard judges that copy as well as the text as written
+(`scan`, `_bash_text`, `_bash_trigger`, `_both_readings`), so it can only add a refusal. At the top
+level `scan` also judges the text of a here-document that has no end line.
+
+**Subshells that look like arithmetic (CLDDEV-305, DERIVED on the ticket's commit, not re-anchored).**
+`env_guard.findings` judges text that can hold a substitution twice: with `_BashReader(subshells=True)`, where
+`_arith_end` decides whether a `((` or `$((` is arithmetic and `parse` keeps the open `(` and `case` in
+`inside`, so a `)` no longer ends a substitution early; and as before. The labels are joined, so the newer
+reading can only add a refusal; the older is skipped once the newer says `could-not-tell:nesting`. `expansions`
+reads a here-document body or the inside of `${ }` with its quotes as written. `_Ctx.subshells` carries the
+choice into nested text. `cloud_guard.py` has its own `_is_arith`.
+
+**Time on a padded line (CLDDEV-307, DERIVED on the ticket's commit, not re-anchored).** The
+questions `crew_guards.py` and `crew_dispatch.py` ask of the whole line once per command on it are pure
+functions remembered by `functools.lru_cache` (`_LINE_CACHE` entries); a new one asked per command belongs
+there too. `_resolved_vars` returns one `_Known` view per command over one shared dict, and `_writes_near`
+keeps on it how far the line's written places are already cleared. `cloud_guard._spend` counts the
+characters `_split` reads, re-reads included: past `READ_FACTOR` times the text (`READ_FLOOR` at least)
+`scan` returns an `UNREADABLE_RULE` finding. `_WRAPPED_RUNNERS` bounds the interpreters read behind one
+wrapper (fallback reader only), and `_NestedFinds` the finds read inside one another, in both readers. Some
+shapes stay quadratic; crew's README lists the known ones. `plugin/crew/tests/test_guard_linear.py` counts executed lines at two sizes and compares 1,500
+generated lines with the answers recorded before the change.
 
 **The ratchet registry (`_RATCHETED`, `plugin/crew/hooks/scripts/crew_config.py:3058-3187`)
 now holds 16 keys** (`len(crew_config._RATCHETED)`, executed 2026-10-22), built in several steps (a
@@ -2601,6 +2640,9 @@ commands call, not a hook - no `TABLE` row runs it (`plugin/crew/hooks/hooks.jso
   docstring); a graph restored by hand from an older commit beside a newer manifest would read
   confirmed. T-0063's sabotage mutations wait for their own harness lane
   (`plugin/crew/tests/sabotage*.py` is in `scripts/check-tooling-pr.py`'s HARNESS).
+  With no `graph.json` the graph is `not applicable` unless git tracks `GRAPH_REPORT.md`
+  (CLDDEV-276, `_graph_entry`): then changed code reads `stale`, refreshable, and a failed
+  `ls-files` reads `unknown`.
 - `/crew:implement` step 6 (`plugin/crew/commands/implement.md`) runs
   it after `/crew:docs` and before `/crew:review` (`:94`), runs each named
   refresh, commits, and re-runs until `fresh`; `fresh-uncommitted` means commit the listed
@@ -2612,7 +2654,7 @@ commands call, not a hook - no `TABLE` row runs it (`plugin/crew/hooks/hooks.jso
   (`plugin/crew/hooks/scripts/crew_refresh_check.py:1673`): before landing the completion audit's
   merged-main set; after landing the paths the landing merge (first commit on the ref's
   first-parent line holding the receipt head) brought; could-not-tell is every path since the
-  base. Check 5's CHANGELOG reads that range (`plugin/crew/hooks/scripts/crew_docs_check.py:301`).
+  base. Check 5's CHANGELOG reads that range (`plugin/crew/hooks/scripts/crew_docs_check.py:317`).
   Check 2's `ci_receipt.check` falls back to a same-tree parent only when HEAD has no run
   (`plugin/crew/hooks/scripts/ci_receipt.py:495`).
 - `REFRESH_ARTIFACT_PATHS` (`plugin/crew/hooks/scripts/crew_refresh_check.py:291-297`: the code map,
@@ -2893,7 +2935,7 @@ merged tree) after review round 3's fixes (`33521aa4`), whose hunks were read in
   `.cursor/BUGBOT.md` and a marked block in a hand-written `AGENTS.md`; `export_write` (`:1402`) writes each
   complete-or-not-at-all, `export_check` (`:1318`) compares a fresh render by byte and reports orphans
   (`_orphans` `:1277`), `export_report` (`:1388`) is `--dry-run`. `crew_docs_check._export_rows`
-  (`plugin/crew/hooks/scripts/crew_docs_check.py:488`) adds the `standards export` row; `.crew/verify.json`
+  (`plugin/crew/hooks/scripts/crew_docs_check.py:534`) adds the `standards export` row; `.crew/verify.json`
   rule `standards-export` runs `export --check` on every change. Tests: `test_standards_export.py`.
   JUDGEMENT: the crew version is in every output's marker, so each crew release PR in an opted-in repo must
   rerun `export --write`.

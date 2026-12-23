@@ -733,6 +733,102 @@ def _claude_stub(bindir, source):
         fh.write(f'@echo off\n"{sys.executable}" "{script}" %*\n')
 
 
+# A CLI from before --effort: rejects it, and works without it.
+OLD_CLAUDE = r'''
+import sys
+if "--effort" in sys.argv:
+    print("error: unknown option '--effort'", file=sys.stderr)
+    raise SystemExit(1)
+''' + FAKE_CLAUDE
+
+
+def _t_old_cli_retries_without_effort():
+    with Sandbox() as sb:
+        vault, _, _ = _garden_fixture(sb, 1)
+        bindir = os.path.join(sb.tmp, "bin")
+        os.makedirs(bindir)
+        _claude_stub(bindir, OLD_CLAUDE)
+        record = os.path.join(sb.tmp, "fake-claude.json")
+        saved = {k: os.environ.get(k) for k in ("PATH", "FAKE_CLAUDE_RECORD")}
+        os.environ["PATH"] = bindir + os.pathsep + os.environ.get("PATH", "")
+        os.environ["FAKE_CLAUDE_RECORD"] = record
+        try:
+            found = os.path.normcase(shutil.which("claude") or "")
+            if not found.startswith(os.path.normcase(bindir)):
+                FAILURES.append(f"the stub is not what PATH resolves ({found}) - not run")
+                return
+            summary = vault_garden.garden_run(vault)
+        finally:
+            for k, v in saved.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+        got = json.loads(_read_or_none(record) or "{}").get("argv", [])
+        check_true("the retry drops --effort and its value",
+                   bool(got) and "--effort" not in got and "high" not in got)
+        check("the item is acked on the retry", summary["acked"], ["s0"])
+        check_in("and the retry is logged", "retrying once without it",
+                 _read_or_none(vault_garden.log_path()) or "")
+
+
+# A CLI that fails for its own reason while its output happens to carry the
+# --effort text. FAKE_FAIL_MODE picks where; every call is counted.
+QUOTING_CLAUDE = r'''
+import os, sys
+with open(os.environ["FAKE_CLAUDE_RECORD"], "a") as fh:
+    fh.write("call\n")
+err = "error: unknown option '--effort'"
+mode = os.environ["FAKE_FAIL_MODE"]
+if mode == "on-stdout":
+    print("the transcript says: " + err)
+    print("API Error: overloaded", file=sys.stderr)
+elif mode == "inside-stderr":
+    print("Error: hook output was: " + err, file=sys.stderr)
+elif mode == "with-stdout":
+    print("partial answer")
+    print(err, file=sys.stderr)
+elif mode == "after-other-error":
+    print("API Error: overloaded", file=sys.stderr)
+    print(err, file=sys.stderr)
+elif mode == "did-you-mean":
+    if "--effort" in sys.argv:
+        print(err, file=sys.stderr)
+        print("(Did you mean --error?)", file=sys.stderr)
+raise SystemExit(1)
+'''
+
+
+def _t_effort_retry_only_on_the_clis_own_error():
+    for mode, calls in (("on-stdout", 1), ("inside-stderr", 1), ("with-stdout", 1),
+                        ("after-other-error", 1), ("did-you-mean", 2)):
+        with Sandbox() as sb:
+            vault, _, _ = _garden_fixture(sb, 1)
+            bindir = os.path.join(sb.tmp, "bin")
+            os.makedirs(bindir)
+            _claude_stub(bindir, QUOTING_CLAUDE)
+            record = os.path.join(sb.tmp, "calls.txt")
+            saved = {k: os.environ.get(k)
+                     for k in ("PATH", "FAKE_CLAUDE_RECORD", "FAKE_FAIL_MODE")}
+            os.environ["PATH"] = bindir + os.pathsep + os.environ.get("PATH", "")
+            os.environ["FAKE_CLAUDE_RECORD"] = record
+            os.environ["FAKE_FAIL_MODE"] = mode
+            try:
+                found = os.path.normcase(shutil.which("claude") or "")
+                if not found.startswith(os.path.normcase(bindir)):
+                    FAILURES.append(f"the stub is not what PATH resolves ({found}) - not run")
+                    return
+                vault_garden.garden_run(vault)
+            finally:
+                for k, v in saved.items():
+                    if v is None:
+                        os.environ.pop(k, None)
+                    else:
+                        os.environ[k] = v
+            check(f"processor calls when the --effort text is {mode}",
+                  len((_read_or_none(record) or "").splitlines()), calls)
+
+
 # Starts a grandchild that writes `late` after a delay unless it is killed.
 TREE = r'''
 import subprocess, sys, time
@@ -1812,6 +1908,7 @@ def _t_processor_runs_with_hooks_off():
         check_in("including its last line", "GARDENER-WROTE: <path>", prompt)
         got = seen.get("argv", [])
         for flag, value in (("--model", vault_garden.PROCESSOR_MODEL),
+                            ("--effort", "high"),
                             ("--tools", "Read,Write,Edit,Grep,Glob"),
                             ("--allowedTools", "Read,Write,Edit,Grep,Glob"),
                             ("--permission-mode", "acceptEdits"), ("--max-turns", "40")):
@@ -1953,7 +2050,9 @@ for case in (_t_adopt, _t_import, _t_recall, _t_recall_relevance, _t_garden_boun
              _t_garden_note_moved_by_obsidian_is_acked, _t_garden_nothing_written_is_not_acked,
              _t_garden_failed_processor_output_is_captured,
              _t_garden_dedupe_acks_without_processing, _t_reconcile_dry_run_writes_nothing,
-             _t_processor_runs_with_hooks_off, _t_snapshot_bounds_and_touch,
+             _t_processor_runs_with_hooks_off, _t_old_cli_retries_without_effort,
+             _t_effort_retry_only_on_the_clis_own_error,
+             _t_snapshot_bounds_and_touch,
              _t_garden_unattributed_change_is_not_acked, _t_bounded_stream_reader_caps_memory,
              _t_garden_snapshot_reuses_hashes_across_items,
              _t_garden_snapshot_time_counts_against_deadline, _t_timeout_kills_the_process_tree,

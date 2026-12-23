@@ -40,7 +40,8 @@ usually "none of them."
 "<why not>"}, "deferred": [{"key", "why", "unblock"}]}`. `crew_docs_check.py --ticket <id>`
 then prints each document `updated`, `not needed (<reason>)` or `MISSING`. A changed
 marketplace entry's CHANGELOG line (its name and new version, under `[Unreleased]`) is
-mechanical and no reason waives it; README and SECURITY.md are `not needed` only with a
+mechanical and no reason waives it (a ticket that leaves the version alone may add a
+`changelog.d/<TICKET>.md` fragment instead, see CHANGELOG below); README and SECURITY.md are `not needed` only with a
 recorded reason once a trigger fired; every deferral must reach TODO.md. ADRs and
 runbooks stay judgement, reported `not measured`. It runs before review, never after.
 
@@ -79,6 +80,20 @@ Write from the **ticket and the diff**, not from the conversation. One line per
 user-visible change, in the language of someone using the thing rather than
 someone who built it: "rejects files with a BOM" not "added BOM strip in
 `validate_header()`".
+
+**Several lanes landing together?** Each lane leaves the version and `CHANGELOG.md` alone
+and adds one file, `changelog.d/<TICKET>.md`, so no two lanes edit the same lines:
+
+```markdown
+#### Fixed - crew: header validation accepts files with a BOM
+
+- **Summary.** Files saved with a byte order mark are no longer rejected.
+```
+
+The heading names the marketplace entry and no version. The commit that sets the version
+assembles every fragment into one `###` entry and deletes them; a repo needs a script for
+that step (the crew marketplace's is `scripts/sync-updates.py --assemble`). A ticket that
+sets the version itself owes the `CHANGELOG.md` line: a fragment does not count there.
 
 Reference the ticket id. Do not paste commit hashes — they are in git already and
 they make the file unreadable.

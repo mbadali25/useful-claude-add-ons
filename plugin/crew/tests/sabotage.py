@@ -2963,10 +2963,20 @@ def restore(target):
     _LIVE.discard(target)
 
 
-def main():
+def main(only=None):
     """Run every mutation; return 0 only when all of them go red FOR REAL --
     a genuine assertion failure in the named test, not merely a non-zero
-    exit code (finding 13)."""
+    exit code (finding 13).
+
+    `only` (`--only TEXT`, CLDDEV-248) runs the mutations whose label or test
+    holds TEXT. It says so first, and a TEXT nothing holds is an error, so a
+    part of the table never reads as all of it."""
+    mutations = [m for m in MUTATIONS if only is None or only in m[0] or only in m[4]]
+    if only is not None:
+        print(f"PARTIAL RUN -- {len(mutations)} of {len(MUTATIONS)} mutations hold {only!r}")
+        if not only or not mutations:
+            print("REFUSING TO RUN -- --only needs text that selects a mutation")
+            return 2
     targets = [m[1] for m in MUTATIONS]
 
     # Before anything is touched. A stale `.bak` means the tree already holds
@@ -3011,7 +3021,7 @@ def main():
     _PRISTINE.update({target: digest(target) for target in sorted(set(targets))})
 
     ok, not_here = True, 0
-    for label, target, find, replace, test in MUTATIONS:
+    for label, target, find, replace, test in mutations:
         platforms = sabotage_platform.not_exercised_here(label)
         if platforms:
             # Never applied here: counted in the summary, not read as green.
@@ -3041,4 +3051,6 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    if len(sys.argv) not in (1, 3) or sys.argv[1:2] not in ([], ["--only"]):
+        sys.exit("usage: sabotage.py [--only TEXT]")
+    sys.exit(main(*sys.argv[2:]))

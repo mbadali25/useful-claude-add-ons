@@ -18,7 +18,7 @@ Input: one dict (see `FIELDS`).
 
 The scoring is the owner's dev-workflow artifact, "Triage: difficulty score"
 and "Triage: T-shirt size": four factors 0..2, three cumulative legacy
-modifiers, bands 0-2 Sonnet 5.5, 3-5 Opus 5.5, 6+ Fable 5.2, and L or XL
+modifiers, bands 0-2 Sonnet 5.6, 3-5 Opus 5.6, 6+ Fable 5.2, and L or XL
 becomes an epic. Mechanical task types go straight to Haiku 5.5.
 
 Unknown never takes the cheaper branch: a missing or invalid factor scores 2,
@@ -53,14 +53,14 @@ OPUS_AT = 3
 FABLE_AT = 6
 
 HAIKU = "claude-haiku-5-5"
-SONNET = "claude-sonnet-5-5"
-OPUS = "claude-opus-5-5"
+SONNET = "claude-sonnet-5-6"
+OPUS = "claude-opus-5-6"
 FABLE = "claude-fable-5-2"
 # Ordered cheapest first; a higher index is a stronger model.
 MODELS = (
     (HAIKU, "Haiku 5.5", "low"),
-    (SONNET, "Sonnet 5.5", "medium"),
-    (OPUS, "Opus 5.5", "high"),
+    (SONNET, "Sonnet 5.6", "medium"),
+    (OPUS, "Opus 5.6", "high"),
     (FABLE, "Fable 5.2", "high"),
 )
 RANK = {m[0]: i for i, m in enumerate(MODELS)}
@@ -213,11 +213,11 @@ def tables():
             "  legacy                        +1",
             "  legacy and money              +1 more",
             "  legacy and 2+ systems         +1 more",
-            f"  score 0-{OPUS_AT - 1}                   Sonnet 5.5",
-            f"  score {OPUS_AT}-{FABLE_AT - 1}                   Opus 5.5",
+            f"  score 0-{OPUS_AT - 1}                   Sonnet 5.6",
+            f"  score {OPUS_AT}-{FABLE_AT - 1}                   Opus 5.6",
             f"  score {FABLE_AT}+                    Fable 5.2",
-            "  risk 2                        Opus 5.5 at least",
-            "  docs only, risk below 2       Sonnet 5.5",
+            "  risk 2                        Opus 5.6 at least",
+            "  docs only, risk below 2       Sonnet 5.6",
             "Mechanical task types (size S or M): Haiku 5.5",
             "  " + ", ".join(sorted(MECHANICAL))]
     return "\n".join(rows)

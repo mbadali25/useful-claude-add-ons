@@ -16,6 +16,7 @@
 # .crew/verify.json: plugin/crew/tests/test_refresh_check.py's sabotage-anchor test reads it
 # with newline="" and matches LF-only anchors, so an autocrlf checkout must not add CR.
 .crew/verify.json text eol=lf
+# graph.json is no longer tracked (CLDDEV-276), so this line does nothing here. It stays
+# because `graphify hook install` appends it whenever it is missing, which would leave
+# every clone that installs the hook with a modified .gitattributes.
 graphify-out/graph.json merge=graphify
-# ai-connect's POSIX launcher has no extension for the *.sh rule to match
-plugin/ai-connect/bin/ai-connect text eol=lf

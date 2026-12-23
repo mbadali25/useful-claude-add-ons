@@ -47,9 +47,19 @@ one command after a bump or a ``scope_guard`` change leaves nothing stale. Each
 generator keeps its own logic; this script only runs its ``--check`` and, when
 that says stale, its write mode, then checks again.
 
+**The landing's changelog entry (CLDDEV-161).** ``--assemble`` turns the
+``changelog.d/<TICKET>.md`` fragments of the lanes being landed into one ``###``
+entry per plugin under ``## [Unreleased]``, a ``####`` part per fragment part,
+deletes the fragments, then does everything a plain run does. Run it in the
+landing commit, after the new version is set in ``marketplace.json``. With no
+fragment it is a plain run. It refuses, writing nothing, when a fragment is
+malformed or when the plugin's current version already has a changelog line,
+which means the new version was not set yet. ``check-changelog.py`` owns the
+fragment format; this script loads it rather than restating it.
+
 Run with no arguments to rewrite every block and regenerate every stale
 generated file. Run with ``--check`` to verify all of it is current -- it writes
-nothing, prints what is stale, and exits 1.
+nothing, prints what is stale, and exits 1. Neither touches a fragment.
 
 Exit codes: 0 everything current (or written), 1 something is stale under
 ``--check``, 2 a structural problem the script will not paper over (including a
@@ -59,10 +69,12 @@ generator that is missing, or still stale after its own write).
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import re
 import subprocess
 import sys
 from pathlib import Path
+from types import ModuleType
 from typing import NoReturn
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -414,6 +426,92 @@ def generated(check: bool) -> list[str]:
     return stale
 
 
+def changelog_rules() -> ModuleType:
+    """scripts/check-changelog.py as a module: it owns the fragment format."""
+    path = ROOT / "scripts" / "check-changelog.py"
+    if not path.is_file():
+        fail(f"{path.relative_to(ROOT)} does not exist, so no fragment can be read")
+    spec = importlib.util.spec_from_file_location("check_changelog", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def insert_entries(text: str, entries: str) -> str:
+    """Put ``entries`` above the first ``###`` under ``## [Unreleased]``."""
+    # Not splitlines(): it also breaks on control bytes such as 0x1D, which the
+    # history holds, and joining would rewrite them as newlines.
+    lines = text.split("\n")
+    fenced = inside = False
+    at = None
+    for index, line in enumerate(lines):
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+        elif fenced:
+            continue
+        elif inside and line.startswith(("## ", "### ")):
+            at = index
+            break
+        elif line.lower().startswith("## [unreleased]"):
+            inside = True
+    if not inside:
+        fail(f"{CHANGELOG} has no '## [Unreleased]' heading to assemble under")
+    if at is None:
+        return text.rstrip("\n") + f"\n\n{entries}\n"
+    # Everything above the insert point stays byte for byte, extra blank lines
+    # included; a blank line is added only where there is none.
+    before = "\n".join(lines[:at]) + "\n"
+    if not before.endswith("\n\n"):
+        before += "\n"
+    after = "\n".join(lines[at:])
+    return f"{before}{entries}\n\n{after}"
+
+
+def assemble() -> None:
+    """Move every changelog.d/ fragment into CHANGELOG.md (see the module docstring)."""
+    rules = changelog_rules()
+    changelog = ROOT / CHANGELOG
+    market = ROOT / rules.MARKETPLACE
+    for path in (changelog, market):
+        if not path.is_file():
+            fail(f"{path.relative_to(ROOT)} does not exist")
+    try:
+        versions = rules.parse_versions(read(market), "on disk")
+        parts, paths, problems = rules.fragments(str(ROOT), versions)
+    except rules.Unknown as exc:
+        fail(str(exc))
+    if problems:
+        fail("nothing assembled, malformed fragment(s):\n  " + "\n  ".join(problems))
+    if not parts:
+        print("sync-updates: no changelog fragments to assemble")
+        return
+    text = read(changelog)
+    entries = []
+    for name in sorted({part.name for part in parts}):
+        version = versions[name]
+        if rules.covered(text, name, version):
+            fail(f"nothing assembled: {name} {version} already has a {CHANGELOG} line. Set the new "
+                 f"{name} version first, then assemble")
+        own = [part for part in parts if part.name == name]
+        kinds = {part.kind for part in own}
+        kind = kinds.pop() if len(kinds) == 1 else "Changed"
+        tickets = ", ".join(dict.fromkeys(part.ticket for part in own))
+        blocks = [f"### {kind} - {name} {version} - batch: {tickets}"]
+        for part in own:
+            named = re.search(rf"(?<![\w-]){re.escape(part.ticket)}(?!\w)", part.title)
+            title = part.title if named else f"{part.title} ({part.ticket})"
+            blocks.append(f"#### {part.kind} - {name}: {title}")
+            if part.body:
+                blocks.append(part.body)
+        entries.append("\n\n".join(blocks))
+    # The changelog is written before any fragment goes, so a failure loses no note.
+    write(changelog, insert_entries(text, "\n\n".join(entries)))
+    for rel in paths:
+        (ROOT / rel).unlink()
+    print(f"sync-updates: assembled {len(paths)} fragment(s) into {len(entries)} {CHANGELOG} "
+          f"{'entry' if len(entries) == 1 else 'entries'}")
+
+
 def fail(message: str) -> NoReturn:
     print(f"sync-updates: {message}", file=sys.stderr)
     raise SystemExit(2)
@@ -421,12 +519,20 @@ def fail(message: str) -> NoReturn:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--check",
         action="store_true",
         help="verify the blocks are current; write nothing and exit 1 if any is stale",
     )
+    mode.add_argument(
+        "--assemble",
+        action="store_true",
+        help="landing commit only: move the changelog.d/ fragments into CHANGELOG.md first",
+    )
     args = parser.parse_args()
+    if args.assemble:
+        assemble()
 
     # One target README can host several blocks, so build each target's text once
     # and splice every source into it before comparing or writing.

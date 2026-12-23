@@ -27,10 +27,12 @@ open while wearing the label of a check that happened.
 """
 # pylint: disable=too-many-lines  # over 3400 after SRL-2308 r2; the split is owed (TODO.md)
 import fnmatch
+import functools
 import os
 import re
 import shlex
 
+import crew_arith
 import crew_pyinert
 
 # What crew may do when a skill it needs is NOT installed. Ordered least to most
@@ -1386,9 +1388,16 @@ _ANSI_ESCAPE_RE = re.compile(r"\\(?:([abeEfnrtv\\'\"?])|x([0-9A-Fa-f]{1,2})"
                              r"|u([0-9A-Fa-f]{1,4})|U([0-9A-Fa-f]{1,8})"
                              r"|([0-7]{1,3})|c(.))", re.DOTALL)
 _ANSI_SIMPLE = dict(zip("abeEfnrtv\\'\"?", "\a\b\x1b\x1b\f\n\r\t\v\\'\"?"))
-_BRACE_SEQ_RE = re.compile(r"^(-?\d+|[A-Za-z])\.\.(-?\d+|[A-Za-z])"
+_BRACE_CHAR_RE = re.compile(r"[{},]")
+_BRACE_SEQ_RE = re.compile(r"(-?\d+|[A-Za-z])\.\.(-?\d+|[A-Za-z])"
                            r"(?:\.\.-?\d+)?$")
 _BRACE_LIMIT = 4096
+# A line's readers ask the same questions of the WHOLE line once per command
+# on it, so padding a line with n commands cost n reads of all of it, and a
+# hook that times out refuses nothing (CLDDEV-307). Each function under
+# `_LINE_CACHE` is a pure function of its arguments, so a remembered answer
+# is the answer; the bound only limits memory.
+_LINE_CACHE = 4096
 
 
 def _ansi_c_decode(body):
@@ -1405,36 +1414,48 @@ def _ansi_c_decode(body):
     return _ANSI_ESCAPE_RE.sub(one, body)
 
 
+def _first_brace_list(word):
+    """`(start, end, alternatives)` of the first `{...}` in `word` that brace
+    expansion expands, or `(None, None, None)`. One pass: `opened` holds, for
+    each `{` not closed yet, where it and its own commas are."""
+    best, opened = (None, None, None), []
+    for match in _BRACE_CHAR_RE.finditer(word):
+        at, char = match.start(), match.group(0)
+        if char == "{":
+            opened.append([at])
+        elif not opened:
+            continue
+        elif char == ",":
+            opened[-1].append(at)
+        else:
+            cuts, found = opened.pop(), None
+            seq = _BRACE_SEQ_RE.match(word, cuts[0] + 1, at)
+            if len(cuts) > 1:
+                found = [word[a + 1:b] for a, b in zip(cuts, cuts[1:] + [at])]
+            elif seq and not seq.group(1).isalpha():
+                found = ["0"]
+            elif seq:
+                low, high = sorted(map(ord, seq.group(1, 2)))
+                found = [chr(k) for k in range(low, high + 1)]
+            if found is not None and (best[0] is None or cuts[0] < best[0]):
+                best = cuts[0], at, found
+            if best[0] is not None and not opened:
+                break  # whatever opens later starts later
+    return best
+
+
 def _brace_expand(word):
     """Every word bash's brace expansion could make of `word` (a numeric
     sequence stands for one digit), or None past `_BRACE_LIMIT` results."""
     out, todo = [], [word]
     while todo:
-        current, found = todo.pop(), None
-        start = current.find("{")
-        while start != -1 and found is None:
-            depth, cuts = 0, [start]
-            for j in range(start, len(current)):
-                depth += {"{": 1, "}": -1}.get(current[j], 0)
-                if current[j] == "," and depth == 1:
-                    cuts.append(j)
-                if depth == 0:
-                    seq = _BRACE_SEQ_RE.match(current[start + 1:j])
-                    if len(cuts) > 1:
-                        found = [current[a + 1:b]
-                                 for a, b in zip(cuts, cuts[1:] + [j])]
-                    elif seq and not seq.group(1).isalpha():
-                        found = ["0"]
-                    elif seq:
-                        low, high = sorted(map(ord, seq.group(1, 2)))
-                        found = [chr(k) for k in range(low, high + 1)]
-                    break
-            if found is not None:
-                todo.extend(current[:start] + alt + current[j + 1:]
-                            for alt in found)
-            start = current.find("{", start + 1)
+        current = todo.pop()
+        start, end, found = _first_brace_list(current)
         if found is None:
             out.append(current)
+        else:
+            todo.extend(current[:start] + alt + current[end + 1:]
+                        for alt in found)
         if len(out) + len(todo) > _BRACE_LIMIT:
             return None
     return out
@@ -1490,6 +1511,7 @@ def _name_candidates(text, shell):
                     yield bare.split("=", 1)[1]
 
 
+@functools.lru_cache(maxsize=_LINE_CACHE)
 def names_terraform(text, shell):
     """The first word `text` could make that names terraform, terragrunt or
     tofu, or None. PowerShell text arrives already normalised
@@ -1537,6 +1559,10 @@ _GATE_OPS = ("&>>", "<<<", "<<-", ";;&", "&&", "||", ";;", ";&", "|&", "<<",
 _GATE_PARAM_RE = re.compile(r"[A-Za-z0-9_#!@*?:%/=+^,.~\[\] -]*")
 _FD_WORD_RE = re.compile(r"^(?:\d+|\{[A-Za-z_][A-Za-z0-9_]*\})$")
 _FD_BOUNDARY = " \t\n;&|()"
+_DOLLAR_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|[0-9@*#?$!-]")
+_WORD_CHARS_RE = re.compile(r"\w+")
+_DIGITS_RE = re.compile(r"\d+")
+_BLANKS_RE = re.compile(r"[ \t]*")
 
 
 def _fd_prefix(text, pos, word):
@@ -1821,10 +1847,9 @@ class _GateReader:
         if nxt == '"' and not in_dq:
             self.pos += 2
             return self._double_quoted()
-        name = re.match(r"[A-Za-z_][A-Za-z0-9_]*|[0-9@*#?$!-]",
-                        self.text[self.pos + 1:])
+        name = _DOLLAR_NAME_RE.match(self.text, self.pos + 1)
         if name:
-            self.pos += 1 + name.end()
+            self.pos = name.end()
             return _HOLE
         self.pos += 1
         return "$"
@@ -1848,6 +1873,7 @@ class _GateReader:
         return _HOLE
 
 
+@functools.lru_cache(maxsize=_LINE_CACHE)
 def _verb_on_line(top):
     """1.2.35's question for a command word made at run time, unchanged
     (SRL-2308 r3 put it back): the Step 8 name, or any word dequoting to
@@ -1947,13 +1973,39 @@ _FALLBACK_SETTERS = frozenset((
 _PLAIN_OPTION_WRAPPERS = frozenset(("nohup", "setsid", "command", "builtin"))
 
 
+# `find . -exec find . -exec ...`: every find reads each `-exec` after it, the
+# inner finds' own too, so n of them inside one another took 2**n readings, and
+# 30 of them outlasted the hook timeout. Past this many readings within one
+# outermost find (six deep) the command is refused (CLDDEV-307).
+_NESTED_FINDS = 32
+
+
+class _NestedFinds:
+    """Counts the finds read while another is being read. Entered around each
+    reading; true when that is one too many. An outermost find starts again,
+    so any number of separate finds may stand on one line."""
+
+    def __init__(self):
+        self.open = self.read = 0
+
+    def __enter__(self):
+        self.read = self.read + 1 if self.open else 1
+        self.open += 1
+        return self.read > _NESTED_FINDS
+
+    def __exit__(self, *_exc):
+        self.open -= 1
+
+
 class _Line:  # pylint: disable=too-few-public-methods
     """What the fallback reads a command against: `text`, the code being
     split (a `bash -c` script, a substitution, or the line); `top`, the
-    whole line, which 1.2.35's rule (`_verb_on_line`) reads."""
+    whole line, which 1.2.35's rule (`_verb_on_line`) reads; `finds`, how
+    many finds were read inside one another."""
 
     def __init__(self, text, top):
         self.text, self.top = text, top
+        self.finds = _NestedFinds()
 
 
 class _CommandSplitter:
@@ -2361,6 +2413,37 @@ def _sets_unseen(words, rest):
     return any("$" in w or "`" in w for w in rest[1:])
 
 
+class _Known:
+    """The line's resolved variables as one command sees them: `values`, one
+    dict for the whole line, less any name first set at or after command
+    `index`. `cleared`, shared by the line's commands, is `_writes_near`'s."""
+    __slots__ = ("values", "first", "index", "cleared")
+
+    def __init__(self, values, first, index, cleared):
+        self.values, self.first = values, first
+        self.index, self.cleared = index, cleared
+
+    def __contains__(self, name):
+        return name in self.values and self.first[name] < self.index
+
+    def __getitem__(self, name):
+        return self.values[name]
+
+    def get(self, name):
+        return self.values[name] if name in self else None
+
+
+def _mentioned(word, names, sizes):
+    """The `names` raw `word` spells with no word character after them: each
+    is the end of a whole run of word characters. `sizes`: their lengths."""
+    for run in _WORD_CHARS_RE.findall(word):
+        for size in sizes:
+            if size > len(run):
+                break
+            if run[-size:] in names:
+                yield run[-size:]
+
+
 def _resolved_vars(commands, metas):  # pylint: disable=too-many-branches
     """name -> the literal values bash may give it on this line, for each
     variable crew can rely on (SRL-2308 r2). A variable counts only when
@@ -2387,7 +2470,7 @@ def _resolved_vars(commands, metas):  # pylint: disable=too-many-branches
             depth += words.count("{")  # `function g {`: a body follows
         rest = words[lead:]
         if depth < 0 or _sets_unseen(words, rest):
-            return [{} for _ in commands]
+            return [_Known({}, {}, 0, {})] * len(commands)
         top = meta["nest"] == 1 and before == 0 and \
             meta["before"] in (None, ";", "\n")
         settled = top and depth == 0 and \
@@ -2420,10 +2503,10 @@ def _resolved_vars(commands, metas):  # pylint: disable=too-many-branches
                     first.setdefault(name, index)
             continue
         scan.extend((w, None) for w in words)
+    sizes = sorted({len(n) for n in values})
     for word, _own in scan:
-        bare = _FALLBACK_REF_RE.sub(" ", word)
-        tainted.update(n for n in values
-                       if re.search(re.escape(n) + r"(?!\w)", bare))
+        tainted.update(_mentioned(_FALLBACK_REF_RE.sub(" ", word), values,
+                                  sizes))
     resolved = {n: v for n, v in values.items() if n not in tainted}
     while True:
         # A value naming another resolved variable (`S=$S/x`) is not
@@ -2435,7 +2518,8 @@ def _resolved_vars(commands, metas):  # pylint: disable=too-many-branches
             break
         for name in loops:
             del resolved[name]
-    return [{n: v for n, v in resolved.items() if first[n] < index}
+    cleared = {}
+    return [_Known(resolved, first, index, cleared)
             for index in range(len(commands))]
 
 
@@ -2714,7 +2798,7 @@ def _code_is_inert(code, hash_comments=False):
                 return False
             pos = end + len(quote)
         elif char.isalpha() or char == "_":
-            name = re.match(r"\w+", code[pos:]).group(0)
+            name = _WORD_CHARS_RE.match(code, pos).group(0)
             if name not in _INERT_NAMES:
                 return False
             pos += len(name)
@@ -3153,7 +3237,12 @@ def _py_without_text(code):
         if char not in "'\"":
             pos += 1
             continue
-        prefix = re.search(r"\w*$", code[:pos]).group(0).lower()
+        # The word right before the quote, a newline between them allowed.
+        last = pos - 1 if code[pos - 1:pos] == "\n" else pos
+        first = last
+        while first and (code[first - 1].isalnum() or code[first - 1] == "_"):
+            first -= 1
+        prefix = code[first:last].lower()
         quote = code[pos:pos + 3] if code[pos:pos + 3] in ("'''", '"""') \
             else char
         end = pos + len(quote)
@@ -3249,19 +3338,20 @@ def _py_static(code):  # pylint: disable=too-many-return-statements,too-many-bra
                                 for c in "\\$`{}%"):
                 return False
             pos = end + len(quote)
-            if code[pos:].lstrip(" \t")[:1] in ("'", '"', "[", "."):
+            after = _BLANKS_RE.match(code, pos).end()
+            if code[after:after + 1] in ("'", '"', "[", "."):
                 return False
             prev = "S"
         elif char == "#":
             end = code.find("\n", pos)
             pos = len(code) if end == -1 else end
         elif char.isalpha() or char == "_":
-            name = re.match(r"\w+", code[pos:]).group(0)
+            name = _WORD_CHARS_RE.match(code, pos).group(0)
             if name not in _PY_STATIC_NAMES:
                 return False
             pos, prev = pos + len(name), name[-1]
         elif char.isdigit():
-            number = re.match(r"\d+", code[pos:]).group(0)
+            number = _DIGITS_RE.match(code, pos).group(0)
             pos, prev = pos + len(number), "0"
             if code[pos:pos + 1].isalnum() or code[pos:pos + 1] in "._":
                 return False
@@ -3304,8 +3394,8 @@ def _perl_part_end(code, pos, delim):
         if char == "$":
             # What follows inside this part; a `|` delimiter ends it too.
             end = code.find(delim, pos + 1)
-            rest = code[pos:] if end == -1 else code[pos:end]
-            if not _PERL_SUB_VAR_RE.match(rest):
+            if not _PERL_SUB_VAR_RE.match(
+                    code, pos, len(code) if end == -1 else end):
                 return None
         pos += 1
     return None
@@ -3319,7 +3409,8 @@ def _perl_only_substitutes(code):
     if "`" in code:
         return False
     pos, seen = 0, False
-    while code[pos:].strip(" \t\r\n;"):
+    last = len(code.rstrip(" \t\r\n;"))
+    while pos < last:
         opened = _PERL_SUB_OPEN_RE.match(code, pos)
         if opened is None:
             return False
@@ -3336,6 +3427,7 @@ def _perl_only_substitutes(code):
     return seen
 
 
+@functools.lru_cache(maxsize=_LINE_CACHE)
 def _code_verdict(code, spec, top, dynamic=False, whole=False):
     """The word naming why interpreter `code` (of `spec`'s family) may run
     the tool, or None: the rule in the section comment. An
@@ -3547,6 +3639,7 @@ def _lookup_only(words, top):
             and names_terraform(top, "bash") is None)
 
 
+@functools.lru_cache(maxsize=_LINE_CACHE)
 def interpreted_on_line(text, stdin):
     """The precise path's question for an interpreter command (SRL-2308 r2):
     the word naming why an interpreter command in bash `text` may run the
@@ -3563,9 +3656,7 @@ def interpreted_on_line(text, stdin):
     line, found = _Line(text, text), False
     for words, meta, known in zip(commands, splitter.metas,
                                   _resolved_vars(commands, splitter.metas)):
-        while words and (words[0] in _FALLBACK_RESERVED
-                         or _FALLBACK_ASSIGN_RE.match(words[0])):
-            words = words[1:]
+        words = _past_assignments(words)
         if not words or _lookup_only(words, text):
             continue
         heads = range(len(words)) if _head_name(_dequote(
@@ -3882,6 +3973,15 @@ def _stream_editor_names(head, raw_words, line, resolved):
     return None
 
 
+def _past_assignments(words):
+    """Raw `words` after the reserved words and assignments leading them."""
+    at = 0
+    while at < len(words) and (words[at] in _FALLBACK_RESERVED
+                               or _FALLBACK_ASSIGN_RE.match(words[at])):
+        at += 1
+    return list(words[at:])
+
+
 def _run_time_word(line):
     """`(kind, word)` for a command word made at run time: 1.2.35's rule
     over the whole line, whatever follows the word (SRL-2308 r3)."""
@@ -3925,35 +4025,67 @@ def _last_part(word):
     return re.split(r"[/\\=]", _dequote(word).rstrip("/\\"))[-1]
 
 
+@functools.lru_cache(maxsize=_LINE_CACHE)
+def _line_writes(top):
+    """What line `top` may write: its redirection targets, as `(operator and
+    target, target)`, and each `_LINE_WRITERS` command (`sed` with `-i`), as
+    `(program, operand words)`, behind assignments and wrappers too."""
+    redirects = [m.group(0, 1) for m in _REDIRECT_TARGET_RE.finditer(top)]
+    writers = []
+    for segment in re.split(r"[;&|\n(){}`]", top):
+        words, at = _LINE_WORD_RE.findall(segment), 0
+        while at < len(words) and (
+                _FALLBACK_ASSIGN_RE.match(words[at])
+                or _head_name(_dequote(words[at])) in _FALLBACK_WRAPPERS):
+            at += 1
+            while at < len(words) and re.match(r"-|\d", words[at]):
+                at += 1  # the wrapper's options and duration
+        head = _head_name(_dequote(words[at])) if at < len(words) else ""
+        operands = words[at + 1:]
+        if head in _LINE_WRITERS and (head != "sed" or any(
+                re.match(r"-[a-zA-Z]*i|--in-place", _dequote(w))
+                for w in operands)):
+            writers.append((head, operands))
+    return redirects, writers
+
+
+@functools.lru_cache(maxsize=_LINE_CACHE)
+def _written_names(top):
+    """`(last parts, variables, run_time)` over every word `_line_writes`
+    finds on `top`; `run_time`: whether any of them holds an expansion."""
+    redirects, writers = _line_writes(top)
+    words = [target for _whole, target in redirects]
+    words += [w for _head, operands in writers for w in operands]
+    return (frozenset(map(_last_part, words)),
+            frozenset(n for w in words for n in _refs(w)),
+            any(re.search(r"[$`]", w) for w in words))
+
+
 def _line_writes_into(top, base, names):
     """True when line `top` may write, create, copy, move, link or chmod
     something at name `base` or into a directory the variables `names`
     spell: a redirection, or an operand of a `_LINE_WRITERS` command (`sed`
     with `-i`), naming either. With no `names`, any operand made at run
     time counts (fail closed)."""
-    def touches(word):
-        if _last_part(word) == base:
-            return True
-        return bool(_refs(word) & names) if names else \
-            bool(re.search(r"[$`]", word))
-    if any(touches(m.group(1)) for m in _REDIRECT_TARGET_RE.finditer(top)):
-        return True
-    for segment in re.split(r"[;&|\n(){}`]", top):
-        words = _LINE_WORD_RE.findall(segment)
-        while words and (_FALLBACK_ASSIGN_RE.match(words[0])
-                         or _head_name(_dequote(words[0]))
-                         in _FALLBACK_WRAPPERS):
-            words = words[1:]
-            while words and re.match(r"-|\d", words[0]):
-                words = words[1:]  # the wrapper's options and duration
-        head = _head_name(_dequote(words[0])) if words else ""
-        if head not in _LINE_WRITERS or head == "sed" and not any(
-                re.match(r"-[a-zA-Z]*i|--in-place", _dequote(w))
-                for w in words[1:]):
-            continue
-        if any(touches(w) for w in words[1:]):
-            return True
-    return False
+    bases, refs, run_time = _written_names(top)
+    return base in bases or \
+        (not refs.isdisjoint(names) if names else run_time)
+
+
+@functools.lru_cache(maxsize=_LINE_CACHE)
+def _refs_by_last_part(top):
+    """last part -> the variables spelled in the words of `top` ending so."""
+    out = {}
+    for word in _LINE_WORD_RE.findall(top):
+        out.setdefault(_last_part(word), set()).update(_refs(word))
+    return out
+
+
+@functools.lru_cache(maxsize=_LINE_CACHE)
+def _changing_verb(arg):
+    """True when argument `arg` is a verb that changes state."""
+    value = _dequote(arg).lower()
+    return value in _FALLBACK_VERBS or value.startswith("-destroy")
 
 
 def _path_program_trusted(args, top, base, names=frozenset()):
@@ -3961,14 +4093,9 @@ def _path_program_trusted(args, top, base, names=frozenset()):
     run with argument words `args`, keeps its literal name's trust: rules
     (a) and (b) in the section comment. `names`: the variables its own
     word spells; those spelling `.../base` elsewhere on `top` count too."""
-    for arg in args:
-        value = _dequote(arg).lower()
-        if value in _FALLBACK_VERBS or value.startswith("-destroy"):
-            return False
-    names = set(names)
-    for word in _LINE_WORD_RE.findall(top):
-        if _last_part(word) == base:
-            names |= _refs(word)
+    if any(map(_changing_verb, args)):
+        return False
+    names = set(names) | _refs_by_last_part(top).get(base, set())
     return not _line_writes_into(top, base, names)
 
 
@@ -4015,17 +4142,24 @@ _DIR_CHANGE_WORDS = frozenset(("cd", "pushd", "popd", "-C", "-D", "-execdir",
 _DIR_ANYWHERE_RE = re.compile(r"(?<![\w.-])(?:cd|pushd|popd)(?![\w-])")
 
 
+@functools.lru_cache(maxsize=_LINE_CACHE)
+def _changes_directory(top):
+    """True when any word line `top` could make changes directory."""
+    return any(c in _DIR_CHANGE_WORDS or c.startswith(("-C", "-D"))
+               or c.startswith(("--chdir", "--working-directory"))
+               for c in _name_candidates(top, "bash"))
+
+
 def _relative_after_dir_change(word, top):
     """True when raw command `word` is a program by relative path and line
     `top` may change directory: the rule in the section comment above."""
     value = _dequote(word)
     if "/" not in value or value.startswith(("/", "~")):
         return False
-    return any(c in _DIR_CHANGE_WORDS or c.startswith(("-C", "-D"))
-               or c.startswith(("--chdir", "--working-directory"))
-               for c in _name_candidates(top, "bash"))
+    return _changes_directory(top)
 
 
+@functools.lru_cache(maxsize=_LINE_CACHE)
 def _without_data_heredocs(top):
     """Line `top` without the heredoc bodies that are data only: a quoted
     body fed to a bare `cat` at the top level whose output is not piped or
@@ -4056,6 +4190,7 @@ def _literal_dir(raw):
     return (value.rstrip("/") or "/") if value.startswith("/") else None
 
 
+@functools.lru_cache(maxsize=_LINE_CACHE)
 def _dir_targets(top):  # pylint: disable=too-many-branches
     """The literal absolute directories line `top` changes into, or None
     when a change goes anywhere else or is not read here: the rule in the
@@ -4090,46 +4225,50 @@ def _dir_targets(top):  # pylint: disable=too-many-branches
     return dirs or None
 
 
+@functools.lru_cache(maxsize=_LINE_CACHE)
+def _near_operands(top):
+    """`(words, last parts)`: the files line `top` may write, for
+    `_writes_near` -- no descriptor, option, mode or owner among them."""
+    redirects, writers = _line_writes(top)
+    words = [target for whole, target in redirects if not (
+        ">&" in whole and re.fullmatch(r"\d+|-", target))]  # `2>&1`
+    for head, operands in writers:
+        operands = [w for w in operands if not re.match(r"[-+]", w)]
+        # `chmod` and `chown`: the mode or owner first.
+        words += operands[1:] if head in ("chmod", "chown") else operands
+    return words, frozenset(map(_last_part, words))
+
+
 def _writes_near(top, base, dirs, resolved):
     """True when line `top` may write, create, copy, move, link or chmod
     something at name `base`, into one of `dirs`, at a relative path, or at
-    a path crew cannot spell: rule (b) in the section comment above."""
-    def touches(raw):
-        if _last_part(raw) == base:
-            return True
+    a path crew cannot spell: rule (b) in the section comment above.
+
+    Which operand reaches a place other than `base` depends on `top` (`dirs`
+    is `_dir_targets(top)`) and `resolved` alone, and a later command only
+    knows more variables, each with the same values: an operand cleared for
+    one command stays cleared for the rest, so the line's commands clear
+    each operand once between them (`resolved.cleared`, CLDDEV-307)."""
+    operands, bases = _near_operands(top)
+    if base in bases:
+        return True
+    sizes = {len(d) for d in dirs}
+
+    def reaches(raw):
         for spelling in _resolve_word(raw, resolved) or [None]:
             if spelling is None or re.search(r"[$`*?\[{~]", spelling):
                 return True
             value = _dequote(spelling)
-            if not value.startswith("/") or any(
-                    value == d or value.startswith(d.rstrip("/") + "/")
-                    for d in dirs):
+            if not value.startswith("/") or "/" in dirs or any(
+                    value[:n] in dirs and value[n:n + 1] in ("", "/")
+                    for n in sizes):
                 return True
         return False
-    for match in _REDIRECT_TARGET_RE.finditer(top):
-        if ">&" in match.group(0) and re.fullmatch(r"\d+|-", match.group(1)):
-            continue  # `2>&1`: a descriptor, not a file
-        if touches(match.group(1)):
-            return True
-    for segment in re.split(r"[;&|\n(){}`]", top):
-        words = _LINE_WORD_RE.findall(segment)
-        while words and (_FALLBACK_ASSIGN_RE.match(words[0])
-                         or _head_name(_dequote(words[0]))
-                         in _FALLBACK_WRAPPERS):
-            words = words[1:]
-            while words and re.match(r"-|\d", words[0]):
-                words = words[1:]
-        head = _head_name(_dequote(words[0])) if words else ""
-        if head not in _LINE_WRITERS or head == "sed" and not any(
-                re.match(r"-[a-zA-Z]*i|--in-place", _dequote(w))
-                for w in words[1:]):
-            continue
-        operands = [w for w in words[1:] if not re.match(r"[-+]", w)]
-        if head in ("chmod", "chown"):
-            operands = operands[1:]  # the mode or owner
-        if any(touches(w) for w in operands):
-            return True
-    return False
+    at = resolved.cleared.get(top, 0)
+    while at < len(operands) and not reaches(operands[at]):
+        at += 1
+    resolved.cleared[top] = at
+    return at < len(operands)
 
 
 def _relative_trusted(words, resolved, top):
@@ -4140,10 +4279,8 @@ def _relative_trusted(words, resolved, top):
     dirs = _dir_targets(top)
     if dirs is None:
         return False
-    for arg in words[1:]:
-        value = _dequote(arg).lower()
-        if value in _FALLBACK_VERBS or value.startswith("-destroy"):
-            return False
+    if any(map(_changing_verb, words[1:])):
+        return False
     return not _writes_near(top, _last_part(words[0]), dirs, resolved)
 
 
@@ -4155,10 +4292,7 @@ def _fallback_command(words, resolved, line, wrapper=None, meta=None):  # pylint
     `wrapper`: the wrapper whose own scan called this, which reads every
     later word itself, so a wrapper here does not scan again (a chain of
     wrappers stays linear)."""
-    words = list(words)
-    while words and (words[0] in _FALLBACK_RESERVED
-                     or _FALLBACK_ASSIGN_RE.match(words[0])):
-        words = words[1:]
+    words = _past_assignments(words)
     if not words:
         return None, None
     if _made_at_run_time(words[0], resolved):
@@ -4227,7 +4361,9 @@ def _fallback_command(words, resolved, line, wrapper=None, meta=None):  # pylint
             _dequote(rest[0]) in _FALLBACK_RUNNERS[head]:
         head, rest = "npx", rest[1:]
     if head == "find":
-        return _fallback_find(words, rest, resolved, line, meta)
+        with line.finds as too_many:
+            return ("tool", words[0]) if too_many else \
+                _fallback_find(words, rest, resolved, line, meta)
     if head == "command" and any(
             w[:1] == "-" and w[:2] != "--" and set(w[1:]) & set("vV")
             for w in rest):
@@ -4246,11 +4382,19 @@ def _fallback_command(words, resolved, line, wrapper=None, meta=None):  # pylint
         # unless it follows the literal program a `_PLAIN_OPTION_WRAPPERS`
         # wrapper runs (its argument, not its command).
         program, starts = None, _wrapped_program(head, rest)
+        runners = 0
         for index, word in enumerate(rest):
             if word.startswith("-") or _FALLBACK_ASSIGN_RE.match(word):
                 continue
             if program and _made_at_run_time(word, resolved):
                 continue
+            if _runs_nothing_else(word):
+                if program is None and index == starts:
+                    program = word
+                continue
+            runners += _runs_code(word)
+            if runners > _WRAPPED_RUNNERS:
+                return "tool", word
             found = _fallback_command(rest[index:], resolved, line, head,
                                       meta)
             if found[0] is not None:
@@ -4260,6 +4404,29 @@ def _fallback_command(words, resolved, line, wrapper=None, meta=None):  # pylint
                     not _runs_other(_head_name(_dequote(word))):
                 program = word
     return None, None
+
+
+# Each program among a wrapper's words that runs other code (`_runs_code`) has
+# every word after it read as its arguments. Past this many the line is refused
+# rather than read that slowly (CLDDEV-307).
+_WRAPPED_RUNNERS = 64
+_PLAIN_NAME_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.+-]*")
+
+
+def _runs_code(word):
+    """True when raw `word` names a program its own arguments decide."""
+    head = _head_name(_dequote(word))
+    return bool(_runs_other(head) or _AWK_NAMES_RE.match(head)
+                or _SED_NAMES_RE.match(head))
+
+
+def _runs_nothing_else(word):
+    """True when raw `word` behind a wrapper is a bare name that is neither
+    the tool nor anything `_fallback_command` reads further for: it would
+    answer `(None, None)` whatever follows."""
+    return _PLAIN_NAME_RE.fullmatch(word) is not None and \
+        word not in _FALLBACK_RESERVED and not _runs_code(word) and \
+        names_terraform(word, "bash") is None
 
 
 def _wrapped_program(head, rest):
@@ -4318,6 +4485,7 @@ def _fallback_find(words, rest, resolved, line, meta):
     return None, None
 
 
+@functools.lru_cache(maxsize=_LINE_CACHE)
 def command_word_names_tool(text, depth=0, top=None):
     """The word naming terraform, terragrunt or tofu at a command-word
     position of bash `text`, or None -- the fallbacks' question (SRL-2308).
@@ -4386,6 +4554,7 @@ def _changes_lookup(words):
         re.match(r"PATH(?:\+?=|$)", _dequote(w)) for w in words[lead + 1:])
 
 
+@functools.lru_cache(maxsize=_LINE_CACHE)
 def _ifs_splits(text):
     """True when bash `text` may make IFS split on something other than
     blanks: an `IFS=` whose value, quotes removed, is not only spaces, tabs
@@ -4990,18 +5159,22 @@ _TF_TOOL = _TerraformTool()
 
 
 def _find_exec_trigger(args, top, helpers, depth, line, tool=_TF_TOOL):
-    """`find -exec CMD ... ;|+`: each command it runs, read as one."""
-    for index, arg in enumerate(args):
-        if arg not in _FIND_EXEC:
-            continue
-        sub = []
-        for word in args[index + 1:]:
-            if word in (";", "+"):
-                break
-            sub.append(word.replace("{}", _HOLE))  # a path found at run time
-        found = _argv_trigger(sub, top, helpers, depth, line, tool)
-        if found is not None:
-            return found[0], True
+    """`find -exec CMD ... ;|+`: each command it runs, read as one. Too many
+    finds inside one another could not be told (`_NestedFinds`)."""
+    with line.setdefault("finds", _NestedFinds()) as too_many:
+        if too_many:
+            return "find", True
+        for index, arg in enumerate(args):
+            if arg not in _FIND_EXEC:
+                continue
+            sub = []
+            for word in args[index + 1:]:
+                if word in (";", "+"):
+                    break
+                sub.append(word.replace("{}", _HOLE))  # a path found at run time
+            found = _argv_trigger(sub, top, helpers, depth, line, tool)
+            if found is not None:
+                return found[0], True
     return None
 
 
@@ -5109,6 +5282,20 @@ def _copies_terraform(cmds, head_name, copiers=_GATE_COPIERS,
 
 
 def _bash_trigger(text, top, helpers, depth, line=None, tool=_TF_TOOL):
+    """`_bash_trigger_as_read`, asked again with each arithmetic `<<` as a
+    word when it finds nothing: both readers take one for a here-document
+    and would read the lines after it as data (CLDDEV-299)."""
+    found = _bash_trigger_as_read(text, top, helpers, depth, line, tool)
+    if found is None:
+        plain = crew_arith.shifts_as_words(text)
+        if plain != text:
+            found = _bash_trigger_as_read(
+                plain, plain if top == text else crew_arith.shifts_as_words(top),
+                helpers, depth, line, tool)
+    return found
+
+
+def _bash_trigger_as_read(text, top, helpers, depth, line, tool):
     """`(word, unseen)` for the first command in `text` that runs the gated
     tool, with `unseen` true when ANY such command is unseen. `line` is
     shared with every nested script, so a copy made inside `bash -c` still
@@ -5364,6 +5551,7 @@ def ps_eval_script(args):
     return " ".join(script), sure
 
 
+@functools.lru_cache(maxsize=_LINE_CACHE)
 def _ps_verb_on_line(normal):
     """`_verb_on_line` for normalised PowerShell."""
     named = names_terraform(normal, "powershell")

@@ -469,7 +469,7 @@ the grant, handles that case (send to the name as given, report `could not verif
 ### The coordinator and lane model pins (L-0799)
 
 The coordinator is **a model pin on an existing role**, not a fifth role: `dev.roles.coordinator`
-(`{"provider": "claude", "model": "claude-opus-5-5"}`) in the open `dev.roles` table, default
+(`{"provider": "claude", "model": "claude-opus-5-6"}`) in the open `dev.roles` table, default
 **unset**, so nothing changes for anyone who sets nothing. No agent file, persona or roster entry
 backs it, and `crew_config.py --models` / `/crew:model` list it as a `role-pin` row like any pin.
 `crew_wave.py start` prints `coordinator: model <id>` when the pin is a claude pin with a model;

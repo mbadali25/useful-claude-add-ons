@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SessionStart hook. Thin wrapper - the logic lives in bridge_status.py so the
-# bash and PowerShell paths cannot drift.
+# wrapper stays thin.
 #
 # This hook cannot block: SessionStart has no exit code that stops anything
 # the way PostToolUse's exit 2 does, so there is no fail-open/fail-closed
@@ -47,7 +47,7 @@ _bridge_status_resolve_python() {
     # lives never decides. A WindowsApps alias is tried like anything else.
     # crew 1.0's Windows burn-in: a path rule plus first-match-per-name
     # discarded three WORKING aliases and never reached the real python.exe
-    # behind them. bridge-status.ps1 walks the same order, so both flavours agree.
+    # behind them.
     while IFS= read -r candidate; do
       [ -n "$candidate" ] || continue
       # The remaining budget, not a flat 3s, bounds THIS candidate's probe: a

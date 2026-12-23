@@ -1242,7 +1242,8 @@ declared done.
 ## The staleness triggers are unsatisfiable for tracked artifacts
 
 `crew_state.py` flags `graphStale`, `diagramsStale` and `knowledgeBehind` on a
-strict `anchor != HEAD` comparison. All three artifacts are tracked
+strict `anchor != HEAD` comparison. All three artifacts were tracked when this was
+filed (`graph.json` is not since CLDDEV-276, 2026-12-21)
 (`graphify-out/graph.json`, `docs/diagrams/*.mmd`, `.crew/codemap/*.md`), so
 committing a refresh advances HEAD past the sha the refresh just recorded. The
 condition is true the instant it is fixed and can never be cleared.
@@ -4086,22 +4087,8 @@ context clear, so the open items live here where they are tracked.
   still be accepted by pm-pulse.ps1 where pm-pulse.sh would reject it. Did not block:
   fixing it means widening a file this ticket did not name.
 
-- **`vault-capture.ps1` discards `vault_capture.py`'s own exit code, unlike its
-  `.sh` twin.** `plugin/obsidian-vault/hooks/scripts/vault-capture.ps1:115` runs
-  `& $py (Join-Path $dir 'vault_capture.py') $Trigger` then unconditionally
-  `exit 0`, pre-dating the Windows-audit-wave-3 change to this file (confirmed by
-  reading the version before this ticket's edit - same unconditional `exit 0`).
-  `vault-capture.sh` `exec`s python instead, so its own exit code IS
-  `vault_capture.py`'s. The divergence is invisible for the hook path (SessionEnd/
-  PreCompact ignore a non-blocking hook's exit code either way) but bites the
-  `--selftest` CLI diagnostic specifically: `vault_capture.py --selftest` exits 1
-  and writes "selftest FAIL: no vault resolved" on stderr when no vault is
-  configured, and a human or script driving that through `vault-capture.ps1
-  -Trigger --selftest` sees exit 0 (success) despite the FAIL on stderr - exit code
-  and message disagree. Did not block Windows audit wave 3: that ticket's brief
-  scoped the interpreter-resolver shape and the UTF-8 stdin decode, not
-  `--selftest` exit-code parity between the two flavours, and the asymmetry
-  predates this change.
+- CLOSED 2026-12-21 (CLDDEV-192): `vault-capture.ps1` discarded
+  `vault_capture.py`'s exit code. The `.ps1` hooks were deleted.
 
 ## Filed 2026-09-22 by the mermaid-svg-bitbucket CRLF-digest fix developer, corrected 2026-09-22
 

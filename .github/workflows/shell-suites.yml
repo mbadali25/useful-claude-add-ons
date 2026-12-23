@@ -68,24 +68,13 @@ jobs:
       # to trust - a number restated here would drift out from under this
       # comment the next time a case is added, so it is deliberately not
       # restated (CLAUDE.md's "a self-referential count changes itself").
-      # Its own .ps1 sub-cases (test_vault_guard_sh.sh,
-      # test_bridge_capture_sh.sh, test_ps1_legacy_args.sh, the flavour guard)
-      # resolve pwsh via a bare `command -v pwsh`; GitHub's ubuntu-latest image
-      # ships pwsh at /usr/bin/pwsh (see the "PowerShell static checks" step in
-      # marketplace.yml, which already relies on it), so those sub-cases are
-      # expected to run here, not skip. run-tests.sh itself now exits 77, not
-      # 0, when a sub-case skipped for a missing tool and nothing FAILED (same
-      # convention render.sh uses for a missing mmdc) - but GitHub Actions has
-      # no SKIP status for a step: ANY nonzero exit, 77 included, fails the
-      # step and turns the job red. That is the INTENDED behaviour here, not a
-      # gap to paper over with continue-on-error: this runner is expected to
-      # carry pwsh, so its absence is a real problem with the runner image,
-      # not a soft "some cases didn't run" note. If this step ever goes red,
-      # read the log first - exit 77 here means TOOL MISSING on the runner,
-      # not a failed test, so do not chase it as a code regression before
-      # checking whether pwsh is still on this image. Was green locally and
-      # run by nothing until this line - this plugin's own suite had no CI
-      # step at all before, only `claude plugin validate` in marketplace.yml.
+      # run-tests.sh exits 77, not 0, when a sub-suite printed a SKIP and
+      # nothing FAILED (same convention render.sh uses for a missing mmdc) -
+      # and GitHub Actions has no SKIP status for a step, so 77 turns the job
+      # red. That is intended: read the log first, exit 77 means a TOOL
+      # MISSING on the runner, not a failed test. Was green locally and run by
+      # nothing until this line - this plugin's own suite had no CI step at
+      # all before, only `claude plugin validate` in marketplace.yml.
       - name: obsidian-vault -- hook and bridge regression suite
         if: steps.select.outputs.obsidian_vault != 'false'
         run: bash plugin/obsidian-vault/hooks/scripts/_test/run-tests.sh

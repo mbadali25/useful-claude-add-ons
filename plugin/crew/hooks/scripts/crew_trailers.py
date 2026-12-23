@@ -89,6 +89,14 @@ _UNRESOLVABLE = ("$", "%", "`")
 # Sibling modules are imported where they are used, not at the top: an import
 # failure must reach `main`'s catch-all and be "unknown" (exit 2), not a
 # traceback, whose exit 1 is the FINDING code.
+def _both_readings(command):
+    """`command`, and again with each arithmetic `<<` as a word when it has
+    one: `_strip_bodies` takes `((x=1<<n))` for a here-document and would drop
+    the commit on the next line (CLDDEV-299)."""
+    import crew_arith  # pylint: disable=import-outside-toplevel
+    return dict.fromkeys((command, crew_arith.shifts_as_words(command)))
+
+
 def _common():
     import crew_common  # pylint: disable=import-outside-toplevel
     return crew_common
@@ -258,7 +266,7 @@ def writes_commit(command):
     """True when `command` runs a commit-writing git or gh invocation."""
     if not isinstance(command, str):
         return False
-    return bool(_commits(command)[0])
+    return any(_commits(reading)[0] for reading in _both_readings(command))
 
 
 def _message_files(args):
@@ -292,6 +300,12 @@ def commit_refusal(command, tokens, cwd, unknown=None):
     commit-writing command and nothing else. Every reason names the key."""
     if not isinstance(command, str):
         return None
+    reasons = (_refusal_as_read(reading, tokens, cwd, unknown)
+               for reading in _both_readings(command))
+    return next((reason for reason in reasons if reason), None)
+
+
+def _refusal_as_read(command, tokens, cwd, unknown):
     commits, text = _commits(command)
     if not commits:
         return None

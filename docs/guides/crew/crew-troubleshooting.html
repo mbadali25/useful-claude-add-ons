@@ -852,6 +852,29 @@ the same short list a saved probe gets. Other readers, such as <code>head</code>
 <code>cat &gt;</code>. You may use one literal assignment
 to set the destination. Otherwise, pipes, redirects, quotes, variables,
 substitutions, globs, comments and assignments keep the body under review.</p>
+<p>Put a space or an operator after the closing quote of a delimiter: Bash reads <code>'EOF'2&gt;&amp;1</code> as
+the delimiter <code>EOF2</code>, so the guard judges such a body in full.</p>
+<p>The guard also judges the body in full when it cannot follow the command to the here-document.
+That covers an opener inside a comment, a quote or another here-document, and one that comes after
+backticks, <code>((</code>, <code>&lt;(</code>, an array assignment, or a carriage return. If a harmless body is
+refused, put the here-document in a command of its own, or save the file with the Write tool.</p>
+<p>In Bash, this plain command no longer counts as a change to the machine trust setting:</p>
+<ul>
+<li>A search or listing that only names the setting. Every command that runs must be a
+  reader, such as <code>grep</code>, <code>rg</code>, <code>cat</code>, <code>head</code>, <code>ls</code>, <code>git log</code>, <code>git diff</code> or <code>git show</code>,
+  with no output saved to a file. Beside any other program, the name still triggers the guard.
+  Only common read-only options are accepted, spelled in full, and no word may start with an
+  unquoted wildcard: write <code>./*.md</code>, not <code>*.md</code>.</li>
+</ul>
+<p>The only variables these commands may use are <code>$HOME</code> and ones set earlier in the same command
+to one plain word, with a short or lowercase name. Set them on their own, not after <code>&amp;&amp;</code>, in a
+pipe or inside a branch. A copy beside a listing of your home folder is judged as
+before: put the listing in a separate command.</p>
+<p>A saved note or script that names the setting can still trigger the guard. Save it with the
+Write tool instead.</p>
+<p>The wildcard check also accepts <code>python -m py_compile FILES</code> when the command does nothing
+else but read. After a <code>cd</code>, inside a loop or beside another program it is judged as before.
+PowerShell commands get none of these allowances.</p>
 <p>The guard still checks the whole script for trust commands, imports, assembled commands,
 store writes and overrides. You can also feed Python directly with
 <code>python3 - &lt;&lt;'EOF'</code> or save the script with the Write tool and run it separately.</p>
@@ -1818,6 +1841,22 @@ runs but the visual rule never passes.</p>
   Install Git for Windows", now appears only when no candidate <code>bin/bash.exe</code> exists. A third message,
   "found Git Bash but it failed its self-test", means the file ran and exited non-zero for a reason that
   is not load; repair or reinstall Git for Windows.</li>
+<li><strong>The same message at the end of every turn (Stop), then <code>crew-hook: UNKNOWN (Git Bash could not be
+  told, not a pass)</code>.</strong> At <code>Stop</code> a could-not-tell answer no longer loops. The completion audit runs
+  directly in Python when a direct route exists, because it needs no Git Bash on Windows, and a real
+  block from it still blocks. With no direct route (<code>CREW_HOOK_DIRECT=0</code>, or <code>CLAUDE_PROJECT_DIR</code> unset),
+  or an audit that reaches no verdict, the audit is a fault and the Stop blocks every time; the bound
+  below never covers it. verify-gate's
+  checks and context-watch are reported as not run. A fresh Stop is blocked at most 2 times per session
+  and project, and the message counts the block (first, then second). After that the Stop is let
+  through with the UNKNOWN notice. Past that point verify-gate's checks AND context-watch's handoff
+  request are skipped on each fresh Stop, until a Stop where Git Bash answers resets the count. A
+  continuation turn is let through at once, but only when the payload holds one of verify-gate's own two
+  spellings, <code>"stop_hook_active": true</code> or <code>"stop_hook_active":true</code>; on that turn only context-watch's
+  auto-clear is lost. Any other spelling counts as a fresh Stop. Each outcome writes a <code>gitbash-unknown</code>
+  row to <code>.crew/guard.log</code> (only when <code>.crew/</code> already exists). If the count file in the temp directory
+  cannot be read or written, the Stop is blocked and the message says so. None of this applies to a
+  missing or broken Git Bash, or to tool calls and prompts: those still block every time.</li>
 <li><strong><code>pwsh</code> is not on Git Bash's <code>PATH</code>.</strong> Every script that shells out to PowerShell names it by an
   absolute path or resolves it explicitly; a bare <code>pwsh</code> in a hand-typed command fails as "command
   not found", which is easy to misread as PowerShell itself being broken.</li>

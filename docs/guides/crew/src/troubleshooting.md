@@ -680,6 +680,34 @@ the same short list a saved probe gets. Other readers, such as `head`, `git diff
 to set the destination. Otherwise, pipes, redirects, quotes, variables,
 substitutions, globs, comments and assignments keep the body under review.
 
+Put a space or an operator after the closing quote of a delimiter: Bash reads `'EOF'2>&1` as
+the delimiter `EOF2`, so the guard judges such a body in full.
+
+The guard also judges the body in full when it cannot follow the command to the here-document.
+That covers an opener inside a comment, a quote or another here-document, and one that comes after
+backticks, `((`, `<(`, an array assignment, or a carriage return. If a harmless body is
+refused, put the here-document in a command of its own, or save the file with the Write tool.
+
+In Bash, this plain command no longer counts as a change to the machine trust setting:
+
+- A search or listing that only names the setting. Every command that runs must be a
+  reader, such as `grep`, `rg`, `cat`, `head`, `ls`, `git log`, `git diff` or `git show`,
+  with no output saved to a file. Beside any other program, the name still triggers the guard.
+  Only common read-only options are accepted, spelled in full, and no word may start with an
+  unquoted wildcard: write `./*.md`, not `*.md`.
+
+The only variables these commands may use are `$HOME` and ones set earlier in the same command
+to one plain word, with a short or lowercase name. Set them on their own, not after `&&`, in a
+pipe or inside a branch. A copy beside a listing of your home folder is judged as
+before: put the listing in a separate command.
+
+A saved note or script that names the setting can still trigger the guard. Save it with the
+Write tool instead.
+
+The wildcard check also accepts `python -m py_compile FILES` when the command does nothing
+else but read. After a `cd`, inside a loop or beside another program it is judged as before.
+PowerShell commands get none of these allowances.
+
 The guard still checks the whole script for trust commands, imports, assembled commands,
 store writes and overrides. You can also feed Python directly with
 `python3 - <<'EOF'` or save the script with the Write tool and run it separately.
@@ -1514,6 +1542,22 @@ runs but the visual rule never passes.
   Install Git for Windows", now appears only when no candidate `bin/bash.exe` exists. A third message,
   "found Git Bash but it failed its self-test", means the file ran and exited non-zero for a reason that
   is not load; repair or reinstall Git for Windows.
+- **The same message at the end of every turn (Stop), then `crew-hook: UNKNOWN (Git Bash could not be
+  told, not a pass)`.** At `Stop` a could-not-tell answer no longer loops. The completion audit runs
+  directly in Python when a direct route exists, because it needs no Git Bash on Windows, and a real
+  block from it still blocks. With no direct route (`CREW_HOOK_DIRECT=0`, or `CLAUDE_PROJECT_DIR` unset),
+  or an audit that reaches no verdict, the audit is a fault and the Stop blocks every time; the bound
+  below never covers it. verify-gate's
+  checks and context-watch are reported as not run. A fresh Stop is blocked at most 2 times per session
+  and project, and the message counts the block (first, then second). After that the Stop is let
+  through with the UNKNOWN notice. Past that point verify-gate's checks AND context-watch's handoff
+  request are skipped on each fresh Stop, until a Stop where Git Bash answers resets the count. A
+  continuation turn is let through at once, but only when the payload holds one of verify-gate's own two
+  spellings, `"stop_hook_active": true` or `"stop_hook_active":true`; on that turn only context-watch's
+  auto-clear is lost. Any other spelling counts as a fresh Stop. Each outcome writes a `gitbash-unknown`
+  row to `.crew/guard.log` (only when `.crew/` already exists). If the count file in the temp directory
+  cannot be read or written, the Stop is blocked and the message says so. None of this applies to a
+  missing or broken Git Bash, or to tool calls and prompts: those still block every time.
 - **`pwsh` is not on Git Bash's `PATH`.** Every script that shells out to PowerShell names it by an
   absolute path or resolves it explicitly; a bare `pwsh` in a hand-typed command fails as "command
   not found", which is easy to misread as PowerShell itself being broken.
