@@ -1,4 +1,4 @@
-"""CLDDEV-305 and CLDDEV-311 mutations (a subshell skipped as arithmetic, a `${ }` ended late), in `sabotage.py`'s tuple shape.
+"""CLDDEV-305 and CLDDEV-311 mutations (a skipped subshell, a `${ }` ended late), in `sabotage.py`'s tuple shape.
 
 UNWIRED for the reason `arith_shift_mutations.py` gives: `sabotage*.py` is review harness and
 `env_guard.py` is not. Run it with `sabotage.py`'s own machinery:
