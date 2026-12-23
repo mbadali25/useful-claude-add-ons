@@ -238,6 +238,16 @@ read entries under any `## [` heading.
 - crew 1.3.321: re-bump only - commit 6e5591d28 (PR #925, tests only: a slower deep-match control so it fails on Linux) changed plugin/crew after 1.3.320 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 - crew 1.3.322: re-bump only - commits 44d5ade84 and a773b5b0c (PR #925, tests only: the guard timing limits are in calibration units, not seconds) changed plugin/crew after 1.3.321 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 
+### Fixed - crew 1.3.325 - batch: CLDDEV-311
+
+#### Fixed - crew: the environment guard judges `((env))` handed to sh, dash or ash (CLDDEV-311)
+
+- **Summary.** With the environment guard on, `dash -c '((env))'` and `{ : ${x:-{}; env; }` are now refused; both print the environment and were allowed.
+- dash and ash have no `(( ))` command and run the text as a subshell. The guard now reads a `((` as commands in text handed to any shell but bash, zsh, ksh and mksh, and in text for `watch`, `ssh`, `su -c`, `wsl` and `$SHELL -c`, whose shell is not known.
+- A `${ }` now ends where bash ends it: a plain `{`, a quoted brace or, in sh, an apostrophe inside it no longer hides the commands after it, and `${x:-<(env)}` is judged.
+- Nothing that was refused before is now allowed. Some arithmetic handed to sh, such as `sh -c '((x*2>3))'`, can now be refused, and so can `${ }` nested more than 40 deep with no parenthesis in the command.
+- Some arithmetic sent to sh or ssh, for example `sh -c '((x=1<<2))'`, is now refused.
+
 ### Security - crew 1.3.324 - batch: CLDDEV-312
 
 #### Security - crew: more ways to run text PowerShell's parser read are refused (CLDDEV-312)
