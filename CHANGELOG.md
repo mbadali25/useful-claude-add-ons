@@ -238,6 +238,14 @@ read entries under any `## [` heading.
 - crew 1.3.321: re-bump only - commit 6e5591d28 (PR #925, tests only: a slower deep-match control so it fails on Linux) changed plugin/crew after 1.3.320 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 - crew 1.3.322: re-bump only - commits 44d5ade84 and a773b5b0c (PR #925, tests only: the guard timing limits are in calibration units, not seconds) changed plugin/crew after 1.3.321 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 
+### Fixed - crew 1.3.327 - batch: CLDDEV-317
+
+#### Fixed - crew: a failed read of the endpoint ledger no longer erases it (CLDDEV-317)
+
+- **Summary.** Recording an endpoint no longer replaces the whole list when the list is there but cannot be read; crew now refuses and says so.
+- `declare_endpoint` and `record_scan_artifact` took a `.crew/endpoints.json` they could not read or parse for an empty one, so the next write dropped every earlier record and reported success. A failed read is now tried 3 times, then refused with an error; a ledger that is not valid JSON or has the wrong shape is refused at once (CLDDEV-317).
+- The 20-thread concurrency test now checks what every caller was told, so a writer refused at the 5 s lock deadline on a slow machine no longer reads as a lost record. The deadline is unchanged.
+
 ### Security - crew 1.3.326 - batch: CLDDEV-313
 
 #### Security - crew: the verify gate's auto-trust hashes the Git objects behind a match (CLDDEV-313)
