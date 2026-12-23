@@ -2097,14 +2097,15 @@ JUDGEMENT (carried, not re-verified at `bdde58724`, L-0928): the behaviour prose
 Changed since `f2bb919b` by T-0003 (crew 1.0.35, `a1828a5d`), re-read at the
 cited lines: `_ENDPOINTS_PATH_PARTS`
 (`plugin/crew/hooks/scripts/crew_endpoints.py:49`), `declare_endpoint`
-(`:566`), `infer_endpoints` (`:734`), `gizmoduck_installed` (`:822`),
-`_is_monorepo` (`:904`), `scan_artifact_path` (`:991`), `record_scan_artifact`
-(`:1044`), `_endpoint_needle` (`:1128`), `_artifact_confirms_scan` (`:1163`),
-`read_endpoints` (`:1248`). The two read-modify-write paths,
+(`:615`), `infer_endpoints` (`:787`), `gizmoduck_installed` (`:875`),
+`_is_monorepo` (`:957`), `scan_artifact_path` (`:1044`), `record_scan_artifact`
+(`:1097`), `_endpoint_needle` (`:1184`), `_artifact_confirms_scan` (`:1219`),
+`read_endpoints` (`:1304`). The two read-modify-write paths,
 `declare_endpoint` and `record_scan_artifact`, now hold an OS advisory lock on
 a persistent `.crew/endpoints.json.oslock` across the whole cycle (comment at
-`:258-290`; `_acquire_endpoints_lock`, `:510`), and a lock or write failure is
-returned as an error rather than reported as a landed write -
+`:307-339`; `_acquire_endpoints_lock`, `:559`), and a lock or write failure is
+returned as an error rather than reported as a landed write (since CLDDEV-317 so is
+a ledger that is there but cannot be read or parsed: `_ledger_refusal`) -
 `crew_state.py`'s `--record-scan-artifact` exits 3 on it
 (`plugin/crew/hooks/scripts/crew_state.py:3189-3197`). Function bodies past
 those lines were not read. `.crew/endpoints.json` still does not exist in this
@@ -3500,11 +3501,11 @@ JUDGEMENT (carried, not re-verified at `bdde58724`, L-0928): the behaviour prose
   route / ask / none for a prompt; `main()` at `:623` is the `settings` /
   `decide` CLI. Its hook caller is `crew_context.route_item`
   (`plugin/crew/hooks/scripts/crew_context.py:949`).
-- `plugin/crew/hooks/scripts/crew_endpoints.py:566` — `declare_endpoint`,
+- `plugin/crew/hooks/scripts/crew_endpoints.py:615` — `declare_endpoint`,
   the only writer of *declared* records. Not the only writer of
-  `.crew/endpoints.json`, whatever its docstring says (`:569-570`):
-  `record_scan_artifact` (`:1044`) writes the document too (`:1044`), and
-  the lock comment (`:258-261`) names both.
+  `.crew/endpoints.json`, whatever its docstring says (`:618-619`):
+  `record_scan_artifact` (`:1097`) writes the document too (`:1097`), and
+  the lock comment (`:307-310`) names both.
 
 ## Owns data
 

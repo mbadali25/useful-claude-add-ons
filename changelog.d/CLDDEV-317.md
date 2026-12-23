@@ -1,4 +1,5 @@
-#### Fixed - crew: the endpoint ledger's concurrency test no longer fails on a slow runner
+#### Fixed - crew: a failed read of the endpoint ledger no longer erases it
 
-- **Summary.** A crew test no longer reports a lost record when a slow machine made a writer time out with an error; nothing changes for users.
-- `test_concurrent_threads_declaring_distinct_endpoints_all_survive` now checks what every caller was told, and a new test covers writers refused at the lock deadline (CLDDEV-317). The ledger code and its 5 s deadline are unchanged.
+- **Summary.** Recording an endpoint no longer replaces the whole list when the list is there but cannot be read; crew now refuses and says so.
+- `declare_endpoint` and `record_scan_artifact` took a `.crew/endpoints.json` they could not read or parse for an empty one, so the next write dropped every earlier record and reported success. A failed read is now tried 3 times, then refused with an error; a ledger that is not valid JSON or has the wrong shape is refused at once (CLDDEV-317).
+- The 20-thread concurrency test now checks what every caller was told, so a writer refused at the 5 s lock deadline on a slow machine no longer reads as a lost record. The deadline is unchanged.

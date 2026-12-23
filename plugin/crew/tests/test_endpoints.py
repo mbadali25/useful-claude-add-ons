@@ -1184,6 +1184,71 @@ def test_a_writer_refused_at_the_deadline_is_told_and_nothing_else_is_lost(
     assert crew_endpoints.load_endpoints(str(root)) == landed
 
 
+def _deny_ledger_reads(monkeypatch, times):
+    """The next `times` reads of the ledger fail the way a Windows sharing
+    violation does: `read_text` gives None though the file is there."""
+    real_read, state = crew_endpoints.read_text, {"denied": 0}
+
+    def read(path):
+        if path.endswith("endpoints.json") and state["denied"] < times:
+            state["denied"] += 1
+            return None
+        return real_read(path)
+    monkeypatch.setattr(crew_endpoints, "read_text", read)
+    monkeypatch.setattr(crew_endpoints, "_READ_RETRY_SLEEP_SECONDS", 0)
+    return state
+
+
+def test_a_ledger_that_cannot_be_read_is_never_overwritten(
+        tmp_path, monkeypatch):
+    """Reproduced (CLDDEV-317): a failed read under the lock was taken for
+    an empty ledger, so the next declare replaced every record with its own
+    and reported success. Both writers must refuse, and say so."""
+    root = crew_fixtures.make_repo(tmp_path)
+    first, ledger, before = _seeded_ledger(root)
+    state = _deny_ledger_reads(monkeypatch, times=10_000)
+
+    declared = crew_endpoints.declare_endpoint(
+        str(root), "https://b.example/y", "b.py:1")
+    frozen = crew_endpoints.record_scan_artifact(str(root), first["id"])
+
+    assert state["denied"] > 0
+    assert "could not be read" in declared["error"]
+    assert "could not be read" in frozen["error"]
+    assert ledger.read_bytes() == before
+
+
+def test_a_ledger_read_that_fails_once_is_retried(tmp_path, monkeypatch):
+    root = crew_fixtures.make_repo(tmp_path)
+    first, _, _ = _seeded_ledger(root)
+    state = _deny_ledger_reads(monkeypatch, times=1)
+
+    second = crew_endpoints.declare_endpoint(
+        str(root), "https://b.example/y", "b.py:1")
+
+    assert state["denied"] == 1
+    assert crew_endpoints.load_endpoints(str(root)) == [first, second]
+
+
+@pytest.mark.parametrize("text", [
+    '<<<<<<< HEAD\n{"records": []}\n', "[]", '{"records": {}}'])
+def test_a_ledger_that_does_not_parse_is_never_overwritten(tmp_path, text):
+    """The same loss from a hand edit or a merge conflict: readers still see
+    no records, but a writer must not replace what a person can repair."""
+    root = crew_fixtures.make_repo(tmp_path)
+    ledger = root / ".crew" / "endpoints.json"
+    ledger.parent.mkdir(exist_ok=True)
+    ledger.write_text(text, encoding="utf-8", newline="\n")
+    before = ledger.read_bytes()
+
+    result = crew_endpoints.declare_endpoint(
+        str(root), "https://b.example/y", "b.py:1")
+
+    assert "not a valid ledger" in result["error"]
+    assert ledger.read_bytes() == before
+    assert crew_endpoints.load_endpoints(str(root)) == []
+
+
 # --- T-0003: the ledger fails closed, under an OS advisory lock --------------
 #
 # A lock timeout or a failed write must never hand back a record (or a frozen
