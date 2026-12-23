@@ -11,12 +11,13 @@ only. `cloud_guard` imports the public names from here. Standard library only.
 from __future__ import annotations
 
 import fnmatch
+import functools
 import json
 import re
 import unicodedata
 
 from crew_guards import (
-    _GATE_CONTROL_RE, _GateReader, _HOLE, _PLAIN_WORD_RE, _PS_LAUNCHERS,
+    _GATE_CONTROL_RE, _GateReader, _HOLE, _LINE_CACHE, _PLAIN_WORD_RE, _PS_LAUNCHERS,
     _Unsure, _bash_trigger, _brace_expand, _head_name, _name_candidates,
     ps_trigger)
 
@@ -164,6 +165,7 @@ def _gh_name(word):
     return word.replace("\\", "/").rsplit("/", 1)[-1].lower() in _GH_NAMES
 
 
+@functools.lru_cache(maxsize=_LINE_CACHE)
 def _dispatch_mentions(text, shell, wild=True):
     """`(gh, verb)` for the generous read of `text` (`_name_candidates`: quotes
     and escapes out, an expansion as a wildcard): the first word that could
