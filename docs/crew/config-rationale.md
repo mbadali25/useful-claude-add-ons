@@ -24,12 +24,12 @@ permission to run commands. The map or fallback smoke script must match the tip 
 configured branch or its merge base with HEAD. The merge base keeps an unchanged feature
 checkout usable after origin advances. No trust record is needed.
 The gate reads the tip directly from origin with a read-only query outside the repository.
-It downloads no objects. A local ref or graft cannot establish trust. An inherited
+It downloads no objects, never prompts, and stops after 15 seconds in total, which counts as unreachable. A local ref or graft cannot establish trust. An inherited
 Git config variable cannot either, and one that changes a remote's URL makes the repo untrusted. If origin is offline
 or unreachable, or you have not fetched the tip yet, the gate reports "could not tell"
 and runs nothing. A matching hash approval works offline and makes no request.
-Someone running as you can still change the global Git config or OS TLS trust.
-Limit each entry with `under`. Matching a map leaves the scripts it calls outside the check.
+Someone running as you can still change the global Git config or OS TLS trust, or overwrite Git objects in the repository: the gate does not check object hashes, so a forged object can still grant trust.
+Limit each entry with `under` because a process running as you can forge Git objects and logs together. Matching a map leaves the scripts it calls outside the check.
 
 ## The two layers
 

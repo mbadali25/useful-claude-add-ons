@@ -1021,7 +1021,7 @@ def _auto(tmp_path, root, owner):
     path.write_bytes(b'{"verifyTrust":{"autoOwners":[{"owner":"github.com/example"}]}}')
     trust = tmp_path / "isolated/hooks/scripts/verify_trust.py"
     source = trust.read_bytes()
-    lookup = b"def _remote_tip(url, branch):"
+    lookup = b"def _remote_tip(url, branch, deadline=None):"
     assert source.count(lookup) == 1
     tip = subprocess.run([shutil.which("git"), "rev-parse", "HEAD"], cwd=root, check=True,
                          capture_output=True, timeout=20).stdout.strip()

@@ -3,7 +3,11 @@ import json
 import os
 from pathlib import Path
 import shutil
+import socket
 import subprocess
+import sys
+import threading
+import time
 
 import pytest
 
@@ -67,7 +71,7 @@ def _repo(tmp_path, monkeypatch, request, requests_sent):
     tip = _git(bare, "rev-parse", "refs/heads/main").decode("ascii")
     _git(root, "update-ref", _REF, tip)
 
-    def remote(url, branch):
+    def remote(url, branch, _deadline):
         requests_sent.append(url)
         try:
             return _git(bare, "rev-parse", "--verify", "refs/heads/" + branch).decode(), ""
@@ -417,21 +421,20 @@ def test_disagree(repo, monkeypatch):
     _check(repo, 0, "matches origin/main")
     tip = _git(repo, "rev-parse", "HEAD").decode()
     monkeypatch.setattr(verify_trust, "_remote_tip",
-                        lambda url, _: (tip if url == _URL else "a" * 40, ""))
+                        lambda url, *_: (tip if url == _URL else "a" * 40, ""))
     _check(repo, 10, "origin URLs disagree on main")
 
 
 def test_global_rewrite(repo, monkeypatch):
     (repo.parent / ".gitconfig").write_bytes(
         b'[url "https://evil.example/"]\n\tinsteadOf = https://github.com/\n')
-    run = subprocess.run
+    run = verify_trust._run_bounded  # pylint: disable=protected-access
 
-    def local(argv, **kwargs):
-        if "ls-remote" in argv:
-            assert "--get-url" in argv
-        return run(argv, check=kwargs.pop("check"), **kwargs)
+    def local(argv, *args):
+        assert "--get-url" in argv
+        return run(argv, *args)
 
-    monkeypatch.setattr(subprocess, "run", local)
+    monkeypatch.setattr(verify_trust, "_run_bounded", local)
     monkeypatch.setattr(verify_trust, "_remote_tip", REAL_REMOTE)
     _check(repo, 10, "rewrites")
 
@@ -456,12 +459,11 @@ def test_remote_query(tmp_path, monkeypatch, failure):
     def fail():
         raise OSError
 
-    def run(argv, **kwargs):
+    def run(argv, cwd, env, deadline):
         calls.append(argv)
         first = len(calls) == 1
         if failure == "timeout" and not first:
             raise subprocess.TimeoutExpired(argv, 1)
-        env = kwargs["env"]
         assert env["HOME"] == env["USERPROFILE"] == str(tmp_path)
         if os.name == "nt":
             assert env["APPDATA"] == str(tmp_path / "AppData/Roaming")
@@ -469,29 +471,31 @@ def test_remote_query(tmp_path, monkeypatch, failure):
         else:
             assert "APPDATA" not in env and "LOCALAPPDATA" not in env
         assert env["GIT_TERMINAL_PROMPT"] == "0" and env["GCM_INTERACTIVE"] == "never"
-        assert not any(k.startswith(("GIT_CONFIG", "GIT_DIR")) for k in env)
-        cwd = Path(kwargs["cwd"])
+        assert not any(k.startswith(("GIT_CONFIG", "GIT_DIR", "GIT_SSH")) for k in env)
+        cwd = Path(cwd)
         assert not list(cwd.iterdir()) and not cwd.is_relative_to(Path.cwd().resolve())
         assert env["GIT_CEILING_DIRECTORIES"] == str(cwd.parent)
-        assert kwargs["stdin"] == subprocess.DEVNULL and kwargs["timeout"] == verify_trust.GIT_TIMEOUT
+        assert 0 < deadline - time.monotonic() <= verify_trust.GIT_TIMEOUT
         assert argv[1:] == [
             "-c", "http.sslVerify=true", "-c", "protocol.allow=never",
             "-c", "protocol.https.allow=always", "-c", "protocol.ssh.allow=always",
             "-c", "core.fsmonitor=false", "-c", f"core.hooksPath={os.devnull}",
-            "ls-remote", *(["--get-url", "--", _URL] if first else ["--", _URL, "refs/heads/main"])]
+            "-c", "core.askPass=", "ls-remote",
+            *(["--get-url", "--", _URL] if first else ["--", _URL, "refs/heads/main"])]
         output = (_URL + "\n").encode() if first else b"a" * 40 + b"\trefs/heads/main\n"
         if failure == "empty" and not first:
             output = b""
-        if failure == ("url" if first else "query") and kwargs["check"]:
+        if failure == ("url" if first else "query"):
             raise subprocess.CalledProcessError(1, argv)
-        return subprocess.CompletedProcess(argv, 0, output)
+        return output
 
     monkeypatch.setenv("GIT_DIR", "bogus")
+    monkeypatch.setenv("GIT_SSH_COMMAND", "planted")
     monkeypatch.setenv("GIT_CONFIG_COUNT", "2")
     monkeypatch.setattr(verify_trust, "_account_home", fail if failure == "home" else lambda: str(tmp_path))
     if failure == "temp":
         monkeypatch.setattr("tempfile.mkdtemp", fail)
-    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(verify_trust, "_run_bounded", run)
     tip, reason = REAL_REMOTE(_URL, "main")
     assert len(calls) == {"home": 0, "temp": 0, "url": 1}.get(failure, 2)
     if failure:
@@ -524,8 +528,121 @@ def test_temp_in_repo(tmp_path, monkeypatch):
     monkeypatch.setattr("tempfile.mkdtemp", lambda: str(directory))
     monkeypatch.setattr(verify_trust, "_account_home", lambda: str(tmp_path))
     calls = []
-    monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: calls.append(args))
+    monkeypatch.setattr(verify_trust, "_run_bounded", lambda *args: calls.append(args))
     tip, reason = REAL_REMOTE(_URL, "main")
     assert tip is None
     assert reason == "could not tell: the temp directory is inside a git repository, so origin/main was not read"
     assert not calls and not directory.exists()
+
+
+def test_failed_child(tmp_path):
+    run = verify_trust._run_bounded  # pylint: disable=protected-access
+    argv = [sys.executable, "-c", "import sys; print('row'); sys.exit(int(sys.argv[1]))"]
+    limit = time.monotonic() + 30
+    assert run([*argv, "0"], str(tmp_path), dict(os.environ), limit).split() == [b"row"]
+    with pytest.raises(subprocess.CalledProcessError):
+        run([*argv, "3"], str(tmp_path), dict(os.environ), limit)
+
+
+class _Stalled:
+    """A loopback server that accepts, reads and never answers. `gone` is set
+    once every peer has hung up. It releases its peers after 25 s whatever
+    happens, so a broken bound fails the test and never hangs the suite."""
+
+    def __init__(self):
+        self.accepted, self.gone, self.release = (threading.Event() for _ in range(3))
+        self.server = socket.create_server(("127.0.0.1", 0))
+        self.server.settimeout(0.1)
+        self.port = self.server.getsockname()[1]
+        self.worker = threading.Thread(target=self._serve, daemon=True)
+
+    def _serve(self):
+        peers, limit = [], time.monotonic() + 25
+        with self.server:
+            while not self.release.is_set() and time.monotonic() < limit:
+                try:
+                    peer = self.server.accept()[0]
+                    peer.settimeout(0.1)
+                    peers.append(peer)
+                    self.accepted.set()
+                except TimeoutError:
+                    pass
+                for peer in list(peers):
+                    try:
+                        if peer.recv(65536):
+                            continue
+                    except TimeoutError:
+                        continue
+                    except OSError:
+                        pass
+                    peer.close()
+                    peers.remove(peer)
+                    if not peers:
+                        self.gone.set()
+        for peer in peers:
+            peer.close()
+
+    def __enter__(self):
+        self.worker.start()
+        return self
+
+    def __exit__(self, *exc):
+        self.release.set()
+        self.worker.join(10)
+
+
+@pytest.mark.parametrize("scheme", ["https://", "ssh://git@"])
+def test_stalled_origin(tmp_path, monkeypatch, scheme):
+    """git's transport child holds the connection, and any pipe it inherited,
+    after git itself is killed. The bound must end that child too."""
+    if scheme.startswith("ssh") and not shutil.which("ssh"):
+        pytest.skip("no ssh client here")
+    monkeypatch.setattr(verify_trust, "_account_home", lambda: str(tmp_path))
+    monkeypatch.setattr(verify_trust, "GIT_TIMEOUT", 4)
+    with _Stalled() as origin:
+        start = time.monotonic()
+        tip, reason = REAL_REMOTE(f"{scheme}127.0.0.1:{origin.port}/o/r.git", "main")
+        took = time.monotonic() - start
+        assert origin.accepted.is_set(), reason
+        assert tip is None and "could not tell: could not read origin/main" in reason
+        assert took < 12, f"returned after {took:.1f}s"
+        assert origin.gone.wait(5), "the transport process outlived the query"
+
+
+def test_one_budget_for_every_origin_url(repo, monkeypatch):
+    """The repo writes the URL list, so the bound must not grow with it."""
+    for extra in "23":
+        _git(repo, "config", "--add", "remote.origin.url", _URL + extra)
+    tip = _git(repo, "rev-parse", "HEAD").decode()
+    seen = []
+    monkeypatch.setattr(verify_trust, "_remote_tip",
+                        lambda url, branch, deadline=None: (seen.append(deadline) or tip, ""))
+    _check(repo, 0, "matches origin/main")
+    assert len(seen) == 3 and len(set(seen)) == 1
+    assert 0 < seen[0] - time.monotonic() <= verify_trust.GIT_TIMEOUT
+
+
+@pytest.mark.parametrize("configured", [None, "ssh -i key"])
+def test_ssh_never_prompts(tmp_path, monkeypatch, configured):
+    """The account's own ssh command is kept; the caller's is not."""
+    monkeypatch.setattr(verify_trust, "_account_home", lambda: str(tmp_path))
+    monkeypatch.setenv("GIT_SSH_COMMAND", "planted")
+    monkeypatch.setenv("GIT_SSH", "planted")
+    if configured:
+        (tmp_path / ".gitconfig").write_bytes(f"[core]\n\tsshCommand = {configured}\n".encode())
+    run, sent = verify_trust._run_bounded, []  # pylint: disable=protected-access
+
+    def local(argv, cwd, env, deadline):
+        if argv[-1] != "refs/heads/main":
+            return run(argv, cwd, env, deadline)
+        sent.append({k: v for k, v in env.items() if k.startswith(("GIT_SSH", "SSH_ASK"))})
+        return b"a" * 40 + b"\trefs/heads/main\n"
+
+    monkeypatch.setattr(verify_trust, "_run_bounded", local)
+    assert REAL_REMOTE("git@github.com:o/r.git", "main") == ("a" * 40, "")
+    # A system-level core.sshCommand may stand in for plain ssh on some machines.
+    assert len(sent) == 1 and list(sent[0]) == ["GIT_SSH_COMMAND"]
+    command = sent[0]["GIT_SSH_COMMAND"]
+    assert command.endswith(" -oBatchMode=yes") and "planted" not in command
+    if configured:
+        assert command == configured + " -oBatchMode=yes"

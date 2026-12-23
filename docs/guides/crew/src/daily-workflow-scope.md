@@ -21,7 +21,7 @@ The gate reads the tip directly from origin with a read-only query outside the r
 It downloads no objects. A local ref or graft cannot establish trust. If origin is offline
 or unreachable, or you have not fetched the tip yet, the gate reports "could not tell"
 and runs nothing. A matching hash approval works offline and makes no request.
-Someone running as you can still change the global Git config or OS TLS trust.
+Someone running as you can still change the global Git config or OS TLS trust, or overwrite Git objects in the repository: the gate does not check object hashes, so a forged object can still grant trust.
 
 ## The contract
 
