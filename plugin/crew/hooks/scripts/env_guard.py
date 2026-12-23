@@ -319,10 +319,19 @@ class _BashReader:
     With `subshells`, a `((` or `$((` that does not close as arithmetic is
     read as the subshell bash runs (`$((env); echo)`), and a `)` ends a
     substitution only when nothing opened inside it is still open
-    (`$( (true); env)`). Without, both are read as before CLDDEV-305."""
+    (`$( (true); env)`). Without, both are read as before CLDDEV-305.
 
-    def __init__(self, text, subshells=False):
+    With `exact`, a `${ }` ends where bash ends it (`_exact_braces`). With
+    `posix`, the text is for a shell that may have no `(( ))` command: dash
+    runs `((env))` as a subshell in a subshell (CLDDEV-311)."""
+
+    def __init__(self, text, subshells=False, exact=False, posix=False):
         self.subshells = subshells
+        self.exact = exact
+        self.posix = posix
+        # Where the reader stands: "" for plain text, '"' inside double
+        # quotes, "<<" in a here-document body. Kept for `_exact_braces`.
+        self.within = ""
         self.scanned = 0  # characters `_arith_end` has read
         self.s = text
         self.i = 0
@@ -339,6 +348,7 @@ class _BashReader:
         self.nest += 1
         if self.nest > _PARSE_NEST_LIMIT:
             raise Unparsed("nesting")
+        outer, self.within = self.within, ""
         cmds = []
         cur = _Cmd()
         inside = []  # each `(` and `case` still open, with `subshells`
@@ -405,6 +415,7 @@ class _BashReader:
             cur.words.append(self._word(stop))
         finish()
         self.nest -= 1
+        self.within = outer
         return cmds
 
     def _at_redirect(self, c):
@@ -454,6 +465,8 @@ class _BashReader:
 
     def _skip_arith_command(self):
         """Step over a `(( ))` command; False when it is a subshell."""
+        if self.posix:
+            return False
         if self.subshells:
             end = self._arith_end(self.i + 1)
             if end is None:
@@ -657,14 +670,17 @@ class _BashReader:
     def _dq(self, word, lit, flush, quoted=True):
         """Inside double quotes, after the opening `"`; to the end of the
         text when not `quoted`."""
+        outer, self.within = self.within, '"' if quoted else "<<"
         while True:
             if self.i >= self.n:
                 if not quoted:
+                    self.within = outer
                     return
                 raise Unparsed("unbalanced-quote")
             c = self.s[self.i]
             if c == '"' and quoted:
                 self.i += 1
+                self.within = outer
                 return
             if c == "\\" and self.i + 1 < self.n:
                 nxt = self.s[self.i + 1]
@@ -714,6 +730,9 @@ class _BashReader:
             self.i += 2
             word.parts.append(("sub", self.parse(stop=")")))
             return
+        if nxt == "{" and self.exact:
+            self._exact_braces(word)
+            return
         if nxt == "{":
             self.i += 2
             content = self._braced()
@@ -754,6 +773,69 @@ class _BashReader:
             return
         lit.append("$")
         self.i += 1
+
+    def _exact_braces(self, word):
+        """A `${ }`, ended where bash ends it: only a `${` nests, a plain `{`
+        does not (`${x:-{}`), and a `}` in quotes or in a substitution closes
+        nothing. Each substitution is read once, in place."""
+        self.nest += 1
+        if self.nest > _PARSE_NEST_LIMIT:
+            raise Unparsed("nesting")
+        self.i += 2
+        if self._peek() == "!" and self._peek(1) not in ("}", ""):
+            word.parts.append(("indirect",))
+            self.i += 1
+        elif self._peek() == "#" and self._peek(1) not in ("}", ""):
+            self.i += 1
+        match = _NAME_RE.match(self.s, self.i)
+        if match:
+            name = match.group(0)
+        elif self._peek() and self._peek() in _SPECIAL_PARAM:
+            name = self._peek()
+        else:
+            raise Unparsed("bad-substitution")
+        self.i += len(name)
+        start = self.i
+        # Inside double quotes bash still pairs a `'`. In posix mode, in dash
+        # and in a here-document it is a character, except after an operator
+        # that takes a pattern (`${x#'}'}`).
+        quotes = not self.within or self._peek() in tuple("#%/^,") or (
+            self.within == '"' and not self.posix)
+        inner = Word()
+        while self._peek() != "}":
+            if self.i >= self.n:
+                raise Unparsed("unterminated-substitution")
+            self._exact_piece(inner, quotes)
+        rest = self.s[start:self.i]
+        self.i += 1
+        self.nest -= 1
+        word.parts.append(("var", name, rest) if rest else ("var", name))
+        word.parts.extend(part for part in inner.parts if part[0] != "lit")
+
+    def _exact_piece(self, inner, quotes):
+        """Step over one character, quote or expansion inside a `${ }`."""
+        c, nxt = self._peek(), self._peek(1)
+        if c == "\\":
+            self.i += 2
+        elif c == "$" and nxt == "'" and quotes:
+            self._ansi_c()
+        elif c == "'" and quotes:
+            end = self.s.find("'", self.i + 1)
+            if end == -1:
+                raise Unparsed("unbalanced-quote")
+            self.i = end + 1
+        elif c == '"':
+            self.i += 1
+            self._dq(inner, [], lambda: None)
+        elif c == "$":
+            self._dollar(inner, [])
+        elif c == "`":
+            inner.parts.append(("sub", self._backtick()))
+        elif c in "<>" and nxt == "(" and not self.within:
+            self.i += 2
+            inner.parts.append(("sub", self.parse(stop=")")))
+        else:
+            self.i += 1
 
     def _braced(self):
         """After `${`: the content up to the matching `}`."""
@@ -797,7 +879,7 @@ class _BashReader:
                 continue
             out.append(c)
             self.i += 1
-        inner = _BashReader("".join(out), self.subshells)
+        inner = _BashReader("".join(out), self.subshells, self.exact, self.posix)
         inner.nest = self.nest
         return inner.parse()
 
@@ -1077,11 +1159,16 @@ class _PsReader:
 class _Ctx:
     """What one judgement found, and the names the command assigned."""
 
-    def __init__(self, subshells=False):
+    def __init__(self, subshells=False, exact=False, posix=False):
         self.subshells = subshells  # how every `_BashReader` in it reads
+        self.exact = exact
+        self.posix = posix  # `exact`, and the text is for sh, dash or ash
         self.found = []
         self.assigned = {}  # name -> literal value, or None (not literal)
         self.tainted = set()  # names assigned from a credential's value
+
+    def reader(self, text):
+        return _BashReader(text, self.subshells, self.exact, self.posix)
 
     def secret(self, name):
         """`name` is credential-named, or was assigned from one in this
@@ -1109,7 +1196,7 @@ def _bash_text(text, depth, ctx):
     import crew_arith  # pylint: disable=import-outside-toplevel
     plain = crew_arith.shifts_as_words(text)
     if plain != text:
-        again = _Ctx(ctx.subshells)
+        again = _Ctx(ctx.subshells, ctx.exact, ctx.posix)
         again.assigned, again.tainted = dict(ctx.assigned), set(ctx.tainted)
         _bash_reading(plain, depth, again)
         for label in again.found:
@@ -1117,9 +1204,18 @@ def _bash_text(text, depth, ctx):
         ctx.tainted |= again.tainted
 
 
+def _other_shell_text(text, depth, ctx, arith=False):
+    """Judge `text` handed to another shell. Unless that shell is known to
+    have the `(( ))` command (`arith`), the exact reading takes a `((` for
+    the two subshells dash and ash run (CLDDEV-311)."""
+    outer, ctx.posix = ctx.posix, ctx.exact and not arith
+    _bash_text(text, depth, ctx)
+    ctx.posix = outer
+
+
 def _bash_reading(text, depth, ctx):
     try:
-        cmds = _BashReader(text, ctx.subshells).parse()
+        cmds = ctx.reader(text).parse()
     except Unparsed as exc:
         ctx.add(f"could-not-tell:{exc.args[0]}")
         return
@@ -1157,7 +1253,7 @@ def _bash_cmd(cmd, depth, ctx):
         if not quoted and ("$(" in body or "`" in body):
             try:
                 if ctx.subshells:
-                    word = _BashReader(body, True).expansions()
+                    word = ctx.reader(body).expansions()
                 else:
                     word = _BashReader('"' + body.replace("\\", "\\\\")
                                        .replace('"', '\\"') + '"')._word(None)
@@ -1192,6 +1288,9 @@ _RESERVED = frozenset(("!", "{", "}", "do", "then", "else", "elif", "if",
                        "coproc"))
 _SHELLS = frozenset(("bash", "sh", "zsh", "dash", "ksh", "mksh", "ash",
                      "busybox-sh"))
+# The shells with a `(( ))` command. `sh` is dash or ash on many systems, and
+# a shell named by a variable is not known.
+_ARITH_SHELLS = frozenset(("bash", "zsh", "ksh", "mksh"))
 _PY_RE = re.compile(r"^(?:python[0-9.]*|pypy[0-9.]*|py)$")
 # Options that take the next word, per interpreter: without them the word
 # after `-W`, `-r`, `-I` reads as the script and the `-c`/`-e` code after it
@@ -1701,11 +1800,12 @@ def _h_su(words, cmd, depth, ctx):
         if code is None:
             ctx.add("could-not-tell:code")
         elif code is not _MISSING and _deeper(depth, ctx):
-            _bash_text(code, depth + 1, ctx)
+            _other_shell_text(code, depth + 1, ctx)
     return True
 
 
 def _shell(words, cmd, depth, ctx):
+    arith = _head_name(words[0].literal or "").lower() in _ARITH_SHELLS
     i = 1
     code_mode = False
     operand = None
@@ -1734,7 +1834,7 @@ def _shell(words, cmd, depth, ctx):
                 # so a cluster cannot carry a dump past this reader.
                 attached = text[1:].split("c", 1)[1]
                 if attached and _deeper(depth, ctx):
-                    _bash_text(attached, depth + 1, ctx)
+                    _other_shell_text(attached, depth + 1, ctx, arith)
             i += 1
             continue
         if text.startswith("--"):
@@ -1754,7 +1854,7 @@ def _shell(words, cmd, depth, ctx):
         if code is None:
             ctx.add("could-not-tell:code")
         elif _deeper(depth, ctx):
-            _bash_text(code, depth + 1, ctx)
+            _other_shell_text(code, depth + 1, ctx, arith)
         return True
     if operand is None:
         bodies = _stdin_bodies(cmd)
@@ -1762,7 +1862,7 @@ def _shell(words, cmd, depth, ctx):
             if body is None:
                 ctx.add("could-not-tell:code")
             elif _deeper(depth, ctx):
-                _bash_text(body, depth + 1, ctx)
+                _other_shell_text(body, depth + 1, ctx, arith)
         if not bodies:
             # A shell with no script, no `-c` and no body this reader was
             # handed runs whatever its stdin carries: `echo env | bash`,
@@ -1775,7 +1875,7 @@ def _shell(words, cmd, depth, ctx):
             if body is None:
                 ctx.add("could-not-tell:code")
             elif _deeper(depth, ctx):
-                _bash_text(body, depth + 1, ctx)
+                _other_shell_text(body, depth + 1, ctx, arith)
         if not bodies:
             ctx.add("could-not-tell:stdin-code")
     return True
@@ -2049,7 +2149,7 @@ def _h_ssh(words, cmd, depth, ctx):
     if not rest:
         return True
     if _deeper(depth, ctx):
-        _bash_text(" ".join(w.dollar for w in rest), depth + 1, ctx)
+        _other_shell_text(" ".join(w.dollar for w in rest), depth + 1, ctx)
     return True
 
 
@@ -2098,7 +2198,7 @@ def _h_wsl(words, cmd, depth, ctx):
     if exec_mode:
         _argv(rest, cmd, depth, ctx)
     elif _deeper(depth, ctx):
-        _bash_text(" ".join(w.dollar for w in rest), depth + 1, ctx)
+        _other_shell_text(" ".join(w.dollar for w in rest), depth + 1, ctx)
     return True
 
 
@@ -2175,7 +2275,7 @@ def _h_watch(words, cmd, depth, ctx):
     if texts is None:
         ctx.add("could-not-tell:code")
     elif _deeper(depth, ctx):
-        _bash_text(" ".join(texts), depth + 1, ctx)
+        _other_shell_text(" ".join(texts), depth + 1, ctx)
     return True
 
 
@@ -2412,12 +2512,22 @@ def findings(text, shell="bash"):
     can only add a refusal. The choice is made once here, not per nested text:
     two readings at every level would be exponential in the nesting. Text the
     newer reading finds nested too deep is refused already, and the older one
-    has no such limit on `${ }`, so it is not made."""
+    has no such limit on `${ }`, so it is not made.
+
+    Text that can also hold a `${ }` or a `((` is judged once more, exactly
+    (CLDDEV-311): a `${ }` ends where bash ends it, and a `((` handed to sh,
+    dash or ash is two subshells. That reading has a `_Ctx` of its own and
+    leaves the others as they were, so it too can only add a refusal."""
     found = {}
-    for subshells in (True, False) if any(c in text for c in "(`\\") else (False,):
+    readings = [(False, False)]
+    if any(c in text for c in "(`\\"):
+        readings = [(True, False), (False, False)]
+    if len(readings) > 1 or "{" in text:
+        readings.append((True, True))
+    for subshells, exact in readings:
         if "could-not-tell:nesting" in found:
             break
-        ctx = _Ctx(subshells)
+        ctx = _Ctx(subshells, exact)
         try:
             if shell == "powershell":
                 _ps_text(text, 0, ctx)

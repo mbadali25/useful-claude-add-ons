@@ -5,8 +5,11 @@
 up to the matching `)` as arithmetic. A `)` inside a substitution (`$( (true); env)`, a `case`
 pattern) also ended it early, and in double quotes the rest was taken for text.
 
-Nothing here runs a command the guard refuses. `test_bash_agrees` runs bash on generated text in
-which every command is a function that only prints a marker.
+CLDDEV-311: dash and ash have no `(( ))` command and run `((env))` as a subshell in a subshell, and a
+plain `{` inside a `${ }` (`${x:-{}`) made the guard take the commands after it for text.
+
+Nothing here runs a command the guard refuses. `test_bash_agrees` and `test_the_shells_agree` run
+generated text in which every command is a function that only prints a marker.
 """
 import random
 import re
@@ -195,6 +198,165 @@ def _quoted(text):
     return "'" + text.replace("'", "'\\''") + "'"
 
 
+# --- CLDDEV-311: `((` in a shell without `(( ))`, and where a `${ }` ends ---------------------------
+
+# dash and ash run `((env))` as a subshell in a subshell. `sh` is one of them on many systems, and the
+# last four hand the text to a shell the command line does not name.
+NO_ARITH_COMMAND = {
+    "dash": "dash -c '((env))'", "sh": "sh -c '((env))'", "ash": "ash -c '((env))'",
+    "path": "/bin/dash -c '((env))'", "exe": "dash.exe -c '((env))'", "behind-a-wrapper": "sudo -u x sh -c '((env))'",
+    "option-cluster": "sh -ec '((env))'", "glued": "sh -c'((env))'", "from-a-variable": "s=dash; $s -c '((env))'",
+    "here-document": "dash <<'E'\n((env))\nE", "here-string": "dash <<< '((env))'",
+    "standard-input-by-name": "sh /dev/stdin <<'E'\n((env))\nE",
+    "after-a-command": "sh -c 'true; ((env))'", "pipe": "sh -c '((env))|cat'", "newline": "sh -c '((env\n))'",
+    "in-a-substitution": "sh -c 'echo $( ((env)) )'", "in-backticks": "sh -c 'echo `((env))`'",
+    "in-braces": "sh -c 'echo ${x:-$( ((env)) )}'", "in-a-body": "sh <<'E'\ncat <<F\n$( ((env)) )\nF\nE",
+    "eval": "sh -c 'eval \"((env))\"'", "trap": "sh -c 'trap \"((env))\" EXIT'",
+    "sh-in-bash": "bash -c 'sh -c \"((env))\"'", "after-a-bash": "sh -c 'bash -c true; ((env))'",
+    "after-a-shift": "sh -c '((x=1<<2))\n((env))'",
+    "watch": "watch '((env))'", "unknown-shell": "$SHELL -c '((env))'", "ssh": "ssh h '((env))'",
+    "su": "su x -c '((env))'", "wsl": "wsl '((env))'",
+}
+
+# Each runs `env` in bash.
+BRACES = {
+    "ticket": "{ : ${x:-{}; env; }", "one-brace-in-a-word": "{ : ${x:-a{b}; env; }", "pattern": "{ : ${x#{}; env; }",
+    "replacement": "{ : ${x/{/a}; env; }", "nested": "{ : ${x:-${y:-{}}; env; }",
+    "double-quoted": "{ : \"${x:-{}\"; env; }; : \"}\"", "brace-in-quotes": "{ : ${x:-\"{\"}; env; }",
+    "closing-brace-in-quotes": "{ : ${x:-\"}\"}; env; : '\"' \\'; }",
+    "apostrophe-in-quotes": "{ : ${x-\"'}\"}; env; : \"'\"; }",
+    "in-a-substitution": "echo \"$(: ${x:-{}; env; : })\"", "in-backticks": "echo `: ${x:-{}; env; : }`",
+    "process-substitution": "cat ${x:-<(env)}", "nested-script": "bash -c '{ : ${x:-{}; env; }'",
+    "after-a-shift": "((y=1<<2))\n{ : ${x:-{}; env; }",
+}
+
+# bash --posix and dash take a `'` inside a double-quoted `${ }` for a character; bash pairs it.
+POSIX_BRACES = {
+    "default": "{ : \"${x:-'}\"; env; : \"'}\"; }", "alternative": "{ : \"${x+'}\"; env; : \"'}\"; }",
+    "nested": "{ : \"${x-${y-'}}\"; env; : \"'}}\"; }", "special-parameter": "{ : \"${@-'}\"; env; : \"'}\"; }",
+}
+
+HARMLESS = (
+    "bash -c '((env))'", "zsh -c '((env))'", "ksh -c '((env))'", "mksh -c '((env))'", "bash <<'E'\n((env))\nE",
+    "sh -c 'bash -c \"((env))\"'", "sh -c 'x=1'; ((env))", "eval '((env))'", "sh -c '((i++))'",
+    "sh -c 'echo $((env))'", "sh -c 'echo $(( (1+2)*3 ))'", "ssh h '((x>1)) && ls'", "dash -c '((ls))'",
+    "{ : ${x:-{}; date; }", "echo ${x:-{a,b}}", "echo ${x:-{}} env", "echo ${x#'}'} env",
+    "echo \"${x#'}'}\" env", "echo \"${x%\\}}\" env", "x={}; echo ${x} env", "{ : \"${x:-'}\"; env; : \"'}\"; }",
+    "echo \"${x:-'$(date '+%F')'}\"", "awk '{print $1}' f", "echo ${#x} ${#} ${!} ${x[1]} ${x:1:2}",
+    "cat <<E\n${x:-'}'} it's {\nE", "echo ${x:-$(echo '}')} env", "find . -exec ls {} \\;", "sh -c 'echo \"${x:-it}\"'",
+    "sh -c " + _quoted("{ : \"${x#'}\"; env; : \"'}\"; }"),
+)
+
+
+@pytest.mark.parametrize("name", sorted(NO_ARITH_COMMAND))
+def test_two_parentheses_are_two_subshells_where_the_shell_may_lack_the_command(name):
+    assert "env-dump:env" in env_guard.findings(NO_ARITH_COMMAND[name])
+
+
+@pytest.mark.parametrize("name", sorted(BRACES))
+def test_a_brace_expansion_ends_where_bash_ends_it(name):
+    assert "env-dump:env" in env_guard.findings(BRACES[name])
+
+
+@pytest.mark.parametrize("shell", ["sh", "dash"])
+@pytest.mark.parametrize("name", sorted(POSIX_BRACES))
+def test_an_apostrophe_in_quoted_braces_is_text_for_sh(name, shell):
+    assert "env-dump:env" in env_guard.findings(f"{shell} -c {_quoted(POSIX_BRACES[name])}")
+
+
+@pytest.mark.parametrize("command", HARMLESS)
+def test_what_runs_no_dump_stays_allowed(command):
+    assert env_guard.findings(command) == []
+
+
+@pytest.mark.parametrize("command,refused", [
+    ("sh -c '((env))'", True), ("bash -c '((env))'", False), ("bash -c '{ : ${x:-{}; env; }'", True)])
+def test_powershell_hands_over_the_same_text(command, refused):
+    assert bool(env_guard.findings(command, "powershell")) is refused
+
+
+def _reading(command, shell, *flags):
+    """The labels of one reading by itself."""
+    ctx = env_guard._Ctx(*flags)  # pylint: disable=protected-access
+    judge = env_guard._bash_text if shell == "bash" else env_guard._ps_text  # pylint: disable=protected-access
+    judge(command, 0, ctx)
+    return ctx.found
+
+
+@pytest.mark.parametrize("name", sorted(SUBSHELLS))
+def test_the_reading_of_clddev_305_still_refuses_by_itself(name):
+    assert "env-dump:env" in _reading(SUBSHELLS[name], "bash", True)
+
+
+@pytest.mark.parametrize("shell", ["bash", "powershell"])
+def test_the_exact_reading_only_adds(shell):
+    """The two readings made before CLDDEV-311 are still made, and each label of theirs is kept in
+    its order: the first one names the refusal."""
+    for command in _generated(700) + _braced_and_quoted(1500, 1):
+        before = _reading(command, shell, True) if any(c in command for c in "(`\\") else []
+        if "could-not-tell:nesting" not in before:
+            before = list(dict.fromkeys(before + _reading(command, shell)))
+        assert env_guard.findings(command, shell)[:len(before)] == before, command
+
+
+# `P` stands for another piece, as above.
+_BRACE_PIECES = (
+    "env", "env", "true", "P; P", "(P)", "((P))", "((P))", "((P)); P", "{ P; }", ": ${x:-{}; P", ": ${x:-a{b}; P; : }",
+    ": \"${x:-{}\"; P", ": ${x-\"}\"}; P", ": ${x-\"{\"}; P", ": \"${x-'}\"; P; : \"'}\"", ": \"${x#'}\"; P; : \"'}\"",
+    ": ${x-\"'}\"}; P; : \"'\"", ": ${x#'}'}; P", ": \"${x%'{'}\"; P", ": ${x-\\}}; P", ": ${x-`P`}", ": ${x-$(P)}",
+    ": \"${x-{$(P)}\"; P", ": ${x:-${y:-{}}; P", ": \"${x-\"${y-}}\"}\"; P", ": $'\\'}'; P", ": \"${x-$'}'}\"; P",
+    "echo ')'; P", ": }; P", "cat <<E\n${x-{}$(P)\nE\n", "cat <<E\n${x-'}$(P)'}\nE\n", ": \"$(P)\"", "echo `P`",
+)
+
+
+def _braced_and_quoted(count, seed):
+    rng = random.Random(3110 + seed)
+    out = []
+    while len(out) < count:
+        text = "P"
+        for left in range(6, -1, -1):
+            text = re.sub("P", lambda _: rng.choice(_BRACE_PIECES if left else ("env", "true")), text)  # pylint: disable=cell-var-from-loop
+        if rng.random() < 0.3:
+            at = rng.randrange(len(text))
+            text = text[:at] + text[at + 1:]
+        if len(text) < 200:
+            out.append(text)
+    return out
+
+
+def _which(*command):
+    """`command` when bash can start it, else None."""
+    if _BASH is None:
+        return None
+    probe = subprocess.run([_BASH, "-c", " ".join(command) + " -c :"], stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, timeout=30, check=False)
+    return command if probe.returncode == 0 else None
+
+
+# The shell that runs the text, and how the guard is told of it.
+@pytest.mark.parametrize("shell,handed", [
+    (("bash", "--norc"), ""), (("bash", "--norc", "--posix"), "sh -c "), (("dash",), "dash -c "),
+    (("dash",), "sh -c ")])
+def test_the_shells_agree(tmp_path, shell, handed):
+    """Whatever the shell runs as a command, the guard has refused."""
+    if _which(*shell) is None:
+        pytest.skip(f"no {shell[0]}")
+    commands = _braced_and_quoted(250, 2)
+    script = "exec 3>ran.txt\nenv() { echo RAN >&3; }\ncat() { while read -r _; do :; done; }\n" + "".join(
+        f"echo CASE{number} >&3\n(eval {_quoted(command)}) >/dev/null 2>&1 </dev/null\n"
+        for number, command in enumerate(commands))
+    (tmp_path / "cases.sh").write_text(script, encoding="utf-8", newline="\n")
+    subprocess.run([_BASH, "--norc", "-c", " ".join(shell) + " ./cases.sh"], cwd=tmp_path, stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, timeout=90, check=False)
+    ran = [part.split() for part in (tmp_path / "ran.txt").read_text().split("CASE")[1:]]
+    assert [int(part[0]) for part in ran] == list(range(len(commands)))
+    dumps = [commands[int(part[0])] for part in ran if "RAN" in part]
+    assert len(dumps) >= 30, "the generator no longer makes cases that run"
+    missed = [command for command in dumps
+              if not env_guard.findings(handed + _quoted(command) if handed else command)]
+    assert missed == []
+
+
 # --- cost ----------------------------------------------------------------------------------------
 
 PADDED = {
@@ -211,6 +373,12 @@ PADDED = {
     "comments": lambda n: "((a # ))\n) );" * n,
     "in-a-here-document": lambda n: "cat <<E\n" + '$((a "))") )\n' * n + "E",
     "in-braces": lambda n: 'echo "' + "${x:-$((a) )}" * n + '"',
+    "for-sh": lambda n: "sh -c '" + "((a));" * n + "'",
+    "open-for-sh": lambda n: "sh -c '" + "(" * n + "'",
+    "plain-brace-in-braces": lambda n: ": ${x:-{};" * n,
+    "quotes-in-braces": lambda n: ': "${x:-"{"\'a}" ;' * n,
+    "lone-quote-in-braces": lambda n: ": ${x:-{};" * n + ": ${x:-'",
+    "open-braces": lambda n: "${x:-" * n,
     "nested-braces": lambda n: 'echo "' + "${x:-$((a) )" * n + "}" * n + '"',
 }
 
@@ -245,13 +413,18 @@ def test_braces_nested_past_the_limit_are_could_not_tell():
     assert env_guard.findings('echo "' + "${x:-" * 60 + "$(a)" + "}" * 60 + '"') == ["could-not-tell:nesting"]
 
 
+def test_open_braces_alone_are_nesting():
+    """No parenthesis, so only the exact reading counts the nesting."""
+    assert "could-not-tell:nesting" in env_guard.findings("echo " + "${x:-" * 60 + "a" + "}" * 60)
+
+
 def test_many_subshells_side_by_side_are_not_refused():
     """The scan budget is for nesting; a long script of siblings stays inside it."""
     assert env_guard.findings("((ls) );" * 500 + "((echo ')') );" * 500) == []
 
 
-def test_nested_scripts_are_read_twice_not_twice_per_level():
-    """`_bash_text` runs once more for the whole text, however deep it nests."""
+def test_nested_scripts_are_read_three_times_not_once_more_per_level():
+    """`_bash_text` runs three times for the whole text, however deep it nests."""
     calls = []
     real = env_guard._bash_text  # pylint: disable=protected-access
 
@@ -264,7 +437,7 @@ def test_nested_scripts_are_read_twice_not_twice_per_level():
         env_guard.findings("eval " * 6 + "'((ls) )'")
     finally:
         env_guard._bash_text = real  # pylint: disable=protected-access
-    assert len(calls) == 14
+    assert len(calls) == 21
 
 
 # --- the mutation table --------------------------------------------------------------------------
