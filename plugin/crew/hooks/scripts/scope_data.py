@@ -9,6 +9,7 @@ What is only data is found here, and nothing is run:
 * `blank_message_literals`: the command without its literal commit and PR messages.
 * `slashed_trust_name`, `calls_wildcard`: two shapes the guard refuses (CLDDEV-294).
 * `joined_writes`: a writing program's text with its split string literals joined (CLDDEV-254).
+* `parsed_text_refusal`: text PowerShell's parser read from a file is run (CLDDEV-306).
 * `reaches`: whether bash surely gets to a place in the command outside comments, quotes and
   here-document bodies, so that a here-document opener there is one (CLDDEV-248).
 
@@ -489,6 +490,266 @@ def calls_wildcard(text, may_name_python):
         if _GLOB_RE.search(path) and may_name_python(path):
             return True
     return False
+
+
+# CLDDEV-306: PowerShell's parser returns a tree that holds the text of the file it read. Read
+# in one pass over the tokens below, each once; no token pattern looks behind or ahead of itself.
+_PARSE_CALL_RE = re.compile(r"::\s*[\"']?Parse(?:File|Input)\b", re.IGNORECASE)
+_POWERSHELL_RE = re.compile(r"\b(?:pwsh|powershell)\b", re.IGNORECASE)
+# Beside a parse these run text or a script block wherever they stand.
+_RUNS_TEXT_RE = re.compile(
+    r"(?<![\w./\\-])(?:iex|invoke-expression)\b(?!-)|\b(?:GetScriptBlock|NewScriptBlock|InvokeScript|AddScript)\b"
+    r"|\bscriptblock\]\s*::\s*Create\b|\bProcess\]\s*::\s*Start\b", re.IGNORECASE)
+_PARSED_TOKEN_RE = re.compile(
+    r"(?P<skip>[^\S\r\n]+|\d?>&\d|\{\})|(?P<end>\|\||&&|[;\r\n])|(?P<pipe>\|)|(?P<amp>&)"
+    r"|\$\{(?P<braced>[^{}\r\n]{1,128})\}|(?P<open>\$?[({])|(?P<close>[)}])"
+    r"|(?P<call>::[^\S\r\n]*[\"']?Parse(?:File|Input)\b[\"']?)"
+    r"|[$@](?P<var>(?:\w+:)?\w+)"
+    r"|(?P<word>(?:[^\s;&|(){}$@:]|:(?!:))+|[$@:])", re.IGNORECASE)
+_PARSED_RUNNER_RE = re.compile(
+    r"(?:python[\w.-]*|py|pypy[\w.-]*|(?:ba|z|da|k|a)?sh|uvx?|pipx|node|perl|ruby|cmd|wsl|eval|source|"
+    r"invoke-command|icm|start-process|saps|start|invoke-item|ii)(?:\.exe)?", re.IGNORECASE)
+_HOST_RE = re.compile(r"(?:pwsh|powershell)(?:\.exe)?", re.IGNORECASE)
+_KEEPS_COMMAND = frozenset({"if", "then", "elif", "else", "while", "until", "do", "!", "return", "export",
+                            "local", "declare", "readonly", "try", "finally"})
+_RUN_WRAPPERS = frozenset({"sudo", "env", "time", "timeout", "nohup", "command", "nice", "exec", "xargs"})
+_NAMES_VARIABLE = frozenset({"-ov", "-outvariable", "-variable", "-pv", "-pipelinevariable", "set-variable",
+                             "sv", "new-variable", "nv", "for"})
+_NOT_A_NAME = frozenset({"null", "true", "false", "_", "psitem", "input"})
+_ITEM = ("_", "psitem", "input")
+_SETS_RE = re.compile(r"[\w.:\[\]'\"+*/%?,-]*=(?!=)")
+_SHELL_SETS_RE = re.compile(r"([A-Za-z_]\w*)\+?=(?!=)")
+
+
+class _Command:  # pylint: disable=too-few-public-methods,too-many-instance-attributes
+    """What is known of the command being read at one bracket level."""
+
+    def __init__(self, above=0, host=False):
+        self.above = above      # commands around this level that run what they are given
+        self.host = host        # Bash only: inside the code of `pwsh -c '...'`
+        self.quote = None       # the quote that ends that code
+        self.any = False        # parsed text anywhere at this level
+        self.code = False       # parsed text anywhere in that code
+        self.carry = False      # parsed text is piped into this command
+        self.piped = False      # something is
+        self.restart()
+
+    def restart(self):
+        self.start, self.called, self.wrapped = True, False, False
+        self.runs = self.options = self.expands = self.blocks = self.reads = False
+        self.holds = False      # parsed text in this command
+        self.left = []          # variables that a `=` would set
+
+
+class _ParsedText:  # pylint: disable=too-few-public-methods,too-many-instance-attributes
+    """One pass over a command for `parsed_text_refusal`."""
+
+    def __init__(self, tool):
+        self.bash = tool == "Bash"
+        self.levels = [_Command()]
+        self.names, self.shell_names = set(), set()  # variables that may hold parsed text
+        self.sets = []          # (level, name, is a shell's) set by a command not yet ended
+        self.word = ""          # the word before this token
+        self.line = None        # the state a newline ended, for a pipe that follows it
+
+    def runs(self, text):
+        for token in _PARSED_TOKEN_RE.finditer(text):
+            kind = token.lastgroup
+            if kind == "skip":
+                continue
+            value = token.group(kind)
+            now = self.levels[-1]
+            line, self.line = self.line, None
+            if kind == "end":
+                self._end(value, now, line)
+            elif kind == "pipe":
+                self._pipe(now, line)
+            elif kind == "amp":
+                if not now.start:
+                    self._end(value, now, None)
+                now.called = True
+            elif kind == "close":
+                self._close()
+            elif getattr(self, "_" + kind)(value, now):
+                return True
+            if kind != "end" or self.word != "|":
+                self.word = value if kind in ("word", "pipe") else ""
+        return False
+
+    def _end(self, value, now, line):
+        if value in "\r\n" and (self.word == "|" or line):
+            self.line = line
+            return
+        self.word = ""
+        if value in "\r\n":
+            self.line = (now.holds or now.carry,)
+        while self.sets and self.sets[-1][0] >= len(self.levels):
+            self.sets.pop()
+        now.carry = now.piped = False
+        now.restart()
+
+    @staticmethod
+    def _pipe(now, line):
+        now.carry = now.carry or now.holds or bool(line and line[0])
+        now.piped = True
+        now.restart()
+
+    def _close(self):
+        if len(self.levels) == 1:
+            return
+        done = self.levels.pop()
+        while self.sets and self.sets[-1][0] > len(self.levels):
+            self.sets.pop()
+        now = self.levels[-1]
+        now.holds, now.any, now.code = now.holds or done.any, now.any or done.any, now.code or done.any
+
+    def _open(self, value, now):
+        if now.options:  # `pwsh -c (...)` is given a value, `pwsh -c {...}` and Bash's are code
+            now.runs, now.options = not self.bash and value != "{", False
+        if now.called and value != "{" or now.expands and value == "$(":
+            now.runs = True
+        for name in now.left:  # `$list.Add(...)`
+            self._set(name, now)
+        now.left = []
+        above = now.above + (now.runs and not (now.blocks and value == "{"))
+        if now.carry and value == "{":
+            self.names.update(_ITEM)
+        elif now.piped and value == "{":
+            self.names.difference_update(_ITEM)
+        now.start = now.called = False
+        self.levels.append(_Command(above, now.host))
+        return False
+
+    def _set(self, name, now):
+        self.sets.append((len(self.levels), name, self.bash and not now.host))
+
+    def _parsed(self, now):
+        """Parsed text stands here: True when this command, or one around it, runs it."""
+        for _, name, shell in self.sets:
+            (self.shell_names if shell else self.names).add(name)
+        self.sets.clear()
+        now.holds = now.any = now.code = True
+        given = now.runs or now.options
+        now.start = now.called = now.options = False
+        return bool(given or now.above)
+
+    def _call(self, _value, now):
+        return self._parsed(now)
+
+    def _var(self, value, now):
+        name = value.rsplit(":", 1)[-1].lower()
+        if self.word.lower().endswith("[ref]"):
+            if len(self.levels) > 1 and self.levels[-2].any:
+                self.names.update({name} - _NOT_A_NAME)
+            return False
+        if now.start and (now.called or self.bash and not now.host):
+            now.runs = True
+            if now.carry:
+                return True
+        elif (now.start or now.left) and name not in _NOT_A_NAME:
+            now.left.append(name)
+        shell = self.bash and name in self.shell_names
+        if shell or name in self.names and (now.host or not self.bash):
+            if self._parsed(now) or now.expands or shell and now.host:
+                return True
+        now.start = now.called = False
+        return False
+
+    _braced = _var
+
+    def _word(self, value, now):
+        if now.quote and now.quote in value.replace("\\" + now.quote, ""):
+            now.host, now.quote, now.holds = False, None, now.code
+        if self.word.lower() in _NAMES_VARIABLE and not value.startswith("-"):
+            self._names(value, now)
+        if now.reads:
+            self._names(value, now)
+        bare = value.replace('"', "").replace("'", "")
+        low = bare.lower()
+        if now.left:
+            sets = _SETS_RE.match(value)
+            if sets or low == "in":
+                for name in now.left:
+                    self._set(name, now)
+                now.left, now.start = [], True
+                return self._starts(value[sets.end():], now) if sets else False
+            if not re.match(r"[.\[,:\]]", value):
+                now.left = []
+            return False
+        if self.bash and _HOST_RE.fullmatch(re.split(r"[/\\]", bare)[-1]):
+            now.start, now.runs = True, False  # `bash -c "pwsh ..."`, `xargs pwsh ...`
+        if now.options:
+            return self._option(value, now)
+        if low == "." and now.start:
+            now.called = True
+            return False
+        return self._starts(value, now) if now.start else False
+
+    def _names(self, value, now):
+        name = re.sub(r"[^\w]", "", value).lower()
+        if name:
+            self._set(name, now)
+            if now.carry or now.holds:
+                (self.shell_names if self.sets[-1][2] else self.names).add(name)
+
+    def _option(self, value, now):
+        """A word after `pwsh`: its options, up to the quote that opens its code."""
+        if value[0] not in "'\"":
+            now.options = not (self.bash and value[0] == "[")
+            return False
+        now.options, now.start, now.runs = False, True, False
+        now.expands = not self.bash and value[0] == '"'
+        if self.bash and value.count(value[0]) == 1:
+            now.quote, now.code = value[0], False
+        elif self.bash:
+            now.host = False
+        return self._starts(value[1:], now, code=True)
+
+    def _starts(self, value, now, code=False):  # pylint: disable=too-many-return-statements
+        """A word where a command may start: True when it runs what is piped into it."""
+        bare = value.replace('"', "").replace("'", "")
+        low = bare.lower()
+        shell = self.bash and not now.host
+        sets = _SHELL_SETS_RE.match(value) if shell else None
+        if sets:
+            self._set(sets[1].lower(), now)
+            now.start = sets.end() == len(value.rstrip("'\""))
+            return False
+        if not bare or low in _KEEPS_COMMAND or bare[0] in "-[" or bare.isdigit():
+            return False
+        if low in _RUN_WRAPPERS:
+            now.wrapped = True
+            return low == "xargs" and now.carry
+        if value[0] in "'\"" and not (shell or code or now.called or now.wrapped):
+            now.start = False  # a string is a value
+            return False
+        base = re.split(r"[/\\]", bare)[-1]
+        if _HOST_RE.fullmatch(base):
+            now.start, now.options, now.runs, now.blocks = False, True, not self.bash, True
+            now.host = self.bash
+            return now.carry
+        now.runs = bool(_PARSED_RUNNER_RE.fullmatch(base)) or base != bare
+        now.blocks = low in ("icm", "invoke-command")
+        now.reads = low == "read"
+        now.start = now.wrapped and not now.runs
+        return now.runs and now.carry
+
+
+def parsed_text_refusal(text, tool):
+    """Why a reading for `tool` is refused, or None: it may run text that PowerShell's parser read
+    (`[...Parser]::ParseFile($f, ...)`, `ParseInput`): given or piped to a runner, held in a
+    variable first, or made a script block (CLDDEV-306). A parse whose result is only counted,
+    listed or printed is not one. Not followed: text written to a file that is run later, a
+    function's output, and a member name built at run time."""
+    text = text.replace("`", "")
+    if not _PARSE_CALL_RE.search(text):
+        return None
+    joined = text.replace('"', "").replace("'", "")
+    if tool == "Bash" and not _POWERSHELL_RE.search(joined):
+        return None
+    if _RUNS_TEXT_RE.search(joined) or _ParsedText(tool).runs(text):
+        return "it runs text PowerShell's parser read, which the guard cannot see; run the file by its path"
+    return None
 
 
 # Literal commit, tag, pull request and issue messages are data too.

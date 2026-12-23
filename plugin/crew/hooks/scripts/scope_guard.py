@@ -831,11 +831,10 @@ _BOLD_PROPERTY_RE = re.compile(
 _INDEXED_PROPERTY_RE = re.compile(
     r"(\A" + _FOREACH + r")Add-Content [\w./-]+ \(\"[^\"'$`();&|\r\n]*\" -f "
     + _PROPERTY.format(index=r"\[[0-9]+\]") + r",(?= )", re.ASCII)
-# A PowerShell type literal at the start of a word or after `(`, `=`, `,` (`[void][System.
-# Management.Automation.Language.Parser]::ParseFile($f)`, `[ref]$e`): read as a bracket
-# wildcard it makes a word with `.P` beside a variable. Only a few type names and dotted
-# `A.B` names count; a class such as `[v]` or `[a-z]`, and any bracket that follows path
-# text (`ver[int]fy`), stays a wildcard.
+# A PowerShell type literal at the start of a word or after `(`, `=`, `,` (`[void][A.B.Parser]::
+# ParseFile($f)`, `[ref]$e`): as a bracket wildcard it makes a word with `.P` beside a variable.
+# Only a few type names and dotted `A.B` names count; a class (`[v]`, `[a-z]`) and any bracket
+# that follows path text (`ver[int]fy`) stay a wildcard.
 _TYPE_LITERAL_RE = re.compile(
     r"()(?<![\w./\\-])\[(?:void|ref|string|int|long|bool|object|xml|regex|datetime|"
     r"pscustomobject|[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+)(?:\[\])?\]"
@@ -3053,7 +3052,8 @@ def _trust_scan_refusal(command, plain, tool, written=None):
     return (_wildcard_script_refusal(shaped, runs, tool, listing)
             or _wildcard_script_refusal(bare, runs, tool, listing)
             or (_WILDCARD_REFUSAL if tool == "PowerShell" and any(
-                scope_data.calls_wildcard(text, _may_name_python) for text in (shaped, bare)) else None))
+                scope_data.calls_wildcard(text, _may_name_python) for text in (shaped, bare)) else None)
+            or scope_data.parsed_text_refusal(command, tool))
 
 
 def trust_refusal(data):

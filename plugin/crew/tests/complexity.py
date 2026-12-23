@@ -1,4 +1,5 @@
 """Measure Python work by line events and native work by process CPU ratios."""
+import gc
 import re
 import sys
 import time
@@ -52,7 +53,13 @@ def cpu_seconds(fn, min_sample=0.15):
 
 
 def _ratio(reference, workload, tries):
-    samples = [(cpu_seconds(reference), cpu_seconds(workload)) for _ in range(tries)]
+    # Set the test session's objects aside: a full collection inside a sample would walk all of
+    # them (0.3 s for a collected suite) and count as the workload's. Its own are still collected.
+    gc.freeze()
+    try:
+        samples = [(cpu_seconds(reference), cpu_seconds(workload)) for _ in range(tries)]
+    finally:
+        gc.unfreeze()
     return min(work for _, work in samples) / min(base for base, _ in samples)
 
 
