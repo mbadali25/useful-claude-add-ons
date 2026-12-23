@@ -18,6 +18,8 @@ import subprocess
 import sys
 import time
 
+import pytest
+
 import context  # noqa: F401  pylint: disable=unused-import
 import _promote_review
 from _train_base import TRAIN_BASE, seed_train_base
@@ -389,6 +391,9 @@ def test_single_pass_variant(tmp_path, monkeypatch, capsys):
     assert repo.calls()[-2:] == [base, base + ["--single-pass"]]
 
 
+# wallclock: a 4 s deadline under a 5 s bound leaves 1 s for starting and stopping processes, and
+# under -n the whole test took up to 5.2 s on CI.
+@pytest.mark.wallclock
 def test_variants_stop_when_deadline_runs_out(tmp_path, monkeypatch):
     """Must-block: the base try spends the time that is left, so no variant
     is started, and running out of time is no cover."""

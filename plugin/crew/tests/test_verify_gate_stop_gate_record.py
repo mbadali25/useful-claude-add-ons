@@ -1568,7 +1568,8 @@ def test_34c_a_large_rule_output_is_capped_not_read_in_full(tmp_path):
         "the fixture rule deliberately exits 1; the gate must fail too. "
         + result.stderr
     )
-    assert elapsed < 10, (
+    # 30, as in test_34d: the count of `Q` below proves the cap, this only that the gate returns.
+    assert elapsed < 30, (
         f"the gate took {elapsed:.1f}s to return on a 5000-byte rule "
         f"output with a 200-byte test cap. stderr: {result.stderr}"
     )
@@ -1835,7 +1836,9 @@ def test_34d_a_second_mktemp_failure_refuses_rather_than_wedges(tmp_path):
         "stub dir (see crew_fixtures.resolve_bash_no_prepend)."
     )
 
-    assert elapsed < 10, (
+    # A gate that waits takes the sleep's 60 s. The 10 used before is under twice what the gate takes
+    # on a slow Windows runner (up to 6.6 s for the whole test).
+    assert elapsed < 30, (
         f"the gate took {elapsed:.1f}s to return with mktemp failing from "
         "the per-rule loop onward - it fell back to the pipe form and "
         f"waited on the backgrounded sleep instead of refusing. "

@@ -8,12 +8,12 @@ Every case calls `scope_guard.trust_refusal` in-process: it reads the command
 text and starts nothing.
 """
 import os
-import time
 
 import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
 import scope_guard
+from complexity import cpu_units, wall_seconds
 
 
 def refusal(tool, command):
@@ -177,6 +177,7 @@ def test_blocked(tool, command):
 
 
 # The hook gives a long command 9 seconds; the quadratic check took 13.7 and 44 here.
+# CI 2026-12-23: 0.7 units at most.
 SLOW = [
     ("Bash", "cp a b\n" + "x" * 30000 + " / y", "long-token-before-a-slash"),
     ("Bash", "cp a b\n" + "1 / 2 " * 8000, "many-slashes"),
@@ -189,6 +190,19 @@ SLOW = [
 
 @pytest.mark.parametrize("tool,command", [c[:2] for c in SLOW], ids=[c[2] for c in SLOW])
 def test_judged_in_time(tool, command):
-    started = time.monotonic()
-    refusal(tool, command)
-    assert time.monotonic() - started < 6
+    units = cpu_units(lambda: refusal(tool, command), 10)[1]
+    assert units < 10, units
+
+
+@pytest.mark.wallclock
+def test_an_ordinary_command_is_judged_without_waiting():
+    """CPU time cannot see a guard that waits. Elapsed time per call, over every ordinary case; long
+    commands have `test_long_commands_are_decided_by_the_hook_in_time`."""
+    cases = [case[:2] for case in ALLOWED + BLOCKED]
+
+    def judge_all():
+        for tool, command in cases:
+            refusal(tool, command)
+
+    per_call = wall_seconds(judge_all) / len(cases)
+    assert per_call < 0.150, per_call

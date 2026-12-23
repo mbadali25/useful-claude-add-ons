@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 1.3.320**: Auto-trust reads origin's tip from origin, not a local ref.
-- **crew 1.3.319**: The scope guard reads a trust key or path that a Python program joins from string literals.
+- **crew 1.3.323**: Auto-trust reads origin's tip from origin, not a local ref.
+- **crew 1.3.320**: Guard timing tests no longer turn main red on a busy or slow-memory CI machine.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
