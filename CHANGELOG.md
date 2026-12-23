@@ -236,6 +236,13 @@ read entries under any `## [` heading.
 - crew 1.3.311: re-bump only - number on this branch (PR #916, commit 37c4d23fa, pushed, never on main) whose review found that a filter value could run a script and a path join could feed a copy; those exemptions are removed and the change is recorded under crew 1.3.312. Earlier heads of PR #916 also carried 1.3.309 (commit 9b06f4979) and 1.3.310 (commit 31b3f5be1); on main those two numbers are the CLDDEV-276 and CLDDEV-294 changes below
 - crew 1.3.313: re-bump only - number on the CLDDEV-299 branch (PR #919, commit 970431df9, pushed, never on main) before a review fix changed plugin/crew; the change is recorded under crew 1.3.314
 
+### Security - crew 1.3.317 - batch: CLDDEV-306
+
+#### Security - crew: text PowerShell's parser read can no longer be run past the scope guard (CLDDEV-306)
+
+- **Summary.** The scope guard now refuses a command that runs what PowerShell's `ParseFile` or `ParseInput` read, however the call is spaced.
+- A parse that only checks syntax, counts, lists or prints is still allowed. Text saved to a file and run later is not followed.
+
 ### Fixed - crew 1.3.316 - batch: CLDDEV-305
 
 #### Fixed - crew: the environment guard reads a subshell that looks like arithmetic (CLDDEV-305)

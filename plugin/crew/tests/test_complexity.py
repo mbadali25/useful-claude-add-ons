@@ -1,4 +1,5 @@
 """Controls for the operation counts and CPU ratios used by guard tests."""
+import gc
 import re
 import sys
 
@@ -92,3 +93,17 @@ def test_cpu_growth_catches_reading_every_code_split(monkeypatch):
     assert complexity.cpu_growth(
         lambda scale: env_guard.findings("python3 -" + "c" * (1000 * scale) + " 0; env", "bash")
     ) > 8.0
+
+
+@pytest.mark.wallclock
+def test_cpu_growth_leaves_out_the_sessions_own_garbage_collection():
+    """A full collection that lands in the larger size walked every object pytest holds, and read
+    as 16 times the work of the smaller one (PR 922, `lone-quote`)."""
+    session = [[number] for number in range(1_500_000)]
+
+    def workload(size):
+        sum(range(400_000 * size))
+        if size > 1:
+            gc.collect()
+    assert complexity.cpu_growth(workload) <= 8.0
+    assert len(session) == 1_500_000 and gc.get_freeze_count() == 0
