@@ -466,11 +466,11 @@ def test_slow_object_check_is_not_trusted(repo, monkeypatch, probe):
     _check(repo, 0, "matches origin/main")
     run = subprocess.run
 
-    def slow(argv, **kwargs):
+    def slow(argv, *, check=False, **kwargs):
         if probe in argv:
             assert 0 <= kwargs["timeout"] <= verify_trust.GIT_TIMEOUT
             raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
-        return run(argv, **kwargs)
+        return run(argv, check=check, **kwargs)
 
     monkeypatch.setattr(subprocess, "run", slow)
     _check(repo, 10, _UNPROVEN)

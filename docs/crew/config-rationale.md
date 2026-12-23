@@ -29,7 +29,7 @@ Git config variable cannot either, and one that changes a remote's URL makes the
 or unreachable, or you have not fetched the tip yet, the gate reports "could not tell"
 and runs nothing. A matching hash approval works offline and makes no request.
 Before it trusts a match, the gate hashes the commits from origin's tip to the matched commit and the trees down to the gate file. A forged or damaged object, or a check that takes more than about 15 seconds, is "could not tell" and nothing runs. Someone running as you can still change the global Git config or OS TLS trust.
-Limit each entry with `under` because a process running as you can forge Git objects and logs together. Matching a map leaves the scripts it calls outside the check.
+Limit each entry with `under` because a process running as you can still redirect where the gate reads origin's tip from. Matching a map leaves the scripts it calls outside the check.
 
 ## The two layers
 
