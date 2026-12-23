@@ -1,0 +1,34 @@
+name: CLDDEV-315 probe (temporary)
+on:
+  push:
+    branches: [fix/clddev-315-timing-tests]
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        n: [1, 2, 3, 4, 5, 6]
+        exclude:
+          - {os: ubuntu-latest, n: 4}
+          - {os: ubuntu-latest, n: 5}
+          - {os: ubuntu-latest, n: 6}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.13"
+    - run: pip install "pytest~=8.0" pyyaml
+    - shell: bash
+      env:
+        PYTHONPATH: plugin/crew/tests
+      run: >-
+        python -m pytest -p budget_probe
+        plugin/crew/tests/test_scope_guard_trust_shapes.py plugin/crew/tests/test_crew_oneway.py
+        plugin/crew/tests/test_env_guard.py plugin/crew/tests/test_env_guard_subshell.py
+        plugin/crew/tests/test_guard_arith_shift.py plugin/crew/tests/test_guard_linear.py
+        -m wallclock -q
