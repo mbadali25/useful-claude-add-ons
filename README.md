@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.319**: The scope guard reads a trust key or path that a Python program joins from string literals.
 - **crew 1.3.317**: Text PowerShell's parser read can no longer be run past the scope guard.
-- **crew 1.3.316**: The environment guard reads a subshell that looks like arithmetic.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
