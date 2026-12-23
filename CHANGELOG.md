@@ -238,6 +238,15 @@ read entries under any `## [` heading.
 - crew 1.3.321: re-bump only - commit 6e5591d28 (PR #925, tests only: a slower deep-match control so it fails on Linux) changed plugin/crew after 1.3.320 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 - crew 1.3.322: re-bump only - commits 44d5ade84 and a773b5b0c (PR #925, tests only: the guard timing limits are in calibration units, not seconds) changed plugin/crew after 1.3.321 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 
+### Security - crew 1.3.323 - batch: CLDDEV-234
+
+#### Security - crew: auto-trust reads origin's tip from origin, not a local ref (CLDDEV-234)
+
+- **Summary.** The verify gate's automatic trust now asks origin for the branch tip with a read-only `git ls-remote`, so a local `origin/<branch>` ref pointed at another commit no longer makes its map trusted.
+- One 15 second budget covers every origin URL, no prompt is allowed, and a timeout, an offline origin or a tip not yet fetched is "could not tell", never trust. A hash approval still works offline.
+- Local grafts, replace objects, the commit-graph and inherited `GIT_*` variables are not used for the decision.
+- Not covered: forged Git objects written by a process running as the same user (CLDDEV-313).
+
 ### Fixed - crew 1.3.320 - batch: CLDDEV-315
 
 #### Fixed - crew: guard timing tests no longer turn main red on a busy or slow-memory CI machine (CLDDEV-315)
@@ -259,10 +268,11 @@ read entries under any `## [` heading.
 
 ### Security - crew 1.3.317 - batch: CLDDEV-306
 
-#### Security - crew: text PowerShell's parser read can no longer be run past the scope guard (CLDDEV-306)
+#### Security - crew: the scope guard closes blank-free ParseFile shapes (CLDDEV-306)
 
-- **Summary.** The scope guard now refuses a command that runs what PowerShell's `ParseFile` or `ParseInput` read, however the call is spaced.
-- A parse that only checks syntax, counts, lists or prints is still allowed. Text saved to a file and run later is not followed.
+- **Summary.** The scope guard now also refuses blank-free shapes of a command that runs what PowerShell's `ParseFile` or `ParseInput` read.
+- A parse that only checks syntax, counts, lists or prints is still allowed.
+- Not followed: a function's output, a member name built at run time, and text saved to a file and run later. CLDDEV-312 tracks the rest.
 
 ### Fixed - crew 1.3.316 - batch: CLDDEV-305
 
