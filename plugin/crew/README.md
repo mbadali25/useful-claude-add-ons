@@ -604,6 +604,17 @@ the rest. Both halves are inert until you opt in, except the self-limit, which i
   gives a guard it killed at the timeout. No deny decision changes. `CREW_SELF_LIMIT_S` overrides the
   seconds. `scope_guard.py` and `approval_hook.py` are review-harness files that must land alone, so
   they are not covered yet.
+- **Common padding is judged in linear time (CLDDEV-307).** Many lines of substitutions, arithmetic,
+  variables or interpreter commands after a force push or a destroy now cost the cloud guard time in
+  proportion to their length. Three kinds of line are refused as could-not-tell instead of being read for
+  minutes: here-documents or quoting crew would have to read over and over, finds nested more than six deep
+  through `-exec`, and a wrapper such as `sudo` with more than 64 interpreter names behind it. The last
+  applies only to a line that also reaches the fallback reader (one with `x=$(a)` on it, say):
+  `sudo python3 python3 ... x.py` alone is allowed however long it is.
+- **Padding that can still reach the timeout.** Some shapes still cost time with the square of their
+  length, so a long enough one can outlast the limit: `/usr/` followed by a run of `[`, `a[1<<` repeated,
+  `find .` with `-exec a` repeated, `find . -exec` before `bash -c`, `python3` or `awk` repeated, and
+  `perl -pe` with `s/a/$1/;` repeated. These are the known ones, not a complete list.
 - **Reaper (off by default).** `python3 hooks/scripts/crew_reaper.py` judges processes and prints what
   it would end; nothing is ended without `--apply`. Candidates are allow-listed images (bash, sh,
   python, python3, py, git, cygpath, timeout, sleep, cat, tail, curl) and crew hook scripts. An orphan

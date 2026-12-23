@@ -214,6 +214,25 @@ def _match_close(text, start, open_ch="(", close_ch=")", ps=False):
     return n - 1
 
 
+class _TooMuchToRead(Exception):
+    """One command made crew read its text over and over."""
+
+
+# Characters `scan` may still read for this command, re-reads included. Text
+# read again under a doubt can hold the next doubt, so without a bound a short
+# line fans out into millions of readings, and a guard that times out refuses
+# nothing (CLDDEV-307). Past it the command is refused as unreadable, as past
+# MAX_DEPTH: at READ_FACTOR times the text, and never before READ_FLOOR.
+READ_FACTOR, READ_FLOOR = 24, 200_000
+_READING = {"left": float("inf")}
+
+
+def _spend(chars):
+    _READING["left"] -= chars
+    if _READING["left"] < 0:
+        raise _TooMuchToRead()
+
+
 class _Cmd:
     """One simple command: its words, what reaches its stdin, and the
     substitutions (`$( )`, backticks, PowerShell subexpressions) seen while
@@ -247,6 +266,7 @@ _BASH_RESERVED = frozenset(("{", "}", "!", "if", "then", "else", "elif", "fi",
 # Redirection operators that open their target for writing. `<>` opens it
 # read-write, so it is one.
 _BASH_WRITES = frozenset((">", ">>", ">|", "<>"))
+_REDIRECT_RE = re.compile(r"<<<|<<-|<<|>>|>&|<&|<>|>\||>|<")
 
 
 # --- reading bash the way bash reads it, and saying when it cannot ----------
@@ -386,9 +406,9 @@ def _bash_close(text, start, nest=0):
 
 def _read_bash_double(text, i, subs, doubt=None):
     """A "..." word starting at `text[i]`; returns (value, next index).
-    `doubt(reason, alt)` is told wherever this cannot be sure it reads the
-    string as bash will."""
-    doubt = doubt or (lambda reason, alt=None: None)
+    `doubt(reason, start)` is told wherever this cannot be sure it reads the
+    string as bash will, and where the text to read again starts."""
+    doubt = doubt or (lambda reason, start=None: None)
     buf, j, n = [], i + 1, len(text)
     while j < n and text[j] != '"':
         c = text[j]
@@ -403,7 +423,7 @@ def _read_bash_double(text, i, subs, doubt=None):
             if not closed or _SUBST_HARD_RE.search(text[j + 2:k]):
                 # Unclosed, the substitution already IS the rest.
                 doubt("a `$( )` crew cannot delimit as bash does",
-                      text[j + 2:] if closed else None)
+                      j + 2 if closed else None)
             buf.append(text[j:k + 1])
             j = k + 1
             continue
@@ -413,7 +433,7 @@ def _read_bash_double(text, i, subs, doubt=None):
             k, closed = _bash_close(text, j + 1)
             _expansion_subs(text[j + 2:k], subs)
             if not closed or _PARAM_HARD_RE.search(text[j + 2:k]):
-                doubt("quoting inside `${...}`", text[j + 2:])
+                doubt("quoting inside `${...}`", j + 2)
             buf.append(text[j:k + 1])
             j = k + 1
             continue
@@ -423,14 +443,14 @@ def _read_bash_double(text, i, subs, doubt=None):
             subs.append(text[j + 1:k])
             if end is None or "\\" in text[j + 1:k]:
                 doubt("a backtick substitution crew cannot delimit",
-                      None if end is None else text[j + 1:])
+                      None if end is None else j + 1)
             buf.append(text[j:k + 1])
             j = k + 1
             continue
         buf.append(c)
         j += 1
     if j >= n:
-        doubt("a double quote that never closes", text[i + 1:])
+        doubt("a double quote that never closes", i + 1)
     return "".join(buf), j + 1
 
 
@@ -533,6 +553,7 @@ def _read_heredocs(text, i, pending, subs, unended):
                         subs.append(text[j:])
                         break
                     alt.append(other)
+                _spend(j - i)
                 if not quoted:
                     _expansion_subs("\n".join(alt), subs)
                 break
@@ -557,10 +578,11 @@ def _lex_bash(text, unsure=None, unended=None):
     state = {"cur": _Cmd(), "word": None, "redirect": None, "quoted": False,
              "reread": False}
 
-    def doubt(reason, alt=None):
+    def doubt(reason, start=None):
         unsure.append(reason)
         # One re-read per reading: it covers everything after the doubt,
         # later doubts included, and a hostile line cannot fan it out.
+        alt = None if start is None or state["reread"] else text[start:]
         if alt and alt.strip() and not state["reread"]:
             state["reread"] = True
             subs.append(alt)
@@ -621,14 +643,14 @@ def _lex_bash(text, unsure=None, unended=None):
         if c == "'":
             j = text.find("'", i + 1)
             if j < 0:
-                doubt("a single quote that never closes", text[i + 1:])
+                doubt("a single quote that never closes", i + 1)
                 j = n
             add(text[i + 1:j], quoted=True)
             i = j + 1
             continue
         if text.startswith("$'", i):
             if _skip_ansi_c(text, i) is None:
-                doubt("a $'...' that never closes", text[i + 2:])
+                doubt("a $'...' that never closes", i + 2)
             value, i = _read_ansi_c(text, i)
             add(value, quoted=True)
             continue
@@ -653,7 +675,7 @@ def _lex_bash(text, unsure=None, unended=None):
             if not closed or _SUBST_HARD_RE.search(text[i + 2:k]):
                 # Unclosed, the substitution already IS the rest.
                 doubt("a `$( )` crew cannot delimit as bash does",
-                      text[i + 2:] if closed else None)
+                      i + 2 if closed else None)
             add(text[i:k + 1])
             i = k + 1
             continue
@@ -661,7 +683,7 @@ def _lex_bash(text, unsure=None, unended=None):
             k, closed = _bash_close(text, i + 1)
             _expansion_subs(text[i + 2:k], subs)
             if not closed or _PARAM_HARD_RE.search(text[i + 2:k]):
-                doubt("quoting inside `${...}`", text[i + 2:])
+                doubt("quoting inside `${...}`", i + 2)
             add(text[i:k + 1])
             i = k + 1
             continue
@@ -671,7 +693,7 @@ def _lex_bash(text, unsure=None, unended=None):
             subs.append(text[i + 1:k])
             if end is None or "\\" in text[i + 1:k]:
                 doubt("a backtick substitution crew cannot delimit",
-                      None if end is None else text[i + 1:])
+                      None if end is None else i + 1)
             add(text[i:k + 1])
             i = k + 1
             continue
@@ -695,7 +717,7 @@ def _lex_bash(text, unsure=None, unended=None):
                 # `2>`: the digits are the fd, not an argument.
                 state["word"] = None
             end_word()
-            op = re.match(r"<<<|<<-|<<|>>|>&|<&|<>|>\||>|<", text[i:]).group(0)
+            op = _REDIRECT_RE.match(text, i).group(0)
             if op in ("<&", ">&"):
                 # `2>&1`, `>&2`: an fd duplication, no target word to drop
                 # beyond the digit that follows. `>&file` (no digit) is
@@ -2901,31 +2923,11 @@ def _literal_gate(shell, text):
                     "unseen": word is None})
 
 
-def scan(shell, text, env=None, depth=0, ctx=None, seq=None):
-    """Every finding in `text`, read as `shell` ("bash" or "powershell").
-
-    `env` is the override dict inherited from an enclosing command (`env X=Y
-    bash -c '...'`); it is copied, never mutated, so a nested scope cannot
-    leak into its parent. `seq` (the in-sequence workspace) is copied the same
-    way; `ctx` is shared by every scope of one command, because a `cd`
-    anywhere in it matters to every terraform in it.
-    """
-    if not isinstance(text, str) or not text.strip():
-        return []
-    if depth > MAX_DEPTH:
-        return [Finding(UNREADABLE_RULE, text,
-                        f"nested more than {MAX_DEPTH} shells or "
-                        "substitutions deep, so the innermost command was "
-                        "never read", None, True, None)]
-    # The allowlist first, on the raw text, before the lexer reads it -- once,
-    # at the top: the trigger reads nested scripts itself, and a nested text
-    # here is the lexer's own (sometimes deliberately widened) extraction.
-    gated = _literal_gate(shell, text) if depth == 0 else None
-    env = dict(env or {})
-    seq = dict(seq or {})
-    variables = {}
-    exported = set()
-    unsure = []
+def _split(shell, text, depth, unsure):
+    """`text`'s simple commands, and the texts in it to read as commands of
+    their own: its substitutions, and `text` again wherever a shell might
+    split it another way. Every doubt goes to `unsure`."""
+    _spend(len(text))
     if shell == "powershell":
         normal, mapped = _ps_normalise(text)
         if mapped:
@@ -2956,6 +2958,44 @@ def scan(shell, text, env=None, depth=0, ctx=None, seq=None):
             # character to the lexer and to bash, and not a CR, so neither
             # re-read recurses.
             subs.extend((text.replace("\r", "\x01"), text.replace("\r", "")))
+    return cmds, subs
+
+
+def scan(shell, text, env=None, depth=0, ctx=None, seq=None):
+    """Every finding in `text`, read as `shell` ("bash" or "powershell").
+
+    `env` is the override dict inherited from an enclosing command (`env X=Y
+    bash -c '...'`); it is copied, never mutated, so a nested scope cannot
+    leak into its parent. `seq` (the in-sequence workspace) is copied the same
+    way; `ctx` is shared by every scope of one command, because a `cd`
+    anywhere in it matters to every terraform in it.
+    """
+    if not isinstance(text, str) or not text.strip():
+        return []
+    if depth > MAX_DEPTH:
+        return [Finding(UNREADABLE_RULE, text,
+                        f"nested more than {MAX_DEPTH} shells or "
+                        "substitutions deep, so the innermost command was "
+                        "never read", None, True, None)]
+    # The allowlist first, on the raw text, before the lexer reads it -- once,
+    # at the top: the trigger reads nested scripts itself, and a nested text
+    # here is the lexer's own (sometimes deliberately widened) extraction.
+    gated = _literal_gate(shell, text) if depth == 0 else None
+    env = dict(env or {})
+    seq = dict(seq or {})
+    variables = {}
+    exported = set()
+    unsure = []
+    if depth == 0:
+        _READING["left"] = READ_FACTOR * len(text) + READ_FLOOR
+    try:
+        cmds, subs = _split(shell, text, depth, unsure)
+    except _TooMuchToRead:
+        if depth == 0:
+            _READING["left"] = float("inf")
+        return ([gated] if gated is not None else []) + [Finding(
+            UNREADABLE_RULE, text, "a line crew would have to read too many "
+            "times over to judge", None, True, None)]
     if _CONTROL_RE.search(text):
         unsure.append("a control character")
     if unsure and ctx is not None:
@@ -3038,6 +3078,7 @@ def scan(shell, text, env=None, depth=0, ctx=None, seq=None):
             found = [f for f in found if f.rule != IDENTITY_RULE] + [extra]
         findings.extend(found)
     if depth == 0:  # the dispatch grammar, on the raw line (T-0009)
+        _READING["left"] = float("inf")
         cnt = dispatch_gate(text, shell, (ctx or {}).get("dispatch") or {},
                             [f.scope for f in findings if f.rule == DEPLOY_RULE], GATE_HELPERS)
         if cnt is not None:
