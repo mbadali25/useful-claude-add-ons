@@ -238,6 +238,13 @@ read entries under any `## [` heading.
 - crew 1.3.321: re-bump only - commit 6e5591d28 (PR #925, tests only: a slower deep-match control so it fails on Linux) changed plugin/crew after 1.3.320 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 - crew 1.3.322: re-bump only - commits 44d5ade84 and a773b5b0c (PR #925, tests only: the guard timing limits are in calibration units, not seconds) changed plugin/crew after 1.3.321 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 
+### Security - crew 1.3.324 - batch: CLDDEV-312
+
+#### Security - crew: more ways to run text PowerShell's parser read are refused (CLDDEV-312)
+
+- **Summary.** The scope guard now follows what `ParseFile` or `ParseInput` read through other spellings of the call, more variables, blocks and functions, more runners, and Bash's escapes, backticks and `mapfile`.
+- A parse that only checks syntax, counts, lists or prints is still allowed.
+
 ### Security - crew 1.3.323 - batch: CLDDEV-234
 
 #### Security - crew: auto-trust reads origin's tip from origin, not a local ref (CLDDEV-234)
