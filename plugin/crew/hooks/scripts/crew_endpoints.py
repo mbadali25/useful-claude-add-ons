@@ -106,6 +106,48 @@ def _empty_endpoint_doc():
     return {"records": [], "nextSeq": 0}
 
 
+# A Windows sharing violation on the read clears as fast as the one
+# `_replace_with_retry` waits out below. Few tries, because the SessionStart
+# readers come through here too.
+_READ_ATTEMPTS = 3
+_READ_RETRY_SLEEP_SECONDS = 0.05
+
+
+def _read_ledger_text(path):
+    """`(text, problem)`. `(None, None)` means there is no ledger;
+    `(None, reason)` means there is one and it could not be read. `read_text`
+    gives None for both, and a writer that took the second for the first
+    replaced every record with its own (CLDDEV-317)."""
+    for attempt in range(1, _READ_ATTEMPTS + 1):
+        text = read_text(path)
+        if text is not None:
+            return text, None
+        try:
+            os.lstat(path)
+        except (FileNotFoundError, NotADirectoryError):
+            return None, None
+        except (OSError, ValueError):
+            pass
+        if attempt < _READ_ATTEMPTS:
+            time.sleep(_READ_RETRY_SLEEP_SECONDS)
+    return None, "could not be read"
+
+
+def _refused_doc(problem):
+    """An empty document for the readers, marked so no writer saves it."""
+    return dict(_empty_endpoint_doc(), problem=problem)
+
+
+def _ledger_refusal(doc):
+    """The error a writer returns instead of replacing a ledger it could not
+    load, or None when `doc` is safe to change and write back."""
+    problem = doc.get("problem")
+    if problem is None:
+        return None
+    return {"error": f"{os.path.join(*_ENDPOINTS_PATH_PARTS)} {problem}; "
+                     "refusing to replace it, nothing was written"}
+
+
 def _load_endpoint_doc(root):
     """The ledger's full document -- `records` plus `nextSeq`, the minting
     sequence declare_endpoint counts up from -- or a fresh empty one when the
@@ -116,16 +158,23 @@ def _load_endpoint_doc(root):
     an `int` subclass in Python, and `isinstance(True, int)` is True, so the
     bool check has to come before the range check or a hand-edited
     `"nextSeq": true` would mint "ep-0002" next instead of being rejected.
+
+    An empty document that stands for a ledger which IS there but could not
+    be loaded also carries `problem`. Readers ignore it; a writer must check
+    `_ledger_refusal` before it changes anything.
     """
-    text = read_text(_endpoints_path(root))
-    if text is None:
+    text, problem = _read_ledger_text(_endpoints_path(root))
+    if problem is not None:
+        return _refused_doc(problem)
+    if text is None or not text.strip():
         return _empty_endpoint_doc()
     try:
         parsed = json.loads(text)
     except ValueError:
-        return _empty_endpoint_doc()
-    if not isinstance(parsed, dict):
-        return _empty_endpoint_doc()
+        return _refused_doc("is not a valid ledger (not JSON)")
+    if (not isinstance(parsed, dict)
+            or not isinstance(parsed.get("records", []), list)):
+        return _refused_doc("is not a valid ledger (wrong shape)")
     records = parsed.get("records")
     records = ([record for record in records if isinstance(record, dict)]
                if isinstance(records, list) else [])
@@ -599,8 +648,9 @@ def declare_endpoint(root, endpoint, location, ticket=None, endpoint_id=None):
     `endpoint_id` fails `_valid_endpoint_id`; nothing may mint or re-target a
     record under an id that is not safe to use in a filesystem path. Also
     returns `{"error": ...}`, rather than a record, when the ledger lock
-    could not be taken (BLOCK 6a) or the write itself failed (BLOCK 6b) --
-    in both cases nothing was persisted, so handing back a record here
+    could not be taken (BLOCK 6a), the ledger is there but could not be
+    loaded (CLDDEV-317), or the write itself failed (BLOCK 6b) --
+    in every case nothing was persisted, so handing back a record here
     would claim a fact that is not on disk. A caller must check for an
     `"error"` key rather than assuming any dict this returns is a landed
     record.
@@ -613,6 +663,9 @@ def declare_endpoint(root, endpoint, location, ticket=None, endpoint_id=None):
     try:
         doc = _load_endpoint_doc(root)
         records = doc["records"]
+        refusal = _ledger_refusal(doc)
+        if refusal is not None:
+            return refusal
         now = _now_iso()
         if endpoint_id:
             for record in records:
@@ -1065,8 +1118,8 @@ def record_scan_artifact(root, endpoint_id):
     read-modify-write over the same shared, hand-editable file.
 
     Returns `{"error": ...}` -- never a path that was not actually frozen --
-    when the lock could not be taken (BLOCK 6a) or the write failed
-    (BLOCK 6b); `None` is reserved for the two "there is nothing to freeze"
+    when the lock could not be taken (BLOCK 6a), the ledger could not be
+    loaded (CLDDEV-317) or the write failed (BLOCK 6b); `None` is reserved for the two "there is nothing to freeze"
     cases above (unknown or unsafe id) and must not be confused with either
     error case by a caller.
     """
@@ -1077,6 +1130,9 @@ def record_scan_artifact(root, endpoint_id):
         return {"error": failure}
     try:
         doc = _load_endpoint_doc(root)
+        refusal = _ledger_refusal(doc)
+        if refusal is not None:
+            return refusal
         for record in doc["records"]:
             if record.get("id") == endpoint_id:
                 path = scan_artifact_path(root, record)
