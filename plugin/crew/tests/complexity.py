@@ -1,6 +1,6 @@
 """Measure Python work by line events and native work by process CPU time.
 
-Timing tests go through `cpu_growth`, `cpu_budget` or `cpu_fastest`, never a clock of their own: a
+Timing tests go through `cpu_growth`, `cpu_budget` or `cpu_units`, never a clock of their own: a
 wall clock counts the other test workers, and a bare CPU clock counts the collection of every
 object pytest holds (CLDDEV-315). CPU time cannot see a guard that waits, so each guard also has
 one `wall_seconds` bound, in the serial `wallclock` set."""
@@ -120,22 +120,6 @@ def cpu_growth(run_at, factor=4, tries=3):
     return _ratio(lambda: run_at(1), lambda: run_at(factor), tries)
 
 
-def cpu_fastest(fn, limit, tries=3):
-    """The CPU seconds of `fn`, as `(its last result, the fastest run)`. It runs again only while over
-    `limit`: a busy machine can slow one run, a slow guard is over it every time."""
-    results, fastest = [], float("inf")
-
-    def run():
-        results[:] = [fn()]
-
-    with _sessions_objects_aside():
-        for _ in range(tries):
-            fastest = min(fastest, cpu_seconds(run, 0))
-            if fastest < limit:
-                break
-    return results[0], fastest
-
-
 _TEXT = "echo alpha-123 beta-456 " * 50_000
 
 
@@ -168,3 +152,21 @@ def deep_match_calibration():
 def cpu_budget(fn, tries=3, unit=_calibration):
     """Cost of fn in calibration units, using interleaved samples."""
     return _ratio(unit, fn, tries)
+
+
+def cpu_units(fn, limit, tries=3, unit=_calibration):
+    """`cpu_budget` for a `fn` that takes seconds, as `(its last result, its cost in units)`. It runs
+    again only while over `limit`: a busy machine can slow one run, a slow guard is over it every
+    time. Not seconds: the same guard and command took 3.8 s on one CI runner and 6.6 s on another."""
+    results, work, base = [], float("inf"), float("inf")
+
+    def run():
+        results[:] = [fn()]
+
+    with _sessions_objects_aside():
+        for _ in range(tries):
+            base = min(base, cpu_seconds(unit))
+            work = min(work, cpu_seconds(run, 0))
+            if work / base < limit:
+                break
+    return results[0], work / base

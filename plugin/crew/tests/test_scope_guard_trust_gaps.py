@@ -10,7 +10,7 @@ import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
 import scope_guard
-from complexity import cpu_fastest
+from complexity import cpu_units
 
 
 _NAME = "verify-" + "trust.json"
@@ -334,7 +334,7 @@ def test_text_bash_leaves_alone_is_allowed(command):
 def test_long_adversarial_command_is_read_in_linear_time(piece, tool):
     """A generous cap: the hook has 15 s, and a quadratic reading takes minutes here."""
     command = "python3 -c " + piece * (100_000 // len(piece) + 1)
-    seconds = cpu_fastest(lambda: refusal(command, tool), 10)[1]
+    seconds = cpu_units(lambda: refusal(command, tool), 10)[1]
     assert seconds < 10, seconds
 
 
@@ -344,7 +344,7 @@ _CAP = 6  # seconds for the trust rule and the shell rule together; the hook has
 
 def decided(command, tool):
     """The refusal of the trust rule, or else the shell rule, and the CPU seconds both took."""
-    return cpu_fastest(lambda: refusal(command, tool)
+    return cpu_units(lambda: refusal(command, tool)
                        or scope_guard.shell_refusal(command, None, None, None, tool), _CAP)
 
 
@@ -520,7 +520,7 @@ def test_every_reading_is_checked_cheaply_before_any_scan(monkeypatch):
 
 def test_path_read_text_is_found_in_one_pass():
     text = "Path(" * 60_000
-    found, seconds = cpu_fastest(
+    found, seconds = cpu_units(
         lambda: scope_guard._IMPORT_READ_RE.search(text), _CAP)  # pylint: disable=protected-access
     assert found is None and seconds < _CAP, seconds
     for text, found in [("m(Path(a).read_text())", True), ("m(Path ( 'a' ).read_text)", True),
@@ -541,7 +541,7 @@ def test_in_order_patterns_take_one_pass(name, unit, size):
     """Each read as `A[^stops]*B...`: as a regex, 4,000 characters of `gh pr merge ` took 38 s
     (the 3,600 case is the one the regex form fails in seconds, not minutes)."""
     text = unit * (size // len(unit))
-    found, seconds = cpu_fastest(lambda: getattr(scope_guard, name).search(text), _CAP)
+    found, seconds = cpu_units(lambda: getattr(scope_guard, name).search(text), _CAP)
     assert not found and seconds < _CAP, seconds
 
 

@@ -5,7 +5,7 @@ import pytest
 import context  # noqa: F401  pylint: disable=unused-import
 import scope_data
 import scope_guard
-from complexity import cpu_fastest
+from complexity import cpu_units
 
 
 # Built from pieces so that reading this file does not trip an installed guard.
@@ -556,7 +556,7 @@ def test_long_commands_are_read_in_bounded_time(command):
         scope_data.without_reads(command)
         scope_data.only_compiles(command + "py_compile")
 
-    seconds = cpu_fastest(read, 3)[1]
+    seconds = cpu_units(read, 3)[1]
     assert seconds < 3, seconds
 
 
@@ -578,7 +578,7 @@ def test_no_repeated_unit_makes_a_reader_slow(head, unit):
         scope_data.blank_message_literals("git commit -m " + text)
         scope_data.only_compiles(text + "py_compile")
 
-    seconds = cpu_fastest(read, 2)[1]
+    seconds = cpu_units(read, 2)[1]
     assert seconds < 2, seconds
 
 
@@ -627,7 +627,7 @@ def _shapes_seconds(text, endings, limit):
         for ending in endings:
             scope_data.slashed_trust_name(text + ending, text)
             scope_data.calls_wildcard(text + ending, scope_guard._may_name_python)  # pylint: disable=protected-access
-    return cpu_fastest(read, limit)[1]
+    return cpu_units(read, limit)[1]
 
 
 @pytest.mark.parametrize("head, unit", [
@@ -659,13 +659,13 @@ REFUSED = "; & /t/v*.py $v"
     pytest.param("&", "\n", REFUSED, id="amp-newline-then-refused"),
 ])
 def test_padding_does_not_slow_the_guard(head, pad, ending):
-    reason, seconds = cpu_fastest(lambda: refusal(head + pad * 60_000 + ending, "PowerShell"), 5)
+    reason, seconds = cpu_units(lambda: refusal(head + pad * 60_000 + ending, "PowerShell"), 5)
     assert bool(reason) == (ending == REFUSED)
     assert seconds < 5, seconds
 
 
 def test_a_long_called_word_is_judged_well_inside_the_guard_cap():
-    seconds = cpu_fastest(lambda: refusal("& " + "$a[" * 40_000, "PowerShell"), 5)[1]
+    seconds = cpu_units(lambda: refusal("& " + "$a[" * 40_000, "PowerShell"), 5)[1]
     assert seconds < 5, seconds
 
 

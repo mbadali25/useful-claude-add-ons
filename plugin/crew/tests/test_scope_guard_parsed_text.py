@@ -14,7 +14,7 @@ import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
 import scope_guard
-from complexity import cpu_fastest
+from complexity import cpu_units
 
 _PARSER = "[System.Management.Automation.Language.Parser]"
 _FILE = _PARSER + "::ParseFile($f,[ref]$t,[ref]$e)"
@@ -172,7 +172,7 @@ SLOW = [
 @pytest.mark.parametrize("command", [c[0] for c in SLOW], ids=[c[1] for c in SLOW])
 def test_the_parsed_text_rule_is_judged_in_time(tool, command):
     # The rule alone: the hook gives a whole command 9 seconds.
-    seconds = cpu_fastest(lambda: scope_guard.scope_data.parsed_text_refusal(command, tool), 2)[1]
+    seconds = cpu_units(lambda: scope_guard.scope_data.parsed_text_refusal(command, tool), 2)[1]
     assert seconds < 2, seconds
 
 

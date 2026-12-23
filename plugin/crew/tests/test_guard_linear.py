@@ -16,7 +16,7 @@ import sys
 
 import pytest
 
-from complexity import cpu_fastest, cpu_growth, line_events
+from complexity import cpu_units, cpu_growth, line_events
 
 SCRIPTS = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "hooks", "scripts"))
 sys.path.insert(0, SCRIPTS)
@@ -109,6 +109,12 @@ def test_padding_costs_linear_work(name):
 @pytest.mark.parametrize("name", SHAPES)
 def test_padding_costs_linear_time(name):
     """The same for the time inside regular expressions and slices, which no line count sees."""
+    if name == "python-from-stdin":
+        # Not quite linear: 115 us a line at 62 lines, 172 at 1,000. Four times the lines read up to
+        # 6.22 on CI, so it is held over 16 times. Both limits are halfway from linear to quadratic.
+        growth = cpu_growth(lambda size: _judge(_padded(name, 62 * size)), 16)
+        assert growth <= 64.0, growth
+        return
     growth = cpu_growth(lambda size: _judge(_padded(name, 250 * size)))
     assert growth <= 8.0, growth
 
@@ -119,7 +125,7 @@ def test_padding_costs_linear_time(name):
 def test_the_reported_lines_are_judged_well_inside_the_hook_timeout(name, lines):
     """The ticket's own sizes: many seconds of CPU before the change, against a 15 s guard limit."""
     text = _padded(name, lines)
-    seconds = cpu_fastest(lambda: _judge(text), 1.5)[1]
+    seconds = cpu_units(lambda: _judge(text), 1.5)[1]
     assert seconds < 1.5, seconds
 
 
