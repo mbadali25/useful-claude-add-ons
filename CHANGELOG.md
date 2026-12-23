@@ -238,6 +238,14 @@ read entries under any `## [` heading.
 - crew 1.3.321: re-bump only - commit 6e5591d28 (PR #925, tests only: a slower deep-match control so it fails on Linux) changed plugin/crew after 1.3.320 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 - crew 1.3.322: re-bump only - commits 44d5ade84 and a773b5b0c (PR #925, tests only: the guard timing limits are in calibration units, not seconds) changed plugin/crew after 1.3.321 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 
+### Security - crew 1.3.326 - batch: CLDDEV-313
+
+#### Security - crew: the verify gate's auto-trust hashes the Git objects behind a match (CLDDEV-313)
+
+- **Summary.** Automatic trust for a verify map now checks the Git objects it relies on, so an overwritten local object can no longer get a never-published map trusted.
+- Before the gate answers "trusted", it hashes what git returns: origin's tip, the commits to the matched commit, the trees down to the gate path and the gate file.
+- A forged, damaged or unreadable object, or a check that runs past 15 seconds, is "could not tell" and nothing runs. Nothing is newly trusted.
+
 ### Fixed - crew 1.3.325 - batch: CLDDEV-311
 
 #### Fixed - crew: the environment guard judges `((env))` handed to sh, dash or ash (CLDDEV-311)
