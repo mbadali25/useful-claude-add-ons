@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.318**: The cloud guard reads past a glued `$name=` in PowerShell.
 - **crew 1.3.317**: Text PowerShell's parser read can no longer be run past the scope guard.
-- **crew 1.3.316**: The environment guard reads a subshell that looks like arithmetic.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
