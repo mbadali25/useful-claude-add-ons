@@ -255,10 +255,11 @@ read entries under any `## [` heading.
 
 ### Security - crew 1.3.317 - batch: CLDDEV-306
 
-#### Security - crew: text PowerShell's parser read can no longer be run past the scope guard (CLDDEV-306)
+#### Security - crew: the scope guard closes blank-free ParseFile shapes (CLDDEV-306)
 
-- **Summary.** The scope guard now refuses a command that runs what PowerShell's `ParseFile` or `ParseInput` read, however the call is spaced.
-- A parse that only checks syntax, counts, lists or prints is still allowed. Text saved to a file and run later is not followed.
+- **Summary.** The scope guard now also refuses blank-free shapes of a command that runs what PowerShell's `ParseFile` or `ParseInput` read.
+- A parse that only checks syntax, counts, lists or prints is still allowed.
+- Not followed: a function's output, a member name built at run time, and text saved to a file and run later. CLDDEV-312 tracks the rest.
 
 ### Fixed - crew 1.3.316 - batch: CLDDEV-305
 
