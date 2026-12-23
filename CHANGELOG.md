@@ -236,6 +236,15 @@ read entries under any `## [` heading.
 - crew 1.3.311: re-bump only - number on this branch (PR #916, commit 37c4d23fa, pushed, never on main) whose review found that a filter value could run a script and a path join could feed a copy; those exemptions are removed and the change is recorded under crew 1.3.312. Earlier heads of PR #916 also carried 1.3.309 (commit 9b06f4979) and 1.3.310 (commit 31b3f5be1); on main those two numbers are the CLDDEV-276 and CLDDEV-294 changes below
 - crew 1.3.313: re-bump only - number on the CLDDEV-299 branch (PR #919, commit 970431df9, pushed, never on main) before a review fix changed plugin/crew; the change is recorded under crew 1.3.314
 
+### Security - crew 1.3.320 - batch: CLDDEV-234
+
+#### Security - crew: auto-trust reads origin's tip from origin, not a local ref (CLDDEV-234)
+
+- **Summary.** The verify gate's automatic trust now asks origin for the branch tip with a read-only `git ls-remote`, so a local `origin/<branch>` ref pointed at another commit no longer makes its map trusted.
+- One 15 second budget covers every origin URL, no prompt is allowed, and a timeout, an offline origin or a tip not yet fetched is "could not tell", never trust. A hash approval still works offline.
+- Local grafts, replace objects, the commit-graph and inherited `GIT_*` variables are not used for the decision.
+- Not covered: forged Git objects written by a process running as the same user (CLDDEV-313).
+
 ### Security - crew 1.3.319 - batch: CLDDEV-254
 
 #### Security - crew: the scope guard reads a trust key or path that a Python program joins from string literals (CLDDEV-254)
