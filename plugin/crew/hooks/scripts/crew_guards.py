@@ -5159,18 +5159,22 @@ _TF_TOOL = _TerraformTool()
 
 
 def _find_exec_trigger(args, top, helpers, depth, line, tool=_TF_TOOL):
-    """`find -exec CMD ... ;|+`: each command it runs, read as one."""
-    for index, arg in enumerate(args):
-        if arg not in _FIND_EXEC:
-            continue
-        sub = []
-        for word in args[index + 1:]:
-            if word in (";", "+"):
-                break
-            sub.append(word.replace("{}", _HOLE))  # a path found at run time
-        found = _argv_trigger(sub, top, helpers, depth, line, tool)
-        if found is not None:
-            return found[0], True
+    """`find -exec CMD ... ;|+`: each command it runs, read as one. Too many
+    finds inside one another could not be told (`_NestedFinds`)."""
+    with line.setdefault("finds", _NestedFinds()) as too_many:
+        if too_many:
+            return "find", True
+        for index, arg in enumerate(args):
+            if arg not in _FIND_EXEC:
+                continue
+            sub = []
+            for word in args[index + 1:]:
+                if word in (";", "+"):
+                    break
+                sub.append(word.replace("{}", _HOLE))  # a path found at run time
+            found = _argv_trigger(sub, top, helpers, depth, line, tool)
+            if found is not None:
+                return found[0], True
     return None
 
 
@@ -5245,9 +5249,7 @@ def _argv_trigger(argv, top, helpers, depth, line, tool=_TF_TOOL):
     if head == "find" and any(a in _FIND_EXEC for a in args):
         # What find runs is read as commands of their own; find runs
         # nothing else.
-        with line.setdefault("finds", _NestedFinds()) as too_many:
-            return (first, True) if too_many else \
-                _find_exec_trigger(args, top, helpers, depth, line, tool)
+        return _find_exec_trigger(args, top, helpers, depth, line, tool)
     if head in _GATE_OPAQUE:
         # A script crew cannot split: its own words decide, or the whole
         # line's when a word is made at run time (`source <(...)`).
