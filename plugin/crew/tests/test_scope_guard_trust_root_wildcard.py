@@ -13,7 +13,7 @@ import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
 import scope_guard
-from complexity import cpu_fastest
+from complexity import cpu_fastest, wall_seconds
 
 
 def refusal(tool, command):
@@ -191,3 +191,17 @@ SLOW = [
 def test_judged_in_time(tool, command):
     seconds = cpu_fastest(lambda: refusal(tool, command), 6)[1]
     assert seconds < 6, seconds
+
+
+@pytest.mark.wallclock
+def test_an_ordinary_command_is_judged_without_waiting():
+    """CPU time cannot see a guard that waits. Elapsed time per call, over every ordinary case; long
+    commands have `test_long_commands_are_decided_by_the_hook_in_time`."""
+    cases = [case[:2] for case in ALLOWED + BLOCKED]
+
+    def judge_all():
+        for tool, command in cases:
+            refusal(tool, command)
+
+    per_call = wall_seconds(judge_all) / len(cases)
+    assert per_call < 0.150, per_call

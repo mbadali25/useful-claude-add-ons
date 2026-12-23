@@ -27,7 +27,7 @@ import sys
 
 import pytest
 
-from complexity import cpu_budget, cpu_fastest, cpu_growth
+from complexity import cpu_budget, cpu_growth, wall_seconds
 import context  # noqa: F401  pylint: disable=unused-import
 import crew_config
 import crew_fixtures
@@ -459,7 +459,8 @@ def test_module_imports_nothing_from_crew_at_top_level():
 @pytest.mark.wallclock
 def test_latency_bound():
     """U2: a pure-python reader with no subprocess, well inside the 15 s hook
-    timeout. Bound per call, over every case."""
+    timeout. Bound per call, over every case. Elapsed time, so a guard that waits
+    is seen too; this test runs serially."""
     cases = [(c, "bash") for c in BLOCK_BASH + ALLOW_BASH + CNT_BASH] + \
         [(c, "powershell") for c in BLOCK_PS + ALLOW_PS + CNT_PS]
 
@@ -467,7 +468,7 @@ def test_latency_bound():
         for command, shell in cases:
             env_guard.findings(command, shell)
 
-    per_call = cpu_fastest(judge_all, 0.150 * len(cases))[1] / len(cases)
+    per_call = wall_seconds(judge_all) / len(cases)
     assert per_call < 0.150, per_call
 
 

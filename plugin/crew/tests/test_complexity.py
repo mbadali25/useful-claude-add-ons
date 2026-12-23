@@ -1,5 +1,7 @@
 """Controls for the operation counts and CPU ratios used by guard tests."""
+import ast
 import gc
+import pathlib
 import re
 import sys
 import time
@@ -145,6 +147,48 @@ def test_every_sample_starts_with_cold_guard_caches():
 
     complexity.cpu_fastest(read, 0)
     assert misses == [1, 1, 1]
+
+
+def test_a_slow_first_fill_of_a_plain_cache_is_slow_in_every_run(monkeypatch):
+    """`_RUNNER_WORDS` is a dict, not an `lru_cache`: left warm, the second try hid the cost that
+    every real hook pays."""
+    basename = scope_guard._basename  # pylint: disable=protected-access
+    monkeypatch.setattr(scope_guard, "_basename", lambda token: _burn(0.2) or basename(token))
+    seconds = complexity.cpu_fastest(
+        lambda: scope_guard._is_runner("a-cold-word"), 0.1)[1]  # pylint: disable=protected-access
+    assert seconds >= 0.1
+
+
+def _plain_caches(source):
+    """Module-level names that start as an empty dict and that a function stores an item in."""
+    tree = ast.parse(source)
+    empty = set()
+    for node in tree.body:
+        if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None \
+                and ast.unparse(node.value) in ("{}", "dict()"):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            empty |= {target.id for target in targets if isinstance(target, ast.Name)}
+    stored = set()
+    for function in ast.walk(tree):
+        if isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            for node in ast.walk(function):
+                if isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Store):
+                    stored.add(ast.unparse(node.value))
+                elif isinstance(node, ast.Attribute) and node.attr == "setdefault":
+                    stored.add(ast.unparse(node.value))
+    return empty & stored
+
+
+def test_every_plain_cache_of_the_scripts_is_cleared():
+    found = set()
+    for path in pathlib.Path(scope_guard.__file__).parent.glob("*.py"):
+        found |= _plain_caches(path.read_text(encoding="utf-8"))
+    assert found == complexity.PLAIN_CACHES
+
+
+@pytest.mark.wallclock
+def test_wall_seconds_counts_time_spent_waiting():
+    assert complexity.wall_seconds(lambda: time.sleep(0.3)) >= 0.25
 
 
 @pytest.mark.wallclock

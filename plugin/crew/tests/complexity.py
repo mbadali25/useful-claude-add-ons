@@ -2,7 +2,8 @@
 
 Timing tests go through `cpu_growth`, `cpu_budget` or `cpu_fastest`, never a clock of their own: a
 wall clock counts the other test workers, and a bare CPU clock counts the collection of every
-object pytest holds (CLDDEV-315)."""
+object pytest holds (CLDDEV-315). CPU time cannot see a guard that waits, so each guard also has
+one `wall_seconds` bound, in the serial `wallclock` set."""
 import contextlib
 import functools
 import gc
@@ -51,14 +52,23 @@ _SCRIPTS = os.path.normcase(os.path.abspath(
     os.path.join(os.path.dirname(__file__), os.pardir, "hooks", "scripts")))
 
 
+# The guards' caches that are plain dicts. `test_every_plain_cache_of_the_scripts_is_cleared` fails
+# when a script gains one that is not named here.
+PLAIN_CACHES = {"_RUNNER_WORDS", "_MAIN_CHECKOUTS", "_PROBED"}
+
+
 def _guard_caches():
-    """Every `lru_cache` of the loaded guards. A hook is a new process, so it never has a warm one."""
+    """What empties each cache of the loaded guards. A hook is a new process, so it never has a
+    warm one."""
     found = []
     for module in list(sys.modules.values()):
         path = getattr(module, "__file__", None)
         if path and os.path.normcase(os.path.dirname(os.path.abspath(path))) == _SCRIPTS:
-            found += [value for value in vars(module).values()
-                      if isinstance(value, functools._lru_cache_wrapper)]  # pylint: disable=protected-access
+            for name, value in vars(module).items():
+                if isinstance(value, functools._lru_cache_wrapper):  # pylint: disable=protected-access
+                    found.append(value.cache_clear)
+                elif name in PLAIN_CACHES:
+                    found.append(value.clear)
     return found
 
 
@@ -79,13 +89,24 @@ def cpu_seconds(fn, min_sample=0.15):
     start = time.process_time()
     calls = 0
     while True:
-        for cache in caches:
-            cache.cache_clear()
+        for clear in caches:
+            clear()
         fn()
         calls += 1
         elapsed = time.process_time() - start
         if elapsed >= min_sample:
             return elapsed / calls
+
+
+def wall_seconds(fn):
+    """The elapsed seconds of one cold run of `fn`, waits included. Only for a `wallclock` test
+    whose limit is many times the usual cost: it also counts whatever else the machine does."""
+    for clear in _guard_caches():
+        clear()
+    with _sessions_objects_aside():
+        start = time.perf_counter()
+        fn()
+        return time.perf_counter() - start
 
 
 def _ratio(reference, workload, tries):

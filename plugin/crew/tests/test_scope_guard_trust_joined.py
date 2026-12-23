@@ -5,12 +5,12 @@ with neighbouring string literals joined, when the program writes a file. Every 
 text the guard judges: none is run, and no config is touched.
 """
 import os
-import time
 
 import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
 import scope_guard
+from complexity import cpu_fastest
 
 _KEY = "'verify' + 'Tr' + 'ust'"
 _MACHINE = "os.path.expanduser('~') + '/.cla' + 'ude/cr' + 'ew/con' + 'fig.json'"
@@ -140,17 +140,15 @@ def test_a_program_that_joins_nothing_protected_or_only_reads_is_allowed(name, t
                                    "'+", "'rb", ".write", ", ", "open(p, 'w') "])
 def test_long_programs_are_joined_in_bounded_time(piece):
     text = "open(p, 'w')" + piece * (200_000 // len(piece))
-    started = time.process_time()
-    scope_guard.scope_data.joined_writes(text)
-    assert time.process_time() - started < 2
+    seconds = cpu_fastest(lambda: scope_guard.scope_data.joined_writes(text), 2)[1]
+    assert seconds < 2, seconds
 
 
 @pytest.mark.parametrize("blank", [" ", "\\", ")", "\n"])
 def test_one_long_gap_is_joined_in_bounded_time(blank):
     text = "open(p, 'w') 'a'" + blank * 200_000 + "+" + " " * 200_000 + "x"
-    started = time.process_time()
-    scope_guard.scope_data.joined_writes(text)
-    assert time.process_time() - started < 2
+    seconds = cpu_fastest(lambda: scope_guard.scope_data.joined_writes(text), 2)[1]
+    assert seconds < 2, seconds
 
 
 def test_the_probe_home_is_not_this_machines(tmp_path):
