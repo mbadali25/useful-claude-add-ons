@@ -110,6 +110,17 @@ REFUSED += [
     ("PowerShell", f"${{global:`}}}}=python -c ({_TEXT})", "empty-name-python"),
     ("PowerShell", f"${{global:`}}}}=bash -c ({_TEXT})", "empty-name-bash"),
     ("Bash", "pwsh -c 'param($x) $y pwsh -c $p::ParseFile($f)'", "variable-after-param"),
+    # `param` that is an argument opens no block. Main refuses these.
+    ("Bash", f"pwsh -c '{_TEXT}' | while read param $(true) a b; do python3 -c \"$b\"; done", "read-param"),
+    ("Bash", f"pwsh -c '{_TEXT}' | while read -r param $(true) a b; do python3 -c \"$b\"; done", "read-r-param"),
+    ("Bash", f"pwsh -c '{_TEXT}' | while read param $u $(true) a b; do python3 -c \"$b\"; done",
+     "read-param-variable"),
+    ("PowerShell", f"{_TEXT} | % {{ 1 | echo param (1) & & {{ python -c $_ }} }}", "echo-param"),
+    ("PowerShell", f"{_TEXT} | % {{ 1 | echo param (1) & {{ python -c $_ }} }}", "echo-param-one-amp"),
+    ("Bash", f"pwsh -c '{_TEXT} | % {{ 1 | echo param (1) & & {{ python -c $_ }} }}'", "bash-echo-param"),
+    ("PowerShell", f"[void]{_FILE}; gci function: | Set-Item -Value ({_TEXT})", "function-drive-piped"),
+    ("PowerShell", f"cd function:; Set-Item f ({_TEXT}); f", "function-drive-entered"),
+    ("PowerShell", f"New-Item -Path function: -Name f -Value ({_TEXT}); f", "function-drive-new-item"),
     ("PowerShell", f"& ([scriptblock]::('Create')({_TEXT}))", "block-create-member-in-brackets"),
     ("PowerShell", f"& ([scriptblock]::<##>Create({_TEXT}))", "block-create-comment"),
     ("PowerShell", f"$s=[scriptblock]; & ($s::Create({_TEXT}))", "block-type-in-a-variable"),
@@ -170,6 +181,9 @@ ALLOWED = [
      "function-beside-a-check"),
     ("PowerShell", f"Set-Variable -Name n -Value 1; [void]{_FILE}; python tests/run.py $n", "set-variable-beside"),
     ("PowerShell", f"Add-Type -AssemblyName System.Web; [void]{_FILE}; $e.Count", "add-type-beside"),
+    ("PowerShell", f"function T([scriptblock]$B) {{ & $B }}; T {{ 1 }}; [void]{_FILE}; $e.Count", "typed-parameter"),
+    ("PowerShell", f"[void]{_FILE}; Get-ChildItem function: | Measure-Object", "function-drive-listed"),
+    ("PowerShell", f"[void]{_FILE}; \"in function: $name\"", "function-in-a-message"),
     ("PowerShell", "Select-String 'ParseFile' *.ps1 | python tools/count.py", "search-for-the-name"),
     ("PowerShell", f"[void]{_FILE}; docker ps; ssh host uptime", "listed-runners-beside"),
     ("Bash", f"x=`pwsh -c '[void]{_FILE}; $e.Count'`; echo \"$x\"", "bash-backticks-printed"),
@@ -202,6 +216,27 @@ def test_the_refusal_is_this_rules_own(tool, command):
 @pytest.mark.parametrize("tool,command", [c[:2] for c in ALLOWED], ids=[c[2] for c in ALLOWED])
 def test_a_parse_that_runs_nothing_it_read_is_allowed(tool, command):
     assert refusal(tool, command) is None
+
+
+def test_the_further_rule_is_not_asked_about_what_the_first_refuses(monkeypatch):
+    # Two rounds of changes inside the first rule each allowed a command it refused. Now nothing the
+    # further rule does, an error included, can reach the first rule's verdict.
+    data = scope_guard.scope_data
+
+    def fail(*_):
+        raise AssertionError("asked")
+
+    monkeypatch.setattr(data, "_further_refusal", fail)
+    assert data.parsed_text_refusal(f"{_TEXT} | python", "PowerShell")
+    with pytest.raises(AssertionError, match="asked"):
+        data.parsed_text_refusal(f"{_TEXT} | php", "PowerShell")
+
+
+def test_the_first_rule_uses_nothing_of_the_further_one(monkeypatch):
+    data = scope_guard.scope_data
+    for name in ("_FurtherText", "_FurtherCommand", "_FURTHER_RUNNER_RE", "_parse_readings"):
+        monkeypatch.delattr(data, name)
+    assert data.parsed_text_refusal(f"$a={_TEXT}; foreach($s in $a) {{ python -c $s }}", "PowerShell")
 
 
 SLOW = [
