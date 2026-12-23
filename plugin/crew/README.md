@@ -604,6 +604,11 @@ the rest. Both halves are inert until you opt in, except the self-limit, which i
   gives a guard it killed at the timeout. No deny decision changes. `CREW_SELF_LIMIT_S` overrides the
   seconds. `scope_guard.py` and `approval_hook.py` are review-harness files that must land alone, so
   they are not covered yet.
+- **A padded command is judged in linear time (CLDDEV-307).** The cloud guard's time grows with the
+  length of the command, so text after a force push or a destroy cannot keep it busy until the timeout.
+  Two kinds of line are refused as could-not-tell instead of being read for minutes: here-documents or
+  quoting that crew would have to read over and over, and a wrapper such as `sudo` with more than 64
+  interpreter names behind it.
 - **Reaper (off by default).** `python3 hooks/scripts/crew_reaper.py` judges processes and prints what
   it would end; nothing is ended without `--apply`. Candidates are allow-listed images (bash, sh,
   python, python3, py, git, cygpath, timeout, sleep, cat, tail, curl) and crew hook scripts. An orphan

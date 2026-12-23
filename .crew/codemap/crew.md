@@ -554,6 +554,16 @@ arithmetic `<<` as underscores, and each guard judges that copy as well as the t
 (`scan`, `_bash_text`, `_bash_trigger`, `_both_readings`), so it can only add a refusal. At the top
 level `scan` also judges the text of a here-document that has no end line.
 
+**Linear time on a padded line (CLDDEV-307, DERIVED on the ticket's commit, not re-anchored).** The
+questions `crew_guards.py` and `crew_dispatch.py` ask of the whole line once per command on it are pure
+functions remembered by `functools.lru_cache` (`_LINE_CACHE` entries); a new one asked per command belongs
+there too. `_resolved_vars` returns one `_Known` view per command over one shared dict, and `_writes_near`
+keeps on it how far the line's written places are already cleared. `cloud_guard._spend` counts the
+characters `_split` reads, re-reads included: past `READ_FACTOR` times the text (`READ_FLOOR` at least)
+`scan` returns an `UNREADABLE_RULE` finding. `_WRAPPED_RUNNERS` bounds the interpreters read behind one
+wrapper. `plugin/crew/tests/test_guard_linear.py` counts executed lines at two sizes and compares 1,500
+generated lines with the answers recorded before the change.
+
 **The ratchet registry (`_RATCHETED`, `plugin/crew/hooks/scripts/crew_config.py:3058-3187`)
 now holds 16 keys** (`len(crew_config._RATCHETED)`, executed 2026-10-22), built in several steps (a
 literal dict at `:3058`, `.update()` calls at `:3073`, `:3097`, `:3108`, `:3118` and `:3128`, a

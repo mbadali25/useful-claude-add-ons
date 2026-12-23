@@ -1,0 +1,282 @@
+"""CLDDEV-307: a padded line is judged in time that grows with its length, and judged the same.
+
+`cloud_guard.scan` asked questions of the whole line once per command on it, so 300 lines of `x=$(a)`
+after a force push cost over ten seconds and more padding cost minutes, longer than a hook may run.
+Nothing here is run: every case is text handed to a reader.
+
+`guard_linear_golden.txt` holds what the guard answered BEFORE that change, for lines built from
+`PIECES`. Rebuild it only from a tree whose answers are the ones to keep:
+
+    CREW_GUARD_GOLDEN=<file to write> python3 -m pytest tests/test_guard_linear.py -k answers_match
+"""
+import hashlib
+import json
+import os
+import sys
+
+import pytest
+
+from complexity import cpu_growth, cpu_seconds, line_events
+
+SCRIPTS = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "hooks", "scripts"))
+sys.path.insert(0, SCRIPTS)
+import cloud_guard  # noqa: E402  pylint: disable=wrong-import-position
+import crew_dispatch  # noqa: E402  pylint: disable=wrong-import-position
+import crew_guards  # noqa: E402  pylint: disable=wrong-import-position
+
+GOLDEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "guard_linear_golden.txt")
+READERS = {os.path.join(SCRIPTS, name) for name in (
+    "cloud_guard.py", "crew_guards.py", "crew_dispatch.py", "crew_arith.py", "crew_pyinert.py")}
+DISPATCH = {"workflows": {"deploy*": "prod"}, "nonProd": [], "problem": "", "dispatchProblem": ""}
+
+
+def _forget():
+    """Drop every remembered answer, so each judgement pays for its own reading."""
+    for module in (cloud_guard, crew_guards, crew_dispatch):
+        for value in list(vars(module).values()):
+            if hasattr(value, "cache_clear"):
+                value.cache_clear()
+
+
+def _judge(text, shell="bash", dispatch=False):
+    _forget()
+    ctx = {"cd": False, "switch": False, "engaged": False, "dispatch": DISPATCH if dispatch else {}}
+    return cloud_guard.scan(shell, text, ctx=ctx), ctx
+
+
+def _each(line):
+    """`line` n times over, `@` a different name each time."""
+    return lambda n: "".join(line.replace("@", f"v{i}") + "\n" for i in range(n))
+
+
+# Padding after a refused command. The first two are the ticket's own.
+PADDED = {
+    "substitutions": _each("x=$(a)"),
+    "subscript-shifts": _each("a[1<<2]=5"),
+    "backticks": _each("x=`a`"),
+    "escaped-backticks": _each("x=`a\\b`"),
+    "parameters": _each("x=${a}"),
+    "run-time-words": _each("$x a"),
+    "run-time-directories": _each("$W/stub a"),
+    "distinct-run-time-directories": _each("$@/@ a > $@/x"),
+    "arithmetic": _each("x=$((1+2))"),
+    "old-arithmetic": _each("x=$[1<<2]"),
+    "distinct-assignments": _each("@=$(a@)"),
+    "distinct-values": _each("@=/opt/@; $@ a"),
+    "relative-programs": _each("x=$(b); ./p a"),
+    "relative-after-a-directory-change": _each("x=$(b); cd /d; ./p a > /e/@"),
+    "python": _each("python3 -c 'print(1)'"),
+    "distinct-python": _each("python3 -c 'print(\"@\")'"),
+    "python-from-stdin": _each("echo 1 | python3"),
+    "lookups": _each("command -v a@"),
+    "shells": _each("bash -c 'a $x'"),
+    "heredocs": _each("x=$(a); cat <<E\n$(b)\nE"),
+    "heredocs-with-no-end": _each("cat <<E@"),
+    "functions": _each("@() { a; }"),
+    "redirections": _each("a >b 2>&1 <c"),
+    "brace-lists": _each("echo {a,b}{c,d}"),
+    "plain": _each("echo a b c"),
+    "open-braces": lambda n: "echo " + "{" * n,
+    "nested-braces": lambda n: "echo " + "{a," * n + "}" * n,
+    "assignments-in-front": lambda n: "a=1 " * n + "$x a",
+    "wrapped-words": lambda n: "sudo a " + "b " * n + "$x",
+    "wrapped-shells": lambda n: "sudo " + "bash " * n,
+    "wrapped-interpreters": lambda n: "sudo " + "python3 " * 70 + "b " * n,
+    "many-quotes": lambda n: "python3 -c 'import os; f(" + '"a", ' * n + ")'",
+}
+SHAPES = sorted(PADDED)
+
+
+def _padded(name, n):
+    return "git push --force origin main\n" + PADDED[name](n)
+
+
+@pytest.mark.parametrize("name", SHAPES)
+def test_padding_does_not_hide_the_refusal(name):
+    findings, _ctx = _judge(_padded(name, 60))
+    assert "forcePush" in {f.rule for f in findings}
+
+
+@pytest.mark.parametrize("name", SHAPES)
+def test_padding_costs_linear_work(name):
+    """Four times the padding runs at most about four times the lines of the readers. A count, not a
+    time: no load, clock or garbage collection moves it."""
+    small, large = (line_events(lambda n=n: _judge(_padded(name, n)), READERS) for n in (60, 240))
+    assert large <= 5.5 * small + 2000, (small, large)
+
+
+@pytest.mark.wallclock
+@pytest.mark.parametrize("name", SHAPES)
+def test_padding_costs_linear_time(name):
+    """The same for the time inside regular expressions and slices, which no line count sees."""
+    growth = cpu_growth(lambda size: _judge(_padded(name, 250 * size)))
+    assert growth <= 8.0, growth
+
+
+@pytest.mark.wallclock
+@pytest.mark.parametrize("name,lines", [("substitutions", 300), ("subscript-shifts", 500),
+                                        ("subscript-shifts", 2000)])
+def test_the_reported_lines_are_judged_well_inside_the_hook_timeout(name, lines):
+    """The ticket's own sizes: many seconds of CPU before the change, against a 15 s guard limit."""
+    text = _padded(name, lines)
+    seconds = min(cpu_seconds(lambda: _judge(text)) for _ in range(3))
+    assert seconds < 1.5, seconds
+
+
+@pytest.mark.parametrize("name", ["substitutions", "run-time-words", "python", "distinct-assignments"])
+def test_the_dispatch_gate_costs_linear_work(name):
+    def work(n):
+        return line_events(lambda: _judge(_padded(name, n), dispatch=True), READERS)
+    small, large = work(60), work(240)
+    assert large <= 5.5 * small + 2000, (small, large)
+
+
+PS_PADDED = {"variables": _each("& $x a"), "assignments": _each("$@ = (a)"), "plain": _each("Write-Output a")}
+
+
+@pytest.mark.parametrize("name", sorted(PS_PADDED))
+def test_powershell_padding_costs_linear_work(name):
+    def work(n):
+        text = "git push --force origin main\n" + PS_PADDED[name](n)
+        found = []
+        count = line_events(lambda: found.extend(_judge(text, "powershell")[0]), READERS)
+        assert "forcePush" in {f.rule for f in found}
+        return count
+    small, large = work(60), work(240)
+    assert large <= 5.5 * small + 2000, (small, large)
+
+
+# --- text that makes crew read it over and over -------------------------------------------------
+
+def test_a_line_that_fans_out_is_refused_not_read_for_ever():
+    """Each `E<CR>` line may or may not end its here-document, and each reading of the rest holds all the
+    later ones: 200 of them are more readings than any time limit allows."""
+    text = "cat <<E\nE\r\nE\n" * 200 + "git push --force\n"
+    work = line_events(lambda: _judge(text), {os.path.join(SCRIPTS, "cloud_guard.py")})
+    findings, _ctx = _judge(text)
+    assert cloud_guard.UNREADABLE_RULE in {f.rule for f in findings}
+    assert work < 15_000_000, work
+
+
+def test_a_few_ambiguous_here_documents_are_still_read():
+    findings, _ctx = _judge("cat <<E\nE\r\nE\n" * 3 + "ls\n")
+    assert findings == []
+
+
+def test_ordinary_long_text_is_not_refused():
+    """A long script, and one with Windows line ends, are read whole."""
+    for end in ("\n", "\r\n"):
+        text = "".join(f"echo \"$(date)\" 'a b' ${{HOME}} > f{i}{end}" for i in range(1500))
+        assert _judge(text)[0] == []
+
+
+def test_a_wrapper_with_too_many_runners_is_refused():
+    few, many = (f"sudo {'python3 ' * n}x.py" for n in (5, 500))
+    assert crew_guards.command_word_names_tool(few) is None
+    assert crew_guards.command_word_names_tool(many) == "python3"
+
+
+# --- the same answers as before -----------------------------------------------------------------
+
+PIECES = (
+    "T=/opt/tf/terraform", "T=terra", "U=form", "S=$W/stub.sh", "T=ls", "xT=1", "T=/opt/x/stub", "D=/tmp/d",
+    "W=$S/x", "x=$(a)", "x=`a`", "a[1<<2]=5", "x=$((1+2))", "x=${T}", "IFS=x", "PATH=/shim:$PATH",
+    "$T apply", "$T$U apply", "$T version", "$S destroy", "$S x", "\"$T\" x", "$W/stub apply", "$W/stub x",
+    "$(which tofu) x", "/usr/bin/t* x", "$1 $2", "${T:-terraform} x",
+    "cd /tmp/d", "cd $D", "cd \"$T\"", "pushd /srv", "popd", "./stub apply", "./stub x", "../x/y z", "$D/run x",
+    "echo a > /tmp/d/stub", "echo a > $D/stub", "echo a >> log 2>&1", "cp a $W/stub", "cp a /srv/stub",
+    "tee ./stub", "chmod +x $D/stub", "sed -i s/a/b/ /srv/f", "ln -s /usr/bin/terraform tf", "./tf destroy",
+    "printf -vT x", "read T", "T+=x", "export T=/opt/terraform", "for f in a b; do $f x; done",
+    "f() { T=x; }", "if a; then $T x; fi", "command -v terraform", "command -v php",
+    "sudo $T x", "sudo -u ops ls /a $W/stub", "env A=1 ls b c", "timeout 5 bash x.sh", "nohup ls $T",
+    "xargs terraform", "npx terraform destroy", "sudo ls bash python3 $T",
+    "sudo -u b find . -exec terraform apply ';'", "sudo -u b cp /opt/terraform tf", "sudo -u b env -S'$T apply'",
+    "sudo -u b npm exec $T", "sudo -u b docker run $T", "sudo -u b awk 'BEGIN{system(\"terraform apply\")}'",
+    "sudo -u b python3 $T", "sudo -u b eval $T", "sudo -u b if $T x", "nice -n 5 a b ./stub x", "sudo b tofu x",
+    "bash -c '$T apply'", "bash -c 'terraform destroy'", "eval \"$x\"", "sh x.sh",
+    "python3 -c 'print(1)'", "python3 -c 'import os; os.system(\"terraform apply\")'",
+    "python3 -c 'import os; x = \"ter\" + \"raform\"; os.system(x)'", "echo 1 | python3", "python3 $T",
+    "python3 - <<'E'\nimport subprocess\nsubprocess.run([\"ls\"])\nE", "node -e 'require(\"fs\")'",
+    "perl -pe 's/a/b/'", "perl -pe 's/$1/b/ '", "awk '{print $1}' f", "awk 'BEGIN{system(\"x\")}'",
+    "sed 's/a/b/e' f", "terraform plan", "terraform apply -auto-approve", "echo terraform apply",
+    "echo {a,b}", "{ter,x}raform apply", "terra{form,x} destroy", "echo {{a,b}", "echo {1..3}{c,{d,e}}",
+    "git push --force", "git push -f origin main", "git push origin main", "aws s3 rb s3://b --force",
+    "gh workflow run deploy.yml", "$X workflow run deploy.yml", "gh pr list", "alias g=gh", "g workflow run x",
+    "cat <<E\n$(a)\nE", "cat <<'E' > /tmp/d/stub\n$x terraform\nE", "cat <<E\nE\r\nE", "cat <<E",
+    "echo '", "echo \"$(a \"b\")\"", "echo ${x:-'a'}", "echo $(case a in a) b;; esac)", "# apply", "ls\r",
+    "psql -c 'DROP TABLE t'", "find . -name x -exec $T {} ';'", "trap 'x' EXIT", "a <(b)", "((x=1<<2))",
+)
+JOINS = ("\n", "\n", "\n", "; ", " && ", " | ")
+GOLDEN_LINES = 1500
+
+
+def _lines(count):
+    """`count` lines of 1 to 6 pieces, the same on every Python."""
+    state = 307
+
+    def pick(options):
+        nonlocal state
+        state = (state * 6364136223846793005 + 1442695040888963407) % 2 ** 64
+        return options[(state >> 33) % len(options)]
+    yield from PIECES
+    for _ in range(count - len(PIECES)):
+        text = pick(PIECES)
+        for _more in range(pick(range(6))):
+            text += pick(JOINS) + pick(PIECES)
+        yield text
+
+
+def _golden():
+    with open(GOLDEN, encoding="utf-8") as handle:
+        return handle.read().splitlines()
+
+
+def _answer(text):
+    """`<rules refused or asked about> <digest>`: the digest covers all the guard decides from -- each
+    finding, what it noted, and the terraform trigger's answers."""
+    findings, ctx = _judge(text, dispatch=True)
+    ctx.pop("dispatch")
+    found = crew_guards.command_trigger(text, cloud_guard.GATE_HELPERS)
+    row = [[[f.rule, f.what, f.destructive, f.scope] for f in findings], ctx, found and list(map(str, found)),
+           crew_guards.command_word_names_tool(text)]
+    digest = hashlib.sha256(json.dumps(row, sort_keys=True, default=str).encode("utf-8")).hexdigest()
+    return ",".join(sorted({f.rule for f in findings}) or ["-"]) + " " + digest[:12]
+
+
+def test_answers_match_the_golden_file():
+    target = os.environ.get("CREW_GUARD_GOLDEN")
+    if target:
+        rows = [_answer(text) for text in _lines(int(os.environ.get("CREW_GUARD_LINES") or GOLDEN_LINES))]
+        with open(target, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("\n".join(rows) + "\n")
+        pytest.skip("wrote the golden file")
+    rows = _golden()
+    lines = list(_lines(GOLDEN_LINES))
+    assert len(rows) == len(lines)
+    for text, row in zip(lines, rows):
+        assert _answer(text) == row, text
+
+
+@pytest.mark.parametrize("text,named", [
+    ("T=/opt/x/stub; $T y; echo apply", None),
+    ("$T y; T=/opt/x/stub; echo apply", "apply"),
+    ("T=/opt/x/stub; printf -vT x; $T y; echo apply", "apply"),
+    ("T=/opt/x/stub; cd /d; ./p a > /e/f; echo apply", None),
+    ("cd /d; $T/a > $T/f; ./p a > /e/f; T=/d; ./p a; echo apply", "apply"),
+], ids=["known", "used-before-it-is-set", "set-inside-a-longer-word", "written-elsewhere", "written-unseen"])
+def test_a_variable_counts_only_where_the_line_has_set_it(text, named):
+    assert crew_guards.command_word_names_tool(text) == named
+
+
+def test_the_golden_lines_are_refused_and_allowed():
+    allowed = sum(row.startswith("- ") for row in _golden())
+    assert 100 < allowed < GOLDEN_LINES - 200, allowed
+
+
+def test_every_mutation_anchor_is_present_exactly_once():
+    import guard_linear_mutations  # pylint: disable=import-outside-toplevel
+    for label, target, find, _replace, test in guard_linear_mutations.GUARD_LINEAR_MUTATIONS:
+        with open(target, encoding="utf-8", newline="") as fh:
+            text = fh.read().replace("\r\n", "\n")
+        assert text.count(find) == 1, label
+        assert test.split("::", 1)[1].split("[", 1)[0] in globals(), label
