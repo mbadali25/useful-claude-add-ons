@@ -129,7 +129,8 @@ REFUSED += [
     ("Bash", f". <(pwsh -c '{_TEXT}')", "sourced-substitution"),
 ]
 RUNNERS = ["php", "php8.3", "fish", "bun", "deno", "ssh host", "docker run -i x", "podman exec -i x sh",
-           "pwsh-preview", "pwsh-lts", "csh", "tcsh", "nu", "npx", "node.exe", "nodejs", "tsx", "lua5.4", "Rscript", "julia", "osascript",
+           "pwsh-preview", "pwsh-lts", "csh", "tcsh", "nu", "npx", "node.exe", "nodejs", "tsx",
+           "lua5.4", "Rscript", "julia", "osascript",
            "tclsh", "kubectl exec -i x -- sh", "busybox sh", "parallel", "at now", "npx.cmd", "perl5.38", "ruby3.2"]
 for _runner in RUNNERS:
     REFUSED += [
@@ -151,7 +152,8 @@ ALLOWED = [
     ("PowerShell", f"$a={_FILE}; $a.EndBlock.Statements.ForEach({{ $_.GetType().Name }})", "foreach-method-prints"),
     ("PowerShell", f"& {{ param($x) $x.Length }} ({_TEXT})", "called-block-measures"),
     ("PowerShell", f"function f($x) {{ $x.Length }}; f ({_TEXT}); python tests/run.py", "function-measures"),
-    ("PowerShell", f"function f {{ python tools/a.py $args }}; f 1; [void]{_FILE}; $e.Count", "function-beside-a-check"),
+    ("PowerShell", f"function f {{ python tools/a.py $args }}; f 1; [void]{_FILE}; $e.Count",
+     "function-beside-a-check"),
     ("PowerShell", f"Set-Variable -Name n -Value 1; [void]{_FILE}; python tests/run.py $n", "set-variable-beside"),
     ("PowerShell", f"Add-Type -AssemblyName System.Web; [void]{_FILE}; $e.Count", "add-type-beside"),
     ("PowerShell", "Select-String 'ParseFile' *.ps1 | python tools/count.py", "search-for-the-name"),
