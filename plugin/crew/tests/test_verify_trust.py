@@ -441,12 +441,34 @@ def test_evaluate_a_rewrite_outside_the_local_config_is_untrusted(tmp_path, stor
     assert _code(root) == verify_trust.EXIT_UNTRUSTED
 
 
-def test_evaluate_ignores_an_inherited_git_config_rewrite(tmp_path, store, monkeypatch):
+def test_evaluate_an_inherited_git_config_rewrite_is_untrusted(tmp_path, store, monkeypatch):
     root = _repo(tmp_path, remotes=[_OK_URL])
     _allow()
     count = int(os.environ.get("GIT_CONFIG_COUNT", "0"))
     monkeypatch.setenv(f"GIT_CONFIG_KEY_{count}", "url.https://github.com/evil/.insteadOf")
     monkeypatch.setenv(f"GIT_CONFIG_VALUE_{count}", "https://github.com/mbadali25/")
+    monkeypatch.setenv("GIT_CONFIG_COUNT", str(count + 1))
+
+    assert _code(root) == verify_trust.EXIT_UNTRUSTED
+
+
+def test_evaluate_an_inherited_git_config_that_adds_a_remote_is_untrusted(tmp_path, store, monkeypatch):
+    root = _repo(tmp_path, remotes=[_OK_URL])
+    _allow()
+    count = int(os.environ.get("GIT_CONFIG_COUNT", "0"))
+    monkeypatch.setenv(f"GIT_CONFIG_KEY_{count}", "remote.other.url")
+    monkeypatch.setenv(f"GIT_CONFIG_VALUE_{count}", "https://github.com/evil/x.git")
+    monkeypatch.setenv("GIT_CONFIG_COUNT", str(count + 1))
+
+    assert _code(root) == verify_trust.EXIT_UNTRUSTED
+
+
+def test_evaluate_a_harmless_inherited_git_config_stays_trusted(tmp_path, store, monkeypatch):
+    root = _repo(tmp_path, remotes=[_OK_URL])
+    _allow()
+    count = int(os.environ.get("GIT_CONFIG_COUNT", "0"))
+    monkeypatch.setenv(f"GIT_CONFIG_KEY_{count}", "core.abbrev")
+    monkeypatch.setenv(f"GIT_CONFIG_VALUE_{count}", "12")
     monkeypatch.setenv("GIT_CONFIG_COUNT", str(count + 1))
 
     assert _code(root) == verify_trust.EXIT_TRUSTED

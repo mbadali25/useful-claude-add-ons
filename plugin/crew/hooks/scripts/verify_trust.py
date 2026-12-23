@@ -504,8 +504,11 @@ def _git_binary():
                           "/usr/local/bin, /usr/bin, /bin and /opt/homebrew/bin elsewhere)") from exc
 
 
-def _git(root, *args):
-    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+def _git(root, *args, inherit_config=False):
+    """Run git without the inherited GIT_* environment. `inherit_config` keeps
+    GIT_CONFIG*, only for a check that can refuse and never grant."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")
+           or (inherit_config and k.startswith("GIT_CONFIG"))}
     env.update(GIT_NO_LAZY_FETCH="1", GIT_NO_REPLACE_OBJECTS="1", GIT_GRAFT_FILE=os.devnull)
     git = _git_binary()
     try:
@@ -782,6 +785,22 @@ def _identity_confirmed(root, top, common):
     return False
 
 
+def _inherited_config_error(root, urls, pushes):
+    """Refuse when the inherited git config changes where a remote points: the
+    user's own fetches follow it, so the local config does not name the source."""
+    if not any(k.startswith("GIT_CONFIG") for k in os.environ):
+        return ""
+    listed = _git(root, "remote", inherit_config=True)
+    if listed is None or set(listed.split()) != set(urls):
+        return "the inherited git config changes the remotes"
+    for name, raw in urls.items():
+        for flags, want in (((), raw), (("--push",), pushes.get(name, raw))):
+            got = _git(root, "remote", "get-url", *flags, "--all", name, inherit_config=True)
+            if got is None or sorted(got.split("\n")[:-1]) != sorted(want):
+                return f"the inherited git config changes remote {name}"
+    return ""
+
+
 def owner_trust(root, identity, toplevel, owners, euid=None):
     """`(ok, reason, (remotes, origin URLs))`: whether the allowlist trusts this repo now."""
     if not owners:
@@ -803,6 +822,9 @@ def owner_trust(root, identity, toplevel, owners, euid=None):
     listed = _git(root, "remote")
     if listed is None or set(listed.split()) != set(urls):
         return False, "the remotes git resolves differ from the local config", None
+    inherited = _inherited_config_error(root, urls, pushes)
+    if inherited:
+        return False, inherited, None
     matched = set()
     for name, raw in urls.items():
         resolved = _git(root, "remote", "get-url", "--all", name)
