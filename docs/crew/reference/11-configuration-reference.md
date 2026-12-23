@@ -536,6 +536,12 @@ function bodies and heredocs fed to a shell or an interpreter; behind `sudo`,
 `docker`/`podman exec`, `kubectl exec --` and `wsl`; and in PowerShell through
 `pwsh -Command`, `Invoke-Expression` of a literal and `& { }`.
 
+`$(( ))` and `(( ))` are arithmetic and allowed, unless a command substitution
+is inside. When the inner `(` does not close straight onto the outer `)`, as in
+`echo "$((env); echo)"`, bash runs a subshell, and the commands in it are judged
+(CLDDEV-305). Arithmetic with a parenthesis inside a quote, an escape or a
+`${ }` (`$((${x:-(1)}+2))`) is read as commands too, so it can be refused.
+
 | Refused | Label |
 |---|---|
 | `env` with nothing to run (bare, `-0`, `-u NAME` only, assignments only), `printenv` with no operand, bare `set`, `export`/`export -p`, `declare`/`typeset`/`readonly` with no name (`-f`/`-F` excepted), `systemctl show-environment`, `tmux show-environment` with no name, `ps` with a BSD `e` flag (`ps eww`) | `env-dump:<form>` |

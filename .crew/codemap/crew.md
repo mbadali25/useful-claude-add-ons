@@ -554,6 +554,12 @@ arithmetic `<<` as underscores, and each guard judges that copy as well as the t
 (`scan`, `_bash_text`, `_bash_trigger`, `_both_readings`), so it can only add a refusal. At the top
 level `scan` also judges the text of a here-document that has no end line.
 
+**Subshells that look like arithmetic (CLDDEV-305, DERIVED on the ticket's commit, not re-anchored).**
+`env_guard.findings` judges text that can hold a `(` twice: as before, and with `_BashReader(subshells=True)`,
+where `_arith_end` decides whether a `((` or `$((` is arithmetic and `parse` keeps the open `(` and `case`
+in `inside`, so a `)` no longer ends a substitution early. The labels are joined, so the second reading can only
+add one. `_Ctx.subshells` carries the choice into nested text. `cloud_guard.py` has its own `_is_arith`.
+
 **The ratchet registry (`_RATCHETED`, `plugin/crew/hooks/scripts/crew_config.py:3058-3187`)
 now holds 16 keys** (`len(crew_config._RATCHETED)`, executed 2026-10-22), built in several steps (a
 literal dict at `:3058`, `.update()` calls at `:3073`, `:3097`, `:3108`, `:3118` and `:3128`, a

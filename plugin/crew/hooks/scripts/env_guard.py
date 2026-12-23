@@ -304,11 +304,25 @@ def _arith_has_no_command(text):
         raise Unparsed("arith-substitution")
 
 
+# What moves or hides a parenthesis inside `((`.
+_ARITH_TOKEN_RE = re.compile(
+    r"""[()}]|\\[\s\S]|'[^']*'|"(?:[^"\\]|\\[\s\S])*"|\$[{'\[]|['"]""")
+# A quote with no partner, and two forms bash reads by rules of their own.
+_ARITH_UNREAD = frozenset(("'", '"', "$'", "$["))
+
+
 class _BashReader:
     """A quote-aware reader for the bash a hook is handed. It does not run
-    anything and does not expand anything; it records what is literal."""
+    anything and does not expand anything; it records what is literal.
 
-    def __init__(self, text):
+    With `subshells`, a `((` or `$((` that does not close as arithmetic is
+    read as the subshell bash runs (`$((env); echo)`), and a `)` ends a
+    substitution only when nothing opened inside it is still open
+    (`$( (true); env)`). Without, both are read as before CLDDEV-305."""
+
+    def __init__(self, text, subshells=False):
+        self.subshells = subshells
+        self.scanned = 0  # characters `_arith_end` has read
         self.s = text
         self.i = 0
         self.n = len(text)
@@ -326,11 +340,14 @@ class _BashReader:
             raise Unparsed("nesting")
         cmds = []
         cur = _Cmd()
+        inside = []  # each `(` and `case` still open, with `subshells`
 
         def finish():
             nonlocal cur
             if not cur.empty():
                 cmds.append(cur)
+                if self.subshells:
+                    _track_case(cur.words, inside)
             cur = _Cmd()
 
         while True:
@@ -342,8 +359,10 @@ class _BashReader:
                 break
             c = self.s[self.i]
             if stop == ")" and c == ")":
-                self.i += 1
-                break
+                finish()  # an `esac` before the `)` closes its `case`
+                if not inside:
+                    self.i += 1
+                    break
             if c in " \t\r":
                 self.i += 1
                 continue
@@ -359,8 +378,8 @@ class _BashReader:
                 while self.i < self.n and self.s[self.i] != "\n":
                     self.i += 1
                 continue
-            if c == "(" and self._peek(1) == "(" and not cur.words:
-                self._skip_arith_command()
+            if c == "(" and self._peek(1) == "(" and not cur.words \
+                    and self._skip_arith_command():
                 continue
             if c in "<>" and self._peek(1) == "(":
                 cur.words.append(self._word(stop))
@@ -370,6 +389,10 @@ class _BashReader:
                 continue
             if c in ";&|()":
                 finish()
+                if self.subshells and c == "(":
+                    inside.append(c)
+                elif c == ")" and inside and inside[-1] == "(":
+                    inside.pop()
                 self.i += 1
                 while self.i < self.n and self.s[self.i] in ";&|" and \
                         self.s[self.i - 1] == self.s[self.i]:
@@ -398,7 +421,45 @@ class _BashReader:
         return j < self.n and self.s[j] in "<>" and not (
             j + 1 < self.n and self.s[j + 1] == "(")
 
+    def _arith_end(self, at):
+        """Where the arithmetic whose second `(` is at `at` ends, or None when
+        it is a subshell: bash takes `((` for arithmetic only when that `(`
+        closes straight onto the outer `)`. None too when a quote, an escape
+        or a `${ }` holds a parenthesis, so a miscount is read as commands
+        and never skipped."""
+        depth = braces = 0
+        end, last = None, self.n
+        for match in _ARITH_TOKEN_RE.finditer(self.s, at):
+            token = match.group(0)
+            if token in "()" and not braces:
+                depth += 1 if token == "(" else -1
+                if not depth:
+                    last = match.end()
+                    end = last + 1 if self.s.startswith(")", last) else None
+                    break
+            elif token == "${":
+                braces += 1
+            elif token == "}":
+                braces = max(0, braces - 1)
+            elif token in _ARITH_UNREAD or "(" in token or ")" in token:
+                last = self.n if len(token) == 1 else match.end()
+                break
+        # Subshells nested in each other are scanned once per level. A budget
+        # keeps that linear; no real command nests this deep.
+        self.scanned += last - at
+        if self.scanned > _PARSE_NEST_LIMIT * self.n:
+            raise Unparsed("nesting")
+        return end
+
     def _skip_arith_command(self):
+        """Step over a `(( ))` command; False when it is a subshell."""
+        if self.subshells:
+            end = self._arith_end(self.i + 1)
+            if end is None:
+                return False
+            _arith_has_no_command(self.s[self.i:end])
+            self.i = end
+            return True
         start = self.i
         depth = 0
         while self.i < self.n:
@@ -410,7 +471,7 @@ class _BashReader:
                 if depth == 0:
                     self.i += 1
                     _arith_has_no_command(self.s[start:self.i])
-                    return
+                    return True
             self.i += 1
         raise Unparsed("unterminated-arithmetic")
 
@@ -605,7 +666,15 @@ class _BashReader:
 
     def _dollar(self, word, lit):
         nxt = self._peek(1)
-        if nxt == "(" and self._peek(2) == "(":
+        end = None
+        if self.subshells and nxt == "(" and self._peek(2) == "(":
+            end = self._arith_end(self.i + 2)
+        if end is not None:
+            _arith_has_no_command(self.s[self.i:end])
+            self.i = end
+            word.parts.append(("arith",))
+            return
+        if nxt == "(" and self._peek(2) == "(" and not self.subshells:
             start = self.i
             self.i += 3
             depth = 2
@@ -643,7 +712,8 @@ class _BashReader:
             # as part[2]: in command position it can BE the program.
             word.parts.append(("var", name, rest) if rest else ("var", name))
             if rest and ("$" in rest or "`" in rest):
-                inner = _BashReader('"' + rest.replace('"', '\\"') + '"')
+                inner = _BashReader('"' + rest.replace('"', '\\"') + '"',
+                                    self.subshells)
                 inner.nest = self.nest
                 sub = inner._word(None)
                 word.parts.extend(p for p in sub.parts if p[0] != "lit")
@@ -702,9 +772,25 @@ class _BashReader:
                 continue
             out.append(c)
             self.i += 1
-        inner = _BashReader("".join(out))
+        inner = _BashReader("".join(out), self.subshells)
         inner.nest = self.nest
         return inner.parse()
+
+
+def _track_case(words, inside):
+    """Note in `inside` the `case` or `esac` a finished command starts with:
+    the `)` of a pattern (`case a in a) env;; esac`) closes nothing."""
+    for word in words:
+        if word.quoted:
+            return
+        if word.literal == "case":
+            inside.append("case")
+            return
+        if word.literal == "esac":
+            if inside and inside[-1] == "case":
+                inside.pop()
+        elif word.literal not in _RESERVED and word.literal != "time":
+            return
 
 
 # --- the PowerShell reader -----------------------------------------------------------
@@ -966,7 +1052,8 @@ class _PsReader:
 class _Ctx:
     """What one judgement found, and the names the command assigned."""
 
-    def __init__(self):
+    def __init__(self, subshells=False):
+        self.subshells = subshells  # how every `_BashReader` in it reads
         self.found = []
         self.assigned = {}  # name -> literal value, or None (not literal)
         self.tainted = set()  # names assigned from a credential's value
@@ -997,7 +1084,7 @@ def _bash_text(text, depth, ctx):
     import crew_arith  # pylint: disable=import-outside-toplevel
     plain = crew_arith.shifts_as_words(text)
     if plain != text:
-        again = _Ctx()
+        again = _Ctx(ctx.subshells)
         again.assigned, again.tainted = dict(ctx.assigned), set(ctx.tainted)
         _bash_reading(plain, depth, again)
         for label in again.found:
@@ -1007,7 +1094,7 @@ def _bash_text(text, depth, ctx):
 
 def _bash_reading(text, depth, ctx):
     try:
-        cmds = _BashReader(text).parse()
+        cmds = _BashReader(text, ctx.subshells).parse()
     except Unparsed as exc:
         ctx.add(f"could-not-tell:{exc.args[0]}")
         return
@@ -1045,7 +1132,8 @@ def _bash_cmd(cmd, depth, ctx):
         if not quoted and ("$(" in body or "`" in body):
             try:
                 inner = _BashReader('"' + body.replace("\\", "\\\\")
-                                    .replace('"', '\\"') + '"')
+                                    .replace('"', '\\"') + '"',
+                                    ctx.subshells)
                 _nested_parts([inner._word(None)], depth, ctx)
             except Unparsed:
                 pass
@@ -2286,16 +2374,25 @@ def _ps_elem(words, first, depth, ctx):
 def findings(text, shell="bash"):
     """Every label the guard finds in `text`, read as `shell` (`bash` or
     `powershell`). Empty means nothing to refuse. Never raises for any
-    input: an internal error is could-not-tell."""
-    ctx = _Ctx()
-    try:
-        if shell == "powershell":
-            _ps_text(text, 0, ctx)
-        else:
-            _bash_text(text, 0, ctx)
-    except Exception as exc:  # noqa: BLE001  pylint: disable=broad-except
-        ctx.add(f"could-not-tell:internal-error:{type(exc).__name__}")
-    return list(ctx.found)
+    input: an internal error is could-not-tell.
+
+    Text that can hold a `(` (written, or as an escape such as `\\x28`) is
+    judged twice, the second time with each `((` bash runs as a subshell read
+    as one (CLDDEV-305). Either reading refuses, so the second can only add a
+    label. The choice is made once here, not per nested text: two readings at
+    every level would be exponential in the nesting."""
+    found = {}
+    for subshells in (False, True) if "(" in text or "\\" in text else (False,):
+        ctx = _Ctx(subshells)
+        try:
+            if shell == "powershell":
+                _ps_text(text, 0, ctx)
+            else:
+                _bash_text(text, 0, ctx)
+        except Exception as exc:  # noqa: BLE001  pylint: disable=broad-except
+            ctx.add(f"could-not-tell:internal-error:{type(exc).__name__}")
+        found.update(dict.fromkeys(ctx.found))
+    return list(found)
 
 
 def resolve_mode(root):
