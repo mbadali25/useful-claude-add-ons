@@ -1973,13 +1973,39 @@ _FALLBACK_SETTERS = frozenset((
 _PLAIN_OPTION_WRAPPERS = frozenset(("nohup", "setsid", "command", "builtin"))
 
 
+# `find . -exec find . -exec ...`: every find reads each `-exec` after it, the
+# inner finds' own too, so n of them inside one another took 2**n readings, and
+# 30 of them outlasted the hook timeout. Past this many readings within one
+# outermost find (six deep) the command is refused (CLDDEV-307).
+_NESTED_FINDS = 32
+
+
+class _NestedFinds:
+    """Counts the finds read while another is being read. Entered around each
+    reading; true when that is one too many. An outermost find starts again,
+    so any number of separate finds may stand on one line."""
+
+    def __init__(self):
+        self.open = self.read = 0
+
+    def __enter__(self):
+        self.read = self.read + 1 if self.open else 1
+        self.open += 1
+        return self.read > _NESTED_FINDS
+
+    def __exit__(self, *_exc):
+        self.open -= 1
+
+
 class _Line:  # pylint: disable=too-few-public-methods
     """What the fallback reads a command against: `text`, the code being
     split (a `bash -c` script, a substitution, or the line); `top`, the
-    whole line, which 1.2.35's rule (`_verb_on_line`) reads."""
+    whole line, which 1.2.35's rule (`_verb_on_line`) reads; `finds`, how
+    many finds were read inside one another."""
 
     def __init__(self, text, top):
         self.text, self.top = text, top
+        self.finds = _NestedFinds()
 
 
 class _CommandSplitter:
@@ -4335,7 +4361,9 @@ def _fallback_command(words, resolved, line, wrapper=None, meta=None):  # pylint
             _dequote(rest[0]) in _FALLBACK_RUNNERS[head]:
         head, rest = "npx", rest[1:]
     if head == "find":
-        return _fallback_find(words, rest, resolved, line, meta)
+        with line.finds as too_many:
+            return ("tool", words[0]) if too_many else \
+                _fallback_find(words, rest, resolved, line, meta)
     if head == "command" and any(
             w[:1] == "-" and w[:2] != "--" and set(w[1:]) & set("vV")
             for w in rest):
@@ -5217,7 +5245,9 @@ def _argv_trigger(argv, top, helpers, depth, line, tool=_TF_TOOL):
     if head == "find" and any(a in _FIND_EXEC for a in args):
         # What find runs is read as commands of their own; find runs
         # nothing else.
-        return _find_exec_trigger(args, top, helpers, depth, line, tool)
+        with line.setdefault("finds", _NestedFinds()) as too_many:
+            return (first, True) if too_many else \
+                _find_exec_trigger(args, top, helpers, depth, line, tool)
     if head in _GATE_OPAQUE:
         # A script crew cannot split: its own words decide, or the whole
         # line's when a word is made at run time (`source <(...)`).

@@ -1,8 +1,8 @@
-"""CLDDEV-307: a padded line is judged in time that grows with its length, and judged the same.
+"""CLDDEV-307: these paddings cost the guard time in proportion to their length, and change no answer.
 
 `cloud_guard.scan` asked questions of the whole line once per command on it, so 300 lines of `x=$(a)`
 after a force push cost over ten seconds and more padding cost minutes, longer than a hook may run.
-Nothing here is run: every case is text handed to a reader.
+Nothing here is run: every case is text handed to a reader. Shapes known to stay quadratic are in crew's README.
 
 `guard_linear_golden.txt` holds what the guard answered BEFORE that change, for lines built from
 `PIECES`. Rebuild it only from a tree whose answers are the ones to keep:
@@ -168,6 +168,35 @@ def test_ordinary_long_text_is_not_refused():
     for end in ("\n", "\r\n"):
         text = "".join(f"echo \"$(date)\" 'a b' ${{HOME}} > f{i}{end}" for i in range(1500))
         assert _judge(text)[0] == []
+
+
+NESTED_FINDS = {
+    "as-written": lambda n: "find . -exec " * n + "ls" + " ';'" * n,
+    "after-a-substitution": lambda n: "x=$(a)\n" + "find . -exec " * n + "ls" + " ';'" * n,
+    "behind-a-wrapper": lambda n: "x=$(a)\n" + "find . -exec sudo " * n + "ls" + " ';'" * n,
+    "in-a-shell": lambda n: "bash -c \"" + "find . -exec " * n + "ls" + " ';'" * n + "\"",
+}
+
+
+@pytest.mark.parametrize("name", sorted(NESTED_FINDS))
+def test_finds_inside_one_another_are_refused_not_read_for_ever(name):
+    """Each level doubled the readings: 12 levels already show it, 30 took minutes."""
+    text = "git push --force origin main\n" + NESTED_FINDS[name](12)
+    work = line_events(lambda: _judge(text), READERS)
+    assert work < 100_000, work
+    for depth in (12, 30, 200):
+        rules = {f.rule for f in _judge("git push --force origin main\n" + NESTED_FINDS[name](depth))[0]}
+        assert {"forcePush", "terraformApply"} <= rules, depth
+
+
+@pytest.mark.parametrize("name", sorted(NESTED_FINDS))
+def test_a_few_finds_inside_one_another_are_still_read(name):
+    assert _judge(NESTED_FINDS[name](3))[0] == []
+
+
+def test_many_separate_finds_are_still_read():
+    assert _judge("find . -name x -exec grep y {} ';'\n" * 200)[0] == []
+    assert _judge("x=$(a)\n" + "find . -name x -exec grep y {} ';'\n" * 200)[0] == []
 
 
 def test_a_wrapper_with_too_many_runners_is_refused():
