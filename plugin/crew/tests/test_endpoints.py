@@ -1104,17 +1104,17 @@ def test_a_backslash_frozen_path_still_resolves_to_a_real_file(
 
 # --- BLOCK 2: declare_endpoint under concurrency -----------------------------
 
-def test_concurrent_threads_declaring_distinct_endpoints_all_survive(tmp_path):
-    """Reproduced without the fix: 20 in-process threads declaring 20
-    distinct endpoints kept 1, with 0 errors raised. The lock has to make
-    every one of them land."""
-    root = crew_fixtures.make_repo(tmp_path)
-    n = 20
+def _declare_from_threads(root, n):
+    """`n` threads, released together, each declaring its own endpoint.
+    Returns what every call returned: a caller that was refused gets
+    `{"error": ...}`, and a test that drops it cannot tell a refused write
+    from a lost one."""
     barrier = threading.Barrier(n)
+    results = [{"error": "the thread never returned"} for _ in range(n)]
 
     def declare(i):
         barrier.wait()
-        crew_endpoints.declare_endpoint(
+        results[i] = crew_endpoints.declare_endpoint(
             str(root), f"https://svc-{i}.example/x", f"svc_{i}.py:1")
 
     threads = [threading.Thread(target=declare, args=(i,)) for i in range(n)]
@@ -1122,10 +1122,66 @@ def test_concurrent_threads_declaring_distinct_endpoints_all_survive(tmp_path):
         t.start()
     for t in threads:
         t.join()
+    return results
 
+
+def test_concurrent_threads_declaring_distinct_endpoints_all_survive(
+        tmp_path, monkeypatch):
+    """Reproduced without the fix: 20 in-process threads declaring 20
+    distinct endpoints kept 1, with 0 errors raised. The lock has to make
+    every one of them land.
+
+    The lock deadline is widened because it is not what this checks. All 20
+    wait on one deadline, so on a runner where a write takes over 0.25s the
+    last ones were refused at 5s, correctly and with an error, and this read
+    it as a lost record (CLDDEV-317: 18 == 20 on Windows CI)."""
+    root = crew_fixtures.make_repo(tmp_path)
+    monkeypatch.setattr(crew_endpoints, "_ENDPOINTS_LOCK_TIMEOUT_SECONDS", 60)
+    n = 20
+
+    results = _declare_from_threads(root, n)
+
+    assert [r for r in results if "error" in r] == []
     records = crew_endpoints.load_endpoints(str(root))
     assert len(records) == n
     assert len({r["id"] for r in records}) == n
+
+
+def test_a_writer_refused_at_the_deadline_is_told_and_nothing_else_is_lost(
+        tmp_path, monkeypatch):
+    """The slow-disk case, with no timing in the verdict: the one writer
+    that gets the lock stays inside its write until every other caller has
+    been refused. Each refusal must reach its caller as an error, and the
+    ledger must hold exactly the records reported as landed."""
+    root = crew_fixtures.make_repo(tmp_path)
+    monkeypatch.setattr(crew_endpoints, "_ENDPOINTS_LOCK_TIMEOUT_SECONDS", 0.2)
+    n = 5
+    refused = threading.Semaphore(0)
+    real_acquire = crew_endpoints._acquire_endpoints_lock  # pylint: disable=protected-access
+    real_fsync = os.fsync
+
+    def acquire(root_arg):
+        lock, failure = real_acquire(root_arg)
+        if lock is None:
+            refused.release()
+        return lock, failure
+
+    def slow_fsync(fd):
+        for _ in range(n - 1):
+            if not refused.acquire(timeout=10):
+                break
+        return real_fsync(fd)
+    monkeypatch.setattr(crew_endpoints, "_acquire_endpoints_lock", acquire)
+    monkeypatch.setattr(crew_endpoints.os, "fsync", slow_fsync)
+
+    results = _declare_from_threads(root, n)
+
+    landed = [r for r in results if "error" not in r]
+    errors = [r["error"] for r in results if "error" in r]
+    assert len(landed) == 1
+    assert len(errors) == n - 1
+    assert all("held by another writer" in e for e in errors)
+    assert crew_endpoints.load_endpoints(str(root)) == landed
 
 
 # --- T-0003: the ledger fails closed, under an OS advisory lock --------------
