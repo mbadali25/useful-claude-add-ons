@@ -1,6 +1,0 @@
-#### Fixed - crew: common padding no longer slows the cloud guard with the square of its length (CLDDEV-307)
-
-- **Summary.** The cloud guard now judges many lines of substitutions, arithmetic, variables or interpreter commands in time that grows with their length, where a few hundred such lines after a force push could keep it busy for longer than its limit.
-- It asked several questions of the whole command once per command on it, so four times the padding cost about sixteen times the time. Those answers are now remembered for the line, in `crew_guards.py` and `crew_dispatch.py`.
-- Three new refusals, all could-not-tell: a line whose here-documents or quoting would have to be read over and over (a CRLF script with about 80 or more here-documents is one), finds nested more than six deep through `-exec`, which doubled the time at each level, and a wrapper such as `sudo` followed by more than 64 interpreter names on a line that also reaches the fallback reader.
-- Not fixed: some shapes still cost time with the square of their length, so a long enough one can still outlast the limit. The known ones are `/usr/` followed by a run of `[`, `a[1<<` repeated, `find .` with `-exec a` repeated, `find . -exec` before `bash -c`, `python3` or `awk` repeated, and `perl -pe` with `s/a/$1/;` repeated.

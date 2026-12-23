@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.315**: Common padding no longer slows the cloud guard with the square of its length.
 - **crew 1.3.314**: An arithmetic shift no longer hides the lines after it from the guards.
-- **crew 1.3.312**: Two git reads no longer refuse a command. Reading the machine config beside `git ls-tree`, or a `git grep` with a quoted pathspec, is no longer read as changing it.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
