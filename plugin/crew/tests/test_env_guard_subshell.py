@@ -11,6 +11,7 @@ which every command is a function that only prints a marker.
 import random
 import re
 import subprocess
+import time
 
 import pytest
 
@@ -55,6 +56,26 @@ SUBSHELLS = {
     "early-close-case-twice": 'echo "$(if case a in a) :;; esac; then case b in b) env;; esac; fi)"',
     "case-in-a-subshell": 'echo "$( (case a in a) :;; esac); env)"',
     "arithmetic-shape-case": 'echo "$((case a in a) env;; esac) )"',
+    "comment": 'echo "$((env # ))\n) )"',
+    "comment-first": 'echo "$((true # ))\n); env)"',
+    "comment-command": "((env;# ))\n) )",
+    "comment-in-braces": 'echo "${x:-$((env # ))\n) )}"',
+    "quotes-in-a-here-document": 'cat <<E\n$((echo "))"; env); echo)\nE',
+    "after-a-quote-in-a-here-document": 'cat <<E\nsay "hi\n$((env); echo)\nE',
+    "quotes-in-braces":'echo "${x:-$((echo "))"; env); echo)}"',
+    "quotes-in-unquoted-braces": 'echo ${x:-$((echo "))"; env); echo)}',
+    "quotes-in-braces-in-a-here-document": 'cat <<E\n${x:-$((echo "))"; env); echo)}\nE',
+    "early-close-in-a-here-document": 'cat <<E\n$(echo ")"; env)\nE',
+    "early-close-in-braces": 'echo "${x:-$(echo ")"; env)}"',
+}
+
+# The shell runs `env` here before the text the guard cannot read.
+_LOST = "cat <<E\n$((env); echo)\n%s\nE"
+UNREAD_BODIES = {
+    "nested-past-the-limit": _LOST % ("$(" * 41 + "true" + ")" * 41),
+    "past-the-scan-budget": _LOST % ("$(" + "(" * 200 + "true" + ") " * 200 + ")"),
+    "unterminated": _LOST % "$(true",
+    "backticks-only": "cat <<E\n`env`\n${}\nE",
 }
 
 # None runs a command that prints anything secret.
@@ -66,7 +87,19 @@ ALLOWED = (
     'echo "$( (cd a && ls) )"', 'echo "$((cd a && ls); echo done)"', 'echo "$(f(){ :; }; f)"',
     'echo "$(case $x in a) echo 1;; (b) echo 2;; esac) env"', 'echo "$(echo case) env"',
     'echo "$((1+2)) env); echo"', "((ls) | wc -l)", 'case "$x" in a) echo "$(date)";; esac',
+    'echo $(( $# + ${#x} ))', '((ls # ))\n) )',
+    # Here-documents: quotes in the body are text, and quotes in its substitutions are quotes.
+    "cat <<E\nit's \"$(date)\" and $((1+2))\nE", 'cat <<E\n$(echo "it\'s" | tr a b)\nE',
+    'cat <<E\n$(echo ")") env)\nE', "cat <<'E'\n$((env); echo) $(\nE",
+    'git commit -m "$(cat <<\'E\'\nfix(x): don\'t (y) env\nE\n)"', 'echo "${x:-"$(date)"}"',
+    'cat <<E\n${x:-"it"} $(date)\nE',
 )
+
+
+@pytest.mark.parametrize("name", sorted(UNREAD_BODIES))
+def test_a_here_document_the_guard_cannot_read_is_refused(name):
+    labels = env_guard.findings(UNREAD_BODIES[name])
+    assert any(label.startswith("could-not-tell:") for label in labels), labels
 
 
 @pytest.mark.parametrize("name", sorted(SUBSHELLS))
@@ -119,8 +152,10 @@ def test_the_second_reading_only_adds(shell):
 # `P` stands for another piece. The parentheses in quotes, braces and patterns are the hard part.
 _PIECES = ("env", "env", "true", "(P)", "(P); P", "P; P", "P | cat", "echo ')'; P", "echo \"(\"; P",
            "echo \\); P", "echo ${x:-)}; P", "case a in a) P;; esac", "case a in (a) P;; esac; P",
-           "f() { P; }; f", "if true; then P; fi", "x=$(P)", ": \"$(P)\"", "echo $((1+(2)))", "P # )\n")
-_AROUND = ("echo \"$((P)S)\"", "echo $((P)S)", "((P)S)", "echo \"$(P)\"", "x=\"${y:-$((P)S)}\"", "echo `((P)S)`")
+           "f() { P; }; f", "if true; then P; fi", "x=$(P)", ": \"$(P)\"", "echo $((1+(2)))", "P # )\n",
+           "P # ))\n", "echo \"))\"; P")
+_AROUND = ("echo \"$((P)S)\"", "echo $((P)S)", "((P)S)", "echo \"$(P)\"", "x=\"${y:-$((P)S)}\"", "echo `((P)S)`",
+           "cat <<E\n$((P)S)\nE", "cat <<E\n${y:-$((P)S)} $(P)\nE")
 _AFTER = ("", " ", "; P", "\n", "|cat", "+(1)")
 
 
@@ -174,6 +209,10 @@ PADDED = {
     "in-a-string": lambda n: 'echo "' + "$((a) )" * n + '"',
     "cases": lambda n: 'echo "$(' + "case a in a) :;; esac;" * n + ')"',
     "arithmetic": lambda n: "((" + "(1)+" * n + "1))",
+    "comments": lambda n: "((a # ))\n) );" * n,
+    "in-a-here-document": lambda n: "cat <<E\n" + '$((a "))") )\n' * n + "E",
+    "in-braces": lambda n: 'echo "' + "${x:-$((a) )}" * n + '"',
+    "nested-braces": lambda n: 'echo "' + "${x:-$((a) )" * n + "}" * n + '"',
 }
 
 
@@ -190,6 +229,21 @@ def test_the_work_is_linear(name):
 def test_the_time_is_linear(name):
     growth = cpu_growth(lambda size: env_guard.findings(PADDED[name](2_000 * size)))
     assert growth <= 8.0, growth
+
+
+@pytest.mark.wallclock
+def test_deep_braces_finish_inside_the_self_limit():
+    """320 KB of nested `${x:-`: the older reading alone took over half of the 13 s limit."""
+    text = PADDED["nested-braces"](25_000)
+    assert len(text) > 320_000
+    start = time.process_time()
+    assert env_guard.findings(text)
+    assert time.process_time() - start < 6.5
+
+
+def test_braces_nested_past_the_limit_are_could_not_tell():
+    assert env_guard.findings('echo "' + "${x:-" * 30 + "$(a)" + "}" * 30 + '"') == []
+    assert env_guard.findings('echo "' + "${x:-" * 60 + "$(a)" + "}" * 60 + '"') == ["could-not-tell:nesting"]
 
 
 def test_many_subshells_side_by_side_are_not_refused():

@@ -540,7 +540,11 @@ function bodies and heredocs fed to a shell or an interpreter; behind `sudo`,
 is inside. When the inner `(` does not close straight onto the outer `)`, as in
 `echo "$((env); echo)"`, bash runs a subshell, and the commands in it are judged
 (CLDDEV-305). Arithmetic with a parenthesis inside a quote, an escape or a
-`${ }` (`$((${x:-(1)}+2))`) is read as commands too, so it can be refused.
+`${ }` (`$((${x:-(1)}+2))`), or with a word that starts with `#`, is read as
+commands too, so it can be refused. An unquoted here-document body the guard
+cannot read is could-not-tell, and so are `${ }` nested more than 40 deep. Text
+with a parenthesis, a backtick or a backslash is read twice, so a long command
+can take about twice as long to judge as before.
 
 | Refused | Label |
 |---|---|

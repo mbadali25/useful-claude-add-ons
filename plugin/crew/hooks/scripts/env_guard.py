@@ -306,9 +306,10 @@ def _arith_has_no_command(text):
 
 # What moves or hides a parenthesis inside `((`.
 _ARITH_TOKEN_RE = re.compile(
-    r"""[()}]|\\[\s\S]|'[^']*'|"(?:[^"\\]|\\[\s\S])*"|\$[{'\[]|['"]""")
-# A quote with no partner, and two forms bash reads by rules of their own.
-_ARITH_UNREAD = frozenset(("'", '"', "$'", "$["))
+    r"""[()}]|\\[\s\S]|'[^']*'|"(?:[^"\\]|\\[\s\S])*"|\$[{'\[]|['"]|(?<![^\s;&|()<>])#""")
+# A quote with no partner, two forms bash reads by rules of their own, and
+# a `#` that starts a word: a comment once the text is a subshell.
+_ARITH_UNREAD = frozenset(("'", '"', "$'", "$[", "#"))
 
 
 class _BashReader:
@@ -425,8 +426,8 @@ class _BashReader:
         """Where the arithmetic whose second `(` is at `at` ends, or None when
         it is a subshell: bash takes `((` for arithmetic only when that `(`
         closes straight onto the outer `)`. None too when a quote, an escape
-        or a `${ }` holds a parenthesis, so a miscount is read as commands
-        and never skipped."""
+        or a `${ }` holds a parenthesis, or a word starts with `#`, so a
+        miscount is read as commands and never skipped."""
         depth = braces = 0
         end, last = None, self.n
         for match in _ARITH_TOKEN_RE.finditer(self.s, at):
@@ -442,7 +443,7 @@ class _BashReader:
             elif token == "}":
                 braces = max(0, braces - 1)
             elif token in _ARITH_UNREAD or "(" in token or ")" in token:
-                last = self.n if len(token) == 1 else match.end()
+                last = self.n if token in ("'", '"') else match.end()
                 break
         # Subshells nested in each other are scanned once per level. A budget
         # keeps that linear; no real command nests this deep.
@@ -636,13 +637,33 @@ class _BashReader:
             out.append(c)
             self.i += 1
 
-    def _dq(self, word, lit, flush):
-        """Inside double quotes, after the opening `"`."""
+    def expansions(self):
+        """The whole text as a `Word`, read as bash expands a here-document
+        body or the inside of a `${ }`: a `"` is only a character, and the
+        text of each substitution is untouched, quotes included."""
+        if self.nest > _PARSE_NEST_LIMIT:
+            raise Unparsed("nesting")
+        word, lit = Word(), []
+
+        def flush():
+            if lit:
+                word.parts.append(("lit", "".join(lit)))
+                lit.clear()
+
+        self._dq(word, lit, flush, quoted=False)
+        flush()
+        return word
+
+    def _dq(self, word, lit, flush, quoted=True):
+        """Inside double quotes, after the opening `"`; to the end of the
+        text when not `quoted`."""
         while True:
             if self.i >= self.n:
+                if not quoted:
+                    return
                 raise Unparsed("unbalanced-quote")
             c = self.s[self.i]
-            if c == '"':
+            if c == '"' and quoted:
                 self.i += 1
                 return
             if c == "\\" and self.i + 1 < self.n:
@@ -712,10 +733,14 @@ class _BashReader:
             # as part[2]: in command position it can BE the program.
             word.parts.append(("var", name, rest) if rest else ("var", name))
             if rest and ("$" in rest or "`" in rest):
-                inner = _BashReader('"' + rest.replace('"', '\\"') + '"',
-                                    self.subshells)
-                inner.nest = self.nest
-                sub = inner._word(None)
+                if self.subshells:
+                    inner = _BashReader(rest, True)
+                    inner.nest = self.nest + 1
+                    sub = inner.expansions()
+                else:
+                    inner = _BashReader('"' + rest.replace('"', '\\"') + '"')
+                    inner.nest = self.nest
+                    sub = inner._word(None)
                 word.parts.extend(p for p in sub.parts if p[0] != "lit")
             return
         match = _NAME_RE.match(self.s, self.i + 1)
@@ -1131,12 +1156,17 @@ def _bash_cmd(cmd, depth, ctx):
         # An unquoted heredoc's substitutions run in the outer shell.
         if not quoted and ("$(" in body or "`" in body):
             try:
-                inner = _BashReader('"' + body.replace("\\", "\\\\")
-                                    .replace('"', '\\"') + '"',
-                                    ctx.subshells)
-                _nested_parts([inner._word(None)], depth, ctx)
-            except Unparsed:
-                pass
+                if ctx.subshells:
+                    word = _BashReader(body, True).expansions()
+                else:
+                    word = _BashReader('"' + body.replace("\\", "\\\\")
+                                       .replace('"', '\\"') + '"')._word(None)
+                _nested_parts([word], depth, ctx)
+            except Unparsed as exc:
+                # The older reading escapes the quotes inside a substitution,
+                # so it fails on ordinary text (`$(echo "it's")`).
+                if ctx.subshells:
+                    ctx.add(f"could-not-tell:{exc.args[0]}")
     _argv(cmd.words, cmd, depth, ctx)
 
 
@@ -2376,13 +2406,17 @@ def findings(text, shell="bash"):
     `powershell`). Empty means nothing to refuse. Never raises for any
     input: an internal error is could-not-tell.
 
-    Text that can hold a `(` (written, or as an escape such as `\\x28`) is
-    judged twice, the second time with each `((` bash runs as a subshell read
-    as one (CLDDEV-305). Either reading refuses, so the second can only add a
-    label. The choice is made once here, not per nested text: two readings at
-    every level would be exponential in the nesting."""
+    Text that can hold a substitution (written, or as an escape such as
+    `\\x28`) is judged twice: with each `((` bash runs as a subshell read as
+    one (CLDDEV-305), and as before that. Either reading refuses, so the newer
+    can only add a refusal. The choice is made once here, not per nested text:
+    two readings at every level would be exponential in the nesting. Text the
+    newer reading finds nested too deep is refused already, and the older one
+    has no such limit on `${ }`, so it is not made."""
     found = {}
-    for subshells in (False, True) if "(" in text or "\\" in text else (False,):
+    for subshells in (True, False) if any(c in text for c in "(`\\") else (False,):
+        if "could-not-tell:nesting" in found:
+            break
         ctx = _Ctx(subshells)
         try:
             if shell == "powershell":
