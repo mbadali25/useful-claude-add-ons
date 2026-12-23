@@ -9,7 +9,7 @@ What is only data is found here, and nothing is run:
 * `blank_message_literals`: the command without its literal commit and PR messages.
 * `slashed_trust_name`, `calls_wildcard`: two shapes the guard refuses (CLDDEV-294).
 * `joined_writes`: a writing program's text with its split string literals joined (CLDDEV-254).
-* `parsed_text_refusal`: text PowerShell's parser read from a file is run (CLDDEV-306).
+* `parsed_text_refusal`: text PowerShell's parser read from a file is run (CLDDEV-306, CLDDEV-312).
 * `reaches`: whether bash surely gets to a place in the command outside comments, quotes and
   here-document bodies, so that a here-document opener there is one (CLDDEV-248).
 
@@ -735,7 +735,7 @@ class _ParsedText:  # pylint: disable=too-few-public-methods,too-many-instance-a
         return now.runs and now.carry
 
 
-def parsed_text_refusal(text, tool):
+def _plain_parsed_refusal(text, tool):
     """Why a reading for `tool` is refused, or None: it may run text that PowerShell's parser read
     (`[...Parser]::ParseFile($f, ...)`, `ParseInput`): given or piped to a runner, held in a
     variable first, or made a script block (CLDDEV-306). A parse whose result is only counted,
@@ -750,6 +750,274 @@ def parsed_text_refusal(text, tool):
     if _RUNS_TEXT_RE.search(joined) or _ParsedText(tool).runs(text):
         return "it runs text PowerShell's parser read, which the guard cannot see; run the file by its path"
     return None
+
+
+# CLDDEV-312: a second rule for the spellings, holders and runners the one above does not follow. It is
+# asked only about a command that rule allows and shares no state with it, so whatever it gets wrong
+# it cannot allow what was refused. Keep it that way: extend `_FurtherText`, not `_ParsedText`.
+_FURTHER_RUNNER_RE = re.compile(
+    r"(?:(?:c|tc|fi|mk|pdk|x|xon|elvi)sh|nu|bunx?|deno|nodejs|npx|npm|pnpm|pnpx|yarn|tsx|ts-node|perl[\d.]+|"
+    r"ruby[\d.]+|php[\w.-]*|lua[\w.-]*|rscript|julia|osascript|tclsh[\d.]*|expect|busybox|ssh|plink|docker|"
+    r"podman|nerdctl|kubectl|oc|parallel|at|batch|cscript|wscript|mshta|start-job|sajb|start-threadjob|add-type)"
+    r"(?:\.(?:exe|cmd|bat|com))?|[\w-]+\.(?:cmd|bat|com)", re.IGNORECASE)
+_HOST_CHANNEL_RE = re.compile(r"\b(pwsh|powershell)-(?:preview|lts)\b", re.IGNORECASE)
+_FURTHER_NAMES_VARIABLE = frozenset({"set", "-name", "-v"})
+_READS_VARIABLE = frozenset({"get-variable", "gv", "-name"})
+_VARIABLE_DRIVE_RE = re.compile(r"[\"']?(?:.*\\)?variable:[/\\]?(\w+)[\"']?", re.IGNORECASE)
+_READS_INPUT = {"read": "reply", "mapfile": "mapfile", "readarray": "mapfile"}  # and the name each sets by default
+# What a function or a called block is given, and the methods that hand each item to a block.
+_GIVEN = frozenset({"args", "input", "_", "psitem", "psboundparameters"})
+_EACH_RE = re.compile(r"(?:.*\.)?(?:foreach|where)", re.IGNORECASE)
+_INVOKE_RE = re.compile(r"(?:.*\.)?(?:dynamic)?invoke(?:returnasis|withcontext)?", re.IGNORECASE)
+# What makes a script block or expands text. `[scriptblock]$b` types a parameter, and a string cannot
+# be cast to one.
+_FURTHER_RUNS_TEXT_RE = re.compile(r"\bExpandString\b|\bscriptblock\](?!\s*\$\w)", re.IGNORECASE)
+# What the `function:` drive is given is a function's body: by its variable, or by a command or
+# provider call that writes an item. Naming the drive, or listing it, gives it nothing.
+_FUNCTION_VARIABLE_RE = re.compile(r"\$\{?function:", re.IGNORECASE)
+_FUNCTION_DRIVE_RE = re.compile(r"\bfunction:", re.IGNORECASE)
+_WRITES_ITEM_RE = re.compile(
+    r"\b(?:(?:set|new|copy|move|rename|add)-(?:item|content)|si|ni|sc|ac|cpi?|copy|mi|mv|move|rni|ren|InvokeProvider)\b"
+    r"|\b(?:cd|chdir|sl|pushd|(?:set|push)-location)\s+(?:-(?:literal)?path\s+)?[\w.\\]*function:", re.IGNORECASE)
+
+
+class _FurtherCommand(_Command):  # pylint: disable=too-few-public-methods,too-many-instance-attributes
+    """`_Command`, and what `_FurtherText` keeps beside it."""
+
+    def __init__(self, above=0, host=False):
+        self.ran = False        # a runner stands at this level or in it
+        self.given = False      # so does what a function or a called block is given
+        self.function = None    # the function whose body this level is
+        super().__init__(above, host)
+
+    def restart(self):
+        super().restart()
+        self.switch = False     # `switch`, which hands its value to its blocks as `$_`
+        self.calls = False      # `& {`: the operands after the block are its `$args`
+        self.defines = None     # the function this command defines
+        self.param = False      # a block's `param`, whose brackets a command may follow on the same line
+        self.further = False    # a runner of CLDDEV-312 stands in this command
+        self.test = False       # Bash's `[`, whose substitution is compared, not run
+
+
+class _FurtherText(_ParsedText):  # pylint: disable=too-few-public-methods
+    """One pass over a command for `_further_refusal`."""
+
+    def __init__(self, tool):
+        super().__init__(tool)
+        self.levels = [_FurtherCommand()]
+        self.functions = set()  # functions that may run what they are given
+
+    def _end(self, value, now, line):
+        defines = now.defines if value in "\r\n" else None
+        super()._end(value, now, line)
+        now.defines = defines or now.defines    # its `{` may stand on the next line
+
+    def _close(self):
+        if len(self.levels) == 1:
+            return
+        # pylint: disable=attribute-defined-outside-init
+        done = self.levels[-1]
+        super()._close()
+        now = self.levels[-1]
+        now.ran, now.given = now.ran or done.ran or done.runs, now.given or done.given
+        if done.function and done.ran and done.given:
+            self.functions.add(done.function)
+        if now.calls and done.ran and done.given:
+            now.runs = True
+        if now.param:
+            now.start, now.param = True, False
+        if now.switch and done.any:
+            self.names.update(_ITEM)
+
+    def _open(self, value, now):
+        now.ran = now.ran or now.runs or now.options
+        now.calls = value == "{" and now.called
+        shell = self.bash and not now.host
+        # Bash runs what a substitution prints when it stands as the command: not `x=$(...)`.
+        if value == "$(" and shell and now.start and not now.test and self.word.strip("\"'")[-1:] != "=":
+            now.runs = True
+        super()._open(value, now)
+        if now.holds and _EACH_RE.fullmatch(self.word.strip("\"'")):
+            self.names.update(_ITEM)
+        inner = self.levels[-1] = _FurtherCommand(self.levels[-1].above, now.host)
+        if value == "{":
+            inner.function, inner.given = now.defines, bool(now.defines) and now.given
+        elif now.defines:       # `function f($x) {`: a parameter is what it is given
+            now.given = inner.given = True
+        if shell and value in "({":  # `| (sh)`, `| { sh; }`, `| tee >(sh)`
+            inner.carry = now.carry or now.holds and self.word.endswith(">")
+        return False
+
+    def _var(self, value, now):
+        now.given = now.given or value.rsplit(":", 1)[-1].lower() in _GIVEN
+        if super()._var(value, now):
+            return True
+        now.ran = now.ran or now.runs or now.options
+        inner = re.match(r"[!#]?(\w*)", value)[1].lower()  # Bash's `${a[0]}`, `${!a}`, `${a:-b}`
+        return (self.bash and not now.host and inner in self.shell_names and not self.word.lower().endswith("[ref]")
+                and self._parsed(now))
+
+    _braced = _var
+
+    def _word(self, value, now):
+        before = self.word.lower()
+        drive = _VARIABLE_DRIVE_RE.fullmatch(value)
+        if before in _FURTHER_NAMES_VARIABLE and not value.startswith("-"):
+            self._names(value, now)
+        elif drive:
+            self._names(drive[1], now)
+        if drive or before in _READS_VARIABLE:  # `Get-Variable a -ValueOnly`, `Get-Content variable:a`
+            name = (drive[1] if drive else re.sub(r"[^\w]", "", value)).lower()
+            start, called = now.start, now.called
+            if name in self.names and (now.host or not self.bash) and (self._parsed(now) or now.expands):
+                return True
+            now.start, now.called = start, called  # the word may be the command as well
+        bare = value.replace('"', "").replace("'", "")
+        low = bare.lower()
+        now.param = low == "param" and not now.piped and (now.start or now.options)
+        now.given = now.given or low == "param"
+        if before in ("function", "filter") and low:
+            now.defines = low.rsplit(":", 1)[-1]  # `function script:f`
+        if _INVOKE_RE.fullmatch(bare) and "." in bare:
+            now.runs = now.further = True
+        return super()._word(value, now)
+
+    def _starts(self, value, now, code=False):
+        literal = value[:1] in ("'", '"') and not (self.bash and not now.host or code or now.called or now.wrapped)
+        ran = super()._starts(value, now, code)
+        bare = value.replace('"', "").replace("'", "")
+        low = bare.lower()
+        now.test = now.test or bare in ("[", "[[")
+        if literal:
+            return ran
+        now.further = (now.further and not code or bool(_FURTHER_RUNNER_RE.fullmatch(re.split(r"[/\\]", bare)[-1]))
+                       or low.rsplit(":", 1)[-1] in self.functions)
+        now.runs = now.runs or now.further
+        now.ran = now.ran or now.runs or now.options
+        now.blocks = now.blocks or low in ("start-job", "sajb", "start-threadjob")
+        now.switch = low == "switch"
+        if low in _READS_INPUT:
+            now.reads = True
+            self._names(_READS_INPUT[low], now)
+        return ran or now.further and now.carry
+
+
+# Other spellings of a parse. `::ParseFile` is written for each in a further reading.
+_JOINED_LITERAL_RE = re.compile(r"""["']\s*\+\s*["']""")
+_QUOTED_PARSE_RE = re.compile(r"""\\?["']{1,4}(Parse(?:File|Input))\\?["']{1,4}""", re.IGNORECASE)
+# The parser's type, or a method that is found by a name: beside one, a quoted name may be a call.
+_CALLS_BY_NAME_RE = re.compile(
+    r"\bParser\b|::\s*[($]|\.\s*(?:GetMethods?|GetMembers?|GetRuntimeMethods?|InvokeMember)\b", re.IGNORECASE)
+_AFTER_COLONS_RE = re.compile(r"::\s+")
+_VARIABLE_PROVIDER_RE = re.compile(r"\bvariable::", re.IGNORECASE)
+_COMMENT_START_RE = re.compile(r"<#|(?:(?<=[\s;|&(){}:])|\A)#")
+_STRINGS_AND_COMMENTS = {
+    "": _COMMENT_START_RE,
+    **{quotes: re.compile(rf"[{quotes}]|{_COMMENT_START_RE.pattern}") for quotes in ("'", '"', "'\"")}}
+
+
+def _without_comments(text, quotes):
+    """`text` with a blank for each PowerShell or Bash comment that no string holds. `quotes` are the
+    marks that open a string: which do is not known for code that Bash was given in quotes. A
+    comment or string without its end is left as written."""
+    out, pos, start = [], 0, 0
+    marks = _STRINGS_AND_COMMENTS[quotes]
+    unclosed = set()
+    while True:
+        mark = marks.search(text, pos)
+        if not mark:
+            return "".join(out) + text[start:]
+        opener, pos = mark.group(), mark.end()
+        closer = {"<#": "#>", "#": "\n"}.get(opener, opener)
+        if opener in unclosed:
+            continue
+        end = text.find(closer, pos)
+        if end < 0 and opener != "#":
+            unclosed.add(opener)
+            continue
+        end = len(text) if end < 0 else end
+        if opener in "<#":  # both comments; a line comment leaves its newline
+            out.append(text[start:mark.start()] + " ")
+            start = end + 2 if opener == "<#" else end
+        pos = end + (0 if opener == "#" else len(closer))
+
+
+def _called_by_name(text):
+    """`text` with each other spelling of a parse, and of the variable drive, written as the plain one."""
+    text = _AFTER_COLONS_RE.sub("::", _JOINED_LITERAL_RE.sub("", text))
+    text = _VARIABLE_PROVIDER_RE.sub("variable:", text)
+    return _QUOTED_PARSE_RE.sub(r"::\1", text) if _CALLS_BY_NAME_RE.search(text) else text
+
+
+_ESCAPED_WORD_RE = re.compile(r"(?<![\w./:\\-])[\w./-]*(?:\\[\w./-]+)+")
+
+
+def _without_escape(match):
+    """Bash drops the backslash of `p\\wsh`. In `C:\\x\\py.exe`, given in quotes, it separates."""
+    word = match.group().replace("\\", "")
+    base = _HOST_CHANNEL_RE.sub(r"\1", word.split("/")[-1])
+    program = any(names.fullmatch(base) for names in (_HOST_RE, _PARSED_RUNNER_RE, _FURTHER_RUNNER_RE))
+    return word if program else match.group()
+
+
+def _backticks_as_calls(text, quoted):
+    """Bash: each pair of backticks as `$(` and `)`. With `quoted`, not one in single quotes."""
+    count = 0
+
+    def bracket(match):
+        nonlocal count
+        if match.group() != "`":
+            return match.group()
+        count += 1
+        return "$(" if count % 2 else ")"
+
+    return re.sub(r"'[^']*'|`" if quoted else "`", bracket, text)
+
+
+def _parse_readings(text, tool):
+    """The readings of a command that `_further_refusal` judges, the plain one first. One that
+    refuses is enough."""
+    plain = [text.replace("`", "")]
+    if tool == "Bash":
+        joined = text.replace("\\\n", "").replace("$'", "'").replace('$"', '"')
+        joined = _ESCAPED_WORD_RE.sub(_without_escape, joined)
+        plain += [reading.replace("`", "") for reading in (
+            joined, _backticks_as_calls(joined, False), _backticks_as_calls(joined, True))]
+    else:  # a backtick at the end of a line continues it
+        plain.append(re.sub(r"`\r?\n", " ", text).replace("`", ""))
+    plain = list(dict.fromkeys(plain + [_HOST_CHANNEL_RE.sub(r"\1", reading) for reading in plain]))
+    commented = [_without_comments(reading, quotes) for reading in plain if "#" in reading
+                 for quotes in _STRINGS_AND_COMMENTS]
+    every = list(dict.fromkeys(plain + commented))
+    return dict.fromkeys(every + [_called_by_name(reading) for reading in every])
+
+
+def _gives_a_function_its_body(joined):
+    return bool(_FUNCTION_VARIABLE_RE.search(joined)
+                or _FUNCTION_DRIVE_RE.search(joined) and _WRITES_ITEM_RE.search(joined))
+
+
+def _further_refusal(text, tool):
+    """`_plain_parsed_refusal` for what that does not follow (CLDDEV-312): the call by another
+    spelling, a comment before the runner, text handed on by `Set-Variable`, `switch`, `.ForEach`, a
+    block or a function, more runners, Bash's escapes, backticks and `mapfile`."""
+    for reading in _parse_readings(text, tool):
+        joined = reading.replace('"', "").replace("'", "")
+        if not _PARSE_CALL_RE.search(reading) or tool == "Bash" and not _POWERSHELL_RE.search(joined):
+            continue
+        if (_RUNS_TEXT_RE.search(joined) or _FURTHER_RUNS_TEXT_RE.search(joined)
+                or _gives_a_function_its_body(joined) or _FurtherText(tool).runs(reading)):
+            return "it runs text PowerShell's parser read, which the guard cannot see; run the file by its path"
+    return None
+
+
+def parsed_text_refusal(text, tool):
+    """Why a reading for `tool` is refused, or None: it may run text that PowerShell's parser read.
+    The verdict of `_plain_parsed_refusal` stands; `_further_refusal` can only add to it. Not
+    followed: text written to a file that is run later, a function's output, a member name built at
+    run time other than by joining literals, and a runner this file does not list."""
+    return _plain_parsed_refusal(text, tool) or _further_refusal(text, tool)
 
 
 # Literal commit, tag, pull request and issue messages are data too.
