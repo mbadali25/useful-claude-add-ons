@@ -281,8 +281,8 @@ def test_other_branch(repo):
 def test_failed_probe(repo, monkeypatch, probe):
     original = verify_trust._git  # pylint: disable=protected-access
 
-    def fail(root, *args):
-        return None if probe in args else original(root, *args)
+    def fail(root, *args, **kwargs):
+        return None if probe in args else original(root, *args, **kwargs)
 
     monkeypatch.setattr(verify_trust, "_git", fail)
     _check(repo, 10, "could not tell")
