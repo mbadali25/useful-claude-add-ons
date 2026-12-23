@@ -554,6 +554,14 @@ arithmetic `<<` as underscores, and each guard judges that copy as well as the t
 (`scan`, `_bash_text`, `_bash_trigger`, `_both_readings`), so it can only add a refusal. At the top
 level `scan` also judges the text of a here-document that has no end line.
 
+**Subshells that look like arithmetic (CLDDEV-305, DERIVED on the ticket's commit, not re-anchored).**
+`env_guard.findings` judges text that can hold a substitution twice: with `_BashReader(subshells=True)`, where
+`_arith_end` decides whether a `((` or `$((` is arithmetic and `parse` keeps the open `(` and `case` in
+`inside`, so a `)` no longer ends a substitution early; and as before. The labels are joined, so the newer
+reading can only add a refusal; the older is skipped once the newer says `could-not-tell:nesting`. `expansions`
+reads a here-document body or the inside of `${ }` with its quotes as written. `_Ctx.subshells` carries the
+choice into nested text. `cloud_guard.py` has its own `_is_arith`.
+
 **Time on a padded line (CLDDEV-307, DERIVED on the ticket's commit, not re-anchored).** The
 questions `crew_guards.py` and `crew_dispatch.py` ask of the whole line once per command on it are pure
 functions remembered by `functools.lru_cache` (`_LINE_CACHE` entries); a new one asked per command belongs

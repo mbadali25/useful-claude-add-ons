@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.316**: The environment guard reads a subshell that looks like arithmetic.
 - **crew 1.3.315**: Common padding no longer slows the cloud guard with the square of its length.
-- **crew 1.3.314**: An arithmetic shift no longer hides the lines after it from the guards.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
