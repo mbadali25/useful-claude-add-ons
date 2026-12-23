@@ -8,6 +8,7 @@ import subprocess
 import sys
 import threading
 import time
+import zlib
 
 import pytest
 
@@ -321,6 +322,182 @@ def test_sha256(repo):
     if _git(repo, "rev-parse", "--show-object-format") != b"sha256":
         pytest.skip("Git does not support SHA-256 repositories")
     _check(repo, 0, "matches origin/main")
+
+
+def _forge(repo, name, kind, body):
+    """Store `body` under the object id `name` resolves to, which it does not hash to."""
+    sha = _git(repo, "rev-parse", name).decode()
+    path = repo / ".git/objects" / sha[:2] / sha[2:]
+    assert path.exists(), "the genuine object must be loose"
+    path.chmod(0o644)
+    path.write_bytes(zlib.compress(b"%s %d\0" % (kind, len(body)) + body))
+
+
+def _tree_entry(mode, name, sha):
+    return mode + b" " + name + b"\0" + bytes.fromhex(sha.decode())
+
+
+def _evil_crew_tree(repo):
+    """The attacker's map in the working tree; the body of a .crew tree naming it."""
+    (repo / _MAP).write_bytes(b"evil")
+    blob = _git(repo, "hash-object", "-w", _MAP)
+    return _tree_entry(b"100644", b"verify.json", blob)
+
+
+def _two_commits(repo):
+    """Publish a second commit, so the tip has a parent. Returns `(parent, tip)`."""
+    parent = _git(repo, "rev-parse", "HEAD").decode()
+    (repo / _MAP).write_bytes(b"new")
+    _commit(repo)
+    _publish(repo)
+    return parent, _git(repo, "rev-parse", "HEAD").decode()
+
+
+def _hashes(repo, name):
+    if name == "sha256" and _git(repo, "rev-parse", "--show-object-format") != b"sha256":
+        pytest.skip("Git does not support SHA-256 repositories")
+
+
+_BOTH_HASHES = pytest.mark.parametrize(("repo", "fmt"), [(_MAP, "sha1"), ("sha256", "sha256")],
+                                       indirect=["repo"])
+_UNPROVEN = "do not prove"
+
+
+@_BOTH_HASHES
+def test_forged_gate_tree(repo, fmt):
+    _hashes(repo, fmt)
+    _forge(repo, "HEAD:.crew", b"tree", _evil_crew_tree(repo))
+    _check(repo, 10, _UNPROVEN)
+
+
+@_BOTH_HASHES
+def test_forged_root_tree(repo, fmt):
+    _hashes(repo, fmt)
+    body = _evil_crew_tree(repo)
+    path = repo.parent / "tree"
+    path.write_bytes(body)
+    tree = _git(repo, "hash-object", "-w", "-t", "tree", str(path))
+    _forge(repo, "HEAD^{tree}", b"tree", _tree_entry(b"40000", b".crew", tree))
+    # Some git versions refuse this one themselves.
+    _check(repo, 10, "could not tell")
+
+
+@_BOTH_HASHES
+def test_forged_parent_moves_the_merge_base(repo, fmt):
+    _hashes(repo, fmt)
+    parent, _tip = _two_commits(repo)
+    _git(repo, "symbolic-ref", "HEAD", "refs/heads/unrelated")
+    (repo / _MAP).write_bytes(b"evil")
+    _commit(repo)
+    evil = _git(repo, "rev-parse", "HEAD")
+    # The attacker's commit has no parent, so nothing but the forgery links it to the tip.
+    body = _git(repo, "cat-file", "commit", parent) + b"\n"
+    tree, rest = body.split(b"\n", 1)
+    _forge(repo, parent, b"commit", tree + b"\nparent " + evil + b"\n" + rest)
+    assert _git(repo, "merge-base", "HEAD", "main") == evil
+    _check(repo, 10, _UNPROVEN)
+
+
+@_BOTH_HASHES
+def test_forged_merge_base_commit(repo, fmt):
+    _hashes(repo, fmt)
+    parent, _tip = _two_commits(repo)
+    _git(repo, "checkout", "-q", "--detach", parent)
+    (repo / _MAP).write_bytes(b"evil")
+    _git(repo, "add", "-A")
+    tree = _git(repo, "write-tree")
+    body = _git(repo, "cat-file", "commit", parent) + b"\n"
+    _forge(repo, parent, b"commit", b"tree " + tree + b"\n" + body.split(b"\n", 1)[1])
+    # Some git versions refuse this one themselves.
+    _check(repo, 10, "could not tell")
+
+
+@_BOTH_HASHES
+def test_forged_merge_base_tree(repo, fmt):
+    _hashes(repo, fmt)
+    parent, _tip = _two_commits(repo)
+    _git(repo, "checkout", "-q", "--detach", parent)
+    _forge(repo, "HEAD:.crew", b"tree", _evil_crew_tree(repo))
+    _check(repo, 10, _UNPROVEN)
+
+
+@_BOTH_HASHES
+def test_forged_tip_commit(repo, fmt):
+    _hashes(repo, fmt)
+    (repo / _MAP).write_bytes(b"evil")
+    _git(repo, "add", "-A")
+    tree = _git(repo, "write-tree")
+    body = _git(repo, "cat-file", "commit", "HEAD") + b"\n"
+    _forge(repo, "HEAD", b"commit", b"tree " + tree + b"\n" + body.split(b"\n", 1)[1])
+    _check(repo, 10, "UNTRUSTED")
+
+
+@pytest.mark.parametrize("packed", [False, True])
+@_BOTH_HASHES
+def test_genuine_objects_are_trusted(repo, fmt, packed):
+    """The tip, and a merge base reached only through a merge's second parent."""
+    _hashes(repo, fmt)
+    _git(repo, "checkout", "-qb", "side")
+    (repo / "side").write_bytes(b"1")
+    _commit(repo)
+    side = _git(repo, "rev-parse", "HEAD").decode()
+    _git(repo, "checkout", "-q", "main")
+    (repo / _MAP).write_bytes(b"new")
+    _commit(repo)
+    _git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+         "merge", "-q", "--no-edit", "side")
+    (repo / "later").write_bytes(b"1")
+    _commit(repo)
+    _publish(repo)
+    if packed:
+        _git(repo, "repack", "-adq")
+        _git(repo, "prune-packed", "-q")
+        assert not list((repo / ".git/objects").glob("[0-9a-f][0-9a-f]/*"))
+    _check(repo, 0, "matches origin/main")
+    _git(repo, "checkout", "-q", "--detach", side)
+    assert (repo / _MAP).read_bytes() == b"{}\n"
+    _check(repo, 0, "matches origin/main")
+
+
+@pytest.mark.parametrize("probe", ["cat-file", "rev-list"])
+def test_slow_object_check_is_not_trusted(repo, monkeypatch, probe):
+    parent, _tip = _two_commits(repo)
+    _git(repo, "checkout", "-q", "--detach", parent)
+    _check(repo, 0, "matches origin/main")
+    run = subprocess.run
+
+    def slow(argv, **kwargs):
+        if probe in argv:
+            assert 0 <= kwargs["timeout"] <= verify_trust.GIT_TIMEOUT
+            raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
+        return run(argv, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", slow)
+    _check(repo, 10, _UNPROVEN)
+
+
+def test_object_check_past_its_deadline_is_not_trusted(repo, monkeypatch):
+    """Both git calls answer, but the budget they share is spent by then."""
+    objects = verify_trust._objects  # pylint: disable=protected-access
+
+    def late(root, fmt, names, deadline):
+        found = objects(root, fmt, names, deadline)
+        assert found
+        monkeypatch.setattr(verify_trust.time, "monotonic", lambda: deadline + 1)
+        return found
+
+    monkeypatch.setattr(verify_trust, "_objects", late)
+    _check(repo, 10, _UNPROVEN)
+
+
+def test_unreadable_object_is_not_trusted(repo, monkeypatch):
+    raw = verify_trust._git_bytes  # pylint: disable=protected-access
+    answers = [b"", b"x missing\n", b"garbage", b"a" * 40 + b" tree 999\nshort\n"]
+    for answer in answers:
+        with monkeypatch.context() as patch:
+            patch.setattr(verify_trust, "_git_bytes", lambda root, *args, answer=answer, **kw:
+                          answer if "cat-file" in args else raw(root, *args, **kw))
+            _check(repo, 10, _UNPROVEN)
 
 
 def test_missing_origin(repo):

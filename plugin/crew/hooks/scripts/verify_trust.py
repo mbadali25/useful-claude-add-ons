@@ -27,9 +27,10 @@ A repo is trusted three ways:
    Read-only ls-remote runs outside the repo. Offline means could not tell.
    Fetch and clone records only corroborate. Ignore grafts, replace objects and
    the commit-graph. A same-user edit of global Git config or OS TLS trust
-   can still redirect or intercept the query. Object hashes are not checked:
-   a same-user process that overwrites a loose object (the tip's commit or
-   its .crew tree) can still make another map match.
+   can still redirect or intercept the query. Git does not re-hash every
+   object it reads, so the commits from the tip to the matched commit, and its
+   trees down to the gate path, are hashed here (`_proven`): a forged object, or
+   a check that runs out of time, is could not tell.
 3. By REMOTE OWNER. `allow-owner github.com/someone` trusts a repo whose every
    remote URL in its LOCAL git config parses strictly to that host/owner. The
    first allowlisted run writes a pin (the sorted remote URL set); a later run
@@ -509,8 +510,15 @@ def _git_binary():
 
 
 def _git(root, *args, inherit_config=False):
+    """`_git_bytes` as text, or None."""
+    out = _git_bytes(root, *args, inherit_config=inherit_config)
+    return None if out is None else out.decode("utf-8", "backslashreplace")
+
+
+def _git_bytes(root, *args, inherit_config=False, data=b"", timeout=None):
     """Run git without the inherited GIT_* environment. `inherit_config` keeps
-    GIT_CONFIG*, only for a check that can refuse and never grant."""
+    GIT_CONFIG*, only for a check that can refuse and never grant. `data` is
+    git's standard input. None when git fails or outlives `timeout`."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")
            or (inherit_config and k.startswith("GIT_CONFIG"))}
     env.update(GIT_NO_LAZY_FETCH="1", GIT_NO_REPLACE_OBJECTS="1", GIT_GRAFT_FILE=os.devnull)
@@ -519,13 +527,13 @@ def _git(root, *args, inherit_config=False):
         proc = subprocess.run([git, "-c", "core.commitGraph=false",
                                "-c", "core.fsmonitor=false", "-c",
                                f"core.hooksPath={os.devnull}", *args], cwd=root,
-                              capture_output=True, env=env, stdin=subprocess.DEVNULL,
-                              timeout=GIT_TIMEOUT, check=False)
+                              capture_output=True, env=env, input=data,
+                              timeout=GIT_TIMEOUT if timeout is None else timeout, check=False)
     except (OSError, subprocess.SubprocessError):
         return None
     if proc.returncode != 0:
         return None
-    return proc.stdout.decode("utf-8", "backslashreplace")
+    return proc.stdout
 
 
 def _inside_git_dir(root):
@@ -1085,6 +1093,79 @@ def _evidence_error(root, ref, owners):
     return None
 
 
+def _objects(root, fmt, names, deadline):
+    """`{(kind, id): body}` for the objects git stores under `names`, where each
+    id is the hash computed here from the bytes git returned, never the id git
+    reports. A forged object is therefore filed under some other id. Empty when
+    git fails, runs out of time or answers in a form this does not know."""
+    out = _git_bytes(root, "cat-file", "--batch", data="".join(n + "\n" for n in names).encode(),
+                     timeout=max(0, deadline - time.monotonic()))
+    found, at = {}, 0
+    while out and at < len(out):
+        end = out.find(b"\n", at)
+        head = re.fullmatch(rb"[0-9a-f]+ (commit|tree) ([0-9]+)", out[at:max(end, at)])
+        if not head:
+            return {}
+        kind, size = head[1], int(head[2])
+        body = out[end + 1:end + 1 + size]
+        at = end + 1 + size + 1
+        if len(body) != size or out[at - 1:at] != b"\n":
+            return {}
+        found[kind, hashlib.new(fmt, b"%s %d\0" % (kind, size) + body).hexdigest()] = body
+    return found
+
+
+def _tree_entry(body, name, id_size):
+    """`(mode, id)` of `name` in a raw tree object, or None."""
+    at = 0
+    while at < len(body):
+        end = body.find(b"\0", at)
+        if end < 0:
+            return None
+        mode, _, entry = body[at:end].partition(b" ")
+        at = end + 1 + id_size
+        if entry == name:
+            return mode, body[end + 1:at].hex()
+    return None
+
+
+def _proven(root, fmt, tip, commit, relative, blob):
+    """True when hashes alone lead from `tip`, the id origin gave, to `commit`
+    and on to `blob` as a 100644 file at `relative`. Git reads commits and trees
+    without re-hashing all of them, so its merge-base and ls-tree answers are
+    only hints here. HEAD's own side of the merge base is not walked: whoever
+    can forge it can equally check out the same published commit."""
+    deadline = time.monotonic() + GIT_TIMEOUT
+    between = b""
+    if commit != tip:
+        between = _git_bytes(root, "rev-list", "--ancestry-path", f"{commit}..{tip}",
+                             timeout=GIT_TIMEOUT)
+        if not between:
+            return False
+    *folders, name = relative.split("/")
+    names = [tip, commit, *between.decode("ascii", "replace").split(), commit + "^{tree}"]
+    names += [f"{commit}:{'/'.join(folders[:depth])}" for depth in range(1, len(folders) + 1)]
+    objects = _objects(root, fmt, names, deadline)
+    parents = re.compile(rb"tree ([0-9a-f]+)\n((?:parent [0-9a-f]+\n)*)")
+    tree, queue, seen = None, [tip], {tip}
+    while queue and tree is None:
+        sha = queue.pop()
+        head = parents.match(objects.get((b"commit", sha), b""))
+        if head and sha == commit:
+            tree = head[1].decode()
+        elif head:
+            fresh = {p.decode() for p in head[2].split()[1::2]} - seen
+            seen |= fresh
+            queue += fresh
+    for part in folders:
+        entry = _tree_entry(objects.get((b"tree", tree), b""), part.encode(), len(blob) // 2)
+        if entry is None or entry[0] != b"40000":
+            return False
+        tree = entry[1]
+    entry = _tree_entry(objects.get((b"tree", tree), b""), name.encode(), len(blob) // 2)
+    return entry == (b"100644", blob) and time.monotonic() <= deadline
+
+
 def _main_match(root, target, owners, origins, hashes):
     """Return (exit code, reason). Never ask git to filter or open working bytes."""
     if not origins:
@@ -1123,19 +1204,22 @@ def _main_match(root, target, owners, origins, hashes):
     error = _evidence_error(root, ref, owners)
     if error:
         return EXIT_UNTRUSTED, error
-    matched = regular = False
+    matched, regular = None, False
     for commit in dict.fromkeys((tip.strip(), base.strip())):
         row = _git(root, "ls-tree", "-z", commit, "--", relative)
         if row is None:
             return EXIT_UNTRUSTED, "could not tell the tree entry"
         regular |= row.startswith("100644 blob ")
-        if row == f"100644 blob {blob}\t{relative}\0":
-            matched = True
-    if not matched:
+        if matched is None and row == f"100644 blob {blob}\t{relative}\0":
+            matched = commit
+    if matched is None:
         if not regular:
             return EXIT_UNTRUSTED, "no 100644 blob at the gate path"
         code = EXIT_CHANGED if hashes else EXIT_UNTRUSTED
         return code, f"target differs from origin/{branch} and its merge base"
+    if not _proven(root, fmt.strip(), tip, matched, relative, blob):
+        return EXIT_UNTRUSTED, (f"could not tell: this repository's Git objects do not prove the "
+                                f"match with origin/{branch} (forged, damaged or too slow to check)")
     return EXIT_TRUSTED, f"matches origin/{branch} ({blob[:12]}) of allowlisted {owner}"
 
 

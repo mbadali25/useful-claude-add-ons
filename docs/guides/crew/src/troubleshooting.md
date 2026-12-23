@@ -576,7 +576,7 @@ machine trusts. Otherwise it prints one line, runs nothing, writes no pass recor
   It downloads no objects. A local ref or graft cannot establish trust. If origin is offline
   or unreachable, or you have not fetched the tip yet, the gate reports "could not tell"
   and runs nothing. A matching hash approval works offline and makes no request.
-  Someone running as you can still change the global Git config or OS TLS trust, or overwrite Git objects in the repository: the gate does not check object hashes, so a forged object can still grant trust.
+  Before it trusts a match, the gate hashes the commits from origin's tip to the matched commit and the trees down to the gate file. A forged or damaged object, or a check that takes more than about 15 seconds, is "could not tell" and nothing runs. Someone running as you can still change the global Git config or OS TLS trust.
 
   - **"could not read origin/main"** Check connectivity, DNS and authentication.
   - **"temp directory is inside a git repository"** Point `TEMP` or `TMPDIR` outside any repository.
