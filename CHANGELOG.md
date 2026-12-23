@@ -236,6 +236,14 @@ read entries under any `## [` heading.
 - crew 1.3.311: re-bump only - number on this branch (PR #916, commit 37c4d23fa, pushed, never on main) whose review found that a filter value could run a script and a path join could feed a copy; those exemptions are removed and the change is recorded under crew 1.3.312. Earlier heads of PR #916 also carried 1.3.309 (commit 9b06f4979) and 1.3.310 (commit 31b3f5be1); on main those two numbers are the CLDDEV-276 and CLDDEV-294 changes below
 - crew 1.3.313: re-bump only - number on the CLDDEV-299 branch (PR #919, commit 970431df9, pushed, never on main) before a review fix changed plugin/crew; the change is recorded under crew 1.3.314
 
+### Security - crew 1.3.319 - batch: CLDDEV-254
+
+#### Security - crew: the scope guard reads a trust key or path that a Python program joins from string literals (CLDDEV-254)
+
+- **Summary.** A Python program that writes through a writer the scope guard recognises is now refused when it spells crew's auto-owner setting, the crew config file or the verify trust store as joined string literals, such as `'verify' + 'Trust'`.
+- When such a program writes, `scope_data.py` also reads its text with neighbouring string literals joined, with or without a `+`. Programs that only read are judged as before, and the added reading can only refuse.
+- Not covered: every writer. A comment between pieces; `Path` replace, rename, touch or unlink; `os.remove` and `os.truncate`; from-imports; a subprocess `cp`; `os.system`; PowerShell and node joins; variables, `join()`, `os.path.join` and character codes.
+
 ### Security - crew 1.3.317 - batch: CLDDEV-306
 
 #### Security - crew: text PowerShell's parser read can no longer be run past the scope guard (CLDDEV-306)

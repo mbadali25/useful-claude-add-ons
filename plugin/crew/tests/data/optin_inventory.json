@@ -986,7 +986,7 @@
     ]
    }
   ],
-  "mutations_total": 3993,
+  "mutations_total": 4000,
   "stays_in_core": [
    ".crew/codemap/install-scripts.md",
    ".crew/verify.json",

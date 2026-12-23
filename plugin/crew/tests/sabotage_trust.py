@@ -35,6 +35,7 @@ _DATA_ = "tests/test_scope_guard_trust_data.py::"
 _OPEN_ = "tests/test_scope_guard_trust_openers.py::"
 _MENTIONS = "tests/test_scope_guard_trust_mentions.py::"
 _ARGV_ = "tests/test_scope_guard_trust_argv.py::"
+_JOIN_ = "tests/test_scope_guard_trust_joined.py::"
 _X_ = _SH_ + "test_a_shape_outside_its_limits_or_a_run_pattern_is_refused"
 _O_ = _SH_ + "test_an_ordinary_command_near_the_wildcard_rule_is_allowed"
 _R_ = _SH_ + "test_a_run_the_fourth_review_found_is_refused"
@@ -1589,4 +1590,26 @@ TRUST_MUTATIONS = (
     ("scope guard: a dot operand sources the next word (CLDDEV-294 review 1)", DATA,
      r"(?:\A|[\n;|&({}=]|", r"(?:\A|[\s;|&({}=]|",
      _DATA_ + "test_powershell_condition_without_a_wildcard_script_allowed[dot-as-a-directory]"),
+    # CLDDEV-254: a key, path or store name that a program joins from literals.
+    ("scope guard: joined literals are not read for the config (CLDDEV-254)", GUARD,
+     "(*given, *scope_data.joined_writes(command))", "given",
+     _JOIN_ + "test_a_joined_key_or_path_is_refused[stdin-machine]"),
+    ("scope guard: joined literals are not read for the store (CLDDEV-254)", GUARD,
+     "for joined in scope_data.joined_writes(command))", "for joined in ())",
+     _JOIN_ + "test_a_joined_trust_store_name_is_refused[stdin]"),
+    ("scope guard: a joined reading may hold a copy command (CLDDEV-254)", GUARD,
+     "message = message or text not in given", "message = message or False",
+     _JOIN_ + "test_a_program_that_joins_nothing_protected_or_only_reads_is_allowed[prose-about-installing]"),
+    ("scope guard: only a plus joins two literals (CLDDEV-254)", DATA,
+     r"|[\s)\\]+[rbuf]{0,2}|", "|",
+     _JOIN_ + "test_a_joined_key_or_path_is_refused[no-plus]"),
+    ("scope guard: a prefix alone between quotes is a gap (CLDDEV-254)", DATA,
+     r"""(?<=\w["'])[rbuf]{1,2}(?=["']\w)""", "[rbuf]{1,2}",
+     _JOIN_ + "test_a_joined_key_or_path_is_refused[mode-joined]"),
+    ("scope guard: a program that only reads is refused for what it joins (CLDDEV-254)", DATA,
+     "if joined == command or not _PROGRAM_WRITES_RE.search(joined):", "if joined == command:",
+     _JOIN_ + "test_a_program_that_joins_nothing_protected_or_only_reads_is_allowed[reads-only]"),
+    ("scope guard: a joined mode is not read as a write (CLDDEV-254)", DATA,
+     "not _PROGRAM_WRITES_RE.search(joined)", "not _PROGRAM_WRITES_RE.search(command)",
+     _JOIN_ + "test_a_joined_key_or_path_is_refused[mode-joined]"),
 )
