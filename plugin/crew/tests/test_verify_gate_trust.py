@@ -16,6 +16,7 @@ import os
 import shutil
 import stat
 import subprocess
+import time
 
 import pytest
 
@@ -77,7 +78,10 @@ def _store(tmp_path, monkeypatch):
     source = trust.read_bytes()
     lookup = b"home = _account_home()"
     assert source.count(lookup) == 1
-    trust.write_bytes(source.replace(lookup, f"home = {str(tmp_path)!r}".encode()))
+    source = source.replace(lookup, f"home = {str(tmp_path)!r}".encode())
+    profile = b"profile = _account_home()"
+    assert source.count(profile) == 1
+    trust.write_bytes(source.replace(profile, f"profile = {str(tmp_path)!r}".encode()))
     monkeypatch.setitem(globals(), "_SH", str(scripts / "verify-gate.sh"))
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "machine"))
     path = tmp_path / "trust" / "verify-trust.json"
@@ -1015,6 +1019,13 @@ def _auto(tmp_path, root, owner):
     path = tmp_path / ".claude/crew/config.json"
     path.parent.mkdir(parents=True)
     path.write_bytes(b'{"verifyTrust":{"autoOwners":[{"owner":"github.com/example"}]}}')
+    trust = tmp_path / "isolated/hooks/scripts/verify_trust.py"
+    source = trust.read_bytes()
+    lookup = b"def _remote_tip(url, branch, deadline=None):"
+    assert source.count(lookup) == 1
+    tip = subprocess.run([shutil.which("git"), "rev-parse", "HEAD"], cwd=root, check=True,
+                         capture_output=True, timeout=20).stdout.strip()
+    trust.write_bytes(source.replace(lookup, lookup + b'\n    return "' + tip + b'", ""'))
     _git(root, "remote", "add", "origin", f"https://github.com/{owner}/repo.git")
     _git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
 
@@ -1029,4 +1040,19 @@ def test_auto_gate(tmp_path, store, owner):
         assert done.returncode == 0 and sentinel.exists(), done.stderr
     else:
         _nothing_ran(done, root, sentinel, "not run - nothing was verified")
+    assert not store.exists()
+
+
+def test_unreachable_origin(tmp_path, store):
+    sentinel = tmp_path / "ran.txt"
+    root = _repo(tmp_path, sentinel, remote="https://nonexistent.invalid/o/r.git")
+    path = tmp_path / ".claude/crew/config.json"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b'{"verifyTrust":{"autoOwners":[{"owner":"nonexistent.invalid/o"}]}}')
+    _git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+    start = time.monotonic()
+    done = _run(root, "--all")
+    print(f"unreachable origin gate took {time.monotonic() - start:.3f}s")
+    _nothing_ran(done, root, sentinel, "not run - nothing was verified")
+    assert "could not read origin/main" in done.stdout + done.stderr
     assert not store.exists()
