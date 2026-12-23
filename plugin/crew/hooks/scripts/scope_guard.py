@@ -2608,8 +2608,7 @@ def _without_python_bodies(reading, written, tool):
     return reading
 
 
-_AUTO_REFUSAL = ("it changes verifyTrust.autoOwners, the verify gate's trust root; "
-                 "only the owner hand-edits it")
+_AUTO_REFUSAL = scope_data.AUTO_REFUSAL
 
 
 _TRUST_ENV = scope_data.TRUST_ENV
@@ -3068,8 +3067,7 @@ def trust_refusal(data):
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
         if not isinstance(command, str):
             return None
-        # Remove only bodies written as data, keeping their redirects.
-        command = _strip_heredocs(command, tool, "prose")
+        command = _strip_heredocs(command, tool, "prose")  # only bodies written as data
         # Each distinct reading once (review 4), as `shell_refusal` does; every reading's cheap
         # checks before any reading's slow scans (CLDDEV-215 review 6).
         readings = dict.fromkeys(_joined(command))
@@ -3078,7 +3076,9 @@ def trust_refusal(data):
                 reason = _trust_reading_refusal(reading, command, tool, data.get("cwd"), deep)
                 if reason:
                     return reason
-        return None
+        further = (scope_data.built_refusal(_without_message_arguments(reading, tool), tool, lambda text:
+                   _machine_config_named(text, data.get("cwd"), True)) for reading in readings)
+        return next(filter(None, further), None)  # asked last, so it can only add a refusal (CLDDEV-314)
     try:
         store = os.path.normcase(os.path.abspath(verify_trust.store_path()))
     except verify_trust.TrustError:
