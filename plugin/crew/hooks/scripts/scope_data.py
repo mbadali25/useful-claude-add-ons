@@ -1318,8 +1318,10 @@ class Budget:
             if named and _may_name_config(command, tool != "Bash", self):
                 return reason
             for text, powershell in spelled(command, self) if spells else ():
-                if _may_name_config(_marked(text, powershell, self), powershell, self, True):
-                    return reason
+                # PowerShell reads `~/a,b` as two paths, but hands a native program the one name.
+                for marked in dict.fromkeys(_marked(text, powershell, self, split) for split in (False, powershell)):
+                    if _may_name_config(marked, powershell, self, True):
+                        return reason
             return None
         except _Spent:
             return ("the trust check ran out of time reading this command's variables, and a command it cannot "
@@ -1423,8 +1425,9 @@ def _gaps(text, origins):
     return lambda at: re.sub(r"[^\s;&|<>()]", "", text[origins[at] if at >= 0 else 0:origins[at + 1]])
 
 
-def _marked(text, powershell, budget):
-    """A spelled text with its wildcards, brace lists and `xargs` markers shown as such."""
+def _marked(text, powershell, budget, split=False):
+    """A spelled text with its wildcards, brace lists and `xargs` markers shown as such. A comma in a
+    path is part of its name, unless `split`."""
     def segment(hit):
         part = hit[0]
         first, last = part.find("["), part.rfind("]")
@@ -1449,7 +1452,7 @@ def _marked(text, powershell, budget):
             budget.check()
             shown, text = text, _BRACES_RE.sub(group, text)
         text = text.translate(_NOT_A_LIST)
-    in_a_name = "=" if powershell else "[,=]"    # PowerShell reads `~/a,b` as two paths
+    in_a_name = "=" if split else "[,=]"
     text = _PLAIN_PATH_RE.sub(lambda hit: re.sub(in_a_name, "_", hit[0]), re.sub(r"[^\s/]+", segment, text))
     feeds = _FEEDS_RE.search(text)
     if feeds:

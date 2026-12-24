@@ -248,6 +248,11 @@ POWERSHELL_BLOCKED = {
     "array-dot-remove": f"Remove-Item ~/.claude/crew/{N}.,b",
     "array-dot-home": f"Set-Content $HOME/.claude/crew/{N}.,b x",
     "array-wildcard": f"Set-Content ~/.claude/cre*/{N},b x",
+    # A native program is handed the comma as part of the name, and `a,b/..` is no folder.
+    "native-comma": f"curl.exe -o ~/.claude/a,b/../crew/{N}. http://x",
+    "native-comma-claude": f"curl.exe -o ~/.claude./a,b/../crew/{N} http://x",
+    "native-comma-below": f"curl.exe -o ~/.claude/crew/a,b/../{N}. http://x",
+    "native-comma-wildcard": f"curl.exe -o ~/.claude/a,b/../cre*/{N} http://x",
     "array-variable": f"Set-Content ~/.claude/$C/{N},b x",
     "trailing-dot-folder": f"Set-Content ~\\.claude\\crew.\\{N} x",
     **{f"{writer}-{name}": f"{command} ({built})" for writer, command in {
@@ -287,6 +292,7 @@ POWERSHELL_ALLOWED = {
         f'Copy-Item "C:\\Users\\John Smith\\a.json" "C:\\Users\\John Smith\\repo\\plugin\\crew\\{N}"',
     "windows-curly-quotes":
         "Copy-Item \u201cC:\\Users\\John Smith\\a b\\*.md\u201d \u201cC:\\Program Files (x86)\\out\u201d",
+    "native-comma-other-file": f"curl.exe -o ~/.claude/a,b/../notes/{N}. http://x 'crew.'",
     "array-dot-read": f"Get-Content ~/.claude/crew/{N}.,b",
     "array-dot-other-folder": f"Set-Content ~/.claude/notes/{N}.,b 'crew.'",
     "array-dot-other-files": "Remove-Item ~/notes/a.,~/notes/crew.,b",

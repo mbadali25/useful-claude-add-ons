@@ -2218,7 +2218,11 @@ TRUST_MUTATIONS = (
      'if value == "(" and last:',
      _SPELLED_ + 'test_an_ordinary_powershell_spelling_is_allowed[join-with-a-word-and-a-group]'),
     ('scope guard: a PowerShell path list is one path (CLDDEV-321)', DATA,
-     'in_a_name = "=" if powershell else "[,=]"',
-     'in_a_name = "[,=]"',
+     'for split in (False, powershell))',
+     'for split in (False,))',
      _SPELLED_ + 'test_a_powershell_spelling_that_may_be_the_config_is_refused[array-dot]'),
+    ('scope guard: a comma always splits a PowerShell path (CLDDEV-321)', DATA,
+     'for split in (False, powershell))',
+     'for split in (powershell,))',
+     _SPELLED_ + 'test_a_powershell_spelling_that_may_be_the_config_is_refused[native-comma]'),
 )
