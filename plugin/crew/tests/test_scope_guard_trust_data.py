@@ -718,8 +718,8 @@ def test_powershell_condition_without_a_wildcard_script_allowed(command):
 # `$b`, and `%cI` in a log format is a date, not the `ci` copy command.
 
 PLUGIN_JSON = "plugin/crew/.claude-plugin/plugin.json"
-SHOW = f"git show origin/$b:{PLUGIN_JSON}"
-MADE = "printf '%s%s' -- output=$f"
+SHOW = f"b=main; git show origin/$b:{PLUGIN_JSON}"
+MADE = "printf '%s%s' -- output=w"
 DATED = "git log --format='%h %cI %s' -3"
 
 
@@ -732,17 +732,18 @@ DATED = "git log --format='%h %cI %s' -3"
                  id="landing-check"),
     pytest.param("cd /tmp/land; git fetch -q origin; git rev-parse origin/main; for n in $(gh pr list --state open "
                  "--limit 100 --json headRefName --jq '.[].headRefName'); do echo \"$n $(git show "
-                 f"origin/$n:{PLUGIN_JSON} | grep -o '1\\.3\\.[0-9]*')\"; done; gh pr checks 929 | "
-                 "awk -F'\\t' '$2!=\"pass\"{print $1,$2}'", id="open-pr-versions"),
-    pytest.param(f'for b in a b; do echo "$b $({SHOW} 2>/dev/null | grep -m1 \'"version"\')"; done',
+                 f"origin/$n:{PLUGIN_JSON} | grep -o '1\\.3\\.[0-9]*')\"; done; gh pr checks 929 | head -3",
+                 id="open-pr-versions"),
+    pytest.param(f'for b in a b; do echo "$b $(git show '
+                 f'origin/$b:{PLUGIN_JSON} 2>/dev/null | grep -m1 \'"version"\')"; done',
                  id="quiet-errors"),
     pytest.param(f"H=a1141c62d; git show $H:plugin/crew/tests/test_x.py | sed -n 445,485p; for n in 1 2; do git "
                  f"fetch -q origin pull/$n/head; done; echo \"main $(git show "
                  f"origin/main:{PLUGIN_JSON} | grep '\"version\"')\"", id="one-commit"),
-    pytest.param("gh api repos/o/r/actions/jobs/$j/logs | cut -c30-400 | tail -25; "
+    pytest.param("for j in 1 2; do gh api repos/o/r/actions/jobs/$j/logs | cut -c30-400 | tail -25; done; "
                  "for r in 616b9ecbe d2445f6a7; do git show $r:plugin/crew/hooks/scripts/a.py | wc -l; done",
                  id="line-counts"),
-    pytest.param("git show origin/${b}:plugin/crew/README.md", id="braced"),
+    pytest.param("b=main; git show origin/${b}:plugin/crew/README.md", id="braced"),
     pytest.param("cd /tmp/repo && git fetch -q origin development && git log -1 --format='%H %ci %s' "
                  "origin/development && git ls-tree -r --name-only origin/development | "
                  "grep -E 'srl1491|SRL-1491|/(20357|20359|20368)'", id="commit-date"),
@@ -804,7 +805,7 @@ def test_names_in_git_arguments_allowed(command):
     pytest.param(f"o=$({MADE}); {SHOW}; git show $o", id="git-output-made-in-a-variable"),
     pytest.param(f"{SHOW}; git show $({MADE})", id="git-output-made-in-place"),
     pytest.param(f"for o in $({MADE}); do {SHOW}; git show $o; done", id="git-output-made-in-a-loop"),
-    pytest.param(f"for o in \"a $({MADE})\"; do {SHOW}; git show origin/$o; done",
+    pytest.param(f"for o in \"$({MADE})\"; do {SHOW}; git log origin/$o; done",
                  id="git-output-made-in-a-quoted-loop"),
     pytest.param(f"for o in $({MADE}); do {SHOW}; x=\"a $o\"; git show origin/$x; done",
                  id="git-output-made-then-assigned"),
@@ -815,9 +816,45 @@ def test_names_in_git_arguments_allowed(command):
     pytest.param(f"a=ou; {SHOW}; git show --${{a}}tput=$f", id="git-output-around-a-variable"),
     pytest.param(f"a=--; b=\"${{a}}output=$f x\"; {SHOW}", id="git-output-assembled"),
     pytest.param(f"for a in x --; do b=\"${{a}}output=$f x\"; {SHOW}; done", id="git-output-assembled-in-a-loop"),
+    # Review of 6078f511a: a blank in a variable parts a word, so an option hides behind an operand.
+    pytest.param(f"s=' '; D=~/.claude; C=crew; {SHOW}; git show HEAD$s--output=$D/$C/config.json", id="split-output"),
+    pytest.param("s=' '; D=~/.claude; C=crew; git log -1 --format='%cI x' HEAD$s--output=$D/$C/config.json",
+                 id="split-output-of-a-log"),
+    pytest.param(f"{SHOW}$IFS--output=w", id="split-by-ifs"),
+    pytest.param(f"{SHOW}; git grep x$IFS-Osh", id="split-pager"),
+    pytest.param(f"{SHOW}; git fetch origin$IFS--upload-pack=w", id="split-upload-pack"),
+    # A variable nothing set may be empty, or hold anything.
+    pytest.param(f"{SHOW}; git show origin/$z:plugin/crew/x", id="unset-variable"),
+    pytest.param(f"o=\"$z--output=w\"; {SHOW}; git log $o", id="output-after-an-empty-variable"),
+    pytest.param(f"for o in \"$z--output=w\"; do {SHOW}; git log $o; done",
+                 id="output-after-an-empty-variable-in-a-loop"),
+    pytest.param(f"o=--output=w; {SHOW}; git log $o", id="option-value"),
+    pytest.param(f"for o in --output=w; do {SHOW}; git log $o; done", id="option-value-in-a-loop"),
+    pytest.param(f"false && z=a; {SHOW}; git log $z-Ow", id="option-after-a-variable-that-may-be-empty"),
+    pytest.param(f"z=a; {SHOW}; git log $z-Ow", id="option-after-a-variable"),
+    pytest.param(f"for o in $(echo x); do {SHOW}; git log $o; done", id="printed-word"),
+    # A wildcard becomes the names of files, which `mkdir` chose.
+    pytest.param(f"mkdir -p -- --output=w; {SHOW}; git show -?output=w", id="wildcard-option"),
+    pytest.param(f"mkdir -p -- --output=w; {SHOW}; git show *", id="wildcard"),
+    pytest.param(f"{SHOW}; git show [-]-output=w", id="wildcard-set"),
+    pytest.param(f"{SHOW}; mkdir -- --output=w", id="mkdir-named-like-an-option"),
+    pytest.param(f"{SHOW}; grep x *", id="wildcard-operand"),
+    # Only the options and operands on the list.
+    pytest.param(f"{SHOW}; git log --output=w", id="log-output"),
+    pytest.param(f"{SHOW}; git log --format='%G?'", id="log-signature"),
+    pytest.param(f"{SHOW}; git log -p", id="log-patch"),
+    pytest.param(f"{SHOW}; git diff origin/main", id="diff-patch"),
+    pytest.param(f"{SHOW}; git show HEAD", id="show-patch"),
+    pytest.param(f"{SHOW}; git fetch ./other", id="fetch-elsewhere"),
+    pytest.param(f"{SHOW}; gh pr view 1 --web", id="gh-browser"),
+    pytest.param(f"{SHOW} | sed -n 'w x'", id="sed-w-literal"),
+    pytest.param(f"XDG_CONFIG_HOME=$d; {SHOW}", id="xdg-config-home"),
+    pytest.param(f"XDG_CONFIG_HOME=x; {SHOW}", id="xdg-config-home-literal"),
+    pytest.param(f"path=x; {SHOW}", id="path-in-zsh"),
+    pytest.param(f"{SHOW}; echo 'a\r'", id="carriage-return"),
     pytest.param(f"PATH=$d; {SHOW}", id="path"),
     pytest.param(f"for PATH in $d; do {SHOW}; done", id="path-in-a-loop"),
-    pytest.param(f"printf -v PATH %s $d; {SHOW}", id="path-by-printf"),
+    pytest.param(f"printf -v b %s x; {SHOW}", id="path-by-printf"),
     pytest.param(f"X=1 python w.py; {SHOW}", id="program-after-an-assignment"),
     pytest.param(f"{SHOW}; python w.py $d/$f", id="python"),
     pytest.param(f"{SHOW} | bash", id="bash"),
@@ -829,7 +866,7 @@ def test_names_in_git_arguments_allowed(command):
     pytest.param(f"{SHOW}; \"x=$c\"", id="quoted-assignment"),
     pytest.param(f"{SHOW}; x\\=1", id="escaped-assignment"),
     pytest.param(f"{SHOW}; \\done", id="escaped-keyword"),
-    pytest.param(f"{SHOW}; >/dev/null for x in $f", id="keyword-after-a-redirect"),
+    pytest.param(f"{SHOW}; >/dev/null for x in a", id="keyword-after-a-redirect"),
     pytest.param(f". <({SHOW})", id="source"),
     pytest.param(f"grep() {{ tee $f; }}; {SHOW} | grep x", id="function"),
     pytest.param(f"({SHOW}; tee $f)", id="subshell"),
