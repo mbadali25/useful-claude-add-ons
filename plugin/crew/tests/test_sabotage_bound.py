@@ -106,13 +106,19 @@ def test_a_timeout_stops_the_whole_group_and_returns_124(tmp_path):
              f"import os; os.replace({str(pidfile) + '.tmp'!r}, {str(pidfile)!r}); "
              "time.sleep(300)")
 
-    started = time.monotonic()
-    code, _ = _run(_py(child), timeout_s=3)
+    # CLDDEV-225: Retry if the timeout killed the child before it wrote the pidfile.
+    for timeout_s in (3, 30):
+        started = time.monotonic()
+        code, _ = _run(_py(child), timeout_s=timeout_s)
 
-    assert code == sabotage_bound.TIMED_OUT == 124
-    assert time.monotonic() - started < 60
-    if os.name != "posix":
-        return  # the grandchild check below reads POSIX process state
+        assert code == sabotage_bound.TIMED_OUT == 124
+        assert time.monotonic() - started < 60
+        if os.name != "posix":
+            return  # the grandchild check below reads POSIX process state
+        if pidfile.exists():
+            break
+    else:
+        raise AssertionError("Grandchild pidfile still missing after the 30 s retry")
     grandchild = int(pidfile.read_text(encoding="utf-8"))
     assert _wait_gone(grandchild, pidfile), f"grandchild {grandchild} outlived the timeout"
 
