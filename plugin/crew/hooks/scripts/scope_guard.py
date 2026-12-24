@@ -2937,7 +2937,7 @@ def _machine_config_refusal(command, written, tool, cwd):
     # The joined reading loses the quotes around a literal commit message.
     message = tool == "Bash" and isinstance(written, str) and _COMMIT_MESSAGE.fullmatch(written)
     if tool == "Bash" and _as_written(command, written):
-        command = scope_data.without_reads(command)
+        command = scope_data.without_git_names(scope_data.without_reads(command))
     # Check variable destinations before joining turns $HOME\out into $HOMEout.
     variable_dest = "$" in command and _variable_destination(command.replace("\\", "/"))
     given = (command, _QUOTE_RE.sub("", command))
