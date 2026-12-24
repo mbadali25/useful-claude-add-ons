@@ -12,20 +12,14 @@
     ... after two recorded runs          docs                stop
   receipt current, documents owed        docs-after-review   stop, nothing written
 
-The docs phase runs before the refresh and every review round, so the review
-receipt covers the documents. That pre-review call (and the attempt `tracker
---after "/crew:docs <id>"` records) passes `pending_bump=True`, as `/crew:implement`
-step 6 passes `--pending-bump`: the version bump comes at land, after review, so an
-unbumped plugin change is `pending at land`, not owed (owner decision 2026-12-01,
-"Pre-review call only"). The check after an accepted receipt, right before
-`/crew:done`, stays strict like `/crew:done` check 5: a forgotten bump stops there
-as `docs-after-review`. A MISSING line from `crew_docs_check.ticket_docs`
-is owed, and `/crew:docs` can write it; its `unknown` (no trusted scope base,
-an unreadable docs.json, git that could not read a base blob) and a check that
-raised or will not import stop at once as `docs-unknown`, because another run
-cannot settle them -- never read as ok, never rerun. After each
-`/crew:docs <id>` the command runs `tracker --after "/crew:docs <id>"`, which
-records the attempt; two attempts recorded since the latest review round stop
+The docs phase runs before the refresh and every review round, so the review receipt covers the documents. That call
+and `tracker --after "/crew:docs <id>"` pass `pending_bump=True`, as `/crew:implement` step 6 does: the bump comes
+at land, so an unbumped plugin change is `pending at land`, not owed. The check after an accepted receipt stays strict,
+like `/crew:done` check 5: a forgotten bump stops there as `docs-after-review`. A MISSING line from `ticket_docs`
+is owed, and `/crew:docs` can write it; its `unknown` (no trusted scope base, an unreadable docs.json, git that could
+not read a base blob) and a check that raised or will not import stop at once as `docs-unknown`, because another run
+cannot settle them -- never read as ok, never rerun. After each `/crew:docs <id>` the command runs
+`tracker --after "/crew:docs <id>"`, which records the attempt; two attempts recorded since the latest review round stop
 with the documents named, and only a recorded attempt exempts the rerun from
 `no-progress`. A document owed after an accepted receipt stops as
 `docs-after-review`: writing it would stale the receipt.
@@ -90,8 +84,7 @@ def _docs_state(root, ticket, pending_bump=False):
     T-0022's `crew_docs_check.ticket_docs`. `missing` only for the check's
     own `missing`, which a `/crew:docs` run can fix; anything else -- its
     `unknown`, a status it does not name, a check that raised or will not
-    import -- is `unknown`, never `ok` and never another docs run. `pending_bump` is
-    the pre-review mode (`crew_docs_check.py --pending-bump`)."""
+    import -- is `unknown`, never `ok` and never another docs run."""
     try:
         check = importlib.import_module("crew_docs_check")
     except ImportError:
@@ -116,8 +109,7 @@ def before_review(top, ticket, answer):
     """The docs phase ahead of the refresh and the next review round: None
     when the documents read ok, else `next`'s answer (`docs-unknown` stops at
     once; `docs` runs `/crew:docs`, or stops after DOCS_ATTEMPTS recorded
-    runs). `docs_rerun` marks a recorded rerun, exempt from `no-progress`. The check
-    runs in its pre-review mode (`pending_bump`)."""
+    runs). `docs_rerun` marks a recorded rerun, exempt from `no-progress`."""
     docs = _docs_state(top, ticket, pending_bump=True)
     if docs["state"] == DOCS_UNKNOWN:
         return answer("docs-unknown", True, f"{docs['reason']} - another /crew:docs run "

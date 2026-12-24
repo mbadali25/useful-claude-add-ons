@@ -2685,7 +2685,7 @@ commands call, not a hook - no `TABLE` row runs it (`plugin/crew/hooks/hooks.jso
   `symbolic-ref -q HEAD`) and when either cannot be
   told (`_head_ref` `:706`, `_on_integration_branch` `:722`).
   `/crew:implement` step 6, `/crew:docs <id>` and autopilot's pre-review docs phase
-  (`plugin/crew/hooks/scripts/crew_autopilot_docs.py:121`, and its tracker attempt `:204`) pass it;
+  (`plugin/crew/hooks/scripts/crew_autopilot_docs.py:113`, and its tracker attempt `:196`) pass it;
   `/crew:done` check 5 and autopilot's after-receipt check do not. Narrative: `docs/crew/pre-landing.md`.
   Check 2's `ci_receipt.check` falls back to a same-tree parent only when HEAD has no run
   (`plugin/crew/hooks/scripts/ci_receipt.py:495`).
