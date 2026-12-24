@@ -298,7 +298,7 @@ def test_busy_lock_writes_nothing_and_retries(files, monkeypatch, index):
     before = _snapshot(path)
     with crew_config_files.Lock(str(path), 0):
         out = _run(files[0])
-    assert "could not check" in out and "lock" in out
+    assert "could not check" in out and f"{path}.lock" in out and "by hand" in out
     assert _snapshot(path) == before and not _marker(path).exists()
     assert not list(path.parent.glob("*.bak-*"))
     assert "fixed" in _run(files[0]) and _marker(path).exists()

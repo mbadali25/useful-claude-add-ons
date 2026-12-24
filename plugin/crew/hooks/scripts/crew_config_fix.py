@@ -438,7 +438,8 @@ def fix_layer(layer, path, apply, skip=None, newer=False, stamp=None, crew_versi
                 out["why"] = f"fixed, but the report file could not be written ({type(exc).__name__})"
     except crew_config_files.Busy:
         out["status"] = BUSY
-        out["why"] = f"the config lock is held ({os.path.basename(path)}.lock): nothing written"
+        out["why"] = (f"the config lock {path}.lock is held: nothing written. If no crew "
+                      "command is running, a killed hook left it: remove that file by hand")
     except RecursionError:
         out["status"] = SKIP_UNREADABLE
         out["why"] = "could not tell: the file is nested too deeply to read; nothing written"
