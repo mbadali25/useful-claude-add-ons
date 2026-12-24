@@ -400,6 +400,8 @@ def case_table_pins_n4(tmp: str) -> None:
         pairs = list(zip(step.argv, step.argv[1:]))
         if step.name == "wallclock":
             expect("-n" not in step.argv, "wallclock carries -n; it must run serially")
+        elif step.name == "sabotage":  # a script that starts pytest itself
+            expect("pytest" not in step.argv, f"sabotage argv {step.argv}")
         else:
             expect(("-n", "4") in pairs, f"{step.name} has no literal -n 4: {step.argv}")
             expect("auto" not in step.argv, f"{step.name} uses -n auto")
@@ -1848,7 +1850,7 @@ def _fake_venv(tmp: str, tools: tuple = ("ruff", "pylint"), python_body: str = "
     venv = os.path.join(tmp, "venv")
     python = write(os.path.join(venv, "bin", "python"),
                    f'#!/bin/sh\necho VENV-PYTHON\n{python_body}exec "{sys.executable}" "$@"\n', 0o755)
-    found = {name: None for name in ("ruff", "pylint")}
+    found: dict[str, str | None] = dict.fromkeys(("ruff", "pylint"))
     for name in tools:
         found[name] = write(os.path.join(venv, "bin", name), f"#!/bin/sh\necho VENV-{name}\n", 0o755)
     root = os.path.join(tmp, "root")
@@ -1897,7 +1899,10 @@ def case_gate_venv_pytest_steps_use_the_venv(tmp: str) -> None:
     runner, ctx = _fake_venv(tmp, python_body=body)
     python = ctx.gate["python"]
     pytest_steps = [s for s in runner.TABLE if s.pytest]
-    expect(len(pytest_steps) >= 5, f"pytest steps: {[s.name for s in pytest_steps]}")
+    names = [s.name for s in pytest_steps]
+    expect(len(pytest_steps) >= 5, f"pytest steps: {names}")
+    # sabotage_platform.py runs `sys.executable -m pytest`: a pytest step too.
+    expect("sabotage" in names, f"sabotage is not a pytest step: {names}")
     for step in pytest_steps:
         argv = runner.build_argv(step, ctx)
         expect(argv[0] == python, f"{step.name} runs {argv[0]}")
@@ -1929,6 +1934,7 @@ def _unpinned(tmp: str, tool: str, version_text: str, rc: int = 0, phase: str = 
               "argv": argv or [tool, "."], "needs": [tool], "timeout": 60}]
     code, out, status = run_gate(tmp, steps, env_extra={
         "PATH": bindir + os.pathsep + os.environ["PATH"]})
+    assert status is not None, out
     return code, out, by_name(status)["lint"]
 
 
@@ -1963,6 +1969,51 @@ def case_unpinned_lint_clean_run_is_not_a_pass(tmp: str) -> None:
     _code, out, got = _unpinned(os.path.join(tmp, "heavy"), "pylint", "pylint 3.3.0\nPython 3.12.3",
                                 phase="heavy")
     expect(got["state"] == "SKIP" and got["rc"] == 77, f"heavy: {got}\n{out}")
+
+
+def case_gate_venv_relative_path_reaches_the_heavy_phase(tmp: str) -> None:
+    """CLDDEV-283: a relative --gate-venv names the same directory in the heavy
+    phase, which runs from --root, not from the caller's cwd."""
+    os.makedirs(os.path.join(tmp, "rel-venv"))
+    steps = [sh_step("lint", "heavy", "exit 0", group="A", needs=["ruff"])]
+    rc, out, status = run_gate(tmp, steps, "--gate-venv", "rel-venv", cwd=tmp)
+    assert status is not None, out
+    got = by_name(status)["lint"]
+    expect(rc == 3 and got["state"] == "COULD-NOT-TELL" and "is not usable" in got["reason"],
+           f"rc={rc} {got['state']} {got['reason']!r}\n{out}")
+
+
+def case_map_commands_use_the_gate_venv(tmp: str) -> None:
+    """CLDDEV-283: map mode runs its commands with the gate venv first on PATH,
+    in the fast and the heavy phase; with no venv its last line says NOT PINNED;
+    an unusable venv makes a pytest or lint command COULD-NOT-TELL."""
+    venv = os.path.join(tmp, "venv")
+    write(os.path.join(venv, "bin", "python"), f'#!/bin/sh\nexec "{sys.executable}" "$@"\n', 0o755)
+    write(os.path.join(venv, "bin", "marker-tool"), "#!/bin/sh\nexit 0\n", 0o755)
+    root = mk_root(tmp, {"unmapped": "ignore", "rules": [rule("one", ["a/**"], ["marker-tool"])]})
+    fake = fake_heavy_run(tmp)
+    runner = load_runner()
+    ctx = runner.Context(root, os.path.join(tmp, "o"), 1.0, set())
+    ctx.gate = {"path": venv, "code": 0, "problems": [], "versions": {},
+                "python": os.path.join(venv, "bin", "python"), "tools": {}}
+    res = runner._run_command("marker-tool", {}, 60, os.path.join(tmp, "m.log"), ctx)
+    expect(res["state"] == "PASS", f"venv not on PATH: {res}")
+    ctx.gate.update(code=1, problems=["drift"])
+    for cmd in ("python3 -m pytest x", "ruff check .", "pylint a.py"):
+        res = runner._run_command(cmd, {}, 60, os.path.join(tmp, "u.log"), ctx)
+        expect(res["state"] == runner.CNT and "not usable" in res["reason"], f"{cmd}: {res}")
+    res = runner._run_command("true", {}, 60, os.path.join(tmp, "t.log"), ctx)
+    expect(res["state"] == "PASS", f"an unrelated command: {res}")
+    rc, out, _e, _s = run_map_cli(tmp, root, heavy=fake)
+    expect(rc != 0 and "NOT PINNED" in out, f"no venv: rc={rc}\n{out}")
+    # --gate-venv is accepted with --map and reaches the heavy-run call.
+    os.makedirs(os.path.join(tmp, "broken"))
+    root = mk_root(tmp, {"unmapped": "ignore", "rules": [rule("p", ["a/**"], ["true # pytest"])]},
+                   name="broken-map")
+    rc, out, _e, st = run_map_cli(tmp, root, "--gate-venv", os.path.join(tmp, "broken"), heavy=fake)
+    assert st is not None, out
+    expect(rc == 3 and st["steps"][0]["state"] == "COULD-NOT-TELL" and "NOT USABLE" in out,
+           f"broken venv in map mode: rc={rc}\n{out}")
 
 
 def case_no_step_launches_pwsh_directly(tmp: str) -> None:
@@ -3116,6 +3167,8 @@ CASES = [
     case_gate_venv_ruff_no_new_runs_the_pinned_ruff,
     case_gate_venv_pytest_steps_use_the_venv,
     case_unpinned_lint_clean_run_is_not_a_pass,
+    case_gate_venv_relative_path_reaches_the_heavy_phase,
+    case_map_commands_use_the_gate_venv,
     case_map_cross_cutting_rule_kept_in_both_tiers,
     case_map_every_matched_rule_appears_exactly_once,
     case_map_default_trigger_is_nothing_left_after_always_and_reach,

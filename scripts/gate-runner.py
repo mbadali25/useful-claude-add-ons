@@ -134,6 +134,11 @@ read, it is recorded as exit 77, SKIP, NOT VERIFIED, as `gate-venv.py run
 --fallback` does. A finding still FAILs. Unpinned pytest and markdown steps are
 not downgraded.
 
+Map mode takes --gate-venv too and runs every command with a usable venv first
+on PATH; with an unusable one a command naming pytest, ruff or pylint is
+COULD-NOT-TELL; with none the last line says `tools: NOT PINNED`. A relative
+venv path is made absolute before the heavy-run call, which runs from --root.
+
 Windows: the kill path uses CREATE_NEW_PROCESS_GROUP and `taskkill /T`. Not
 verified on a Windows host.
 """
@@ -338,7 +343,8 @@ TABLE = (
     Step("wallclock", "solo", (PY, "-m", "pytest", "plugin/crew/tests/", "-m", "wallclock", *NO_CACHE),
          timeout=900, pytest=True,
          ci=(("pytest-crew.yml", "pytest plugin/crew/tests/ -m wallclock -v"),)),
-    Step("sabotage", "solo", (PY, "plugin/crew/tests/sabotage.py"), timeout=5400),
+    # pytest=True: sabotage_platform.py runs `sys.executable -m pytest`.
+    Step("sabotage", "solo", (PY, "plugin/crew/tests/sabotage.py"), timeout=5400, pytest=True),
 )
 
 INCLUDED_WORKFLOWS = ("instruction-budgets.yml", "marketplace.yml", "mcp-servers.yml",
@@ -870,10 +876,18 @@ def step_env(step: Step, ctx) -> dict | None:
     None (inherit): what the step starts by name is pinned too."""
     if ctx.gate is None or ctx.gate["code"] != 0 or not _pinned(step):
         return None
-    env = dict(os.environ)
-    env["PATH"] = os.path.dirname(ctx.gate["python"]) + os.pathsep + env.get("PATH", os.defpath)
-    env["VIRTUAL_ENV"] = ctx.gate["path"]
+    return venv_env(dict(os.environ), ctx.gate)
+
+
+def venv_env(env: dict, gate: dict) -> dict:
+    """`env` with the gate venv first on PATH."""
+    env["PATH"] = os.path.dirname(gate["python"]) + os.pathsep + env.get("PATH", os.defpath)
+    env["VIRTUAL_ENV"] = gate["path"]
     return env
+
+
+# A map command naming one of these takes a tool from the venv.
+MAP_PINNED = re.compile(r"\b(?:pytest|ruff|pylint)\b")
 
 
 # ---- step execution -------------------------------------------------------
@@ -886,7 +900,7 @@ class Context:
         self._probe_lock = threading.Lock()
         self.helpers = None      # map mode: the imported harness modules (Helpers)
         self.tree_dirty = None   # map mode: whether the tree was dirty at the start; None = unknown
-        self.gate = None         # resolve_gate_venv(); None = tools from PATH
+        self.gate: dict | None = None  # resolve_gate_venv(); None = tools from PATH
 
     def subst(self, text: str, python: str | None = None) -> str:
         return (text.replace("{python}", python or sys.executable).replace("{root}", self.root)
@@ -2187,6 +2201,13 @@ def _run_command(cmd: str, env_extra: dict, timeout: int, log: str, ctx: Context
         out["reason"] = "runner stopped by a signal before this command started"
         return out
     env = dict(os.environ)
+    if ctx.gate is not None:
+        if ctx.gate["code"] == 0:
+            env = venv_env(env, ctx.gate)
+        elif MAP_PINNED.search(cmd):
+            out["reason"] = (f"gate venv {ctx.gate['path']} is not usable: "
+                             f"{'; '.join(ctx.gate['problems'])}")
+            return out
     env.update(env_extra)
     started_at = time.monotonic()
     rc, timed_out, started, note = spawn_and_wait([bash, "-c", cmd], ctx.root, log, timeout,
@@ -2447,8 +2468,11 @@ def run_map(args) -> int:
     print(f"workers: {workers[0]} ({workers[1]}: {workers[2]})", file=sys.stderr)
     for note in plan["notices"]:
         print(note, file=sys.stderr)
+    gate = resolve_gate_venv(args.gate_venv, os.environ)
+    print(gate_venv_line(gate), file=sys.stderr)
     out = os.path.abspath(args.out) if args.out else default_out(root)
     ctx = Context(root, out, args.grace, set())
+    ctx.gate = gate
     ctx.helpers = plan["helpers"]
     porcelain = _git(root, "status", "--porcelain")
     ctx.tree_dirty = (porcelain.strip() != "") if porcelain is not None else None
@@ -2520,6 +2544,10 @@ def run_map(args) -> int:
     status["ended"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     save()
     last = map_last_line(results, plan, state, heavy_run_label(hr), workers, status_path)
+    if gate is None:  # a PASS on this machine's own tools never reads as a pinned one
+        last += "  tools: NOT PINNED (no gate venv)"
+    elif gate["code"] != 0:
+        last += f"  tools: gate venv NOT USABLE ({gate['path']})"
     if state == PASS:
         print(last)
         return code
@@ -2557,6 +2585,8 @@ def _run_heavy(args, plan: dict, heavy: list, ctx: Context, hr: dict, by_unit: d
     cmd = [sys.executable, os.path.abspath(__file__), "--map-inner", part, "--plan-file",
            plan_file, "--plan-digest", digest, "--root", ctx.root, "--out", ctx.out,
            "--grace", f"{ctx.grace:g}"]
+    if args.gate_venv:
+        cmd += ["--gate-venv", args.gate_venv]
     cmd = [hr["path"], *cmd]
     wanted = {u["id"]: u for u in heavy}
 
@@ -2665,12 +2695,17 @@ def parse_args(argv):
 
 def main(argv=None) -> int:
     args = parse_args(argv)
+    # Made absolute here: the heavy-run calls run from --root, not from this cwd.
+    named = args.gate_venv or os.environ.get("CREW_GATE_VENV")
+    if named and named != "none":
+        args.gate_venv = os.path.abspath(named)
     try:
         if args.map_inner:
             if not (args.plan_file and args.plan_digest and args.out):
                 raise Refusal("--map-inner needs --plan-file, --plan-digest and --out")
             install_signal_handlers()
             ctx = Context(os.path.abspath(args.root), os.path.abspath(args.out), args.grace, set())
+            ctx.gate = resolve_gate_venv(args.gate_venv, os.environ)
             return run_map_inner(args.map_inner, args.plan_file, args.plan_digest, ctx)
         map_flags = [name for name, val in (
             ("--tier", args.tier), ("--slice", args.slice), ("--changed-file", args.changed_file),
@@ -2681,8 +2716,7 @@ def main(argv=None) -> int:
         if args.map is not None:
             clash = [name for name, val in (("--table", args.table), ("--list", args.list),
                                             ("--check-ci", args.check_ci), ("--only", args.only),
-                                            ("--skip", args.skip), ("--inner", args.inner),
-                                            ("--gate-venv", args.gate_venv))
+                                            ("--skip", args.skip), ("--inner", args.inner))
                      if val is not None and val is not False]
             if clash:
                 raise Refusal(f"--map cannot be combined with {', '.join(clash)}")

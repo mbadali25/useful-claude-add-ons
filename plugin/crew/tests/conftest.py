@@ -14,6 +14,8 @@ import pathlib
 import re
 import shutil
 import site
+import sys
+import sysconfig
 import tempfile
 
 import pytest
@@ -187,7 +189,13 @@ def _trust_seam_python(tmp_path_factory):
         pytest.skip("venv has no site-packages directory")
     (found[0] / "_crew_trust_seam.py").write_text(_TRUST_SEAM, encoding="utf-8", newline="\n")
     (found[0] / "_crew_trust_seam.pth").write_text("import _crew_trust_seam\n", encoding="utf-8", newline="\n")
-    bindir = root / ("Scripts" if os.name == "nt" else "bin")
+    # CLDDEV-283: system_site_packages means the BASE interpreter's. A suite run
+    # from a venv (the gate venv) has its packages in that venv, so add it.
+    if sys.prefix != sys.base_prefix:
+        outer = sysconfig.get_path("purelib")
+        (found[0] / "_crew_outer_venv.pth").write_text(
+            f"import site; site.addsitedir({outer!r})\n", encoding="utf-8", newline="\n")
+    bindir =root / ("Scripts" if os.name == "nt" else "bin")
     if os.name == "nt":
         crew_fixtures.seam_alias_python3(bindir)
     return bindir
