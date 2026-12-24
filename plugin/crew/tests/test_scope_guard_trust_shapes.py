@@ -605,8 +605,8 @@ def test_a_command_with_no_continuation_is_judged_once(monkeypatch):
                         lambda reading, *rest: seen.append((reading, rest[-1])))
 
     assert refusal("Bash", "ls docs") is None
-    # Once for the cheap checks, once for the scans (CLDDEV-215 review 6), then once with its
-    # variables' values (CLDDEV-319).
+    # Once for the cheap checks, once for the scans (CLDDEV-215 review 6), then once for the
+    # paths held in variables (CLDDEV-319).
     assert seen[:2] == [("ls docs", False), ("ls docs", True)]
     assert [(reading, type(deep)) for reading, deep in seen[2:]] == [("ls docs", scope_guard.scope_data.Budget)]
 

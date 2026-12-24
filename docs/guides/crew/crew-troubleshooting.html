@@ -812,18 +812,19 @@ trusted on first sight). <code>status</code> shows the verdict, <code>revoke</co
 <li>“Changes <code>verifyTrust.autoOwners</code>” means the guard sees a possible change to the machine trust setting.
   Only the owner should edit it by hand.</li>
 </ul>
-<p>A path held in variables is judged by its value. The guard fills in each value the same command sets,
-so <code>C=crew</code> followed by a write to <code>~/.claude/$C/config.json</code> is refused like the path in full. Where it
-cannot tell a value (<code>read</code>, <code>$(...)</code>, <code>${C:-x}</code>, a script argument, an inherited variable), it refuses:</p>
+<p>The guard does not work out what a variable holds, whatever the command sets it to. When a path has a
+variable or a substitution in it and may be the machine config, it refuses:</p>
 <ul>
-<li>any use but a plain read of a path that may be the machine config under a literal <code>.claude/</code>;</li>
+<li>any use but a plain read of a path under a literal <code>.claude/</code>, such as <code>~/.claude/$C/config.json</code>;</li>
 <li>unpacking, copying or moving files into a folder such as <code>~/.claude/$C</code>;</li>
-<li>a write to a path such as <code>$DIR/config.json</code>, when the command also names <code>.claude</code> or <code>crew</code>.</li>
+<li>a write to a path such as <code>$DIR/config.json</code>, when the command also names <code>.claude</code> or <code>crew</code>;</li>
+<li>a write to <code>$FILE</code> or <code>$DIR/$FILE</code>, when the command names <code>config.json</code> and also <code>.claude</code> or <code>crew</code>.</li>
 </ul>
-<p>If a harmless write is refused, write the folder out, or set the variable to a literal path in the same
-command. <code>$(mktemp -d)</code> and <code>$TMPDIR</code> are known to be other folders. So are <code>$(pwd)</code>, <code>$PWD</code> and
-<code>$(git rev-parse --show-toplevel)</code>, unless the command changes folder to one that may be under <code>.claude/</code>.
-A command whose values make it too large to judge in time is refused too: split it.</p>
+<p>If a harmless write is refused, write the folder out in the path. Setting the variable to a literal
+folder first does not help. <code>$HOME</code> is known unless the command sets it. <code>$(mktemp -d)</code> written in the
+path itself counts as another folder. So do <code>$(pwd)</code> and <code>$(git rev-parse --show-toplevel)</code>, unless the
+command changes folder to one that may be under <code>.claude/</code>. A command that sets <code>PATH</code> has no plain
+reads. A command too large to judge in time is refused too: split it.</p>
 <p>In Bash, put a single-quoted literal after a supported message option. Double quotes
 also work without dollar signs, backticks or backslashes. Use a space between the
 option and its value.</p>

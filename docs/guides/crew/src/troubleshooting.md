@@ -633,18 +633,19 @@ trusted on first sight). `status` shows the verdict, `revoke` removes a repo, `d
 - “Changes `verifyTrust.autoOwners`” means the guard sees a possible change to the machine trust setting.
   Only the owner should edit it by hand.
 
-A path held in variables is judged by its value. The guard fills in each value the same command sets,
-so `C=crew` followed by a write to `~/.claude/$C/config.json` is refused like the path in full. Where it
-cannot tell a value (`read`, `$(...)`, `${C:-x}`, a script argument, an inherited variable), it refuses:
+The guard does not work out what a variable holds, whatever the command sets it to. When a path has a
+variable or a substitution in it and may be the machine config, it refuses:
 
-- any use but a plain read of a path that may be the machine config under a literal `.claude/`;
+- any use but a plain read of a path under a literal `.claude/`, such as `~/.claude/$C/config.json`;
 - unpacking, copying or moving files into a folder such as `~/.claude/$C`;
-- a write to a path such as `$DIR/config.json`, when the command also names `.claude` or `crew`.
+- a write to a path such as `$DIR/config.json`, when the command also names `.claude` or `crew`;
+- a write to `$FILE` or `$DIR/$FILE`, when the command names `config.json` and also `.claude` or `crew`.
 
-If a harmless write is refused, write the folder out, or set the variable to a literal path in the same
-command. `$(mktemp -d)` and `$TMPDIR` are known to be other folders. So are `$(pwd)`, `$PWD` and
-`$(git rev-parse --show-toplevel)`, unless the command changes folder to one that may be under `.claude/`.
-A command whose values make it too large to judge in time is refused too: split it.
+If a harmless write is refused, write the folder out in the path. Setting the variable to a literal
+folder first does not help. `$HOME` is known unless the command sets it. `$(mktemp -d)` written in the
+path itself counts as another folder. So do `$(pwd)` and `$(git rev-parse --show-toplevel)`, unless the
+command changes folder to one that may be under `.claude/`. A command that sets `PATH` has no plain
+reads. A command too large to judge in time is refused too: split it.
 
 In Bash, put a single-quoted literal after a supported message option. Double quotes
 also work without dollar signs, backticks or backslashes. Use a space between the

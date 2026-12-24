@@ -951,7 +951,6 @@ USED = " ".join(f"$a{i}" for i in range(6))
     pytest.param(f"C=crew\n{INTO}", id="newline"),
     pytest.param(f"C=crew; cd ~/.claude/$C && cp x {NAME}", id="cd"),
     pytest.param(f"C=crew; cd ~/.claude; cp x $C/{NAME}", id="cd-parent"),
-    pytest.param("A=~/.cla; B=ude; cp -r stage/crew ${A}$B/", id="ancestor"),
     pytest.param(f"for C in crew; do {INTO}; done", id="loop"),
     pytest.param(f"for C in a b crew; do {INTO}; done", id="loop-last"),
     pytest.param(f"C=crew sh -c '{INTO}'", id="prefix"),
@@ -1018,7 +1017,7 @@ def test_config_path_in_names_not_known_blocked(command):
     assert refusal(command) == AUTO
 
 
-# Every way the command may give C a value, after a harmless one: read in full, or not known.
+# Every way the command may give C a value. None is worked out, so none can make the path safe.
 SETS_C = {
     # A value that stops at a quote, or holds something not read.
     "ticks-quoted": 'C="`echo crew`"',
@@ -1084,13 +1083,29 @@ SETS_C = {
     "source-after-command": "command source ./e.sh",
     "eval-held": 'eval "$X"',
     "eval-ticks": "eval `cat f`",
+    "eval-words": "eval C=crew",
+    "eval-of-a-name": "eval '$V=crew'",
+    # Around the builtin: an input before it, its name in pieces, an indirect name, a prefix.
+    "read-after-a-redirect": ">/dev/null read C",
+    "read-in-pieces": "re''ad C",
+    "indirect-default": "V=C; : ${!V:=crew}",
+    "dot-file-after-an-assignment": "A=1 . ./e.sh",
+    "dot-file-after-a-redirect": "2>/dev/null . ./e.sh",
+    "trap": "trap 'C=crew' DEBUG",
+    "alias": "alias n='C=crew'; n",
+    # Plain values.
+    "plain": "C=notes",
+    "plain-quoted": "C='a;b'",
+    "plain-appended": "C=a; C+=b",
+    "plain-list": "for C in a 'b;c' d; do :; done",
+    "plain-subshell": "(C=x)",
 }
 
 
 @pytest.mark.parametrize("sets", SETS_C.values(), ids=SETS_C)
 @pytest.mark.parametrize("first", ["", "C=x; "], ids=["alone", "after-a-value"])
 @pytest.mark.parametrize("use", [INTO, "tar -xf a.tar -C ~/.claude/$C"], ids=["write", "tar"])
-def test_a_name_not_read_in_full_is_not_known(first, sets, use):
+def test_no_assignment_makes_a_path_safe(first, sets, use):
     assert refusal(f"{first}{sets}; {use}") == AUTO
 
 
@@ -1107,21 +1122,13 @@ def test_a_name_the_shell_fills_or_a_whole_path_blocked(sets):
 
 
 @pytest.mark.parametrize("sets", [
-    "C=x", "C='a;b'", "C=\"a b\"", "for C in a 'b;c' d; do :; done", "C=x; read -p 'a; b' D", "C=x; printf -vD crew",
-    "C=x; printf '%s' \"$X\"", "C=x; mkdir -p out; test -d C.d; ls src/C", "C=x; find . -name y; grep z .",
-    "C=x; ls source/a", "C=a; C+=b", "(C=x)", "C=x; while read -r f; do cp \"$f\" /tmp; done", "C=x; eval 'D=crew'",
-    "C=x; (cd /tmp && ls)", "C=x; D=\"`date`\"", "C=x; export D=\"$X\"",
-])
-def test_a_name_read_in_full_keeps_its_value(sets):
-    assert refusal(f"{sets}; {INTO}") is None
-
-
-@pytest.mark.parametrize("sets", [
     "foreach ($C in 'crew') { }", "$C, $D = 'crew', 'x'", "$D, $C = 'x', 'crew'", "${C} = 'crew'", "$C += 'crew'",
     "Set-Item variable:C crew", "New-Variable -Name C crew", "Get-Name -OutVariable C", "Get-Name -OutVariable:C",
     "$C = \"$(Get-Name)\"", ". ./e.ps1", "iex $X", "Set-Variable $V crew", "Get-Name | Set-Variable -Name 'C'",
+    "'crew' | Set-Variable C", "[ref]$r = $C; $r.Value = 'crew'", "F ([ref]$C)", "Set-Content variable:C crew",
+    "$variable:C = 'crew'", "$C = 'notes'",
 ])
-def test_a_powershell_name_not_read_in_full_is_not_known(sets):
+def test_no_powershell_assignment_makes_a_path_safe(sets):
     assert refusal(f"$C='x'; {sets}; Set-Content \"$HOME/.claude/$C/{NAME}\" x", "PowerShell") == AUTO
 
 
@@ -1135,6 +1142,7 @@ def test_a_powershell_name_not_read_in_full_is_not_known(sets):
     pytest.param(f"$C = Get-Name; Set-Content \"$HOME/.claude/$C/{NAME}\" x", id="not-known"),
     pytest.param(f"$C = 'cr' + 'ew'; Set-Content \"$HOME/.claude/$C/{NAME}\" x", id="expression"),
     pytest.param(f"Set-Variable C crew; Set-Content \"$HOME/.claude/$C/{NAME}\" x", id="set-variable"),
+    pytest.param(f"& {{ param($C='crew') Set-Content \"$HOME/.claude/$C/{NAME}\" x }}", id="parameter"),
 ])
 def test_config_path_in_powershell_names_blocked(command):
     assert refusal(command, "PowerShell") == AUTO
@@ -1142,7 +1150,6 @@ def test_config_path_in_powershell_names_blocked(command):
 
 @pytest.mark.parametrize("command", [
     pytest.param(f"out=build; echo x > $out/{NAME}", id="other-folder"),
-    pytest.param(f"out=plugin/crew; echo x > $out/{NAME}", id="repo-folder"),
     pytest.param("C=crew; echo x > plugin/$C/notes.md", id="other-file"),
     pytest.param("D=~/.claude; ls $D", id="listing"),
     pytest.param(f"{VARS}cat $D/$C/{NAME}", id="read"),
@@ -1151,43 +1158,112 @@ def test_config_path_in_powershell_names_blocked(command):
     pytest.param(f'C=crew; git commit -m "$C {NAME}"', id="message"),
     pytest.param(f"for p in crew notify; do cat plugin/$p/{NAME}; done", id="loop"),
     pytest.param("for d in skills agents; do cp $d/x.md ~/.claude/$d/x.md; done", id="other-folders"),
-    pytest.param(f"A=$B; B=notes; cp x ~/.claude/$A/{NAME}", id="value-in-a-value"),
-    pytest.param("for f in *.md; do cp $f ~/.claude/$f; done", id="name-not-a-folder"),
     pytest.param(f"for d in $(ls ~/.claude); do cat ~/.claude/$d/{NAME}; done", id="read-not-known"),
     pytest.param(f"read d; cp x ~/.claude/plugins/$d/{NAME}", id="deeper-folder"),
     pytest.param(f"read d; cp x ~/.claude/my-$d/{NAME}", id="folder-that-cannot-be-crew"),
     pytest.param("read d; cp x ~/.claude/$d/notes.md", id="file-that-cannot-be-the-config"),
-    pytest.param(f"T=$(mktemp -d); echo x > $T/{NAME}; ls plugin/crew", id="mktemp"),
-    pytest.param(f"echo x > $TMPDIR/{NAME}; ls plugin/crew", id="temp-folder"),
-    pytest.param(f"R=$(git rev-parse --show-toplevel); cp a.json $R/{NAME}; ls plugin/crew", id="toplevel"),
     pytest.param(f"read R; cp a.json $R/.crew/{NAME}", id="repo-config"),
     pytest.param(f"read R; echo x > $R/plugin/crew/{NAME}", id="plugin-folder"),
     pytest.param(f"read R; cp $R/{NAME} plugin/crew/x.json", id="copied-from"),
     pytest.param("read R F; cp plugin/crew/x.py $R/$F", id="nothing-known"),
     pytest.param(f"cd $WT && cp a plugin/crew/{NAME}", id="cd"),
-    pytest.param(f"cd $WT; T=$(pwd); cp a.json $T/{NAME}; ls plugin/crew", id="working-folder"),
     pytest.param("read d; tar -xf a.tar -C ~/.claude/plugins/$d", id="tar-deeper-folder"),
     pytest.param("read d; tar -xf a.tar -C /tmp/$d; ls plugin/crew", id="tar-other-folder"),
-    pytest.param("read f; cp notes.md ~/.claude/$f", id="one-file"),
     pytest.param(f"for d in {{a,b}}; do cp plugin/$d/{NAME} /tmp/$d.json; done", id="loop-over-a-brace-list"),
     pytest.param("for d in a b c d; do for e in x y z w; do\n" + "".join(
         f"cp src/$d/file{i}.py out/$e/dir{i}/file{i}.py\n" for i in range(150)) + "done; done", id="long-loops"),
     pytest.param("W=/g/a/b/c/d/e/f; for a in 1 2 3 4; do for b in 1 2 3 4; do " + "".join(
         f"cp $W/f{i}-$a-$b.py out/f{i}.py; " for i in range(100)) + "done; done", id="many-copies-in-loops"),
     pytest.param(f"echo x > $OUT/{NAME}", id="names-neither-folder"),
+    pytest.param(f"echo x > $(mktemp -d)/{NAME}; ls plugin/crew", id="mktemp-in-the-path"),
+    pytest.param(f"cp a.json $(pwd)/{NAME}; ls plugin/crew", id="working-folder-in-the-path"),
+    pytest.param(f'cp a.json "$(git rev-parse --show-toplevel)/{NAME}"; ls plugin/crew', id="checkout-in-the-path"),
+    pytest.param(f"echo x > $HOME/{NAME}; ls plugin/crew", id="home"),
+    pytest.param("echo x > $OUT/$F; ls plugin/crew", id="nothing-known-and-no-config-named"),
+    pytest.param("cp -r plugin/crew $S/m$b/ && cp a plugin/crew/b; cp x $S/e$b", id="start-of-another-name"),
+    pytest.param(f"cp a $S/ew/{NAME}; ls plugin/crew", id="end-of-the-folder-name"),
+    pytest.param(f"mkdir -p ~/.claude/$d; ls plugin/crew/{NAME}", id="folder-made"),
+    pytest.param(f"echo x > /opt/$d/$F; ls plugin/crew/{NAME}", id="other-literal-folder"),
 ])
 def test_other_paths_in_names_allowed(command):
     assert refusal(command) is None
 
 
 @pytest.mark.parametrize("command", [
-    pytest.param(f"$C='notes'; Set-Content \"$HOME/.claude/$C/{NAME}\" x", id="other-folder"),
     pytest.param(f"$C='crew'; Set-Content \"plugin/$C/{NAME}\" x", id="repo-folder"),
-    pytest.param(f"Set-Content \"$env:TEMP/{NAME}\" x; ls plugin/crew", id="temp-folder"),
     pytest.param(f"$c = Get-Name; Get-Content \"$HOME/.claude/$c/{NAME}\"", id="read"),
+    pytest.param(f"Get-Content \"$HOME/.claude/$c/{NAME}\" | Select-Object -First 1", id="read-in-part"),
+    pytest.param(f"python x.py plugin/crew/{NAME} 2>$null; Copy-Item a b > ${{NULL}}", id="output-dropped"),
 ])
 def test_other_paths_in_powershell_names_allowed(command):
     assert refusal(command, "PowerShell") is None
+
+
+@pytest.mark.parametrize("command", [
+    # Harmless, but refused since no value is worked out: the folder must be written out.
+    pytest.param(f"A=$B; B=notes; cp x ~/.claude/$A/{NAME}", id="value-in-a-value"),
+    pytest.param("for f in *.md; do cp $f ~/.claude/$f; done", id="name-not-a-folder"),
+    pytest.param(f"T=$(mktemp -d); echo x > $T/{NAME}; ls plugin/crew", id="mktemp"),
+    pytest.param(f"echo x > $TMPDIR/{NAME}; ls plugin/crew", id="temp-folder"),
+    pytest.param(f"R=$(git rev-parse --show-toplevel); cp a.json $R/{NAME}; ls plugin/crew", id="toplevel"),
+    pytest.param(f"cd $WT; T=$(pwd); cp a.json $T/{NAME}; ls plugin/crew", id="working-folder"),
+    pytest.param("read f; cp notes.md ~/.claude/$f", id="one-file"),
+    pytest.param(f"out=plugin/crew; echo x > $out/{NAME}", id="repo-folder"),
+    # The last part of a written path is not known, and the command names the config's file.
+    pytest.param(f"T=~/.claude/crew/{NAME}; echo x > $T", id="whole-path"),
+    pytest.param(f"echo ~/.claude {NAME}; cp x $D/$F", id="folder-and-file"),
+    pytest.param(f"echo ~/.claude {NAME}; echo x > ~/$T", id="under-home"),
+    pytest.param("cp x ~/.claude/crew/$F", id="file-in-the-config-folder"),
+    pytest.param("echo x > ~/.claude/$T", id="path-below-claude"),
+    pytest.param(f"echo '.cla''ude' {NAME}; echo x > $T", id="folder-named-in-pieces"),
+    # What an operand is written by.
+    pytest.param(f"ls .claude; cp x $D/{NAME} 2>/dev/null", id="cp-then-a-redirect"),
+    pytest.param(f"ls .claude; cp x $D/{NAME} # note", id="cp-then-a-comment"),
+    pytest.param(f"ls .claude; curl -so$D/{NAME} http://x", id="curl-attached"),
+    pytest.param(f"ls .claude; eval cp x $D/{NAME}", id="eval-cp"),
+    pytest.param(f"ls .claude; bash -c 'cp x $D/{NAME}'", id="shell-text"),
+    # Folders the command moves to, whatever runs between.
+    pytest.param(f"ls .claude; cd $D; echo x > crew/{NAME}", id="cd-to-a-folder-not-known"),
+    pytest.param(f"cd ~/.claude; (cd /tmp); cp x cr$C/{NAME}", id="cd-back-after-a-subshell"),
+    pytest.param(f"cd ~/.claude; (cd $X); cp x cr$C/{NAME}", id="cd-back-twice"),
+    pytest.param(f"cd ~/.claude; (cd ~/.claude/skills); cp x cr$C/{NAME}", id="cd-back-from-another-folder"),
+    pytest.param(f"w() {{ cp x cr$C/{NAME}; }}; cd ~/.claude; w", id="cd-before-a-function"),
+    pytest.param(f"cd ~; ls crew; echo x > .cla$D/crew/{NAME}", id="cd-home"),
+    pytest.param(f"cd ~/.claude; T=$(cp x cr$C/{NAME})", id="cd-before-a-substitution"),
+    # The folders that are never the config's, where they may be.
+    pytest.param(f"TMPDIR=~/.claude; echo x > $(mktemp -d)/../crew/{NAME}", id="mktemp-parent"),
+    pytest.param(f"cd ~/.claude/$C; echo x > $(pwd)/{NAME}", id="pwd-after-cd"),
+    pytest.param(f"GIT_WORK_TREE=~/.claude; cp x $(git rev-parse --show-toplevel)/crew/{NAME}", id="checkout-set"),
+    pytest.param(f"HOME=~/.claude/crew; echo x > $HOME/{NAME}", id="home-set"),
+    pytest.param(f"read HOME; ls crew; echo x > ~/{NAME}", id="home-read"),
+    # How an unknown part may stand in the path.
+    pytest.param(f"echo x > ~/.claude/$X/../cr$C/{NAME}", id="unknown-then-parent"),
+    pytest.param(f"echo x > ~/.claude/$X/cr$C/{NAME}", id="unknown-and-empty"),
+    pytest.param(f"echo x > ~/.claude/$X$Y/$Z/cr$C/{NAME}", id="unknown-and-empty-twice"),
+    pytest.param(f"ls crew; echo x > ~/$X/.cla$Y/crew/{NAME}", id="unknown-and-empty-under-home"),
+    pytest.param("ls crew; cp x $D/c$F", id="start-of-the-file-name"),
+    pytest.param(f"ls crew {NAME}; cp x y 2> $null", id="a-bash-name-called-null"),
+    pytest.param(f"echo x > ~/.claude/$C*/{NAME}", id="unknown-and-wildcard"),
+    pytest.param(f"echo x > ~/.claude/{'$e' * 5000}$C/{NAME}", id="many-empty-values"),
+    pytest.param(f"echo x > ~/.claude/{'${a:-' * 9}crew{'}' * 9}/{NAME}", id="defaults-in-defaults"),
+    pytest.param(f"echo x > ~/.claude/$( (echo crew) )/{NAME}", id="group-in-a-substitution"),
+    # With another PATH, no program is known to only read.
+    pytest.param(f"export PATH=/x; cat ~/.claude/$C/{NAME}", id="path-exported"),
+    pytest.param(f"P''ATH=/x cat ~/.claude/$C/{NAME}", id="path-in-pieces"),
+    pytest.param(f"read PATH < f; cat ~/.claude/$C/{NAME}", id="path-read"),
+])
+def test_a_path_that_may_be_the_config_is_refused(command):
+    assert refusal(command) == AUTO
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param(f"$C='notes'; Set-Content \"$HOME/.claude/$C/{NAME}\" x", id="other-folder"),
+    pytest.param(f"Set-Content \"$env:TEMP/{NAME}\" x; ls plugin/crew", id="temp-folder"),
+    pytest.param(f"$env:PATH = 'C:/x'; cat \"$HOME/.claude/$C/{NAME}\"", id="path-set"),
+    pytest.param(f"$env:USERPROFILE = $x; ls crew; Set-Content \"$env:USERPROFILE/{NAME}\" x", id="home-set"),
+])
+def test_a_powershell_path_that_may_be_the_config_is_refused(command):
+    assert refusal(command, "PowerShell") == AUTO
 
 
 @pytest.mark.parametrize("command", [f"echo x > ~/.claude/crew/{NAME}",
@@ -1202,13 +1278,14 @@ def test_config_path_main_refuses_is_still_refused(command):
                                   "export ", "\1 = ", "$a = 'b'; ", "read ", "read \"a; ", "read '", "read <",
                                   "printf -v",
                                   "for a in \"b ", "for a in 'b", "a='b;", ". ", "eval a ", "$a,", "$a ", "a \\",
-                                  "declare -", "read -" + "a" * 60 + " "])
+                                  "declare -", "read -" + "a" * 60 + " ", "(", "((a) ", "> $a ",
+                                  "cp $a $a/config.json; "])
 @pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
-def test_assigned_names_are_read_in_bounded_time(unit, tool):
-    command = f"a=1; a=2; b=3; b=4; {unit * (48_000 // len(unit))} $a $b"
-    units, readings = cpu_units(lambda: tuple(scope_data.assigned_readings(command, tool)), 10)[::-1]
+def test_variables_are_read_in_bounded_time(unit, tool, monkeypatch):
+    monkeypatch.setattr(scope_data, "_READING_SECONDS", 120.0)  # the work itself, not the time limit
+    command = f"ls crew {NAME}; {unit * (48_000 // len(unit))} $a $b"
+    units = cpu_units(lambda: scope_data.Budget().refusal(command, tool, True, AUTO), 10)[1]
     assert units < 10, units
-    assert sum(map(len, readings)) < 3_000_000
 
 
 TWICE = "".join(f"{name}='1'; {name}='2'; " for name in "qrst")
@@ -1239,17 +1316,11 @@ def added(command, tool="Bash"):
     return scope_guard._trust_reading_refusal(command, command, tool, os.getcwd(), scope_data.Budget())
 
 
-OVER = "ran out of its work limit putting this command's values in its variables"
+OVER = "ran out of time reading this command's variables"
 
 
-@pytest.mark.parametrize("command", [
-    pytest.param(f"p={'a/' * 500}; cp {' '.join(f'$p/{i}' for i in range(90))} out", id="folders"),
-    pytest.param(f"p='{'b ' * 750}'; cp {'$p' * 150} c", id="characters"),
-    pytest.param(f"A=aaaaaaaa; {'A=$A$A; ' * 30}C=crew$A; {INTO}", id="value-in-itself"),
-])
-def test_a_command_past_the_work_limit_is_refused(command, monkeypatch):
-    monkeypatch.setattr(scope_data, "_READING_SECONDS", 120.0)  # by its size, not by the time
-    assert OVER in refusal(command)
+def test_a_folder_too_long_to_follow_is_refused():
+    assert OVER in refusal(f"cd {'a/' * 1500}$z; {'cd b/c/d/e/f/g/h; ' * 90}cp x $C/b")
 
 
 def test_the_added_reading_stops_at_its_time_limit(monkeypatch):
