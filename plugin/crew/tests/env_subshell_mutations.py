@@ -1,4 +1,5 @@
-"""CLDDEV-305, CLDDEV-311 and CLDDEV-316 mutations (a skipped subshell, a `${ }` ended late), in `sabotage.py`'s tuple shape.
+"""CLDDEV-305, CLDDEV-311 and CLDDEV-316 mutations (a skipped subshell, a `${ }` ended late),
+in `sabotage.py`'s tuple shape.
 
 UNWIRED for the reason `arith_shift_mutations.py` gives: `sabotage*.py` is review harness and
 `env_guard.py` is not. Run it with `sabotage.py`'s own machinery:
@@ -143,7 +144,8 @@ ENV_SUBSHELL_MUTATIONS = (
     ("env shells: bash lacks `&>`", ENV,
      '_AMP_SHELLS = frozenset(("bash", ', "_AMP_SHELLS = frozenset((", _ALLOWED),
     ("env shells: backticks forget it", ENV,
-     "                            self.dash, self.apos)\n        inner.nest", "                            )\n        inner.nest",
+     "                            self.dash, self.apos)\n        inner.nest",
+     "                            )\n        inner.nest",
      _AMP + "[in-backticks]"),
     ("env shells: the reading of a shift forgets it", ENV,
      "        ctx.dash, ctx.apos = self.dash, self.apos\n", "", _AMP + "[after-a-shift]"),
@@ -156,7 +158,11 @@ ENV_SUBSHELL_MUTATIONS = (
     ("env shells: posix mode is looked for in the literal text only", ENV,
      '"posix" in w.raw.lower() for', "False for", _T + "test_powershell_reaches_the_same_programs"),
     ("env shells: an option after `-eo` is taken for its name", ENV,
-     '                    and not (words[i].literal or "").startswith("-"):\n', "                    and True:\n",
+     '                    and not (words[i].literal or "").startswith(("-", "+")):\n',
+     "                    and True:\n",
+     _T + "test_an_option_after_a_shells_option_is_judged_as_before"),
+    ("env shells: a `+o` after `-eo` is taken for its name", ENV,
+     '(words[i].literal or "").startswith(("-", "+"))', '(words[i].literal or "").startswith("-")',
      _T + "test_an_option_after_a_shells_option_is_judged_as_before"),
     ("env shells: `-s` after `-c` is skipped", ENV,
      "                if code_mode:\n                    break", "                if False:\n                    break",
@@ -164,7 +170,8 @@ ENV_SUBSHELL_MUTATIONS = (
     ("env shells: PowerShell does not note posix mode", ENV,
      "    _note_posix(words, ctx)\n    assigned", "    assigned", _T + "test_powershell_reaches_the_same_programs"),
     ("env shells: refused text is read again", ENV,
-     "        if wanted and not found:\n", "        if wanted:\n", _T + "test_what_is_refused_already_is_not_read_again"),
+     "        if wanted and not found:\n", "        if wanted:\n",
+     _T + "test_what_is_refused_already_is_not_read_again"),
     ("env shells: busybox is one program", ENV,
      "        handler = _h_busybox\n", "        pass\n", _HANDED + "[busybox-sh]"),
     ("env shells: busybox has a bash", ENV,
@@ -177,7 +184,8 @@ ENV_SUBSHELL_MUTATIONS = (
     ("env shells: every sudo is a shell", ENV,
      "    if not shell:\n        return True\n", "", _ALLOWED),
     ("env shells: a sudo shell's input is not read", ENV,
-     "        _shell_stdin(cmd, depth, ctx)\n    elif end ==", "        pass\n    elif end ==", _HANDED + "[sudo-body]"),
+     "        _shell_stdin(cmd, depth, ctx)\n    elif end ==", "        pass\n    elif end ==",
+     _HANDED + "[sudo-body]"),
     ("env shells: flock is one program", ENV, '    "flock": _h_flock,\n', "", _HANDED + "[flock-c]"),
     ("env shells: flock's options are its file", ENV,
      "words[_skip_options(words, _FLOCK_WITH_ARG) + 1:]", "words[2:]", _HANDED + "[flock-argv]"),

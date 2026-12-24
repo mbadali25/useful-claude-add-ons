@@ -462,6 +462,7 @@ def test_code_that_is_not_in_the_text_is_refused(command):
 
 @pytest.mark.parametrize("command", [
     "bash -c -s ls <<< ls", "bash -co -posix ls -x", "sh -co -cenv ls", "dash -eo -cenv ls", "bash -eo -co bash true",
+    "bash -eo +o pipefail -c env", "bash -eo +o ls", "sh -co +o x env", "bash -eO +O pipefail -c env",
     "zsh -eo -posix x", "sh -eo /dev/stdin ls", "bash -eo <(ls) -c ls", "sh -co \"$x\" ls"])
 def test_an_option_after_a_shells_option_is_judged_as_before(command):
     """Main refused each. A generated corpus found them allowed by a draft of CLDDEV-316."""

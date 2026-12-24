@@ -1974,7 +1974,7 @@ def _shell(words, cmd, depth, ctx):
             i += 1
             if text[-1] in "oO" and i < len(words) \
                     and not _script_is_a_stream(words[i]) \
-                    and not (words[i].literal or "").startswith("-"):
+                    and not (words[i].literal or "").startswith(("-", "+")):
                 # `bash -eo pipefail -c CODE`: the name is no script. After
                 # a `c` it is judged as well, as it was before CLDDEV-316.
                 name = words[i].literal
