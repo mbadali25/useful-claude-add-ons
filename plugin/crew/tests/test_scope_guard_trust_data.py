@@ -1246,6 +1246,7 @@ def test_other_paths_in_powershell_names_allowed(command):
     pytest.param(f"echo x > ~/.claude/$C*/{NAME}", id="unknown-and-wildcard"),
     pytest.param(f"echo x > ~/.claude/{'$e' * 5000}$C/{NAME}", id="many-empty-values"),
     pytest.param(f"echo x > ~/.claude/{'${a:-' * 9}crew{'}' * 9}/{NAME}", id="defaults-in-defaults"),
+    pytest.param(f"ls crew; echo x > $D/{'${a:-' * 9}crew{'}' * 9}/{NAME}", id="defaults-in-defaults-elsewhere"),
     pytest.param(f"echo x > ~/.claude/$( (echo crew) )/{NAME}", id="group-in-a-substitution"),
     # With another PATH, no program is known to only read.
     pytest.param(f"export PATH=/x; cat ~/.claude/$C/{NAME}", id="path-exported"),
@@ -1264,6 +1265,59 @@ def test_a_path_that_may_be_the_config_is_refused(command):
 ])
 def test_a_powershell_path_that_may_be_the_config_is_refused(command):
     assert refusal(command, "PowerShell") == AUTO
+
+
+SPACED = f'"/c/Users/John Smith/.claude/$C/{NAME}"'
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param(f"C=crew; echo x > {SPACED}", id="echo"),
+    pytest.param(f"C=crew; cat x > {SPACED}", id="cat"),
+    pytest.param(f"C=crew; cat > {SPACED} <<'X'\nhi\nX", id="cat-here-document"),
+    pytest.param(f"C=crew; jq . x >> {SPACED}", id="jq"),
+    pytest.param(f"C=crew; cp x {SPACED}", id="cp"),
+    pytest.param(f"C=crew; > {SPACED}", id="redirect-alone"),
+    pytest.param(f"C=crew; cat x > '/c/Users/John Smith/.claude/'$C/{NAME}", id="quoted-in-part"),
+    pytest.param(f"C=crew; cat x > /c/Users/John\\ Smith/.claude/$C/{NAME}", id="escaped-space"),
+    pytest.param(f'cat x > "/c/Users/John Smith/.claude/$(echo "crew")/{NAME}"', id="quotes-in-a-substitution"),
+    pytest.param(f'C=crew; cat x > "C:\\\\Users\\\\John Smith\\\\.claude\\\\$C\\\\{NAME}"', id="backslashes"),
+    pytest.param(f'C=crew; cat x > "/c/Users/J (x) & S; T/.claude/$C/{NAME}"', id="operators"),
+    pytest.param(f'C=crew; cat x > "$HOME/.claude/a b/../$C/{NAME}"', id="space-below-claude"),
+    pytest.param(f'C=crew; cat x > "$HOME/.claude/a;b/../$C/{NAME}"', id="semicolon-below-claude"),
+    pytest.param(f'C=crew; cat x > "$HOME/.claude/a=b,c/../$C/{NAME}"', id="equals-below-claude"),
+    pytest.param(f"C=crew; cat x > ~/.claude/a=b,c/../$C/{NAME}", id="equals-not-quoted"),
+    pytest.param(f'C=crew; cat x > "$HOME/.claude/a\\"b/../$C/{NAME}"', id="escaped-quote"),
+    pytest.param(f'C=crew; cd "$HOME/.claude/a b/.."; cat x > $C/{NAME}', id="cd"),
+    pytest.param(f"echo a # don't\nC=crew; cat x > '/c/Users/John Smith/.claude/'$C/{NAME}", id="after-a-comment"),
+    pytest.param(f"echo 'a\nb'; C=crew; cat x > {SPACED}", id="after-a-string-of-two-lines"),
+    pytest.param(f"C=crew; T=$(cat x > {SPACED})", id="in-a-substitution"),
+    pytest.param(f"C=crew; bash -c 'cat x > {SPACED}'", id="in-shell-text"),
+])
+def test_a_quoted_config_path_with_a_space_blocked(command):
+    assert refusal(command) == AUTO
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param(f"$C='crew'; Write-Output x > {SPACED}", id="write-output"),
+    pytest.param(f"$C='crew'; Get-Content a > {SPACED}", id="get-content"),
+    pytest.param(f"$C='crew'; echo x > \"C:\\Users\\John Smith\\.claude\\$C\\{NAME}\"", id="backslashes"),
+    pytest.param(f"$C='crew'; echo x > C:\\Users\\John` Smith\\.claude\\$C\\{NAME}", id="escaped-space"),
+    pytest.param(f"$C='crew'; Get-Content a > \"$HOME/.claude/a b/../$C/{NAME}\"", id="space-below-claude"),
+    pytest.param(f"$C='crew'; Set-Content \"$HOME/.claude/a b/../$C/{NAME}\" x", id="set-content"),
+])
+def test_a_quoted_powershell_config_path_with_a_space_blocked(command):
+    assert refusal(command, "PowerShell") == AUTO
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param(f"cat {SPACED}", id="read"),
+    pytest.param(f"cat {SPACED} > /tmp/x", id="read-to-a-file"),
+    pytest.param('echo x > "/c/Users/John Smith/.claude/projects/$P/a.md"', id="other-folder"),
+    pytest.param(f'echo "see ~/.claude/$C/{NAME} and more" > /tmp/x', id="named-in-text"),
+    pytest.param(f'cat x > "/c/Users/John Smith/repo/{NAME}"; ls ~/.claude/$C', id="nothing-unknown"),
+])
+def test_a_quoted_path_with_a_space_allowed(command):
+    assert refusal(command) is None
 
 
 @pytest.mark.parametrize("command", [f"echo x > ~/.claude/crew/{NAME}",

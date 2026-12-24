@@ -1244,6 +1244,12 @@ _HOME_VARIABLE_RE = re.compile(
 _ANY_VARIABLE_RE = re.compile(rf"\$\{{[^{{}}]*\}}|\${_SCOPE}\w+|\$[@*#?!$-]|%\w+%", re.IGNORECASE)
 _PARENTHESES_RE = re.compile(r"(\$?)\(([^()]*)\)")
 _BACKTICKS_RE = re.compile(r"`([^`]*)`")
+_SUBSTITUTION_RE = re.compile(r"\$\(([^()]*)\)")
+_ENDS_A_WORD_RE = re.compile(r"[\s;&|<>(){},=#\"']")  # not in quotes
+_STRINGS = {False: re.compile(r"""\"(?:\\[\s\S]|[^"\\])*\"|'[^']*'|\\[\s;&|<>(){},=#"'\\]"""),
+            True: re.compile(r"""\"(?:`[\s\S]|[^"`])*\"|'[^']*'|`[\s;&|<>(){},=#"'`]""")}  # PowerShell's
+_ESCAPES = {False: re.compile(r"""\\([\s;&|<>(){},=#"'\\])"""), True: re.compile(r"`([\s\S])")}
+_PLAIN_PATH_RE = re.compile(r"(?<![^\s<>;&|])[~/][^\s;&|<>(){}]*")
 _STAGE_LEAD_RE = re.compile(
     r"(?:[ \t]*(?:do|then|else|elif|if|while|until|!|sudo|env|time|nohup|command|builtin|exec|eval|export"
     r"|(?:ba|da|z)?sh[ \t]+-[a-z]*c|[A-Za-z_]\w*\+?=[^\s<>]*)(?=[ \t]))*[ \t]*", re.ASCII)
@@ -1275,7 +1281,7 @@ class Budget:
 
     def __init__(self):
         self.end = None
-        self.home = os.path.expanduser("~").replace("\\", "/").lower()
+        self.home = _ENDS_A_WORD_RE.sub("_", os.path.expanduser("~").replace("\\", "/").lower())
 
     def check(self):
         """Called before every step whose number the command decides."""
@@ -1380,20 +1386,66 @@ def _may_enter_config(text):
         re.search(r"[$`]", hit[1]) or _CLAUDE_RE.search(hit[1]) for hit in _MOVE_RE.finditer(text))
 
 
+def _one_word(text, powershell):
+    """`text` with a `_` for each character that would end a word, had it not been quoted."""
+    def kept(hit):
+        inside = _ESCAPES[powershell].sub(
+            lambda mark: {"\\": "/", "\n": ""}.get(mark[1], "_"), hit[0] if hit[0][:1] != "'" else hit[0][1:-1])
+        return _ENDS_A_WORD_RE.sub("_", inside[1:-1] if inside[:1] == '"' else inside)
+
+    return _PLAIN_PATH_RE.sub(lambda hit: re.sub("[,=]", "_", hit[0]), _STRINGS[powershell].sub(kept, text))
+
+
+def _whole_paths(text, powershell, budget):
+    """The command, its substitutions and the shell text it quotes, each quoted path as one word.
+    Line by line too, since a quote in a comment or a here-document opens no string."""
+    parts, shown = [], None
+    while shown != text:
+        budget.check()
+        shown, text = text, _ANY_VARIABLE_RE.sub(_UNKNOWN, text)
+        for inner in (_SUBSTITUTION_RE,) if powershell else (_SUBSTITUTION_RE, _BACKTICKS_RE):
+            parts += inner.findall(text)
+            text = inner.sub(_UNKNOWN, text)
+    parts.append(text)
+    parts += [_ESCAPES[powershell].sub(r"\1", quoted[1:-1]) for part in parts
+              for quoted in _STRINGS[powershell].findall(part) if re.search("[\"']", quoted[1:-1])]
+    for part in dict.fromkeys(parts):
+        budget.check()
+        yield _one_word(part, powershell)
+        if "\n" in part:
+            yield "\n".join(_one_word(line, powershell) for line in part.split("\n"))
+
+
 def _programs_in(command, powershell, budget):
-    """`command` and the text inside each of its substitutions, every variable shown as unknown."""
+    """`command` and the text inside each of its substitutions, every variable shown as unknown.
+    Then all of it with each quoted path as one word, where the command names `.claude`."""
     text = command.replace(_UNKNOWN, " ")
     if powershell:  # a constant there, which drops what is written to it
         text = re.sub(r"\$(?:null\b|\{null\})", "/dev/null", text, flags=re.IGNORECASE)
     text = _WORKING_RE.sub(_WORKING, _ELSEWHERE_RE.sub(_UNKNOWN if ".." in text else _ELSEWHERE, text))
-    text = re.sub(r"[\"']", "", text.replace("`", "") if powershell else text).replace("\\", "/")
-    if _sets(command, "HOME|USERPROFILE"):
+    home_set = _sets(command, "HOME|USERPROFILE")
+    known = text if home_set else _HOME_VARIABLE_RE.sub("~", text)
+    if _WORKING in text and _may_enter_config(_without_quotes(known, powershell)):
+        known = known.replace(_WORKING, _UNKNOWN)
+    found = _shown_unknown(known, powershell, home_set, budget)
+    if _CLAUDE_RE.search(re.sub(r"[\"'\\`]", "", command)):
+        for part in _whole_paths(known, powershell, budget):
+            found += _shown_unknown(part, powershell, home_set, budget)
+    return dict.fromkeys(found)
+
+
+def _without_quotes(text, powershell):
+    return re.sub(r"[\"']", "", text.replace("`", "") if powershell else text).replace("\\", "/")
+
+
+def _shown_unknown(text, powershell, home_set, budget):
+    """`text` and what is inside each of its substitutions, without quotes, every variable unknown."""
+    text = _without_quotes(text, powershell)
+    if home_set:
         text = re.sub(r"(?<![^\s=:>])~(?=[\s/;&|)]|\Z)", _UNKNOWN, text)
     else:
         text = _HOME_VARIABLE_RE.sub("~", text)
     text = re.sub(r"(?<![^\s=:>])~(?:[+-][0-9]*|[0-9]+)(?=[\s/;&|)]|\Z)", _UNKNOWN, text)
-    if _WORKING in text and _may_enter_config(text):
-        text = text.replace(_WORKING, _UNKNOWN)
     found = []
 
     def outer(hit):
@@ -1407,7 +1459,7 @@ def _programs_in(command, powershell, budget):
         budget.check()
         shown, text = text, _ANY_VARIABLE_RE.sub(_UNKNOWN, text)
         text = _BACKTICKS_RE.sub(outer, _PARENTHESES_RE.sub(outer, text))
-    return text.replace("$(", _UNKNOWN + " ("), *found
+    return [text.replace("$(", _UNKNOWN + " ("), *found]
 
 
 def _stage_words(stage):
