@@ -1449,7 +1449,8 @@ def _marked(text, powershell, budget):
             budget.check()
             shown, text = text, _BRACES_RE.sub(group, text)
         text = text.translate(_NOT_A_LIST)
-    text = _PLAIN_PATH_RE.sub(lambda hit: re.sub("[,=]", "_", hit[0]), re.sub(r"[^\s/]+", segment, text))
+    in_a_name = "=" if powershell else "[,=]"    # PowerShell reads `~/a,b` as two paths
+    text = _PLAIN_PATH_RE.sub(lambda hit: re.sub(in_a_name, "_", hit[0]), re.sub(r"[^\s/]+", segment, text))
     feeds = _FEEDS_RE.search(text)
     if feeds:
         head, rest = text[:feeds.end()], text[feeds.end():]
