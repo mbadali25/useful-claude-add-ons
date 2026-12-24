@@ -909,6 +909,7 @@
         "skills/doc-builder/scripts/**",
         "scripts/_test/config-reference.py",
         "scripts/_test/crew-guide.py",
+        ".github/workflows/publish-guides.yml",
         "plugin/crew/docs/configuration/**",
         "plugin/crew/tests/test_config_blanks.py",
         "plugin/crew/tests/test_config_examples.py",
