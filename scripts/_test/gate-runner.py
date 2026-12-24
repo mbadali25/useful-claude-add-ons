@@ -1841,6 +1841,130 @@ def case_gate_venv_unusable_is_never_a_pass(tmp: str) -> None:
     expect(rc == 2 and "not a directory" in out, f"rc={rc}\n{out}")
 
 
+def _fake_venv(tmp: str, tools: tuple = ("ruff", "pylint"), python_body: str = "") -> tuple:
+    """(runner, ctx) with a usable fake gate venv: bin/python (a sh script over
+    this interpreter) and one sh script per tool that names itself."""
+    runner = load_runner()
+    venv = os.path.join(tmp, "venv")
+    python = write(os.path.join(venv, "bin", "python"),
+                   f'#!/bin/sh\necho VENV-PYTHON\n{python_body}exec "{sys.executable}" "$@"\n', 0o755)
+    found = {name: None for name in ("ruff", "pylint")}
+    for name in tools:
+        found[name] = write(os.path.join(venv, "bin", name), f"#!/bin/sh\necho VENV-{name}\n", 0o755)
+    root = os.path.join(tmp, "root")
+    os.makedirs(root, exist_ok=True)
+    ctx = runner.Context(root, os.path.join(tmp, "out"), 1.0, set())
+    ctx.gate = {"path": venv, "code": 0, "problems": [], "versions": {}, "python": python,
+                "tools": found}
+    return runner, ctx
+
+
+def _log(res: dict) -> str:
+    with open(res["log"], encoding="utf-8") as fh:
+        return fh.read()
+
+
+def case_gate_venv_ruff_no_new_runs_the_pinned_ruff(tmp: str) -> None:
+    """CLDDEV-283: the outside ruff-no-new script runs on the venv python, and a
+    bare `ruff` it starts is the venv's, ahead of any other on PATH; a venv
+    without ruff is COULD-NOT-TELL."""
+    runner, ctx = _fake_venv(tmp)
+    ctx.ruff_no_new = write(os.path.join(tmp, "ruff-no-new.py"),
+                            "import subprocess, sys\nsys.exit(subprocess.call(['ruff']))\n")
+    outside = os.path.join(tmp, "outside")
+    write(os.path.join(outside, "ruff"), "#!/bin/sh\necho OUTSIDE-ruff\n", 0o755)
+    step = next(s for s in runner.TABLE if s.name == "ruff-no-new")
+    before = os.environ["PATH"]
+    os.environ["PATH"] = outside + os.pathsep + before
+    try:
+        res = runner.run_step(step, ctx)
+    finally:
+        os.environ["PATH"] = before
+    expect(res["state"] == "PASS", f"{res['state']} {res['reason']}")
+    log = _log(res)
+    expect("VENV-PYTHON" in log and "VENV-ruff" in log and "OUTSIDE" not in log, log)
+    ctx.gate["tools"]["ruff"] = None
+    res = runner.run_step(step, ctx)
+    expect(res["state"] == runner.CNT and "not in the gate venv" in res["reason"],
+           f"no venv ruff: {res['state']} {res['reason']}")
+
+
+def case_gate_venv_pytest_steps_use_the_venv(tmp: str) -> None:
+    """CLDDEV-283: every pytest step runs the venv python, probes pytest and
+    xdist on THAT python, has the venv first on PATH, and is COULD-NOT-TELL with
+    an unusable venv rather than run unpinned."""
+    body = 'case "$*" in *"import xdist"*) exit 1;; esac\n'
+    runner, ctx = _fake_venv(tmp, python_body=body)
+    python = ctx.gate["python"]
+    pytest_steps = [s for s in runner.TABLE if s.pytest]
+    expect(len(pytest_steps) >= 5, f"pytest steps: {[s.name for s in pytest_steps]}")
+    for step in pytest_steps:
+        argv = runner.build_argv(step, ctx)
+        expect(argv[0] == python, f"{step.name} runs {argv[0]}")
+        blocked = runner.preflight(step, ctx, argv)
+        if "-n" in step.argv:
+            expect(blocked is not None and "xdist" in blocked[1],
+                   f"{step.name}: xdist was not probed on the venv python: {blocked}")
+        else:
+            expect(blocked is None, f"{step.name}: {blocked}")
+    step = runner.Step("which", "cheap", ("sh", "-c", "command -v ruff"), pytest=True)
+    res = runner.run_step(step, ctx)
+    expect(res["state"] == "PASS" and ctx.gate["tools"]["ruff"] in _log(res),
+           f"{res['state']} {res['reason']} {_log(res)}")
+    ctx.gate.update(code=1, problems=["pytest 9 does not satisfy ~=8.0"])
+    for step in pytest_steps:
+        blocked = runner.preflight(step, ctx, runner.build_argv(step, ctx))
+        expect(blocked is not None and blocked[0] == runner.CNT, f"{step.name}: {blocked}")
+
+
+def _unpinned(tmp: str, tool: str, version_text: str, rc: int = 0, phase: str = "cheap",
+              argv: list | None = None):
+    """Run one lint step with no venv and a fake `tool` first on PATH."""
+    bindir = os.path.join(tmp, "bin")
+    write(os.path.join(bindir, tool),
+          '#!/bin/sh\nif [ "$1" = --version ]; then\n'
+          f"cat <<'EOF'\n{version_text}\nEOF\nexit 0\nfi\nexit {rc}\n", 0o755)
+    steps = [sh_step("other", "cheap", "exit 0"),
+             {"name": "lint", "phase": phase, "group": "A" if phase == "heavy" else None,
+              "argv": argv or [tool, "."], "needs": [tool], "timeout": 60}]
+    code, out, status = run_gate(tmp, steps, env_extra={
+        "PATH": bindir + os.pathsep + os.environ["PATH"]})
+    return code, out, by_name(status)["lint"]
+
+
+def case_unpinned_lint_clean_run_is_not_a_pass(tmp: str) -> None:
+    """CLDDEV-283: with no venv, a clean lint run whose tool is not the pinned
+    one -- or cannot be identified -- is exit 77 (SKIP, NOT VERIFIED), as
+    gate-venv.py run --fallback does; a finding still FAILs, and a tool that
+    matches the pins still passes."""
+    pylint_ok = "pylint 4.0.1\nastroid 4.0.0\nPython 3.12.3 (main)"
+    rows = (
+        ("ruff-old", "ruff", "ruff 0.14.5", 0, "SKIP"),
+        ("ruff-unreadable", "ruff", "no version here", 0, "SKIP"),
+        ("ruff-pinned", "ruff", "ruff 0.16.4", 0, "PASS"),
+        ("ruff-finding", "ruff", "ruff 0.14.5", 1, "FAIL"),
+        ("pylint-old", "pylint", "pylint 3.3.0\nPython 3.12.3", 0, "SKIP"),
+        ("pylint-python", "pylint", "pylint 4.0.1\nPython 3.14.4", 0, "SKIP"),
+        ("pylint-pinned", "pylint", pylint_ok, 0, "PASS"),
+    )
+    for label, tool, text, rc, want in rows:
+        _code, out, got = _unpinned(os.path.join(tmp, label), tool, text, rc)
+        expect(got["state"] == want, f"{label}: {got['state']} {got['reason']!r}\n{out}")
+        if want == "SKIP":
+            expect(got["rc"] == 77 and "NOT PINNED" in got["reason"], f"{label}: {got}")
+            expect("SKIPPED (NOT VERIFIED): lint" in out.splitlines()[-1], out)
+    # A script that starts the tool itself: which one it ran cannot be told,
+    # even when the script's own --version looks like a pinned ruff.
+    script = write(os.path.join(tmp, "lint-wrapper"), "#!/bin/sh\necho ruff 0.16.4\n", 0o755)
+    _code, out, got = _unpinned(os.path.join(tmp, "script"), "ruff", "ruff 0.16.4",
+                                argv=[script])
+    expect(got["state"] == "SKIP" and "NOT PINNED" in got["reason"], f"script: {got}\n{out}")
+    # The heavy phase records it through heavy-part.json.
+    _code, out, got = _unpinned(os.path.join(tmp, "heavy"), "pylint", "pylint 3.3.0\nPython 3.12.3",
+                                phase="heavy")
+    expect(got["state"] == "SKIP" and got["rc"] == 77, f"heavy: {got}\n{out}")
+
+
 def case_no_step_launches_pwsh_directly(tmp: str) -> None:
     """T-0506: every pwsh a step starts goes through scripts/pwsh-isolated.sh,
     which gives it a private startup-profile cache."""
@@ -2987,6 +3111,11 @@ CASES = [
     case_timeout_kills_group_outliving_leader,
     case_no_step_launches_pwsh_directly,
     case_module_need_missing_is_skip,
+    case_gate_venv_tool_is_taken_by_absolute_path,
+    case_gate_venv_unusable_is_never_a_pass,
+    case_gate_venv_ruff_no_new_runs_the_pinned_ruff,
+    case_gate_venv_pytest_steps_use_the_venv,
+    case_unpinned_lint_clean_run_is_not_a_pass,
     case_map_cross_cutting_rule_kept_in_both_tiers,
     case_map_every_matched_rule_appears_exactly_once,
     case_map_default_trigger_is_nothing_left_after_always_and_reach,

@@ -118,12 +118,21 @@ verify_trust.py's check -- use this runner on this repo's own map only until
 R-81 owns trust. Not run on Windows here: INFERRED that `bash -c` resolves as the
 table steps' `bash` does.
 
-Pinned tools (CLDDEV-235): the steps that need ruff, pylint or markdown take
-them from the venv scripts/gate-venv.py builds (--gate-venv, else
-$CREW_GATE_VENV, else its default location when that exists; `none` turns it
-off). No venv: PATH as before, and the run says NOT PINNED. A venv that is not
-what the spec says, or cannot be checked: those steps are COULD-NOT-TELL, never
-run from PATH instead. Every other step keeps this interpreter.
+Pinned tools (CLDDEV-235, CLDDEV-283): the pytest steps and the steps that need
+ruff, pylint or markdown take them from the venv scripts/gate-venv.py builds
+(--gate-venv, else $CREW_GATE_VENV, else its default location when that exists;
+`none` turns it off), with the venv first on the step's PATH, so a script that
+starts `ruff` itself (ruff-no-new) gets the pinned one. A venv that is not what
+the spec says, or cannot be checked: those steps are COULD-NOT-TELL, never run
+from PATH instead. Every other step keeps this interpreter.
+
+No venv: PATH as before, and the run says NOT PINNED. A lint step (one that
+needs ruff or pylint) that exits 0 is then PASS only when the PATH tool reports
+a version matching gate-venv.py's lint pins (pylint: its python too); otherwise,
+including a script that starts the tool itself and a version that cannot be
+read, it is recorded as exit 77, SKIP, NOT VERIFIED, as `gate-venv.py run
+--fallback` does. A finding still FAILs. Unpinned pytest and markdown steps are
+not downgraded.
 
 Windows: the kill path uses CREATE_NEW_PROCESS_GROUP and `taskkill /T`. Not
 verified on a Windows host.
@@ -287,7 +296,8 @@ TABLE = (
                 "shell-suites.yml"),
     Step("ruff", "cheap", ("ruff", "check", "."), needs=("ruff",),
          ci=(("pylint.yml", "ruff check ."),)),
-    Step("ruff-no-new", "cheap", (PY, "{ruff_no_new}", "{root}"), needs=("path:{ruff_no_new}",)),
+    Step("ruff-no-new", "cheap", (PY, "{ruff_no_new}", "{root}"),
+         needs=("path:{ruff_no_new}", "ruff")),
     Step("check-tooling-pr", "cheap", (PY, "scripts/check-tooling-pr.py")),
 
     Step("pytest-combined", "heavy",
@@ -762,8 +772,10 @@ def print_list(steps: list) -> None:
 
 # ---- the pinned tool venv (CLDDEV-235) ------------------------------------
 
-# A step with one of these needs takes its tool from the venv.
+# A step with one of these needs takes its tool from the venv, as does a pytest
+# step. A lint step's clean run is not a pass unless its tool is pinned.
 PINNED_NEEDS = ("ruff", "pylint", "module:markdown")
+LINT_TOOLS = ("ruff", "pylint")
 
 
 def _gate_venv_module():
@@ -804,16 +816,64 @@ def resolve_gate_venv(flag: str | None, env) -> dict | None:
 
 def gate_venv_line(gate: dict | None) -> str:
     if gate is None:
-        return "[gate-venv] NOT PINNED: using PATH (build it: python3 scripts/gate-venv.py build)"
+        return ("[gate-venv] NOT PINNED: using PATH; a clean lint run by an unpinned tool is SKIP "
+                "(build it: python3 scripts/gate-venv.py build)")
     if gate["code"] != 0:
-        return (f"[gate-venv] {gate['path']} NOT USABLE (lint steps are COULD-NOT-TELL): "
-                f"{'; '.join(gate['problems'])}")
+        return (f"[gate-venv] {gate['path']} NOT USABLE (lint and pytest steps are "
+                f"COULD-NOT-TELL): {'; '.join(gate['problems'])}")
     return (f"[gate-venv] {gate['path']} ruff {gate['versions'].get('ruff')}, "
             f"pylint {gate['versions'].get('pylint')}")
 
 
 def _pinned(step: Step) -> bool:
-    return any(need in PINNED_NEEDS for need in step.needs)
+    return step.pytest or any(need in PINNED_NEEDS for need in step.needs)
+
+
+def unpinned_lint(step: Step, argv: list) -> list:
+    """Why a clean run of this lint step, with no venv, proves nothing: [] when
+    it is not a lint step, or every tool it needs is the step's own command and
+    reports a version matching gate-venv.py's lint pins. Anything that cannot be
+    told is a problem, never a match."""
+    needs = [need for need in step.needs if need in LINT_TOOLS]
+    if not needs:
+        return []
+    try:
+        tools = _gate_venv_module()
+    except (OSError, ImportError, SyntaxError) as exc:
+        return [f"scripts/gate-venv.py cannot be loaded: {exc}"]
+    entry = tools.SETS["lint"]
+    wanted = dict(tools.split_requirement(r) for r in entry["requirements"])
+    problems = []
+    for tool in needs:
+        if step.argv[0] != tool:
+            problems.append(f"no venv, and which {tool} the step's script runs cannot be told")
+            continue
+        try:
+            text = tools.capture([argv[0], "--version"])
+            found = re.search(rf"(?m)^{tool} (\S+)", text)
+            if found is None:
+                problems.append(f"{tool}: its --version output names no version")
+            elif not tools.satisfies(found.group(1), wanted[tool]):
+                problems.append(f"{tool} {found.group(1)} does not satisfy {wanted[tool]}")
+            if tool == "pylint":
+                python = re.search(r"(?m)^Python (\d+\.\d+)\.", text)
+                if python is None or python.group(1) != entry["python"]:
+                    problems.append(f"pylint runs on python {python.group(1) if python else '?'}, "
+                                    f"the spec says {entry['python']}")
+        except tools.Unknown as exc:
+            problems.append(f"{tool}: {exc}")
+    return problems
+
+
+def step_env(step: Step, ctx) -> dict | None:
+    """The venv first on PATH for a step that takes its tools from it, else
+    None (inherit): what the step starts by name is pinned too."""
+    if ctx.gate is None or ctx.gate["code"] != 0 or not _pinned(step):
+        return None
+    env = dict(os.environ)
+    env["PATH"] = os.path.dirname(ctx.gate["python"]) + os.pathsep + env.get("PATH", os.defpath)
+    env["VIRTUAL_ENV"] = ctx.gate["path"]
+    return env
 
 
 # ---- step execution -------------------------------------------------------
@@ -913,9 +973,10 @@ def preflight(step: Step, ctx: Context, argv: list):
         if argv and argv[0] == need:
             argv[0] = found
     if step.pytest:
-        if not ctx.importable("pytest"):
+        python = ctx.python_for(step)
+        if not ctx.importable("pytest", python):
             return CNT, "pytest not importable"
-        if "-n" in step.argv and not ctx.importable("xdist"):
+        if "-n" in step.argv and not ctx.importable("xdist", python):
             return CNT, "pytest-xdist not importable (never run serially in its place)"
     return None
 
@@ -977,10 +1038,11 @@ def run_step(step: Step, ctx: Context) -> dict:
                          "(symlinks resolved) or could not be opened")
         return res
     fd, cwd = opened
+    unpinned = unpinned_lint(step, argv) if ctx.gate is None else []
     started_at = time.monotonic()
     try:
         rc, timed_out, started, note = spawn_and_wait(argv, cwd, res["log"], step.timeout,
-                                                      ctx.grace)
+                                                      ctx.grace, env=step_env(step, ctx))
     finally:
         if fd is not None:
             os.close(fd)
@@ -991,6 +1053,11 @@ def run_step(step: Step, ctx: Context) -> dict:
         reason = note
     if STOP.is_set() and state != PASS:
         state, reason = CNT, f"runner stopped by a signal while this step ran ({reason})"
+    if state == PASS and unpinned:
+        # The tool exited 0; the step records 77, as `gate-venv.py run --fallback` returns.
+        res["rc"], state = EXIT_SKIP, SKIP
+        reason = (f"exit 77: NOT PINNED, NOT VERIFIED: {'; '.join(unpinned)}; nothing found is not "
+                  "a pass; run python3 scripts/gate-venv.py build")
     res["state"], res["reason"] = state, reason
     return res
 
