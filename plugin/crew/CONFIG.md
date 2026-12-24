@@ -2,7 +2,7 @@
 
 Generated from the code by `python3 docs/guides/crew/src/config_reference.py --write`. Do not edit by hand: `python3 scripts/check-marketplace.py` fails when this file is stale.
 
-108 keys: 69 settable in the machine-global file, 39 repo-only.
+128 keys: 89 settable in the machine-global file, 39 repo-only.
 
 One line per key below. Everything else is in `docs/configuration/` beside this file:
 
@@ -99,6 +99,21 @@ One line per key below. Everything else is in `docs/configuration/` beside this 
 | `git.forbiddenTrailers` | both | `[]` | `core` | Commit trailer tokens the owner forbids, reported by `/crew:done`. The two layers combine by union, so a repo can add a token and never remove the machine owner's; a value that is not a list of tokens makes the list unknown, never empty (docs/crew/config-rationale.md). |
 | `scope.mode` | repo | `"off"` | `core` | Whether the scope guard enforces a ticket's Touch list; a value outside these fails closed to `block`. |
 | `scope.allowCliApproval` | repo | `false` | `core` | Whether a CLI-written approval receipt counts; only exactly `true` allows it. `autopilot.approval: self` or `risk` needs it, and `autopilot.mode: plan` or `backlog`, to approve anything. A hand edit by the owner in the repo's `.crew/config.json` (`"scope": {"allowCliApproval": true}`); `crew_config.py --set` refuses it. |
+| `load.caps.idle.agents` | both, ratchet | `null` (repo), `20` (machine) | `core` | Maximum agents at idle load. A repo can only lower it. Reported only. |
+| `load.caps.idle.lanes` | both, ratchet | `null` | `core` | Maximum lanes at idle load. A repo can only lower it. Applies to new work in enforce mode. |
+| `load.caps.idle.suites` | both, ratchet | `null` (repo), `2` (machine) | `core` | Maximum suites at idle load. A repo can only lower it. Applies to new work in enforce mode. |
+| `load.caps.idle.landers` | both, ratchet | `null` (repo), `1` (machine) | `core` | Maximum landers at idle load. A repo can only lower it. Reported only. |
+| `load.caps.idle.watchers` | both, ratchet | `null` (repo), `4` (machine) | `core` | Maximum watchers at idle load. A repo can only lower it. Reported only. |
+| `load.caps.busy.agents` | both, ratchet | `null` (repo), `8` (machine) | `core` | Maximum agents at busy load. A repo can only lower it. Reported only. |
+| `load.caps.busy.lanes` | both, ratchet | `null` (repo), `2` (machine) | `core` | Maximum lanes at busy load. A repo can only lower it. Applies to new work in enforce mode. |
+| `load.caps.busy.suites` | both, ratchet | `null` (repo), `1` (machine) | `core` | Maximum suites at busy load. A repo can only lower it. Applies to new work in enforce mode. |
+| `load.caps.busy.landers` | both, ratchet | `null` (repo), `1` (machine) | `core` | Maximum landers at busy load. A repo can only lower it. Reported only. |
+| `load.caps.busy.watchers` | both, ratchet | `null` (repo), `2` (machine) | `core` | Maximum watchers at busy load. A repo can only lower it. Reported only. |
+| `load.caps.overloaded.agents` | both, ratchet | `null` (repo), `3` (machine) | `core` | Maximum agents at overloaded load. A repo can only lower it. Reported only. |
+| `load.caps.overloaded.lanes` | both, ratchet | `null` (repo), `0` (machine) | `core` | Maximum lanes at overloaded load. A repo can only lower it. Applies to new work in enforce mode. |
+| `load.caps.overloaded.suites` | both, ratchet | `null` (repo), `0` (machine) | `core` | Maximum suites at overloaded load. A repo can only lower it. Applies to new work in enforce mode. |
+| `load.caps.overloaded.landers` | both, ratchet | `null` (repo), `0` (machine) | `core` | Maximum landers at overloaded load. A repo can only lower it. Reported only. |
+| `load.caps.overloaded.watchers` | both, ratchet | `null` (repo), `1` (machine) | `core` | Maximum watchers at overloaded load. A repo can only lower it. Reported only. |
 | `autopilot.mode` | both, stricter wins | `"off"` | `autopilot` | Only the exact strings `plan` (one ticket per run) and `backlog` (L-0541: a goal's tickets in dependency order, inside the caps) arm `/crew:autopilot`; anything else reads as off, with a warning. |
 | `autopilot.maxPhases` | both, stricter wins | `12` | `autopilot` | Phases one run may take; anything but a positive integer reads as 12, with a warning. |
 | `autopilot.deploy` | both, stricter wins | `"none"` | `autopilot` | Where a deploy may run without asking; anything else reads as `none`. |
@@ -122,4 +137,9 @@ One line per key below. Everything else is in `docs/configuration/` beside this 
 | `unattendedCloud.aws.nonProd` | machine-only | `{}` | `cloud` | Environment name -> `{profile, identity, region?}` (region optional, default `us-east-1`) for `launch --environment NAME`; usable only where the repo's `environments.nonProd` agrees. Machine file only. |
 | `production.hours` | machine-only | `null` | `cloud` | Protected business hours. Machine file only. Report-only until R-45 wires it. |
 | `production.windows` | machine-only | `[]` | `cloud` | Owner-confirmed change windows. Machine file only. Protected. Report-only until R-45 wires it. |
+| `load.mode` | machine-only | `"warn"` | `core` | Report limits with warn, apply wave and suite limits with enforce, or disable sampling with off. |
+| `load.busyCpuPct` | machine-only | `60` | `core` | CPU use reaches this percentage for busy load. |
+| `load.overloadedCpuPct` | machine-only | `85` | `core` | CPU use reaches this percentage for overloaded load. |
+| `load.busyFreeMemPct` | machine-only | `25` | `core` | Free memory falls below this percentage for busy load. |
+| `load.overloadedFreeMemPct` | machine-only | `10` | `core` | Free memory falls below this percentage for overloaded load. |
 | `verifyTrust.autoOwners` | machine-only | `[]` | `core` | Owners whose repos the verify gate trusts when the verify map matches main. Machine file only, hand-edited. Read by nothing until CLDDEV-33. |

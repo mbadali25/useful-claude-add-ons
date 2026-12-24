@@ -63,8 +63,22 @@ enforcement durable across that boundary; only the plugin being active does.
 
 ## Phase 0 — Platform
 
+**Ignore `.crew/` first, before writing anything under it**, so that no
+`git add -A` between phases can stage crew state.
+
+<!-- crew-ignore-policy:list -->
+Write the gitignore block from `SKILL.md` §3c — `.crew/*` ignored, the named
+un-ignore list `!.crew/codemap/`, `!.crew/endpoints.json`, `!.crew/verify.json`,
+`!.crew/standards.md`, then `.crew/.approved-*` and the rest. Add it to
+`.gitignore` (create the file if absent), keeping the lines already there. Copy §3c's order for readability; only one
+ordering is load-bearing, and it is that `.crew/*` comes BEFORE the negations —
+written after them it suppresses all four. `.crew/transcripts/` is inside that
+block and is the one nobody may drop: raw transcripts contain everything the
+session saw, including any secret that reached it.
+
 Run `platform.sh` (or `platform.ps1` on native Windows). Record the `platform`
-block in `.crew/config.json`. Act on `windows-mount` and `crlfDetected` per
+block in `.crew/config.json`; in a file this phase creates, that block is the
+only key, which is how Phase 1 tells it from an existing config. Act on `windows-mount` and `crlfDetected` per
 `crew-setup/platform.md`, and ask before re-cloning anything.
 
 **Then resolve the toolchain**, which is the half that actually blocks work:
@@ -79,7 +93,7 @@ not on this shell's PATH but does exist inside WSL is, because a bare
 reports that as a **failed check** rather than a missing tool - and someone
 spends an afternoon on a config bug that does not exist.
 
-Write the resolved form into config, and later into `.crew/verify.json`:
+Write the resolved form into config (inside the `platform` block), and later into `.crew/verify.json`:
 `terraform` if native, `wsl.exe -e terraform` if it only lives in WSL. Resolve
 once here; never branch at runtime. If a tool is WSL-only, say the two things
 that bite - `/mnt/c` is dramatically slower than the WSL filesystem, and
@@ -94,7 +108,7 @@ whether I want the in-WSL clone it offers. On `not-installed`, print the
 recommendation it gives and never run it. See "Choosing the shell route on
 Windows" in `crew-setup/platform.md`.
 
-**Done when:** platform recorded, every tool the repo needs resolved to a form
+**Done when:** the §3c block is in `.gitignore`, platform recorded, every tool the repo needs resolved to a form
 that runs on this machine, any CRLF or filesystem issue either fixed or
 explicitly accepted by me, and on native Windows the shell route probed,
 measured when WSL is usable, and its mode chosen.
@@ -141,13 +155,17 @@ the answers above — do not hand-write the JSON; that file (and the heal path
 that recreates it if it ever goes missing) both come from the same
 `crew_config.py`, and a hand-typed copy is a fourth place for it to drift.
 
+**A config is new when `.crew/config.json` is absent, or holds nothing but the
+`platform` block** — that second file is what Phase 0 writes, not a config
+someone chose. Fill in the template around it and keep its `platform` values.
+
 **Then set `scope.mode` to `"auto"` in that new file** — the one value you
 change from the template unasked. A new crew repo gets the ticket contract:
 the scope guard and the completion audit *report* for the first ten tickets,
 then *block*. The template and the shipped default stay `off`, so a repo whose
-`.crew/config.json` already exists keeps whatever `scope` it has (none means
-`off`); never add or change `scope` on an existing file. Tell the user in one
-line, and that `"off"` turns it back off.
+`.crew/config.json` already exists (any key besides `platform`) keeps whatever
+`scope` it has (none means `off`); never add or change `scope` on an existing
+file. Tell the user in one line, and that `"off"` turns it back off.
 
 **The CLAUDE.md, whether or not one already exists.** Run:
 
@@ -241,14 +259,9 @@ declares a time-boxed incident, the verify and promote gates stand down and
 record what they skipped, and it expires on its own. Set
 `emergency.standDown: false` if this repository must never skip a gate.
 
-<!-- crew-ignore-policy:list -->
-Write the gitignore block from `SKILL.md` §3c — `.crew/*` ignored, the named
-un-ignore list `!.crew/codemap/`, `!.crew/endpoints.json`, `!.crew/verify.json`,
-`!.crew/standards.md`, then `.crew/.approved-*` and the rest. Copy §3c's order for readability; only one
-ordering is load-bearing, and it is that `.crew/*` comes BEFORE the negations —
-written after them it suppresses all four. `.crew/transcripts/` is inside that
-block and is the one nobody may drop: raw transcripts contain everything the
-session saw, including any secret that reached it.
+Check that `.gitignore` carries the `SKILL.md` §3c block Phase 0 writes, and add
+it as Phase 0 describes if it does not (`--phase 1` alone, or a repo set up
+before that step existed).
 
 Then the language patterns, without asking (owner decision, T-0039): run
 `python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_gitignore.py apply --root .` and show its diff and

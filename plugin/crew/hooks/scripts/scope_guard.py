@@ -2937,7 +2937,7 @@ def _machine_config_refusal(command, written, tool, cwd):
     # The joined reading loses the quotes around a literal commit message.
     message = tool == "Bash" and isinstance(written, str) and _COMMIT_MESSAGE.fullmatch(written)
     if tool == "Bash" and _as_written(command, written):
-        command = scope_data.without_reads(command)
+        command = scope_data.without_git_names(scope_data.without_reads(command))
     # Check variable destinations before joining turns $HOME\out into $HOMEout.
     variable_dest = "$" in command and _variable_destination(command.replace("\\", "/"))
     given = (command, _QUOTE_RE.sub("", command))
@@ -2993,7 +2993,8 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None, deep=None
     as given and `tool` its shell: only they can grant the file-command
     exemption, because a joined reading can make several lines look like one.
     Without both there is none. The property shapes are read on this reading.
-    `deep` False runs only the cheap checks, True only `_trust_scan_refusal`, None both."""
+    `deep` False runs only the cheap checks, True only `_trust_scan_refusal`, None both, and a
+    budget only the check of paths held in variables."""
     if _text_only_command(written, tool):
         # Its words are text (CLDDEV-179): only the store override stays refused by name.
         if _STORE_OVERRIDE_RE.search(command):
@@ -3001,16 +3002,14 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None, deep=None
         return None
     plain = isinstance(written, str) and _plain_file_command(written, tool)
     command = _without_message_arguments(command, tool)
+    if isinstance(deep, scope_data.Budget):
+        return deep.refusal(command, tool, _as_written(command, written), _AUTO_REFUSAL)
     if deep:
         return _trust_scan_refusal(command, plain, tool, written)
     changed = _machine_config_refusal(command, written, tool, cwd)
     if changed:
         return changed
-    previous = None
-    for text in (command, _QUOTE_RE.sub("", command)):
-        if text == previous:
-            continue
-        previous = text
+    for text in dict.fromkeys((command, _QUOTE_RE.sub("", command))):
         if ("settings" in text.lower() and _WRITES_RE.search(text)
                 and _SETTINGS_NAME.search(text)
                 and (_TRUST_ENV_NAME.search(text) or scope_data.slashed_trust_name(text, written))):
@@ -3073,7 +3072,7 @@ def trust_refusal(data):
         command = _strip_heredocs(command, tool, "prose")
         # Each distinct reading once, as `shell_refusal` does; cheap checks first (CLDDEV-215 review 6).
         readings = dict.fromkeys(_joined(command))
-        for deep in (False, True):
+        for deep in (False, True, scope_data.Budget()):  # the last for what the others allow
             for reading in readings:
                 reason = _trust_reading_refusal(reading, command, tool, data.get("cwd"), deep)
                 if reason:

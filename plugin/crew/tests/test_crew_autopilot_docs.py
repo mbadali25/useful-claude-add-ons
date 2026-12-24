@@ -25,7 +25,7 @@ from test_crew_autopilot import (T, _approved, _ledger, _receipt, _receipt_ok, _
 
 def _docs(monkeypatch, status, *missing, reason="scope base abc (recorded)"):
     rows = [{"doc": doc, "verdict": "MISSING", "reason": "owed"} for doc in missing]
-    monkeypatch.setattr(crew_docs_check, "ticket_docs", lambda root, ticket: {
+    monkeypatch.setattr(crew_docs_check, "ticket_docs", lambda root, ticket, **_kw: {
         "status": status, "reason": reason, "documents": rows,
         "not_measured": ["adr", "runbooks"], "base_source": "record"})
 
@@ -83,7 +83,7 @@ def test_next_docs_unknown_never_reruns_docs(tmp_path, monkeypatch):
 def test_next_docs_check_that_raises_stops(tmp_path, monkeypatch):
     root = _before_review(tmp_path, monkeypatch, refresh="fresh")
 
-    def boom(root, ticket):
+    def boom(root, ticket, **_kw):
         raise RuntimeError("git vanished")
     monkeypatch.setattr(crew_docs_check, "ticket_docs", boom)
 
@@ -236,17 +236,82 @@ def test_real_docs_check_drives_next_from_missing_changelog_to_review(tmp_path, 
     _write(root, "CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n\n## [0.1.0]\n")
     git(root, "add", "-A")
     git(root, "commit", "-qm", "a marketplace with one plugin")
+    head = git(root, "rev-parse", "HEAD")
+    # On a ticket branch: on the integration branch a bump cannot be told to be the
+    # ticket's (review 1, F1) and reads `unknown`.
+    git(root, "checkout", "-qb", "feature")
     scope_base.record(str(root), T)
+    assert scope_base.resolve(str(root), T)[0] == head
     _ledger(root, [_round(1, "CLEAN")], state="ACCEPTED", receipt=_receipt(1))
     _receipt_ok(monkeypatch, False)
     _refresh(monkeypatch, "fresh")
     _write(root, "plugin/widget/app.py", "x = 2\n")
+    # The change bumps its version: since 2026-12-01 ("Pre-landing mode") a line naming
+    # the unchanged 0.2.0 no longer satisfies the strict check autopilot runs.
+    _write(root, ".claude-plugin/marketplace.json", json.dumps({"name": "m", "plugins": [
+        {"name": "widget", "source": "./plugin/widget", "version": "0.2.1"}]}))
 
     owed = _next(root)
     _write(root, "CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n\n"
-           "- `widget` 0.2.0: app counts to two\n\n## [0.1.0]\n")
+           "- `widget` 0.2.1: app counts to two\n\n## [0.1.0]\n")
     written = _next(root)
 
     assert (owed["phase"], owed["stop"], owed["command"]) == ("docs", False, f"/crew:docs {T}")
-    assert "CHANGELOG.md (widget 0.2.0)" in owed["reason"]
+    assert "CHANGELOG.md (widget 0.2.1)" in owed["reason"]
     assert (written["phase"], written["stop"]) == ("review", False), written
+
+
+# --- pre-landing mode: owner decision 2026-12-01 ("Pre-review call only") ---------
+# The pre-review docs call passes pending_bump; the check after an accepted receipt,
+# right before /crew:done, stays strict. Real ticket_docs, on a feature branch (the
+# flag is ignored on main).
+
+def _unbumped_widget(tmp_path, monkeypatch):
+    root = _approved(tmp_path)
+    _write(root, ".claude-plugin/marketplace.json", json.dumps({"name": "m", "plugins": [
+        {"name": "widget", "source": "./plugin/widget", "version": "0.2.0"}]}))
+    _write(root, "plugin/widget/app.py", "x = 1\n")
+    _write(root, "CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n\n## [0.1.0]\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "a marketplace with one plugin")
+    head = git(root, "rev-parse", "HEAD")
+    git(root, "checkout", "-qb", "feature")
+    scope_base.record(str(root), T)
+    # The range starts where widget is 0.2.0, so the change below is "unchanged", not new.
+    assert scope_base.resolve(str(root), T)[0] == head
+    _ledger(root, [_round(1, "CLEAN")], state="ACCEPTED", receipt=_receipt(1))
+    _refresh(monkeypatch, "fresh")
+    _write(root, "plugin/widget/app.py", "x = 2\n")
+    return root
+
+
+
+def test_unbumped_plugin_change_passes_the_pre_review_docs_step(tmp_path, monkeypatch):
+    root = _unbumped_widget(tmp_path, monkeypatch)
+    _receipt_ok(monkeypatch, False)
+
+    got = _next(root)
+
+    assert (got["phase"], got["stop"]) == ("review", False), got
+
+
+def test_a_forgotten_bump_still_stops_before_done(tmp_path, monkeypatch):
+    root = _unbumped_widget(tmp_path, monkeypatch)
+    _receipt_ok(monkeypatch, True)
+
+    got = _next(root)
+
+    assert (got["phase"], got["stop"]) == ("docs-after-review", True), got
+    # 0.2.0 is the unchanged version: the strict row names it and is MISSING.
+    assert "MISSING: CHANGELOG.md (widget 0.2.0)" in got["reason"], got
+
+
+def test_docs_state_passes_the_mode_through(monkeypatch):
+    seen = []
+    monkeypatch.setattr(crew_docs_check, "ticket_docs", lambda root, ticket, **kw: (
+        seen.append(kw), {"status": "ok", "reason": "", "documents": []})[1])
+
+    crew_autopilot_docs.before_review("r", T, lambda *a, **k: a)
+    crew_autopilot_docs.after_review("r", T, lambda *a, **k: a)
+
+    assert seen == [{"pending_bump": True}, {"pending_bump": False}]

@@ -12,14 +12,14 @@
     ... after two recorded runs          docs                stop
   receipt current, documents owed        docs-after-review   stop, nothing written
 
-The docs phase runs before the refresh and every review round, so the review
-receipt covers the documents. A MISSING line from `crew_docs_check.ticket_docs`
-is owed, and `/crew:docs` can write it; its `unknown` (no trusted scope base,
-an unreadable docs.json, git that could not read a base blob) and a check that
-raised or will not import stop at once as `docs-unknown`, because another run
-cannot settle them -- never read as ok, never rerun. After each
-`/crew:docs <id>` the command runs `tracker --after "/crew:docs <id>"`, which
-records the attempt; two attempts recorded since the latest review round stop
+The docs phase runs before the refresh and every review round, so the review receipt covers the documents. That call
+and `tracker --after "/crew:docs <id>"` pass `pending_bump=True`, as `/crew:implement` step 6 does: the bump comes
+at land, so an unbumped plugin change is `pending at land`, not owed. The check after an accepted receipt stays strict,
+like `/crew:done` check 5: a forgotten bump stops there as `docs-after-review`. A MISSING line from `ticket_docs`
+is owed, and `/crew:docs` can write it; its `unknown` (no trusted scope base, an unreadable docs.json, git that could
+not read a base blob) and a check that raised or will not import stop at once as `docs-unknown`, because another run
+cannot settle them -- never read as ok, never rerun. After each `/crew:docs <id>` the command runs
+`tracker --after "/crew:docs <id>"`, which records the attempt; two attempts recorded since the latest review round stop
 with the documents named, and only a recorded attempt exempts the rerun from
 `no-progress`. A document owed after an accepted receipt stops as
 `docs-after-review`: writing it would stale the receipt.
@@ -79,7 +79,7 @@ def _ap():
     return importlib.import_module("crew_autopilot")
 
 
-def _docs_state(root, ticket):
+def _docs_state(root, ticket, pending_bump=False):
     """`{"state": ok|missing|unknown, "missing": [...], "reason"}` from
     T-0022's `crew_docs_check.ticket_docs`. `missing` only for the check's
     own `missing`, which a `/crew:docs` run can fix; anything else -- its
@@ -90,7 +90,7 @@ def _docs_state(root, ticket):
     except ImportError:
         return {"state": DOCS_UNKNOWN, "missing": [], "reason": DOCS_UNAVAILABLE}
     try:
-        result = check.ticket_docs(root, ticket)
+        result = check.ticket_docs(root, ticket, pending_bump=pending_bump)
     except Exception as exc:  # pylint: disable=broad-except
         return {"state": DOCS_UNKNOWN, "missing": [],
                 "reason": f"the docs check could not run ({exc})"}
@@ -110,7 +110,7 @@ def before_review(top, ticket, answer):
     when the documents read ok, else `next`'s answer (`docs-unknown` stops at
     once; `docs` runs `/crew:docs`, or stops after DOCS_ATTEMPTS recorded
     runs). `docs_rerun` marks a recorded rerun, exempt from `no-progress`."""
-    docs = _docs_state(top, ticket)
+    docs = _docs_state(top, ticket, pending_bump=True)
     if docs["state"] == DOCS_UNKNOWN:
         return answer("docs-unknown", True, f"{docs['reason']} - another /crew:docs run "
                       "cannot settle this; a human looks")
@@ -193,7 +193,7 @@ def record_docs_attempt(root, ticket):
         # Never reset a record that cannot be read: it reads as spent.
         raise RuntimeError(f"{ap._rel(top, path)} is unreadable; "  # pylint: disable=protected-access
                            "not overwritten")
-    docs = _docs_state(top, ticket)
+    docs = _docs_state(top, ticket, pending_bump=True)
     plan, rounds = _review_position(top, ticket)
     attempts.append({"plan": plan, "round": rounds, "missing": docs["missing"],
                      "state": docs["state"]})

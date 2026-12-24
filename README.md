@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 1.3.331**: The gate runner uses the gate venv for ruff-no-new and pytest, and an unpinned clean lint run is not a pass.
-- **crew 1.3.330**: The environment guard reads text as sh, posix-mode bash, busybox, flock, script and `sudo -s` run it.
+- **repository tooling**: Measure crew hook process counts and latency. A new script, `scripts/measure-crew-hooks.py`, measures how many processes crew's hooks start and how long they take; the baseline measurement itself is still to be taken.
+- **crew 1.3.338**: Scope guard refuses a machine config path held in shell variables. The scope guard now refuses a write that may reach the machine config when part of its path comes from a shell variable or substitution.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

@@ -445,6 +445,14 @@ def test_mode_recommends_layer_default(tmp_path, layer, default):
     assert "recommended" in row["choices"][0]["tags"]
 
 
+@pytest.mark.parametrize("path, default", [("load.mode", "warn"), ("load.caps.busy.lanes", 2)])
+def test_machine_load_rows_show_the_machine_default(tmp_path, path, default):
+    """The load defaults live in the machine template; the repo one holds nulls."""
+    root, gpath = _repo(tmp_path)
+    row, = [r for r in _rows(menu.menu_spec(root, "machine", gpath)) if r["path"] == path]
+    assert row["default"] == row["recommendation"]["value"] == default
+
+
 def test_recommendation_is_listed_first(tmp_path):
     root, gpath = _repo(tmp_path)
 

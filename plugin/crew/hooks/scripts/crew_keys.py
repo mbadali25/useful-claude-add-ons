@@ -101,6 +101,8 @@ AUTOCLEAR_METHOD_VALUES = _union_in_order(
 # The first template (e9bf1438, crew 0.11.0) predates the version history the
 # backfill can see, so a key it already declared reads "0.11.0 or earlier".
 FIRST = "<=0.11.0"
+# For a key whose PR does not bump the version: the lander replaces it with the number.
+AT_LANDING = "set at landing"
 
 
 def _row(summary, kind, values=None, since=None, source=None, type_=None,
@@ -632,6 +634,7 @@ _FAMILY_OF_KEY = {
     "environments.preProduction": "cloud",
 }
 _FAMILY_OF_SEGMENT = {
+    "load": "core",
     "verifyTrust": "core",
     "qa": "providers", "dev": "providers", "secondOpinion": "providers",
     "guards": "guards",
@@ -653,6 +656,25 @@ def family_of(key):
         return _FAMILY_OF_KEY[key]
     return _FAMILY_OF_SEGMENT.get(key.split(".", 1)[0], "core")
 
+
+_LOAD_SINCE = "1.3.337"  # CLDDEV-301: the released version that added load.*
+KEY_META["load.mode"] = _row("Report limits with warn, apply wave and suite limits with "
+                              "enforce, or disable sampling with off.", "tuple",
+                              crew_state.LOAD_MODES, _LOAD_SINCE)
+for _metric in ("CpuPct", "FreeMemPct"):
+    for _tier in ("busy", "overloaded"):
+        _condition = "CPU use reaches" if _metric == "CpuPct" else "Free memory falls below"
+        KEY_META[f"load.{_tier}{_metric}"] = _row(
+            f"{_condition} this percentage for {_tier} load.", "type", None,
+            _LOAD_SINCE, _S + "crew_config.py", type_="percentage from 0 to 100")
+for _tier, _limits in crew_state.LOAD_DEFAULTS["caps"].items():
+    for _kind, _limit in _limits.items():
+        _effect = ("Reported only." if _kind in ("agents", "landers", "watchers")
+                   else "Applies to new work in enforce mode.")
+        KEY_META[f"load.caps.{_tier}.{_kind}"] = _row(
+            f"Maximum {_kind} at {_tier} load. A repo can only lower it. {_effect}",
+            "type", None, _LOAD_SINCE, _S + "crew_config.py",
+            type_="nonnegative integer" + (" or null (maxLanes)" if _limit is None else ""))
 
 for _key, _row_ in KEY_META.items():
     _row_["family"] = family_of(_key)
@@ -708,6 +730,7 @@ def values_of(key):
 # the request URL, so a cloned repo may not choose it).
 _MACHINE_ONLY = (tuple("context.autoClear." + k for k in crew_state.AUTOCLEAR_MACHINE_ONLY_KEYS)
                  + tuple("production." + k for k in crew_state.PRODUCTION_MACHINE_ONLY_KEYS)
+                 + crew_state.LOAD_MACHINE_PATHS
                  + tuple("verifyTrust." + k for k in crew_state.VERIFY_TRUST_MACHINE_ONLY_KEYS)
                  + tuple("notify." + k for k in crew_notify.GLOBAL_ONLY_KEYS))
 
@@ -728,6 +751,8 @@ def layer_of(key):
         return "machine-only"
     if not crew_config.is_global_path(key):
         return "repo"
+    if key.startswith("load.caps."):
+        return "both, ratchet"
     if key in crew_guards.PERSONAL_KEYS:
         return "both, stricter wins"
     if crew_guards.ratchet_spec(key) is not None:
@@ -786,7 +811,7 @@ def problems():
             out.append(f"bad arrival version: {key} ({since!r})")
         elif since is None or not since.strip():
             out.append(f"no arrival version: {key}")
-        elif since != FIRST and not re.fullmatch(r"\d+\.\d+\.\d+", str(since)):
+        elif since not in (FIRST, AT_LANDING) and not re.fullmatch(r"\d+\.\d+\.\d+", str(since)):
             out.append(f"bad arrival version: {key} ({since!r})")
         if layer_of(key) not in LAYERS:
             out.append(f"no layer class: {key} ({layer_of(key)!r})")

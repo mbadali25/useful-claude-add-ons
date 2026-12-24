@@ -55,7 +55,10 @@ T-0074 and the tracker step T-0022. `replan-check` is L-0670 and `approve`
 refuses what it refuses. `sleep-note` is L-0653. The auto-accept extension is
 L-0510; implement's `status: review` edit keeps the approval (T-0026); the
 FINDINGS stop wording is L-0666 over T-0043 (owner 2026-10-07). A document owed
-after the receipt is `docs-after-review`.
+after the receipt is `docs-after-review`. The docs phase before review runs the
+check in its pre-landing mode (`pending_bump=True`) and the check after the
+receipt is strict (owner decision 2026-12-01, "Pre-review call only";
+`docs/crew/pre-landing.md`).
 
 Section 4. `direction-unknown` means no INDEX row here or in the main checkout.
 `auto-replan-cap` counts `maxAutoReplans` successor plans already on the ledger.

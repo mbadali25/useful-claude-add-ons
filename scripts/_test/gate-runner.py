@@ -158,6 +158,24 @@ def expect(cond: bool, msg: str) -> None:
 
 # ---- Acceptance 1 ---------------------------------------------------------
 
+def case_suites_slot_timeout(tmp: str) -> None:
+    home = os.path.join(tmp, ".claude", "crew")
+    # Seed the machine cache so this test never samples the host.
+    thresholds = {"busyCpuPct": 60, "overloadedCpuPct": 85,
+                  "busyFreeMemPct": 25, "overloadedFreeMemPct": 10}
+    write(os.path.join(home, "config.json"), json.dumps({"load": {"mode": "enforce"}}))
+    write(os.path.join(home, "load.json"), json.dumps({
+        "time": time.time(), "better": None, "thresholds": thresholds, "level": "overloaded",
+        "signals": {"cpuPct": 99, "freeMemPct": 50}}))
+    steps = [sh_step("c", "cheap", "true"), sh_step("h", "heavy", "true", "A"),
+             sh_step("s", "solo", "true")]
+    rc, out, status = run_gate(tmp, steps, "--heavy-timeout", "0.1")
+    rows = by_name(status)
+    expect(rc != 0 and rows["c"]["state"] == "PASS" and all(
+        rows[name]["state"] == "COULD-NOT-TELL" and "suites slot" in rows[name]["reason"]
+        for name in ("h", "s")), out)
+
+
 def case_list_prints_phases(tmp: str) -> None:
     proc = subprocess.run([sys.executable, TARGET, "--list"], capture_output=True, text=True,
                           timeout=CALL_TIMEOUT, check=False, stdin=subprocess.DEVNULL)
@@ -2103,7 +2121,7 @@ def run_map_cli(tmp: str, root: str, *args: str, changed=("a/x.txt",), heavy: st
     env = {k: v for k, v in os.environ.items()
            if k not in ("HEAVY_RUN_NOCAP", "HEAVY_RUN_MEM", "HEAVY_RUN", "HEAVY_RUN_SLOT",
                         "PYTEST_ADDOPTS")}
-    env.update({"HEAVY_RUN": heavy, "HOME": tmp, "USERPROFILE": tmp})
+    env.update({"HEAVY_RUN": heavy})
     env.update(env_extra or {})
     proc = subprocess.run(argv, capture_output=True, text=True, env=env, input=stdin,
                           timeout=CALL_TIMEOUT, check=False,
@@ -3117,6 +3135,7 @@ def case_map_empty_string_flags_are_refused(tmp: str) -> None:
 
 
 CASES = [
+    case_suites_slot_timeout,
     case_list_prints_phases,
     case_one_heavy_run_call_for_both_groups,
     case_groups_parallel_then_solo,
@@ -3229,6 +3248,9 @@ def main() -> int:
             continue
         tmp = tempfile.mkdtemp(prefix="gate-runner-test-")
         try:
+            os.environ.update(HOME=tmp, USERPROFILE=tmp)
+            os.makedirs(os.path.join(tmp, ".claude", "crew"))
+            write(os.path.join(tmp, ".claude", "crew", "config.json"), '{"load":{"mode":"off"}}')
             case(tmp)
             passed += 1
             print(f"PASS {case.__name__}")
