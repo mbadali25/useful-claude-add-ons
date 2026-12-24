@@ -123,6 +123,10 @@ jobs:
       # image, a docker daemon and the model API hosts, none of which this job has.
       - name: Crew outcome eval suite
         run: python3 scripts/_test/crew-outcome-eval.py
+      # CLDDEV-128: recall quality and latency over a throwaway fixture vault.
+      # Latency is reported, not gated: shared runners are too noisy for that.
+      - name: Obsidian recall eval suite
+        run: python3 scripts/_test/recall-eval.py
       # The version-drift check resolves "when was this version set" by walking
       # marketplace.json's history, and that walk is only monotonic on a linear
       # one. Across a merge it can stop at the merge commit, which then diffs

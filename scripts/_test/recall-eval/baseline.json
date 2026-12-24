@@ -1,0 +1,157 @@
+{
+  "recorded": "2026-12-24T11:30:42.538820+00:00",
+  "commit": "a17d174d33ff2228f3d606525d6c7afc94b35dff",
+  "host": {
+    "os": "Windows",
+    "python": "3.14.10"
+  },
+  "aggregate": {
+    "cases": 16,
+    "gated": 13,
+    "gated_failed": 0,
+    "recall_at_k": 1.0,
+    "precision_at_k": 1.0,
+    "mrr": 1.0,
+    "rejected": 0,
+    "truncated": 2,
+    "held_total": 10,
+    "scan_lost": 0,
+    "gaps": 3,
+    "gaps_failing": 3,
+    "gaps_closed": []
+  },
+  "latency": {
+    "path": "crew",
+    "runs_per_query": 20,
+    "samples": 60,
+    "p50_ms": 1115.2,
+    "p95_ms": 1321.3,
+    "max_ms": 1491.5,
+    "interpreter_start_p50_ms": 105.7,
+    "p50_over_interpreter_start": 10.55,
+    "deadline_hits": null,
+    "deadline_ms": 1500,
+    "p95_over_deadline": false,
+    "misses": 0,
+    "status_counts": {
+      "hit": 60
+    },
+    "reason_counts": {
+      "": 60
+    }
+  },
+  "cases": [
+    {
+      "id": "port-collision",
+      "recall_k": 1.0,
+      "precision_k": 1.0,
+      "rr": 1.0,
+      "gap": null
+    },
+    {
+      "id": "project-match-first",
+      "recall_k": 1.0,
+      "precision_k": 1.0,
+      "rr": 1.0,
+      "gap": null
+    },
+    {
+      "id": "vault-priority-main",
+      "recall_k": 1.0,
+      "precision_k": 1.0,
+      "rr": 1.0,
+      "gap": null
+    },
+    {
+      "id": "vault-priority-ref",
+      "recall_k": 1.0,
+      "precision_k": 1.0,
+      "rr": 1.0,
+      "gap": null
+    },
+    {
+      "id": "hook-spawn-cost",
+      "recall_k": 1.0,
+      "precision_k": 1.0,
+      "rr": 1.0,
+      "gap": null
+    },
+    {
+      "id": "relevance-floor",
+      "recall_k": 1.0,
+      "precision_k": 1.0,
+      "rr": 1.0,
+      "gap": null
+    },
+    {
+      "id": "plural-stem",
+      "recall_k": 1.0,
+      "precision_k": 1.0,
+      "rr": 1.0,
+      "gap": null
+    },
+    {
+      "id": "abstain-camelcase",
+      "recall_k": null,
+      "precision_k": null,
+      "rr": null,
+      "gap": null
+    },
+    {
+      "id": "abstain-unknown",
+      "recall_k": null,
+      "precision_k": null,
+      "rr": null,
+      "gap": null
+    },
+    {
+      "id": "abstain-past-read-bound",
+      "recall_k": null,
+      "precision_k": null,
+      "rr": null,
+      "gap": null
+    },
+    {
+      "id": "snippet-cut",
+      "recall_k": 1.0,
+      "precision_k": 1.0,
+      "rr": 1.0,
+      "gap": null
+    },
+    {
+      "id": "budget-roomy",
+      "recall_k": 1.0,
+      "precision_k": 1.0,
+      "rr": 1.0,
+      "gap": null
+    },
+    {
+      "id": "budget-tight",
+      "recall_k": 1.0,
+      "precision_k": 1.0,
+      "rr": 1.0,
+      "gap": null
+    },
+    {
+      "id": "superseded-below-current",
+      "recall_k": 1.0,
+      "precision_k": 1.0,
+      "rr": 0.5,
+      "gap": "recall ignores superseded_by / decision_status; the tie falls to path order, so D-001 (superseded) ranks above D-004"
+    },
+    {
+      "id": "files-keyed-recall",
+      "recall_k": null,
+      "precision_k": null,
+      "rr": null,
+      "gap": "recall has no --file option and does not read files: frontmatter"
+    },
+    {
+      "id": "held-back-reported",
+      "recall_k": null,
+      "precision_k": null,
+      "rr": null,
+      "gap": "recall counts a held hit nowhere; the JSON has only a truncated boolean"
+    }
+  ]
+}

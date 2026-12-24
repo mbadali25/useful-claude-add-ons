@@ -1,7 +1,7 @@
 # crew guides - Markdown sources
 
 The Markdown sources for crew's user guides. `doc-builder` renders each one to
-HTML, DOCX and PDF; the rendered files are not kept here. A feature is not done
+HTML, DOCX and PDF in the parent directory. A feature is not done
 until its guide section exists (`docs/review/04-redesign.md`, "Guides").
 
 | # | Guide | Source | Produced by |
@@ -32,13 +32,20 @@ five guides here were ever built from those four.
 
 ## Built artifacts
 
-T10 built the five guides with `doc-builder` (theme `midnight`, brand
-`neutral`, rendered by LibreOffice on Linux, or by Word on Windows; never
-LibreOffice off Linux), each as HTML, DOCX and PDF in
-`docs/guides/crew/`, named `crew-<guide>.{html,docx,pdf}`. The names carry no
-crew version (C-0006; they were `crew-1.0-*` before), so a release never
-renames them. The three
-appendix sources (`daily-workflow-scope.md`, `memory-recall-proof.md`,
+Commit the HTML in `docs/guides/crew/`. DOCX and PDF files are not committed.
+When a release is published, [publish-guides.yml](../../../../.github/workflows/publish-guides.yml)
+builds them from the release tag on Linux and attaches them to the
+[GitHub release](https://github.com/mbadali25/useful-claude-add-ons/releases).
+To rebuild and replace the attachments for an existing release, run
+`gh workflow run publish-guides.yml -f tag="<existing-release-tag>"` from the repository.
+
+From the repository root, `python3 docs/guides/crew/src/build.py` writes all
+three formats locally using `doc-builder` (theme `midnight`, brand `neutral`).
+Git ignores the local DOCX and PDF files. Conversion uses LibreOffice on
+Linux only and Word on Windows. Use `--html-only` to skip conversion.
+The filenames carry no crew version (C-0006).
+
+The three appendix sources (`daily-workflow-scope.md`, `memory-recall-proof.md`,
 `auto-cycle.md`) have no `doc-builder` include mechanism to fold into their
 parent at build time, so they are folded by concatenating Markdown before
 conversion — each appendix's headings demoted one level and appended after
