@@ -1379,6 +1379,7 @@ as if it were absent.
   repo schema newer than the plugin is left alone. On the machine file it also re-binds a confirmed
   `guards.git.allow` receipt to the rewritten file, so the switch stays on (it never creates one).
   Kept values are preserved but the file is re-serialised (`1e5` becomes `100000.0`, `1.10` becomes `1.1`, `\u00e9` becomes UTF-8, inline arrays are expanded, the indent is normalised, a trailing newline is added). The backup is owner-only on POSIX only (on Windows its mode reads back 0o666, like the config itself). A write by another session landing between the final re-read and the replace, mostly on the shared machine file, is lost: there is no lock, and the backup holds what was read.
+  The first session in a crew repo per version also checks both layers. It removes safe obsolete keys after a backup; a repo rewrite makes the verify gate run again. A formatting change, pending confirmation or uncertain or enabled `guards.git.allow` holds the machine file. Unreadable files retry next session. Review held keys before manual `--apply`, then check whether the switch needs confirming again.
 - **Fix:** move a repo-only key into the repo's `.crew/config.json`, correct a typo, or wait for
   (or install) the crew version that brings the ticket. Nothing is refused while a key is inert.
 

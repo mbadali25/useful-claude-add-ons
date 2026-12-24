@@ -122,6 +122,8 @@ per repository: `--preview` first, then `--apply`, which takes a backup that `--
 `UNKNOWN`, never `0`. A config older than 0.20 (no `schema`, or 1-6) is
 upgraded by `/crew:migrate` itself in the same run; `/crew:upgrade` was removed.
 
+On the first session in a crew repo per version, platform-sync checks both config layers, backs up, and removes safe obsolete keys at their old defaults. It leaves security settings and receipts alone, and only reports the machine file while `guards.git.allow` is set. Cleanup also skips a file whose formatting would change outside the fix, and a machine file with a pending confirmation. Manual `crew_config_doctor.py --apply` remains available and may require confirming the switch again.
+
 Deeper: [Quickstart](quickstart.md).
 
 ## The lifecycle

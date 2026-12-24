@@ -3443,6 +3443,8 @@ An unrelated `"profile"` key, for example `unattendedCloud.aws.readOnly.profile`
 
 ## Removed keys and migration
 
+On the first session in a crew repo per version, platform-sync checks both config layers, backs up, and removes safe obsolete keys at their old defaults. It leaves security settings and receipts alone, and only reports the machine file while `guards.git.allow` is set. `verify_fingerprint.py` includes repo config bytes in its digest, so a repo rewrite makes the verify gate run again; it never skips a check. A pending confirmation depends on its target digest, and an enabled `guards.git.allow` receipt also binds machine file metadata. The machine file therefore requires an absent or explicitly off switch and no pending proposal, and either file an exact byte round trip, before removal. It never rebinds a receipt.
+
 Sixty keys were removed from the settings surface. Two, `tier` and `roles`, were retired because they were read only for display. The other 58 never changed behaviour from a config in any measured layer, so each is now a constant in `crew_state` at the default it held. `plugin/crew/hooks/scripts/crew_dropped.py` (`DROPPED`) is the single table: each removed key, the default it held and the constant that replaced it. Nothing else lists them, and this file does not repeat the list.
 
 A key that narrows a safety decision when set was not removed at all. A key with a measured non-default value in a real configuration stayed.

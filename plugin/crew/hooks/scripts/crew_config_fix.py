@@ -55,7 +55,12 @@ apply); 3 could not tell or could not write (unreadable file, a file nested too
 deeply to read, a repo `schema` that is not an integer, not in a git repo,
 write failure).
 
-The machine file carries the owner's confirmed `guards.git.allow`: that
+SessionStart opts into a narrower mode (`auto=True`). A file is edited only if
+re-rendering it unchanged reproduces its bytes, and only tombstones on a
+positive list are removed. The machine file also needs `guards.git.allow` absent
+or "off" and no pending confirmation. No receipt is touched.
+
+For manual apply the machine file carries the owner's confirmed `guards.git.allow`: that
 receipt is bound to the file's bytes, so after the rewrite it is re-bound to the
 new bytes (`crew_gitallow.rebind`, best effort, fails closed to "off"). A switch
 that was not confirmed is never turned on, and the result says `gitAllowRebound`
@@ -75,6 +80,7 @@ import crew_config
 import crew_config_doctor as doctor
 import crew_dropped
 import crew_gitallow
+import crew_humanonly
 import crew_migrate
 
 EXIT_OK, EXIT_SKIPPED, EXIT_COULD_NOT = 0, 1, 3
@@ -84,7 +90,8 @@ CLEAN, ABSENT, WROTE, WOULD_WRITE = "clean", "absent", "written", "would-write"
 SKIP_NEWER, SKIP_INHERITED = "skipped-newer-schema", "skipped-inherited"
 SKIP_SYMLINK, SKIP_CHANGED = "skipped-symlink", "skipped-changed-during-apply"
 SKIP_UNREADABLE, FAILED = "skipped-unreadable", "failed"
-SKIPPED = (SKIP_NEWER, SKIP_INHERITED, SKIP_SYMLINK, SKIP_CHANGED)
+HELD = "skipped-held"
+SKIPPED = (SKIP_NEWER, SKIP_INHERITED, SKIP_SYMLINK, SKIP_CHANGED, HELD)
 COULD_NOT = (SKIP_UNREADABLE, FAILED)
 
 _INDENT = re.compile(r'^([ \t]+)"', re.MULTILINE)
@@ -168,13 +175,32 @@ def removable(layer, cfg):
     return sorted(set(out))
 
 
-def _plan(layer, raw):
+# Positive list by replacement constant, so new tombstones, gates, external
+# writes, disclosure, command execution and consent settings default to held.
+_AUTO_CONSTANTS = frozenset("""
+CHANGE_SDP_TEMPLATE CHANGE_JIRA_ISSUE_TYPE CHANGE_CATEGORY
+CONTEXT_BUDGET_TOKENS STALE_HANDOFF_MAX_AGE_HOURS STALE_HANDOFF_MAX_COMMITS_BEHIND
+DOCS_THEME DOCS_REPORT_THEME OBSIDIAN_COLUMNS PM_ENABLED PM_MODE PM_QUIET_LINES
+PM_MAX_LINES GRANULARITY_DEFAULT RESUME_TYPE_DELAY_SECONDS RESUME_READY_TIMEOUT_SECONDS
+""".split())
+
+
+def _auto_removable(key):
+    replacement = crew_dropped.DROPPED[key][1]
+    return key not in crew_dropped.NARROWED and (
+        replacement == "retired: read only for display"
+        or replacement.removeprefix("crew_state.") in _AUTO_CONSTANTS)
+
+
+def _plan(layer, raw, auto=False):
     """`(cfg, new_cfg, removed, findings)` for these bytes."""
     cfg = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=doctor._no_repeats)  # pylint: disable=protected-access
     if not isinstance(cfg, dict):
         raise ValueError("not a JSON object")
     findings = doctor.diagnose_layer(layer, cfg)
     removed = removable(layer, cfg)
+    if auto:
+        removed = [key for key in removed if _auto_removable(key)]
     new_cfg = copy.deepcopy(cfg)
     for key in removed:
         _remove_key(new_cfg, tuple(key.split(".")))
@@ -229,11 +255,55 @@ def _exclusive_copy(path, data, stamp):
     raise OSError("no free backup name")
 
 
+def _switch_off(cfg):
+    guards = cfg.get("guards", {})
+    if not isinstance(guards, dict):
+        return False
+    git = guards.get("git", {})
+    return isinstance(git, dict) and git.get("allow", "off") == "off"
+
+
+def _auto_hold(layer, path, cfg, raw):
+    if layer == "machine" and not _switch_off(cfg):
+        return "guards.git.allow is set or could not be determined"
+    if _render_bytes(cfg, raw) != raw:
+        return "formatting would change outside the fix"
+    if layer == "repo":
+        # No receipt binds the repo file. It does feed the verify fingerprint,
+        # so a rewrite makes the gate run again (never skip).
+        return ""
+    records, problems = crew_humanonly.all_records(crew_humanonly.store_dir(path))
+    if problems:
+        return "could not read the confirmation store"
+    target = crew_humanonly.target_key(path)
+    if any(r.get("state") == crew_humanonly.PENDING and
+           (r.get("target") == target or r.get("layer") == "machine")
+           for r in records):
+        return "pending confirmation depends on the file digest"
+    return ""
+
+
 def _write_once(layer, path, raw, stamp, info):
     """One attempt from the bytes `raw`. Returns the layer result, or raises
     `_Changed` (the file moved under us; the backup is already removed)."""
-    _, new_cfg, removed, findings = _plan(layer, raw)
+    auto = info["auto"]
+    cfg, new_cfg, removed, findings = _plan(layer, raw, auto)
     result = _classify(findings, removed)
+    if auto and any(f["kind"] == "obsolete" for f in findings):
+        try:
+            reason = _auto_hold(layer, path, cfg, raw)
+        except Exception:  # pylint: disable=broad-except
+            reason = "could not establish that automatic cleanup is safe"
+        if reason:
+            result.update(why=reason, removed=[])
+        result["held"] = sorted({f["key"] for f in findings if f["kind"] == "obsolete"
+                                 and f["key"] not in result["removed"]})
+        result["protectedKept"] = sorted(set(result["protectedKept"]) | {
+            ".".join(parts) for parts, _ in doctor._leaves(cfg)  # pylint: disable=protected-access
+            if doctor.is_protected(".".join(parts))})
+        if reason or (not removed and result["held"]):
+            result.setdefault("why", "held obsolete settings")
+            return HELD, result, None
     if not removed:
         return CLEAN, result, None
     if not info["apply"]:
@@ -244,23 +314,29 @@ def _write_once(layer, path, raw, stamp, info):
     mode = stat.S_IMODE(os.stat(path).st_mode)
     backup = _exclusive_copy(path, raw, stamp)
     try:
-        if _read_bytes(path) != raw:
+        if auto:
+            info["reportFile"] = _write_report(backup, layer, result, info["crew"], stamp)
+        if _read_bytes(path) != raw or (auto and os.path.islink(path)):
+            if auto:
+                os.remove(info.pop("reportFile"))
             os.remove(backup)  # the plan is stale: this copy is not its restore point
             raise _Changed
         # Machine file only: the receipt that backs `guards.git.allow` is bound to the
         # file's bytes, so the rewrite must re-bind it (as crew's own writer does).
         # It is read here, before the replace, and never created.
         before = None
-        if layer == "machine" and crew_gitallow.KEY not in removed:
+        if not auto and layer == "machine" and crew_gitallow.KEY not in removed:
             before = crew_gitallow.backing(path, global_path=path)
         crew_migrate.atomic_write(path, new_bytes, mode)
-        if layer == "machine":
+        if not auto and layer == "machine":
             info["gitAllowRebound"] = _rebind(path, before)
     except _Changed:
         raise
     except BaseException:
         with contextlib.suppress(OSError):
             if _read_bytes(path) == raw:
+                if info.get("reportFile"):
+                    os.remove(info["reportFile"])
                 os.remove(backup)  # the write did not land: the copy is redundant
         raise
     return WROTE, result, backup
@@ -289,7 +365,8 @@ def _write_report(backup, layer, result, crew_version, stamp):
     return name
 
 
-def fix_layer(layer, path, apply, skip=None, newer=False, stamp=None, crew_version="unknown"):
+def fix_layer(layer, path, apply, skip=None, newer=False, stamp=None, crew_version="unknown",
+              auto=False):
     """Fix one layer. `skip` is a pre-decided skip status (inherited...),
     `newer` the repo's newer-schema flag. Returns the layer's result dict."""
     out = {"layer": layer, "file": doctor.LABELS[layer], "status": ABSENT, "removed": [],
@@ -298,7 +375,15 @@ def fix_layer(layer, path, apply, skip=None, newer=False, stamp=None, crew_versi
     if skip:
         out["status"], out["why"] = skip
         return out
-    if not path or not os.path.lexists(path):
+    if auto and path:
+        try:
+            os.lstat(path)
+        except FileNotFoundError:
+            return out
+        except OSError:
+            out["status"] = SKIP_UNREADABLE
+            return out
+    elif not path or not os.path.lexists(path):
         return out
     if newer:
         out["status"] = SKIP_NEWER
@@ -309,7 +394,7 @@ def fix_layer(layer, path, apply, skip=None, newer=False, stamp=None, crew_versi
         out["why"] = "the file is a symlink: not rewritten"
         return out
     stamp = stamp or _utc_stamp()
-    info = {"apply": apply, "gitAllowRebound": None}
+    info = {"apply": apply, "gitAllowRebound": None, "auto": auto, "crew": crew_version}
     try:
         raw = _read_bytes(path)
         for attempt in (1, 2):
@@ -327,6 +412,9 @@ def fix_layer(layer, path, apply, skip=None, newer=False, stamp=None, crew_versi
         out["gitAllowRebound"] = info["gitAllowRebound"]
         if backup:
             out["backup"] = backup
+            if auto:
+                out["reportFile"] = info["reportFile"]
+                return out
             try:
                 out["reportFile"] = _write_report(backup, layer, result, crew_version, stamp)
             except OSError as exc:  # the fix landed; only its report file did not
@@ -341,17 +429,29 @@ def fix_layer(layer, path, apply, skip=None, newer=False, stamp=None, crew_versi
     return out
 
 
-def run(repo_dir, global_file=None, apply=False, stamp=None):
+def run(repo_dir, global_file=None, apply=False, stamp=None, *, auto=False,
+        layers_due=("repo", "machine"), expected_version=None):
     """The whole fix, dry run unless `apply`. Never touches a path other than
     the opened repo's own `.crew/config.json` and the machine file."""
-    repo_file, source, note, problem = doctor.resolve_repo(os.path.abspath(repo_dir))
+    if auto:
+        # Platform already selected the root. Never follow a linked worktree
+        # to another checkout or launch git to resolve it.
+        repo_file = os.path.join(repo_dir, ".crew", "config.json")
+        source, note, problem = crew_common.SOURCE_OWN, "", None
+    else:
+        repo_file, source, note, problem = doctor.resolve_repo(os.path.abspath(repo_dir))
     global_file = global_file or crew_config.GLOBAL_CONFIG_PATH
     report = doctor.diagnose(repo_file, global_file, source, note, problem)
     version = report["crew"]
+    if auto and expected_version is not None and version != expected_version:
+        raise ValueError("crew version changed")
     stamp = stamp or _utc_stamp()
     layers = []
     repo_skip = None
-    if problem:
+    if (auto and report["layers"]["repo"] == "absent"
+            and os.path.isfile(os.path.join(repo_dir, ".git"))):
+        repo_skip = (SKIP_INHERITED, "no local config, possible inherited worktree config")
+    elif problem:
         repo_skip = (SKIP_UNREADABLE, problem)
     elif source == crew_common.SOURCE_MAIN:
         repo_skip = (SKIP_INHERITED, "this worktree reads the main checkout's config: "
@@ -361,11 +461,14 @@ def run(repo_dir, global_file=None, apply=False, stamp=None):
     elif report["schemaUnreadable"]:
         repo_skip = (SKIP_UNREADABLE, "could not tell: the repo config's schema is not an "
                      "integer, so it may be newer than this crew: not rewritten")
-    layers.append(fix_layer("repo", repo_file, apply, repo_skip, report["newerSchema"], stamp,
-                            version))
+    if not auto or "repo" in layers_due:
+        layers.append(fix_layer("repo", repo_file, apply, repo_skip, report["newerSchema"], stamp,
+                                version, auto))
     machine_skip = ((SKIP_UNREADABLE, "could not tell: the machine config cannot be read")
                     if report["layers"]["machine"] == "unreadable" else None)
-    layers.append(fix_layer("machine", global_file, apply, machine_skip, False, stamp, version))
+    if not auto or "machine" in layers_due:
+        layers.append(fix_layer("machine", global_file, apply, machine_skip, False, stamp,
+                                version, auto))
     statuses = [item["status"] for item in layers]
     code = (EXIT_COULD_NOT if any(s in COULD_NOT for s in statuses)
             else EXIT_SKIPPED if any(s in SKIPPED for s in statuses) else EXIT_OK)
