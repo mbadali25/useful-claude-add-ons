@@ -289,16 +289,36 @@ def _stage_runs_nothing(stage):
     return _stage_assigns(stage) or stage.words[:1] in ([], ["cd"], ["for"], ["done"], ["fi"])
 
 
+def _stage_fetches_or_lists(stage):
+    """True for `git fetch origin`, `git worktree list`, `git remote -v` and
+    `git remote get-url origin`: none writes outside `.git`. Each word is literal; a fetch takes
+    no option but `-q`/`--quiet`/`--prune` and no refspec, so it can name no program."""
+    if stage.words[:1] != ["git"] or any("$" in _QUOTED_PIECE_RE.sub("", word) for word in stage.words):
+        return False
+    args = [_outside_quotes(word) for word in stage.words[1:]]
+    while len(args) > 1 and args[0] == "-C" and _one_literal(args[1]):
+        args = args[2:]
+    if args in (["worktree", "list"], ["remote"], ["remote", "-v"], ["remote", "get-url", "origin"]):
+        return True
+    return (args[:1] == ["fetch"] and [a for a in args[1:] if a[:1] != "-"][:1] == ["origin"]
+            and all(a in ("-q", "--quiet", "--prune") if a[:1] == "-" else _PLAIN_RE.fullmatch(a)
+                    for a in args[1:]))
+
+
 def without_reads(command):
     """`command` without its pipelines that only read and print, for the machine-config check:
-    a search pattern that spells the auto-owner key is not a change to it. Beside any other
-    program the command stays whole, since that program may be given a reader's words."""
+    a search pattern that spells the auto-owner key is not a change to it. A pipeline that only
+    fetches or lists (`_stage_fetches_or_lists`) stays in the text and does not stop that.
+    Beside any other program the command stays whole, since that program may be given a
+    reader's words."""
     out, pos = [], 0
     for pipeline in _plain_pipelines(command) or ():
         if all(_stage_reads(stage) for stage in pipeline):
             out.append(command[pos:pipeline[0].start])
             pos = pipeline[-1].end
-        elif not all(_stage_runs_nothing(stage) for stage in pipeline):
+        elif not (all(map(_stage_runs_nothing, pipeline))
+                  or any(map(_stage_fetches_or_lists, pipeline))
+                  and all(_stage_reads(stage) or _stage_fetches_or_lists(stage) for stage in pipeline)):
             return command
     kept = "".join(out) + command[pos:]
     return kept if kept.strip(" \t\n;&|") else ""

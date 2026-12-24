@@ -913,3 +913,44 @@ def test_transfer_beside_a_date_format_blocked(command):
 def test_git_names_are_read_in_bounded_time(head, unit):
     units = cpu_units(lambda: scope_data.without_git_names(head + unit * (48_000 // len(unit))), 10)[1]
     assert units < 10, units
+
+
+# -- a fetch or a listing beside a search (no ticket) --------------------------------------
+
+FIND = f"git grep -nE '{K}|{A}' origin/main -- . ':!*CHANGELOG*' | cut -c1-220 | head -80"
+SHOWN = f"grep -n {K} plugin/crew/README.md"
+
+
+@pytest.mark.parametrize("command", [
+    f"git fetch origin 2>&1 | tail -15; git log --oneline -3 origin/main; {FIND}",
+    f"cd /c/repos/x && git fetch -q origin main && {SHOWN}",
+    f"git -C ../x fetch --prune origin; {SHOWN}",
+    f"git worktree list | head; {SHOWN}",
+    f"git remote get-url origin; cat {CFG}; {SHOWN}",
+    f"git remote -v; {SHOWN}",
+])
+def test_fetch_or_listing_beside_a_search_allowed(command):
+    assert refusal(command) is None
+
+
+@pytest.mark.parametrize("command", [
+    f"git fetch origin; echo '{JSON}' > {CFG}",
+    f"git fetch origin && sed -i 's/x/{A}/' {CFG}",
+    f"cp {K}.json {CFG}; git fetch origin",
+    f"git fetch origin | tee {CFG}; {SHOWN}",
+    f"git fetch origin > {CFG}; {SHOWN}",
+    f"{SHOWN} | git fetch origin",
+    f"git fetch --upload-pack=./x origin; {SHOWN}",
+    f"git fetch origin main:main; {SHOWN}",
+    f"git fetch upstream; {SHOWN}",
+    f"git fetch 'ext::sh x' ; {SHOWN}",
+    f"git -c core.sshCommand=./x fetch origin; {SHOWN}",
+    f"GIT_SSH_COMMAND=./x git fetch origin; {SHOWN}",
+    f"git fetch origin $X; {SHOWN}",
+    f"git remote set-url origin x; {SHOWN}",
+    f"git worktree add ../x; {SHOWN}",
+    f"git fetch origin; python3 x.py {K}",
+    f"git fetch origin; {SHOWN}; sh x.sh",
+])
+def test_write_or_program_beside_a_fetch_blocked(command):
+    assert refusal(command) == AUTO
