@@ -2940,7 +2940,7 @@ def _machine_config_refusal(command, written, tool, cwd):
         command = scope_data.without_git_names(scope_data.without_reads(command))
     # Check variable destinations before joining turns $HOME\out into $HOMEout.
     variable_dest = "$" in command and _variable_destination(command.replace("\\", "/"))
-    given = (command, _QUOTE_RE.sub("", command))
+    given = (command, _QUOTE_RE.sub("", command), *scope_data.assigned_readings(command, tool))
     for text in filter(None, dict.fromkeys((*given, *scope_data.joined_writes(command)))):
         message = message or text not in given  # joined readings come last and hold no copy command
         if variable_dest:

@@ -812,6 +812,16 @@ trusted on first sight). <code>status</code> shows the verdict, <code>revoke</co
 <li>“Changes <code>verifyTrust.autoOwners</code>” means the guard sees a possible change to the machine trust setting.
   Only the owner should edit it by hand.</li>
 </ul>
+<p>A path held in variables is judged by its value. The guard fills in each value the same command sets,
+so <code>C=crew</code> followed by a write to <code>~/.claude/$C/config.json</code> is refused like the path in full. Where it
+cannot tell a value (<code>read</code>, <code>$(...)</code>, <code>${C:-x}</code>, a script argument, an inherited variable), it refuses:</p>
+<ul>
+<li>any use but a plain read of a path that may be the machine config under a literal <code>.claude/</code>;</li>
+<li>a write to a path such as <code>$DIR/config.json</code>, when the command also names <code>.claude</code> or <code>crew</code>.</li>
+</ul>
+<p>If a harmless write is refused, write the folder out, or set the variable to a literal path in the same
+command. <code>$(mktemp -d)</code>, <code>$(pwd)</code>, <code>$(git rev-parse --show-toplevel)</code>, <code>$PWD</code> and <code>$TMPDIR</code> are known to
+be other folders.</p>
 <p>In Bash, put a single-quoted literal after a supported message option. Double quotes
 also work without dollar signs, backticks or backslashes. Use a space between the
 option and its value.</p>
