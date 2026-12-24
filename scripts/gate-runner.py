@@ -134,10 +134,11 @@ read, it is recorded as exit 77, SKIP, NOT VERIFIED, as `gate-venv.py run
 --fallback` does. A finding still FAILs. Unpinned pytest and markdown steps are
 not downgraded.
 
-Map mode takes --gate-venv too and runs every command with a usable venv first
-on PATH; with an unusable one a command naming pytest, ruff or pylint is
-COULD-NOT-TELL; with none the last line says `tools: NOT PINNED`. A relative
-venv path is made absolute before the heavy-run call, which runs from --root.
+Map mode takes --gate-venv too and puts a usable venv first on each command's
+PATH, but never claims to be pinned: a command can start any interpreter or
+tool, so its last line always says map commands are NOT PINNED (not
+guaranteed). A relative venv path is made absolute before the heavy-run call,
+which runs from --root.
 
 Windows: the kill path uses CREATE_NEW_PROCESS_GROUP and `taskkill /T`. Not
 verified on a Windows host.
@@ -886,8 +887,8 @@ def venv_env(env: dict, gate: dict) -> dict:
     return env
 
 
-# A map command naming one of these takes a tool from the venv.
-MAP_PINNED = re.compile(r"\b(?:pytest|ruff|pylint)\b")
+# A map command can start any interpreter or tool: its run is never called pinned.
+MAP_NOT_PINNED = "map commands are NOT PINNED (not guaranteed)"
 
 
 # ---- step execution -------------------------------------------------------
@@ -2201,13 +2202,8 @@ def _run_command(cmd: str, env_extra: dict, timeout: int, log: str, ctx: Context
         out["reason"] = "runner stopped by a signal before this command started"
         return out
     env = dict(os.environ)
-    if ctx.gate is not None:
-        if ctx.gate["code"] == 0:
-            env = venv_env(env, ctx.gate)
-        elif MAP_PINNED.search(cmd):
-            out["reason"] = (f"gate venv {ctx.gate['path']} is not usable: "
-                             f"{'; '.join(ctx.gate['problems'])}")
-            return out
+    if ctx.gate is not None and ctx.gate["code"] == 0:
+        env = venv_env(env, ctx.gate)
     env.update(env_extra)
     started_at = time.monotonic()
     rc, timed_out, started, note = spawn_and_wait([bash, "-c", cmd], ctx.root, log, timeout,
@@ -2469,7 +2465,9 @@ def run_map(args) -> int:
     for note in plan["notices"]:
         print(note, file=sys.stderr)
     gate = resolve_gate_venv(args.gate_venv, os.environ)
-    print(gate_venv_line(gate), file=sys.stderr)
+    on_path = gate["path"] if gate is not None and gate["code"] == 0 else None
+    print(f"[gate-venv] {on_path + ' first on PATH' if on_path else 'no usable venv'}; "
+          f"{MAP_NOT_PINNED}", file=sys.stderr)
     out = os.path.abspath(args.out) if args.out else default_out(root)
     ctx = Context(root, out, args.grace, set())
     ctx.gate = gate
@@ -2544,10 +2542,7 @@ def run_map(args) -> int:
     status["ended"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     save()
     last = map_last_line(results, plan, state, heavy_run_label(hr), workers, status_path)
-    if gate is None:  # a PASS on this machine's own tools never reads as a pinned one
-        last += "  tools: NOT PINNED (no gate venv)"
-    elif gate["code"] != 0:
-        last += f"  tools: gate venv NOT USABLE ({gate['path']})"
+    last += f"  tools: {MAP_NOT_PINNED}"
     if state == PASS:
         print(last)
         return code

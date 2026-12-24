@@ -25,6 +25,7 @@ Run: python3 scripts/_test/gate-runner.py
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import io
 import json
@@ -1984,36 +1985,44 @@ def case_gate_venv_relative_path_reaches_the_heavy_phase(tmp: str) -> None:
 
 
 def case_map_commands_use_the_gate_venv(tmp: str) -> None:
-    """CLDDEV-283: map mode runs its commands with the gate venv first on PATH,
-    in the fast and the heavy phase; with no venv its last line says NOT PINNED;
-    an unusable venv makes a pytest or lint command COULD-NOT-TELL."""
+    """CLDDEV-283: map mode puts a usable gate venv first on its commands' PATH
+    and never claims to be pinned: its last line says NOT PINNED with a usable
+    venv, an unusable one and none."""
     venv = os.path.join(tmp, "venv")
     write(os.path.join(venv, "bin", "python"), f'#!/bin/sh\nexec "{sys.executable}" "$@"\n', 0o755)
     write(os.path.join(venv, "bin", "marker-tool"), "#!/bin/sh\nexit 0\n", 0o755)
     root = mk_root(tmp, {"unmapped": "ignore", "rules": [rule("one", ["a/**"], ["marker-tool"])]})
-    fake = fake_heavy_run(tmp)
     runner = load_runner()
     ctx = runner.Context(root, os.path.join(tmp, "o"), 1.0, set())
-    ctx.gate = {"path": venv, "code": 0, "problems": [], "versions": {},
-                "python": os.path.join(venv, "bin", "python"), "tools": {}}
+    usable = {"path": venv, "code": 0, "problems": [], "versions": {},
+              "python": os.path.join(venv, "bin", "python"), "tools": {}}
+    ctx.gate = usable
     res = runner._run_command("marker-tool", {}, 60, os.path.join(tmp, "m.log"), ctx)
     expect(res["state"] == "PASS", f"venv not on PATH: {res}")
-    ctx.gate.update(code=1, problems=["drift"])
-    for cmd in ("python3 -m pytest x", "ruff check .", "pylint a.py"):
-        res = runner._run_command(cmd, {}, 60, os.path.join(tmp, "u.log"), ctx)
-        expect(res["state"] == runner.CNT and "not usable" in res["reason"], f"{cmd}: {res}")
-    res = runner._run_command("true", {}, 60, os.path.join(tmp, "t.log"), ctx)
-    expect(res["state"] == "PASS", f"an unrelated command: {res}")
-    rc, out, _e, _s = run_map_cli(tmp, root, heavy=fake)
-    expect(rc != 0 and "NOT PINNED" in out, f"no venv: rc={rc}\n{out}")
-    # --gate-venv is accepted with --map and reaches the heavy-run call.
+    # An unusable venv is left off PATH; the command is judged by its own result.
+    ctx.gate = dict(usable, code=1, problems=["drift"])
+    res = runner._run_command("marker-tool", {}, 60, os.path.join(tmp, "u.log"), ctx)
+    expect(res["state"] == "FAIL" and res["rc"] == 127, f"unusable venv on PATH: {res}")
+
+    note = "tools: map commands are NOT PINNED (not guaranteed)"
+    fake = fake_heavy_run(tmp)
+    root = mk_root(tmp, {"unmapped": "ignore", "rules": [rule("p", ["a/**"], ["true"])]},
+                   name="note-map")
     os.makedirs(os.path.join(tmp, "broken"))
-    root = mk_root(tmp, {"unmapped": "ignore", "rules": [rule("p", ["a/**"], ["true # pytest"])]},
-                   name="broken-map")
-    rc, out, _e, st = run_map_cli(tmp, root, "--gate-venv", os.path.join(tmp, "broken"), heavy=fake)
-    assert st is not None, out
-    expect(rc == 3 and st["steps"][0]["state"] == "COULD-NOT-TELL" and "NOT USABLE" in out,
-           f"broken venv in map mode: rc={rc}\n{out}")
+    for flag in ("none", os.path.join(tmp, "broken")):
+        rc, out, err, _st = run_map_cli(tmp, root, "--gate-venv", flag, heavy=fake)
+        expect(rc == 0 and out.rstrip().endswith(note), f"{flag}: rc={rc}\n{out}\n{err}")
+    # A usable venv: run_map in this process, the version check stubbed.
+    setattr(runner, "resolve_gate_venv", lambda _flag, _env: usable)
+    changed = os.path.join(tmp, "changed.txt")
+    write(changed, "a/x\n")
+    stdout, stderr = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+        rc = runner.main(["--root", root, "--map", ".crew/verify.json", "--tier", "fast",
+                          "--changed-file", changed, "--out", os.path.join(tmp, "ok-out")])
+    out, err = stdout.getvalue(), stderr.getvalue()
+    expect(rc == 0 and out.rstrip().endswith(note), f"usable venv: rc={rc}\n{out}\n{err}")
+    expect("NOT PINNED" in err and "ruff None" not in err, f"banner claims a pin:\n{err}")
 
 
 def case_no_step_launches_pwsh_directly(tmp: str) -> None:
