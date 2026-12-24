@@ -110,6 +110,8 @@ def propose(layer, dotted, root=None, global_path=None, now=None, tracker=None,
             raise Refused(f"{path} is {state} in git; a tracked or committed repo config "
                           "can never opt out of a human-only rule (use the machine layer)")
     _parsed, digest = crew_config_files.read_tolerant(path)
+    if layer == "machine":
+        _refuse_repeated_key(path, digest)
     stamp = _now(now)
     record = {
         "change_id": crew_humanonly.new_change_id(),
@@ -123,6 +125,27 @@ def propose(layer, dotted, root=None, global_path=None, now=None, tracker=None,
     }
     crew_humanonly.write_record(crew_humanonly.store_dir(global_path), record)
     return record
+
+
+def _refuse_repeated_key(path, digest):
+    """`Refused` when the machine file repeats any key (CLDDEV-171 review 4).
+    The run-approval reader reads such a file as off, and the write would
+    keep one value per key, a clean file it could read as on. Defence in
+    depth: `crew_config.apply_confirmed_optout` refuses it under its lock
+    too. The bytes checked are the ones `digest` was taken from, or the
+    proposal is refused as changed."""
+    try:
+        with open(path, "rb") as handle:
+            raw = handle.read()
+    except OSError:
+        return
+    if crew_config_files.digest(raw) != digest:
+        raise Refused(f"{path} changed while it was read; re-run the proposal")
+    why = crew_config_files.repeated_key(raw)
+    if why:
+        raise Refused(f"{path} holds a {why}; the run-approval reader reads it as off "
+                      "and a write keeps one value per key, so it could turn on. "
+                      "Fix the duplicate by hand first")
 
 
 def _load(store, change_id):

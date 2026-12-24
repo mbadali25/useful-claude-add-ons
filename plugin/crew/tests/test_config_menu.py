@@ -87,14 +87,25 @@ def _menu_leaves(template):
     return leaves
 
 
+def _hand_edit(key):
+    return any(key == k or key.startswith(k + ".") for k in crew_config.MACHINE_HAND_EDIT)
+
+
 def test_machine_menu_keys_are_exactly_the_global_leaves(tmp_path):
+    """Every global leaf is a row; every one is writable except the hand-edit
+    keys (`approvals.run.*`, CLDDEV-171), which are shown read-only."""
     root, gpath = _repo(tmp_path)
 
     rows = _rows(menu.menu_spec(root, "machine", gpath))
 
-    writable = {_table_key(r) for r in rows if r["writable"]}
     leaves = _menu_leaves(crew_config.default_global_config())
-    assert writable == leaves - set(crew_config.MACHINE_REFUSED)
+    writable = {_table_key(r) for r in rows if r["writable"]}
+    read_only = {_table_key(r) for r in rows if not r["writable"]}
+    assert writable == {k for k in leaves if not crew_config._consent_refusal(k)}
+    assert {k for k in leaves if _hand_edit(k)} == {
+        "approvals.run.classes", "approvals.run.ttlSeconds",
+        "approvals.run.verbs.verifyTrust"}
+    assert {k for k in leaves if _hand_edit(k)} <= read_only
 
 
 def test_machine_menu_shows_verify_trust_auto_owners_read_only(tmp_path):

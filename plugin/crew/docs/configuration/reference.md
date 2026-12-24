@@ -5,7 +5,7 @@ Generated from the code by `python3 docs/guides/crew/src/config_reference.py --w
 layer rules, the sections below and, per family, every key's allowed values and
 arrival version. The reasoning behind the keys is in `docs/crew/config-rationale.md`.
 
-108 keys: 69 settable in the machine-global file, 39 repo-only.
+111 keys: 72 settable in the machine-global file, 39 repo-only.
 
 ## The two layers
 
@@ -252,31 +252,64 @@ Each pass is logged to `.crew/guard.log` with the policy `gitAllow:<value>`.
 ## The owner-typed run approval (`approvals.run`, crew 1.3.161)
 
 A few commands are the owner's alone. Until crew 1.3.161 the only way to run
-one was a person at a terminal. With this route on, an agent can ASK and only
-the owner can answer: the refused command becomes a request, you type
+one was a person at a terminal. With this route on, an agent can ASK and the
+owner answers: the refused command becomes a request, you type
 `/crew:allow-run <id>` in your own prompt, and the agent re-runs the exact
 command once with ` --receipt <id>`. First class, and the only one in this
 version: `verify-trust` (`verify_trust.py approve`, and `revoke`,
 `allow-owner`, `disallow-owner` when you open them).
 
+**Keep this class off for now.** A receipt is not proof that you typed
+`/crew:allow-run`. The hook runs on UserPromptSubmit, which also fires for
+prompts you did not type, such as scheduled tasks and messages from another
+session, and its payload has no field saying where a prompt came from. Leave
+`approvals.run.classes` empty until a separate harness fix lands (a follow-up
+security ticket).
+
 **The keys are read from the machine file only, and are off by default.**
 `crew_runapproval.settings` reads `~/.claude/crew/config.json` and nothing
-else: a repo file cannot turn the route on, a file with a duplicate key or a
-value of the wrong type is off, and a home directory inside the project is not
-the machine's. This version is the harness half only: the keys are not in the
-key registry, and the `/crew:allow-run` command file is not shipped yet (both
-are the next change, which may not ride with a harness change). So today you
-set the keys by hand in that file, `/crew:config` does not list them, a crew
-tool that lists unknown keys may name them (not checked for every tool), and
-whether Claude Code passes a slash command that has no command file to the
-prompt hook was not measured: treat the route as not usable from a prompt
-until the command file lands.
+else: a repo file cannot turn the route on (a repo copy is ignored and
+reported), a file with a duplicate key or a value of the wrong type is off, and
+a home directory inside the project is not the machine's. The keys are in the
+key registry as machine-only keys, written by hand: `/crew:config` and
+`crew_config.py --set` (or `--unset`) refuse them, and their parent
+`approvals` (`null`, `{}`, a scalar or a list), at the machine layer and the
+repo layer alike, with a hint naming the file, and a value already in the
+machine file never blocks a write of another key. No whole-file writer writes
+them either: `--save-profile` leaves them out of the profile, and
+`--rebuild --global` and `--restore <stamp> --global` keep the current file's
+`approvals.run` block unchanged, ignoring the profile's values and the
+backup's block (an absent block stays absent). The reader reads a machine
+file that repeats any key as off, and the writers hold to the same rule:
+`--set`, `--unset`, `crew_migrate --global` and `/crew:confirm-config`
+refuse such a file with "fix the duplicate by hand", and `--rebuild` and
+`--restore` carry no `approvals.run` block out of it, so the route stays off.
+A restore that would have to rewrite a backup that repeats a key is refused
+too, and `--rebuild` and `--restore` refuse, writing nothing, when the file
+changed after the plan read it, so a hand edit that turned the route off is
+not written back on. The one exception is a write by a tool that does not
+take crew's lock, landing in the last moment between that check and the
+replace; the direct-edit caveat below covers it. A value at a parent
+of a consent key, such as `"graph": {"obsidian": {}}`, is not a consent value
+and blocks nothing. So no crew command turns the route on, back on after the
+owner removed it, or wider; that is the writer's
+rule, and it does not stop a tool that edits the file directly. The `/crew:allow-run` command
+file ships with crew. Measured on Claude Code 2.1.334 (Windows, `claude -p`): the prompt
+hook is handed the typed text raw, `"prompt": "/<plugin>:allow-run ar-123"`,
+with a command file present and also with none, so the command file is what
+makes the command listed and documented, and what tells the session to relay
+the hook's answer; the hook, not the file, mints the receipt. Not measured: an
+interactive session's prompt hook.
 
-| Key | Default | Values | What it does |
-|---|---|---|---|
-| `approvals.run.classes` | `[]` (off) | list holding `"verify-trust"` | Which command classes may use the route. Empty or absent: no request is recorded, `/crew:allow-run` gives no receipt, `--receipt` spends nothing, and every refusal reads as before. A name this version does not know is ignored. |
-| `approvals.run.ttlSeconds` | `900` | integer 60 to 3600 | How long a receipt lasts after you type the id. One use whatever the value. Out of range reads as 900. |
-| `approvals.run.verbs.verifyTrust` | `["approve"]` | subset of `approve`, `revoke`, `allow-owner`, `disallow-owner` | Which trust verbs may be requested. `allow-owner` trusts every repo of an owner, so it is not in the default. An unknown verb in the list reads as the default. |
+The three keys are `approvals.run.classes` (default `[]`, off; the one class
+is `"verify-trust"`), `approvals.run.ttlSeconds` (default `900`, 60 to 3600,
+one use whatever the value) and `approvals.run.verbs.verifyTrust` (default
+`["approve"]`; `allow-owner` trusts every repo of an owner, so it is not in
+the default). With `classes` empty or absent no request is recorded,
+`/crew:allow-run` gives no receipt, `--receipt` spends nothing, and every
+refusal reads as before. A class name this version does not know is ignored;
+an out-of-range `ttlSeconds` or an unknown verb reads as the default. Each is
+also in the machine table above, with its arrival version.
 
 **What a receipt is bound to.** The exact command text (its sha256), the
 class, what the command does (the verb, the real `--root` or the owner, each
@@ -307,7 +340,8 @@ child that resumes this session is NOT another session: measured on Claude
 Code 2.1.326 (Windows), the prompt hook of `claude -p --resume <sid>`, prompt
 as an argument or on stdin, is handed `<sid>` itself, also while another
 process was mid-turn on the same session. The session binding does not stop
-that child; only the guard's refusals below stand in front of it.
+that child; the guard's refusals below catch the forms they can read, and no
+others.
 
 **What stops a session answering for you, and what does not.** Only while
 a class is on: with `approvals.run.classes` empty or absent (the default) the
@@ -439,7 +473,7 @@ removes only a removed key that still holds its old default, after a `<file>.bak
 
 | Family | Keys |
 |---|---|
-| `core` | 30 |
+| `core` | 33 |
 | `providers` | 18 |
 | `guards` | 3 |
 | `cloud` | 16 |
@@ -450,7 +484,7 @@ removes only a removed key that still holds its old default, after a `<file>.bak
 | `memory` | 2 |
 | `platform` | 4 |
 
-## `core` keys (30)
+## `core` keys (33)
 
 | Key | Layer | Default | Values | Since | Summary |
 |---|---|---|---|---|---|
@@ -484,6 +518,9 @@ removes only a removed key that still holds its old default, after a `<file>.bak
 | `tickets.baseBranch` | repo | `null` | branch name or null (checked in `hooks/scripts/scope_base.py`) | 1.0.158 | The branch ticket branches are cut from; null tries origin/HEAD's target, then origin/main, then main. A value that is not a branch name, or names no commit, makes the scope base could not tell. |
 | `route.enabled` | both | `false` | `false` \| `true` (checked in `hooks/scripts/crew_route.py`) | 1.0.42 | Route plain-text prompts to `/crew:` commands; only the JSON value `true` arms it. |
 | `verifyTrust.autoOwners` | machine-only | `[]` | list of objects with owner (host/owner), optional under (list of paths) and optional branch (default main) (coerced in `hooks/scripts/crew_config.py`) | 1.3.279 | Owners whose repos the verify gate trusts when the verify map matches main. Machine file only, hand-edited. Read by nothing until CLDDEV-33. |
+| `approvals.run.classes` | machine-only | `[]` | list holding "verify-trust" (empty is off) (coerced in `hooks/scripts/crew_runapproval.py`) | 1.3.161 | Which command classes may use the owner's one-run approval route. Keep it empty until a follow-up security ticket lands: a receipt is not proof you typed the command. Empty is OFF: no request is recorded and `/crew:allow-run` mints nothing. The one class is `"verify-trust"` (a model-run `verify_trust.py` verb). Machine file only, by hand: `/crew:config` and `crew_config.py --set` refuse it; `--rebuild` and `--restore` keep the file's own value. |
+| `approvals.run.ttlSeconds` | machine-only | `900` | whole number from 60 to 3600 (coerced in `hooks/scripts/crew_runapproval.py`) | 1.3.161 | How long a receipt minted by `/crew:allow-run` stays good, in seconds. A value that is not a whole number from 60 to 3600 reads as 900. Machine file only, by hand: `/crew:config` and `crew_config.py --set` refuse it; `--rebuild` and `--restore` keep the file's own value. |
+| `approvals.run.verbs.verifyTrust` | machine-only | `["approve"]` | list of approve, revoke, allow-owner, disallow-owner (coerced in `hooks/scripts/crew_runapproval.py`) | 1.3.161 | Which `verify_trust.py` verbs the `verify-trust` class covers: `approve`, `revoke`, `allow-owner`, `disallow-owner`. An invalid list reads as `["approve"]`. Machine file only, by hand: `/crew:config` and `crew_config.py --set` refuse it; `--rebuild` and `--restore` keep the file's own value. |
 
 ## `providers` keys (18)
 

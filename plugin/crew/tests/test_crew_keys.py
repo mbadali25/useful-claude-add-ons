@@ -473,7 +473,7 @@ def test_key_set_is_the_l0725_set_plus_machine_timing_and_trust():
     assert repo == l0725_keyset.L0725_REPO_KEYS
     assert machine == l0725_keyset.L0725_MACHINE_KEYS | additions
     assert (len(l0725_keyset.L0725_KEYS), len(repo | machine), len(repo), len(machine)) == (
-        105, 108, 101, 69)
+        108, 111, 101, 72)
 
 
 def test_no_dropped_key_is_a_leaf():

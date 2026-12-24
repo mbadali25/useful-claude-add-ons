@@ -2,7 +2,7 @@
 
 Generated from the code by `python3 docs/guides/crew/src/config_reference.py --write`. Do not edit by hand: `python3 scripts/check-marketplace.py` fails when this file is stale.
 
-108 keys: 69 settable in the machine-global file, 39 repo-only.
+111 keys: 72 settable in the machine-global file, 39 repo-only.
 
 One line per key below. Everything else is in `docs/configuration/` beside this file:
 
@@ -123,3 +123,6 @@ One line per key below. Everything else is in `docs/configuration/` beside this 
 | `production.hours` | machine-only | `null` | `cloud` | Protected business hours. Machine file only. Report-only until R-45 wires it. |
 | `production.windows` | machine-only | `[]` | `cloud` | Owner-confirmed change windows. Machine file only. Protected. Report-only until R-45 wires it. |
 | `verifyTrust.autoOwners` | machine-only | `[]` | `core` | Owners whose repos the verify gate trusts when the verify map matches main. Machine file only, hand-edited. Read by nothing until CLDDEV-33. |
+| `approvals.run.classes` | machine-only | `[]` | `core` | Which command classes may use the owner's one-run approval route. Keep it empty until a follow-up security ticket lands: a receipt is not proof you typed the command. Empty is OFF: no request is recorded and `/crew:allow-run` mints nothing. The one class is `"verify-trust"` (a model-run `verify_trust.py` verb). Machine file only, by hand: `/crew:config` and `crew_config.py --set` refuse it; `--rebuild` and `--restore` keep the file's own value. |
+| `approvals.run.ttlSeconds` | machine-only | `900` | `core` | How long a receipt minted by `/crew:allow-run` stays good, in seconds. A value that is not a whole number from 60 to 3600 reads as 900. Machine file only, by hand: `/crew:config` and `crew_config.py --set` refuse it; `--rebuild` and `--restore` keep the file's own value. |
+| `approvals.run.verbs.verifyTrust` | machine-only | `["approve"]` | `core` | Which `verify_trust.py` verbs the `verify-trust` class covers: `approve`, `revoke`, `allow-owner`, `disallow-owner`. An invalid list reads as `["approve"]`. Machine file only, by hand: `/crew:config` and `crew_config.py --set` refuse it; `--rebuild` and `--restore` keep the file's own value. |

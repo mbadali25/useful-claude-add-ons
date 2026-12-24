@@ -181,7 +181,7 @@ Copy to `.crew/config.json`. 59 keys in the blank, 39 left out.
 
 ## Machine blank: `global.blank.json`
 
-Copy to `~/.claude/crew/config.json`. 64 keys in the blank, 5 left out.
+Copy to `~/.claude/crew/config.json`. 67 keys in the blank, 5 left out.
 
 ### `core`
 
@@ -208,6 +208,9 @@ Copy to `~/.claude/crew/config.json`. 64 keys in the blank, 5 left out.
 | `git.forbiddenTrailers` | `[]` | both | list of trailer tokens (letters, digits and `-`, no `:`) (checked in `hooks/scripts/crew_trailers.py`) | 1.0.328 | Commit trailer tokens the owner forbids, reported by `/crew:done`. The two layers combine by union, so a repo can add a token and never remove the machine owner's; a value that is not a list of tokens makes the list unknown, never empty (docs/crew/config-rationale.md). |
 | `route.enabled` | `false` | both | `false` \| `true` (checked in `hooks/scripts/crew_route.py`) | 1.0.42 | Route plain-text prompts to `/crew:` commands; only the JSON value `true` arms it. |
 | `verifyTrust.autoOwners` | `[]` | machine-only | list of objects with owner (host/owner), optional under (list of paths) and optional branch (default main) (coerced in `hooks/scripts/crew_config.py`) | 1.3.279 | Owners whose repos the verify gate trusts when the verify map matches main. Machine file only, hand-edited. Read by nothing until CLDDEV-33. |
+| `approvals.run.classes` | `[]` | machine-only | list holding "verify-trust" (empty is off) (coerced in `hooks/scripts/crew_runapproval.py`) | 1.3.161 | Which command classes may use the owner's one-run approval route. Keep it empty until a follow-up security ticket lands: a receipt is not proof you typed the command. Empty is OFF: no request is recorded and `/crew:allow-run` mints nothing. The one class is `"verify-trust"` (a model-run `verify_trust.py` verb). Machine file only, by hand: `/crew:config` and `crew_config.py --set` refuse it; `--rebuild` and `--restore` keep the file's own value. |
+| `approvals.run.ttlSeconds` | `900` | machine-only | whole number from 60 to 3600 (coerced in `hooks/scripts/crew_runapproval.py`) | 1.3.161 | How long a receipt minted by `/crew:allow-run` stays good, in seconds. A value that is not a whole number from 60 to 3600 reads as 900. Machine file only, by hand: `/crew:config` and `crew_config.py --set` refuse it; `--rebuild` and `--restore` keep the file's own value. |
+| `approvals.run.verbs.verifyTrust` | `["approve"]` | machine-only | list of approve, revoke, allow-owner, disallow-owner (coerced in `hooks/scripts/crew_runapproval.py`) | 1.3.161 | Which `verify_trust.py` verbs the `verify-trust` class covers: `approve`, `revoke`, `allow-owner`, `disallow-owner`. An invalid list reads as `["approve"]`. Machine file only, by hand: `/crew:config` and `crew_config.py --set` refuse it; `--rebuild` and `--restore` keep the file's own value. |
 
 ### `providers`
 

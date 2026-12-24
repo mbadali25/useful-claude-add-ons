@@ -131,14 +131,14 @@ def test_every_global_key_is_a_real_repo_config_key():
     """A global key the repo shape has never heard of would resolve into
     every repo and be read by nothing.
 
-    The repo must omit the unattendedCloud and verifyTrust blocks and the machine-only
+    The repo must omit the unattendedCloud, approvals and verifyTrust blocks and the machine-only
     timing leaves of the shared production block."""
     repo = crew_config.default_config()
     assert "verifyTrust" not in repo
     for path in crew_config.leaf_paths(crew_config.default_global_config()):
         if path == "verifyTrust.autoOwners":
             continue
-        if path.split(".")[0] in crew_state.UNATTENDED_CLOUD_MACHINE_ONLY:
+        if path.split(".")[0] in crew_state.MACHINE_ONLY_BLOCKS:
             assert path.split(".")[0] not in repo, path
             continue
         if path in {"production.hours", "production.windows"}:
@@ -1218,10 +1218,13 @@ def test_a_written_global_file_does_not_leak_a_repo_key(tmp_path, monkeypatch):
     # first value of its tuple where it does not (T-0075: null is refused for
     # an enum key at the machine layer). An opaque table (`tiers`, R-05) takes a
     # map only, null refused, so it gets its empty map.
+    # The hand-edit keys (`approvals.run.*`, CLDDEV-171) are refused to every
+    # writer, so the walkthrough cannot write them at all.
     updates = {p: {} if p in crew_config._OPAQUE_TABLES  # pylint: disable=protected-access
                else None if crew_config.enum_values(p) is None
                else crew_config.enum_values(p)[0] for p in
-               crew_config.leaf_paths(crew_config.default_global_config())}
+               crew_config.leaf_paths(crew_config.default_global_config())
+               if not crew_config._hand_edit(p)}  # pylint: disable=protected-access
     # The hand-edit-only key must also block a mixed write, even at null.
     with pytest.raises(crew_config.GlobalWriteRefused, match=r"verifyTrust\.autoOwners"):
         crew_config.write_global_config(updates)
