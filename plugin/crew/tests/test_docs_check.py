@@ -885,7 +885,7 @@ def test_a_fragment_that_does_not_name_the_plugin_is_missing(tmp_path, text, nam
 
 
 def test_a_fragment_from_before_this_ticket_does_not_count(tmp_path):
-    root = _repo(tmp_path, branch="feature")
+    root = _repo(tmp_path)
     _write(root, "changelog.d/LANE-7.md", _PART)
     _git(root, "add", "-A")
     _git(root, "commit", "-qm", "another lane")
@@ -899,7 +899,7 @@ def test_a_fragment_from_before_this_ticket_does_not_count(tmp_path):
 
 
 def test_a_fragment_with_the_base_marketplace_corrupt_is_unknown(tmp_path):
-    root = _repo(tmp_path, branch="feature")
+    root = _repo(tmp_path)
     _write(root, ".claude-plugin/marketplace.json", "{not json\n")
     _git(root, "commit", "-qam", "corrupt marketplace")
     scope_base.record(str(root), "T-3")
