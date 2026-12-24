@@ -329,13 +329,15 @@ _REVISION_PATH_RE = re.compile(
     r"""(\bgit[ \t]+show[ \t]+["']?[\w./-]*\$(?:\w+|\{\w+\})):(?=\w[\w.-]*/+crew/)""")
 _COMMIT_DATE_RE = re.compile(r"(%c)[iI]\b")
 _EXPANDED = "\0"  # stands in a word for what a variable or a substitution prints
+_PRINTED = "\2"  # follows it when a substitution printed it
 _QUOTED = "\1"  # and before a quoted piece: bash reads no keyword and no `NAME=` in one
 _REPORT_TOKEN_RE = re.compile(
     rf"""(?P<quiet>(?<![^ \t\n;&|(]){_QUIET_REDIRECT})|(?P<end>&&|\|\||[;&|\n])|(?P<gap>[ \t]+)"""
     r"""|'(?P<single>[^']*)'|(?P<double>")|(?P<call>\$\((?!\())|(?P<close>\))"""
-    r"""|(?P<var>\$(?:\w+|\{\w+\}|[?#$!@*]))|\\(?P<escaped>[^\r\n])|(?P<text>[^\s;&|()<>`'"\\$#]+|(?<=[^\s;&|()])#)""")
+    r"""|(?P<var>\$(?!\{?_\b)(?:\w+|\{\w+\}|[?#$!@*]))|\\(?P<escaped>[^\r\n])"""
+    r"""|(?P<text>[^\s;&|()<>`'"\\$#]+|(?<=[^\s;&|()])#)""")
 _DOUBLE_TOKEN_RE = re.compile(
-    r"""(?P<close>")|(?P<call>\$\((?!\())|(?P<var>\$(?:\w+|\{\w+\}|[?#$!@*]))"""
+    r"""(?P<close>")|(?P<call>\$\((?!\())|(?P<var>\$(?!\{?_\b)(?:\w+|\{\w+\}|[?#$!@*]))"""
     r"""|\\(?P<escaped>[^\r\n])|(?P<text>[^"\\$`]+|\$(?=["\s]))""")
 _REPORT_DEPTH = 6
 _REPORT_PROGRAMS = frozenset({"cat", "cd", "cut", "date", "echo", "egrep", "fgrep", "grep", "head", "jq", "ls",
@@ -347,6 +349,7 @@ _REPORT_SUBCOMMANDS = {
 # Options, also shortened, that make git write a file or run a program, and an option a variable is part of.
 _GIT_ACTS_RE = re.compile(r"--(?:ou|op|ext|textc|up|exe)|-[A-Za-z0-9]*O|.*::|-[^=]*\0|\0[\w=-]", re.DOTALL)
 _OPTION_VALUE_RE = re.compile(r"(?:^|[=\s])-")  # a value that is, or starts, an option
+_BRACE_LIST_RE = re.compile(r"\{[^{}]*(?:,|\.\.)")  # bash makes several words of it
 _SED_PRINTS_RE = re.compile(r"[0-9]+(?:,[0-9]+)?p")
 _AWK_ACTS_RE = re.compile(r"system|getline|[>|@\0]")
 # A name that changes which program runs or what it does.
@@ -370,7 +373,7 @@ def _report_words(command, pos=0, depth=0):
             if inner is None:
                 return None, pos
             commands += inner
-            word = (word or "") + _EXPANDED
+            word = (word or "") + _EXPANDED + _PRINTED
         elif kind == "var":
             word = (word or "") + _EXPANDED
         elif kind in ("single", "escaped", "text"):
@@ -398,8 +401,6 @@ def _only_reports(words):
     if not words or words in (["done"], ["fi"]):
         return True
     program, args = words[0], [word.replace(_QUOTED, "") for word in words[1:]]
-    if any("--ou" in word for word in (program.replace(_QUOTED, ""), *args)):  # git's --output
-        return False
     if (program == "for" or ASSIGNMENT_RE.match(program)) and any(
             map(_OPTION_VALUE_RE.search, (program.replace(_QUOTED, ""), *args))):
         return False
@@ -421,15 +422,36 @@ def _only_reports(words):
     return program in _REPORT_PROGRAMS and not (program == "printf" and args and args[0][:1] in ("-", _EXPANDED))
 
 
+def _hides_git_option(commands):
+    """True when bash could hand git an option that is not written in the command: from a brace list, or
+    from what a substitution prints. Such text may only be printed or be the unquoted list of a loop, whose
+    variable then holds no blank; it must follow other text in a git word and never be assigned."""
+    commands = [words[next((i for i, word in enumerate(words) if word not in _LEAD_WORDS), len(words)):]
+                for words in commands]
+    loops = any(words[:1] == ["for"] and _PRINTED in "".join(words) for words in commands)
+    for words in commands:
+        text = " ".join(words)
+        if words[:1] == ["for"]:
+            if _BRACE_LIST_RE.search(text) or any(_PRINTED in word and _QUOTED in word for word in words):
+                return True
+        elif words and ASSIGNMENT_RE.match(words[0]):
+            if (_EXPANDED if loops else _PRINTED) in text:
+                return True
+        elif words[:1] == ["git"] and (_PRINTED in text or _BRACE_LIST_RE.search(text) or loops and any(
+                word.replace(_QUOTED, "").startswith(_EXPANDED) for word in words)):
+            return True
+    return False
+
+
 def without_git_names(command):
     """`command` with the two git spellings above made unlike a folder and a copy, for the
     machine-config check, and only when every program in it is listed as one that reports. The rest
     of the text, `/$b` included, stays for that check to judge."""
-    if "git" not in command or len(command) > TEXT_ONLY_LIMIT or re.search(r"[\0\1]", command) or not (
+    if "git" not in command or len(command) > TEXT_ONLY_LIMIT or re.search(r"[\0-\2]", command) or not (
             _REVISION_PATH_RE.search(command) or _COMMIT_DATE_RE.search(command)):
         return command
     commands, _ = _report_words(command)
-    if commands is None or not all(map(_only_reports, commands)):
+    if commands is None or not all(map(_only_reports, commands)) or _hides_git_option(commands):
         return command
     return _COMMIT_DATE_RE.sub(r"\1_", _REVISION_PATH_RE.sub(r"\1,", command))
 

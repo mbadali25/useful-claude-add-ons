@@ -719,6 +719,7 @@ def test_powershell_condition_without_a_wildcard_script_allowed(command):
 
 PLUGIN_JSON = "plugin/crew/.claude-plugin/plugin.json"
 SHOW = f"git show origin/$b:{PLUGIN_JSON}"
+MADE = "printf '%s%s' -- output=$f"
 DATED = "git log --format='%h %cI %s' -3"
 
 
@@ -735,8 +736,8 @@ DATED = "git log --format='%h %cI %s' -3"
                  "awk -F'\\t' '$2!=\"pass\"{print $1,$2}'", id="open-pr-versions"),
     pytest.param(f'for b in a b; do echo "$b $({SHOW} 2>/dev/null | grep -m1 \'"version"\')"; done',
                  id="quiet-errors"),
-    pytest.param(f"H=a1141c62d; git show $H:plugin/crew/tests/test_x.py | sed -n 445,485p; for n in $(gh pr list "
-                 f"--json number --jq '.[].number'); do git fetch -q origin pull/$n/head; done; echo \"main $(git show "
+    pytest.param(f"H=a1141c62d; git show $H:plugin/crew/tests/test_x.py | sed -n 445,485p; for n in 1 2; do git "
+                 f"fetch -q origin pull/$n/head; done; echo \"main $(git show "
                  f"origin/main:{PLUGIN_JSON} | grep '\"version\"')\"", id="one-commit"),
     pytest.param("gh api repos/o/r/actions/jobs/$j/logs | cut -c30-400 | tail -25; "
                  "for r in 616b9ecbe d2445f6a7; do git show $r:plugin/crew/hooks/scripts/a.py | wc -l; done",
@@ -799,6 +800,17 @@ def test_names_in_git_arguments_allowed(command):
     pytest.param(f"{SHOW}; gh run download 1 -D $f", id="gh-download"),
     pytest.param(f"GIT_EXTERNAL_DIFF=$c; {SHOW}", id="git-variable"),
     pytest.param(f"{SHOW}; git show $(echo --output=$f)", id="git-output-printed"),
+    # The option is made while the command runs.
+    pytest.param(f"o=$({MADE}); {SHOW}; git show $o", id="git-output-made-in-a-variable"),
+    pytest.param(f"{SHOW}; git show $({MADE})", id="git-output-made-in-place"),
+    pytest.param(f"for o in $({MADE}); do {SHOW}; git show $o; done", id="git-output-made-in-a-loop"),
+    pytest.param(f"for o in \"a $({MADE})\"; do {SHOW}; git show origin/$o; done",
+                 id="git-output-made-in-a-quoted-loop"),
+    pytest.param(f"for o in $({MADE}); do {SHOW}; x=\"a $o\"; git show origin/$x; done",
+                 id="git-output-made-then-assigned"),
+    pytest.param(f"{SHOW}; git show -{{-output=$f,p}}", id="git-output-in-braces"),
+    pytest.param(f"for o in {{--,x}}output=$f; do {SHOW}; git show $o; done", id="git-output-in-a-loop-of-braces"),
+    pytest.param(f"echo -{{-output=$f,}}; git show $_; {SHOW}", id="git-output-from-the-last-word"),
     pytest.param(f"a=--; {SHOW}; git show ${{a}}output=$f", id="git-output-behind-a-variable"),
     pytest.param(f"a=ou; {SHOW}; git show --${{a}}tput=$f", id="git-output-around-a-variable"),
     pytest.param(f"a=--; b=\"${{a}}output=$f x\"; {SHOW}", id="git-output-assembled"),

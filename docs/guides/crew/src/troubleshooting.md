@@ -711,8 +711,9 @@ Two spellings inside Git's own arguments are not read as a change either:
 
 Loops, pipes and `$( )` are fine here, but every program must be one that only reports: `cat`, `cd`,
 `cut`, `date`, `echo`, `grep`, `head`, `jq`, `ls`, `mkdir`, `printf`, `tail`, `tr`, `wc`,
-`sed -n 1,20p`, a plain `awk` program, or a reading `git` or `gh` command. With any other
-program, or output saved to a file, the command is judged as before: run the `git` part alone.
+`sed -n 1,20p`, a plain `awk` program, or a reading `git` or `gh` command. What `$( )` prints may
+not be assigned or given to `git`, except as a loop value inside a word such as `origin/$b`. With any
+other program, or output saved to a file, the command is judged as before: run the `git` part alone.
 
 The wildcard check also accepts `python -m py_compile FILES` when the command does nothing
 else but read. After a `cd`, inside a loop or beside another program it is judged as before.
