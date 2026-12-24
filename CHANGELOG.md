@@ -237,8 +237,9 @@ read entries under any `## [` heading.
 - crew 1.3.313: re-bump only - number on the CLDDEV-299 branch (PR #919, commit 970431df9, pushed, never on main) before a review fix changed plugin/crew; the change is recorded under crew 1.3.314
 - crew 1.3.321: re-bump only - commit 6e5591d28 (PR #925, tests only: a slower deep-match control so it fails on Linux) changed plugin/crew after 1.3.320 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 - crew 1.3.322: re-bump only - commits 44d5ade84 and a773b5b0c (PR #925, tests only: the guard timing limits are in calibration units, not seconds) changed plugin/crew after 1.3.321 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
+- crew 1.3.340: re-bump only - set by the merge of main into the CLDDEV-200 branch (PR #946), before the BUDGETS.md count fix changed plugin/crew; the change is recorded under the crew 1.3.341 entry
 
-### Changed - crew 1.3.340: a Codex dev run is held to the ticket's Touch list (CLDDEV-200)
+### Changed - crew 1.3.341: a Codex dev run is held to the ticket's Touch list (CLDDEV-200)
 
 - **Summary.** A Codex dev run with no active ticket or no valid Touch list is now refused, and a change outside Touch fails the run.
 - The Touch allowlist is added on top of the existing denylist; a change to the ticket's spec or plan also fails the run.
