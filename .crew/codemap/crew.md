@@ -2666,10 +2666,27 @@ commands call, not a hook - no `TABLE` row runs it (`plugin/crew/hooks/hooks.jso
   and refuses on `stale`, `unknown` or (T-0063) `fresh-uncommitted` without refreshing (`:57-58`);
   a `fresh-uncommitted` goes back to implement to commit, which keeps check 1's receipt.
 - DERIVED (L-0753). Checks 4 and 5 judge one set, `own_changes`
-  (`plugin/crew/hooks/scripts/crew_refresh_check.py:1673`): before landing the completion audit's
+  (`plugin/crew/hooks/scripts/crew_refresh_check.py:1732`): before landing the completion audit's
   merged-main set; after landing the paths the landing merge (first commit on the ref's
   first-parent line holding the receipt head) brought; could-not-tell is every path since the
-  base. Check 5's CHANGELOG reads that range (`plugin/crew/hooks/scripts/crew_docs_check.py:317`).
+  base. Check 5's CHANGELOG reads that range (`_changelog_rows`, `plugin/crew/hooks/scripts/crew_docs_check.py:466`).
+- DERIVED (pre-landing mode, owner decision 2026-12-01; lines at branch `feat/clddev-154-docs-check-prelanding`,
+  not at this file's anchor). The CHANGELOG row also compares each changed entry's version at the
+  range's start (`_start_versions`, `plugin/crew/hooks/scripts/crew_docs_check.py:404`) with its end:
+  equal and non-empty is `MISSING` (no version bump) whatever the CHANGELOG says (`_unbumped_row`, `:417`; a `changelog.d/`
+  part naming the entry reads `updated` instead, CLDDEV-161, `_fragment_parts` `:384`),
+  except under `--pending-bump` (`:892`) on a range own_changes told and reports `landed` False (`:494`),
+  where it reads `pending at land`. A differing version must be a plain semver strictly higher
+  (`_semver_key` `:434`, `_moved_row` `:447`), and a bump on a range own_changes could not tell (`told`
+  False, set by `_full`, `plugin/crew/hooks/scripts/crew_refresh_check.py:1681`) or on the integration
+  branch is `unknown` (`_unattributed`, `:759`). The flag is ignored on the integration branch
+  (`scope_base.base_branch`'s, resolved to a branch by `rev-parse --symbolic-full-name` and `git remote` in
+  `integration_branch_names`, `plugin/crew/hooks/scripts/crew_refresh_check.py:1687`, or `main`; full refs from
+  `symbolic-ref -q HEAD`) and when either cannot be
+  told (`_head_ref` `:706`, `_on_integration_branch` `:722`).
+  `/crew:implement` step 6, `/crew:docs <id>` and autopilot's pre-review docs phase
+  (`plugin/crew/hooks/scripts/crew_autopilot_docs.py:113`, and its tracker attempt `:196`) pass it;
+  `/crew:done` check 5 and autopilot's after-receipt check do not. Narrative: `docs/crew/pre-landing.md`.
   Check 2's `ci_receipt.check` falls back to a same-tree parent only when HEAD has no run
   (`plugin/crew/hooks/scripts/ci_receipt.py:495`).
 - `REFRESH_ARTIFACT_PATHS` (`plugin/crew/hooks/scripts/crew_refresh_check.py:291-297`: the code map,
