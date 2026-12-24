@@ -5,7 +5,7 @@ import os
 import subprocess
 import venv
 
-import conftest
+import crew_fixtures
 import pytest
 
 
@@ -30,7 +30,7 @@ def test_a_suite_run_from_a_venv_is_seen_without_its_startup_code(tmp_path):
     root = tmp_path / "seam"
     venv.create(str(root), with_pip=False, symlinks=os.name != "nt", system_site_packages=True)
     site_dir = (list(root.glob("lib/python*/site-packages")) + list(root.glob("Lib/site-packages")))[0]
-    conftest.see_outer_venv(site_dir, "outer-prefix", "base-prefix", str(outer))
+    crew_fixtures.see_outer_venv(site_dir, "outer-prefix", "base-prefix", str(outer))
     python = root / ("Scripts/python.exe" if os.name == "nt" else "bin/python3")
     proc = subprocess.run([str(python), "-c", "import crew_outer_marker"], capture_output=True,
                           text=True, timeout=120, check=False, stdin=subprocess.DEVNULL)

@@ -170,15 +170,6 @@ _TRUST_SEAM = (
 )
 
 
-def see_outer_venv(site_dir, prefix, base_prefix, purelib):
-    """Make a venv's packages importable from the seam venv, when run from one.
-    A bare path line only appends to sys.path: that venv's own `.pth` files are
-    not read, so none of its startup code runs before the trust seam."""
-    if prefix != base_prefix:
-        (site_dir / "_crew_outer_venv.pth").write_text(
-            f"{purelib}\n", encoding="utf-8", newline="\n")
-
-
 @pytest.fixture(scope="session")
 def _trust_seam_python(tmp_path_factory):
     """A virtualenv whose site-packages carries the seam. The gate runs
@@ -200,7 +191,7 @@ def _trust_seam_python(tmp_path_factory):
     (found[0] / "_crew_trust_seam.pth").write_text("import _crew_trust_seam\n", encoding="utf-8", newline="\n")
     # CLDDEV-283: system_site_packages means the BASE interpreter's. A suite run
     # from a venv (the gate venv) has its packages in that venv, so add it.
-    see_outer_venv(found[0], sys.prefix, sys.base_prefix, sysconfig.get_path("purelib"))
+    crew_fixtures.see_outer_venv(found[0], sys.prefix, sys.base_prefix, sysconfig.get_path("purelib"))
     bindir = root / ("Scripts" if os.name == "nt" else "bin")
     if os.name == "nt":
         crew_fixtures.seam_alias_python3(bindir)

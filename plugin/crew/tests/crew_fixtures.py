@@ -1718,3 +1718,12 @@ def seam_alias_python3(bindir):
     if src.is_file() and not dst.exists():
         shutil.copyfile(src, dst)
     return dst
+
+
+def see_outer_venv(site_dir, prefix, base_prefix, purelib):
+    """Make a venv's packages importable from the seam venv, when run from one.
+    A bare path line only appends to sys.path: that venv's own `.pth` files are
+    not read, so none of its startup code runs before the trust seam."""
+    if prefix != base_prefix:
+        (site_dir / "_crew_outer_venv.pth").write_text(
+            f"{purelib}\n", encoding="utf-8", newline="\n")

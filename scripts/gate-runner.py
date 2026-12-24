@@ -136,8 +136,9 @@ not downgraded.
 
 Map mode takes --gate-venv too and puts a usable venv first on each command's
 PATH, but never claims to be pinned: a command can start any interpreter or
-tool, so its last line always says map commands are NOT PINNED (not
-guaranteed). A relative venv path is made absolute before the heavy-run call,
+tool, so the last line of a map run that reaches its commands' results says
+map commands are NOT PINNED (not guaranteed); --plan and a refusal return
+before that line. A relative venv path is made absolute before the heavy-run call,
 which runs from --root.
 
 Windows: the kill path uses CREATE_NEW_PROCESS_GROUP and `taskkill /T`. Not
