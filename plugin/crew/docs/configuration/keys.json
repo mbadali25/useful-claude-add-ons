@@ -1810,6 +1810,306 @@
       }
     },
     {
+      "key": "load.caps.idle.agents",
+      "family": "core",
+      "layer": "both, ratchet",
+      "kind": "type",
+      "default": {
+        "repo": null,
+        "machine": 20
+      },
+      "values": null,
+      "valuesByOs": null,
+      "type": "nonnegative integer",
+      "source": "hooks/scripts/crew_config.py",
+      "summary": "Maximum agents at idle load. A repo can only lower it. Reported only.",
+      "since": "1.3.331",
+      "blank": {
+        "repo": "included",
+        "machine": "included"
+      }
+    },
+    {
+      "key": "load.caps.idle.lanes",
+      "family": "core",
+      "layer": "both, ratchet",
+      "kind": "type",
+      "default": {
+        "repo": null,
+        "machine": null
+      },
+      "values": null,
+      "valuesByOs": null,
+      "type": "nonnegative integer or null (maxLanes)",
+      "source": "hooks/scripts/crew_config.py",
+      "summary": "Maximum lanes at idle load. A repo can only lower it. Applies to new work in enforce mode.",
+      "since": "1.3.331",
+      "blank": {
+        "repo": "included",
+        "machine": "included"
+      }
+    },
+    {
+      "key": "load.caps.idle.suites",
+      "family": "core",
+      "layer": "both, ratchet",
+      "kind": "type",
+      "default": {
+        "repo": null,
+        "machine": 2
+      },
+      "values": null,
+      "valuesByOs": null,
+      "type": "nonnegative integer",
+      "source": "hooks/scripts/crew_config.py",
+      "summary": "Maximum suites at idle load. A repo can only lower it. Applies to new work in enforce mode.",
+      "since": "1.3.331",
+      "blank": {
+        "repo": "included",
+        "machine": "included"
+      }
+    },
+    {
+      "key": "load.caps.idle.landers",
+      "family": "core",
+      "layer": "both, ratchet",
+      "kind": "type",
+      "default": {
+        "repo": null,
+        "machine": 1
+      },
+      "values": null,
+      "valuesByOs": null,
+      "type": "nonnegative integer",
+      "source": "hooks/scripts/crew_config.py",
+      "summary": "Maximum landers at idle load. A repo can only lower it. Reported only.",
+      "since": "1.3.331",
+      "blank": {
+        "repo": "included",
+        "machine": "included"
+      }
+    },
+    {
+      "key": "load.caps.idle.watchers",
+      "family": "core",
+      "layer": "both, ratchet",
+      "kind": "type",
+      "default": {
+        "repo": null,
+        "machine": 4
+      },
+      "values": null,
+      "valuesByOs": null,
+      "type": "nonnegative integer",
+      "source": "hooks/scripts/crew_config.py",
+      "summary": "Maximum watchers at idle load. A repo can only lower it. Reported only.",
+      "since": "1.3.331",
+      "blank": {
+        "repo": "included",
+        "machine": "included"
+      }
+    },
+    {
+      "key": "load.caps.busy.agents",
+      "family": "core",
+      "layer": "both, ratchet",
+      "kind": "type",
+      "default": {
+        "repo": null,
+        "machine": 8
+      },
+      "values": null,
+      "valuesByOs": null,
+      "type": "nonnegative integer",
+      "source": "hooks/scripts/crew_config.py",
+      "summary": "Maximum agents at busy load. A repo can only lower it. Reported only.",
+      "since": "1.3.331",
+      "blank": {
+        "repo": "included",
+        "machine": "included"
+      }
+    },
+    {
+      "key": "load.caps.busy.lanes",
+      "family": "core",
+      "layer": "both, ratchet",
+      "kind": "type",
+      "default": {
+        "repo": null,
+        "machine": 2
+      },
+      "values": null,
+      "valuesByOs": null,
+      "type": "nonnegative integer",
+      "source": "hooks/scripts/crew_config.py",
+      "summary": "Maximum lanes at busy load. A repo can only lower it. Applies to new work in enforce mode.",
+      "since": "1.3.331",
+      "blank": {
+        "repo": "included",
+        "machine": "included"
+      }
+    },
+    {
+      "key": "load.caps.busy.suites",
+      "family": "core",
+      "layer": "both, ratchet",
+      "kind": "type",
+      "default": {
+        "repo": null,
+        "machine": 1
+      },
+      "values": null,
+      "valuesByOs": null,
+      "type": "nonnegative integer",
+      "source": "hooks/scripts/crew_config.py",
+      "summary": "Maximum suites at busy load. A repo can only lower it. Applies to new work in enforce mode.",
+      "since": "1.3.331",
+      "blank": {
+        "repo": "included",
+        "machine": "included"
+      }
+    },
+    {
+      "key": "load.caps.busy.landers",
+      "family": "core",
+      "layer": "both, ratchet",
+      "kind": "type",
+      "default": {
+        "repo": null,
+        "machine": 1
+      },
+      "values": null,
+      "valuesByOs": null,
+      "type": "nonnegative integer",
+      "source": "hooks/scripts/crew_config.py",
+      "summary": "Maximum landers at busy load. A repo can only lower it. Reported only.",
+      "since": "1.3.331",
+      "blank": {
+        "repo": "included",
+        "machine": "included"
+      }
+    },
+    {
+      "key": "load.caps.busy.watchers",
+      "family": "core",
+      "layer": "both, ratchet",
+      "kind": "type",
+      "default": {
+        "repo": null,
+        "machine": 2
+      },
+      "values": null,
+      "valuesByOs": null,
+      "type": "nonnegative integer",
+      "source": "hooks/scripts/crew_config.py",
+      "summary": "Maximum watchers at busy load. A repo can only lower it. Reported only.",
+      "since": "1.3.331",
+      "blank": {
+        "repo": "included",
+        "machine": "included"
+      }
+    },
+    {
+      "key": "load.caps.overloaded.agents",
+      "family": "core",
+      "layer": "both, ratchet",
+      "kind": "type",
+      "default": {
+        "repo": null,
+        "machine": 3
+      },
+      "values": null,
+      "valuesByOs": null,
+      "type": "nonnegative integer",
+      "source": "hooks/scripts/crew_config.py",
+      "summary": "Maximum agents at overloaded load. A repo can only lower it. Reported only.",
+      "since": "1.3.331",
+      "blank": {
+        "repo": "included",
+        "machine": "included"
+      }
+    },
+    {
+      "key": "load.caps.overloaded.lanes",
+      "family": "core",
+      "layer": "both, ratchet",
+      "kind": "type",
+      "default": {
+        "repo": null,
+        "machine": 0
+      },
+      "values": null,
+      "valuesByOs": null,
+      "type": "nonnegative integer",
+      "source": "hooks/scripts/crew_config.py",
+      "summary": "Maximum lanes at overloaded load. A repo can only lower it. Applies to new work in enforce mode.",
+      "since": "1.3.331",
+      "blank": {
+        "repo": "included",
+        "machine": "included"
+      }
+    },
+    {
+      "key": "load.caps.overloaded.suites",
+      "family": "core",
+      "layer": "both, ratchet",
+      "kind": "type",
+      "default": {
+        "repo": null,
+        "machine": 0
+      },
+      "values": null,
+      "valuesByOs": null,
+      "type": "nonnegative integer",
+      "source": "hooks/scripts/crew_config.py",
+      "summary": "Maximum suites at overloaded load. A repo can only lower it. Applies to new work in enforce mode.",
+      "since": "1.3.331",
+      "blank": {
+        "repo": "included",
+        "machine": "included"
+      }
+    },
+    {
+      "key": "load.caps.overloaded.landers",
+      "family": "core",
+      "layer": "both, ratchet",
+      "kind": "type",
+      "default": {
+        "repo": null,
+        "machine": 0
+      },
+      "values": null,
+      "valuesByOs": null,
+      "type": "nonnegative integer",
+      "source": "hooks/scripts/crew_config.py",
+      "summary": "Maximum landers at overloaded load. A repo can only lower it. Reported only.",
+      "since": "1.3.331",
+      "blank": {
+        "repo": "included",
+        "machine": "included"
+      }
+    },
+    {
+      "key": "load.caps.overloaded.watchers",
+      "family": "core",
+      "layer": "both, ratchet",
+      "kind": "type",
+      "default": {
+        "repo": null,
+        "machine": 1
+      },
+      "values": null,
+      "valuesByOs": null,
+      "type": "nonnegative integer",
+      "source": "hooks/scripts/crew_config.py",
+      "summary": "Maximum watchers at overloaded load. A repo can only lower it. Reported only.",
+      "since": "1.3.331",
+      "blank": {
+        "repo": "included",
+        "machine": "included"
+      }
+    },
+    {
       "key": "autopilot.mode",
       "family": "autopilot",
       "layer": "both, stricter wins",
@@ -2287,6 +2587,105 @@
       "source": "hooks/scripts/crew_prodwindow.py",
       "summary": "Owner-confirmed change windows. Machine file only. Protected. Report-only until R-45 wires it.",
       "since": "1.3.271",
+      "blank": {
+        "repo": "not in this layer",
+        "machine": "included"
+      }
+    },
+    {
+      "key": "load.mode",
+      "family": "core",
+      "layer": "machine-only",
+      "kind": "tuple",
+      "default": {
+        "machine": "warn"
+      },
+      "values": [
+        "off",
+        "warn",
+        "enforce"
+      ],
+      "valuesByOs": null,
+      "type": null,
+      "source": null,
+      "summary": "Report limits with warn, apply wave and suite limits with enforce, or disable sampling with off.",
+      "since": "1.3.331",
+      "blank": {
+        "repo": "not in this layer",
+        "machine": "included"
+      }
+    },
+    {
+      "key": "load.busyCpuPct",
+      "family": "core",
+      "layer": "machine-only",
+      "kind": "type",
+      "default": {
+        "machine": 60
+      },
+      "values": null,
+      "valuesByOs": null,
+      "type": "percentage from 0 to 100",
+      "source": "hooks/scripts/crew_config.py",
+      "summary": "CPU use reaches this percentage for busy load.",
+      "since": "1.3.331",
+      "blank": {
+        "repo": "not in this layer",
+        "machine": "included"
+      }
+    },
+    {
+      "key": "load.overloadedCpuPct",
+      "family": "core",
+      "layer": "machine-only",
+      "kind": "type",
+      "default": {
+        "machine": 85
+      },
+      "values": null,
+      "valuesByOs": null,
+      "type": "percentage from 0 to 100",
+      "source": "hooks/scripts/crew_config.py",
+      "summary": "CPU use reaches this percentage for overloaded load.",
+      "since": "1.3.331",
+      "blank": {
+        "repo": "not in this layer",
+        "machine": "included"
+      }
+    },
+    {
+      "key": "load.busyFreeMemPct",
+      "family": "core",
+      "layer": "machine-only",
+      "kind": "type",
+      "default": {
+        "machine": 25
+      },
+      "values": null,
+      "valuesByOs": null,
+      "type": "percentage from 0 to 100",
+      "source": "hooks/scripts/crew_config.py",
+      "summary": "Free memory falls below this percentage for busy load.",
+      "since": "1.3.331",
+      "blank": {
+        "repo": "not in this layer",
+        "machine": "included"
+      }
+    },
+    {
+      "key": "load.overloadedFreeMemPct",
+      "family": "core",
+      "layer": "machine-only",
+      "kind": "type",
+      "default": {
+        "machine": 10
+      },
+      "values": null,
+      "valuesByOs": null,
+      "type": "percentage from 0 to 100",
+      "source": "hooks/scripts/crew_config.py",
+      "summary": "Free memory falls below this percentage for overloaded load.",
+      "since": "1.3.331",
       "blank": {
         "repo": "not in this layer",
         "machine": "included"

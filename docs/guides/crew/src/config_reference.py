@@ -657,6 +657,31 @@ shadow your machine defaults for those; a repo `/crew:init` set up before that
 still spells `autopilot.mode: "off"`, which holds a machine `plan` down until
 you remove it (`--explain --all` names it as a `shadow:`).
 
+## Machine load and new work
+
+Run `python hooks/scripts/crew_load.py status` from the crew plugin directory
+with `--root` pointing to the checkout. The machine file
+`~/.claude/crew/config.json` accepts a `load` object with `mode` set to `enforce`.
+The default `warn` reports what would wait and continues. `off` skips sampling.
+Only the machine sets mode and thresholds. A repo can lower a
+`load.caps.<tier>.<kind>` value. A null repo cap inherits the machine limit.
+
+The worst signal wins. CPU use reaches busy at 60% and overloaded at 85%.
+Linux uses one-minute load per logical CPU and respects cgroup v2 limits.
+Free memory below 25% is busy and below 10% is overloaded. Windows commit
+use reaches busy at 75% and overloaded at 90%. A missing reading means at
+least busy. If all fail, unknown uses busy caps. Samples last 15 seconds.
+Higher load takes effect on the next reading. Recovery takes two better
+readings at least 60 seconds apart.
+
+In `enforce`, a new wave defaults to `maxLanes` when idle, two lanes
+when busy and zero when overloaded. Retry a zero-lane start later. Once
+any lane starts, put held tickets in a new set. Running lanes continue.
+After cheap checks, gate-runner shares two suite slots when idle, one
+when busy and zero when overloaded across checkouts under the same home.
+After five minutes (or a shorter `--heavy-timeout`), waiting steps become
+`COULD-NOT-TELL`. Limits for agents, landers and watchers are reported only.
+
 ## Seeing what is in force
 
 - `/crew:config --show` prints every machine-settable key, its value and the
@@ -798,6 +823,31 @@ column:
   config is the one read.
 
 {human_only}
+## Machine load and new work
+
+Run `python hooks/scripts/crew_load.py status` from the crew plugin directory
+with `--root` pointing to the checkout. The machine file
+`~/.claude/crew/config.json` accepts a `load` object with `mode` set to `enforce`.
+The default `warn` reports what would wait and continues. `off` skips sampling.
+Only the machine sets mode and thresholds. A repo can lower a
+`load.caps.<tier>.<kind>` value. A null repo cap inherits the machine limit.
+
+The worst signal wins. CPU use reaches busy at 60% and overloaded at 85%.
+Linux uses one-minute load per logical CPU and respects cgroup v2 limits.
+Free memory below 25% is busy and below 10% is overloaded. Windows commit
+use reaches busy at 75% and overloaded at 90%. A missing reading means at
+least busy. If all fail, unknown uses busy caps. Samples last 15 seconds.
+Higher load takes effect on the next reading. Recovery takes two better
+readings at least 60 seconds apart.
+
+In `enforce`, a new wave defaults to `maxLanes` when idle, two lanes
+when busy and zero when overloaded. Retry a zero-lane start later. Once
+any lane starts, put held tickets in a new set. Running lanes continue.
+After cheap checks, gate-runner shares two suite slots when idle, one
+when busy and zero when overloaded across checkouts under the same home.
+After five minutes (or a shorter `--heavy-timeout`), waiting steps become
+`COULD-NOT-TELL`. Limits for agents, landers and watchers are reported only.
+
 ## Guard profiles
 
 `guards.profile` is one word for all twelve guards; `guards.overrides.<guard>`

@@ -469,11 +469,15 @@ def test_key_set_is_the_l0725_set_plus_machine_timing_and_trust():
     machine = set(crew_config.leaf_paths(crew_config.default_global_config()))
 
     additions = {"production.hours", "production.windows", "verifyTrust.autoOwners"}
+    caps = {f"load.caps.{tier}.{kind}" for tier in ("idle", "busy", "overloaded")
+            for kind in ("agents", "lanes", "suites", "landers", "watchers")}
+    additions |= caps | {"load.mode", "load.busyCpuPct", "load.overloadedCpuPct",
+                         "load.busyFreeMemPct", "load.overloadedFreeMemPct"}
     assert repo | machine == l0725_keyset.L0725_KEYS | additions
-    assert repo == l0725_keyset.L0725_REPO_KEYS
+    assert repo == l0725_keyset.L0725_REPO_KEYS | caps
     assert machine == l0725_keyset.L0725_MACHINE_KEYS | additions
     assert (len(l0725_keyset.L0725_KEYS), len(repo | machine), len(repo), len(machine)) == (
-        105, 108, 101, 69)
+        105, 128, 116, 89)
 
 
 def test_no_dropped_key_is_a_leaf():

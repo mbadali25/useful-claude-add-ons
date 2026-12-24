@@ -465,6 +465,13 @@ whose next step is an approval asks instead: no phrase ever approves.</p>
 </tr>
 </tbody>
 </table>
+<h2 id="parallel-tickets-with-crewautopilot-wave">Parallel Tickets with <code>/crew:autopilot Wave</code></h2>
+<p>A new wave checks machine load at start. The default <code>load.mode</code> is <code>warn</code>,
+which lists tickets that would wait. With <code>enforce</code>, the default busy limit
+is two lanes and overloaded starts none. Retry later if none started.
+After a partial launch, put the held tickets in a new set. Relaunching
+the original set resumes its lanes even if load has risen. Limits for
+agents, landers and watchers are reported only.</p>
 <h2 id="what-is-coming">What Is Coming</h2>
 <p>Not landed in this crew version. No output is shown for any of them; each ticket adds its own
 section here when it lands.</p>
@@ -491,11 +498,6 @@ section here when it lands.</p>
 <td>A goal across several tickets</td>
 <td>T-0012, L-0541</td>
 <td><code>goal</code></td>
-</tr>
-<tr>
-<td>A wave: tickets run in parallel</td>
-<td>T-0029</td>
-<td><code>wave</code></td>
 </tr>
 <tr>
 <td>Autopilot's own split into PR slices</td>

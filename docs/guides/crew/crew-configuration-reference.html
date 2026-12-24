@@ -119,6 +119,27 @@ exceptions, each named in the Layer column below:</p>
 shadow your machine defaults for those; a repo <code>/crew:init</code> set up before that
 still spells <code>autopilot.mode: "off"</code>, which holds a machine <code>plan</code> down until
 you remove it (<code>--explain --all</code> names it as a <code>shadow:</code>).</p>
+<h2 id="machine-load-and-new-work">Machine Load and New Work</h2>
+<p>Run <code>python hooks/scripts/crew_load.py status</code> from the crew plugin directory
+with <code>--root</code> pointing to the checkout. The machine file
+<code>~/.claude/crew/config.json</code> accepts a <code>load</code> object with <code>mode</code> set to <code>enforce</code>.
+The default <code>warn</code> reports what would wait and continues. <code>off</code> skips sampling.
+Only the machine sets mode and thresholds. A repo can lower a
+<code>load.caps.&lt;tier&gt;.&lt;kind&gt;</code> value. A null repo cap inherits the machine limit.</p>
+<p>The worst signal wins. CPU use reaches busy at 60% and overloaded at 85%.
+Linux uses one-minute load per logical CPU and respects cgroup v2 limits.
+Free memory below 25% is busy and below 10% is overloaded. Windows commit
+use reaches busy at 75% and overloaded at 90%. A missing reading means at
+least busy. If all fail, unknown uses busy caps. Samples last 15 seconds.
+Higher load takes effect on the next reading. Recovery takes two better
+readings at least 60 seconds apart.</p>
+<p>In <code>enforce</code>, a new wave defaults to <code>maxLanes</code> when idle, two lanes
+when busy and zero when overloaded. Retry a zero-lane start later. Once
+any lane starts, put held tickets in a new set. Running lanes continue.
+After cheap checks, gate-runner shares two suite slots when idle, one
+when busy and zero when overloaded across checkouts under the same home.
+After five minutes (or a shorter <code>--heavy-timeout</code>), waiting steps become
+<code>COULD-NOT-TELL</code>. Limits for agents, landers and watchers are reported only.</p>
 <h2 id="seeing-what-is-in-force">Seeing What Is in Force</h2>
 <ul>
 <li><code>/crew:config --show</code> prints every machine-settable key, its value and the
@@ -558,7 +579,7 @@ by tier (R-01, R-35, R-A1, R-36) calls <code>crew_tiers.resolve</code>.</p>
 <h2 id="reference-generated">Reference (Generated)</h2>
 <p>Generated from the code by <code>python3 docs/guides/crew/src/config_reference.py --write</code>. Do not edit by hand:
 <code>python3 scripts/check-marketplace.py</code> fails when this file is stale.</p>
-<p><strong>108 keys</strong>: 69 settable in the machine-global file, 39 repo-only.</p>
+<p><strong>128 keys</strong>: 89 settable in the machine-global file, 39 repo-only.</p>
 <p>Columns:</p>
 <ul>
 <li><strong>Layer</strong>: which file may set the key.</li>
@@ -1682,6 +1703,181 @@ by tier (R-01, R-35, R-A1, R-36) calls <code>crew_tiers.resolve</code>.</p>
 <td><code>false</code> | <code>true</code> (checked in <code>plugin/crew/hooks/scripts/crew_ticket.py</code>)</td>
 <td>1.0.25</td>
 <td>Whether a CLI-written approval receipt counts; only exactly <code>true</code> allows it. <code>autopilot.approval: self</code> or <code>risk</code> needs it, and <code>autopilot.mode: plan</code> or <code>backlog</code>, to approve anything. A hand edit by the owner in the repo's <code>.crew/config.json</code> (<code>"scope": {"allowCliApproval": true}</code>); <code>crew_config.py --set</code> refuses it.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="load"><code>Load</code></h3>
+<table>
+<thead>
+<tr>
+<th width="20%">Setting</th>
+<th width="11%">Layer</th>
+<th>Default</th>
+<th>Values</th>
+<th width="9%">Since</th>
+<th>Summary</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>load.caps.idle.agents</code></td>
+<td>both, ratchet</td>
+<td><code>null</code> (repo), <code>20</code> (machine)</td>
+<td>nonnegative integer (coerced in <code>plugin/crew/hooks/scripts/crew_config.py</code>)</td>
+<td>1.3.331</td>
+<td>Maximum agents at idle load. A repo can only lower it. Reported only.</td>
+</tr>
+<tr>
+<td><code>load.caps.idle.lanes</code></td>
+<td>both, ratchet</td>
+<td><code>null</code></td>
+<td>nonnegative integer or null (maxLanes) (coerced in <code>plugin/crew/hooks/scripts/crew_config.py</code>)</td>
+<td>1.3.331</td>
+<td>Maximum lanes at idle load. A repo can only lower it. Applies to new work in enforce mode.</td>
+</tr>
+<tr>
+<td><code>load.caps.idle.suites</code></td>
+<td>both, ratchet</td>
+<td><code>null</code> (repo), <code>2</code> (machine)</td>
+<td>nonnegative integer (coerced in <code>plugin/crew/hooks/scripts/crew_config.py</code>)</td>
+<td>1.3.331</td>
+<td>Maximum suites at idle load. A repo can only lower it. Applies to new work in enforce mode.</td>
+</tr>
+<tr>
+<td><code>load.caps.idle.landers</code></td>
+<td>both, ratchet</td>
+<td><code>null</code> (repo), <code>1</code> (machine)</td>
+<td>nonnegative integer (coerced in <code>plugin/crew/hooks/scripts/crew_config.py</code>)</td>
+<td>1.3.331</td>
+<td>Maximum landers at idle load. A repo can only lower it. Reported only.</td>
+</tr>
+<tr>
+<td><code>load.caps.idle.watchers</code></td>
+<td>both, ratchet</td>
+<td><code>null</code> (repo), <code>4</code> (machine)</td>
+<td>nonnegative integer (coerced in <code>plugin/crew/hooks/scripts/crew_config.py</code>)</td>
+<td>1.3.331</td>
+<td>Maximum watchers at idle load. A repo can only lower it. Reported only.</td>
+</tr>
+<tr>
+<td><code>load.caps.busy.agents</code></td>
+<td>both, ratchet</td>
+<td><code>null</code> (repo), <code>8</code> (machine)</td>
+<td>nonnegative integer (coerced in <code>plugin/crew/hooks/scripts/crew_config.py</code>)</td>
+<td>1.3.331</td>
+<td>Maximum agents at busy load. A repo can only lower it. Reported only.</td>
+</tr>
+<tr>
+<td><code>load.caps.busy.lanes</code></td>
+<td>both, ratchet</td>
+<td><code>null</code> (repo), <code>2</code> (machine)</td>
+<td>nonnegative integer (coerced in <code>plugin/crew/hooks/scripts/crew_config.py</code>)</td>
+<td>1.3.331</td>
+<td>Maximum lanes at busy load. A repo can only lower it. Applies to new work in enforce mode.</td>
+</tr>
+<tr>
+<td><code>load.caps.busy.suites</code></td>
+<td>both, ratchet</td>
+<td><code>null</code> (repo), <code>1</code> (machine)</td>
+<td>nonnegative integer (coerced in <code>plugin/crew/hooks/scripts/crew_config.py</code>)</td>
+<td>1.3.331</td>
+<td>Maximum suites at busy load. A repo can only lower it. Applies to new work in enforce mode.</td>
+</tr>
+<tr>
+<td><code>load.caps.busy.landers</code></td>
+<td>both, ratchet</td>
+<td><code>null</code> (repo), <code>1</code> (machine)</td>
+<td>nonnegative integer (coerced in <code>plugin/crew/hooks/scripts/crew_config.py</code>)</td>
+<td>1.3.331</td>
+<td>Maximum landers at busy load. A repo can only lower it. Reported only.</td>
+</tr>
+<tr>
+<td><code>load.caps.busy.watchers</code></td>
+<td>both, ratchet</td>
+<td><code>null</code> (repo), <code>2</code> (machine)</td>
+<td>nonnegative integer (coerced in <code>plugin/crew/hooks/scripts/crew_config.py</code>)</td>
+<td>1.3.331</td>
+<td>Maximum watchers at busy load. A repo can only lower it. Reported only.</td>
+</tr>
+<tr>
+<td><code>load.caps.overloaded.agents</code></td>
+<td>both, ratchet</td>
+<td><code>null</code> (repo), <code>3</code> (machine)</td>
+<td>nonnegative integer (coerced in <code>plugin/crew/hooks/scripts/crew_config.py</code>)</td>
+<td>1.3.331</td>
+<td>Maximum agents at overloaded load. A repo can only lower it. Reported only.</td>
+</tr>
+<tr>
+<td><code>load.caps.overloaded.lanes</code></td>
+<td>both, ratchet</td>
+<td><code>null</code> (repo), <code>0</code> (machine)</td>
+<td>nonnegative integer (coerced in <code>plugin/crew/hooks/scripts/crew_config.py</code>)</td>
+<td>1.3.331</td>
+<td>Maximum lanes at overloaded load. A repo can only lower it. Applies to new work in enforce mode.</td>
+</tr>
+<tr>
+<td><code>load.caps.overloaded.suites</code></td>
+<td>both, ratchet</td>
+<td><code>null</code> (repo), <code>0</code> (machine)</td>
+<td>nonnegative integer (coerced in <code>plugin/crew/hooks/scripts/crew_config.py</code>)</td>
+<td>1.3.331</td>
+<td>Maximum suites at overloaded load. A repo can only lower it. Applies to new work in enforce mode.</td>
+</tr>
+<tr>
+<td><code>load.caps.overloaded.landers</code></td>
+<td>both, ratchet</td>
+<td><code>null</code> (repo), <code>0</code> (machine)</td>
+<td>nonnegative integer (coerced in <code>plugin/crew/hooks/scripts/crew_config.py</code>)</td>
+<td>1.3.331</td>
+<td>Maximum landers at overloaded load. A repo can only lower it. Reported only.</td>
+</tr>
+<tr>
+<td><code>load.caps.overloaded.watchers</code></td>
+<td>both, ratchet</td>
+<td><code>null</code> (repo), <code>1</code> (machine)</td>
+<td>nonnegative integer (coerced in <code>plugin/crew/hooks/scripts/crew_config.py</code>)</td>
+<td>1.3.331</td>
+<td>Maximum watchers at overloaded load. A repo can only lower it. Reported only.</td>
+</tr>
+<tr>
+<td><code>load.mode</code></td>
+<td>machine-only</td>
+<td><code>"warn"</code></td>
+<td><code>off</code> | <code>warn</code> | <code>enforce</code></td>
+<td>1.3.331</td>
+<td>Report limits with warn, apply wave and suite limits with enforce, or disable sampling with off.</td>
+</tr>
+<tr>
+<td><code>load.busyCpuPct</code></td>
+<td>machine-only</td>
+<td><code>60</code></td>
+<td>percentage from 0 to 100 (coerced in <code>plugin/crew/hooks/scripts/crew_config.py</code>)</td>
+<td>1.3.331</td>
+<td>CPU use reaches this percentage for busy load.</td>
+</tr>
+<tr>
+<td><code>load.overloadedCpuPct</code></td>
+<td>machine-only</td>
+<td><code>85</code></td>
+<td>percentage from 0 to 100 (coerced in <code>plugin/crew/hooks/scripts/crew_config.py</code>)</td>
+<td>1.3.331</td>
+<td>CPU use reaches this percentage for overloaded load.</td>
+</tr>
+<tr>
+<td><code>load.busyFreeMemPct</code></td>
+<td>machine-only</td>
+<td><code>25</code></td>
+<td>percentage from 0 to 100 (coerced in <code>plugin/crew/hooks/scripts/crew_config.py</code>)</td>
+<td>1.3.331</td>
+<td>Free memory falls below this percentage for busy load.</td>
+</tr>
+<tr>
+<td><code>load.overloadedFreeMemPct</code></td>
+<td>machine-only</td>
+<td><code>10</code></td>
+<td>percentage from 0 to 100 (coerced in <code>plugin/crew/hooks/scripts/crew_config.py</code>)</td>
+<td>1.3.331</td>
+<td>Free memory falls below this percentage for overloaded load.</td>
 </tr>
 </tbody>
 </table>

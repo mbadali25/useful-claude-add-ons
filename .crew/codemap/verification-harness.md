@@ -380,6 +380,11 @@ pinned by `scripts/_test/gate-runner.list.golden.txt`), in three phases (cheap s
 from `HEAVY_RUN_SLOT` (`:920`). Rules `gate-runner` and `workflows-gate-runner` in `.crew/verify.json` run
 `scripts/_test/gate-runner.py` against it.
 
+After cheap checks, the outer runner consults `crew_load.py` before heavy and solo work,
+including heavy map units. In `enforce` mode it holds one machine-wide `suites` slot through
+that phase. A wait timeout leaves the affected steps `COULD-NOT-TELL`. The inner runner
+does not take another slot.
+
 **Map mode (R-80, opt-in; nothing calls it until R-81).** DERIVED: `--map PATH` plus `--changed-file` or `--base`
 selects rules of a `.crew/verify.json` (`select_rules` `:1608`, `matches` `:1491` - a copy of verify-gate.sh's inline
 `def matches`, held equal by the suite's matcher-parity case over every tracked path; case-exact on every host), tiers them (`classify_tier` `:1657`: fast only by a

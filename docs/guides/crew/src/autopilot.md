@@ -307,6 +307,15 @@ whose next step is an approval asks instead: no phrase ever approves.
 | `crew_autopilot.py auto-reject` | landed | under `maxAutoReplans`, reject an out-of-rounds BLOCK round for a successor plan |
 | `crew_autopilot.py focus`, `sleep`, `wake` | landed | the writers behind the three commands above |
 
+## Parallel tickets with `/crew:autopilot wave`
+
+A new wave checks machine load at start. The default `load.mode` is `warn`,
+which lists tickets that would wait. With `enforce`, the default busy limit
+is two lanes and overloaded starts none. Retry later if none started.
+After a partial launch, put the held tickets in a new set. Relaunching
+the original set resumes its lanes even if load has risen. Limits for
+agents, landers and watchers are reported only.
+
 ## What is coming
 
 Not landed in this crew version. No output is shown for any of them; each ticket adds its own
@@ -317,7 +326,6 @@ section here when it lands.
 | Approving a goal's split, `goal:<slug>` | T-0012 | `goal:<slug>` |
 | `/crew:autopilot assign`, from plain text | L-0611 | `assign` |
 | A goal across several tickets | T-0012, L-0541 | `goal` |
-| A wave: tickets run in parallel | T-0029 | `wave` |
 | Autopilot's own split into PR slices | T-0052, T-0058, T-0059 | `split` |
 | A goal that survives /clear, a branch switch and a crash (`--goal`) | T-0056 | `--goal` |
 | The full goal walkthrough | T-0012, L-0541 | `walkthrough` |
