@@ -1753,7 +1753,9 @@ class _Operands:  # pylint: disable=too-few-public-methods
         """True when the program may put a file in the folder at `place`."""
         if self.program in _FILLS_NO_FOLDER - _REMOVES:
             return False
-        if self.program in _LAST_IS_WRITTEN | _SECOND_IS_WRITTEN | _REMOVES:
+        # A switch (`xcopy a b /Y`) looks like the last operand, so any `.claude` path of `xcopy` counts too.
+        if self.program in _LAST_IS_WRITTEN | _SECOND_IS_WRITTEN | _REMOVES and (
+                self.program != "xcopy" or self.writes(place)):
             return self.writes(place)
         # After a `cd`, any value could be a folder.
         return self.unpacks if self.program in _UNPACKS else bool(_CLAUDE_RE.search(self.words[place][0]))

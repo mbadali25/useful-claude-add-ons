@@ -141,6 +141,7 @@ BLOCKED = {
     "claude-held-cp": "C=.claude; cp -r crew ~/$C/",
     "file-trailing-dot": f"cp x {R}/$C/{N}.",
     # A dot that ends a name is dropped on Windows only, so the name with it is another folder too.
+    "xcopy-switch": f"C=crew; xcopy {N} $HOME/.claude/$C //Y",
     "dotted-folder-kept": f"C=../crew; cp {N} ~/.claude./.claude/$C",
     "dotted-folder-kept-file": f"C=../crew; cp x ~/.claude./.claude/$C/{N}",
     "dotted-folder-kept-dots": f"C=../crew; mv {N} ~/.claude../.claude/$C",
@@ -258,6 +259,10 @@ POWERSHELL_BLOCKED = {
     "native-comma-below": f"curl.exe -o ~/.claude/crew/a,b/../{N}. http://x",
     "native-comma-wildcard": f"curl.exe -o ~/.claude/a,b/../cre*/{N} http://x",
     "dotted-folder-kept": f"$C='../crew'; Copy-Item {N} ~/.claude./.claude/$C",
+    "xcopy": f'$C="crew"; xcopy {N} "$HOME/.claude/$C"',
+    "xcopy-switch": f'$C="crew"; xcopy {N} "$HOME/.claude/$C" /Y',
+    "xcopy-exe-switches": f'$C="crew"; xcopy.exe {N} "$HOME/.claude/$C" /Q /Y',
+    "xcopy-backslashes": f'$C="crew"; xcopy {N} "$HOME\\.claude\\$C" /Y',
     "array-variable": f"Set-Content ~/.claude/$C/{N},b x",
     "trailing-dot-folder": f"Set-Content ~\\.claude\\crew.\\{N} x",
     **{f"{writer}-{name}": f"{command} ({built})" for writer, command in {
@@ -298,6 +303,7 @@ POWERSHELL_ALLOWED = {
     "windows-curly-quotes":
         "Copy-Item \u201cC:\\Users\\John Smith\\a b\\*.md\u201d \u201cC:\\Program Files (x86)\\out\u201d",
     "native-comma-other-file": f"curl.exe -o ~/.claude/a,b/../notes/{N}. http://x 'crew.'",
+    "xcopy-other-folder": f'$C="crew"; xcopy {N} "$HOME/notes/$C" /Y',
     "array-dot-read": f"Get-Content ~/.claude/crew/{N}.,b",
     "array-dot-other-folder": f"Set-Content ~/.claude/notes/{N}.,b 'crew.'",
     "array-dot-other-files": "Remove-Item ~/notes/a.,~/notes/crew.,b",

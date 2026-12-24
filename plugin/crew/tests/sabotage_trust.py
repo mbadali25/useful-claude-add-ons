@@ -2233,4 +2233,8 @@ TRUST_MUTATIONS = (
      '((parts,) if bare == parts else (parts, bare))',
      '(parts,)',
      _SPELLED_ + 'test_a_spelling_that_may_be_the_config_is_refused[file-trailing-dot-written-out]'),
+    ('scope guard: a switch hides the folder xcopy fills (CLDDEV-321)', DATA,
+     'self.program != "xcopy" or self.writes(place)):',
+     'True):',
+     _SPELLED_ + 'test_a_powershell_spelling_that_may_be_the_config_is_refused[xcopy-switch]'),
 )
