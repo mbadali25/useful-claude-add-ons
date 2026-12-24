@@ -638,11 +638,13 @@ so `C=crew` followed by a write to `~/.claude/$C/config.json` is refused like th
 cannot tell a value (`read`, `$(...)`, `${C:-x}`, a script argument, an inherited variable), it refuses:
 
 - any use but a plain read of a path that may be the machine config under a literal `.claude/`;
+- unpacking, copying or moving files into a folder such as `~/.claude/$C`;
 - a write to a path such as `$DIR/config.json`, when the command also names `.claude` or `crew`.
 
 If a harmless write is refused, write the folder out, or set the variable to a literal path in the same
-command. `$(mktemp -d)`, `$(pwd)`, `$(git rev-parse --show-toplevel)`, `$PWD` and `$TMPDIR` are known to
-be other folders.
+command. `$(mktemp -d)` and `$TMPDIR` are known to be other folders. So are `$(pwd)`, `$PWD` and
+`$(git rev-parse --show-toplevel)`, unless the command changes folder to one that may be under `.claude/`.
+A command whose values make it too large to judge in time is refused too: split it.
 
 In Bash, put a single-quoted literal after a supported message option. Double quotes
 also work without dollar signs, backticks or backslashes. Use a space between the

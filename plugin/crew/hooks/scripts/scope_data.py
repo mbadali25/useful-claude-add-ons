@@ -1227,8 +1227,12 @@ def blank_message_literals(command):
 # told (`read`, a substitution, an inherited one) stays, and `_may_name_config` asks whether the
 # path it stands in may be the machine config. Both only add a refusal.
 _MAX_READINGS, _MAX_VALUE, _MAX_PASSES = 16, 4096, 5
-_READING_WORK = 400_000  # characters of all readings of one command
-_READING_GROWTH = 50_000  # characters one reading may gain
+# What all readings of one command may hold: characters, and the folders of their paths, which the
+# guard looks up on disk. Fewer combinations are tried for a long command. What the values add is
+# counted after they are put in, and past `_READING_GROWTH` the command is refused: the hook allows
+# what it has not judged in time.
+_READING_WORK = (400_000, 10_000)
+_READING_GROWTH = (200_000, 10_000)
 _SCOPE = r"(?:(?:env|script|global|local|private|using):)?"
 _USE_RE = re.compile(rf"\$\{{{_SCOPE}(\w+)\}}|\${_SCOPE}([a-z_]\w*)|%(\w+)%", re.ASCII | re.IGNORECASE)
 _VALUE = r"""(?:[^\s;&|<>()"'`\\]|\\.|"(?:[^"\\`]|\\.)*"|'[^']*')*"""
@@ -1241,12 +1245,22 @@ _PS_SETS_NAME_RE = re.compile(
 # Commands that give a name a value this does not read.
 _FILLS_NAME_RE = re.compile(
     r"\b(?:read|mapfile|readarray|printf[ \t]+-v|getopts|eval|let|declare|typeset|local|source"
-    r"|set-variable|new-variable|sv|nv)\b[^;|&\n]*", re.IGNORECASE)
-# Folders that are never the config's: a fresh temporary one, the working one, the checkout.
-_ELSEWHERE_RE = re.compile(r"\$\((?:mktemp[ \t]+-d|pwd|git[ \t]+rev-parse[ \t]+--show-toplevel)\)")
-_ELSEWHERE = "/elsewhere"
-_ELSEWHERE_NAMES = ("PWD", "TMPDIR", "TEMP", "TMP", "RUNNER_TEMP", "GITHUB_WORKSPACE", "CLAUDE_PROJECT_DIR",
-                    "CLAUDE_PLUGIN_ROOT")
+    r"|set-variable|new-variable|sv|nv)\b[^;|&\n]*|\$\{(\w+):?=", re.IGNORECASE)
+# The same where the name is itself held in a variable, so it may be any: the command, and what
+# shows such a name after it.
+_FILLS_ANY_NAME = tuple((re.compile(rf"\b(?:{command})\b"), re.compile(rf"[ \t](?:{name})")) for command, name in (
+    (r"read|mapfile|readarray|printf[ \t]+-v|getopts", r"[\"']?\$"),
+    (r"declare|typeset|local|export|readonly", r"-\w*n\b|[\"']?\$\{?\w+\}?=")))
+# Folders that are never the config's: a fresh temporary one, and, unless the command moves to
+# where it may be, the working one and its checkout.
+_ELSEWHERE_RE = re.compile(r"\$\(mktemp[ \t]+-d\)")
+_WORKING_RE = re.compile(r"\$\((?:pwd|git[ \t]+rev-parse[ \t]+--show-toplevel)\)")
+_ELSEWHERE, _WORKING = "/elsewhere", "/working-folder"
+_ELSEWHERE_NAMES = {**dict.fromkeys(
+    ("TMPDIR", "TEMP", "TMP", "RUNNER_TEMP", "GITHUB_WORKSPACE", "CLAUDE_PROJECT_DIR", "CLAUDE_PLUGIN_ROOT"),
+    _ELSEWHERE), "PWD": _WORKING}
+_MOVE_RE = re.compile(r"\b(?:cd|pushd|set-location|push-location|sl|chdir)\b([^;&|\n]*)", re.IGNORECASE)
+_CLAUDE_RE = re.compile(r"\.claude|claude~[0-9]", re.IGNORECASE)
 # Names that change what a later word runs: their assignments stay in the reading.
 _STEERS_RE = re.compile(
     r"(?:.*PATH|IFS|ENV|.*(?:PAGER|EDITOR|OPTIONS|OPTS)|(?:BASH|GIT|GH|LD|DYLD|LESS|GREP|RIPGREP|PYTHON).*)",
@@ -1272,6 +1286,13 @@ _NAMED_IS_WRITTEN = frozenset({"tee", "truncate", "touch", "set-content", "add-c
 _LAST_IS_WRITTEN = frozenset({"cp", "mv", "install", "ln", "rsync", "scp", "copy", "move", "ditto"})
 _SECOND_IS_WRITTEN = frozenset({"copy-item", "move-item", "cpi", "ci", "mi"})
 _BEFORE_WRITTEN = {"dd": "of", "curl": "-[A-Za-z]*o|--output", "wget": "-[A-Za-z]*O|--output-document"}
+# Programs that put no file in a folder they are given, and those that fill the working one.
+_FILLS_NO_FOLDER = _ONLY_READS | {
+    "mkdir", "md", "rmdir", "rm", "del", "remove-item", "ri", "find", "du", "tree", "file", "sort", "uniq", "zip",
+    "chmod", "chown", "basename", "dirname", "realpath", "readlink", "awk", "sed", "touch", "resolve-path",
+    "sha256sum", "md5sum", "export", "for", "in", "case", "return", "exit", "set", "unset", "shift", ""}
+_UNPACKS = frozenset({"tar", "bsdtar", "unzip", "7z", "7za", "7zz", "unrar", "unar", "cpio", "expand-archive"})
+_TAKES_FOLDERS = frozenset({"mv", "ln", "rsync", "ditto", "move", "move-item", "mi"})
 _CONFIG_TAIL = "crew/config.json"
 
 
@@ -1279,14 +1300,18 @@ def _values_of(hit, known, command):
     """The values one assignment may give its name; None among them is a value not known."""
     if hit.groupdict().get("each"):
         words = re.findall(r"""(?:[^\s"']|"[^"]*"|'[^']*')+""", hit["items"])
-        return [None if re.search(r"[*?\[`]|\$\(", word) else re.sub(r"[\"']", "", word)
-                for word in words] or [None]
+        # Unquoted, a brace list or a value with a space in it is more than one word. Of a pattern
+        # only the `*` is not known.
+        return [None if re.search(r"`|\$\(|\A[*?]+\Z", word)
+                or re.search(r"[\[{$]", re.sub(r"\"[^\"]*\"|'[^']*'", "", word))
+                else re.sub(r"[*?]", _UNKNOWN, re.sub(r"[\"']", "", word)) for word in words] or [None]
     value = hit["value"]
     if value is None:
         return [None]
     # Unquoted, `$(` stops the value after its `$`.
-    if (_ELSEWHERE_RE.match(command, hit.end() - 1) if value == "$" else _ELSEWHERE_RE.fullmatch(value[1:-1])):
-        return [_ELSEWHERE]
+    for folder, shape in ((_ELSEWHERE, _ELSEWHERE_RE), (_WORKING, _WORKING_RE)):
+        if shape.match(command, hit.end() - 1) if value == "$" else shape.fullmatch(value[1:-1]):
+            return [folder]
     if "$(" in value or command[hit.end():hit.end() + 1] in ("(", "`"):
         return [None]
     value = re.sub(r"\\(.)", r"\1", re.sub(r"[\"']", "", value), flags=re.DOTALL)
@@ -1303,16 +1328,30 @@ def _values_of(hit, known, command):
             for old in before]
 
 
+def _fills_any_name(command):
+    """True when a command gives a value to a name that a variable holds."""
+    for part in re.split(r"[;|&\n<]", command):
+        for sets, shown in _FILLS_ANY_NAME:
+            hit = sets.search(part)
+            if hit and shown.search(part, hit.end()):
+                return True
+    return False
+
+
 def _assigned(command, fold):
     """Each name the command sets with its possible values, the names with more values than are
     tried, and the assignments."""
     hits = list(_SETS_NAME_RE.finditer(command))
     if fold is str.lower or re.search(r"\b(?:pwsh|powershell)\b", command, re.IGNORECASE):
         hits = sorted((*hits, *_PS_SETS_NAME_RE.finditer(command)), key=lambda hit: hit.start())
-    known, untried = {}, set()
+    known, untried = {fold(name): [folder] for name, folder in _ELSEWHERE_NAMES.items()}, set()
+    given = set()
     for hit in hits:
         name = fold(hit.groupdict().get("item") or hit["name"])
-        values = known.setdefault(name, [])
+        if name not in given:
+            known[name] = []
+            given.add(name)
+        values = known[name]
         for value in _values_of(hit, known, command):
             value = None if value is not None and len(value) > _MAX_VALUE else value
             if value not in values:
@@ -1321,41 +1360,51 @@ def _assigned(command, fold):
             known[name] = [None]
             untried.add(name)
     for hit in _FILLS_NAME_RE.finditer(command):
-        for word in re.findall(r"(?<![\w$./%{:-])[A-Za-z_]\w*(?![\w=+])", hit.group()):
-            if None not in known.get(fold(word), [None]):
+        for word in [hit[1]] if hit[1] else re.findall(r"(?<![\w$./%{:-])[A-Za-z_]\w*(?![\w=+])", hit.group()):
+            if None not in known.setdefault(fold(word), []):
                 known[fold(word)].append(None)
+    if _fills_any_name(command):
+        known = {name: list(dict.fromkeys((*values, None))) for name, values in known.items()}
     return known, untried, hits
 
 
 def _with_values(text, chosen, fold):
-    """`text` with each name in `chosen` replaced by its value, and the names in that by theirs."""
-    room = _READING_GROWTH
+    """`text` with each name in `chosen` replaced by its value, and the names in that by theirs;
+    None when that adds more than `_READING_GROWTH`."""
+    room, full = _READING_GROWTH[0], False
 
     def value(hit):
-        nonlocal room
+        nonlocal room, full
         found = chosen.get(fold(hit[1] or hit[2] or hit[3]))
-        if found is None or len(found) > room:
+        full = full or found is not None and len(found) > room
+        if found is None or full:
             return hit[0]
         room -= len(found)
         return found
 
     for _ in range(_MAX_PASSES):
         filled = _USE_RE.sub(value, text)
+        if full:
+            return None
         if filled == text:
             break
         text = filled
     return text
 
 
+def _size(text):
+    """The characters of `text`, and the folders in its paths."""
+    return len(text), text.count("/") + text.count("\\")
+
+
 def _choices(command, fold):
     """The names used, each with the values to read the command with: no more combinations than
     are tried. Then the names that had more, and the assignments."""
     known, untried, hits = _assigned(command, fold)
-    known = {**{fold(name): [_ELSEWHERE] for name in _ELSEWHERE_NAMES}, **known}
     used = {fold(hit[1] or hit[2] or hit[3]) for hit in _USE_RE.finditer(command)}
     names = {name: values for name, values in known.items() if name in used}
     untried &= names.keys()
-    limit = max(1, min(_MAX_READINGS, _READING_WORK // (len(command) + 1)))
+    limit = max(1, min(_MAX_READINGS, *(most // (size + 1) for most, size in zip(_READING_WORK, _size(command)))))
     count = 1
     for name in sorted(names, key=lambda name: len(names[name])):
         if name in untried or count * len(names[name]) > limit:
@@ -1407,27 +1456,39 @@ def _may_be(parts, target):
 
 def _may_be_config(word, folder, written, home):
     """True when `word`, a path with an unknown folder, may be the machine config: under a
-    literal `.claude/` in any use, elsewhere only where it is `written` and its name shows."""
+    literal `.claude/` in any use, elsewhere only where it is `written` and its name shows. Also
+    when it may be the config's folder and is `written` as one ("folder")."""
     if folder and not re.match(r"[/~]|[a-z]:", word, re.IGNORECASE):
         word = folder + "/" + word
-    word = re.sub(rf"\A-[A-Za-z]+(?=[~{_UNKNOWN}{_UNTRIED}])", "", word)
+    word = re.sub(rf"\A-[A-Za-z]+(?=[~/{_UNKNOWN}{_UNTRIED}])", "", word)
     if os.name == "nt" and re.match(r"/[A-Za-z]/", word):
         word = word[1] + ":" + word[2:]
     if word.lower().startswith(home + "/"):
         word = "~" + word[len(home):]
     parts = _path_parts(word)
+    if len(parts) > 1 and _CLAUDE_RE.fullmatch(parts[-2]):
+        return written == "folder" and _may_be(parts[-1:], "crew")
     if not _HIDDEN_RE.search("/".join(parts[:-1])):
         return False
     for place, part in enumerate(parts):
         if part == ".claude" or re.fullmatch(r"claude~[0-9]+", part):
             return len(parts) > place + 2 and _may_be(parts[place + 1:], _CONFIG_TAIL)
-    return written and parts[-1].strip(_UNKNOWN) != "" and _may_be(parts, "~/.claude/" + _CONFIG_TAIL)
+    return written is True and parts[-1].strip(_UNKNOWN) != "" and _may_be(parts, "~/.claude/" + _CONFIG_TAIL)
+
+
+def _may_enter_config(text):
+    """True when `text` moves to a folder under `.claude`, or to one not known while it names that."""
+    return bool(_CLAUDE_RE.search(text)) and any(
+        "$" in hit[1] or _CLAUDE_RE.search(hit[1]) for hit in _MOVE_RE.finditer(text))
 
 
 def _programs_in(text, powershell):
     """`text` and the text inside each of its substitutions, every variable shown as unknown."""
-    text = _HOME_VARIABLE_RE.sub("~", _ELSEWHERE_RE.sub(_ELSEWHERE, text))
+    text = _HOME_VARIABLE_RE.sub("~", _WORKING_RE.sub(_WORKING, _ELSEWHERE_RE.sub(_ELSEWHERE, text)))
     text = re.sub(r"[\"']", "", text.replace("`", "") if powershell else text).replace("\\", "/")
+    text = re.sub(r"(?<![^\s=:>])~[+-](?![^\s/;&|)])", _WORKING, text)
+    if _WORKING in text and _may_enter_config(text):
+        text = text.replace(_WORKING, _UNKNOWN)
     found = []
 
     def outer(hit):
@@ -1472,16 +1533,39 @@ def _writes_to(program, words, place):
     return program == "sed" and any(option.startswith(("-i", "--in-place")) for option in options)
 
 
+def _fills_folder(program, words, place):
+    """True when `program` may put a `config.json`, or a folder with one, in its operand at `place`."""
+    if not place or program in _FILLS_NO_FOLDER:
+        return False
+    if program in ("tar", "bsdtar"):
+        return any(re.fullmatch(r"-?[A-Za-z]*x[A-Za-z]*|--extract|--get|-[A-Za-z]*x[A-Za-z]*C.*", word, re.DOTALL)
+                   for word, _ in words[1:])
+    if program not in _LAST_IS_WRITTEN | _SECOND_IS_WRITTEN:  # after a `cd`, any value could be a folder
+        return program in _UNPACKS or bool(_CLAUDE_RE.search(words[place][0]))
+    if not _writes_to(program, words, place):
+        return False
+    trees = program in _TAKES_FOLDERS or any(
+        re.fullmatch(r"-[a-z]*[ra][a-z]*|--recursive|--archive", word.lower()) for word, _ in words[1:])
+    names = [_path_parts(word)[-1] for at, (word, _) in enumerate(words) if at not in (0, place) and word[:1] != "-"]
+    return any(name == "config.json" or _may_be([re.sub(r"[*?]", _UNKNOWN, name)], "config.json")
+               or trees and "." not in name[1:] for name in names)
+
+
 # pylint: disable-next=too-many-arguments,too-many-positional-arguments
 def _stage_may_write(program, words, folder, reads, named, untried):
     """True when a word of one stage may be the machine config and is not only read."""
     home = os.path.expanduser("~").replace("\\", "/").lower()
+    words = [*words, (".", False)] if folder and program in _UNPACKS else words
     for place, (word, target) in enumerate(words):
         if len(word) > _MAX_VALUE or not (target or not reads) or not (folder or _HIDDEN_RE.search(word)):
             continue
-        written = named and (untried or target or place > 0 and word[:1] != "-" and _writes_to(program, words, place))
-        if _may_be_config(word, folder, written, home):
-            return True
+        written = bool(named and (
+            untried or target or place > 0 and word[:1] != "-" and _writes_to(program, words, place)))
+        fills = not target and _fills_folder(program, words, place)
+        # A word that starts with a value not known may name a path of its own.
+        for base in dict.fromkeys((folder, "" if _HIDDEN_RE.match(word) else folder)):
+            if _may_be_config(word, base, written, home) or fills and _may_be_config(word, base, "folder", home):
+                return True
     return False
 
 
@@ -1508,7 +1592,7 @@ def _may_name_config(command, powershell, untried, named):
 def assigned_readings(command, tool):
     """The further readings of a `command` that uses variables: with the values the command
     itself gives them, or the machine config's own path where a name not known may make a path
-    that. They can only add a refusal."""
+    that, or their number and size are past what is judged in time. They can only add a refusal."""
     if not re.search(r"[$%`]", command):
         return ()
     command = _HIDDEN_RE.sub(" ", command)
@@ -1517,14 +1601,19 @@ def assigned_readings(command, tool):
     names, untried, hits = _choices(command, fold)
     base = command if powershell else _without_settings(command, names, hits)
     named = "crew" in command.lower() or ".claude" in command.lower()
-    found = {}
+    found, refused, grown = {}, ("> ~/.claude/" + _CONFIG_TAIL,), (0, 0)
     for values in itertools.product(*names.values()):
         # What is not tried still shows, as a name that may be anything.
         chosen = {**dict(zip(names, values)), **dict.fromkeys(untried, _UNTRIED)}
         reading = _with_values(base, chosen, fold)
+        if reading is None:
+            return refused
+        grown = tuple(sum_ + max(0, now - then) for sum_, now, then in zip(grown, _size(reading), _size(base)))
+        if any(gain > most for gain, most in zip(grown, _READING_GROWTH)):
+            return refused
         if not powershell:
             reading = without_reads(reading)
         if _may_name_config(reading, powershell, untried, named):
-            return ("> ~/.claude/" + _CONFIG_TAIL,)
+            return refused
         found[reading] = found[re.sub(r"[\"'\\]", "", reading)] = True
     return tuple(found)

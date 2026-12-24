@@ -1,5 +1,7 @@
 """CLDDEV-253. Text that is only data to the scope guard's trust rules, each shape beside the
 writes it must not hide. Commands are judged in process and never run."""
+import re
+
 import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
@@ -959,6 +961,26 @@ def test_config_path_in_assigned_names_blocked(command):
 
 @pytest.mark.parametrize("command", [
     pytest.param(f"read C; {INTO}", id="read"),
+    pytest.param(f"for C in {{a,crew}}; do {INTO}; done", id="loop-over-a-brace-list"),
+    pytest.param(f"L='a crew'; for C in $L; do {INTO}; done", id="loop-over-a-variable"),
+    pytest.param("read C; tar -xf a.tar -C ~/.claude/$C", id="tar"),
+    pytest.param("read C; tar -xC~/.claude/$C -f a.tar", id="tar-attached"),
+    pytest.param("read C; unzip a.zip -d ~/.claude/$C", id="unzip"),
+    pytest.param("read C; cd ~/.claude/$C && tar -xf /tmp/a.tar", id="tar-after-cd"),
+    pytest.param("read C; cp -r stage/. ~/.claude/$C", id="tree"),
+    pytest.param(f"read C; cp {NAME} ~/.claude/$C", id="file-into-the-folder"),
+    pytest.param("read C; mv stage ~/.claude/$C", id="folder-moved"),
+    pytest.param("read C; ln -sfn /tmp/stage ~/.claude/$C", id="folder-linked"),
+    pytest.param(f"read C; cd ~/.claude/$C; T=$(pwd); cp x $T/{NAME}", id="working-folder"),
+    pytest.param(f"read C; cd ~/.claude/$C; cd_=1; T=$PWD; cd /tmp; cp x $T/{NAME}", id="working-folder-kept"),
+    pytest.param(f"read C; cd ~/.claude/$C; cp x ~+/{NAME}", id="working-folder-tilde"),
+    pytest.param(f"read C; cd ~/.claude/$C; T=$(git rev-parse --show-toplevel); cp x $T/{NAME}", id="checkout"),
+    pytest.param(f"cd ~/.claude; C=crew; cp x $PWD/$C/{NAME}", id="working-folder-and-name"),
+    pytest.param(f"read TMPDIR; echo ~/.claude; echo x > $TMPDIR/{NAME}", id="temp-folder-read"),
+    pytest.param(f"for TMPDIR in ~/.claude/*; do echo x > $TMPDIR/{NAME}; done", id="temp-folder-loop"),
+    pytest.param(f"echo ~/.claude; : ${{TMPDIR:=x}}; echo x > $TMPDIR/{NAME}", id="temp-folder-default"),
+    pytest.param(f"V=TMPDIR; read $V; echo ~/.claude; echo x > $TMPDIR/{NAME}", id="temp-folder-by-name"),
+    pytest.param(f"C=x; V=C; read $V; {INTO}", id="read-by-name"),
     pytest.param(f"C=x; read C; {INTO}", id="read-over-a-value"),
     pytest.param(f"printf -v C crew; {INTO}", id="printf"),
     pytest.param(f"C=xcrew; echo x > ~/.claude/${{C#x}}/{NAME}", id="trimmed"),
@@ -1033,6 +1055,13 @@ def test_config_path_in_powershell_names_blocked(command):
     pytest.param(f"read R; cp $R/{NAME} plugin/crew/x.json", id="copied-from"),
     pytest.param("read R F; cp plugin/crew/x.py $R/$F", id="nothing-known"),
     pytest.param(f"cd $WT && cp a plugin/crew/{NAME}", id="cd"),
+    pytest.param(f"cd $WT; T=$(pwd); cp a.json $T/{NAME}; ls plugin/crew", id="working-folder"),
+    pytest.param("read d; tar -xf a.tar -C ~/.claude/plugins/$d", id="tar-deeper-folder"),
+    pytest.param("read d; tar -xf a.tar -C /tmp/$d; ls plugin/crew", id="tar-other-folder"),
+    pytest.param("read f; cp notes.md ~/.claude/$f", id="one-file"),
+    pytest.param(f"for d in {{a,b}}; do cp plugin/$d/{NAME} /tmp/$d.json; done", id="loop-over-a-brace-list"),
+    pytest.param("for d in a b c d; do for e in x y z w; do\n" + "".join(
+        f"cp src/$d/file{i}.py out/$e/dir{i}/file{i}.py\n" for i in range(150)) + "done; done", id="long-loops"),
     pytest.param(f"echo x > $OUT/{NAME}", id="names-neither-folder"),
 ])
 def test_other_paths_in_names_allowed(command):
@@ -1065,6 +1094,31 @@ def test_assigned_names_are_read_in_bounded_time(unit, tool):
     units, readings = cpu_units(lambda: scope_data.assigned_readings(command, tool), 10)[::-1]
     assert units < 10, units
     assert sum(map(len, readings)) < 3_000_000
+
+
+TWICE = "".join(f"{name}='1'; {name}='2'; " for name in "qrst")
+STORE_WRITE = "echo x > ~/x/verify" + "-trust.json"
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param(f"p='{'a/' * 500}'; {TWICE}echo $q $r $s $t {' '.join(f'$p/{i}' for i in range(90))}; {STORE_WRITE}",
+                 id="many-combinations"),
+    pytest.param(f"p='{'a/' * 500}'; echo {' '.join(f'$p/{i}' for i in range(500))}; {STORE_WRITE}", id="many-paths"),
+    pytest.param(f"p='{'a/' * 500}'; v=\"$p$p$p$p\"; {TWICE}echo $q $r $s $t $v/1 $v/2 $v/3 $v/4; {STORE_WRITE}",
+                 id="values-in-values"),
+    pytest.param(f"p='{'a/b ' * 500}'; {TWICE}echo $q $r $s $t {'$p' * 90}; {STORE_WRITE}", id="many-words"),
+    pytest.param(f"p='{'../' * 300}'; {TWICE}cd $q$r$s$t; {'cd $p; ' * 90}{STORE_WRITE}", id="many-cds"),
+])
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+def test_values_that_grow_a_command_do_not_outlast_the_guard(command, tool):
+    """The hook allows what it has not judged in time (15 s), so the whole judgement is bounded."""
+    command = re.sub(r"\b(\w)=", r"$\1=", command) if tool == "PowerShell" else command
+    reason, units = cpu_units(lambda: refusal(command, tool), 20)
+    assert (bool(reason), units < 20) == (True, True), units
+
+
+def test_a_command_past_the_work_limit_is_refused():
+    assert refusal(f"p={'a/' * 500}; cp {' '.join(f'$p/{i}' for i in range(90))} out") == AUTO
 
 
 def test_many_assignments_are_judged_in_bounded_time():
