@@ -901,8 +901,12 @@ def dispatch(event, harness, raw, deadline_ms, env, root, windows=None, resolve_
     threads = []
 
     def attempt(row, command, child_env, stdin, cwd, own):
-        """One run of `command` with the row's single bounded retry (RETRY_SAFE only)."""
-        res = run_child(command, stdin, own, child_env, cwd=cwd)
+        """One run of `command` with the row's single bounded retry (RETRY_SAFE only). `CREW_GUARD_END`
+        tells the child when it is killed: its own start is part of that time (CLDDEV-314)."""
+        def ends(seconds):
+            return dict(child_env, CREW_GUARD_END=str(now_ms() + int(seconds * 1000)))
+
+        res = run_child(command, stdin, own, ends(own), cwd=cwd)
         res["attempts"] = 1
         if res["timed_out"] and row.guard:
             # One bounded retry, only for the rows in RETRY_SAFE (the PreToolUse judges). What
@@ -922,7 +926,7 @@ def dispatch(event, harness, raw, deadline_ms, env, root, windows=None, resolve_
                                 mono_end - time.monotonic() - _retry_reserve(windows))
                 if retry_for >= RETRY_FLOOR:
                     first = res
-                    res = run_child(command, stdin, retry_for, child_env, cwd=cwd)
+                    res = run_child(command, stdin, retry_for, ends(retry_for), cwd=cwd)
                     res["attempts"] = 2
                     res["first_said"] = _excerpt(first["stderr"])
                 else:

@@ -142,6 +142,7 @@ import time
 import crew_runapproval
 import crew_ticket
 import role_write_guard
+import scope_built
 import scope_data
 import verify_trust
 
@@ -2858,7 +2859,7 @@ def _variable_destination(text):
     return False
 
 
-def _machine_config_named(text, cwd, message=False, dynamic=False):
+def _machine_config_named(text, cwd, message=False, dynamic=False, real=os.path.realpath):
     """Check literal targets and directory + filename assembled separately.
 
     Keep the conventional crew directory even with a custom config home.
@@ -2911,7 +2912,7 @@ def _machine_config_named(text, cwd, message=False, dynamic=False):
         if word.startswith("//") or ("/" not in word and not nearby and not operand
                                      and word.lower() != basename):
             continue
-        path = os.path.normcase(os.path.realpath(os.path.join(cwd, _config_word(word))))
+        path = os.path.normcase(real(os.path.join(cwd, _config_word(word))))
         if path == machine:
             return True
         if operand and path == directory:
@@ -3070,8 +3071,7 @@ def trust_refusal(data):
             return None
         # Remove only bodies written as data, keeping their redirects.
         command = _strip_heredocs(command, tool, "prose")
-        # Each distinct reading once (review 4), as `shell_refusal` does; every reading's cheap
-        # checks before any reading's slow scans (CLDDEV-215 review 6).
+        # Each distinct reading once, as `shell_refusal` does; cheap checks first (CLDDEV-215 review 6).
         readings = dict.fromkeys(_joined(command))
         for deep in (False, True):
             for reading in readings:
@@ -3352,7 +3352,7 @@ def main():
     crew_ticket.memoize_git()
     data = _read_payload()
     if _JUDGE_FLAG not in sys.argv[1:] and _long_command(data):
-        return _judge_in_child(data)
+        return _judge_in_child(data) or scope_built.after(data)
     try:
         code = decide(data)
     except Exception as exc:  # pylint: disable=broad-except
@@ -3377,7 +3377,7 @@ def main():
                           "because the effective scope mode is block."])
         sys.stderr.write("scope-guard: hook payload did not parse; allowed unjudged.\n")
         return 0
-    return code
+    return code or (0 if _JUDGE_FLAG in sys.argv[1:] else scope_built.after(data))  # only adds (CLDDEV-314)
 
 
 def unjudged_mode(root):

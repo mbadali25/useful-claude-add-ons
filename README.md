@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.328**: The scope guard reads a trust key or path that a program builds from pieces.
 - **crew 1.3.327**: A failed read of the endpoint ledger no longer erases it.
-- **crew 1.3.326**: The verify gate's auto-trust hashes the Git objects behind a match.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
