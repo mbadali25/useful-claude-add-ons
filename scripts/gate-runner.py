@@ -118,12 +118,28 @@ verify_trust.py's check -- use this runner on this repo's own map only until
 R-81 owns trust. Not run on Windows here: INFERRED that `bash -c` resolves as the
 table steps' `bash` does.
 
-Pinned tools (CLDDEV-235): the steps that need ruff, pylint or markdown take
-them from the venv scripts/gate-venv.py builds (--gate-venv, else
-$CREW_GATE_VENV, else its default location when that exists; `none` turns it
-off). No venv: PATH as before, and the run says NOT PINNED. A venv that is not
-what the spec says, or cannot be checked: those steps are COULD-NOT-TELL, never
-run from PATH instead. Every other step keeps this interpreter.
+Pinned tools (CLDDEV-235, CLDDEV-283): the pytest steps and the steps that need
+ruff, pylint or markdown take them from the venv scripts/gate-venv.py builds
+(--gate-venv, else $CREW_GATE_VENV, else its default location when that exists;
+`none` turns it off), with the venv first on the step's PATH, so a script that
+starts `ruff` itself (ruff-no-new) gets the pinned one. A venv that is not what
+the spec says, or cannot be checked: those steps are COULD-NOT-TELL, never run
+from PATH instead. Every other step keeps this interpreter.
+
+No venv: PATH as before, and the run says NOT PINNED. A lint step (one that
+needs ruff or pylint) that exits 0 is then PASS only when the PATH tool reports
+a version matching gate-venv.py's lint pins (pylint: its python too); otherwise,
+including a script that starts the tool itself and a version that cannot be
+read, it is recorded as exit 77, SKIP, NOT VERIFIED, as `gate-venv.py run
+--fallback` does. A finding still FAILs. Unpinned pytest and markdown steps are
+not downgraded.
+
+Map mode takes --gate-venv too and puts a usable venv first on each command's
+PATH, but never claims to be pinned: a command can start any interpreter or
+tool, so the last line of a map run that reaches its commands' results says
+map commands are NOT PINNED (not guaranteed); --plan and a refusal return
+before that line. A relative venv path is made absolute before the heavy-run call,
+which runs from --root.
 
 Windows: the kill path uses CREATE_NEW_PROCESS_GROUP and `taskkill /T`. Not
 verified on a Windows host.
@@ -287,7 +303,8 @@ TABLE = (
                 "shell-suites.yml"),
     Step("ruff", "cheap", ("ruff", "check", "."), needs=("ruff",),
          ci=(("pylint.yml", "ruff check ."),)),
-    Step("ruff-no-new", "cheap", (PY, "{ruff_no_new}", "{root}"), needs=("path:{ruff_no_new}",)),
+    Step("ruff-no-new", "cheap", (PY, "{ruff_no_new}", "{root}"),
+         needs=("path:{ruff_no_new}", "ruff")),
     Step("check-tooling-pr", "cheap", (PY, "scripts/check-tooling-pr.py")),
 
     Step("pytest-combined", "heavy",
@@ -328,7 +345,8 @@ TABLE = (
     Step("wallclock", "solo", (PY, "-m", "pytest", "plugin/crew/tests/", "-m", "wallclock", *NO_CACHE),
          timeout=900, pytest=True,
          ci=(("pytest-crew.yml", "pytest plugin/crew/tests/ -m wallclock -v"),)),
-    Step("sabotage", "solo", (PY, "plugin/crew/tests/sabotage.py"), timeout=5400),
+    # pytest=True: sabotage_platform.py runs `sys.executable -m pytest`.
+    Step("sabotage", "solo", (PY, "plugin/crew/tests/sabotage.py"), timeout=5400, pytest=True),
 )
 
 INCLUDED_WORKFLOWS = ("instruction-budgets.yml", "marketplace.yml", "mcp-servers.yml",
@@ -762,8 +780,10 @@ def print_list(steps: list) -> None:
 
 # ---- the pinned tool venv (CLDDEV-235) ------------------------------------
 
-# A step with one of these needs takes its tool from the venv.
+# A step with one of these needs takes its tool from the venv, as does a pytest
+# step. A lint step's clean run is not a pass unless its tool is pinned.
 PINNED_NEEDS = ("ruff", "pylint", "module:markdown")
+LINT_TOOLS = ("ruff", "pylint")
 
 
 def _gate_venv_module():
@@ -804,16 +824,72 @@ def resolve_gate_venv(flag: str | None, env) -> dict | None:
 
 def gate_venv_line(gate: dict | None) -> str:
     if gate is None:
-        return "[gate-venv] NOT PINNED: using PATH (build it: python3 scripts/gate-venv.py build)"
+        return ("[gate-venv] NOT PINNED: using PATH; a clean lint run by an unpinned tool is SKIP "
+                "(build it: python3 scripts/gate-venv.py build)")
     if gate["code"] != 0:
-        return (f"[gate-venv] {gate['path']} NOT USABLE (lint steps are COULD-NOT-TELL): "
-                f"{'; '.join(gate['problems'])}")
+        return (f"[gate-venv] {gate['path']} NOT USABLE (lint and pytest steps are "
+                f"COULD-NOT-TELL): {'; '.join(gate['problems'])}")
     return (f"[gate-venv] {gate['path']} ruff {gate['versions'].get('ruff')}, "
             f"pylint {gate['versions'].get('pylint')}")
 
 
 def _pinned(step: Step) -> bool:
-    return any(need in PINNED_NEEDS for need in step.needs)
+    return step.pytest or any(need in PINNED_NEEDS for need in step.needs)
+
+
+def unpinned_lint(step: Step, argv: list) -> list:
+    """Why a clean run of this lint step, with no venv, proves nothing: [] when
+    it is not a lint step, or every tool it needs is the step's own command and
+    reports a version matching gate-venv.py's lint pins. Anything that cannot be
+    told is a problem, never a match."""
+    needs = [need for need in step.needs if need in LINT_TOOLS]
+    if not needs:
+        return []
+    try:
+        tools = _gate_venv_module()
+    except (OSError, ImportError, SyntaxError) as exc:
+        return [f"scripts/gate-venv.py cannot be loaded: {exc}"]
+    entry = tools.SETS["lint"]
+    wanted = dict(tools.split_requirement(r) for r in entry["requirements"])
+    problems = []
+    for tool in needs:
+        if step.argv[0] != tool:
+            problems.append(f"no venv, and which {tool} the step's script runs cannot be told")
+            continue
+        try:
+            text = tools.capture([argv[0], "--version"])
+            found = re.search(rf"(?m)^{tool} (\S+)", text)
+            if found is None:
+                problems.append(f"{tool}: its --version output names no version")
+            elif not tools.satisfies(found.group(1), wanted[tool]):
+                problems.append(f"{tool} {found.group(1)} does not satisfy {wanted[tool]}")
+            if tool == "pylint":
+                python = re.search(r"(?m)^Python (\d+\.\d+)\.", text)
+                if python is None or python.group(1) != entry["python"]:
+                    problems.append(f"pylint runs on python {python.group(1) if python else '?'}, "
+                                    f"the spec says {entry['python']}")
+        except tools.Unknown as exc:
+            problems.append(f"{tool}: {exc}")
+    return problems
+
+
+def step_env(step: Step, ctx) -> dict | None:
+    """The venv first on PATH for a step that takes its tools from it, else
+    None (inherit): what the step starts by name is pinned too."""
+    if ctx.gate is None or ctx.gate["code"] != 0 or not _pinned(step):
+        return None
+    return venv_env(dict(os.environ), ctx.gate)
+
+
+def venv_env(env: dict, gate: dict) -> dict:
+    """`env` with the gate venv first on PATH."""
+    env["PATH"] = os.path.dirname(gate["python"]) + os.pathsep + env.get("PATH", os.defpath)
+    env["VIRTUAL_ENV"] = gate["path"]
+    return env
+
+
+# A map command can start any interpreter or tool: its run is never called pinned.
+MAP_NOT_PINNED = "map commands are NOT PINNED (not guaranteed)"
 
 
 # ---- step execution -------------------------------------------------------
@@ -826,7 +902,7 @@ class Context:
         self._probe_lock = threading.Lock()
         self.helpers = None      # map mode: the imported harness modules (Helpers)
         self.tree_dirty = None   # map mode: whether the tree was dirty at the start; None = unknown
-        self.gate = None         # resolve_gate_venv(); None = tools from PATH
+        self.gate: dict | None = None  # resolve_gate_venv(); None = tools from PATH
 
     def subst(self, text: str, python: str | None = None) -> str:
         return (text.replace("{python}", python or sys.executable).replace("{root}", self.root)
@@ -913,9 +989,10 @@ def preflight(step: Step, ctx: Context, argv: list):
         if argv and argv[0] == need:
             argv[0] = found
     if step.pytest:
-        if not ctx.importable("pytest"):
+        python = ctx.python_for(step)
+        if not ctx.importable("pytest", python):
             return CNT, "pytest not importable"
-        if "-n" in step.argv and not ctx.importable("xdist"):
+        if "-n" in step.argv and not ctx.importable("xdist", python):
             return CNT, "pytest-xdist not importable (never run serially in its place)"
     return None
 
@@ -977,10 +1054,11 @@ def run_step(step: Step, ctx: Context) -> dict:
                          "(symlinks resolved) or could not be opened")
         return res
     fd, cwd = opened
+    unpinned = unpinned_lint(step, argv) if ctx.gate is None else []
     started_at = time.monotonic()
     try:
         rc, timed_out, started, note = spawn_and_wait(argv, cwd, res["log"], step.timeout,
-                                                      ctx.grace)
+                                                      ctx.grace, env=step_env(step, ctx))
     finally:
         if fd is not None:
             os.close(fd)
@@ -991,6 +1069,11 @@ def run_step(step: Step, ctx: Context) -> dict:
         reason = note
     if STOP.is_set() and state != PASS:
         state, reason = CNT, f"runner stopped by a signal while this step ran ({reason})"
+    if state == PASS and unpinned:
+        # The tool exited 0; the step records 77, as `gate-venv.py run --fallback` returns.
+        res["rc"], state = EXIT_SKIP, SKIP
+        reason = (f"exit 77: NOT PINNED, NOT VERIFIED: {'; '.join(unpinned)}; nothing found is not "
+                  "a pass; run python3 scripts/gate-venv.py build")
     res["state"], res["reason"] = state, reason
     return res
 
@@ -2120,6 +2203,8 @@ def _run_command(cmd: str, env_extra: dict, timeout: int, log: str, ctx: Context
         out["reason"] = "runner stopped by a signal before this command started"
         return out
     env = dict(os.environ)
+    if ctx.gate is not None and ctx.gate["code"] == 0:
+        env = venv_env(env, ctx.gate)
     env.update(env_extra)
     started_at = time.monotonic()
     rc, timed_out, started, note = spawn_and_wait([bash, "-c", cmd], ctx.root, log, timeout,
@@ -2380,8 +2465,13 @@ def run_map(args) -> int:
     print(f"workers: {workers[0]} ({workers[1]}: {workers[2]})", file=sys.stderr)
     for note in plan["notices"]:
         print(note, file=sys.stderr)
+    gate = resolve_gate_venv(args.gate_venv, os.environ)
+    on_path = gate["path"] if gate is not None and gate["code"] == 0 else None
+    print(f"[gate-venv] {on_path + ' first on PATH' if on_path else 'no usable venv'}; "
+          f"{MAP_NOT_PINNED}", file=sys.stderr)
     out = os.path.abspath(args.out) if args.out else default_out(root)
     ctx = Context(root, out, args.grace, set())
+    ctx.gate = gate
     ctx.helpers = plan["helpers"]
     porcelain = _git(root, "status", "--porcelain")
     ctx.tree_dirty = (porcelain.strip() != "") if porcelain is not None else None
@@ -2453,6 +2543,7 @@ def run_map(args) -> int:
     status["ended"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     save()
     last = map_last_line(results, plan, state, heavy_run_label(hr), workers, status_path)
+    last += f"  tools: {MAP_NOT_PINNED}"
     if state == PASS:
         print(last)
         return code
@@ -2490,6 +2581,8 @@ def _run_heavy(args, plan: dict, heavy: list, ctx: Context, hr: dict, by_unit: d
     cmd = [sys.executable, os.path.abspath(__file__), "--map-inner", part, "--plan-file",
            plan_file, "--plan-digest", digest, "--root", ctx.root, "--out", ctx.out,
            "--grace", f"{ctx.grace:g}"]
+    if args.gate_venv:
+        cmd += ["--gate-venv", args.gate_venv]
     cmd = [hr["path"], *cmd]
     wanted = {u["id"]: u for u in heavy}
 
@@ -2598,12 +2691,17 @@ def parse_args(argv):
 
 def main(argv=None) -> int:
     args = parse_args(argv)
+    # Made absolute here: the heavy-run calls run from --root, not from this cwd.
+    named = args.gate_venv or os.environ.get("CREW_GATE_VENV")
+    if named and named != "none":
+        args.gate_venv = os.path.abspath(named)
     try:
         if args.map_inner:
             if not (args.plan_file and args.plan_digest and args.out):
                 raise Refusal("--map-inner needs --plan-file, --plan-digest and --out")
             install_signal_handlers()
             ctx = Context(os.path.abspath(args.root), os.path.abspath(args.out), args.grace, set())
+            ctx.gate = resolve_gate_venv(args.gate_venv, os.environ)
             return run_map_inner(args.map_inner, args.plan_file, args.plan_digest, ctx)
         map_flags = [name for name, val in (
             ("--tier", args.tier), ("--slice", args.slice), ("--changed-file", args.changed_file),
@@ -2614,8 +2712,7 @@ def main(argv=None) -> int:
         if args.map is not None:
             clash = [name for name, val in (("--table", args.table), ("--list", args.list),
                                             ("--check-ci", args.check_ci), ("--only", args.only),
-                                            ("--skip", args.skip), ("--inner", args.inner),
-                                            ("--gate-venv", args.gate_venv))
+                                            ("--skip", args.skip), ("--inner", args.inner))
                      if val is not None and val is not False]
             if clash:
                 raise Refusal(f"--map cannot be combined with {', '.join(clash)}")

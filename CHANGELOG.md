@@ -238,6 +238,15 @@ read entries under any `## [` heading.
 - crew 1.3.321: re-bump only - commit 6e5591d28 (PR #925, tests only: a slower deep-match control so it fails on Linux) changed plugin/crew after 1.3.320 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 - crew 1.3.322: re-bump only - commits 44d5ade84 and a773b5b0c (PR #925, tests only: the guard timing limits are in calibration units, not seconds) changed plugin/crew after 1.3.321 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 
+### Fixed - crew 1.3.331 - batch: CLDDEV-283
+
+#### Fixed - crew: the gate runner uses the gate venv for ruff-no-new and pytest, and an unpinned clean lint run is not a pass (CLDDEV-283)
+
+- **Summary.** `scripts/gate-runner.py` now runs `ruff-no-new` and the pytest steps with the gate venv, and records a clean lint run from tools that do not match the pins as SKIP, NOT VERIFIED.
+- An unusable venv makes those steps COULD-NOT-TELL. `--map` accepts `--gate-venv` but never claims to be pinned.
+- The run as a whole keeps its SKIP rule: `overall: PASS`, exit 0, when other steps passed, with the skipped steps named on the last line.
+- `plugin/crew/tests`: the trust-seam test venv also sees an outer venv's packages (test fixtures only).
+
 ### Security - crew 1.3.330 - batch: CLDDEV-316
 
 #### Security - crew: the environment guard reads text as sh, posix-mode bash, busybox, flock, script and `sudo -s` run it (CLDDEV-316)
