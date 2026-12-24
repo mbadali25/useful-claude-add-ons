@@ -73,7 +73,8 @@ def _summary(item):
     layer = item["layer"]
     parts = []
     if status in fix.COULD_NOT:
-        parts.append("could not check, will retry next session")
+        parts.append("could not check, will retry next session"
+                     + (": " + item["why"] if status == fix.BUSY else ""))
     elif status == fix.WROTE:
         keys = ", ".join(item["removed"])
         parts.append(f"fixed: {len(item['removed'])} removed ({keys}) backup {item['backup']}")

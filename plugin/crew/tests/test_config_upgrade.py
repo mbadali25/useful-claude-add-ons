@@ -7,12 +7,14 @@ import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
 import crew_config
+import crew_config_files
 import crew_config_fix as fix
 import crew_config_upgrade as upgrade
 import crew_confirm_config as confirm
 import crew_dropped
 import crew_gitallow
 import crew_humanonly
+import crew_migrate
 import crew_state
 
 
@@ -110,9 +112,9 @@ def test_machine_hold(files, monkeypatch, confirmed):
     assert _marker(machine).exists() and not _run(repo)
 
 
-@pytest.mark.parametrize("guards", [None, [], {"git": False}, {"git": None},
-                                    {"git": {"allow": []}}, {"git": {"allow": ["push"]}},
-                                    {"git": {"allow": None}}, {"git": {"allow": "invalid"}}])
+@pytest.mark.parametrize("guards", [[], {"git": False}, {"git": {"allow": []}},
+                                    {"git": {"allow": ["push"]}}, {"git": {"allow": "all"}},
+                                    {"git": {"allow": "invalid"}}])
 def test_indeterminate_switch(files, guards):
     repo, machine = files
     _put(machine, {"tier": 0, "guards": guards})
@@ -277,3 +279,48 @@ def test_marker_failure(files, monkeypatch):
     monkeypatch.setattr(upgrade, "_save", denied)
     out = _run(repo)
     assert "fixed" in out and "will be shown again" in out and not _marker(machine).exists()
+
+
+@pytest.mark.parametrize("guards", [None, {"git": None}, {"git": {}}, {"git": {"allow": None}},
+                                    {"git": {"allow": "off"}}])
+def test_off_switch_spellings_are_fixed(files, guards):
+    repo, machine = files
+    _put(machine, {"tier": 0, "guards": guards})
+    assert crew_gitallow.read_layer(str(machine))[0] in (crew_gitallow.UNSET, crew_gitallow.SET)
+    assert "by hand" not in _run(repo)
+    assert json.loads(machine.read_bytes()) == {"guards": guards}
+
+
+@pytest.mark.parametrize("index", [0, 1], ids=["repo", "machine"])
+def test_busy_lock_writes_nothing_and_retries(files, monkeypatch, index):
+    path = files[index]
+    monkeypatch.setattr(fix, "LOCK_WAIT", 0)
+    before = _snapshot(path)
+    with crew_config_files.Lock(str(path), 0):
+        out = _run(files[0])
+    assert "could not check" in out and "lock" in out
+    assert _snapshot(path) == before and not _marker(path).exists()
+    assert not list(path.parent.glob("*.bak-*"))
+    assert "fixed" in _run(files[0]) and _marker(path).exists()
+
+
+@pytest.mark.parametrize("index", [0, 1], ids=["repo", "machine"])
+def test_lock_held_from_read_to_replace(files, monkeypatch, index):
+    path = files[index]
+    seen = []
+
+    def probe(name, real):
+        def wrapped(target, *args):
+            if str(target) == str(path):
+                with pytest.raises(crew_config_files.Busy):
+                    with crew_config_files.Lock(str(path), 0):
+                        pass
+                seen.append(name)
+            return real(target, *args)
+        return wrapped
+
+    monkeypatch.setattr(fix, "_read_bytes", probe("read", fix._read_bytes))
+    monkeypatch.setattr(crew_migrate, "atomic_write", probe("replace", crew_migrate.atomic_write))
+    _run(files[0])
+    assert seen[0] == "read" and "replace" in seen
+    assert not path.with_name(path.name + ".lock").exists()

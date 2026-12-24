@@ -28,7 +28,9 @@ file every repo shares) that has something to remove:
   3. the file is read again: if it is no longer the bytes the plan was made
      from (another session wrote it), the backup is removed and the plan is
      rebuilt from the new bytes ONCE; a second change writes nothing and says
-     so. Nothing waits on a lock;
+     so;
+  Steps 1-4 run under the config lock every crew writer takes
+  (`crew_config_files`); if it is held, nothing is written.
   4. the new bytes replace the file with `crew_migrate.atomic_write` (a unique
      temp file beside it, `os.replace`): the file is never truncated in place.
      Its line endings, BOM, indent and file mode are kept.
@@ -43,8 +45,8 @@ Why removing a tombstoned key at its old default is safe: `crew_dropped.DROPPED`
 append-only and no key in it is ever revived with a different default. If either
 stopped being true, a key removed here could once have been a live setting.
 
-A residual window remains between step 3 and the replace (microseconds, no
-cross-process lock): a write landing inside it is lost. The backup holds the
+A writer that does not take the lock (a hand edit) can still land between step
+3 and the replace, and is then lost. The backup holds the
 bytes this tool read, so nothing is unrecoverable.
 
 A config VALUE is never printed, in text, JSON or the report file.
@@ -78,6 +80,7 @@ import stat
 import crew_common
 import crew_config
 import crew_config_doctor as doctor
+import crew_config_files
 import crew_dropped
 import crew_gitallow
 import crew_humanonly
@@ -91,8 +94,11 @@ SKIP_NEWER, SKIP_INHERITED = "skipped-newer-schema", "skipped-inherited"
 SKIP_SYMLINK, SKIP_CHANGED = "skipped-symlink", "skipped-changed-during-apply"
 SKIP_UNREADABLE, FAILED = "skipped-unreadable", "failed"
 HELD = "skipped-held"
+BUSY = "skipped-locked"
+# Seconds to wait for another crew config writer before giving up until next time.
+LOCK_WAIT = 1.0
 SKIPPED = (SKIP_NEWER, SKIP_INHERITED, SKIP_SYMLINK, SKIP_CHANGED, HELD)
-COULD_NOT = (SKIP_UNREADABLE, FAILED)
+COULD_NOT = (SKIP_UNREADABLE, FAILED, BUSY)
 
 _INDENT = re.compile(r'^([ \t]+)"', re.MULTILINE)
 
@@ -256,11 +262,17 @@ def _exclusive_copy(path, data, stamp):
 
 
 def _switch_off(cfg):
-    guards = cfg.get("guards", {})
+    """True only where `crew_gitallow.read_layer` and `normalise` read the
+    switch as off: absent or null at any level, or "off"."""
+    guards = cfg.get("guards")
+    if guards is None:
+        return True
     if not isinstance(guards, dict):
         return False
-    git = guards.get("git", {})
-    return isinstance(git, dict) and git.get("allow", "off") == "off"
+    git = guards.get("git")
+    if git is None:
+        return True
+    return isinstance(git, dict) and crew_gitallow.normalise(git.get("allow")) == crew_gitallow.OFF
 
 
 def _auto_hold(layer, path, cfg, raw):
@@ -395,18 +407,23 @@ def fix_layer(layer, path, apply, skip=None, newer=False, stamp=None, crew_versi
         return out
     stamp = stamp or _utc_stamp()
     info = {"apply": apply, "gitAllowRebound": None, "auto": auto, "crew": crew_version}
+    # The lock every crew config writer takes, held from the read to the replace
+    # so this write cannot undo theirs. A dry run writes nothing and takes none.
+    take = crew_config_files.machine_lock if layer == "machine" else crew_config_files.Lock
     try:
-        raw = _read_bytes(path)
-        for attempt in (1, 2):
-            try:
-                status, result, backup = _write_once(layer, path, raw, stamp, info)
-                break
-            except _Changed:
-                if attempt == 2:
-                    out["status"] = SKIP_CHANGED
-                    out["why"] = "the file changed twice while it was being fixed: nothing written"
-                    return out
-                raw = _read_bytes(path)
+        with take(path, LOCK_WAIT) if apply else contextlib.nullcontext():
+            raw = _read_bytes(path)
+            for attempt in (1, 2):
+                try:
+                    status, result, backup = _write_once(layer, path, raw, stamp, info)
+                    break
+                except _Changed:
+                    if attempt == 2:
+                        out["status"] = SKIP_CHANGED
+                        out["why"] = ("the file changed twice while it was being fixed: "
+                                      "nothing written")
+                        return out
+                    raw = _read_bytes(path)
         out.update(result)
         out["status"] = status
         out["gitAllowRebound"] = info["gitAllowRebound"]
@@ -419,6 +436,9 @@ def fix_layer(layer, path, apply, skip=None, newer=False, stamp=None, crew_versi
                 out["reportFile"] = _write_report(backup, layer, result, crew_version, stamp)
             except OSError as exc:  # the fix landed; only its report file did not
                 out["why"] = f"fixed, but the report file could not be written ({type(exc).__name__})"
+    except crew_config_files.Busy:
+        out["status"] = BUSY
+        out["why"] = f"the config lock is held ({os.path.basename(path)}.lock): nothing written"
     except RecursionError:
         out["status"] = SKIP_UNREADABLE
         out["why"] = "could not tell: the file is nested too deeply to read; nothing written"
