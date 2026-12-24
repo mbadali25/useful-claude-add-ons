@@ -704,6 +704,17 @@ before: put the listing in a separate command.
 A saved note or script that names the setting can still trigger the guard. Save it with the
 Write tool instead.
 
+Two spellings inside Git's own arguments are not read as a change either:
+
+- `git show origin/$b:plugin/crew/file`: a path in the repository, not a `crew` folder.
+- `%ci` or `%cI` in a `git log` format: a date, not the copy command `ci`.
+
+Loops and pipes are fine here, but only with these programs: `cd`, `cut`, `date`, `echo`, `grep`, `head`,
+`mkdir`, `printf`, `tail`, `wc`, `sed -n 1,20p`, common reading `git` and `gh` commands, and
+`git fetch origin`. Variables must have a one-letter name and be set in the same command to a plain word.
+An unquoted wildcard, an option that is not listed, another program or output saved to a file means the
+command is judged as before: run the `git` part alone.
+
 The wildcard check also accepts `python -m py_compile FILES` when the command does nothing
 else but read. After a `cd`, inside a loop or beside another program it is judged as before.
 PowerShell commands get none of these allowances.
