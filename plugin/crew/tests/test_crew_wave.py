@@ -609,6 +609,45 @@ def _rounds(root, ticket="T-1"):
     return review_ledger.status(str(root), ticket).get("rounds_used", 0)
 
 
+@pytest.fixture(autouse=True)
+def _load_off(tmp_path, monkeypatch):
+    config = tmp_path / "load-home/.claude/crew/config.json"
+    _write(config, '{"load":{"mode":"off"}}')
+    monkeypatch.setattr(crew_config, "GLOBAL_CONFIG_PATH", str(config))
+    for key in ("HOME", "USERPROFILE"):
+        monkeypatch.setenv(key, str(tmp_path / "load-home"))
+
+
+def test_load_warn_starts_all(tmp_path, monkeypatch):
+    root = _repo(tmp_path)
+    _wave(root, [_row("T-1")], [("T-1", ("src/**",))])
+    _set(root, "s", ["T-1"])
+    monkeypatch.setattr(crew_wave.crew_load, "status", lambda _: {
+        "mode": "warn", "level": "overloaded", "caps": {"lanes": 0}, "warnings": []})
+    result = crew_wave.start(str(root), "s")
+    assert len(result["launches"]) == 1 and any("would hold T-1" in s for s in result["lines"])
+
+
+def test_load_at_start_only(tmp_path, monkeypatch):
+    root = _repo(tmp_path, pm={"maxDispatches": 4})
+    tickets = ["T-1", "T-2", "T-3"]
+    _wave(root, [_row(k) for k in tickets], [(k, (k + "/**",)) for k in tickets])
+    _set(root, "s", tickets)
+    state = {"mode": "enforce", "level": "overloaded", "warnings": [], "caps": {"lanes": 0}}
+    monkeypatch.setattr(crew_wave.crew_load, "status", lambda _: state)
+    blocked = crew_wave.start(str(root), "s")
+    assert blocked["stop"] and "try again later" in blocked["stopReason"]
+    assert not os.path.exists(crew_wave.start_path(str(root), "s"))
+    assert not any(os.path.exists(crew_wave.lane_path(str(root), "s", k)) for k in tickets)
+    state.update(level="busy", caps={"lanes": 2})
+    busy = crew_wave.start(str(root), "s")
+    assert len(busy["launches"]) == 2 and any("new set" in line for line in busy["lines"])
+    later = crew_wave.collect(str(root), "s")["later"]
+    assert [ticket for ticket, _ in later] == ["T-3"]
+    state.update(level="overloaded", caps={"lanes": 0})
+    assert crew_wave.start(str(root), "s")["launches"] == busy["launches"]
+
+
 def test_start_writes_pending_lane_files_with_base_commit(tmp_path):
     root = _started(tmp_path)
 

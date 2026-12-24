@@ -633,6 +633,24 @@ trusted on first sight). `status` shows the verdict, `revoke` removes a repo, `d
 - “Changes `verifyTrust.autoOwners`” means the guard sees a possible change to the machine trust setting.
   Only the owner should edit it by hand.
 
+The guard does not work out what a variable holds, whatever the command sets it to. When a path has a
+variable or a substitution in it and may be the machine config, it refuses:
+
+- any use but a plain read of a path under a literal `.claude/`, such as `~/.claude/$C/config.json`;
+- unpacking, copying or moving files into a folder such as `~/.claude/$C`;
+- a redirect or a common write command (`cp`, `mv`, `tee`, `sed -i`, `Set-Content` and similar) to a path such
+  as `$DIR/config.json`, when the command also names `.claude` or `crew`;
+- the same to `$FILE` or `$DIR/$FILE`, when the command names `config.json` and also `.claude` or `crew`.
+
+The last two rules do not cover other programs that write, such as `python -c` or `sponge`, or a write behind a
+prefix with options, such as `timeout 5` or `sudo -E`.
+
+If a harmless write is refused, write the folder out in the path. Setting the variable to a literal
+folder first does not help. `$HOME` is known unless the command sets it. `$(mktemp -d)` written in the
+path itself counts as another folder. So do `$(pwd)` and `$(git rev-parse --show-toplevel)`, unless the
+command changes folder to one that may be under `.claude/`. A command that sets `PATH` has no plain
+reads. A command too large to judge in time is refused too: split it.
+
 In Bash, put a single-quoted literal after a supported message option. Double quotes
 also work without dollar signs, backticks or backslashes. Use a space between the
 option and its value.
@@ -703,6 +721,17 @@ before: put the listing in a separate command.
 
 A saved note or script that names the setting can still trigger the guard. Save it with the
 Write tool instead.
+
+Two spellings inside Git's own arguments are not read as a change either:
+
+- `git show origin/$b:plugin/crew/file`: a path in the repository, not a `crew` folder.
+- `%ci` or `%cI` in a `git log` format: a date, not the copy command `ci`.
+
+Loops and pipes are fine here, but only with these programs: `cd`, `cut`, `date`, `echo`, `grep`, `head`,
+`mkdir`, `printf`, `tail`, `wc`, `sed -n 1,20p`, common reading `git` and `gh` commands, and
+`git fetch origin`. Variables must have a one-letter name and be set in the same command to a plain word.
+An unquoted wildcard, an option that is not listed, another program or output saved to a file means the
+command is judged as before: run the `git` part alone.
 
 The wildcard check also accepts `python -m py_compile FILES` when the command does nothing
 else but read. After a `cd`, inside a loop or beside another program it is judged as before.
@@ -1378,7 +1407,8 @@ as if it were absent.
   each file is backed up first (`<file>.bak-<UTC>`), every other key is kept as written, and a
   repo schema newer than the plugin is left alone. On the machine file it also re-binds a confirmed
   `guards.git.allow` receipt to the rewritten file, so the switch stays on (it never creates one).
-  Kept values are preserved but the file is re-serialised (`1e5` becomes `100000.0`, `1.10` becomes `1.1`, `\u00e9` becomes UTF-8, inline arrays are expanded, the indent is normalised, a trailing newline is added). The backup is owner-only on POSIX only (on Windows its mode reads back 0o666, like the config itself). A write by another session landing between the final re-read and the replace, mostly on the shared machine file, is lost: there is no lock, and the backup holds what was read.
+  Kept values are preserved but the file is re-serialised (`1e5` becomes `100000.0`, `1.10` becomes `1.1`, `\u00e9` becomes UTF-8, inline arrays are expanded, the indent is normalised, a trailing newline is added). The backup is owner-only on POSIX only (on Windows its mode reads back 0o666, like the config itself). Each write holds the config lock crew's writers take, and nothing is written while it is held (a `<file>.lock` left by a killed process must be removed by hand). A writer that does not take the lock, such as a hand edit, can still lose a write between the final re-read and the replace; the backup holds what was read.
+  The first session in a crew repo per version also checks both layers. It removes safe obsolete keys after a backup; a repo rewrite makes the verify gate run again. A formatting change, pending confirmation or uncertain or enabled `guards.git.allow` holds the machine file. Unreadable files retry next session. Review held keys before manual `--apply`, then check whether the switch needs confirming again.
 - **Fix:** move a repo-only key into the repo's `.crew/config.json`, correct a typo, or wait for
   (or install) the crew version that brings the ticket. Nothing is refused while a key is inert.
 

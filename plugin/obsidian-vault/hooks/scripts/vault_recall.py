@@ -40,25 +40,29 @@ Ordering is vault priority first: `--vaults a,b` means every hit in `a` ranks
 above every hit in `b`, so when the budget runs out it is the lower-priority
 vault that loses. Without --vaults the order is the primary vault, then every
 `recall`-role vault in config order; when no roles are set at all, the default
-vault alone. Inside a vault: project (`match` - frontmatter `project:` or a
-path folder equals a `--project` name - then `none`, then `other`, a note whose
-`project:` names another project; ranked last, never dropped), then kind
-(concept and decision notes, then other notes, then session notes; folder
-names compared in any letter case), then score, then path. A folder match can
-be a coincidence (a topic folder named like the project); accepted, because it
-only promotes a note, never hides one.
+vault alone. Within each vault, concepts and decisions come first, then
+other notes, then sessions. Sort each tier by descending score, then path.
+Multiply each term's gain by log(1 + N/df), where N counts notes read in
+this vault and df counts exact matching notes even below the floor. A
+case-insensitive --project match in frontmatter or a path folder multiplies
+the total by 1.2 before rounding to two decimals.
 
-Budget: each result carries a `line` - `[vault] path: snippet` - and the sum
-of `len(line) + 1` over the returned results never exceeds --max-chars. The
-last result may be cut short to fit; `truncated` says whether anything was
-dropped or cut.
+Snippets join soft wraps in the block matching the most distinct terms.
+Long blocks start at the first matching sentence and keep whole sentences
+within 240 characters, allowing one long sentence up to 600 characters.
+The sum of len(line) + 1 for '[vault] path: snippet' stays within --max-chars.
+Drop trailing sentences to fit. Only the first result may shorten its first
+sentence at a word boundary with an ellipsis to meet the output budget.
 
-Bounded time: the walk stops at --timeout-ms (default 1500) or MAX_FILES notes
-per vault, and `truncated` is set when either bound was hit. Every vault that
+The walk reads all eligible notes subject to --timeout-ms (default 2500)
+and MAX_FILES per vault. Hitting a bound or trimming results for the output
+budget sets truncated. Every vault that
 was asked for and could not be read is named in `errors` - an unknown or
 ignored vault is never silently skipped.
 """
+from collections import Counter
 import json
+import math
 import os
 import re
 import sys
@@ -91,7 +95,10 @@ ARCHIVE_PREFIX = "wiki/sessions/archive/"
 KIND_PREFIXES = (("wiki/concepts/", "concept"), ("wiki/decisions/", "decision"),
                  ("wiki/sessions/", "session"))
 KIND_RANK = {"concept": 0, "decision": 0, "other": 1, "session": 2}
-PROJECT_RANK = {"match": 0, "none": 1, "other": 2}
+BLOCK_START = re.compile(r"(?:[-+*]\s|\d+[.)]\s|[>|]|\x60{3}|~~~)")
+# The lookbehind lets a match start only at the head of a run of . ! ?; without it a long run that no
+# space follows is rescanned from every character, which is quadratic.
+SENTENCE_END = re.compile(r"""(?<![.!?])[.!?]+['"\u201d\u2019)\]]*(?=\s|$)""")
 
 
 PART_RE = re.compile(r"[-._]+")
@@ -144,26 +151,22 @@ def variants(term):
 
 
 def matcher(term):
-    """A test over a text index (words, part sequence). A plain term matches any
-    word or word part in one of its variants. A joined term matches the whole
-    joined word, or its parts as one contiguous in-order run of the text's part
-    sequence (`port-collision` matches `port collision` prose and
-    `port-collisions`, never `port ... collision` apart); the last part takes
-    plural variants."""
+    """(needles, pattern) for one term, both used on lowercased text. A word part
+    is a maximal run of letters and digits, so `support` does not hold `port` and
+    `crew-context.sh` holds `crew`, `context` and `sh`; CamelCase is not split.
+    A plain term matches any part in one of its variants. A joined term matches
+    its parts as one contiguous in-order run (`port-collision` matches `port
+    collision` prose and `port-collisions`, never `port ... collision` apart);
+    the last part takes plural variants. A text holding none of the needles
+    (plain substrings) cannot match, so the pattern is not run on it."""
     parts = parts_of(term)
-    if len(parts) == 1:
-        forms = variants(term)
-        return lambda index: not forms.isdisjoint(index[0])
-    steps = [frozenset({p}) for p in parts[:-1]] + [variants(parts[-1])]
-    width = len(steps)
-
-    def test(index):
-        words, seq = index
-        if term in words:
-            return True
-        return any(all(seq[i + k] in steps[k] for k in range(width))
-                   for i in range(len(seq) - width + 1))
-    return test
+    last = variants(parts[-1])
+    fixed = max(parts[:-1], key=len, default="")
+    needles = (fixed,) if len(fixed) >= len(parts[-1]) else tuple(sorted(last))
+    steps = [re.escape(p) for p in parts[:-1]]
+    steps.append("(?:" + "|".join(re.escape(f) for f in sorted(last, key=len, reverse=True)) + ")")
+    pattern = r"(?<![^\W_])" + r"[\W_]+".join(steps) + r"(?![^\W_])"
+    return needles, re.compile(pattern)
 
 
 def need_for(terms, min_terms=None):
@@ -188,71 +191,115 @@ def split_note(text):
             if found:
                 project = found.group(1).strip()
             text = text[end + 4:]
-    headings, body = [], []
+    headings, blocks, prose = [], [], None
     for line in text.split("\n"):
         stripped = line.strip()
         if not stripped:
-            continue
-        if stripped.startswith("#") and stripped.lstrip("#").startswith(" "):
+            prose = None
+        elif stripped.startswith("#") and stripped.lstrip("#").startswith(" "):
             headings.append(stripped.lstrip("#").strip())
+            prose = None
+        elif prose and stripped.startswith(">") and blocks[-1][0].startswith(">"):  # prose is blocks[-1]
+            prose.append(stripped.lstrip("> "))  # a quote wrapped over several lines
+        elif BLOCK_START.match(stripped) or stripped.endswith("|"):
+            blocks.append([stripped])
+            # A list item or quote may wrap onto the next line; a table row or fence never does.
+            prose = None if stripped.startswith(("|", "```", "~~~")) or stripped.endswith("|") \
+                else blocks[-1]
         else:
-            body.append(stripped)
-    return title, project, headings, body
+            if prose is None:
+                prose = []
+                blocks.append(prose)
+            prose.append(stripped)
+    return title, project, headings, blocks
 
 
-def words_of(text):
-    """(words, part sequence) of a text: every whole word and each word's parts
-    split on - . _ as a set, and the parts in reading order as a list. CamelCase
-    is not split (`PortCollision` holds no `port`)."""
-    words, seq = set(), []
-    for word in TERM_RE.findall(text.lower()):
-        word = word.strip(".-")
-        parts = parts_of(word)
-        words.add(word)
-        words.update(parts)
-        seq.extend(parts)
-    return words, seq
+def matching_terms(tests, text):
+    """The terms of `tests` (term -> matcher(term)) that `text` holds."""
+    low, found = text.lower(), []
+    for term, (needles, pattern) in tests.items():
+        for needle in needles:
+            if needle in low:  # cheap first: most lines hold none of them
+                if pattern.search(low):
+                    found.append(term)
+                break
+    return found
 
 
-def score_note(terms, title, headings, body):
-    """(score, best body line or None, distinct terms matched). Whole words only."""
-    score, matched = 0, 0
-    title_w = words_of(title)
-    heads_w = [words_of(h) for h in headings]
-    body_w = [words_of(b) for b in body]
-    tests = [matcher(t) for t in terms]
-    for test in tests:
-        gained = 6 if test(title_w) else 0
-        gained += 3 * min(3, sum(1 for h in heads_w if test(h)))
-        gained += min(5, sum(1 for b in body_w if test(b)))
-        score += gained
-        matched += 1 if gained else 0
+def score_note(tests, title, headings, blocks):
+    """Return unweighted field gains and the best block. Count physical lines."""
+    titles = matching_terms(tests, title)
+    heads, body = Counter(), Counter()
     best, best_hits = None, 0
-    for raw, index in zip(body, body_w):
-        hits = sum(1 for test in tests if test(index))
-        if hits > best_hits:
-            best, best_hits = raw, hits
-    return score, best, matched
+    for heading in headings:
+        heads.update(matching_terms(tests, heading))
+    # Only the terms the body holds somewhere are looked for line by line.
+    whole = "\n".join(line for block in blocks for line in block)
+    in_body = {term: tests[term] for term in matching_terms(tests, whole)}
+    for block in blocks if in_body else []:
+        hits = set()
+        for line in block:
+            found = matching_terms(in_body, line)
+            if found:  # most lines hold nothing; Counter.update is not free
+                body.update(found)
+                hits.update(found)
+        if len(hits) > best_hits:
+            best, best_hits = " ".join(block), len(hits)
+    gains = {}
+    for term in tests:
+        gain = 6 * (term in titles) + 3 * min(3, heads[term]) + min(5, body[term])
+        if gain:
+            gains[term] = gain
+    return gains, best or (headings[0] if headings else title)
 
 
-def snippet_for(terms, best, headings, title):
-    text = best or (headings[0] if headings else title)
+def word_cut(text, room):
+    """Leave space for the ellipsis and cut between words. A single unbroken run
+    longer than the room is cut inside, so one such note never empties the answer."""
+    if room <= 3:
+        return ""
+    boundary = 0
+    for i, char in enumerate(text[:room - 2]):
+        if char.isspace():
+            boundary = i
+    return text[:boundary or room - 3].rstrip() + "..."
+
+
+def sentences(text):
+    start = 0
+    for end in SENTENCE_END.finditer(text):
+        yield text[start:end.end()].strip()
+        start = end.end()
+    if text[start:].strip():
+        yield text[start:].strip()
+
+
+def fit_sentences(text, room, cut_limit, tests=None):
+    """Skip sentences before the first hit in a long block, then keep a prefix."""
+    if tests:
+        start = 0
+        for end in SENTENCE_END.finditer(text):
+            if matching_terms(tests, text[start:end.end()]):
+                text = text[start:].lstrip()
+                break
+            start = end.end()
+        else:
+            if matching_terms(tests, text[start:]):
+                text = text[start:].lstrip()
+    kept = ""
+    for sentence in sentences(text):
+        if len(kept) + bool(kept) + len(sentence) > room:
+            if kept or not cut_limit:
+                return kept
+            return sentence if len(sentence) <= cut_limit else word_cut(sentence, cut_limit)
+        kept = f"{kept} {sentence}" if kept else sentence
+    return kept
+
+
+def snippet_for(tests, text):
     if len(text) <= SNIPPET_CHARS:
         return text
-    low = text.lower()
-    found = []
-    for term in terms:
-        parts = parts_of(term)
-        forms = variants(term) if len(parts) == 1 else \
-            {r"[-._\s]+".join(re.escape(p) for p in parts)}
-        for form in forms:  # the first whole-word hit, not a substring
-            pattern = form if len(parts) > 1 else re.escape(form)
-            hit = re.search(r"(?<![^\W_])" + pattern + r"(?![^\W_])", low)
-            if hit:
-                found.append(hit.start())
-    first = min(found, default=0)
-    start = max(0, first - SNIPPET_CHARS // 3)
-    return ("..." if start else "") + text[start:start + SNIPPET_CHARS - 3] + "..."
+    return fit_sentences(text, SNIPPET_CHARS, 600, tests)
 
 
 def is_excluded(rel, prefixes):
@@ -331,9 +378,12 @@ def search_vault(name, vault_path, terms, deadline, opts=None):  # pylint: disab
     stats = {"below_floor": 0, "excluded_dirs": 0, "skipped_links": 0}
     prefixes = () if opts.get("include_excluded") else (ARCHIVE_PREFIX,)
     pruned, vault_real = [], os.path.realpath(vault_path)
-    hits, truncated, seen = [], False, 0
+    tests = {term: matcher(term) for term in terms}
+    needles = {needle for forms, _ in tests.values() for needle in forms}
+    frequencies = Counter()
+    hits, truncated, seen, read = [], False, 0, 0
     for full in iter_notes(vault_path, prefixes, pruned):
-        if time.monotonic() > deadline or seen >= MAX_FILES:
+        if time.monotonic() >= deadline or seen >= MAX_FILES:
             truncated = True
             break
         seen += 1
@@ -342,25 +392,35 @@ def search_vault(name, vault_path, terms, deadline, opts=None):  # pylint: disab
             stats["skipped_links"] += 1
             continue
         try:
-            with open(full, "r", encoding="utf-8", errors="replace") as fh:
+            with open(full, "r", encoding="utf-8", errors="replace", newline=None) as fh:
                 text = fh.read(MAX_BYTES)
         except OSError:
             continue
-        rel = os.path.relpath(full, vault_path).replace(os.sep, "/")
-        fm_title, fm_project, headings, body = split_note(text.replace("\r\n", "\n"))
-        title = fm_title or os.path.splitext(os.path.basename(full))[0]
-        score, best, matched = score_note(terms, title, headings, body)
-        if score <= 0:
+        read += 1
+        stem = os.path.splitext(os.path.basename(full))[0]
+        low = text.lower()
+        filename = stem.lower()
+        if not any(form in low or form in filename for form in needles):
             continue
-        if matched < need:
+        fm_title, fm_project, headings, blocks = split_note(text)
+        title = fm_title or stem
+        gains, best = score_note(tests, title, headings, blocks)
+        frequencies.update(gains.keys())
+        if not gains:
+            continue
+        if len(gains) < need:
             stats["below_floor"] += 1
             continue
-        hits.append({"vault": name, "path": rel, "title": title, "score": score,
-                     "snippet": snippet_for(terms, best, headings, title),
+        rel = os.path.relpath(full, vault_path).replace(os.sep, "/")
+        hits.append({"vault": name, "path": rel, "title": title, "gains": gains,
+                     "snippet": snippet_for(tests, best),
                      "kind": kind_of(rel), "project": project_of(rel, fm_project, projects),
-                     "matched": matched})
-    hits.sort(key=lambda h: (PROJECT_RANK[h["project"]], KIND_RANK[h["kind"]], -h["score"],
-                             h["path"]))
+                     "matched": len(gains)})
+    weights = {term: math.log1p(read / df) for term, df in frequencies.items()}
+    for hit in hits:
+        score = sum(gain * weights[term] for term, gain in hit.pop("gains").items())
+        hit["score"] = round(score * (1.2 if hit["project"] == "match" else 1), 2)
+    hits.sort(key=lambda h: (KIND_RANK[h["kind"]], -h["score"], h["path"]))
     stats["excluded_dirs"] = len(pruned)
     return hits, truncated, stats
 
@@ -375,7 +435,8 @@ def default_order(vaults):
     return order
 
 
-def recall(query, names=None, max_chars=4000, timeout_ms=1500,  # pylint: disable=too-many-arguments,too-many-positional-arguments,too-many-locals
+# pylint: disable-next=too-many-arguments,too-many-positional-arguments
+def recall(query, names=None, max_chars=4000, timeout_ms=2500,  # pylint: disable=too-many-locals
            projects=None, min_terms=None, include_excluded=False):
     """The recall result as a dict. Never writes, never raises on a bad vault."""
     vaults = obsidian_common.list_vaults()
@@ -408,24 +469,23 @@ def recall(query, names=None, max_chars=4000, timeout_ms=1500,  # pylint: disabl
         ranked.extend(hits)
     results, used = [], 0
     for hit in ranked:
-        line = f"[{hit['vault']}] {hit['path']}: {hit['snippet']}"
+        prefix = f"[{hit['vault']}] {hit['path']}: "
         room = max_chars - used - 1
-        if len(line) > room:
+        available = room - len(prefix)
+        snippet = hit["snippet"]
+        if len(snippet) > available:
             truncated = True
-            if room >= MIN_CUT:
-                keep = room - 3
-                hit = dict(hit)
-                cut_snip = len(line) - keep
-                hit["snippet"] = hit["snippet"][:max(0, len(hit["snippet"]) - cut_snip)] + "..."
-                line = f"[{hit['vault']}] {hit['path']}: {hit['snippet']}"
-                if len(line) <= room:
-                    hit["line"] = line
-                    results.append(hit)
-                    used += len(line) + 1
+            if room < MIN_CUT or available <= 0:
+                break
+            snippet = fit_sentences(snippet, available, 0 if results else available)
+        if not snippet:
+            truncated = True
             break
-        hit = dict(hit, line=line)
-        results.append(hit)
+        line = prefix + snippet
+        results.append(dict(hit, snippet=snippet, line=line))
         used += len(line) + 1
+        if snippet != hit["snippet"]:
+            break
     return {"query": query, "terms": terms, "vaults": searched, "results": results,
             "chars": used, "max_chars": max_chars, "truncated": truncated,
             "errors": errors, "project": projects, "need": opts["need"], **totals}
@@ -466,7 +526,7 @@ def add_parsers(sub):
     s.add_argument("--vaults", action="append", metavar="A,B",
                    help="vault names in priority order (comma-separated, repeatable)")
     s.add_argument("--project", action="append", metavar="NAME[,NAME]",
-                   help="rank notes of this project first (frontmatter project: or a path "
+                   help="boost scores by 20%% for this project (frontmatter project: or a path "
                         "folder; case-insensitive; comma-separated, repeatable)")
     s.add_argument("--min-terms", type=int, default=None, metavar="N",
                    help="distinct query terms a note must hold (default 1/2/3 for "
@@ -475,6 +535,6 @@ def add_parsers(sub):
                    help="also read wiki/sessions/archive/ (a link out of the vault is "
                         "still skipped)")
     s.add_argument("--max-chars", type=int, default=4000)
-    s.add_argument("--timeout-ms", type=int, default=1500)
+    s.add_argument("--timeout-ms", type=int, default=2500)
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=cmd_recall)

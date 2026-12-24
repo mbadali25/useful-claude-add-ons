@@ -812,6 +812,22 @@ trusted on first sight). <code>status</code> shows the verdict, <code>revoke</co
 <li>“Changes <code>verifyTrust.autoOwners</code>” means the guard sees a possible change to the machine trust setting.
   Only the owner should edit it by hand.</li>
 </ul>
+<p>The guard does not work out what a variable holds, whatever the command sets it to. When a path has a
+variable or a substitution in it and may be the machine config, it refuses:</p>
+<ul>
+<li>any use but a plain read of a path under a literal <code>.claude/</code>, such as <code>~/.claude/$C/config.json</code>;</li>
+<li>unpacking, copying or moving files into a folder such as <code>~/.claude/$C</code>;</li>
+<li>a redirect or a common write command (<code>cp</code>, <code>mv</code>, <code>tee</code>, <code>sed -i</code>, <code>Set-Content</code> and similar) to a path such
+  as <code>$DIR/config.json</code>, when the command also names <code>.claude</code> or <code>crew</code>;</li>
+<li>the same to <code>$FILE</code> or <code>$DIR/$FILE</code>, when the command names <code>config.json</code> and also <code>.claude</code> or <code>crew</code>.</li>
+</ul>
+<p>The last two rules do not cover other programs that write, such as <code>python -c</code> or <code>sponge</code>, or a write behind a
+prefix with options, such as <code>timeout 5</code> or <code>sudo -E</code>.</p>
+<p>If a harmless write is refused, write the folder out in the path. Setting the variable to a literal
+folder first does not help. <code>$HOME</code> is known unless the command sets it. <code>$(mktemp -d)</code> written in the
+path itself counts as another folder. So do <code>$(pwd)</code> and <code>$(git rev-parse --show-toplevel)</code>, unless the
+command changes folder to one that may be under <code>.claude/</code>. A command that sets <code>PATH</code> has no plain
+reads. A command too large to judge in time is refused too: split it.</p>
 <p>In Bash, put a single-quoted literal after a supported message option. Double quotes
 also work without dollar signs, backticks or backslashes. Use a space between the
 option and its value.</p>
@@ -872,6 +888,16 @@ pipe or inside a branch. A copy beside a listing of your home folder is judged a
 before: put the listing in a separate command.</p>
 <p>A saved note or script that names the setting can still trigger the guard. Save it with the
 Write tool instead.</p>
+<p>Two spellings inside Git's own arguments are not read as a change either:</p>
+<ul>
+<li><code>git show origin/$b:plugin/crew/file</code>: a path in the repository, not a <code>crew</code> folder.</li>
+<li><code>%ci</code> or <code>%cI</code> in a <code>git log</code> format: a date, not the copy command <code>ci</code>.</li>
+</ul>
+<p>Loops and pipes are fine here, but only with these programs: <code>cd</code>, <code>cut</code>, <code>date</code>, <code>echo</code>, <code>grep</code>, <code>head</code>,
+<code>mkdir</code>, <code>printf</code>, <code>tail</code>, <code>wc</code>, <code>sed -n 1,20p</code>, common reading <code>git</code> and <code>gh</code> commands, and
+<code>git fetch origin</code>. Variables must have a one-letter name and be set in the same command to a plain word.
+An unquoted wildcard, an option that is not listed, another program or output saved to a file means the
+command is judged as before: run the <code>git</code> part alone.</p>
 <p>The wildcard check also accepts <code>python -m py_compile FILES</code> when the command does nothing
 else but read. After a <code>cd</code>, inside a loop or beside another program it is judged as before.
 PowerShell commands get none of these allowances.</p>
@@ -1578,7 +1604,8 @@ as if it were absent.</p>
   each file is backed up first (<code>&lt;file&gt;.bak-&lt;UTC&gt;</code>), every other key is kept as written, and a
   repo schema newer than the plugin is left alone. On the machine file it also re-binds a confirmed
   <code>guards.git.allow</code> receipt to the rewritten file, so the switch stays on (it never creates one).
-  Kept values are preserved but the file is re-serialised (<code>1e5</code> becomes <code>100000.0</code>, <code>1.10</code> becomes <code>1.1</code>, <code>\u00e9</code> becomes UTF-8, inline arrays are expanded, the indent is normalised, a trailing newline is added). The backup is owner-only on POSIX only (on Windows its mode reads back 0o666, like the config itself). A write by another session landing between the final re-read and the replace, mostly on the shared machine file, is lost: there is no lock, and the backup holds what was read.</li>
+  Kept values are preserved but the file is re-serialised (<code>1e5</code> becomes <code>100000.0</code>, <code>1.10</code> becomes <code>1.1</code>, <code>\u00e9</code> becomes UTF-8, inline arrays are expanded, the indent is normalised, a trailing newline is added). The backup is owner-only on POSIX only (on Windows its mode reads back 0o666, like the config itself). Each write holds the config lock crew's writers take, and nothing is written while it is held (a <code>&lt;file&gt;.lock</code> left by a killed process must be removed by hand). A writer that does not take the lock, such as a hand edit, can still lose a write between the final re-read and the replace; the backup holds what was read.
+  The first session in a crew repo per version also checks both layers. It removes safe obsolete keys after a backup; a repo rewrite makes the verify gate run again. A formatting change, pending confirmation or uncertain or enabled <code>guards.git.allow</code> holds the machine file. Unreadable files retry next session. Review held keys before manual <code>--apply</code>, then check whether the switch needs confirming again.</li>
 <li><strong>Fix:</strong> move a repo-only key into the repo's <code>.crew/config.json</code>, correct a typo, or wait for
   (or install) the crew version that brings the ticket. Nothing is refused while a key is inert.</li>
 </ul>

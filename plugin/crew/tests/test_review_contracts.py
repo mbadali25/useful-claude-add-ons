@@ -216,7 +216,7 @@ def test_autopilot_reads_a_ledger_the_real_api_wrote(tmp_path, monkeypatch, verd
     monkeypatch.setattr(crew_autopilot, "_refresh_state", lambda root, ticket: {
         "state": crew_autopilot.FRESH, "command": "", "reason": ""})
     # T-0022's docs phase precedes the refresh; this test is about the ledger.
-    monkeypatch.setattr(crew_autopilot_docs, "_docs_state", lambda root, ticket: {
+    monkeypatch.setattr(crew_autopilot_docs, "_docs_state", lambda root, ticket, **_kw: {
         "state": crew_autopilot_docs.DOCS_OK, "missing": [], "reason": ""})
 
     def answer(phase, stop, reason, command="", decision=None):  # L-0666: sites may name a decision

@@ -381,8 +381,10 @@ def menu_spec(root, layer, global_path=None, pending=None):
         else:
             reason = crew_config._repo_refusal(dotted)  # pylint: disable=protected-access
         reason = reason or unwritable
-        # Mode inherits on the repo layer and defaults to guided on the machine.
-        default = _unmissing(_dig(template if dotted == "mode" else defaults, dotted))
+        # Mode inherits on the repo layer and defaults to guided on the machine; the
+        # load block's values live in the machine template, the repo one holds nulls.
+        own_default = dotted == "mode" or dotted.startswith("load.")
+        default = _unmissing(_dig(template if own_default else defaults, dotted))
         if table:
             default = NO_PIN
         if dotted.startswith("guards.overrides."):

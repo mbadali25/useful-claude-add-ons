@@ -1487,7 +1487,7 @@ def test_phase_deep_default_is_unchanged(tmp_path, monkeypatch):
     monkeypatch.setattr(review_ledger, "check_receipt", lambda root, ticket: (True, "receipt current"))
     monkeypatch.setattr(crew_autopilot, "_refresh_state", lambda root, ticket: {
         "state": "fresh", "command": "", "reason": ""})
-    monkeypatch.setattr(crew_autopilot.crew_autopilot_docs, "_docs_state", lambda root, ticket: {
+    monkeypatch.setattr(crew_autopilot.crew_autopilot_docs, "_docs_state", lambda root, ticket, **_kw: {
         "state": "ok", "missing": [], "reason": ""})
 
     deep = crew_autopilot._phase(str(root), T)  # pylint: disable=protected-access

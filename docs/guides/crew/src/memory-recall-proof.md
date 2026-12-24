@@ -47,7 +47,9 @@ python3 "<crew plugin root>/hooks/scripts/crew_context.py" --slice-for-subagent 
 - The vault order is the machine's roles, not a crew setting (the `memory.recall.vaults` list was
   removed), and the answer is capped at 800 characters (fixed; `memory.recall.maxChars` was removed).
   Snippets come back in that vault order first, then in the order the search ranked them.
-- Each recall names the repo's project, so that notes of this project rank first inside each vault:
+- Each recall names the repo's project, so that obsidian-vault can favour notes of this project. It
+  is a small score boost (1.2), not a fixed first place: a clearly better match from another project
+  still comes first. The name sent is
   the main checkout's directory name (the `memory.recall.projects` list was removed; a linked worktree reports the main checkout's name). crew sends it as
   `--project=<a,b>` and ranks nothing itself. An obsidian-vault CLI too old to know `--project`
   exits 2; crew then asks once more without it, inside the same 4-second budget, and the log's

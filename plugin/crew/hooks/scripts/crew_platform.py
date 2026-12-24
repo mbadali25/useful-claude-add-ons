@@ -584,6 +584,20 @@ def main(argv=None):
     except (AttributeError, ValueError, OSError):
         pass
 
+    try:
+        _sync(root, cfg, raw)
+    except Exception:  # pylint: disable=broad-except
+        pass
+    try:
+        import crew_config_upgrade  # pylint: disable=import-outside-toplevel
+        for line in crew_config_upgrade.on_session_start(root):
+            print(line)
+    except Exception as exc:  # pylint: disable=broad-except
+        print(f"crew config check: could not run ({type(exc).__name__}) - will retry next session")
+    return 0
+
+
+def _sync(root, cfg, raw):
     heal_message = None
     if not cfg:
         try:

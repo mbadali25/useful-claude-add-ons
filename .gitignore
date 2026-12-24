@@ -503,3 +503,7 @@ plugin/crew/evals/results/
 # for ...". A verify rule would be the wrong answer - there is nothing to
 # check - so the honest fix is to stop treating it as a repo change at all.
 .thumbgate/
+
+# Crew guide binaries are built for GitHub releases.
+/docs/guides/crew/crew-*.docx
+/docs/guides/crew/crew-*.pdf
