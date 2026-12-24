@@ -134,5 +134,6 @@ breaks REPO-03's order, or a temporary line naming the old version, which also h
 
 A lane that leaves the version alone and adds a `changelog.d/<TICKET>.md` part naming the
 plugin owes the bump and line to the landing. That row reads `updated` with or without
-`--pending-bump`, `/crew:done` included. Without such a part, the rules above apply. A part
+`--pending-bump`, `/crew:done` included, unless the range is known to have landed (the part
+was then never assembled). A versionless entry counts the same way. Without such a part, the rules above apply. A part
 does not count once the range sets the version.

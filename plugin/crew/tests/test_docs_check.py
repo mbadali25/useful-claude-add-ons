@@ -858,6 +858,33 @@ def test_a_fragment_counts_while_the_version_is_unchanged(tmp_path, text):
     assert (got["status"], verdict) == ("ok", "updated") and "changelog.d/LANE-7.md" in reason
 
 
+@pytest.mark.parametrize("pending_bump", [False, True], ids=["strict", "pending-bump"])
+def test_a_fragment_counts_for_a_versionless_entry(tmp_path, pending_bump):
+    # Start and end versions are equal because both are empty.
+    root = _repo(tmp_path, branch="feature", start_version="")
+    _fragment_lane(root)
+
+    got = _check(root, pending_bump=pending_bump)
+
+    verdict, reason = _verdict(got, "CHANGELOG.md (crew (no version))")
+    assert (got["status"], verdict) == ("ok", "updated") and "changelog.d/LANE-7.md" in reason, got
+
+
+def test_an_unassembled_fragment_does_not_count_after_landing(tmp_path):
+    root = _repo(tmp_path)
+    _git(root, "branch", "-m", "main", "master")
+    _write(root, ".crew/config.json", '{"tickets": {"baseBranch": "refs/heads/master"}}\n')
+    _fragment_lane(root)
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "-m", "land on master")
+    base = scope_base.resolve(str(root), T)[0]
+    assert crew_refresh_check.own_changes(str(root), base, T)["landed"] is True
+
+    verdict, reason = _verdict(_check(root), "CHANGELOG.md (crew 1.0.0)")
+
+    assert verdict == "MISSING" and "no version bump" in reason, reason
+
+
 def test_a_fragment_does_not_cover_a_version_the_ticket_sets(tmp_path):
     root = _repo(tmp_path, branch="feature")
     _fragment_lane(root)

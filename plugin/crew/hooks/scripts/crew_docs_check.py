@@ -99,7 +99,8 @@ which branch HEAD is on, or the integration branch cannot be told, the flag is
 ignored too: an unknown never collapses into the permissive mode.
 
 The one exception to the missing bump: a lane that leaves the entry's version
-alone may owe its line to the landing instead (CLDDEV-161), in both modes:
+alone may owe its line to the landing instead (CLDDEV-161), in both modes and
+unless the range is known to have landed:
 a `#### <Kind> - <name>: <title>` heading this ticket added to a
 `changelog.d/<TICKET>.md` fragment is `updated` too. Once the range sets the
 entry's version, a fragment no longer counts: the version owes its own line.
@@ -495,11 +496,13 @@ def _changelog_rows(top, own, changed, changed_raw, entries, reasons, pending_bu
         version = versions.get(entry["name"], "")
         doc = f"{CHANGELOG} ({entry['name']} {version or '(no version)'})"
         start = before.get(entry["name"])
-        if version and start == version:
-            # CLDDEV-161: a fragment part says the landing owes this bump and line.
+        # CLDDEV-161: a fragment part says the landing owes this bump and line, so
+        # not once the range is known to have landed. A versionless entry counts too.
+        owed = entry["name"] in parts and own.get("landed") is not True
+        if start == version and (version or owed):
             rows.append(_row(doc, UPDATED, f"{parts[entry['name']]} holds its part; the "
                              "landing that sets the version assembles it")
-                        if entry["name"] in parts
+                        if owed
                         else _unbumped_row(doc, entry, version, own["old"], pending))
             continue
         if version and not start and unattributed:
@@ -521,7 +524,7 @@ def _changelog_rows(top, own, changed, changed_raw, entries, reasons, pending_bu
         if hit:
             rows.append(_row(doc, UPDATED, f"a line this ticket added under {hit} names "
                              f"`{entry['name']}` {version}"))
-        elif entry["name"] in parts:
+        elif entry["name"] in parts and start != version:
             rows.append(_row(doc, MISSING, f"this ticket sets `{entry['name']}` {version}, so "
                              f"{parts[entry['name']]} must be assembled into {CHANGELOG}"))
         else:
