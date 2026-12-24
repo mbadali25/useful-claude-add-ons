@@ -10,6 +10,9 @@ plain `{` inside a `${ }` (`${x:-{}`) made the guard take the commands after it 
 
 Nothing here runs a command the guard refuses. `test_bash_agrees` and `test_the_shells_agree` run
 generated text in which every command is a function that only prints a marker.
+
+CLDDEV-316: a shell without `&>` runs what follows it, posix mode takes a `'` in a quoted `${ }` for a
+character, and busybox, flock, script and `sudo -s` hand their words on.
 """
 import random
 import re
@@ -307,6 +310,7 @@ _BRACE_PIECES = (
     ": ${x-\"'}\"}; P; : \"'\"", ": ${x#'}'}; P", ": \"${x%'{'}\"; P", ": ${x-\\}}; P", ": ${x-`P`}", ": ${x-$(P)}",
     ": \"${x-{$(P)}\"; P", ": ${x:-${y:-{}}; P", ": \"${x-\"${y-}}\"}\"; P", ": $'\\'}'; P", ": \"${x-$'}'}\"; P",
     "echo ')'; P", ": }; P", "cat <<E\n${x-{}$(P)\nE\n", "cat <<E\n${x-'}$(P)'}\nE\n", ": \"$(P)\"", "echo `P`",
+    ": &>q P", ": &>>q P", "P &>q true", ": $'\\'; P; : '", ": ${x-$'\\'}; P; : '}",
 )
 
 
@@ -337,7 +341,8 @@ def _which(*command):
 # The shell that runs the text, and how the guard is told of it.
 @pytest.mark.parametrize("shell,handed", [
     (("bash", "--norc"), ""), (("bash", "--norc", "--posix"), "sh -c "), (("dash",), "dash -c "),
-    (("dash",), "sh -c ")])
+    (("dash",), "sh -c "), (("bash", "--norc", "--posix"), "bash --posix -c "), (("zsh", "-f"), "zsh -c "),
+    (("mksh",), "mksh -c "), (("ksh",), "ksh -c "), (("busybox", "sh"), "busybox sh -c ")])
 def test_the_shells_agree(tmp_path, shell, handed):
     """Whatever the shell runs as a command, the guard has refused."""
     if _which(*shell) is None:
@@ -356,6 +361,136 @@ def test_the_shells_agree(tmp_path, shell, handed):
     missed = [command for command in dumps
               if not env_guard.findings(handed + _quoted(command) if handed else command)]
     assert missed == []
+
+
+# --- CLDDEV-316: what a shell but bash lacks, posix mode, and programs that hand text to a shell -----
+
+# A shell without `&>` runs `:` in the background and then `env`; one without `$'...'` ends the quote at
+# the `\'`. Measured with a marker in dash 0.5.12 and 0.5.13 and in loksh.
+NO_AMP = {
+    "ticket": "dash -c ': &>q env'", "sh": "sh -c ': &>q env'", "ash": "ash -c ': &>q env'", "ksh": "ksh -c ': &>q env'",
+    "append": "sh -c ': &>>q env'", "glued": "sh -c ':&>q env'", "cut-short": "sh -c 'env &>q -i true'",
+    "in-a-substitution": "sh -c 'echo $(: &>q env)'", "in-backticks": "sh -c 'echo `: &>q env`'",
+    "in-braces": "sh -c 'echo ${x:-$(: &>q env)}'", "eval": "sh -c 'eval \": &>q env\"'",
+    "here-document": "sh <<'E'\n: &>q env\nE", "after-a-shift": "sh -c '((x=1<<E))\n: &>q env\nE'",
+    "sh-in-bash": "bash -c 'sh -c \": &>q env\"'", "ssh": "ssh h ': &>q env'", "watch": "watch ': &>q env'",
+    "su": "su x -c ': &>q env'", "wsl": "wsl ': &>q env'", "unknown-shell": "$SHELL -c ': &>q env'",
+    "escaped-operator": "bash -c $'sh -c \": \\x26>q env\"'",
+    "ansi-quote": "sh -c " + _quoted(": $'\\'; env #'"),
+    "ansi-quote-in-braces": "sh -c " + _quoted(": ${x:-$'\\'}; env #'}"),
+}
+
+# Every shell here takes a `'` in a double-quoted `${ }` for a character, except bash outside posix mode.
+APOSTROPHES = {
+    "default": "{ : \"${x:-'}\"; env; : \"'}\"; }", "assign": "{ : \"${x='}\"; env; : \"'}\"; }",
+    "element": "{ : \"${x[0]-'}\"; env; : \"'}\"; }", "in-a-pattern": "{ : \"${x#${y:-'}}\"; env; : \"'}}\"; }",
+}
+POSIX_MODE = {
+    "option": "bash --posix -c %s", "named": "bash -o posix -c %s",
+    "in-a-cluster": "bash -eo posix -c %s", "variable": "POSIXLY_CORRECT=1 bash -c %s",
+    "env": "env POSIXLY_CORRECT=y bash -c %s", "exported": "export POSIXLY_CORRECT=1; bash -c %s",
+    "shellopts": "env SHELLOPTS=posix bash -c %s", "quoted-option": "bash --po''six -c %s",
+    "set": "set -o posix\neval %s", "zsh": "zsh -c %s", "ksh": "ksh -c %s", "mksh": "mksh -c %s",
+    "one-dash-and-a-body": "bash -posix -c %s <<< :",
+}
+
+# Each runs `env`, or a shell that runs it.
+HANDED_ON = {
+    "busybox-sh": "busybox sh -c env", "busybox-ash": "/bin/busybox ash -c env", "busybox-env": "busybox env",
+    "busybox-exe": "busybox64.exe sh -c env", "busybox-static": "busybox.static printenv", "toybox": "toybox env",
+    "busybox-parens": "busybox sh -c '((env))'", "busybox-bash": "busybox bash -c '((env))'",
+    "busybox-wrapper": "busybox timeout 5 env", "busybox-wrapped": "sudo busybox sh -c env",
+    "busybox-in-a-container": "docker exec c busybox env", "busybox-body": "busybox sh <<'E'\nenv\nE",
+    "sudo-s": "sudo -s '((env))'", "sudo-i": "sudo -iu x '((env))'", "sudo-shell": "sudo --shell -- 'true; env'",
+    "sudo-body": "sudo -n -s <<'E'\n((env))\nE", "sudo-login-body": "sudo --login <<< env",
+    "flock-c": "flock /l -c '((env))'", "flock-command": "flock -w 5 /l --command 'true; env'",
+    "flock-argv": "flock -n /l env", "flock-variable": "x=env; flock /l -c \"true; $x\"",
+    "script-c": "script -c '((env))'", "script-cluster": "script -qec '((env))' /dev/null",
+    "script-last": "script -q /dev/null -c 'true; env'", "script-glued": "script -q '-c((env))' f",
+    "script-long": "script --command='((env))' f", "script-abbreviated": "script --comm '((env))' f",
+    "script-body": "script -q f <<< env",
+    "set-option-name": "bash -eo pipefail -c env", "set-option-name-long": "bash -euxo pipefail -c 'true; env'",
+    "after-s": "bash -s -c env <<< :",
+}
+
+STILL_ALLOWED = (
+    "sh -c 'make &>log'", "sh -c 'make &>log; tail log'", "ssh h 'nohup ./run.sh &>/dev/null &'", "dash -c ': &>q ls'",
+    ": &>q env", "bash -c ': &>q env'", "zsh -c ': &>q env'", "mksh -c ': &>q env'", "sh -c 'echo \"&>q env\"'",
+    "sh -c \"printf $'a\\tb'\"", ": $'\\'; env #'", "bash -c " + _quoted(": $'\\'; env #'"),
+    "bash -c " + _quoted(APOSTROPHES["default"]), "bash --posix -c ': &>q env'", "bash --posix -c '((env))'",
+    "bash --posix -c 'echo \"${x:-it}\"'", "git commit -m \"posix: it's done\"", "echo posix \"${x:-'$(date '+%F')'}\"",
+    "bash --posix -c " + _quoted("echo \"${x#'}'}\" env"),
+    "busybox", "busybox --list", "busybox ls -l", "busybox sh -c 'ls | wc -l'", "busybox sh -c 'echo $((1+2))'",
+    "busybox grep env f", "./busybox-build.sh env", "busybox sh f.sh",
+    "sudo -s ls", "sudo -iu x ls -l", "sudo -iu x psql -c 'select count(*) from t'", "sudo -iu x bash -c 'cd $HOME && ls'",
+    "sudo -S ls", "sudo -l", "sudo -v", "sudo -u svc ls",
+    "flock /l make env", "flock -n 9", "flock -w 5 /l -c 'cd /srv && make'", "flock /l -c \"cd $d && make\"",
+    "script -c 'make test' log", "script -q log", "script --version", "./script staging env", "script -a -Occ log",
+    "bash -eo pipefail -c 'ls | wc -l'", "bash -eo pipefail f.sh", "bash -euo pipefail -c 'make &>log'",
+    "bash -s -- -c env <<< ls", "bash -s x <<< ls",
+)
+
+
+@pytest.mark.parametrize("name", sorted(NO_AMP))
+def test_text_is_read_as_a_shell_without_bashs_operators_reads_it(name):
+    assert "env-dump:env" in env_guard.findings(NO_AMP[name])
+
+
+@pytest.mark.parametrize("mode", sorted(POSIX_MODE))
+@pytest.mark.parametrize("name", sorted(APOSTROPHES))
+def test_an_apostrophe_in_quoted_braces_is_text_in_posix_mode(name, mode):
+    assert "env-dump:env" in env_guard.findings(POSIX_MODE[mode] % _quoted(APOSTROPHES[name]))
+
+
+def test_posix_mode_set_on_an_earlier_line():
+    assert "env-dump:env" in env_guard.findings("set -o posix\n" + APOSTROPHES["default"])
+
+
+@pytest.mark.parametrize("name", sorted(HANDED_ON))
+def test_a_program_that_runs_its_words_or_hands_them_to_a_shell(name):
+    assert {"env-dump:env", "env-dump:printenv"} & set(env_guard.findings(HANDED_ON[name]))
+
+
+@pytest.mark.parametrize("command", ["echo env | sudo -s", "sudo -i", "sudo -u x --shell", "busybox sh", "flock /l bash",
+                                     "flock /l -c \"$x\"", "script -c \"$(cat f)\"", "busybox cat /proc/self/environ"])
+def test_code_that_is_not_in_the_text_is_refused(command):
+    assert env_guard.findings(command)
+
+
+@pytest.mark.parametrize("command", STILL_ALLOWED)
+def test_ordinary_use_of_these_programs_is_allowed(command):
+    assert env_guard.findings(command) == []
+
+
+@pytest.mark.parametrize("command,refused", [
+    (NO_AMP["ticket"], True), (HANDED_ON["busybox-sh"], True), (HANDED_ON["sudo-s"], True), (HANDED_ON["flock-c"], True),
+    (HANDED_ON["script-c"], True), ("bash --posix -c '{ : \"${x:-''}\"; env; : \"''}\"; }'", True),
+    ("bash -c '{ : \"${x:-''}\"; env; : \"''}\"; }'", False), ("busybox ls", False), ("sh -c 'make &>log'", False)])
+def test_powershell_reaches_the_same_programs(command, refused):
+    assert bool(env_guard.findings(command, "powershell")) is refused
+
+
+def test_what_is_refused_already_is_not_read_again():
+    """The readings of CLDDEV-316 are made only for text the others allow, and each at most once."""
+    made = []
+    real = env_guard._judge  # pylint: disable=protected-access
+
+    def counted(text, shell, ctx):
+        made.append(ctx.extra)
+        return real(text, shell, ctx)
+
+    env_guard._judge = counted  # pylint: disable=protected-access
+    try:
+        env_guard.findings("bash --posix -c 'sh -c \"((env))\"'")
+        assert made == ["", "", ""]
+        made.clear()
+        env_guard.findings("bash --posix -c 'sh -c \"((ls))\"'")
+        assert made == ["", "", "", "dash", "posix"]
+        made.clear()
+        env_guard.findings("ls -l")
+        assert made == [""]
+    finally:
+        env_guard._judge = real  # pylint: disable=protected-access
 
 
 # --- cost ----------------------------------------------------------------------------------------
@@ -381,6 +516,12 @@ PADDED = {
     "lone-quote-in-braces": lambda n: ": ${x:-{};" * n + ": ${x:-'",
     "open-braces": lambda n: "${x:-" * n,
     "nested-braces": lambda n: 'echo "' + "${x:-$((a) )" * n + "}" * n + '"',
+    "no-amp": lambda n: "sh -c '" + ": &>q a;" * n + "'",
+    "quotes-in-posix-mode": lambda n: "bash --posix -c '" + ': "${x:-"{"}" ;' * n + "'",
+    "options": lambda n: "bash " + "-eo x " * n + "-c a",
+    "s-options": lambda n: "bash " + "-s " * n + "-c a <<< a",
+    "script-options": lambda n: "script " + "-ca " * n,
+    "sudo-options": lambda n: "sudo " + "-n " * n + "-s a",
 }
 
 
@@ -407,6 +548,15 @@ def test_deep_braces_finish_inside_the_self_limit():
     assert len(text) > 320_000
     found, units = cpu_units(lambda: env_guard.findings(text), 35)
     assert found and units < 35, units
+
+
+@pytest.mark.wallclock
+def test_five_readings_finish_inside_the_self_limit():
+    """130 KB that every reading allows, so all five are made. Past the limit the guard ends without a
+    decision, which `crew_hook.py` refuses."""
+    text = "bash --posix -c 'x'; sh -c '" + '((a)); : "${x:-{}" &>q b;' * 5_000 + "'"
+    found, units = cpu_units(lambda: env_guard.findings(text), 35)
+    assert found == [] and units < 35, units
 
 
 def test_braces_nested_past_the_limit_are_could_not_tell():

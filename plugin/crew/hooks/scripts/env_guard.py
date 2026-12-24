@@ -323,12 +323,20 @@ class _BashReader:
 
     With `exact`, a `${ }` ends where bash ends it (`_exact_braces`). With
     `posix`, the text is for a shell that may have no `(( ))` command: dash
-    runs `((env))` as a subshell in a subshell (CLDDEV-311)."""
+    runs `((env))` as a subshell in a subshell (CLDDEV-311).
 
-    def __init__(self, text, subshells=False, exact=False, posix=False):
+    With `dash`, the shell may have no `&>` and no `$'...'`: `: &>q env` is
+    `:` in the background and then `env`. With `apos`, a `'` inside a
+    double-quoted `${ }` is a character, as in every shell here but a bash
+    that is not in posix mode (CLDDEV-316)."""
+
+    def __init__(self, text, subshells=False, exact=False, posix=False,
+                 dash=False, apos=False):
         self.subshells = subshells
         self.exact = exact
         self.posix = posix
+        self.dash = dash
+        self.apos = apos
         # Where the reader stands: "" for plain text, '"' inside double
         # quotes, "<<" in a here-document body. Kept for `_exact_braces`.
         self.within = ""
@@ -421,8 +429,10 @@ class _BashReader:
     def _at_redirect(self, c):
         """Whether the reader stands on a redirect operator: `<`, `>`, `&>`,
         or a file-descriptor number followed by one (`2>`)."""
-        if c in "<>" or (c == "&" and self._peek(1) == ">"):
+        if c in "<>":
             return True
+        if c == "&" and self._peek(1) == ">":
+            return not self.dash
         return c.isdigit() and bool(_REDIRECT_RE.match(self.s, self.i)) \
             and self._digits_then_redirect()
 
@@ -553,7 +563,7 @@ class _BashReader:
                 word.quoted = True
                 self.i = end + 1
                 continue
-            if c == "$" and self._peek(1) == "'":
+            if c == "$" and self._peek(1) == "'" and not self.dash:
                 lit.append(self._ansi_c())
                 word.quoted = True
                 continue
@@ -800,7 +810,7 @@ class _BashReader:
         # and in a here-document it is a character, except after an operator
         # that takes a pattern (`${x#'}'}`).
         quotes = not self.within or self._peek() in tuple("#%/^,") or (
-            self.within == '"' and not self.posix)
+            self.within == '"' and not (self.posix or self.apos))
         inner = Word()
         while self._peek() != "}":
             if self.i >= self.n:
@@ -817,7 +827,7 @@ class _BashReader:
         c, nxt = self._peek(), self._peek(1)
         if c == "\\":
             self.i += 2
-        elif c == "$" and nxt == "'" and quotes:
+        elif c == "$" and nxt == "'" and quotes and not self.dash:
             self._ansi_c()
         elif c == "'" and quotes:
             end = self.s.find("'", self.i + 1)
@@ -879,7 +889,8 @@ class _BashReader:
                 continue
             out.append(c)
             self.i += 1
-        inner = _BashReader("".join(out), self.subshells, self.exact, self.posix)
+        inner = _BashReader("".join(out), self.subshells, self.exact, self.posix,
+                            self.dash, self.apos)
         inner.nest = self.nest
         return inner.parse()
 
@@ -1159,16 +1170,30 @@ class _PsReader:
 class _Ctx:
     """What one judgement found, and the names the command assigned."""
 
-    def __init__(self, subshells=False, exact=False, posix=False):
+    def __init__(self, subshells=False, exact=False, posix=False, extra=""):
         self.subshells = subshells  # how every `_BashReader` in it reads
         self.exact = exact
         self.posix = posix  # `exact`, and the text is for sh, dash or ash
+        self.extra = extra  # "", or the CLDDEV-316 reading this is
+        self.dash = False
+        self.apos = extra == "posix"
+        self.other_shell = False  # text was handed to a shell but bash
+        self.names_posix = False  # a word that may turn on bash's posix mode
         self.found = []
         self.assigned = {}  # name -> literal value, or None (not literal)
         self.tainted = set()  # names assigned from a credential's value
 
     def reader(self, text):
-        return _BashReader(text, self.subshells, self.exact, self.posix)
+        return _BashReader(text, self.subshells, self.exact, self.posix,
+                           self.dash, self.apos)
+
+    def again(self):
+        """A `_Ctx` that reads as this one does now and knows the same names,
+        but has found nothing."""
+        ctx = _Ctx(self.subshells, self.exact, self.posix, self.extra)
+        ctx.dash, ctx.apos = self.dash, self.apos
+        ctx.assigned, ctx.tainted = dict(self.assigned), set(self.tainted)
+        return ctx
 
     def secret(self, name):
         """`name` is credential-named, or was assigned from one in this
@@ -1196,21 +1221,29 @@ def _bash_text(text, depth, ctx):
     import crew_arith  # pylint: disable=import-outside-toplevel
     plain = crew_arith.shifts_as_words(text)
     if plain != text:
-        again = _Ctx(ctx.subshells, ctx.exact, ctx.posix)
-        again.assigned, again.tainted = dict(ctx.assigned), set(ctx.tainted)
+        again = ctx.again()
         _bash_reading(plain, depth, again)
         for label in again.found:
             ctx.add(label)
         ctx.tainted |= again.tainted
+        ctx.other_shell |= again.other_shell
+        ctx.names_posix |= again.names_posix
 
 
-def _other_shell_text(text, depth, ctx, arith=False):
-    """Judge `text` handed to another shell. Unless that shell is known to
-    have the `(( ))` command (`arith`), the exact reading takes a `((` for
-    the two subshells dash and ash run (CLDDEV-311)."""
-    outer, ctx.posix = ctx.posix, ctx.exact and not arith
+def _other_shell_text(text, depth, ctx, shell=""):
+    """Judge `text` handed to another shell, `shell` when the command names
+    it. Unless that shell is known to have the `(( ))` command, the exact
+    reading takes a `((` for the two subshells dash and ash run
+    (CLDDEV-311). The CLDDEV-316 readings also drop what the shell may lack."""
+    outer = ctx.posix, ctx.dash, ctx.apos
+    ctx.posix = ctx.exact and shell not in _ARITH_SHELLS
+    if ctx.extra:
+        ctx.dash = shell not in _AMP_SHELLS
+        ctx.apos = ctx.extra == "posix" or shell != "bash"
+    if shell != "bash":
+        ctx.other_shell = True
     _bash_text(text, depth, ctx)
-    ctx.posix = outer
+    ctx.posix, ctx.dash, ctx.apos = outer
 
 
 def _bash_reading(text, depth, ctx):
@@ -1243,7 +1276,16 @@ def _nested_parts(words, depth, ctx, shell="bash"):
                 _ps_stmts(nested, depth + 1, ctx)
 
 
+def _note_posix(words, ctx):
+    """Note a word that may turn on bash's posix mode: `--posix`, `-posix`,
+    `-o posix`, `SHELLOPTS=posix`, `POSIXLY_CORRECT=1`."""
+    if not ctx.names_posix:
+        ctx.names_posix = any("posix" in w.glob.lower() or
+                              "posix" in w.raw.lower() for w in words)
+
+
 def _bash_cmd(cmd, depth, ctx):
+    _note_posix(cmd.words, ctx)
     _nested_parts(cmd.words + [w for _, w in cmd.redirects], depth, ctx)
     for op, target in cmd.redirects:
         if op in ("<", "<>") and _is_environ_path(target.glob):
@@ -1291,6 +1333,12 @@ _SHELLS = frozenset(("bash", "sh", "zsh", "dash", "ksh", "mksh", "ash",
 # The shells with a `(( ))` command. `sh` is dash or ash on many systems, and
 # a shell named by a variable is not known.
 _ARITH_SHELLS = frozenset(("bash", "zsh", "ksh", "mksh"))
+# The shells with `&>` and `$'...'`. dash before 0.5.13 has neither, and one
+# of the shells installed as ksh (loksh) has neither.
+_AMP_SHELLS = frozenset(("bash", "zsh", "mksh"))
+# A program that is all its applets: `busybox env`, `busybox64.exe sh -c`.
+_BUSYBOX_RE = re.compile(r"^(?:busybox|toybox)"
+                         r"(?:64u?|32|[.-]static|-[a-z0-9_]*[0-9][a-z0-9_]*)?$")
 _PY_RE = re.compile(r"^(?:python[0-9.]*|pypy[0-9.]*|py)$")
 # Options that take the next word, per interpreter: without them the word
 # after `-W`, `-r`, `-I` reads as the script and the `-c`/`-e` code after it
@@ -1416,6 +1464,8 @@ def _argv(words, cmd, depth, ctx, shell="bash"):
     handler = _HANDLERS.get(name) or _HANDLERS.get(lower)
     if handler is None and _PY_RE.match(lower):
         handler = _interp("python", ("-c",), cluster="c", with_arg=_PY_WITH_ARG)
+    if handler is None and _BUSYBOX_RE.match(lower):
+        handler = _h_busybox
     if handler is not None:
         if handler(words, cmd, depth, ctx) is not False:
             return
@@ -1780,6 +1830,71 @@ def _h_trap(words, cmd, depth, ctx):
     return True
 
 
+def _h_busybox(words, cmd, depth, ctx):
+    """`busybox APPLET ARGS`. Its shell is ash whatever the applet is called.
+    Not final: the operands are checked for busybox itself as well."""
+    rest = words[1:]
+    if rest and rest[0].literal in _ARITH_SHELLS:
+        rest = [Word.lit("sh")] + rest[1:]
+    _argv(rest, cmd, depth, ctx)
+    return False
+
+
+def _code_word(word, depth, ctx):
+    """Judge a word that a program hands to a shell this text does not name.
+    A variable in it is written back, as for `trap`."""
+    if word.has("sub") or word.simple_var is not None:
+        ctx.add("could-not-tell:code")
+    elif _deeper(depth, ctx):
+        _other_shell_text(word.dollar, depth + 1, ctx)
+
+
+def _h_flock(words, cmd, depth, ctx):
+    """`flock FILE COMMAND...` and `flock FILE -c CODE`."""
+    rest = words[_skip_options(words, _FLOCK_WITH_ARG) + 1:]
+    if rest and rest[0].literal in ("-c", "--command"):
+        for word in rest[1:2]:
+            _code_word(word, depth, ctx)
+    else:
+        _argv(rest, cmd, depth, ctx)
+    return False
+
+
+_FLOCK_WITH_ARG = ("-w", "--wait", "--timeout", "-E", "--conflict-exit-code")
+_SCRIPT_WITH_ARG = "EIOBTmo"
+
+
+def _h_script(words, cmd, depth, ctx):
+    """`script -c CODE [FILE]`, the option anywhere and in any spelling; with
+    no code, the text on its standard input is what its shell runs."""
+    found = False
+    for i, word in enumerate(words[1:], start=1):
+        text = word.dollar
+        code = None
+        name, equals, value = text.partition("=")
+        if len(name) > 3 and "--command".startswith(name):
+            code = Word.lit(value) if equals else None
+        elif text.startswith("-") and not text.startswith("--"):
+            at = next((k for k, c in enumerate(text) if c == "c"
+                       or c in _SCRIPT_WITH_ARG), None)
+            if at is None or text[at] != "c":
+                continue
+            code = Word.lit(text[at + 1:]) if text[at + 1:] else None
+        else:
+            continue
+        found = True
+        if code is None:
+            for following in words[i + 1:i + 2]:
+                _code_word(following, depth, ctx)
+        elif word.has("sub"):
+            ctx.add("could-not-tell:code")
+        elif _deeper(depth, ctx):
+            _other_shell_text(code.literal, depth + 1, ctx)
+    if not found and _stdin_bodies(cmd):
+        _shell_stdin(cmd, depth, ctx)
+    return False
+
+
 def _h_su(words, cmd, depth, ctx):
     """`su [user] -c CODE`: the code runs in the target user's shell."""
     del cmd
@@ -1804,10 +1919,26 @@ def _h_su(words, cmd, depth, ctx):
     return True
 
 
+def _shell_stdin(cmd, depth, ctx, shell=""):
+    """Judge what a shell reads from its standard input."""
+    bodies = _stdin_bodies(cmd)
+    for body in bodies:
+        if body is None:
+            ctx.add("could-not-tell:code")
+        elif _deeper(depth, ctx):
+            _other_shell_text(body, depth + 1, ctx, shell)
+    if not bodies:
+        # A shell with no script, no `-c` and no body this reader was
+        # handed runs whatever its stdin carries: `echo env | bash`,
+        # `bash < f`, and the same shell nested in `bash -c bash`, a
+        # `( )` group or a loop, where no pipe is in sight.
+        ctx.add("could-not-tell:stdin-code")
+
+
 def _shell(words, cmd, depth, ctx):
-    arith = _head_name(words[0].literal or "").lower() in _ARITH_SHELLS
+    shell = _head_name(words[0].literal or "").lower()
     i = 1
-    code_mode = False
+    code_mode = from_stdin = False
     operand = None
     while i < len(words):
         text = words[i].literal
@@ -1825,8 +1956,11 @@ def _shell(words, cmd, depth, ctx):
             break
         if text.startswith("-") and len(text) > 1 and not text.startswith("--"):
             if "s" in text[1:] and "c" not in text[1:]:
-                # `bash -s [args]`: the script is stdin.
-                break
+                # `bash -s [args]`: the script is stdin, unless a `-c`
+                # follows. `bash -posix -c CODE` looks the same here.
+                from_stdin = True
+                i += 1
+                continue
             if "c" in text[1:]:
                 code_mode = True
                 # `bash -c'env'` is one word, `-cenv`: bash reads the letters
@@ -1834,8 +1968,16 @@ def _shell(words, cmd, depth, ctx):
                 # so a cluster cannot carry a dump past this reader.
                 attached = text[1:].split("c", 1)[1]
                 if attached and _deeper(depth, ctx):
-                    _other_shell_text(attached, depth + 1, ctx, arith)
+                    _other_shell_text(attached, depth + 1, ctx, shell)
             i += 1
+            if text[-1] in "oO" and i < len(words) \
+                    and not words[i].has("sub"):
+                # `bash -eo pipefail -c CODE`: the name is no script. After
+                # a `c` it is judged as well, as it was before CLDDEV-316.
+                name = words[i].literal
+                if code_mode and name and _deeper(depth, ctx):
+                    _other_shell_text(name, depth + 1, ctx, shell)
+                i += 1
             continue
         if text.startswith("--"):
             i += 1
@@ -1854,28 +1996,18 @@ def _shell(words, cmd, depth, ctx):
         if code is None:
             ctx.add("could-not-tell:code")
         elif _deeper(depth, ctx):
-            _other_shell_text(code, depth + 1, ctx, arith)
-        return True
-    if operand is None:
-        bodies = _stdin_bodies(cmd)
-        for body in bodies:
-            if body is None:
-                ctx.add("could-not-tell:code")
-            elif _deeper(depth, ctx):
-                _other_shell_text(body, depth + 1, ctx, arith)
-        if not bodies:
-            # A shell with no script, no `-c` and no body this reader was
-            # handed runs whatever its stdin carries: `echo env | bash`,
-            # `bash < f`, and the same shell nested in `bash -c bash`, a
-            # `( )` group or a loop, where no pipe is in sight.
-            ctx.add("could-not-tell:stdin-code")
+            _other_shell_text(code, depth + 1, ctx, shell)
+        if not from_stdin:
+            return True
+    if operand is None or from_stdin:
+        _shell_stdin(cmd, depth, ctx, shell)
     elif operand < len(words) and _script_is_a_stream(words[operand]):
         bodies = _stdin_bodies(cmd) if not words[operand].has("sub") else []
         for body in bodies:
             if body is None:
                 ctx.add("could-not-tell:code")
             elif _deeper(depth, ctx):
-                _other_shell_text(body, depth + 1, ctx, arith)
+                _other_shell_text(body, depth + 1, ctx, shell)
         if not bodies:
             ctx.add("could-not-tell:stdin-code")
     return True
@@ -2249,6 +2381,51 @@ def _wrapper(with_arg=(), positional=0, lookup=()):
     return handler
 
 
+# Every sudo option that takes a value (sudo(8)), so none of them can hand its
+# value over as the program (`sudo -T 5 env`).
+_SUDO_WITH_ARG = ("-u", "-g", "-C", "-h", "-p", "-r", "-t", "-U", "-D", "-R",
+                  "-T", "--user", "--group", "--close-from", "--host",
+                  "--prompt", "--role", "--type", "--other-user", "--chdir",
+                  "--chroot", "--command-timeout")
+
+
+def _sudo_shell(text):
+    """The option word `text` asks sudo for a shell: `-s`, `-i`, a cluster
+    with either (`-ns`, `-iu USER`), `--shell`, `--login`."""
+    if text.startswith("--"):
+        return len(text) > 3 and ("--shell".startswith(text)
+                                  or "--login".startswith(text))
+    for letter in text[1:]:
+        if letter in "si":
+            return True
+        if "-" + letter in _SUDO_WITH_ARG:
+            return False
+    return False
+
+
+def _h_sudo(words, cmd, depth, ctx):
+    """`sudo COMMAND`. With `-s` or `-i` and no command a shell reads its
+    standard input. A command that is one word is judged as shell text too:
+    current sudo escapes it, and nothing useful is refused by not trusting
+    that."""
+    _wrapper(_SUDO_WITH_ARG)(words, cmd, depth, ctx)
+    end = _skip_options(words, _SUDO_WITH_ARG)
+    i, shell = 1, False
+    while i < end:
+        text = words[i].literal
+        shell = shell or _sudo_shell(text)
+        i += _option_width(text, _SUDO_WITH_ARG)
+    if not shell:
+        return True
+    while end < len(words) and _is_assignment(words[end]):
+        end += 1
+    if end >= len(words):
+        _shell_stdin(cmd, depth, ctx)
+    elif end == len(words) - 1 and _deeper(depth, ctx):
+        _other_shell_text(words[end].dollar, depth + 1, ctx)
+    return True
+
+
 def _h_watch(words, cmd, depth, ctx):
     i = 1
     exec_mode = False
@@ -2310,13 +2487,9 @@ _HANDLERS = {
     "wsl": _h_wsl,
     "find": _h_find,
     "watch": _h_watch,
-    # Every sudo option that takes a value (sudo(8)), so none of them can
-    # hand its value over as the program (`sudo -T 5 env`).
-    "sudo": _wrapper(("-u", "-g", "-C", "-h", "-p", "-r", "-t", "-U", "-D",
-                      "-R", "-T", "--user", "--group", "--close-from",
-                      "--host", "--prompt", "--role", "--type",
-                      "--other-user", "--chdir", "--chroot",
-                      "--command-timeout")),
+    "sudo": _h_sudo,
+    "flock": _h_flock,
+    "script": _h_script,
     "doas": _wrapper(("-u", "-C")),
     "command": _wrapper(lookup=("-v", "-V")),
     "builtin": _wrapper(),
@@ -2416,6 +2589,7 @@ def _ps_word_secrets(word):
 
 def _ps_elem(words, first, depth, ctx):
     _nested_parts(words, depth, ctx, shell="powershell")
+    _note_posix(words, ctx)
     assigned = False
     if len(words) > 1 and words[1].literal in _PS_ASSIGN_OPS and \
             words[0].raw.startswith("$"):
@@ -2517,8 +2691,14 @@ def findings(text, shell="bash"):
     Text that can also hold a `${ }` or a `((` is judged once more, exactly
     (CLDDEV-311): a `${ }` ends where bash ends it, and a `((` handed to sh,
     dash or ash is two subshells. That reading has a `_Ctx` of its own and
-    leaves the others as they were, so it too can only add a refusal."""
+    leaves the others as they were, so it too can only add a refusal.
+
+    Only text all of these allow is judged again (CLDDEV-316): once as a shell
+    that lacks what bash adds would read it, when it hands text to a shell
+    that may not be bash, and once as bash's posix mode reads it, when it
+    names that mode."""
     found = {}
+    other_shell = names_posix = False
     readings = [(False, False)]
     if any(c in text for c in "(`\\"):
         readings = [(True, False), (False, False)]
@@ -2527,16 +2707,27 @@ def findings(text, shell="bash"):
     for subshells, exact in readings:
         if "could-not-tell:nesting" in found:
             break
-        ctx = _Ctx(subshells, exact)
-        try:
-            if shell == "powershell":
-                _ps_text(text, 0, ctx)
-            else:
-                _bash_text(text, 0, ctx)
-        except Exception as exc:  # noqa: BLE001  pylint: disable=broad-except
-            ctx.add(f"could-not-tell:internal-error:{type(exc).__name__}")
+        ctx = _judge(text, shell, _Ctx(subshells, exact))
+        other_shell |= ctx.other_shell
+        names_posix |= ctx.names_posix
         found.update(dict.fromkeys(ctx.found))
+    for extra, wanted in (("dash", other_shell), ("posix", names_posix)):
+        if wanted and not found:
+            ctx = _judge(text, shell, _Ctx(True, True, extra=extra))
+            found.update(dict.fromkeys(ctx.found))
     return list(found)
+
+
+def _judge(text, shell, ctx):
+    """One reading of the whole `text`, into `ctx`."""
+    try:
+        if shell == "powershell":
+            _ps_text(text, 0, ctx)
+        else:
+            _bash_text(text, 0, ctx)
+    except Exception as exc:  # noqa: BLE001  pylint: disable=broad-except
+        ctx.add(f"could-not-tell:internal-error:{type(exc).__name__}")
+    return ctx
 
 
 def resolve_mode(root):

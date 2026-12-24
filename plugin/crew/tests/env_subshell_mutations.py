@@ -1,4 +1,4 @@
-"""CLDDEV-305 and CLDDEV-311 mutations (a skipped subshell, a `${ }` ended late), in `sabotage.py`'s tuple shape.
+"""CLDDEV-305, CLDDEV-311 and CLDDEV-316 mutations (a skipped subshell, a `${ }` ended late), in `sabotage.py`'s tuple shape.
 
 UNWIRED for the reason `arith_shift_mutations.py` gives: `sabotage*.py` is review harness and
 `env_guard.py` is not. Run it with `sabotage.py`'s own machinery:
@@ -20,6 +20,10 @@ _BRACES = _T + "test_a_brace_expansion_ends_where_bash_ends_it"
 _SH_BRACES = _T + "test_an_apostrophe_in_quoted_braces_is_text_for_sh"
 _HARMLESS = _T + "test_what_runs_no_dump_stays_allowed"
 _LINEAR = _T + "test_the_work_is_linear"
+_AMP = _T + "test_text_is_read_as_a_shell_without_bashs_operators_reads_it"
+_APOS = _T + "test_an_apostrophe_in_quoted_braces_is_text_in_posix_mode"
+_HANDED = _T + "test_a_program_that_runs_its_words_or_hands_them_to_a_shell"
+_ALLOWED = _T + "test_ordinary_use_of_these_programs_is_allowed"
 
 ENV_SUBSHELL_MUTATIONS = (
     ("env subshell: only the old reading is made", ENV,
@@ -74,7 +78,7 @@ ENV_SUBSHELL_MUTATIONS = (
      "                    word = ctx.reader(body).expansions()\n",
      "                    word = _BashReader(body, False).expansions()\n", _REFUSED + "[in-a-here-document]"),
     ("env subshell: the reading of a shift is the old one", ENV,
-     "        again = _Ctx(ctx.subshells, ctx.exact", "        again = _Ctx(False, ctx.exact",
+     "        ctx = _Ctx(self.subshells, self.exact", "        ctx = _Ctx(False, self.exact",
      _REFUSED + "[after-a-hidden-shift]"),
     ("env subshell: nested subshells are scanned without a budget", ENV,
      "        if self.scanned > _PARSE_NEST_LIMIT * self.n:\n", "        if False:\n",
@@ -95,14 +99,14 @@ ENV_SUBSHELL_MUTATIONS = (
      "        if self.posix:\n            return False\n", "        if False:\n            return False\n",
      _PARENS + "[dash]"),
     ("env exact: a bash inside sh is read as sh", ENV,
-     "ctx.exact and not arith", "ctx.posix or ctx.exact and not arith", _HARMLESS),
+     "ctx.posix = ctx.exact and", "ctx.posix = ctx.posix or ctx.exact and", _HARMLESS),
     ("env exact: the text after a nested script is read as that script's shell", ENV,
-     "    ctx.posix = outer\n", "", _HARMLESS),
+     "    ctx.posix, ctx.dash, ctx.apos = outer\n", "", _HARMLESS),
     ("env exact: backticks forget the shell", ENV,
-     '"".join(out), self.subshells, self.exact, self.posix)', '"".join(out), self.subshells, self.exact)',
+     '"".join(out), self.subshells, self.exact, self.posix,', '"".join(out), self.subshells, self.exact, False,',
      _PARENS + "[in-backticks]"),
     ("env exact: the reading of a shift forgets the shell", ENV,
-     "ctx.exact, ctx.posix)\n", "ctx.exact)\n", _PARENS + "[after-a-shift]"),
+     "self.exact, self.posix, self.extra)", "self.exact, False, self.extra)", _PARENS + "[after-a-shift]"),
     ("env exact: a plain `{` nests", ENV,
      "    def _exact_braces(self, word):\n", "    def _exact_braces(self, word):\n        return self._old(word)\n\n"
      "    def _old(self, word):\n        self.exact = False\n        self._dollar(word, [])\n"
@@ -112,9 +116,9 @@ ENV_SUBSHELL_MUTATIONS = (
      "        elif c == '\"':\n            self.i += 1\n            self._dq(inner", "        elif False:\n"
      "            self.i += 1\n            self._dq(inner", _BRACES + "[closing-brace-in-quotes]"),
     ("env exact: sh pairs an apostrophe in quoted braces", ENV,
-     "self.within == '\"' and not self.posix)", "self.within == '\"')", _SH_BRACES),
+     "self.within == '\"' and not (self.posix or self.apos))", "self.within == '\"')", _SH_BRACES),
     ("env exact: bash does not pair one", ENV,
-     "self.within == '\"' and not self.posix)", "False)", _HARMLESS),
+     "self.within == '\"' and not (self.posix or self.apos))", "False)", _HARMLESS),
     ("env exact: a pattern's quotes are characters", ENV,
      'self._peek() in tuple("#%/^,") or (', "(", _HARMLESS),
     ("env exact: a process substitution in a `${ }` is text", ENV,
@@ -123,4 +127,60 @@ ENV_SUBSHELL_MUTATIONS = (
      "        self.nest += 1\n        if self.nest > _PARSE_NEST_LIMIT:\n"
      "            raise Unparsed(\"nesting\")\n        self.i += 2\n",
      "        self.i += 2\n        self.nest += 1\n", _T + "test_open_braces_alone_are_nesting"),
+    # CLDDEV-316
+    ("env shells: no reading without bash's operators", ENV,
+     '(("dash", other_shell), ', '(("dash", False), ', _AMP + "[ticket]"),
+    ("env shells: no reading in posix mode", ENV,
+     '("posix", names_posix))', '("posix", False))', _APOS),
+    ("env shells: `&>` is an operator everywhere", ENV,
+     "            return not self.dash\n", "            return True\n", _AMP + "[ticket]"),
+    ("env shells: `$'` is a quote everywhere", ENV,
+     "== \"'\" and not self.dash:\n                lit", "== \"'\":\n                lit", _AMP + "[ansi-quote]"),
+    ("env shells: `$'` in a `${ }` is a quote everywhere", ENV,
+     "and quotes and not self.dash:", "and quotes:", _AMP + "[ansi-quote-in-braces]"),
+    ("env shells: ksh has `&>`", ENV,
+     '_AMP_SHELLS = frozenset((', '_AMP_SHELLS = frozenset(("ksh", ', _AMP + "[ksh]"),
+    ("env shells: bash lacks `&>`", ENV,
+     '_AMP_SHELLS = frozenset(("bash", ', "_AMP_SHELLS = frozenset((", _ALLOWED),
+    ("env shells: backticks forget it", ENV,
+     "                            self.dash, self.apos)\n        inner.nest", "                            )\n        inner.nest",
+     _AMP + "[in-backticks]"),
+    ("env shells: the reading of a shift forgets it", ENV,
+     "        ctx.dash, ctx.apos = self.dash, self.apos\n", "", _AMP + "[after-a-shift]"),
+    ("env shells: only bash pairs an apostrophe, forgotten", ENV,
+     'or shell != "bash"\n', "or False\n", _APOS),
+    ("env shells: posix mode needs a word of its own", ENV,
+     'any("posix" in', 'any("--posix" ==', _APOS),
+    ("env shells: PowerShell does not note posix mode", ENV,
+     "    _note_posix(words, ctx)\n    assigned", "    assigned", _T + "test_powershell_reaches_the_same_programs"),
+    ("env shells: refused text is read again", ENV,
+     "        if wanted and not found:\n", "        if wanted:\n", _T + "test_what_is_refused_already_is_not_read_again"),
+    ("env shells: busybox is one program", ENV,
+     "        handler = _h_busybox\n", "        pass\n", _HANDED + "[busybox-sh]"),
+    ("env shells: busybox has a bash", ENV,
+     "        rest = [Word.lit(\"sh\")] + rest[1:]\n", "        pass\n", _HANDED + "[busybox-bash]"),
+    ("env shells: busybox's own operands are not checked", ENV,
+     "    _argv(rest, cmd, depth, ctx)\n    return False\n\n\ndef _code_word",
+     "    del cmd, depth, ctx\n    return True\n\n\ndef _code_word", _HANDED + "[busybox-env]"),
+    ("env shells: sudo is a plain wrapper", ENV,
+     '    "sudo": _h_sudo,\n', '    "sudo": _wrapper(_SUDO_WITH_ARG),\n', _HANDED + "[sudo-s]"),
+    ("env shells: every sudo is a shell", ENV,
+     "    if not shell:\n        return True\n", "", _ALLOWED),
+    ("env shells: a sudo shell's input is not read", ENV,
+     "        _shell_stdin(cmd, depth, ctx)\n    elif end ==", "        pass\n    elif end ==", _HANDED + "[sudo-body]"),
+    ("env shells: flock is one program", ENV, '    "flock": _h_flock,\n', "", _HANDED + "[flock-c]"),
+    ("env shells: flock's options are its file", ENV,
+     "words[_skip_options(words, _FLOCK_WITH_ARG) + 1:]", "words[2:]", _HANDED + "[flock-argv]"),
+    ("env shells: script is one program", ENV, '    "script": _h_script,\n', "", _HANDED + "[script-c]"),
+    ("env shells: script's glued code is not read", ENV,
+     "            code = Word.lit(text[at + 1:]) if text[at + 1:] else None\n", "            code = None\n",
+     _HANDED + "[script-glued]"),
+    ("env shells: script's input is not read", ENV,
+     "    if not found and _stdin_bodies(cmd):\n", "    if False:\n", _HANDED + "[script-body]"),
+    ("env shells: the name after `-eo` is the script", ENV,
+     "            if text[-1] in \"oO\" and i < len(words)", "            if False and i < len(words)",
+     _HANDED + "[set-option-name]"),
+    ("env shells: `-s` ends the options", ENV,
+     "                from_stdin = True\n                i += 1\n                continue\n",
+     "                from_stdin = True\n                break\n", _HANDED + "[after-s]"),
 )

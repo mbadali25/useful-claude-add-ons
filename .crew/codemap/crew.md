@@ -568,6 +568,14 @@ There `_BashReader._exact_braces` ends a `${ }` where bash does, reading each su
 `_other_shell_text` sets `_Ctx.posix` for text handed to a shell that is not in `_ARITH_SHELLS`, where a `((` is
 two subshells. The older readings and their state are untouched.
 
+**The readings for other shells (CLDDEV-316, DERIVED on the ticket's commit, not re-anchored).** When every
+reading above allows the text, `env_guard.findings` makes up to two more, each a `_Ctx(True, True, extra=...)`:
+`"dash"` when `_other_shell_text` was given a shell other than bash (`_Ctx.other_shell`), where a shell outside
+`_AMP_SHELLS` has no `&>` and no `$'...'`; and `"posix"` when `_note_posix` saw a word holding `posix`
+(`_Ctx.names_posix`), where a `'` in a quoted `${ }` is a character everywhere. They only run on allowed text, so
+they can only add a refusal. `_h_busybox`, `_h_flock`, `_h_script` and `_h_sudo` hand their words on; the first
+three return False, so the operand check of the program itself still runs.
+
 **Time on a padded line (CLDDEV-307, DERIVED on the ticket's commit, not re-anchored).** The
 questions `crew_guards.py` and `crew_dispatch.py` ask of the whole line once per command on it are pure
 functions remembered by `functools.lru_cache` (`_LINE_CACHE` entries); a new one asked per command belongs

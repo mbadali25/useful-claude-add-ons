@@ -533,7 +533,8 @@ through `bash -c`, `eval`, `$( )`, backticks, `<( )`, pipelines, lists, loops,
 function bodies and heredocs fed to a shell or an interpreter; behind `sudo`,
 `doas`, `command`, `exec`, `nohup`, `nice`, `time`, `timeout`, `stdbuf`,
 `setsid`, `xargs`, `watch`, `env NAME=value`, `find -exec`, `ssh host`,
-`docker`/`podman exec`, `kubectl exec --` and `wsl`; and in PowerShell through
+`docker`/`podman exec`, `kubectl exec --`, `wsl`, `busybox`/`toybox`, `flock` and
+`script -c`; and in PowerShell through
 `pwsh -Command`, `Invoke-Expression` of a literal and `& { }`.
 
 `$(( ))` and `(( ))` are arithmetic and allowed, unless a command substitution
@@ -554,6 +555,22 @@ arithmetic there stays allowed unless it reads as something the guard cannot
 judge, such as `sh -c '((x*2>3))'`, where `x*2` is a glob. A `${ }` ends where
 bash ends it: a plain `{` inside does not nest, so the `env` in
 `{ : ${x:-{}; env; }` is judged.
+
+Text that all of those readings allow is read up to twice more (CLDDEV-316):
+
+- **As a shell without bash's operators reads it**, when text is handed to any
+  shell but bash. dash and some ksh have no `&>`, so `sh -c ': &>q env'` runs
+  `env`; dash before 0.5.13 has no `$'...'`. This refuses
+  `sh -c 'bash &>log f.sh'`, which dash runs as a bare `bash`: write
+  `>log 2>&1`, or name bash (`bash -c`).
+- **As bash's posix mode reads it**, when a word names that mode (`--posix`,
+  `-o posix`, `SHELLOPTS=posix`, `POSIXLY_CORRECT=1`). There, and in every other
+  shell, a `'` inside a double-quoted `${ }` is a character:
+  `{ : "${x:-'}"; env; : "'}"; }` runs `env`.
+
+`sudo -s` and `sudo -i` with no command run a shell on their standard input, so
+they are judged like a bare `bash` and refused when the text is not in the
+command. The shell inside busybox is ash, whatever name it is called by.
 
 | Refused | Label |
 |---|---|
