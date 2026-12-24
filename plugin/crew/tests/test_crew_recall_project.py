@@ -272,10 +272,10 @@ def _concept(vault, name, project, body):
                     reason="this checkout's obsidian-vault CLI has no --project option")
 def test_this_repos_concept_outranks_another_projects_note(tmp_path, monkeypatch):
     vault = tmp_path / "vault"
-    # The other project's note scores higher on the query; only the project
-    # rank can put this repo's note first.
-    _concept(vault, "sluice-other", "other-app",
-             "brackenmoor sluice gate\nbrackenmoor sluice gate\nbrackenmoor sluice gate")
+    # The other project's note scores a little higher on the query; only the
+    # project boost can put this repo's note first. The boost is small on
+    # purpose (CLDDEV-193): a clearly better match elsewhere still wins.
+    _concept(vault, "sluice-other", "other-app", "brackenmoor sluice gate\nbrackenmoor sluice gate")
     _concept(vault, "sluice-ours", "acme-app", "brackenmoor sluice")
     cfg = tmp_path / "obsidian.json"
     cfg.write_text(json.dumps({"vaults": {"mem": {"path": str(vault), "role": "primary"}}}),

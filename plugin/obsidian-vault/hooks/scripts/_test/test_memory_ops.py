@@ -57,6 +57,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from unittest.mock import patch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS = os.path.join(HERE, "..")
@@ -64,6 +65,7 @@ sys.path.insert(0, SCRIPTS)
 import obsidian_common  # noqa: E402  pylint: disable=wrong-import-position
 import vault_garden  # noqa: E402  pylint: disable=wrong-import-position
 import vault_ops  # noqa: E402  pylint: disable=wrong-import-position
+import vault_recall  # noqa: E402  pylint: disable=wrong-import-position
 import vault_setup  # noqa: E402  pylint: disable=wrong-import-position
 
 FAILURES = []
@@ -382,6 +384,78 @@ def _t_recall():
         check("recall is read-only", after, before)
 
 
+def _t_recall_walk():
+    with Sandbox() as sb:
+        notes = {f"note{i}.md": "unrelated prose" for i in range(400)}
+        notes["a.md"] = "quartz"
+        notes["z-quartz.md"] = "# quartz\nquartz"
+        sb.write_config({"vaults": {"walk": {"path": sb.vault("walk", notes), "role": "primary"}}})
+        previous = os.getcwd()
+        try:
+            os.chdir(sb.tmp)
+            for args in ([], ["--timeout-ms", "1500"]):
+                ticks = (i * 0.005 for i in range(1000))
+                with patch.object(vault_recall.time, "monotonic", side_effect=ticks):
+                    code, res = _recall_json(["--query", "quartz"] + args)
+                check("timed recall succeeds", code, 0)
+                check("only the explicit short timeout cuts the walk", res["truncated"], bool(args))
+                check("late filename ranks first if reached", _paths(res),
+                      ["a.md"] if args else ["z-quartz.md", "a.md"])
+        finally:
+            os.chdir(previous)
+
+
+def _t_recall_weights():
+    with Sandbox() as sb:
+        notes = {f"a{i}.md": "bridge" for i in range(8)}
+        notes.update({"z.md": "Port entries.", "blank.md": "support entries"})
+        sb.write_config({"vaults": {"v": {"path": sb.vault("v", notes), "role": "primary"}}})
+        res = vault_recall.recall("bridge port-entry")
+        check("rare joined plural beats common word", _paths(res)[0], "z.md")
+        check("all ten notes count, only one exact hit", res["results"][0]["score"], 2.4)
+        res = vault_recall.recall("bridge port-entry entries")
+        check("below-floor matches still count in df", res["results"][0]["score"], 4.19)
+        check("prefilter preserves below-floor counts", res["below_floor"], 9)
+
+
+def _t_recall_sentences():
+    with Sandbox() as sb:
+        first = "The crystal is wrapped across three lines."
+        second = "Keep this sentence too."
+        notes = {"a.md": "Earlier prose. The crystal\nis wrapped across\nthree lines. " + second
+                         + " " + "padding " * 40 + "ends.",
+                 "b.md": "A crystal\nand a gemstone.\n\n- gemstone\n> unrelated",
+                 "c.md": "Pebble " + "stone " * 110 + "ends."}
+        sb.write_config({"vaults": {"v": {"path": sb.vault("v", notes), "role": "primary"}}})
+        res = vault_recall.recall("crystal")
+        check("wrapped paragraph ends at a sentence", res["results"][0]["snippet"], first + " " + second)
+        _, res = _recall_json(["--query", "crystal", "--max-chars", "65"])
+        check("tight budget drops the trailing sentence", res["results"][0]["snippet"], first)
+        check_true("sentence dropped for budget", res["truncated"])
+        res = vault_recall.recall("crystal gemstone")
+        check("best block joins prose only", res["results"][0]["snippet"], "A crystal and a gemstone.")
+        res = vault_recall.recall("pebble")
+        snippet = res["results"][0]["snippet"]
+        check_true("hard cap respects word boundaries", len(snippet) <= 600 and snippet.endswith("stone..."))
+        res = vault_recall.recall("pebble", max_chars=45)
+        check("first sentence may be shortened", res["results"][0]["snippet"], "Pebble stone stone stone stone...")
+
+
+def _t_recall_wrapped_blocks():
+    with Sandbox() as sb:
+        notes = {"l.md": "- The marmot item is wrapped\n  onto a second line.",
+                 "q.md": "> The otter quote is wrapped\n> onto a second line.",
+                 "u.md": "heron/" + "x" * 700, "v.md": "A heron here."}
+        sb.write_config({"vaults": {"v": {"path": sb.vault("v", notes), "role": "primary"}}})
+        check("a wrapped list item comes back whole", vault_recall.recall("marmot")["results"][0]["snippet"],
+              "- The marmot item is wrapped onto a second line.")
+        check("a wrapped quote comes back whole", vault_recall.recall("otter")["results"][0]["snippet"],
+              "> The otter quote is wrapped onto a second line.")
+        res = vault_recall.recall("heron")
+        check("an unbroken run does not drop the later results", _paths(res), ["u.md", "v.md"])
+        check("an unbroken run is cut at the hard cap", len(res["results"][0]["snippet"]), 600)
+
+
 # --- recall relevance (T-0083): excluded folders, stop words, floor, kind, project -----
 
 def _recall_json(argv):
@@ -617,10 +691,11 @@ def _t_recall_relevance():  # pylint: disable=too-many-locals,too-many-statement
         for spelled in ("crew", "CREW", " crew "):
             code, res = _recall_json(["--query", "gizmo", "--vaults", "proj",
                                       "--project", spelled])
-            check(f"project match ranks first ({spelled!r})", _paths(res),
-                  ["wiki/concepts/p1.md", "wiki/concepts/p2.md", "wiki/concepts/p3.md"])
-            check(f"project match ranks first ({spelled!r}): labels",
-                  [r.get("project") for r in res["results"]], ["match", "none", "other"])
+            check(f"stronger matches outrank project boost ({spelled!r})", _paths(res),
+                  ["wiki/concepts/p3.md", "wiki/concepts/p2.md", "wiki/concepts/p1.md"])
+            check(f"stronger matches outrank project boost ({spelled!r}): labels",
+                  [r.get("project") for r in res["results"]], ["other", "none", "match"])
+            check("project boost is 1.2 times log(2)", res["results"][2]["score"], 0.83)
         check("no project never hides a note", res["results"][1].get("project"), "none")
         code, res = _recall_json(["--query", "gizmo", "--vaults", "proj"])
         check("without --project every note is none",
@@ -631,7 +706,7 @@ def _t_recall_relevance():  # pylint: disable=too-many-locals,too-many-statement
         check("--project is comma-separated and repeatable", res.get("project"),
               ["foo", "crew", "bar"])
         check("--project is comma-separated and repeatable: still matches",
-              _paths(res)[0], "wiki/concepts/p1.md")
+              res["results"][2]["project"], "match")
 
         code, res = _recall_json(["--query", "gadget", "--vaults", "fold", "--project", "crew"])
         check("project by folder", [r.get("project") for r in res["results"]], ["match"])
@@ -2040,7 +2115,8 @@ def _t_garden_snapshot_time_counts_against_deadline():
                  "spent snapshotting the vault", reason)
 
 
-for case in (_t_adopt, _t_import, _t_recall, _t_recall_relevance, _t_garden_bound, _t_garden_ack_after_write,
+for case in (_t_adopt, _t_import, _t_recall, _t_recall_walk, _t_recall_weights, _t_recall_sentences,
+             _t_recall_wrapped_blocks, _t_recall_relevance, _t_garden_bound, _t_garden_ack_after_write,
              _t_garden_hosts_and_legacy, _t_garden_owned_commit, _t_schedule, _t_capture,
              _t_capture_unknown_session, _t_detect_install, _t_create_vault_and_config_override,
              _t_writers_primary_only, _t_garden_ack_needs_a_write, _t_garden_commit_bounded,

@@ -281,21 +281,31 @@ python <plugin>/hooks/scripts/vault_ops.py recall --query "<text>" [--vaults A,B
   terms - 1 for a query of one or two terms, 2 for three to five, 3 for six or
   more. `--min-terms N` sets the floor (capped at the term count); `--min-terms 1`
   is the old "any term" rule. An empty answer is an honest "no hit".
-- Ranking is vault priority first, so when the budget runs out the
-  lower-priority vault is the one that loses. Inside a vault: project, then
-  note kind, then score, then path. Project: with `--project crew` (comma-separated,
-  repeatable, case-insensitive) a note whose frontmatter `project:` or any
-  folder of its path is `crew` ranks first (`match`), a note with no project
-  next (`none`), a note whose `project:` names another project last (`other`;
-  ranked last, never dropped). A topic folder that happens to share the
-  project's name also matches; that only promotes a note, never hides one.
-  Kind: `wiki/concepts/` and `wiki/decisions/` notes, then other notes, then
-  `wiki/sessions/` notes (folder names in any letter case). Score is plain text
-  matching per query term: title (frontmatter `title`, else filename) 6, each
-  heading 3 (max 3), each body line 1 (max 5).
-- `--max-chars` (default 4000) bounds `sum(len(line) + 1)` over the results;
-  the last result may be cut short to fit.
-- `--timeout-ms` (default 1500) and 20,000 notes per vault bound the walk.
+- Vault priority comes first. Within a vault, `wiki/concepts/` and
+  `wiki/decisions/` come first, then other notes, then `wiki/sessions/`
+  (case-insensitive). Each tier sorts by descending score, then path.
+- Each term earns 6 for a title hit (frontmatter `title`, else filename),
+  3 per matching heading (up to three) and 1 per matching physical body
+  line (up to five). Multiply each term's points by `log(1 + N/df)` using
+  the natural logarithm. N counts all notes read in that vault. df counts
+  notes with an exact term hit in any field, including notes below the floor.
+  This gives rarer terms more weight.
+- `--project crew` (comma-separated, repeatable, case-insensitive) boosts
+  the total by 20% when frontmatter `project:` or any folder name matches
+  (`match`). Notes with no project (`none`) or another project (`other`)
+  keep their scores. Scores are rounded to two decimal places.
+- Snippets join soft-wrapped prose and select the block matching the most
+  distinct terms. Blank lines, headings, list items, table rows, blockquotes
+  and code fences separate blocks. For blocks longer than 240 characters,
+  start with the first matching sentence and keep following sentences that
+  fit. A longer first sentence can use up to 600 characters, then ends at
+  a word boundary with `...`.
+- `--max-chars` (default 4000) bounds `sum(len(line) + 1)`. The last result
+  drops whole trailing sentences to fit. Only when the first result cannot
+  fit even one sentence may it end early at a word boundary with `...`.
+- Recall scans the vault, using a substring check to skip tokenization of
+  impossible matches. Safety limits are `--timeout-ms` (default 3000 across
+  all vaults) and 20,000 notes per vault.
 - Exit 0 on success (including zero results), 1 when any requested vault
   could not be read, 2 on a usage error. JSON is printed in every non-usage case.
 
@@ -308,7 +318,7 @@ python <plugin>/hooks/scripts/vault_ops.py recall --query "<text>" [--vaults A,B
   "vaults": ["memory", "work"],
   "results": [
     { "vault": "memory", "path": "wiki/concepts/Port collisions break the bridge.md",
-      "title": "Port collisions break the bridge", "score": 23,
+      "title": "Port collisions break the bridge", "score": 9.01,
       "kind": "concept", "project": "none", "matched": 2,
       "snippet": "Two vaults on one port: the loser never binds.",
       "line": "[memory] wiki/concepts/Port collisions break the bridge.md: Two vaults on one port: the loser never binds." }
