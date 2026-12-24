@@ -238,6 +238,41 @@ read entries under any `## [` heading.
 - crew 1.3.321: re-bump only - commit 6e5591d28 (PR #925, tests only: a slower deep-match control so it fails on Linux) changed plugin/crew after 1.3.320 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 - crew 1.3.322: re-bump only - commits 44d5ade84 and a773b5b0c (PR #925, tests only: the guard timing limits are in calibration units, not seconds) changed plugin/crew after 1.3.321 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 
+### Fixed - crew 1.3.331 - batch: CLDDEV-283
+
+#### Fixed - crew: the gate runner uses the gate venv for ruff-no-new and pytest, and an unpinned clean lint run is not a pass (CLDDEV-283)
+
+- **Summary.** `scripts/gate-runner.py` now runs `ruff-no-new` and the pytest steps with the gate venv, and records a clean lint run from tools that do not match the pins as SKIP, NOT VERIFIED.
+- An unusable venv makes those steps COULD-NOT-TELL. `--map` accepts `--gate-venv` but never claims to be pinned.
+- The run as a whole keeps its SKIP rule: `overall: PASS`, exit 0, when other steps passed, with the skipped steps named on the last line.
+- `plugin/crew/tests`: the trust-seam test venv also sees an outer venv's packages (test fixtures only).
+
+### Security - crew 1.3.330 - batch: CLDDEV-316
+
+#### Security - crew: the environment guard reads text as sh, posix-mode bash, busybox, flock, script and `sudo -s` run it (CLDDEV-316)
+
+- **Summary.** With `guards.overrides.envGuard` on (it ships off), several commands that print the environment through another shell or wrapper program are now refused.
+- Text the guard would allow is read up to twice more, as a shell without bash's `&>` and `$'...'` reads it and as posix mode does, so nothing refused before is allowed.
+- `busybox`/`toybox` applets, `flock -c`, `script -c`, `sudo -s`/`-i` reading standard input and `bash -eo pipefail -c` are now followed.
+- New refusals to expect include a bare `sudo -s` or `sudo -i`, and `sh -c 'bash &>log f.sh'`; write `>log 2>&1`.
+- Not covered: `su` or `doas -s` reading standard input, `echo env | script`, BSD `script FILE COMMAND` and `exec -a sh bash -c`.
+
+### Fixed - crew 1.3.329 - batch: CLDDEV-318
+
+#### Fixed - crew: the trickling-stdin verify-gate test no longer fails with BrokenPipeError (CLDDEV-318)
+
+- **Summary.** Tests only. `test_51_a_trickling_sh_stdin_producer_does_not_park_the_gate` could raise while closing the child's stdin after the gate had exited. The test now stops and joins its writer thread before closing, and tolerates the close error. The gate is unchanged.
+
+### Security - crew 1.3.328 - batch: CLDDEV-314
+
+#### Security - crew: the scope guard reads a trust key or path that a program builds from pieces (CLDDEV-314)
+
+- **Summary.** A Python, node or PowerShell program that writes a file is now refused when it builds the name of crew's auto-owner setting, the machine's crew config or the verify trust store from pieces, such as `os.path.join(home, '.claude', 'crew', 'config.json')`.
+- Pieces are followed through comments, variables, `join()`, path parts, formats and character codes. More writers are recognised, including `Path` replace and unlink, `os.remove`, from-imports, a subprocess that copies, node's `fs` and PowerShell's file commands.
+- The new reading is asked last, only about a command every other trust rule allows, so it can only refuse. A program that builds the config's path to read it and writes some other file is refused too, as it already was when it spelled the path out.
+- Only a program that calls a writer and holds a piece of such a name, or character codes, is asked about. That check runs in a process of its own (about 0.2 s more), and a command it cannot finish in the hook's time is refused.
+- Not covered: function arguments, slices, decoders such as base64, names read from a file, `getattr`, and unlisted writers.
+
 ### Fixed - crew 1.3.327 - batch: CLDDEV-317
 
 #### Fixed - crew: a failed read of the endpoint ledger no longer erases it (CLDDEV-317)

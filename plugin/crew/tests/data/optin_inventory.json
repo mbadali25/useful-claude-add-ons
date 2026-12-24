@@ -986,7 +986,7 @@
     ]
    }
   ],
-  "mutations_total": 4041,
+  "mutations_total": 4067,
   "stays_in_core": [
    ".crew/codemap/install-scripts.md",
    ".crew/verify.json",
@@ -1090,7 +1090,9 @@
    "plugin/crew/hooks/scripts/review_verdict.py",
    "plugin/crew/hooks/scripts/scope-guard.sh",
    "plugin/crew/hooks/scripts/scope_base.py",
+   "plugin/crew/hooks/scripts/scope_built.py",
    "plugin/crew/hooks/scripts/scope_data.py",
+   "plugin/crew/hooks/scripts/scope_fold.py",
    "plugin/crew/hooks/scripts/scope_guard.py",
    "plugin/crew/hooks/scripts/scope_report.py",
    "plugin/crew/hooks/scripts/verify-gate.sh",

@@ -2499,14 +2499,43 @@ def test_50_stop_hook_active_is_honoured_despite_a_pipe_held_open(
     )
 
 
-def _trickle(stdin, lines, interval_s):
+def _trickle(stdin, lines, interval_s, stop):
     try:
         for i in range(lines):
             stdin.write('{"partial": %d}\n' % i)
             stdin.flush()
-            time.sleep(interval_s)
-    except (BrokenPipeError, ValueError, OSError):
+            if stop.wait(interval_s):
+                return
+    except (ValueError, OSError):
         pass  # the gate returned (or was killed) before the trickle finished
+
+
+def _end_trickle(stdin, trickler, stop):
+    """Stop the trickle thread, then close its pipe. A write that lost the race
+    with the reader's exit stays buffered, so close() flushes it again and
+    raises BrokenPipeError (EINVAL on Windows). The handle is closed either way."""
+    stop.set()
+    trickler.join(10)
+    assert not trickler.is_alive(), "the trickle thread did not stop"
+    try:
+        stdin.close()
+    except OSError:
+        pass
+
+
+def test_51b_ending_a_trickle_whose_reader_has_exited_does_not_raise():
+    """The race test_51 lost on CI, made certain: the reader is gone before the
+    trickle writes, so the line is still buffered when the pipe is closed."""
+    proc = subprocess.Popen(  # pylint: disable=consider-using-with
+        [sys.executable, "-c", "pass"], stdin=subprocess.PIPE, text=True)
+    proc.wait(timeout=30)
+    stop = threading.Event()
+    trickler = threading.Thread(
+        target=_trickle, args=(proc.stdin, 1, 0, stop), daemon=True)
+    trickler.start()
+    trickler.join(10)
+    _end_trickle(proc.stdin, trickler, stop)
+    assert proc.stdin.closed
 
 
 # wallclock (T-0110): an elapsed-time bound, so it runs serially, never under -n.
@@ -2533,8 +2562,9 @@ def test_51_a_trickling_sh_stdin_producer_does_not_park_the_gate(tmp_path):
     proc = subprocess.Popen(  # pylint: disable=consider-using-with
         [_BASH, _SH], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
         stderr=subprocess.PIPE, text=True, cwd=str(root), env=env)
+    stop = threading.Event()
     trickler = threading.Thread(
-        target=_trickle, args=(proc.stdin, 8, 3), daemon=True)
+        target=_trickle, args=(proc.stdin, 8, 3, stop), daemon=True)
     trickler.start()
     try:
         proc.wait(timeout=_STDIN_BOUND_DEADLINE_S)
@@ -2547,8 +2577,7 @@ def test_51_a_trickling_sh_stdin_producer_does_not_park_the_gate(tmp_path):
             "the per-line timeout -- the read bound is re-arming per line "
             "instead of covering the whole read") from exc
     finally:
-        if proc.stdin:
-            proc.stdin.close()
+        _end_trickle(proc.stdin, trickler, stop)
     out = proc.stdout.read() if proc.stdout else ""
     err = proc.stderr.read() if proc.stderr else ""
     assert proc.returncode == 0, f"stdout: {out} stderr: {err}"
