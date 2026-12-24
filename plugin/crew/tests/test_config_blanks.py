@@ -263,6 +263,15 @@ REPO_FIXTURES = {
     "tiers": {"host:zz-db": {"tier": "dev"}},
 }
 
+MACHINE_FIXTURES.update({"load.mode": "enforce", "load.busyCpuPct": 55,
+                         "load.overloadedCpuPct": 80, "load.busyFreeMemPct": 30,
+                         "load.overloadedFreeMemPct": 15})
+for _tier, _row in crew_state.LOAD_DEFAULTS["caps"].items():
+    for _kind, _limit in _row.items():
+        _path = f"load.caps.{_tier}.{_kind}"
+        MACHINE_FIXTURES[_path] = (_limit or 0) + 1
+        REPO_FIXTURES[_path] = 0
+
 FIXTURES = {"machine": MACHINE_FIXTURES, "repo": REPO_FIXTURES}
 
 FIXTURE_SKIPPED = {
@@ -576,8 +585,9 @@ def test_inert_alone_names_are_live():
 def test_fixture_has_an_effect(layer, key, effects, probe):
     """A fixture the readers ignore would make its probe case pass emptily."""
     alone = effects[layer][key]
-    if (layer, key) == ("repo", "mode"):
-        # Guided matches the fallback. It must narrow a directive machine.
+    if layer == "repo" and key in ("mode", "load.caps.overloaded.lanes",
+                                   "load.caps.overloaded.suites", "load.caps.overloaded.landers"):
+        # These match the fallback. They must narrow a more permissive machine.
         assert not alone
         machine = nest(key, MACHINE_FIXTURES[key])
         narrowed = repo_file(nest(key, REPO_FIXTURES[key]))

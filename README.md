@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.337**: Machine load limits, first slice. Crew can now read how busy the machine is and, in `enforce` mode, holds back new wave lanes and test suites.
 - **crew 1.3.336**: Docs check pre-landing mode. A build branch with no version bump can now pass the pre-review docs check and reach review, and `/crew:done` refuses changed plugin content whose version did not move up.
-- **obsidian-vault 0.5.13 and crew 1.3.335**: Recall ranks over the whole vault. Vault recall now reads every note and ranks rare words higher, so strong matches are no longer missed and snippets end at sentence ends.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
