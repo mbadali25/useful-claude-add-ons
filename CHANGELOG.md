@@ -238,6 +238,11 @@ read entries under any `## [` heading.
 - crew 1.3.321: re-bump only - commit 6e5591d28 (PR #925, tests only: a slower deep-match control so it fails on Linux) changed plugin/crew after 1.3.320 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 - crew 1.3.322: re-bump only - commits 44d5ade84 and a773b5b0c (PR #925, tests only: the guard timing limits are in calibration units, not seconds) changed plugin/crew after 1.3.321 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 
+### Fixed - crew 1.3.333: scope guard allows ordinary read-only git checks (CLDDEV-288)
+
+- **Summary.** The scope guard no longer refuses ordinary read-only git checks as changes to `verifyTrust.autoOwners`.
+- `git show origin/$b:plugin/crew/...` and `%ci` / `%cI` in a git format are respelled before the machine-config check, only when every word of the command is on an allowlist; anything else is judged as before.
+
 ### Fixed - crew 1.3.332 - batch: CLDDEV-270
 
 #### Fixed - crew: setup Phase 0 ignores `.crew` and keeps auto scope for new repos (CLDDEV-270)
