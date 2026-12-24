@@ -1264,6 +1264,7 @@ def suite_slot(root, timeout):
         yield None
         return
     sys.path.insert(0, os.path.join(DEFAULT_ROOT, "plugin", "crew", "hooks", "scripts"))
+    why = ""
     try:
         import crew_load  # pylint: disable=import-outside-toplevel
     except Exception as exc:  # pylint: disable=broad-except
