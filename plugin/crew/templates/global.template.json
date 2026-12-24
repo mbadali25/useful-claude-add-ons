@@ -133,6 +133,36 @@
     "hours": null,
     "windows": []
   },
+  "load": {
+    "mode": "warn",
+    "busyCpuPct": 60,
+    "overloadedCpuPct": 85,
+    "busyFreeMemPct": 25,
+    "overloadedFreeMemPct": 10,
+    "caps": {
+      "idle": {
+        "agents": 20,
+        "lanes": null,
+        "suites": 2,
+        "landers": 1,
+        "watchers": 4
+      },
+      "busy": {
+        "agents": 8,
+        "lanes": 2,
+        "suites": 1,
+        "landers": 1,
+        "watchers": 2
+      },
+      "overloaded": {
+        "agents": 3,
+        "lanes": 0,
+        "suites": 0,
+        "landers": 0,
+        "watchers": 1
+      }
+    }
+  },
   "verifyTrust": {
     "autoOwners": []
   }

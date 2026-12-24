@@ -238,6 +238,19 @@ read entries under any `## [` heading.
 - crew 1.3.321: re-bump only - commit 6e5591d28 (PR #925, tests only: a slower deep-match control so it fails on Linux) changed plugin/crew after 1.3.320 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 - crew 1.3.322: re-bump only - commits 44d5ade84 and a773b5b0c (PR #925, tests only: the guard timing limits are in calibration units, not seconds) changed plugin/crew after 1.3.321 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 
+### Security - crew 1.3.338: scope guard refuses a machine config path held in shell variables (CLDDEV-319)
+
+- **Summary.** The scope guard now refuses a write that may reach the machine config when part of its path comes from a shell variable or substitution.
+- No value is worked out, so no assignment can make such a path safe; some harmless commands are now refused (write the folder out in the path).
+- Paths and writers this check does not cover are listed in the PR and tracked on CLDDEV-321.
+
+### Added - crew 1.3.337: machine load limits, first slice (CLDDEV-301)
+
+- **Summary.** Crew can now read how busy the machine is and, in `enforce` mode, holds back new wave lanes and test suites.
+- `crew_load.py status` reads CPU, free memory and (Windows) commit: idle, busy, overloaded or unknown.
+- New `load.*` keys (machine file; a repo can only lower a cap). `load.mode` defaults to `warn`, so nothing is held until a machine sets `enforce`.
+- `scripts/gate-runner.py` takes a machine-wide `suites` slot before heavy and solo work. Agent, lander and watcher limits are reported only.
+
 ### Added - crew 1.3.336: docs check pre-landing mode (CLDDEV-154)
 
 - **Summary.** A build branch with no version bump can now pass the pre-review docs check and reach review, and `/crew:done` refuses changed plugin content whose version did not move up.

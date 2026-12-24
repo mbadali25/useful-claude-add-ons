@@ -40,6 +40,31 @@ The single most important design constraint: **every custom subagent loads your 
 
 ---
 
+### Machine load and new work
+
+Run `python hooks/scripts/crew_load.py status` from the crew plugin directory
+with `--root` pointing to the checkout. The machine file
+`~/.claude/crew/config.json` accepts `{"load":{"mode":"enforce"}}`.
+The default `warn` reports what would wait and continues. `off` skips sampling.
+Only the machine sets mode and thresholds. A repo can lower a
+`load.caps.<tier>.<kind>` value. A null repo cap inherits the machine limit.
+
+The worst signal wins. CPU use reaches busy at 60% and overloaded at 85%.
+Linux uses one-minute load per logical CPU and respects cgroup v2 limits.
+Free memory below 25% is busy and below 10% is overloaded. Windows commit
+use reaches busy at 75% and overloaded at 90%. A missing reading means at
+least busy. If all fail, unknown uses busy caps. Samples last 15 seconds.
+Higher load takes effect on the next reading. Recovery takes two better
+readings at least 60 seconds apart.
+
+In `enforce`, a new wave defaults to `maxLanes` when idle, two lanes
+when busy and zero when overloaded. Retry a zero-lane start later. Once
+any lane starts, put held tickets in a new set. Running lanes continue.
+After cheap checks, gate-runner shares two suite slots when idle, one
+when busy and zero when overloaded across checkouts under the same home.
+After five minutes (or a shorter `--heavy-timeout`), waiting steps become
+`COULD-NOT-TELL`. Limits for agents, landers and watchers are reported only.
+
 ## 2. Where it runs
 
 **Claude Code.** That is the target, and it is the only surface where the whole thing works.
