@@ -1244,14 +1244,38 @@ def _log_tail(path: str) -> str:
     return lines[-1][:300] if lines else ""
 
 
+def _machine_load_mode() -> str:
+    """`load.mode` read without crew_load, so `off` needs no import. Anything
+    unreadable or unrecognised is the default, `warn`."""
+    path = os.path.join(os.path.expanduser("~"), ".claude", "crew", "config.json")
+    try:
+        with open(path, "rb") as fh:
+            mode = json.loads(fh.read().decode("utf-8"))["load"]["mode"]
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
+        return "warn"
+    return mode if mode in ("off", "warn", "enforce") else "warn"
+
+
 @contextlib.contextmanager
 def suite_slot(root, timeout):
     """Only the outer runner competes for a slot, after the cheap work."""
+    mode = _machine_load_mode()
+    if mode == "off":
+        yield None
+        return
     sys.path.insert(0, os.path.join(DEFAULT_ROOT, "plugin", "crew", "hooks", "scripts"))
     try:
         import crew_load  # pylint: disable=import-outside-toplevel
+    except Exception as exc:  # pylint: disable=broad-except
+        crew_load = None
+        why = f"crew_load could not be imported ({type(exc).__name__}: {exc})"
     finally:
         sys.path.pop(0)
+    if crew_load is None:
+        print(f"gate-runner: {why}; no suites slot taken", file=sys.stderr)
+        # enforce never runs uncounted: the steps are COULD-NOT-TELL.
+        yield f"{why}, so no suites slot" if mode == "enforce" else None
+        return
     deadline = time.monotonic() + min(timeout or 300, 300)
     slot = None
     first = True

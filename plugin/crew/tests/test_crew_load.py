@@ -186,14 +186,40 @@ def test_owner(tmp_path, monkeypatch):
     assert not claim()
 
 
-def test_gate_timeout(tmp_path):
+def test_owner_other_namespace(tmp_path, monkeypatch):
+    """`gone` seen from another PID namespace proves nothing: the slot stays taken."""
+    monkeypatch.setattr(crew_coord.sys, "platform", "linux")
+    monkeypatch.setattr(crew_coord, "probe_pid", lambda _: crew_coord.PidProbe("gone", None, True))
+    monkeypatch.setattr(crew_coord, "pid_namespace", lambda: "pid:[2]")
+    slot = tmp_path / "slots/suites-a.json"
+    slot.parent.mkdir()
+    load._write(slot, {"pid": 4242, "start": "7", "session": "s", "pidns": "pid:[1]"})
+    assert not load.acquire("suites", 1, "c", tmp_path, check_only=True)
+    monkeypatch.setattr(crew_coord, "pid_namespace", lambda: "pid:[1]")
+    assert load.acquire("suites", 1, "c", tmp_path, check_only=True)
+
+
+@pytest.mark.parametrize("content", [b"", b"{", b"[]"])
+def test_corrupt_slot_reclaimed_only_when_old(tmp_path, content):
+    slot = tmp_path / "slots/suites-a.json"
+    slot.parent.mkdir()
+    slot.write_bytes(content)
+    assert not load.acquire("suites", 1, "c", tmp_path)
+    assert slot.exists()
+    old = time.time() - load.CORRUPT_AGE - 60
+    os.utime(slot, (old, old))
+    token = load.acquire("suites", 1, "c", tmp_path)
+    assert token and not slot.exists() and load.release(token)
+
+
+def run_gate(tmp_path, mode, runner=None):
     home = tmp_path / ".claude/crew"
     home.mkdir(parents=True)
-    (home / "config.json").write_bytes(b'{"load":{"mode":"enforce"}}')
+    (home / "config.json").write_bytes(json.dumps({"load": {"mode": mode}}).encode())
     thresholds = {k: v for k, v in crew_state.LOAD_DEFAULTS.items() if k.endswith("Pct")}
     load._write(home / "load.json", {"time": time.time(), "thresholds": thresholds, "better": None,
                                      "signals": readings(cpuPct=99), "level": "overloaded"})
-    runner = Path(context._ROOT).parents[1] / "scripts/gate-runner.py"
+    runner = runner or Path(context._ROOT).parents[1] / "scripts/gate-runner.py"
     table = tmp_path / "table.json"
     load._write(table, {"steps": [{"name": p, "phase": p, "argv": [sys.executable, "-V"],
                                     **({"group": "A"} if p == "heavy" else {})}
@@ -202,9 +228,37 @@ def test_gate_timeout(tmp_path):
     env.update(HOME=str(tmp_path), USERPROFILE=str(tmp_path), HEAVY_RUN="none")
     out = tmp_path / "out"
     result = subprocess.run([sys.executable, str(runner), "--root", str(tmp_path), "--out",
-                             str(out), "--table", str(table), "--heavy-timeout", "0.1"],
-                            env=env, timeout=45, check=False)
+                             str(out), "--table", str(table), "--heavy-timeout",
+                             "0.1" if mode == "enforce" else "120"],
+                            env=env, timeout=90, check=False, capture_output=True, text=True)
+    return result, json.loads((out / "status.json").read_bytes())["steps"]
+
+
+def test_gate_timeout(tmp_path):
+    result, steps = run_gate(tmp_path, "enforce")
     assert result.returncode
-    steps = json.loads((out / "status.json").read_bytes())["steps"]
     assert [row["state"] for row in steps] == ["PASS", "COULD-NOT-TELL", "COULD-NOT-TELL"]
     assert "suites slot" in steps[-1]["reason"]
+
+
+def test_gate_warn_runs_everything(tmp_path):
+    result, steps = run_gate(tmp_path, "warn")
+    assert result.returncode == 0, result.stderr
+    assert [row["state"] for row in steps] == ["PASS"] * 3
+    assert "would wait for a suites slot" in result.stderr
+
+
+@pytest.mark.parametrize("mode,states,said", [
+    ("off", ["PASS"] * 3, False),
+    ("warn", ["PASS"] * 3, True),
+    ("enforce", ["PASS", "COULD-NOT-TELL", "COULD-NOT-TELL"], True),
+])
+def test_gate_without_crew_load(tmp_path, mode, states, said):
+    """A runner that cannot import the reader reports it; it never crashes."""
+    alone = tmp_path / "copy/scripts/gate-runner.py"
+    alone.parent.mkdir(parents=True)
+    alone.write_bytes((Path(context._ROOT).parents[1] / "scripts/gate-runner.py").read_bytes())
+    result, steps = run_gate(tmp_path, mode, alone)
+    assert [row["state"] for row in steps] == states, result.stderr
+    assert ("crew_load" in result.stderr) is said
+    assert "Traceback" not in result.stderr

@@ -16,7 +16,8 @@ import crew_migrate
 import crew_state
 
 MAX_AGE = 300  # seconds; an older cached reading is dropped, not stabilised against
-RANK = {"idle": 0,"busy": 1, "unknown": 1, "overloaded": 2}
+CORRUPT_AGE = 3600  # seconds before an unparseable slot file is taken for a crash remnant
+RANK = {"idle": 0, "busy": 1,"unknown": 1, "overloaded": 2}
 ERRORS = (OSError, TypeError, ValueError, IndexError, KeyError, ZeroDivisionError, OverflowError,
           AttributeError, RecursionError)
 
@@ -273,16 +274,31 @@ def status(root=".", directory_path=None, now=None):
             "warnings": warnings, "caps": config["caps"]["busy" if level == "unknown" else level]}
 
 
+def _abandoned(path):
+    """Slot files are written whole, under the lock. One that does not parse is a
+    crash remnant once it is old; a file that cannot be read at all stays taken."""
+    try:
+        if isinstance(_read(path), dict):
+            return False
+    except OSError:
+        return False
+    except (ValueError, RecursionError):
+        pass
+    age = _probe(lambda: time.time() - path.stat().st_mtime)
+    return age is not None and age > CORRUPT_AGE
+
+
 def _stale(path):
     owner = _probe(lambda: _read(path))
     if not isinstance(owner, dict):
-        return False
+        return _abandoned(path)
     pid, start = owner.get("pid"), owner.get("start")
     if not (isinstance(pid, int) and not isinstance(pid, bool) and 0 < pid < 2**31
             and isinstance(start, str) and not start.startswith("0")
             and start.isascii() and start.isdecimal() and isinstance(owner.get("session"), str)):
         return False
-    live = crew_coord.probe_pid(pid)
+    # probe_holder, not probe_pid: `gone` seen from another PID namespace proves nothing.
+    live = crew_coord.probe_holder(owner)
     return live.state == "gone" or (
         live.state == "alive" and live.start is not None and live.start != start)
 
@@ -314,7 +330,8 @@ def acquire(kind, limit, session, directory_path=None, *, check_only=False):
             if not start:
                 return None
             path = slots / f"{kind}-{uuid.uuid4().hex}.json"
-            owner = {"pid": pid, "start": start, "session": session}
+            owner = {"pid": pid, "start": start, "session": session,
+                     "pidns": crew_coord.holder_pidns(pid)}
             _write(path, owner)
             return path, owner
     except OSError:

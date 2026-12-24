@@ -1823,7 +1823,7 @@
       "type": "nonnegative integer",
       "source": "hooks/scripts/crew_config.py",
       "summary": "Maximum agents at idle load. A repo can only lower it. Reported only.",
-      "since": "1.3.331",
+      "since": "set at landing",
       "blank": {
         "repo": "included",
         "machine": "included"
@@ -1843,7 +1843,7 @@
       "type": "nonnegative integer or null (maxLanes)",
       "source": "hooks/scripts/crew_config.py",
       "summary": "Maximum lanes at idle load. A repo can only lower it. Applies to new work in enforce mode.",
-      "since": "1.3.331",
+      "since": "set at landing",
       "blank": {
         "repo": "included",
         "machine": "included"
@@ -1863,7 +1863,7 @@
       "type": "nonnegative integer",
       "source": "hooks/scripts/crew_config.py",
       "summary": "Maximum suites at idle load. A repo can only lower it. Applies to new work in enforce mode.",
-      "since": "1.3.331",
+      "since": "set at landing",
       "blank": {
         "repo": "included",
         "machine": "included"
@@ -1883,7 +1883,7 @@
       "type": "nonnegative integer",
       "source": "hooks/scripts/crew_config.py",
       "summary": "Maximum landers at idle load. A repo can only lower it. Reported only.",
-      "since": "1.3.331",
+      "since": "set at landing",
       "blank": {
         "repo": "included",
         "machine": "included"
@@ -1903,7 +1903,7 @@
       "type": "nonnegative integer",
       "source": "hooks/scripts/crew_config.py",
       "summary": "Maximum watchers at idle load. A repo can only lower it. Reported only.",
-      "since": "1.3.331",
+      "since": "set at landing",
       "blank": {
         "repo": "included",
         "machine": "included"
@@ -1923,7 +1923,7 @@
       "type": "nonnegative integer",
       "source": "hooks/scripts/crew_config.py",
       "summary": "Maximum agents at busy load. A repo can only lower it. Reported only.",
-      "since": "1.3.331",
+      "since": "set at landing",
       "blank": {
         "repo": "included",
         "machine": "included"
@@ -1943,7 +1943,7 @@
       "type": "nonnegative integer",
       "source": "hooks/scripts/crew_config.py",
       "summary": "Maximum lanes at busy load. A repo can only lower it. Applies to new work in enforce mode.",
-      "since": "1.3.331",
+      "since": "set at landing",
       "blank": {
         "repo": "included",
         "machine": "included"
@@ -1963,7 +1963,7 @@
       "type": "nonnegative integer",
       "source": "hooks/scripts/crew_config.py",
       "summary": "Maximum suites at busy load. A repo can only lower it. Applies to new work in enforce mode.",
-      "since": "1.3.331",
+      "since": "set at landing",
       "blank": {
         "repo": "included",
         "machine": "included"
@@ -1983,7 +1983,7 @@
       "type": "nonnegative integer",
       "source": "hooks/scripts/crew_config.py",
       "summary": "Maximum landers at busy load. A repo can only lower it. Reported only.",
-      "since": "1.3.331",
+      "since": "set at landing",
       "blank": {
         "repo": "included",
         "machine": "included"
@@ -2003,7 +2003,7 @@
       "type": "nonnegative integer",
       "source": "hooks/scripts/crew_config.py",
       "summary": "Maximum watchers at busy load. A repo can only lower it. Reported only.",
-      "since": "1.3.331",
+      "since": "set at landing",
       "blank": {
         "repo": "included",
         "machine": "included"
@@ -2023,7 +2023,7 @@
       "type": "nonnegative integer",
       "source": "hooks/scripts/crew_config.py",
       "summary": "Maximum agents at overloaded load. A repo can only lower it. Reported only.",
-      "since": "1.3.331",
+      "since": "set at landing",
       "blank": {
         "repo": "included",
         "machine": "included"
@@ -2043,7 +2043,7 @@
       "type": "nonnegative integer",
       "source": "hooks/scripts/crew_config.py",
       "summary": "Maximum lanes at overloaded load. A repo can only lower it. Applies to new work in enforce mode.",
-      "since": "1.3.331",
+      "since": "set at landing",
       "blank": {
         "repo": "included",
         "machine": "included"
@@ -2063,7 +2063,7 @@
       "type": "nonnegative integer",
       "source": "hooks/scripts/crew_config.py",
       "summary": "Maximum suites at overloaded load. A repo can only lower it. Applies to new work in enforce mode.",
-      "since": "1.3.331",
+      "since": "set at landing",
       "blank": {
         "repo": "included",
         "machine": "included"
@@ -2083,7 +2083,7 @@
       "type": "nonnegative integer",
       "source": "hooks/scripts/crew_config.py",
       "summary": "Maximum landers at overloaded load. A repo can only lower it. Reported only.",
-      "since": "1.3.331",
+      "since": "set at landing",
       "blank": {
         "repo": "included",
         "machine": "included"
@@ -2103,7 +2103,7 @@
       "type": "nonnegative integer",
       "source": "hooks/scripts/crew_config.py",
       "summary": "Maximum watchers at overloaded load. A repo can only lower it. Reported only.",
-      "since": "1.3.331",
+      "since": "set at landing",
       "blank": {
         "repo": "included",
         "machine": "included"
@@ -2609,7 +2609,7 @@
       "type": null,
       "source": null,
       "summary": "Report limits with warn, apply wave and suite limits with enforce, or disable sampling with off.",
-      "since": "1.3.331",
+      "since": "set at landing",
       "blank": {
         "repo": "not in this layer",
         "machine": "included"
@@ -2628,7 +2628,7 @@
       "type": "percentage from 0 to 100",
       "source": "hooks/scripts/crew_config.py",
       "summary": "CPU use reaches this percentage for busy load.",
-      "since": "1.3.331",
+      "since": "set at landing",
       "blank": {
         "repo": "not in this layer",
         "machine": "included"
@@ -2647,7 +2647,7 @@
       "type": "percentage from 0 to 100",
       "source": "hooks/scripts/crew_config.py",
       "summary": "CPU use reaches this percentage for overloaded load.",
-      "since": "1.3.331",
+      "since": "set at landing",
       "blank": {
         "repo": "not in this layer",
         "machine": "included"
@@ -2666,7 +2666,7 @@
       "type": "percentage from 0 to 100",
       "source": "hooks/scripts/crew_config.py",
       "summary": "Free memory falls below this percentage for busy load.",
-      "since": "1.3.331",
+      "since": "set at landing",
       "blank": {
         "repo": "not in this layer",
         "machine": "included"
@@ -2685,7 +2685,7 @@
       "type": "percentage from 0 to 100",
       "source": "hooks/scripts/crew_config.py",
       "summary": "Free memory falls below this percentage for overloaded load.",
-      "since": "1.3.331",
+      "since": "set at landing",
       "blank": {
         "repo": "not in this layer",
         "machine": "included"
