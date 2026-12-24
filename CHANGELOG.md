@@ -238,6 +238,30 @@ read entries under any `## [` heading.
 - crew 1.3.321: re-bump only - commit 6e5591d28 (PR #925, tests only: a slower deep-match control so it fails on Linux) changed plugin/crew after 1.3.320 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 - crew 1.3.322: re-bump only - commits 44d5ade84 and a773b5b0c (PR #925, tests only: the guard timing limits are in calibration units, not seconds) changed plugin/crew after 1.3.321 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 
+### Added - crew 1.3.337: machine load limits, first slice (CLDDEV-301)
+
+- **Summary.** Crew can now read how busy the machine is and, in `enforce` mode, holds back new wave lanes and test suites.
+- `crew_load.py status` reads CPU, free memory and (Windows) commit: idle, busy, overloaded or unknown.
+- New `load.*` keys (machine file; a repo can only lower a cap). `load.mode` defaults to `warn`, so nothing is held until a machine sets `enforce`.
+- `scripts/gate-runner.py` takes a machine-wide `suites` slot before heavy and solo work. Agent, lander and watcher limits are reported only.
+
+### Added - crew 1.3.336: docs check pre-landing mode (CLDDEV-154)
+
+- **Summary.** A build branch with no version bump can now pass the pre-review docs check and reach review, and `/crew:done` refuses changed plugin content whose version did not move up.
+- `--pending-bump` (pre-review only) reads a changed plugin whose version is known unchanged as `pending at land`; a `changelog.d/<TICKET>.md` part still reads `updated` while the version is unchanged.
+- Autopilot's pre-review docs check passes `pending_bump`, so an unbumped plugin ticket is not stopped before review.
+
+### Changed - obsidian-vault 0.5.13 and crew 1.3.335: recall ranks over the whole vault (CLDDEV-193)
+
+- **Summary.** Vault recall now reads every note and ranks rare words higher, so strong matches are no longer missed and snippets end at sentence ends.
+- A --project match is a 1.2 boost instead of a floor, so a strong note from another project can rank above a weak one from this project; the default --timeout-ms is 2500 (was 1500).
+- crew: the recall comment, a test fixture and the guide no longer say this project's notes rank first.
+
+### Fixed - crew 1.3.334: flake-count wording, pidfile retry and relay comment (CLDDEV-225)
+
+- **Summary.** Small cleanups to a test, a changelog line and the session-relay agent file; no behaviour change.
+- `test_sabotage_bound` retries with a 30 s limit when the 3 s timeout killed the child before it wrote the pidfile; the 1.3.279 entry now says "at least once in 20"; the HTML comment in `session-relay.md` is indented so it no longer splits the list.
+
 ### Fixed - crew 1.3.333: scope guard allows ordinary read-only git checks (CLDDEV-288)
 
 - **Summary.** The scope guard no longer refuses ordinary read-only git checks as changes to `verifyTrust.autoOwners`.
@@ -575,7 +599,7 @@ read entries under any `## [` heading.
 ### Fixed — crew 1.3.279: wall-clock tests no longer flake on a busy runner, the relay's AI-Connect-first order is tested, and `production.*` keys name the version they shipped in (CLDDEV-218, CLDDEV-223, CLDDEV-221)
 
 - **Summary.** `crew` 1.3.279 is test and metadata only: five process-timeout and linear-time tests assert their behaviour instead of a tight wall-clock number, a new test pins that the session relay tries AI Connect first, and `production.hours` / `production.windows` record `since` 1.3.271.
-- **CLDDEV-218 (no epic).** Six main CI failures in four days came from tight absolute bounds on a shared runner. `test_a_long_command_is_judged_in_linear_time` (2.16 s against 2.0 s) now compares the fastest of three judgements at `LONG // 4` and `LONG` repeats and fails above an 8x growth (linear is about 4x; the quadratic R13 reading measured 15.7x). Its R13 mutation case does the same and also fails a large-size run over 1.0 s: under bursty load the ratio alone let the quadratic mutant pass in 8 of 20 WSL runs, while load only slows the mutant (2.6-3.6 s; the real module takes 0.02-0.03 s). `test_the_timeout_holds_when_a_child_keeps_the_output_open` (a killed child still listed after 5 s) and the three `test_sabotage_bound.py` survivor checks wait 60 s against children that sleep 300 s, and match the child's command line, so a reused pid is not read as the child. `test_the_post_kill_drain_and_reap_share_one_deadline` (an empty pid file) gives the fake linter 3 s and starts that timeout only once the holder's pid file exists, and the fake writes pid files by rename. `test_34b` (15.1 s against 10 s on `crew-windows-wallclock`, while the gate reported 1 s for the rule) bounds the gate at 60 s against a 120 s background sleep. The ticket names these files under `plugin/gizmoduck/`; that is pytest's node id on CI, and the tests live in `plugin/crew/tests/`.
+- **CLDDEV-218 (no epic).** Six main CI failures in four days came from tight absolute bounds on a shared runner. `test_a_long_command_is_judged_in_linear_time` (2.16 s against 2.0 s) now compares the fastest of three judgements at `LONG // 4` and `LONG` repeats and fails above an 8x growth (linear is about 4x; the quadratic R13 reading measured 15.7x). Its R13 mutation case does the same and also fails a large-size run over 1.0 s: under bursty load the ratio alone let the quadratic mutant pass at least once in 20 WSL runs, while load only slows the mutant (2.6-3.6 s; the real module takes 0.02-0.03 s). `test_the_timeout_holds_when_a_child_keeps_the_output_open` (a killed child still listed after 5 s) and the three `test_sabotage_bound.py` survivor checks wait 60 s against children that sleep 300 s, and match the child's command line, so a reused pid is not read as the child. `test_the_post_kill_drain_and_reap_share_one_deadline` (an empty pid file) gives the fake linter 3 s and starts that timeout only once the holder's pid file exists, and the fake writes pid files by rename. `test_34b` (15.1 s against 10 s on `crew-windows-wallclock`, while the gate reported 1 s for the rule) bounds the gate at 60 s against a 120 s background sleep. The ticket names these files under `plugin/gizmoduck/`; that is pytest's node id on CI, and the tests live in `plugin/crew/tests/`.
 - **CLDDEV-223 (no epic).** `test_session_relay.py` checks that the `TRANSPORT: auto` bullet in `agents/session-relay.md` starts with the `peer_list` check, names no internal step before it, and that the fall-back line follows it; the swapped order from the PR #874 review and two other swaps fail it. An HTML comment beside that bullet says the test pins its opening sentence. The `relay.transport` key text says AI Connect first.
 - **CLDDEV-221 (no epic).** `crew_keys.py` recorded `since` 1.3.268 for `production.hours` and `production.windows`; they shipped in crew 1.3.271 (#873, merge 4fef8432b). The configuration reference, `keys.json`, the annotated template and the built Configuration Reference (HTML, DOCX, PDF) are regenerated.
 

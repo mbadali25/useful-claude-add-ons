@@ -39,11 +39,19 @@ usually "none of them."
 `/crew:docs <id>` writes `.work/tickets/<id>/docs.json` once: `{"reasons": {"<document>":
 "<why not>"}, "deferred": [{"key", "why", "unblock"}]}`. `crew_docs_check.py --ticket <id>`
 then prints each document `updated`, `not needed (<reason>)` or `MISSING`. A changed
-marketplace entry's CHANGELOG line (its name and new version, under `[Unreleased]`) is
-mechanical and no reason waives it (a ticket that leaves the version alone may add a
-`changelog.d/<TICKET>.md` fragment instead, see CHANGELOG below); README and SECURITY.md are `not needed` only with a
-recorded reason once a trigger fired; every deferral must reach TODO.md. ADRs and
-runbooks stay judgement, reported `not measured`. It runs before review, never after.
+marketplace entry's CHANGELOG line (its name and the version at the end of the ticket's
+range, under `[Unreleased]` or `[<version>]`) is mechanical and no reason waives it, and
+that version must be strictly higher than the range start's (a bump the check cannot tell
+is the ticket's own, on the integration branch or a range it could not tell, is `unknown`). A ticket
+that leaves the version alone may add a `changelog.d/<TICKET>.md` fragment instead (CHANGELOG below);
+README and SECURITY.md are `not needed`
+only with a recorded reason once a trigger fired; every deferral must reach TODO.md. ADRs
+and runbooks stay judgement, reported `not measured`. Documents are written before review:
+`/crew:implement` step 6 runs the check with `--pending-bump`, where a changed plugin whose
+version is known unchanged reads `pending at land` on the ticket branch before landing (the
+bump comes at land, after review; the flag is ignored on the integration branch, `main`). Autopilot's pre-review docs phase uses the same mode.
+`/crew:done` check 5 runs it again without the flag, after the land-time bump, and never
+edits: changed content with no bump and no fragment is MISSING there.
 
 ## Generated blocks are not yours to edit
 

@@ -1678,17 +1678,71 @@ def _landing(top, ref, base, reviewed):
     return found, parents[0], None
 
 
-def _full(top, base, why):
+def _full(top, base, why, landed=None):
     paths = completion_audit.changed_paths(top, base)
-    return {"paths": paths, "old": base, "new": None, "narrowed": False,
-            "note": f"every path since the base is judged - {why}"}
+    return {"paths": paths, "old": base, "new": None, "narrowed": False, "told": False,
+            "landed": landed, "note": f"every path since the base is judged - {why}"}
+
+
+def integration_branch_names(top, ref):
+    """The local branch name HEAD carries when it is ON the integration ref `ref`, as a
+    one-item list; `[]` when there is no ref; None when it could not be told.
+
+    git resolves `ref` (`rev-parse --symbolic-full-name`), so `x`, `origin/x`,
+    `remotes/<r>/x`, `refs/heads/x` and `refs/remotes/<r>/x` all reach the full ref git
+    itself uses. `refs/heads/<x>` gives `x`; `refs/remotes/<r>/<x>` gives `x` when exactly
+    one name in `git remote` is `<r>` (a remote's name may contain `/`). A ref git cannot
+    resolve or finds ambiguous (a tag sharing the name), one that is not a branch (a tag, a
+    bare commit, `<r>/HEAD`), two remotes both prefixing it, and git failing are all None:
+    never a guess (review 3, R1). Shared by `own_changes` and `crew_docs_check`."""
+    if not ref:
+        return []
+    full = git_out(top, "rev-parse", "--verify", "--quiet", "--symbolic-full-name", ref)
+    if not full:
+        return None
+    if full.startswith("refs/heads/"):
+        name = full[len("refs/heads/"):]
+        return [name] if name else None
+    if not full.startswith("refs/remotes/"):
+        return None
+    rest = full[len("refs/remotes/"):]
+    remotes = git_out(top, "remote")
+    if remotes is None:
+        return None
+    owners = [r for r in remotes.split() if rest.startswith(r + "/") and len(rest) > len(r) + 1]
+    if len(owners) != 1:
+        return None
+    name = rest[len(owners[0]) + 1:]
+    return None if name == "HEAD" else [name]
+
+
+def head_on_integration(top, ref):
+    """True, False, or None when git could not name HEAD's branch or the integration
+    ref's: HEAD's FULL ref (`symbolic-ref`, so a tag of the same name cannot answer)
+    against `integration_branch_names`."""
+    names = integration_branch_names(top, ref)
+    if names is None:
+        return None
+    head = git_out(top, "symbolic-ref", "--quiet", "HEAD")
+    if not head:
+        return None
+    return head in {f"refs/heads/{name}" for name in names}
 
 
 def own_changes(top, base, ticket):
     """The ONE changed set `/crew:done` checks 4 and 5 judge (L-0753):
-    `{"paths", "old", "new", "narrowed", "note"}`. `old`..`new` is the
-    ticket's own range (`new` None is the working tree), which check 5 reads
-    the CHANGELOG over.
+    `{"paths", "old", "new", "narrowed", "told", "landed", "note"}`. `old`..`new`
+    is the ticket's own range (`new` None is the working tree), which check 5
+    reads the CHANGELOG over. `told` is False only for the could-not-tell
+    fallback below, whose range is every commit since the base: check 5 never
+    credits a version bump in it to the ticket. `landed` is False when the LOCAL
+    refs show HEAD on a named branch that is not the integration branch and not
+    inside the integration ref (a kept ticket branch after a squash or rebase
+    landing, a stale `origin/<branch>`, or a close branch one commit past main
+    read that way too), True once HEAD is inside the integration ref, None when
+    that could not be told (merged_main could not tell, HEAD is on the
+    integration branch itself, or git could not name HEAD's branch) -- so `new`
+    None never doubles as "before landing" (review 1, review 2 N3/N5).
 
     Before the ticket lands it is the completion audit's own set:
     `merged_main.resolve`, then `completion_audit.changed_paths` with it, so
@@ -1711,22 +1765,36 @@ def own_changes(top, base, ticket):
     if head is None:
         return _full(top, base, "could not tell: git could not read HEAD")
     if not (merged["applies"] and merged["commit"] == head):
+        # On the integration branch itself (merged_main's on-branch case) whether the
+        # ticket has landed cannot be told; elsewhere this is the branch before landing.
+        # merged_main's own test for that case; HEAD equal to the merged commit is not
+        # enough (a ticket branch with only working-tree changes has that too).
+        # The same full-ref test as the docs check's; git failing is None, never False.
+        if merged["applies"]:
+            on_ref = False
+        elif not merged["ref"]:
+            # Unreachable today (merged_main never answers a commit without a ref); if
+            # it ever does, which branch is the integration branch cannot be told.
+            on_ref = None
+        else:
+            on_ref = head_on_integration(top, merged["ref"])
         own = {"paths": completion_audit.changed_paths(top, base, merged), "new": None,
                "old": merged["commit"] if merged["applies"] else base,
-               "narrowed": bool(merged["applies"]), "note": merged["reason"]}
+               "narrowed": bool(merged["applies"]), "told": True,
+               "landed": False if on_ref is False else None, "note": merged["reason"]}
         return own
     reviewed, why = _receipt_head(top, ticket, base)
     if reviewed is None:
-        return _full(top, base, f"could not tell which merge landed {ticket}: {why}")
+        return _full(top, base, f"could not tell which merge landed {ticket}: {why}", landed=True)
     landed, before, why = _landing(top, merged["ref"], base, reviewed)
     if landed is None:
-        return _full(top, base, f"could not tell which merge landed {ticket}: {why}")
+        return _full(top, base, f"could not tell which merge landed {ticket}: {why}", landed=True)
     brought = {p for p in completion_audit._git_fields(  # pylint: disable=protected-access
         top, ["diff-tree", "-r", "-z", "--name-only", "--no-renames", before, landed]) if p}
     since_head = set(completion_audit.changed_paths(top, "HEAD"))
     paths = sorted(set(completion_audit.changed_paths(top, base)) & (brought | since_head))
-    return {"paths": paths, "old": before, "new": landed, "narrowed": True,
-            "note": (f"{ticket} landed in {merged['ref']} at {landed[:12]}; paths identical to "
+    return {"paths": paths, "old": before, "new": landed, "narrowed": True, "told": True,
+            "landed": True, "note": (f"{ticket} landed in {merged['ref']} at {landed[:12]}; paths identical to "
                      f"{before[:12]}, main before it, are main's")}
 
 

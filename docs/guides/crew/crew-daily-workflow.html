@@ -141,7 +141,13 @@ list, a few probes each, kept open while the plan is worked and handed to
 whichever developer types.</p>
 <p><strong>5–6. Tests and docs.</strong> Coverage lands as part of implementing the plan's
 steps. <code>/crew:docs</code> runs next and usually says "none" — most tickets touch no
-document that needs updating. Then <code>crew_gitignore.py check</code> asks whether the
+document that needs updating. Its check runs with <code>--pending-bump</code> here: the version bump
+comes at land (REPO-03), so a changed plugin whose version has not moved yet reads <code>pending
+at land</code> rather than a missing CHANGELOG line, and <code>/crew:done</code> checks again without the flag,
+refusing until the version moved and a line names it, unless a
+<code>changelog.d/</code> part names the plugin and leaves both to the landing. Autopilot's docs phase before review uses
+the same mode, and its check after an accepted review is strict. The flag is ignored on the integration
+branch (<code>main</code>, or the one <code>tickets.baseBranch</code> names) and wherever that branch, or HEAD's, cannot be told. The whole order is in the repository's <code>docs/crew/pre-landing.md</code>. Then <code>crew_gitignore.py check</code> asks whether the
 ticket brought a language or manifest whose ignore patterns are missing: it adds
 them only if the spec's Touch covers <code>.gitignore</code>, and otherwise the PR body lists
 them and the next <code>/crew:onboard</code> adds them.</p>

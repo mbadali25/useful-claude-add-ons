@@ -657,7 +657,7 @@ def family_of(key):
     return _FAMILY_OF_SEGMENT.get(key.split(".", 1)[0], "core")
 
 
-_LOAD_SINCE = AT_LANDING  # CLDDEV-301: the lander sets the released version here
+_LOAD_SINCE = "1.3.337"  # CLDDEV-301: the released version that added load.*
 KEY_META["load.mode"] = _row("Report limits with warn, apply wave and suite limits with "
                               "enforce, or disable sampling with off.", "tuple",
                               crew_state.LOAD_MODES, _LOAD_SINCE)

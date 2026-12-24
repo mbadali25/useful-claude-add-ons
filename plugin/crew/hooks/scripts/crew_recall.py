@@ -8,8 +8,8 @@ calls that plugin's read-only contract and nothing else:
     python3 <obsidian-vault root>/scripts/vault_ops.py recall \
         --query <text> --vaults <a,b,c> --max-chars N --json [--project=<a,b>]
 
-`--project` (L-0675) names the repo's project so that CLI ranks this repo's
-notes first; crew itself still ranks nothing inside a vault. A CLI that
+`--project` (L-0675) names the repo's project so that CLI can favour this repo's
+notes (a small score boost); crew itself ranks nothing inside a vault. A CLI that
 predates the option exits 2 on it, and crew asks once more without it.
 
 Four rules hold everywhere below, and each has a test:
