@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 1.3.329**: Test-only fix for a `BrokenPipeError` in the trickling-stdin verify-gate test.
-- **crew 1.3.327**: A failed read of the endpoint ledger no longer erases it.
+- **crew 1.3.329**: The trickling-stdin verify-gate test no longer fails with BrokenPipeError.
+- **crew 1.3.328**: The scope guard reads a trust key or path that a program builds from pieces.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
