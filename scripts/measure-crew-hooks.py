@@ -345,7 +345,7 @@ def wait_sample(proc, end, sampled):
         if not done.wait(remaining(end)):
             raise TimeoutError
         return proc.returncode, None
-    import psutil
+    import psutil  # optional, only for --count sample  # pylint: disable=import-error
     seen = {proc.pid}
     try:
         parent = psutil.Process(proc.pid)
