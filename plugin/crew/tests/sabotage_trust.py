@@ -2225,4 +2225,12 @@ TRUST_MUTATIONS = (
      'for split in (False, powershell))',
      'for split in (powershell,))',
      _SPELLED_ + 'test_a_powershell_spelling_that_may_be_the_config_is_refused[native-comma]'),
+    ('scope guard: a dot that ends a name is always dropped (CLDDEV-321)', DATA,
+     '((parts,) if bare == parts else (parts, bare))',
+     '(bare,)',
+     _SPELLED_ + 'test_a_spelling_that_may_be_the_config_is_refused[dotted-folder-kept]'),
+    ('scope guard: a dot that ends a name is never dropped (CLDDEV-321)', DATA,
+     '((parts,) if bare == parts else (parts, bare))',
+     '(parts,)',
+     _SPELLED_ + 'test_a_spelling_that_may_be_the_config_is_refused[file-trailing-dot-written-out]'),
 )

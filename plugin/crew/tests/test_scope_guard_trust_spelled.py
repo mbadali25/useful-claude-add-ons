@@ -140,6 +140,10 @@ BLOCKED = {
     "claude-held-tar": "C=.claude; tar -xf a.tar -C ~/$C",
     "claude-held-cp": "C=.claude; cp -r crew ~/$C/",
     "file-trailing-dot": f"cp x {R}/$C/{N}.",
+    # A dot that ends a name is dropped on Windows only, so the name with it is another folder too.
+    "dotted-folder-kept": f"C=../crew; cp {N} ~/.claude./.claude/$C",
+    "dotted-folder-kept-file": f"C=../crew; cp x ~/.claude./.claude/$C/{N}",
+    "dotted-folder-kept-dots": f"C=../crew; mv {N} ~/.claude../.claude/$C",
     "file-trailing-dot-written-out": f"cp x {R}/crew/{N}.",
     "file-stream": f"cp x {R}/$C/{N}::$DATA",
 }
@@ -253,6 +257,7 @@ POWERSHELL_BLOCKED = {
     "native-comma-claude": f"curl.exe -o ~/.claude./a,b/../crew/{N} http://x",
     "native-comma-below": f"curl.exe -o ~/.claude/crew/a,b/../{N}. http://x",
     "native-comma-wildcard": f"curl.exe -o ~/.claude/a,b/../cre*/{N} http://x",
+    "dotted-folder-kept": f"$C='../crew'; Copy-Item {N} ~/.claude./.claude/$C",
     "array-variable": f"Set-Content ~/.claude/$C/{N},b x",
     "trailing-dot-folder": f"Set-Content ~\\.claude\\crew.\\{N} x",
     **{f"{writer}-{name}": f"{command} ({built})" for writer, command in {

@@ -1564,15 +1564,21 @@ def _may_be_config(word, written, fills, names, home):
     if word.lower().startswith(home + "/"):
         word = "~" + word[len(home):]
     parts = _path_parts(re.sub(r"[*?]|\[[^\[\]/]*\]", _UNKNOWN, word))
-    # Windows drops the dots that end a name, and `name::$DATA` is the file `name`.
-    parts = [part if part in (".", "..") else re.sub(r"(?<=\w\w):.*\Z|\.+\Z", "", part) for part in parts]
+    # Windows drops the dots that end a name, and `name::$DATA` is the file `name`. Elsewhere they are
+    # part of it, so the path is judged both ways.
+    bare = [part if part in (".", "..") else re.sub(r"(?<=\w\w):.*\Z|\.+\Z", "", part) for part in parts]
+    return any(_parts_may_be_config(one, _UNKNOWN in word, written, fills, names, home)
+               for one in ((parts,) if bare == parts else (parts, bare)))
+
+
+def _parts_may_be_config(parts, guessed, written, fills, names, home):  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    """`_may_be_config` for the folders and file of one reading of a path."""
     for place, part in enumerate(parts):
         if _CLAUDE_RE.fullmatch(part):
             below = parts[place + 1:]
             if fills and _may_be(below, "crew"):
                 return True
             return (len(below) > 1 or written or fills) and _may_be(below, _CONFIG_TAIL)
-    guessed = _UNKNOWN in word
     if not parts:  # `/..`
         return False
     if parts[0] == "~" and len(parts) > 1 and (names.folder or not guessed):
