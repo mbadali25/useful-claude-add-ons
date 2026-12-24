@@ -238,6 +238,16 @@ read entries under any `## [` heading.
 - crew 1.3.321: re-bump only - commit 6e5591d28 (PR #925, tests only: a slower deep-match control so it fails on Linux) changed plugin/crew after 1.3.320 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 - crew 1.3.322: re-bump only - commits 44d5ade84 and a773b5b0c (PR #925, tests only: the guard timing limits are in calibration units, not seconds) changed plugin/crew after 1.3.321 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 
+### Security - crew 1.3.330 - batch: CLDDEV-316
+
+#### Security - crew: the environment guard reads text as sh, posix-mode bash, busybox, flock, script and `sudo -s` run it (CLDDEV-316)
+
+- **Summary.** With `guards.overrides.envGuard` on (it ships off), several commands that print the environment through another shell or wrapper program are now refused.
+- Text the guard would allow is read up to twice more, as a shell without bash's `&>` and `$'...'` reads it and as posix mode does, so nothing refused before is allowed.
+- `busybox`/`toybox` applets, `flock -c`, `script -c`, `sudo -s`/`-i` reading standard input and `bash -eo pipefail -c` are now followed.
+- New refusals to expect include a bare `sudo -s` or `sudo -i`, and `sh -c 'bash &>log f.sh'`; write `>log 2>&1`.
+- Not covered: `su` or `doas -s` reading standard input, `echo env | script`, BSD `script FILE COMMAND` and `exec -a sh bash -c`.
+
 ### Fixed - crew 1.3.329 - batch: CLDDEV-318
 
 #### Fixed - crew: the trickling-stdin verify-gate test no longer fails with BrokenPipeError (CLDDEV-318)

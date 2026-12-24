@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.330**: The environment guard reads text as sh, posix-mode bash, busybox, flock, script and `sudo -s` run it.
 - **crew 1.3.329**: The trickling-stdin verify-gate test no longer fails with BrokenPipeError.
-- **crew 1.3.328**: The scope guard reads a trust key or path that a program builds from pieces.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
