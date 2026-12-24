@@ -353,6 +353,31 @@ deleting a global `find-skills`. Setup itself still writes only the repo file.
     "mode": "off",
     "allowCliApproval": false
   },
+  "load": {
+    "caps": {
+      "idle": {
+        "agents": null,
+        "lanes": null,
+        "suites": null,
+        "landers": null,
+        "watchers": null
+      },
+      "busy": {
+        "agents": null,
+        "lanes": null,
+        "suites": null,
+        "landers": null,
+        "watchers": null
+      },
+      "overloaded": {
+        "agents": null,
+        "lanes": null,
+        "suites": null,
+        "landers": null,
+        "watchers": null
+      }
+    }
+  },
   "autopilot": {
     "maxAutoReplans": 0,
     "ship": "merge",

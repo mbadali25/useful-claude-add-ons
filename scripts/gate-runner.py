@@ -22,6 +22,11 @@ executable or the run refuses (exit 2). Absent means the heavy phase runs
 directly and the run SAYS so: `heavy_run: absent (uncapped)`. This runner
 never sets HEAVY_RUN_NOCAP or HEAVY_RUN_MEM.
 
+Separately, and on every platform, the heavy and solo work first takes a
+machine-wide `suites` slot from crew_load.py (CLDDEV-301). With `load.mode:
+enforce` it waits up to 300 s (less under a shorter --heavy-timeout), then
+those steps are COULD-NOT-TELL; `warn` (the default) only says it would wait.
+
 Every pytest step except `wallclock` carries a literal `-n 4`. If pytest-xdist
 is not importable those steps are COULD-NOT-TELL; they never fall back to a
 serial run.
@@ -148,6 +153,7 @@ verified on a Windows host.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import dataclasses
 import hashlib
 import importlib.util
@@ -234,6 +240,7 @@ TABLE = (
     _py_suite("check-diagram-embeds", "scripts/_test/check-diagram-embeds.py"),
     _py_suite("plugin-evals-runner", "scripts/_test/plugin-evals-runner.py"),
     _py_suite("crew-outcome-eval", "scripts/_test/crew-outcome-eval.py"),
+    _py_suite("recall-eval", "scripts/_test/recall-eval.py"),
     _py_suite("version-drift", "scripts/_test/version-drift.py"),
     _py_suite("shellcheck-directives", "scripts/_test/shellcheck-directives.py"),
     _py_suite("windows-shards", "scripts/_test/windows-shards.py"),
@@ -355,6 +362,8 @@ EXCLUDED_WORKFLOWS = (
     ("diagrams.yml", "renders every docs/diagrams source with mmdc and headless Chromium, which the owner "
                      "does not run locally (2026-12-01); a lane commits the pages that job uploads"),
     ("plugin-evals.yml", "real, billed model calls behind a repository secret"),
+    ("publish-guides.yml", "builds and uploads the crew guide DOCX/PDF when a release is published; "
+                           "checks no change"),
     ("publish-mcp-servers.yml", "tag-only npm publish; its npm test is mcp-servers.yml's"),
     ("runner-autostart.yml", "dispatches a start of the self-hosted runner host; checks nothing"),
     ("verify-gate.yml", "runs verify-gate.sh --all on the self-hosted pool and uploads its receipt "
@@ -1238,6 +1247,80 @@ def _log_tail(path: str) -> str:
     return lines[-1][:300] if lines else ""
 
 
+def _machine_load_mode() -> str:
+    """`load.mode` read without crew_load, so `off` needs no import. Anything
+    unreadable or unrecognised is the default, `warn`."""
+    path = os.path.join(os.path.expanduser("~"), ".claude", "crew", "config.json")
+    try:
+        with open(path, "rb") as fh:
+            mode = json.loads(fh.read().decode("utf-8"))["load"]["mode"]
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
+        return "warn"
+    return mode if mode in ("off", "warn", "enforce") else "warn"
+
+
+@contextlib.contextmanager
+def suite_slot(root, timeout):
+    """Only the outer runner competes for a slot, after the cheap work."""
+    mode = _machine_load_mode()
+    if mode == "off":
+        yield None
+        return
+    sys.path.insert(0, os.path.join(DEFAULT_ROOT, "plugin", "crew", "hooks", "scripts"))
+    why = ""
+    try:
+        import crew_load  # pylint: disable=import-outside-toplevel
+    except Exception as exc:  # pylint: disable=broad-except
+        crew_load = None
+        why = f"crew_load could not be imported ({type(exc).__name__}: {exc})"
+    finally:
+        sys.path.pop(0)
+    if crew_load is None:
+        print(f"gate-runner: {why}; no suites slot taken", file=sys.stderr)
+        # enforce never runs uncounted: the steps are COULD-NOT-TELL.
+        yield f"{why}, so no suites slot" if mode == "enforce" else None
+        return
+    deadline = time.monotonic() + min(timeout or 300, 300)
+    slot = None
+    first = True
+    try:
+        while not STOP.is_set():
+            if not first and time.monotonic() >= deadline:
+                yield "suites slot wait timed out"
+                return
+            load = crew_load.status(root)
+            if first:
+                for warning in load["warnings"]:
+                    print(f"gate-runner: {warning}", file=sys.stderr)
+            if load["mode"] == "off":
+                yield None
+                return
+            limit = load["caps"]["suites"]
+            warn = load["mode"] == "warn"
+            token = crew_load.acquire("suites", limit, os.environ.get("CLAUDE_SESSION_ID", "gate"),
+                                      check_only=warn)
+            if warn:
+                if not token:
+                    print(f"gate-runner: load {load['level']} would wait for a suites slot "
+                          f"(limit {limit})", file=sys.stderr)
+                yield None
+                return
+            if token:
+                slot = token
+                yield None
+                return
+            remaining = deadline - time.monotonic()
+            if first:
+                print(f"gate-runner: load {load['level']}, waiting for a suites slot "
+                      f"(limit {limit})", file=sys.stderr)
+                first = False
+            STOP.wait(max(0, min(remaining, 1)))
+        yield "runner stopped while waiting for a suites slot"
+    finally:
+        if slot and not crew_load.release(slot):
+            print("gate-runner: could not release suites slot", file=sys.stderr)
+
+
 def run_outer(args, steps: list, source: str, ctx: Context, hr: dict, digest: str) -> int:
     status_path = os.path.join(ctx.out, "status.json")
     head = _git(ctx.root, "rev-parse", "HEAD")
@@ -1309,17 +1392,18 @@ def run_outer(args, steps: list, source: str, ctx: Context, hr: dict, digest: st
                 save()
 
         budget = args.heavy_timeout or heavy_budget(inner_steps, ctx.grace)
-        launched = time.time()
-        hr["launched"] = True
-        save()
-        if STOP.is_set():
-            rc, timed_out, note = None, False, "runner stopped by a signal before the heavy-run call"
-        else:
-            rc, timed_out, _started, note = spawn_and_wait(
-                cmd, ctx.root, os.path.join(ctx.out, "logs", "heavy-run.log"), budget,
-                ctx.grace * 2 + 5, on_tick=tick)
+        with suite_slot(ctx.root, args.heavy_timeout) as blocked:
+            launched = time.time()
+            if blocked or STOP.is_set():
+                rc, timed_out, note = None, False, blocked or "runner stopped before heavy-run"
+            else:
+                hr["launched"] = True
+                save()
+                rc, timed_out, _started, note = spawn_and_wait(
+                    cmd, ctx.root, os.path.join(ctx.out, "logs", "heavy-run.log"), budget,
+                    ctx.grace * 2 + 5, on_tick=tick)
         hr["rc"] = rc
-        recorded, inner_started, hr["slot"] = _part(read_json(part), wanted)
+        recorded, inner_started, hr["slot"] = _part(None if blocked else read_json(part), wanted)
         if inner_started is not None:
             hr["waited_seconds"] = round(inner_started - launched, 1)
         why = (f"heavy-run call timed out after {budget:g}s (slot wait included)" if timed_out
@@ -2527,12 +2611,18 @@ def run_map(args) -> int:
             thread.start()
         for thread in threads:
             thread.join()
-    if heavy and mode == "absent":
-        for unit in heavy:
-            by_unit[unit["id"]] = run_unit(unit, ctx)
-            save()
-    elif heavy:
-        _run_heavy(args, plan, heavy, ctx, hr, by_unit, save)
+    if heavy:
+        with suite_slot(ctx.root, args.heavy_timeout) as blocked:
+            if blocked:
+                for unit in heavy:
+                    by_unit[unit["id"]] = _cnt_records(unit, blocked)
+                save()
+            elif mode == "absent":
+                for unit in heavy:
+                    by_unit[unit["id"]] = run_unit(unit, ctx)
+                    save()
+            else:
+                _run_heavy(args, plan, heavy, ctx, hr, by_unit, save)
     for unit in plan["run_units"]:  # a unit with no result is never a silent PASS
         if unit["id"] not in by_unit:
             by_unit[unit["id"]] = _cnt_records(unit, "no result was recorded for this unit")

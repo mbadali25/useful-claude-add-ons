@@ -25,9 +25,10 @@ script can check:
 
 It also runs `docs/guides/crew/src/build.py --check`: exit 0 on the tree, 1 for
 a temp copy whose guide changed by one character (naming `crew-guide.html`),
-and pins every guide's built files at their version-free `crew-<name>.*`
-names with no `crew-1.<n>-*` file left (C-0006), and 2 when `markdown`
-cannot be imported (never 0: a check that compared nothing is not current).
+and 2 when `markdown` cannot be imported.
+Each guide needs a `crew-<name>.html` with no versioned files left (C-0006).
+Crew DOCX and PDF files must be untracked. The release workflow must run
+the builder and upload the guides with `gh release upload`.
 The Configuration Guide checks cover source drift, unsafe paths, missing
 targets, tracked GitHub links, fragments, and literal code examples.
 
@@ -327,6 +328,22 @@ def check_config_links(report, files):
            "Configuration Guide links to tracked files on main", repr(targets - files))
 
 
+def check_release_guides(report, files):
+    binaries = sorted(path for path in files
+                      if re.fullmatch(r"docs/guides/crew/crew-[^/]*\.(docx|pdf)", path))
+    report(not binaries, "crew guide DOCX and PDF files are untracked", ", ".join(binaries))
+
+    workflow = Path(REPO) / ".github/workflows/publish-guides.yml"
+    if not workflow.is_file():
+        report(False, f"missing {workflow.name}")
+        return
+    lines = [line.strip().removeprefix("run: ") for line in
+             workflow.read_bytes().decode("utf-8").split("\n")]
+    report("python3 docs/guides/crew/src/build.py" in lines, "release workflow builds guides")
+    report(any(line.startswith("gh release upload ") for line in lines),
+           "release workflow uploads guides")
+
+
 def main():
     failures = []
 
@@ -393,14 +410,12 @@ def main():
     report(code == 0, "build.py --check exits 0 on the tree", f"exit {code}: {out}")
     check_sources(report)
     check_config_links(report, files)
-    # C-0006: built guides carry no version in their names, so no release
-    # ever renames them. Every guide's three files exist as crew-<name>.*,
-    # and no crew-1.<n>-* file remains beside them.
+    check_release_guides(report, files)
+    # C-0006: built guides carry no version in their names.
     guides_dir = os.path.dirname(SRC)
     for name in guide_names():
-        for ext in ("html", "docx", "pdf"):
-            report(os.path.isfile(os.path.join(guides_dir, f"crew-{name}.{ext}")),
-                   f"crew-{name}.{ext} is present")
+        html = f"crew-{name}.html"
+        report(os.path.isfile(os.path.join(guides_dir, html)), f"{html} is present")
     versioned = sorted(f for f in os.listdir(guides_dir)
                        if re.match(r"crew-\d+\.\d+-", f))
     report(not versioned, "no versioned crew-<major>.<minor>-* guide file remains",

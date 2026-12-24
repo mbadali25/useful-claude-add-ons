@@ -13,8 +13,8 @@ way a hand-authored page picks up the house stylesheet, and converted to
 Linux only, Microsoft Word over COM (`build_report.to_word`) on Windows, never
 the other way round (owner rule 2026-11-10, root CLAUDE.md). When that pass is
 skipped (Word or pywin32 missing on Windows, or macOS) the build still writes
-every HTML, prints a final SKIPPED summary and exits 3, because the committed
-DOCX/PDF are then stale;
+every HTML, prints a final SKIPPED summary and exits 3. Only HTML is committed.
+The local DOCX/PDF outputs are untracked and published with GitHub releases.
 `--html-only` is the deliberate HTML-only build and exits 0.
 
 Three things this script adds to plain python-markdown:
@@ -70,7 +70,7 @@ import sys
 SRC = pathlib.Path(__file__).resolve().parent
 GUIDES_DIR = SRC.parent
 # Exit code of a build whose DOCX/PDF pass was skipped (no Word / not Linux):
-# the HTML is fresh but the committed DOCX/PDF are stale. 3 keeps it apart from
+# the HTML is fresh but local DOCX/PDF were skipped. 3 keeps it apart from
 # --check's 1 (stale) and 2 (check did not run).
 SKIPPED_RC = 3
 REPO_ROOT = SRC.parents[3]
@@ -321,9 +321,8 @@ def convert_for_os(html_path: str, platform: str | None = None) -> int:
     Windows the DOCX/PDF come from Microsoft Word over COM. They are two
     separate processes, so this branches on the platform and never falls back
     from one to the other. Any other platform (macOS) writes no DOCX/PDF and
-    says so. A skip returns SKIPPED_RC (not 0), so a build that left the
-    committed DOCX/PDF stale does not look like a clean one; the message on
-    stderr names exactly what was NOT built.
+    says so. A skip returns SKIPPED_RC (not 0) and names the local outputs
+    that were skipped on stderr.
     """
     plat = sys.platform if platform is None else platform
     if plat.startswith("linux"):
@@ -433,8 +432,8 @@ def main(argv=None) -> int:
     skipped = [name for name in names
                if build_one(name, GUIDES[name], pal, args.html_only) == SKIPPED_RC]
     if skipped:
-        print(f"SKIPPED: DOCX/PDF NOT rebuilt for {', '.join(skipped)} - the committed "
-              "DOCX/PDF are stale until rebuilt on Linux (LibreOffice) or Windows "
+        print(f"SKIPPED: DOCX/PDF NOT rebuilt for {', '.join(skipped)} - build local "
+              "DOCX/PDF on Linux (LibreOffice) or Windows "
               f"(Word); exiting {SKIPPED_RC}. Use --html-only for an HTML-only build.",
               file=sys.stderr)
         return SKIPPED_RC

@@ -1,4 +1,4 @@
-<!-- crew-standards-export digest=216c55f69ca9990200a4fc41bb74eab810d6c2702871601fc48a6b108fe72b74 crew=1.3.333 -->
+<!-- crew-standards-export digest=45af90901723794d53f6b5019da87e135cac0cd8141dc20f9c05e3f317bc994f crew=1.3.339 -->
 # Review rules: set REPO
 
 Applies to: always (`**`).
@@ -49,7 +49,7 @@ after the review receipt"), and the build branch carries none: it declares the v
 version-drift check reports `<plugin>: <source>/ has changed since version <X> was set` on a build branch
 that changes plugin content; that is expected until landing and is not a finding. `--pending-bump`
 (L-0511) says so mechanically: it prints that drift as `pending at land: ...` and exits 0 for that check
-alone, every other check unchanged; verify rule 0 and CI's Marketplace job on a DRAFT pull request pass it,
+alone, every other check unchanged; three verify rules and CI's Marketplace job on a DRAFT pull request pass it,
 and it is ignored on branch `main`. A ready pull request (the `ready_for_review` event re-runs the job) and
 every push to `main` run the full check. The stale-copy bug
 CLAUDE.md's first stop-and-ask names is closed at land, where the bump is made and the same check must

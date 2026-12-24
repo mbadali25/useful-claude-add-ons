@@ -77,7 +77,7 @@ def stop_sites():
 # --- builders: each returns `next`'s (or resume's, route's) result ------------------
 
 def _docs(monkeypatch, state=crew_autopilot_docs.DOCS_OK, reason=""):
-    monkeypatch.setattr(crew_autopilot_docs, "_docs_state", lambda root, ticket: {
+    monkeypatch.setattr(crew_autopilot_docs, "_docs_state", lambda root, ticket, **_kw: {
         "state": state, "missing": [], "reason": reason})
 
 
@@ -799,7 +799,7 @@ def built(tmp_path_factory):
     found = {}
     for case_id, (_key, build, _phase, _decision) in zip(IDS, CASES):
         with pytest.MonkeyPatch.context() as mp:
-            mp.setattr(crew_autopilot_docs, "_docs_state", lambda root, ticket: dict(DOCS_OK))
+            mp.setattr(crew_autopilot_docs, "_docs_state", lambda root, ticket, **_kw: dict(DOCS_OK))
             found[case_id] = _traced(build, tmp_path_factory.mktemp(case_id), mp)
     return found
 
