@@ -711,3 +711,156 @@ def test_powershell_run_inside_a_condition_blocked(command):
 ])
 def test_powershell_condition_without_a_wildcard_script_allowed(command):
     assert refusal(command, "PowerShell") is None
+
+
+# -- CLDDEV-288: names inside git's own arguments -------------------------------------------
+# `origin/$b:plugin/crew/...` is a revision and a path in the repo, not a `crew` folder under
+# `$b`, and `%cI` in a log format is a date, not the `ci` copy command.
+
+PLUGIN_JSON = "plugin/crew/.claude-plugin/plugin.json"
+SHOW = f"git show origin/$b:{PLUGIN_JSON}"
+DATED = "git log --format='%h %cI %s' -3"
+
+
+@pytest.mark.parametrize("command", [
+    # Commands the guard refused, with their lists shortened.
+    pytest.param("cd /tmp/repo && mkdir .work/land.lock && date -u +%Y-%m-%dT%H:%M:%SZ && git fetch origin main "
+                 "fix/a && git rev-parse origin/main origin/fix/a && git worktree list && for b in main fix/a; do "
+                 f"printf '%s ' \"$b\"; git show \"origin/$b:{PLUGIN_JSON}\" | grep '\"version\"'; done; "
+                 "git log --oneline origin/main..origin/fix/a; git diff --stat origin/main...origin/fix/a",
+                 id="landing-check"),
+    pytest.param("cd /tmp/land; git fetch -q origin; git rev-parse origin/main; for n in $(gh pr list --state open "
+                 "--limit 100 --json headRefName --jq '.[].headRefName'); do echo \"$n $(git show "
+                 f"origin/$n:{PLUGIN_JSON} | grep -o '1\\.3\\.[0-9]*')\"; done; gh pr checks 929 | "
+                 "awk -F'\\t' '$2!=\"pass\"{print $1,$2}'", id="open-pr-versions"),
+    pytest.param(f'for b in a b; do echo "$b $({SHOW} 2>/dev/null | grep -m1 \'"version"\')"; done',
+                 id="quiet-errors"),
+    pytest.param(f"H=a1141c62d; git show $H:plugin/crew/tests/test_x.py | sed -n 445,485p; for n in $(gh pr list "
+                 f"--json number --jq '.[].number'); do git fetch -q origin pull/$n/head; done; echo \"main $(git show "
+                 f"origin/main:{PLUGIN_JSON} | grep '\"version\"')\"", id="one-commit"),
+    pytest.param("gh api repos/o/r/actions/jobs/$j/logs | cut -c30-400 | tail -25; "
+                 "for r in 616b9ecbe d2445f6a7; do git show $r:plugin/crew/hooks/scripts/a.py | wc -l; done",
+                 id="line-counts"),
+    pytest.param("git show origin/${b}:plugin/crew/README.md", id="braced"),
+    pytest.param("cd /tmp/repo && git fetch -q origin development && git log -1 --format='%H %ci %s' "
+                 "origin/development && git ls-tree -r --name-only origin/development | "
+                 "grep -E 'srl1491|SRL-1491|/(20357|20359|20368)'", id="commit-date"),
+    pytest.param("cd /tmp/repo && git fetch -q origin; git log origin/main --first-parent "
+                 "--format='%h %cI %s' -10; echo ---; gh pr list "
+                 "--json number,isDraft --jq '.[]|\"\\(.status)/\\(.conclusion) \\(.number)\"'", id="commit-date-iso"),
+])
+def test_names_in_git_arguments_allowed(command):
+    assert refusal(command) is None
+
+
+@pytest.mark.parametrize("command", [
+    # The config named in another way as well: nothing but the two spellings is set aside.
+    pytest.param(f"{SHOW} > {CFG}", id="redirect-to-the-config"),
+    pytest.param(f"{SHOW}; echo x > {CFG}", id="write-after"),
+    pytest.param(f"cd ~/.claude/crew; {SHOW} | grep x", id="in-the-directory"),
+    pytest.param(f"{SHOW}; cat ~/.claude/crew/$f", id="built-file-name"),
+    pytest.param(f"{SHOW}; cat $d/crew/config.json", id="variable-directory"),
+    pytest.param(f"{SHOW} | grep {K}", id="key"),
+    pytest.param(f"{SHOW}; cp -r stage ~/.claude", id="copy-above"),
+    # The target is all variables, so only `$b:.../crew` shows: any writer or unread shape refuses.
+    pytest.param(f"D=~/.claude; C=crew; {SHOW} > $D/$C/config.json", id="redirect"),
+    pytest.param(f"{SHOW} >| $f", id="clobber"),
+    pytest.param(f"{SHOW} &> $f", id="both-streams"),
+    pytest.param(f"{SHOW} 2>/dev/null >$f", id="redirect-after-a-quiet-one"),
+    pytest.param(f"{SHOW} >/dev/null$f", id="longer-than-dev-null"),
+    pytest.param(f"echo \"$({SHOW} > $f)\"", id="redirect-in-a-substitution"),
+    pytest.param(f"{SHOW} | tee $f", id="tee"),
+    pytest.param(f"{SHOW} | t''ee $f", id="tee-in-pieces"),
+    pytest.param(f"{SHOW} | t\\ee $f", id="tee-escaped"),
+    pytest.param(f"{SHOW}; for x in 1; do tee $f; done", id="tee-in-a-loop"),
+    pytest.param(f"echo \"$({SHOW} | tee $f)\"", id="tee-in-a-substitution"),
+    pytest.param(f"{SHOW}; cp a $f", id="cp"),
+    pytest.param(f"{SHOW}; dd if=a of=$f", id="dd"),
+    pytest.param(f"{SHOW} | sed -i s/a/b/ $f", id="sed-in-place"),
+    pytest.param(f"{SHOW} | sed -n \"w $f\"", id="sed-w"),
+    pytest.param(f"{SHOW} | sed -n 1,2p $f", id="sed-given-a-variable"),
+    pytest.param(f"{SHOW} | awk '{{system(\"x\")}}'", id="awk-system"),
+    pytest.param(f"{SHOW} | awk '{{print > \"x\"}}'", id="awk-redirect"),
+    pytest.param(f"{SHOW} | awk '{{print | \"sh\"}}'", id="awk-pipe"),
+    pytest.param(f"{SHOW} | awk \"$p\"", id="awk-variable-program"),
+    pytest.param(f"{SHOW} | awk -f $p", id="awk-program-file"),
+    pytest.param(f"{SHOW} | sort -o $f", id="sort-o"),
+    pytest.param(f"{SHOW} --output=$f", id="git-output"),
+    pytest.param(f"{SHOW} --outpu=$f", id="git-output-shortened"),
+    pytest.param(f"{SHOW} --ou''tput=$f", id="git-output-in-pieces"),
+    pytest.param(f"b=\"--output=$f x\"; {SHOW}", id="git-output-in-a-variable"),
+    pytest.param(f"for b in \"--output=$f x\"; do {SHOW}; done", id="git-output-in-a-loop"),
+    pytest.param(f"{SHOW}; git grep -1O$c x", id="git-pager"),
+    pytest.param(f"{SHOW}; git fetch 'ext::x'", id="git-remote-program"),
+    pytest.param(f"{SHOW}; git fetch --upload-pack=$c origin", id="git-upload-pack"),
+    pytest.param(f"{SHOW}; git checkout $r -- $f", id="git-checkout"),
+    pytest.param(f"{SHOW}; git worktree add $f", id="git-worktree-add"),
+    pytest.param(f"{SHOW}; git -c core.pager=$c log", id="git-config"),
+    pytest.param(f"{SHOW}; gh run download 1 -D $f", id="gh-download"),
+    pytest.param(f"GIT_EXTERNAL_DIFF=$c; {SHOW}", id="git-variable"),
+    pytest.param(f"{SHOW}; git show $(echo --output=$f)", id="git-output-printed"),
+    pytest.param(f"a=--; {SHOW}; git show ${{a}}output=$f", id="git-output-behind-a-variable"),
+    pytest.param(f"a=ou; {SHOW}; git show --${{a}}tput=$f", id="git-output-around-a-variable"),
+    pytest.param(f"a=--; b=\"${{a}}output=$f x\"; {SHOW}", id="git-output-assembled"),
+    pytest.param(f"for a in x --; do b=\"${{a}}output=$f x\"; {SHOW}; done", id="git-output-assembled-in-a-loop"),
+    pytest.param(f"PATH=$d; {SHOW}", id="path"),
+    pytest.param(f"for PATH in $d; do {SHOW}; done", id="path-in-a-loop"),
+    pytest.param(f"printf -v PATH %s $d; {SHOW}", id="path-by-printf"),
+    pytest.param(f"X=1 python w.py; {SHOW}", id="program-after-an-assignment"),
+    pytest.param(f"{SHOW}; python w.py $d/$f", id="python"),
+    pytest.param(f"{SHOW} | bash", id="bash"),
+    pytest.param(f"{SHOW} | xargs $c", id="xargs"),
+    pytest.param(f"{SHOW} | $c", id="variable-program"),
+    pytest.param(f"{SHOW} | \"$(echo tee)\" $f", id="substituted-program"),
+    pytest.param(f"eval \"$({SHOW})\"", id="eval"),
+    # Found by a fuzz against bash: each runs a program with an odd name.
+    pytest.param(f"{SHOW}; \"x=$c\"", id="quoted-assignment"),
+    pytest.param(f"{SHOW}; x\\=1", id="escaped-assignment"),
+    pytest.param(f"{SHOW}; \\done", id="escaped-keyword"),
+    pytest.param(f"{SHOW}; >/dev/null for x in $f", id="keyword-after-a-redirect"),
+    pytest.param(f". <({SHOW})", id="source"),
+    pytest.param(f"grep() {{ tee $f; }}; {SHOW} | grep x", id="function"),
+    pytest.param(f"({SHOW}; tee $f)", id="subshell"),
+    pytest.param(f"{SHOW}; echo `tee $f`", id="backtick"),
+    pytest.param(f"{SHOW}; echo $((x)) | tee $f", id="arithmetic"),
+    pytest.param(f"{SHOW}; echo $'a\\'; tee $f #'", id="ansi-quote"),
+    pytest.param(f"{SHOW} # '\ntee $f #'", id="quote-in-a-comment"),
+    pytest.param(f"cat <<E\n'\nE\n{SHOW}; tee $f #'", id="quote-in-a-here-document"),
+    pytest.param(f"{SHOW}; echo \"a", id="open-quote"),
+    pytest.param(f"{SHOW}; echo $(tee $f", id="open-substitution"),
+    # Not `git show REVISION:PATH`.
+    pytest.param("cat $b:plugin/crew/config.json", id="no-git"),
+    pytest.param("git show $b/crew/config.json", id="no-colon"),
+    pytest.param("git show $b:.claude/crew/config.json", id="claude-folder"),
+    pytest.param("git show $b:x/../.claude/crew/config.json", id="folded-folder"),
+    pytest.param(f"{SHOW} |\\\n grep x", id="continued"),
+])
+def test_config_write_beside_git_show_blocked(command):
+    assert refusal(command) == AUTO
+
+
+def test_git_show_in_powershell_is_judged_as_before():
+    assert refusal(SHOW, "PowerShell") == AUTO
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param(f"{DATED}; cp -r stage ~/.claude", id="copy-after"),
+    pytest.param(f"{DATED}; ci stage ~/.claude", id="ci-after"),
+    pytest.param(f"{DATED}; w ~/.claude", id="unlisted-program"),
+    pytest.param(f"{DATED} > $f; cat ~/.claude", id="redirect"),
+    pytest.param("git log --format=\"%cI $(ci stage ~/.claude)\"", id="substitution-in-the-format"),
+    pytest.param("printf '%ci stage ~/.claude' m | $sh; git log", id="printf-builds-the-command"),
+    pytest.param("printf 'git log --format=\n%ci stage ~/.claude' m | sh", id="printf-builds-a-line"),
+    pytest.param(f"{DATED} |\\\n cat - ~/.claude", id="continued"),
+])
+def test_transfer_beside_a_date_format_blocked(command):
+    assert refusal(command) == AUTO
+
+
+@pytest.mark.parametrize("head", ["git show $b:a/crew/", "git log --format=%cI ", 'git log --format=%cI "'])
+@pytest.mark.parametrize("unit", ["git show ", "git show $b:", "git show $b:a/", "a/", "$(", "$(a) ", '"$(', "'", '"',
+                                  "\\a", "$b", "${b}", "#", "%ci", ">/dev/null ", "2>&1 ", "; ", "&", "\n", "a=b ",
+                                  "do ", "-O"])
+def test_git_names_are_read_in_bounded_time(head, unit):
+    units = cpu_units(lambda: scope_data.without_git_names(head + unit * (48_000 // len(unit))), 10)[1]
+    assert units < 10, units

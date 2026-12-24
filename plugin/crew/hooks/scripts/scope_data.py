@@ -5,6 +5,8 @@ the change it mentions.
 What is only data is found here, and nothing is run:
 
 * `without_reads`: a command that only reads and prints, without what it reads.
+* `without_git_names`: a revision's path and a date format, not read as a config folder and a copy
+  (CLDDEV-288).
 * `only_compiles`: a wildcard's files are compiled by `py_compile`, not run.
 * `blank_message_literals`: the command without its literal commit and PR messages.
 * `slashed_trust_name`, `calls_wildcard`: two shapes the guard refuses (CLDDEV-294).
@@ -318,6 +320,118 @@ def only_compiles(command):
     stages = [stage for pipeline in pipelines or () for stage in pipeline]
     return any(map(_stage_compiles, stages)) and all(
         _stage_compiles(stage) or _stage_reads(stage) or _stage_assigns(stage) for stage in stages)
+
+
+# -- CLDDEV-288: a revision's path and a date format read as a config folder and a copy ------
+# `git show origin/$b:plugin/crew/x` names a path in the repository, not a `crew` folder under
+# `$b`; `%cI` in a git format is a date, not the command `ci`.
+_REVISION_PATH_RE = re.compile(
+    r"""(\bgit[ \t]+show[ \t]+["']?[\w./-]*\$(?:\w+|\{\w+\})):(?=\w[\w.-]*/+crew/)""")
+_COMMIT_DATE_RE = re.compile(r"(%c)[iI]\b")
+_EXPANDED = "\0"  # stands in a word for what a variable or a substitution prints
+_QUOTED = "\1"  # and before a quoted piece: bash reads no keyword and no `NAME=` in one
+_REPORT_TOKEN_RE = re.compile(
+    rf"""(?P<quiet>(?<![^ \t\n;&|(]){_QUIET_REDIRECT})|(?P<end>&&|\|\||[;&|\n])|(?P<gap>[ \t]+)"""
+    r"""|'(?P<single>[^']*)'|(?P<double>")|(?P<call>\$\((?!\())|(?P<close>\))"""
+    r"""|(?P<var>\$(?:\w+|\{\w+\}|[?#$!@*]))|\\(?P<escaped>[^\r\n])|(?P<text>[^\s;&|()<>`'"\\$#]+|(?<=[^\s;&|()])#)""")
+_DOUBLE_TOKEN_RE = re.compile(
+    r"""(?P<close>")|(?P<call>\$\((?!\())|(?P<var>\$(?:\w+|\{\w+\}|[?#$!@*]))"""
+    r"""|\\(?P<escaped>[^\r\n])|(?P<text>[^"\\$`]+|\$(?=["\s]))""")
+_REPORT_DEPTH = 6
+_REPORT_PROGRAMS = frozenset({"cat", "cd", "cut", "date", "echo", "egrep", "fgrep", "grep", "head", "jq", "ls",
+                              "mkdir", "printf", "pwd", "tail", "tr", "true", "wc"})
+_REPORT_SUBCOMMANDS = {
+    "git": {"cat-file", "diff", "fetch", "grep", "log", "ls-files", "ls-tree", "merge-base", "rev-list",
+            "rev-parse", "show", "status", "worktree list"},
+    "gh": {"api", "pr checks", "pr diff", "pr list", "pr view", "run list", "run view"}}
+# Options, also shortened, that make git write a file or run a program, and an option a variable is part of.
+_GIT_ACTS_RE = re.compile(r"--(?:ou|op|ext|textc|up|exe)|-[A-Za-z0-9]*O|.*::|-[^=]*\0|\0[\w=-]", re.DOTALL)
+_OPTION_VALUE_RE = re.compile(r"(?:^|[=\s])-")  # a value that is, or starts, an option
+_SED_PRINTS_RE = re.compile(r"[0-9]+(?:,[0-9]+)?p")
+_AWK_ACTS_RE = re.compile(r"system|getline|[>|@\0]")
+# A name that changes which program runs or what it does.
+_ACTING_NAME_RE = re.compile(r"PATH|IFS|ENV|HOME|PAGER|EDITOR|BASH\w*|GIT_\w*|GH_\w*|LD_\w*|LESS\w*|GREP_\w*")
+
+
+def _report_words(command, pos=0, depth=0):
+    """(simple commands, end) of the Bash text from `pos` to its end or, inside `$( )`, to the closing
+    parenthesis. Each command is its words, `_QUOTED` and `_EXPANDED` in them. (None, pos) when any of it is not
+    read for certain: a redirect to a file, a subshell, a comment, a backtick, a here-document."""
+    commands, words, word, quoted = [], [], None, False
+    while pos < len(command):
+        token = (_DOUBLE_TOKEN_RE if quoted else _REPORT_TOKEN_RE).match(command, pos)
+        if not token:
+            return None, pos
+        kind, pos = token.lastgroup, token.end()
+        if kind == "double" or quoted and kind == "close":
+            quoted, word = not quoted, (word or "") + _QUOTED
+        elif kind == "call":
+            inner, pos = _report_words(command, pos, depth + 1) if depth < _REPORT_DEPTH else (None, pos)
+            if inner is None:
+                return None, pos
+            commands += inner
+            word = (word or "") + _EXPANDED
+        elif kind == "var":
+            word = (word or "") + _EXPANDED
+        elif kind in ("single", "escaped", "text"):
+            word = (word or "") + ("" if kind == "text" else _QUOTED) + token[kind]
+        elif kind == "quiet" and (not words or words[-1] in _LEAD_WORDS):
+            return None, pos  # after a redirect a keyword is a program
+        else:  # a gap, a separator, a quiet redirect or the closing parenthesis ends the word
+            if word is not None:
+                words.append(word)
+            word = None
+            if kind in ("end", "close"):
+                commands.append(words)
+                words = []
+            if kind == "close":
+                return (commands, pos) if depth else (None, pos)
+    if quoted or depth:
+        return None, pos
+    return [*commands, words if word is None else [*words, word]], pos
+
+
+def _only_reports(words):
+    """True when a simple command can only print, make a directory, fetch or set a plain variable."""
+    while words and words[0] in _LEAD_WORDS:
+        words = words[1:]
+    if not words or words in (["done"], ["fi"]):
+        return True
+    program, args = words[0], [word.replace(_QUOTED, "") for word in words[1:]]
+    if any("--ou" in word for word in (program.replace(_QUOTED, ""), *args)):  # git's --output
+        return False
+    if (program == "for" or ASSIGNMENT_RE.match(program)) and any(
+            map(_OPTION_VALUE_RE.search, (program.replace(_QUOTED, ""), *args))):
+        return False
+    if program == "for":
+        return words[2:3] == ["in"] and not _ACTING_NAME_RE.fullmatch(args[0])
+    if ASSIGNMENT_RE.match(program):
+        return all(ASSIGNMENT_RE.match(word) and not _ACTING_NAME_RE.fullmatch(word.partition("=")[0])
+                   for word in words)
+    if program in _REPORT_SUBCOMMANDS:
+        known = _REPORT_SUBCOMMANDS[program]
+        return bool({args[0] if args else "", " ".join(args[:2])} & known) and not (
+            program == "git" and any(map(_GIT_ACTS_RE.match, args)))
+    if program == "sed":
+        return len(args) == 2 and args[0] == "-n" and bool(_SED_PRINTS_RE.fullmatch(args[1]))
+    if program == "awk":
+        args = args[1:] if args and re.fullmatch(r"-F[^\0]+", args[0]) else args
+        return len(args) == 1 and not args[0].startswith("-") and not _AWK_ACTS_RE.search(args[0])
+    # `printf -v NAME` sets a variable.
+    return program in _REPORT_PROGRAMS and not (program == "printf" and args and args[0][:1] in ("-", _EXPANDED))
+
+
+def without_git_names(command):
+    """`command` with the two git spellings above made unlike a folder and a copy, for the
+    machine-config check, and only when every program in it is listed as one that reports. The rest
+    of the text, `/$b` included, stays for that check to judge."""
+    if "git" not in command or len(command) > TEXT_ONLY_LIMIT or re.search(r"[\0\1]", command) or not (
+            _REVISION_PATH_RE.search(command) or _COMMIT_DATE_RE.search(command)):
+        return command
+    commands, _ = _report_words(command)
+    if commands is None or not all(map(_only_reports, commands)):
+        return command
+    return _COMMIT_DATE_RE.sub(r"\1_", _REVISION_PATH_RE.sub(r"\1,", command))
 
 
 # The Bash words `reaches` can follow. Each alternative starts differently and none can end
