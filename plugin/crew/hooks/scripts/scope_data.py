@@ -1308,6 +1308,7 @@ class Budget:
 
     def __init__(self):
         self.growth, self.folders, self.end, self.paths = _READING_GROWTH, _READING_FOLDERS, None, {}
+        self.home = os.path.expanduser("~").replace("\\", "/").lower()
 
     def check(self):
         """Called before every step whose number the command decides."""
@@ -1623,7 +1624,6 @@ def _extracts(word):
 
 def _stage_may_write(stage, folder, named, untried, budget):
     """True when a word of one stage may be the machine config and is not only read."""
-    home = os.path.expanduser("~").replace("\\", "/").lower()
     words = [*stage.words, (".", False)] if folder and stage.program in _UNPACKS else stage.words
     for place, (word, target) in enumerate(words):
         budget.check()
@@ -1633,7 +1633,8 @@ def _stage_may_write(stage, folder, named, untried, budget):
         fills = not target and (stage.unpacks if place == len(stage.words) else stage.fills(place))
         # A word that starts with a value not known may name a path of its own.
         for base in dict.fromkeys((folder, "" if _HIDDEN_RE.match(word) else folder)):
-            if _may_be_config(word, base, written, home) or fills and _may_be_config(word, base, "folder", home):
+            uses = (written, "folder") if fills else (written,)
+            if any(_may_be_config(word, base, use, budget.home) for use in uses):
                 return True
     return False
 
@@ -1644,9 +1645,13 @@ def _may_name_config(command, powershell, untried, named, budget):
     assigned counts as written, since the place it is used in may not show it."""
     command = command.replace("=", " = ") if untried else command
     for text in _programs_in(command, powershell):
-        folder = ""
+        folder, judged = "", {}  # the folder after each pipeline judged, by its text and folder
         for pipeline in re.split(r"[;&\n(){}]", re.sub(r"&>>?|>>|>\||>&", ">", text)):
             budget.check()
+            key = pipeline, folder
+            if key in judged:
+                folder = judged[key]
+                continue
             stages = [_stage_words(stage) for stage in pipeline.split("|")]
             reads = all(program in _ONLY_READS for program, _ in stages) and not untried
             for program, words in stages:
@@ -1658,6 +1663,7 @@ def _may_name_config(command, powershell, untried, named, budget):
                 words = [word for word in words if word[1]] if reads else words
                 if words and _stage_may_write(_Operands(program, words), folder, named, untried, budget):
                     return True
+            judged[key] = folder
     return False
 
 
@@ -1669,13 +1675,14 @@ def assigned_readings(command, tool, budget=None):
     budget.end = budget.end or time.monotonic() + _READING_SECONDS
     if not re.search(r"[$%`]", command):
         return
+    # The command itself, and without its quotes, is judged before this with the same check.
+    seen = {command, re.sub(r"[\"'\\]", "", command)}
     command = _HIDDEN_RE.sub(" ", command)
     powershell = tool != "Bash"
     fold = str.lower if powershell else str
     names, untried, hits = _choices(command, fold, budget)
     base = command if powershell else _without_settings(command, names, hits)
     named = "crew" in command.lower() or ".claude" in command.lower()
-    seen = set()
     for values in itertools.product(*names.values()):
         # What is not tried still shows, as a name that may be anything.
         chosen = {**dict(zip(names, values)), **dict.fromkeys(untried, _UNTRIED)}

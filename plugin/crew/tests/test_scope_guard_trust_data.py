@@ -1214,6 +1214,23 @@ def test_random_long_commands_are_judged_in_bounded_time(seed):
     assert (bool(reason), units < 20) == (True, True), units
 
 
+@pytest.mark.parametrize("command", [
+    pytest.param(f"cp {'a/' * 1100} $OUT; W={'a/' * 60}; {'cp $W $OUT; ' * 100}", id="paths"),
+    pytest.param(f"read z; {TWICE}echo $q $r $s $t; cp -t a {MANY}", id="operands"),
+    pytest.param(f"read z; {TWICE}echo $q $r $s $t; {'cd $z/a; cp $z a; ' * 190}", id="folders-and-copies"),
+    pytest.param(f"{TWICE}echo $q $r $s $t; cp x {'-I$a ' * 770}", id="options-not-set"),
+    pytest.param(f"{TWICE}read z; echo $r $s $t; cp x {'-I$q$z ' * 540}", id="options-not-known"),
+])
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+def test_the_whole_trust_judgement_is_bounded_when_no_rule_refuses_early(command, tool):
+    """The worst case: every other check runs to its end, and then the added reading does all the
+    work its budget allows. 40 units are about 5 s, and the hook has 15 s."""
+    if tool == "PowerShell":
+        command = re.sub(r"\b(\w)=", r"$\1=", command.replace("read z", "$z=Get-X"))
+    assert len(command) <= scope_guard._INLINE_LIMIT  # pylint: disable=protected-access
+    assert cpu_units(lambda: refusal(command, tool), 40)[1] < 40
+
+
 def test_many_assignments_are_judged_in_bounded_time():
     command = "".join(f"n{i}=v{i}; echo $n{i}\n" for i in range(1500)) + f"C=crew; {INTO}"
     reason, units = cpu_units(lambda: refusal(command), 60)
