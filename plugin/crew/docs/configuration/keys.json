@@ -2323,7 +2323,7 @@
       "valuesByOs": null,
       "type": "list holding \"verify-trust\" (empty is off)",
       "source": "hooks/scripts/crew_runapproval.py",
-      "summary": "Which command classes may use the owner's one-run approval route. Empty is OFF: no request is recorded and `/crew:allow-run` mints nothing. The one class is `\"verify-trust\"` (a model-run `verify_trust.py` verb). Machine file only, by hand: `/crew:config` and `crew_config.py --set` refuse it; `--rebuild` and `--restore` keep the file's own value.",
+      "summary": "Which command classes may use the owner's one-run approval route. Keep it empty until a follow-up security ticket lands: a receipt is not proof you typed the command. Empty is OFF: no request is recorded and `/crew:allow-run` mints nothing. The one class is `\"verify-trust\"` (a model-run `verify_trust.py` verb). Machine file only, by hand: `/crew:config` and `crew_config.py --set` refuse it; `--rebuild` and `--restore` keep the file's own value.",
       "since": "1.3.161",
       "blank": {
         "repo": "not in this layer",

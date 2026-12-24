@@ -666,10 +666,14 @@ landing in the last moment between that check and the replace; the
 direct-edit caveat below covers it. So no crew command turns the route on,
 back on after you removed it, or wider. That is the config writer's rule; it
 does not stop a tool that edits the file directly.
-<code>/crew:allow-run</code> has its own command file. It is a
-tripwire, not a sandbox: a child Claude that resumes your session is handed
-your session's id, and only the guard's refusal of that command stands in
-front of it. The configuration reference's "The owner-typed run approval"
+<code>/crew:allow-run</code> has its own command file.</p>
+<p><strong>Keep the run-approval class off for now.</strong> A receipt is not proof that you
+typed the command: the prompt hook also runs for scheduled tasks and messages
+from another session, and is told nothing about where a prompt came from.
+Leave it off until a separate harness fix lands (a follow-up security ticket).
+It is a tripwire, not a sandbox: a child Claude that resumes your session is
+handed your session's id, and the guard refuses only the forms of that command
+it can read. The configuration reference's "The owner-typed run approval"
 section says what it stops and what it does not.</p>
 <ul>
 <li><code>/crew:config</code> shows where every value comes from, and sets either file

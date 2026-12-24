@@ -1079,7 +1079,10 @@ writer's rule: it does not stop a tool that edits the file directly.
 `plugin/crew/commands/allow-run.md`
 ships (CLDDEV-171; `crew_help.GROUPS` "specialist", the 41-command count sites).
 Measured on Claude Code 2.1.334: the prompt hook receives the raw typed
-`/<plugin>:allow-run <id>` with a command file and with none. The store protection and the session binding are tripwires:
+`/<plugin>:allow-run <id>` with a command file and with none. A receipt is not proof the owner typed it:
+UserPromptSubmit also fires for scheduled tasks and cross-session messages, with
+no origin field (review of PR #943, not measured here), so the class stays off
+until a follow-up security ticket's harness fix lands. The store protection and the session binding are tripwires:
 the stores and the hook payload belong to the same OS user. The store name is
 also read through globs and unexpanded variables beside it
 (`crew_runapproval._veiled_store`). DERIVED (R-20): the triggers are

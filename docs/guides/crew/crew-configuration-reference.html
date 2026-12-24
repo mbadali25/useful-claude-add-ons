@@ -383,12 +383,18 @@ runs when they do (inferred from git's documented behaviour, not measured here).
 Each pass is logged to <code>.crew/guard.log</code> with the policy <code>gitAllow:&lt;value&gt;</code>.</p>
 <h2 id="the-owner-typed-run-approval-approvalsrun-crew-13161">The Owner-Typed Run Approval (<code>approvals.run</code>, Crew 1.3.161)</h2>
 <p>A few commands are the owner's alone. Until crew 1.3.161 the only way to run
-one was a person at a terminal. With this route on, an agent can ASK and only
-the owner can answer: the refused command becomes a request, you type
+one was a person at a terminal. With this route on, an agent can ASK and the
+owner answers: the refused command becomes a request, you type
 <code>/crew:allow-run &lt;id&gt;</code> in your own prompt, and the agent re-runs the exact
 command once with <code>--receipt &lt;id&gt;</code>. First class, and the only one in this
 version: <code>verify-trust</code> (<code>verify_trust.py approve</code>, and <code>revoke</code>,
 <code>allow-owner</code>, <code>disallow-owner</code> when you open them).</p>
+<p><strong>Keep this class off for now.</strong> A receipt is not proof that you typed
+<code>/crew:allow-run</code>. The hook runs on UserPromptSubmit, which also fires for
+prompts you did not type, such as scheduled tasks and messages from another
+session, and its payload has no field saying where a prompt came from. Leave
+<code>approvals.run.classes</code> empty until a separate harness fix lands (a follow-up
+security ticket).</p>
 <p><strong>The keys are read from the machine file only, and are off by default.</strong>
 <code>crew_runapproval.settings</code> reads <code>~/.claude/crew/config.json</code> and nothing
 else: a repo file cannot turn the route on (a repo copy is ignored and
@@ -459,7 +465,8 @@ child that resumes this session is NOT another session: measured on Claude
 Code 2.1.326 (Windows), the prompt hook of <code>claude -p --resume &lt;sid&gt;</code>, prompt
 as an argument or on stdin, is handed <code>&lt;sid&gt;</code> itself, also while another
 process was mid-turn on the same session. The session binding does not stop
-that child; only the guard's refusals below stand in front of it.</p>
+that child; the guard's refusals below catch the forms they can read, and no
+others.</p>
 <p><strong>What stops a session answering for you, and what does not.</strong> Only while
 a class is on: with <code>approvals.run.classes</code> empty or absent (the default) the
 scope guard judges none of this and refuses nothing new, because no receipt
@@ -1956,7 +1963,7 @@ by tier (R-01, R-35, R-A1, R-36) calls <code>crew_tiers.resolve</code>.</p>
 <td><code>[]</code></td>
 <td>list holding "verify-trust" (empty is off) (coerced in <code>plugin/crew/hooks/scripts/crew_runapproval.py</code>)</td>
 <td>1.3.161</td>
-<td>Which command classes may use the owner's one-run approval route. Empty is OFF: no request is recorded and <code>/crew:allow-run</code> mints nothing. The one class is <code>"verify-trust"</code> (a model-run <code>verify_trust.py</code> verb). Machine file only, by hand: <code>/crew:config</code> and <code>crew_config.py --set</code> refuse it; <code>--rebuild</code> and <code>--restore</code> keep the file's own value.</td>
+<td>Which command classes may use the owner's one-run approval route. Keep it empty until a follow-up security ticket lands: a receipt is not proof you typed the command. Empty is OFF: no request is recorded and <code>/crew:allow-run</code> mints nothing. The one class is <code>"verify-trust"</code> (a model-run <code>verify_trust.py</code> verb). Machine file only, by hand: <code>/crew:config</code> and <code>crew_config.py --set</code> refuse it; <code>--rebuild</code> and <code>--restore</code> keep the file's own value.</td>
 </tr>
 <tr>
 <td><code>approvals.run.ttlSeconds</code></td>

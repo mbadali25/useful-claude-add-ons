@@ -407,7 +407,8 @@ KEY_META = {
     # Written by hand only: crew_config.MACHINE_REFUSED / REPO_REFUSED refuse a --set of them,
     # and --save-profile, --rebuild and --restore keep the file's block (MACHINE_HAND_EDIT).
     "approvals.run.classes": _row(
-        "Which command classes may use the owner's one-run approval route. Empty is OFF: no "
+        "Which command classes may use the owner's one-run approval route. Keep it empty until a "
+        "follow-up security ticket lands: a receipt is not proof you typed the command. Empty is OFF: no "
         "request is recorded and `/crew:allow-run` mints nothing. The one class is "
         "`\"verify-trust\"` (a model-run `verify_trust.py` verb). Machine file only, by hand: "
         "`/crew:config` and `crew_config.py --set` refuse it; `--rebuild` and `--restore` keep "

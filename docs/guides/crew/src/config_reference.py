@@ -442,12 +442,19 @@ RUN_APPROVAL_SECTION = """\
 ## The owner-typed run approval (`approvals.run`, crew 1.3.161)
 
 A few commands are the owner's alone. Until crew 1.3.161 the only way to run
-one was a person at a terminal. With this route on, an agent can ASK and only
-the owner can answer: the refused command becomes a request, you type
+one was a person at a terminal. With this route on, an agent can ASK and the
+owner answers: the refused command becomes a request, you type
 `/crew:allow-run <id>` in your own prompt, and the agent re-runs the exact
 command once with ` --receipt <id>`. First class, and the only one in this
 version: `verify-trust` (`verify_trust.py approve`, and `revoke`,
 `allow-owner`, `disallow-owner` when you open them).
+
+**Keep this class off for now.** A receipt is not proof that you typed
+`/crew:allow-run`. The hook runs on UserPromptSubmit, which also fires for
+prompts you did not type, such as scheduled tasks and messages from another
+session, and its payload has no field saying where a prompt came from. Leave
+`approvals.run.classes` empty until a separate harness fix lands (a follow-up
+security ticket).
 
 **The keys are read from the machine file only, and are off by default.**
 `crew_runapproval.settings` reads `~/.claude/crew/config.json` and nothing
@@ -523,7 +530,8 @@ child that resumes this session is NOT another session: measured on Claude
 Code 2.1.326 (Windows), the prompt hook of `claude -p --resume <sid>`, prompt
 as an argument or on stdin, is handed `<sid>` itself, also while another
 process was mid-turn on the same session. The session binding does not stop
-that child; only the guard's refusals below stand in front of it.
+that child; the guard's refusals below catch the forms they can read, and no
+others.
 
 **What stops a session answering for you, and what does not.** Only while
 a class is on: with `approvals.run.classes` empty or absent (the default) the
