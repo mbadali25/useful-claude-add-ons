@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.336**: Docs check pre-landing mode. A build branch with no version bump can now pass the pre-review docs check and reach review, and `/crew:done` refuses changed plugin content whose version did not move up.
 - **obsidian-vault 0.5.13 and crew 1.3.335**: Recall ranks over the whole vault. Vault recall now reads every note and ranks rare words higher, so strong matches are no longer missed and snippets end at sentence ends.
-- **crew 1.3.334**: Flake-count wording, pidfile retry and relay comment. Small cleanups to a test, a changelog line and the session-relay agent file; no behaviour change.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

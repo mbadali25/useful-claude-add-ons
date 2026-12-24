@@ -81,7 +81,7 @@ after the review receipt"), and the build branch carries none: it declares the v
 version-drift check reports `<plugin>: <source>/ has changed since version <X> was set` on a build branch
 that changes plugin content; that is expected until landing and is not a finding. `--pending-bump`
 (L-0511) says so mechanically: it prints that drift as `pending at land: ...` and exits 0 for that check
-alone, every other check unchanged; verify rule 0 and CI's Marketplace job on a DRAFT pull request pass it,
+alone, every other check unchanged; three verify rules and CI's Marketplace job on a DRAFT pull request pass it,
 and it is ignored on branch `main`. A ready pull request (the `ready_for_review` event re-runs the job) and
 every push to `main` run the full check. The stale-copy bug
 CLAUDE.md's first stop-and-ask names is closed at land, where the bump is made and the same check must
@@ -91,6 +91,7 @@ declared by no open PR branch and no other worktree's `plugin.json`, the branch 
 CHANGELOG edits add sections and never rename a heading, `python3 scripts/check-marketplace.py` exits 0.
 
 **Why.** `claude plugin update` compares declared versions, not contents (CLAUDE.md "Stop and ask").
+The three rules, the docs check's pre-landing mode and how both fit this order: `docs/crew/pre-landing.md`.
 6 findings, 5 change sets, but every check names this repository's files, so it is overlay by nature.
 
 **Self-check.** On the build branch: `git diff origin/main -- plugin/crew/.claude-plugin/plugin.json

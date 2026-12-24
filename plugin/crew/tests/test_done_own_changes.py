@@ -70,7 +70,7 @@ def _changelog_with(entry, section="## [Unreleased]"):
 
 def _world(tmp_path, stage, entry="- `crew` 1.0.1: app counts to two",
            section="## [1.0.1] - 2026-10-09", own_workflow=False, refresh_own_map=True,
-           main_entry=None, receipt=True):
+           main_entry=None, receipt=True, bump=True):
     """Build the world at `stage`. Returns the checkout to judge."""
     root = tmp_path / "repo"
     root.mkdir()
@@ -107,12 +107,13 @@ def _world(tmp_path, stage, entry="- `crew` 1.0.1: app counts to two",
     _commit(root, "another PR: other code and a workflow", **other)
     _git(root, "checkout", "-q", "T-0001-work")
     _git(root, "merge", "-q", "--no-edit", "main")
-    version = {".claude-plugin__marketplace.json": _market("1.0.1")}
+    version = {".claude-plugin__marketplace.json": _market("1.0.1")} if bump else {}
     if entry:
         version["CHANGELOG.md"] = (_changelog_with(entry, section) if not main_entry else
                                    _changelog_with(main_entry).replace(
                                        "## [Unreleased]\n", f"## [Unreleased]\n\n{entry}\n"))
-    _commit(root, f"crew 1.0.1: version for {T}", **version)
+    if version:
+        _commit(root, f"crew 1.0.1: version for {T}" if bump else f"{T}: changelog", **version)
     if receipt:
         _write(root, f".work/tickets/{T}/review.json",
                json.dumps({"ticket": T, "base": base, "head": reviewed}))
@@ -133,7 +134,9 @@ def _world(tmp_path, stage, entry="- `crew` 1.0.1: app counts to two",
     return root
 
 
-def _docs(root):
+def _docs(root, pending_bump=False):
+    if pending_bump:
+        return crew_docs_check.ticket_docs(str(root), T, pending_bump=True)
     return crew_docs_check.ticket_docs(str(root), T)
 
 
@@ -186,6 +189,403 @@ def test_an_entry_only_merged_main_added_is_not_the_tickets(tmp_path, stage):
                   main_entry="- `crew` 1.0.1: written by another PR")
 
     assert _row(_docs(root), "CHANGELOG.md (crew")["verdict"] == "MISSING"
+
+
+# --- (a2) the version bump: owner decision 2026-12-01 ("Pre-landing mode") -------
+#
+# /crew:done (no flag) refuses the ticket's changed plugin content when its version
+# did not move over the ticket's own range, whatever the CHANGELOG says: a line that
+# names the unchanged version no longer satisfies it, so a forgotten bump cannot pass.
+# Only the pre-review call (`--pending-bump`) reports the unbumped build as `pending
+# at land`, and only before landing: once the landing merge is the range, it is strict.
+
+@pytest.mark.parametrize("stage", STAGES)
+def test_no_bump_is_missing_at_every_moment(tmp_path, stage):
+    root = _world(tmp_path, stage, entry=None, bump=False)
+
+    row = _row(_docs(root), "CHANGELOG.md (crew")
+
+    assert (row["doc"], row["verdict"]) == ("CHANGELOG.md (crew 1.0.0)", "MISSING"), row
+    assert "no version bump" in row["reason"], row
+
+
+@pytest.mark.parametrize("stage", STAGES)
+def test_an_old_version_line_without_a_bump_is_missing(tmp_path, stage):
+    root = _world(tmp_path, stage, entry="- `crew` 1.0.0: app counts to two",
+                  section="## [Unreleased]", bump=False)
+
+    got = _docs(root)
+
+    assert _row(got, "CHANGELOG.md (crew")["verdict"] == "MISSING", got
+    assert got["status"] == "missing"
+
+
+def test_pending_bump_before_landing_is_pending_at_land(tmp_path):
+    root = _world(tmp_path, "pre-land", entry=None, bump=False)
+
+    got = _docs(root, pending_bump=True)
+
+    row = _row(got, "CHANGELOG.md (crew")
+    assert (row["doc"], row["verdict"]) == ("CHANGELOG.md (crew 1.0.0)", "pending at land"), got
+    assert got["status"] == "ok", got
+
+
+@pytest.mark.parametrize("stage", ("landed", "later"))
+def test_pending_bump_after_landing_is_strict(tmp_path, stage):
+    root = _world(tmp_path, stage, entry=None, bump=False)
+
+    got = _docs(root, pending_bump=True)
+
+    assert _row(got, "CHANGELOG.md (crew")["verdict"] == "MISSING", got
+
+
+def test_pending_bump_still_finds_the_bumped_entry(tmp_path):
+    root = _world(tmp_path, "pre-land")
+
+    row = _row(_docs(root, pending_bump=True), "CHANGELOG.md (crew")
+
+    assert (row["doc"], row["verdict"]) == ("CHANGELOG.md (crew 1.0.1)", "updated"), row
+
+
+# --- (a3) review 1: the range the version is compared over ------------------------
+#
+# The flag waives only a range KNOWN to be pre-landing (F2), and the strict run never
+# credits a bump it cannot tell is this ticket's: when own_changes falls back to every
+# path since the base, or HEAD is on the integration branch, a version that moved since
+# the base may be another landing's, so the row is `unknown`, never `updated` (F1).
+
+def _main_bumped_world(tmp_path):
+    """The ticket forgot its bump; before it lands another PR bumps crew to 1.0.1 on
+    main with its own line, and the ticket merges main (review 1's P5)."""
+    root = tmp_path / "repo"
+    root.mkdir()
+    _git(root, "init", "-q", "-b", "main")
+    _git(root, "config", "user.email", "t@example.invalid")
+    _git(root, "config", "user.name", "T")
+    _git(root, "config", "core.autocrlf", "false")
+    _commit(root, "fixture", **{
+        ".gitignore": ".work/\n.crew/.*\n",
+        ".claude-plugin__marketplace.json": _market("1.0.0"),
+        "CHANGELOG.md": CHANGELOG, "TODO.md": "# TODO\n",
+        "plugin__crew__hooks__scripts__app.py": "x = 1\n",
+        "plugin__crew__hooks__scripts__b.py": "b = 1\n"})
+    _git(root, "checkout", "-qb", "T-0001-work")
+    os.makedirs(os.path.join(str(root), ".work", "tickets", T), exist_ok=True)
+    assert scope_base.record(str(root), T)[1] == "recorded"
+    _commit(root, f"{T}: the change", **{"plugin__crew__hooks__scripts__app.py": "x = 2\n"})
+    _git(root, "checkout", "-q", "main")
+    _commit(root, "another PR: crew 1.0.1", **{
+        "plugin__crew__hooks__scripts__b.py": "b = 2\n",
+        ".claude-plugin__marketplace.json": _market("1.0.1"),
+        "CHANGELOG.md": _changelog_with("- `crew` 1.0.1: b counts to two")})
+    _git(root, "checkout", "-q", "T-0001-work")
+    _git(root, "merge", "-q", "--no-edit", "main")
+    return root
+
+
+def test_main_bumped_before_the_ticket_landed_is_strict_missing(tmp_path):
+    # F3: the version is compared with merged main's (1.0.1), never the base's (1.0.0),
+    # so main's bump and main's line are not this ticket's.
+    root = _main_bumped_world(tmp_path)
+
+    row = _row(_docs(root), "CHANGELOG.md (crew")
+
+    assert (row["doc"], row["verdict"]) == ("CHANGELOG.md (crew 1.0.1)", "MISSING"), row
+    assert "no version bump" in row["reason"], row
+
+
+def test_main_bumped_before_the_ticket_landed_is_pending_with_the_flag(tmp_path):
+    root = _main_bumped_world(tmp_path)
+
+    got = _docs(root, pending_bump=True)
+
+    row = _row(got, "CHANGELOG.md (crew")
+    assert (row["doc"], row["verdict"]) == ("CHANGELOG.md (crew 1.0.1)", "pending at land"), got
+    assert got["status"] == "ok", got
+
+
+def _main_bumped_detached(tmp_path):
+    root = _main_bumped_world(tmp_path)
+    _detach(root)
+    return root
+
+
+def _later_no_receipt(tmp_path):
+    root = _world(tmp_path, "later", entry=None, bump=False, receipt=False)
+    return root
+
+
+def _later_on_main(tmp_path):
+    root = _world(tmp_path, "later", entry=None, bump=False)
+    _git(root, "checkout", "-q", "main")
+    return root
+
+
+def _later_detached(tmp_path):
+    root = _world(tmp_path, "later", entry=None, bump=False)
+    _detach(root)
+    return root
+
+
+@pytest.mark.parametrize("build", [_main_bumped_detached, _later_no_receipt, _later_on_main,
+                                   _later_detached],
+                         ids=["P5-pre-land-detached", "P2-later-no-receipt", "P3-later-on-main",
+                              "P4-later-detached"])
+@pytest.mark.parametrize("pending_bump", [False, True], ids=["strict", "flag"])
+def test_a_forgotten_bump_whose_range_cannot_be_told_is_unknown(tmp_path, build, pending_bump):
+    # Another landing bumped crew since the base and wrote its line; the ticket did
+    # neither. Whose bump it is cannot be told, so the row is `unknown` (exit 1).
+    root = build(tmp_path)
+
+    got = _docs(root, pending_bump=pending_bump)
+
+    row = _row(got, "CHANGELOG.md (crew")
+    assert row["verdict"] == "unknown", got
+    assert "could not tell whether this ticket made the bump" in row["reason"], row
+    assert crew_docs_check.exit_code(got) == 1
+
+
+@pytest.mark.parametrize("build,remedy", [
+    (_later_on_main, "cannot be closed on the integration branch"),
+    (_later_no_receipt, "run /crew:done BEFORE landing"),
+    (_later_detached, "check out the ticket branch or the close branch"),
+    (_main_bumped_detached, "HEAD is detached"),
+], ids=["integration-branch", "no-receipt-after-landing", "detached-later", "detached-pre-land"])
+def test_each_unknown_names_its_remedy(tmp_path, build, remedy):
+    # Review 2, D1/D2/D4: the row says what to do, not just that it cannot tell.
+    root = build(tmp_path)
+
+    row = _row(_docs(root), "CHANGELOG.md (crew")
+
+    assert row["verdict"] == "unknown", row
+    assert remedy in row["reason"], row
+    assert "ticket branch or the close branch" in row["reason"] or "BEFORE landing" in row["reason"]
+
+
+# --- review 2, N1: an entry another landing added is not this ticket's to credit --------
+
+def _added_by_another_pr(tmp_path, empty_start=False):
+    """After the ticket's base another PR adds plugin `new` 0.1.0 with its own CHANGELOG
+    line; the ticket merges main and changes `plugin/new/` with no bump. `empty_start`:
+    `new` is already listed at the base, with an empty version (review 3, R6)."""
+    root = tmp_path / "repo"
+    root.mkdir()
+    _git(root, "init", "-q", "-b", "main")
+    _git(root, "config", "user.email", "t@example.invalid")
+    _git(root, "config", "user.name", "T")
+    _git(root, "config", "core.autocrlf", "false")
+    start_market = (json.dumps({"name": "m", "plugins": [
+        {"name": "crew", "source": "./plugin/crew", "version": "1.0.0"},
+        {"name": "new", "source": "./plugin/new", "version": ""}]}, indent=2) + "\n"
+                    if empty_start else _market("1.0.0"))
+    _commit(root, "fixture", **{
+        ".gitignore": ".work/\n.crew/.*\n", ".claude-plugin__marketplace.json": start_market,
+        "CHANGELOG.md": CHANGELOG, "TODO.md": "# TODO\n",
+        "plugin__crew__hooks__scripts__app.py": "x = 1\n"})
+    _git(root, "checkout", "-qb", "T-0001-work")
+    os.makedirs(os.path.join(str(root), ".work", "tickets", T), exist_ok=True)
+    assert scope_base.record(str(root), T)[1] == "recorded"
+    _git(root, "checkout", "-q", "main")
+    market = json.dumps({"name": "m", "plugins": [
+        {"name": "crew", "source": "./plugin/crew", "version": "1.0.0"},
+        {"name": "new", "source": "./plugin/new", "version": "0.1.0"}]}, indent=2) + "\n"
+    _commit(root, "another PR: plugin new 0.1.0", **{
+        "plugin__new__x.py": "n = 1\n", ".claude-plugin__marketplace.json": market,
+        "CHANGELOG.md": _changelog_with("- `new` 0.1.0: first release")})
+    _git(root, "checkout", "-q", "T-0001-work")
+    _git(root, "merge", "-q", "--no-edit", "main")
+    _commit(root, f"{T}: change new", **{"plugin__new__x.py": "n = 2\n"})
+    return root
+
+
+def _added_detached(tmp_path):
+    root = _added_by_another_pr(tmp_path)
+    _detach(root)
+    return root
+
+
+def _added_on_main(tmp_path):
+    root = _added_by_another_pr(tmp_path)
+    _git(root, "checkout", "-q", "main")
+    _git(root, "merge", "-q", "--no-ff", "-m", "Merge pull request #2 from o/T-0001-work",
+         "T-0001-work")
+    return root
+
+
+def _added_no_receipt(tmp_path):
+    root = _added_on_main(tmp_path)
+    _git(root, "checkout", "-qb", "T-0001-done")
+    return root
+
+
+def _added_empty_start_detached(tmp_path):
+    root = _added_by_another_pr(tmp_path, empty_start=True)
+    _detach(root)
+    return root
+
+
+@pytest.mark.parametrize("build", [_added_detached, _added_on_main, _added_no_receipt,
+                                   _added_empty_start_detached],
+                         ids=["detached", "main", "no-receipt-after-landing",
+                              "empty-start-version"])
+@pytest.mark.parametrize("pending_bump", [False, True], ids=["strict", "flag"])
+def test_an_entry_another_pr_added_is_not_credited_on_an_untold_range(tmp_path, build,
+                                                                     pending_bump):
+    root = build(tmp_path)
+
+    got = _docs(root, pending_bump=pending_bump)
+
+    row = _row(got, "CHANGELOG.md (new")
+    assert row["verdict"] == "unknown", got
+    assert "could not tell whether this ticket added the entry" in row["reason"], row
+    assert crew_docs_check.exit_code(got) == 1
+
+
+def test_an_entry_the_ticket_added_on_a_told_range_is_still_updated(tmp_path):
+    # The converse: on the ticket branch the range is the ticket's own, so a new entry
+    # with its own line is credited (the N1 rule only bites on an untold range).
+    root = _added_by_another_pr(tmp_path)
+    _write(root, "plugin/second/y.py", "z = 1\n")
+    market = json.dumps({"name": "m", "plugins": [
+        {"name": "crew", "source": "./plugin/crew", "version": "1.0.0"},
+        {"name": "new", "source": "./plugin/new", "version": "0.1.0"},
+        {"name": "second", "source": "./plugin/second", "version": "0.1.0"}]}, indent=2) + "\n"
+    _commit(root, f"{T}: plugin second", **{
+        ".claude-plugin__marketplace.json": market,
+        "CHANGELOG.md": _changelog_with("- `second` 0.1.0: first\n- `new` 0.1.0: first release")})
+
+    got = _docs(root)
+
+    assert _row(got, "CHANGELOG.md (second")["verdict"] == "updated", got
+
+
+# --- review 2, N5: landed is None, never False, when git cannot say --------------
+
+def _on_main(root):
+    _git(root, "checkout", "-q", "main")
+
+
+def test_head_on_integration_compares_the_full_ref(tmp_path):
+    # N5: a tag also named `main` makes `symbolic-ref --short` print `heads/main`; the
+    # shared test compares the full ref, so HEAD on main is still on main.
+    # Review 3, R1: the integration ref is resolved by git, so a name git finds ambiguous
+    # (`main`, once a tag shares it) or a ref that does not exist is None, never a guess.
+    root = _world(tmp_path, "pre-land")
+    top = str(root)
+    assert crew_refresh_check.head_on_integration(top, "main") is False
+    _git(root, "checkout", "-q", "main")
+    assert crew_refresh_check.head_on_integration(top, "main") is True
+    _git(root, "tag", "main")
+    assert crew_refresh_check.head_on_integration(top, "refs/heads/main") is True
+    assert crew_refresh_check.head_on_integration(top, "main") is None
+    assert crew_refresh_check.head_on_integration(top, "origin/main") is None
+    _detach(root)
+    assert crew_refresh_check.head_on_integration(top, "refs/heads/main") is None
+
+
+@pytest.mark.parametrize("remote,value", [
+    ("origin", "origin/main"), ("origin", "remotes/origin/main"),
+    ("upstream", "refs/remotes/upstream/main"), ("fork/up", "fork/up/main"),
+    ("fork/up", "remotes/fork/up/main"), ("fork/up", "refs/remotes/fork/up/main"),
+], ids=["origin", "remotes-prefix", "full-remote-ref", "slash-remote",
+        "slash-remote-remotes-prefix", "slash-remote-full-ref"])
+def test_head_on_integration_reads_every_remote_spelling(tmp_path, remote, value):
+    root = _world(tmp_path, "pre-land")
+    top = str(root)
+    bare = tmp_path / "remote.git"
+    _git(tmp_path, "init", "-q", "--bare", str(bare))
+    _git(root, "remote", "add", remote, str(bare))
+    _git(root, "push", "-q", remote, "main")
+    assert crew_refresh_check.head_on_integration(top, value) is False
+    _git(root, "checkout", "-q", "main")
+    assert crew_refresh_check.head_on_integration(top, value) is True
+
+
+def test_own_changes_landed_is_none_when_merged_main_names_no_ref(tmp_path, monkeypatch):
+    # Review 3, R5: merged_main never answers a commit without a ref today; if it ever
+    # does, whether HEAD is on the integration branch cannot be told -- None, not False.
+    root = _world(tmp_path, "pre-land")
+    top = str(root)
+    base = scope_base.resolve(top, T)[0]
+    monkeypatch.setattr(crew_refresh_check.merged_main, "resolve", lambda *_a, **_k: {
+        "ref": None, "commit": base, "applies": False, "reason": "no ref"})
+
+    own = crew_refresh_check.own_changes(top, base, T)
+
+    assert (own["told"], own["landed"]) == (True, None), own
+
+
+def test_own_changes_landed_is_false_on_a_ticket_branch_that_merged_main(tmp_path):
+    # Review 3, R6: the `applies` short-circuit's own answer -- a ticket branch that
+    # merged a main moved past its start is before landing.
+    root = _world(tmp_path, "pre-land")
+    top = str(root)
+    base = scope_base.resolve(top, T)[0]
+
+    own = crew_refresh_check.own_changes(top, base, T)
+
+    assert (own["told"], own["narrowed"], own["landed"]) == (True, True, False), own
+
+
+def test_own_changes_landed_is_none_when_git_cannot_name_the_branch(tmp_path, monkeypatch):
+    # Main has not moved past the ticket's start, so merged_main does not apply and the
+    # on-integration-branch test decides `landed`.
+    root = tmp_path / "repo"
+    root.mkdir()
+    _git(root, "init", "-q", "-b", "main")
+    _git(root, "config", "user.email", "t@example.invalid")
+    _git(root, "config", "user.name", "T")
+    _git(root, "config", "core.autocrlf", "false")
+    _commit(root, "fixture", **{".gitignore": ".work/\n", "a.py": "x = 1\n"})
+    _git(root, "checkout", "-qb", "T-0001-work")
+    os.makedirs(os.path.join(str(root), ".work", "tickets", T), exist_ok=True)
+    assert scope_base.record(str(root), T)[1] == "recorded"
+    _commit(root, f"{T}: change", **{"a.py": "x = 2\n"})
+    base = scope_base.resolve(str(root), T)[0]
+    assert crew_refresh_check.own_changes(str(root), base, T)["landed"] is False
+    real = crew_refresh_check.git_out
+
+    def blind(top, *args):
+        return None if args[:1] == ("symbolic-ref",) else real(top, *args)
+
+    monkeypatch.setattr(crew_refresh_check, "git_out", blind)
+
+    own = crew_refresh_check.own_changes(str(root), base, T)
+
+    assert (own["told"], own["landed"]) == (True, None), own
+
+
+@pytest.mark.parametrize("stage", ("landed", "later"))
+def test_pending_bump_after_landing_without_a_receipt_is_strict(tmp_path, stage):
+    # F2 (review 1's P1): the landing merge is not found, so the range is every path
+    # since the base -- not a range known to be pre-landing -- and the flag waives nothing.
+    root = _world(tmp_path, stage, entry=None, bump=False, receipt=False)
+
+    got = _docs(root, pending_bump=True)
+
+    row = _row(got, "CHANGELOG.md (crew")
+    assert row["verdict"] in ("MISSING", "unknown"), got
+    assert row["verdict"] != "pending at land"
+    assert crew_docs_check.exit_code(got) == 1
+
+
+@pytest.mark.parametrize("stage,blind,told,landed", [
+    ("pre-land", None, True, False), ("landed", None, True, True),
+    ("pre-land", "_detach", False, None), ("landed", "_detach", False, None),
+    ("landed", "_drop_receipt", False, True), ("landed", "_foreign_receipt", False, True),
+    ("pre-land", "_on_main", True, None),
+], ids=["pre-land", "landed", "pre-land-detached", "landed-detached", "landed-no-receipt",
+        "landed-foreign-receipt", "on-main"])
+def test_own_changes_says_whether_it_told_the_range(tmp_path, stage, blind, told, landed):
+    # The helpers are defined further down (the could-not-tell section), so by name.
+    root = _world(tmp_path, stage)
+    if blind:
+        globals()[blind](root)
+    base = scope_base.resolve(str(root), T)[0]
+
+    own = crew_refresh_check.own_changes(str(root), base, T)
+
+    assert (own["told"], own["landed"]) == (told, landed), own
 
 
 # --- (b) SECURITY.md: only the ticket's own workflow changes ---------------------

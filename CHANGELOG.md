@@ -238,6 +238,12 @@ read entries under any `## [` heading.
 - crew 1.3.321: re-bump only - commit 6e5591d28 (PR #925, tests only: a slower deep-match control so it fails on Linux) changed plugin/crew after 1.3.320 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 - crew 1.3.322: re-bump only - commits 44d5ade84 and a773b5b0c (PR #925, tests only: the guard timing limits are in calibration units, not seconds) changed plugin/crew after 1.3.321 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 
+### Added - crew 1.3.336: docs check pre-landing mode (CLDDEV-154)
+
+- **Summary.** A build branch with no version bump can now pass the pre-review docs check and reach review, and `/crew:done` refuses changed plugin content whose version did not move up.
+- `--pending-bump` (pre-review only) reads a changed plugin whose version is known unchanged as `pending at land`; a `changelog.d/<TICKET>.md` part still reads `updated` while the version is unchanged.
+- Autopilot's pre-review docs check passes `pending_bump`, so an unbumped plugin ticket is not stopped before review.
+
 ### Changed - obsidian-vault 0.5.13 and crew 1.3.335: recall ranks over the whole vault (CLDDEV-193)
 
 - **Summary.** Vault recall now reads every note and ranks rare words higher, so strong matches are no longer missed and snippets end at sentence ends.
