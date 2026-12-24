@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.334**: Flake-count wording, pidfile retry and relay comment. Small cleanups to a test, a changelog line and the session-relay agent file; no behaviour change.
 - **crew 1.3.333**: Scope guard allows ordinary read-only git checks. The scope guard no longer refuses ordinary read-only git checks as changes to `verifyTrust.autoOwners`.
-- **crew 1.3.332**: Setup Phase 0 ignores `.crew` and keeps auto scope for new repos.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
