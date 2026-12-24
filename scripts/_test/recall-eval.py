@@ -265,8 +265,8 @@ def test_sabotage_ranker_ascending_score():
 
 
 def test_sabotage_truncation_counter():
-    code, out = sabotaged_run("        if len(line) > room:\n            truncated = True\n",
-                              "        if len(line) > room:\n            pass\n")
+    code, out = sabotaged_run('"chars": used, "max_chars": max_chars, "truncated": truncated,',
+                              '"chars": used, "max_chars": max_chars, "truncated": False,')
     assert code == 1 and "truncated=False want True" in out, out
 
 
@@ -276,8 +276,8 @@ def test_sabotage_archive_exclusion():
 
 
 def test_sabotage_project_rank_reversed():
-    code, out = sabotaged_run('PROJECT_RANK = {"match": 0, "none": 1, "other": 2}',
-                              'PROJECT_RANK = {"match": 2, "none": 1, "other": 0}')
+    code, out = sabotaged_run('(1.2 if hit["project"] == "match" else 1)',
+                              '(0.1 if hit["project"] == "match" else 1)')
     assert code == 1 and "order" in out and "project-match-first" in out, out
 
 
