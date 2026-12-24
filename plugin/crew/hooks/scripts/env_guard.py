@@ -1333,7 +1333,7 @@ _SHELLS = frozenset(("bash", "sh", "zsh", "dash", "ksh", "mksh", "ash",
 # The shells with a `(( ))` command. `sh` is dash or ash on many systems, and
 # a shell named by a variable is not known.
 _ARITH_SHELLS = frozenset(("bash", "zsh", "ksh", "mksh"))
-# The shells with `&>` and `$'...'`. dash before 0.5.13 has neither, and one
+# The shells with `&>` and `$'...'`. dash 0.5.12 has neither, and one
 # of the shells installed as ksh (loksh) has neither.
 _AMP_SHELLS = frozenset(("bash", "zsh", "mksh"))
 # A program that is all its applets: `busybox env`, `busybox64.exe sh -c`.
@@ -1959,6 +1959,8 @@ def _shell(words, cmd, depth, ctx):
                 # `bash -s [args]`: the script is stdin, unless a `-c`
                 # follows. `bash -posix -c CODE` looks the same here.
                 from_stdin = True
+                if code_mode:
+                    break  # `-c -s ls`: could-not-tell, as it always was
                 i += 1
                 continue
             if "c" in text[1:]:
@@ -1971,11 +1973,14 @@ def _shell(words, cmd, depth, ctx):
                     _other_shell_text(attached, depth + 1, ctx, shell)
             i += 1
             if text[-1] in "oO" and i < len(words) \
-                    and not words[i].has("sub"):
+                    and not _script_is_a_stream(words[i]) \
+                    and not (words[i].literal or "").startswith("-"):
                 # `bash -eo pipefail -c CODE`: the name is no script. After
                 # a `c` it is judged as well, as it was before CLDDEV-316.
                 name = words[i].literal
-                if code_mode and name and _deeper(depth, ctx):
+                if code_mode and name is None:
+                    ctx.add("could-not-tell:code")
+                elif code_mode and _deeper(depth, ctx):
                     _other_shell_text(name, depth + 1, ctx, shell)
                 i += 1
             continue

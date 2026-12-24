@@ -560,7 +560,7 @@ Text that all of those readings allow is read up to twice more (CLDDEV-316):
 
 - **As a shell without bash's operators reads it**, when text is handed to any
   shell but bash. dash and some ksh have no `&>`, so `sh -c ': &>q env'` runs
-  `env`; dash before 0.5.13 has no `$'...'`. This refuses
+  `env`; dash 0.5.12 has no `$'...'`. This refuses
   `sh -c 'bash &>log f.sh'`, which dash runs as a bare `bash`: write
   `>log 2>&1`, or name bash (`bash -c`).
 - **As bash's posix mode reads it**, when a word names that mode (`--posix`,
