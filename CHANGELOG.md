@@ -238,6 +238,11 @@ read entries under any `## [` heading.
 - crew 1.3.321: re-bump only - commit 6e5591d28 (PR #925, tests only: a slower deep-match control so it fails on Linux) changed plugin/crew after 1.3.320 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 - crew 1.3.322: re-bump only - commits 44d5ade84 and a773b5b0c (PR #925, tests only: the guard timing limits are in calibration units, not seconds) changed plugin/crew after 1.3.321 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 
+### Fixed - crew 1.3.334: flake-count wording, pidfile retry and relay comment (CLDDEV-225)
+
+- **Summary.** Small cleanups to a test, a changelog line and the session-relay agent file; no behaviour change.
+- `test_sabotage_bound` retries with a 30 s limit when the 3 s timeout killed the child before it wrote the pidfile; the 1.3.279 entry now says "at least once in 20"; the HTML comment in `session-relay.md` is indented so it no longer splits the list.
+
 ### Fixed - crew 1.3.333: scope guard allows ordinary read-only git checks (CLDDEV-288)
 
 - **Summary.** The scope guard no longer refuses ordinary read-only git checks as changes to `verifyTrust.autoOwners`.
