@@ -1,6 +1,6 @@
 {
-  "recorded": "2026-12-24T11:30:42.538820+00:00",
-  "commit": "a17d174d33ff2228f3d606525d6c7afc94b35dff",
+  "recorded": "2026-12-24T16:34:28.218234+00:00",
+  "commit": "8d87dc5a93d364370067a396c7edd1e75c1b07ec",
   "host": {
     "os": "Windows",
     "python": "3.14.10"
@@ -24,11 +24,11 @@
     "path": "crew",
     "runs_per_query": 20,
     "samples": 60,
-    "p50_ms": 1115.2,
-    "p95_ms": 1321.3,
-    "max_ms": 1491.5,
-    "interpreter_start_p50_ms": 105.7,
-    "p50_over_interpreter_start": 10.55,
+    "p50_ms": 453.6,
+    "p95_ms": 620.8,
+    "max_ms": 638.0,
+    "interpreter_start_p50_ms": 51.6,
+    "p50_over_interpreter_start": 8.8,
     "deadline_hits": null,
     "deadline_ms": 1500,
     "p95_over_deadline": false,

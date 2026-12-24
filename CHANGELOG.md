@@ -238,6 +238,12 @@ read entries under any `## [` heading.
 - crew 1.3.321: re-bump only - commit 6e5591d28 (PR #925, tests only: a slower deep-match control so it fails on Linux) changed plugin/crew after 1.3.320 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 - crew 1.3.322: re-bump only - commits 44d5ade84 and a773b5b0c (PR #925, tests only: the guard timing limits are in calibration units, not seconds) changed plugin/crew after 1.3.321 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 
+### Changed - obsidian-vault 0.5.13 and crew 1.3.335: recall ranks over the whole vault (CLDDEV-193)
+
+- **Summary.** Vault recall now reads every note and ranks rare words higher, so strong matches are no longer missed and snippets end at sentence ends.
+- A --project match is a 1.2 boost instead of a floor, so a strong note from another project can rank above a weak one from this project; the default --timeout-ms is 2500 (was 1500).
+- crew: the recall comment, a test fixture and the guide no longer say this project's notes rank first.
+
 ### Fixed - crew 1.3.334: flake-count wording, pidfile retry and relay comment (CLDDEV-225)
 
 - **Summary.** Small cleanups to a test, a changelog line and the session-relay agent file; no behaviour change.
