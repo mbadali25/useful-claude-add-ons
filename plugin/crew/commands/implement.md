@@ -89,10 +89,10 @@ Coverage above is the tests. Then `/crew:docs $1`, which records each `not neede
 `.work/tickets/$1/docs.json` ("none" is common and correct; a new outbound call gets its `/crew:reference --integrations` entry), and its read-only check:
 
 ```bash
-python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_docs_check.py --root . --ticket $1
+python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_docs_check.py --root . --ticket $1 --pending-bump
 ```
 
-On `MISSING` run `/crew:docs $1` again; `MISSING` after the second run, or `unknown`: stop and report. Then commit, and check the code maps, diagrams, code graph, `docs/reference/integrations.md` and README diagram embeds (`crew_diagrams.py`) this ticket's changed paths reach:
+`--pending-bump` because the version bump is made at land, not before review: a changed plugin whose version is known unchanged reads `pending at land` (exit 0), never an unknown or another row, only on a branch known to be before landing, and never on the integration branch (`main`), where the flag is ignored; `/crew:done` check 5 runs without it. On `MISSING` run `/crew:docs $1` again; `MISSING` after the second run, or `unknown`: stop and report. Then commit, and check the code maps, diagrams, code graph, `docs/reference/integrations.md` and README diagram embeds (`crew_diagrams.py`) this ticket's changed paths reach:
 
 ```bash
 python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_refresh_check.py --root . --ticket $1
