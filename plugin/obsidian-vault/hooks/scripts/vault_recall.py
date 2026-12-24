@@ -54,7 +54,7 @@ The sum of len(line) + 1 for '[vault] path: snippet' stays within --max-chars.
 Drop trailing sentences to fit. Only the first result may shorten its first
 sentence at a word boundary with an ellipsis to meet the output budget.
 
-The walk reads all eligible notes subject to --timeout-ms (default 3000)
+The walk reads all eligible notes subject to --timeout-ms (default 2500)
 and MAX_FILES per vault. Hitting a bound or trimming results for the output
 budget sets truncated. Every vault that
 was asked for and could not be read is named in `errors` - an unknown or
@@ -96,7 +96,9 @@ KIND_PREFIXES = (("wiki/concepts/", "concept"), ("wiki/decisions/", "decision"),
                  ("wiki/sessions/", "session"))
 KIND_RANK = {"concept": 0, "decision": 0, "other": 1, "session": 2}
 BLOCK_START = re.compile(r"(?:[-+*]\s|\d+[.)]\s|[>|]|\x60{3}|~~~)")
-SENTENCE_END = re.compile(r"""[.!?]+['"\u201d\u2019)\]]*(?=\s|$)""")
+# The lookbehind lets a match start only at the head of a run of . ! ?; without it a long run that no
+# space follows is rescanned from every character, which is quadratic.
+SENTENCE_END = re.compile(r"""(?<![.!?])[.!?]+['"\u201d\u2019)\]]*(?=\s|$)""")
 
 
 PART_RE = re.compile(r"[-._]+")
@@ -434,7 +436,7 @@ def default_order(vaults):
 
 
 # pylint: disable-next=too-many-arguments,too-many-positional-arguments
-def recall(query, names=None, max_chars=4000, timeout_ms=3000,  # pylint: disable=too-many-locals
+def recall(query, names=None, max_chars=4000, timeout_ms=2500,  # pylint: disable=too-many-locals
            projects=None, min_terms=None, include_excluded=False):
     """The recall result as a dict. Never writes, never raises on a bad vault."""
     vaults = obsidian_common.list_vaults()
@@ -533,6 +535,6 @@ def add_parsers(sub):
                    help="also read wiki/sessions/archive/ (a link out of the vault is "
                         "still skipped)")
     s.add_argument("--max-chars", type=int, default=4000)
-    s.add_argument("--timeout-ms", type=int, default=3000)
+    s.add_argument("--timeout-ms", type=int, default=2500)
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=cmd_recall)

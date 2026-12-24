@@ -304,7 +304,7 @@ python <plugin>/hooks/scripts/vault_ops.py recall --query "<text>" [--vaults A,B
   drops whole trailing sentences to fit. Only when the first result cannot
   fit even one sentence may it end early at a word boundary with `...`.
 - Recall scans the vault, using a substring check to skip tokenization of
-  impossible matches. Safety limits are `--timeout-ms` (default 3000 across
+  impossible matches. Safety limits are `--timeout-ms` (default 2500, so that it fits inside crew's fixed 4 s, across
   all vaults) and 20,000 notes per vault.
 - Exit 0 on success (including zero results), 1 when any requested vault
   could not be read, 2 on a usage error. JSON is printed in every non-usage case.

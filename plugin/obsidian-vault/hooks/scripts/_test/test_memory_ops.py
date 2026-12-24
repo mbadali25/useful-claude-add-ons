@@ -401,6 +401,12 @@ def _t_recall_walk():
                 check("only the explicit short timeout cuts the walk", res["truncated"], bool(args))
                 check("late filename ranks first if reached", _paths(res),
                       ["a.md"] if args else ["z-quartz.md", "a.md"])
+            # 402 notes at 7 ms each take 2.8 s: past the default, which must leave crew's 4 s some room.
+            for name, call in (("CLI", lambda: _recall_json(["--query", "quartz"])[1]),
+                               ("recall()", lambda: vault_recall.recall("quartz"))):
+                ticks = (i * 0.007 for i in range(1000))
+                with patch.object(vault_recall.time, "monotonic", side_effect=ticks):
+                    check_true(f"the {name} default stops the walk before 2.8 s", call()["truncated"])
         finally:
             os.chdir(previous)
 
@@ -454,6 +460,17 @@ def _t_recall_wrapped_blocks():
         res = vault_recall.recall("heron")
         check("an unbroken run does not drop the later results", _paths(res), ["u.md", "v.md"])
         check("an unbroken run is cut at the hard cap", len(res["results"][0]["snippet"]), 600)
+
+
+def _t_recall_punctuation_run():
+    with Sandbox() as sb:
+        notes = {"dots.md": "quartz " + "." * 30000 + "x " + "?!" * 5000 + "y"}
+        sb.write_config({"vaults": {"v": {"path": sb.vault("v", notes), "role": "primary"}}})
+        start = time.perf_counter()
+        res = vault_recall.recall("quartz")
+        took = time.perf_counter() - start
+        check("a note with a long punctuation run is returned", _paths(res), ["dots.md"])
+        check_true(f"a long run of . ! ? is scanned in linear time ({took:.2f}s)", took < 10)
 
 
 # --- recall relevance (T-0083): excluded folders, stop words, floor, kind, project -----
@@ -2116,7 +2133,8 @@ def _t_garden_snapshot_time_counts_against_deadline():
 
 
 for case in (_t_adopt, _t_import, _t_recall, _t_recall_walk, _t_recall_weights, _t_recall_sentences,
-             _t_recall_wrapped_blocks, _t_recall_relevance, _t_garden_bound, _t_garden_ack_after_write,
+             _t_recall_wrapped_blocks, _t_recall_punctuation_run,
+             _t_recall_relevance, _t_garden_bound, _t_garden_ack_after_write,
              _t_garden_hosts_and_legacy, _t_garden_owned_commit, _t_schedule, _t_capture,
              _t_capture_unknown_session, _t_detect_install, _t_create_vault_and_config_override,
              _t_writers_primary_only, _t_garden_ack_needs_a_write, _t_garden_commit_bounded,
