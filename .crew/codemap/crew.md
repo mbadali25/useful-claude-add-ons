@@ -220,6 +220,8 @@ Row counts per event, with the registration timeout `event_timeout` gives (large
 | `Notification` | 1 | 25 | `notify` (extra arg `hook`) |
 | `Stop` | 3 | 610 | `verify-gate`, `context-watch`, `completion-audit` |
 
+After the `platform-sync` claim, `crew_platform.main` runs `_sync` then `crew_config_upgrade.on_session_start`. Per-layer `config-doctor-version` markers gate `crew_config_fix.run(auto=True)`. Only listed safe tombstones are removed, after a backup, with no receipt writes; the machine file is held while `guards.git.allow` is set or a confirmation is pending.
+
 `select` (`:124`, pure) picks the rows for one payload (matcher per Claude Code's rule in `matches`,
 `:108`; an unreadable tool name runs every row of the event; identical argv run once; a row's `codex`
 field is the Codex-harness matcher, `None` meaning not registered there). `dispatch` (`:464`) runs the

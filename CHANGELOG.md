@@ -238,6 +238,12 @@ read entries under any `## [` heading.
 - crew 1.3.321: re-bump only - commit 6e5591d28 (PR #925, tests only: a slower deep-match control so it fails on Linux) changed plugin/crew after 1.3.320 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 - crew 1.3.322: re-bump only - commits 44d5ade84 and a773b5b0c (PR #925, tests only: the guard timing limits are in calibration units, not seconds) changed plugin/crew after 1.3.321 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 
+### Added - crew 1.3.339: config check and safe fix on a crew version change (CLDDEV-180)
+
+- **Summary.** After a crew update, the first session in a crew repo checks both config layers, backs up, fixes what is safe and prints one short summary.
+- The machine file is report-only while git guard permissions are granted, cannot be read, or a confirmation is pending; no receipt is written automatically.
+- Gate, safety, permission and consent keys are never removed automatically; they are reported as held.
+
 ### Added - repository tooling: measure crew hook process counts and latency (CLDDEV-134)
 
 - **Summary.** A new script, `scripts/measure-crew-hooks.py`, measures how many processes crew's hooks start and how long they take; the baseline measurement itself is still to be taken.

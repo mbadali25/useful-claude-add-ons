@@ -25,7 +25,7 @@ the same JSON shape. Record the result in `.crew/config.json`:
 ```
 
 **You no longer have to remember to re-detect.** A `SessionStart` hook
-(`hooks/scripts/platform-sync.{sh,ps1}`, both delegating to `crew_platform.py`)
+(`hooks/scripts/platform-sync.sh`, delegating to `crew_platform.py`)
 does it on every session start and repairs the block in place. `.crew/config.json`
 is machine-local - the policy is `.crew/*` ignored with a named un-ignore list of
 `codemap/`, `endpoints.json` and `verify.json`, and the config is not on it - so
@@ -34,7 +34,9 @@ checkout opened from Windows and from WSL is two machines sharing one file, and
 `windowsHostIp` is wrong for the same person after a reboot, since WSL2's gateway
 changes.
 
-It writes the seven derived facts above and nothing else. A preference this OS
+On the first session in a crew repo per version, platform-sync checks both config layers, backs up, and removes safe obsolete keys at their old defaults. It leaves security settings and receipts alone, and only reports the machine file while `guards.git.allow` is set.
+
+Platform detection writes the seven derived facts above and nothing else. A preference this OS
 cannot honour - an `autoClear.method` that only exists on the other platform, a
 clone under `/mnt/`, CRLF in a committed `.sh` - is reported and left alone.
 Anything a human chose (`tracker`, `qa`, `notify`, `emergency`,

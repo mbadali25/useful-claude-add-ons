@@ -526,6 +526,8 @@ un-ignore list), but "this machine" is not fixed: one checkout is opened from
 Windows and from WSL, and WSL2's `windowsHostIp` changes on reboot. Do not
 hand-write values there; they will be overwritten, which is the point.
 
+On the first session in a crew repo per version, platform-sync checks both config layers, backs up, and removes safe obsolete keys at their old defaults. It leaves security settings and receipts alone, and only reports the machine file while `guards.git.allow` is set.
+
 ## 3b-3d. Tracker wiring (Jira, ServiceDesk Plus, Obsidian)
 
 Only one of these runs, decided by the tracker chosen in step 2.
