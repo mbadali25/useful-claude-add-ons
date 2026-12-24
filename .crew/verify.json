@@ -125,7 +125,7 @@
       "why": "Windows 100s (win-repo-2, 2026-10-24): over the 60s Stop budget, deferred on a cold Windows checkout. Re-timed 2026-10-05 after T-0054 added scripts/_test/autopilot-guide.py (the /crew:autopilot guide's example list, read... Full rationale: docs/crew/verify-rationale.md#root-docs-registration" },
 
     { "id": "scripts-checks", "paths": ["scripts/**", "evals/crew-outcome/**"],
-      "seconds": 104,
+      "seconds": 175,
       "run": ["python3 scripts/check-marketplace.py --pending-bump",
               "python3 scripts/_test/self-claims.py",
               "python3 scripts/_test/version-drift.py",
@@ -141,9 +141,10 @@
               "bash scripts/_test/uv-install.sh",
               "bash -n scripts/install-prerequisites.sh", "python3 scripts/_test/shellcheck-directives.py",
               "python3 scripts/_test/plugin-evals-runner.py",
-              "python3 scripts/_test/crew-outcome-eval.py"],
+              "python3 scripts/_test/crew-outcome-eval.py",
+              "python3 scripts/_test/recall-eval.py"],
       "reach": "local",
-      "why": "104s declared after L-0728 added scripts/_test/crew-outcome-eval.py (20s, stub docker and claude); evals/crew-outcome/** joins the paths because the harness reads the arm files and tasks. Full rationale: docs/crew/verify-rationale.md#scripts-checks" },
+      "why": "175s: CLDDEV-128 added scripts/_test/recall-eval.py (71s). Earlier, 104s after L-0728 added scripts/_test/crew-outcome-eval.py (20s, stub docker and claude); evals/crew-outcome/** joins the paths because the harness reads the arm files and tasks. Full rationale: docs/crew/verify-rationale.md#scripts-checks" },
 
     { "id": "verify-gate-suite", "paths": ["plugin/crew/hooks/scripts/verify-gate.sh",
                 "plugin/crew/hooks/scripts/promote-gate.sh",
