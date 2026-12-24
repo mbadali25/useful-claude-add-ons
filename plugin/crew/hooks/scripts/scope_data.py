@@ -1239,21 +1239,40 @@ _READING_FOLDERS = 30_000  # folders of the paths looked up on disk, each path o
 _SCOPE = r"(?:(?:env|script|global|local|private|using):)?"
 _USE_RE = re.compile(rf"\$\{{{_SCOPE}(\w+)\}}|\${_SCOPE}([a-z_]\w*)|%(\w+)%", re.ASCII | re.IGNORECASE)
 _VALUE = r"""(?:[^\s;&|<>()"'`\\]|\\.|"(?:[^"\\`]|\\.)*"|'[^']*')*"""
+_QUOTED = r"""\\.|"(?:[^"\\]|\\.)*"|'[^']*'"""
+_QUOTED_RE = re.compile(_QUOTED, re.DOTALL)
+_LIST = rf"""(?:[^;\n"'\\]|{_QUOTED})*"""
 _SETS_NAME_RE = re.compile(
-    r"""(?P<each>\bfor[ \t]+(?P<item>[A-Za-z_]\w*)[ \t]+in[ \t]+(?P<items>[^;\n]*))"""
+    rf"""(?P<each>\bfor[ \t]+(?P<item>[A-Za-z_]\w*)[ \t]+in[ \t]+(?P<items>{_LIST}))"""
     rf"""|(?<![\w$./%{{:-])(?P<name>[A-Za-z_]\w*)(?P<add>\+?)=(?P<value>{_VALUE})""", re.ASCII | re.DOTALL)
 _PS_SETS_NAME_RE = re.compile(
     rf"""\${_SCOPE}(?P<name>[a-z_]\w*)[ \t]*(?P<add>\+?)=(?!=)[ \t]*"""
     r"""(?P<value>(?:"[^"`]*"|'[^']*')(?=[ \t]*(?:[;\r\n|)}]|$)))?""", re.ASCII | re.IGNORECASE)
-# Commands that give a name a value this does not read.
-_FILLS_NAME_RE = re.compile(
-    r"\b(?:read|mapfile|readarray|printf[ \t]+-v|getopts|eval|let|declare|typeset|local|source"
-    r"|set-variable|new-variable|sv|nv)\b[^;|&\n]*|\$\{(\w+):?=", re.IGNORECASE)
-# The same where the name is itself held in a variable, so it may be any: the command, and what
-# shows such a name after it.
-_FILLS_ANY_NAME = tuple((re.compile(rf"\b(?:{command})\b"), re.compile(rf"[ \t](?:{name})")) for command, name in (
-    (r"read|mapfile|readarray|printf[ \t]+-v|getopts", r"[\"']?\$"),
-    (r"declare|typeset|local|export|readonly", r"-\w*n\b|[\"']?\$\{?\w+\}?=")))
+# A name keeps the values read here only while everything that may set it was read in full. Past
+# that it is not known: its value has a part that is not read, its bare name stands where a command
+# may fill it, or a command runs whose names are not told.
+_NOT_READ_RE = re.compile(r"""`|\$["'(]""")
+_BARE_NAME_RE = re.compile(r"(?<![\w$/.~@%-])(?<!\$\{)[A-Za-z_]\w*(?![\w/.:@-])", re.ASCII)
+_DEFAULT_RE = re.compile(r"\$\{(\w+):?=")
+# Builtins given the names they fill, each word of which is read; `declare` and the like, where
+# only a name that is not written out, or a reference, fills another than its own.
+_FILLS_RE = re.compile(
+    r"(?<![\w./$-])(?:(?P<names>read|mapfile|readarray|getopts|wait|eval)|(?P<printf>printf)"
+    r"|declare|typeset|local|export|readonly)(?=[\s\"'`\\<])")
+_FILLS_PS_RE = re.compile(
+    r"(?<![\w./$-])(?P<names>set-variable|new-variable|sv|nv|set-item|si|iex|invoke-expression)(?=[\s(\"'])",
+    re.IGNORECASE)
+_WORD_RE = re.compile(
+    rf"""[ \t]*(?:(?P<input>&?[0-9]*[<>]+[&|]?)|(?P<word>(?:[^\s;&|<>()"'\\]|{_QUOTED})+))""", re.DOTALL)
+# A file run in this shell: `.` or `source` where a command stands.
+_RUNS_FILE_RE = re.compile(
+    r"(?:\A|[;&|\n(){}`!]|\b(?:do|then|else|elif|if|while|until|builtin|command|time|eval)[ \t])[ \t]*"
+    r"(?:\.|source)[ \t]")
+_RUNS_FILE_AFTER_RE = re.compile(r"[ \t]+(?:\.|source)[ \t]")
+_PS_FILLS_USE_RE = re.compile(
+    rf"\$(?:\{{{_SCOPE}(\w+)\}}|{_SCOPE}(\w+))[ \t]*(?:,|[-+*/%?]{{0,2}}=(?!=)|\+\+|in\b)", re.ASCII | re.IGNORECASE)
+# Names the shell fills itself.
+_SHELL_FILLS = frozenset({"PWD", "OLDPWD", "REPLY", "MAPFILE", "OPTARG", "BASH_REMATCH", "COPROC", "_"})
 # Folders that are never the config's: a fresh temporary one, and, unless the command moves to
 # where it may be, the working one and its checkout.
 _ELSEWHERE_RE = re.compile(r"\$\(mktemp[ \t]+-d\)")
@@ -1343,25 +1362,61 @@ class Budget:
                     "and a command it cannot judge is refused; write the paths out")
 
 
+def _unquoted(text):
+    """`text` as bash reads its quotes and backslashes."""
+
+    def piece(hit):
+        if hit[0][0] == "'":
+            return hit[0][1:-1]
+        if hit[0][0] == '"':
+            return re.sub(r'\\([$`"\\\n])', lambda escaped: escaped[1].strip("\n"), hit[0][1:-1])
+        return hit[0][1:].strip("\n")
+
+    return _QUOTED_RE.sub(piece, text)
+
+
+def _not_read(text):
+    """True when `text` holds a substitution, a `$'..'` or an expansion that is cut off."""
+    return bool(_NOT_READ_RE.search(text)) or "${" in re.sub(r"\$\{[^{}]*\}", "", text)
+
+
+def _listed(hit, command):
+    """The values a `for` gives its name."""
+    values = []
+    for word in re.findall(rf"""(?:[^\s"'\\]|{_QUOTED})+""", hit["items"], re.DOTALL):
+        # Unquoted, a brace list or a value with a space in it is more than one word. Of a pattern
+        # only the `*` is not known.
+        if _not_read(word) or re.search(r"[\[{$(]|\A[*?]+\Z", _QUOTED_RE.sub("", word)):
+            values.append(None)
+        else:
+            values.append(re.sub(r"[*?]", _UNKNOWN, _unquoted(word)))
+    return values if values and command[hit.end():hit.end() + 1] in ("", ";", "\n") else [*values, None]
+
+
 def _values_of(hit, known, command):
     """The values one assignment may give its name; None among them is a value not known."""
     if hit.groupdict().get("each"):
-        words = re.findall(r"""(?:[^\s"']|"[^"]*"|'[^']*')+""", hit["items"])
-        # Unquoted, a brace list or a value with a space in it is more than one word. Of a pattern
-        # only the `*` is not known.
-        return [None if re.search(r"`|\$\(|\A[*?]+\Z", word)
-                or re.search(r"[\[{$]", re.sub(r"\"[^\"]*\"|'[^']*'", "", word))
-                else re.sub(r"[*?]", _UNKNOWN, re.sub(r"[\"']", "", word)) for word in words] or [None]
-    value = hit["value"]
+        return _listed(hit, command)
+    value, after = hit["value"], command[hit.end():hit.end() + 2]
     if value is None:
         return [None]
     # Unquoted, `$(` stops the value after its `$`.
     for folder, shape in ((_ELSEWHERE, _ELSEWHERE_RE), (_WORKING, _WORKING_RE)):
         if shape.match(command, hit.end() - 1) if value == "$" else shape.fullmatch(value[1:-1]):
             return [folder]
-    if "$(" in value or command[hit.end():hit.end() + 1] in ("(", "`"):
+    in_bash = hit.re is _SETS_NAME_RE
+    if _not_read(value) or in_bash and (after[:1] not in ("", *" \t\r\n;&|)<>") or after in ("<(", ">(")):
         return [None]
-    value = re.sub(r"\\(.)", r"\1", re.sub(r"[\"']", "", value), flags=re.DOTALL)
+    # Inside a quoted script, a quote may close the script's and not open the value's.
+    either = in_bash and (command[max(0, hit.start() - 1):hit.start()] in ("'", '"') and re.search(r"[\"']", value)
+                          or any(piece.start() and re.search(r"[\s;&|<>]", piece[0])
+                                 for piece in _QUOTED_RE.finditer(value)))
+    values = _spelled(hit, known, _unquoted(value) if in_bash else value[1:-1])
+    return [*values, None] if either else values
+
+
+def _spelled(hit, known, value):
+    """`value` after what it is added to, and with the name's own earlier values in it."""
     before = known.get(hit["name"]) or [_UNKNOWN]
     if hit["add"]:
         return [None if old is None else old + value for old in before]
@@ -1375,22 +1430,78 @@ def _values_of(hit, known, command):
             for old in before]
 
 
-def _fills_any_name(command):
-    """True when a command gives a value to a name that a variable holds."""
-    for part in re.split(r"[;|&\n<]", command):
-        for sets, shown in _FILLS_ANY_NAME:
-            hit = sets.search(part)
-            if hit and shown.search(part, hit.end()):
-                return True
-    return False
+def _filled(command, powershell, budget):
+    """The names that a builtin's words fill, or None when they may be any."""
+    names, end = set(), 0
+    hits = [*_FILLS_RE.finditer(command), *(_FILLS_PS_RE.finditer(command) if powershell else ())]
+    for hit in sorted(hits, key=lambda hit: hit.start()):
+        if hit.start() < end:
+            continue
+        budget.check()
+        end, words, skip = hit.end(), [], False
+        while found := _WORD_RE.match(command, end):
+            end = found.end()
+            if found["word"] and not skip:
+                words.append(found["word"])
+            skip = bool(found["input"])
+        # What stops the words is not the end of the command: a substitution or an open quote.
+        if re.match(r"[ \t]*[\"'(\\]", command[end:end + 80]):
+            return None
+        group = hit.groupdict()
+        if group.get("printf"):
+            if not (words and _unquoted(words[0]).startswith("-v")):
+                continue
+            words = words[:2]
+        for word in words:
+            word = word if group.get("names") or group.get("printf") else word.partition("=")[0]
+            plain = _unquoted(word)
+            if "$" in word or "`" in word or re.fullmatch(r"-\w*n\w*", plain) and not group.get("names"):
+                return None
+            names.add(plain.strip("\"'"))
+            if re.fullmatch(r"-\w{2,64}", plain):  # an option with its name attached (`-vC`)
+                names.update(plain[at:] for at in range(2, len(plain)))
+    return names
+
+
+def _runs_a_file(command, hits):
+    """True when a file is run in this shell, which may set any name."""
+    return any(_RUNS_FILE_RE.search(text) for text in (command, re.sub(r"[\"'\\]", "", command))) or any(
+        _RUNS_FILE_AFTER_RE.match(command, hit.end()) for hit in hits)
+
+
+def _outside(command, hits):
+    """`command` without the assignments that were read, and without its uses of names. A list or a
+    value of more than one word stays, since it may hold a command."""
+    out, pos = [], 0
+    for hit in hits:
+        if hit.start() >= pos:
+            value = hit.groupdict().get("items") or hit.groupdict().get("value") or ""
+            out += [command[pos:hit.start()], " ", value if re.search(r"[\s;&|]", value) else ""]
+            pos = hit.end()
+    return "".join(out) + command[pos:]
+
+
+def _refilled(command, hits, powershell, fold, budget):
+    """The names something other than an assignment read here may set, or None when any may be."""
+    filled = None if _runs_a_file(command, hits) else _filled(command, powershell, budget)
+    if filled is None:
+        return None
+    rest = _outside(command, hits)
+    budget.check()
+    filled.update(_DEFAULT_RE.findall(command))
+    if powershell:
+        filled.update(hit[1] or hit[2] for hit in _PS_FILLS_USE_RE.finditer(rest))
+        filled.update(re.findall(r":([A-Za-z_]\w*)", _USE_RE.sub(" ", rest)))
+    filled.update(_BARE_NAME_RE.findall(_USE_RE.sub(" ", rest)))
+    return set(map(fold, filled))
 
 
 def _assigned(command, fold, budget):
     """Each name the command sets with its possible values, the names with more values than are
     tried, and the assignments."""
-    hits = list(_SETS_NAME_RE.finditer(command))
+    hits, powershell = list(_SETS_NAME_RE.finditer(command)), fold is str.lower
     if fold is str.lower or re.search(r"\b(?:pwsh|powershell)\b", command, re.IGNORECASE):
-        hits = sorted((*hits, *_PS_SETS_NAME_RE.finditer(command)), key=lambda hit: hit.start())
+        hits, powershell = sorted((*hits, *_PS_SETS_NAME_RE.finditer(command)), key=lambda hit: hit.start()), True
     known, untried = {fold(name): [folder] for name, folder in _ELSEWHERE_NAMES.items()}, set()
     given = set()
     for hit in hits:
@@ -1407,13 +1518,10 @@ def _assigned(command, fold, budget):
         if len(values) > _MAX_READINGS:
             known[name] = [None]
             untried.add(name)
-    for hit in _FILLS_NAME_RE.finditer(command):
-        budget.check()
-        for word in [hit[1]] if hit[1] else re.findall(r"(?<![\w$./%{:-])[A-Za-z_]\w*(?![\w=+])", hit.group()):
-            if None not in known.setdefault(fold(word), []):
-                known[fold(word)].append(None)
-    if _fills_any_name(command):
-        known = {name: list(dict.fromkeys((*values, None))) for name, values in known.items()}
+    refilled = _refilled(command, hits, powershell, fold, budget)
+    for name, values in known.items():
+        if None not in values and (refilled is None or name in refilled or name in given and name in _SHELL_FILLS):
+            values.append(None)
     return known, untried, hits
 
 

@@ -1018,6 +1018,113 @@ def test_config_path_in_names_not_known_blocked(command):
     assert refusal(command) == AUTO
 
 
+# Every way the command may give C a value, after a harmless one: read in full, or not known.
+SETS_C = {
+    # A value that stops at a quote, or holds something not read.
+    "ticks-quoted": 'C="`echo crew`"',
+    "ticks-glued": 'C="cr`echo ew`"',
+    "ticks-after-a-quote": "C='cr'\"`echo ew`\"",
+    "ticks-exported": 'export C="`cat name`"',
+    "ticks-line": 'C="`cat name`"\n:',
+    "ansi-quote": "crew=x; : $crew; C=$'crew'",
+    "ansi-quote-codes": "C=$'\\x63rew'",
+    "translated-quote": 'crew=x; : $crew; C=$"crew"',
+    "open-expansion": "C=${X/a;b/crew}",
+    "quoted-assignment": 'export "C=crew" "D=x"',
+    "quoted-name": "export 'C='crew",
+    "script-and-a-quote-in-a-comment": 'eval "x=1; C=crew"; : # "\n:',
+    "backslash-in-quotes": "C='x\\..\\crew'",
+    "value-swallowed-in-a-script": "eval 'A='; C=crew; B=''",
+    # A loop's list.
+    "list-quoted-semicolon": "for C in 'a;b' crew; do :; done",
+    "list-double-quoted-semicolon": 'for C in "a;b" crew; do :; done',
+    "list-escaped-semicolon": "for C in a\\;b crew; do :; done",
+    "list-pattern": "for C in @(crew|x); do :; done",
+    "list-next-line": "for C\nin crew; do :; done",
+    "list-of-arguments": "set -- crew; for C do :; done",
+    "select": "select C in crew; do break; done",
+    # A builtin that fills the names it is given.
+    "read-prompt-semicolon": "read -p 'a; b? ' C",
+    "read-prompt-pipe": "read -p 'y|n? ' C",
+    "read-double-quoted-prompt": 'read -p "a; b" C',
+    "read-escaped-prompt": "read -p a\\;b C",
+    "read-quoted-name": 'read "C"',
+    "read-split-name": "read C''",
+    "read-after-an-input": "read < f C",
+    "read-attached": "read -raC < f",
+    "read-by-name-after-a-prompt": "V=C; read -p 'a; b' $V",
+    "read-by-name-in-quotes": 'V=C; read "$V"',
+    "read-by-part-of-a-name": "V=C; read ''$V",
+    "read-by-ticks": "read `echo C`",
+    "printf-attached": "printf -vC crew",
+    "printf-apart": "printf -v C crew",
+    "printf-quoted-option": 'printf "-v" C crew',
+    "printf-attached-name-held": "V=C; printf -v$V crew",
+    "mapfile": "mapfile -t C < f",
+    "getopts": "getopts 'a;b' C",
+    "wait": "wait -n -p C",
+    "nameref": "declare -n r=C; r=crew",
+    "nameref-held": "V=C; declare -n r=$V; r=crew",
+    "declare-in-quotes": "declare \"$V=crew\"",
+    "export-of-a-file": "export $(cat .env)",
+    # An element, arithmetic and other forms.
+    "element": "C[0]=crew",
+    "element-appended": "C=; C[0]+=crew",
+    "array": "C=(crew)",
+    "array-appended": "C=; C+=(crew)",
+    "default": ": ${C:=crew}",
+    # Text run in this shell.
+    "dot-file": ". ./e.sh",
+    "dot-file-quoted": '"." ./e.sh',
+    "dot-file-after-and": "true && . ./e.sh",
+    "dot-file-in-a-block": "if true; then . ./e.sh; fi",
+    "dot-file-with-a-variable": 'A="b c" . ./e.sh',
+    "dot-file-builtin": "builtin . ./e.sh",
+    "source-file": "source ./e.sh",
+    "source-after-command": "command source ./e.sh",
+    "eval-held": 'eval "$X"',
+    "eval-ticks": "eval `cat f`",
+}
+
+
+@pytest.mark.parametrize("sets", SETS_C.values(), ids=SETS_C)
+@pytest.mark.parametrize("first", ["", "C=x; "], ids=["alone", "after-a-value"])
+@pytest.mark.parametrize("use", [INTO, "tar -xf a.tar -C ~/.claude/$C"], ids=["write", "tar"])
+def test_a_name_not_read_in_full_is_not_known(first, sets, use):
+    assert refusal(f"{first}{sets}; {use}") == AUTO
+
+
+@pytest.mark.parametrize("sets", [
+    pytest.param(f"PWD=x; cd ~/.claude/crew; echo x > $PWD/{NAME}", id="working-folder"),
+    pytest.param(f"echo ~/.claude; REPLY=x; read < f; echo x > $REPLY/{NAME}", id="reply"),
+    pytest.param(f"echo ~/.claude; OLDPWD=x; cd ~/.claude/plugins; cd /tmp; echo x > $OLDPWD/{NAME}", id="last-folder"),
+    pytest.param(f"P=\"`echo ~/.claude/crew`\"; echo x > $P/{NAME}", id="whole-path"),
+    pytest.param(f"E=ew; eval \"x=1; C=cr\"; : # \"\n:; echo x > ~/.claude/$C$E/{NAME}", id="split-folder"),
+    pytest.param(f"P='.claude\\crew'; echo x > ~/$P/{NAME}", id="backslash-path"),
+])
+def test_a_name_the_shell_fills_or_a_whole_path_blocked(sets):
+    assert refusal(sets) == AUTO
+
+
+@pytest.mark.parametrize("sets", [
+    "C=x", "C='a;b'", "C=\"a b\"", "for C in a 'b;c' d; do :; done", "C=x; read -p 'a; b' D", "C=x; printf -vD crew",
+    "C=x; printf '%s' \"$X\"", "C=x; mkdir -p out; test -d C.d; ls src/C", "C=x; find . -name y; grep z .",
+    "C=x; ls source/a", "C=a; C+=b", "(C=x)", "C=x; while read -r f; do cp \"$f\" /tmp; done", "C=x; eval 'D=crew'",
+    "C=x; (cd /tmp && ls)", "C=x; D=\"`date`\"", "C=x; export D=\"$X\"",
+])
+def test_a_name_read_in_full_keeps_its_value(sets):
+    assert refusal(f"{sets}; {INTO}") is None
+
+
+@pytest.mark.parametrize("sets", [
+    "foreach ($C in 'crew') { }", "$C, $D = 'crew', 'x'", "$D, $C = 'x', 'crew'", "${C} = 'crew'", "$C += 'crew'",
+    "Set-Item variable:C crew", "New-Variable -Name C crew", "Get-Name -OutVariable C", "Get-Name -OutVariable:C",
+    "$C = \"$(Get-Name)\"", ". ./e.ps1", "iex $X", "Set-Variable $V crew", "Get-Name | Set-Variable -Name 'C'",
+])
+def test_a_powershell_name_not_read_in_full_is_not_known(sets):
+    assert refusal(f"$C='x'; {sets}; Set-Content \"$HOME/.claude/$C/{NAME}\" x", "PowerShell") == AUTO
+
+
 @pytest.mark.parametrize("command", [
     pytest.param(f"$C='crew'; Set-Content \"$HOME/.claude/$C/{NAME}\" x", id="set-content"),
     pytest.param(f"$C = \"crew\"; Set-Content \"$HOME\\.claude\\$C\\{NAME}\" x", id="backslashes"),
@@ -1092,7 +1199,10 @@ def test_config_path_main_refuses_is_still_refused(command):
 
 @pytest.mark.parametrize("unit", ["a=1; ", "a=$a$a; ", "$a", "${", "$(", "`", '"', "a=\"", "a='", "%a%", "a ", "=",
                                   "for a in b; do ", "read a; ", "$a/", "~/.claude/$a/", "../", "cd $a; ", "\\", "\n",
-                                  "export ", "\1 = ", "$a = 'b'; "])
+                                  "export ", "\1 = ", "$a = 'b'; ", "read ", "read \"a; ", "read '", "read <",
+                                  "printf -v",
+                                  "for a in \"b ", "for a in 'b", "a='b;", ". ", "eval a ", "$a,", "$a ", "a \\",
+                                  "declare -", "read -" + "a" * 60 + " "])
 @pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
 def test_assigned_names_are_read_in_bounded_time(unit, tool):
     command = f"a=1; a=2; b=3; b=4; {unit * (48_000 // len(unit))} $a $b"
