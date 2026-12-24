@@ -125,10 +125,10 @@
       "why": "Windows 100s (win-repo-2, 2026-10-24): over the 60s Stop budget, deferred on a cold Windows checkout. Re-timed 2026-10-05 after T-0054 added scripts/_test/autopilot-guide.py (the /crew:autopilot guide's example list, read... Full rationale: docs/crew/verify-rationale.md#root-docs-registration" },
 
     { "id": "measure-crew-hooks", "paths": ["scripts/measure-crew-hooks.py", "scripts/_test/measure-crew-hooks.py"],
-      "seconds": 8,
+      "seconds": 25,
       "run": ["python3 scripts/_test/measure-crew-hooks.py"],
       "reach": "local",
-      "why": "CLDDEV-134: Check report columns, process counts, isolation, deadlines and cleanup with a fake launcher. Windows 8s (7.14s wall, rounded up)." },
+      "why": "CLDDEV-134: Check report columns, process counts, isolation, deadlines and cleanup with a fake launcher. Windows 25s (23.8s wall with the signal and truncation cases), Linux 15s." },
 
     { "id": "scripts-checks", "paths": ["scripts/**", "evals/crew-outcome/**"],
       "seconds": 104,

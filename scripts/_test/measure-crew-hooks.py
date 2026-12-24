@@ -5,10 +5,13 @@ import json
 import os
 import runpy
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+from contextlib import suppress
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[1] / "measure-crew-hooks.py"
@@ -26,6 +29,10 @@ marker = str(base)
 env = os.environ
 assert sys.argv[1] == "PreToolUse"
 data = json.load(sys.stdin)
+status = Path("/proc/self/status")
+traced = status.is_file() and "TracerPid:\t0" not in status.read_text(encoding="utf-8")
+with (base / "tracers").open("a", encoding="utf-8", newline="\n") as f:
+    print(int(traced), file=f)
 assert Path(data["cwd"]) == Path.cwd() == Path(env["CLAUDE_PROJECT_DIR"])
 assert data["tool_name"] == "Bash"
 for key in ("CLAUDE_BAD", "CODEX_BAD", "CREW_BAD", "API_KEY", "PASSWORD", "MY_TOKEN",
@@ -41,7 +48,7 @@ hang = second and (temp / "ready-0").exists()
 children = []
 for i in range(int(hang) if second else 3):
     child = subprocess.Popen([sys.executable, "-I", "-S", "-c",
-                              "import threading; threading.Event().wait(15)" if hang else "pass", marker],
+                              "import threading; threading.Event().wait(30)" if hang else "pass", marker],
                              start_new_session=os.name != "nt")
     children.append(child)
 with (base / "pids").open("a", encoding="utf-8", errors="strict", newline="\n") as f:
@@ -51,9 +58,10 @@ with (base / "pids").open("a", encoding="utf-8", errors="strict", newline="\n") 
 if hang:
     (base / "hanging").touch()
 for child in children:
-    child.wait(timeout=18)
-threading.Event().wait(.003)
-for key, suffix in [("TRACE", ""), ("TIMING", " attempts=1 start_ms=10 end_ms=13 ms=3 exit=0")]:
+    child.wait(timeout=35)
+threading.Event().wait(.05)  # the latency the bench has to see
+outcome = "timeout" if (base / "row-timeout").exists() else "exit=0"
+for key, suffix in [("TRACE", ""), ("TIMING", " attempts=1 start_ms=10 end_ms=13 ms=3 " + outcome)]:
     Path(env["CREW_HOOK_" + key + "_FILE"]).write_bytes(("PreToolUse fake.sh 42" + suffix + "\n").encode("ascii"))
 sys.exit(7 if second else 0)
 '''
@@ -83,6 +91,69 @@ def alive(pid, recorded):
     return True
 
 
+def gone(pid, seconds=5):
+    """Bounded poll: True once the process is no longer running (a zombie counts as gone)."""
+    end = time.monotonic() + seconds
+    while True:
+        if os.name == "nt":
+            running = alive(pid, time.time())
+        else:
+            try:
+                stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+                running = stat.rsplit(")", 1)[1].split()[0] != "Z"
+            except (FileNotFoundError, ProcessLookupError):
+                running = False
+        if not running or time.monotonic() > end:
+            return not running
+        threading.Event().wait(.05)
+
+
+def worker_deadline(base):
+    """A burner ends by itself even while its parent stays alive."""
+    ready = base / "ready-own"
+    cmd = [sys.executable, "-I", "-S", "-c", bench["WORKER"], str(ready), "0", "1", str(os.getpid())]
+    with subprocess.Popen(cmd) as proc:
+        try:
+            assert proc.wait(timeout=10) == 0
+        finally:
+            proc.kill()
+    assert ready.exists()
+
+
+def signals(base, fake, env):
+    """The tool is signalled mid-load: no burner survives, and SIGTERM also removes the temp dir."""
+    (base / "hang").touch()
+    for case in ["kill"] if os.name == "nt" else ["terminate", "kill"]:
+        (base / "hanging").unlink(missing_ok=True)
+        (base / "pids").unlink(missing_ok=True)
+        temp = base / f"signal-{case}"
+        temp.mkdir()
+        child_env = dict(env, TEMP=str(temp), TMP=str(temp), TMPDIR=str(temp))
+        cmd = [sys.executable, "-B", str(SCRIPT), "--launcher", f"fake:{fake}", "--runs", "1", "--events",
+               "PreToolUse", "--out", str(base / case), "--load", "1", "--time-limit", "40"]
+        pids = []
+        with subprocess.Popen(cmd, env=child_env, cwd=base, stderr=subprocess.DEVNULL) as tool:
+            try:
+                end = time.monotonic() + 20
+                while not (base / "hanging").exists():
+                    assert tool.poll() is None and time.monotonic() < end, f"{case}: no loaded phase"
+                    threading.Event().wait(.05)
+                pids = [int(p) for p in bench["read"](base / "pids").split()]
+                burner = pids[-1]
+                getattr(tool, case)()
+                tool.wait(timeout=10)
+                assert gone(burner), f"{case}: burner {burner} still running"
+                if case == "terminate":
+                    assert tool.returncode == 143, tool.returncode
+                    assert not list(temp.glob("crew-bench-*")), "temp dir left behind"
+            finally:
+                tool.kill()
+                for pid in pids:
+                    with suppress(OSError):
+                        os.kill(pid, getattr(signal, "SIGKILL", signal.SIGTERM))
+    (base / "hang").unlink()
+
+
 def checks(base):
     read = bench["read"]
     fake = base / "fake.py"
@@ -95,7 +166,8 @@ def checks(base):
     def run(expected, *args):
         cmd = [sys.executable, "-B", str(SCRIPT), "--launcher", f"fake:{fake}", "--runs", "1",
                "--events", "PreToolUse,Notification", "--out", str(prefix), *args]
-        done = subprocess.run(cmd, env=env, cwd=base, timeout=12, capture_output=True, check=False)
+        (base / "pids").unlink(missing_ok=True)
+        done = subprocess.run(cmd, env=env, cwd=base, timeout=60, capture_output=True, check=False)
         assert done.returncode == expected, (done.returncode, done.stderr)
         if expected == 2:
             return None
@@ -123,18 +195,42 @@ def checks(base):
     assert not (project / "fake-write").exists()
     assert report["metadata"]["config_sha256"][".crew/config.json"] == hashlib.sha256(sentinel).hexdigest()
     exact = os.name == "nt" or (sys.platform.startswith("linux") and shutil.which("strace"))
-    assert len(report["samples"]) == 3
-    for item in report["samples"]:
-        assert item["procs_total"] == (4 if exact else UNKNOWN), item
+    timed = [item for item in report["samples"] if item.get("kind", "timed") == "timed"]
+    assert len(timed) == 3
+    for item in timed:
         assert item["procs_rows"] == 1 and item["rows"][0]["ms"] == 3
-    assert "(n<20)" in report["summary"][0]["idle p95 ms"]
+        assert item["wall_ms"] >= 50, item
+    row = report["summary"][0]
+    assert row["procs_total"] == (4 if exact else UNKNOWN), report["samples"]
+    assert row["idle p50 ms"] >= 50 and row["timeouts"] == 0, row
+    assert "(n<20)" in row["idle p95 ms"]
+    # No timed sample may run under a tracer: tracing is what made Linux latency wrong.
+    tracers = read(base / "tracers").split()
+    assert tracers[:3] == ["0", "0", "0"], f"timed samples ran traced: {tracers}"
+
+    loaded = run(0, "--load", "1", "--time-limit", "40")
+    row = loaded["summary"][0]
+    assert row["loaded p50 ms"] >= 50 and row["idle p50 ms"] >= 50, row
+    assert row["procs_total"] == (4 if exact else UNKNOWN), row
+    assert loaded["rows"][0][4] == 3 and row["timeouts"] == 0
+
+    (base / "row-timeout").touch()
+    slow = run(1, "--load", "0", "--time-limit", "20")
+    assert slow["summary"][0]["timeouts"] == 1, slow["summary"]
+    (base / "row-timeout").unlink()
+
     (base / "hang").touch()
-    partial = run(3, "--load", "1", "--time-limit", "3", "--armed")
+    partial = run(3, "--load", "1", "--time-limit", "8", "--armed")
+    seen = len(partial["samples"])
+    assert seen >= 4 and (base / "hanging").exists(), f"setup too slow for the 8 s limit: {seen} samples"
     assert partial["summary"][0]["idle p50 ms"] == UNKNOWN
     assert partial["samples"][2]["exit"] == 7
-    assert (base / "hanging").exists() and partial["metadata"]["truncated"]
-    assert partial["samples"][-1]["timed_out"]
-    assert partial["metadata"]["duration_s"] < 5
+    assert partial["metadata"]["truncated"] and partial["samples"][-1]["timed_out"]
+    assert partial["metadata"]["duration_s"] < 13
+    (base / "hang").unlink()
+
+    worker_deadline(base)
+    signals(base, fake, env)
 
 
 def main():

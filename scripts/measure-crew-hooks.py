@@ -361,12 +361,19 @@ def wait_sample(proc, end, sampled):
     return proc.returncode, f">={len(seen)} (sampled lower bound)"
 
 
-def sample(runner, argv, path, event, data, timeout, number, count):
+def separate_count(count):
+    """True when counting processes slows the launcher, so it needs samples of its own."""
+    return count == "sample" or (sys.platform.startswith("linux") and shutil.which("strace") is not None)
+
+
+def sample(runner, argv, path, event, data, timeout, number, count, counting):
     trace = runner.tmp / f"{number}.crew-trace"
     times = runner.tmp / f"{number}.timing.crew-trace"
     log = runner.tmp / f"{number}.strace"
     env = dict(runner.env, CREW_HOOK_TRACE_FILE=str(trace), CREW_HOOK_TIMING_FILE=str(times))
-    tracer = shutil.which("strace") if sys.platform.startswith("linux") and count == "auto" else None
+    separate = separate_count(count)
+    tracer = shutil.which("strace") if counting and separate and count == "auto" else None
+    sampled = counting and count == "sample"
     if tracer:
         argv = [tracer, "-f", "-qq", "-e", "trace=execve,clone,clone3,fork,vfork", "-o", str(log), *argv]
     result = dict(event=event, wall_ms=UNKNOWN, exit=None, timed_out=False, rows=[],
@@ -379,14 +386,15 @@ def sample(runner, argv, path, event, data, timeout, number, count):
         try:
             with runner.process(argv, env=env, cwd=path, stdin=inp) as (proc, job):
                 try:
-                    code, lower = wait_sample(proc, end, count == "sample")
+                    code, lower = wait_sample(proc, end, sampled)
                     finished = time.perf_counter()
-                    result.update(exit=code, timed_out=finished > end,
-                                  wall_ms=round((finished - start) * 1000, 3))
+                    result.update(exit=code, timed_out=finished > end)
+                    if not counting:
+                        result["wall_ms"] = round((finished - start) * 1000, 3)
                 except (TimeoutError, subprocess.TimeoutExpired):
                     result["timed_out"] = True
                     lower = None
-                if job or lower:
+                if lower or (job and not separate):
                     result["procs_total"] = lower or job.count()
         except TimeoutError:
             result["timed_out"] = True
@@ -415,16 +423,28 @@ def sample(runner, argv, path, event, data, timeout, number, count):
     return result
 
 
+# A worker outlives neither its deadline nor its parent, even when the parent is killed outright.
+# Windows needs no parent check: closing the parent's job handle kills the worker.
 WORKER = """
-import os, sys, threading, time, subprocess
+import ctypes, os, sys, threading, time, subprocess
 from pathlib import Path
-rate = int(sys.argv[2])
+rate, seconds, parent = int(sys.argv[2]), float(sys.argv[3]), int(sys.argv[4])
+if sys.platform.startswith("linux"):
+    ctypes.CDLL(None).prctl(1, 9, 0, 0, 0)  # PR_SET_PDEATHSIG, SIGKILL
+end = time.monotonic() + seconds
+
+
+def wanted():
+    return time.monotonic() < end and (os.name == "nt" or os.getppid() == parent)
+
+
 Path(sys.argv[1]).write_bytes(str(os.getpid()).encode("ascii"))
 if not rate:
-    while True:
-        pass
+    while wanted():
+        for _ in range(100000):
+            pass
 wait = threading.Event()
-while True:
+while rate and wanted():
     start = time.perf_counter()
     subprocess.run([sys.executable, '-I', '-S', '-c', 'pass'], timeout=5, check=True)
     wait.wait(max(0, 1/rate - (time.perf_counter() - start)))
@@ -436,8 +456,9 @@ def load_workers(stack, runner, args):
     for i in range(args.load + bool(args.spawn_storm)):
         ready = runner.tmp / f"ready-{i}"
         rate = args.spawn_storm if i == args.load else 0
-        proc, _ = stack.enter_context(runner.process([sys.executable, "-I", "-S", "-c", WORKER,
-                                                      str(ready), str(rate)]))
+        proc, _ = stack.enter_context(runner.process([sys.executable, "-I", "-S", "-c", WORKER, str(ready),
+                                                      str(rate), str(remaining(runner.end) + 5),
+                                                      str(os.getpid())]))
         workers.append(proc)
         while not ready.exists():
             if proc.poll() is not None:
@@ -473,8 +494,10 @@ def summarize(report):
     summary, details, overhead = [], [], {}
     totals, costs = [], []
     for event in report["events"]:
-        samples = [s for s in report["samples"] if s["event"] == event and not s["warmup"]]
+        measured = [s for s in report["samples"] if s["event"] == event and not s["warmup"]]
+        samples = [s for s in measured if s["kind"] == "timed"]
         valid = [s for s in samples if "error" not in s]
+        counted = [s for s in measured if s["kind"] == "count"]
         walls, rows = defaultdict(list), defaultdict(list)
         for s in valid:
             walls[s["phase"]].append(s["wall_ms"])
@@ -491,7 +514,10 @@ def summarize(report):
         latency = [percentile(walls[phase], p) for phase in ("idle", "loaded") for p in (50, 95)]
         counts = []
         for key in ("procs_total", "procs_rows"):
-            values = [s[key] for s in valid]
+            source = valid
+            if key == "procs_total" and counted:
+                source = [s for s in counted if "error" not in s]
+            values = [s[key] for s in source]
             if not values or UNKNOWN in values:
                 counts.append(UNKNOWN)
             elif isinstance(values[0], str):
@@ -519,7 +545,9 @@ def table_line(values):
 
 def markdown(report):
     lines = ["# Crew hook measurements", "", "~~~json", json.dumps(report["metadata"], indent=2), "~~~", "",
-             "Counts are medians across successful measured samples. Row flavour is inferred from the "
+             "Counts are medians across successful measured samples. Where counting slows the launcher "
+             "(strace on Linux, --count sample) procs_total comes from separate samples that are not timed, "
+             "so no latency here includes tracing. Row flavour is inferred from the "
              "dispatcher routes and fallback records. Windows counts are could-not-tell for breakaway children.",
              "", table_line(COLUMNS), table_line(["---"] * len(COLUMNS))]
     lines.extend(table_line(row.values()) for row in report["summary"])
@@ -612,13 +640,17 @@ def benchmark(args, runner, report):
                 progress += f"{phase} {event}\n"
                 if args.status_file:
                     write(args.status_file, progress)
-                for index in range(args.runs + 2):
+                # Timed samples first (two warm-ups), then any untimed counting samples.
+                plan = [("timed", index < 2) for index in range(args.runs + 2)]
+                if separate_count(args.count):
+                    plan += [("count", False)] * min(args.runs, 3)
+                for kind, warmup in plan:
                     remaining(runner.end)
                     if any(p.poll() is not None for p in workers):
                         raise RuntimeError("Load worker exited early")
                     item = sample(runner, [*cmd, event], path, event, data, args.timeouts[event],
-                                  len(report["samples"]), args.count)
-                    item.update(phase=phase, warmup=index < 2)
+                                  len(report["samples"]), args.count, kind == "count")
+                    item.update(phase=phase, warmup=warmup, kind=kind)
                     report["samples"].append(item)
                     remaining(runner.end)
                     if any(p.poll() is not None for p in workers):
@@ -643,7 +675,8 @@ def arguments():
     parser.add_argument("--plugin-root", type=Path, default=ROOT / "plugin/crew")
     parser.add_argument("--out", required=True, help="prefix for .json and .md")
     parser.add_argument("--status-file", type=Path)
-    parser.add_argument("--count", choices=("auto", "sample"), default="auto")
+    parser.add_argument("--count", choices=("auto", "sample"), default="auto",
+                        help="sample polls with psutil; it and Linux strace count in separate untimed samples")
     args = parser.parse_args()
     if (args.runs < 1 or min(args.load, args.spawn_storm) < 0
             or not math.isfinite(args.time_limit) or args.time_limit <= 0):
@@ -687,7 +720,21 @@ def arguments():
     return args
 
 
+def stop_on_signal():
+    """Turn SIGTERM and SIGHUP into SystemExit so every finally block runs. Later ones are ignored."""
+    names = [getattr(signal, name) for name in ("SIGTERM", "SIGHUP") if hasattr(signal, name)]
+
+    def stop(number, _frame):
+        for name in names:
+            signal.signal(name, signal.SIG_IGN)
+        sys.exit(128 + number)
+
+    for name in names:
+        signal.signal(name, stop)
+
+
 def main():
+    stop_on_signal()
     start = time.perf_counter()
     started = datetime.now(timezone.utc).isoformat()
     args = arguments()
