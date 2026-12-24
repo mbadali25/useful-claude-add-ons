@@ -47,7 +47,7 @@ _COMMAND_RE = re.compile(
     r"(?![\w.(=-])|>|-(?:content|item)\b|out-file", re.IGNORECASE)
 _POWERSHELL_WRITER_RE = re.compile(
     r"\b(?:(?:Set|Add|Clear)-Content|Out-File|Tee-Object|StreamWriter"
-    r"|(?:Copy|Move|Remove|Rename|New|Set)-Item(?:Property)?)\b|\bFile\]"
+    r"|(?:Copy|Move|Remove|Rename|New|Set)-Item(?:Property)?|Export-(?:Csv|Clixml))\b|\bFile\]|\s-OutF[a-z]{0,3}\b"
     r"|(?:^|[;|{(&]|\s-c|-command)[ \t]{0,9}(?:sc|ac|cpi|cp|copy|mi|mv|move|ri|rm|del|erase|ren|rni|ni|tee)[ \t]"
     r"|(?<![-=<>*&\d])>{1,2}[ \t]{0,9}[$(]", re.IGNORECASE | re.MULTILINE)
 _NO_MARKS = str.maketrans("", "", "'\"`\\")

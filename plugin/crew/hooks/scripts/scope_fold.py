@@ -35,7 +35,7 @@ _OS_ALIAS_RE = re.compile(r"\bimport\s+(?:os|shutil)\s+as\s+(\w+)")
 _ALIAS_CALL_RE = re.compile(rf"\b(\w+)\.{_OS_WRITERS}\s*\(")
 _POWERSHELL_WRITES_RE = re.compile(
     r"\b(?:(?:Set|Add|Clear)-Content|Out-File|Tee-Object|StreamWriter"
-    r"|(?:Copy|Move|Remove|Rename|New|Set)-Item(?:Property)?)\b"
+    r"|(?:Copy|Move|Remove|Rename|New|Set)-Item(?:Property)?|Export-(?:Csv|Clixml))\b|\s-OutF[a-z]{0,3}\b"
     r"|\bFile\]\s*::\s*(?!Read|Exists|Get|OpenRead|OpenText)\w"
     r"|(?:^|[;|{(&])[ \t]*(?:sc|ac|cpi|cp|copy|mi|mv|move|ri|rm|del|erase|ren|rni|ni|tee)[ \t]"
     r"|(?<![-=<>*&\d])>{1,2}[ \t]*(?!\$null)[\"'($]", re.IGNORECASE | re.MULTILINE)
@@ -224,8 +224,10 @@ class _Fold:
         elif re.fullmatch(r"-(?:literal)?pa(?:th?)?", value, re.IGNORECASE):
             level.parent = len(level.items)
 
-    def _name(self, value, _end, _before):
-        if self.levels[-1].paths and self.powershell and value[0] != "$":   # a bare word is text there
+    def _name(self, value, end, _before):
+        start = end - len(value)
+        member = value[0] in ".:" and self.text[max(start - 1, 0):start] in tuple(")]}'\"")    # `(..).Name`
+        if self.levels[-1].paths and self.powershell and value[0] != "$" and not member:   # a bare word is text
             self.levels[-1].items.append(self._kept(_Text(value)))
             return
         self.levels[-1].items.append(("name", value.replace("?.", ".").replace("::", ".").replace("$", "")))
@@ -249,7 +251,7 @@ class _Fold:
     def _open(self, value, level, before):
         callee = receiver = None
         last = level.items[-1] if level.items and before in ("name", "cast") else None
-        if value == "(" and last:
+        if value == "(" and _is_name(last):
             callee = level.items.pop()[1]
             if callee[0] == "." and level.items and not _is_op(level.items[-1]):
                 receiver = self._resolved(level.items.pop())

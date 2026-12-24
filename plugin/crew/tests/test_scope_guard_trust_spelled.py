@@ -99,6 +99,9 @@ BLOCKED = {
     "ansi-long-u": f"cp x {R}/$'\\U00000063rew'/{N}",
     "ansi-hex-in-braces": f"cp x {R}/$'\\x{{63}}rew'/{N}",
     "ansi-ends-at-nul": f"cp x {R}/$'crew\\0x\\'y'/{N}",
+    "ansi-low-byte": f"cp x {R}/$'\\x{{163}}rew'/{N}",
+    "ansi-ends-at-empty-braces": f"cp x {R}/$'crew\\x{{}}zz'/{N}",
+    "ansi-ends-at-a-low-byte-of-nul": f"cp x {R}/$'crew\\x{{100}}zz'/{N}",
     "ansi-in-a-name": f"cp x {R}/c$'\\x72'ew/{N}",
     "ansi-everywhere": "cp x ~/$'\\x2eclaude'/$'\\x63rew'/$'\\x63onfig.json'",
     "ansi-cd": f"cd {R}/$'\\x63rew' && cp x {N}",
@@ -137,6 +140,7 @@ BLOCKED = {
     "claude-held-tar": "C=.claude; tar -xf a.tar -C ~/$C",
     "claude-held-cp": "C=.claude; cp -r crew ~/$C/",
     "file-trailing-dot": f"cp x {R}/$C/{N}.",
+    "file-trailing-dot-written-out": f"cp x {R}/crew/{N}.",
     "file-stream": f"cp x {R}/$C/{N}::$DATA",
 }
 
@@ -219,6 +223,7 @@ POWERSHELL_BLOCKED = {
     "join-unknown-quoted": f"Set-Content (Join-Path '{P}' $C '{N}') x",
     "join-names": f"Set-Content (Join-Path -Path {P} -ChildPath crew/{N}) x",
     "join-names-swapped": f"Set-Content (Join-Path -ChildPath crew/{N} -Path {P}) x",
+    "join-method-then-config": f"Set-Content (Join-Path ($HOME + '/.cla' + 'ude').TrimEnd('x') crew/{N}) x",
     "join-in-steps": f"$d = Join-Path $HOME .claude; Set-Content (Join-Path $d crew/{N}) x",
     "join-piped": f"Join-Path {P} crew/{N} | Set-Content -Value x",
     "join-file-unknown": "Set-Content (Join-Path $HOME '.claude' $C $F) x",
@@ -229,6 +234,14 @@ POWERSHELL_BLOCKED = {
     "format-static": f"Set-Content ([string]::Format(\"{P}/{{0}}/{N}\",'crew')) x",
     "concat-static": f"Set-Content ([string]::Concat(\"{P}/\",'crew','/{N}')) x",
     "join-operator-unknown": f"Set-Content ('{P}', $C, '{N}' -join '/') x",
+    "trailing-dot-home-sign": f"Set-Content ~\\.claude\\crew\\{N}. x",
+    "trailing-dot-home": f"Set-Content $HOME\\.claude\\crew\\{N}. x",
+    "trailing-dots-quoted": f'Copy-Item x "$HOME/.claude/crew/{N}.."',
+    "trailing-dot-folder": f"Set-Content ~\\.claude\\crew.\\{N} x",
+    **{f"{writer}-{name}": f"{command} ({built})" for writer, command in {
+        "outfile": "iwr http://x -OutFile", "csv": "1 | Export-Csv", "clixml": "1 | Export-Clixml"}.items()
+       for name, built in {"join": f"Join-Path $HOME .claude/crew/{N}", "plus": f"$HOME + '/.claude/' + 'crew/{N}'",
+                           "format": f"'{P}/{{0}}/{N}' -f 'crew'"}.items()},
     "join-known": f"Set-Content (Join-Path \"{P}\" \"crew/{N}\") x",
     "plus-known": f"Set-Content ($HOME + '/.claude/' + 'crew' + '/{N}') x",
     "format-known": f"Set-Content (\"{P}/{{0}}/{N}\" -f 'crew') x",
@@ -262,6 +275,14 @@ POWERSHELL_ALLOWED = {
         f'Copy-Item "C:\\Users\\John Smith\\a.json" "C:\\Users\\John Smith\\repo\\plugin\\crew\\{N}"',
     "windows-curly-quotes":
         "Copy-Item \u201cC:\\Users\\John Smith\\a b\\*.md\u201d \u201cC:\\Program Files (x86)\\out\u201d",
+    "trailing-dot-read": f"Get-Content ~\\.claude\\crew\\{N}.",
+    "trailing-dot-other-folder": f"Set-Content ~\\.claude\\notes\\{N}. 'crew.'",
+    "outfile-repo-folder": f"iwr http://x -OutFile (Join-Path plugin crew/{N})",
+    "csv-other-file": "1 | Export-Csv (Join-Path $HOME .claude/crew.csv)",
+    "join-longer-name-with-a-method": f"Set-Content (Join-Path '{P}' ('crew/{N}xx').ToString()) x",
+    "join-with-a-method": "$log = Join-Path $env:TEMP (Get-Date).ToString('yyyyMMdd'); Add-Content $log 'crew done'",
+    "join-with-a-method-in-a-group": "Copy-Item $f (Join-Path $out ($f.Name).ToLower()); ls crew",
+    "join-with-a-word-and-a-group": "Copy-Item $f (Join-Path $out b(1)); ls crew",
     "block": "Get-ChildItem | Where-Object { $_.Name -like 'crew*' } | Select-Object Name,Length",
 }
 

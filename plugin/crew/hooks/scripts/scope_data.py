@@ -1330,10 +1330,10 @@ class Budget:
 
 
 # What only the shell's own spelling of a command shows: a wildcard, a list, a string in `$'..'` or curly
-# quotes, a marker, or shell text in quotes.
+# quotes, a marker, or shell text in quotes. Also a dot that ends a name, which Windows drops.
 _SPELLS_RE = re.compile(
-    r"[*?\[{\u2018-\u201e]|[@+!]\(|\$'|\b(?:xargs|parallel)\b|\b(?:sh|bash|dash|zsh|ksh|eval|pwsh|powershell)\b",
-    re.IGNORECASE)
+    r"[*?\[{\u2018-\u201e]|[@+!]\(|\$'|\b(?:xargs|parallel)\b|\b(?:sh|bash|dash|zsh|ksh|eval|pwsh|powershell)\b"
+    r"|(?:\.claude|crew|config\.json)\.+(?![\w.-])", re.IGNORECASE)
 _EXTENDED_RE = re.compile(r"[@?+*!]\([^()\s]*\)")
 _BRACES_RE = re.compile(r"(\$?)\{([^{}\s;&|<>()]*)\}")
 _FEEDS_RE = re.compile(r"(?<![\w.-])(?:xargs|parallel)(?![\w-])")
@@ -1341,7 +1341,7 @@ _MARKER_RE = re.compile(r"(?<!\S)(?:-[A-Za-z0-9]*[IJ][ \t]*|--replace=|-i)([^\s;
 
 
 ANSI_PIECE_RE = re.compile(
-    r"\\(?:x\{[0-9a-fA-F]+\}?|x[0-9a-fA-F]{1,2}|u[0-9a-fA-F]{1,4}|U[0-9a-fA-F]{1,8}|[0-7]{1,3}|.)|.", re.DOTALL)
+    r"\\(?:x\{[0-9a-fA-F]*\}?|x[0-9a-fA-F]{1,2}|u[0-9a-fA-F]{1,4}|U[0-9a-fA-F]{1,8}|[0-7]{1,3}|.)|.", re.DOTALL)
 ANSI_REST_RE = re.compile(r"(?:\\.|[^'\\])*\\?", re.DOTALL)
 
 
@@ -1349,7 +1349,9 @@ def ansi_char(piece):
     """The character one `$'..'` piece stands for (an unknown escape is itself)."""
     if len(piece) < 2:
         return piece
-    body = piece[1:].replace("{", "").replace("}", "") if piece[1:3] == "x{" else piece[1:]
+    if piece[1:3] == "x{":  # bash keeps the low byte, and none is a NUL
+        return chr(int(piece[3:].rstrip("}")[-2:] or "0", 16))
+    body = piece[1:]
     if body[0] in "xuU" and len(body) > 1:
         return chr(int(body[1:], 16)) if int(body[1:], 16) <= 0x10FFFF else "?"
     if body.isdigit() and body[0] in "01234567":
