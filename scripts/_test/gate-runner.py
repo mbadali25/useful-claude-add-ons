@@ -2014,11 +2014,12 @@ def case_map_commands_use_the_gate_venv(tmp: str) -> None:
         expect(rc == 0 and out.rstrip().endswith(note), f"{flag}: rc={rc}\n{out}\n{err}")
     # A usable venv: run_map in this process, the version check stubbed.
     setattr(runner, "resolve_gate_venv", lambda _flag, _env: usable)
+    setattr(runner, "resolve_heavy_run", lambda _env: ("absent", None))  # never the real one
     changed = os.path.join(tmp, "changed.txt")
     write(changed, "a/x\n")
     stdout, stderr = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
-        rc = runner.main(["--root", root, "--map", ".crew/verify.json", "--tier", "fast",
+        rc = runner.main(["--root", root, "--map", ".crew/verify.json", "--tier", "all",
                           "--changed-file", changed, "--out", os.path.join(tmp, "ok-out")])
     out, err = stdout.getvalue(), stderr.getvalue()
     expect(rc == 0 and out.rstrip().endswith(note), f"usable venv: rc={rc}\n{out}\n{err}")
