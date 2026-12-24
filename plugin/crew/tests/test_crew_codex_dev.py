@@ -29,6 +29,7 @@ import pytest
 import context  # noqa: F401  pylint: disable=unused-import
 import crew_codex_dev as ccd
 import crew_config
+import crew_ticket
 from review_fixtures import git, init_repo
 
 _FAKE = '''\
@@ -52,6 +53,17 @@ if kind == "fail":
     sys.stderr.write("boom\\n")
     sys.exit(1)
 open(os.path.join(root, "out.txt"), "w").write("written\\n")
+if kind == "delete":
+    os.remove(os.path.join(root, arg))
+if kind == "revert":
+    subprocess.run(["git", "-C", root, "restore", arg], check=True)
+if kind == "flag":
+    subprocess.run(["git", "-C", root, "update-index", arg, "seed.txt"], check=True)
+if kind in ("outside-fail", "outside-hang"):
+    open(os.path.join(root, "outside.txt"), "wb").write(b"outside")
+    if kind == "outside-hang":
+        time.sleep(120)
+    sys.exit(1)
 if kind == "write-main":
     open(os.path.join(arg, "seed.txt"), "a").write("codex was here\\n")
 if kind == "untracked-main":
@@ -210,6 +222,15 @@ def _env(tmp_path, monkeypatch):
     (work / ".crew" / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
     git(work, "add", "-f", "-A")
     git(work, "commit", "-qm", "config")
+    ticket = "T-0200"
+    folder = work / ".work" / "tickets" / ticket
+    folder.mkdir(parents=True)
+    (main / ".git" / "info" / "exclude").write_bytes(b"/.work/\n")
+    (folder / "spec.md").write_bytes(b"## Touch\n- out.txt\n- .codex/**\n- .crew/**\n")
+    state = main / ".git" / "crew"
+    state.mkdir()
+    pointer = {os.path.realpath(work): ticket}
+    (state / "active-ticket").write_bytes(json.dumps(pointer).encode("utf-8"))
     fakes = _fake_codex(tmp_path / "bin")
     _mode(fakes, "ok")
     monkeypatch.setenv("PATH", os.pathsep.join([str(fakes), _git_only_path()]))
@@ -218,7 +239,7 @@ def _env(tmp_path, monkeypatch):
     monkeypatch.setattr(ccd, "SETTLE_S", 0.05)
     monkeypatch.setattr(ccd, "LOCK_WAIT_S", 0.2)
     monkeypatch.setattr(ccd, "LOCK_POLL_S", 0.05)
-    return {"main": main, "work": work, "bin": fakes, "path": full_path}
+    return {"main": main, "work": work, "bin": fakes, "path": full_path, "folder": folder}
 
 
 def _run(root, capsys, task="add out.txt", timeout=30):
@@ -228,6 +249,113 @@ def _run(root, capsys, task="add out.txt", timeout=30):
 
 def _argv(env):
     return json.loads((env["bin"] / "argv.json").read_text(encoding="utf-8"))
+
+
+# --- the active ticket's Touch ------------------------------------------------
+
+
+@pytest.mark.parametrize("case", ["none", "broken", "missing", "empty", "invalid"])
+def test_bad_ticket_refused_before_lock(env, monkeypatch, capsys, case):
+    spec = env["folder"] / "spec.md"
+    if case == "none":
+        crew_ticket.deactivate(str(env["work"]))
+    elif case == "broken":
+        (env["main"] / ".git" / "crew" / "active-ticket").write_bytes(b"{")
+    elif case == "missing":
+        spec.unlink()
+    else:
+        spec.write_bytes(b"## Touch\n" if case == "empty" else b"## Touch\n- out.txt\n- ../bad\n")
+    monkeypatch.setattr(ccd, "hold_gate", lambda *_: pytest.fail("took the lock"))
+    code, out = _run(env["work"], capsys)
+    assert code == 4 and out.startswith("CODEX DEV REFUSED:"), out
+    assert not (env["bin"] / "argv.json").exists()
+
+
+@pytest.mark.parametrize("kind,path,dirty", [
+    ("write-ignored", "seed.txt", False), ("write-ignored", "new.txt", False),
+    ("delete", "seed.txt", False), ("write-ignored", "seed.txt", True),
+    ("revert", "seed.txt", True), ("delete", "new.txt", True)])
+def test_outside_touch(env, capsys, kind, path, dirty):
+    if dirty:
+        (env["work"] / path).write_bytes(b"pre-existing")
+    _mode(env["bin"], kind, path)
+    code, out = _run(env["work"], capsys)
+    assert code == 8 and out.strip() == f"CODEX DEV CHANGED FILES OUTSIDE TOUCH: {path}", out
+
+
+def test_sabotage_without_touch_check_outside_edit_passes(env, monkeypatch, capsys):
+    monkeypatch.setattr(ccd, "_touch_line", lambda *_: None)
+    _mode(env["bin"], "write-ignored", "seed.txt")
+    code, out = _run(env["work"], capsys)
+    assert code == 0 and "changed: seed.txt" in out, out
+
+
+@pytest.mark.parametrize("kind", ["outside-fail", "outside-hang"])
+def test_outside_touch_overrides_failure(env, capsys, kind):
+    _mode(env["bin"], kind)
+    code, out = _run(env["work"], capsys, timeout=2)
+    assert code == 8 and "OUTSIDE TOUCH: outside.txt" in out, out
+
+
+@pytest.mark.parametrize("entry", ["src/a.py", "src/", "src/*.py"])
+def test_touch_allows_match_and_unchanged_dirty_file(env, capsys, entry):
+    (env["folder"] / "spec.md").write_bytes(f"## Touch\n- out.txt\n- {entry}\n".encode("utf-8"))
+    (env["work"] / "seed.txt").write_bytes(b"pre-existing")
+    _mode(env["bin"], "write-ignored", "src/a.py")
+    code, out = _run(env["work"], capsys)
+    assert code == 0 and "changed: src/a.py" in out and "changed: seed.txt" in out, out
+
+
+@pytest.mark.parametrize("name", ["spec.md", "plan.md"])
+def test_ignored_contract_change_blocks_even_inside_touch(env, capsys, name):
+    (env["folder"] / "spec.md").write_bytes(b"## Touch\n- **\n")
+    _mode(env["bin"], "write-ignored", f".work/tickets/T-0200/{name}")
+    code, out = _run(env["work"], capsys)
+    assert code == 8 and name in out, out
+
+
+@pytest.mark.parametrize("flag", ["--assume-unchanged", "--skip-worktree"])
+@pytest.mark.parametrize("already_set", [False, True])
+def test_changed_flags_or_hidden_content_block_inside_touch(env, capsys, flag, already_set):
+    (env["folder"] / "spec.md").write_bytes(b"## Touch\n- **\n")
+    if already_set:
+        git(env["work"], "update-index", flag, "seed.txt")
+        _mode(env["bin"], "write-ignored", "seed.txt")
+    else:
+        _mode(env["bin"], "flag", flag)
+    code, out = _run(env["work"], capsys)
+    assert code == 8 and "seed.txt" in out, out
+
+
+def test_touch_cannot_authorize_control_write(env, capsys):
+    _mode(env["bin"], "write-ignored", ".crew/config.json")
+    code, out = _run(env["work"], capsys)
+    assert code == 8 and "CHANGED CONTROL FILES: .crew/config.json" in out, out
+
+
+@pytest.mark.parametrize("before", [True, False])
+def test_unreadable_changed_file_is_unknown(env, monkeypatch, capsys, before):
+    target = env["work"] / "out.txt"
+    if before:
+        target.write_bytes(b"pre-existing")
+    digest = ccd._digest  # pylint: disable=protected-access
+
+    def unreadable(path):
+        if os.path.normcase(path) == os.path.normcase(target):
+            raise PermissionError(path)
+        return digest(path)
+
+    monkeypatch.setattr(ccd, "_digest", unreadable)
+    code, out = _run(env["work"], capsys)
+    assert code == 8 and out.startswith("CODEX DEV TREE UNKNOWN:"), out
+    assert (env["bin"] / "argv.json").exists() == (not before)
+
+
+def test_changed_file_in_preexisting_nested_repo_blocks(env, capsys):
+    init_repo(env["work"] / "nested")
+    _mode(env["bin"], "write-ignored", "nested/seed.txt")
+    code, out = _run(env["work"], capsys)
+    assert code == 8 and "OUTSIDE TOUCH: nested" in out, out
 
 
 # --- must-allow --------------------------------------------------------------

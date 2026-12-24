@@ -568,7 +568,8 @@ touched (`ignored-changed:`, a `.pyc` or `node_modules/` file a later gate would
 `UNAVAILABLE: <state>` (3, could-not-tell: the CLI or model is missing or the run failed; never a silent fall
 back to Claude), `REFUSED` (4) or a moved ref or changed main checkout (8). QA independence is unchanged: the
 dispatch is recorded as codex, a `gpt` family, which bars a `gpt` reviewer. Codex's sandbox is the real
-control; the exit-8 checks after the run are a best-effort tripwire (a denylist), not a complete one. Details
+control; the exit-8 checks after the run are a best-effort tripwire, not a complete one. Since CLDDEV-200 the run
+needs an active ticket with a `## Touch` list (else `REFUSED`), and a changed file outside it is exit 8. Details
 and known limits: `skills/crew-providers/alternative-providers.md`, "Codex dev run".
 
 #### Agents on Kimi (since L-0777)

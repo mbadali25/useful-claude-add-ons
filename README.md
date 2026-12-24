@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.341**: A Codex dev run is held to the ticket's Touch list. A Codex dev run with no active ticket or no valid Touch list is now refused, and a change outside Touch fails the run.
 - **crew 1.3.339**: Config check and safe fix on a crew version change. After a crew update, the first session in a crew repo checks both config layers, backs up, fixes what is safe and prints one short summary.
-- **repository tooling**: Measure crew hook process counts and latency. A new script, `scripts/measure-crew-hooks.py`, measures how many processes crew's hooks start and how long they take; the baseline measurement itself is still to be taken.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
