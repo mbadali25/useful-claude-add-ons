@@ -455,10 +455,12 @@ def run(repo_dir, global_file=None, apply=False, stamp=None, *, auto=False,
     """The whole fix, dry run unless `apply`. Never touches a path other than
     the opened repo's own `.crew/config.json` and the machine file."""
     if auto:
-        # Platform already selected the root. Never follow a linked worktree
-        # to another checkout or launch git to resolve it.
-        repo_file = os.path.join(repo_dir, ".crew", "config.json")
-        source, note, problem = crew_common.SOURCE_OWN, "", None
+        # Platform already selected the root. The one resolver says whose config
+        # that is; an inherited or unknown one is skipped below, never written.
+        crew_dir, source, detail = crew_common.repo_config_dir(repo_dir)
+        repo_file, note = os.path.join(crew_dir, "config.json"), ""
+        problem = (f"could not tell where the repo config lives ({detail})"
+                   if source == crew_common.SOURCE_UNKNOWN else None)
     else:
         repo_file, source, note, problem = doctor.resolve_repo(os.path.abspath(repo_dir))
     global_file = global_file or crew_config.GLOBAL_CONFIG_PATH
@@ -469,10 +471,7 @@ def run(repo_dir, global_file=None, apply=False, stamp=None, *, auto=False,
     stamp = stamp or _utc_stamp()
     layers = []
     repo_skip = None
-    if (auto and report["layers"]["repo"] == "absent"
-            and os.path.isfile(os.path.join(repo_dir, ".git"))):
-        repo_skip = (SKIP_INHERITED, "no local config, possible inherited worktree config")
-    elif problem:
+    if problem:
         repo_skip = (SKIP_UNREADABLE, problem)
     elif source == crew_common.SOURCE_MAIN:
         repo_skip = (SKIP_INHERITED, "this worktree reads the main checkout's config: "

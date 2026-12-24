@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
+import crew_common
 import crew_config
 import crew_config_files
 import crew_config_fix as fix
@@ -105,7 +106,7 @@ def test_machine_hold(files, monkeypatch, confirmed):
         return {p: _snapshot(p) for p in store.glob("*")}
     before = _snapshot(machine), receipts()
     for method in ("backing", "rebind"):
-        monkeypatch.setattr(crew_gitallow, method, lambda *a, **kw: pytest.fail(method))
+        monkeypatch.setattr(crew_gitallow, method, lambda *a, name=method, **kw: pytest.fail(name))
     out = _run(repo)
     assert "by hand" in out and "need confirming" in out and "guards.git.allow" in out
     assert (_snapshot(machine), receipts()) == before
@@ -237,9 +238,20 @@ def test_safe_skips(files):
     assert "newer" in _run(repo) and _snapshot(repo) == before
     repo.unlink()
     _marker(repo).unlink()
-    (repo.parent.parent / ".git").write_bytes(b"gitdir: ../main/.git/worktrees/lane\n")
-    assert "worktree" in _run(repo) and not repo.exists()
-    assert not _run(repo) and _marker(machine).exists()
+    assert _marker(machine).exists()
+
+
+@pytest.mark.parametrize("source", [crew_common.SOURCE_MAIN, crew_common.SOURCE_UNKNOWN])
+def test_config_not_this_checkouts_own(files, monkeypatch, tmp_path, source):
+    other = tmp_path / "main" / ".crew"
+    other.mkdir(parents=True)
+    _put(other / "config.json", {"tier": 0})
+    before = _snapshot(other / "config.json")
+    monkeypatch.setattr(crew_common, "repo_config_dir", lambda _: (str(other), source, "why"))
+    out = _run(files[0])
+    assert ("worktree" if source == crew_common.SOURCE_MAIN else "could not check") in out
+    assert _snapshot(other / "config.json") == before
+    assert _marker(files[0]).exists() == (source == crew_common.SOURCE_MAIN)
 
 
 def test_symlink(files):
