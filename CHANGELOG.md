@@ -238,6 +238,12 @@ read entries under any `## [` heading.
 - crew 1.3.321: re-bump only - commit 6e5591d28 (PR #925, tests only: a slower deep-match control so it fails on Linux) changed plugin/crew after 1.3.320 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 - crew 1.3.322: re-bump only - commits 44d5ade84 and a773b5b0c (PR #925, tests only: the guard timing limits are in calibration units, not seconds) changed plugin/crew after 1.3.321 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 
+### Fixed - crew 1.3.329 - batch: CLDDEV-318
+
+#### Fixed - crew: the trickling-stdin verify-gate test no longer fails with BrokenPipeError (CLDDEV-318)
+
+- **Summary.** Tests only. `test_51_a_trickling_sh_stdin_producer_does_not_park_the_gate` could raise while closing the child's stdin after the gate had exited. The test now stops and joins its writer thread before closing, and tolerates the close error. The gate is unchanged.
+
 ### Security - crew 1.3.328 - batch: CLDDEV-314
 
 #### Security - crew: the scope guard reads a trust key or path that a program builds from pieces (CLDDEV-314)
