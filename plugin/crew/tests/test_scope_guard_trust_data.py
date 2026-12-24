@@ -1,5 +1,7 @@
 """CLDDEV-253. Text that is only data to the scope guard's trust rules, each shape beside the
 writes it must not hide. Commands are judged in process and never run."""
+import os
+import random
 import re
 
 import pytest
@@ -1009,7 +1011,8 @@ def test_config_path_in_assigned_names_blocked(command):
                  id="more-values-than-are-tried"),
     pytest.param(f"{DECOYS}D=y; D=~/.claude; C=y; C=crew; T=y; T=$D/$C/{NAME}; echo {USED} > $T",
                  id="whole-path-past-the-values-tried"),
-    pytest.param(f"A=aaaaaaaa; {'A=$A$A; ' * 30}C=crew$A; {INTO}", id="value-past-the-limit"),
+    pytest.param("read C; cp -t~/.claude/$C config.json", id="target-attached"),
+    pytest.param("read C; cp -r a b c -t ~/.claude/$C", id="target-last"),
 ])
 def test_config_path_in_names_not_known_blocked(command):
     assert refusal(command) == AUTO
@@ -1062,6 +1065,8 @@ def test_config_path_in_powershell_names_blocked(command):
     pytest.param(f"for d in {{a,b}}; do cp plugin/$d/{NAME} /tmp/$d.json; done", id="loop-over-a-brace-list"),
     pytest.param("for d in a b c d; do for e in x y z w; do\n" + "".join(
         f"cp src/$d/file{i}.py out/$e/dir{i}/file{i}.py\n" for i in range(150)) + "done; done", id="long-loops"),
+    pytest.param("W=/g/a/b/c/d/e/f; for a in 1 2 3 4; do for b in 1 2 3 4; do " + "".join(
+        f"cp $W/f{i}-$a-$b.py out/f{i}.py; " for i in range(100)) + "done; done", id="many-copies-in-loops"),
     pytest.param(f"echo x > $OUT/{NAME}", id="names-neither-folder"),
 ])
 def test_other_paths_in_names_allowed(command):
@@ -1091,13 +1096,14 @@ def test_config_path_main_refuses_is_still_refused(command):
 @pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
 def test_assigned_names_are_read_in_bounded_time(unit, tool):
     command = f"a=1; a=2; b=3; b=4; {unit * (48_000 // len(unit))} $a $b"
-    units, readings = cpu_units(lambda: scope_data.assigned_readings(command, tool), 10)[::-1]
+    units, readings = cpu_units(lambda: tuple(scope_data.assigned_readings(command, tool)), 10)[::-1]
     assert units < 10, units
     assert sum(map(len, readings)) < 3_000_000
 
 
 TWICE = "".join(f"{name}='1'; {name}='2'; " for name in "qrst")
 STORE_WRITE = "echo x > ~/x/verify" + "-trust.json"
+ADDED_UNITS = 20  # the time limit of the added reading is 4 s, about 30 units, and the hook's 15 s
 
 
 @pytest.mark.parametrize("command", [
@@ -1117,8 +1123,95 @@ def test_values_that_grow_a_command_do_not_outlast_the_guard(command, tool):
     assert (bool(reason), units < 20) == (True, True), units
 
 
-def test_a_command_past_the_work_limit_is_refused():
-    assert refusal(f"p={'a/' * 500}; cp {' '.join(f'$p/{i}' for i in range(90))} out") == AUTO
+def added(command, tool="Bash"):
+    """The added reading alone, also where another rule refuses the command first."""
+    # pylint: disable-next=protected-access
+    return scope_guard._trust_reading_refusal(command, command, tool, os.getcwd(), scope_data.Budget())
+
+
+OVER = "ran out of its work limit putting this command's values in its variables"
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param(f"p={'a/' * 500}; cp {' '.join(f'$p/{i}' for i in range(90))} out", id="folders"),
+    pytest.param(f"p='{'b ' * 750}'; cp {'$p' * 150} c", id="characters"),
+    pytest.param(f"A=aaaaaaaa; {'A=$A$A; ' * 30}C=crew$A; {INTO}", id="value-in-itself"),
+])
+def test_a_command_past_the_work_limit_is_refused(command, monkeypatch):
+    monkeypatch.setattr(scope_data, "_READING_SECONDS", 120.0)  # by its size, not by the time
+    assert OVER in refusal(command)
+
+
+def test_the_added_reading_stops_at_its_time_limit(monkeypatch):
+    assert refusal("C=a; cp x $C/b") is None
+    monkeypatch.setattr(scope_data, "_READING_SECONDS", -1.0)
+    assert OVER in refusal("C=a; cp x $C/b")
+
+
+def test_an_error_in_the_added_reading_refuses(monkeypatch):
+    def broken(*_args):
+        raise RecursionError
+    monkeypatch.setattr(scope_data, "_may_name_config", broken)
+    assert "(RecursionError), and a command it cannot judge is refused" in refusal("C=a; cp x $C/b")
+
+
+def test_what_the_other_rules_refuse_does_not_wait_for_the_added_reading(monkeypatch):
+    monkeypatch.setattr(scope_data.Budget, "refusal", lambda *_args: pytest.fail("judged"))
+    assert "verify trust store" in refusal(f"C=a; echo $C; {STORE_WRITE}")
+
+
+MANY = " ".join(["$z"] * 1100)
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param(f"read z; p=\"{'$z ' * 500}\"; cp a {'$p ' * 60}", id="operands-in-a-value"),
+    pytest.param(f"read z; p=\"{'$z ' * 500}\"; mv -t a {'$p ' * 60}", id="operands-after-a-target"),
+    pytest.param(f"read z; {TWICE}echo $q $r $s $t; cp -t a {MANY}", id="many-operands"),
+    pytest.param(f"read z; p={'x' * 1000}; tar -{'$p' * 100}1 $z", id="long-option-in-a-value"),
+    pytest.param(f"read z; tar -{'x' * 1500}1 {'$z ' * 500}", id="long-tar-option"),
+    pytest.param(f"read z; cp -t a -{'r' * 1500}1 {'$z ' * 500}", id="long-cp-option"),
+    pytest.param(f"p={'a/' * 40}; {TWICE}echo $q $r $s $t; cp {' '.join(f'$p$q$r{i}' for i in range(14))} b",
+                 id="folders-in-combinations"),
+])
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+def test_slow_shapes_are_judged_in_bounded_time(command, tool):
+    if tool == "PowerShell":
+        command = re.sub(r"\b(\w)=", r"$\1=", command.replace("read z", "$z=Get-X"))
+    assert cpu_units(lambda: added(command, tool), ADDED_UNITS)[1] < ADDED_UNITS
+    reason, units = cpu_units(lambda: refusal(f"{command}; {STORE_WRITE}", tool), 20)
+    assert (bool(reason), units < 20) == (True, True), units
+
+
+PIECES = (
+    "$z ", "$z", "a/", "a/ ", "../", "x", "-", "r", "a b ", "cd a; ", "cd $z/a; ", "cp $z a; ", "tar xf $z ", "$(",
+    "`a`", "do ", "a=b ", "$p ", "$q/", "~/.claude/$z ", "~/.claude/$z/a ", "~+ ", "-t ", "-tr", "{", "[", "*",
+    "\\\n", "\n", "crew ", "claude~1/", "config.json ", "> $z ", "| ", "&", "=", "# ", "$'a' ", "read p; ", "%a%",
+    "${z}", "$p", "$r/", "$s ", "$t")
+PROGRAMS = ("", "read z; ", "cp ", "cp -t a ", "mv -t a ", "tar x ", "tar -", "cat ", "sed -i ", "cd ~/.claude; cp ",
+            "Copy-Item a ", "unzip a -d ", "curl -o ", "python x.py ", "for p in ", "eval ")
+
+
+def random_command(rng):
+    """Up to 4,000 characters (more are judged in a process that is killed in time): names with
+    long repeated values, then programs with long repeated operands."""
+    parts = ["read z; "]
+    for name in rng.sample("pqrst", rng.randint(1, 5)):
+        for _ in range(rng.randint(1, 3)):
+            unit, quote = "".join(rng.sample(PIECES, rng.randint(1, 2))), rng.choice("'\"")
+            parts.append(f"{name}={quote}{unit * (rng.choice((1, 200, 900)) // len(unit) + 1)}{quote}; ")
+    while sum(map(len, parts)) < 3_500:
+        unit = "".join(rng.sample(PIECES, rng.randint(1, 3)))
+        parts.append(rng.choice(PROGRAMS) + unit * (rng.choice((1, 60, 400, 2000)) // len(unit) + 1) + "; ")
+    return "".join(parts)[:4_000 - len(STORE_WRITE)] + "\n" + STORE_WRITE
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_random_long_commands_are_judged_in_bounded_time(seed):
+    command = random_command(random.Random(seed))
+    tool = "PowerShell" if seed % 4 == 3 else "Bash"
+    assert cpu_units(lambda: added(command, tool), ADDED_UNITS)[1] < ADDED_UNITS
+    reason, units = cpu_units(lambda: refusal(command, tool), 20)
+    assert (bool(reason), units < 20) == (True, True), units
 
 
 def test_many_assignments_are_judged_in_bounded_time():

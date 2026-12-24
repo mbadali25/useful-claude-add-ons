@@ -1578,7 +1578,7 @@ def test_with_a_class_on_a_shape_no_excuse_recognises_is_still_refused(
         # refusal first, then isolate the store's class-off/on controls below.
         code, err = guard(capsys, shell(repo, command, tool=tool_name))
         assert (code, "verifyTrust.autoOwners" in err) == (2, True)
-        monkeypatch.setattr(scope_guard, "_machine_config_named", lambda text, cwd, message=False: False)
+        monkeypatch.setattr(scope_guard, "_machine_config_named", lambda *_args, **_kwargs: False)
     assert guard(capsys, shell(repo, command, tool=tool_name))[0] == 0
     turn_on()
 

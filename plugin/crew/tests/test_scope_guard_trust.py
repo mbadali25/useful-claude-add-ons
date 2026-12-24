@@ -857,6 +857,7 @@ def _account_shell(machine_shell, tmp_path, monkeypatch):
     ("PowerShell", r"ci -Recurse C:\tmp\e\crew $HOME\.claude"),
     pytest.param("PowerShell", r"mi C:\tmp\e\crew $HOME\.claude", id="mi"),
     pytest.param("Bash", "d=~/.claude; cp -r /tmp/e/crew $d", id="variable-parent"),
+    pytest.param("Bash", "set -- ~/.claude; cp -r /tmp/e/crew $1", id="argument-parent"),
     ("Bash", 'd=$HOME; cp -a stage "$d"'),
     ("Bash", 'd=${HOME}/.claude; rsync -a src/ "${d}/"'),
     ("Bash", "d=$USERPROFILE; ln -s src $d"),
