@@ -16,9 +16,23 @@ import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
 import crew_config
+import crew_config_fix
+import crew_config_upgrade
 import crew_fixtures
 import crew_platform
 import crew_state
+
+
+@pytest.fixture(autouse=True)
+def isolated_home(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    machine = home / ".claude" / "crew" / "config.json"
+    machine.parent.mkdir(parents=True)
+    for var in ("HOME", "USERPROFILE"):
+        monkeypatch.setenv(var, str(home))
+    for module in (crew_config, crew_state):
+        monkeypatch.setattr(module, "GLOBAL_CONFIG_PATH", str(machine))
+    return machine
 
 
 BASE = {
@@ -563,6 +577,42 @@ def test_a_previous_broken_backup_is_not_overwritten(tmp_path):
 def _payload(root, session="s1", source="startup"):
     return json.dumps({"cwd": str(root), "session_id": session,
                        "source": source})
+
+
+@pytest.mark.parametrize("failure", [False, True])
+def test_upgrade_after_claim(tmp_path, monkeypatch, capsys, isolated_home, failure):
+    root = _repo(tmp_path)
+    monkeypatch.setattr("sys.stdin", _Stdin(_payload(root)))
+    monkeypatch.setattr(crew_platform, "diff", lambda *_: {})
+    cfg = {"tier": 0, "humanOnly": {"approve": False}, "scope": {"allowCliApproval": True},
+           "guards": {"git": {"allow": "off"}}, "approvals": {"private": "hidden-value"}}
+    original = (json.dumps(cfg, indent=2) + "\n").encode()
+    isolated_home.write_bytes(original)
+    if failure:
+        def broken(*_args, **_kwargs):
+            raise RuntimeError("hidden-value")
+        monkeypatch.setattr(crew_config_fix, "run", broken)
+    assert crew_platform.main() == 0
+    out = capsys.readouterr().out
+    assert "hidden-value" not in out
+    if failure:
+        assert out.count("could not run") == 1
+        assert not isolated_home.with_name("config-doctor-version").exists()
+        assert isolated_home.read_bytes() == original
+    else:
+        assert "config check" in out and "fixed: 1" in out and "reported:" in out
+        for key in ("humanOnly.approve", "scope.allowCliApproval", "guards.git.allow",
+                    "approvals.private"):
+            assert key in out
+        assert isolated_home.read_bytes() == original.replace(b'  "tier": 0,\n', b'')
+
+
+def test_no_upgrade_without_claim(tmp_path, monkeypatch):
+    root = _repo(tmp_path)
+    monkeypatch.setattr("sys.stdin", _Stdin(_payload(root)))
+    monkeypatch.setattr(crew_platform.hook_once, "claim", lambda *_: False)
+    monkeypatch.setattr(crew_config_upgrade, "on_session_start", lambda _: pytest.fail())
+    assert crew_platform.main() == 0
 
 
 def test_main_recreates_a_missing_config_and_reports_it(

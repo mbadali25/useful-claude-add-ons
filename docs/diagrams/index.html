@@ -513,14 +513,18 @@ pre { overflow-x:auto; } pre.mermaid { background:transparent; text-align:center
         hr1 --&gt; hr2[&quot;age out other sessions&#x27;&lt;br/&gt;markers older than 7 days&quot;]
         hr2 --&gt; hrx([exit 0])
     end</pre><ul><li><strong>Source:</strong> <code>process-crew-brief-handoff-read.mmd</code></li><li><strong>Drawn from:</strong> <code>plugin/crew/hooks/scripts/handoff-read.sh</code></li><li><strong>Readability:</strong> PASS: 4 nodes, no crossings, nothing drawn through a node</li></ul></section>
-<section id="process-crew-brief-platform-sync"><h2>Process crew brief platform sync</h2><p>The platform-sync SessionStart hook: silent without a crew config, otherwise it heals a broken config and records the machine it is running on.</p><pre class="mermaid">flowchart TB
+<section id="process-crew-brief-platform-sync"><h2>Process crew brief platform sync</h2><p>SessionStart platform repair and per-version config check.</p><pre class="mermaid">flowchart TB
     PS[platform-sync]
     subgraph platformSync[&quot;platform-sync (crew_platform.py)&quot;]
-        PS --&gt; ps1{&quot;config or .crew/?&lt;br/&gt;:507-530&quot;}
+        PS --&gt; ps1{&quot;Crew repo and session claim won?&quot;}
         ps1 -- no --&gt; psx([exit 0, silent])
-        ps1 -- yes --&gt; ps2[&quot;heal_config if broken&lt;br/&gt;:547-563&quot;]
-        ps2 --&gt; ps3[&quot;detect machine,&lt;br/&gt;write changed platform fields&lt;br/&gt;:566-584&quot;]
-    end</pre><ul><li><strong>Source:</strong> <code>process-crew-brief-platform-sync.mmd</code></li><li><strong>Drawn from:</strong> <code>plugin/crew/hooks/scripts/platform-sync.sh</code>, <code>plugin/crew/hooks/scripts/crew_platform.py</code></li><li><strong>Readability:</strong> PASS: 5 nodes, no crossings, nothing drawn through a node</li></ul></section>
+        ps1 -- yes --&gt; ps2[&quot;Try config repair and platform sync&quot;]
+        ps2 --&gt; ps3{&quot;Version check due and lock won?&quot;}
+        ps3 -- no --&gt; done([exit 0])
+        ps3 -- yes --&gt; check[&quot;Back up, then remove safe obsolete defaults&lt;br/&gt;(repo and machine)&lt;br/&gt;Hold formatting changes, sensitive keys and confirmations&quot;]
+        check --&gt; summary[&quot;Summarize and mark completed layers&lt;br/&gt;Retry unreadable files next session&quot;]
+        summary --&gt; done
+    end</pre><ul><li><strong>Source:</strong> <code>process-crew-brief-platform-sync.mmd</code></li><li><strong>Drawn from:</strong> <code>plugin/crew/hooks/scripts/platform-sync.sh</code>, <code>crew_platform.py</code>, <code>crew_config_upgrade.py</code>, <code>crew_config_fix.py</code></li><li><strong>Readability:</strong> PASS: 8 nodes, no crossings, nothing drawn through a node</li></ul></section>
 <section id="process-crew-brief-status"><h2>Process crew brief status</h2><p>What /crew:status reads when run on demand, and the one place it differs from the SessionStart hooks: it checks a fixed handoff path and applies no stale rule.</p><pre class="mermaid">flowchart TB
     subgraph status[&quot;/crew:status (on demand)&quot;]
         st1[&quot;status.md:14&lt;br/&gt;crew_status.py --root .&quot;] --&gt; st2[&quot;report lines:&lt;br/&gt;git header, config, roster,&lt;br/&gt;tracker, tickets, waiting, review&lt;br/&gt;+ same-family share ... gitignore,&lt;br/&gt;handoff :681-723&quot;]
