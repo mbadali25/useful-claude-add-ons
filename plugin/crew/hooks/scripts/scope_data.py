@@ -12,8 +12,8 @@ What is only data is found here, and nothing is run:
 * `slashed_trust_name`, `calls_wildcard`: two shapes the guard refuses (CLDDEV-294).
 * `joined_writes`: a writing program's text with its split string literals joined (CLDDEV-254).
 * `parsed_text_refusal`: text PowerShell's parser read from a file is run (CLDDEV-306, CLDDEV-312).
-* `assigned_readings`, `Budget`: the command with its variables' values spelled out, judged within
-  one limit of time and work (CLDDEV-319).
+* `Budget`: a path that holds a variable and may be the machine config, judged within one limit of
+  time (CLDDEV-319), and the same for wildcards, brace lists and an `xargs` marker (CLDDEV-321).
 * `reaches`: whether bash surely gets to a place in the command outside comments, quotes and
   here-document bodies, so that a here-document opener there is one (CLDDEV-248).
 
@@ -1231,6 +1231,10 @@ _READING_SECONDS = 4.0  # for all readings of one command; the hook allows what 
 _MAX_FOLDER = 4096  # characters of a folder changed to, which every word may follow
 _SCOPE = r"(?:(?:env|script|global|local|private|using):)?"
 _UNKNOWN = "\1"  # in a path: a value not known
+_SOME = "\2"  # in a path: what a wildcard matches, which holds no `/`
+_OPEN, _OR, _CLOSE = "\3", "\4", "\5"  # a brace list
+_NOT_A_LIST = str.maketrans("\6\x0e", "{}")  # braces that are no list, while the lists are looked for
+_LIST_LIMIT = 64  # paths one word's lists may stand for; past it a list is any value
 _CLAUDE_RE = re.compile(r"\.claude|claude~[0-9]+", re.IGNORECASE)
 _CONFIG_TAIL = "crew/config.json"
 # A fresh temporary folder is never the config's, but a `..` may leave it. The working one and its
@@ -1259,17 +1263,28 @@ _ONLY_READS = frozenset({
     "get-item", "gi", "test-path", "write-output", "write-host", "set-location", "push-location", "sl", "chdir",
     "select-object", "select-string", "measure-object", "convertfrom-json"})
 _MOVES_TO = frozenset({"cd", "pushd", "set-location", "push-location", "sl", "chdir"})
-_NAMED_IS_WRITTEN = frozenset({"tee", "truncate", "touch", "set-content", "add-content", "out-file",
-                               "tee-object", "new-item", "sc", "ac", "ni"})
-_LAST_IS_WRITTEN = frozenset({"cp", "mv", "install", "ln", "rsync", "scp", "copy", "move", "ditto"})
+_REMOVES = frozenset({"rm", "unlink", "shred", "remove-item", "ri", "del", "erase", "rename-item", "rni", "ren"})
+_NAMED_IS_WRITTEN = _REMOVES | {
+    "tee", "truncate", "touch", "set-content", "add-content", "out-file", "tee-object", "new-item", "sc", "ac",
+    "ni", "sponge", "patch", "ex", "ed", "clear-content", "clc", "export-clixml", "export-csv"}
+_LAST_IS_WRITTEN = frozenset({"cp", "mv", "install", "ln", "rsync", "scp", "copy", "move", "ditto", "xcopy"})
 _SECOND_IS_WRITTEN = frozenset({"copy-item", "move-item", "cpi", "ci", "mi"})
-_BEFORE_WRITTEN = {"dd": "of", "curl": "-[A-Za-z]*o|--output", "wget": "-[A-Za-z]*O|--output-document"}
+_BEFORE_WRITTEN = {"dd": "of", "curl": "-[A-Za-z]*o|--output", "wget": "-[A-Za-z]*O|--output-document",
+                   "sort": "-[A-Za-z]*o|--output",
+                   **dict.fromkeys(("iwr", "irm", "invoke-webrequest", "invoke-restmethod"), "(?i:-outf[a-z]*):?")}
+_IN_PLACE = frozenset({"sed", "gsed", "perl", "ruby"})
 # Programs that put no file in a folder they are given, and those that fill the working one.
 _FILLS_NO_FOLDER = _ONLY_READS | {
     "mkdir", "md", "rmdir", "rm", "del", "remove-item", "ri", "find", "du", "tree", "file", "sort", "uniq", "zip",
     "chmod", "chown", "basename", "dirname", "realpath", "readlink", "awk", "sed", "touch", "resolve-path",
     "sha256sum", "md5sum", "export", "for", "in", "case", "return", "exit", "set", "unset", "shift", ""}
 _UNPACKS = frozenset({"tar", "bsdtar", "unzip", "7z", "7za", "7zz", "unrar", "unar", "cpio", "expand-archive"})
+# Programs that run the one named after them. So may one not known, and what follows `$null =`.
+_RUNS_ANOTHER = frozenset({
+    "sudo", "doas", "env", "timeout", "nice", "ionice", "stdbuf", "setsid", "nohup", "time", "command", "builtin",
+    "exec", "eval", "xargs", "parallel", "busybox", "toybox", "winpty", "cmd", "sh", "bash", "dash", "zsh", "ksh",
+    "null"})
+_WRITERS = _NAMED_IS_WRITTEN | _LAST_IS_WRITTEN | _SECOND_IS_WRITTEN | _IN_PLACE | _UNPACKS | {*_BEFORE_WRITTEN}
 
 
 class _Spent(Exception):
@@ -1288,22 +1303,179 @@ class Budget:
         if time.monotonic() > self.end:
             raise _Spent
 
-    def refusal(self, command, tool, as_written, reason):
+    def refusal(self, command, tool, as_written, reason, spelled=None):  # pylint: disable=too-many-arguments,too-many-positional-arguments
         """`reason` when a path in `command` that holds a variable may be the machine config, or
-        None. Out of time, or on any error, it is refused too."""
+        None. Out of time, or on any error, it is refused too. `spelled` gives the command as its shell
+        spells it, once for each shell that reads it, where a wildcard or a list may name the config."""
         self.end = self.end or time.monotonic() + _READING_SECONDS
         try:
-            if not re.search(r"[$%`]", command) and not _sets(command, "HOME|USERPROFILE"):
+            named = re.search(r"[$%`]", command) or _sets(command, "HOME|USERPROFILE")
+            spells = spelled and _SPELLS_RE.search(command)
+            if not named and not spells:
                 return None
             if tool == "Bash" and as_written:
                 command = without_git_names(without_reads(command))
-            return reason if _may_name_config(command, tool != "Bash", self) else None
+            if named and _may_name_config(command, tool != "Bash", self):
+                return reason
+            for text, powershell in spelled(command, self) if spells else ():
+                if _may_name_config(_marked(text, powershell, self), powershell, self, True):
+                    return reason
+            return None
         except _Spent:
             return ("the trust check ran out of time reading this command's variables, and a command it cannot "
                     "judge is refused; write the paths out or split it into smaller commands")
         except Exception as exc:  # pylint: disable=broad-except
             return (f"the trust check could not read this command's variables ({type(exc).__name__}), and a "
                     "command it cannot judge is refused; write the paths out")
+
+
+# What only the shell's own spelling of a command shows: a wildcard, a list, a string in `$'..'` or curly
+# quotes, a marker, or shell text in quotes.
+_SPELLS_RE = re.compile(
+    r"[*?\[{\u2018-\u201e]|[@+!]\(|\$'|\b(?:xargs|parallel)\b|\b(?:sh|bash|dash|zsh|ksh|eval|pwsh|powershell)\b",
+    re.IGNORECASE)
+_EXTENDED_RE = re.compile(r"[@?+*!]\([^()\s]*\)")
+_BRACES_RE = re.compile(r"(\$?)\{([^{}\s;&|<>()]*)\}")
+_FEEDS_RE = re.compile(r"(?<![\w.-])(?:xargs|parallel)(?![\w-])")
+_MARKER_RE = re.compile(r"(?<!\S)(?:-[A-Za-z0-9]*[IJ][ \t]*|--replace=|-i)([^\s;&|]+)")
+
+
+ANSI_PIECE_RE = re.compile(
+    r"\\(?:x\{[0-9a-fA-F]+\}?|x[0-9a-fA-F]{1,2}|u[0-9a-fA-F]{1,4}|U[0-9a-fA-F]{1,8}|[0-7]{1,3}|.)|.", re.DOTALL)
+ANSI_REST_RE = re.compile(r"(?:\\.|[^'\\])*\\?", re.DOTALL)
+
+
+def ansi_char(piece):
+    """The character one `$'..'` piece stands for (an unknown escape is itself)."""
+    if len(piece) < 2:
+        return piece
+    body = piece[1:].replace("{", "").replace("}", "") if piece[1:3] == "x{" else piece[1:]
+    if body[0] in "xuU" and len(body) > 1:
+        return chr(int(body[1:], 16)) if int(body[1:], 16) <= 0x10FFFF else "?"
+    if body.isdigit() and body[0] in "01234567":
+        return chr(int(body, 8) & 0xFF)
+    return {"n": "\n", "t": "\t", "r": "\r", "a": "\a", "b": "\b", "f": "\f", "v": "\v",
+            "e": "\x1b"}.get(body, body)
+
+
+def without_extended_globs(text, budget):
+    """Bash text with each `@(a|b)` as `*`: a group's parentheses would end the word."""
+    shown = None
+    while shown != text:
+        budget.check()
+        shown, text = text, _EXTENDED_RE.sub("*", text)
+    return text
+
+
+def spelled_text(chars, between, wildcards_in_quotes):
+    """The text of a command as its shell spells it. `chars` are `(character, is syntax)`, None for a
+    word's end, where `between` gives the separators. A character that is only text there, but that
+    would end a word or be a wildcard in the readings below, is shown as `_`."""
+    out, inside = [], []  # `inside`: the closers of the `$(` and `${` that are open
+    for at, one in enumerate(chars):
+        if one is None:
+            out.append(between(at))
+            continue
+        char, syntax = one
+        after = chars[at + 1][0] if chars[at + 1:at + 2] and chars[at + 1] else ""
+        before = chars[at - 1][0] if at and chars[at - 1] else ""
+        if char in "({" and before == "$":
+            inside.append(")" if char == "(" else "}")
+        elif inside and char == inside[-1]:
+            inside.pop()
+        elif char == "(" and inside[-1:] == [")"]:
+            inside.append(")")
+        elif char == "#" and not before or char + after == "{}" or before + char == "{}":
+            pass  # a comment, and the usual marker of `xargs` and `find`
+        elif not syntax and (char in " \t\r\n;&|<>(){},=#\"'" or char in "*?[]" and not wildcards_in_quotes):
+            char = "_"
+        out.append(char)
+    return "".join(out)
+
+
+def spelled(command, limit, powershell, read, shells):
+    """`command` as its shell spells it, and the text it hands to a shell in quotes likewise, however
+    deep: `(text, for PowerShell)` pairs for `Budget`, whose `limit` bounds the time. Quotes, escapes
+    and `$'..'` are read, so a path is one word and only what the shell expands is a wildcard or a
+    list. `read` is the guard's reading of a text, and `shells` which ones read a text again."""
+    seen, level = {command}, [(command, powershell)]
+    while level:
+        deeper = []
+        for source, by_powershell in level:
+            limit.check()
+            text = source if by_powershell else without_extended_globs(source, limit)
+            reading = read(text, by_powershell)
+            gaps = _gaps(text, [*reading.origins, len(text)])
+            chars = [None if char == " " and not literal else (char, not literal)
+                     for char, literal in zip(reading.chars, reading.literal)]
+            yield gaps(-1) + spelled_text(chars, gaps, by_powershell), by_powershell
+            again = reading.text()
+            if again not in seen:
+                seen.add(again)
+                deeper += [(again, shell) for shell in dict.fromkeys(shells(again) or ())]
+        level = deeper
+
+
+def _gaps(text, origins):
+    """The separators of `text` between the character at a place and the next (-1: before the first)."""
+    return lambda at: re.sub(r"[^\s;&|<>()]", "", text[origins[at] if at >= 0 else 0:origins[at + 1]])
+
+
+def _marked(text, powershell, budget):
+    """A spelled text with its wildcards, brace lists and `xargs` markers shown as such."""
+    def segment(hit):
+        part = hit[0]
+        first, last = part.find("["), part.rfind("]")
+        part = part[:first] + _SOME + part[last + 1:] if 0 <= first < last else part
+        return re.sub(r"[*?]", _SOME, part)
+
+    def group(hit):
+        if hit[1]:
+            return "${_}"
+        body = hit[2]
+        steps = re.fullmatch(r"(-?[0-9]{1,9}|[A-Za-z])\.\.(-?[0-9]{1,9}|[A-Za-z])(?:\.\.-?[0-9]+)?", body)
+        if steps and steps[1].isalpha() and steps[2].isalpha():
+            low, high = sorted(map(ord, steps.groups()[:2]))
+            body = ",".join(map(chr, range(low, high + 1)))
+        elif ".." in body and "," not in body:
+            return "${_}"
+        return _OPEN + body.replace(",", _OR) + _CLOSE if "," in body else f"\6{body}\x0e"
+
+    if not powershell:
+        shown = None
+        while shown != text:
+            budget.check()
+            shown, text = text, _BRACES_RE.sub(group, text)
+        text = text.translate(_NOT_A_LIST)
+    text = _PLAIN_PATH_RE.sub(lambda hit: re.sub("[,=]", "_", hit[0]), re.sub(r"[^\s/]+", segment, text))
+    feeds = _FEEDS_RE.search(text)
+    if feeds:
+        head, rest = text[:feeds.end()], text[feeds.end():]
+        for marker in dict.fromkeys(("{}", *_MARKER_RE.findall(rest))):
+            budget.check()
+            rest = rest.replace(marker, "${_}")
+        text = head + rest
+    return text
+
+
+def _each_of(word, budget):
+    """The paths that a word's brace lists stand for."""
+    if _OPEN not in word:
+        return (word,)
+    found, level = {}, {word: None}
+    while level:
+        budget.check()
+        if len(found) + len(level) > _LIST_LIMIT:
+            return (re.sub(rf"{_OPEN}.*{_CLOSE}", _UNKNOWN, word),)
+        inner = {}
+        for one in level:
+            hit = re.search(rf"{_OPEN}([^{_OPEN}{_CLOSE}]*){_CLOSE}", one)
+            if hit:
+                inner.update((one[:hit.start()] + part + one[hit.end():], None) for part in hit[1].split(_OR))
+            else:
+                found[one] = None
+        level = inner
+    return [*found]
 
 
 def _sets(command, names):
@@ -1334,7 +1506,10 @@ def _may_be(parts, target):
     """True when the path `parts` is `target` for some value of its unknown pieces. A folder that is
     not known at all may be empty, or fold away, so the `/` before it counts as part of it."""
     target = "/" + target
-    pieces = re.sub(rf"/({_UNKNOWN}+)(?=/)", r"\1", "/" + "/".join(parts)).split(_UNKNOWN)
+    shown = re.sub(rf"/({_UNKNOWN}+)(?=/)", r"\1", "/" + "/".join(parts))
+    if _SOME in shown:
+        return _may_match(shown, target)
+    pieces = shown.split(_UNKNOWN)
     if len(pieces) == 1:
         return pieces[0] == target
     if not target.startswith(pieces[0]):
@@ -1346,6 +1521,21 @@ def _may_be(parts, target):
             return False
         pos += len(piece)
     return target.endswith(pieces[-1]) and len(target) - len(pieces[-1]) >= pos
+
+
+def _may_match(shown, target):
+    """`_may_be` for a path with a wildcard: one step for each character, however many wildcards."""
+    places = {0}  # how much of `target` the characters so far may be
+    for char in shown:
+        if char == _UNKNOWN:
+            places = set(range(min(places), len(target) + 1))
+        elif char == _SOME:
+            places = {to for at in places for to in range(at, (target + "/").index("/", at) + 1)}
+        else:
+            places = {at + 1 for at in places if target[at:at + 1] == char}
+        if not places:
+            return False
+    return len(target) in places
 
 
 class _Names:  # pylint: disable=too-few-public-methods
@@ -1362,21 +1552,43 @@ def _may_be_config(word, written, fills, names, home):
     """True when `word`, a path that holds an unknown value, may be the machine config: under a
     literal `.claude/` in any use, or as a folder there that is `written` or that the program
     `fills`; elsewhere only where it is `written` and the command names what is missing."""
-    word = re.sub(rf"\A-[A-Za-z]+(?=[~/{_UNKNOWN}])", "", word)
+    word = re.sub(rf"\A-[A-Za-z]+:?(?=[~/{_UNKNOWN}])", "", word)
     if os.name == "nt" and re.match(r"/[A-Za-z]/", word):
         word = word[1] + ":" + word[2:]
     if word.lower().startswith(home + "/"):
         word = "~" + word[len(home):]
     parts = _path_parts(re.sub(r"[*?]|\[[^\[\]/]*\]", _UNKNOWN, word))
+    # Windows drops the dots that end a name, and `name::$DATA` is the file `name`.
+    parts = [part if part in (".", "..") else re.sub(r"(?<=\w\w):.*\Z|\.+\Z", "", part) for part in parts]
     for place, part in enumerate(parts):
         if _CLAUDE_RE.fullmatch(part):
             below = parts[place + 1:]
+            if fills and _may_be(below, "crew"):
+                return True
             return (len(below) > 1 or written or fills) and _may_be(below, _CONFIG_TAIL)
+    guessed = _UNKNOWN in word
+    if not parts:  # `/..`
+        return False
+    if parts[0] == "~" and len(parts) > 1 and (names.folder or not guessed):
+        # What a wildcard or a list matches under home needs no other name to be the config's.
+        if fills and any(_may_be(parts, f"~/{folder}") for folder in (".claude", ".claude/crew")):
+            return True
+        if written and not guessed:
+            return _may_be(parts, f"~/.claude/{_CONFIG_TAIL}")
     # `$D/c$F` shows a file name that fits; `$F` and `$D/m$F` do not, so there the command must name it.
     shown = parts[-1].strip(_UNKNOWN) != "" and _may_be(parts[-1:], "config.json")
     if not written or not (names.folder if shown else names.file):
         return False
     return any(_may_be(parts, f"{start}/.claude/{_CONFIG_TAIL}") for start in ("~", home))
+
+
+def unknown_config(path):
+    """True when `path`, which a program built with a `$name` where it knew no value, may be the machine
+    config: under a literal `.claude`, with something of `crew/config.json` in it (CLDDEV-321)."""
+    parts = _path_parts(_ANY_VARIABLE_RE.sub(_UNKNOWN, re.sub(r"[\"'`]", "", path).replace("\\", "/")))
+    at = next((place for place, part in enumerate(parts) if _CLAUDE_RE.fullmatch(part)), len(parts))
+    below = parts[at + 1:]
+    return any(_UNKNOWN in part for part in below) and _may_be(below, _CONFIG_TAIL)
 
 
 def _may_enter_config(text):
@@ -1416,9 +1628,10 @@ def _whole_paths(text, powershell, budget):
             yield "\n".join(_one_word(line, powershell) for line in part.split("\n"))
 
 
-def _programs_in(command, powershell, budget):
+def _programs_in(command, powershell, budget, spelled):
     """`command` and the text inside each of its substitutions, every variable shown as unknown.
-    Then all of it with each quoted path as one word, where the command names `.claude`."""
+    Then all of it with each quoted path as one word, where the command names `.claude`. In a
+    `spelled` one it is one word already."""
     text = command.replace(_UNKNOWN, " ")
     if powershell:  # a constant there, which drops what is written to it
         text = re.sub(r"\$(?:null\b|\{null\})", "/dev/null", text, flags=re.IGNORECASE)
@@ -1428,7 +1641,7 @@ def _programs_in(command, powershell, budget):
     if _WORKING in text and _may_enter_config(_without_quotes(known, powershell)):
         known = known.replace(_WORKING, _UNKNOWN)
     found = _shown_unknown(known, powershell, home_set, budget)
-    if _CLAUDE_RE.search(re.sub(r"[\"'\\`]", "", command)):
+    if not spelled and _CLAUDE_RE.search(re.sub(r"[\"'\\`]", "", command)):
         for part in _whole_paths(known, powershell, budget):
             found += _shown_unknown(part, powershell, home_set, budget)
     return dict.fromkeys(found)
@@ -1470,8 +1683,26 @@ def _stage_words(stage):
         if token not in "<>" and after != "<":
             words.append((token, after == ">"))
         after = token
-    program = words[0][0].rsplit("/", 1)[-1].lower().removesuffix(".exe") if words and not words[0][1] else ""
-    return program, words
+    return _program(words[0][0]) if words and not words[0][1] else "", words
+
+
+def _program(word):
+    return word.rsplit("/", 1)[-1].lower().removesuffix(".exe")
+
+
+def _run_by_another(program, words):
+    """The program and words of a stage whose first program runs another (`timeout 5 cp a b`), or whose
+    redirect comes first: from the first word that is a writer's name, or else a reader's. None for
+    any other stage. Which words are a prefix's options and their values is not worked out."""
+    if program and program[0] != "-" and program not in _RUNS_ANOTHER and not re.search(
+            rf"[{_UNKNOWN}{_SOME}]", program):
+        return None
+    called = [(_program(word), at) for at, (word, target) in enumerate(words) if not target]
+    for listed in (_WRITERS, _ONLY_READS):
+        for name, at in called:
+            if name in listed:
+                return name, [*words[at:], *(word for word in words[:at] if word[1])]
+    return None
 
 
 class _Operands:  # pylint: disable=too-few-public-methods
@@ -1489,7 +1720,7 @@ class _Operands:  # pylint: disable=too-few-public-methods
         self.named_first = any(
             re.match(r"-?([a-z]*)", option)[1][-1:] == "t" or option == "--target-directory" for option in options)
         self.destination = any(option.startswith("-d") for option in options)
-        self.in_place = any(option.startswith(("-i", "--in-place")) for option in options)
+        self.in_place = any(re.match("-[a-z0-9]*i|--in-place", option) for option in options)
         self.unpacks = program in _UNPACKS and (program not in ("tar", "bsdtar") or any(map(_extracts, words[1:])))
 
     def writes(self, place):
@@ -1504,13 +1735,13 @@ class _Operands:  # pylint: disable=too-few-public-methods
             option = _BEFORE_WRITTEN[self.program]
             return bool(re.fullmatch(option, self.words[place - 1][0])
                         or re.match(rf"(?:{option})[~/{_UNKNOWN}]", self.words[place][0]))
-        return self.program == "sed" and self.in_place
+        return self.program in _IN_PLACE and self.in_place
 
     def fills(self, place):
         """True when the program may put a file in the folder at `place`."""
-        if self.program in _FILLS_NO_FOLDER:
+        if self.program in _FILLS_NO_FOLDER - _REMOVES:
             return False
-        if self.program in _LAST_IS_WRITTEN or self.program in _SECOND_IS_WRITTEN:
+        if self.program in _LAST_IS_WRITTEN | _SECOND_IS_WRITTEN | _REMOVES:
             return self.writes(place)
         # After a `cd`, any value could be a folder.
         return self.unpacks if self.program in _UNPACKS else bool(_CLAUDE_RE.search(self.words[place][0]))
@@ -1526,20 +1757,25 @@ def _extracts(word):
     return bool(extract) and (letters.end() == len(word) or "C" in after)
 
 
-def _stage_may_write(stage, folders, names, budget):
-    """True when a word of one stage may be the machine config and is not only read."""
+def _stage_may_write(stage, folders, names, budget, spelled=False):
+    """True when a word of one stage may be the machine config and is not only read. A path with nothing
+    unknown is for the guard's other rules, unless only this `spelled` text shows it."""
     words = [*stage.words, (".", False)] if stage.unpacks else stage.words
     for place, (word, target) in enumerate(words):
         here = place == len(stage.words)  # the working folder, which an archive is unpacked in
-        option = word[:1] == "-" and not re.match(rf"-[A-Za-z]+[~/{_UNKNOWN}]", word)
+        option = word[:1] == "-" and not re.match(rf"-[A-Za-z]+:?[~/{_UNKNOWN}]", word)
         written = target or not here and place > 0 and not option and stage.writes(place)
         fills = here or not target and place > 0 and stage.fills(place)
         rooted = re.match(r"[/~]|[A-Za-z]:|-", word)
         for folder in ("",) if rooted else ("", *folders):
             budget.check()
-            path = f"{folder}/{word}" if folder else word
-            if _UNKNOWN in path and _may_be_config(path, written, fills, names, budget.home):
-                return True
+            for path in _each_of(f"{folder}/{word}" if folder else word, budget):
+                budget.check()
+                marked = _UNKNOWN in path or _SOME in path
+                # A program not known is not taken to fill a folder that is written out.
+                if (spelled or marked) and _may_be_config(
+                        path, written, fills and (marked or stage.program in _WRITERS), names, budget.home):
+                    return True
     return False
 
 
@@ -1558,24 +1794,29 @@ def _folders(texts, budget):
             folder = to if re.match(r"[/~]|[a-z]:", to, re.IGNORECASE) else f"{folder}/{to}".lstrip("/")
             if len(folder) > _MAX_FOLDER:
                 raise _Spent
-            if re.match(r"~/?\Z", folder) or _UNKNOWN in folder or _CLAUDE_RE.search(folder):
+            if re.match(r"~/?\Z", folder) or re.search(
+                    rf"[{_UNKNOWN}{_SOME}{_OPEN}]", folder) or _CLAUDE_RE.search(folder):
                 found[folder] = True
     return tuple(found)
 
 
-def _may_name_config(command, powershell, budget):
-    """True when a path in `command` that holds an unknown value may be the machine config."""
+def _may_name_config(command, powershell, budget, spelled=False):
+    """True when a path in `command` that holds an unknown value may be the machine config. In a
+    `spelled` text the program that a prefix runs decides what is only read."""
     names, reading = _Names(command), not _sets(command, "PATH")
     texts = [re.sub(r"&>>?|(?<!\S)[0-9]+>>?&?|>>|>\||>&", ">", text)
-             for text in _programs_in(command, powershell, budget)]
+             for text in _programs_in(command, powershell, budget, spelled)]
     folders = _folders(texts, budget)
     for pipeline in dict.fromkeys(itertools.chain.from_iterable(re.split(r"[;&\n(){}]", text) for text in texts)):
         budget.check()
         stages = [_stage_words(stage) for stage in pipeline.split("|")]
+        run = [_run_by_another(*stage) for stage in stages]
+        if spelled:
+            stages = [inner or stage for inner, stage in zip(run, stages)]
         reads = reading and all(program in _ONLY_READS for program, _ in stages)
-        for program, words in stages:
+        for program, words in stages if spelled else [*stages, *filter(None, run)]:
             words = [word for word in words if word[1]] if reads else words
             if words and program not in _MOVES_TO and _stage_may_write(
-                    _Operands(program, words), folders, names, budget):
+                    _Operands(program, words), folders, names, budget, spelled):
                 return True
     return False

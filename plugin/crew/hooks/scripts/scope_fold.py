@@ -16,6 +16,7 @@ import re
 import sys
 
 import scope_built
+import scope_data
 import scope_guard
 
 STORE_REFUSAL = "it writes the verify trust store, which only a person at a terminal may change"
@@ -70,7 +71,7 @@ _TEXT_RES = {
 _TEMPLATE_RE = re.compile(r"`((?:[^`\\]|\\.)*)`", re.DOTALL)
 _TEXT_ESCAPE_RE = re.compile(r"\\(?:x([0-9a-fA-F]{2})|u\{?([0-9a-fA-F]{4})\}?|([\\'\"`])|\r?\n)")
 _USED_IN_TEXT_RE = re.compile(r"\$?\{(\w+)\}|\$(\w+)")
-_SLOT_RE = re.compile(r"%s|\{(\d{0,3})\}")
+_SLOT_RE = re.compile(r"%s|\{(\d{0,3})(?:,-?\d{1,4})?(?::[^{}]{0,40})?\}")
 _PROGRAM_OPTION_RE = re.compile(r"(?<!\S)-{1,2}(?:[a-z]*[cep]|eval|print|command)[ \t]+(?=[^\s;&|])", re.IGNORECASE)
 _PROGRAM_WORD_RE = {
     False: re.compile(r"""(?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^\s'"\\;&|<>()])+""", re.DOTALL),
@@ -111,6 +112,7 @@ class _FoldLevel:  # pylint: disable=too-few-public-methods
         self.opener, self.callee, self.receiver = opener, callee, receiver
         self.items, self.target, self.grows = [], None, False
         self.paths = self.chars = False
+        self.parent = 0     # where `Join-Path`'s `-Path` stands, when its other part is given first
 
     def ends(self):
         """A newline or `;` here ends a statement."""
@@ -216,10 +218,16 @@ class _Fold:
         self.levels[-1].paths = True
 
     def _param(self, value, _end, _before):
-        if not self.levels[-1].paths:
-            self.levels[-1].items.append(("op", value))
+        level = self.levels[-1]
+        if not level.paths:
+            level.items.append(("op", value))
+        elif re.fullmatch(r"-(?:literal)?pa(?:th?)?", value, re.IGNORECASE):
+            level.parent = len(level.items)
 
     def _name(self, value, _end, _before):
+        if self.levels[-1].paths and self.powershell and value[0] != "$":   # a bare word is text there
+            self.levels[-1].items.append(self._kept(_Text(value)))
+            return
         self.levels[-1].items.append(("name", value.replace("?.", ".").replace("::", ".").replace("$", "")))
 
     def _op(self, value, _end, before):
@@ -296,6 +304,7 @@ class _Fold:
                 self.known[level.target] = value[:_PIECES_LIMIT] if several else value
         self._note(value)
         level.items, level.target, level.grows, level.paths, level.chars = [], None, False, False, False
+        level.parent = 0
 
     # Evaluating what was read.
 
@@ -334,7 +343,7 @@ class _Fold:
         """`(value, several)` of a level's items: a list when commas part them. `-join` and `-f` take
         the whole list on each side."""
         parts, ops = [[[]]], []
-        for item in level.items:
+        for item in level.items[level.parent:] + level.items[:level.parent]:
             if item == ("op", ","):
                 parts[-1].append([])
             elif item in (("op", "-join"), ("op", "-f")):
@@ -431,6 +440,10 @@ class _Fold:
             return self._formatted(receiver, given)
         if method == "concat" and isinstance(receiver, _Text):
             return self._joined(_Text(""), [receiver, *given])
+        if method == "concat" and self.powershell:  # `[string]::Concat(a, b)`
+            return self._joined(_Text(""), given)
+        if method == "format" and self.powershell and isinstance(first, _Text):
+            return self._formatted(first, given[1:])
         codes = first if isinstance(first, list) else given
         if all(isinstance(code, int) for code in codes) and codes:
             if method in ("chr", "fromcharcode", "fromcodepoint", "bytes", "bytearray"):
@@ -526,9 +539,12 @@ def built_refusal(readings, tool, names_config):
     spent = [0]
     try:
         built = dict.fromkeys(value for reading in dict.fromkeys(readings)
-                              for value in built_writes(reading, tool, spent) if _TRUST_NAME_RE.search(value))
+                              for value in built_writes(reading, tool, spent))
     except _TooMuch:
         return WORK_REFUSAL
+    if any(map(scope_data.unknown_config, built)):
+        return scope_guard._AUTO_REFUSAL  # pylint: disable=protected-access
+    built = [value for value in built if _TRUST_NAME_RE.search(value)]
     if any("verify-trust.json" in value.lower() for value in built):
         return STORE_REFUSAL
     # Each on its own: a directory in one name and a file in another are no path.

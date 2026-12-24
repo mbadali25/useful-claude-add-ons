@@ -1397,20 +1397,7 @@ _IMPORT_SPLICE_RE = re.compile(
     r"(?P<name>import_module|__import__|run_module|run_path|importlib\.reload)\s*\(")
 
 
-_ANSI_PIECE_RE = re.compile(r"\\(?:x[0-9a-fA-F]{1,2}|u[0-9a-fA-F]{1,4}|U[0-9a-fA-F]{1,8}|[0-7]{1,3}|.)|.", re.DOTALL)
-
-
-def _ansi_char(piece):
-    """The character one `$'..'` piece stands for (an unknown escape is itself)."""
-    if len(piece) < 2:
-        return piece
-    body = piece[1:]
-    if body[0] in "xuU" and len(body) > 1:
-        return chr(int(body[1:], 16)) if int(body[1:], 16) <= 0x10FFFF else "?"
-    if body.isdigit() and body[0] in "01234567":
-        return chr(int(body, 8) & 0xFF)
-    return {"n": "\n", "t": "\t", "r": "\r", "a": "\a", "b": "\b", "f": "\f", "v": "\v",
-            "e": "\x1b"}.get(body, body)
+_ANSI_PIECE_RE, _ansi_char = scope_data.ANSI_PIECE_RE, scope_data.ansi_char
 
 
 class _Reading:
@@ -1553,6 +1540,9 @@ def _bash_reading(text, budget, posix=False):  # pylint: disable=too-many-branch
                 state = "u"
             elif char == "\\":
                 piece = _ANSI_PIECE_RE.match(text, index).group()
+                if _ansi_char(piece) == "\0":  # bash drops the rest of the string
+                    index = scope_data.ANSI_REST_RE.match(text, index).end()
+                    continue
                 out.put(_ansi_char(piece), index)
                 out.escapes.append(index)
                 step = len(piece)
@@ -1919,6 +1909,16 @@ def _shell_readings(text, tool, budget):
                     deeper.append(again)
         level = deeper
     return readings
+
+
+def _spelled(command, limit, tool):
+    """`scope_data.spelled` with this file's readings of a shell (CLDDEV-321)."""
+    budget = _Budget(_SCAN_BUDGET)
+    return scope_data.spelled(
+        command, limit, tool != "Bash",
+        lambda text, powershell: (_ps_reading if powershell else _bash_reading)(text, budget),
+        lambda text: _RESHELL_RE.search(text) and (
+            False, tool != "Bash" or bool(scope_built.POWERSHELL_RE.search(text))))
 
 
 _SQUEEZE_RE = re.compile("[\\s\\\\'\"{},$`\u2018-\u201e]+")
@@ -3003,7 +3003,8 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None, deep=None
     plain = isinstance(written, str) and _plain_file_command(written, tool)
     command = _without_message_arguments(command, tool)
     if isinstance(deep, scope_data.Budget):
-        return deep.refusal(command, tool, _as_written(command, written), _AUTO_REFUSAL)
+        return deep.refusal(command, tool, _as_written(command, written), _AUTO_REFUSAL,
+                            functools.partial(_spelled, tool=tool))
     if deep:
         return _trust_scan_refusal(command, plain, tool, written)
     changed = _machine_config_refusal(command, written, tool, cwd)
