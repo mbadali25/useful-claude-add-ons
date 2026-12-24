@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.338**: Scope guard refuses a machine config path held in shell variables. The scope guard now refuses a write that may reach the machine config when part of its path comes from a shell variable or substitution.
 - **crew 1.3.337**: Machine load limits, first slice. Crew can now read how busy the machine is and, in `enforce` mode, holds back new wave lanes and test suites.
-- **crew 1.3.336**: Docs check pre-landing mode. A build branch with no version bump can now pass the pre-review docs check and reach review, and `/crew:done` refuses changed plugin content whose version did not move up.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
