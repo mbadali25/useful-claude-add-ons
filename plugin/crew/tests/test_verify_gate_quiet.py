@@ -465,7 +465,8 @@ def test_killed_run_still_names_what_it_never_checked(tmp_path):
             proc.stdin.write('{"session_id":"s1"}')
             proc.stdin.close()
             proc.stdin = None
-            poll_fixtures.poll_until(lambda: started.exists() or proc.poll() is not None, done=bool, timeout=_T)
+            poll_fixtures.poll_until(lambda s=started, p=proc: s.exists() or p.poll() is not None,
+                                     done=bool, timeout=_T)
             reached = started.exists()
             proc.send_signal(signal.SIGTERM)
             _, err = proc.communicate(timeout=_T)
