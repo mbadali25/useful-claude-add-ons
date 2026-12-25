@@ -486,9 +486,13 @@ def test_a_hard_killed_gate_leaves_nothing_that_blocks_or_misprices_the_next(tmp
     slow = _rule(["a.py"], ["sleep 60"], seconds=1)
     root = _repo(tmp_path, [slow])
     out = _out(tmp_path)
-    # 200s: start-up (bash, python, the matcher) must not use the window up
-    # before the rule starts - measured over 60s on a loaded Windows host.
-    deadline = time.time() + 200
+    # 200s on Windows: start-up (bash, python, the matcher) must not use the
+    # window up before the rule starts - measured over 60s on a loaded host.
+    # The case waits the window out for real, so elsewhere it is 60s: a whole
+    # gate run takes about 1s on CI's hosted Linux (run 51846032916). The rule
+    # must start 20s before the deadline, so a slow start-up fails by name.
+    window = 200 if os.name == "nt" else 60
+    deadline = time.time() + window
     env = _env(root, out, deadline_s=deadline, margin=0)
     holder = crew_fixtures.popen_gate([_BASH, _SH], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                                       stderr=subprocess.DEVNULL, cwd=str(root), env=env, text=True)
@@ -497,7 +501,7 @@ def test_a_hard_killed_gate_leaves_nothing_that_blocks_or_misprices_the_next(tmp
         holder.stdin.close()
         inflight = root / ".crew" / ".verify-gate.inflight.json"
         owner = root / ".crew" / ".verify-gate.lock" / "owner"
-        bound = time.monotonic() + 180
+        bound = time.monotonic() + window - 20
         while not (inflight.exists() and owner.exists()):
             assert holder.poll() is None, "the holder ended before its rule started"
             assert time.monotonic() < bound, "the holder never started its rule"
@@ -513,6 +517,6 @@ def test_a_hard_killed_gate_leaves_nothing_that_blocks_or_misprices_the_next(tmp
     assert "backed off" not in result.stderr, result.stderr
     assert "whose process no longer exists" in result.stderr, result.stderr
     assert "killed at the hook deadline while running sleep 60" in result.stderr, result.stderr
-    # The rule started within the 180s bound and ran to the 200s deadline.
+    # The rule started at least 20s before the deadline and ran to it.
     assert _timings(root).get(verify_record.rule_key(slow), 0) >= 20, _timings(root)
     assert "deferred: would pass the hook deadline" in result.stderr, result.stderr

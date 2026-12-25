@@ -9,6 +9,7 @@ that specifically exercises the global layer overrides it again with its own
 scratch file; `monkeypatch` allows a later `setattr` to win within the same
 test and undoes everything at teardown regardless of ordering.
 """
+import itertools
 import os
 import pathlib
 import re
@@ -35,6 +36,25 @@ from crew_fixtures import fixture_git_env
 # test child started without `stdin=` then dies with [WinError 6]. See
 # _stdin_guard.py. Done at import so collection-time subprocess calls are safe.
 _stdin_guard.install()
+
+
+_FRESH_DIRS = itertools.count()
+
+
+def _fresh_dir(tmp_path_factory, kind):
+    """A new, empty directory `<basetemp>/iso/<kind>/<n>`, for the per-test isolation below.
+
+    Not `tmp_path_factory.mktemp`: that finds its next number by listing the whole basetemp, and four
+    calls a test there (beside pytest's own for `tmp_path`) made each listing longer for the next. In
+    CI's Windows shards the cheapest tests went from 0.02 s at the start of a shard to 0.08-0.17 s at
+    its end (run 51853518656). A counter needs no listing, and `iso/` keeps these out of the one
+    `tmp_path` still does. `mkdir` fails on a directory that exists, so no two tests can share one, and
+    pytest removes them with the basetemp."""
+    parent = tmp_path_factory.getbasetemp() / "iso" / kind
+    parent.mkdir(parents=True, exist_ok=True)
+    path = parent / str(next(_FRESH_DIRS))
+    path.mkdir(mode=0o700)
+    return path
 
 
 @pytest.fixture(autouse=True)
@@ -171,13 +191,13 @@ def _no_real_global_config(tmp_path, tmp_path_factory, _crew_isolation_patch):
     #
     # Created here, so the value names a directory that exists rather than one
     # that appears only if some pwsh runs first -- and created by
-    # `tmp_path_factory.mktemp`, BESIDE tmp_path under the same basetemp, not
+    # `_fresh_dir`, BESIDE tmp_path under the same basetemp, not
     # inside it: a `tmp_path / "xdg-cache"` made for every test showed up in
     # nine tests that assert exactly what their tmp_path holds
-    # (test_config_files, test_crew_fixtures, test_webtest_scaffold). mktemp
-    # numbers each one, so no two tests share it, and pytest removes it with
-    # the basetemp.
-    xdg_cache = tmp_path_factory.mktemp("xdg-cache")
+    # (test_config_files, test_crew_fixtures, test_webtest_scaffold).
+    # `_fresh_dir` numbers each one, so no two tests share it, and pytest
+    # removes it with the basetemp.
+    xdg_cache = _fresh_dir(tmp_path_factory, "xdg-cache")
     monkeypatch.setenv("XDG_CACHE_HOME", str(xdg_cache))
     monkeypatch.setattr(crew_fixtures, "_PWSH_CACHE_ROOT", str(xdg_cache))
 
@@ -234,7 +254,7 @@ def _verify_trust_store(tmp_path_factory, _crew_isolation_patch, _trust_seam_pyt
     the gate's `-E -s` isolation does not switch it off. The trust suites
     (`test_verify_trust.py`, `test_verify_gate_trust.py`) unset the variable and
     so see the real decision."""
-    store = tmp_path_factory.mktemp("verify-trust") / "verify-trust.json"
+    store = _fresh_dir(tmp_path_factory, "verify-trust") / "verify-trust.json"
     _crew_isolation_patch.setenv("CREW_VERIFY_TRUST_FILE", str(store))
     _crew_isolation_patch.setenv("CREW_TEST_TRUST_ALL", "1")
     _crew_isolation_patch.setenv("PATH", str(_trust_seam_python) + os.pathsep + os.environ.get("PATH", ""))
@@ -262,9 +282,9 @@ def _isolated_home(tmp_path_factory, _crew_isolation_patch):
     handed the real home's path. A test that wants another home sets HOME
     afterwards, and that still wins.
 
-    Made by `tmp_path_factory.mktemp`, BESIDE tmp_path, for the reason the XDG
+    Made by `_fresh_dir`, BESIDE tmp_path, for the reason the XDG
     cache above is: tests assert exactly what their tmp_path holds."""
-    home = tmp_path_factory.mktemp("home")
+    home = _fresh_dir(tmp_path_factory, "home")
     for name, value in crew_fixtures.home_env(home).items():
         _crew_isolation_patch.setenv(name, value)
     _crew_isolation_patch.delenv(crew_fixtures.REAL_HOME_VAR, raising=False)
@@ -334,7 +354,7 @@ def _isolated_tmpdir(tmp_path_factory, _crew_isolation_patch):
     Stop verify-gate then failed closed. Under this fixture anything a test
     leaves behind goes away with pytest's basetemp.
 
-    Made by `tmp_path_factory.mktemp`, BESIDE tmp_path rather than inside it,
+    Made by `_fresh_dir`, BESIDE tmp_path rather than inside it,
     for the reason the XDG cache above is: tests assert exactly what their
     tmp_path holds, and a `tmp` subdirectory there failed twelve of them.
 
@@ -342,7 +362,7 @@ def _isolated_tmpdir(tmp_path_factory, _crew_isolation_patch):
     for the life of the process, so the environment alone would not reach an
     in-process `mkstemp`. A test that wants another temp directory sets its
     own `TMPDIR` afterwards (or passes an explicit `env=`) and that wins."""
-    tmp = tmp_path_factory.mktemp("tmpdir")
+    tmp = _fresh_dir(tmp_path_factory, "tmpdir")
     for name in ("TMPDIR", "TEMP", "TMP"):
         _crew_isolation_patch.setenv(name, str(tmp))
     _crew_isolation_patch.setattr(tempfile, "tempdir", str(tmp))
