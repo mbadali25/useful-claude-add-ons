@@ -2157,11 +2157,10 @@ def _script_is_clean(token, text):
     `bb.py approve` (a pull-request approval) through: the verb is then a word for
     some other script. Anything the guard cannot read and judge (a relative path,
     a glob, a variable, `~`, `/dev/stdin`, a file that is not there yet, a copy of
-    the trust script) stays refused. A literal relative helper path gets advice
-    to name it absolutely. Known non-goals (see the tests): a module the
-    script imports by a plain `import` is not followed, and a file changed after
-    this check is not seen; the trust script itself refuses `approve` under
-    CLAUDECODE and without a terminal, which is the second layer."""
+    the trust script) stays refused. A literal relative helper path gets advice to name it
+    absolutely. Known non-goals (see the tests): a module the script imports by a plain `import`
+    is not followed, and a file changed after this check is not seen; the trust script itself
+    refuses `approve` under CLAUDECODE and without a terminal, which is the second layer."""
     if _TRUST_SCRIPT_RE.search(text):
         return False
     path = token.strip("()\"'`{}")
@@ -2170,14 +2169,7 @@ def _script_is_clean(token, text):
         return False
     if _command_writes_script(text, path):
         return False
-    try:
-        if not os.path.isfile(path) or os.path.getsize(path) > 2_000_000:
-            return False
-        with open(path, "rb") as handle:
-            body = handle.read().decode("utf-8", "ignore")
-    except OSError:
-        return False
-    return not (_TRUST_SCRIPT_RE.search(body) or _SCRIPT_REACH_RE.search(body))
+    return scope_built.SCRIPTS.are_clean(path, (_TRUST_SCRIPT_RE, _SCRIPT_REACH_RE))
 
 
 def _segment_verb(tokens, script=None):
@@ -2243,15 +2235,21 @@ def _script_refusal_reason(raw, text):
 
 
 def _script_verb_refusal(text):
-    """Why a reading is refused for a trust verb standing as the first word
-    after a script, wherever that script is read from, or None. Independent of
-    the script's name: the verb word is the signal. A verb after `-`
-    (`python3 - approve < verify_trust.py`, `cat verify_trust.py | python3 -
-    approve`), after a script token (a copy under another name, a glob such as
-    `verify_t*st.py`) or after anything else an interpreter was handed, is
-    refused; a verb after an option (`--root approve`, `-k approve`), glued to
-    a path (`/tmp/approve`) or in a command with no interpreter or script
-    token (`grep -n approve`, `echo approve`) is an argument, not the verb.
+    """`_script_verb_reason`; out of time, or on any error, a refusal too (CLDDEV-287)."""
+    try:
+        return _script_verb_reason(text)
+    except Exception as exc:  # pylint: disable=broad-except
+        return scope_built.unjudged_scripts(exc)
+
+
+def _script_verb_reason(text):
+    """Why a reading is refused for a trust verb standing as the first word after a script, wherever
+    that script is read from, or None. Independent of the script's name: the verb word is the signal.
+    A verb after `-` (`python3 - approve < verify_trust.py`, `cat verify_trust.py | python3 -
+    approve`), after a script token (a copy under another name, a glob such as `verify_t*st.py`) or
+    after anything else an interpreter was handed, is refused; a verb after an option (`--root
+    approve`, `-k approve`), glued to a path (`/tmp/approve`) or in a command with no interpreter or
+    script token (`grep -n approve`, `echo approve`) is an argument, not the verb.
     A literal relative helper path changes only the reason for refusal."""
     for segment in re.split(r"[\n;&|]", text):
         pairs = [(t.strip("()\"'`{}"), t) for t in segment.split()]
@@ -3070,6 +3068,7 @@ def trust_refusal(data):
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
         if not isinstance(command, str):
             return None
+        scope_built.SCRIPTS.begin()  # for the whole decision: `shell_refusal` goes on with it
         command = _strip_heredocs(command, tool, "prose")  # only bodies written as data, keeping their redirects
         # Each distinct reading once, as `shell_refusal` does; each check only for what those before allow.
         readings = dict.fromkeys(_joined(command))
@@ -3313,8 +3312,9 @@ def decide(data):
 # CLDDEV-215 review 6: a decision that outruns the hook is none (crew_hook kills it, and an
 # unarmed repo then allows). A regex holds the GIL, so only another process can stop one: a
 # shell command past `_INLINE_LIMIT` is judged by this file run with `_JUDGE_FLAG`, killed at
-# `_JUDGE_SECONDS`, and a killed or undecided child is a refusal in every scope.mode. Below the
-# limit the slowest shape measured (2,000 `a/` parts, `realpath`) decides in about a second.
+# `_JUDGE_SECONDS`, and a killed or undecided child is a refusal in every scope.mode. A shorter
+# command is not stopped as a whole: its text is short, and the scripts it names and its
+# variables are read within limits of their own (`scope_built.Scripts`, `scope_data.Budget`).
 _INLINE_LIMIT, _JUDGE_SECONDS, _JUDGE_FLAG = 4_096, 9.0, "--judge"
 
 
@@ -3333,7 +3333,7 @@ def _judge_in_child(data, seconds=_JUDGE_SECONDS):
                                timeout=seconds, check=False)
     except subprocess.TimeoutExpired:
         why = f"it was still being judged after {seconds:g} s"
-    except OSError as exc:
+    except Exception as exc:  # pylint: disable=broad-except
         why = f"the guard could not start the process that judges a command this long ({type(exc).__name__})"
     else:
         for stream, said in ((sys.stdout, child.stdout), (sys.stderr, child.stderr)):

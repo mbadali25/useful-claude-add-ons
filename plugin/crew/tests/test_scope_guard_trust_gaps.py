@@ -618,7 +618,8 @@ def test_a_judge_past_its_deadline_is_a_refusal(capfd):
     assert "still being judged" in capfd.readouterr().err
 
 
-@pytest.mark.parametrize("outcome", [subprocess.CompletedProcess([], 1, b"", b""), OSError("no")])
+@pytest.mark.parametrize("outcome", [subprocess.CompletedProcess([], 1, b"", b""), OSError("no"),
+                                     ValueError("no")])
 def test_a_judge_that_ends_without_a_decision_is_a_refusal(outcome, monkeypatch, capfd):
     def run(*_args, **_kwargs):
         if isinstance(outcome, Exception):

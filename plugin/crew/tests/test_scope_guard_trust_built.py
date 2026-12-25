@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import time
+import types
 
 import pytest
 
@@ -296,6 +297,19 @@ def test_a_further_reading_without_a_decision_is_a_refusal(outcome, monkeypatch,
     monkeypatch.setattr(scope_built.subprocess, "run", run)
     assert judged(monkeypatch, _BUILDS, tmp_path) == 2
     assert "a command the guard cannot judge is refused" in capsys.readouterr().err
+
+
+def test_any_error_around_the_further_reading_is_a_refusal(monkeypatch, tmp_path, capsys):
+    def run(*_args, **_kwargs):
+        raise ValueError("no")
+    monkeypatch.setattr(scope_built, "subprocess", types.SimpleNamespace(
+        run=run, TimeoutExpired=subprocess.TimeoutExpired))
+    now = time.time()   # stopped, so the time left never runs out before the process is started
+    monkeypatch.setattr(scope_built, "time", types.SimpleNamespace(monotonic=lambda: 0.0, time=lambda: now))
+    monkeypatch.setattr(scope_built, "_STARTED", now)
+    monkeypatch.delenv(scope_built.END_VARIABLE, raising=False)
+    assert judged(monkeypatch, _BUILDS, tmp_path) == 2
+    assert "did not start (ValueError)" in capsys.readouterr().err
 
 
 def test_the_time_left_is_counted_from_the_hooks_start(monkeypatch, tmp_path, capsys):

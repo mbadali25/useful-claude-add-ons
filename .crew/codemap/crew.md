@@ -1202,11 +1202,12 @@ guard can read; a Windows CopyFile restore carries ChangeTime over.
 
 anchor for this section: 170d4c4b2
 
-- DERIVED `plugin/crew/hooks/scripts/crew_reaper.py:356` `decide` returns one of kill, skip, report, leave, ignore for a process; a live parent (`parent_state`, `:301`) is never `kill`, a protected process or one with a protected or unlisted child is `skip`.
-- DERIVED `crew_reaper.py:447` `run(cfg, apply=False, ..., pids=None)` takes two snapshots a sample apart, judges only allow-listed images (`image_allowed`) and kills nothing unless `apply`; `pids` restricts a pass (the tests use it).
-- DERIVED `crew_reaper.py:126` `load_config` reads the machine file's `reaper` block only; a repo value is never read.
-- DERIVED `crew_reaper.py:318` `self_matching_watcher` finds `until/while ... pgrep -f PATTERN` loops whose pattern matches the loop's own command line.
-- DERIVED `crew_reaper.py:498` `task_command` builds (does not run) the per-user `schtasks` argv; `:528` `maybe_spawn_for_session` is the opt-in detached call `crew_context.py:1344` makes at SessionStart.
+- DERIVED `plugin/crew/hooks/scripts/crew_reaper.py:368` `decide` returns one of kill, skip, report, leave, ignore for a process; a live parent (`parent_state`, `:308`) is never `kill`, a protected process or one with a protected or unlisted child is `skip`.
+- DERIVED `crew_reaper.py:473` `run(cfg, apply=False, ..., pids=None)` takes two snapshots a sample apart, judges only allow-listed images (`image_allowed`) and kills nothing unless `apply`; `pids` restricts a pass (the tests use it).
+- DERIVED `crew_reaper.py:349` `descendants` puts a child in the kill tree only when `parent_alive` holds (CLDDEV-289: a reused parent id adopts nothing), while the protected/unlisted skip follows parent ids alone; `decide` ends nothing in a tree with a missing start time, and `run` rechecks each child with `same_process` before killing it.
+- DERIVED `crew_reaper.py:128` `load_config` reads the machine file's `reaper` block only; a repo value is never read.
+- DERIVED `crew_reaper.py:325` `self_matching_watcher` finds `until/while ... pgrep -f PATTERN` loops whose pattern matches the loop's own command line.
+- DERIVED `crew_reaper.py:529` `task_command` builds (does not run) the per-user `schtasks` argv; `:559` `maybe_spawn_for_session` is the opt-in detached call `crew_context.py:1344` makes at SessionStart.
 - DERIVED `plugin/crew/hooks/scripts/crew_selflimit.py:56` `arm` starts a daemon timer that `os._exit(124)`s; called at `cloud_guard.py:3396`, `env_guard.py:2452`, `role_write_guard.py:689`, `_promote_gate.py:826`, `crew_context.py:1330`. 124 is an undecided exit to `crew_hook._settle`, the same fail-closed path as a timeout.
 - JUDGEMENT `scope_guard.py`, `approval_hook.py` and `crew_hook.py` are review-harness paths (`HARNESS` in `scripts/check-tooling-pr.py`) that must land alone, so they carry no self-limit yet.
 - JUDGEMENT the host-local task `CrewOrphanCygpathSweep` lives outside this repo; the reaper covers its cygpath case through the `cygpath` allow-list entry but does not replace or edit it.
