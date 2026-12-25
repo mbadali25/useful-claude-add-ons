@@ -10,6 +10,7 @@ rename -- so there is one construction to test here and one to sabotage.
 import errno
 import json
 import os
+import time
 
 import pytest
 
@@ -206,20 +207,81 @@ def _stat_of(monkeypatch, lock, answers):
     return calls
 
 
+def _denied_creates(monkeypatch, lock, probe_error=None, lock_for=3600.0):
+    """`os.open` denies `lock` for `lock_for` seconds, its file absent. A create
+    of any OTHER name in the folder (the probe) raises `probe_error`, or is real
+    when that is None. Returns the two lists of names tried."""
+    real, until = os.open, time.monotonic() + lock_for
+    locks, probes = [], []
+
+    def fake(path, flags, *args, **kwargs):
+        if path == lock:
+            locks.append(path)
+            if time.monotonic() < until:
+                raise PermissionError(errno.EACCES, "Permission denied", path)
+        elif flags & os.O_CREAT and os.path.dirname(path) == os.path.dirname(lock):
+            probes.append(path)
+            if probe_error is not None:
+                # An OSError built with EACCES would BE a PermissionError.
+                code = errno.EACCES if probe_error is PermissionError else errno.ENOSPC
+                raise probe_error(code, "probe failed", path)
+        return real(path, flags, *args, **kwargs)
+
+    monkeypatch.setattr(files.os, "open", fake)
+    return locks, probes
+
+
 def test_lock_denied_with_no_lock_file_is_the_real_error(tmp_path, monkeypatch):
-    """Nothing holds the lock and the create is still denied (an unwritable
-    folder): retried for the grace, in case the name was just clearing, then
-    the PermissionError it is, never Busy and never after the whole wait."""
+    """Nothing holds the lock, the create is denied and so is any other create
+    in the folder (an unwritable folder): the PermissionError it is, soon after
+    the grace, never Busy and never after the whole wait."""
     path = str(tmp_path / "config.json")
     lock = path + ".lock"
-    tried = _denied_while_pending(monkeypatch, lock, 10 ** 6)
+    tried, probes = _denied_creates(monkeypatch, lock, probe_error=PermissionError)
     monkeypatch.setattr(files, "_DENIED_GRACE", 0.05, raising=False)
+    started = time.monotonic()
 
-    with pytest.raises(PermissionError):
-        with files.Lock(path, wait=3600):
+    with pytest.raises(PermissionError) as caught:
+        with files.Lock(path, wait=30):
             pass
 
-    assert (len(tried) >= 2, os.path.exists(lock)) == (True, False), len(tried)
+    assert (len(tried) >= 2, len(probes), caught.value.filename,
+            time.monotonic() - started < 10, os.listdir(tmp_path)) == (
+                True, 1, lock, True, []), (len(tried), probes)
+
+
+def test_lock_contended_past_the_grace_in_a_writable_folder_is_waited_out(tmp_path, monkeypatch):
+    """CLDDEV-278: under contention every check can land between one holder's
+    delete and the next create, so the lock looks absent for longer than the
+    grace. The folder takes a new file, so that is a busy lock: wait."""
+    path = str(tmp_path / "config.json")
+    lock = path + ".lock"
+    _tried, probes = _denied_creates(monkeypatch, lock, lock_for=0.6)
+
+    with files.Lock(path, wait=30):
+        inside = sorted(os.listdir(tmp_path))
+
+    assert (bool(probes), inside, os.listdir(tmp_path)) == (
+        True, ["config.json.lock"], []), probes
+
+
+@pytest.mark.parametrize("probe_error", [None, OSError], ids=["works", "could-not-tell"])
+def test_lock_denied_to_the_deadline_and_never_seen_is_the_real_error(tmp_path, monkeypatch,
+                                                                      probe_error):
+    """A probe that works, or fails for some other reason, waits to the
+    deadline; a lock file never seen present still ends in PermissionError."""
+    path = str(tmp_path / "config.json")
+    lock = path + ".lock"
+    _tried, probes = _denied_creates(monkeypatch, lock, probe_error=probe_error)
+    monkeypatch.setattr(files, "_DENIED_GRACE", 0.05, raising=False)
+    started = time.monotonic()
+
+    with pytest.raises(PermissionError) as caught:
+        with files.Lock(path, wait=0.4):
+            pass
+
+    assert (time.monotonic() - started >= 0.4, bool(probes), caught.value.filename,
+            os.listdir(tmp_path)) == (True, True, lock, [])
 
 
 def test_lock_a_stat_that_cannot_tell_waits_then_is_the_real_error(tmp_path, monkeypatch):
