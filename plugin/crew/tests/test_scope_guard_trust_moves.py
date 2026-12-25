@@ -108,6 +108,35 @@ BLOCKED = {
     "target-first-move": "mv -t $E a",
     "target-first-config": "cp -t $E a/config" + ".json",
     "pattern-of-the-config": "cp a/*.json $E",
+    # What a substitution runs, it runs in the folder of the command around it.
+    "inside-move": "x=$(cd -P; tar xf a.tar)",
+    "inside-nested": 'cd $E; x=$(echo "$(tar xf a.tar)")',
+    "inside-case": "x=$(cd -P; case a in a) tar xf a.tar;; esac)",
+    "inside-before-folder": 'cp -r a/{x,y} "$(basename b)" $E',
+    "inside-not-closed": "cd -P; x=$(tar xf a.tar",
+    "inside-function": "u(){ x=$(tar xf a.tar); }; cd -P; u",
+    # The working folder, after a change of it that nothing follows.
+    "here": 'cd "$E" && cp -r a/. "$(pwd)"',
+    "here-held": 'cd "$E" && D="$(pwd)" && cp -r a/. "$D"',
+    "here-held-later": 'cd "$E"; D=$PWD; tar xf a.tar -C "$D"',
+    "here-variable": 'cd -P; cp -r a/. "$PWD"',
+    "here-braces": 'cd -P; cp -r a/. "${PWD}/"',
+    "here-backticks": "cd -P; cp -r a/. `pwd -P`",
+    "here-checkout": 'cd $E; cp -r a/. "$(git rev-parse --show-toplevel)"',
+    # A prefix with options, and other ways to fill.
+    "prefix-user": "cd -P; sudo -u root tar xf a.tar",
+    "prefix-unset": "cd -P; env -u X tar xf a.tar",
+    "prefix-number": "cd -P; nice -n 5 cp -r a .",
+    "cpio-pass": 'cpio -pdm "$E"',
+    "pax-copy": 'pax -rw a "$E"',
+    # A move of what may be a folder.
+    "rename-folder": 'mv a "$f"',
+    "rename-new-folder": 'mkdir "$t"; mv "$t" "$f"',
+    "rename-temporary-folder": 't=$(mktemp -d); mv "$t" "$f"',
+    "rename-content": 'mv "$t"/* "$f"',
+    "rename-after-a-move": 'cd "$E"; mv "$t" "$f"',
+    "rename-to-home": "f=~/.claude; mv \"$t\" \"$f\"",
+    "rename-below": 'mv "$t" "$f/.claude"',
     "config-file": "cd -; cp a/config" + ".json .",
     # The folder itself.
     "folder-drive": "cp -r x $SYSTEMDRIVE/Users",
@@ -184,6 +213,20 @@ ALLOWED = {
     "target-first-long": "cp --target-directory=$E a/b.json",
     "pattern-of-any-file": 'cp a/*.* "$E"',
     "pattern-with-a-variable": 'cp a/*.$X "$E"',
+    "rename": 'mv "$tmp" "$f"',
+    "rename-suffix": 'mv "$f.tmp" "$f"',
+    "rename-in-a-folder": 'cd /c/repos/x; for f in *.md; do sed s/a/b/ $f > $f.new; mv -f "$f.new" "$f"; done',
+    "rename-new-file": 'f=$1; t=$(mktemp); mv "$t" "$f"',
+    "here": 'cp -r a "$(pwd)/out"; tar xf a.tar -C "$PWD"',
+    "here-before-the-change": 'R=$(pwd); cd "$E"; cp -r a "$R/out"; tar xf a.tar -C "$R"',
+    "here-after-a-known-change": 'cd /c/repos/x && cp -r a/. "$(pwd)"',
+    "inside-leaves-the-folder": 'D=$(cd "$E" && pwd); tar xf a.tar',
+    "inside-a-quoted-piece": """cp a b; echo '`"`" is in .claude'""",
+    "inside-known-folder": "cd /c/repos/x && out=$(tar xf a.tar 2>&1)",
+    "options-after-folder": "rsync -a src/ out --exclude .git -e ssh",
+    "options-before-folder": 'rsync -a --exclude .git "$SRC/" out',
+    "tree-from-a-variable": 'cp -r "$SRC" out',
+    "prefix-user": "sudo -u root tar xf a.tar -C out",
     "tree-below-a-variable": 'cp -r a "$E/out"',
     "unpack-below-a-variable": 'tar xf a.tar -C "$E/out"',
     "archive-in-a-variable": "tar -xf $A -C out",
@@ -238,6 +281,31 @@ def test_a_name_with_a_separator_hides_nothing(name, before, after):
     assert refusal(f"{before} {name} {after}") == AUTO
 
 
+INSIDE = ["out=$({} 2>&1)", 'out="$({})"', "x=`{}`", 'echo "$({})"', "echo a $({}) b",
+          "if [ -n \"$({})\" ]; then ls; fi",
+          "local x=$({})", "cat <({})", "( x=$({}) )"]
+
+
+@pytest.mark.parametrize("move", MOVES.values(), ids=MOVES)
+@pytest.mark.parametrize("inside", INSIDE)
+def test_a_substitution_fills_the_folder_around_it(move, inside):
+    for fill in ("tar xvf a.tar", "cp -r a/. ."):
+        assert refusal(f"{move}; " + inside.format(fill)) == AUTO
+
+
+AFTER = ["rsync -a src/ {} --exclude .git", "rsync -av src/ {} -e ssh", "cp -r a {} -S .bak",
+         "cp -r a {} --suffix .bak",
+         "rsync -a src/ {} --exclude=.git --exclude node", "rsync -a src/ {} --info=stats2,progress2",
+         "rsync -a src/ {} --exclude a,b", "scp -r a {} -o A=b", "mv a {} -S .bak", "cp -r a {} --preserve=mode,links",
+         "rsync -a src/ {} --filter 'merge x' > log 2>&1", "rsync -aze ssh src/ {} --log-file=x"]
+
+
+@pytest.mark.parametrize("folder", ['"$E"', "$SYSTEMDRIVE/Users", "~-"])
+@pytest.mark.parametrize("command", AFTER)
+def test_an_option_after_the_folder_hides_nothing(command, folder):
+    assert refusal(command.format(folder)) == AUTO
+
+
 @pytest.mark.parametrize("name", NAMES)
 def test_an_ordinary_copy_of_a_name_with_a_separator_is_allowed(name):
     assert refusal(f"cd /c/repos/x && cp -r {name} out # x") is None
@@ -251,7 +319,11 @@ def test_an_ordinary_copy_of_a_name_with_a_separator_is_allowed(name):
     "cd (Split-Path $e); tar xf a.tar",
     "Copy-Item a ([Environment]::GetFolderPath('UserProfile')) -Recurse", "Copy-Item 'a (1)' $e -Recurse",
     "Copy-Item a $e -Recurse # x", "Copy-Item a $e <# x #> -Recurse", "Copy-Item a (Join-Path $e '.claude') -Recurse",
-    "Copy-Item a (Get-Item (Split-Path $e)) -Recurse"])
+    "Copy-Item a (Get-Item (Split-Path $e)) -Recurse", "Copy-Item -Recurse -Exclude x a $e",
+    "Copy-Item a $e -Recurse -Exclude x", "Copy-Item -Recurse -Filter *.md -Path a $e", "cd $e; $x = $(tar xf a.tar)",
+    "cd $e; $x = tar xf a.tar", "cd $e; Copy-Item a/* (Get-Location) -Recurse",
+    "cd $e; Copy-Item a/* $PWD.Path -Recurse",
+    "cd $e; Copy-Item b/.claude -Recurse", "Move-Item a $f"])
 def test_a_powershell_folder_not_followed_is_refused(command):
     assert refusal(command, "PowerShell") == AUTO
 
@@ -261,7 +333,8 @@ def test_a_powershell_folder_not_followed_is_refused(command):
     "$d = 'C:/t'; Expand-Archive a.zip -DestinationPath $d", 'robocopy a b; "robocopy exit $LASTEXITCODE"',
     "cd $e; Expand-Archive a.zip -DestinationPath out", "Copy-Item a (Join-Path $e out) -Recurse",
     "cd C:/repos/x; Copy-Item a b -Recurse # x", "$d = 'C:/x y'; Copy-Item a $d -Recurse",
-    "Copy-Item (Join-Path $e out) b -Recurse"])
+    "Copy-Item (Join-Path $e out) b -Recurse", "Move-Item -LiteralPath $tmp -Destination $f -Force",
+    "cd $e; Copy-Item b/c -Recurse", "Copy-Item a (Get-Location) -Recurse", "Copy-Item -Recurse -Exclude x a out"])
 def test_an_ordinary_powershell_copy_is_allowed(command):
     assert refusal(command, "PowerShell") is None
 

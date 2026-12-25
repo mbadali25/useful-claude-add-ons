@@ -12,7 +12,10 @@ since `D=$(mktemp -d); tar -xC "$D"` is ordinary; every other name may be anythi
 
 A command is read twice, and either reading may refuse: once as the other rules read it, with its quotes
 dropped, since shell text may stand in them, and once as the shell splits it (`_marked`), where a comment
-is dropped, and a separator that is quoted or escaped ends no word.
+is dropped, and a separator that is quoted or escaped ends no word. In both, what a substitution runs is
+read where it stands, in the folder of the command around it (`_inlined`).
+
+It is a best-effort check of a command's text, not a sandbox: README.md lists what stays open.
 """
 import itertools
 import os
@@ -21,7 +24,7 @@ import time
 
 import scope_data
 from scope_data import (  # pylint: disable=protected-access
-    _ELSEWHERE, _MAX_FOLDER, _MOVES_TO, _SECOND_IS_WRITTEN, _UNKNOWN, _WORKING, _WORKING_RE, _HOME_VARIABLE_RE,
+    _ELSEWHERE, _MAX_FOLDER, _MOVES_TO, _SECOND_IS_WRITTEN, _UNKNOWN, _WORKING, _HOME_VARIABLE_RE,
     _Spent, _extracts, _path_parts, _sets, _stage_words, _without_quotes)
 from scope_spelled import (  # pylint: disable=protected-access
     _LAST_IS_WRITTEN, _RUNS_ANOTHER, _SOME, _may_be, _program, _programs_in)
@@ -54,6 +57,10 @@ _SAFE_COPY_OPTION_RE = re.compile(r"-[bfinpuvT]+|-[bfinpuv]*t.*|--target-directo
 # Steps joined by `&&` alone, in one shell: each runs only where the one before it worked.
 _CHAIN_RE = re.compile(r"""(?!.*(?<!&)&(?!&))[^;|\n(){}'\"`$\\#]*""")
 _PS_RECURSES_RE = re.compile(r"-r[a-z]*(?::.*)?", re.IGNORECASE)
+# The options of a copy after which no value stands, so what follows one is an operand.
+_NO_VALUE_RE = re.compile(r"-[abdhnpruvxz]*|--(?:recursive|archive|force|verbose|delete[a-z-]*)")
+_PS_SWITCH_RE = re.compile(r"/[A-Za-z-]+(?::.*)?")  # `robocopy a b /E`
+_RENAMES = frozenset({"mv", "move", "move-item", "mi"})
 _LEADS = _RUNS_ANOTHER | {"find", "fd", "watch", "flock", "strace", "pwsh", "powershell", "start", "start-process"}
 _FIRST_NAME = 0xE000  # a name that the command sets is shown as one character from here on
 _NAME_LIMIT, _VALUE_LIMIT, _DEPTH_LIMIT = 256, 32, 6  # past one, a value is not known
@@ -73,6 +80,18 @@ _ACCOUNT_RE = re.compile(rf"\A~(?![/{_UNKNOWN}]|\Z)[^/]*")  # `~me` and `~-`
 _WORD_RE = re.compile(r"[^\s;&|<>()]+")
 # A quoted path with a space in it, no part of which can be home, an option or a hidden folder.
 _SPACED_RE = re.compile(r"""(["'])((?:/|[A-Za-z]:[\\/])[\w./\\-]*(?: \w[\w./\\-]*)+)\1""")
+# The working folder, in each way that a shell prints it, and what may leave it.
+_HERE_RE = re.compile(
+    r"\$\([ \t]*(?:pwd(?:[ \t]+-[LPW])?|git[ \t]+rev-parse[ \t]+--show-toplevel)[ \t]*\)|`pwd(?:[ \t]+-[LPW])?`"
+    r"|\$PWD\b|\$\{PWD\}")
+_PS_HERE_RE = re.compile(
+    rf"(?:\$?\([ \t]*(?:pwd|gl|get-location)[ \t]*\)|{_HERE_RE.pattern})(?:\.(?:Provider)?Path\b)?", re.IGNORECASE)
+_LEAVES_RE = re.compile(r"(?<![\w-])(?:" + "|".join(sorted(map(re.escape, _MOVES))) + r")(?![\w-])", re.IGNORECASE)
+_IN, _OUT = "\ue1f0", "\ue1f1"  # around what a substitution runs, each as a stage of its own
+_INLINE_RE = re.compile(r"\\?\$\(|\\?`|[();\n]|(?<!>)\||(?<![<>])&(?!>)|\bcase[ \t]+\S+[ \t]+in\b|\besac\b")
+_PS_INLINE_RE = re.compile(r"\$\(|[();\n|]|(?<![<>])&(?!>)")
+# A `,` or a `=` in the value of an option ends no word.
+_OPTION_VALUE_RE = re.compile(r"(?<!\S)(-[^\s;&|<>()]+[ \t]+(?!-)[^\s=;&|<>()]+)=")
 _USED_LATER_RE = re.compile(r"\$\{?(\w+)")
 _NEW_FOLDER_RE = re.compile(r"\$\([ \t]*mktemp(?![^()]*\.\.)[ \t]+(?:-[a-z]+[ \t]+)*-[a-z]*d[^()]*\)")
 _WINDOWS_NAME_RE = re.compile(r"\$\([ \t]*cygpath[ \t]+(?:-[aluwm]+[ \t]+)*([^\s()]+|\"[^\"()]*\")[ \t]*\)")
@@ -129,10 +148,13 @@ class _Values:  # pylint: disable=too-few-public-methods
         unset.update(self.names if re.search(r"<<-?[ \t]*[\"'\\]", command) else re.findall(r"\\\$\{?(\w+)", command))
         home_set = _sets(command, "HOME|USERPROFILE")
         changed = [(one or other).lower() for one, other in _PS_CHANGES_RE.findall(command)] if powershell else ()
+        left = _LEAVES_RE.search(command)
+        left = left.start() if left else len(command)
         for name in self.names:
             budget.check()
             hits = found[name]
-            values = {value for hit in hits for value in self._value(hit[3], powershell, home_set)}
+            values = {value for hit in hits for value in self._value(
+                hit[3], powershell, home_set, hit.start() > left)}
             if powershell:
                 known = changed.count(name) == len(hits)
             else:
@@ -142,12 +164,13 @@ class _Values:  # pylint: disable=too-few-public-methods
                     values.add("")
             self.values.append(tuple(values) if known else (_UNKNOWN,))
 
-    def _value(self, raw, powershell, home_set):
+    def _value(self, raw, powershell, home_set, moved):
         spaced = _SPACED_RE.fullmatch(raw)
         if spaced and ".." not in raw and (powershell or "\\" not in raw):  # one word in quotes, and several without
             path = spaced[2].replace("\\", "/")
             return (path.replace(" ", _SOME), *path.split(" "))
-        text = _without_quotes(self.shown(_WORKING_RE.sub(_WORKING, raw), powershell), powershell)
+        text = _without_quotes(self.shown(
+            (_PS_HERE_RE if powershell else _HERE_RE).sub("." if moved else _WORKING, raw), powershell), powershell)
         text = re.sub(r"\$\((?:[^()]|\([^()]*\))*\)|`[^`]*`", _UNKNOWN, text)
         text = text if home_set else _HOME_VARIABLE_RE.sub("~", text)
         text = scope_data._ANY_VARIABLE_RE.sub(_UNKNOWN, text)  # pylint: disable=protected-access
@@ -224,10 +247,10 @@ class Moved(scope_data.Budget):
             # `c\d` is `cd` in Bash, and in PowerShell a path.
             for text in dict.fromkeys((command, command if powershell else re.sub(r"\\(?=[A-Za-z])", "", command))):
                 values = _Values(text, powershell, self)
-                named = values.shown(text, powershell)
+                named = (_PS_HERE_RE if powershell else _HERE_RE).sub(".", values.shown(text, powershell))
                 for reading, marked in ((named, False), (_as_split(named, powershell, self), True)):
                     if any(_may_fill(shown, powershell, above, values, marked)
-                           for shown in _programs_in(reading, powershell, self, False)):
+                           for shown in _programs_in(_inlined(reading, powershell, self), powershell, self, False)):
                         return reason
             return None
         except _Spent:
@@ -236,6 +259,43 @@ class Moved(scope_data.Budget):
         except Exception as exc:  # pylint: disable=broad-except
             return (f"the trust check could not read this command's folders ({type(exc).__name__}), and a "
                     "command it cannot judge is refused; write the paths out")
+
+
+def _inlined(text, powershell, budget):
+    """`text` with what each substitution runs moved to before the stage that it stands in, between IN
+    and OUT, and a value not known in its place: `cd a && x=$(tar xf b)` unpacks in `a`."""
+    frames, at = [["", [], [], []]], 0  # how it closes, its other open parentheses, its stages, its last one
+    cases = not powershell and "esac" in text
+    for hit in (_PS_INLINE_RE if powershell else _INLINE_RE).finditer(text):
+        budget.check()
+        frame, token = frames[-1], hit[0]
+        frame[3].append(text[at:hit.start()])
+        at = hit.end()
+        if token[-2:] == "$(" or token[-1] == "`" and frame[0] != token:
+            frames.append([")" if token[-1] == "(" else token, [], [], []])
+            continue
+        if frame[0] == token and not frame[1]:
+            frames.pop()
+            frames[-1][2].extend((f";{_IN}", frame[2], frame[3], f"{_OUT};"))
+            frames[-1][3].append("${x}")
+            continue
+        if token == "(" or cases and token[:4] == "case":
+            frame[1].append(token[0])
+        elif frame[1] and frame[1][-1] == {")": "(", "esac": "c"}.get(token):  # `a)` of a `case` closes nothing
+            frame[1].pop()
+        frame[3].append(token)
+        if token[-1] in "();\n|&":
+            frame[2].extend(frame[3])
+            frame[3] = []
+    frames[-1][3].append(text[at:])
+    out, todo = [], [part for frame in reversed(frames) for part in (frame[3], frame[2], ";")]
+    while todo:
+        part = todo.pop()
+        if isinstance(part, str):
+            out.append(part)
+        else:
+            todo.extend(reversed(part))
+    return "".join(out)
 
 
 def _as_split(text, powershell, budget):
@@ -428,7 +488,9 @@ def _copy_fills(program, words, powershell):
     if program in _SECOND_IS_WRITTEN or powershell and program in ("cp", "copy", "mv", "move"):
         named = [words[at + 1][0] for at, (word, _) in enumerate(words[:-1]) if re.fullmatch(r"(?i)-d[a-z]*:?", word)]
         named += [word.partition(":")[2] for word in options if re.match(r"(?i)-d[a-z]*:.", word)]
-        filled = named or plain[1:2]
+        filled = named or plain[1:2] + [word for word in plain[2:] if not _PS_SWITCH_RE.fullmatch(word)]
+        if not filled and plain and program != "xcopy":  # it goes to the working folder, under its own name
+            filled = ["./" + plain[0].rstrip("/").rsplit("/", 1)[-1]]
         plain_copy = program in ("cp", "copy", "copy-item", "cpi", "ci") and not any(
             map(_PS_RECURSES_RE.fullmatch, options))
     elif program == "robocopy":
@@ -436,7 +498,7 @@ def _copy_fills(program, words, powershell):
     else:
         into = any(re.match(r"-[A-Za-z]*t|--t", option) for option in options)
         filled = plain + [word for option in options for word in re.findall(r"-[A-Za-z]*?t(.+)", option)] \
-            if into else plain[-1:] if len(plain) > 1 else []
+            if into else _last_operands(words)
         plain_copy = program == "cp" and all(map(_SAFE_COPY_OPTION_RE.fullmatch, options))
     if program in ("scp", "rsync"):  # `host:folder`
         filled = [word for word in filled if not re.match(rf"[^/]{{2,}}:|{_UNKNOWN}:", word)]
@@ -447,13 +509,35 @@ def _copy_fills(program, words, powershell):
     return filled
 
 
+def _last_operands(words):
+    """The last operand of a copy, and each before it that may be the last, since what follows it may be
+    the value of an option (`rsync a "$D" --exclude b`)."""
+    given = [word for word, target in words[1:] if not target]
+    plain = [at for at, word in enumerate(given) if word[:1] != "-"]
+    found = []
+    for at in reversed(plain[1:]):
+        found.append(given[at])
+        if given[at - 1][:1] != "-" or _NO_VALUE_RE.fullmatch(given[at - 1]):
+            break
+    return found
+
+
+def _renamed(program, words):
+    """What a move of one operand onto another names first, or None for any other stage."""
+    if program not in _RENAMES or any(re.match(r"-[bfinuvT]*t|--t|-(?i:inc|exc|fil)", word) for word, _ in words[1:]):
+        return None
+    plain = [word for word, target in words[1:] if not target and word[:1] != "-"]
+    return plain[0] if len(plain) == 2 else None
+
+
 def _unpack_fills(program, words):
     """The words that an unpacker may take for the folder it fills: the working one where it names none."""
     given = [word for word, target in words[1:] if not target]
     if program in ("tar", "bsdtar"):
         unpacks = any(_extracts((word, False)) for word in given)
     elif program in ("cpio", "pax"):
-        unpacks = any(re.match(r"-[A-Za-z]*i|--e" if program == "cpio" else r"-[A-Za-z]*r", word) for word in given)
+        unpacks = any(re.match(r"-[A-Za-z]*[ip]|--e|--p" if program == "cpio" else r"-[A-Za-z]*r", word)
+                      for word in given)
     else:
         unpacks = not any(re.fullmatch(_ONLY_LISTS.get(program, r"(?!)"), word)
                           for word in (given if program == "unzip" else given[:1]))
@@ -467,12 +551,14 @@ def _unpack_fills(program, words):
     plain = [word for word in given if word[:1] != "-"]
     if program == "expand-archive" and not filled:
         filled = plain[1:2]
-    return filled + plain[1:] if program == "unrar" else filled or ["."]
+    if program == "unrar" or program in ("cpio", "pax") and plain:  # `cpio -pd folder`, `pax -rw a folder`
+        filled += plain[1:] if program == "unrar" else plain[-1:]
+    return filled or ["."]
 
 
 def _stage_fills(program, words, powershell):
     """The folders that one stage may fill, as it names them."""
-    if program in _LEADS or not program or _UNKNOWN in program:  # `timeout 5 cp -r a b`
+    if program in _LEADS or program[:1] in ("", "-") or _UNKNOWN in program:  # `timeout 5 cp -r a b`
         at = next((at for at, (word, target) in enumerate(words)
                    if not target and _program(word) in _COPIES | _UNPACKS), None)
         if at is None:
@@ -487,12 +573,23 @@ def _may_fill(text, powershell, above, values, marked):
     """True when a stage of `text` may fill a folder that holds the machine config, and only a change
     of folder or a value that the other rules do not know leads there. `marked` text is from `_as_split`."""
     budget, by_shell = values.budget, marked and not powershell
+    text = re.sub(f"[{_IN}{_OUT}]", r";\g<0>;", text)
     text = _REDIRECT_RE.sub(lambda hit: " " if hit[0][-1] not in ">|&" else " > ", text)
     folders, before, fills = {}, (None,), []  # `before`: the folders the last change may have led to
+    around, renames = [], "mkdir" not in text  # what stands around a substitution, and holds again after it
     if by_shell:
         text = _WORD_RE.sub(lambda hit: " ".join(_each_spelling(hit[0])) if "{" in hit[0] else hit[0], text)
+        text = _OPTION_VALUE_RE.sub(rf"\1{_SOME}", text.replace(",", _SOME))
     for stage in _GROUPS_RE.split(text) if by_shell else re.split(r"[;&|\n(){}]", text):
         budget.check()
+        if stage.strip() == _IN:
+            around.append((folders, before))
+            folders = dict(folders)
+            continue
+        if stage.strip() == _OUT:
+            # A quoted piece that is judged again by itself may hold this end without its start.
+            folders, before = around.pop() if around else (folders, before)
+            continue
         program, words = _stage_words(stage)
         noted = next((at for at, (word, target) in enumerate(words) if word[0] == "#" and not target), None)
         # A comment is no operand, but a `#` may also have stood in quotes.
@@ -509,9 +606,16 @@ def _may_fill(text, powershell, above, values, marked):
                 map(_program, values.each(program)) if _NAMES_RE.search(program) else (program,), shorter):
             for named in dict.fromkeys(_stage_fills(name, some, powershell)):
                 # A function or a loop may copy after a change of folder that is written later.
-                fills.append((named, folders if values.reordered else tuple(folders)))
-    for named, starts in fills:
+                fills.append((named, [folders, *(one for one, _ in around)] if values.reordered else [
+                    tuple(folders)], _renamed(name, some) if renames else None))
+    for named, starts, source in fills:
+        starts = tuple(dict.fromkeys(itertools.chain.from_iterable(starts)))
+        # `mv "$f.tmp" "$f"` puts one file in the place of another.
+        file_for_file = source and not starts and all(
+            _UNKNOWN in one.rsplit("/", 1)[-1] for one in values.each(source))
         for word in filter(None, values.each(named)):  # an empty one is no folder
+            if file_for_file and word == _UNKNOWN:
+                continue
             word = _ACCOUNT_RE.sub(_UNKNOWN, word)
             rooted = re.match(rf"[/~{_UNKNOWN}]|[A-Za-z]:", word)
             for start in ("",) if rooted else starts:
