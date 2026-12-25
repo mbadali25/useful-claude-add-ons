@@ -45,6 +45,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 1.3.350: re-bump only - number on the CLDDEV-287 branch (PR #956, commit aa9f2a952, pushed, never on main) before merging main (crew 1.3.351) changed plugin/crew; the change is recorded under crew 1.3.352.
 - crew 1.3.351: re-bump only - a pylint fix (W0640) to CLDDEV-327's test after 1.3.349 was set; the 1.3.349 entry carries the change.
 - crew 1.3.345: re-bump only - a test-only change to CLDDEV-324's work-limit test; the 1.3.344 entry carries the change.
 - crew 1.3.245: re-bump only - first number on the B-124 Stop-unknown branch (PR #853, commit 4f8d2c98d, pushed, never on main) before review round 1 found the new settle branch repeated the final return of _settle and the sabotage anchor matched twice; the change is recorded under the crew entry naming CLDDEV-124
@@ -240,6 +241,16 @@ read entries under any `## [` heading.
 - crew 1.3.321: re-bump only - commit 6e5591d28 (PR #925, tests only: a slower deep-match control so it fails on Linux) changed plugin/crew after 1.3.320 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 - crew 1.3.322: re-bump only - commits 44d5ade84 and a773b5b0c (PR #925, tests only: the guard timing limits are in calibration units, not seconds) changed plugin/crew after 1.3.321 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 - crew 1.3.340: re-bump only - set by the merge of main into the CLDDEV-200 branch (PR #946), before the BUDGETS.md count fix changed plugin/crew; the change is recorded under the crew 1.3.341 entry
+- crew 1.3.348: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 83b8224ce, pushed, never on main) whose Windows CI failed because one test left the script time limit spent for the next; a tests-only fix changed plugin/crew; the change is recorded under crew 1.3.350
+- crew 1.3.349: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 12fa273ea, pushed, never on main) before merging main (crew 1.3.348) changed plugin/crew; the change is recorded under crew 1.3.350
+
+### Fixed - crew 1.3.352: a short command that names large scripts can no longer outrun the scope guard (CLDDEV-287)
+
+- **Summary.** The guard read a script again each time a command named it, with no time limit, and the hook
+  lets through what it has to stop in a repo that is not armed. Each script is now read once per command, all
+  of them within 4 seconds or what the hook has left. Past that, or on any error, the command is refused in
+  every `scope.mode`. What counts as a clean script did not change.
+- Any error while starting one of the guard's helper processes is now a refusal, not only an `OSError`.
 
 ### Fixed - crew 1.3.349 - batch: CLDDEV-327
 

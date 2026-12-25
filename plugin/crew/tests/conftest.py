@@ -47,6 +47,19 @@ def _older_trust_rules_alone(request, monkeypatch):
         monkeypatch.setattr(sys.modules["scope_moves"].Moved, "refusal", lambda *_args: None)
 
 
+@pytest.fixture(autouse=True)
+def _scripts_read_afresh(monkeypatch):
+    """A hook is a new process, so it starts with nothing read and all of its time (CLDDEV-287). Here one
+    process runs many tests: a test that spends the time, as one does on purpose, left none to a later one
+    that calls `shell_refusal` without `trust_refusal`. The limit is out of reach of a busy machine, so a
+    test of the limit sets its own."""
+    built = sys.modules.get("scope_built")
+    if built is not None:
+        monkeypatch.delenv(built.END_VARIABLE, raising=False)
+        monkeypatch.setattr(built, "SCRIPT_SECONDS", 600.0)
+        monkeypatch.setattr(built, "SCRIPTS", built.Scripts())
+
+
 @pytest.fixture
 def _crew_isolation_patch():
     """The MonkeyPatch every isolation fixture below writes through: a private

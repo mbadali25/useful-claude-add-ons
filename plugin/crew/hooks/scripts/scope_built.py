@@ -9,18 +9,24 @@ repo. So it runs in a child that is killed while there is still time to answer, 
 A child costs a Python start, so `may_build` names few commands: a program handed to an interpreter that
 calls a writer and holds a piece of a protected name, or character codes. Those few are refused when a busy
 machine leaves no time to judge them; no other command is.
+
+`Scripts` also lives here (scope_guard.py is at its length limit): it reads the scripts a command hands a
+trust verb to, in limited time.
 """
 import json
 import os
+import queue
 import re
 import subprocess
 import sys
+import threading
 import time
 
 _STARTED = time.time()
 # crew_hook.py's limit for the guard, and what is kept of it to kill the child, say so and exit.
 _HOOK_SECONDS, _KEPT_SECONDS, _CHILD_SECONDS = 15.0, 4.0, 9.0
 END_VARIABLE = "CREW_GUARD_END"     # set by crew_hook.py: when it kills this guard, in ms since the epoch
+SCRIPT_SECONDS, _SCRIPT_BYTES = 4.0, 2_000_000      # for all the scripts one command names; for one script
 
 POWERSHELL_RE = re.compile(r"\b(?:pwsh|powershell)\b", re.IGNORECASE)
 # Every pattern here is linear: no repeat can start inside another's match and run on.
@@ -88,6 +94,95 @@ def seconds_left():
     return min(_CHILD_SECONDS, end - _KEPT_SECONDS - time.time())
 
 
+class _Late(Exception):
+    """The scripts a command names could not all be read in time."""
+
+
+def script_bytes(path):
+    """The bytes of the regular file `path`; None when it cannot be read or is over the size limit."""
+    try:
+        if not os.path.isfile(path) or os.path.getsize(path) > _SCRIPT_BYTES:
+            return None
+        with open(path, "rb") as handle:
+            return handle.read()
+    except OSError:
+        return None
+
+
+class Scripts:
+    """What one decision has read of the scripts its command names: each path once, and all of them in
+    `SCRIPT_SECONDS`, or in what the hook has left if that is less (CLDDEV-287). Past that it raises,
+    and scope_guard.py refuses. The clock is read between steps: the file is read in a thread, so a
+    drive that hangs is late too, and one search of one file (2 MB at most, a linear pattern) cannot be
+    stopped but ends well inside what `_KEPT_SECONDS` keeps."""
+
+    def __init__(self):
+        self.verdicts, self.seconds = {}, SCRIPT_SECONDS
+
+    def begin(self):
+        """Start a decision: nothing read, all of the time left."""
+        self.__init__()  # pylint: disable=unnecessary-dunder-call
+
+    def are_clean(self, path, patterns):
+        """Whether the file `path` can be read and none of `patterns` is found in it."""
+        if path not in self.verdicts:
+            started = time.monotonic()
+            try:
+                self.verdicts[path] = self._judge(path, patterns, started + min(self.seconds, _hook_seconds()))
+            finally:
+                self.seconds -= time.monotonic() - started
+        return self.verdicts[path]
+
+    @staticmethod
+    def _judge(path, patterns, end):
+        answer = queue.SimpleQueue()
+
+        def read():
+            try:
+                answer.put(script_bytes(path))
+            except BaseException as exc:  # pylint: disable=broad-except
+                answer.put(exc)     # raised below, where it refuses
+
+        def in_time():
+            left = end - time.monotonic()
+            if left <= 0:
+                raise _Late
+            return left
+
+        in_time()
+        threading.Thread(target=read, daemon=True).start()
+        try:
+            body = answer.get(timeout=in_time())
+        except queue.Empty:
+            raise _Late from None
+        if isinstance(body, BaseException):
+            raise body
+        text, clean = (body or b"").decode("utf-8", "ignore"), body is not None
+        for pattern in patterns:
+            in_time()
+            clean = clean and not pattern.search(text)
+        in_time()
+        return clean
+
+
+def _hook_seconds():
+    """What crew_hook.py leaves this process, less what is kept to answer; no limit if it said nothing."""
+    try:
+        return int(os.environ[END_VARIABLE]) / 1000 - _KEPT_SECONDS - time.time()
+    except (KeyError, ValueError):
+        return float("inf")
+
+
+SCRIPTS = Scripts()
+
+
+def unjudged_scripts(exc):
+    """Why a command is refused when reading its scripts raised `exc`."""
+    why = ("ran out of time reading the scripts this command names" if isinstance(exc, _Late)
+           else f"could not judge the scripts this command names ({type(exc).__name__})")
+    return f"the guard {why}, and a command it cannot judge is refused; name fewer scripts in one command"
+
+
 def after(data):
     """The exit code for a payload that every other rule allows: 0, or 2 with the reason on stderr."""
     tool_input = data.get("tool_input") if isinstance(data, dict) else None
@@ -106,7 +201,7 @@ def after(data):
                 input=json.dumps(data).encode("utf-8"), capture_output=True, timeout=seconds, check=False)
         except subprocess.TimeoutExpired:
             why = f"the names it builds were still being read after {seconds:.1f} s"
-        except OSError as exc:
+        except Exception as exc:  # pylint: disable=broad-except
             why = f"the process that reads the names it builds did not start ({type(exc).__name__})"
         else:
             if child.returncode == 0:
