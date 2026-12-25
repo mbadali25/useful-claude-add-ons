@@ -304,7 +304,9 @@ def test_any_error_around_the_further_reading_is_a_refusal(monkeypatch, tmp_path
         raise ValueError("no")
     monkeypatch.setattr(scope_built, "subprocess", types.SimpleNamespace(
         run=run, TimeoutExpired=subprocess.TimeoutExpired))
-    monkeypatch.setattr(scope_built, "_STARTED", time.time())
+    now = time.time()   # stopped, so the time left never runs out before the process is started
+    monkeypatch.setattr(scope_built, "time", types.SimpleNamespace(monotonic=lambda: 0.0, time=lambda: now))
+    monkeypatch.setattr(scope_built, "_STARTED", now)
     monkeypatch.delenv(scope_built.END_VARIABLE, raising=False)
     assert judged(monkeypatch, _BUILDS, tmp_path) == 2
     assert "did not start (ValueError)" in capsys.readouterr().err

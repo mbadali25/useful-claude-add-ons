@@ -53,7 +53,21 @@ import pytest
 import context  # noqa: F401  pylint: disable=unused-import
 import scope_built
 import scope_guard
-from scope_fixtures import FLAVOUR_MATRIX, make_repo, run_hook
+from complexity import cpu_units
+from scope_fixtures import FLAVOUR_MATRIX, SCRIPTS, make_repo, run_hook
+
+_SHIPPED_SECONDS = scope_built.SCRIPT_SECONDS   # as imported, before conftest raises it for each test
+
+
+@pytest.fixture(autouse=True)
+def _hooks_time_out_of_reach(tmp_path_factory, monkeypatch):
+    """The limit on reading scripts, raised in the hooks these tests start as conftest does in this process:
+    on a busy machine an allowed script was refused, and a refusal could be for the time alone."""
+    site = tmp_path_factory.mktemp("site")
+    (site / "sitecustomize.py").write_text(
+        f"import sys\nsys.path.insert(0, {SCRIPTS!r})\nimport scope_built\nscope_built.SCRIPT_SECONDS = 600.0\n",
+        encoding="utf-8")
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join(filter(None, [str(site), os.environ.get("PYTHONPATH")])))
 
 
 @pytest.fixture(name="repo")
@@ -274,6 +288,7 @@ def test_a_verb_handed_to_a_script_the_guard_cannot_read_is_still_refused(flavou
 
 # --- the time the named scripts take to read (CLDDEV-287): once each, in one limit ---
 
+_LARGE_UNITS = 30     # 5 as it is, 544 when each of the 33 names reads the script again; about 4 s of CPU
 _LARGE = "# a pull request review helper, line after line\n" * 40_000  # just under 2 MB
 
 
@@ -288,23 +303,30 @@ def _why(command):
 
 def test_a_script_named_many_times_is_read_once(tmp_path, monkeypatch):
     path, read, real = _script(tmp_path, "bb.py", _LARGE), [], scope_built.script_bytes
-    monkeypatch.setattr(scope_built, "SCRIPT_SECONDS", 120.0)  # the reads, not the time
     monkeypatch.setattr(scope_built, "script_bytes", lambda name: read.append(name) or real(name))
 
     assert _why(_named(*[path] * 20)) is None
     assert read == [path]
 
 
-@pytest.mark.wallclock
 def test_a_large_script_named_as_often_as_fits_is_decided_by_the_hook_in_time(repo, tmp_path):
-    """In a command short enough to be judged in the hook's own process."""
-    script, started = _script(tmp_path, "b.py", _LARGE), time.monotonic()
+    """In a command short enough to be judged in the hook's own process. The cost is in calibration units
+    (`complexity.cpu_units`), not seconds, so other work on the machine does not count."""
+    script = _script(tmp_path, "b.py", _LARGE)
     command = ";".join([f"{script} approve"] * 80)[:scope_guard._INLINE_LIMIT]  # pylint: disable=protected-access
 
-    code, _, err = _shell("module", repo, command.rpartition(";")[0])
+    command = command.rpartition(";")[0]
 
-    assert (code, err) == (0, "")
-    assert time.monotonic() - started < 15
+    code, _, err = _shell("module", repo, command)
+    reason, units = cpu_units(lambda: _why(command), _LARGE_UNITS)
+
+    assert (code, err, reason) == (0, "", None)
+    assert units < _LARGE_UNITS, units
+
+
+def test_the_shipped_limit_leaves_the_hook_time_to_answer():
+    assert _SHIPPED_SECONDS == 4.0
+    assert _SHIPPED_SECONDS < scope_built._HOOK_SECONDS - scope_built._KEPT_SECONDS  # pylint: disable=protected-access
 
 
 def test_the_next_decision_reads_a_script_again(tmp_path):
@@ -312,17 +334,19 @@ def test_the_next_decision_reads_a_script_again(tmp_path):
     assert _why(_named(path)) is None
     _script(tmp_path, "bb.py", "import verify_trust\n")
 
-    assert _why(_named(path))
+    reason = _why(_named(path))
+    assert reason and "ran out of time" not in reason
 
 
 @pytest.mark.parametrize("count, refused", [(1, False), (6, True)])
 def test_all_the_scripts_of_a_command_share_one_time_limit(count, refused, tmp_path, monkeypatch):
-    """On a clock that moves one second each time it is read, one script fits and six do not."""
+    """On a clock that moves 100 s each time it is read, one script fits in 1,200 s and six do not. The
+    seconds are many because the wait for a read is a real one."""
     paths = [_script(tmp_path, f"b{n}.py", "print(1)\n") for n in range(count)]
-    ticks = itertools.count()
+    ticks = itertools.count(0, 100)
     monkeypatch.setattr(scope_built, "time", types.SimpleNamespace(
         monotonic=lambda: next(ticks), time=time.time))
-    monkeypatch.setattr(scope_built, "SCRIPT_SECONDS", 12.0)
+    monkeypatch.setattr(scope_built, "SCRIPT_SECONDS", 1_200.0)
 
     reason = _why(_named(*paths))
 
@@ -330,11 +354,12 @@ def test_all_the_scripts_of_a_command_share_one_time_limit(count, refused, tmp_p
 
 
 def test_no_script_is_read_when_the_hook_is_about_to_end(tmp_path, monkeypatch):
-    path = _script(tmp_path, "bb.py", "print(1)\n")
-    monkeypatch.setenv(scope_built.END_VARIABLE, str(int(time.time() * 1000) + 1_000))
+    path, now = _script(tmp_path, "bb.py", "print(1)\n"), time.time()
+    monkeypatch.setattr(scope_built, "time", types.SimpleNamespace(monotonic=lambda: 0.0, time=lambda: now))
+    monkeypatch.setenv(scope_built.END_VARIABLE, str(int(now * 1000) + 1_000))
     assert "ran out of time" in _why(_named(path))
 
-    monkeypatch.setenv(scope_built.END_VARIABLE, str(int(time.time() * 1000) + 60_000))
+    monkeypatch.setenv(scope_built.END_VARIABLE, str(int(now * 1000) + 600_000))
     assert _why(_named(path)) is None
 
 
@@ -352,7 +377,8 @@ def test_a_read_that_never_returns_is_a_refusal(tmp_path, monkeypatch):
 @pytest.mark.parametrize("body", ["import verify_trust\n", "import subprocess\n"])
 def test_a_clean_script_vouches_for_no_other(body, tmp_path):
     clean = _script(tmp_path, "bb.py", "print(1)\n")
-    assert _why(_named(clean, clean, _script(tmp_path, "cc.py", body)))
+    reason = _why(_named(clean, clean, _script(tmp_path, "cc.py", body)))
+    assert reason and "ran out of time" not in reason
 
 
 @pytest.mark.parametrize("mode, check", [
