@@ -1,7 +1,7 @@
 name: CI probe (throwaway measurement, never merged)
 
-# Measures what makes crew's Windows shards slow, on the hosted image itself.
-# Runs only on pushes to the probe branch. It checks nothing and gates nothing.
+# Which xdist worker count suits the hosted 4-vCPU Linux runner. Runs only on
+# pushes to the probe branch. It checks nothing and gates nothing.
 on:
   push:
     branches: [perf/ci-probe]
@@ -10,49 +10,36 @@ permissions:
   contents: read
 
 jobs:
-  windows-ab:
-    name: windows-ab (order ${{ matrix.order }})
-    runs-on: windows-latest
+  linux-workers:
+    name: linux-workers (order ${{ matrix.order }})
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        # Every variant runs on every machine, in a rotated order, so host
-        # speed and warm-up do not read as a variant's effect.
-        order: ["base,git,temp,all", "git,all,base,temp", "temp,base,all,git", "all,temp,git,base"]
+        order: ["4 8 16 6", "16 6 8 4", "8 4 6 16"]
     steps:
     - uses: actions/checkout@v4
     - uses: actions/setup-python@v5
       with:
-        python-version: "3.13"
+        python-version: "3.12"
+    - uses: astral-sh/setup-uv@v10.2.0
+      with:
+        version: "0.13.0"
     - name: Install pytest
       run: |
         python -m pip install --upgrade pip
-        pip install "pytest~=8.0" pytest-xdist pyyaml "pytest-split==0.11.0"
-    - name: Host facts
-      shell: pwsh
+        pip install 'pytest~=8.0' pytest-xdist pyyaml python-docx numpy pillow requests "pytest-split==0.11.0"
+    - name: Run one slice at each worker count
       run: |
-        "cpus $env:NUMBER_OF_PROCESSORS  TEMP $env:TEMP  RUNNER_TEMP $env:RUNNER_TEMP"
-        Get-Volume | Format-Table DriveLetter, FileSystemType, Size, SizeRemaining
-        (Get-Command git -All).Source
-        Get-MpComputerStatus | Format-List RealTimeProtectionEnabled, AntivirusEnabled
-        $gits = (Get-Command git -All).Source + @("C:\Program Files\Git\mingw64\bin\git.exe", "C:\Program Files\Git\ucrt64\bin\git.exe") | Select-Object -Unique | Where-Object { Test-Path $_ }
-        foreach ($round in 1..3) { foreach ($g in $gits) {
-          $t = Measure-Command { foreach ($i in 1..40) { & $g --version | Out-Null } }
-          "{0,-50} {1,7:n1} ms" -f $g, ($t.TotalMilliseconds / 40)
-        } }
-    - name: Run one slice under each variant
-      shell: pwsh
-      run: |
-        $real = @("C:\Program Files\Git\mingw64\bin", "C:\Program Files\Git\ucrt64\bin") | Where-Object { Test-Path "$_\git.exe" } | Select-Object -First 1
-        $path0 = $env:PATH; $temp0 = $env:TEMP
-        New-Item -ItemType Directory -Force -Path D:\t | Out-Null
-        foreach ($v in "${{ matrix.order }}".Split(",")) {
-          $env:PATH = $path0; $env:TEMP = $temp0; $env:TMP = $temp0
-          if ($v -in "git", "all") { $env:PATH = "$real;$path0" }
-          if ($v -in "temp", "all") { $env:TEMP = "D:\t"; $env:TMP = "D:\t" }
-          $t = Measure-Command { python -m pytest plugin/crew/tests -n auto -m "not wallclock" -q --splits 50 --group 7 --splitting-algorithm least_duration -p no:cacheprovider | Tee-Object -Variable out | Out-Null }
-          "PROBE {0,-5} total {1,6:n1}s | {2}" -f $v, $t.TotalSeconds, ($out | Select-Object -Last 1)
-          $out | Select-String -Pattern "^(FAILED|ERROR)" | Select-Object -First 10
-        }
-        exit 0
+        dirs="plugin/crew/tests/ plugin/gizmoduck/scripts/_test/ skills/mermaid-svg-bitbucket/tests/ skills/notify/tests/ skills/doc-builder/scripts/_test/ skills/intune-graph/scripts/_test/ skills/windows-ssm/tests/"
+        conf="-c plugin/gizmoduck/pytest.ini --rootdir plugin/gizmoduck -p no:cacheprovider"
+        nproc
+        start=$(date +%s)
+        pytest $dirs $conf -m "not wallclock" --collect-only -q | tail -1
+        echo "PROBE collect-only $(( $(date +%s) - start ))s"
+        for n in ${{ matrix.order }}; do
+          start=$(date +%s)
+          pytest $dirs $conf -n "$n" --dist worksteal -m "not wallclock" -q --splits 8 --group 3 --splitting-algorithm least_duration | tail -1 | sed "s/^/PROBE n=$n /"
+          echo "PROBE n=$n wall $(( $(date +%s) - start ))s"
+        done
