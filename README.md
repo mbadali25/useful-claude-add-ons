@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.358**: `git show "origin/$b:..."` beside other programs is read as a repository path.
 - **crew 1.3.357**: A hand-typed bad `pm.authority` is reported.
-- **crew 1.3.356**: Every spelling of the base branch is recognised as the branch HEAD is on.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

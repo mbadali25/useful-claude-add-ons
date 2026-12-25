@@ -759,6 +759,14 @@ Loops and pipes are fine here, but only with these programs: `cd`, `cut`, `date`
 An unquoted wildcard, an option that is not listed, another program or output saved to a file means the
 command is judged as before: run the `git` part alone.
 
+One form is also fine beside `python`, `ls`, any `git` or `gh` command and `while read b`:
+`git show "origin/$b:plugin/crew/file"`, with `origin/` written out and the operand in double quotes. The
+quotes may go only when one `for b in ...` alone sets `b`. The same limits on variables and text apply, and
+the command may not mention `.claude`, contain a `!` or change `PATH`. Otherwise run the loop as its own command.
+
+A Python program typed into the command, beside a copy word such as `cp` or `install`, can also trigger the
+guard. Save the program with the Write tool, and run the copy in a separate command.
+
 The wildcard check also accepts `python -m py_compile FILES` when the command does nothing
 else but read. After a `cd`, inside a loop or beside another program it is judged as before.
 PowerShell commands get none of these allowances.

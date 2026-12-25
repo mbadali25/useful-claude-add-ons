@@ -7,6 +7,7 @@ What is only data is found here, and nothing is run:
 * `without_reads`: a command that only reads and prints, without what it reads.
 * `without_git_names`: a revision's path and a date format, not read as a config folder and a copy
   (CLDDEV-288).
+* `without_shown_paths`: the first of those also beside programs such as `python`, under more conditions.
 * `only_compiles`: a wildcard's files are compiled by `py_compile`, not run.
 * `blank_message_literals`: the command without its literal commit and PR messages.
 * `slashed_trust_name`, `calls_wildcard`: two shapes the guard refuses (CLDDEV-294).
@@ -477,6 +478,78 @@ def without_git_names(command):
     if commands is None or names is None or not all(_is_inert(words, names) for words in others):
         return command
     return _COMMIT_DATE_RE.sub(r"\1_", _REVISION_PATH_RE.sub(r"\1,", command))
+
+
+# The same operand beside a program that is not inert (`python`, `git worktree add`, `while read`), which may
+# write anything. The guard judges that program as before; only the one operand is set aside, as the word
+# that a real `git show` reads. So nothing may give the operand's text to another command (`$_`, a function,
+# a trap, the shell's history), put another program behind `git`, or make the operand more than one word.
+_SHOWN_RE = re.compile(
+    r"""(\bgit[ \t]+show[ \t]+(?P<quote>"?)origin/\$(?:[A-Za-z]|\{[A-Za-z]\})):"""
+    r"""(?=plugin/crew/[\w./-]+(?P=quote)[ \t]*(?:2>/dev/null[ \t]*)?(?:[|);\n]|&&|\Z))""", re.ASCII)
+_SHOWN_WORD_RE = re.compile(r"[\w./-]*\0([A-Za-z]):[\w./-]+", re.ASCII)  # the whole word, nothing glued on
+_BESIDE_SHOW = frozenset({"cd", "cut", "date", "echo", "gh", "git", "grep", "head", "ls", "py", "python", "python3",
+                          "tail", "wc"})  # each a program, or a builtin that sets no variable but `$_`
+_PIPE_STATUS_RE = re.compile(r"\$\{PIPESTATUS\[[0-9]\]\}")  # a number
+# Read without quotes and backslashes: the config's folder, what may hold or replace a command's words, and a
+# loop whose messages are piped on, since git's own message names the path.
+_TAKES_TEXT_RE = re.compile(
+    r"(?i:\.claude(?![\w-])|\bclaude~[0-9]|\b(?:pwsh|powershell|cmd)\b)|!|\(\)|\$\{?_\b"
+    r"|\bdone(?:[ \t]*[12]?>[ \t]*/dev/null)*[ \t]*[12]?>&"
+    r"|\b(?:PATH|IFS|alias|function|trap|eval|source|history|fc|BASH_\w+)\b")
+
+
+def _show_variables(commands):
+    """({variable: True when one `for` alone sets it}, the commands that set none), or (None, []). A `for`'s
+    values hold no blank; a line that `read` takes and what `x=$(...)` prints may."""
+    loose, rest = [], []
+    for words in commands:
+        words = words[1:] if words[:1] == [("do", True)] else words
+        token = words[:1] == [(f"GH_TOKEN={_PRINTED}", False)] and words[1:2] == [("gh", True)]
+        words = words[1:] if token else words
+        texts = [text if bare else "" for text, bare in words]
+        if texts[:2] == ["while", "read"]:
+            names = texts[3:] if texts[2:3] == ["-r"] else texts[2:]
+            if not names or not all(re.fullmatch("[A-Za-z]", name) for name in names):
+                return None, []
+            loose += names
+        elif len(words) == 1 and re.fullmatch(f"[A-Za-z]={_PRINTED}", words[0][0]):
+            loose.append(words[0][0][0])
+        else:
+            if all(map(_PLAIN_SET_RE.fullmatch, texts)):
+                loose += [text[0] for text in texts]
+            rest.append(words)
+    names, others = _plain_variables(rest)
+    if names is None:
+        return None, []
+    loops = [words[1][0] for words in rest if words[:1] == [("for", True)]]
+    return {name: loops.count(name) == 1 and name not in loose for name in {*names, *loose}}, others
+
+
+def without_shown_paths(command):
+    """`command` with the operand of `git show "origin/$b:plugin/crew/..."` made unlike a folder, for the
+    machine-config check, when every program beside it is listed and every variable is the command's own."""
+    if "git" not in command or len(command) > TEXT_ONLY_LIMIT or re.search(r"[\r\0\1]", command):
+        return command
+    masked = _SHOWN_RE.sub(r"\1,", command)
+    if masked == command or _TAKES_TEXT_RE.search(re.sub(r"[\"'\\]", "", command)):
+        return command
+    before, after = (_inert_words(_PIPE_STATUS_RE.sub("0", text))[0] for text in (command, masked))
+    names, others = _show_variables(before or [])
+    if before is None or after is None or names is None:
+        return command
+    for (program, bare), *args in others:
+        if not bare or program not in _BESIDE_SHOW or not names.keys() >= set(
+                re.findall(r"\0(.)", " ".join(word for word, _ in args))):
+            return command
+    for old, new in zip(before, after):
+        if old != new:  # the regex found it, but only a real `git show` may have it, not a string or `echo`
+            old = old[1:] if old[:1] == [("do", True)] else old
+            real = old[:2] == [("git", True), ("show", True)] and len(old) == 3
+            shown = _SHOWN_WORD_RE.fullmatch(old[2][0]) if real else None
+            if not shown or old[2][1] and not names[shown[1]]:
+                return command
+    return masked
 
 
 # The Bash words `reaches` can follow. Each alternative starts differently and none can end

@@ -921,6 +921,12 @@ Write tool instead.</p>
 <code>git fetch origin</code>. Variables must have a one-letter name and be set in the same command to a plain word.
 An unquoted wildcard, an option that is not listed, another program or output saved to a file means the
 command is judged as before: run the <code>git</code> part alone.</p>
+<p>One form is also fine beside <code>python</code>, <code>ls</code>, any <code>git</code> or <code>gh</code> command and <code>while read b</code>:
+<code>git show "origin/$b:plugin/crew/file"</code>, with <code>origin/</code> written out and the operand in double quotes. The
+quotes may go only when one <code>for b in ...</code> alone sets <code>b</code>. The same limits on variables and text apply, and
+the command may not mention <code>.claude</code>, contain a <code>!</code> or change <code>PATH</code>. Otherwise run the loop as its own command.</p>
+<p>A Python program typed into the command, beside a copy word such as <code>cp</code> or <code>install</code>, can also trigger the
+guard. Save the program with the Write tool, and run the copy in a separate command.</p>
 <p>The wildcard check also accepts <code>python -m py_compile FILES</code> when the command does nothing
 else but read. After a <code>cd</code>, inside a loop or beside another program it is judged as before.
 PowerShell commands get none of these allowances.</p>

@@ -725,6 +725,7 @@ def test_powershell_condition_without_a_wildcard_script_allowed(command):
 # `origin/$b:plugin/crew/...` is a revision and a path in the repo, not a `crew` folder under
 # `$b`, and `%cI` in a log format is a date, not the `ci` copy command.
 
+NAME = "config" + ".json"
 PLUGIN_JSON = "plugin/crew/.claude-plugin/plugin.json"
 SHOW = f"b=main; git show origin/$b:{PLUGIN_JSON}"
 MADE = "printf '%s%s' -- output=w"
@@ -923,9 +924,160 @@ def test_git_names_are_read_in_bounded_time(head, unit):
     assert units < 10, units
 
 
+# CLDDEV-288, second slice: the same operand beside programs that are not on the inert list, such as
+# `python`. It is set aside only as the one operand of a real `git show`, and nothing in the command may
+# take its text up again.
+LOOP = f'for b in fix/a fix/b; do git show origin/$b:{PLUGIN_JSON} | grep version; done'
+QUOTED = f'git show "origin/$b:{PLUGIN_JSON}" | grep version'
+TREE = "git worktree add -q --detach /g/wt/y origin/main"
+CHECKS = "python scripts/check-marketplace.py | tail -5"
+
+
+@pytest.mark.parametrize("command", [
+    # Commands the guard refused on 2026-12-25, with their paths and lists shortened.
+    pytest.param('cd /g/wt/a; GH_TOKEN="$(gh auth token --user me)" gh pr list --state open --json number,headRefName '
+                 '--jq \'.[]|"\\(.number) \\(.headRefName)"\' | while read n b; do v=$(git show '
+                 f'"origin/$b:{PLUGIN_JSON}" 2>/dev/null | grep -o \'"version": "[^"]*"\'); echo "$n $b $v"; done',
+                 id="open-pr-versions"),
+    pytest.param(f"cd /c/r; {TREE} && cd /g/wt/y && python scripts/check-marketplace.py 2>&1 | tail -n 6; "
+                 "grep -n -m6 'crew 1\\.3\\.' CHANGELOG.md | cut -c1-90; git worktree remove /g/wt/y; "
+                 f'for b in fix/a docs/b; do echo "$b $(git show origin/$b:{PLUGIN_JSON} | grep -m1 '
+                 '\'"version"\')"; done', id="worktree-add"),
+    pytest.param("cd G:/wt/a && python scripts/sync-updates.py --help; for b in fix/a fix/b; do git show "
+                 f'"origin/$b:{PLUGIN_JSON}" | grep \'"version"\'; done; git diff', id="script-help"),
+    pytest.param(f'git fetch -q origin && {TREE} && {CHECKS}; echo "mk=${{PIPESTATUS[0]}}"; for b in $(gh pr list '
+                 f'--json headRefName --jq \'.[].headRefName\'); do echo "$b $(git show origin/$b:{PLUGIN_JSON} | '
+                 'grep -o \'"version": *"[^"]*"\')"; done', id="worktree-add-and-status"),
+    pytest.param(f'{TREE}; for b in fix/a fix/b; do echo "$b $(git show origin/$b:{PLUGIN_JSON} | grep version)"; '
+                 'done', id="worktree-add-only"),
+    pytest.param(f"{CHECKS}; {LOOP}", id="check-before"),
+    pytest.param(f"{CHECKS}\n{LOOP}\n", id="lines"),
+    pytest.param("gh pr list --json headRefName --jq '.[].headRefName' | while read -r b; do "
+                 f"{QUOTED}; done", id="read"),
+    pytest.param(f'{CHECKS}; for b in x; do git show "origin/${{b}}:{PLUGIN_JSON}"; done', id="braced"),
+])
+def test_a_git_show_operand_beside_other_programs_allowed(command):
+    assert refusal(command) is None
+
+
+@pytest.mark.parametrize("command", [
+    "git merge --no-ff origin/main",
+    "git merge origin/main && git push origin HEAD",
+    "git worktree add -q --detach /g/worktrees/x/y origin/main && cd /g/worktrees/x/y && git status --short",
+    "sed -i 's/a/b/' plugin/crew/README.md",
+    'grep "\\"version\\"" a.json; cp a.json b.json',
+])
+def test_plain_repository_commands_stay_allowed(command):
+    assert refusal(command) is None
+
+
+CJ = "plugin/crew/config" + ".json"
+SHOWN = f'git show "origin/$b:{CJ}"'
+ROOT = "~/." + "claude"
+
+
+@pytest.mark.parametrize("command", [
+    # The rest of the command is judged as it was.
+    pytest.param(f"{LOOP}; echo x > {CFG}", id="write-after"),
+    pytest.param(f"C=crew; {LOOP}; echo x > {ROOT}/$C/{NAME}", id="write-to-a-built-path"),
+    pytest.param(f"{LOOP}; cp -r crew {ROOT}/", id="copy-the-folder"),
+    pytest.param(f"{LOOP}; cp a $D/crew/$F", id="copy-into-a-variable-folder"),
+    pytest.param(f"cd {ROOT}; {LOOP}; cp a $C/{NAME}", id="copy-from-inside"),
+    pytest.param(f"{CHECKS}; {LOOP}; python w.py {CFG}", id="program-given-the-config"),
+    pytest.param(f"cd {ROOT}/crew; {CHECKS}; {LOOP}; python w.py {NAME}", id="program-in-the-folder"),
+    pytest.param(f"cd {ROOT}; {CHECKS}; {LOOP}; python w.py {NAME}", id="program-above-the-folder"),
+    pytest.param(f"cd ~/.cl''aude; {CHECKS}; {LOOP}; python w.py {NAME}", id="folder-in-pieces"),
+    pytest.param(f"cd ~/.CLAUDE; {CHECKS}; {LOOP}; python w.py {NAME}", id="folder-in-capitals"),
+    pytest.param(f"cd ~/CLAUDE~1; {CHECKS}; {LOOP}; python w.py {NAME}", id="folder-by-its-short-name"),
+    # What the operand prints goes to a file.
+    pytest.param(f"for b in x y; do git show origin/$b:{CJ} > $f; done", id="redirect"),
+    pytest.param(f"C=crew; for b in x y; do git show origin/$b:{CJ} | tee {ROOT}/$C/{NAME}; done", id="tee"),
+    pytest.param(f"D={ROOT}; C=crew; {SHOWN} | tee $D/$C/{NAME}", id="tee-to-variables"),
+    # The operand may be more than one word, or another option follows it.
+    pytest.param(f'b="x --output=$HOME/.claude/crew/{NAME}"; git show origin/$b:plugin/crew/a.json | grep v',
+                 id="option-in-the-variable"),
+    pytest.param(f'{CHECKS}; for b in "x --output=w"; do git show origin/$b:{CJ}; done', id="option-in-the-loop"),
+    pytest.param(f"{CHECKS}; echo 'x --output=w' | while read b; do git show origin/$b:{CJ}; done",
+                 id="option-in-a-line-read"),
+    pytest.param(f"{CHECKS}; b=x; for b in y; do git show origin/$b:{CJ}; done", id="set-twice"),
+    pytest.param(f"{CHECKS}; for b in y; do echo 'x --output=w' | while read b; do git show origin/$b:{CJ}; done; "
+                 "done", id="set-in-the-loop"),
+    pytest.param(f"{CHECKS}; b=main; git show origin/$b:{CJ}", id="set-by-an-assignment"),
+    pytest.param(f"IFS=,; for b in $(cat l); do git show origin/$b:{CJ} | grep v; done; cat /$x", id="ifs"),
+    pytest.param(f"{CHECKS}; IFS=,; for b in $(cat l); do git show origin/$b:{CJ}; done", id="ifs-alone"),
+    pytest.param(f'{CHECKS}; for b in x; do {SHOWN} --output=w; done', id="option-after"),
+    pytest.param(f"{CHECKS}; echo 'x --output=w' | while read b; do git show \"$b:a\" git show origin/$b:{CJ}; done",
+                 id="show-among-the-operands"),
+    pytest.param(f'{CHECKS}; for b in x; do {SHOWN} 2>/dev/null --output=w; done', id="option-after-a-redirect"),
+    pytest.param(f'{CHECKS}; for b in x; do {SHOWN} > w; done', id="redirect-after"),
+    pytest.param(f'{CHECKS}; for b in x; do git show --output=w "origin/$b:{CJ}"; done', id="option-before"),
+    pytest.param(f'{CHECKS}; echo --output=w | while read b; do git show "$b:{CJ}"; done', id="no-origin"),
+    pytest.param(f'{CHECKS}; for b in x; do git show "origin/$b:x/.claude/crew/{NAME}"; done', id="another-path"),
+    pytest.param(f'{CHECKS}; for b in x; do git show "origin/$b:x/crew/{NAME}"; done', id="another-folder"),
+    # The text of the operand is taken up again.
+    pytest.param(f'git() {{ cp a "$HOME/.claude/${{2#*plugin/}}"; }}; {SHOWN} | cat', id="function"),
+    pytest.param(f"cd {ROOT}; {SHOWN}; cp a ${{_#*plugin/}}", id="last-word"),
+    pytest.param(f"cd ~/.cl*; {SHOWN}; cp a ${{_#*plugin/}}", id="last-word-in-a-wildcard-folder"),
+    pytest.param(f"{SHOWN}; cd {ROOT}; echo x > !!:2:s/a/b/", id="history"),
+    pytest.param(f'{CHECKS}; for b in x; do {SHOWN}; echo "!git:2"; done', id="history-by-name"),
+    pytest.param(f"trap 'cp a ${{BASH_COMMAND##*plugin/}}' DEBUG; cd {ROOT}; {SHOWN}", id="trap"),
+    pytest.param(f"set -- {SHOWN}; cp a ~/.cl*/${{3#*plugin/}}", id="positional"),
+    pytest.param(f'set -- {SHOWN}; python w.py "$3"', id="positional-given-to-a-program"),
+    pytest.param(f'{CHECKS}; for b in x; do echo {SHOWN}; done | python w.py', id="printed"),
+    pytest.param(f"{CHECKS}; for b in x; do python w.py {SHOWN}; done", id="given-to-a-program"),
+    pytest.param(f"python -c 'a=\"\"\"; {SHOWN} ;\"\"\"; w(a)'; for b in x; do git show \"origin/$b:{CJ}\"; done",
+                 id="in-a-string"),
+    pytest.param(f"for w in {SHOWN}; do python w.py $w; done", id="loop-over-the-words"),
+    pytest.param(f"a=({SHOWN}); python w.py x", id="array"),
+    pytest.param(f"{CHECKS}; for b in x; do {SHOWN}; done 2>&1 | python w.py", id="message-piped"),
+    pytest.param(f"{CHECKS}; for b in x; do {SHOWN} 2>&1 | python w.py; done", id="message-piped-in-the-loop"),
+    pytest.param(f"{CHECKS}; for b in x; do {SHOWN}; done; fc -s git", id="fc"),
+    pytest.param(f"{CHECKS}; python w.py history; {LOOP}", id="listed-word"),
+    pytest.param(f"set -x; {CHECKS}; for b in x; do {SHOWN}; done", id="trace"),
+    # `git`, or another program, is not what it seems.
+    pytest.param(f"PATH=/t:$PATH; {SHOWN} | cat", id="path"),
+    pytest.param(f"{CHECKS}; PATH=/t; for b in x; do {SHOWN}; done", id="path-alone"),
+    pytest.param(f"{CHECKS}; for b in x; do PATH=/t {SHOWN}; done", id="path-of-one-command"),
+    pytest.param(f"{CHECKS}; alias git=w; for b in x; do {SHOWN}; done", id="alias"),
+    pytest.param(f"{CHECKS}; hash -p /t/w git; for b in x; do {SHOWN}; done", id="hash"),
+    pytest.param(f"{CHECKS}; source w; for b in x; do {SHOWN}; done", id="sourced"),
+    pytest.param(f"{CHECKS}; . w; for b in x; do {SHOWN}; done", id="dot"),
+    pytest.param(f"{CHECKS}; eval w; for b in x; do {SHOWN}; done", id="eval"),
+    pytest.param(f"{CHECKS}; export GIT_TRACE=/t/w; for b in x; do {SHOWN}; done", id="export"),
+    pytest.param(f"{CHECKS}; printf -v b 'x --output=w'; for b in x; do {SHOWN}; done", id="printf"),
+    pytest.param(f"{CHECKS}; for b in x; do ./git show \"origin/$b:{CJ}\"; done", id="another-git"),
+    pytest.param(f"{CHECKS}; for b in x; do {SHOWN} | $c; done", id="variable-program"),
+    pytest.param(f"{CHECKS}; for b in x; do {SHOWN}; done; python w.py $z", id="variable-not-set"),
+    pytest.param(f"pwsh -c x; {CHECKS}; {LOOP}", id="pwsh"),
+    pytest.param(f"{CHECKS}; for b in x; do {SHOWN}; done; cp a b", id="cp"),
+    # Not read at all.
+    pytest.param(f"{CHECKS}; for b in x; do git show origin/$b:plugin/crew/\\\nconfig.json; done", id="continued"),
+    pytest.param(f"{CHECKS}; for b in x; do {SHOWN}; done; echo '\r'", id="carriage-return"),
+    pytest.param(f"python - <<E\nx\nE\n{LOOP}", id="here-document"),
+    pytest.param(f"{CHECKS} # '\n{LOOP} #'", id="comment"),
+    # From the review of #951.
+    pytest.param('cd; cp -r a b; echo \\"x\\"', id="copy-after-going-home"),
+    pytest.param('cd; cp a.txt b; echo \\"x\\"', id="file-copy-after-going-home"),
+])
+def test_a_git_show_operand_that_may_be_used_again_blocked(command):
+    assert refusal(command) == AUTO
+
+
+def test_a_git_show_operand_in_powershell_is_judged_as_before():
+    assert refusal(f"{CHECKS}; {LOOP}", "PowerShell") == AUTO
+
+
+@pytest.mark.parametrize("unit", ["git show ", "git show origin/$b:", "git show origin/$b:plugin/crew/a; ", "$(", '"$(',
+                                  "'", '"', " ", "done ", "done >/dev/null ", "2>&1 ", "a/", "while read b; ",
+                                  "b=$(a) ", "for b in a; ", "${PIPESTATUS[", "\\", "\n"])
+def test_git_show_operands_are_read_in_bounded_time(unit):
+    head = "git show origin/$b:plugin/crew/a; "
+    units = cpu_units(lambda: scope_data.without_shown_paths(head + unit * (48_000 // len(unit))), 10)[1]
+    assert units < 10, units
+
+
 # -- CLDDEV-319: the config's path held in shell variables --------------------------------------
 
-NAME = "config" + ".json"
 VARS = "D=~/.claude; C=crew; "
 INTO = f"echo x > ~/.claude/$C/{NAME}"
 DECOYS = "".join(f"a{i}=1; a{i}=2; " for i in range(6))
