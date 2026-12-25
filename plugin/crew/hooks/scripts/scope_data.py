@@ -489,7 +489,12 @@ _ESCAPED_QUOTE_RE = re.compile(r"""(?<!["'\\])\\(?=")""")
 # a quote again for it; the other names may lead to the config in a way the guard does not follow.
 _ESCAPE_UNSURE_RE = re.compile(
     r"(?<![\w-])(?:cmd|comspec|pwsh|powershell|wsl|popd)(?![\w-])|xcopy|robocopy|\.(?:bat|cmd)\b"
-    r"|\.claude\b|claude~|config|verify|home|userprofile|environ|getenv|\$\w+\$", re.I)
+    r"|claude~|home|userprofile|environ|getenv|\$\w+\$", re.I)
+# A program that decodes, spells or turns round text may build any path, and so may one that joins pieces.
+_BUILT_TEXT_RE = re.compile(
+    r"base64|b64|b32|b16|b85|hex|codecs|decode|(?<!\w)(?:chr|exec|eval|reversed|unpack|pack|atob|rev|xxd)(?!\w)"
+    r"|charcode|codepoint|bytes|bytearray|translate|maketrans|::\s*-|\\(?:x[\da-f]|u[\da-f{]|N\{|o?[0-7]{2})", re.I)
+_JOINED_NAME_RE = re.compile(r"\.claude|config|verify", re.I)
 # `/`, a drive such as `/c` or `C:`, also right behind an option, a wildcard under `/`, the last folder
 # `-`, any `~` and `..`.
 _LOOSE_FOLDER_RE = re.compile(
@@ -510,7 +515,8 @@ def escaped_quotes(command, tool, cwd, machine):
         return frozenset()
     current = os.path.normcase(os.path.realpath(cwd or os.getcwd())).rstrip(os.sep) + os.sep
     if machine.startswith(current) or _LOOSE_FOLDER_RE.search(command) or (
-            _ESCAPE_UNSURE_RE.search(re.sub(r"[\"'\\]", "", command))):
+            _ESCAPE_UNSURE_RE.search(re.sub(r"[\"'\\]", "", command)) or _BUILT_TEXT_RE.search(command)) or (
+            _JOINED_NAME_RE.search(re.sub(r"[^\w.]", "", command))):
         return frozenset()
     assigned = set(_ASSIGNED_RE.findall(command))
     if any(used[1] not in assigned for used in _WHOLE_VARIABLE_RE.finditer(command)):

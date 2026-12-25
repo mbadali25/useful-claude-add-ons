@@ -959,7 +959,7 @@ def test_an_escaped_quote_is_no_folder_allowed(command):
     pytest.param("echo it\\'s; cp a b; python w.py 'stage \\\"'", id="kept-by-single-quotes"),
     pytest.param("cp -r stage ''\\\"", id="after-a-quote"),
     pytest.param(f"cp -r stage $(printf '\\057'); {SAID}", id="substitution"),
-    pytest.param(f"cp -r stage `printf '\\057'`; {SAID}", id="backtick"),
+    pytest.param(f"cp -r stage `cat d`; {SAID}", id="backtick"),
     pytest.param(f"cp -r stage $'\\057'; {SAID}", id="ansi-quote"),
     pytest.param(f"cp -r stage ${{OLDPWD%x}} 2>&1; {SAID}", id="expansion"),
     pytest.param("cp a b; python w.py <<E\nstage \\\"\nE", id="here-document"),
@@ -982,6 +982,9 @@ def test_an_escaped_quote_is_no_folder_allowed(command):
     pytest.param('powershell -c copy -r stage \\"', id="powershell"),
     pytest.param(f"cp a b; python -c 'w(\"%.claude%cre%c\".split(\"%\"))'; {SAID}", id="claude-named"),
     pytest.param(f"cp a b; python -c 'w(Path.home())'; {SAID}", id="home-named"),
+    pytest.param('cp a b; python -c "w(b64decode(\\"L2E=\\"))"', id="decoded"),
+    pytest.param(f"cp a b; python -c 'w(\"\\x2f\\x61\")'; {SAID}", id="character-codes"),
+    pytest.param(f"cp a b; python -c 'w(\"/x/.cla\" + \"ude/crew\")'; {SAID}", id="joined-name"),
 ])
 @pytest.mark.usefixtures("_repo")
 def test_a_copy_beside_an_escaped_quote_blocked(command):
