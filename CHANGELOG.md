@@ -249,6 +249,12 @@ read entries under any `## [` heading.
   every `scope.mode`. What counts as a clean script did not change.
 - Any error while starting one of the guard's helper processes is now a refusal, not only an `OSError`.
 
+### Fixed - crew 1.3.348 - batch: CLDDEV-278
+
+#### Fixed - crew: a contended lock on Windows is waited for, not "Permission denied" (CLDDEV-278)
+
+- **Summary.** When several sessions compete for one crew lock file on Windows, they now wait for it up to the usual limit instead of failing with "Permission denied"; a folder that cannot be written still fails at once.
+
 ### Fixed - crew 1.3.347 - batch: CLDDEV-280
 
 #### Fixed - crew: merged tickets close in a SHA-256 repository (CLDDEV-280)

@@ -106,10 +106,11 @@ def _holder(lock_path):
         return "unknown"
 
 
-# How long `Lock` keeps retrying a create that is denied while no lock file
-# is there to explain it: long enough to cover a delete-pending name vanishing
-# between the create and the `stat`, short enough that an unwritable folder
-# fails at once rather than after the whole wait.
+# How long `Lock` retries a create that is denied while no lock file is there
+# to explain it before it asks the folder (`_folder_refuses`): long enough to
+# cover a delete-pending name vanishing between the create and the `stat`,
+# short enough that an unwritable folder fails at once rather than after the
+# whole wait.
 _DENIED_GRACE = 0.25
 
 
@@ -133,6 +134,28 @@ def _lock_state(lock_path):
     except OSError:
         return _NOT_A_LOCK
     return _PRESENT
+
+
+def _folder_refuses(lock_path):
+    """True only when a new, uniquely named file beside `lock_path` is denied
+    too: the folder is unwritable. A create that works, or fails any other way
+    (could not tell), is False. The probe is removed."""
+    probe = os.path.join(os.path.dirname(lock_path),
+                         f".crew-probe-{secrets.token_hex(8)}")
+    # O_TEMPORARY (Windows): gone at the last close, even if a scanner holds it.
+    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_TEMPORARY", 0)
+    try:
+        fd = os.open(probe, flags)
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    os.close(fd)
+    try:
+        os.remove(probe)
+    except OSError:
+        pass
+    return False
 
 
 class Lock:
@@ -183,8 +206,11 @@ class Lock:
                 # lock file SEEN present makes the deadline `Busy`; a wait
                 # that never saw one ends in the PermissionError it got,
                 # never in a "held by" with a remove-it-by-hand remedy. With
-                # the file confirmed absent the denial is the real error
-                # (an unwritable folder) once `_DENIED_GRACE` has passed.
+                # the file absent for `_DENIED_GRACE`, that is either an
+                # unwritable folder or contention (every check landing between
+                # one holder's delete and the next create, CLDDEV-278): the
+                # denial is the real error only when the folder refuses
+                # another new file too.
                 now = time.monotonic()
                 state = _lock_state(self.path)
                 if state == _NOT_A_LOCK:
@@ -192,7 +218,9 @@ class Lock:
                 if state == _ABSENT:
                     absent_since = now if absent_since is None else absent_since
                     if now - absent_since >= _DENIED_GRACE:
-                        raise
+                        if _folder_refuses(self.path):
+                            raise
+                        absent_since = now  # ask again after another grace
                 else:
                     absent_since = None
                     seen_held = seen_held or state == _PRESENT

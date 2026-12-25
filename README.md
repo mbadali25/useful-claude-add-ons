@@ -240,7 +240,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- BEGIN CHANGELOG.md -->
 
 - **crew 1.3.349**: A short command that names large scripts can no longer outrun the scope guard. The guard read a script again each time a command named it, with no time limit, and the hook lets through what it has to stop in a repo that is not armed. Each script is now read once per command, all of them within 4 seconds or what the hook has left. Past that, or on any error, the command is refused in every `scope.mode`. What counts as a clean script did not change.
-- **crew 1.3.347**: Merged tickets close in a SHA-256 repository.
+- **crew 1.3.348**: A contended lock on Windows is waited for, not "Permission denied".
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
