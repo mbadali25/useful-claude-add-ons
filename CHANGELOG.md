@@ -240,6 +240,14 @@ read entries under any `## [` heading.
 - crew 1.3.322: re-bump only - commits 44d5ade84 and a773b5b0c (PR #925, tests only: the guard timing limits are in calibration units, not seconds) changed plugin/crew after 1.3.321 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 - crew 1.3.340: re-bump only - set by the merge of main into the CLDDEV-200 branch (PR #946), before the BUDGETS.md count fix changed plugin/crew; the change is recorded under the crew 1.3.341 entry
 
+### Fixed - crew 1.3.348: a short command that names large scripts can no longer outrun the scope guard (CLDDEV-287)
+
+- **Summary.** The guard read a script again each time a command named it, with no time limit, and the hook
+  lets through what it has to stop in a repo that is not armed. Each script is now read once per command, all
+  of them within 4 seconds or what the hook has left. Past that, or on any error, the command is refused in
+  every `scope.mode`. What counts as a clean script did not change.
+- Any error while starting one of the guard's helper processes is now a refusal, not only an `OSError`.
+
 ### Fixed - crew 1.3.347 - batch: CLDDEV-280
 
 #### Fixed - crew: merged tickets close in a SHA-256 repository (CLDDEV-280)
