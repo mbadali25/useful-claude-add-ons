@@ -337,6 +337,116 @@ def test_a_pid_reused_by_a_younger_process_is_not_the_parent():
     assert crew_reaper.parent_alive(procs[20], procs)
 
 
+# ------------------------------------ reused parent ids (made-up tables, no real process)
+
+# the orphan under judgement is pid 50 (started at T0); its parent, pid 1, is gone
+T0 = 1_000_000.0
+
+
+def _row(pid, ppid, name, start, cpu=0.0):
+    return {"pid": pid, "ppid": ppid, "name": name, "cmd": name, "start": start,
+            "age_s": 90_000.0, "cpu_s": cpu}
+
+
+def _table(*rows):
+    return {p["pid"]: p for p in (_row(50, 1, "python", T0, cpu=5.0),) + rows}
+
+
+def _judge_table(procs):
+    """decide() on pid 50, spinning at 100% of a core."""
+    cfg = dict(crew_reaper.DEFAULTS)
+    first = dict(procs[50], cpu_s=0.0)
+    decision, _reason, extra = crew_reaper.decide(procs[50], first, procs[50], 5.0, procs, cfg,
+                                                  crew_reaper.protected_re(cfg))
+    return decision, extra
+
+
+def _older_stranger(name):
+    """A process far older than pid 50 whose dead parent happened to have the id 50."""
+    decision, extra = _judge_table(_table(_row(7, 50, name, T0 - 810_000)))
+    assert decision == "kill" and extra["tree"] == [], (decision, extra)
+
+
+def test_table_an_older_allowed_process_is_not_in_the_tree():
+    _older_stranger("python")
+
+
+def test_table_an_older_unlisted_process_does_not_cause_a_skip():
+    _older_stranger("explorer")
+
+
+def test_table_real_children_and_grandchildren_stay_in_the_tree():
+    decision, extra = _judge_table(_table(_row(7, 50, "python", T0 + 10),
+                                          _row(8, 7, "sleep", T0 + 20)))
+    assert decision == "kill" and sorted(extra["tree"]) == [7, 8], (decision, extra)
+
+
+def test_table_a_real_protected_child_still_skips():
+    decision, _extra = _judge_table(_table(_row(7, 50, "claude", T0 + 10)))
+    assert decision == "skip"
+
+
+def test_table_a_reused_id_one_level_down_is_not_adopted():
+    decision, extra = _judge_table(_table(_row(7, 50, "python", T0 + 10),
+                                          _row(8, 7, "explorer", T0 - 500)))
+    assert decision == "kill" and extra["tree"] == [7], (decision, extra)
+
+
+def test_table_the_two_second_tolerance():
+    _d, extra = _judge_table(_table(_row(7, 50, "python", T0 - 2),
+                                    _row(8, 50, "python", T0 - 2.5)))
+    assert extra["tree"] == [7], extra
+
+
+def test_table_a_child_with_no_start_time_means_nothing_is_killed():
+    for name, ppid in (("python", 50), ("sleep", 7)):
+        rows = [_row(9, ppid, name, 0.0)]
+        if ppid == 7:
+            rows.append(_row(7, 50, "python", T0 + 10))
+        decision, extra = _judge_table(_table(*rows))
+        assert decision == "skip" and "tree" not in extra, (decision, extra)
+
+
+def test_table_an_orphan_with_no_start_time_is_left():
+    procs = _table()
+    procs[50]["start"] = 0.0
+    decision, extra = _judge_table(procs)
+    assert decision == "leave" and "tree" not in extra, (decision, extra)
+
+
+def test_table_a_parent_id_cycle_ends():
+    procs = _table(_row(7, 50, "python", T0 + 1), _row(8, 7, "python", T0 + 1))
+    procs[50]["ppid"] = 8
+    assert sorted(crew_reaper.descendants(50, procs)) == [7, 8]
+
+
+def _apply_with(latest_child):
+    """run(apply=True) over made-up snapshots; `latest_child` replaces pid 7 just before the kill."""
+    before = _table(_row(7, 50, "sleep", T0 + 10), _row(8, 50, "sleep", T0 + 10))
+    after = dict(before)
+    if latest_child is None:
+        del after[7]
+    else:
+        after[7] = latest_child
+    snaps = [before, before, after]
+    killed = []
+    records = crew_reaper.run(dict(crew_reaper.DEFAULTS), apply=True, sleeper=lambda _s: None,
+                              snap=lambda: snaps.pop(0), pids={50},
+                              kill=lambda pid: killed.append(pid) or True)
+    return killed, records[0]
+
+
+def test_table_a_child_whose_id_was_reused_before_the_kill_is_not_killed():
+    killed, rec = _apply_with(_row(7, 1, "explorer", T0 + 5000))
+    assert killed == [8, 50] and "child 7 changed before the kill" in rec["reason"], (killed, rec)
+    assert rec["applied"] is True
+
+
+def test_table_a_child_that_exited_before_the_kill_is_not_killed():
+    killed, rec = _apply_with(None)
+    assert killed == [8, 50] and rec["applied"] is True, (killed, rec)
+
+
 # --------------------------------------------------------- config, log, tasks
 
 def test_config_defaults_are_off_and_dry(tmp_path):

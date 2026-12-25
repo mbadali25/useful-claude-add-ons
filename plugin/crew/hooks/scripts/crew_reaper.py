@@ -347,9 +347,13 @@ def cpu_pct(first, second, elapsed):
 
 
 def descendants(pid, procs):
+    """Every pid under `pid`. A process older than the one holding its parent id is not a child:
+    the id was reused. A missing start time cannot rule that out, so it stays listed and
+    `decide` refuses to end anything."""
     kids = {}
     for proc in procs.values():
-        kids.setdefault(proc["ppid"], []).append(proc["pid"])
+        if parent_alive(proc, procs):
+            kids.setdefault(proc["ppid"], []).append(proc["pid"])
     out, stack = [], list(kids.get(pid, []))
     while stack:
         cur = stack.pop()
@@ -378,10 +382,13 @@ def decide(proc, first, second, elapsed, procs, cfg, rx):
         if odd:
             return "report", "live parent: never ended; owner chain shown", extra
         return "ignore", "live parent, nothing odd", extra
-    kids = [procs[k] for k in descendants(proc["pid"], procs) if procs[k]["name"] not in HELPER_IMAGES]
+    under = [procs[k] for k in descendants(proc["pid"], procs)]
+    kids = [k for k in under if k["name"] not in HELPER_IMAGES]
     foreign = [k for k in kids if is_protected(k, rx) or not image_allowed(k)]
     if pct is None:
         return "leave", "could not tell: no CPU sample", extra
+    if not proc["start"]:
+        return "leave", "could not tell: no start time", extra
     spinning = pct >= cfg["spinCpuPct"] and age_min >= cfg["spinMinAgeMin"]
     blocked = pct < BLOCKED_CPU_PCT and age_min >= cfg["blockedMinAgeHours"] * 60.0
     stuck_watcher = watcher and age_min >= cfg["spinMinAgeMin"]
@@ -393,6 +400,10 @@ def decide(proc, first, second, elapsed, procs, cfg, rx):
     if foreign:
         extra["children"] = [f"{k['pid']}:{k['name']}" for k in foreign]
         return "skip", "has a protected or unlisted child (" + extra["children"][0] + "); not tree-killed", extra
+    unknown = [k for k in under if not k["start"]]
+    if unknown:
+        extra["children"] = [f"{k['pid']}:{k['name']}" for k in unknown]
+        return "skip", "could not tell: child " + extra["children"][0] + " has no start time", extra
     extra["tree"] = [k["pid"] for k in kids]
     return "kill", reason, extra
 
@@ -495,6 +506,11 @@ def run(cfg, apply=False, sample_s=SAMPLE_SECONDS, snap=None, kill=None, sleeper
                     ok = True
                     # children first, then the process; one pid at a time, no tree flag
                     for kid in extra.get("tree", []):
+                        if kid not in latest:
+                            continue  # already exited
+                        if not same_process(second[kid], latest):
+                            record["reason"] += f"; child {kid} changed before the kill, left"
+                            continue
                         ok = kill(kid) and ok
                     ok = kill(cur["pid"]) and ok
                     record["applied"] = ok
