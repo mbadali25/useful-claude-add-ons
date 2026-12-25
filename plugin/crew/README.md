@@ -665,6 +665,9 @@ the rest. Both halves are inert until you opt in, except the self-limit, which i
   Protected processes (claude, node, MCP servers,
   ai-connect, psmux/tmux, tailscale, language servers, obsidian, perplexity, vscode, wsl/docker/vm,
   Defender, ssh, `reaper.protectedRegex`) and any process with a protected child are never ended.
+  A process older than the one now holding its parent id is never ended as its child (Windows reuses
+  ids), though a protected or unlisted one still skips the orphan, since a clock step back can make a
+  real child look older. Where a start time cannot be read, nothing in that tree is ended.
   Every decision is a JSON line in `~/.claude/crew/reaper.log` (1 MiB, three generations kept).
 - **Scheduling (opt-in, never automatic).** Windows: `crew_reaper.py --install-task --yes` creates the
   per-user task `CrewOrphanReaper` (no admin) every `reaper.intervalMin` minutes running

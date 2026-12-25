@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.353**: The orphan reaper no longer adopts unrelated processes on a reused parent id.
 - **crew 1.3.352**: A short command that names large scripts can no longer outrun the scope guard. The guard read a script again each time a command named it, with no time limit, and the hook lets through what it has to stop in a repo that is not armed. Each script is now read once per command, all of them within 4 seconds or what the hook has left. Past that, or on any error, the command is refused in every `scope.mode`. What counts as a clean script did not change.
-- **crew 1.3.349**: The killed-gate test no longer fails on a slow runner.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
