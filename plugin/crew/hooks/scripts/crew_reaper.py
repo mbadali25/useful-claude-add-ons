@@ -346,13 +346,14 @@ def cpu_pct(first, second, elapsed):
     return max(0.0, (second["cpu_s"] - first["cpu_s"]) / elapsed * 100.0)
 
 
-def descendants(pid, procs):
+def descendants(pid, procs, by_id=False):
     """Every pid under `pid`. A process older than the one holding its parent id is not a child:
     the id was reused. A missing start time cannot rule that out, so it stays listed and
-    `decide` refuses to end anything."""
+    `decide` refuses to end anything. `by_id` follows parent ids alone, older rows included: it
+    is only for finding reasons to skip, never for what to end."""
     kids = {}
     for proc in procs.values():
-        if parent_alive(proc, procs):
+        if by_id or parent_alive(proc, procs):
             kids.setdefault(proc["ppid"], []).append(proc["pid"])
     out, stack = [], list(kids.get(pid, []))
     while stack:
@@ -384,7 +385,10 @@ def decide(proc, first, second, elapsed, procs, cfg, rx):
         return "ignore", "live parent, nothing odd", extra
     under = [procs[k] for k in descendants(proc["pid"], procs)]
     kids = [k for k in under if k["name"] not in HELPER_IMAGES]
-    foreign = [k for k in kids if is_protected(k, rx) or not image_allowed(k)]
+    # by id alone: an older row may be a real child after a clock step, so it still forces a skip
+    by_id = [procs[k] for k in descendants(proc["pid"], procs, by_id=True)]
+    foreign = [k for k in by_id if k["name"] not in HELPER_IMAGES
+               and (is_protected(k, rx) or not image_allowed(k))]
     if pct is None:
         return "leave", "could not tell: no CPU sample", extra
     if not proc["start"]:

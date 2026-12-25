@@ -361,18 +361,34 @@ def _judge_table(procs):
     return decision, extra
 
 
-def _older_stranger(name):
-    """A process far older than pid 50 whose dead parent happened to have the id 50."""
-    decision, extra = _judge_table(_table(_row(7, 50, name, T0 - 810_000)))
-    assert decision == "kill" and extra["tree"] == [], (decision, extra)
+def _older(rows):
+    """Rows older than the holder of their parent id: a reused id, or a clock step back."""
+    return _judge_table(_table(*rows))
 
 
 def test_table_an_older_allowed_process_is_not_in_the_tree():
-    _older_stranger("python")
+    decision, extra = _older([_row(7, 50, "python", T0 - 810_000)])
+    assert decision == "kill" and extra["tree"] == [], (decision, extra)
 
 
-def test_table_an_older_unlisted_process_does_not_cause_a_skip():
-    _older_stranger("explorer")
+@pytest.mark.parametrize("name", ["explorer", "claude"])
+def test_an_older_protected_or_unlisted_row_still_skips(name):
+    for start in (T0 - 810_000, T0 - 5):
+        decision, extra = _older([_row(7, 50, name, start)])
+        assert decision == "skip" and "tree" not in extra, (decision, extra)
+
+
+def test_table_an_older_unlisted_row_still_skips():
+    test_an_older_protected_or_unlisted_row_still_skips("explorer")
+
+
+def test_table_an_older_protected_row_still_skips():
+    test_an_older_protected_or_unlisted_row_still_skips("claude")
+
+
+def test_table_a_protected_row_under_an_older_row_still_skips():
+    decision, extra = _older([_row(7, 50, "python", T0 - 500), _row(8, 7, "claude", T0 - 400)])
+    assert decision == "skip" and "tree" not in extra, (decision, extra)
 
 
 def test_table_real_children_and_grandchildren_stay_in_the_tree():
@@ -388,8 +404,14 @@ def test_table_a_real_protected_child_still_skips():
 
 def test_table_a_reused_id_one_level_down_is_not_adopted():
     decision, extra = _judge_table(_table(_row(7, 50, "python", T0 + 10),
-                                          _row(8, 7, "explorer", T0 - 500)))
+                                          _row(8, 7, "sleep", T0 - 500)))
     assert decision == "kill" and extra["tree"] == [7], (decision, extra)
+
+
+def test_table_an_unlisted_row_one_level_down_on_a_reused_id_still_skips():
+    decision, _extra = _judge_table(_table(_row(7, 50, "python", T0 + 10),
+                                           _row(8, 7, "explorer", T0 - 500)))
+    assert decision == "skip"
 
 
 def test_table_the_two_second_tolerance():
