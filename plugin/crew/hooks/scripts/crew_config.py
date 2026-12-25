@@ -2141,6 +2141,15 @@ def _without_repo_tiers(repo_cfg):
     return {key: value for key, value in repo_cfg.items() if key != "tiers"}
 
 
+def _authority_typed_invalid(value):
+    """True when a typed `pm.authority` is not one `normalise_authority` accepts.
+    Absent and null are "not set", as the resolver reads them."""
+    if value is _MISSING or value is None:
+        return False
+    return not (isinstance(value, str)
+                and value.strip().lower() in crew_state.AUTHORITIES)
+
+
 def explain_config(root, path=None, all_keys=False):
     """Every globally-settable key, with its effective value and its source.
 
@@ -2334,11 +2343,17 @@ def explain_config(root, path=None, all_keys=False):
             source = "global"
         else:
             source = "default"
-        rows.append({
+        row = {
             "path": dotted,
             "value": None if value is _MISSING else value,
             "source": source,
-        })
+        }
+        if dotted == "pm.authority":
+            # CLDDEV-270: the value in force, never the typed one.
+            row["value"] = crew_state.normalise_authority(row["value"])
+            if _authority_typed_invalid(value):
+                row["invalidTyped"] = True
+        rows.append(row)
     return _with_guard_rows(rows, root, path)
 
 
@@ -2490,6 +2505,7 @@ def inspect_global(root, path=None):
             "detail": (
                 f"effective pm.authority for this repo: {row['value']} "
                 f"(from {row['source']})"
+                + (" - the typed value is not valid" if row.get("invalidTyped") else "")
             ),
         })
 
@@ -4880,7 +4896,8 @@ def _print_explain(rows, root=".", all_keys=False, findings=None):
             _print_tiers_row(row, width)
             continue
         marks = (["repo-only"] if row.get("repoOnly") else []) + (
-            [f"held down by {row['heldDownBy']}"] if row.get("heldDownBy") else [])
+            [f"held down by {row['heldDownBy']}"] if row.get("heldDownBy") else []) + (
+                ["typed value is not valid"] if row.get("invalidTyped") else [])
         print(f"{row['path'].ljust(width)}  {row['source'].ljust(8)}  "
               f"{json.dumps(row['value'])}"
               + (f"  ({', '.join(marks)})" if marks else ""))
@@ -5369,6 +5386,16 @@ def main(argv=None):
             value = _dig(cfg, ("relay", "transport"))
             if value is not _MISSING and value not in RELAY_TRANSPORTS:
                 findings.append(f"{layer} relay.transport is invalid, reads as auto when selected")
+            if _authority_typed_invalid(_dig(cfg, ("pm", "authority"))):
+                reads = f"reads as {crew_state.AUTHORITY_DEFAULT}"
+                repo = _dig(crew_state.load_config(args.root), ("pm", "authority"))
+                if (layer == "machine" and repo is not _MISSING and repo is not None
+                        and not _authority_typed_invalid(repo)):
+                    reads = (f"the repo value {crew_state.normalise_authority(repo)} "
+                             "is in force here")
+                findings.append(
+                    f"{layer} pm.authority is not one of "
+                    + ", ".join(crew_state.AUTHORITIES) + f", {reads}")
         for finding in findings:
             print(f"- [warn] {finding}")
         if not findings:
