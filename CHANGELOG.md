@@ -245,6 +245,14 @@ read entries under any `## [` heading.
 - crew 1.3.348: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 83b8224ce, pushed, never on main) whose Windows CI failed because one test left the script time limit spent for the next; a tests-only fix changed plugin/crew; the change is recorded under crew 1.3.350
 - crew 1.3.349: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 12fa273ea, pushed, never on main) before merging main (crew 1.3.348) changed plugin/crew; the change is recorded under crew 1.3.350
 
+### Fixed - crew 1.3.356 - batch: CLDDEV-168
+
+#### Fixed - crew: every spelling of the base branch is recognised as the branch HEAD is on (CLDDEV-168)
+
+- **Summary.** A `tickets.baseBranch` written as a full ref or with a remote name no longer makes a ticket's own commits read as merged main.
+- With `refs/heads/main`, `heads/main` or `<remote>/main` configured and HEAD on that branch, the review bundle and completion audit no longer leave the ticket's commits out.
+- Where git cannot settle whether HEAD is on that branch, the result is could-not-tell and nothing is dropped.
+
 ### Fixed - crew 1.3.354 - batch: CLDDEV-280
 
 #### Fixed - crew: delta review and review status work in a SHA-256 repository (CLDDEV-280)
