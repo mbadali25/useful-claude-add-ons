@@ -642,8 +642,17 @@ variable or a substitution in it and may be the machine config, it refuses:
   as `$DIR/config.json`, when the command also names `.claude` or `crew`;
 - the same to `$FILE` or `$DIR/$FILE`, when the command names `config.json` and also `.claude` or `crew`.
 
-The last two rules do not cover other programs that write, such as `python -c` or `sponge`, or a write behind a
-prefix with options, such as `timeout 5` or `sudo -E`.
+A write behind a prefix that runs another program, such as `timeout 5` or `sudo -E`, counts too. The last two
+rules do not cover other programs that write, such as `python -c` or `git config -f`.
+
+It treats a path that only the shell spells out in the same way:
+
+- a wildcard or a brace list, such as `~/.claude/cre*/config.json` or `~/.claude/{crew,a}/config.json`;
+- a name in `$'...'`, such as `$'\x63rew'`, or a path in PowerShell curly quotes;
+- an `xargs` marker, such as `xargs -I{} cp x ~/.claude/{}/config.json`;
+- a PowerShell `Join-Path`, `+`, `-f` or `-join` with a part the guard does not know.
+
+Reading such a path is allowed. So is writing to one that cannot be the config, such as `~/.claude/{a,b}/config.json`.
 
 If a harmless write is refused, write the folder out in the path. Setting the variable to a literal
 folder first does not help. `$HOME` is known unless the command sets it. `$(mktemp -d)` written in the

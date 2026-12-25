@@ -821,8 +821,16 @@ variable or a substitution in it and may be the machine config, it refuses:</p>
   as <code>$DIR/config.json</code>, when the command also names <code>.claude</code> or <code>crew</code>;</li>
 <li>the same to <code>$FILE</code> or <code>$DIR/$FILE</code>, when the command names <code>config.json</code> and also <code>.claude</code> or <code>crew</code>.</li>
 </ul>
-<p>The last two rules do not cover other programs that write, such as <code>python -c</code> or <code>sponge</code>, or a write behind a
-prefix with options, such as <code>timeout 5</code> or <code>sudo -E</code>.</p>
+<p>A write behind a prefix that runs another program, such as <code>timeout 5</code> or <code>sudo -E</code>, counts too. The last two
+rules do not cover other programs that write, such as <code>python -c</code> or <code>git config -f</code>.</p>
+<p>It treats a path that only the shell spells out in the same way:</p>
+<ul>
+<li>a wildcard or a brace list, such as <code>~/.claude/cre*/config.json</code> or <code>~/.claude/{crew,a}/config.json</code>;</li>
+<li>a name in <code>$'...'</code>, such as <code>$'\x63rew'</code>, or a path in PowerShell curly quotes;</li>
+<li>an <code>xargs</code> marker, such as <code>xargs -I{} cp x ~/.claude/{}/config.json</code>;</li>
+<li>a PowerShell <code>Join-Path</code>, <code>+</code>, <code>-f</code> or <code>-join</code> with a part the guard does not know.</li>
+</ul>
+<p>Reading such a path is allowed. So is writing to one that cannot be the config, such as <code>~/.claude/{a,b}/config.json</code>.</p>
 <p>If a harmless write is refused, write the folder out in the path. Setting the variable to a literal
 folder first does not help. <code>$HOME</code> is known unless the command sets it. <code>$(mktemp -d)</code> written in the
 path itself counts as another folder. So do <code>$(pwd)</code> and <code>$(git rev-parse --show-toplevel)</code>, unless the

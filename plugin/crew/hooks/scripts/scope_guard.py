@@ -144,6 +144,7 @@ import crew_ticket
 import role_write_guard
 import scope_built
 import scope_data
+import scope_spelled
 import verify_trust
 
 TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
@@ -1494,7 +1495,7 @@ def _heredoc_end(text, start, dash, word):
     return (closing.start(), closing.end()) if closing else (len(text), len(text))
 
 
-def _bash_reading(text, budget, posix=False):  # pylint: disable=too-many-branches,too-many-statements
+def _bash_reading(text, budget, posix=False, _ANSI_PIECE_RE=_ANSI_PIECE_RE, _ansi_char=_ansi_char):  # pylint: disable=too-many-branches,too-many-statements
     """`text` as bash reads it. States: unquoted `u`, single `s`, double `d`, ANSI-C `a`.
     A backslash is removed where bash removes it: unquoted, and in double quotes only before
     `$`, a backtick, `"`, `\\` or a newline (a backslash-newline goes with its newline). A
@@ -3070,9 +3071,9 @@ def trust_refusal(data):
             return None
         # Remove only bodies written as data, keeping their redirects.
         command = _strip_heredocs(command, tool, "prose")
-        # Each distinct reading once, as `shell_refusal` does; cheap checks first (CLDDEV-215 review 6).
+        # Each distinct reading once, as `shell_refusal` does; each check only for what those before allow.
         readings = dict.fromkeys(_joined(command))
-        for deep in (False, True, scope_data.Budget()):  # the last for what the others allow
+        for deep in (False, True, first := scope_data.Budget(), scope_spelled.Added(first, globals())):
             for reading in readings:
                 reason = _trust_reading_refusal(reading, command, tool, data.get("cwd"), deep)
                 if reason:

@@ -50,6 +50,8 @@ _POWERSHELL_WRITER_RE = re.compile(
     r"|(?:Copy|Move|Remove|Rename|New|Set)-Item(?:Property)?)\b|\bFile\]"
     r"|(?:^|[;|{(&]|\s-c|-command)[ \t]{0,9}(?:sc|ac|cpi|cp|copy|mi|mv|move|ri|rm|del|erase|ren|rni|ni|tee)[ \t]"
     r"|(?<![-=<>*&\d])>{1,2}[ \t]{0,9}[$(]", re.IGNORECASE | re.MULTILINE)
+# Writers that only scope_fold.py's `_Further` knows (CLDDEV-321).
+_FURTHER_WRITER_RE = re.compile(r"\bExport-(?:Csv|Clixml)\b|\s-OutF[a-z]{0,3}\b", re.IGNORECASE)
 _NO_MARKS = str.maketrans("", "", "'\"`\\")
 
 
@@ -61,7 +63,7 @@ def may_build(command, tool):
     joined = command.replace("\r\n", "\n").replace("\\\n", "").replace("`\n", "")
     bare = joined.translate(_NO_MARKS)
     shell = tool == "PowerShell" or bool(POWERSHELL_RE.search(bare))
-    if shell and _POWERSHELL_WRITER_RE.search(bare):
+    if shell and (_POWERSHELL_WRITER_RE.search(bare) or _FURTHER_WRITER_RE.search(bare)):
         return True
     if not (_PROGRAM_RE.search(bare) and _HANDED_RE.search(bare)):
         return False
