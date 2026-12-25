@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.356**: A hand-typed bad `pm.authority` is reported.
 - **crew 1.3.354**: Delta review and review status work in a SHA-256 repository.
-- **crew 1.3.353**: The orphan reaper no longer adopts unrelated processes on a reused parent id.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

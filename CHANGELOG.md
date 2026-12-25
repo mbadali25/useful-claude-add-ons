@@ -245,6 +245,14 @@ read entries under any `## [` heading.
 - crew 1.3.348: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 83b8224ce, pushed, never on main) whose Windows CI failed because one test left the script time limit spent for the next; a tests-only fix changed plugin/crew; the change is recorded under crew 1.3.350
 - crew 1.3.349: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 12fa273ea, pushed, never on main) before merging main (crew 1.3.348) changed plugin/crew; the change is recorded under crew 1.3.350
 
+### Fixed - crew 1.3.356 - batch: CLDDEV-270
+
+#### Fixed - crew: a hand-typed bad `pm.authority` is reported (CLDDEV-270)
+
+- **Summary.** A `pm.authority` value typed by hand that crew does not accept is now reported instead of being silently replaced.
+- `crew_config.py --check` warns per layer (repo and machine) and names the value that is read instead.
+- `--explain` and `--check-global` show the value in force, never the typed one, and mark that the typed value is not valid.
+
 ### Fixed - crew 1.3.354 - batch: CLDDEV-280
 
 #### Fixed - crew: delta review and review status work in a SHA-256 repository (CLDDEV-280)
