@@ -594,8 +594,8 @@ def case_the_shard_counts_match_their_group_lists():
     # A count above the list's length would leave a shard's tests unrun; the
     # fan-in would catch it, after the whole run.
     for splits, groups in (("splits", "groups"), ("wallclock_splits", "wallclock_groups")):
-        count = SHARD_READS[f"select.outputs.{splits}"].split("&&")[-1].split("||")
-        lists = SHARD_READS[f"select.outputs.{groups}"].split("&&")[-1].split("||")
+        count = SHARD_READS[f"select.outputs.{splits}"].rsplit("&&", maxsplit=1)[-1].split("||")
+        lists = SHARD_READS[f"select.outputs.{groups}"].rsplit("&&", maxsplit=1)[-1].split("||")
         for n, listed in zip(count, lists):
             want = list(range(1, int(n) + 1))
             expect(json.loads(listed.strip().strip("'")) == want,
