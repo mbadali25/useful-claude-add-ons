@@ -239,6 +239,11 @@ read entries under any `## [` heading.
 - crew 1.3.322: re-bump only - commits 44d5ade84 and a773b5b0c (PR #925, tests only: the guard timing limits are in calibration units, not seconds) changed plugin/crew after 1.3.321 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 - crew 1.3.340: re-bump only - set by the merge of main into the CLDDEV-200 branch (PR #946), before the BUDGETS.md count fix changed plugin/crew; the change is recorded under the crew 1.3.341 entry
 
+### Fixed - crew 1.3.342: `/crew:done` can close a lane that landed through a batch branch (CLDDEV-162)
+
+- **Summary.** A lane merged into a batch branch can be closed after the batch lands, judged on its own commits and its own changelog part.
+- On a batch branch that has not landed, the CHANGELOG row reads `unknown`; `docs/crew/pre-landing.md` states the cases where a lane built on another lane can pass falsely.
+
 ### Changed - crew 1.3.341: a Codex dev run is held to the ticket's Touch list (CLDDEV-200)
 
 - **Summary.** A Codex dev run with no active ticket or no valid Touch list is now refused, and a change outside Touch fails the run.

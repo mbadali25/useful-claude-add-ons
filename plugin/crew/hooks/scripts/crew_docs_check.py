@@ -105,6 +105,18 @@ a `#### <Kind> - <name>: <title>` heading this ticket added to a
 `changelog.d/<TICKET>.md` fragment is `updated` too. Once the range sets the
 entry's version, a fragment no longer counts: the version owes its own line.
 
+## A lane landed through a batch branch (CLDDEV-162)
+
+When the landing merge brought in a batch branch that merged this ticket and other
+lanes (`own_changes`' `batch`), a line naming the version may be another lane's. The row
+is `updated` only for this lane's own part: an added `#### ` heading naming the ticket,
+or every ticket the lane's own fragments for that entry are named after, whose `### `
+entry names the plugin at the batch's version. Else MISSING. A lane may close before its
+batch lands: from its own branch, on its fragment. A fragment a merge brought in never
+counts. One in commits the lane was BUILT ON can, before landing and after, a false pass: git
+does not show whose it is (docs/crew/pre-landing.md, "Batch lanes", has the cases). On the
+batch branch itself, not landed, the row is `unknown`: what is there may be another lane's.
+
 ## README.md, SECURITY.md, TODO.md -- judgement with a recorded reason
 
 - An entry's README when the entry's `README_TRIGGERS` changed; the root
@@ -382,7 +394,7 @@ def _range_entries(top, own, entries):
 
 
 def _fragment_parts(top, own):
-    """`{entry name: fragment path}` for the part headings this ticket's own
+    """`{entry name: [fragment path]}` for the part headings this ticket's own
     range added under changelog.d/, code fences aside. Raises GitFailed."""
     found = {}
     for rel in sorted(p for p in own["paths"] if FRAGMENT_PATH.fullmatch(p)):
@@ -396,9 +408,51 @@ def _fragment_parts(top, own):
                 fenced = not fenced
                 continue
             part = None if fenced else FRAGMENT_PART.fullmatch(text.rstrip())
-            if part and index in added:
-                found.setdefault(part[1], rel)
+            if part and index in added and rel not in found.setdefault(part[1], []):
+                found[part[1]].append(rel)
     return found
+
+
+def _names_part(added, lines, name, version, ticket):
+    """True when an added `#### ` heading names `ticket` as a whole id under a `### `
+    entry naming plugin `name` at `version`, in [Unreleased] or that version's section."""
+    named = re.compile(rf"(?<![\w-]){re.escape(ticket)}(?![\w-])")
+    for index, text in added:
+        if not text.startswith("#### ") or not named.search(text):
+            continue
+        entry = next((lines[at] for at in range(index, -1, -1)
+                      if re.match(r"^#{2,3}\s", lines[at])), "")
+        if (entry.startswith("### ") and _names_version(entry, name, version)
+                and _entry_section(_section(lines, index), version)):
+            return True
+    return False
+
+
+def _batch_row(doc, entry, version, own, stems, added, lines):
+    """The row for a changed entry whose version a landed batch moved up: this lane's own
+    part settles it, named by the ticket or by every fragment (`stems`) its commits added."""
+    def named(ticket):
+        return _names_part(added, lines, entry["name"], version, ticket)
+    ids = ", ".join(dict.fromkeys([own["ticket"], *stems]))
+    if named(own["ticket"]) or (stems and all(named(stem) for stem in stems)):
+        return _row(doc, UPDATED, f"the batch it landed in holds its own part ({ids}) under "
+                    f"`{entry['name']}` {version}")
+    return _row(doc, MISSING, f"{entry['source']}/ changed and landed in a batch, but no added "
+                f"`#### ` part naming {ids} sits under an entry naming `{entry['name']}` "
+                f"{version}; another lane's line does not settle it")
+
+
+def _unlanded_batch(own):
+    """Why no version, line or fragment can be this ticket's with HEAD on a batch branch
+    that has not landed, or None."""
+    batch = own.get("batch")
+    if not batch or own.get("landed") is True:
+        return None
+    if batch.get("why"):
+        return f"could not tell whether HEAD is on a batch branch: {batch['why']}"
+    return (f"HEAD is on a batch branch that merged this ticket at {batch['merge'][:12]} and has "
+            "not landed, so a bump, line or fragment here may be another lane's; run /crew:done "
+            "from the ticket's own branch, or from a close branch once the batch has landed")
 
 
 def _start_versions(top, own):
@@ -483,10 +537,20 @@ def _changelog_rows(top, own, changed, changed_raw, entries, reasons, pending_bu
         old = _base_text(top, own["old"], CHANGELOG)
         new = _range_text(top, own["new"], CHANGELOG) or ""
         parts = _fragment_parts(top, own)
-    except GitFailed as exc:
+        if parts and own["new"] is None:
+            # A part a merge brought in is another lane's (CLDDEV-162).
+            mine = crew_refresh_check.branch_paths(top, own["old"])
+            parts = {name: kept for name, rels in parts.items()
+                     if (kept := [rel for rel in rels if rel in mine])}
+        batch = own.get("batch") if own.get("landed") is True else None
+        batch_parts = _fragment_parts(top, {"paths": batch["credited"], "old": batch["before"],
+                                            "new": batch["head"]}) if batch else {}
+    except (GitFailed, RuntimeError) as exc:
         return [_unknown_row(f"{CHANGELOG} ({e['name']} {e['version']})", exc) for e in touched]
     lines = new.splitlines()
-    added = [(_section(lines, index), line) for index, line in added_lines(old, new)]
+    added_at = added_lines(old, new)
+    added = [(_section(lines, index), line) for index, line in added_at]
+    unlanded = _unlanded_batch(own)
     rows = []
     # Pending only on a range KNOWN to be before landing: after landing the landing
     # merge is the range and the bump must be in it, and a range own_changes could not
@@ -496,11 +560,14 @@ def _changelog_rows(top, own, changed, changed_raw, entries, reasons, pending_bu
         version = versions.get(entry["name"], "")
         doc = f"{CHANGELOG} ({entry['name']} {version or '(no version)'})"
         start = before.get(entry["name"])
+        if unlanded:
+            rows.append(_row(doc, UNKNOWN, f"{entry['source']}/ changed, but {unlanded}"))
+            continue
         # CLDDEV-161: a fragment part says the landing owes this bump and line, so
         # not once the range is known to have landed. A versionless entry counts too.
         owed = entry["name"] in parts and own.get("landed") is not True
         if start == version and (version or owed):
-            rows.append(_row(doc, UPDATED, f"{parts[entry['name']]} holds its part; the "
+            rows.append(_row(doc, UPDATED, f"{parts[entry['name']][0]} holds its part; the "
                              "landing that sets the version assembles it")
                         if owed
                         else _unbumped_row(doc, entry, version, own["old"], pending))
@@ -518,6 +585,11 @@ def _changelog_rows(top, own, changed, changed_raw, entries, reasons, pending_bu
         if moved:
             rows.append(moved)
             continue
+        if batch:
+            stems = [os.path.basename(rel)[:-len(".md")]
+                     for rel in batch_parts.get(entry["name"], [])]
+            rows.append(_batch_row(doc, entry, version, own, stems, added_at, lines))
+            continue
         hit = next((heading for heading, line in added
                     if _entry_section(heading, version)
                     and _names_version(line, entry["name"], version)), None)
@@ -526,7 +598,7 @@ def _changelog_rows(top, own, changed, changed_raw, entries, reasons, pending_bu
                              f"`{entry['name']}` {version}"))
         elif entry["name"] in parts and start != version:
             rows.append(_row(doc, MISSING, f"this ticket sets `{entry['name']}` {version}, so "
-                             f"{parts[entry['name']]} must be assembled into {CHANGELOG}"))
+                             f"{parts[entry['name']][0]} must be assembled into {CHANGELOG}"))
         else:
             # Never waived by docs.json: a changed plugin owes its entry.
             rows.append(_row(doc, MISSING, f"{entry['source']}/ changed and no line this ticket "
@@ -767,7 +839,9 @@ def _unattributed(own, on_ref, where):
                 "so run /crew:done from the ticket branch or the close branch")
     if own.get("told") is not True:
         note = str(own.get("note") or "")
-        if own.get("landed") is True:
+        if "landed in a batch" in note:
+            fix = _untold_fix(note)
+        elif own.get("landed") is True:
             fix = ("its landing merge was not found: a squash, rebase or fast-forward landing "
                    "leaves none, and none is found without a review receipt for it; run "
                    "/crew:done BEFORE landing, from the ticket branch")
@@ -819,7 +893,7 @@ def ticket_docs(root, ticket, pending_bump=False):
         note = (f"--pending-bump is ignored on {where}" if on_ref
                 else f"--pending-bump is ignored: {where}")
     try:
-        own = crew_refresh_check.own_changes(top, base, ticket)
+        own = dict(crew_refresh_check.own_changes(top, base, ticket), ticket=ticket)
     except RuntimeError as exc:
         return _result(UNKNOWN, f"could not list {ticket}'s changes: {exc}", [], source)
     unattributed = _unattributed(own, on_ref, where)
@@ -869,7 +943,8 @@ def explain():
         "and <version> must be a plain semver strictly higher than the range start's (no bump "
         "is MISSING; a garbled version, or a bump on a range own_changes could not tell or on "
         "the integration branch, is unknown); while its version is unchanged, a "
-        "changelog.d/<TICKET>.md part naming it counts instead",
+        "changelog.d/<TICKET>.md part naming it counts instead; landed through a batch branch, "
+        "only this lane's own `#### ` part under the batch's version counts",
         "--pending-bump (the pre-review call only): on a range known to be before landing, a "
         f"changed entry whose version is known to be unchanged reads `{PENDING}` and does not "
         "fail; unknowns and every other row still block, and /crew:done runs without it; "
