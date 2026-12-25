@@ -2309,3 +2309,45 @@ R10_MUTATIONS = (
      _RP + "test_mb6_a_refused_kimi_probe_says_kimi_and_never_deferred"),
 )
 REVIEW_FIX_MUTATIONS += R10_MUTATIONS
+
+# CLDDEV-280: object ids are 40 characters in a SHA-1 repository, 64 in a SHA-256 one.
+_WIDE = 're.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")'
+_REVIEW_CHECKS = os.path.join(CREW, "hooks", "scripts", "review_checks.py")
+_FULL_ID_TEST = "test_an_id_that_is_not_40_or_64_lower_case_hex_is_not_a_full_sha"
+_LENGTHS_TEST = "test_anchor_lengths_accepted_by_the_delta_gate"
+CLDDEV_280_MUTATIONS = (
+    ("CLDDEV-280: a delta review takes 40-character ids only", REVIEW_DELTA,
+     "_FULL_SHA = " + _WIDE, '_FULL_SHA = re.compile(r"[0-9a-f]{40}")',
+     _D + "test_sha256_added_changed_and_deleted_files_keep_the_receipt"),
+    ("CLDDEV-280: a full id may be any length from 40 to 64", REVIEW_DELTA,
+     "_FULL_SHA = " + _WIDE, '_FULL_SHA = re.compile(r"[0-9a-f]{40,64}")',
+     _D + _FULL_ID_TEST),
+    ("CLDDEV-280: a full id may carry a trailing newline", REVIEW_DELTA,
+     "not _FULL_SHA.fullmatch(sha)", "not _FULL_SHA.match(sha)",
+     _D + _FULL_ID_TEST),
+    ("CLDDEV-280: an anchor takes 40 characters at most", REVIEW_DELTA,
+     '_ANCHOR_ID = r"(?:[0-9a-f]{64}|[0-9a-f]{7,40})"', '_ANCHOR_ID = r"[0-9a-f]{7,40}"',
+     _D + _LENGTHS_TEST),
+    ("CLDDEV-280: an anchor may be any length from 7 to 64", REVIEW_DELTA,
+     '_ANCHOR_ID = r"(?:[0-9a-f]{64}|[0-9a-f]{7,40})"', '_ANCHOR_ID = r"[0-9a-f]{7,64}"',
+     _D + _LENGTHS_TEST),
+    ("CLDDEV-280: the 64-zero null id is read as a blob", REVIEW_PATCH,
+     '    return object_id in ("0" * 40, "0" * 64)\n', '    return object_id == "0" * 40\n',
+     _D + "test_sha256_added_map_re_anchored_at_the_full_id_keeps_the_receipt"),
+    ("CLDDEV-280: the 64-zero null id is a base for the linters", REVIEW_PATCH,
+     '    return object_id in ("0" * 40, "0" * 64)\n', '    return object_id == "0" * 40\n',
+     "tests/test_review_checks.py::test_a_null_old_id_means_the_file_has_no_base"),
+    ("CLDDEV-280: the linters no longer check for the null id", _REVIEW_CHECKS,
+     ' and old and not review_patch.is_null_id(old) \\\n', ' and old \\\n',
+     "tests/test_review_checks.py::test_a_null_old_id_means_the_file_has_no_base"),
+    ("CLDDEV-280: a path absent at HEAD always gets the 40-zero null id", REVIEW_DELTA,
+     '        return "000000", "0" * len(tree)', '        return "000000", "0" * 40',
+     _D + "test_sha256_reviewed_deletion_main_also_made_keeps_the_receipt"),
+    ("CLDDEV-280: --head takes 40-character ids only", REVIEW_STATUS,
+     "_SHA_RE = " + _WIDE, '_SHA_RE = re.compile(r"[0-9a-f]{40}")',
+     _RS + "test_a_64_character_head_reaches_the_status_lookup"),
+    ("CLDDEV-280: --head may be any length from 40 to 64", REVIEW_STATUS,
+     "_SHA_RE = " + _WIDE, '_SHA_RE = re.compile(r"[0-9a-f]{40,64}")',
+     _RS + "test_cli_hostile_head_is_rejected_before_any_output"),
+)
+REVIEW_FIX_MUTATIONS += CLDDEV_280_MUTATIONS
