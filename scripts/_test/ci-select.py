@@ -289,12 +289,16 @@ def case_no_name_is_importable_from_two_combined_syspath_dirs():
 
 
 def case_the_combined_run_pins_its_session_and_falls_back_to_the_whole_list():
+    # Two steps: the collection the shards are checked against, and the run.
+    # Both must name the same tests, or the fan-in checks the wrong set.
     doc = _load_workflow("pytest-crew.yml")
-    runs = [st for st in doc["jobs"]["test"]["steps"]
+    runs = [st for st in doc["jobs"]["test-combined"]["steps"]
             if "select.outputs.combined" in _expr(st.get("if", "")) and "PYTEST_COMBINED" in str(st.get("run"))]
-    expect(len(runs) == 1, f"pytest-crew.yml test: {len(runs)} combined-run steps, expected 1")
-    if runs:
-        run = " ".join(str(runs[0]["run"]).split())
+    expect(["--collect-only" in st["run"] for st in runs] == [True, False],
+           f"pytest-crew.yml test-combined: expected a collect step then a run step, got {len(runs)}")
+    for step in runs:
+        run = " ".join(str(step["run"]).split())
+        expect('-m "not wallclock"' in run, f"the combined run's marker expression changed: {run}")
         expect("${PYTEST_COMBINED:-" + " ".join(SEL.COMBINED) + "}" in run,
                f"the combined run does not fall back to the whole COMBINED list: {run}")
         expect("-c plugin/gizmoduck/pytest.ini --rootdir plugin/gizmoduck" in run,
@@ -303,11 +307,11 @@ def case_the_combined_run_pins_its_session_and_falls_back_to_the_whole_list():
 
 def case_the_test_legs_are_serial_only_on_the_self_hosted_pool():
     # CLDDEV-258: one leg at a time is for the shared self-hosted host only.
-    # PR runs stay parallel; on hosted runners (CREW_RUNNER unset, which reads
-    # as '') every event runs the three legs at once.
-    got = _expr(_load_workflow("pytest-crew.yml")["jobs"]["test"]["strategy"]["max-parallel"])
-    want = "(github.event_name == 'pull_request' || vars.CREW_RUNNER != 'self-hosted') && 3 || 1"
-    expect(got == want, f"pytest-crew.yml test max-parallel is {got!r}, expected {want!r}")
+    # On hosted runners (CREW_RUNNER unset, which reads as '') every event runs
+    # all its shards at once: 3 Python versions of 4.
+    got = _expr(_load_workflow("pytest-crew.yml")["jobs"]["test-combined"]["strategy"]["max-parallel"])
+    want = "(github.event_name == 'pull_request' || vars.CREW_RUNNER != 'self-hosted') && 12 || 1"
+    expect(got == want, f"pytest-crew.yml test-combined max-parallel is {got!r}, expected {want!r}")
 
 
 def case_lint_config_in_a_plugin_or_skill_selects_lint():
@@ -565,17 +569,48 @@ def _walk(node, path):
         yield path, node
 
 
+# pytest-crew.yml sizes its shard matrices from the selection and hands it to
+# the fan-in's checker. Each read is pinned whole. The sizes fail open: only an
+# exact `crew=false` (or the self-hosted pool) means one shard.
+_SPLIT = "(vars.CREW_RUNNER != 'self-hosted' && steps.select.outputs.crew != 'false')"
+SHARD_READS = {
+    "select.outputs.splits": f"{_SPLIT} && 4 || 1",
+    "select.outputs.groups": f"{_SPLIT} && '[1, 2, 3, 4]' || '[1]'",
+    "select.outputs.wallclock_splits": "steps.select.outputs.crew != 'false' && 2 || 1",
+    "select.outputs.wallclock_groups": "steps.select.outputs.crew != 'false' && '[1, 2]' || '[1]'",
+    "test-combined.strategy.matrix.group": "fromJSON(needs.select.outputs.groups)",
+    "test-combined.env.SPLITS": "needs.select.outputs.splits",
+    "test-combined.env.PYTEST_COMBINED": "needs.select.outputs.pytest_combined",
+    "test-wallclock.strategy.matrix.group": "fromJSON(needs.select.outputs.wallclock_groups)",
+    "test-wallclock.env.SPLITS": "needs.select.outputs.wallclock_splits",
+    "test.steps.4.env.COMBINED": "needs.select.outputs.combined",
+    "test.steps.4.env.CREW": "needs.select.outputs.crew",
+    "test.steps.4.env.SPLITS": "needs.select.outputs.splits",
+    "test.steps.4.env.WALLCLOCK_SPLITS": "needs.select.outputs.wallclock_splits",
+}
+
+
+def case_the_shard_counts_match_their_group_lists():
+    # A count above the list's length would leave a shard's tests unrun; the
+    # fan-in would catch it, after the whole run.
+    for splits, groups in (("splits", "groups"), ("wallclock_splits", "wallclock_groups")):
+        count = SHARD_READS[f"select.outputs.{splits}"].split("&&")[-1].split("||")
+        lists = SHARD_READS[f"select.outputs.{groups}"].split("&&")[-1].split("||")
+        for n, listed in zip(count, lists):
+            want = list(range(1, int(n) + 1))
+            expect(json.loads(listed.strip().strip("'")) == want,
+                   f"{splits} {n.strip()} does not match {groups} {listed.strip()}")
+
+
 def _reads_outside_if(wf, doc):
     """A selection read anywhere but an `if:` escapes the gate-shape check
-    (a `run:` could test it any way it likes). Allowed besides `if:`: the
-    combined run's PYTEST_COMBINED env, and a select job's `outputs:`
-    forwarding its own step's value."""
+    (a `run:` could test it any way it likes). Allowed besides `if:`: a select
+    job's `outputs:` forwarding its own step's value, and SHARD_READS."""
     problems = []
     for path, value in _walk(doc.get("jobs", {}), ("jobs",)):
         if "select.outputs" not in str(value) or path[-1] == "if":
             continue
-        if path[-2:] == ("env", "PYTEST_COMBINED") and \
-                _expr(value) == "steps.select.outputs.pytest_combined":
+        if wf == "pytest-crew.yml" and SHARD_READS.get(".".join(path[1:])) == _expr(value):
             continue
         if len(path) == 4 and path[1] == "select" and path[2] == "outputs" and \
                 _expr(value) == f"steps.select.outputs.{path[3]}":

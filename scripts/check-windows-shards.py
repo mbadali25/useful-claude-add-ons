@@ -147,11 +147,13 @@ def read_junit(path: str) -> tuple:
     return set(counts), problems[:20]
 
 
-def check_partition(artifacts: str, shards: int, set_name: str = "default") -> list:
-    """The shards `crew-windows-<set_name>-<k>/` (k = 1..shards) together ran
-    exactly the set each of them collected, every test exactly once."""
-    label = SPLIT_SETS[set_name]
-    prefix = f"{SET_PREFIX}{set_name}-"
+def check_partition(artifacts: str, shards: int, set_name: str = "default",
+                    set_prefix: str = SET_PREFIX, label: str = "") -> list:
+    """The shards `<set_prefix><set_name>-<k>/` (k = 1..shards) together ran
+    exactly the set each of them collected, every test exactly once.
+    scripts/check-linux-shards.py passes its own prefix and label."""
+    label = label or SPLIT_SETS[set_name]
+    prefix = f"{set_prefix}{set_name}-"
     problems = []
     collections = {}
     ran = {}
@@ -175,8 +177,8 @@ def check_partition(artifacts: str, shards: int, set_name: str = "default") -> l
         and name[len(prefix):] not in {str(k) for k in range(1, shards + 1)})
     problems += [f"unexpected {label} artifact {name} (expected {shards} shards)"
                  for name in extra_dirs]
-    if f"{SET_PREFIX}{set_name}" in present:
-        problems.append(f"unexpected artifact {SET_PREFIX}{set_name}: the {set_name} set is "
+    if f"{set_prefix}{set_name}" in present:
+        problems.append(f"unexpected artifact {set_prefix}{set_name}: the {set_name} set is "
                         f"split into {shards} shards ({prefix}1..{shards}), so an unsplit "
                         "artifact is a stale layout")
     if not collections:

@@ -347,8 +347,11 @@ scripts/_test/crew-outcome-eval.py` after the plugin-eval runner suite).
   (`:56`), doc-builder `checklist.sh` (`:61`), obsidian-vault `run-tests.sh` (`:89`) and jira-manager `jq_absence.sh`
   (`:115`), each its own step; since C-0001 a `scripts/ci-select.py` step (`:47`) chooses which of the four run on a pull
   request.
-- `pytest-crew.yml` jobs: `test` `:25` (xdist `-n 16 --dist worksteal -m "not wallclock"`, `:162`; `max-parallel` 1 only on a non-PR
-  event with `CREW_RUNNER=self-hosted`, else 3, `:42`), `crew-shell-matrix` `:201` (ubuntu leg, `-m slow -n 8`, `:263`), `crew-windows-decide` `:330`,
+- `pytest-crew.yml` Linux test jobs (CLDDEV-258): `select` runs `scripts/ci-select.py` once and sizes the shards; `test-combined`
+  (the combined run, `-m "not wallclock"`, 4 pytest-split shards, or 1 when crew's whole suite is not selected or on the self-hosted
+  pool; `max-parallel` 1 only on a non-PR event there) and `test-wallclock` (2 serial shards, always hosted) feed `test`, whose
+  three legs are the required checks and pass only through `scripts/check-linux-shards.py` (suite `scripts/_test/linux-shards.py`).
+- `pytest-crew.yml` other jobs (line numbers as of `bdde58724`): `crew-shell-matrix` `:201` (ubuntu leg, `-m slow -n 8`, `:263`), `crew-windows-decide` `:330`,
   `crew-windows-default` `:364` (6 shards, `--splits 6`, `:406`), `crew-windows-slow` `:416` (3 shards, `--splits 3`, `:458`),
   `crew-windows-wallclock` `:468`, and the fan-in `crew-windows-gate` `:511`, named `crew-shell-matrix (windows-latest)`
   (`:514`) so the required check name is unchanged; it runs `scripts/check-windows-shards.py --shards 6 --slow-shards 3`
@@ -359,7 +362,7 @@ scripts/_test/crew-outcome-eval.py` after the plugin-eval runner suite).
   set and each test exactly once; an unsplit artifact beside a split set is a stale layout, `:178-181`), `check_whole_set`
   `:223`; suite `scripts/_test/windows-shards.py`. Each Windows `run:` step carries `if: runner.os == 'Windows'`, the
   `WINDOWS_ONLY_IFS` condition (`scripts/gate-runner.py:281`).
-- The `test` job and the ubuntu `crew-shell-matrix` leg take `runs-on` from repo variable `CREW_RUNNER` (`:27-32`,
+- The `test-combined` job and the ubuntu `crew-shell-matrix` leg take `runs-on` from repo variable `CREW_RUNNER` (`:27-32`,
   `:224-229`): `self-hosted` runs `[self-hosted, linux, x64, crew]` unless the event is a fork pull request, else
   `ubuntu-latest`. A `windows-latest` job never moves.
 - `verify-gate.yml` runs `verify-gate.sh --all` on a pushed lane branch on the self-hosted pool and uploads the receipt that

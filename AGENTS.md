@@ -37,16 +37,19 @@ what most local runs and most changes need. To run the full matrix too, use
 `plugin/crew/tests/conftest.py`'s own header comment for the three forms.
 
 The two CI jobs in `.github/workflows/pytest-crew.yml` split the same way:
-the `test` job runs the DEFAULT command above (no `-m`, no `--run-slow`),
+the `test-combined` jobs run the DEFAULT command above (no `--run-slow`; `-m "not wallclock"`),
 on `ubuntu-latest` across three Python versions on main pushes, manual dispatch and
-the nightly schedule (on a pull request only the 3.12 leg does work; 3.11 and 3.13
+the nightly schedule (on a pull request only 3.12 does work; `test (3.11)` and `test (3.13)`
 report a skipped pass so the required check names stay satisfied; the nightly runs
 at 07:17 UTC; a newer push to a pull request cancels its older run, and a main run
 is never cancelled), alongside
-gizmoduck's and several skills' suites. Since L-0590 the default set there runs
-`-n 16 --dist worksteal` (then `-m wallclock` serially, as before), and on every event but a
-pull request the three Python legs run one at a time (`max-parallel` 1), so a main push no
-longer puts three Python legs on the one self-hosted host at once. The `crew-shell-matrix` job
+gizmoduck's and several skills' suites. That set is split in four by pytest-split when crew's
+whole suite is selected, and `-m wallclock` in two (`test-wallclock`, serial, always hosted).
+The required checks `test (3.11|3.12|3.13)` are their fan-in: `scripts/check-linux-shards.py`
+passes only when every collected test ran in exactly one shard. On the self-hosted pool the
+default set stays one job per Python version with `-n 16`, and on every event but a pull request
+those run one at a time (`max-parallel` 1, L-0590), because its runners share one host. The
+`crew-shell-matrix` job
 runs `-m slow` (`-n 8`)
 on `ubuntu-latest` — the full hook matrix the `test` job deselects. On Windows the
 same suite runs as parallel `crew-windows-*` jobs (L-0577): the plain default
@@ -62,7 +65,7 @@ a skipped pass. Neither job substitutes for the other: a change to `conftest.py`
 slow-marker logic, or to a hook only the matrix exercises, can pass one and still be wrong.
 
 Both jobs' `ubuntu-latest` placement is the default, not a fixed fact: when the
-repo variable `CREW_RUNNER` is `self-hosted`, the `test` job and the
+repo variable `CREW_RUNNER` is `self-hosted`, the `test-combined` jobs and the
 `crew-shell-matrix` ubuntu leg run on the owner's self-hosted pool
 (`[self-hosted, linux, x64, crew]`) instead; the `windows-latest` jobs and every
 other job and workflow stay GitHub-hosted. Fork pull requests never reach the

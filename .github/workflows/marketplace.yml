@@ -143,6 +143,10 @@ jobs:
       # green (L-0577).
       - name: Windows shard fan-in suite
         run: python3 scripts/_test/windows-shards.py
+      # The same for the required `test (3.11|3.12|3.13)` checks, whose Linux
+      # test jobs are sharded too (pytest-crew.yml's `test`, CLDDEV-258).
+      - name: Linux shard fan-in suite
+        run: python3 scripts/_test/linux-shards.py
       # T-0055: a PR that changes crew code touches a narrative crew doc or
       # declares `Docs: none - <reason>` (PR body or commit trailer). The suite
       # first (must-fail, must-pass, could-not-tell and mutation cases), then the
