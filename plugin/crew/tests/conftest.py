@@ -37,6 +37,16 @@ from crew_fixtures import fixture_git_env
 _stdin_guard.install()
 
 
+@pytest.fixture(autouse=True)
+def _older_trust_rules_alone(request, monkeypatch):
+    """In the scope guard's older trust suites, what must be refused has to be by the older rules: the last
+    reading (CLDDEV-324) would hide a hole in them. It stays on for what must be allowed, and in its own suite."""
+    module = request.module.__name__.rpartition(".")[2]
+    if module.startswith("test_scope_guard_trust") and module != "test_scope_guard_trust_moves" and not re.search(
+            "allow|ordinary", request.node.name.partition("[")[0]):
+        monkeypatch.setattr(sys.modules["scope_moves"].Moved, "refusal", lambda *_args: None)
+
+
 @pytest.fixture
 def _crew_isolation_patch():
     """The MonkeyPatch every isolation fixture below writes through: a private

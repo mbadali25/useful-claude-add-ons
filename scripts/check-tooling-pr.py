@@ -78,8 +78,9 @@ HARNESS = (
     # CLDDEV-314: the guard's further reading, and what decides when it is asked.
     "plugin/crew/hooks/scripts/scope_built.py",
     "plugin/crew/hooks/scripts/scope_fold.py",
-    # CLDDEV-321: the guard's last reading, which may only add a refusal.
+    # CLDDEV-321 and CLDDEV-324: the guard's last readings, which may only add a refusal.
     "plugin/crew/hooks/scripts/scope_spelled.py",
+    "plugin/crew/hooks/scripts/scope_moves.py",
     "plugin/crew/hooks/scripts/scope-guard.sh",
     "plugin/crew/hooks/scripts/scope-guard.ps1",
     "plugin/crew/hooks/scripts/scope_base.py",

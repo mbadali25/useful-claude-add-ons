@@ -1172,7 +1172,7 @@ def test_config_path_in_powershell_names_blocked(command):
     pytest.param("read R F; cp plugin/crew/x.py $R/$F", id="nothing-known"),
     pytest.param(f"cd $WT && cp a plugin/crew/{NAME}", id="cd"),
     pytest.param("read d; tar -xf a.tar -C ~/.claude/plugins/$d", id="tar-deeper-folder"),
-    pytest.param("read d; tar -xf a.tar -C /tmp/$d; ls plugin/crew", id="tar-other-folder"),
+    pytest.param("read d; tar -xf a.tar -C /opt/$d; ls plugin/crew", id="tar-other-folder"),
     pytest.param(f"for d in {{a,b}}; do cp plugin/$d/{NAME} /tmp/$d.json; done", id="loop-over-a-brace-list"),
     pytest.param("for d in a b c d; do for e in x y z w; do\n" + "".join(
         f"cp src/$d/file{i}.py out/$e/dir{i}/file{i}.py\n" for i in range(150)) + "done; done", id="long-loops"),

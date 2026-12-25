@@ -16,6 +16,7 @@ import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
 import scope_built
+import scope_data
 import scope_fold
 import scope_guard
 from complexity import cpu_units
@@ -463,7 +464,8 @@ def test_the_question_asked_of_every_command_is_quick(piece, tool):
     assert units < 4, units
 
 
-def test_text_built_past_the_work_limit_is_refused(tmp_path):
+def test_text_built_past_the_work_limit_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(scope_data, "_READING_SECONDS", 120.0)  # the work limit itself, not the time limit
     grown = "os.remove('crew')\na = 'x' * 1\na = '" + "x" * 500 + "'\n" + "q(a + '1')\n" * 12_000
     assert "ran out of its work limit" in refusal(stdin(grown), tmp_path)
 

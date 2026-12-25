@@ -50,6 +50,7 @@ import context  # noqa: F401  pylint: disable=unused-import
 import approval_hook
 import crew_hook
 import crew_runapproval as ra
+import scope_moves
 import sabotage_platform
 import scope_guard
 import verify_trust
@@ -1586,6 +1587,11 @@ def test_with_a_class_on_a_shape_no_excuse_recognises_is_still_refused(
         code, err = guard(capsys, shell(repo, command, tool=tool_name))
         assert (code, "verifyTrust.autoOwners" in err) == (2, True)
         monkeypatch.setattr(scope_guard, "_machine_config_named", lambda text, cwd, message=False: False)
+    if ident in ("mv-quoted-target-flag", "ps-emdash-destination-move"):
+        # So can a move into a folder that nothing names (CLDDEV-324).
+        code, err = guard(capsys, shell(repo, command, tool=tool_name))
+        assert (code, "verifyTrust.autoOwners" in err) == (2, True)
+        monkeypatch.setattr(scope_moves, "refusal", lambda *_args: None)
     assert guard(capsys, shell(repo, command, tool=tool_name))[0] == 0
     turn_on()
 
