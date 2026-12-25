@@ -507,7 +507,7 @@ def _show_variables(commands):
         words = words[1:] if words[:1] == [("do", True)] else words
         token = words[:1] == [(f"GH_TOKEN={_PRINTED}", False)] and words[1:2] == [("gh", True)]
         words = words[1:] if token else words
-        texts = [word if bare else "" for word, bare in words]
+        texts = [text if bare else "" for text, bare in words]
         if texts[:2] == ["while", "read"]:
             names = texts[3:] if texts[2:3] == ["-r"] else texts[2:]
             if not names or not all(re.fullmatch("[A-Za-z]", name) for name in names):
@@ -529,7 +529,7 @@ def _show_variables(commands):
 def without_shown_paths(command):
     """`command` with the operand of `git show "origin/$b:plugin/crew/..."` made unlike a folder, for the
     machine-config check, when every program beside it is listed and every variable is the command's own."""
-    if "git" not in command or len(command) > TEXT_ONLY_LIMIT or re.search(r"[\0\1\r]", command):
+    if "git" not in command or len(command) > TEXT_ONLY_LIMIT or re.search(r"[\r\0\1]", command):
         return command
     masked = _SHOWN_RE.sub(r"\1,", command)
     if masked == command or _TAKES_TEXT_RE.search(re.sub(r"[\"'\\]", "", command)):
