@@ -215,9 +215,8 @@ def test_no_line_the_gate_lets_run_runs_gh_in_real_bash(fixture):
     let_run = {name: line for name, line in lines.items()
                if _verdict(line) != "block"}
     assert set(corpus.ALLOW) <= set(let_run)
-    ran_gh = {name: line for name, line in let_run.items()
-              if corpus.run(_BASH, fixture, line) & {"GH", "TIMEOUT"}}
-    assert not ran_gh, ran_gh
+    corpus.assert_no_gh(
+        let_run, lambda line: corpus.run(_BASH, fixture, line))
 
 
 @_NEEDS_BASH
@@ -465,6 +464,71 @@ def test_no_line_the_grammar_credits_runs_gh_beside_real_interpreters(fixture):
                  for name, line in corpus.code_options())
     credited = {name: line for name, line in lines.items() if _grammar(line)}
     assert set(corpus.ALLOW) <= set(credited)
-    ran_gh = {name: line for name, line in credited.items()
-              if corpus.run(_BASH, fixture, line, real=True) & {"GH", "TIMEOUT"}}
-    assert not ran_gh, ran_gh
+    corpus.assert_no_gh(
+        credited, lambda line: corpus.run(_BASH, fixture, line, real=True))
+
+
+# --- the property check itself: a slow runner is not a line that ran gh -------
+
+def _fake_runner(**results):
+    """A `run_line` that answers each line from its own list of results, and
+    the lines it was asked to run. No bash, no waiting."""
+    asked = []
+
+    def run_line(line):
+        asked.append(line)
+        return results[line].pop(0)
+    return run_line, asked
+
+
+def _failure(lines, run_line):
+    with pytest.raises(AssertionError) as caught:
+        corpus.assert_no_gh(lines, run_line)
+    return str(caught.value)
+
+
+def test_a_line_that_times_out_once_is_run_again_and_passes():
+    run_line, asked = _fake_runner(a=[{"TIMEOUT"}, {"PYTHON"}])
+    corpus.assert_no_gh({"slow line": "a"}, run_line)
+    assert asked == ["a", "a"]
+
+
+def test_a_line_that_times_out_twice_fails_as_a_timeout():
+    run_line, asked = _fake_runner(a=[{"TIMEOUT"}, {"TIMEOUT"}])
+    message = _failure({"slow line": "a"}, run_line)
+    assert "timed out twice" in message and "slow line" in message
+    assert "ran gh" not in message
+    assert asked == ["a", "a"]
+
+
+@pytest.mark.parametrize("results,runs", [
+    ([{"GH"}], 1),
+    ([{"GH", "TIMEOUT"}], 1),
+    ([{"TIMEOUT"}, {"GH"}], 2),
+])
+def test_a_line_that_runs_gh_fails_and_is_never_retried(results, runs):
+    run_line, asked = _fake_runner(a=list(results))
+    message = _failure({"bad line": "a"}, run_line)
+    assert "ran gh" in message and "bad line" in message
+    assert "timed out" not in message
+    assert len(asked) == runs
+
+
+def test_each_kind_of_failure_is_named_under_its_own_heading():
+    run_line, _asked = _fake_runner(a=[{"GH"}], b=[{"TIMEOUT"}, {"TIMEOUT"}])
+    message = _failure({"bad line": "a", "slow line": "b"}, run_line)
+    gh_part, slow_part = message.split("timed out twice")
+    assert "ran gh" in gh_part and "bad line" in gh_part
+    assert "slow line" in slow_part and "bad line" not in slow_part
+
+
+@pytest.mark.parametrize("wrote,ran", [
+    ("GH-RAN x\n", {"GH", "TIMEOUT"}),
+    ("", {"TIMEOUT"}),
+])
+def test_a_timeout_keeps_what_the_line_ran_first(tmp_path, monkeypatch, wrote, ran):
+    def slow(*_args, **_kwargs):
+        (tmp_path / "out.txt").write_text(wrote, encoding="utf-8")
+        raise corpus.subprocess.TimeoutExpired("bash", 30)
+    monkeypatch.setattr(corpus.subprocess, "run", slow)
+    assert corpus.run("bash", tmp_path, "x") == ran
