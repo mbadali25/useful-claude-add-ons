@@ -1,4 +1,4 @@
-<!-- crew-standards-export digest=45af90901723794d53f6b5019da87e135cac0cd8141dc20f9c05e3f317bc994f crew=1.3.355 -->
+<!-- crew-standards-export digest=45af90901723794d53f6b5019da87e135cac0cd8141dc20f9c05e3f317bc994f crew=1.3.357 -->
 # Review rules: set PWSH
 
 Applies to: files matching `**/*.ps1`, `**/*.psm1`, `**/*.psd1`.

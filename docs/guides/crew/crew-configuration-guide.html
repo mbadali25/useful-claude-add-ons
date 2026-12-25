@@ -148,7 +148,7 @@ are left out of the blank, each with its reason; <code>template.annotated.md</co
 python3 &quot;${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_config.py&quot; --check-global
 python3 &quot;${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_config.py&quot; --inert
 </code></pre>
-<p><code>--check</code> warns about the repo file, <code>--check-global</code> about the machine file, and <code>--inert</code>
+<p><code>--check</code> warns about the repo file (and about a <code>relay.transport</code> or <code>pm.authority</code> value crew does not accept, in either file), <code>--check-global</code> about the machine file, and <code>--inert</code>
    lists settings crew does not act on: a misspelt key, or a key in the wrong file.
    To see everything stale in both files at once, run the read-only doctor:</p>
 <pre><code>python3 &quot;${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_config_doctor.py&quot; --repo .

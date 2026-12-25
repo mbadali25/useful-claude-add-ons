@@ -657,6 +657,20 @@ def test_a_passing_check_states_the_merged_main_answer(tmp_path, detach, line):
         line.format(merged=merged[:12])])
 
 
+@pytest.mark.parametrize("spelling", ["main", "refs/heads/main", "heads/main"])
+def test_a_commit_made_on_the_integration_branch_is_audited(repo, spelling):
+    """CLDDEV-168: `refs/heads/main` hid the ticket's own commit on main from the audit."""
+    ready(repo)
+    (repo / ".crew" / "config.json").write_text(json.dumps(
+        {"scope": {"mode": "block"}, "tickets": {"baseBranch": spelling}}), encoding="utf-8")
+    merged_main_fixtures.ticket_commit(repo, "other/keep.py", "x = 2, out of Touch\n")
+
+    done = _check(repo)
+
+    assert (done.returncode != 0, "other/keep.py" in done.stdout + done.stderr) == (
+        True, True), done
+
+
 @pytest.mark.parametrize("flavour", FLAVOUR_MATRIX)
 def test_a_ticket_edit_on_top_of_merged_mains_edit_stays_flagged(flavour, tmp_path):
     root, _ = _merged_repo(tmp_path)
