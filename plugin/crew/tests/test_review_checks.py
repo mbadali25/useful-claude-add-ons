@@ -29,10 +29,14 @@ _FAKE = textwrap.dedent(r'''
     tool, args = sys.argv[1], sys.argv[2:]
     mode = os.environ.get("FAKE_LINT_MODE", "")
     if os.environ.get("FAKE_LINT_ARGV_OUT"):
-        with open(os.environ["FAKE_LINT_ARGV_OUT"], "w", encoding="utf-8") as fh:
+        # Renamed into place: the 1 s timeout case can kill this process
+        # mid-write, and a reader must see all of it or nothing (CLDDEV-278).
+        seen = os.environ["FAKE_LINT_ARGV_OUT"]
+        with open(seen + ".tmp", "w", encoding="utf-8") as fh:
             json.dump({"argv": sys.argv[1:], "env": dict(os.environ),
                        "texts": {a: open(a, encoding="utf-8").read() for a in sys.argv[2:]
                                  if a.endswith(".txt") and os.path.isfile(a)}}, fh)
+        os.replace(seen + ".tmp", seen)
     if mode == "rc":
         sys.stderr.write("fake: broken\n"); sys.exit(4)
     if mode == "sleep":
