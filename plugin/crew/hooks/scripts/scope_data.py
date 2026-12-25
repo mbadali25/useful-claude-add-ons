@@ -1310,7 +1310,7 @@ class Budget:
         self.end = self.end or time.monotonic() + _READING_SECONDS
         try:
             named = re.search(r"[$%`]", command) or _sets(command, "HOME|USERPROFILE")
-            spells = spelled and _SPELLS_RE.search(command)
+            spells = spelled and _SPELLS_RE.search(command) and _may_spell_config(command, tool != "Bash")
             if not named and not spells:
                 return None
             if tool == "Bash" and as_written:
@@ -1336,6 +1336,10 @@ class Budget:
 _SPELLS_RE = re.compile(
     r"[*?\[{\u2018-\u201e]|[@+!]\(|\$'|\b(?:xargs|parallel)\b|\b(?:sh|bash|dash|zsh|ksh|eval|pwsh|powershell)\b"
     r"|(?:\.claude|crew|config\.json)\.+(?![\w.-])", re.IGNORECASE)
+# What a command must hold for any spelling of it to be refused: a separator or an escape that may give one,
+# a folder's name, a change of folder, or a shell that reads `\"` in another way.
+_NEEDED_RE = re.compile(
+    r"[/\\\u2018-\u201e]|crew|claude|cd|sl|chdir|pushd|(?:set|push)-location|pwsh|powershell", re.IGNORECASE)
 _EXTENDED_RE = re.compile(r"[@?+*!]\([^()\s]*\)")
 _BRACES_RE = re.compile(r"(\$?)\{([^{}\s;&|<>()]*)\}")
 _FEEDS_RE = re.compile(r"(?<![\w.-])(?:xargs|parallel)(?![\w-])")
@@ -1360,6 +1364,13 @@ def ansi_char(piece):
         return chr(int(body, 8) & 0xFF)
     return {"n": "\n", "t": "\t", "r": "\r", "a": "\a", "b": "\b", "f": "\f", "v": "\v",
             "e": "\x1b"}.get(body, body)
+
+
+def _may_spell_config(command, powershell):
+    """False when no spelling of `command` can name the machine config, so that reading it once more is
+    only time: most often a large JSON body in quotes. In Bash `\\"` is a quote and no separator."""
+    command = command if powershell else command.replace('\\"', "")
+    return bool(_NEEDED_RE.search(re.sub(r"[\"'`$]", "", command)))
 
 
 def without_extended_globs(text, budget):

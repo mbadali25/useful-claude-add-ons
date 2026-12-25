@@ -141,6 +141,7 @@ BLOCKED = {
     "claude-held-cp": "C=.claude; cp -r crew ~/$C/",
     "file-trailing-dot": f"cp x {R}/$C/{N}.",
     # A dot that ends a name is dropped on Windows only, so the name with it is another folder too.
+    "cd-in-steps": "cd; cd .cl*; cp x cre*",
     "xcopy-switch": f"C=crew; xcopy {N} $HOME/.claude/$C //Y",
     "dotted-folder-kept": f"C=../crew; cp {N} ~/.claude./.claude/$C",
     "dotted-folder-kept-file": f"C=../crew; cp x ~/.claude./.claude/$C/{N}",
@@ -389,3 +390,23 @@ def test_random_spellings_are_judged_in_bounded_time(seed):
         command += unit * (rng.choice((1, 20, 400)) // len(unit) + 1) + "; "
     tool = "PowerShell" if seed % 3 == 2 else "Bash"
     assert cpu_units(lambda: refusal(command[:4_000], tool), 40)[1] < 40
+
+
+@pytest.mark.parametrize("tool,command,read", {
+    "json": ("Bash", 'curl -d "[{\\"id\\":1,\\"v\\":{\\"k\\":[1]}}]" $URL', False),
+    "json-single": ("Bash", "curl -d '[{\"id\":1}]' $URL", False),
+    "json-powershell": ("PowerShell", "Invoke-RestMethod -Body '[{\"id\":1}]' $u", False),
+    "slash": ("Bash", "cp x ~/.cl*", True),
+    "escape": ("Bash", "cp x $'\\x7e\\x2f'*", True),
+    "escaped-backslash": ("Bash", 'cp x "a\\\\"*', True),
+    "folder-in-pieces": ("Bash", "cd; c''d .cl*; cp x cre*", True),
+    "name-in-pieces": ("Bash", 'cp x {a,cr""ew}', True),
+    "powershell-backslash": ("PowerShell", 'rm "~\\"*', True),
+    "powershell-in-bash": ("Bash", "pw''sh -c 'rm ~\\\".cl*\"'", True),
+}.values(), ids=lambda one: None)
+def test_only_a_command_that_no_spelling_makes_the_config_is_not_read_again(tool, command, read):
+    """The reading of a large JSON body took as long again as half of the other rules (CLDDEV-322)."""
+    asked = []
+    scope_data.Budget().refusal(command, tool, False, "no", lambda *_: asked.append(1) or ())
+
+    assert bool(asked) is read

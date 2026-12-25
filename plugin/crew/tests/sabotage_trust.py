@@ -2237,4 +2237,12 @@ TRUST_MUTATIONS = (
      'self.program != "xcopy" or self.writes(place)):',
      'True):',
      _SPELLED_ + 'test_a_powershell_spelling_that_may_be_the_config_is_refused[xcopy-switch]'),
+    ('scope guard: a folder change is not read for its spelling (CLDDEV-321)', DATA,
+     'crew|claude|cd|sl|',
+     'crew|claude|sl|',
+     _SPELLED_ + 'test_a_spelling_that_may_be_the_config_is_refused[cd-in-steps]'),
+    ('scope guard: a JSON body is read once more (CLDDEV-321)', DATA,
+     ' and _may_spell_config(command, tool != "Bash")',
+     '',
+     _SPELLED_ + 'test_only_a_command_that_no_spelling_makes_the_config_is_not_read_again'),
 )
