@@ -1015,6 +1015,44 @@ def test_a_lane_reviewed_after_its_first_batch_merge_is_judged_on_both(tmp_path,
     assert _row(_docs(root), "CHANGELOG.md (crew")["verdict"] == verdict
 
 
+def test_what_an_earlier_merge_of_the_lane_resolved_is_judged(tmp_path):
+    # The first merge of the lane into the batch added a file of its own.
+    root = _batch_world(tmp_path, "on-batch", lanes=("lane-2",))
+    _git(root, "merge", "-q", "--no-ff", "--no-commit", "lane-1")
+    _commit(root, "merge lane-1", **{".github__workflows__resolved.yml": "on: push\n"})
+    _git(root, "checkout", "-q", "lane-1")
+    _review(root, _commit(root, f"{T}: review fix",
+                          **{"plugin__crew__hooks__scripts__late.py": "w = 1\n"}))
+    _git(root, "checkout", "-q", "batch/x")
+    _git(root, "merge", "-q", "--no-ff", "--no-edit", "lane-1")
+    _land_batch(root)
+
+    assert ".github/workflows/resolved.yml" in _own(root)["paths"]
+
+
+def test_a_lane_started_at_the_batch_is_not_credited_with_what_was_on_it(tmp_path):
+    # T-0003 was fast-forwarded onto batch/x and its part assembled before lane-1 merged.
+    entry = f"{ONLY_T2}\n\n#### Added - crew: a third file (T-0003)"
+    root = _batch_world(tmp_path, "lane", lanes=("lane-2",))
+    _git(root, "checkout", "-q", "batch/x")
+    _commit(root, "T-0003: third", **{
+        "plugin__crew__hooks__scripts__three.py": "t = 1\n",
+        "changelog.d__T-0003.md": "#### Added - crew: a third file\n"})
+    _git(root, "checkout", "-q", "-B", "lane-1")
+    _review(root, _commit(root, f"{T}: the change",
+                          **{"plugin__crew__hooks__scripts__app.py": "x = 2\n"}))
+    _git(root, "checkout", "-q", "batch/x")
+    shutil.rmtree(os.path.join(str(root), "changelog.d"))
+    _commit(root, "crew 1.0.1: land the batch", **{
+        "CHANGELOG.md": _changelog_with(entry), ".claude-plugin__marketplace.json": _market("1.0.1")})
+    _git(root, "merge", "-q", "--no-ff", "--no-edit", "lane-1")
+    _land_batch(root)
+
+    assert _own(root)["batch"] is not None
+    row = _row(_docs(root), "CHANGELOG.md (crew")
+    assert row["verdict"] == "MISSING" and "T-0003" not in row["reason"], row
+
+
 @pytest.mark.parametrize("stage", ("on-batch", "landed"))
 def test_a_batch_git_cannot_read_is_unknown(tmp_path, monkeypatch, stage):
     root = _batch_world(tmp_path, stage)
