@@ -112,7 +112,8 @@ lanes (`own_changes`' `batch`), a line naming the version may be another lane's.
 is `updated` only for this lane's own part: an added `#### ` heading naming the ticket,
 or every ticket the lane's own fragments for that entry are named after, whose `### `
 entry names the plugin at the batch's version. Else MISSING. A lane may close before its
-batch lands: from its own branch, on its fragment. On the batch branch itself, before
+batch lands: from its own branch, on its fragment; one that a merge brought in is another
+lane's, before landing and after. On the batch branch itself, before
 that lands, the row is `unknown`: the bump, line or fragment there may be another lane's.
 
 ## README.md, SECURITY.md, TODO.md -- judgement with a recorded reason
@@ -428,7 +429,7 @@ def _names_part(added, lines, name, version, ticket):
 
 def _batch_row(doc, entry, version, own, stems, added, lines):
     """The row for a changed entry whose version a landed batch moved up: this lane's own
-    part settles it, named by the ticket or by every fragment (`stems`) the lane added."""
+    part settles it, named by the ticket or by every fragment (`stems`) its commits added."""
     def named(ticket):
         return _names_part(added, lines, entry["name"], version, ticket)
     ids = ", ".join(dict.fromkeys([own["ticket"], *stems]))
@@ -535,10 +536,15 @@ def _changelog_rows(top, own, changed, changed_raw, entries, reasons, pending_bu
         old = _base_text(top, own["old"], CHANGELOG)
         new = _range_text(top, own["new"], CHANGELOG) or ""
         parts = _fragment_parts(top, own)
+        if parts and own["new"] is None:
+            # A part a merge brought in is another lane's (CLDDEV-162).
+            mine = crew_refresh_check.branch_paths(top, own["old"])
+            parts = {name: kept for name, rels in parts.items()
+                     if (kept := [rel for rel in rels if rel in mine])}
         batch = own.get("batch") if own.get("landed") is True else None
-        batch_parts = _fragment_parts(top, {"paths": batch["paths"], "old": batch["before"],
+        batch_parts = _fragment_parts(top, {"paths": batch["credited"], "old": batch["before"],
                                             "new": batch["head"]}) if batch else {}
-    except GitFailed as exc:
+    except (GitFailed, RuntimeError) as exc:
         return [_unknown_row(f"{CHANGELOG} ({e['name']} {e['version']})", exc) for e in touched]
     lines = new.splitlines()
     added_at = added_lines(old, new)

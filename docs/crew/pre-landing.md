@@ -152,17 +152,25 @@ CHANGELOG entry, set by a landing commit on that branch. When a lane may close:
 - Closing before the batch lands follows the rule for landings that leave no merge: close from the
   ticket branch, before landing.
 - After landing, `own_changes` finds the merge that brought the batch into `main`, then this lane's
-  own merge on the batch branch (from the review receipt's head). Checks 4 and 5 judge only the paths
-  that merge changed, so another lane's workflow edit does not make SECURITY.md owed here.
-- The lane's own part is an added `#### ` heading naming the ticket, or the ticket its
+  own commits behind the review receipt's head. Checks 4 and 5 judge only the paths those commits
+  changed, so another lane's workflow edit does not make SECURITY.md owed here, even when this lane
+  merged the batch or that lane into itself before its review.
+- The lane's own part is an added `#### ` heading naming the ticket, or the ticket its own
   `changelog.d/<TICKET>.md` is named after, inside a `### ` entry naming the plugin at that version.
   `sync-updates.py --assemble` writes that shape. Listing the ticket in the `### ` heading, or
   mentioning it in a bullet, does not count.
+- A fragment is the lane's own only when a commit made on the lane's branch added it. One that came in
+  through a merge never counts, before landing or after. A lane built on another lane's commits is
+  judged on that lane's paths too, and after landing that lane's fragment does not count once it was
+  merged to the batch separately; before landing git cannot tell whose commits they are.
 - Put each lane on the batch branch with a merge commit (`gh pr merge --merge`, `git merge --no-ff`).
   A lane that was fast-forwarded or squashed there cannot be told apart, and the lookup then reads as
   it did before: an ordinary landing, or (squashed) no landing merge found, which is `unknown`.
 - A land branch that merged one ticket and `main` only is an ordinary landing, not a batch. One that
-  merged the same ticket twice reads as a batch, because git cannot tell that from a stacked lane: every
-  one of those merges is judged, and the ticket's own `#### ` part is required.
+  merged the same ticket twice reads as a batch, because git cannot tell that from a stacked lane: the
+  commits of every one of those merges are judged, and a `#### ` part naming the ticket itself is
+  required for work first merged before the review.
+- Before the batch lands, everything the lane's branch holds that `main` does not is judged. A lane that
+  merged the batch into itself is asked about the other lanes' files there; close it after landing.
 - Leave `tickets.baseBranch` on `main`. Set to the batch branch, a merged lane reads as landed there,
   in a range that sets no version, so the row stays `MISSING`.

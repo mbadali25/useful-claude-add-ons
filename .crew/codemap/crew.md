@@ -2668,30 +2668,30 @@ commands call, not a hook - no `TABLE` row runs it (`plugin/crew/hooks/hooks.jso
   and refuses on `stale`, `unknown` or (T-0063) `fresh-uncommitted` without refreshing (`:57-58`);
   a `fresh-uncommitted` goes back to implement to commit, which keeps check 1's receipt.
 - DERIVED (L-0753). Checks 4 and 5 judge one set, `own_changes`
-  (`plugin/crew/hooks/scripts/crew_refresh_check.py:1796`): before landing the completion audit's
+  (`plugin/crew/hooks/scripts/crew_refresh_check.py:1846`): before landing the completion audit's
   merged-main set; after landing the paths the landing merge (first commit on the ref's
   first-parent line holding the receipt head) brought; could-not-tell is every path since the
-  base. Check 5's CHANGELOG reads that range (`_changelog_rows`, `plugin/crew/hooks/scripts/crew_docs_check.py:518`).
+  base. Check 5's CHANGELOG reads that range (`_changelog_rows`, `plugin/crew/hooks/scripts/crew_docs_check.py:519`).
 - DERIVED (CLDDEV-162; lines at branch `feat/clddev-162-batch-lane-done`, not at this file's
-  anchor). When that landing merge brought in a batch branch, `_landed_batch` (`plugin/crew/hooks/scripts/crew_refresh_check.py:1731`)
-  and `_batch_lane` (`:1687`) find this ticket's own merge on it, `own_changes` keeps only the paths
-  that merge changed, and `_batch_row` (`plugin/crew/hooks/scripts/crew_docs_check.py:429`)
+  anchor). When that landing merge brought in a batch branch, `_landed_batch` (`plugin/crew/hooks/scripts/crew_refresh_check.py:1781`)
+  and `_batch_lane` (`:1742`) find this ticket's own commits on it, `own_changes` keeps only the paths
+  those commits changed, and `_batch_row` (`plugin/crew/hooks/scripts/crew_docs_check.py:430`)
   accepts only this lane's own `#### ` part under the batch's version. On a batch branch that has
   not landed the row is `unknown` (`_unlanded_batch`). Narrative: `docs/crew/pre-landing.md`.
 - DERIVED (pre-landing mode, owner decision 2026-12-01; lines at branch `feat/clddev-162-batch-lane-done`,
   not at this file's anchor). The CHANGELOG row also compares each changed entry's version at the
-  range's start (`_start_versions`, `plugin/crew/hooks/scripts/crew_docs_check.py:456`) with its end:
-  equal and non-empty is `MISSING` (no version bump) whatever the CHANGELOG says (`_unbumped_row`, `:469`; a `changelog.d/`
-  part naming the entry reads `updated` instead, CLDDEV-161, `_fragment_parts` `:394`),
-  except under `--pending-bump` (`:960`) on a range own_changes told and reports `landed` False (`:551`),
+  range's start (`_start_versions`, `plugin/crew/hooks/scripts/crew_docs_check.py:457`) with its end:
+  equal and non-empty is `MISSING` (no version bump) whatever the CHANGELOG says (`_unbumped_row`, `:470`; a `changelog.d/`
+  part naming the entry reads `updated` instead, CLDDEV-161, `_fragment_parts` `:395`),
+  except under `--pending-bump` (`:966`) on a range own_changes told and reports `landed` False (`:557`),
   where it reads `pending at land`. A differing version must be a plain semver strictly higher
-  (`_semver_key` `:486`, `_moved_row` `:499`), and a bump on a range own_changes could not tell (`told`
-  False, set by `_full`, `plugin/crew/hooks/scripts/crew_refresh_check.py:1745`) or on the integration
-  branch is `unknown` (`_unattributed`, `:824`). The flag is ignored on the integration branch
+  (`_semver_key` `:487`, `_moved_row` `:500`), and a bump on a range own_changes could not tell (`told`
+  False, set by `_full`, `plugin/crew/hooks/scripts/crew_refresh_check.py:1795`) or on the integration
+  branch is `unknown` (`_unattributed`, `:830`). The flag is ignored on the integration branch
   (`scope_base.base_branch`'s, resolved to a branch by `rev-parse --symbolic-full-name` and `git remote` in
-  `integration_branch_names`, `plugin/crew/hooks/scripts/crew_refresh_check.py:1751`, or `main`; full refs from
+  `integration_branch_names`, `plugin/crew/hooks/scripts/crew_refresh_check.py:1801`, or `main`; full refs from
   `symbolic-ref -q HEAD`) and when either cannot be
-  told (`_head_ref` `:771`, `_on_integration_branch` `:787`).
+  told (`_head_ref` `:777`, `_on_integration_branch` `:793`).
   `/crew:implement` step 6, `/crew:docs <id>` and autopilot's pre-review docs phase
   (`plugin/crew/hooks/scripts/crew_autopilot_docs.py:113`, and its tracker attempt `:196`) pass it;
   `/crew:done` check 5 and autopilot's after-receipt check do not. Narrative: `docs/crew/pre-landing.md`.
