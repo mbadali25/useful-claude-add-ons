@@ -1678,10 +1678,74 @@ def _landing(top, ref, base, reviewed):
     return found, parents[0], None
 
 
+def _brought(top, before, merge):
+    """The paths `merge` changed against `before`. Raises RuntimeError."""
+    return {p for p in completion_audit._git_fields(  # pylint: disable=protected-access
+        top, ["diff-tree", "-r", "-z", "--name-only", "--no-renames", before, merge]) if p}
+
+
+def _batch_lane(top, tip, before, reviewed):
+    """`(lane, why)`: the ticket's own merge on the batch branch ending at `tip`
+    (CLDDEV-162), looking at `tip`'s first-parent line past `before` (the integration
+    branch). `lane` is `{"merge", "before", "head", "paths"}`: the first merge on that
+    line that brought `reviewed` in, where the lane starts, `reviewed`, and the paths it
+    changed, with those of every other merge whose incoming side holds `reviewed` or is held
+    by it. That is the lane merged more than once, or a lane stacked on or under it; git
+    cannot tell which, so the paths are judged and it still counts as another lane.
+    `(None, None)` when `tip` is no batch: `reviewed` was committed on the line itself (an
+    ordinary ticket branch), or that merge is the only one there besides the integration
+    branch's own (a land branch for one ticket).
+    `(None, why)` when git could not tell. Lanes put on the batch without a merge commit
+    (a fast-forward, a squash) are not seen. Raises RuntimeError when git cannot diff."""
+    listing = git_out(top, "rev-list", "--first-parent", "--parents", "--reverse", tip,
+                      "^" + before)
+    if listing is None:
+        return None, f"git could not list the first-parent line of {tip[:12]}"
+    lane, others, start, paths = None, False, None, set()
+    for commit, *parents in (row.split() for row in listing.splitlines()):
+        for incoming in parents[1:]:
+            mains = _contains(top, incoming, before)
+            holds = _contains(top, reviewed, incoming)
+            held = _contains(top, incoming, reviewed)
+            if None in (mains, holds, held):
+                return None, f"git could not tell what {commit[:12]} merged"
+            if mains:
+                continue
+            if lane is None and holds:
+                already = _contains(top, reviewed, parents[0])
+                if already is None:
+                    return None, f"git could not tell whether {parents[0][:12]} holds the ticket"
+                if already:
+                    return None, None
+                lane = commit
+            else:
+                others = True
+            if holds or held:
+                start = start or parents[0]
+                paths |= _brought(top, parents[0], commit)
+    if lane is None or not others:
+        return None, None
+    return {"merge": lane, "before": start, "head": reviewed, "paths": paths}, None
+
+
+def _landed_batch(top, landed, before, reviewed):
+    """`_batch_lane` for the side the landing merge `landed` brought `reviewed` in from."""
+    listing = git_out(top, "rev-list", "--parents", "-n", "1", landed)
+    if listing is None:
+        return None, f"git could not list the parents of {landed[:12]}"
+    for incoming in listing.split()[2:]:
+        holds = _contains(top, reviewed, incoming)
+        if holds is None:
+            return None, f"git could not tell whether {incoming[:12]} holds the reviewed head"
+        if holds:
+            return _batch_lane(top, incoming, before, reviewed)
+    return None, None
+
+
 def _full(top, base, why, landed=None):
     paths = completion_audit.changed_paths(top, base)
     return {"paths": paths, "old": base, "new": None, "narrowed": False, "told": False,
-            "landed": landed, "note": f"every path since the base is judged - {why}"}
+            "landed": landed, "batch": None, "note": f"every path since the base is judged - {why}"}
 
 
 def integration_branch_names(top, ref):
@@ -1731,7 +1795,7 @@ def head_on_integration(top, ref):
 
 def own_changes(top, base, ticket):
     """The ONE changed set `/crew:done` checks 4 and 5 judge (L-0753):
-    `{"paths", "old", "new", "narrowed", "told", "landed", "note"}`. `old`..`new`
+    `{"paths", "old", "new", "narrowed", "told", "landed", "batch", "note"}`. `old`..`new`
     is the ticket's own range (`new` None is the working tree), which check 5
     reads the CHANGELOG over. `told` is False only for the could-not-tell
     fallback below, whose range is every commit since the base: check 5 never
@@ -1753,6 +1817,12 @@ def own_changes(top, base, ticket):
     head (a receipt naming this ticket and this base). The set is the
     since-base paths that M changed against M^1 (main just before) or that
     differ from HEAD now, and the range is M^1..M.
+
+    A batch (CLDDEV-162): when M brought in a batch branch that merged this ticket
+    and other lanes, `batch` is this ticket's own merge there (`_batch_lane`) and only
+    the paths it changed count; the range stays M^1..M, where the version was set.
+    With HEAD on a batch branch that has not landed, `batch` is that merge too and
+    nothing is narrowed; `{"why"}` there says git could not tell. Else `batch` is None.
 
     Could not tell -- merged_main cannot tell, no readable receipt head, no
     such M or M not a merge, git failing -- is the FULL since-base set with the
@@ -1781,7 +1851,12 @@ def own_changes(top, base, ticket):
         own = {"paths": completion_audit.changed_paths(top, base, merged), "new": None,
                "old": merged["commit"] if merged["applies"] else base,
                "narrowed": bool(merged["applies"]), "told": True,
-               "landed": False if on_ref is False else None, "note": merged["reason"]}
+               "landed": False if on_ref is False else None, "batch": None,
+               "note": merged["reason"]}
+        reviewed = _receipt_head(top, ticket, base)[0] if on_ref is False else None
+        if reviewed is not None:
+            lane, why = _batch_lane(top, head, merged["commit"], reviewed)
+            own["batch"] = {"why": why} if why else lane
         return own
     reviewed, why = _receipt_head(top, ticket, base)
     if reviewed is None:
@@ -1789,13 +1864,21 @@ def own_changes(top, base, ticket):
     landed, before, why = _landing(top, merged["ref"], base, reviewed)
     if landed is None:
         return _full(top, base, f"could not tell which merge landed {ticket}: {why}", landed=True)
-    brought = {p for p in completion_audit._git_fields(  # pylint: disable=protected-access
-        top, ["diff-tree", "-r", "-z", "--name-only", "--no-renames", before, landed]) if p}
+    lane, why = _landed_batch(top, landed, before, reviewed)
+    if why:
+        return _full(top, base, f"could not tell whether {ticket} landed in a batch: {why}",
+                     landed=True)
+    brought = _brought(top, before, landed)
+    if lane:
+        brought &= lane["paths"]
     since_head = set(completion_audit.changed_paths(top, "HEAD"))
     paths = sorted(set(completion_audit.changed_paths(top, base)) & (brought | since_head))
     return {"paths": paths, "old": before, "new": landed, "narrowed": True, "told": True,
-            "landed": True, "note": (f"{ticket} landed in {merged['ref']} at {landed[:12]}; paths identical to "
-                     f"{before[:12]}, main before it, are main's")}
+            "landed": True, "batch": lane,
+            "note": (f"{ticket} landed in {merged['ref']} at {landed[:12]}; paths identical to "
+                     f"{before[:12]}, main before it, are main's"
+                     + (f"; it landed in a batch that merged it at {lane['merge'][:12]}, and only "
+                        "what that merge changed is its own" if lane else ""))}
 
 
 def ticket_freshness(root, ticket, which=shutil.which):

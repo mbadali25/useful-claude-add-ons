@@ -19,6 +19,7 @@ judged, so the other PR's changes refuse again.
 """
 import json
 import os
+import shutil
 import subprocess
 
 import pytest
@@ -695,3 +696,232 @@ def test_own_changes_names_the_landing_merge(tmp_path):
         merge, _git(root, "rev-parse", "HEAD^1"), True)
     assert own["paths"] == [".claude-plugin/marketplace.json", ".crew/codemap/app.md",
                             "CHANGELOG.md", "plugin/crew/hooks/scripts/app.py"]
+
+
+# --- (d) a lane that landed through a batch branch (CLDDEV-162) -------------------
+#
+# Two unbumped lanes, each with a changelog.d/ part, are merged into batch/x; one
+# landing commit there sets the version and assembles the parts, and batch/x is merged
+# to main. T-0001's own range is its merge on batch/x, not the whole batch, and what
+# settles its CHANGELOG row is its own part under the batch's version.
+
+T1_PART = "#### Fixed - crew: app counts to two"
+T2_PART = "#### Added - crew: a second file (T-0002)"
+BATCH_ENTRY = (f"### Changed - crew 1.0.1 - batch: T-0001, T-0002\n\n{T1_PART} (T-0001)\n\n"
+               f"{T2_PART}")
+ONE_LINE = "- `crew` 1.0.1: app counts to two"
+
+
+def _land_batch(root):
+    _git(root, "checkout", "-q", "main")
+    _git(root, "merge", "-q", "--no-ff", "--no-edit", "batch/x")
+    _git(root, "checkout", "-qb", "close")
+
+
+def _batch_world(tmp_path, stage, entry=BATCH_ENTRY, bump=True, lanes=("lane-1", "lane-2"),
+                 fragment="T-0001"):
+    """`stage`: lane (HEAD is the lane's branch, merged into batch/x), on-batch (HEAD is
+    batch/x, not landed) or landed (HEAD is a close branch at main after batch/x landed)."""
+    root = tmp_path / "repo"
+    root.mkdir()
+    _git(root, "init", "-q", "-b", "main")
+    _git(root, "config", "user.email", "t@example.invalid")
+    _git(root, "config", "user.name", "T")
+    _git(root, "config", "core.autocrlf", "false")
+    base = _commit(root, "fixture", **{
+        ".gitignore": ".work/\n.crew/\n", ".claude-plugin__marketplace.json": _market("1.0.0"),
+        "CHANGELOG.md": CHANGELOG, "SECURITY.md": "report to x\n", "TODO.md": "# TODO\n",
+        "plugin__crew__hooks__scripts__app.py": "x = 1\n",
+        ".github__workflows__ci.yml": "on: push\n"})
+    _git(root, "checkout", "-qb", "lane-1")
+    os.makedirs(os.path.join(str(root), ".work", "tickets", T), exist_ok=True)
+    assert scope_base.record(str(root), T)[1] == "recorded"
+    files = {"plugin__crew__hooks__scripts__app.py": "x = 2\n"}
+    if fragment:
+        files[f"changelog.d__{fragment}.md"] = T1_PART + "\n"
+    reviewed = _commit(root, f"{T}: the change", **files)
+    _write(root, f".work/tickets/{T}/review.json",
+           json.dumps({"ticket": T, "base": base, "head": reviewed}))
+    _git(root, "checkout", "-qb", "lane-2", "main")
+    _commit(root, "T-0002: another lane", **{
+        "plugin__crew__hooks__scripts__two.py": "z = 1\n",
+        "changelog.d__T-0002.md": T2_PART + "\n", ".github__workflows__ci.yml": "on: [push]\n"})
+    _git(root, "checkout", "-q", "main")
+    _commit(root, "another PR", **{"src__other.py": "y = 2\n"})
+    _git(root, "checkout", "-qb", "batch/x")
+    for lane in lanes:
+        _git(root, "merge", "-q", "--no-ff", "--no-edit", lane)
+    if stage == "lane":
+        _git(root, "checkout", "-q", "lane-1")
+        return root
+    landing = {"CHANGELOG.md": _changelog_with(entry)} if entry else {}
+    if bump:
+        landing[".claude-plugin__marketplace.json"] = _market("1.0.1")
+        shutil.rmtree(os.path.join(str(root), "changelog.d"))
+    if landing:
+        _commit(root, "crew 1.0.1: land the batch", **landing)
+    if stage == "landed":
+        _land_batch(root)
+    return root
+
+
+def _own(root):
+    return crew_refresh_check.own_changes(str(root), scope_base.resolve(str(root), T)[0], T)
+
+
+def test_a_batch_lane_closes_after_the_batch_landed(tmp_path):
+    got = _docs(_batch_world(tmp_path, "landed"))
+
+    row = _row(got, "CHANGELOG.md (crew")
+    assert (row["doc"], row["verdict"]) == ("CHANGELOG.md (crew 1.0.1)", "updated"), got
+    assert "T-0001" in row["reason"] and got["status"] == "ok", got
+
+
+def test_a_batch_lane_is_judged_on_its_own_paths_only(tmp_path):
+    # lane-2's workflow edit is not T-0001's, so it owes no SECURITY.md decision.
+    root = _batch_world(tmp_path, "landed")
+
+    own = _own(root)
+
+    assert own["paths"] == ["plugin/crew/hooks/scripts/app.py"], own
+    assert own["batch"]["merge"] == _git(root, "rev-parse", "batch/x~2"), own
+    assert _row(_docs(root), "SECURITY.md")["verdict"] == "not needed"
+
+
+def test_a_batch_lanes_part_may_be_named_by_its_fragment(tmp_path):
+    # The crew ticket and the tracker ticket its fragment is named after may differ.
+    root = _batch_world(tmp_path, "landed", fragment="L-0007",
+                        entry=BATCH_ENTRY.replace("T-0001", "L-0007"))
+
+    assert _row(_docs(root), "CHANGELOG.md (crew")["verdict"] == "updated"
+
+
+@pytest.mark.parametrize("entry", [
+    f"### Changed - crew 1.0.1 - batch: T-0001, T-0002\n\n{T2_PART}",
+    BATCH_ENTRY.replace("two (T-0001)", "two (T-00010)"),
+    BATCH_ENTRY.replace("two (T-0001)", "two (T-0001-2)"),
+    f"### Changed - crew 1.0.1 - batch: T-0002\n\n{T2_PART}\n\n"
+    f"### Fixed - crew 1.0.0 - batch: T-0001\n\n{T1_PART} (T-0001)",
+    f"### Changed - crew 1.0.1 - batch: T-0002\n\n{T2_PART}\n\n- T-0001 is only mentioned",
+], ids=["part-missing", "longer-id", "suffixed-id", "part-under-another-version", "mention-only"])
+def test_a_batch_lane_without_its_own_part_is_missing(tmp_path, entry):
+    row = _row(_docs(_batch_world(tmp_path, "landed", entry=entry)), "CHANGELOG.md (crew")
+
+    assert row["verdict"] == "MISSING" and "T-0001" in row["reason"], row
+
+
+def test_a_batch_that_landed_without_a_bump_is_missing(tmp_path):
+    root = _batch_world(tmp_path, "landed", entry=None, bump=False)
+
+    row = _row(_docs(root), "CHANGELOG.md (crew")
+
+    assert row["verdict"] == "MISSING" and "no version bump" in row["reason"], row
+
+
+def test_a_lane_that_is_not_on_the_landed_batch_is_not_credited(tmp_path):
+    root = _batch_world(tmp_path, "landed", lanes=("lane-2",))
+
+    own = _own(root)
+
+    assert own["told"] is False and own["batch"] is None, own
+    assert _docs(root)["status"] != "ok"
+
+
+def test_a_batch_lane_may_close_from_its_own_branch_before_the_batch_lands(tmp_path):
+    got = _docs(_batch_world(tmp_path, "lane"))
+
+    row = _row(got, "CHANGELOG.md (crew")
+    assert (got["status"], row["verdict"]) == ("ok", "updated"), got
+    assert "changelog.d/T-0001.md holds its part" in row["reason"], row
+
+
+def test_a_batch_lane_without_a_part_cannot_close_before_the_batch_lands(tmp_path):
+    root = _batch_world(tmp_path, "lane", fragment=None)
+
+    assert _row(_docs(root), "CHANGELOG.md (crew")["verdict"] == "MISSING"
+
+
+@pytest.mark.parametrize("bump", [True, False], ids=["assembled", "fragments-only"])
+def test_the_batch_branch_itself_cannot_close_a_lane(tmp_path, bump):
+    root = _batch_world(tmp_path, "on-batch", bump=bump, entry=BATCH_ENTRY if bump else None)
+
+    got = _docs(root)
+
+    row = _row(got, "CHANGELOG.md (crew")
+    assert (got["status"], row["verdict"]) == ("unknown", "unknown"), got
+    assert "batch" in row["reason"] and "has not landed" in row["reason"], row
+
+
+def test_base_branch_set_to_the_batch_refuses(tmp_path):
+    # tickets.baseBranch = batch/x makes batch/x the integration branch, so the lane reads
+    # as landed there, where no landing has set the version.
+    root = _batch_world(tmp_path, "lane")
+    _write(root, ".crew/config.json", json.dumps({"tickets": {"baseBranch": "batch/x"}}))
+
+    row = _row(_docs(root), "CHANGELOG.md (crew")
+
+    assert row["verdict"] == "MISSING" and "no version bump" in row["reason"], row
+
+
+def test_a_land_branch_with_one_lane_reads_as_an_ordinary_landing(tmp_path):
+    root = _batch_world(tmp_path, "landed", lanes=("lane-1",), entry=ONE_LINE)
+
+    assert _own(root)["batch"] is None
+    assert _row(_docs(root), "CHANGELOG.md (crew")["verdict"] == "updated"
+
+
+def test_main_merged_into_the_batch_is_not_another_lane(tmp_path):
+    root = _batch_world(tmp_path, "on-batch", lanes=("lane-1",), entry=ONE_LINE)
+    _git(root, "checkout", "-q", "main")
+    _commit(root, "main moves", **{"src__third.py": "q = 1\n"})
+    _git(root, "checkout", "-q", "batch/x")
+    _git(root, "merge", "-q", "--no-edit", "main")
+    _land_batch(root)
+
+    assert _own(root)["batch"] is None
+
+
+def test_a_lane_merged_into_the_batch_again_is_judged_on_both_merges(tmp_path):
+    root = _batch_world(tmp_path, "on-batch")
+    _git(root, "checkout", "-q", "lane-1")
+    _commit(root, f"{T}: a late fix", **{"plugin__crew__hooks__scripts__late.py": "w = 1\n"})
+    _git(root, "checkout", "-q", "batch/x")
+    _git(root, "merge", "-q", "--no-ff", "--no-edit", "lane-1")
+    _land_batch(root)
+
+    assert _own(root)["paths"] == ["plugin/crew/hooks/scripts/app.py",
+                                   "plugin/crew/hooks/scripts/late.py"]
+
+
+def test_a_lane_reviewed_after_its_first_batch_merge_is_judged_on_both(tmp_path):
+    # Merged, fixed, reviewed again, merged again: the receipt's head is only in the second
+    # merge, and what the first one brought is still this ticket's, its fragment included.
+    root = _batch_world(tmp_path, "on-batch", fragment="L-0007",
+                        entry=BATCH_ENTRY.replace("T-0001", "L-0007"))
+    _git(root, "checkout", "-q", "lane-1")
+    fixed = _commit(root, f"{T}: review fix", **{"plugin__crew__hooks__scripts__late.py": "w = 1\n"})
+    receipt = os.path.join(str(root), ".work", "tickets", T, "review.json")
+    with open(receipt, encoding="utf-8") as handle:
+        base = json.load(handle)["base"]
+    _write(root, f".work/tickets/{T}/review.json",
+           json.dumps({"ticket": T, "base": base, "head": fixed}))
+    _git(root, "checkout", "-q", "batch/x")
+    _git(root, "merge", "-q", "--no-ff", "--no-edit", "lane-1")
+    _land_batch(root)
+
+    assert _own(root)["paths"] == ["plugin/crew/hooks/scripts/app.py",
+                                   "plugin/crew/hooks/scripts/late.py"]
+    assert _row(_docs(root), "CHANGELOG.md (crew")["verdict"] == "updated"
+
+
+@pytest.mark.parametrize("stage", ("on-batch", "landed"))
+def test_a_batch_git_cannot_read_is_unknown(tmp_path, monkeypatch, stage):
+    root = _batch_world(tmp_path, stage)
+    monkeypatch.setattr(crew_refresh_check, "_batch_lane",
+                        lambda *_a: (None, "git could not list the batch"))
+
+    got = _docs(root)
+
+    assert got["status"] == "unknown", got
+    row = _row(got, "CHANGELOG.md (crew")
+    assert row["verdict"] == "unknown" and "git could not list the batch" in row["reason"], got
