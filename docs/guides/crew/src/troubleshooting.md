@@ -1106,6 +1106,18 @@ it *would* refuse before enforcing with `"block"`.
   starts a process. Code that reads its command from the environment or a file and never names the
   tool is not caught (the credentials boundary is the control).
 
+- **A `sed -n "${n},$((n+60))p" file` line is refused as "a terraform-family line with a word that is
+  not a plain literal".** With `guards.overrides.terraformApply` armed, a sed script made at run time
+  could hold sed's `e` command, which starts a program, so the line is could-not-tell. The word the
+  refusal quotes is the first one that is not plain, not always the cause. One exact form is allowed
+  (CLDDEV-247): optional `cd DIR` and `grep PATTERN FILE | head` steps, then
+  `n=$(grep -n PATTERN FILE | head -1 | cut -d: -f1)`, then the `sed -n` range, and nothing after it.
+  Join the parts all with `;` or newlines, or all with `&&`, never both. The name is one lowercase
+  letter, each `grep` reads one file and takes only `-n -i -E -F -w`, and the pattern may not name
+  terraform, terragrunt, tofu, `apply`, `destroy` or `workspace`. The same line inside `bash -c` is
+  still refused. **Fix:** use that form, or run the `grep -n` first and write the numbers into
+  `sed -n 120,180p file`.
+
 - **A workflow dispatch is refused as "could not tell" although it looks fine.** With
   `environments.workflows` set, a `gh workflow run` or `gh api .../dispatches` line is judged only
   when every word on it is a plain literal (letters, digits, `_./:=@%+,-`) or one whole
