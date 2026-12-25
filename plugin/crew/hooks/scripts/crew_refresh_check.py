@@ -1600,7 +1600,7 @@ def _unmeasured(reason, stop, source):
 # --- the ticket's own changes (L-0753) --------------------------------------------
 
 REVIEW_RECEIPT = "review.json"
-_FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
+_FULL_SHA = re.compile(r"^[0-9a-f]{40}(?:[0-9a-f]{24})?$")
 
 
 def _receipt_head(top, ticket, base):

@@ -1692,3 +1692,33 @@ def test_a_header_inside_a_fenced_example_is_not_the_doc_header(tmp_path):
     item = _artifact(_check(root), "reference", "integrations")
 
     assert (item["status"], item["refreshable"]) == ("unknown", True), item
+
+
+# --- CLDDEV-280: a SHA-256 repository ----------------------------------------
+
+def _sha256_repo(tmp_path, monkeypatch):
+    monkeypatch.setenv("GIT_DEFAULT_HASH", "sha256")
+    root, _start = _repo(tmp_path)
+    if len(_git(root, "rev-parse", "HEAD")) != 64:
+        pytest.skip("this git cannot create SHA-256 repositories (needs 2.29 or later)")
+    return root
+
+
+def test_sha256_codemap_anchored_at_the_full_head_id(tmp_path, monkeypatch):
+    root = _sha256_repo(tmp_path, monkeypatch)
+    _commit(root, "src/app.py", "print('changed')\n")
+    _codemap(root, "app", _git(root, "rev-parse", "HEAD"), ["src/app.py"])
+
+    fresh = _check(root)
+    _commit(root, "src/app.py", "print('changed again')\n")
+    stale = _check(root)
+
+    assert (_artifact(fresh, "codemap", "app")["status"],
+            _artifact(stale, "codemap", "app")["status"]) == ("fresh", "stale"), (fresh, stale)
+
+
+@pytest.mark.parametrize("length,ok", [(40, True), (64, True), (7, False),
+                                       (41, False), (63, False), (65, False)])
+def test_full_sha_is_40_or_64_hex(length, ok):
+    found = crew_refresh_check._FULL_SHA.match("a" * length)  # pylint: disable=protected-access
+    assert bool(found) is ok
