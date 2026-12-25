@@ -668,6 +668,11 @@ def case_every_guide_reader_is_run_by_a_local_verify_rule():
                             for cmd in rule["run"]).split()
         for target in wanted:
             expect(target in run_here, f"no verify.json rule matching {path} runs {target}")
+    target = CREW + "test_verify_rationale_migration.py"
+    for path in ("docs/crew/verify-rationale.md", ".crew/verify.json"):
+        run_here = " ".join(cmd for rule in rules if any(matches(path, g) for g in rule["paths"])
+                            for cmd in rule["run"]).split()
+        expect(target in run_here, f"no verify.json rule matching {path} runs {target}")
 
 
 CASES = [(name[len("case_"):], fn) for name, fn in sorted(globals().items())

@@ -539,7 +539,7 @@ L-0710 (feature half, review round 2 FIX, owner ruling 2026-10-08): /crew:done c
 
 ## crew-guide-readers
 
-CLDDEV-257. A change under `docs/guides/crew/**/*.md` matched only the registration, standards-export and crew-keys rules, none of which run the crew tests that read those guides, so #884, #891 and #892 passed locally and failed in CI. The rule runs the five files `scripts/ci-select.py` READERS maps to `docs/guides/crew/*.md`, and `scripts/_test/ci-select.py` fails when READERS names a file no matching rule runs. `coveredBy: crew-suite` because that run already collects all five. `seconds` 60 is a placeholder, not a measurement (every rule must carry a price): it is the Stop budget, so the rule is still admitted there and its first clean run prices it on that host. reach: local - pytest over files in this checkout.
+CLDDEV-257. A change under `docs/guides/crew/**/*.md` matched only the registration, standards-export and crew-keys rules, none of which run the crew tests that read those guides, so #884, #891 and #892 passed locally and failed in CI. The rule runs the five files `scripts/ci-select.py` READERS maps to `docs/guides/crew/*.md`, and `scripts/_test/ci-select.py` fails when READERS names a file no matching rule runs. `coveredBy: crew-suite` because that run already collects all five. `seconds` 50 is a placeholder, not a measurement (every rule must carry a price): it leaves room for the 1s `standards-export`, which every guide edit also matches, under the 60s Stop budget. reach: local - pytest over files in this checkout.
 
 ## verify-rationale
 

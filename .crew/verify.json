@@ -1245,7 +1245,7 @@
       "reach": "local",
       "why": "L-0710 (feature half, review round 2 FIX, owner ruling 2026-10-08): /crew:done check 2's local path runs review_gate.gate_state and needs GATE VERIFIED, because an empty verify record plus a marker at HEAD both survive an uncommitted... Full rationale: docs/crew/verify-rationale.md#done-check2-gate" },
     { "id": "crew-guide-readers", "paths": ["docs/guides/crew/**/*.md"],
-      "seconds": 60,
+      "seconds": 50,
       "coveredBy": "crew-suite",
       "run": ["python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_crew_autopilot_policy.py plugin/crew/tests/test_crew_resume.py plugin/crew/tests/test_crew_train.py plugin/crew/tests/test_status_vocabulary.py plugin/crew/tests/test_troubleshooting_guide.py -q"],
       "reach": "local",
