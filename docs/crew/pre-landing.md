@@ -137,3 +137,55 @@ plugin owes the bump and line to the landing. That row reads `updated` with or w
 `--pending-bump`, `/crew:done` included, unless the range is known to have landed (the part
 was then never assembled). A versionless entry counts the same way. Without such a part, the rules above apply. A part
 does not count once the range sets the version.
+
+## Batch lanes (CLDDEV-162)
+
+Several unbumped lanes merged into one batch branch (`batch/<date>`) share one version and one
+CHANGELOG entry, set by a landing commit on that branch. When a lane may close:
+
+| Where `/crew:done` runs | Check 5's CHANGELOG row |
+| --- | --- |
+| The lane's own branch, batch not landed | `updated` on its `changelog.d/` part, as for any fragment lane; `MISSING` without one |
+| The batch branch, not landed | `unknown`: the bump, line or part there may be another lane's |
+| A close branch at `main`, batch landed | `updated` only when this lane's own part is under the batch's version, else `MISSING`; a lane built on another lane can pass falsely (first limit below) |
+
+- Closing before the batch lands follows the rule for landings that leave no merge: close from the
+  ticket branch, before landing.
+- After landing, `own_changes` finds the merge that brought the batch into `main`, then this lane's
+  own commits behind the review receipt's head. Checks 4 and 5 judge only the paths those commits
+  changed, so another lane's workflow edit does not make SECURITY.md owed here, even when this lane
+  merged the batch or that lane into itself before its review. Lanes built on each other are the
+  exception (the two limits below).
+- The lane's own part is an added `#### ` heading naming the ticket, or the ticket its own
+  `changelog.d/<TICKET>.md` is named after, inside a `### ` entry naming the plugin at that version.
+  `sync-updates.py --assemble` writes that shape. Listing the ticket in the `### ` heading, or
+  mentioning it in a bullet, does not count.
+- A fragment that came in through a merge never counts, before landing or after.
+- **Limit: a lane built on another lane's commits.** Those commits sit on this lane's own line, so git
+  does not show whose they are. This lane is judged on the other lane's paths too, and with no part of
+  its own it can read `updated` on the other lane's fragment, a false pass:
+  - before the batch lands, always;
+  - after it lands, when the other lane was never merged there itself, or went on by squash or
+    fast-forward;
+  - after it lands, even though the other lane has its own merge commit there, when that lane was
+    fast-forwarded to the batch (`git merge batch/<date>`) after this lane was merged, then committed
+    and merged. Its first-parent line is then the batch's, and the shared commits show only behind this
+    lane's merge.
+
+  A merge commit of its own on the batch is therefore no guarantee. Before closing a lane that was
+  built on another, check by eye that it has its own `changelog.d/<TICKET>.md` or `#### ` part.
+- **Limit: a lane built on top of this one.** Its line contains this lane's reviewed head, exactly as
+  this lane merged a second time would, so once both are on the batch its files are judged here too. Its
+  workflow edit makes this ticket's SECURITY.md row `MISSING`: record the reason in `docs.json`, or
+  close this lane from its own branch before the batch lands.
+- Put each lane on the batch branch with a merge commit (`gh pr merge --merge`, `git merge --no-ff`).
+  A lane that was fast-forwarded or squashed there cannot be told apart, and the lookup then reads as
+  it did before: an ordinary landing, or (squashed) no landing merge found, which is `unknown`.
+- A land branch that merged one ticket and `main` only is an ordinary landing, not a batch. One that
+  merged the same ticket twice reads as a batch, because git cannot tell that from a stacked lane: the
+  commits of every one of those merges are judged, and a `#### ` part naming the ticket itself is
+  required for work first merged before the review.
+- Before the batch lands, everything the lane's branch holds that `main` does not is judged. A lane that
+  merged the batch into itself is asked about the other lanes' files there; close it after landing.
+- Leave `tickets.baseBranch` on `main`. Set to the batch branch, a merged lane reads as landed there,
+  in a range that sets no version, so the row stays `MISSING`.
