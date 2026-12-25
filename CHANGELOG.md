@@ -239,6 +239,13 @@ read entries under any `## [` heading.
 - crew 1.3.322: re-bump only - commits 44d5ade84 and a773b5b0c (PR #925, tests only: the guard timing limits are in calibration units, not seconds) changed plugin/crew after 1.3.321 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 - crew 1.3.340: re-bump only - set by the merge of main into the CLDDEV-200 branch (PR #946), before the BUDGETS.md count fix changed plugin/crew; the change is recorded under the crew 1.3.341 entry
 
+### Security - crew 1.3.344: scope guard refuses a copy or unpack into a folder it cannot follow (CLDDEV-324)
+
+- **Summary.** The scope guard now refuses to unpack an archive, or copy or move a folder, where the files may land in the home folder, a folder above it or `~/.claude`.
+- This covers a change of folder that goes home without saying so (`cd -P`, `cd --`), one that may lead anywhere (`cd -`, `popd`, `cd $E`), and a target that is only a variable (`tar -C $E`).
+- A folder the command sets itself, or writes out, stays allowed; some harmless commands are now refused (set the variable in the same command, or write the folder out).
+- This is a best-effort check of a command's text, not a sandbox. The crew README lists the gaps known to stay open.
+
 ### Security - crew 1.3.343: scope guard reads the machine config path as the shell spells it (CLDDEV-321)
 
 - **Summary.** The scope guard now refuses a write to the machine config when its path is spelled with wildcards, brace lists, escapes, a built PowerShell path or a trailing dot.
