@@ -348,8 +348,8 @@ def test_the_shells_agree(tmp_path, shell, handed):
     if _which(*shell) is None:
         pytest.skip(f"no {shell[0]}")
     commands = _braced_and_quoted(250, 2)
-    # CLDDEV-325: without `&>`, `: &>q env` runs `env` in a background job that could write after the
-    # next case's marker. The pipe ends only when every job holding it has, so each case keeps its own.
+    # CLDDEV-325: without `&>`, `P &>q true` (e.g. `env &>q true`) runs P in a background job that could write
+    # after the next case's marker. The pipe ends only when every job holding it has, so each case keeps its own.
     script = "exec 3>ran.txt\nenv() { echo RAN >&3; }\ncat() { while read -r _; do :; done; }\n" + "".join(
         f"echo CASE{number} >&3\n"
         f"{{ (eval {_quoted(command)}) >/dev/null 2>&1 </dev/null; }} 3>&1 | command cat >&3\n"
