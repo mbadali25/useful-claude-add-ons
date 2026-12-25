@@ -1752,8 +1752,10 @@ def _batch_lane(top, tip, before, reviewed):
     another lane. `paths` is what is judged: `_lane_commits` of `reviewed` and of every other
     head merged there that is on its first-parent line or has it on its own. `credited` is
     what may settle a row, so doubt leaves it out: `reviewed`'s first-parent commits that no
-    earlier batch commit and no other merged head it holds contains. A lane put on the batch
-    without a merge commit (a fast-forward, a squash) is not seen."""
+    earlier batch commit holds, nor any other head merged there: all such a head holds, or
+    its own first-parent line when it holds `reviewed` through a merge. A head with `reviewed`
+    on that line (this lane merged again, or one built on it) takes nothing away. A lane put
+    on the batch without a merge commit (a fast-forward, a squash) is not seen."""
     listing = git_out(top, "rev-list", "--parents", tip, "^" + before)
     if listing is None:
         return None, f"git could not list the commits of {tip[:12]}"
@@ -1766,14 +1768,15 @@ def _batch_lane(top, tip, before, reviewed):
     if len(merges) < 2:
         return None, None
     merged = [head for _commit, head in merges]
-    behind, trunk = _reach(graph, reviewed), _first_parents(graph, reviewed)
+    trunk = _first_parents(graph, reviewed)
     judged = _lane_commits(graph, line, merged, reviewed)
     credited = set(trunk) - _reach(graph, graph[merge][0])
     for commit, head in merges:
-        if head in trunk or reviewed in _first_parents(graph, head):
+        theirs, held = _first_parents(graph, head), _reach(graph, head)
+        if head in trunk or reviewed in theirs:
             judged |= _lane_commits(graph, line, merged, head) | {commit}
-        if head in behind and head != reviewed:
-            credited -= _reach(graph, head)
+        if reviewed not in theirs:
+            credited -= set(theirs) if reviewed in held else held
     return {"merge": merge, "before": graph[merge][0], "head": reviewed,
             "paths": _commit_paths(top, judged), "credited": _commit_paths(top, credited)}, None
 

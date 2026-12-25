@@ -1053,6 +1053,54 @@ def test_a_lane_started_at_the_batch_is_not_credited_with_what_was_on_it(tmp_pat
     assert row["verdict"] == "MISSING" and "T-0003" not in row["reason"], row
 
 
+def test_a_lane_built_on_top_of_this_one_is_judged_here_and_takes_no_credit(tmp_path):
+    # The documented limit: lane-3's line holds T-0001's reviewed head, as T-0001 merged
+    # again would, so its workflow edit is charged here. T-0001's own part still counts.
+    root = _batch_world(tmp_path, "lane", lanes=("lane-1", "lane-2"), fragment="L-0007")
+    _git(root, "checkout", "-q", "-b", "lane-3", "lane-1")
+    _commit(root, "T-0003: third", **{".github__workflows__third.yml": "on: push\n"})
+    _git(root, "checkout", "-q", "batch/x")
+    _git(root, "merge", "-q", "--no-ff", "--no-edit", "lane-3")
+    shutil.rmtree(os.path.join(str(root), "changelog.d"))
+    _commit(root, "crew 1.0.1: land the batch", **{
+        "CHANGELOG.md": _changelog_with(BATCH_ENTRY.replace(T, "L-0007")),
+        ".claude-plugin__marketplace.json": _market("1.0.1")})
+    _land_batch(root)
+
+    got = _docs(root)
+
+    assert _row(got, "SECURITY.md")["verdict"] == "MISSING", got
+    assert _row(got, "CHANGELOG.md (crew")["verdict"] == "updated", got
+
+
+@pytest.mark.parametrize("catches_up", (False, True))
+def test_a_lane_built_on_one_that_moved_on_is_not_credited_with_its_fragment(tmp_path, catches_up):
+    # lane-1 starts at lane-2, lane-2 gets one more commit, and batch/x merges lane-1 first:
+    # no merged head is behind T-0001's, but lane-2's holds the commit that added its part.
+    # `catches_up`: lane-2 merged batch/x in between, so its head holds T-0001's too.
+    root = _batch_world(tmp_path, "lane", lanes=(), fragment=None)
+    _git(root, "checkout", "-q", "-B", "lane-1", "lane-2")
+    _review(root, _commit(root, f"{T}: the change",
+                          **{"plugin__crew__hooks__scripts__app.py": "x = 2\n"}))
+    _git(root, "checkout", "-q", "lane-2")
+    _commit(root, "T-0002: one more", **{"plugin__crew__hooks__scripts__two.py": "z = 2\n"})
+    _git(root, "checkout", "-q", "batch/x")
+    _git(root, "merge", "-q", "--no-ff", "--no-edit", "lane-1")
+    if catches_up:
+        _git(root, "checkout", "-q", "lane-2")
+        _git(root, "merge", "-q", "--no-ff", "--no-edit", "batch/x")
+        _git(root, "checkout", "-q", "batch/x")
+    _git(root, "merge", "-q", "--no-ff", "--no-edit", "lane-2")
+    shutil.rmtree(os.path.join(str(root), "changelog.d"))
+    _commit(root, "crew 1.0.1: land the batch", **{
+        "CHANGELOG.md": _changelog_with(ONLY_T2), ".claude-plugin__marketplace.json": _market("1.0.1")})
+    _land_batch(root)
+
+    row = _row(_docs(root), "CHANGELOG.md (crew")
+
+    assert row["verdict"] == "MISSING" and "T-0002" not in row["reason"], row
+
+
 @pytest.mark.parametrize("stage", ("on-batch", "landed"))
 def test_a_batch_git_cannot_read_is_unknown(tmp_path, monkeypatch, stage):
     root = _batch_world(tmp_path, stage)

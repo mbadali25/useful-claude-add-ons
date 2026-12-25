@@ -154,15 +154,23 @@ CHANGELOG entry, set by a landing commit on that branch. When a lane may close:
 - After landing, `own_changes` finds the merge that brought the batch into `main`, then this lane's
   own commits behind the review receipt's head. Checks 4 and 5 judge only the paths those commits
   changed, so another lane's workflow edit does not make SECURITY.md owed here, even when this lane
-  merged the batch or that lane into itself before its review.
+  merged the batch or that lane into itself before its review. Lanes built on each other are the
+  exception (the two limits below).
 - The lane's own part is an added `#### ` heading naming the ticket, or the ticket its own
   `changelog.d/<TICKET>.md` is named after, inside a `### ` entry naming the plugin at that version.
   `sync-updates.py --assemble` writes that shape. Listing the ticket in the `### ` heading, or
   mentioning it in a bullet, does not count.
-- A fragment is the lane's own only when a commit made on the lane's branch added it. One that came in
-  through a merge never counts, before landing or after. A lane built on another lane's commits is
-  judged on that lane's paths too, and after landing that lane's fragment does not count once it was
-  merged to the batch separately; before landing git cannot tell whose commits they are.
+- A fragment that came in through a merge never counts, before landing or after.
+- **Limit: a lane built on another lane's commits.** Those commits sit on this lane's own line, so git
+  does not show whose they are. This lane is judged on the other lane's paths too. The other lane's
+  fragment does not count once the batch has landed and that lane has its own merge commit there, in
+  either order. It DOES count, a false pass, before the batch lands, and after it when the other lane
+  was never merged there itself or went on by squash or fast-forward. Check that such a lane has its
+  own `changelog.d/<TICKET>.md`.
+- **Limit: a lane built on top of this one.** Its line contains this lane's reviewed head, exactly as
+  this lane merged a second time would, so once both are on the batch its files are judged here too. Its
+  workflow edit makes this ticket's SECURITY.md row `MISSING`: record the reason in `docs.json`, or
+  close this lane from its own branch before the batch lands.
 - Put each lane on the batch branch with a merge commit (`gh pr merge --merge`, `git merge --no-ff`).
   A lane that was fast-forwarded or squashed there cannot be told apart, and the lookup then reads as
   it did before: an ordinary landing, or (squashed) no landing merge found, which is `unknown`.
