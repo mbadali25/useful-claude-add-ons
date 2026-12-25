@@ -240,6 +240,14 @@ read entries under any `## [` heading.
 - crew 1.3.322: re-bump only - commits 44d5ade84 and a773b5b0c (PR #925, tests only: the guard timing limits are in calibration units, not seconds) changed plugin/crew after 1.3.321 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 - crew 1.3.340: re-bump only - set by the merge of main into the CLDDEV-200 branch (PR #946), before the BUDGETS.md count fix changed plugin/crew; the change is recorded under the crew 1.3.341 entry
 
+### Fixed - crew 1.3.347 - batch: CLDDEV-280
+
+#### Fixed - crew: merged tickets close in a SHA-256 repository (CLDDEV-280)
+
+- **Summary.** In a repository with 64-character commit ids, a merged ticket now closes and code maps, diagrams, graphs and handoff notes anchored at a full id are read.
+- Ship, the refresh check and the anchor readers accept a full id of exactly 40 or 64 hex characters; short ids stay 7-40, and 41-63 is still refused.
+- Not yet covered: the review status and delta scripts, the promotion gate and a few related readers. CLDDEV-280 stays open for them.
+
 ### Fixed - crew 1.3.346 - batch: CLDDEV-325
 
 #### Fixed - crew: `test_the_shells_agree` no longer fails at random (CLDDEV-325)

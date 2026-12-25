@@ -16,6 +16,8 @@ import crew_state
 SHA7 = "c08cfe6"
 SHA40 = "c08cfe6" + "0123456789abcdef0123456789abcdef0"[:33]
 
+SHA64 = SHA40 + "0123456789abcdef01234567"
+
 PATTERNS = [
     pytest.param(crew_freshness._ANCHOR_RE, id="crew_freshness"),
     pytest.param(crew_context._ANCHOR_RE, id="crew_context"),
@@ -24,6 +26,8 @@ PATTERNS = [
 MATCH = [
     (f"anchor: {SHA7}", SHA7),
     (f"anchor: {SHA40}", SHA40),
+    (f"anchor: {SHA64}", SHA64),
+    (f"anchor: repo@{SHA64} (SHA-256 repo)", SHA64),
     (f"anchor: {SHA7} (origin/main tip)", SHA7),
     (f"anchor: AI-Software@{SHA7} (origin/main tip)", SHA7),
     (f"anchor: repo@{SHA7}", SHA7),
@@ -47,6 +51,8 @@ NO_MATCH = [
     "anchor: c08cf",                    # too short
     "anchor: c08cfe6zz (note)",         # hex run glued to non-hex
     "anchor: " + "a" * 41,              # too long for a sha
+    "anchor: " + "a" * 63,              # neither length
+    "anchor: " + "a" * 65,              # past SHA-256
     "see the anchor: c08cfe6 above",    # word mid-sentence
     "  anchor: c08cfe6",                # not at line start
     "anchor:\nc08cfe6 (next line)",     # sha on another line
@@ -80,3 +86,29 @@ def test_known_tradeoff_hex_word_then_prose_reads_as_sha(pattern, text, sha):
 
 def test_crew_state_reexport_is_the_same_pattern():
     assert crew_state._ANCHOR_RE is crew_freshness._ANCHOR_RE
+
+
+# --- CLDDEV-280: the other places that read an id, SHA-1 or SHA-256 ----------
+
+OTHER_SHORT = [
+    pytest.param(crew_state._HANDOFF_HEAD_RE, "head: {}", id="handoff-head"),
+    pytest.param(crew_freshness._DIAGRAM_ANCHOR_RE, "%% Generated from repo@{} on x",
+                 id="diagram-anchor"),
+]
+
+
+@pytest.mark.parametrize("pattern,line", OTHER_SHORT)
+@pytest.mark.parametrize("length,ok", [(7, True), (40, True), (64, True),
+                                       (41, False), (63, False), (65, False)])
+def test_short_id_patterns_accept_7_to_40_or_64(pattern, line, length, ok):
+    found = pattern.search(line.format("a" * length))
+    assert bool(found) is ok
+    if ok:
+        assert found.group(1) == "a" * length
+
+
+@pytest.mark.parametrize("length,ok", [(7, True), (40, True), (64, True),
+                                       (41, False), (63, False), (65, False)])
+def test_built_at_commit_accepts_7_to_40_or_64(length, ok):
+    text = b'"built_at_commit": "' + b"a" * length + b'"'
+    assert bool(crew_freshness._BUILT_AT_RE.search(text)) is ok

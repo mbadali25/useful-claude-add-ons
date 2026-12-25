@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.347**: Merged tickets close in a SHA-256 repository.
 - **crew 1.3.346**: `test_the_shells_agree` no longer fails at random.
-- **crew 1.3.344**: Scope guard refuses a copy or unpack into a folder it cannot follow. The scope guard now refuses to unpack an archive, or copy or move a folder, where the files may land in the home folder, a folder above it or `~/.claude`.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
