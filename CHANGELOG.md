@@ -239,6 +239,13 @@ read entries under any `## [` heading.
 - crew 1.3.322: re-bump only - commits 44d5ade84 and a773b5b0c (PR #925, tests only: the guard timing limits are in calibration units, not seconds) changed plugin/crew after 1.3.321 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 - crew 1.3.340: re-bump only - set by the merge of main into the CLDDEV-200 branch (PR #946), before the BUDGETS.md count fix changed plugin/crew; the change is recorded under the crew 1.3.341 entry
 
+### Security - crew 1.3.343: scope guard reads the machine config path as the shell spells it (CLDDEV-321)
+
+- **Summary.** The scope guard now refuses a write to the machine config when its path is spelled with wildcards, brace lists, escapes, a built PowerShell path or a trailing dot.
+- It also knows more writers (`rm`, `sort -o`, `perl -i`, `Clear-Content` and others), and any known writer behind a prefix such as `timeout` or `sudo -E`.
+- The new checks run only on what the existing rules allowed, and can only add a refusal; running out of the guard's time refuses, so a very large command on a busy machine can be refused.
+- Writers and spellings this does not cover are listed in PR #949.
+
 ### Fixed - crew 1.3.342: `/crew:done` can close a lane that landed through a batch branch (CLDDEV-162)
 
 - **Summary.** A lane merged into a batch branch can be closed after the batch lands, judged on its own commits and its own changelog part.
