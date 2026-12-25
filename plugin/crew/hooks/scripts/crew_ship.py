@@ -306,11 +306,11 @@ def _tree_stop(top):
 
 
 
-_SHA = re.compile(r"[0-9a-f]{40}")
+_SHA = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 
 
 def _full_sha(value):
-    """`value` lower-cased when it is a full 40-hex SHA, else None."""
+    """`value` lower-cased when it is a full SHA-1 or SHA-256 id (40 or 64 hex), else None."""
     value = value.strip().lower() if isinstance(value, str) else ""
     return value if _SHA.fullmatch(value) else None
 

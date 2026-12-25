@@ -517,7 +517,7 @@ def read_auto_clear(cfg):
 _HANDOFF_WRITTEN_RE = re.compile(r"^written:\s*(\S+)", re.IGNORECASE | re.MULTILINE)
 _HANDOFF_BRANCH_RE = re.compile(r"^branch:\s*(\S+)", re.IGNORECASE | re.MULTILINE)
 _HANDOFF_HEAD_RE = re.compile(
-    r"^head:\s*([0-9a-f]{7,40})\b", re.IGNORECASE | re.MULTILINE
+    r"^head:\s*([0-9a-f]{64}|[0-9a-f]{7,40})\b", re.IGNORECASE | re.MULTILINE
 )
 
 # Where a handoff lives when config does not say -- kept in sync by eye with
