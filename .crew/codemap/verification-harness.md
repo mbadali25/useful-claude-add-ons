@@ -352,9 +352,9 @@ scripts/_test/crew-outcome-eval.py` after the plugin-eval runner suite).
   pool; `max-parallel` 1 only on a non-PR event there) and `test-wallclock` (2 serial shards, always hosted) feed `test`, whose
   three legs are the required checks and pass only through `scripts/check-linux-shards.py` (suite `scripts/_test/linux-shards.py`).
 - `pytest-crew.yml` other jobs (line numbers as of `bdde58724`): `crew-shell-matrix` `:201` (ubuntu leg, `-m slow -n 8`, `:263`), `crew-windows-decide` `:330`,
-  `crew-windows-default` `:364` (6 shards, `--splits 6`, `:406`), `crew-windows-slow` `:416` (3 shards, `--splits 3`, `:458`),
+  `crew-windows-default` `:364` (10 shards, `--splits 10`, since CLDDEV-258), `crew-windows-slow` `:416` (3 shards, `--splits 3`, `:458`),
   `crew-windows-wallclock` `:468`, and the fan-in `crew-windows-gate` `:511`, named `crew-shell-matrix (windows-latest)`
-  (`:514`) so the required check name is unchanged; it runs `scripts/check-windows-shards.py --shards 6 --slow-shards 3`
+  (`:514`) so the required check name is unchanged; it runs `scripts/check-windows-shards.py --shards 10 --slow-shards 3`
   (`:541`).
 - `crew-windows-decide` runs the Windows jobs on a pull request only when the PR changes `plugin/crew` or `pytest-crew.yml`
   (`git diff --name-only HEAD^1 HEAD`, `:349`); a diff it cannot compute runs them (`:355-357`).

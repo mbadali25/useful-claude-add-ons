@@ -53,7 +53,7 @@ those run one at a time (`max-parallel` 1, L-0590), because its runners share on
 runs `-m slow` (`-n 8`)
 on `ubuntu-latest` — the full hook matrix the `test` job deselects. On Windows the
 same suite runs as parallel `crew-windows-*` jobs (L-0577): the plain default
-command split in six by pytest-split (L-1506; `test` already covers that set, but only
+command split in ten by pytest-split (L-1506, CLDDEV-258; `test` already covers that set, but only
 on ubuntu, so the PowerShell parity-sample cases run natively nowhere else), `-m slow`
 split in three the same way (L-1507), and `-m wallclock` serially in one job. Their
 fan-in, `crew-windows-gate`, carries the required check name
