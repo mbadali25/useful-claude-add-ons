@@ -56,7 +56,7 @@ GH_TIMEOUT = 60
 MAX_OUT = 4 * 1024 * 1024
 MAX_ERR = 64 * 1024
 PER_PAGE = 100
-_SHA_RE = re.compile(r"[0-9a-f]{40}")
+_SHA_RE = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")  # SHA-1 or SHA-256 (CLDDEV-280)
 _PR_RE = re.compile(r"[1-9][0-9]{0,8}")
 SCHEMA = re.compile(
     r"receipt r[0-9]+ (?:clean|owner-accepted|auto-accepted) [!-~]+/[!-~]+ "
@@ -214,7 +214,7 @@ def pr_head(root, repo, number):
     head = data.get("head") if ok and isinstance(data, dict) else None
     sha = head.get("sha") if isinstance(head, dict) else None
     if not isinstance(sha, str) or not _SHA_RE.fullmatch(sha):
-        return None, f"PR #{number}: gh returned no 40-hex head sha"
+        return None, f"PR #{number}: gh returned no full (40- or 64-hex) head sha"
     return sha, ""
 
 
@@ -274,7 +274,7 @@ def check(root, repo=None, pr=None, head=None):
     if (pr is None) == (head is None):
         return EXIT[UNKNOWN], [_line(UNKNOWN, "?", "give exactly one of --pr and --head")]
     if head is not None and not (isinstance(head, str) and _SHA_RE.fullmatch(head)):
-        return EXIT[UNKNOWN], [_line(UNKNOWN, "?", "--head must be a full 40-hex commit sha")]
+        return EXIT[UNKNOWN], [_line(UNKNOWN, "?", "--head must be a full 40- or 64-hex commit sha")]
     if pr is not None and not _PR_RE.fullmatch(str(pr)):
         return EXIT[UNKNOWN], [_line(UNKNOWN, "?", "--pr must be a pull request number")]
     slug, why = repo_slug(root, repo)

@@ -244,6 +244,14 @@ read entries under any `## [` heading.
 - crew 1.3.348: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 83b8224ce, pushed, never on main) whose Windows CI failed because one test left the script time limit spent for the next; a tests-only fix changed plugin/crew; the change is recorded under crew 1.3.350
 - crew 1.3.349: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 12fa273ea, pushed, never on main) before merging main (crew 1.3.348) changed plugin/crew; the change is recorded under crew 1.3.350
 
+### Fixed - crew 1.3.354 - batch: CLDDEV-280
+
+#### Fixed - crew: delta review and review status work in a SHA-256 repository (CLDDEV-280)
+
+- **Summary.** In a repository with 64-character commit ids, delta review and review status now accept them, so a review receipt can survive a catch-up with main.
+- `review_status.py check --head/--pr` takes a full id of exactly 40 or 64 hex characters; anchor lines take 7-40 or 64. The 64-zero null id is read as an absent side.
+- Not yet covered: the promotion guard and a few related readers. CLDDEV-280 stays open for them.
+
 ### Fixed - crew 1.3.353 - batch: CLDDEV-289
 
 #### Fixed - crew: the orphan reaper no longer adopts unrelated processes on a reused parent id (CLDDEV-289)
