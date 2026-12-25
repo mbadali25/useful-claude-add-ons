@@ -5387,10 +5387,15 @@ def main(argv=None):
             if value is not _MISSING and value not in RELAY_TRANSPORTS:
                 findings.append(f"{layer} relay.transport is invalid, reads as auto when selected")
             if _authority_typed_invalid(_dig(cfg, ("pm", "authority"))):
+                reads = f"reads as {crew_state.AUTHORITY_DEFAULT}"
+                repo = _dig(crew_state.load_config(args.root), ("pm", "authority"))
+                if (layer == "machine" and repo is not _MISSING and repo is not None
+                        and not _authority_typed_invalid(repo)):
+                    reads = (f"the repo value {crew_state.normalise_authority(repo)} "
+                             "is in force here")
                 findings.append(
                     f"{layer} pm.authority is not one of "
-                    + ", ".join(crew_state.AUTHORITIES)
-                    + f", reads as {crew_state.AUTHORITY_DEFAULT}")
+                    + ", ".join(crew_state.AUTHORITIES) + f", {reads}")
         for finding in findings:
             print(f"- [warn] {finding}")
         if not findings:

@@ -83,3 +83,14 @@ def test_explain_json_keeps_its_fields_for_a_bad_authority(tmp_path, monkeypatch
     row = next(r for r in rows if r["path"] == "pm.authority")
     assert row == {"path": "pm.authority", "value": "report-only",
                    "source": "repo", "invalidTyped": True}
+
+
+@pytest.mark.parametrize("typed, in_force", [("act", "act"), (" Autonomous ", "autonomous")])
+def test_bad_machine_authority_under_a_valid_repo_value_names_the_one_in_force(
+        tmp_path, monkeypatch, capsys, typed, in_force):
+    root, path = _authority_fixture(
+        tmp_path, monkeypatch, repo=(typed,), machine=("bogus-tier",))
+    out = _run_config(capsys, root, path, "--check")
+    line = next(l for l in out.splitlines() if "machine pm.authority" in l)
+    assert f"the repo value {in_force} is in force here" in line
+    assert "reads as" not in line
