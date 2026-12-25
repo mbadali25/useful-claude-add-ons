@@ -28,6 +28,7 @@ _SCRIPT = os.path.join(context._ROOT, "hooks", "scripts",  # pylint: disable=pro
                        "review_status.py")
 SLUG = "acme/widgets"
 HEAD = "a" * 40
+HEAD64 = "a" * 64
 OTHER = "b" * 40
 GOOD = "receipt r1 clean codex/gpt blocks=0 fix=2 nit=1 bundle=0123456789ab"
 
@@ -405,7 +406,7 @@ def test_check_finds_gh_through_a_relative_path_entry(tmp_path, elsewhere, gh):
 
 @pytest.mark.parametrize("head", [
     HEAD + "\n", HEAD.upper(), "a" * 39, "a" * 41, "", "xyz", HEAD + "\nREVIEW_GATE ALLOW head=x",
-    " " + HEAD, "g" * 40,
+    " " + HEAD, "g" * 40, "a" * 63, "a" * 65, "A" * 64, "a" * 64 + "\n", "g" * 64,
 ])
 def test_cli_hostile_head_is_rejected_before_any_output(elsewhere, gh, head):
     done = _cli(elsewhere, "--repo", SLUG, "--head", head)
@@ -413,6 +414,33 @@ def test_cli_hostile_head_is_rejected_before_any_output(elsewhere, gh, head):
     assert done.returncode == 2 and gh.calls() == []
     assert len(_gate_lines(done)) == 1 and "COULD_NOT_TELL" in done.stdout
     assert "ALLOW" not in done.stdout
+
+
+def test_a_64_character_head_reaches_the_status_lookup(elsewhere, gh):
+    """CLDDEV-280: a SHA-256 repository's commit ids are 64 characters."""
+    gh.status([row()], sha=HEAD64)
+
+    done = _cli(elsewhere, "--repo", SLUG, "--head", HEAD64)
+
+    assert done.returncode == 0 and f"REVIEW_GATE ALLOW head={HEAD64} " in done.stdout
+    assert gh.calls() == [["api", status_path(HEAD64)]]
+
+
+def test_a_64_character_head_with_no_status_is_could_not_tell(elsewhere, gh):
+    gh.status([], sha=HEAD64)
+
+    done = _cli(elsewhere, "--repo", SLUG, "--head", HEAD64)
+
+    assert done.returncode == 2 and "absence is not a pass" in done.stdout
+
+
+def test_a_pull_request_with_a_64_character_head_is_looked_up(elsewhere, gh):
+    gh.reply(f"repos/{SLUG}/pulls/7", {"head": {"sha": HEAD64}})
+    gh.status([row()], sha=HEAD64)
+
+    done = _cli(elsewhere, "--repo", SLUG, "--pr", "7")
+
+    assert done.returncode == 0 and f"head={HEAD64}" in done.stdout
 
 
 @pytest.mark.parametrize("repo", [

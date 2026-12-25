@@ -65,6 +65,7 @@ import tempfile
 import time
 
 import crew_ticket
+import review_patch
 
 PASS, FAIL, COULD_NOT, NA = "pass", "fail", "could-not-check", "n/a"
 NOT_CONFIGURED, NOT_RECORDED = "not-configured", "not-recorded"
@@ -90,7 +91,6 @@ CONFIG_FILES = ("ruff.toml", ".ruff.toml", "pyproject.toml", ".shellcheckrc",
                 os.path.join(".github", "actionlint.yaml"),
                 os.path.join(".github", "actionlint.yml"))
 SKIPPED_MODES = ("120000", "160000")  # a symlink's blob is its target; a submodule has none
-_ZERO = "0" * 40
 # Positions only, never other numbers (review round 2): "line 3", "lines
 # 3-4", "column 9", "col 9", and a "L:C:" pair such as actionlint's
 # "SC2086:info:2:28:". "requires 2 approvals" keeps its 2.
@@ -551,10 +551,10 @@ def _materialise(root, entries, configs, tmp):
     for entry in entries:
         rel = entry["path"]
         _write(_inside(tmp, "head", rel), _git_blob(root, entry["new_id"]))
-        old = entry.get("old_id") or _ZERO
+        old = entry.get("old_id")
         # A symlink's or gitlink's old blob is not this file's base text:
         # the file then has no base, as if added (review round 5).
-        if entry.get("status") != "A" and old != _ZERO \
+        if entry.get("status") != "A" and old and not review_patch.is_null_id(old) \
                 and entry.get("old_mode") not in SKIPPED_MODES:
             _write(_inside(tmp, "base", rel), _git_blob(root, old))
             with_base.add(rel)

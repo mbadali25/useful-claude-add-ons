@@ -675,6 +675,26 @@ def test_a_manifest_of_the_wrong_shape_is_could_not_check(tmp_path, fake, change
     assert (results[0]["name"], results[0]["status"]) == ("manifest", rc.COULD_NOT), results
 
 
+@pytest.mark.parametrize("hash_name, width", [("sha1", 40), ("sha256", 64)])
+def test_a_null_old_id_means_the_file_has_no_base(tmp_path, fake, monkeypatch, hash_name, width):
+    """CLDDEV-280: git's null id is as wide as the repository's object ids. An
+    entry holding it has no base blob to read, whatever its status says."""
+    monkeypatch.setenv("GIT_DEFAULT_HASH", hash_name)
+    repo = _start(tmp_path, {"a.py": "x\n"}, [_linter(fake, "ruff")])
+    if len(_base(repo)) != width:
+        pytest.skip("this git cannot create SHA-256 repositories (needs 2.29 or later)")
+    _edit(repo, "added.py", "# LINT BLE001 fresh\n")
+    manifest = _bundle(repo, tmp_path)
+    old_ids = []
+    _tamper(manifest, lambda m: old_ids.append(m["entries"][0]["old_id"])
+            or m["entries"][0].update(status="M"))
+
+    result = rc.run_checks(str(repo), manifest)[0][0]
+
+    assert old_ids == ["0" * width]
+    assert (result["status"], len(result["new"])) == (rc.FAIL, 1), result
+
+
 @pytest.mark.parametrize("path", ["../escape.py", "/abs/escape.py"])
 def test_a_path_outside_the_tree_is_could_not_check(tmp_path, fake, path):
     repo = _start(tmp_path, {"a.py": "x\n"}, [_linter(fake, "ruff")])

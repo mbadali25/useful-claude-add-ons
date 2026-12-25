@@ -90,22 +90,22 @@ MARKETPLACE = ".claude-plugin/marketplace.json"
 EXCLUDED_PATHS = review_patch.EXCLUDED_ROOTS
 EXCLUDED_EXCEPTIONS = ("graphify-out/graph.json", "graphify-out/GRAPH_REPORT.md")
 
-_FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
-_NULL_ID = "0" * 40
+_FULL_SHA = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")  # SHA-1 or SHA-256 (CLDDEV-280)
+_ANCHOR_ID = r"(?:[0-9a-f]{64}|[0-9a-f]{7,40})"
 _SEMVER = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
 _RAW_VERSION_TOKEN = re.compile(rb'^"[0-9]+\.[0-9]+\.[0-9]+"$')
 _VERSION_PLACEHOLDER = b'"\\u0000VERSION"'
 _DIAGRAM_HEADER_FORMS = (
-    re.compile(r"^%% anchor: \S+@[0-9a-f]{7,40}$"),
-    re.compile(r"^%% Generated from \S+@[0-9a-f]{7,40} on \d{4}-\d{2}-\d{2}\. "
+    re.compile(r"^%% anchor: \S+@" + _ANCHOR_ID + "$"),
+    re.compile(r"^%% Generated from \S+@" + _ANCHOR_ID + r" on \d{4}-\d{2}-\d{2}\. "
                r"Verify before trusting\.$"),
 )
 # crew_instructions.render_rule's two anchor-bearing lines.
 _RULE_HEADER = re.compile(r"^<!-- crew:generated source=(\S+) sha256=([0-9a-f]+) -- do not "
                           r"hand-edit; regenerate with crew_instructions\.py rules -->$",
                           re.MULTILINE)
-_RULE_ANCHOR = re.compile(r"^Code map anchor `([0-9a-f]{7,40})`; if it is behind HEAD, re-check "
-                          r"with `git diff --name-only ([0-9a-f]{7,40})\.\.HEAD -- <cited "
+_RULE_ANCHOR = re.compile(r"^Code map anchor `(" + _ANCHOR_ID + r")`; if it is behind HEAD, re-check "
+                          r"with `git diff --name-only (" + _ANCHOR_ID + r")\.\.HEAD -- <cited "
                           r"paths>`\.$", re.MULTILINE)
 _JSON_SCALAR = re.compile(rb"true|false|null|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?")
 _EXEMPT_STATUS = ("A", "M")
@@ -143,7 +143,7 @@ def _ok(root, args, env=None):
 
 def _commit(root, sha, what):
     """`sha` verified as a full commit id here, else Stale."""
-    if not isinstance(sha, str) or not _FULL_SHA.match(sha):
+    if not isinstance(sha, str) or not _FULL_SHA.fullmatch(sha):
         raise Stale(f"{what} {sha!r} is not a full commit sha")
     code, out, err = _git(root, ["rev-parse", "--verify", "--quiet", "--end-of-options",
                                  f"{sha}^{{commit}}"])
@@ -166,7 +166,7 @@ def _is_ancestor(root, a, b):
 
 def _blob(root, blob_id):
     """The blob's bytes, or None for the null id (an absent side)."""
-    if not blob_id or blob_id == _NULL_ID:
+    if not blob_id or review_patch.is_null_id(blob_id):
         return None
     return review_patch._run_raw(root, ["cat-file", "blob", blob_id])  # pylint: disable=protected-access
 
@@ -682,7 +682,7 @@ def _exempt(root, path, er, ec, d_r, d_c, judged):
         return "anchor-only", False
     if cls == "rules":
         sources = {_rule_source(_decoded(root, e[k])) for e in present
-                   for k in ("old_id", "new_id") if e[k] != _NULL_ID}
+                   for k in ("old_id", "new_id") if not review_patch.is_null_id(e[k])}
         if len(sources) != 1:
             return "anchor-only", False
         source = sources.pop()
@@ -774,7 +774,7 @@ def _head_entry(root, tree, path):
     """(mode, blob id) of `path` in `tree`; the null pair when it is absent."""
     rec = _ok(root, ["ls-tree", "-z", "--full-tree", tree, "--", path]).split("\0")[0]
     if not rec:
-        return "000000", _NULL_ID
+        return "000000", "0" * len(tree)  # the null id is as wide as the full `tree` id
     meta = rec.split("\t", 1)[0]
     mode, _kind, blob_id = meta.split()
     return mode, blob_id

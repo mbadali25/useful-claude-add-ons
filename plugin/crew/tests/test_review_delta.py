@@ -1355,3 +1355,126 @@ def test_a_reviewed_deletion_main_also_made_keeps_the_receipt(world):
     out = _kept(world)
 
     assert "1 identical to merged main" in out, out
+
+
+# --------------------------------------- CLDDEV-280: a SHA-256 repository
+
+@pytest.fixture(name="world256")
+def _world256(tmp_path, monkeypatch):
+    """`world` in a repository whose object ids are 64 characters."""
+    monkeypatch.setenv("GIT_DEFAULT_HASH", "sha256")
+    world = _make_world(tmp_path)
+    if len(world.start) != 64:
+        pytest.skip("this git cannot create SHA-256 repositories (needs 2.29 or later)")
+    return world
+
+
+def test_sha256_added_changed_and_deleted_files_keep_the_receipt(world256):
+    os.remove(world256.lane / "lib.py")
+    # Unlike lib.py, so git does not pair the two as a rename.
+    _commit(world256.lane, {"new.py": "NAMES = ['x', 'y', 'z']\nprint(sorted(NAMES))\n"},
+            "add one, delete one")
+    _review(world256)
+    _main(world256, {"other.py": "def other():\n    return 2\n"})
+    _catch_up(world256)
+
+    out = _kept(world256)
+
+    assert "3 paths identical" in out, out
+
+
+def test_sha256_ticket_file_edited_after_review_is_stale(world256):
+    _review(world256)
+    _commit(world256.lane, {"app.py": "def app():\n    return 3  # after the review\n"}, "late")
+
+    _stale(world256, "app.py")
+
+
+def test_sha256_new_file_after_review_is_stale(world256):
+    _review(world256)
+    _commit(world256.lane, {"new.py": "def new():\n    return 1\n"}, "late file")
+
+    _stale(world256, "new.py is not in the reviewed delta")
+
+
+def test_sha256_reviewed_deletion_main_also_made_keeps_the_receipt(world256):
+    os.remove(world256.lane / "lib.py")
+    _commit(world256.lane, message="the lane deletes lib.py")
+    _review(world256)
+    os.remove(world256.repo / "lib.py")
+    _commit(world256.repo, {"TODO.md": "# TODO\n\n- main\n"}, "main deletes lib.py too")
+    _catch_up(world256)
+
+    out = _kept(world256)
+
+    assert "1 identical to merged main" in out, out
+
+
+def _new_map(anchor):
+    rules = RULES.format(d="2" * 16, a=anchor, extra="").replace("codemap/sub.md", "codemap/two.md")
+    return {".crew/codemap/two.md": CODEMAP.format(a=anchor, body="second"),
+            ".claude/rules/two.md": rules,
+            "docs/diagrams/two.mmd": DIAGRAM.format(a=anchor)}
+
+
+def test_sha256_added_map_re_anchored_at_the_full_id_keeps_the_receipt(world256):
+    """An added rules file has no base side, so only its new side names a
+    source map; the refresh writes the whole 64-character id."""
+    _commit(world256.lane, _new_map("aaaaaaa"), "a new map, its rules and a diagram")
+    _review(world256)
+    head = git(world256.lane, "rev-parse", "HEAD")
+    _commit(world256.lane, _new_map(head), "anchor-only refresh")
+
+    out = _kept(world256)
+
+    assert "3 anchor-only" in out, out
+
+
+@pytest.mark.parametrize("sha", [
+    "a" * 39, "a" * 41, "a" * 63, "a" * 65, "A" * 40, "A" * 64, "a" * 40 + "\n", "a" * 64 + "\n",
+    "", None])
+def test_an_id_that_is_not_40_or_64_lower_case_hex_is_not_a_full_sha(world, sha):
+    with pytest.raises(review_delta.Stale, match="is not a full commit sha"):
+        review_delta._commit(str(world.lane), sha, "head")  # pylint: disable=protected-access
+
+
+@pytest.mark.parametrize("length", [40, 64])
+def test_a_full_id_that_names_no_commit_is_looked_up_and_refused(world, length):
+    with pytest.raises(review_delta.Stale, match="is not a commit in this clone"):
+        review_delta._commit(str(world.lane), "a" * length, "head")  # pylint: disable=protected-access
+
+
+def test_a_40_character_prefix_of_a_sha256_commit_is_refused(world256):
+    root = str(world256.lane)
+    head = git(world256.lane, "rev-parse", "HEAD")
+
+    assert review_delta._commit(root, head, "head") == head  # pylint: disable=protected-access
+    with pytest.raises(review_delta.Stale, match="is not a commit in this clone"):
+        review_delta._commit(root, head[:40], "head")  # pylint: disable=protected-access
+
+
+@pytest.mark.parametrize("length, ok", [(6, False), (7, True), (40, True), (41, False),
+                                        (63, False), (64, True), (65, False)])
+@pytest.mark.parametrize("cls, text", [
+    ("rules", RULES.replace("{d}", "1" * 16).replace("{extra}", "")), ("diagram", DIAGRAM),
+    ("diagram", GENERATED.replace("{date}", "2026-10-01"))], ids=["rules", "anchor", "generated"])
+def test_anchor_lengths_accepted_by_the_delta_gate(cls, text, length, ok):
+    found = review_delta._anchor_normalised(cls, text.format(a="b" * length))  # pylint: disable=protected-access
+
+    assert (found is not None) is ok, found
+
+
+def test_a_rules_file_whose_two_64_character_ids_differ_is_not_exempt():
+    text = RULES.format(d="1" * 16, a="b" * 64, extra="").replace(
+        "b" * 64 + "..HEAD", "c" * 64 + "..HEAD")
+
+    assert "c" * 64 in text
+    assert review_delta._anchor_normalised("rules", text) is None  # pylint: disable=protected-access
+
+
+@pytest.mark.parametrize("value, null", [
+    ("0" * 40, True), ("0" * 64, True), ("0" * 39, False), ("0" * 41, False), ("0" * 63, False),
+    ("0" * 65, False), ("0" * 40 + "\n", False), ("0" * 63 + "1", False), ("", False),
+    (None, False)])
+def test_the_null_id_is_exactly_40_or_64_zeros(value, null):
+    assert review_patch.is_null_id(value) is null

@@ -45,6 +45,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 1.3.355: re-bump only - CLDDEV-289 changed two test files only (the promotion grammar test reports a timeout apart from a line that ran gh).
 - crew 1.3.350: re-bump only - number on the CLDDEV-287 branch (PR #956, commit aa9f2a952, pushed, never on main) before merging main (crew 1.3.351) changed plugin/crew; the change is recorded under crew 1.3.352.
 - crew 1.3.351: re-bump only - a pylint fix (W0640) to CLDDEV-327's test after 1.3.349 was set; the 1.3.349 entry carries the change.
 - crew 1.3.345: re-bump only - a test-only change to CLDDEV-324's work-limit test; the 1.3.344 entry carries the change.
@@ -243,6 +244,14 @@ read entries under any `## [` heading.
 - crew 1.3.340: re-bump only - set by the merge of main into the CLDDEV-200 branch (PR #946), before the BUDGETS.md count fix changed plugin/crew; the change is recorded under the crew 1.3.341 entry
 - crew 1.3.348: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 83b8224ce, pushed, never on main) whose Windows CI failed because one test left the script time limit spent for the next; a tests-only fix changed plugin/crew; the change is recorded under crew 1.3.350
 - crew 1.3.349: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 12fa273ea, pushed, never on main) before merging main (crew 1.3.348) changed plugin/crew; the change is recorded under crew 1.3.350
+
+### Fixed - crew 1.3.354 - batch: CLDDEV-280
+
+#### Fixed - crew: delta review and review status work in a SHA-256 repository (CLDDEV-280)
+
+- **Summary.** In a repository with 64-character commit ids, delta review and review status now accept them, so a review receipt can survive a catch-up with main.
+- `review_status.py check --head/--pr` takes a full id of exactly 40 or 64 hex characters; anchor lines take 7-40 or 64. The 64-zero null id is read as an absent side.
+- Not yet covered: the promotion guard and a few related readers. CLDDEV-280 stays open for them.
 
 ### Fixed - crew 1.3.353 - batch: CLDDEV-289
 

@@ -1492,40 +1492,43 @@ harness path, so they land in their own lane.
 
 **The delta gate (L-0522).** DERIVED (re-found by content on rush/h3-review). `check_receipt`
 (`plugin/crew/hooks/scripts/review_ledger.py:869`, `base_sha=None`) runs check E
-(`review_delta.excluded_check`, `plugin/crew/hooks/scripts/review_delta.py:277`, called at
+(`review_delta.excluded_check`, `plugin/crew/hooks/scripts/review_delta.py:279`, called at
 `review_ledger.py:894`) before EITHER success return: `.work`, `graphify-out` and
 `.crew/metrics.md` diffed over receipt base -> reviewed head, reviewed head -> HEAD and reviewed
-head -> the index (`index_tree` `review_delta.py:192`), only `EXCLUDED_EXCEPTIONS` (`:89`, the two
+head -> the index (`index_tree` `review_delta.py:194`), only `EXCLUDED_EXCEPTIONS` (`:91`, the two
 graph files, status M, mode 100644, not binary) allowed. L-0739, DERIVED: the bundle appends the
 committed text changes under `review_patch.INCLUDABLE` (`.work`, `.crew/metrics.md`,
 `plugin/crew/hooks/scripts/review_patch.py:168`) from base -> HEAD's commit trees
 (`included_patch` `:384`, appended at `:384`; `included_entries` `:375` drops what
 `why_not_included` `:356` names - binary, non-100644, ignored per `git check-ignore --no-index`);
-the first range of check E (`_excluded_problem` `review_delta.py:236`) passes those, then
-`_bundle_carried` (`:265`) requires the receipt's hash to be the reviewed head's rebuilt bundle or
-today's; `reviewed_bundle` (`:202`) and `delta` (`:372`) carry the same section (`reviewed_bundle` takes a `merged` pin since L-0770). JUDGEMENT: an
+the first range of check E (`_excluded_problem` `review_delta.py:238`) passes those, then
+`_bundle_carried` (`:267`) requires the receipt's hash to be the reviewed head's rebuilt bundle or
+today's; `reviewed_bundle` (`:204`) and `delta` (`:374`) carry the same section (`reviewed_bundle` takes a `merged` pin since L-0770). JUDGEMENT: an
 empty section leaves the bundle bytes unchanged, so pre-L-0739 receipts stay valid. On a hash
 mismatch `review_delta.judge`
-(`:721`, called at `review_ledger.py:910`) decides: the reviewed head rebuilds the reviewed
-bundle through T-0100's rule (`reviewed_bundle` `:202`, `review_patch._ticket_base_tree` with
+(`:723`, called at `review_ledger.py:910`) decides: the reviewed head rebuilds the reviewed
+bundle through T-0100's rule (`reviewed_bundle` `:204`, `review_patch._ticket_base_tree` with
 `head=` at `plugin/crew/hooks/scripts/review_patch.py:403`, `merged_main.resolve(..., head)` at `:415` unless a `merged` pin is passed), is
 an ancestor of HEAD, the integration base is the pinned `base_sha` or the train entry's ref
-(`integration_ref` `:317`; never `_default_ref`) -- A-0012, DERIVED: when the reviewed head is inside `scope_base.base_branch`, `review_delta.landing` finds its landing merge (`crew_refresh_check._landing`) and pins the rebuild at `merge-base <head> <merge^1>`; a HEAD inside that ref too takes `merge^1` as the integration base in place of the train entry; `_lands_as_reviewed` keeps a reviewed path absent from the current delta whose HEAD entry is the reviewed new side (`merged` in the detail) -- one merge base, a clean checkout
-(`_clean_head_tree` `:343`, `checkout_problem` `:354`), then the per-path interdiff of the
+(`integration_ref` `:319`; never `_default_ref`) -- A-0012, DERIVED: when the reviewed head is inside `scope_base.base_branch`, `review_delta.landing` finds its landing merge (`crew_refresh_check._landing`) and pins the rebuild at `merge-base <head> <merge^1>`; a HEAD inside that ref too takes `merge^1` as the integration base in place of the train entry; `_lands_as_reviewed` keeps a reviewed path absent from the current delta whose HEAD entry is the reviewed new side (`merged` in the detail) -- one merge base, a clean checkout
+(`_clean_head_tree` `:345`, `checkout_problem` `:356`), then the per-path interdiff of the
 reviewed bundle's base tree -> reviewed head against base -> `HEAD^{tree}`: byte identity outside
-the allowlist (`_match` `:394`, `fnmatchcase`); code maps, rules and diagrams compared with only
-their anchor sha normalised (`_anchor_normalised` `:433`; a failure there is `ANCHORED_BEYOND`
-`:76`); manifests compared as raw bytes outside the bumped plugin's version tokens
-(`_manifest_version_only` `:621`, `_json_spans` `:499`). `review_run.preflight` short-circuits a
+the allowlist (`_match` `:396`, `fnmatchcase`); code maps, rules and diagrams compared with only
+their anchor sha normalised (`_anchor_normalised` `:435`; a failure there is `ANCHORED_BEYOND`
+`:78`); manifests compared as raw bytes outside the bumped plugin's version tokens
+(`_manifest_version_only` `:623`, `_json_spans` `:501`). `review_run.preflight` short-circuits a
 delta-kept CLEAN only when `review_gate.accepted_state` is VERIFIED or NO_GATE
 (`plugin/crew/hooks/scripts/review_run.py`); `crew_autopilot` stops for a human on
 `ANCHORED_BEYOND` before the budget refusal (`plugin/crew/hooks/scripts/crew_autopilot.py:1273`)
 and routes a stale artifact after review to its refresh, then stops (`:1312`); both answers'
-words are `review_delta.beyond_anchor_stop` (`:696`) and `after_review_refresh` (`:704`), since
+words are `review_delta.beyond_anchor_stop` (`:698`) and `after_review_refresh` (`:706`), since
 `crew_autopilot.py` sits at max-module-lines. JUDGEMENT: the gate binds its integration ref to the
 merge-train entry, so in a clone whose train is not armed it reads stale on every catch-up
 (fail-closed, owner decision 2026-10-03). Nothing passes `base_sha` yet (L-0522 PR 3 wires
 `check_land`).
+CLDDEV-280, DERIVED: a commit id here and in `review_status.py` is 40 or 64 hex, matched in
+full (`_FULL_SHA` `review_delta.py:93`); an anchor id is 7-40 or 64 (`_ANCHOR_ID` `:94`);
+git's null id is 40 or 64 zeros (`review_patch.is_null_id`, which `review_checks.py` uses too).
 
 **Review closure (L-0510, crew 1.0.94).** DERIVED at the anchor below. `_review_phase`
 (`plugin/crew/hooks/scripts/crew_autopilot.py:1437`) asks `review_ledger.receipt_stands`
