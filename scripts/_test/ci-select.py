@@ -654,8 +654,10 @@ def case_every_guide_reader_is_run_by_a_local_verify_rule():
     # CLDDEV-257: CI selected these for a guide change and no local rule ran
     # them, so the failure showed only on the PR. READERS is the list;
     # .crew/verify.json has to keep up with it.
-    matches = load(os.path.join(REPO, "plugin", "crew", "hooks", "scripts", "crew_ticket.py"),
-                   "crew_ticket").path_matches
+    scripts = os.path.join(REPO, "plugin", "crew", "hooks", "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)  # crew_ticket imports its sibling modules
+    matches = load(os.path.join(scripts, "crew_ticket.py"), "crew_ticket").path_matches
     with open(os.path.join(REPO, ".crew", "verify.json"), encoding="utf-8") as fh:
         rules = json.load(fh)["rules"]
     wanted = [t for g, t in SEL.READERS if g == "docs/guides/crew/*.md"]
