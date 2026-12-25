@@ -6,6 +6,7 @@ Every command here is text the guard judges: none is run, and no config is touch
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -45,13 +46,16 @@ def node(body):
 
 
 @pytest.fixture(autouse=True)
-def _config_home(tmp_path, monkeypatch):
+def _config_home(tmp_path, monkeypatch, request):
     """The conventional machine path, under a home that is not this machine's."""
     for name in ("HOME", "USERPROFILE"):
         monkeypatch.setenv(name, str(tmp_path))
     monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
     monkeypatch.setattr(scope_guard.verify_trust, "machine_config_path",
                         lambda: str(tmp_path / ".claude" / "crew" / "config.json"))
+    if re.search("refused|blocked|safe", request.node.name.partition("[")[0]):
+        # What must be refused has to be by the first readings alone: the added one (CLDDEV-321) would hide a hole.
+        monkeypatch.setattr(scope_fold, "further_refusal", lambda *_args: None)
 
 
 def refusal(command, cwd, tool="Bash"):

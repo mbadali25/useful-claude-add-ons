@@ -9,6 +9,7 @@ import pytest
 import context  # noqa: F401  pylint: disable=unused-import
 import scope_data
 import scope_guard
+import scope_spelled
 from complexity import cpu_units
 
 
@@ -22,7 +23,7 @@ AUTO = scope_guard._AUTO_REFUSAL  # pylint: disable=protected-access
 
 
 @pytest.fixture(autouse=True)
-def _account(tmp_path, monkeypatch):
+def _account(tmp_path, monkeypatch, request):
     """A home of this test's own, so `~` is above the machine config on every machine."""
     home = tmp_path / "account"
     home.mkdir()
@@ -31,6 +32,9 @@ def _account(tmp_path, monkeypatch):
     monkeypatch.setattr(scope_guard.verify_trust, "machine_config_path",
                         lambda: str(home / ".claude" / "crew" / "config.json"))
     monkeypatch.chdir(tmp_path)
+    if re.search("refused|blocked|safe", request.node.name.partition("[")[0]):
+        # What must be refused has to be by the first readings alone: the added one (CLDDEV-321) would hide a hole.
+        monkeypatch.setattr(scope_spelled.Added, "refusal", lambda *_args: None)
 
 
 def refusal(command, tool="Bash"):

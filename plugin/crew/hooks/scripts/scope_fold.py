@@ -16,8 +16,8 @@ import re
 import sys
 
 import scope_built
-import scope_data
 import scope_guard
+import scope_spelled
 
 STORE_REFUSAL = "it writes the verify trust store, which only a person at a terminal may change"
 WORK_REFUSAL = ("the trust check ran out of its work limit on the names this command builds, and a command it "
@@ -35,7 +35,7 @@ _OS_ALIAS_RE = re.compile(r"\bimport\s+(?:os|shutil)\s+as\s+(\w+)")
 _ALIAS_CALL_RE = re.compile(rf"\b(\w+)\.{_OS_WRITERS}\s*\(")
 _POWERSHELL_WRITES_RE = re.compile(
     r"\b(?:(?:Set|Add|Clear)-Content|Out-File|Tee-Object|StreamWriter"
-    r"|(?:Copy|Move|Remove|Rename|New|Set)-Item(?:Property)?|Export-(?:Csv|Clixml))\b|\s-OutF[a-z]{0,3}\b"
+    r"|(?:Copy|Move|Remove|Rename|New|Set)-Item(?:Property)?)\b"
     r"|\bFile\]\s*::\s*(?!Read|Exists|Get|OpenRead|OpenText)\w"
     r"|(?:^|[;|{(&])[ \t]*(?:sc|ac|cpi|cp|copy|mi|mv|move|ri|rm|del|erase|ren|rni|ni|tee)[ \t]"
     r"|(?<![-=<>*&\d])>{1,2}[ \t]*(?!\$null)[\"'($]", re.IGNORECASE | re.MULTILINE)
@@ -71,7 +71,7 @@ _TEXT_RES = {
 _TEMPLATE_RE = re.compile(r"`((?:[^`\\]|\\.)*)`", re.DOTALL)
 _TEXT_ESCAPE_RE = re.compile(r"\\(?:x([0-9a-fA-F]{2})|u\{?([0-9a-fA-F]{4})\}?|([\\'\"`])|\r?\n)")
 _USED_IN_TEXT_RE = re.compile(r"\$?\{(\w+)\}|\$(\w+)")
-_SLOT_RE = re.compile(r"%s|\{(\d{0,3})(?:,-?\d{1,4})?(?::[^{}]{0,40})?\}")
+_SLOT_RE = re.compile(r"%s|\{(\d{0,3})\}")
 _PROGRAM_OPTION_RE = re.compile(r"(?<!\S)-{1,2}(?:[a-z]*[cep]|eval|print|command)[ \t]+(?=[^\s;&|])", re.IGNORECASE)
 _PROGRAM_WORD_RE = {
     False: re.compile(r"""(?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^\s'"\\;&|<>()])+""", re.DOTALL),
@@ -112,7 +112,6 @@ class _FoldLevel:  # pylint: disable=too-few-public-methods
         self.opener, self.callee, self.receiver = opener, callee, receiver
         self.items, self.target, self.grows = [], None, False
         self.paths = self.chars = False
-        self.parent = 0     # where `Join-Path`'s `-Path` stands, when its other part is given first
 
     def ends(self):
         """A newline or `;` here ends a statement."""
@@ -122,6 +121,8 @@ class _FoldLevel:  # pylint: disable=too-few-public-methods
 class _Fold:
     """One pass over a program that evaluates its strings. `built` holds each string it builds and
     `writes` says that a call it understood writes a file."""
+
+    slots = _SLOT_RE
 
     def __init__(self, text, powershell, node, spent):
         self.text, self.powershell, self.node = text, powershell, node
@@ -218,18 +219,10 @@ class _Fold:
         self.levels[-1].paths = True
 
     def _param(self, value, _end, _before):
-        level = self.levels[-1]
-        if not level.paths:
-            level.items.append(("op", value))
-        elif re.fullmatch(r"-(?:literal)?pa(?:th?)?", value, re.IGNORECASE):
-            level.parent = len(level.items)
+        if not self.levels[-1].paths:
+            self.levels[-1].items.append(("op", value))
 
-    def _name(self, value, end, _before):
-        start = end - len(value)
-        member = value[0] in ".:" and self.text[max(start - 1, 0):start] in tuple(")]}'\"")    # `(..).Name`
-        if self.levels[-1].paths and self.powershell and value[0] != "$" and not member:   # a bare word is text
-            self.levels[-1].items.append(self._kept(_Text(value)))
-            return
+    def _name(self, value, _end, _before):
         self.levels[-1].items.append(("name", value.replace("?.", ".").replace("::", ".").replace("$", "")))
 
     def _op(self, value, _end, before):
@@ -251,7 +244,7 @@ class _Fold:
     def _open(self, value, level, before):
         callee = receiver = None
         last = level.items[-1] if level.items and before in ("name", "cast") else None
-        if value == "(" and _is_name(last):
+        if value == "(" and last:
             callee = level.items.pop()[1]
             if callee[0] == "." and level.items and not _is_op(level.items[-1]):
                 receiver = self._resolved(level.items.pop())
@@ -306,7 +299,6 @@ class _Fold:
                 self.known[level.target] = value[:_PIECES_LIMIT] if several else value
         self._note(value)
         level.items, level.target, level.grows, level.paths, level.chars = [], None, False, False, False
-        level.parent = 0
 
     # Evaluating what was read.
 
@@ -345,7 +337,7 @@ class _Fold:
         """`(value, several)` of a level's items: a list when commas part them. `-join` and `-f` take
         the whole list on each side."""
         parts, ops = [[[]]], []
-        for item in level.items[level.parent:] + level.items[:level.parent]:
+        for item in level.items:
             if item == ("op", ","):
                 parts[-1].append([])
             elif item in (("op", "-join"), ("op", "-f")):
@@ -419,7 +411,7 @@ class _Fold:
             index = int(slot[1]) if slot[1] else count
             return _shown(given[index]) if index < len(given) else slot[0]
 
-        return self._kept(_Text(_SLOT_RE.sub(fill, template.value), True))
+        return self._kept(_Text(self.slots.sub(fill, template.value), True))
 
     def _called(self, level, given):  # pylint: disable=too-many-return-statements
         """The value of a call, as far as it is known; notes what is given to one that is not."""
@@ -442,10 +434,6 @@ class _Fold:
             return self._formatted(receiver, given)
         if method == "concat" and isinstance(receiver, _Text):
             return self._joined(_Text(""), [receiver, *given])
-        if method == "concat" and self.powershell:  # `[string]::Concat(a, b)`
-            return self._joined(_Text(""), given)
-        if method == "format" and self.powershell and isinstance(first, _Text):
-            return self._formatted(first, given[1:])
         codes = first if isinstance(first, list) else given
         if all(isinstance(code, int) for code in codes) and codes:
             if method in ("chr", "fromcharcode", "fromcodepoint", "bytes", "bytearray"):
@@ -522,11 +510,11 @@ def _writes_by_name(command, powershell):
     return bool(aliases) and any(call[1] in aliases for call in _ALIAS_CALL_RE.finditer(command))
 
 
-def built_writes(command, tool, spent):
+def built_writes(command, tool, spent, reader=_Fold):
     """The strings that the programs in `command` build, when one of them writes a file; else none."""
     powershell, node = tool == "PowerShell", bool(_NODE_RE.search(command))
     quotings = [False, True] if powershell or scope_built.POWERSHELL_RE.search(command) else [False]
-    folds = [_Fold(text, quoting, node, spent).run()
+    folds = [reader(text, quoting, node, spent).run()
              for text in _programs(command, powershell) for quoting in quotings]
     built = dict.fromkeys(value for fold in folds for value in fold.built)
     if not built or not (any(fold.writes for fold in folds) or _writes_by_name(command, len(quotings) > 1)):
@@ -541,16 +529,82 @@ def built_refusal(readings, tool, names_config):
     spent = [0]
     try:
         built = dict.fromkeys(value for reading in dict.fromkeys(readings)
-                              for value in built_writes(reading, tool, spent))
+                              for value in built_writes(reading, tool, spent) if _TRUST_NAME_RE.search(value))
     except _TooMuch:
         return WORK_REFUSAL
-    if any(map(scope_data.unknown_config, built)):
-        return scope_guard._AUTO_REFUSAL  # pylint: disable=protected-access
-    built = [value for value in built if _TRUST_NAME_RE.search(value)]
     if any("verify-trust.json" in value.lower() for value in built):
         return STORE_REFUSAL
     # Each on its own: a directory in one name and a file in another are no path.
     return scope_guard._AUTO_REFUSAL if any(map(names_config, built)) else None  # pylint: disable=protected-access
+
+
+# CLDDEV-321: what more of PowerShell is read. It is a second pass, after `built_refusal` allowed the command and
+# with a work limit of its own, so it can only refuse: a value it reads in another way is still read in the first.
+_FURTHER_WRITES_RE = re.compile(r"\bExport-(?:Csv|Clixml)\b|\s-OutF[a-z]{0,3}\b", re.IGNORECASE)
+_FURTHER_SLOT_RE = re.compile(r"%s|\{(\d{0,3})(?:,-?\d{1,4})?(?::[^{}]{0,40})?\}")
+_PARENT_RE = re.compile(r"-(?:literal)?pa(?:th?)?", re.IGNORECASE)
+
+
+class _Further(_Fold):
+    """`_Fold` with a bare word of `Join-Path` as text, its `-Path` before its other part, `[string]::Concat`
+    and `::Format`, and a format's width and form."""
+
+    slots = _FURTHER_SLOT_RE
+
+    def __init__(self, text, powershell, node, spent):
+        super().__init__(text, powershell, node, spent)
+        self.writes = powershell and bool(_FURTHER_WRITES_RE.search(text))
+        self.parents = {}   # level -> where `Join-Path`'s `-Path` stands, when its other part is given first
+
+    def _param(self, value, end, before):
+        level = self.levels[-1]
+        if level.paths and _PARENT_RE.fullmatch(value):
+            self.parents[level] = len(level.items)
+        super()._param(value, end, before)
+
+    def _name(self, value, end, before):
+        start = end - len(value)
+        member = value[0] in ".:" and self.text[max(start - 1, 0):start] in tuple(")]}'\"")    # `(..).Name`
+        if self.levels[-1].paths and self.powershell and value[0] != "$" and not member:
+            self.levels[-1].items.append(self._kept(_Text(value)))
+        else:
+            super()._name(value, end, before)
+
+    def _open(self, value, level, before):
+        # A bare word that became text is no callee.
+        text = before == "name" and not (level.items and _is_name(level.items[-1]))
+        super()._open(value, level, None if text else before)
+
+    def _settled(self, level):
+        parent = self.parents.pop(level, 0)
+        level.items = level.items[parent:] + level.items[:parent]
+        return super()._settled(level)
+
+    def _called(self, level, given):
+        method = level.callee.rpartition(".")[2].lower()
+        if self.powershell and not isinstance(level.receiver, _Text):
+            if method == "concat":
+                return self._joined(_Text(""), given)
+            if method == "format" and isinstance(given[0], _Text):
+                return self._formatted(given[0], given[1:])
+        return super()._called(level, given)
+
+
+def further_refusal(readings, tool, names_config):
+    """`built_refusal` by `_Further`, for a command that it allowed. A name with an unknown value in it, which
+    may be the machine config's, is refused too."""
+    spent = [0]
+    try:
+        built = dict.fromkeys(value for reading in dict.fromkeys(readings)
+                              for value in built_writes(reading, tool, spent, _Further))
+    except _TooMuch:
+        return WORK_REFUSAL
+    if any("verify-trust.json" in value.lower() for value in built):
+        return STORE_REFUSAL
+    if any(map(scope_spelled.unknown_config, built)) or any(
+            map(names_config, filter(_TRUST_NAME_RE.search, built))):
+        return scope_guard._AUTO_REFUSAL  # pylint: disable=protected-access
+    return None
 
 
 def refusal(data):
@@ -558,9 +612,13 @@ def refusal(data):
     # pylint: disable=protected-access
     tool, cwd = data["tool_name"], data.get("cwd")
     command = scope_guard._strip_heredocs(data["tool_input"]["command"], tool, "prose")
-    readings = (scope_guard._without_message_arguments(reading, tool) for reading in scope_guard._joined(command))
+    readings = [scope_guard._without_message_arguments(reading, tool) for reading in scope_guard._joined(command)]
     real = functools.lru_cache(maxsize=None)(os.path.realpath)  # for this one decision
-    return built_refusal(readings, tool, lambda text: scope_guard._machine_config_named(text, cwd, True, real=real))
+
+    def names_config(text):
+        return scope_guard._machine_config_named(text, cwd, True, real=real)
+
+    return built_refusal(readings, tool, names_config) or further_refusal(readings, tool, names_config)
 
 
 def main():

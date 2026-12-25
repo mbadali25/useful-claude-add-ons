@@ -986,7 +986,7 @@
     ]
    }
   ],
-  "mutations_total": 4167,
+  "mutations_total": 4171,
   "stays_in_core": [
    ".crew/codemap/install-scripts.md",
    ".crew/verify.json",
@@ -1095,6 +1095,7 @@
    "plugin/crew/hooks/scripts/scope_fold.py",
    "plugin/crew/hooks/scripts/scope_guard.py",
    "plugin/crew/hooks/scripts/scope_report.py",
+   "plugin/crew/hooks/scripts/scope_spelled.py",
    "plugin/crew/hooks/scripts/verify-gate.sh",
    "plugin/crew/hooks/scripts/verify_fingerprint.py",
    "plugin/crew/hooks/scripts/verify_record.py",

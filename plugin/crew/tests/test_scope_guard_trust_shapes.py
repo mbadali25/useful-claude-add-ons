@@ -606,9 +606,10 @@ def test_a_command_with_no_continuation_is_judged_once(monkeypatch):
 
     assert refusal("Bash", "ls docs") is None
     # Once for the cheap checks, once for the scans (CLDDEV-215 review 6), then once for the
-    # paths held in variables (CLDDEV-319).
+    # paths held in variables (CLDDEV-319) and once for their spelling (CLDDEV-321).
     assert seen[:2] == [("ls docs", False), ("ls docs", True)]
-    assert [(reading, type(deep)) for reading, deep in seen[2:]] == [("ls docs", scope_guard.scope_data.Budget)]
+    assert [(reading, type(deep)) for reading, deep in seen[2:]] == [
+        ("ls docs", scope_guard.scope_data.Budget), ("ls docs", scope_guard.scope_spelled.Added)]
 
 
 @pytest.mark.wallclock

@@ -10,6 +10,7 @@ import scope_built
 import scope_data
 import scope_fold
 import scope_guard
+import scope_spelled
 from complexity import cpu_units
 
 N = "config" + ".json"
@@ -47,6 +48,8 @@ def rows(named):
 
 
 BLOCKED = {
+    "dotted-folder-kept-wildcard": f"cp {N} ~/.claude./.claude/cre*",
+    "list-outside-home": f"cp x /srv/me/.cl{{aude,x}}/cr{{ew,x}}/{N}",
     # A wildcard in a folder's or the file's name.
     "glob-redirect": f"echo x > {R}/cre*/{N}",
     "glob-cp": f"cp x {R}/cre*/{N}",
@@ -142,6 +145,7 @@ BLOCKED = {
     "file-trailing-dot": f"cp x {R}/$C/{N}.",
     # A dot that ends a name is dropped on Windows only, so the name with it is another folder too.
     "cd-in-steps": "cd; cd .cl*; cp x cre*",
+    "xcopy-switch-wildcard": f"xcopy {N} ~/.claude/cre* /Y",
     "xcopy-switch": f"C=crew; xcopy {N} $HOME/.claude/$C //Y",
     "dotted-folder-kept": f"C=../crew; cp {N} ~/.claude./.claude/$C",
     "dotted-folder-kept-file": f"C=../crew; cp x ~/.claude./.claude/$C/{N}",
@@ -202,7 +206,7 @@ ALLOWED = {
     "windows-glob-with-spaces": 'cp "/c/Program Files (x86)/App"/a*.dll "/c/Users/John Smith/out dir/"',
     "windows-backslashes":
         f'cp "C:\\\\Users\\\\John Smith\\\\a b.json" "C:\\\\Users\\\\John Smith\\\\repo\\\\{N}"; ls crew',
-    "folder-and-back": "python x.py *.md sub/..",
+    "folder-and-back": "ls crew; python x.py *.md sub/..",
     "folder-listed-in-shell-text": f"wsl -e sh -c 'date; ls -la {R}/crew/'",
     "folder-given-to-a-program": f"python x.py {R}/crew *.md",
     "awk": f"awk '{{print $1,$2}}' plugin/crew/{N}",
@@ -286,6 +290,36 @@ def test_a_powershell_spelling_that_may_be_the_config_is_refused(command):
     assert refusal(command, "PowerShell") == AUTO
 
 
+# The reviewer's shapes on `3d477bd5`: what the first fold reads has to stand, whatever the further one makes of it.
+_PARTS = {"plus": ("('~/.cla'+'ude/crew')", "('config'+'.json')"),
+          "join": ("(-join ('~/.cla','ude/crew'))", "('config','.json' -join '')")}
+_FORMS = {"child-first": "-ChildPath {f} -Path {d}", "path-first": "-Path {d} -ChildPath {f}",
+          "literal": "-ChildPath {f} -LiteralPath {d}", "resolve": "-Resolve -ChildPath {f} -Path {d}",
+          "resolve-false": "-Resolve:$false -ChildPath {f} -Path {d}",
+          "resolve-false-last": "-ChildPath {f} -Path {d} -Resolve:$false"}
+_USES = {"piped": "{j} | Remove-Item", "assigned": "$p = {j}; Remove-Item $p",
+         "assigned-set": "$p = {j}\nSet-Content $p x", "group": "Set-Content ({j}) x"}
+BUILT_JOINS = {f"{parts}-{form}-{use}": command.format(j="Join-Path " + given.format(d=folder, f=name))
+               for parts, (folder, name) in _PARTS.items() for form, given in _FORMS.items()
+               for use, command in _USES.items()}
+
+
+@rows(BUILT_JOINS)
+def test_a_built_join_in_any_order_is_refused(command):
+    assert refusal(command, "PowerShell") == AUTO
+
+
+def test_what_the_first_reading_refuses_is_not_judged_again(monkeypatch):
+    """The added passes come last and only add: neither is asked about what the pass before it refuses."""
+    asked = []
+    monkeypatch.setattr(scope_spelled.Added, "refusal", lambda *_args: asked.append("spelled"))
+    monkeypatch.setattr(scope_fold, "further_refusal", lambda *_args: asked.append("fold"))
+
+    assert refusal(f"D=~/.claude; C=crew; cp x {HELD}") == AUTO
+    assert refusal(BUILT_JOINS["plus-child-first-piped"], "PowerShell") == AUTO
+    assert asked == ["spelled"]     # for the join, whose own refusal comes after it, from the first fold
+
+
 POWERSHELL_ALLOWED = {
     "glob-read": f"Get-Content {P}/cre*/{N}",
     "glob-other-folder": f"Set-Content {P}/plug*/{N} x",
@@ -334,12 +368,6 @@ def test_a_prefix_makes_nothing_allowed_that_was_refused(command):
     assert refusal(command) == AUTO
 
 
-def test_the_first_pass_reads_shell_text_on_its_own():
-    """Not through `trust_refusal`, where the spelled pass refuses it as well."""
-    command = f"bash -c 'cat x > \"{SPACED}\"'"
-    assert scope_data.Budget().refusal(command, "Bash", True, AUTO) == AUTO
-
-
 def test_a_wildcard_matches_as_the_shell_matches_it():
     """`_may_match` beside a plain matcher: a wildcard holds no `/`, an unknown value may."""
     # pylint: disable=protected-access
@@ -355,10 +383,10 @@ def test_a_wildcard_matches_as_the_shell_matches_it():
     for _ in range(4000):
         target = "/" + "".join(rng.choice("ab/") for _ in range(rng.randint(1, 6)))
         shown = "".join(rng.choice("ab/\1\2") for _ in range(rng.randint(1, 6)))
-        assert scope_data._may_match(shown, target) == matches(shown, target), (shown, target)
+        assert scope_spelled._may_match(shown, target) == matches(shown, target), (shown, target)
 
 
-OVER = "ran out of time reading this command's variables"
+OVER = "ran out of time reading this command's"
 
 
 def test_the_spelled_reading_shares_the_time_limit(monkeypatch):
@@ -404,9 +432,10 @@ def test_random_spellings_are_judged_in_bounded_time(seed):
     "powershell-backslash": ("PowerShell", 'rm "~\\"*', True),
     "powershell-in-bash": ("Bash", "pw''sh -c 'rm ~\\\".cl*\"'", True),
 }.values(), ids=lambda one: None)
-def test_only_a_command_that_no_spelling_makes_the_config_is_not_read_again(tool, command, read):
+def test_only_a_command_that_no_spelling_makes_the_config_is_not_read_again(tool, command, read, monkeypatch):
     """The reading of a large JSON body took as long again as half of the other rules (CLDDEV-322)."""
     asked = []
-    scope_data.Budget().refusal(command, tool, False, "no", lambda *_: asked.append(1) or ())
+    monkeypatch.setattr(scope_spelled, "spelled", lambda *_args: asked.append(1) or ())
+    scope_spelled.Added(scope_data.Budget(), vars(scope_guard)).refusal(command, tool, False, "no")
 
     assert bool(asked) is read
