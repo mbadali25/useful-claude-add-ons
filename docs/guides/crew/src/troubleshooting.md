@@ -623,6 +623,9 @@ trusted on first sight). `status` shows the verdict, `revoke` removes a repo, `d
   `${` the shell would leave open before an import call: close each one.
 - “Ran out of its work limit” means the command is too large or too nested for the guard to read
   in time. A command it cannot judge is refused, never allowed: split it into smaller commands.
+- “Ran out of time reading the scripts this command names” means the scripts that the command hands a word
+  such as `approve` to took more than 4 seconds to read, or the hook had little time left. Name fewer
+  scripts in one command. On a busy machine, retry.
 - “Was still being judged after 9 s” means a shell command longer than 4,096 characters took
   longer than that to check, so the guard stopped checking and refused it. A busy machine can
   cause this for a very large command body: retry, or split it into smaller commands.

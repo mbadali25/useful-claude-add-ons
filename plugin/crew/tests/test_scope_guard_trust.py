@@ -39,11 +39,19 @@ or `.py.bak`, the trust script under ANY other extension run by an interpreter,
 cast property for an `Add-*` function, and the bold shape read as Bash.
 `test_scope_guard_trust_shapes.py` holds the in-process cases.
 """
+import io
+import itertools
+import json
 import os
+import sys
+import threading
+import time
+import types
 
 import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
+import scope_built
 import scope_guard
 from scope_fixtures import FLAVOUR_MATRIX, make_repo, run_hook
 
@@ -262,6 +270,112 @@ def test_a_verb_handed_to_a_script_the_guard_cannot_read_is_still_refused(flavou
     code, _, err = _shell(flavour, repo, command, tool)
 
     assert (code, "SCOPE GUARD" in err) == (2, True)
+
+
+# --- the time the named scripts take to read (CLDDEV-287): once each, in one limit ---
+
+_LARGE = "# a pull request review helper, line after line\n" * 40_000  # just under 2 MB
+
+
+def _named(*paths):
+    return "; ".join(f"python3 {path} approve 870" for path in paths)
+
+
+def _why(command):
+    data = {"tool_name": "Bash", "tool_input": {"command": command}}
+    return scope_guard.trust_refusal(data) or scope_guard.shell_refusal(command, None, tool="Bash")
+
+
+def test_a_script_named_many_times_is_read_once(tmp_path, monkeypatch):
+    path, read, real = _script(tmp_path, "bb.py", _LARGE), [], scope_built.script_bytes
+    monkeypatch.setattr(scope_built, "SCRIPT_SECONDS", 120.0)  # the reads, not the time
+    monkeypatch.setattr(scope_built, "script_bytes", lambda name: read.append(name) or real(name))
+
+    assert _why(_named(*[path] * 20)) is None
+    assert read == [path]
+
+
+@pytest.mark.wallclock
+def test_a_large_script_named_as_often_as_fits_is_decided_by_the_hook_in_time(repo, tmp_path):
+    """In a command short enough to be judged in the hook's own process."""
+    script, started = _script(tmp_path, "b.py", _LARGE), time.monotonic()
+    command = ";".join([f"{script} approve"] * 80)[:scope_guard._INLINE_LIMIT]  # pylint: disable=protected-access
+
+    code, _, err = _shell("module", repo, command.rpartition(";")[0])
+
+    assert (code, err) == (0, "")
+    assert time.monotonic() - started < 15
+
+
+def test_the_next_decision_reads_a_script_again(tmp_path):
+    path = _script(tmp_path, "bb.py", "print(1)\n")
+    assert _why(_named(path)) is None
+    _script(tmp_path, "bb.py", "import verify_trust\n")
+
+    assert _why(_named(path))
+
+
+@pytest.mark.parametrize("count, refused", [(1, False), (6, True)])
+def test_all_the_scripts_of_a_command_share_one_time_limit(count, refused, tmp_path, monkeypatch):
+    """On a clock that moves one second each time it is read, one script fits and six do not."""
+    paths = [_script(tmp_path, f"b{n}.py", "print(1)\n") for n in range(count)]
+    ticks = itertools.count()
+    monkeypatch.setattr(scope_built, "time", types.SimpleNamespace(
+        monotonic=lambda: next(ticks), time=time.time))
+    monkeypatch.setattr(scope_built, "SCRIPT_SECONDS", 12.0)
+
+    reason = _why(_named(*paths))
+
+    assert ("ran out of time" in reason) if refused else reason is None
+
+
+def test_no_script_is_read_when_the_hook_is_about_to_end(tmp_path, monkeypatch):
+    path = _script(tmp_path, "bb.py", "print(1)\n")
+    monkeypatch.setenv(scope_built.END_VARIABLE, str(int(time.time() * 1000) + 1_000))
+    assert "ran out of time" in _why(_named(path))
+
+    monkeypatch.setenv(scope_built.END_VARIABLE, str(int(time.time() * 1000) + 60_000))
+    assert _why(_named(path)) is None
+
+
+def test_a_read_that_never_returns_is_a_refusal(tmp_path, monkeypatch):
+    path, release, returned = _script(tmp_path, "bb.py", "print(1)\n"), threading.Event(), []
+    monkeypatch.setattr(scope_built, "SCRIPT_SECONDS", 0.2)
+    monkeypatch.setattr(scope_built, "script_bytes", lambda name: returned.append(release.wait(60)))
+    try:
+        assert "ran out of time" in _why(_named(path))
+        assert not returned     # refused while the read still hung
+    finally:
+        release.set()
+
+
+@pytest.mark.parametrize("body", ["import verify_trust\n", "import subprocess\n"])
+def test_a_clean_script_vouches_for_no_other(body, tmp_path):
+    clean = _script(tmp_path, "bb.py", "print(1)\n")
+    assert _why(_named(clean, clean, _script(tmp_path, "cc.py", body)))
+
+
+@pytest.mark.parametrize("mode, check", [
+    ("off", "trust"), ("report", "trust"), ("auto", "trust"), ("block", "trust"),
+    ("report", "shell"), ("auto", "shell"), ("block", "shell")])
+def test_an_error_while_a_script_is_read_is_a_refusal_in_every_mode(mode, check, tmp_path, monkeypatch, capsys):
+    """The shell check also reads what the trust check drops (a here-document's body), and an
+    error there was allowed under `report`. Under `off` it does not run."""
+    root = make_repo(tmp_path, mode=mode)
+    command = _named(_script(tmp_path, "bb.py", "print(1)\n"))
+
+    def broken(_name):
+        raise ValueError("injected")
+    monkeypatch.setattr(scope_built, "script_bytes", broken)
+    if check == "shell":
+        monkeypatch.setattr(scope_guard, "trust_refusal", lambda data: None)
+    raw = json.dumps({"tool_name": "Bash", "cwd": str(root), "tool_input": {"command": command}})
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(raw.encode())))
+    monkeypatch.setattr(sys, "argv", ["scope_guard.py"])
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(root))
+
+    assert scope_guard.main() == 2
+    assert "could not judge the scripts this command names (ValueError)" in capsys.readouterr().err
 
 
 # --- hardening of the clean-script rule (PR 829 review): fail closed -------------
