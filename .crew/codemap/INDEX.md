@@ -28,7 +28,7 @@ two apart does the cheap thing. The writer now records
 a squash.
 
 **The anchor line's shape is load-bearing.** `_ANCHOR_RE` must start the line
-with `anchor:`, then the sha (7-40 hex, optionally `repo@sha`) ending at a word
+with `anchor:`, then the sha (7-40 hex or exactly 64, optionally `repo@sha`) ending at a word
 boundary, on that same line. Since CLDDEV-140 a note may follow the sha on the
 same line (`anchor: repo@c08cfe6 (origin/main tip)` is read as anchored); before
 that the pattern ended `\s*$`, so any trailing text put the map into
