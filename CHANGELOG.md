@@ -240,6 +240,13 @@ read entries under any `## [` heading.
 - crew 1.3.322: re-bump only - commits 44d5ade84 and a773b5b0c (PR #925, tests only: the guard timing limits are in calibration units, not seconds) changed plugin/crew after 1.3.321 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 - crew 1.3.340: re-bump only - set by the merge of main into the CLDDEV-200 branch (PR #946), before the BUDGETS.md count fix changed plugin/crew; the change is recorded under the crew 1.3.341 entry
 
+### Fixed - crew 1.3.346 - batch: CLDDEV-325
+
+#### Fixed - crew: `test_the_shells_agree` no longer fails at random (CLDDEV-325)
+
+- **Summary.** Test only: a background job in one generated case could write its marker into the next
+  case. Each case's output now goes through a pipe that ends when its jobs do. No guard code changed.
+
 ### Security - crew 1.3.344: scope guard refuses a copy or unpack into a folder it cannot follow (CLDDEV-324)
 
 - **Summary.** The scope guard now refuses to unpack an archive, or copy or move a folder, where the files may land in the home folder, a folder above it or `~/.claude`.
