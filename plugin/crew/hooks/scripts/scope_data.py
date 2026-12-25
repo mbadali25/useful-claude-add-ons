@@ -7,6 +7,7 @@ What is only data is found here, and nothing is run:
 * `without_reads`: a command that only reads and prints, without what it reads.
 * `without_git_names`: a revision's path and a date format, not read as a config folder and a copy
   (CLDDEV-288).
+* `escaped_quotes`: each backslash bash itself takes off a quote, not read as the folder `/` (CLDDEV-288).
 * `only_compiles`: a wildcard's files are compiled by `py_compile`, not run.
 * `blank_message_literals`: the command without its literal commit and PR messages.
 * `slashed_trust_name`, `calls_wildcard`: two shapes the guard refuses (CLDDEV-294).
@@ -477,6 +478,66 @@ def without_git_names(command):
     if commands is None or names is None or not all(_is_inert(words, names) for words in others):
         return command
     return _COMMIT_DATE_RE.sub(r"\1_", _REVISION_PATH_RE.sub(r"\1,", command))
+
+
+# One piece of a command whose quotes are plain to follow. A backtick, a here-document, `<(`, a comment
+# and an unquoted wildcard or brace are no piece on purpose, and `_WHOLE_VARIABLE_RE` stops at `$(`, `${` and `$'`.
+_ESCAPE_PIECE_RE = re.compile(
+    r"""'[^']*'|"(?:[^"\\`]|\\[\s\S])*"|\\[\s\S]|<(?![<(])|>(?!\()|[^\\'"`<>#\r*?\[{]+""")
+_ESCAPED_QUOTE_RE = re.compile(r"""(?<!["'\\])\\(?=")""")
+# Read without quotes and backslashes. A Windows shell gets the backslash back, since Git Bash escapes
+# a quote again for it; the other names may lead to the config in a way the guard does not follow.
+_ESCAPE_UNSURE_RE = re.compile(
+    r"(?<![\w-])(?:cmd|comspec|pwsh|powershell|wsl|popd)(?![\w-])|xcopy|robocopy|\.(?:bat|cmd)\b"
+    r"|claude~|home|userprofile|environ|getenv|\$\w+\$", re.I)
+# A program that decodes, spells or turns round text may build any path, and so may one that joins pieces.
+_BUILT_TEXT_RE = re.compile(
+    r"base64|b64|b32|b16|b85|hex|codecs|decode|(?<!\w)(?:chr|exec|eval|reversed|unpack|pack|atob|rev|xxd)(?!\w)"
+    r"|charcode|codepoint|bytes|bytearray|translate|maketrans|::\s*-|\\(?:x[\da-f]|u[\da-f{]|N\{|o?[0-7]{2})", re.I)
+_JOINED_NAME_RE = re.compile(r"\.claude|config|verify", re.I)
+# `/`, a drive such as `/c` or `C:`, also right behind an option, a wildcard under `/`, the last folder
+# `-`, any `~` and `..`.
+_LOOSE_FOLDER_RE = re.compile(
+    r"""(?:(?<![^\s'"=(,])|(?<![\w-])-{1,2}[A-Za-z]{1,40}=?)(?:/+(?:(?:mnt/|cygdrive/)?[A-Za-z]/*)?|[A-Za-z]:/*)"""
+    r"""(?=[\s'"\\;&|),]|$)|(?<!\S)-(?!\S)|(?<!\S)-;|~|(?<!\.)\.\.(?!\.)"""
+    r"""|(?<![^\s'"=(,])(?:[A-Za-z]:)?/[\w./-]*[*?\[{]|\{/""")
+_WHOLE_VARIABLE_RE = re.compile(r"\$(?!\w+/\w)(\w*)")
+_ASSIGNED_RE = re.compile(r"(?<!\w)(\w+)=")
+
+
+def escaped_quotes(command, tool, cwd, machine):
+    """Where a backslash stands that only escapes a double quote, in a Bash command as given (CLDDEV-288).
+
+    Bash takes that backslash off, so it is no folder `/`. Empty when any part of the command is
+    not plain to follow: the refusal it caused by accident may then be the only one. So it is where
+    `cwd` is above the config `machine` or in its folder, since any bare name may then lead there."""
+    if tool != "Bash" or '\\"' not in command or len(command) > TEXT_ONLY_LIMIT or not machine:
+        return frozenset()
+    current = os.path.normcase(os.path.realpath(cwd or os.getcwd())).rstrip(os.sep) + os.sep
+    if machine.startswith(current) or _LOOSE_FOLDER_RE.search(command) or (
+            _ESCAPE_UNSURE_RE.search(re.sub(r"[\"'\\]", "", command)) or _BUILT_TEXT_RE.search(command)) or (
+            _JOINED_NAME_RE.search(re.sub(r"[^\w.]", "", command))):
+        return frozenset()
+    assigned = set(_ASSIGNED_RE.findall(command))
+    if any(used[1] not in assigned for used in _WHOLE_VARIABLE_RE.finditer(command)):
+        return frozenset()
+    found, pos = set(), 0
+    while pos < len(command):
+        piece = _ESCAPE_PIECE_RE.match(command, pos)
+        if not piece:
+            return frozenset()
+        if command[pos] != "'":
+            found.update(hit.start() for hit in _ESCAPED_QUOTE_RE.finditer(command, pos, piece.end()))
+        pos = piece.end()
+    return frozenset(found)
+
+
+def without_escapes(words, quotes):
+    """The guard's (word, position) pairs without each `/` that is an escaped quote. It goes before
+    the guard keeps one position for each word, so that it never takes the place of a real `/`."""
+    if not isinstance(quotes, frozenset):
+        return words
+    return (item for item in words if item[0] != "/" or item[1] not in quotes)
 
 
 # The Bash words `reaches` can follow. Each alternative starts differently and none can end
