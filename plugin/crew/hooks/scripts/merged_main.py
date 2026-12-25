@@ -24,15 +24,18 @@ against the same branch the scope base does. A configured branch that names no
 commit is could-not-tell with T-0061's own reason, never a fall back.
 
 It never applies -- behaviour is exactly the recorded-start diff -- when:
-  * HEAD's branch IS `<ref>` (or `<ref>` without `origin/`): there
+  * HEAD's branch IS the branch `<ref>` names, whatever its spelling or its
+    remote (`_integration_branch`, full refs compared; CLDDEV-168): there
     `merge-base HEAD <ref>` is HEAD and every commit since the start is the
     ticket's own (the `scope_base.py` docstring's on-main case);
   * the merged commit is an ancestor of the start: no merge of `<ref>` past
     the start is reachable from HEAD.
 
 COULD NOT TELL. No base branch names a commit (or the configured one does
-not), HEAD is detached, or git gives no answer: `resolve` returns `commit None`, `applies False` and a reason that
-starts "could not tell". Nothing is dropped, and every line derived from it
+not), HEAD is detached, `<ref>` is not one branch (a tag, a tag sharing its
+name, a bare commit, a remote-tracking ref no single remote owns, another
+letter case), or git gives no answer: `resolve` returns `commit None`,
+`applies False` and a reason that starts "could not tell". Nothing is dropped, and every line derived from it
 (manifest, review-patch stderr, the prompt's bundle block, the audit verdict,
 the receipt check) says so -- an unknown never reads as "nothing merged".
 
@@ -64,6 +67,45 @@ def _is_ancestor(root, older, newer):
     return {0: True, 1: False}.get(done.returncode)
 
 
+def _integration_branch(root, ref, branch):
+    """`(full, None)`: the local branch HEAD carries when it is ON `ref`, as a full
+    `refs/heads/<x>`; or `(None, why)` when that could not be told. `branch` is HEAD's
+    own full ref.
+
+    git resolves `ref`, so every spelling (`x`, `heads/x`, `refs/heads/x`, `<r>/x`,
+    `remotes/<r>/x`, `refs/remotes/<r>/x`) reaches the full ref git itself uses, and a
+    remote is taken off by the names `git remote` lists (a remote's name may hold `/`).
+    The same rules as `crew_refresh_check.integration_branch_names`, which cannot be
+    imported here: that module imports this one. Both refs must also be listed by
+    `for-each-ref` letter for letter: on a case-insensitive disk git answers for
+    `Develop` with `develop`'s commit, and the two would compare as different branches."""
+    full = crew_common.git_out(root, "rev-parse", "--verify", "--quiet",
+                               "--symbolic-full-name", ref)
+    if not full:
+        return None, "git resolves it to no single ref (a tag of the same name, or no branch)"
+    listed = crew_common.git_out(root, "for-each-ref", "--format=%(refname)",
+                                 "refs/heads", "refs/remotes")
+    if listed is None:
+        return None, "git could not list the branches"
+    for name in (full, branch):
+        if name not in listed.splitlines():
+            return None, f"{name} is not a branch git lists under that exact name"
+    if full.startswith("refs/heads/"):
+        return full, None
+    remotes = crew_common.git_out(root, "remote")
+    if remotes is None:
+        return None, "git could not list the remotes"
+    rest = full.removeprefix("refs/remotes/")
+    owners = [name for name in remotes.split() if rest.startswith(name + "/")]
+    if len(owners) != 1:
+        return None, f"{len(owners)} configured remotes match {full}, not one"
+    name = rest[len(owners[0]) + 1:]
+    if name == "HEAD":
+        # Only a remote HEAD that is no symbolic ref gets here: it names no branch.
+        return None, f"{full} names no branch"
+    return "refs/heads/" + name, None
+
+
 def resolve(root, base_sha, head="HEAD"):
     """{"ref", "commit", "applies", "reason"} for the ticket that started at
     `base_sha`. `commit` is None only on could-not-tell. `head` is the commit
@@ -78,16 +120,21 @@ def resolve(root, base_sha, head="HEAD"):
         return {"ref": None, "commit": None, "applies": False,
                 "reason": f"{UNKNOWN}: no integration ref (origin/HEAD, origin/main, main) "
                           "names a commit here; nothing dropped"}
-    branch = crew_common.git_out(root, "symbolic-ref", "--quiet", "--short", "HEAD")
+    branch = crew_common.git_out(root, "symbolic-ref", "--quiet", "HEAD")
     if not branch:
         return {"ref": ref, "commit": None, "applies": False,
                 "reason": f"{UNKNOWN}: HEAD is detached, so which commits since the start "
                           f"are {ref}'s cannot be told; nothing dropped"}
-    if branch in (ref, ref.removeprefix("origin/")):
+    integration, why = _integration_branch(root, ref, branch)
+    if why:
+        return {"ref": ref, "commit": None, "applies": False,
+                "reason": f"{UNKNOWN}: whether HEAD is on the branch {ref} names "
+                          f"(tickets.baseBranch, else the default) - {why}; nothing dropped"}
+    if branch == integration:
         return {"ref": ref, "commit": crew_common.git_out(root, "rev-parse", head),
                 "applies": False,
-                "reason": f"HEAD is on {branch} itself; every commit since the start is "
-                          "this ticket's; nothing dropped"}
+                "reason": f"HEAD is on {branch.removeprefix('refs/heads/')} itself; every commit "
+                          "since the start is this ticket's; nothing dropped"}
     commit = crew_common.git_out(root, "merge-base", head, ref)
     if not commit:
         return {"ref": ref, "commit": None, "applies": False,

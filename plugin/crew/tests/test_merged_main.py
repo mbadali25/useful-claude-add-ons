@@ -5,6 +5,7 @@ to leave out a path byte-identical to it (T-0100).
 The unknown never collapses into "nothing merged" or "everything merged":
 each could-not-tell cause drops nothing and says so.
 """
+import json
 import os
 
 import pytest
@@ -155,6 +156,176 @@ def test_the_configured_base_branch_is_the_integration_ref(tmp_path):
     assert ((on_branch["ref"], on_branch["commit"], on_branch["applies"]),
             (on_development["applies"], "HEAD is on development itself" in on_development["reason"])
             ) == (("origin/development", merged, True), (False, True))
+
+
+# --- CLDDEV-168: HEAD's branch and <ref> are compared as full refs --------------
+
+# Every spelling of `main` a `tickets.baseBranch` may hold, for three remotes, one of
+# them with a `/` in its name.
+_SPELLINGS = ["main", "origin/main", "refs/heads/main", "heads/main", "remotes/origin/main",
+              "refs/remotes/origin/main", "upstream/main", "a/b/main", "refs/remotes/a/b/main"]
+
+
+def _configure_base(root, value):
+    write(root, ".crew/config.json", json.dumps({"tickets": {"baseBranch": value}}) + "\n")
+
+
+def _track_main(root, commit):
+    """`main` on the remotes `origin`, `upstream` and `a/b`, all at `commit`."""
+    url = git(root, "remote", "get-url", "origin")
+    for remote in ("upstream", "a/b"):
+        git(root, "remote", "add", remote, url)
+    for remote in ("origin", "upstream", "a/b"):
+        git(root, "update-ref", f"refs/remotes/{remote}/main", commit)
+
+
+@pytest.mark.parametrize("spelling", _SPELLINGS)
+def test_head_on_the_integration_branch_never_applies_whatever_the_spelling(tmp_path, spelling):
+    """The defect: with `refs/heads/main` the ticket's own commit on main read as merged
+    main, and the review bundle and the audit left its paths out."""
+    root, _, sha = build(tmp_path)
+    git(root, "checkout", "-q", "main")
+    head = ticket_commit(root, "src/t.txt", "ticket line\n")
+    _track_main(root, head)
+    _configure_base(root, spelling)
+
+    got = merged_main.resolve(str(root), sha["base"])
+
+    assert (got["applies"], got["commit"]) == (False, head), got
+    assert "HEAD is on main itself" in got["reason"], got
+
+
+@pytest.mark.parametrize("spelling", _SPELLINGS)
+def test_a_ticket_branch_that_merged_main_applies_whatever_the_spelling(tmp_path, spelling):
+    root, upstream, sha = build(tmp_path)
+    ticket_commit(root, "src/t.txt", "ticket line\n")
+    advance_main(upstream)
+    merged = merge_main(root)
+    _track_main(root, merged)
+    git(root, "branch", "-f", "main", merged)
+    _configure_base(root, spelling)
+
+    got = merged_main.resolve(str(root), sha["base"])
+
+    assert (got["applies"], got["commit"]) == (True, merged), got
+
+
+def test_a_local_branch_named_like_the_remote_ref_is_a_ticket_branch(tmp_path):
+    """`refs/heads/origin/main` is not `refs/remotes/origin/main`, nor local `main`."""
+    root, upstream, sha = build(tmp_path, branch="origin/main")
+    ticket_commit(root, "src/t.txt", "ticket line\n")
+    advance_main(upstream)
+    git(root, "fetch", "-q", "origin")
+    git(root, "merge", "-q", "--no-edit", "refs/remotes/origin/main")
+    merged = git(root, "rev-parse", "refs/remotes/origin/main")
+    _configure_base(root, "refs/remotes/origin/main")
+
+    got = merged_main.resolve(str(root), sha["base"])
+
+    assert (got["applies"], got["commit"]) == (True, merged), got
+
+
+def _tag_named_as_the_base(_monkeypatch, root):
+    git(root, "tag", "trunk", "origin/main")
+    git(root, "branch", "trunk", "origin/main")
+    _configure_base(root, "trunk")
+
+
+def _base_is_a_tag(_monkeypatch, root):
+    git(root, "tag", "v1", "origin/main")
+    _configure_base(root, "v1")
+
+
+def _base_is_a_bare_commit(_monkeypatch, root):
+    _configure_base(root, git(root, "rev-parse", "origin/main"))
+
+
+def _two_remotes_prefix_the_ref(_monkeypatch, root):
+    git(root, "update-ref", "refs/remotes/fork/up/main", "origin/main")
+    for remote in ("fork", "fork/up"):
+        git(root, "config", f"remote.{remote}.url", "nowhere")
+    _configure_base(root, "refs/remotes/fork/up/main")
+
+
+def _remote_head_names_no_branch(_monkeypatch, root):
+    git(root, "update-ref", "--no-deref", "refs/remotes/origin/HEAD", "origin/main")
+    _configure_base(root, "origin/HEAD")
+
+
+def _git_fails(first):
+    def cause(monkeypatch, _root):
+        real = crew_common.git_out
+        monkeypatch.setattr(crew_common, "git_out", lambda root, *args: (
+            None if first in args else real(root, *args)))
+    return cause
+
+
+def _ref_in_the_wrong_letter_case(monkeypatch, root):
+    """On a case-insensitive disk git answers for `Trunk` with `trunk`'s commit and calls
+    it `refs/heads/Trunk`. Faked, so every platform runs the same state."""
+    git(root, "branch", "trunk", "origin/main")
+    real = crew_common.git_out
+
+    def fake(top, *args):
+        got = real(top, *(str(arg).replace("Trunk", "trunk") for arg in args))
+        asked = "--symbolic-full-name" in args and args[-1].endswith("Trunk")
+        return got.replace("trunk", "Trunk") if asked and got else got
+    monkeypatch.setattr(crew_common, "git_out", fake)
+    _configure_base(root, "refs/heads/Trunk")
+
+
+def _head_in_the_wrong_letter_case(monkeypatch, _root):
+    """`git checkout t-1` on such a disk leaves HEAD naming `refs/heads/t-1`."""
+    real = crew_common.git_out
+
+    def fake(top, *args):
+        got = real(top, *args)
+        return got.replace("T-1", "t-1") if args[-1:] == ("HEAD",) and "symbolic-ref" in args \
+            else got
+    monkeypatch.setattr(crew_common, "git_out", fake)
+
+
+@pytest.mark.parametrize("cause", [
+    _tag_named_as_the_base, _base_is_a_tag, _base_is_a_bare_commit, _two_remotes_prefix_the_ref,
+    _git_fails("--symbolic-full-name"), _git_fails("remote"), _git_fails("for-each-ref"),
+    _ref_in_the_wrong_letter_case, _head_in_the_wrong_letter_case, _remote_head_names_no_branch,
+],ids=["ambiguous-with-a-tag", "a-tag", "a-bare-commit", "two-remotes", "full-name-fails",
+        "remote-fails", "for-each-ref-fails", "ref-letter-case", "head-letter-case",
+        "remote-head"])
+def test_a_branch_that_cannot_be_told_drops_nothing(tmp_path, monkeypatch, cause):
+    """Each state holds a real merge of main, so an answer taken on a guess would apply."""
+    root, upstream, sha = build(tmp_path)
+    ticket_commit(root, "src/t.txt", "ticket line\n")
+    advance_main(upstream)
+    merge_main(root)
+    cause(monkeypatch, root)
+
+    got = merged_main.resolve(str(root), sha["base"])
+
+    assert (got["applies"], got["commit"], got["reason"].startswith("could not tell"),
+            got["reason"].endswith("nothing dropped")) == (False, None, True, True), got
+
+
+def test_a_detached_head_is_named_as_the_cause(tmp_path):
+    root, _, sha = build(tmp_path)
+    git(root, "checkout", "-q", "--detach")
+
+    got = merged_main.resolve(str(root), sha["base"])
+
+    assert got["reason"].startswith("could not tell: HEAD is detached"), got
+
+
+def test_a_tag_named_main_beside_the_default_main_is_could_not_tell(tmp_path):
+    """No remote and no baseBranch: the ref is `main`, and git resolves the tag."""
+    root = init_repo(tmp_path / "r")
+    base = git(root, "rev-parse", "HEAD")
+    git(root, "tag", "main")
+    ticket_commit(root, "src/t.txt", "ticket line\n")
+
+    got = merged_main.resolve(str(root), base)
+
+    assert (got["applies"], got["commit"], got["reason"].startswith("could not tell")) == (
+        False, None, True), got
 
 
 def test_is_ancestor_answers_true_false_and_none_when_git_cannot(tmp_path):
