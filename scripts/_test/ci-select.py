@@ -650,6 +650,24 @@ def case_a_crew_file_target_has_no_slow_or_wallclock_test():
                 expect(not marker.search(fh.read()), f"{target} has a slow/wallclock test")
 
 
+def case_every_guide_reader_is_run_by_a_local_verify_rule():
+    # CLDDEV-257: CI selected these for a guide change and no local rule ran
+    # them, so the failure showed only on the PR. READERS is the list;
+    # .crew/verify.json has to keep up with it.
+    matches = load(os.path.join(REPO, "plugin", "crew", "hooks", "scripts", "crew_ticket.py"),
+                   "crew_ticket").path_matches
+    with open(os.path.join(REPO, ".crew", "verify.json"), encoding="utf-8") as fh:
+        rules = json.load(fh)["rules"]
+    wanted = [t for g, t in SEL.READERS if g == "docs/guides/crew/*.md"]
+    expect(wanted, "READERS maps no test file to docs/guides/crew/*.md")
+    # One path directly in src/ and one deeper: CI's `*` crosses `/`.
+    for path in ("docs/guides/crew/src/troubleshooting.md", "docs/guides/crew/src/sub/page.md"):
+        run_here = " ".join(cmd for rule in rules if any(matches(path, g) for g in rule["paths"])
+                            for cmd in rule["run"]).split()
+        for target in wanted:
+            expect(target in run_here, f"no verify.json rule matching {path} runs {target}")
+
+
 CASES = [(name[len("case_"):], fn) for name, fn in sorted(globals().items())
          if name.startswith("case_")]
 

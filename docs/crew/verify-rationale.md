@@ -536,3 +536,11 @@ T-0031: versioned interface contracts on the coordination channel crew-coord/<ch
 ## done-check2-gate
 
 L-0710 (feature half, review round 2 FIX, owner ruling 2026-10-08): /crew:done check 2's local path runs review_gate.gate_state and needs GATE VERIFIED, because an empty verify record plus a marker at HEAD both survive an uncommitted edit. The suite runs the exact command done.md prints on a throwaway repository under tmp_path (clean tree: VERIFIED; uncommitted edit: UNVERIFIED while the marker-only test would still pass) and fails if check 2 drops the command or the prose stops requiring its VERIFIED line - both mutations confirmed red by hand (sabotage*.py is harness, T-0087, so they are not registered there). 3 passed in 0.21s, 2026-10-08, Linux host at load average 12.
+
+## crew-guide-readers
+
+CLDDEV-257. A change under `docs/guides/crew/**/*.md` matched only the registration, standards-export and crew-keys rules, none of which run the crew tests that read those guides, so #884, #891 and #892 passed locally and failed in CI. The rule runs the five files `scripts/ci-select.py` READERS maps to `docs/guides/crew/*.md`, and `scripts/_test/ci-select.py` fails when READERS names a file no matching rule runs. `coveredBy: crew-suite` because that run already collects all five. No `seconds` yet: they have not been measured on Windows, and an unpriced rule runs rather than being deferred. reach: local - pytest over files in this checkout.
+
+## verify-rationale
+
+CLDDEV-257. `test_verify_rationale_migration.py` checks that the map's rule ids and this file's `##` sections match, in order, and no rule ran it. `coveredBy: crew-suite` because that run already collects it. No `seconds` yet: not measured on Windows. reach: local - reads this checkout and `git show` of the merge-base.
