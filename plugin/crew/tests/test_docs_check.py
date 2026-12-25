@@ -887,6 +887,30 @@ def test_an_unassembled_fragment_does_not_count_after_landing(tmp_path):
     assert verdict == "MISSING" and "no version bump" in reason, reason
 
 
+@pytest.mark.parametrize("layout", ["tag-shares-the-name", "unlisted-remote"])
+def test_an_unassembled_fragment_does_not_count_on_a_close_branch(tmp_path, layout):
+    # CLDDEV-168: which branch the ref names cannot be told here, but it is not `close`,
+    # so the lane still reads as landed and its fragment is still not enough.
+    root = _repo(tmp_path)
+    _git(root, "branch", "-m", "main", "master")
+    value = "master" if layout == "tag-shares-the-name" else "gone/master"
+    _write(root, ".crew/config.json", json.dumps({"tickets": {"baseBranch": value}}) + "\n")
+    _fragment_lane(root)
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "-m", "land on master")
+    if layout == "tag-shares-the-name":
+        _git(root, "tag", "master")
+    else:
+        _git(root, "update-ref", "refs/remotes/gone/master", "HEAD")
+    _git(root, "checkout", "-q", "-b", "close")
+    base = scope_base.resolve(str(root), T)[0]
+    assert crew_refresh_check.own_changes(str(root), base, T)["landed"] is True
+
+    verdict, reason = _verdict(_check(root), "CHANGELOG.md (crew 1.0.0)")
+
+    assert verdict == "MISSING" and "no version bump" in reason, reason
+
+
 def test_a_fragment_does_not_cover_a_version_the_ticket_sets(tmp_path):
     root = _repo(tmp_path, branch="feature")
     _fragment_lane(root)

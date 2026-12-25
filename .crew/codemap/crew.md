@@ -3723,7 +3723,7 @@ Re-derive with `/crew:onboard --refresh crew`.
   `excluded: not recorded by this manifest (unknown)` (T-0099)
   (`plugin/crew/hooks/scripts/review_prompt.py:111`).
 - DERIVED (T-0100, crew 1.0.202): `merged_main.resolve`
-  (`plugin/crew/hooks/scripts/merged_main.py:109`) names the latest merged
+  (`plugin/crew/hooks/scripts/merged_main.py:118`) names the latest merged
   integration commit, `git merge-base HEAD <ref>` with `<ref>` from T-0061's
   `scope_base.base_branch` (`tickets.baseBranch`, else origin/HEAD's target,
   origin/main, main); it never applies when HEAD is on the branch `<ref>` names or
@@ -3731,11 +3731,13 @@ Re-derive with `/crew:onboard --refresh crew`.
   with a reason starting `could not tell` for no ref, a configured base branch
   naming no commit (T-0061's own reason), a detached HEAD or a git error.
   DERIVED (CLDDEV-168): `_integration_branch`
-  (`plugin/crew/hooks/scripts/merged_main.py:70`) compares full refs, so
-  `refs/heads/main`, `heads/main` and `<remote>/main` all read as `main`; a tag, a
-  name a tag shares, a bare commit, no single owning remote, or a letter case
-  `git for-each-ref` does not list is could-not-tell.
-  `merged_main.keep` (`plugin/crew/hooks/scripts/merged_main.py:197`) is the one drop rule: a
+  (`plugin/crew/hooks/scripts/merged_main.py:72`) compares full refs, so
+  `refs/heads/main`, `heads/main` and `<remote>/main` all read as `main`, and HEAD's
+  short name equal to `<ref>` as spelled still counts. When git cannot settle the
+  branch (a tag shares its name, no single owning remote, an unlisted letter case,
+  a failed listing) it is could-not-tell only if HEAD's name ends the ref; any
+  other branch keeps the merged commit, which `own_changes` reads as landed.
+  `merged_main.keep` (`plugin/crew/hooks/scripts/merged_main.py:211`) is the one drop rule: a
   path stays when it differs from the start AND from the merged commit.
   `review_patch._ticket_base_tree`
   (`plugin/crew/hooks/scripts/review_patch.py:403`) builds the synthetic base
@@ -3752,7 +3754,7 @@ Re-derive with `/crew:onboard --refresh crew`.
   changed stays diffed from the start, and `_merged_field`
   (`plugin/crew/hooks/scripts/review_patch.py:700`) prints
   `diffed-from-merged=could-not-tell`. DERIVED (L-0770): `merged_main.pinned`
-  (`plugin/crew/hooks/scripts/merged_main.py:156`) answers for a named merged commit, and
+  (`plugin/crew/hooks/scripts/merged_main.py:170`) answers for a named merged commit, and
   `_ticket_base_tree` / `reviewed_bundle` take it as `merged=` in place of `resolve`. The completion audit
   applies the same rule in `changed_paths(top, base, merged)`
   (`plugin/crew/hooks/scripts/completion_audit.py`), where `_as_merged`
