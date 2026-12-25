@@ -149,6 +149,12 @@ any Copilot `kimi-*` pin, and the reverse.
 - **Where it may run:** only the top of a linked git worktree on a named branch that is not main, master, develop,
   development or trunk. The main checkout, a subdirectory, a detached HEAD, a non-repo and a `.crew` that is not a plain
   directory are `CODEX DEV REFUSED` (exit 4) and nothing is launched.
+- **The Touch allowlist (CLDDEV-200):** the run needs an active ticket whose spec has a valid `## Touch` list,
+  read once before launch; without one it is `CODEX DEV REFUSED` (4). A file git sees as changed, added or deleted
+  by the run and not covered by Touch is `CODEX DEV CHANGED FILES OUTSIDE TOUCH` (8). So is a change to the active
+  ticket's `spec.md` or `plan.md`, or to an `assume-unchanged` / `skip-worktree` entry. The allowlist is added on
+  top of the checks below and replaces none of them: a Touch entry does not permit writing a control file.
+  Gitignored files are still reported, not refused.
 - **Environment:** an allow-list (`ENV_ALLOW`), not the caller's whole environment. `OPENAI_API_KEY` passes when
   set; no value is printed or logged.
 - **Collected:** stdout is Codex's JSON events; the final message is relayed with secrets redacted. Codex does
@@ -207,21 +213,22 @@ any Copilot `kimi-*` pin, and the reverse.
   leaves; a commit forged locally, a rewind or a deletion is `CODEX DEV MOVED A REF OUTSIDE THE BRANCH` (8), and
   a remote that cannot be asked (offline, no credentials, unknown remote) is `CODEX DEV TREE UNKNOWN` (8), never a
   pass. A fetch followed by a new push to the remote before the check is also exit 8: fail closed. The control
-  files are compared before `ls-remote` runs, so it never runs on a git config Codex rewrote. A live write run against the real CLI is unprobed; the tests use a
-  fake `codex`.
+  files are compared before `ls-remote` runs, so it never runs on a git config Codex rewrote. The tests use a
+  fake `codex`; one live probe of the real CLI is recorded under Known limits.
 - **The sandbox is the control; the tripwire is best effort.** Codex's write sandbox is what keeps a run inside the
-  worktree. Everything exit 8 reports comes from a denylist of paths and refs checked after the run: it is meant to
-  fail safe, but it is not complete.
+  worktree. Exit 8 is judged after the run: the Touch allowlist for the worktree's git-visible files, and a
+  denylist of control paths and refs for the rest. It detects; it does not prevent, and it is not complete.
 
 ### Known limits
 
 - The command-line flag check does not cover every spelling of a sandbox override.
 - The ignored-file hash has no size cap: a worktree with large gitignored files makes every run read them twice.
-- `git update-index --assume-unchanged` can hide an edit from the tracked-file compare.
-- Behaviour against a real codex CLI and the Windows sandbox is not exercised by the tests (all use a fake
-  `codex`); a supervised probe is still to run.
+- `git update-index --assume-unchanged` can hide an edit from the main checkout's tracked-file compare.
+- The tests use a fake `codex`. One supervised live probe on Windows (codex-cli 0.179.0, 2026-12-24) gave exit 0
+  for an edit inside Touch and exit 8 for one outside. Whether the Windows sandbox blocks a write outside the
+  worktree was not probed.
 - A context-watch marker written mid-run gives exit 8. That fails safe: the run stops and reports.
-- The control-file check is a denylist; a follow-up ticket covers an allowlist redesign.
+- Outside the worktree's git-visible files the checks are still a denylist. Gitignored files are not held to Touch.
 
 ## Crew's agents on Kimi (L-0777)
 

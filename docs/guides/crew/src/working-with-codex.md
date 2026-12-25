@@ -63,19 +63,20 @@ are in `skills/crew-providers/alternative-providers.md`, "Codex dev run". Review
 file it names before you commit, not only `git diff`, which does not show untracked files.
 
 Codex's sandbox is the real control on where a dev run can write. What `crew_codex_dev.py` checks
-after the run (protected refs, control files such as `.crew/` and `.claude/`, sibling worktrees,
-the main checkout) is a **best-effort tripwire**: a denylist that is meant to fail safe, not a
-complete list of what a run could change.
+after the run is a **best-effort tripwire** that is meant to fail safe, not a complete one. A run
+needs an active ticket with a `## Touch` list, and a changed file outside that list stops it (exit 8).
+Protected refs, control files such as `.crew/` and `.claude/`, sibling worktrees and the main
+checkout are checked as well, whatever Touch says.
 
 ### Known limits
 
 - The command-line flag check does not cover every spelling of a sandbox override.
 - The hash of the worktree's gitignored files has no size cap.
-- `git update-index --assume-unchanged` can hide an edit from the tracked-file compare.
-- Behaviour against a real codex CLI and the Windows sandbox is not exercised by the tests, which
-  all use a fake `codex`. A supervised probe is still to run.
+- `git update-index --assume-unchanged` can hide an edit from the main checkout's tracked-file compare.
+- The tests use a fake `codex`. One live probe on Windows (codex-cli 0.179.0, 2026-12-24) gave exit 0
+  for an edit inside Touch and exit 8 for one outside. Sandbox enforcement was not probed.
 - A context-watch marker written mid-run gives exit 8. That fails safe: the run stops and reports.
-- The control-file check is a denylist; a follow-up ticket covers an allowlist redesign.
+- Gitignored files are reported, not held to the Touch list.
 
 To check that Codex answers before you rely on it, run the probe from anywhere:
 
