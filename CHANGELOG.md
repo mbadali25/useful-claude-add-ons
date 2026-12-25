@@ -240,6 +240,13 @@ read entries under any `## [` heading.
 - crew 1.3.322: re-bump only - commits 44d5ade84 and a773b5b0c (PR #925, tests only: the guard timing limits are in calibration units, not seconds) changed plugin/crew after 1.3.321 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
 - crew 1.3.340: re-bump only - set by the merge of main into the CLDDEV-200 branch (PR #946), before the BUDGETS.md count fix changed plugin/crew; the change is recorded under the crew 1.3.341 entry
 
+### Fixed - crew 1.3.349 - batch: CLDDEV-327
+
+#### Fixed - crew: the killed-gate test no longer fails on a slow runner (CLDDEV-327)
+
+- **Summary.** Test only: the test signalled the verify gate after a fixed 4 s. It now waits, with a
+  limit, until the gate has started its slow rule. No gate code changed.
+
 ### Fixed - crew 1.3.348 - batch: CLDDEV-278
 
 #### Fixed - crew: a contended lock on Windows is waited for, not "Permission denied" (CLDDEV-278)
