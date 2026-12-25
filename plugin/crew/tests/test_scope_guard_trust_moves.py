@@ -202,8 +202,8 @@ def test_what_it_cannot_read_is_refused(monkeypatch):
 
 
 UNITS = ["cd $E; ", "cd $E/a; cp -r a b; ", "D=$D/x; ", "D=$E; ", "$D", "${D}", "$(mktemp -d) ", "$(cygpath -u ",
-         "D=\"", "D='", "read ", "read $x; ", "for ", "tar xf a -C b ", "cp -r a .; ", "../", "a", "1", "x=1 ", "$(", "`",
-         "(", ">",">&", "\\d", "a/", "-", "- "]
+         "D=\"", "D='", "read ", "read $x; ", "for ", "tar xf a -C b ", "cp -r a .; ", "../", "a", "1", "x=1 ",
+         "$(", "`", "(", ">", ">&","\\d", "a/", "-", "- "]
 
 
 @pytest.mark.parametrize("unit", UNITS)
