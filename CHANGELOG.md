@@ -244,6 +244,13 @@ read entries under any `## [` heading.
 - crew 1.3.348: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 83b8224ce, pushed, never on main) whose Windows CI failed because one test left the script time limit spent for the next; a tests-only fix changed plugin/crew; the change is recorded under crew 1.3.350
 - crew 1.3.349: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 12fa273ea, pushed, never on main) before merging main (crew 1.3.348) changed plugin/crew; the change is recorded under crew 1.3.350
 
+### Fixed - crew 1.3.353 - batch: CLDDEV-289
+
+#### Fixed - crew: the orphan reaper no longer adopts unrelated processes on a reused parent id (CLDDEV-289)
+
+- **Summary.** `crew_reaper.py --apply` can no longer end an unrelated process that only shares a reused parent id with an orphan.
+- A process that started more than 2 s before the holder of its parent id is never ended as its child, at every depth; a protected or unlisted one still skips the orphan. With a missing start time nothing in that tree is ended, and each child is checked again just before it is killed.
+
 ### Fixed - crew 1.3.352: a short command that names large scripts can no longer outrun the scope guard (CLDDEV-287)
 
 - **Summary.** The guard read a script again each time a command named it, with no time limit, and the hook
