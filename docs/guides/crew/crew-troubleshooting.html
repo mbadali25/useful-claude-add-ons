@@ -831,6 +831,16 @@ rules do not cover other programs that write, such as <code>python -c</code> or 
 <li>a PowerShell <code>Join-Path</code>, <code>+</code>, <code>-f</code> or <code>-join</code> with a part the guard does not know.</li>
 </ul>
 <p>Reading such a path is allowed. So is writing to one that cannot be the config, such as <code>~/.claude/{a,b}/config.json</code>.</p>
+<p>It also refuses to unpack an archive, or copy or move a folder, where the files may land in your home folder or
+above it:</p>
+<ul>
+<li>after a change of folder that names none, such as <code>cd -P</code>, <code>cd --</code> or <code>cd &gt;/dev/null</code>, which goes home;</li>
+<li>after <code>cd -</code>, <code>popd</code>, or <code>cd "$DIR"</code> when the command does not set <code>DIR</code>, since an empty one goes home;</li>
+<li>into a folder that is only a variable, such as <code>tar xf a.tar -C "$DIR"</code> or <code>cp -r a "$DIR"</code>. A move onto
+  a variable, such as <code>mv "$F.new" "$F"</code>, counts too, since the guard cannot see that it is a file.</li>
+</ul>
+<p>Copying one file is allowed, and so is a folder below the variable, such as <code>"$DIR/out"</code>. To unpack into
+<code>$DIR</code>, set it in the same command (<code>DIR=/srv/app; tar xf a.tar -C "$DIR"</code>) or write the folder out.</p>
 <p>If a harmless write is refused, write the folder out in the path. Setting the variable to a literal
 folder first does not help. <code>$HOME</code> is known unless the command sets it. <code>$(mktemp -d)</code> written in the
 path itself counts as another folder. So do <code>$(pwd)</code> and <code>$(git rev-parse --show-toplevel)</code>, unless the
