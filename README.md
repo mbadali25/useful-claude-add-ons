@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.348**: A contended lock on Windows is waited for, not "Permission denied".
 - **crew 1.3.347**: Merged tickets close in a SHA-256 repository.
-- **crew 1.3.346**: `test_the_shells_agree` no longer fails at random.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
