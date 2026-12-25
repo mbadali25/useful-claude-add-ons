@@ -59,7 +59,7 @@ are left out of the blank, each with its reason; `template.annotated.md` shows w
    python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_config.py" --inert
    ```
 
-   `--check` warns about the repo file, `--check-global` about the machine file, and `--inert`
+   `--check` warns about the repo file (and about a `relay.transport` or `pm.authority` value crew does not accept, in either file), `--check-global` about the machine file, and `--inert`
    lists settings crew does not act on: a misspelt key, or a key in the wrong file.
    To see everything stale in both files at once, run the read-only doctor:
 

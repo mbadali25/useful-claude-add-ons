@@ -245,6 +245,22 @@ read entries under any `## [` heading.
 - crew 1.3.348: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 83b8224ce, pushed, never on main) whose Windows CI failed because one test left the script time limit spent for the next; a tests-only fix changed plugin/crew; the change is recorded under crew 1.3.350
 - crew 1.3.349: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 12fa273ea, pushed, never on main) before merging main (crew 1.3.348) changed plugin/crew; the change is recorded under crew 1.3.350
 
+### Fixed - crew 1.3.358 - batch: CLDDEV-288
+
+#### Fixed - crew: `git show "origin/$b:..."` beside other programs is read as a repository path (CLDDEV-288)
+
+- **Summary.** A quoted `git show` of a file under `plugin/crew/` no longer triggers the machine-config guard just because `python`, another `git` or `gh` command or a `while read` loop runs on the same line.
+- The operand must write `origin/` out and be in double quotes; the quotes may go only when one `for` alone sets the variable.
+- The line is judged as before when it mentions `.claude`, contains a `!`, changes `PATH`, or could use the operand's text again.
+
+### Fixed - crew 1.3.357 - batch: CLDDEV-270
+
+#### Fixed - crew: a hand-typed bad `pm.authority` is reported (CLDDEV-270)
+
+- **Summary.** A `pm.authority` value typed by hand that crew does not accept is now reported instead of being silently replaced.
+- `crew_config.py --check` warns per layer (repo and machine) and names the value that is read instead.
+- `--explain` and `--check-global` show the value in force, never the typed one, and mark that the typed value is not valid.
+
 ### Fixed - crew 1.3.356 - batch: CLDDEV-168
 
 #### Fixed - crew: every spelling of the base branch is recognised as the branch HEAD is on (CLDDEV-168)
