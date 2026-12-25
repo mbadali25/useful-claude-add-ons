@@ -947,7 +947,7 @@ def test_machine_msys_home(account_shell, tmp_path):
     'git commit -m "tar -xC$HOME/.claude -f /tmp/s.tar"',
     'git commit -m "cp -r /tmp/e/crew $USERPROFILE/.claude"',
     'git commit -m "cd && tar -xf /tmp/home.tar"',
-    'cp -r plugin/crew "$dst"',
+    'cp -r plugin/crew "/opt/$dst"',
     "cd plugin/crew && cp CONFIG.md /tmp/x",
     "cp x ~/.claude/crew/config.json.bak",
     "cd ~/.claude && cp x crew/config.json.bak",

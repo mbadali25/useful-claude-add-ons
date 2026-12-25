@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.344**: Scope guard refuses a copy or unpack into a folder it cannot follow. The scope guard now refuses to unpack an archive, or copy or move a folder, where the files may land in the home folder, a folder above it or `~/.claude`.
 - **crew 1.3.343**: Scope guard reads the machine config path as the shell spells it. The scope guard now refuses a write to the machine config when its path is spelled with wildcards, brace lists, escapes, a built PowerShell path or a trailing dot.
-- **crew 1.3.342**: `/crew:done` can close a lane that landed through a batch branch. A lane merged into a batch branch can be closed after the batch lands, judged on its own commits and its own changelog part.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

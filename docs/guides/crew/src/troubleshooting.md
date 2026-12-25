@@ -654,6 +654,20 @@ It treats a path that only the shell spells out in the same way:
 
 Reading such a path is allowed. So is writing to one that cannot be the config, such as `~/.claude/{a,b}/config.json`.
 
+It also refuses to unpack an archive, or copy or move a folder, where the files may land in your home folder or
+above it:
+
+- after a change of folder that names none, such as `cd -P`, `cd --` or `cd >/dev/null`, which goes home;
+- after `cd -`, `popd`, or `cd "$DIR"` when the command does not set `DIR`, since an empty one goes home;
+- into a folder that is only a variable, such as `tar xf a.tar -C "$DIR"`, `cp -r a "$DIR"` or `mv a "$DIR"`.
+  Putting one file in the place of another, such as `mv "$F.new" "$F"`, is allowed, unless the command also
+  changes to a folder the guard cannot follow.
+
+Copying one file is allowed, and so is a folder below the variable, such as `"$DIR/out"`. To unpack into
+`$DIR`, set it in the same command (`DIR=/srv/app; tar xf a.tar -C "$DIR"`) or write the folder out.
+
+This is a best-effort check of the command's text, not a sandbox. crew's README lists what it does not catch.
+
 If a harmless write is refused, write the folder out in the path. Setting the variable to a literal
 folder first does not help. `$HOME` is known unless the command sets it. `$(mktemp -d)` written in the
 path itself counts as another folder. So do `$(pwd)` and `$(git rev-parse --show-toplevel)`, unless the

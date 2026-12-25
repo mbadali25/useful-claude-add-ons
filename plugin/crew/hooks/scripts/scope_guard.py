@@ -144,6 +144,7 @@ import crew_ticket
 import role_write_guard
 import scope_built
 import scope_data
+import scope_moves
 import scope_spelled
 import verify_trust
 
@@ -3069,8 +3070,7 @@ def trust_refusal(data):
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
         if not isinstance(command, str):
             return None
-        # Remove only bodies written as data, keeping their redirects.
-        command = _strip_heredocs(command, tool, "prose")
+        command = _strip_heredocs(command, tool, "prose")  # only bodies written as data, keeping their redirects
         # Each distinct reading once, as `shell_refusal` does; each check only for what those before allow.
         readings = dict.fromkeys(_joined(command))
         for deep in (False, True, first := scope_data.Budget(), scope_spelled.Added(first, globals())):
@@ -3078,7 +3078,7 @@ def trust_refusal(data):
                 reason = _trust_reading_refusal(reading, command, tool, data.get("cwd"), deep)
                 if reason:
                     return reason
-        return None
+        return scope_moves.refusal(readings, data, first, globals())
     try:
         store = os.path.normcase(os.path.abspath(verify_trust.store_path()))
     except verify_trust.TrustError:
