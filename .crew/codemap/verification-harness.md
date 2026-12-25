@@ -347,8 +347,8 @@ scripts/_test/crew-outcome-eval.py` after the plugin-eval runner suite).
   (`:56`), doc-builder `checklist.sh` (`:61`), obsidian-vault `run-tests.sh` (`:89`) and jira-manager `jq_absence.sh`
   (`:115`), each its own step; since C-0001 a `scripts/ci-select.py` step (`:47`) chooses which of the four run on a pull
   request.
-- `pytest-crew.yml` jobs: `test` `:25` (xdist `-n 16 --dist worksteal -m "not wallclock"`, `:162`; `max-parallel` 3 on a pull
-  request else 1, `:42`), `crew-shell-matrix` `:201` (ubuntu leg, `-m slow -n 8`, `:263`), `crew-windows-decide` `:330`,
+- `pytest-crew.yml` jobs: `test` `:25` (xdist `-n 16 --dist worksteal -m "not wallclock"`, `:162`; `max-parallel` 1 only on a non-PR
+  event with `CREW_RUNNER=self-hosted`, else 3, `:42`), `crew-shell-matrix` `:201` (ubuntu leg, `-m slow -n 8`, `:263`), `crew-windows-decide` `:330`,
   `crew-windows-default` `:364` (6 shards, `--splits 6`, `:406`), `crew-windows-slow` `:416` (3 shards, `--splits 3`, `:458`),
   `crew-windows-wallclock` `:468`, and the fan-in `crew-windows-gate` `:511`, named `crew-shell-matrix (windows-latest)`
   (`:514`) so the required check name is unchanged; it runs `scripts/check-windows-shards.py --shards 6 --slow-shards 3`
