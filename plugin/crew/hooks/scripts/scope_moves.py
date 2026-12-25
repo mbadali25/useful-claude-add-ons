@@ -50,7 +50,9 @@ _ONLY_LISTS = {
 # What may run a part of the command after one that is written later.
 _REORDERS_RE = re.compile(r"\b(?:for|while|until|select|function|trap|foreach)\b|(?<![\w-])[\w-]+[ \t]*\([ \t]*\)")
 _REDIRECT_RE = re.compile(r"(?<![0-9])[0-9]*&?>>?[&|]?(?:[0-9-](?![\w.]))?")
-_SAFE_COPY_OPTION_RE = re.compile(r"-[bfinpuvT]+")
+_SAFE_COPY_OPTION_RE = re.compile(r"-[bfinpuvT]+|-[bfinpuv]*t.*|--target-directory(?:=.*)?")
+# Steps joined by `&&` alone, in one shell: each runs only where the one before it worked.
+_CHAIN_RE = re.compile(r"""(?!.*(?<!&)&(?!&))[^;|\n(){}'\"`$\\#]*""")
 _PS_RECURSES_RE = re.compile(r"-r[a-z]*(?::.*)?", re.IGNORECASE)
 _LEADS = _RUNS_ANOTHER | {"find", "fd", "watch", "flock", "strace", "pwsh", "powershell", "start", "start-process"}
 _FIRST_NAME = 0xE000  # a name that the command sets is shown as one character from here on
@@ -109,7 +111,7 @@ class _Values:  # pylint: disable=too-few-public-methods
     here, and empty where the command may use it unset."""
 
     def __init__(self, command, powershell, budget):
-        self.budget = budget
+        self.budget, self.chained = budget, bool(_CHAIN_RE.fullmatch(command))
         self.names, self.values, self.reordered = {}, [], bool(_REORDERS_RE.search(command))
         elsewhere = _set_elsewhere(command)
         if elsewhere is None:
@@ -439,7 +441,7 @@ def _copy_fills(program, words, powershell):
     if program in ("scp", "rsync"):  # `host:folder`
         filled = [word for word in filled if not re.match(rf"[^/]{{2,}}:|{_UNKNOWN}:", word)]
     # One file is no folder's content, unless it may be the config itself.
-    if plain_copy and not any(base.strip(_UNKNOWN) and _may_be([base.lower()], "config.json") for base in (
+    if plain_copy and not any(re.search(r"\w", base) and _may_be([base.lower()], "config.json") for base in (
             re.sub(r"[*?]", _SOME, word.rstrip("/").rsplit("/", 1)[-1]) for word in plain)):
         return []
     return filled
@@ -498,6 +500,8 @@ def _may_fill(text, powershell, above, values, marked):
         if program in _MOVES:
             before = tuple(dict.fromkeys(
                 folder for some in shorter for folder in _after_move(program, some, before, values)))
+            if values.chained:
+                folders.clear()
             folders.update((folder, True) for folder in before if folder is not None and (
                 _UNKNOWN in folder or _is_above(folder, above, budget.home)))
             continue
