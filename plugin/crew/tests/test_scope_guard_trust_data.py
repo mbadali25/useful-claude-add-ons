@@ -914,6 +914,106 @@ def test_transfer_beside_a_date_format_blocked(command):
     assert refusal(command) == AUTO
 
 
+# An escaped quote bash reads as a quote was judged as the folder `/` (CLDDEV-288).
+SAID = 'echo \\"x\\"'
+
+
+@pytest.fixture
+def _repo(tmp_path, monkeypatch):
+    """A working folder beside the account's home, not above it."""
+    (tmp_path / "repo").mkdir()
+    monkeypatch.chdir(tmp_path / "repo")
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param('cp a.py $S/b/ && python -c "s=s.replace(\\"a\\", \\"b\\")" $S/c.py', id="copy-then-edit"),
+    pytest.param('cd /g/x && python -c "a=\'p.sub(\\"Main CI running\\", \\"x\\")\'"', id="ci-in-program-text"),
+    # The two calls the guard refused, with their programs shortened.
+    pytest.param('cd "/g/a/pad" && python -c "\ns=open(\'u.py\',encoding=\'utf-8\').read()\n'
+                 'a=\'p.sub(\\"Main CI running (as read 22:55Z)\\", \\"Main: 6 passed\\")\\n\'\n'
+                 'i=s.index(\'p.sub(\\"Main.</td>\\"\'); j=s.index(\'\\n\',i)\n" && python -I u.py', id="page-edit"),
+    pytest.param('S=/g/a/pad; W=/g/w/x; python $S/fix.py $W && cp $W/plugin/crew/tests/test_a.py $S/mut/crew/tests/ '
+                 '&& python -c "\nimport sys\np=sys.argv[1]\nk=(\\"NameError\\", \\"ERROR \\")\n" $S/m.py; '
+                 'cd $S/mut/crew && python -m pytest -q | tail -15', id="mutant-edit"),
+    pytest.param(f"cp a.txt /g/b/; {SAID}", id="outside-quotes"),
+])
+@pytest.mark.usefixtures("_repo")
+def test_an_escaped_quote_is_no_folder_allowed(command):
+    assert refusal(command) is None
+
+
+@pytest.mark.parametrize("command", [
+    "cp -r stage /", "cp -r stage '/'", 'cp -r stage "/"', "cp -r stage \\/", 'cp -r stage "\\/"',
+    pytest.param('bash -c "cp -r stage \\"/\\""', id="nested-root"),
+    pytest.param('bash -c "cp -r stage \\"~\\""', id="nested-home"),
+    pytest.param('eval "cp -r stage \\"\\"/"', id="eval"),
+    pytest.param('cp -r stage "\\"/', id="open-quote"),
+    pytest.param('cp -r stage /; python -c "print(\\"a\\")"', id="root-before"),
+    pytest.param('python -c "print(\\"a\\")"; cp -r stage /', id="root-after"),
+    pytest.param('D=/; cp -r stage "$D"; echo "\\"a\\""', id="root-in-a-variable"),
+    pytest.param('cd /; tar -xf "a.tar"; echo \\"', id="cd-root"),
+    pytest.param('tar -xf a.tar -C "/"; echo "\\"a\\""', id="tar-root"),
+    pytest.param('cp -r stage $(printf "\\"/\\"" | tr -d \\")', id="printed-root"),
+    pytest.param(f"mv crew ~/.claude/ ; {SAID}", id="claude-folder"),
+    # Each of these was refused only for its escaped quote, and each may still write the config.
+    pytest.param("echo it\\'s; cp a b; python w.py 'stage \\\"'", id="kept-by-single-quotes"),
+    pytest.param("cp -r stage ''\\\"", id="after-a-quote"),
+    pytest.param(f"cp -r stage $(printf '\\057'); {SAID}", id="substitution"),
+    pytest.param(f"cp -r stage `printf '\\057'`; {SAID}", id="backtick"),
+    pytest.param(f"cp -r stage $'\\057'; {SAID}", id="ansi-quote"),
+    pytest.param(f"cp -r stage ${{OLDPWD%x}} 2>&1; {SAID}", id="expansion"),
+    pytest.param("cp a b; python w.py <<E\nstage \\\"\nE", id="here-document"),
+    pytest.param("cp a b; true # '\npython w.py 'stage \\\"' # '", id="comment"),
+    pytest.param(f"S=~; cp -r stage $S 2>&1; {SAID}", id="home-in-a-variable"),
+    pytest.param(f"cd ~/x; S=../y/..; cp -r stage $S 2>&1; {SAID}", id="home-by-dots"),
+    pytest.param(f"cp -r stage $OLDPWD 2>&1; {SAID}", id="variable-nothing-set"),
+    pytest.param(f"cp -r stage \\ ; {SAID}", id="escaped-space"),
+    pytest.param(f"cp -r stage ./a*; {SAID}", id="wildcard"),
+    pytest.param(f"cp -r stage {{x,account}}; {SAID}", id="brace-list"),
+    pytest.param(f"bash -c 'cp -r stage /*r'; {SAID}", id="nested-wildcard"),
+    pytest.param(f"cp -r stage /c; {SAID}", id="drive"),
+    pytest.param(f"tar -xf a.tar -C/c; {SAID}", id="drive-behind-an-option"),
+    pytest.param('bash -c "cp -r stage \\"~+\\""; python -c "print(\\"a\\", 1)"', id="tilde-plus"),
+    pytest.param(f"cp -r stage ~root 2>&1; {SAID}", id="home-of-a-user"),
+    pytest.param(f"S='-r stage /'; cp $S 2>&1; {SAID}", id="root-among-words"),
+    pytest.param(f"cd -; cp -r stage .; {SAID}", id="last-folder"),
+    pytest.param('cmd /q/c copy stage \\"', id="cmd"),
+    pytest.param("c''md /q/c copy stage \\\"", id="cmd-in-pieces"),
+    pytest.param('powershell -c copy -r stage \\"', id="powershell"),
+    pytest.param(f"cp a b; python -c 'w(\"%.claude%cre%c\".split(\"%\"))'; {SAID}", id="claude-named"),
+    pytest.param(f"cp a b; python -c 'w(Path.home())'; {SAID}", id="home-named"),
+])
+@pytest.mark.usefixtures("_repo")
+def test_a_copy_beside_an_escaped_quote_blocked(command):
+    assert refusal(command) == AUTO
+
+
+@pytest.mark.usefixtures("_repo")
+def test_a_folder_in_a_variable_beside_an_escaped_quote_blocked(tmp_path):
+    assert refusal(f"S={tmp_path.as_posix()}; cp -r stage $S 2>&1; {SAID}") == AUTO
+
+
+@pytest.mark.parametrize("command", [
+    f"S=account; cp -r stage $S 2>&1; {SAID}", f"S='acc*'; cp -r stage $S 2>&1; {SAID}", f"cp a.txt b; {SAID}"])
+def test_an_escaped_quote_above_the_config_is_judged_as_before_blocked(command):
+    assert refusal(command) == AUTO
+
+
+@pytest.mark.parametrize("command", ['cp -r stage \\""', f"cp -r stage x; {SAID}"])
+@pytest.mark.usefixtures("_repo")
+def test_an_escaped_quote_in_powershell_is_judged_as_before_blocked(command):
+    assert refusal(command, "PowerShell") == AUTO
+
+
+@pytest.mark.parametrize("unit", ['\\"', '"\\"" ', '"', "'", "\\", "$b ", "$b=", "b=", "$", "a", "a=", "/ ", " ", "#",
+                                  "\\\n", '"$b', "$b\\\"", "."])
+@pytest.mark.parametrize("head", ['cp a b; \\"', 'cp a b; "\\"'])
+def test_escaped_quotes_are_found_in_bounded_time(head, unit, tmp_path):
+    text = head + unit * (48_000 // len(unit))
+    units = cpu_units(lambda: scope_data.escaped_quotes(text, "Bash", str(tmp_path), "/x/y"), 10)[1]
+    assert units < 10, units
+
+
 @pytest.mark.parametrize("head", ["git show $b:a/crew/", "git log --format=%cI ", 'git log --format=%cI "'])
 @pytest.mark.parametrize("unit", ["git show ", "git show $b:", "git show $b:a/", "a/", "$(", "$(a) ", '"$(', "'", '"',
                                   "\\a", "$b", "${b}", "#", "%ci", ">/dev/null ", "2>&1 ", "; ", "&", "\n", "a=b ",

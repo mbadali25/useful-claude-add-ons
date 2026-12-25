@@ -2863,9 +2863,8 @@ def _variable_destination(text):
 def _machine_config_named(text, cwd, message=False, dynamic=False, real=os.path.realpath):
     """Check literal targets and directory + filename assembled separately.
 
-    Keep the conventional crew directory even with a custom config home.
-    Like the store check, a partial literal can grow into the protected
-    name, but a longer literal such as config.json.bak cannot.
+    Keep the conventional crew directory even with a custom config home. Like the store check, a partial literal
+    can grow into the protected name, but a longer literal such as config.json.bak cannot.
     """
     # Removing backslashes on the second reading joins a Windows directory
     # to the filename. Still recognise a literal backup suffix there.
@@ -2902,7 +2901,7 @@ def _machine_config_named(text, cwd, message=False, dynamic=False, real=os.path.
     # distinct path once and leave bare non-path words to the text checks.
     # Keep the last position so a resolved directory alias used as a copy
     # operand is distinguishable from a preceding cd into that directory.
-    words = dict(_config_words(text, copy))
+    words = dict(scope_data.without_escapes(_config_words(text, copy), dynamic))
     # A plain, nonrecursive file copy cannot populate a subtree under home.
     # Still check the machine file and its immediate directory below.
     file_to_home = _FILE_TO_HOME.fullmatch(text)
@@ -2942,10 +2941,11 @@ def _machine_config_refusal(command, written, tool, cwd):
     # Check variable destinations before joining turns $HOME\out into $HOMEout.
     variable_dest = "$" in command and _variable_destination(command.replace("\\", "/"))
     given = (command, _QUOTE_RE.sub("", command))
+    quotes = command == written and scope_data.escaped_quotes(command, tool, cwd, _resolved_machine_config())
     for text in filter(None, dict.fromkeys((*given, *scope_data.joined_writes(command)))):
         message = message or text not in given  # joined readings come last and hold no copy command
-        if variable_dest:
-            if _machine_config_named(text, cwd, message, dynamic=True) and not (
+        if variable_dest or quotes and text == command:
+            if _machine_config_named(text, cwd, message, dynamic=variable_dest or quotes) and not (
                     written and _config_read_only(written, tool)):
                 return _AUTO_REFUSAL
         elif _machine_config_named(text, cwd, message) and not (

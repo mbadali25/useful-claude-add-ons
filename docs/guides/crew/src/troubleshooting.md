@@ -631,7 +631,11 @@ trusted on first sight). `status` shows the verdict, `revoke` removes a repo, `d
 - “The verify trust store's test seam” means the command names the test seam variable.
   Even a search or an interpreter reading code from stdin can trigger this check.
 - “Changes `verifyTrust.autoOwners`” means the guard sees a possible change to the machine trust setting.
-  Only the owner should edit it by hand.
+  Only the owner should edit it by hand. It can be a false alarm when Python text or a search that
+  names the setting sits in the same command as a copy. Write the Python to a file with the Write tool,
+  search with the Grep tool, and run git loops as separate plain commands. An escaped quote (`\"`) beside
+  a copy no longer causes it in a plain Bash command. It still can beside a substitution, a wildcard, a
+  here-document, a comment, `~`, `..`, or a call to `cmd` or PowerShell.
 
 The guard does not work out what a variable holds, whatever the command sets it to. When a path has a
 variable or a substitution in it and may be the machine config, it refuses:
