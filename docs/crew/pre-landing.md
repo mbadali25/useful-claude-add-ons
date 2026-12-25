@@ -147,7 +147,7 @@ CHANGELOG entry, set by a landing commit on that branch. When a lane may close:
 | --- | --- |
 | The lane's own branch, batch not landed | `updated` on its `changelog.d/` part, as for any fragment lane; `MISSING` without one |
 | The batch branch, not landed | `unknown`: the bump, line or part there may be another lane's |
-| A close branch at `main`, batch landed | `updated` only when this lane's own part is under the batch's version, else `MISSING` |
+| A close branch at `main`, batch landed | `updated` only when this lane's own part is under the batch's version, else `MISSING`; a lane built on another lane can pass falsely (first limit below) |
 
 - Closing before the batch lands follows the rule for landings that leave no merge: close from the
   ticket branch, before landing.
@@ -162,11 +162,18 @@ CHANGELOG entry, set by a landing commit on that branch. When a lane may close:
   mentioning it in a bullet, does not count.
 - A fragment that came in through a merge never counts, before landing or after.
 - **Limit: a lane built on another lane's commits.** Those commits sit on this lane's own line, so git
-  does not show whose they are. This lane is judged on the other lane's paths too. The other lane's
-  fragment does not count once the batch has landed and that lane has its own merge commit there, in
-  either order. It DOES count, a false pass, before the batch lands, and after it when the other lane
-  was never merged there itself or went on by squash or fast-forward. Check that such a lane has its
-  own `changelog.d/<TICKET>.md`.
+  does not show whose they are. This lane is judged on the other lane's paths too, and with no part of
+  its own it can read `updated` on the other lane's fragment, a false pass:
+  - before the batch lands, always;
+  - after it lands, when the other lane was never merged there itself, or went on by squash or
+    fast-forward;
+  - after it lands, even though the other lane has its own merge commit there, when that lane was
+    fast-forwarded to the batch (`git merge batch/<date>`) after this lane was merged, then committed
+    and merged. Its first-parent line is then the batch's, and the shared commits show only behind this
+    lane's merge.
+
+  A merge commit of its own on the batch is therefore no guarantee. Before closing a lane that was
+  built on another, check by eye that it has its own `changelog.d/<TICKET>.md` or `#### ` part.
 - **Limit: a lane built on top of this one.** Its line contains this lane's reviewed head, exactly as
   this lane merged a second time would, so once both are on the batch its files are judged here too. Its
   workflow edit makes this ticket's SECURITY.md row `MISSING`: record the reason in `docs.json`, or

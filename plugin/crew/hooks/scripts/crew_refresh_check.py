@@ -1751,7 +1751,7 @@ def _batch_lane(top, tip, before, reviewed):
     from commits, never from a merge's whole diff, since a lane may have merged the batch or
     another lane. `paths` is what is judged: `_lane_commits` of `reviewed` and of every other
     head merged there that is on its first-parent line or has it on its own. `credited` is
-    what may settle a row, so doubt leaves it out: `reviewed`'s first-parent commits that no
+    what may settle a row: `reviewed`'s first-parent commits that no
     earlier batch commit holds, nor any other head merged there: all such a head holds, or
     its own first-parent line when it holds `reviewed` through a merge. A head with `reviewed`
     on that line (this lane merged again, or one built on it) takes nothing away. A lane put

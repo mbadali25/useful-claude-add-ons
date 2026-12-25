@@ -113,8 +113,8 @@ is `updated` only for this lane's own part: an added `#### ` heading naming the 
 or every ticket the lane's own fragments for that entry are named after, whose `### `
 entry names the plugin at the batch's version. Else MISSING. A lane may close before its
 batch lands: from its own branch, on its fragment. A fragment a merge brought in never
-counts. One in commits the lane was BUILT ON still does before landing, and after it unless
-that other lane has its own merge on the batch: git shows no sign of whose it is. On the
+counts. One in commits the lane was BUILT ON can, before landing and after, a false pass: git
+does not show whose it is (docs/crew/pre-landing.md, "Batch lanes", has the cases). On the
 batch branch itself, not landed, the row is `unknown`: what is there may be another lane's.
 
 ## README.md, SECURITY.md, TODO.md -- judgement with a recorded reason
