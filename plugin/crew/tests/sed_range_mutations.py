@@ -38,6 +38,8 @@ SED_RANGE_MUTATIONS = (
      _BLOCK + "[mixed-and-then-semicolon]"),
     ("sed range: the range may name another variable", GUARDS,
      r'''_RANGE_END = (r"(?:\$\{(?P=v)\}|''', r'''_RANGE_END = (r"(?:\$\{[a-z]\}|''', _BLOCK + "[another-name]"),
+    ("sed range: a bare name may run into the `p`", GUARDS,
+     r"\$(?P=v)(?![A-Za-z0-9_])", r"\$(?P=v)", _BLOCK + "[bare-name-joined-to-p]"),
     ("sed range: a pattern may hold a substitution", GUARDS,
      '''r'|"(?!-)[^"$`''', '''r'|"(?!-)[^"''', _BLOCK + "[substitution-in-pattern]"),
     ("sed range: the tool's verb is not looked for", GUARDS,

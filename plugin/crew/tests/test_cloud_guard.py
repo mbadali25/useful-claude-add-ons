@@ -2680,6 +2680,8 @@ NUMBERED_RANGE_BLOCK = {
     "assigned-between": f"{_N_GET}; n=1e; {_N_SED}",
     "another-name": _n_sed("${n}", "${m}"),
     "another-name-in-arithmetic": _n_sed("$((n+60))", "$((m+60))"),
+    "bare-name-joined-to-p": f'{_N_GET}; sed -n "$((n-1)),$np" {_N_FILE}',
+    "bare-name-joined-to-p-and": f'{_N_GET} && sed -n "$((n-1)),$np" {_N_FILE}',
     "array-subscript": _n_sed("$((n+60))", "$((a[n]))"),
     "name-is-a-special-variable": _N_LINE.replace("n=", "IFS=").replace(
         "${n}", "${IFS}").replace("(n+", "(IFS+"),
@@ -2765,6 +2767,24 @@ def test_clddev247_no_shell_syntax_can_be_added_to_the_line():
             text = _N_PEER[:at] + char + _N_PEER[at:]
             # `$(($n+60))` is the one spelling the grammar also takes.
             assert match(text) is ("$(($n+60))" in text), (at, char)
+
+
+@pytest.mark.parametrize("ends", [
+    "${n},$((n+60))", "$n,$(($n + 9))", "$((n-1)),${n}", "$((n-1)),$n", "$n"])
+def test_clddev247_the_range_reads_only_the_name_the_line_set(ends):
+    """bash takes the longest name after `$`: `$np` is `np`, not `n` and a
+    `p`. A letter, digit or `_` put at every place may still leave a line in
+    the grammar (a longer file name), never one reading another variable."""
+    match = crew_guards._numbered_range_line  # pylint: disable=protected-access
+    line = f'n=$(grep -n "a" f | head -1 | cut -d: -f1); sed -n "{ends}p" f'
+    texts = [line] + [line[:at] + char + line[at:]
+                      for at in range(len(line) + 1) for char in "npeA_07"]
+    kept = [text for text in texts if match(text)]
+    # A bare `$n` as the last end is always `$np`: no such line is kept.
+    assert bool(kept) is not ends.endswith("$n")
+    for text in kept:
+        read = re.findall(r"\$(?:\{|\(\(\$?)?([A-Za-z_]\w*)", text)
+        assert set(read) == {text.split("=", 1)[0]}, text
 
 
 @pytest.mark.parametrize("driver", [

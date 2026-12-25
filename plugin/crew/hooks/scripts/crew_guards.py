@@ -5698,6 +5698,7 @@ def ps_trigger(normal, helpers, depth=0, tool=_TF_TOOL):
 #     file's TEXT into the sed script;
 #   - `head -1` and one file: two files print the file name first;
 #   - a one-letter lower-case name, the same in the range: never PATH or IFS;
+#   - a bare `$n` ends there: `"$np"` is the variable `np`, not `n` and `p`;
 #   - nothing after the sed.
 _RANGE_FILE = r"[A-Za-z0-9_./][A-Za-z0-9_./+-]*"
 _RANGE_PATTERN = (r"(?:'(?!-)[^'\x00-\x1f\x7f]*'"
@@ -5710,7 +5711,7 @@ _RANGE_NUMBER = (
     r"(?P<v>[a-z])=\$\(grep(?: -[iEFw]+)* -[iEFw]*n[niEFw]*(?: -[niEFw]+)*"
     rf" {_RANGE_PATTERN} {_RANGE_FILE}"
     r" \| head (?:-1|-n ?1) \| cut -d: -f1\)")
-_RANGE_END = (r"(?:\$\{(?P=v)\}|\$(?P=v)"
+_RANGE_END = (r"(?:\$\{(?P=v)\}|\$(?P=v)(?![A-Za-z0-9_])"
               r"|\$\(\(\$?(?P=v) ?[+-] ?[1-9][0-9]{0,5}\)\))")
 _RANGE_SED = rf'sed -n "{_RANGE_END}(?:,{_RANGE_END})?p" {_RANGE_FILE}'
 _RANGE_LINES = tuple(
