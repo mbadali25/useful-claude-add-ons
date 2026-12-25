@@ -88,6 +88,7 @@ BLOCKED = {
     "extra-operand": "D=/x; cd $E $D; tar xf a.tar",
     # The program that fills.
     "named-program": "T=tar; cd -P; $T xf a.tar",
+    "named-program-path": "T=/bin/tar; cd -P; $T xf a.tar",
     "prefix": "cd -P; timeout 5 cp -r a .",
     "function": "u(){ tar xf a.tar; }; cd -P; u",
     "loop": "for i in 1 2; do tar xf a.tar; cd -P; done",
@@ -109,6 +110,43 @@ BLOCKED = {
     "all-redirect": "cd &>/dev/null; tar xf a.tar",
     "redirect-first": "2>/dev/null cd; tar xf a.tar",
     "folder-after-home": "cp -r x $HOME$E",
+    # A comment is no operand (review 1).
+    "note-after-option": "cd -P # x\ntar xf a.tar",
+    "note-after-dashes": "cd -- # x\ntar xf a.tar",
+    "note-after-redirect": "cd >/dev/null # x\ntar xf a.tar",
+    "note-with-a-quote": "cd -P # don't\ntar xf a.tar",
+    "note-with-a-stop": "cd -P # a; b (c)\ntar xf a.tar",
+    "note-after-folder": "cp -r a/. $SYSTEMDRIVE/Users # x",
+    "note-after-move": "mv a $E # x",
+    "note-after-unpack": "cd -P; tar xf a.tar # -C out",
+    "note-in-shell-text": "bash -c 'cd -P # x\ntar xf a.tar'",
+    # What only looks like the end of a command.
+    "list-in-source": "cp -r a/{x,y} $SYSTEMDRIVE/Users",
+    "list-in-source-after-move": "cd -P; cp -r a/{x,y} .",
+    "list-of-operands": "cp -r {a/.,$E}",
+    "list-nested": "cp -r a/{x,{y,z}} $E",
+    "list-in-list": "cp -r {a,{b,$E}}",
+    "find-exec": "find a -exec cp -r {} $E \\;",
+    "find-exec-quoted-stop": "find a -exec cp -r {} $E ';'",
+    "quoted-stop-in-name": "cp -r 'a;b' $E",
+    "quoted-group-in-name": 'cp -r "a (1)" $E',
+    "escaped-stop-in-name": "cp -r a\\&b $E",
+    "escaped-group-in-name": "cp -r \\(a\\) $E",
+    "escaped-space-in-redirect": "cd > my\\ file; tar xf a.tar",
+    "quoted-redirect": 'cd > "my file"; tar xf a.tar',
+    "quoted-error-redirect": "cd 2> 'my file'; tar xf a.tar",
+    "text-of-a-shell": 'bash -c "cp -r a $E"',
+    # Folders that only the shell spells out.
+    "folder-old": "cp -r a ~-",
+    "folder-old-unpack": "tar xf a.tar -C ~-",
+    "folder-account": "cp -r a ~account324",
+    "folder-account-unpack": "tar xf a.tar -C ~account324",
+    # A quoted value with a space.
+    "value-with-home": 'S="/c/x ~"; cp -r a $S',
+    "value-with-claude": 'S="/c/x .claude"; cd -P; cp -r a $S',
+    "value-with-users": f'S="/x {USERS}"; cp -r a $S',
+    "value-with-users-below": 'S="/c/x account324"; cd $E/..; cp -r a $S',
+    "value-with-option": 'S="/c/x -t"; cp -r a $S ~',
 }
 
 
@@ -140,6 +178,16 @@ ALLOWED = {
     "option-like-a-setter": "D=/c/x; tar --force-local -xf a.tar -C $D",
     "other-host": "scp -r a $HOST:; rsync -a a/ $HOST:/srv",
     "message": 'cd $E; git commit -m "install $x"',
+    "note": "cd /c/repos/x && cp a b # x",
+    "note-after-tree": "cd /c/repos/x && cp -r a . # it's x; cp",
+    "note-then-unpack": "cd /c/repos/x # x\ntar xf a.tar",
+    "list": "cd /c/repos/x && cp -r a/{x,y} out",
+    "list-backup": "cp -r a{,.bak}",
+    "find-exec": "find a -name '*.md' -exec cp {} out ';'",
+    "quoted-names": 'cd "/c/my x" && cp -r "a (1)" "b; c"',
+    "quoted-value": 'S="/c/x y"; cp -r a "$S"',
+    "quoted-value-below": "S='/c/x y'; cd \"$S\"; tar xf a.tar -C \"$S/z\"",
+    "group": "{ cd /c/repos/x; cp -r a .; }",
     "loop-below-a-variable": "for f in *.zip; do unzip $f -d out/$f; done",
 }
 
@@ -149,10 +197,44 @@ def test_an_ordinary_copy_or_unpack_is_allowed(command):
     assert refusal(command) is None
 
 
+NOTES = [" # x", " # don't", ' # say "', " # a; b (c) {", " #", " # x \\", "\t# x", " # > y", " # $("]
+
+
+@pytest.mark.parametrize("move", MOVES.values(), ids=MOVES)
+@pytest.mark.parametrize("note", NOTES)
+def test_a_comment_hides_nothing(move, note):
+    assert refusal(f"{move}{note}\ntar xf a.tar") == AUTO
+    assert refusal(f"{move}; cp -r a/. .{note}") == AUTO
+
+
+NAMES = ["'a;b'", '"a (1)"', "a\\&b", "a/{x,y}", "'a b'", '"a, b"', "$'a\\'b'", '"$(basename "$X")"', "`basename x`",
+         "a{,.b}/.", "'#a'", "\\#a", '"a\nb"', "$((1+2))", '"${X:-a b}"', "'<a>'", '"it\'s"', "'{a,b}'"]
+AROUND = {"copy": ("cp -r", "$E"), "move": ("mv", "$SYSTEMDRIVE/Users"), "after-move": ("cd -P; cp -r", "."),
+          "find": ("find a -exec cp -r", "$E \\;"), "prefix": ("timeout 5 cp -r", '"$E" # x'),
+          "branch": ("if true; then cp -r", "$E; fi"), "function": ("u(){ cp -r", "$E; }; u"),
+          "case": ("case a in a) cp -r", "$E;; esac")}
+
+
+@pytest.mark.parametrize("name", NAMES)
+@pytest.mark.parametrize("before,after", AROUND.values(), ids=AROUND)
+def test_a_name_with_a_separator_hides_nothing(name, before, after):
+    assert refusal(f"{before} {name} {after}") == AUTO
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_an_ordinary_copy_of_a_name_with_a_separator_is_allowed(name):
+    assert refusal(f"cd /c/repos/x && cp -r {name} out # x") is None
+
+
 @pytest.mark.parametrize("command", [
     "cd $e; Copy-Item a . -Recurse", "Set-Location -; Expand-Archive a.zip", "Pop-Location; tar xf a.tar",
     "Expand-Archive a.zip -DestinationPath $e", "Copy-Item a -Destination $e -Recurse", "Push-Location $e; cp a . -r",
-    "Expand-Archive a.zip $env:SystemDrive/Users", "robocopy a $e /E"])
+    "Expand-Archive a.zip $env:SystemDrive/Users", "robocopy a $e /E", "Copy-Item a (Split-Path $e) -Recurse",
+    "Copy-Item a (Split-Path $e).Parent -Recurse", "Copy-Item a $e.FullName -Recurse",
+    "cd (Split-Path $e); tar xf a.tar",
+    "Copy-Item a ([Environment]::GetFolderPath('UserProfile')) -Recurse", "Copy-Item 'a (1)' $e -Recurse",
+    "Copy-Item a $e -Recurse # x", "Copy-Item a $e <# x #> -Recurse", "Copy-Item a (Join-Path $e '.claude') -Recurse",
+    "Copy-Item a (Get-Item (Split-Path $e)) -Recurse"])
 def test_a_powershell_folder_not_followed_is_refused(command):
     assert refusal(command, "PowerShell") == AUTO
 
@@ -160,7 +242,9 @@ def test_a_powershell_folder_not_followed_is_refused(command):
 @pytest.mark.parametrize("command", [
     "cd C:/repos/x; Copy-Item a b", "Copy-Item a $e", 'Copy-Item a "$e/out" -Recurse',
     "$d = 'C:/t'; Expand-Archive a.zip -DestinationPath $d", 'robocopy a b; "robocopy exit $LASTEXITCODE"',
-    "cd $e; Expand-Archive a.zip -DestinationPath out"])
+    "cd $e; Expand-Archive a.zip -DestinationPath out", "Copy-Item a (Join-Path $e out) -Recurse",
+    "cd C:/repos/x; Copy-Item a b -Recurse # x", "$d = 'C:/x y'; Copy-Item a $d -Recurse",
+    "Copy-Item (Join-Path $e out) b -Recurse"])
 def test_an_ordinary_powershell_copy_is_allowed(command):
     assert refusal(command, "PowerShell") is None
 
@@ -203,7 +287,9 @@ def test_what_it_cannot_read_is_refused(monkeypatch):
 
 UNITS = ["cd $E; ", "cd $E/a; cp -r a b; ", "D=$D/x; ", "D=$E; ", "$D", "${D}", "$(mktemp -d) ", "$(cygpath -u ",
          "D=\"", "D='", "read ", "read $x; ", "for ", "tar xf a -C b ", "cp -r a .; ", "../", "a", "1", "x=1 ",
-         "$(", "`", "(", ">", ">&","\\d", "a/", "-", "- "]
+         "$(", "`", "(", ">", ">&","\\d", "a/", "-", "- ",
+         "{a,", "a{b,{c,d}} ", "# ", "\\ ", "$e.x", "[a]::b", "(Join-Path a ", "'", "{ ", "a,",
+         'S="/c/x y"; ']
 
 
 @pytest.mark.parametrize("unit", UNITS)

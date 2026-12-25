@@ -9,6 +9,10 @@ JUDGEMENT: a program is judged by the folders it may fill, not by each word it i
 copy (`cp a b`) fills none. A change of folder counts for all that comes after it: a later one may fail,
 or stand in a subshell. A name that the command itself sets stands for the values it is given (`_Values`),
 since `D=$(mktemp -d); tar -xC "$D"` is ordinary; every other name may be anything, or empty.
+
+A command is read twice, and either reading may refuse: once as the other rules read it, with its quotes
+dropped, since shell text may stand in them, and once as the shell splits it (`_marked`), where a comment
+is dropped, and a separator that is quoted or escaped ends no word.
 """
 import itertools
 import os
@@ -20,7 +24,7 @@ from scope_data import (  # pylint: disable=protected-access
     _ELSEWHERE, _MAX_FOLDER, _MOVES_TO, _SECOND_IS_WRITTEN, _UNKNOWN, _WORKING, _WORKING_RE, _HOME_VARIABLE_RE,
     _Spent, _extracts, _path_parts, _sets, _stage_words, _without_quotes)
 from scope_spelled import (  # pylint: disable=protected-access
-    _LAST_IS_WRITTEN, _SOME, _may_be, _program, _programs_in)
+    _LAST_IS_WRITTEN, _RUNS_ANOTHER, _SOME, _may_be, _program, _programs_in)
 
 _MOVES = _MOVES_TO | {"popd", "pop-location"}
 _BY_DEFAULT_HOME = frozenset({"cd", "pushd", "chdir", "sl", "set-location"})
@@ -31,7 +35,7 @@ _UNPACKS = frozenset({
 _FILLS_RE = re.compile(
     r"(?<![\w-])(?:" + "|".join(sorted(map(re.escape, _COPIES | _UNPACKS))) + r")(?:\.exe)?(?![\w-])", re.IGNORECASE)
 _MAY_LEAVE_RE = re.compile(
-    r"[$`%]|(?<![\w-])(?:" + "|".join(sorted(map(re.escape, _MOVES))) + r")(?![\w-])", re.IGNORECASE)
+    r"[$`%]|::|~[^/\s]|(?<![\w-])(?:" + "|".join(sorted(map(re.escape, _MOVES))) + r")(?![\w-])", re.IGNORECASE)
 # The word after which an unpacker names its folder, and that word with the folder in it.
 _FOLDER_AFTER = {
     **dict.fromkeys(("tar", "bsdtar"), (r"-[A-Za-z]*C|--d[a-z]*|--cd", r"-[A-Za-z]*?C(?=.)")),
@@ -48,12 +52,25 @@ _REORDERS_RE = re.compile(r"\b(?:for|while|until|select|function|trap|foreach)\b
 _REDIRECT_RE = re.compile(r"(?<![0-9])[0-9]*&?>>?[&|]?(?:[0-9-](?![\w.]))?")
 _SAFE_COPY_OPTION_RE = re.compile(r"-[bfinpuvT]+")
 _PS_RECURSES_RE = re.compile(r"-r[a-z]*(?::.*)?", re.IGNORECASE)
-_LEADS = frozenset({"sudo", "doas", "env", "timeout", "nice", "ionice", "stdbuf", "setsid", "nohup", "time", "command",
-                    "builtin", "exec", "eval", "xargs", "parallel", "busybox", "toybox", "winpty", "cmd"})
+_LEADS = _RUNS_ANOTHER | {"find", "fd", "watch", "flock", "strace", "pwsh", "powershell", "start", "start-process"}
 _FIRST_NAME = 0xE000  # a name that the command sets is shown as one character from here on
 _NAME_LIMIT, _VALUE_LIMIT, _DEPTH_LIMIT = 256, 32, 6  # past one, a value is not known
 _NAMES_RE = re.compile(f"[{chr(_FIRST_NAME)}-{chr(_FIRST_NAME + _NAME_LIMIT - 1)}]")
 _USE_RE = re.compile(r"\$(?:(\w+)|\{(\w+)\})")
+_SEPARATES = frozenset(" \t\r\n;&|<>(){},=#")
+# Read whole by `_marked`: a braced name, and in PowerShell a property or a static member, whose value is not known.
+_BRACED_RE = re.compile(r"\$\{[^{}]*\}")
+_PS_MEMBER_RE = re.compile(rf"(?:\$(?:\w+:)?\w+|{_NAMES_RE.pattern})(?:\.\w+)+|\[[\w.]+\]::\w+")
+_PS_AFTER_GROUP_RE = re.compile(r"(?:\.\w+|\[[^\[\]\s]*\])*")
+_ANSI_RE = re.compile(r"'(?:[^'\\]|\\[\s\S])*'")
+_JOINED_RE = re.compile(  # `(Join-Path a b)`, where both are plain words
+    r"""\([ \t]*Join-Path[ \t]+(?:-Path[ \t]+)?("[^"]*"|'[^']*'|[^\s()"',-][^\s()"',]*)[ \t]+(?:-ChildPath[ \t]+)?"""
+    r"""("[^"]*"|'[^']*'|[^\s()"',-][^\s()"',]*)[ \t]*\)""", re.IGNORECASE)
+_GROUPS_RE = re.compile(r"[;&|\n()]|(?<![^\s;&|()])[{}](?![^\s;&|()<>])")  # `{ cd; }`, and not `a/{x,y}` or `{}`
+_ACCOUNT_RE = re.compile(rf"\A~(?![/{_UNKNOWN}]|\Z)[^/]*")  # `~me` and `~-`
+_WORD_RE = re.compile(r"[^\s;&|<>()]+")
+# A quoted path with a space in it, no part of which can be home, an option or a hidden folder.
+_SPACED_RE = re.compile(r"""(["'])((?:/|[A-Za-z]:[\\/])[\w./\\-]*(?: \w[\w./\\-]*)+)\1""")
 _USED_LATER_RE = re.compile(r"\$\{?(\w+)")
 _NEW_FOLDER_RE = re.compile(r"\$\([ \t]*mktemp(?![^()]*\.\.)[ \t]+(?:-[a-z]+[ \t]+)*-[a-z]*d[^()]*\)")
 _WINDOWS_NAME_RE = re.compile(r"\$\([ \t]*cygpath[ \t]+(?:-[aluwm]+[ \t]+)*([^\s()]+|\"[^\"()]*\")[ \t]*\)")
@@ -92,6 +109,7 @@ class _Values:  # pylint: disable=too-few-public-methods
     here, and empty where the command may use it unset."""
 
     def __init__(self, command, powershell, budget):
+        self.budget = budget
         self.names, self.values, self.reordered = {}, [], bool(_REORDERS_RE.search(command))
         elsewhere = _set_elsewhere(command)
         if elsewhere is None:
@@ -112,7 +130,7 @@ class _Values:  # pylint: disable=too-few-public-methods
         for name in self.names:
             budget.check()
             hits = found[name]
-            values = {self._value(hit[3], powershell, home_set) for hit in hits}
+            values = {value for hit in hits for value in self._value(hit[3], powershell, home_set)}
             if powershell:
                 known = changed.count(name) == len(hits)
             else:
@@ -123,11 +141,15 @@ class _Values:  # pylint: disable=too-few-public-methods
             self.values.append(tuple(values) if known else (_UNKNOWN,))
 
     def _value(self, raw, powershell, home_set):
+        spaced = _SPACED_RE.fullmatch(raw)
+        if spaced and ".." not in raw and (powershell or "\\" not in raw):  # one word in quotes, and several without
+            path = spaced[2].replace("\\", "/")
+            return (path.replace(" ", _SOME), *path.split(" "))
         text = _without_quotes(self.shown(_WORKING_RE.sub(_WORKING, raw), powershell), powershell)
         text = re.sub(r"\$\((?:[^()]|\([^()]*\))*\)|`[^`]*`", _UNKNOWN, text)
         text = text if home_set else _HOME_VARIABLE_RE.sub("~", text)
         text = scope_data._ANY_VARIABLE_RE.sub(_UNKNOWN, text)  # pylint: disable=protected-access
-        return _UNKNOWN if re.search(r"[\s$]", text) or home_set and text[:1] == "~" else text
+        return (_UNKNOWN if re.search(r"[\s$]", text) or home_set and text[:1] == "~" else text,)
 
     def shown(self, command, powershell):
         """`command` with each use of these names as its one character, and a path that `cygpath` or
@@ -200,9 +222,11 @@ class Moved(scope_data.Budget):
             # `c\d` is `cd` in Bash, and in PowerShell a path.
             for text in dict.fromkeys((command, command if powershell else re.sub(r"\\(?=[A-Za-z])", "", command))):
                 values = _Values(text, powershell, self)
-                if any(_may_fill(shown, powershell, above, values, self)
-                       for shown in _programs_in(values.shown(text, powershell), powershell, self, False)):
-                    return reason
+                named = values.shown(text, powershell)
+                for reading, marked in ((named, False), (_as_split(named, powershell, self), True)):
+                    if any(_may_fill(shown, powershell, above, values, marked)
+                           for shown in _programs_in(reading, powershell, self, False)):
+                        return reason
             return None
         except _Spent:
             return ("the trust check ran out of time reading this command's folders, and a command it cannot "
@@ -210,6 +234,137 @@ class Moved(scope_data.Budget):
         except Exception as exc:  # pylint: disable=broad-except
             return (f"the trust check could not read this command's folders ({type(exc).__name__}), and a "
                     "command it cannot judge is refused; write the paths out")
+
+
+def _as_split(text, powershell, budget):
+    """`text` with `_marked`, or where its quotes do not pair (a here-document), each line that can be."""
+    if powershell:
+        text = _JOINED_RE.sub(r"\1/\2", text)
+    whole = _marked(text, powershell)
+    if whole is not None:
+        return whole
+    lines = []
+    for line in text.split("\n"):
+        budget.check()
+        marked = _marked(line, powershell)
+        lines.append(line if marked is None else marked)
+    return "\n".join(lines)
+
+
+def _marked(text, powershell):  # pylint: disable=too-many-branches,too-many-statements
+    """`text` as its shell splits it: no comment, and SOME for each separator that a quote or an escape
+    makes part of a word. In PowerShell a group that is an operand is a substitution. None where a quote
+    or a parenthesis is not closed. Each character is read once."""
+    out, frames, at, size = [], [""], 0, len(text)
+    escape = "`" if powershell else "\\"
+    last = ""  # the last character written that is no blank
+
+    def hide(part):
+        return "".join(_SOME if char in _SEPARATES else char for char in part)
+
+    while at < size:
+        char, frame, step = text[at], frames[-1], 1
+        fresh = not out or out[-1][-1:] in ("", " ", "\t", "\r", "\n", ";", "&", "|", "(", ")")  # a word may begin
+        braced = _BRACED_RE.match(text, at) if char == "$" else None
+        if char == escape and at + 1 < size:
+            step, after = 2, text[at + 1]
+            if after == "\n":
+                shown = " " if powershell else ""
+            elif after == ";" and frame != '"' and fresh and text[at + 2:at + 3] in ("", " ", "\t", "\n"):
+                shown = ";"  # what ends `find -exec`
+            else:
+                shown = _SOME if after in _SEPARATES or after in "\"'" else char + after
+        elif braced:
+            shown = braced[0]
+            step = len(shown)
+        elif text.startswith("${", at):
+            shown, step = "$x", 2  # a value not known
+        elif frame == '"':
+            shown = char
+            if char == '"' and powershell and text[at + 1:at + 2] == '"':
+                shown, step = _SOME, 2
+            elif char == '"':
+                frames.pop()
+            elif text.startswith("$(", at):
+                frames.append(")")
+                shown, step = "$(", 2
+            elif char == "`":
+                frames.append("`")
+            elif char in _SEPARATES:
+                shown = _SOME
+        elif powershell and text[at:at + 3] in ("@'\n", '@"\n', "@'\r", '@"\r'):
+            ends = text.find("\n" + text[at + 1] + "@", at + 2)
+            if ends < 0:
+                return None
+            shown, step = hide(text[at + 2:ends]), ends + 3 - at
+        elif powershell and text.startswith("<#", at):
+            ends = text.find("#>", at + 2)
+            if ends < 0:
+                return None
+            shown, step = " ", ends + 2 - at
+        elif char == "#" and fresh:
+            ends = text.find("\n", at)
+            shown, step = "", (size if ends < 0 else ends) - at
+        elif char == "'":
+            if not powershell and at and text[at - 1] == "$":
+                quoted = _ANSI_RE.match(text, at)
+                ends = quoted.end() - 1 if quoted else -1
+            else:
+                ends = text.find("'", at + 1)
+            if ends < 0:
+                return None
+            shown, step = text[at + 1:ends], ends + 1 - at
+            shown = ";" if shown == ";" and fresh else f"'{hide(shown)}'"
+        elif char == '"':
+            shown = char
+            if fresh and text.startswith('";"', at):
+                shown, step = ";", 3
+            else:
+                frames.append('"')
+        elif char == "`" and not powershell:
+            shown = char
+            if frame == "`":
+                frames.pop()
+            else:
+                frames.append("`")
+        elif char == "(":
+            frames.append(")")
+            shown = "$(" if powershell and last not in ("", ";", "&", "|", "(", "{", "}", "=", "$", "@", "\n") else "("
+        elif char == ")":
+            shown = char
+            if frame == ")":
+                frames.pop()
+                if powershell:  # `(Split-Path $e).Parent`
+                    step = _PS_AFTER_GROUP_RE.match(text, at + 1).end() - at
+        else:
+            member = _PS_MEMBER_RE.match(text, at) if powershell and not char.isalnum() else None
+            shown, step = ("$x", len(member[0])) if member else (char, 1)
+        out.append(shown)
+        if shown.strip(" \t\r"):
+            last = shown[-1]
+        at += step
+    return "".join(out) if len(frames) == 1 else None
+
+
+def _each_spelling(word):
+    """The words that a brace list in `word` gives (`a{b,c}` is `ab ac`), or UNKNOWN for a long one."""
+    lists = word.count("{")
+    if lists > 3 or len(word) > _MAX_FOLDER or word.count(",") > (64 if lists == 1 else 16):
+        return [_UNKNOWN]
+    begin = word.find("{")
+    while begin >= 0:
+        depth, cuts = 0, [begin]
+        for at in range(begin, len(word)):
+            if word[at] == "," and depth == 1:
+                cuts.append(at)
+            depth += {"{": 1, "}": -1}.get(word[at], 0)
+            if not depth:
+                break
+        if not depth and len(cuts) > 1:
+            return [word[:begin] + rest for one, two in zip(cuts, [*cuts[1:], at])
+                    for rest in _each_spelling(word[one + 1:two] + word[at + 1:])]
+        begin = word.find("{", begin + 1)
+    return [word]
 
 
 def _above_config(home, machine):
@@ -326,25 +481,34 @@ def _stage_fills(program, words, powershell):
     return _copy_fills(program, words, powershell) if program in _COPIES else []
 
 
-def _may_fill(text, powershell, above, values, budget):
+def _may_fill(text, powershell, above, values, marked):
     """True when a stage of `text` may fill a folder that holds the machine config, and only a change
-    of folder or a value that the other rules do not know leads there."""
+    of folder or a value that the other rules do not know leads there. `marked` text is from `_as_split`."""
+    budget, by_shell = values.budget, marked and not powershell
     text = _REDIRECT_RE.sub(lambda hit: " " if hit[0][-1] not in ">|&" else " > ", text)
     folders, before, fills = {}, (None,), []  # `before`: the folders the last change may have led to
-    for stage in re.split(r"[;&|\n(){}]", text):
+    if by_shell:
+        text = _WORD_RE.sub(lambda hit: " ".join(_each_spelling(hit[0])) if "{" in hit[0] else hit[0], text)
+    for stage in _GROUPS_RE.split(text) if by_shell else re.split(r"[;&|\n(){}]", text):
         budget.check()
         program, words = _stage_words(stage)
+        noted = next((at for at, (word, target) in enumerate(words) if word[0] == "#" and not target), None)
+        # A comment is no operand, but a `#` may also have stood in quotes.
+        shorter = [words] if noted is None else [words, words[:noted]]
         if program in _MOVES:
-            before = _after_move(program, words, before, values)
+            before = tuple(dict.fromkeys(
+                folder for some in shorter for folder in _after_move(program, some, before, values)))
             folders.update((folder, True) for folder in before if folder is not None and (
                 _UNKNOWN in folder or _is_above(folder, above, budget.home)))
             continue
-        for name in values.each(program) if _NAMES_RE.search(program) else (program,):
-            for named in dict.fromkeys(_stage_fills(name, words, powershell)):
+        for name, some in itertools.product(
+                map(_program, values.each(program)) if _NAMES_RE.search(program) else (program,), shorter):
+            for named in dict.fromkeys(_stage_fills(name, some, powershell)):
                 # A function or a loop may copy after a change of folder that is written later.
                 fills.append((named, folders if values.reordered else tuple(folders)))
     for named, starts in fills:
         for word in filter(None, values.each(named)):  # an empty one is no folder
+            word = _ACCOUNT_RE.sub(_UNKNOWN, word)
             rooted = re.match(rf"[/~{_UNKNOWN}]|[A-Za-z]:", word)
             for start in ("",) if rooted else starts:
                 budget.check()
