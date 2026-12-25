@@ -301,6 +301,15 @@ def case_the_combined_run_pins_its_session_and_falls_back_to_the_whole_list():
                f"the combined run does not pin the session's config: {run}")
 
 
+def case_the_test_legs_are_serial_only_on_the_self_hosted_pool():
+    # CLDDEV-258: one leg at a time is for the shared self-hosted host only.
+    # PR runs stay parallel; on hosted runners (CREW_RUNNER unset, which reads
+    # as '') every event runs the three legs at once.
+    got = _expr(_load_workflow("pytest-crew.yml")["jobs"]["test"]["strategy"]["max-parallel"])
+    want = "(github.event_name == 'pull_request' || vars.CREW_RUNNER != 'self-hosted') && 3 || 1"
+    expect(got == want, f"pytest-crew.yml test max-parallel is {got!r}, expected {want!r}")
+
+
 def case_lint_config_in_a_plugin_or_skill_selects_lint():
     for path in ("skills/notify/ruff.toml", "skills/notify/.ruff.toml", "plugin/localgpu/pyproject.toml",
                  "skills/aws-opensearch/.pylintrc", "plugin/rule-of-two/pylintrc",

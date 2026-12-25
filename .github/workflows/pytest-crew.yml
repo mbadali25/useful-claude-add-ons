@@ -32,14 +32,14 @@ jobs:
     runs-on: ${{ (vars.CREW_RUNNER == 'self-hosted' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('["self-hosted","linux","x64","crew"]') || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
-      # One leg at a time on every non-PR event (push to main, schedule,
-      # dispatch). Those run all three legs, and the self-hosted pool is six
-      # runners on ONE 16-vCPU host: three Python legs at once there were the
-      # source of main's timing-test flakes (BRIEF 2026-10-01). No merge
-      # waits on a non-PR run (protection requires a PR up to date with main,
-      # not main green), so main pays the serial time (L-0590). A PR does
-      # work on 3.12 only and keeps its three legs parallel.
-      max-parallel: ${{ github.event_name == 'pull_request' && 3 || 1 }}
+      # One leg at a time only on non-PR events (push to main, schedule,
+      # dispatch) with CREW_RUNNER=self-hosted: the pool is six runners on ONE
+      # 16-vCPU host, where three Python legs at once were the source of main's
+      # timing-test flakes (BRIEF 2026-10-01, L-0590). No merge waits on a
+      # non-PR run. Hosted runners share nothing, so unset (which reads as '')
+      # runs all three at once (CLDDEV-258). A PR works on 3.12 only and keeps
+      # its three legs parallel.
+      max-parallel: ${{ (github.event_name == 'pull_request' || vars.CREW_RUNNER != 'self-hosted') && 3 || 1 }}
       matrix:
         # Matches the pylint job's floor: pylint 4 needs >=3.10, and these
         # scripts are stdlib-only so there is nothing else to pin against.
