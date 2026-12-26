@@ -188,7 +188,7 @@ function Resolve-SystemPython {
     foreach ($candidate in 'python3', 'python', 'py') {
         if (-not (Test-Have $candidate)) { continue }
         try {
-            $probe = & $candidate -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>$null
+            $probe = & $candidate -I -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>$null
         } catch { continue }
         if ($LASTEXITCODE -ne 0 -or -not $probe) { continue }
         $parts = "$probe".Trim().Split('.')
@@ -434,22 +434,22 @@ function Install-LocalGpuVenv {
             'to PATH") or "winget install --id Python.Python.3.13 -e", then re-run.'
         )
     }
-    Write-Info "python: $py ($(& $py -c 'import sys; print(sys.version.split()[0])' 2>$null))"
+    Write-Info "python: $py ($(& $py -I -c 'import sys; print(sys.version.split()[0])' 2>$null))"
 
     $vpy = Get-VenvPython
     if ($vpy) {
         Write-Skip "venv already exists at $($script:VenvDir)"
     } elseif ($DryRun) {
-        Write-Info "Would create the venv: $py -m venv $($script:VenvDir)"
+        Write-Info "Would create the venv: $py -I -m venv $($script:VenvDir)"
         Write-Info "Would create the index directory: $($script:IndexDir)"
         Write-Info "Would pip install numpy, and -r $($script:Requirements) if that file exists"
         Write-Info "Would pip install the localgpu CLI editable from $($script:ScriptDir), if pyproject.toml is there"
         return
     } else {
         $null = New-Item -ItemType Directory -Force -Path $script:LocalGpuHome -ErrorAction SilentlyContinue
-        & $py -m venv $script:VenvDir
+        & $py -I -m venv $script:VenvDir
         if ($LASTEXITCODE -ne 0) {
-            Stop-Bootstrap "'$py -m venv $($script:VenvDir)' failed." @(
+            Stop-Bootstrap "'$py -I -m venv $($script:VenvDir)' failed." @(
                 'Run it by hand to see the error. A venv failure on Windows is usually a'
                 'path-length or permissions problem under LOCALAPPDATA.'
             )
@@ -473,7 +473,7 @@ function Install-LocalGpuVenv {
 
     # Detect first: whether numpy imports is the thing that actually matters, and it is a
     # cheaper and truer question than parsing pip's output.
-    $numpyVersion = "$(& $vpy -c 'import numpy; print(numpy.__version__)' 2>$null)".Trim()
+    $numpyVersion = "$(& $vpy -I -c 'import numpy; print(numpy.__version__)' 2>$null)".Trim()
     $haveRequirements = Test-Path -LiteralPath $script:Requirements
 
     if ($numpyVersion -and -not $haveRequirements) {
@@ -483,16 +483,16 @@ function Install-LocalGpuVenv {
 
     # pip's own idempotence is the detection for the requirements file, so compare the
     # frozen set before and after rather than trusting an exit code to mean "changed".
-    $before = (& $vpy -m pip freeze 2>$null) -join "`n"
+    $before = (& $vpy -I -m pip freeze 2>$null) -join "`n"
 
     if (-not $numpyVersion) {
         Write-Info 'Installing numpy into the venv ...'
-        & $vpy -m pip install --quiet --upgrade pip 2>&1 | Out-Null
-        & $vpy -m pip install --quiet numpy
+        & $vpy -I -m pip install --quiet --upgrade pip 2>&1 | Out-Null
+        & $vpy -I -m pip install --quiet numpy
         if ($LASTEXITCODE -ne 0) {
             Stop-Bootstrap "pip could not install numpy into $($script:VenvDir)." @(
                 'Re-run it by hand to see the error:'
-                "  $vpy -m pip install numpy"
+                "  $vpy -I -m pip install numpy"
             )
         }
     } else {
@@ -501,11 +501,11 @@ function Install-LocalGpuVenv {
 
     if ($haveRequirements) {
         Write-Info "Installing $($script:Requirements) ..."
-        & $vpy -m pip install --quiet -r $script:Requirements
+        & $vpy -I -m pip install --quiet -r $script:Requirements
         if ($LASTEXITCODE -ne 0) {
             Stop-Bootstrap "pip could not install $($script:Requirements)." @(
                 'Re-run it by hand to see the error:'
-                "  $vpy -m pip install -r $($script:Requirements)"
+                "  $vpy -I -m pip install -r $($script:Requirements)"
             )
         }
     } else {
@@ -523,7 +523,7 @@ function Install-LocalGpuVenv {
     # under THIS ScriptDir before calling it installed.
     $projectFile = Join-Path $script:ScriptDir 'pyproject.toml'
     if (Test-Path -LiteralPath $projectFile) {
-        & $vpy -c '
+        & $vpy -I -c '
 import os, sys
 try:
     import localgpu_cli
@@ -537,11 +537,11 @@ sys.exit(0 if want == got else 1)
             Write-Skip 'localgpu CLI already installed'
         } else {
             Write-Info 'Installing the localgpu CLI (editable) ...'
-            & $vpy -m pip install --quiet -e $script:ScriptDir
+            & $vpy -I -m pip install --quiet -e $script:ScriptDir
             if ($LASTEXITCODE -ne 0) {
                 Stop-Bootstrap "pip could not install the localgpu CLI from $($script:ScriptDir)." @(
                     'Re-run it by hand to see the error:'
-                    "  $vpy -m pip install -e $($script:ScriptDir)"
+                    "  $vpy -I -m pip install -e $($script:ScriptDir)"
                 )
             }
         }
@@ -549,11 +549,11 @@ sys.exit(0 if want == got else 1)
         Write-Info 'No pyproject.toml next to this script - skipping the localgpu CLI.'
     }
 
-    $after = (& $vpy -m pip freeze 2>$null) -join "`n"
+    $after = (& $vpy -I -m pip freeze 2>$null) -join "`n"
     if ($before -eq $after) {
         Write-Skip 'Python dependencies already installed - pip changed nothing'
     } else {
-        Write-Ok "Python dependencies installed (numpy $(& $vpy -c 'import numpy; print(numpy.__version__)' 2>$null))"
+        Write-Ok "Python dependencies installed (numpy $(& $vpy -I -c 'import numpy; print(numpy.__version__)' 2>$null))"
     }
 }
 

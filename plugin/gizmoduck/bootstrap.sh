@@ -424,7 +424,7 @@ update_nuclei_templates() {
 # records, else its default ~/nuclei-templates.
 nuclei_templates_dir() {
   local d=""
-  d=$(python3 -c 'import json, os
+  d=$(python3 -I -c 'import json, os
 p = os.path.expanduser("~/.config/nuclei/.templates-config.json")
 print(json.load(open(p)).get("nuclei-templates-directory", ""))' 2>/dev/null) || d=""
   printf '%s\n' "${d:-$HOME/nuclei-templates}"
@@ -641,7 +641,9 @@ install_checkov() {
 link_user_script() {
   [[ $USER_MODE == 1 ]] || return 0
   local base
-  base=$(python3 -m site --user-base) || return 1
+  # From /, because `python3 -m` imports from the current directory. Not -I: that turns
+  # the user site off, and this command then exits 1.
+  base=$(cd / && python3 -m site --user-base) || return 1
   if [[ ! -x "$base/bin/$1" ]]; then
     echo "!! $1: pip reported success but $base/bin/$1 is not there" >&2
     return 1
