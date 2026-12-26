@@ -12,6 +12,7 @@ Nothing here is run: every case is text handed to a reader. Shapes known to stay
 import hashlib
 import json
 import os
+import re
 import sys
 
 import pytest
@@ -216,13 +217,39 @@ RANGE_PADDED = {
 }
 
 
+# The small size of each case, 1,000 where not named. Below about 2,000 steps a step that matches and
+# goes on has not yet begun to pay for fresh memory pages (the regex's match stack), so 1,000 against
+# 4,000 steps read 7 to 10 for a linear matcher.
+RANGE_SMALL = {"steps-with-no-range": 4_000}
+
+
+def _range_growth(name, match):
+    n = RANGE_SMALL.get(name, 1_000)
+    return cpu_growth(lambda size: match(RANGE_PADDED[name](n * size)))
+
+
 @pytest.mark.wallclock
 @pytest.mark.parametrize("name", sorted(RANGE_PADDED))
 def test_the_numbered_range_grammar_takes_linear_time(name):
     """CLDDEV-247: one regular expression over the whole line, matching or not."""
-    match = crew_guards._numbered_range_line  # pylint: disable=protected-access
-    growth = cpu_growth(lambda size: match(RANGE_PADDED[name](1_000 * size)))
+    growth = _range_growth(name, crew_guards._numbered_range_line)  # pylint: disable=protected-access
     assert growth <= 8.0, growth
+
+
+@pytest.mark.wallclock
+def test_the_numbered_range_time_check_fails_a_planted_quadratic():
+    """The same sizes and limit must still fail a matcher that reads the steps again from later starts.
+    Only every 100th step is a start, so a quadratic a hundredth of the plain one is caught too."""
+    steps = re.compile(rf"(?:{crew_guards._RANGE_STEP}(?:; ?|\n))*")  # pylint: disable=protected-access
+    stride = 100 * len("grep -n 'a' f | head; ")
+
+    def planted(text):
+        for start in range(0, len(text), stride):
+            steps.match(text, start)
+        return crew_guards._numbered_range_line(text)  # pylint: disable=protected-access
+
+    growth = _range_growth("steps-with-no-range", planted)
+    assert growth > 8.0, growth
 
 
 def test_a_wrapper_with_too_many_runners_is_refused():
