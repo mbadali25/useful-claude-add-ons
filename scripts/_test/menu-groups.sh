@@ -241,6 +241,9 @@ check "and no AWS note when no AWS plugin is chosen" no \
 out="$(CLAUDE_CONFIG_DIR="$TMP/cfg" bash "$SCRIPT" --dry-run --non-interactive 2>&1)"
 case "$out" in *"Skill sets: 9 of 9"*) got=yes ;; *) got=no ;; esac
 check "the default set includes the skill-sets row, all 9 ticked" yes "$got"
+# Matched pair: ps-install-keys.sh case 8 asserts this for the .ps1, which got it wrong.
+case "$out" in *"Unknown option"*) got=yes ;; *) got=no ;; esac
+check "and valid options are not reported as unknown" no "$got"
 unset CLAUDE_STUB_LOG
 
 echo "8. the Perplexity row registers with a key, and never prints one"
