@@ -256,6 +256,13 @@ read entries under any `## [` heading.
 - crew 1.3.372: re-bump only - a tests-only fix on the CLDDEV-322 branch (PR #983: the dead-holder lock test dates its Windows lock stamp 60 s back, so a reused process id no longer reads as the live holder) changed plugin/crew after 1.3.371 was set; the change is recorded under the crew 1.3.371 entry
 - crew 1.3.378: re-bump only - a wording fix on the CLDDEV-333 branch (PR #982: the README and a test note on UTF-8 consoles) changed plugin/crew after 1.3.377 was set; the change is recorded under the crew 1.3.377 entry
 
+### Fixed - obsidian-vault 0.5.14, localgpu 0.1.22 and gizmoduck 0.5.12: Python checks ignore the working directory (CLDDEV-347)
+
+- **Summary.** The vault hooks and the localgpu, gizmoduck and claude-obsidian installers no longer import Python files from the folder they are run in.
+- `python -c` and `python -m` look for modules in the working directory first, and Python 3.13 and later do so for any `-c`. The inline calls now pass `-I`, which turns that off.
+- Two gizmoduck calls need the user site, which `-I` disables, so they run from another directory instead.
+- `test_probe_isolated.py` (the three hooks) and `scripts/_test/installer-python-isolated.py` (the installers) run each lifted call beside planted marker modules, on Linux and Windows.
+
 ### Changed - crew 1.3.381 - batch: CLDDEV-332, CLDDEV-334
 
 #### Changed - crew: the plugin eval runner's logic is one Python file (CLDDEV-332)

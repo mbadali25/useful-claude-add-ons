@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **obsidian-vault 0.5.14, localgpu 0.1.22 and gizmoduck 0.5.12**: Python checks ignore the working directory. The vault hooks and the localgpu, gizmoduck and claude-obsidian installers no longer import Python files from the folder they are run in.
 - **crew 1.3.381**: The plugin eval runner's logic is one Python file; promote-gate.sh judges a PowerShell deploy when OS is not Windows_NT.
-- Crew 1.3.380 - the trust guard judges more pipelines. A pipeline into `xargs` or `parallel` that would copy, unpack, move or remove over the folders the trust guard protects is now judged by the command they run.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

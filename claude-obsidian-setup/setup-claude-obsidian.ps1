@@ -109,7 +109,7 @@ if ($wslExe -and ((& wsl.exe -l -q 2>&1 | Out-String) -replace "`0","") -match [
 
   $needPkgs = @()
 
-  $pyv = (Wsl -- python3 -c "import sys;print('%d.%d'%sys.version_info[:2])").Trim()
+  $pyv = (Wsl -- python3 -I -c "import sys;print('%d.%d'%sys.version_info[:2])").Trim()
   if ($pyv -match '^3\.(1[1-9]|[2-9]\d)') {
     Pass "wsl:python3" $pyv
     $script:WslPyOk = $true
@@ -119,7 +119,7 @@ if ($wslExe -and ((& wsl.exe -l -q 2>&1 | Out-String) -replace "`0","") -match [
     # it explicitly: one already installed first, then one the distro's own
     # configured repositories can supply. The system python3 is left alone.
     foreach ($c in @('python3.14','python3.13','python3.12','python3.11')) {
-      $probe = (Wsl -- sh -c "command -v $c >/dev/null 2>&1 && $c -c 'import sys;raise SystemExit(0 if sys.version_info>=(3,11) else 1)' && echo $c").Trim()
+      $probe = (Wsl -- sh -c "command -v $c >/dev/null 2>&1 && $c -I -c 'import sys;raise SystemExit(0 if sys.version_info>=(3,11) else 1)' && echo $c").Trim()
       if ($probe -match [regex]::Escape($c)) {
         $script:WslPy = $c; $script:WslPyOk = $true
         Pass "wsl:python3" "system python3 is $pyv; using $c instead"
@@ -137,7 +137,7 @@ if ($wslExe -and ((& wsl.exe -l -q 2>&1 | Out-String) -replace "`0","") -match [
         Fix "wsl:python3" "installing $cand inside $Distro (sudo may prompt)"
         & wsl.exe -d $Distro -- sudo apt-get update -qq
         & wsl.exe -d $Distro -- sudo apt-get install -y $cand
-        $recheck = (Wsl -- sh -c "$cand -c 'import sys;raise SystemExit(0 if sys.version_info>=(3,11) else 1)' && echo ok").Trim()
+        $recheck = (Wsl -- sh -c "$cand -I -c 'import sys;raise SystemExit(0 if sys.version_info>=(3,11) else 1)' && echo ok").Trim()
         if ($recheck -match 'ok') {
           $script:WslPy = $cand; $script:WslPyOk = $true
           Pass "wsl:python3" "installed $cand alongside the system python3 ($pyv) and using it"
@@ -155,7 +155,7 @@ if ($wslExe -and ((& wsl.exe -l -q 2>&1 | Out-String) -replace "`0","") -match [
     $script:WslPyPending = $true
   }
 
-  $fcntl = (Wsl -- $script:WslPy -c "import fcntl;print('ok')").Trim()
+  $fcntl = (Wsl -- $script:WslPy -I -c "import fcntl;print('ok')").Trim()
   if ($fcntl -match 'ok') {
     Pass "wsl:fcntl" "available (vault writes supported)"
   } elseif (($needPkgs -contains 'python3') -or $script:WslPyPending) {
@@ -179,7 +179,7 @@ if ($wslExe -and ((& wsl.exe -l -q 2>&1 | Out-String) -replace "`0","") -match [
       # instead of assuming the install satisfied it - and if it is too old, run
       # the same versioned-interpreter search used above rather than stopping.
       if (($needPkgs -contains 'python3') -and -not $script:WslPyOk) {
-        $nv = (Wsl -- python3 -c "import sys;print('%d.%d'%sys.version_info[:2])").Trim()
+        $nv = (Wsl -- python3 -I -c "import sys;print('%d.%d'%sys.version_info[:2])").Trim()
         if ($nv -match '^3\.(1[1-9]|[2-9]\d)') {
           $script:WslPyOk = $true; $script:WslPyPending = $false
           Pass "wsl:python3" "installed $nv"
@@ -189,7 +189,7 @@ if ($wslExe -and ((& wsl.exe -l -q 2>&1 | Out-String) -replace "`0","") -match [
             $avail = (Wsl -- sh -c "apt-cache show $c >/dev/null 2>&1 && echo yes").Trim()
             if ($avail -match 'yes') {
               & wsl.exe -d $Distro -- sudo apt-get install -y $c
-              $chk = (Wsl -- sh -c "$c -c 'import sys;raise SystemExit(0 if sys.version_info>=(3,11) else 1)' && echo ok").Trim()
+              $chk = (Wsl -- sh -c "$c -I -c 'import sys;raise SystemExit(0 if sys.version_info>=(3,11) else 1)' && echo ok").Trim()
               if ($chk -match 'ok') { $picked = $c; break }
             }
           }
@@ -272,7 +272,7 @@ if ($py) {
   # Version-gate before we consider aliasing it: linking python3.exe to a 3.10
   # interpreter would "repair" the alias while leaving every hook and command
   # still broken, which is worse than reporting it plainly.
-  $wv = (& $py.Source -c "import sys;print('%d.%d'%sys.version_info[:2])" 2>$null)
+  $wv = (& $py.Source -I -c "import sys;print('%d.%d'%sys.version_info[:2])" 2>$null)
   if ($wv -match '^3\.(1[1-9]|[2-9]\d)') {
     $pyWinOk = $true
     Pass "python" "$($py.Source) ($wv)"

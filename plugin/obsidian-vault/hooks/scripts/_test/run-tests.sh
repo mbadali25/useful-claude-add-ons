@@ -517,6 +517,8 @@ sh_suite "bridge-status.sh + vault-capture.sh: stubs, absence, must-run" \
   test_bridge_capture_sh.sh
 py_suite "all three probes: proof of Python 3.8+, bounded, process tree killed" \
   test_python_probe_proof.py
+py_suite "all three probes: nothing imported from the session's directory" \
+  test_probe_isolated.py
 
 echo
 echo "RESULT: $PASS passed, $FAIL failed, $SKIP skipped"

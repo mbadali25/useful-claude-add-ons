@@ -62,7 +62,7 @@ Once the interpreter itself answers, check the console script, because
 and needs an answer that is not a guess:
 
 ```bash
-"$LOCALGPU_HOME/venv/bin/python" -c "import localgpu_cli"     # POSIX
+"$LOCALGPU_HOME/venv/bin/python" -I -c "import localgpu_cli"     # POSIX
 "$LOCALGPU_HOME/venv/bin/localgpu" --version
 ```
 
@@ -74,7 +74,7 @@ fixes are different:
 |---|---|---|
 | Import works and `--version` answers | `OK` | Say the version, and that a bare `localgpu` only resolves if the venv is on `PATH` — nothing in this plugin puts it there |
 | Interpreter answered above, but neither the import nor `--version` works | `WARN` | The CLI package's editable install never ran. Re-run the bootstrap. `mcp/requirements.txt` installs into this same venv as an earlier, separate bootstrap step, so `/localgpu:index` and `search_code` are unaffected *if that earlier step completed* — say that qualifier rather than asserting it, and point at check 6's live `search_code` call as the actual proof, not this one |
-| The script runs but exits saying it cannot find the plugin's `mcp/` directory | `FAIL` | A non-editable install. `"$LOCALGPU_HOME/venv/bin/python" -m pip install -e <plugin>/localgpu`, which is what the bootstrap does |
+| The script runs but exits saying it cannot find the plugin's `mcp/` directory | `FAIL` | A non-editable install. `"$LOCALGPU_HOME/venv/bin/python" -I -m pip install -e <plugin>/localgpu`, which is what the bootstrap does |
 
 `WARN` and not `FAIL` for a missing CLI *package*: `mcp/server.py` does not import
 `localgpu_cli` at all, so its absence alone does not touch retrieval. Only
