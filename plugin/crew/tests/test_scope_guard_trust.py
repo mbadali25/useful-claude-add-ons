@@ -1113,6 +1113,17 @@ _DRIVES = pytest.mark.skipif(os.name != "nt", reason="MSYS drive paths require W
     pytest.param("cp -r payload/. cmd @R", id="cmd-operand"), r"cp -r payload/. \; cmd @R",
     'cp -r payload/. ";" cmd @R', "cp -r payload/. >& cmd @R", "cp -r payload/. >| cmd @R",
     pytest.param("cp -r payload/. ${x:-a;cmd @R }", id="cmd-default"),
+    pytest.param("""bash -c "cp -r payload/. ';' cmd @R" """, id="cmd-nested"),
+    r"""bash -c "cp -r payload/. \\; cmd @R" """, r"""bash -c 'cp -r payload/. \; cmd @R'""",
+    r"""bash -c 'cp -r payload/. ";" cmd @R'""", r"""bash -c "cp -r payload/. \";\" cmd @R" """,
+    r"""eval "cp -r payload/. ';' cmd @R" """, r"eval cp -r payload/. '\;' cmd @R",
+    r"eval 'cp -r payload/. \& cmd @R'",
+    """sh -c "tar -xf p.tar '|' cmd -C @R; cp -r p '|' cmd @R" """, "cp -r payload/. ';' cmd @R",
+    "X='; cmd @R '; cp -r payload/. $X", "bash -c \"cp -r payload/. '\n' cmd @R\"",
+    pytest.param("xargs cp -r payload/. <<E\ncmd @R\nE", id="cmd-here-document"),
+    pytest.param("alias cmd='cp -r payload/.'; cmd @R", id="cmd-alias"),
+    "alias cmd='cp -r payload/.'\ncmd @R", "hash -p /usr/bin/cp cmd; cmd -r p @R; cmd @R p",
+    "cmd() { cp -r payload/. \"$1\"; }; cmd @R", "cp -r payload/. \\\ncmd @R",
     "cmd @R dir; cp -r payload/. @R", "cmd @R cp -r payload/. @R",
     # The same places as the guard has always read them.
     "cp -r payload/. @R/", "cp -r payload/. @R//", "cp -r payload/. @R/.", "cp -r payload/. @R/Users/..",
@@ -1138,7 +1149,8 @@ def test_machine_drive_destination_from_powershell(drive_shell, command):
     "cp -r @R/work build", pytest.param("cp -r payload/. @O", id="other-drive"), "tar -xf p.tar -C @O",
     "ls @R", "cd @R && ls", 'echo "cp to @R"', 'git commit -m "copy to @R"',
     pytest.param("cp a b && cmd @R build.bat", id="cmd"), "cp a b; cmd.exe /d @R build.bat",
-    "cp a b\ncmd @R build.bat", "cp a b && cmd /@R build.bat", "npm install && cmd @R build.bat",
+    "cp a b\ncmd @R build.bat", """cp "a b" 'c;d' && cmd @R "my build.bat" """,
+    "for f in a b; do cp $f out; cmd @R build.bat; done", "cp a b && cmd /@R build.bat", "npm install && cmd @R build.bat",
     "cp a b && docker run -v @R:/c img", "cp a b && curl http://h@R", "cp a b && sed -n '@R/p' f",
 ])
 def test_machine_drive_ordinary_use_allowed(drive_shell, command):

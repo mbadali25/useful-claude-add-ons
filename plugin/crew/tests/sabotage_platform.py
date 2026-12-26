@@ -85,7 +85,8 @@ PLATFORM_ONLY = {
         "scope guard: a folder changed to is not read as a drive (CLDDEV-328)",
         "scope guard: a cmd switch is read as a drive (CLDDEV-328)",
         "scope guard: cmd is a command wherever it stands (CLDDEV-328)",
-        "scope guard: a cmd switch in a default value is dropped (CLDDEV-328)",
+        "scope guard: a cmd switch is looked for once the quotes are gone (CLDDEV-328)",
+        "scope guard: a command that gives cmd another meaning is not seen (CLDDEV-328)",
         "scope guard: a PowerShell switch is read as a drive (CLDDEV-328)",
     ), (_WIN, "only Git Bash on Windows reads `/c` as a drive, so its target test is skipped elsewhere")),
 }

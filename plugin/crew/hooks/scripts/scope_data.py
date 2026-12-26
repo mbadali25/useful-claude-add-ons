@@ -1263,8 +1263,8 @@ def parsed_text_refusal(text, tool):
 
 
 _MSYS_DRIVE_RE = re.compile(r"(?:/proc/cygdrive)?/([A-Za-z])(?=/|\Z)")
-_CMD_SWITCHES_RE = re.compile(  # after no separator that is escaped or part of a redirect, nor in an array
-    r"(?:\A|(?<![\\`<>=])[;&|\n(])[ \t]*cmd(?:\.exe)?(?P<switches>(?:[ \t]+/[A-Za-z](?=\s|\Z))+)", re.IGNORECASE)
+_CMD_SWITCHES_RE = re.compile(r"(cmd(?:\.exe)?)((?:[ \t]+/[A-Za-z](?=\s|\Z))+)", re.IGNORECASE)
+_RENAMES_CMD_RE = re.compile(r"\b(?:alias|hash|eval)\b|\bcmd=", re.IGNORECASE)
 _POSIX_SHELL_RE = re.compile(r"(?<![\w.-])(?:ba|da|k|z)?sh(?:\.exe)?\b", re.IGNORECASE)
 
 
@@ -1281,11 +1281,18 @@ def drive_path(word, msys=True):
 
 
 def without_cmd_switches(text):
-    """`text` with the switches right after a command `cmd` blanked: `cmd /c build.bat` names no drive.
-    Beside `${`, whose default value may hold a separator, none is."""
-    if os.name != "nt" or "${" in text:
+    """The Bash command `text` with the switches right after a command `cmd` blanked: `cmd /c build.bat`
+    names no drive. Only where all of it is plain (`_plain_pipelines`), so that `cmd` surely starts a
+    command, and nothing in it may give `cmd` another meaning. `text` still has its quotes."""
+    pipelines = _plain_pipelines(text) if os.name == "nt" and _CMD_SWITCHES_RE.search(text) else None
+    stages = [stage for pipeline in pipelines or () for stage in pipeline if stage.words]
+    if any(_RENAMES_CMD_RE.search(_unquoted(word)) for stage in stages for word in stage.words):
         return text
-    return _CMD_SWITCHES_RE.sub(lambda hit: hit[0][:-len(hit["switches"])] + " " * len(hit["switches"]), text)
+    for stage in stages:
+        hit = _CMD_SWITCHES_RE.match(text, stage.start)
+        if hit:
+            text = text[:hit.start(2)] + " " * len(hit[2]) + text[hit.end():]
+    return text
 
 
 def reads_msys_paths(readings, tool):

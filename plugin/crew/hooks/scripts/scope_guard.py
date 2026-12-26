@@ -2937,11 +2937,12 @@ def _machine_config_refusal(command, written, tool, cwd):
         command = scope_data.without_shown_paths(scope_data.without_git_names(scope_data.without_reads(command)))
     # Check variable destinations before joining turns $HOME\out into $HOMEout.
     variable_dest = "$" in command and _variable_destination(command.replace("\\", "/"))
+    if tool == "Bash" and _as_written(written, written):  # before quotes go: in them a separator is text
+        command = scope_data.without_cmd_switches(command)
     given = (command, _QUOTE_RE.sub("", command))
     msys = scope_data.reads_msys_paths((written or "", *given), tool)
     for text in filter(None, dict.fromkeys((*given, *scope_data.joined_writes(command)))):
         message = message or text not in given  # joined readings come last and hold no copy command
-        text = scope_data.without_cmd_switches(text)
         if variable_dest:
             if _machine_config_named(text, cwd, message, dynamic=True, msys=msys) and not (
                     written and _config_read_only(written, tool)):
