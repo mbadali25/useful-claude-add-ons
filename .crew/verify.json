@@ -516,6 +516,14 @@
       "reach": "local",
       "why": "Windows 7s (6.6s wall, 2026-12-26). CLDDEV-332: map_audit.py must answer as the script it replaced did. Full rationale: docs/crew/verify-rationale.md#map-audit" },
 
+    { "id": "setup-resolve-tools", "paths": ["plugin/crew/skills/crew-setup/scripts/resolve-tools.sh",
+                "plugin/crew/tests/test_resolve_tools_lookup.py"],
+      "seconds": 8,
+      "coveredBy": "crew-suite",
+      "run": ["python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_resolve_tools_lookup.py -q"],
+      "reach": "local",
+      "why": "CLDDEV-346: resolve-tools.sh hands WSL a tool name as an argument and does not ask about a word that is not a plain name. Full rationale: docs/crew/verify-rationale.md#setup-resolve-tools" },
+
     { "id": "crew-docs-check-script", "paths": ["scripts/check-crew-docs.py", "scripts/_test/crew-docs.py"],
       "seconds": 83,
       "run": ["python3 scripts/_test/crew-docs.py"],

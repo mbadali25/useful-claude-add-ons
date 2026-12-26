@@ -255,8 +255,9 @@ read entries under any `## [` heading.
 - crew 1.3.369: re-bump only - number on the CLDDEV-332 branch (PR #979, commit 23b557f01, pushed, never on main) before merging main (crew 1.3.372, PR #983) changed plugin/crew; the change is recorded under crew 1.3.373
 - crew 1.3.372: re-bump only - a tests-only fix on the CLDDEV-322 branch (PR #983: the dead-holder lock test dates its Windows lock stamp 60 s back, so a reused process id no longer reads as the live holder) changed plugin/crew after 1.3.371 was set; the change is recorded under the crew 1.3.371 entry
 - crew 1.3.378: re-bump only - a wording fix on the CLDDEV-333 branch (PR #982: the README and a test note on UTF-8 consoles) changed plugin/crew after 1.3.377 was set; the change is recorded under the crew 1.3.377 entry
+- crew 1.3.382: re-bump only - number on the CLDDEV-332 branch (PR #993, commit 46a27bdae, pushed, never on main) before merging main (crew 2.0.0, PR #997); the change is recorded under crew 2.0.1.
 
-### Changed - crew 1.3.382 - batch: CLDDEV-332, CLDDEV-336
+### Changed - crew 2.0.1 - batch: CLDDEV-332
 
 #### Changed - crew: the diagram renderer's logic is Python (CLDDEV-332)
 
@@ -265,6 +266,14 @@ read entries under any `## [` heading.
 - **Fixed.** When a finished picture could not be moved over the old one, the script printed `ok` and recorded a source hash that vouched for the old picture. It now reports `FAIL` and exits 1.
 - **Fixed.** The source hash no longer depends on `sha256sum` or `shasum` being installed, and an absolute Git Bash directory renders with `MSYS_NO_PATHCONV=1` set.
 - The suite runs the old script and the new one in the same directory and compares exit code, output, files and every `mmdc` call (CLDDEV-332).
+
+### Changed - crew 2.0.0 - batch: CLDDEV-330, CLDDEV-336, CLDDEV-346
+
+#### Changed - crew: 2.0 starts the OS-agnostic line (CLDDEV-330)
+
+- **Summary.** crew 2.0 starts the line in which crew's own logic moves out of separate Bash and PowerShell scripts into one shared copy for Windows, Linux and macOS; the move is still in progress.
+- **Not finished.** crew still ships and runs Bash and PowerShell scripts. Each part that moves gets its own entry when it lands (epic CLDDEV-330).
+- **Upgrading.** The new major number does not mark a breaking change. No command, setting or script is removed in this version, and the config format is the same.
 
 #### Fixed - crew: the Windows installer no longer reports an unknown option when there is none (CLDDEV-336)
 
@@ -278,6 +287,11 @@ read entries under any `## [` heading.
 - It reads the catalogue from the installer itself, so there is no third list to keep in step.
 - `scripts/_test/installer-selection.py` gives the same choices to the shipped installers and to the module and compares every printed line, on Linux and on Windows with PowerShell 7 and 5.1.
 - Repository tooling only: nothing in the installed crew plugin changed (CLDDEV-336).
+
+#### Fixed - crew: setup's tool lookup asks WSL about plain tool names only (CLDDEV-346)
+
+- **Summary.** On Windows, `resolve-tools.sh` now passes each tool name to WSL as an argument; a word in `.crew/verify.json` that is not a plain tool name is reported as `UNKNOWN` and WSL is not asked about it.
+- Tools that are native, in WSL only or missing are reported as before (CLDDEV-346).
 
 ### Changed - crew 1.3.381 - batch: CLDDEV-332, CLDDEV-334
 

@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 1.3.382**: The diagram renderer's logic is Python; the Windows installer no longer reports an unknown option when there is none; one Python reading of what the two installers select, not in use yet.
-- **crew 1.3.381**: The plugin eval runner's logic is one Python file; promote-gate.sh judges a PowerShell deploy when OS is not Windows_NT.
+- **crew 2.0.1**: The diagram renderer's logic is Python.
+- **crew 2.0.0**: 2.0 starts the OS-agnostic line; the Windows installer no longer reports an unknown option when there is none; one Python reading of what the two installers select, not in use yet; setup's tool lookup asks WSL about plain tool names only.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
