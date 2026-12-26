@@ -20,7 +20,14 @@ gate the laxer one.
 promote-gate.ps1 has a fixed 16 s deadline counted from its own start (L-0703). A
 loaded host can spend it, and that gate then refuses for the deadline, which says
 nothing about the case: such a pair is run again, at most RUNS times, and still
-has to agree. A last run that hits the deadline is a failure, never a pass.
+has to agree. A last run that hits the deadline is a failure, never a pass, whatever
+the two answered.
+
+Every gate gets a console of its own (CREATE_NO_WINDOW), so on Windows the code
+page is the system's and not the one the test runner happens to have. It matters
+to Windows PowerShell 5.1 alone: on a UTF-8 console (65001) promote-gate.ps1 sends
+its dispatch reader the command behind a byte order mark, and refuses commands it
+judges anywhere else.
 """
 import json
 import os
@@ -56,11 +63,18 @@ def _text(text):
     return {"map_text": text}
 
 
-def ps(name, command, code, why=None, *, map_text=None, tool_input=None, row=None, **kwargs):
+def ps(name, command, code, why=None, *, map_text=None, tool_input=None, row=None, link=None, **kwargs):
     """One case of this table: `map_text` replaces the committed map's text,
-    `tool_input` the payload's, `row` the environment cell of the staging row."""
+    `tool_input` the payload's, `row` the environment cell of the staging row.
+    `link` adds a clean second worktree and one link (a junction on Windows):
+    "work" puts `.work/link` on that worktree's docs/, "project" makes the
+    project dir itself a link inside that worktree, with no `cwd` in the payload."""
     return dict(case(name, command, code, why, **kwargs), map_text=map_text, tool_input=tool_input,
-                row=row)
+                row=row, link=link)
+
+
+#: The project has an uncommitted file; the second worktree is clean.
+DIRTY = {"marker": False, "untracked": True}
 
 
 _ENTRY = json.dumps(STAGING)
@@ -86,6 +100,25 @@ PS_CASES = (
     ps("a-working-directory-parameter", "Start-Process x -WorkingDirectory docs; deploy-stg", 2,
        "changes directory after", state=OPEN),
     ps("make-with-a-directory", "make -C docs; deploy-stg", 2, "changes directory after", state=OPEN),
+    # --- links: `..` after one is the directory the link is in, not its target's parent
+    ps("up-from-a-link", "cd .work/link; cd ..; deploy-stg", 2, "is dirty", state=DIRTY, link="work"),
+    ps("up-from-a-link-in-one-path", "cd .work/link/..; deploy-stg", 2, "is dirty", state=DIRTY,
+       link="work"),
+    ps("up-from-a-payload-cwd-on-a-link", "cd ..; deploy-stg", 2, "is dirty", state=DIRTY, link="work",
+       cwd="<root>/.work/link"),
+    ps("a-payload-cwd-that-goes-up-from-a-link", "deploy-stg", 2, "is dirty", state=DIRTY, link="work",
+       cwd="<root>/.work/link/.."),
+    ps("git-c-up-from-a-link", "git -C .work/link/.. status; deploy-stg", 2, "is dirty", state=DIRTY,
+       link="work"),
+    ps("into-a-link", "cd .work/link; deploy-stg", 0, state=DIRTY, link="work"),
+    ps("nowhere-from-a-link", "cd .work/link; cd nowhere; deploy-stg", 2, "does not resolve", state=OPEN,
+       link="work"),
+    ps("up-from-a-name-that-is-not-there", "cd nowhere/..; deploy-stg", 0, state=OPEN),
+    ps("up-from-a-project-dir-that-is-a-link", "cd ../..; deploy-stg", 0, state=DIRTY, link="project"),
+    ps("nowhere-from-a-project-dir-that-is-a-link", "cd nowhere; deploy-stg", 2, "does not resolve",
+       state=OPEN, link="project"),
+    ps("an-edited-map-in-a-project-dir-that-is-a-link", "deploy-stg", 2, "has uncommitted changes",
+       state={"marker": False, "edit_map": True}, link="project"),
     # --- git -------------------------------------------------------------------
     ps("git-dir-in-the-environment", "$env:GIT_DIR = 'x'; deploy-stg", 2, "by a route the gate does not",
        state=OPEN),
@@ -209,6 +242,24 @@ RUNS = 3
 _OUT_OF_TIME = re.compile("the gate's deadline (?:was left|passed)")
 
 
+def _link(at, target):
+    if os.name == "nt":
+        import _winapi  # pylint: disable=import-outside-toplevel,import-error
+        _winapi.CreateJunction(str(target), str(at))
+    else:
+        os.symlink(target, at, target_is_directory=True)
+
+
+def _add_link(root, kind):
+    second = root.parent / "second"
+    corpus._git(root, "worktree", "add", "-q", "--detach", str(second))  # pylint: disable=protected-access
+    if kind == "work":
+        _link(root / ".work" / "link", second / "docs")
+    else:
+        (second / ".work").mkdir()
+        _link(second / ".work" / "project", root)
+
+
 def _build(tmp_path, spec):
     root, short, full, base = corpus.build(tmp_path, spec)
     if spec["map_text"] is not None:
@@ -221,9 +272,13 @@ def _build(tmp_path, spec):
         log = root / ".work" / "PROMOTIONS.md"
         log.write_text(log.read_text(encoding="utf-8").replace("| staging |", f"| {spec['row']} |"),
                        encoding="utf-8")
+    if spec["link"]:
+        _add_link(root, spec["link"])
     sent = corpus.payload(root, spec, short, full, base)
     if spec["raw_payload"] is None:
         body = json.loads(sent)
+        if spec["link"] == "project":
+            del body["cwd"]
         body["tool_name"] = "PowerShell"
         if spec["tool_input"] is not None:
             body["tool_input"] = spec["tool_input"]
@@ -232,10 +287,12 @@ def _build(tmp_path, spec):
 
 
 def _run_env(tmp_path, root):
+    """OS is set everywhere: promote-gate.ps1 stands down without it, and a gate
+    that stood down has not been compared."""
     env = crew_fixtures.isolated_home_env(tmp_path / "home")
-    env.update(CLAUDE_PROJECT_DIR=str(root), CREW_PYTHON=sys.executable, PYTHONIOENCODING="utf-8")
-    if os.name == "nt":
-        env["OS"] = "Windows_NT"
+    linked = root.parent / "second" / ".work" / "project"
+    env.update(CLAUDE_PROJECT_DIR=str(linked if linked.exists() else root), CREW_PYTHON=sys.executable,
+               PYTHONIOENCODING="utf-8", OS="Windows_NT")
     return env
 
 
@@ -257,7 +314,7 @@ def _message(data):
 
 def _run(argv, root, env, sent):
     proc = subprocess.run(argv, input=sent, capture_output=True, env=env, cwd=str(root), check=False,
-                          timeout=170)
+                          timeout=170, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     return (proc.returncode, _message(proc.stderr)) + _side_effects(root)
 
 
@@ -291,6 +348,8 @@ def test_the_two_gates_agree(spec, shell, tmp_path):
         new = _python_gate(root, env, sent)
         if not _OUT_OF_TIME.search(old[1] + new[1]):
             break
+    else:
+        pytest.fail(f"NOT compared: a gate ran out of time in each of {RUNS} runs.\n{old[1]}\n{new[1]}")
     if spec["name"] not in DIFFERS:
         assert new == old
         return

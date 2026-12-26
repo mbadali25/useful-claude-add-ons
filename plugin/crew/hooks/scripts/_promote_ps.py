@@ -164,9 +164,11 @@ def records(command):
 
 
 def resolve_dir(base, target):
-    """The physical path of `target` as PowerShell's Set-Location reaches it from
-    `base`, or '' when it is no directory. No MSYS conversion: `/c/work` is
-    `\\c\\work` on the current drive to PowerShell, never `C:/work`."""
+    """The path of `target` as PowerShell's Set-Location reaches it from `base`, or
+    '' when it is no directory. LOGICAL, never physical: PowerShell keeps a link's
+    own name, so `..` after a link is the directory the link is in. Resolving the
+    link first would judge a tree the deploy does not run in. No MSYS conversion:
+    `/c/work` is `\\c\\work` on the current drive to PowerShell, never `C:/work`."""
     home = os.environ.get("USERPROFILE" if os.name == "nt" else "HOME") or os.path.expanduser("~")
     if target == "~":
         target = home
@@ -178,9 +180,10 @@ def resolve_dir(base, target):
         # directory is could-not-tell.
         if os.path.splitdrive(base)[0].lower() != os.path.splitdrive(os.getcwd())[0].lower():
             return ""
-    path = target if os.path.isabs(target) or re.match(r"[\\/]|[A-Za-z]:", target) \
-        else os.path.join(base, target)
-    return os.path.realpath(path) if os.path.isdir(path) else ""
+    path = os.path.abspath(
+        target if os.path.isabs(target) or re.match(r"[\\/]|[A-Za-z]:", target)
+        else os.path.join(base, target))
+    return path if os.path.isdir(path) else ""
 
 
 def is_pattern(path):

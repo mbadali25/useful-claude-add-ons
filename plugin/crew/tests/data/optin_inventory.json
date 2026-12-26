@@ -986,7 +986,7 @@
     ]
    }
   ],
-  "mutations_total": 4286,
+  "mutations_total": 4293,
   "stays_in_core": [
    ".crew/codemap/install-scripts.md",
    ".crew/verify.json",
@@ -1002,6 +1002,7 @@
    "plugin/crew/hooks/scripts/_promote_gate.py",
    "plugin/crew/hooks/scripts/_promote_github.py",
    "plugin/crew/hooks/scripts/_promote_match.py",
+   "plugin/crew/hooks/scripts/_promote_ps.py",
    "plugin/crew/hooks/scripts/_promote_review.py",
    "plugin/crew/hooks/scripts/_promote_tree.py",
    "plugin/crew/hooks/scripts/_promote_verdict.py",

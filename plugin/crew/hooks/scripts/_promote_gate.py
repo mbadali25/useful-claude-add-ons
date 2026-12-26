@@ -7,8 +7,9 @@
 THE LANGUAGE is how the command is read, stated by the caller and never guessed
 from the payload or the OS; `bash` when it is not given, and a value that is
 neither blocks. `powershell` (CLDDEV-333) is PowerShellGate below: it answers as
-promote-gate.ps1 does, writes every message whole and exits only 0 or 2. No hook
-passes it yet; promote-gate.ps1 still judges the PowerShell tool.
+promote-gate.ps1 does, writes every message whole and decides with 0 or 2. The one
+other status is 124, crew_selflimit's: no decision, which the dispatcher reads as
+fail-closed. No hook passes it yet; promote-gate.ps1 still judges the PowerShell tool.
 
 Why. On Git Bash every process start is an MSYS fork (0.3-0.5 s here when the
 host is quiet, 1-3 s under load), and the gate used to run about forty-five of
@@ -244,6 +245,13 @@ class Tree:
         raw = self._load()["common"]
         where = os.path.join(self.path, raw) if raw else ""
         return os.path.normcase(real(where)) if where and os.path.isdir(where) else ""
+
+    @property
+    def common_as_told(self):
+        """The same directory with no link resolved, '' when unknown."""
+        raw = self._load()["common"]
+        where = os.path.abspath(os.path.join(self.path, raw)) if raw else ""
+        return os.path.normcase(where) if os.path.isdir(where) else ""
 
 
 def real(path):
@@ -663,6 +671,10 @@ class Gate:  # pylint: disable=too-many-instance-attributes
                            "so which sha is being deployed is ambiguous. Run it from one tree.")
         return tree, run_top, hexes
 
+    def here(self):
+        """The project dir, as a message names it."""
+        return real(os.getcwd())
+
     # -- which map is policy ------------------------------------------------
 
     def policy_blob(self, tree, full, project_top):
@@ -678,7 +690,7 @@ class Gate:  # pylint: disable=too-many-instance-attributes
             self.block(f"could not list .crew/verify.json in the deployed sha {full} of '{tree}' "
                        "inside the gate's deadline, so the gate cannot tell which deployment map "
                        "is policy. This is not a pass.")
-        here = real(os.getcwd())
+        here = self.here()
         if self.map_dirty and tree == project_top:
             self.block(f".crew/verify.json in the project dir ({here}) has uncommitted changes: "
                        f"it {self.map_dirty}. The deploy map is policy; commit the change (it is "
@@ -855,13 +867,21 @@ class PowerShellGate(Gate):
 
     It is started directly, with no shell in front, so it enters the project dir
     itself, takes nothing a parent left in CREW_HEAD_MAP / CREW_MAP_DIRTY, and
-    writes the whole of every message (exit 0 or 2, never 10+N or 20+N)."""
+    writes the whole of every message (a decision is 0 or 2, never 10+N or 20+N;
+    crew_selflimit's 124 is no decision).
+
+    Every directory is kept as PowerShell names it: a link keeps its own name, so
+    `..` leaves the link and not its target. git alone says which tree that is."""
 
     language = "powershell"
 
     def __init__(self):
+        # getcwd() is physical on POSIX, so the name the project dir was given is kept
+        self.location = os.getcwd()
         with contextlib.suppress(OSError):
-            os.chdir(os.environ.get("CLAUDE_PROJECT_DIR") or ".")
+            wanted = os.path.abspath(os.environ.get("CLAUDE_PROJECT_DIR") or ".")
+            os.chdir(wanted)
+            self.location = wanted
         super().__init__()
         self.head_map = self.map_dirty = ""
         self.raw = ""              # the command as sent, every CR kept; not always a string
@@ -993,7 +1013,7 @@ class PowerShellGate(Gate):
     def find_tree(self):
         self.require("_promote_ps", "the directory the deploy runs from cannot be read")
         import _promote_ps  # pylint: disable=import-outside-toplevel
-        base = real(os.getcwd())
+        base = self.location
         if self.run_cwd:
             base = _promote_ps.resolve_dir(base, self.run_cwd)
             if not base:
@@ -1034,15 +1054,15 @@ class PowerShellGate(Gate):
         return self.settle_tree(base, trees if trees and not bare else trees + [base], rundirs) + (hexes,)
 
     def settle_tree(self, base, trees, rundirs):
-        """(tree, run_top) of the directories the command named. One directory
-        spelled two ways is one tree: PowerShell's own comparison ignores case,
+        """(tree, run_top) of the directories the command named. Two of git's names
+        that differ by case alone are one tree on Windows, as in promote-gate.ps1,
         and the checks after this one compare the names returned here."""
         known = [Tree(self.project).top]
 
         def top_of(path):
             top = Tree(path).top
             for seen in known:
-                if top and seen and same_path(top, seen):
+                if top and seen and os.path.normcase(top) == os.path.normcase(seen):
                     return seen
             known.append(top)
             return top
@@ -1064,7 +1084,26 @@ class PowerShellGate(Gate):
                 self.block(f"the deploy command names more than one tree ('{tree}' and '{top}'), so "
                            "which sha is being deployed is ambiguous. Run it from one tree.")
             tree = top
+        self.same_repository(tree, run_top, known[0])
         return tree, run_top
+
+    def same_repository(self, tree, run_top, project_top):
+        """judge() compares the common dirs with their links resolved;
+        promote-gate.ps1 compares them as git names them, so a pair that is equal
+        only once resolved is refused here. One git could not name is judge()'s."""
+        told, project = Tree(tree).common_as_told, Tree(project_top).common_as_told
+        if not told or not project:
+            return
+        if told != project:
+            self.block(f"the deploy runs from '{tree}', which is a worktree of a different "
+                       f"repository than this project ('{project_top}'). Its sha has no PASS row, "
+                       "marker or map here.")
+        if run_top != tree and Tree(run_top).common_as_told != project:
+            self.block(f"the deploy process runs in '{run_top}', which is not a worktree of this "
+                       f"project ('{project_top}').")
+
+    def here(self):
+        return self.location
 
     # -- the policy and the checks ----------------------------------------------
 
@@ -1161,8 +1200,9 @@ def language_of(argv):
 
 
 def powershell_main():
-    """0 or 2, whatever happens: nothing stands behind this gate to read another
-    status as the block it is."""
+    """0 or 2 for whatever this process decides or fails at: nothing stands behind
+    this gate to turn 10+N into a message. (crew_selflimit ends a gate that hangs
+    with 124, past this function.)"""
     try:
         gate = PowerShellGate()
         return gate.run(sys.stdin.buffer.read().decode("utf-8", errors="replace"))
