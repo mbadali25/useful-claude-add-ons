@@ -382,8 +382,11 @@ def words(text: str) -> str:
     return re.sub(r"[\s|]+", "", re.sub(r"\x1b\[[0-9;]*m", "", text))
 
 
-def parity(runner: str, tmp: str, plugin: str, *, stale=None, stderr=True, out="out", **stub):
-    """(the same?, what differed, the current runner's (code, stdout, stderr, calls))"""
+def parity(runner: str, tmp: str, plugin: str, *, stale=None, stderr=True, out="out",
+           frozen_stdout=None, **stub):
+    """(the same?, what differed, the current runner's (code, stdout, stderr, calls)).
+    `frozen_stdout` is one (text, what to read it as) for a frozen row that depends
+    on the PowerShell version."""
     scripts = make_repo(tmp)
     out_dir = os.path.join(tmp, out)
     seen = os.path.join(tmp, "seen.jsonl")
@@ -412,6 +415,8 @@ def parity(runner: str, tmp: str, plugin: str, *, stale=None, stderr=True, out="
     old, new = one("frozen"), one("run-plugin-evals")
     if runner == "ps1":  # Write-Warning's colour, which depends on the terminal
         old = (old[0], re.sub(r"\x1b\[[0-9;]*m", "", old[1]), *old[2:])
+    if frozen_stdout:
+        old = (old[0], old[1].replace(*frozen_stdout, 1), *old[2:])
     names = ("exit code", "stdout", "stderr", "calls", "what claude inherits", "files")
     differ = [(n, o, w) for n, o, w in zip(names, old, new)
               if o != w and not (n == "stderr" and (runner == "ps1" or not stderr))]
@@ -472,6 +477,9 @@ def parity_results(runner, tmp):
         "j-exit-0-no-file": [None, 0],
         "k-no-aggregates": ['{"cases": [{"name": "k"}]}', 0],
     }
+    # Some pwsh builds print c.dot's delta of -0.001 as -+0.00 instead of +0.00.
+    row = f"{'c.dot':<38}   0.00   0.00 "
+    negative_zero = (row + " -+0.00  $", row + "  +0.00  $") if runner == "ps1" else None
     if os.name == "nt" and runner == "ps1":
         # npm installs a claude.ps1 beside claude.cmd, and PowerShell prefers it.
         stub = os.path.join(tmp, "bin", "claude_stub.py")
@@ -479,7 +487,7 @@ def parity_results(runner, tmp):
         Path(tmp, "bin", "claude.ps1").write_text(
             f'& "{sys.executable}" "{stub}" $args\nexit $LASTEXITCODE\n', encoding="utf-8")
     same, differ, new = parity(runner, tmp, make_plugin(tmp, plain(*per_case)),
-                               out="o'ut dir", STUB_PER_CASE=json.dumps(per_case))
+                               out="o'ut dir", frozen_stdout=negative_zero, STUB_PER_CASE=json.dumps(per_case))
     return (same and new[0] == 1 and len(new[3]) == len(per_case)
             and new[1].count("claude says hello") == len(per_case)), (differ, new)
 
