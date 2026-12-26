@@ -363,8 +363,7 @@ def given_refusal(readings, data, first, guard):
                 if shown:
                     judged[shown.replace(_SOME, "_").replace(_PLACE, "{}")] = None
         for shown in judged:
-            first.check()
-            reason = guard["_machine_config_refusal"](shown, None, tool, data.get("cwd"))
+            reason = first.check() or guard["_machine_config_refusal"](shown,None, tool, data.get("cwd"))
             for rule in (first, scope_spelled.Added(first, guard), Moved(first, guard)):
                 reason = reason or rule.refusal(shown, tool, False, guard["_AUTO_REFUSAL"])
             if reason:
