@@ -486,7 +486,10 @@ function Install-Semgrep {
   if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
     throw "python is not available on this machine"
   }
-  python -m pip install --user --upgrade semgrep
+  # From PowerShell's own directory, because `python -m` imports from the current one.
+  # Not -I: that turns the user site off, which --user installs into.
+  Push-Location -LiteralPath $PSHOME
+  try { python -m pip install --user --upgrade semgrep } finally { Pop-Location }
   if ($LASTEXITCODE -ne 0) { throw "pip exited $LASTEXITCODE" }
 }
 

@@ -266,6 +266,13 @@ read entries under any `## [` heading.
 - **Fixed.** Under WSL without `WSL_DISTRO_NAME`, a quoted `ID` in `/etc/os-release` (`ID="rhel"`) made the report invalid JSON.
 - **Fixed.** `crew-setup/platform.md` said both scripts emit the same fields. It now lists what each one looks for (CLDDEV-332).
 
+### Fixed - obsidian-vault 0.5.14, localgpu 0.1.22 and gizmoduck 0.5.12: Python checks ignore the working directory (CLDDEV-347)
+
+- **Summary.** The vault hooks and the localgpu, gizmoduck and claude-obsidian installers no longer import Python files from the folder they are run in.
+- `python -c` and `python -m` look for modules in the working directory first, and Python 3.13 and later do so for any `-c`. The inline calls now pass `-I`, which turns that off.
+- Two gizmoduck calls need the user site, which `-I` disables, so they run from another directory instead.
+- `test_probe_isolated.py` (the three hooks) and `scripts/_test/installer-python-isolated.py` (the installers) run each lifted call beside planted marker modules, on Linux and Windows.
+
 ### Changed - crew 2.0.0 - batch: CLDDEV-330, CLDDEV-336, CLDDEV-346
 
 #### Changed - crew: 2.0 starts the OS-agnostic line (CLDDEV-330)

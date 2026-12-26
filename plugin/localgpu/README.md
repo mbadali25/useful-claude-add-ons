@@ -325,7 +325,7 @@ README gives. Nothing in either suite needs Ollama, a GPU, or a network.
 | The MCP tools do not exist | `.mcp.json` unapproved, or a placeholder was left unexpanded | `/mcp` to approve; `/localgpu:doctor` check 6 catches the placeholder |
 | Index run gets much slower partway | Two models resident | See the VRAM section |
 | `localgpu: command not found` | The venv is not on `PATH`, and nothing here puts it there | Run it by full path, or add `$LOCALGPU_HOME/venv/bin` (`...\venv\Scripts`) to `PATH` yourself |
-| `localgpu: cannot find <plugin>/mcp` | Installed non-editable, so `localgpu_cli.py` sits in `site-packages` with no sibling `mcp/` | `"$LOCALGPU_HOME/venv/bin/python" -m pip install -e <plugin>/localgpu`, or re-run the bootstrap |
+| `localgpu: cannot find <plugin>/mcp` | Installed non-editable, so `localgpu_cli.py` sits in `site-packages` with no sibling `mcp/` | `"$LOCALGPU_HOME/venv/bin/python" -I -m pip install -e <plugin>/localgpu`, or re-run the bootstrap |
 | `localgpu shell` says `claude` is not on `PATH` | Claude Code itself is missing from that shell | Install it, or use `localgpu proxy` and point your own client at the printed URL |
 | Every request 404s from a client you pointed at Ollama | `/v1/messages` against Ollama's `/v1/chat/completions` | That is what `localgpu proxy` exists for; point the client at the proxy, not at Ollama |
 | Tool calls come back as prose | The 7B writes them as JSON text | Expected from the model, and the proxy recovers it — so this is a symptom of bypassing the proxy, not of using it |
