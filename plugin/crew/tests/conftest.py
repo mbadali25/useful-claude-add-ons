@@ -25,6 +25,7 @@ import context  # noqa: F401  pylint: disable=unused-import
 import crew_config
 import crew_fixtures
 import crew_state
+import repo_template
 # Re-exported so pytest discovers it as a fixture package-wide (fixture
 # discovery is by name in a conftest module's namespace, not by definition
 # site) -- see crew_fixtures.gate_processes's own docstring for what it does.
@@ -35,6 +36,15 @@ from crew_fixtures import fixture_git_env
 # test child started without `stdin=` then dies with [WinError 6]. See
 # _stdin_guard.py. Done at import so collection-time subprocess calls are safe.
 _stdin_guard.install()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _repo_templates(tmp_path_factory):
+    """Where `repo_template` keeps the repositories it copies: this process's own
+    directory under pytest's basetemp, beside every test's, never inside one."""
+    repo_template.ROOT = str(tmp_path_factory.mktemp("git-templates"))
+    yield
+    repo_template.ROOT = None
 
 
 @pytest.fixture(autouse=True)
