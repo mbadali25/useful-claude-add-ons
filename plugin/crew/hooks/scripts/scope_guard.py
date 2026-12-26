@@ -931,13 +931,13 @@ def _openers(text, tool):
     Bash after a backtick (a substitution there; PowerShell's backtick is an
     escape). Bash escapes with a backslash, PowerShell with a backtick. Quotes
     are followed across the whole reading and never restart at a separator
-    (review 4), and Bash's `$'...'` takes a backslash escape. A quote that
-    never closes (an apostrophe in a comment) hides what follows it here, not
-    from the guard: the same reading is judged again with every quote deleted
-    (`_runs_in_either_reading`)."""
+    (review 4), and Bash's `$'...'` takes a backslash escape. A quote that never
+    closes (an apostrophe in a comment) hides what follows it here, not from the
+    guard: `_runs_in_either_reading` judges the reading again, all quotes deleted."""
     escape = "\\" if tool == "Bash" else "`"
     quote, dollar, index, found = None, None, 0, []
-    while index < len(text):
+    while mark := scope_data.OPENER_MARK_RE.search(text, index):
+        index = mark.start()
         char = text[index]
         if quote == "'":
             quote = None if char == "'" else quote
