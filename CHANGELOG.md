@@ -256,6 +256,13 @@ read entries under any `## [` heading.
 - crew 1.3.372: re-bump only - a tests-only fix on the CLDDEV-322 branch (PR #983: the dead-holder lock test dates its Windows lock stamp 60 s back, so a reused process id no longer reads as the live holder) changed plugin/crew after 1.3.371 was set; the change is recorded under the crew 1.3.371 entry
 - crew 1.3.378: re-bump only - a wording fix on the CLDDEV-333 branch (PR #982: the README and a test note on UTF-8 consoles) changed plugin/crew after 1.3.377 was set; the change is recorded under the crew 1.3.377 entry
 
+### Fixed - crew 1.3.380 - the trust guard judges more pipelines (CLDDEV-340)
+
+- **Summary.** A pipeline into `xargs` or `parallel` that would copy, unpack, move or remove over the folders the trust guard protects is now judged by the command they run.
+- **Fixed.** Every word written before `xargs` or `parallel` in the pipeline counts as one they may read, in Bash and in PowerShell, with its escapes as `printf` writes them (CLDDEV-340).
+- **Refusals.** The new reading can only refuse. It refuses past its time limit or its own size limits, and on any error.
+- **Not changed.** Words that are only copied (`xargs cp -t out`) are not taken for a folder to fill. This is a best-effort check of a command's text, not a sandbox. No config key.
+
 ### Fixed - crew 1.3.379 - batch: CLDDEV-343
 
 #### Fixed - crew: the PowerShell promotion gate reads past the byte order mark a UTF-8 console's pipe adds (CLDDEV-343)
