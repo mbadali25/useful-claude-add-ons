@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """The fan-in for crew's sharded Windows CI: pass only when nothing was lost.
 
-    python3 scripts/check-windows-shards.py --shards 10 --slow-shards 3 \
+    python3 scripts/check-windows-shards.py --shards 10 --slow-shards 3 --wallclock-parts 3 \
         --artifacts <dir> --decide-result <result> --run <true|false> --event <event_name> \
         --job default=<result> --job slow=<result> --job wallclock=<result>
 
 `.github/workflows/pytest-crew.yml` splits the Windows half of
 `crew-shell-matrix` into parallel jobs: the default set in `--shards` groups
 and the `slow` set in `--slow-shards` groups (both by pytest-split), and the
-unsplit `wallclock` set. Branch protection
+`wallclock` set in `--wallclock-parts` parts that one job runs one after
+another, each uploading before the next. Branch protection
 requires ONE check, `crew-shell-matrix (windows-latest)`, and that check is the
 job that runs this script. So this script is the only thing standing between a
 lost test and a green required check, and it fails closed: anything it cannot
@@ -20,11 +21,11 @@ It passes when either
   that changes nothing under plugin/crew/ or the workflow), and every Windows
   job was skipped; or
 - the decide job succeeded and said `run=true`, every Windows job's result is
-  `success`, `crew-windows-wallclock/` holds a `collected.txt` and a
-  `junit.xml` naming exactly what was collected, and each split set's shards
-  together ran exactly that set -- the default set across
-  `crew-windows-default-<k>/` (k = 1..shards) and the slow set across
-  `crew-windows-slow-<k>/` (k = 1..slow-shards), each checked the same way:
+  `success`, and each split set's shards together ran exactly that set -- the
+  default set across `crew-windows-default-<k>/` (k = 1..shards), the slow
+  set across `crew-windows-slow-<k>/` (k = 1..slow-shards) and the wallclock
+  set across `crew-windows-wallclock-<k>/` (k = 1..wallclock-parts), each
+  checked the same way:
 
   * each shard's artifact directory holds `collected.txt` (that shard's
     `pytest --collect-only -q` of the WHOLE set, before splitting) and
@@ -36,8 +37,9 @@ It passes when either
     (a testcase recorded twice is a failure), and no shard's
     JUnit names a test the collection does not have.
 
-  An unsplit `crew-windows-default/` or `crew-windows-slow/` artifact (the
-  layouts before each set was split) is unexpected: a stale job uploading one
+  An unsplit `crew-windows-default/`, `crew-windows-slow/` or
+  `crew-windows-wallclock/` artifact (the layouts before each set was split)
+  is unexpected: a stale job uploading one
   fails the gate rather than being ignored beside the shards.
 
 JUnit records (classname, name), not node ids. A node id is mapped the way
@@ -66,12 +68,10 @@ _NO_TESTS_RE = re.compile(r"^no tests collected")
 # Every Windows job the workflow runs. One the call does not report is a
 # failure: a job dropped from the fan-in's `needs` must not pass unseen.
 REQUIRED_JOBS = ("default", "slow", "wallclock")
-# The unsplit sets, each one artifact `crew-windows-<name>/`.
-WHOLE_SETS = ("wallclock",)
 # The split sets, each in shards `crew-windows-<name>-<k>/`: set name -> the
 # label its problems are reported under. An unsplit `crew-windows-<name>/`
 # beside a split set's shards is a stale layout and fails.
-SPLIT_SETS = {"default": "shard", "slow": "slow shard"}
+SPLIT_SETS = {"default": "shard", "slow": "slow shard", "wallclock": "wallclock part"}
 
 
 def escape_annotation(text: str) -> str:
@@ -222,33 +222,6 @@ def check_partition(artifacts: str, shards: int, set_name: str = "default",
     return problems
 
 
-def check_whole_set(artifacts: str, name: str) -> list:
-    """An unsplit set (wallclock): its JUnit names exactly what it collected."""
-    set_dir = os.path.join(artifacts, f"{SET_PREFIX}{name}")
-    if not os.path.isdir(set_dir):
-        return [f"{name}: no artifact directory {set_dir}"]
-    ids, problems = read_collected(os.path.join(set_dir, COLLECTED))
-    keys, found = read_junit(os.path.join(set_dir, JUNIT))
-    problems = [f"{name}: {p}" for p in problems + found]
-    if problems:
-        return problems
-    expected = {}
-    for nodeid in ids:
-        key = mangle(nodeid)
-        if key in expected:
-            problems.append(f"{name}: ambiguous JUnit name {key}: {expected[key]} and {nodeid}")
-        expected[key] = nodeid
-    missing = [nodeid for key, nodeid in expected.items() if key not in keys]
-    extra = sorted(keys - expected.keys())
-    problems += [f"{name}: {nodeid} was collected but did not run" for nodeid in missing[:20]]
-    problems += [f"{name}: ran {c}::{n}, which it did not collect" for c, n in extra[:20]]
-    if len(missing) + len(extra) > 40:
-        problems.append(f"{name}: {len(missing)} missing and {len(extra)} extra in all")
-    if not problems:
-        print(f"{name} set: {len(ids)} tests collected, all ran")
-    return problems
-
-
 def _job(text: str) -> tuple:
     name, sep, result = text.partition("=")
     if not sep or not name:
@@ -260,6 +233,7 @@ def parse_args(argv):
     ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     ap.add_argument("--shards", type=int, required=True, help="default-set shard count")
     ap.add_argument("--slow-shards", type=int, required=True, help="slow-set shard count")
+    ap.add_argument("--wallclock-parts", type=int, required=True, help="wallclock-set part count")
     ap.add_argument("--artifacts", required=True)
     ap.add_argument("--decide-result", required=True)
     ap.add_argument("--run", required=True)
@@ -271,6 +245,8 @@ def parse_args(argv):
         ap.error("--shards must be >= 1")
     if args.slow_shards < 1:
         ap.error("--slow-shards must be >= 1")
+    if args.wallclock_parts < 1:
+        ap.error("--wallclock-parts must be >= 1")
     return args
 
 
@@ -306,8 +282,7 @@ def main(argv=None) -> int:
                 problems.append(f"Windows job {name}: result {result!r}")
         problems += check_partition(args.artifacts, args.shards, "default")
         problems += check_partition(args.artifacts, args.slow_shards, "slow")
-        for name in WHOLE_SETS:
-            problems += check_whole_set(args.artifacts, name)
+        problems += check_partition(args.artifacts, args.wallclock_parts, "wallclock")
     for problem in problems:
         print(f"::error::{escape_annotation(problem)}")
     if problems:

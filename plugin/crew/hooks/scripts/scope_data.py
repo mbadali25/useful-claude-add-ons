@@ -8,7 +8,7 @@ What is only data is found here, and nothing is run:
 * `without_git_names`: a revision's path and a date format, not read as a config folder and a copy
   (CLDDEV-288).
 * `without_shown_paths`: the first of those also beside programs such as `python`, under more conditions.
-* `only_compiles`: a wildcard's files are compiled by `py_compile`, not run.
+* `runs_no_script`: a wildcard's files are compiled by `py_compile` or only read, not run.
 * `blank_message_literals`: the command without its literal commit and PR messages.
 * `slashed_trust_name`, `calls_wildcard`: two shapes the guard refuses (CLDDEV-294).
 * `joined_writes`: a writing program's text with its split string literals joined (CLDDEV-254).
@@ -326,6 +326,14 @@ def only_compiles(command):
     stages = [stage for pipeline in pipelines or () for stage in pipeline]
     return any(map(_stage_compiles, stages)) and all(
         _stage_compiles(stage) or _stage_reads(stage) or _stage_assigns(stage) for stage in stages)
+
+
+def runs_no_script(command):
+    """True when `command` is only readers (CLDDEV-288), or `only_compiles` holds. A `cd` may stand
+    beside readers, since each is found by its name on PATH, which a plain command cannot set."""
+    stages = [stage for pipeline in _plain_pipelines(command) or () for stage in pipeline]
+    return only_compiles(command) or any(map(_stage_reads, stages)) and all(
+        _stage_reads(stage) or _stage_runs_nothing(stage) for stage in stages)
 
 
 # -- CLDDEV-288: a revision's path and a date format read as a config folder and a copy ------

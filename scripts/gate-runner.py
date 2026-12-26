@@ -214,8 +214,11 @@ NO_CACHE = ("-p", "no:cacheprovider")
 # pythonpath and addopts for every suite in the run.
 COMBINED_CONFIG = ("-c", "plugin/gizmoduck/pytest.ini", "--rootdir", "plugin/gizmoduck")
 # How pytest-crew.yml's Linux jobs split a set (pytest-split) and record it.
+# pytest-crew.yml's hang trace (CLDDEV-258 follow-up): the stack dump, and the
+# `tee` that keeps the log, which the drift split leaves as `... 2>&1`.
+CI_HANG = " -o faulthandler_timeout=300"
 CI_SPLIT = (' --splits "$SPLITS" --group "$GROUP" --splitting-algorithm least_duration'
-            ' --durations=50 --junitxml=crew-ci/junit.xml')
+            + CI_HANG + ' --durations=50 --junitxml=crew-ci/junit.xml 2>&1')
 
 
 def _py_suite(name: str, path: str, workflow: str = "marketplace.yml") -> Step:
@@ -337,7 +340,8 @@ TABLE = (
     Step("pytest-crew-slow", "heavy",
          (PY, "-m", "pytest", "plugin/crew/tests/", "-m", "slow", "-n", "4", *NO_CACHE),
          group="A", timeout=900, pytest=True,
-         ci=(("pytest-crew.yml", "python -m pytest plugin/crew/tests -m slow -n 8 -v"),)),
+         ci=(("pytest-crew.yml", "python -m pytest plugin/crew/tests -m slow -n 8 -v" + CI_HANG
+              + " --junitxml=crew-ci/junit.xml 2>&1"),)),
 
     _bash_suite("crew-run-tests", "plugin/crew/hooks/scripts/_test/run-tests.sh", "marketplace.yml",
                 phase="heavy", group="B", timeout=900),
@@ -350,11 +354,11 @@ TABLE = (
     Step("pytest-cisco-meraki", "heavy",
          (PY, "-m", "pytest", "skills/cisco-meraki/tests/", "-n", "4", *NO_CACHE),
          group="B", timeout=900, pytest=True,
-         ci=(("pytest-crew.yml", "pytest skills/cisco-meraki/tests/ -v"),)),
+         ci=(("pytest-crew.yml", "pytest skills/cisco-meraki/tests/ -v" + CI_HANG + " 2>&1"),)),
     Step("pytest-wazuh-onprem", "heavy",
          (PY, "-m", "pytest", "skills/wazuh-onprem/scripts/_test/", "-n", "4", *NO_CACHE),
          group="B", timeout=900, pytest=True,
-         ci=(("pytest-crew.yml", "pytest skills/wazuh-onprem/scripts/_test/ -v"),)),
+         ci=(("pytest-crew.yml", "pytest skills/wazuh-onprem/scripts/_test/ -v" + CI_HANG + " 2>&1"),)),
     Step("mcp-servers-npm-test", "heavy", ("npm", "test"), group="B", cwd="mcp-servers", timeout=900,
          needs=("npm", "path:mcp-servers/node_modules"), ci=(("mcp-servers.yml", "npm test"),)),
 
@@ -388,6 +392,8 @@ EXCLUDED_WORKFLOWS = (
 WINDOWS_ONLY_IFS = (
     ("runner.os == 'Windows'",
      "runs only in a crew-windows-* job (L-0577); this runner is not Windows"),
+    ("runner.os == 'Windows' && !cancelled() && steps.collect.outcome == 'success'",
+     "a later part of crew-windows-wallclock; this runner is not Windows"),
 )
 INSTALL = "an install step, not a check"
 EXCLUDED_CI = (
@@ -405,6 +411,7 @@ EXCLUDED_CI = (
      "changed=$(git diff --name-only HEAD^1 HEAD -- plugin/crew .github/workflows/pytest-crew.yml)",
      "crew-windows-decide: whether the Windows jobs run on a PR (T-0110, L-0577); checks nothing"),
     ("pytest-crew.yml", "mkdir -p crew-ci", "the shard artifact's directory"),
+    ("pytest-crew.yml", "tee crew-ci/*", "keeps a pytest step's log in the artifact"),
     ("pytest-crew.yml", "tail -n 40 crew-ci/collected.txt", "prints a failed collection's end"),
     ("pytest-crew.yml", "python3 scripts/check-linux-shards.py *",
      "the Linux fan-in: reads CI job results and artifacts, which a lane does not have; its "
