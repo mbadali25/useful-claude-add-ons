@@ -142,6 +142,44 @@ def test_effective_locale(tmp_path, locale):
     _compare(tmp_path, b"## Docs\n## bad-\x80\n", **{"LC_ALL": None, **locale})
 
 
+# Send the real grep's binary-file notice to stdout (before 3.5) or stderr
+# (3.5 and later), whichever form the installed grep has.
+_ROUTED_GREP = r"""
+grep() {
+  local out rc line name=
+  out=$(command grep "$@" 2>&1); rc=$?
+  while IFS= read -r line; do
+    case "$line" in
+      "Binary file "*" matches") name=${line#Binary file }; name=${name% matches} ;;
+      "grep: "*": binary file matches") name=${line#grep: }; name=${name%: binary file matches} ;;
+      ?*) printf '%s\n' "$line" ;;
+    esac
+  done <<< "$out"
+  if [ -n "$name" ]; then
+    if [ "$NOTICE_TO" = stdout ]; then echo "Binary file $name matches"
+    else echo "grep: $name: binary file matches" >&2; fi
+  fi
+  return "$rc"
+}
+source "$0"
+"""
+
+
+@pytest.mark.parametrize("notice", ["stdout", "stderr"])
+@pytest.mark.parametrize("data", [b"## Docs\n## bad-\x80\n", b"## Docs\n## x\0y\n"],
+                         ids=["bad-byte", "nul"])
+def test_binary_notice_follows_grep(tmp_path, data, notice):
+    """A plain parity run covers only the notice form of the host's own grep."""
+    scripts = _install(tmp_path)
+    (tmp_path / "CLAUDE.md").write_bytes(data)
+    old, new = (_run(tmp_path, [_BASH, "-c", _ROUTED_GREP, (scripts / script.name).as_posix()],
+                     NOTICE_TO=notice) for script in (_OLD, _NEW))
+    heading = b"  extra    ## binary file claude.md matches\n"
+    assert (heading in old[1]) == (notice == "stdout"), old
+    assert old[2] == (b"" if notice == "stdout" else b"grep: CLAUDE.md: binary file matches\n")
+    assert new == old
+
+
 @pytest.mark.parametrize("name", [
     "", "env=prod/CLAUDE.md", "a=b", "space here/caf\u00e9.md", r"dir\notes.md",
 ])

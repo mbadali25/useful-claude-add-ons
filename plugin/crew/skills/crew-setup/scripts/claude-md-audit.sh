@@ -54,7 +54,13 @@ NAN=${NAN##*"[: : "}
 BYTE=$'\200'
 UTF8=0
 [ "$(printf '%s\n' "$BYTE" | grep '^' 2>/dev/null)" = "$BYTE" ] || UTF8=1
+# grep before 3.5 prints its binary-file notice on stdout, later ones on
+# stderr. Git for Windows has shipped both, so ask the grep that is here.
+NOTICE=$(printf 'x\0\n' | grep x 2>/dev/null)
+NOTICE_STDOUT=0
+[ -n "$NOTICE" ] && NOTICE_STDOUT=1
 PIPE_IGNORED=0
 [ -n "$(trap -p PIPE)" ] && PIPE_IGNORED=1
 exec "$PY" -I "$NATIVE/claude_md_audit.py" "$FILE" "$TARGET" \
-  "$HERE/../repo-claude-template.md" "$0" "$NAN" "$UTF8" "$IS_FILE" "$PIPE_IGNORED"
+  "$HERE/../repo-claude-template.md" "$0" "$NAN" "$UTF8" "$IS_FILE" "$PIPE_IGNORED" \
+  "$NOTICE_STDOUT"

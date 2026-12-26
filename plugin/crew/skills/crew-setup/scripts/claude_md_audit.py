@@ -130,7 +130,7 @@ def _placeholder_report(data, target, template, display):
     return None
 
 
-def _headings(records, target, binary, utf8):
+def _headings(records, target, binary, utf8, notice_stdout):
     # GNU grep -E '^## ' suppresses binary matches. An encoding error
     # matters only on a selected line, whereas a NUL affects the input.
     bad_match = False
@@ -153,9 +153,10 @@ def _headings(records, target, binary, utf8):
         if heading:
             yield heading
     if bad_match:
-        # Git for Windows ships grep 3.0. Before 3.5 the notice went
-        # through sed and tr on stdout, becoming an extra heading.
-        if os.name == "nt":
+        # The launcher measured where this host's grep sends the notice.
+        # On stdout (before 3.5) it went through sed and tr, becoming an
+        # extra heading.
+        if notice_stdout:
             yield b"binary file " + target.lower() + b" matches"
         else:
             sys.stderr.buffer.write(b"grep: " + target + b": binary file matches\n")
@@ -179,7 +180,7 @@ def _sections(headings):
     return lines + extras, len(_SECTIONS) - len(have)
 
 
-def audit(path, target, display, entry, integer_error, *, utf8, is_file):
+def audit(path, target, display, entry, integer_error, *, utf8, is_file, notice_stdout):
     """Return the exit status and report bytes, preserving the original path spelling."""
     if not is_file:
         return 1, (b"MISSING " + target +
@@ -197,7 +198,8 @@ def audit(path, target, display, entry, integer_error, *, utf8, is_file):
     content = data or b""
     # grep -cv keeps counting non-blank records, treating NUL as a separator.
     records = content.replace(b"\0", b"\n").split(b"\n")
-    sections, missing = _sections(_headings(records, target, b"\0" in content, utf8))
+    sections, missing = _sections(
+        _headings(records, target, b"\0" in content, utf8, notice_stdout))
     lines = [b"CLAUDE.md audit: " + target, b"", b"Sections the template expects:", *sections]
     length = sum(bool(line.strip()) for line in records)
     shown = b"%d" % length if data is not None else b""
@@ -243,10 +245,12 @@ def _write_report(output, pipe_ignored):
 
 
 def main(argv):
-    path, target, display, entry, integer_error, utf8, is_file, pipe_ignored = argv
+    (path, target, display, entry, integer_error, utf8, is_file, pipe_ignored,
+     notice_stdout) = argv
     status, output = audit(Path(path), os.fsencode(target), os.fsencode(display),
                            os.fsencode(entry), os.fsencode(integer_error),
-                           utf8=utf8 == "1", is_file=is_file == "1")
+                           utf8=utf8 == "1", is_file=is_file == "1",
+                           notice_stdout=notice_stdout == "1")
     _write_report(output, pipe_ignored == "1")
     return status
 
