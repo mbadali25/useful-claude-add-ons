@@ -222,8 +222,9 @@ def refusal(readings, data, first, guard):
     """Why a payload whose `readings` every other rule allowed is refused, or None. `first` is the budget
     those rules began, and `guard` scope_guard.py's own names (it runs as the main program)."""
     moved, tool, command = Moved(first, guard), data["tool_name"], data["tool_input"]["command"]
-    return next(filter(None, (guard["_trust_reading_refusal"](reading, command, tool, data.get("cwd"), moved)
-                              for reading in readings)), None) or given_refusal(readings, data, first, guard)
+    reason = next(filter(None, (guard["_trust_reading_refusal"](reading, command, tool, data.get("cwd"), moved)
+                                for reading in readings)), None)
+    return reason or given_refusal(readings, data, first, guard) or listed_refusal(readings, data, first, guard)
 
 
 # What sed runs itself (CLDDEV-339): its `e` flag and `e` command hand the text it is editing to a shell.
@@ -371,23 +372,29 @@ def given_refusal(readings, data, first, guard):
                 shown = _Pipes(first, bare, steps).shown(text)
                 if shown:
                     judged[shown.replace(_SOME, "_").replace(_PLACE, "{}")] = None
-        # The rules read the whole text again, which may take as long as all that came before.
-        latest = first.end - scope_data._READING_SECONDS / 2  # pylint: disable=protected-access
-        for shown in judged:
-            if time.monotonic() > latest:
-                raise _Spent
-            reason = guard["_machine_config_refusal"](shown, None, tool, data.get("cwd"))
-            for rule in (first, scope_spelled.Added(first, guard), Moved(first, guard)):
-                reason = reason or rule.refusal(shown, tool, False, guard["_AUTO_REFUSAL"])
-            if reason:
-                return reason
-        return None
+        return _judged_again(judged, data, first, guard)
     except _Spent:
         return ("the trust check ran out of time reading what this command pipes to xargs, and a command it "
                 "cannot judge is refused; write the paths out or split it into smaller commands")
     except Exception as exc:  # pylint: disable=broad-except
         return (f"the trust check could not read what this command pipes to xargs ({type(exc).__name__}), and a "
                 "command it cannot judge is refused; write the paths out")
+
+
+def _judged_again(texts, data, first, guard):
+    """Why one of `texts`, which show what a command does, is refused by the rules above, or None."""
+    tool = data["tool_name"]
+    # The rules read the whole text again, which may take as long as all that came before.
+    latest = first.end - scope_data._READING_SECONDS / 2  # pylint: disable=protected-access
+    for shown in texts:
+        if time.monotonic() > latest:
+            raise _Spent
+        reason = guard["_machine_config_refusal"](shown, None, tool, data.get("cwd"))
+        for rule in (first, scope_spelled.Added(first, guard), Moved(first, guard)):
+            reason = reason or rule.refusal(shown, tool, False, guard["_AUTO_REFUSAL"])
+        if reason:
+            return reason
+    return None
 
 
 class _Pipes:  # pylint: disable=too-many-instance-attributes
@@ -574,15 +581,29 @@ def _done_with(form, given, grow):
     at = next((at for at, word in enumerate(words) if _program(word) in _COPIES | _UNPACKS | _REMOVES), None)
     if at is None:
         return
-    program, words = _program(words[at]), words[at:]
-    written = {*words}
-    into = None  # the folder that `-t` names, which is then the only one filled
-    for at, word in enumerate(words if program in ("cp", "mv", "ln", "install") else ()):
-        hit = re.fullmatch(r"-[A-RT-Za-su-z]*t(.*)|--target-directory", word)
-        if hit:
-            into = hit[1] or "".join(words[at + 1:at + 2])
+    words = own = words[at:]
     if _FED not in "".join(words):
         words = [*words, *([_FED] if len(words) > 1 else []), *given, _FED]
+    for verb, folders in _changed(words, own):
+        for folder in dict.fromkeys(folders):
+            size, fed = len(verb) + len(folder), folder.count(_FED)
+            for word in dict.fromkeys(given) if fed else ():
+                if word[0] != "-" or folder != _FED:
+                    grow(size + fed * len(word))
+                    yield f"{verb} {folder.replace(_FED, word)}"
+            if not fed and folder not in own and folder[:1] != "-":
+                grow(size)
+                yield f"{verb} {folder}"
+
+
+def _changed(words, own):
+    """The folders that the copy, the unpack or the removal `words` fills, and what it takes away, each with a
+    plain command that does the same to one. Only a `-t` among its `own` words names the one folder it fills."""
+    program, into = _program(words[0]), None
+    for at, word in enumerate(own if program in ("cp", "mv", "ln", "install") else ()):
+        hit = re.fullmatch(r"-[A-RT-Za-su-z]*t(.*)|--target-directory", word)
+        if hit:
+            into = hit[1] or "".join(own[at + 1:at + 2])
     pairs = [(word, False) for word in words]
     taken = []
     if program in _REMOVES:
@@ -594,16 +615,169 @@ def _done_with(form, given, grow):
             program, [*pairs[:1], ("-r", False), *pairs[1:]], False)
         taken = words[1:] if program in _RENAMES else []
     single = program == "cp" and all(_SAFE_COPY_OPTION_RE.fullmatch(word) for word in words if word[:1] == "-")
-    for verb, folders in (("cp x" if single else "cp -r x", filled), ("rm -r", taken)):
-        for folder in dict.fromkeys(folders):
-            size, fed = len(verb) + len(folder), folder.count(_FED)
-            for word in dict.fromkeys(given) if fed else ():
-                if word[0] != "-" or folder != _FED:
-                    grow(size + fed * len(word))
-                    yield f"{verb} {folder.replace(_FED, word)}"
-            if not fed and folder not in written and folder[:1] != "-":
-                grow(size)
-                yield f"{verb} {folder}"
+    return ("cp x" if single else "cp -r x", filled), ("rm -r", taken)
+
+
+# Brace lists (CLDDEV-342): each folder that a word of a list may name is judged by the rules above, as a plain
+# command beside the one that holds the list.
+_VALUE_BRACES_RE = re.compile(r"\$\{[^{}]*\}")
+_LIST_PART_RE = re.compile(r"\$\{[^{}]*\}|[{},]|[^{},$]+|\$")
+_LIST_CUT_RE = re.compile(r",|\.\.")
+_LETTERS_RE = re.compile(r"([A-Za-z])\.\.([A-Za-z])(?:\.\.-?[0-9]+)?")
+_NUMBERS_RE = re.compile(r"(-?[0-9]+)\.\.(-?[0-9]+)(?:\.\.-?[0-9]+)?")
+_NAMED_OUTPUT_RE = re.compile(r"\{\w+\}(?=[<>])")  # `{fd}>file`
+_FROM_COMMAND_RE = re.compile(r"[<>]\(")
+_LISTED_LIMIT = 1024  # words that one word may give; past it, it is a value not known
+# After any other program, the name of a copy, an unpack or a removal may be what it runs (`coproc cp`).
+_RUNS_NONE = scope_data._ONLY_READS | {"git", "gh", "npm", "awk", "mkdir"}  # pylint: disable=protected-access
+_QUOTED_TEXT_RE = re.compile(r"""\\[\s\S]|'([^']*)(?:'|\Z)|"((?:[^"\\]|\\[\s\S])*)(?:"|\\?\Z)""")
+
+
+def listed_refusal(readings, data, first, guard):
+    """Why a command that every other rule allowed is refused for a folder that a brace list names, or None.
+    Past the time limit or `_GIVEN_LIMIT`, or on any error, it is refused."""
+    try:
+        command = _VALUE_BRACES_RE.sub("_", data["tool_input"]["command"])
+        if not _LIST_CUT_RE.search(command.partition("{")[2]):
+            return None
+        first.end = first.end or time.monotonic() + scope_data._READING_SECONDS  # pylint: disable=protected-access
+        judged, piped = {}, {}
+        for reading in readings:
+            reading = guard["_without_message_arguments"](reading, data["tool_name"])
+            reading = _NEW_FOLDER_RE.sub(_ELSEWHERE, _HERE_RE.sub(".", reading))
+            texts = [_as_split(reading, False, first)]
+            spaced = re.sub(r"[\"'\\]", " ", reading)
+            if _PARALLEL_RE.search(spaced) or guard["_RESHELL_RE"].search(spaced):
+                # The words after a quoted text are not its own (`sh -c 'cp a b' c`), but it may hold quotes too.
+                apart = _QUOTED_TEXT_RE.sub(lambda hit: f"\n{hit[1] or hit[2]}\n" if re.search(
+                    r"\s", hit[1] or hit[2] or "") else hit[0], reading)
+                texts += [re.sub(r"[\"']", "", one) for one in dict.fromkeys((reading, apart))]
+            for text in texts:
+                shown = _lists_shown(text, first)
+                if shown:
+                    judged[shown.replace(_SOME, "_")] = None
+                if _GIVEN_RE.search(_HIDES_RE.sub("", text)):
+                    piped[_WORD_RE.sub(lambda hit: " ".join(
+                        _written_out(hit[0], first) or [hit[0]]), text).replace(_SOME, "_")] = None
+        return _judged_again(judged, data, first, guard) or (
+            given_refusal(piped, data, first, guard) if piped else None)
+    except _Spent:
+        return ("the trust check ran out of time reading this command's brace lists, and a command it cannot "
+                "judge is refused; write the paths out or split it into smaller commands")
+    except Exception as exc:  # pylint: disable=broad-except
+        return (f"the trust check could not read this command's brace lists ({type(exc).__name__}), and a "
+                "command it cannot judge is refused; write the paths out")
+
+
+def _lists_shown(text, budget):
+    """`text` with, after each stage that holds a list, a command for each folder that the list names for it
+    to fill or to take away, or None where there is none."""
+    text = _FROM_COMMAND_RE.sub("$(", _NAMED_OUTPUT_RE.sub("", text))
+    text = _inlined(text, False, budget).replace(_IN, "(").replace(_OUT, ")")
+    out, size, held = [], 0, bool(_FILLS_RE.search(re.sub(r"[\"'\\]", "", text)))
+    for piece in _CUT_RE.split(text):
+        budget.check()
+        out.append(piece)
+        added = dict.fromkeys(_listed_changes(piece, held, budget)) if "{" in piece and piece != "{" else ()
+        if added:
+            size += sum(map(len, added))
+            if size > _GIVEN_LIMIT:
+                raise _Spent
+            out.append("\n".join(["", *added, ""]))
+    return "".join(out) if size else None
+
+
+def _listed_changes(stage, held, budget):  # pylint: disable=too-many-locals
+    """The commands that show what `stage` does with each word that its lists give. Where the command names a
+    copy (`held`), a program that is a variable may be one."""
+    lead = scope_data._STAGE_LEAD_RE.match(stage)  # pylint: disable=protected-access
+    raw = re.sub(r"[<>]", " ", _TARGET_RE.sub(" ", _HERE_STRING_RE.sub(" ", stage[lead.end():]))).split()
+    noted = next((at for at, word in enumerate(raw) if word[0] == "#"), len(raw))
+    words, lists, plain, ends = [], {}, 0, len(raw)
+    for at, word in enumerate(raw):
+        if at == noted:
+            ends = len(words)
+        given = _written_out(word, budget) if "{" in word else [word]
+        given = ["${_M}"] if given is None else list(filter(None, (re.sub(r"[\"']", "", one) for one in given)))
+        if given != [re.sub(r"[\"']", "", word)]:
+            lists.update(dict.fromkeys(given, given))
+        else:
+            plain += word[:1] != "-"
+        for one in given:
+            words.extend(one.split("=", 1) if one[:2] == "--" else (one,))
+    if not lists:
+        return
+    written = {*raw}
+    for some in (words, words[:ends]) if noted < len(raw) else (words,):
+        bare = [_program(word.replace("\\", "")) for word in some]
+        at = next((at for at, name in enumerate(bare) if name in _COPIES | _UNPACKS | _REMOVES), None)
+        if at is None and held and some and some[0][0] == "$":
+            some = ["cp", "-r", *some[1:]]
+        elif at is None or at and bare[0] in _RUNS_NONE:
+            continue
+        else:
+            some = [bare[at], *some[at + 1:]]
+        for verb, folders in _changed(some, some):
+            for folder in folders:
+                # `cp -r a{,.b}` copies one onto the other; with an operand before it, each word may be filled.
+                each = lists.get(folder, ()) if plain > 1 else ()
+                for one in (*each, *((folder,) if folder in lists or folder not in written else ())):
+                    if one[:1] != "-":
+                        yield f"{verb} {one}".replace("\\", "/")
+                        yield f"{verb} {one}".replace("\\", "")
+
+
+def _written_out(word, budget):
+    """The words that the brace lists in `word` give, as bash writes them out, or None past a limit. A brace
+    that is not closed, or that holds no list, stands for itself."""
+    frames, now = [], [""]
+    for token in _LIST_PART_RE.findall(word):
+        budget.check()
+        if token == "{":
+            frames.append((now, []))
+            now = [""]
+        elif frames and token == ",":
+            frames[-1][1].append(now)
+            now = [""]
+        elif frames and token == "}":
+            before, parts = frames.pop()
+            now = _each_with(before, [*itertools.chain(*parts), *now] if parts else _run_of(now))
+        else:
+            now = _each_with(now, [token])
+        if now is None:
+            return None
+    while frames:
+        budget.check()
+        before, parts = frames.pop()
+        for part in (["{"], *([one + "," for one in part] for part in parts), now):
+            before = before and _each_with(before, part)
+        now = before
+        if now is None:
+            return None
+    return now
+
+
+def _each_with(starts, ends):
+    """Each of `starts` with each of `ends` after it, or None where those are more than the limits."""
+    if len(starts) * len(ends) > _LISTED_LIMIT or (
+            len(starts) * sum(map(len, ends)) + len(ends) * sum(map(len, starts)) > 5 * _GIVEN_LIMIT):
+        return None
+    return [start + end for start in starts for end in ends]
+
+
+def _run_of(inside):
+    """What `{a..e}` or `{1..9}` gives, without its step, or the braces themselves around anything else."""
+    text = re.sub(r"[\"']", "", inside[0]) if len(inside) == 1 else ""
+    letters, numbers = _LETTERS_RE.fullmatch(text), _NUMBERS_RE.fullmatch(text)
+    if letters:
+        low, high = sorted(map(ord, letters.groups()))
+        return list(map(chr, range(low, high + 1)))
+    if not numbers:
+        return ["{" + one + "}" for one in inside]
+    if any(len(one) > 9 or re.match(r"-?0[0-9]", one) for one in numbers.groups()):
+        return ["*"]
+    low, high = sorted(map(int, numbers.groups()))
+    return list(map(str, range(low, high + 1))) if high - low < _LISTED_LIMIT else ["*"]
 
 
 class Moved(scope_data.Budget):
