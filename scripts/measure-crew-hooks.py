@@ -38,6 +38,17 @@ CASES = {
     "Notification": ("idle", dict(notification_type="idle_prompt", message="waiting")),
     "Stop": ("clean-tree", dict(stop_hook_active=False)),
 }
+# More cases, named EVENT:CASE on --events and in the report: event, payload case,
+# fields, harness. The Codex ones are the rows crew_instructions.HOOK_TABLE registers.
+VARIANTS = {
+    "PreToolUse:powershell": ("PreToolUse", "powershell-plain", dict(
+        tool_name="PowerShell", tool_input=dict(command="Get-ChildItem")), "claude"),
+    "SessionStart:codex": ("SessionStart", "codex-session", dict(source="startup"), "codex"),
+    "UserPromptSubmit:codex": ("UserPromptSubmit", "codex-plain", dict(prompt="hello"), "codex"),
+    "SubagentStart:codex": ("SubagentStart", "codex-reviewer", dict(agent_type="reviewer"), "codex"),
+    "PostToolUse:codex": ("PostToolUse", "codex-apply-patch", dict(
+        tool_name="apply_patch", tool_input=dict(command="*** Update File: src/app.py")), "codex"),
+}
 DIRECT = {"scope-guard", "cloud-guard", "env-guard", "role-write-guard", "approval-hook",
           "promote-gate", "crew-context", "completion-audit"}
 
@@ -273,8 +284,13 @@ def layers(path, home):
     return ("both" if len(hashes) == 2 else next(iter(hashes), "none")), hashes
 
 
-def payload(root, event, armed, path):
-    case, fields = CASES[event]
+def event_case(label):
+    """(event, payload case, fields, harness) for an --events name."""
+    return VARIANTS[label] if label in VARIANTS else (label, *CASES[label], "claude")
+
+
+def payload(root, label, armed, path):
+    event, case, fields, _ = event_case(label)
     name = f"{case}.{'armed' if armed else 'unarmed'}.json"
     try:
         data = read(root / "tests/golden_hooks" / event / name)
@@ -366,7 +382,8 @@ def separate_count(count):
     return count == "sample" or (sys.platform.startswith("linux") and shutil.which("strace") is not None)
 
 
-def sample(runner, argv, path, event, data, timeout, number, count, counting):
+def sample(runner, argv, path, label, data, timeout, number, count, counting):
+    event = event_case(label)[0]
     trace = runner.tmp / f"{number}.crew-trace"
     times = runner.tmp / f"{number}.timing.crew-trace"
     log = runner.tmp / f"{number}.strace"
@@ -376,7 +393,7 @@ def sample(runner, argv, path, event, data, timeout, number, count, counting):
     sampled = counting and count == "sample"
     if tracer:
         argv = [tracer, "-f", "-qq", "-e", "trace=execve,clone,clone3,fork,vfork", "-o", str(log), *argv]
-    result = dict(event=event, wall_ms=UNKNOWN, exit=None, timed_out=False, rows=[],
+    result = dict(event=label, wall_ms=UNKNOWN, exit=None, timed_out=False, rows=[],
                   procs_total=UNKNOWN, procs_rows=UNKNOWN)
     with tempfile.TemporaryFile(dir=runner.tmp) as inp:
         inp.write(data)
@@ -613,6 +630,22 @@ def setup(args, runner, meta):
         meta["pwsh"] = runner.probe([pwsh, "--version"], required=True)
         meta["carrier"] = "Codex carrier"
         cmd = [pwsh, "-NoProfile", "-NonInteractive", "-File", str(scripts / "crew-hook.ps1")]
+    elif args.launcher == "codex":
+        # What crew_instructions writes into Codex's hooks: commandWindows, else command.
+        meta["carrier"] = "Codex registration"
+        if WIN:
+            shell = shutil.which("powershell")
+            if not shell:
+                raise RuntimeError("Could not resolve powershell")
+            cmd = [shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(scripts / "crew-hook.ps1")]
+        else:
+            cmd = [bash, (scripts / "crew-hook.sh").as_posix()]
+    elif args.launcher == "direct":
+        # The spike: the dispatcher with no shell in front of it, as an exec-form
+        # hook would start it. Nothing registers this. It has none of what the shell
+        # launcher adds: finding python, the outer deadline, failing closed on a crash.
+        meta["carrier"] = "no shell (spike, not registered)"
+        cmd = [sys.executable, str(scripts / "crew_hook.py")]
     else:
         cmd = [sys.executable, "-I", "-S", str(Path(args.launcher[5:]).resolve())]
     return path, cmd
@@ -648,7 +681,10 @@ def benchmark(args, runner, report):
                     remaining(runner.end)
                     if any(p.poll() is not None for p in workers):
                         raise RuntimeError("Load worker exited early")
-                    item = sample(runner, [*cmd, event], path, event, data, args.timeouts[event],
+                    name, *_, harness = event_case(event)
+                    flag = "-Harness" if cmd[-1].endswith(".ps1") else "--harness"
+                    extra = [flag, harness] if harness != "claude" else []
+                    item = sample(runner, [*cmd, name, *extra], path, event, data, args.timeouts[event],
                                   len(report["samples"]), args.count, kind == "count")
                     item.update(phase=phase, warmup=warmup, kind=kind)
                     report["samples"].append(item)
@@ -659,8 +695,11 @@ def benchmark(args, runner, report):
 
 def arguments():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--launcher", default="sh", help="sh, ps1 (Codex carrier), or fake:PATH")
-    parser.add_argument("--events", help="comma-separated event names")
+    parser.add_argument("--launcher", default="sh", help="sh, ps1 (Codex carrier under pwsh), codex (Codex's own "
+                        "registration), direct (no shell, a spike), or fake:PATH")
+    parser.add_argument("--events", help="comma-separated event names, or EVENT:CASE for "
+                        + ", ".join(VARIANTS) + ". Default: every registered event, or with "
+                        "--launcher codex every Codex case")
     parser.add_argument("--runs", type=int, default=20)
     parser.add_argument("--load", type=int, required=True, help="burners, 0 for idle only")
     parser.add_argument("--spawn-storm", type=int, default=0, help="extra spawns/s while loaded")
@@ -684,8 +723,8 @@ def arguments():
     if not args.load and args.spawn_storm:
         parser.error("--spawn-storm needs a loaded phase")
     is_fake = args.launcher.startswith("fake:") and Path(args.launcher[5:]).is_file()
-    if args.launcher not in ("sh", "ps1") and not is_fake:
-        parser.error("expected sh, ps1 or fake:PATH")
+    if args.launcher not in ("sh", "ps1", "codex", "direct") and not is_fake:
+        parser.error("expected sh, ps1, codex, direct or fake:PATH")
     args.plugin_root = args.plugin_root.resolve()
     protected = [args.plugin_root, ROOT / ".crew", Path.home() / ".claude"]
     if args.project != "fixture":
@@ -714,7 +753,16 @@ def arguments():
         if type(seconds) is not int or seconds <= 0:  # pylint: disable=unidiomatic-typecheck
             raise ValueError("Invalid registration timeout")
         args.timeouts[event] = seconds
-    args.events = list(args.timeouts) if args.events is None else args.events.split(",")
+    codex = [name for name in VARIANTS if VARIANTS[name][3] == "codex"]
+    for name, variant in VARIANTS.items():
+        if variant[0] in args.timeouts:
+            args.timeouts[name] = args.timeouts[variant[0]]
+    if args.events is None:
+        args.events = codex if args.launcher == "codex" else [e for e in args.timeouts if e not in VARIANTS]
+    else:
+        args.events = args.events.split(",")
+    if args.launcher == "codex" and set(args.events) - set(codex):
+        parser.error("--launcher codex runs the Codex cases only")
     if not args.events or len(set(args.events)) != len(args.events) or set(args.events) - args.timeouts.keys():
         parser.error("unknown or repeated event")
     return args
