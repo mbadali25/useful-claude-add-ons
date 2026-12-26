@@ -11,8 +11,11 @@ Nothing here is run: every case is text handed to a reader. Shapes known to stay
 """
 import hashlib
 import json
+import math
 import os
+import re
 import sys
+import warnings
 
 import pytest
 
@@ -216,13 +219,68 @@ RANGE_PADDED = {
 }
 
 
+# The small size of a case, 1,000 where not named. Each large size is four times the small, and the limit
+# is 8.0. A step that matches and goes on pays for fresh memory pages (the regex's match stack) only from
+# a few hundred steps on, so a linear matcher reads 7 to 16 where the two sizes straddle that: 125 to
+# 2,000 steps as the small size. `steps-with-no-range` is therefore held at two pairs outside it: 62
+# against 250, where nothing pays (read 2.9 to 3.4), and 4,000 against 16,000, where both do (read 3.4
+# to 5.5, over 6.5 about once in 75). No pair measures 250 to 4,000 steps.
+RANGE_SMALL = {"steps-with-no-range": 4_000}
+RANGE_LIMIT = 8.0
+# Over this the 4,000-step case only warns: an added n**1.5 cost reads about 8, too near the limit to fail.
+RANGE_REPORT = 6.5
+BELOW_THE_PAGE_COST = 62
+
+
+def _range_growth(name, small, match):
+    return cpu_growth(lambda size: match(RANGE_PADDED[name](small * size)))
+
+
 @pytest.mark.wallclock
 @pytest.mark.parametrize("name", sorted(RANGE_PADDED))
 def test_the_numbered_range_grammar_takes_linear_time(name):
     """CLDDEV-247: one regular expression over the whole line, matching or not."""
     match = crew_guards._numbered_range_line  # pylint: disable=protected-access
-    growth = cpu_growth(lambda size: match(RANGE_PADDED[name](1_000 * size)))
-    assert growth <= 8.0, growth
+    growth = _range_growth(name, RANGE_SMALL.get(name, 1_000), match)
+    if name in RANGE_SMALL and growth > RANGE_REPORT:
+        warnings.warn(f"{name}: 4x the steps read {growth:.2f}x, over {RANGE_REPORT} (fails over {RANGE_LIMIT})")
+    assert growth <= RANGE_LIMIT, growth
+
+
+@pytest.mark.wallclock
+def test_a_short_numbered_range_line_takes_linear_time():
+    match = crew_guards._numbered_range_line  # pylint: disable=protected-access
+    growth = _range_growth("steps-with-no-range", BELOW_THE_PAGE_COST, match)
+    assert growth <= RANGE_LIMIT, growth
+
+
+# Costs added to the matcher that the readings above must show: the small size, the reading it must exceed,
+# and which steps of `count` are read again from. Only every 100th, or an n**0.5 of them, so a cost far
+# smaller than the plain quadratic shows too. n**1.5 tops out near 8, so it is held to the warning line
+# only: the test above does not fail for it. The last one stops at 4,000 steps, which the large sizes never see.
+PLANTED = {
+    "quadratic": (RANGE_SMALL["steps-with-no-range"], RANGE_LIMIT, lambda count: range(0, count, 100)),
+    "n^1.5": (RANGE_SMALL["steps-with-no-range"], RANGE_REPORT,
+              lambda count: range(0, count, count // max(1, math.isqrt(count)))),
+    "quadratic-below-4000": (BELOW_THE_PAGE_COST, RANGE_LIMIT,
+                             lambda count: range(count if count < 4_000 else 0)),
+}
+
+
+@pytest.mark.wallclock
+@pytest.mark.parametrize("cost", sorted(PLANTED))
+def test_the_numbered_range_time_checks_see_a_planted_cost(cost):
+    small, over, starts = PLANTED[cost]
+    steps = re.compile(rf"(?:{crew_guards._RANGE_STEP}(?:; ?|\n))*")  # pylint: disable=protected-access
+    step = len("grep -n 'a' f | head; ")
+
+    def planted(text):
+        for start in starts(len(text) // step):
+            steps.match(text, start * step)
+        return crew_guards._numbered_range_line(text)  # pylint: disable=protected-access
+
+    growth = _range_growth("steps-with-no-range", small, planted)
+    assert growth > over, growth
 
 
 def test_a_wrapper_with_too_many_runners_is_refused():
