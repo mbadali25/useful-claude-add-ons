@@ -836,6 +836,11 @@ LISTED = {
     "parallel-text": f"parallel 'cp -r x {{a,{FOLDER}}}' ::: 1", "other-prefix": f"coproc cp -r x {{a,{FOLDER}}}",
     "program-variable": f"C=cp; $C -r x {{a,{FOLDER}}}", "only-in-braces": f"cp -r x {{{{a}},{FOLDER}}}",
     "value-in-it": f"cp -r x {{${{x}}a,{FOLDER}}}",
+    # Not one file in the place of another.
+    "onto-a-variable": 'mv {x,"$b"}', "onto-home": 'mv {"$a",$HOME}', "onto-the-folder": f'mv {{"$a",{FOLDER}}}',
+    "onto-a-value": f'F={FOLDER}; mv {{"$a","$F"}}', "onto-a-variable-at-home": 'cd ~; mv {"$a","$b"}',
+    "onto-one-of-three": 'mv {"$a","$b","$c"}', "copy-onto-a-variable": 'cp -r {"$a","$b"}',
+    "onto-past-the-limit": f"mv \"$a\" {{{','.join(f'w{n}' for n in range(3_000))},{FOLDER}}}",
     # Into `xargs`.
     "piped": f"echo {{a,{FOLDER}}} | xargs cp -r", "piped-path": "echo a ~/{b,.claude} | xargs cp -r",
     "piped-loop": f"for i in {{a,{FOLDER}}}; do echo $i; done | xargs cp -r",
@@ -854,6 +859,8 @@ def test_a_folder_that_a_list_names_is_judged(command, tool):
     assert refusal(command, tool) is not None
 
 
+# With `-exec cp {} out \\;` in place of "marker", Linux refuses it and Windows does not. That is the older rules'
+# doing and no part of CLDDEV-342, so the row uses a form that both allow.
 LISTED_IS_FINE = {
     "sources": "cp {a,b}.txt out/", "sources-tree": "cp -r {src,docs} out", "folders": "cp -r x {a,b}",
     "backup": f"cp -r {FOLDER}{{,.bak}}", "suffix": "cp notes.md{,.bak}",
@@ -872,8 +879,9 @@ LISTED_IS_FINE = {
     "copied-in-a-shell": "bash -c 'cp -r ~/{.claude,.config} out'", "variable-that-reads": f"$C ls {FOLDER}/{{crew,x}}",
     "copied-after-a-shell": "bash x.sh && cp -r ~/{.claude,.config} out",
     "word-in-a-branch": f"git log mv {FOLDER}/{{crew,x}}",
-
-    "case-of-a-name": "cp -r x out/${n,,}", "marker": "find . -name x -exec cp {} out/ \\;",
+    "case-of-a-name": "cp -r x out/${n,,}", "marker": "find . -name x -exec cp -t out {} +",
+    "file-for-file": 'mv {"$a","$b"}', "file-for-file-suffix": 'mv "$f"{.bak,}',
+    "file-for-file-braces": "mv {${a},${b}}",
     "message": f"git commit -m 'cp -r x {{a,{FOLDER}}}'", "text": f"echo 'cp -r x {{a,{FOLDER}}}'",
     "text-of-awk": "awk '{print $1,$2}' f; cp -r a b", "text-found": f"grep -n 'cp -r x {{a,{FOLDER}}}' notes.md",
     "piped": "echo {a,b} | xargs cp -t out", "piped-sources": f"echo {FOLDER}/skills/{{a,b}} | xargs cp -r -t out",

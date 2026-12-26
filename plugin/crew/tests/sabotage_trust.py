@@ -3014,4 +3014,12 @@ TRUST_MUTATIONS = (
      '        return ("the trust check ran out of time reading this command\'s brace',
      '        return None and ("the trust check ran out of time reading this command\'s brace',
      _MOVED_ + 'test_a_list_shares_the_time_limit'),
+    ('scope guard: a file put in place of another by a list is a fill (CLDDEV-342)', MOVED,
+     'if source and verb[:2] == "cp" and _ONE_VALUE_RE.fullmatch(one) else verb',
+     'if False else verb',
+     _MOVED_ + 'test_an_ordinary_list_is_allowed[file-for-file]'),
+    ('scope guard: a list past the limit is one file (CLDDEV-342)', MOVED,
+     '\\{(?!_M\\b)\\w+\\}',
+     '\\{\\w+\\}',
+     _MOVED_ + 'test_a_folder_that_a_list_names_is_judged[onto-past-the-limit-Bash]'),
 )

@@ -627,6 +627,7 @@ _LETTERS_RE = re.compile(r"([A-Za-z])\.\.([A-Za-z])(?:\.\.-?[0-9]+)?")
 _NUMBERS_RE = re.compile(r"(-?[0-9]+)\.\.(-?[0-9]+)(?:\.\.-?[0-9]+)?")
 _NAMED_OUTPUT_RE = re.compile(r"\{\w+\}(?=[<>])")  # `{fd}>file`
 _FROM_COMMAND_RE = re.compile(r"[<>]\(")
+_ONE_VALUE_RE = re.compile(r"\$(?:(?!_M\b)\w+|\{(?!_M\b)\w+\})")  # `${_M}` stands for a list past the limit
 _LISTED_LIMIT = 1024  # words that one word may give; past it, it is a value not known
 # After any other program, the name of a copy, an unpack or a removal may be what it runs (`coproc cp`).
 _RUNS_NONE = scope_data._ONLY_READS | {"git", "gh", "npm", "awk", "mkdir"}  # pylint: disable=protected-access
@@ -717,14 +718,17 @@ def _listed_changes(stage, held, budget):  # pylint: disable=too-many-locals
             continue
         else:
             some = [bare[at], *some[at + 1:]]
+        # `mv {"$a","$b"}` is shown as the move it is: the rules above know one that puts a file in place of another.
+        source = _renamed(some[0], [(word, False) for word in some])
         for verb, folders in _changed(some, some):
             for folder in folders:
                 # `cp -r a{,.b}` copies one onto the other; with an operand before it, each word may be filled.
                 each = lists.get(folder, ()) if plain > 1 else ()
                 for one in (*each, *((folder,) if folder in lists or folder not in written else ())):
                     if one[:1] != "-":
-                        yield f"{verb} {one}".replace("\\", "/")
-                        yield f"{verb} {one}".replace("\\", "")
+                        own = f"mv {source}" if source and verb[:2] == "cp" and _ONE_VALUE_RE.fullmatch(one) else verb
+                        yield f"{own} {one}".replace("\\", "/")
+                        yield f"{own} {one}".replace("\\", "")
 
 
 def _written_out(word, budget):
