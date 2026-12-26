@@ -476,6 +476,16 @@
       "reach": "local",
       "why": "Windows 219s (win-repo-2, 2026-10-24): over the 60s Stop budget, deferred on a cold Windows checkout. CLDDEV-332 checks claude_md_audit.py against the former shell audit and the Phase 1 template. Full rationale: docs/crew/verify-rationale.md#claude-md-audit" },
 
+    { "id": "setup-detect", "paths": ["plugin/crew/skills/crew-setup/scripts/detect.sh",
+                "plugin/crew/skills/crew-setup/scripts/detect.py",
+                "plugin/crew/tests/data/detect_frozen.sh",
+                "plugin/crew/tests/test_detect_port.py"],
+      "seconds": 27,
+      "coveredBy": "crew-suite",
+      "run": ["python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_detect_port.py -q"],
+      "reach": "local",
+      "why": "Windows 27s (26.6s, 2026-12-26). CLDDEV-332: detect.py must answer as the script it replaced did. Full rationale: docs/crew/verify-rationale.md#setup-detect" },
+
     { "id": "map-audit", "paths": ["plugin/crew/skills/crew-setup/scripts/map-audit.sh",
                 "plugin/crew/skills/crew-setup/scripts/map_audit.py",
                 "plugin/crew/tests/data/map_audit_frozen.sh",

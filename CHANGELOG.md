@@ -51,6 +51,7 @@ read entries under any `## [` heading.
 - crew 1.3.360: re-bump only - CLDDEV-247 changed one test file only (the steps-with-no-range linear-time case is made stable).
 - crew 1.3.355: re-bump only - CLDDEV-289 changed two test files only (the promotion grammar test reports a timeout apart from a line that ran gh).
 - crew 1.3.350: re-bump only - number on the CLDDEV-287 branch (PR #956, commit aa9f2a952, pushed, never on main) before merging main (crew 1.3.351) changed plugin/crew; the change is recorded under crew 1.3.352.
+- crew 1.3.370: re-bump only - number on the CLDDEV-332 detect branch (PR #980, commit dbff004ad, pushed, never on main; 1.3.369 was that branch's number before it) before merging main (crew 1.3.374) changed plugin/crew; the change is recorded under crew 1.3.375.
 - crew 1.3.351: re-bump only - a pylint fix (W0640) to CLDDEV-327's test after 1.3.349 was set; the 1.3.349 entry carries the change.
 - crew 1.3.345: re-bump only - a test-only change to CLDDEV-324's work-limit test; the 1.3.344 entry carries the change.
 - crew 1.3.245: re-bump only - first number on the B-124 Stop-unknown branch (PR #853, commit 4f8d2c98d, pushed, never on main) before review round 1 found the new settle branch repeated the final return of _settle and the sabotage anchor matched twice; the change is recorded under the crew entry naming CLDDEV-124
@@ -250,6 +251,20 @@ read entries under any `## [` heading.
 - crew 1.3.349: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 12fa273ea, pushed, never on main) before merging main (crew 1.3.348) changed plugin/crew; the change is recorded under crew 1.3.350
 - crew 1.3.369: re-bump only - number on the CLDDEV-332 branch (PR #979, commit 23b557f01, pushed, never on main) before merging main (crew 1.3.372, PR #983) changed plugin/crew; the change is recorded under crew 1.3.373
 - crew 1.3.372: re-bump only - a tests-only fix on the CLDDEV-322 branch (PR #983: the dead-holder lock test dates its Windows lock stamp 60 s back, so a reused process id no longer reads as the live holder) changed plugin/crew after 1.3.371 was set; the change is recorded under the crew 1.3.371 entry
+
+### Changed - crew 1.3.376 - batch: CLDDEV-332
+
+#### Changed - crew: run the CLAUDE.md audit in Python (CLDDEV-332)
+
+- **Summary.** The same `claude-md-audit.sh` command now runs `claude_md_audit.py`. It needs Python (`python3`, `python` or `py`) and no longer needs awk.
+
+### Changed - crew 1.3.375 - batch: CLDDEV-330
+
+#### Changed - crew: setup's repo detection is a Python file (CLDDEV-330)
+
+- **Summary.** `detect.sh` is run the same way and prints the same report, and its logic now lives in `detect.py` beside it, so it needs Python 3.6 or later.
+- The shell file stays as the entry point: it finds a Python that starts, says so when there is none, and tells the report which tools bash would run.
+- A test runs the old script and the new one in the same repos and compares exit code and output (CLDDEV-332).
 
 ### Fixed - crew 1.3.374 - batch: CLDDEV-339
 
