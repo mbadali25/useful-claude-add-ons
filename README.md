@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- Crew 1.3.380 - the trust guard judges more pipelines. A pipeline into `xargs` or `parallel` that would copy, unpack, move or remove over the folders the trust guard protects is now judged by the command they run.
 - **crew 1.3.379**: The PowerShell promotion gate reads past the byte order mark a UTF-8 console's pipe adds.
-- AI Connect move notes install the new plugin before removing the old one. If you are moving to the new AI Connect repository, install the new plugin before uninstalling the old one, so a failed install does not leave you with neither.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
