@@ -13,6 +13,8 @@ because a false there would say it was looked for and is not installed.
 PATH holds stub tools and the few system tools the shell script needs, so what
 this machine has installed does not decide what a case reaches.
 """
+import contextlib
+import ctypes
 import importlib.util
 import json
 import os
@@ -38,7 +40,6 @@ _SHELLS = {"bash": _BASH, "pwsh": crew_fixtures.resolve_pwsh(),
 _POWERSHELLS = [name for name in _SHELLS if name != "bash"]
 
 needs_bash = pytest.mark.skipif(_BASH is None, reason="needs bash")
-needs_posix = pytest.mark.skipif(_NT, reason="a Windows python cannot stand in for one on Linux")
 
 
 def _param(name):
@@ -214,21 +215,38 @@ def test_the_same_files_are_looked_at_for_a_cr(place, shell, files, by_sh, by_ps
     assert (new.returncode, new.stderr) == (old.returncode, old.stderr) == (0, b"")
 
 
+@contextlib.contextmanager
+def _unreadable(path):
+    """Off Windows by its mode. On Windows by holding it open with no sharing,
+    which stops an administrator too."""
+    if not _NT:
+        path.chmod(0)
+        yield
+        return
+    generic_read, share_nothing, open_existing = 0x80000000, 0, 3
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateFileW.restype = ctypes.c_void_p
+    handle = kernel32.CreateFileW(str(path), generic_read, share_nothing, None, open_existing, 0, None)
+    assert handle != ctypes.c_void_p(-1).value, ctypes.get_last_error()
+    try:
+        yield
+    finally:
+        kernel32.CloseHandle(ctypes.c_void_p(handle))
+
+
 @any_shell
 @pytest.mark.skipif(not _NT and os.geteuid() == 0,  # pylint: disable=no-member
                     reason="root can read every file")
 def test_a_script_that_cannot_be_read_is_named(place, shell):
-    """The report says false for it, as it did, but not without a word."""
-    if _NT and shell == "bash":
-        pytest.skip("no file here is unreadable to bash")
-    if _NT:
-        place.write({"_verify/smoke.sh/": b""})
-    else:
-        place.write({"_verify/smoke.sh": b"x\r\n"})
-        (place.repo / "_verify/smoke.sh").chmod(0)
-    old, new = place.run(shell, frozen=True), place.run(shell)
+    """The report says false for it, as it did, but not without a word. Git Bash can
+    read a file that a native python is refused, so there the old script had nothing
+    to say, and the file has no CR for it to find."""
+    git_bash = _NT and shell == "bash"
+    place.write({"_verify/smoke.sh": b"x\n" if git_bash else b"x\r\n"})
+    with _unreadable(place.repo / "_verify/smoke.sh"):
+        old, new = place.run(shell, frozen=True), place.run(shell)
     assert (new.returncode, new.stdout) == (old.returncode, old.stdout)
-    assert old.stderr
+    assert old.stderr or git_bash
     assert b"could not read _verify/smoke.sh" in new.stderr
 
 
@@ -253,23 +271,8 @@ def test_where_this_checkout_is(place):
     place.same("bash", cwd=_DIR)
 
 
-@needs_bash
-@needs_posix
-@pytest.mark.parametrize("mode", [0o755, 0o644])
-def test_pwsh_at_its_windows_path(place, mode):
-    path = "C:/Program Files/PowerShell/7/pwsh.exe"
-    place.write({path: b""})
-    (place.repo / path).chmod(mode)
-    assert place.same("bash")["tools"]["pwsh"] is (mode == 0o755)
-
-
-def _on_wsl(place, release, os_release):
-    """Copies of both shell scripts that read these files and not this machine's."""
-    changes = {"/proc/sys/kernel/osrelease": place.tmp / "osrelease",
-               "/etc/os-release": place.tmp / "os-release"}
-    for path, body in zip(changes.values(), (release, os_release)):
-        if body is not None:
-            path.write_text(body, encoding="utf-8")
+def _copies(place, changes):
+    """Copies of both shell scripts with these paths in place of their own."""
     made = []
     for folder, sources in (("old", [(_DATA, "platform_frozen.sh")]),
                             ("new", [(_DIR, "platform_facts.py"), (_DIR, "platform.sh")])):
@@ -279,10 +282,70 @@ def _on_wsl(place, release, os_release):
                 text = handle.read()
             for was, now in changes.items():
                 assert was in text or name == "platform.sh"
-                text = text.replace(was, str(now))
-            (place.tmp / folder / name).write_text(text, encoding="utf-8")
+                text = text.replace(was, now.as_posix())
+            (place.tmp / folder / name).write_text(text, encoding="utf-8", newline="\n")
         made.append(place.tmp / folder / name)
-    return made
+    return made[0], made[1]
+
+
+@needs_bash
+@pytest.mark.parametrize("state", ["runs", "no-execute-bit", "absent"])
+def test_pwsh_at_its_windows_path(place, state):
+    """Looked for in a folder of this test's own, since the machine may have one."""
+    pwsh = place.tmp / "7" / "pwsh.exe"
+    pwsh.parent.mkdir()
+    if state != "absent":
+        shutil.copy(sys.executable, pwsh)
+        pwsh.chmod(0o755 if state == "runs" else 0o644)
+    old, new = (place.run("bash", script=script) for script in
+                _copies(place, {"C:/Program Files/PowerShell/7/pwsh.exe": pwsh}))
+    assert new.stdout == old.stdout
+    assert (new.returncode, new.stderr) == (old.returncode, old.stderr) == (0, b"")
+    # Windows has no such bit: a program that is there can be run.
+    runs = state == "runs" or (_NT and state == "no-execute-bit")
+    assert json.loads(old.stdout)["tools"]["pwsh"] is runs
+
+
+def _on_wsl(place, monkeypatch, release, os_release, env, ip):
+    """What the old script and the port say on a Linux with these files, this
+    environment and this route. The old one is run for real, in this machine's bash.
+
+    The port is called with the same facts on every platform. Where its python can
+    also be the one `platform.sh` starts, that is run too and must say the same. On
+    Windows it cannot: the script turns a Windows python away when uname says Linux
+    (test_a_windows_python_is_not_asked_about_linux)."""
+    files = {"/proc/sys/kernel/osrelease": place.tmp / "osrelease",
+             "/etc/os-release": place.tmp / "os-release"}
+    for path, body in zip(files.values(), (release, os_release)):
+        if body is not None:
+            path.write_text(body, encoding="utf-8", newline="\n")
+    place.stub("uname", body="echo Linux")
+    if ip is not None:
+        place.stub("ip", body=f"[ \"$*\" = 'route show default' ] || exit 9\necho '{ip}'")
+    old_script, new_script = _copies(place, files)
+    old = place.run("bash", script=old_script, env=env)
+    assert (old.returncode, old.stderr) == (0, b"")
+
+    port = _port()
+    monkeypatch.setattr(port, "OSRELEASE", str(files["/proc/sys/kernel/osrelease"]))
+    monkeypatch.setattr(port, "OS_RELEASE", str(files["/etc/os-release"]))
+    route = {("ip", "route", "show", "default"): f"{ip}\n".encode() if ip is not None else b""}
+    monkeypatch.setattr(port, "output_of", lambda command: route[tuple(command)])
+    monkeypatch.chdir(place.repo)
+    for name in ("WSL_DISTRO_NAME", "WSL_INTEROP"):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    # Which tools are there is bash's answer, and not what is compared here.
+    tools = {name.decode(): answer == b"true" for name, answer in
+             re.findall(rb'"(\w+)": (true|false)', old.stdout.partition(b'"tools"')[2])}
+    del tools["crlfDetected"]
+    facts, crlf = port.from_bash("Linux", tools)
+    said = port.layout(facts, tools, crlf).encode()
+    if not _NT:
+        new = place.run("bash", script=new_script, env=env)
+        assert (new.returncode, new.stdout, new.stderr) == (0, said, b"")
+    return old.stdout, said
 
 
 _WSL2 = "6.6.87.2-microsoft-standard-WSL2\n"
@@ -292,7 +355,6 @@ _UBUNTU = "NAME=\"Ubuntu\"\nVERSION_ID=1\nID=ubuntu\nID=second\nID_LIKE=debian\n
 
 
 @needs_bash
-@needs_posix
 @pytest.mark.parametrize("release, os_release, env, ip, want", [
     (_WSL2, _UBUNTU, {"WSL_DISTRO_NAME": "My-Distro"}, _ROUTE, ("yes", "2", "My-Distro", "172.24.16.1")),
     (_WSL2, _UBUNTU, {}, _ROUTE, ("yes", "2", "ubuntu", "172.24.16.1")),
@@ -307,30 +369,20 @@ _UBUNTU = "NAME=\"Ubuntu\"\nVERSION_ID=1\nID=ubuntu\nID=second\nID_LIKE=debian\n
      ("no", "", "", "")),
     (None, _UBUNTU, {}, _ROUTE, ("no", "", "", "")),
 ])
-def test_wsl_is_described_the_same(place, release, os_release, env, ip, want):
-    if ip is not None:
-        place.stub("ip", body=f"[ \"$*\" = 'route show default' ] || exit 9\necho '{ip}'")
-    (place.stubs / "uname").write_text("#!/usr/bin/env bash\necho Linux\n", encoding="utf-8")
-    (place.stubs / "uname").chmod(0o755)
-    old, new = (place.run("bash", script=script, env=env)
-                for script in _on_wsl(place, release, os_release))
-    assert new.stdout == old.stdout
-    assert (new.returncode, new.stderr) == (old.returncode, old.stderr) == (0, b"")
-    said = json.loads(old.stdout)
+def test_wsl_is_described_the_same(place, monkeypatch, release, os_release, env, ip, want):
+    old, new = _on_wsl(place, monkeypatch, release, os_release, env, ip)
+    assert new == old
+    said = json.loads(old)
     assert (said["os"], said["wsl"], said["wslVersion"], said["distro"],
             said["windowsHostIp"]) == ("linux", *want)
 
 
 @needs_bash
-@needs_posix
-def test_a_quoted_distro_id_is_valid_json(place):
+def test_a_quoted_distro_id_is_valid_json(place, monkeypatch):
     """`ID="rhel"` made the old report unreadable."""
-    old, new = (place.run("bash", script=script)
-                for script in _on_wsl(place, _WSL2, 'ID="rhel"\n'))
-    if b'"os": "linux"' not in old.stdout:
-        pytest.skip("not Linux")
-    assert b'"distro": ""rhel""' in old.stdout
-    assert json.loads(new.stdout)["distro"] == "rhel"
+    old, new = _on_wsl(place, monkeypatch, _WSL2, 'ID="rhel"\n', {}, None)
+    assert b'"distro": ""rhel""' in old
+    assert json.loads(new)["distro"] == "rhel"
 
 
 def _port():
