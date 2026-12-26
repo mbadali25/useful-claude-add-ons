@@ -1,0 +1,276 @@
+"""CLDDEV-332: `find_polluter.py` gives the same answers as the script it came from.
+
+`tests/data/find_polluter_frozen.sh` is `find-polluter.sh` as it was before its
+body moved to Python. Each case builds a repo, runs the frozen script in it,
+builds the same repo again at the same path, runs today's `find-polluter.sh`,
+and compares the exit code, stdout, stderr and the files left behind. The
+expected answer always comes from the frozen script. Do not edit the frozen
+copy to make a case pass.
+
+Every "test file" in these repos is a line of bash, and the stand-in `npm` runs
+it, so a case says what its tests do. The stand-in also logs its arguments and
+its stdin into the repo, where the file comparison sees them.
+"""
+import importlib.util
+import os
+import shutil
+import subprocess
+import sys
+import types
+
+import pytest
+
+import context
+import crew_fixtures
+
+_ROOT = context._ROOT  # pylint: disable=protected-access
+_DIR = os.path.join(_ROOT, "skills", "crew-debugging")
+_NEW = os.path.join(_DIR, "find-polluter.sh").replace("\\", "/")
+_PORT = os.path.join(_DIR, "find_polluter.py")
+_OLD = os.path.join(_ROOT, "tests", "data", "find_polluter_frozen.sh").replace("\\", "/")
+
+_BASH = crew_fixtures.resolve_bash()
+pytestmark = pytest.mark.skipif(_BASH is None, reason="needs bash")
+
+_NPM = """#!/usr/bin/env bash
+echo "noise on stdout"; echo "noise on stderr" >&2
+{ printf '%s' "$#"; printf ' [%s]' "$@"; printf ' stdin=[%s]\\n' "$(cat)"; } >> npm.log
+. "$2"
+"""
+# The stubs go first on PATH inside bash: Git for Windows' bash.exe puts its own
+# directories ahead of whatever PATH it was handed. @PWD@ is the repo as bash
+# spells it, a path MSYS would rewrite on its way to a native program.
+_LAUNCH = ('PATH="$(cd "$STUBS" && pwd):$PATH"; export PATH; unset STUBS; s="$1"; shift; '
+           'exec bash $BASH_FLAGS "$s" "${@//@PWD@/$PWD}"')
+
+_POLLUTE = "touch -t 202001010000 MARK"
+_GLOB = "src/**/*.test.ts"
+_THREE = {"src/a.test.ts": "exit 0", "src/deep/er/b.test.ts": "exit 0",
+          "src/c.test.ts": "exit 0"}
+
+
+def _case(files=None, args=("MARK", _GLOB), stubs=None, env=None):
+    return {"files": _THREE if files is None else files, "args": args,
+            "stubs": stubs or {}, "env": env or {}}
+
+
+def _one(body, **more):
+    return _case({**_THREE, "src/b.test.ts": body}, **more)
+
+
+CASES = {
+    "no-arguments": _case(args=()),
+    "one-argument": _case(args=("MARK",)),
+    "three-arguments": _case(args=("MARK", _GLOB, "x")),
+    "empty-arguments": _case(args=("", "")),
+    "empty-check": _case(args=("", _GLOB)),
+    "clean": _case(),
+    "leading-dot-slash": _case(args=("MARK", "./" + _GLOB)),
+    "only-one-dot-slash-is-dropped": _case(args=("MARK", "././" + _GLOB)),
+    "no-globstar": _case(args=("MARK", "src/*.test.ts")),
+    "literal-file": _case(args=("MARK", "src/a.test.ts")),
+    "globstar-at-the-end": _case(args=("MARK", "src/**")),
+    "three-stars": _case(args=("MARK", "src/***/*.test.ts")),
+    "four-stars": _case(args=("MARK", "src/****")),
+    "two-globstars": _case(args=("MARK", "./src/**/x/**/*.test.ts")),
+    "nothing-matches": _case(args=("MARK", "src/**/*.nope")),
+    "exists-already": _case({**_THREE, "MARK": "here before"}),
+    "check-is-a-path-bash-spells-its-own-way": _one(
+        _POLLUTE, args=("@PWD@/MARK", _GLOB)),
+    "same-with-msys-conversion-off": _one(
+        _POLLUTE, args=("@PWD@/MARK", _GLOB),
+        env={"MSYS_NO_PATHCONV": "1", "MSYS2_ARG_CONV_EXCL": "*"}),
+    "polluter-passes": _one(_POLLUTE),
+    "polluter-fails": _one(_POLLUTE + "; exit 3"),
+    "polluter-exits-126": _one(_POLLUTE + "; exit 126"),
+    "polluter-exits-127": _one(_POLLUTE + "; exit 127"),
+    "polluter-is-last": _case({**_THREE, "src/z.test.ts": _POLLUTE}),
+    "polluter-after-a-failure": _one("exit 1", args=("MARK", "src/**")) | {
+        "files": {"src/a.test.ts": "exit 1", "src/b.test.ts": _POLLUTE}},
+    "pollution-is-a-directory": _one("mkdir MARK; touch -t 202001010000 MARK/in MARK"),
+    "runner-exits-126": _one("exit 126"),
+    "runner-exits-127": _one("exit 127"),
+    "runner-exits-125": _one("exit 125"),
+    "runner-exits-128": _one("exit 128"),
+    "one-failure": _one("exit 1"),
+    "two-failures": _case({**_THREE, "src/b.test.ts": "exit 1", "src/d.test.ts": "exit 255"}),
+    "runner-wants-stdin": _one("cat; exit 0"),
+    "awkward-names": _case({
+        "src/has  two spaces.test.ts": "exit 1", "src/[id].test.ts": "exit 1",
+        "src/i.test.ts": "exit 0", "src/$HOME `x` 'q'.test.ts": "exit 1",
+        "src/caf\u00e9.test.ts": "exit 1", "src/{a,b}.test.ts": "exit 1"}),
+    "brackets-in-the-pattern": _case(args=("MARK", "src/[ab].test.ts")),
+    # The space makes python quote it, or MSYS would expand it before any script ran.
+    "backslashes-in-the-pattern": _case(
+        {"src/[i d].test.ts": "exit 0", "src/i.test.ts": "exit 0"},
+        args=("MARK", r"src/\[i d\].test.ts")),
+    "check-starts-with-a-space": _one("touch -t 202001010000 ' MARK'", args=(" MARK", _GLOB)),
+    "sorted-in-c":_case({f"src/{n}.test.ts": "exit 0" for n in ("B", "a", "_c", "D-d", "Dd")},
+                         env={"LC_ALL": "C"}),
+    "sorted-in-the-callers-locale": _case(
+        {f"src/{n}.test.ts": "exit 0" for n in ("B", "a", "_c", "D-d", "Dd")},
+        env={"LC_ALL": "en_US.UTF-8"}),
+    "callers-pipefail": _case(args=("MARK", "src/*.test.ts"),
+                              env={"BASH_FLAGS": "-o pipefail"}),
+    # A newline in a file name splits it, and an empty line is not a test but is
+    # still counted. A stub finds them, since Windows cannot hold such a name.
+    "find-lists-duplicates-and-blank-lines": _case(stubs={
+        "find": "printf './src/c.test.ts\\n\\n./src/a.test.ts\\n./src/c.test.ts\\n\\n'"}),
+    "find-lists-only-blank-lines": _case(stubs={"find": "printf '\\n\\n\\n'"}),
+    "find-fails-after-a-partial-list": _case(stubs={
+        "find": "echo ./src/a.test.ts; echo 'find: denied' >&2; exit 3"}),
+    "sort-fails": _case(stubs={"sort": "cat; exit 4"}),
+    "ls-fails": _one(_POLLUTE, stubs={"ls": "echo \"ls [$1] [$2] $#\"; exit 5"}),
+}
+
+
+def _stubs(tmp_path, extra):
+    folder = tmp_path / "stubs"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir()
+    for name, body in {"npm": _NPM, **extra}.items():
+        path = folder / name
+        path.write_text(body if body.startswith("#!") else f"#!/usr/bin/env bash\n{body}\n",
+                        encoding="utf-8", newline="\n")
+        path.chmod(0o755)
+    return folder
+
+
+def _repo(tmp_path, files):
+    root = tmp_path / "repo"
+    shutil.rmtree(root, ignore_errors=True)
+    root.mkdir()
+    for name, body in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body + "\n", encoding="utf-8", newline="\n")
+        os.utime(path, (1577836800, 1577836800))
+    return root
+
+
+def _run(script, tmp_path, case, cwd=None):
+    root = _repo(tmp_path, case["files"])
+    stubs = _stubs(tmp_path, case["stubs"])
+    done = subprocess.run(
+        [_BASH, "-c", _LAUNCH, "launch", script, *case["args"]],
+        capture_output=True, check=False, stdin=subprocess.DEVNULL, cwd=str(cwd or root),
+        timeout=crew_fixtures.GATE_SUBPROCESS_TIMEOUT_S,
+        env={**os.environ, "BASH_FLAGS": "", "STUBS": str(stubs).replace("\\", "/"),
+             **case["env"]})
+    tree = {str(p.relative_to(root)): p.read_bytes() if p.is_file() else None
+            for p in root.rglob("*")}
+    return done, tree
+
+
+@pytest.mark.parametrize("name", CASES)
+def test_same_output_exit_code_and_files_as_the_old_script(tmp_path, name):
+    old, old_tree = _run(_OLD, tmp_path, CASES[name])
+    new, new_tree = _run(_NEW, tmp_path, CASES[name])
+    assert new.stdout.replace(_NEW.encode(), b"$0") == old.stdout.replace(_OLD.encode(), b"$0")
+    assert (new.returncode, _stderr(new)) == (old.returncode, _stderr(old))
+    assert new_tree == old_tree
+
+
+def _stderr(done):
+    """Without bash's complaint about a locale this machine lacks: every bash
+    that starts prints it, and the port starts more of them."""
+    return [line for line in done.stderr.splitlines() if b"cannot change locale" not in line]
+
+
+def test_the_cases_reach_every_verdict(tmp_path):
+    """Two scripts that both did nothing would agree. Each verdict is seen once
+    from the frozen script, so the comparison above has something to compare."""
+    verdicts = {
+        "no-arguments": (1, "Usage: "), "clean": (0, "No polluter found"),
+        "two-globstars": (1, "UNSUPPORTED PATTERN"), "nothing-matches": (1, "NO TESTS RAN"),
+        "exists-already": (1, "Pollution already exists before test 3/3"),
+        "polluter-passes": (1, "cat ./src/b.test.ts"), "runner-exits-127": (1, "RUNNER FAILED"),
+        "two-failures": (1, "2 test(s) failed"),
+        "find-fails-after-a-partial-list": (1, "DISCOVERY FAILED (find exit 3)"),
+        "sort-fails": (1, "DISCOVERY FAILED (find exit 4)"), "ls-fails": (5, "ls [-la] [MARK] 2"),
+    }
+    for name, (code, text) in verdicts.items():
+        old, _ = _run(_OLD, tmp_path, CASES[name])
+        assert old.returncode == code, name
+        assert text in old.stdout.decode("utf-8"), name
+
+
+def test_a_killed_runner_is_an_ordinary_failure(tmp_path):
+    """stderr is left out: bash reports the kill with its own line number and pid."""
+    case = _one("kill -9 $$")
+    old, old_tree = _run(_OLD, tmp_path, case)
+    new, new_tree = _run(_NEW, tmp_path, case)
+    assert b"(exit 137" in old.stdout
+    assert (new.returncode, new.stdout, new_tree) == (old.returncode, old.stdout, old_tree)
+
+
+def test_a_relative_script_path_finds_its_neighbour(tmp_path):
+    """The documented call is `./find-polluter.sh` from the skill's own folder."""
+    case = _case(args=("MARK", "find-polluter.sh"), stubs={"npm": "exit 0"})
+    for script, cwd in (("./find-polluter.sh", _DIR), ("find-polluter.sh", _DIR),
+                        ("crew-debugging/find-polluter.sh", os.path.dirname(_DIR))):
+        done, _ = _run(script, tmp_path, case, cwd=cwd)
+        assert done.stderr == b"", script
+        assert b"Searching for test that creates: MARK" in done.stdout, script
+
+
+def test_the_script_path_is_used_and_shown_as_it_was_given(tmp_path):
+    """`os.path` spelling: backslashes on Windows, where bash passes them on in $0."""
+    script = os.path.normpath(_NEW)
+    done, _ = _run(script, tmp_path, CASES["clean"])
+    assert (done.returncode, done.stderr) == (0, b"")
+    done, _ = _run(script, tmp_path, CASES["no-arguments"])
+    assert done.stdout.startswith(f"Usage: {script} <file_to_check>".encode())
+
+
+def test_a_symlink_to_the_script_still_works(tmp_path):
+    """winsymlinks:sys makes a link Git Bash reads without a Windows privilege."""
+    made = subprocess.run(
+        [_BASH, "-c", 'ln -s "$1" "$2" && [ -L "$2" ]', "ln", _NEW,
+         str(tmp_path / "linked.sh").replace("\\", "/")],
+        capture_output=True, check=False, stdin=subprocess.DEVNULL, timeout=60,
+        env={**os.environ, "MSYS": "winsymlinks:sys"})
+    assert made.returncode == 0, made.stderr
+    done, _ = _run("../linked.sh", tmp_path, CASES["clean"])
+    assert (done.returncode, done.stderr) == (0, b"")
+
+
+def test_a_missing_port_is_named(tmp_path):
+    shutil.copy(_NEW, tmp_path / "lone.sh")
+    done, _ = _run("../lone.sh", tmp_path, CASES["clean"])
+    assert (done.returncode, done.stdout) == (1, b"")
+    assert b"find_polluter.py is not beside this script" in done.stderr
+
+
+def test_no_working_python_is_named(tmp_path):
+    """The old script needed no python, so a missing one must not look like a
+    verdict. Windows' `python3` can be a stub that only offers the Store."""
+    broken = {name: "echo 'Python was not found' >&2; exit 49"
+              for name in ("python3", "python", "py")}
+    done, tree = _run(_NEW, tmp_path, _case(stubs=broken))
+    assert (done.returncode, done.stdout) == (1, b"")
+    assert b"no working python found (tried python3, python, py)" in done.stderr
+    assert "npm.log" not in tree
+
+
+@pytest.mark.parametrize("works", ["python", "py"])
+def test_a_python_that_does_not_start_is_passed_over(tmp_path, works):
+    stubs = {name: "exit 49" for name in ("python3", "python", "py")}
+    stubs[works] = f"exec '{sys.executable}' \"$@\"".replace("\\", "/")
+    done, _ = _run(_NEW, tmp_path, _case(stubs=stubs))
+    assert (done.returncode, done.stderr) == (0, b"")
+
+
+def test_a_check_that_could_not_run_is_not_no_pollution(monkeypatch):
+    spec = importlib.util.spec_from_file_location("find_polluter", _PORT)
+    port = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(port)
+    for code, expected in ((0, True), (1, False)):
+        monkeypatch.setattr(port.Shell, "run",
+                            lambda *_a, _c=code, **_k: types.SimpleNamespace(returncode=_c))
+        assert port.Shell("bash").exists(b"MARK") is expected
+    monkeypatch.setattr(port.Shell, "run",
+                        lambda *_a, **_k: types.SimpleNamespace(returncode=127))
+    with pytest.raises(SystemExit) as stop:
+        port.Shell("bash").exists(b"MARK")
+    assert "exit 127" in str(stop.value)

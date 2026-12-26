@@ -444,6 +444,17 @@
       "reach": "local",
       "why": "7.6s measured here 2026-09-24 with mmdc present (12 cases: the MSYS_NO_PATHCONV=1 /tmp-vs-puppeteer-config regression from CLAUDE.md's own Lessons section, plus the flag-parsing and artifact-checking rework). Full rationale: docs/crew/verify-rationale.md#crew-diagrams-render" },
 
+    { "id": "find-polluter", "paths": ["plugin/crew/skills/crew-debugging/find-polluter.sh",
+                "plugin/crew/skills/crew-debugging/find_polluter.py",
+                "plugin/crew/tests/data/find_polluter_frozen.sh",
+                "plugin/crew/tests/test_find_polluter_port.py",
+                "plugin/crew/tests/test_debugging_method.py"],
+      "seconds": 20,
+      "coveredBy": "crew-suite",
+      "run": ["python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_find_polluter_port.py plugin/crew/tests/test_debugging_method.py -q"],
+      "reach": "local",
+      "why": "CLDDEV-332: find_polluter.py must answer as the script it replaced did. Full rationale: docs/crew/verify-rationale.md#find-polluter" },
+
     { "id": "setup-verify-templates", "paths": ["plugin/crew/skills/crew-setup/templates/**",
                 "plugin/crew/tests/test_setup_verify_templates.py"],
       "seconds": 10,
