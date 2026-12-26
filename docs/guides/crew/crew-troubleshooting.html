@@ -1309,6 +1309,19 @@ it <em>would</em> refuse before enforcing with <code>"block"</code>.</p>
   tool is not caught (the credentials boundary is the control).</p>
 </li>
 <li>
+<p><strong>A <code>sed -n "${n},$((n+60))p" file</code> line is refused as "a terraform-family line with a word that is
+  not a plain literal".</strong> With <code>guards.overrides.terraformApply</code> armed, a sed script made at run time
+  could hold sed's <code>e</code> command, which starts a program, so the line is could-not-tell. The word the
+  refusal quotes is the first one that is not plain, not always the cause. One exact form is allowed
+  (CLDDEV-247): optional <code>cd DIR</code> and <code>grep PATTERN FILE | head</code> steps, then
+  <code>n=$(grep -n PATTERN FILE | head -1 | cut -d: -f1)</code>, then the <code>sed -n</code> range, and nothing after it.
+  Join the parts all with <code>;</code> or newlines, or all with <code>&amp;&amp;</code>, never both. The name is one lowercase
+  letter, each <code>grep</code> reads one file and takes only <code>-n -i -E -F -w</code>, and the pattern may not name
+  terraform, terragrunt, tofu, <code>apply</code>, <code>destroy</code> or <code>workspace</code>. The same line inside <code>bash -c</code> is
+  still refused. <strong>Fix:</strong> use that form, or run the <code>grep -n</code> first and write the numbers into
+  <code>sed -n 120,180p file</code>.</p>
+</li>
+<li>
 <p><strong>A workflow dispatch is refused as "could not tell" although it looks fine.</strong> With
   <code>environments.workflows</code> set, a <code>gh workflow run</code> or <code>gh api .../dispatches</code> line is judged only
   when every word on it is a plain literal (letters, digits, <code>_./:=@%+,-</code>) or one whole
