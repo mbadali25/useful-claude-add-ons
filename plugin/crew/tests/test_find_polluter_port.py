@@ -39,14 +39,19 @@ echo "noise on stdout"; echo "noise on stderr" >&2
 """
 # The stubs go first on PATH inside bash: Git for Windows' bash.exe puts its own
 # directories ahead of whatever PATH it was handed. @PWD@ is the repo as bash
-# spells it, a path MSYS would rewrite on its way to a native program.
-_LAUNCH = ('PATH="$(cd "$STUBS" && pwd):$PATH"; export PATH; unset STUBS; s="$1"; shift; '
-           'exec bash $BASH_FLAGS "$s" "${@//@PWD@/$PWD}"')
+# spells it, a path MSYS would rewrite on its way to a native program. With ALONE
+# set, PATH holds the stubs and their `more` folder and nothing else.
+_LAUNCH = ('_d="$(cd "$STUBS" && pwd)"; if [ -n "$ALONE" ]; then PATH="$_d:$_d/more"; '
+           'else PATH="$_d:$PATH"; fi; export PATH; unset STUBS ALONE; _s="$1"; shift; '
+           'exec bash $BASH_FLAGS "$_s" "${@//@PWD@/$PWD}"')
 
 _POLLUTE = "touch -t 202001010000 MARK"
 _GLOB = "src/**/*.test.ts"
 _THREE = {"src/a.test.ts": "exit 0", "src/deep/er/b.test.ts": "exit 0",
           "src/c.test.ts": "exit 0"}
+
+# Exported names a shell script could overwrite by using them itself.
+_NAMES = "a b c f s value LINK KIND PY SELF HERE RUN_BASH WINPID candidate REPLY LC_CTYPE"
 
 
 def _case(files=None, args=("MARK", _GLOB), stubs=None, env=None):
@@ -127,6 +132,23 @@ CASES = {
     "bash-env-defines-npm": _case(
         {**_THREE, "env.sh": 'npm() { echo "function $*" >> npm.log; return 3; }'},
         env={"BASH_ENV": "./env.sh"}),
+    # Startup code that reads stdin must not eat what the port sends its shells.
+    "bash-env-reads-stdin": _case(
+        {**_THREE, "env.sh": 'cat > /dev/null; npm() { echo "function $*" >> npm.log; }'},
+        env={"BASH_ENV": "./env.sh"}),
+    # python moves a C locale to C.UTF-8 in its own environment, and there `?`
+    # is a whole character instead of a byte.
+    "c-locale-from-lang": _case(
+        {"src/ab.test.ts": "exit 0", "src/\u00e9.test.ts": _POLLUTE, "src/z.test.ts": "exit 0"},
+        args=("MARK", "src/??.test.ts"), env={"LC_ALL": None, "LC_CTYPE": None, "LANG": "C"}),
+    "c-locale-one-character": _case(
+        {"src/a.test.ts": "exit 0", "src/\u00e9.test.ts": _POLLUTE},
+        args=("MARK", "src/?.test.ts"), env={"LC_ALL": None, "LC_CTYPE": None, "LANG": "C"}),
+    "environment-reaches-npm": _one(
+        f"for n in {_NAMES}; do printf '%s=[%s]\\n' \"$n\" \"${{!n-unset}}\"; done >> npm.log",
+        env={**{n: f"value of {n}" for n in _NAMES.split()}, "LC_ALL": None, "LC_CTYPE": None}),
+    "lc-ctype-reaches-npm": _one("echo \"${LC_CTYPE-unset}\" >> npm.log",
+                                 env={"LC_ALL": None, "LC_CTYPE": "C"}),
     "ls-fails": _one(_POLLUTE, stubs={"ls": "echo \"ls [$1] [$2] $#\"; exit 5"}),
 }
 
@@ -137,6 +159,7 @@ def _stubs(tmp_path, extra):
     folder.mkdir()
     for name, body in {"npm": _NPM, **extra}.items():
         path = folder / name
+        path.parent.mkdir(exist_ok=True)
         path.write_text(body if body.startswith("#!") else f"#!/usr/bin/env bash\n{body}\n",
                         encoding="utf-8", newline="\n")
         path.chmod(0o755)
@@ -155,6 +178,11 @@ def _repo(tmp_path, files):
     return root
 
 
+def _env(**changes):
+    """This environment with `changes`; None takes a name out."""
+    return {k: v for k, v in {**os.environ, **changes}.items() if v is not None}
+
+
 def _run(script, tmp_path, case, cwd=None):
     root = _repo(tmp_path, case["files"])
     stubs = _stubs(tmp_path, case["stubs"])
@@ -162,8 +190,7 @@ def _run(script, tmp_path, case, cwd=None):
         [_BASH, "-c", _LAUNCH, "launch", script, *case["args"]],
         capture_output=True, check=False, stdin=subprocess.DEVNULL, cwd=str(cwd or root),
         timeout=crew_fixtures.GATE_SUBPROCESS_TIMEOUT_S,
-        env={**os.environ, "BASH_FLAGS": "", "STUBS": str(stubs).replace("\\", "/"),
-             **case["env"]})
+        env=_env(**{"BASH_FLAGS": "", "STUBS": str(stubs).replace("\\", "/"), **case["env"]}))
     tree = {str(p.relative_to(root)): p.read_bytes() if p.is_file() else None
             for p in root.rglob("*")}
     return done, tree
@@ -246,6 +273,22 @@ def test_a_symlink_to_the_script_still_works(tmp_path):
     assert (done.returncode, done.stderr) == (0, b"")
 
 
+def test_a_link_reached_through_a_linked_folder(tmp_path):
+    """`..` in a link means the real parent folder, not the one in the typed path."""
+    for name in ("real/bin", "real/skill", "skill"):
+        (tmp_path / name).mkdir(parents=True)
+    for name in (_NEW, _PORT):
+        shutil.copy(name, tmp_path / "real" / "skill")
+    made = subprocess.run(
+        [_BASH, "-c", 'ln -s real/bin bin && ln -s ../skill/find-polluter.sh real/bin/run '
+         '&& [ -L bin ] && [ -L bin/run ]'],
+        capture_output=True, check=False, stdin=subprocess.DEVNULL, timeout=60,
+        cwd=str(tmp_path), env={**os.environ, "MSYS": "winsymlinks:sys"})
+    assert made.returncode == 0, made.stderr
+    done, _ = _run("../bin/run", tmp_path, CASES["clean"])
+    assert (done.returncode, done.stderr) == (0, b"")
+
+
 # Each test waits for `go`, so the signal always lands while the first one runs.
 _WAITING = {f"src/{n}.test.ts": "touch started; i=0; until [ -e go ] || [ $((i+=1)) -gt 600 ]; "
                                 "do sleep 0.05; done" for n in "abc"}
@@ -261,13 +304,13 @@ sleep 1.5
 """
 
 
-def _signalled(script, tmp_path, target, name):
+def _signalled(script, tmp_path, target, name, **env):
     root = _repo(tmp_path, _WAITING)
     subprocess.run([_BASH, "-c", _SIGNAL, "signal", script, target, name],
                    check=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                    stderr=subprocess.DEVNULL, cwd=str(root),
                    timeout=crew_fixtures.GATE_SUBPROCESS_TIMEOUT_S,
-                   env={**os.environ, "STUBS": str(_stubs(tmp_path, {})).replace("\\", "/")})
+                   env=_env(STUBS=str(_stubs(tmp_path, {})).replace("\\", "/"), **env))
     return {item: (root / item).read_text(encoding="utf-8")
             for item in ("status", "out", "err", "npm.log")}
 
@@ -284,6 +327,14 @@ def test_a_signal_to_the_script_stops_the_bisection(tmp_path, target, name, stat
     assert (new["status"].strip(), new["err"]) == (status, "")
     assert len(new["npm.log"].splitlines()) == 1
     assert new["out"].splitlines()[-1] == "[1/3] Testing: ./src/a.test.ts"
+
+
+def test_ctrl_c_works_whatever_encoding_python_prints_in(tmp_path):
+    """The script asks python which system it is on; a byte order mark in the
+    answer used to pick the wrong way to be stopped on Windows."""
+    new = _signalled(_NEW, tmp_path, "group", "INT", PYTHONIOENCODING="utf-8-sig")
+    assert (new["status"].strip(), new["err"]) == ("130", "")
+    assert len(new["npm.log"].splitlines()) == 1
 
 
 def test_an_ignored_interrupt_stays_ignored(tmp_path):
@@ -318,6 +369,21 @@ def test_a_reader_that_leaves_stops_the_bisection_quietly(tmp_path):
     assert max(s[2] for s in seen) <= 1
 
 
+def _only_these_pythons(pythons):
+    """A clean run on a PATH where the only pythons are `pythons`: the script asks
+    every one it can find, so this machine's own has to be out of sight."""
+    tools = ("bash", "find", "sort", "cat", "ls")
+    found = subprocess.run(
+        [_BASH, "-c", 'for t; do type -P "$t" || exit 1; done', "tools", *tools],
+        capture_output=True, check=True, stdin=subprocess.DEVNULL, timeout=60,
+        text=True).stdout.splitlines()
+    stubs = {t: f"#!/bin/sh\nexec '{path}' \"$@\"\n" for t, path in zip(tools, found)}
+    return _case(stubs={**stubs, **pythons}, env={"ALONE": "1"})
+
+
+_REAL_PYTHON = f"exec '{sys.executable}' \"$@\"".replace("\\", "/")
+
+
 def test_a_missing_port_is_named(tmp_path):
     shutil.copy(_NEW, tmp_path / "lone.sh")
     done, _ = _run("../lone.sh", tmp_path, CASES["clean"])
@@ -325,23 +391,35 @@ def test_a_missing_port_is_named(tmp_path):
     assert b"find_polluter.py is not beside this script" in done.stderr
 
 
-def test_no_working_python_is_named(tmp_path):
+@pytest.mark.parametrize("code", [49, 0])
+def test_no_working_python_is_named(tmp_path, code):
     """The old script needed no python, so a missing one must not look like a
     verdict. Windows' `python3` can be a stub that only offers the Store."""
-    broken = {name: "echo 'Python was not found' >&2; exit 49"
+    broken = {name: f"echo 'Python was not found' >&2; exit {code}"
               for name in ("python3", "python", "py")}
-    done, tree = _run(_NEW, tmp_path, _case(stubs=broken))
+    done, tree = _run(_NEW, tmp_path, _only_these_pythons(broken))
     assert (done.returncode, done.stdout) == (1, b"")
     assert b"no working python 3.6 or later found (tried python3, python, py)" in done.stderr
     assert "npm.log" not in tree
 
 
-@pytest.mark.parametrize("works", ["python", "py"])
-def test_a_python_that_does_not_start_is_passed_over(tmp_path, works):
-    stubs = {name: "exit 49" for name in ("python3", "python", "py")}
-    stubs[works] = f"exec '{sys.executable}' \"$@\"".replace("\\", "/")
-    done, _ = _run(_NEW, tmp_path, _case(stubs=stubs))
+@pytest.mark.parametrize("works, code", [("python", 49), ("py", 49), ("python", 0)])
+def test_a_python_that_does_not_start_is_passed_over(tmp_path, works, code):
+    """One that only exits 0 would "run" the bisection and report success."""
+    stubs = {name: f"exit {code}" for name in ("python3", "python", "py")}
+    stubs[works] = _REAL_PYTHON
+    done, tree = _run(_NEW, tmp_path, _only_these_pythons(stubs))
     assert (done.returncode, done.stderr) == (0, b"")
+    assert len(tree["npm.log"].splitlines()) == 3
+
+
+def test_a_stub_does_not_hide_a_python_of_the_same_name(tmp_path):
+    """The Windows Store stub can come before an installed python3 on PATH."""
+    stubs = {name: "exit 49" for name in ("python3", "python", "py")}
+    done, tree = _run(_NEW, tmp_path, _only_these_pythons(
+        {**stubs, "more/python3": _REAL_PYTHON}))
+    assert (done.returncode, done.stderr) == (0, b"")
+    assert len(tree["npm.log"].splitlines()) == 3
 
 
 @pytest.mark.parametrize("version, code", [("3, 5, 9", 1), ("3, 6, 0", 0)])
@@ -350,8 +428,8 @@ def test_the_oldest_python_accepted_is_3_6(tmp_path, version, code):
     real = sys.executable.replace("\\", "/")
     claims = (f'if [ "$1" = -c ]; then exec \'{real}\' -c "import sys; '
               f'sys.version_info = ({version}, \'final\', 0)\n$2"; fi\nexec \'{real}\' "$@"')
-    done, _ = _run(_NEW, tmp_path, _case(
-        stubs={name: claims for name in ("python3", "python", "py")}))
+    done, _ = _run(_NEW, tmp_path, _only_these_pythons(
+        {name: claims for name in ("python3", "python", "py")}))
     assert done.returncode == code, done.stderr
 
 

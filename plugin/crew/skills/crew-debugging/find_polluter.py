@@ -1,10 +1,10 @@
 """Bisects a test suite to find which test creates unwanted files or state.
 
 Started by `find-polluter.sh`, which hands over the Windows pid to outlive by no
-more than a moment (empty elsewhere), the path of its own bash, its own name and
-its arguments, each ended by a NUL, on stdin. They do not come as
-arguments because MSYS rewrites a POSIX-looking argument on its way to a native
-Windows python. Everything is bytes for the same reason a file name is.
+more than a moment (empty elsewhere), the LC_CTYPE it was given, the path of its
+own bash, its own name and its arguments, each ended by a NUL, on stdin. They do
+not come as arguments because MSYS rewrites a POSIX-looking argument on its way
+to a native Windows python. Everything is bytes for the same reason a file name is.
 
 `find`, `sort`, `ls` and `npm` still run through that bash: `npm` is a shell
 script on Windows, `find` there is a different program outside bash, and `sort`
@@ -47,14 +47,18 @@ import threading
 
 # Each reads its values from stdin, NUL-ended: a value on the command line of a
 # bash started by a native Windows python has its brackets expanded as a glob.
-READ = 'IFS= read -r -d "" a || exit 126; '
-FIND = (READ + 'IFS= read -r -d "" b; set -o pipefail; '
-        r'find . \( -path "$a" -o -path "$b" \) | sort -u')
-EXISTS = READ + '[ -e "$a" ]'
-LIST = READ + 'ls -la "$a"'
-# `exit $?` keeps bash from replacing itself with npm, so a runner killed by a
-# signal is reported as 128+n here as it is in any script.
-NPM_TEST = READ + 'npm test "$a" < /dev/null; exit $?'
+READ = 'IFS= read -r -d "" _fp_a || exit 126; '
+READ_TWO = READ + 'IFS= read -r -d "" _fp_b || exit 126; '
+FIND = (READ_TWO + 'set -o pipefail; '
+        r'find . \( -path "$_fp_a" -o -path "$_fp_b" \) | sort -u')
+EXISTS = READ + '[ -e "$_fp_a" ]'
+LIST = READ + 'ls -la "$_fp_a"'
+# npm gets a second bash, which sources BASH_ENV (it may be what defines `npm`)
+# only after the first has read the values: startup code may read stdin.
+# `exit $?` keeps that bash from replacing itself with npm, so a runner killed by
+# a signal is reported as 128+n here as it is in any script.
+NPM_TEST = (READ_TWO + '[ -z "$_fp_b" ] || export BASH_ENV="${_fp_b#=}"; '
+            """exec "$BASH" -c 'npm test "$1"; exit $?' "$0" "$_fp_a" < /dev/null""")
 
 COULD_NOT_RUN = (126, 127)
 CLOSED_STDOUT = 141  # 128 + SIGPIPE, as a shell reports it
@@ -81,16 +85,18 @@ class Shell:
         # Every bash sources BASH_ENV, and the one that started this already has.
         # Again here, whatever it prints would be read as test files or land in
         # the middle of the report.
-        self.quiet = {k: v for k, v in os.environ.items() if k != "BASH_ENV"}
+        # Taken out of this process rather than out of a copy: on Windows
+        # os.environ upper-cases every name, and npm would get the copy's names.
+        bash_env = os.environ.pop("BASH_ENV", None)
+        self.bash_env = b"" if bash_env is None else b"=" + os.fsencode(bash_env)
 
     def run(self, script, *values, **options):
         return subprocess.run([self.bash, "-c", script], check=False,
-                              input=b"".join(value + b"\0" for value in values),
-                              **{"env": self.quiet, **options})
+                              input=b"".join(value + b"\0" for value in values), **options)
 
     def npm_test(self, test):
-        """Keeps BASH_ENV, which may be what defines `npm`; all output is dropped."""
-        return self.run(NPM_TEST, test, env=None, stdout=subprocess.DEVNULL,
+        """The exit code only; all output is dropped, BASH_ENV's included."""
+        return self.run(NPM_TEST, test, self.bash_env, stdout=subprocess.DEVNULL,
                         stderr=subprocess.DEVNULL).returncode
 
     def exists(self, path):
@@ -203,7 +209,12 @@ def main():
     if hasattr(signal, "SIGPIPE"):
         signal.signal(signal.SIGPIPE, signal.SIG_DFL)
 
-    winpid, bash, script, *args = sys.stdin.buffer.read().split(b"\0")[:-1]
+    winpid, lc_ctype, bash, script, *args = sys.stdin.buffer.read().split(b"\0")[:-1]
+    # In a C locale python sets LC_CTYPE to C.UTF-8 for itself and its children,
+    # where `find` would match `?` against a character instead of a byte.
+    os.environ.pop("LC_CTYPE", None)
+    if lc_ctype:
+        os.environ["LC_CTYPE"] = os.fsdecode(lc_ctype[1:])
     if winpid:
         stop_with(int(winpid))
     if len(args) != 2:
