@@ -92,7 +92,26 @@ esac
 # path of every Bash call. A payload with no trailing newline is what `-d ''`
 # copes with (it returns non-zero at end of input, hence `|| :`).
 IFS= read -r -d '' INPUT || :
-crew_tool_dispatch promote-gate.ps1 "$INPUT"
+# A PowerShell call goes to promote-gate.ps1 only where that script judges it: it
+# answers 0 unless OS is Windows_NT (any case, as its `-ne` compares), which is no
+# decision (CLDDEV-334). Any other PowerShell call is judged below, read as
+# PowerShell. AS_BASH: the call is read as Bash as well, because this script did so
+# (no .ps1 beside it, or no PowerShell to run it), or because the text only names
+# PowerShell somewhere and another tool sent it. What that reading refuses stays refused.
+PS_CALL=""
+AS_BASH=1
+case "$INPUT" in
+  *'"tool_name"'*'"PowerShell"'*)
+    PS_CALL=1
+    case "${OS:-}" in
+      [Ww][Ii][Nn][Dd][Oo][Ww][Ss]_[Nn][Tt]) crew_tool_dispatch promote-gate.ps1 "$INPUT" ;;
+      *)
+        if [[ $INPUT =~ \"tool_name\"[[:space:]]*:[[:space:]]*\"PowerShell\" ]] && [ -f "$DIR/promote-gate.ps1" ] \
+           && { command -v powershell.exe || command -v pwsh.exe || command -v powershell || command -v pwsh; } >/dev/null 2>&1; then
+          AS_BASH=""
+        fi ;;
+    esac ;;
+esac
 
 cd "${CLAUDE_PROJECT_DIR:-.}" 2>/dev/null || exit 0
 # NO map at all is an opt-out: a repo that never wrote one is not gated, and
@@ -150,8 +169,25 @@ if [ -n "$PY" ]; then
     echo "PROMOTION BLOCKED: _promote_gate.py is missing or its path could not be resolved, so crew cannot judge this command. This is not a pass. Reinstall crew." >&2
     exit 2
   fi
+  # The PowerShell reading comes last, so an allow by the first may already have written
+  # the in-flight marker: a block here puts back what was there before the call.
+  MARKER=.crew/.deploy-in-flight
+  MARKER_WAS=""
+  [ -n "$PS_CALL" ] && [ -f "$MARKER" ] && MARKER_WAS=$(<"$MARKER")
+  judge_powershell() {
+    CREW_GATE_START="$GATE_START" PYTHONIOENCODING=utf-8 "$PY" "$GATE_PY" --language powershell <<<"$INPUT"
+    local status=$?
+    [ "$status" -eq 0 ] && exit 0
+    if [ -n "$MARKER_WAS" ]; then printf '%s\n' "$MARKER_WAS" >"$MARKER"; else rm -f "$MARKER"; fi
+    if [ "$status" -ne 2 ]; then
+      echo "PROMOTION BLOCKED: the promote gate (_promote_gate.py --language powershell) failed to run (exit $status), so crew cannot tell whether this command deploys. This is not a pass. Any reason it gave is above." >&2
+    fi
+    exit 2
+  }
+  [ -n "$AS_BASH" ] || judge_powershell
   CREW_GATE_START="$GATE_START" CREW_HEAD_MAP="$HEAD_MAP" CREW_MAP_DIRTY="$MAP_DIRTY" PYTHONIOENCODING=utf-8 "$PY" "$GATE_PY" <<<"$INPUT"
   GATE_STATUS=$?
+  [ "$GATE_STATUS" -eq 0 ] && [ -n "$PS_CALL" ] && judge_powershell
   case "$GATE_STATUS" in
     0 | 2) exit "$GATE_STATUS" ;;
   esac
