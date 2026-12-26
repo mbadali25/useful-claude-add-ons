@@ -607,6 +607,24 @@ PIPED = {
     "option-value": f"echo a {FOLDER} | xargs --max-a 2 cp -r",
     "parallel": f"echo a {FOLDER} | parallel cp -r", "parallel-value": f"echo {FOLDER} | parallel -j 4 cp -r a",
     "parallel-marker": f"echo {FOLDER} | parallel cp -r a {{1}}",
+    # An escape beside a path, and a quoted command.
+    "written-line": 'printf "$HOME/.claude\\n" | xargs cp -r a',
+    "written-line-quoted": f"printf '{FOLDER}\\n' | xargs cp -r a",
+    "written-line-move": 'printf "$HOME/.claude\\n" | xargs mv a',
+    "written-line-unpack": 'printf "$HOME/.claude\\n" | xargs tar -xf a.tar -C',
+    "written-line-marker": 'printf "$HOME/.claude\\n" | xargs -I{} cp -r a {}',
+    "written-zero": 'printf "$HOME/.claude\\0" | xargs -0 cp -r a',
+    "written-tab": 'printf "$HOME/.claude\\t" | xargs cp -r a',
+    "written-echo": 'echo -e "$HOME/.claude\\n" | xargs cp -r a',
+    "written-code": 'printf "$HOME/\\x2eclaude" | xargs cp -r a',
+    "written-octal": 'printf "$HOME/.cl\\141ude" | xargs cp -r a',
+    "written-unicode": 'printf "$HOME/\\u002eclaude" | xargs cp -r a',
+    "written-text": f"printf $'a\\n{FOLDER}\\n' | xargs cp -r",
+    "parallel-quoted": f"echo {FOLDER} | parallel 'cp -r a {{}}'",
+    "parallel-quoted-end": f"echo {FOLDER} | parallel 'cp -r a'",
+    "parallel-step": f"echo {FOLDER} | parallel 'cd x; cp -r a {{}}'",
+    "parallel-step-path": "echo .cl | parallel 'cd x; cp -r a ~/{}aude'",
+    "parallel-step-end": f"echo {FOLDER} | parallel 'cd x && cp -r a'",
     # The older rules refuse these.
     "written": f"echo a | xargs cp -r x {FOLDER}", "written-marker": f"echo a | xargs -I{{}} cp -r {{}} {FOLDER}",
     "text-after": f"xargs cp -r <<< 'a {FOLDER}'", "text-of-a-command": f"xargs cp -r < <(echo a {FOLDER})",
@@ -621,7 +639,24 @@ def test_what_xargs_would_run_is_judged(command, tool):
     assert refusal(command, tool) is not None
 
 
+PIPED_IN_POWERSHELL = {
+    "call": f"echo a {FOLDER} | & xargs cp -r", "call-quoted": f"echo a {FOLDER} | & 'xargs' cp -r",
+    "call-marker": f"echo {FOLDER} | & xargs -I{{}} cp -r a {{}}", "dot": f"echo a {FOLDER} | . xargs cp -r",
+    "written-line": f'"a`n{FOLDER}`n" | xargs cp -r',
+}
+
+
+@rows(PIPED_IN_POWERSHELL)
+def test_what_xargs_would_run_in_powershell_is_judged(command):
+    assert refusal(command, "PowerShell") is not None
+
+
 PIPED_IS_FINE = {
+    "written-lines": "printf 'a\\nb\\n' | xargs cp -r x",
+    "written-lines-target": "printf 'src\\name\\new' | xargs cp -t out",
+    "written-lines-read": f"printf '{FOLDER}\\n' | xargs ls", "parallel-quoted": "ls | parallel 'gzip {}'",
+    "parallel-copied-from": f"find {FOLDER} -name '*.md' | parallel 'cp {{}} out/'",
+    "parallel-renamed": "ls *.a | parallel 'mv {} {.}.b'", "in-background": f"echo {FOLDER} & echo a b | xargs cp -r",
     "files": "find . -name '*.md' | xargs -I{} cp {} out/", "files-target": "find src -print0 | xargs -0 cp -t out",
     "files-renamed": "ls *.txt | xargs -I{} cp {} b/{}",
     "tree": "echo a b | xargs cp -r",
@@ -692,6 +727,55 @@ def test_a_pipeline_that_adds_more_than_the_limit_is_refused():
     words = " ".join(f"w{n}" for n in range(scope_moves._GIVEN_LIMIT // 10))  # pylint: disable=protected-access
     assert refusal(f"echo {words} | xargs ls") is None
     assert "ran out of time reading what this command pipes to xargs" in refusal(f"echo {words} | xargs cp -r")
+
+
+def test_a_pipeline_is_judged_again_only_with_half_of_the_time_left(monkeypatch):
+    late = scope_data._READING_SECONDS * 0.4  # pylint: disable=protected-access
+    monkeypatch.setattr(scope_data.Budget, "refusal",
+                        lambda self, *_args: setattr(self, "end", scope_moves.time.monotonic() + late))
+    monkeypatch.setattr(scope_spelled.Added, "refusal", lambda *_args: None)
+    monkeypatch.setattr(scope_moves.Moved, "refusal", lambda *_args: None)
+    assert refusal("echo a | xargs ls") is None
+    assert "ran out of time reading what this command pipes to xargs" in refusal("echo a | xargs cp -r x")
+
+
+WIDE = {
+    "one-word": lambda half: f"echo {'w ' * (half // 2)}| xargs -IX cp -r a {'X' * half}",
+    "each-word": lambda half: f"echo {'w ' * (half // 2)}| xargs -IX cp -r a {'X/b ' * (half // 4)}",
+    "one-long": lambda half: f"echo {'w' * half} | xargs -IX cp -r a {'X' * half}",
+    "removed": lambda half: "echo {} | xargs -IX rm -r {}".format(
+        " ".join(f"w{n}" for n in range(half // 6)), " ".join(f"X{n}" for n in range(half // 6))),
+    "many-markers": lambda half: "echo {}| parallel cp -r a {}".format(
+        "w " * (half // 2), "".join(f"{{{n}}} " for n in range(half // 7))),
+}
+
+
+@pytest.mark.parametrize("front", ["", "sed 's/a/b/e' f; "], ids=["alone", "after-sed"])
+@pytest.mark.parametrize("wide", WIDE.values(), ids=WIDE)
+def test_markers_times_words_are_judged_in_bounded_time(wide, front):
+    command = front + wide(12_000)
+    assert cpu_units(lambda: refusal(command), 40)[1] < 40
+
+
+def test_a_command_that_names_too_many_markers_is_refused():
+    names = [f"{{{n}}}" for n in range(scope_moves._MARKER_LIMIT + 1)]  # pylint: disable=protected-access
+    assert refusal(f"echo a | parallel cp -t out {' '.join(names[1:])}") is None
+    assert "ran out of time reading" in refusal(f"echo a | parallel cp -t out {' '.join(names)}")
+
+
+def test_no_command_is_made_past_the_limit():
+    made = []
+
+    def grow(size):
+        made.append(size)
+        if sum(made) > 100:
+            raise scope_data._Spent  # pylint: disable=protected-access
+
+    commands = scope_moves._done_with(  # pylint: disable=protected-access
+        ["cp", "-r", "a", scope_moves._FED * 50], ["w" * 50, "v"], grow)  # pylint: disable=protected-access
+    with pytest.raises(scope_data._Spent):  # pylint: disable=protected-access
+        next(commands)
+    assert len(made) == 1
 
 
 GIVEN_UNITS = ["xargs cp -r | ", "echo a | xargs cp -r; ", "echo a | xargs ls | ", "for i in a; do ", "{ ", "( ",

@@ -339,6 +339,13 @@ _UNDOES_MARKER_RE = re.compile(r"-[0oprtx]*[nLl].*|--max-[al].*")
 _SHELLS_RE = re.compile(r"(?:ba|da|z|k|a)?sh|eval|pwsh|powershell|cmd")
 _FED, _PLACE = "\ue1f2", "\ue1f3"  # a word that is read from the pipe, and `{}`
 _ALL_GIVEN = ("$@", "$*")
+# What `printf`, `echo -e` or a PowerShell text writes for an escape: a hex, a Unicode or an octal code, or a letter.
+_WRITES_RE = re.compile(
+    r"[\\`]+(?:x([0-9A-Fa-f]{1,2})|u([0-9A-Fa-f]{1,4})|U([0-9A-Fa-f]{1,8})|0?([0-7]{1,3})|[abcefnrtv])")
+_PARALLEL_RE = re.compile(r"(?<![\w.-])parallel(?![\w-])", re.IGNORECASE)
+_PARALLEL_MARKERS = (_PLACE, "{1}", "{2}", "{.}", "{/}", "{//}", "{/.}")
+_QUOTED_RE = re.compile(r"\"[^\"]*\"|'[^']*'")
+_MARKER_LIMIT = 16  # markers that one command may name
 _GIVEN_LIMIT = 20_000  # characters that the pipelines of one reading may add
 
 
@@ -356,14 +363,20 @@ def given_refusal(readings, data, first, guard):
             reading = (_HERE_RE if tool == "Bash" else _PS_HERE_RE).sub(".", reading)
             texts = [(_as_split(reading, powershell, first), False) for powershell in (
                 (False,) if tool == "Bash" else (False, True))]
-            if guard["_RESHELL_RE"].search(re.sub(r"[\"'\\]", " ", reading)):
+            spaced = re.sub(r"[\"'\\]", " ", reading)
+            if guard["_RESHELL_RE"].search(spaced) or _PARALLEL_RE.search(spaced):  # `parallel` runs a text too
                 texts.append((re.sub(r"[\"']", "", reading), True))
             for text, bare in texts:
-                shown = _Pipes(first, bare).shown(text)
+                steps = bare and any(re.search(r"[;&\n]", hit[0]) for hit in _QUOTED_RE.finditer(reading))
+                shown = _Pipes(first, bare, steps).shown(text)
                 if shown:
                     judged[shown.replace(_SOME, "_").replace(_PLACE, "{}")] = None
+        # The rules read the whole text again, which may take as long as all that came before.
+        latest = first.end - scope_data._READING_SECONDS / 2  # pylint: disable=protected-access
         for shown in judged:
-            reason = first.check() or guard["_machine_config_refusal"](shown,None, tool, data.get("cwd"))
+            if time.monotonic() > latest:
+                raise _Spent
+            reason = guard["_machine_config_refusal"](shown, None, tool, data.get("cwd"))
             for rule in (first, scope_spelled.Added(first, guard), Moved(first, guard)):
                 reason = reason or rule.refusal(shown, tool, False, guard["_AUTO_REFUSAL"])
             if reason:
@@ -381,16 +394,18 @@ class _Pipes:  # pylint: disable=too-many-instance-attributes
     """One pass over a command's text, which keeps the words that each pipeline has shown so far. What a
     program prints is not worked out: every word before `xargs` in its pipeline may be one that it reads. A
     group, a loop or a branch counts whole, and what stands in one may read the pipe that leads to it.
-    `bare` text has lost its quotes, so the text of an inner shell shows, and its `;` ends no command."""
+    `bare` text has lost its quotes, so the text of an inner shell shows, and its `;` ends no command. With
+    `steps`, a quoted text held more than one command, and `parallel` puts a word after the last of them."""
 
-    def __init__(self, budget, bare):
-        self.budget, self.bare = budget, bare
+    def __init__(self, budget, bare, steps=False):
+        self.budget, self.bare, self.steps = budget, bare, steps
         self.words, self.start = [], 0  # every word so far, and the first that this pipeline may read
         self.base = None  # the first word that every pipeline of this group may read, where a pipe leads to it
         self.joined = False  # the last separator was a pipe
         self.held = ""  # the start of a stage that a substitution interrupts
         self.frames, self.opened = [], dict.fromkeys(_CLOSED_BY.values(), 0)
         self.carried = ((), ())  # the markers that an inner shell's text may still hold, and their words
+        self.appends = False  # what `parallel` runs may go on in a later stage, with a word after it
         self.size = 0
 
     def shown(self, text):
@@ -401,13 +416,17 @@ class _Pipes:  # pylint: disable=too-many-instance-attributes
             self.budget.check()
             token = pieces[at + 1] if at + 1 < len(pieces) else ""
             added = self._stage(pieces[at], token)
-            self.size += sum(map(len, added))
-            if self.size > _GIVEN_LIMIT:
-                raise _Spent
             out.append("\n".join([pieces[at], *added, ""]) if added else pieces[at])
             out.append(token)
             self._separate(token)
         return "".join(out) if self.size else None
+
+    def _grow(self, size):
+        """Asked before each command is made, so that none is made past the time or the size limit."""
+        self.budget.check()
+        self.size += size
+        if self.size > _GIVEN_LIMIT:
+            raise _Spent
 
     def _separate(self, token):
         if token in ("(", "{"):
@@ -416,7 +435,7 @@ class _Pipes:  # pylint: disable=too-many-instance-attributes
             self._close(token)
         elif token in ("|", "|&"):
             self.joined = True
-        elif token and not (token == "\n" and self.joined):
+        elif token and not (token in "\n&" and self.joined):  # `| & xargs` in PowerShell
             self.joined = False
             self.start = len(self.words) if self.base is None else self.base
 
@@ -461,14 +480,15 @@ class _Pipes:  # pylint: disable=too-many-instance-attributes
         """The commands that show what the stage `piece` does with each word that it may read."""
         named = _GIVEN_RE.search(re.sub(r"[\"'\\`]", "", piece))
         markers, given = self.carried
-        if not named and not (self.joined and "$" in piece) and not any(marker in piece for marker in markers):
+        if not named and not self.appends and not (self.joined and "$" in piece) and not any(
+                marker in piece for marker in markers):
             return ()
         lead = scope_data._STAGE_LEAD_RE.match(piece)  # pylint: disable=protected-access
         text = _TARGET_RE.sub(" ", _HERE_STRING_RE.sub(" ", piece[lead.end():])).split("`")
         text[1::2] = [part.split()[-1] if part.strip() else "x" for part in text[1::2]]  # `which cp` gives cp
         words = re.sub(r"[\"'\\]", "", "".join(text)).split()
         at = next((at for at, word in enumerate(words) if _GIVEN_RE.fullmatch(word.rsplit("/", 1)[-1])), None)
-        if at and _program(words[0]) not in _LEADS and words[0][0] not in "$-":
+        if at and _program(words[0]) not in _LEADS and words[0][0] not in "$-" and words[0] != ".":
             at = None  # the name only stands in a text (`echo 12 parallel workers`)
         if at is None and self.joined and words and words[0][0] == "$":
             at = 0  # a program held in a variable
@@ -482,12 +502,26 @@ class _Pipes:  # pylint: disable=too-many-instance-attributes
             for one in _HERE_STRING_RE.findall(piece):
                 given += _plain_words(one)
             runs, markers = _given_forms(words[at:])
-            if self.bare and any(_SHELLS_RE.fullmatch(_program(word)) for word in words[at:]):
+            programs = [_program(word) for word in words[at:]] if self.bare else []
+            if any(map(_PARALLEL_RE.fullmatch, programs)):
+                self.carried, self.appends = ((*markers, *_PARALLEL_MARKERS), given), self.steps
+            elif any(map(_SHELLS_RE.fullmatch, programs)):
                 self.carried = (markers or _ALL_GIVEN, given)
-        return list(dict.fromkeys(itertools.chain.from_iterable(_done_with(form, given, self.budget) for form in runs)))
+        return list(dict.fromkeys(itertools.chain.from_iterable(_done_with(form, given, self._grow) for form in runs)))
+
+
+def _written(hit):
+    code = next((int(part, base) for part, base in zip(hit.groups(), (16, 16, 16, 8)) if part), 0)
+    return chr(code) if 32 < code < 0x110000 else " "
 
 
 def _plain_words(text):
+    """The words of `text`, and those that it holds once its escapes are written."""
+    decoded = _WRITES_RE.sub(_written, text)
+    return _split_plain(text) + (_split_plain(decoded) if decoded != text else [])
+
+
+def _split_plain(text):
     return re.sub(rf"[{_SOME},=<>#]", " ", re.sub(r"\$(?=[\"'])|[\"'`]", "", text)).split()
 
 
@@ -522,6 +556,8 @@ def _given_forms(words):
     if parallel:
         markers = (*markers, *dict.fromkeys(re.findall(
             rf"{_PLACE}|[{_SOME}{{][\w./#+-]{{1,8}}[{_SOME}}}]", " ".join(rest))))
+        if len(markers) > _MARKER_LIMIT:
+            raise _Spent
     elif rest and _program(rest[0]) not in _LEADS | _COPIES | _UNPACKS | _REMOVES and rest[0][0] not in "$-0123456789":
         return [], markers  # it runs a program that fills no folder (`xargs grep cp`)
     used = any(marker in word for marker in markers for word in rest)
@@ -531,8 +567,9 @@ def _given_forms(words):
     return forms, markers
 
 
-def _done_with(form, given, budget):
-    """What the command `form` does with each word of `given`, as one command for each."""
+def _done_with(form, given, grow):
+    """What the command `form` does with each word of `given`, as one command for each. `grow` is told the
+    size of each before it is made."""
     words = [part for word in form for part in re.split("[,=]", word) if part]
     at = next((at for at, word in enumerate(words) if _program(word) in _COPIES | _UNPACKS | _REMOVES), None)
     if at is None:
@@ -559,11 +596,13 @@ def _done_with(form, given, budget):
     single = program == "cp" and all(_SAFE_COPY_OPTION_RE.fullmatch(word) for word in words if word[:1] == "-")
     for verb, folders in (("cp x" if single else "cp -r x", filled), ("rm -r", taken)):
         for folder in dict.fromkeys(folders):
-            budget.check()
-            if _FED in folder:
-                yield from (f"{verb} {folder.replace(_FED, word)}"
-                            for word in given if word[0] != "-" or folder != _FED)
-            elif folder not in written and folder[:1] != "-":
+            size, fed = len(verb) + len(folder), folder.count(_FED)
+            for word in dict.fromkeys(given) if fed else ():
+                if word[0] != "-" or folder != _FED:
+                    grow(size + fed * len(word))
+                    yield f"{verb} {folder.replace(_FED, word)}"
+            if not fed and folder not in written and folder[:1] != "-":
+                grow(size)
                 yield f"{verb} {folder}"
 
 
