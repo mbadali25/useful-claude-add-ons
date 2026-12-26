@@ -29,6 +29,7 @@ cheap    check-changelog-suite        timeout=  300s  {python} scripts/_test/che
 cheap    next-free-version-suite      timeout=  300s  {python} scripts/_test/next-free-version.py
 cheap    install-prerequisites-syntax timeout=  300s  bash -n scripts/install-prerequisites.sh
 cheap    menu-groups                  timeout=  300s  bash scripts/_test/menu-groups.sh
+cheap    installer-selection          timeout=  600s  {python} scripts/_test/installer-selection.py
 cheap    check-powershell-suite       timeout=  300s  bash scripts/_test/check-powershell.sh
 cheap    pwsh-isolated                timeout=  300s  bash scripts/_test/pwsh-isolated.sh
 cheap    ps-install-keys              timeout=  300s  bash scripts/_test/ps-install-keys.sh
