@@ -86,7 +86,7 @@ weeks old, and none was re-confirmed against bdde58724.
 | hook commands | single-quoted `${CLAUDE_PLUGIN_ROOT}` in a PowerShell hook | yes | 2026-09-05 |
 | powershell | appended `Invoke-TotallyMadeUpCmdlet` to the **untracked** `plugin/localgpu/bootstrap.ps1` | yes — **only after a fix**, see below | 2026-09-05 |
 | crew-setup round-trip | reverted `canon()`'s `commands*` wildcard | yes | 2026-09-05 |
-| crew-setup placeholder count (check 8b) | put the whole-file regex back in `claude-md-audit.sh` | yes — 27 of 50 checks red, in a container (the 51st, this repo's own CLAUDE.md, skips in the copy) | 2026-10-12 |
+| crew-setup placeholder count (check 8b) | replace the template scan in `claude_md_audit.py` with the old whole-file regex | original shell implementation only — 27 of 50 checks red in a container (the repo check skips in the copy). Python sabotage unverified | 2026-10-12 |
 | ruff (`**/*.py`) | added an unused `import xml.etree.ElementTree` (F401 — not in the ignore list) | yes | 2026-09-05 |
 | mcp-servers (`npm test`) | changed one assertion in `packages/core/test/jwt.test.ts` from `DeviceManagementManagedDevices.Read.All` to `SABOTAGE.Wrong.Role` | yes | 2026-09-05 |
 | versions (check 10) | set `pyproject.toml` back to `0.1.0` against `0.1.2` in both manifests | yes | 2026-09-05 |

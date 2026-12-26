@@ -70,11 +70,13 @@ def _repo_templates(tmp_path_factory):
 @pytest.fixture(autouse=True)
 def _older_trust_rules_alone(request, monkeypatch):
     """In the scope guard's older trust suites, what must be refused has to be by the older rules: the last
-    reading (CLDDEV-324) would hide a hole in them. It stays on for what must be allowed, and in its own suite."""
+    readings (CLDDEV-324, CLDDEV-339) would hide a hole in them. They stay on for what must be allowed, and in
+    their own suite."""
     module = request.module.__name__.rpartition(".")[2]
     if module.startswith("test_scope_guard_trust") and module != "test_scope_guard_trust_moves" and not re.search(
             "allow|ordinary", request.node.name.partition("[")[0]):
         monkeypatch.setattr(sys.modules["scope_moves"].Moved, "refusal", lambda *_args: None)
+        monkeypatch.setattr(sys.modules["scope_moves"], "sed_refusal", lambda *_args: None)
 
 
 @pytest.fixture(autouse=True)

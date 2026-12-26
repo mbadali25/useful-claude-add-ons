@@ -148,7 +148,8 @@ class Runner:
             raise OSError("Could not enable Linux child subreaper")
 
     @contextmanager
-    def process(self, argv, *, env=None, cwd=None, stdin=None, stdout=subprocess.DEVNULL):
+    def process(self, argv, *, env=None, cwd=None, stdin=None, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL):
         remaining(self.end)
         job = Job() if WIN else None
         proc = None
@@ -156,7 +157,7 @@ class Runner:
             flags = dict(creationflags=4) if WIN else dict(start_new_session=True)
             proc = subprocess.Popen(argv, env=env or self.env, cwd=cwd or self.tmp,
                                     stdin=stdin or subprocess.DEVNULL, stdout=stdout,
-                                    stderr=subprocess.DEVNULL, **flags)
+                                    stderr=stderr, **flags)
             self.active.add(proc.pid)
             if job:
                 job.start(proc)
@@ -179,16 +180,24 @@ class Runner:
             if required:
                 raise OSError("Missing executable")
             return None
-        with tempfile.TemporaryFile(dir=self.tmp) as output:
-            with self.process(argv, cwd=cwd, stdout=output) as (proc, _):
+        with tempfile.TemporaryFile(dir=self.tmp) as output, tempfile.TemporaryFile(dir=self.tmp) as errors:
+            with self.process(argv, cwd=cwd, stdout=output, stderr=errors) as (proc, _):
+                # A required command gets all that is left of the run; an optional one is capped.
+                limit = remaining(self.end) if required else min(5, remaining(self.end))
                 try:
-                    code = proc.wait(timeout=min(5, remaining(self.end)))
+                    # The margin keeps a required timeout past the run's end despite timer rounding.
+                    code = proc.wait(timeout=limit + .05 if required else limit)
                 except subprocess.TimeoutExpired:
+                    if required:
+                        raise TimeoutError(
+                            f"Failed to run {argv[0]} {argv[1]}: timed out after {limit:.1f} s") from None
                     remaining(self.end)
                     code = None
             if code != 0:
                 if required:
-                    raise RuntimeError(f"Failed to run {argv[0]} {argv[1]}")
+                    errors.seek(0)
+                    said = errors.read().decode("utf-8", "replace").strip()
+                    raise RuntimeError(f"Failed to run {argv[0]} {argv[1]}: exit {code}: {said}")
                 return None
             output.seek(0)
             return output.read().decode("utf-8", "replace").strip()
@@ -805,9 +814,11 @@ def main():
             meta["CREW_HOOK_DIRECT"] = env.get("CREW_HOOK_DIRECT", "unset")
             benchmark(args, Runner(Path(tmp), env, end), report)
         remaining(end)
-    except TimeoutError:
+    except TimeoutError as error:
         if time.perf_counter() < end:
             raise
+        if str(error):
+            print(error, file=sys.stderr)
         meta["truncated"] = True
     meta["duration_s"] = round(time.perf_counter() - start, 3)
     summarize(report)

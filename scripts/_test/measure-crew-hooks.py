@@ -200,6 +200,28 @@ def signals(base, fake, env):
     (base / "hang").unlink()
 
 
+def probes(base):
+    """CLDDEV-341: required setup commands get the run's time limit, and a failure names its cause."""
+    def probe(limit, code, required=True):
+        runner = bench["Runner"](base, dict(os.environ), time.perf_counter() + limit)
+        return runner.probe([sys.executable, "-c", code], required=required)
+
+    def failure(limit, code, kind):
+        try:
+            probe(limit, code)
+        except kind as error:
+            return str(error)
+        raise AssertionError(f"required probe did not raise {kind.__name__}: {code}")
+
+    slow = "import threading; threading.Event().wait(6); print('done')"
+    assert probe(30, slow) == "done"
+    said = failure(2, "import threading; threading.Event().wait(30)", TimeoutError)
+    assert "timed out after" in said, said
+    said = failure(30, "import sys; sys.stderr.write('index.lock exists'); sys.exit(3)", RuntimeError)
+    assert "exit 3" in said and "index.lock exists" in said, said
+    assert probe(30, "import sys; sys.exit(3)", required=False) is None
+
+
 def checks(base):
     read = bench["read"]
     fake = base / "fake.py"
@@ -278,6 +300,7 @@ def checks(base):
     variants(base, env)
     worker_deadline(base)
     signals(base, fake, env)
+    probes(base)
 
 
 def main():

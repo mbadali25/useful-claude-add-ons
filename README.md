@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 1.3.368**: The verify-map audit is a Python file.
-- **crew 1.3.367**: The test suite's temporary directories no longer slow every later test.
+- **crew 1.3.377**: The Python promotion gate can read a PowerShell command.
+- **crew 1.3.376**: Run the CLAUDE.md audit in Python.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
