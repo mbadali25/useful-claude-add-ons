@@ -1150,7 +1150,8 @@ def test_machine_drive_destination_from_powershell(drive_shell, command):
     "ls @R", "cd @R && ls", 'echo "cp to @R"', 'git commit -m "copy to @R"',
     pytest.param("cp a b && cmd @R build.bat", id="cmd"), "cp a b; cmd.exe /d @R build.bat",
     "cp a b\ncmd @R build.bat", """cp "a b" 'c;d' && cmd @R "my build.bat" """,
-    "for f in a b; do cp $f out; cmd @R build.bat; done", "cp a b && cmd /@R build.bat", "npm install && cmd @R build.bat",
+    "for f in a b; do cp $f out; cmd @R build.bat; done", "cp a b && cmd /@R build.bat",
+    "npm install && cmd @R build.bat",
     "cp a b && docker run -v @R:/c img", "cp a b && curl http://h@R", "cp a b && sed -n '@R/p' f",
 ])
 def test_machine_drive_ordinary_use_allowed(drive_shell, command):
