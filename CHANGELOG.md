@@ -61,6 +61,9 @@ read entries under any `## [` heading.
 - crew 1.3.305: re-bump only - test-only change: `test_pwsh_cache_isolation.py` no longer lists the obsidian-vault suites that CLDDEV-192 removed or stopped running pwsh in; no crew behaviour changes
 
 - obsidian-vault 0.5.9: re-bump only - a main gardener change merged into this branch changed plugin/obsidian-vault after 0.5.8 was set; the change is recorded under its own entry
+- CI only, no plugin version: the Windows wall-clock tests run as three parallel jobs instead of one after
+  another in one job, and the Windows default set is split in 12 instead of 10. The same tests run, and the
+  required check `crew-shell-matrix (windows-latest)` still fails if any is lost (CLDDEV-344).
 - Local gate lint tools can come from a pinned venv built by `scripts/gate-venv.py`; verify-gate.yml's ruff and
   markdown pins now match pylint.yml and marketplace.yml (CLDDEV-235).
 
@@ -252,6 +255,11 @@ read entries under any `## [` heading.
 - crew 1.3.369: re-bump only - number on the CLDDEV-332 branch (PR #979, commit 23b557f01, pushed, never on main) before merging main (crew 1.3.372, PR #983) changed plugin/crew; the change is recorded under crew 1.3.373
 - crew 1.3.372: re-bump only - a tests-only fix on the CLDDEV-322 branch (PR #983: the dead-holder lock test dates its Windows lock stamp 60 s back, so a reused process id no longer reads as the live holder) changed plugin/crew after 1.3.371 was set; the change is recorded under the crew 1.3.371 entry
 - crew 1.3.378: re-bump only - a wording fix on the CLDDEV-333 branch (PR #982: the README and a test note on UTF-8 consoles) changed plugin/crew after 1.3.377 was set; the change is recorded under the crew 1.3.377 entry
+
+### Fixed - AI Connect move notes install the new plugin before removing the old one (CLDDEV-264)
+
+- **Summary.** If you are moving to the new AI Connect repository, install the new plugin before uninstalling the old one, so a failed install does not leave you with neither.
+- `plugin/PLUGINS.md` and the 0.2.21 entry below listed the uninstall first. Both now also say the new repository is private and uses SHA-256, so updating needs the marketplace removed and added again. Docs only; no version change.
 
 ### Changed - crew 1.3.377 - batch: CLDDEV-333
 
@@ -708,7 +716,7 @@ read entries under any `## [` heading.
 ### Removed - ai-connect 0.2.21: moved to its own repository (CLDDEV-264)
 
 - **Summary.** AI Connect left this marketplace and is now installed from [mbadali25/ai-connect](https://github.com/mbadali25/ai-connect).
-- An existing install: `claude plugin uninstall ai-connect@useful-claude-add-ons`, `claude plugin marketplace add mbadali25/ai-connect`, `claude plugin install ai-connect@ai-connect`, then re-run its installer.
+- An existing install: `claude plugin marketplace add mbadali25/ai-connect`, `claude plugin install ai-connect@ai-connect`, and only once that succeeds `claude plugin uninstall ai-connect@useful-claude-add-ons`; then re-run its installer. The new repository is private and uses SHA-256, so updates need remove and re-add (see its `docs/setup/06-switch-marketplace.md`).
 - Removed `plugin/ai-connect/`, its marketplace entry, both install-script rows, its CI workflow, and the PowerShell checker exemptions only it used. crew's AI Connect relay support stays.
 
 ### Fixed — crew 1.3.301: the scope guard stops refusing text that is only data (CLDDEV-253)

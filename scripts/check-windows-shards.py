@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """The fan-in for crew's sharded Windows CI: pass only when nothing was lost.
 
-    python3 scripts/check-windows-shards.py --shards 10 --slow-shards 3 --wallclock-parts 3 \
+    python3 scripts/check-windows-shards.py --shards 12 --slow-shards 3 --wallclock-parts 3 \
         --artifacts <dir> --decide-result <result> --run <true|false> --event <event_name> \
         --job default=<result> --job slow=<result> --job wallclock=<result>
 
 `.github/workflows/pytest-crew.yml` splits the Windows half of
 `crew-shell-matrix` into parallel jobs: the default set in `--shards` groups
 and the `slow` set in `--slow-shards` groups (both by pytest-split), and the
-`wallclock` set in `--wallclock-parts` parts that one job runs one after
-another, each uploading before the next. Branch protection
+`wallclock` set in `--wallclock-parts` parts, each a job of its own that runs
+its tests serially. Branch protection
 requires ONE check, `crew-shell-matrix (windows-latest)`, and that check is the
 job that runs this script. So this script is the only thing standing between a
 lost test and a green required check, and it fails closed: anything it cannot
