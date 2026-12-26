@@ -723,24 +723,29 @@ def test_failed_child(tmp_path):
 
 class _Stalled:
     """A loopback server that accepts, reads and never answers. `gone` is set
-    once every peer has hung up. It releases its peers after 25 s whatever
-    happens, so a broken bound fails the test and never hangs the suite."""
+    once every peer has hung up. It releases its peers 25 s after the first one
+    connects (and gives up after 90 s without one), so a broken bound fails the
+    test and never hangs the suite."""
 
     def __init__(self):
         self.accepted, self.gone, self.release = (threading.Event() for _ in range(3))
+        self.accepted_at = None
         self.server = socket.create_server(("127.0.0.1", 0))
         self.server.settimeout(0.1)
         self.port = self.server.getsockname()[1]
         self.worker = threading.Thread(target=self._serve, daemon=True)
 
     def _serve(self):
-        peers, limit = [], time.monotonic() + 25
+        peers, limit = [], time.monotonic() + 90
         with self.server:
             while not self.release.is_set() and time.monotonic() < limit:
                 try:
                     peer = self.server.accept()[0]
                     peer.settimeout(0.1)
                     peers.append(peer)
+                    if self.accepted_at is None:
+                        self.accepted_at = time.monotonic()
+                        limit = self.accepted_at + 25
                     self.accepted.set()
                 except TimeoutError:
                     pass
@@ -771,16 +776,31 @@ class _Stalled:
 @pytest.mark.parametrize("scheme", ["https://", "ssh://git@"])
 def test_stalled_origin(tmp_path, monkeypatch, scheme):
     """git's transport child holds the connection, and any pipe it inherited,
-    after git itself is killed. The bound must end that child too."""
+    after git itself is killed. The bound must end that child too.
+
+    The query's budget starts before git does, and on a busy Windows runner the
+    three git starts and ssh's own used all 4 s before ssh connected (CLDDEV-349:
+    two CI failures, 4.15 s and 4.20 s, nothing accepted). So each wait is held
+    until its child has connected or exited, and only then gets the time the
+    query gave it. The query's own bound still has to end the stall."""
     if scheme.startswith("ssh") and not shutil.which("ssh"):
         pytest.skip("no ssh client here")
     monkeypatch.setattr(verify_trust, "_account_home", lambda: str(tmp_path))
     monkeypatch.setattr(verify_trust, "GIT_TIMEOUT", 4)
     with _Stalled() as origin:
-        start = time.monotonic()
+        class ConnectsFirst(subprocess.Popen):
+            def wait(self, timeout=None):
+                limit = time.monotonic() + 60
+                while (not origin.accepted.is_set() and self.poll() is None
+                       and time.monotonic() < limit):
+                    origin.accepted.wait(0.05)
+                return super().wait(timeout)
+
+        monkeypatch.setattr(subprocess, "Popen", ConnectsFirst)
         tip, reason = REAL_REMOTE(f"{scheme}127.0.0.1:{origin.port}/o/r.git", "main")
-        took = time.monotonic() - start
+        ended = time.monotonic()
         assert origin.accepted.is_set(), reason
+        took = ended - origin.accepted_at
         assert tip is None and "could not tell: could not read origin/main" in reason
         assert took < 12, f"returned after {took:.1f}s"
         assert origin.gone.wait(5), "the transport process outlived the query"
