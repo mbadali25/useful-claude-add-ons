@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.365**: Drive-letter destinations are normalised in the scope guard on Windows.
 - **crew 1.3.361**: `/ci-speed` is not read as the copy command `ci`, and a read-only wildcard command is not a script run.
-- **crew 1.3.359**: One exact numbered `sed -n` range is no longer refused by the terraform rule.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

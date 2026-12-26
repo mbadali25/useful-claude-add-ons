@@ -45,6 +45,9 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 1.3.364: re-bump only - test fixtures only, no ticket (PR #976: repo_template.py builds each kind of fixture git repository once per pytest process and gives every test its own copy).
+- crew 1.3.363: re-bump only - CLDDEV-258 changed two test files only (test_crew_autopilot_stop_contract.py and test_config_blanks.py build each costly fixture case when a test first asks for it).
+- crew 1.3.362: re-bump only - CLDDEV-258 changed one test file only (test_crew_hook_direct.py loads the golden corpus once during collection).
 - crew 1.3.360: re-bump only - CLDDEV-247 changed one test file only (the steps-with-no-range linear-time case is made stable).
 - crew 1.3.355: re-bump only - CLDDEV-289 changed two test files only (the promotion grammar test reports a timeout apart from a line that ran gh).
 - crew 1.3.350: re-bump only - number on the CLDDEV-287 branch (PR #956, commit aa9f2a952, pushed, never on main) before merging main (crew 1.3.351) changed plugin/crew; the change is recorded under crew 1.3.352.
@@ -245,6 +248,14 @@ read entries under any `## [` heading.
 - crew 1.3.340: re-bump only - set by the merge of main into the CLDDEV-200 branch (PR #946), before the BUDGETS.md count fix changed plugin/crew; the change is recorded under the crew 1.3.341 entry
 - crew 1.3.348: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 83b8224ce, pushed, never on main) whose Windows CI failed because one test left the script time limit spent for the next; a tests-only fix changed plugin/crew; the change is recorded under crew 1.3.350
 - crew 1.3.349: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 12fa273ea, pushed, never on main) before merging main (crew 1.3.348) changed plugin/crew; the change is recorded under crew 1.3.350
+
+### Fixed - crew 1.3.365 - batch: CLDDEV-328
+
+#### Fixed - crew: drive-letter destinations are normalised in the scope guard on Windows (CLDDEV-328)
+
+- **Summary.** On Windows, the scope guard normalises drive-letter destinations before it compares paths.
+- One helper, `scope_data.drive_path`, does this for `scope_guard.py` and `scope_moves.py`.
+- Switches given to `cmd`, and one-letter switches in PowerShell, are still read as switches.
 
 ### Fixed - crew 1.3.361 - batch: CLDDEV-288
 

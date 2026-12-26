@@ -16,6 +16,7 @@ import pytest
 import context  # noqa: F401  pylint: disable=unused-import
 import crew_fixtures
 import crew_ticket
+import repo_template
 from review_fixtures import git, init_repo
 
 SCRIPTS = os.path.join(context._ROOT, "hooks", "scripts")  # pylint: disable=protected-access
@@ -65,20 +66,25 @@ Risk: low
 """
 
 
-def make_repo(tmp_path, mode="block", name="r"):
-    """A git repo with `.crew/config.json` carrying `scope.mode`, a tracked
-    `src/app.py` and `other/keep.py`, and `.work/` ignored."""
-    root = init_repo(tmp_path / name)
-    (root / ".crew").mkdir()
-    if mode is not None:
-        (root / ".crew" / "config.json").write_text(
-            json.dumps({"scope": {"mode": mode}}), encoding="utf-8")
+def _build_repo(root):
+    """The committed part of `make_repo`; copied per test by `repo_template`."""
+    init_repo(root)
     (root / ".gitignore").write_text(".work/\n.crew/\n", encoding="utf-8")
     for rel in ("src/app.py", "other/keep.py", "secret/x.py"):
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         (root / rel).write_text("x = 1\n", encoding="utf-8")
     git(root, "add", "-A")
     git(root, "commit", "-qm", "base")
+
+
+def make_repo(tmp_path, mode="block", name="r"):
+    """A git repo with `.crew/config.json` carrying `scope.mode`, a tracked
+    `src/app.py` and `other/keep.py`, and `.work/` ignored."""
+    root = repo_template.make("scope", _build_repo, tmp_path / name)
+    (root / ".crew").mkdir()
+    if mode is not None:
+        (root / ".crew" / "config.json").write_text(
+            json.dumps({"scope": {"mode": mode}}), encoding="utf-8")
     return root
 
 
