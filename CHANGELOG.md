@@ -257,6 +257,15 @@ read entries under any `## [` heading.
 - crew 1.3.378: re-bump only - a wording fix on the CLDDEV-333 branch (PR #982: the README and a test note on UTF-8 consoles) changed plugin/crew after 1.3.377 was set; the change is recorded under the crew 1.3.377 entry
 - crew 2.0.2: re-bump only - a tests-only fix on the CLDDEV-332 branch (PR #999, commit 56c6e9380: every platform parity case runs on Windows) changed plugin/crew after 2.0.1 was set; the change is recorded under the crew 2.0.1 entry
 - gizmoduck 0.5.11: re-bump only - not set by the CLDDEV-332 branch: main set it (commit bdc957d28) and the branch carried it until merging main's gizmoduck 0.5.12, so the check reads it as this branch's
+- gizmoduck 0.5.11: re-bump only - the version this branch carried from main before main moved to 0.5.12; the branch changes nothing in gizmoduck under 0.5.11
+
+### Fixed - crew 2.0.3 - batch: CLDDEV-347
+
+#### Fixed - crew: inline python runs in isolated mode (CLDDEV-347)
+
+- **Summary.** The short python programs inside crew's shell scripts, the PowerShell promotion gate, `/crew:done` and the Linux installer now run with `-I`, so they use the standard library only, whatever files the repo contains. This includes the checks that look for a working python.
+- `resolve-tools.sh` lists a tool name in any script; one outside the Windows code page used to end in "nothing to resolve" and exit 0. When it cannot read the commands in `.crew/verify.json` it now says so and exits 2.
+- `test_inline_python_isolated.py` fails when a new inline call lacks `-I`, whatever it imports (CLDDEV-347).
 
 ### Changed - crew 2.0.1 - batch: CLDDEV-330
 

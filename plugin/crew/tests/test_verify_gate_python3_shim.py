@@ -306,6 +306,7 @@ def test_a_command_v_hit_that_fails_the_proved_check_fails_loudly(tmp_path):
     with open(launcher, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(
             "#!/bin/sh\n"
+            "[ \"$1 $2\" = \"-I -c\" ] && shift\n"
             "if [ \"$1\" = \"-c\" ]; then exit 1; fi\n"
             "exec \"" + real_py + "\" \"$@\"\n"
         )
@@ -487,6 +488,7 @@ def test_a_native_windows_sys_executable_path_is_accepted_and_works(tmp_path):
     with open(stub, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(
             "#!/bin/sh\n"
+            "[ \"$1 $2\" = \"-I -c\" ] && shift\n"
             "if [ \"$1\" = \"-c\" ] && "
             "[ \"$2\" = \"import sys; sys.version_info>=(3,8) and print(sys.executable)\" ]; then\n"
             # printf, not echo - some /bin/sh implementations (dash's
@@ -639,6 +641,7 @@ def test_the_cygpath_branch_is_taken_when_cygpath_is_present(tmp_path):
     with open(stub, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(
             "#!/bin/sh\n"
+            "[ \"$1 $2\" = \"-I -c\" ] && shift\n"
             "if [ \"$1\" = \"-c\" ] && "
             "[ \"$2\" = \"import sys; sys.version_info>=(3,8) and print(sys.executable)\" ]; then\n"
             "  printf '%s\\n' 'C:\\fakepy\\python.exe'\n"
@@ -788,6 +791,7 @@ def test_matcher_producing_no_output_fails_closed_even_past_crew_py_strict(tmp_p
     with open(stub, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(
             "#!/bin/sh\n"
+            "[ \"$1 $2\" = \"-I -c\" ] && shift\n"
             "if [ \"$1\" = \"-c\" ]; then\n"
             "  printf '%s\\n' \"" + stub + "\"\n"
             "  exit 0\n"

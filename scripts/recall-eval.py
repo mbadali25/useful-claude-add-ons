@@ -267,12 +267,12 @@ def latency(scripts_dir, config, runs, path="crew"):
     env = cli_env(config)
     env["CREW_VAULT_OPS"] = os.path.join(scripts_dir, "vault_ops.py")
     repo = fixture.crew_repo(os.path.dirname(config)) if path == "crew" else None
-    base = [timed([sys.executable, "-c", "pass"], env)[0] for _ in range(runs)]
+    base = [timed([sys.executable, "-I", "-c", "pass"], env)[0] for _ in range(runs)]
     statuses, reasons = Counter(), Counter()
     walks, all_ms = [], []
     for query in LATENCY_QUERIES:
         if path == "crew":
-            args = [sys.executable, "-c", CREW_CODE, CREW_SCRIPTS, query, repo]
+            args = [sys.executable, "-I", "-c", CREW_CODE, CREW_SCRIPTS, query, repo]
         else:
             args = cli_args(scripts_dir, {"query": query, "projects": ["crew"]}, HUGE)
         for _ in range(runs):

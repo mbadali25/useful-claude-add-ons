@@ -69,7 +69,7 @@ Yes — Telegram integrations are bots. You create one through another bot.
 
 ```bash
 curl -sS "https://api.telegram.org/bot${CREW_TELEGRAM_TOKEN}/getUpdates" \
-  | python3 -c 'import json,sys;print([u["message"]["chat"]["id"] for u in json.load(sys.stdin)["result"]])'
+  | python3 -I -c 'import json,sys;print([u["message"]["chat"]["id"] for u in json.load(sys.stdin)["result"]])'
 ```
 
 Group ids are negative. That is normal, not an error.

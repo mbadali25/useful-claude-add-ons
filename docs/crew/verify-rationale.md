@@ -182,6 +182,10 @@ CLDDEV-332: the body of map-audit.sh moved to map_audit.py; the shell file stays
 
 CLDDEV-346: resolve-tools.sh hands WSL each tool name as an argument, and reports a word that is not a plain name as UNKNOWN without asking WSL. test_resolve_tools_lookup.py runs the real script with stub `uname` and `wsl.exe` first on PATH, so the WSL branch is reached on every OS. reach: local - throwaway folders under tmp_path; no network.
 
+## inline-python-isolated
+
+CLDDEV-347: python that crew's shell scripts run inline uses isolated mode (`-I`), so its imports come from the standard library whatever the repo contains. test_inline_python_isolated.py runs the real scripts, and reads every shipped shell file, PowerShell file, command and skill under plugin/crew and scripts for a `-c`, `-m` or standard-input call without `-I`, whatever it imports. reach: local - throwaway folders under tmp_path; no network.
+
 ## crew-docs-check-script
 
 T-0055: a PR that changes crew code touches a narrative crew doc or declares `Docs: none - <reason>`. This rule runs the checker's suite only (must-fail, must-pass and could-not-tell cases in throwaway git repos, plus mutation cases that must each flip a named case); it never runs check-crew-docs.py itself, which would block every Stop before the docs step is reached. The check runs in CI (marketplace.yml) and gate-runner. Timed 2026-10-05 on the 4-CPU Linux container under the shared lock, three runs: 12.2s, 12.6s, 11.9s (35 checks then; 38 after review round 1 added three cases), rounded up to 15. reach: local - every case is a throwaway git repo under a temp directory; no network.
