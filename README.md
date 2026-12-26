@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.367**: The test suite's temporary directories no longer slow every later test.
 - **crew 1.3.366**: The docs say what crew needs on Windows.
-- **crew 1.3.365**: Drive-letter destinations are normalised in the scope guard on Windows.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
