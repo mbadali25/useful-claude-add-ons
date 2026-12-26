@@ -4,6 +4,7 @@
 
 - Claude Code, reasonably current; **on native Windows, 2.1.299 or later** (before it, a guard hook that could
   not start let the tool call through)
+- Python 3.6 or later on your `PATH`; setup's platform detection (below) stops without it
 - `git` and `bash`; **on native Windows, Git for Windows**, which provides both. Claude Code itself runs without
   it, crew's hooks do not
 - A repository you can commit to
