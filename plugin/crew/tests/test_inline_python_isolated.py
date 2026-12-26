@@ -13,6 +13,7 @@ import pytest
 
 import context
 import crew_fixtures as cf
+import crew_unattended
 import test_autoclear_binding as autoclear
 import test_context_watch as watch
 
@@ -24,7 +25,8 @@ _INSTALLER = os.path.join(_REPO, "scripts", "install-prerequisites.sh")
 _BASH = cf.resolve_bash()
 needs_bash = pytest.mark.skipif(_BASH is None, reason="needs bash")
 
-_NAMES = ("json", "re", "shlex", "time", "sysconfig")
+# `linecache` and `traceback` can be read before the program itself starts.
+_NAMES = ("json", "re", "shlex", "time", "sysconfig", "linecache", "traceback")
 _LOCAL = "open(__file__ + '.loaded', 'w').close()\nraise ImportError('the repo copy')\n"
 
 
@@ -47,6 +49,7 @@ def _repo(tmp_path):
 
 def _bash(repo, script, *args, **extra):
     env = dict(os.environ, CLAUDE_PROJECT_DIR=str(repo), **extra)
+    env.pop("CREW_PYTHON", None)  # so the probes run
     return subprocess.run([_BASH, "-c", script, "sh", *args], cwd=str(repo), env=env,
                           capture_output=True, text=True, encoding="utf-8", errors="replace",
                           check=False, stdin=subprocess.DEVNULL, timeout=120)
@@ -163,89 +166,164 @@ def test_the_installer(repo, name, call, expected):
     assert done.stdout.strip() in expected, done.stderr
 
 
-# --- the list ----------------------------------------------------------------
+@needs_bash
+@pytest.mark.parametrize("script, name", [
+    ("_common.sh", "crew_py"),
+    ("_common.sh", "crew_py_strict"),
+    ("role-write-guard.sh", "_resolve_role_write_python"),
+])
+def test_the_interpreter_probes(repo, script, name):
+    with open(os.path.join(_SCRIPTS, script), encoding="utf-8") as handle:
+        body = re.search(rf"^{name}\(\) \{{.*?^\}}", handle.read(), re.M | re.S).group(0)
+    probe = repo.parent / "probe.sh"
+    probe.write_text(f"{body}\n{name}\n", encoding="utf-8", newline="\n")
 
-# Always loaded before the program starts.
-_PRELOADED = {"sys", "os"}
+    done = _bash(repo, ". \"$1\"", _posix(str(probe)))
+
+    assert _loaded(repo) == []
+    assert "py" in done.stdout.lower(), done.stderr
+
+
+@needs_bash
+def test_find_polluter(repo):
+    done = _bash(repo, 'exec bash "$1" MARK "none/*.test.ts"', _posix(os.path.join(
+        _ROOT, "skills", "crew-debugging", "find-polluter.sh")))
+
+    assert _loaded(repo) == []
+    assert "no working python" not in done.stderr
+
+
+# --- the list ----------------------------------------------------------------
 
 # Files this list does not cover, each with its reason.
 _EXEMPT = {
     # The shared probe, held by test_ps1_python_probe.py.
     "plugin/crew/hooks/scripts/crew-hook.ps1",
     "plugin/crew/hooks/scripts/promote-gate.ps1",
-    # Runs in this repo's own checkout, and looks for packages `-I` could hide.
+    # These two look for installed packages, which `-I` hides when they are the user's own.
     "scripts/cloud-env-setup.sh",
+    "plugin/crew/skills/stack-python/SKILL.md",
 }
 
+# A variable holding an interpreter, or its name where a command can start.
+# `GATE_PY` in promote-gate.sh is a script path.
+_START = r"""(?:^|[|;&({!`'"=]|\b(?:if|then|else|elif|do|while|until|exec|env|time|command)\s|\w=\S*\s)\s*"""
 _CALL = re.compile(
-    r"""(?:"?\$\{?(?:PY|py|candidate|python|PYTHON|CLAIM_PY|GOAL_PY)\}?"?|\bpython3?|\bpy|&\s*\$py)"""
-    r"""(?P<flags>(?:\s+-(?:[A-Zbdqsuvx]+)(?:\s+utf8)?)*)\s+(?P<how>-c|-)(?=[\s'"\\)])""")
-_IMPORT = re.compile(r"\bimport\s+([\w., ]+)|\bfrom\s+([\w.]+)\s+import")
-
-
-def _imports(text):
-    names = set()
-    for found in _IMPORT.finditer(text):
-        for part in (found.group(1) or found.group(2)).split(","):
-            names.add(part.split()[0].split(".")[0] if part.split() else "")
-    return names - {""}
+    r"""(?:"?\$\{?(?!GATE_PY\b)\w*(?:PY|py|PYTHON|[Pp]ython|candidate)\w*\}?"?"""
+    rf"""|{_START}"?(?:[\w./~-]*/)?(?:python(?:\d(?:\.\d+)?)?|py)(?:\.exe)?"?)"""
+    r"""(?P<flags>(?:\s+(?:-[WX]\s*[\w:=.]+|-[A-Zbdqsuvx]+|-\d[\d.]*))*)"""
+    r"""(?:\s+(?P<cluster>-[A-Zbdqsuvx]*[cm]|-)(?=$|[\s'"\\)$])|(?=\s*(?:\d?>\s*\S+\s*)*<))""")
 
 
 def _sites(text):
-    """(line, isolated, modules imported) for each inline python call."""
-    lines = text.splitlines()
-    for index, line in enumerate(lines):
-        if line.lstrip().startswith("#"):
-            continue
+    """(line, isolated) for each python call whose program is not a file."""
+    for index, line in enumerate(text.splitlines()):
+        if line.lstrip().startswith(("#", "preflight_warn ", "Write-WarnErr ")):
+            continue  # a comment, or advice printed to the user
         for call in _CALL.finditer(line):
-            rest = [line[call.end():]]
-            here = re.search(r"<<-?\s*'?\"?(\w+)", rest[0])
-            if '"$CW_PY"' in rest[0]:
-                rest.append("import json")
-            for following in lines[index + 1:]:
-                if here:
-                    if following.strip() == here.group(1):
-                        break
-                elif "".join(rest).count("'") % 2 == 0 and not rest[-1].endswith("\\"):
-                    break
-                rest.append(following)
-            yield index + 1, "-I" in call.group("flags").split(), _imports("\n".join(rest))
+            options = re.sub(r"-[WX]\s*\S+", "", call.group("flags")).split()
+            yield index + 1, any("I" in part for part in options + [call.group("cluster") or ""])
+
+
+def _shell_text(rel, text):
+    """`text` with everything outside a Markdown file's code blocks blanked."""
+    if not rel.endswith(".md"):
+        return text
+    lines, inside = [], False
+    for line in text.splitlines():
+        fence = line.lstrip().startswith("```")
+        lines.append(line if inside and not fence else "")
+        inside = inside != fence
+    return "\n".join(lines)
 
 
 def _shipped():
     paths = (os.path.join(folder, name) for top in (_ROOT, os.path.join(_REPO, "scripts"))
              for folder, _, names in os.walk(top) for name in names)
     for rel in sorted(_posix(os.path.relpath(path, _REPO)) for path in paths):
-        if rel in _EXEMPT or re.search(r"/(tests|_test|evals|docs|references)/", rel):
+        if rel in _EXEMPT or re.search(r"/(tests|_test|evals|docs)/", rel):
             continue
         if rel.endswith((".sh", ".ps1")) or (rel.endswith(".md") and
                                              re.search(r"/(commands|skills|agents)/", rel)):
             yield rel
 
 
-def _open_sites():
-    found = []
+def _all_sites():
     for rel in _shipped():
         with open(os.path.join(_REPO, rel), encoding="utf-8") as handle:
-            for line, isolated, modules in _sites(handle.read()):
-                if not isolated and modules - _PRELOADED:
-                    found.append(f"{rel}:{line} imports {', '.join(sorted(modules))}")
-    return found
+            for line, isolated in _sites(_shell_text(rel, handle.read())):
+                yield rel, line, isolated
 
 
-def test_every_inline_call_that_imports_a_module_is_isolated():
-    assert not _open_sites()
+def test_every_inline_call_is_isolated():
+    assert not [f"{rel}:{line}" for rel, line, isolated in _all_sites() if not isolated]
 
 
-@pytest.mark.parametrize("text, isolated, modules", [
-    ("\"$PY\" -c 'import json,sys; print(1)'", False, {"json", "sys"}),
-    ("X=$(\"$PY\" - <<'P'\nimport shlex\nP\n)", False, {"shlex"}),
-    ("\"$py\" -c \\\n  'import re'", False, {"re"}),
-    ("\"$PY\" -I -X utf8 - << 'P'\nfrom json import load\nP", True, {"json"}),
-    ("python3 -c 'import sys\nimport time'", False, {"sys", "time"}),
+def test_the_unattended_probe_is_isolated():
+    assert [isolated for _, isolated in _sites(crew_unattended.probe_script(["x"], "n"))] == [True]
+
+
+def test_the_list_sees_the_known_calls():
+    """A reader that matched nothing would pass the test above."""
+    seen = {}
+    for rel, _, _ in _all_sites():
+        seen[rel] = seen.get(rel, 0) + 1
+
+    assert {rel: seen.get(rel, 0) for rel in _KNOWN} == _KNOWN
+
+
+_KNOWN = {
+    "plugin/crew/commands/done.md": 1,
+    "plugin/crew/hooks/scripts/_common.sh": 4,
+    "plugin/crew/hooks/scripts/auto-clear.sh": 4,
+    "plugin/crew/hooks/scripts/context-watch.sh": 2,
+    "plugin/crew/hooks/scripts/role-write-guard.sh": 1,
+    "plugin/crew/skills/crew-debugging/find-polluter.sh": 1,
+    "plugin/crew/skills/crew-notify/SKILL.md": 1,
+    "plugin/crew/skills/crew-setup/scripts/resolve-tools.sh": 1,
+    "scripts/install-prerequisites.sh": 2,
+}
+
+
+@pytest.mark.parametrize("text", [
+    "\"$PY\" -c 'import json,sys; print(1)'",
+    "\"$candidate\" -c pass </dev/null",
+    "\"${PYTHON3}\" -c pass",
+    "\"$_fp_candidate\" -c 'import os'",
+    "X=$(\"$PY\" - <<'P'\nimport shlex\nP\n)",
+    "X=$(python3 <<'P'\nimport shlex\nP\n)",
+    "python3 2>/dev/null << P\npass\nP",
+    "\"$py\" -c \\\n  'pass'",
+    "python3 -c \"$2\"",
+    "python3.13 -c pass",
+    "if /usr/bin/python3.9 -c pass; then",
+    "x | python3 -c 'pass'",
+    "LC_ALL=C python3 -c pass",
+    "\"$PY\" -W ignore -c pass",
+    "\"$PY\" -Wignore -X utf8 -c pass",
+    "\"$PY\" -W Ignore -c pass",
+    "\"$PY\" -Bc pass",
+    "py -3 -c pass",
+    "python3 -m json.tool",
+    "\"$PY\" -m venv x",
+    "    & $py -c 'pass'",
 ])
-def test_the_list_reads_each_shape(text, isolated, modules):
-    assert [site[1:] for site in _sites(text)] == [(isolated, modules)]
+def test_the_list_reads_each_shape(text):
+    assert [isolated for _, isolated in _sites(text)] == [False]
+
+
+@pytest.mark.parametrize("text, isolated", [
+    ("\"$PY\" -I -X utf8 - << 'P'\npass\nP", [True]),
+    ("\"$PY\" -W ignore -I -c pass", [True]),
+    ("\"$PY\" -Ic pass", [True]),
+    ("\"$PY\" \"$DIR/x.py\" --root - <<< \"$1\"", []),
+    ("python3 tool.py -c x", []),
+    ("echo \"no usable python - not judged\"", []),
+    ("[ \"$PY_STATUS\" -ne 0 ]", []),
+    ("# python3 -c pass", []),
+])
+def test_the_list_leaves_other_lines_alone(text, isolated):
+    assert [site for _, site in _sites(text)] == isolated
 
 
 def test_the_done_command_line(repo):

@@ -146,7 +146,7 @@ crew_py() {
     [ "$probe_timeout" -le 3 ] || probe_timeout=3
     (
       set -m
-      "$candidate" -c pass </dev/null >/dev/null 2>&1 &
+      "$candidate" -I -c pass </dev/null >/dev/null 2>&1 &
       pid=$!
       set +m
       exec 3> >(
@@ -327,7 +327,7 @@ crew_py_strict() {
     # this loop's own input.
     real=$(
       set -m
-      "$candidate" -c 'import sys; sys.version_info>=(3,8) and print(sys.executable)' </dev/null 2>/dev/null > >(
+      "$candidate" -I -c 'import sys; sys.version_info>=(3,8) and print(sys.executable)' </dev/null 2>/dev/null > >(
         line=
         IFS= read -r -t "$_crew_py_strict_probe_timeout" line
         printf '%s\n' "$line"

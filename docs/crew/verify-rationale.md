@@ -176,7 +176,7 @@ CLDDEV-346: resolve-tools.sh hands WSL each tool name as an argument, and report
 
 ## inline-python-isolated
 
-CLDDEV-347: python that crew's shell scripts run inline uses isolated mode (`-I`), so its imports come from the standard library whatever the repo contains. test_inline_python_isolated.py runs the real scripts, and reads every shipped shell file, PowerShell file, command and skill under plugin/crew and scripts for an inline call that imports a module without `-I`. reach: local - throwaway folders under tmp_path; no network.
+CLDDEV-347: python that crew's shell scripts run inline uses isolated mode (`-I`), so its imports come from the standard library whatever the repo contains. test_inline_python_isolated.py runs the real scripts, and reads every shipped shell file, PowerShell file, command and skill under plugin/crew and scripts for a `-c`, `-m` or standard-input call without `-I`, whatever it imports. reach: local - throwaway folders under tmp_path; no network.
 
 ## crew-docs-check-script
 
