@@ -256,6 +256,29 @@ read entries under any `## [` heading.
 - crew 1.3.372: re-bump only - a tests-only fix on the CLDDEV-322 branch (PR #983: the dead-holder lock test dates its Windows lock stamp 60 s back, so a reused process id no longer reads as the live holder) changed plugin/crew after 1.3.371 was set; the change is recorded under the crew 1.3.371 entry
 - crew 1.3.378: re-bump only - a wording fix on the CLDDEV-333 branch (PR #982: the README and a test note on UTF-8 consoles) changed plugin/crew after 1.3.377 was set; the change is recorded under the crew 1.3.377 entry
 
+### Changed - crew 1.3.382 - batch: CLDDEV-332, CLDDEV-336
+
+#### Changed - crew: the diagram renderer's logic is Python (CLDDEV-332)
+
+- **Summary.** `crew-diagrams/scripts/render.sh` is run the same way and prints the same lines, and its logic now lives in `render_diagrams.py` beside it.
+- **Needs Python 3.6 or later.** Without one, `render.sh` says so and exits 1 before rendering anything. It did not need Python before.
+- **Fixed.** When a finished picture could not be moved over the old one, the script printed `ok` and recorded a source hash that vouched for the old picture. It now reports `FAIL` and exits 1.
+- **Fixed.** The source hash no longer depends on `sha256sum` or `shasum` being installed, and an absolute Git Bash directory renders with `MSYS_NO_PATHCONV=1` set.
+- The suite runs the old script and the new one in the same directory and compares exit code, output, files and every `mmdc` call (CLDDEV-332).
+
+#### Fixed - crew: the Windows installer no longer reports an unknown option when there is none (CLDDEV-336)
+
+- **Summary.** `install-prerequisites.ps1` printed `Unknown option: <redacted value>` at the start of every run, even when every option was valid; it now prints that only for an option it does not know.
+- The Linux installer never had the fault. `scripts/_test/ps-install-keys.sh` checks the Windows one on PowerShell 7 and 5.1, and `scripts/_test/menu-groups.sh` checks the Linux one.
+- Repository tooling only: nothing in the installed crew plugin changed (CLDDEV-336).
+
+#### Added - crew: one Python reading of what the two installers select, not in use yet (CLDDEV-336)
+
+- **Summary.** Nothing changes for a user: `scripts/installer_selection.py` works out the same selection as `install-prerequisites.sh` and `.ps1`, and neither installer calls it yet.
+- It reads the catalogue from the installer itself, so there is no third list to keep in step.
+- `scripts/_test/installer-selection.py` gives the same choices to the shipped installers and to the module and compares every printed line, on Linux and on Windows with PowerShell 7 and 5.1.
+- Repository tooling only: nothing in the installed crew plugin changed (CLDDEV-336).
+
 ### Changed - crew 1.3.381 - batch: CLDDEV-332, CLDDEV-334
 
 #### Changed - crew: the plugin eval runner's logic is one Python file (CLDDEV-332)
