@@ -2640,8 +2640,8 @@ TRUST_MUTATIONS = (
      'if not unknown_folder and _UNKNOWN not in pipeline:',
      'if False:',
      _DATA_ + 'test_only_a_stage_that_may_matter_is_read'),
-    ('scope guard: the search for openers passes over an escape (CLDDEV-322)', GUARD,
-     '_OPENER_MARK_RE = re.compile(r"[\\\\`$({\\"\']")',
-     '_OPENER_MARK_RE = re.compile(r"[`$({\\"\']")',
+    ('scope guard: the search for openers passes over an escape (CLDDEV-322)', DATA,
+     'OPENER_MARK_RE = re.compile(r"[\\\\`$({\\"\']")',
+     'OPENER_MARK_RE = re.compile(r"[`$({\\"\']")',
      _OPEN_ + 'test_openers_are_the_same_as_one_character_at_a_time[Bash]'),
 )

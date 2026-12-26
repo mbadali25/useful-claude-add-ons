@@ -34,6 +34,8 @@ import time
 
 TEXT_ONLY_LIMIT = 50_000  # characters of a command read here or by the text-only rule
 ASSIGNMENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+# Every character the guard's `_openers` acts on; it passes over any other (CLDDEV-322).
+OPENER_MARK_RE = re.compile(r"[\\`$({\"']")
 GIT_TEXT_SUBCOMMANDS = frozenset({"log", "show", "diff", "status", "ls-files", "rev-parse",
                                    "blame"})
 _QUIET_REDIRECT = r"(?:[12]?>&[12]|(?:&|[12])?>>?[ \t]*/dev/null)(?=[ \t\n;&|]|$)"

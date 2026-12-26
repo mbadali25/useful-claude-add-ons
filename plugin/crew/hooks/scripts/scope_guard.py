@@ -925,23 +925,18 @@ def _is_runner(token):
     return known
 
 
-# Every character `_openers` acts on; it passes over any other (CLDDEV-322).
-_OPENER_MARK_RE = re.compile(r"[\\`$({\"']")
-
-
 def _openers(text, tool):
     """Where a command starts inside `text`, one whole reading of a command:
     after `$(` (not in single quotes), after `(` or `{` outside quotes, and in
     Bash after a backtick (a substitution there; PowerShell's backtick is an
     escape). Bash escapes with a backslash, PowerShell with a backtick. Quotes
     are followed across the whole reading and never restart at a separator
-    (review 4), and Bash's `$'...'` takes a backslash escape. A quote that
-    never closes (an apostrophe in a comment) hides what follows it here, not
-    from the guard: the same reading is judged again with every quote deleted
-    (`_runs_in_either_reading`)."""
+    (review 4), and Bash's `$'...'` takes a backslash escape. A quote that never
+    closes (an apostrophe in a comment) hides what follows it here, not from the
+    guard: `_runs_in_either_reading` judges the reading again, all quotes deleted."""
     escape = "\\" if tool == "Bash" else "`"
     quote, dollar, index, found = None, None, 0, []
-    while mark := _OPENER_MARK_RE.search(text, index):
+    while mark := scope_data.OPENER_MARK_RE.search(text, index):
         index = mark.start()
         char = text[index]
         if quote == "'":
