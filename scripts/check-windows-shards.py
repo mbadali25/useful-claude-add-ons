@@ -3,7 +3,7 @@
 
     python3 scripts/check-windows-shards.py --shards 10 --slow-shards 3 --wallclock-parts 3 \
         --artifacts <dir> --decide-result <result> --run <true|false> --event <event_name> \
-        --job default=<result> --job slow=<result> --job wallclock=<result>
+        [--draft <true|false>] --job default=<result> --job slow=<result> --job wallclock=<result>
 
 `.github/workflows/pytest-crew.yml` splits the Windows half of
 `crew-shell-matrix` into parallel jobs: the default set in `--shards` groups
@@ -18,7 +18,8 @@ read, find or match is a failure, never a pass.
 It passes when either
 
 - the decide job succeeded and said `run=false` on a `pull_request` (a PR
-  that changes nothing under plugin/crew/ or the workflow), and every Windows
+  that changes nothing under plugin/crew/ or the workflow, or a draft, whose
+  run reports under a name that is not the required check), and every Windows
   job was skipped; or
 - the decide job succeeded and said `run=true`, every Windows job's result is
   `success`, and each split set's shards together ran exactly that set -- the
@@ -238,6 +239,8 @@ def parse_args(argv):
     ap.add_argument("--decide-result", required=True)
     ap.add_argument("--run", required=True)
     ap.add_argument("--event", required=True, help="github.event_name")
+    ap.add_argument("--draft", choices=("true", "false", ""), default="",
+                    help="github.event.pull_request.draft; empty on a non-PR event")
     ap.add_argument("--job", type=_job, action="append", required=True,
                     help="NAME=RESULT for every Windows job; repeat")
     args = ap.parse_args(argv)
@@ -272,6 +275,9 @@ def main(argv=None) -> int:
         if ran:
             problems.append("the decide job said skip, but these jobs did not skip: "
                             + ", ".join(ran))
+        elif args.draft == "true":
+            print("::notice::The Windows jobs were SKIPPED, not passed: this PR is a draft. "
+                  "Marking it ready for review runs them on the same head.")
         else:
             print("::notice::crew-shell-matrix (windows-latest) SKIPPED, not passed: this PR "
                   "changes nothing under plugin/crew/ or .github/workflows/pytest-crew.yml. "

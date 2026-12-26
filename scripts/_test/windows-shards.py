@@ -130,6 +130,18 @@ def case_skip_decision_passes_with_notice(root):
     return run(root, run_flag="false", jobs=jobs), (0, "SKIPPED, not passed")
 
 
+def case_draft_skip_passes_and_names_the_draft(root):
+    jobs = ["--job", "default=skipped", "--job", "slow=skipped", "--job", "wallclock=skipped"]
+    return run(root, run_flag="false", jobs=jobs, extra=["--draft", "true"]), (
+        0, "SKIPPED, not passed: this PR is a draft")
+
+
+def case_draft_skip_but_a_job_ran_fails(root):
+    jobs = ["--job", "default=skipped", "--job", "slow=cancelled", "--job", "wallclock=skipped"]
+    return run(root, run_flag="false", jobs=jobs, extra=["--draft", "true"]), (
+        1, "did not skip: slow=cancelled")
+
+
 def case_skip_decision_on_a_push_fails(root):
     jobs = ["--job", "default=skipped", "--job", "slow=skipped", "--job", "wallclock=skipped"]
     return run(root, run_flag="false", jobs=jobs, event="push"), (1, "only a pull_request may skip")

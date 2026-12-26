@@ -308,9 +308,11 @@ def case_the_combined_run_pins_its_session_and_falls_back_to_the_whole_list():
 def case_the_test_legs_are_serial_only_on_the_self_hosted_pool():
     # CLDDEV-258: one leg at a time is for the shared self-hosted host only.
     # On hosted runners (CREW_RUNNER unset, which reads as '') every event runs
-    # all its shards at once: 3 Python versions of 4.
+    # all its shards at once, 3 Python versions of 4, except a push to main: 2,
+    # its share of that run's 8 jobs (draft-check-name.py's cap_problems).
     got = _expr(_load_workflow("pytest-crew.yml")["jobs"]["test-combined"]["strategy"]["max-parallel"])
-    want = "(github.event_name == 'pull_request' || vars.CREW_RUNNER != 'self-hosted') && 12 || 1"
+    want = ("(github.event_name != 'pull_request' && vars.CREW_RUNNER == 'self-hosted') && 1 "
+            "|| github.event_name == 'push' && 2 || 12")
     expect(got == want, f"pytest-crew.yml test-combined max-parallel is {got!r}, expected {want!r}")
 
 
