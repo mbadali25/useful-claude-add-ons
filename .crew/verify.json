@@ -461,6 +461,16 @@
       "reach": "local",
       "why": "Windows 219s (win-repo-2, 2026-10-24): over the 60s Stop budget, deferred on a cold Windows checkout. P1-03: claude-md-audit.sh counts unfilled placeholders by reading the blanks out of repo-claude-template.md at run time, so an edit... Full rationale: docs/crew/verify-rationale.md#claude-md-audit" },
 
+    { "id": "setup-detect", "paths": ["plugin/crew/skills/crew-setup/scripts/detect.sh",
+                "plugin/crew/skills/crew-setup/scripts/detect.py",
+                "plugin/crew/tests/data/detect_frozen.sh",
+                "plugin/crew/tests/test_detect_port.py"],
+      "seconds": 25,
+      "coveredBy": "crew-suite",
+      "run": ["python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_detect_port.py -q"],
+      "reach": "local",
+      "why": "Windows 25s (24.5s, 2026-12-26). CLDDEV-332: detect.py must answer as the script it replaced did. Full rationale: docs/crew/verify-rationale.md#setup-detect" },
+
     { "id": "map-audit", "paths": ["plugin/crew/skills/crew-setup/scripts/map-audit.sh",
                 "plugin/crew/skills/crew-setup/scripts/map_audit.py",
                 "plugin/crew/tests/data/map_audit_frozen.sh",
