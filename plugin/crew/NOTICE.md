@@ -44,7 +44,7 @@ test actually ran or when a test failed without producing pollution, a
 refusal of any test pattern containing more than one `**`, and a checked
 `find` exit status out of the discovery pipeline (`DISCOVERY FAILED` on an
 unreadable subtree, instead of silently proceeding with a partial list) —
-see its own header comment for the current list and why. Four of these
+see `find_polluter.py`'s opening comment for the list and why. Four of these
 fixes' upstream reproduction steps are recorded in `TODO.md` at the repo
 root (whitespace splitting, the swallowed runner exit, the zero-tests-ran
 false clean, and the discovery-pipeline exit status); the stdin-isolation
@@ -55,7 +55,7 @@ fixes introduced, not upstream ones, so they are not filed there.
 one — corrected 2026-09-19 after first (wrongly) filing it in `TODO.md`'s
 upstream list.** Upstream's `find` translation handles a `**/x` pattern one
 way, with no fallback. Crew added a second alternative,
-`-o -path "./${TEST_PATTERN//\*\*\//}"`, to also match a file directly
+the pattern with `**/` removed, to also match a file directly
 under the base directory (upstream's version misses `src/top.test.ts` for
 a `src/**/*.test.ts` pattern). That addition is what breaks on a SECOND
 `**`: with `src/**/tests/**/*.test.ts`, the collapsed alternative reduces
