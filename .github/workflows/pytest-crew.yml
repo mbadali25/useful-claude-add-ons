@@ -704,7 +704,18 @@ jobs:
     # before the next starts: a runner lost in part 3 still leaves parts 1
     # and 2, and names the part that was running (CLDDEV-258 follow-up). A
     # part that fails does not stop the later ones.
+    #
+    # A part's step limit is the time left to a deadline 24 min after the
+    # job's first step, not a fixed share: whichever part hangs first is cut
+    # at least 5 min before the job's 30, with its upload still to run, and a
+    # slow part borrows what the others did not use. After such a cut the
+    # later parts get 1 min each. The job took 12.1-16.4 min as one step.
     steps:
+    - name: Set the wall-clock parts' deadline
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        "WALLCLOCK_DEADLINE=$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + 24 * 60)" >> $env:GITHUB_ENV
     - uses: actions/checkout@v4
     - name: Set up Python
       uses: actions/setup-python@v5
@@ -730,9 +741,16 @@ jobs:
         python -m pytest plugin/crew/tests -m wallclock --collect-only -q > crew-ci/collected.txt
         if ($LASTEXITCODE -ne 0) { Get-Content crew-ci/collected.txt -Tail 40; exit $LASTEXITCODE }
         Get-Content crew-ci/collected.txt -Tail 3
+    - name: Time left for part 1
+      id: time1
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $left = [Math]::Floor(([long]$env:WALLCLOCK_DEADLINE - [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) / 60)
+        "minutes=$([Math]::Max(1, $left))" >> $env:GITHUB_OUTPUT
     - name: Run crew's wall-clock-bounded tests serially, part 1 of 3
       if: runner.os == 'Windows'
-      timeout-minutes: 25
+      timeout-minutes: ${{ fromJSON(steps.time1.outputs.minutes) }}
       shell: pwsh
       run: |
         New-Item -ItemType Directory -Force -Path crew-ci/wallclock-1 | Out-Null
@@ -747,9 +765,16 @@ jobs:
         path: crew-ci/wallclock-1/
         if-no-files-found: warn
         retention-days: 14
+    - name: Time left for part 2
+      id: time2
+      if: runner.os == 'Windows' && !cancelled() && steps.collect.outcome == 'success'
+      shell: pwsh
+      run: |
+        $left = [Math]::Floor(([long]$env:WALLCLOCK_DEADLINE - [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) / 60)
+        "minutes=$([Math]::Max(1, $left))" >> $env:GITHUB_OUTPUT
     - name: Run crew's wall-clock-bounded tests serially, part 2 of 3
       if: runner.os == 'Windows' && !cancelled() && steps.collect.outcome == 'success'
-      timeout-minutes: 25
+      timeout-minutes: ${{ fromJSON(steps.time2.outputs.minutes) }}
       shell: pwsh
       run: |
         New-Item -ItemType Directory -Force -Path crew-ci/wallclock-2 | Out-Null
@@ -764,9 +789,16 @@ jobs:
         path: crew-ci/wallclock-2/
         if-no-files-found: warn
         retention-days: 14
+    - name: Time left for part 3
+      id: time3
+      if: runner.os == 'Windows' && !cancelled() && steps.collect.outcome == 'success'
+      shell: pwsh
+      run: |
+        $left = [Math]::Floor(([long]$env:WALLCLOCK_DEADLINE - [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) / 60)
+        "minutes=$([Math]::Max(1, $left))" >> $env:GITHUB_OUTPUT
     - name: Run crew's wall-clock-bounded tests serially, part 3 of 3
       if: runner.os == 'Windows' && !cancelled() && steps.collect.outcome == 'success'
-      timeout-minutes: 25
+      timeout-minutes: ${{ fromJSON(steps.time3.outputs.minutes) }}
       shell: pwsh
       run: |
         New-Item -ItemType Directory -Force -Path crew-ci/wallclock-3 | Out-Null

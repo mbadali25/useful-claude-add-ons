@@ -351,17 +351,21 @@ scripts/_test/crew-outcome-eval.py` after the plugin-eval runner suite).
   (the combined run, `-m "not wallclock"`, 4 pytest-split shards, or 1 when crew's whole suite is not selected or on the self-hosted
   pool; `max-parallel` 1 only on a non-PR event there) and `test-wallclock` (2 serial shards, always hosted) feed `test`, whose
   three legs are the required checks and pass only through `scripts/check-linux-shards.py` (suite `scripts/_test/linux-shards.py`).
-- `pytest-crew.yml` other jobs (line numbers as of `bdde58724`): `crew-shell-matrix` `:201` (ubuntu leg, `-m slow -n 8`, `:263`), `crew-windows-decide` `:330`,
-  `crew-windows-default` `:364` (10 shards, `--splits 10`, since CLDDEV-258), `crew-windows-slow` `:416` (3 shards, `--splits 3`, `:458`),
-  `crew-windows-wallclock` `:468`, and the fan-in `crew-windows-gate` `:511`, named `crew-shell-matrix (windows-latest)`
-  (`:514`) so the required check name is unchanged; it runs `scripts/check-windows-shards.py --shards 10 --slow-shards 3`
-  (`:541`).
+- `pytest-crew.yml` other jobs (line numbers as of CLDDEV-258's hang trace): `crew-shell-matrix` `:389` (ubuntu leg,
+  `-m slow -n 8`), `crew-windows-decide` `:534`, `crew-windows-default` `:568` (10 shards, `--splits 10`),
+  `crew-windows-slow` `:642` (3 shards, `--splits 3`), `crew-windows-wallclock` `:697` (one job, 3 parts run one
+  after another with `--splitting-algorithm duration_based_chunks`, each uploading `crew-windows-wallclock-<k>` before
+  the next; each part's step limit is the time left to a deadline 24 min after the first step), and the fan-in
+  `crew-windows-gate` `:817`, named `crew-shell-matrix (windows-latest)` so the required check name is unchanged; it runs
+  `scripts/check-windows-shards.py --shards 10 --slow-shards 3 --wallclock-parts 3`.
+- Every pytest step in `pytest-crew.yml` passes `-o faulthandler_timeout=300`, has a step limit below its job's and keeps
+  its `-v` output in an uploaded log.
 - `crew-windows-decide` runs the Windows jobs on a pull request only when the PR changes `plugin/crew` or `pytest-crew.yml`
-  (`git diff --name-only HEAD^1 HEAD`, `:349`); a diff it cannot compute runs them (`:355-357`).
-  `scripts/check-windows-shards.py`: `SPLIT_SETS` `:74`, `check_partition` `:150` (shards must have collected the identical
-  set and each test exactly once; an unsplit artifact beside a split set is a stale layout, `:178-181`), `check_whole_set`
-  `:223`; suite `scripts/_test/windows-shards.py`. Each Windows `run:` step carries `if: runner.os == 'Windows'`, the
-  `WINDOWS_ONLY_IFS` condition (`scripts/gate-runner.py:281`).
+  (`git diff --name-only HEAD^1 HEAD`, `:553`); a diff it cannot compute runs them.
+  `scripts/check-windows-shards.py`: `SPLIT_SETS` `:74` (default, slow and wallclock), `check_partition`
+  `:150` (shards or parts must have collected the identical set and run each test exactly once; an unsplit
+  artifact beside them is a stale layout, `:180`); suite `scripts/_test/windows-shards.py`. Each Windows `run:` step
+  carries one of the `WINDOWS_ONLY_IFS` conditions (`scripts/gate-runner.py:392`).
 - The `test-combined` job and the ubuntu `crew-shell-matrix` leg take `runs-on` from repo variable `CREW_RUNNER` (`:27-32`,
   `:224-229`): `self-hosted` runs `[self-hosted, linux, x64, crew]` unless the event is a fork pull request, else
   `ubuntu-latest`. A `windows-latest` job never moves.
