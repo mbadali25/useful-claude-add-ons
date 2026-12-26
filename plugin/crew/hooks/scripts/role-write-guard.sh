@@ -182,7 +182,7 @@ _resolve_role_write_python() {
     # this loop's own input.
     real=$(
       set -m
-      "$candidate" -c 'import sys; sys.version_info>=(3,8) and print(sys.executable)' </dev/null 2>/dev/null > >(
+      "$candidate" -I -c 'import sys; sys.version_info>=(3,8) and print(sys.executable)' </dev/null 2>/dev/null > >(
         line=
         IFS= read -r -t "$_crew_py_strict_probe_timeout" line
         printf '%s\n' "$line"

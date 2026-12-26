@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.1**: Setup's platform report is one Python file.
-- **obsidian-vault 0.5.14, localgpu 0.1.22 and gizmoduck 0.5.12**: Python checks ignore the working directory. The vault hooks and the localgpu, gizmoduck and claude-obsidian installers no longer import Python files from the folder they are run in.
+- **crew 2.0.4**: Three tests no longer fail on a busy CI runner.
+- **crew 2.0.3**: Inline python runs in isolated mode.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

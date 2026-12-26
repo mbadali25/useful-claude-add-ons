@@ -257,6 +257,24 @@ read entries under any `## [` heading.
 - crew 1.3.378: re-bump only - a wording fix on the CLDDEV-333 branch (PR #982: the README and a test note on UTF-8 consoles) changed plugin/crew after 1.3.377 was set; the change is recorded under the crew 1.3.377 entry
 - crew 2.0.2: re-bump only - a tests-only fix on the CLDDEV-332 branch (PR #999, commit 56c6e9380: every platform parity case runs on Windows) changed plugin/crew after 2.0.1 was set; the change is recorded under the crew 2.0.1 entry
 - gizmoduck 0.5.11: re-bump only - not set by the CLDDEV-332 branch: main set it (commit bdc957d28) and the branch carried it until merging main's gizmoduck 0.5.12, so the check reads it as this branch's
+- gizmoduck 0.5.11: re-bump only - the version this branch carried from main before main moved to 0.5.12; the branch changes nothing in gizmoduck under 0.5.11
+
+### Fixed - crew 2.0.4 - batch: CLDDEV-349
+
+#### Fixed - crew: three tests no longer fail on a busy CI runner (CLDDEV-349)
+
+- **Summary.** Three crew tests that failed on unrelated pull requests when the CI runner was slow no longer depend on how fast it is; nothing crew does at run time changed.
+- CLDDEV-349, tests only. `test_stalled_origin` counted git's and ssh's start against the 4 s it gives the stall, so on two busy Windows runners the query ended before ssh had connected. Each wait now starts once the connection is there. The test also checks that no wait is given more than the budget has left, that the whole query ends within 12 s of its start, and that git's transport child ends.
+- The `n^1.5` case of `test_the_numbered_range_time_checks_see_a_planted_cost` compared CPU times whose honest reading can be under its 6.5 line (6.44 on CI). It now counts the characters matched. The two quadratic cases still use the CPU clock.
+- `test_a_clean_worktree_deploys_while_the_main_checkout_is_dirty[ps1]` was the first PowerShell start on its runner, 1.9 to 17.6 s from a cold disk against 1.0 to 1.8 s afterwards, and the gate allows itself 16 s from its own start. One gate run now comes first, and the judged run is still held to 16 s.
+
+### Fixed - crew 2.0.3 - batch: CLDDEV-347
+
+#### Fixed - crew: inline python runs in isolated mode (CLDDEV-347)
+
+- **Summary.** The short python programs inside crew's shell scripts, the PowerShell promotion gate, `/crew:done` and the Linux installer now run with `-I`, so they use the standard library only, whatever files the repo contains. This includes the checks that look for a working python.
+- `resolve-tools.sh` lists a tool name in any script; one outside the Windows code page used to end in "nothing to resolve" and exit 0. When it cannot read the commands in `.crew/verify.json` it now says so and exits 2.
+- `test_inline_python_isolated.py` fails when a new inline call lacks `-I`, whatever it imports (CLDDEV-347).
 
 ### Changed - crew 2.0.1 - batch: CLDDEV-330
 

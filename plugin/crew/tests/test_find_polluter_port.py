@@ -432,7 +432,7 @@ def test_a_stub_does_not_hide_a_python_of_the_same_name(tmp_path):
 def test_the_oldest_python_accepted_is_3_6(tmp_path, version, code):
     """A real python that claims another version when the script asks."""
     real = sys.executable.replace("\\", "/")
-    claims = (f'if [ "$1" = -c ]; then exec \'{real}\' -c "import sys; '
+    claims = (f'[ "$1" = -I ] && shift\nif [ "$1" = -c ]; then exec \'{real}\' -c "import sys; '
               f'sys.version_info = ({version}, \'final\', 0)\n$2"; fi\nexec \'{real}\' "$@"')
     done, _ = _run(_NEW, tmp_path, _only_these_pythons(
         {name: claims for name in ("python3", "python", "py")}))
