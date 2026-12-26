@@ -225,6 +225,102 @@ def refusal(readings, data, first, guard):
                               for reading in readings)), None)
 
 
+# What sed runs itself (CLDDEV-339): its `e` flag and `e` command hand the text it is editing to a shell.
+_HIDES_RE = re.compile(r"[\\`]\r?\n|[\"'\\`^]")
+_RUN_LIMIT = 200  # past it, the replacements of one command are not judged
+_DELIMITER_RE = re.compile(r"s([!-/:-@\[\]^`{-~])")
+_STARTS_RE = re.compile(r"(?:^|[^A-Za-z]|-[A-Za-z]*|[IM])s\Z")  # after an address or an option
+_RUN_FLAG_RE = re.compile(r"[ \t]*[gpiImM0-9]*e[gpiImMe0-9]*(?=[\s;}#'\"\\w)&|<>`$]|\Z)")
+_RUN_COMMAND_RE = re.compile(  # not the name in `type(e)`, `x.e` or `a[e]`
+    r"(?:(?<![A-Za-z_-])(?<!\w[(\[.])|(?<=[^\w\s][IM])|(?<![\w-])-[A-Za-z]*e)e(?=[\s;}#'\"\\)&|<>`$]|\Z)")
+# The `e` command with its own command written against it, and not a shell word that starts with `e`.
+_GLUED_RE = re.compile(
+    r"(?:\A|['\";{\n])[\d,$! \t]*(?:/[^/\n]*/[IM]*[! \t]*)?"
+    r"e(?!(?:cho|xit|xport|val|xec|lse|lif|sac|nv|grep|xpr)\b)([A-Za-z./~$][^'\"\n]*[ \t][^'\"\n]*)")
+# A letter, a digit, `_` or a blank as the delimiter: only at the start of a quoted script or of a command
+# in it, or prose reads as one.
+_WORDY_RE = re.compile(
+    r"['\";{][\d,$! ]*s([A-Za-z0-9_ \t])(?:\\.|(?!\1)[^'\"\\])*\1((?:\\.|(?!\1)[^'\"\\])*)\1([gpiImMe0-9]*)"
+    r"(?=['\";}\n]|[ \t]*w)")
+
+
+def sed_refusal(data, first, guard):
+    """Why a command that every other rule allowed is refused for what its sed would run, or None. Where
+    sed may run the text it edits, every replacement is judged as a Bash command of its own, and so are all
+    of them joined, since a later step runs what an earlier one wrote. Past the time limit, past
+    `_RUN_LIMIT`, or on any error, it is refused."""
+    command = data["tool_input"]["command"]
+    try:
+        if "sed" not in _HIDES_RE.sub("", command).lower():
+            return None
+        first.end = first.end or time.monotonic() + scope_data._READING_SECONDS  # pylint: disable=protected-access
+        # In double quotes, and in none, the shell leaves sed one backslash of two.
+        texts = [text for given in guard["_joined"](command) for text in (given, given.replace("\\\\", "\\"))]
+        ran = {}
+        for text in dict.fromkeys(one for text in texts for one in (text, re.sub(r"[\"']", "", text))):
+            written, runs = _replacements(text, first)
+            written = written if runs else []
+            glued = _GLUED_RE.findall(text)
+            moves = "\n".join(part[hit.start():] for part in re.split(r"[;&|\n()]", text)
+                              for hit in [_LEAVES_RE.search(part)] if hit)
+            for one in filter(str.strip, (*glued, *written, "".join(written), "".join(reversed(written)))):
+                ran.update({one: None, f"{moves}\n{one}" if moves else one: None})
+            if len(ran) > _RUN_LIMIT:
+                return ("this command has more sed replacements than the trust check judges, and a command it "
+                        "cannot judge is refused; split it into smaller commands")
+        for one in ran:
+            first.check()
+            reason = guard["trust_refusal"]({**data, "tool_name": "Bash", "tool_input": {"command": one}}, first)
+            if reason:
+                return reason
+        return None
+    except _Spent:
+        return ("the trust check ran out of time reading what sed would run, and a command it cannot judge is "
+                "refused; split it into smaller commands")
+    except Exception as exc:  # pylint: disable=broad-except
+        return (f"the trust check could not read what sed would run ({type(exc).__name__}), and a command it "
+                "cannot judge is refused; run that command by itself")
+
+
+def _replacements(text, budget):
+    """What each substitution that `text` may hold writes, whatever its delimiter, and whether sed may run it."""
+    found, runs = [], bool(_RUN_COMMAND_RE.search(text))
+    for hit in _WORDY_RE.finditer(text):
+        found.append(_as_run(hit[2], hit[1]))
+        runs = runs or "e" in hit[3]
+    for delimiter in dict.fromkeys(_DELIMITER_RE.findall(text)):
+        budget.check()
+        cuts = [hit.start() for hit in re.finditer(rf"\\[\s\S]|{re.escape(delimiter)}", text) if hit[0] == delimiter]
+        pieces = [text[start + 1:end] for start, end in zip((-1, *cuts), (*cuts, len(text)))]
+        for at, piece in enumerate(pieces[:-3]):
+            if piece[-1:] != "s" or not _STARTS_RE.search(piece):
+                continue
+            pattern = ""
+            for end in range(at + 1, min(at + 9, len(pieces) - 2)):
+                pattern += pieces[end]
+                found.append(_as_run(pieces[end + 1], delimiter))
+                runs = runs or bool(_RUN_FLAG_RE.match(pieces[end + 2]))
+                if not re.search(r"\[[^\]]*\Z", pattern):  # a delimiter in brackets may not end the pattern
+                    break
+    return list(dict.fromkeys(found)), runs
+
+
+def _as_run(piece, delimiter):
+    """The replacement `piece` as sed writes it, with a value not known for the text it matched."""
+    def one(hit):
+        code = hit[1]
+        if code == delimiter:
+            return code
+        if code is None or code.isdigit():
+            return "${_M}"
+        if len(code) > 1:
+            return chr(int(code[1:], {"x": 16, "o": 8, "d": 10}[code[0]]) & 255)
+        return {"n": "\n", "t": "\t", **dict.fromkeys("LUElu", "")}.get(code, code)
+
+    return re.sub(
+        rf"\\({re.escape(delimiter)}|x[0-9A-Fa-f]{{1,2}}|o[0-7]{{1,3}}|d[0-9]{{1,3}}|[\s\S])|&", one, piece)
+
+
 class Moved(scope_data.Budget):
     """`scope_data.Budget` for this reading, in what is left of the `first` one's time."""
 

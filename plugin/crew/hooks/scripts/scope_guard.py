@@ -3056,28 +3056,28 @@ def _trust_scan_refusal(command, plain, tool, written=None):
             or scope_data.parsed_text_refusal(command, tool))
 
 
-def trust_refusal(data):
-    """Why a tool payload is refused for the verify trust store ALONE, or None.
-    Judged before the scope mode is read and whether or not the directory is a
-    git repo: a mode of `off` (a config key a session can write) switches the
-    scope guard off, and must not switch off the one rule that keeps a model
-    from trusting a repo for itself."""
+def trust_refusal(data, began=None):
+    """Why a tool payload is refused for the verify trust store ALONE, or None. Judged before the scope mode is
+    read, in a git repo or not: `off` (a config key a session can write) must not switch off the one rule that keeps
+    a model from trusting a repo for itself. `began`: the time limit of the command whose sed runs this one."""
     tool = data.get("tool_name")
     tool_input = data.get("tool_input")
     if tool in SHELLS:
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
         if not isinstance(command, str):
             return None
-        scope_built.SCRIPTS.begin()  # for the whole decision: `shell_refusal` goes on with it
+        if began is None:
+            scope_built.SCRIPTS.begin()  # for the whole decision: `shell_refusal` goes on with it
         command = _strip_heredocs(command, tool, "prose")  # only bodies written as data, keeping their redirects
         # Each distinct reading once, as `shell_refusal` does; each check only for what those before allow.
         readings = dict.fromkeys(_joined(command))
-        for deep in (False, True, first := scope_data.Budget(), scope_spelled.Added(first, globals())):
+        for deep in (False, True, first := began or scope_data.Budget(), scope_spelled.Added(first, globals())):
             for reading in readings:
                 reason = _trust_reading_refusal(reading, command, tool, data.get("cwd"), deep)
                 if reason:
                     return reason
-        return scope_moves.refusal(readings, data, first, globals())
+        return scope_moves.refusal(readings, data, first, globals()) or (
+            scope_moves.sed_refusal(data, first, globals()) if began is None else None)
     try:
         store = os.path.normcase(os.path.abspath(verify_trust.store_path()))
     except verify_trust.TrustError:
