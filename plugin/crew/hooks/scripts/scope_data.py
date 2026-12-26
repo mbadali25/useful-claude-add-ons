@@ -8,13 +8,14 @@ What is only data is found here, and nothing is run:
 * `without_git_names`: a revision's path and a date format, not read as a config folder and a copy
   (CLDDEV-288).
 * `without_shown_paths`: the first of those also beside programs such as `python`, under more conditions.
-* `only_compiles`: a wildcard's files are compiled by `py_compile`, not run.
+* `runs_no_script`: a wildcard's files are compiled by `py_compile` or only read, not run.
 * `blank_message_literals`: the command without its literal commit and PR messages.
 * `slashed_trust_name`, `calls_wildcard`: two shapes the guard refuses (CLDDEV-294).
 * `joined_writes`: a writing program's text with its split string literals joined (CLDDEV-254).
 * `parsed_text_refusal`: text PowerShell's parser read from a file is run (CLDDEV-306, CLDDEV-312).
 * `assigned_readings`, `Budget`: the command with its variables' values spelled out, judged within
   one limit of time and work (CLDDEV-319).
+* `drive_path`, `without_cmd_switches`, `reads_msys_paths`: which words Git Bash reads as a drive (CLDDEV-328).
 * `reaches`: whether bash surely gets to a place in the command outside comments, quotes and
   here-document bodies, so that a here-document opener there is one (CLDDEV-248).
 
@@ -27,6 +28,7 @@ program not listed here: every list is an allowlist, and what is not on it is no
 """
 import itertools
 import os
+import posixpath
 import re
 import time
 
@@ -326,6 +328,14 @@ def only_compiles(command):
     stages = [stage for pipeline in pipelines or () for stage in pipeline]
     return any(map(_stage_compiles, stages)) and all(
         _stage_compiles(stage) or _stage_reads(stage) or _stage_assigns(stage) for stage in stages)
+
+
+def runs_no_script(command):
+    """True when `command` is only readers (CLDDEV-288), or `only_compiles` holds. A `cd` may stand
+    beside readers, since each is found by its name on PATH, which a plain command cannot set."""
+    stages = [stage for pipeline in _plain_pipelines(command) or () for stage in pipeline]
+    return only_compiles(command) or any(map(_stage_reads, stages)) and all(
+        _stage_reads(stage) or _stage_runs_nothing(stage) for stage in stages)
 
 
 # -- CLDDEV-288: a revision's path and a date format read as a config folder and a copy ------
@@ -1250,6 +1260,44 @@ def parsed_text_refusal(text, tool):
     followed: text written to a file that is run later, a function's output, a member name built at
     run time other than by joining literals, and a runner this file does not list."""
     return _plain_parsed_refusal(text, tool) or _further_refusal(text, tool)
+
+
+_MSYS_DRIVE_RE = re.compile(r"(?:/proc/cygdrive)?/([A-Za-z])(?=/|\Z)")
+_CMD_SWITCHES_RE = re.compile(r"(cmd(?:\.exe)?)((?:[ \t]+/[A-Za-z](?=\s|\Z))+)", re.IGNORECASE)
+_RENAMES_CMD_RE = re.compile(r"\b(?:alias|hash|eval)\b|\bcmd=", re.IGNORECASE)
+_POSIX_SHELL_RE = re.compile(r"(?<![\w.-])(?:ba|da|k|z)?sh(?:\.exe)?\b", re.IGNORECASE)
+
+
+def drive_path(word, msys=True):
+    """The Windows path of a word that Git Bash reads as one on a drive, or None. `/c` and `/c/` are both
+    `c:/`, never the drive-relative `c:`. Without `msys`, only a letter with a slash after it is a drive."""
+    if os.name != "nt" or word[:1] != "/" or word[:2] == "//":
+        return None
+    plain = posixpath.normpath(word)
+    drive = _MSYS_DRIVE_RE.match(plain) if msys else None
+    if drive:
+        return f"{drive[1]}:{plain[drive.end():] or '/'}"
+    return f"{word[1]}:{word[2:]}" if re.match(r"/[A-Za-z]/", word) else None
+
+
+def without_cmd_switches(text):
+    """The Bash command `text` with the switches right after a command `cmd` blanked: `cmd /c build.bat`
+    names no drive. Only where all of it is plain (`_plain_pipelines`), so that `cmd` surely starts a
+    command, and nothing in it may give `cmd` another meaning. `text` still has its quotes."""
+    pipelines = _plain_pipelines(text) if os.name == "nt" and _CMD_SWITCHES_RE.search(text) else None
+    stages = [stage for pipeline in pipelines or () for stage in pipeline if stage.words]
+    if any(_RENAMES_CMD_RE.search(_unquoted(word)) for stage in stages for word in stage.words):
+        return text
+    for stage in stages:
+        hit = _CMD_SWITCHES_RE.match(text, stage.start)
+        if hit:
+            text = text[:hit.start(2)] + " " * len(hit[2]) + text[hit.end():]
+    return text
+
+
+def reads_msys_paths(readings, tool):
+    """False for PowerShell that names no POSIX shell in any reading: there `xcopy a b /c` ends in a switch."""
+    return tool != "PowerShell" or any(map(_POSIX_SHELL_RE.search, readings))
 
 
 # Literal commit, tag, pull request and issue messages are data too.

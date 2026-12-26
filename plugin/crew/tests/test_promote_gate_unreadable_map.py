@@ -30,7 +30,7 @@ import sys
 import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
-from _train_base import TRAIN_BASE, seed_train_base
+from _train_base import TRAIN_BASE, train_base_repo
 import crew_fixtures
 
 _HOOKS = os.path.join(os.path.dirname(os.path.abspath(__file__)),
@@ -79,15 +79,9 @@ def _fixture(tmp_path, body, name="repo"):
     `body=None` writes no map at all.
     """
     root = tmp_path / name
-    (root / ".crew").mkdir(parents=True)
+    train_base_repo(root)
+    (root / ".crew").mkdir()
     (root / ".work").mkdir()
-    for args in (["init", "-q"],
-                 ["config", "user.email", "t@example.invalid"],
-                 ["config", "user.name", "T"]):
-        subprocess.run(["git"] + args, cwd=root, check=False,
-                       capture_output=True, text=True,
-                       stdin=subprocess.DEVNULL)
-    seed_train_base(root)
     (root / ".gitignore").write_text(".crew/\n.work/\n", encoding="utf-8")
     (root / "README.md").write_text("x\n", encoding="utf-8")
     if body is not None:

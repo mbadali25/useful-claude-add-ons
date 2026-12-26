@@ -31,7 +31,7 @@ IDS = [
 ]
 SLOW_IDS = [f"plugin/crew/tests/test_a.py::test_matrix[{shell}-case{n}]"
             for n in (1, 2, 3) for shell in ("sh", "ps1")]
-WALL_IDS = ["plugin/crew/tests/test_w.py::test_bound"]
+WALL_IDS = [f"plugin/crew/tests/test_w.py::test_bound[{n}]" for n in range(1, 7)]
 # A checker that hangs is a failed case, not a hung CI job.
 CHECKER_TIMEOUT = 60
 JOBS_OK = ["--job", "default=success", "--job", "slow=success", "--job", "wallclock=success"]
@@ -84,9 +84,8 @@ def build(root, groups, collected=None, shards=3, whole=True, slow_groups=None,
     complete 3-way partition) with `slow_collected` transcripts (default the
     whole slow set in every shard)."""
     if whole:
-        d = os.path.join(root, "crew-windows-wallclock")
-        write(os.path.join(d, "collected.txt"), collected_text(WALL_IDS, deselected=9))
-        write(os.path.join(d, "junit.xml"), junit_text(WALL_IDS))
+        build_shards(root, "wallclock", good_wall_parts(),
+                     [collected_text(WALL_IDS, deselected=9)] * 3)
         slow_groups = good_slow_groups() if slow_groups is None else slow_groups
         build_shards(root, "slow", slow_groups,
                      slow_collected or [collected_text(SLOW_IDS, deselected=9)] * len(slow_groups))
@@ -99,6 +98,10 @@ def good_groups():
     return [IDS[0::3], IDS[1::3], IDS[2::3]]
 
 
+def good_wall_parts():
+    return [WALL_IDS[0:2], WALL_IDS[2:4], WALL_IDS[4:6]]
+
+
 def good_slow_groups():
     return [SLOW_IDS[0::3], SLOW_IDS[1::3], SLOW_IDS[2::3]]
 
@@ -106,6 +109,7 @@ def good_slow_groups():
 def run(root, extra=None, run_flag="true", decide="success", jobs=None, shards=3,
         event="pull_request", slow_shards=3):
     argv = [sys.executable, CHECKER, "--shards", str(shards), "--slow-shards", str(slow_shards),
+            "--wallclock-parts", "3",
             "--artifacts", root,
             "--decide-result", decide, "--run", run_flag, "--event", event] + (JOBS_OK if jobs is None else jobs)
     try:
@@ -119,6 +123,17 @@ def run(root, extra=None, run_flag="true", decide="success", jobs=None, shards=3
 def case_complete_partition_passes(root):
     build(root, good_groups())
     return run(root), (0, "each ran exactly once")
+
+
+def case_newly_skipped_test_fails(root):
+    # Every test is in exactly one shard's JUnit; one of them did not run.
+    build(root, good_groups())
+    path = os.path.join(root, "crew-windows-slow-2", "junit.xml")
+    with open(path, encoding="utf-8") as fh:
+        text = fh.read()
+    skipped = '><skipped type="pytest.skip" message="deliberate"/></testcase>'
+    write(path, text.replace("/>", skipped, 1))
+    return run(root), (1, "newly not run on Windows (slow set, skipped): deliberate")
 
 
 def case_skip_decision_passes_with_notice(root):
@@ -229,17 +244,38 @@ def case_slow_shards_flag_missing_is_usage_error(root):
 
 def case_wallclock_collected_nothing_fails(root):
     build(root, good_groups())
-    write(os.path.join(root, "crew-windows-wallclock", "collected.txt"),
-          "\nno tests collected (40 deselected) in 0.5s\n")
-    write(os.path.join(root, "crew-windows-wallclock", "junit.xml"), junit_text([]))
-    return run(root), (1, "wallclock: ")
+    for k in (1, 2, 3):
+        d = os.path.join(root, f"crew-windows-wallclock-{k}")
+        write(os.path.join(d, "collected.txt"), "\nno tests collected in 0.1s\n")
+        write(os.path.join(d, "junit.xml"), junit_text([]))
+    return run(root), (1, "wallclock part 1: ")
 
 
 def case_wallclock_ran_an_uncollected_test_fails(root):
     build(root, good_groups())
-    write(os.path.join(root, "crew-windows-wallclock", "junit.xml"),
-          junit_text(WALL_IDS + ["plugin/crew/tests/test_w.py::test_other"]))
-    return run(root), (1, "which it did not collect")
+    write(os.path.join(root, "crew-windows-wallclock-1", "junit.xml"),
+          junit_text(WALL_IDS[0:2] + ["plugin/crew/tests/test_w.py::test_other"]))
+    return run(root), (1, "which the wallclock set does not collect")
+
+
+def case_wallclock_part_missing_fails(root):
+    build(root, good_groups())
+    shutil.rmtree(os.path.join(root, "crew-windows-wallclock-3"))
+    return run(root), (1, "wallclock part 3: no artifact directory")
+
+
+def case_wallclock_test_in_no_part_fails(root):
+    build(root, good_groups())
+    write(os.path.join(root, "crew-windows-wallclock-2", "junit.xml"), junit_text(WALL_IDS[2:3]))
+    return run(root), (1, "test_bound[4] was collected but ran in no wallclock part")
+
+
+def case_old_unsplit_wallclock_beside_parts_fails(root):
+    build(root, good_groups())
+    d = os.path.join(root, "crew-windows-wallclock")
+    write(os.path.join(d, "collected.txt"), collected_text(WALL_IDS))
+    write(os.path.join(d, "junit.xml"), junit_text(WALL_IDS))
+    return run(root), (1, "unexpected artifact crew-windows-wallclock")
 
 
 def case_skip_decision_but_a_job_ran_fails(root):

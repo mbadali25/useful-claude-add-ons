@@ -66,6 +66,52 @@ for key, suffix in [("TRACE", ""), ("TIMING", " attempts=1 start_ms=10 end_ms=13
 sys.exit(7 if second else 0)
 '''
 
+# Answers any event and writes down how it was called.
+ECHO = r'''
+import json, os, sys
+from pathlib import Path
+data = json.load(sys.stdin)
+with (Path(__file__).parent / "calls").open("a", encoding="utf-8", newline="\n") as f:
+    print(json.dumps([sys.argv[1:], data["hook_event_name"], data.get("tool_name")]), file=f)
+for key, suffix in [("TRACE", ""), ("TIMING", " attempts=1 start_ms=10 end_ms=13 ms=3 exit=0")]:
+    Path(os.environ["CREW_HOOK_" + key + "_FILE"]).write_bytes(
+        (sys.argv[1] + " fake.sh 42" + suffix + "\n").encode("ascii"))
+'''
+
+
+def variants(base, env):
+    """PowerShell-tool and Codex cases reach the launcher as their own rows, with process counts."""
+    echo = base / "echo.py"
+    echo.write_bytes(ECHO.encode("utf-8", "strict"))
+    prefix = base / "variants"
+
+    def run(expected, launcher, events):
+        cmd = [sys.executable, "-B", str(SCRIPT), "--launcher", launcher, "--runs", "1", "--events", events,
+               "--out", str(prefix), "--load", "0", "--time-limit", "40"]
+        done = subprocess.run(cmd, env=env, cwd=base, timeout=60, capture_output=True, check=False)
+        assert done.returncode == expected, (done.returncode, done.stderr)
+        return done
+
+    names = ["PreToolUse", *bench["VARIANTS"]]
+    run(0, f"fake:{echo}", ",".join(names))
+    calls = {tuple(json.dumps(part) for part in json.loads(line))
+             for line in (base / "calls").read_text(encoding="utf-8").splitlines()}
+    want = {(json.dumps(argv), json.dumps(argv[0]), json.dumps(tool)) for argv, tool in [
+        (["PreToolUse"], "Bash"),
+        (["PreToolUse"], "PowerShell"),
+        (["SessionStart", "--harness", "codex"], None),
+        (["UserPromptSubmit", "--harness", "codex"], None),
+        (["SubagentStart", "--harness", "codex"], None),
+        (["PostToolUse", "--harness", "codex"], "apply_patch")]}
+    assert calls == want, calls ^ want
+    report = json.loads(prefix.with_suffix(".json").read_text(encoding="utf-8"))
+    assert [row["event"] for row in report["summary"]] == names
+    exact = os.name == "nt" or (sys.platform.startswith("linux") and shutil.which("strace"))
+    for row in report["summary"]:
+        assert row["procs_total"] == (1 if exact else UNKNOWN) and row["procs_rows"] == 1, row
+    assert "only" in run(2, "codex", "PreToolUse").stderr.decode("utf-8", "replace")
+    run(2, f"fake:{echo}", "PreToolUse:nope")
+
 
 def alive(pid, recorded):
     """Whether the process recorded at `recorded` (epoch seconds) is still running."""
@@ -229,6 +275,7 @@ def checks(base):
     assert partial["metadata"]["duration_s"] < 13
     (base / "hang").unlink()
 
+    variants(base, env)
     worker_deadline(base)
     signals(base, fake, env)
 

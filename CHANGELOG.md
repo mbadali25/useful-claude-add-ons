@@ -45,6 +45,10 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 1.3.364: re-bump only - test fixtures only, no ticket (PR #976: repo_template.py builds each kind of fixture git repository once per pytest process and gives every test its own copy).
+- crew 1.3.363: re-bump only - CLDDEV-258 changed two test files only (test_crew_autopilot_stop_contract.py and test_config_blanks.py build each costly fixture case when a test first asks for it).
+- crew 1.3.362: re-bump only - CLDDEV-258 changed one test file only (test_crew_hook_direct.py loads the golden corpus once during collection).
+- crew 1.3.360: re-bump only - CLDDEV-247 changed one test file only (the steps-with-no-range linear-time case is made stable).
 - crew 1.3.355: re-bump only - CLDDEV-289 changed two test files only (the promotion grammar test reports a timeout apart from a line that ran gh).
 - crew 1.3.350: re-bump only - number on the CLDDEV-287 branch (PR #956, commit aa9f2a952, pushed, never on main) before merging main (crew 1.3.351) changed plugin/crew; the change is recorded under crew 1.3.352.
 - crew 1.3.351: re-bump only - a pylint fix (W0640) to CLDDEV-327's test after 1.3.349 was set; the 1.3.349 entry carries the change.
@@ -245,13 +249,36 @@ read entries under any `## [` heading.
 - crew 1.3.348: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 83b8224ce, pushed, never on main) whose Windows CI failed because one test left the script time limit spent for the next; a tests-only fix changed plugin/crew; the change is recorded under crew 1.3.350
 - crew 1.3.349: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 12fa273ea, pushed, never on main) before merging main (crew 1.3.348) changed plugin/crew; the change is recorded under crew 1.3.350
 
-### Changed - crew 1.3.360 - batch: CLDDEV-258
+### Changed - crew 1.3.367 - batch: CLDDEV-258
 
 #### Changed - crew: the test suite's temporary directories no longer slow every later test (CLDDEV-258)
 
 - **Summary.** A test-only change that shortens crew's CI wall-clock time; no crew behaviour changes.
 - The autouse fixtures make their per-test directories from a counter under `iso/<kind>/` instead of `tmp_path_factory.mktemp`, which lists the whole basetemp each time.
 - The hard-killed gate deadline test waits 60 s instead of 200 s off Windows; Windows keeps 200 s and every assertion is unchanged.
+
+### Fixed - crew 1.3.366 - batch: CLDDEV-331
+
+#### Fixed - crew: the docs say what crew needs on Windows (CLDDEV-331)
+
+- **Summary.** On Windows crew needs Git for Windows and Claude Code 2.1.299 or later, because older versions let a tool call through when a guard hook could not start.
+- The README, sections 3 and 25 of the reference and ADR 0009 said Claude Code itself needs Git Bash and that a hook that cannot start is a non-blocking error. Neither is true any more. Documentation only (CLDDEV-331).
+
+### Fixed - crew 1.3.365 - batch: CLDDEV-328
+
+#### Fixed - crew: drive-letter destinations are normalised in the scope guard on Windows (CLDDEV-328)
+
+- **Summary.** On Windows, the scope guard normalises drive-letter destinations before it compares paths.
+- One helper, `scope_data.drive_path`, does this for `scope_guard.py` and `scope_moves.py`.
+- Switches given to `cmd`, and one-letter switches in PowerShell, are still read as switches.
+
+### Fixed - crew 1.3.361 - batch: CLDDEV-288
+
+#### Fixed - crew: `/ci-speed` is not read as the copy command `ci`, and a read-only wildcard command is not a script run (CLDDEV-288)
+
+- **Summary.** A read-only command is no longer refused by the machine-config guard just because a path part such as `/ci-speed` or `/ci-watch.json` matched the copy alias `ci`.
+- A Bash command made only of the listed readers, `cd`, assignments and loop words is no longer refused by the wildcard-script rule, so `grep -E 'a|b' "$d"/*.py` is allowed.
+- `ci` itself, `ci-5.9`, `install-sh` and `cp-static` still count as copies.
 
 ### Fixed - crew 1.3.359 - batch: CLDDEV-247
 

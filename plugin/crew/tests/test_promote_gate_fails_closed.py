@@ -25,7 +25,7 @@ import pytest
 import crew_fixtures
 
 import context  # noqa: F401  pylint: disable=unused-import
-from _train_base import TRAIN_BASE, seed_train_base
+from _train_base import TRAIN_BASE, train_base_repo
 
 _GATE = (pathlib.Path(__file__).resolve().parents[1]
          / "hooks" / "scripts" / "promote-gate.sh")
@@ -44,13 +44,9 @@ def _fixture(tmp_path, verified_line):
     which reads as "the gate works" while proving nothing about this one.
     """
     root = tmp_path / "repo"
-    (root / ".crew").mkdir(parents=True)
+    train_base_repo(root)
+    (root / ".crew").mkdir()
     (root / ".work").mkdir()
-    for args in (["init", "-q"],
-                 ["config", "user.email", "t@example.invalid"],
-                 ["config", "user.name", "T"]):
-        subprocess.run(["git"] + args, cwd=root, check=False)
-    seed_train_base(root)
     (root / "README.md").write_text("x\n", encoding="utf-8")
     (root / "runbook.md").write_text(
         f"# Rollback\n{verified_line}\n", encoding="utf-8")
