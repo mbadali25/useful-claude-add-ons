@@ -241,7 +241,6 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 
 - **crew 2.0.4**: The diagram renderer's logic is Python.
 - **crew 2.0.3**: Inline python runs in isolated mode.
-- **crew 2.0.1**: Setup's platform report is one Python file.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
