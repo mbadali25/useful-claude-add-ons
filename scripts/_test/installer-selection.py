@@ -227,10 +227,6 @@ def run_ps1_whole(shell, item, tmp):
     for key, spec in item["groups"].items():
         argv += ["-" + GROUP_FLAGS[key][1], spec]
     code, out, err = run(argv, tmp)
-    # Printed today on every run, with no unknown option given: $ExtraArgs is null and the
-    # script loops over @($null). Reading options is not the module's job, so it is dropped.
-    if out[:1] == ["Unknown option: <redacted value>"]:
-        out = out[1:]
     return {"exit": code, "stdout": without_ending(out), "stderr": err}
 
 
