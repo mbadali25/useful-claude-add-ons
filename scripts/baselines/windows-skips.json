@@ -1,0 +1,2384 @@
+{
+ "_about": "Tests that do not run on Windows. Checked by scripts/check-test-skips.py.",
+ "recorded_from": {
+  "run": "51893983155",
+  "commit": "3184b1ae325a41e1e06fa19db1e048cd2aff752f"
+ },
+ "sets": {
+  "default": [
+   {
+    "reason": "America/Chicago zone missing",
+    "tests": [
+     "plugin.crew.tests.test_crew_prodwindow::test_dst[03-08T07:59:59Z-eligible]",
+     "plugin.crew.tests.test_crew_prodwindow::test_dst[03-08T08:00Z-queued]",
+     "plugin.crew.tests.test_crew_prodwindow::test_dst[03-08T08:29:59Z-queued]",
+     "plugin.crew.tests.test_crew_prodwindow::test_dst[03-08T08:30Z-eligible]",
+     "plugin.crew.tests.test_crew_prodwindow::test_dst[03-08T09:00Z-eligible]",
+     "plugin.crew.tests.test_crew_prodwindow::test_dst[11-01T06:30Z-queued]",
+     "plugin.crew.tests.test_crew_prodwindow::test_dst[11-01T07:30Z-queued]"
+    ]
+   },
+   {
+    "reason": "FIFOs and symlinks are POSIX here",
+    "tests": [
+     "plugin.crew.tests.test_review_checks::test_read_regular_refuses_what_is_not_a_regular_file[device]",
+     "plugin.crew.tests.test_review_checks::test_read_regular_refuses_what_is_not_a_regular_file[dir]",
+     "plugin.crew.tests.test_review_checks::test_read_regular_refuses_what_is_not_a_regular_file[fifo]",
+     "plugin.crew.tests.test_review_checks::test_read_regular_refuses_what_is_not_a_regular_file[symlink]"
+    ]
+   },
+   {
+    "reason": "FIFOs are POSIX",
+    "tests": [
+     "plugin.crew.tests.test_kimi_probe::test_probe_a_fifo_swapped_in_after_the_check_does_not_block",
+     "plugin.crew.tests.test_review_checks::test_a_fifo_is_could_not_check_and_never_blocks[manifest]",
+     "plugin.crew.tests.test_review_checks::test_a_fifo_is_could_not_check_and_never_blocks[map]"
+    ]
+   },
+   {
+    "reason": "Git Bash drops the carriage return and joins the lines",
+    "tests": [
+     "plugin.crew.tests.test_scope_guard_trust_openers::test_bash_ends_the_command_at_a_backslash_and_crlf"
+    ]
+   },
+   {
+    "reason": "Linux-fixture test, skipped on nt: win-repo-2 runs the native variant there",
+    "tests": [
+     "plugin.crew.tests.test_native_script_path::test_caller_hands_python_a_native_script_path[auto-clear-plan-empty]",
+     "plugin.crew.tests.test_native_script_path::test_caller_hands_python_a_native_script_path[auto-clear-plan-one]",
+     "plugin.crew.tests.test_native_script_path::test_caller_hands_python_a_native_script_path[auto-clear-plan-unset]",
+     "plugin.crew.tests.test_native_script_path::test_caller_hands_python_a_native_script_path[auto-clear-resume-plan-empty]",
+     "plugin.crew.tests.test_native_script_path::test_caller_hands_python_a_native_script_path[auto-clear-resume-plan-one]",
+     "plugin.crew.tests.test_native_script_path::test_caller_hands_python_a_native_script_path[auto-clear-resume-plan-unset]",
+     "plugin.crew.tests.test_native_script_path::test_caller_hands_python_a_native_script_path[cloud-guard-empty]",
+     "plugin.crew.tests.test_native_script_path::test_caller_hands_python_a_native_script_path[cloud-guard-one]",
+     "plugin.crew.tests.test_native_script_path::test_caller_hands_python_a_native_script_path[cloud-guard-unset]",
+     "plugin.crew.tests.test_native_script_path::test_caller_hands_python_a_native_script_path[crew-context-empty]",
+     "plugin.crew.tests.test_native_script_path::test_caller_hands_python_a_native_script_path[crew-context-one]",
+     "plugin.crew.tests.test_native_script_path::test_caller_hands_python_a_native_script_path[crew-context-unset]",
+     "plugin.crew.tests.test_native_script_path::test_caller_hands_python_a_native_script_path[env-guard-empty]",
+     "plugin.crew.tests.test_native_script_path::test_caller_hands_python_a_native_script_path[env-guard-one]",
+     "plugin.crew.tests.test_native_script_path::test_caller_hands_python_a_native_script_path[env-guard-unset]",
+     "plugin.crew.tests.test_native_script_path::test_caller_hands_python_a_native_script_path[handoff-write-claim-empty]",
+     "plugin.crew.tests.test_native_script_path::test_caller_hands_python_a_native_script_path[handoff-write-claim-one]",
+     "plugin.crew.tests.test_native_script_path::test_caller_hands_python_a_native_script_path[handoff-write-claim-unset]",
+     "plugin.crew.tests.test_native_script_path::test_caller_hands_python_a_native_script_path[notify-by-hand-empty]",
+     "plugin.crew.tests.test_native_script_path::test_caller_hands_python_a_native_script_path[notify-by-hand-one]",
+     "plugin.crew.tests.test_native_script_path::test_caller_hands_python_a_native_script_path[notify-by-hand-unset]",
+     "plugin.crew.tests.test_native_script_path::test_caller_hands_python_a_native_script_path[notify-claim-empty]",
+     "plugin.crew.tests.test_native_script_path::test_caller_hands_python_a_native_script_path[notify-claim-one]",
+     "plugin.crew.tests.test_native_script_path::test_caller_hands_python_a_native_script_path[notify-claim-unset]",
+     "plugin.crew.tests.test_native_script_path::test_caller_hands_python_a_native_script_path[platform-sync-empty]",
+     "plugin.crew.tests.test_native_script_path::test_caller_hands_python_a_native_script_path[platform-sync-one]",
+     "plugin.crew.tests.test_native_script_path::test_caller_hands_python_a_native_script_path[platform-sync-unset]",
+     "plugin.crew.tests.test_native_script_path::test_caller_hands_python_a_native_script_path[role-write-guard-empty]",
+     "plugin.crew.tests.test_native_script_path::test_caller_hands_python_a_native_script_path[role-write-guard-one]",
+     "plugin.crew.tests.test_native_script_path::test_caller_hands_python_a_native_script_path[role-write-guard-unset]",
+     "plugin.crew.tests.test_native_script_path::test_caller_hands_python_native_path_arguments[auto-clear-plan-root-empty]",
+     "plugin.crew.tests.test_native_script_path::test_caller_hands_python_native_path_arguments[auto-clear-plan-root-one]",
+     "plugin.crew.tests.test_native_script_path::test_caller_hands_python_native_path_arguments[auto-clear-plan-root-unset]",
+     "plugin.crew.tests.test_native_script_path::test_caller_hands_python_native_path_arguments[auto-clear-resume-plan-root-empty]",
+     "plugin.crew.tests.test_native_script_path::test_caller_hands_python_native_path_arguments[auto-clear-resume-plan-root-one]",
+     "plugin.crew.tests.test_native_script_path::test_caller_hands_python_native_path_arguments[auto-clear-resume-plan-root-unset]",
+     "plugin.crew.tests.test_native_script_path::test_helper_falls_back_to_the_input_when_cygpath_fails",
+     "plugin.crew.tests.test_native_script_path::test_helper_is_identity_off_windows[/d/x/y.py]",
+     "plugin.crew.tests.test_native_script_path::test_helper_is_identity_off_windows[/tmp/a b/y.py]",
+     "plugin.crew.tests.test_native_script_path::test_helper_is_identity_off_windows[rel/y.py]",
+     "plugin.crew.tests.test_native_script_path::test_helper_on_a_posix_host_hands_the_input_path_unchanged",
+     "plugin.crew.tests.test_native_script_path::test_helper_skips_cygpath_only_for_a_mixed_path[mixed-cygwin]",
+     "plugin.crew.tests.test_native_script_path::test_helper_skips_cygpath_only_for_a_mixed_path[mixed-msys]",
+     "plugin.crew.tests.test_native_script_path::test_helper_skips_cygpath_only_for_a_mixed_path[posix-cygwin]",
+     "plugin.crew.tests.test_native_script_path::test_helper_skips_cygpath_only_for_a_mixed_path[posix-msys]",
+     "plugin.crew.tests.test_native_script_path::test_helper_without_cygpath_hands_the_input_path_unchanged"
+    ]
+   },
+   {
+    "reason": "Linux-only case",
+    "tests": [
+     "plugin.crew.tests.test_crew_paths::test_c8b_real_bind_linux",
+     "plugin.crew.tests.test_crew_paths::test_c8b_real_tmpfs_linux"
+    ]
+   },
+   {
+    "reason": "MSYS `ln -s` copies /dev/null instead of linking to it",
+    "tests": [
+     "plugin.crew.tests.test_verify_gate_rule_completion::test_no_completion_record_could_not_tell[record-vanished-sh]"
+    ]
+   },
+   {
+    "reason": "NTFS carries no execute bit git can see, so every file reads 100644 there",
+    "tests": [
+     "plugin.crew.tests.test_completion_audit::test_an_untracked_merged_in_executable_is_counted_when_git_add_records_it_644[false]",
+     "plugin.crew.tests.test_completion_audit::test_an_untracked_merged_in_executable_is_counted_when_git_add_records_it_644[true]",
+     "plugin.crew.tests.test_completion_audit::test_an_untracked_merged_in_path_is_judged_by_the_mode_git_add_records[module-exec-filemode-false]",
+     "plugin.crew.tests.test_completion_audit::test_an_untracked_merged_in_path_is_judged_by_the_mode_git_add_records[module-exec-filemode-true]",
+     "plugin.crew.tests.test_completion_audit::test_an_untracked_merged_in_path_is_judged_by_the_mode_git_add_records[module-noexec-filemode-false]",
+     "plugin.crew.tests.test_completion_audit::test_an_untracked_merged_in_path_is_judged_by_the_mode_git_add_records[module-noexec-filemode-true]",
+     "plugin.crew.tests.test_merged_main::test_the_bundle_and_the_audit_agree_on_the_mode_of_a_merged_in_path_removed_from_the_index[exec-filemode-false]",
+     "plugin.crew.tests.test_merged_main::test_the_bundle_and_the_audit_agree_on_the_mode_of_a_merged_in_path_removed_from_the_index[exec-filemode-true]",
+     "plugin.crew.tests.test_merged_main::test_the_bundle_and_the_audit_agree_on_the_mode_of_a_merged_in_path_removed_from_the_index[noexec-filemode-false]",
+     "plugin.crew.tests.test_merged_main::test_the_bundle_and_the_audit_agree_on_the_mode_of_a_merged_in_path_removed_from_the_index[noexec-filemode-true]"
+    ]
+   },
+   {
+    "reason": "NTFS forbids a '\"' in a file name - test_a_json_escaped_memory_id_matches_itself covers it on Windows",
+    "tests": [
+     "plugin.crew.tests.test_crew_memory_save::test_memory_id_is_json_decoded_when_compared"
+    ]
+   },
+   {
+    "reason": "NTFS has no mode bit git can see (win-repo-2, 2026-09-25)",
+    "tests": [
+     "plugin.crew.tests.test_completion_audit::test_a_mode_change_with_the_same_content_is_a_change"
+    ]
+   },
+   {
+    "reason": "NTFS rejects a newline in a filename; the git-only variant below covers Windows (T-0076)",
+    "tests": [
+     "plugin.crew.tests.test_completion_audit::test_a_filename_with_newlines_cannot_add_lines[module]"
+    ]
+   },
+   {
+    "reason": "O_NOFOLLOW is POSIX -- NOT tested on Windows",
+    "tests": [
+     "plugin.crew.tests.test_crew_coord::test_heartbeat_log_never_follows_a_planted_symlink"
+    ]
+   },
+   {
+    "reason": "On Git for Windows, this test's own PATH-scoping technique cannot actually isolate cygpath, and the one way found to fix that breaks the test a different way. crew_fixtures.resolve_bash() resolves to ",
+    "tests": [
+     "plugin.crew.tests.test_verify_gate_python3_shim::test_the_cygpath_branch_is_taken_when_cygpath_is_present"
+    ]
+   },
+   {
+    "reason": "PATH shims are POSIX scripts",
+    "tests": [
+     "plugin.crew.tests.test_promote_gate_review::test_a_hung_receipt_check_blocks_within_the_hook_timeout[sh]",
+     "plugin.crew.tests.test_promote_gate_review::test_a_map_reached_through_a_link_to_a_regular_file_is_read[sh]",
+     "plugin.crew.tests.test_promote_gate_review::test_sh_refuses_a_map_that_is_not_a_regular_file[False]",
+     "plugin.crew.tests.test_promote_gate_review::test_sh_refuses_a_map_that_is_not_a_regular_file[True]",
+     "plugin.crew.tests.test_promote_gate_review::test_sh_without_python_blocks_a_declared_deploy[False]",
+     "plugin.crew.tests.test_promote_gate_review::test_sh_without_python_blocks_a_declared_deploy[True]",
+     "plugin.crew.tests.test_promote_gate_review::test_sh_without_python_blocks_when_jq_stalls",
+     "plugin.crew.tests.test_promote_gate_review::test_sh_without_python_bounds_the_committed_map_read",
+     "plugin.crew.tests.test_promote_gate_review::test_sh_without_python_matches_as_the_matcher_folds_case[False-command-holds-it]",
+     "plugin.crew.tests.test_promote_gate_review::test_sh_without_python_matches_as_the_matcher_folds_case[False-dotless-i]",
+     "plugin.crew.tests.test_promote_gate_review::test_sh_without_python_matches_as_the_matcher_folds_case[False-e-acute]",
+     "plugin.crew.tests.test_promote_gate_review::test_sh_without_python_matches_as_the_matcher_folds_case[False-long-s]",
+     "plugin.crew.tests.test_promote_gate_review::test_sh_without_python_matches_as_the_matcher_folds_case[True-command-holds-it]",
+     "plugin.crew.tests.test_promote_gate_review::test_sh_without_python_matches_as_the_matcher_folds_case[True-dotless-i]",
+     "plugin.crew.tests.test_promote_gate_review::test_sh_without_python_matches_as_the_matcher_folds_case[True-e-acute]",
+     "plugin.crew.tests.test_promote_gate_review::test_sh_without_python_matches_as_the_matcher_folds_case[True-long-s]",
+     "plugin.crew.tests.test_promote_gate_review::test_sh_without_python_passes_an_unrelated_command",
+     "plugin.crew.tests.test_promote_gate_review::test_sh_without_python_passes_an_unrelated_command_on_a_unicode_map",
+     "plugin.crew.tests.test_promote_gate_review::test_sh_without_python_passes_an_unrelated_command_on_a_valid_map[case-key]",
+     "plugin.crew.tests.test_promote_gate_review::test_sh_without_python_passes_an_unrelated_command_on_a_valid_map[deploy-absent]",
+     "plugin.crew.tests.test_promote_gate_review::test_sh_without_python_passes_an_unrelated_command_on_a_valid_map[deploy-empty-list]",
+     "plugin.crew.tests.test_promote_gate_review::test_sh_without_python_passes_an_unrelated_command_on_a_valid_map[deploy-list]",
+     "plugin.crew.tests.test_promote_gate_review::test_sh_without_python_passes_an_unrelated_command_on_a_valid_map[nested-objects]",
+     "plugin.crew.tests.test_promote_gate_review::test_sh_without_python_passes_an_unrelated_command_on_a_valid_map[no-environments]",
+     "plugin.crew.tests.test_promote_gate_review::test_sh_without_python_passes_an_unrelated_command_on_a_valid_map[require-human-bool]",
+     "plugin.crew.tests.test_promote_gate_review::test_sh_without_python_refuses_a_map_with_a_repeated_key",
+     "plugin.crew.tests.test_promote_gate_review::test_sh_without_python_sees_a_match_after_a_newline_only_value",
+     "plugin.crew.tests.test_promote_gate_review::test_the_fallback_bounds_its_map_probes_by_the_deadline",
+     "plugin.crew.tests.test_promote_gate_review::test_the_fallback_never_reads_a_failed_head_probe_as_no_map",
+     "plugin.crew.tests.test_promote_gate_review::test_the_helper_bounds_its_map_probes_by_the_deadline",
+     "plugin.crew.tests.test_promote_gate_review::test_the_helper_never_reads_a_failed_map_probe_as_no_map",
+     "plugin.crew.tests.test_promote_gate_review::test_windows_cleanup_stays_inside_the_reap_allowance",
+     "plugin.crew.tests.test_promote_gate_review::test_with_python_the_same_maps_are_refused[case-twin-envs]",
+     "plugin.crew.tests.test_promote_gate_review::test_with_python_the_same_maps_are_refused[case-twin-keys]",
+     "plugin.crew.tests.test_promote_gate_review::test_with_python_the_same_maps_are_refused[deploy-case-key]",
+     "plugin.crew.tests.test_promote_gate_review::test_with_python_the_same_maps_are_refused[deploy-list-of-bool]",
+     "plugin.crew.tests.test_promote_gate_review::test_with_python_the_same_maps_are_refused[deploy-null]",
+     "plugin.crew.tests.test_promote_gate_review::test_with_python_the_same_maps_are_refused[deploy-number]",
+     "plugin.crew.tests.test_promote_gate_review::test_with_python_the_same_maps_are_refused[deploy-object]",
+     "plugin.crew.tests.test_promote_gate_review::test_with_python_the_same_maps_are_refused[deploy-true]",
+     "plugin.crew.tests.test_promote_gate_review::test_with_python_the_same_maps_are_refused[doc-list]",
+     "plugin.crew.tests.test_promote_gate_review::test_with_python_the_same_maps_are_refused[dup-key-container-then-leaf]",
+     "plugin.crew.tests.test_promote_gate_review::test_with_python_the_same_maps_are_refused[dup-key-other-children]",
+     "plugin.crew.tests.test_promote_gate_review::test_with_python_the_same_maps_are_refused[env-name-comma]",
+     "plugin.crew.tests.test_promote_gate_review::test_with_python_the_same_maps_are_refused[env-name-control]",
+     "plugin.crew.tests.test_promote_gate_review::test_with_python_the_same_maps_are_refused[env-not-object]",
+     "plugin.crew.tests.test_promote_gate_review::test_with_python_the_same_maps_are_refused[environments-list]",
+     "plugin.crew.tests.test_promote_gate_review::test_with_python_the_same_maps_are_refused[environments-null]",
+     "plugin.crew.tests.test_promote_gate_review::test_with_python_the_same_maps_are_refused[github-empty-list]",
+     "plugin.crew.tests.test_promote_gate_review::test_with_python_the_same_maps_are_refused[github-list-of-number]",
+     "plugin.crew.tests.test_promote_gate_review::test_with_python_the_same_maps_are_refused[github-string]",
+     "plugin.crew.tests.test_promote_gate_review::test_with_python_the_same_maps_are_refused[require-human-list]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[sh-case-twin-envs]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[sh-case-twin-keys]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[sh-deploy-case-key]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[sh-deploy-list-of-bool]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[sh-deploy-null]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[sh-deploy-number]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[sh-deploy-object]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[sh-deploy-true]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[sh-doc-list]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[sh-dup-key-container-then-leaf]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[sh-dup-key-other-children]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[sh-env-name-comma]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[sh-env-name-control]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[sh-env-not-object]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[sh-environments-list]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[sh-environments-null]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[sh-github-empty-list]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[sh-github-list-of-number]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[sh-github-string]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[sh-require-human-list]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_well_formed_github_entry_is_classified[list-of-objects]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_well_formed_github_entry_is_classified[object]",
+     "plugin.crew.tests.test_promote_gate_tree_policy::test_a_failed_listing_of_the_deployed_map_blocks[sh]"
+    ]
+   },
+   {
+    "reason": "PID namespaces are Linux-only; this platform was NOT tested",
+    "tests": [
+     "plugin.crew.tests.test_crew_coord::test_claim_records_no_pid_namespace_when_its_pid_is_invisible",
+     "plugin.crew.tests.test_crew_coord::test_claim_records_the_holders_pid_namespace",
+     "plugin.crew.tests.test_crew_coord::test_probe_from_inside_a_bwrap_pid_namespace_cannot_tell",
+     "plugin.crew.tests.test_crew_coord::test_recover_adopts_a_stale_heartbeat_whose_pid_is_gone",
+     "plugin.crew.tests.test_crew_coord::test_recover_never_adopts_a_fresh_claim_whose_end_cannot_be_proven[other-namespace]",
+     "plugin.crew.tests.test_crew_coord::test_recover_never_adopts_a_fresh_claim_whose_end_cannot_be_proven[sandbox]",
+     "plugin.crew.tests.test_crew_coord::test_recover_never_adopts_across_two_sandboxes_sharing_a_pid_namespace_id[fresh]",
+     "plugin.crew.tests.test_crew_coord::test_recover_never_adopts_across_two_sandboxes_sharing_a_pid_namespace_id[stale]",
+     "plugin.crew.tests.test_crew_coord::test_recover_refuses_a_gone_pid_whose_namespace_cannot_be_matched[differs]",
+     "plugin.crew.tests.test_crew_coord::test_recover_refuses_a_gone_pid_whose_namespace_cannot_be_matched[unreadable-here]",
+     "plugin.crew.tests.test_crew_coord::test_recover_refuses_a_gone_pid_whose_namespace_cannot_be_matched[unrecorded]",
+     "plugin.crew.tests.test_crew_coord::test_recover_refuses_a_stale_claim_whose_pid_was_invisible_at_claim_time"
+    ]
+   },
+   {
+    "reason": "POSIX FIFOs",
+    "tests": [
+     "plugin.crew.tests.test_crew_autopilot_sleep::test_fstat_refuses_a_swapped_in_fifo_that_holds_a_valid_record",
+     "plugin.crew.tests.test_crew_autopilot_sleep::test_o_nonblock_never_waits_on_a_swapped_in_fifo"
+    ]
+   },
+   {
+    "reason": "POSIX FIFOs and symlinks",
+    "tests": [
+     "plugin.crew.tests.test_crew_autopilot_sleep::test_a_state_file_that_is_not_a_regular_file_is_unknown[_directory]",
+     "plugin.crew.tests.test_crew_autopilot_sleep::test_a_state_file_that_is_not_a_regular_file_is_unknown[_fifo]",
+     "plugin.crew.tests.test_crew_autopilot_sleep::test_a_state_file_that_is_not_a_regular_file_is_unknown[_symlink]",
+     "plugin.crew.tests.test_crew_autopilot_sleep::test_lstat_keeps_anything_but_a_regular_file_from_being_opened[_directory]",
+     "plugin.crew.tests.test_crew_autopilot_sleep::test_lstat_keeps_anything_but_a_regular_file_from_being_opened[_fifo]",
+     "plugin.crew.tests.test_crew_autopilot_sleep::test_lstat_keeps_anything_but_a_regular_file_from_being_opened[_symlink]",
+     "plugin.crew.tests.test_crew_autopilot_sleep::test_o_nofollow_never_opens_what_a_swapped_in_symlink_names"
+    ]
+   },
+   {
+    "reason": "POSIX bash with python3 on PATH; Git Bash ships without python3",
+    "tests": [
+     "plugin.crew.tests.test_crew_instructions::test_the_rule_command_skips_without_a_plugin_root_and_checks_with_one[None-77]",
+     "plugin.crew.tests.test_crew_instructions::test_the_rule_command_skips_without_a_plugin_root_and_checks_with_one[crew-0]",
+     "plugin.crew.tests.test_crew_instructions::test_the_rule_command_skips_without_a_plugin_root_and_checks_with_one[crew-stale-1]"
+    ]
+   },
+   {
+    "reason": "POSIX file modes",
+    "tests": [
+     "plugin.crew.tests.test_review_prepare::test_claimed_scratch_stays_owner_only_on_posix",
+     "plugin.crew.tests.test_standards_export::test_a_rewrite_keeps_the_targets_mode",
+     "plugin.crew.tests.test_verify_gate_quiet::test_log_and_state_are_private_and_no_buffer_file_is_left_behind"
+    ]
+   },
+   {
+    "reason": "POSIX file modes, FIFOs and ':' in file names",
+    "tests": [
+     "plugin.crew.tests.test_review_run_kimi::test_run_kimi_a_chmod_under_filemode_false_is_incomplete",
+     "plugin.crew.tests.test_review_run_kimi::test_run_kimi_a_probe_kill_refused_is_unknown_and_spends_no_round",
+     "plugin.crew.tests.test_review_run_kimi::test_run_kimi_a_review_kill_refused_is_incomplete",
+     "plugin.crew.tests.test_review_run_kimi::test_run_kimi_files_named_like_the_metadata_keys_are_hashed",
+     "plugin.crew.tests.test_review_run_kimi::test_tree_fingerprint_never_opens_a_fifo"
+    ]
+   },
+   {
+    "reason": "POSIX fork()",
+    "tests": [
+     "plugin.crew.tests.test_endpoints::test_a_forked_child_does_not_inherit_a_held_mutex"
+    ]
+   },
+   {
+    "reason": "POSIX kill",
+    "tests": [
+     "plugin.crew.tests.test_crew_inflight::test_probe_overflowing_pid_is_unmeasured"
+    ]
+   },
+   {
+    "reason": "POSIX kill and ps",
+    "tests": [
+     "plugin.crew.tests.test_crew_inflight::test_no_proc_dead_holder_is_stale",
+     "plugin.crew.tests.test_crew_inflight::test_no_proc_live_holder_is_not_gone",
+     "plugin.crew.tests.test_crew_inflight::test_no_proc_pid_reused_is_stale",
+     "plugin.crew.tests.test_crew_inflight::test_no_proc_zombie_is_stale"
+    ]
+   },
+   {
+    "reason": "POSIX modes -- NOT tested on Windows",
+    "tests": [
+     "plugin.crew.tests.test_crew_coord::test_heartbeat_refuses_a_shared_or_loose_directory[493]",
+     "plugin.crew.tests.test_crew_coord::test_heartbeat_refuses_a_shared_or_loose_directory[511]"
+    ]
+   },
+   {
+    "reason": "POSIX modes only",
+    "tests": [
+     "plugin.crew.tests.test_crew_memory_save::test_native_file_mode_is_kept",
+     "plugin.crew.tests.test_crew_memory_save::test_note_modes"
+    ]
+   },
+   {
+    "reason": "POSIX modes; Windows ACLs are not 0700/0600",
+    "tests": [
+     "plugin.crew.tests.test_crew_backup::test_backup_dirs_private",
+     "plugin.crew.tests.test_crew_backup::test_backup_leaves_an_existing_backup_root_mode_alone"
+    ]
+   },
+   {
+    "reason": "POSIX modes; Windows' temp directory is per-user already -- NOT tested here",
+    "tests": [
+     "plugin.crew.tests.test_crew_coord::test_heartbeat_log_is_private_to_this_user"
+    ]
+   },
+   {
+    "reason": "POSIX paths",
+    "tests": [
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_an_inherited_git_dir_cannot_blank_the_changed_file_scan"
+    ]
+   },
+   {
+    "reason": "POSIX paths; the Windows branch is test_file_url_drive_prefix_by_platform's",
+    "tests": [
+     "plugin.crew.tests.test_crew_tracker::test_file_url_authority_is_not_path_text"
+    ]
+   },
+   {
+    "reason": "POSIX permission bits",
+    "tests": [
+     "plugin.crew.tests.test_endpoints::test_the_lock_file_is_created_readable_by_other_users",
+     "plugin.crew.tests.test_migrate::test_a_private_config_json_keeps_its_mode[--rollback]",
+     "plugin.crew.tests.test_migrate::test_a_private_config_json_keeps_its_mode[applied]",
+     "plugin.crew.tests.test_migrate::test_a_private_config_json_keeps_its_mode[in-process]",
+     "plugin.crew.tests.test_upgrade::test_a_rerun_keeps_the_report_file_mode"
+    ]
+   },
+   {
+    "reason": "POSIX process groups",
+    "tests": [
+     "plugin.crew.tests.test_review_checks::test_without_waitid_a_clean_linter_s_group_is_never_signalled",
+     "plugin.crew.tests.test_sabotage_bound::test_a_same_group_child_left_behind_is_stopped_after_a_normal_exit"
+    ]
+   },
+   {
+    "reason": "POSIX process groups; Windows uses taskkill /T",
+    "tests": [
+     "plugin.crew.tests.test_review_checks::test_the_timeout_holds_when_a_child_keeps_the_output_open[orphan-exit]",
+     "plugin.crew.tests.test_review_checks::test_the_timeout_holds_when_a_child_keeps_the_output_open[orphan]"
+    ]
+   },
+   {
+    "reason": "POSIX process groups; see review_run's NOT SEEN",
+    "tests": [
+     "plugin.crew.tests.test_review_run_kimi::test_run_kimi_a_process_left_running_cannot_write_after_the_check[FAKE_KIMI_LATE]",
+     "plugin.crew.tests.test_review_run_kimi::test_run_kimi_a_process_left_running_cannot_write_after_the_check[FAKE_KIMI_PROBE_LATE]"
+    ]
+   },
+   {
+    "reason": "POSIX process-group signalling only",
+    "tests": [
+     "plugin.crew.tests.test_crew_fixtures::test_kill_process_group_uses_the_pgid_recorded_at_spawn_not_a_fresh_lookup"
+    ]
+   },
+   {
+    "reason": "POSIX signals",
+    "tests": [
+     "plugin.crew.tests.test_crew_shell::test_off_windows_signal_exit_matches_bash_for_real",
+     "plugin.crew.tests.test_sabotage_bound::test_a_child_that_dies_of_a_signal_returns_the_negative_code"
+    ]
+   },
+   {
+    "reason": "POSIX symlink farm; Windows uses Git's tool dir",
+    "tests": [
+     "plugin.crew.tests.test_path_link_farm::test_a_dangling_entry_in_the_first_dir_still_shadows_the_same_name_later",
+     "plugin.crew.tests.test_path_link_farm::test_a_dir_already_linked_through_an_alias_is_not_listed_again",
+     "plugin.crew.tests.test_path_link_farm::test_a_dir_symlinked_to_another_holding_a_dangling_relative_link_does_not_raise",
+     "plugin.crew.tests.test_path_link_farm::test_a_missing_source_dir_is_passed_over",
+     "plugin.crew.tests.test_path_link_farm::test_a_skipped_name_is_left_out_of_the_farm",
+     "plugin.crew.tests.test_path_link_farm::test_two_distinct_dirs_holding_one_name_link_the_first_like_path_lookup"
+    ]
+   },
+   {
+    "reason": "POSIX symlinks",
+    "tests": [
+     "plugin.crew.tests.test_review_metrics::test_the_open_itself_refuses_a_crew_symlink_swapped_in_after_the_check",
+     "plugin.crew.tests.test_review_metrics::test_the_open_itself_refuses_a_metrics_symlink_swapped_in_after_the_check"
+    ]
+   },
+   {
+    "reason": "POSIX unlink-while-open and process groups",
+    "tests": [
+     "plugin.crew.tests.test_tmp_hygiene::test_auto_clear_sender_leaves_nothing_after_sending",
+     "plugin.crew.tests.test_tmp_hygiene::test_auto_clear_sender_leaves_nothing_when_killed",
+     "plugin.crew.tests.test_tmp_hygiene::test_run_tests_sh_leaves_tmpdir_empty"
+    ]
+   },
+   {
+    "reason": "POSIX-only case",
+    "tests": [
+     "plugin.crew.tests.test_crew_paths::test_a2_tmp_home_real_posix",
+     "plugin.crew.tests.test_crew_paths::test_c10_mode_0000_dir_posix",
+     "plugin.crew.tests.test_crew_paths::test_c5b_record_onofollow_isolated_posix",
+     "plugin.crew.tests.test_crew_paths::test_c5b_record_symlink_refused_posix",
+     "plugin.crew.tests.test_crew_paths::test_c7_symlink_dir_inside_removed_posix",
+     "plugin.crew.tests.test_crew_paths::test_c7_symlink_file_inside_removed_posix"
+    ]
+   },
+   {
+    "reason": "POSIX-only chain: native Windows refuses at the platform check (test_crew_unattended_windows.py)",
+    "tests": [
+     "plugin.crew.tests.test_crew_unattended::test_a_large_store_is_probed_not_refused",
+     "plugin.crew.tests.test_crew_unattended::test_check_keeps_unknown_distinct_from_refuse",
+     "plugin.crew.tests.test_crew_unattended::test_check_runs_every_check_and_execs_nothing",
+     "plugin.crew.tests.test_crew_unattended::test_core_config[config-absent-file]",
+     "plugin.crew.tests.test_crew_unattended::test_core_config[config-azure]",
+     "plugin.crew.tests.test_crew_unattended::test_core_config[config-malformed]",
+     "plugin.crew.tests.test_crew_unattended::test_core_config[config-no-block]",
+     "plugin.crew.tests.test_crew_unattended::test_core_config[config-no-profile]",
+     "plugin.crew.tests.test_crew_unattended::test_core_config[config-nonprod]",
+     "plugin.crew.tests.test_crew_unattended::test_core_config[config-readonly]",
+     "plugin.crew.tests.test_crew_unattended::test_core_config[config-unnamed]",
+     "plugin.crew.tests.test_crew_unattended::test_core_config[config-unreadable]",
+     "plugin.crew.tests.test_crew_unattended::test_core_config[nonprod-glob-case]",
+     "plugin.crew.tests.test_crew_unattended::test_core_config[nonprod-no-machine-entry]",
+     "plugin.crew.tests.test_crew_unattended::test_core_config[nonprod-not-in-repo]",
+     "plugin.crew.tests.test_crew_unattended::test_core_config[nonprod-repo-problem]",
+     "plugin.crew.tests.test_crew_unattended::test_core_env_strips_and_adds",
+     "plugin.crew.tests.test_crew_unattended::test_core_env_strips_foreign_credentials",
+     "plugin.crew.tests.test_crew_unattended::test_core_export[bad-expiration]",
+     "plugin.crew.tests.test_crew_unattended::test_core_export[blank-token]",
+     "plugin.crew.tests.test_crew_unattended::test_core_export[expired]",
+     "plugin.crew.tests.test_crew_unattended::test_core_export[expiring-soon]",
+     "plugin.crew.tests.test_crew_unattended::test_core_export[naive-expiration]",
+     "plugin.crew.tests.test_crew_unattended::test_core_export[no-secret]",
+     "plugin.crew.tests.test_crew_unattended::test_core_export[no-version]",
+     "plugin.crew.tests.test_crew_unattended::test_core_export[not-a-dict]",
+     "plugin.crew.tests.test_crew_unattended::test_core_export[static-keys]",
+     "plugin.crew.tests.test_crew_unattended::test_core_export[static-no-expiration]",
+     "plugin.crew.tests.test_crew_unattended::test_core_export_ready_and_floor_boundary",
+     "plugin.crew.tests.test_crew_unattended::test_core_identity[identity-embedded]",
+     "plugin.crew.tests.test_crew_unattended::test_core_identity[identity-match]",
+     "plugin.crew.tests.test_crew_unattended::test_core_identity[identity-no-arn]",
+     "plugin.crew.tests.test_crew_unattended::test_core_identity[identity-no-slash]",
+     "plugin.crew.tests.test_crew_unattended::test_core_identity[identity-not-dict]",
+     "plugin.crew.tests.test_crew_unattended::test_core_identity[identity-other-role]",
+     "plugin.crew.tests.test_crew_unattended::test_core_identity[identity-unnamed]",
+     "plugin.crew.tests.test_crew_unattended::test_core_identity[identity-user-arn]",
+     "plugin.crew.tests.test_crew_unattended::test_core_probe_needs_the_probe_script_to_have_run",
+     "plugin.crew.tests.test_crew_unattended::test_core_probe_nonzero_exit_is_unknown",
+     "plugin.crew.tests.test_crew_unattended::test_core_probe_output_names_indices_not_paths",
+     "plugin.crew.tests.test_crew_unattended::test_core_probe_parse[probe-err-store]",
+     "plugin.crew.tests.test_crew_unattended::test_core_probe_parse[probe-garbage]",
+     "plugin.crew.tests.test_crew_unattended::test_core_probe_parse[probe-index-out-of-range]",
+     "plugin.crew.tests.test_crew_unattended::test_core_probe_parse[probe-no-end-marker]",
+     "plugin.crew.tests.test_crew_unattended::test_core_probe_parse[probe-no-tool-call]",
+     "plugin.crew.tests.test_crew_unattended::test_core_probe_parse[probe-open-and-is-error]",
+     "plugin.crew.tests.test_crew_unattended::test_core_probe_parse[probe-open-store]",
+     "plugin.crew.tests.test_crew_unattended::test_core_probe_parse[probe-open-then-sealed]",
+     "plugin.crew.tests.test_crew_unattended::test_core_probe_parse[probe-sealed-but-is-error]",
+     "plugin.crew.tests.test_crew_unattended::test_core_probe_parse[probe-sealed]",
+     "plugin.crew.tests.test_crew_unattended::test_core_probe_parse[probe-seccomp]",
+     "plugin.crew.tests.test_crew_unattended::test_core_probe_parse[probe-shut-and-open]",
+     "plugin.crew.tests.test_crew_unattended::test_core_probe_parse[probe-unreported-store]",
+     "plugin.crew.tests.test_crew_unattended::test_core_probe_parse[probe-wrong-nonce]",
+     "plugin.crew.tests.test_crew_unattended::test_core_probe_script_is_one_quoted_command",
+     "plugin.crew.tests.test_crew_unattended::test_core_probe_targets_are_bounded_for_a_large_store",
+     "plugin.crew.tests.test_crew_unattended::test_core_probe_targets_walk_existing_stores",
+     "plugin.crew.tests.test_crew_unattended::test_core_repo_settings_files_include_the_git_root_local_file",
+     "plugin.crew.tests.test_crew_unattended::test_core_repo_settings_files_include_the_main_checkout_in_a_worktree",
+     "plugin.crew.tests.test_crew_unattended::test_core_repo_settings_files_unknown_when_the_main_checkout_is_hidden[gitdir: /nowhere/at/all\\n-not a directory]",
+     "plugin.crew.tests.test_crew_unattended::test_core_repo_settings_files_unknown_when_the_main_checkout_is_hidden[not a gitdir line\\n-no `gitdir:`]",
+     "plugin.crew.tests.test_crew_unattended::test_core_settings[repo-bare-read-allow]",
+     "plugin.crew.tests.test_crew_unattended::test_core_settings[repo-env-aws]",
+     "plugin.crew.tests.test_crew_unattended::test_core_settings[repo-local-sandbox-allowread]",
+     "plugin.crew.tests.test_crew_unattended::test_core_settings[repo-read-allow]",
+     "plugin.crew.tests.test_crew_unattended::test_core_settings[repo-sandbox-key]",
+     "plugin.crew.tests.test_crew_unattended::test_core_settings[repo-unreadable]",
+     "plugin.crew.tests.test_crew_unattended::test_core_settings[settings-clean]",
+     "plugin.crew.tests.test_crew_unattended::test_core_settings[user-allowread-absolute-store]",
+     "plugin.crew.tests.test_crew_unattended::test_core_settings[user-allowread-glob]",
+     "plugin.crew.tests.test_crew_unattended::test_core_settings[user-allowread-store]",
+     "plugin.crew.tests.test_crew_unattended::test_core_settings[user-env-aws-keys]",
+     "plugin.crew.tests.test_crew_unattended::test_core_settings[user-env-aws-profile]",
+     "plugin.crew.tests.test_crew_unattended::test_core_settings[user-env-gh-token]",
+     "plugin.crew.tests.test_crew_unattended::test_core_settings[user-env-harmless]",
+     "plugin.crew.tests.test_crew_unattended::test_core_settings[user-env-not-object]",
+     "plugin.crew.tests.test_crew_unattended::test_core_settings[user-excluded-commands]",
+     "plugin.crew.tests.test_crew_unattended::test_core_settings[user-fs-disabled]",
+     "plugin.crew.tests.test_crew_unattended::test_core_settings[user-sandbox-not-object]",
+     "plugin.crew.tests.test_crew_unattended::test_core_settings[user-unreadable]",
+     "plugin.crew.tests.test_crew_unattended::test_core_settings_seal_every_store",
+     "plugin.crew.tests.test_crew_unattended::test_core_stores_cover_the_named_paths",
+     "plugin.crew.tests.test_crew_unattended::test_core_version[empty]",
+     "plugin.crew.tests.test_crew_unattended::test_core_version[floor]",
+     "plugin.crew.tests.test_crew_unattended::test_core_version[garbage]",
+     "plugin.crew.tests.test_crew_unattended::test_core_version[next-major]",
+     "plugin.crew.tests.test_crew_unattended::test_core_version[non-zero-exit]",
+     "plugin.crew.tests.test_crew_unattended::test_core_version[older-minor]",
+     "plugin.crew.tests.test_crew_unattended::test_core_version[one-below-suffixed]",
+     "plugin.crew.tests.test_crew_unattended::test_core_version[one-below]",
+     "plugin.crew.tests.test_crew_unattended::test_core_version[pre-release]",
+     "plugin.crew.tests.test_crew_unattended::test_core_version[real-format]",
+     "plugin.crew.tests.test_crew_unattended::test_core_version[wide-patch]",
+     "plugin.crew.tests.test_crew_unattended::test_failed_credential_command_stderr_is_never_reported",
+     "plugin.crew.tests.test_crew_unattended::test_launch_execs_the_real_fake_claude",
+     "plugin.crew.tests.test_crew_unattended::test_launch_sweeps_stale_sealed_directories",
+     "plugin.crew.tests.test_crew_unattended::test_load_settings_not_utf8_is_unknown_not_a_crash",
+     "plugin.crew.tests.test_crew_unattended::test_module_imports_without_pwd",
+     "plugin.crew.tests.test_crew_unattended::test_must_launch[nonprod]",
+     "plugin.crew.tests.test_crew_unattended::test_must_launch[readonly]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[env-prod]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[expiring-soon]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[export-fails]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[export-not-json]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[export-times-out]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[identity-fails]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[identity-malformed]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[identity-other-role]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[identity-times-out]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[identity-user-arn]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[no-machine-block]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[nonprod-no-machine-entry]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[nonprod-not-in-repo]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[probe-err-store]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[probe-no-end-marker]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[probe-no-tool-call]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[probe-open-store]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[probe-seccomp]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[probe-times-out]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[probe-unreported-store]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[probe-wrong-command]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[provider-not-aws]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[repo-allows-read]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[repo-excludes-cat]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[repo-local-allows-store]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[repo-only-identity]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[repo-settings-not-json]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[static-keys]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[static-no-expiration]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[user-allowread-reopens-store]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[user-excludes-docker]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[version-fails]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[version-garbage]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[version-times-out]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[version-too-old]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[windows]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[worktree-dotgit-unreadable]",
+     "plugin.crew.tests.test_crew_unattended::test_must_refuse[worktree-main-local-sandbox]",
+     "plugin.crew.tests.test_crew_unattended::test_no_credential_leaves_memory[launch]",
+     "plugin.crew.tests.test_crew_unattended::test_no_credential_leaves_memory[refusal]",
+     "plugin.crew.tests.test_crew_unattended::test_probe_and_exec_use_the_named_executable",
+     "plugin.crew.tests.test_crew_unattended::test_read_machine_not_utf8_reads_corrupt",
+     "plugin.crew.tests.test_crew_unattended::test_refusal_removes_the_sealed_directory",
+     "plugin.crew.tests.test_crew_unattended::test_refuses_a_claude_that_is_not_there",
+     "plugin.crew.tests.test_crew_unattended::test_refuses_a_command_that_replaces_the_sealed_settings[--mcp-config=/x.json]",
+     "plugin.crew.tests.test_crew_unattended::test_refuses_a_command_that_replaces_the_sealed_settings[--mcp-config]",
+     "plugin.crew.tests.test_crew_unattended::test_refuses_a_command_that_replaces_the_sealed_settings[--plugin-dir=/p]",
+     "plugin.crew.tests.test_crew_unattended::test_refuses_a_command_that_replaces_the_sealed_settings[--plugin-dir]",
+     "plugin.crew.tests.test_crew_unattended::test_refuses_a_command_that_replaces_the_sealed_settings[--setting-sources=user]",
+     "plugin.crew.tests.test_crew_unattended::test_refuses_a_command_that_replaces_the_sealed_settings[--setting-sources]",
+     "plugin.crew.tests.test_crew_unattended::test_refuses_a_command_that_replaces_the_sealed_settings[--settings=/x.json]",
+     "plugin.crew.tests.test_crew_unattended::test_refuses_a_command_that_replaces_the_sealed_settings[--settings]",
+     "plugin.crew.tests.test_crew_unattended::test_refuses_a_command_that_replaces_the_sealed_settings[--strict-mcp-config]",
+     "plugin.crew.tests.test_crew_unattended::test_refuses_non_claude[command0]",
+     "plugin.crew.tests.test_crew_unattended::test_refuses_non_claude[command1]",
+     "plugin.crew.tests.test_crew_unattended::test_refuses_non_claude[command2]",
+     "plugin.crew.tests.test_crew_unattended::test_refuses_non_claude[command3]",
+     "plugin.crew.tests.test_crew_unattended::test_relative_claude_config_dir_is_unknown",
+     "plugin.crew.tests.test_crew_unattended::test_run_non_utf8_output_is_unknown_never_raises",
+     "plugin.crew.tests.test_crew_unattended::test_run_probe_passes_the_exit_code",
+     "plugin.crew.tests.test_crew_unattended::test_sealed_env_drops_git_and_ssh_credential_pointers",
+     "plugin.crew.tests.test_crew_unattended::test_sealed_env_resets_git_credential_helpers_and_drops_terraform_config",
+     "plugin.crew.tests.test_crew_unattended::test_stripped_env_drops_config_dir_pointers",
+     "plugin.crew.tests.test_crew_unattended::test_sweep_leaves_a_directory_another_user_owns",
+     "plugin.crew.tests.test_crew_unattended::test_sweep_leaves_a_symlink_at_a_dead_pid_name"
+    ]
+   },
+   {
+    "reason": "RLIMIT_DATA is enforced on Linux only",
+    "tests": [
+     "plugin.crew.tests.test_sabotage_bound::test_a_child_over_the_memory_cap_fails_instead_of_growing",
+     "plugin.crew.tests.test_sabotage_bound::test_the_memory_cap_reaches_a_grandchild"
+    ]
+   },
+   {
+    "reason": "SIGTERM on Windows is TerminateProcess on Git's bin/bash.exe launcher; it never reaches the MSYS gate, so its trap is not exercised. The signal path is untested on Windows.",
+    "tests": [
+     "plugin.crew.tests.test_verify_gate_quiet::test_killed_run_still_names_what_it_never_checked"
+    ]
+   },
+   {
+    "reason": "W-0119: fake_kimi_bin writes an extensionless shebang script Windows cannot exec",
+    "tests": [
+     "plugin.crew.tests.test_kimi_probe::test_classify_a_final_429_after_retries_is_rate_limited",
+     "plugin.crew.tests.test_kimi_probe::test_classify_a_non_string_text_part_is_unknown",
+     "plugin.crew.tests.test_kimi_probe::test_classify_a_retried_429_that_completed_is_ok",
+     "plugin.crew.tests.test_kimi_probe::test_classify_an_answer_that_only_contains_the_marker_is_not_ok",
+     "plugin.crew.tests.test_kimi_probe::test_classify_probe_ok_beside_a_failed_turn_is_not_ok",
+     "plugin.crew.tests.test_kimi_probe::test_classify_the_captured_run_is_ok",
+     "plugin.crew.tests.test_kimi_probe::test_classify_the_exact_marker_with_surrounding_whitespace_is_ok",
+     "plugin.crew.tests.test_kimi_probe::test_cli_exit_status_is_zero_only_for_ok[ok-0]",
+     "plugin.crew.tests.test_kimi_probe::test_cli_exit_status_is_zero_only_for_ok[quota:insufficient balance-1]",
+     "plugin.crew.tests.test_kimi_probe::test_kimi_env_drops_retry_and_model_overrides",
+     "plugin.crew.tests.test_kimi_probe::test_l0708_a_linked_worktree_above_tmpdir_is_refused",
+     "plugin.crew.tests.test_kimi_probe::test_l0708_a_real_repository_above_tmpdir_is_refused[False]",
+     "plugin.crew.tests.test_kimi_probe::test_l0708_a_real_repository_above_tmpdir_is_refused[True]",
+     "plugin.crew.tests.test_kimi_probe::test_l0708_an_empty_dot_git_above_tmpdir_proceeds[365]",
+     "plugin.crew.tests.test_kimi_probe::test_l0708_an_empty_dot_git_above_tmpdir_proceeds[None]",
+     "plugin.crew.tests.test_kimi_probe::test_l0708_any_other_git_answer_is_could_not_tell[1-error: something else\\n-None-exited 1]",
+     "plugin.crew.tests.test_kimi_probe::test_l0708_any_other_git_answer_is_could_not_tell[128-fatal: detected dubious ownership in repository at '/tmp/not a git repository/w'\\n-None-dubious ownership]",
+     "plugin.crew.tests.test_kimi_probe::test_l0708_any_other_git_answer_is_could_not_tell[128-fatal: detected dubious ownership in repository at '/x'\\n-None-dubious ownership]",
+     "plugin.crew.tests.test_kimi_probe::test_l0708_any_other_git_answer_is_could_not_tell[128-fatal: not a git repository (or any of the parent directories): .git\\nwarning: something else\\n-None-exited 128]",
+     "plugin.crew.tests.test_kimi_probe::test_l0708_any_other_git_answer_is_could_not_tell[129--None-exited 129]",
+     "plugin.crew.tests.test_kimi_probe::test_l0708_any_other_git_answer_is_could_not_tell[None--raise_0-did not answer within]",
+     "plugin.crew.tests.test_kimi_probe::test_l0708_below_the_kimi_root_only_instruction_files_count[.agents-False]",
+     "plugin.crew.tests.test_kimi_probe::test_l0708_below_the_kimi_root_only_instruction_files_count[.kimi-code/AGENTS.md-True]",
+     "plugin.crew.tests.test_kimi_probe::test_l0708_below_the_kimi_root_only_instruction_files_count[.mcp.json-False]",
+     "plugin.crew.tests.test_kimi_probe::test_l0708_below_the_kimi_root_only_instruction_files_count[AGENTS.md-True]",
+     "plugin.crew.tests.test_kimi_probe::test_l0708_git_dir_in_the_environment_does_not_change_the_answer",
+     "plugin.crew.tests.test_kimi_probe::test_l0708_git_not_on_path_is_could_not_tell",
+     "plugin.crew.tests.test_kimi_probe::test_l0708_kimi_project_files_beside_a_rejected_dot_git_are_refused[.agents]",
+     "plugin.crew.tests.test_kimi_probe::test_l0708_kimi_project_files_beside_a_rejected_dot_git_are_refused[.kimi-code]",
+     "plugin.crew.tests.test_kimi_probe::test_l0708_kimi_project_files_beside_a_rejected_dot_git_are_refused[.mcp.json]",
+     "plugin.crew.tests.test_kimi_probe::test_l0708_kimi_project_files_beside_a_rejected_dot_git_are_refused[AGENTS.md]",
+     "plugin.crew.tests.test_kimi_probe::test_l0708_kimi_project_files_beside_a_rejected_dot_git_are_refused[agents.md]",
+     "plugin.crew.tests.test_kimi_probe::test_l0708_only_the_exact_not_a_repository_answer_allows",
+     "plugin.crew.tests.test_kimi_probe::test_l0708_the_last_answer_is_per_thread",
+     "plugin.crew.tests.test_kimi_probe::test_l0708_the_refusal_names_the_answer_the_check_acted_on",
+     "plugin.crew.tests.test_kimi_probe::test_only_ok_is_launchable",
+     "plugin.crew.tests.test_kimi_probe::test_probe_401_is_not_authenticated",
+     "plugin.crew.tests.test_kimi_probe::test_probe_a_config_toml_lookup_that_fails_is_unknown",
+     "plugin.crew.tests.test_kimi_probe::test_probe_a_config_toml_that_is_a_directory_is_unknown",
+     "plugin.crew.tests.test_kimi_probe::test_probe_a_non_string_default_model_is_unknown[array]",
+     "plugin.crew.tests.test_kimi_probe::test_probe_a_non_string_default_model_is_unknown[int]",
+     "plugin.crew.tests.test_kimi_probe::test_probe_a_non_string_default_model_is_unknown[table]",
+     "plugin.crew.tests.test_kimi_probe::test_probe_a_provider_reference_that_is_not_a_name_is_unknown[array]",
+     "plugin.crew.tests.test_kimi_probe::test_probe_a_provider_reference_that_is_not_a_name_is_unknown[inline-table]",
+     "plugin.crew.tests.test_kimi_probe::test_probe_a_wrong_shaped_credential_field_is_unknown[api-key-not-a-string]",
+     "plugin.crew.tests.test_kimi_probe::test_probe_a_wrong_shaped_credential_field_is_unknown[oauth-not-a-table]",
+     "plugin.crew.tests.test_kimi_probe::test_probe_alias_on_non_kimi_provider_is_unknown",
+     "plugin.crew.tests.test_kimi_probe::test_probe_an_absolute_path_entry_is_unchanged",
+     "plugin.crew.tests.test_kimi_probe::test_probe_an_empty_api_key_and_no_oauth_is_still_not_authenticated",
+     "plugin.crew.tests.test_kimi_probe::test_probe_an_empty_default_model_is_still_not_authenticated",
+     "plugin.crew.tests.test_kimi_probe::test_probe_an_oauth_credential_it_cannot_locate_is_unknown[key-not-a-string]",
+     "plugin.crew.tests.test_kimi_probe::test_probe_an_oauth_credential_it_cannot_locate_is_unknown[no-key]",
+     "plugin.crew.tests.test_kimi_probe::test_probe_an_oauth_credential_it_cannot_locate_is_unknown[not-file-storage]",
+     "plugin.crew.tests.test_kimi_probe::test_probe_an_unreadable_credentials_directory_is_unknown",
+     "plugin.crew.tests.test_kimi_probe::test_probe_another_providers_credential_is_not_a_login",
+     "plugin.crew.tests.test_kimi_probe::test_probe_api_key_alone_is_a_credential",
+     "plugin.crew.tests.test_kimi_probe::test_probe_exit0_without_marker_is_unknown",
+     "plugin.crew.tests.test_kimi_probe::test_probe_id_with_no_kimi_alias_is_unknown",
+     "plugin.crew.tests.test_kimi_probe::test_probe_launches_with_stdin_closed_and_a_scrubbed_env",
+     "plugin.crew.tests.test_kimi_probe::test_probe_never_echoes_an_api_key_value",
+     "plugin.crew.tests.test_kimi_probe::test_probe_no_binary_is_not_installed",
+     "plugin.crew.tests.test_kimi_probe::test_probe_no_config_is_not_authenticated",
+     "plugin.crew.tests.test_kimi_probe::test_probe_no_credential_is_not_authenticated",
+     "plugin.crew.tests.test_kimi_probe::test_probe_no_default_model_and_no_id_is_not_authenticated",
+     "plugin.crew.tests.test_kimi_probe::test_probe_no_model_configured_is_not_authenticated",
+     "plugin.crew.tests.test_kimi_probe::test_probe_ok",
+     "plugin.crew.tests.test_kimi_probe::test_probe_output_past_the_cap_is_unknown_and_not_kept",
+     "plugin.crew.tests.test_kimi_probe::test_probe_output_under_the_cap_still_classifies",
+     "plugin.crew.tests.test_kimi_probe::test_probe_quota_is_rate_limited[You have exceeded your current quota]",
+     "plugin.crew.tests.test_kimi_probe::test_probe_quota_is_rate_limited[engine_overloaded_error]",
+     "plugin.crew.tests.test_kimi_probe::test_probe_quota_is_rate_limited[exceeded_current_quota_error]",
+     "plugin.crew.tests.test_kimi_probe::test_probe_quota_is_rate_limited[insufficient balance]",
+     "plugin.crew.tests.test_kimi_probe::test_probe_quota_is_rate_limited[rate_limit_reached_error]",
+     "plugin.crew.tests.test_kimi_probe::test_probe_refuses_a_scratch_directory_inside_a_repository",
+     "plugin.crew.tests.test_kimi_probe::test_probe_resolves_each_owner_id_to_its_alias[k3-kimi-code/k3]",
+     "plugin.crew.tests.test_kimi_probe::test_probe_resolves_each_owner_id_to_its_alias[kimi-for-coding-highspeed-kimi-code/kimi-for-coding-highspeed]",
+     "plugin.crew.tests.test_kimi_probe::test_probe_resolves_each_owner_id_to_its_alias[kimi-for-coding-kimi-code/kimi-for-coding]",
+     "plugin.crew.tests.test_kimi_probe::test_probe_resolves_the_default_model_when_no_id_is_given",
+     "plugin.crew.tests.test_kimi_probe::test_probe_runner_error_is_unknown",
+     "plugin.crew.tests.test_kimi_probe::test_probe_runs_with_the_review_read_only_controls_outside_the_cwd",
+     "plugin.crew.tests.test_kimi_probe::test_probe_that_cannot_create_its_scratch_directory_is_unknown",
+     "plugin.crew.tests.test_kimi_probe::test_probe_the_providers_own_credential_is_a_login",
+     "plugin.crew.tests.test_kimi_probe::test_probe_timeout_is_unknown",
+     "plugin.crew.tests.test_kimi_probe::test_probe_unparseable_config_is_unknown",
+     "plugin.crew.tests.test_kimi_probe::test_probe_unrecognised_output_is_unknown",
+     "plugin.crew.tests.test_kimi_probe::test_probe_without_tomllib_is_unknown",
+     "plugin.crew.tests.test_kimi_probe::test_redact_masks_key_and_jwt_shapes",
+     "plugin.crew.tests.test_kimi_probe::test_resolve_alias_a_string_provider_of_type_kimi_still_resolves",
+     "plugin.crew.tests.test_kimi_probe::test_resolve_alias_and_the_credential_check_refuse_a_non_string_provider[dict]",
+     "plugin.crew.tests.test_kimi_probe::test_resolve_alias_and_the_credential_check_refuse_a_non_string_provider[int]",
+     "plugin.crew.tests.test_kimi_probe::test_resolve_alias_and_the_credential_check_refuse_a_non_string_provider[list]"
+    ]
+   },
+   {
+    "reason": "Windows file names cannot hold a line break (any byte below 0x20) or the `:` of `outside-scope:`, so no Windows-legal name can forge the line; the escaping is exercised on Linux and macOS.",
+    "tests": [
+     "plugin.crew.tests.test_scope_report::test_a_file_name_cannot_forge_a_scope_line"
+    ]
+   },
+   {
+    "reason": "Windows forbids `\"` in a file name",
+    "tests": [
+     "plugin.crew.tests.test_completion_audit::test_a_stat_dirty_file_whose_name_starts_with_a_quote_is_not_a_change[\"]",
+     "plugin.crew.tests.test_completion_audit::test_a_stat_dirty_file_whose_name_starts_with_a_quote_is_not_a_change[\"a\\\\b\"c.py]",
+     "plugin.crew.tests.test_completion_audit::test_a_stat_dirty_file_whose_name_starts_with_a_quote_is_not_a_change[\"q.py]",
+     "plugin.crew.tests.test_completion_audit::test_an_edited_file_whose_name_starts_with_a_quote_is_a_change",
+     "plugin.crew.tests.test_refresh_check::test_an_untracked_file_git_would_quote_stales_the_graph"
+    ]
+   },
+   {
+    "reason": "Windows has no POSIX permission bits",
+    "tests": [
+     "plugin.crew.tests.test_graph_ignore::test_write_keeps_the_target_mode"
+    ]
+   },
+   {
+    "reason": "Windows has no group/other mode bits: chmod only sets read-only, so 0o664 reads back as 0o666 and there is no mode to keep",
+    "tests": [
+     "plugin.crew.tests.test_crew_tracker::test_board_keeps_its_mode"
+    ]
+   },
+   {
+    "reason": "Windows python already writes CRLF; the agreement maps there are this case for real",
+    "tests": [
+     "plugin.crew.tests.test_promote_gate_literal_match::test_a_union_survives_python_writing_crlf[./deploy.sh]",
+     "plugin.crew.tests.test_promote_gate_literal_match::test_a_union_survives_python_writing_crlf[deploy target=prod]"
+    ]
+   },
+   {
+    "reason": "Windows refuses to unlink a file another handle has open, so this race cannot be staged there; the platform-neutral twin below covers the check on every OS",
+    "tests": [
+     "plugin.crew.tests.test_endpoints::test_a_lock_file_replaced_between_open_and_lock_is_not_trusted"
+    ]
+   },
+   {
+    "reason": "Windows symlinks require privileges or developer mode",
+    "tests": [
+     "plugin.crew.tests.test_crew_orchestrate::test_unsafe_paths[link]",
+     "plugin.crew.tests.test_crew_orchestrate::test_unsafe_paths[linked-dir]"
+    ]
+   },
+   {
+    "reason": "Windows' rename never replaces",
+    "tests": [
+     "plugin.crew.tests.test_crew_tracker_archive::test_rename_note_refuses_where_hard_links_are_unavailable"
+    ]
+   },
+   {
+    "reason": "Windows' rename never replaces a directory",
+    "tests": [
+     "plugin.crew.tests.test_crew_tracker_archive::test_archive_never_replaces_an_empty_destination_that_appears[mkdir-claim]",
+     "plugin.crew.tests.test_crew_tracker_archive::test_archive_never_replaces_an_empty_destination_that_appears[renameat2]"
+    ]
+   },
+   {
+    "reason": "\\repos\\personal\\useful-claude-add-ons\\.crew\\config.json does not exist on this host, so there is no real owner repo config to load",
+    "tests": [
+     "plugin.crew.tests.test_autoclear_sendkeys_removed::test_the_owner_repo_config_loads_with_no_sendkeys_line_and_no_new_line"
+    ]
+   },
+   {
+    "reason": "_posix_process probes with os.kill(pid, 0), which on Windows is CTRL_C_EVENT to the pid's console group - it interrupted the CI shard",
+    "tests": [
+     "plugin.crew.tests.test_crew_inflight::test_unresolvable_ps_is_unmeasured_never_gone"
+    ]
+   },
+   {
+    "reason": "a POSIX shell models the OS variable here",
+    "tests": [
+     "plugin.crew.tests.test_crew_hook_windows::test_an_os_variable_cannot_stand_the_guards_down_on_a_posix_host"
+    ]
+   },
+   {
+    "reason": "a POSIX shell script stands in for git",
+    "tests": [
+     "plugin.crew.tests.test_review_checks::test_git_is_never_taken_from_the_current_directory"
+    ]
+   },
+   {
+    "reason": "a POSIX shell stub models the slow probe",
+    "tests": [
+     "plugin.crew.tests.test_crew_hook_faults::test_a_python_probe_that_eats_the_deadline_is_a_fault_not_an_allow[global-True]",
+     "plugin.crew.tests.test_crew_hook_faults::test_a_python_probe_that_eats_the_deadline_is_a_fault_not_an_allow[none-False]",
+     "plugin.crew.tests.test_crew_hook_faults::test_a_python_probe_that_eats_the_deadline_is_a_fault_not_an_allow[own-True]"
+    ]
+   },
+   {
+    "reason": "a POSIX shell stub models uname here",
+    "tests": [
+     "plugin.crew.tests.test_crew_hook_windows::test_crew_hook_sh_dispatches_when_uname_cannot_be_read_and_os_is_unset",
+     "plugin.crew.tests.test_crew_hook_windows::test_crew_hook_sh_does_not_stand_down_for_a_windows_uname[CYGWIN_NT-10.0]",
+     "plugin.crew.tests.test_crew_hook_windows::test_crew_hook_sh_does_not_stand_down_for_a_windows_uname[MINGW64_NT-10.0-26100]",
+     "plugin.crew.tests.test_crew_hook_windows::test_crew_hook_sh_does_not_stand_down_for_a_windows_uname[MSYS_NT-10.0]",
+     "plugin.crew.tests.test_crew_hook_windows::test_crew_hook_sh_does_not_stand_down_for_an_unknown_uname_with_os_windows_nt[Interix]",
+     "plugin.crew.tests.test_crew_hook_windows::test_crew_hook_sh_does_not_stand_down_for_an_unknown_uname_with_os_windows_nt[]"
+    ]
+   },
+   {
+    "reason": "a backslash is a separator on Windows",
+    "tests": [
+     "plugin.crew.tests.test_crew_coord::test_a_backslash_in_a_posix_path_is_part_of_the_name"
+    ]
+   },
+   {
+    "reason": "a file name holding an undecodable byte cannot exist on Windows: NTFS stores UTF-16 and Python decodes a bytes path as UTF-8, so open() refuses b'k\\xff.pem' before crew_gitignore.py is reached",
+    "tests": [
+     "plugin.crew.tests.test_crew_gitignore::test_undecodable_tracked_name_still_reports_owner_exit_3[cp1252]",
+     "plugin.crew.tests.test_crew_gitignore::test_undecodable_tracked_name_still_reports_owner_exit_3[utf-8]"
+    ]
+   },
+   {
+    "reason": "a newline in a file name is POSIX here",
+    "tests": [
+     "plugin.crew.tests.test_review_checks::test_a_newline_in_a_changed_name_prints_one_line_per_finding",
+     "plugin.crew.tests.test_review_checks::test_a_newline_in_a_powershell_name_never_splits_the_file_list",
+     "plugin.crew.tests.test_review_checks::test_real_pssa_lints_a_name_with_a_newline"
+    ]
+   },
+   {
+    "reason": "a newline in a file name is not portable to Windows",
+    "tests": [
+     "plugin.crew.tests.test_migrate::test_scan_backups_escapes_control_characters_in_an_entry_name"
+    ]
+   },
+   {
+    "reason": "a read-only file is still writable by root",
+    "tests": [
+     "plugin.crew.tests.test_verify_gate_quiet::test_read_only_state_file_prints_the_full_block"
+    ]
+   },
+   {
+    "reason": "a symlink needs no privilege only on POSIX",
+    "tests": [
+     "plugin.crew.tests.test_verify_trust::test_hash_approval_a_symlink_alias_of_a_removed_worktrees_path_is_not_it",
+     "plugin.crew.tests.test_verify_trust::test_hash_approval_a_symlink_put_at_a_removed_worktrees_path_is_not_it",
+     "plugin.crew.tests.test_verify_trust::test_hash_approval_the_windows_realpath_fallback_refuses_a_redirect_at_a_removed_path"
+    ]
+   },
+   {
+    "reason": "a symlink needs privileges on Windows; O_NOFOLLOW is POSIX",
+    "tests": [
+     "plugin.crew.tests.test_crew_tracker_events::test_a_symlink_at_the_ledger_name_is_refused"
+    ]
+   },
+   {
+    "reason": "a symlinked parent needs no privilege only on POSIX",
+    "tests": [
+     "plugin.crew.tests.test_verify_trust::test_hash_approval_a_worktree_reached_through_a_symlinked_parent_is_still_trusted"
+    ]
+   },
+   {
+    "reason": "a user site under HOME is a POSIX layout here",
+    "tests": [
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_a_user_site_under_a_repo_home_never_runs_in_the_probe[args0]",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_a_user_site_under_a_repo_home_never_runs_in_the_probe[args1]",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_a_user_site_under_a_repo_home_never_runs_in_the_probe[args2]"
+    ]
+   },
+   {
+    "reason": "base 768a747a is not reachable here (shallow clone?) - the golden test still ran",
+    "tests": [
+     "plugin.crew.tests.test_crew_resume_hook::test_unarmed_output_matches_base_code_live[clear-machine-false]",
+     "plugin.crew.tests.test_crew_resume_hook::test_unarmed_output_matches_base_code_live[clear-machine-string-true]",
+     "plugin.crew.tests.test_crew_resume_hook::test_unarmed_output_matches_base_code_live[clear-no-machine-file]",
+     "plugin.crew.tests.test_crew_resume_hook::test_unarmed_output_matches_base_code_live[clear-repo-true-only]",
+     "plugin.crew.tests.test_crew_resume_hook::test_unarmed_output_matches_base_code_live[compact-no-machine-file]",
+     "plugin.crew.tests.test_crew_resume_hook::test_unarmed_output_matches_base_code_live[startup-armed]",
+     "plugin.crew.tests.test_crew_resume_hook::test_unarmed_output_matches_base_code_live[startup-no-machine-file]"
+    ]
+   },
+   {
+    "reason": "bash -c stands in for the Bash tool",
+    "tests": [
+     "plugin.crew.tests.test_crew_inflight::test_no_proc_later_call_in_same_session_is_mine[no-ps-CLAUDE_PID]",
+     "plugin.crew.tests.test_crew_inflight::test_no_proc_later_call_in_same_session_is_mine[no-ps]",
+     "plugin.crew.tests.test_crew_inflight::test_no_proc_later_call_in_same_session_is_mine[ps-CLAUDE_PID]",
+     "plugin.crew.tests.test_crew_inflight::test_no_proc_later_call_in_same_session_is_mine[ps]",
+     "plugin.crew.tests.test_crew_inflight::test_no_proc_other_session_is_live[no-ps]",
+     "plugin.crew.tests.test_crew_inflight::test_no_proc_other_session_is_live[ps]"
+    ]
+   },
+   {
+    "reason": "bin/bash.exe prepends /mingw64/bin:/usr/bin ahead of the PATH it is handed, so a shim dir placed first is never reached (see crew_fixtures.resolve_bash_no_prepend). Not attempted on Windows: the usr/b",
+    "tests": [
+     "plugin.crew.tests.test_verify_gate_quiet::test_buffer_that_cannot_be_created_still_says_detail_unavailable",
+     "plugin.crew.tests.test_verify_gate_quiet::test_failed_split_of_the_buffer_prints_everything[grep--a -v]",
+     "plugin.crew.tests.test_verify_gate_quiet::test_failed_split_of_the_buffer_prints_everything[sed-s/^@@crew-detail]"
+    ]
+   },
+   {
+    "reason": "bin/bash.exe prepends /mingw64/bin:/usr/bin ahead of the PATH it is handed, so a shim dir placed first is never reached, and os.chmod cannot mark the shim executable there (see crew_fixtures.resolve_b",
+    "tests": [
+     "plugin.crew.tests.test_verify_gate_sync_payload::test_a_failed_sync_producer_does_not_advance_the_marker[sh]"
+    ]
+   },
+   {
+    "reason": "builds a PATH of symlinks",
+    "tests": [
+     "plugin.crew.tests.test_env_guard::test_bash_wrapper_without_python_or_grep_is_armed"
+    ]
+   },
+   {
+    "reason": "case-insensitive filesystem: T-1 and t-1 are one folder",
+    "tests": [
+     "plugin.crew.tests.test_crew_autopilot_status::test_owner_items_a_case_only_folder_without_its_own_folder_is_listed"
+    ]
+   },
+   {
+    "reason": "case-insensitive filesystem: one folder",
+    "tests": [
+     "plugin.crew.tests.test_crew_autopilot_status::test_owner_items_two_folders_differing_in_case_are_two_tickets"
+    ]
+   },
+   {
+    "reason": "chmod +x has no meaning here",
+    "tests": [
+     "plugin.crew.tests.test_crew_kimi_agent::test_a_chmod_by_kimi_is_exit_8"
+    ]
+   },
+   {
+    "reason": "chmod 000 cannot deny directory reads on Windows or as root",
+    "tests": [
+     "plugin.crew.tests.test_crew_orchestrate::test_unsafe_paths[unreadable]"
+    ]
+   },
+   {
+    "reason": "chmod 000 does not deny a directory listing on Windows",
+    "tests": [
+     "plugin.crew.tests.test_refresh_check::test_a_chmod_000_codemap_dir_is_unknown"
+    ]
+   },
+   {
+    "reason": "chmod 000 does not deny a listing on Windows or to root",
+    "tests": [
+     "plugin.crew.tests.test_crew_diagrams_embed::test_an_unlistable_diagrams_dir_is_unknown"
+    ]
+   },
+   {
+    "reason": "chmod 000 does not deny a read on Windows or to root",
+    "tests": [
+     "plugin.crew.tests.test_crew_diagrams_embed::test_an_unreadable_untargeted_readme_is_unknown_not_fresh"
+    ]
+   },
+   {
+    "reason": "chmod 000 does not stop a lookup on Windows or as root, so an unreadable parent cannot be produced this way here",
+    "tests": [
+     "plugin.crew.tests.test_crew_standards::test_gate_applies_when_the_receipt_cannot_be_looked_up[unreadable-parent]"
+    ]
+   },
+   {
+    "reason": "chmod 000 does not stop reads on Windows or as root, so an unreadable overlay cannot be produced this way here",
+    "tests": [
+     "plugin.crew.tests.test_crew_standards::test_bad_overlay_refuses[unreadable]"
+    ]
+   },
+   {
+    "reason": "chmod 000 does not stop root or Windows from reading; graphifyignore-is-a-directory covers the unreadable case",
+    "tests": [
+     "plugin.crew.tests.test_graph_ignore::test_unknowns_never_read_as_covered[graphifyignore-unreadable]"
+    ]
+   },
+   {
+    "reason": "chmod 000 on a directory is a no-op for real access control in this environment (measured: find still lists a file inside a chmod-000 subtree and exits 0), so this environment cannot reproduce a faili",
+    "tests": [
+     "plugin.crew.tests.test_debugging_method::test_find_polluter_reports_discovery_failure_instead_of_clean"
+    ]
+   },
+   {
+    "reason": "codex is not on PATH here: the codex exec --help probe did not run",
+    "tests": [
+     "plugin.crew.tests.test_external_tool_formats::test_installed_codex_exec_help_lists_the_flags_crew_passes"
+    ]
+   },
+   {
+    "reason": "core.fileMode is false on Windows",
+    "tests": [
+     "plugin.crew.tests.test_refresh_admission::test_an_index_mode_change_with_no_re_anchored_map_is_refused"
+    ]
+   },
+   {
+    "reason": "cygpath present -- these fixtures assume the tr fallback",
+    "tests": [
+     "plugin.crew.tests.test_context_watch_python_resolver::test_drive_letter_fallback_produces_an_absolute_path[D:\\\\a\\\\useful-claude-add-ons\\\\useful-claude-add-ons\\\\plugin\\\\crew\\\\hooks\\\\scripts\\\\_common.sh]",
+     "plugin.crew.tests.test_context_watch_python_resolver::test_drive_letter_fallback_produces_an_absolute_path[D:\\\\a\\\\useful-claude-add-ons\\\\useful-claude-add-ons\\\\plugin\\\\crew\\\\hooks\\\\scripts\\\\role-write-guard.sh]",
+     "plugin.crew.tests.test_context_watch_python_resolver::test_resolver_rejects_a_native_windows_path_with_no_real_target[D:\\\\a\\\\useful-claude-add-ons\\\\useful-claude-add-ons\\\\plugin\\\\crew\\\\hooks\\\\scripts\\\\_common.sh-crew_py_strict() {-crew_py_strict]",
+     "plugin.crew.tests.test_context_watch_python_resolver::test_resolver_rejects_a_native_windows_path_with_no_real_target[D:\\\\a\\\\useful-claude-add-ons\\\\useful-claude-add-ons\\\\plugin\\\\crew\\\\hooks\\\\scripts\\\\role-write-guard.sh-_resolve_role_write_python() {-_resolve_role_write_python]"
+    ]
+   },
+   {
+    "reason": "directories cannot be fsynced on Windows",
+    "tests": [
+     "plugin.crew.tests.test_crew_memory_save::test_the_note_folder_is_fsynced_before_the_pointer"
+    ]
+   },
+   {
+    "reason": "drives the Windows branch with a fake job on POSIX",
+    "tests": [
+     "plugin.crew.tests.test_review_checks::test_a_job_that_cannot_be_made_is_could_not_check",
+     "plugin.crew.tests.test_review_checks::test_a_job_that_cannot_end_after_a_clean_exit_is_could_not_check",
+     "plugin.crew.tests.test_review_checks::test_a_job_that_ends_after_a_clean_exit_returns_the_run",
+     "plugin.crew.tests.test_review_checks::test_a_linter_that_exits_cleanly_still_has_its_job_ended",
+     "plugin.crew.tests.test_review_checks::test_the_windows_timeout_kills_the_whole_job[orphan-exit]",
+     "plugin.crew.tests.test_review_checks::test_the_windows_timeout_kills_the_whole_job[orphan]",
+     "plugin.crew.tests.test_review_run_kimi::test_launch_that_times_out_with_a_job_still_ends_it",
+     "plugin.crew.tests.test_review_run_kimi::test_launch_with_a_job_ends_it_for_a_caller_watching_survivors",
+     "plugin.crew.tests.test_review_run_prereview::test_a_provider_whose_leader_exited_has_its_job_ended_on_timeout"
+    ]
+   },
+   {
+    "reason": "exported shell functions are a POSIX bash feature",
+    "tests": [
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_an_exported_function_named_for_a_word_the_sweep_does_not_use_never_runs[builtin]",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_an_exported_function_named_for_a_word_the_sweep_does_not_use_never_runs[command]",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_an_exported_function_named_for_a_word_the_sweep_does_not_use_never_runs[declare]",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_an_exported_function_named_for_a_word_the_sweep_does_not_use_never_runs[enable]",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_an_exported_function_named_for_a_word_the_sweep_does_not_use_never_runs[eval]",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_an_exported_function_named_for_a_word_the_sweep_does_not_use_never_runs[typeset]",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_an_exported_shell_function_never_runs_ahead_of_the_trust_decision[args0-dirname]",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_an_exported_shell_function_never_runs_ahead_of_the_trust_decision[args0-git]",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_an_exported_shell_function_never_runs_ahead_of_the_trust_decision[args1-dirname]",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_an_exported_shell_function_never_runs_ahead_of_the_trust_decision[args1-git]",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_an_exported_shell_function_never_runs_ahead_of_the_trust_decision[args2-dirname]",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_an_exported_shell_function_never_runs_ahead_of_the_trust_decision[args2-git]",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_no_exported_shell_function_but_the_sweeps_own_words_runs_ahead_of_the_trust_decision[args0]",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_no_exported_shell_function_but_the_sweeps_own_words_runs_ahead_of_the_trust_decision[args1]",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_no_exported_shell_function_but_the_sweeps_own_words_runs_ahead_of_the_trust_decision[args2]"
+    ]
+   },
+   {
+    "reason": "fd 0 is the null device on POSIX only",
+    "tests": [
+     "plugin.crew.tests.test_verify_gate_sync_payload::test_the_rule_child_redirects_stdin_from_devnull[sh]"
+    ]
+   },
+   {
+    "reason": "git here cannot use a linked gitdir: this looks like a linked worktree, but git could not name its main checkout",
+    "tests": [
+     "plugin.crew.tests.test_worktree_config::test_a_lane_whose_git_dir_symlink_is_retargeted_is_asked_again"
+    ]
+   },
+   {
+    "reason": "giving a file to another uid needs root",
+    "tests": [
+     "plugin.crew.tests.test_crew_tracker::test_board_keeps_its_owner",
+     "plugin.crew.tests.test_crew_tracker::test_new_note_takes_its_directory_owner_when_root"
+    ]
+   },
+   {
+    "reason": "got empty parameter set for (dotted, value, ticket)",
+    "tests": [
+     "plugin.crew.tests.test_crew_config_inert::test_an_unimplemented_key_is_named_inert[NOTSET]"
+    ]
+   },
+   {
+    "reason": "got empty parameter set for (prompt)",
+    "tests": [
+     "plugin.crew.tests.test_crew_route::test_rows_for_unknown_subcommands_emit_nothing[NOTSET]"
+    ]
+   },
+   {
+    "reason": "graphify not on PATH - the denylist-never-reaches-the-graph proof DID NOT RUN",
+    "tests": [
+     "plugin.crew.tests.test_graph_ignore_graphify::test_canary_reaches_the_graph_without_the_ignore[code-only]",
+     "plugin.crew.tests.test_graph_ignore_graphify::test_canary_reaches_the_graph_without_the_ignore[update]",
+     "plugin.crew.tests.test_graph_ignore_graphify::test_denylisted_symbols_never_reach_the_graph[code-only]",
+     "plugin.crew.tests.test_graph_ignore_graphify::test_denylisted_symbols_never_reach_the_graph[update]"
+    ]
+   },
+   {
+    "reason": "live Codex probe is opt-in: set CREW_PROBE_LIVE=1 (it spends a real call)",
+    "tests": [
+     "plugin.crew.tests.test_external_tool_formats::test_live_codex_stream_parses"
+    ]
+   },
+   {
+    "reason": "mode 000 does not stop root or Windows; the symlink case covers the branch",
+    "tests": [
+     "plugin.crew.tests.test_status::test_status_says_could_not_tell_for_a_mode_000_manifest"
+    ]
+   },
+   {
+    "reason": "mode bits do not refuse root, and are not Windows ACLs: the unsearchable-directory case cannot be built here",
+    "tests": [
+     "plugin.crew.tests.test_env_guard::test_bash_wrapper_without_python_a_layer_it_cannot_look_at_is_armed"
+    ]
+   },
+   {
+    "reason": "names an fd through /proc",
+    "tests": [
+     "plugin.crew.tests.test_upgrade::test_the_sibling_is_private_before_the_earlier_report_is_written_into_it"
+    ]
+   },
+   {
+    "reason": "needs POSIX modes and a non-root user",
+    "tests": [
+     "plugin.crew.tests.test_crew_memory_save::test_an_unwritable_folder_keeps_full_text_and_blocks_nothing[cache]",
+     "plugin.crew.tests.test_crew_memory_save::test_an_unwritable_folder_keeps_full_text_and_blocks_nothing[memory]",
+     "plugin.crew.tests.test_crew_memory_save::test_an_unwritable_folder_keeps_full_text_and_blocks_nothing[note]"
+    ]
+   },
+   {
+    "reason": "needs a FIFO",
+    "tests": [
+     "plugin.crew.tests.test_standards_export::test_a_fifo_at_an_output_path_does_not_hang_the_check",
+     "plugin.crew.tests.test_verify_trust::test_check_a_named_verify_file_that_is_a_fifo_is_unknown_and_does_not_hang",
+     "plugin.crew.tests.test_verify_trust::test_evaluate_a_fifo_as_the_store_is_unknown_and_does_not_hang"
+    ]
+   },
+   {
+    "reason": "needs a FIFO (POSIX)",
+    "tests": [
+     "plugin.crew.tests.test_verify_gate_stop_fits_budget::test_a_baseline_that_is_a_fifo_refuses_the_turn_without_hanging[sh]"
+    ]
+   },
+   {
+    "reason": "needs a PATH with no interpreter behind the stub, built from /usr/bin symlinks; the two cases above run on Windows",
+    "tests": [
+     "plugin.crew.tests.test_python_probe_signals::test_a_hung_candidate_is_killed_where_read_t_times_out_with_status_1[crew_py]",
+     "plugin.crew.tests.test_python_probe_signals::test_a_hung_candidate_is_killed_where_read_t_times_out_with_status_1[crew_py_strict]",
+     "plugin.crew.tests.test_python_probe_signals::test_a_hung_candidate_is_killed_where_read_t_times_out_with_status_1[role-write-guard-copy]",
+     "plugin.crew.tests.test_python_probe_signals::test_a_hung_candidate_is_still_killed_and_reported_as_no_python[crew_py]",
+     "plugin.crew.tests.test_python_probe_signals::test_a_hung_candidate_is_still_killed_and_reported_as_no_python[crew_py_strict]",
+     "plugin.crew.tests.test_python_probe_signals::test_a_hung_candidate_is_still_killed_and_reported_as_no_python[role-write-guard-copy]"
+    ]
+   },
+   {
+    "reason": "needs a POSIX FIFO",
+    "tests": [
+     "plugin.crew.tests.test_review_prompt::test_a_merge_log_that_is_a_fifo_is_unreadable_and_never_blocks",
+     "plugin.crew.tests.test_review_run_train::test_a_train_state_that_is_a_fifo_refuses_and_never_blocks"
+    ]
+   },
+   {
+    "reason": "needs a POSIX symlink",
+    "tests": [
+     "plugin.crew.tests.test_config_menu::test_delete_refuses_a_symlinked_config",
+     "plugin.crew.tests.test_config_menu::test_restore_refuses_a_symlinked_backup"
+    ]
+   },
+   {
+    "reason": "needs a POSIX symlink and FIFO",
+    "tests": [
+     "plugin.crew.tests.test_config_files::test_restorable_file_refuses_what_is_not_a_regular_file[directory]",
+     "plugin.crew.tests.test_config_files::test_restorable_file_refuses_what_is_not_a_regular_file[fifo]",
+     "plugin.crew.tests.test_config_files::test_restorable_file_refuses_what_is_not_a_regular_file[symlink]"
+    ]
+   },
+   {
+    "reason": "needs a procfs (/proc/self/cmdline) to find the child - NOT run",
+    "tests": [
+     "plugin.crew.tests.test_event_claim_crash_safety::test_the_ps1_probe_timeout_kills_the_launchers_child_too"
+    ]
+   },
+   {
+    "reason": "needs a real symlinked tmp dir resolved under the POSIX rules: normalise_repo_path runs realpath only when windows= matches the host, so windows=False on native Windows is lexical and refuses the C:\\ ",
+    "tests": [
+     "plugin.crew.tests.test_auto_cycle::test_normalise_repo_path_resolves_a_dotdot_after_a_symlinked_component"
+    ]
+   },
+   {
+    "reason": "needs a symlink",
+    "tests": [
+     "plugin.crew.tests.test_review_prepare::test_prepare_a_dispatch_record_that_cannot_be_read_as_a_regular_file_is_could_not_tell"
+    ]
+   },
+   {
+    "reason": "needs a symlink loop",
+    "tests": [
+     "plugin.crew.tests.test_review_prepare::test_prepare_unknown_is_not_empty[dispatch-record]",
+     "plugin.crew.tests.test_review_prepare::test_prepare_unknown_is_not_empty[index]",
+     "plugin.crew.tests.test_review_prepare::test_prepare_unknown_is_not_empty[ledger]",
+     "plugin.crew.tests.test_review_prepare::test_prepare_unknown_is_not_empty[verify-map]"
+    ]
+   },
+   {
+    "reason": "needs bash and POSIX signals",
+    "tests": [
+     "plugin.crew.tests.test_verify_gate_rule_completion::test_a_signalled_gate_leaves_no_record_file",
+     "plugin.crew.tests.test_verify_gate_rule_completion::test_a_signalled_gate_names_the_command_in_flight"
+    ]
+   },
+   {
+    "reason": "needs bash, tr and POSIX signals",
+    "tests": [
+     "plugin.crew.tests.test_verify_gate_rule_completion::test_a_signalled_gate_with_no_rule_in_flight_names_nothing"
+    ]
+   },
+   {
+    "reason": "needs git submodules over a file remote",
+    "tests": [
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_an_approved_submodule_runs_its_rules"
+    ]
+   },
+   {
+    "reason": "needs os.mkfifo (POSIX)",
+    "tests": [
+     "plugin.crew.tests.test_worktree_config::test_a_fifo_commondir_does_not_block",
+     "plugin.crew.tests.test_worktree_config::test_a_fifo_git_pointer_does_not_block"
+    ]
+   },
+   {
+    "reason": "needs os.waitid with WNOWAIT and /proc (Linux); elsewhere a clean exit's leftovers are not ended",
+    "tests": [
+     "plugin.crew.tests.test_review_checks::test_a_failed_output_read_is_could_not_check",
+     "plugin.crew.tests.test_review_checks::test_a_leftover_that_cannot_be_signalled_is_could_not_check",
+     "plugin.crew.tests.test_review_checks::test_a_leftover_that_left_the_group_cannot_hang_the_check",
+     "plugin.crew.tests.test_review_checks::test_a_reaped_linter_s_group_is_never_signalled",
+     "plugin.crew.tests.test_review_checks::test_a_selector_error_still_ends_and_reaps_the_linter",
+     "plugin.crew.tests.test_review_checks::test_the_drain_closes_its_pipes_on_every_path",
+     "plugin.crew.tests.test_review_checks::test_the_post_kill_drain_and_reap_share_one_deadline"
+    ]
+   },
+   {
+    "reason": "needs symlink privilege",
+    "tests": [
+     "plugin.crew.tests.test_standards_export::test_a_symlinked_file_the_export_does_not_own_is_left_alone[False]",
+     "plugin.crew.tests.test_standards_export::test_a_symlinked_file_the_export_does_not_own_is_left_alone[True]",
+     "plugin.crew.tests.test_standards_export::test_a_symlinked_output_is_refused_and_left_alone[AGENTS.md]",
+     "plugin.crew.tests.test_standards_export::test_a_symlinked_output_is_refused_and_left_alone[REVIEW.md]",
+     "plugin.crew.tests.test_standards_export::test_an_opted_in_export_refuses_to_write_through_a_symlinked_directory[docs/review-rules]",
+     "plugin.crew.tests.test_standards_export::test_an_opted_in_export_refuses_to_write_through_a_symlinked_directory[docs]",
+     "plugin.crew.tests.test_standards_export::test_an_unmarked_symlink_in_the_rules_directory_does_not_block_the_export",
+     "plugin.crew.tests.test_standards_export::test_containment_is_by_path_components_not_a_string_prefix",
+     "plugin.crew.tests.test_standards_export::test_orphan_removal_never_follows_a_symlinked_directory"
+    ]
+   },
+   {
+    "reason": "needs time.tzset and the tz database",
+    "tests": [
+     "plugin.crew.tests.test_crew_autopilot_sleep::test_sleep_on_a_fall_back_day_writes_a_record_it_trusts",
+     "plugin.crew.tests.test_crew_autopilot_sleep::test_sleep_on_a_spring_forward_day_ends_at_the_next_valid_instant",
+     "plugin.crew.tests.test_crew_autopilot_sleep::test_the_25_real_hour_backstop_holds_where_a_clock_change_is_two_hours"
+    ]
+   },
+   {
+    "reason": "needs unprivileged symlinks",
+    "tests": [
+     "plugin.crew.tests.test_worktree_config_shell::test_powershell_resolver_never_reads_main_through_a_symlinked_common_dir"
+    ]
+   },
+   {
+    "reason": "no /c mount on this host (expected off Windows/WSL)",
+    "tests": [
+     "plugin.crew.tests.test_context_watch_python_resolver::test_resolver_accepts_a_native_windows_path_to_a_real_target_under_c[D:\\\\a\\\\useful-claude-add-ons\\\\useful-claude-add-ons\\\\plugin\\\\crew\\\\hooks\\\\scripts\\\\_common.sh-crew_py_strict() {-crew_py_strict]",
+     "plugin.crew.tests.test_context_watch_python_resolver::test_resolver_accepts_a_native_windows_path_to_a_real_target_under_c[D:\\\\a\\\\useful-claude-add-ons\\\\useful-claude-add-ons\\\\plugin\\\\crew\\\\hooks\\\\scripts\\\\role-write-guard.sh-_resolve_role_write_python() {-_resolve_role_write_python]"
+    ]
+   },
+   {
+    "reason": "no /proc: a clear waits by design here (T-0042) - NOT run",
+    "tests": [
+     "plugin.crew.tests.test_crew_resume_hook::test_another_session_clear_waits[sh]",
+     "plugin.crew.tests.test_crew_resume_hook::test_armed_and_matching_names_the_exact_command[sh]",
+     "plugin.crew.tests.test_crew_resume_hook::test_the_context_log_records_the_decision",
+     "plugin.crew.tests.test_crew_resume_hook::test_the_writing_session_clear_names_the_command[sh]"
+    ]
+   },
+   {
+    "reason": "no FIFOs here",
+    "tests": [
+     "plugin.crew.tests.test_crew_autopilot_goals::test_propose_refuses_a_file_not_staged_under_work_autopilot[fifo]",
+     "plugin.crew.tests.test_crew_inflight::test_holds_marker_fifo_is_unknown",
+     "plugin.crew.tests.test_crew_triage::test_a_fifo_is_not_read"
+    ]
+   },
+   {
+    "reason": "no FIFOs on this host",
+    "tests": [
+     "plugin.crew.tests.test_review_lint_classes::test_a_fifo_is_an_aborted_file_not_a_hang"
+    ]
+   },
+   {
+    "reason": "no FIFOs on this platform",
+    "tests": [
+     "plugin.crew.tests.test_crew_autopilot_assign::test_assign_refuses_a_fifo_staging_file_without_waiting",
+     "plugin.crew.tests.test_crew_mode::test_real_fifo_never_blocks[machine]",
+     "plugin.crew.tests.test_crew_mode::test_real_fifo_never_blocks[repo]",
+     "plugin.crew.tests.test_crew_mode::test_real_fifo_never_blocks[ticket]",
+     "plugin.crew.tests.test_crew_ticket_mint::test_mint_cli_direction_file_fifo_is_refused_not_waited_on",
+     "plugin.crew.tests.test_crew_tiers::test_a_fifo_at_the_config_path_is_unreadable_and_never_blocks",
+     "plugin.crew.tests.test_crew_tiers::test_explain_never_blocks_on_a_fifo_at_a_config_path[flags0-machine]",
+     "plugin.crew.tests.test_crew_tiers::test_explain_never_blocks_on_a_fifo_at_a_config_path[flags0-repo]",
+     "plugin.crew.tests.test_crew_tiers::test_explain_never_blocks_on_a_fifo_at_a_config_path[flags1-machine]",
+     "plugin.crew.tests.test_crew_tiers::test_explain_never_blocks_on_a_fifo_at_a_config_path[flags1-repo]",
+     "plugin.crew.tests.test_crew_tiers::test_explain_never_blocks_on_a_fifo_at_a_config_path[flags2-machine]",
+     "plugin.crew.tests.test_crew_tiers::test_explain_never_blocks_on_a_fifo_at_a_config_path[flags2-repo]",
+     "plugin.crew.tests.test_migrate::test_read_regular_refuses_a_fifo_without_blocking",
+     "plugin.crew.tests.test_migrate::test_scan_backups_fifo_manifest_is_could_not_tell_and_never_blocks",
+     "plugin.crew.tests.test_review_metrics::test_a_fifo_is_refused_without_blocking",
+     "plugin.crew.tests.test_review_metrics::test_a_fifo_limit_marker_neither_blocks_nor_claims_a_limit"
+    ]
+   },
+   {
+    "reason": "no POSIX character device to link to",
+    "tests": [
+     "plugin.crew.tests.test_recurring_findings::test_data_not_a_regular_file[symlink-to-device]",
+     "plugin.crew.tests.test_recurring_findings::test_read_regular_never_opens_a_non_regular_file[symlink-to-device]",
+     "plugin.crew.tests.test_recurring_findings::test_scope_unknown_spec_not_a_regular_file[symlink-to-device]"
+    ]
+   },
+   {
+    "reason": "no busybox",
+    "tests": [
+     "plugin.crew.tests.test_env_guard_subshell::test_the_shells_agree[shell8-busybox sh -c ]"
+    ]
+   },
+   {
+    "reason": "no ksh",
+    "tests": [
+     "plugin.crew.tests.test_env_guard_subshell::test_the_shells_agree[shell7-ksh -c ]"
+    ]
+   },
+   {
+    "reason": "no mkfifo on this platform",
+    "tests": [
+     "plugin.crew.tests.test_cloud_guard_environments::test_a_special_azure_profile_is_unknown_not_a_hang[fifo]",
+     "plugin.crew.tests.test_cloud_guard_environments::test_a_special_azure_profile_is_unknown_not_a_hang[zero]",
+     "plugin.crew.tests.test_cloud_guard_environments::test_a_special_file_is_unknown_not_a_hang[control]",
+     "plugin.crew.tests.test_cloud_guard_environments::test_a_special_file_is_unknown_not_a_hang[plan-dev-zero]",
+     "plugin.crew.tests.test_cloud_guard_environments::test_a_special_file_is_unknown_not_a_hang[plan-fifo]",
+     "plugin.crew.tests.test_cloud_guard_environments::test_a_special_file_is_unknown_not_a_hang[sidecar-dev-zero]",
+     "plugin.crew.tests.test_cloud_guard_environments::test_a_special_file_is_unknown_not_a_hang[sidecar-fifo]",
+     "plugin.crew.tests.test_cloud_guard_environments::test_a_special_file_is_unknown_not_a_hang[wsfile-dev-zero]",
+     "plugin.crew.tests.test_cloud_guard_environments::test_a_special_file_is_unknown_not_a_hang[wsfile-fifo]"
+    ]
+   },
+   {
+    "reason": "no mksh",
+    "tests": [
+     "plugin.crew.tests.test_env_guard_subshell::test_the_shells_agree[shell6-mksh -c ]"
+    ]
+   },
+   {
+    "reason": "no native tmux (T-0076), and the xdotool sender cannot stand in: this test shims `bash` on PATH, but Git's bin\\bash.exe launcher prepends /mingw64/bin:/usr/bin, so the sender's `bash` always resolves ",
+    "tests": [
+     "plugin.crew.tests.test_auto_cycle::test_the_configured_delay_reaches_the_detached_senders_own_sleep_argument[1]",
+     "plugin.crew.tests.test_auto_cycle::test_the_configured_delay_reaches_the_detached_senders_own_sleep_argument[4]",
+     "plugin.crew.tests.test_auto_cycle::test_the_configured_delay_reaches_the_detached_senders_own_sleep_argument[6]",
+     "plugin.crew.tests.test_auto_cycle::test_the_configured_delay_reaches_the_detached_senders_own_sleep_argument[9]"
+    ]
+   },
+   {
+    "reason": "no native tmux; the pane check has no Windows parent-pid walk and fails closed (T-0076)",
+    "tests": [
+     "plugin.crew.tests.test_auto_cycle::test_a_repo_config_cannot_widen_the_machines_narrowing[onlyRepos-sh]",
+     "plugin.crew.tests.test_auto_cycle::test_a_repo_config_cannot_widen_the_machines_narrowing[onlySessions-sh]",
+     "plugin.crew.tests.test_auto_cycle::test_a_repo_config_listing_itself_arms_nothing_the_machine_did_not[sh]",
+     "plugin.crew.tests.test_auto_cycle::test_a_repo_opt_out_still_wins_inside_the_narrowing[sh]",
+     "plugin.crew.tests.test_auto_cycle::test_a_symlink_to_the_repo_in_only_repos_arms_it[sh]",
+     "plugin.crew.tests.test_auto_cycle::test_a_tmux_pane_must_be_the_one_running_this_session[own-pid-True]",
+     "plugin.crew.tests.test_auto_cycle::test_a_verified_handoff_behind_a_trusted_reading_is_sent[sh]",
+     "plugin.crew.tests.test_auto_cycle::test_the_configured_delay_reaches_the_dry_run_plan_at_several_values[sh-1]",
+     "plugin.crew.tests.test_auto_cycle::test_the_configured_delay_reaches_the_dry_run_plan_at_several_values[sh-4]",
+     "plugin.crew.tests.test_auto_cycle::test_the_configured_delay_reaches_the_dry_run_plan_at_several_values[sh-6]",
+     "plugin.crew.tests.test_auto_cycle::test_the_configured_delay_reaches_the_dry_run_plan_at_several_values[sh-9]",
+     "plugin.crew.tests.test_auto_cycle::test_the_forced_continuation_reaches_auto_clear_with_no_repo_config_json[sh]",
+     "plugin.crew.tests.test_auto_cycle::test_the_machine_can_narrow_auto_clear_to_listed_repos_and_sessions[both-repo-misses-sh]",
+     "plugin.crew.tests.test_auto_cycle::test_the_machine_can_narrow_auto_clear_to_listed_repos_and_sessions[both-session-misses-sh]",
+     "plugin.crew.tests.test_auto_cycle::test_the_machine_can_narrow_auto_clear_to_listed_repos_and_sessions[repo-backslashes-sh]",
+     "plugin.crew.tests.test_auto_cycle::test_the_machine_can_narrow_auto_clear_to_listed_repos_and_sessions[repo-other-sh]",
+     "plugin.crew.tests.test_auto_cycle::test_the_machine_can_narrow_auto_clear_to_listed_repos_and_sessions[repo-parent-sh]",
+     "plugin.crew.tests.test_auto_cycle::test_the_machine_can_narrow_auto_clear_to_listed_repos_and_sessions[repo-relative-dot-sh]",
+     "plugin.crew.tests.test_auto_cycle::test_the_machine_can_narrow_auto_clear_to_listed_repos_and_sessions[repo-trailing-space-sh]",
+     "plugin.crew.tests.test_auto_cycle::test_the_machine_can_narrow_auto_clear_to_listed_repos_and_sessions[repos-empty-sh]",
+     "plugin.crew.tests.test_auto_cycle::test_the_machine_can_narrow_auto_clear_to_listed_repos_and_sessions[repos-not-a-list-sh]",
+     "plugin.crew.tests.test_auto_cycle::test_the_machine_can_narrow_auto_clear_to_listed_repos_and_sessions[session-case-differs-sh]",
+     "plugin.crew.tests.test_auto_cycle::test_the_machine_can_narrow_auto_clear_to_listed_repos_and_sessions[session-other-sh]",
+     "plugin.crew.tests.test_auto_cycle::test_the_machine_can_narrow_auto_clear_to_listed_repos_and_sessions[sessions-empty-sh]",
+     "plugin.crew.tests.test_auto_cycle::test_write_clear_resume_carries_the_next_action_end_to_end[clear-sh]",
+     "plugin.crew.tests.test_auto_cycle::test_write_clear_resume_carries_the_next_action_end_to_end[compact-sh]"
+    ]
+   },
+   {
+    "reason": "no os.mkfifo here",
+    "tests": [
+     "plugin.crew.tests.test_review_run_prereview::test_claude_output_that_is_not_a_regular_file_is_incomplete[fifo]"
+    ]
+   },
+   {
+    "reason": "no os.mkfifo on this platform",
+    "tests": [
+     "plugin.crew.tests.test_crew_memory::test_check_never_opens_a_fifo_device_or_directory",
+     "plugin.crew.tests.test_crew_memory::test_check_stats_before_it_opens",
+     "plugin.crew.tests.test_crew_memory::test_open_regular_refuses_a_fifo_without_blocking"
+    ]
+   },
+   {
+    "reason": "no os.posix_spawn here - NOT run",
+    "tests": [
+     "plugin.crew.tests.test_hermetic_home::test_a_posix_spawn_handed_the_real_home_is_refused"
+    ]
+   },
+   {
+    "reason": "no process group is probed on Windows",
+    "tests": [
+     "plugin.crew.tests.test_review_run_kimi::test_stop_survivors_a_group_already_gone_is_nothing_left_running",
+     "plugin.crew.tests.test_review_run_kimi::test_stop_survivors_a_kill_refused_with_permission_error_is_could_not_tell",
+     "plugin.crew.tests.test_review_run_kimi::test_stop_survivors_that_will_not_die_is_could_not_tell"
+    ]
+   },
+   {
+    "reason": "no writable directory on its own mount",
+    "tests": [
+     "plugin.crew.tests.test_kimi_probe::test_l0708_a_tmpdir_on_its_own_mount_is_outside_every_repository"
+    ]
+   },
+   {
+    "reason": "no zsh",
+    "tests": [
+     "plugin.crew.tests.test_env_guard_subshell::test_the_shells_agree[shell5-zsh -c ]"
+    ]
+   },
+   {
+    "reason": "off Windows crew_shell.run is bash -c; on it the route depends on the host",
+    "tests": [
+     "plugin.crew.tests.test_crew_graph::test_refresh_cli_runs_graphify_from_path_through_bash"
+    ]
+   },
+   {
+    "reason": "os.kill's pid_t is a POSIX type",
+    "tests": [
+     "plugin.crew.tests.test_verify_trust::test_lock_a_pid_between_2_31_and_2_32_is_dead_not_an_exception"
+    ]
+   },
+   {
+    "reason": "os.mkfifo is absent here",
+    "tests": [
+     "plugin.crew.tests.test_recurring_findings::test_data_not_a_regular_file[fifo]",
+     "plugin.crew.tests.test_recurring_findings::test_data_not_a_regular_file[symlink-to-fifo]",
+     "plugin.crew.tests.test_recurring_findings::test_read_regular_never_opens_a_non_regular_file[fifo]",
+     "plugin.crew.tests.test_recurring_findings::test_read_regular_never_opens_a_non_regular_file[symlink-to-fifo]",
+     "plugin.crew.tests.test_recurring_findings::test_read_regular_refuses_a_fifo_swapped_in_after_stat",
+     "plugin.crew.tests.test_recurring_findings::test_scope_unknown_spec_not_a_regular_file[fifo]",
+     "plugin.crew.tests.test_recurring_findings::test_scope_unknown_spec_not_a_regular_file[symlink-to-fifo]"
+    ]
+   },
+   {
+    "reason": "probed with fcntl; the Windows msvcrt branch is NOT tested here",
+    "tests": [
+     "plugin.crew.tests.test_crew_coord::test_identity_update_holds_the_lock_across_read_and_write"
+    ]
+   },
+   {
+    "reason": "process groups are POSIX",
+    "tests": [
+     "plugin.crew.tests.test_review_status::test_run_returns_when_a_child_holds_stdout_past_the_timeout"
+    ]
+   },
+   {
+    "reason": "process-group kill and /proc are POSIX",
+    "tests": [
+     "plugin.crew.tests.test_kimi_probe::test_probe_timeout_kills_a_descendant_that_holds_the_pipe"
+    ]
+   },
+   {
+    "reason": "providers.sh is a bash script; runs where bash is /bin-rooted",
+    "tests": [
+     "plugin.crew.tests.test_kimi_docs::test_providers_sh_reports_kimi_and_probes_only_on_request"
+    ]
+   },
+   {
+    "reason": "reads /proc",
+    "tests": [
+     "plugin.crew.tests.test_review_run_kimi::test_group_alive_ignores_a_zombie_and_sees_a_live_member"
+    ]
+   },
+   {
+    "reason": "reparenting to init or a subreaper is a POSIX behaviour",
+    "tests": [
+     "plugin.crew.tests.test_crew_reaper::test_a_posix_orphan_reparented_to_a_live_process_is_never_ended"
+    ]
+   },
+   {
+    "reason": "review_run.launch's POSIX killpg branch only",
+    "tests": [
+     "plugin.crew.tests.test_review_run_launch::test_killpg_is_skipped_once_the_leader_has_already_exited",
+     "plugin.crew.tests.test_review_run_launch::test_killpg_runs_when_the_leader_is_still_alive",
+     "plugin.crew.tests.test_review_run_launch::test_post_kill_communicate_is_bounded_and_keeps_the_partial_output"
+    ]
+   },
+   {
+    "reason": "root ignores chmod; run under setpriv on a root host",
+    "tests": [
+     "plugin.crew.tests.test_crew_resume::test_a_read_only_author_record_in_a_read_only_directory_waits_as_a_non_root_user"
+    ]
+   },
+   {
+    "reason": "root reads a mode-000 file",
+    "tests": [
+     "plugin.crew.tests.test_crew_inflight::test_holds_marker_unreadable_permissions_is_unknown"
+    ]
+   },
+   {
+    "reason": "root reads a mode-000 file, and NTFS has no mode bits: the file is not unreadable there",
+    "tests": [
+     "plugin.crew.tests.test_review_run_kimi::test_run_kimi_mode_000_ignored_file_spends_no_round"
+    ]
+   },
+   {
+    "reason": "root reads a mode-000 file, and Windows has no mode bits; run as a normal user on POSIX",
+    "tests": [
+     "plugin.crew.tests.test_worktree_config_shell::test_fallback_is_armed_when_the_config_file_cannot_be_read[cloud-guard.sh-cloudGuard-cloud\\\\u0047uard]",
+     "plugin.crew.tests.test_worktree_config_shell::test_fallback_is_armed_when_the_config_file_cannot_be_read[env-guard.sh-envGuard-env\\\\u0047uard]"
+    ]
+   },
+   {
+    "reason": "root searches a chmod 600 directory anyway; setpriv covers it on a root host",
+    "tests": [
+     "plugin.crew.tests.test_crew_resume::test_unsearchable_crew_dir_waits_as_a_non_root_user"
+    ]
+   },
+   {
+    "reason": "root unlinks in a chmod 555 directory anyway; run under setpriv on a root host",
+    "tests": [
+     "plugin.crew.tests.test_crew_resume::test_an_undeletable_author_record_waits_as_a_non_root_user"
+    ]
+   },
+   {
+    "reason": "ruff is not importable by this python, so this real-tool case did not run",
+    "tests": [
+     "plugin.crew.tests.test_review_checks::test_config_is_taken_from_the_bundle_not_the_live_tree",
+     "plugin.crew.tests.test_review_checks::test_path_dependent_config_applies",
+     "plugin.crew.tests.test_review_checks::test_real_ruff_catches_blind_except",
+     "plugin.crew.tests.test_review_checks::test_real_ruff_moved_redefinition_is_not_new",
+     "plugin.crew.tests.test_review_checks::test_real_ruff_unreadable_file_is_could_not_check"
+    ]
+   },
+   {
+    "reason": "semgrep 1.95.0 ships no semgrep-core.exe on native Windows (CI: 'Failed to find semgrep-core.exe'); L-0715 PR B owns a stdlib checker for every host. Skipped on the OS, not on uvx being missing: on an",
+    "tests": [
+     "plugin.crew.tests.test_crew_lint_rules::test_each_rule_matches_its_positive_fixture_and_not_its_negative_one",
+     "plugin.crew.tests.test_crew_lint_rules::test_rules_in_one_fixture_directory_do_not_fire_on_another_rules_fixtures",
+     "plugin.crew.tests.test_review_lint_classes_differential::test_checker_and_semgrep_agree_on_the_corner_cases",
+     "plugin.crew.tests.test_review_lint_classes_differential::test_checker_and_semgrep_agree_on_the_fixtures",
+     "plugin.crew.tests.test_review_lint_classes_differential::test_checker_and_semgrep_agree_on_the_repo_tree",
+     "plugin.crew.tests.test_review_lint_classes_differential::test_known_divergences_are_still_divergent"
+    ]
+   },
+   {
+    "reason": "start-time verification needs /proc",
+    "tests": [
+     "plugin.crew.tests.test_crew_fixtures::test_kill_process_group_does_not_killpg_a_reaped_leaders_pgid",
+     "plugin.crew.tests.test_crew_fixtures::test_kill_process_group_refuses_a_reaped_leader_rather_than_guess",
+     "plugin.crew.tests.test_crew_fixtures::test_kill_process_group_skips_a_pgid_whose_start_time_no_longer_matches",
+     "plugin.crew.tests.test_crew_fixtures::test_kill_process_group_still_signals_when_start_time_matches",
+     "plugin.crew.tests.test_verify_gate_stop_gate_record::test_kill_if_still_same_process_signals_when_start_time_matches",
+     "plugin.crew.tests.test_verify_gate_stop_gate_record::test_kill_if_still_same_process_skips_a_pid_whose_start_time_changed"
+    ]
+   },
+   {
+    "reason": "symlink creation needs privilege on Windows",
+    "tests": [
+     "plugin.crew.tests.test_scope_guard::test_a_bookkeeping_name_linked_outside_the_worktree_is_not_bookkeeping",
+     "plugin.crew.tests.test_scope_guard::test_one_side_of_a_link_being_bookkeeping_does_not_decide[.crew/metrics.md-secret/x.py]",
+     "plugin.crew.tests.test_scope_guard::test_one_side_of_a_link_being_bookkeeping_does_not_decide[other/link.md-.crew/metrics.md]"
+    ]
+   },
+   {
+    "reason": "symlinked PATH fixture is POSIX-only",
+    "tests": [
+     "plugin.crew.tests.test_crew_resume_hook::test_a_later_precompact_with_no_python_leaves_no_manual_record[sh]",
+     "plugin.crew.tests.test_crew_resume_hook::test_a_record_the_shell_could_not_remove_leaves_a_stuck_marker[sh]"
+    ]
+   },
+   {
+    "reason": "symlinks a POSIX bin farm",
+    "tests": [
+     "plugin.crew.tests.test_cloud_guard::test_bash_wrapper_flavour_guard[not-windows-bash]",
+     "plugin.crew.tests.test_cloud_guard::test_bash_wrapper_flavour_guard[not-windows-powershell]",
+     "plugin.crew.tests.test_cloud_guard::test_bash_wrapper_flavour_guard[windows-bash-with-powershell]",
+     "plugin.crew.tests.test_cloud_guard::test_bash_wrapper_flavour_guard[windows-bash]",
+     "plugin.crew.tests.test_cloud_guard::test_bash_wrapper_flavour_guard[windows-powershell-no-twin-with-powershell]",
+     "plugin.crew.tests.test_cloud_guard::test_bash_wrapper_flavour_guard[windows-powershell-no-twin]",
+     "plugin.crew.tests.test_cloud_guard::test_bash_wrapper_flavour_guard[windows-powershell-with-powershell]",
+     "plugin.crew.tests.test_cloud_guard::test_bash_wrapper_flavour_guard[windows-powershell]"
+    ]
+   },
+   {
+    "reason": "symlinks a POSIX hooks farm",
+    "tests": [
+     "plugin.crew.tests.test_env_guard::test_bash_driver_stands_down_for_powershell_on_windows"
+    ]
+   },
+   {
+    "reason": "symlinks and FIFOs need POSIX here",
+    "tests": [
+     "plugin.crew.tests.test_crew_inflight::test_holds_marker_symlink_is_unknown"
+    ]
+   },
+   {
+    "reason": "symlinks and mode bits are POSIX cases",
+    "tests": [
+     "plugin.crew.tests.test_verify_gate_subset_cover::test_tree_metadata_change_after_superset_runs_subset[chmod +x a.py-sh]",
+     "plugin.crew.tests.test_verify_gate_subset_cover::test_tree_metadata_change_after_superset_runs_subset[ln -sfn missing-b link-sh]",
+     "plugin.crew.tests.test_verify_gate_subset_cover::test_tree_snapshot_refuses_a_fifo_without_blocking"
+    ]
+   },
+   {
+    "reason": "symlinks need privileges on Windows",
+    "tests": [
+     "plugin.crew.tests.test_crew_hook_faults::test_a_timing_path_that_is_a_symlink_is_not_followed",
+     "plugin.crew.tests.test_crew_hook_faults::test_a_trace_path_that_is_a_symlink_is_not_followed",
+     "plugin.crew.tests.test_crew_tracker_archive::test_archive_refuses_a_complete_folder_that_is_a_link",
+     "plugin.crew.tests.test_review_checks::test_a_linter_config_that_is_a_symlink_is_could_not_check",
+     "plugin.crew.tests.test_review_checks::test_a_symlink_turned_regular_file_has_no_base",
+     "plugin.crew.tests.test_review_checks::test_a_symlinked_record_is_not_recorded",
+     "plugin.crew.tests.test_review_checks::test_a_verify_map_that_is_a_symlink_in_the_bundle_is_could_not_check",
+     "plugin.crew.tests.test_review_checks::test_an_untracked_map_behind_a_symlinked_crew_directory_is_could_not_check",
+     "plugin.crew.tests.test_review_checks::test_an_untracked_symlinked_verify_map_is_could_not_check",
+     "plugin.crew.tests.test_review_checks::test_read_regular_refuses_a_symlink_at_any_component_below_its_base[1]",
+     "plugin.crew.tests.test_review_checks::test_read_regular_refuses_a_symlink_at_any_component_below_its_base[2]",
+     "plugin.crew.tests.test_review_metrics::test_a_symlinked_crew_dir_is_not_followed",
+     "plugin.crew.tests.test_review_metrics::test_a_symlinked_metrics_file_is_not_followed",
+     "plugin.crew.tests.test_review_run_prereview::test_a_manifest_behind_a_symlinked_scratch_subdirectory_is_could_not_check",
+     "plugin.crew.tests.test_review_run_prereview::test_a_symlinked_parts_directory_is_never_read_as_the_bundle",
+     "plugin.crew.tests.test_review_run_prereview::test_an_unreadable_manifest_at_finish_is_incomplete[symlink]",
+     "plugin.crew.tests.test_review_run_prereview::test_claude_output_that_is_not_a_regular_file_is_incomplete[symlink]"
+    ]
+   },
+   {
+    "reason": "symlinks need privileges on Windows - the symlink case was NOT run",
+    "tests": [
+     "plugin.crew.tests.test_hermetic_home::test_an_open_through_a_symlink_into_the_real_home_is_a_violation"
+    ]
+   },
+   {
+    "reason": "symlinks need privileges on Windows -- NOT tested there",
+    "tests": [
+     "plugin.crew.tests.test_crew_coord::test_a_file_url_and_a_plain_path_to_one_remote_are_one_claim",
+     "plugin.crew.tests.test_crew_coord::test_a_file_url_origin_resolves_like_the_local_path_it_names[encoded]",
+     "plugin.crew.tests.test_crew_coord::test_a_file_url_origin_resolves_like_the_local_path_it_names[file]",
+     "plugin.crew.tests.test_crew_coord::test_a_file_url_origin_resolves_like_the_local_path_it_names[localhost]",
+     "plugin.crew.tests.test_crew_coord::test_an_unlistable_directory_where_case_does_not_matter_is_could_not_tell",
+     "plugin.crew.tests.test_crew_coord::test_every_spelling_of_a_local_origin_is_one_claim[symlink]",
+     "plugin.crew.tests.test_crew_coord::test_every_spelling_of_one_local_repository_resolves_to_one_path[symlink]",
+     "plugin.crew.tests.test_crew_coord::test_two_case_spellings_on_a_case_insensitive_volume_are_one_claim"
+    ]
+   },
+   {
+    "reason": "the /proc probe is Linux-only; this platform was NOT tested",
+    "tests": [
+     "plugin.crew.tests.test_crew_coord::test_linux_probe_another_users_pid_with_unreadable_proc_reads_alive",
+     "plugin.crew.tests.test_crew_coord::test_linux_probe_live_pid_with_unreadable_proc_reads_alive",
+     "plugin.crew.tests.test_crew_coord::test_linux_probe_reads_live_dead_and_zombie",
+     "plugin.crew.tests.test_crew_coord::test_recover_refuses_a_live_pid_whose_proc_is_unreadable"
+    ]
+   },
+   {
+    "reason": "the POSIX branch: chmod is what makes it runnable",
+    "tests": [
+     "plugin.crew.tests.test_crew_fixtures::test_a_posix_shim_is_executable_and_has_no_cmd_twin"
+    ]
+   },
+   {
+    "reason": "the POSIX fake kimi is run by its shebang",
+    "tests": [
+     "plugin.crew.tests.test_kimi_probe::test_probe_through_a_relative_path_entry_launches_the_absolute_exe"
+    ]
+   },
+   {
+    "reason": "the POSIX primitive: real fcntl",
+    "tests": [
+     "plugin.crew.tests.test_endpoints::test_posix_flock_refusing_the_lock_fails_closed[ENOLCK]",
+     "plugin.crew.tests.test_endpoints::test_posix_flock_refusing_the_lock_fails_closed[EOPNOTSUPP]"
+    ]
+   },
+   {
+    "reason": "the POSIX primitive: real flock",
+    "tests": [
+     "plugin.crew.tests.test_endpoints::test_posix_flock_reports_busy_instead_of_blocking"
+    ]
+   },
+   {
+    "reason": "the Windows job-object path is exercised on a Windows host (win-repo-2)",
+    "tests": [
+     "plugin.crew.tests.test_sabotage_harness::test_an_entry_leaves_no_process_behind[overrun]",
+     "plugin.crew.tests.test_sabotage_harness::test_an_entry_leaves_no_process_behind[parent-exited]"
+    ]
+   },
+   {
+    "reason": "the address-space cap is applied on Linux only",
+    "tests": [
+     "plugin.crew.tests.test_cloud_guard_environments::test_run_bounded_caps_the_hook_childs_memory"
+    ]
+   },
+   {
+    "reason": "the base already carries the migrated map; nothing is left to compare",
+    "tests": [
+     "plugin.crew.tests.test_verify_rationale_migration::test_covered_by_map_unchanged",
+     "plugin.crew.tests.test_verify_rationale_migration::test_old_why_text_is_the_doc_section_for_every_rule",
+     "plugin.crew.tests.test_verify_rationale_migration::test_only_id_and_why_differ_from_the_base",
+     "plugin.crew.tests.test_verify_rationale_migration::test_rule_keys_unchanged"
+    ]
+   },
+   {
+    "reason": "the failing-git shim is a POSIX sh script",
+    "tests": [
+     "plugin.crew.tests.test_review_gate::test_gate_is_not_stood_down_when_git_cannot_tell[sh]"
+    ]
+   },
+   {
+    "reason": "the fake gh is a shebang script",
+    "tests": [
+     "plugin.crew.tests.test_ci_receipt::test_cli_exit_codes_and_last_line[failed-1-UNVERIFIED]",
+     "plugin.crew.tests.test_ci_receipt::test_cli_exit_codes_and_last_line[gh-404-3-UNKNOWN]",
+     "plugin.crew.tests.test_ci_receipt::test_cli_exit_codes_and_last_line[verified-0-VERIFIED]"
+    ]
+   },
+   {
+    "reason": "the fd walk is POSIX-only",
+    "tests": [
+     "plugin.crew.tests.test_crew_tracker::test_a_component_with_no_recorded_identity_is_could_not_tell[none-fd]",
+     "plugin.crew.tests.test_crew_tracker::test_a_component_with_no_recorded_identity_is_could_not_tell[short-fd]",
+     "plugin.crew.tests.test_crew_tracker::test_a_recorded_inode_of_zero_is_could_not_tell[fd]",
+     "plugin.crew.tests.test_crew_tracker::test_the_fd_walk_refuses_a_zero_inode_as_could_not_tell[B]",
+     "plugin.crew.tests.test_crew_tracker::test_the_fd_walk_refuses_a_zero_inode_as_could_not_tell[vault]"
+    ]
+   },
+   {
+    "reason": "the fsmonitor hook is a POSIX script",
+    "tests": [
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_a_core_fsmonitor_hook_in_the_repo_config_never_runs_before_the_trust_decision[args0]",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_a_core_fsmonitor_hook_in_the_repo_config_never_runs_before_the_trust_decision[args1]"
+    ]
+   },
+   {
+    "reason": "the git and rm shims are POSIX scripts",
+    "tests": [
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_a_verify_json_swapped_for_the_matcher_and_restored_runs_nothing"
+    ]
+   },
+   {
+    "reason": "the git shim is a POSIX script",
+    "tests": [
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_a_verify_json_rewritten_between_the_two_checks_runs_nothing[False]",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_a_verify_json_rewritten_between_the_two_checks_runs_nothing[True]"
+    ]
+   },
+   {
+    "reason": "the interpreter stand-in is a POSIX script",
+    "tests": [
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_a_python_in_the_main_checkout_of_a_linked_worktree_is_never_run_for_the_trust_check",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_a_python_on_a_repo_path_entry_is_never_run_for_the_trust_check[inside]",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_a_python_on_a_repo_path_entry_is_never_run_for_the_trust_check[relative]",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_a_repo_pythonpath_sitecustomize_never_runs_ahead_of_the_trust_decision[args0]",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_a_repo_pythonpath_sitecustomize_never_runs_ahead_of_the_trust_decision[args1]",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_a_repo_pythonpath_sitecustomize_never_runs_ahead_of_the_trust_decision[args2]",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_a_second_trust_check_that_cannot_run_blocks_with_exit_2",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_a_trust_check_that_cannot_run_never_reaches_the_matcher_on_a_repo_python",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_an_approved_repo_still_runs_with_a_sanctioned_crew_python",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_an_incident_file_never_runs_the_repos_crew_python_ahead_of_the_trust_decision[args0]",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_an_incident_file_never_runs_the_repos_crew_python_ahead_of_the_trust_decision[args1]",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_an_inherited_cache_variable_cannot_pre_seed_the_interpreter[args0]",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_an_inherited_cache_variable_cannot_pre_seed_the_interpreter[args1]",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_an_inherited_cache_variable_cannot_pre_seed_the_interpreter[args2]",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_an_inherited_crew_python_inside_the_repo_cannot_answer_trusted",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_an_open_incident_still_stands_the_gate_down_with_the_proved_python",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_an_untrusted_repo_python_named_by_crew_python_is_never_executed[args0]",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_an_untrusted_repo_python_named_by_crew_python_is_never_executed[args1]",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_never_runs_a_repo_python_that_fails_the_strict_probe[args0]",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_never_runs_a_repo_python_that_fails_the_strict_probe[args1]",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_never_runs_a_repo_python_that_fails_the_strict_probe[args2]",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_price_of_an_approved_repo_still_prices_with_a_sanctioned_python",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_python_only_on_a_repo_path_entry_with_a_verify_json_is_unknown_not_trusted"
+    ]
+   },
+   {
+    "reason": "the link-then-park move is POSIX's",
+    "tests": [
+     "plugin.crew.tests.test_config_files::test_move_aside_keeps_a_foreign_file_through_a_second_replacement",
+     "plugin.crew.tests.test_config_files::test_move_aside_keeps_the_backup_when_the_put_back_fails",
+     "plugin.crew.tests.test_config_files::test_move_aside_puts_back_a_file_that_replaced_the_source",
+     "plugin.crew.tests.test_config_files::test_move_aside_undoes_the_link_while_the_source_is_untouched",
+     "plugin.crew.tests.test_config_menu::test_delete_move_back_displaced_by_a_replaced_path_does_not_say_moved_back",
+     "plugin.crew.tests.test_config_menu::test_delete_move_back_displaced_with_the_path_gone_does_not_say_moved_back",
+     "plugin.crew.tests.test_config_menu::test_delete_reports_a_foreign_file_kept_during_the_move",
+     "plugin.crew.tests.test_config_menu::test_restore_reports_a_foreign_file_kept_during_its_move_aside"
+    ]
+   },
+   {
+    "reason": "the link-then-unlink move is POSIX only",
+    "tests": [
+     "plugin.crew.tests.test_crew_tracker_archive::test_a_note_under_both_names_is_kept_when_a_later_check_refuses",
+     "plugin.crew.tests.test_crew_tracker_archive::test_a_two_name_note_replaced_after_the_check_is_not_removed",
+     "plugin.crew.tests.test_crew_tracker_archive::test_archive_completes_a_note_left_under_both_names"
+    ]
+   },
+   {
+    "reason": "the memory cap is enforced on Linux 4.7+ only",
+    "tests": [
+     "plugin.crew.tests.test_sabotage_harness::test_run_target_runs_the_entry_under_the_memory_cap"
+    ]
+   },
+   {
+    "reason": "the no-python POSIX path is not a Windows path (B10)",
+    "tests": [
+     "plugin.crew.tests.test_crew_hook_faults::test_with_no_python_a_crashed_guard_is_a_fault[none-False]",
+     "plugin.crew.tests.test_crew_hook_faults::test_with_no_python_a_crashed_guard_is_a_fault[own-True]",
+     "plugin.crew.tests.test_crew_hook_faults::test_with_no_python_a_stdin_that_never_closes_is_a_fault[none-False]",
+     "plugin.crew.tests.test_crew_hook_faults::test_with_no_python_a_stdin_that_never_closes_is_a_fault[own-True]",
+     "plugin.crew.tests.test_crew_hook_faults::test_with_no_python_a_wedged_guard_is_a_fault_at_the_deadline[none-False]",
+     "plugin.crew.tests.test_crew_hook_faults::test_with_no_python_a_wedged_guard_is_a_fault_at_the_deadline[own-True]",
+     "plugin.crew.tests.test_crew_hook_faults::test_with_no_python_the_approval_hook_crashing_is_a_fault_on_user_prompt_submit[none-False]",
+     "plugin.crew.tests.test_crew_hook_faults::test_with_no_python_the_approval_hook_crashing_is_a_fault_on_user_prompt_submit[own-True]",
+     "plugin.crew.tests.test_crew_hook_faults::test_with_no_python_the_scripts_own_fallbacks_decide[inherited-True]",
+     "plugin.crew.tests.test_crew_hook_faults::test_with_no_python_the_scripts_own_fallbacks_decide[none-False]",
+     "plugin.crew.tests.test_crew_hook_faults::test_with_no_python_the_scripts_own_fallbacks_decide[own-True]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[Notification/idle.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[Notification/idle.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[Notification/permission.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[Notification/permission.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PostToolUse/codex-apply-patch.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PostToolUse/codex-apply-patch.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PostToolUse/codex-grep-no-match.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PostToolUse/codex-grep-no-match.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PostToolUse/codex-vault.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PostToolUse/codex-vault.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PostToolUse/edit.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PostToolUse/edit.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PostToolUse/grep-no-match.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PostToolUse/grep-no-match.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PostToolUse/mcp-obsidian.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PostToolUse/mcp-obsidian.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PostToolUse/read.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PostToolUse/read.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreCompact/manual.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreCompact/manual.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/bash-approval-forgery.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/bash-approval-forgery.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/bash-cloud-blocked+bom.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/bash-cloud-blocked+bom.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/bash-cloud-blocked+crlf.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/bash-cloud-blocked+crlf.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/bash-cloud-blocked+malformed.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/bash-cloud-blocked+malformed.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/bash-cloud-blocked+nonascii.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/bash-cloud-blocked+nonascii.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/bash-cloud-blocked.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/bash-cloud-blocked.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/bash-declared-deploy-allowed.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/bash-declared-deploy-allowed.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/bash-declared-deploy.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/bash-declared-deploy.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/bash-env-dump.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/bash-env-dump.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/bash-out-of-touch-redirect.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/bash-out-of-touch-redirect.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/bash-plain.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/bash-plain.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/edit-in-touch.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/edit-in-touch.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/edit-out-of-touch.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/edit-out-of-touch.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/edit-restricted-role.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/edit-restricted-role.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/multiedit-in-touch.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/multiedit-in-touch.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/multiedit-out-of-touch.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/multiedit-out-of-touch.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/notebookedit-in-touch.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/notebookedit-in-touch.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/notebookedit-out-of-touch.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/notebookedit-out-of-touch.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/powershell-cloud-blocked.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/powershell-cloud-blocked.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/powershell-declared-deploy.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/powershell-declared-deploy.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/powershell-plain.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/powershell-plain.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/read-no-match.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/read-no-match.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/write-in-touch.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/write-in-touch.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/write-out-of-touch+bom.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/write-out-of-touch+bom.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/write-out-of-touch+crlf.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/write-out-of-touch+crlf.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/write-out-of-touch+malformed.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/write-out-of-touch+malformed.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/write-out-of-touch+nonascii.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/write-out-of-touch+nonascii.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/write-out-of-touch.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/write-out-of-touch.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/write-restricted-role.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[PreToolUse/write-restricted-role.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[SessionStart/clear.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[SessionStart/clear.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[SessionStart/codex-session.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[SessionStart/codex-session.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[SessionStart/compact.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[SessionStart/compact.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[SessionStart/startup.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[SessionStart/startup.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[Stop/clean-tree.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[Stop/clean-tree.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[Stop/unmapped-change.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[Stop/unmapped-change.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[SubagentStart/reviewer.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[SubagentStart/reviewer.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[UserPromptSubmit/approve-ticket.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[UserPromptSubmit/approve-ticket.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[UserPromptSubmit/approve-unknown.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[UserPromptSubmit/approve-unknown.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[UserPromptSubmit/plain+bom.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[UserPromptSubmit/plain+bom.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[UserPromptSubmit/plain+crlf.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[UserPromptSubmit/plain+crlf.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[UserPromptSubmit/plain+malformed.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[UserPromptSubmit/plain+malformed.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[UserPromptSubmit/plain+nonascii.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[UserPromptSubmit/plain+nonascii.unarmed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[UserPromptSubmit/plain.armed]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_without_python_matches_the_recorded_no_python_outcome[UserPromptSubmit/plain.unarmed]"
+    ]
+   },
+   {
+    "reason": "the ownership check is POSIX only",
+    "tests": [
+     "plugin.crew.tests.test_verify_trust::test_evaluate_a_top_level_owned_by_another_user_is_untrusted"
+    ]
+   },
+   {
+    "reason": "the pid probe reads /proc",
+    "tests": [
+     "plugin.crew.tests.test_crew_inflight::test_beat_loop_exits_when_holder_gone",
+     "plugin.crew.tests.test_crew_inflight::test_holds_dead_pid_same_ns_is_stale",
+     "plugin.crew.tests.test_crew_inflight::test_holds_other_pidns_is_unmeasured_not_gone",
+     "plugin.crew.tests.test_crew_inflight::test_holds_pid_reused_is_stale",
+     "plugin.crew.tests.test_crew_inflight::test_holds_zombie_is_stale"
+    ]
+   },
+   {
+    "reason": "the pinned move is POSIX only",
+    "tests": [
+     "plugin.crew.tests.test_crew_tracker_archive::test_a_complete_folder_swapped_during_the_move_is_reported"
+    ]
+   },
+   {
+    "reason": "the planted tools are POSIX scripts",
+    "tests": [
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_a_tool_planted_in_a_repo_path_dir_never_runs_ahead_of_the_trust_decision[args0]",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_a_tool_planted_in_a_repo_path_dir_never_runs_ahead_of_the_trust_decision[args1]",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_a_tool_planted_in_a_repo_path_dir_never_runs_ahead_of_the_trust_decision[args2]",
+     "plugin.crew.tests.test_verify_gate_trust::test_gate_an_approved_repo_still_finds_a_tool_in_its_own_path_dir_for_a_rule"
+    ]
+   },
+   {
+    "reason": "the race is injected through os.link, POSIX's move",
+    "tests": [
+     "plugin.crew.tests.test_config_menu::test_delete_move_back_displaced_names_where_the_original_is"
+    ]
+   },
+   {
+    "reason": "the sh launcher is not a Windows path",
+    "tests": [
+     "plugin.crew.tests.test_crew_hook_faults::test_the_sh_launcher_check_is_armed_when_home_is_unset",
+     "plugin.crew.tests.test_hooks_json_shape::test_the_no_python_list_in_crew_hook_sh_equals_the_table[Notification-claude]",
+     "plugin.crew.tests.test_hooks_json_shape::test_the_no_python_list_in_crew_hook_sh_equals_the_table[Notification-codex]",
+     "plugin.crew.tests.test_hooks_json_shape::test_the_no_python_list_in_crew_hook_sh_equals_the_table[PostToolUse-claude]",
+     "plugin.crew.tests.test_hooks_json_shape::test_the_no_python_list_in_crew_hook_sh_equals_the_table[PostToolUse-codex]",
+     "plugin.crew.tests.test_hooks_json_shape::test_the_no_python_list_in_crew_hook_sh_equals_the_table[PreCompact-claude]",
+     "plugin.crew.tests.test_hooks_json_shape::test_the_no_python_list_in_crew_hook_sh_equals_the_table[PreCompact-codex]",
+     "plugin.crew.tests.test_hooks_json_shape::test_the_no_python_list_in_crew_hook_sh_equals_the_table[PreToolUse-claude]",
+     "plugin.crew.tests.test_hooks_json_shape::test_the_no_python_list_in_crew_hook_sh_equals_the_table[PreToolUse-codex]",
+     "plugin.crew.tests.test_hooks_json_shape::test_the_no_python_list_in_crew_hook_sh_equals_the_table[SessionStart-claude]",
+     "plugin.crew.tests.test_hooks_json_shape::test_the_no_python_list_in_crew_hook_sh_equals_the_table[SessionStart-codex]",
+     "plugin.crew.tests.test_hooks_json_shape::test_the_no_python_list_in_crew_hook_sh_equals_the_table[Stop-claude]",
+     "plugin.crew.tests.test_hooks_json_shape::test_the_no_python_list_in_crew_hook_sh_equals_the_table[Stop-codex]",
+     "plugin.crew.tests.test_hooks_json_shape::test_the_no_python_list_in_crew_hook_sh_equals_the_table[SubagentStart-claude]",
+     "plugin.crew.tests.test_hooks_json_shape::test_the_no_python_list_in_crew_hook_sh_equals_the_table[SubagentStart-codex]",
+     "plugin.crew.tests.test_hooks_json_shape::test_the_no_python_list_in_crew_hook_sh_equals_the_table[UserPromptSubmit-claude]",
+     "plugin.crew.tests.test_hooks_json_shape::test_the_no_python_list_in_crew_hook_sh_equals_the_table[UserPromptSubmit-codex]",
+     "plugin.crew.tests.test_hooks_json_shape::test_the_no_python_tool_matcher_runs_a_row_it_cannot_judge[-Bash-True]",
+     "plugin.crew.tests.test_hooks_json_shape::test_the_no_python_tool_matcher_runs_a_row_it_cannot_judge[@vault-Read-False]",
+     "plugin.crew.tests.test_hooks_json_shape::test_the_no_python_tool_matcher_runs_a_row_it_cannot_judge[@vault-mcp__obsidian__search-True]",
+     "plugin.crew.tests.test_hooks_json_shape::test_the_no_python_tool_matcher_runs_a_row_it_cannot_judge[Bash--True]",
+     "plugin.crew.tests.test_hooks_json_shape::test_the_no_python_tool_matcher_runs_a_row_it_cannot_judge[Write|Edit-Bash-False]",
+     "plugin.crew.tests.test_hooks_json_shape::test_the_no_python_tool_matcher_runs_a_row_it_cannot_judge[Write|Edit-Edit-True]",
+     "plugin.crew.tests.test_hooks_json_shape::test_the_no_python_tool_matcher_runs_a_row_it_cannot_judge[mcp__.*(x|y)-Read-True]"
+    ]
+   },
+   {
+    "reason": "the stand-in junction is a symlink",
+    "tests": [
+     "plugin.crew.tests.test_verify_trust::test_hash_approval_the_windows_fallback_refuses_a_junction_above_the_removed_path"
+    ]
+   },
+   {
+    "reason": "the tmux path is POSIX-only - NOT run here",
+    "tests": [
+     "plugin.crew.tests.test_resume_typing::test_a_busy_pane_that_turns_ready_is_typed",
+     "plugin.crew.tests.test_resume_typing::test_both_flavours_type_at_most_once",
+     "plugin.crew.tests.test_resume_typing::test_context_hook_names_the_typing_on_compact",
+     "plugin.crew.tests.test_resume_typing::test_decide_wait_is_logged_and_types_nothing",
+     "plugin.crew.tests.test_resume_typing::test_nonempty_input_line_refuses",
+     "plugin.crew.tests.test_resume_typing::test_probe_timeout_refuses",
+     "plugin.crew.tests.test_resume_typing::test_record_failure_types_nothing",
+     "plugin.crew.tests.test_resume_typing::test_resume_mode_runs_in_each_flavour_despite_claim",
+     "plugin.crew.tests.test_resume_typing::test_resume_plan_command_is_rendered_prompt",
+     "plugin.crew.tests.test_resume_typing::test_resume_plan_refuses_non_ancestor_pane",
+     "plugin.crew.tests.test_resume_typing::test_resume_plan_send_on_tmux_ancestor_pane",
+     "plugin.crew.tests.test_resume_typing::test_second_run_same_handoff_types_nothing",
+     "plugin.crew.tests.test_resume_typing::test_types_rendered_prompt_via_tmux_stub",
+     "plugin.crew.tests.test_resume_typing::test_types_rendered_prompt_when_git_bash_path_conversion_is_off[1]",
+     "plugin.crew.tests.test_resume_typing::test_types_rendered_prompt_when_git_bash_path_conversion_is_off[]"
+    ]
+   },
+   {
+    "reason": "the tmux resume path is POSIX-only - NOT run here",
+    "tests": [
+     "plugin.crew.tests.test_autoclear_binding::test_resume_headless_child_types_nothing[headless-child]",
+     "plugin.crew.tests.test_autoclear_binding::test_resume_headless_child_types_nothing[own-terminal]",
+     "plugin.crew.tests.test_autoclear_binding::test_resume_unknown_session_types_nothing"
+    ]
+   },
+   {
+    "reason": "the tmux sender is POSIX-only - NOT run here",
+    "tests": [
+     "plugin.crew.tests.test_autoclear_binding::test_spawn_inhibit_spawns_the_sender_but_types_nothing"
+    ]
+   },
+   {
+    "reason": "this filesystem cannot hold a name with cr",
+    "tests": [
+     "plugin.crew.tests.test_graph_ignore::test_write_never_splits_a_line_on_a_hostile_name[cr]"
+    ]
+   },
+   {
+    "reason": "this filesystem cannot hold a name with ff",
+    "tests": [
+     "plugin.crew.tests.test_graph_ignore::test_write_never_splits_a_line_on_a_hostile_name[ff]"
+    ]
+   },
+   {
+    "reason": "this filesystem cannot hold a name with fs",
+    "tests": [
+     "plugin.crew.tests.test_graph_ignore::test_write_never_splits_a_line_on_a_hostile_name[fs]"
+    ]
+   },
+   {
+    "reason": "this filesystem cannot hold a name with lf",
+    "tests": [
+     "plugin.crew.tests.test_graph_ignore::test_write_never_splits_a_line_on_a_hostile_name[lf]"
+    ]
+   },
+   {
+    "reason": "this filesystem cannot hold a name with tab-inside",
+    "tests": [
+     "plugin.crew.tests.test_graph_ignore::test_write_never_splits_a_line_on_a_hostile_name[tab-inside]"
+    ]
+   },
+   {
+    "reason": "this filesystem cannot hold a name with vt",
+    "tests": [
+     "plugin.crew.tests.test_graph_ignore::test_write_never_splits_a_line_on_a_hostile_name[vt]"
+    ]
+   },
+   {
+    "reason": "this filesystem is case-insensitive: Repo.git and repo.git are one directory here",
+    "tests": [
+     "plugin.crew.tests.test_crew_coord::test_two_local_repositories_never_share_a_claim[case]"
+    ]
+   },
+   {
+    "reason": "this filesystem records no executable bit",
+    "tests": [
+     "plugin.crew.tests.test_refresh_admission::test_the_mode_git_would_commit_decides_whatever_file_mode_says[file_mode-true-disk]"
+    ]
+   },
+   {
+    "reason": "this models the routing; the native run is the other test",
+    "tests": [
+     "plugin.crew.tests.test_crew_hook_windows::test_a_power_shell_cloud_call_is_judged_by_cloud_guard_sh_and_denied"
+    ]
+   },
+   {
+    "reason": "this platform cannot hold a non-UTF-8 symlink name",
+    "tests": [
+     "plugin.crew.tests.test_graph_ignore::test_a_non_utf8_name_under_strict_utf8_stdout_is_unknown_not_a_crash"
+    ]
+   },
+   {
+    "reason": "this python launcher does not show the bug, so there is nothing to guard",
+    "tests": [
+     "plugin.crew.tests.test_stdin_guard::test_probe_fails_without_guard_so_the_test_above_proves_something"
+    ]
+   },
+   {
+    "reason": "tmux is not on PATH on this host, so this case can only be PROVED armed by actually resolving a method - see test_in_scope_decides_the_scope_matrix_with_no_subprocess_on_every_os for the narrowing dec",
+    "tests": [
+     "plugin.crew.tests.test_auto_cycle::test_the_machine_can_narrow_auto_clear_to_listed_repos_and_sessions[absent-sh]",
+     "plugin.crew.tests.test_auto_cycle::test_the_machine_can_narrow_auto_clear_to_listed_repos_and_sessions[both-match-sh]",
+     "plugin.crew.tests.test_auto_cycle::test_the_machine_can_narrow_auto_clear_to_listed_repos_and_sessions[null-sh]",
+     "plugin.crew.tests.test_auto_cycle::test_the_machine_can_narrow_auto_clear_to_listed_repos_and_sessions[repo-listed-sh]",
+     "plugin.crew.tests.test_auto_cycle::test_the_machine_can_narrow_auto_clear_to_listed_repos_and_sessions[repo-trailing-sep-sh]",
+     "plugin.crew.tests.test_auto_cycle::test_the_machine_can_narrow_auto_clear_to_listed_repos_and_sessions[session-listed-sh]"
+    ]
+   },
+   {
+    "reason": "tr fallback resolves to /c/<token>/python.exe; needs a writable /c mount",
+    "tests": [
+     "plugin.crew.tests.test_verify_gate_python3_shim::test_a_native_windows_sys_executable_path_is_accepted_and_works"
+    ]
+   },
+   {
+    "reason": "uses /bin/false as the signer",
+    "tests": [
+     "plugin.crew.tests.test_conftest_git_isolation::test_a_fixture_commit_does_not_sign_under_a_signing_global_config",
+     "plugin.crew.tests.test_conftest_git_isolation::test_a_fixture_tag_does_not_sign_under_a_signing_global_config"
+    ]
+   },
+   {
+    "reason": "wsl.exe is on PATH but listed no distribution (exit 0, 0 bytes): its output encoding was researched, not probed",
+    "tests": [
+     "plugin.crew.tests.test_external_tool_formats::test_wsl_list_is_utf16_unless_wsl_utf8"
+    ]
+   }
+  ],
+  "slow": [
+   {
+    "reason": "NTFS rejects a newline in a filename; the git-only variant below covers Windows (T-0076)",
+    "tests": [
+     "plugin.crew.tests.test_completion_audit::test_a_filename_with_newlines_cannot_add_lines[sh]"
+    ]
+   },
+   {
+    "reason": "PATH shims are POSIX scripts",
+    "tests": [
+     "plugin.crew.tests.test_promote_gate_review::test_a_hung_receipt_check_blocks_within_the_hook_timeout[ps1]",
+     "plugin.crew.tests.test_promote_gate_review::test_a_slow_first_git_probe_counts_against_the_deadline",
+     "plugin.crew.tests.test_promote_gate_review::test_a_slow_python_plus_a_hung_check_still_ends_inside_the_hook_timeout[ps1]",
+     "plugin.crew.tests.test_promote_gate_review::test_a_slow_python_plus_a_hung_check_still_ends_inside_the_hook_timeout[sh]"
+    ]
+   },
+   {
+    "reason": "in-process: the race is staged by replacing read_contract",
+    "tests": [
+     "plugin.crew.tests.test_scope_guard::test_touch_is_judged_from_the_bytes_the_approval_hashed[sh]"
+    ]
+   },
+   {
+    "reason": "no POSIX bash - crew-hook.sh was NOT run",
+    "tests": [
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[Notification/idle.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[Notification/idle.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[Notification/permission.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[Notification/permission.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PostToolUse/codex-apply-patch.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PostToolUse/codex-apply-patch.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PostToolUse/codex-grep-no-match.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PostToolUse/codex-grep-no-match.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PostToolUse/codex-vault.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PostToolUse/codex-vault.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PostToolUse/edit.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PostToolUse/edit.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PostToolUse/grep-no-match.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PostToolUse/grep-no-match.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PostToolUse/mcp-obsidian.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PostToolUse/mcp-obsidian.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PostToolUse/read.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PostToolUse/read.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreCompact/manual.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreCompact/manual.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/bash-approval-forgery.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/bash-approval-forgery.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/bash-cloud-blocked+bom.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/bash-cloud-blocked+bom.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/bash-cloud-blocked+crlf.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/bash-cloud-blocked+crlf.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/bash-cloud-blocked+malformed.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/bash-cloud-blocked+malformed.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/bash-cloud-blocked+nonascii.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/bash-cloud-blocked+nonascii.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/bash-cloud-blocked.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/bash-cloud-blocked.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/bash-declared-deploy-allowed.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/bash-declared-deploy-allowed.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/bash-declared-deploy.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/bash-declared-deploy.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/bash-env-dump.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/bash-env-dump.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/bash-out-of-touch-redirect.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/bash-out-of-touch-redirect.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/bash-plain.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/bash-plain.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/edit-in-touch.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/edit-in-touch.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/edit-out-of-touch.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/edit-out-of-touch.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/edit-restricted-role.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/edit-restricted-role.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/multiedit-in-touch.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/multiedit-in-touch.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/multiedit-out-of-touch.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/multiedit-out-of-touch.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/notebookedit-in-touch.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/notebookedit-in-touch.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/notebookedit-out-of-touch.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/notebookedit-out-of-touch.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/powershell-cloud-blocked.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/powershell-cloud-blocked.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/powershell-declared-deploy.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/powershell-declared-deploy.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/powershell-plain.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/powershell-plain.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/read-no-match.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/read-no-match.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/write-in-touch.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/write-in-touch.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/write-out-of-touch+bom.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/write-out-of-touch+bom.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/write-out-of-touch+crlf.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/write-out-of-touch+crlf.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/write-out-of-touch+malformed.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/write-out-of-touch+malformed.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/write-out-of-touch+nonascii.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/write-out-of-touch+nonascii.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/write-out-of-touch.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/write-out-of-touch.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/write-restricted-role.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[PreToolUse/write-restricted-role.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[SessionStart/clear.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[SessionStart/clear.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[SessionStart/codex-session.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[SessionStart/codex-session.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[SessionStart/compact.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[SessionStart/compact.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[SessionStart/startup.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[SessionStart/startup.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[Stop/clean-tree.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[Stop/clean-tree.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[Stop/unmapped-change.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[Stop/unmapped-change.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[SubagentStart/reviewer.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[SubagentStart/reviewer.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[UserPromptSubmit/approve-ticket.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[UserPromptSubmit/approve-ticket.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[UserPromptSubmit/approve-unknown.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[UserPromptSubmit/approve-unknown.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[UserPromptSubmit/plain+bom.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[UserPromptSubmit/plain+bom.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[UserPromptSubmit/plain+crlf.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[UserPromptSubmit/plain+crlf.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[UserPromptSubmit/plain+malformed.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[UserPromptSubmit/plain+malformed.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[UserPromptSubmit/plain+nonascii.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[UserPromptSubmit/plain+nonascii.unarmed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[UserPromptSubmit/plain.armed-ps1]",
+     "plugin.crew.tests.test_crew_hook_parity::test_launcher_matches_the_golden_result[UserPromptSubmit/plain.unarmed-ps1]"
+    ]
+   },
+   {
+    "reason": "no native tmux; the pane check has no Windows parent-pid walk and fails closed (T-0076)",
+    "tests": [
+     "plugin.crew.tests.test_auto_cycle::test_a_numeric_string_delay_is_accepted_silently[sh]",
+     "plugin.crew.tests.test_auto_cycle::test_an_empty_delay_seconds_array_is_logged_and_the_default_still_applies[sh]",
+     "plugin.crew.tests.test_auto_cycle::test_an_unrecognised_autoclear_key_is_logged_and_the_default_still_applies[sh]",
+     "plugin.crew.tests.test_auto_cycle::test_an_unusable_delay_seconds_is_logged_and_the_default_still_applies[sh]",
+     "plugin.crew.tests.test_auto_cycle::test_no_clear_without_a_verified_handoff_and_a_trusted_reading[no-handoff-has not been written-sh]",
+     "plugin.crew.tests.test_auto_cycle::test_no_clear_without_a_verified_handoff_and_a_trusted_reading[no-marker-no wrap-up was requested-sh]",
+     "plugin.crew.tests.test_auto_cycle::test_no_clear_without_a_verified_handoff_and_a_trusted_reading[no-session-no session id-sh]",
+     "plugin.crew.tests.test_auto_cycle::test_no_clear_without_a_verified_handoff_and_a_trusted_reading[older-handoff-predates-sh]",
+     "plugin.crew.tests.test_auto_cycle::test_no_clear_without_a_verified_handoff_and_a_trusted_reading[other-session-different session-sh]",
+     "plugin.crew.tests.test_auto_cycle::test_no_clear_without_a_verified_handoff_and_a_trusted_reading[skeleton-skeleton-sh]",
+     "plugin.crew.tests.test_auto_cycle::test_no_clear_without_a_verified_handoff_and_a_trusted_reading[stub-handoff-minHandoffLines-sh]",
+     "plugin.crew.tests.test_auto_cycle::test_no_clear_without_a_verified_handoff_and_a_trusted_reading[untrusted-not trustworthy-sh]",
+     "plugin.crew.tests.test_auto_cycle::test_no_clear_without_a_verified_handoff_and_a_trusted_reading[zero-byte-marker-empty or not JSON-sh]",
+     "plugin.crew.tests.test_auto_cycle::test_only_the_machine_can_opt_in_and_a_repo_can_only_opt_out[False-True-sh]",
+     "plugin.crew.tests.test_auto_cycle::test_only_the_machine_can_opt_in_and_a_repo_can_only_opt_out[None-True-sh]",
+     "plugin.crew.tests.test_auto_cycle::test_only_the_machine_can_opt_in_and_a_repo_can_only_opt_out[True-False-sh]",
+     "plugin.crew.tests.test_auto_cycle::test_only_the_machine_can_opt_in_and_a_repo_can_only_opt_out[true-None-sh]",
+     "plugin.crew.tests.test_auto_cycle::test_the_forced_continuation_hands_over_to_auto_clear[sh]"
+    ]
+   },
+   {
+    "reason": "owner-pid matching needs an ancestor walk the bash flavour has no Windows branch for (_ppid, crew_autocycle.py); it fails closed there (T-0076)",
+    "tests": [
+     "plugin.crew.tests.test_auto_cycle::test_the_window_is_identified_uniquely_or_not_at_all[owner-one-sh]",
+     "plugin.crew.tests.test_auto_cycle::test_the_window_is_identified_uniquely_or_not_at_all[owner-two-sh]"
+    ]
+   },
+   {
+    "reason": "symlinks need privileges on Windows",
+    "tests": [
+     "plugin.crew.tests.test_crew_hook_faults::test_a_dangling_symlink_config_counts_as_present_for_both_checks[ps1]"
+    ]
+   },
+   {
+    "reason": "this suite's bash runner still resolves through a native Windows python even when launched from Git Bash, so the POSIX resolve-then-pop branch of _resolve_real_target is never actually dispatched on t",
+    "tests": [
+     "plugin.crew.tests.test_role_write_guard::test_posix_link_pointing_out_of_scope_with_dotdot_blocks_bash"
+    ]
+   }
+  ],
+  "wallclock": [
+   {
+    "reason": "PATH shims are POSIX scripts",
+    "tests": [
+     "plugin.crew.tests.test_promote_gate_review::test_a_map_reached_through_a_link_to_a_regular_file_is_read[ps1]",
+     "plugin.crew.tests.test_promote_gate_review::test_ps1_refuses_a_map_that_is_not_a_regular_file[fifo]",
+     "plugin.crew.tests.test_promote_gate_review::test_ps1_refuses_a_map_that_is_not_a_regular_file[link-to-fifo]",
+     "plugin.crew.tests.test_promote_gate_review::test_ps1_without_python_blocks_a_declared_deploy",
+     "plugin.crew.tests.test_promote_gate_review::test_sh_without_python_scans_a_large_map_quickly",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-case-twin-envs]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-case-twin-keys]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-deploy-case-key]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-deploy-list-of-bool]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-deploy-null]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-deploy-number]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-deploy-object]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-deploy-true]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-doc-list]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-dup-key-container-then-leaf]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-dup-key-other-children]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-env-name-comma]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-env-name-control]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-env-not-object]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-environments-list]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-environments-null]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-github-empty-list]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-github-list-of-number]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-github-string]",
+     "plugin.crew.tests.test_promote_gate_review::test_without_python_a_map_it_cannot_classify_blocks[ps1-require-human-list]",
+     "plugin.crew.tests.test_promote_gate_tree_policy::test_a_failed_listing_of_the_deployed_map_blocks[ps1]",
+     "plugin.crew.tests.test_promote_gate_tree_policy::test_a_stalled_map_read_blocks_inside_the_hook_timeout[ps1-cat-file blob]",
+     "plugin.crew.tests.test_promote_gate_tree_policy::test_a_stalled_map_read_blocks_inside_the_hook_timeout[ps1-ls-tree --full-tree]",
+     "plugin.crew.tests.test_promote_gate_tree_policy::test_a_stalled_map_read_blocks_inside_the_hook_timeout[sh-cat-file blob]",
+     "plugin.crew.tests.test_promote_gate_tree_policy::test_a_stalled_map_read_blocks_inside_the_hook_timeout[sh-ls-tree --full-tree]"
+    ]
+   },
+   {
+    "reason": "POSIX process semantics only",
+    "tests": [
+     "plugin.crew.tests.test_review_ledger::test_run_timeout_survives_an_escaped_descendant_holding_the_pipe"
+    ]
+   },
+   {
+    "reason": "needs a PATH with no interpreter behind the stub, built from /usr/bin symlinks; the two cases above run on Windows",
+    "tests": [
+     "plugin.crew.tests.test_python_probe_signals::test_a_child_left_holding_the_candidates_stdout_does_not_hold_the_probe[crew_py_strict]",
+     "plugin.crew.tests.test_python_probe_signals::test_a_child_left_holding_the_candidates_stdout_does_not_hold_the_probe[role-write-guard-copy]"
+    ]
+   },
+   {
+    "reason": "needs a procfs (/proc/self/cmdline) to find the child - NOT run",
+    "tests": [
+     "plugin.crew.tests.test_event_claim_crash_safety::test_the_bash_probe_is_bounded_and_kills_the_launchers_child_too"
+    ]
+   },
+   {
+    "reason": "no native tmux; the pane check has no Windows parent-pid walk and fails closed (T-0076)",
+    "tests": [
+     "plugin.crew.tests.test_auto_cycle::test_context_watch_stdout_reaches_eof_promptly_even_with_a_long_delay"
+    ]
+   },
+   {
+    "reason": "the stub answers with this python's POSIX path; Windows paths through the probe's cygpath fallback are covered by the resolver suite",
+    "tests": [
+     "plugin.crew.tests.test_cloud_guard::test_the_guard_still_decides_inside_its_hook_timeout_with_a_lingering_python"
+    ]
+   }
+  ]
+ }
+}

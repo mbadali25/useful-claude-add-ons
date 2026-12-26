@@ -173,7 +173,7 @@ file. Tell the user in one line, and that `"off"` turns it back off.
 bash ${CLAUDE_PLUGIN_ROOT}/skills/crew-setup/scripts/claude-md-audit.sh
 ```
 
-It compares the repo's CLAUDE.md against the template section by section and
+The script runs `claude_md_audit.py` to compare CLAUDE.md with the template and
 prints what is missing, what is extra, the line count against the 60-line
 ceiling, and how many template placeholders are still unfilled.
 
@@ -185,8 +185,8 @@ metavariable (`/crew:promote <env>`, `git checkout -- <path>`) and is not
 counted, so a CLAUDE.md may document its commands. A blank that was edited but
 not replaced (`<linux | windows>`) is no longer the template's text and is not
 counted either: read the header lines yourself. `Placeholder check NOT RUN`
-means the count could not be taken (no `awk`, or no readable template): it is
-not a zero, and the phase does not close on it.
+means the scan failed or the template was unreadable or had no blanks.
+Keep the phase open until the count is known.
 
 - **No CLAUDE.md:** create it from `repo-claude-template.md` and fill it in with
   me.

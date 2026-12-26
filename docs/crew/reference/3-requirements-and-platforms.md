@@ -2,8 +2,10 @@
 
 ## 3. Requirements and platforms
 
-- Claude Code, reasonably current
-- `git`, and either `bash` or PowerShell
+- Claude Code, reasonably current; **on native Windows, 2.1.299 or later** (before it, a guard hook that could
+  not start let the tool call through)
+- `git` and `bash`; **on native Windows, Git for Windows**, which provides both. Claude Code itself runs without
+  it, crew's hooks do not
 - A repository you can commit to
 - Optional: the `codex` CLI on your `PATH`
 - Optional: an Atlassian Cloud account for Jira
@@ -18,7 +20,7 @@ which toolchains are actually present.
 
 `hooks.json` registers **one bash launcher per event** (`crew-hook.sh`), on every
 platform; `crew-hook.ps1` is only Codex's `commandWindows`. On Windows the
-launcher runs under Git for Windows, which Claude Code itself needs, and the
+launcher runs under Git for Windows, which crew needs there, and the
 dispatcher it starts runs the hot guards' Python directly and the remaining
 `.sh` scripts through a strictly resolved Git Bash. The `PreToolUse` guards branch on which **tool** the command came from
 rather than on the OS, so a `Bash` call is judged by bash rules even on Windows.

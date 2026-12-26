@@ -793,20 +793,26 @@ def _traced(build, tmp, mp):
     return got, ran
 
 
-@pytest.fixture(scope="module")
-def built(tmp_path_factory):
-    """Every case's result and the lines it ran, built once: {id: (result, ran)}."""
-    found = {}
-    for case_id, (_key, build, _phase, _decision) in zip(IDS, CASES):
+class Built(dict):
+    """{case id: (result, the lines it ran)}. A case is built when a test first
+    asks for it, then kept: with the suite split over CI shards, a worker needs
+    only a few of them (CLDDEV-258). Index it; iterating shows only what is built."""
+
+    def __init__(self, mktemp):
+        super().__init__()
+        self.mktemp = mktemp
+
+    def __missing__(self, case_id):
+        build = CASES[IDS.index(case_id)][1]
         with pytest.MonkeyPatch.context() as mp:
             mp.setattr(crew_autopilot_docs, "_docs_state", lambda root, ticket, **_kw: dict(DOCS_OK))
-            found[case_id] = _traced(build, tmp_path_factory.mktemp(case_id), mp)
-    return found
+            self[case_id] = _traced(build, self.mktemp(case_id), mp)
+        return self[case_id]
 
 
 @pytest.fixture(scope="module")
-def results(built):
-    return {case_id: got for case_id, (got, _ran) in built.items()}
+def built(tmp_path_factory):
+    return Built(tmp_path_factory.mktemp)
 
 
 def _site_count(key, sites):
@@ -814,8 +820,8 @@ def _site_count(key, sites):
 
 
 @pytest.mark.parametrize("case_id, case", list(zip(IDS, CASES)), ids=IDS)
-def test_every_stop_names_an_owner_decision(results, case_id, case):
-    got = results[case_id]
+def test_every_stop_names_an_owner_decision(built, case_id, case):
+    got = built[case_id][0]
     _key, _build, phase, decision = case
     if decision is None:
         assert (got["stop"], "decision" in got) == (True, False), got
@@ -825,16 +831,16 @@ def test_every_stop_names_an_owner_decision(results, case_id, case):
 
 
 @pytest.mark.parametrize("case_id, case", list(zip(IDS, CASES)), ids=IDS)
-def test_a_stop_command_is_the_decisions_own_command(results, case_id, case):
-    got = results[case_id]
+def test_a_stop_command_is_the_decisions_own_command(built, case_id, case):
+    got = built[case_id][0]
     if case[3] is None:
         return
     assert got["command"] in crew_autopilot_stops.commands(got["decision"], T), got
 
 
 @pytest.mark.parametrize("case_id", IDS)
-def test_no_stop_hands_the_owner_a_mechanical_step(results, case_id):
-    got = results[case_id]
+def test_no_stop_hands_the_owner_a_mechanical_step(built, case_id):
+    got = built[case_id][0]
     assert crew_autopilot_stops.mechanical(got["reason"], got.get("decision")) == [], got["reason"]
 
 

@@ -927,8 +927,11 @@ quotes may go only when one <code>for b in ...</code> alone sets <code>b</code>.
 the command may not mention <code>.claude</code>, contain a <code>!</code> or change <code>PATH</code>. Otherwise run the loop as its own command.</p>
 <p>A Python program typed into the command, beside a copy word such as <code>cp</code> or <code>install</code>, can also trigger the
 guard. Save the program with the Write tool, and run the copy in a separate command.</p>
+<p>A path part such as <code>/ci-speed</code> or <code>/ci-watch.json</code> is not read as the copy command <code>ci</code>.</p>
 <p>The wildcard check also accepts <code>python -m py_compile FILES</code> when the command does nothing
 else but read. After a <code>cd</code>, inside a loop or beside another program it is judged as before.
+It accepts any wildcard, such as <code>grep -nE 'a|b' "$d"/*.py</code>, when every program in the command is one of
+the readers listed above; <code>cd</code> and loops are fine there.
 PowerShell commands get none of these allowances.</p>
 <p>The guard still checks the whole script for trust commands, imports, assembled commands,
 store writes and overrides. You can also feed Python directly with

@@ -45,8 +45,13 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 1.3.364: re-bump only - test fixtures only, no ticket (PR #976: repo_template.py builds each kind of fixture git repository once per pytest process and gives every test its own copy).
+- crew 1.3.363: re-bump only - CLDDEV-258 changed two test files only (test_crew_autopilot_stop_contract.py and test_config_blanks.py build each costly fixture case when a test first asks for it).
+- crew 1.3.362: re-bump only - CLDDEV-258 changed one test file only (test_crew_hook_direct.py loads the golden corpus once during collection).
+- crew 1.3.360: re-bump only - CLDDEV-247 changed one test file only (the steps-with-no-range linear-time case is made stable).
 - crew 1.3.355: re-bump only - CLDDEV-289 changed two test files only (the promotion grammar test reports a timeout apart from a line that ran gh).
 - crew 1.3.350: re-bump only - number on the CLDDEV-287 branch (PR #956, commit aa9f2a952, pushed, never on main) before merging main (crew 1.3.351) changed plugin/crew; the change is recorded under crew 1.3.352.
+- crew 1.3.370: re-bump only - number on the CLDDEV-332 detect branch (PR #980, commit dbff004ad, pushed, never on main; 1.3.369 was that branch's number before it) before merging main (crew 1.3.374) changed plugin/crew; the change is recorded under crew 1.3.375.
 - crew 1.3.351: re-bump only - a pylint fix (W0640) to CLDDEV-327's test after 1.3.349 was set; the 1.3.349 entry carries the change.
 - crew 1.3.345: re-bump only - a test-only change to CLDDEV-324's work-limit test; the 1.3.344 entry carries the change.
 - crew 1.3.245: re-bump only - first number on the B-124 Stop-unknown branch (PR #853, commit 4f8d2c98d, pushed, never on main) before review round 1 found the new settle branch repeated the final return of _settle and the sabotage anchor matched twice; the change is recorded under the crew entry naming CLDDEV-124
@@ -244,11 +249,99 @@ read entries under any `## [` heading.
 - crew 1.3.340: re-bump only - set by the merge of main into the CLDDEV-200 branch (PR #946), before the BUDGETS.md count fix changed plugin/crew; the change is recorded under the crew 1.3.341 entry
 - crew 1.3.348: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 83b8224ce, pushed, never on main) whose Windows CI failed because one test left the script time limit spent for the next; a tests-only fix changed plugin/crew; the change is recorded under crew 1.3.350
 - crew 1.3.349: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 12fa273ea, pushed, never on main) before merging main (crew 1.3.348) changed plugin/crew; the change is recorded under crew 1.3.350
+- crew 1.3.369: re-bump only - number on the CLDDEV-332 branch (PR #979, commit 23b557f01, pushed, never on main) before merging main (crew 1.3.372, PR #983) changed plugin/crew; the change is recorded under crew 1.3.373
+- crew 1.3.372: re-bump only - a tests-only fix on the CLDDEV-322 branch (PR #983: the dead-holder lock test dates its Windows lock stamp 60 s back, so a reused process id no longer reads as the live holder) changed plugin/crew after 1.3.371 was set; the change is recorded under the crew 1.3.371 entry
+- crew 1.3.378: re-bump only - a wording fix on the CLDDEV-333 branch (PR #982: the README and a test note on UTF-8 consoles) changed plugin/crew after 1.3.377 was set; the change is recorded under the crew 1.3.377 entry
 
 ### Fixed - AI Connect move notes install the new plugin before removing the old one (CLDDEV-264)
 
 - **Summary.** If you are moving to the new AI Connect repository, install the new plugin before uninstalling the old one, so a failed install does not leave you with neither.
 - `plugin/PLUGINS.md` and the 0.2.21 entry below listed the uninstall first. Both now also say the new repository is private and uses SHA-256, so updating needs the marketplace removed and added again. Docs only; no version change.
+
+### Changed - crew 1.3.377 - batch: CLDDEV-333
+
+#### Changed - crew: the Python promotion gate can read a PowerShell command (CLDDEV-333)
+
+- **Summary.** The one-process promotion gate can now judge a PowerShell command as well as a Bash one. Nothing uses the new mode yet: `promote-gate.ps1` still judges the PowerShell tool, and Bash commands are judged exactly as before.
+- `_promote_gate.py` takes `--language bash|powershell` (`bash` when it is not given; anything else blocks). The PowerShell reading is in the new `_promote_ps.py`: `Set-Location` and its aliases, the backtick as the escape character, `-WorkingDirectory`, a path that keeps a link's own name (so `..` leaves the link, not its target), and the map wording of `promote-gate.ps1`.
+- `tests/test_promote_gate_powershell_parity.py` runs both gates over one table of cases on PowerShell 7 and Windows PowerShell 5.1 and compares the exit status, the message, the in-flight marker and the incident rows. In ten cases the answers differ, and the Python gate blocks in all ten: twice where the PowerShell gate allows (a payload cut short, and `rollback: true`), and eight times where both block with other words. The suite records what each gate says and why.
+- No option, config key or command changes.
+
+### Changed - crew 1.3.376 - batch: CLDDEV-332
+
+#### Changed - crew: run the CLAUDE.md audit in Python (CLDDEV-332)
+
+- **Summary.** The same `claude-md-audit.sh` command now runs `claude_md_audit.py`. It needs Python (`python3`, `python` or `py`) and no longer needs awk.
+
+### Changed - crew 1.3.375 - batch: CLDDEV-330
+
+#### Changed - crew: setup's repo detection is a Python file (CLDDEV-330)
+
+- **Summary.** `detect.sh` is run the same way and prints the same report, and its logic now lives in `detect.py` beside it, so it needs Python 3.6 or later.
+- The shell file stays as the entry point: it finds a Python that starts, says so when there is none, and tells the report which tools bash would run.
+- A test runs the old script and the new one in the same repos and compares exit code and output (CLDDEV-332).
+
+### Fixed - crew 1.3.374 - batch: CLDDEV-339
+
+#### Fixed - crew: the scope guard reads one more command shape (CLDDEV-339)
+
+- **Summary.** The scope guard has one more check, asked last, which can only refuse a command and never allow one.
+- It shares the time limit of the checks before it, and refuses when it runs out of time or cannot finish (CLDDEV-339).
+
+### Changed - crew 1.3.373 - batch: CLDDEV-332
+
+#### Changed - crew: the test-pollution bisector is a Python file (CLDDEV-332)
+
+- **Summary.** `find-polluter.sh` is run the same way and prints the same verdicts, and its logic now lives in `find_polluter.py` beside it, so it needs a Python 3.
+- The shell file stays as the entry point: it finds a Python that starts, and says so when there is none.
+- A test runs the old script and the new one on the same repos and compares exit code, output and files (CLDDEV-332).
+
+### Fixed - crew 1.3.371 - batch: CLDDEV-322
+
+#### Fixed - crew: the scope guard reads a large command faster (CLDDEV-322)
+
+- **Summary.** The scope guard judges a command with a large quoted body faster, with the same verdicts, messages and limits.
+- It passes over the parts of a command that hold no unknown value, no folder change and no character that can start a command.
+- A command that was refused only because reading it ran out of time may now be judged in full (CLDDEV-322).
+
+### Changed - crew 1.3.368 - batch: CLDDEV-332
+
+#### Changed - crew: the verify-map audit is a Python file (CLDDEV-332)
+
+- **Summary.** `map-audit.sh` prints the same report as before, and its logic now lives in `map_audit.py` beside it.
+- The shell file stays as the entry point: it finds the repo and a Python, and still says so when there is no Python.
+- A test runs the old script and the new one on the same repos and compares exit code, output and files (CLDDEV-332).
+
+### Changed - crew 1.3.367 - batch: CLDDEV-258
+
+#### Changed - crew: the test suite's temporary directories no longer slow every later test (CLDDEV-258)
+
+- **Summary.** A test-only change that shortens crew's CI wall-clock time; no crew behaviour changes.
+- The autouse fixtures make their per-test directories from a counter under `iso/<kind>/` instead of `tmp_path_factory.mktemp`, which lists the whole basetemp each time.
+- The hard-killed gate deadline test waits 60 s instead of 200 s off Windows; Windows keeps 200 s and every assertion is unchanged.
+
+### Fixed - crew 1.3.366 - batch: CLDDEV-331
+
+#### Fixed - crew: the docs say what crew needs on Windows (CLDDEV-331)
+
+- **Summary.** On Windows crew needs Git for Windows and Claude Code 2.1.299 or later, because older versions let a tool call through when a guard hook could not start.
+- The README, sections 3 and 25 of the reference and ADR 0009 said Claude Code itself needs Git Bash and that a hook that cannot start is a non-blocking error. Neither is true any more. Documentation only (CLDDEV-331).
+
+### Fixed - crew 1.3.365 - batch: CLDDEV-328
+
+#### Fixed - crew: drive-letter destinations are normalised in the scope guard on Windows (CLDDEV-328)
+
+- **Summary.** On Windows, the scope guard normalises drive-letter destinations before it compares paths.
+- One helper, `scope_data.drive_path`, does this for `scope_guard.py` and `scope_moves.py`.
+- Switches given to `cmd`, and one-letter switches in PowerShell, are still read as switches.
+
+### Fixed - crew 1.3.361 - batch: CLDDEV-288
+
+#### Fixed - crew: `/ci-speed` is not read as the copy command `ci`, and a read-only wildcard command is not a script run (CLDDEV-288)
+
+- **Summary.** A read-only command is no longer refused by the machine-config guard just because a path part such as `/ci-speed` or `/ci-watch.json` matched the copy alias `ci`.
+- A Bash command made only of the listed readers, `cd`, assignments and loop words is no longer refused by the wildcard-script rule, so `grep -E 'a|b' "$d"/*.py` is allowed.
+- `ci` itself, `ci-5.9`, `install-sh` and `cp-static` still count as copies.
 
 ### Fixed - crew 1.3.359 - batch: CLDDEV-247
 

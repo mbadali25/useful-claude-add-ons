@@ -1,0 +1,105 @@
+{
+ "_about": "Processes started and time taken per hook event, with crew 1.3.361. A record to compare with, not a gate. sh is what hooks.json registers, codex what crew registers with Codex, direct runs crew_hook.py with no shell in front (a spike, not registered).",
+ "command": "python3 scripts/measure-crew-hooks.py --launcher <sh|direct|codex> --runs 5 --armed --load 0 --events <names>; two alternating rounds for sh and direct, one of 10 runs for codex",
+ "limits": [
+  "p50_ms has one value per round. The Windows host was busy (38 to 100% CPU before a round), so compare its process counts, not its times.",
+  "Linux is Ubuntu 26.04 under WSL2, counts from strace in separate untimed runs. Windows counts come from a job object.",
+  "Notification was not measured: it could send a real notification.",
+  "macOS was not measured.",
+  "direct lacks what the shell launcher adds: finding python, CREW_PYTHON for the .sh rows, the outer deadline, and refusing the call when the dispatcher crashes."
+ ],
+ "platforms": {
+  "windows": {
+   "SessionStart": {
+    "sh": {"processes": 50, "p50_ms": [1733, 1728]},
+    "direct": {"processes": 62, "p50_ms": [1765, 891]}
+   },
+   "UserPromptSubmit": {
+    "sh": {"processes": 13, "p50_ms": [784, 725]},
+    "direct": {"processes": 3, "p50_ms": [492, 265]}
+   },
+   "PreToolUse": {
+    "sh": {"processes": 17, "p50_ms": [1091, 979]},
+    "direct": {"processes": 7, "p50_ms": [860, 473]}
+   },
+   "PreToolUse:powershell": {
+    "sh": {"processes": 19, "p50_ms": [1160, 1490]},
+    "direct": {"processes": 9, "p50_ms": [1014, 607]}
+   },
+   "PostToolUse": {
+    "sh": {"processes": 13, "p50_ms": [731, 1131]},
+    "direct": {"processes": 3, "p50_ms": [508, 278]}
+   },
+   "SubagentStart": {
+    "sh": {"processes": 13, "p50_ms": [759, 706]},
+    "direct": {"processes": 3, "p50_ms": [509, 365]}
+   },
+   "PreCompact": {
+    "sh": {"processes": 44, "p50_ms": [1793, 1698]},
+    "direct": {"processes": 61, "p50_ms": [2601, 1501]}
+   },
+   "Stop": {
+    "sh": {"processes": 258, "p50_ms": [8700, 5952]},
+    "direct": {"processes": 257, "p50_ms": [8359, 4355]}
+   },
+   "SessionStart:codex": {
+    "codex": {"processes": 7, "p50_ms": [2634]}
+   },
+   "UserPromptSubmit:codex": {
+    "codex": {"processes": 7, "p50_ms": [2550]}
+   },
+   "SubagentStart:codex": {
+    "codex": {"processes": 7, "p50_ms": [3105]}
+   },
+   "PostToolUse:codex": {
+    "codex": {"processes": 7, "p50_ms": [3362]}
+   }
+  },
+  "linux": {
+   "SessionStart": {
+    "sh": {"processes": 36, "p50_ms": [186, 150]},
+    "direct": {"processes": 53, "p50_ms": [184, 153]}
+   },
+   "UserPromptSubmit": {
+    "sh": {"processes": 19, "p50_ms": [181, 144]},
+    "direct": {"processes": 20, "p50_ms": [161, 150]}
+   },
+   "PreToolUse": {
+    "sh": {"processes": 22, "p50_ms": [312, 274]},
+    "direct": {"processes": 43, "p50_ms": [280, 293]}
+   },
+   "PreToolUse:powershell": {
+    "sh": {"processes": 18, "p50_ms": [273, 252]},
+    "direct": {"processes": 35, "p50_ms": [297, 302]}
+   },
+   "PostToolUse": {
+    "sh": {"processes": 15, "p50_ms": [139, 150]},
+    "direct": {"processes": 16, "p50_ms": [173, 168]}
+   },
+   "SubagentStart": {
+    "sh": {"processes": 15, "p50_ms": [147, 145]},
+    "direct": {"processes": 16, "p50_ms": [195, 149]}
+   },
+   "PreCompact": {
+    "sh": {"processes": 30, "p50_ms": [170, 172]},
+    "direct": {"processes": 43, "p50_ms": [244, 265]}
+   },
+   "Stop": {
+    "sh": {"processes": 163, "p50_ms": [364, 389]},
+    "direct": {"processes": 172, "p50_ms": [380, 462]}
+   },
+   "SessionStart:codex": {
+    "codex": {"processes": 15, "p50_ms": [253]}
+   },
+   "UserPromptSubmit:codex": {
+    "codex": {"processes": 15, "p50_ms": [292]}
+   },
+   "SubagentStart:codex": {
+    "codex": {"processes": 15, "p50_ms": [244]}
+   },
+   "PostToolUse:codex": {
+    "codex": {"processes": 15, "p50_ms": [267]}
+   }
+  }
+ }
+}

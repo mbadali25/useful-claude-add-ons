@@ -391,7 +391,9 @@ Obsidian, the LSP/stack-tools rows) through their own package managers.
   markdown-lines symbols) was opened. The rest are a directory listing, not a
   read. The install-script-specific ones by name: `ps-install-keys.sh`,
   `menu-groups.sh`, `mcp-preflight-catalog.sh`, `uv-install.sh`,
-  `web-testing.sh`, `lsp-stack-tools.sh`.
+  `web-testing.sh`, `lsp-stack-tools.sh`. Since CLDDEV-331 the last two run in
+  `_verify/smoke.sh` off Windows, and those two and `ps-install-keys.sh` run on a
+  Windows runner in `marketplace.yml`'s `installer-suites-windows` job. DERIVED.
 - `scripts/check-marketplace.py`'s `check_menu_parity` (`:338`) and
   `check_group_parity` (`:392`) were located and their docstrings and group
   tables read (`check_group_parity` covers `own-skills`, `team`, ..., and

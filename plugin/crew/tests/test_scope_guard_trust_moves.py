@@ -257,6 +257,26 @@ def test_an_ordinary_copy_or_unpack_is_allowed(command):
     assert refusal(command) is None
 
 
+@pytest.mark.skipif(os.name != "nt", reason="MSYS drive paths require Windows")
+@rows({
+    "folder": "cd /c && cp -r a/. .", "folder-slash": "cd /c/ && cp -r a/. .", "folder-dot": "cd /./c && tar xf a.tar",
+    "folder-proc": "cd /proc/cygdrive/c && cp -r a/. .", "folder-back": "cd /d/../c && cp -r a/. .",
+    "folder-round": "cd /c/../c && cp -r a/. .", "value-dot": "D=/.; cp -r a/. $D/c",
+    "value-proc": "D=/proc/cygdrive; cp -r a/. $D/c",
+})
+def test_a_drive_is_known_however_it_is_written(command):
+    assert refusal(command) == AUTO
+
+
+@pytest.mark.skipif(os.name != "nt", reason="MSYS drive paths require Windows")
+@rows({
+    "other-drive": "cd /d && cp -r a/. .", "below": "D=/.; cp -r a/. $D/c/work",
+    "cmd": "cd x && cp a b && cmd /c b.bat",
+})
+def test_an_ordinary_use_of_a_drive_is_allowed(command):
+    assert refusal(command) is None
+
+
 NOTES = [" # x", " # don't", ' # say "', " # a; b (c) {", " #", " # x \\", "\t# x", " # > y", " # $("]
 
 
@@ -399,3 +419,116 @@ def test_random_changes_of_folder_are_judged_in_bounded_time(seed):
         command += unit * (rng.choice((1, 20, 400)) // len(unit) + 1) + "; "
     tool = "PowerShell" if seed % 3 == 2 else "Bash"
     assert cpu_units(lambda: refusal(command[:4_000], tool), 40)[1] < 40
+
+
+# CLDDEV-339: what sed runs itself is judged as a command of its own.
+TREE = "cp -r crew ~/.claude"
+SLASHED = "cp -r crew ~\\/.claude"
+SED_RUNS = {
+    "copy": f"sed 's/x/{SLASHED}/e' f", "move": "sed 's/x/mv crew ~\\/.claude/e' f",
+    "hash": f"sed 's#x#{TREE}#e' f", "at": f"sed 's@x@{TREE}@e' f", "colon": f"sed 's:x:{TREE}:e' f",
+    "percent": f"sed 's%x%{TREE}%e' f", "bang": f"sed 's!x!{TREE}!e' f", "plus": f"sed 's+x+{TREE}+e' f",
+    "quote": f"sed \"s'x'{TREE}'e\" f", "underscore": f"sed 's_x_{TREE}_e' f", "letter": f"sed 'sXxX{TREE}Xe' f",
+    "comma": f"sed 's,x,{TREE},e' f", "blank": "sed 's x cp\\ -r\\ crew\\ ~/.claude e' f",
+    "flags-global": f"sed 's/x/{SLASHED}/ge' f", "flags-first": f"sed 's/x/{SLASHED}/eg' f",
+    "flags-number": f"sed 's/x/{SLASHED}/2Ie' f", "flags-file": f"sed 's/x/{SLASHED}/ew out' f",
+    "flags-note": f"sed 's/x/{SLASHED}/e#c' f", "flags-variable": f"sed s/x/'{SLASHED}'/e$Z f",
+    "line": f"sed '1s/x/{SLASHED}/e' f", "address": f"sed '/a/s/x/{SLASHED}/e' f",
+    "address-case": f"sed '/a/Is/x/{SLASHED}/e' f", "block": f"sed '1{{s/x/{SLASHED}/e}}' f",
+    "second": f"sed 's/a/b/;s/x/{SLASHED}/e' f", "glued-option": f"sed -es/x/'{SLASHED}'/e f",
+    "option": f"sed -n -e 's/x/{SLASHED}/e' f", "long-option": f"sed --expression='s/x/{SLASHED}/e' f",
+    "in-place": f"sed -i 's/x/{SLASHED}/e' f", "double-quotes": f"sed \"s/x/{SLASHED}/e\" f",
+    "other-name": f"gsed 's/x/{SLASHED}/e' f", "path-name": f"/usr/bin/sed 's/x/{SLASHED}/e' f",
+    "split-name": f"s''ed 's/x/{SLASHED}/e' f", "continued-name": f"s\\\ned 's/x/{SLASHED}/e' f",
+    "home-variable": "sed 's/x/cp -r crew $HOME\\/.claude/e' f", "above": "sed 's/x/cp -r .claude ~/e' f",
+    "trailing": f"sed 's/x/{SLASHED}\\//e' f", "rsync": "sed 's/x/rsync -a crew ~\\/.claude/e' f",
+    "tar": "sed 's/x/tar -xf a.tar -C ~\\/.claude/e' f",
+    "hex": "sed 's/x/cp -r crew ~\\x2f.claude/e' f", "octal": "sed 's/x/cp -r crew ~\\o057.claude/e' f",
+    "decimal": "sed 's/x/cp -r crew ~\\d047.claude/e' f", "hex-letter": "sed 's/x/cp -r crew ~\\/.\\x63laude/e' f",
+    "hex-in-double": 'sed "s/x/cp -r crew ~\\/.\\\\x63laude/e" f',
+    "escaped-delimiter": "sed 's.x.cp -r crew ~/\\.claude.e' f",
+    "later-flag": f"sed 's/x/{SLASHED}/g;s/$//e' f", "later-command": f"sed 's/x/{SLASHED}/g;e' f",
+    "later-option": f"sed -e 's/x/{SLASHED}/g' -e e f", "later-glued-option": f"sed -e 's/x/{SLASHED}/g' -ee f",
+    "later-address": f"sed 's/x/{SLASHED}/g;/a/Ie' f", "later-not": f"sed 's/x/{SLASHED}/g;$!e' f",
+    "matched": "echo '~/.claude' | sed 's/.*/cp -r crew &/e'",
+    "group": "echo '~/.claude' | sed -E 's/(.*)/cp -r crew \\1/e'",
+    "halves": "sed 's/x/cp -r crew ~\\/.cla/;s/$/ude/e' f", "halves-back": "sed 's/x/ude/;s/^/cp -r crew ~\\/.cla/e' f",
+    "continued": "sed \"s/x/cp -r crew ~\\/.cla\\\nude/e\" f",
+    "pattern-escape": f"sed 's/x\\\\/{SLASHED}/e' f", "pattern-list": f"sed 's/[/]/{SLASHED}/e' f",
+    "pattern-long-list": f"sed 's/[a/b/]/{SLASHED}/e' f",
+    "after-a-change": "cd ~; sed 's#x#cp -r crew .claude#e' f",
+    "own-command": f"sed '1e {TREE}' f", "own-command-glued": f"sed '1e{TREE}' f",
+    "script-here": f"sed -f - f <<'E'\ns/x/{SLASHED}/e\nE",
+    "script-written": f"echo 's/x/{SLASHED}/e' > a.sed; sed -f a.sed f",
+    "inner-shell": f"bash -c \"sed 's/x/{SLASHED}/e' f\"",
+    "verb-halves": "sed 's/x/python3 verify_trust.py app/;s/$/rove --root ./e' f",
+}
+
+
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+@rows(SED_RUNS)
+def test_what_sed_would_run_is_judged(command, tool):
+    assert refusal(command, tool) is not None
+
+
+SED_IS_FINE = {
+    "plain": "sed 's/a/b/' f", "in-place": "sed -i 's/a/b/g' README.md; cp a b",
+    "paths": "sed 's/docs\\/x/src\\/e/' f", "letter-as-text": "sed 's/x/e/' f; cp a.txt b.txt",
+    "date": "sed 's/x/date/e' f", "echo": "sed 's/.*/echo &/e' f", "git": "sed 's/x/git status/e' f",
+    "copy": "sed 's/x/cp a b/e' f", "tree-below": "sed 's/x/cp -r a out\\/b/e' f",
+    "tree-below-after-a-change": "cd /c/repos/x && sed 's/x/cp -r a out\\/b/e' f",
+    "renames": "ls | sed -E 's/(.*)\\.txt/mv \\1.txt \\1.md/e'", "folders": "ls | sed 's/.*/mkdir -p out\\/&/e'",
+    "range": "sed -n '/jobs:/,/steps:/p' a.yml; ls ~", "delete": "sed '/^$/d;s/ *$//' f",
+    "write": "sed -n 's/a/b/w out' f", "two": "sed -e 's/a/b/' -e 's/c/d/' f",
+    "no-sed": "ls used/src/e; cp a b", "grep": "grep -n 's/x/y/e' notes.txt",
+    "shell-words": "sed -n 1p f; echo -r x ~; export A=1; exit 0",
+}
+
+
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+@rows(SED_IS_FINE)
+def test_an_ordinary_sed_is_allowed(command, tool):
+    assert refusal(command, tool) is None
+
+
+def test_the_hook_itself_judges_what_sed_would_run(tmp_path, capsys):
+    data = {"tool_name": "Bash", "tool_input": {"command": SED_RUNS["copy"]}, "cwd": str(tmp_path)}
+
+    assert scope_guard.decide(data) == 2
+    assert AUTO in capsys.readouterr().err
+
+
+def test_more_replacements_than_the_limit_are_refused():
+    many = ";".join(f"s/x{n}/date {n}/" for n in range(scope_moves._RUN_LIMIT + 1))  # pylint: disable=protected-access
+    assert refusal(f"sed '{many}' f") is None
+    assert "more sed replacements than" in refusal(f"sed '{many};e' f")
+
+
+def test_sed_text_that_cannot_be_read_is_refused(monkeypatch):
+    monkeypatch.setattr(scope_moves, "_replacements", lambda *_args: 1 // 0)
+    assert "could not read what sed would run (ZeroDivisionError)" in refusal("sed 's/a/b/' f")
+
+
+def test_sed_text_shares_the_time_limit(monkeypatch):
+    monkeypatch.setattr(scope_data.Budget, "refusal", lambda self, *_args: setattr(self, "end", -1.0))
+    monkeypatch.setattr(scope_spelled.Added, "refusal", lambda *_args: None)
+    monkeypatch.setattr(scope_moves.Moved, "refusal", lambda *_args: None)
+    monkeypatch.setattr(scope_moves, "_replacements", lambda *_args: (["date"], True))
+    assert "ran out of time reading what sed would run" in refusal("sed 's/a/date/e' f")
+
+
+def test_sed_text_is_judged_once_and_restarts_no_limit(monkeypatch):
+    began = []
+    monkeypatch.setattr(scope_guard.scope_built.SCRIPTS, "begin", lambda: began.append(1))
+    assert refusal("sed 's#x#sed s,a,date,e f#e' f") is None
+    assert began == [1]
+
+
+SED_UNITS = ["s/x/cp a b/e;", "sasbscsd", "s/", "s#x#y#e ", "s/&/", "'s/a/b/e' ", "'s", ";sa", ";ea", ";/a", "s/[",
+             "s/[/", "'sax", "'1,", "-ee", "s/x/$a/e;", "s/x/cp -r $a b/e;cd $q;", "\\"]
+
+
+@pytest.mark.parametrize("unit", SED_UNITS)
+def test_a_long_sed_is_judged_in_bounded_time(unit):
+    command = f"sed 's/x/date/e' {unit * (4_000 // len(unit))}"
+    assert cpu_units(lambda: refusal(command), 40)[1] < 40
