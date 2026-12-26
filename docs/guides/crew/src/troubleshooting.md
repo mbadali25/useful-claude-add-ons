@@ -767,8 +767,12 @@ the command may not mention `.claude`, contain a `!` or change `PATH`. Otherwise
 A Python program typed into the command, beside a copy word such as `cp` or `install`, can also trigger the
 guard. Save the program with the Write tool, and run the copy in a separate command.
 
+A path part such as `/ci-speed` or `/ci-watch.json` is not read as the copy command `ci`.
+
 The wildcard check also accepts `python -m py_compile FILES` when the command does nothing
 else but read. After a `cd`, inside a loop or beside another program it is judged as before.
+It accepts any wildcard, such as `grep -nE 'a|b' "$d"/*.py`, when every program in the command is one of
+the readers listed above; `cd` and loops are fine there.
 PowerShell commands get none of these allowances.
 
 The guard still checks the whole script for trust commands, imports, assembled commands,

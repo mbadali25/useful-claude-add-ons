@@ -2659,8 +2659,8 @@ def _machine_edit_changes(tool, payload, path, settings=False):
 
 _CREW_DIRECTORY = re.compile(
     r"(?:\.claude/+|(?<![\w.-])claude~[0-9]+/+|\$[\w:{}]+/+|%\w+%/+)crew(?=/|[\s'\";&|)]|$)", re.I)
-_COPY_COMMAND = re.compile(
-    r"(?<![.\w-])(?:cp|scp|install|ditto|copy|Copy-Item|cpi|ci|rsync|ln)\b", re.I)
+_COPY_COMMAND = re.compile(  # `/ci-speed` is a longer name, not `ci`; `/cp-9.1` and `/install-sh` do copy
+    r"(?<![.\w-])(?!(?<=/)ci-[a-z])(?:cp|scp|install|ditto|copy|Copy-Item|cpi|ci|rsync|ln)\b", re.I)
 _COPY_DIRECTORY = re.compile(r"""(?:\bcrew|(?<![^\s'"])\.)/*(?=[\s'";&|)]|$)""", re.I)
 _COPY_VARIABLE = re.compile(r"""\$[\w:{}]+/*['"]?\s*(?=[;&|)]|$)""")
 _EXTRACT = re.compile(
@@ -3043,7 +3043,7 @@ def _trust_scan_refusal(command, plain, tool, written=None):
                 "call; only a person at a terminal trusts a repo")
     if plain:
         return None
-    if tool == "Bash" and _as_written(command, written) and scope_data.only_compiles(command):
+    if tool == "Bash" and _as_written(command, written) and scope_data.runs_no_script(command):
         return None
     shaped = _without_property_shapes(_without_python_bodies(command, written, tool), tool)
     bare = _QUOTE_RE.sub("", shaped)
