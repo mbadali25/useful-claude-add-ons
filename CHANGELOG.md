@@ -263,6 +263,32 @@ read entries under any `## [` heading.
 - Two gizmoduck calls need the user site, which `-I` disables, so they run from another directory instead.
 - `test_probe_isolated.py` (the three hooks) and `scripts/_test/installer-python-isolated.py` (the installers) run each lifted call beside planted marker modules, on Linux and Windows.
 
+### Changed - crew 2.0.0 - batch: CLDDEV-330, CLDDEV-336, CLDDEV-346
+
+#### Changed - crew: 2.0 starts the OS-agnostic line (CLDDEV-330)
+
+- **Summary.** crew 2.0 starts the line in which crew's own logic moves out of separate Bash and PowerShell scripts into one shared copy for Windows, Linux and macOS; the move is still in progress.
+- **Not finished.** crew still ships and runs Bash and PowerShell scripts. Each part that moves gets its own entry when it lands (epic CLDDEV-330).
+- **Upgrading.** The new major number does not mark a breaking change. No command, setting or script is removed in this version, and the config format is the same.
+
+#### Fixed - crew: the Windows installer no longer reports an unknown option when there is none (CLDDEV-336)
+
+- **Summary.** `install-prerequisites.ps1` printed `Unknown option: <redacted value>` at the start of every run, even when every option was valid; it now prints that only for an option it does not know.
+- The Linux installer never had the fault. `scripts/_test/ps-install-keys.sh` checks the Windows one on PowerShell 7 and 5.1, and `scripts/_test/menu-groups.sh` checks the Linux one.
+- Repository tooling only: nothing in the installed crew plugin changed (CLDDEV-336).
+
+#### Added - crew: one Python reading of what the two installers select, not in use yet (CLDDEV-336)
+
+- **Summary.** Nothing changes for a user: `scripts/installer_selection.py` works out the same selection as `install-prerequisites.sh` and `.ps1`, and neither installer calls it yet.
+- It reads the catalogue from the installer itself, so there is no third list to keep in step.
+- `scripts/_test/installer-selection.py` gives the same choices to the shipped installers and to the module and compares every printed line, on Linux and on Windows with PowerShell 7 and 5.1.
+- Repository tooling only: nothing in the installed crew plugin changed (CLDDEV-336).
+
+#### Fixed - crew: setup's tool lookup asks WSL about plain tool names only (CLDDEV-346)
+
+- **Summary.** On Windows, `resolve-tools.sh` now passes each tool name to WSL as an argument; a word in `.crew/verify.json` that is not a plain tool name is reported as `UNKNOWN` and WSL is not asked about it.
+- Tools that are native, in WSL only or missing are reported as before (CLDDEV-346).
+
 ### Changed - crew 1.3.381 - batch: CLDDEV-332, CLDDEV-334
 
 #### Changed - crew: the plugin eval runner's logic is one Python file (CLDDEV-332)

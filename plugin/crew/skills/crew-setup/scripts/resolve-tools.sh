@@ -144,12 +144,29 @@ esac
 printf '%-18s %-10s %s\n' "TOOL" "WHERE" "USE THIS IN verify.json"
 printf '%-18s %-10s %s\n' "----" "-----" "-----------------------"
 
+# A plain tool name, or a path to one. Spelled out rather than as
+# ranges, so no locale can widen it.
+is_plain_name() {
+  case "$1" in
+    ""|-*|*[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._+/-]*) return 1 ;;
+  esac
+}
+
+# The name is an argument to a fixed script, never part of the script's text.
+# MSYS_NO_PATHCONV: Git Bash would turn a name like /usr/bin/x into C:/...
+in_wsl() {
+  # shellcheck disable=SC2016  # expanded by the WSL shell, on purpose
+  MSYS_NO_PATHCONV=1 wsl.exe -e sh -lc 'command -v "$1"' sh "$1" >/dev/null 2>&1
+}
+
 MISSING=""
 WRAPPED=""
 for t in $TOOLS; do
   if command -v "$t" >/dev/null 2>&1; then
     printf '%-18s %-10s %s\n' "$t" "native" "$t"
-  elif [ "$WSL_OK" -eq 1 ] && wsl.exe -e sh -lc "command -v $t" >/dev/null 2>&1; then
+  elif [ "$WSL_OK" -eq 1 ] && ! is_plain_name "$t"; then
+    printf '%-18s %-10s %s\n' "$t" "UNKNOWN" "not a plain tool name, so WSL was not asked"
+  elif [ "$WSL_OK" -eq 1 ] && in_wsl "$t"; then
     printf '%-18s %-10s %s\n' "$t" "wsl only" "wsl.exe -e $t"
     WRAPPED="$WRAPPED $t"
   else

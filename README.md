@@ -240,7 +240,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- BEGIN CHANGELOG.md -->
 
 - **obsidian-vault 0.5.14, localgpu 0.1.22 and gizmoduck 0.5.12**: Python checks ignore the working directory. The vault hooks and the localgpu, gizmoduck and claude-obsidian installers no longer import Python files from the folder they are run in.
-- **crew 1.3.381**: The plugin eval runner's logic is one Python file; promote-gate.sh judges a PowerShell deploy when OS is not Windows_NT.
+- **crew 2.0.0**: 2.0 starts the OS-agnostic line; the Windows installer no longer reports an unknown option when there is none; one Python reading of what the two installers select, not in use yet; setup's tool lookup asks WSL about plain tool names only.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
