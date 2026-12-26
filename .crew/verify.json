@@ -449,7 +449,7 @@
                 "plugin/crew/tests/data/find_polluter_frozen.sh",
                 "plugin/crew/tests/test_find_polluter_port.py",
                 "plugin/crew/tests/test_debugging_method.py"],
-      "seconds": 20,
+      "seconds": 76,
       "coveredBy": "crew-suite",
       "run": ["python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_find_polluter_port.py plugin/crew/tests/test_debugging_method.py -q"],
       "reach": "local",

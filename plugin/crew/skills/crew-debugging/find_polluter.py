@@ -1,7 +1,8 @@
 """Bisects a test suite to find which test creates unwanted files or state.
 
-Started by `find-polluter.sh`, which hands over the path of its own bash, its
-own name and its arguments, each ended by a NUL, on stdin. They do not come as
+Started by `find-polluter.sh`, which hands over the Windows pid to outlive by no
+more than a moment (empty elsewhere), the path of its own bash, its own name and
+its arguments, each ended by a NUL, on stdin. They do not come as
 arguments because MSYS rewrites a POSIX-looking argument on its way to a native
 Windows python. Everything is bytes for the same reason a file name is.
 
@@ -36,40 +37,61 @@ Modified from upstream superpowers 6.3.0 find-polluter.sh:
   success otherwise masks a failing `find`, e.g. an unreadable subtree) and
   refused with "DISCOVERY FAILED" instead of going on with a partial list.
 """
+import ctypes
+import errno
 import os
 import signal
 import subprocess
 import sys
+import threading
 
 # Each reads its values from stdin, NUL-ended: a value on the command line of a
 # bash started by a native Windows python has its brackets expanded as a glob.
-READ = 'IFS= read -r -d "" a; '
+READ = 'IFS= read -r -d "" a || exit 126; '
 FIND = (READ + 'IFS= read -r -d "" b; set -o pipefail; '
         r'find . \( -path "$a" -o -path "$b" \) | sort -u')
 EXISTS = READ + '[ -e "$a" ]'
 LIST = READ + 'ls -la "$a"'
 # `exit $?` keeps bash from replacing itself with npm, so a runner killed by a
 # signal is reported as 128+n here as it is in any script.
-NPM_TEST = READ + 'npm test "$a" > /dev/null 2>&1 < /dev/null; exit $?'
+NPM_TEST = READ + 'npm test "$a" < /dev/null; exit $?'
 
 COULD_NOT_RUN = (126, 127)
+CLOSED_STDOUT = 141  # 128 + SIGPIPE, as a shell reports it
 
 
 def say(*lines):
     """One line each, as UTF-8 with no CRLF, and flushed: `ls` writes to the same
     stdout, and a long run is watched as it goes."""
-    for line in lines:
-        sys.stdout.buffer.write((line.encode("utf-8") if isinstance(line, str) else line) + b"\n")
-    sys.stdout.buffer.flush()
+    try:
+        for line in lines:
+            sys.stdout.buffer.write(
+                (line.encode("utf-8") if isinstance(line, str) else line) + b"\n")
+        sys.stdout.buffer.flush()
+    except OSError as exc:
+        # Windows has no SIGPIPE to end this when the reader of stdout has gone.
+        if os.name == "nt" and exc.errno in (errno.EPIPE, errno.EINVAL):
+            os._exit(CLOSED_STDOUT)  # pylint: disable=protected-access
+        raise
 
 
 class Shell:
     def __init__(self, bash):
         self.bash = bash
+        # Every bash sources BASH_ENV, and the one that started this already has.
+        # Again here, whatever it prints would be read as test files or land in
+        # the middle of the report.
+        self.quiet = {k: v for k, v in os.environ.items() if k != "BASH_ENV"}
 
     def run(self, script, *values, **options):
         return subprocess.run([self.bash, "-c", script], check=False,
-                              input=b"".join(value + b"\0" for value in values), **options)
+                              input=b"".join(value + b"\0" for value in values),
+                              **{"env": self.quiet, **options})
+
+    def npm_test(self, test):
+        """Keeps BASH_ENV, which may be what defines `npm`; all output is dropped."""
+        return self.run(NPM_TEST, test, env=None, stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL).returncode
 
     def exists(self, path):
         code = self.run(EXISTS, path).returncode
@@ -113,7 +135,7 @@ def bisect(shell, check, pattern):
             continue
 
         say(f"[{count}/{total}] Testing: ".encode() + test)
-        code = shell.run(NPM_TEST, test).returncode
+        code = shell.npm_test(test)
         ran += 1
 
         # Before any look at the exit code: a test that pollutes and then hits a
@@ -155,13 +177,35 @@ def bisect(shell, check, pattern):
     return 0
 
 
-def main():
-    # Ctrl-C and a closed stdout end this quietly, as they end a shell script.
-    for name in ("SIGINT", "SIGPIPE"):
-        if hasattr(signal, name):
-            signal.signal(getattr(signal, name), signal.SIG_DFL)
+def stop_with(winpid):
+    """Ends this process, wherever it is, once the Windows process `winpid` ends.
+    The test then running is left to finish, as it was when a shell was killed."""
+    synchronize, forever = 0x00100000, 0xFFFFFFFF
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.restype = ctypes.c_void_p
+    handle = kernel32.OpenProcess(synchronize, False, winpid)
+    if not handle:
+        sys.exit("find-polluter: could not watch the script that started this "
+                 f"(Windows error {ctypes.get_last_error()}) - no test was run")
 
-    bash, script, *args = sys.stdin.buffer.read().split(b"\0")[:-1]
+    def wait():
+        kernel32.WaitForSingleObject(ctypes.c_void_p(handle), forever)
+        os._exit(1)  # pylint: disable=protected-access
+
+    threading.Thread(target=wait, daemon=True).start()
+
+
+def main():
+    # Ctrl-C and a closed stdout end this quietly, as they end a shell script. A
+    # SIGINT the caller ignores (a background job) stays ignored.
+    if signal.getsignal(signal.SIGINT) is signal.default_int_handler:
+        signal.signal(signal.SIGINT, signal.SIG_DFL)
+    if hasattr(signal, "SIGPIPE"):
+        signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+
+    winpid, bash, script, *args = sys.stdin.buffer.read().split(b"\0")[:-1]
+    if winpid:
+        stop_with(int(winpid))
     if len(args) != 2:
         say(b"Usage: " + script + b" <file_to_check> <test_pattern>",
             b"Example: " + script + b" '.git' 'src/**/*.test.ts'")

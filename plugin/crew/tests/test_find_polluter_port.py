@@ -87,7 +87,8 @@ CASES = {
     "polluter-is-last": _case({**_THREE, "src/z.test.ts": _POLLUTE}),
     "polluter-after-a-failure": _one("exit 1", args=("MARK", "src/**")) | {
         "files": {"src/a.test.ts": "exit 1", "src/b.test.ts": _POLLUTE}},
-    "pollution-is-a-directory": _one("mkdir MARK; touch -t 202001010000 MARK/in MARK"),
+    # The repo's own time too: `ls` shows it as `..`.
+    "pollution-is-a-directory": _one("mkdir MARK; touch -t 202001010000 MARK/in MARK ."),
     "runner-exits-126": _one("exit 126"),
     "runner-exits-127": _one("exit 127"),
     "runner-exits-125": _one("exit 125"),
@@ -105,7 +106,7 @@ CASES = {
         {"src/[i d].test.ts": "exit 0", "src/i.test.ts": "exit 0"},
         args=("MARK", r"src/\[i d\].test.ts")),
     "check-starts-with-a-space": _one("touch -t 202001010000 ' MARK'", args=(" MARK", _GLOB)),
-    "sorted-in-c":_case({f"src/{n}.test.ts": "exit 0" for n in ("B", "a", "_c", "D-d", "Dd")},
+    "sorted-in-c": _case({f"src/{n}.test.ts": "exit 0" for n in ("B", "a", "_c", "D-d", "Dd")},
                          env={"LC_ALL": "C"}),
     "sorted-in-the-callers-locale": _case(
         {f"src/{n}.test.ts": "exit 0" for n in ("B", "a", "_c", "D-d", "Dd")},
@@ -120,6 +121,12 @@ CASES = {
     "find-fails-after-a-partial-list": _case(stubs={
         "find": "echo ./src/a.test.ts; echo 'find: denied' >&2; exit 3"}),
     "sort-fails": _case(stubs={"sort": "cat; exit 4"}),
+    # Sourced by every bash that starts, so what it prints must not become tests.
+    "bash-env-prints": _case({**_THREE, "env.sh": "echo ./src/a.test.ts; echo warned >&2",
+                              "src/z.test.ts": _POLLUTE}, env={"BASH_ENV": "./env.sh"}),
+    "bash-env-defines-npm": _case(
+        {**_THREE, "env.sh": 'npm() { echo "function $*" >> npm.log; return 3; }'},
+        env={"BASH_ENV": "./env.sh"}),
     "ls-fails": _one(_POLLUTE, stubs={"ls": "echo \"ls [$1] [$2] $#\"; exit 5"}),
 }
 
@@ -224,15 +231,91 @@ def test_the_script_path_is_used_and_shown_as_it_was_given(tmp_path):
 
 
 def test_a_symlink_to_the_script_still_works(tmp_path):
-    """winsymlinks:sys makes a link Git Bash reads without a Windows privilege."""
+    """A relative link to an absolute one, with a `readlink` that has no -f, as on
+    older macOS. winsymlinks:sys makes links Git Bash reads without a Windows
+    privilege."""
     made = subprocess.run(
-        [_BASH, "-c", 'ln -s "$1" "$2" && [ -L "$2" ]', "ln", _NEW,
-         str(tmp_path / "linked.sh").replace("\\", "/")],
+        [_BASH, "-c", 'mkdir bin && ln -s "$1" bin/first.sh && ln -s bin/first.sh linked.sh '
+         '&& [ -L linked.sh ] && [ -L bin/first.sh ]', "ln", _NEW],
         capture_output=True, check=False, stdin=subprocess.DEVNULL, timeout=60,
-        env={**os.environ, "MSYS": "winsymlinks:sys"})
+        cwd=str(tmp_path), env={**os.environ, "MSYS": "winsymlinks:sys"})
     assert made.returncode == 0, made.stderr
-    done, _ = _run("../linked.sh", tmp_path, CASES["clean"])
+    old_readlink = ('case "$1" in -*) echo "illegal option" >&2; exit 1 ;; esac\n'
+                    'PATH="${PATH#*:}" exec readlink "$1"')
+    done, _ = _run("../linked.sh", tmp_path, _case(stubs={"readlink": old_readlink}))
     assert (done.returncode, done.stderr) == (0, b"")
+
+
+# Each test waits for `go`, so the signal always lands while the first one runs.
+_WAITING = {f"src/{n}.test.ts": "touch started; i=0; until [ -e go ] || [ $((i+=1)) -gt 600 ]; "
+                                "do sleep 0.05; done" for n in "abc"}
+_SIGNAL = """PATH="$(cd "$STUBS" && pwd):$PATH"; export PATH; unset STUBS
+[ "$2" = group ] && set -m
+bash "$1" MARK 'src/*.test.ts' > out 2> err &
+pid=$!
+i=0; until [ -e started ] || [ $((i+=1)) -gt 600 ]; do sleep 0.05; done
+if [ "$2" = group ]; then kill -"$3" -- "-$pid"; else kill -"$3" "$pid"; fi
+sleep 0.5; touch go
+wait "$pid"; echo "$?" > status
+sleep 1.5
+"""
+
+
+def _signalled(script, tmp_path, target, name):
+    root = _repo(tmp_path, _WAITING)
+    subprocess.run([_BASH, "-c", _SIGNAL, "signal", script, target, name],
+                   check=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL, cwd=str(root),
+                   timeout=crew_fixtures.GATE_SUBPROCESS_TIMEOUT_S,
+                   env={**os.environ, "STUBS": str(_stubs(tmp_path, {})).replace("\\", "/")})
+    return {item: (root / item).read_text(encoding="utf-8")
+            for item in ("status", "out", "err", "npm.log")}
+
+
+@pytest.mark.parametrize("target, name, status", [
+    ("script", "TERM", "143"), ("script", "KILL", "137"), ("group", "INT", "130")])
+def test_a_signal_to_the_script_stops_the_bisection(tmp_path, target, name, status):
+    """No python may outlive the script and go on running tests. The first test's
+    progress line is already out when the signal lands, which needs the flush.
+    The old script is no reference for INT: on Git Bash it sometimes went on."""
+    new = _signalled(_NEW, tmp_path, target, name)
+    if name != "INT":
+        assert new == _signalled(_OLD, tmp_path, target, name)
+    assert (new["status"].strip(), new["err"]) == (status, "")
+    assert len(new["npm.log"].splitlines()) == 1
+    assert new["out"].splitlines()[-1] == "[1/3] Testing: ./src/a.test.ts"
+
+
+def test_an_ignored_interrupt_stays_ignored(tmp_path):
+    """bash starts a background job with SIGINT ignored, and the old script kept it so."""
+    old = _signalled(_OLD, tmp_path, "script", "INT")
+    new = _signalled(_NEW, tmp_path, "script", "INT")
+    assert new == old
+    assert len(new["npm.log"].splitlines()) == 3
+
+
+_CLOSED = """PATH="$(cd "$STUBS" && pwd):$PATH"; export PATH; unset STUBS
+bash "$1" MARK 'src/*.test.ts' 2> err | { IFS= read -r _; exec < /dev/null; sleep 0.2; touch go; }
+echo "${PIPESTATUS[0]}" > status
+"""
+
+
+def test_a_reader_that_leaves_stops_the_bisection_quietly(tmp_path):
+    """`find-polluter.sh ... | head -1`."""
+    seen = []
+    for script in (_OLD, _NEW):
+        root = _repo(tmp_path, _WAITING)
+        subprocess.run([_BASH, "-c", _CLOSED, "closed", script], check=True,
+                       stdin=subprocess.DEVNULL, capture_output=True, cwd=str(root),
+                       timeout=crew_fixtures.GATE_SUBPROCESS_TIMEOUT_S,
+                       env={**os.environ, "STUBS": str(_stubs(tmp_path, {})).replace("\\", "/")})
+        # A stdout that closes before the first test starts leaves no log at all.
+        log = root / "npm.log"
+        seen.append(((root / "status").read_text(encoding="utf-8").strip(),
+                     (root / "err").read_text(encoding="utf-8"),
+                     len(log.read_text(encoding="utf-8").splitlines()) if log.exists() else 0))
+    assert [s[:2] for s in seen] == [("141", "")] * 2
+    assert max(s[2] for s in seen) <= 1
 
 
 def test_a_missing_port_is_named(tmp_path):
@@ -249,7 +332,7 @@ def test_no_working_python_is_named(tmp_path):
               for name in ("python3", "python", "py")}
     done, tree = _run(_NEW, tmp_path, _case(stubs=broken))
     assert (done.returncode, done.stdout) == (1, b"")
-    assert b"no working python found (tried python3, python, py)" in done.stderr
+    assert b"no working python 3.6 or later found (tried python3, python, py)" in done.stderr
     assert "npm.log" not in tree
 
 
@@ -259,6 +342,17 @@ def test_a_python_that_does_not_start_is_passed_over(tmp_path, works):
     stubs[works] = f"exec '{sys.executable}' \"$@\"".replace("\\", "/")
     done, _ = _run(_NEW, tmp_path, _case(stubs=stubs))
     assert (done.returncode, done.stderr) == (0, b"")
+
+
+@pytest.mark.parametrize("version, code", [("3, 5, 9", 1), ("3, 6, 0", 0)])
+def test_the_oldest_python_accepted_is_3_6(tmp_path, version, code):
+    """A real python that claims another version when the script asks."""
+    real = sys.executable.replace("\\", "/")
+    claims = (f'if [ "$1" = -c ]; then exec \'{real}\' -c "import sys; '
+              f'sys.version_info = ({version}, \'final\', 0)\n$2"; fi\nexec \'{real}\' "$@"')
+    done, _ = _run(_NEW, tmp_path, _case(
+        stubs={name: claims for name in ("python3", "python", "py")}))
+    assert done.returncode == code, done.stderr
 
 
 def test_a_check_that_could_not_run_is_not_no_pollution(monkeypatch):
