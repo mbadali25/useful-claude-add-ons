@@ -25,9 +25,8 @@ the two answered.
 
 Every gate gets a console of its own (CREATE_NO_WINDOW), so on Windows the code
 page is the system's and not the one the test runner happens to have. It matters
-to Windows PowerShell 5.1 alone: on a UTF-8 console (65001) promote-gate.ps1 sends
-its dispatch reader the command behind a byte order mark, and refuses commands it
-judges anywhere else.
+to Windows PowerShell 5.1 alone: on a UTF-8 console the results of promote-gate.ps1
+can differ, which is tracked for a fix.
 """
 import json
 import os
