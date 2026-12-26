@@ -249,6 +249,14 @@ read entries under any `## [` heading.
 - crew 1.3.348: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 83b8224ce, pushed, never on main) whose Windows CI failed because one test left the script time limit spent for the next; a tests-only fix changed plugin/crew; the change is recorded under crew 1.3.350
 - crew 1.3.349: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 12fa273ea, pushed, never on main) before merging main (crew 1.3.348) changed plugin/crew; the change is recorded under crew 1.3.350
 
+### Changed - crew 1.3.369 - batch: CLDDEV-330
+
+#### Changed - crew: setup's repo detection is a Python file (CLDDEV-330)
+
+- **Summary.** `detect.sh` is run the same way and prints the same report, and its logic now lives in `detect.py` beside it, so it needs Python 3.6 or later.
+- The shell file stays as the entry point: it finds a Python that starts, says so when there is none, and tells the report which tools bash would run.
+- A test runs the old script and the new one in the same repos and compares exit code and output (CLDDEV-332).
+
 ### Changed - crew 1.3.368 - batch: CLDDEV-332
 
 #### Changed - crew: the verify-map audit is a Python file (CLDDEV-332)
