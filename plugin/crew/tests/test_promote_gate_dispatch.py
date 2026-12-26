@@ -574,7 +574,7 @@ def _helper(repo, command, marks):
     return proc.stdout.decode("utf-8").replace("\r", "")
 
 
-@pytest.mark.parametrize("marks", [0, 1, 2])
+@pytest.mark.parametrize("marks", [0, 1])
 @pytest.mark.parametrize("command", _MARKED_DEPLOYS)
 def test_a_leading_byte_order_mark_does_not_hide_a_deploy(marked_repo, command, marks):
     """must-block: prod is named, or the line is refused as unreadable, and
@@ -584,18 +584,62 @@ def test_a_leading_byte_order_mark_does_not_hide_a_deploy(marked_repo, command, 
     assert out == _helper(marked_repo, command, 0)
 
 
-@pytest.mark.parametrize("marks", [0, 1, 2])
+@pytest.mark.parametrize("marks", [0, 1])
 def test_a_marked_plain_deploy_names_its_environment(marked_repo, marks):
     """must-block: read, not merely refused as unreadable."""
     assert _helper(marked_repo, f"gh {_TAIL}", marks) == "env\tprod\n"
 
 
-@pytest.mark.parametrize("marks", [0, 1, 2])
+@pytest.mark.parametrize("marks", [0, 1])
 @pytest.mark.parametrize("command", _MARKED_OTHERS)
 def test_a_leading_byte_order_mark_does_not_block_an_ordinary_line(
         marked_repo, command, marks):
     """must-allow: no record at all."""
     assert _helper(marked_repo, command, marks) == ""
+
+
+@pytest.mark.parametrize("marks", [2, 3])
+@pytest.mark.parametrize("command", _MARKED_DEPLOYS + _MARKED_OTHERS)
+def test_a_mark_the_pipe_did_not_add_is_refused(marked_repo, command, marks):
+    """must-block: the pipe adds one. A second is the command's own."""
+    out = _helper(marked_repo, command, marks)
+    assert out.startswith("block\t") and "byte order mark" in out, out
+
+
+_OWN_MARK = [pytest.param(text, id=name) for name, text in (
+    ("deploy", f"gh {_TAIL}"), ("undeclared-workflow", "gh workflow run lint.yml"),
+    ("git-status", "git status"), ("get-date", "Get-Date"))]
+
+
+def _says_mark(err):
+    # 5.1 wraps its error text at the console width.
+    return "byteordermark" in "".join(err.split())
+
+
+@pytest.mark.parametrize("command", _OWN_MARK)
+@pytest.mark.parametrize("ps", tree.FLAVOURS[1:])
+def test_a_command_that_starts_with_a_mark_is_refused(repo, ps, command):
+    """must-block, whatever follows: promote-gate.ps1 refuses before a pipe
+    can make the command's own mark look like the pipe's."""
+    code, err = gate(repo, "\ufeff" + command, ps)
+    assert code == 2 and _says_mark(err), err
+    assert repo.in_flight() is None
+
+
+@pytest.mark.parametrize("command", _OWN_MARK)
+def test_the_python_gate_refuses_a_marked_powershell_command(marked_repo, command):
+    """must-block: `_promote_gate.py --language powershell` answers the same."""
+    argv = [sys.executable,
+            str(tree._SCRIPTS / "_promote_gate.py"),  # pylint: disable=protected-access
+            "--language", "powershell"]
+    for text, want in (("\ufeff" + command, 2), ("Get-Date", 0)):
+        payload = {"tool_name": "PowerShell", "tool_input": {"command": text}}
+        proc = subprocess.run(argv, input=json.dumps(payload), capture_output=True, text=True,
+                              check=False, cwd=str(marked_repo.main), timeout=60,
+                              env=dict(os.environ, CLAUDE_PROJECT_DIR=str(marked_repo.main),
+                                       OS="Windows_NT"))
+        assert proc.returncode == want, proc.stderr
+        assert _says_mark(proc.stderr) is (want == 2), proc.stderr
 
 
 def test_a_byte_order_mark_inside_the_line_is_left_alone(marked_repo):
@@ -618,6 +662,7 @@ _UTF8_CONSOLE = (
 @pytest.mark.parametrize("command,want", [
     pytest.param(f"& 'gh' {_TAIL}", 2, id="deploy"),
     pytest.param("gh workflow run lint.yml", 0, id="undeclared-workflow"),
+    pytest.param("\ufeffgh workflow run lint.yml", 2, id="own-mark"),
 ])
 def test_windows_powershell_on_a_utf8_console_reads_the_command(repo, command, want):
     """The real gate under Windows PowerShell 5.1, which crew_hook.py falls

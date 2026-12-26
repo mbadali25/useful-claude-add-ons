@@ -1672,8 +1672,13 @@ def main(argv):
         shell, argv = argv[2], argv[:1] + argv[3:]
     command = argv[1] if len(argv) > 1 else ""
     if command == "-":
-        # Windows PowerShell can put a byte order mark in front of what it pipes.
-        command = sys.stdin.read().lstrip("\ufeff")
+        # Windows PowerShell can put one byte order mark in front of what it
+        # pipes. Any other is the command's own, which promote-gate.ps1 refuses.
+        command = sys.stdin.read().removeprefix("\ufeff")
+        if command.startswith("\ufeff"):
+            print("block\tthe gate could not tell which environment this deploys: the command "
+                  "starts with a byte order mark")
+            return 0
     # guards.git.allow reads the command as it arrived, minus only its final line
     # terminator: a CR inside it (`git status\rgh workflow run prod`) is refused
     # there, never stripped into one word (PR #769 review round 9).

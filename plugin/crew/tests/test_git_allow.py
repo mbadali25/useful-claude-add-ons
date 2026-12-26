@@ -2864,4 +2864,5 @@ def test_a_leading_byte_order_mark_does_not_change_the_git_allow_answer(  # pyli
     _arm(machine, "all")
     monkeypatch.setattr("sys.stdin", io.StringIO("\ufeff" * marks + command + "\n"))
     out = _dispatch("-", monkeypatch, capsys, root)
-    assert ("guards.git.allow" in out) is allowed, out
+    # The pipe adds one mark; a second is the command's own and is refused.
+    assert ("guards.git.allow" in out) is (allowed and marks < 2), out

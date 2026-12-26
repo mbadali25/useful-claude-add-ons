@@ -433,10 +433,17 @@ def _marked(repo, command, marks):
     return proc.stdout.decode("utf-8")
 
 
-@pytest.mark.parametrize("marks", [0, 1, 2])
+@pytest.mark.parametrize("marks", [0, 1])
 def test_a_marked_dispatch_of_the_reviewed_sha_passes(ghrepo, marks):
     """must-allow: the sha input is HEAD, so the rule has nothing to say."""
     assert _marked(ghrepo, _prefix("dev") + f" -f sha={ghrepo.main_full}", marks) == ""
+
+
+def test_a_mark_the_pipe_did_not_add_is_refused(ghrepo):
+    """must-block: the pipe adds one mark. A second is the command's own, even
+    in front of the reviewed sha."""
+    out = _marked(ghrepo, _prefix("dev") + f" -f sha={ghrepo.main_full}", 2)
+    assert out.startswith("block\t") and "byte order mark" in out, out
 
 
 @pytest.mark.parametrize("marks", [0, 1, 2])
