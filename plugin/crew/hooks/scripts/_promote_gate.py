@@ -992,6 +992,9 @@ class PowerShellGate(Gate):
 
     def add_dispatched(self, names):
         self.envname = ",".join(names) if names else "workflow dispatch"
+        if self.cmd.startswith("\ufeff"):  # CLDDEV-343, as promote-gate.ps1
+            self.block("the command starts with a byte order mark, so the gate cannot tell which "
+                       "program it runs. This is not a pass. Send it without the mark.")
         _promote_dispatch = self.require(
             "_promote_dispatch", "the command cannot be read as a workflow dispatch")
         records = []
