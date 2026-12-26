@@ -158,6 +158,30 @@ check "and not re-added"                no "$(logged 'mcp add')"
 check "and the note is printed anyway" yes "$(saw 'Backs the web-research skill')"
 MCP_LIST=""
 
+echo "8. valid options are never reported as unknown, on PowerShell 7 and 5.1"
+# With nothing left over, $ExtraArgs is $null, and @($null) is an array of ONE null:
+# the loop ran once and every valid run opened with 'Unknown option: <redacted value>'.
+# menu-groups.sh pins the same for the .sh. Every run here is a -DryRun.
+WINPS="$(command -v powershell.exe 2>/dev/null || true)"
+[ -n "$WINPS" ] || WINPS="$(cygpath -u "${SYSTEMROOT:-C:/Windows}")/System32/WindowsPowerShell/v1.0/powershell.exe"
+dry_run() {
+  # $1 the interpreter; the rest are the script's arguments.
+  local shell="$1"; shift
+  OUT="$(CLAUDE_CONFIG_DIR="$WCFG" "$shell" -NoProfile -ExecutionPolicy Bypass \
+    -File "$WSCRIPT" -DryRun "$@" 2>&1)"
+}
+for shell in "$PWSH" "$WINPS"; do
+  name="$(basename "$shell")"
+  dry_run "$shell" -NonInteractive
+  check "$name: switches only, the run completes" yes "$(saw 'Nothing was installed')"
+  check "$name: and reports no unknown option"    no  "$(saw 'Unknown option')"
+  dry_run "$shell" -Select perplexity-mcp -InstallScope user
+  check "$name: options with values complete"     yes "$(saw 'Nothing was installed')"
+  check "$name: and report no unknown option"     no  "$(saw 'Unknown option')"
+  dry_run "$shell" -NonInteractive -NotARealFlag
+  check "$name: a real unknown option still is"   yes "$(saw 'Unknown option: -NotARealFlag')"
+done
+
 echo
 if [ "$FAIL" -eq 0 ]; then green "$PASS passed, 0 failed"; exit 0; fi
 red "$PASS passed, $FAIL FAILED"
