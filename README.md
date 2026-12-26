@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.1**: Inline python runs in isolated mode.
 - **obsidian-vault 0.5.14, localgpu 0.1.22 and gizmoduck 0.5.12**: Python checks ignore the working directory. The vault hooks and the localgpu, gizmoduck and claude-obsidian installers no longer import Python files from the folder they are run in.
-- **crew 2.0.0**: 2.0 starts the OS-agnostic line; the Windows installer no longer reports an unknown option when there is none; one Python reading of what the two installers select, not in use yet; setup's tool lookup asks WSL about plain tool names only.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
