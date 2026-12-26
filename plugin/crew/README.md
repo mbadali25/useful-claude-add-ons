@@ -188,7 +188,7 @@ The skill will:
 
 1. Run a detection script and report your stack, existing tests, CI, whether `codex` is on your `PATH`, and whether the repo is already configured
 2. Ask exactly three questions — reviewer, ticket tracker, memory location
-3. Create `.crew/`, `.work/`, `_verify/`, `docs/adr/`, and a `CLAUDE.md` if none exists
+3. Create `.crew/`, `.work/`, `_verify/`, `docs/adr/`, and a `CLAUDE.md` if none exists. For an existing file, `claude-md-audit.sh` runs `claude_md_audit.py` to report missing sections, extra headings, length and unfilled template blanks
 4. Tell you plainly that the setup is not yet usable
 
 Once `/crew:verify` has built `.crew/verify.json` (Phase 5), setup offers one more,

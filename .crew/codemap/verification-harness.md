@@ -57,6 +57,12 @@ stale for many anchors). The file is 1059 lines (`wc -l`): `anchor` `:3` (still 
 over 60 s carry that Windows figure in `seconds` (`.crew/verify.json:50`), so they defer to CI at Stop on every host until
 a host has its own cached run (the per-machine cache is L-0905; see the verify-gate section).
 
+Since this snapshot, CLDDEV-332 moved the CLAUDE.md audit to
+`plugin/crew/skills/crew-setup/scripts/claude_md_audit.py`. The adjacent
+`claude-md-audit.sh` resolves Python and paths. The `claude-md-audit` rule runs
+`test_claude_md_audit_port.py` against the frozen shell script as well as
+`_test/round-trip.sh` and `_test/placeholders.sh`.
+
 Index, id, declared seconds, line of the `"id"` key, and `>id` for `coveredBy`. Re-generate with `json.load`; positions
 move whenever a rule is inserted, which is why the prose below names ids, not numbers:
 
