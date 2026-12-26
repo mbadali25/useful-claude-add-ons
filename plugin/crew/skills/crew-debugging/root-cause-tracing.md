@@ -104,7 +104,7 @@ Use the bisection script `find-polluter.sh` in this directory:
 ./find-polluter.sh '.git' 'src/**/*.test.ts'
 ```
 
-Runs tests one-by-one, stops at first polluter. See script for usage.
+Runs tests one-by-one, stops at first polluter. Needs bash and Python 3; keep `find_polluter.py` beside the script.
 
 ## Real Example: Empty projectDir
 

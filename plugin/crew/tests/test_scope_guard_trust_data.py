@@ -1719,3 +1719,113 @@ def test_many_assignments_are_judged_in_bounded_time():
     command = "".join(f"n{i}=v{i}; echo $n{i}\n" for i in range(1500)) + f"C=crew; {INTO}"
     reason, units = cpu_units(lambda: refusal(command), 60)
     assert (reason, units < 60) == (AUTO, True), units
+
+
+# -- CLDDEV-322: what the added reading passes over ------------------------------------------
+# A pipeline is passed over when neither it nor a folder changed to holds an unknown value, and a
+# text is not searched for folders when it names no command that changes folder.
+
+# pylint: disable=protected-access
+def whole_folders(texts, budget):
+    """`_folders` as it was before CLDDEV-322: every stage is read."""
+    found = {}
+    for text in texts:
+        folder = ""
+        for stage in re.split(r"[;&|\n(){}]", text):
+            program, words = scope_data._stage_words(stage)
+            if program not in scope_data._MOVES_TO:
+                continue
+            to = next((word for word, _ in words[1:] if word[:1] != "-"), "~")
+            folder = to if re.match(r"[/~]|[a-z]:", to, re.IGNORECASE) else f"{folder}/{to}".lstrip("/")
+            if len(folder) > scope_data._MAX_FOLDER:
+                raise scope_data._Spent
+            if (re.match(r"~/?\Z", folder) or scope_data._UNKNOWN in folder
+                    or scope_data._CLAUDE_RE.search(folder)):
+                found[folder] = True
+    budget.check()
+    return tuple(found)
+
+
+def whole_reading(command, powershell, budget):
+    """`_may_name_config` as it was before CLDDEV-322: every pipeline is read."""
+    names, reading = scope_data._Names(command), not scope_data._sets(command, "PATH")
+    texts = [re.sub(r"&>>?|(?<!\S)[0-9]+>>?&?|>>|>\||>&", ">", text)
+             for text in scope_data._programs_in(command, powershell, budget)]
+    folders = whole_folders(texts, budget)
+    for text in texts:
+        for pipeline in re.split(r"[;&\n(){}]", text):
+            stages = [scope_data._stage_words(stage) for stage in pipeline.split("|")]
+            reads = reading and all(program in scope_data._ONLY_READS for program, _ in stages)
+            for program, words in stages:
+                words = [word for word in words if word[1]] if reads else words
+                if words and program not in scope_data._MOVES_TO and scope_data._stage_may_write(
+                        scope_data._Operands(program, words), folders, names, budget):
+                    return True
+    return False
+
+
+def verdict(read, command, powershell):
+    budget = scope_data.Budget()
+    budget.end = float("inf")  # the verdict itself, not the time limit
+    try:
+        return read(command, powershell, budget)
+    except scope_data._Spent:
+        return "too long to follow"
+
+
+STARTS = ("cd ", "CD ", "pushd ", "Set-Location ", "sl ", "chdir ", "(cd ", "cp x ", "cp ", "mv -t ", "tar xf a -C ",
+          "tee ", "cat ", "echo x > ", "a | tee ", "sed -i s ", "curl -o", "python x.py ", "C=", "HOME=", "PATH=", "")
+PARTS = ("~", "/.claude", "/.claude", "/crew", "/crew", "/config.json", "config.json", "$C", "${C}", "/$C", "$(pwd)",
+         "$(a b)", "`a`", "..", "/..", "/", "a", " ", " x ", "'", '"', "{a,b}", "#")
+ENDS = ("; ", "; ", " && ", " | ", "\n", ") ", " & ", "")
+
+
+def short_command(rng):
+    return "".join(rng.choice(STARTS) + "".join(rng.choices(PARTS, k=rng.randint(0, 4))) + rng.choice(ENDS)
+                   for _ in range(rng.randint(1, 5)))
+
+
+def test_what_is_passed_over_changes_no_verdict():
+    """Random commands, each judged by the reading of every stage too."""
+    rng, seen = random.Random(322), {True: 0, False: 0}
+    for number in range(8_000):
+        command = short_command(rng)
+        powershell = number % 3 == 0
+        expected = verdict(whole_reading, command, powershell)
+        assert verdict(scope_data._may_name_config, command, powershell) == expected, (powershell, command)
+        seen[expected] += 1
+    assert min(seen.values()) > 300, seen  # both verdicts were compared
+# pylint: enable=protected-access
+
+
+@pytest.mark.parametrize("tool,command", [
+    pytest.param("Bash", "cd ~/.claude/$C; cp x config.json", id="folder-only"),
+    pytest.param("Bash", "cp x config.json; cd ~/.claude/$C", id="folder-only-after"),
+    pytest.param("Bash", "CD ~/.claude/$C; cp x config.json", id="folder-only-capitals"),
+    pytest.param("Bash", "pushd ~/.claude/$C && cp x config.json", id="folder-only-pushd"),
+    pytest.param("Bash", "(cd ~/.claude/$C) | tee config.json", id="folder-only-pipeline"),
+    pytest.param("Bash", "cd ~/.claude/$C; cd ~/.claude; cp x config.json", id="one-folder-of-two"),
+    pytest.param("PowerShell", "Set-Location ~/.claude/$C; Copy-Item x config.json", id="folder-only-powershell"),
+    pytest.param("PowerShell", "sl ~/.claude/$C; Set-Content config.json x", id="folder-only-sl"),
+    pytest.param("Bash", "cp x ~/.claude/$C/config.json", id="word-only"),
+    pytest.param("Bash", "cd ~/.claude; cp x $C/config.json", id="word-in-a-known-folder"),
+    pytest.param("Bash", "echo {a,b}; (ls); cp x ~/.claude/$C/config.json; echo {c}", id="word-among-others"),
+    pytest.param("Bash", "cd ~/.claude/$C; cp x $D", id="both"),
+])
+def test_an_unknown_in_the_folder_or_the_word_is_blocked(tool, command):
+    assert refusal(command, tool) == AUTO
+
+
+def test_only_a_stage_that_may_matter_is_read(monkeypatch):
+    """Counted, not timed. The braces of a JSON body cut it into thousands of stages, and only the
+    last one holds a variable."""
+    read, stage_words = [], scope_data._stage_words  # pylint: disable=protected-access
+    monkeypatch.setattr(scope_data, "_stage_words", lambda stage: read.append(stage) or stage_words(stage))
+    body = ",".join('{"id":%d,"v":{"k":[1]}}' % number for number in range(500))
+    assert scope_data.Budget().refusal(f"curl -d '[{body}]' $URL", "Bash", False, AUTO) is None
+    assert 0 < len(read) <= 4, len(read)
+
+
+def test_a_command_passed_over_still_has_its_time_limit(monkeypatch):
+    monkeypatch.setattr(scope_data, "_READING_SECONDS", -1.0)
+    assert OVER in refusal("echo $C; " + "echo {a}; " * 50)
