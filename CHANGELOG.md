@@ -252,6 +252,12 @@ read entries under any `## [` heading.
 - crew 1.3.369: re-bump only - number on the CLDDEV-332 branch (PR #979, commit 23b557f01, pushed, never on main) before merging main (crew 1.3.372, PR #983) changed plugin/crew; the change is recorded under crew 1.3.373
 - crew 1.3.372: re-bump only - a tests-only fix on the CLDDEV-322 branch (PR #983: the dead-holder lock test dates its Windows lock stamp 60 s back, so a reused process id no longer reads as the live holder) changed plugin/crew after 1.3.371 was set; the change is recorded under the crew 1.3.371 entry
 
+### Changed - crew 1.3.376 - batch: CLDDEV-332
+
+#### Changed - crew: run the CLAUDE.md audit in Python (CLDDEV-332)
+
+- **Summary.** The same `claude-md-audit.sh` command now runs `claude_md_audit.py`. It needs Python (`python3`, `python` or `py`) and no longer needs awk.
+
 ### Changed - crew 1.3.375 - batch: CLDDEV-330
 
 #### Changed - crew: setup's repo detection is a Python file (CLDDEV-330)
