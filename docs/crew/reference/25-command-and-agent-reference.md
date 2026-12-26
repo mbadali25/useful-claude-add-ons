@@ -229,6 +229,10 @@ notice — nothing ran, which is said rather than reported as a pass. That job
 runs only when started by hand (`workflow_dispatch`, the Actions tab): it no
 longer runs on pull requests while the API credits are empty.
 
+Both scripts are thin: each finds a Python (3.6 or later) and the `claude` its
+shell would run, then starts `scripts/run_plugin_evals.py`, which holds the
+logic. Without a working Python they exit 1 before any billed call.
+
 Before the first case, both scripts check that `claude plugin --help` lists
 `eval`. A `claude` that lacks it (or whose `plugin --help` fails) stops the run
 with exit 3, naming the binary's path and `claude --version` and printing the
@@ -251,7 +255,8 @@ Both scripts default to `--threshold 1.0`, `--max-cost-usd 15`, `--trust-plugin`
 `EVAL_OUTPUT_DIR`. A case passes only with a scored result that run wrote: a
 non-zero exit, or an exit 0 with an empty or errored `cases` array, fails the
 run. `scripts/_test/plugin-evals-runner.py` checks both scripts against a stub
-`claude`. `claude plugin eval` also
+`claude`, and against frozen copies of the scripts from before the logic moved to
+Python. `claude plugin eval` also
 writes its own `aggregate-result.json` + `report.html` per run under
 `plugin/crew/evals/results/<timestamp>/`, which is gitignored — see
 [Read the results](https://code.claude.com/docs/en/plugin-evals#read-the-results)
