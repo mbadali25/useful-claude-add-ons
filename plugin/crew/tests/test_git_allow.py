@@ -13,6 +13,7 @@ Nothing touches the real machine config: every reader is pointed under
 `tmp_path` (in-process by `GLOBAL_CONFIG_PATH`, a spawned gate by HOME and
 USERPROFILE), and no case installs anything.
 """
+import io
 import json
 import os
 import pathlib
@@ -2848,3 +2849,19 @@ def test_round17_a_url_git_reads_itself_is_not_held(args):
     """MUST-ALLOW: git's own transports, an scp-style remote and a push option's value."""
     assert crew_gitallow.hold(args) is None
     assert crew_gitallow.line_exempt("git " + " ".join(f"'{a}'" for a in args), "bash", "all") is True
+
+
+# --- CLDDEV-343: the promotion helper reads past a leading byte order mark -----------------
+
+@pytest.mark.parametrize("marks", [0, 1, 2])
+@pytest.mark.parametrize("command,allowed", [
+    pytest.param("git status", True, id="git-only"),
+    pytest.param("git status; & 'gh' workflow run deploy.yml -f ref=main", False,
+                 id="git-then-gh")])
+def test_a_leading_byte_order_mark_does_not_change_the_git_allow_answer(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+        tmp_path, machine, monkeypatch, capsys, command, allowed, marks):
+    root = make_repo(tmp_path, mode=None)
+    _arm(machine, "all")
+    monkeypatch.setattr("sys.stdin", io.StringIO("\ufeff" * marks + command + "\n"))
+    out = _dispatch("-", monkeypatch, capsys, root)
+    assert ("guards.git.allow" in out) is allowed, out

@@ -1672,7 +1672,8 @@ def main(argv):
         shell, argv = argv[2], argv[:1] + argv[3:]
     command = argv[1] if len(argv) > 1 else ""
     if command == "-":
-        command = sys.stdin.read()
+        # Windows PowerShell can put a byte order mark in front of what it pipes.
+        command = sys.stdin.read().lstrip("\ufeff")
     # guards.git.allow reads the command as it arrived, minus only its final line
     # terminator: a CR inside it (`git status\rgh workflow run prod`) is refused
     # there, never stripped into one word (PR #769 review round 9).

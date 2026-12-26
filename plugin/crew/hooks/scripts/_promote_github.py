@@ -297,7 +297,8 @@ def main(argv):
         print("usage: _promote_github.py --shell <bash|powershell> --full <sha40> "
               "--envs <a,b> -", file=sys.stderr)
         return 2
-    command = sys.stdin.read().replace("\r", "").rstrip("\n")
+    # Windows PowerShell can put a byte order mark in front of what it pipes.
+    command = sys.stdin.read().lstrip("\ufeff").replace("\r", "").rstrip("\n")
     names = [n for n in args.get("--envs", "").split(",") if n]
     try:
         records = decide(command, shell, args["--full"], names, args.get("--tree"),

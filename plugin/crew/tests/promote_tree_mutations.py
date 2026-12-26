@@ -624,6 +624,20 @@ PROMOTE_TREE_MUTATIONS = (
      "if ($listed[0] -ne 0) {\n",
      "if ($false) {\n",
      _P + "test_a_failed_listing_of_the_deployed_map_blocks[ps1]"),
+    # --- CLDDEV-343: a leading byte order mark is not part of the command --
+    ("_promote_dispatch.py reads a leading byte order mark as part of the first word", DISPATCH,
+     'sys.stdin.read().lstrip("\\ufeff")',
+     'sys.stdin.read()',
+     _D + "test_a_leading_byte_order_mark_does_not_hide_a_deploy[call-single-quoted-1]"),
+    ("_promote_dispatch.py drops only the first of two leading marks", DISPATCH,
+     'sys.stdin.read().lstrip("\\ufeff")',
+     'sys.stdin.read().removeprefix("\\ufeff")',
+     _D + "test_a_leading_byte_order_mark_does_not_hide_a_deploy[call-single-quoted-2]"),
+    ("_promote_github.py reads a leading byte order mark as part of the first word", GITHUB,
+     'sys.stdin.read().lstrip("\\ufeff")',
+     'sys.stdin.read()',
+     "tests/test_promote_gate_github.py::"
+     "test_a_marked_dispatch_of_the_reviewed_sha_passes[1]"),
 )
 
 

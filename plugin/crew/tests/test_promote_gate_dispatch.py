@@ -24,6 +24,8 @@ that must turn named cases here red. Every repository is built under
 import json
 import os
 import shutil
+import subprocess
+import sys
 
 import pytest
 
@@ -515,3 +517,126 @@ def test_a_declared_workflow_id_does_not_block_every_command(flavour, tmp_path):
     code, err = gate(made, _spelled(flavour, "$CMD", "& $cmd $args"), flavour)
     assert code == 2, err
     assert CNT in err
+
+
+# --- CLDDEV-343: a leading byte order mark is not part of the command -------
+#
+# promote-gate.ps1 pipes the command to the helper, and Windows PowerShell can
+# put U+FEFF in front of the text it pipes. The helper is run here on raw
+# bytes, so every platform covers the rule; one Windows case at the end runs
+# the real gate.
+
+_TAIL = "workflow run deploy.yml -f ref=main -f environment=production"
+_MARKED_DEPLOYS = [
+    pytest.param(text, id=name) for name, text in (
+        ("plain", f"gh {_TAIL}"),
+        ("call-double-quoted", f'& "gh" {_TAIL}'),
+        ("call-single-quoted", f"& 'gh' {_TAIL}"),
+        ("start-process", f"Start-Process gh -ArgumentList '{_TAIL}'"),
+        ("saps", f"saps gh -ArgumentList '{_TAIL}'"),
+        ("start", f"start gh -ArgumentList '{_TAIL}'"),
+        ("set-alias", f"Set-Alias g gh; g {_TAIL}"),
+        ("sal", f"sal g gh; g {_TAIL}"),
+        ("new-alias", f"New-Alias g gh; g {_TAIL}"),
+        ("invoke-expression",
+         "Invoke-Expression 'gh workflow run deploy.yml -f environment=production'"),
+    )]
+_MARKED_OTHERS = [
+    pytest.param(text, id=name) for name, text in (
+        ("undeclared-workflow", "gh workflow run lint.yml"),
+        ("api-read", "gh api repos/o/r/commits/$sha --jq .sha"),
+        ("git-status", "git status"),
+        ("get-date", "Get-Date"),
+        ("variable-program", "& $php -l file.php"),
+    )]
+
+
+@pytest.fixture(name="marked_repo", scope="module")
+def _marked_repo(tmp_path_factory):
+    """One committed map for every helper case below; none of them writes."""
+    made = tree.Repo(tmp_path_factory.mktemp("marked"))
+    _write_map(made, MAP)
+    return made
+
+
+def _helper(repo, command, marks):
+    """What `_promote_dispatch.py` prints for `command` behind `marks` marks,
+    fed as promote-gate.ps1 feeds it: UTF-8 bytes on stdin."""
+    helper = tree._SCRIPTS / "_promote_dispatch.py"  # pylint: disable=protected-access
+    env = dict(os.environ, CLAUDE_PROJECT_DIR=str(repo.main), PYTHONIOENCODING="utf-8",
+               CREW_HEAD_MAP=json.dumps(MAP), CREW_MAP_DIRTY="")
+    proc = subprocess.run([sys.executable, str(helper), "--shell", "powershell", "-"],
+                          input=("\ufeff" * marks + command + "\r\n").encode("utf-8"),
+                          capture_output=True, check=False, env=env, cwd=str(repo.main),
+                          timeout=60)
+    assert proc.returncode == 0, proc.stderr
+    return proc.stdout.decode("utf-8").replace("\r", "")
+
+
+@pytest.mark.parametrize("marks", [0, 1, 2])
+@pytest.mark.parametrize("command", _MARKED_DEPLOYS)
+def test_a_leading_byte_order_mark_does_not_hide_a_deploy(marked_repo, command, marks):
+    """must-block: prod is named, or the line is refused as unreadable, and
+    the answer is the one the unmarked command gets."""
+    out = _helper(marked_repo, command, marks)
+    assert out == "env\tprod\n" or out.startswith("block\t"), out
+    assert out == _helper(marked_repo, command, 0)
+
+
+@pytest.mark.parametrize("marks", [0, 1, 2])
+def test_a_marked_plain_deploy_names_its_environment(marked_repo, marks):
+    """must-block: read, not merely refused as unreadable."""
+    assert _helper(marked_repo, f"gh {_TAIL}", marks) == "env\tprod\n"
+
+
+@pytest.mark.parametrize("marks", [0, 1, 2])
+@pytest.mark.parametrize("command", _MARKED_OTHERS)
+def test_a_leading_byte_order_mark_does_not_block_an_ordinary_line(
+        marked_repo, command, marks):
+    """must-allow: no record at all."""
+    assert _helper(marked_repo, command, marks) == ""
+
+
+def test_a_byte_order_mark_inside_the_line_is_left_alone(marked_repo):
+    """Only the start is stripped: elsewhere the character is part of a word,
+    as PowerShell reads it."""
+    inside = "gh workflow run deploy.yml -f ref=main -f environment=\ufeffproduction"
+    assert _helper(marked_repo, inside, 0) != "env\tprod\n"
+
+
+_WINPS = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32",
+                      "WindowsPowerShell", "v1.0", "powershell.exe")
+# Run by a child that owns a private console, so no shared one changes.
+_UTF8_CONSOLE = (
+    "import ctypes, subprocess, sys; k = ctypes.windll.kernel32; "
+    "assert k.SetConsoleCP(65001) and k.SetConsoleOutputCP(65001); "
+    "sys.exit(subprocess.run(sys.argv[1:], check=False).returncode)")
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(os.name != "nt" or not os.path.isfile(_WINPS),
+                    reason="needs Windows PowerShell 5.1")
+@pytest.mark.parametrize("command,want", [
+    pytest.param(f"& 'gh' {_TAIL}", 2, id="deploy"),
+    pytest.param("gh workflow run lint.yml", 0, id="undeclared-workflow"),
+])
+def test_windows_powershell_on_a_utf8_console_reads_the_command(repo, command, want):
+    """The real gate under Windows PowerShell 5.1, which crew_hook.py falls
+    back to without PowerShell 7. `crew_fixtures.resolve_pwsh` leaves 5.1 out
+    on purpose, so this case names it."""
+    payload = {"tool_name": "PowerShell", "tool_input": {"command": command}}
+    env = dict(os.environ, CLAUDE_PROJECT_DIR=str(repo.main), OS="Windows_NT")
+    # PowerShell 7's module path would shadow 5.1's own modules.
+    env.pop("PSModulePath", None)
+    proc = subprocess.run(
+        [sys.executable, "-c", _UTF8_CONSOLE, _WINPS, "-NoProfile", "-NonInteractive",
+         "-ExecutionPolicy", "Bypass", "-File",
+         str(tree._PS1)],  # pylint: disable=protected-access
+        input=json.dumps(payload).encode("utf-8"), capture_output=True, check=False,
+        env=env, cwd=str(repo.main), timeout=120,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    err = proc.stderr.decode("utf-8", "replace")
+    assert proc.returncode == want, err
+    if want:
+        # 5.1 wraps its error text at the console width.
+        assert "PROMOTION BLOCKED" in " ".join(err.split()), err
