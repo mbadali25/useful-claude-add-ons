@@ -381,7 +381,7 @@ scripts/_test/crew-outcome-eval.py` after the plugin-eval runner suite).
   deleted `CREW_RUNNER`. `pylint.yml` also carries a `ruff` job. `plugin-evals.yml` makes billed model calls and runs only on
   a manual `workflow_dispatch` (no automatic trigger) and only with an `ANTHROPIC_API_KEY` secret; it pins the Claude Code CLI version, logs which
   `claude` it resolved, and `scripts/run-plugin-evals.sh` exits 3 before any billed call when `claude plugin --help` lacks
-  `eval`.
+  `eval`. That script and its `.ps1` pair only find a Python and a `claude`; the runner is `scripts/run_plugin_evals.py`.
 
 ## `scripts/gate-runner.py` - the lane-side runner
 

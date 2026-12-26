@@ -9,7 +9,8 @@ from the payload or the OS; `bash` when it is not given, and a value that is
 neither blocks. `powershell` (CLDDEV-333) is PowerShellGate below: it answers as
 promote-gate.ps1 does, writes every message whole and decides with 0 or 2. The one
 other status is 124, crew_selflimit's: no decision, which the dispatcher reads as
-fail-closed. No hook passes it yet; promote-gate.ps1 still judges the PowerShell tool.
+fail-closed. promote-gate.sh passes it for a PowerShell call that promote-gate.ps1
+would not judge (CLDDEV-334: OS is not Windows_NT, or no PowerShell can run it).
 
 Why. On Git Bash every process start is an MSYS fork (0.3-0.5 s here when the
 host is quiet, 1-3 s under load), and the gate used to run about forty-five of
