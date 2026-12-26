@@ -293,6 +293,8 @@ TABLE = (
          needs=("bash",), ci=(("marketplace.yml", "bash -n scripts/install-prerequisites.sh"),)),
     _bash_suite("menu-groups", "scripts/_test/menu-groups.sh", "marketplace.yml",
                 ci_cmd="./scripts/_test/menu-groups.sh"),
+    # CLDDEV-336: the real installers beside the Python selection; 90 s on Windows.
+    _py_suite("installer-selection", "scripts/_test/installer-selection.py", timeout=600),
     _bash_suite("check-powershell-suite", "scripts/_test/check-powershell.sh", "marketplace.yml"),
     _bash_suite("pwsh-isolated", "scripts/_test/pwsh-isolated.sh", "marketplace.yml"),
     _bash_suite("ps-install-keys", "scripts/_test/ps-install-keys.sh", "marketplace.yml"),
