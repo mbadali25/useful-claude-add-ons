@@ -132,7 +132,8 @@ def check_skips(artifacts: str, baseline: str = SKIPS) -> tuple:
         skipped = not_run(tests)
         new = sorted(skipped.keys() - listed[name])
         problems += [f"{test} is newly not run on Windows ({name} set, {tests[test][0]}): "
-                     f"{skipped[test] or 'no reason given'}" for test in new[:SHOWN]]
+                     f"{skipped[test] or 'no reason given'}. Make it run, or if the skip is right "
+                     "add it to scripts/baselines/windows-skips.json" for test in new[:SHOWN]]
         if len(new) > SHOWN:
             problems.append(f"... and {len(new) - SHOWN} more in the {name} set")
         stale = sorted(listed[name] - skipped.keys())

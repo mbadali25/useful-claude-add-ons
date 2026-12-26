@@ -93,7 +93,8 @@ def main():
         check("the recorded run passes", 0, green, "PASS")
         deliberate_skip(tmp, baseline)
         check("an old test newly skipped fails, with its reason", 1,
-              artifacts(tmp / "n1", {"a": ("skip", "why not"), "known": ("skip", "posix")}), "pkg.test_a::a", "why not")
+              artifacts(tmp / "n1", {"a": ("skip", "why not"), "known": ("skip", "posix")}), "pkg.test_a::a", "why not",
+              "scripts/baselines/windows-skips.json")
         check("a new test that never ran fails", 1,
               artifacts(tmp / "n2", {"a": None, "known": ("skip", "posix"), "new": ("skip", "x")}), "::new")
         check("a test newly xfailed fails", 1,

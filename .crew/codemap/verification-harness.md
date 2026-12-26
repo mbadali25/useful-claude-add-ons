@@ -38,7 +38,7 @@ since been replaced by ids, so they were dropped from the live body rather than 
 `git show c0e582fbe:.crew/codemap/verification-harness.md`. No suite under `plugin/crew/tests/` was run; two
 import-only counts and three read-only script runs are named where used.
 
-Three *scripted* layers, fastest to slowest: `_verify/smoke.sh` (its header, `_verify/smoke.sh:3`, says 12 checks; it
+Three *scripted* layers, fastest to slowest: `_verify/smoke.sh` (its header, `_verify/smoke.sh:3`, says 14 checks; it
 imports `scripts/check-marketplace.py`'s check functions and skips `check_versions`), a direct
 `python3 scripts/check-marketplace.py` (every check, including the slow version-drift walk), and `_verify/run-all.sh`
 (minutes). `_verify/ci-status.sh` asserts the Marketplace workflow succeeded for a sha (`_verify/ci-status.sh:2`). Beside
@@ -484,7 +484,7 @@ shell,standards,stop_budget,ticket_state,tooling,tracker,train,wave,webtest}.py`
 - No `plugin/crew/tests/` suite was executed. `seconds` and every test count or timing inside `.crew/verify.json`'s `why`
   fields are read from the file, not re-timed (L-0904's Windows figures come from win-repo-2, not this host).
 - `scripts/_test/instruction-budgets.py`, `drift-detection.sh` and `_verify/run-all.sh` were not executed; `_verify/smoke.sh`'s
-  "12 checks" is its own header's claim.
+  "14 checks" is its own header's claim.
 - The per-rule history before `c0e582fbe` (which ticket added or widened which rule) was dropped from the live body, not
   re-derived.
 - CI behaviour (self-hosted pool, billed evals, `mmdc` absent on runners) is read from workflow comments, not observed in a run.
