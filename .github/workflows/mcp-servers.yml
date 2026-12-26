@@ -6,7 +6,10 @@ name: MCP servers (Microsoft)
 on:
   push:
     branches: [main]
+  # ready_for_review: a draft PR skips the Windows leg, so marking it ready must
+  # run this workflow in full on the same head.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 # One run per PR at a time: a new push to the PR cancels the superseded run.
@@ -46,7 +49,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        # A draft PR has no Windows leg at all, so the required
+        # `test (windows-latest)` stays unreported until the PR is ready. A leg
+        # that existed and skipped its steps would report that check green.
+        os: ${{ fromJSON(github.event.pull_request.draft && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     defaults:
       run:
