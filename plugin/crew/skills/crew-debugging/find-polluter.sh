@@ -37,7 +37,7 @@ fi
 # Every one on PATH is asked: a stub can sit in front of a python that works.
 _fp_py=""
 while IFS= read -r _fp_candidate; do
-  _fp_kind=$("$_fp_candidate" -c 'import os, sys; sys.version_info < (3, 6) and sys.exit(1); os.write(1, ("<%s>" % os.name).encode())' 2>/dev/null < /dev/null)
+  _fp_kind=$("$_fp_candidate" -c 'import os, sys; sys.version_info < (3, 6) and sys.exit(1); os.write(1, ("<%s>" % os.name).encode())' 2>/dev/null < /dev/null) || _fp_kind=""  # the caller may have errexit on
   case "$_fp_kind" in *"<nt>"*|*"<posix>"*) _fp_py="$_fp_candidate"; break ;; esac
 done < <(type -aP python3 python py)
 if [ -z "$_fp_py" ]; then

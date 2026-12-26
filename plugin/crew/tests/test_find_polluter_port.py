@@ -118,6 +118,12 @@ CASES = {
         env={"LC_ALL": "en_US.UTF-8"}),
     "callers-pipefail": _case(args=("MARK", "src/*.test.ts"),
                               env={"BASH_FLAGS": "-o pipefail"}),
+    # Under the caller's errexit a python that fails must not end the script unsaid.
+    "callers-errexit": _one("exit 1", env={"BASH_FLAGS": "-e"}),
+    "callers-errexit-and-a-stub-first": _case(stubs={"python3": "exit 49"},
+                                              env={"BASH_FLAGS": "-e"}),
+    "exported-errexit-and-a-stub-first": _case(stubs={"python3": "exit 49"},
+                                               env={"SHELLOPTS": "errexit"}),
     # A newline in a file name splits it, and an empty line is not a test but is
     # still counted. A stub finds them, since Windows cannot hold such a name.
     "find-lists-duplicates-and-blank-lines": _case(stubs={
