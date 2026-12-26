@@ -246,7 +246,7 @@ read entries under any `## [` heading.
 - crew 1.3.348: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 83b8224ce, pushed, never on main) whose Windows CI failed because one test left the script time limit spent for the next; a tests-only fix changed plugin/crew; the change is recorded under crew 1.3.350
 - crew 1.3.349: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 12fa273ea, pushed, never on main) before merging main (crew 1.3.348) changed plugin/crew; the change is recorded under crew 1.3.350
 
-### Fixed - crew 1.3.360 - batch: CLDDEV-288
+### Fixed - crew 1.3.361 - batch: CLDDEV-288
 
 #### Fixed - crew: `/ci-speed` is not read as the copy command `ci`, and a read-only wildcard command is not a script run (CLDDEV-288)
 
