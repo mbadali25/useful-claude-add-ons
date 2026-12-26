@@ -461,6 +461,17 @@
       "reach": "local",
       "why": "Windows 219s (win-repo-2, 2026-10-24): over the 60s Stop budget, deferred on a cold Windows checkout. P1-03: claude-md-audit.sh counts unfilled placeholders by reading the blanks out of repo-claude-template.md at run time, so an edit... Full rationale: docs/crew/verify-rationale.md#claude-md-audit" },
 
+    { "id": "map-audit", "paths": ["plugin/crew/skills/crew-setup/scripts/map-audit.sh",
+                "plugin/crew/skills/crew-setup/scripts/map_audit.py",
+                "plugin/crew/tests/data/map_audit_frozen.sh",
+                "plugin/crew/tests/test_map_audit_port.py",
+                "plugin/crew/tests/test_map_audit_python_family.py"],
+      "seconds": 7,
+      "coveredBy": "crew-suite",
+      "run": ["python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_map_audit_port.py plugin/crew/tests/test_map_audit_python_family.py -q"],
+      "reach": "local",
+      "why": "Windows 7s (6.6s wall, 2026-12-26). CLDDEV-332: map_audit.py must answer as the script it replaced did. Full rationale: docs/crew/verify-rationale.md#map-audit" },
+
     { "id": "crew-docs-check-script", "paths": ["scripts/check-crew-docs.py", "scripts/_test/crew-docs.py"],
       "seconds": 83,
       "run": ["python3 scripts/_test/crew-docs.py"],
