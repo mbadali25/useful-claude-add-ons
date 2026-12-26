@@ -376,6 +376,13 @@ Obsidian, the LSP/stack-tools rows) through their own package managers.
   The PowerShell twin is `scripts/install-prerequisites.ps1:2244`, pinned by
   text only at `scripts/_test/menu-groups.sh:350-353`.
 
+- **`scripts/installer_selection.py` is a third reading of the selection, and nothing calls it yet**
+  (CLDDEV-336, added after this note's anchor). It reads the menu and group catalogues out of the
+  installer it is given and prints what that installer's dry run would. `ShStyle` and `Ps1Style` hold
+  the differences between the two scripts: letter case in names, and a backwards menu range such as
+  `3-1`, which selects three rows in the `.ps1` and none in the `.sh`. A change to either script's
+  catalogue layout or selection code turns `scripts/_test/installer-selection.py` red. DERIVED, run.
+
 ## Unverified
 
 - Neither install script was executed, in whole or in part. Every claim above
