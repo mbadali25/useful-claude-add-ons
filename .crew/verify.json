@@ -503,6 +503,18 @@
       "reach": "local",
       "why": "Windows 27s (26.6s, 2026-12-26). CLDDEV-332: detect.py must answer as the script it replaced did. Full rationale: docs/crew/verify-rationale.md#setup-detect" },
 
+    { "id": "setup-platform", "paths": ["plugin/crew/skills/crew-setup/scripts/platform.sh",
+                "plugin/crew/skills/crew-setup/scripts/platform.ps1",
+                "plugin/crew/skills/crew-setup/scripts/platform_facts.py",
+                "plugin/crew/tests/data/platform_frozen.sh",
+                "plugin/crew/tests/data/platform_frozen.ps1",
+                "plugin/crew/tests/test_platform_port.py"],
+      "seconds": 225,
+      "coveredBy": "crew-suite",
+      "run": ["python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_platform_port.py -q"],
+      "reach": "local",
+      "why": "Windows 225s (223s on a busy desktop, 2026-12-26). CLDDEV-332: platform_facts.py must answer as the two scripts it replaced did, each with its own fields. Full rationale: docs/crew/verify-rationale.md#setup-platform" },
+
     { "id": "map-audit", "paths": ["plugin/crew/skills/crew-setup/scripts/map-audit.sh",
                 "plugin/crew/skills/crew-setup/scripts/map_audit.py",
                 "plugin/crew/tests/data/map_audit_frozen.sh",
