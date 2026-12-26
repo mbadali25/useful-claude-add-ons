@@ -249,6 +249,22 @@ read entries under any `## [` heading.
 - crew 1.3.348: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 83b8224ce, pushed, never on main) whose Windows CI failed because one test left the script time limit spent for the next; a tests-only fix changed plugin/crew; the change is recorded under crew 1.3.350
 - crew 1.3.349: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 12fa273ea, pushed, never on main) before merging main (crew 1.3.348) changed plugin/crew; the change is recorded under crew 1.3.350
 
+### Changed - crew 1.3.368 - batch: CLDDEV-332
+
+#### Changed - crew: the verify-map audit is a Python file (CLDDEV-332)
+
+- **Summary.** `map-audit.sh` prints the same report as before, and its logic now lives in `map_audit.py` beside it.
+- The shell file stays as the entry point: it finds the repo and a Python, and still says so when there is no Python.
+- A test runs the old script and the new one on the same repos and compares exit code, output and files (CLDDEV-332).
+
+### Changed - crew 1.3.367 - batch: CLDDEV-258
+
+#### Changed - crew: the test suite's temporary directories no longer slow every later test (CLDDEV-258)
+
+- **Summary.** A test-only change that shortens crew's CI wall-clock time; no crew behaviour changes.
+- The autouse fixtures make their per-test directories from a counter under `iso/<kind>/` instead of `tmp_path_factory.mktemp`, which lists the whole basetemp each time.
+- The hard-killed gate deadline test waits 60 s instead of 200 s off Windows; Windows keeps 200 s and every assertion is unchanged.
+
 ### Fixed - crew 1.3.366 - batch: CLDDEV-331
 
 #### Fixed - crew: the docs say what crew needs on Windows (CLDDEV-331)
