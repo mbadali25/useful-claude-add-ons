@@ -372,7 +372,8 @@ def _spoofed_version(directory, version_tuple, names=_NAMES):
     the shell's own single-quoted -c argument early."""
     major, minor, micro, level, serial = version_tuple
     tuple_text = f'({major}, {minor}, {micro}, "{level}", {serial})'
-    body = ('if [ "$1" = "-c" ]; then\n'
+    body = ('[ "$1 $2" = "-I -c" ] && shift\n'
+            'if [ "$1" = "-c" ]; then\n'
             f'  exec "{REAL}" -c \'import sys; sys.version_info={tuple_text}; '
             "exec(sys.argv[1])' \"$2\"\n"
             "fi\n"

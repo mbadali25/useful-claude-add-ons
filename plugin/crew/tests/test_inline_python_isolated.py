@@ -16,6 +16,7 @@ import crew_fixtures as cf
 import crew_unattended
 import test_autoclear_binding as autoclear
 import test_context_watch as watch
+import test_ps1_python_probe as ps1
 
 _ROOT = context._ROOT  # pylint: disable=protected-access
 _REPO = os.path.dirname(os.path.dirname(_ROOT))
@@ -184,6 +185,20 @@ def test_the_interpreter_probes(repo, script, name):
     assert "py" in done.stdout.lower(), done.stderr
 
 
+@ps1.needs_pwsh
+def test_the_promotion_gate_probe(repo):
+    probe = repo.parent / "probe.ps1"
+    resolver = ps1._resolver("promote-gate")  # pylint: disable=protected-access
+    probe.write_text(resolver + "\nResolve-CrewPython\n", encoding="utf-8")
+
+    done = subprocess.run([ps1.PWSH, "-NoProfile", "-NonInteractive", "-File", str(probe)],
+                          cwd=str(repo), capture_output=True, text=True, check=False,
+                          stdin=subprocess.DEVNULL, timeout=120)
+
+    assert _loaded(repo) == []
+    assert "py" in done.stdout.lower(), done.stderr
+
+
 @needs_bash
 def test_find_polluter(repo):
     done = _bash(repo, 'exec bash "$1" MARK "none/*.test.ts"', _posix(os.path.join(
@@ -197,9 +212,8 @@ def test_find_polluter(repo):
 
 # Files this list does not cover, each with its reason.
 _EXEMPT = {
-    # The shared probe, held by test_ps1_python_probe.py.
+    # Part of the review harness, which changes in a pull request of its own.
     "plugin/crew/hooks/scripts/crew-hook.ps1",
-    "plugin/crew/hooks/scripts/promote-gate.ps1",
     # These two look for installed packages, which `-I` hides when they are the user's own.
     "scripts/cloud-env-setup.sh",
     "plugin/crew/skills/stack-python/SKILL.md",
@@ -214,13 +228,16 @@ _CALL = re.compile(
     r"""(?P<flags>(?:\s+(?:-[WX]\s*[\w:=.]+|-[A-Zbdqsuvx]+|-\d[\d.]*))*)"""
     r"""(?:\s+(?P<cluster>-[A-Zbdqsuvx]*[cm]|-)(?=$|[\s'"\\)$])|(?=\s*(?:\d?>\s*\S+\s*)*<))""")
 
+# PowerShell hands a process its arguments as one string.
+_ARGS = re.compile(r"\$\w*[Aa]rg\w*\s*=\s*['\"](?P<flags>(?:-\w+\s+)*)(?P<cluster>-\w*[cm])\s")
+
 
 def _sites(text):
     """(line, isolated) for each python call whose program is not a file."""
     for index, line in enumerate(text.splitlines()):
         if line.lstrip().startswith(("#", "preflight_warn ", "Write-WarnErr ")):
             continue  # a comment, or advice printed to the user
-        for call in _CALL.finditer(line):
+        for call in [*_CALL.finditer(line), *_ARGS.finditer(line)]:
             options = re.sub(r"-[WX]\s*\S+", "", call.group("flags")).split()
             yield index + 1, any("I" in part for part in options + [call.group("cluster") or ""])
 
@@ -277,6 +294,7 @@ _KNOWN = {
     "plugin/crew/hooks/scripts/_common.sh": 4,
     "plugin/crew/hooks/scripts/auto-clear.sh": 4,
     "plugin/crew/hooks/scripts/context-watch.sh": 2,
+    "plugin/crew/hooks/scripts/promote-gate.ps1": 1,
     "plugin/crew/hooks/scripts/role-write-guard.sh": 1,
     "plugin/crew/skills/crew-debugging/find-polluter.sh": 1,
     "plugin/crew/skills/crew-notify/SKILL.md": 1,
@@ -307,6 +325,7 @@ _KNOWN = {
     "python3 -m json.tool",
     "\"$PY\" -m venv x",
     "    & $py -c 'pass'",
+    "  $probeArgs = '-c \"pass\"'",
 ])
 def test_the_list_reads_each_shape(text):
     assert [isolated for _, isolated in _sites(text)] == [False]

@@ -517,6 +517,7 @@
     { "id": "inline-python-isolated", "paths": ["plugin/crew/skills/crew-setup/scripts/resolve-tools.sh",
                 "plugin/crew/hooks/scripts/_common.sh", "plugin/crew/hooks/scripts/auto-clear.sh",
                 "plugin/crew/hooks/scripts/context-watch.sh", "plugin/crew/hooks/scripts/role-write-guard.sh",
+                "plugin/crew/hooks/scripts/promote-gate.ps1",
                 "plugin/crew/skills/crew-debugging/find-polluter.sh", "plugin/crew/commands/done.md",
                 "plugin/crew/skills/crew-notify/SKILL.md", "scripts/install-prerequisites.sh",
                 "plugin/crew/tests/test_inline_python_isolated.py"],
