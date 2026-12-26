@@ -2613,3 +2613,192 @@ def test_terraform_and_running_perl_stay_refused(tmp_path, command):
 def test_perl_only_substitutes(code, pure):
     found = crew_guards._perl_only_substitutes(code)  # pylint: disable=protected-access
     assert found is pure, code
+
+
+# --- CLDDEV-247: a sed line range numbered by `grep -n` ----------------------
+#
+# `n=$(grep -n P F | head -1 | cut -d: -f1); sed -n "${n},$((n+60))p" F` was
+# refused as a terraform line: the sed script is made at run time. One exact
+# whole-line grammar (`crew_guards._numbered_range_line`) is let through, and
+# nothing else: no variable is traced and no other shape is read as safe.
+
+_N_FILE = "docs/RUNBOOK-CICD.md"
+_N_GET = f"n=$(grep -n '^#.*[Bb]aseline-diff' {_N_FILE} | head -1 | cut -d: -f1)"
+_N_SED = f'sed -n "${{n}},$((n+60))p" {_N_FILE}'
+_N_LINE = f"{_N_GET}; {_N_SED}"
+_N_PEER = (f"cd /repos/anew/SRL; grep -n 'baseline-diff' {_N_FILE} | head; "
+           + _N_LINE)
+# The same line with double quotes only, to go inside `bash -c '...'`.
+_N_NESTED = _N_LINE.replace("'", '"')
+
+NUMBERED_RANGE_ALLOW = {
+    "peer-line": _N_PEER,
+    "and-chain": f"cd docs && {_N_GET} && {_N_SED}",
+    "newlines": _N_PEER.replace("; ", "\n"),
+    "both-ends-computed": f'{_N_GET}; sed -n "$((n-5)),$((n+40))p" {_N_FILE}',
+    "dollar-in-arithmetic": f'{_N_GET}; sed -n "$n,$(($n + 9))p" {_N_FILE}',
+    "double-quoted-pattern": _N_NESTED,
+    "grep-options": _N_LINE.replace("grep -n", "grep -i -nE"),
+}
+# Allowed before this grammar too: pinned so the change is seen not to matter.
+NUMBERED_RANGE_ALREADY_ALLOWED = {
+    "literal-number": f'n=120; {_N_SED}',
+    "no-sed": _N_GET,
+    "literal-range": f"{_N_GET}; sed -n 1,60p {_N_FILE}",
+}
+
+
+def _n_get(old, new):
+    assert old in _N_GET, old
+    return f"{_N_GET.replace(old, new)}; {_N_SED}"
+
+
+def _n_sed(old, new):
+    assert old in _N_SED, old
+    return f"{_N_GET}; {_N_SED.replace(old, new)}"
+
+
+NUMBERED_RANGE_BLOCK = {
+    # What fills the variable is not one line number.
+    "context-lines": _n_get("grep -n", "grep -n -A3"),
+    "context-lines-bundled": _n_get("grep -n", "grep -nA3"),
+    "no-line-numbers": _n_get("grep -n", "grep -i"),
+    "no-head": _n_get(" | head -1", ""),
+    "head-many": _n_get("head -1", "head -2"),
+    "two-files": _n_get(_N_FILE, f"{_N_FILE} b.md"),
+    "file-glob": _n_get(_N_FILE, "docs/*"),
+    "file-is-an-option": _n_get(_N_FILE, "-f"),
+    "pattern-is-an-option": _n_get("'^#.*[Bb]aseline-diff'", "'-fx'"),
+    "cut-another-field": _n_get("-f1", "-f2"),
+    "cat": f"n=$(cat f); {_N_SED}",
+    "git-show-pipe": f"n=$(git show X:f | grep -n 'a' | head -1 | cut -d: -f1); {_N_SED}",
+    "substitution-in-pattern": _n_get("'^#.*[Bb]aseline-diff'", '"$(id)"'),
+    "backquote-in-pattern": _n_get("'^#.*[Bb]aseline-diff'", '"`id`"'),
+    # The variable is set again, or another one is read.
+    "printf-v-between": f"{_N_GET}; printf -vn x; {_N_SED}",
+    "read-between": f"{_N_GET}; read n; {_N_SED}",
+    "assigned-between": f"{_N_GET}; n=1e; {_N_SED}",
+    "another-name": _n_sed("${n}", "${m}"),
+    "another-name-in-arithmetic": _n_sed("$((n+60))", "$((m+60))"),
+    "bare-name-joined-to-p": f'{_N_GET}; sed -n "$((n-1)),$np" {_N_FILE}',
+    "bare-name-joined-to-p-and": f'{_N_GET} && sed -n "$((n-1)),$np" {_N_FILE}',
+    "array-subscript": _n_sed("$((n+60))", "$((a[n]))"),
+    "name-is-a-special-variable": _N_LINE.replace("n=", "IFS=").replace(
+        "${n}", "${IFS}").replace("(n+", "(IFS+"),
+    # The shape around it.
+    "mixed-and-then-semicolon": f"cd docs && {_N_LINE}",
+    "mixed-semicolon-then-and": f"cd docs; {_N_GET} && {_N_SED}",
+    "mixed-newline-and-and": f"cd docs\n{_N_GET} && {_N_SED}",
+    "or": f"{_N_GET} || {_N_SED}",
+    "background": f"{_N_GET} & {_N_SED}",
+    "path-first": f"PATH=/x; {_N_LINE}",
+    "sed-function-first": "sed() { :; }; " + _N_LINE,
+    "sed-alias-first": f"alias sed=x; {_N_LINE}",
+    "run-time-command-after": f"{_N_LINE}; $X go",
+    "command-after": f"{_N_LINE}; ls",
+    "newline-command-after": f"{_N_LINE}\nls",
+    "redirect-after": f"{_N_LINE} > out",
+    "pipe-to-sh": f"{_N_LINE} | sh",
+    "in-place": _n_sed("sed -n", "sed -i -n"),
+    "sed-expression-option": _n_sed("sed -n", "sed -n -e"),
+    "execute-command": _n_sed('"${n},$((n+60))p"', '"${n}e"'),
+    "execute-after-print": _n_sed("p\"", "p;e\""),
+    # Inside another shell, where what is inherited is not on this line.
+    "bash-c": f"bash -c '{_N_NESTED}'",
+    "function-then-bash-c": "sed() { :; }; export -f sed; "
+                            f"bash -c '{_N_NESTED}'",
+    # The tool itself.
+    "apply-before": f"terraform apply; {_N_LINE}",
+    "apply-after": f"{_N_LINE}; terraform apply",
+    "tofu-after-newline": f"{_N_LINE}\ntofu destroy",
+    "run-time-tool": f"T=terraform; {_N_LINE}; $T apply",
+    "nested-tool": f"bash -c '{_N_NESTED}; terraform destroy'",
+    "verb-in-pattern": _n_get("^#.*[Bb]aseline-diff", "apply"),
+    "tool-in-pattern": _n_get("^#.*[Bb]aseline-diff", "terraform apply"),
+    "tool-in-longer-word": _n_get("^#.*[Bb]aseline-diff", "myTerraform_x"),
+    "tool-file": _N_LINE.replace(_N_FILE, "terraform.md"),
+    # #888's two open round 6 shapes, with a real tool call on the line.
+    "printf-after-then": f"{_N_GET}; if true; then printf -vn terraform; fi; "
+                         f"{_N_SED}; $n apply",
+    "printf-brace-option": f"{_N_GET}; printf -{{v,}} n terraform; {_N_SED}; "
+                           "$n apply",
+}
+
+
+def _scan_rules(shell, text):
+    return {f.rule for f in cloud_guard.scan(shell, text, ctx={
+        "cd": False, "switch": False, "engaged": False, "dispatch": {}})}
+
+
+@pytest.mark.parametrize("name", sorted(NUMBERED_RANGE_ALLOW))
+def test_clddev247_a_numbered_range_is_allowed(name):
+    assert _scan_rules("bash", NUMBERED_RANGE_ALLOW[name]) == set()
+
+
+@pytest.mark.parametrize("name", sorted(NUMBERED_RANGE_ALREADY_ALLOWED))
+def test_clddev247_what_was_allowed_stays_allowed(name):
+    text = NUMBERED_RANGE_ALREADY_ALLOWED[name]
+    assert _scan_rules("bash", text) == set()
+    assert not crew_guards._numbered_range_line(text)  # pylint: disable=protected-access
+
+
+@pytest.mark.parametrize("name", sorted(NUMBERED_RANGE_BLOCK))
+def test_clddev247_anything_else_stays_refused(name):
+    assert "terraformApply" in _scan_rules("bash", NUMBERED_RANGE_BLOCK[name])
+
+
+@pytest.mark.parametrize("before", ["", "$env:PATH = 'x'; "])
+def test_clddev247_bash_started_by_powershell_stays_refused(before):
+    """PowerShell hands `bash -c` the exact line, but what that shell
+    inherits is set outside it."""
+    text = f"{before}bash -c '{_N_NESTED}'"
+    assert "terraformApply" in _scan_rules("powershell", text)
+
+
+def test_clddev247_no_shell_syntax_can_be_added_to_the_line():
+    """Each character that could start another command, expansion or word,
+    put at every place in the peer's line. Outside the quoted patterns the
+    line leaves the grammar; inside one, only `'` and a newline end it."""
+    match = crew_guards._numbered_range_line  # pylint: disable=protected-access
+    assert match(_N_PEER)
+    for at in range(len(_N_PEER) + 1):
+        quoted = _N_PEER[:at].count("'") % 2 == 1
+        for char in "'\n" if quoted else "'\n\"`$(){}<>|&;\\*?~#!=":
+            text = _N_PEER[:at] + char + _N_PEER[at:]
+            # `$(($n+60))` is the one spelling the grammar also takes.
+            assert match(text) is ("$(($n+60))" in text), (at, char)
+
+
+@pytest.mark.parametrize("ends", [
+    "${n},$((n+60))", "$n,$(($n + 9))", "$((n-1)),${n}", "$((n-1)),$n", "$n"])
+def test_clddev247_the_range_reads_only_the_name_the_line_set(ends):
+    """bash takes the longest name after `$`: `$np` is `np`, not `n` and a
+    `p`. A letter, digit or `_` put at every place may still leave a line in
+    the grammar (a longer file name), never one reading another variable."""
+    match = crew_guards._numbered_range_line  # pylint: disable=protected-access
+    line = f'n=$(grep -n "a" f | head -1 | cut -d: -f1); sed -n "{ends}p" f'
+    texts = [line] + [line[:at] + char + line[at:]
+                      for at in range(len(line) + 1) for char in "npeA_07"]
+    kept = [text for text in texts if match(text)]
+    # A bare `$n` as the last end is always `$np`: no such line is kept.
+    assert bool(kept) is not ends.endswith("$n")
+    for text in kept:
+        read = re.findall(r"\$(?:\{|\(\(\$?)?([A-Za-z_]\w*)", text)
+        assert set(read) == {text.split("=", 1)[0]}, text
+
+
+@pytest.mark.parametrize("driver", [
+    "python", pytest.param("bash", marks=needs_bash)])
+def test_clddev247_the_hook_answers_the_same(tmp_path, driver):
+    _allow(driver, tmp_path, ("n-peer", "Bash", _N_PEER))
+    _block(driver, tmp_path, ("n-tool", "Bash", f"{_N_LINE}; terraform apply",
+                              "terraformApply"))
+
+
+def test_clddev247_every_mutation_anchor_is_present_exactly_once():
+    import sed_range_mutations  # pylint: disable=import-outside-toplevel
+    for label, target, find, _new, test in sed_range_mutations.SED_RANGE_MUTATIONS:
+        with open(target, encoding="utf-8", newline="") as fh:
+            text = fh.read().replace("\r\n", "\n")
+        assert text.count(find) == 1, label
+        assert test.split("::", 1)[1].split("[", 1)[0] in globals(), label

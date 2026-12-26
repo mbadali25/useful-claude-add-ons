@@ -206,6 +206,25 @@ def test_many_separate_finds_are_still_read():
     assert _judge("x=$(a)\n" + "find . -name x -exec grep y {} ';'\n" * 200)[0] == []
 
 
+_RANGE = "n=$(grep -n 'a' f | head -1 | cut -d: -f1); sed -n \"${n},$((n+60))p\" f"
+RANGE_PADDED = {
+    "steps": lambda n: "grep -n 'a' f | head; " * n + _RANGE,
+    "steps-with-no-range": lambda n: "grep -n 'a' f | head; " * n + "x",
+    "grep-options": lambda n: _RANGE.replace("grep -n", "grep" + " -n" * n),
+    "grep-letters": lambda n: _RANGE.replace("grep -n", "grep -" + "n" * n) + ";",
+    "long-pattern": lambda n: _RANGE.replace("'a'", "'" + "a " * n),
+}
+
+
+@pytest.mark.wallclock
+@pytest.mark.parametrize("name", sorted(RANGE_PADDED))
+def test_the_numbered_range_grammar_takes_linear_time(name):
+    """CLDDEV-247: one regular expression over the whole line, matching or not."""
+    match = crew_guards._numbered_range_line  # pylint: disable=protected-access
+    growth = cpu_growth(lambda size: match(RANGE_PADDED[name](1_000 * size)))
+    assert growth <= 8.0, growth
+
+
 def test_a_wrapper_with_too_many_runners_is_refused():
     few, many = (f"sudo {'python3 ' * n}x.py" for n in (5, 500))
     assert crew_guards.command_word_names_tool(few) is None

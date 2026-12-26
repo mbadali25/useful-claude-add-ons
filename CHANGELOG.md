@@ -245,6 +245,14 @@ read entries under any `## [` heading.
 - crew 1.3.348: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 83b8224ce, pushed, never on main) whose Windows CI failed because one test left the script time limit spent for the next; a tests-only fix changed plugin/crew; the change is recorded under crew 1.3.350
 - crew 1.3.349: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 12fa273ea, pushed, never on main) before merging main (crew 1.3.348) changed plugin/crew; the change is recorded under crew 1.3.350
 
+### Fixed - crew 1.3.359 - batch: CLDDEV-247
+
+#### Fixed - crew: one exact numbered `sed -n` range is no longer refused by the terraform rule (CLDDEV-247)
+
+- **Summary.** With `guards.overrides.terraformApply` armed, one exact form that reads a range of lines found by `grep -n` is now allowed.
+- The form is optional `cd DIR` and `grep PATTERN FILE | head` steps, then `n=$(grep -n PATTERN FILE | head -1 | cut -d: -f1)`, then `sed -n "${n},$((n+60))p" FILE`, with nothing after it.
+- A bare `$n` that runs into the `p` of the range is refused, as is the same line inside `bash -c`.
+
 ### Fixed - crew 1.3.358 - batch: CLDDEV-288
 
 #### Fixed - crew: `git show "origin/$b:..."` beside other programs is read as a repository path (CLDDEV-288)

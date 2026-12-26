@@ -213,6 +213,9 @@ NO_CACHE = ("-p", "no:cacheprovider")
 # a subset run (C-0001) is the same session: gizmoduck's ini sets the rootdir,
 # pythonpath and addopts for every suite in the run.
 COMBINED_CONFIG = ("-c", "plugin/gizmoduck/pytest.ini", "--rootdir", "plugin/gizmoduck")
+# How pytest-crew.yml's Linux jobs split a set (pytest-split) and record it.
+CI_SPLIT = (' --splits "$SPLITS" --group "$GROUP" --splitting-algorithm least_duration'
+            ' --durations=50 --junitxml=crew-ci/junit.xml')
 
 
 def _py_suite(name: str, path: str, workflow: str = "marketplace.yml") -> Step:
@@ -244,6 +247,7 @@ TABLE = (
     _py_suite("version-drift", "scripts/_test/version-drift.py"),
     _py_suite("shellcheck-directives", "scripts/_test/shellcheck-directives.py"),
     _py_suite("windows-shards", "scripts/_test/windows-shards.py"),
+    _py_suite("linux-shards", "scripts/_test/linux-shards.py"),
     _py_suite("crew-docs-suite", "scripts/_test/crew-docs.py"),
     _py_suite("autopilot-guide", "scripts/_test/autopilot-guide.py"),
     # T-0055. Locally it sees commit trailers only; CI also reads the PR body.
@@ -320,8 +324,13 @@ TABLE = (
          group="A", timeout=1800, pytest=True,
          # CI runs the subset scripts/ci-select.py picks (C-0001), falling
          # back to all of COMBINED_DIRS; its suite checks that list.
+         # Split across jobs there; the --collect-only is what the fan-in
+         # (check-linux-shards.py) checks the shards against.
          ci=(("pytest-crew.yml", "pytest ${PYTEST_COMBINED:-" + " ".join(COMBINED_DIRS) + "} "
-              + " ".join(COMBINED_CONFIG) + ' -n 16 --dist worksteal -m "not wallclock" -v'),)),
+              + " ".join(COMBINED_CONFIG) + ' -n "$WORKERS" --dist worksteal -m "not wallclock" -v'
+              + CI_SPLIT),
+             ("pytest-crew.yml", "pytest ${PYTEST_COMBINED:-" + " ".join(COMBINED_DIRS) + "} "
+              + " ".join(COMBINED_CONFIG) + ' -m "not wallclock" --collect-only > crew-ci/collected.txt'))),
     # crew-shell-matrix's ubuntu leg: the full bash/pwsh hook matrix, which
     # plugin/crew/tests/conftest.py deselects from every run not naming `slow`.
     # 201.8s under heavy-run, 1690 passed / 22 skipped (2026-10-01).
@@ -351,7 +360,9 @@ TABLE = (
 
     Step("wallclock", "solo", (PY, "-m", "pytest", "plugin/crew/tests/", "-m", "wallclock", *NO_CACHE),
          timeout=900, pytest=True,
-         ci=(("pytest-crew.yml", "pytest plugin/crew/tests/ -m wallclock -v"),)),
+         ci=(("pytest-crew.yml", "pytest plugin/crew/tests/ -m wallclock -v" + CI_SPLIT),
+             ("pytest-crew.yml",
+              "pytest plugin/crew/tests/ -m wallclock --collect-only -q > crew-ci/collected.txt"))),
     # pytest=True: sabotage_platform.py runs `sys.executable -m pytest`.
     Step("sabotage", "solo", (PY, "plugin/crew/tests/sabotage.py"), timeout=5400, pytest=True),
 )
@@ -393,6 +404,11 @@ EXCLUDED_CI = (
     ("pytest-crew.yml",
      "changed=$(git diff --name-only HEAD^1 HEAD -- plugin/crew .github/workflows/pytest-crew.yml)",
      "crew-windows-decide: whether the Windows jobs run on a PR (T-0110, L-0577); checks nothing"),
+    ("pytest-crew.yml", "mkdir -p crew-ci", "the shard artifact's directory"),
+    ("pytest-crew.yml", "tail -n 40 crew-ci/collected.txt", "prints a failed collection's end"),
+    ("pytest-crew.yml", "python3 scripts/check-linux-shards.py *",
+     "the Linux fan-in: reads CI job results and artifacts, which a lane does not have; its "
+     "suite scripts/_test/linux-shards.py is the linux-shards step"),
     ("pytest-crew.yml", "python3 scripts/check-windows-shards.py *",
      "the Windows fan-in (L-0577): reads CI job results and artifacts, which a lane does not "
      "have; its suite scripts/_test/windows-shards.py is the windows-shards step"),
