@@ -118,7 +118,7 @@ REAL_CYGPATH="$(command -v cygpath 2>/dev/null || true)"
 REALTOOLS="$TMP/realtools"
 mkdir -p "$REALTOOLS"
 for _t in mkdir chmod dirname id grep cat touch cp rm stat mv mktemp unzip sha256sum ls; do
-  _src="$(command -v "$_t" 2>/dev/null)" || continue
+  _src="$(command -v "$_t" 2>/dev/null)" || { echo "no '$_t' on this machine: the cases that need it will fail" >&2; continue; }
   # Native Windows: a wrapper, not a copy. A copied MSYS tool does not find its
   # msys-*.dll files, and with those copied beside it mkdir still made no
   # directory on a windows-latest runner (CLDDEV-331).

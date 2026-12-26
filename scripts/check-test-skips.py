@@ -225,7 +225,7 @@ def main(argv=None) -> int:
         print(f"::notice::{escape_annotation(notice)}")
     for problem in problems:
         print(f"::error::{escape_annotation(problem)}")
-    print(f"Windows skips: {'FAIL, %d problem(s)' % len(problems) if problems else 'PASS'}")
+    print(f"Windows skips: FAIL, {len(problems)} problem(s)" if problems else "Windows skips: PASS")
     return 1 if problems else 0
 
 

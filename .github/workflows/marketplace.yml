@@ -359,6 +359,9 @@ jobs:
       - name: PowerShell install-script key handling, for real
         if: runner.os == 'Windows'
         run: bash scripts/_test/ps-install-keys.sh
+      - name: Install unzip, which this image's Git Bash does not have
+        if: runner.os == 'Windows'
+        run: choco install unzip --yes --no-progress
       - name: Language server tools installer suite
         if: runner.os == 'Windows'
         run: bash scripts/_test/lsp-stack-tools.sh

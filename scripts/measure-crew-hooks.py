@@ -753,7 +753,7 @@ def arguments():
         if type(seconds) is not int or seconds <= 0:  # pylint: disable=unidiomatic-typecheck
             raise ValueError("Invalid registration timeout")
         args.timeouts[event] = seconds
-    codex = [name for name in VARIANTS if VARIANTS[name][3] == "codex"]
+    codex = [name for name, variant in VARIANTS.items() if variant[3] == "codex"]
     for name, variant in VARIANTS.items():
         if variant[0] in args.timeouts:
             args.timeouts[name] = args.timeouts[variant[0]]
