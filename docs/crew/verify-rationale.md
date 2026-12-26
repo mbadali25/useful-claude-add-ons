@@ -32,6 +32,10 @@ CLDDEV-331: a skipped test is in the JUnit, so the partition check in scripts/ch
 
 CLDDEV-331: scripts/_test/lsp-stack-tools.sh and scripts/_test/web-testing.sh ran in no automated layer. On native Windows the first had 185 failures and the second hung, both from the fixtures (extensionless stubs, tools copied without their DLLs, POSIX paths), not from the installer. Linux: 13 s and 22 s. The Windows run is marketplace.yml's installer-suites-windows job.
 
+## installer-python-isolated
+
+CLDDEV-347 (2026-12-26): the localgpu, gizmoduck and claude-obsidian installers can be started from any directory, and `python -c` or `python -m` without `-I` imports modules from it. scripts/_test/installer-python-isolated.py lifts the functions that call Python out of the .sh and .ps1 files, runs them in a directory of modules that only write a marker, and checks that no marker appears and that each function still gives its normal answer. It then reads every file for an inline call without `-I`, which is the only cover for the calls no case reaches. It installs nothing. 47s measured once on a Windows 11 host, priced at 60; most of it is creating virtual environments.
+
 ## installer-selection
 
 CLDDEV-336 (2026-12-26): scripts/_test/installer-selection.py gives the same choices to both shipped installers and to scripts/installer_selection.py and compares every printed line. Nothing calls that module yet, so this rule is what keeps it true until the installers do. 90s measured once on a Windows 11 host, most of it 35 Git Bash dry runs, four at a time.
