@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # _verify/smoke.sh - fast and shallow. Exit 0 = safe to merge/promote, 1 = stop.
-# 12 checks, target is under 90 seconds. Depth belongs in run-all.sh.
+# 14 checks, target is under 90 seconds. Depth belongs in run-all.sh.
 #
 # This repo is a Claude Code marketplace: there is no service to curl and no
 # environment to deploy to. "Smoke" here means the registration invariants hold
@@ -158,6 +158,20 @@ check "crew-setup: every recommended CLAUDE.md heading round-trips through canon
 # all under the suite's own mktemp directory.
 check "crew-setup: the CLAUDE.md audit counts template blanks, not documented commands" \
       bash plugin/crew/skills/crew-setup/scripts/_test/placeholders.sh
+
+# --- check 8c: the two installer suites no other layer ran (CLDDEV-331) --------
+# About 20 s together on Linux. On native Windows process start-up makes them
+# minutes long, so there marketplace.yml's installer-suites-windows job and the
+# installer-lsp-web rule in .crew/verify.json run them, and this says so.
+installer_suite() {
+  if command -v cygpath >/dev/null 2>&1; then
+    echo "not run by smoke on Windows: run 'bash $1' (CI's installer-suites-windows job does)"
+    return 2
+  fi
+  bash "$1"
+}
+check_optional "installer: language server tools suite" installer_suite scripts/_test/lsp-stack-tools.sh
+check_optional "installer: web testing suite" installer_suite scripts/_test/web-testing.sh
 
 # --- check 9: the localgpu console script is on the PERSISTENT PATH ----------
 # T-0001: 'pip install -e' puts a working console script in the venv's script dir, but

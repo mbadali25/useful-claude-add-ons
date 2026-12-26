@@ -113,13 +113,22 @@ COUNT_SKIPPED=0
 # wget are deliberately NOT copied, so its download can only ever be a stub.
 # uname is not copied either: without it is_windows_shell answers "not Windows",
 # and the Windows cases stub one.
+# Named by its full path for the same reason as pwsh: no case's PATH holds it.
+REAL_CYGPATH="$(command -v cygpath 2>/dev/null || true)"
 REALTOOLS="$TMP/realtools"
 mkdir -p "$REALTOOLS"
 for _t in mkdir chmod dirname id grep cat touch cp rm stat mv mktemp unzip sha256sum ls; do
   _src="$(command -v "$_t" 2>/dev/null)" || continue
   [ -n "$_src" ] && cp "$_src" "$REALTOOLS/$_t"
+  # Native Windows: an MSYS tool loads msys-2.0.dll and friends from its own
+  # directory or PATH, and a case's PATH holds neither, so every copy failed to
+  # start (CLDDEV-331; uv-install.sh's mkrealbin has the same fix, T-0076).
+  # ldd names no msys-*.dll anywhere else, so this copies nothing on Linux.
+  for _dll in $(ldd "$_src" 2>/dev/null | awk '$1 ~ /^msys-.*\.dll$/ { print $3 }'); do
+    [ -e "$REALTOOLS/${_dll##*/}" ] || cp "$_dll" "$REALTOOLS/${_dll##*/}"
+  done
 done
-unset _t _src
+unset _t _src _dll
 
 STUBS=""
 newstubs() {
@@ -1063,8 +1072,8 @@ PWSH="$REAL_PWSH"
 if [ ! -x "$PWSH" ]; then
   echo "SKIPPED: pwsh not found - install-prerequisites.ps1's half of this suite went unverified in this run."
 else
-  if command -v cygpath >/dev/null 2>&1; then
-    win() { cygpath -m "$1"; }
+  if [ -n "$REAL_CYGPATH" ]; then
+    win() { "$REAL_CYGPATH" -m "$1"; }
   else
     win() { printf '%s\n' "$1"; }
   fi
@@ -1144,9 +1153,24 @@ function Get-ProbePath { param([string]$Dir, [string]$Name)
 }
 function Write-ProbeStub { param([string]$Path)
     if ($IsWindows) {
+        # Never an extensionless file: running one opens the 'Pick an app' dialog
+        # on native Windows and the harness then waits on it for ever.
+        if ($Path -notlike '*.cmd') { $Path = "$Path.cmd" }
         Set-Content -Path $Path -Value "@echo off`r`nexit /b 0`r`n" -NoNewline
     } else {
         Set-Content -Path $Path -Value "#!/bin/sh`nexit 0`n" -NoNewline
+        & chmod +x $Path
+    }
+}
+# A stub with a /bin/sh body. On native Windows the body goes in NAME.sh and a
+# NAME.cmd runs it with the bash this suite runs under, so the same stub logic is
+# exercised on both platforms.
+function Write-ScriptStub { param([string]$Path, [string]$Body)
+    if ($IsWindows) {
+        Set-Content -Path "$Path.sh" -Value $Body -NoNewline
+        Set-Content -Path "$Path.cmd" -Value "@`"$env:HARNESS_BASH`" `"%~dp0$(Split-Path -Leaf $Path).sh`" %*`r`n" -NoNewline
+    } else {
+        Set-Content -Path $Path -Value $Body -NoNewline
         & chmod +x $Path
     }
 }
@@ -1157,6 +1181,18 @@ $results = @()
 # than a hardcoded '.cmd' - keep this harness meaningful on both.
 $sep = [System.IO.Path]::PathSeparator
 $basePath = $env:PATH
+if ($IsWindows) {
+    # pwsh puts its own directory on PATH at start-up, and there a real pwsh.exe
+    # would answer for the PSScriptAnalyzer stub and install for real. Only the
+    # curated copies stay, and nothing runs if a real installer still resolves.
+    $basePath = $env:REALTOOLS_DIR
+    $env:PATH = $basePath
+    foreach ($real in 'npm', 'node', 'claude', 'winget', 'choco', 'go', 'uv', 'uvx', 'pwsh.exe', 'powershell.exe') {
+        if (Get-Command $real -CommandType Application -ErrorAction SilentlyContinue) {
+            throw "harness: a real '$real' resolves on the curated PATH - refusing to run"
+        }
+    }
+}
 
 # Case 1: already installed -> Write-Skip, no install attempted.
 $stub = Join-Path $env:TESTTMP 'stub1'; New-Item -ItemType Directory -Path $stub -Force | Out-Null
@@ -1218,8 +1254,7 @@ fi
 exit 0
 '@).Replace('CSS_OUT', $cssOut).Replace('ARGS_OUT', $cssArgs)
 $npmCssPath = Join-Path $stubC3 'npm'
-Set-Content -Path $npmCssPath -Value $npmCss -NoNewline
-& chmod +x $npmCssPath
+Write-ScriptStub $npmCssPath $npmCss
 $env:PATH = "$stubC3$sep$env:REALTOOLS_DIR"
 $script:Summary.Installed = 0
 # Caught, so a wrong package name fails these two cases and not the whole harness.
@@ -1239,10 +1274,6 @@ $results += "css-npm-unverified-throws:$threw,installed=$($script:Summary.Instal
 $env:PATH = $basePath
 
 # --- bash-language-server ----------------------------------------------------
-function Write-ScriptStub { param([string]$Path, [string]$Body)
-    Set-Content -Path $Path -Value $Body -NoNewline
-    & chmod +x $Path
-}
 $stubB1 = Join-Path $env:TESTTMP 'bashls-installed'; New-Item -ItemType Directory -Path $stubB1 -Force | Out-Null
 Write-ProbeStub (Get-ProbePath $stubB1 'bash-language-server')
 $env:PATH = "$stubB1$sep$env:REALTOOLS_DIR"
@@ -1348,15 +1379,22 @@ $results += "pses-pin:[$($script:PsesVersion) $($script:PsesSha256)]"
 $realPin = $script:PsesSha256
 # The directory rule, on both platforms' conditions. $env:OS is what the launcher
 # itself reads, so it is set here rather than mocked.
+# The .sh side writes '/', and Join-Path writes '\' on native Windows: the same
+# directory, so the separator alone is normalised there and nowhere else.
+function Get-PsesDirectoryText {
+    $text = Get-PsesDirectory
+    if ($IsWindows) { $text = $text.Replace('\', '/') }
+    return $text
+}
 $savedOs = $env:OS; $savedLocal = $env:LOCALAPPDATA
 $env:PSES_BUNDLE_PATH = $null; $env:OS = $null; $env:LOCALAPPDATA = $null
-$results += "pses-dir-unix:[$(Get-PsesDirectory)]"
+$results += "pses-dir-unix:[$(Get-PsesDirectoryText)]"
 $env:OS = 'Windows_NT'; $env:LOCALAPPDATA = Join-Path $env:TESTTMP 'AppData-Local'
-$results += "pses-dir-windows:[$(Get-PsesDirectory)]"
+$results += "pses-dir-windows:[$(Get-PsesDirectoryText)]"
 $env:LOCALAPPDATA = $null
-$results += "pses-dir-windows-no-localappdata:[$(Get-PsesDirectory)]"
+$results += "pses-dir-windows-no-localappdata:[$(Get-PsesDirectoryText)]"
 $env:PSES_BUNDLE_PATH = Join-Path $env:TESTTMP 'override'
-$results += "pses-dir-override:[$(Get-PsesDirectory)]"
+$results += "pses-dir-override:[$(Get-PsesDirectoryText)]"
 $env:OS = $savedOs; $env:LOCALAPPDATA = $savedLocal
 
 # Every case below installs into this one directory, and Remove-UnderTestTmp is
@@ -1468,8 +1506,7 @@ esac
 exit 0
 '@).Replace('TFLS_OUT', $tflsOut).Replace('ARGS_OUT', $tflsArgs)
 $wingetTflsPath = Join-Path $stubL3 'winget'
-Set-Content -Path $wingetTflsPath -Value $wingetTfls -NoNewline
-& chmod +x $wingetTflsPath
+Write-ScriptStub $wingetTflsPath $wingetTfls
 $env:PATH = "$stubL3$sep$basePath"
 $script:Summary.Installed = 0
 Install-TerraformLs
@@ -1516,8 +1553,7 @@ esac
 exit 0
 '@).Replace('GOBIN_DIR', $gobinDir).Replace('SQLS_OUT', $sqlsOut).Replace('ARGS_OUT', $goArgs)
 $goPath = Join-Path $stubG3 'go'
-Set-Content -Path $goPath -Value $goScript -NoNewline
-& chmod +x $goPath
+Write-ScriptStub $goPath $goScript
 $env:PATH = "$stubG3$sep$basePath"
 $script:Summary.Installed = 0
 Install-Sqls
@@ -1549,8 +1585,7 @@ chmod +x "TFLINT_OUT"
 exit 0
 '@).Replace('TFLINT_OUT', $tflintOut)
 $wingetPath = Join-Path $stubT3 'winget'
-Set-Content -Path $wingetPath -Value $wingetScript -NoNewline
-& chmod +x $wingetPath
+Write-ScriptStub $wingetPath $wingetScript
 $env:PATH = "$stubT3$sep$basePath"
 $script:Summary.Installed = 0
 Install-Tflint
@@ -1575,8 +1610,7 @@ fi
 exit 0
 '@).Replace('RUFF_OUT', $ruffOut)
 $uvPath = Join-Path $stubR2 'uv'
-Set-Content -Path $uvPath -Value $uvScript -NoNewline
-& chmod +x $uvPath
+Write-ScriptStub $uvPath $uvScript
 $env:PATH = "$stubR2$sep$basePath"
 $script:Summary.Installed = 0
 $script:UvEnsured = $null
@@ -1612,8 +1646,7 @@ fi
 exit 0
 '@).Replace('SQLFLUFF_OUT', $sqlfluffOut)
 $uvPath2 = Join-Path $stubQ2 'uv'
-Set-Content -Path $uvPath2 -Value $uvScript2 -NoNewline
-& chmod +x $uvPath2
+Write-ScriptStub $uvPath2 $uvScript2
 $env:PATH = "$stubQ2$sep$basePath"
 $script:Summary.Installed = 0
 $script:UvEnsured = $null
@@ -1652,8 +1685,7 @@ chmod +x "SHELLCHECK_OUT"
 exit 0
 '@).Replace('SHELLCHECK_OUT', $shellcheckOut)
 $wingetPath2 = Join-Path $stubS4 'winget'
-Set-Content -Path $wingetPath2 -Value $wingetScript2 -NoNewline
-& chmod +x $wingetPath2
+Write-ScriptStub $wingetPath2 $wingetScript2
 $env:PATH = "$stubS4$sep$basePath"
 $script:Summary.Installed = 0
 Install-Shellcheck
@@ -1661,17 +1693,12 @@ $results += "shellcheck-winget-installs:installed=$($script:Summary.Installed)"
 
 # --- typescript-language-server: the TypeScript it falls back to ---------------
 # Same fake npm as the .sh half: a bare 'typescript' is 7 (lib/tsc.js only),
-# 'typescript@6' ships lib/tsserver.js. These stubs are /bin/sh scripts, so this
-# block is exercised on Linux/macOS pwsh only; on Windows it reports 'skipped'
-# rather than a pass it did not earn.
-if ($IsWindows) {
-    $results += 'ts-skipped-on-windows'
-} else {
-    function New-FakeNpm { param([string]$Name)
-        $dir = Join-Path $env:TESTTMP $Name; New-Item -ItemType Directory -Path $dir -Force | Out-Null
-        $root = Join-Path $dir 'lib/node_modules'; New-Item -ItemType Directory -Path $root -Force | Out-Null
-        $log = Join-Path $dir 'install.log'; Set-Content -Path $log -Value '' -NoNewline
-        $npm = (@'
+# 'typescript@6' ships lib/tsserver.js.
+function New-FakeNpm { param([string]$Name)
+    $dir = Join-Path $env:TESTTMP $Name; New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    $root = Join-Path $dir 'lib/node_modules'; New-Item -ItemType Directory -Path $root -Force | Out-Null
+    $log = Join-Path $dir 'install.log'; Set-Content -Path $log -Value '' -NoNewline
+    $npm = (@'
 #!/bin/sh
 case "$1 $2" in
   "root -g") echo "NPMROOT"; exit 0 ;;
@@ -1684,8 +1711,8 @@ for pkg in "$@"; do
   case "$pkg" in
     typescript-language-server)
       mkdir -p "NPMROOT/typescript-language-server/lib"
-      printf '#!/bin/sh\nexit 0\n' > "NPMBIN/typescript-language-server"
-      chmod +x "NPMBIN/typescript-language-server" ;;
+      printf '#!/bin/sh\nexit 0\n' > "TLS_OUT"
+      chmod +x "TLS_OUT" ;;
     typescript@6)
       rm -rf "NPMROOT/typescript"; mkdir -p "NPMROOT/typescript/lib"
       touch "NPMROOT/typescript/lib/tsc.js" "NPMROOT/typescript/lib/tsserver.js" ;;
@@ -1695,53 +1722,51 @@ for pkg in "$@"; do
   esac
 done
 exit 0
-'@).Replace('NPMROOT', $root).Replace('NPMLOG', $log).Replace('NPMBIN', $dir)
-        Set-Content -Path (Join-Path $dir 'npm') -Value $npm -NoNewline
-        & chmod +x (Join-Path $dir 'npm')
-        $env:PATH = "$dir$sep$basePath"
-        return @{ Dir = $dir; Root = $root; Log = $log }
-    }
-    function New-Dir { param([string]$Path) New-Item -ItemType Directory -Path $Path -Force | Out-Null }
-
-    # The reported machine: on PATH, global typescript 7 -> throws, installs nothing.
-    $f = New-FakeNpm 'ts-broken'
-    Write-ProbeStub (Join-Path $f.Dir 'typescript-language-server')
-    New-Dir (Join-Path $f.Root 'typescript-language-server'); New-Dir (Join-Path $f.Root 'typescript/lib')
-    Set-Content -Path (Join-Path $f.Root 'typescript/lib/tsc.js') -Value ''
-    $results += "ts-state-no-tsserver:$(Get-TypeScriptLspTsserverState)"
-    $script:Summary.Skipped = 0
-    $threw = $false
-    try { Install-TypeScriptLsp } catch { $threw = ($_.Exception.Message -match 'npm install -g typescript@6') }
-    $results += "ts-broken-throws:$threw skipped=$($script:Summary.Skipped) log=[$(Get-Content -Raw $f.Log)]"
-
-    # On PATH, no typescript at all -> repaired with typescript@6.
-    $f = New-FakeNpm 'ts-absent'
-    Write-ProbeStub (Join-Path $f.Dir 'typescript-language-server')
-    New-Dir (Join-Path $f.Root 'typescript-language-server')
-    $results += "ts-state-absent:$(Get-TypeScriptLspTsserverState)"
-    $script:Summary.Installed = 0
-    Install-TypeScriptLsp
-    $results += "ts-absent-repaired:installed=$($script:Summary.Installed) state=$(Get-TypeScriptLspTsserverState) log=[$("$(Get-Content -Raw $f.Log)".Trim())]"
-    $script:Summary.Skipped = 0
-    Install-TypeScriptLsp
-    $results += "ts-rerun:skipped=$($script:Summary.Skipped)"
-
-    # Fresh machine -> server plus a typescript that ships lib/tsserver.js.
-    $f = New-FakeNpm 'ts-fresh'
-    $script:Summary.Installed = 0
-    # Caught, so that a regression here fails this case rather than the whole harness.
-    try { Install-TypeScriptLsp } catch { $results += "ts-fresh-threw:$($_.Exception.Message)" }
-    $unpinned = [bool]("$(Get-Content -Raw $f.Log)" -match '(?m)(^| )typescript( |$)')
-    $results += "ts-fresh:installed=$($script:Summary.Installed) state=$(Get-TypeScriptLspTsserverState) unpinned=$unpinned"
-
-    # On PATH but not under npm's global root -> unknown, said so, nothing installed.
-    $f = New-FakeNpm 'ts-unknown'
-    Write-ProbeStub (Join-Path $f.Dir 'typescript-language-server')
-    $script:Summary.Skipped = 0
-    Install-TypeScriptLsp
-    $results += "ts-unknown:state=$(Get-TypeScriptLspTsserverState) skipped=$($script:Summary.Skipped) log=[$(Get-Content -Raw $f.Log)]"
-    $env:PATH = $basePath
+'@).Replace('NPMROOT', $root).Replace('NPMLOG', $log).Replace('TLS_OUT', (Get-ProbePath $dir 'typescript-language-server'))
+    Write-ScriptStub (Join-Path $dir 'npm') $npm
+    $env:PATH = "$dir$sep$basePath"
+    return @{ Dir = $dir; Root = $root; Log = $log }
 }
+function New-Dir { param([string]$Path) New-Item -ItemType Directory -Path $Path -Force | Out-Null }
+
+# The reported machine: on PATH, global typescript 7 -> throws, installs nothing.
+$f = New-FakeNpm 'ts-broken'
+Write-ProbeStub (Get-ProbePath $f.Dir 'typescript-language-server')
+New-Dir (Join-Path $f.Root 'typescript-language-server'); New-Dir (Join-Path $f.Root 'typescript/lib')
+Set-Content -Path (Join-Path $f.Root 'typescript/lib/tsc.js') -Value ''
+$results += "ts-state-no-tsserver:$(Get-TypeScriptLspTsserverState)"
+$script:Summary.Skipped = 0
+$threw = $false
+try { Install-TypeScriptLsp } catch { $threw = ($_.Exception.Message -match 'npm install -g typescript@6') }
+$results += "ts-broken-throws:$threw skipped=$($script:Summary.Skipped) log=[$(Get-Content -Raw $f.Log)]"
+
+# On PATH, no typescript at all -> repaired with typescript@6.
+$f = New-FakeNpm 'ts-absent'
+Write-ProbeStub (Get-ProbePath $f.Dir 'typescript-language-server')
+New-Dir (Join-Path $f.Root 'typescript-language-server')
+$results += "ts-state-absent:$(Get-TypeScriptLspTsserverState)"
+$script:Summary.Installed = 0
+Install-TypeScriptLsp
+$results += "ts-absent-repaired:installed=$($script:Summary.Installed) state=$(Get-TypeScriptLspTsserverState) log=[$("$(Get-Content -Raw $f.Log)".Trim())]"
+$script:Summary.Skipped = 0
+Install-TypeScriptLsp
+$results += "ts-rerun:skipped=$($script:Summary.Skipped)"
+
+# Fresh machine -> server plus a typescript that ships lib/tsserver.js.
+$f = New-FakeNpm 'ts-fresh'
+$script:Summary.Installed = 0
+# Caught, so that a regression here fails this case rather than the whole harness.
+try { Install-TypeScriptLsp } catch { $results += "ts-fresh-threw:$($_.Exception.Message)" }
+$unpinned = [bool]("$(Get-Content -Raw $f.Log)" -match '(?m)(^| )typescript( |$)')
+$results += "ts-fresh:installed=$($script:Summary.Installed) state=$(Get-TypeScriptLspTsserverState) unpinned=$unpinned"
+
+# On PATH but not under npm's global root -> unknown, said so, nothing installed.
+$f = New-FakeNpm 'ts-unknown'
+Write-ProbeStub (Get-ProbePath $f.Dir 'typescript-language-server')
+$script:Summary.Skipped = 0
+Install-TypeScriptLsp
+$results += "ts-unknown:state=$(Get-TypeScriptLspTsserverState) skipped=$($script:Summary.Skipped) log=[$(Get-Content -Raw $f.Log)]"
+$env:PATH = $basePath
 
 # --- PSScriptAnalyzer --------------------------------------------------------
 $stubP1 = Join-Path $env:TESTTMP 'psa-none'; New-Item -ItemType Directory -Path $stubP1 -Force | Out-Null
@@ -1761,8 +1786,7 @@ esac
 exit 0
 '@).Replace('MARKER', $markerPath)
 $psaHostPath = Join-Path $stubP2 'pwsh.exe'
-Set-Content -Path $psaHostPath -Value $psaScript -NoNewline
-& chmod +x $psaHostPath
+Write-ScriptStub $psaHostPath $psaScript
 $env:PATH = "$stubP2$sep$basePath"
 $script:Summary.Installed = 0
 Install-PSScriptAnalyzer
@@ -1773,9 +1797,11 @@ PS1EOF
   export PS1SCRIPT="$(win "$PS1SCRIPT")"
   export TESTTMP="$(win "$TMP")"
   export REALTOOLS_DIR="$(win "$REALTOOLS")"
+  HARNESS_BASH="$(win "$BASH")"; HARNESS_BASH="${HARNESS_BASH%.exe}.exe"; export HARNESS_BASH
   PSES_FIXTURE="$(win "$FIXTURE_ZIP")"
   export PSES_FIXTURE PSES_FIXTURE_SHA="$FIXTURE_SHA"
-  out="$("$PWSH" -NoProfile -File "$(win "$PSHARNESS")" 2>&1)"
+  # On native Windows pwsh takes $HOME from USERPROFILE, so that is repointed too.
+  out="$(USERPROFILE="$(win "$HOME")" "$PWSH" -NoProfile -File "$(win "$PSHARNESS")" 2>&1)"
   check ".ps1 Install-LspBinary: already-installed counts nothing"   "yes" "$(case "$out" in *"already-installed:installed=0"*) echo yes;; *) echo no;; esac)"
   check ".ps1 Install-LspBinary: absent-then-installed counts one"   "yes" "$(case "$out" in *"absent-then-installed:installed=1"*) echo yes;; *) echo no;; esac)"
   check ".ps1 Install-CssLanguageServer: already installed, no npm -> skips" "yes" "$(case "$out" in *"css-already-installed:installed=0,threw=False"*) echo yes;; *) echo no;; esac)"
@@ -1855,20 +1881,16 @@ PS1EOF
   check ".ps1 Install-Shellcheck: no manager throws"                 "yes" "$(case "$out" in *"shellcheck-no-manager-throws:True"*) echo yes;; *) echo no;; esac)"
   check ".ps1 Install-Shellcheck: winget success w/o binary throws"  "yes" "$(case "$out" in *"shellcheck-winget-unverified-throws:True"*) echo yes;; *) echo no;; esac)"
   check ".ps1 Install-Shellcheck: winget installs and verifies"      "yes" "$(case "$out" in *"shellcheck-winget-installs:installed=1"*) echo yes;; *) echo no;; esac)"
-  if [ "$(has_text "$out" ts-skipped-on-windows)" = yes ]; then
-    echo "SKIPPED: the .ps1 typescript-language-server cases use /bin/sh stubs and did not run on Windows pwsh."
-  else
-    check ".ps1 tsserver state: global typescript 7 -> no-tsserver"      "yes" "$(has_text "$out" "ts-state-no-tsserver:no-tsserver")"
-    check ".ps1 Install-TypeScriptLsp: on PATH + typescript 7 throws, no skip, installs nothing" "yes" "$(has_text "$out" "ts-broken-throws:True skipped=0 log=[]")"
-    check ".ps1 tsserver state: no typescript -> absent"                 "yes" "$(has_text "$out" "ts-state-absent:absent")"
-    check ".ps1 Install-TypeScriptLsp: on PATH + no typescript installs typescript@6" "yes" "$(has_text "$out" "ts-absent-repaired:installed=1 state=ok log=[typescript@6]")"
-    check ".ps1 Install-TypeScriptLsp: re-run after repair skips"        "yes" "$(has_text "$out" "ts-rerun:skipped=1")"
-    check ".ps1 Install-TypeScriptLsp: fresh machine leaves lib/tsserver.js, never unpinned" "yes" "$(has_text "$out" "ts-fresh:installed=1 state=ok unpinned=False")"
-    check ".ps1 Install-TypeScriptLsp: not under npm's root -> unknown, skip, installs nothing" "yes" "$(has_text "$out" "ts-unknown:state=unknown skipped=1 log=[]")"
-  fi
+  check ".ps1 tsserver state: global typescript 7 -> no-tsserver"      "yes" "$(has_text "$out" "ts-state-no-tsserver:no-tsserver")"
+  check ".ps1 Install-TypeScriptLsp: on PATH + typescript 7 throws, no skip, installs nothing" "yes" "$(has_text "$out" "ts-broken-throws:True skipped=0 log=[]")"
+  check ".ps1 tsserver state: no typescript -> absent"                 "yes" "$(has_text "$out" "ts-state-absent:absent")"
+  check ".ps1 Install-TypeScriptLsp: on PATH + no typescript installs typescript@6" "yes" "$(has_text "$out" "ts-absent-repaired:installed=1 state=ok log=[typescript@6]")"
+  check ".ps1 Install-TypeScriptLsp: re-run after repair skips"        "yes" "$(has_text "$out" "ts-rerun:skipped=1")"
+  check ".ps1 Install-TypeScriptLsp: fresh machine leaves lib/tsserver.js, never unpinned" "yes" "$(has_text "$out" "ts-fresh:installed=1 state=ok unpinned=False")"
+  check ".ps1 Install-TypeScriptLsp: not under npm's root -> unknown, skip, installs nothing" "yes" "$(has_text "$out" "ts-unknown:state=unknown skipped=1 log=[]")"
   check ".ps1 Install-PSScriptAnalyzer: no hosts throws"             "yes" "$(case "$out" in *"psa-no-hosts-throws:True"*) echo yes;; *) echo no;; esac)"
   check ".ps1 Install-PSScriptAnalyzer: one host installs"           "yes" "$(case "$out" in *"psa-one-host-installs:installed=1"*) echo yes;; *) echo no;; esac)"
-  unset PS1SCRIPT TESTTMP REALTOOLS_DIR PSES_FIXTURE PSES_FIXTURE_SHA
+  unset PS1SCRIPT TESTTMP REALTOOLS_DIR HARNESS_BASH PSES_FIXTURE PSES_FIXTURE_SHA
 fi
 
 echo

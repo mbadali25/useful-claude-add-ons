@@ -546,3 +546,11 @@ CLDDEV-257. A change under `docs/guides/crew/**/*.md` matched only the registrat
 ## verify-rationale
 
 CLDDEV-257. `test_verify_rationale_migration.py` checks that the map's rule ids and this file's `##` sections match, in order, and no rule ran it. `coveredBy: crew-suite` because that run already collects it. `seconds` 10 is a placeholder, not a measurement. reach: local - reads this checkout and `git show` of the merge-base.
+
+## check-test-skips
+
+CLDDEV-331: a skipped test is in the JUnit, so the partition check in scripts/check-windows-shards.py counts it as run, and a test that stopped running on Windows left the required check green. That script now also calls scripts/check-test-skips.py, which fails on a Windows test that is skipped or xfailed and not listed in scripts/baselines/windows-skips.json. The list is what was skipped on main at 3184b1ae3 (run 51893983155): 1089 default, 134 slow and 36 wallclock tests. A skip that is right is added to the list in the same PR, where a reviewer sees it. scripts/baselines/tests.json, from the same run, records counts, outcomes and durations per file for Linux and Windows; nothing checks against it.
+
+## installer-lsp-web
+
+CLDDEV-331: scripts/_test/lsp-stack-tools.sh and scripts/_test/web-testing.sh ran in no automated layer. On native Windows the first had 185 failures and the second hung, both from the fixtures (extensionless stubs, tools copied without their DLLs, POSIX paths), not from the installer. Linux: 13 s and 22 s. The Windows run is marketplace.yml's installer-suites-windows job.

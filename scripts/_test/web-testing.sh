@@ -82,10 +82,18 @@ check "ps1: web-testing key exists once" 1 "$(grep -c "Key = 'web-testing'" "$PS
 sh_keys="$(awk '/^MENU_KEYS=\(/,/^\)/' "$SCRIPT" | tr -s ' \t\n' ' ' | grep -oE '"[a-z0-9-]+"' | wc -l)"
 sh_defaults="$(awk '/^MENU_DEFAULT=\(/{print; exit}' "$SCRIPT" | grep -oE '[01]' | wc -l)"
 check "MENU_KEYS / MENU_DEFAULT same length" "$sh_keys" "$sh_defaults"
+# Git Bash ships no python3, so resolve one. With none at all the case still
+# reports 'error' and fails, as it did before.
+PY=python3
+for _c in python3 python py; do
+  if command -v "$_c" >/dev/null 2>&1 && "$_c" -c 'import re' >/dev/null 2>&1; then PY="$_c"; break; fi
+done
+unset _c
+PY_SCRIPT="$(cygpath -m "$SCRIPT" 2>/dev/null || printf '%s' "$SCRIPT")"
 check "web-testing defaults ON in MENU_DEFAULT" yes \
-  "$(python3 -c "
+  "$("$PY" -c "
 import re
-src = open('$SCRIPT').read()
+src = open('$PY_SCRIPT', encoding='utf-8').read()
 keys = re.search(r'MENU_KEYS=\((.*?)\n\)', src, re.S).group(1)
 keys = re.findall(r'\"([a-z0-9-]+)\"', keys)
 defaults = re.search(r'MENU_DEFAULT=\(([^)]*)\)', src).group(1).split()
@@ -118,8 +126,15 @@ mkdir -p "$REALTOOLS"
 for _t in mkdir chmod dirname id grep cat touch cp rm stat sed; do
   _src="$(command -v "$_t" 2>/dev/null)" || continue
   [ -n "$_src" ] && cp "$_src" "$REALTOOLS/$_t"
+  # Native Windows: an MSYS tool loads msys-2.0.dll and friends from its own
+  # directory or PATH, and a case's PATH holds neither, so every copy failed to
+  # start (CLDDEV-331; uv-install.sh's mkrealbin has the same fix, T-0076).
+  # ldd names no msys-*.dll anywhere else, so this copies nothing on Linux.
+  for _dll in $(ldd "$_src" 2>/dev/null | awk '$1 ~ /^msys-.*\.dll$/ { print $3 }'); do
+    [ -e "$REALTOOLS/${_dll##*/}" ] || cp "$_dll" "$REALTOOLS/${_dll##*/}"
+  done
 done
-unset _t _src
+unset _t _src _dll
 # node is DELIBERATELY not copied into REALTOOLS: it must be absent from every
 # case's PATH unless stub_node() puts a wrapper there, or the "no node -> fails"
 # case would find the real one instead. The real binary's absolute path is kept
@@ -220,6 +235,10 @@ exit 0
 EOF
   chmod +x "$WORK/stubs/claude"
   export CLAUDE_LOG="$WORK/claude.log"; : > "$CLAUDE_LOG"
+  # '--with-deps' is only passed to root or passwordless sudo, so say which user
+  # this is. Without it the case passed only when the host ran it as root; the
+  # no-sudo half has its own case below.
+  stub id 'echo 0'
   COUNT_INSTALLED=0
   run_iwt
   check "happy path, package.json empty -> exits 0"        0 "$rc"
@@ -568,12 +587,30 @@ STUB
     printf '#!/bin/sh\nexit 0\n' > "$PWSHTMP/stubs/$t"
     chmod +x "$PWSHTMP/stubs/$t"
   done
+  # Native Windows resolves commands through PATHEXT, and running an extensionless
+  # file opens the 'Pick an app' dialog and hangs. So there the stubs are .cmd
+  # files, and the real cmd.exe - always on PATH - needs no stub.
+  if command -v cygpath >/dev/null 2>&1; then
+    rm -f "$PWSHTMP/stubs/"*
+    printf '@if "%%~1"=="-v" echo v20.19.0\r\n@exit /b 0\r\n' > "$PWSHTMP/stubs/node.cmd"
+    for t in npm npx claude docker; do
+      printf '@exit /b 0\r\n' > "$PWSHTMP/stubs/$t.cmd"
+    done
+  fi
   printf '{}\n' > "$PWSHTMP/proj/package.json"
   mkdir -p "$PWSHTMP/proj/.claude/agents"
   touch "$PWSHTMP/proj/.claude/agents/playwright-test-planner.md"
   PSHARNESS="$TMP/webtest-harness.ps1"
   cat > "$PSHARNESS" <<'PS1EOF'
 $ErrorActionPreference = 'Stop'
+# Nothing runs unless every tool the row would call is this suite's stub: a real
+# npm, npx or claude here would install or register something on the host.
+foreach ($t in 'node', 'npm', 'npx', 'claude', 'docker') {
+    $found = Get-Command $t -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $found -or (Split-Path -Leaf (Split-Path -Parent $found.Source)) -ne 'stubs') {
+        throw "harness: '$t' is not the stub ($($found.Source)) - refusing to run"
+    }
+}
 $src = Get-Content -Raw -Path $env:PS1SCRIPT
 function Get-Block([string]$StartPattern, [string]$EndPattern) {
     $lines = $src -split "`n"
@@ -606,7 +643,7 @@ Invoke-Expression $body
 "INSTALLED=$($script:Summary.Installed)"
 PS1EOF
   export PS1SCRIPT="$(cygpath -m "$PS1SCRIPT" 2>/dev/null || printf '%s' "$PS1SCRIPT")"
-  out="$(cd "$PWSHTMP/proj" && env PATH="$PWSHTMP/stubs:$PATH" "$REAL_PWSH" -NoProfile -File "$PSHARNESS" 2>&1)"
+  out="$(cd "$PWSHTMP/proj" && env PATH="$PWSHTMP/stubs:$PATH" "$REAL_PWSH" -NoProfile -File "$(cygpath -m "$PSHARNESS" 2>/dev/null || printf '%s' "$PSHARNESS")" 2>&1)"
   check ".ps1 web-testing happy path: exits without throwing" yes \
     "$(case "$out" in *"INSTALLED="*) echo yes;; *) echo no;; esac)"
   # 3, same reasoning as the .sh side: the devDependency install plus the two
