@@ -286,8 +286,10 @@ Two things worth knowing:
 
 - **A bare `command` string with no `shell` field goes to Git Bash on Windows**, and since crew 1.3.60 that is the
   only registration: the `shell: powershell` entry cost about 0.4 s of PowerShell start-up per hook and ran every
-  guard a second time. If Git Bash cannot start the hook, Claude Code reports a non-blocking hook error (the
-  PowerShell entry used to refuse the call); Claude Code itself needs Git Bash on Windows.
+  guard a second time. So on Windows crew needs Git for Windows and Claude Code 2.1.299 or later. With no Git
+  Bash the command runs in PowerShell and fails: from 2.1.299 a `PreToolUse` guard that fails this way blocks the
+  tool call, and before that the call went through unguarded. The changelog names `PreToolUse` and
+  `PermissionRequest` only, so do not count on it for `UserPromptSubmit` or `Stop`.
 - **With no python on Windows** an armed repo is refused on the same three events and an unarmed one is not,
   except that a `PreToolUse` write by a restricted or unreadable role is still refused (the config-independent
   fallback the deleted `role-write-guard.ps1` always had).
