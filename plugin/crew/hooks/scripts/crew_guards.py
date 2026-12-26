@@ -5686,6 +5686,49 @@ def ps_trigger(normal, helpers, depth=0, tool=_TF_TOOL):
     return hits[0][0], any(h[1] for h in hits)
 
 
+# --- a sed line range numbered by `grep -n` (CLDDEV-247) ---------------------
+#
+# `n=$(grep -n P F | head -1 | cut -d: -f1); sed -n "${n},$((n+60))p" F` was
+# refused: its sed script is made at run time. The WHOLE line has to be this
+# fixed grammar to be let through. Nothing is parsed, traced or resolved, so
+# do not widen it into a reading of arbitrary shell. Each limit has a reason:
+#   - one kind of separator: in `cd X && n=...; sed`, a failed `cd` skips the
+#     assignment and sed reads an inherited `n`;
+#   - no `-A`/`-B`/`-C`: a context line has no `:`, so `cut` passes the
+#     file's TEXT into the sed script;
+#   - `head -1` and one file: two files print the file name first;
+#   - a one-letter lower-case name, the same in the range: never PATH or IFS;
+#   - a bare `$n` ends there: `"$np"` is the variable `np`, not `n` and `p`;
+#   - nothing after the sed.
+_RANGE_FILE = r"[A-Za-z0-9_./][A-Za-z0-9_./+-]*"
+_RANGE_PATTERN = (r"(?:'(?!-)[^'\x00-\x1f\x7f]*'"
+                  r'|"(?!-)[^"$`\\!\x00-\x1f\x7f]*")')
+_RANGE_STEP = (
+    rf"(?:cd {_RANGE_FILE}"
+    rf"|grep(?: -[niEFw]+)* {_RANGE_PATTERN} {_RANGE_FILE}"
+    r"(?: \| head(?: -[0-9]{1,4}| -n ?[0-9]{1,4})?)?)")
+_RANGE_NUMBER = (
+    r"(?P<v>[a-z])=\$\(grep(?: -[iEFw]+)* -[iEFw]*n[niEFw]*(?: -[niEFw]+)*"
+    rf" {_RANGE_PATTERN} {_RANGE_FILE}"
+    r" \| head (?:-1|-n ?1) \| cut -d: -f1\)")
+_RANGE_END = (r"(?:\$\{(?P=v)\}|\$(?P=v)(?![A-Za-z0-9_])"
+              r"|\$\(\(\$?(?P=v) ?[+-] ?[1-9][0-9]{0,5}\)\))")
+_RANGE_SED = rf'sed -n "{_RANGE_END}(?:,{_RANGE_END})?p" {_RANGE_FILE}'
+_RANGE_LINES = tuple(
+    re.compile(rf"(?:{_RANGE_STEP}{sep})*{_RANGE_NUMBER}{sep}{_RANGE_SED}")
+    for sep in (r"(?:; ?|\n)", " && "))
+_RANGE_TOOL_RE = re.compile(r"terraform|terragrunt|tofu", re.IGNORECASE)
+
+
+def _numbered_range_line(text):
+    """True when bash `text`, all of it, is the grammar above, spells no
+    guarded tool and holds no word 1.2.35's rule (`_verb_on_line`) reads as
+    one or as its verb."""
+    return any(line.fullmatch(text) for line in _RANGE_LINES) \
+        and _RANGE_TOOL_RE.search(text) is None \
+        and _verb_on_line(text) is None
+
+
 def command_trigger(text, helpers):
     """`(word, unseen)` when bash `text` RUNS terraform, terragrunt or tofu
     -- as a command word, inside `bash -c`/`eval`/`pwsh -c`/a substitution,
@@ -5693,8 +5736,13 @@ def command_trigger(text, helpers):
     destroy, apply or workspace -- else None. A read-only subcommand
     (`_tf_read_only`) is not counted. `unseen`: some such command is one the
     lexer is not known to read. `helpers` is cloud_guard's `(_unwrap,
-    _shell_args, _pwsh_payload, _ps_normalise, _head_name, _lex_ps)`."""
-    return _bash_trigger(text, text, helpers, 0)
+    _shell_args, _pwsh_payload, _ps_normalise, _head_name, _lex_ps)`.
+
+    `_numbered_range_line` is asked here and nowhere deeper: `text` is the
+    command as the Bash tool got it. A nested script (`bash -c`, or one
+    PowerShell starts) inherits functions and variables set outside it."""
+    found = _bash_trigger(text, text, helpers, 0)
+    return None if found is not None and _numbered_range_line(text) else found
 
 
 def command_names_terraform(text, helpers):
