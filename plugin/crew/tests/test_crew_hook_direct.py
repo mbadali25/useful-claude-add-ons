@@ -499,9 +499,9 @@ KEEP = {"bash-approval-forgery", "bash-cloud-blocked", "bash-declared-deploy", "
 
 def _equivalence_keys():
     golden = rgh.load_golden()  # once: each call opens and parses every golden file
-    keys = sorted((k for k in golden
+    keys = sorted((k for k, record in golden.items()
                    if not k[0] and k[4] and not k[3] and k[1] in ("PreToolUse", "UserPromptSubmit", "PostToolUse")
-                   and golden[k]["harness"] == "claude" and golden[k]["rows"]), key=h.golden_ids)
+                   and record["harness"] == "claude" and record["rows"]), key=h.golden_ids)
     return [pytest.param(k, id=h.golden_ids(k), marks=() if k[2] in KEEP else (crew_fixtures.SLOW,)) for k in keys]
 
 
