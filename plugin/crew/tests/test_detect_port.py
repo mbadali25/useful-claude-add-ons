@@ -7,7 +7,9 @@ neither changed the repo. The expected answer always comes from the frozen
 script. Do not edit the frozen copy to make a case pass.
 
 PATH is cut down to a stub folder, bash's own tools and git, so what this
-machine has installed does not decide which branches a case reaches.
+machine has installed does not decide which branches a case reaches. Off
+Windows those folders also hold whatever is installed system-wide, so there a
+copy of them made of links, without the tools the report looks for, is used.
 """
 import importlib.util
 import os
@@ -29,13 +31,38 @@ _OLD = os.path.join(_ROOT, "tests", "data", "detect_frozen.sh").replace("\\", "/
 _BASH = crew_fixtures.resolve_bash()
 pytestmark = pytest.mark.skipif(_BASH is None, reason="needs bash")
 
-_PATH = ('g="$(command -v git)"; PATH="$(cd "$STUBS" && pwd):/usr/bin:/bin:${g%/*}"; '
-         'export PATH; unset STUBS; ')
+_PATH = ('g="$(command -v git)"; '
+         'PATH="$(cd "$STUBS" && pwd):${SYSTEM_PATH:-/usr/bin:/bin:${g%/*}}"; '
+         'export PATH; unset STUBS SYSTEM_PATH; ')
+_SYSTEM_DIRS = ("/usr/bin", "/bin")
 _LAUNCH = _PATH + 'exec bash "$1"'
 _REAL_PYTHON = f"exec '{sys.executable}' \"$@\"".replace("\\", "/")
 _TOOLS = ("codex", "ruff", "tflint", "terraform-docs", "phpstan", "pwsh", "mmdc", "aws",
           "az", "uvx")
 _ANGULAR = "x = angular.module('a')"
+
+
+@pytest.fixture(scope="module", autouse=True)
+def system_tools(tmp_path_factory):
+    """Sets SYSTEM_PATH for both scripts. Git Bash's own folders hold none of
+    `_TOOLS`, and linking them needs a Windows privilege, so Windows uses them
+    as they are."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.delenv("SYSTEM_PATH", raising=False)
+        if os.name != "nt":
+            farm = tmp_path_factory.mktemp("system-tools")
+            found = [entry for folder in _SYSTEM_DIRS if os.path.isdir(folder)
+                     for entry in os.scandir(folder)]
+            # git may live elsewhere, in a folder with tools of its own.
+            git = shutil.which("git")
+            wanted = {entry.name: entry.path for entry in reversed(found)}
+            if git:
+                wanted["git"] = git
+            for name, path in wanted.items():
+                if name not in _TOOLS:
+                    os.symlink(path, farm / name)
+            patch.setenv("SYSTEM_PATH", str(farm))
+        yield
 
 
 def _case(*names, files=None, tools=(), env=None, git=None, stubs=None):
