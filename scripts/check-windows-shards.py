@@ -21,7 +21,7 @@ It passes when either
   that changes nothing under plugin/crew/ or the workflow), and every Windows
   job was skipped; or
 - the decide job succeeded and said `run=true`, every Windows job's result is
-  `success`, and each split set's shards together ran exactly that set -- the
+  `success`, nothing is newly skipped (check-test-skips.py), and each split set's shards ran exactly that set -- the
   default set across `crew-windows-default-<k>/` (k = 1..shards), the slow
   set across `crew-windows-slow-<k>/` (k = 1..slow-shards) and the wallclock
   set across `crew-windows-wallclock-<k>/` (k = 1..wallclock-parts), each
@@ -39,8 +39,7 @@ It passes when either
 
   An unsplit `crew-windows-default/`, `crew-windows-slow/` or
   `crew-windows-wallclock/` artifact (the layouts before each set was split)
-  is unexpected: a stale job uploading one
-  fails the gate rather than being ignored beside the shards.
+  is unexpected: a stale job uploading one fails the gate rather than being ignored.
 
 JUnit records (classname, name), not node ids. A node id is mapped the way
 pytest's junitxml does it (`_pytest.junitxml.mangle_test_address`): the file
@@ -55,6 +54,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import importlib.util
 import os
 import re
 import sys
@@ -222,6 +222,19 @@ def check_partition(artifacts: str, shards: int, set_name: str = "default",
     return problems
 
 
+def check_skips(artifacts: str) -> list:
+    """A skipped test is in the JUnit, so check_partition counts it as run. This
+    fails one that is not on the recorded list (CLDDEV-331)."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "check-test-skips.py")
+    spec = importlib.util.spec_from_file_location("check_test_skips", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    problems, notices = module.check_skips(artifacts)
+    for notice in notices:
+        print(f"::notice::{escape_annotation(notice)}")
+    return problems
+
+
 def _job(text: str) -> tuple:
     name, sep, result = text.partition("=")
     if not sep or not name:
@@ -283,6 +296,7 @@ def main(argv=None) -> int:
         problems += check_partition(args.artifacts, args.shards, "default")
         problems += check_partition(args.artifacts, args.slow_shards, "slow")
         problems += check_partition(args.artifacts, args.wallclock_parts, "wallclock")
+        problems += check_skips(args.artifacts)
     for problem in problems:
         print(f"::error::{escape_annotation(problem)}")
     if problems:
