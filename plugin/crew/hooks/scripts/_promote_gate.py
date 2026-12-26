@@ -1,7 +1,14 @@
 #!/usr/bin/env python3
 """promote-gate.sh's whole decision, in ONE python process (crew 1.3.41).
 
-    python3 _promote_gate.py < <hook payload>      (cwd: the project dir)
+    python3 _promote_gate.py [--language bash|powershell] < <hook payload>
+                                                   (cwd: the project dir)
+
+THE LANGUAGE is how the command is read, stated by the caller and never guessed
+from the payload or the OS; `bash` when it is not given, and a value that is
+neither blocks. `powershell` (CLDDEV-333) is PowerShellGate below: it answers as
+promote-gate.ps1 does, writes every message whole and exits only 0 or 2. No hook
+passes it yet; promote-gate.ps1 still judges the PowerShell tool.
 
 Why. On Git Bash every process start is an MSYS fork (0.3-0.5 s here when the
 host is quiet, 1-3 s under load), and the gate used to run about forty-five of
@@ -53,6 +60,7 @@ import math
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -345,6 +353,8 @@ def clean(text):
 # the gate
 
 class Gate:  # pylint: disable=too-many-instance-attributes
+    language = "bash"
+
     def __init__(self):
         self.clock = Clock()
         self.project = os.getcwd()
@@ -481,6 +491,10 @@ class Gate:  # pylint: disable=too-many-instance-attributes
         names = self.add_dispatched(names)
         if not names:
             return 0
+        return self.judge(names)
+
+    def judge(self, names):
+        """Every check of a command that deploys to `names`."""
         self.envlist = names
         self.envname = ",".join(names)
 
@@ -556,6 +570,10 @@ class Gate:  # pylint: disable=too-many-instance-attributes
             traceback.print_exc()
             self.block("the command could not be read as a workflow dispatch "
                        "(_promote_dispatch.py failed). This is not a pass.")
+        return self.add_records(names, records)
+
+    def add_records(self, names, records):
+        """`names` and what the dispatch reader's records add; a `block` record blocks."""
         names = list(names)
         for record in records:
             kind, _, tok = record.replace("\r", "").partition("\t")
@@ -689,8 +707,7 @@ class Gate:  # pylint: disable=too-many-instance-attributes
         command = self.cmd.replace("\r", "").rstrip("\n")
         names = [n for n in self.envname.split(",") if n]
         try:
-            records = _promote_github.decide(command, "bash", full, names, tree, blob or None,
-                                             repr(self.clock.deadline))
+            records = self.github_records(_promote_github, command, full, names, tree, blob)
         except _promote_github.Malformed as why:
             say(str(why))
             records = None
@@ -709,7 +726,17 @@ class Gate:  # pylint: disable=too-many-instance-attributes
             if kind == "block":
                 self.block(tok.strip("\t"))
 
+    def github_records(self, _promote_github, command, full, names, tree, blob):
+        # pylint: disable=too-many-arguments,too-many-positional-arguments
+        return _promote_github.decide(command, "bash", full, names, tree, blob or None,
+                                      repr(self.clock.deadline))
+
     # -- the tree must be what is committed -------------------------------
+
+    @property
+    def shown_sha(self):
+        """The short sha as a refusal prints it."""
+        return f'"{self.sha}"'
 
     def clean_or_block(self, where):
         """A clean tree: a status that FAILS is could-not-tell, never clean; an
@@ -723,7 +750,7 @@ class Gate:  # pylint: disable=too-many-instance-attributes
                        "it is clean. This is not a pass.")
         if status:
             self.block(f"the tree this deploy runs from ('{where}') is dirty. You would be "
-                       f"deploying \"{self.sha}\" plus changes that are in no commit and no "
+                       f"deploying {self.shown_sha} plus changes that are in no commit and no "
                        "review. Commit or stash there first.")
         if code_ls != 0:
             self.block(f"could not read the index of '{where}', so the gate cannot tell whether "
@@ -742,7 +769,7 @@ class Gate:  # pylint: disable=too-many-instance-attributes
                 continue
             if resolved and resolved != full:
                 self.block(f"the command names commit '{hexed}', but the tree it runs from "
-                           f"('{tree}') is at \"{self.sha}\". The gate checks the sha being "
+                           f"('{tree}') is at {self.shown_sha}. The gate checks the sha being "
                            f"deployed; run it from a tree at '{hexed}', or drop the literal.")
 
     # -- checks 1-3 and 5 ---------------------------------------------------
@@ -751,7 +778,7 @@ class Gate:  # pylint: disable=too-many-instance-attributes
         import _promote_verdict  # pylint: disable=import-outside-toplevel
         try:
             return list(_promote_verdict.verdict(
-                tree, blob, self.clock.deadline, self.sha, full, self.envlist))
+                tree, blob, self.clock.deadline, self.sha, full, self.envlist, self.language))
         except _promote_verdict.CouldNotTell as why:
             detail = str(why)
             status = 5
@@ -820,6 +847,334 @@ class Gate:  # pylint: disable=too-many-instance-attributes
         return 0
 
 
+class PowerShellGate(Gate):
+    """The gate for a PowerShell command (CLDDEV-333): promote-gate.ps1's order,
+    reading and wording over the same checks. Where the two would differ the
+    stricter answer is the one given; test_promote_gate_powershell_parity.py
+    lists each such difference with its reason.
+
+    It is started directly, with no shell in front, so it enters the project dir
+    itself, takes nothing a parent left in CREW_HEAD_MAP / CREW_MAP_DIRTY, and
+    writes the whole of every message (exit 0 or 2, never 10+N or 20+N)."""
+
+    language = "powershell"
+
+    def __init__(self):
+        with contextlib.suppress(OSError):
+            os.chdir(os.environ.get("CLAUDE_PROJECT_DIR") or ".")
+        super().__init__()
+        self.head_map = self.map_dirty = ""
+        self.raw = ""              # the command as sent, every CR kept; not always a string
+        self.unread = False        # a payload that names a tool input and is not JSON
+
+    # -- reading ------------------------------------------------------------
+
+    def read_payload(self, raw):
+        import _promote_match  # pylint: disable=import-outside-toplevel
+        try:
+            doc = json.loads(raw.removeprefix("\ufeff"))
+        except (ValueError, RecursionError):
+            doc, self.unread = {}, "tool_input" in raw
+
+        def field(value, *path):
+            for key in path:
+                value = _promote_match.get_ci(value, key, None) if isinstance(value, dict) else None
+            return value
+        self.raw = field(doc, "tool_input", "command")
+        self.cmd = self.raw if isinstance(self.raw, str) else ""
+        cwd = field(doc, "cwd")
+        cwd = "" if cwd is None else str(cwd)
+        self.run_cwd = "" if _promote_match.blank(cwd) else cwd
+
+    def nothing_to_run(self):
+        import _promote_match  # pylint: disable=import-outside-toplevel
+        if self.unread:
+            return False
+        return self.raw is None or (isinstance(self.raw, str) and _promote_match.blank(self.raw))
+
+    def refuse_irregular_map(self):
+        """A FIFO, socket or device would hold the first read of the map past the
+        hook timeout, which is not a block. A link is judged by its target."""
+        try:
+            mode = os.stat(MAP).st_mode
+        except (OSError, ValueError):
+            return
+        if not stat.S_ISREG(mode) and not stat.S_ISDIR(mode):
+            kind = next((name for test, name in (
+                (stat.S_ISFIFO, "NamedPipe"), (stat.S_ISSOCK, "Socket"),
+                (stat.S_ISCHR, "CharacterDevice"), (stat.S_ISBLK, "BlockDevice")) if test(mode)),
+                        "special file")
+            self.deny("PROMOTION BLOCKED: .crew/verify.json is not a regular file (it is a "
+                      f"{kind}), so crew cannot read the deployment map without hanging. This is "
+                      "not a pass. Replace it with the map file.")
+
+    def readings(self):
+        """[(text, plain)]: the command as the dispatch reader takes it. A CR that
+        ends no CRLF is a line end to PowerShell and is dropped by containment, so
+        such a command is read both ways and whatever either finds counts."""
+        import _promote_dispatch  # pylint: disable=import-outside-toplevel
+        found = [_promote_dispatch.as_read(self.cmd)]
+        lines = self.cmd.replace("\r\n", "\n").replace("\r", "\n").rstrip("\n")
+        return found if lines == found[0][0] else found + [(lines, False)]
+
+    def git_allowed(self):
+        """The switch reads the command as sent, less only its last line end: a CR
+        inside it is refused there, never dropped into one word."""
+        os.environ["CREW_HEAD_MAP"] = self.head_map
+        os.environ["CREW_MAP_DIRTY"] = self.map_dirty
+        try:
+            import crew_gitallow  # pylint: disable=import-outside-toplevel
+            text = self.cmd[:-2] if self.cmd.endswith("\r\n") else self.cmd.rstrip("\n")
+            return crew_gitallow.promote_exempt(text, self.language, self.project)
+        except Exception:  # pylint: disable=broad-except  # noqa: BLE001
+            return False
+
+    # -- the run --------------------------------------------------------------
+
+    def run(self, raw):
+        self.read_payload(raw)
+        if self.nothing_to_run():
+            return 0
+        self.refuse_irregular_map()
+        if self.opted_out():
+            return 0
+        if self.unread:
+            self.deny("PROMOTION BLOCKED: the hook payload names a tool input and does not parse as "
+                      "JSON, so crew cannot tell whether this command deploys. This is not a pass.")
+        self.hash_dirt()
+        # The map is read and validated before the git-only switch is asked: a
+        # malformed map blocks every command, as promote-gate.ps1 has it.
+        names = self.match_environments()
+        if names is None or self.git_allowed():
+            return 0
+        names = self.add_dispatched(names)
+        return self.judge(names) if names else 0
+
+    def match_environments(self):
+        import _promote_match  # pylint: disable=import-outside-toplevel
+        import _promote_ps  # pylint: disable=import-outside-toplevel
+        os.environ["CREW_HEAD_MAP"] = self.head_map
+        os.environ["CREW_MAP_DIRTY"] = self.map_dirty
+        try:
+            return _promote_ps.environments(self.raw, self.head_map, self.map_dirty)
+        except _promote_match.Unreadable as exc:
+            self.deny(f"PROMOTION BLOCKED: {exc.why}",
+                      "  This is NOT a pass. Crew cannot tell whether this command deploys, so it",
+                      "  cannot tell whether a pre-deploy gate applies to it. Fix .crew/verify.json,",
+                      "  or delete it if this repo should not be gated.")
+        except _promote_ps.Uncomparable as exc:
+            self.deny(f"PROMOTION BLOCKED: could not compare the command with environment `{exc}`'s "
+                      "deploy in .crew/verify.json: the command is not a string",
+                      "  This is NOT a pass. Crew cannot tell whether this command deploys to",
+                      f"  `{exc}`, so it will not skip that environment's pre-deploy gate.")
+        return None
+
+    def add_dispatched(self, names):
+        self.envname = ",".join(names) if names else "workflow dispatch"
+        _promote_dispatch = self.require(
+            "_promote_dispatch", "the command cannot be read as a workflow dispatch")
+        records = []
+        try:
+            for text, plain in self.readings():
+                records += _promote_dispatch.decide(text, self.language, plain) if text.strip() else []
+        except _promote_dispatch.Block as why:
+            reason = str(why)
+            if "could not tell" not in reason:
+                reason = f"the gate could not tell which environment this deploys: {reason}"
+            records = ["block\t" + " ".join(reason.split())]
+        except Exception:  # pylint: disable=broad-except
+            traceback.print_exc()
+            self.block("the command could not be read as a workflow dispatch (_promote_dispatch.py "
+                       "failed). This is not a pass.")
+        return self.add_records(names, records)
+
+    # -- which tree the deploy runs from --------------------------------------
+
+    def find_tree(self):
+        self.require("_promote_ps", "the directory the deploy runs from cannot be read")
+        import _promote_ps  # pylint: disable=import-outside-toplevel
+        base = real(os.getcwd())
+        if self.run_cwd:
+            base = _promote_ps.resolve_dir(base, self.run_cwd)
+            if not base:
+                self.block(f"the command runs from '{self.run_cwd}', which does not exist, so it is "
+                           "not inside a git worktree - cannot establish what is being deployed.")
+        trees, rundirs, bare, hexes = [], [], False, []
+        where = "cannot tell which directory the deploy runs from: "
+        for kind, tok in _promote_ps.records(self.cmd):
+            if kind == "midcd":
+                self.block(f"{where}the command changes directory after it starts ('{tok}'). Put the "
+                           "cd first - 'cd <dir>; <deploy>' - so the gate judges the tree the "
+                           "deploy runs in.")
+            elif kind == "expanded":
+                self.block(f"{where}'{tok}' is expanded by the shell, and the gate will not guess "
+                           "what it names. Use a literal path.")
+            elif kind == "cd":
+                found = _promote_ps.resolve_dir(base, tok)
+                if not found:
+                    self.block(f"{where}'cd {tok}' does not resolve from '{base}'.")
+                base = found
+            elif kind == "gitdir":
+                self.block(f"cannot tell which tree the deploy reads: '{tok}' points git at a "
+                           "repository by a route the gate does not follow. Use 'cd <dir>;' or "
+                           "'git -C <dir>'.")
+            elif kind == "bad":
+                self.block(f"{where}{tok} is not a form the gate reads with certainty (a "
+                           "shell-expanded path, an unlisted git option, git inside quoted text), "
+                           "and it will not guess. Use a literal 'cd <dir>;' or 'git -C <dir>'.")
+            elif kind in ("C", "Crun"):
+                found = _promote_ps.resolve_dir(base, tok)
+                if not found:
+                    self.block(f"{where}'git -C {tok}' does not resolve from '{base}'.")
+                (trees if kind == "C" else rundirs).append(found)
+            elif kind == "bare":
+                bare = True
+            elif kind == "hex":
+                hexes.append(tok)
+        return self.settle_tree(base, trees if trees and not bare else trees + [base], rundirs) + (hexes,)
+
+    def settle_tree(self, base, trees, rundirs):
+        """(tree, run_top) of the directories the command named. One directory
+        spelled two ways is one tree: PowerShell's own comparison ignores case,
+        and the checks after this one compare the names returned here."""
+        known = [Tree(self.project).top]
+
+        def top_of(path):
+            top = Tree(path).top
+            for seen in known:
+                if top and seen and same_path(top, seen):
+                    return seen
+            known.append(top)
+            return top
+        outside = "which is not inside a git worktree - cannot establish what is being deployed."
+        run_top = top_of(base)
+        if not run_top:
+            self.block(f"the deploy runs from '{base}', {outside}")
+        for found in rundirs:
+            if top_of(found) != run_top:
+                self.block(f"the command names 'git -C {found}' outside a command substitution, which "
+                           f"is not the tree the deploy runs in ('{run_top}'). Use 'cd <dir>;' so the "
+                           "deploy runs there, or '$(git -C <dir> ...)' to feed it a sha.")
+        tree = ""
+        for found in trees:
+            top = top_of(found)
+            if not top:
+                self.block(f"the deploy runs from '{found}', {outside}")
+            if tree and top != tree:
+                self.block(f"the deploy command names more than one tree ('{tree}' and '{top}'), so "
+                           "which sha is being deployed is ambiguous. Run it from one tree.")
+            tree = top
+        return tree, run_top
+
+    # -- the policy and the checks ----------------------------------------------
+
+    def policy_blob(self, tree, full, project_top):
+        """The deployed sha's map, read here as well: one that is no map blocks
+        before anything is asked of it."""
+        blob = super().policy_blob(tree, full, project_top)
+        if not blob:
+            return blob
+        import _promote_match  # pylint: disable=import-outside-toplevel
+        code, text = git(["--no-replace-objects", "-C", tree, "cat-file", "blob", blob],
+                         timeout=max(self.clock.left(), 0.5))
+        if code != 0:
+            self.block("the deployed sha's committed .crew/verify.json could not be read inside the "
+                       f"gate's deadline (git cat-file exit {code}). This is not a pass.")
+        why = ""
+        try:
+            doc = json.loads(text.removeprefix("\ufeff"), object_pairs_hook=_promote_match.no_case_twins)
+            if not isinstance(doc, dict):
+                why = "does not parse as a JSON object"
+        except _promote_match.CaseTwins as exc:
+            why = str(exc).removeprefix("it ").replace("which one is policy", "which value is policy")
+        except (ValueError, RecursionError):
+            why = "does not parse as a JSON object"
+        if why:
+            self.block(f"the deployed sha's committed .crew/verify.json {why}, so its pre-deploy "
+                       "policy cannot be read. This is not a pass.")
+        return blob
+
+    def github_rule(self, full, tree, blob):
+        sent = self.cmd
+        try:
+            for self.cmd, _plain in self.readings():
+                super().github_rule(full, tree, blob)
+        finally:
+            self.cmd = sent
+
+    def github_records(self, _promote_github, command, full, names, tree, blob):
+        # pylint: disable=too-many-arguments,too-many-positional-arguments
+        policy = blob or None
+        return _promote_github.decide(command, self.language, full, names, tree, policy,
+                                      repr(self.clock.deadline))
+
+    @property
+    def shown_sha(self):
+        return self.sha
+
+    def verdict(self, tree, blob, full):
+        try:
+            return super().verdict(tree, blob, full)
+        except Stop as stop:
+            if stop.code >= VERDICT_BASE:
+                self.deny("    This is not a pass. Something in .crew/verify.json or a rollback",
+                          "    runbook could not be read. Fix the input and re-run.")
+            raise
+
+    def review(self, tree, full):
+        helper = os.path.join(HERE, "_promote_review.py")
+        out, err, why = io.StringIO(), io.StringIO(), ""
+        if not os.path.isfile(helper):
+            why = f"{helper} is missing."
+        else:
+            try:
+                import _promote_review  # pylint: disable=import-outside-toplevel
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    status = _promote_review.main([tree, full, repr(self.clock.deadline), *self.envlist])
+            except SystemExit as stop:
+                status = stop.code if isinstance(stop.code, int) and stop.code else 1
+            except Exception:  # pylint: disable=broad-except
+                err.write(traceback.format_exc())
+                status = 1
+            if status == 0:
+                return out.getvalue()
+            if err.getvalue().strip():
+                say(err.getvalue().strip())
+            why = f"_promote_review.py exited {status}; its reason is above."
+        if incident_active():
+            return f"the review-evidence check could not be evaluated: {why} This is not a pass."
+        self.deny(f"PROMOTION BLOCKED ({self.envname}, sha {self.sha}, tree {tree}):",
+                  f"  - the review-evidence check could not be evaluated: {why}",
+                  "    This is not a pass.")
+        return ""
+
+
+GATES = {"bash": Gate, "powershell": PowerShellGate}
+
+
+def language_of(argv):
+    """The language `argv` states: `bash` when it states none, None when it is
+    anything the gate does not know."""
+    if not argv:
+        return "bash"
+    return argv[1] if len(argv) == 2 and argv[0] == "--language" and argv[1] in GATES else None
+
+
+def powershell_main():
+    """0 or 2, whatever happens: nothing stands behind this gate to read another
+    status as the block it is."""
+    try:
+        gate = PowerShellGate()
+        return gate.run(sys.stdin.buffer.read().decode("utf-8", errors="replace"))
+    except Stop as stop:
+        return 0 if stop.code == 0 else 2
+    except (Exception, SystemExit):  # pylint: disable=broad-except
+        traceback.print_exc()
+        say("PROMOTION BLOCKED: the promote gate (_promote_gate.py) failed to run, so crew cannot tell "
+            "whether this command deploys. This is not a pass. Its reason is above.")
+        return 2
+
+
 def committed_as_is(blob):
     """Check 3 of the fast path: the map's bytes, or its bytes with every CRLF
     made LF (a `core.autocrlf` checkout), hash to HEAD's blob."""
@@ -836,12 +1191,19 @@ def committed_as_is(blob):
     return blob in (blob_id(data), blob_id(data.replace(b"\r\n", b"\n")))
 
 
-def main():
+def main(argv=()):
     for stream in (sys.stdout, sys.stderr):
         try:
             stream.reconfigure(encoding="utf-8", errors="replace", newline="\n")
         except (AttributeError, ValueError):
             pass
+    language = language_of(list(argv))
+    if language is None:
+        say("PROMOTION BLOCKED: _promote_gate.py was not told a command language it knows (--language "
+            "bash or powershell), so crew cannot read this command. This is not a pass.")
+        return 2
+    if language == "powershell":
+        return powershell_main()
     gate = Gate()
     try:
         raw = sys.stdin.buffer.read().decode("utf-8", errors="replace")
@@ -858,4 +1220,4 @@ def main():
 if __name__ == "__main__":
     # only as a script: an in-process caller (a test) must not get an exit timer
     crew_selflimit.arm(18, "_promote_gate")
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

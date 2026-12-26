@@ -17,7 +17,9 @@ _SCRIPTS = os.path.join(CREW, "hooks", "scripts")
 SH = os.path.join(_SCRIPTS, "promote-gate.sh")
 GATE = os.path.join(_SCRIPTS, "_promote_gate.py")
 VERDICT = os.path.join(_SCRIPTS, "_promote_verdict.py")
+PS = os.path.join(_SCRIPTS, "_promote_ps.py")
 _P = "tests/test_promote_gate_one_process.py::"
+_PS = "tests/test_promote_gate_powershell_parity.py::test_the_python_gate_decides[{}]"
 _CORPUS = _P + "test_the_corpus_decides_as_the_old_gate_did[{}]"
 
 PROMOTE_GATE_MUTATIONS = (
@@ -116,4 +118,29 @@ PROMOTE_GATE_MUTATIONS = (
      '        traceback.print_exc()\n        return 1\n',
      '        traceback.print_exc()\n        return 0\n',
      _P + "test_a_helper_that_ends_the_interpreter_is_never_an_allow"),
+    # --- a PowerShell command (CLDDEV-333) -----------------------------------
+    ("_promote_gate.py reads a PowerShell command as bash", GATE,
+     '    if language == "powershell":\n        return powershell_main()\n',
+     '    if False:\n        return powershell_main()\n',
+     _PS.format("a-pop-location-later")),
+    ("_promote_ps.py does not take Set-Location as the leading cd", PS,
+     r'_CD = re.compile(r"\s*(?:cd|chdir|sl|Set-Location|pushd|Push-Location)',
+     r'_CD = re.compile(r"\s*(?:cd|chdir|sl|pushd|Push-Location)',
+     _PS.format("set-location-into-the-repo")),
+    ("_promote_ps.py reads the leading cd in one case only", PS,
+     r"""+ _TOKEN + r"\s*(?:&&|;)", re.IGNORECASE)""",
+     r"""+ _TOKEN + r"\s*(?:&&|;)")""",
+     _PS.format("set-location-in-any-case-with-literalpath")),
+    ("_promote_ps.py takes a backslash as the escape character", PS,
+     '        elif c == "`":\n',
+     '        elif c == "\\\\":\n',
+     _PS.format("a-backslash-escapes-nothing")),
+    ("_promote_ps.py does not see -WorkingDirectory", PS,
+     r"(?:-C|--directory\b))|-WorkingDirectory\b",
+     r"(?:-C|--directory\b))",
+     _PS.format("a-working-directory-parameter")),
+    ("_promote_verdict.py compares a PowerShell row's environment by case", VERDICT,
+     "return fold(cell) == fold(name) if powershell else cell == name",
+     "return cell == name",
+     _PS.format("the-row-names-the-environment-in-another-case")),
 )

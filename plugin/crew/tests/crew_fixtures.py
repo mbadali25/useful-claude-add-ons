@@ -1003,6 +1003,16 @@ def resolve_pwsh():
     return _PWSH
 
 
+def resolve_windows_powershell():
+    """Windows PowerShell 5.1, or None off Windows. Only for a suite that compares
+    a `.ps1` on both PowerShells; everything else asks `resolve_pwsh`."""
+    if os.name != "nt":
+        return None
+    path = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32",
+                        "WindowsPowerShell", "v1.0", "powershell.exe")
+    return path if os.path.isfile(path) else None
+
+
 # --- per-test pwsh startup-profile isolation (L-0557) -------------------------
 #
 # pwsh reads `$XDG_CACHE_HOME/powershell/StartupProfileData-NonInteractive` at
