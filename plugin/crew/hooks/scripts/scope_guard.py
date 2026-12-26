@@ -925,6 +925,10 @@ def _is_runner(token):
     return known
 
 
+# Every character `_openers` acts on; it passes over any other (CLDDEV-322).
+_OPENER_MARK_RE = re.compile(r"[\\`$({\"']")
+
+
 def _openers(text, tool):
     """Where a command starts inside `text`, one whole reading of a command:
     after `$(` (not in single quotes), after `(` or `{` outside quotes, and in
@@ -937,7 +941,8 @@ def _openers(text, tool):
     (`_runs_in_either_reading`)."""
     escape = "\\" if tool == "Bash" else "`"
     quote, dollar, index, found = None, None, 0, []
-    while index < len(text):
+    while mark := _OPENER_MARK_RE.search(text, index):
+        index = mark.start()
         char = text[index]
         if quote == "'":
             quote = None if char == "'" else quote

@@ -1669,6 +1669,10 @@ def _folders(texts, budget):
     a function, a loop or a subshell may run its parts in another order."""
     found = {}
     for text in texts:
+        budget.check()
+        lowered = text.lower()
+        if not any(name in lowered for name in _MOVES_TO):
+            continue  # no stage's program can be one of them, and no other stage counts here
         folder = ""
         for stage in re.split(r"[;&|\n(){}]", text):
             budget.check()
@@ -1690,8 +1694,13 @@ def _may_name_config(command, powershell, budget):
     texts = [re.sub(r"&>>?|(?<!\S)[0-9]+>>?&?|>>|>\||>&", ">", text)
              for text in _programs_in(command, powershell, budget)]
     folders = _folders(texts, budget)
+    # Only a path that holds an unknown value is judged, and it is a word or a folder and a word. So
+    # a pipeline that holds none is not read, unless a folder does (CLDDEV-322).
+    unknown_folder = any(_UNKNOWN in folder for folder in folders)
     for pipeline in dict.fromkeys(itertools.chain.from_iterable(re.split(r"[;&\n(){}]", text) for text in texts)):
         budget.check()
+        if not unknown_folder and _UNKNOWN not in pipeline:
+            continue
         stages = [_stage_words(stage) for stage in pipeline.split("|")]
         reads = reading and all(program in _ONLY_READS for program, _ in stages)
         for program, words in stages:
