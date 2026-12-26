@@ -422,7 +422,7 @@ bash ${CLAUDE_PLUGIN_ROOT}/skills/crew-setup/scripts/resolve-tools.sh
 
 With no arguments it extracts the first word of every command in every `run`,
 `always`, `default` and environment list, and reports each as native, WSL-only,
-or missing. Any `MISSING` row is a rule that will fail at the gate on the turn
+missing, or `UNKNOWN` (not a plain tool name, so WSL was not asked). Any `MISSING` row is a rule that will fail at the gate on the turn
 someone needed it. Fix them now, or delete the rule and record in
 `.crew/STATUS.md` that you did.
 
