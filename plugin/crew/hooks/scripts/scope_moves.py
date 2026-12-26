@@ -441,7 +441,9 @@ def _above_config(home, machine):
 def _is_above(path, above, home):
     """True when `path`, which holds something unknown or is under `~`, may be one of `above`."""
     path = re.sub(r"[*?]|\[[^\[\]/]*\]", _SOME, path)
-    if os.name == "nt" and re.match(r"/[A-Za-z](?:/|\Z)", path):
+    if _UNKNOWN not in path:  # `/./c` is `/c` too; what leaves an unknown folder is read below
+        path = scope_data.drive_path(path) or path
+    elif os.name == "nt" and re.match(r"/[A-Za-z](?:/|\Z)", path):
         path = path[1] + ":" + path[2:]
     if re.match(rf"~(?:[/{_UNKNOWN}]|\Z)", path):
         path = home + path[1:]
