@@ -843,6 +843,8 @@ above it:</p>
   Putting one file in the place of another, such as <code>mv "$F.new" "$F"</code>, is allowed, unless the command also
   changes to a folder the guard cannot follow.</li>
 </ul>
+<p>It judges a pipeline into <code>xargs</code> or <code>parallel</code> by the command they run, and takes every word before them in the
+pipeline as one they may read. To copy what a list names, write the folder out: <code>... | xargs cp -t out</code>.</p>
 <p>Copying one file is allowed, and so is a folder below the variable, such as <code>"$DIR/out"</code>. To unpack into
 <code>$DIR</code>, set it in the same command (<code>DIR=/srv/app; tar xf a.tar -C "$DIR"</code>) or write the folder out.</p>
 <p>This is a best-effort check of the command's text, not a sandbox. crew's README lists what it does not catch.</p>

@@ -666,6 +666,9 @@ above it:
   Putting one file in the place of another, such as `mv "$F.new" "$F"`, is allowed, unless the command also
   changes to a folder the guard cannot follow.
 
+It judges a pipeline into `xargs` or `parallel` by the command they run, and takes every word before them in the
+pipeline as one they may read. To copy what a list names, write the folder out: `... | xargs cp -t out`.
+
 Copying one file is allowed, and so is a folder below the variable, such as `"$DIR/out"`. To unpack into
 `$DIR`, set it in the same command (`DIR=/srv/app; tar xf a.tar -C "$DIR"`) or write the folder out.
 
