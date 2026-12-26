@@ -533,8 +533,44 @@ through `bash -c`, `eval`, `$( )`, backticks, `<( )`, pipelines, lists, loops,
 function bodies and heredocs fed to a shell or an interpreter; behind `sudo`,
 `doas`, `command`, `exec`, `nohup`, `nice`, `time`, `timeout`, `stdbuf`,
 `setsid`, `xargs`, `watch`, `env NAME=value`, `find -exec`, `ssh host`,
-`docker`/`podman exec`, `kubectl exec --` and `wsl`; and in PowerShell through
+`docker`/`podman exec`, `kubectl exec --`, `wsl`, `busybox`/`toybox`, `flock` and
+`script -c`; and in PowerShell through
 `pwsh -Command`, `Invoke-Expression` of a literal and `& { }`.
+
+`$(( ))` and `(( ))` are arithmetic and allowed, unless a command substitution
+is inside. When the inner `(` does not close straight onto the outer `)`, as in
+`echo "$((env); echo)"`, bash runs a subshell, and the commands in it are judged
+(CLDDEV-305). Arithmetic with a parenthesis inside a quote, an escape or a
+`${ }` (`$((${x:-(1)}+2))`), or with a word that starts with `#`, is read as
+commands too, so it can be refused. An unquoted here-document body the guard
+cannot read is could-not-tell, and so are `${ }` nested more than 40 deep. Text
+with a parenthesis, a backtick or a backslash is read three times and text with
+only a `{` twice, so a long command can take that much longer to judge.
+
+dash and ash have no `(( ))` command: they run `((env))` as a subshell inside a
+subshell. So a `((` in text handed to any shell but bash, zsh, ksh and mksh is
+also read as commands, and so is one handed to a shell the command line does not
+name: `watch`, `ssh host`, `su -c`, `wsl` and `$SHELL -c` (CLDDEV-311). Harmless
+arithmetic there stays allowed unless it reads as something the guard cannot
+judge, such as `sh -c '((x*2>3))'`, where `x*2` is a glob. A `${ }` ends where
+bash ends it: a plain `{` inside does not nest, so the `env` in
+`{ : ${x:-{}; env; }` is judged.
+
+Text that all of those readings allow is read up to twice more (CLDDEV-316):
+
+- **As a shell without bash's operators reads it**, when text is handed to any
+  shell but bash. dash and some ksh have no `&>`, so `sh -c ': &>q env'` runs
+  `env`; dash 0.5.12 has no `$'...'`. This refuses
+  `sh -c 'bash &>log f.sh'`, which dash runs as a bare `bash`: write
+  `>log 2>&1`, or name bash (`bash -c`).
+- **As bash's posix mode reads it**, when a word names that mode (`--posix`,
+  `-o posix`, `SHELLOPTS=posix`, `POSIXLY_CORRECT=1`). There, and in every other
+  shell, a `'` inside a double-quoted `${ }` is a character:
+  `{ : "${x:-'}"; env; : "'}"; }` runs `env`.
+
+`sudo -s` and `sudo -i` with no command run a shell on their standard input, so
+they are judged like a bare `bash` and refused when the text is not in the
+command. The shell inside busybox is ash, whatever name it is called by.
 
 | Refused | Label |
 |---|---|

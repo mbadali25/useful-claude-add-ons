@@ -35,5 +35,12 @@ the diff in user-facing language — "rejects files with a BOM," not "added BOM
 strip in `validate_header()`" — and `SECURITY.md` never logs an unfixed
 vulnerability, because a public file describing an open hole is a disclosure.
 
+When several lanes land together, a lane leaves the version and `CHANGELOG.md` alone and adds
+`changelog.d/<TICKET>.md` (CLDDEV-161): one `#### <Kind> - <name>: <title>` part per plugin it
+changed. `crew_docs_check.py` accepts that part only while the plugin's version is unchanged. The
+landing commit sets the version and assembles the fragments into one entry; in the crew marketplace
+that is `python3 scripts/sync-updates.py --assemble`. `/crew:done` then looks for that lane's own
+part under the batch's version (CLDDEV-162; `docs/crew/pre-landing.md`, "Batch lanes").
+
 `--audit` is worth running monthly. It reports rather than fixes: bulk
 documentation diffs are unreviewable, which means they get approved unread.

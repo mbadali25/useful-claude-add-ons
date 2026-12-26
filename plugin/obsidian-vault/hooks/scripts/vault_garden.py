@@ -752,8 +752,17 @@ def run_processor(argv, vault, timeout, prompt=None):
     return True, reported, None
 
 
-# What a CLI that predates --effort prints before doing anything.
-NO_EFFORT_ERROR = "unknown option '--effort'"
+# What a CLI that predates --effort prints before doing anything, as the whole of
+# run_processor's detail: exit 1, the option error as all of stderr (with the
+# CLI's "Did you mean" line when it adds one) and nothing on stdout. The same
+# words anywhere else in a failure are the program's output, not this error.
+NO_EFFORT_ERROR = re.compile(
+    r"processor exited 1; stderr: error: unknown option '--effort'"
+    r"(?:\r?\n\(Did you mean [^\r\n]*\))? \| stdout: \(empty\)")
+
+
+def rejects_effort(detail):
+    return NO_EFFORT_ERROR.fullmatch(detail or "") is not None
 
 
 def without_effort(argv):
@@ -896,7 +905,7 @@ def _process_item(vault, item, processor, clock, deadline, before_snapshot=None)
     prompt = default_prompt(vault, item) if processor is None else None
     argv = processor_argv(processor, vault, item)
     ok, reported, detail = run_processor(argv, vault, remaining, prompt)
-    if processor is None and not ok and NO_EFFORT_ERROR in detail:
+    if processor is None and not ok and rejects_effort(detail):
         remaining = deadline - clock()
         if remaining > 0:
             _log(f"note {item['id']}: this claude CLI rejects --effort; retrying once without it")

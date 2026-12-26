@@ -14,9 +14,46 @@ naming that exact version, in one of two forms, and `scripts/check-changelog.py`
 - an entry heading (`###`) containing `<name> <version>`, as below; or
 - for a version that carries no change of its own, one line in the **re-number block** (the lines
   directly under `## [Unreleased]`, before its first `###`; the README generator ignores them):
+  `- <name> <version>: re-bump only - <why: what it follows, or which entry carries the change>`.
+
+A version a branch set and then replaced still gets its line, because merge commits carry it into
+main's history. Only versions a branch newly sets are checked, so older history is not backfilled
+(the gaps below were added once, by hand).
+
+**A lane that sets no version writes a fragment, not this file.** One file per ticket,
+`changelog.d/<TICKET>.md`, so two lanes never edit the same lines here. It holds one or more parts,
+each naming a marketplace entry without a version:
+
+```markdown
+#### Fixed - crew: <title>
+
+- **Summary.** <one sentence on what the change means for a user>
+```
+
+The landing commit sets the version, then runs `python3 scripts/sync-updates.py --assemble`: one
+`###` entry per plugin naming `<name> <version>`, a `####` part per fragment part, the fragments
+deleted and the README refreshed. `scripts/check-changelog.py` fails on a malformed fragment and on
+one left behind for a plugin whose version the branch set. A fragment never replaces the entry a
+version owes.
+
+**Release sections.** Entries stay under `## [Unreleased]`; they are not moved into dated version
+headings. The file is append-only history of thousands of lines, each entry is already stamped with
+its exact version in its heading, and a release here is a merge to `main`, so moving entries would
+rewrite thousands of lines for no reader. A repo that tags a release (see `Skill-Pipeline.md`) may
+still cut a dated `## [x.y.z]` heading above the entries it covers; `sync-updates.py` and the checker
 read entries under any `## [` heading.
 
 ## [Unreleased]
+
+- crew 1.3.355: re-bump only - CLDDEV-289 changed two test files only (the promotion grammar test reports a timeout apart from a line that ran gh).
+- crew 1.3.350: re-bump only - number on the CLDDEV-287 branch (PR #956, commit aa9f2a952, pushed, never on main) before merging main (crew 1.3.351) changed plugin/crew; the change is recorded under crew 1.3.352.
+- crew 1.3.351: re-bump only - a pylint fix (W0640) to CLDDEV-327's test after 1.3.349 was set; the 1.3.349 entry carries the change.
+- crew 1.3.345: re-bump only - a test-only change to CLDDEV-324's work-limit test; the 1.3.344 entry carries the change.
+- crew 1.3.245: re-bump only - first number on the B-124 Stop-unknown branch (PR #853, commit 4f8d2c98d, pushed, never on main) before review round 1 found the new settle branch repeated the final return of _settle and the sabotage anchor matched twice; the change is recorded under the crew entry naming CLDDEV-124
+- crew 1.3.246: re-bump only - second number on the B-124 Stop-unknown branch (PR #853, commit 6ebf34fc9, pushed, never on main) before CI pylint C0301 (two 121-character lines) needed a fix that changed plugin/crew; the change is recorded under the crew entry naming CLDDEV-124
+- obsidian-vault 0.5.12: re-bump only - merging main (obsidian-vault 0.5.10) changed plugin/obsidian-vault after 0.5.11 was set on the CLDDEV-192 branch; the change is recorded under obsidian-vault 0.5.11
+- obsidian-vault 0.5.10: re-bump only - interim number on the CLDDEV-192 branch (PR #910, pushed, never on main); draft PR #908 holds 0.5.10, so the change is recorded under obsidian-vault 0.5.11
+- crew 1.3.305: re-bump only - test-only change: `test_pwsh_cache_isolation.py` no longer lists the obsidian-vault suites that CLDDEV-192 removed or stopped running pwsh in; no crew behaviour changes
 
 - obsidian-vault 0.5.9: re-bump only - a main gardener change merged into this branch changed plugin/obsidian-vault after 0.5.8 was set; the change is recorded under its own entry
 - Local gate lint tools can come from a pinned venv built by `scripts/gate-venv.py`; verify-gate.yml's ruff and
@@ -35,6 +72,7 @@ read entries under any `## [` heading.
 - crew 1.3.258: re-bump only - interim number on the CLDDEV-190 branch (PR #863, commit 3039fc10d, pushed, never on main) before CI found the repo-config reader audit counting the new decode-failure label and the test allowlist changed plugin/crew; the change is recorded under crew 1.3.259
 - crew 1.3.244: re-bump only - first number on the CLDDEV-184 branch (PR #852, pushed, never on main); re-set to 1.3.249 so the version-setting commit is the last to touch plugin/crew after main moved (1.3.243 merged in), and 1.3.245 to 1.3.248 are held by other open PR heads or earlier numbers on this branch
 - crew 1.3.247: re-bump only - interim number on the CLDDEV-184 branch (PR #852, pushed, never on main) before PR #853 took 1.3.248 and the version was re-set to 1.3.249; the change is recorded under crew 1.3.249
+- crew 1.3.248: re-bump only - third number on the B-124 Stop-unknown branch (PR #853, commit bb2bda33c, pushed, never on main) after the pylint line-length fix; main then moved to 1.3.249 (PR #852), so the version was re-set to 1.3.250 (also never on main from this branch) and then dropped when main (crew 1.3.305) was merged in; the change is recorded under the crew entry naming CLDDEV-124
 - crew 1.3.242: re-bump only - first number on the promote gate reader branch (PR #847, commit a04346520, pushed, never on main) before CI's pwsh cache-isolation scan (L-0557) needed XDG_CACHE_HOME set at the PowerShell oracle's spawn site and the fix changed plugin/crew; the change is recorded under crew 1.3.243
 - crew 1.3.232: re-bump only - third number on the promote externalReview branch (PR #836, commit c4f8f92ae, pushed, never on main) before CI found the opt-in inventory stale (a promote.md line moved) and the regenerated file changed plugin/crew; the change is recorded under crew 1.3.233
 - crew 1.3.231: re-bump only - second number on the promote externalReview branch (PR #836, commit bf42cb459, pushed, never on main) before the security-review fix (edited follow-ups comments ignored) changed plugin/crew; the change is recorded under crew 1.3.232
@@ -199,11 +237,374 @@ read entries under any `## [` heading.
 - crew 1.3.276: re-bump only - number on the CLDDEV-39 branch (PR #876, commit c1e9bd499, pushed, never on main) whose required Pylint job failed: `test_crew_mode.py` unpacked `item, = result["ignored"]` (W0632 unbalanced-tuple-unpacking); the test now asserts the length and indexes, and the change is recorded under crew 1.3.277
 - crew 1.3.278: re-bump only - number on the CLDDEV-218/223/221 branch (PR #878, commit cd2a6aef1, pushed, never on main) whose review found the ratio-only R13 self-check let the quadratic mutant pass under bursty load; the fix moved it to crew 1.3.279
 - crew 1.3.286: re-bump only - number on the CLDDEV-204/243 branch (PR #886, commit be9fc068e, pushed, never on main) before merging main (crew 1.3.285, PR #883) changed plugin/crew; the change is recorded under crew 1.3.287
+- crew 1.3.311: re-bump only - number on this branch (PR #916, commit 37c4d23fa, pushed, never on main) whose review found that a filter value could run a script and a path join could feed a copy; those exemptions are removed and the change is recorded under crew 1.3.312. Earlier heads of PR #916 also carried 1.3.309 (commit 9b06f4979) and 1.3.310 (commit 31b3f5be1); on main those two numbers are the CLDDEV-276 and CLDDEV-294 changes below
+- crew 1.3.313: re-bump only - number on the CLDDEV-299 branch (PR #919, commit 970431df9, pushed, never on main) before a review fix changed plugin/crew; the change is recorded under crew 1.3.314
+- crew 1.3.321: re-bump only - commit 6e5591d28 (PR #925, tests only: a slower deep-match control so it fails on Linux) changed plugin/crew after 1.3.320 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
+- crew 1.3.322: re-bump only - commits 44d5ade84 and a773b5b0c (PR #925, tests only: the guard timing limits are in calibration units, not seconds) changed plugin/crew after 1.3.321 was set on the CLDDEV-315 branch; the change is recorded under the crew 1.3.320 entry
+- crew 1.3.340: re-bump only - set by the merge of main into the CLDDEV-200 branch (PR #946), before the BUDGETS.md count fix changed plugin/crew; the change is recorded under the crew 1.3.341 entry
+- crew 1.3.348: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 83b8224ce, pushed, never on main) whose Windows CI failed because one test left the script time limit spent for the next; a tests-only fix changed plugin/crew; the change is recorded under crew 1.3.350
+- crew 1.3.349: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 12fa273ea, pushed, never on main) before merging main (crew 1.3.348) changed plugin/crew; the change is recorded under crew 1.3.350
 
 ### Fixed - AI Connect move notes install the new plugin before removing the old one (CLDDEV-264)
 
 - **Summary.** If you are moving to the new AI Connect repository, install the new plugin before uninstalling the old one, so a failed install does not leave you with neither.
 - `plugin/PLUGINS.md` and the 0.2.21 entry below listed the uninstall first. Both now also say the new repository is private and uses SHA-256, so updating needs the marketplace removed and added again. Docs only; no version change.
+
+### Fixed - crew 1.3.359 - batch: CLDDEV-247
+
+#### Fixed - crew: one exact numbered `sed -n` range is no longer refused by the terraform rule (CLDDEV-247)
+
+- **Summary.** With `guards.overrides.terraformApply` armed, one exact form that reads a range of lines found by `grep -n` is now allowed.
+- The form is optional `cd DIR` and `grep PATTERN FILE | head` steps, then `n=$(grep -n PATTERN FILE | head -1 | cut -d: -f1)`, then `sed -n "${n},$((n+60))p" FILE`, with nothing after it.
+- A bare `$n` that runs into the `p` of the range is refused, as is the same line inside `bash -c`.
+
+### Fixed - crew 1.3.358 - batch: CLDDEV-288
+
+#### Fixed - crew: `git show "origin/$b:..."` beside other programs is read as a repository path (CLDDEV-288)
+
+- **Summary.** A quoted `git show` of a file under `plugin/crew/` no longer triggers the machine-config guard just because `python`, another `git` or `gh` command or a `while read` loop runs on the same line.
+- The operand must write `origin/` out and be in double quotes; the quotes may go only when one `for` alone sets the variable.
+- The line is judged as before when it mentions `.claude`, contains a `!`, changes `PATH`, or could use the operand's text again.
+
+### Fixed - crew 1.3.357 - batch: CLDDEV-270
+
+#### Fixed - crew: a hand-typed bad `pm.authority` is reported (CLDDEV-270)
+
+- **Summary.** A `pm.authority` value typed by hand that crew does not accept is now reported instead of being silently replaced.
+- `crew_config.py --check` warns per layer (repo and machine) and names the value that is read instead.
+- `--explain` and `--check-global` show the value in force, never the typed one, and mark that the typed value is not valid.
+
+### Fixed - crew 1.3.356 - batch: CLDDEV-168
+
+#### Fixed - crew: every spelling of the base branch is recognised as the branch HEAD is on (CLDDEV-168)
+
+- **Summary.** A `tickets.baseBranch` written as a full ref or with a remote name no longer makes a ticket's own commits read as merged main.
+- With `refs/heads/main`, `heads/main` or `<remote>/main` configured and HEAD on that branch, the review bundle and completion audit no longer leave the ticket's commits out.
+- Where git cannot settle whether HEAD is on that branch, the result is could-not-tell and nothing is dropped.
+
+### Fixed - crew 1.3.354 - batch: CLDDEV-280
+
+#### Fixed - crew: delta review and review status work in a SHA-256 repository (CLDDEV-280)
+
+- **Summary.** In a repository with 64-character commit ids, delta review and review status now accept them, so a review receipt can survive a catch-up with main.
+- `review_status.py check --head/--pr` takes a full id of exactly 40 or 64 hex characters; anchor lines take 7-40 or 64. The 64-zero null id is read as an absent side.
+- Not yet covered: the promotion guard and a few related readers. CLDDEV-280 stays open for them.
+
+### Fixed - crew 1.3.353 - batch: CLDDEV-289
+
+#### Fixed - crew: the orphan reaper no longer adopts unrelated processes on a reused parent id (CLDDEV-289)
+
+- **Summary.** `crew_reaper.py --apply` can no longer end an unrelated process that only shares a reused parent id with an orphan.
+- A process that started more than 2 s before the holder of its parent id is never ended as its child, at every depth; a protected or unlisted one still skips the orphan. With a missing start time nothing in that tree is ended, and each child is checked again just before it is killed.
+
+### Fixed - crew 1.3.352: a short command that names large scripts can no longer outrun the scope guard (CLDDEV-287)
+
+- **Summary.** The guard read a script again each time a command named it, with no time limit, and the hook
+  lets through what it has to stop in a repo that is not armed. Each script is now read once per command, all
+  of them within 4 seconds or what the hook has left. Past that, or on any error, the command is refused in
+  every `scope.mode`. What counts as a clean script did not change.
+- Any error while starting one of the guard's helper processes is now a refusal, not only an `OSError`.
+
+### Fixed - crew 1.3.349 - batch: CLDDEV-327
+
+#### Fixed - crew: the killed-gate test no longer fails on a slow runner (CLDDEV-327)
+
+- **Summary.** Test only: the test signalled the verify gate after a fixed 4 s. It now waits, with a
+  limit, until the gate has started its slow rule. No gate code changed.
+
+### Fixed - crew 1.3.348 - batch: CLDDEV-278
+
+#### Fixed - crew: a contended lock on Windows is waited for, not "Permission denied" (CLDDEV-278)
+
+- **Summary.** When several sessions compete for one crew lock file on Windows, they now wait for it up to the usual limit instead of failing with "Permission denied"; a folder that cannot be written still fails at once.
+
+### Fixed - crew 1.3.347 - batch: CLDDEV-280
+
+#### Fixed - crew: merged tickets close in a SHA-256 repository (CLDDEV-280)
+
+- **Summary.** In a repository with 64-character commit ids, a merged ticket now closes and code maps, diagrams, graphs and handoff notes anchored at a full id are read.
+- Ship, the refresh check and the anchor readers accept a full id of exactly 40 or 64 hex characters; short ids stay 7-40, and 41-63 is still refused.
+- Not yet covered: the review status and delta scripts, the promotion gate and a few related readers. CLDDEV-280 stays open for them.
+
+### Fixed - crew 1.3.346 - batch: CLDDEV-325
+
+#### Fixed - crew: `test_the_shells_agree` no longer fails at random (CLDDEV-325)
+
+- **Summary.** Test only: a background job in one generated case could write its marker into the next
+  case. Each case's output now goes through a pipe that ends when its jobs do. No guard code changed.
+
+### Security - crew 1.3.344: scope guard refuses a copy or unpack into a folder it cannot follow (CLDDEV-324)
+
+- **Summary.** The scope guard now refuses to unpack an archive, or copy or move a folder, where the files may land in the home folder, a folder above it or `~/.claude`.
+- This covers a change of folder that goes home without saying so (`cd -P`, `cd --`), one that may lead anywhere (`cd -`, `popd`, `cd $E`), and a target that is only a variable (`tar -C $E`).
+- A folder the command sets itself, or writes out, stays allowed; some harmless commands are now refused (set the variable in the same command, or write the folder out).
+- This is a best-effort check of a command's text, not a sandbox. The crew README lists the gaps known to stay open.
+
+### Security - crew 1.3.343: scope guard reads the machine config path as the shell spells it (CLDDEV-321)
+
+- **Summary.** The scope guard now refuses a write to the machine config when its path is spelled with wildcards, brace lists, escapes, a built PowerShell path or a trailing dot.
+- It also knows more writers (`rm`, `sort -o`, `perl -i`, `Clear-Content` and others), and any known writer behind a prefix such as `timeout` or `sudo -E`.
+- The new checks run only on what the existing rules allowed, and can only add a refusal; running out of the guard's time refuses, so a very large command on a busy machine can be refused.
+- Writers and spellings this does not cover are listed in PR #949.
+
+### Fixed - crew 1.3.342: `/crew:done` can close a lane that landed through a batch branch (CLDDEV-162)
+
+- **Summary.** A lane merged into a batch branch can be closed after the batch lands, judged on its own commits and its own changelog part.
+- On a batch branch that has not landed, the CHANGELOG row reads `unknown`; `docs/crew/pre-landing.md` states the cases where a lane built on another lane can pass falsely.
+
+### Changed - crew 1.3.341: a Codex dev run is held to the ticket's Touch list (CLDDEV-200)
+
+- **Summary.** A Codex dev run with no active ticket or no valid Touch list is now refused, and a change outside Touch fails the run.
+- The Touch allowlist is added on top of the existing denylist; a change to the ticket's spec or plan also fails the run.
+
+### Added - crew 1.3.339: config check and safe fix on a crew version change (CLDDEV-180)
+
+- **Summary.** After a crew update, the first session in a crew repo checks both config layers, backs up, fixes what is safe and prints one short summary.
+- The machine file is report-only while git guard permissions are granted, cannot be read, or a confirmation is pending; no receipt is written automatically.
+- Gate, safety, permission and consent keys are never removed automatically; they are reported as held.
+
+### Added - repository tooling: measure crew hook process counts and latency (CLDDEV-134)
+
+- **Summary.** A new script, `scripts/measure-crew-hooks.py`, measures how many processes crew's hooks start and how long they take; the baseline measurement itself is still to be taken.
+- No plugin or skill version changes.
+
+### Security - crew 1.3.338: scope guard refuses a machine config path held in shell variables (CLDDEV-319)
+
+- **Summary.** The scope guard now refuses a write that may reach the machine config when part of its path comes from a shell variable or substitution.
+- No value is worked out, so no assignment can make such a path safe; some harmless commands are now refused (write the folder out in the path).
+- Paths and writers this check does not cover are listed in the PR and tracked on CLDDEV-321.
+
+### Added - crew 1.3.337: machine load limits, first slice (CLDDEV-301)
+
+- **Summary.** Crew can now read how busy the machine is and, in `enforce` mode, holds back new wave lanes and test suites.
+- `crew_load.py status` reads CPU, free memory and (Windows) commit: idle, busy, overloaded or unknown.
+- New `load.*` keys (machine file; a repo can only lower a cap). `load.mode` defaults to `warn`, so nothing is held until a machine sets `enforce`.
+- `scripts/gate-runner.py` takes a machine-wide `suites` slot before heavy and solo work. Agent, lander and watcher limits are reported only.
+
+### Added - crew 1.3.336: docs check pre-landing mode (CLDDEV-154)
+
+- **Summary.** A build branch with no version bump can now pass the pre-review docs check and reach review, and `/crew:done` refuses changed plugin content whose version did not move up.
+- `--pending-bump` (pre-review only) reads a changed plugin whose version is known unchanged as `pending at land`; a `changelog.d/<TICKET>.md` part still reads `updated` while the version is unchanged.
+- Autopilot's pre-review docs check passes `pending_bump`, so an unbumped plugin ticket is not stopped before review.
+
+### Changed - obsidian-vault 0.5.13 and crew 1.3.335: recall ranks over the whole vault (CLDDEV-193)
+
+- **Summary.** Vault recall now reads every note and ranks rare words higher, so strong matches are no longer missed and snippets end at sentence ends.
+- A --project match is a 1.2 boost instead of a floor, so a strong note from another project can rank above a weak one from this project; the default --timeout-ms is 2500 (was 1500).
+- crew: the recall comment, a test fixture and the guide no longer say this project's notes rank first.
+
+### Fixed - crew 1.3.334: flake-count wording, pidfile retry and relay comment (CLDDEV-225)
+
+- **Summary.** Small cleanups to a test, a changelog line and the session-relay agent file; no behaviour change.
+- `test_sabotage_bound` retries with a 30 s limit when the 3 s timeout killed the child before it wrote the pidfile; the 1.3.279 entry now says "at least once in 20"; the HTML comment in `session-relay.md` is indented so it no longer splits the list.
+
+### Fixed - crew 1.3.333: scope guard allows ordinary read-only git checks (CLDDEV-288)
+
+- **Summary.** The scope guard no longer refuses ordinary read-only git checks as changes to `verifyTrust.autoOwners`.
+- `git show origin/$b:plugin/crew/...` and `%ci` / `%cI` in a git format are respelled before the machine-config check, only when every word of the command is on an allowlist; anything else is judged as before.
+
+### Fixed - crew 1.3.332 - batch: CLDDEV-270
+
+#### Fixed - crew: setup Phase 0 ignores `.crew` and keeps auto scope for new repos (CLDDEV-270)
+
+- **Summary.** `crew-setup` Phase 0 now adds the `.crew` ignore block itself, and a new repo keeps `scope.mode` auto.
+
+### Fixed - crew 1.3.331 - batch: CLDDEV-283
+
+#### Fixed - crew: the gate runner uses the gate venv for ruff-no-new and pytest, and an unpinned clean lint run is not a pass (CLDDEV-283)
+
+- **Summary.** `scripts/gate-runner.py` now runs `ruff-no-new` and the pytest steps with the gate venv, and records a clean lint run from tools that do not match the pins as SKIP, NOT VERIFIED.
+- An unusable venv makes those steps COULD-NOT-TELL. `--map` accepts `--gate-venv` but never claims to be pinned.
+- The run as a whole keeps its SKIP rule: `overall: PASS`, exit 0, when other steps passed, with the skipped steps named on the last line.
+- `plugin/crew/tests`: the trust-seam test venv also sees an outer venv's packages (test fixtures only).
+
+### Security - crew 1.3.330 - batch: CLDDEV-316
+
+#### Security - crew: the environment guard reads text as sh, posix-mode bash, busybox, flock, script and `sudo -s` run it (CLDDEV-316)
+
+- **Summary.** With `guards.overrides.envGuard` on (it ships off), several commands that print the environment through another shell or wrapper program are now refused.
+- Text the guard would allow is read up to twice more, as a shell without bash's `&>` and `$'...'` reads it and as posix mode does, so nothing refused before is allowed.
+- `busybox`/`toybox` applets, `flock -c`, `script -c`, `sudo -s`/`-i` reading standard input and `bash -eo pipefail -c` are now followed.
+- New refusals to expect include a bare `sudo -s` or `sudo -i`, and `sh -c 'bash &>log f.sh'`; write `>log 2>&1`.
+- Not covered: `su` or `doas -s` reading standard input, `echo env | script`, BSD `script FILE COMMAND` and `exec -a sh bash -c`.
+
+### Fixed - crew 1.3.329 - batch: CLDDEV-318
+
+#### Fixed - crew: the trickling-stdin verify-gate test no longer fails with BrokenPipeError (CLDDEV-318)
+
+- **Summary.** Tests only. `test_51_a_trickling_sh_stdin_producer_does_not_park_the_gate` could raise while closing the child's stdin after the gate had exited. The test now stops and joins its writer thread before closing, and tolerates the close error. The gate is unchanged.
+
+### Security - crew 1.3.328 - batch: CLDDEV-314
+
+#### Security - crew: the scope guard reads a trust key or path that a program builds from pieces (CLDDEV-314)
+
+- **Summary.** A Python, node or PowerShell program that writes a file is now refused when it builds the name of crew's auto-owner setting, the machine's crew config or the verify trust store from pieces, such as `os.path.join(home, '.claude', 'crew', 'config.json')`.
+- Pieces are followed through comments, variables, `join()`, path parts, formats and character codes. More writers are recognised, including `Path` replace and unlink, `os.remove`, from-imports, a subprocess that copies, node's `fs` and PowerShell's file commands.
+- The new reading is asked last, only about a command every other trust rule allows, so it can only refuse. A program that builds the config's path to read it and writes some other file is refused too, as it already was when it spelled the path out.
+- Only a program that calls a writer and holds a piece of such a name, or character codes, is asked about. That check runs in a process of its own (about 0.2 s more), and a command it cannot finish in the hook's time is refused.
+- Not covered: function arguments, slices, decoders such as base64, names read from a file, `getattr`, and unlisted writers.
+
+### Fixed - crew 1.3.327 - batch: CLDDEV-317
+
+#### Fixed - crew: a failed read of the endpoint ledger no longer erases it (CLDDEV-317)
+
+- **Summary.** Recording an endpoint no longer replaces the whole list when the list is there but cannot be read; crew now refuses and says so.
+- `declare_endpoint` and `record_scan_artifact` took a `.crew/endpoints.json` they could not read or parse for an empty one, so the next write dropped every earlier record and reported success. A failed read is now tried 3 times, then refused with an error; a ledger that is not valid JSON or has the wrong shape is refused at once (CLDDEV-317).
+- The 20-thread concurrency test now checks what every caller was told, so a writer refused at the 5 s lock deadline on a slow machine no longer reads as a lost record. The deadline is unchanged.
+
+### Security - crew 1.3.326 - batch: CLDDEV-313
+
+#### Security - crew: the verify gate's auto-trust hashes the Git objects behind a match (CLDDEV-313)
+
+- **Summary.** Automatic trust for a verify map now checks the Git objects it relies on, so an overwritten local object can no longer get a never-published map trusted.
+- Before the gate answers "trusted", it hashes what git returns: origin's tip, the commits to the matched commit, the trees down to the gate path and the gate file.
+- A forged, damaged or unreadable object, or a check that runs past 15 seconds, is "could not tell" and nothing runs. Nothing is newly trusted.
+
+### Fixed - crew 1.3.325 - batch: CLDDEV-311
+
+#### Fixed - crew: the environment guard judges `((env))` handed to sh, dash or ash (CLDDEV-311)
+
+- **Summary.** With the environment guard on, `dash -c '((env))'` and `{ : ${x:-{}; env; }` are now refused; both print the environment and were allowed.
+- dash and ash have no `(( ))` command and run the text as a subshell. The guard now reads a `((` as commands in text handed to any shell but bash, zsh, ksh and mksh, and in text for `watch`, `ssh`, `su -c`, `wsl` and `$SHELL -c`, whose shell is not known.
+- A `${ }` now ends where bash ends it: a plain `{`, a quoted brace or, in sh, an apostrophe inside it no longer hides the commands after it, and `${x:-<(env)}` is judged.
+- Nothing that was refused before is now allowed. Some arithmetic handed to sh, such as `sh -c '((x*2>3))'`, can now be refused, and so can `${ }` nested more than 40 deep with no parenthesis in the command.
+- Some arithmetic sent to sh or ssh, for example `sh -c '((x=1<<2))'`, is now refused.
+
+### Security - crew 1.3.324 - batch: CLDDEV-312
+
+#### Security - crew: more ways to run text PowerShell's parser read are refused (CLDDEV-312)
+
+- **Summary.** The scope guard now follows what `ParseFile` or `ParseInput` read through other spellings of the call, more variables, blocks and functions, more runners, and Bash's escapes, backticks and `mapfile`.
+- A parse that only checks syntax, counts, lists or prints is still allowed.
+
+### Security - crew 1.3.323 - batch: CLDDEV-234
+
+#### Security - crew: auto-trust reads origin's tip from origin, not a local ref (CLDDEV-234)
+
+- **Summary.** The verify gate's automatic trust now asks origin for the branch tip with a read-only `git ls-remote`, so a local `origin/<branch>` ref pointed at another commit no longer makes its map trusted.
+- One 15 second budget covers every origin URL, no prompt is allowed, and a timeout, an offline origin or a tip not yet fetched is "could not tell", never trust. A hash approval still works offline.
+- Local grafts, replace objects, the commit-graph and inherited `GIT_*` variables are not used for the decision.
+- Not covered: forged Git objects written by a process running as the same user (CLDDEV-313).
+
+### Fixed - crew 1.3.320 - batch: CLDDEV-315
+
+#### Fixed - crew: guard timing tests no longer turn main red on a busy or slow-memory CI machine (CLDDEV-315)
+
+- **Summary.** Nothing changes for users: crew's guard speed tests now measure the guard and not the machine, so main no longer goes red without a slow guard.
+- Timing tests of the guards run in the test process go through `plugin/crew/tests/complexity.py`: CPU time instead of a wall clock, pytest's own objects kept out of garbage collection, cold guard caches (plain dicts included) for every run, and another try only when a run is over its limit. CPU time cannot see a guard that waits, so the env guard and the scope guard each keep an elapsed-time bound of 0.15 s a call, run serially.
+- Limits on a guard's CPU time are in calibration units instead of seconds. The same guard and command took 4.9 s on one CI runner and 7.3 s on another against a limit of 6 (`heredoc-markers`); in units it is 19.0 to 24.5 against 50. Each converted limit is at least twice the most its test cost.
+- Two growth tests were thin for reasons other than a slow reader. Runs of continuations are now measured with both sizes past a step in match-stack memory (6.65 of 8 before). `python-from-stdin`, which is slightly worse than linear, is measured over 16 times the lines against 64 (6.22 of 8 before).
+- Three bounds on child processes had too little slack: the external-review deadline test runs serially, and two verify-gate capture tests may take 30 s instead of 10 (a gate that waits takes 60).
+- The PowerShell member-chain budget has its own unit, a regex that needs the same match memory. That memory costs about 5 times as much on Windows as on Linux, so the old unit read 1.4 on Linux and 5.7 on a Windows Xeon for the same guard. Its limit goes down from 6 to 4 of the new unit.
+
+### Security - crew 1.3.319 - batch: CLDDEV-254
+
+#### Security - crew: the scope guard reads a trust key or path that a Python program joins from string literals (CLDDEV-254)
+
+- **Summary.** A Python program that writes through a writer the scope guard recognises is now refused when it spells crew's auto-owner setting, the crew config file or the verify trust store as joined string literals, such as `'verify' + 'Trust'`.
+- When such a program writes, `scope_data.py` also reads its text with neighbouring string literals joined, with or without a `+`. Programs that only read are judged as before, and the added reading can only refuse.
+- Not covered: every writer. A comment between pieces; `Path` replace, rename, touch or unlink; `os.remove` and `os.truncate`; from-imports; a subprocess `cp`; `os.system`; PowerShell and node joins; variables, `join()`, `os.path.join` and character codes.
+
+### Security - crew 1.3.317 - batch: CLDDEV-306
+
+#### Security - crew: the scope guard closes blank-free ParseFile shapes (CLDDEV-306)
+
+- **Summary.** The scope guard now also refuses blank-free shapes of a command that runs what PowerShell's `ParseFile` or `ParseInput` read.
+- A parse that only checks syntax, counts, lists or prints is still allowed.
+- Not followed: a function's output, a member name built at run time, and text saved to a file and run later. CLDDEV-312 tracks the rest.
+
+### Fixed - crew 1.3.316 - batch: CLDDEV-305
+
+#### Fixed - crew: the environment guard reads a subshell that looks like arithmetic (CLDDEV-305)
+
+- **Summary.** With `guards.envGuard` on, `echo "$((env); echo)"` and similar commands that print the environment from a subshell are now refused.
+- Bash runs `$((` and `((` as a subshell when the inner parenthesis does not close straight onto the outer one. The guard skipped the text as arithmetic; it now judges the commands in it.
+- A `)` from a subshell, a function or a `case` pattern inside a quoted `$( )` no longer hides the commands after it (`echo "$( (true); env)"`).
+- A here-document body, and the text inside `${ }`, is read with its quotes as written, so a `)` in quotes there no longer hides a command. A body the guard cannot read is refused as could-not-tell instead of being let through.
+- Nothing that was refused before is now allowed. Ordinary arithmetic stays allowed; arithmetic with a parenthesis inside a quote, an escape or a `${ }`, or with a word that starts with `#`, can now be refused. So can `${ }` nested more than 40 deep.
+
+### Fixed - crew 1.3.315 - batch: CLDDEV-307
+
+#### Fixed - crew: common padding no longer slows the cloud guard with the square of its length (CLDDEV-307)
+
+- **Summary.** The cloud guard now judges many lines of substitutions, arithmetic, variables or interpreter commands in time that grows with their length, where a few hundred such lines after a force push could keep it busy for longer than its limit.
+- It asked several questions of the whole command once per command on it, so four times the padding cost about sixteen times the time. Those answers are now remembered for the line, in `crew_guards.py` and `crew_dispatch.py`.
+- Three new refusals, all could-not-tell: a line whose here-documents or quoting would have to be read over and over (a CRLF script with about 80 or more here-documents is one), finds nested more than six deep through `-exec`, which doubled the time at each level, and a wrapper such as `sudo` followed by more than 64 interpreter names on a line that also reaches the fallback reader.
+- Not fixed: some shapes still cost time with the square of their length, so a long enough one can still outlast the limit. The known ones are `/usr/` followed by a run of `[`, `a[1<<` repeated, `find .` with `-exec a` repeated, `find . -exec` before `bash -c`, `python3` or `awk` repeated, and `perl -pe` with `s/a/$1/;` repeated.
+
+### Fixed - crew 1.3.314 - batch: CLDDEV-299
+
+#### Fixed - crew: an arithmetic shift no longer hides the lines after it from the guards (CLDDEV-299)
+
+- **Summary.** The cloud, environment and Terraform guards and the commit trailer check now judge the lines after a bash arithmetic shift such as `((x=1<<2))`.
+- They took its `<<` for the start of a here-document and read the next lines as data, so a force push, a destructive SQL statement, a `terraform destroy` or an environment dump there passed. The same held for `for ((...))`, `$[...]`, array subscripts and a `((` split over two lines.
+- The cloud guard also judges the text of a here-document that has no end line instead of dropping it.
+- Each guard still judges the command as written, so nothing that was refused before is now allowed.
+
+### Fixed - crew 1.3.312: two git reads no longer refuse a command
+
+- **Summary.** Reading the machine config beside `git ls-tree`, or a `git grep` with a quoted pathspec, is no longer read as changing it.
+- The wildcard-script rule is unchanged. A PowerShell parser call and a repeated run of blanks, `('  '*$n),`, get no new exemption, because what the call parsed, or text listed after the blanks, can be handed to a runner.
+- A lone `/` on a line that also names a copy is still refused, in prose, a Python here-document or division alike. So are `*` in `--include=`/`--exclude=`, `-Filter` and `-like` values where they were refused before, and markdown bold before backticks. The guard cannot show from the text that they are harmless.
+
+### Fixed - crew 1.3.310: a trust variable after a slash and hidden PowerShell runs are refused (CLDDEV-294)
+
+- **Summary.** The scope guard now refuses three more ways of changing verify trust: a stream edit that writes a trust variable name after a slash, text piped to a runner from a PowerShell block after a type-cast condition, and a dot-source or call of a wildcard script path followed by a variable.
+- A command with a write word, a Claude settings file and a trust variable name after a slash is refused even when the name is only a search pattern; one plain `sed -n '/NAME/p' FILE` stays allowed. A dot-source or call of a plain variable stays allowed, inside an `if` or not. No option, config key or command changes.
+
+### Changed - crew 1.3.309 - batch: CLDDEV-276
+
+#### Changed - crew: a repository can track the graph report and build graph.json locally (CLDDEV-276)
+
+- **Summary.** The `crew-graph` skill now says a repository may track `graph.json` or ignore it and build it locally, and this repository ignores its own.
+- `graphify-out/graph.json` (54.5 MB) is no longer tracked in this repository; `GRAPH_REPORT.md` still is. A fresh clone or worktree builds the graph with `graphify update .`. History is not rewritten (CLDDEV-276).
+- `crew_refresh_check.py`: with `GRAPH_REPORT.md` tracked and no `graph.json`, a ticket that changed code now reads `stale` and names `/crew:graph --refresh`; it read `not applicable`, so implement and done passed while the tracked report went stale. A git that cannot say whether the report is tracked reads `unknown`. With no tracked report the answer is still `not applicable`.
+
+### Fixed - crew 1.3.308: a command after a backslash and a Windows line ending is judged (CLDDEV-298)
+
+- **Summary.** The scope guard now also judges a command that follows a backslash and a Windows line ending, which some bash builds run as a separate command.
+- The guard gains a fourth reading of the command, with only backslash-newline joined, as a bash that keeps carriage returns reads it. A command is refused if any reading is refused, so this only adds refusals. No option, config key or command changes.
+
+### Fixed - crew 1.3.307: a Stop no longer blocks every turn when Git Bash cannot be told (CLDDEV-124)
+
+- **Summary.** A Stop on a busy Windows host no longer blocks every turn. When Git Bash cannot be told, the completion audit runs directly and a fresh Stop is blocked at most twice, then let through with a visible notice naming the checks that did not run.
+- When Git Bash cannot be told at `Stop`, the completion audit runs directly and a fresh Stop is blocked at most 2 times per session and project, then let through with a visible `crew-hook: UNKNOWN` notice naming the checks that did not run (`verify-gate.sh`, `context-watch.sh`). A real block from the audit still blocks, as does an audit with no verdict; the bound never covers it. A continuation is let through only on verify-gate's own two literal `stop_hook_active` spellings. A count that cannot be read or written, or is not exactly the digits crew wrote, blocks. A missing or broken Git Bash, `PreToolUse` and `UserPromptSubmit` block as before. No config key. Tests: `test_crew_stop_unknown.py` (must-block B1-B15, must-allow A1-A10) and 17 sabotage rows in `sabotage_crew_hook.py`.
+
+### Fixed - crew 1.3.306: the lines after a fake here-document opener are judged (CLDDEV-248)
+
+- **Summary.** The scope guard now skips a here-document body only when it can follow the command to a real opener. Text that looks like an opener inside a comment, a quote or another body no longer hides the lines bash runs after it.
+
+### obsidian-vault 0.5.11 - 2026-12-22 - CLDDEV-192
+
+- **Summary.** The unused PowerShell copies of the obsidian-vault hooks are removed.
+- Deleted `bridge-status.ps1`, `vault-guard.ps1` and `vault-capture.ps1`, which `hooks.json` has not
+  registered since 0.5.7, with `test_flavour_guard.py`, `test_ps1_legacy_args.sh` and the `.ps1`
+  halves of the other suites.
+
+### Changed - crew 1.3.304 - batch: CLDDEV-161
+
+#### Changed - crew: the docs check accepts a `changelog.d` fragment from a lane that sets no version (CLDDEV-161)
+
+- **Summary.** Several lanes can land under one version without editing the same changelog lines: each adds `changelog.d/<TICKET>.md`, and the docs check accepts it.
+- **The check.** `crew_docs_check.py` reads a `#### <Kind> - <name>: <title>` heading the ticket added to its fragment as that plugin's changelog line, only while the plugin's version is unchanged. A ticket that sets the version still owes the `CHANGELOG.md` line.
+- **In this repository.** `scripts/sync-updates.py --assemble`, run in the landing commit, turns the fragments into one entry per plugin and deletes them. `scripts/check-changelog.py` fails on a malformed fragment and on one left behind for a plugin whose version the branch set.
+
+### Fixed - crew 1.3.303: `sleep` refuses an undecodable config with exit 2 (CLDDEV-206)
+
+- **Summary.** `/crew:autopilot sleep` on a config too deeply nested to decode now answers with the usual refusal (exit 2, nothing written) instead of exit 1.
+
+### Fixed - crew 1.3.302: a joined command reading hides no trust write (CLDDEV-296)
+
+- **Summary.** `crew` 1.3.302 closes a hole 1.3.301 opened: a command split over lines could write the machine trust setting, or run the trust script, without the scope guard refusing it.
+- The read-only and compile-only exceptions now apply only to the command as given, when joining its continued lines changes nothing. A joined reading can add a refusal, never an allowance.
+- A wildcard compile check that uses a variable and is split over several lines is refused again; on one line it is still allowed.
+
+### Fixed - obsidian-vault 0.5.10: the gardener retries without `--effort` only on the CLI's own option error (CLDDEV-286)
+
+- The retry matched `unknown option '--effort'` anywhere in the failure detail, which includes the program's
+  output. It now needs exit 1, that line (plus the CLI's "Did you mean" line, if any) as all of stderr, and an
+  empty stdout. Tested with stubbed CLIs, not a real old one.
+
 ### Changed - obsidian-vault 0.5.8: the README says the hooks need Git Bash on Windows (CLDDEV-172)
 
 - `plugin/obsidian-vault/README.md`: without Git Bash, Claude Code runs the hook command in PowerShell (inferred from
@@ -221,6 +622,10 @@ read entries under any `## [` heading.
 - **Summary.** AI Connect left this marketplace and is now installed from [mbadali25/ai-connect](https://github.com/mbadali25/ai-connect).
 - An existing install: `claude plugin marketplace add mbadali25/ai-connect`, `claude plugin install ai-connect@ai-connect`, and only once that succeeds `claude plugin uninstall ai-connect@useful-claude-add-ons`; then re-run its installer. The new repository is private and uses SHA-256, so updates need remove and re-add (see its `docs/setup/06-switch-marketplace.md`).
 - Removed `plugin/ai-connect/`, its marketplace entry, both install-script rows, its CI workflow, and the PowerShell checker exemptions only it used. crew's AI Connect relay support stays.
+
+### Fixed — crew 1.3.301: the scope guard stops refusing text that is only data (CLDDEV-253)
+
+- **Summary.** `crew` 1.3.301 no longer refuses a plain Bash search or compile check just because it names the machine trust setting or passes a wildcard, and it now judges a whole line when a here-document delimiter has text glued to its closing quote.
 
 ### Changed — crew 1.3.300: model pins move from Sonnet and Opus 5.5 to 5.6 (CLDDEV-281)
 
@@ -330,7 +735,7 @@ read entries under any `## [` heading.
 ### Fixed — crew 1.3.279: wall-clock tests no longer flake on a busy runner, the relay's AI-Connect-first order is tested, and `production.*` keys name the version they shipped in (CLDDEV-218, CLDDEV-223, CLDDEV-221)
 
 - **Summary.** `crew` 1.3.279 is test and metadata only: five process-timeout and linear-time tests assert their behaviour instead of a tight wall-clock number, a new test pins that the session relay tries AI Connect first, and `production.hours` / `production.windows` record `since` 1.3.271.
-- **CLDDEV-218 (no epic).** Six main CI failures in four days came from tight absolute bounds on a shared runner. `test_a_long_command_is_judged_in_linear_time` (2.16 s against 2.0 s) now compares the fastest of three judgements at `LONG // 4` and `LONG` repeats and fails above an 8x growth (linear is about 4x; the quadratic R13 reading measured 15.7x). Its R13 mutation case does the same and also fails a large-size run over 1.0 s: under bursty load the ratio alone let the quadratic mutant pass in 8 of 20 WSL runs, while load only slows the mutant (2.6-3.6 s; the real module takes 0.02-0.03 s). `test_the_timeout_holds_when_a_child_keeps_the_output_open` (a killed child still listed after 5 s) and the three `test_sabotage_bound.py` survivor checks wait 60 s against children that sleep 300 s, and match the child's command line, so a reused pid is not read as the child. `test_the_post_kill_drain_and_reap_share_one_deadline` (an empty pid file) gives the fake linter 3 s and starts that timeout only once the holder's pid file exists, and the fake writes pid files by rename. `test_34b` (15.1 s against 10 s on `crew-windows-wallclock`, while the gate reported 1 s for the rule) bounds the gate at 60 s against a 120 s background sleep. The ticket names these files under `plugin/gizmoduck/`; that is pytest's node id on CI, and the tests live in `plugin/crew/tests/`.
+- **CLDDEV-218 (no epic).** Six main CI failures in four days came from tight absolute bounds on a shared runner. `test_a_long_command_is_judged_in_linear_time` (2.16 s against 2.0 s) now compares the fastest of three judgements at `LONG // 4` and `LONG` repeats and fails above an 8x growth (linear is about 4x; the quadratic R13 reading measured 15.7x). Its R13 mutation case does the same and also fails a large-size run over 1.0 s: under bursty load the ratio alone let the quadratic mutant pass at least once in 20 WSL runs, while load only slows the mutant (2.6-3.6 s; the real module takes 0.02-0.03 s). `test_the_timeout_holds_when_a_child_keeps_the_output_open` (a killed child still listed after 5 s) and the three `test_sabotage_bound.py` survivor checks wait 60 s against children that sleep 300 s, and match the child's command line, so a reused pid is not read as the child. `test_the_post_kill_drain_and_reap_share_one_deadline` (an empty pid file) gives the fake linter 3 s and starts that timeout only once the holder's pid file exists, and the fake writes pid files by rename. `test_34b` (15.1 s against 10 s on `crew-windows-wallclock`, while the gate reported 1 s for the rule) bounds the gate at 60 s against a 120 s background sleep. The ticket names these files under `plugin/gizmoduck/`; that is pytest's node id on CI, and the tests live in `plugin/crew/tests/`.
 - **CLDDEV-223 (no epic).** `test_session_relay.py` checks that the `TRANSPORT: auto` bullet in `agents/session-relay.md` starts with the `peer_list` check, names no internal step before it, and that the fall-back line follows it; the swapped order from the PR #874 review and two other swaps fail it. An HTML comment beside that bullet says the test pins its opening sentence. The `relay.transport` key text says AI Connect first.
 - **CLDDEV-221 (no epic).** `crew_keys.py` recorded `since` 1.3.268 for `production.hours` and `production.windows`; they shipped in crew 1.3.271 (#873, merge 4fef8432b). The configuration reference, `keys.json`, the annotated template and the built Configuration Reference (HTML, DOCX, PDF) are regenerated.
 

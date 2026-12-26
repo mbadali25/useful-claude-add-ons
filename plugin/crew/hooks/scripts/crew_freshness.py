@@ -65,7 +65,7 @@ from crew_common import dict_or_empty, git_out, read_text
 # note no longer reads the map as unanchored. The sha is still 7-40 hex and still
 # must end on a word boundary, and the whitespace after `anchor:` stays on the line.
 _ANCHOR_RE = re.compile(
-    r"^anchor:[ \t]*(?:\S*@)?([0-9a-f]{7,40})\b", re.MULTILINE | re.IGNORECASE
+    r"^anchor:[ \t]*(?:\S*@)?([0-9a-f]{64}|[0-9a-f]{7,40})\b", re.MULTILINE | re.IGNORECASE
 )
 
 # Files under .crew/codemap/ that describe the map rather than a subsystem.
@@ -130,7 +130,7 @@ _DIAGRAM_EXTS = (".mmd", ".mermaid")
 # same reason -- tolerance costs nothing, a false "stale" costs a redraw.
 _DIAGRAM_ANCHOR_RE = re.compile(
     r"^\s*(?:%%\s*)?(?:generated\s+from|anchor:)\s*(?:\S*@)?"
-    r"([0-9a-f]{7,40})\b",
+    r"([0-9a-f]{64}|[0-9a-f]{7,40})\b",
     re.MULTILINE | re.IGNORECASE,
 )
 
@@ -147,7 +147,7 @@ DIAGRAM_KINDS = ("architecture", "data-flow", "process")
 
 # graphify writes the commit it built at into graph.json itself, as a
 # top-level "built_at_commit" string field -- see _built_at_commit.
-_BUILT_AT_RE = re.compile(rb'"built_at_commit"\s*:\s*"([0-9a-f]{7,40})"')
+_BUILT_AT_RE = re.compile(rb'"built_at_commit"\s*:\s*"([0-9a-f]{64}|[0-9a-f]{7,40})"')
 
 # The key sits near the end of the file (graphify writes metadata last), so a
 # bounded tail read finds it in O(1) time regardless of graph size -- this

@@ -22,6 +22,11 @@ executable or the run refuses (exit 2). Absent means the heavy phase runs
 directly and the run SAYS so: `heavy_run: absent (uncapped)`. This runner
 never sets HEAVY_RUN_NOCAP or HEAVY_RUN_MEM.
 
+Separately, and on every platform, the heavy and solo work first takes a
+machine-wide `suites` slot from crew_load.py (CLDDEV-301). With `load.mode:
+enforce` it waits up to 300 s (less under a shorter --heavy-timeout), then
+those steps are COULD-NOT-TELL; `warn` (the default) only says it would wait.
+
 Every pytest step except `wallclock` carries a literal `-n 4`. If pytest-xdist
 is not importable those steps are COULD-NOT-TELL; they never fall back to a
 serial run.
@@ -118,12 +123,28 @@ verify_trust.py's check -- use this runner on this repo's own map only until
 R-81 owns trust. Not run on Windows here: INFERRED that `bash -c` resolves as the
 table steps' `bash` does.
 
-Pinned tools (CLDDEV-235): the steps that need ruff, pylint or markdown take
-them from the venv scripts/gate-venv.py builds (--gate-venv, else
-$CREW_GATE_VENV, else its default location when that exists; `none` turns it
-off). No venv: PATH as before, and the run says NOT PINNED. A venv that is not
-what the spec says, or cannot be checked: those steps are COULD-NOT-TELL, never
-run from PATH instead. Every other step keeps this interpreter.
+Pinned tools (CLDDEV-235, CLDDEV-283): the pytest steps and the steps that need
+ruff, pylint or markdown take them from the venv scripts/gate-venv.py builds
+(--gate-venv, else $CREW_GATE_VENV, else its default location when that exists;
+`none` turns it off), with the venv first on the step's PATH, so a script that
+starts `ruff` itself (ruff-no-new) gets the pinned one. A venv that is not what
+the spec says, or cannot be checked: those steps are COULD-NOT-TELL, never run
+from PATH instead. Every other step keeps this interpreter.
+
+No venv: PATH as before, and the run says NOT PINNED. A lint step (one that
+needs ruff or pylint) that exits 0 is then PASS only when the PATH tool reports
+a version matching gate-venv.py's lint pins (pylint: its python too); otherwise,
+including a script that starts the tool itself and a version that cannot be
+read, it is recorded as exit 77, SKIP, NOT VERIFIED, as `gate-venv.py run
+--fallback` does. A finding still FAILs. Unpinned pytest and markdown steps are
+not downgraded.
+
+Map mode takes --gate-venv too and puts a usable venv first on each command's
+PATH, but never claims to be pinned: a command can start any interpreter or
+tool, so the last line of a map run that reaches its commands' results says
+map commands are NOT PINNED (not guaranteed); --plan and a refusal return
+before that line. A relative venv path is made absolute before the heavy-run call,
+which runs from --root.
 
 Windows: the kill path uses CREATE_NEW_PROCESS_GROUP and `taskkill /T`. Not
 verified on a Windows host.
@@ -132,6 +153,7 @@ verified on a Windows host.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import dataclasses
 import hashlib
 import importlib.util
@@ -191,6 +213,9 @@ NO_CACHE = ("-p", "no:cacheprovider")
 # a subset run (C-0001) is the same session: gizmoduck's ini sets the rootdir,
 # pythonpath and addopts for every suite in the run.
 COMBINED_CONFIG = ("-c", "plugin/gizmoduck/pytest.ini", "--rootdir", "plugin/gizmoduck")
+# How pytest-crew.yml's Linux jobs split a set (pytest-split) and record it.
+CI_SPLIT = (' --splits "$SPLITS" --group "$GROUP" --splitting-algorithm least_duration'
+            ' --durations=50 --junitxml=crew-ci/junit.xml')
 
 
 def _py_suite(name: str, path: str, workflow: str = "marketplace.yml") -> Step:
@@ -218,9 +243,11 @@ TABLE = (
     _py_suite("check-diagram-embeds", "scripts/_test/check-diagram-embeds.py"),
     _py_suite("plugin-evals-runner", "scripts/_test/plugin-evals-runner.py"),
     _py_suite("crew-outcome-eval", "scripts/_test/crew-outcome-eval.py"),
+    _py_suite("recall-eval", "scripts/_test/recall-eval.py"),
     _py_suite("version-drift", "scripts/_test/version-drift.py"),
     _py_suite("shellcheck-directives", "scripts/_test/shellcheck-directives.py"),
     _py_suite("windows-shards", "scripts/_test/windows-shards.py"),
+    _py_suite("linux-shards", "scripts/_test/linux-shards.py"),
     _py_suite("crew-docs-suite", "scripts/_test/crew-docs.py"),
     _py_suite("autopilot-guide", "scripts/_test/autopilot-guide.py"),
     # T-0055. Locally it sees commit trailers only; CI also reads the PR body.
@@ -287,7 +314,8 @@ TABLE = (
                 "shell-suites.yml"),
     Step("ruff", "cheap", ("ruff", "check", "."), needs=("ruff",),
          ci=(("pylint.yml", "ruff check ."),)),
-    Step("ruff-no-new", "cheap", (PY, "{ruff_no_new}", "{root}"), needs=("path:{ruff_no_new}",)),
+    Step("ruff-no-new", "cheap", (PY, "{ruff_no_new}", "{root}"),
+         needs=("path:{ruff_no_new}", "ruff")),
     Step("check-tooling-pr", "cheap", (PY, "scripts/check-tooling-pr.py")),
 
     Step("pytest-combined", "heavy",
@@ -296,8 +324,13 @@ TABLE = (
          group="A", timeout=1800, pytest=True,
          # CI runs the subset scripts/ci-select.py picks (C-0001), falling
          # back to all of COMBINED_DIRS; its suite checks that list.
+         # Split across jobs there; the --collect-only is what the fan-in
+         # (check-linux-shards.py) checks the shards against.
          ci=(("pytest-crew.yml", "pytest ${PYTEST_COMBINED:-" + " ".join(COMBINED_DIRS) + "} "
-              + " ".join(COMBINED_CONFIG) + ' -n 16 --dist worksteal -m "not wallclock" -v'),)),
+              + " ".join(COMBINED_CONFIG) + ' -n "$WORKERS" --dist worksteal -m "not wallclock" -v'
+              + CI_SPLIT),
+             ("pytest-crew.yml", "pytest ${PYTEST_COMBINED:-" + " ".join(COMBINED_DIRS) + "} "
+              + " ".join(COMBINED_CONFIG) + ' -m "not wallclock" --collect-only > crew-ci/collected.txt'))),
     # crew-shell-matrix's ubuntu leg: the full bash/pwsh hook matrix, which
     # plugin/crew/tests/conftest.py deselects from every run not naming `slow`.
     # 201.8s under heavy-run, 1690 passed / 22 skipped (2026-10-01).
@@ -327,8 +360,11 @@ TABLE = (
 
     Step("wallclock", "solo", (PY, "-m", "pytest", "plugin/crew/tests/", "-m", "wallclock", *NO_CACHE),
          timeout=900, pytest=True,
-         ci=(("pytest-crew.yml", "pytest plugin/crew/tests/ -m wallclock -v"),)),
-    Step("sabotage", "solo", (PY, "plugin/crew/tests/sabotage.py"), timeout=5400),
+         ci=(("pytest-crew.yml", "pytest plugin/crew/tests/ -m wallclock -v" + CI_SPLIT),
+             ("pytest-crew.yml",
+              "pytest plugin/crew/tests/ -m wallclock --collect-only -q > crew-ci/collected.txt"))),
+    # pytest=True: sabotage_platform.py runs `sys.executable -m pytest`.
+    Step("sabotage", "solo", (PY, "plugin/crew/tests/sabotage.py"), timeout=5400, pytest=True),
 )
 
 INCLUDED_WORKFLOWS = ("instruction-budgets.yml", "marketplace.yml", "mcp-servers.yml",
@@ -337,6 +373,8 @@ EXCLUDED_WORKFLOWS = (
     ("diagrams.yml", "renders every docs/diagrams source with mmdc and headless Chromium, which the owner "
                      "does not run locally (2026-12-01); a lane commits the pages that job uploads"),
     ("plugin-evals.yml", "real, billed model calls behind a repository secret"),
+    ("publish-guides.yml", "builds and uploads the crew guide DOCX/PDF when a release is published; "
+                           "checks no change"),
     ("publish-mcp-servers.yml", "tag-only npm publish; its npm test is mcp-servers.yml's"),
     ("runner-autostart.yml", "dispatches a start of the self-hosted runner host; checks nothing"),
     ("verify-gate.yml", "runs verify-gate.sh --all on the self-hosted pool and uploads its receipt "
@@ -366,6 +404,11 @@ EXCLUDED_CI = (
     ("pytest-crew.yml",
      "changed=$(git diff --name-only HEAD^1 HEAD -- plugin/crew .github/workflows/pytest-crew.yml)",
      "crew-windows-decide: whether the Windows jobs run on a PR (T-0110, L-0577); checks nothing"),
+    ("pytest-crew.yml", "mkdir -p crew-ci", "the shard artifact's directory"),
+    ("pytest-crew.yml", "tail -n 40 crew-ci/collected.txt", "prints a failed collection's end"),
+    ("pytest-crew.yml", "python3 scripts/check-linux-shards.py *",
+     "the Linux fan-in: reads CI job results and artifacts, which a lane does not have; its "
+     "suite scripts/_test/linux-shards.py is the linux-shards step"),
     ("pytest-crew.yml", "python3 scripts/check-windows-shards.py *",
      "the Windows fan-in (L-0577): reads CI job results and artifacts, which a lane does not "
      "have; its suite scripts/_test/windows-shards.py is the windows-shards step"),
@@ -762,8 +805,10 @@ def print_list(steps: list) -> None:
 
 # ---- the pinned tool venv (CLDDEV-235) ------------------------------------
 
-# A step with one of these needs takes its tool from the venv.
+# A step with one of these needs takes its tool from the venv, as does a pytest
+# step. A lint step's clean run is not a pass unless its tool is pinned.
 PINNED_NEEDS = ("ruff", "pylint", "module:markdown")
+LINT_TOOLS = ("ruff", "pylint")
 
 
 def _gate_venv_module():
@@ -804,16 +849,72 @@ def resolve_gate_venv(flag: str | None, env) -> dict | None:
 
 def gate_venv_line(gate: dict | None) -> str:
     if gate is None:
-        return "[gate-venv] NOT PINNED: using PATH (build it: python3 scripts/gate-venv.py build)"
+        return ("[gate-venv] NOT PINNED: using PATH; a clean lint run by an unpinned tool is SKIP "
+                "(build it: python3 scripts/gate-venv.py build)")
     if gate["code"] != 0:
-        return (f"[gate-venv] {gate['path']} NOT USABLE (lint steps are COULD-NOT-TELL): "
-                f"{'; '.join(gate['problems'])}")
+        return (f"[gate-venv] {gate['path']} NOT USABLE (lint and pytest steps are "
+                f"COULD-NOT-TELL): {'; '.join(gate['problems'])}")
     return (f"[gate-venv] {gate['path']} ruff {gate['versions'].get('ruff')}, "
             f"pylint {gate['versions'].get('pylint')}")
 
 
 def _pinned(step: Step) -> bool:
-    return any(need in PINNED_NEEDS for need in step.needs)
+    return step.pytest or any(need in PINNED_NEEDS for need in step.needs)
+
+
+def unpinned_lint(step: Step, argv: list) -> list:
+    """Why a clean run of this lint step, with no venv, proves nothing: [] when
+    it is not a lint step, or every tool it needs is the step's own command and
+    reports a version matching gate-venv.py's lint pins. Anything that cannot be
+    told is a problem, never a match."""
+    needs = [need for need in step.needs if need in LINT_TOOLS]
+    if not needs:
+        return []
+    try:
+        tools = _gate_venv_module()
+    except (OSError, ImportError, SyntaxError) as exc:
+        return [f"scripts/gate-venv.py cannot be loaded: {exc}"]
+    entry = tools.SETS["lint"]
+    wanted = dict(tools.split_requirement(r) for r in entry["requirements"])
+    problems = []
+    for tool in needs:
+        if step.argv[0] != tool:
+            problems.append(f"no venv, and which {tool} the step's script runs cannot be told")
+            continue
+        try:
+            text = tools.capture([argv[0], "--version"])
+            found = re.search(rf"(?m)^{tool} (\S+)", text)
+            if found is None:
+                problems.append(f"{tool}: its --version output names no version")
+            elif not tools.satisfies(found.group(1), wanted[tool]):
+                problems.append(f"{tool} {found.group(1)} does not satisfy {wanted[tool]}")
+            if tool == "pylint":
+                python = re.search(r"(?m)^Python (\d+\.\d+)\.", text)
+                if python is None or python.group(1) != entry["python"]:
+                    problems.append(f"pylint runs on python {python.group(1) if python else '?'}, "
+                                    f"the spec says {entry['python']}")
+        except tools.Unknown as exc:
+            problems.append(f"{tool}: {exc}")
+    return problems
+
+
+def step_env(step: Step, ctx) -> dict | None:
+    """The venv first on PATH for a step that takes its tools from it, else
+    None (inherit): what the step starts by name is pinned too."""
+    if ctx.gate is None or ctx.gate["code"] != 0 or not _pinned(step):
+        return None
+    return venv_env(dict(os.environ), ctx.gate)
+
+
+def venv_env(env: dict, gate: dict) -> dict:
+    """`env` with the gate venv first on PATH."""
+    env["PATH"] = os.path.dirname(gate["python"]) + os.pathsep + env.get("PATH", os.defpath)
+    env["VIRTUAL_ENV"] = gate["path"]
+    return env
+
+
+# A map command can start any interpreter or tool: its run is never called pinned.
+MAP_NOT_PINNED = "map commands are NOT PINNED (not guaranteed)"
 
 
 # ---- step execution -------------------------------------------------------
@@ -826,7 +927,7 @@ class Context:
         self._probe_lock = threading.Lock()
         self.helpers = None      # map mode: the imported harness modules (Helpers)
         self.tree_dirty = None   # map mode: whether the tree was dirty at the start; None = unknown
-        self.gate = None         # resolve_gate_venv(); None = tools from PATH
+        self.gate: dict | None = None  # resolve_gate_venv(); None = tools from PATH
 
     def subst(self, text: str, python: str | None = None) -> str:
         return (text.replace("{python}", python or sys.executable).replace("{root}", self.root)
@@ -913,9 +1014,10 @@ def preflight(step: Step, ctx: Context, argv: list):
         if argv and argv[0] == need:
             argv[0] = found
     if step.pytest:
-        if not ctx.importable("pytest"):
+        python = ctx.python_for(step)
+        if not ctx.importable("pytest", python):
             return CNT, "pytest not importable"
-        if "-n" in step.argv and not ctx.importable("xdist"):
+        if "-n" in step.argv and not ctx.importable("xdist", python):
             return CNT, "pytest-xdist not importable (never run serially in its place)"
     return None
 
@@ -977,10 +1079,11 @@ def run_step(step: Step, ctx: Context) -> dict:
                          "(symlinks resolved) or could not be opened")
         return res
     fd, cwd = opened
+    unpinned = unpinned_lint(step, argv) if ctx.gate is None else []
     started_at = time.monotonic()
     try:
         rc, timed_out, started, note = spawn_and_wait(argv, cwd, res["log"], step.timeout,
-                                                      ctx.grace)
+                                                      ctx.grace, env=step_env(step, ctx))
     finally:
         if fd is not None:
             os.close(fd)
@@ -991,6 +1094,11 @@ def run_step(step: Step, ctx: Context) -> dict:
         reason = note
     if STOP.is_set() and state != PASS:
         state, reason = CNT, f"runner stopped by a signal while this step ran ({reason})"
+    if state == PASS and unpinned:
+        # The tool exited 0; the step records 77, as `gate-venv.py run --fallback` returns.
+        res["rc"], state = EXIT_SKIP, SKIP
+        reason = (f"exit 77: NOT PINNED, NOT VERIFIED: {'; '.join(unpinned)}; nothing found is not "
+                  "a pass; run python3 scripts/gate-venv.py build")
     res["state"], res["reason"] = state, reason
     return res
 
@@ -1155,6 +1263,80 @@ def _log_tail(path: str) -> str:
     return lines[-1][:300] if lines else ""
 
 
+def _machine_load_mode() -> str:
+    """`load.mode` read without crew_load, so `off` needs no import. Anything
+    unreadable or unrecognised is the default, `warn`."""
+    path = os.path.join(os.path.expanduser("~"), ".claude", "crew", "config.json")
+    try:
+        with open(path, "rb") as fh:
+            mode = json.loads(fh.read().decode("utf-8"))["load"]["mode"]
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
+        return "warn"
+    return mode if mode in ("off", "warn", "enforce") else "warn"
+
+
+@contextlib.contextmanager
+def suite_slot(root, timeout):
+    """Only the outer runner competes for a slot, after the cheap work."""
+    mode = _machine_load_mode()
+    if mode == "off":
+        yield None
+        return
+    sys.path.insert(0, os.path.join(DEFAULT_ROOT, "plugin", "crew", "hooks", "scripts"))
+    why = ""
+    try:
+        import crew_load  # pylint: disable=import-outside-toplevel
+    except Exception as exc:  # pylint: disable=broad-except
+        crew_load = None
+        why = f"crew_load could not be imported ({type(exc).__name__}: {exc})"
+    finally:
+        sys.path.pop(0)
+    if crew_load is None:
+        print(f"gate-runner: {why}; no suites slot taken", file=sys.stderr)
+        # enforce never runs uncounted: the steps are COULD-NOT-TELL.
+        yield f"{why}, so no suites slot" if mode == "enforce" else None
+        return
+    deadline = time.monotonic() + min(timeout or 300, 300)
+    slot = None
+    first = True
+    try:
+        while not STOP.is_set():
+            if not first and time.monotonic() >= deadline:
+                yield "suites slot wait timed out"
+                return
+            load = crew_load.status(root)
+            if first:
+                for warning in load["warnings"]:
+                    print(f"gate-runner: {warning}", file=sys.stderr)
+            if load["mode"] == "off":
+                yield None
+                return
+            limit = load["caps"]["suites"]
+            warn = load["mode"] == "warn"
+            token = crew_load.acquire("suites", limit, os.environ.get("CLAUDE_SESSION_ID", "gate"),
+                                      check_only=warn)
+            if warn:
+                if not token:
+                    print(f"gate-runner: load {load['level']} would wait for a suites slot "
+                          f"(limit {limit})", file=sys.stderr)
+                yield None
+                return
+            if token:
+                slot = token
+                yield None
+                return
+            remaining = deadline - time.monotonic()
+            if first:
+                print(f"gate-runner: load {load['level']}, waiting for a suites slot "
+                      f"(limit {limit})", file=sys.stderr)
+                first = False
+            STOP.wait(max(0, min(remaining, 1)))
+        yield "runner stopped while waiting for a suites slot"
+    finally:
+        if slot and not crew_load.release(slot):
+            print("gate-runner: could not release suites slot", file=sys.stderr)
+
+
 def run_outer(args, steps: list, source: str, ctx: Context, hr: dict, digest: str) -> int:
     status_path = os.path.join(ctx.out, "status.json")
     head = _git(ctx.root, "rev-parse", "HEAD")
@@ -1226,17 +1408,18 @@ def run_outer(args, steps: list, source: str, ctx: Context, hr: dict, digest: st
                 save()
 
         budget = args.heavy_timeout or heavy_budget(inner_steps, ctx.grace)
-        launched = time.time()
-        hr["launched"] = True
-        save()
-        if STOP.is_set():
-            rc, timed_out, note = None, False, "runner stopped by a signal before the heavy-run call"
-        else:
-            rc, timed_out, _started, note = spawn_and_wait(
-                cmd, ctx.root, os.path.join(ctx.out, "logs", "heavy-run.log"), budget,
-                ctx.grace * 2 + 5, on_tick=tick)
+        with suite_slot(ctx.root, args.heavy_timeout) as blocked:
+            launched = time.time()
+            if blocked or STOP.is_set():
+                rc, timed_out, note = None, False, blocked or "runner stopped before heavy-run"
+            else:
+                hr["launched"] = True
+                save()
+                rc, timed_out, _started, note = spawn_and_wait(
+                    cmd, ctx.root, os.path.join(ctx.out, "logs", "heavy-run.log"), budget,
+                    ctx.grace * 2 + 5, on_tick=tick)
         hr["rc"] = rc
-        recorded, inner_started, hr["slot"] = _part(read_json(part), wanted)
+        recorded, inner_started, hr["slot"] = _part(None if blocked else read_json(part), wanted)
         if inner_started is not None:
             hr["waited_seconds"] = round(inner_started - launched, 1)
         why = (f"heavy-run call timed out after {budget:g}s (slot wait included)" if timed_out
@@ -2120,6 +2303,8 @@ def _run_command(cmd: str, env_extra: dict, timeout: int, log: str, ctx: Context
         out["reason"] = "runner stopped by a signal before this command started"
         return out
     env = dict(os.environ)
+    if ctx.gate is not None and ctx.gate["code"] == 0:
+        env = venv_env(env, ctx.gate)
     env.update(env_extra)
     started_at = time.monotonic()
     rc, timed_out, started, note = spawn_and_wait([bash, "-c", cmd], ctx.root, log, timeout,
@@ -2380,8 +2565,13 @@ def run_map(args) -> int:
     print(f"workers: {workers[0]} ({workers[1]}: {workers[2]})", file=sys.stderr)
     for note in plan["notices"]:
         print(note, file=sys.stderr)
+    gate = resolve_gate_venv(args.gate_venv, os.environ)
+    on_path = gate["path"] if gate is not None and gate["code"] == 0 else None
+    print(f"[gate-venv] {on_path + ' first on PATH' if on_path else 'no usable venv'}; "
+          f"{MAP_NOT_PINNED}", file=sys.stderr)
     out = os.path.abspath(args.out) if args.out else default_out(root)
     ctx = Context(root, out, args.grace, set())
+    ctx.gate = gate
     ctx.helpers = plan["helpers"]
     porcelain = _git(root, "status", "--porcelain")
     ctx.tree_dirty = (porcelain.strip() != "") if porcelain is not None else None
@@ -2437,12 +2627,18 @@ def run_map(args) -> int:
             thread.start()
         for thread in threads:
             thread.join()
-    if heavy and mode == "absent":
-        for unit in heavy:
-            by_unit[unit["id"]] = run_unit(unit, ctx)
-            save()
-    elif heavy:
-        _run_heavy(args, plan, heavy, ctx, hr, by_unit, save)
+    if heavy:
+        with suite_slot(ctx.root, args.heavy_timeout) as blocked:
+            if blocked:
+                for unit in heavy:
+                    by_unit[unit["id"]] = _cnt_records(unit, blocked)
+                save()
+            elif mode == "absent":
+                for unit in heavy:
+                    by_unit[unit["id"]] = run_unit(unit, ctx)
+                    save()
+            else:
+                _run_heavy(args, plan, heavy, ctx, hr, by_unit, save)
     for unit in plan["run_units"]:  # a unit with no result is never a silent PASS
         if unit["id"] not in by_unit:
             by_unit[unit["id"]] = _cnt_records(unit, "no result was recorded for this unit")
@@ -2453,6 +2649,7 @@ def run_map(args) -> int:
     status["ended"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     save()
     last = map_last_line(results, plan, state, heavy_run_label(hr), workers, status_path)
+    last += f"  tools: {MAP_NOT_PINNED}"
     if state == PASS:
         print(last)
         return code
@@ -2490,6 +2687,8 @@ def _run_heavy(args, plan: dict, heavy: list, ctx: Context, hr: dict, by_unit: d
     cmd = [sys.executable, os.path.abspath(__file__), "--map-inner", part, "--plan-file",
            plan_file, "--plan-digest", digest, "--root", ctx.root, "--out", ctx.out,
            "--grace", f"{ctx.grace:g}"]
+    if args.gate_venv:
+        cmd += ["--gate-venv", args.gate_venv]
     cmd = [hr["path"], *cmd]
     wanted = {u["id"]: u for u in heavy}
 
@@ -2598,12 +2797,17 @@ def parse_args(argv):
 
 def main(argv=None) -> int:
     args = parse_args(argv)
+    # Made absolute here: the heavy-run calls run from --root, not from this cwd.
+    named = args.gate_venv or os.environ.get("CREW_GATE_VENV")
+    if named and named != "none":
+        args.gate_venv = os.path.abspath(named)
     try:
         if args.map_inner:
             if not (args.plan_file and args.plan_digest and args.out):
                 raise Refusal("--map-inner needs --plan-file, --plan-digest and --out")
             install_signal_handlers()
             ctx = Context(os.path.abspath(args.root), os.path.abspath(args.out), args.grace, set())
+            ctx.gate = resolve_gate_venv(args.gate_venv, os.environ)
             return run_map_inner(args.map_inner, args.plan_file, args.plan_digest, ctx)
         map_flags = [name for name, val in (
             ("--tier", args.tier), ("--slice", args.slice), ("--changed-file", args.changed_file),
@@ -2614,8 +2818,7 @@ def main(argv=None) -> int:
         if args.map is not None:
             clash = [name for name, val in (("--table", args.table), ("--list", args.list),
                                             ("--check-ci", args.check_ci), ("--only", args.only),
-                                            ("--skip", args.skip), ("--inner", args.inner),
-                                            ("--gate-venv", args.gate_venv))
+                                            ("--skip", args.skip), ("--inner", args.inner))
                      if val is not None and val is not False]
             if clash:
                 raise Refusal(f"--map cannot be combined with {', '.join(clash)}")

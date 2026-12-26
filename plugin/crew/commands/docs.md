@@ -31,11 +31,16 @@ per document you decided not to touch (`README.md`, `plugin/<n>/README.md`, `SEC
 unblock. Then run the read-only check:
 
 ```bash
-python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_docs_check.py --root . --ticket $1
+python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_docs_check.py --root . --ticket $1 --pending-bump
 ```
 
 Act on each `MISSING` line and re-run it. A changed plugin's CHANGELOG line (`` `<name>` `` or the bare
-name right before its new version, under `## [Unreleased]` or `## [<version>]`) has no reason that waives it. `unknown` is a stop: report it.
+name right before the version at the end of this ticket's range, under `## [Unreleased]` or `## [<version>]`) has no reason that waives it; a ticket that leaves the version alone may add a `changelog.d/<TICKET>.md` part instead (`crew-docs` skill). `unknown` is a stop: report it.
+`--pending-bump` is for this pre-review run only: the version bump is made at land, after review, so on the ticket branch
+before landing a changed plugin whose version is known to be unchanged reads `pending at land` instead of `MISSING`; the bump
+and a line naming the new version are owed then, and `/crew:done` check 5 runs without the flag and refuses changed content
+whose version did not move up and that no `changelog.d/` part names. The flag is ignored on the integration branch (`main`), as `check-marketplace.py` ignores its
+own, and waives nothing where the ticket's own range cannot be told (a detached HEAD, after landing).
 
 ## `--audit`
 

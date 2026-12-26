@@ -1252,3 +1252,52 @@ def test_settings_carry_no_known_failures_or_ci_timeout(tmp_path):
     got = crew_autopilot.settings(str(root))
 
     assert ("knownFailures" in got, "ciTimeoutMinutes" in got) == (False, False)
+
+
+# --- CLDDEV-280: a SHA-256 repository ----------------------------------------
+
+def _sha256_ticket(tmp_path, monkeypatch):
+    """`_done_ticket` in a repository whose commit ids are 64 characters."""
+    monkeypatch.setenv("GIT_DEFAULT_HASH", "sha256")
+    root = _done_ticket(tmp_path)
+    head = git(root, "rev-parse", "HEAD").strip()
+    if len(head) != 64:
+        pytest.skip("this git cannot create SHA-256 repositories (needs 2.29 or later)")
+    return root, head
+
+
+def test_sha256_merged_pr_closes(tmp_path, monkeypatch):
+    root, head = _sha256_ticket(tmp_path, monkeypatch)
+    monkeypatch.setattr(crew_ship, "_run_gh",
+                        FakeGh(pr_view=_view(_pr("MERGED", head=head))))
+
+    got = _next(root)
+
+    assert (got["phase"], got["stop"], "#7" in got["reason"]) == ("closed", True, True)
+
+
+def test_sha256_merged_pr_with_a_later_commit_stops(tmp_path, monkeypatch):
+    root, merged = _sha256_ticket(tmp_path, monkeypatch)
+    _write(root / "src" / "later.py", "x = 1\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "follow-up")
+    _receipt_ok(monkeypatch)
+    monkeypatch.setattr(crew_ship, "_run_gh",
+                        FakeGh(pr_view=_view(_pr("MERGED", head=merged))))
+
+    got = _next(root)
+
+    assert (got["phase"], got["stop"], "commits after PR #7 merged" in got["reason"]) == (
+        "ship", True, True)
+
+
+@pytest.mark.parametrize("length", [39, 41, 63, 65])
+def test_sha256_merged_pr_with_a_wrong_length_head_stops(tmp_path, monkeypatch, length):
+    root, _head = _sha256_ticket(tmp_path, monkeypatch)
+    monkeypatch.setattr(crew_ship, "_run_gh",
+                        FakeGh(pr_view=_view(_pr("MERGED", head="a" * length))))
+
+    got = _next(root)
+
+    assert (got["phase"], got["stop"], "could not be read" in got["reason"]) == (
+        "ship", True, True)

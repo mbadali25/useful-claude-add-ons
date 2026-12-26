@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # PostToolUse hook. Thin wrapper - the logic lives in vault_guard.py so the
-# bash and PowerShell paths cannot drift.
+# wrapper stays thin.
 #
 # No usable interpreter: stand down with exit 0 rather than fail closed (exit
 # 2). The two contract rules - frontmatter and ASCII - ship OFF until a
@@ -37,7 +37,7 @@
 # failure is verified and the Windows fixture behind it is not.
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# The bash twin of vault-guard.ps1's `Resolve-VaultGuardPython`, and a
+# The interpreter resolver, a
 # deliberate near-copy of crew's `_resolve_role_write_python`
 # (plugin/crew/hooks/scripts/role-write-guard.sh:32-57), which is the same
 # resolver for the same defect on the same machines -- except that since the
@@ -82,7 +82,7 @@ _vault_guard_resolve_python() {
   # PATH with several hung candidates would otherwise cost 3s EACH, adding
   # up past this hook's own timeout even though every individual probe is
   # bounded. Kept well inside the shortest hook timeout that resolves
-  # python this way (bridge-status.ps1's twin, 10s).
+  # python this way (bridge-status, 10s).
   local _vault_guard_deadline=$((SECONDS + 8))
   local _vault_guard_remaining _vault_guard_probe_timeout
   for name in python3 python py; do
@@ -91,7 +91,7 @@ _vault_guard_resolve_python() {
     # lives never decides. A WindowsApps alias is tried like anything else.
     # crew 1.0's Windows burn-in: a path rule plus first-match-per-name
     # discarded three WORKING aliases and never reached the real python.exe
-    # behind them. vault-guard.ps1 walks the same order, so both flavours agree.
+    # behind them.
     while IFS= read -r candidate; do
       [ -n "$candidate" ] || continue
       # The remaining budget, not a flat 3s, bounds THIS candidate's probe: a
@@ -226,7 +226,6 @@ fi
 # stdin decoded under a forced `PYTHONIOENCODING=cp1252`) before this comment
 # was corrected to say so - a version of this comment that promised more was
 # read here first and disproved by the sabotage test built to confirm it.
-# Mirrored in vault-guard.ps1.
 export PYTHONUTF8=1
 
 # Not `exec`. vault_guard.py exits 0 or 2 and nothing else, so any other

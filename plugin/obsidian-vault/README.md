@@ -65,7 +65,7 @@ just left to be discovered.
 | Commands | 10: `init`, `doctor`, `repair`, `install`, `optimize`, `canvas`, `map`, `graph`, `garden`, `reflect` |
 | Agents | 2: `obsidian-vault:gardener`, `obsidian-vault:reflector` |
 | Skills | 3: `obsidian-setup`, `obsidian-memory-contract`, `obsidian-scheduling` |
-| Hooks | 4 entries (3 `.sh` scripts; the `.ps1` twins are no longer registered, CLDDEV-172) across `SessionStart`, `PostToolUse`, `SessionEnd`, `PreCompact` |
+| Hooks | 4 entries (3 `.sh` scripts) across `SessionStart`, `PostToolUse`, `SessionEnd`, `PreCompact` |
 
 **Read the Hooks section below before installing.** Commands and agents wait
 to be asked; hooks do not.
@@ -74,14 +74,13 @@ to be asked; hooks do not.
 
 | Script | Event | What it does |
 |---|---|---|
-| `bridge-status.sh`/`.ps1` | `SessionStart` | Probes **every** configured vault's Local REST API bridge and states plainly whether each `mcp__obsidian-<name>__*` will work this session. Both ports come from that vault's own `data.json` (`insecurePort` HTTP, `port` HTTPS), never derived from each other. It checks for a port collision across every vault **before** blaming any per-vault setting - `enableInsecureServer` is not the cause when the losing vault never started a server at all. Not-installed ("there is no bridge") and wrong-vault-answering (authenticates, serves someone else's files) are separate verdicts from down and rejected-key, each with its own fix. Never blocks. |
-| `vault-guard.sh`/`.ps1` | `PostToolUse` on `Edit`/`Write`/`MultiEdit` | Enforces the *default* vault's frontmatter contract, ASCII rule, and canvas well-formedness - **the frontmatter and ASCII rules are OFF by default; the canvas shape check is ON** (`checkCanvas` defaults true - a `.canvas` that does not parse opens blank with no error, and checking costs nothing). `/obsidian-vault:init` turns one of the other two on only when it finds the matching rule stated in the target vault's own `CLAUDE.md`. Can block (exit 2) with the specific fix on stderr. Does not apply to a non-default vault. Four basenames - `CLAUDE.md`, `README.md`, `AGENTS.md`, `GEMINI.md` - are excused from *having* frontmatter, and from nothing else: if one of them does carry frontmatter it is still held to the required keys, the title/filename match and the updated date. The ASCII rule still applies to three of the four, because `CLAUDE.md` is separately ASCII-exempt by an older decision. The canvas rule never enters into it: all four are `.md`, and the canvas checks run only on a `.canvas` file. |
-| `vault-capture.sh`/`.ps1` | `SessionEnd`, `PreCompact` | Appends one line (session id, cwd, transcript path) to the primary (default) vault's `inbox/pending-reflect.<host>.md` - one queue file per host, so two machines never append to one synced file. The legacy `inbox/pending-reflect.md` is no longer written but is still read, for de-duplication and by the gardener, so an old backlog drains. A payload with no usable session id AND no transcript path (an unparseable hook payload) is refused rather than queued, with the reason on stderr; a payload with a transcript but no session id is still queued, deduped on a hash of trigger+transcript so it is queued once, not once per invocation. This is the only capture owner. Costs nothing, cannot break a session. |
+| `bridge-status.sh` | `SessionStart` | Probes **every** configured vault's Local REST API bridge and states plainly whether each `mcp__obsidian-<name>__*` will work this session. Both ports come from that vault's own `data.json` (`insecurePort` HTTP, `port` HTTPS), never derived from each other. It checks for a port collision across every vault **before** blaming any per-vault setting - `enableInsecureServer` is not the cause when the losing vault never started a server at all. Not-installed ("there is no bridge") and wrong-vault-answering (authenticates, serves someone else's files) are separate verdicts from down and rejected-key, each with its own fix. Never blocks. |
+| `vault-guard.sh` | `PostToolUse` on `Edit`/`Write`/`MultiEdit` | Enforces the *default* vault's frontmatter contract, ASCII rule, and canvas well-formedness - **the frontmatter and ASCII rules are OFF by default; the canvas shape check is ON** (`checkCanvas` defaults true - a `.canvas` that does not parse opens blank with no error, and checking costs nothing). `/obsidian-vault:init` turns one of the other two on only when it finds the matching rule stated in the target vault's own `CLAUDE.md`. Can block (exit 2) with the specific fix on stderr. Does not apply to a non-default vault. Four basenames - `CLAUDE.md`, `README.md`, `AGENTS.md`, `GEMINI.md` - are excused from *having* frontmatter, and from nothing else: if one of them does carry frontmatter it is still held to the required keys, the title/filename match and the updated date. The ASCII rule still applies to three of the four, because `CLAUDE.md` is separately ASCII-exempt by an older decision. The canvas rule never enters into it: all four are `.md`, and the canvas checks run only on a `.canvas` file. |
+| `vault-capture.sh` | `SessionEnd`, `PreCompact` | Appends one line (session id, cwd, transcript path) to the primary (default) vault's `inbox/pending-reflect.<host>.md` - one queue file per host, so two machines never append to one synced file. The legacy `inbox/pending-reflect.md` is no longer written but is still read, for de-duplication and by the gardener, so an old backlog drains. A payload with no usable session id AND no transcript path (an unparseable hook payload) is refused rather than queued, with the reason on stderr; a payload with a transcript but no session id is still queued, deduped on a hash of trigger+transcript so it is queued once, not once per invocation. This is the only capture owner. Costs nothing, cannot break a session. |
 
-Every script delegates to one Python module. Only the bash wrapper is registered, on every OS
+Every script delegates to one Python module. Each hook is a bash wrapper, on every OS
 (Git Bash on Windows): a `shell: "powershell"` registration exits 127 on a macOS or Linux machine
-without PowerShell (CLDDEV-172). The `.ps1` twins stay in the plugin for their test suites until a
-follow-up removes them.
+without PowerShell (CLDDEV-172), so the `.ps1` twins were removed (CLDDEV-192).
 
 **On Windows the hooks need Git Bash.** Without it Claude Code runs the
 command in PowerShell instead (inferred from the Claude Code docs, not tested).
@@ -282,21 +281,31 @@ python <plugin>/hooks/scripts/vault_ops.py recall --query "<text>" [--vaults A,B
   terms - 1 for a query of one or two terms, 2 for three to five, 3 for six or
   more. `--min-terms N` sets the floor (capped at the term count); `--min-terms 1`
   is the old "any term" rule. An empty answer is an honest "no hit".
-- Ranking is vault priority first, so when the budget runs out the
-  lower-priority vault is the one that loses. Inside a vault: project, then
-  note kind, then score, then path. Project: with `--project crew` (comma-separated,
-  repeatable, case-insensitive) a note whose frontmatter `project:` or any
-  folder of its path is `crew` ranks first (`match`), a note with no project
-  next (`none`), a note whose `project:` names another project last (`other`;
-  ranked last, never dropped). A topic folder that happens to share the
-  project's name also matches; that only promotes a note, never hides one.
-  Kind: `wiki/concepts/` and `wiki/decisions/` notes, then other notes, then
-  `wiki/sessions/` notes (folder names in any letter case). Score is plain text
-  matching per query term: title (frontmatter `title`, else filename) 6, each
-  heading 3 (max 3), each body line 1 (max 5).
-- `--max-chars` (default 4000) bounds `sum(len(line) + 1)` over the results;
-  the last result may be cut short to fit.
-- `--timeout-ms` (default 1500) and 20,000 notes per vault bound the walk.
+- Vault priority comes first. Within a vault, `wiki/concepts/` and
+  `wiki/decisions/` come first, then other notes, then `wiki/sessions/`
+  (case-insensitive). Each tier sorts by descending score, then path.
+- Each term earns 6 for a title hit (frontmatter `title`, else filename),
+  3 per matching heading (up to three) and 1 per matching physical body
+  line (up to five). Multiply each term's points by `log(1 + N/df)` using
+  the natural logarithm. N counts all notes read in that vault. df counts
+  notes with an exact term hit in any field, including notes below the floor.
+  This gives rarer terms more weight.
+- `--project crew` (comma-separated, repeatable, case-insensitive) boosts
+  the total by 20% when frontmatter `project:` or any folder name matches
+  (`match`). Notes with no project (`none`) or another project (`other`)
+  keep their scores. Scores are rounded to two decimal places.
+- Snippets join soft-wrapped prose and select the block matching the most
+  distinct terms. Blank lines, headings, list items, table rows, blockquotes
+  and code fences separate blocks. For blocks longer than 240 characters,
+  start with the first matching sentence and keep following sentences that
+  fit. A longer first sentence can use up to 600 characters, then ends at
+  a word boundary with `...`.
+- `--max-chars` (default 4000) bounds `sum(len(line) + 1)`. The last result
+  drops whole trailing sentences to fit. Only when the first result cannot
+  fit even one sentence may it end early at a word boundary with `...`.
+- Recall scans the vault, using a substring check to skip tokenization of
+  impossible matches. Safety limits are `--timeout-ms` (default 2500, so that it fits inside crew's fixed 4 s, across
+  all vaults) and 20,000 notes per vault.
 - Exit 0 on success (including zero results), 1 when any requested vault
   could not be read, 2 on a usage error. JSON is printed in every non-usage case.
 
@@ -309,7 +318,7 @@ python <plugin>/hooks/scripts/vault_ops.py recall --query "<text>" [--vaults A,B
   "vaults": ["memory", "work"],
   "results": [
     { "vault": "memory", "path": "wiki/concepts/Port collisions break the bridge.md",
-      "title": "Port collisions break the bridge", "score": 23,
+      "title": "Port collisions break the bridge", "score": 9.01,
       "kind": "concept", "project": "none", "matched": 2,
       "snippet": "Two vaults on one port: the loser never binds.",
       "line": "[memory] wiki/concepts/Port collisions break the bridge.md: Two vaults on one port: the loser never binds." }

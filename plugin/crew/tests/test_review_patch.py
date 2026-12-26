@@ -207,6 +207,24 @@ def test_manifest_lists_each_category_correctly(repo, tmp_path):
             "HEAD is on main itself" in manifest["merged_main"]["reason"]) == (False, True)
 
 
+@pytest.mark.parametrize("spelling", ["main", "refs/heads/main", "heads/main"])
+def test_a_commit_made_on_the_integration_branch_is_in_the_bundle(repo, tmp_path, spelling):
+    """CLDDEV-168: `refs/heads/main` left the ticket's own commit on main out."""
+    base = _git(repo, "rev-parse", "HEAD")
+    (repo / "committed.txt").write_text("the ticket's line\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "ticket work on main")
+    (repo / ".crew").mkdir()
+    (repo / ".crew" / "config.json").write_text(
+        json.dumps({"tickets": {"baseBranch": spelling}}), encoding="utf-8")
+
+    result = _run_script(repo, base, tmp_path / "diff.txt", tmp_path / "manifest.json")
+
+    assert result.returncode == 0, result.stderr
+    assert "committed.txt" in _manifest(tmp_path)["committed_files"]
+    assert "+the ticket's line" in (tmp_path / "diff.txt").read_text(encoding="utf-8")
+
+
 def test_bad_base_fails_loudly(repo, tmp_path):
     out, manifest_path = tmp_path / "diff.txt", tmp_path / "manifest.json"
     result = _run_script(repo, "not-a-real-sha", out, manifest_path)
@@ -657,7 +675,8 @@ def test_could_not_tell_bundles_everything_and_says_so(tmp_path):
     patch, m = (tmp_path / "diff.txt").read_bytes(), _manifest(tmp_path)
     assert (result.returncode, [s for s in (b"m v2", b"m2.txt", b"gone.txt", b"r_new.txt")
                                 if s not in patch]) == (0, [])
-    assert (m["merged_main"]["commit"], m["merged_main"]["reason"].startswith("could not tell"),
+    assert (m["merged_main"]["commit"],
+            m["merged_main"]["reason"].startswith("could not tell: HEAD is detached"),
             "merged-main=could-not-tell" in result.stderr) == (None, True, True)
 
 

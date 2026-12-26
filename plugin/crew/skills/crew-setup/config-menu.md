@@ -52,6 +52,8 @@ python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_config_menu.py --root .
   point at `/crew:init` or a new session (platform-sync heals it), rather
   than collecting picks Save would refuse.
 
+If the owner asks about the version check, explain that it removes only safe obsolete defaults, after a backup. Leave held settings for the owner to review.
+
 ## 1. Pick the layer
 
 Ask with AskUserQuestion:

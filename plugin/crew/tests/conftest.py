@@ -14,6 +14,8 @@ import pathlib
 import re
 import shutil
 import site
+import sys
+import sysconfig
 import tempfile
 
 import pytest
@@ -33,6 +35,29 @@ from crew_fixtures import fixture_git_env
 # test child started without `stdin=` then dies with [WinError 6]. See
 # _stdin_guard.py. Done at import so collection-time subprocess calls are safe.
 _stdin_guard.install()
+
+
+@pytest.fixture(autouse=True)
+def _older_trust_rules_alone(request, monkeypatch):
+    """In the scope guard's older trust suites, what must be refused has to be by the older rules: the last
+    reading (CLDDEV-324) would hide a hole in them. It stays on for what must be allowed, and in its own suite."""
+    module = request.module.__name__.rpartition(".")[2]
+    if module.startswith("test_scope_guard_trust") and module != "test_scope_guard_trust_moves" and not re.search(
+            "allow|ordinary", request.node.name.partition("[")[0]):
+        monkeypatch.setattr(sys.modules["scope_moves"].Moved, "refusal", lambda *_args: None)
+
+
+@pytest.fixture(autouse=True)
+def _scripts_read_afresh(monkeypatch):
+    """A hook is a new process, so it starts with nothing read and all of its time (CLDDEV-287). Here one
+    process runs many tests: a test that spends the time, as one does on purpose, left none to a later one
+    that calls `shell_refusal` without `trust_refusal`. The limit is out of reach of a busy machine, so a
+    test of the limit sets its own."""
+    built = sys.modules.get("scope_built")
+    if built is not None:
+        monkeypatch.delenv(built.END_VARIABLE, raising=False)
+        monkeypatch.setattr(built, "SCRIPT_SECONDS", 600.0)
+        monkeypatch.setattr(built, "SCRIPTS", built.Scripts())
 
 
 @pytest.fixture
@@ -187,6 +212,9 @@ def _trust_seam_python(tmp_path_factory):
         pytest.skip("venv has no site-packages directory")
     (found[0] / "_crew_trust_seam.py").write_text(_TRUST_SEAM, encoding="utf-8", newline="\n")
     (found[0] / "_crew_trust_seam.pth").write_text("import _crew_trust_seam\n", encoding="utf-8", newline="\n")
+    # CLDDEV-283: system_site_packages means the BASE interpreter's. A suite run
+    # from a venv (the gate venv) has its packages in that venv, so add it.
+    crew_fixtures.see_outer_venv(found[0], sys.prefix, sys.base_prefix, sysconfig.get_path("purelib"))
     bindir = root / ("Scripts" if os.name == "nt" else "bin")
     if os.name == "nt":
         crew_fixtures.seam_alias_python3(bindir)

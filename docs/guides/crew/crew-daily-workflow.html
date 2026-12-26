@@ -141,7 +141,13 @@ list, a few probes each, kept open while the plan is worked and handed to
 whichever developer types.</p>
 <p><strong>5–6. Tests and docs.</strong> Coverage lands as part of implementing the plan's
 steps. <code>/crew:docs</code> runs next and usually says "none" — most tickets touch no
-document that needs updating. Then <code>crew_gitignore.py check</code> asks whether the
+document that needs updating. Its check runs with <code>--pending-bump</code> here: the version bump
+comes at land (REPO-03), so a changed plugin whose version has not moved yet reads <code>pending
+at land</code> rather than a missing CHANGELOG line, and <code>/crew:done</code> checks again without the flag,
+refusing until the version moved and a line names it, unless a
+<code>changelog.d/</code> part names the plugin and leaves both to the landing. Autopilot's docs phase before review uses
+the same mode, and its check after an accepted review is strict. The flag is ignored on the integration
+branch (<code>main</code>, or the one <code>tickets.baseBranch</code> names) and wherever that branch, or HEAD's, cannot be told. The whole order is in the repository's <code>docs/crew/pre-landing.md</code>. Then <code>crew_gitignore.py check</code> asks whether the
 ticket brought a language or manifest whose ignore patterns are missing: it adds
 them only if the spec's Touch covers <code>.gitignore</code>, and otherwise the PR body lists
 them and the next <code>/crew:onboard</code> adds them.</p>
@@ -371,8 +377,13 @@ work.</p>
 Hand-edit <code>verifyTrust.autoOwners</code> in <code>.claude/crew/config.json</code> under your OS account's
 home directory. The gate ignores <code>CLAUDE_CONFIG_DIR</code>, <code>HOME</code> and <code>USERPROFILE</code> for this lookup.
 Every fetch and push URL must belong to
-a listed owner. The map or fallback smoke script must match the local <code>origin/main</code> tip or its
-merge base with HEAD exactly. The scope guard refuses agent edits to this trust setting.</p>
+a listed owner. The map or fallback smoke script must match the tip of <code>main</code> on origin or its
+merge base with HEAD exactly. The scope guard refuses agent edits to this trust setting.
+The gate reads the tip directly from origin with a read-only query outside the repository.
+It downloads no objects. A local ref or graft cannot establish trust. If origin is offline
+or unreachable, or you have not fetched the tip yet, the gate reports "could not tell"
+and runs nothing. A matching hash approval works offline and makes no request.
+Before it trusts a match, the gate hashes the commits from origin's tip to the matched commit and the trees down to the gate file. A forged or damaged object, or a check that takes more than about 15 seconds, is "could not tell" and nothing runs. Someone running as you can still change the global Git config or OS TLS trust.</p>
 <h3 id="the-contract">The Contract</h3>
 <p>A ticket lives in <code>.work/tickets/&lt;id&gt;/</code> (once done and archived with <code>crew_tracker.py archive</code>, in
 <code>.work/tickets/Complete/&lt;id&gt;/</code>; crew finds it in either place, and a ticket present in both is "could

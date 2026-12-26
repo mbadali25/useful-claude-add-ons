@@ -33,6 +33,7 @@ import time
 import pytest
 
 import crew_fixtures
+import poll_fixtures
 
 import context  # noqa: F401  pylint: disable=unused-import
 
@@ -445,10 +446,13 @@ def test_own_log_and_state_do_not_defeat_the_fingerprint_skip(tmp_path, verbose)
 
 @_no_win_sigterm
 def test_killed_run_still_names_what_it_never_checked(tmp_path):
-    slow = {"paths": ["a.py"], "seconds": 5, "reach": "local", "run": ["sleep 20"], "why": "slow"}
     big = {"paths": ["a.py"], "seconds": 90, "reach": "local", "run": ["echo BIG"], "why": "over budget"}
     outputs = {}
     for verbose in ("1", "0"):
+        # The gate prints its notices before it runs any rule, so a started rule means they are out.
+        started = tmp_path / f"rule-started-{verbose}"
+        slow = {"paths": ["a.py"], "seconds": 5, "reach": "local",
+                "run": [f": > '{started.as_posix()}'; sleep 20"], "why": "slow"}
         root = _repo(tmp_path / verbose, _map_with(slow, big, base=False))
         (root / "a.py").rename(root / "a.py.hold")
         _commit_all(root)
@@ -461,9 +465,12 @@ def test_killed_run_still_names_what_it_never_checked(tmp_path):
             proc.stdin.write('{"session_id":"s1"}')
             proc.stdin.close()
             proc.stdin = None
-            time.sleep(4)
+            poll_fixtures.poll_until(lambda s=started, p=proc: s.exists() or p.poll() is not None,
+                                     done=bool, timeout=_T)
+            reached = started.exists()
             proc.send_signal(signal.SIGTERM)
             _, err = proc.communicate(timeout=_T)
+        assert reached, f"the gate never started the slow rule (exit {proc.returncode}, limit {_T}s): {err}"
         outputs[verbose] = err
 
     for marker in ("deferred to /crew:verify", "permanently over budget"):

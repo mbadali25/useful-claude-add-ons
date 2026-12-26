@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Regression suite for the python-resolver WRAPPERS on the plugin's three
-# non-blocking hooks: bridge-status.sh/.ps1 (SessionStart) and
-# vault-capture.sh/.ps1 (SessionEnd/PreCompact). test_vault_guard_sh.sh covers
+# non-blocking hooks: bridge-status.sh (SessionStart) and vault-capture.sh
+# (SessionEnd/PreCompact). test_vault_guard_sh.sh covers
 # the one hook that CAN block; until this file existed, nothing exercised
 # python resolution on the other three at all - which is exactly the gap
 # .crew/codemap/obsidian-vault.md's Landmines section names: "the two
@@ -25,9 +25,7 @@ set -uo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BRIDGE_SH="$DIR/bridge-status.sh"
-BRIDGE_PS1="$DIR/bridge-status.ps1"
 CAPTURE_SH="$DIR/vault-capture.sh"
-CAPTURE_PS1="$DIR/vault-capture.ps1"
 
 PY=""
 for cand in python3 python py; do
@@ -51,9 +49,6 @@ winpath() {
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-# pwsh's startup profile goes in this run's own dir, never the shared
-# ~/.cache/powershell one that concurrent pwsh race on (L-0557). pwsh creates it.
-export XDG_CACHE_HOME="$work/xdg-cache"
 
 # ---------------------------------------------------------------- fixtures --
 mkdir -p "$work/tools"
@@ -199,29 +194,6 @@ run_sh_stdin() {
   ERR="$(cat "$errf")"
 }
 
-run_ps1() {
-  local script="$1" path="$2"; shift 2
-  local outf="$work/.out" errf="$work/.err"
-  # OS=Windows_NT is set deliberately, same reasoning as
-  # test_vault_guard_sh.sh: a flavour guard standing this script down off
-  # Windows must never silently stop this suite from testing anything.
-  PATH="$path:$PWSH_DIR" HOME="$home_win" TMPDIR="$tmpdir_win" OS="Windows_NT" \
-    "$PWSH" -NoProfile -File "$script" "$@" < /dev/null > "$outf" 2> "$errf"
-  RC=$?
-  OUT="$(cat "$outf")"
-  ERR="$(cat "$errf")"
-}
-
-run_ps1_stdin() {
-  local script="$1" path="$2" payload="$3"
-  local outf="$work/.out" errf="$work/.err"
-  PATH="$path:$PWSH_DIR" HOME="$home_win" TMPDIR="$tmpdir_win" OS="Windows_NT" \
-    "$PWSH" -NoProfile -File "$script" < <(printf '%s' "$payload") > "$outf" 2> "$errf"
-  RC=$?
-  OUT="$(cat "$outf")"
-  ERR="$(cat "$errf")"
-}
-
 ok() { PASS=$((PASS+1)); }
 bad() { FAIL=$((FAIL+1)); echo "FAIL: $1"; }
 
@@ -341,105 +313,6 @@ run_sh "$CAPTURE_SH" "$TOOLS" --selftest
 check_exit "no interpreter: stand down" 0
 check_err_has "and the message is the ABSENCE one, distinct from the stub one" \
   "no python3/python/py interpreter found on PATH"
-
-# ============================================================== .ps1 flavour
-PWSH="$(command -v pwsh 2>/dev/null || true)"
-if [ -n "$PWSH" ]; then
-  # Isolated, not $(dirname "$PWSH") directly: on GitHub's ubuntu-latest image
-  # pwsh lives at /usr/bin/pwsh, which is also where the system's real
-  # python3 lives - appending that whole directory to a fixture PATH meant to
-  # simulate "no usable interpreter" leaks a real, working python3 into every
-  # such case, so the guard finds it, runs for real, and every must-refuse
-  # case turns into a false PASS-through instead of the expected stand-down.
-  # A directory holding nothing but a symlink to pwsh keeps the fixture PATH
-  # able to launch pwsh without also handing it a real interpreter.
-  PWSH_DIR="$work/pwsh-only"
-  mkdir -p "$PWSH_DIR"
-  ln -sf "$PWSH" "$PWSH_DIR/pwsh"
-
-  echo "== bridge-status.ps1: the same verdicts, PowerShell flavour =="
-
-  sid_ps1="bridge-status-ps1-test-$$"
-  rm -f "$tmpdir/obsidian-vault-bridge-status-$sid_ps1.claim"
-  run_ps1_stdin "$BRIDGE_PS1" "$realpath_dir:$TOOLS" "{\"session_id\": \"$sid_ps1\"}"
-  check_exit "ps1: no vault configured, still a clean no-op" 0
-  if [ -f "$tmpdir/obsidian-vault-bridge-status-$sid_ps1.claim" ]; then ok
-  else bad "ps1: the interpreter actually ran (claim marker was not written)"
-  fi
-
-  run_ps1 "$BRIDGE_PS1" "$store_dir:$TOOLS"
-  check_exit "ps1: the Store stub is refused, not invoked" 0
-  check_err_has "ps1: and stderr says no candidate was usable" \
-    "no candidate is a usable interpreter"
-
-  run_ps1 "$BRIDGE_PS1" "$silent_dir:$TOOLS"
-  check_exit "ps1: a silent exit-0 stub is refused" 0
-  check_err_has "ps1: and refusing it is reported" "no candidate is a usable interpreter"
-
-  run_ps1 "$BRIDGE_PS1" "$liar_dir:$TOOLS"
-  check_exit "ps1: a stub that prints a plausible path is refused" 0
-  check_err_has "ps1: and refusing it is reported" "did not answer the interpreter probe"
-
-  sid_ps1_winapps="bridge-status-ps1-winapps-test-$$"
-  rm -f "$tmpdir/obsidian-vault-bridge-status-$sid_ps1_winapps.claim"
-  run_ps1_stdin "$BRIDGE_PS1" "$real_winapps_bridge_dir:$TOOLS" "{\"session_id\": \"$sid_ps1_winapps\"}"
-  check_exit "ps1: a working interpreter under WindowsApps still runs" 0
-  if [ -f "$tmpdir/obsidian-vault-bridge-status-$sid_ps1_winapps.claim" ]; then ok
-  else bad "ps1: the WindowsApps-path interpreter actually ran (claim marker was not written)"
-  fi
-
-  run_ps1 "$BRIDGE_PS1" "$TOOLS"
-  check_exit "ps1: nothing named python: stand down" 0
-  check_err_has "ps1: and the ABSENCE message is the distinct one" \
-    "no python3/python/py interpreter found on PATH"
-
-  echo "== vault-capture.ps1: the same verdicts, PowerShell flavour =="
-
-  # vault-capture.ps1 always `exit 0` after invoking python (pre-existing,
-  # not this ticket's scope - filed in TODO.md), unlike vault-capture.sh's
-  # `exec`, which makes the shell's own exit code python's. So the PROOF the
-  # interpreter ran is the stderr text alone here, not the exit code.
-  run_ps1 "$CAPTURE_PS1" "$realpath_dir:$TOOLS" -Trigger "--selftest"
-  check_exit "ps1: no vault configured, still exits 0 (pre-existing; see TODO.md)" 0
-  check_err_has "ps1: but --selftest still says FAIL on stderr, proving python ran" \
-    "no vault resolved"
-
-  run_ps1 "$CAPTURE_PS1" "$store_dir:$TOOLS" -Trigger "--selftest"
-  check_exit "ps1: SessionEnd/PreCompact cannot block; the stub still must not run" 0
-  check_err_has "ps1: and stderr says no candidate was usable" \
-    "no candidate is a usable interpreter"
-  check_err_lacks "ps1: and it is not the vault-resolution failure (python never ran)" \
-    "no vault resolved"
-
-  run_ps1 "$CAPTURE_PS1" "$silent_dir:$TOOLS" -Trigger "--selftest"
-  check_exit "ps1: a silent exit-0 stub is refused" 0
-  check_err_has "ps1: and refusing it is reported" "no candidate is a usable interpreter"
-
-  run_ps1 "$CAPTURE_PS1" "$liar_dir:$TOOLS" -Trigger "--selftest"
-  check_exit "ps1: a stub that prints a plausible path is refused" 0
-  check_err_has "ps1: and refusing it is reported" "did not answer the interpreter probe"
-
-  run_ps1 "$CAPTURE_PS1" "$real_winapps_capture_dir:$TOOLS" -Trigger "--selftest"
-  check_exit "ps1: a working interpreter under WindowsApps still exits 0 (pre-existing)" 0
-  check_err_has "ps1: but --selftest still says FAIL, proving python ran" "no vault resolved"
-  check_err_lacks "ps1: and it is NOT rejected as an unusable candidate" \
-    "no candidate is a usable interpreter"
-
-  run_ps1 "$CAPTURE_PS1" "$TOOLS" -Trigger "--selftest"
-  check_exit "ps1: nothing named python: stand down" 0
-  check_err_has "ps1: and the ABSENCE message is the distinct one" \
-    "no python3/python/py interpreter found on PATH"
-else
-  # Counted, not just printed: run-tests.sh's `sh_suite` folds this whole
-  # file into one PASS on a clean exit, and only echoes this script's OWN
-  # stdout when it FAILS - so on a host with no pwsh, every .ps1 case above
-  # (10 of them) was silently never run, and the parent's RESULT line looked
-  # identical to a run where they all passed. Folding this into $SKIP, not
-  # $PASS, and printing it in OUR OWN "RESULT" line is what lets run-tests.sh
-  # forward a real count instead of manufacturing a false "all clear".
-  SKIP=$((SKIP+1))
-  echo "SKIP: bridge-status.ps1 / vault-capture.ps1 - no pwsh on PATH (12 cases not run)"
-fi
 
 echo
 echo "RESULT: $PASS passed, $FAIL failed, $SKIP skipped"

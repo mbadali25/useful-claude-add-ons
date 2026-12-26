@@ -707,5 +707,11 @@ def _merged_field(merged):
     return " merged-main=could-not-tell" if merged["commit"] is None else " merged-main=none"
 
 
+def is_null_id(object_id):
+    """True for git's null object id (an absent side of a raw diff entry): all
+    zeros, 40 in a SHA-1 repository and 64 in a SHA-256 one (CLDDEV-280)."""
+    return object_id in ("0" * 40, "0" * 64)
+
+
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))

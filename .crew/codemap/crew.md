@@ -220,6 +220,8 @@ Row counts per event, with the registration timeout `event_timeout` gives (large
 | `Notification` | 1 | 25 | `notify` (extra arg `hook`) |
 | `Stop` | 3 | 610 | `verify-gate`, `context-watch`, `completion-audit` |
 
+After the `platform-sync` claim, `crew_platform.main` runs `_sync` then `crew_config_upgrade.on_session_start`. Per-layer `config-doctor-version` markers gate `crew_config_fix.run(auto=True)`. Only listed safe tombstones are removed, after a backup, with no receipt writes; the machine file is held while `guards.git.allow` is set or a confirmation is pending.
+
 `select` (`:124`, pure) picks the rows for one payload (matcher per Claude Code's rule in `matches`,
 `:108`; an unreadable tool name runs every row of the event; identical argv run once; a row's `codex`
 field is the Codex-harness matcher, `None` meaning not registered there). `dispatch` (`:464`) runs the
@@ -245,6 +247,18 @@ row `completion-audit.sh` is also in `DIRECT` (accept `(0, 2)`); the dispatcher 
 marker on that and on a verdict, never on a timeout. `_audit_scope_unknown` (`CLAUDE_PROJECT_DIR` unset/empty, or `_audit_tmp` cannot
 name the wrapper's `${TMPDIR:-/tmp}`: `TMPDIR` set to a missing directory, or unset/empty without an absolute, drive-qualified `CREW_HOOK_POSIX_TMP`
 directory, which `crew-hook.sh` sets to `/tmp` on the dispatcher's command line since crew 1.3.147) makes `direct_plan` return None, so the wrapper keeps the whole sequence. Test: `plugin/crew/tests/test_crew_hook_stop_native.py`.
+DERIVED (B-124 / CLDDEV-124, at main 706c3774f plus this branch, not at this file's anchor, which is not moved; `plugin/crew/hooks/scripts/crew_hook.py`): an ARMED `Stop` whose strict Git Bash probe is kind
+`unknown` no longer returns `_no_bash` before any row runs (`dispatch`, `:839`, the branch at `:892-895`); `absent`, `broken`, every other event and an
+unarmed repo still do. The rows with a believed direct route (the completion audit) run; each row that needs bash gets an
+`unchecked` result from `run_wrapper` (`:932`) and is never spawned (never the completion audit: an audit with no verdict stays a fault); `_settle` (`:1087`) hands them to `_settle_stop_unknown`
+(`:1179`): a real block or a fault in a row that ran still exits 2 with an `UNKNOWN (Git Bash could not be told, not a pass)`
+notice; otherwise `_stop_unknown_verdict` (`:1151`) lets through a continuation by verify-gate.sh's own narrow rule
+(`_gate_continuation` `:629`, the two literal spellings before the first NUL, deliberately not `_STOP_ACTIVE`), blocks a fresh Stop
+up to `UNKNOWN_STOP_BLOCKS` (`:638`, 2) per session and project, then lets it through with a `systemMessage`. The count is a file
+`<tempdir>/crew-stop-unknown.<sid>-<cksum(normcase(abspath(root)))>` (`_stop_unknown_path` `:642`; `_stop_unknown_read` `:659` reads 8 bytes and accepts only 1-6 digits, so a longer file is never cut into a valid-looking prefix; `dispatch(stop_state=)` points
+it elsewhere), unreadable, unnamable or not exactly the digits crew wrote is could-not-tell and blocks, and a Stop whose probe answered removes it, or resets it to 0 when it cannot (`_stop_unknown_clear` `:691`, called at `:897`). Each
+outcome writes a `gitbash-unknown` row through `crew_config._log_guard` (`_stop_unknown_log` `:1140`). The LKG-before-probe idea is out of scope
+(the cache lives in `crew_shell.py`, outside the harness). Test: `plugin/crew/tests/test_crew_stop_unknown.py`.
 Tests: `test_crew_hook_direct.py`. With no usable python `crew-hook.sh` runs the event's `.sh` scripts directly from a static
 list and `crew-hook.ps1` fails an armed repo closed on the three blocking events. Tests:
 `plugin/crew/tests/test_crew_hook_parity.py`, `test_crew_hook_merge.py`, `test_crew_hook_faults.py`,
@@ -494,7 +508,9 @@ since review round 2); interpreter code (`python -c`, `node -e`, a heredoc into 
 start a process and names the tool or builds its name (`_code_verdict`, narrowed by L-0871: python and node with no
 mention and no built name pass, whatever they import; see the L-0871 note at the end of this file; `_interpreter_names`, which the precise
 path also asks through `_TerraformTool.interpreted`); awk and sed programs that can start a
-process (`_stream_editor_names`, fallback only, review round 3); a program by path under a
+process (`_stream_editor_names`, fallback only, review round 3; `command_trigger` lets one exact
+whole-line grammar past it, a sed range numbered by `grep -n`, `_numbered_range_line`, CLDDEV-247,
+asked of the raw Bash command only, never of a nested script); a program by path under a
 run-time directory, trusted only without a changing verb and without a write into it on the line
 (`_path_program_trusted`, asked by `_fallback_command` and the hole's `_hole_known`); and Step 8's any-word trigger, `crew_guards.names_terraform`
 (`:1470`), only for a line that hands text to a shell or when the splitter itself gives up. PowerShell lines use the same command-word rule since Step 10, `crew_guards.ps_trigger`
@@ -533,6 +549,47 @@ before the subcommand (`crew_guards.tf_skip_options` `:4129`, terragrunt's boole
 options as GNU getopt does (`crew_guards.skip_wrapper_options` `:4189`, through `wrapper_rest`
 `:4358`): `xargs`, `parallel` and `sem` with complete tables (`WRAPPER_TABLES` `:4341`),
 `aws-vault exec` and `unbuffer` by `unwrap_listed` (`:4395`). DERIVED from the code cited.
+
+**Arithmetic shifts (CLDDEV-299, DERIVED on the ticket's commit, not re-anchored).** The bash readers of
+`cloud_guard.py` (`_lex_bash`), `env_guard.py` (`_BashReader`), `crew_guards.py` (`_GateReader`,
+`_CommandSplitter`) and `crew_trailers.py` (`_strip_bodies`) take the `<<` of `((x=1<<2))` for a
+here-document. `plugin/crew/hooks/scripts/crew_arith.py` `shifts_as_words` returns the text with each
+arithmetic `<<` as underscores, and each guard judges that copy as well as the text as written
+(`scan`, `_bash_text`, `_bash_trigger`, `_both_readings`), so it can only add a refusal. At the top
+level `scan` also judges the text of a here-document that has no end line.
+
+**Subshells that look like arithmetic (CLDDEV-305, DERIVED on the ticket's commit, not re-anchored).**
+`env_guard.findings` judges text that can hold a substitution twice: with `_BashReader(subshells=True)`, where
+`_arith_end` decides whether a `((` or `$((` is arithmetic and `parse` keeps the open `(` and `case` in
+`inside`, so a `)` no longer ends a substitution early; and as before. The labels are joined, so the newer
+reading can only add a refusal; the older is skipped once the newer says `could-not-tell:nesting`. `expansions`
+reads a here-document body or the inside of `${ }` with its quotes as written. `_Ctx.subshells` carries the
+choice into nested text. `cloud_guard.py` has its own `_is_arith`.
+
+**The exact reading (CLDDEV-311, DERIVED on the ticket's commit, not re-anchored).** `env_guard.findings` judges
+text that holds a `(`, a backtick, a backslash or a `{` once more, last, with a `_Ctx(exact=True)` of its own.
+There `_BashReader._exact_braces` ends a `${ }` where bash does, reading each substitution once in place, and
+`_other_shell_text` sets `_Ctx.posix` for text handed to a shell that is not in `_ARITH_SHELLS`, where a `((` is
+two subshells. The older readings and their state are untouched.
+
+**The readings for other shells (CLDDEV-316, DERIVED on the ticket's commit, not re-anchored).** When every
+reading above allows the text, `env_guard.findings` makes up to two more, each a `_Ctx(True, True, extra=...)`:
+`"dash"` when `_other_shell_text` was given a shell other than bash (`_Ctx.other_shell`), where a shell outside
+`_AMP_SHELLS` has no `&>` and no `$'...'`; and `"posix"` when `_note_posix` saw a word holding `posix`
+(`_Ctx.names_posix`), where a `'` in a quoted `${ }` is a character everywhere. They only run on allowed text, so
+they can only add a refusal. `_h_busybox`, `_h_flock`, `_h_script` and `_h_sudo` hand their words on; the first
+three return False, so the operand check of the program itself still runs.
+
+**Time on a padded line (CLDDEV-307, DERIVED on the ticket's commit, not re-anchored).** The
+questions `crew_guards.py` and `crew_dispatch.py` ask of the whole line once per command on it are pure
+functions remembered by `functools.lru_cache` (`_LINE_CACHE` entries); a new one asked per command belongs
+there too. `_resolved_vars` returns one `_Known` view per command over one shared dict, and `_writes_near`
+keeps on it how far the line's written places are already cleared. `cloud_guard._spend` counts the
+characters `_split` reads, re-reads included: past `READ_FACTOR` times the text (`READ_FLOOR` at least)
+`scan` returns an `UNREADABLE_RULE` finding. `_WRAPPED_RUNNERS` bounds the interpreters read behind one
+wrapper (fallback reader only), and `_NestedFinds` the finds read inside one another, in both readers. Some
+shapes stay quadratic; crew's README lists the known ones. `plugin/crew/tests/test_guard_linear.py` counts executed lines at two sizes and compares 1,500
+generated lines with the answers recorded before the change.
 
 **The ratchet registry (`_RATCHETED`, `plugin/crew/hooks/scripts/crew_config.py:3058-3187`)
 now holds 16 keys** (`len(crew_config._RATCHETED)`, executed 2026-10-22), built in several steps (a
@@ -1147,11 +1204,12 @@ guard can read; a Windows CopyFile restore carries ChangeTime over.
 
 anchor for this section: 170d4c4b2
 
-- DERIVED `plugin/crew/hooks/scripts/crew_reaper.py:356` `decide` returns one of kill, skip, report, leave, ignore for a process; a live parent (`parent_state`, `:301`) is never `kill`, a protected process or one with a protected or unlisted child is `skip`.
-- DERIVED `crew_reaper.py:447` `run(cfg, apply=False, ..., pids=None)` takes two snapshots a sample apart, judges only allow-listed images (`image_allowed`) and kills nothing unless `apply`; `pids` restricts a pass (the tests use it).
-- DERIVED `crew_reaper.py:126` `load_config` reads the machine file's `reaper` block only; a repo value is never read.
-- DERIVED `crew_reaper.py:318` `self_matching_watcher` finds `until/while ... pgrep -f PATTERN` loops whose pattern matches the loop's own command line.
-- DERIVED `crew_reaper.py:498` `task_command` builds (does not run) the per-user `schtasks` argv; `:528` `maybe_spawn_for_session` is the opt-in detached call `crew_context.py:1344` makes at SessionStart.
+- DERIVED `plugin/crew/hooks/scripts/crew_reaper.py:368` `decide` returns one of kill, skip, report, leave, ignore for a process; a live parent (`parent_state`, `:308`) is never `kill`, a protected process or one with a protected or unlisted child is `skip`.
+- DERIVED `crew_reaper.py:473` `run(cfg, apply=False, ..., pids=None)` takes two snapshots a sample apart, judges only allow-listed images (`image_allowed`) and kills nothing unless `apply`; `pids` restricts a pass (the tests use it).
+- DERIVED `crew_reaper.py:349` `descendants` puts a child in the kill tree only when `parent_alive` holds (CLDDEV-289: a reused parent id adopts nothing), while the protected/unlisted skip follows parent ids alone; `decide` ends nothing in a tree with a missing start time, and `run` rechecks each child with `same_process` before killing it.
+- DERIVED `crew_reaper.py:128` `load_config` reads the machine file's `reaper` block only; a repo value is never read.
+- DERIVED `crew_reaper.py:325` `self_matching_watcher` finds `until/while ... pgrep -f PATTERN` loops whose pattern matches the loop's own command line.
+- DERIVED `crew_reaper.py:529` `task_command` builds (does not run) the per-user `schtasks` argv; `:559` `maybe_spawn_for_session` is the opt-in detached call `crew_context.py:1344` makes at SessionStart.
 - DERIVED `plugin/crew/hooks/scripts/crew_selflimit.py:56` `arm` starts a daemon timer that `os._exit(124)`s; called at `cloud_guard.py:3396`, `env_guard.py:2452`, `role_write_guard.py:689`, `_promote_gate.py:826`, `crew_context.py:1330`. 124 is an undecided exit to `crew_hook._settle`, the same fail-closed path as a timeout.
 - JUDGEMENT `scope_guard.py`, `approval_hook.py` and `crew_hook.py` are review-harness paths (`HARNESS` in `scripts/check-tooling-pr.py`) that must land alone, so they carry no self-limit yet.
 - JUDGEMENT the host-local task `CrewOrphanCygpathSweep` lives outside this repo; the reaper covers its cygpath case through the `cygpath` allow-list entry but does not replace or edit it.
@@ -1436,40 +1494,43 @@ harness path, so they land in their own lane.
 
 **The delta gate (L-0522).** DERIVED (re-found by content on rush/h3-review). `check_receipt`
 (`plugin/crew/hooks/scripts/review_ledger.py:869`, `base_sha=None`) runs check E
-(`review_delta.excluded_check`, `plugin/crew/hooks/scripts/review_delta.py:277`, called at
+(`review_delta.excluded_check`, `plugin/crew/hooks/scripts/review_delta.py:279`, called at
 `review_ledger.py:894`) before EITHER success return: `.work`, `graphify-out` and
 `.crew/metrics.md` diffed over receipt base -> reviewed head, reviewed head -> HEAD and reviewed
-head -> the index (`index_tree` `review_delta.py:192`), only `EXCLUDED_EXCEPTIONS` (`:89`, the two
+head -> the index (`index_tree` `review_delta.py:194`), only `EXCLUDED_EXCEPTIONS` (`:91`, the two
 graph files, status M, mode 100644, not binary) allowed. L-0739, DERIVED: the bundle appends the
 committed text changes under `review_patch.INCLUDABLE` (`.work`, `.crew/metrics.md`,
 `plugin/crew/hooks/scripts/review_patch.py:168`) from base -> HEAD's commit trees
 (`included_patch` `:384`, appended at `:384`; `included_entries` `:375` drops what
 `why_not_included` `:356` names - binary, non-100644, ignored per `git check-ignore --no-index`);
-the first range of check E (`_excluded_problem` `review_delta.py:236`) passes those, then
-`_bundle_carried` (`:265`) requires the receipt's hash to be the reviewed head's rebuilt bundle or
-today's; `reviewed_bundle` (`:202`) and `delta` (`:372`) carry the same section (`reviewed_bundle` takes a `merged` pin since L-0770). JUDGEMENT: an
+the first range of check E (`_excluded_problem` `review_delta.py:238`) passes those, then
+`_bundle_carried` (`:267`) requires the receipt's hash to be the reviewed head's rebuilt bundle or
+today's; `reviewed_bundle` (`:204`) and `delta` (`:374`) carry the same section (`reviewed_bundle` takes a `merged` pin since L-0770). JUDGEMENT: an
 empty section leaves the bundle bytes unchanged, so pre-L-0739 receipts stay valid. On a hash
 mismatch `review_delta.judge`
-(`:721`, called at `review_ledger.py:910`) decides: the reviewed head rebuilds the reviewed
-bundle through T-0100's rule (`reviewed_bundle` `:202`, `review_patch._ticket_base_tree` with
+(`:723`, called at `review_ledger.py:910`) decides: the reviewed head rebuilds the reviewed
+bundle through T-0100's rule (`reviewed_bundle` `:204`, `review_patch._ticket_base_tree` with
 `head=` at `plugin/crew/hooks/scripts/review_patch.py:403`, `merged_main.resolve(..., head)` at `:415` unless a `merged` pin is passed), is
 an ancestor of HEAD, the integration base is the pinned `base_sha` or the train entry's ref
-(`integration_ref` `:317`; never `_default_ref`) -- A-0012, DERIVED: when the reviewed head is inside `scope_base.base_branch`, `review_delta.landing` finds its landing merge (`crew_refresh_check._landing`) and pins the rebuild at `merge-base <head> <merge^1>`; a HEAD inside that ref too takes `merge^1` as the integration base in place of the train entry; `_lands_as_reviewed` keeps a reviewed path absent from the current delta whose HEAD entry is the reviewed new side (`merged` in the detail) -- one merge base, a clean checkout
-(`_clean_head_tree` `:343`, `checkout_problem` `:354`), then the per-path interdiff of the
+(`integration_ref` `:319`; never `_default_ref`) -- A-0012, DERIVED: when the reviewed head is inside `scope_base.base_branch`, `review_delta.landing` finds its landing merge (`crew_refresh_check._landing`) and pins the rebuild at `merge-base <head> <merge^1>`; a HEAD inside that ref too takes `merge^1` as the integration base in place of the train entry; `_lands_as_reviewed` keeps a reviewed path absent from the current delta whose HEAD entry is the reviewed new side (`merged` in the detail) -- one merge base, a clean checkout
+(`_clean_head_tree` `:345`, `checkout_problem` `:356`), then the per-path interdiff of the
 reviewed bundle's base tree -> reviewed head against base -> `HEAD^{tree}`: byte identity outside
-the allowlist (`_match` `:394`, `fnmatchcase`); code maps, rules and diagrams compared with only
-their anchor sha normalised (`_anchor_normalised` `:433`; a failure there is `ANCHORED_BEYOND`
-`:76`); manifests compared as raw bytes outside the bumped plugin's version tokens
-(`_manifest_version_only` `:621`, `_json_spans` `:499`). `review_run.preflight` short-circuits a
+the allowlist (`_match` `:396`, `fnmatchcase`); code maps, rules and diagrams compared with only
+their anchor sha normalised (`_anchor_normalised` `:435`; a failure there is `ANCHORED_BEYOND`
+`:78`); manifests compared as raw bytes outside the bumped plugin's version tokens
+(`_manifest_version_only` `:623`, `_json_spans` `:501`). `review_run.preflight` short-circuits a
 delta-kept CLEAN only when `review_gate.accepted_state` is VERIFIED or NO_GATE
 (`plugin/crew/hooks/scripts/review_run.py`); `crew_autopilot` stops for a human on
 `ANCHORED_BEYOND` before the budget refusal (`plugin/crew/hooks/scripts/crew_autopilot.py:1273`)
 and routes a stale artifact after review to its refresh, then stops (`:1312`); both answers'
-words are `review_delta.beyond_anchor_stop` (`:696`) and `after_review_refresh` (`:704`), since
+words are `review_delta.beyond_anchor_stop` (`:698`) and `after_review_refresh` (`:706`), since
 `crew_autopilot.py` sits at max-module-lines. JUDGEMENT: the gate binds its integration ref to the
 merge-train entry, so in a clone whose train is not armed it reads stale on every catch-up
 (fail-closed, owner decision 2026-10-03). Nothing passes `base_sha` yet (L-0522 PR 3 wires
 `check_land`).
+CLDDEV-280, DERIVED: a commit id here and in `review_status.py` is 40 or 64 hex, matched in
+full (`_FULL_SHA` `review_delta.py:93`); an anchor id is 7-40 or 64 (`_ANCHOR_ID` `:94`);
+git's null id is 40 or 64 zeros (`review_patch.is_null_id`, which `review_checks.py` uses too).
 
 **Review closure (L-0510, crew 1.0.94).** DERIVED at the anchor below. `_review_phase`
 (`plugin/crew/hooks/scripts/crew_autopilot.py:1437`) asks `review_ledger.receipt_stands`
@@ -2052,14 +2113,15 @@ JUDGEMENT (carried, not re-verified at `bdde58724`, L-0928): the behaviour prose
 Changed since `f2bb919b` by T-0003 (crew 1.0.35, `a1828a5d`), re-read at the
 cited lines: `_ENDPOINTS_PATH_PARTS`
 (`plugin/crew/hooks/scripts/crew_endpoints.py:49`), `declare_endpoint`
-(`:566`), `infer_endpoints` (`:734`), `gizmoduck_installed` (`:822`),
-`_is_monorepo` (`:904`), `scan_artifact_path` (`:991`), `record_scan_artifact`
-(`:1044`), `_endpoint_needle` (`:1128`), `_artifact_confirms_scan` (`:1163`),
-`read_endpoints` (`:1248`). The two read-modify-write paths,
+(`:615`), `infer_endpoints` (`:787`), `gizmoduck_installed` (`:875`),
+`_is_monorepo` (`:957`), `scan_artifact_path` (`:1044`), `record_scan_artifact`
+(`:1097`), `_endpoint_needle` (`:1184`), `_artifact_confirms_scan` (`:1219`),
+`read_endpoints` (`:1304`). The two read-modify-write paths,
 `declare_endpoint` and `record_scan_artifact`, now hold an OS advisory lock on
 a persistent `.crew/endpoints.json.oslock` across the whole cycle (comment at
-`:258-290`; `_acquire_endpoints_lock`, `:510`), and a lock or write failure is
-returned as an error rather than reported as a landed write -
+`:307-339`; `_acquire_endpoints_lock`, `:559`), and a lock or write failure is
+returned as an error rather than reported as a landed write (since CLDDEV-317 so is
+a ledger that is there but cannot be read or parsed: `_ledger_refusal`) -
 `crew_state.py`'s `--record-scan-artifact` exits 3 on it
 (`plugin/crew/hooks/scripts/crew_state.py:3189-3197`). Function bodies past
 those lines were not read. `.crew/endpoints.json` still does not exist in this
@@ -2601,6 +2663,9 @@ commands call, not a hook - no `TABLE` row runs it (`plugin/crew/hooks/hooks.jso
   docstring); a graph restored by hand from an older commit beside a newer manifest would read
   confirmed. T-0063's sabotage mutations wait for their own harness lane
   (`plugin/crew/tests/sabotage*.py` is in `scripts/check-tooling-pr.py`'s HARNESS).
+  With no `graph.json` the graph is `not applicable` unless git tracks `GRAPH_REPORT.md`
+  (CLDDEV-276, `_graph_entry`): then changed code reads `stale`, refreshable, and a failed
+  `ls-files` reads `unknown`.
 - `/crew:implement` step 6 (`plugin/crew/commands/implement.md`) runs
   it after `/crew:docs` and before `/crew:review` (`:94`), runs each named
   refresh, commits, and re-runs until `fresh`; `fresh-uncommitted` means commit the listed
@@ -2609,10 +2674,33 @@ commands call, not a hook - no `TABLE` row runs it (`plugin/crew/hooks/hooks.jso
   and refuses on `stale`, `unknown` or (T-0063) `fresh-uncommitted` without refreshing (`:57-58`);
   a `fresh-uncommitted` goes back to implement to commit, which keeps check 1's receipt.
 - DERIVED (L-0753). Checks 4 and 5 judge one set, `own_changes`
-  (`plugin/crew/hooks/scripts/crew_refresh_check.py:1673`): before landing the completion audit's
+  (`plugin/crew/hooks/scripts/crew_refresh_check.py:1849`): before landing the completion audit's
   merged-main set; after landing the paths the landing merge (first commit on the ref's
   first-parent line holding the receipt head) brought; could-not-tell is every path since the
-  base. Check 5's CHANGELOG reads that range (`plugin/crew/hooks/scripts/crew_docs_check.py:301`).
+  base. Check 5's CHANGELOG reads that range (`_changelog_rows`, `plugin/crew/hooks/scripts/crew_docs_check.py:520`).
+- DERIVED (CLDDEV-162; lines at branch `feat/clddev-162-batch-lane-done`, not at this file's
+  anchor). When that landing merge brought in a batch branch, `_landed_batch` (`plugin/crew/hooks/scripts/crew_refresh_check.py:1784`)
+  and `_batch_lane` (`:1742`) find this ticket's own commits on it, `own_changes` keeps only the paths
+  those commits changed, and `_batch_row` (`plugin/crew/hooks/scripts/crew_docs_check.py:431`)
+  accepts only this lane's own `#### ` part under the batch's version. On a batch branch that has
+  not landed the row is `unknown` (`_unlanded_batch`). Narrative: `docs/crew/pre-landing.md`.
+- DERIVED (pre-landing mode, owner decision 2026-12-01; lines at branch `feat/clddev-162-batch-lane-done`,
+  not at this file's anchor). The CHANGELOG row also compares each changed entry's version at the
+  range's start (`_start_versions`, `plugin/crew/hooks/scripts/crew_docs_check.py:458`) with its end:
+  equal and non-empty is `MISSING` (no version bump) whatever the CHANGELOG says (`_unbumped_row`, `:471`; a `changelog.d/`
+  part naming the entry reads `updated` instead, CLDDEV-161, `_fragment_parts` `:396`),
+  except under `--pending-bump` (`:967`) on a range own_changes told and reports `landed` False (`:558`),
+  where it reads `pending at land`. A differing version must be a plain semver strictly higher
+  (`_semver_key` `:488`, `_moved_row` `:501`), and a bump on a range own_changes could not tell (`told`
+  False, set by `_full`, `plugin/crew/hooks/scripts/crew_refresh_check.py:1798`) or on the integration
+  branch is `unknown` (`_unattributed`, `:831`). The flag is ignored on the integration branch
+  (`scope_base.base_branch`'s, resolved to a branch by `rev-parse --symbolic-full-name` and `git remote` in
+  `integration_branch_names`, `plugin/crew/hooks/scripts/crew_refresh_check.py:1804`, or `main`; full refs from
+  `symbolic-ref -q HEAD`) and when either cannot be
+  told (`_head_ref` `:778`, `_on_integration_branch` `:794`).
+  `/crew:implement` step 6, `/crew:docs <id>` and autopilot's pre-review docs phase
+  (`plugin/crew/hooks/scripts/crew_autopilot_docs.py:113`, and its tracker attempt `:196`) pass it;
+  `/crew:done` check 5 and autopilot's after-receipt check do not. Narrative: `docs/crew/pre-landing.md`.
   Check 2's `ci_receipt.check` falls back to a same-tree parent only when HEAD has no run
   (`plugin/crew/hooks/scripts/ci_receipt.py:495`).
 - `REFRESH_ARTIFACT_PATHS` (`plugin/crew/hooks/scripts/crew_refresh_check.py:291-297`: the code map,
@@ -2893,7 +2981,7 @@ merged tree) after review round 3's fixes (`33521aa4`), whose hunks were read in
   `.cursor/BUGBOT.md` and a marked block in a hand-written `AGENTS.md`; `export_write` (`:1402`) writes each
   complete-or-not-at-all, `export_check` (`:1318`) compares a fresh render by byte and reports orphans
   (`_orphans` `:1277`), `export_report` (`:1388`) is `--dry-run`. `crew_docs_check._export_rows`
-  (`plugin/crew/hooks/scripts/crew_docs_check.py:488`) adds the `standards export` row; `.crew/verify.json`
+  (`plugin/crew/hooks/scripts/crew_docs_check.py:534`) adds the `standards export` row; `.crew/verify.json`
   rule `standards-export` runs `export --check` on every change. Tests: `test_standards_export.py`.
   JUDGEMENT: the crew version is in every output's marker, so each crew release PR in an opted-in repo must
   rerun `export --write`.
@@ -3452,11 +3540,11 @@ JUDGEMENT (carried, not re-verified at `bdde58724`, L-0928): the behaviour prose
   route / ask / none for a prompt; `main()` at `:623` is the `settings` /
   `decide` CLI. Its hook caller is `crew_context.route_item`
   (`plugin/crew/hooks/scripts/crew_context.py:949`).
-- `plugin/crew/hooks/scripts/crew_endpoints.py:566` — `declare_endpoint`,
+- `plugin/crew/hooks/scripts/crew_endpoints.py:615` — `declare_endpoint`,
   the only writer of *declared* records. Not the only writer of
-  `.crew/endpoints.json`, whatever its docstring says (`:569-570`):
-  `record_scan_artifact` (`:1044`) writes the document too (`:1044`), and
-  the lock comment (`:258-261`) names both.
+  `.crew/endpoints.json`, whatever its docstring says (`:618-619`):
+  `record_scan_artifact` (`:1097`) writes the document too (`:1097`), and
+  the lock comment (`:307-310`) names both.
 
 ## Owns data
 
@@ -3637,14 +3725,21 @@ Re-derive with `/crew:onboard --refresh crew`.
   `excluded: not recorded by this manifest (unknown)` (T-0099)
   (`plugin/crew/hooks/scripts/review_prompt.py:111`).
 - DERIVED (T-0100, crew 1.0.202): `merged_main.resolve`
-  (`plugin/crew/hooks/scripts/merged_main.py:67`) names the latest merged
+  (`plugin/crew/hooks/scripts/merged_main.py:118`) names the latest merged
   integration commit, `git merge-base HEAD <ref>` with `<ref>` from T-0061's
   `scope_base.base_branch` (`tickets.baseBranch`, else origin/HEAD's target,
-  origin/main, main); it never applies when HEAD's branch is `<ref>` or when
-  that commit is an ancestor of the ticket start, and returns `commit None`
+  origin/main, main); it never applies when HEAD is on the branch `<ref>` names or
+  when that commit is an ancestor of the ticket start, and returns `commit None`
   with a reason starting `could not tell` for no ref, a configured base branch
   naming no commit (T-0061's own reason), a detached HEAD or a git error.
-  `merged_main.keep` (`plugin/crew/hooks/scripts/merged_main.py:150`) is the one drop rule: a
+  DERIVED (CLDDEV-168): `_integration_branch`
+  (`plugin/crew/hooks/scripts/merged_main.py:72`) compares full refs, so
+  `refs/heads/main`, `heads/main` and `<remote>/main` all read as `main`, and HEAD's
+  short name equal to `<ref>` as spelled still counts. When git cannot settle the
+  branch (a tag shares its name, no single owning remote, an unlisted letter case,
+  a failed listing) it is could-not-tell only if HEAD's name ends the ref; any
+  other branch keeps the merged commit, which `own_changes` reads as landed.
+  `merged_main.keep` (`plugin/crew/hooks/scripts/merged_main.py:211`) is the one drop rule: a
   path stays when it differs from the start AND from the merged commit.
   `review_patch._ticket_base_tree`
   (`plugin/crew/hooks/scripts/review_patch.py:403`) builds the synthetic base
@@ -3661,7 +3756,7 @@ Re-derive with `/crew:onboard --refresh crew`.
   changed stays diffed from the start, and `_merged_field`
   (`plugin/crew/hooks/scripts/review_patch.py:700`) prints
   `diffed-from-merged=could-not-tell`. DERIVED (L-0770): `merged_main.pinned`
-  (`plugin/crew/hooks/scripts/merged_main.py:109`) answers for a named merged commit, and
+  (`plugin/crew/hooks/scripts/merged_main.py:170`) answers for a named merged commit, and
   `_ticket_base_tree` / `reviewed_bundle` take it as `merged=` in place of `resolve`. The completion audit
   applies the same rule in `changed_paths(top, base, merged)`
   (`plugin/crew/hooks/scripts/completion_audit.py`), where `_as_merged`

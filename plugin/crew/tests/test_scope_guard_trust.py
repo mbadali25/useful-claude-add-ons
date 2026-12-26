@@ -39,13 +39,35 @@ or `.py.bak`, the trust script under ANY other extension run by an interpreter,
 cast property for an `Add-*` function, and the bold shape read as Bash.
 `test_scope_guard_trust_shapes.py` holds the in-process cases.
 """
+import io
+import itertools
+import json
 import os
+import sys
+import threading
+import time
+import types
 
 import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
+import scope_built
 import scope_guard
-from scope_fixtures import FLAVOUR_MATRIX, make_repo, run_hook
+from complexity import cpu_units
+from scope_fixtures import FLAVOUR_MATRIX, SCRIPTS, make_repo, run_hook
+
+_SHIPPED_SECONDS = scope_built.SCRIPT_SECONDS   # as imported, before conftest raises it for each test
+
+
+@pytest.fixture(autouse=True)
+def _hooks_time_out_of_reach(tmp_path_factory, monkeypatch):
+    """The limit on reading scripts, raised in the hooks these tests start as conftest does in this process:
+    on a busy machine an allowed script was refused, and a refusal could be for the time alone."""
+    site = tmp_path_factory.mktemp("site")
+    (site / "sitecustomize.py").write_text(
+        f"import sys\nsys.path.insert(0, {SCRIPTS!r})\nimport scope_built\nscope_built.SCRIPT_SECONDS = 600.0\n",
+        encoding="utf-8")
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join(filter(None, [str(site), os.environ.get("PYTHONPATH")])))
 
 
 @pytest.fixture(name="repo")
@@ -262,6 +284,124 @@ def test_a_verb_handed_to_a_script_the_guard_cannot_read_is_still_refused(flavou
     code, _, err = _shell(flavour, repo, command, tool)
 
     assert (code, "SCOPE GUARD" in err) == (2, True)
+
+
+# --- the time the named scripts take to read (CLDDEV-287): once each, in one limit ---
+
+_LARGE_UNITS = 30     # 5 as it is, 544 when each of the 33 names reads the script again; about 4 s of CPU
+_LARGE = "# a pull request review helper, line after line\n" * 40_000  # just under 2 MB
+
+
+def _named(*paths):
+    return "; ".join(f"python3 {path} approve 870" for path in paths)
+
+
+def _why(command):
+    data = {"tool_name": "Bash", "tool_input": {"command": command}}
+    return scope_guard.trust_refusal(data) or scope_guard.shell_refusal(command, None, tool="Bash")
+
+
+def test_a_script_named_many_times_is_read_once(tmp_path, monkeypatch):
+    path, read, real = _script(tmp_path, "bb.py", _LARGE), [], scope_built.script_bytes
+    monkeypatch.setattr(scope_built, "script_bytes", lambda name: read.append(name) or real(name))
+
+    assert _why(_named(*[path] * 20)) is None
+    assert read == [path]
+
+
+def test_a_large_script_named_as_often_as_fits_is_decided_by_the_hook_in_time(repo, tmp_path):
+    """In a command short enough to be judged in the hook's own process. The cost is in calibration units
+    (`complexity.cpu_units`), not seconds, so other work on the machine does not count."""
+    script = _script(tmp_path, "b.py", _LARGE)
+    command = ";".join([f"{script} approve"] * 80)[:scope_guard._INLINE_LIMIT]  # pylint: disable=protected-access
+
+    command = command.rpartition(";")[0]
+
+    code, _, err = _shell("module", repo, command)
+    reason, units = cpu_units(lambda: _why(command), _LARGE_UNITS)
+
+    assert (code, err, reason) == (0, "", None)
+    assert units < _LARGE_UNITS, units
+
+
+def test_the_shipped_limit_leaves_the_hook_time_to_answer():
+    assert _SHIPPED_SECONDS == 4.0
+    assert _SHIPPED_SECONDS < scope_built._HOOK_SECONDS - scope_built._KEPT_SECONDS  # pylint: disable=protected-access
+
+
+def test_the_next_decision_reads_a_script_again(tmp_path):
+    path = _script(tmp_path, "bb.py", "print(1)\n")
+    assert _why(_named(path)) is None
+    _script(tmp_path, "bb.py", "import verify_trust\n")
+
+    reason = _why(_named(path))
+    assert reason and "ran out of time" not in reason
+
+
+@pytest.mark.parametrize("count, refused", [(1, False), (6, True)])
+def test_all_the_scripts_of_a_command_share_one_time_limit(count, refused, tmp_path, monkeypatch):
+    """On a clock that moves 100 s each time it is read, one script fits in 1,200 s and six do not. The
+    seconds are many because the wait for a read is a real one."""
+    paths = [_script(tmp_path, f"b{n}.py", "print(1)\n") for n in range(count)]
+    ticks = itertools.count(0, 100)
+    monkeypatch.setattr(scope_built, "time", types.SimpleNamespace(
+        monotonic=lambda: next(ticks), time=time.time))
+    monkeypatch.setattr(scope_built, "SCRIPT_SECONDS", 1_200.0)
+
+    reason = _why(_named(*paths))
+
+    assert ("ran out of time" in reason) if refused else reason is None
+
+
+def test_no_script_is_read_when_the_hook_is_about_to_end(tmp_path, monkeypatch):
+    path, now = _script(tmp_path, "bb.py", "print(1)\n"), time.time()
+    monkeypatch.setattr(scope_built, "time", types.SimpleNamespace(monotonic=lambda: 0.0, time=lambda: now))
+    monkeypatch.setenv(scope_built.END_VARIABLE, str(int(now * 1000) + 1_000))
+    assert "ran out of time" in _why(_named(path))
+
+    monkeypatch.setenv(scope_built.END_VARIABLE, str(int(now * 1000) + 600_000))
+    assert _why(_named(path)) is None
+
+
+def test_a_read_that_never_returns_is_a_refusal(tmp_path, monkeypatch):
+    path, release, returned = _script(tmp_path, "bb.py", "print(1)\n"), threading.Event(), []
+    monkeypatch.setattr(scope_built, "SCRIPT_SECONDS", 0.2)
+    monkeypatch.setattr(scope_built, "script_bytes", lambda name: returned.append(release.wait(60)))
+    try:
+        assert "ran out of time" in _why(_named(path))
+        assert not returned     # refused while the read still hung
+    finally:
+        release.set()
+
+
+@pytest.mark.parametrize("body", ["import verify_trust\n", "import subprocess\n"])
+def test_a_clean_script_vouches_for_no_other(body, tmp_path):
+    clean = _script(tmp_path, "bb.py", "print(1)\n")
+    reason = _why(_named(clean, clean, _script(tmp_path, "cc.py", body)))
+    assert reason and "ran out of time" not in reason
+
+
+@pytest.mark.parametrize("mode, check", [
+    ("off", "trust"), ("report", "trust"), ("auto", "trust"), ("block", "trust"),
+    ("report", "shell"), ("auto", "shell"), ("block", "shell")])
+def test_an_error_while_a_script_is_read_is_a_refusal_in_every_mode(mode, check, tmp_path, monkeypatch, capsys):
+    """The shell check also reads what the trust check drops (a here-document's body), and an
+    error there was allowed under `report`. Under `off` it does not run."""
+    root = make_repo(tmp_path, mode=mode)
+    command = _named(_script(tmp_path, "bb.py", "print(1)\n"))
+
+    def broken(_name):
+        raise ValueError("injected")
+    monkeypatch.setattr(scope_built, "script_bytes", broken)
+    if check == "shell":
+        monkeypatch.setattr(scope_guard, "trust_refusal", lambda data: None)
+    raw = json.dumps({"tool_name": "Bash", "cwd": str(root), "tool_input": {"command": command}})
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(raw.encode())))
+    monkeypatch.setattr(sys, "argv", ["scope_guard.py"])
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(root))
+
+    assert scope_guard.main() == 2
+    assert "could not judge the scripts this command names (ValueError)" in capsys.readouterr().err
 
 
 # --- hardening of the clean-script rule (PR 829 review): fail closed -------------
@@ -947,7 +1087,7 @@ def test_machine_msys_home(account_shell, tmp_path):
     'git commit -m "tar -xC$HOME/.claude -f /tmp/s.tar"',
     'git commit -m "cp -r /tmp/e/crew $USERPROFILE/.claude"',
     'git commit -m "cd && tar -xf /tmp/home.tar"',
-    'cp -r plugin/crew "$dst"',
+    'cp -r plugin/crew "/opt/$dst"',
     "cd plugin/crew && cp CONFIG.md /tmp/x",
     "cp x ~/.claude/crew/config.json.bak",
     "cd ~/.claude && cp x crew/config.json.bak",

@@ -20,11 +20,16 @@ Only the owner should hand-edit the machine config. A tree or glob copy into its
 can replace the file without spelling out its name, so the guard refuses those copies too.
 If the OS cannot supply an account home, automatic trust is off. The guard still checks
 literal config paths. A repo or session choosing its owners could grant itself
-permission to run commands. The local merge base keeps an unchanged feature checkout usable
-after the remote-tracking tip advances. Checking only those two commits excludes arbitrary
-older versions. No network request or trust record is needed. Limit each entry with `under`
-because a process running as you can forge Git objects, refs and logs together. Matching a
-map leaves the contents of scripts it calls outside the check.
+permission to run commands. The map or fallback smoke script must match the tip of the
+configured branch or its merge base with HEAD. The merge base keeps an unchanged feature
+checkout usable after origin advances. No trust record is needed.
+The gate reads the tip directly from origin with a read-only query outside the repository.
+It downloads no objects, never prompts, and stops after 15 seconds in total, which counts as unreachable. A local ref or graft cannot establish trust. An inherited
+Git config variable cannot either, and one that changes a remote's URL makes the repo untrusted. If origin is offline
+or unreachable, or you have not fetched the tip yet, the gate reports "could not tell"
+and runs nothing. A matching hash approval works offline and makes no request.
+Before it trusts a match, the gate hashes the commits from origin's tip to the matched commit and the trees down to the gate file. A forged or damaged object, or a check that takes more than about 15 seconds, is "could not tell" and nothing runs. Someone running as you can still change the global Git config or OS TLS trust.
+Limit each entry with `under` because a process running as you can still redirect where the gate reads origin's tip from. Matching a map leaves the scripts it calls outside the check.
 
 ## The two layers
 
@@ -3437,6 +3442,8 @@ The rule now is that a layer counts as **unarmed only when off can be proved**, 
 An unrelated `"profile"` key, for example `unattendedCloud.aws.readOnly.profile`, arms the layer: that is a refusal while python is missing, never a pass. The launchers `crew-hook.sh` and `crew-hook.ps1` carry no guard-key check, only a config-file presence check, and are unchanged.
 
 ## Removed keys and migration
+
+On the first session in a crew repo per version, platform-sync checks both config layers, backs up, and removes safe obsolete keys at their old defaults. It leaves security settings and receipts alone, and only reports the machine file while `guards.git.allow` is set. `verify_fingerprint.py` includes repo config bytes in its digest, so a repo rewrite makes the verify gate run again; it never skips a check. A pending confirmation depends on its target digest, and an enabled `guards.git.allow` receipt also binds machine file metadata. The machine file therefore requires a switch that is absent, null or "off" and no pending proposal, and either file an exact byte round trip, before removal. It never rebinds a receipt. Each file is read and replaced under the config lock crew's writers take (`crew_config_files`); if it is held, nothing is written and the next session retries.
 
 Sixty keys were removed from the settings surface. Two, `tier` and `roles`, were retired because they were read only for display. The other 58 never changed behaviour from a config in any measured layer, so each is now a constant in `crew_state` at the default it held. `plugin/crew/hooks/scripts/crew_dropped.py` (`DROPPED`) is the single table: each removed key, the default it held and the constant that replaced it. Nothing else lists them, and this file does not repeat the list.
 

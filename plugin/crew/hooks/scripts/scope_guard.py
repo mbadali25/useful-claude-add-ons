@@ -142,6 +142,10 @@ import time
 import crew_runapproval
 import crew_ticket
 import role_write_guard
+import scope_built
+import scope_data
+import scope_moves
+import scope_spelled
 import verify_trust
 
 TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
@@ -751,11 +755,19 @@ def _autopilot_refusal(command, top):
 
 
 def _joined(command):
-    """`command` as written, as bash joins its continuations, and as
-    PowerShell does -- every check runs on all three, so a newline that only
-    continues the line never ends the span a check reads."""
+    """`command` as written, as bash joins its continuations, as PowerShell does,
+    and as a bash that keeps carriage returns does (Git Bash drops them): to it a backslash
+    before CRLF ends the command (CLDDEV-298). Every check runs on all four, so a newline
+    that only continues the line never ends the span a check reads."""
     bash = _BASH_CONTINUATION_RE.sub("", command)
-    return command, bash, _PS_CONTINUATION_RE.sub(" ", command)
+    return command, bash, _PS_CONTINUATION_RE.sub(" ", command), command.replace("\\\n", "")
+
+
+def _as_written(reading, written):
+    """True when `reading` is the command as given and joining changes nothing in it. A joined
+    reading may not be what the shell runs (after an escaped backslash the newline is text),
+    so it can add a refusal but never an allowance."""
+    return isinstance(written, str) and all(text == reading for text in (written, *_joined(written)))
 
 
 _QUOTE_RE = re.compile(r"[\"'\\]")
@@ -822,11 +834,10 @@ _BOLD_PROPERTY_RE = re.compile(
 _INDEXED_PROPERTY_RE = re.compile(
     r"(\A" + _FOREACH + r")Add-Content [\w./-]+ \(\"[^\"'$`();&|\r\n]*\" -f "
     + _PROPERTY.format(index=r"\[[0-9]+\]") + r",(?= )", re.ASCII)
-# A PowerShell type literal at the start of a word or after `(`, `=`, `,` (`[void][System.
-# Management.Automation.Language.Parser]::ParseFile($f)`, `[ref]$e`): read as a bracket
-# wildcard it makes a word with `.P` beside a variable. Only a few type names and dotted
-# `A.B` names count; a class such as `[v]` or `[a-z]`, and any bracket that follows path
-# text (`ver[int]fy`), stays a wildcard.
+# A PowerShell type literal at the start of a word or after `(`, `=`, `,` (`[void][A.B.Parser]::
+# ParseFile($f)`, `[ref]$e`): as a bracket wildcard it makes a word with `.P` beside a variable.
+# Only a few type names and dotted `A.B` names count; a class (`[v]`, `[a-z]`) and any bracket
+# that follows path text (`ver[int]fy`) stay a wildcard.
 _TYPE_LITERAL_RE = re.compile(
     r"()(?<![\w./\\-])\[(?:void|ref|string|int|long|bool|object|xml|regex|datetime|"
     r"pscustomobject|[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+)(?:\[\])?\]"
@@ -836,7 +847,7 @@ _PROPERTY_SHAPE_RES = {
     "PowerShell": (_BOLD_PROPERTY_RE, _INDEXED_PROPERTY_RE, _TYPE_LITERAL_RE),
 }
 # What only prints or stores its words (fix round 3): a runner word among them is
-# text, unless a substitution or block opens it (`_opened_command_runs`), or a later
+# text, unless a substitution or block opens it (`_segment_kind`), or a later
 # segment of the same pipeline runs what it prints (review 4: `_runs_by_segment`).
 _TEXT_COMMANDS = frozenset({"echo", "printf", "write-output", "write-host", "write-information",
                             "write-verbose", "write-warning", "write-debug"})
@@ -1023,14 +1034,7 @@ def _command_kind(words, tool, called=False, beyond=False, cut=False):  # pylint
         return _RUNS
     if word.startswith("$") or re.search(r"[/\\]", word):
         return _RUNS
-    return _NOTHING
-
-
-def _opened_command_runs(words, tool, beyond=False, cut=False):
-    """True when the command a substitution or block opens may run something.
-    In Bash its command word may be a variable (`$($PY ...)`); in PowerShell
-    `$($x.Name)` is a value."""
-    return _command_kind(words, tool, beyond=beyond, cut=cut) == _RUNS
+    return _TEXT if tool == "PowerShell" and word[0] in "[_" else _NOTHING  # a cast is a value
 
 
 def _segment_kind(segment, openers, tool, called, left):
@@ -1043,6 +1047,7 @@ def _segment_kind(segment, openers, tool, called, left):
     is a one-item list, the characters of words the openers of this reading
     may still read (`_OPENED_CHARS` at its start): each opener takes its own
     off it, and once it is spent the segment of any opener counts as a run."""
+    held = False  # an opened command holds text, so the segment does too (CLDDEV-294)
     spans = [match.span() for match in re.finditer(r"\S+", segment)]
     # Each word is stripped once, here, however many openers read it.
     words = [(segment[start:end].strip("()\"'`{}"), segment[start:end]) for start, end in spans]
@@ -1064,10 +1069,13 @@ def _segment_kind(segment, openers, tool, called, left):
             left[0] -= sum(len(raw) for _, raw in head) + read_to[stop] - read_to[index]
             if left[0] < 0:
                 return _RUNS
-            if _opened_command_runs(head + [pair for pair in words[index:stop] if pair[0]], tool,
-                                    runner_from[stop], stop < len(words)):
+            kind = _command_kind(head + [pair for pair in words[index:stop] if pair[0]], tool,
+                                 beyond=runner_from[stop], cut=stop < len(words))
+            if kind == _RUNS:
                 return _RUNS
-    return _command_kind([pair for pair in words if pair[0]], tool, called)
+            held = held or kind == _TEXT
+    kind = _command_kind([pair for pair in words if pair[0]], tool, called)
+    return _TEXT if held and kind == _NOTHING else kind
 
 
 def _unknown_shell_runs(segment):
@@ -1296,8 +1304,7 @@ _PLAIN_COMMAND_RE = re.compile(
     re.ASCII)
 # Options that make a git command write a file or run a program.
 _GIT_RUNNING_OPTIONS_RE = re.compile(r"--output|--ext-diff|--textconv|--open-files-in-pager|-O")
-_GIT_TEXT_SUBCOMMANDS = frozenset({"log", "show", "diff", "status", "ls-files", "rev-parse",
-                                   "blame"})
+_GIT_TEXT_SUBCOMMANDS = scope_data.GIT_TEXT_SUBCOMMANDS
 _TEXT_PROGRAMS = {
     **{name: lambda args: True for name in ("grep", "egrep", "fgrep", "cat", "head", "tail",
                                              "wc", "ls")},
@@ -1312,7 +1319,7 @@ _TEXT_PROGRAMS = {
 }
 
 
-_TEXT_ONLY_LIMIT = 50_000
+_TEXT_ONLY_LIMIT = scope_data.TEXT_ONLY_LIMIT
 
 
 def _text_only_command(written, tool):
@@ -1489,7 +1496,7 @@ def _heredoc_end(text, start, dash, word):
     return (closing.start(), closing.end()) if closing else (len(text), len(text))
 
 
-def _bash_reading(text, budget, posix=False):  # pylint: disable=too-many-branches,too-many-statements
+def _bash_reading(text, budget, posix=False, _ANSI_PIECE_RE=_ANSI_PIECE_RE, _ansi_char=_ansi_char):  # pylint: disable=too-many-branches,too-many-statements
     """`text` as bash reads it. States: unquoted `u`, single `s`, double `d`, ANSI-C `a`.
     A backslash is removed where bash removes it: unquoted, and in double quotes only before
     `$`, a backtick, `"`, `\\` or a newline (a backslash-newline goes with its newline). A
@@ -2054,7 +2061,7 @@ _GLOB_SCRIPT_RE = re.compile(r"[*?\[]")
 _ARGV_INDEX_RE = re.compile(r"(?<![\w.])sys\.argv\[\d+\]")
 
 
-_ASSIGNMENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+_ASSIGNMENT_RE = scope_data.ASSIGNMENT_RE
 _WRAPPERS = frozenset({"env", "sudo", "command", "exec", "nohup", "time", "nice", "builtin"})
 # Scripts with a guard and an `approve` verb of their own (judged above, by
 # `_autopilot_refusal` and the `crew_ticket` approve rule): not a trust verb.
@@ -2150,11 +2157,10 @@ def _script_is_clean(token, text):
     `bb.py approve` (a pull-request approval) through: the verb is then a word for
     some other script. Anything the guard cannot read and judge (a relative path,
     a glob, a variable, `~`, `/dev/stdin`, a file that is not there yet, a copy of
-    the trust script) stays refused. A literal relative helper path gets advice
-    to name it absolutely. Known non-goals (see the tests): a module the
-    script imports by a plain `import` is not followed, and a file changed after
-    this check is not seen; the trust script itself refuses `approve` under
-    CLAUDECODE and without a terminal, which is the second layer."""
+    the trust script) stays refused. A literal relative helper path gets advice to name it
+    absolutely. Known non-goals (see the tests): a module the script imports by a plain `import`
+    is not followed, and a file changed after this check is not seen; the trust script itself
+    refuses `approve` under CLAUDECODE and without a terminal, which is the second layer."""
     if _TRUST_SCRIPT_RE.search(text):
         return False
     path = token.strip("()\"'`{}")
@@ -2163,14 +2169,7 @@ def _script_is_clean(token, text):
         return False
     if _command_writes_script(text, path):
         return False
-    try:
-        if not os.path.isfile(path) or os.path.getsize(path) > 2_000_000:
-            return False
-        with open(path, "rb") as handle:
-            body = handle.read().decode("utf-8", "ignore")
-    except OSError:
-        return False
-    return not (_TRUST_SCRIPT_RE.search(body) or _SCRIPT_REACH_RE.search(body))
+    return scope_built.SCRIPTS.are_clean(path, (_TRUST_SCRIPT_RE, _SCRIPT_REACH_RE))
 
 
 def _segment_verb(tokens, script=None):
@@ -2236,15 +2235,21 @@ def _script_refusal_reason(raw, text):
 
 
 def _script_verb_refusal(text):
-    """Why a reading is refused for a trust verb standing as the first word
-    after a script, wherever that script is read from, or None. Independent of
-    the script's name: the verb word is the signal. A verb after `-`
-    (`python3 - approve < verify_trust.py`, `cat verify_trust.py | python3 -
-    approve`), after a script token (a copy under another name, a glob such as
-    `verify_t*st.py`) or after anything else an interpreter was handed, is
-    refused; a verb after an option (`--root approve`, `-k approve`), glued to
-    a path (`/tmp/approve`) or in a command with no interpreter or script
-    token (`grep -n approve`, `echo approve`) is an argument, not the verb.
+    """`_script_verb_reason`; out of time, or on any error, a refusal too (CLDDEV-287)."""
+    try:
+        return _script_verb_reason(text)
+    except Exception as exc:  # pylint: disable=broad-except
+        return scope_built.unjudged_scripts(exc)
+
+
+def _script_verb_reason(text):
+    """Why a reading is refused for a trust verb standing as the first word after a script, wherever
+    that script is read from, or None. Independent of the script's name: the verb word is the signal.
+    A verb after `-` (`python3 - approve < verify_trust.py`, `cat verify_trust.py | python3 -
+    approve`), after a script token (a copy under another name, a glob such as `verify_t*st.py`) or
+    after anything else an interpreter was handed, is refused; a verb after an option (`--root
+    approve`, `-k approve`), glued to a path (`/tmp/approve`) or in a command with no interpreter or
+    script token (`grep -n approve`, `echo approve`) is an argument, not the verb.
     A literal relative helper path changes only the reason for refusal."""
     for segment in re.split(r"[\n;&|]", text):
         pairs = [(t.strip("()\"'`{}"), t) for t in segment.split()]
@@ -2282,6 +2287,8 @@ _DATA_COMMANDS = {
                              "write-output", "write-host", "echo"}),
 }
 _SUBSTITUTION_RE = re.compile(r"\$\(|`|<\(|>\(")
+_WILDCARD_REFUSAL = ("a wildcard script path is given a variable where the verify trust verb "
+                     "goes; only a person at a terminal trusts a repo")
 
 
 # What may stand around a `for` header without running what the loop collects: the loop's
@@ -2351,8 +2358,7 @@ def _wildcard_script_refusal(text, runs_by_segment, tool=None, loops_are_data=Fa
             if runs and (dotted or _may_name_python(before)):
                 refused = refused or after_raw.lstrip("(\"'{").startswith(("$", "`"))
             if refused:
-                return ("a wildcard script path is given a variable where the verify trust verb "
-                        "goes; only a person at a terminal trusts a repo")
+                return _WILDCARD_REFUSAL
     return None
 
 
@@ -2510,13 +2516,21 @@ def _strip_heredocs(command, tool, consumer):
     """`command` with the body of each quoted here-document that `consumer`
     (`"prose"` or `"interpreter"`, above) makes inert removed; the command line
     itself, redirect and path included, stays and is judged as before. Only Bash
-    has here-documents; a text this cannot read for certain is returned whole."""
-    if tool != "Bash" or "<<" not in command:
+    has here-documents; a text this cannot read for certain is returned whole.
+    `command` is the command as given: a joined reading may not be what bash runs."""
+    # Git Bash may drop a carriage return that another bash keeps, which moves comments and end lines.
+    if tool != "Bash" or "<<" not in command or "\r" in command:
         return command
     out, pos = [], 0
     while True:
         opened = _HEREDOC_OPEN_RE.search(command, pos)
-        if not opened:
+        # Bash glues any other character after the closing quote to the delimiter (`'EOF'2>&1`).
+        if not opened or opened.group(4)[:1].strip(" \t;&|<>"):
+            break
+        # An opener in a comment, a quote or another body opens nothing, and the body starts on
+        # the next line only when no quote, continuation or second here-document is left open.
+        if not (scope_data.reaches(command, pos, opened.start(), True)
+                and scope_data.reaches(command, opened.start(4), opened.end() - 1, False)):
             break
         dash, delimiter, tail = opened.group(1), opened.group(3), opened.group(4)
         body_start = opened.end()
@@ -2525,8 +2539,8 @@ def _strip_heredocs(command, tool, consumer):
         if not end:
             break
         body = command[body_start:body_start + end.start()]
-        line_start = command.rfind("\n", 0, opened.start()) + 1
-        head = re.split(r"&&|\|\||[;&|]", command[line_start:opened.start()])[-1].strip()
+        raw_head = scope_data.stage_before(command, opened.start())
+        head = scope_data.stage_head(raw_head)
         inert = False
         if consumer == "prose":
             if re.fullmatch(r"cat", head):
@@ -2550,9 +2564,9 @@ def _strip_heredocs(command, tool, consumer):
                 if inert or probe:
                     # Written by the here-document, then run, sourced or piped to a shell:
                     # the body is a program, so it is judged.
-                    raw_head = re.split(r"&&|\|\||[;&|]", command[line_start:opened.start()])[-1]
                     rest = (command[:opened.start() - len(raw_head)] + "\n"
                             + command[body_start + end.end():])
+                    rest = scope_data.raw_and_joined(rest)
                     base = dest.rsplit("/", 1)[-1]
                     raw = next(g for g in redirect.groups() if g is not None)
                     names = {dest, base, raw, raw.replace("$", "${", 1) + "}"
@@ -2573,7 +2587,6 @@ def _strip_heredocs(command, tool, consumer):
                 raw = next(g for g in redirect.groups() if g is not None)
                 dest = _literal_dest(raw, command[:opened.start()])
                 if dest and dest.endswith(".py") and dest.rsplit("/", 1)[-1].lower() not in _AUTO_PYTHON:
-                    raw_head = re.split(r"&&|\|\||[;&|]", command[line_start:opened.start()])[-1]
                     rest = (command[:opened.start() - len(raw_head)] + "\n"
                             + command[body_start + end.end():])
                     inert = _only_python_runs_file(rest, dest, raw)
@@ -2585,11 +2598,22 @@ def _strip_heredocs(command, tool, consumer):
     return "".join(out)
 
 
+def _without_python_bodies(reading, written, tool):
+    """`reading` without the here-document bodies only Python reads, found in the command as given
+    and then joined: a joined copy may show an opener bash reads as quoted text (CLDDEV-248)."""
+    if "<<" in reading and isinstance(written, str):
+        stripped = _strip_heredocs(written, tool, "interpreter")
+        for whole, part in zip(_joined(written), _joined(stripped)):
+            if whole == reading:
+                return part
+    return reading
+
+
 _AUTO_REFUSAL = ("it changes verifyTrust.autoOwners, the verify gate's trust root; "
                  "only the owner hand-edits it")
 
 
-_TRUST_ENV = {"CLAUDE_CONFIG_DIR", "HOME", "USERPROFILE", "CREW_VERIFY_TRUST_FILE"}
+_TRUST_ENV = scope_data.TRUST_ENV
 # Read in one pass (`_InOrder`) as `settings[^/\\'\";&|\r\n]*\.json(?![\w.-])`.
 _SETTINGS_NAME = _InOrder([["settings", r"\.json(?![\w.-])"]], re.I, stops="/\\'\";&|\r\n")
 _TRUST_ENV_NAME = re.compile(r"(?<![$/\\\w])(?:" + "|".join(sorted(_TRUST_ENV)) + r")\b", re.I)
@@ -2835,7 +2859,7 @@ def _variable_destination(text):
     return False
 
 
-def _machine_config_named(text, cwd, message=False, dynamic=False):
+def _machine_config_named(text, cwd, message=False, dynamic=False, real=os.path.realpath):
     """Check literal targets and directory + filename assembled separately.
 
     Keep the conventional crew directory even with a custom config home.
@@ -2888,7 +2912,7 @@ def _machine_config_named(text, cwd, message=False, dynamic=False):
         if word.startswith("//") or ("/" not in word and not nearby and not operand
                                      and word.lower() != basename):
             continue
-        path = os.path.normcase(os.path.realpath(os.path.join(cwd, _config_word(word))))
+        path = os.path.normcase(real(os.path.join(cwd, _config_word(word))))
         if path == machine:
             return True
         if operand and path == directory:
@@ -2908,50 +2932,29 @@ def _config_read_only(written, tool):
     return _read_only(written)
 
 
-_MESSAGE_HEAD = re.compile(
-    rf"(?:{_COMMIT_HEAD}|git[ \t]+tag|gh[ \t]+(?:pr[ \t]+(?:create|edit|comment)"
-    r"|issue[ \t]+(?:create|comment)))(?=[ \t])")
-_BODY = {"-b", "--body"}
-_MESSAGE_WORD = re.compile(
-    r"""[ \t]*(?:([;&|\n])|('[^']*'|"[^"$`\\]*"|[\w./:@=,+%-]+)(?=[ \t;&|\n]|$))""")
+def _machine_config_refusal(command, written, tool, cwd):
+    """`_AUTO_REFUSAL` when a reading, also unquoted or joined, may change the machine config, or None."""
+    # The joined reading loses the quotes around a literal commit message.
+    message = tool == "Bash" and isinstance(written, str) and _COMMIT_MESSAGE.fullmatch(written)
+    if tool == "Bash" and _as_written(command, written):
+        command = scope_data.without_shown_paths(scope_data.without_git_names(scope_data.without_reads(command)))
+    # Check variable destinations before joining turns $HOME\out into $HOMEout.
+    variable_dest = "$" in command and _variable_destination(command.replace("\\", "/"))
+    given = (command, _QUOTE_RE.sub("", command))
+    for text in filter(None, dict.fromkeys((*given, *scope_data.joined_writes(command)))):
+        message = message or text not in given  # joined readings come last and hold no copy command
+        if variable_dest:
+            if _machine_config_named(text, cwd, message, dynamic=True) and not (
+                    written and _config_read_only(written, tool)):
+                return _AUTO_REFUSAL
+        elif _machine_config_named(text, cwd, message) and not (
+                written and _config_read_only(written, tool)):
+            return _AUTO_REFUSAL
+    return None
 
 
-def _blank_message_literals(command):
-    """Blank complete literal message values only. Stop at ambiguous shell syntax."""
-    out = []
-    start = pos = 0
-    while pos < len(command):
-        pos = re.compile(r"[ \t]*").match(command, pos).end()
-        head = _MESSAGE_HEAD.match(command, pos)
-        options = set()
-        if head:
-            pos = head.end()
-            name = head.group().split()
-            if name[0] == "git":
-                options = {"-m", "--message"} if name[1] == "commit" else {"-m"}
-            else:
-                options = _BODY if name[1:] == ["pr", "comment"] else _BODY | {"-t", "--title"}
-        pending = False
-        while True:
-            token = _MESSAGE_WORD.match(command, pos)
-            if not token:
-                return "".join(out) + command[start:]
-            pos = token.end()
-            if token[1]:
-                break
-            word = token[2]
-            if pending:
-                if word[0] in "'\"":
-                    out.append(command[start:token.start(2)] + "''")
-                    start = pos
-                pending = False
-                continue
-            if word == "--":
-                options = set()
-            pending = word in options
-    return "".join(out) + command[start:]
-
-
+_MESSAGE_HEAD = scope_data.MESSAGE_HEAD
+_blank_message_literals = scope_data.blank_message_literals
 _MESSAGE_STAGE = re.compile(
     rf"{_MESSAGE_HEAD.pattern}|(?:git[ \t]+(?:add|(?P<push>push)|status)|cat|ls|grep|wc|echo|cd|mkdir)(?=[ \t]|$)")
 _PUSH_REMOTE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
@@ -2990,34 +2993,26 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None, deep=None
     as given and `tool` its shell: only they can grant the file-command
     exemption, because a joined reading can make several lines look like one.
     Without both there is none. The property shapes are read on this reading.
-    `deep` False runs only the cheap checks, True only `_trust_scan_refusal`, None both."""
+    `deep` False runs only the cheap checks, True only `_trust_scan_refusal`, None both, and a
+    budget only the check of paths held in variables."""
     if _text_only_command(written, tool):
         # Its words are text (CLDDEV-179): only the store override stays refused by name.
         if _STORE_OVERRIDE_RE.search(command):
             return "it names CREW_VERIFY_TRUST_FILE, the verify trust store's test seam"
         return None
     plain = isinstance(written, str) and _plain_file_command(written, tool)
-    # The joined reading loses the quotes around a literal commit message.
-    message = tool == "Bash" and isinstance(written, str) and _COMMIT_MESSAGE.fullmatch(written)
     command = _without_message_arguments(command, tool)
-    # Check variable destinations before joining turns $HOME\out into $HOMEout.
-    variable_dest = "$" in command and _variable_destination(command.replace("\\", "/"))
+    if isinstance(deep, scope_data.Budget):
+        return deep.refusal(command, tool, _as_written(command, written), _AUTO_REFUSAL)
     if deep:
-        return _trust_scan_refusal(command, plain, tool)
-    previous = None
-    for text in (command, _QUOTE_RE.sub("", command)):
-        if text == previous:
-            continue
-        previous = text
-        if variable_dest:
-            if _machine_config_named(text, cwd, message, dynamic=True) and not (
-                    written and _config_read_only(written, tool)):
-                return _AUTO_REFUSAL
-        elif _machine_config_named(text, cwd, message) and not (
-                written and _config_read_only(written, tool)):
-            return _AUTO_REFUSAL
+        return _trust_scan_refusal(command, plain, tool, written)
+    changed = _machine_config_refusal(command, written, tool, cwd)
+    if changed:
+        return changed
+    for text in dict.fromkeys((command, _QUOTE_RE.sub("", command))):
         if ("settings" in text.lower() and _WRITES_RE.search(text)
-                and _SETTINGS_NAME.search(text) and _TRUST_ENV_NAME.search(text)):
+                and _SETTINGS_NAME.search(text)
+                and (_TRUST_ENV_NAME.search(text) or scope_data.slashed_trust_name(text, written))):
             return _SETTINGS_REFUSAL
         if _TRUST_RE.search(text):
             return ("it changes the verify trust store (`verify_trust.py approve`, `allow-owner`, "
@@ -3025,7 +3020,8 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None, deep=None
         if _TRUST_IMPORT_RE.search(text) and _TRUST_VERB_RE.search(text):
             return ("it drives the verify trust store through the module; only a person at a "
                     "terminal trusts a repo")
-        if (TRUST_STORE_NAME in text.lower() or _short_store(text)) and _store_write(text):
+        if ((TRUST_STORE_NAME in text.lower() or _short_store(text)) and _store_write(text)
+                or any(TRUST_STORE_NAME in joined.lower() for joined in scope_data.joined_writes(command))):
             return "it writes the verify trust store, which only a person at a terminal may change"
         assembled = _assembled_trust_refusal(text, plain, tool)
         if assembled:
@@ -3033,10 +3029,10 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None, deep=None
         scripted = _script_verb_refusal(text)
         if scripted:
             return scripted
-    return None if deep is False else _trust_scan_refusal(command, plain, tool)
+    return None if deep is False else _trust_scan_refusal(command, plain, tool, written)
 
 
-def _trust_scan_refusal(command, plain, tool):
+def _trust_scan_refusal(command, plain, tool, written=None):
     """`_trust_reading_refusal` past its cheap checks: the quote scan, the wildcard-script rule."""
     opaque = _opaque_dynamic_import(command, tool)
     if opaque == _SCAN_OVER:
@@ -3047,13 +3043,17 @@ def _trust_scan_refusal(command, plain, tool):
                 "call; only a person at a terminal trusts a repo")
     if plain:
         return None
-    shaped = _without_property_shapes(_strip_heredocs(command, tool, "interpreter"), tool)
+    if tool == "Bash" and _as_written(command, written) and scope_data.only_compiles(command):
+        return None
+    shaped = _without_property_shapes(_without_python_bodies(command, written, tool), tool)
     bare = _QUOTE_RE.sub("", shaped)
     runs = _runs_in_either_reading(shaped, bare, tool)
-    # Whether a `for` only lists its words is read where the quotes still show.
-    listing = _loop_is_data(shaped, tool)
+    listing = _loop_is_data(shaped, tool)  # read where the quotes still show
     return (_wildcard_script_refusal(shaped, runs, tool, listing)
-            or _wildcard_script_refusal(bare, runs, tool, listing))
+            or _wildcard_script_refusal(bare, runs, tool, listing)
+            or (_WILDCARD_REFUSAL if tool == "PowerShell" and any(
+                scope_data.calls_wildcard(text, _may_name_python) for text in (shaped, bare)) else None)
+            or scope_data.parsed_text_refusal(command, tool))
 
 
 def trust_refusal(data):
@@ -3068,17 +3068,16 @@ def trust_refusal(data):
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
         if not isinstance(command, str):
             return None
-        # Remove only bodies written as data, keeping their redirects.
-        command = _strip_heredocs(command, tool, "prose")
-        # Each distinct reading once (review 4), as `shell_refusal` does; every reading's cheap
-        # checks before any reading's slow scans (CLDDEV-215 review 6).
+        scope_built.SCRIPTS.begin()  # for the whole decision: `shell_refusal` goes on with it
+        command = _strip_heredocs(command, tool, "prose")  # only bodies written as data, keeping their redirects
+        # Each distinct reading once, as `shell_refusal` does; each check only for what those before allow.
         readings = dict.fromkeys(_joined(command))
-        for deep in (False, True):
+        for deep in (False, True, first := scope_data.Budget(), scope_spelled.Added(first, globals())):
             for reading in readings:
                 reason = _trust_reading_refusal(reading, command, tool, data.get("cwd"), deep)
                 if reason:
                     return reason
-        return None
+        return scope_moves.refusal(readings, data, first, globals())
     try:
         store = os.path.normcase(os.path.abspath(verify_trust.store_path()))
     except verify_trust.TrustError:
@@ -3117,7 +3116,7 @@ def shell_refusal(command, common, top=None, agent_type=None, tool=None):
     non-empty string, is a subagent: the never-list is refused too. `tool` is
     the shell (`SHELLS`); without it nothing gets a trust exemption. Every
     distinct reading `_joined` gives is judged, in its order; the first
-    refusal wins. A command with no continuation reads the same three ways,
+    refusal wins. A command with no continuation reads the same all four ways,
     and judging it once matters (A-0013): an autopilot approve runs
     `approval_policy`, about fourteen git calls in a lane, and three of those
     ran past crew_hook's 15 s limit, so the guard failed closed."""
@@ -3313,8 +3312,9 @@ def decide(data):
 # CLDDEV-215 review 6: a decision that outruns the hook is none (crew_hook kills it, and an
 # unarmed repo then allows). A regex holds the GIL, so only another process can stop one: a
 # shell command past `_INLINE_LIMIT` is judged by this file run with `_JUDGE_FLAG`, killed at
-# `_JUDGE_SECONDS`, and a killed or undecided child is a refusal in every scope.mode. Below the
-# limit the slowest shape measured (2,000 `a/` parts, `realpath`) decides in about a second.
+# `_JUDGE_SECONDS`, and a killed or undecided child is a refusal in every scope.mode. A shorter
+# command is not stopped as a whole: its text is short, and the scripts it names and its
+# variables are read within limits of their own (`scope_built.Scripts`, `scope_data.Budget`).
 _INLINE_LIMIT, _JUDGE_SECONDS, _JUDGE_FLAG = 4_096, 9.0, "--judge"
 
 
@@ -3333,7 +3333,7 @@ def _judge_in_child(data, seconds=_JUDGE_SECONDS):
                                timeout=seconds, check=False)
     except subprocess.TimeoutExpired:
         why = f"it was still being judged after {seconds:g} s"
-    except OSError as exc:
+    except Exception as exc:  # pylint: disable=broad-except
         why = f"the guard could not start the process that judges a command this long ({type(exc).__name__})"
     else:
         for stream, said in ((sys.stdout, child.stdout), (sys.stderr, child.stderr)):
@@ -3352,7 +3352,7 @@ def main():
     crew_ticket.memoize_git()
     data = _read_payload()
     if _JUDGE_FLAG not in sys.argv[1:] and _long_command(data):
-        return _judge_in_child(data)
+        return _judge_in_child(data) or scope_built.after(data)
     try:
         code = decide(data)
     except Exception as exc:  # pylint: disable=broad-except
@@ -3377,7 +3377,7 @@ def main():
                           "because the effective scope mode is block."])
         sys.stderr.write("scope-guard: hook payload did not parse; allowed unjudged.\n")
         return 0
-    return code
+    return code or (0 if _JUDGE_FLAG in sys.argv[1:] else scope_built.after(data))  # only adds (CLDDEV-314)
 
 
 def unjudged_mode(root):

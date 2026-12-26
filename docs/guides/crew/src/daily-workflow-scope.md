@@ -15,8 +15,13 @@ The verify gate's trust check can cover your own worktrees without a hash approv
 Hand-edit `verifyTrust.autoOwners` in `.claude/crew/config.json` under your OS account's
 home directory. The gate ignores `CLAUDE_CONFIG_DIR`, `HOME` and `USERPROFILE` for this lookup.
 Every fetch and push URL must belong to
-a listed owner. The map or fallback smoke script must match the local `origin/main` tip or its
+a listed owner. The map or fallback smoke script must match the tip of `main` on origin or its
 merge base with HEAD exactly. The scope guard refuses agent edits to this trust setting.
+The gate reads the tip directly from origin with a read-only query outside the repository.
+It downloads no objects. A local ref or graft cannot establish trust. If origin is offline
+or unreachable, or you have not fetched the tip yet, the gate reports "could not tell"
+and runs nothing. A matching hash approval works offline and makes no request.
+Before it trusts a match, the gate hashes the commits from origin's tip to the matched commit and the trees down to the gate file. A forged or damaged object, or a check that takes more than about 15 seconds, is "could not tell" and nothing runs. Someone running as you can still change the global Git config or OS TLS trust.
 
 ## The contract
 

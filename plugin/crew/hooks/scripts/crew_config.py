@@ -426,6 +426,8 @@ def default_config():
         # `template_config` omits the personal keys, so a new repo's file
         # does not shadow the owner's global values. A key added here without
         # a row (or a place in `crew_state.REPO_ONLY_AUTOPILOT`) fails a test.
+        "load": {"caps": {tier: dict.fromkeys(row)
+                          for tier, row in crew_state.LOAD_DEFAULTS["caps"].items()}},
         "autopilot": copy.deepcopy(crew_state.AUTOPILOT_DEFAULTS),
         # The branch ticket branches are cut from (T-0061). `null` means
         # origin/HEAD's target, then origin/main, then main. REPO ONLY, read
@@ -660,6 +662,7 @@ def default_global_config():
         # table (one leaf), like `dev.roles`.
         "unattendedCloud": copy.deepcopy(crew_state.UNATTENDED_CLOUD_DEFAULTS),
         "production": copy.deepcopy(crew_state.PRODUCTION_MACHINE_DEFAULTS),
+        "load": copy.deepcopy(crew_state.LOAD_DEFAULTS),
         "verifyTrust": copy.deepcopy(crew_state.VERIFY_TRUST_MACHINE_DEFAULTS),
     }
 
@@ -958,6 +961,71 @@ def provider_problems(cfg):
     return []
 
 
+def load_settings(machine, repo):
+    """Resolve raw layers before template merging can erase malformed values."""
+    warnings = []
+    result = copy.deepcopy(crew_state.LOAD_DEFAULTS)
+
+    def block(parent, key, path):
+        value = parent.get(key, {})
+        if isinstance(value, dict):
+            return value
+        warnings.append(f"{path} must be an object, using defaults")
+        return {}
+
+    upper = block(machine, "load", "machine load")
+    lower = block(repo, "load", "repo load")
+    for key in result:
+        if key == "caps":
+            continue
+        if key in lower:
+            warnings.append(f"repo load.{key} ignored (machine only)")
+        value = upper.get(key, result[key])
+        valid = value in crew_state.LOAD_MODES if key == "mode" else _percentage(value)
+        if valid:
+            result[key] = value
+        else:
+            warnings.append(f"invalid load.{key}, using {result[key]}")
+    for suffix in ("CpuPct", "FreeMemPct"):
+        busy, high = "busy" + suffix, "overloaded" + suffix
+        if (result[busy] >= result[high] if suffix == "CpuPct" else result[busy] <= result[high]):
+            warnings.append(f"load.{busy} and load.{high} out of order, using defaults")
+            for key in (busy, high):
+                result[key] = crew_state.LOAD_DEFAULTS[key]
+    for is_repo, layer in enumerate((upper, lower)):
+        caps = block(layer, "caps", "load.caps")
+        for tier, row in result["caps"].items():
+            values = block(caps, tier, "load.caps." + tier)
+            for kind, limit in row.items():
+                if kind not in values:
+                    continue
+                value = values[kind]
+                path = f"load.caps.{tier}.{kind}"
+                if value is None and (is_repo or limit is None):
+                    continue
+                if not _cap(value):
+                    warnings.append(f"invalid {path}, using {limit}")
+                elif is_repo and limit is not None and value > limit:
+                    warnings.append(f"repo {path} cannot raise {limit}")
+                else:
+                    row[kind] = value
+    return result, warnings
+
+
+def _supplies_value(value):
+    if isinstance(value, dict):
+        return any(_supplies_value(item) for item in value.values())
+    return value is not None
+
+
+def _cap(value):
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def _percentage(value):
+    return type(value) in (float, int) and 0 <= value <= 100
+
+
 def resolve_config(root):
     """The effective config for the repo at `root` -- see the module
     docstring's "Global + repo config layering" section for the precedence
@@ -994,6 +1062,10 @@ def resolve_config(root):
     repo_cfg = _without_repo_tiers(_without_machine_only(repo_cfg))
     merged = crew_state.merge_defaults(default_config(), global_cfg)
     merged = crew_state.merge_defaults(merged, repo_cfg)
+    # Only where a layer says something: otherwise the view stays the built-in
+    # default, as every other unset block does. `crew_load` reads the layers itself.
+    if _supplies_value(global_cfg.get("load")) or _supplies_value(repo_cfg.get("load")):
+        merged["load"], _ = load_settings(global_cfg, repo_cfg)
     # Keep the nullable template value when unset. A hand-edited repo must
     # never inject a wider operating mode into the generic merged view.
     if repo_cfg.get("mode") not in (None, "guided"):
@@ -2044,7 +2116,7 @@ _PRODUCTION_MACHINE_PATHS = tuple(
 _VERIFY_TRUST_MACHINE_PATHS = tuple(
     "verifyTrust." + key for key in crew_state.VERIFY_TRUST_MACHINE_ONLY_KEYS)
 _MACHINE_PATHS = (tuple(crew_state.UNATTENDED_CLOUD_MACHINE_ONLY)
-                  + _PRODUCTION_MACHINE_PATHS + _VERIFY_TRUST_MACHINE_PATHS)
+                  + crew_state.LOAD_MACHINE_PATHS + _PRODUCTION_MACHINE_PATHS + _VERIFY_TRUST_MACHINE_PATHS)
 
 
 def _without_machine_only(repo_cfg):
@@ -2067,6 +2139,15 @@ def _without_repo_tiers(repo_cfg):
     if not isinstance(repo_cfg, dict) or "tiers" not in repo_cfg:
         return repo_cfg
     return {key: value for key, value in repo_cfg.items() if key != "tiers"}
+
+
+def _authority_typed_invalid(value):
+    """True when a typed `pm.authority` is not one `normalise_authority` accepts.
+    Absent and null are "not set", as the resolver reads them."""
+    if value is _MISSING or value is None:
+        return False
+    return not (isinstance(value, str)
+                and value.strip().lower() in crew_state.AUTHORITIES)
 
 
 def explain_config(root, path=None, all_keys=False):
@@ -2119,6 +2200,7 @@ def explain_config(root, path=None, all_keys=False):
         crew_state.merge_defaults(defaults, global_cfg), repo_cfg)
 
     rows = []
+    load, _ = load_settings(global_cfg, raw_repo)
     for dotted in leaf_paths(defaults if all_keys else default_global_config()):
         parts = tuple(dotted.split("."))
         from_repo = _layer_supplies(repo_cfg, parts, defaults)
@@ -2135,6 +2217,17 @@ def explain_config(root, path=None, all_keys=False):
             continue
         from_global = _layer_supplies(global_cfg, parts, defaults)
         value = _relay_transport(resolved) if dotted == "relay.transport" else _dig(resolved, parts)
+        if dotted.startswith("load."):
+            value = _dig(load, parts[1:])
+            supplied = _dig(raw_repo, parts)
+            accepted = (from_repo and dotted.startswith("load.caps.") and
+                        _cap(supplied) and supplied == value)
+            row = {"path": dotted, "value": value,
+                   "source": "repo" if accepted else "global" if from_global else "default"}
+            if supplied is not _MISSING and supplied is not None and not accepted:
+                row["repoIgnored"] = supplied
+            rows.append(row)
+            continue
         if dotted == "mode":
             import crew_mode  # pylint: disable=import-outside-toplevel
             mode = crew_mode.resolve(root, global_path=path)
@@ -2250,11 +2343,17 @@ def explain_config(root, path=None, all_keys=False):
             source = "global"
         else:
             source = "default"
-        rows.append({
+        row = {
             "path": dotted,
             "value": None if value is _MISSING else value,
             "source": source,
-        })
+        }
+        if dotted == "pm.authority":
+            # CLDDEV-270: the value in force, never the typed one.
+            row["value"] = crew_state.normalise_authority(row["value"])
+            if _authority_typed_invalid(value):
+                row["invalidTyped"] = True
+        rows.append(row)
     return _with_guard_rows(rows, root, path)
 
 
@@ -2406,6 +2505,7 @@ def inspect_global(root, path=None):
             "detail": (
                 f"effective pm.authority for this repo: {row['value']} "
                 f"(from {row['source']})"
+                + (" - the typed value is not valid" if row.get("invalidTyped") else "")
             ),
         })
 
@@ -3402,6 +3502,8 @@ def enum_values(dotted):
     """The values `dotted` may take, as a tuple, or None for an open key: the
     tuple its READER normalises against, never a second list, so both writers
     refuse a value outside it rather than let it collapse on read (T-0075)."""
+    if dotted == "load.mode":
+        return crew_state.LOAD_MODES
     if dotted == "mode":
         import crew_mode  # pylint: disable=import-outside-toplevel
         return crew_mode.MODES
@@ -3523,6 +3625,8 @@ def null_means(dotted, layer):
     whose null is silent: human-only unless the other layer opts out."""
     if crew_humanonly.is_path(dotted):
         return "silent (human-only unless the other layer opts out)"
+    if layer == "machine" and dotted.startswith("load."):
+        return "maxLanes" if dotted == "load.caps.idle.lanes" else None
     if layer == "repo":
         if dotted in REPO_VETO_ONLY:
             return "clears the veto"
@@ -3617,6 +3721,13 @@ def value_allowed(dotted, layer, value):
                 f"--unset {dotted} removes it")
     if shape == "leaf" and isinstance(value, dict):
         return f"{dotted} = {value!r} is an object; this key takes a value, not keys"
+    if dotted.startswith("load.caps."):
+        if value is None and (layer == "repo" or dotted == "load.caps.idle.lanes"):
+            return None
+        if not _cap(value):
+            return f"{dotted} requires a nonnegative integer"
+    if dotted in crew_state.LOAD_MACHINE_PATHS and dotted != "load.mode" and not _percentage(value):
+        return f"{dotted} requires a percentage from 0 to 100"
     allowed = enum_values(dotted)
     if value is None:
         if null_means(dotted, layer) is not None:
@@ -4014,7 +4125,7 @@ if "scope.allowCliApproval" in REPO_REFUSED:
 REPO_REFUSED.update({
     path: "read from the machine-global file only; a repo value would do "
           "nothing"
-    for path in _AUTOCLEAR_MACHINE_ONLY_PATHS + _PRODUCTION_MACHINE_PATHS
+    for path in _AUTOCLEAR_MACHINE_ONLY_PATHS + _PRODUCTION_MACHINE_PATHS + crew_state.LOAD_MACHINE_PATHS
 })
 
 # Keys whose readers ARM only from the machine file. A repo may veto them
@@ -4785,7 +4896,8 @@ def _print_explain(rows, root=".", all_keys=False, findings=None):
             _print_tiers_row(row, width)
             continue
         marks = (["repo-only"] if row.get("repoOnly") else []) + (
-            [f"held down by {row['heldDownBy']}"] if row.get("heldDownBy") else [])
+            [f"held down by {row['heldDownBy']}"] if row.get("heldDownBy") else []) + (
+                ["typed value is not valid"] if row.get("invalidTyped") else [])
         print(f"{row['path'].ljust(width)}  {row['source'].ljust(8)}  "
               f"{json.dumps(row['value'])}"
               + (f"  ({', '.join(marks)})" if marks else ""))
@@ -5274,6 +5386,16 @@ def main(argv=None):
             value = _dig(cfg, ("relay", "transport"))
             if value is not _MISSING and value not in RELAY_TRANSPORTS:
                 findings.append(f"{layer} relay.transport is invalid, reads as auto when selected")
+            if _authority_typed_invalid(_dig(cfg, ("pm", "authority"))):
+                reads = f"reads as {crew_state.AUTHORITY_DEFAULT}"
+                repo = _dig(crew_state.load_config(args.root), ("pm", "authority"))
+                if (layer == "machine" and repo is not _MISSING and repo is not None
+                        and not _authority_typed_invalid(repo)):
+                    reads = (f"the repo value {crew_state.normalise_authority(repo)} "
+                             "is in force here")
+                findings.append(
+                    f"{layer} pm.authority is not one of "
+                    + ", ".join(crew_state.AUTHORITIES) + f", {reads}")
         for finding in findings:
             print(f"- [warn] {finding}")
         if not findings:

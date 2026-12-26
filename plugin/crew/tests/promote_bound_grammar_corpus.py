@@ -412,8 +412,9 @@ def real_interpreters():
 
 def run(bash, root, line, timeout=30, real=False):
     """The set of stub programs `line` ran in real bash (`{"GH"}`,
-    `{"PYTHON"}`, ...), or `{"TIMEOUT"}`. `real`: the real interpreters
-    stand before the stub ones, so code a line hands one is run."""
+    `{"PYTHON"}`, ...). A line stopped at `timeout` adds `"TIMEOUT"` to
+    what it ran first. `real`: the real interpreters stand before the stub
+    ones, so code a line hands one is run."""
     root = pathlib.Path(root)
     out = root / "out.txt"
     out.write_text("", encoding="utf-8")
@@ -425,9 +426,30 @@ def run(bash, root, line, timeout=30, real=False):
                        stdin=subprocess.DEVNULL, capture_output=True,
                        check=False, timeout=timeout)
     except subprocess.TimeoutExpired:
-        return {"TIMEOUT"}
-    return {word[:-len("-RAN")] for word in out.read_text(
+        stopped = {"TIMEOUT"}
+    else:
+        stopped = set()
+    return stopped | {word[:-len("-RAN")] for word in out.read_text(
         encoding="utf-8", errors="replace").split() if word.endswith("-RAN")}
+
+
+def assert_no_gh(lines, run_line):
+    """Fail if any of `lines` (`{name: line}`) runs gh when `run_line` is
+    handed it, or cannot be shown not to. A line that timed out without
+    running gh is run once more; one that ran gh is never run again. The two
+    failures are reported apart, each naming its lines."""
+    ran_gh, timed_out = {}, {}
+    for name, line in lines.items():
+        ran = run_line(line)
+        if "TIMEOUT" in ran and "GH" not in ran:
+            ran = run_line(line)
+        if "GH" in ran:
+            ran_gh[name] = line
+        elif "TIMEOUT" in ran:
+            timed_out[name] = line
+    failures = [heading + ": " + repr(found) for heading, found in (
+        ("ran gh", ran_gh), ("timed out twice", timed_out)) if found]
+    assert not failures, "\n".join(failures)
 
 
 def calls(root):

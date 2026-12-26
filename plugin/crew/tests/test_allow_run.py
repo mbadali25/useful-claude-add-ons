@@ -50,6 +50,7 @@ import context  # noqa: F401  pylint: disable=unused-import
 import approval_hook
 import crew_hook
 import crew_runapproval as ra
+import scope_moves
 import sabotage_platform
 import scope_guard
 import verify_trust
@@ -1013,7 +1014,6 @@ def test_with_the_class_off_the_guard_off_repo_is_as_it_was(repo, capsys, comman
     ("Bash", f"rm -rf {_CREW}/tmp-*"),
     ("Bash", f"d={_CREW}; ls $d > listing.txt"),
     ("Bash", f"cp $SRC {_CREW}/config.json.bak"),
-    ("Bash", f"cd {_CREW} && rm -rf *"),
     ("Bash", "git commit -m 'docs: the run-approvals store and /crew:allow-run ar-0123456789ab'"),
     ("Bash", "git commit -m \"docs: /crew:allow-run costs $5\""),
     ("Bash", "python3 -m pylint plugin/crew/hooks/scripts/crew_runapproval.py"),
@@ -1024,7 +1024,7 @@ def test_with_the_class_off_the_guard_off_repo_is_as_it_was(repo, capsys, comman
     ("PowerShell", "Remove-Item -Recurse $env:USERPROFILE\\.claude\\crew\\run-*"),
     ("PowerShell", "Set-Content $HOME\\.claude\\crew\\notes.txt $text"),
 ], ids=["bare-run-star", "crew-dir-glob", "crew-dir-variable", "variable-to-crew-dir",
-        "cd-then-star", "commit-message", "commit-message-dollar", "pylint-the-module",
+        "commit-message", "commit-message-dollar", "pylint-the-module",
         "log-named-like-the-store", "store-named", "owner-command-variable", "claude-resume",
         "ps-glob", "ps-variable"])
 def test_with_the_class_off_no_store_refusal_applies(repo, capsys, tool_name, command):
@@ -1032,6 +1032,14 @@ def test_with_the_class_off_no_store_refusal_applies(repo, capsys, tool_name, co
     empty no receipt is honoured, so there is no store to protect, and every
     command reads as it did before this module existed."""
     assert guard(capsys, shell(repo, command, tool=tool_name)) == (0, "")
+
+
+def test_with_the_class_off_cd_then_star_is_refused_for_the_trust_config_only(repo, capsys):
+    """It deletes the machine config beside the store, so the trust rule refuses it whether or not a
+    class is on (CLDDEV-321). The store's own rule still says nothing."""
+    code, err = guard(capsys, shell(repo, f"cd {_CREW} && rm -rf *"))
+
+    assert (code, "verifyTrust.autoOwners" in err, "run-approval store" in err) == (2, True, False)
 
 
 @pytest.mark.parametrize("tool_name", ["Write", "Edit"])
@@ -1579,6 +1587,11 @@ def test_with_a_class_on_a_shape_no_excuse_recognises_is_still_refused(
         code, err = guard(capsys, shell(repo, command, tool=tool_name))
         assert (code, "verifyTrust.autoOwners" in err) == (2, True)
         monkeypatch.setattr(scope_guard, "_machine_config_named", lambda text, cwd, message=False: False)
+    if ident in ("mv-quoted-target-flag", "ps-emdash-destination-move"):
+        # So can a move into a folder that nothing names (CLDDEV-324).
+        code, err = guard(capsys, shell(repo, command, tool=tool_name))
+        assert (code, "verifyTrust.autoOwners" in err) == (2, True)
+        monkeypatch.setattr(scope_moves, "refusal", lambda *_args: None)
     assert guard(capsys, shell(repo, command, tool=tool_name))[0] == 0
     turn_on()
 

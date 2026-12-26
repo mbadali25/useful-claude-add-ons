@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Regression suite for the vault-guard WRAPPERS - vault-guard.sh and, where
-# pwsh exists, vault-guard.ps1. run-tests.sh drives vault_guard.py directly
-# with its own interpreter, so until this file existed nothing exercised the
-# wrappers' python resolution at all, which is where the defect was.
+# Regression suite for the vault-guard WRAPPER, vault-guard.sh. run-tests.sh
+# drives vault_guard.py directly with its own interpreter, so until this file
+# existed nothing exercised the wrapper's python resolution at all, which is
+# where the defect was.
 #
 # THE DEFECT, reproduced before it was fixed (2026-09-22, Linux):
 #
@@ -43,7 +43,6 @@ set -uo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SH="$DIR/vault-guard.sh"
-PS1="$DIR/vault-guard.ps1"
 
 PY=""
 for cand in python3 python py; do
@@ -67,9 +66,6 @@ winpath() {
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-# pwsh's startup profile goes in this run's own dir, never the shared
-# ~/.cache/powershell one that concurrent pwsh race on (L-0557). pwsh creates it.
-export XDG_CACHE_HOME="$work/xdg-cache"
 
 # ---------------------------------------------------------------- fixtures --
 #
@@ -263,19 +259,6 @@ run_sh() {
   ERR="$(cat "$errf")"
 }
 
-run_ps1() {
-  local outf="$work/.out" errf="$work/.err"
-  # OS=Windows_NT is set deliberately. A flavour guard standing this script
-  # down off Windows is in flight on another branch; without this the suite
-  # would silently stop testing anything the moment that lands, which is the
-  # worst failure mode a regression suite has.
-  PATH="$1:$PWSH_DIR" HOME="$home_win" OS="Windows_NT" \
-    "$PWSH" -NoProfile -File "$PS1" < "$2" > "$outf" 2> "$errf"
-  RC=$?
-  OUT="$(cat "$outf")"
-  ERR="$(cat "$errf")"
-}
-
 ok() { PASS=$((PASS+1)); }
 bad() { FAIL=$((FAIL+1)); echo "FAIL: $1"; }
 
@@ -387,9 +370,9 @@ check_err_has "and the violation is named" "DOES NOT PARSE"
 
 # ...and so, since the crew 1.0 Windows burn-in, is a second python3 further
 # down PATH. The resolver walks EVERY match of a name (`type -aP`), and
-# vault-guard.ps1 walks the same order, so the two flavours still reach one
-# verdict. This case used to assert a stand-down: on a host whose every name
-# hits WindowsApps first, that rule never reached the real python.exe.
+# not only the first. This case used to assert a stand-down: on a host whose
+# every name hits WindowsApps first, that rule never reached the real
+# python.exe.
 shadowed_real="$(real_dir shadowedreal python3)"
 run_sh "$store_dir:$shadowed_real:$TOOLS" "$bad_canvas_payload"
 check_exit "stub python3 ahead of a real python3: the real one runs and blocks" 2
@@ -610,9 +593,6 @@ diff -q "$vg_pristine" "$DIR/vault_guard.py" >/dev/null \
 if grep -q '^export PYTHONUTF8=1$' "$SH"; then ok
 else bad "vault-guard.sh no longer sets PYTHONUTF8=1 before invoking python"
 fi
-if grep -q '\$env:PYTHONUTF8 = "1"' "$PS1"; then ok
-else bad "vault-guard.ps1 no longer sets \$env:PYTHONUTF8 before invoking python"
-fi
 
 echo "== vault_guard.py: the python-level fix is what actually survives a bad PYTHONIOENCODING =="
 
@@ -690,71 +670,6 @@ check_err_lacks "and does not misreport this as a clean pass" "DOES NOT PARSE"
 
 diff -q "$vg_pristine" "$DIR/vault_guard.py" >/dev/null \
   && ok || bad "vault_guard.py in the worktree changed during the invalid-UTF-8 sabotage - it should never have been touched"
-
-# =============================================================== vault-guard.ps1
-PWSH="$(command -v pwsh 2>/dev/null || true)"
-if [ -n "$PWSH" ]; then
-  # Isolated, not $(dirname "$PWSH") directly: on GitHub's ubuntu-latest image
-  # pwsh lives at /usr/bin/pwsh, which is also where the system's real
-  # python3 lives - appending that whole directory to a fixture PATH meant to
-  # simulate "no usable interpreter" leaks a real, working python3 into every
-  # such case, so the guard finds it, runs for real, and every must-refuse
-  # case turns into a false PASS-through instead of the expected stand-down.
-  # A directory holding nothing but a symlink to pwsh keeps the fixture PATH
-  # able to launch pwsh without also handing it a real interpreter.
-  PWSH_DIR="$work/pwsh-only"
-  mkdir -p "$PWSH_DIR"
-  ln -sf "$PWSH" "$PWSH_DIR/pwsh"
-  echo "== vault-guard.ps1: the same three verdicts, PowerShell flavour =="
-
-  run_ps1 "$realpath_dir:$TOOLS" "$bad_canvas_payload"
-  check_exit "ps1 must-block: malformed canvas" 2
-  check_err_has "ps1: and the violation is named" "DOES NOT PARSE"
-
-  run_ps1 "$realpath_dir:$TOOLS" "$good_canvas_payload"
-  check_exit "ps1 must-allow: well-formed canvas" 0
-
-  run_ps1 "$store_dir:$TOOLS" "$bad_canvas_payload"
-  check_exit "ps1: the Store stub is refused, not invoked" 0
-  check_err_nonempty "ps1: and it does NOT exit silently"
-  check_err_has "ps1: and stderr says no candidate was usable" \
-    "no candidate is a usable interpreter"
-
-  run_ps1 "$silent_dir:$TOOLS" "$bad_canvas_payload"
-  check_exit "ps1: a silent exit-0 stub is refused" 0
-  check_err_has "ps1: and refusing it is reported" "no candidate is a usable interpreter"
-
-  run_ps1 "$liar_dir:$TOOLS" "$bad_canvas_payload"
-  check_exit "ps1: a stub that prints a plausible path is refused" 0
-  check_err_has "ps1: and refusing it is reported" "did not answer the interpreter probe"
-
-  run_ps1 "$real_winapps_dir:$TOOLS" "$bad_canvas_payload"
-  check_exit "ps1: a working interpreter under WindowsApps still blocks" 2
-  check_err_has "ps1: and the violation is named" "DOES NOT PARSE"
-
-  # The two crew 1.0 burn-in cases, same verdicts as the .sh above: a
-  # second python3 behind a stub is reached, and a WORKING WindowsApps alias
-  # is used rather than skipped by its path.
-  run_ps1 "$store_dir:$shadowed_real:$TOOLS" "$bad_canvas_payload"
-  check_exit "ps1: stub python3 ahead of a real python3: the real one blocks" 2
-
-  run_ps1 "$working_alias:$TOOLS" "$bad_canvas_payload"
-  check_exit "ps1: a working WindowsApps alias is used, and blocks" 2
-
-  run_ps1 "$TOOLS" "$bad_canvas_payload"
-  check_exit "ps1: nothing named python: stand down" 0
-  check_err_has "ps1: and the ABSENCE message is the distinct one" \
-    "no python3/python/py interpreter found on PATH"
-else
-  # Counted, not just printed - same reasoning as
-  # test_bridge_capture_sh.sh's twin of this branch: run-tests.sh's
-  # `sh_suite` folds this whole file into one PASS on a clean exit and only
-  # shows this script's OWN stdout when it FAILS, so a host with no pwsh
-  # silently never runs any of the 9 .ps1 cases below and the parent's
-  # RESULT line reads no differently than a run where they all passed.
-  SKIP=$((SKIP+1))
-  echo "SKIP: vault-guard.ps1 - no pwsh on PATH (9 cases not run)"
-fi
 
 echo
 echo "RESULT: $PASS passed, $FAIL failed, $SKIP skipped"

@@ -136,7 +136,7 @@ def test_every_global_key_is_a_real_repo_config_key():
     repo = crew_config.default_config()
     assert "verifyTrust" not in repo
     for path in crew_config.leaf_paths(crew_config.default_global_config()):
-        if path == "verifyTrust.autoOwners":
+        if path in crew_state.LOAD_MACHINE_PATHS or path == "verifyTrust.autoOwners":
             continue
         if path.split(".")[0] in crew_state.UNATTENDED_CLOUD_MACHINE_ONLY:
             assert path.split(".")[0] not in repo, path
@@ -273,7 +273,7 @@ def test_the_ten_keys_crew_read_but_never_declared_are_declared():
                    "autopilot.sleep.approval", "autopilot.sleep.questions",
                    "autopilot.sleep.deploy"):
         assert dotted in declared, dotted
-    assert len(declared) == len(l0725_keyset.L0725_REPO_KEYS)
+    assert len(declared) == len(l0725_keyset.L0725_REPO_KEYS) + 15
 
 
 def test_forbidden_trailers_is_global_settable_and_defaults_empty():
@@ -1222,6 +1222,9 @@ def test_a_written_global_file_does_not_leak_a_repo_key(tmp_path, monkeypatch):
                else None if crew_config.enum_values(p) is None
                else crew_config.enum_values(p)[0] for p in
                crew_config.leaf_paths(crew_config.default_global_config())}
+    for key in updates:
+        if key.startswith("load."):
+            updates[key] = crew_config._dig(crew_config.default_global_config(), key.split("."))
     # The hand-edit-only key must also block a mixed write, even at null.
     with pytest.raises(crew_config.GlobalWriteRefused, match=r"verifyTrust\.autoOwners"):
         crew_config.write_global_config(updates)

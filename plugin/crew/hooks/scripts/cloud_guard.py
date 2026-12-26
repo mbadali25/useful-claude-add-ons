@@ -128,6 +128,7 @@ import stat
 import sys
 import time
 
+import crew_arith
 import crew_common
 import crew_config
 import crew_gitallow
@@ -213,6 +214,25 @@ def _match_close(text, start, open_ch="(", close_ch=")", ps=False):
     return n - 1
 
 
+class _TooMuchToRead(Exception):
+    """One command made crew read its text over and over."""
+
+
+# Characters `scan` may still read for this command, re-reads included. Text
+# read again under a doubt can hold the next doubt, so without a bound a short
+# line fans out into millions of readings, and a guard that times out refuses
+# nothing (CLDDEV-307). Past it the command is refused as unreadable, as past
+# MAX_DEPTH: at READ_FACTOR times the text, and never before READ_FLOOR.
+READ_FACTOR, READ_FLOOR = 24, 200_000
+_READING = {"left": float("inf")}
+
+
+def _spend(chars):
+    _READING["left"] -= chars
+    if _READING["left"] < 0:
+        raise _TooMuchToRead()
+
+
 class _Cmd:
     """One simple command: its words, what reaches its stdin, and the
     substitutions (`$( )`, backticks, PowerShell subexpressions) seen while
@@ -246,6 +266,7 @@ _BASH_RESERVED = frozenset(("{", "}", "!", "if", "then", "else", "elif", "fi",
 # Redirection operators that open their target for writing. `<>` opens it
 # read-write, so it is one.
 _BASH_WRITES = frozenset((">", ">>", ">|", "<>"))
+_REDIRECT_RE = re.compile(r"<<<|<<-|<<|>>|>&|<&|<>|>\||>|<")
 
 
 # --- reading bash the way bash reads it, and saying when it cannot ----------
@@ -385,9 +406,9 @@ def _bash_close(text, start, nest=0):
 
 def _read_bash_double(text, i, subs, doubt=None):
     """A "..." word starting at `text[i]`; returns (value, next index).
-    `doubt(reason, alt)` is told wherever this cannot be sure it reads the
-    string as bash will."""
-    doubt = doubt or (lambda reason, alt=None: None)
+    `doubt(reason, start)` is told wherever this cannot be sure it reads the
+    string as bash will, and where the text to read again starts."""
+    doubt = doubt or (lambda reason, start=None: None)
     buf, j, n = [], i + 1, len(text)
     while j < n and text[j] != '"':
         c = text[j]
@@ -402,7 +423,7 @@ def _read_bash_double(text, i, subs, doubt=None):
             if not closed or _SUBST_HARD_RE.search(text[j + 2:k]):
                 # Unclosed, the substitution already IS the rest.
                 doubt("a `$( )` crew cannot delimit as bash does",
-                      text[j + 2:] if closed else None)
+                      j + 2 if closed else None)
             buf.append(text[j:k + 1])
             j = k + 1
             continue
@@ -412,7 +433,7 @@ def _read_bash_double(text, i, subs, doubt=None):
             k, closed = _bash_close(text, j + 1)
             _expansion_subs(text[j + 2:k], subs)
             if not closed or _PARAM_HARD_RE.search(text[j + 2:k]):
-                doubt("quoting inside `${...}`", text[j + 2:])
+                doubt("quoting inside `${...}`", j + 2)
             buf.append(text[j:k + 1])
             j = k + 1
             continue
@@ -422,14 +443,14 @@ def _read_bash_double(text, i, subs, doubt=None):
             subs.append(text[j + 1:k])
             if end is None or "\\" in text[j + 1:k]:
                 doubt("a backtick substitution crew cannot delimit",
-                      None if end is None else text[j + 1:])
+                      None if end is None else j + 1)
             buf.append(text[j:k + 1])
             j = k + 1
             continue
         buf.append(c)
         j += 1
     if j >= n:
-        doubt("a double quote that never closes", text[i + 1:])
+        doubt("a double quote that never closes", i + 1)
     return "".join(buf), j + 1
 
 
@@ -502,7 +523,7 @@ def _heredoc_line(text, i, joins):
         return "".join(parts), i
 
 
-def _read_heredocs(text, i, pending, subs):
+def _read_heredocs(text, i, pending, subs, unended):
     """Consume heredoc bodies starting at `text[i]`; attach each to its
     command. An unquoted delimiter leaves the body open to expansion, so its
     substitutions go to `subs` and are judged -- and counted -- as commands.
@@ -511,13 +532,17 @@ def _read_heredocs(text, i, pending, subs):
     heredoc under a shell that ignores CR and not under one that does not,
     and crew cannot tell which will run it. It is read both ways: here as
     the end, and -- through `subs` -- the body and the text after the next
-    exact delimiter line as the other shell reads them."""
+    exact delimiter line as the other shell reads them.
+
+    A body whose end line never comes is everything that is left. Its text is
+    added to `unended`: the opener may be one bash did not see (CLDDEV-299)."""
     n = len(text)
     for delim, strip_tabs, cmd, quoted in pending:
-        lines = []
+        lines, start, ended = [], i, False
         while i < n:
             line, i = _heredoc_line(text, i, not quoted)
             check = line.lstrip("\t") if strip_tabs else line
+            ended = delim in (check, check.rstrip("\r"))
             if check == delim:
                 break
             if check.rstrip("\r") == delim:
@@ -528,10 +553,13 @@ def _read_heredocs(text, i, pending, subs):
                         subs.append(text[j:])
                         break
                     alt.append(other)
+                _spend(j - i)
                 if not quoted:
                     _expansion_subs("\n".join(alt), subs)
                 break
             lines.append(line)
+        if not ended and text[start:].strip():
+            unended.append(text[start:])
         body = "\n".join(lines)
         if not quoted:
             _expansion_subs(body, subs)
@@ -539,19 +567,22 @@ def _read_heredocs(text, i, pending, subs):
     return i
 
 
-def _lex_bash(text, unsure=None):
+def _lex_bash(text, unsure=None, unended=None):
     """`text` as a list of `_Cmd`, plus every substitution found in it.
     Every place it cannot be sure it reads `text` as bash will is appended
-    to `unsure` (see `_bash_close`'s section)."""
+    to `unsure` (see `_bash_close`'s section), and the text of a
+    here-document with no end line to `unended`."""
     cmds, subs, pending = [], [], []
     unsure = [] if unsure is None else unsure
+    unended = [] if unended is None else unended
     state = {"cur": _Cmd(), "word": None, "redirect": None, "quoted": False,
              "reread": False}
 
-    def doubt(reason, alt=None):
+    def doubt(reason, start=None):
         unsure.append(reason)
         # One re-read per reading: it covers everything after the doubt,
         # later doubts included, and a hostile line cannot fan it out.
+        alt = None if start is None or state["reread"] else text[start:]
         if alt and alt.strip() and not state["reread"]:
             state["reread"] = True
             subs.append(alt)
@@ -612,14 +643,14 @@ def _lex_bash(text, unsure=None):
         if c == "'":
             j = text.find("'", i + 1)
             if j < 0:
-                doubt("a single quote that never closes", text[i + 1:])
+                doubt("a single quote that never closes", i + 1)
                 j = n
             add(text[i + 1:j], quoted=True)
             i = j + 1
             continue
         if text.startswith("$'", i):
             if _skip_ansi_c(text, i) is None:
-                doubt("a $'...' that never closes", text[i + 2:])
+                doubt("a $'...' that never closes", i + 2)
             value, i = _read_ansi_c(text, i)
             add(value, quoted=True)
             continue
@@ -644,7 +675,7 @@ def _lex_bash(text, unsure=None):
             if not closed or _SUBST_HARD_RE.search(text[i + 2:k]):
                 # Unclosed, the substitution already IS the rest.
                 doubt("a `$( )` crew cannot delimit as bash does",
-                      text[i + 2:] if closed else None)
+                      i + 2 if closed else None)
             add(text[i:k + 1])
             i = k + 1
             continue
@@ -652,7 +683,7 @@ def _lex_bash(text, unsure=None):
             k, closed = _bash_close(text, i + 1)
             _expansion_subs(text[i + 2:k], subs)
             if not closed or _PARAM_HARD_RE.search(text[i + 2:k]):
-                doubt("quoting inside `${...}`", text[i + 2:])
+                doubt("quoting inside `${...}`", i + 2)
             add(text[i:k + 1])
             i = k + 1
             continue
@@ -662,7 +693,7 @@ def _lex_bash(text, unsure=None):
             subs.append(text[i + 1:k])
             if end is None or "\\" in text[i + 1:k]:
                 doubt("a backtick substitution crew cannot delimit",
-                      None if end is None else text[i + 1:])
+                      None if end is None else i + 1)
             add(text[i:k + 1])
             i = k + 1
             continue
@@ -674,7 +705,7 @@ def _lex_bash(text, unsure=None):
             finish()
             i += 1
             if pending:
-                i = _read_heredocs(text, i, pending, subs)
+                i = _read_heredocs(text, i, pending, subs, unended)
                 pending.clear()
             continue
         if c in " \t\r":
@@ -686,7 +717,7 @@ def _lex_bash(text, unsure=None):
                 # `2>`: the digits are the fd, not an argument.
                 state["word"] = None
             end_word()
-            op = re.match(r"<<<|<<-|<<|>>|>&|<&|<>|>\||>|<", text[i:]).group(0)
+            op = _REDIRECT_RE.match(text, i).group(0)
             if op in ("<&", ">&"):
                 # `2>&1`, `>&2`: an fd duplication, no target word to drop
                 # beyond the digit that follows. `>&file` (no digit) is
@@ -2892,6 +2923,44 @@ def _literal_gate(shell, text):
                     "unseen": word is None})
 
 
+def _split(shell, text, depth, unsure):
+    """`text`'s simple commands, and the texts in it to read as commands of
+    their own: its substitutions, and `text` again wherever a shell might
+    split it another way. Every doubt goes to `unsure`."""
+    _spend(len(text))
+    if shell == "powershell":
+        normal, mapped = _ps_normalise(text)
+        if mapped:
+            unsure.append("PowerShell's typographic quotes or a bare CR")
+        cmds, subs = _lex_ps(normal)
+    else:
+        unended = []
+        cmds, subs = _lex_bash(text, unsure, unended)
+        plain = crew_arith.shifts_as_words(text)
+        if plain != text:
+            # The lexer takes an arithmetic `<<` for a here-document. The
+            # copy has none left, so this re-read does not recurse. Only the
+            # copy can say which here-document has no end line.
+            subs.append(plain)
+            unended = []
+            _lex_bash(plain, None, unended)
+        if unended and depth == 0:
+            # Only at the top: a `$( )` crew cut short at a `)` in its own
+            # here-document has lost its end line, not its opener, and the
+            # whole of it is read again already (`_SUBST_HARD_RE`).
+            unsure.append("a here-document with no end line")
+            subs.append(unended[0])
+        if "\r" in text:
+            # The lexer reads CR as a blank. Bash without igncr reads it as
+            # a word character (`\r#` is a word, not a comment, and `X=\r`
+            # is one assignment); a shell that drops CR reads it as nothing.
+            # Read the whole text both of those ways too. `\x01` is a word
+            # character to the lexer and to bash, and not a CR, so neither
+            # re-read recurses.
+            subs.extend((text.replace("\r", "\x01"), text.replace("\r", "")))
+    return cmds, subs
+
+
 def scan(shell, text, env=None, depth=0, ctx=None, seq=None):
     """Every finding in `text`, read as `shell` ("bash" or "powershell").
 
@@ -2917,21 +2986,16 @@ def scan(shell, text, env=None, depth=0, ctx=None, seq=None):
     variables = {}
     exported = set()
     unsure = []
-    if shell == "powershell":
-        normal, mapped = _ps_normalise(text)
-        if mapped:
-            unsure.append("PowerShell's typographic quotes or a bare CR")
-        cmds, subs = _lex_ps(normal)
-    else:
-        cmds, subs = _lex_bash(text, unsure)
-        if "\r" in text:
-            # The lexer reads CR as a blank. Bash without igncr reads it as
-            # a word character (`\r#` is a word, not a comment, and `X=\r`
-            # is one assignment); a shell that drops CR reads it as nothing.
-            # Read the whole text both of those ways too. `\x01` is a word
-            # character to the lexer and to bash, and not a CR, so neither
-            # re-read recurses.
-            subs.extend((text.replace("\r", "\x01"), text.replace("\r", "")))
+    if depth == 0:
+        _READING["left"] = READ_FACTOR * len(text) + READ_FLOOR
+    try:
+        cmds, subs = _split(shell, text, depth, unsure)
+    except _TooMuchToRead:
+        if depth == 0:
+            _READING["left"] = float("inf")
+        return ([gated] if gated is not None else []) + [Finding(
+            UNREADABLE_RULE, text, "a line crew would have to read too many "
+            "times over to judge", None, True, None)]
     if _CONTROL_RE.search(text):
         unsure.append("a control character")
     if unsure and ctx is not None:
@@ -3014,6 +3078,7 @@ def scan(shell, text, env=None, depth=0, ctx=None, seq=None):
             found = [f for f in found if f.rule != IDENTITY_RULE] + [extra]
         findings.extend(found)
     if depth == 0:  # the dispatch grammar, on the raw line (T-0009)
+        _READING["left"] = float("inf")
         cnt = dispatch_gate(text, shell, (ctx or {}).get("dispatch") or {},
                             [f.scope for f in findings if f.rule == DEPLOY_RULE], GATE_HELPERS)
         if cnt is not None:

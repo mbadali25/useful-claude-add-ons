@@ -53,8 +53,8 @@ python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_refresh_check.py --root . --tic
 ```
 
 Read-only. Checks 4 and 5 judge this ticket's own changes: before it lands, paths identical to merged main are main's;
-after, close from a branch at `origin/main` and its own are what its landing merge (found from the receipt's head)
-brought; `every path since the base is judged - could not tell ...` leaves nothing out. Any `stale`, `unknown` or
+after a merge landing, close from a branch at `origin/main` and its own are what its landing merge (found from the receipt's head)
+brought (a squash, rebase or fast-forward landing leaves no landing merge, so close those BEFORE landing: see check 5); `every path since the base is judged - could not tell ...` leaves nothing out. Any `stale`, `unknown` or
 `fresh-uncommitted` line refuses done: name the artifact and what the line says — `refresh with <command>` (a drifted README diagram embed included), or `stop` with its reason (a missing tool, a scope base that hides the change, broken embed markers). **Do not run the refresh here — a write now stales check 1's receipt.** Go back to `/crew:implement $1` step 6: refresh, commit, then `/crew:review $1` again,
 then rerun this command. On `fresh-uncommitted` the artifacts are current but the files its `uncommitted:` line lists are not
 committed: commit them in `/crew:implement $1` step 6 (no byte of the review bundle's working state changes, so check 1's receipt
@@ -66,8 +66,8 @@ stays current). Documents read `not measured` here: check 5 judges them.
 python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_docs_check.py --root . --ticket "$1"
 ```
 
-Read-only. Its CHANGELOG line is one this ticket added under `## [Unreleased]` or `## [<version>]` naming the plugin at
-its own range's version. Any `MISSING` line, or `unknown`, refuses done: quote it. **Do not edit a document here — a write now stales
+Read-only, and never with `--pending-bump`. Its CHANGELOG line is one this ticket added under `## [Unreleased]` or `## [<version>]` naming the plugin at
+its own range's version, or a `changelog.d/<TICKET>.md` part while that version is unchanged and the range has not landed, and that version must be a plain semver strictly higher than the range start's: changed content with no version bump and no fragment part is `MISSING` whatever the CHANGELOG says, and a bump it cannot tell is this ticket's (its own range could not be told, or HEAD is on the integration branch) is `unknown`. Strict by design, so: run `/crew:done` from the ticket or close branch, never on the integration branch, where a plugin-changing ticket cannot close; run it BEFORE landing when the repo lands by squash, rebase or fast-forward (the landing merge is then not found, so a post-landing close stays `unknown`); with no integration ref set `tickets.baseBranch`; a detached HEAD needs a branch checked out; versions must be plain semver. A lane landing through a batch branch (CLDDEV-162) closes from its own branch before the batch lands, on its fragment part, or from a close branch after, where its own `#### ` part under the batch's version is what counts (a lane built on another lane can pass falsely on that lane's part: check it by eye); on the batch branch itself it is `unknown`. Any `MISSING` line, or `unknown`, refuses done: quote it. **Do not edit a document here — a write now stales
 check 1's receipt.** Fix it in `/crew:implement $1` step 6 (`/crew:docs $1`), commit, then `/crew:review $1` again, then rerun this command.
 
 ## Report — forbidden trailers (never refuses)

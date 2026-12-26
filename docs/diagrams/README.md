@@ -979,22 +979,26 @@ flowchart TB
 
 ## Process crew brief platform sync
 
-The platform-sync SessionStart hook: silent without a crew config, otherwise it heals a broken config and records the machine it is running on.
+SessionStart platform repair and per-version config check.
 
 ```mermaid
 flowchart TB
     PS[platform-sync]
     subgraph platformSync["platform-sync (crew_platform.py)"]
-        PS --> ps1{"config or .crew/?<br/>:507-530"}
+        PS --> ps1{"Crew repo and session claim won?"}
         ps1 -- no --> psx([exit 0, silent])
-        ps1 -- yes --> ps2["heal_config if broken<br/>:547-563"]
-        ps2 --> ps3["detect machine,<br/>write changed platform fields<br/>:566-584"]
+        ps1 -- yes --> ps2["Try config repair and platform sync"]
+        ps2 --> ps3{"Version check due and lock won?"}
+        ps3 -- no --> done([exit 0])
+        ps3 -- yes --> check["Back up, then remove safe obsolete defaults<br/>(repo and machine)<br/>Hold formatting changes, sensitive keys and confirmations"]
+        check --> summary["Summarize and mark completed layers<br/>Retry unreadable files next session"]
+        summary --> done
     end
 ```
 
 - **Source:** `process-crew-brief-platform-sync.mmd`
-- **Drawn from:** `plugin/crew/hooks/scripts/platform-sync.sh`, `plugin/crew/hooks/scripts/crew_platform.py`
-- **Readability:** PASS: 5 nodes, no crossings, nothing drawn through a node
+- **Drawn from:** `plugin/crew/hooks/scripts/platform-sync.sh`, `crew_platform.py`, `crew_config_upgrade.py`, `crew_config_fix.py`
+- **Readability:** PASS: 8 nodes, no crossings, nothing drawn through a node
 
 ## Process crew brief status
 

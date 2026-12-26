@@ -29,10 +29,14 @@ _FAKE = textwrap.dedent(r'''
     tool, args = sys.argv[1], sys.argv[2:]
     mode = os.environ.get("FAKE_LINT_MODE", "")
     if os.environ.get("FAKE_LINT_ARGV_OUT"):
-        with open(os.environ["FAKE_LINT_ARGV_OUT"], "w", encoding="utf-8") as fh:
+        # Renamed into place: the 1 s timeout case can kill this process
+        # mid-write, and a reader must see all of it or nothing (CLDDEV-278).
+        seen = os.environ["FAKE_LINT_ARGV_OUT"]
+        with open(seen + ".tmp", "w", encoding="utf-8") as fh:
             json.dump({"argv": sys.argv[1:], "env": dict(os.environ),
                        "texts": {a: open(a, encoding="utf-8").read() for a in sys.argv[2:]
                                  if a.endswith(".txt") and os.path.isfile(a)}}, fh)
+        os.replace(seen + ".tmp", seen)
     if mode == "rc":
         sys.stderr.write("fake: broken\n"); sys.exit(4)
     if mode == "sleep":
@@ -669,6 +673,26 @@ def test_a_manifest_of_the_wrong_shape_is_could_not_check(tmp_path, fake, change
     results, _ = rc.run_checks(str(repo), manifest)
 
     assert (results[0]["name"], results[0]["status"]) == ("manifest", rc.COULD_NOT), results
+
+
+@pytest.mark.parametrize("hash_name, width", [("sha1", 40), ("sha256", 64)])
+def test_a_null_old_id_means_the_file_has_no_base(tmp_path, fake, monkeypatch, hash_name, width):
+    """CLDDEV-280: git's null id is as wide as the repository's object ids. An
+    entry holding it has no base blob to read, whatever its status says."""
+    monkeypatch.setenv("GIT_DEFAULT_HASH", hash_name)
+    repo = _start(tmp_path, {"a.py": "x\n"}, [_linter(fake, "ruff")])
+    if len(_base(repo)) != width:
+        pytest.skip("this git cannot create SHA-256 repositories (needs 2.29 or later)")
+    _edit(repo, "added.py", "# LINT BLE001 fresh\n")
+    manifest = _bundle(repo, tmp_path)
+    old_ids = []
+    _tamper(manifest, lambda m: old_ids.append(m["entries"][0]["old_id"])
+            or m["entries"][0].update(status="M"))
+
+    result = rc.run_checks(str(repo), manifest)[0][0]
+
+    assert old_ids == ["0" * width]
+    assert (result["status"], len(result["new"])) == (rc.FAIL, 1), result
 
 
 @pytest.mark.parametrize("path", ["../escape.py", "/abs/escape.py"])

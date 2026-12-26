@@ -123,6 +123,10 @@ jobs:
       # image, a docker daemon and the model API hosts, none of which this job has.
       - name: Crew outcome eval suite
         run: python3 scripts/_test/crew-outcome-eval.py
+      # CLDDEV-128: recall quality and latency over a throwaway fixture vault.
+      # Latency is reported, not gated: shared runners are too noisy for that.
+      - name: Obsidian recall eval suite
+        run: python3 scripts/_test/recall-eval.py
       # The version-drift check resolves "when was this version set" by walking
       # marketplace.json's history, and that walk is only monotonic on a linear
       # one. Across a merge it can stop at the merge commit, which then diffs
@@ -139,6 +143,10 @@ jobs:
       # green (L-0577).
       - name: Windows shard fan-in suite
         run: python3 scripts/_test/windows-shards.py
+      # The same for the required `test (3.11|3.12|3.13)` checks, whose Linux
+      # test jobs are sharded too (pytest-crew.yml's `test`, CLDDEV-258).
+      - name: Linux shard fan-in suite
+        run: python3 scripts/_test/linux-shards.py
       # T-0055: a PR that changes crew code touches a narrative crew doc or
       # declares `Docs: none - <reason>` (PR body or commit trailer). The suite
       # first (must-fail, must-pass, could-not-tell and mutation cases), then the

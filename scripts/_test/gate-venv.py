@@ -7,6 +7,7 @@ Run: python3 scripts/_test/gate-venv.py
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -45,7 +46,7 @@ def write(path: str, text: str) -> str:
 
 
 def workflows(tmp: str, **files) -> str:
-    directory = os.path.join(tmp, "workflows")
+    directory = os.path.join(tmp, ".github", "workflows")
     for name, body in files.items():
         write(os.path.join(directory, f"{name}.yml"), body)
     return directory
@@ -59,7 +60,13 @@ def fake_venv(gv, tmp: str, packages: dict, python: str = "3.12") -> str:
         write(os.path.join(venv, sub, tool + ext), "")
     rows = json.dumps([{"name": n, "version": v} for n, v in packages.items()])
     gv.capture = lambda argv: rows if "list" in argv else python + "\n"
+    write(os.path.join(venv, gv.LOCK), json.dumps({"spec_sha256": spec_hash(gv, "gate")}))
     return venv
+
+
+def spec_hash(gv, set_name: str) -> str:
+    entry = {key: gv.SETS[set_name][key] for key in ("python", "requirements")}
+    return hashlib.sha256(json.dumps(entry, sort_keys=True).encode()).hexdigest()
 
 
 def good_packages(gv, **change) -> dict:
@@ -81,6 +88,7 @@ def case_workflow_pins_reads_every_quoting(gv, tmp):
         "      \"$RUNNER_TEMP/v/bin/python\" -m pip install 'ruff~=0.16.0' markdown && echo ok\n"
         "      pip install -r requirements.txt \\\n"
         "        'pylint~=4.0'\n"))
+    write(os.path.join(tmp, "requirements.txt"), "")
     got = gv.workflow_pins(directory)
     for want in (("pytest", "~=8.0", "a.yml", 2), ("pytest", "~=8.0", "a.yml", 4),
                  ("ruff", "~=0.16.0", "a.yml", 6), ("markdown", "", "a.yml", 6),
@@ -185,14 +193,103 @@ def case_run_without_a_venv(gv, tmp):
     gv.execute = lambda argv: calls.append(argv) or 0
     expect(gv.main(["run", "ruff", "--", "check"]) == 77 and not calls, "ran without --fallback")
     gv.capture = lambda argv: "ruff 0.17.6"
-    expect(gv.main(["run", "--fallback", "ruff", "--", "check"]) == 0, "fallback failed")
+    gv.running_drift = lambda tool: ["ruff 0.17.6 does not satisfy ~=0.16.0"]
+    expect(gv.main(["run", "--fallback", "ruff", "--", "check"]) == 77,
+           "an unpinned clean run read as a pass")
     expect(calls == [[sys.executable, "-m", "ruff", "check"]], str(calls))
+    expect(gv.main(["run", "--fallback", "python", "--", "x.py"]) == 77,
+           "an unpinned clean python run read as a pass")
+    gv.execute = lambda argv: calls.append(argv) or 1
+    expect(gv.main(["run", "--fallback", "ruff", "--", "check"]) == 1, "findings were hidden")
+    gv.running_drift = lambda tool: []
+    gv.execute = lambda argv: calls.append(argv) or 0
+    expect(gv.main(["run", "--fallback", "ruff", "--", "check"]) == 0,
+           "an interpreter that matches the pins (CI) did not pass")
 
     def missing(argv):
         raise gv.Unknown("no module")
     gv.capture = missing
-    expect(gv.main(["run", "--fallback", "ruff", "--", "check"]) == 77 and len(calls) == 1,
+    del calls[:]
+    expect(gv.main(["run", "--fallback", "ruff", "--", "check"]) == 77 and not calls,
            "a missing tool was not 77")
+
+
+def case_running_drift(gv, tmp):
+    del tmp
+    good = {"ruff": "0.16.9", "pylint": "4.1.5"}
+    gv.running_python = lambda: "3.12"
+    gv.running_version = good.get
+    expect(gv.running_drift("ruff") == [] and gv.running_drift("python") == [], "pinned drifted")
+    gv.running_version = {"ruff": "0.14.5", "pylint": "4.1.5"}.get
+    expect(gv.running_drift("ruff") and gv.running_drift("python"), "old ruff accepted")
+    expect(gv.running_drift("pylint") == [], "pylint judged by ruff")
+    gv.running_version = {}.get
+    expect(gv.running_drift("ruff"), "a missing distribution accepted")
+    gv.running_version = good.get
+    gv.running_python = lambda: "3.14"
+    expect(gv.running_drift("ruff"), "another python accepted")
+
+
+def case_requirements_files_are_followed(gv, tmp):
+    directory = os.path.join(tmp, ".github", "workflows")
+    write(os.path.join(directory, "a.yml"),
+          "pip install 'ruff~=0.16.0'\npip install -r req/dev.txt\n")
+    write(os.path.join(tmp, "req", "dev.txt"), "# c\n-r base.txt\nsomething>=1  # why\n")
+    write(os.path.join(tmp, "req", "base.txt"), "pytest==9.1.1\n")
+    text = "\n".join(gv.spec_drift(directory))
+    expect("installs pytest==9.1.1" in text, f"a requirements file was skipped: {text!r}")
+    write(os.path.join(directory, "a.yml"), "pip install 'ruff~=0.16.0' -rgone.txt\n")
+    expect(raises(gv.Unknown, lambda: gv.spec_drift(directory)), "an unreadable -r read as ok")
+
+
+def case_other_installers_are_seen(gv, tmp):
+    for label, body in (("uvtool", "uv tool install ruff==0.14.5\n"),
+                        ("uvpip", "uv pip install 'ruff==0.14.5'\n"),
+                        ("uvat", "uv tool install ruff@0.14.5\n"),
+                        ("pipx", "pipx install 'ruff==0.14.5'\n"),
+                        ("uvx", "uvx ruff@0.14.5 check .\n"),
+                        ("action", "  - uses: astral-sh/ruff-action@v3\n")):
+        directory = workflows(os.path.join(tmp, label), a=body)
+        expect(any("installs ruff" in p for p in gv.spec_drift(directory)), f"{label} unseen")
+
+
+def case_python_minor_matches_setup_python(gv, tmp):
+    pins = "pip install 'ruff~=0.16.0'\n"
+    for label, version, want in (
+            ("same", 'python-version: "3.12"\n', 0),
+            ("matrix", 'python-version: ["3.11", "3.12"]\n'
+                       "python-version: ${{ matrix.python-version }}\n", 0),
+            ("moved", 'python-version: "3.13"\n', 2)):
+        directory = workflows(os.path.join(tmp, label), **{"pylint": pins + version,
+                                                           "verify-gate": version})
+        problems = [p for p in gv.spec_drift(directory) if "python" in p]
+        expect(len(problems) == want, f"{label}: {problems}")
+    directory = workflows(os.path.join(tmp, "none"), **{"verify-gate": pins})
+    expect(any("python" in p for p in gv.spec_drift(directory)), "no python-version read as ok")
+    for entry in gv.SETS.values():
+        expect(os.path.isfile(os.path.join(gv.WORKFLOWS, entry["workflow"])), entry["workflow"])
+
+
+def case_spec_hash_is_read(gv, tmp):
+    venv = fake_venv(gv, tmp, good_packages(gv))
+    expect(gv.check_venv(venv)[0] == 0, "a matching build record failed")
+    write(os.path.join(venv, gv.LOCK), '{"spec_sha256": "0"}')
+    expect(gv.check_venv(venv)[0] == 1, "a venv built from another spec passed")
+    os.remove(os.path.join(venv, gv.LOCK))
+    expect(gv.check_venv(venv)[0] == 77, "a venv with no build record passed")
+
+
+def case_build_is_locked(gv, tmp):
+    venv = os.path.join(tmp, "root", "gate-py3.12")
+    gv.venv_dir = lambda *a, **k: venv
+    gv.refuse_location = lambda *a, **k: None
+    ran = []
+    gv.find_python = lambda minor: ran.append(minor) or ["x"]
+    gv.execute = lambda argv: ran.append(argv) or 1
+    other = load()
+    with other.build_lock(venv):
+        expect(gv.main(["build"]) == 77 and not ran, f"built under another build's lock: {ran}")
+    expect(gv.main(["build"]) == 77 and ran, "the lock was not released")
 
 
 CASES = [value for name, value in sorted(globals().items()) if name.startswith("case_")]

@@ -517,7 +517,7 @@ def read_auto_clear(cfg):
 _HANDOFF_WRITTEN_RE = re.compile(r"^written:\s*(\S+)", re.IGNORECASE | re.MULTILINE)
 _HANDOFF_BRANCH_RE = re.compile(r"^branch:\s*(\S+)", re.IGNORECASE | re.MULTILINE)
 _HANDOFF_HEAD_RE = re.compile(
-    r"^head:\s*([0-9a-f]{7,40})\b", re.IGNORECASE | re.MULTILINE
+    r"^head:\s*([0-9a-f]{64}|[0-9a-f]{7,40})\b", re.IGNORECASE | re.MULTILINE
 )
 
 # Where a handoff lives when config does not say -- kept in sync by eye with
@@ -642,6 +642,18 @@ PRODUCTION_MACHINE_ONLY_KEYS = ("hours", "windows")
 # Nothing reads this key until CLDDEV-33.
 VERIFY_TRUST_MACHINE_DEFAULTS = {"autoOwners": []}
 VERIFY_TRUST_MACHINE_ONLY_KEYS = ("autoOwners",)
+
+LOAD_MODES = ("off", "warn", "enforce")
+LOAD_DEFAULTS = {
+    "mode": "warn", "busyCpuPct": 60, "overloadedCpuPct": 85,
+    "busyFreeMemPct": 25, "overloadedFreeMemPct": 10,
+    "caps": {
+        "idle": {"agents": 20, "lanes": None, "suites": 2, "landers": 1, "watchers": 4},
+        "busy": {"agents": 8, "lanes": 2, "suites": 1, "landers": 1, "watchers": 2},
+        "overloaded": {"agents": 3, "lanes": 0, "suites": 0, "landers": 0, "watchers": 1},
+    },
+}
+LOAD_MACHINE_PATHS = tuple("load." + k for k in LOAD_DEFAULTS if k != "caps")
 
 # R-05 `tiers`: the machine-owned tier map, `<kind>:<name>` -> `{"tier": ...}`.
 # Empty: every target is `unknown`. Here (beside `CONTEXT_DEFAULTS`, below) so

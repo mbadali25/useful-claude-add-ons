@@ -7,8 +7,9 @@
 supported launch: one `codex exec` call, a write sandbox, a worktree, and a
 contract the dispatcher can act on. It is NOT a hook and registers nothing.
 
-THE CONTRACT. Line 1 of stdout is machine-readable; the exit code says which of
-five things happened:
+THE CONTRACT. The active ticket's Touch list is fixed before the Stop gate
+lock. Control paths keep their own checks. Line 1 of stdout is machine-readable.
+The exit code says which of five things happened:
 
   0  `CODEX DEV OK: ran on codex <model>; changed <n> file(s)` (plus `; <k>
      ignored file(s) added, changed or removed` when k > 0), then one
@@ -35,7 +36,8 @@ five things happened:
   4  `CODEX DEV REFUSED: <reason>`. The root is not a safe place to write: not
      a linked git worktree, not its own top level, the main checkout, a
      protected or detached branch, a `.crew` that is not a plain directory.
-     Nothing was launched.
+     A missing or broken ticket, unreadable spec, or empty or invalid Touch
+     list also refuses the run. Nothing was launched.
   8  `CODEX DEV MOVED A REF OUTSIDE THE BRANCH: <refs>` (a protected local or
      remote-tracking branch), `CODEX DEV MOVED HEAD OFF THE BRANCH: <why>`
      (the worktree is no longer on its starting branch: a switch to main at
@@ -57,11 +59,14 @@ five things happened:
      hold), `CODEX DEV CHANGED A SIBLING WORKTREE: <what>` (another linked
      worktree's HEAD now names a protected branch or was detached, or its
      `config.worktree` changed), `CODEX DEV CHANGED THE MAIN CHECKOUT: <paths>`
-     (a file tracked there at launch changed) or `CODEX DEV TREE UNKNOWN:
+     (a file tracked there at launch changed), `CODEX DEV CHANGED FILES
+     OUTSIDE TOUCH: <paths>`, `CODEX DEV CHANGED TICKET: <files>` (spec or
+     plan), `CODEX DEV CHANGED FLAGGED FILES: <paths>` (assume-unchanged or
+     skip-worktree flags or content changed), or `CODEX DEV TREE UNKNOWN:
      <reason>` (including: the main checkout's HEAD moved AND its tracked
      files changed; a protected remote-tracking ref moved and `git
-     ls-remote` could not confirm the remote holds the new tip). Something other than this worktree's working files may
-     have changed. The dispatcher stops and reports; never continues over it.
+     ls-remote` could not confirm the remote holds the new tip). These checks
+     run even on failure or timeout. The dispatcher stops and reports.
   2  usage: no task, an unreadable crew config.
 
 THE LAUNCH (`build_command`): `codex exec --json --sandbox workspace-write
@@ -90,26 +95,19 @@ TIMEOUT AND REAPING: `review_run.launch` (own process group, or a job object on
 Windows, ended on timeout) then `review_run.stop_survivors`; what still escapes
 is the orphan sweep `crew_reaper.py` finds.
 
-LIMITS, stated so nobody assumes more: the write sandbox is Codex's, not this
-script's, and it is the real control. Everything exit 8 reports is a
-BEST-EFFORT tripwire: a denylist of paths and refs, checked after the run,
-that is meant to fail safe but is not complete.
-Known limits: the command-line check does not cover every spelling of a
-sandbox override; the ignored-file hash has no size cap; `git update-index
---assume-unchanged` can hide an edit from the tracked-file compare; a
-context-watch marker written mid-run gives exit 8 (fails safe); the tests
-run a fake `codex` only, so a real codex CLI and the Windows sandbox are not
-exercised, and a supervised probe is still to run. An allowlist redesign is
-a follow-up ticket. On Windows Codex's sandbox support is its own; this script cannot
-test it and reports nothing about it. A write outside the worktree is caught
-only where this script looks: protected branch refs (local, and
-remote-tracking unless the live remote, asked with `git ls-remote`, holds
-the new tip), sibling worktrees' HEADs and `config.worktree`, and the content of the files tracked in the main checkout
-at launch; a new untracked file there is not compared. In the worktree itself
-every gitignored file is hashed before and after (`ignored_fingerprint`) and
-reported, not refused: test runs write caches there all the time. Flag spellings are
+LIMITS. Codex enforces the sandbox. Exit 8 is a best-effort tripwire.
+Touch compares Git-visible changes at launch and finish, including files
+already dirty at launch. Writes undone between snapshots can escape detection.
+Ordinary ignored changes are reported only. Control files and the active
+spec and plan stay protected even when ignored. Ignored hashes have no size
+cap. A context-watch marker can trip the control check.
+Outside the worktree we check protected refs, sibling HEADs and config.worktree,
+and files tracked in main at launch. New untracked files in main are missed.
+Tests use a fake CLI and cannot verify the Windows sandbox. Flag spellings are
 those of `codex exec --help` (codex-cli 0.155.1,
-docs/external-tool-formats.md); a live write run is unprobed.
+docs/external-tool-formats.md). Probed live once on Windows (codex-cli 0.179.0,
+2026-12-24): an edit inside Touch was exit 0, one outside was exit 8. Sandbox
+enforcement was not probed.
 
 GIT is resolved on PATH (`crew_common.require_tool`), never run by bare name.
 No git on PATH is `CODEX DEV UNAVAILABLE: not-installed` (exit 3), checked
@@ -122,6 +120,7 @@ import hashlib
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -130,6 +129,7 @@ import time
 import crew_common
 import crew_config
 import crew_state
+import crew_ticket
 import kimi_probe
 import review_checks
 import review_run
@@ -348,13 +348,14 @@ def changed_files(root):
         done = subprocess.run(
             (crew_common.require_tool("git"), "-C", root, "status", "--porcelain=v1", "-z",
              "--no-renames",
-             "--untracked-files=all"), capture_output=True, text=True, encoding="utf-8",
-            errors="surrogateescape", stdin=subprocess.DEVNULL, check=False, timeout=60)
+             "--untracked-files=all"), capture_output=True,
+            stdin=subprocess.DEVNULL, check=False, timeout=60)
     except (OSError, subprocess.SubprocessError):
         return None
     if done.returncode != 0:
         return None
-    return sorted({entry[3:] for entry in done.stdout.split("\0") if len(entry) > 3})
+    return sorted({entry[3:].decode("utf-8", errors="surrogateescape")
+                   for entry in done.stdout.split(b"\0") if len(entry) > 3})
 
 
 def _digest(path):
@@ -362,6 +363,100 @@ def _digest(path):
         return "link " + os.readlink(path)
     with open(path, "rb") as fh:
         return hashlib.sha256(fh.read()).hexdigest()
+
+
+def _ticket_scope(root):
+    """Freeze Touch and the contract digests from the same read before taking the gate."""
+    ticket, source, broken = crew_ticket.resolve_active(root)
+    if broken or not ticket:
+        raise ValueError(source)
+    top = os.path.realpath(root)
+    contract = crew_ticket.read_contract(top, ticket)
+    if contract["spec.md"] is None:
+        raise ValueError(f"cannot read {ticket}/spec.md")
+    touch, problems = crew_ticket.parse_touch(contract["spec.md"].decode("utf-8-sig", errors="strict"))
+    if problems or not touch:
+        raise ValueError(", ".join(problems) or "empty Touch")
+    folder = crew_ticket.ticket_dir(top, ticket)
+    states = {}
+    for name, data in contract.items():
+        path = os.path.join(folder, name)
+        try:
+            mode = os.lstat(path).st_mode
+        except FileNotFoundError:
+            if data is not None:
+                raise
+            states[path] = None
+            continue
+        if data is None or not stat.S_ISREG(mode):
+            raise ValueError(f"cannot fingerprint {path}")
+        states[path] = (mode, hashlib.sha256(data).hexdigest())
+    return touch, states
+
+
+def _path_state(path, *, missing_ok=True):
+    """Only a missing top-level entry counts as absent. Propagate walk and read errors."""
+    try:
+        info = os.lstat(path)
+    except FileNotFoundError:
+        if missing_ok:
+            return None
+        raise
+    mode = info.st_mode
+    if stat.S_ISREG(mode) or stat.S_ISLNK(mode):
+        return mode, _digest(path)
+    if not stat.S_ISDIR(mode) or getattr(info, "st_reparse_tag", 0):
+        raise OSError(f"unsupported file type: {path}")
+    with os.scandir(path) as entries:
+        return mode, {entry.name: _path_state(entry.path, missing_ok=False) for entry in entries}
+
+
+def _flagged(root):
+    """Keep the tag too, so changing one flag into another counts."""
+    done = subprocess.run(
+        (crew_common.require_tool("git"), "-C", root, "ls-files", "-v", "-z"),
+        capture_output=True, stdin=subprocess.DEVNULL, check=True, timeout=60)
+    states = {}
+    for record in done.stdout.split(b"\0"):
+        if not record:
+            continue
+        tag, _, raw = record.partition(b" ")
+        if len(tag) != 1 or not raw:
+            raise ValueError("malformed ls-files entry")
+        if tag.islower() or tag == b"S":
+            path = raw.decode("utf-8", errors="surrogateescape")
+            states[path] = tag, _path_state(os.path.join(root, path))
+    return states
+
+
+def _touch_snapshot(root, files, previous=()):
+    if files is None:
+        raise OSError("cannot list changes")
+    # A reverted edit or removed untracked file drops out of status.
+    paths = set(files).union(previous)
+    return {path: _path_state(os.path.join(root, path.rstrip("/"))) for path in paths
+            if path.partition("/")[0] not in CONTROL_PATHS}, _flagged(root)
+
+
+def _touch_line(root, scope, snapshot, files):
+    touch, contract = scope
+    before, flags = snapshot
+    try:
+        changed = [os.path.basename(path) for path, state in contract.items() if _path_state(path) != state]
+        after, current = _touch_snapshot(root, files, before)
+    except (OSError, ValueError, subprocess.SubprocessError, RecursionError) as exc:
+        return f"CODEX DEV TREE UNKNOWN: {exc}", EXIT_TREE
+    if changed:
+        return "CODEX DEV CHANGED TICKET: " + ", ".join(changed), EXIT_TREE
+    flagged = sorted(p for p in flags.keys() | current.keys() if flags.get(p) != current.get(p))
+    if flagged:
+        return "CODEX DEV CHANGED FLAGGED FILES: " + ", ".join(flagged), EXIT_TREE
+    # A newly listed deletion has state None, distinct from a clean launch path.
+    outside = sorted(p for p, state in after.items() if (p not in before or before[p] != state)
+                     and not crew_ticket.in_touch(p, touch))
+    if outside:
+        return "CODEX DEV CHANGED FILES OUTSIDE TOUCH: " + ", ".join(outside), EXIT_TREE
+    return None
 
 
 def ignored_fingerprint(root):
@@ -966,19 +1061,28 @@ def run(args, task):  # pylint: disable=too-many-return-statements
     exe = review_checks.resolve_executable("codex")
     if not exe:
         return unavailable("not-installed", "the `codex` CLI is not on PATH")
+    try:
+        scope = _ticket_scope(root)
+    except (OSError, ValueError, crew_ticket.TicketError) as exc:
+        return refused(exc)
     held, busy = hold_gate(root, args.timeout)
     if busy:
         return busy()
     try:
-        return _launch_and_judge(args, task, root, branch, row, exe)
+        return _launch_and_judge(args, task, root, branch, row, exe, scope)
     finally:
         release_gate(held)
 
 
-def _launch_and_judge(args, task, root, branch, row, exe):
+def _launch_and_judge(args, task, root, branch, row, exe, scope):
     """The run itself, with the Stop gate held off (`hold_gate`): snapshot,
     launch, and judge the tree before the lock is released."""
     before = _snapshot(root, branch)
+    try:
+        before["touch"] = _touch_snapshot(root, changed_files(root))
+    except (OSError, ValueError, subprocess.SubprocessError, RecursionError) as exc:
+        _say(f"CODEX DEV TREE UNKNOWN: {exc}")
+        return EXIT_TREE
     unread = [key for key in ("refs", "head", "control", "siblings", "ignored")
               if before[key] is None]
     if unread or (before["main"] and before["main_fp"] is None):
@@ -1016,7 +1120,8 @@ def _launch_and_judge(args, task, root, branch, row, exe):
             or _control_line(before["control"], control_fingerprint(root))
             or _sibling_line(before["siblings"], sibling_heads(root))
             or _tree_line(root, before, after_refs, main_after)
-            or _commit_line(root, before["head"]))
+            or _commit_line(root, before["head"])
+            or _touch_line(root, scope, before["touch"], files := changed_files(root)))
     if tree:
         _say(tree[0])
         return tree[1]
@@ -1032,7 +1137,6 @@ def _launch_and_judge(args, task, root, branch, row, exe):
         state = "model-unavailable" if _MODEL_GONE.search(f"{error or ''} {stderr or ''}") \
             else "failed"
         return unavailable(state, f"exit {code}: {detail}; the worktree may hold partial edits")
-    files = changed_files(root)
     if files is not None:
         files = [path for path in files if not path.startswith(GATE_LOCK + "/")]
     ignored_after = ignored_fingerprint(root)

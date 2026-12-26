@@ -570,9 +570,18 @@ machine trusts. Otherwise it prints one line, runs nothing, writes no pass recor
 - **Your own checkout still says UNTRUSTED.** Check `verifyTrust.autoOwners` in
   `.claude/crew/config.json` under your OS account's home directory. The gate ignores
   `CLAUDE_CONFIG_DIR`, `HOME` and `USERPROFILE` for this lookup. Check every fetch and push URL, the checkout's
-  location against `under`, and the local remote-tracking branch. Fetch from your trusted origin
-  yourself if the ref is missing. Line-ending changes count as edits. A conflicting fetch or
-  clone record also blocks automatic trust. Investigate the source before using a hash approval.
+  location against `under` and the exact file bytes. Line endings count. A conflicting fetch
+  or clone record also blocks automatic trust. Investigate the source before using a hash approval.
+  The gate reads the tip directly from origin with a read-only query outside the repository.
+  It downloads no objects. A local ref or graft cannot establish trust. If origin is offline
+  or unreachable, or you have not fetched the tip yet, the gate reports "could not tell"
+  and runs nothing. A matching hash approval works offline and makes no request.
+  Before it trusts a match, the gate hashes the commits from origin's tip to the matched commit and the trees down to the gate file. A forged or damaged object, or a check that takes more than about 15 seconds, is "could not tell" and nothing runs. Someone running as you can still change the global Git config or OS TLS trust.
+
+  - **"could not read origin/main"** Check connectivity, DNS and authentication.
+  - **"temp directory is inside a git repository"** Point `TEMP` or `TMPDIR` outside any repository.
+  - **"not in this repository; fetch origin"** Fetch from your trusted origin and retry.
+  - **"rewrites origin's URL"** Check global Git `insteadOf` rules before retrying.
 
 - **A directory with a hand-made `.git` says UNTRUSTED though its verify map is byte-identical to an approved
   repo's**: working as designed (crew 1.3.89, round 11). A repo's identity is taken only from a plain `.git`
@@ -614,6 +623,9 @@ trusted on first sight). `status` shows the verdict, `revoke` removes a repo, `d
   `${` the shell would leave open before an import call: close each one.
 - “Ran out of its work limit” means the command is too large or too nested for the guard to read
   in time. A command it cannot judge is refused, never allowed: split it into smaller commands.
+- “Ran out of time reading the scripts this command names” means the scripts that the command hands a word
+  such as `approve` to took more than 4 seconds to read, or the hook had little time left. Name fewer
+  scripts in one command. On a busy machine, retry.
 - “Was still being judged after 9 s” means a shell command longer than 4,096 characters took
   longer than that to check, so the guard stopped checking and refused it. A busy machine can
   cause this for a very large command body: retry, or split it into smaller commands.
@@ -623,6 +635,47 @@ trusted on first sight). `status` shows the verdict, `revoke` removes a repo, `d
   Even a search or an interpreter reading code from stdin can trigger this check.
 - “Changes `verifyTrust.autoOwners`” means the guard sees a possible change to the machine trust setting.
   Only the owner should edit it by hand.
+
+The guard does not work out what a variable holds, whatever the command sets it to. When a path has a
+variable or a substitution in it and may be the machine config, it refuses:
+
+- any use but a plain read of a path under a literal `.claude/`, such as `~/.claude/$C/config.json`;
+- unpacking, copying or moving files into a folder such as `~/.claude/$C`;
+- a redirect or a common write command (`cp`, `mv`, `tee`, `sed -i`, `Set-Content` and similar) to a path such
+  as `$DIR/config.json`, when the command also names `.claude` or `crew`;
+- the same to `$FILE` or `$DIR/$FILE`, when the command names `config.json` and also `.claude` or `crew`.
+
+A write behind a prefix that runs another program, such as `timeout 5` or `sudo -E`, counts too. The last two
+rules do not cover other programs that write, such as `python -c` or `git config -f`.
+
+It treats a path that only the shell spells out in the same way:
+
+- a wildcard or a brace list, such as `~/.claude/cre*/config.json` or `~/.claude/{crew,a}/config.json`;
+- a name in `$'...'`, such as `$'\x63rew'`, or a path in PowerShell curly quotes;
+- an `xargs` marker, such as `xargs -I{} cp x ~/.claude/{}/config.json`;
+- a PowerShell `Join-Path`, `+`, `-f` or `-join` with a part the guard does not know.
+
+Reading such a path is allowed. So is writing to one that cannot be the config, such as `~/.claude/{a,b}/config.json`.
+
+It also refuses to unpack an archive, or copy or move a folder, where the files may land in your home folder or
+above it:
+
+- after a change of folder that names none, such as `cd -P`, `cd --` or `cd >/dev/null`, which goes home;
+- after `cd -`, `popd`, or `cd "$DIR"` when the command does not set `DIR`, since an empty one goes home;
+- into a folder that is only a variable, such as `tar xf a.tar -C "$DIR"`, `cp -r a "$DIR"` or `mv a "$DIR"`.
+  Putting one file in the place of another, such as `mv "$F.new" "$F"`, is allowed, unless the command also
+  changes to a folder the guard cannot follow.
+
+Copying one file is allowed, and so is a folder below the variable, such as `"$DIR/out"`. To unpack into
+`$DIR`, set it in the same command (`DIR=/srv/app; tar xf a.tar -C "$DIR"`) or write the folder out.
+
+This is a best-effort check of the command's text, not a sandbox. crew's README lists what it does not catch.
+
+If a harmless write is refused, write the folder out in the path. Setting the variable to a literal
+folder first does not help. `$HOME` is known unless the command sets it. `$(mktemp -d)` written in the
+path itself counts as another folder. So do `$(pwd)` and `$(git rev-parse --show-toplevel)`, unless the
+command changes folder to one that may be under `.claude/`. A command that sets `PATH` has no plain
+reads. A command too large to judge in time is refused too: split it.
 
 In Bash, put a single-quoted literal after a supported message option. Double quotes
 also work without dollar signs, backticks or backslashes. Use a space between the
@@ -670,6 +723,53 @@ the same short list a saved probe gets. Other readers, such as `head`, `git diff
 `cat >`. You may use one literal assignment
 to set the destination. Otherwise, pipes, redirects, quotes, variables,
 substitutions, globs, comments and assignments keep the body under review.
+
+Put a space or an operator after the closing quote of a delimiter: Bash reads `'EOF'2>&1` as
+the delimiter `EOF2`, so the guard judges such a body in full.
+
+The guard also judges the body in full when it cannot follow the command to the here-document.
+That covers an opener inside a comment, a quote or another here-document, and one that comes after
+backticks, `((`, `<(`, an array assignment, or a carriage return. If a harmless body is
+refused, put the here-document in a command of its own, or save the file with the Write tool.
+
+In Bash, this plain command no longer counts as a change to the machine trust setting:
+
+- A search or listing that only names the setting. Every command that runs must be a
+  reader, such as `grep`, `rg`, `cat`, `head`, `ls`, `git log`, `git diff` or `git show`,
+  with no output saved to a file. Beside any other program, the name still triggers the guard.
+  Only common read-only options are accepted, spelled in full, and no word may start with an
+  unquoted wildcard: write `./*.md`, not `*.md`.
+
+The only variables these commands may use are `$HOME` and ones set earlier in the same command
+to one plain word, with a short or lowercase name. Set them on their own, not after `&&`, in a
+pipe or inside a branch. A copy beside a listing of your home folder is judged as
+before: put the listing in a separate command.
+
+A saved note or script that names the setting can still trigger the guard. Save it with the
+Write tool instead.
+
+Two spellings inside Git's own arguments are not read as a change either:
+
+- `git show origin/$b:plugin/crew/file`: a path in the repository, not a `crew` folder.
+- `%ci` or `%cI` in a `git log` format: a date, not the copy command `ci`.
+
+Loops and pipes are fine here, but only with these programs: `cd`, `cut`, `date`, `echo`, `grep`, `head`,
+`mkdir`, `printf`, `tail`, `wc`, `sed -n 1,20p`, common reading `git` and `gh` commands, and
+`git fetch origin`. Variables must have a one-letter name and be set in the same command to a plain word.
+An unquoted wildcard, an option that is not listed, another program or output saved to a file means the
+command is judged as before: run the `git` part alone.
+
+One form is also fine beside `python`, `ls`, any `git` or `gh` command and `while read b`:
+`git show "origin/$b:plugin/crew/file"`, with `origin/` written out and the operand in double quotes. The
+quotes may go only when one `for b in ...` alone sets `b`. The same limits on variables and text apply, and
+the command may not mention `.claude`, contain a `!` or change `PATH`. Otherwise run the loop as its own command.
+
+A Python program typed into the command, beside a copy word such as `cp` or `install`, can also trigger the
+guard. Save the program with the Write tool, and run the copy in a separate command.
+
+The wildcard check also accepts `python -m py_compile FILES` when the command does nothing
+else but read. After a `cd`, inside a loop or beside another program it is judged as before.
+PowerShell commands get none of these allowances.
 
 The guard still checks the whole script for trust commands, imports, assembled commands,
 store writes and overrides. You can also feed Python directly with
@@ -1006,6 +1106,18 @@ it *would* refuse before enforcing with `"block"`.
   starts a process. Code that reads its command from the environment or a file and never names the
   tool is not caught (the credentials boundary is the control).
 
+- **A `sed -n "${n},$((n+60))p" file` line is refused as "a terraform-family line with a word that is
+  not a plain literal".** With `guards.overrides.terraformApply` armed, a sed script made at run time
+  could hold sed's `e` command, which starts a program, so the line is could-not-tell. The word the
+  refusal quotes is the first one that is not plain, not always the cause. One exact form is allowed
+  (CLDDEV-247): optional `cd DIR` and `grep PATTERN FILE | head` steps, then
+  `n=$(grep -n PATTERN FILE | head -1 | cut -d: -f1)`, then the `sed -n` range, and nothing after it.
+  Join the parts all with `;` or newlines, or all with `&&`, never both. The name is one lowercase
+  letter, each `grep` reads one file and takes only `-n -i -E -F -w`, and the pattern may not name
+  terraform, terragrunt, tofu, `apply`, `destroy` or `workspace`. The same line inside `bash -c` is
+  still refused. **Fix:** use that form, or run the `grep -n` first and write the numbers into
+  `sed -n 120,180p file`.
+
 - **A workflow dispatch is refused as "could not tell" although it looks fine.** With
   `environments.workflows` set, a `gh workflow run` or `gh api .../dispatches` line is judged only
   when every word on it is a plain literal (letters, digits, `_./:=@%+,-`) or one whole
@@ -1341,7 +1453,8 @@ as if it were absent.
   each file is backed up first (`<file>.bak-<UTC>`), every other key is kept as written, and a
   repo schema newer than the plugin is left alone. On the machine file it also re-binds a confirmed
   `guards.git.allow` receipt to the rewritten file, so the switch stays on (it never creates one).
-  Kept values are preserved but the file is re-serialised (`1e5` becomes `100000.0`, `1.10` becomes `1.1`, `\u00e9` becomes UTF-8, inline arrays are expanded, the indent is normalised, a trailing newline is added). The backup is owner-only on POSIX only (on Windows its mode reads back 0o666, like the config itself). A write by another session landing between the final re-read and the replace, mostly on the shared machine file, is lost: there is no lock, and the backup holds what was read.
+  Kept values are preserved but the file is re-serialised (`1e5` becomes `100000.0`, `1.10` becomes `1.1`, `\u00e9` becomes UTF-8, inline arrays are expanded, the indent is normalised, a trailing newline is added). The backup is owner-only on POSIX only (on Windows its mode reads back 0o666, like the config itself). Each write holds the config lock crew's writers take, and nothing is written while it is held (a `<file>.lock` left by a killed process must be removed by hand). A writer that does not take the lock, such as a hand edit, can still lose a write between the final re-read and the replace; the backup holds what was read.
+  The first session in a crew repo per version also checks both layers. It removes safe obsolete keys after a backup; a repo rewrite makes the verify gate run again. A formatting change, pending confirmation or uncertain or enabled `guards.git.allow` holds the machine file. Unreadable files retry next session. Review held keys before manual `--apply`, then check whether the switch needs confirming again.
 - **Fix:** move a repo-only key into the repo's `.crew/config.json`, correct a typo, or wait for
   (or install) the crew version that brings the ticket. Nothing is refused while a key is inert.
 
@@ -1505,6 +1618,22 @@ runs but the visual rule never passes.
   Install Git for Windows", now appears only when no candidate `bin/bash.exe` exists. A third message,
   "found Git Bash but it failed its self-test", means the file ran and exited non-zero for a reason that
   is not load; repair or reinstall Git for Windows.
+- **The same message at the end of every turn (Stop), then `crew-hook: UNKNOWN (Git Bash could not be
+  told, not a pass)`.** At `Stop` a could-not-tell answer no longer loops. The completion audit runs
+  directly in Python when a direct route exists, because it needs no Git Bash on Windows, and a real
+  block from it still blocks. With no direct route (`CREW_HOOK_DIRECT=0`, or `CLAUDE_PROJECT_DIR` unset),
+  or an audit that reaches no verdict, the audit is a fault and the Stop blocks every time; the bound
+  below never covers it. verify-gate's
+  checks and context-watch are reported as not run. A fresh Stop is blocked at most 2 times per session
+  and project, and the message counts the block (first, then second). After that the Stop is let
+  through with the UNKNOWN notice. Past that point verify-gate's checks AND context-watch's handoff
+  request are skipped on each fresh Stop, until a Stop where Git Bash answers resets the count. A
+  continuation turn is let through at once, but only when the payload holds one of verify-gate's own two
+  spellings, `"stop_hook_active": true` or `"stop_hook_active":true`; on that turn only context-watch's
+  auto-clear is lost. Any other spelling counts as a fresh Stop. Each outcome writes a `gitbash-unknown`
+  row to `.crew/guard.log` (only when `.crew/` already exists). If the count file in the temp directory
+  cannot be read or written, the Stop is blocked and the message says so. None of this applies to a
+  missing or broken Git Bash, or to tool calls and prompts: those still block every time.
 - **`pwsh` is not on Git Bash's `PATH`.** Every script that shells out to PowerShell names it by an
   absolute path or resolves it explicitly; a bare `pwsh` in a hand-typed command fails as "command
   not found", which is easy to misread as PowerShell itself being broken.

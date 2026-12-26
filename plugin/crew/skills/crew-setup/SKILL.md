@@ -353,6 +353,31 @@ deleting a global `find-skills`. Setup itself still writes only the repo file.
     "mode": "off",
     "allowCliApproval": false
   },
+  "load": {
+    "caps": {
+      "idle": {
+        "agents": null,
+        "lanes": null,
+        "suites": null,
+        "landers": null,
+        "watchers": null
+      },
+      "busy": {
+        "agents": null,
+        "lanes": null,
+        "suites": null,
+        "landers": null,
+        "watchers": null
+      },
+      "overloaded": {
+        "agents": null,
+        "lanes": null,
+        "suites": null,
+        "landers": null,
+        "watchers": null
+      }
+    }
+  },
   "autopilot": {
     "maxAutoReplans": 0,
     "ship": "merge",
@@ -378,7 +403,8 @@ deleting a global `find-skills`. Setup itself still writes only the repo file.
 
 `scope.mode` above is the shipped default, `off`; `/crew:init` changes it to `auto`
 (report for ten tickets, then block) in a **new** repo's file only — see Phase 1 in
-`phases.md`. An existing `config.json` is never given a `scope` it did not have.
+`phases.md`. An existing `config.json` is never given a `scope` it did not have; one holding only
+Phase 0's `platform` block is still new.
 
 `schema: 7` — this repo is born current. It never trips `upgradeNeeded`, which fires on
 any config predating the `pm` and `graph` blocks, the per-role provider table, the
@@ -499,6 +525,8 @@ on the first run and repairs it whenever the repo is opened on a different OS -
 un-ignore list), but "this machine" is not fixed: one checkout is opened from
 Windows and from WSL, and WSL2's `windowsHostIp` changes on reboot. Do not
 hand-write values there; they will be overwritten, which is the point.
+
+On the first session in a crew repo per version, platform-sync checks both config layers, backs up, and removes safe obsolete keys at their old defaults. It leaves security settings and receipts alone, and only reports the machine file while `guards.git.allow` is set.
 
 ## 3b-3d. Tracker wiring (Jira, ServiceDesk Plus, Obsidian)
 

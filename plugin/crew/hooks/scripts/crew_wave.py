@@ -66,6 +66,7 @@ import crew_common
 import crew_config
 import crew_contract
 import crew_coord
+import crew_load
 import crew_state
 import crew_ticket
 import review_ledger
@@ -900,7 +901,28 @@ def start(root, slug):
     lines += [f"warning: {w}" for w in (lane_warning, coordinator_warning) if w]
     if coordinator:
         lines.append(f"coordinator: model {coordinator}")
+    limit = len(result["wave"])
+    waiting = []  # held by load: recorded under `later`, so collect still reports them
+    if not started:
+        load = crew_load.status(top)
+        lines.extend(f"warning: {warning}" for warning in load["warnings"])
+        cap = load["caps"].get("lanes")
+        if cap is not None and cap < limit:
+            names = ", ".join(result["wave"][cap:])
+            label = f"load {load['level']} (lanes {cap})"
+            if load["mode"] == "warn":
+                lines.append(f"warning: {label} would hold {names}")
+            elif cap == 0:
+                reason = f"{label} holds {names}, try again later"
+                return {"stop": True, "stopReason": reason, "plan": result,
+                        "lines": lines + [f"stop: {reason}"], "launches": []}
+            else:
+                limit = cap
     for ticket in result["wave"]:
+        if len(launches) >= limit:
+            lines.append(f"{ticket} held by {label}: start it later in a new set")
+            waiting.append([ticket, f"held by {label}: start it in a new set"])
+            continue
         if started and ticket not in started:
             # A relaunch replans from today's approvals, without the lanes already running:
             # a newcomer could overlap one or pass maxLanes (group review r9, rush g0).
@@ -940,7 +962,7 @@ def start(root, slug):
         launches.append(dict({"ticket": ticket, "argv": list(lines[-1].argv)},
                              **({"model": lines[-1].model} if lines[-1].model else {})))
     _write_json(start_path(top, slug), {"base": record.get("base") or base, "lanes": lanes,
-                                        "later": result["later"], "receipts": receipts})
+                                        "later": result["later"] + waiting, "receipts": receipts})
     lines += [f"later: {ticket} - {why}" for ticket, why in result["later"]]
     return {"stop": False, "stopReason": "", "plan": result, "lines": lines, "launches": launches}
 
