@@ -248,6 +248,15 @@ read entries under any `## [` heading.
 - crew 1.3.340: re-bump only - set by the merge of main into the CLDDEV-200 branch (PR #946), before the BUDGETS.md count fix changed plugin/crew; the change is recorded under the crew 1.3.341 entry
 - crew 1.3.348: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 83b8224ce, pushed, never on main) whose Windows CI failed because one test left the script time limit spent for the next; a tests-only fix changed plugin/crew; the change is recorded under crew 1.3.350
 - crew 1.3.349: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 12fa273ea, pushed, never on main) before merging main (crew 1.3.348) changed plugin/crew; the change is recorded under crew 1.3.350
+- crew 1.3.372: re-bump only - a tests-only fix on the CLDDEV-322 branch (PR #983: the dead-holder lock test dates its Windows lock stamp 60 s back, so a reused process id no longer reads as the live holder) changed plugin/crew after 1.3.371 was set; the change is recorded under the crew 1.3.371 entry
+
+### Fixed - crew 1.3.371 - batch: CLDDEV-322
+
+#### Fixed - crew: the scope guard reads a large command faster (CLDDEV-322)
+
+- **Summary.** The scope guard judges a command with a large quoted body faster, with the same verdicts, messages and limits.
+- It passes over the parts of a command that hold no unknown value, no folder change and no character that can start a command.
+- A command that was refused only because reading it ran out of time may now be judged in full (CLDDEV-322).
 
 ### Changed - crew 1.3.368 - batch: CLDDEV-332
 

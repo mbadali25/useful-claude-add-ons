@@ -394,9 +394,10 @@ def _dead_process():
     """(scheme, pid, stamp) for a process that existed and is gone."""
     with subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"]) as proc:
         pid = proc.pid
-        stamp = int(time.time())
-        if os.name != "nt":
-            stamp = _proc_start(pid)
+        # Windows: the age of a real abandoned lock. Windows may give the freed
+        # pid to a new process at once, and one created less than 2s after the
+        # stamp reads as the holder still alive.
+        stamp = int(time.time()) - 60 if os.name == "nt" else _proc_start(pid)
         proc.kill()
         proc.wait(timeout=30)
     return ("win" if os.name == "nt" else "proc"), pid, stamp
@@ -432,7 +433,8 @@ def test_a_lock_whose_holder_is_dead_is_reclaimed_at_once(tmp_path):
     _held_lock(root, (scheme, pid, stamp, None))
     result = _run(root, _env(root, _out(tmp_path)))
     assert "backed off" not in result.stderr, (
-        "a lock whose holder process no longer exists backed the gate off. " + result.stderr)
+        "a lock whose holder process no longer exists backed the gate off (owner state read after "
+        f"the run: {verify_record.owner_state(scheme, pid, stamp)}). " + result.stderr)
     assert "whose process no longer exists" in result.stderr, result.stderr
     assert "echo RAN" in result.stderr, result.stderr
 
