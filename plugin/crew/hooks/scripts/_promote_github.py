@@ -297,7 +297,12 @@ def main(argv):
         print("usage: _promote_github.py --shell <bash|powershell> --full <sha40> "
               "--envs <a,b> -", file=sys.stderr)
         return 2
-    command = sys.stdin.read().replace("\r", "").rstrip("\n")
+    # Windows PowerShell can put one byte order mark in front of what it pipes.
+    # Any other is the command's own, which promote-gate.ps1 refuses.
+    command = sys.stdin.read().removeprefix("\ufeff").replace("\r", "").rstrip("\n")
+    if command.startswith("\ufeff"):
+        print("block\tthe command starts with a byte order mark, so its sha input cannot be read")
+        return 0
     names = [n for n in args.get("--envs", "").split(",") if n]
     try:
         records = decide(command, shell, args["--full"], names, args.get("--tree"),
