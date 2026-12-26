@@ -803,7 +803,7 @@
       "seconds": 2,
       "run": ["python3 scripts/_test/draft-check-name.py"],
       "reach": "local",
-      "why": "Branch protection requires the check context; a draft PR's --pending-bump run must never report it, or a PR marked ready merges on the draft run's green (PR #758). The same holds for the required Windows contexts, and a main push stays within 8 jobs. Full rationale: docs/crew/verify-rationale.md#draft-check-name" },
+      "why": "Branch protection requires the check context; a draft PR's --pending-bump run must never report it, or a PR marked ready merges on the draft run's green (PR #758). Same for the required Windows contexts; a main push runs 8 jobs at most. Full rationale: docs/crew/verify-rationale.md#draft-check-name" },
     { "id": "ci-select", "paths": ["scripts/ci-select.py", ".crew/verify.json", "scripts/_test/ci-select.py", ".github/workflows/pytest-crew.yml", ".github/workflows/pylint.yml", ".github/workflows/shell-suites.yml", ".github/workflows/mcp-servers.yml"],
       "seconds": 20,
       "run": ["python3 scripts/_test/ci-select.py"],
