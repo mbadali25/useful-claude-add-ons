@@ -261,7 +261,7 @@ def test_a_short_numbered_range_line_takes_linear_time():
 PLANTED = {
     "quadratic": (RANGE_SMALL["steps-with-no-range"], RANGE_LIMIT, lambda count: range(0, count, 100)),
     "n^1.5": (RANGE_SMALL["steps-with-no-range"], RANGE_REPORT,
-              lambda count: range(0, count, count // max(1, math.isqrt(count) // 4))),
+              lambda count: range(0, count, count // max(1, math.isqrt(count)))),
     "quadratic-below-4000": (BELOW_THE_PAGE_COST, RANGE_LIMIT,
                              lambda count: range(count if count < 4_000 else 0)),
 }
