@@ -16,7 +16,9 @@
 Setup runs `platform.sh` (or `platform.ps1` on native Windows) before anything
 else, and records the result in `.crew/config.json`. It distinguishes native
 Linux, macOS, WSL1, WSL2, Git Bash on Windows, and native Windows, and reports
-which toolchains are actually present.
+which toolchains are actually present. Both scripts need Python 3.6 or later: the
+work is in `platform_facts.py`, beside them. Their JSON does not have the same
+fields, and one that is absent was not looked for (`skills/crew-setup/platform.md`).
 
 `hooks.json` registers **one bash launcher per event** (`crew-hook.sh`), on every
 platform; `crew-hook.ps1` is only Codex's `commandWindows`. On Windows the
