@@ -170,7 +170,8 @@ With no arguments it reads `.crew/verify.json`, extracts the first word of every
 command in every `run`, `always`, `default` and environment list, and reports
 each as **native**, **wsl only**, or **MISSING**. A word that is neither on this
 shell's `PATH` nor a plain tool name (letters, digits and `. _ + - /`) is
-**UNKNOWN**: WSL is not asked about it.
+**UNKNOWN**: WSL is not asked about it. When the commands in the map cannot be
+read, it says so and exits 2 instead of reporting nothing to resolve.
 
 The **wsl only** case is the one that wastes a day. A bare `terraform validate` in a
 rule, on a machine where terraform lives only inside WSL, fails with "command not

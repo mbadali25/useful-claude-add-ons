@@ -164,7 +164,7 @@ if [ "$RESUME" -eq 1 ]; then
   mkdir -p "$(dirname "$MARKER")" 2>/dev/null
   ( set -o noclobber; : > "$MARKER" ) 2>/dev/null || refuse "this handoff was already typed once (marker $(basename "$MARKER") exists)"
   RECORD=$(printf '%s' "$DECISION" | "$PY" "$(crew_native_path "$DIR/crew_resume.py")" record --root "$(crew_native_path "$PWD")" --decision-json - 2>/dev/null | tr -d '\r')
-  RECORDED=$("$PY" -c 'import json,sys
+  RECORDED=$("$PY" -I -c 'import json,sys
 try:
     d = json.loads(sys.argv[1])
 except ValueError:
@@ -257,7 +257,7 @@ if [ "$STATUS" != "send" ]; then
   # forwards: an armed session that is not cleared says why.
   case "$REASON" in
     "wrap-up: "*)
-      "$PY" -c 'import json,sys; print(json.dumps({"systemMessage": "crew wrap-up: not clearing - " + sys.argv[1]}))' \
+      "$PY" -I -c 'import json,sys; print(json.dumps({"systemMessage": "crew wrap-up: not clearing - " + sys.argv[1]}))' \
         "${REASON#wrap-up: }" 2>/dev/null ;;
   esac
   exit 0
@@ -324,13 +324,13 @@ fi
 # claimed like notify. Logged in full as well: a `claude -p` parent may never
 # show the systemMessage, so the log is the durable copy.
 if [ "$RESOLVED" = "notify-headless" ]; then
-  "$PY" -c 'import json,sys; print(json.dumps({"systemMessage": sys.argv[1]}))' "$REASON" 2>/dev/null
+  "$PY" -I -c 'import json,sys; print(json.dumps({"systemMessage": sys.argv[1]}))' "$REASON" 2>/dev/null
   note "sent - method notify-headless: $REASON"
   exit 0
 fi
 if [ "$RESOLVED" = "notify" ]; then
   MSG="crew: handoff written and verified for this session - it is safe to run ${COMMAND} now (auto-clear will not type it for you)."
-  "$PY" -c 'import json,sys; print(json.dumps({"systemMessage": sys.argv[1]}))' "$MSG" 2>/dev/null
+  "$PY" -I -c 'import json,sys; print(json.dumps({"systemMessage": sys.argv[1]}))' "$MSG" 2>/dev/null
   note "sent - method notify, command '$COMMAND'"
   exit 0
 fi

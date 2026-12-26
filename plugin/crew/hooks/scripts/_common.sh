@@ -782,13 +782,15 @@ crew_repo_config_file() {
 # Every failure here - including no python at all - returns "not active", so the
 # gates keep gating. That is the only safe direction: a gate that cannot read
 # its own state must not assume it has been told to stand down.
+#
+# -I on every inline python call: standard library only.
 crew_incident_active() {
   [ -f .crew/incident.json ] || return 1
   crew_repo_config_dir .
   grep -q '"standDown"[[:space:]]*:[[:space:]]*false' "$CREW_CFG_DIR/config.json" 2>/dev/null && return 1
   local py exp now
   py=$(crew_py) || return 1
-  exp=$("$py" - << 'PY' 2>/dev/null
+  exp=$("$py" -I - << 'PY' 2>/dev/null
 import json
 try:
     d = json.load(open(".crew/incident.json", encoding="utf-8"))
@@ -838,6 +840,6 @@ crew_incident_log() {
 # Usage: crew_json_field "$INPUT" transcript_path
 crew_json_field() {
   local py; py=$(crew_py) || return 1
-  printf '%s' "$1" | "$py" -c \
+  printf '%s' "$1" | "$py" -I -X utf8 -c \
     'import sys,json;print(json.load(sys.stdin).get(sys.argv[1],""))' "$2" 2>/dev/null
 }
