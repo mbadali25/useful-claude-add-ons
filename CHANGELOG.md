@@ -256,6 +256,24 @@ read entries under any `## [` heading.
 - crew 1.3.372: re-bump only - a tests-only fix on the CLDDEV-322 branch (PR #983: the dead-holder lock test dates its Windows lock stamp 60 s back, so a reused process id no longer reads as the live holder) changed plugin/crew after 1.3.371 was set; the change is recorded under the crew 1.3.371 entry
 - crew 1.3.378: re-bump only - a wording fix on the CLDDEV-333 branch (PR #982: the README and a test note on UTF-8 consoles) changed plugin/crew after 1.3.377 was set; the change is recorded under the crew 1.3.377 entry
 
+### Changed - crew 1.3.381 - batch: CLDDEV-332, CLDDEV-334
+
+#### Changed - crew: the plugin eval runner's logic is one Python file (CLDDEV-332)
+
+- **Summary.** `scripts/run-plugin-evals.sh` and `.ps1` are run the same way and give the same verdicts, and their shared logic now lives in `scripts/run_plugin_evals.py`, so there is one copy to change instead of two.
+- **Needs Python 3.6 or later up front.** Without one, both scripts say so and exit 1 before any billed call. The `.ps1` did not need Python before, and the `.sh` found out only after the first case had been billed.
+- **Fixed.** The `.ps1` read `[` and `]` in a result file's path as a wildcard, so a scored case under such a path was reported as unscored.
+- **Looks different.** The `.ps1` prints its errors and warnings as plain text, without PowerShell's script position and colour.
+- Repository tooling only: nothing in the installed crew plugin changed. The suite runs the old scripts and the new ones on the same fixtures and compares exit code, output, the arguments `claude` got and the files written (CLDDEV-332).
+
+#### Fixed - crew: promote-gate.sh judges a PowerShell deploy when OS is not Windows_NT (CLDDEV-334)
+
+- **Summary.** `promote-gate.sh` now applies the promotion checks to a declared deploy sent through the PowerShell tool when the `OS` variable is not `Windows_NT`.
+- **Fixed.** The script handed every PowerShell call to `promote-gate.ps1`, which answers 0 unless `OS` is `Windows_NT`. It now does so only when `OS` has that value, and otherwise judges the call with `_promote_gate.py --language powershell` (CLDDEV-334).
+- **Now refused.** With no PowerShell on PATH, or no `promote-gate.ps1`, the call was read as Bash. That reading still counts, and the PowerShell reading must pass as well. Off Windows, a Bash call with a field equal to `PowerShell` is read both ways too, so it can now be refused.
+- **Now allowed.** On WSL with the Windows `powershell.exe` on PATH, every matched deploy was refused as not being in a git repository. It is now judged by its own checks, and allowed when they are met.
+- **Not changed.** On Windows, `promote-gate.ps1` judges a PowerShell call as before. The dispatcher does not select this gate for a PowerShell call on other systems yet. No config key.
+
 ### Fixed - crew 1.3.380 - the trust guard judges more pipelines (CLDDEV-340)
 
 - **Summary.** A pipeline into `xargs` or `parallel` that would copy, unpack, move or remove over the folders the trust guard protects is now judged by the command they run.
