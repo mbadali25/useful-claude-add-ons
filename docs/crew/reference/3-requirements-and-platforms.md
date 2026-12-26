@@ -170,9 +170,11 @@ bash ${CLAUDE_PLUGIN_ROOT}/skills/crew-setup/scripts/resolve-tools.sh
 
 With no arguments it reads `.crew/verify.json`, extracts the first word of every
 command in every `run`, `always`, `default` and environment list, and reports
-each as **native**, **wsl only**, or **MISSING**.
+each as **native**, **wsl only**, or **MISSING**. A word that is neither on this
+shell's `PATH` nor a plain tool name (letters, digits and `. _ + - /`) is
+**UNKNOWN**: WSL is not asked about it.
 
-That middle case is the one that wastes a day. A bare `terraform validate` in a
+The **wsl only** case is the one that wastes a day. A bare `terraform validate` in a
 rule, on a machine where terraform lives only inside WSL, fails with "command not
 found" - and the gate reports that as a *failed check*, not a missing tool. You
 then debug a config problem that does not exist.

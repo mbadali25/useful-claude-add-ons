@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.0**: 2.0 starts the OS-agnostic line; the Windows installer no longer reports an unknown option when there is none; one Python reading of what the two installers select, not in use yet; setup's tool lookup asks WSL about plain tool names only.
 - **crew 1.3.381**: The plugin eval runner's logic is one Python file; promote-gate.sh judges a PowerShell deploy when OS is not Windows_NT.
-- Crew 1.3.380 - the trust guard judges more pipelines. A pipeline into `xargs` or `parallel` that would copy, unpack, move or remove over the folders the trust guard protects is now judged by the command they run.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
