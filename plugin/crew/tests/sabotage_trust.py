@@ -2995,7 +2995,7 @@ TRUST_MUTATIONS = (
      'if at is None and some and some[0][0] == "$":',
      _MOVED_ + 'test_an_ordinary_list_is_allowed[variable-that-reads]'),
     ('scope guard: a separator of Windows is dropped from a list (CLDDEV-342)', MOVED,
-     'yield f"{verb} {one}".replace("\\\\", "/")',
+     'yield f"{own} {one}".replace("\\\\", "/")',
      'pass',
      _MOVED_ + 'test_a_folder_that_a_list_names_is_judged[windows-name-Bash]'),
     ('scope guard: a list before xargs is one word (CLDDEV-342)', MOVED,
