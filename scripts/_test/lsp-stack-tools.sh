@@ -120,15 +120,22 @@ mkdir -p "$REALTOOLS"
 for _t in mkdir chmod dirname id grep cat touch cp rm stat mv mktemp unzip sha256sum ls; do
   _src="$(command -v "$_t" 2>/dev/null)" || continue
   [ -n "$_src" ] && cp "$_src" "$REALTOOLS/$_t"
-  # Native Windows: an MSYS tool loads msys-2.0.dll and friends from its own
-  # directory or PATH, and a case's PATH holds neither, so every copy failed to
-  # start (CLDDEV-331; uv-install.sh's mkrealbin has the same fix, T-0076).
-  # ldd names no msys-*.dll anywhere else, so this copies nothing on Linux.
-  for _dll in $(ldd "$_src" 2>/dev/null | awk '$1 ~ /^msys-.*\.dll$/ { print $3 }'); do
-    [ -e "$REALTOOLS/${_dll##*/}" ] || cp "$_dll" "$REALTOOLS/${_dll##*/}"
-  done
 done
-unset _t _src _dll
+# Native Windows: an MSYS tool loads msys-2.0.dll and friends from its own
+# directory or PATH, and a case's PATH holds neither, so every copy failed to
+# start (CLDDEV-331). All of them are copied, not the ones ldd names: with ldd
+# the copies still failed on a windows-latest runner. Only Windows has the files.
+_src="$(command -v mkdir)"
+for _dll in "${_src%/*}"/msys-*.dll; do
+  if [ -e "$_dll" ]; then cp "$_dll" "$REALTOOLS/"; fi
+done
+# A copy that cannot start fails every case below, and none of them says why.
+if ! _why="$(PATH="$REALTOOLS" "$REALTOOLS/mkdir" -p "$TMP/probe" 2>&1)" || [ ! -d "$TMP/probe" ]; then
+  echo "cannot run the copy of $_src in $REALTOOLS: ${_why:-no message}" >&2
+  ls -l "$REALTOOLS" >&2
+  exit 1
+fi
+unset _t _src _dll _why
 
 STUBS=""
 newstubs() {
