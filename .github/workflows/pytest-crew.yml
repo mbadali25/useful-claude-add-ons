@@ -155,6 +155,10 @@ jobs:
       # pytest.ini: rootdir, pythonpath, addopts), so a subset is the same
       # session as main's full run, not a different one.
       if: needs.select.outputs.combined != 'false'
+      # A hung test must leave evidence (CLDDEV-258 follow-up): faulthandler
+      # prints every thread's stack after 300 s on one test, the step ends 5 min
+      # before the job's limit so the upload below still runs, and the -v
+      # output is kept in the artifact. Every pytest job does the same.
       # Scoped to named directories on purpose, and NOT because of
       # skills/cisco-meraki/tests/test_live_smoke.py -- which is what this
       # comment used to claim. That file is decorated
@@ -196,10 +200,13 @@ jobs:
       # elapsed time against a real hook timeout, and beside busy workers one
       # read 10.25s against its 10s bound on 2 of 6 jobs. They run in the
       # test-wallclock job, serially, so the bound stays the real one.
+      timeout-minutes: 85
+      # bash by name: that adds pipefail, so tee cannot hide a failure.
+      shell: bash
       run: |
         # Unquoted on purpose: the variable is a space-separated path list.
         # shellcheck disable=SC2086
-        pytest ${PYTEST_COMBINED:-plugin/crew/tests/ plugin/gizmoduck/scripts/_test/ skills/mermaid-svg-bitbucket/tests/ skills/notify/tests/ skills/doc-builder/scripts/_test/ skills/intune-graph/scripts/_test/ skills/windows-ssm/tests/} -c plugin/gizmoduck/pytest.ini --rootdir plugin/gizmoduck -n "$WORKERS" --dist worksteal -m "not wallclock" -v --splits "$SPLITS" --group "$GROUP" --splitting-algorithm least_duration --durations=50 --junitxml=crew-ci/junit.xml
+        pytest ${PYTEST_COMBINED:-plugin/crew/tests/ plugin/gizmoduck/scripts/_test/ skills/mermaid-svg-bitbucket/tests/ skills/notify/tests/ skills/doc-builder/scripts/_test/ skills/intune-graph/scripts/_test/ skills/windows-ssm/tests/} -c plugin/gizmoduck/pytest.ini --rootdir plugin/gizmoduck -n "$WORKERS" --dist worksteal -m "not wallclock" -v --splits "$SPLITS" --group "$GROUP" --splitting-algorithm least_duration -o faulthandler_timeout=300 --durations=50 --junitxml=crew-ci/junit.xml 2>&1 | tee crew-ci/pytest.log
     - name: Upload the collection and JUnit
       if: always()
       uses: actions/upload-artifact@v4
@@ -251,7 +258,11 @@ jobs:
         fi
     - name: Run crew's wall-clock-bounded tests serially
       if: needs.select.outputs.crew != 'false'
-      run: pytest plugin/crew/tests/ -m wallclock -v --splits "$SPLITS" --group "$GROUP" --splitting-algorithm least_duration --durations=50 --junitxml=crew-ci/junit.xml
+      timeout-minutes: 25
+      # bash by name: that adds pipefail, so tee cannot hide a failure.
+      shell: bash
+      run: |
+        pytest plugin/crew/tests/ -m wallclock -v --splits "$SPLITS" --group "$GROUP" --splitting-algorithm least_duration -o faulthandler_timeout=300 --durations=50 --junitxml=crew-ci/junit.xml 2>&1 | tee crew-ci/pytest.log
     - name: Upload the collection and JUnit
       if: always()
       uses: actions/upload-artifact@v4
@@ -341,7 +352,12 @@ jobs:
       # file. The alternative (renaming one context.py, or adding __init__.py
       # to both) edits suites that are green, in two marketplace entries, to
       # work around a runner detail.
-      run: pytest skills/cisco-meraki/tests/ -v
+      timeout-minutes: 10
+      # bash by name: that adds pipefail, so tee cannot hide a failure.
+      shell: bash
+      run: |
+        mkdir -p crew-ci
+        pytest skills/cisco-meraki/tests/ -v -o faulthandler_timeout=300 2>&1 | tee crew-ci/cisco-meraki.log
     - name: Run the wazuh-onprem skill tests
       if: env.RUN_LEG == 'true' && needs.select.outputs.wazuh_onprem != 'false'
       # skills/wazuh-onprem/scripts/_test/test_manager_config_remote_paths.py
@@ -355,7 +371,20 @@ jobs:
       # manager_config into the same collection would hit the exact
       # sys.modules collision documented above, and a separate step is what
       # keeps that always false rather than merely false today.
-      run: pytest skills/wazuh-onprem/scripts/_test/ -v
+      timeout-minutes: 10
+      # bash by name: that adds pipefail, so tee cannot hide a failure.
+      shell: bash
+      run: |
+        mkdir -p crew-ci
+        pytest skills/wazuh-onprem/scripts/_test/ -v -o faulthandler_timeout=300 2>&1 | tee crew-ci/wazuh-onprem.log
+    - name: Upload the skill suites' logs
+      if: always() && env.RUN_LEG == 'true'
+      uses: actions/upload-artifact@v4
+      with:
+        name: skill-suites-${{ matrix.python-version }}
+        path: crew-ci/
+        if-no-files-found: ignore
+        retention-days: 14
 
   crew-shell-matrix:
     # The full bash/pwsh driver matrix for crew's hooks -- every test marked
@@ -419,7 +448,20 @@ jobs:
       # set chain, 110 s at 8, 96 s at 12, 89 s at 16. 8, because on a PR
       # this leg runs beside the `test` job's 16 workers and is not the
       # critical path there.
-      run: python -m pytest plugin/crew/tests -m slow -n 8 -v
+      timeout-minutes: 55
+      # bash by name: that adds pipefail, so tee cannot hide a failure.
+      shell: bash
+      run: |
+        mkdir -p crew-ci
+        python -m pytest plugin/crew/tests -m slow -n 8 -v -o faulthandler_timeout=300 --junitxml=crew-ci/junit.xml 2>&1 | tee crew-ci/pytest.log
+    - name: Upload the JUnit and log
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: crew-shell-matrix-linux-slow
+        path: crew-ci/
+        if-no-files-found: ignore
+        retention-days: 14
 
   # ---- crew on Windows: three parallel sets, one required fan-in -----------
   #
@@ -437,7 +479,8 @@ jobs:
   #                         set on ubuntu only.
   #   crew-windows-slow     `-m slow`, the full bash/pwsh hook matrix, split
   #                         in 3 by pytest-split.
-  #   crew-windows-wallclock `-m wallclock`, serially: those tests assert
+  #   crew-windows-wallclock `-m wallclock`, serially, in 3 parts run one
+  #                         after another: those tests assert
   #                         elapsed time against a real bound, and beside busy
   #                         workers they read past it.
   #   crew-windows-gate     named `crew-shell-matrix (windows-latest)`, the
@@ -447,9 +490,9 @@ jobs:
   # Every set first saves a `--collect-only -q` of itself, then runs with
   # `--durations=50` and a JUnit XML, and uploads both (`if: always()`). The
   # gate checks every job succeeded, each shard of a split set (default,
-  # slow) collected the identical set, that set's shards' JUnit together name
-  # every collected test exactly once, and wallclock ran exactly what it
-  # collected. Anything missing or unreadable fails it: a skipped required
+  # slow) and each wallclock part collected the identical set, and that set's
+  # shards' (or parts') JUnit together name every collected test exactly
+  # once. Anything missing or unreadable fails it: a skipped required
   # check counts as a pass, so the gate runs `if: always()` and never skips
   # itself.
   #
@@ -582,8 +625,11 @@ jobs:
         Get-Content crew-ci/collected.txt -Tail 3
     - name: Run crew's default set, shard ${{ matrix.group }} of 10
       if: runner.os == 'Windows'
+      timeout-minutes: 35
       shell: pwsh
-      run: python -m pytest plugin/crew/tests -n auto -m "not wallclock" -v --splits 10 --group ${{ matrix.group }} --splitting-algorithm least_duration --store-durations --durations-path crew-ci/durations.json --durations=50 --junitxml=crew-ci/junit.xml
+      run: |
+        python -m pytest plugin/crew/tests -n auto -m "not wallclock" -v --splits 10 --group ${{ matrix.group }} --splitting-algorithm least_duration --store-durations --durations-path crew-ci/durations.json -o faulthandler_timeout=300 --durations=50 --junitxml=crew-ci/junit.xml 2>&1 | Tee-Object -FilePath crew-ci/pytest.log
+        exit $LASTEXITCODE
     - name: Upload the collection, JUnit and durations
       if: always()
       uses: actions/upload-artifact@v4
@@ -634,8 +680,11 @@ jobs:
         Get-Content crew-ci/collected.txt -Tail 3
     - name: Run crew's slow set (the full per-shell hook matrix), shard ${{ matrix.group }} of 3
       if: runner.os == 'Windows'
+      timeout-minutes: 35
       shell: pwsh
-      run: python -m pytest plugin/crew/tests -m slow -n auto -v --splits 3 --group ${{ matrix.group }} --splitting-algorithm least_duration --store-durations --durations-path crew-ci/durations.json --durations=50 --junitxml=crew-ci/junit.xml
+      run: |
+        python -m pytest plugin/crew/tests -m slow -n auto -v --splits 3 --group ${{ matrix.group }} --splitting-algorithm least_duration --store-durations --durations-path crew-ci/durations.json -o faulthandler_timeout=300 --durations=50 --junitxml=crew-ci/junit.xml 2>&1 | Tee-Object -FilePath crew-ci/pytest.log
+        exit $LASTEXITCODE
     - name: Upload the collection, JUnit and durations
       if: always()
       uses: actions/upload-artifact@v4
@@ -650,6 +699,11 @@ jobs:
     if: needs.crew-windows-decide.outputs.run == 'true'
     runs-on: ${{ fromJSON(needs.crew-windows-decide.outputs.runs-on) }}
     timeout-minutes: 30
+    # The set runs in three parts, in collection order (duration_based_chunks
+    # with no durations file is contiguous chunks), and each part uploads
+    # before the next starts: a runner lost in part 3 still leaves parts 1
+    # and 2, and names the part that was running (CLDDEV-258 follow-up). A
+    # part that fails does not stop the later ones.
     steps:
     - uses: actions/checkout@v4
     - name: Set up Python
@@ -660,8 +714,9 @@ jobs:
       if: runner.os == 'Windows'
       run: |
         python -m pip install --upgrade pip
-        pip install "pytest~=8.0" pytest-xdist pyyaml
+        pip install "pytest~=8.0" pytest-xdist pyyaml "pytest-split==0.11.0"
     - name: Collect crew's wall-clock-bounded set
+      id: collect
       if: runner.os == 'Windows'
       # utf-8 for the collection file only. NOT job-wide: the run steps'
       # hooks inherit it, so a hook's python child writes utf-8 to bash and
@@ -675,16 +730,55 @@ jobs:
         python -m pytest plugin/crew/tests -m wallclock --collect-only -q > crew-ci/collected.txt
         if ($LASTEXITCODE -ne 0) { Get-Content crew-ci/collected.txt -Tail 40; exit $LASTEXITCODE }
         Get-Content crew-ci/collected.txt -Tail 3
-    - name: Run crew's wall-clock-bounded tests serially
+    - name: Run crew's wall-clock-bounded tests serially, part 1 of 3
       if: runner.os == 'Windows'
+      timeout-minutes: 25
       shell: pwsh
-      run: python -m pytest plugin/crew/tests -m wallclock -v --durations=50 --junitxml=crew-ci/junit.xml
-    - name: Upload the collection and JUnit
+      run: |
+        New-Item -ItemType Directory -Force -Path crew-ci/wallclock-1 | Out-Null
+        Copy-Item crew-ci/collected.txt crew-ci/wallclock-1/
+        python -m pytest plugin/crew/tests -m wallclock -v --splits 3 --group 1 --splitting-algorithm duration_based_chunks -o faulthandler_timeout=300 --durations=50 --junitxml=crew-ci/wallclock-1/junit.xml 2>&1 | Tee-Object -FilePath crew-ci/wallclock-1/pytest.log
+        exit $LASTEXITCODE
+    - name: Upload part 1's collection, JUnit and log
       if: always()
       uses: actions/upload-artifact@v4
       with:
-        name: crew-windows-wallclock
-        path: crew-ci/
+        name: crew-windows-wallclock-1
+        path: crew-ci/wallclock-1/
+        if-no-files-found: warn
+        retention-days: 14
+    - name: Run crew's wall-clock-bounded tests serially, part 2 of 3
+      if: runner.os == 'Windows' && !cancelled() && steps.collect.outcome == 'success'
+      timeout-minutes: 25
+      shell: pwsh
+      run: |
+        New-Item -ItemType Directory -Force -Path crew-ci/wallclock-2 | Out-Null
+        Copy-Item crew-ci/collected.txt crew-ci/wallclock-2/
+        python -m pytest plugin/crew/tests -m wallclock -v --splits 3 --group 2 --splitting-algorithm duration_based_chunks -o faulthandler_timeout=300 --durations=50 --junitxml=crew-ci/wallclock-2/junit.xml 2>&1 | Tee-Object -FilePath crew-ci/wallclock-2/pytest.log
+        exit $LASTEXITCODE
+    - name: Upload part 2's collection, JUnit and log
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: crew-windows-wallclock-2
+        path: crew-ci/wallclock-2/
+        if-no-files-found: warn
+        retention-days: 14
+    - name: Run crew's wall-clock-bounded tests serially, part 3 of 3
+      if: runner.os == 'Windows' && !cancelled() && steps.collect.outcome == 'success'
+      timeout-minutes: 25
+      shell: pwsh
+      run: |
+        New-Item -ItemType Directory -Force -Path crew-ci/wallclock-3 | Out-Null
+        Copy-Item crew-ci/collected.txt crew-ci/wallclock-3/
+        python -m pytest plugin/crew/tests -m wallclock -v --splits 3 --group 3 --splitting-algorithm duration_based_chunks -o faulthandler_timeout=300 --durations=50 --junitxml=crew-ci/wallclock-3/junit.xml 2>&1 | Tee-Object -FilePath crew-ci/wallclock-3/pytest.log
+        exit $LASTEXITCODE
+    - name: Upload part 3's collection, JUnit and log
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: crew-windows-wallclock-3
+        path: crew-ci/wallclock-3/
         if-no-files-found: warn
         retention-days: 14
 
@@ -718,4 +812,4 @@ jobs:
         DEFAULT_RESULT: ${{ needs.crew-windows-default.result }}
         SLOW_RESULT: ${{ needs.crew-windows-slow.result }}
         WALLCLOCK_RESULT: ${{ needs.crew-windows-wallclock.result }}
-      run: python3 scripts/check-windows-shards.py --shards 10 --slow-shards 3 --artifacts crew-ci-artifacts --decide-result "$DECIDE_RESULT" --run "$RUN" --event "$EVENT" --job "default=$DEFAULT_RESULT" --job "slow=$SLOW_RESULT" --job "wallclock=$WALLCLOCK_RESULT"
+      run: python3 scripts/check-windows-shards.py --shards 10 --slow-shards 3 --wallclock-parts 3 --artifacts crew-ci-artifacts --decide-result "$DECIDE_RESULT" --run "$RUN" --event "$EVENT" --job "default=$DEFAULT_RESULT" --job "slow=$SLOW_RESULT" --job "wallclock=$WALLCLOCK_RESULT"
