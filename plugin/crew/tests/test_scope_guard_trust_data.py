@@ -562,7 +562,7 @@ def test_a_real_verb_stays_refused_beside_data():
 def test_long_commands_are_read_in_bounded_time(command):
     def read():
         scope_data.without_reads(command)
-        scope_data.only_compiles(command + "py_compile")
+        scope_data.runs_no_script(command + "py_compile")
 
     units = cpu_units(read, 10)[1]
     assert units < 10, units
@@ -584,7 +584,7 @@ def test_no_repeated_unit_makes_a_reader_slow(head, unit):
     def read():
         scope_data.without_reads(text)
         scope_data.blank_message_literals("git commit -m " + text)
-        scope_data.only_compiles(text + "py_compile")
+        scope_data.runs_no_script(text + "py_compile")
 
     units = cpu_units(read, 7)[1]
     assert units < 7, units
@@ -1074,6 +1074,99 @@ def test_git_show_operands_are_read_in_bounded_time(unit):
     head = "git show origin/$b:plugin/crew/a; "
     units = cpu_units(lambda: scope_data.without_shown_paths(head + unit * (48_000 // len(unit))), 10)[1]
     assert units < 10, units
+
+
+# CLDDEV-288, third slice: a folder such as `/ci-speed-1` is not the copy command `ci`, and a command made
+# only of readers hands a wildcard to no script.
+CI = "/g/wt/ci-speed-1"
+
+
+@pytest.mark.parametrize("command", [
+    # Read-only commands peers reported on the ticket, shortened. Main refused each one.
+    pytest.param(f"cd {CI} && sed -n '/^(run|end)/,/^}}/p' tests/smoke.sh | head -5", id="sed"),
+    pytest.param(f"cd {CI} && awk 'NR>2945 && NR<5470' tests/smoke.sh | grep -nE '^(echo|printf)/'", id="awk"),
+    pytest.param(f"cd {CI} && php -r '$t=file_get_contents(\"a.sh\"); echo preg_match(\"/(a|b)/\", $t);'", id="php"),
+    pytest.param(f"cd {CI} && ls tests/*.php | xargs -n1 php -l | grep -v '^(No|Ok) /'", id="xargs"),
+    pytest.param(f"cd {CI}; sed -n '/jobs:/,/steps:/p' .github/workflows/lint.yml; ls /", id="workflow"),
+    pytest.param("git show origin/main:scripts/_test/ci-select.py | sed -n '30,54p;60,70p'; ls ~", id="file-name"),
+    # Shapes of two more reports; their exact commands were not given.
+    pytest.param("cd /data/a && git add .github/ci-watch.json; git commit -q -m 'T-1: watch / retry' && git log -1",
+                 id="commit"),
+    pytest.param("python - <<'EOF'\np='.github/ci-watch.json'\ns=open(p).read()\n"
+                 "open(p,'w').write(s.replace('a / b','c'))\nEOF", id="python-edit"),
+])
+def test_a_folder_named_ci_something_is_no_copy_command(command):
+    assert refusal(command) is None
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param(f"cd {CI}; ci -l a ~", id="alias"),
+    pytest.param(f"cd {CI}; /usr/bin/ci a ~", id="path"),
+    pytest.param(f"cd {CI}; cp -r a ~", id="cp"),
+    pytest.param(f"{CI}/x; mv crew ~/.claude", id="mv"),
+    pytest.param(f"tar xf {CI}/a.tar -C ~", id="tar"),
+    pytest.param(f"cp -r {CI} ~/.claude", id="source"),
+    pytest.param(f"D=~/.claude; cp -r {CI}/crew $D", id="variable-folder"),
+    pytest.param(f"echo x > {CFG}; ls {CI}", id="redirect"),
+    pytest.param(f"python {CI}/w.py {CFG}", id="config-named"),
+    pytest.param(f"{CI} a {CFG}", id="the-folder-run"),
+    pytest.param(f"echo '{K}' | {CI}/w", id="key"),
+    pytest.param("/usr/bin/ci-$X a ~", id="unknown-ending"),
+    pytest.param("/usr/bin/ci'' -l a ~", id="quotes-that-end-the-name"),
+    pytest.param("/usr/bin/ci-5.9 a ~", id="version"),
+    pytest.param("ci-l a ~", id="no-folder"),
+    pytest.param("/usr/bin/install-sh -d a ~", id="install-sh"),
+    pytest.param("/usr/bin/cp-static -r a ~", id="cp-static"),
+])
+def test_a_copy_beside_a_folder_named_ci_something_blocked(command):
+    assert refusal(command) == AUTO
+
+
+@pytest.mark.parametrize("command", [
+    "ci a ~ # /ci-x", "Copy-Item a ~ -Recurse; ls /ci-x", "cpi a ~ -Recurse; ls /ci-x",
+    "Microsoft.PowerShell.Management\\Copy-Item a ~ -Recurse",
+])
+def test_powershell_copies_beside_a_folder_named_ci_something_blocked(command):
+    assert refusal(command, "PowerShell") == AUTO
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param("d=/g/s; grep -nE '^RUN|plan-|run-' \"$d\"/*.py \"$d\"/*.sh; ls -l \"$d\"; cat /g/s/a.output",
+                 id="reported"),
+    pytest.param("S=/g/s; grep -n \"^import\\|^from\" $S/review_*.py $S/x.py", id="mobile"),
+    pytest.param("S=/g/s; cd $S; grep -rnE 'foo|bar' $S/*.p* $S/app.ts | head -20", id="piped"),
+    pytest.param("S=/g/s; for f in $S/a $S/b; do grep -cE 'x|y' $f/*.py; done", id="loop"),
+])
+def test_a_wildcard_that_only_readers_get_is_no_script(command):
+    assert refusal(command) is None
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param(f"V=x; echo {GLOB} $V | bash", id="printed-to-shell"),
+    pytest.param(f"V=x; grep -E 'a|b' a.py; python {GLOB} $V", id="script-after"),
+    pytest.param(f"V=x; grep -E 'a|b' $(python {GLOB} $V)", id="substitution"),
+    pytest.param(f"V=x; alias ls=python; ls a; python {GLOB} $V", id="alias"),
+    pytest.param(f"V=x; ls a | xargs python {GLOB} $V", id="xargs"),
+    pytest.param(f"V=x; rg --pre python a {GLOB} $V; python {GLOB} $V", id="rg-program"),
+    pytest.param(f"V=x; echo 'x|y'; . {GLOB} $V; bash {GLOB} $V", id="sourced"),
+])
+def test_a_wildcard_beside_readers_blocked(command):
+    assert "wildcard script path" in (refusal(command) or "")
+
+
+@pytest.mark.parametrize("command", [
+    f"V=x; python {GLOB} $V", f"V=x; echo {GLOB} $V | bash", f"V=x; echo {GLOB} $V > a.sh", f"PATH=/t; ls {GLOB}",
+    f"V=x; . {GLOB} $V", f"export V=x; ls {GLOB}", f"ls() {{ python $1; }}; ls {GLOB}", f"ls {GLOB} $V", "", " ",
+    f"V=x; cat {GLOB} $V | python", f"V=x; grep() {{ python $@; }}; grep {GLOB} $V", "V=x", "cd /t",
+    f"V=x; for f in {GLOB}; do python $f $V; done", f"rg --pre python a {GLOB}",
+    f"V=x; ls $(python {GLOB} $V)", f"V=x; command python {GLOB} $V",
+])
+def test_a_command_that_may_run_something_is_not_only_read(command):
+    assert not scope_data.runs_no_script(command)
+
+
+def test_readers_in_powershell_are_judged_as_before():
+    assert "wildcard script path" in (refusal(f"$V='x'; python {GLOB} $V; ls 'a|b'", "PowerShell") or "")
 
 
 # -- CLDDEV-319: the config's path held in shell variables --------------------------------------
