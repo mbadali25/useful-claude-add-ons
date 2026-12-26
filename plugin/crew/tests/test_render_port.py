@@ -45,6 +45,10 @@ case "$does" in
   nothing*) ;;
   partial*) echo half > "$out"; echo "parse error" >&2; exit 3 ;;
   loud*) for i in 1 2 3 4 5 6 7; do echo "line $i"; echo "err $i" >&2; done; printf 'no newline'; exit 1 ;;
+  browser*) tail -f /dev/null & trap "kill $!; wait; touch closed; exit 1" TERM
+    echo "$$ $!" > pids; mv pids started; wait ;;
+  stubborn*) trap "" TERM; echo $$ > pids; mv pids started
+    for ((i = 0; i < 600; i++)); do sleep 0.05; done; touch late ;;
   wait*) echo $$ > started; for ((i = 0; i < 200; i++)); do [ -e go ] && break; sleep 0.05; done; echo late > "$out" ;;
 esac
 """
@@ -321,6 +325,41 @@ def test_a_signal_ends_the_run_and_removes_the_config(tmp_path, name):
             run.kill()
     assert run.returncode == -getattr(signal, name)
     assert (out, err) == (b"", b"") and not list((tmp_path / "tmp").iterdir())
+
+
+def _alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX signals")
+@pytest.mark.parametrize("does, name", [
+    ("browser", "SIGTERM"), ("browser", "SIGINT"), ("browser", "SIGHUP"), ("stubborn", "SIGTERM")])
+def test_a_signal_to_the_script_alone_lets_mmdc_close_its_browser(tmp_path, does, name):
+    """mmdc can close its browser on SIGTERM and cannot on SIGKILL, which is only for a
+    mmdc that does not end."""
+    work = _build(tmp_path, _sources(a=does.encode() + b"\n"))
+    pids = []
+    with subprocess.Popen([_BASH, str(_NEW)], cwd=work, env=_env(tmp_path), stdin=subprocess.DEVNULL,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as run:
+        try:
+            until = time.monotonic() + 30
+            while not (work / "started").exists() and time.monotonic() < until:
+                time.sleep(0.02)
+            pids = [int(pid) for pid in (work / "started").read_text(encoding="utf-8").split()]
+            assert len(pids) == (2 if does == "browser" else 1)
+            run.send_signal(getattr(signal, name))
+            assert run.wait(timeout=_TIMEOUT) == -getattr(signal, name)
+            assert [pid for pid in pids if _alive(pid)] == []
+            assert (work / "closed").exists() == (does == "browser")
+            assert not (work / "late").exists()
+        finally:
+            run.kill()
+            for pid in filter(_alive, pids):
+                os.kill(pid, 9)
 
 
 def test_a_closed_stdout_stops_the_run(tmp_path):

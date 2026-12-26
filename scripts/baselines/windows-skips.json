@@ -396,6 +396,10 @@
      "plugin.crew.tests.test_render_port::test_a_signal_ends_the_run_and_removes_the_config[SIGHUP]",
      "plugin.crew.tests.test_render_port::test_a_signal_ends_the_run_and_removes_the_config[SIGINT]",
      "plugin.crew.tests.test_render_port::test_a_signal_ends_the_run_and_removes_the_config[SIGTERM]",
+     "plugin.crew.tests.test_render_port::test_a_signal_to_the_script_alone_lets_mmdc_close_its_browser[browser-SIGHUP]",
+     "plugin.crew.tests.test_render_port::test_a_signal_to_the_script_alone_lets_mmdc_close_its_browser[browser-SIGINT]",
+     "plugin.crew.tests.test_render_port::test_a_signal_to_the_script_alone_lets_mmdc_close_its_browser[browser-SIGTERM]",
+     "plugin.crew.tests.test_render_port::test_a_signal_to_the_script_alone_lets_mmdc_close_its_browser[stubborn-SIGTERM]",
      "plugin.crew.tests.test_sabotage_bound::test_a_child_that_dies_of_a_signal_returns_the_negative_code"
     ]
    },

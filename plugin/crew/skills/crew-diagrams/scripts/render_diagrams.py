@@ -26,6 +26,8 @@ import tempfile
 
 USAGE = "usage: render.sh [dir] [--force] [--png-only|--svg-only]"
 NO_MMDC = "mmdc not found. Install with: npm install -g @mermaid-js/mermaid-cli"
+# How long a stopped mmdc gets to close its browser before it is killed.
+STOP_LIMIT_S = 5
 # Headless Chromium needs --no-sandbox in containers and most CI runners.
 PUPPETEER = b'{"args":["--no-sandbox","--disable-dev-shm-usage"]}'
 
@@ -121,9 +123,28 @@ class Host:
             command = " ".join('"' + part.replace('"', '\\"') + '"' for part in
                                [self.bash, "-p", "-c", 'exec "$0" "$@"', *command])
         try:
-            return subprocess.run(command, env=self.env, check=False, **streams)
+            # pylint: disable-next=consider-using-with
+            child = subprocess.Popen(command, env=self.env, **streams)
         except OSError as exc:
             return subprocess.CompletedProcess(command, 126, os.fsencode(f"mmdc: {exc}\n"))
+        try:
+            output = child.communicate()[0]
+        except BaseException:
+            end(child)
+            raise
+        return subprocess.CompletedProcess(command, child.returncode, output)
+
+
+def end(child):
+    """Stop mmdc when this run is stopped. Not left to subprocess.run: that kills it at
+    once, and a killed mmdc leaves its headless browser running."""
+    if os.name != "nt":  # Windows has no polite signal, and a Ctrl-C there reached mmdc too
+        child.terminate()
+    try:
+        child.wait(timeout=STOP_LIMIT_S)
+    except (subprocess.TimeoutExpired, Killed, KeyboardInterrupt):
+        child.kill()
+        child.wait()
 
 
 def sources(folder):
