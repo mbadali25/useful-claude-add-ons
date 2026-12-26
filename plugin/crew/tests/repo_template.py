@@ -62,6 +62,24 @@ def _copy_hidden(src, dst):
     ctypes.windll.kernel32.SetFileAttributesW(str(dst), attributes)
 
 
+def _build_pinned(build, template):
+    """Run `build` under conftest's git pins. A module or session fixture gets here
+    before the per-test pins are set, and an unpinned commit may start a detached
+    `git maintenance` whose lock vanishes while the template is being copied."""
+    import crew_fixtures  # pylint: disable=import-outside-toplevel,cyclic-import
+    pins = crew_fixtures.fixture_git_env(os.environ)
+    before = {name: os.environ.get(name) for name in pins}
+    os.environ.update(pins)
+    try:
+        build(template)
+    finally:
+        for name, value in before.items():
+            if value is None:
+                del os.environ[name]
+            else:
+                os.environ[name] = value
+
+
 def _index_has_entries(root):
     """The entry count in the index header (bytes 8 to 11); no index is none."""
     try:
@@ -84,7 +102,7 @@ def make(key, build, root):
     if full not in _BUILT:
         # Numbered before the build: a build may itself ask for a template.
         template = pathlib.Path(ROOT) / str(next(_NUMBERS)) / "r"
-        build(template)
+        _build_pinned(build, template)
         _BUILT[full] = template
     template = _BUILT[full]
     shutil.copytree(template, root, symlinks=True)

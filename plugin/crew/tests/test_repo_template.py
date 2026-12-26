@@ -157,6 +157,22 @@ def test_another_git_environment_gets_its_own_template(tmp_path, monkeypatch):
     assert _git(tmp_path / "b", "rev-parse", "--show-object-format") == "sha256"
 
 
+def test_a_template_is_built_without_background_maintenance(tmp_path, monkeypatch):
+    """As a module fixture asks for one: before the per-test pins are set."""
+    for name in [n for n in os.environ if n.startswith("GIT_CONFIG_")]:
+        monkeypatch.delenv(name)
+    before, seen = dict(os.environ), []
+
+    def build(root):
+        root.mkdir(parents=True)
+        _git(root, "init", "-q")
+        seen.extend(_git(root, "config", "--get", key) for key in ("maintenance.auto", "gc.auto"))
+
+    repo_template.make(("pinned", str(tmp_path)), build, tmp_path / "r")
+    assert seen == ["false", "0"]
+    assert dict(os.environ) == before
+
+
 @pytest.mark.parametrize("why", ["outside-pytest", "existing-directory", "git-dir", "home-config",
                                  "xdg-config"])
 def test_what_a_template_cannot_stand_in_for_is_built_in_place(why, tmp_path, monkeypatch):
