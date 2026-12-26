@@ -61,6 +61,9 @@ read entries under any `## [` heading.
 - crew 1.3.305: re-bump only - test-only change: `test_pwsh_cache_isolation.py` no longer lists the obsidian-vault suites that CLDDEV-192 removed or stopped running pwsh in; no crew behaviour changes
 
 - obsidian-vault 0.5.9: re-bump only - a main gardener change merged into this branch changed plugin/obsidian-vault after 0.5.8 was set; the change is recorded under its own entry
+- CI only, no plugin version: the Windows wall-clock tests run as three parallel jobs instead of one after
+  another in one job, and the Windows default set is split in 12 instead of 10. The same tests run, and the
+  required check `crew-shell-matrix (windows-latest)` still fails if any is lost (CLDDEV-344).
 - Local gate lint tools can come from a pinned venv built by `scripts/gate-venv.py`; verify-gate.yml's ruff and
   markdown pins now match pylint.yml and marketplace.yml (CLDDEV-235).
 
