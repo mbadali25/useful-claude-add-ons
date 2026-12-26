@@ -45,6 +45,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 1.3.364: re-bump only - test fixtures only, no ticket (PR #976: repo_template.py builds each kind of fixture git repository once per pytest process and gives every test its own copy).
 - crew 1.3.363: re-bump only - CLDDEV-258 changed two test files only (test_crew_autopilot_stop_contract.py and test_config_blanks.py build each costly fixture case when a test first asks for it).
 - crew 1.3.362: re-bump only - CLDDEV-258 changed one test file only (test_crew_hook_direct.py loads the golden corpus once during collection).
 - crew 1.3.360: re-bump only - CLDDEV-247 changed one test file only (the steps-with-no-range linear-time case is made stable).
