@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.360**: The test suite's temporary directories no longer slow every later test.
 - **crew 1.3.359**: One exact numbered `sed -n` range is no longer refused by the terraform rule.
-- **crew 1.3.358**: `git show "origin/$b:..."` beside other programs is read as a repository path.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
