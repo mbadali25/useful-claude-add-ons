@@ -392,8 +392,6 @@ EXCLUDED_WORKFLOWS = (
 WINDOWS_ONLY_IFS = (
     ("runner.os == 'Windows'",
      "runs only in a crew-windows-* job (L-0577); this runner is not Windows"),
-    ("runner.os == 'Windows' && !cancelled() && steps.collect.outcome == 'success'",
-     "a later part of crew-windows-wallclock; this runner is not Windows"),
 )
 INSTALL = "an install step, not a check"
 EXCLUDED_CI = (
