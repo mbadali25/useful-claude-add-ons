@@ -97,8 +97,8 @@ class Case:
                         PATH=str(shim) + os.pathsep + os.environ["PATH"])
         self.env.pop("PYTHONSAFEPATH", None)
 
-    def run(self, argv, desc, expect):
-        done = subprocess.run(argv, cwd=self.cwd, env=self.env, stdin=subprocess.DEVNULL,
+    def run(self, argv, desc, expect, env=None):
+        done = subprocess.run(argv, cwd=self.cwd, env=env or self.env, stdin=subprocess.DEVNULL,
                               capture_output=True, text=True, check=False, timeout=300)
         seen = self.marker.read_text(encoding="utf-8") if self.marker.exists() else ""
         check(f"{desc}: imports nothing from the working directory", not seen,
@@ -173,13 +173,13 @@ def powershell_cases(base):
 
     def case(name, desc, body, expect, prepare=None):
         one = Case(base, name)
-        one.env["XDG_CACHE_HOME"] = str(one.base / "cache")
         if prepare:
             prepare(one)
         script = one.base / "case.ps1"
         script.write_text(PS_STUBS + body.replace("@BASE@", str(one.base)), encoding="utf-8")
         one.run([pwsh, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-                 "-File", str(script)], desc, expect)
+                 "-File", str(script)], desc, expect,
+                env=dict(one.env, XDG_CACHE_HOME=str(one.base / "xdg-cache")))
 
     real = sys.executable
     call_real = f"function python3 {{ & '{real}' @args }}\n"
