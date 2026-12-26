@@ -37,7 +37,8 @@ bash ${CLAUDE_PLUGIN_ROOT}/skills/crew-setup/scripts/platform.sh
 ```
 
 If that fails because there is no bash, you are on native Windows — run
-`platform.ps1` instead. Both emit the same JSON.
+`platform.ps1` instead. Its JSON has other fields (`platform.md` lists them), and
+one that is absent was not looked for. If either names a missing Python, install one.
 
 Then the repo itself:
 
