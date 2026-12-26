@@ -142,6 +142,12 @@
       "reach": "local",
       "why": "CLDDEV-331: no automated layer ran these two installer suites, and both were red on native Windows. Linux 35s; priced for Windows, where process start-up dominates." },
 
+    { "id": "installer-selection", "paths": ["scripts/install-prerequisites.sh", "scripts/install-prerequisites.ps1", "scripts/installer_selection.py", "scripts/_test/installer-selection.py"],
+      "seconds": 90,
+      "run": ["python3 scripts/_test/installer-selection.py"],
+      "reach": "local",
+      "why": "CLDDEV-336: the shared Python selection must print what both shipped installers print, so a change to either one's catalogue or selection reruns it. Windows 90s, dry runs only." },
+
     { "id": "scripts-checks", "paths": ["scripts/**", "evals/crew-outcome/**"],
       "seconds": 175,
       "run": ["python3 scripts/check-marketplace.py --pending-bump",

@@ -205,12 +205,11 @@ guide HTML/DOCX/PDF are the generated parts; `scripts/check-crew-docs.py`/`build
   (`:2884`). The same stale shape holds for `INSTALLATION.md`'s "Playwright CLI (15)" bullet in `### Optional: extra tooling` (`:235` onwards) and for
   the step lists at `:76`/`:96` ("MCP servers - AWS, Azure, Playwright"). `grep -n web-testing INSTALLATION.md` hits only `:181`
   (the unrelated `web-testing-playwright` skill). Not fixed here (outside this note's scope).
-- **`README.md`'s install-URL pin is current.** `README.md:12` and `:18` read `c369bf985e818f6c2841a90cd30747cc48db98c8`, set by `c39ff299f`
-  (L-0887 post-merge re-pin). The last commit touching either install script is `ffdff20b0` (2026-10-23), an ancestor of the pin
-  (`git merge-base --is-ancestor`), and `git log c369bf985..HEAD -- scripts/install-prerequisites.{sh,ps1}` is empty. It goes stale the moment an
-  install-script change merges; re-run that `git log` rather than trusting this line.
-  `docs/guides/exchange-mailbox/Running-a-Mailbox-Job.json:18` was re-pinned to `34fa223570bc...` (the #778 merge) with its DOCX and PDF rebuilt;
-  it goes stale the same way as the README pin, so re-run `git log 34fa22357..HEAD -- scripts/install-prerequisites.{sh,ps1}` rather than trusting this line.
+- **`README.md`'s install-URL pin is current.** `README.md:12` and `:18` read `30cebd407e1efb1ceda928dedb6e696cd1badc6d` (the #994
+  merge, 2026-12-26). It goes stale the moment an install-script change merges; re-run
+  `git log 30cebd407..HEAD -- scripts/install-prerequisites.{sh,ps1}` rather than trusting this line.
+  `docs/guides/exchange-mailbox/Running-a-Mailbox-Job.json:18` carries the same sha, with its DOCX and PDF rebuilt;
+  it goes stale the same way.
   `docs/runbooks/rollback.md` names this file as a site to re-pin.
 - **`docs/runbooks/rollback.md:3` reads `last verified: 2026-09-05`**: 51 days before 2026-10-26. This note cannot refresh it.
 - **`docs/HANDOFF.md`**: newest entry `## 2026-08-23 ...` (`:9`), 64 days old at 2026-10-26. Re-measure each pass.
