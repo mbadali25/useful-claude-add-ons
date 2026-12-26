@@ -36,7 +36,7 @@ import pytest
 import crew_fixtures
 
 import context  # noqa: F401  pylint: disable=unused-import
-from _train_base import TRAIN_BASE, seed_train_base
+from _train_base import TRAIN_BASE, train_base_repo
 
 _SCRIPTS = pathlib.Path(__file__).resolve().parents[1] / "hooks" / "scripts"
 _SH = _SCRIPTS / "promote-gate.sh"
@@ -92,12 +92,7 @@ def _git(cwd, *args):
 
 
 def _init(root):
-    root.mkdir(parents=True)
-    _git(root, "init", "-q")
-    _git(root, "config", "user.email", "t@example.invalid")
-    _git(root, "config", "user.name", "T")
-    _git(root, "config", "commit.gpgsign", "false")
-    seed_train_base(root)
+    train_base_repo(root, config=[("commit.gpgsign", "false")])
 
 
 class Repo:  # pylint: disable=too-few-public-methods
