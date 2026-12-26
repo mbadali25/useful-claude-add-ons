@@ -249,6 +249,13 @@ read entries under any `## [` heading.
 - crew 1.3.348: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 83b8224ce, pushed, never on main) whose Windows CI failed because one test left the script time limit spent for the next; a tests-only fix changed plugin/crew; the change is recorded under crew 1.3.350
 - crew 1.3.349: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 12fa273ea, pushed, never on main) before merging main (crew 1.3.348) changed plugin/crew; the change is recorded under crew 1.3.350
 
+### Fixed - crew 1.3.366 - batch: CLDDEV-331
+
+#### Fixed - crew: the docs say what crew needs on Windows (CLDDEV-331)
+
+- **Summary.** On Windows crew needs Git for Windows and Claude Code 2.1.299 or later, because older versions let a tool call through when a guard hook could not start.
+- The README, sections 3 and 25 of the reference and ADR 0009 said Claude Code itself needs Git Bash and that a hook that cannot start is a non-blocking error. Neither is true any more. Documentation only (CLDDEV-331).
+
 ### Fixed - crew 1.3.365 - batch: CLDDEV-328
 
 #### Fixed - crew: drive-letter destinations are normalised in the scope guard on Windows (CLDDEV-328)
