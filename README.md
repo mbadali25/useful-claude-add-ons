@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- AI Connect move notes install the new plugin before removing the old one. If you are moving to the new AI Connect repository, install the new plugin before uninstalling the old one, so a failed install does not leave you with neither.
 - **crew 1.3.377**: The Python promotion gate can read a PowerShell command.
-- **crew 1.3.376**: Run the CLAUDE.md audit in Python.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
