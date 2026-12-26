@@ -393,6 +393,9 @@
     "reason": "POSIX signals",
     "tests": [
      "plugin.crew.tests.test_crew_shell::test_off_windows_signal_exit_matches_bash_for_real",
+     "plugin.crew.tests.test_render_port::test_a_signal_ends_the_run_and_removes_the_config[SIGHUP]",
+     "plugin.crew.tests.test_render_port::test_a_signal_ends_the_run_and_removes_the_config[SIGINT]",
+     "plugin.crew.tests.test_render_port::test_a_signal_ends_the_run_and_removes_the_config[SIGTERM]",
      "plugin.crew.tests.test_sabotage_bound::test_a_child_that_dies_of_a_signal_returns_the_negative_code"
     ]
    },
@@ -751,6 +754,12 @@
     "reason": "Windows refuses to unlink a file another handle has open, so this race cannot be staged there; the platform-neutral twin below covers the check on every OS",
     "tests": [
      "plugin.crew.tests.test_endpoints::test_a_lock_file_replaced_between_open_and_lock_is_not_trusted"
+    ]
+   },
+   {
+    "reason": "Windows starts mmdc.cmd, which this stand-in is not",
+    "tests": [
+     "plugin.crew.tests.test_render_port::test_the_python_file_runs_on_its_own"
     ]
    },
    {
@@ -2085,6 +2094,12 @@
     "reason": "this filesystem records no executable bit",
     "tests": [
      "plugin.crew.tests.test_refresh_admission::test_the_mode_git_would_commit_decides_whatever_file_mode_says[file_mode-true-disk]"
+    ]
+   },
+   {
+    "reason": "this host's own locale names are not Git Bash's",
+    "tests": [
+     "plugin.crew.tests.test_render_port::test_the_order_follows_the_locale"
     ]
    },
    {

@@ -22,7 +22,7 @@ Rendering needs Mermaid CLI:
 
 ```bash
 npm install -g @mermaid-js/mermaid-cli
-bash skills/crew-diagrams/scripts/render.sh docs/diagrams
+bash skills/crew-diagrams/scripts/render.sh docs/diagrams   # needs mmdc and Python 3.6+
 ```
 
 That renders every `.mmd` to `out/*.svg` and `out/*.png`, skipping unchanged
