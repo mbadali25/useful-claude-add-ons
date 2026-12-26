@@ -743,10 +743,10 @@ WIDE = {
     "one-word": lambda half: f"echo {'w ' * (half // 2)}| xargs -IX cp -r a {'X' * half}",
     "each-word": lambda half: f"echo {'w ' * (half // 2)}| xargs -IX cp -r a {'X/b ' * (half // 4)}",
     "one-long": lambda half: f"echo {'w' * half} | xargs -IX cp -r a {'X' * half}",
-    "removed": lambda half: "echo {} | xargs -IX rm -r {}".format(
-        " ".join(f"w{n}" for n in range(half // 6)), " ".join(f"X{n}" for n in range(half // 6))),
-    "many-markers": lambda half: "echo {}| parallel cp -r a {}".format(
-        "w " * (half // 2), "".join(f"{{{n}}} " for n in range(half // 7))),
+    "removed": lambda half: (f"echo {' '.join(f'w{n}' for n in range(half // 6))} | "
+                             f"xargs -IX rm -r {' '.join(f'X{n}' for n in range(half // 6))}"),
+    "many-markers": lambda half: (f"echo {'w ' * (half // 2)}| "
+                                  f"parallel cp -r a {''.join(f'{{{n}}} ' for n in range(half // 7))}"),
 }
 
 
