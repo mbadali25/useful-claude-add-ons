@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 1.3.375**: Setup's repo detection is a Python file.
 - **crew 1.3.374**: The scope guard reads one more command shape.
-- **crew 1.3.373**: The test-pollution bisector is a Python file.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
