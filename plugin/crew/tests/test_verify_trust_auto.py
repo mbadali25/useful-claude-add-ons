@@ -782,14 +782,30 @@ def test_stalled_origin(tmp_path, monkeypatch, scheme):
     three git starts and ssh's own used all 4 s before ssh connected (CLDDEV-349:
     two CI failures, 4.15 s and 4.20 s, nothing accepted). So each wait is held
     until its child has connected or exited, and only then gets the time the
-    query gave it. The query's own bound still has to end the stall."""
+    query gave it. The query's own bound still has to end the stall.
+
+    Holding the wait hides a longer budget and a delay before the connection, so
+    each has its own check: no wait is given more than what is left of the
+    budget, whatever the load, and the whole query, start-up included, is done
+    in 12 s: the 4 s budget and 8 s, about twice the start-up seen on CI."""
     if scheme.startswith("ssh") and not shutil.which("ssh"):
         pytest.skip("no ssh client here")
     monkeypatch.setattr(verify_trust, "_account_home", lambda: str(tmp_path))
-    monkeypatch.setattr(verify_trust, "GIT_TIMEOUT", 4)
+    assert verify_trust.GIT_TIMEOUT <= 15
+    budget = 4
+    monkeypatch.setattr(verify_trust, "GIT_TIMEOUT", budget)
+    children, waits = [], []
     with _Stalled() as origin:
         class ConnectsFirst(subprocess.Popen):
+            def __init__(self, *args, **kwargs):
+                children.append(time.monotonic())
+                self.created, self.waited = children[-1], False
+                super().__init__(*args, **kwargs)
+
             def wait(self, timeout=None):
+                if not self.waited:  # a later wait is for a child already killed
+                    self.waited = True
+                    waits.append((timeout, self.created))
                 limit = time.monotonic() + 60
                 while (not origin.accepted.is_set() and self.poll() is None
                        and time.monotonic() < limit):
@@ -797,9 +813,16 @@ def test_stalled_origin(tmp_path, monkeypatch, scheme):
                 return super().wait(timeout)
 
         monkeypatch.setattr(subprocess, "Popen", ConnectsFirst)
+        start = time.monotonic()
         tip, reason = REAL_REMOTE(f"{scheme}127.0.0.1:{origin.port}/o/r.git", "main")
         ended = time.monotonic()
         assert origin.accepted.is_set(), reason
+        # The budget began before the first child did, so this holds on any machine.
+        assert waits and len(waits) == len(children)
+        for timeout, created in waits:
+            left = children[0] + budget - created
+            assert timeout is not None and timeout <= max(0, left) + 0.01, (timeout, left)
+        assert ended - start < 12, f"the whole query took {ended - start:.1f}s"
         took = ended - origin.accepted_at
         assert tip is None and "could not tell: could not read origin/main" in reason
         assert took < 12, f"returned after {took:.1f}s"
