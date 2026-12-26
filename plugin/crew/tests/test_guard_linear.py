@@ -11,6 +11,7 @@ Nothing here is run: every case is text handed to a reader. Shapes known to stay
 """
 import hashlib
 import json
+import math
 import os
 import re
 import sys
@@ -217,39 +218,62 @@ RANGE_PADDED = {
 }
 
 
-# The small size of each case, 1,000 where not named. Below about 2,000 steps a step that matches and
-# goes on has not yet begun to pay for fresh memory pages (the regex's match stack), so 1,000 against
-# 4,000 steps read 7 to 10 for a linear matcher.
-RANGE_SMALL = {"steps-with-no-range": 4_000}
+# (small size, limit) of a case: (1,000, 8.0) where not named. Each large size is four times the small.
+# A step that matches and goes on pays for fresh memory pages (the regex's match stack) only from a few
+# hundred steps on, so a linear matcher reads 7 to 16 where the two sizes straddle that: 125 to 2,000
+# steps as the small size. `steps-with-no-range` is therefore held at two pairs outside it: 62 against
+# 250, where nothing pays (read 2.9 to 3.4), and 4,000 against 16,000, where both do (read 3.4 to 5.5).
+# No pair measures 250 to 4,000 steps.
+RANGE_SIZES = {"steps-with-no-range": (4_000, 6.5)}
+BELOW_THE_PAGE_COST = (62, 8.0)
 
 
-def _range_growth(name, match):
-    n = RANGE_SMALL.get(name, 1_000)
-    return cpu_growth(lambda size: match(RANGE_PADDED[name](n * size)))
+def _range_growth(name, small, match):
+    return cpu_growth(lambda size: match(RANGE_PADDED[name](small * size)))
 
 
 @pytest.mark.wallclock
 @pytest.mark.parametrize("name", sorted(RANGE_PADDED))
 def test_the_numbered_range_grammar_takes_linear_time(name):
     """CLDDEV-247: one regular expression over the whole line, matching or not."""
-    growth = _range_growth(name, crew_guards._numbered_range_line)  # pylint: disable=protected-access
-    assert growth <= 8.0, growth
+    small, limit = RANGE_SIZES.get(name, (1_000, 8.0))
+    growth = _range_growth(name, small, crew_guards._numbered_range_line)  # pylint: disable=protected-access
+    assert growth <= limit, growth
 
 
 @pytest.mark.wallclock
-def test_the_numbered_range_time_check_fails_a_planted_quadratic():
-    """The same sizes and limit must still fail a matcher that reads the steps again from later starts.
-    Only every 100th step is a start, so a quadratic a hundredth of the plain one is caught too."""
+def test_a_short_numbered_range_line_takes_linear_time():
+    small, limit = BELOW_THE_PAGE_COST
+    match = crew_guards._numbered_range_line  # pylint: disable=protected-access
+    growth = _range_growth("steps-with-no-range", small, match)
+    assert growth <= limit, growth
+
+
+# Costs added to the matcher that the checks above must fail: which steps of `count` are read again from.
+# Only every 100th, or an n**0.5 of them, so a cost far smaller than the plain quadratic is caught too.
+# The last one stops at 4,000 steps, which the large sizes never see.
+PLANTED = {
+    "quadratic": (RANGE_SIZES["steps-with-no-range"], lambda count: range(0, count, 100)),
+    "n^1.5": (RANGE_SIZES["steps-with-no-range"],
+              lambda count: range(0, count, count // max(1, math.isqrt(count) // 4))),
+    "quadratic-below-4000": (BELOW_THE_PAGE_COST, lambda count: range(count if count < 4_000 else 0)),
+}
+
+
+@pytest.mark.wallclock
+@pytest.mark.parametrize("cost", sorted(PLANTED))
+def test_the_numbered_range_time_checks_fail_a_planted_cost(cost):
+    (small, limit), starts = PLANTED[cost]
     steps = re.compile(rf"(?:{crew_guards._RANGE_STEP}(?:; ?|\n))*")  # pylint: disable=protected-access
-    stride = 100 * len("grep -n 'a' f | head; ")
+    step = len("grep -n 'a' f | head; ")
 
     def planted(text):
-        for start in range(0, len(text), stride):
-            steps.match(text, start)
+        for start in starts(len(text) // step):
+            steps.match(text, start * step)
         return crew_guards._numbered_range_line(text)  # pylint: disable=protected-access
 
-    growth = _range_growth("steps-with-no-range", planted)
-    assert growth > 8.0, growth
+    growth = _range_growth("steps-with-no-range", small, planted)
+    assert growth > limit, growth
 
 
 def test_a_wrapper_with_too_many_runners_is_refused():
