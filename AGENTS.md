@@ -112,7 +112,7 @@ Prefer "couldn't determine X" over a guess reported as clean.
 Claude Code sessions read `CLAUDE.md` at the repo root — the full house
 rules and incident history. This file is the short form for other tools.
 
-<!-- crew-standards-export start digest=45af90901723794d53f6b5019da87e135cac0cd8141dc20f9c05e3f317bc994f crew=1.3.378 -->
+<!-- crew-standards-export start digest=45af90901723794d53f6b5019da87e135cac0cd8141dc20f9c05e3f317bc994f crew=1.3.379 -->
 ## Code Review Rules
 
 Every standard crew applies in review is written out in `docs/review-rules/`, one file per set, each stating the files it applies to.
