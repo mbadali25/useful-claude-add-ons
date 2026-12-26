@@ -331,14 +331,14 @@ def test_the_prefilter_never_skips_a_prompt_the_approval_hook_acts_on(text):
 # --- approval-hook.sh: the shell pre-filter, with python replaced by a spy ----------------------
 
 def _spy_env(tmp_path, sleep=0):
-    """A PATH whose only python records every real run (not the resolver's `-c pass` probe)."""
+    """A PATH whose only python records every real run (not the resolver's `-I -c pass` probe)."""
     folder = tmp_path / "spy"
     folder.mkdir()
     log = tmp_path / "python-ran.log"
     spy = folder / "python3"
     with open(spy, "w", encoding="utf-8", newline="\n") as handle:
         handle.write("#!/bin/sh\n"
-                     f"[ \"$1\" = -c ] && {{ echo '{spy.as_posix()}'; exit 0; }}\n"
+                     f"[ \"$1 $2\" = '-I -c' ] && {{ echo '{spy.as_posix()}'; exit 0; }}\n"
                      f"echo \"$*\" >> '{log.as_posix()}'\n"
                      f"sleep {sleep}\nexit 0\n")
     os.chmod(spy, os.stat(spy).st_mode | stat.S_IEXEC)

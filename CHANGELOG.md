@@ -255,9 +255,13 @@ read entries under any `## [` heading.
 - crew 1.3.369: re-bump only - number on the CLDDEV-332 branch (PR #979, commit 23b557f01, pushed, never on main) before merging main (crew 1.3.372, PR #983) changed plugin/crew; the change is recorded under crew 1.3.373
 - crew 1.3.372: re-bump only - a tests-only fix on the CLDDEV-322 branch (PR #983: the dead-holder lock test dates its Windows lock stamp 60 s back, so a reused process id no longer reads as the live holder) changed plugin/crew after 1.3.371 was set; the change is recorded under the crew 1.3.371 entry
 - crew 1.3.378: re-bump only - a wording fix on the CLDDEV-333 branch (PR #982: the README and a test note on UTF-8 consoles) changed plugin/crew after 1.3.377 was set; the change is recorded under the crew 1.3.377 entry
-- crew 1.3.382: re-bump only - number on the CLDDEV-332 branch (PR #993, commit 46a27bdae, pushed, never on main) before merging main (crew 2.0.0, PR #997); the change is recorded under crew 2.0.1.
+- crew 1.3.382: re-bump only - number on the CLDDEV-332 branch (PR #993, commit 46a27bdae, pushed, never on main) before merging main (crew 2.0.0, PR #997); the change is recorded under crew 2.0.4.
+- crew 2.0.1: re-bump only - number on the CLDDEV-332 branch (PR #993, pushed, never on main); main then used 2.0.1 for CLDDEV-330; the change is recorded under crew 2.0.4.
+- crew 2.0.2: re-bump only - a tests-only fix on the CLDDEV-332 branch (PR #999, commit 56c6e9380: every platform parity case runs on Windows) changed plugin/crew after 2.0.1 was set; the change is recorded under the crew 2.0.1 entry
+- gizmoduck 0.5.11: re-bump only - not set by the CLDDEV-332 branch: main set it (commit bdc957d28) and the branch carried it until merging main's gizmoduck 0.5.12, so the check reads it as this branch's
+- gizmoduck 0.5.11: re-bump only - the version this branch carried from main before main moved to 0.5.12; the branch changes nothing in gizmoduck under 0.5.11
 
-### Changed - crew 2.0.1 - batch: CLDDEV-332
+### Changed - crew 2.0.4 - batch: CLDDEV-332
 
 #### Changed - crew: the diagram renderer's logic is Python (CLDDEV-332)
 
@@ -266,6 +270,31 @@ read entries under any `## [` heading.
 - **Fixed.** When a finished picture could not be moved over the old one, the script printed `ok` and recorded a source hash that vouched for the old picture. It now reports `FAIL` and exits 1.
 - **Fixed.** The source hash no longer depends on `sha256sum` or `shasum` being installed, and an absolute Git Bash directory renders with `MSYS_NO_PATHCONV=1` set.
 - The suite runs the old script and the new one in the same directory and compares exit code, output, files and every `mmdc` call (CLDDEV-332).
+
+### Fixed - crew 2.0.3 - batch: CLDDEV-347
+
+#### Fixed - crew: inline python runs in isolated mode (CLDDEV-347)
+
+- **Summary.** The short python programs inside crew's shell scripts, the PowerShell promotion gate, `/crew:done` and the Linux installer now run with `-I`, so they use the standard library only, whatever files the repo contains. This includes the checks that look for a working python.
+- `resolve-tools.sh` lists a tool name in any script; one outside the Windows code page used to end in "nothing to resolve" and exit 0. When it cannot read the commands in `.crew/verify.json` it now says so and exits 2.
+- `test_inline_python_isolated.py` fails when a new inline call lacks `-I`, whatever it imports (CLDDEV-347).
+
+### Changed - crew 2.0.1 - batch: CLDDEV-330
+
+#### Changed - crew: setup's platform report is one Python file (CLDDEV-330)
+
+- **Summary.** `platform.sh` and `platform.ps1` are run the same way and print the same JSON, each with its own fields, and the work now lives in `platform_facts.py` beside them.
+- **Needs Python 3.6 or later.** Without one, both say so, print no JSON and exit 1. They did not need Python before.
+- **Fixed.** In Git Bash with grep 3.0, `platform.sh` always said `"crlfDetected": false` for a script with Windows line endings. It now says true.
+- **Fixed.** Under WSL without `WSL_DISTRO_NAME`, a quoted `ID` in `/etc/os-release` (`ID="rhel"`) made the report invalid JSON.
+- **Fixed.** `crew-setup/platform.md` said both scripts emit the same fields. It now lists what each one looks for (CLDDEV-332).
+
+### Fixed - obsidian-vault 0.5.14, localgpu 0.1.22 and gizmoduck 0.5.12: Python checks ignore the working directory (CLDDEV-347)
+
+- **Summary.** The vault hooks and the localgpu, gizmoduck and claude-obsidian installers no longer import Python files from the folder they are run in.
+- `python -c` and `python -m` look for modules in the working directory first, and Python 3.13 and later do so for any `-c`. The inline calls now pass `-I`, which turns that off.
+- Two gizmoduck calls need the user site, which `-I` disables, so they run from another directory instead.
+- `test_probe_isolated.py` (the three hooks) and `scripts/_test/installer-python-isolated.py` (the installers) run each lifted call beside planted marker modules, on Linux and Windows.
 
 ### Changed - crew 2.0.0 - batch: CLDDEV-330, CLDDEV-336, CLDDEV-346
 

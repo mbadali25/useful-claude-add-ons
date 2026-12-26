@@ -445,7 +445,7 @@ def _broken_python(tmp_path):
     folder = tmp_path / "fakebin"
     folder.mkdir()
     fake = folder / "python3"
-    fake.write_text('#!/bin/sh\nif [ "$1" = "-c" ]; then\n  case "$2" in\n'
+    fake.write_text('#!/bin/sh\n[ "$1" = "-I" ] && shift\nif [ "$1" = "-c" ]; then\n  case "$2" in\n'
                     '    *json.dumps*) printf \'{"v": [3, 12], "exe": "%s", "impl": "cpython"}\\n\' "$0" ;;\n'
                     '    *) echo "$0" ;;\n  esac\n  exit 0\nfi\nexit 1\n',
                     encoding="utf-8", newline="\n")

@@ -75,7 +75,7 @@ A fixture repository or process must not read the real global config. Pin, per t
 
 ## H5 — Deep linters run in parallel, with an explicit job count [audited]
 
-`pylint -j "$(python -c 'import os; print(os.cpu_count() or 1)')"`, not `-j 0`. Psalm:
+`pylint -j "$(python -I -c 'import os; print(os.cpu_count() or 1)')"`, not `-j 0`. Psalm:
 `--threads`. PHPStan parallelises by default.
 
 - **Evidence.** 148s → 34s at `-j 4`, identical findings. `-j 0` gave **no** speedup, because

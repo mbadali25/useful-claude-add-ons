@@ -444,7 +444,7 @@ case "$CREW_CFG" in
   ./*) CFG_ARG="$CREW_CFG" ;;
   *) CFG_ARG=$(crew_native_path "$CREW_CFG") ;;
 esac
-CW_OUT=$("$PY" -c "$CW_PY" "$CFG_ARG" <<< "$INPUT" 2>/dev/null)
+CW_OUT=$("$PY" -I -X utf8 -c "$CW_PY" "$CFG_ARG" <<< "$INPUT" 2>/dev/null)
 CW_OUT=${CW_OUT//$'\r'/}
 case "$CW_OUT" in
   CW1*) ;;
@@ -545,7 +545,7 @@ fi
 # twice. noclobber makes the create fail for whichever loses. The marker
 # records WHICH session asked and the reading that caused it, so auto-clear
 # can refuse a reading nobody should trust.
-MARKER_JSON=$("$PY" -c 'import json,sys,time; print(json.dumps({"session_id": sys.argv[1], "requested_at": time.time(), "used": int(sys.argv[2]), "budget": int(sys.argv[3]), "source": sys.argv[4], "trusted": sys.argv[5] == "1", "why": sys.argv[6]}))' "$SESSION_ID" "$USED" "$BUDGET" "$SOURCE" "$TRUSTED" "$WHY" 2>/dev/null)
+MARKER_JSON=$("$PY" -I -c 'import json,sys,time; print(json.dumps({"session_id": sys.argv[1], "requested_at": time.time(), "used": int(sys.argv[2]), "budget": int(sys.argv[3]), "source": sys.argv[4], "trusted": sys.argv[5] == "1", "why": sys.argv[6]}))' "$SESSION_ID" "$USED" "$BUDGET" "$SOURCE" "$TRUSTED" "$WHY" 2>/dev/null)
 ( set -o noclobber; printf '%s\n' "$MARKER_JSON" > "$MARKER" ) 2>/dev/null || exit 0
 
 # T-0017: armed, the warning IS the wrap-up procedure, and supersedes the

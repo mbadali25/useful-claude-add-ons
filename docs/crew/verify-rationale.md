@@ -32,6 +32,10 @@ CLDDEV-331: a skipped test is in the JUnit, so the partition check in scripts/ch
 
 CLDDEV-331: scripts/_test/lsp-stack-tools.sh and scripts/_test/web-testing.sh ran in no automated layer. On native Windows the first had 185 failures and the second hung, both from the fixtures (extensionless stubs, tools copied without their DLLs, POSIX paths), not from the installer. Linux: 13 s and 22 s. The Windows run is marketplace.yml's installer-suites-windows job.
 
+## installer-python-isolated
+
+CLDDEV-347 (2026-12-26): the localgpu, gizmoduck and claude-obsidian installers can be started from any directory, and `python -c` or `python -m` without `-I` imports modules from it. scripts/_test/installer-python-isolated.py lifts the functions that call Python out of the .sh and .ps1 files, runs them in a directory of modules that only write a marker, and checks that no marker appears and that each function still gives its normal answer. It then reads every file for an inline call without `-I`, which is the only cover for the calls no case reaches. It installs nothing. 47s measured once on a Windows 11 host, priced at 60; most of it is creating virtual environments.
+
 ## installer-selection
 
 CLDDEV-336 (2026-12-26): scripts/_test/installer-selection.py gives the same choices to both shipped installers and to scripts/installer_selection.py and compares every printed line. Nothing calls that module yet, so this rule is what keeps it true until the installers do. 90s measured once on a Windows 11 host, most of it 35 Git Bash dry runs, four at a time.
@@ -170,6 +174,10 @@ L-0904 (2026-10-24): priced 219s from 'seconds' 8. win-repo-2 measured 219s on W
 
 CLDDEV-332: the body of crew-setup's detect.sh moved to detect.py; the shell file stays as the entry point. test_detect_port.py runs the script as it was before the move (tests/data/detect_frozen.sh) and the one shipped today in the same repo, and compares exit code, stdout, stderr and that neither changed the repo. PATH is cut to stubs, bash's own tools and git, so the machine's installed tools do not decide what a case reaches. Timed 2026-12-26 on a Windows desktop: 76 tests in 26.6s with pytest-xdist, declared 27. Sabotage: of 106 single-line mutations of the two files, 105 turn a test red on Windows or under WSL as a non-root user; the other adds an alternative the pattern already has. Review added `-I` to both Python runs, and dropping either turns a test red. reach: local - throwaway repos under tmp_path and stub tools; no network.
 
+## setup-platform
+
+CLDDEV-332: the bodies of crew-setup's platform.sh and platform.ps1 moved to platform_facts.py; both files stay as entry points. test_platform_port.py runs each script as it was before the move (tests/data/platform_frozen.sh and .ps1) and the one shipped today in the same folder, and compares exit code, stdout and stderr, in bash, PowerShell 7 and Windows PowerShell 5.1. The two reports have different fields: a tool an entry did not look for must stay out of its report, never become false, and platform_facts.py refuses one it got no answer for. PATH is cut to stubs and a few system tools, so the machine's installed tools do not decide what a case reaches. The WSL cases run the frozen script in bash with their own osrelease and os-release files and call platform_facts.py with the same facts on every platform; off Windows platform.sh is run on them too, because it turns a Windows python away when uname says Linux. No case is skipped on a Windows with all three shells. Where grep drops the CR of a CRLF (3.0 in some Git for Windows releases) the old crlfDetected was always false, so there the new answer is held to the expected value instead. Timed 2026-12-26 on a busy Windows desktop: 147 tests, 150s and 223s in two runs with pytest-xdist, declared 225; under WSL 14s to 26s. Sabotage: 81 single changes to the three files, made on a copy, each turn a test red on Windows or under WSL. reach: local - throwaway folders under tmp_path and stub tools; no network.
+
 ## map-audit
 
 CLDDEV-332: the body of map-audit.sh moved to map_audit.py; the shell file stays as the entry point. test_map_audit_port.py runs the script as it was before the move (tests/data/map_audit_frozen.sh) and the one shipped today on two copies of the same repo, and compares exit code, stdout, stderr and files. Timed 2026-12-26 on a Windows desktop: 27 tests in 6.6s wall, declared 7; four cases were added in review, and all 31 pass there and under WSL. Sabotage-proven: thirteen single-line mutations of the two files each turn a test red. reach: local - throwaway repos under tmp_path; no network.
@@ -177,6 +185,10 @@ CLDDEV-332: the body of map-audit.sh moved to map_audit.py; the shell file stays
 ## setup-resolve-tools
 
 CLDDEV-346: resolve-tools.sh hands WSL each tool name as an argument, and reports a word that is not a plain name as UNKNOWN without asking WSL. test_resolve_tools_lookup.py runs the real script with stub `uname` and `wsl.exe` first on PATH, so the WSL branch is reached on every OS. reach: local - throwaway folders under tmp_path; no network.
+
+## inline-python-isolated
+
+CLDDEV-347: python that crew's shell scripts run inline uses isolated mode (`-I`), so its imports come from the standard library whatever the repo contains. test_inline_python_isolated.py runs the real scripts, and reads every shipped shell file, PowerShell file, command and skill under plugin/crew and scripts for a `-c`, `-m` or standard-input call without `-I`, whatever it imports. reach: local - throwaway folders under tmp_path; no network.
 
 ## crew-docs-check-script
 

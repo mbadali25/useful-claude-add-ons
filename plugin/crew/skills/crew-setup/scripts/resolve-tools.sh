@@ -27,7 +27,10 @@ if [ -z "$TOOLS" ]; then
     # stderr is NOT redirected to /dev/null here any more. It used to be, and
     # that is what turned an unreadable map into "nothing to resolve": the
     # named refusal below would have gone to the same place as a traceback.
-    TOOLS=$("$PY" - <<'PY'
+    #
+    # -I: standard library only, never a file of the repo being inspected.
+    # -X utf8: a tool name may hold any character, whatever the code page.
+    TOOLS=$("$PY" -I -X utf8 - <<'PY'
 import json, os, re, shlex, sys
 seen, out = set(), []
 try: cfg = json.load(open(".crew/verify.json"))
@@ -118,10 +121,13 @@ PY
     # represent"; the PARSE_ERROR above says which entry. Fail closed rather
     # than print a tool table derived from junk tokens - the table is what a
     # user pastes back into verify.json, so a wrong row here becomes a wrong
-    # rule there. Any other non-zero status leaves TOOLS empty and falls
-    # through to the "nothing to resolve" exit below, unchanged.
+    # rule there. Any other non-zero status means the scan itself failed,
+    # which is not "nothing to resolve" either.
     if [ "$PY_STATUS" -eq 4 ]; then
       echo "resolve-tools: refusing to resolve tools from .crew/verify.json - it names a command crew cannot represent (see the PARSE_ERROR above). Fix that entry first; verify-gate.sh refuses the same map." >&2
+      exit 2
+    elif [ "$PY_STATUS" -ne 0 ]; then
+      echo "resolve-tools: could not read the commands in .crew/verify.json (python exited $PY_STATUS, see above), so no tool was looked up" >&2
       exit 2
     fi
   fi
