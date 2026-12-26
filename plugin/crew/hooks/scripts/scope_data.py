@@ -15,6 +15,7 @@ What is only data is found here, and nothing is run:
 * `parsed_text_refusal`: text PowerShell's parser read from a file is run (CLDDEV-306, CLDDEV-312).
 * `assigned_readings`, `Budget`: the command with its variables' values spelled out, judged within
   one limit of time and work (CLDDEV-319).
+* `drive_path`, `without_cmd_switches`, `reads_msys_paths`: which words Git Bash reads as a drive (CLDDEV-328).
 * `reaches`: whether bash surely gets to a place in the command outside comments, quotes and
   here-document bodies, so that a here-document opener there is one (CLDDEV-248).
 
@@ -27,6 +28,7 @@ program not listed here: every list is an allowlist, and what is not on it is no
 """
 import itertools
 import os
+import posixpath
 import re
 import time
 
@@ -1258,6 +1260,44 @@ def parsed_text_refusal(text, tool):
     followed: text written to a file that is run later, a function's output, a member name built at
     run time other than by joining literals, and a runner this file does not list."""
     return _plain_parsed_refusal(text, tool) or _further_refusal(text, tool)
+
+
+_MSYS_DRIVE_RE = re.compile(r"(?:/proc/cygdrive)?/([A-Za-z])(?=/|\Z)")
+_CMD_SWITCHES_RE = re.compile(r"(cmd(?:\.exe)?)((?:[ \t]+/[A-Za-z](?=\s|\Z))+)", re.IGNORECASE)
+_RENAMES_CMD_RE = re.compile(r"\b(?:alias|hash|eval)\b|\bcmd=", re.IGNORECASE)
+_POSIX_SHELL_RE = re.compile(r"(?<![\w.-])(?:ba|da|k|z)?sh(?:\.exe)?\b", re.IGNORECASE)
+
+
+def drive_path(word, msys=True):
+    """The Windows path of a word that Git Bash reads as one on a drive, or None. `/c` and `/c/` are both
+    `c:/`, never the drive-relative `c:`. Without `msys`, only a letter with a slash after it is a drive."""
+    if os.name != "nt" or word[:1] != "/" or word[:2] == "//":
+        return None
+    plain = posixpath.normpath(word)
+    drive = _MSYS_DRIVE_RE.match(plain) if msys else None
+    if drive:
+        return f"{drive[1]}:{plain[drive.end():] or '/'}"
+    return f"{word[1]}:{word[2:]}" if re.match(r"/[A-Za-z]/", word) else None
+
+
+def without_cmd_switches(text):
+    """The Bash command `text` with the switches right after a command `cmd` blanked: `cmd /c build.bat`
+    names no drive. Only where all of it is plain (`_plain_pipelines`), so that `cmd` surely starts a
+    command, and nothing in it may give `cmd` another meaning. `text` still has its quotes."""
+    pipelines = _plain_pipelines(text) if os.name == "nt" and _CMD_SWITCHES_RE.search(text) else None
+    stages = [stage for pipeline in pipelines or () for stage in pipeline if stage.words]
+    if any(_RENAMES_CMD_RE.search(_unquoted(word)) for stage in stages for word in stage.words):
+        return text
+    for stage in stages:
+        hit = _CMD_SWITCHES_RE.match(text, stage.start)
+        if hit:
+            text = text[:hit.start(2)] + " " * len(hit[2]) + text[hit.end():]
+    return text
+
+
+def reads_msys_paths(readings, tool):
+    """False for PowerShell that names no POSIX shell in any reading: there `xcopy a b /c` ends in a switch."""
+    return tool != "PowerShell" or any(map(_POSIX_SHELL_RE.search, readings))
 
 
 # Literal commit, tag, pull request and issue messages are data too.

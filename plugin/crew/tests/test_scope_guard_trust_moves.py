@@ -257,6 +257,26 @@ def test_an_ordinary_copy_or_unpack_is_allowed(command):
     assert refusal(command) is None
 
 
+@pytest.mark.skipif(os.name != "nt", reason="MSYS drive paths require Windows")
+@rows({
+    "folder": "cd /c && cp -r a/. .", "folder-slash": "cd /c/ && cp -r a/. .", "folder-dot": "cd /./c && tar xf a.tar",
+    "folder-proc": "cd /proc/cygdrive/c && cp -r a/. .", "folder-back": "cd /d/../c && cp -r a/. .",
+    "folder-round": "cd /c/../c && cp -r a/. .", "value-dot": "D=/.; cp -r a/. $D/c",
+    "value-proc": "D=/proc/cygdrive; cp -r a/. $D/c",
+})
+def test_a_drive_is_known_however_it_is_written(command):
+    assert refusal(command) == AUTO
+
+
+@pytest.mark.skipif(os.name != "nt", reason="MSYS drive paths require Windows")
+@rows({
+    "other-drive": "cd /d && cp -r a/. .", "below": "D=/.; cp -r a/. $D/c/work",
+    "cmd": "cd x && cp a b && cmd /c b.bat",
+})
+def test_an_ordinary_use_of_a_drive_is_allowed(command):
+    assert refusal(command) is None
+
+
 NOTES = [" # x", " # don't", ' # say "', " # a; b (c) {", " #", " # x \\", "\t# x", " # > y", " # $("]
 
 

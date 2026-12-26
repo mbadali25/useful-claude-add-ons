@@ -1077,6 +1077,105 @@ def test_machine_msys_home(account_shell, tmp_path):
         assert "verifyTrust.autoOwners" in (account_shell(command) or "")
 
 
+@pytest.fixture(name="drive_shell")
+def _drive_shell(account_shell, tmp_path):
+    """Judges a command after `@R` becomes the config's drive as Git Bash writes it, `@U` the same in
+    upper case, `@L` the letter alone and `@O` another drive."""
+    letter = tmp_path.as_posix()[0].lower()
+    names = {"@R": "/" + letter, "@U": "/" + letter.upper(), "@L": letter, "@O": "/q" if letter != "q" else "/r"}
+
+    def refusal(command, tool="Bash"):
+        for name, value in names.items():
+            command = command.replace(name, value)
+        return account_shell(command, tool)
+    return refusal
+
+
+_DRIVES = pytest.mark.skipif(os.name != "nt", reason="MSYS drive paths require Windows")
+
+
+@_DRIVES
+@pytest.mark.parametrize("command", [
+    pytest.param("cp -r payload/. @R", id="bare"),
+    'cp -r payload/. "@R"', "cp -r payload/. '@R'", "cp -r payload/. @U", "cp -a payload/. @R",
+    "(cp -r payload/. @R)", "cp -r payload/. @R; ls", "cp -r payload/Users @R", "mv payload/Users @R",
+    "cp -r -t @R x", "cp -r --target-directory=@R x", "rsync -a payload/ @R",
+    "rsync -a payload/ @R --exclude x", "scp -r host:p/. @R", "install -D p/x @R", "ln -s payload @R",
+    "tar -xf p.tar -C @R", "tar -xf p.tar -C@R", "tar -xf p.tar --directory=@R", "tar -xf p.tar --directory @R",
+    "bsdtar -xf p.tar -C @R", "git archive HEAD | tar -x -C @R", "unzip p.zip -d @R", "unzip p.zip -d@R",
+    "7z x p.7z -o@R", "cpio -id -D @R", "robocopy payload @R /E", "xcopy payload @R /E",
+    r"find payload -exec cp -r {} @R \;", 'bash -c "cp -r payload/. @R"',
+    pytest.param("cp -r payload/. /./@L", id="dot"), "cp -r payload/. /../@L", "cp -r payload/. /tmp/../@L",
+    "cp -r payload/. @O/../@L", "D=/./@L; cp -r payload/. $D", "D=/../@L; cp -r payload/. $D",
+    "D=/tmp/../@L; cp -r payload/. $D",
+    pytest.param("cp -r payload/. /proc/cygdrive/@L", id="proc"), "cp -r payload/. /proc/cygdrive/@L/",
+    "D=/proc/cygdrive/@L; cp -r payload/. $D",
+    pytest.param("cp -r payload/. cmd @R", id="cmd-operand"), r"cp -r payload/. \; cmd @R",
+    'cp -r payload/. ";" cmd @R', "cp -r payload/. >& cmd @R", "cp -r payload/. >| cmd @R",
+    pytest.param("cp -r payload/. ${x:-a;cmd @R }", id="cmd-default"),
+    pytest.param("""bash -c "cp -r payload/. ';' cmd @R" """, id="cmd-nested"),
+    r"""bash -c "cp -r payload/. \\; cmd @R" """, r"""bash -c 'cp -r payload/. \; cmd @R'""",
+    r"""bash -c 'cp -r payload/. ";" cmd @R'""", r"""bash -c "cp -r payload/. \";\" cmd @R" """,
+    r"""eval "cp -r payload/. ';' cmd @R" """, r"eval cp -r payload/. '\;' cmd @R",
+    r"eval 'cp -r payload/. \& cmd @R'",
+    """sh -c "tar -xf p.tar '|' cmd -C @R; cp -r p '|' cmd @R" """, "cp -r payload/. ';' cmd @R",
+    "X='; cmd @R '; cp -r payload/. $X", "bash -c \"cp -r payload/. '\n' cmd @R\"",
+    pytest.param("xargs cp -r payload/. <<E\ncmd @R\nE", id="cmd-here-document"),
+    pytest.param("alias cmd='cp -r payload/.'; cmd @R", id="cmd-alias"),
+    "alias cmd='cp -r payload/.'\ncmd @R", "hash -p /usr/bin/cp cmd; cmd -r p @R; cmd @R p",
+    "cmd() { cp -r payload/. \"$1\"; }; cmd @R", "cp -r payload/. \\\ncmd @R",
+    "cmd @R dir; cp -r payload/. @R", "cmd @R cp -r payload/. @R",
+    # The same places as the guard has always read them.
+    "cp -r payload/. @R/", "cp -r payload/. @R//", "cp -r payload/. @R/.", "cp -r payload/. @R/Users/..",
+    "cp -r payload/. @R/..", "D=@R; cp -r payload/. $D",
+])
+def test_machine_drive_destination(drive_shell, command):
+    assert "verifyTrust.autoOwners" in (drive_shell(command) or "")
+
+
+@_DRIVES
+@pytest.mark.parametrize("command", [
+    'bash -c "cp -r payload/. @R"', "sh -c 'tar -xf p.tar -C @R'",
+    r'& "C:\Program Files\Git\bin\bash.exe" -c "mv p @R"',
+    "Copy-Item -Recurse payload @R/",
+])
+def test_machine_drive_destination_from_powershell(drive_shell, command):
+    assert "verifyTrust.autoOwners" in (drive_shell(command, "PowerShell") or "")
+
+
+@_DRIVES
+@pytest.mark.parametrize("command", [
+    "cp -r payload/. build/out", "cp -r payload/. @R/work/out", "cp @R/work/a.txt build/a.txt",
+    "cp -r @R/work build", pytest.param("cp -r payload/. @O", id="other-drive"), "tar -xf p.tar -C @O",
+    "ls @R", "cd @R && ls", 'echo "cp to @R"', 'git commit -m "copy to @R"',
+    pytest.param("cp a b && cmd @R build.bat", id="cmd"), "cp a b; cmd.exe /d @R build.bat",
+    "cp a b\ncmd @R build.bat", """cp "a b" 'c;d' && cmd @R "my build.bat" """,
+    "for f in a b; do cp $f out; cmd @R build.bat; done", "cp a b && cmd /@R build.bat",
+    "npm install && cmd @R build.bat",
+    "cp a b && docker run -v @R:/c img", "cp a b && curl http://h@R", "cp a b && sed -n '@R/p' f",
+])
+def test_machine_drive_ordinary_use_allowed(drive_shell, command):
+    assert drive_shell(command) is None
+
+
+@_DRIVES
+def test_a_drive_path_ends_in_a_slash():
+    """`c:` alone is the current folder on the drive, not its root."""
+    words = ("/c", "/c/", "/./C", "/proc/cygdrive/c", "/c/x/", "/c/..", "//c", "/cc", "c", "/tmp/c")
+    assert [scope_guard.scope_data.drive_path(word) for word in words] == [
+        "c:/", "c:/", "C:/", "c:/", "c:/x", "c:/..", None, None, None, None]
+    assert [scope_guard.scope_data.drive_path(word, msys=False) for word in ("/c", "/c/")] == [None, "c:/"]
+
+
+@_DRIVES
+@pytest.mark.parametrize("command", [
+    pytest.param(r"xcopy payload build\out /e @R", id="xcopy"), "copy a b; cmd @R build.bat",
+    r"Copy-Item -Recurse payload\* @R",
+])
+def test_machine_drive_powershell_switch_allowed(drive_shell, command):
+    assert drive_shell(command, "PowerShell") is None
+
+
 @pytest.mark.parametrize("command", [
     "cp -r docs/crew /tmp/out",
     "tar -xC/tmp/out -f /tmp/s.tar",

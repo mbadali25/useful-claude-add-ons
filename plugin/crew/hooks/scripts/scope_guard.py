@@ -2688,7 +2688,6 @@ _COMMIT_MESSAGE = re.compile(
     rf"""[ \t]*{_COMMIT_HEAD}[ \t]+-m[ \t]+"""
     rf"""(?:'[^'\r\n]*'|"(?:[^"\\$`\r\n]|\$(?:{_HOME_NAME}|\{{{_HOME_NAME}\}}))*")[ \t]*""")
 _HOME_WORD = re.compile(rf"^(?:\$(?:{_HOME_NAME}|\{{{_HOME_NAME}\}})|%USERPROFILE%)(?=/|$)", re.I)
-_MSYS_DRIVE = re.compile(r"^/([A-Za-z])/")
 _CD_END = re.compile(r"[ \t\r]*(?:[;&|\n)]|$)")
 _DIRECTORY_REMOVE = re.compile(
     r"(?<![.\w-])(?:mv|rm|rmdir|move|ren|"
@@ -2708,10 +2707,8 @@ _VARIABLE_DEST = re.compile(
     rf"""{_UNRESOLVED}(?:/\.claude)?/*["']?(?:[ \t]+[-/][\w:-]+)*[ \t]*(?=[;&|\r\n)]|$)""")
 
 
-def _config_word(word):
-    if os.name == "nt" and _MSYS_DRIVE.match(word):
-        return word[1] + ":" + word[2:]
-    return os.path.expanduser(_HOME_WORD.sub("~", word))
+def _config_word(word, msys=True):
+    return scope_data.drive_path(word, msys) or os.path.expanduser(_HOME_WORD.sub("~", word))
 
 
 def _implicit_extracts(text):
@@ -2745,7 +2742,7 @@ def _config_words(text, transfer):
             yield word[prefix.end():], match.start() + prefix.end()
 
 
-def _cd_near_config(text, current, machine, transfer):
+def _cd_near_config(text, current, machine, transfer, msys=True):
     """Report proximity and direct transfers relative to an earlier cd."""
     extracting = set(_implicit_extracts(text)) if transfer and machine else set()
     # A script block can start with "{sl" in one path token.
@@ -2775,7 +2772,7 @@ def _cd_near_config(text, current, machine, transfer):
             continue
         if changing and word.lower() in {"--", "-p", "-l", "-path", "-literalpath"}:
             continue
-        path = os.path.normcase(os.path.normpath(_config_word(word)))
+        path = os.path.normcase(os.path.normpath(_config_word(word, msys)))
         if changing and path == os.sep:
             parts = [os.path.splitdrive(current)[0]]
             moved = True
@@ -2859,7 +2856,7 @@ def _variable_destination(text):
     return False
 
 
-def _machine_config_named(text, cwd, message=False, dynamic=False, real=os.path.realpath):
+def _machine_config_named(text, cwd, message=False, dynamic=False, real=os.path.realpath, msys=True):
     """Check literal targets and directory + filename assembled separately.
 
     Keep the conventional crew directory even with a custom config home.
@@ -2886,7 +2883,7 @@ def _machine_config_named(text, cwd, message=False, dynamic=False, real=os.path.
     text = text.replace("\\", "/")
     machine = _resolved_machine_config()
     nearby = machine is None and crew_cwd
-    cd_nearby, direct = _cd_near_config(text, current, machine, copy)
+    cd_nearby, direct = _cd_near_config(text, current, machine, copy, msys)
     if direct:
         return True
     nearby = nearby or cd_nearby
@@ -2912,7 +2909,7 @@ def _machine_config_named(text, cwd, message=False, dynamic=False, real=os.path.
         if word.startswith("//") or ("/" not in word and not nearby and not operand
                                      and word.lower() != basename):
             continue
-        path = os.path.normcase(real(os.path.join(cwd, _config_word(word))))
+        path = os.path.normcase(real(os.path.join(cwd, _config_word(word, msys))))
         if path == machine:
             return True
         if operand and path == directory:
@@ -2940,14 +2937,17 @@ def _machine_config_refusal(command, written, tool, cwd):
         command = scope_data.without_shown_paths(scope_data.without_git_names(scope_data.without_reads(command)))
     # Check variable destinations before joining turns $HOME\out into $HOMEout.
     variable_dest = "$" in command and _variable_destination(command.replace("\\", "/"))
+    if tool == "Bash" and _as_written(written, written):  # before quotes go: in them a separator is text
+        command = scope_data.without_cmd_switches(command)
     given = (command, _QUOTE_RE.sub("", command))
+    msys = scope_data.reads_msys_paths((written or "", *given), tool)
     for text in filter(None, dict.fromkeys((*given, *scope_data.joined_writes(command)))):
         message = message or text not in given  # joined readings come last and hold no copy command
         if variable_dest:
-            if _machine_config_named(text, cwd, message, dynamic=True) and not (
+            if _machine_config_named(text, cwd, message, dynamic=True, msys=msys) and not (
                     written and _config_read_only(written, tool)):
                 return _AUTO_REFUSAL
-        elif _machine_config_named(text, cwd, message) and not (
+        elif _machine_config_named(text, cwd, message, msys=msys) and not (
                 written and _config_read_only(written, tool)):
             return _AUTO_REFUSAL
     return None
