@@ -24,9 +24,9 @@ has to agree. A last run that hits the deadline is a failure, never a pass, what
 the two answered.
 
 Every gate gets a console of its own (CREATE_NO_WINDOW), so on Windows the code
-page is the system's and not the one the test runner happens to have. It matters
-to Windows PowerShell 5.1 alone: on a UTF-8 console the results of promote-gate.ps1
-can differ, which is tracked for a fix.
+page is the system's and not the one the test runner happens to have. Windows
+PowerShell 5.1 on a UTF-8 console has its own case in test_promote_gate_dispatch.py
+(CLDDEV-343).
 """
 import json
 import os

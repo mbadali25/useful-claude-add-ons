@@ -30,6 +30,7 @@ import sys
 import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
+import crew_fixtures
 from _train_base import TRAIN_BASE
 import test_promote_gate_effective_tree as tree
 from test_promote_gate_effective_tree import _git, run_gate
@@ -604,8 +605,7 @@ def test_a_byte_order_mark_inside_the_line_is_left_alone(marked_repo):
     assert _helper(marked_repo, inside, 0) != "env\tprod\n"
 
 
-_WINPS = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32",
-                      "WindowsPowerShell", "v1.0", "powershell.exe")
+_WINPS = crew_fixtures.resolve_windows_powershell()
 # Run by a child that owns a private console, so no shared one changes.
 _UTF8_CONSOLE = (
     "import ctypes, subprocess, sys; k = ctypes.windll.kernel32; "
@@ -614,8 +614,7 @@ _UTF8_CONSOLE = (
 
 
 @pytest.mark.slow
-@pytest.mark.skipif(os.name != "nt" or not os.path.isfile(_WINPS),
-                    reason="needs Windows PowerShell 5.1")
+@pytest.mark.skipif(_WINPS is None, reason="needs Windows PowerShell 5.1")
 @pytest.mark.parametrize("command,want", [
     pytest.param(f"& 'gh' {_TAIL}", 2, id="deploy"),
     pytest.param("gh workflow run lint.yml", 0, id="undeclared-workflow"),
@@ -623,7 +622,7 @@ _UTF8_CONSOLE = (
 def test_windows_powershell_on_a_utf8_console_reads_the_command(repo, command, want):
     """The real gate under Windows PowerShell 5.1, which crew_hook.py falls
     back to without PowerShell 7. `crew_fixtures.resolve_pwsh` leaves 5.1 out
-    on purpose, so this case names it."""
+    on purpose, so this case asks for it by name."""
     payload = {"tool_name": "PowerShell", "tool_input": {"command": command}}
     env = dict(os.environ, CLAUDE_PROJECT_DIR=str(repo.main), OS="Windows_NT")
     # PowerShell 7's module path would shadow 5.1's own modules.
