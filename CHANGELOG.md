@@ -248,7 +248,23 @@ read entries under any `## [` heading.
 - crew 1.3.340: re-bump only - set by the merge of main into the CLDDEV-200 branch (PR #946), before the BUDGETS.md count fix changed plugin/crew; the change is recorded under the crew 1.3.341 entry
 - crew 1.3.348: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 83b8224ce, pushed, never on main) whose Windows CI failed because one test left the script time limit spent for the next; a tests-only fix changed plugin/crew; the change is recorded under crew 1.3.350
 - crew 1.3.349: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 12fa273ea, pushed, never on main) before merging main (crew 1.3.348) changed plugin/crew; the change is recorded under crew 1.3.350
+- crew 1.3.369: re-bump only - number on the CLDDEV-332 branch (PR #979, commit 23b557f01, pushed, never on main) before merging main (crew 1.3.372, PR #983) changed plugin/crew; the change is recorded under crew 1.3.373
 - crew 1.3.372: re-bump only - a tests-only fix on the CLDDEV-322 branch (PR #983: the dead-holder lock test dates its Windows lock stamp 60 s back, so a reused process id no longer reads as the live holder) changed plugin/crew after 1.3.371 was set; the change is recorded under the crew 1.3.371 entry
+
+### Fixed - crew 1.3.374 - batch: CLDDEV-339
+
+#### Fixed - crew: the scope guard reads one more command shape (CLDDEV-339)
+
+- **Summary.** The scope guard has one more check, asked last, which can only refuse a command and never allow one.
+- It shares the time limit of the checks before it, and refuses when it runs out of time or cannot finish (CLDDEV-339).
+
+### Changed - crew 1.3.373 - batch: CLDDEV-332
+
+#### Changed - crew: the test-pollution bisector is a Python file (CLDDEV-332)
+
+- **Summary.** `find-polluter.sh` is run the same way and prints the same verdicts, and its logic now lives in `find_polluter.py` beside it, so it needs a Python 3.
+- The shell file stays as the entry point: it finds a Python that starts, and says so when there is none.
+- A test runs the old script and the new one on the same repos and compares exit code, output and files (CLDDEV-332).
 
 ### Fixed - crew 1.3.371 - batch: CLDDEV-322
 
