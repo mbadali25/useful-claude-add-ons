@@ -465,11 +465,11 @@
                 "plugin/crew/skills/crew-setup/scripts/detect.py",
                 "plugin/crew/tests/data/detect_frozen.sh",
                 "plugin/crew/tests/test_detect_port.py"],
-      "seconds": 25,
+      "seconds": 27,
       "coveredBy": "crew-suite",
       "run": ["python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_detect_port.py -q"],
       "reach": "local",
-      "why": "Windows 25s (24.5s, 2026-12-26). CLDDEV-332: detect.py must answer as the script it replaced did. Full rationale: docs/crew/verify-rationale.md#setup-detect" },
+      "why": "Windows 27s (26.6s, 2026-12-26). CLDDEV-332: detect.py must answer as the script it replaced did. Full rationale: docs/crew/verify-rationale.md#setup-detect" },
 
     { "id": "map-audit", "paths": ["plugin/crew/skills/crew-setup/scripts/map-audit.sh",
                 "plugin/crew/skills/crew-setup/scripts/map_audit.py",

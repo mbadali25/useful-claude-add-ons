@@ -349,30 +349,40 @@ def test_a_python_that_does_not_start_is_passed_over(tmp_path, works):
 def test_the_oldest_python_accepted_is_3_6(tmp_path, version, code):
     """A real python that claims another version when the script asks."""
     real = sys.executable.replace("\\", "/")
-    claims = f"exec '{real}' -c \"import sys; sys.version_info = ({version}, 'final', 0)\n$2\""
+    claims = f"exec '{real}' -c \"import sys; sys.version_info = ({version}, 'final', 0)\n$3\""
     case = _case(stubs=dict.fromkeys(_NO_PYTHON, claims))
     _repo(tmp_path, case)
     done = _run(_NEW, tmp_path, case)
     assert done.returncode == code, done.stderr
 
 
-# Loaded by the port's python: its first look at a folder waits for `go`, and it
-# leaves `went-on` if it is still alive after that.
-_WAITING = """import os, sys, time
-if sys.argv and sys.argv[0].endswith("detect.py"):
-    real = os.scandir
-    def scandir(path):
-        os.scandir = real
-        side = os.environ["SIDE"]
-        open(os.path.join(side, "started"), "w").close()
-        for _ in range(600):
-            if os.path.exists(os.path.join(side, "go")):
-                break
-            time.sleep(0.05)
-        time.sleep(0.5)
-        open(os.path.join(side, "went-on"), "w").close()
-        return real(path)
-    os.scandir = scandir
+@pytest.mark.parametrize("path", [os.pathsep, "."])
+def test_modules_in_the_repo_are_not_loaded(tmp_path, path):
+    """An empty PYTHONPATH entry means the current directory. python loads `site`
+    as it starts, and the port imports the others."""
+    case = _case("go.mod", env={"PYTHONPATH": path}, files={
+        f"{name}.py": "raise SystemExit(9)" for name in ("site", "ctypes", "re", "signal")})
+    _repo(tmp_path, case)
+    assert "stack:            go\n" in _same(tmp_path, case)
+
+
+# Runs the port with its first look at a folder waiting for `go`. It leaves
+# `went-on` if it is still alive after that.
+_WAITING = """import os, runpy, sys, time
+real = os.scandir
+def scandir(path):
+    os.scandir = real
+    side = os.environ["SIDE"]
+    open(os.path.join(side, "started"), "w").close()
+    for _ in range(600):
+        if os.path.exists(os.path.join(side, "go")):
+            break
+        time.sleep(0.05)
+    time.sleep(0.5)
+    open(os.path.join(side, "went-on"), "w").close()
+    return real(path)
+os.scandir = scandir
+runpy.run_path(sys.argv[1], run_name="__main__")
 """
 _STARTED = "i=0; until [ -e ../side/started ] || [ $((i+=1)) -gt 600 ]; do sleep 0.05; done\n"
 _SIGNAL = _PATH + """
@@ -392,15 +402,23 @@ echo "${PIPESTATUS[0]}" > ../side/status
 
 
 def _held(tmp_path, script, *args):
-    """Runs today's script with its python held at its first folder."""
-    _repo(tmp_path, _case("a_test.py"))
+    """Runs today's script with its python held at its first folder. The python it
+    finds names `held` as the one to run, which becomes the real one."""
     side = tmp_path / "side"
     side.mkdir()
-    (side / "sitecustomize.py").write_text(_WAITING, encoding="utf-8")
+    (side / "waiting.py").write_text(_WAITING, encoding="utf-8")
+    at = str(side).replace("\\", "/")
+    real = sys.executable.replace("\\", "/")
+    held = side / "held"
+    held.write_text(f"#!/usr/bin/env bash\nexec '{real}' -I '{at}/waiting.py' \"${{@: -1}}\"\n",
+                    encoding="utf-8", newline="\n")
+    held.chmod(0o755)
+    _repo(tmp_path, _case("a_test.py", stubs={
+        "python3": f"printf '\\n%s %s' {os.name} '{at}/held'"}))
     subprocess.run([_BASH, "-c", script, "held", _NEW, *args], check=True,
                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                    cwd=str(tmp_path / "repo"), timeout=crew_fixtures.GATE_SUBPROCESS_TIMEOUT_S,
-                   env=_env(tmp_path, {"SIDE": str(side), "PYTHONPATH": str(side)}))
+                   env=_env(tmp_path, {"SIDE": str(side)}))
     return side
 
 

@@ -150,7 +150,7 @@ L-0904 (2026-10-24): priced 219s from 'seconds' 8. win-repo-2 measured 219s on W
 
 ## setup-detect
 
-CLDDEV-332: the body of crew-setup's detect.sh moved to detect.py; the shell file stays as the entry point. test_detect_port.py runs the script as it was before the move (tests/data/detect_frozen.sh) and the one shipped today in the same repo, and compares exit code, stdout, stderr and that neither changed the repo. PATH is cut to stubs, bash's own tools and git, so the machine's installed tools do not decide what a case reaches. Timed 2026-12-26 on a Windows desktop: 74 tests in 24.5s with pytest-xdist, declared 25. Sabotage: of 106 single-line mutations of the two files, 105 turn a test red on Windows or under WSL as a non-root user; the other adds an alternative the pattern already has. reach: local - throwaway repos under tmp_path and stub tools; no network.
+CLDDEV-332: the body of crew-setup's detect.sh moved to detect.py; the shell file stays as the entry point. test_detect_port.py runs the script as it was before the move (tests/data/detect_frozen.sh) and the one shipped today in the same repo, and compares exit code, stdout, stderr and that neither changed the repo. PATH is cut to stubs, bash's own tools and git, so the machine's installed tools do not decide what a case reaches. Timed 2026-12-26 on a Windows desktop: 76 tests in 26.6s with pytest-xdist, declared 27. Sabotage: of 106 single-line mutations of the two files, 105 turn a test red on Windows or under WSL as a non-root user; the other adds an alternative the pattern already has. Review added `-I` to both Python runs, and dropping either turns a test red. reach: local - throwaway repos under tmp_path and stub tools; no network.
 
 ## map-audit
 

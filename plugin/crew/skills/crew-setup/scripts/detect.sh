@@ -27,10 +27,11 @@ fi
 # Started, not only found: on Windows `python3` can be a stub that offers the
 # Store. Each says where it really is, and that is run: `python3` can be a bash
 # script (pyenv), and what BASH_ENV prints would then land in the report. Hence
-# also the last line only.
+# also the last line only. -I on both runs: with an empty or relative entry in
+# PYTHONPATH, python would load modules out of the repo being looked at.
 PY=""
 for candidate in python3 python py; do
-  if PROBE=$("$candidate" -c 'import os, sys
+  if PROBE=$("$candidate" -I -c 'import os, sys
 if sys.version_info < (3, 6): sys.exit(1)
 sys.stdout.buffer.write(os.fsencode("\n" + os.name + " " + sys.executable))' 2>/dev/null < /dev/null); then
     PROBE="${PROBE##*$'\n'}"
@@ -59,9 +60,9 @@ case "$PROBE" in
   nt*)
     WINPID=""
     [ -r "/proc/$$/winpid" ] && read -r WINPID < "/proc/$$/winpid"
-    "$PY" "$HERE/detect.py" < <(printf '%s\0' "$WINPID" "$BRANCH" ${TOOLS[@]+"${TOOLS[@]}"}) &
+    "$PY" -I "$HERE/detect.py" < <(printf '%s\0' "$WINPID" "$BRANCH" ${TOOLS[@]+"${TOOLS[@]}"}) &
     wait "$!"
     exit $?
     ;;
 esac
-exec "$PY" "$HERE/detect.py" < <(printf '%s\0' "" "$BRANCH" ${TOOLS[@]+"${TOOLS[@]}"})
+exec "$PY" -I "$HERE/detect.py" < <(printf '%s\0' "" "$BRANCH" ${TOOLS[@]+"${TOOLS[@]}"})
