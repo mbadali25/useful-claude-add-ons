@@ -125,23 +125,23 @@ REALTOOLS="$TMP/realtools"
 mkdir -p "$REALTOOLS"
 for _t in mkdir chmod dirname id grep cat touch cp rm stat sed; do
   _src="$(command -v "$_t" 2>/dev/null)" || continue
-  [ -n "$_src" ] && cp "$_src" "$REALTOOLS/$_t"
+  # Native Windows: a wrapper, not a copy. A copied MSYS tool does not find its
+  # msys-*.dll files, and with those copied beside it mkdir still made no
+  # directory on a windows-latest runner (CLDDEV-331).
+  if command -v cygpath >/dev/null 2>&1; then
+    printf '#!/bin/sh\nexec "%s" "$@"\n' "$_src" > "$REALTOOLS/$_t"
+    chmod +x "$REALTOOLS/$_t"
+  else
+    cp "$_src" "$REALTOOLS/$_t"
+  fi
 done
-# Native Windows: an MSYS tool loads msys-2.0.dll and friends from its own
-# directory or PATH, and a case's PATH holds neither, so every copy failed to
-# start (CLDDEV-331). All of them are copied, not the ones ldd names: with ldd
-# the copies still failed on a windows-latest runner. Only Windows has the files.
-_src="$(command -v mkdir)"
-for _dll in "${_src%/*}"/msys-*.dll; do
-  if [ -e "$_dll" ]; then cp "$_dll" "$REALTOOLS/"; fi
-done
-# A copy that cannot start fails every case below, and none of them says why.
-if ! _why="$(PATH="$REALTOOLS" "$REALTOOLS/mkdir" -p "$TMP/probe" 2>&1)" || [ ! -d "$TMP/probe" ]; then
-  echo "cannot run the copy of $_src in $REALTOOLS: ${_why:-no message}" >&2
-  ls -l "$REALTOOLS" >&2
+# A tool that does not work here fails every case below, and none says why.
+_why="$(PATH="$REALTOOLS" "$REALTOOLS/mkdir" -p "$TMP/probe" 2>&1)"; _t=$?
+if [ ! -d "$TMP/probe" ]; then
+  echo "$REALTOOLS/mkdir made no directory (exit $_t): ${_why:-no message}" >&2
   exit 1
 fi
-unset _t _src _dll _why
+unset _t _src _why
 # node is DELIBERATELY not copied into REALTOOLS: it must be absent from every
 # case's PATH unless stub_node() puts a wrapper there, or the "no node -> fails"
 # case would find the real one instead. The real binary's absolute path is kept
