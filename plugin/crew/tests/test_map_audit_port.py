@@ -49,6 +49,13 @@ CASES = {
     "by-directory": (_map(["pytest tests"]), ["tests/e.py", "tests/sub/f.py"]),
     "missing": (_map(["bash ./gone.sh", "python3 a/b.py && node c.js", "sh here.sh"]),
                 ["here.sh"]),
+    # Matches tests/**/* and **/*_test.py, so "checks found" counts it twice.
+    "counted-twice": (_map(["true"]), ["tests/a_test.py"]),
+    # Not a dot-directory, which glob would skip by itself.
+    "dot-git-in-path": (_map(["true"]), ["tests/mirror.git/a.py", "tests/b.py"]),
+    # The token read out of this is "/here.sh", found only without its slash.
+    "leading-slash": (_map(["bash ${ROOT}/here.sh"]), ["here.sh"]),
+    "missing-ps1": (_map(["pwsh -File gone.ps1"]), []),
     "always-default": (json.dumps({"always": ["bash x.sh"], "default": ["bash y.sh"]}),
                        ["x.sh"]),
     "non-ascii": (_map(["bash caf\u00e9.sh"]), []),

@@ -150,7 +150,7 @@ L-0904 (2026-10-24): priced 219s from 'seconds' 8. win-repo-2 measured 219s on W
 
 ## map-audit
 
-CLDDEV-332: the body of map-audit.sh moved to map_audit.py; the shell file stays as the entry point. test_map_audit_port.py runs the script as it was before the move (tests/data/map_audit_frozen.sh) and the one shipped today on two copies of the same repo, and compares exit code, stdout, stderr and files. Timed 2026-12-26 on a Windows desktop: 27 tests in 6.6s wall, declared 7; the same 27 passed under WSL. Sabotage-proven: nine single-line mutations of the two files each turn a test red. reach: local - throwaway repos under tmp_path; no network.
+CLDDEV-332: the body of map-audit.sh moved to map_audit.py; the shell file stays as the entry point. test_map_audit_port.py runs the script as it was before the move (tests/data/map_audit_frozen.sh) and the one shipped today on two copies of the same repo, and compares exit code, stdout, stderr and files. Timed 2026-12-26 on a Windows desktop: 27 tests in 6.6s wall, declared 7; four cases were added in review, and all 31 pass there and under WSL. Sabotage-proven: thirteen single-line mutations of the two files each turn a test red. reach: local - throwaway repos under tmp_path; no network.
 
 ## crew-docs-check-script
 
