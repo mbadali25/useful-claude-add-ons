@@ -23,11 +23,12 @@ import re
 import time
 
 import scope_data
+import scope_spelled
 from scope_data import (  # pylint: disable=protected-access
     _ELSEWHERE, _MAX_FOLDER, _MOVES_TO, _SECOND_IS_WRITTEN, _UNKNOWN, _WORKING, _HOME_VARIABLE_RE,
     _Spent, _extracts, _path_parts, _sets, _stage_words, _without_quotes)
 from scope_spelled import (  # pylint: disable=protected-access
-    _LAST_IS_WRITTEN, _RUNS_ANOTHER, _SOME, _may_be, _program, _programs_in)
+    _LAST_IS_WRITTEN, _REMOVES, _RUNS_ANOTHER, _SOME, _may_be, _program, _programs_in)
 
 _MOVES = _MOVES_TO | {"popd", "pop-location"}
 _BY_DEFAULT_HOME = frozenset({"cd", "pushd", "chdir", "sl", "set-location"})
@@ -222,7 +223,7 @@ def refusal(readings, data, first, guard):
     those rules began, and `guard` scope_guard.py's own names (it runs as the main program)."""
     moved, tool, command = Moved(first, guard), data["tool_name"], data["tool_input"]["command"]
     return next(filter(None, (guard["_trust_reading_refusal"](reading, command, tool, data.get("cwd"), moved)
-                              for reading in readings)), None)
+                              for reading in readings)), None) or given_refusal(readings, data, first, guard)
 
 
 # What sed runs itself (CLDDEV-339): its `e` flag and `e` command hand the text it is editing to a shell.
@@ -319,6 +320,252 @@ def _as_run(piece, delimiter):
 
     return re.sub(
         rf"\\({re.escape(delimiter)}|x[0-9A-Fa-f]{{1,2}}|o[0-7]{{1,3}}|d[0-9]{{1,3}}|[\s\S])|&", one, piece)
+
+
+# A pipeline into `xargs` or `parallel` (CLDDEV-340): it is read as the copy, the unpack or the removal that
+# they run, and what the words before it add is judged by the rules above, in the place where it stands.
+_GIVEN_RE = re.compile(r"(?<![\w.-])g?(?:xargs|parallel)(?:\.exe)?(?![\w-])", re.IGNORECASE)
+_CUT_RE = re.compile(r"(\|\||&&|\|&?|(?<![<>])&(?!>)|[;\n()]|(?<![^\s;&|()])[{}](?![^\s;&|()<>]))")
+_BLOCK_RE = re.compile(
+    r"[ \t]*(?:(?:do|then|else|elif|!|time)[ \t]+)*"
+    r"(?:(for|while|until|select|if|case)(?=\s)|(done|fi|esac)(?![\w-]))")
+_CLOSED_BY = {
+    **dict.fromkeys(("for", "while", "until", "select"), "done"), "if": "fi", "case": "esac", "(": ")", "{": "}"}
+_HERE_STRING_RE = re.compile(r"<<<[ \t]*([^\s<>;&|()]+)")
+_TARGET_RE = re.compile(r"(?:(?<![0-9])[0-9]+)?&?(?:>>?|<)[&|]?[ \t]*[^\s<>]+")
+_MARKER_RE = re.compile(r"-[0oprtx]*(?:[IJ](.*)|i(.*))|--r[a-z]*(?:=(.*))?", re.DOTALL)
+_VALUE_NEXT_RE = re.compile(r"-[0oprtx]*[adELnPRsS]|--(?:a|d|max-[apc]|pr)[a-z-]*")
+_UNDOES_MARKER_RE = re.compile(r"-[0oprtx]*[nLl].*|--max-[al].*")
+_SHELLS_RE = re.compile(r"(?:ba|da|z|k|a)?sh|eval|pwsh|powershell|cmd")
+_FED, _PLACE = "\ue1f2", "\ue1f3"  # a word that is read from the pipe, and `{}`
+_ALL_GIVEN = ("$@", "$*")
+_GIVEN_LIMIT = 20_000  # characters that the pipelines of one reading may add
+
+
+def given_refusal(readings, data, first, guard):
+    """Why a command that every other rule allowed is refused for what `xargs` or `parallel` would run with
+    the words it reads, or None. Past the time limit or `_GIVEN_LIMIT`, or on any error, it is refused."""
+    try:
+        if not _GIVEN_RE.search(_HIDES_RE.sub("", data["tool_input"]["command"])):
+            return None
+        first.end = first.end or time.monotonic() + scope_data._READING_SECONDS  # pylint: disable=protected-access
+        tool, judged = data["tool_name"], {}
+        for reading in readings:
+            reading = guard["_without_message_arguments"](reading, tool)
+            reading = re.sub(f"[{_FED}{_PLACE}]", "_", reading).replace("{}", _PLACE)
+            reading = (_HERE_RE if tool == "Bash" else _PS_HERE_RE).sub(".", reading)
+            texts = [(_as_split(reading, powershell, first), False) for powershell in (
+                (False,) if tool == "Bash" else (False, True))]
+            if guard["_RESHELL_RE"].search(re.sub(r"[\"'\\]", " ", reading)):
+                texts.append((re.sub(r"[\"']", "", reading), True))
+            for text, bare in texts:
+                shown = _Pipes(first, bare).shown(text)
+                if shown:
+                    judged[shown.replace(_SOME, "_").replace(_PLACE, "{}")] = None
+        for shown in judged:
+            first.check()
+            reason = guard["_machine_config_refusal"](shown, None, tool, data.get("cwd"))
+            for rule in (first, scope_spelled.Added(first, guard), Moved(first, guard)):
+                reason = reason or rule.refusal(shown, tool, False, guard["_AUTO_REFUSAL"])
+            if reason:
+                return reason
+        return None
+    except _Spent:
+        return ("the trust check ran out of time reading what this command pipes to xargs, and a command it "
+                "cannot judge is refused; write the paths out or split it into smaller commands")
+    except Exception as exc:  # pylint: disable=broad-except
+        return (f"the trust check could not read what this command pipes to xargs ({type(exc).__name__}), and a "
+                "command it cannot judge is refused; write the paths out")
+
+
+class _Pipes:  # pylint: disable=too-many-instance-attributes
+    """One pass over a command's text, which keeps the words that each pipeline has shown so far. What a
+    program prints is not worked out: every word before `xargs` in its pipeline may be one that it reads. A
+    group, a loop or a branch counts whole, and what stands in one may read the pipe that leads to it.
+    `bare` text has lost its quotes, so the text of an inner shell shows, and its `;` ends no command."""
+
+    def __init__(self, budget, bare):
+        self.budget, self.bare = budget, bare
+        self.words, self.start = [], 0  # every word so far, and the first that this pipeline may read
+        self.base = None  # the first word that every pipeline of this group may read, where a pipe leads to it
+        self.joined = False  # the last separator was a pipe
+        self.held = ""  # the start of a stage that a substitution interrupts
+        self.frames, self.opened = [], dict.fromkeys(_CLOSED_BY.values(), 0)
+        self.carried = ((), ())  # the markers that an inner shell's text may still hold, and their words
+        self.size = 0
+
+    def shown(self, text):
+        """`text` with, after each stage that `xargs` runs, a command for each folder a word it reads may
+        name, or None where that adds none."""
+        pieces, out = _CUT_RE.split(text), []
+        for at in range(0, len(pieces), 2):
+            self.budget.check()
+            token = pieces[at + 1] if at + 1 < len(pieces) else ""
+            added = self._stage(pieces[at], token)
+            self.size += sum(map(len, added))
+            if self.size > _GIVEN_LIMIT:
+                raise _Spent
+            out.append("\n".join([pieces[at], *added, ""]) if added else pieces[at])
+            out.append(token)
+            self._separate(token)
+        return "".join(out) if self.size else None
+
+    def _separate(self, token):
+        if token in ("(", "{"):
+            self._open(token)
+        elif token in (")", "}"):
+            self._close(token)
+        elif token in ("|", "|&"):
+            self.joined = True
+        elif token and not (token == "\n" and self.joined):
+            self.joined = False
+            self.start = len(self.words) if self.base is None else self.base
+
+    def _open(self, name):
+        self.frames.append((_CLOSED_BY[name], self.start, self.base, self.joined, self.held, len(self.words)))
+        self.opened[_CLOSED_BY[name]] += 1
+        reads = self.joined or self.base is not None or self.held[-1:] == ">"
+        self.start = self.start if reads else len(self.words)
+        self.base, self.held, self.joined = self.start if reads else None, "", False
+
+    def _close(self, name):
+        if not self.opened[name] or name == ")" and self.frames[-1][0] == "esac":  # `a)` of a `case`
+            return
+        closed = None
+        while closed != name:
+            closed, self.start, self.base, self.joined, held, count = self.frames.pop()
+            self.opened[closed] -= 1
+        # `xargs $(which cp) -r` goes on after the substitution, with what it holds.
+        inner = self.words[count:][-1:] if held[-1:] == "$" else []
+        self.held = held and f"{held[:-1]} {inner[0] if inner else 'x'} "
+
+    def _stage(self, piece, token):
+        block = _BLOCK_RE.match(piece)
+        if block and block[2]:
+            self._close(block[2])
+        elif block:
+            self._open(block[1])
+        piece, self.held = self.held + piece, ""
+        if token == "(" and piece[-1:] in ("<", ">", "$"):
+            self.held = piece
+            self.words += _plain_words(piece) if piece[-1] == ">" else ()  # `echo a > >(xargs cp b)`
+            return ()
+        if not piece.strip():
+            return ()
+        runs = self._runs(piece)
+        self.joined = False
+        words = _plain_words(piece)
+        self.words += words[1:] if words[:1] in (["echo"], ["printf"]) else words
+        return runs
+
+    def _runs(self, piece):
+        """The commands that show what the stage `piece` does with each word that it may read."""
+        named = _GIVEN_RE.search(re.sub(r"[\"'\\`]", "", piece))
+        markers, given = self.carried
+        if not named and not (self.joined and "$" in piece) and not any(marker in piece for marker in markers):
+            return ()
+        lead = scope_data._STAGE_LEAD_RE.match(piece)  # pylint: disable=protected-access
+        text = _TARGET_RE.sub(" ", _HERE_STRING_RE.sub(" ", piece[lead.end():])).split("`")
+        text[1::2] = [part.split()[-1] if part.strip() else "x" for part in text[1::2]]  # `which cp` gives cp
+        words = re.sub(r"[\"'\\]", "", "".join(text)).split()
+        at = next((at for at, word in enumerate(words) if _GIVEN_RE.fullmatch(word.rsplit("/", 1)[-1])), None)
+        if at and _program(words[0]) not in _LEADS and words[0][0] not in "$-":
+            at = None  # the name only stands in a text (`echo 12 parallel workers`)
+        if at is None and self.joined and words and words[0][0] == "$":
+            at = 0  # a program held in a variable
+        if at is None:
+            fills = words and _program(words[0]) in _LEADS | _COPIES | _UNPACKS | _REMOVES
+            # The word after `"$@"` may be the inner shell's own name (`sh -c '..' _`).
+            runs = [_with_marker(words[:count], markers) for count in (
+                len(words), len(words) - (markers == _ALL_GIVEN))] if fills else []
+        else:
+            given = self.words[self.start:]
+            for one in _HERE_STRING_RE.findall(piece):
+                given += _plain_words(one)
+            runs, markers = _given_forms(words[at:])
+            if self.bare and any(_SHELLS_RE.fullmatch(_program(word)) for word in words[at:]):
+                self.carried = (markers or _ALL_GIVEN, given)
+        return list(dict.fromkeys(itertools.chain.from_iterable(_done_with(form, given, self.budget) for form in runs)))
+
+
+def _plain_words(text):
+    return re.sub(rf"[{_SOME},=<>#]", " ", re.sub(r"\$(?=[\"'])|[\"'`]", "", text)).split()
+
+
+def _with_marker(words, markers):
+    """`words` with FED for each marker, twice for a whole word, which an inner shell may split."""
+    shown = []
+    for word in words:
+        whole = word in markers
+        for marker in markers:
+            word = word.replace(marker, _FED)
+        shown += [word, word] if whole else [word]
+    return shown
+
+
+def _given_forms(words):
+    """The forms of the command that the stage `words`, which starts with `xargs`, may run, with FED for what
+    it reads, and the markers that it names: FED stands for the marker, or after the words, or either."""
+    parallel, at, markers, undone = "parallel" in words[0].lower(), 1, (), False
+    while at < len(words) and words[at][:1] == "-":
+        hit = _MARKER_RE.fullmatch(words[at])
+        if hit:
+            named = hit[1] or hit[2] or hit[3]
+            if hit[1] == "":
+                at += 1
+                named = words[at] if at < len(words) else ""
+            markers, undone = (named or _PLACE,), False
+        else:
+            undone = undone or bool(_UNDOES_MARKER_RE.fullmatch(words[at]))
+            at += bool(_VALUE_NEXT_RE.fullmatch(words[at]))
+        at += 1
+    rest = words[at:]
+    if parallel:
+        markers = (*markers, *dict.fromkeys(re.findall(
+            rf"{_PLACE}|[{_SOME}{{][\w./#+-]{{1,8}}[{_SOME}}}]", " ".join(rest))))
+    elif rest and _program(rest[0]) not in _LEADS | _COPIES | _UNPACKS | _REMOVES and rest[0][0] not in "$-0123456789":
+        return [], markers  # it runs a program that fills no folder (`xargs grep cp`)
+    used = any(marker in word for marker in markers for word in rest)
+    forms = [["xargs", *_with_marker(rest, markers)]] if used else []
+    if not used or undone:
+        forms.append(["xargs", *rest])
+    return forms, markers
+
+
+def _done_with(form, given, budget):
+    """What the command `form` does with each word of `given`, as one command for each."""
+    words = [part for word in form for part in re.split("[,=]", word) if part]
+    at = next((at for at, word in enumerate(words) if _program(word) in _COPIES | _UNPACKS | _REMOVES), None)
+    if at is None:
+        return
+    program, words = _program(words[at]), words[at:]
+    written = {*words}
+    into = None  # the folder that `-t` names, which is then the only one filled
+    for at, word in enumerate(words if program in ("cp", "mv", "ln", "install") else ()):
+        hit = re.fullmatch(r"-[A-RT-Za-su-z]*t(.*)|--target-directory", word)
+        if hit:
+            into = hit[1] or "".join(words[at + 1:at + 2])
+    if _FED not in "".join(words):
+        words = [*words, *([_FED] if len(words) > 1 else []), *given, _FED]
+    pairs = [(word, False) for word in words]
+    taken = []
+    if program in _REMOVES:
+        filled, taken = (), words[1:]
+    elif program in _UNPACKS:
+        filled = _unpack_fills(program, pairs)
+    else:
+        filled = [into] if into else _copy_fills(
+            program, [*pairs[:1], ("-r", False), *pairs[1:]], False)
+        taken = words[1:] if program in _RENAMES else []
+    single = program == "cp" and all(_SAFE_COPY_OPTION_RE.fullmatch(word) for word in words if word[:1] == "-")
+    for verb, folders in (("cp x" if single else "cp -r x", filled), ("rm -r", taken)):
+        for folder in dict.fromkeys(folders):
+            budget.check()
+            if _FED in folder:
+                yield from (f"{verb} {folder.replace(_FED, word)}"
+                            for word in given if word[0] != "-" or folder != _FED)
+            elif folder not in written and folder[:1] != "-":
+                yield f"{verb} {folder}"
 
 
 class Moved(scope_data.Budget):

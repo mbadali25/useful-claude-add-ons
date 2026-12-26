@@ -532,3 +532,174 @@ SED_UNITS = ["s/x/cp a b/e;", "sasbscsd", "s/", "s#x#y#e ", "s/&/", "'s/a/b/e' "
 def test_a_long_sed_is_judged_in_bounded_time(unit):
     command = f"sed 's/x/date/e' {unit * (4_000 // len(unit))}"
     assert cpu_units(lambda: refusal(command), 40)[1] < 40
+
+
+# CLDDEV-340: a pipeline into `xargs` or `parallel` is judged as the command that they run.
+FOLDER = "~/.claude"
+CREW = f"{FOLDER}/crew"
+PIPED = {
+    "copy": f"echo a {FOLDER} | xargs cp -r", "copy-plain": f"echo a {FOLDER} | xargs cp",
+    "move": f"echo a {FOLDER} | xargs mv", "rsync": f"echo a/ {FOLDER} | xargs rsync -a",
+    "rsync-times": f"echo {FOLDER} | xargs rsync -rt a", "install": f"echo a {FOLDER} | xargs install",
+    "link": f"echo a {FOLDER} | xargs ln -s", "unpack": f"echo {FOLDER} | xargs tar -xf a.tar -C",
+    "unpack-one-by-one": f"echo x {FOLDER} | xargs -n1 tar -xf a.tar -C",
+    "unpack-all-read": f"echo -xf a.tar -C {FOLDER} | xargs tar", "unzip": f"echo a.zip -d {FOLDER} | xargs unzip",
+    "remove": f"echo {CREW} | xargs rm -rf", "move-away": f"echo {CREW} | xargs -I{{}} mv {{}} old",
+    "move-away-first": f"echo {CREW} | xargs mv -t old",
+    # What is read, and from where.
+    "folder-alone": f"echo {FOLDER} | xargs cp -r a", "folder-option": f"echo {FOLDER} | xargs cp -r a -t",
+    "folder-not-last": f"echo a {FOLDER} b | xargs -n2 cp -r", "options-read": f"echo -r a {FOLDER} | xargs cp",
+    "target-read": f"echo -t {FOLDER} a | xargs cp -r", "target-read-glued": f"echo -t{FOLDER} a | xargs cp -r",
+    "target-read-long": f"echo --target-directory={FOLDER} a | xargs cp -r",
+    "suffix": f"echo {FOLDER} | xargs cp -r -S t a",
+    "printf": f"printf '%s ' a {FOLDER} | xargs cp -r", "printf-parts": "printf '%s/%s ' ~ .claude | xargs cp -r a",
+    "quoted": f'echo "a {FOLDER}" | xargs cp -r', "home-variable": "echo a $HOME/.claude | xargs cp -r",
+    "home-path": f"echo a {HOME}/.claude | xargs cp -r", "home": "echo a/.claude ~ | xargs cp -r",
+    "crew": f"echo a {CREW} | xargs cp -r", "wildcard": "echo a ~/.cl*de | xargs cp -r",
+    "value": f"T={FOLDER}; echo a $T | xargs cp -r", "after-a-change": "cd ~; echo .claude | xargs cp -r a",
+    "list": f"ls -d a {FOLDER} | xargs cp -r", "find": f"find {FOLDER} -maxdepth 0 | xargs cp -r a",
+    "through-another": f"echo a {FOLDER} | cat | xargs cp -r",
+    "through-tr": f"echo a,{FOLDER} | tr , ' ' | xargs cp -r",
+    "with-errors": f"echo a {FOLDER} |& xargs cp -r", "next-line": f"echo a {FOLDER} |\nxargs cp -r",
+    "text-first": f"<<< 'a {FOLDER}' xargs cp -r", "file-of-a-command": f"xargs -a <(echo a {FOLDER}) cp -r",
+    "note-in-text": f"echo '#' a {FOLDER} | xargs cp -r",
+    # What stands around it.
+    "group": f"(echo {FOLDER}; echo a) | xargs cp -r", "braces": f"{{ echo {FOLDER}; echo a; }} | xargs cp -r",
+    "group-errors": f"(echo a; echo {FOLDER}) 2>/dev/null | xargs cp -r",
+    "nested": f"((echo a; echo {FOLDER})) | xargs cp -r",
+    "loop": f"for i in a {FOLDER}; do echo x; done | xargs cp -r",
+    "branch": f"if true; then echo a {FOLDER}; fi | xargs cp -r",
+    "case": f"(case a in a) echo a {FOLDER};; esac) | xargs cp -r",
+    "into-a-group": f"echo {FOLDER} | (ls; xargs cp -r a)",
+    "into-a-loop": f"echo {FOLDER} | while true; do xargs cp -r a; done",
+    "into-tee": f"echo {FOLDER} | tee >(xargs cp -r a)",
+    "into-output": f"echo a {FOLDER} > >(xargs cp -r)",
+    "inside": f"x=$(echo a {FOLDER} | xargs cp -r)", "background": f"echo a {FOLDER} | xargs cp -r &",
+    "shell-text": f"bash -c 'echo a {FOLDER} | xargs cp -r'",
+    "sed-text": f"sed 's#x#echo a {FOLDER} | xargs cp -r#e' f",
+    # The marker.
+    "marker": f"echo {FOLDER} | xargs -I{{}} cp -r a {{}}", "marker-named": f"echo {FOLDER} | xargs -I% cp -r a %",
+    "marker-quoted": f"echo {FOLDER} | xargs -I '{{x}}' cp -r a '{{x}}'",
+    "marker-escaped": f"echo {FOLDER} | xargs -I\\{{\\}} cp -r a \\{{\\}}",
+    "marker-default": f"echo {FOLDER} | xargs -i cp -r a {{}}",
+    "marker-after-zero": f"echo {FOLDER} | xargs -0iX cp -r a X",
+    "marker-long": f"echo {FOLDER} | xargs --replace=R cp -r a R",
+    "marker-short-long": f"echo {FOLDER} | xargs --repl=R cp -r a R",
+    "marker-in-path": "echo .claude | xargs -I{} cp -r a ~/{}",
+    "marker-first": "echo ~ | xargs -I{} cp -r a {}/.claude",
+    "marker-target": f"echo {FOLDER} | xargs -I{{}} cp -r -t {{}} a",
+    "marker-errors": f"echo {FOLDER} | xargs -I% cp -r a % 2>x",
+    "marker-is-a-value": f"echo a {FOLDER} | xargs -E -I{{}} cp -r",
+    "marker-undone": f"echo a {FOLDER} | xargs -I{{}} -n2 cp -r {{}} b",
+    "marker-in-a-shell": f"echo {FOLDER} | xargs -I{{}} sh -c 'cp -r a {{}}'",
+    "marker-in-a-step": f"echo {FOLDER} | xargs -I{{}} sh -c 'cd x; cp -r a {{}}'",
+    "marker-for-both": f"echo 'a {FOLDER}' | xargs -I{{}} sh -c 'cp -r {{}}'",
+    "all-in-a-shell": f"echo a {FOLDER} | xargs sh -c 'cp -r \"$@\"' _",
+    "all-in-a-step": f"echo a {FOLDER} | xargs sh -c 'cd x; cp -r \"$@\"' _",
+    # How the programs are named.
+    "path": f"echo a {FOLDER} | /usr/bin/xargs /bin/cp -r", "prefix": f"echo a {FOLDER} | sudo xargs cp -r",
+    "prefix-value": f"echo a {FOLDER} | timeout 5 xargs sudo -u root cp -r",
+    "name-quoted": f"echo a {FOLDER} | 'xargs' cp -r",
+    "name-split": f"echo a {FOLDER} | xar''gs cp -r", "name-continued": f"echo a {FOLDER} | xar\\\ngs cp -r",
+    "name-variable": f"X=xargs; echo a {FOLDER} | $X cp -r", "name-found": f"echo a {FOLDER} | xargs $(which cp) -r",
+    "name-found-ticks": f"echo a {FOLDER} | xargs `which cp` -r",
+    "option-delimiter": f"echo a {FOLDER} | xargs -d x cp -r",
+    "option-value": f"echo a {FOLDER} | xargs --max-a 2 cp -r",
+    "parallel": f"echo a {FOLDER} | parallel cp -r", "parallel-value": f"echo {FOLDER} | parallel -j 4 cp -r a",
+    "parallel-marker": f"echo {FOLDER} | parallel cp -r a {{1}}",
+    # The older rules refuse these.
+    "written": f"echo a | xargs cp -r x {FOLDER}", "written-marker": f"echo a | xargs -I{{}} cp -r {{}} {FOLDER}",
+    "text-after": f"xargs cp -r <<< 'a {FOLDER}'", "text-of-a-command": f"xargs cp -r < <(echo a {FOLDER})",
+    "here-document": f"xargs cp -r <<E\na {FOLDER}\nE",
+    "shell-operands": f"echo a {FOLDER} | xargs sh -c 'cp -r \"$0\" \"$1\"'",
+}
+
+
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+@rows(PIPED)
+def test_what_xargs_would_run_is_judged(command, tool):
+    assert refusal(command, tool) is not None
+
+
+PIPED_IS_FINE = {
+    "files": "find . -name '*.md' | xargs -I{} cp {} out/", "files-target": "find src -print0 | xargs -0 cp -t out",
+    "files-renamed": "ls *.txt | xargs -I{} cp {} b/{}",
+    "tree": "echo a b | xargs cp -r",
+    "tree-path": "echo a /srv/out | xargs cp -r",
+    "tree-in-home": "echo a ~/projects/x | xargs cp -r", "tree-of-a-skill": f"echo a {FOLDER}/skills/x | xargs cp -r",
+    "copied-from": f"find {FOLDER} -name '*.md' | xargs -I{{}} cp {{}} out/",
+    "copied-from-target": f"find {FOLDER} -name '*.md' | xargs cp -t out",
+    "copied-from-list": f"ls -d {FOLDER}/*/ | xargs -I{{}} cp -r {{}} out/",
+    "copied-whole": f"echo {FOLDER} | xargs cp -r -t out",
+    "copied-whole-glued": f"echo {FOLDER} | xargs cp -r -tout",
+    "copied-whole-marker": f"echo {FOLDER} | xargs -I{{}} cp -r {{}} out",
+    "copied-whole-named": f"echo {FOLDER} | xargs -I% cp -r % out",
+    "copied-marker-target": f"echo {FOLDER} | xargs -I{{}} cp -r -t out {{}}",
+    "copied-in-a-shell": f"echo {FOLDER} | xargs -I{{}} sh -c 'cp -r {{}} out'",
+    "copied-from-home": "find ~ -name x.md | xargs -I{} cp {} out/",
+    "read": f"echo {FOLDER} | xargs ls",
+    "read-text": f"echo {FOLDER} | xargs grep -r cp",
+    "read-size": f"echo {FOLDER} | xargs du -sh",
+    "packed": f"echo {FOLDER}/skills | xargs tar czf a.tgz", "other-pipeline": f"ls {FOLDER}; echo a b | xargs cp",
+    "other-pipeline-chain": f"ls {FOLDER} && echo a b | xargs cp -r",
+    "other-loop": f"for f in {FOLDER}/*; do echo $f; done; echo a b | xargs cp",
+    "message": f"git commit -m 'echo a {FOLDER} | xargs cp -r'", "text": f"echo 'a {FOLDER} | xargs cp -r'",
+    "word-in-a-search": f"echo {FOLDER} | grep xargs cp",
+    "text-found": f"grep -n 'echo {FOLDER} | xargs cp' notes.md",
+    "word": 'echo "-- 12 parallel workers"; for w in 1 2; do run 10 $w & done',
+    "removed": "find . -name '*.pyc' | xargs rm -f", "removed-below": f"ls {FOLDER}/skills/*.bak | xargs rm",
+    "other-program": f"echo {CREW} | xargs git rm --cached", "renamed": "ls *.a | xargs -I{} mv {} {}.b",
+}
+
+
+@rows(PIPED_IS_FINE)
+def test_an_ordinary_pipeline_into_xargs_is_allowed(command):
+    assert refusal(command) is None
+
+
+def test_the_hook_itself_judges_what_xargs_would_run(tmp_path, capsys):
+    data = {"tool_name": "Bash", "tool_input": {"command": PIPED["copy"]}, "cwd": str(tmp_path)}
+
+    assert scope_guard.decide(data) == 2
+    assert AUTO in capsys.readouterr().err
+
+
+def test_a_pipeline_is_read_last_and_only_where_xargs_is_named(monkeypatch):
+    asked = []
+    pipes = scope_moves._Pipes  # pylint: disable=protected-access
+    monkeypatch.setattr(pipes, "shown", lambda _self, text: asked.append(text))
+
+    assert refusal(PIPED["written"]) == AUTO
+    assert refusal("echo a b | cp -r x y") is None
+    assert not asked
+    assert refusal(PIPED["copy"]) is None
+    assert asked == [PIPED["copy"]]
+
+
+def test_a_pipeline_that_cannot_be_read_is_refused(monkeypatch):
+    monkeypatch.setattr(scope_moves, "_given_forms", lambda *_args: 1 // 0)
+    assert "could not read what this command pipes to xargs (ZeroDivisionError)" in refusal("echo a | xargs cp x")
+
+
+def test_a_pipeline_shares_the_time_limit(monkeypatch):
+    monkeypatch.setattr(scope_data.Budget, "refusal", lambda self, *_args: setattr(self, "end", -1.0))
+    monkeypatch.setattr(scope_spelled.Added, "refusal", lambda *_args: None)
+    monkeypatch.setattr(scope_moves.Moved, "refusal", lambda *_args: None)
+    assert "ran out of time reading what this command pipes to xargs" in refusal("echo a | xargs ls")
+
+
+def test_a_pipeline_that_adds_more_than_the_limit_is_refused():
+    words = " ".join(f"w{n}" for n in range(scope_moves._GIVEN_LIMIT // 10))  # pylint: disable=protected-access
+    assert refusal(f"echo {words} | xargs ls") is None
+    assert "ran out of time reading what this command pipes to xargs" in refusal(f"echo {words} | xargs cp -r")
+
+
+GIVEN_UNITS = ["xargs cp -r | ", "echo a | xargs cp -r; ", "echo a | xargs ls | ", "for i in a; do ", "{ ", "( ",
+               "( for x in a ", "$X ", "<<< a ", "-I{} ", "xargs ", "xargs -a <(", "xargs $(", "`", "1", "a,",
+               "{}", "| ", "done ", ") ", "case a in a) ", "sh -c {} ; ", "$@ ; ", "x/{} ", "| xargs rm "]
+
+
+@pytest.mark.parametrize("unit", GIVEN_UNITS)
+def test_a_long_pipeline_is_judged_in_bounded_time(unit):
+    command = f"echo b; {unit * (4_000 // len(unit))} | xargs -I{{}} sh -c 'cd x; cp -r a {{}}'"
+    assert cpu_units(lambda: refusal(command), 40)[1] < 40
