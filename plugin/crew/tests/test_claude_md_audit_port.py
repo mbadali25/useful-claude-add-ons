@@ -43,13 +43,15 @@ def _env(root, **extra):
     env = {key: os.environ[key] for key in keep if key in os.environ}
     env.update(LC_ALL="C.UTF-8", PYTHONDONTWRITEBYTECODE="1")
     env.update(extra)
+    if env["LC_ALL"] is None:
+        del env["LC_ALL"]
     return crew_fixtures.isolated_home_env(root / "home", env)
 
 
-def _run(root, argv, **env):
+def _run(root, argv, *, stdout=subprocess.PIPE, **env):
     assert argv[0], "the frozen audit requires a working bash"
     result = subprocess.run(argv, cwd=root, env=_env(root, **env),
-                            stdin=subprocess.DEVNULL, capture_output=True,
+                            stdin=subprocess.DEVNULL, stdout=stdout, stderr=subprocess.PIPE,
                             timeout=_TIMEOUT, check=False)
     return result.returncode, result.stdout, result.stderr
 
@@ -124,6 +126,22 @@ def test_single_byte_locale(tmp_path):
     _compare(tmp_path, _CASES["non-utf8"], LC_ALL="C")
 
 
+@pytest.mark.parametrize("locale", [
+    pytest.param({}, id="unset"),
+    *(pytest.param({name: value}, id=f"{name}={value}")
+      for name in ("LANG", "LC_CTYPE", "LC_ALL")
+      for value in ("C", "POSIX", "C.UTF-8")),
+    pytest.param({"LANG": "xx_XX.UTF-8"}, id="unknown-lang"),
+    pytest.param({"LANG": "C.UTF-8", "LC_CTYPE": "C"}, id="ctype-c"),
+    pytest.param({"LANG": "POSIX", "LC_CTYPE": "C.UTF-8"}, id="ctype-utf8"),
+    pytest.param({"LANG": "C.UTF-8", "LC_CTYPE": "C.UTF-8", "LC_ALL": "POSIX"}, id="all-posix"),
+    pytest.param({"LANG": "C", "LC_CTYPE": "POSIX", "LC_ALL": "C.UTF-8"}, id="all-utf8"),
+])
+def test_effective_locale(tmp_path, locale):
+    # Drop _env's default so Bash and grep see exactly the requested variables.
+    _compare(tmp_path, b"## Docs\n## bad-\x80\n", **{"LC_ALL": None, **locale})
+
+
 @pytest.mark.parametrize("name", [
     "", "env=prod/CLAUDE.md", "a=b", "space here/caf\u00e9.md", r"dir\notes.md",
 ])
@@ -147,7 +165,7 @@ def test_shell_absolute_path_without_msys_conversion(tmp_path, present):
     assert run(_NEW) == old
 
 
-@pytest.mark.parametrize("suffix", ["/", "/."])
+@pytest.mark.parametrize("suffix", [".", " ", "\\", "/", "/."])
 @pytest.mark.parametrize("absolute", [False, True])
 def test_file_as_directory(tmp_path, suffix, absolute):
     scripts = _install(tmp_path)
@@ -161,6 +179,41 @@ def test_file_as_directory(tmp_path, suffix, absolute):
     old = run(_OLD)
     assert old[0] == 1 and old[1].startswith(b"MISSING "), old
     assert run(_NEW) == old
+
+
+@pytest.mark.parametrize("present", [True, False])
+@pytest.mark.parametrize("mode", ["closed", "broken", "ignored"])
+def test_stdout_failure(tmp_path, present, mode):
+    scripts = _install(tmp_path)
+    if present:
+        (tmp_path / "CLAUDE.md").write_bytes(b"## Docs\n")
+    # Let Bash report the shell status even if SIGPIPE killed the entry.
+    command = {
+        "closed": 'bash "$0" >&-; echo "rc=$?" >&2',
+        "broken": 'bash "$0"; echo "rc=$?" >&2',
+        "ignored": 'trap "" PIPE; bash "$0"; echo "rc=$?" >&2',
+    }[mode]
+
+    def run(script):
+        argv = [_BASH, "-c", command, (scripts / script.name).as_posix()]
+        if mode == "closed":
+            code, _, err = _run(tmp_path, argv)
+        else:
+            read_fd, write_fd = os.pipe()
+            with os.fdopen(write_fd, "wb") as writer:
+                os.close(read_fd)
+                code, _, err = _run(tmp_path, argv, stdout=writer)
+        match = re.search(rb"^rc=([0-9]+)\r?\n\Z", err, re.M)
+        assert code == 0 and match, err
+        return int(match[1]), err
+
+    old_status, old_err = run(_OLD)
+    assert old_status == (141 if mode == "broken" else int(not present)), old_err
+    new_status, err = run(_NEW)
+    assert new_status == old_status, err
+    assert b"Traceback" not in err and b"Exception ignored" not in err
+    if mode != "broken":
+        assert err.count(b"claude-md-audit: cannot write the report: ") == 1, err
 
 
 @pytest.mark.parametrize("template", [None, b"", b"<!-- note -->\n`deploy <env>`\n"])
@@ -267,18 +320,19 @@ def test_killing_shell_entry_leaves_no_python(tmp_path):
     driver = ('bash ./claude-md-audit.sh & pid=$!; '
               'read -r -t 20 || exit 2; kill -KILL "$pid" || exit 3; '
               'wait "$pid"; test "$?" -ne 0')
-    proc = subprocess.Popen([_BASH, "-c", driver], cwd=tmp_path, env=_env(tmp_path),
-                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    try:
-        deadline = time.monotonic() + 15
-        while not (tmp_path / "ready").exists():
-            assert proc.poll() is None and time.monotonic() < deadline
-            time.sleep(0.05)
-        out, err = proc.communicate(b"kill\n", timeout=5)
-    except BaseException:
-        (tmp_path / "release").touch()
-        if proc.poll() is None:
-            proc.kill()
-        proc.communicate(timeout=5)
-        raise
-    assert proc.returncode == 0 and not out, (out, err)
+    with subprocess.Popen([_BASH, "-c", driver], cwd=tmp_path, env=_env(tmp_path),
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE) as proc:
+        try:
+            deadline = time.monotonic() + 15
+            while not (tmp_path / "ready").exists():
+                assert proc.poll() is None and time.monotonic() < deadline
+                time.sleep(0.05)
+            out, err = proc.communicate(b"kill\n", timeout=5)
+        except BaseException:
+            (tmp_path / "release").touch()
+            if proc.poll() is None:
+                proc.kill()
+            proc.communicate(timeout=5)
+            raise
+        assert proc.returncode == 0 and not out, (out, err)

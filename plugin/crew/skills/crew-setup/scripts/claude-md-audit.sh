@@ -20,6 +20,8 @@ fi
 # Keep the caller's spelling and pwd's /c/... form for the report. Native
 # Python also needs paths it can open, even with MSYS conversion disabled.
 TARGET="${1:-CLAUDE.md}"
+IS_FILE=0
+[ -f "$TARGET" ] && IS_FILE=1
 FILE="$TARGET"
 NATIVE="$HERE"
 case "${OSTYPE:-}" in
@@ -44,4 +46,15 @@ esac
 NONE=""
 NAN=$([ "$NONE" -gt 0 ] 2>&1) || :
 NAN=${NAN##*"[: : "}
-exec "$PY" -I "$NATIVE/claude_md_audit.py" "$FILE" "$TARGET" "$HERE/../repo-claude-template.md" "$0" "$NAN"
+
+# Python startup can coerce LC_CTYPE and ignores SIGPIPE itself, so measure
+# both here. Only grep knows whether it treats a stray byte as a bad character
+# in the caller's locale: it then withholds the line. (bash's own idea of the
+# locale differs from grep's on Git Bash.)
+BYTE=$'\200'
+UTF8=0
+[ "$(printf '%s\n' "$BYTE" | grep '^' 2>/dev/null)" = "$BYTE" ] || UTF8=1
+PIPE_IGNORED=0
+[ -n "$(trap -p PIPE)" ] && PIPE_IGNORED=1
+exec "$PY" -I "$NATIVE/claude_md_audit.py" "$FILE" "$TARGET" \
+  "$HERE/../repo-claude-template.md" "$0" "$NAN" "$UTF8" "$IS_FILE" "$PIPE_IGNORED"

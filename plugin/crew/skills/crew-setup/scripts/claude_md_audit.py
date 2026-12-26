@@ -3,9 +3,11 @@
 Keep file contents as bytes. Only LF separates records, tr folds ASCII only,
 and awk sees the original input even when grep classified it as binary.
 """
+import errno
 import os
 from pathlib import Path
 import re
+import signal
 import sys
 
 
@@ -128,10 +130,9 @@ def _placeholder_report(data, target, template, display):
     return None
 
 
-def _headings(records, target, binary):
+def _headings(records, target, binary, utf8):
     # GNU grep -E '^## ' suppresses binary matches. An encoding error
     # matters only on a selected line, whereas a NUL affects the input.
-    locale = os.getenv("LC_ALL") or os.getenv("LC_CTYPE") or os.getenv("LANG")
     bad_match = False
     for line in records:
         if not line.startswith(b"## "):
@@ -139,7 +140,7 @@ def _headings(records, target, binary):
         if binary:
             bad_match = True
             break
-        if locale not in ("C", "POSIX") and not line.isascii():
+        if utf8 and not line.isascii():
             try:
                 line.decode(encoding="utf-8", errors="strict")
             except UnicodeDecodeError:
@@ -178,10 +179,9 @@ def _sections(headings):
     return lines + extras, len(_SECTIONS) - len(have)
 
 
-def audit(path, target, display, entry, integer_error):
+def audit(path, target, display, entry, integer_error, *, utf8, is_file):
     """Return the exit status and report bytes, preserving the original path spelling."""
-    # Path drops trailing directory components that make Bash's -f false.
-    if target.endswith((b"/", b"/.")) or not path.is_file():
+    if not is_file:
         return 1, (b"MISSING " + target +
                    b"\n  No CLAUDE.md in this repo. Create one from the template:\n    "
                    + display + b"\n")
@@ -197,7 +197,7 @@ def audit(path, target, display, entry, integer_error):
     content = data or b""
     # grep -cv keeps counting non-blank records, treating NUL as a separator.
     records = content.replace(b"\0", b"\n").split(b"\n")
-    sections, missing = _sections(_headings(records, target, b"\0" in content))
+    sections, missing = _sections(_headings(records, target, b"\0" in content, utf8))
     lines = [b"CLAUDE.md audit: " + target, b"", b"Sections the template expects:", *sections]
     length = sum(bool(line.strip()) for line in records)
     shown = b"%d" % length if data is not None else b""
@@ -223,7 +223,33 @@ def audit(path, target, display, entry, integer_error):
     return 0, b"\n".join(lines) + b"\n"
 
 
+def _write_report(output, pipe_ignored):
+    # A closed fd 1 can leave sys.stdout unset. Bypass buffering so write
+    # failures are handled here before interpreter shutdown.
+    remaining = memoryview(output)
+    while remaining:
+        try:
+            written = os.write(1, remaining)
+        except OSError as exc:
+            if exc.errno == errno.EBADF or pipe_ignored:
+                print(f"claude-md-audit: cannot write the report: {exc.strerror}", file=sys.stderr)
+                return
+            sigpipe = getattr(signal, "SIGPIPE", None)
+            if sigpipe is not None:
+                signal.signal(sigpipe, signal.SIG_DFL)
+                signal.raise_signal(sigpipe)
+            raise SystemExit(141) from None
+        remaining = remaining[written:]
+
+
+def main(argv):
+    path, target, display, entry, integer_error, utf8, is_file, pipe_ignored = argv
+    status, output = audit(Path(path), os.fsencode(target), os.fsencode(display),
+                           os.fsencode(entry), os.fsencode(integer_error),
+                           utf8=utf8 == "1", is_file=is_file == "1")
+    _write_report(output, pipe_ignored == "1")
+    return status
+
+
 if __name__ == "__main__":
-    status, output = audit(Path(sys.argv[1]), *map(os.fsencode, sys.argv[2:]))
-    sys.stdout.buffer.write(output)
-    sys.exit(status)
+    sys.exit(main(sys.argv[1:]))
