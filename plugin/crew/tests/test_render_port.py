@@ -226,7 +226,9 @@ def test_the_temporary_config_is_removed(tmp_path):
     (tmp_path / "tmp").mkdir()
     _build(tmp_path, _sources(a=b"ok\n", b=b"loud\n"))
     where = str(tmp_path / "tmp")
-    assert _run(tmp_path, _NEW, TMPDIR=where, TEMP=where, TMP=where).returncode == 1
+    env = dict(_env(tmp_path), TMPDIR=where, TEMP=where, TMP=where)
+    with crew_fixtures.msys_tmp_pinned(_BASH, env):
+        assert _run(tmp_path, _NEW, **env).returncode == 1
     assert "puppeteer-" in (tmp_path / "log").read_text(encoding="utf-8")
     assert not list((tmp_path / "tmp").iterdir())
 
