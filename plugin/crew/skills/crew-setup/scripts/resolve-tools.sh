@@ -10,18 +10,59 @@
 # Do NOT branch at runtime: a check that means something different depending on
 # which shell launched it is a check nobody can reason about.
 #
+# The map is read and the table is written by resolve_tools.py, beside this
+# file. This finds that file and a python, says so when either is missing, and
+# answers what only bash can: whether a tool is on its PATH, here or in WSL.
+#
 # Usage:
 #   bash resolve-tools.sh                 # tools named in .crew/verify.json
 #   bash resolve-tools.sh terraform tflint ruff
 set -uo pipefail
 
+# Found before the cd below, because $0 may be relative.
+SELF="$0"
+# On Git Bash $0 can carry backslashes.
+case "${OSTYPE:-}" in msys*|cygwin*) SELF="${SELF//\\//}" ;; esac
+case "$SELF" in */*) ;; *) SELF="./$SELF" ;; esac
+# One link at a time: `readlink -f` is missing from older macOS.
+while [ -L "$SELF" ]; do
+  LINK=$(readlink "$SELF") || break
+  case "$LINK" in /*) SELF="$LINK" ;; *) SELF="${SELF%/*}/$LINK" ;; esac
+done
+# `pwd -W` gives the C:/ form, which a native python opens even with MSYS path
+# conversion off. No other bash has -W.
+HERE=$(CDPATH='' cd -- "${SELF%/*}/" 2>/dev/null && { pwd -W 2>/dev/null || pwd; })
+
 cd "${CLAUDE_PROJECT_DIR:-.}" 2>/dev/null || exit 1
 
-PY=$(command -v python3 2>/dev/null || command -v python 2>/dev/null || command -v py 2>/dev/null) || PY=""
+if [ ! -f "$HERE/resolve_tools.py" ]; then
+  echo "resolve-tools: resolve_tools.py is not beside this script (looked in '$HERE') - no tool was looked up. Reinstall the crew plugin." >&2
+  exit 1
+fi
+
+# Started, not only found: on Windows `python3` can be a stub that offers the
+# Store. Each says where it really is, and that is run: `python3` can be a bash
+# script (pyenv), and what BASH_ENV prints would then land in the table. Hence
+# also the last line only. -I on every run: with an empty or relative entry in
+# PYTHONPATH, python would load modules out of the repo being looked at.
+PY=""
+for candidate in python3 python py; do
+  if PROBE=$("$candidate" -I -c 'import os, sys
+if sys.version_info < (3, 6): sys.exit(1)
+sys.stdout.buffer.write(os.fsencode("\n" + sys.executable))' 2>/dev/null < /dev/null); then
+    PY="${PROBE##*$'\n'}"
+    PY="${PY:-$candidate}"
+    break
+  fi
+done
+if [ -z "$PY" ]; then
+  echo "resolve-tools: no working python 3.6 or later found (tried python3, python, py) - no tool was looked up. Install one, or run this from a shell that has it." >&2
+  exit 1
+fi
 
 TOOLS="$*"
 if [ -z "$TOOLS" ]; then
-  if [ -f .crew/verify.json ] && [ -n "$PY" ]; then
+  if [ -f .crew/verify.json ]; then
     # First bare word of every command in every `run` / environment list.
     #
     # stderr is NOT redirected to /dev/null here any more. It used to be, and
@@ -30,92 +71,7 @@ if [ -z "$TOOLS" ]; then
     #
     # -I: standard library only, never a file of the repo being inspected.
     # -X utf8: a tool name may hold any character, whatever the code page.
-    TOOLS=$("$PY" -I -X utf8 - <<'PY'
-import json, os, re, shlex, sys
-seen, out = set(), []
-try: cfg = json.load(open(".crew/verify.json"))
-except Exception: raise SystemExit
-
-# A command is ONE LINE. The same rule verify-gate.sh enforces, for the same
-# map, refused in the same words -- the three readers of `run` have to agree,
-# or setup writes a verify.json the gate then refuses at the end of a turn.
-# Here the symptom was different and just as quiet: `scan` splits on shell
-# operators, not on newlines, so a multi-line entry was tokenised into junk
-# tool names and reported as MISSING TOOLS -- names nobody wrote, next to real
-# ones, in the table a user copies into verify.json.
-FRAMING = {"\n": "a newline", "\r": "a carriage return",
-           "\x1d": "an ASCII group separator (0x1d)",
-           "\x1e": "an ASCII record separator (0x1e)"}
-
-def reject_unrepresentable(where, entries):
-    if not isinstance(entries, list):
-        return
-    for i, c in enumerate(entries):
-        if not isinstance(c, str):
-            continue
-        for ch, name in FRAMING.items():
-            if ch in c:
-                head = c.split(ch, 1)[0].strip()[:60]
-                print(f"PARSE_ERROR: .crew/verify.json {where}[{i}] contains "
-                      f"{name}, so crew cannot represent it as one command. "
-                      f"The entry begins: {head!r}. Split it into separate "
-                      f"entries, or move it into a script and call that.",
-                      file=sys.stderr)
-                sys.exit(4)
-
-for ri, rule in enumerate(cfg.get("rules", []) or []):
-    if isinstance(rule, dict):
-        reject_unrepresentable(f"rules[{ri}].run", rule.get("run"))
-reject_unrepresentable("always", cfg.get("always"))
-reject_unrepresentable("default", cfg.get("default"))
-for env_name, env in (cfg.get("environments", {}) or {}).items():
-    if isinstance(env, dict):
-        for key in ("deploy", "smoke", "regression", "verify"):
-            reject_unrepresentable(f"environments[{env_name!r}].{key}",
-                                   env.get(key))
-
-cmds = []
-for r in cfg.get("rules", []): cmds += r.get("run", [])
-cmds += cfg.get("always", []) + cfg.get("default", [])
-for e in cfg.get("environments", {}).values():
-    for k in ("deploy", "smoke", "regression", "verify"): cmds += e.get(k, [])
-
-# `bash some/script.sh` (or `sh`) resolves only "bash" itself, which tells you
-# nothing about what the script calls. Look inside it too, so a rule that
-# reads `["bash ./_verify/smoke.sh"]` still surfaces terraform, ruff, psql,
-# whatever the script actually shells out to.
-scripts_seen = set()
-
-def scan(cmd_str):
-    for part in re.split(r'&&|\|\||[|;]', cmd_str):
-        part = part.strip()
-        if not part: continue
-        try: toks = shlex.split(part)
-        except ValueError: toks = part.split()
-        if not toks: continue
-        word = toks[0]
-        if word in ("bash", "sh"):
-            script = next((t for t in toks[1:] if not t.startswith("-")), None)
-            if script and script not in scripts_seen and os.path.isfile(script):
-                scripts_seen.add(script)
-                try:
-                    with open(script, encoding="utf-8", errors="replace") as f:
-                        for line in f:
-                            line = line.split("#", 1)[0].strip()
-                            if line: scan(line)
-                except OSError:
-                    pass
-            continue
-        if word.startswith(("./", "/", "$")) or "=" in word: continue
-        if word in ("true", "false", "echo", "cd", "npx"): continue
-        if word not in seen:
-            seen.add(word); out.append(word)
-
-for c in cmds:
-    scan(c)
-print(" ".join(out))
-PY
-)
+    TOOLS=$("$PY" -I -X utf8 "$HERE/resolve_tools.py" names)
     PY_STATUS=$?
     # Exit 4 is the ONLY status meaning "the map names a command crew cannot
     # represent"; the PARSE_ERROR above says which entry. Fail closed rather
@@ -147,9 +103,6 @@ case "$(uname -s 2>/dev/null)" in
     ;;
 esac
 
-printf '%-18s %-10s %s\n' "TOOL" "WHERE" "USE THIS IN verify.json"
-printf '%-18s %-10s %s\n' "----" "-----" "-----------------------"
-
 # A plain tool name, or a path to one. Spelled out rather than as
 # ranges, so no locale can widen it.
 is_plain_name() {
@@ -165,58 +118,20 @@ in_wsl() {
   MSYS_NO_PATHCONV=1 wsl.exe -e sh -lc 'command -v "$1"' sh "$1" >/dev/null 2>&1
 }
 
-MISSING=""
-WRAPPED=""
+# A state and a name for each tool, NUL-ended, so no name is split or rewritten
+# on the way to python.
+RECORDS=()
 for t in $TOOLS; do
   if command -v "$t" >/dev/null 2>&1; then
-    printf '%-18s %-10s %s\n' "$t" "native" "$t"
+    RECORDS+=(native "$t")
   elif [ "$WSL_OK" -eq 1 ] && ! is_plain_name "$t"; then
-    printf '%-18s %-10s %s\n' "$t" "UNKNOWN" "not a plain tool name, so WSL was not asked"
+    RECORDS+=(unknown "$t")
   elif [ "$WSL_OK" -eq 1 ] && in_wsl "$t"; then
-    printf '%-18s %-10s %s\n' "$t" "wsl only" "wsl.exe -e $t"
-    WRAPPED="$WRAPPED $t"
+    RECORDS+=(wsl "$t")
   else
-    printf '%-18s %-10s %s\n' "$t" "MISSING" "install it, or remove the rule that needs it"
-    MISSING="$MISSING $t"
+    RECORDS+=(missing "$t")
   fi
 done
 
-echo
-[ "$WSL_OK" -eq 1 ] && echo "WSL reachable (distro: $WSL_DISTRO)" || echo "WSL not reachable from this shell"
-
-if [ -n "$WRAPPED" ]; then
-  cat <<TXT
-
-WSL-ONLY TOOLS:$WRAPPED
-
-Write the wrapped form into .crew/verify.json - do not leave the bare name and
-hope. A bare \`terraform validate\` in a rule, on a machine where terraform lives
-only inside WSL, fails with "command not found", and the gate reports that as a
-FAILED CHECK rather than as a missing tool. You then spend an afternoon on a
-config bug that does not exist.
-
-Two caveats before you wrap:
-
-  1. Paths cross the boundary. \`wsl.exe -e terraform validate\` runs with the
-     WSL view of the filesystem. If the repo is at C:\\repos\\x, WSL sees
-     /mnt/c/repos/x - and \`/mnt/c\` is dramatically slower. Prefer moving the
-     clone inside WSL and running Claude Code there, which removes this whole
-     problem instead of papering over it.
-  2. Credentials do not cross. An \`aws\` configured on Windows is not the
-     \`aws\` inside WSL; they read different ~/.aws directories.
-TXT
-fi
-
-if [ -n "$MISSING" ]; then
-  cat <<TXT
-
-MISSING TOOLS:$MISSING
-
-A rule naming a tool that is not installed does not fail loudly at setup; it
-fails at the gate, on the turn someone needed it, wearing the disguise of a
-broken check. Install them, or delete the rules that name them and say in
-.crew/STATUS.md that you did.
-TXT
-fi
-
-exit 0
+# The `+` form is for bash before 4.4, where an empty array is unset.
+"$PY" -I "$HERE/resolve_tools.py" report < <(printf '%s\0' "$WSL_OK" "$WSL_DISTRO" ${RECORDS[@]+"${RECORDS[@]}"})

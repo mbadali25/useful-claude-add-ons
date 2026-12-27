@@ -386,6 +386,8 @@ EXCLUDED_WORKFLOWS = (
                            "checks no change"),
     ("publish-mcp-servers.yml", "tag-only npm publish; its npm test is mcp-servers.yml's"),
     ("runner-autostart.yml", "dispatches a start of the self-hosted runner host; checks nothing"),
+    ("rust-hook.yml", "builds rust/crew-hook on five hosted targets and needs a Rust toolchain (CLDDEV-357); "
+                      "a lane's check is .crew/verify.json's rust-hook rule"),
     ("verify-gate.yml", "runs verify-gate.sh --all on the self-hosted pool and uploads its receipt "
                         "(L-0555); the lane's own gate is that same command, not a CI suite"),
 )

@@ -1,0 +1,16 @@
+[package]
+name = "crew-hook"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "crew's hook dispatcher in Rust, step 1: it prints which hooks it would run. No hook uses it."
+license = "MIT"
+
+# No dependencies: the only JSON read is tool_name, and it must be read the way Python reads it.
+[dependencies]
+
+[profile.release]
+codegen-units = 1
+lto = true
+panic = "abort"
+strip = true
