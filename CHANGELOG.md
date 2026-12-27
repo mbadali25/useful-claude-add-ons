@@ -266,6 +266,12 @@ read entries under any `## [` heading.
 
 - crew 2.0.25: re-bump only - this branch's earlier version, replaced by 2.0.26 after main moved to 2.0.24 and added crew changes (CLDDEV-336)
 
+### Fixed - crew 2.0.27 - CLDDEV-363: the scope guard uses one reader for copy destinations
+
+- **Summary.** The scope guard now reads the folder that a copy, a move or an unpack goes to in one place, and refuses more commands whose folder is only a variable.
+- It only adds refusals: nothing that 2.0.26 refuses becomes allowed. If a command is refused, write the folder out.
+- `plugin/crew/hooks/scripts/scope_data.py` (`variable_destination`); the crew README and the troubleshooting guide describe the rule.
+
 ### Changed - crew 2.0.26 - batch: CLDDEV-336
 
 #### Changed - crew: the installers use the shared Python selection when run from a clone (CLDDEV-336)
