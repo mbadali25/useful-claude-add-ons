@@ -11,22 +11,31 @@ and `curl`, `git` and `sudo` are stubs placed first on PATH, so nothing here
 touches the network or the machine. Every stub logs its argv, which is how
 the tests prove a fallback was (or was not) taken.
 
+Every case runs twice (CLDDEV-359): on data/bootstrap_frozen.{sh,ps1}, the scripts as they were
+when they held all of this, and on today's bootstrap.py through data/bridge.{sh,ps1}, which
+define functions of the same names. The input and the expected result are the same for both.
+
 `sudo` really runs what it is given (except apt-get, which it only logs), and
 GIZMODUCK_BIN_DIR / GIZMODUCK_OPT_DIR (honoured only with
 GIZMODUCK_BOOTSTRAP_TEST=1, which _run sets) point the install at tmp_path, so the
 real download -> verify -> unpack -> install steps run against fixtures. The
 `curl` stub serves `-o` downloads from a per-test assets directory.
 """
+import ast
 import os
 import platform
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
 import pytest
 
-_BOOTSTRAP = Path(__file__).resolve().parents[2] / "bootstrap.sh"
+_PLUGIN = Path(__file__).resolve().parents[2]
+_DATA = Path(__file__).resolve().parent / "data"
+_FROZEN = _DATA / "bootstrap_frozen.sh"
+_PORT = _PLUGIN / "bootstrap.py"
 _BASH = shutil.which("bash")
 
 pytestmark = pytest.mark.skipif(_BASH is None, reason="bash not available")
@@ -124,8 +133,23 @@ def _sha(i: int) -> str:
     return f"{i:040x}"
 
 
+@pytest.fixture(params=["frozen", "port"])
+def impl(request):
+    """The file a case loads its functions from, without its extension."""
+    if request.param == "port" and sys.platform == "win32":
+        # The stubs are shell scripts. A Windows python cannot start those, so it would pass
+        # them over and run this machine's real curl, git, pip or sudo.
+        pytest.skip("the stubs cannot stand in for real programs under a Windows python")
+    return str(_DATA / ("bootstrap_frozen" if request.param == "frozen" else "bridge"))
+
+
+def _bridge_env(stubs):
+    return {"BRIDGE_PYTHON": sys.executable, "BRIDGE_PY": str(_DATA / "bridge.py"),
+            "BRIDGE_STATE": str(stubs["tmp"] / "bridge-state")}
+
+
 @pytest.fixture
-def stubs(tmp_path):
+def stubs(tmp_path, impl):
     bindir = tmp_path / "bin"
     bindir.mkdir()
     for name, body in (("curl", _CURL_BODY), ("git", _GIT_BODY), ("sudo", _SUDO_BODY),
@@ -139,7 +163,7 @@ def stubs(tmp_path):
     for d in ("assets", "inst-bin", "inst-opt", "apt-lists"):
         (tmp_path / d).mkdir()
     (tmp_path / "apt-lists" / "x_Packages").write_text("")
-    return {"bin": bindir, "log": log, "tags": tags, "tmp": tmp_path,
+    return {"impl": impl, "bin": bindir, "log": log, "tags": tags, "tmp": tmp_path,
             "assets": tmp_path / "assets", "inst_bin": tmp_path / "inst-bin",
             "inst_opt": tmp_path / "inst-opt", "apt_lists": tmp_path / "apt-lists"}
 
@@ -200,10 +224,11 @@ def _run(stubs, script, curl="fail", git="fail", tags=(), extra_env=None):
         # C-0015.3: the three directory overrides above are honoured only
         # with this flag, so an inherited one cannot redirect a real run.
         "GIZMODUCK_BOOTSTRAP_TEST": "1",
+        **_bridge_env(stubs),
     }
     env.update(extra_env or {})
     proc = subprocess.run(
-        [_BASH, "-c", f'source "$0"; {script}', str(_BOOTSTRAP)],
+        [_BASH, "-c", f'source "$0"; {script}', stubs["impl"] + ".sh"],
         capture_output=True, text=True, env=env, timeout=30, check=False,
         cwd=str(stubs["tmp"]))
     return proc, stubs["log"].read_text()
@@ -379,7 +404,7 @@ def test_no_templates_anywhere_is_still_a_hard_failure(stubs):
 # AST (nothing at top level runs), Invoke-RestMethod shadowed by a function
 # and `git` a bash stub on PATH - so POSIX hosts only.
 
-_PS1 = _BOOTSTRAP.with_name("bootstrap.ps1")
+_PS1 = _DATA / "bootstrap_frozen.ps1"
 _PWSH = shutil.which("pwsh") or next(
     (p for p in ("/opt/microsoft/powershell/7/pwsh", "/usr/bin/pwsh") if os.path.isfile(p)), None)
 
@@ -437,7 +462,8 @@ def _run_ps(stubs, curl="fail", git="fail", tags=(), body=""):
     env = {
         "PATH": f"{stubs['bin']}{os.pathsep}{os.environ.get('PATH', '')}",
         "HOME": str(stubs["tmp"]),
-        "PS1_PATH": str(_PS1),
+        "PS1_PATH": stubs["impl"] + ".ps1",
+        **_bridge_env(stubs),
         "STUB_LOG": str(stubs["log"]),
         "STUB_GIT_TAGS": str(stubs["tags"]),
         "STUB_CURL_MODE": curl,
@@ -503,8 +529,17 @@ def test_a_failed_apt_install_is_not_masked_by_clean_even_with_set_e_off(stubs):
     assert "clean" not in log
 
 
+def test_the_port_names_apt_get_only_in_the_helper():
+    text = _PORT.read_text(encoding="utf-8")
+    named = [node.name for node in ast.walk(ast.parse(text)) if isinstance(node, ast.FunctionDef)
+             for part in ast.walk(node)
+             if isinstance(part, ast.Constant) and part.value == "apt-get"]
+    # install_prereqs only asks whether there is one.
+    assert sorted(named) == ["apt_get", "install_prereqs"], named
+
+
 def test_every_apt_get_call_goes_through_the_helper():
-    calls = [ln for ln in _BOOTSTRAP.read_text().splitlines()
+    calls = [ln for ln in _FROZEN.read_text().splitlines()
              if "apt-get " in ln and not ln.lstrip().startswith("#")
              and "command -v apt-get" not in ln and "echo" not in ln]
     assert calls == [f"  as_root {_APT_OPTS} \"$@\""], calls
@@ -893,22 +928,19 @@ def test_ps1_fresh_strawberry_perl_is_on_path_for_the_nikto_probe(stubs):
     (sysbin / "bash").symlink_to(_BASH)
     tools = stubs["tmp"] / "tools"
     fake_perl = "#!/usr/bin/env bash\nshift\n" + _NIKTO_OK
+    (stubs["tmp"] / "fake-perl").write_text(fake_perl + "\n", newline="\n")
+    # Programs, not PowerShell functions: the port runs in a process of its own.
+    for name, body in (("git", "exit 0"), ("winget", f"""echo "winget $*" >> "$STUB_LOG"
+for n in perl perl.exe; do
+  '{shutil.which("cp")}' '{stubs["tmp"] / "fake-perl"}' '{strawberry}'/$n
+  '{shutil.which("chmod")}' 755 '{strawberry}'/$n
+done""")):
+        (sysbin / name).write_text(f"#!{_BASH}\n{body}\n", newline="\n")
+        (sysbin / name).chmod(0o755)
     ps = f"""
 $env:PATH = '{sysbin}'
 $ToolsDir = '{tools}'
 if (Get-Command perl -ErrorAction SilentlyContinue) {{ throw 'a perl was on PATH before the install' }}
-function git {{ $global:LASTEXITCODE = 0 }}
-function winget {{
-  Add-Content -Path $env:STUB_LOG -Value "winget $args"
-  foreach ($n in 'perl', 'perl.exe') {{
-    $f = Join-Path '{strawberry}' $n
-    Set-Content -Path $f -Value @'
-{fake_perl}
-'@
-    & '{shutil.which("chmod")}' 755 $f
-  }}
-  $global:LASTEXITCODE = 0
-}}
 Install-Nikto -StrawberryBin '{strawberry}'
 Write-Output "PATH0=$(($env:PATH -split [IO.Path]::PathSeparator)[0])"
 """
@@ -982,6 +1014,19 @@ def test_template_clone_refuses_a_link(stubs, case):
     assert "after" not in proc.stdout
     _assert_untouched(stubs, link)
     assert not (tdir / "http").exists()
+
+
+def test_the_port_looks_at_each_entry_before_it_goes_in():
+    # The twin of the case below: os.walk and glob can go through a junction, so the function
+    # that picks what may be deleted uses neither.
+    text = _PORT.read_text(encoding="utf-8")
+    bodies = {node.name: ast.get_source_segment(text, node)
+              for cls in ast.parse(text).body if isinstance(cls, ast.ClassDef) and cls.name == "Windows"
+              for node in cls.body if isinstance(node, ast.FunctionDef)}
+    picks = bodies["empty_dirs_deepest_first"]
+    assert "os.walk" not in picks and "glob" not in picks and "is_link(place)" in picks
+    clone = bodies["clone_nuclei_templates"]
+    assert "self.empty_dirs_deepest_first(folder)" in clone and "remove_tree(folder)" not in clone
 
 
 def test_ps1_template_clone_never_recurses_through_a_link():

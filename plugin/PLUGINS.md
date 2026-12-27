@@ -607,7 +607,7 @@ measured.
 | | |
 |---|---|
 | **Source** | [`gizmoduck/`](gizmoduck) |
-| **Version** | 0.5.12<!-- claim: plugin-version:gizmoduck --> |
+| **Version** | 0.5.17<!-- claim: plugin-version:gizmoduck --> |
 | **Install** | `claude plugin install gizmoduck@useful-claude-add-ons` |
 | **Registers** | 6 commands, 1 skill. **No agents, no hooks** — nothing runs unless you type a command |
 | **Upstream guide** | [`gizmoduck/README.md`](gizmoduck/README.md) |
@@ -643,7 +643,7 @@ Findings are deduplicated by template and location before anything is reported o
 
 ### What it needs installed
 
-`bootstrap.sh` (WSL/Linux) and `bootstrap.ps1` (Windows) fetch the prebuilt Nuclei binary and the community templates. PDF output needs `wkhtmltopdf` — `bootstrap.sh` installs it; on Windows it is `winget install wkhtmltopdf`. Markdown and HTML reports work without it, and `report --format pdf` degrades to saying so rather than producing a truncated file.
+`bootstrap.sh` (WSL/Linux) and `bootstrap.ps1` (Windows) start `bootstrap.py` (Python 3.6 or later) to fetch the prebuilt Nuclei binary and the community templates. PDF output needs `wkhtmltopdf` — `bootstrap.sh` installs it; on Windows it is `winget install wkhtmltopdf`. Markdown and HTML reports work without it, and `report --format pdf` degrades to saying so rather than producing a truncated file.
 
 Run `/gizmoduck:doctor` before assuming a scan failure is a scan failure. Most first-run problems are a missing template set or a `python` that is not on `PATH` under whichever shell the command landed in.
 
@@ -662,7 +662,7 @@ Nothing keeps running afterwards — there were no hooks. The Nuclei binary and 
 | | |
 |---|---|
 | **Source** | [`localgpu/`](localgpu) |
-| **Version** | 0.1.22<!-- claim: plugin-version:localgpu --> |
+| **Version** | 0.1.26<!-- claim: plugin-version:localgpu --> |
 | **Install** | `claude plugin install localgpu@useful-claude-add-ons` |
 | **Registers** | 6 commands, 1 skill. **No agents, no hooks** — nothing runs unless you type a command. `/localgpu:setup` additionally writes one stdio MCP server into the repository's own `.mcp.json`, which you approve through `/mcp`. The bootstrap separately installs a `localgpu` console script into `$LOCALGPU_HOME/venv`, which Claude Code neither registers nor runs |
 | **Upstream guide** | [`localgpu/README.md`](localgpu/README.md) |
@@ -721,7 +721,7 @@ The heavy things this plugin depends on — Ollama, the virtualenv, and roughly 
 
 ### VRAM is the constraint everything else bends around
 
-Two models, one card. `bootstrap.sh` / `bootstrap.ps1` and every command that touches Ollama hold `OLLAMA_MAX_LOADED_MODELS=1` with a short `keep_alive`, because the failure mode when they co-reside is not an error — it is an index run getting an order of magnitude slower partway through, which reads as "big repo" rather than "misconfigured". `/localgpu:index` checks `/api/ps` before it starts, and `/localgpu:ask` says outright that interleaving an ask with a build is the one combination to avoid.
+Two models, one card. The bootstrap (`bootstrap.py`, started by `bootstrap.sh` or `bootstrap.ps1`) and every command that touches Ollama hold `OLLAMA_MAX_LOADED_MODELS=1` with a short `keep_alive`, because the failure mode when they co-reside is not an error — it is an index run getting an order of magnitude slower partway through, which reads as "big repo" rather than "misconfigured". `/localgpu:index` checks `/api/ps` before it starts, and `/localgpu:ask` says outright that interleaving an ask with a build is the one combination to avoid.
 
 Changing `embed_model` invalidates the whole index: vectors from two embedding models are not comparable, and appending to a mixed index degrades every search without ever erroring. `manifest.json` records the model the vectors were built with, and a disagreement with the config is a `FAIL` and a forced `--full` rebuild, not a warning.
 

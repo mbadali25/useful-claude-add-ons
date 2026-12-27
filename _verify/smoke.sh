@@ -256,7 +256,7 @@ localgpu_cli_check() {
 
     if [ "$in_profile" -eq 0 ] && [ "$in_registry" -eq 0 ]; then
       echo "$scripts_dir is not on the PERSISTENT PATH (checked profile files and the User registry)"
-      echo "expected it there via bootstrap.sh's ensure_localgpu_on_path / bootstrap.ps1's Add-LocalGpuVenvToPath"
+      echo "expected it there via plugin/localgpu/bootstrap.py's expose_cli"
       return 1
     fi
     echo "persisted on PATH: $scripts_dir"

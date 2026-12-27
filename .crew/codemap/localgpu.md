@@ -365,77 +365,43 @@ enforces — nothing stops a future plugin from shipping a `.mcp.json`. The old
 note cited this at "line ~148" with a hyphen the source does not have; the exact
 text is "**Per repo, never plugin-level.**"
 
-## bootstrap.ps1 vs bootstrap.sh — verdict: the "twin" claim holds
+## bootstrap.py, and the two launchers that start it (CLDDEV-359)
 
-**DERIVED**, from a full read at the previous anchor; neither file has changed
-since, and every citation below was re-resolved at this one. `wc -l` reports
-**943** lines for `plugin/localgpu/bootstrap.sh` and **890** for
-`plugin/localgpu/bootstrap.ps1` — the previous note said 944 and 891, off by one
-each; the numbers here are `wc -l` on the working tree.
+**DERIVED**, from a full read at CLDDEV-359, which moved every step out of the two shell scripts.
+`plugin/localgpu/bootstrap.py` holds the six steps once, in `class Bootstrap`; `run()` is the order
+of them. `plugin/localgpu/bootstrap.sh` and `plugin/localgpu/bootstrap.ps1` find that file beside
+themselves, find a python, and pass the options on in the bash form after `--`.
 
-Both headers assert the pair is "the same six steps, same order, same flag
-names" (`plugin/localgpu/bootstrap.sh:2`, `plugin/localgpu/bootstrap.ps1:3`).
+- **Isolated.** Every python run has `-I`, and PATH is cut to its absolute entries at the start of
+  `bootstrap.sh` and of `main()` (`clean_environment`), for the children that search PATH themselves too,
+  so nothing is loaded from the directory the bootstrap is run in. PYTHONPATH and PYTHONHOME are
+  cleared there and venv and pip run in `SAFE_DIR`, for the pythons they start without `-I`.
+- **Only released files run.** Evaluated by another script, a launcher takes the wrong folder for
+  its own. So it runs `bootstrap.py` only if the sha256 is the one written in the launcher; the
+  python it found checks and runs the same bytes. `check_released()` does the same for what pip
+  installs from that folder (`RELEASED`), refuses anything importable beside it, and removes
+  compiled copies. Line endings and the version number do not count. After a change to any of
+  these files run `scripts/bootstrap-digests.py`; `bootstrap-port.py` fails until then.
+  Known limit, accepted by the owner: an exact copy of the plugin in the wrong folder passes.
+- **`--shell` is the launcher used, not the operating system.** It picks option names in messages
+  (`--verify-only` or `-VerifyOnly`), `curl | sh` or winget for Ollama, and where a setting is
+  kept: profile files and a systemd drop-in for bash, the registry's User environment for
+  PowerShell.
+- **No python, or no `bootstrap.py`:** a message on stderr, exit 1, nothing changed.
+- **`check_other_root_duplicate`** matters only in Git Bash on Windows, which can reach both the
+  POSIX default root and the Windows one (T-0002).
+- **`assert_on_gpu` tests for CPU before GPU**, so a split row like `38%/62% CPU/GPU` fails.
+- The usage text is the launcher's own banner: lines 2 to 34 of `bootstrap.sh`, the comment block
+  of `bootstrap.ps1`.
 
-**Structurally faithful:**
-- Same six steps, same order, same numbering in output (`1/6` NVIDIA driver
-  through `6/6` VERIFY) — `plugin/localgpu/bootstrap.sh:910`,
-  `plugin/localgpu/bootstrap.ps1:854-855`.
-- Same flag *meanings* under each shell's own convention:
-  `--yes/-y` ↔ `-Yes`, `--dry-run` ↔ `-DryRun`, `--skip-models` ↔
-  `-SkipModels`, `--verify-only` ↔ `-VerifyOnly`, `--install-root` ↔
-  `-InstallRoot`, `--help/-h` ↔ `-Help` (`plugin/localgpu/bootstrap.sh:62-73`;
-  `plugin/localgpu/bootstrap.ps1:44-51`). PascalCase-with-no-dashes vs.
-  kebab-case-with-dashes is the correct idiom per shell, not a drift.
-- Same model constants (`nomic-embed-text`, `qwen2.5-coder:7b-instruct-q4_K_M`),
-  same install root shape (`$LOCALGPU_HOME/venv`, `/index`), same
-  editable-install self-check logic for the `localgpu` console script
-  (compares `localgpu_cli.__file__`'s real path against `$SCRIPT_DIR/cli` —
-  `plugin/localgpu/bootstrap.sh:552-571`, `plugin/localgpu/bootstrap.ps1:524-550`,
-  byte-for-byte the same embedded Python).
-- Same GPU-offload assertion (`assert_on_gpu` / `Assert-ModelOnGpu`) with the
-  same ordering bug they both deliberately avoid: checking for `*CPU*` before
-  `*GPU*` so a partial split like `38%/62% CPU/GPU` is caught rather than
-  matched as a pass — both scripts carry the identical comment explaining why
-  the order matters (`plugin/localgpu/bootstrap.sh:788-790`,
-  `plugin/localgpu/bootstrap.ps1:721-723`).
+`scripts/_test/bootstrap-port.py` compares the originals (`scripts/_test/data/localgpu_bootstrap_frozen.*`)
+with today's: exit status, output, programs started, requests to Ollama and files written.
 
-**One real behavioral asymmetry, JUDGEMENT (minor, not a defect):** the bash
-script's `embed_dimension` (`plugin/localgpu/bootstrap.sh:739`) has a three-way
-outcome in `verify()` (`plugin/localgpu/bootstrap.sh:870-877`): dimension parsed
-→ pass; no parser found but the body looks like it contains an embedding →
-**warn and continue**; no embedding-shaped content at all → **die**. The
-`"no JSON parser was available"` warn-only branch exists because Git Bash ships
-without `python3` and this script cannot assume one is resolvable. PowerShell's
-`Get-EmbedDimension` (`plugin/localgpu/bootstrap.ps1:669`) has no equivalent
-tolerant branch — `ConvertFrom-Json` is always available on PowerShell 5.1+, so
-`Invoke-Verification` (`plugin/localgpu/bootstrap.ps1:808-813`) either gets a
-dimension or calls `Stop-Bootstrap` outright. This is not a bug: the case the
-bash tolerance branch exists for cannot occur on PowerShell. But the two are not
-byte-for-byte equivalent state machines in this one corner — ps1 is strictly
-stricter here because it never needs to be lenient.
-
-Platform-specific steps that differ by necessity, not drift: Ollama install
-(`curl | sh` vs. `winget install --id Ollama.Ollama -e`), PATH persistence
-(profile files vs. the registry `User` environment scope plus a
-`Sync-ProcessPath` replay), and `bootstrap.sh`'s extra
-`check_other_root_duplicate` (`plugin/localgpu/bootstrap.sh:266-287`) — needed
-only because Git Bash on Windows can reach *both* the POSIX-style default root
-and the Windows default root, a possibility that does not exist for a native
-PowerShell process.
-
-**Verdict: the "same six steps, same order, same flag names" claim in both
-headers is accurate.**
-
-**Unknown, recorded rather than asserted:** neither bootstrap was re-read end to
-end at this anchor. The verdict above rests on the previous anchor's full read
-plus the fact that `git diff --name-only 3167721f..1f97e51c` names neither file,
-and on the twelve individual citations re-resolved here. If either script
-appears in a future diff, the verdict is spent.
-
-**Unknown:** Step 6 of both bootstraps was not checked against
-`plugin/localgpu/commands/setup.md`'s rewritten Step 6. The command file now
-says to run `localgpu mcp-init`; whether either bootstrap still describes the
-old template-substitution route was not established at this anchor.
+**Changed on purpose:** the Ollama install script is fetched whole before any of it runs; a User
+PATH holding `%NAME%` parts keeps its registry type; Git Bash shows every path in the `/c/...` form;
+and `bootstrap.sh` fails on an embedding reply with no numbers in it (it was a "no JSON parser"
+warning) and reads the GPU's name when an old driver does not know `compute_cap`, as
+`bootstrap.ps1` always did.
 
 ## Entry points
 
@@ -463,7 +429,7 @@ All re-resolved at this anchor; every `localgpu_cli.py` line below moved.
 - `plugin/localgpu/cli/localgpu_cli.py:458` — `build_parser`, where every
   subcommand and its flags are declared
 - `plugin/localgpu/bootstrap.sh` and `plugin/localgpu/bootstrap.ps1` — the
-  install entry point, a matched pair
+  install entry point; both start `plugin/localgpu/bootstrap.py`
 
 ## Six slash commands — new section, added at this pass
 
