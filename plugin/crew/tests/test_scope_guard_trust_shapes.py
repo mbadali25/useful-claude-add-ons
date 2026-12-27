@@ -40,7 +40,7 @@ import re
 
 import pytest
 
-from complexity import cpu_budget, cpu_growth, deep_match_calibration, guard_work
+from complexity import cpu_budget, cpu_growth, cpu_units, deep_match_calibration, guard_work, slowest_regex
 import context  # noqa: F401  pylint: disable=unused-import
 import scope_guard
 from scope_fixtures import make_repo
@@ -625,14 +625,15 @@ def test_a_long_line_of_openers_is_judged_well_inside_the_guard_cap(tool, opener
 
 # Historical seconds describe the regressions. The cap check now uses
 # calibration units to catch constant slowdowns even when growth stays linear.
-def _check_cost(tool, make, most=6.0, **unit):
+# With `tries`, the budget is measured again, up to that often, only while over `most`.
+def _check_cost(tool, make, most=6.0, tries=None, **unit):
     commands = {size: make(size) for size in (1, 4)}
 
     def run(size):
         return refusal(tool, commands[size])
 
     growth = cpu_growth(run)
-    budget = cpu_budget(lambda: run(4), **unit)
+    budget = cpu_units(lambda: run(4), most, tries)[1] if tries else cpu_budget(lambda: run(4), **unit)
     # Windows 2026-12-19 maxima: growth 6.55 for Bash quoted f(x) (6.0 in review,
     # budget 1.83 here).
     assert growth <= 8.0, growth
@@ -683,18 +684,47 @@ PS_SINGLE = ("PowerShell", "Invoke-RestMethod -Body ", "'", " $u")
 # An ordinary upload of a large body: 15.3 s (Bash) and 15.9 s (PowerShell) before,
 # past crew_hook's cap, so the guard refused it; 0.3 s before 1.3.208.
 # That fault reads 48 to 63 units (`_OPENED_HEAD` and `_OPENED_CHARS` removed). The
-# double-quoted body reads 4.6 to 5.4 on an idle machine, so a limit of 6 was red on
-# CI runners (6.2, 6.07) and still missed a second reading of its openers (5.7). The
-# tests after this one count the work, and see that reading on any machine (CLDDEV-322).
+# double-quoted body reads 4.6 to 6.1, so a limit of 6 on one budget was red on CI
+# runners (6.2, 6.07). Each shape is measured again while over its limit: noise passes, a slow guard
+# does not. Smaller faults read inside that noise: the tests after this one see them in
+# the lines run, the characters read and the time of each regex (CLDDEV-322).
 @pytest.mark.wallclock
-@pytest.mark.parametrize("tool,before,quote,after", [
-    pytest.param(*SINGLE, id="bash-single-quoted-json"),
-    pytest.param(*DOUBLE, id="bash-double-quoted-json"),
-    pytest.param(*PS_SINGLE, id="ps-single-quoted-json"),
+@pytest.mark.parametrize("tool,before,quote,after,most", [
+    pytest.param(*SINGLE, 6.0, id="bash-single-quoted-json"),
+    pytest.param(*DOUBLE, 6.5, id="bash-double-quoted-json"),
+    pytest.param(*PS_SINGLE, 6.0, id="ps-single-quoted-json"),
 ])
-def test_a_large_quoted_json_body_is_allowed_well_inside_the_guard_cap(tool, before, quote, after):
-    reason = _check_cost(tool, lambda size: quoted_json(size, before, quote, after), most=12.0)
+def test_a_large_quoted_json_body_is_allowed_well_inside_the_guard_cap(  # pylint: disable=too-many-arguments
+        tool, before, quote, after, most, monkeypatch):
+    # The guard's own 4 s limit is wall time: on a busy machine it refuses a judgement that costs
+    # 5 units. The units are what holds the cost here.
+    monkeypatch.setattr(scope_guard.scope_data, "_READING_SECONDS", 120.0)
+    reason = _check_cost(tool, lambda size: quoted_json(size, before, quote, after), most, tries=8)
     assert reason is None
+
+
+# The slowest regex here reads 9 to 13 times slower than a plain one, and the pattern planted
+# below 22 to 59 times (Python 3.11, 3.13 and 3.14 on Windows, 3.14 on Linux). It adds about
+# 1 unit to a whole judgement that varies by as much.
+@pytest.mark.wallclock
+@pytest.mark.parametrize("shape", [
+    pytest.param(SINGLE, id="bash-single-quoted-json"),
+    pytest.param(DOUBLE, id="bash-double-quoted-json"),
+    pytest.param(PS_SINGLE, id="ps-single-quoted-json"),
+])
+def test_no_regex_is_slow_on_an_allowed_large_quoted_json_body(shape, monkeypatch):
+    command, limit = quoted_json(1, *shape[1:]), 20
+    monkeypatch.setattr(scope_guard.scope_data, "_READING_SECONDS", 120.0)
+
+    def slowest():
+        return slowest_regex(lambda: refusal(shape[0], command), limit)
+
+    rate, pattern = slowest()
+    assert rate < limit, (rate, pattern)
+    store = scope_guard._STORE_DIR_RE  # pylint: disable=protected-access
+    monkeypatch.setattr(scope_guard, "_STORE_DIR_RE", re.compile(r"[^\n]{0,60}?" + store.pattern, store.flags))
+    rate, pattern = slowest()
+    assert rate > limit and pattern == scope_guard._STORE_DIR_RE.pattern  # pylint: disable=protected-access
 
 
 def _json_work(monkeypatch, tool, *shape):

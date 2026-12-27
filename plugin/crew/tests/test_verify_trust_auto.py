@@ -789,9 +789,10 @@ def test_stalled_origin(tmp_path, monkeypatch, scheme):
     whatever the load, and the query's own time is bounded. That is everything
     but the starting of its children (creating each process, and holding its
     wait) and the time the budget gave a wait: a delay before, between or after
-    the children, a wait that overruns, and the kill. It may take the budget plus
-    what the starts took on this machine just now. A limit on the whole query
-    counted the starts as the query's: a CI runner took 17.0 s (CLDDEV-350)."""
+    the children, a wait that overruns, and the kill. It takes 0.1 s, and may
+    take 5 s, the kill's own 2 s included, however long the starts took. A limit
+    on the whole query counted the starts as the query's: a CI runner took
+    17.0 s (CLDDEV-350)."""
     if scheme.startswith("ssh") and not shutil.which("ssh"):
         pytest.skip("no ssh client here")
     monkeypatch.setattr(verify_trust, "_account_home", lambda: str(tmp_path))
@@ -834,7 +835,7 @@ def test_stalled_origin(tmp_path, monkeypatch, scheme):
             left = children[0] + budget - created
             assert timeout is not None and timeout <= max(0, left) + 0.01, (timeout, left)
         own = ended - start - sum(starting) - sum(given)
-        assert own < budget + sum(starting), (
+        assert own < 5, (
             f"{own:.1f}s of the query's own; {sum(starting):.1f}s of starts, {sum(given):.1f}s of waits")
         assert tip is None and "could not tell: could not read origin/main" in reason
         assert origin.gone.wait(5), "the transport process outlived the query"
