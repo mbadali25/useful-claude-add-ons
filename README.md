@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.23 - CLDDEV-353**: The scope guard judges a fetch by the folder it goes to. The scope guard now judges a clone, a checkout, a worktree, a sync or a download by the folder it goes to, and a refusal says to use another folder or to write the whole path out.
 - **crew 2.0.21 - CLDDEV-332**: Resolve-tools' map reader and report are Python. `crew` 2.0.21: `resolve-tools.sh` now reads the verify map and writes its table in Python, and says so and exits 1 when no working Python 3.6+ is found.
-- **crew 2.0.20 - CLDDEV-289**: A file on another drive no longer drops the context. On Windows, reading a file on a different drive from the repo no longer leaves that event without crew's context.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

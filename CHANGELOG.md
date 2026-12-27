@@ -264,6 +264,12 @@ read entries under any `## [` heading.
 - gizmoduck 0.5.11: re-bump only - not set by the CLDDEV-332 branch: main set it (commit bdc957d28) and the branch carried it until merging main's gizmoduck 0.5.12, so the check reads it as this branch's
 - gizmoduck 0.5.11: re-bump only - the version this branch carried from main before main moved to 0.5.12; the branch changes nothing in gizmoduck under 0.5.11
 
+### Changed - crew 2.0.23 - CLDDEV-353: the scope guard judges a fetch by the folder it goes to
+
+- **Summary.** The scope guard now judges a clone, a checkout, a worktree, a sync or a download by the folder it goes to, and a refusal says to use another folder or to write the whole path out.
+- To clone into a variable, set it in the same command: `D=/srv/app; git clone owner/repo "$D"`. Loops over plain words, names set inside `bash -c` text and `Join-Path` of plain words count as known folders.
+- `plugin/crew/hooks/scripts/scope_moves.py`; the crew README and the troubleshooting guide describe it.
+
 ### Changed - crew 2.0.21 - CLDDEV-332: resolve-tools' map reader and report are Python
 
 - **Summary.** `crew` 2.0.21: `resolve-tools.sh` now reads the verify map and writes its table in Python, and says so and exits 1 when no working Python 3.6+ is found.
