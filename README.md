@@ -240,7 +240,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- BEGIN CHANGELOG.md -->
 
 - Localgpu 0.1.23 - the bootstrap's steps are in Python. The localgpu setup script does the same six steps as before, now from one Python file that Linux, macOS, Git Bash and PowerShell share.
-- Gizmoduck 0.5.13 - the bootstrap's steps are in Python. The gizmoduck installer behaves as before, now from one Python file started by `bootstrap.sh` or `bootstrap.ps1`.
+- Gizmoduck 0.5.14 - the bootstrap's steps are in Python. The gizmoduck installer behaves as before, now from one Python file started by `bootstrap.sh` or `bootstrap.ps1`.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

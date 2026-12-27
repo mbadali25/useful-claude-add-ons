@@ -275,7 +275,7 @@ read entries under any `## [` heading.
 - `bootstrap.sh` now stops when the test embedding holds no numbers, and names the GPU on an old driver, as `bootstrap.ps1` always did.
 - `scripts/_test/bootstrap-port.py` compares the old and new scripts: output, programs started, requests and files.
 
-### Changed - gizmoduck 0.5.13 - the bootstrap's steps are in Python (CLDDEV-359)
+### Changed - gizmoduck 0.5.14 - the bootstrap's steps are in Python (CLDDEV-359)
 
 - **Summary.** The gizmoduck installer behaves as before, now from one Python file started by `bootstrap.sh` or `bootstrap.ps1`.
 - It needs Python 3.6 or later. On a bare Linux image `./bootstrap.sh` with no options installs `python3` through apt first; every other run says what is missing and changes nothing.
