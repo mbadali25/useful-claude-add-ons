@@ -124,7 +124,7 @@ gate_safe_path() {
   # Without a real path for this directory no entry can be compared with it.
   case "$_tpr" in
     /*) ;;
-    *) echo "VERIFY GATE: UNKNOWN, not run - nothing was verified. The gate could not read the real path of this directory. Start it again from the repo's own path." >&2
+    *) echo "VERIFY GATE: UNKNOWN, not run - nothing was verified. The gate could not tell where this directory really is. Start it again from the repo's own path." >&2
        return 13 ;;
   esac
   _tmain=$(PATH="/usr/local/bin:/usr/bin:/bin:/mingw64/bin:/ucrt64/bin:/clangarm64/bin:/opt/homebrew/bin" git rev-parse --git-common-dir 2>/dev/null) || _tmain=""
