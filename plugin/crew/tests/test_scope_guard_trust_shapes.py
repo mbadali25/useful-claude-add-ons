@@ -695,7 +695,7 @@ def test_a_large_quoted_json_body_is_allowed_well_inside_the_guard_cap(tool, bef
     if quote == "'":
         assert _check_cost(tool, commands.get) is None
         return
-    # On GitHub's runners clean code reads 6.1 to 6.9 of these units, and 8.0 or more with four
+    # On GitHub's runners clean code reads 6.0 to 6.9 of these units, and 8.0 or more with four
     # `sorted(reading)` calls or the slow pattern below planted. In `_check_cost`'s units clean code
     # read 4.0 to 6.2 there and the planted faults from 5.4, so no limit told them apart (CLDDEV-322).
     assert cpu_growth(lambda size: refusal(tool, commands[size])) <= 8.0
