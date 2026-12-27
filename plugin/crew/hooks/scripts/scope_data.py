@@ -1404,6 +1404,65 @@ def without_cmd_switches(text):
     return text
 
 
+_CONTINUED_RE = re.compile(r"(?<=[^\\][ \t])\\\n")
+
+
+def without_continuations(command):
+    """The Bash `command` with the backslash of each ` \\` that ends a line blanked, as far as `reaches` can
+    follow. Bash removes it there, outside every quote and here-document; to the machine-config check it was `/`."""
+    if "\r" in command:
+        return command
+    out, pos = [], 0
+    for hit in _CONTINUED_RE.finditer(command):
+        if not reaches(command, pos, hit.start(), True):
+            break
+        out += [command[pos:hit.start()], " \n"]
+        pos = hit.end()
+    return "".join([*out, command[pos:]])
+
+
+# `\(`, `\|`, `\;`, `\"` and the like: the backslash escapes a mark. After `:`, a separator or another backslash
+# it may end a Windows path (`C:\"`), and it stays.
+_ESCAPED_MARK_RE = re.compile(r"(?<![:/\\])\\(?=[()|;&<>\"])")
+# A shell that reads a backslash as a separator, a script for one, or a copy command that only they have.
+_WINDOWS_SHELL_RE = re.compile(
+    r"pwsh|powershell|comspec|(?<![a-z])cmd(?![a-z])|\.(?:ps[md]?1|bat)(?![a-z])"
+    r"|xcopy|robocopy|(?:copy|move)-item|expand-archive", re.IGNORECASE)
+# A `cd` that goes home, or back: what follows may copy into the folders above the config by a bare name.
+_GOES_HOME_RE = re.compile(
+    r"(?<![\w./$-])(?:cd|pushd|popd|chdir)(?:[ \t]+--?\w+)*[ \t]*"
+    r"(?:[;&|)}\n#<>]|\Z|[\"']?(?:~|--?|\$\{?HOME\}?)/?[\"']?(?=[\s;&|)}#<>]|\Z))")
+
+
+def without_escapes(text):
+    """`text` with the backslash of each escaped mark blanked. Its length stays."""
+    return _ESCAPED_MARK_RE.sub(" ", text)
+
+
+def reads_escapes(readings, tool):
+    """True for Bash that names no Windows shell and never goes home, in any reading, quotes and backslashes
+    deleted too."""
+    return tool == "Bash" and not any(
+        _WINDOWS_SHELL_RE.search(form) or _GOES_HOME_RE.search(form)
+        for text in readings for form in (text, re.sub(r"[\"'`^\\]", "", text)))
+
+
+# A note under home (`~/.claude/rules/x.md`), named with no wildcard and no `..`.
+_HOME_NOTE_RE = re.compile(r"(?:~|\$HOME|\$\{HOME\})/(?:(?!\.\.)[\w.-]+/)*(?!\.\.)[\w.-]+\.(?:md|txt)", re.ASCII)
+_PROTECTED_NAME_RE = re.compile(
+    r"verify[\W_]*trust|auto[\W_]*owners|crew[\W_]*verify|claude_config_dir|crew[/\\]+config", re.IGNORECASE)
+
+
+def home_note(redirect, body, rest, stays_unrun):
+    """True when a quoted here-document only writes a note under home: nothing beside it can run the note, and
+    its text names nothing that the trust rules protect (such a text stays judged). `stays_unrun` is the guard's
+    own check of the rest."""
+    raw = redirect[1] or redirect[3] or ""
+    if redirect[1] and raw[0] == "~" or not _HOME_NOTE_RE.fullmatch(raw):  # in quotes `~` is a folder's name
+        return False
+    return not _PROTECTED_NAME_RE.search(re.sub(r"[\"'\\]", "", body)) and stays_unrun(rest)
+
+
 def reads_msys_paths(readings, tool):
     """False for PowerShell that names no POSIX shell in any reading: there `xcopy a b /c` ends in a switch."""
     return tool != "PowerShell" or any(map(_POSIX_SHELL_RE.search, readings))

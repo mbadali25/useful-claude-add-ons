@@ -2559,21 +2559,20 @@ def _strip_heredocs(command, tool, consumer):
                 probe = (parts[-1].endswith(".py") and parts[-1] not in _AUTO_PYTHON
                          and not {".git", "hooks"}.intersection(parts)
                          and not (_TRUST_IMPORT_RE.search(body) and _TRUST_VERB_RE.search(body)))
+                rest = scope_data.raw_and_joined(
+                    command[:opened.start() - len(raw_head)] + "\n" + command[body_start + end.end():])
                 if inert or probe:
                     # Written by the here-document, then run, sourced or piped to a shell:
                     # the body is a program, so it is judged.
-                    rest = (command[:opened.start() - len(raw_head)] + "\n"
-                            + command[body_start + end.end():])
-                    rest = scope_data.raw_and_joined(rest)
                     base = dest.rsplit("/", 1)[-1]
                     raw = next(g for g in redirect.groups() if g is not None)
-                    names = {dest, base, raw, raw.replace("$", "${", 1) + "}"
-                             if raw.startswith("$") else raw}
+                    names = {dest, base, raw, raw.replace("$", "${", 1) + "}" if raw.startswith("$") else raw}
                     if probe:
                         # Python can also run the file by its module name.
                         names.add(base[:-3])
                     inert = not _prose_file_is_run(rest, {n for n in names if n}, base) \
                         and (not probe or _probe_stays_unrun(rest))
+                inert = inert or dest is None and scope_data.home_note(redirect, body, rest, _probe_stays_unrun)
         elif _PY_STDIN_RE.fullmatch(head + " ") and _STDIN_TAIL_RE.fullmatch(tail) \
                 and not _SCRIPT_REACH_RE.search(body):
             inert = True
@@ -2854,7 +2853,8 @@ def _variable_destination(text):
     return False
 
 
-def _machine_config_named(text, cwd, message=False, dynamic=False, real=os.path.realpath, msys=True):
+def _machine_config_named(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+        text, cwd, message=False, dynamic=False, real=os.path.realpath, msys=True, escapes=False):
     """Check literal targets and directory + filename assembled separately.
 
     Keep the conventional crew directory even with a custom config home.
@@ -2878,6 +2878,7 @@ def _machine_config_named(text, cwd, message=False, dynamic=False, real=os.path.
     if (not (copy or crew_cwd) and "crew" not in lower and ".json" not in lower
             and "/" not in text and "\\" not in text.replace('\\"', '')):
         return False
+    shown = (scope_data.without_escapes(text) if escapes else text).replace("\\", "/")
     text = text.replace("\\", "/")
     machine = _resolved_machine_config()
     nearby = machine is None and crew_cwd
@@ -2896,7 +2897,7 @@ def _machine_config_named(text, cwd, message=False, dynamic=False, real=os.path.
     # distinct path once and leave bare non-path words to the text checks.
     # Keep the last position so a resolved directory alias used as a copy
     # operand is distinguishable from a preceding cd into that directory.
-    words = dict(_config_words(text, copy))
+    words = dict(_config_words(shown, copy))
     # A plain, nonrecursive file copy cannot populate a subtree under home.
     # Still check the machine file and its immediate directory below.
     file_to_home = _FILE_TO_HOME.fullmatch(text)
@@ -2933,6 +2934,7 @@ def _machine_config_refusal(command, written, tool, cwd):
     message = tool == "Bash" and isinstance(written, str) and _COMMIT_MESSAGE.fullmatch(written)
     if tool == "Bash" and _as_written(command, written):
         command = scope_data.without_shown_paths(scope_data.without_git_names(scope_data.without_reads(command)))
+    command = scope_data.without_continuations(command) if tool == "Bash" and command == written else command
     # Check variable destinations before joining turns $HOME\out into $HOMEout.
     variable_dest = "$" in command and _variable_destination(command.replace("\\", "/"))
     if tool == "Bash" and _as_written(written, written):  # before quotes go: in them a separator is text
@@ -2941,12 +2943,9 @@ def _machine_config_refusal(command, written, tool, cwd):
     msys = scope_data.reads_msys_paths((written or "", *given), tool)
     for text in filter(None, dict.fromkeys((*given, *scope_data.joined_writes(command)))):
         message = message or text not in given  # joined readings come last and hold no copy command
-        if variable_dest:
-            if _machine_config_named(text, cwd, message, dynamic=True, msys=msys) and not (
-                    written and _config_read_only(written, tool)):
-                return _AUTO_REFUSAL
-        elif _machine_config_named(text, cwd, message, msys=msys) and not (
-                written and _config_read_only(written, tool)):
+        named = functools.partial(_machine_config_named, text, cwd, message, dynamic=bool(variable_dest), msys=msys)
+        if named() and not (written and _config_read_only(written, tool)) and not (
+                scope_data.reads_escapes((written or "", *given), tool) and not named(escapes=True)):
             return _AUTO_REFUSAL
     return None
 
