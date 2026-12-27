@@ -1182,8 +1182,8 @@ CREWS = "python -m pytest tests/test_crew*.py"
     # Commands the guard refused on 2026-12-26 and 2026-12-27, shortened.
     pytest.param(f'for b in $(gh pr list -R o/r --json headRefName --jq ".[].headRefName"); do echo "$b $(git show '
                  f'origin/$b:{PLUGIN_JSON} | grep version)"; done', id="repo-option"),
-    pytest.param(f'for s in $(git log -3 --format=%H origin/main); do echo "== ${{s:0:9}}"; git show $s:{PLUGIN_JSON}; '
-                 'done', id="part-of-a-commit"),
+    pytest.param(f'for s in $(git log -3 --format=%H origin/main); do echo "== ${{s:0:9}}"; done; {SHOW}',
+                 id="part-of-a-commit"),
     pytest.param(f"export {TOKEN}; for r in a b; do git show origin/$r:{PLUGIN_JSON}; done", id="exported-token"),
     pytest.param(f"for n in 1 2; do b=$({TOKEN} {HEAD}); {SHOWN}; done", id="head-of-a-pull-request"),
     pytest.param(f"n=7; b=$({HEAD}); {SHOWN}", id="head-without-a-token"),
@@ -1196,6 +1196,14 @@ def test_read_only_loops_allowed(command):
 @pytest.mark.parametrize("command", [
     pytest.param(f"for s in $(echo x); do git log ${{s:0:9}}; done; {SHOW}", id="part-as-an-option"),
     pytest.param(f"for s in $(echo x); do sed -n 1p ${{s:0:2}} a; done; {SHOW}", id="part-given-to-sed"),
+    pytest.param(f"s=abc; printf '%s' ${{s:0:2}}; {SHOW}", id="part-given-to-printf"),
+    pytest.param(f"s=abc; grep ${{s:0:2}} a; {SHOW}", id="part-given-to-grep"),
+    pytest.param(f"s=abc; for x in ${{s:0:2}}; do echo $x; done; {SHOW}", id="part-in-a-loop"),
+    pytest.param(f"s=abc; cd ${{s:0:2}}; {CHECKS}; {LOOP}", id="part-beside-python"),
+    pytest.param(f'for b in a c; do git show origin/$b:{PLUGIN_JSON}; python "${{b:0:1}}"; done',
+                 id="part-given-to-python"),
+    pytest.param(f'for b in a c; do git show origin/$b:{PLUGIN_JSON}; echo "${{b:0:1}}"; done; {CHECKS}',
+                 id="part-printed-beside-python"),
     pytest.param(f"export PATH=/x; {SHOW}", id="export-path"),
     pytest.param(f"export BASH_ENV=x; {SHOW}", id="export-bash-env"),
     pytest.param(f"export GH_TOKEN=$(echo a PATH=x); {SHOW}", id="export-anything-printed"),
@@ -1271,7 +1279,9 @@ def test_pytest_in_powershell_is_judged_as_before():
 
 
 @pytest.mark.parametrize("command", [
-    "git fetch -q origin ci/draft-skip && cd / && ls", "git log --oneline -3 origin/main..ci/x; ls ~",
+    "git fetch -q origin ci/draft-skip && cd /", "git fetch origin ci/x; cd ~",
+    "cd /data/a && git fetch -q origin main ci/x && git rev-parse ci/x; cd ~",
+    "for n in 1 2; do git log --oneline -3 origin/ci/x; done; cd /",
 ])
 def test_a_branch_named_ci_something_is_no_copy_command(command):
     assert refusal(command) is None
@@ -1281,9 +1291,27 @@ def test_a_branch_named_ci_something_is_no_copy_command(command):
     "git fetch -q origin ci/a; ci a ~", "git fetch -q origin ci/a; cp -r a ~", "ci /a ~", "ci ./a ~",
     "/usr/bin/cp/a a ~",
     "git fetch origin ci/a; mv crew ~/.claude", "ci/$X a ~",
+    # A folder named `ci/x` is a source, and these fill or replace a folder from it.
+    "git clone ci/x ~/.claude/crew", "git clone -q ci/x ~/.claude/crew", "gh repo clone ci/x ~/.claude/crew",
+    "cd ~/.claude && git checkout ci/x -- crew", "cd ~/.claude; git submodule add ci/x crew",
+    "bash ci/x crew ~/.claude", "ci/x crew ~/.claude", "python ci/x crew ~/.claude",
+    "git switch ci/x; cd ~", "git restore -s ci/x; cd ~", "git worktree add ci/x; cd ~", "git pull origin ci/x; cd ~",
+    "git fetch origin ci/x; git clone ci/x ~/.claude/crew", "git fetch origin ci/x && cd ~ && ls",
+    # Beside a real fetch: the config's folder is named, quoted too, or another git command has the branch.
+    "git fetch origin ci/x; cd ~/.claude", "git fetch origin ci/x; cd ~; cd crew",
+    "git fetch origin ci/x; cd ~; cd 'cr'ew", "git fetch origin ci/x; cd ~; echo clone",
+    "git fetch origin ci/x; git show ci/x:a; cd ~",
 ])
 def test_a_copy_beside_a_branch_named_ci_something_blocked(command):
     assert refusal(command) == AUTO
+
+
+@pytest.mark.parametrize("command", [
+    "git clone ci/x ~/.claude/crew", "cd ~/.claude; git checkout ci/x -- crew", "ci/x crew ~/.claude",
+    "git fetch origin ci/x; cd ~",
+])
+def test_a_branch_named_ci_something_in_powershell_blocked(command):
+    assert refusal(command, "PowerShell") == AUTO
 
 
 @pytest.mark.parametrize("head", ["python -m pytest ", "git show $b:a/crew/",

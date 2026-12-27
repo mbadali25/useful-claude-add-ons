@@ -348,9 +348,16 @@ def runs_no_script(command):
 _REVISION_PATH_RE = re.compile(
     r"""(\bgit[ \t]+show[ \t]+["']?[\w./-]*\$(?:\w+|\{\w+\})):(?=\w[\w.-]*/+crew/)""")
 _COMMIT_DATE_RE = re.compile(r"(%c)[iI]\b")
+# `git fetch origin ci/speed`: a branch, not the `ci` copy command. Only as a word of a git command that reads or
+# fetches, and in no command that names the config's folders or a git command that fills a folder.
+_CI_BRANCH_RE = re.compile(
+    r"""((?:\A|[\n;|&(])[ \t]*(?:do[ \t]+)?git[ \t]+(?:diff|fetch|log|ls-tree|rev-parse)[ \t][^\n;|&()"'\\]*?"""
+    r"(?<![\w.-])ci)/(?=[A-Za-z0-9])", re.ASCII)
+_NO_CI_BRANCH_RE = re.compile(r"\.claude|crew|clone|checkout|submodule", re.I)
 _PRINTED = "\1"  # stands in a word for what a substitution prints; `\0b` stands for `$b`
 _VARIABLE = r"\$(?:(?P<name>[A-Za-z])(?!\w)|\{(?P<braced>[A-Za-z])\})"
-_PART = r"(?P<part>\$\{[A-Za-z]:[0-9]+:[0-9]+\})"  # of a value: it may start with `-`, so it is as printed
+_PART = r"(?P<part>\$\{[A-Za-z]:[0-9]+:[0-9]+\})"  # of a value: it may start with `-`, so only `echo` takes it
+_PART_TEXT = "\r"  # stands in a word for such a part; no command that is read holds one
 _INERT_TOKEN_RE = re.compile(
     rf"""(?P<quiet>(?<![^ \t\n;&|(]){_QUIET_REDIRECT})|(?P<end>&&|\|\||[;|\n])|(?P<gap>[ \t]+)"""
     rf"""|'(?P<single>[^']*)'|(?P<double>")|(?P<call>\$\((?!\())|(?P<close>\))|{_PART}|{_VARIABLE}"""
@@ -403,7 +410,7 @@ def _inert_words(command, pos=0, depth=0):
             commands += inner
             word = (word or "") + _PRINTED
         elif kind == "part":
-            word = (word or "") + _PRINTED
+            word = (word or "") + _PART_TEXT
         elif kind in ("name", "braced"):
             word = (word or "") + "\0" + token[kind]
         elif kind in ("single", "escaped", "text"):
@@ -419,9 +426,11 @@ def _inert_words(command, pos=0, depth=0):
                 words = []
             if kind == "close":
                 return (commands, pos) if depth else (None, pos)
-    if quoted or depth:
+    commands.append(words if word is None else [*words, (word, bare)])
+    if quoted or depth or any(_PART_TEXT in text for one in commands for text, _ in one
+                              if (one[1:] if one[0] == ("do", True) else one)[:1] != [("echo", True)]):
         return None, pos
-    return [*commands, words if word is None else [*words, (word, bare)]], pos
+    return commands, pos
 
 
 def _plain_variables(commands):
@@ -512,15 +521,17 @@ def _is_inert(words, names):
 
 
 def without_git_names(command):
-    """`command` with the two git spellings above made unlike a folder and a copy, for the
+    """`command` with the git spellings above made unlike a folder and a copy, for the
     machine-config check, and only when every word of every command in it is proven inert. The rest
     of the text, `/$b` included, stays for that check to judge."""
     if "git" not in command or len(command) > TEXT_ONLY_LIMIT or re.search(r"[\0\1\r]", command) or not (
-            _REVISION_PATH_RE.search(command) or _COMMIT_DATE_RE.search(command)):
+            _REVISION_PATH_RE.search(command) or _COMMIT_DATE_RE.search(command) or _CI_BRANCH_RE.search(command)):
         return command
     names, others = _inert_commands(command)
     if names is None or not all(_is_inert(words, names) for words in others):
         return command
+    if not _NO_CI_BRANCH_RE.search(re.sub(r"[\"'\\]", "", command)):
+        command = _CI_BRANCH_RE.sub(r"\1_", command)
     return _COMMIT_DATE_RE.sub(r"\1_", _REVISION_PATH_RE.sub(r"\1,", command))
 
 
@@ -643,7 +654,8 @@ def without_shown_paths(command):
         return command
     before, after = (_inert_words(_PIPE_STATUS_RE.sub("0", text))[0] for text in (command, masked))
     names, others = _show_variables(before or [])
-    if before is None or after is None or names is None:
+    if before is None or after is None or names is None or any(
+            _PART_TEXT in text for words in before for text, _ in words):
         return command
     for (program, bare), *args in others:
         if not bare or program not in _BESIDE_SHOW or not names.keys() >= set(
