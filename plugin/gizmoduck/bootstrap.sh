@@ -44,6 +44,8 @@ while [ -n "$REST" ]; do
   REST="${REST#*:}"
 done
 export PATH="${CLEAN:-/dev/null}"
+# A python without -I, such as one in a package's own script, would load modules from these.
+unset PYTHONPATH PYTHONHOME
 
 # The directory of this file. Piped into bash there is no file, and $0 is bash. Where the answer
 # is wrong, the digest below keeps a bootstrap.py that is somebody else's from being run.
@@ -129,7 +131,7 @@ fi
 # HERE can be anybody's folder, so nothing found there is run on the strength of its name.
 # The python that was found does the check, so no sha256sum is needed, and it runs the very
 # bytes it checked. They are compared with LF line endings, whatever the checkout has.
-RELEASED="7368de90e3acb1ef761bd03d0089244f4f69c51f53e47267349a229a905575e3"
+RELEASED="e7cd6f6f91d1b9363a5823d1b3dc2a69dae47af3f7d2c2f339198d691b200829"
 RUN="import hashlib, sys; path, want = sys.argv[1:3]; data = open(path, 'rb').read().replace(b'\r\n', b'\n'); hashlib.sha256(data).hexdigest() == want or (sys.stderr.write('!! ' + ascii(path) + ' is not the bootstrap.py this launcher was released with, so it was not run.\n!! Reinstall the gizmoduck plugin. After a change in a clone, run scripts/bootstrap-digests.py.\n'), sys.exit(2)); sys.argv[:3] = [path]; __file__ = path; exec(compile(data, path, 'exec'))"
 
 # The `+` form is for bash before 4.4, where an empty "$@" is unset.

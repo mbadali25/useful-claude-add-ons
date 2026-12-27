@@ -268,26 +268,32 @@ read entries under any `## [` heading.
 - gizmoduck 0.5.13: re-bump only - the plugin changed again before it shipped, so 0.5.14 replaces it
 - gizmoduck 0.5.14: re-bump only - a review fix changed the plugin before it shipped, so 0.5.15 replaces it
 - gizmoduck 0.5.15: re-bump only - a second review fix changed the plugin before it shipped, so 0.5.16 replaces it
+- gizmoduck 0.5.16: re-bump only - a third review fix changed the plugin before it shipped, so 0.5.17 replaces it
 - localgpu 0.1.23: re-bump only - a review fix changed the plugin before it shipped, so 0.1.24 replaces it
 - localgpu 0.1.24: re-bump only - a second review fix changed the plugin before it shipped, so 0.1.25 replaces it
+- localgpu 0.1.25: re-bump only - a third review fix changed the plugin before it shipped, so 0.1.26 replaces it
 
-### Changed - localgpu 0.1.25 - the bootstrap's steps are in Python (CLDDEV-359)
+### Changed - localgpu 0.1.26 - the bootstrap's steps are in Python (CLDDEV-359)
 
 - **Summary.** The localgpu setup script does the same six steps as before, now from one Python file that Linux, macOS, Git Bash and PowerShell share.
 - `bootstrap.sh` and `bootstrap.ps1` keep their names and options and start `bootstrap.py`. It runs isolated, so nothing is loaded from the folder it is run in.
 - Both launchers run `bootstrap.py` only if its sha256 is the one written in them, so a launcher evaluated by another script cannot run somebody else's. `bootstrap.py` checks the files pip installs from its folder the same way. A locally edited copy is refused; in a clone, run `scripts/bootstrap-digests.py` after a change.
 - Relative and empty PATH entries are dropped at the start, for every program it starts too.
+- `PYTHONPATH` and `PYTHONHOME` are cleared at the start, and pip runs from a system folder, so no Python that an install starts loads modules from the current folder.
+- Known limit: evaluated by another script instead of run as a file, a launcher can take another folder for its own and install from an exact copy of the plugin there.
 - Without a Python 3, or without `bootstrap.py`, both say so and change nothing. Before, a machine with no Python got as far as installing Ollama first.
 - The Ollama install script is downloaded whole before it runs, and a user PATH with `%NAME%` parts keeps its registry type.
 - `bootstrap.sh` now stops when the test embedding holds no numbers, and names the GPU on an old driver, as `bootstrap.ps1` always did.
 - `scripts/_test/bootstrap-port.py` compares the old and new scripts: output, programs started, requests and files.
 
-### Changed - gizmoduck 0.5.16 - the bootstrap's steps are in Python (CLDDEV-359)
+### Changed - gizmoduck 0.5.17 - the bootstrap's steps are in Python (CLDDEV-359)
 
 - **Summary.** The gizmoduck installer behaves as before, now from one Python file started by `bootstrap.sh` or `bootstrap.ps1`.
 - It needs Python 3.6 or later. On a bare Linux image `./bootstrap.sh` with no options installs `python3` through apt first; every other run says what is missing and changes nothing.
 - Both launchers run `bootstrap.py` only if its sha256 is the one written in them, so a launcher evaluated by another script cannot run somebody else's. `bootstrap.py` checks `scripts/defender-exclusions.ps1` the same way. In a clone, run `scripts/bootstrap-digests.py` after a change.
 - Relative and empty PATH entries are dropped at the start, so `sudo`, `env` and `timeout` cannot start an `apt-get` or `git` from the current folder.
+- `PYTHONPATH` and `PYTHONHOME` are cleared at the start, and pip runs from a system folder, so no Python that an install starts loads modules from the current folder.
+- Known limit: evaluated by another script instead of run as a file, a launcher can take another folder for its own and install from an exact copy of the plugin there.
 - The trivy install script is downloaded whole before it runs, and a user PATH with `%NAME%` parts keeps its registry type.
 - Both existing suites run every case on the old scripts and on the new code, with the same input and expected result.
 

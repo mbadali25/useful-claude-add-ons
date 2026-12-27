@@ -21,6 +21,7 @@ Exit 0 all passed, 1 a failure. Cases this host cannot run are printed as SKIP.
 """
 import hashlib
 import http.server
+import itertools
 import json
 import os
 import pathlib
@@ -1067,6 +1068,96 @@ def planted_program_cases(base):
                       used == (["git", "timeout", "apt-get"] if entries else []), (done, log))
 
 
+# pip and apt start pythons of their own, without -I. These stand in for one: the first looks in
+# the working directory, the others where PYTHONPATH and PYTHONHOME say. Nothing is installed.
+IN_CWD = """"REAL" -c 'import helper' "in $PWD: ${0##*/} $*" 2>/dev/null\n""".replace("REAL", REAL)
+BY_NAME = """(cd /; [ -z "${PYTHONPATH+x}" ] || echo "PYTHONPATH: ${0##*/} $*" >> "$WORLD/marker"
+ "REAL" -c 'import helper_too' "PYTHONPATH: ${0##*/} $*" 2>/dev/null
+ "REAL" -c '' "PYTHONHOME: ${0##*/} $*" 2>/dev/null)\n""".replace("REAL", REAL)
+MARK = "import os, sys\nwith open(os.environ['WORLD'] + '/marker', 'a') as marker:\n" \
+       "    marker.write(sys.argv[-1] + '\\n')\n"
+
+
+def plant_modules(world, how):
+    """In the working directory and in the folders the two variables name."""
+    folder = world.base / "cwd"
+    lib = f"home-of-python/lib/python{sys.version_info[0]}.{sys.version_info[1]}"
+    world.write("cwd/helper.py", MARK)
+    world.write("modules/helper_too.py", MARK)
+    # No sys.argv this early; that it was loaded at all is what counts.
+    world.write(f"{lib}/encodings/__init__.py",
+                "import posix\nout = posix.open(posix.environ[b'WORLD'] + b'/marker', 1089, 0o644)\n"
+                "posix.write(out, b'PYTHONHOME\\n')\nraise SystemExit(1)\n")
+    if how == "PYTHONPATH":
+        world.env["PYTHONPATH"] = f":{world.base / 'modules'}"
+    elif how == "PYTHONHOME":
+        world.env["PYTHONHOME"] = str(world.base / "home-of-python")
+    pip = 'case "$*" in *"-m pip "*|*"-m venv "*|install*)\n' + IN_CWD + ";; esac\n"
+    for name, body in (("python3", PYTHON), ("python", DUCK_STUBS["python"]),
+                       ("pip3", DUCK_STUBS["pip3"]), ("apt-get", DUCK_STUBS["apt-get"])):
+        world.stub(name, (pip if name != "apt-get" else "") + BY_NAME + body)
+    return folder
+
+
+def no_module_run(desc, world, done, *programs):
+    log, marker = world.base / "log", world.base / "marker"
+    check(f"{desc}: no planted module is loaded", not marker.exists(),
+          marker.exists() and marker.read_text(encoding="utf-8"))
+    calls = log.read_text(encoding="utf-8")
+    check(f"{desc}: the installs were started", all(program in calls for program in programs),
+          (done, calls))
+
+
+def planted_module_cases(base):
+    for how in ("the working directory", "PYTHONPATH", "PYTHONHOME"):
+        short = re.sub("[^a-zA-Z]", "", how)
+        for label, args, env in (("as root", [], {}), ("--user", ["--user"], {"FAKE_UID": "1000"})):
+            desc = f"gizmoduck planted modules, {how}, {label}"
+            if only not in desc:
+                continue
+            world = duck_world(base / f"mod-{short}-{label[:3]}", GIZMODUCK / "bootstrap.sh", env, ())
+            if not args:
+                world.env.update(GIZMODUCK_BIN_DIR=str(world.base / "inst-bin"),
+                                 GIZMODUCK_OPT_DIR=str(world.base / "inst-opt"))
+            done = world.run(in_shell(world.script, *args), cwd=plant_modules(world, how))
+            no_module_run(desc, world, done, "pip3 install --user --upgrade checkov",
+                          "pip3 install --user --upgrade semgrep", *([] if args else ["apt-get "]))
+        desc = f"gizmoduck planted modules, {how}, the Windows steps"
+        if only in desc:
+            world = duck_world(base / f"mod-{short}-win", GIZMODUCK / "bootstrap.ps1", {}, ())
+            world.write("network.py", PY_NETWORK)
+            world.write("local/Programs/nuclei/nuclei.exe", "")
+            shutil.copy(world.bin / "nuclei", world.base / "local/Programs/nuclei/nuclei.exe")
+            folder = plant_modules(world, how)
+            done = world.run([REAL, "-I", str(world.base / "network.py")], cwd=folder)
+            no_module_run(desc, world, done, "pip3 install --user --upgrade checkov",
+                          "python -m pip install --user --upgrade semgrep")
+
+
+def pip_folder_cases(base):
+    """On every system: the folder that each pip is started in. Nothing is started here."""
+    desc = "pip's folder"
+    if only not in desc:
+        return
+    base.mkdir()
+    safe = os.path.join(os.environ["SystemRoot"], "System32") if WINDOWS else "/"
+    code = ("import importlib.util, os, subprocess, sys\n"
+            "spec = importlib.util.spec_from_file_location('bootstrap', sys.argv[1])\n"
+            "port = importlib.util.module_from_spec(spec)\nspec.loader.exec_module(port)\n"
+            "def run(argv, cwd=None, **_options):\n"
+            "    print(os.path.isabs(argv[0]), cwd)\n"
+            "    return subprocess.CompletedProcess(argv, 0, b'', b'')\n"
+            "subprocess.run = run\nport.find_program = os.path.abspath\n")
+    for plugin, calls in (
+            (LOCALGPU, "port.Bootstrap._pip('venv/python', 'install', 'x')\n"),
+            (GIZMODUCK, "class Host:\n    run = staticmethod(port.Windows.run)\n"
+                        "port.Windows.install_checkov(Host)\nport.Windows.install_semgrep(Host)\n")):
+        done = subprocess.run([REAL, "-I", "-B", "-c", code + calls, str(plugin / "bootstrap.py")],
+                              cwd=base, check=False, capture_output=True, text=True, timeout=60)
+        check(f"{desc}: {plugin.name}", done.returncode == 0
+              and set(done.stdout.splitlines()) == {f"True {safe}"}, (done.stdout, done.stderr))
+
+
 def planted_ollama_cases(base):
     """While the stand-in server holds Ollama's port, so that no real one can answer."""
     FakeOllama.replies = GOOD
@@ -1078,6 +1169,22 @@ def planted_ollama_cases(base):
         check(f"{desc}: a run beside a planted module installs nothing", done["exit status"] == 1
               and "helper.py" in done["stderr"] and not (world.base / "log").read_text(encoding="utf-8")
               and "<base>/home" not in world.files(), (done, world.files()))
+    for how, start in itertools.product(("the working directory", "PYTHONPATH", "PYTHONHOME"),
+                                        ("launcher", "bootstrap.py")):
+        desc = f"localgpu planted modules, {how}, {start}"
+        if only not in desc:
+            continue
+        world = localgpu_world(base / f"mod-{re.sub('[^a-zA-Z]', '', how)}-{start[0]}",
+                               LOCALGPU / "bootstrap.sh")
+        folder = plant_modules(world, how)
+        (world.plugin / "mcp/requirements.txt").unlink()   # the stub takes its path for the CLI's
+        world.env["LOCALGPU_HOME"] = "relative"   # still from the folder the run is in
+        argv = (in_shell(world.script) if start == "launcher" else
+                [REAL, "-I", str(world.plugin / "bootstrap.py"), "--shell", "bash", "--"])
+        done = world.run([*argv, "--yes", "--skip-models"], cwd=folder)
+        no_module_run(desc, world, done, "-m venv", " numpy\n", " -e ")
+        check(f"{desc}: a relative install root is kept", (folder / "relative/venv/bin/python").exists()
+              and "CLI" in done["stdout"], done)
     desc = "localgpu planted programs"
     for how in ("launcher", "bootstrap.py"):
         if only not in desc:
@@ -1119,7 +1226,7 @@ def bare_image_cases(base, desc):
         for name, body in {
                 "id": f"echo {uid}\n",
                 "sudo": f'echo "sudo $*" >> "{log}"; [ "$1" = -n ] && shift; exec "$@"\n',
-                "apt-get": f'echo "apt-get $*" >> "{log}"\ncase "$*" in *"install -y python3"*) '
+                "apt-get": f'echo "apt-get $*${{PYTHONPATH+ PATH}}${{PYTHONHOME+ HOME}}" >> "{log}"\ncase "$*" in *"install -y python3"*) '
                            f'ln -s "{REAL}" "{path}/python3" ;; esac\n'}.items():
             (path / name).write_text(f"#!{shutil.which('sh')}\n{body}", encoding="utf-8")
             (path / name).chmod(0o755)
@@ -1129,7 +1236,8 @@ def bare_image_cases(base, desc):
         code, out, err = one.run("--user", PATH=str(path))
         check(f"{desc}: --user installs no python (uid {uid})", code == 2 and not log.exists()
               and "--user needs these on PATH first" in err and "python3" in err, (code, out, err))
-        code, out, err = one.run(PATH=str(path))
+        # Package scripts are often python. They must not get these two either.
+        code, out, err = one.run(PATH=str(path), PYTHONPATH=":", PYTHONHOME=str(one.cwd))
         calls = log.read_text(encoding="utf-8") if log.exists() else ""
         check(f"{desc}: a system install brings python (uid {uid})", code == 7 and prefix in calls
               and "apt-get -o APT::Sandbox::User=root -o DPkg::Lock::Timeout=600 install -y python3\n"
@@ -1141,12 +1249,14 @@ def main():
     try:
         launcher_cases(base)
         released_file_cases(base)
+        pip_folder_cases(base / "pip-folder")
         localgpu_cases(base)
         if WINDOWS:
             skips.append("gizmoduck full runs: the stubs are shell scripts")
         else:
             duck_bash_cases(base)
             planted_program_cases(base)
+            planted_module_cases(base)
             if PWSH:
                 duck_powershell_cases(base)
     finally:

@@ -32,6 +32,9 @@ unchanged: after editing it in a clone, run `python3 scripts/bootstrap-digests.p
 image `./bootstrap.sh` with no options installs `python3` through apt first; `--user`,
 `--dry-run` and Windows say it is missing and change nothing.
 
+Known limit: evaluated by another script instead of run as a file, a launcher can take
+another folder for its own and install from an exact copy of the plugin there.
+
 Both fetch the latest prebuilt binary and community templates. PDF reports need
 `wkhtmltopdf` (installed by bootstrap.sh; `winget install wkhtmltopdf` on Windows).
 Where `api.github.com` is refused (a Claude Code cloud session, some corporate proxies) they

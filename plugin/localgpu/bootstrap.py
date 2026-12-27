@@ -33,6 +33,10 @@ EMBED_MODEL = "nomic-embed-text"
 CHAT_MODEL = "qwen2.5-coder:7b-instruct-q4_K_M"
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 WINDOWS = os.name == "nt"
+# pip starts pythons of its own, not all of them isolated, and those import from the current
+# directory. So pip is started here.
+SAFE_DIR = os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), "System32") \
+    if WINDOWS else "/"
 
 PATH_MARKER = "# Added by localgpu bootstrap - exposes the venv console scripts"
 VRAM_MARKER = "# Added by localgpu bootstrap"
@@ -102,15 +106,20 @@ def find_program(name):
     return None
 
 
-def clean_path():
+def clean_environment():
     """Keep only the absolute entries of PATH. find_program skips the others, but `env`,
     `timeout`, `sudo` and `sh` search PATH themselves, and there a relative or empty entry finds
-    a program in the current directory. An empty PATH would mean that directory too."""
+    a program in the current directory. An empty PATH would mean that directory too.
+
+    PYTHONPATH and PYTHONHOME go: pip, apt's scripts and some tools start a python without -I,
+    which would load modules from wherever these two say."""
+    for name in ("PYTHONPATH", "PYTHONHOME"):
+        os.environ.pop(name, None)
     parts = [part.strip('"') for part in os.environ.get("PATH", "").split(os.pathsep)]
     os.environ["PATH"] = os.pathsep.join(filter(os.path.isabs, parts)) or os.devnull
 
 
-def execute(argv, capture=True, merge=False, stdin=None):
+def execute(argv, capture=True, merge=False, stdin=None, cwd=None):
     """(exit status, output). The status is 127 when the program cannot be started."""
     sys.stdout.flush()
     options = {}
@@ -118,7 +127,7 @@ def execute(argv, capture=True, merge=False, stdin=None):
         options = {"stdout": subprocess.PIPE,
                    "stderr": subprocess.STDOUT if merge else subprocess.DEVNULL}
     try:
-        done = subprocess.run(argv, input=stdin, check=False, **options)
+        done = subprocess.run(argv, input=stdin, cwd=cwd, check=False, **options)
     except OSError as error:
         return 127, str(error) if merge else ""
     output = (done.stdout or b"").decode("utf-8", "replace").replace("\r\n", "\n")
@@ -421,7 +430,7 @@ class Bootstrap:  # pylint: disable=too-many-instance-attributes,too-many-public
                         known.add(part.lower())
                         merged.append(part)
             env["PATH"] = os.pathsep.join(merged)
-            clean_path()
+            clean_environment()
             if find_program("ollama"):
                 return True
             folders = [os.path.join(env[name], *rest) for name, rest in
@@ -520,8 +529,10 @@ class Bootstrap:  # pylint: disable=too-many-instance-attributes,too-many-public
     # --- Step 3: venv ---
 
     @staticmethod
-    def _pip(vpy, *args, quiet=False):
-        return execute([vpy, "-I", "-m", "pip", *args], capture=quiet)[0] == 0
+    def _pip(vpy, *args, capture=False):
+        """(exit status, output). The install root may be relative, so vpy too."""
+        return execute([os.path.abspath(vpy), "-I", "-m", "pip", *args], capture=capture,
+                       cwd=SAFE_DIR)
 
     def install_venv(self):
         self.step(f"3/6  Python venv at {self.shown(self.venv)}")
@@ -581,7 +592,9 @@ class Bootstrap:  # pylint: disable=too-many-instance-attributes,too-many-public
             os.makedirs(self.home, exist_ok=True)
         except OSError as error:
             self.die(f"Could not create {self.shown(self.home)}", str(error))
-        if execute([python, "-I", "-m", "venv", self.venv], capture=False)[0]:
+        # This starts pip too.
+        if execute([python, "-I", "-m", "venv", os.path.abspath(self.venv)], capture=False,
+                   cwd=SAFE_DIR)[0]:
             self.die(f"'{name} -I -m venv {venv}' failed.", *self.pick(
                 ["On Debian/Ubuntu the venv module is a separate package:",
                  "  sudo apt install python3-venv"],
@@ -652,7 +665,7 @@ class Bootstrap:  # pylint: disable=too-many-instance-attributes,too-many-public
             return
 
         def must_install(what, *args):
-            if not self._pip(vpy, "install", "--quiet", *args):
+            if self._pip(vpy, "install", "--quiet", *args)[0]:
                 self.die(f"pip could not install {what}.",
                          "Re-run it by hand to see the error:",
                          f"  {shown} -I -m pip install "
@@ -660,12 +673,12 @@ class Bootstrap:  # pylint: disable=too-many-instance-attributes,too-many-public
                                     for arg in args))
 
         # pip exits 0 whether or not it changed anything, so compare the frozen set.
-        before = execute([vpy, "-I", "-m", "pip", "freeze"])[1]
+        before = self._pip(vpy, "freeze", capture=True)[1]
         if numpy:
             self.skip(f"numpy already installed ({numpy})")
         else:
             self.info("Installing numpy into the venv ...")
-            self._pip(vpy, "install", "--quiet", "--upgrade", "pip", quiet=True)
+            self._pip(vpy, "install", "--quiet", "--upgrade", "pip", capture=True)
             must_install(f"numpy into {self.shown(self.venv)}", "numpy")
         if have_requirements:
             self.info(f"Installing {requirements} ...")
@@ -684,7 +697,7 @@ class Bootstrap:  # pylint: disable=too-many-instance-attributes,too-many-public
             self.info("Installing the localgpu CLI (editable) ...")
             must_install(f"the localgpu CLI from {self.shown(SCRIPT_DIR)}", "-e", SCRIPT_DIR)
 
-        if execute([vpy, "-I", "-m", "pip", "freeze"])[1] == before:
+        if self._pip(vpy, "freeze", capture=True)[1] == before:
             self.skip("Python dependencies already installed - pip changed nothing")
         else:
             numpy = execute([vpy, "-I", "-c", NUMPY_VERSION])[1]
@@ -1168,7 +1181,7 @@ def main(argv):
     if argv[:1] != ["--shell"] or argv[1:2] not in (["bash"], ["powershell"]) or "--" not in argv:
         print("Run bootstrap.sh or bootstrap.ps1; they start this file.", file=sys.stderr)
         return 2
-    clean_path()
+    clean_environment()
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="replace", newline="\n" if argv[1] == "bash" else None)

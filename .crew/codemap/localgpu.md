@@ -373,14 +373,16 @@ of them. `plugin/localgpu/bootstrap.sh` and `plugin/localgpu/bootstrap.ps1` find
 themselves, find a python, and pass the options on in the bash form after `--`.
 
 - **Isolated.** Every python run has `-I`, and PATH is cut to its absolute entries at the start of
-  `bootstrap.sh` and of `main()` (`clean_path`), for the children that search PATH themselves too,
-  so nothing is loaded from the directory the bootstrap is run in.
+  `bootstrap.sh` and of `main()` (`clean_environment`), for the children that search PATH themselves too,
+  so nothing is loaded from the directory the bootstrap is run in. PYTHONPATH and PYTHONHOME are
+  cleared there and venv and pip run in `SAFE_DIR`, for the pythons they start without `-I`.
 - **Only released files run.** Evaluated by another script, a launcher takes the wrong folder for
   its own. So it runs `bootstrap.py` only if the sha256 is the one written in the launcher; the
   python it found checks and runs the same bytes. `check_released()` does the same for what pip
   installs from that folder (`RELEASED`), refuses anything importable beside it, and removes
   compiled copies. Line endings and the version number do not count. After a change to any of
   these files run `scripts/bootstrap-digests.py`; `bootstrap-port.py` fails until then.
+  Known limit, accepted by the owner: an exact copy of the plugin in the wrong folder passes.
 - **`--shell` is the launcher used, not the operating system.** It picks option names in messages
   (`--verify-only` or `-VerifyOnly`), `curl | sh` or winget for Ollama, and where a setting is
   kept: profile files and a systemd drop-in for bash, the registry's User environment for

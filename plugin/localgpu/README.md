@@ -116,6 +116,8 @@ Anthropic Messages API can be pointed at the printed URL.
 
 The bootstrap runs and installs only the released files: after editing `bootstrap.py`, `cli/`
 or `mcp/` in a clone, run `python3 scripts/bootstrap-digests.py` at the root first.
+Known limit: evaluated by another script instead of run as a file, a launcher can take
+another folder for its own and install from an exact copy of the plugin there.
 
 The bootstrap installs the script **editable** (`pip install -e`), because
 `localgpu_cli.py` finds its sibling `mcp/` directory relative to its own
@@ -490,7 +492,7 @@ flowchart TB
         B2["2. Ollama installed<br/>[SCRIPT]"]
         B3["3. venv + numpy<br/>(+ mcp/requirements.txt,<br/>editable console script)<br/>[SCRIPT]"]
         B4["4. both models pulled<br/>(idempotent - checks<br/>/api/tags first)<br/>[SCRIPT]"]
-        B5["5. VRAM discipline:<br/>export OLLAMA_MAX_LOADED_MODELS=1<br/>plugin/localgpu/bootstrap.py:836-921<br/>[SCRIPT]"]
+        B5["5. VRAM discipline:<br/>export OLLAMA_MAX_LOADED_MODELS=1<br/>plugin/localgpu/bootstrap.py:849-934<br/>[SCRIPT]"]
         B6["6. VERIFY: real embed request,<br/>then 'ollama ps'<br/>[SCRIPT]"]
 
         B1 --> B2 --> B3 --> B4 --> B5 --> B6

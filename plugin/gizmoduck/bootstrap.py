@@ -37,8 +37,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # scripts/defender-exclusions.ps1, by its sha256. scripts/bootstrap-digests.py writes it.
 RELEASED_DEFENDER = "9b1d0ef08122ea6dc53b358437f78a2530c0bad10f21d9ad4be9807b68a8622f"
 ON_WINDOWS = os.name == "nt"
-# `python3 -m` imports from the current directory, and -I would turn off the user site that
-# `pip --user` installs into, so those runs start here instead.
+# `python3 -m` and the pythons that pip starts import from the current directory, and -I would
+# turn off the user site that `pip --user` installs into, so those runs start here instead.
 SAFE_DIR = os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), "System32") \
     if ON_WINDOWS else "/"
 
@@ -106,10 +106,15 @@ def find_program(name):
     return None
 
 
-def clean_path():
+def clean_environment():
     """Keep only the absolute entries of PATH. find_program skips the others, but `env`,
     `timeout`, `sudo` and `sh` search PATH themselves, and there a relative or empty entry finds
-    a program in the current directory. An empty PATH would mean that directory too."""
+    a program in the current directory. An empty PATH would mean that directory too.
+
+    PYTHONPATH and PYTHONHOME go: pip, apt's scripts and some tools start a python without -I,
+    which would load modules from wherever these two say."""
+    for name in ("PYTHONPATH", "PYTHONHOME"):
+        os.environ.pop(name, None)
     parts = [part.strip('"') for part in os.environ.get("PATH", "").split(os.pathsep)]
     os.environ["PATH"] = os.pathsep.join(filter(os.path.isabs, parts)) or os.devnull
 
@@ -693,7 +698,7 @@ class Posix:  # pylint: disable=too-many-instance-attributes,too-many-public-met
 
     def _pip_tool(self, name):
         if not self.already_installed(name, name):
-            self.run("pip3", "install", "--user", "--upgrade", name)
+            self.run("pip3", "install", "--user", "--upgrade", name, cwd=SAFE_DIR)
             self.link_user_script(name)
 
     def install_checkov(self):
@@ -1326,7 +1331,7 @@ class Windows:
         pip = next((name for name in ("pip3", "pip") if find_program(name)), None)
         if not pip:
             raise Failure("pip (Python) is required to install checkov")
-        self.run(pip, "install", "--user", "--upgrade", "checkov")
+        self.run(pip, "install", "--user", "--upgrade", "checkov", cwd=SAFE_DIR)
 
     def install_semgrep(self):
         if not find_program("python"):
@@ -1457,7 +1462,7 @@ def main(argv):
     if argv[:1] != ["--shell"] or argv[1:2] not in (["bash"], ["powershell"]) or "--" not in argv:
         warn("Run bootstrap.sh or bootstrap.ps1; they start this file.")
         return 2
-    clean_path()
+    clean_environment()
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="replace", newline="\n" if argv[1] == "bash" else None)
