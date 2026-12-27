@@ -261,6 +261,12 @@ read entries under any `## [` heading.
 - gizmoduck 0.5.11: re-bump only - not set by the CLDDEV-332 branch: main set it (commit bdc957d28) and the branch carried it until merging main's gizmoduck 0.5.12, so the check reads it as this branch's
 - gizmoduck 0.5.11: re-bump only - the version this branch carried from main before main moved to 0.5.12; the branch changes nothing in gizmoduck under 0.5.11
 
+### Fixed - crew 2.0.9 - CLDDEV-348: only one of two concurrent Stops takes the verify-gate lock
+
+- **Summary.** When two turns end at the same moment, only one verify gate now runs the checks, including on systems whose mkdir reports success to both (uutils coreutils, the default on Ubuntu 26.04).
+- The gate also creates a claim file inside the lock directory in no-overwrite mode, and reclaiming a stale lock uses the same step. If nobody can claim the lock, the checks run without it and say so.
+- Not covered: crew_codex_dev.py takes the same lock without writing a claim (CLDDEV-348).
+
 ### Fixed - crew 2.0.8 - CLDDEV-347: the hook launcher python check ignores the working directory
 
 - **Summary.** On Windows, the check crew uses to find a working python now runs with -I, so it uses the standard library only, whatever files the repo contains.
