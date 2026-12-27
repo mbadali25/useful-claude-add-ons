@@ -139,8 +139,8 @@ unset _t _src _why
 
 STUBS=""
 newstubs() {
-  STUBS="$TMP/stubs-$RANDOM"
-  "$REALTOOLS/mkdir" -p "$STUBS"
+  # mktemp, not $RANDOM: a repeated number would reuse an earlier case's stubs.
+  STUBS="$("$REALTOOLS/mktemp" -d "$TMP/stubs-XXXXXX")" || exit 2
   export PATH="$STUBS:$REALTOOLS"
 }
 stub() {
@@ -298,7 +298,9 @@ echo "=== typescript-language-server: the TypeScript it falls back to must ship 
 # 'npm_install_global typescript-language-server typescript' in
 # install_typescript_lsp_binary and the "fresh machine" cases below go red.
 fakenpm() {
-  export FAKE_NPM_ROOT="$TMP/npmroot-$RANDOM/lib/node_modules"
+  local base
+  base="$("$REALTOOLS/mktemp" -d "$TMP/npmroot-XXXXXX")" || exit 2
+  export FAKE_NPM_ROOT="$base/lib/node_modules"
   export FAKE_NPM_LOG="$FAKE_NPM_ROOT/../install.log"
   export FAKE_NPM_BIN="$STUBS"
   mkdir -p "$FAKE_NPM_ROOT"
@@ -854,8 +856,7 @@ newstubs
 # A fake go: 'go env' answers with a GOBIN under $TMP, 'go install' records the
 # module argument and drops the binary there. The case then asserts the module
 # was version-pinned - an unpinned '@latest' is exactly what this step refuses.
-GOBIN_DIR="$TMP/gobin-$RANDOM"
-"$REALTOOLS/mkdir" -p "$GOBIN_DIR"
+GOBIN_DIR="$("$REALTOOLS/mktemp" -d "$TMP/gobin-XXXXXX")" || exit 2
 GO_ARGS="$TMP/go-args"
 : > "$GO_ARGS"
 export GO_ARGS_FILE="$GO_ARGS" FAKE_GOBIN="$GOBIN_DIR"
@@ -881,8 +882,7 @@ check "sqls: says no database connection is configured" yes "$(case "$out" in *"
 # The count is read outside the subshell above, so run it once more un-captured
 # against a fresh GOBIN to see the counter move.
 newstubs
-GOBIN_DIR="$TMP/gobin-$RANDOM"
-"$REALTOOLS/mkdir" -p "$GOBIN_DIR"
+GOBIN_DIR="$("$REALTOOLS/mktemp" -d "$TMP/gobin-XXXXXX")" || exit 2
 export FAKE_GOBIN="$GOBIN_DIR"
 cat > "$STUBS/go" <<'EOF'
 #!/bin/sh
