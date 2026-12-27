@@ -264,6 +264,14 @@ read entries under any `## [` heading.
 - gizmoduck 0.5.11: re-bump only - not set by the CLDDEV-332 branch: main set it (commit bdc957d28) and the branch carried it until merging main's gizmoduck 0.5.12, so the check reads it as this branch's
 - gizmoduck 0.5.11: re-bump only - the version this branch carried from main before main moved to 0.5.12; the branch changes nothing in gizmoduck under 0.5.11
 
+### Fixed - crew 2.0.23 - batch: PR-1022
+
+#### Fixed - crew: the cloud guard accepts a counted listing assignment written without spaces (PR-1022)
+
+- **Summary.** The cloud guard no longer refuses a PowerShell line that counts a listing into a variable written without spaces and then runs a script.
+- One whole-line shape is accepted: `$name=(gci).Count` (also `+=`, `Get-ChildItem`, `.Length`), optionally followed by `; name.ps1 -Param value`, and only as a complete top-level PowerShell line.
+- An assignment written without spaces is now also read as the spaced form. That second reading can only add a refusal, so a few lines such as `$x=[int]5; echo apply` are now refused, as their spaced forms already were.
+
 ### Changed - crew 2.0.21 - CLDDEV-332: resolve-tools' map reader and report are Python
 
 - **Summary.** `crew` 2.0.21: `resolve-tools.sh` now reads the verify map and writes its table in Python, and says so and exits 1 when no working Python 3.6+ is found.
