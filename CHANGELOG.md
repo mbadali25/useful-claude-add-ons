@@ -261,6 +261,12 @@ read entries under any `## [` heading.
 - gizmoduck 0.5.11: re-bump only - not set by the CLDDEV-332 branch: main set it (commit bdc957d28) and the branch carried it until merging main's gizmoduck 0.5.12, so the check reads it as this branch's
 - gizmoduck 0.5.11: re-bump only - the version this branch carried from main before main moved to 0.5.12; the branch changes nothing in gizmoduck under 0.5.11
 
+### Fixed - crew 2.0.7 - CLDDEV-342: the trust guard judges brace lists
+
+- **Summary.** A copy, unpack, move or removal written with a brace list is now judged as the words it gives, so it cannot be used to reach a protected place.
+- The reading is asked last, only about a command every other rule allowed, so it can only add refusals. It shares the 4 s limit of the other readings; out of time, past its size limit or on any error it refuses.
+- Words that are only copied from are not taken for a folder to fill, and a move of one file onto another written with braces is allowed (CLDDEV-342).
+
 ### Changed - crew 2.0.6 - batch: CLDDEV-335
 
 #### Changed - crew: the notification hook's logic is in Python (CLDDEV-335)

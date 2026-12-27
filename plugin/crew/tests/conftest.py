@@ -70,14 +70,18 @@ def _repo_templates(tmp_path_factory):
 @pytest.fixture(autouse=True)
 def _older_trust_rules_alone(request, monkeypatch):
     """In the scope guard's older trust suites, what must be refused has to be by the older rules: the last
-    readings (CLDDEV-324, 339, 340) would hide a hole in them. They stay on for what must be allowed, and in
-    their own suite."""
+    readings (CLDDEV-324, 339, 340, 342) would hide a hole in them. They stay on for what must be allowed, and in
+    their own suite, where the brace lists (CLDDEV-342) are read only by the tests that name a list."""
     module = request.module.__name__.rpartition(".")[2]
-    if module.startswith("test_scope_guard_trust") and module != "test_scope_guard_trust_moves" and not re.search(
-            "allow|ordinary", request.node.name.partition("[")[0]):
+    name = request.node.name.partition("[")[0]
+    if not module.startswith("test_scope_guard_trust") or re.search("allow|ordinary", name):
+        return
+    if module != "test_scope_guard_trust_moves":
         monkeypatch.setattr(sys.modules["scope_moves"].Moved, "refusal", lambda *_args: None)
         monkeypatch.setattr(sys.modules["scope_moves"], "sed_refusal", lambda *_args: None)
         monkeypatch.setattr(sys.modules["scope_moves"], "given_refusal", lambda *_args: None)
+    if module != "test_scope_guard_trust_moves" or "list" not in name:
+        monkeypatch.setattr(sys.modules["scope_moves"], "listed_refusal", lambda *_args: None)
 
 
 @pytest.fixture(autouse=True)
