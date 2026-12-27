@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.25**: The installers use the shared Python selection when run from a clone.
 - **crew 2.0.23**: The cloud guard accepts a counted listing assignment written without spaces.
-- **crew 2.0.21 - CLDDEV-332**: Resolve-tools' map reader and report are Python. `crew` 2.0.21: `resolve-tools.sh` now reads the verify map and writes its table in Python, and says so and exits 1 when no working Python 3.6+ is found.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

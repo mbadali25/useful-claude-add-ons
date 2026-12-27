@@ -264,6 +264,14 @@ read entries under any `## [` heading.
 - gizmoduck 0.5.11: re-bump only - not set by the CLDDEV-332 branch: main set it (commit bdc957d28) and the branch carried it until merging main's gizmoduck 0.5.12, so the check reads it as this branch's
 - gizmoduck 0.5.11: re-bump only - the version this branch carried from main before main moved to 0.5.12; the branch changes nothing in gizmoduck under 0.5.11
 
+### Changed - crew 2.0.25 - batch: CLDDEV-336
+
+#### Changed - crew: the installers use the shared Python selection when run from a clone (CLDDEV-336)
+
+- **Summary.** Run from a clone of this repository with Python present, both installers now work out a flag-driven selection with the same Python code; from a single downloaded file or without Python nothing changes.
+- The interactive menu is not routed, and each installer keeps its own selection code as the fallback; `INSTALL_SHELL_SELECTION=1` forces it.
+- Repository tooling only: in the crew plugin, only one test's count of the installer's inline Python calls changed (CLDDEV-336).
+
 ### Fixed - crew 2.0.23 - batch: PR-1022
 
 #### Fixed - crew: the cloud guard accepts a counted listing assignment written without spaces (PR-1022)
