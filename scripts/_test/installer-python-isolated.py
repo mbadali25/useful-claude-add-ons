@@ -110,8 +110,8 @@ class Case:
                              PYTHONDONTWRITEBYTECODE="1")
         self.env.pop("PYTHONSAFEPATH", None)
 
-    def run(self, argv, desc, expect, **env):
-        done = GUARD.launch(argv, dict(self.env, **env), self.cwd, text=True)
+    def run(self, argv, desc, expect, env=None):
+        done = GUARD.launch(argv, env or self.env, self.cwd, text=True)
         seen = self.marker.read_text(encoding="utf-8") if self.marker.exists() else ""
         check(f"{desc}: imports nothing from the working directory", not seen,
               f"imported {seen.strip()}")
@@ -192,7 +192,7 @@ def powershell_cases(base):
         script.write_text(PS_STUBS + body.replace("@BASE@", str(one.base)), encoding="utf-8")
         one.run([pwsh, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
                  "-File", str(script)], desc, expect,
-                XDG_CACHE_HOME=str(one.base / "xdg-cache"))
+                env=dict(one.env, XDG_CACHE_HOME=str(one.base / "xdg-cache")))
 
     real = sys.executable
     call_real = f"function python3 {{ & '{real}' @args }}\n"
