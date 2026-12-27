@@ -927,7 +927,9 @@ def _commit_line(root, before_head):
 # `.passes.json`, `.record.json`, `.timings.json` and `.verify-verified-at`,
 # and every valid run was exit 8. Those files cannot be set aside: the
 # verified marker steers the gate. So the run takes the gate's OWN lock, the
-# way a second gate would: `mkdir .crew/.verify-gate.lock`, then a `deadline`
+# way a second gate would: `mkdir .crew/.verify-gate.lock`, an exclusive-create
+# `claim` inside it (CLDDEV-348: not every host's `mkdir` is atomic, so the
+# claim decides who holds it - verify-gate.sh lock_take), then a `deadline`
 # past the run's timeout, a `token`, and an `owner` line the gate can ask the
 # liveness of. A Stop that finds it backs off with exit 0 and says "NOTHING
 # WAS VERIFIED this turn" (verify-gate.sh lock_back_off); a dead holder is
@@ -960,6 +962,45 @@ def _write_lock_file(path, text):
     os.replace(tmp, path)
 
 
+def _take_lock(lock):
+    """verify-gate.sh `lock_take`, step for step. "ours": this call made the
+    directory and created `claim` in it. "held": the directory is there, or a
+    rival claimed it. "unclaimable": nothing can be written inside it and no
+    holder was seen. An unclaimed directory is removed before anything else
+    (`rmdir`, so one with something in it is left), then the take is retried,
+    at most three times. An OSError from `mkdir` other than EEXIST is raised."""
+    claim = os.path.join(lock, "claim")
+    for _ in range(3):
+        try:
+            os.mkdir(lock)
+        except FileExistsError:
+            return "held"
+        try:
+            with open(claim, "x", encoding="ascii"):
+                pass
+            return "ours"
+        except OSError:
+            if os.path.lexists(claim):
+                return "held"
+        try:
+            os.rmdir(lock)
+            continue
+        except OSError:
+            if os.path.lexists(claim):
+                return "held"
+            if os.path.isdir(lock):
+                return "unclaimable"
+    return "unclaimable"
+
+
+def _drop_made(made):
+    if made:
+        try:
+            os.rmdir(made)
+        except OSError:
+            pass
+
+
 def hold_gate(root, timeout):
     """Take the Stop gate's lock for this run. Returns (held, problem): `held`
     is (lock path, token, crew dir if this created it) to pass to
@@ -978,17 +1019,25 @@ def hold_gate(root, timeout):
             made = crew
         waited = time.monotonic() + LOCK_WAIT_S
         while True:
-            try:
-                os.mkdir(lock)
+            state = _take_lock(lock)
+            if state == "ours":
                 took = True
                 break
-            except FileExistsError:
-                if time.monotonic() >= waited:
-                    return None, lambda: unavailable(
-                        "gate-busy", f"the Stop gate's lock {GATE_LOCK} is still held (a gate "
-                                     f"run, or another Codex run) after {LOCK_WAIT_S}s; nothing "
-                                     "was launched")
-                time.sleep(LOCK_POLL_S)
+            if state == "unclaimable":
+                # The gate runs its checks unlocked here. A run cannot: with no
+                # lock held, its Stop gate would rewrite the records mid-run.
+                _drop_made(made)
+                return None, lambda: unavailable(
+                    "failed", f"the Stop gate's lock {GATE_LOCK} could not be claimed (nothing "
+                              "can be written inside it) and no holder was seen; nothing was "
+                              "launched")
+            if time.monotonic() >= waited:
+                _drop_made(made)
+                return None, lambda: unavailable(
+                    "gate-busy", f"the Stop gate's lock {GATE_LOCK} is still held (a gate "
+                                 f"run, or another Codex run) after {LOCK_WAIT_S}s; nothing "
+                                 "was launched")
+            time.sleep(LOCK_POLL_S)
         token = f"codex-dev-{os.getpid()}-{int(time.time())}-{os.urandom(4).hex()}"
         _write_lock_file(os.path.join(lock, "deadline"),
                          str(int(time.time()) + int(timeout) + LOCK_MARGIN_S))
@@ -999,11 +1048,7 @@ def hold_gate(root, timeout):
     except OSError as exc:
         if took:
             shutil.rmtree(lock, ignore_errors=True)
-        if made:
-            try:
-                os.rmdir(made)
-            except OSError:
-                pass
+        _drop_made(made)
         why = f"the Stop gate's lock could not be taken: {exc}"
         return None, lambda: unavailable("failed", why)
     return (lock, token, made), None
@@ -1022,11 +1067,7 @@ def release_gate(held):
         mine = False
     if mine and not os.path.islink(lock):
         shutil.rmtree(lock, ignore_errors=True)
-    if made:
-        try:
-            os.rmdir(made)
-        except OSError:
-            pass
+    _drop_made(made)
 
 
 def _snapshot(root, branch):
