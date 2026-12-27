@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.14 - CLDDEV-351**: How the verify gate reads its search path. The verify gate works from real directory paths when it chooses where to look for its tools, and reports UNKNOWN when it cannot read a path it needs.
 - **crew 2.0.13 - CLDDEV-337**: The Stop gate starts far fewer processes. The check that runs when a turn ends is faster, most noticeably on Windows; what it decides, prints and records is meant to be unchanged.
-- **crew 2.0.12**: A Codex dev run claims the Stop gate lock the way the gate does.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
