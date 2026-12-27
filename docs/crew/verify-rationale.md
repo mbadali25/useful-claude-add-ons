@@ -36,6 +36,10 @@ CLDDEV-331: scripts/_test/lsp-stack-tools.sh and scripts/_test/web-testing.sh ra
 
 CLDDEV-347 (2026-12-26): the localgpu, gizmoduck and claude-obsidian installers can be started from any directory, and `python -c` or `python -m` without `-I` imports modules from it. scripts/_test/installer-python-isolated.py lifts the functions that call Python out of the .sh and .ps1 files, runs them in a directory of modules that only write a marker, and checks that no marker appears and that each function still gives its normal answer. It then reads every file for an inline call without `-I`, which is the only cover for the calls no case reaches. It installs nothing. 47s measured once on a Windows 11 host, priced at 60; most of it is creating virtual environments.
 
+## bootstrap-port
+
+CLDDEV-359 (2026-12-27): the steps of the localgpu and gizmoduck bootstraps moved from bash and PowerShell into two bootstrap.py files. scripts/_test/bootstrap-port.py runs the scripts as they were and today's in two equal temporary homes and compares the exit status, both outputs, every program started, every request to a fake Ollama and every file left behind; then it checks the launchers alone (isolation from the working directory, no python, no bootstrap.py, piped in, a bootstrap.py that is not the released one), and that no python an install starts loads a module planted in the working directory, PYTHONPATH or PYTHONHOME. It also fails when a digest from scripts/bootstrap-digests.py is out of date, so the rule covers every file that has one. Every program that could install or download is a stub. The full runs need a POSIX host, since the stubs are shell scripts; Windows compares the runs that change nothing, and the launchers under both PowerShells and Git Bash.
+
 ## installer-selection
 
 CLDDEV-336 (2026-12-26): scripts/_test/installer-selection.py gives the same choices to both shipped installers and to scripts/installer_selection.py and compares every printed line. Nothing calls that module yet, so this rule is what keeps it true until the installers do. 90s measured once on a Windows 11 host, most of it 35 Git Bash dry runs, four at a time.

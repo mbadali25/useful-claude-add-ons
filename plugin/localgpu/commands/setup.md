@@ -66,6 +66,9 @@ bash "${CLAUDE_PLUGIN_ROOT}/bootstrap.sh"          # Linux, macOS, WSL
 pwsh -File "${CLAUDE_PLUGIN_ROOT}/bootstrap.ps1"   # Windows
 ```
 
+Both start `bootstrap.py` beside them, which holds the steps, so a Python 3 has to be on
+PATH (3.9 or newer for the venv); without one they say so and change nothing.
+
 It creates `$LOCALGPU_HOME/venv`, installs the indexer's dependencies into it,
 installs the `localgpu` console script **editable** into that venv, creates
 `$LOCALGPU_HOME/index/`, sets `OLLAMA_MAX_LOADED_MODELS=1`, and finishes by

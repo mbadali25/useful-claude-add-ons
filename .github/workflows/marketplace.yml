@@ -236,6 +236,10 @@ jobs:
       # are run in. Lifts functions from the .sh and .ps1 files; installs nothing.
       - name: Installer Python isolation suite
         run: python3 scripts/_test/installer-python-isolated.py
+      # CLDDEV-359: the localgpu and gizmoduck bootstraps, as they were and in Python, run
+      # beside stubs and compared. Installs nothing.
+      - name: Bootstrap port parity suite
+        run: python3 scripts/_test/bootstrap-port.py
       # Guards the guard below: the PowerShell step only catches a typo'd cmdlet for
       # names that are not exempt, and $externallyProvided is where a name stops being
       # checked. Left flat, the 23 Exchange/AD entries exempted those names repo-wide.
@@ -383,6 +387,9 @@ jobs:
       - name: Installer Python isolation suite
         if: runner.os == 'Windows'
         run: python scripts/_test/installer-python-isolated.py
+      - name: Bootstrap port parity suite, Git Bash and both PowerShells
+        if: runner.os == 'Windows'
+        run: python scripts/_test/bootstrap-port.py
       - name: Vault hook Python isolation suite
         if: runner.os == 'Windows'
         run: python plugin/obsidian-vault/hooks/scripts/_test/test_probe_isolated.py
