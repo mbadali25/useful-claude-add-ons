@@ -36,6 +36,10 @@ and the `if:` of each check-marketplace.py step:
 A job name this suite cannot evaluate is a failure ("could not tell"), never
 a pass.
 
+The main-push cap (cap_problems): the jobs of pytest-crew.yml that can run at the
+same time on a push to main add up to at most MAIN_PUSH_CAP legs, with
+CREW_RUNNER set or not, and no other event is held below its number of legs.
+
 REQUIRED mirrors main's branch protection as read with
 `gh api repos/mbadali25/useful-claude-add-ons/branches/main/protection/required_status_checks`
 on 2026-11-11. Change both together.
@@ -45,6 +49,9 @@ Run: python3 scripts/_test/draft-check-name.py
 
 from __future__ import annotations
 
+import copy
+import itertools
+import json
 import os
 import re
 import sys
@@ -77,19 +84,24 @@ SCENARIOS = (
     ("a push to main", None, "push", "", False),
     ("a manual run", None, "workflow_dispatch", "", False),
 )
+RUNNER = "vars.CREW_RUNNER"
+CAP_WORKFLOW = "pytest-crew.yml"
+MAIN_PUSH_CAP = 8
+# Matrix jobs whose legs only the select job knows: the most they can be.
+MAX_LEGS = {"test-combined": 12, "test-wallclock": 6}
 _WORDS = {"and", "or", "True", "False", "None"}
 TRIGGER_TYPES = ("opened", "synchronize", "reopened", "ready_for_review")
 
 
-def evaluate(expr, draft, event, base):
-    """Evaluate a GitHub expression over the three contexts this workflow
-    uses (`&&`, `||`, ==, !=, parentheses, string and true/false literals).
+def evaluate(expr, draft, event, base, runner=""):
+    """Evaluate a GitHub expression over the four contexts these workflows
+    use (`&&`, `||`, ==, !=, parentheses, string, number and true/false literals).
     Returns (value,) or None when it cannot be told; None is never a pass."""
     text = str(expr).strip()
     if text.startswith("${{") and text.endswith("}}"):
         text = text[3:-2].strip()
     text = (text.replace(DRAFT, repr(draft)).replace(EVENT, repr(event))
-            .replace(BASE, repr(base)))
+            .replace(BASE, repr(base)).replace(RUNNER, repr(runner)))
     text = re.sub(r"\btrue\b", "True", text)
     text = re.sub(r"\bfalse\b", "False", text)
     text = text.replace("&&", " and ").replace("||", " or ")
@@ -97,7 +109,7 @@ def evaluate(expr, draft, event, base):
     if re.sub(r"==|!=|[()\s]", "", bare) and any(
             w not in _WORDS for w in re.findall(r"[A-Za-z_][A-Za-z_.]*", bare)):
         return None
-    if re.search(r"[^A-Za-z_.=!()\s]", bare):
+    if re.search(r"[^A-Za-z0-9_.=!()\s]", bare):
         return None
     try:
         return (eval(text, {"__builtins__": {}}, {}),)  # pylint: disable=eval-used  # nosec - whitelisted above
@@ -197,6 +209,121 @@ def problems(doc: dict, wf: str) -> list:
             if not want_pending and not any(full_ran):
                 out.append(f"{where}: {label} runs no full check-marketplace.py step")
     return out
+
+
+def values(raw, draft, event, base):
+    """A matrix key's values: a list, or a fromJSON() expression. None when it
+    cannot be told."""
+    if isinstance(raw, list):
+        return raw
+    match = re.fullmatch(r"\$\{\{\s*fromJSON\((.*)\)\s*\}\}", str(raw).strip())
+    got = evaluate(match.group(1), draft, event, base) if match else None
+    try:
+        out = json.loads(got[0]) if got else None
+    except (TypeError, ValueError):
+        return None
+    return out if isinstance(out, list) else None
+
+
+def width(job_id, job, event, runner):
+    """(the most legs of this job that run at once, its legs); None parts when
+    it cannot be told."""
+    strategy = job.get("strategy") or {}
+    legs = MAX_LEGS.get(job_id)
+    if legs is None:
+        legs = 1
+        for raw in (strategy.get("matrix") or {}).values():
+            got = values(raw, None, event, "")
+            if got is None:
+                return None, None
+            legs *= len(got)
+    if "max-parallel" not in strategy:
+        return legs, legs
+    got = evaluate(strategy["max-parallel"], None, event, "", runner)
+    if got is None or isinstance(got[0], bool) or not isinstance(got[0], int) or got[0] < 1:
+        return None, None
+    return min(legs, got[0]), legs
+
+
+def needs_of(jobs, job_id):
+    """Every job that must finish before job_id starts."""
+    direct = (jobs.get(job_id) or {}).get("needs") or []
+    direct = [direct] if isinstance(direct, str) else direct
+    out = set(direct)
+    for name in direct:
+        out |= needs_of(jobs, name)
+    return out
+
+
+def cap_problems(doc: dict, wf: str) -> list:
+    out = []
+    jobs = doc.get("jobs") or {}
+    before = {j: needs_of(jobs, j) for j in jobs}
+    for runner in ("", "self-hosted"):
+        at_once = {}
+        for job_id, job in jobs.items():
+            wide, _ = width(job_id, job, "push", runner)
+            if wide is None:
+                out.append(f"{wf}: job {job_id}: could not tell how many legs run at once")
+                return out
+            at_once[job_id] = wide
+        # The widest set of jobs none of which waits for another.
+        peak, group = max(
+            (sum(at_once[j] for j in some), some)
+            for size in range(1, len(jobs) + 1) for some in itertools.combinations(jobs, size)
+            if not any(a in before[b] or b in before[a] for a, b in itertools.combinations(some, 2)))
+        if peak > MAIN_PUSH_CAP:
+            out.append(f"{wf}: a push to main can run {peak} jobs at once, over the cap of "
+                       f"{MAIN_PUSH_CAP} (CREW_RUNNER {runner!r}): {', '.join(group)}")
+    for event in ("pull_request", "schedule", "workflow_dispatch"):
+        for job_id, job in jobs.items():
+            wide, legs = width(job_id, job, event, "")
+            if wide != legs:
+                out.append(f"{wf}: job {job_id} is held to {wide} of its {legs} legs on {event}; "
+                           "the cap is for a push to main only")
+    return out
+
+
+def workflow(wf: str) -> dict:
+    with open(os.path.join(WFDIR, wf), encoding="utf-8") as fh:
+        return yaml.safe_load(fh)
+
+
+def sabotage(wf, edit):
+    """This repo's own workflow with one thing broken."""
+    doc = copy.deepcopy(workflow(wf))
+    edit(doc)
+    return doc
+
+
+def _set(*path):
+    """An edit that sets doc[path[0]]...[path[-2]] to path[-1]."""
+    def edit(doc):
+        for key in path[:-2]:
+            doc = doc[key]
+        doc[path[-2]] = path[-1]
+    return edit
+
+
+def _no_max_parallel(doc):
+    del doc["jobs"]["crew-windows-default"]["strategy"]["max-parallel"]
+
+
+CREW = "pytest-crew.yml"
+# (label, the check, workflow, edit, text the failure must contain)
+REPO_SABOTAGE = (
+    ("a main push with an uncapped matrix fails", cap_problems, CREW, _no_max_parallel,
+     "over the cap of 8"),
+    ("a main push with an uncapped wallclock matrix fails", cap_problems, CREW,
+     _set("jobs", "crew-windows-wallclock", "strategy", "max-parallel", 3),
+     "can run 10 jobs at once"),
+    ("a main push one job over the cap fails", cap_problems, CREW,
+     _set("jobs", "crew-windows-slow", "strategy", "max-parallel",
+          "${{ " + EVENT + " == 'push' && 2 || 3 }}"), "can run 9 jobs at once"),
+    ("a cap that also holds PRs back fails", cap_problems, CREW,
+     _set("jobs", "crew-windows-default", "strategy", "max-parallel", 2),
+     "held to 2 of its 12 legs on pull_request"),
+)
 
 
 def repo_problems() -> tuple:
@@ -324,7 +451,17 @@ def main() -> int:
     else:
         print(f"PASS: this repo's workflows ({found} --pending-bump job(s), none can "
               "satisfy a required context from a draft run)")
-    total = len(CASES) + 1
+    for label, check, wf, edit, text in REPO_SABOTAGE:
+        got = check(sabotage(wf, edit), wf)
+        ok = any(text in p for p in got)
+        print(f"{'PASS' if ok else 'FAIL'}: {label}" + ("" if ok else f" -> {got}"))
+        failed += not ok
+    got = cap_problems(workflow(CAP_WORKFLOW), CAP_WORKFLOW)
+    print("FAIL: this repo's main-push cap:\n  " + "\n  ".join(got) if got else
+          "PASS: this repo's push to main "
+          f"runs at most {MAIN_PUSH_CAP} {CAP_WORKFLOW} jobs at once")
+    failed += bool(got)
+    total = len(CASES) + len(REPO_SABOTAGE) + 2
     print(f"draft-check-name: {total - failed} passed, {failed} failed")
     return 1 if failed else 0
 
