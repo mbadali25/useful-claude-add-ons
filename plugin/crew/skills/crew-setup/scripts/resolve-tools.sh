@@ -27,7 +27,10 @@ if [ -z "$TOOLS" ]; then
     # stderr is NOT redirected to /dev/null here any more. It used to be, and
     # that is what turned an unreadable map into "nothing to resolve": the
     # named refusal below would have gone to the same place as a traceback.
-    TOOLS=$("$PY" - <<'PY'
+    #
+    # -I: standard library only, never a file of the repo being inspected.
+    # -X utf8: a tool name may hold any character, whatever the code page.
+    TOOLS=$("$PY" -I -X utf8 - <<'PY'
 import json, os, re, shlex, sys
 seen, out = set(), []
 try: cfg = json.load(open(".crew/verify.json"))
@@ -118,10 +121,13 @@ PY
     # represent"; the PARSE_ERROR above says which entry. Fail closed rather
     # than print a tool table derived from junk tokens - the table is what a
     # user pastes back into verify.json, so a wrong row here becomes a wrong
-    # rule there. Any other non-zero status leaves TOOLS empty and falls
-    # through to the "nothing to resolve" exit below, unchanged.
+    # rule there. Any other non-zero status means the scan itself failed,
+    # which is not "nothing to resolve" either.
     if [ "$PY_STATUS" -eq 4 ]; then
       echo "resolve-tools: refusing to resolve tools from .crew/verify.json - it names a command crew cannot represent (see the PARSE_ERROR above). Fix that entry first; verify-gate.sh refuses the same map." >&2
+      exit 2
+    elif [ "$PY_STATUS" -ne 0 ]; then
+      echo "resolve-tools: could not read the commands in .crew/verify.json (python exited $PY_STATUS, see above), so no tool was looked up" >&2
       exit 2
     fi
   fi
@@ -144,12 +150,29 @@ esac
 printf '%-18s %-10s %s\n' "TOOL" "WHERE" "USE THIS IN verify.json"
 printf '%-18s %-10s %s\n' "----" "-----" "-----------------------"
 
+# A plain tool name, or a path to one. Spelled out rather than as
+# ranges, so no locale can widen it.
+is_plain_name() {
+  case "$1" in
+    ""|-*|*[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._+/-]*) return 1 ;;
+  esac
+}
+
+# The name is an argument to a fixed script, never part of the script's text.
+# MSYS_NO_PATHCONV: Git Bash would turn a name like /usr/bin/x into C:/...
+in_wsl() {
+  # shellcheck disable=SC2016  # expanded by the WSL shell, on purpose
+  MSYS_NO_PATHCONV=1 wsl.exe -e sh -lc 'command -v "$1"' sh "$1" >/dev/null 2>&1
+}
+
 MISSING=""
 WRAPPED=""
 for t in $TOOLS; do
   if command -v "$t" >/dev/null 2>&1; then
     printf '%-18s %-10s %s\n' "$t" "native" "$t"
-  elif [ "$WSL_OK" -eq 1 ] && wsl.exe -e sh -lc "command -v $t" >/dev/null 2>&1; then
+  elif [ "$WSL_OK" -eq 1 ] && ! is_plain_name "$t"; then
+    printf '%-18s %-10s %s\n' "$t" "UNKNOWN" "not a plain tool name, so WSL was not asked"
+  elif [ "$WSL_OK" -eq 1 ] && in_wsl "$t"; then
     printf '%-18s %-10s %s\n' "$t" "wsl only" "wsl.exe -e $t"
     WRAPPED="$WRAPPED $t"
   else

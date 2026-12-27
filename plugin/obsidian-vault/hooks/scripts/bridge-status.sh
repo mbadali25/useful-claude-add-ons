@@ -81,7 +81,7 @@ _bridge_status_resolve_python() {
       # (MODELLED, not observed on Windows). No `sleep` means no watchdog.
       probe=$(
         set -m
-        "$candidate" -c 'import sys; v = sys.version_info; sys.stdout.write("bridge-status-python:" + "%d:%d:%s:" % (v[0], v[1], sys.implementation.name) + sys.executable)' </dev/null 2>/dev/null &
+        "$candidate" -I -c 'import sys; v = sys.version_info; sys.stdout.write("bridge-status-python:" + "%d:%d:%s:" % (v[0], v[1], sys.implementation.name) + sys.executable)' </dev/null 2>/dev/null &
         pid=$!
         (
           sleep "$_bridge_status_probe_timeout" 2>/dev/null || exit 0

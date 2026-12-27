@@ -255,6 +255,91 @@ read entries under any `## [` heading.
 - crew 1.3.369: re-bump only - number on the CLDDEV-332 branch (PR #979, commit 23b557f01, pushed, never on main) before merging main (crew 1.3.372, PR #983) changed plugin/crew; the change is recorded under crew 1.3.373
 - crew 1.3.372: re-bump only - a tests-only fix on the CLDDEV-322 branch (PR #983: the dead-holder lock test dates its Windows lock stamp 60 s back, so a reused process id no longer reads as the live holder) changed plugin/crew after 1.3.371 was set; the change is recorded under the crew 1.3.371 entry
 - crew 1.3.378: re-bump only - a wording fix on the CLDDEV-333 branch (PR #982: the README and a test note on UTF-8 consoles) changed plugin/crew after 1.3.377 was set; the change is recorded under the crew 1.3.377 entry
+- crew 1.3.382: re-bump only - number on the CLDDEV-332 branch (PR #993, commit 46a27bdae, pushed, never on main) before merging main (crew 2.0.0, PR #997); the change is recorded under crew 2.0.4.
+- crew 2.0.1: re-bump only - number on the CLDDEV-332 branch (PR #993, pushed, never on main); main then used 2.0.1 for CLDDEV-330; the change is recorded under crew 2.0.4.
+- crew 2.0.2: re-bump only - a tests-only fix on the CLDDEV-332 branch (PR #999, commit 56c6e9380: every platform parity case runs on Windows) changed plugin/crew after 2.0.1 was set; the change is recorded under the crew 2.0.1 entry
+- gizmoduck 0.5.11: re-bump only - not set by the CLDDEV-332 branch: main set it (commit bdc957d28) and the branch carried it until merging main's gizmoduck 0.5.12, so the check reads it as this branch's
+- gizmoduck 0.5.11: re-bump only - the version this branch carried from main before main moved to 0.5.12; the branch changes nothing in gizmoduck under 0.5.11
+
+### Changed - crew 2.0.6 - batch: CLDDEV-335
+
+#### Changed - crew: the notification hook's logic is in Python (CLDDEV-335)
+
+- **Summary.** `notify.sh` is called the same way and sends the same messages, and its logic now lives in `crew_notify.py`, so on Windows less of the notification hook depends on Git Bash.
+- `notify.sh` stays as the entry point: it finds the project and a Python and runs `crew_notify.py entry`, which takes the one-sender claim, sends, and reports the claim. Without a Python it still sends nothing and exits 0.
+- **Looks different.** If the one-sender claim itself crashes, the hook still sends, and now prints one line about it instead of a Python traceback.
+- The hook no longer needs a temporary file, so a machine where one cannot be created now gets its ping.
+- A test runs the old script and the new one on the same events and compares exit code, output, the messages sent and the files written (CLDDEV-335).
+
+### Changed - crew 2.0.5 - batch: CLDDEV-332
+
+#### Changed - crew: the diagram renderer's logic is Python (CLDDEV-332)
+
+- **Summary.** `crew-diagrams/scripts/render.sh` is run the same way and prints the same lines, and its logic now lives in `render_diagrams.py` beside it.
+- **Needs Python 3.6 or later.** Without one, `render.sh` says so and exits 1 before rendering anything. It did not need Python before.
+- **Fixed.** When a finished picture could not be moved over the old one, the script printed `ok` and recorded a source hash that vouched for the old picture. It now reports `FAIL` and exits 1.
+- **Fixed.** The source hash no longer depends on `sha256sum` or `shasum` being installed, and an absolute Git Bash directory renders with `MSYS_NO_PATHCONV=1` set.
+- The suite runs the old script and the new one in the same directory and compares exit code, output, files and every `mmdc` call (CLDDEV-332).
+
+### Fixed - crew 2.0.4 - batch: CLDDEV-349
+
+#### Fixed - crew: three tests no longer fail on a busy CI runner (CLDDEV-349)
+
+- **Summary.** Three crew tests that failed on unrelated pull requests when the CI runner was slow no longer depend on how fast it is; nothing crew does at run time changed.
+- CLDDEV-349, tests only. `test_stalled_origin` counted git's and ssh's start against the 4 s it gives the stall, so on two busy Windows runners the query ended before ssh had connected. Each wait now starts once the connection is there. The test also checks that no wait is given more than the budget has left, that the whole query ends within 12 s of its start, and that git's transport child ends.
+- The `n^1.5` case of `test_the_numbered_range_time_checks_see_a_planted_cost` compared CPU times whose honest reading can be under its 6.5 line (6.44 on CI). It now counts the characters matched. The two quadratic cases still use the CPU clock.
+- `test_a_clean_worktree_deploys_while_the_main_checkout_is_dirty[ps1]` was the first PowerShell start on its runner, 1.9 to 17.6 s from a cold disk against 1.0 to 1.8 s afterwards, and the gate allows itself 16 s from its own start. One gate run now comes first, and the judged run is still held to 16 s.
+
+### Fixed - crew 2.0.3 - batch: CLDDEV-347
+
+#### Fixed - crew: inline python runs in isolated mode (CLDDEV-347)
+
+- **Summary.** The short python programs inside crew's shell scripts, the PowerShell promotion gate, `/crew:done` and the Linux installer now run with `-I`, so they use the standard library only, whatever files the repo contains. This includes the checks that look for a working python.
+- `resolve-tools.sh` lists a tool name in any script; one outside the Windows code page used to end in "nothing to resolve" and exit 0. When it cannot read the commands in `.crew/verify.json` it now says so and exits 2.
+- `test_inline_python_isolated.py` fails when a new inline call lacks `-I`, whatever it imports (CLDDEV-347).
+
+### Changed - crew 2.0.1 - batch: CLDDEV-330
+
+#### Changed - crew: setup's platform report is one Python file (CLDDEV-330)
+
+- **Summary.** `platform.sh` and `platform.ps1` are run the same way and print the same JSON, each with its own fields, and the work now lives in `platform_facts.py` beside them.
+- **Needs Python 3.6 or later.** Without one, both say so, print no JSON and exit 1. They did not need Python before.
+- **Fixed.** In Git Bash with grep 3.0, `platform.sh` always said `"crlfDetected": false` for a script with Windows line endings. It now says true.
+- **Fixed.** Under WSL without `WSL_DISTRO_NAME`, a quoted `ID` in `/etc/os-release` (`ID="rhel"`) made the report invalid JSON.
+- **Fixed.** `crew-setup/platform.md` said both scripts emit the same fields. It now lists what each one looks for (CLDDEV-332).
+
+### Fixed - obsidian-vault 0.5.14, localgpu 0.1.22 and gizmoduck 0.5.12: Python checks ignore the working directory (CLDDEV-347)
+
+- **Summary.** The vault hooks and the localgpu, gizmoduck and claude-obsidian installers no longer import Python files from the folder they are run in.
+- `python -c` and `python -m` look for modules in the working directory first, and Python 3.13 and later do so for any `-c`. The inline calls now pass `-I`, which turns that off.
+- Two gizmoduck calls need the user site, which `-I` disables, so they run from another directory instead.
+- `test_probe_isolated.py` (the three hooks) and `scripts/_test/installer-python-isolated.py` (the installers) run each lifted call beside planted marker modules, on Linux and Windows.
+
+### Changed - crew 2.0.0 - batch: CLDDEV-330, CLDDEV-336, CLDDEV-346
+
+#### Changed - crew: 2.0 starts the OS-agnostic line (CLDDEV-330)
+
+- **Summary.** crew 2.0 starts the line in which crew's own logic moves out of separate Bash and PowerShell scripts into one shared copy for Windows, Linux and macOS; the move is still in progress.
+- **Not finished.** crew still ships and runs Bash and PowerShell scripts. Each part that moves gets its own entry when it lands (epic CLDDEV-330).
+- **Upgrading.** The new major number does not mark a breaking change. No command, setting or script is removed in this version, and the config format is the same.
+
+#### Fixed - crew: the Windows installer no longer reports an unknown option when there is none (CLDDEV-336)
+
+- **Summary.** `install-prerequisites.ps1` printed `Unknown option: <redacted value>` at the start of every run, even when every option was valid; it now prints that only for an option it does not know.
+- The Linux installer never had the fault. `scripts/_test/ps-install-keys.sh` checks the Windows one on PowerShell 7 and 5.1, and `scripts/_test/menu-groups.sh` checks the Linux one.
+- Repository tooling only: nothing in the installed crew plugin changed (CLDDEV-336).
+
+#### Added - crew: one Python reading of what the two installers select, not in use yet (CLDDEV-336)
+
+- **Summary.** Nothing changes for a user: `scripts/installer_selection.py` works out the same selection as `install-prerequisites.sh` and `.ps1`, and neither installer calls it yet.
+- It reads the catalogue from the installer itself, so there is no third list to keep in step.
+- `scripts/_test/installer-selection.py` gives the same choices to the shipped installers and to the module and compares every printed line, on Linux and on Windows with PowerShell 7 and 5.1.
+- Repository tooling only: nothing in the installed crew plugin changed (CLDDEV-336).
+
+#### Fixed - crew: setup's tool lookup asks WSL about plain tool names only (CLDDEV-346)
+
+- **Summary.** On Windows, `resolve-tools.sh` now passes each tool name to WSL as an argument; a word in `.crew/verify.json` that is not a plain tool name is reported as `UNKNOWN` and WSL is not asked about it.
+- Tools that are native, in WSL only or missing are reported as before (CLDDEV-346).
 
 ### Changed - crew 1.3.381 - batch: CLDDEV-332, CLDDEV-334
 

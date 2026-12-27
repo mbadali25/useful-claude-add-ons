@@ -22,7 +22,7 @@ where `0 rules ran` records nothing (L-0710). So this check needs evidence that 
 
 ```bash
 python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_status.py --root .
-python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import review_gate; print("GATE %s %s" % review_gate.gate_state("."))' "${CLAUDE_PLUGIN_ROOT}/hooks/scripts"
+python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import review_gate; print("GATE %s %s" % review_gate.gate_state("."))' "${CLAUDE_PLUGIN_ROOT}/hooks/scripts"
 python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/ci_receipt.py check --root .
 ```
 

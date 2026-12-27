@@ -95,7 +95,7 @@ pkg_available() {
   esac
 }
 py_version_ok() {
-  "$1" -c 'import sys;raise SystemExit(0 if sys.version_info>=(3,11) else 1)' >/dev/null 2>&1
+  "$1" -I -c 'import sys;raise SystemExit(0 if sys.version_info>=(3,11) else 1)' >/dev/null 2>&1
 }
 
 MISSING=()
@@ -112,7 +112,7 @@ select_python() {
   local quiet="${1:-}" c
   PY=python3; PY_OK=0; PY_PENDING=0
   command -v python3 >/dev/null 2>&1 || return 1
-  PYV=$(python3 -c 'import sys;print("%d.%d"%sys.version_info[:2])' 2>/dev/null || echo 0.0)
+  PYV=$(python3 -I -c 'import sys;print("%d.%d"%sys.version_info[:2])' 2>/dev/null || echo 0.0)
   if py_version_ok python3; then
     PY_OK=1
     [ "$quiet" = quiet ] || pass "python3" "$PYV"
@@ -155,7 +155,7 @@ if ! select_python; then
 fi
 
 # fcntl.flock + POSIX directory descriptors are what make vault writes safe.
-if command -v "$PY" >/dev/null 2>&1 && "$PY" -c 'import fcntl' >/dev/null 2>&1; then
+if command -v "$PY" >/dev/null 2>&1 && "$PY" -I -c 'import fcntl' >/dev/null 2>&1; then
   pass "python3-fcntl" "available via $PY (vault writes supported)"
 elif [ "$PY_PENDING" -eq 1 ]; then
   # Can't know yet, and saying FAIL here would wrongly fail the whole run.
@@ -184,7 +184,7 @@ if [ ${#MISSING[@]} -gt 0 ]; then
   # packaged" end up on a supported interpreter instead of stopping.
   if [ "$APPLY" -eq 1 ] && [ "$PY_OK" -ne 1 ]; then
     if select_python quiet && [ "$PY_OK" -eq 1 ]; then
-      pass "python3" "using $PY ($("$PY" -c 'import sys;print("%d.%d"%sys.version_info[:2])'))"
+      pass "python3" "using $PY ($("$PY" -I -c 'import sys;print("%d.%d"%sys.version_info[:2])'))"
     elif [ "$PY_OK" -ne 1 ] && [ "$PY_PENDING" -ne 1 ]; then
       fail "python3" "still below 3.11 after installing - install python3.11+ by hand and re-run"
     fi
@@ -336,7 +336,7 @@ elif [ -f "$CORE" ] && [ -f "$VAULT/.claude-obsidian.json" ]; then
     fail "doctor" "not ok"
   fi
   ISSUES=$("$PY" "$CORE" lint --vault "$VAULT" 2>/dev/null \
-           | "$PY" -c 'import sys,json;print(json.load(sys.stdin)["summary"]["issues_found"])' 2>/dev/null || echo "?")
+           | "$PY" -I -c 'import sys,json;print(json.load(sys.stdin)["summary"]["issues_found"])' 2>/dev/null || echo "?")
   [ "$ISSUES" = "0" ] && pass "lint" "0 issues" || fail "lint" "$ISSUES issue(s)"
 else
   fix "verify" "runs once product and vault exist"

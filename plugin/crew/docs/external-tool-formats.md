@@ -85,9 +85,10 @@ Probed: codex-cli 0.155.1 on Linux (Ubuntu), 2026-09-28. `codex exec --help` lis
 
 ## wsl.exe
 
-**What crew calls.** On Windows, `plugin/crew/skills/crew-setup/scripts/platform.ps1:8`
+**What crew calls.** On Windows, `wsl_distros` in
+`plugin/crew/skills/crew-setup/scripts/platform_facts.py`, started by `platform.ps1`,
 runs `wsl --list --quiet` and strips NUL characters from the result.
-`plugin/crew/skills/crew-setup/scripts/resolve-tools.sh:136-153` runs
+`plugin/crew/skills/crew-setup/scripts/resolve-tools.sh:142-176` runs
 `wsl.exe -e ...` and pipes the output through `tr -d '\r'`.
 
 **The format.** `wsl.exe` writes its own output, such as `--list`, as UTF-16LE

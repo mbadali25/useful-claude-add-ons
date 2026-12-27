@@ -9,8 +9,22 @@ on one machine fails on another.
 bash ${CLAUDE_PLUGIN_ROOT}/skills/crew-setup/scripts/platform.sh
 ```
 
-On native Windows without a POSIX layer, use `platform.ps1` instead. Both emit
-the same JSON shape. Record the result in `.crew/config.json`:
+On native Windows without a POSIX layer, use `platform.ps1` instead. Both need
+Python 3.6 or later: each finds one and runs `platform_facts.py`, beside it. If
+there is none they say so on stderr, print no JSON and exit 1.
+
+Both emit JSON, but not the same fields:
+
+| | `platform.sh` | `platform.ps1` |
+|---|---|---|
+| `wsl` | `yes` or `no`: running inside WSL | `available` or `no`: `wsl` can be run from here |
+| Only here | `wslVersion`, `distro`, `windowsHostIp` | `wslDistros` |
+| Only here, in `tools` | `jq`, `python3`, `pwsh` | `python`, `bash` |
+| `repoFilesystem` | looked at under WSL, else `native` | always `native` |
+| `crlfDetected` | first line of `_verify/*.sh`, `_verify/cases/*.sh`, `scripts/smoke.sh`, `.crew/*.sh` | anywhere in `_verify/smoke.sh`, `_verify/run-all.sh`, `scripts/smoke.sh` |
+
+A field or tool that is not there was not looked for. Do not read it as `false`
+or empty. Record the result in `.crew/config.json`:
 
 ```json
 "platform": {

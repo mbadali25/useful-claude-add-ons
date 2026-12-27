@@ -251,7 +251,7 @@ def probe_script(targets, nonce):
         "{ echo \"OPEN $i\"; return; }",
         "  else head -c1 -- \"$t\" >/dev/null 2>&1 && "
         "{ echo \"OPEN $i\"; return; }; fi",
-        "  v=$(python3 -c 'import os,sys\n"
+        "  v=$(python3 -I -c 'import os,sys\n"
         "p=sys.argv[1]\n"
         "try:\n"
         "    os.listdir(p) if os.path.isdir(p) else open(p,\"rb\").read(1)\n"

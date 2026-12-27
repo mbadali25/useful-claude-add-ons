@@ -227,6 +227,15 @@ jobs:
       # Claude Code CLI.
       - name: Sub-picker group regression suite
         run: ./scripts/_test/menu-groups.sh
+      # CLDDEV-336: scripts/installer_selection.py against both shipped installers.
+      # The .sh runs with --dry-run and the .ps1's selection code runs under pwsh;
+      # the whole .ps1 starts only on Windows (installer-suites-windows below).
+      - name: Installer selection parity suite
+        run: python3 scripts/_test/installer-selection.py
+      # CLDDEV-347: the plugin installers import no Python module from the directory they
+      # are run in. Lifts functions from the .sh and .ps1 files; installs nothing.
+      - name: Installer Python isolation suite
+        run: python3 scripts/_test/installer-python-isolated.py
       # Guards the guard below: the PowerShell step only catches a typo'd cmdlet for
       # names that are not exempt, and $externallyProvided is where a name stops being
       # checked. Left flat, the 23 Exchange/AD entries exempted those names repo-wide.
@@ -368,6 +377,15 @@ jobs:
       - name: Web testing installer suite
         if: runner.os == 'Windows'
         run: bash scripts/_test/web-testing.sh
+      - name: Installer selection parity suite, both PowerShells
+        if: runner.os == 'Windows'
+        run: python scripts/_test/installer-selection.py
+      - name: Installer Python isolation suite
+        if: runner.os == 'Windows'
+        run: python scripts/_test/installer-python-isolated.py
+      - name: Vault hook Python isolation suite
+        if: runner.os == 'Windows'
+        run: python plugin/obsidian-vault/hooks/scripts/_test/test_probe_isolated.py
       - name: Hook benchmark self-test
         if: runner.os == 'Windows'
         run: python scripts/_test/measure-crew-hooks.py

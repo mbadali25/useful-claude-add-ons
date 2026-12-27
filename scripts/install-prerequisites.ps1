@@ -110,8 +110,8 @@ if ($PSVersionTable.PSVersion -lt [Version]'5.1') {
 # spelling for the two flags that carry a secret, and report anything else by NAME
 # only. Left to the binder, '-PerplexityApiKey=<key>' failed with a message quoting
 # the whole token, which put the key on the terminal. Like the .sh, an unknown
-# option is reported and the run continues.
-foreach ($arg in @($ExtraArgs)) {
+# option is reported and the run continues. No @() here: @($null) is one null item.
+foreach ($arg in $ExtraArgs) {
     if ($arg -match '^-{1,2}PerplexityApiKey=(.*)$') {
         $PerplexityApiKey = $Matches[1]
     } elseif ($arg -match '^-{1,2}ObsidianMcpKey=(.*)$') {
