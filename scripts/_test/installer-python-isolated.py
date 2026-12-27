@@ -280,6 +280,12 @@ def sweep():
         found = [f"{number}: {line.strip()}" for number, line in enumerate(text.splitlines(), 1)
                  if pattern.search(line) and not any(ok in line for ok in NEEDS_USER_SITE)]
         check(f"{path.relative_to(ROOT).as_posix()}: every inline call has -I", not found, found)
+    # The two that cannot have it run somewhere else. For `-m site` the case above shows that on
+    # Windows but passes without it on Linux (python 3.14), so the source is read as well.
+    text = (GIZMODUCK / "bootstrap.py").read_text(encoding="utf-8")
+    for call in ('"python3", "-m", "site", "--user-base"', '"python", "-m", "pip", "install"'):
+        rest = re.split(r"\n\s*\n|\n {8}\w", text.partition(call)[2])[0]
+        check(f"gizmoduck bootstrap.py: {call} runs in SAFE_DIR", "cwd=SAFE_DIR" in rest, rest)
 
 
 def main():
