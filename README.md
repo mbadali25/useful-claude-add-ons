@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.17 - CLDDEV-288**: The scope guard accepts more everyday commands. The scope guard stops fewer ordinary commands that only run tests or read from Git and GitHub.
 - **crew 2.0.16**: Two timing tests no longer fail on a slow CI runner.
-- **crew 2.0.14 - CLDDEV-351**: How the verify gate reads its search path. The verify gate works from real directory paths when it chooses where to look for its tools, and reports UNKNOWN when it cannot read a path it needs.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
