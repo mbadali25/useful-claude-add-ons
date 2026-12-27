@@ -5561,6 +5561,19 @@ def _ps_verb_on_line(normal):
                  if c.lower() in _GATE_VERBS), None)
 
 
+def _ps_counts_a_listing(argv, normal):
+    """True for `$n=(gci).Count` (or `+=`), the whole statement: a listing
+    counted, which runs nothing else. A fixed shape, not a reading of what
+    follows a glued `=`: do not widen it into one. Every place `normal` spells
+    the assignment must be that statement."""
+    if len(argv) != 2 or not re.fullmatch(r"\$[A-Za-z_]\w*\+?=", argv[0]):
+        return False
+    shape = (r"(?:\A|(?<=[;\n]))[ \t]*" + re.escape(argv[0]) +
+             r"\((?:gci|get-childitem)\)\.(?:count|length)[ \t]*(?=[;\n]|\Z)")
+    found = re.findall(shape, normal, re.IGNORECASE)
+    return bool(found) and len(found) == normal.count(argv[0])
+
+
 def _ps_argv_trigger(words, normal, helpers, depth, copies, cmd=None,
                      tool=_TF_TOOL):
     """`(word, unseen)` when one PowerShell simple command -- the lexer's
@@ -5573,11 +5586,8 @@ def _ps_argv_trigger(words, normal, helpers, depth, copies, cmd=None,
     if len(argv) > 2 and argv[0].startswith("$") and argv[1] in (
             "=", "+=", "-=", "*=", "/=", "??="):
         argv, words = argv[2:], words[2:]  # `$out = terraform destroy` runs
-    elif len(argv) > 1 and re.fullmatch(r"\$[A-Za-z_]\w*(?:[-+*/]|\?\?)?=",
-                                        argv[0]):
-        # `$n=(gci).Count`: the glued assignment is not a command word made at
-        # run time; what follows is judged as the command.
-        argv, words = argv[1:], words[1:]
+    elif _ps_counts_a_listing(argv, normal):
+        return None
     called = getattr(cmd, "called", False) or argv[:1] in (["&"], ["."])
     if argv and argv[0] in ("&", "."):
         argv, words = argv[1:], words[1:]
@@ -5680,6 +5690,13 @@ def ps_trigger(normal, helpers, depth=0, tool=_TF_TOOL):
     hits += [_ps_argv_trigger(c.words, normal, helpers, depth, copies, c,
                               tool)
              for c in cmds]
+    # `$x=iex(...)` is also read as `$x = iex(...)`. Beside the reading above,
+    # never instead of it: this can only add a refusal.
+    spaced = helpers[5](normal, True)[0]
+    if [c.words for c in spaced] != [c.words for c in cmds]:
+        hits += [_ps_argv_trigger(c.words, normal, helpers, depth, copies, c,
+                                  tool)
+                 for c in spaced]
     if tool is _TF_TOOL:  # the backstop counts terraform mentions only
         hits += _ps_backstop(cmds, normal, helpers)
     hits = [h for h in hits if h is not None]

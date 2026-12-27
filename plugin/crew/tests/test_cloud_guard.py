@@ -40,6 +40,7 @@ import context  # noqa: F401  pylint: disable=unused-import
 import crew_fixtures
 
 import cloud_guard  # noqa: E402  pylint: disable=wrong-import-position
+import crew_dispatch  # noqa: E402  pylint: disable=wrong-import-position
 import crew_guards  # noqa: E402  pylint: disable=wrong-import-position
 import verify_record  # noqa: E402  pylint: disable=wrong-import-position
 
@@ -686,6 +687,64 @@ def test_could_not_tell_is_asked_under_ask(tmp_path, case):
     decision, reason, code, err = run_hook("python", tmp_path, tool, command)
     assert (decision, code) == ("ask", 0), (reason, err)
     assert "plain literal" in reason, reason
+
+
+# `ps_trigger` reads a glued assignment (`$x=`, `$x= `, `$x =`) the usual way
+# and as the spaced `$x = ` too, so it refuses whatever either reading does.
+_GLUED_REFUSED = [
+    "Invoke-Expression('terra'+'form destroy')",
+    "Invoke-Expression ('terra'+'form destroy')",
+    'iex("$t destroy")', "bash('-c') \"$t destroy\"", "$sb.Invoke('destroy')",
+    "[scriptblock]::Create($t+' destroy').Invoke()",
+    "iex('gh workflow run deploy.yml')", "iex ('gh workflow run deploy.yml')",
+    "gh('workflow') run deploy.yml", "gh ('workflow') run deploy.yml",
+    "&'terraform' destroy", ".'terraform' destroy", "$(terraform destroy)",
+    "terraform destroy", "& $tool apply", "$t destroy",
+]
+# Near misses of the one shape that is let through, and lines main refused only
+# for the glued word: each stays refused.
+_GLUED_STILL_REFUSED = [
+    "$n=(gci).Count|iex; x.ps1 -Mode Apply",
+    "$n=(g ci).Count; x.ps1 -Mode Apply",
+    "$n=($t).Count; x.ps1 -Mode Apply",
+    "$n=(gci *.tf).Count; x.ps1 -Mode Apply",
+    "$env:n=(gci).Count; x.ps1 -Mode Apply",
+    "$n=(gci).Count; $n=(iex $c).Count; x.ps1 -Mode Apply",
+    "$x=('terra'+'form'); h destroy",
+    "$alias:h=('g'+'h'); h ('wor'+'kflow') run deploy.yml",
+]
+
+
+def _ps_refused(command):
+    """The names of the two readers that refuse `command`."""
+    helpers = cloud_guard.GATE_HELPERS
+    found = {
+        "dispatch": crew_dispatch.dispatch_trigger(command, helpers,
+                                                   "powershell"),
+        "tool": crew_guards.ps_trigger(command, helpers),
+    }
+    return {name for name, hit in found.items() if hit is not None}
+
+
+@pytest.mark.parametrize("op", ["=", "+=", "-=", "*=", "/=", "%=", "??="])
+@pytest.mark.parametrize("var", ["$x", "$env:x", "$a.b", "$a[0]", "$x = $y"])
+def test_a_glued_assignment_is_refused_wherever_the_spaced_one_is(var, op):
+    for rhs in _GLUED_REFUSED:
+        want = _ps_refused(f"{var} {op} {rhs}")
+        for command in (f"{var}{op}{rhs}", f"{var}{op} {rhs}",
+                        f"{var} {op}{rhs}"):
+            assert _ps_refused(command) >= want, command
+
+
+@pytest.mark.parametrize("rhs", _GLUED_REFUSED)
+def test_a_glued_assignment_never_hides_what_runs(rhs):
+    for command in (f"$x= {rhs}", f"$x={rhs}", f"$x ={rhs}"):
+        assert _ps_refused(command), command
+
+
+@pytest.mark.parametrize("command", _GLUED_STILL_REFUSED)
+def test_only_the_approved_glued_shape_is_let_through(command):
+    assert _ps_refused(command), command
 
 
 @pytest.mark.parametrize("case", NO_LONGER_GATED,
