@@ -310,7 +310,7 @@ NOT_KNOWN = {
     "loops": f"for a in x {FOLDER}; do for b in y crew; do git clone o/r $a/$b; done; done",
     "inner-shell": f"bash -lc 'D={CREW} && git clone -q o/r \"$D\"'",
     "inner-not-set": "bash -lc 'git clone -q o/r \"$D\"'",
-    "inner-set-outside": f"export D={CREW}; bash -c 'E=x; git clone o/r \"$D\"'",
+    "inner-set-outside": "cd ~/.claude; D=/srv/x; bash -c 'E=x; cd \"$D\" && git clone o/r crew'",
     "loop-moves": "for m in a b c; do" + " (cd $m && ls);" * 6 + f" done; git clone o/r {CREW}",
     "inner-argument": f"bash -c 'D=$1; git clone o/r \"$D\"' x {CREW}",
     "inner-only": "bash -c 'D=/srv/x'; git clone o/r $D",
