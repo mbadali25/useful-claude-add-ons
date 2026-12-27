@@ -17,6 +17,7 @@ What is only data is found here, and nothing is run:
 * `assigned_readings`, `Budget`: the command with its variables' values spelled out, judged within
   one limit of time and work (CLDDEV-319).
 * `drive_path`, `without_cmd_switches`, `reads_msys_paths`: which words Git Bash reads as a drive (CLDDEV-328).
+* `variable_destination`: a copy, a move or an unpack goes to a folder that a variable holds.
 * `reaches`: whether bash surely gets to a place in the command outside comments, quotes and
   here-document bodies, so that a here-document opener there is one (CLDDEV-248).
 
@@ -1369,6 +1370,40 @@ def parsed_text_refusal(text, tool):
     followed: text written to a file that is run later, a function's output, a member name built at
     run time other than by joining literals, and a runner this file does not list."""
     return _plain_parsed_refusal(text, tool) or _further_refusal(text, tool)
+
+
+HOME_NAME = r"(?:HOME|(?:env:)?USERPROFILE)"
+_UNRESOLVED = rf"\$(?!(?i:{HOME_NAME}|\{{{HOME_NAME}\}})/)[\w:{{}}]+"
+_VARIABLE_DEST_RE = re.compile(
+    r"""-(?:[A-Za-z]*[Cdt]|o|(?i:Destination(?:Path)?)|-directory|-target-directory)"""
+    rf"""[ \t:=]*["']?{_UNRESOLVED}|"""
+    # The last operand: options may follow it, and then the end of the command, however that is written.
+    rf"""{_UNRESOLVED}(?:/\.claude)?(?:["'/]|(?<=/)\.(?![\w.]))*"""
+    r"""(?:[ \t]+(?:/[\w:-]+|-[^\s$;&|)"'<>]*(?:[ \t]+["']?[\w.*][^\s$;&|)"'<>]*["']?)?))*"""
+    r"""(?:[ \t]*(?=[;&|\r\n)`]|$)|[ \t]*(?:[0-9*]*|\{\w+\})[<>]|[ \t]+\#|[ \t]*(?<=[ \t"'])\}"""
+    r"""|[ \t]+["'$/+]+(?=[ \t;&|\r\n)`]|$))|"""
+    r"""(?<=[ \t])\$[\w:{}]+["'](?=[ \t])""")  # the quote closes the shell text that the copy stands in
+_ENDS_RE = re.compile(r"[;&|\r\n)]")
+_QUOTED_WORD_RE = re.compile(r"'[^'\r\n]*'|\"[^\"\r\n]*\"")
+_INNER_RE = re.compile(r"[$<>]\((?:[^()]|\([^()]*\))*\)")
+
+
+def variable_destination(text, transfer):
+    """A copy, a move or an unpack, as `transfer` finds one, can take its folder from an earlier assignment.
+    `text` is cut into commands as it stands, and again with each quoted word or substitution that holds no
+    copy itself read as one word."""
+    def one_word(hit):
+        return hit[0] if transfer.search(hit[0]) else _ENDS_RE.sub(",", hit[0])
+
+    # A copy in either cut is in the text with every separator read as a comma: without one, stop here.
+    if not transfer.search(_ENDS_RE.sub(",", text)):
+        return False
+    whole = _INNER_RE.sub(one_word, _QUOTED_WORD_RE.sub(one_word, text))
+    for command in dict.fromkeys(_ENDS_RE.split(text) + _ENDS_RE.split(whole)):
+        found = transfer.search(command)
+        if found and _VARIABLE_DEST_RE.search(command, found.end()):
+            return True
+    return False
 
 
 _MSYS_DRIVE_RE = re.compile(r"(?:/proc/cygdrive)?/([A-Za-z])(?=/|\Z)")

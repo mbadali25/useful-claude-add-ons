@@ -1051,6 +1051,46 @@ def test_machine_literal_ancestor_variable(account_shell, tmp_path):
     assert "verifyTrust.autoOwners" in (account_shell(command) or "")
 
 
+_VARIABLE_DESTINATIONS = {
+    "plus": "find p -exec cp -r {} $D +", "plus-quoted": "find p -exec cp -r {} \"$D\" '+'",
+    "semicolon-quoted": "find p -exec mv {} ${D} ';'", "semicolon-escaped": r"find p -exec cp -r {} $D \;",
+    "after-plus": "find p -exec rsync -a {} $D/ + -print", "option": "find p -execdir cp -r {} $D -v +",
+    "long-option": "cp -r p $D --sparse=always", "redirect": "cp -r p $D 2>/dev/null", "to-log": "mv p \"$D\" >log",
+    "comment": "cp -r p $D # note", "group": "bash -c \"{ cp -r p '$D' }\"", "backtick": "echo `cp -r p $D`",
+    "shell-text": "bash -c 'cp -r p $D' _ x", "quoted-source": "cp 'a;b' -r $D", "listed-source": "cp -r $(ls a) $D",
+    "loop": "for f in a; do find $f -exec cp -r {} $D +; done",
+    "dot": "cp -r p $D/.", "option-value": "rsync -a p $D --exclude x",
+    "listing": "cp -r p <(ls a) $D", "named-output": "cp -r p $D {n}>log",
+    "here-document": "bash <<'E'\nfind p -exec cp -r {} $D +\nE",
+}
+
+
+@pytest.mark.parametrize("value", ["/", "~/.claude", "$HOME/.claude", ".."], ids=["root", "tilde", "home", "parent"])
+@pytest.mark.parametrize("command", _VARIABLE_DESTINATIONS.values(), ids=_VARIABLE_DESTINATIONS)
+def test_machine_variable_destination(account_shell, command, value):
+    prefix = "export " if "bash" in command else ""
+    assert "verifyTrust.autoOwners" in (account_shell(f"{prefix}D={value}; {command}") or "")
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param("D=out; find p -exec cp -r {} $D +", id="plus"), r"D=out; find p -name '*.md' -exec cp {} $D '+'",
+    'D=/tmp/out; cp -r p "$D" 2>/dev/null', 'D=build; mv p "$D" >log # note', "D=$(mktemp -d); cp -r $(ls a) $D",
+    "D=/tmp/out; bash -c 'cp -r p $D' _ x", "D=out; rsync -a p/ $D --exclude=x",
+    pytest.param("ls /; cp ${f}.txt out/a.txt", id="braces"),
+    pytest.param("ls /; sed -e 's; cp a;b;' $f", id="quoted-text"),
+    pytest.param('ls /; cp "$f" out/a.txt 2>/dev/null', id="source"),
+])
+def test_machine_variable_destination_allowed(account_shell, command):
+    assert account_shell(command) is None
+
+
+def test_reading_a_variable_destination_takes_time_in_step_with_its_length():
+    find = scope_guard._TRANSFER  # pylint: disable=protected-access
+    for piece in ("$a -b ", "$(", "-$a", "$a/'\"", "/.", " -b c", "'a;b' ", "$(a (b) "):
+        text = "cp $a" + piece * (20_000 // len(piece)) + "!"
+        assert cpu_units(lambda text=text: scope_guard.scope_data.variable_destination(text, find), 10)[1] < 10, piece
+
+
 @pytest.mark.parametrize("alias", ["sl", "chdir"])
 @pytest.mark.parametrize("transfer", [
     pytest.param(r"Expand-Archive C:\tmp\x.zip", id="expand"),

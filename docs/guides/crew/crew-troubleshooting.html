@@ -839,7 +839,8 @@ above it:</p>
 <ul>
 <li>after a change of folder that names none, such as <code>cd -P</code>, <code>cd --</code> or <code>cd &gt;/dev/null</code>, which goes home;</li>
 <li>after <code>cd -</code>, <code>popd</code>, or <code>cd "$DIR"</code> when the command does not set <code>DIR</code>, since an empty one goes home;</li>
-<li>into a folder that is only a variable, such as <code>tar xf a.tar -C "$DIR"</code>, <code>cp -r a "$DIR"</code> or <code>mv a "$DIR"</code>.
+<li>into a folder that is only a variable, such as <code>tar xf a.tar -C "$DIR"</code>, <code>cp -r a "$DIR"</code> or <code>mv a "$DIR"</code>,
+  whatever follows it in the command. If the command also names <code>/</code>, your home folder or <code>..</code>, write the folder out.
   Putting one file in the place of another, such as <code>mv "$F.new" "$F"</code>, is allowed, unless the command also
   changes to a folder the guard cannot follow.</li>
 </ul>
