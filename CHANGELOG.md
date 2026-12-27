@@ -45,6 +45,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.22: re-bump only - one test file only (test_crew_resume_hook.py runs the hooks with `CREW_SELF_LIMIT_S=60`, so the 8 s self-limit does not fail them on a loaded machine).
 - crew 2.0.18: re-bump only - CLDDEV-322 changed two test files only (the large double-quoted JSON case of the scope guard tests is measured in a new unit).
 - crew 2.0.15: re-bump only - CLDDEV-351 changed one gate message after 2.0.14 was set; the crew 2.0.14 entry describes the change.
 - crew 1.3.364: re-bump only - test fixtures only, no ticket (PR #976: repo_template.py builds each kind of fixture git repository once per pytest process and gives every test its own copy).
@@ -262,6 +263,14 @@ read entries under any `## [` heading.
 - crew 2.0.2: re-bump only - a tests-only fix on the CLDDEV-332 branch (PR #999, commit 56c6e9380: every platform parity case runs on Windows) changed plugin/crew after 2.0.1 was set; the change is recorded under the crew 2.0.1 entry
 - gizmoduck 0.5.11: re-bump only - not set by the CLDDEV-332 branch: main set it (commit bdc957d28) and the branch carried it until merging main's gizmoduck 0.5.12, so the check reads it as this branch's
 - gizmoduck 0.5.11: re-bump only - the version this branch carried from main before main moved to 0.5.12; the branch changes nothing in gizmoduck under 0.5.11
+
+### Fixed - crew 2.0.23 - batch: PR-1022
+
+#### Fixed - crew: the cloud guard accepts a counted listing assignment written without spaces (PR-1022)
+
+- **Summary.** The cloud guard no longer refuses a PowerShell line that counts a listing into a variable written without spaces and then runs a script.
+- One whole-line shape is accepted: `$name=(gci).Count` (also `+=`, `Get-ChildItem`, `.Length`), optionally followed by `; name.ps1 -Param value`, and only as a complete top-level PowerShell line.
+- An assignment written without spaces is now also read as the spaced form. That second reading can only add a refusal, so a few lines such as `$x=[int]5; echo apply` are now refused, as their spaced forms already were.
 
 ### Changed - crew 2.0.21 - CLDDEV-332: resolve-tools' map reader and report are Python
 
