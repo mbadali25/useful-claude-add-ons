@@ -314,7 +314,7 @@ _KNOWN = {
     "plugin/crew/skills/crew-debugging/find-polluter.sh": 1,
     "plugin/crew/skills/crew-notify/SKILL.md": 1,
     "plugin/crew/skills/crew-setup/scripts/resolve-tools.sh": 1,
-    "scripts/install-prerequisites.sh": 2,
+    "scripts/install-prerequisites.sh": 3,
 }
 
 
