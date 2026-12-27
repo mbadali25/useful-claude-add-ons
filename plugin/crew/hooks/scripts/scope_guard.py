@@ -764,9 +764,8 @@ def _joined(command):
 
 
 def _as_written(reading, written):
-    """True when `reading` is the command as given and joining changes nothing in it. A joined
-    reading may not be what the shell runs (after an escaped backslash the newline is text),
-    so it can add a refusal but never an allowance."""
+    """True when `reading` is the command as given and joining changes nothing in it. A joined reading may not be what
+    the shell runs (after an escaped backslash the newline is text), so it can add a refusal but never an allowance."""
     return isinstance(written, str) and all(text == reading for text in (written, *_joined(written)))
 
 
@@ -2020,8 +2019,8 @@ def _store_write(text):
 def _assembled_trust_refusal(text, plain=False, tool=None):
     """Why `text` (one reading of a shell command) is refused for building a
     trust-store change at run time, or None. With `plain` (the command is one
-    `_plain_file_command`), a trust name is a file it lists, reads or copies;
-    every other check still runs."""
+    `_plain_file_command`, or only runs tests), a trust name is a file it lists,
+    reads, copies or tests; every other check still runs."""
     names = list(_TRUST_NAME_RE.finditer(text))
     mentions = _pytest_mentions(text) if names and not plain and tool == "Bash" else set()
     for hit in [] if plain else names:
@@ -2659,8 +2658,8 @@ def _machine_edit_changes(tool, payload, path, settings=False):
 
 _CREW_DIRECTORY = re.compile(
     r"(?:\.claude/+|(?<![\w.-])claude~[0-9]+/+|\$[\w:{}]+/+|%\w+%/+)crew(?=/|[\s'\";&|)]|$)", re.I)
-_COPY_COMMAND = re.compile(  # `/ci-speed` is a longer name, not `ci`; `/cp-9.1` and `/install-sh` do copy
-    r"(?<![.\w-])(?!(?<=/)ci-[a-z])(?:cp|scp|install|ditto|copy|Copy-Item|cpi|ci|rsync|ln)\b", re.I)
+_COPY_COMMAND = re.compile(  # `/ci-speed` and `ci/x` are longer names, not `ci`; `/cp-9.1` and `/install-sh` do copy
+    r"(?<![.\w-])(?!(?<=/)ci-[a-z])(?!ci/[a-z])(?:cp|scp|install|ditto|copy|Copy-Item|cpi|ci|rsync|ln)\b", re.I)
 _COPY_DIRECTORY = re.compile(r"""(?:\bcrew|(?<![^\s'"])\.)/*(?=[\s'";&|)]|$)""", re.I)
 _COPY_VARIABLE = re.compile(r"""\$[\w:{}]+/*['"]?\s*(?=[;&|)]|$)""")
 _EXTRACT = re.compile(
@@ -3004,6 +3003,7 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None, deep=None
     command = _without_message_arguments(command, tool)
     if isinstance(deep, scope_data.Budget):
         return deep.refusal(command, tool, _as_written(command, written), _AUTO_REFUSAL)
+    plain = plain or tool == "Bash" and _as_written(command, written) and scope_data.runs_only_tests(command)
     if deep:
         return _trust_scan_refusal(command, plain, tool, written)
     changed = _machine_config_refusal(command, written, tool, cwd)
