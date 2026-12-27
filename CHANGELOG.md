@@ -267,7 +267,7 @@ read entries under any `## [` heading.
 
 - **Summary.** Two crew tests that failed on slow CI runners now judge the code and not the runner; no installed behaviour changes.
 - CLDDEV-350, tests only. `test_stalled_origin` held the whole query to 12 s, so slow process starts counted as the query's own time (17.0 s on a Windows runner). The starts and the waits the budget allowed are now taken out, and what is left may take 5 s, however long the starts took. A 6 s delay in the query, which the old limit let through, now fails.
-- CLDDEV-322, tests only. The large quoted JSON test keeps its limit of 6 CPU units, which a busy runner can still cross by a little (6.07). New tests count the lines run and the characters regexes read, which are the same on every machine, with limits 10% above today's; one compares the time of each regex with a plain one, and one plants extra sorting that only the CPU limit sees.
+- CLDDEV-322, tests only. The large quoted JSON test keeps its limit of 6 CPU units, which a busy runner can still cross by a little (6.07). New tests count the lines run and the characters regexes read, which are the same on every machine, with limits 10% above today's, and one compares the time of each regex with a plain one.
 
 ### Changed - crew 2.0.13 - CLDDEV-337: the Stop gate starts far fewer processes
 

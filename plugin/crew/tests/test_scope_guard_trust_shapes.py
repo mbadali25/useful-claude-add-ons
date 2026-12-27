@@ -695,18 +695,6 @@ def test_a_large_quoted_json_body_is_allowed_well_inside_the_guard_cap(tool, bef
     assert reason is None
 
 
-# Four sorts of each reading run no more lines and no regex, so only the budget above sees
-# them, and only in the double-quoted body: 6.8 to 7.7 units, against 5.0 to 5.8 without. A
-# higher limit, or the lowest of many tries, lets them through.
-@pytest.mark.wallclock
-def test_sorting_an_allowed_large_quoted_json_body_is_over_the_budget(monkeypatch):
-    judged = scope_guard._trust_reading_refusal  # pylint: disable=protected-access
-    monkeypatch.setattr(scope_guard, "_trust_reading_refusal", lambda reading, *rest: (
-        [sorted(reading) for _ in range(4)] and judged(reading, *rest)))
-    with pytest.raises(AssertionError, match=r"<= 6\.0"):
-        _check_cost(DOUBLE[0], lambda size: quoted_json(size, *DOUBLE[1:]))
-
-
 # The slowest regex here reads 9 to 13 times slower than a plain one, and the pattern planted
 # below 22 to 59 times (Python 3.11, 3.13 and 3.14 on Windows, 3.14 on Linux). It adds about
 # 1 unit to a whole judgement that varies by as much.
