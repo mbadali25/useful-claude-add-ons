@@ -199,7 +199,9 @@ def test_the_walk_does_not_depend_on_how_its_directory_was_entered(tmp_path, ent
     main = _repo(tmp_path / "repo")
     program = ("export MSYS=winsymlinks:lnk CYGWIN=winsymlinks:lnk\n" + _ENTERED[entered]
                + ' || echo "NOT ENTERED"\n' + _old_safe_path() + _new_safe_path() + _ENTRIES + r'''
-inside=(/proc/self/cwd /proc/self/cwd/bin "$base/out/cwd-link/bin" "$here/bin")
+# The real path with a newline at its end kept, which `$(pwd -P)` drops.
+real=$(cd -P . && printf "%s." "$PWD"); real="${real%.}"
+inside=(/proc/self/cwd /proc/self/cwd/bin "$base/out/cwd-link/bin" "$here/bin" "$real/bin")
 outside=(/usr/bin "$base/out/bin")
 either=("$base/repo/bin" "$base/twin/bin" /proc/self/cwd/../out/bin)
 kept() {
@@ -217,8 +219,8 @@ done
 
     out = done.stdout.decode("utf-8", "replace")
     assert "NO-LINK" not in out and "NOT ENTERED" not in out and "WRONG" not in out, out
-    assert (out.count("inside no "), out.count("outside yes ")) == (4, 2), out
-    assert out.count("main ") == 9 and "main no now yes" not in out, out
+    assert (out.count("inside no "), out.count("outside yes ")) == (5, 2), out
+    assert out.count("main ") == 10 and "main no now yes" not in out, out
 
 
 @pytest.mark.parametrize("project", ["/proc/self/cwd", "link"])
