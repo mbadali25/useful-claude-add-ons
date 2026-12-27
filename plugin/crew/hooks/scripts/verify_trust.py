@@ -1449,6 +1449,11 @@ def cmd_check(args):
     verdict = evaluate(root, verify_file=verify_file)
     if verdict.code == EXIT_TRUSTED and args.expect_verify_sha:
         verdict = _parsed_bytes_verdict(root, args.expect_verify_sha) or verdict
+    if verdict.code == EXIT_TRUSTED and args.expect_target and "digest" not in verdict.facts:
+        # The caller has something to run and none of it was found, so nothing was judged.
+        verdict = Verdict(EXIT_UNKNOWN, "VERIFY GATE: UNKNOWN, not run - nothing was verified. The "
+                          f"trust check found nothing to run at {root}, but the gate did. Start the "
+                          "gate with the repo's own path.")
     print(verdict.message)
     return verdict.code
 
@@ -1630,6 +1635,7 @@ def build_parser():
         if name == "check":
             p.add_argument("--verify-file")
             p.add_argument("--expect-verify-sha")
+            p.add_argument("--expect-target", action="store_true")
         p.set_defaults(func=func)
     allow = sub.add_parser("allow-owner")
     allow.add_argument("owner")

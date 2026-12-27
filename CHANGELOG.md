@@ -45,6 +45,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.15: re-bump only - CLDDEV-351 changed one gate message after 2.0.14 was set; the crew 2.0.14 entry describes the change.
 - crew 1.3.364: re-bump only - test fixtures only, no ticket (PR #976: repo_template.py builds each kind of fixture git repository once per pytest process and gives every test its own copy).
 - crew 1.3.363: re-bump only - CLDDEV-258 changed two test files only (test_crew_autopilot_stop_contract.py and test_config_blanks.py build each costly fixture case when a test first asks for it).
 - crew 1.3.362: re-bump only - CLDDEV-258 changed one test file only (test_crew_hook_direct.py loads the golden corpus once during collection).
@@ -260,6 +261,10 @@ read entries under any `## [` heading.
 - crew 2.0.2: re-bump only - a tests-only fix on the CLDDEV-332 branch (PR #999, commit 56c6e9380: every platform parity case runs on Windows) changed plugin/crew after 2.0.1 was set; the change is recorded under the crew 2.0.1 entry
 - gizmoduck 0.5.11: re-bump only - not set by the CLDDEV-332 branch: main set it (commit bdc957d28) and the branch carried it until merging main's gizmoduck 0.5.12, so the check reads it as this branch's
 - gizmoduck 0.5.11: re-bump only - the version this branch carried from main before main moved to 0.5.12; the branch changes nothing in gizmoduck under 0.5.11
+
+### Changed - crew 2.0.14 - CLDDEV-351: how the verify gate reads its search path
+
+- **Summary.** The verify gate works from real directory paths when it chooses where to look for its tools, and reports UNKNOWN when it cannot read a path it needs.
 
 ### Changed - crew 2.0.13 - CLDDEV-337: the Stop gate starts far fewer processes
 

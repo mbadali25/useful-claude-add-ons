@@ -1144,6 +1144,21 @@ def test_lock_an_old_lock_with_no_holder_note_is_broken_by_age(tmp_path):
     assert not os.path.exists(lock_dir)
 
 
+@pytest.mark.parametrize("flags,code", [(["--expect-target"], "EXIT_UNKNOWN"), ([], "EXIT_TRUSTED")])
+def test_check_expect_target_with_nothing_there_is_unknown(tmp_path, store, capsys, flags, code):
+    root = _repo(tmp_path, verify=None)
+
+    assert verify_trust.main(["check", "--root", str(root), *flags]) == getattr(verify_trust, code)
+    assert ("nothing was verified" in capsys.readouterr().out) is bool(flags)
+
+
+def test_check_expect_target_leaves_an_approved_repo_trusted(tmp_path, store):
+    root = _repo(tmp_path)
+    _approve(root)
+
+    assert verify_trust.main(["check", "--expect-target", "--root", str(root)]) == verify_trust.EXIT_TRUSTED
+
+
 def test_second_check_with_verify_json_deleted_is_changed_not_trusted(tmp_path, monkeypatch):
     """The second map check, raced through an ABSENT verify.json (round 8,
     inferred): 'nothing to run here' is a trusted verdict, and the parsed-bytes
