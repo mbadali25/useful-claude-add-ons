@@ -21,5 +21,5 @@ Covers: The install-prerequisites.{sh,ps1} matched pair: catalog parity, the pic
 - `claude-memories-vault` / `claude-memories-canvas` stay gone from both catalogs.
 - The bash script's whole body is one brace group (`{` to `}`); no code may sit outside it.
 - A child that could read stdin on the piped path gets `</dev/null`.
-- `scripts/installer_selection.py` is a third reading of the selection, and nothing calls it yet (CLDDEV-336, added after this note's anchor).
+- `scripts/installer_selection.py` settles a flag-driven selection in a clone, and only there (CLDDEV-336, added after this note's anchor).
 Full note: `.crew/codemap/install-scripts.md`.

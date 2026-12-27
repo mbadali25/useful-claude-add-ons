@@ -151,10 +151,10 @@
       "why": "CLDDEV-347: these installers are run from any directory, and python -c or -m without -I imports modules from it. The suite runs the lifted functions beside planted marker modules and installs nothing." },
 
     { "id": "installer-selection", "paths": ["scripts/install-prerequisites.sh", "scripts/install-prerequisites.ps1", "scripts/installer_selection.py", "scripts/_test/installer-selection.py"],
-      "seconds": 90,
+      "seconds": 250,
       "run": ["python3 scripts/_test/installer-selection.py"],
       "reach": "local",
-      "why": "CLDDEV-336: the shared Python selection must print what both shipped installers print, so a change to either one's catalogue or selection reruns it. Windows 90s, dry runs only." },
+      "why": "CLDDEV-336: the shared Python selection must print what both shipped installers print, so a change to either one's catalogue or selection reruns it. It also covers the installers taking that selection from a clone. Windows 250s, dry runs only." },
 
     { "id": "scripts-checks", "paths": ["scripts/**", "evals/crew-outcome/**"],
       "seconds": 175,

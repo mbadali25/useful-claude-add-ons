@@ -3,9 +3,13 @@
 
 Parity: every case is given to the installer itself and to installer_selection.py,
 and the printed lines must be equal, colours aside. The reference is the shipped
-install-prerequisites.{sh,ps1}, not a frozen copy: nothing has replaced their logic
-yet, so a frozen copy could only hide a change to the real ones. When a later change
-routes them through Python, the old text is frozen first.
+install-prerequisites.{sh,ps1}, not a frozen copy, with INSTALL_SHELL_SELECTION=1 so
+that each runs its own selection code: that code is still what a single downloaded
+file, or a machine without Python, runs.
+
+Routing: in a clone, a flag-driven selection is settled by the module. It must print
+what the shell code prints, a marked copy of the module proves the route is taken,
+and every way of not taking it must leave the shell code's answer.
 
   * The .sh is really run, with --dry-run, for every case.
   * The .ps1's own catalogue and selection code is cut out of the shipped file and run
@@ -189,9 +193,15 @@ def powershells():
     return found
 
 
-def run(argv, tmp):
+def run(argv, tmp, routed=False, path=None, stdin=None):
     env = dict(os.environ, CLAUDE_CONFIG_DIR=os.path.join(tmp, "claude"))
-    done = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+    env.pop("INSTALL_SHELL_SELECTION", None)
+    if not routed:
+        env["INSTALL_SHELL_SELECTION"] = "1"
+    if path:
+        env["PATH"] = path + os.pathsep + env["PATH"]
+    feed = {"input": stdin} if stdin is not None else {"stdin": subprocess.DEVNULL}
+    done = subprocess.run(argv, **feed, stdout=subprocess.PIPE,
                           stderr=subprocess.PIPE, env=env, timeout=300, check=False)
     return done.returncode, plain(done.stdout.decode()), plain(done.stderr.decode())
 
@@ -208,25 +218,26 @@ def without_ending(lines):
     return lines + ["<no dry-run ending>"]
 
 
-def run_sh(bash, item, tmp):
-    argv = [bash, SH, "--dry-run", "--non-interactive"]
+def run_sh(bash, item, tmp, script=SH, **how):
+    argv = [bash, script, "--dry-run", "--non-interactive"]
     argv += ["--all"] * item["all"] + ["--skip-bootstrap"] * item["narrow"]
     if item["select"]:
         argv += ["--select", item["select"]]
     for key, spec in item["groups"].items():
         argv += [GROUP_FLAGS[key][0], spec]
-    code, out, err = run(argv, tmp)
+    code, out, err = run(argv, tmp, **how)
     return {"exit": code, "stdout": without_ending(out), "stderr": err}
 
 
-def run_ps1_whole(shell, item, tmp):
-    argv = [shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", PS1,
+def run_ps1_whole(shell, item, tmp, script=PS1, **how):
+    argv = [shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script,
             "-DryRun", "-NonInteractive"]
+    argv += ["-All"] * item["all"] + ["-SkipBootstrap"] * item["narrow"]
     if item["select"]:
         argv += ["-Select", item["select"]]
     for key, spec in item["groups"].items():
         argv += ["-" + GROUP_FLAGS[key][1], spec]
-    code, out, err = run(argv, tmp)
+    code, out, err = run(argv, tmp, **how)
     return {"exit": code, "stdout": without_ending(out), "stderr": err}
 
 
@@ -347,6 +358,120 @@ def check_damage(tmp, report):
             report.check(name, changed == 1, f"changed {changed} places: {error}")
 
 
+MARK = "ROUTED-BY-THE-MODULE"
+SELECT_LINE = "    planner.select(specs, args.all, args.select, args.skip_bootstrap)\n"
+MARKED = SELECT_LINE + f'    planner.say("{MARK}")\n'
+ROUTE_CASE = case("cli,nope", own_skills="drata", community="none")
+
+
+def clone(tmp, name, module_text, marketplace=True):
+    """A copy of both installers laid out as in this repository, with its own module."""
+    base = os.path.join(tmp, "clone-" + name)
+    os.makedirs(os.path.join(base, "scripts"))
+    for installer in (SH, PS1):
+        shutil.copy(installer, os.path.join(base, "scripts"))
+    if module_text is not None:
+        with open(os.path.join(base, "scripts", "installer_selection.py"), "w",
+                  encoding="utf-8", newline="\n") as handle:
+            handle.write(module_text)
+    if marketplace:
+        os.makedirs(os.path.join(base, ".claude-plugin"))
+        with open(os.path.join(base, ".claude-plugin", "marketplace.json"), "w",
+                  encoding="utf-8") as handle:
+            handle.write("{}")
+    return {installer: os.path.join(base, "scripts", os.path.basename(installer))
+            for installer in (SH, PS1)}
+
+
+def broken_python(tmp):
+    """A directory whose python3, python and py all fail, as a Store alias does."""
+    stubs = os.path.join(tmp, "no-python")
+    os.makedirs(stubs)
+    for name in ("python3", "python", "py"):
+        for file, text in ((name, "#!/bin/sh\nexit 9\n"), (name + ".cmd", "@exit /b 9\r\n")):
+            with open(os.path.join(stubs, file), "w", encoding="utf-8", newline="") as handle:
+                handle.write(text)
+            os.chmod(os.path.join(stubs, file), 0o755)
+    return stubs
+
+
+def route_runners(tmp, report):
+    """[(label, installer, run(item, script, **how))] for each whole installer that runs here."""
+    runners = []
+    bash = bash_path()
+    if bash:
+        runners.append(("sh", SH, lambda item, script, **how:
+                        run_sh(bash, item, tmp, script, **how)))
+    else:
+        report.skip("routing, .sh", "no bash resolves here")
+    for shell, path in powershells().items() if WINDOWS else []:
+        runners.append((shell, PS1, lambda item, script, path_=path, **how:
+                        run_ps1_whole(path_, item, tmp, script, **how)))
+    if not WINDOWS:
+        report.skip("routing, .ps1", "the whole script starts only on Windows")
+    return runners
+
+
+def check_routing(tmp, report, found):
+    """The installers take their selection from the module, in a clone and nowhere else."""
+    text = source()
+    report.check("routing: the line the marked module hangs on", text.count(SELECT_LINE) == 1)
+    marked = text.replace(SELECT_LINE, MARKED)
+    damaged = {
+        "no module beside the installer": clone(tmp, "nomodule", None),
+        "not a clone of this repository": clone(tmp, "bare", marked, marketplace=False),
+        "the module fails": clone(tmp, "fails", marked.replace('print("end")', "return 1")),
+        "the plan is cut short": clone(tmp, "short", marked.replace('print("end")', "pass")),
+        "a row the installer lacks":
+            clone(tmp, "row", marked.replace('print("end")', 'print("row\\tnope\\nend")')),
+        "a group of the wrong size":
+            clone(tmp, "size", marked.replace('print("end")', 'print("pick\\tteam\\t1\\nend")')),
+    }
+    good = clone(tmp, "good", marked)
+    stubs = broken_python(tmp)
+    for label, installer, start in route_runners(tmp, report):
+        shell = start(ROUTE_CASE, installer)
+        got = start(ROUTE_CASE, good[installer], routed=True)
+        report.check(f"[{label}] routed: the module settles it",
+                     got["stdout"].count(MARK) == 1
+                     and [line for line in got["stdout"] if line != MARK] == shell["stdout"]
+                     and got["stderr"] == shell["stderr"], f"{got}\n       shell {shell}")
+        got = start(ROUTE_CASE, good[installer])
+        report.check(f"[{label}] not routed: INSTALL_SHELL_SELECTION=1", got == shell, got)
+        got = start(ROUTE_CASE, good[installer], routed=True, path=stubs)
+        report.check(f"[{label}] not routed: no Python that runs", got == shell, got)
+        unsafe = case('cli,"x"')
+        got = start(unsafe, good[installer], routed=True)
+        report.check(f"[{label}] not routed: a character the module is not given",
+                     MARK not in got["stdout"] and got == start(unsafe, installer), got)
+        for what, copies in damaged.items():
+            got = start(ROUTE_CASE, copies[installer], routed=True)
+            report.check(f"[{label}] not routed: {what}", got == shell, got)
+        # Each kind of record applied for real, on the marked copy so that a silent
+        # fall back cannot pass. The rest of CASES is the module against the shell code.
+        names = ["defaults", "every group at once", "all wins over select", "narrowed"]
+        if label == "sh":
+            names += ["narrowed with a group", "group None", "names, one unknown"]
+        references = {name: result for runner, _, name, _, result in found
+                      if runner in (label, label + ", whole script")}
+        with ThreadPoolExecutor(4) as pool:
+            jobs = {name: pool.submit(start, CASES[name], good[installer], routed=True)
+                    for name in names}
+        for name, job in jobs.items():
+            got = job.result()
+            report.check(f"[{label}] routed: {name}",
+                         got["stdout"].count(MARK) == 1 and references[name] == dict(
+                             got, stdout=[line for line in got["stdout"] if line != MARK]),
+                         f"routed {got}\n       shell {references[name]}")
+    bash = bash_path()
+    if bash:
+        with open(good[SH], "rb") as handle:
+            piped = handle.read()
+        code, out, _ = run([bash, "-s", "--", "--dry-run", "--non-interactive"], tmp,
+                           routed=True, stdin=piped)
+        report.check("[sh] not routed: piped to bash", code == 0 and MARK not in out, out[:5])
+
+
 def check_command(report):
     """The command line prints the plan, and says no where it cannot make one."""
     def command(*args):
@@ -358,6 +483,8 @@ def check_command(report):
     want = planned(module(source()), SH, item)
     got = command(SH, "--select", "cli,nope", "--group", "own-skills=drata")
     report.check("command: prints the plan", got == (0, want["stdout"], want["stderr"]), got)
+    code, out, _ = command(SH, "--select", "cli", "--plan")
+    report.check("command: --plan", code == 0 and out[-1:] == ["end"] and "row\tcli" in out, out)
     for name, args, code in (("no choice given", [SH], 2),
                              ("unknown group", [SH, "--all", "--group", "x=1"], 2),
                              ("not an installer", [MODULE, "--all"], 1),
@@ -380,6 +507,7 @@ def main():
         else:
             report.skip("sabotage", "it needs both installers' results")
         check_damage(tmp, report)
+        check_routing(tmp, report, found)
     check_command(report)
     print(f"\ninstaller-selection: {report.passed} passed, {report.failed} failed, "
           f"{report.not_run} not run")
