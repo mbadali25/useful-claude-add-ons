@@ -261,11 +261,19 @@ read entries under any `## [` heading.
 - gizmoduck 0.5.11: re-bump only - not set by the CLDDEV-332 branch: main set it (commit bdc957d28) and the branch carried it until merging main's gizmoduck 0.5.12, so the check reads it as this branch's
 - gizmoduck 0.5.11: re-bump only - the version this branch carried from main before main moved to 0.5.12; the branch changes nothing in gizmoduck under 0.5.11
 
-### Fixed - crew 2.0.9 - CLDDEV-348: only one of two concurrent Stops takes the verify-gate lock
+### Fixed - crew 2.0.10 - CLDDEV-348: only one of two concurrent Stops takes the verify-gate lock
 
 - **Summary.** When two turns end at the same moment, only one verify gate now runs the checks, including on systems whose mkdir reports success to both (uutils coreutils, the default on Ubuntu 26.04).
 - The gate also creates a claim file inside the lock directory in no-overwrite mode, and reclaiming a stale lock uses the same step. If nobody can claim the lock, the checks run without it and say so.
 - Not covered: crew_codex_dev.py takes the same lock without writing a claim (CLDDEV-348).
+
+### Fixed - crew 2.0.9 - batch: CLDDEV-289
+
+#### Fixed - crew: a reaper test no longer fails when Windows gives its fixture a reused process id (CLDDEV-289)
+
+- **Summary.** Test-only: the orphan-reaper tests replace a fixture process whose id older, unrelated processes still name as their parent; nothing a user runs changes.
+- `test_a_self_matching_pgrep_watcher_is_detected_and_ended` failed on `crew-windows-default (1/12)` with `skip` instead of `kill`: the fixture got the id of the exited process that had started winlogon and csrss. The reaper skips such a process on purpose, and `crew_reaper.py` is unchanged.
+- A new test gives the first fixture orphan an older `winlogon` row; it fails without the replacement.
 
 ### Fixed - crew 2.0.8 - CLDDEV-347: the hook launcher python check ignores the working directory
 

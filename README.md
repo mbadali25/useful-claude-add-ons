@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.9 - CLDDEV-348**: Only one of two concurrent Stops takes the verify-gate lock. When two turns end at the same moment, only one verify gate now runs the checks, including on systems whose mkdir reports success to both (uutils coreutils, the default on Ubuntu 26.04).
-- **crew 2.0.8 - CLDDEV-347**: The hook launcher python check ignores the working directory. On Windows, the check crew uses to find a working python now runs with -I, so it uses the standard library only, whatever files the repo contains.
+- **crew 2.0.10 - CLDDEV-348**: Only one of two concurrent Stops takes the verify-gate lock. When two turns end at the same moment, only one verify gate now runs the checks, including on systems whose mkdir reports success to both (uutils coreutils, the default on Ubuntu 26.04).
+- **crew 2.0.9**: A reaper test no longer fails when Windows gives its fixture a reused process id.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
