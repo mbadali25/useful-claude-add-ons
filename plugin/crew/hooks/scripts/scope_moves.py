@@ -864,13 +864,15 @@ _PS_JOINED_VALUE_RE = re.compile(
     r"""(?:-ChildPath[ \t]+)?("[^"`]*"|'[^'$]*'|[^\s()"',;|-][^\s()"',;|]*)(?=[ \t]*(?:[;\r\n]|\Z))""", re.IGNORECASE)
 _DOC_RE = re.compile(r"<<(-?)[ \t]*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\2([^\n]*)\n")
 _DOC_READER_RE = re.compile(  # their input is a message, or what they send
-    r"(?:git(?:[ \t]+-C[ \t]+\S+)*[ \t]+(?:commit|tag|notes|merge|hash-object)|gh[ \t]+(?:pr|issue|release|api|gist))\b")
+    r"(?:git(?:[ \t]+-C[ \t]+\S+)*[ \t]+(?:commit|tag|notes|merge|hash-object)"
+    r"|gh[ \t]+(?:pr|issue|release|api|gist))\b")
 _DOC_FILE_RE = re.compile(r"cat[ \t]*>>?[ \t]*([^\s;&|<>()]+)|cat|tee(?:[ \t]+-a)?[ \t]+([^\s;&|<>()]+)")
 _DOC_INTO_RE = re.compile(r"[ \t]*>>?[ \t]*([^\s;&|<>()]+)[ \t]*")
 _DOC_MESSAGE_RE = re.compile(
-    r"""(?:(?<=-m )|(?<=-am )|(?<=--message )|(?<=--body )|(?<=--notes )|(?<=--message=)|(?<=--body=))"\$\([ \t]*cat"""
-    r"""[ \t]+<<-?[ \t]*'(\w+)'[ \t]*\n(?:[^\n]*\n)*?[ \t]*\1[ \t]*\n[ \t]*\)\"""")
+    r"""(?:(?<=-m )|(?<=-am )|(?<=--message )|(?<=--body )|(?<=--notes )|(?<=--message=)|(?<=--body=))"\$\([ \t]*"""
+    r"""cat[ \t]+<<-?[ \t]*'(\w+)'[ \t]*\n(?:[^\n]*\n)*?[ \t]*\1[ \t]*\n[ \t]*\)\"""")
 _MODE_STAGE_RE = re.compile(r"(?<![\w./-])chmod[ \t][^\n;&|]*")
+_BEGINS_RE = re.compile(r"(?:^|[;&|\n({]|(?<!\S)(?:do|then|else))[ \t]*\Z")
 _LOOPS_RE = re.compile(r"\bfor[ \t]+\w+[ \t]+in\b")
 _SCRIPT_NAME_RE = re.compile(r"[^.]*|.*\.(?:ba|z|da|k)?sh")
 _NAMES_CONFIG_RE = re.compile(r"\.claude|(?<![\w-])crew(?![\w.-])", re.IGNORECASE)
@@ -879,7 +881,8 @@ _NAMES_CONFIG_RE = re.compile(r"\.claude|(?<![\w-])crew(?![\w.-])", re.IGNORECAS
 def _loops_set(command):
     """`command` with each loop over plain words as what sets its name to each: `n=a ; n=b ; do git clone o/r $n`."""
     def one(hit):
-        if not hit[2] or re.search(r"(?<!\$)\{", hit[3]):
+        if not hit[2] or re.search(r"(?<!\$)\{", hit[3]) or not _BEGINS_RE.search(
+                command, max(0, hit.start() - 80), hit.start()):  # `for` may be an operand (`while x for n in a; do`)
             return hit[0]
         return "".join(f"{hit[2]}={word} ; " for word in hit[3].split())
     return _LOOP_RE.sub(one, command) if 0 < len(_LOOPS_RE.findall(command)) <= _VALUE_LIMIT else command
@@ -903,8 +906,8 @@ def _shell_texts_apart(command):
 
 
 def _without_data(command, guard):
-    """`command` without the text of each here-document that is a message or goes to a file, and each such text that is
-    a script by its file's name or that the command may run. Whatever is not surely one stays."""
+    """`command` without the text of each here-document that is a message or goes to a file, and each such text that
+    is a script by its file's name or that the command may run. Whatever is not surely one stays."""
     ran = []
     if "<<" not in command or "\r" in command:
         return command, ran
@@ -933,7 +936,8 @@ def _without_data(command, guard):
         else:
             out.append(command[at:start])
             base = where.strip("\"'").rsplit("/", 1)[-1]
-            if where and (re.search(r"[$*?\[{]", base) or _SCRIPT_NAME_RE.fullmatch(base) or guard["_prose_file_is_run"](
+            script = re.search(r"[$*?\[{]", base) or _SCRIPT_NAME_RE.fullmatch(base)
+            if where and (script or guard["_prose_file_is_run"](
                     scope_data.raw_and_joined(_MODE_STAGE_RE.sub("", rest)), {where, where.strip("\"'"), base}, base)):
                 ran.append(body)
         at = end.start()
@@ -988,7 +992,8 @@ def fetched_refusal(readings, data, first, guard):
         if not powershell:
             given, ran = _without_data(guard["_strip_heredocs"](data["tool_input"]["command"], tool, "prose"), guard)
             readings = dict.fromkeys(guard["_joined"](given))
-        for reading, known in [*((reading, True) for reading in readings), *((body, bool(_NAMES_CONFIG_RE.search(given))) for body in ran)]:
+        named = bool(_NAMES_CONFIG_RE.search(given))
+        for reading, known in [*((reading, True) for reading in readings), *((body, named) for body in ran)]:
             reading = guard["_without_message_arguments"](_without_bodies(reading), tool)
             reading = _PS_JOINED_VALUE_RE.sub(_joined_value, reading) if powershell else _loops_set(
                 _shell_texts_apart(reading))
@@ -1355,21 +1360,6 @@ def _as_split(text, powershell, budget):
     return "\n".join(lines)
 
 
-_PLAIN_RUN_RE = re.compile(r"[A-Za-z0-9_./:~%+-]+")
-_QUOTED_RUN_RE = re.compile(r'(?:[^"$`\\]|\\[^\n])+')
-_QUOTED_PAIR_RE = re.compile(r"\\([ \t\r;&|<>(){},=#\"'])|(\\.)")
-_HIDDEN = {ord(char): _SOME for char in _SEPARATES}
-
-
-def _quoted_run(run):
-    """What `_marked` shows for a run of characters in double quotes, in Bash."""
-    return _QUOTED_PAIR_RE.sub(lambda hit: hit[2] or _SOME, run).translate(_HIDDEN) if "\\\\" in run else (
-        _ESCAPED_SEPARATOR_RE.sub(_SOME, run).translate(_HIDDEN))
-
-
-_ESCAPED_SEPARATOR_RE = re.compile(r"\\[ \t\r;&|<>(){},=#\"']")
-
-
 def _marked(text, powershell):  # pylint: disable=too-many-branches,too-many-statements
     """`text` as its shell splits it: no comment, and SOME for each separator that a quote or an escape
     makes part of a word. In PowerShell a group that is an operand is a substitution. None where a quote
@@ -1382,12 +1372,6 @@ def _marked(text, powershell):  # pylint: disable=too-many-branches,too-many-sta
         return "".join(_SOME if char in _SEPARATES else char for char in part)
 
     while at < size:
-        quoted = not powershell and frames[-1] == '"'
-        run = (_QUOTED_RUN_RE if quoted else _PLAIN_RUN_RE).match(text, at)
-        if run:
-            out.append(_quoted_run(run[0]) if quoted else run[0])
-            last, at = out[-1][-1], run.end()
-            continue
         char, frame, step = text[at], frames[-1], 1
         fresh = not out or out[-1][-1:] in ("", " ", "\t", "\r", "\n", ";", "&", "|", "(", ")")  # a word may begin
         braced = _BRACED_RE.match(text, at) if char == "$" else None

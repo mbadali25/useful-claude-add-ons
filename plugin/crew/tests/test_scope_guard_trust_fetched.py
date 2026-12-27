@@ -5,7 +5,6 @@ import io
 import json
 import os
 import random
-import re
 
 import pytest
 
@@ -269,6 +268,7 @@ def test_ordinary_fetches_of_powershell_are_allowed(command):
 # What names each folder that it fills, or is only data, is read as what it is. Each has its twin below.
 KNOWN = {
     "loop": "for n in head base; do git clone -q o/r $n; done",
+    "loop-inside": "if true; then for n in a b; do git clone o/r $n; done; fi",
     "loop-gh": "for n in head base; do gh repo clone o/r $n; done",
     "loop-both": "for n in a b; do gh repo clone o/$n $n -- --depth 1; done",
     "loop-tree": 'for d in /srv/a /srv/b; do git worktree add "$d" main; done',
@@ -301,6 +301,8 @@ NOT_KNOWN = {
     "loop-wildcard": f"for n in {FOLDER}/cr*; do git clone -q o/r $n; done",
     "loop-read": "for n in head base; do read n; git clone -q o/r $n; done",
     "loop-set": "for n in a; do n=$1; git clone -q o/r $n; done",
+    "loop-moved": f"for d in /srv {CREW}; do cd $d; git clone o/r .; done",
+    "loop-operand": f"while aws s3 sync s3://b/k for n in {CREW}; do ls; done",
     "loops": f"for a in x {FOLDER}; do for b in y crew; do git clone o/r $a/$b; done; done",
     "inner-shell": f"bash -lc 'D={CREW} && git clone -q o/r \"$D\"'",
     "inner-not-set": "bash -lc 'git clone -q o/r \"$D\"'",
@@ -354,23 +356,19 @@ def test_the_refusal_says_what_the_command_may_do(command, monkeypatch, capsys):
     assert "verifyTrust" not in said and "Trust is given" not in said
 
 
+def test_only_a_loop_that_begins_a_command_is_read():
+    loops_set = scope_moves._loops_set  # pylint: disable=protected-access
+    operand = "while x for n in a; do y; done"
+    assert loops_set(operand) == operand
+    for before in ("", "x; ", "x && ", "if y; then ", "for m in *; do\n        ", "( "):
+        assert "n=a" in loops_set(f"{before}for n in a; do y; done"), before
+
+
 def test_loops_past_the_limit_are_not_read():
     limit = scope_moves._VALUE_LIMIT  # pylint: disable=protected-access
     loop = "for n in a b; do git pull; done; "
     for count, read in ((limit, True), (limit + 1, False)):
         assert (scope_moves._loops_set(loop * count) != loop * count) == read  # pylint: disable=protected-access
-
-
-def test_a_text_reads_the_same_in_runs_as_it_does_character_by_character(monkeypatch):
-    words = random.Random(353)
-    parts = ["a.b", "/", '"', '"', "'", "\\", "\\\\", '\\"', "\\ ", "\\\n", "\\,", "$", "$(", ")", "(", "${", "}", "{",
-             "`", " ", "\n", ";", "&", "|", "#", "<", "=", ",", "é", "*", "\ue000"]
-    texts = ["".join(words.choices(parts, k=words.randint(1, 12))) for _ in range(4_000)]
-    marked = scope_moves._marked  # pylint: disable=protected-access
-    now = [marked(text, shell) for text in texts for shell in (False, True)]
-    for name in ("_PLAIN_RUN_RE", "_QUOTED_RUN_RE"):
-        monkeypatch.setattr(scope_moves, name, re.compile(r"(?!)"))
-    assert now == [marked(text, shell) for text in texts for shell in (False, True)]
 
 
 def test_the_source_never_decides():
@@ -406,7 +404,8 @@ def test_it_shares_the_time_limit_and_refuses_past_it(monkeypatch):
     assert refusal("ls") is None
 
 
-def test_more_folders_than_the_limit_are_refused():
+def test_more_folders_than_the_limit_are_refused(monkeypatch):
+    monkeypatch.setattr(scope_guard.scope_data, "_READING_SECONDS", 120.0)
     limit = scope_moves._RUN_LIMIT  # pylint: disable=protected-access
     many = "; ".join(f"git clone o/r /srv/{n}" for n in range(limit + 1))
     assert "ran out of time reading the folders that this command fetches into" in refusal(many)

@@ -1252,7 +1252,7 @@ def _plain_file_command(written, tool):
     trust name or a wildcard naming another file (`_names_another_file`).
     Anything else, an unknown tool included, is False: no exemption."""
     commands = _FILE_COMMAND_OPTIONS.get(tool)
-    words = scope_data.words_of_command(_COMMAND_WORDS_RE, written, commands)
+    words = _COMMAND_WORDS_RE.findall(written)
     # The words must be the whole text, one or more plain spaces between them.
     if not commands or not words or re.sub(r" +", " ", written.strip(" ")) != \
             re.sub(r" +", " ", " ".join(words)):
