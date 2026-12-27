@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.13**: Two timing tests no longer fail on a slow CI runner.
-- **crew 2.0.12**: A Codex dev run claims the Stop gate lock the way the gate does.
+- **crew 2.0.14**: Two timing tests no longer fail on a slow CI runner.
+- **crew 2.0.13 - CLDDEV-337**: The Stop gate starts far fewer processes. The check that runs when a turn ends is faster, most noticeably on Windows; what it decides, prints and records is meant to be unchanged.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

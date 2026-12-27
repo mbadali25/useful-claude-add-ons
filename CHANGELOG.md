@@ -261,13 +261,18 @@ read entries under any `## [` heading.
 - gizmoduck 0.5.11: re-bump only - not set by the CLDDEV-332 branch: main set it (commit bdc957d28) and the branch carried it until merging main's gizmoduck 0.5.12, so the check reads it as this branch's
 - gizmoduck 0.5.11: re-bump only - the version this branch carried from main before main moved to 0.5.12; the branch changes nothing in gizmoduck under 0.5.11
 
-### Fixed - crew 2.0.13 - batch: CLDDEV-350
+### Fixed - crew 2.0.14 - batch: CLDDEV-350
 
 #### Fixed - crew: two timing tests no longer fail on a slow CI runner (CLDDEV-350)
 
 - **Summary.** Two crew tests that failed on slow CI runners now judge the code and not the runner; no installed behaviour changes.
 - CLDDEV-350, tests only. `test_stalled_origin` held the whole query to 12 s, so slow process starts counted as the query's own time (17.0 s on a Windows runner). The starts and the waits the budget allowed are now taken out, and what is left may take 5 s, however long the starts took. A 6 s delay in the query, which the old limit let through, now fails.
 - CLDDEV-322, tests only. The large quoted JSON test sat at about 5 of 6 allowed CPU units, so a busy runner put it over (6.07). New tests count the lines run and the characters regexes read, which are the same on every machine, with limits 10% above today's, and one compares the time of each regex with a plain one. The double-quoted case may now read 6.5 units and the other two keep their limit of 6; each is measured again while over it.
+
+### Changed - crew 2.0.13 - CLDDEV-337: the Stop gate starts far fewer processes
+
+- **Summary.** The check that runs when a turn ends is faster, most noticeably on Windows; what it decides, prints and records is meant to be unchanged.
+- `verify-gate.sh` now resolves PATH entries and reads the session id inside the shell where it can, instead of starting a process for each.
 
 ### Fixed - crew 2.0.12 - batch: CLDDEV-289
 
