@@ -10,8 +10,7 @@ MUST-BLOCK: a failing rule whose command holds such a character, a command or a
 declared environment that cannot be read back, and an edit to a file with such a
 name after a clean run. MUST-ALLOW: the same shapes with nothing wrong.
 
-Most cases can only fail on Windows: a Linux locale is UTF-8 already. The
-raw-byte name is the Linux half.
+Most cases can only fail on Windows: a Linux locale is UTF-8 already.
 """
 import json
 import os
@@ -110,12 +109,13 @@ def test_an_unmapped_file_is_named_intact(tmp_path, char):
 
 
 @needs_bash
-@pytest.mark.skipif(sys.platform != "linux", reason="only Linux stores a name that is not UTF-8")
 def test_a_name_that_is_not_utf_8_does_not_stop_the_matcher(tmp_path):
+    """Put straight into the index, which holds any bytes on every platform."""
     root = _repo(tmp_path, _rule("true"))
-    with open(os.path.join(os.fsencode(root), b"x\xff.txt"), "wb") as handle:
-        handle.write(b"1")
-    _git(root, "add", "-A")
+    blob = subprocess.run(["git", "hash-object", "a.py"], cwd=root, check=True,
+                          capture_output=True, timeout=_TIMEOUT).stdout.strip()
+    subprocess.run(["git", "update-index", "--index-info"], cwd=root, check=True,
+                   capture_output=True, input=b"100644 " + blob + b"\tx\xff.txt\n", timeout=_TIMEOUT)
 
     code, err = _run(root, "--ci")
 
@@ -259,14 +259,13 @@ def test_the_review_reads_the_same_tree_as_the_gate(tmp_path, char):
     assert review_gate.gate_state(str(root))[0] == review_gate.UNVERIFIED
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="only Windows stores half a surrogate pair")
 def test_a_name_git_cannot_spell_never_matches_a_fingerprint(tmp_path):
+    """Git for Windows lists `x\\ud800.txt` as `x\\ufffd.txt`, which names no file."""
     root = _repo(tmp_path)
-    (root / "x\ud800.txt").write_text("one", encoding="utf-8")
-    listed = verify_fingerprint._sub_changed(str(root))  # pylint: disable=protected-access
-    assert listed == ["x\ufffd.txt"]
 
-    assert _digest(root, *listed) != _digest(root, *listed)
+    assert _digest(root, "x\ufffd.txt") != _digest(root, "x\ufffd.txt")
+    (root / "x\ufffd.txt").write_text("a file really called that", encoding="utf-8")
+    assert _digest(root, "x\ufffd.txt") == _digest(root, "x\ufffd.txt")
 
 
 # --- the helpers' own output ----------------------------------------------------------

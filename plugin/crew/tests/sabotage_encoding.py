@@ -29,9 +29,6 @@ WINDOWS_ENTRIES = (
      '"ls-files", "-s", "-z"),\n            cwd=root, capture_output=True, **_TEXT,',
      '"ls-files", "-s", "-z"),\n            cwd=root, capture_output=True, text=True,',
      _T + "test_a_staged_edit_moves_the_fingerprint[cjk]"),
-    ("encoding: a name git could not spell is fingerprinted as absent", FINGERPRINT,
-     '        if "\\ufffd" in rel and not os.path.lexists(full):\n', "        if False:\n",
-     _T + "test_a_name_git_cannot_spell_never_matches_a_fingerprint"),
     ("encoding: the review's gate check lists names in the machine's code page",
      os.path.join(_S, "review_gate.py"),
      'capture_output=True, encoding="utf-8", errors="surrogateescape",',
@@ -49,13 +46,13 @@ WINDOWS_ENTRIES = (
      _T + "test_the_trust_status_prints_a_path_outside_the_code_page"),
 )
 
-LINUX_ENTRY = (
-    "encoding: a name that is not UTF-8 stops the matcher", SH,
-    'encoding="utf-8",errors="surrogateescape").read()', 'encoding="utf-8").read()',
-    _T + "test_a_name_that_is_not_utf_8_does_not_stop_the_matcher")
-
 ENCODING_MUTATIONS = WINDOWS_ENTRIES + (
-    LINUX_ENTRY,
+    ("encoding: a name that is not UTF-8 stops the matcher", SH,
+     'encoding="utf-8",errors="surrogateescape").read()', 'encoding="utf-8").read()',
+     _T + "test_a_name_that_is_not_utf_8_does_not_stop_the_matcher"),
+    ("encoding: a name git could not spell is fingerprinted as absent", FINGERPRINT,
+     '        if "\\ufffd" in rel and not os.path.lexists(full):\n', "        if False:\n",
+     _T + "test_a_name_git_cannot_spell_never_matches_a_fingerprint"),
     ("encoding: a rule runs although its declared environment could not be read back", SH,
      '    if [ "${ENV_LINES##*$\'\\n\'}" != "END" ]; then\n', "    if false; then\n",
      _T + "test_an_environment_step_that_dies_fails_the_rule"),

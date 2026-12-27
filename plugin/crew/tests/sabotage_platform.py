@@ -92,7 +92,6 @@ PLATFORM_ONLY = {
     ), (_WIN, "only Git Bash on Windows reads `/c` as a drive, so its target test is skipped elsewhere")),
     **dict.fromkeys((entry[0] for entry in sabotage_encoding.WINDOWS_ENTRIES),
                     (_WIN, "a UTF-8 locale already reads and writes these names")),
-    sabotage_encoding.LINUX_ENTRY[0]: (_LINUX, "only Linux stores a name that is not UTF-8"),
 }
 
 _VERIFY_SH = os.path.join(CREW, "hooks", "scripts", "verify-gate.sh")
