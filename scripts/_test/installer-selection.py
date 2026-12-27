@@ -402,7 +402,7 @@ def look_alikes(tmp):
     for part in ("scripts", ".claude-plugin"):
         os.makedirs(os.path.join(base, part))
     here = os.path.join(base, "scripts")
-    for name, text in (("bash", ""), ("main", ""),
+    for name, text in (("bash", ""), ("main", ""), ("install-prerequisites.sh", ""),
                        ("installer_selection.py",
                         "import sys\nopen(sys.argv[0] + '.ran', 'w').close()\n"),
                        (os.path.join("..", ".claude-plugin", "marketplace.json"), "{}")):
@@ -412,20 +412,30 @@ def look_alikes(tmp):
 
 
 def check_started_without_a_file(tmp, report):
-    """Piped to a shell started by its bare name, nothing in the current directory is used."""
+    """Piped to a shell or given to -c, nothing in the current directory is used,
+    whatever name the shell was started under."""
     bash = bash_path()
     if not bash:
         return
     here = look_alikes(tmp)
+    marker = os.path.join(here, "installer_selection.py.ran")
     with open(SH, "rb") as handle:
         piped = handle.read()
-    for flags in ("--all", "--non-interactive", "--select cli"):
-        code, out, _ = run([bash, "-c", f'exec -a bash "$BASH" -s -- --dry-run {flags}'], tmp,
-                           routed=True, stdin=piped, cwd=here)
-        ran = os.path.exists(os.path.join(here, "installer_selection.py.ran"))
-        report.check(f"[sh] not routed: piped to bare bash, {flags}",
-                     code == 0 and not ran and any("Will install" in line for line in out),
-                     f"exit {code}, module ran: {ran}")
+    own = "install-prerequisites.sh"
+    starts = (("piped to bare bash", 'exec -a bash "$BASH" -s -- --dry-run {}'),
+              (f"piped, $0 = {own}", f'exec -a {own} "$BASH" -s -- --dry-run {{}}'),
+              (f"bash -c, $0 = {own}",
+               f'exec -a {own} "$BASH" -c "$(cat)" {own} --dry-run {{}}'))
+    for label, start in starts:
+        for flags in ("--all", "--non-interactive", "--select cli"):
+            if os.path.exists(marker):
+                os.remove(marker)
+            code, out, _ = run([bash, "-c", start.format(flags)], tmp,
+                               routed=True, stdin=piped, cwd=here)
+            ran = os.path.exists(marker)
+            report.check(f"[sh] not routed: {label}, {flags}",
+                         code == 0 and not ran and any("Will install" in line for line in out),
+                         f"exit {code}, module ran: {ran}")
 
 
 def route_runners(tmp, report):

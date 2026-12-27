@@ -71,6 +71,10 @@
 {
 set -uo pipefail
 
+# The file this script was read from, empty when piped or given to -c. Taken here, at
+# top level: inside a function bash fills BASH_SOURCE with $0 when there is no file.
+SCRIPT_FILE="${BASH_SOURCE[0]:-}"
+
 # Under the documented one-liner - 'curl -fsSL ... | bash' - the script itself arrives
 # on stdin, so a bare 'read' consumes the next line of the script instead of the user's
 # answer: the menu silently "answered" itself with 'show_selection'.
@@ -2181,11 +2185,11 @@ show_menu() {
 # flag-driven selection. It is not reached from one downloaded file or without Python,
 # and any doubt returns 1 before anything changes, so the code below stays.
 shared_selection() {
-  local self="${BASH_SOURCE[0]:-}" here py="" candidate plan tag name bits gi i n prefix
+  local self="$SCRIPT_FILE" here py="" candidate plan tag name bits gi i n prefix
   local specs="" spec args=() differs='(^|[^0-9])0[0-9]|[0-9]{10}'
   self="${self//\\//}"     # Git Bash is often handed C:\...\install-prerequisites.sh
-  # Only as this file under its own name: piped to a shell, $self is the shell's name,
-  # and nothing in the current directory is to be used.
+  # Only as this file under its own name: piped to a shell or given to -c, $self is
+  # empty, and nothing in the current directory is to be used.
   [ "${self##*/}" = "install-prerequisites.sh" ] || return 1
   [ "${INSTALL_SHELL_SELECTION:-0}" != "1" ] && [ -f "$self" ] || return 1
   here="$(cd "$(dirname "$self")" && pwd)" || return 1
