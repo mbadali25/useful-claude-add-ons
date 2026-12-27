@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.13 - CLDDEV-337**: The Stop gate starts far fewer processes. The check that runs when a turn ends is faster, most noticeably on Windows; what it decides, prints and records is meant to be unchanged.
 - **crew 2.0.12**: A Codex dev run claims the Stop gate lock the way the gate does.
-- **crew 2.0.11 - CLDDEV-348**: Only one of two concurrent Stops takes the verify-gate lock. When two turns end at the same moment, only one verify gate now runs the checks, including on systems whose mkdir reports success to both (uutils coreutils, the default on Ubuntu 26.04).
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

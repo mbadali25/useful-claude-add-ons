@@ -261,6 +261,11 @@ read entries under any `## [` heading.
 - gizmoduck 0.5.11: re-bump only - not set by the CLDDEV-332 branch: main set it (commit bdc957d28) and the branch carried it until merging main's gizmoduck 0.5.12, so the check reads it as this branch's
 - gizmoduck 0.5.11: re-bump only - the version this branch carried from main before main moved to 0.5.12; the branch changes nothing in gizmoduck under 0.5.11
 
+### Changed - crew 2.0.13 - CLDDEV-337: the Stop gate starts far fewer processes
+
+- **Summary.** The check that runs when a turn ends is faster, most noticeably on Windows; what it decides, prints and records is meant to be unchanged.
+- `verify-gate.sh` now resolves PATH entries and reads the session id inside the shell where it can, instead of starting a process for each.
+
 ### Fixed - crew 2.0.12 - batch: CLDDEV-289
 
 #### Fixed - crew: a Codex dev run claims the Stop gate lock the way the gate does (CLDDEV-289)
