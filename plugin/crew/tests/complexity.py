@@ -281,6 +281,36 @@ def deep_match_calibration():
         assert _MEMBERS.match(_MEMBER_CHAIN) is None
 
 
+_VERB = re.compile(r"(?<![.\w-])(?:cp|scp|install|copy|move|ren|rsync|robocopy|ln|tar|unzip)(?![\w-])", re.I)
+_CUT = re.compile(r"[{};\n]")
+
+
+def scan_units(fn, text, tries=3):
+    """The cost of a cold `fn` that mostly scans `text` with regexes. 1 is one plain `findall`, four
+    searches of `text` for a word it does not hold and seven splits of it. `_calibration` is four fifths
+    an integer loop, and how fast that is beside a regex differs by CPU and Python: against it one allowed
+    command read 4.1 on Python 3.13 and 6.1 on 3.11, both on an EPYC 7763, and against this 6.4 to 6.9
+    (CLDDEV-322). Thread time, because Windows' process clock steps by about a tenth of this unit."""
+    def unit():
+        re.findall(r"\w+-\d+", _TEXT)
+        for _ in range(4):
+            assert _VERB.search(text) is None
+        for _ in range(7):
+            for part in _CUT.split(text):
+                part.strip()
+
+    def spent(work):
+        for clear in _guard_caches():
+            clear()
+        began = _CLOCK()
+        work()
+        return _CLOCK() - began
+
+    with _sessions_objects_aside():
+        samples = [(spent(unit), spent(fn)) for _ in range(tries)]
+    return min(work for _, work in samples) / min(base for base, _ in samples)
+
+
 def cpu_budget(fn, tries=3, unit=_calibration):
     """Cost of fn in calibration units, using interleaved samples."""
     return _ratio(unit, fn, tries)

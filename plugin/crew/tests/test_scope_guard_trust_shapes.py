@@ -40,7 +40,7 @@ import re
 
 import pytest
 
-from complexity import cpu_budget, cpu_growth, deep_match_calibration, guard_work, slowest_regex
+from complexity import cpu_budget, cpu_growth, deep_match_calibration, guard_work, scan_units, slowest_regex
 import context  # noqa: F401  pylint: disable=unused-import
 import scope_guard
 from scope_fixtures import make_repo
@@ -691,8 +691,17 @@ PS_SINGLE = ("PowerShell", "Invoke-RestMethod -Body ", "'", " $u")
     pytest.param(*PS_SINGLE, id="ps-single-quoted-json"),
 ])
 def test_a_large_quoted_json_body_is_allowed_well_inside_the_guard_cap(tool, before, quote, after):
-    reason = _check_cost(tool, lambda size: quoted_json(size, before, quote, after))
-    assert reason is None
+    commands = {size: quoted_json(size, before, quote, after) for size in (1, 4)}
+    if quote == "'":
+        assert _check_cost(tool, commands.get) is None
+        return
+    # On GitHub's runners clean code reads 6.2 to 6.9 of these units, and 8.2 or more with four
+    # `sorted(reading)` calls or the slow pattern below planted. In `_check_cost`'s units clean code
+    # read 4.0 to 6.1 there and the planted faults from 5.4, so no limit told them apart (CLDDEV-322).
+    assert cpu_growth(lambda size: refusal(tool, commands[size])) <= 8.0
+    cost = scan_units(lambda: refusal(tool, commands[4]), commands[4])
+    assert cost <= 7.6, cost
+    assert refusal(tool, commands[4]) is None
 
 
 # The slowest regex here reads 9 to 13 times slower than a plain one, and the pattern planted
