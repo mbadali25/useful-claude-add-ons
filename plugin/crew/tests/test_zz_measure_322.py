@@ -31,7 +31,32 @@ def walk():
     return "".join(out)
 
 
+def chars():
+    """Each character read once in Python, with the tests a shell splitter makes."""
+    out, frames, at, size = [], [""], 0, len(TEXT)
+    while at < size:
+        char, frame, step = TEXT[at], frames[-1], 1
+        if char == "\\" and at + 1 < size:
+            step, shown = 2, char + TEXT[at + 1]
+        elif TEXT.startswith("${", at):
+            step, shown = 2, "$x"
+        elif frame == '"':
+            shown = char
+            if char == '"':
+                frames.pop()
+            elif TEXT.startswith("$(", at):
+                frames.append(")")
+        else:
+            shown = char
+            if char == '"':
+                frames.append(char)
+        out.append(shown)
+        at += step
+    return "".join(out)
+
+
 PARTS = {
+    "chars": chars,
     "loop": c._python_work,
     "findall": lambda: re.findall(r"\w+-\d+", c._TEXT),
     "verbs": lambda: VERBS.search(TEXT),
