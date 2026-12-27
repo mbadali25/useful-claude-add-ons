@@ -123,10 +123,13 @@ gate_safe_path() {
   #   single `cd -P <entry>` resolves `link/..` differently.
   # - Every entry is resolved FROM this directory: /proc/self/cwd/bin, or a link to
   #   it, names the repo here and something else from the previous entry.
-  # - Where the shell cannot come back here, or cannot say where it is, the
-  #   subshell form decides. Not getting back mid-walk is an UNKNOWN.
-  _tback="$PWD"
-  CDPATH='' cd -P -- "$_tback" >/dev/null 2>&1 || _tfork=1
+  # - The way back is the real path, never $PWD, which is only the name this
+  #   directory was entered by. Where the real path is not this very directory, or
+  #   cannot be entered, the shell stays put and the subshell form decides. Not
+  #   getting back mid-walk is an UNKNOWN.
+  _tback="$_tpr"
+  case "$_tback" in /proc|/proc/*) _tfork=1 ;; esac
+  [ "$_tback" -ef . ] && CDPATH='' cd -P -- "$_tback" >/dev/null 2>&1 || _tfork=1
   _tsafe="" _tentry=""
   while IFS= read -r -d ':' _tentry || [ -n "$_tentry" ]; do
     case "$_tentry" in /*|[A-Za-z]:*) ;; *) continue ;; esac

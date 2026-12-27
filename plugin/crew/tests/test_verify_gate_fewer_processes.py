@@ -38,8 +38,10 @@ def _function(name):
 
 
 def _old_safe_path():
-    """gate_safe_path with main's one-subshell-per-entry loop body put back."""
+    """gate_safe_path with main's one-subshell-per-entry loop put back."""
     body = _function("gate_safe_path")
+    start, end = body.index('  _tback="$_tpr"\n'), body.index('  _tsafe="" _tentry=""\n')
+    body = body[:start] + body[end:]
     start = body.index('    _tpd=""\n')
     end = body.index('    case "$_tpd/" in "$_tpr"/*)')
     return (body[:start] + _OLD_ENTRY + body[end:]).replace("gate_safe_path()", "old_safe_path()", 1)
@@ -151,7 +153,8 @@ def test_an_entry_that_reaches_the_repo_is_stripped_wherever_it_stands(tmp_path,
     is standing in, so it is stripped only if the walk stands in the repo."""
     main = _repo(tmp_path / "repo")
     program = (_function("gate_safe_path") + _ENTRIES
-               + f'GATE_USER_PATH="$base/out/deep:{entry}:/usr/bin"\ngate_safe_path x\necho "$base/out/deep:/usr/bin"\n')
+               + f'GATE_USER_PATH="$base/out/deep:{entry}:/usr/bin"\ngate_safe_path x\n'
+               + 'echo "$base/out/deep:/usr/bin"\n')
 
     done = _bash(tmp_path, program, main, tmp_path.as_posix())
 
@@ -159,6 +162,60 @@ def test_an_entry_that_reaches_the_repo_is_stripped_wherever_it_stands(tmp_path,
     assert "NO-LINK" not in out, out
     got, want = out.splitlines()
     assert got == want, done
+
+
+# How the walk's directory is entered: each leaves $PWD naming it in another way.
+_ENTERED = {
+    "process link": "cd /proc/self/cwd",
+    "link to it": 'ln -s /proc/self/cwd "$1/self"; [ -L "$1/self" ] || echo NO-LINK self\ncd "$1/self"',
+    "below it": "cd /proc/self/cwd/bin",
+    "below it, same name inside": "mkdir -p bin/bin; cd /proc/self/cwd/bin",
+    "newline at the end": 'mkdir -p "$1/twin/bin" "$1/twin"$\'\\n\'/bin; cd "$1/twin"$\'\\n\'',
+}
+
+
+@pytest.mark.parametrize("entered", list(_ENTERED))
+def test_the_walk_does_not_depend_on_how_its_directory_was_entered(tmp_path, entered):
+    """main resolved every entry from the directory it stood in, whatever $PWD called
+    it. Entries relative to the process are tried after an entry elsewhere."""
+    main = _repo(tmp_path / "repo")
+    program = ("export MSYS=winsymlinks:lnk CYGWIN=winsymlinks:lnk\n" + _ENTERED[entered]
+               + ' || echo "NOT ENTERED"\n' + _old_safe_path() + _function("gate_safe_path") + _ENTRIES + r'''
+entries=(/usr/bin /proc/self/cwd /proc/self/cwd/bin "$base/out/cwd-link/bin" "$here/bin" "$base/out/bin"
+  "$base/repo/bin" "$base/twin/bin" /proc/self/cwd/../out/bin)
+''' + _COMPARE)
+
+    done = _bash(tmp_path, program, main, tmp_path.as_posix())
+
+    out = done.stdout.decode("utf-8", "replace")
+    assert "NO-LINK" not in out and "NOT ENTERED" not in out, out
+    assert "DIFFERS" not in out, out
+    assert re.search(r"^bad=0 kept=[1-9]\d*$", out, re.M), out + done.stderr.decode("utf-8", "replace")
+
+
+@pytest.mark.parametrize("project", ["/proc/self/cwd", "link"])
+def test_the_whole_gate_strips_the_repo_however_its_directory_is_named(tmp_path, project):
+    """End to end, with no oracle: the PATH the gate itself settles on."""
+    main = _repo(tmp_path / "repo")
+    with open(_SH, encoding="utf-8") as handle:
+        text = handle.read()
+    # The gate up to where it has set its PATH, then what it chose.
+    marker = "# The resolved repo config (T-0096's crew_repo_config_dir"
+    assert text.count(marker) == 1
+    scripts = os.path.dirname(_SH).replace("\\", "/")
+    head = text[:text.index(marker)].replace("${BASH_SOURCE[0]}", scripts + "/verify-gate.sh")
+    assert scripts in head
+    setup = ('export MSYS=winsymlinks:lnk CYGWIN=winsymlinks:lnk\nln -s /proc/self/cwd "$1/link"\n'
+             '[ -L "$1/link" ] || echo NO-LINK link\n'
+             f'export CLAUDE_PROJECT_DIR={"/proc/self/cwd" if project != "link" else chr(34) + "$1/link" + chr(34)}\n'
+             'set --\nPATH="$PATH:/usr:/proc/self/cwd/bin:/usr/bin"\n')
+
+    done = _bash(tmp_path, setup + head + '\nprintf "%s\\n" "$GATE_PATH_RC" "$GATE_SAFE_PATH"\n', main,
+                 tmp_path.as_posix(), stdin=b"{}")
+
+    lines = done.stdout.decode("utf-8", "replace").splitlines()
+    assert len(lines) == 2 and lines[0] == "0", done
+    assert lines[1].endswith(":/usr:/usr/bin"), lines[1]
 
 
 def test_a_walk_that_cannot_return_to_the_repo_is_unknown(tmp_path):
