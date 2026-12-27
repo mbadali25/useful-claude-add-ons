@@ -717,6 +717,26 @@ _GLUED_STILL_REFUSED = [
     "$n=(gci).Count; $env:N=(iex $c).Count; x.ps1 -Mode Apply",
     "$x=('terra'+'form'); h destroy",
     "$alias:h=('g'+'h'); h ('wor'+'kflow') run deploy.yml",
+    # A later line, pipe or chain joins the statement to more.
+    *(f"$n=(gci).Count{joined}; h workflow run deploy.yml" for joined in (
+        "\n| iex", "\n|iex", "\n| h", "\n| & $c", "\n  | iex $c", "\n&& h",
+        "\n|| h", "\n\n| iex", "\n# c\n| iex", "\n<# c #>| iex", "\r| iex",
+        "\r\n| iex", "\n.ToString()", "\n+ (h)")),
+    *(f"$n=(gci).Count{joined}; x.ps1 -Mode Apply" for joined in (
+        "\n| iex", "\n| h", "\n| & $c", "\n&& h", "\n|| h")),
+    "$n=(gci).Count\nx.ps1 -Mode Apply",
+    # A dotless or dotted I is another name.
+    "$n=(gc\u0131).Count; x.ps1 -Mode Apply",
+    "$n=(gc\u0130).Count; x.ps1 -Mode Apply",
+    "$n=(get-ch\u0131lditem).Count; x.ps1 -Mode Apply",
+    "$n=(Get-Ch\u0130ldItem).Length; x.ps1 -Mode Apply",
+    # Unfinished text before it.
+    "h |\n$n=(gci).Count; x.ps1 -Mode Apply",
+    "$m +\n$n=(gci).Count; x.ps1 -Mode Apply",
+    "$x,\n$n=(gci).Count; x.ps1 -Mode Apply",
+    # Anything else after it.
+    "$n=(gci).Count; iex $c; x.ps1 -Mode Apply",
+    "$n=(gci).Count; h workflow run deploy.yml",
 ]
 
 

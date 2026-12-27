@@ -5561,19 +5561,19 @@ def _ps_verb_on_line(normal):
                  if c.lower() in _GATE_VERBS), None)
 
 
+_PS_COUNTED_LINE_RE = re.compile(
+    r"\$[a-z_]\w*\+?=\((?:gci|get-childitem)\)\.(?:count|length)"
+    r"(?:; ?[a-z_][\w-]*\.ps1(?: -[a-z]+(?: \w+)?)*)?",
+    re.IGNORECASE | re.ASCII)  # ASCII: a dotless or dotted I is not `i`
+
+
 def _ps_counts_a_listing(argv, normal):
-    """True for `$n=(gci).Count` (or `+=`), the whole statement: a listing
-    counted, which runs nothing else. A fixed shape, not a reading of what
-    follows a glued `=`: do not widen it into one. Every `=` on the line must
-    belong to such a statement, and the line holds no backtick: names ignore
-    case and escapes, so another assignment is not looked for by name."""
-    if len(argv) != 2 or "`" in normal or \
-            not re.fullmatch(r"\$[A-Za-z_]\w*\+?=", argv[0]):
-        return False
-    shape = (r"(?:\A|(?<=[;\n]))[ \t]*(\$[A-Za-z_]\w*\+?=)"
-             r"\((?:gci|get-childitem)\)\.(?:count|length)[ \t]*(?=[;\n]|\Z)")
-    found = re.findall(shape, normal, re.IGNORECASE)
-    return argv[0] in found and len(found) == normal.count("=")
+    """True when the WHOLE line is `$n=(gci).Count` (or `+=`), optionally
+    followed by `; name.ps1 -Param value`. An allow-list of one line, not a
+    reading of PowerShell: a newline, pipe, chain or anything before it can
+    join the statement to more, so none is accepted. Do not widen it."""
+    return len(argv) == 2 and argv[0].startswith("$") \
+        and _PS_COUNTED_LINE_RE.fullmatch(normal) is not None
 
 
 def _ps_argv_trigger(words, normal, helpers, depth, copies, cmd=None,
@@ -5588,7 +5588,7 @@ def _ps_argv_trigger(words, normal, helpers, depth, copies, cmd=None,
     if len(argv) > 2 and argv[0].startswith("$") and argv[1] in (
             "=", "+=", "-=", "*=", "/=", "??="):
         argv, words = argv[2:], words[2:]  # `$out = terraform destroy` runs
-    elif _ps_counts_a_listing(argv, normal):
+    elif depth == 0 and _ps_counts_a_listing(argv, normal):
         return None
     called = getattr(cmd, "called", False) or argv[:1] in (["&"], ["."])
     if argv and argv[0] in ("&", "."):
