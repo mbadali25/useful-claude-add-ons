@@ -261,6 +261,12 @@ read entries under any `## [` heading.
 - gizmoduck 0.5.11: re-bump only - not set by the CLDDEV-332 branch: main set it (commit bdc957d28) and the branch carried it until merging main's gizmoduck 0.5.12, so the check reads it as this branch's
 - gizmoduck 0.5.11: re-bump only - the version this branch carried from main before main moved to 0.5.12; the branch changes nothing in gizmoduck under 0.5.11
 
+### Fixed - crew 2.0.12 - batch: CLDDEV-289
+
+#### Fixed - crew: a Codex dev run claims the Stop gate lock the way the gate does (CLDDEV-289)
+
+- **Summary.** A Codex dev run now creates the same exclusive `claim` file in the Stop gate's lock as the gate, so the two cannot both hold it on a host whose `mkdir` is not atomic.
+
 ### Fixed - crew 2.0.11 - CLDDEV-348: only one of two concurrent Stops takes the verify-gate lock
 
 - **Summary.** When two turns end at the same moment, only one verify gate now runs the checks, including on systems whose mkdir reports success to both (uutils coreutils, the default on Ubuntu 26.04).
