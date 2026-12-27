@@ -76,6 +76,9 @@ def _older_trust_rules_alone(request, monkeypatch):
     name = request.node.name.partition("[")[0]
     if not module.startswith("test_scope_guard_trust") or re.search("allow|ordinary", name):
         return
+    if module == "test_scope_guard_trust_fetched":  # its reading asks all of the others (CLDDEV-353)
+        return
+    monkeypatch.setattr(sys.modules["scope_moves"], "fetched_refusal", lambda *_args: None)
     if module != "test_scope_guard_trust_moves":
         monkeypatch.setattr(sys.modules["scope_moves"].Moved, "refusal", lambda *_args: None)
         monkeypatch.setattr(sys.modules["scope_moves"], "sed_refusal", lambda *_args: None)

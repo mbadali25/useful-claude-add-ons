@@ -240,7 +240,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- BEGIN CHANGELOG.md -->
 
 - **crew 2.0.25**: The installers use the shared Python selection when run from a clone.
-- **crew 2.0.23**: The cloud guard accepts a counted listing assignment written without spaces.
+- **crew 2.0.24 - CLDDEV-353**: The scope guard judges a fetch by the folder it goes to. The scope guard now judges a clone, a checkout, a worktree, a sync or a download by the folder it goes to, and a refusal says to use another folder or to write the whole path out.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
