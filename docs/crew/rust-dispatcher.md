@@ -1,0 +1,32 @@
+# Rust hook dispatcher (CLDDEV-330)
+
+`rust/crew-hook/` is the first step of moving crew's hook dispatcher to Rust, for speed and to need less from the
+user's system. **No hook uses it.** `hooks.json` still runs `crew-hook.sh`, which runs `crew_hook.py`.
+
+## What step 1 does (CLDDEV-357)
+
+`crew-hook select <Event> --scripts <dir> [--harness codex]` reads a hook payload on stdin and prints the hooks
+`crew_hook.select` would run, as JSON. `crew-hook table` prints its copy of the table. It starts no hook and reads no
+config. It has no dependencies.
+
+The payload is read with Python's rules, because a payload one side can read and the other cannot would pick
+different guards: NaN and Infinity, lone surrogates, one BOM, the last duplicate key, integers up to 4300 digits.
+One difference remains: at extreme nesting depth Python raises and the dispatcher reports a fault, while the Rust
+reader reads on.
+
+## Checks
+
+- `python3 scripts/_test/rust-hook-parity.py` builds the crate and compares table and choice with `crew_hook.py`.
+  Without cargo it exits 77: not run, not a pass. `.crew/verify.json`'s `rust-hook` rule runs it.
+- A change to `crew_hook.TABLE` or `parse_payload` needs the same change in `rust/crew-hook/src/`.
+- `.github/workflows/rust-hook.yml` builds, tests and compares on five targets on GitHub-hosted runners (Windows
+  x64, Linux x64 and arm64 static, macOS x64 and arm64), builds twice, and reports size and SHA-256. The files are
+  workflow artifacts kept seven days.
+
+## Decided, not yet built
+
+The owner decided on 2026-12-27 that CI-built binaries will be committed to the public plugin with checksums, without
+paid code signing, and with the Python dispatcher kept as the fallback. No binary is committed yet.
+
+Before any hook runs the binary, `rust/crew-hook/**`, `plugin/crew/hooks/native/**` and the workflow have to be added
+to `HARNESS` in `scripts/check-tooling-pr.py`, in a tooling-only PR.
