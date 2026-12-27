@@ -241,7 +241,6 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 
 - **crew 2.0.24 - CLDDEV-353**: The scope guard judges a fetch by the folder it goes to. The scope guard now judges a clone, a checkout, a worktree, a sync or a download by the folder it goes to, and a refusal says to use another folder or to write the whole path out.
 - **crew 2.0.23**: The cloud guard accepts a counted listing assignment written without spaces.
-- **crew 2.0.21 - CLDDEV-332**: Resolve-tools' map reader and report are Python. `crew` 2.0.21: `resolve-tools.sh` now reads the verify map and writes its table in Python, and says so and exits 1 when no working Python 3.6+ is found.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
