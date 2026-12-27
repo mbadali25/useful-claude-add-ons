@@ -11,6 +11,7 @@ import functools
 import gc
 import os
 import re
+import statistics
 import sys
 import time
 
@@ -285,12 +286,14 @@ _VERB = re.compile(r"(?<![.\w-])(?:cp|scp|install|copy|move|ren|rsync|robocopy|l
 _CUT = re.compile(r"[{};\n]")
 
 
-def scan_units(fn, text, tries=3):
+def scan_units(fn, text, tries=5):
     """The cost of a cold `fn` that mostly scans `text` with regexes. 1 is one plain `findall`, four
     searches of `text` for a word it does not hold and seven splits of it. `_calibration` is four fifths
     an integer loop, and how fast that is beside a regex differs by CPU and Python: against it one allowed
-    command read 4.1 on Python 3.13 and 6.1 on 3.11, both on an EPYC 7763, and against this 6.4 to 6.9
-    (CLDDEV-322). Thread time, because Windows' process clock steps by about a tenth of this unit."""
+    command read 4.1 on Python 3.13 and 6.1 on 3.11, both on an EPYC 7763, and against this 6.2 to 6.9
+    (CLDDEV-322). Thread time, because Windows' process clock steps by about a tenth of this unit. The
+    median of `tries` ratios, each of a unit and the `fn` right after it: the fastest of each read up to
+    8.6 for clean code on a machine with bursts of other work, where only a unit met a quiet moment."""
     def unit():
         re.findall(r"\w+-\d+", _TEXT)
         for _ in range(4):
@@ -308,7 +311,7 @@ def scan_units(fn, text, tries=3):
 
     with _sessions_objects_aside():
         samples = [(spent(unit), spent(fn)) for _ in range(tries)]
-    return min(work for _, work in samples) / min(base for base, _ in samples)
+    return statistics.median(work / base for base, work in samples)
 
 
 def cpu_budget(fn, tries=3, unit=_calibration):
