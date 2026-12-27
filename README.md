@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.10**: A scope guard timing test no longer runs beside other test workers.
 - **crew 2.0.9**: A reaper test no longer fails when Windows gives its fixture a reused process id.
-- **crew 2.0.8 - CLDDEV-347**: The hook launcher python check ignores the working directory. On Windows, the check crew uses to find a working python now runs with -I, so it uses the standard library only, whatever files the repo contains.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
