@@ -82,6 +82,9 @@ except (AttributeError, ValueError):
 # for `diff` and `ls-files`, and these run before the trust decision (L-0888).
 _GIT_QUIET = ("-c", "core.fsmonitor=false", "-c", "core.quotePath=false")
 _VERSION = b"crew-verify-fingerprint-v1"
+# git prints names as UTF-8 bytes, and python would read them in the machine's own code
+# page: a name read wrongly names no file, so an edit to it moved nothing (CLDDEV-364).
+_TEXT = {"encoding": "utf-8", "errors": "surrogateescape"}
 
 # Hashed alongside the changed files because they decide, respectively, WHICH
 # commands run and HOW MANY of them fit in the budget.
@@ -138,7 +141,7 @@ def _head(root):
     try:
         out = subprocess.run(
             (crew_common.require_tool("git"), "rev-parse", "HEAD"), cwd=root, capture_output=True,
-            text=True, check=False, stdin=subprocess.DEVNULL)
+            **_TEXT, check=False, stdin=subprocess.DEVNULL)
     except OSError:
         return "no-git"
     return (out.stdout or "").strip() or "no-head"
@@ -274,7 +277,7 @@ def _index_entries(root):
     try:
         out = subprocess.run(
             (crew_common.require_tool("git"), *_GIT_QUIET, "ls-files", "-s", "-z"),
-            cwd=root, capture_output=True, text=True, check=False,
+            cwd=root, capture_output=True, **_TEXT, check=False,
             stdin=subprocess.DEVNULL)
     except OSError:
         return {}
@@ -314,7 +317,7 @@ def _sub_changed(root):
         try:
             done = subprocess.run(
                 (crew_common.require_tool("git"), *_GIT_QUIET) + args, cwd=root,
-                capture_output=True, text=True, check=False,
+                capture_output=True, **_TEXT, check=False,
                 stdin=subprocess.DEVNULL)
         except OSError:
             continue
@@ -379,7 +382,11 @@ def fingerprint(root, changed, _depth=0):
         # becoming tracked moves the digest too.
         entry = index.get(rel.replace(os.sep, "/"), "untracked")
         digest.update(b"\0path=")
-        digest.update(rel.encode("utf-8", "replace"))
+        digest.update(rel.encode("utf-8", "surrogateescape"))
+        if "\ufffd" in rel and not os.path.lexists(full):
+            # Git for Windows prints this mark for half of a surrogate pair, so the file
+            # cannot be read by the name given: no digest may match (CLDDEV-364).
+            digest.update(os.urandom(16))
         digest.update(b":")
         # Mode 160000 is a GITLINK, and a gitlink is a directory: `open()` on
         # it raises, so it used to hash as "absent". Dispatched on the INDEX
@@ -403,6 +410,10 @@ def fingerprint(root, changed, _depth=0):
 
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else os.getcwd()
+    try:
+        sys.stdin.reconfigure(**_TEXT)
+    except (AttributeError, ValueError):
+        pass
     # NOT stripped. Leading and trailing whitespace is part of a filename, and
     # stripping it hashed a DIFFERENT path -- measured: a rule mapped to
     # " leading.txt" passed, the file's contents were then edited to fail, and
