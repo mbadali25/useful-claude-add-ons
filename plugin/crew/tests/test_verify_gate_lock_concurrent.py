@@ -34,6 +34,7 @@ reachable on every host, and the Linux CI runner now exercises it too.
 import json
 import os
 import subprocess
+import sys
 import time
 
 import pytest
@@ -228,9 +229,9 @@ def _runs(root):
     return len(runs.read_text(encoding="utf-8").split()) if runs.exists() else 0
 
 
-def _one_stop(root, env):
+def _one_stop(root, env, launcher=()):
     return crew_fixtures.run_gate(
-        [_STUB_BASH, _VERIFY_SH], input=json.dumps({}), cwd=str(root), env=env,
+        [*launcher, _STUB_BASH,_VERIFY_SH], input=json.dumps({}), cwd=str(root), env=env,
         capture_output=True, text=True, check=False,
         timeout=crew_fixtures.GATE_SUBPROCESS_TIMEOUT_S)
 
@@ -281,21 +282,70 @@ def test_a_rival_that_claimed_the_lock_keeps_it(tmp_path, stale):
     assert (lock / "token").read_text(encoding="utf-8").strip() == "rival"
 
 
+# A lock directory that is made but cannot be written to. Windows has no mode
+# bits that do this, so there it is an access rule for Everyone.
+_READ_ONLY = "\"$real\" \"$1\" && " + (
+    "MSYS_NO_PATHCONV=1 icacls \"$1\" /deny \"*S-1-1-0:(WD,AD)\" > /dev/null\n"
+    if os.name == "nt" else "chmod 555 \"$1\"\n")
+
+# An elevated Git Bash (a CI runner is one) turns on the backup and restore
+# privileges, and those ignore access rules. This launcher gives them up for
+# good (SE_PRIVILEGE_REMOVED) and then runs its arguments, so the rule above
+# binds the gate as it would bind an ordinary user.
+_WITHOUT_PRIVILEGES = """
+import ctypes, subprocess, sys
+from ctypes import wintypes as w
+class Priv(ctypes.Structure):
+    _fields_ = [("n", w.DWORD), ("low", w.DWORD), ("high", w.LONG), ("attr", w.DWORD)]
+adv = ctypes.WinDLL("advapi32", use_last_error=True)
+k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+k32.GetCurrentProcess.restype = w.HANDLE
+adv.OpenProcessToken.argtypes = [w.HANDLE, w.DWORD, ctypes.POINTER(w.HANDLE)]
+adv.LookupPrivilegeValueW.argtypes = [w.LPCWSTR, w.LPCWSTR, ctypes.c_void_p]
+adv.AdjustTokenPrivileges.argtypes = [
+    w.HANDLE, w.BOOL, ctypes.c_void_p, w.DWORD, ctypes.c_void_p, ctypes.c_void_p]
+token = w.HANDLE()
+if not adv.OpenProcessToken(k32.GetCurrentProcess(), 0x28, ctypes.byref(token)):
+    raise ctypes.WinError(ctypes.get_last_error())
+for name in ("SeBackupPrivilege", "SeRestorePrivilege"):
+    luid = (w.DWORD * 2)()
+    if not adv.LookupPrivilegeValueW(None, name, luid):
+        raise ctypes.WinError(ctypes.get_last_error())
+    priv = Priv(1, luid[0], ctypes.c_long(luid[1]).value, 4)
+    if not adv.AdjustTokenPrivileges(token, False, ctypes.byref(priv), 0, None, None):
+        raise ctypes.WinError(ctypes.get_last_error())
+sys.exit(subprocess.run(sys.argv[1:], check=False).returncode)
+"""
+
+
 @_needs_stub
+@pytest.mark.parametrize("stale", [False, True], ids=["first-take", "reclaim"])
 @pytest.mark.parametrize("body", [
-    pytest.param("exit 0\n", id="no-directory"),
-    pytest.param("\"$real\" \"$1\" && chmod 555 \"$1\"\n", id="read-only",
-                 marks=pytest.mark.skipif(
-                     getattr(os, "geteuid", lambda: 0)() == 0,
-                     reason="needs a directory mode that binds this user")),
+    # Says it made one, and did not. Still fails on a directory that is there.
+    pytest.param("[ ! -d \"$1\" ]\n", id="no-directory"),
+    pytest.param(_READ_ONLY, id="read-only", marks=pytest.mark.skipif(
+        getattr(os, "geteuid", lambda: 1)() == 0,
+        reason="root ignores directory modes")),
 ])
-def test_a_lock_nobody_claimed_does_not_stand_the_gate_down(tmp_path, body):
-    "No claim on disk means no holder was seen, and backing off is not passing."
+def test_a_lock_nobody_claimed_does_not_stand_the_gate_down(tmp_path, body, stale):
+    "No holder was seen, so this Stop runs the checks and so does the next one."
     root = _repo(tmp_path)
+    lock = root / ".crew" / ".verify-gate.lock"
+    if stale:
+        lock.mkdir()
+        old = time.time() - 3600
+        os.utime(lock, (old, old))
     env, calls = _stub_env(tmp_path, root, body)
+    launcher = ([sys.executable, "-I", "-c", _WITHOUT_PRIVILEGES]
+                if os.name == "nt" else [])
 
-    result = _one_stop(root, env)
+    for turn in (1, 2):
+        # A new edit each turn, so the second Stop has something to check.
+        (root / "unverified.py").write_text(f"x = {turn}\n", encoding="utf-8")
+        result = _one_stop(root, env, launcher)
 
-    assert _calls(calls) >= 1
-    assert _runs(root) == 1, f"nothing was verified: {result.stderr}"
-    assert "WITHOUT the lock" in result.stderr, result.stderr
+        assert _calls(calls) >= turn
+        assert _runs(root) == turn, (
+            f"stop {turn} verified nothing: {result.stderr}")
+        assert "WITHOUT the lock" in result.stderr, result.stderr
+        assert not lock.exists(), "an unclaimed lock was left for the next Stop"

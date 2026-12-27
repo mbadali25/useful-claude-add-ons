@@ -1560,10 +1560,14 @@ lock_owner_state() {
 #   0 - ours.
 #   1 - not ours: somebody holds it, or no lock directory could be made. The
 #       caller tells those two apart by whether the directory is there.
-#   2 - the directory is there and unclaimed, and the claim cannot be written.
-#       Nobody was seen holding it, so this is not a reason to back off.
-# A directory that vanished before the claim belonged to a holder that has just
-# finished (or to a reclaimer clearing it), so the take is tried again, bounded.
+#   2 - `mkdir` reports success and the claim still cannot be written, every
+#       time. Nobody was seen holding it, so this is never a reason to back off.
+# An unclaimed directory is removed before anything else happens: left behind,
+# it reads as a holder to the next Stop, which would back off for nobody. `rmdir`
+# and not `rm -rf`, so a directory with anything in it is never taken away.
+# Then the take is tried again, bounded: the directory may have been a rival's
+# (whose own claim now fails, and who tries again too), or one that a finished
+# holder or a reclaimer had just cleared.
 # `printf`, not `:`: a failed redirect on a special builtin exits a POSIX shell.
 lock_take() {
   local _lt_try _lt_rc
@@ -1575,16 +1579,19 @@ lock_take() {
     set +C
     [ "$_lt_rc" -eq 0 ] && return 0
     [ -e "$LOCK/claim" ] && return 1
-    [ -d "$LOCK" ] && return 2
+    rmdir "$LOCK" 2>/dev/null
   done
-  return 1
+  return 2
+}
+lock_unclaimed() {
+  echo "VERIFY GATE: the lock at $LOCK could not be claimed (nothing can be written inside it) and no holder was seen. The checks are running WITHOUT the lock - at worst they run twice this turn." >&2
+  UNLOCKED=1
 }
 mkdir -p .crew 2>/dev/null
 lock_take
 LOCK_TAKEN=$?
 if [ "$LOCK_TAKEN" -eq 2 ]; then
-  echo "VERIFY GATE: the lock directory at $LOCK is there but cannot be written to, so it could not be claimed and no holder was seen. The checks are running WITHOUT the lock - at worst they run twice this turn." >&2
-  UNLOCKED=1
+  lock_unclaimed
 elif [ "$LOCK_TAKEN" -ne 0 ]; then
   if [ ! -d "$LOCK" ]; then
     echo "VERIFY GATE: could not create the lock at $LOCK and nothing is holding it (is .crew a file, read-only, or is the lock path not a directory?). No other gate can be waited for, so the checks are running WITHOUT the lock - at worst they run twice this turn." >&2
@@ -1658,8 +1665,12 @@ elif [ "$LOCK_TAKEN" -ne 0 ]; then
         lock_back_off "backed off: the lock at $LOCK is held by another gate run"
       fi
       rm -rf "$LOCK" 2>/dev/null
-      lock_take || lock_back_off "another gate run reclaimed the stale lock at $LOCK first"
-      RECLAIMED=1
+      lock_take
+      case $? in
+        0) RECLAIMED=1 ;;
+        2) lock_unclaimed ;;
+        *) lock_back_off "another gate run reclaimed the stale lock at $LOCK first" ;;
+      esac
     fi
   fi
 fi
