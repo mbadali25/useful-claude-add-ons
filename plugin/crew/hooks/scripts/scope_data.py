@@ -9,6 +9,7 @@ What is only data is found here, and nothing is run:
   (CLDDEV-288).
 * `without_shown_paths`: the first of those also beside programs such as `python`, under more conditions.
 * `runs_no_script`: a wildcard's files are compiled by `py_compile` or only read, not run.
+* `runs_only_tests`: every program prints, or is pytest given test files by name (CLDDEV-288).
 * `blank_message_literals`: the command without its literal commit and PR messages.
 * `slashed_trust_name`, `calls_wildcard`: two shapes the guard refuses (CLDDEV-294).
 * `joined_writes`: a writing program's text with its split string literals joined (CLDDEV-254).
@@ -347,28 +348,46 @@ def runs_no_script(command):
 _REVISION_PATH_RE = re.compile(
     r"""(\bgit[ \t]+show[ \t]+["']?[\w./-]*\$(?:\w+|\{\w+\})):(?=\w[\w.-]*/+crew/)""")
 _COMMIT_DATE_RE = re.compile(r"(%c)[iI]\b")
+# `git fetch origin ci/speed`: a branch, not the `ci` copy command. Only as a word of a git command that reads or
+# fetches, and in no command that names the config's folders or a git command that fills a folder.
+_CI_BRANCH_RE = re.compile(
+    r"""((?:\A|[\n;|&(])[ \t]*(?:do[ \t]+)?git[ \t]+(?:diff|fetch|log|ls-tree|rev-parse)[ \t][^\n;|&()"'\\]*?"""
+    r"(?<![\w.-])ci)/(?=[A-Za-z0-9])", re.ASCII)
+_NO_CI_BRANCH_RE = re.compile(r"\.claude|crew|clone|checkout|submodule", re.I)
 _PRINTED = "\1"  # stands in a word for what a substitution prints; `\0b` stands for `$b`
 _VARIABLE = r"\$(?:(?P<name>[A-Za-z])(?!\w)|\{(?P<braced>[A-Za-z])\})"
+_PART = r"(?P<part>\$\{[A-Za-z]:[0-9]+:[0-9]+\})"  # of a value: it may start with `-`, so only `echo` takes it
+_PART_TEXT = "\r"  # stands in a word for such a part; no command that is read holds one
 _INERT_TOKEN_RE = re.compile(
     rf"""(?P<quiet>(?<![^ \t\n;&|(]){_QUIET_REDIRECT})|(?P<end>&&|\|\||[;|\n])|(?P<gap>[ \t]+)"""
-    rf"""|'(?P<single>[^']*)'|(?P<double>")|(?P<call>\$\((?!\())|(?P<close>\))|{_VARIABLE}"""
+    rf"""|'(?P<single>[^']*)'|(?P<double>")|(?P<call>\$\((?!\())|(?P<close>\))|{_PART}|{_VARIABLE}"""
     r"""|(?P<text>[\w./:,=@%+^~-]+)""", re.ASCII)
 _INERT_DOUBLE_RE = re.compile(
-    rf"""(?P<close>")|(?P<call>\$\((?!\())|{_VARIABLE}|\\(?P<escaped>[^\r\n])|(?P<text>[^"\\$`]+)""", re.ASCII)
+    rf"""(?P<close>")|(?P<call>\$\((?!\())|{_PART}|{_VARIABLE}|\\(?P<escaped>[^\r\n])|(?P<text>[^"\\$`]+)""", re.ASCII)
 _INERT_DEPTH = 6
 _PLAIN = r"[A-Za-z0-9_][\w./-]*"  # one word whatever is around it, never an option or a wildcard
 _PLAIN_RE = re.compile(_PLAIN, re.ASCII)
 _PLAIN_SET_RE = re.compile(rf"([A-Za-z])={_PLAIN}", re.ASCII)
 # How a word that holds a variable may start: an empty variable must not leave an option behind.
-_SAFE_START_RE = re.compile(r"[\w./]|\0[A-Za-z](?=[:/]|\Z)", re.ASCII)
+_SAFE_START_RE = re.compile(r"[\w./]|\0[A-Za-z](?=[:/.]|\Z)", re.ASCII)
 _FORMAT = r"(?:[^%]|%(?:[HhTtPpsSfbBdDn%]|[ac][nNeEldDrtiIsh]|x[0-9a-f]{2}))*"  # no `%G`: it runs gpg
 _GIT_OPTION_RE = re.compile(
     r"-(?:q|r|[0-9]+)|--(?:quiet|short|verify|oneline|first-parent|no-merges|stat|shortstat|name-only|name-status)"
     rf"|--(?:format|pretty)={_FORMAT}", re.ASCII)
 _GIT_OPERAND_RE = re.compile(r"(?:[\w./^~@-]|\0[A-Za-z])+", re.ASCII)
 _GIT_BLOB_RE = re.compile(r"(?:[\w./-]|\0[A-Za-z])+:[\w./-]+", re.ASCII)
-_GH_COMMANDS = ("api", "pr checks", "pr list", "pr view", "run list")
-_GH_OPTION_RE = re.compile(r"--(?:branch|jq|json|limit|paginate|repo|state|workflow)")
+_GH_COMMANDS = ("api", "auth token", "pr checks", "pr list", "pr view", "run list")
+_GH_OPTION_RE = re.compile(r"-R|--(?:branch|jq|json|limit|paginate|repo|state|user|workflow)")
+_GH_TOKEN = f"GH_TOKEN={_PRINTED}"
+_TOKEN_SET_RE = re.compile(r"""(?<![^\s;(])GH_TOKEN="\$\(gh auth token(?: --user [\w-]+)?\)"(?=[\s;&]|\Z)""", re.ASCII)
+_EXPORTED = frozenset({_GH_TOKEN, "PYTHONDONTWRITEBYTECODE=1"})  # neither chooses what a later word runs
+# `b=$(gh pr view 7 --json headRefName --jq .headRefName)`: git allows no blank in a branch name, so `$b` is one
+# word. The repository is OWNER/NAME, never HOST/OWNER/NAME, whose server could answer anything.
+_GH_REPO = r"(?: (?:-R|--repo) [\w.-]+/[\w.-]+)?"
+_HEAD_NAME_RE = re.compile(
+    r"""(?<![^\s;])([A-Za-z])=\$\((?:GH_TOKEN="\$\(gh auth token(?: --user [\w-]+)?\)" )?gh pr view """
+    rf"(?:[0-9]+|\$([A-Za-z])){_GH_REPO} --json (headRefName|headRefOid){_GH_REPO} "
+    r"(?:--jq|-q) (?:\.\3|'\.\3')\)(?=[ \t]*(?:[;\n]|&&|\Z))", re.ASCII)
 _FILTER_OPTION_RE = re.compile(r"-[A-Za-z0-9][A-Za-z0-9,-]*", re.ASCII)
 
 
@@ -390,6 +409,8 @@ def _inert_words(command, pos=0, depth=0):
                 return None, pos
             commands += inner
             word = (word or "") + _PRINTED
+        elif kind == "part":
+            word = (word or "") + _PART_TEXT
         elif kind in ("name", "braced"):
             word = (word or "") + "\0" + token[kind]
         elif kind in ("single", "escaped", "text"):
@@ -405,9 +426,11 @@ def _inert_words(command, pos=0, depth=0):
                 words = []
             if kind == "close":
                 return (commands, pos) if depth else (None, pos)
-    if quoted or depth:
+    commands.append(words if word is None else [*words, (word, bare)])
+    if quoted or depth or any(_PART_TEXT in text for one in commands for text, _ in one
+                              if (one[1:] if one[0] == ("do", True) else one)[:1] != [("echo", True)]):
         return None, pos
-    return [*commands, words if word is None else [*words, (word, bare)]], pos
+    return commands, pos
 
 
 def _plain_variables(commands):
@@ -431,6 +454,20 @@ def _plain_variables(commands):
     return names, others
 
 
+def _inert_commands(command):
+    """`_plain_variables` of all of `command`, or (None, []) when it is not read. A variable that holds a pull
+    request's branch or commit (`_HEAD_NAME_RE`) counts as one a loop printed: one word, that may be anything."""
+    if len(_TOKEN_SET_RE.findall(command)) != re.sub(r"[\"'\\]", "", command).count("GH_TOKEN="):
+        return None, []  # with a quote in the name, that word is a program's name and not an assignment
+    heads = _HEAD_NAME_RE.findall(command)
+    commands, _ = _inert_words(_HEAD_NAME_RE.sub(r"\1=HEAD", command))
+    names, others = _plain_variables(commands or [])
+    if commands is None or names is None or any(number and names.get(number, True) for _, number, _ in heads):
+        return None, []  # the number may be an option that asks for something else
+    names.update({name: True for name, _, _ in heads if name in names})
+    return names, others
+
+
 def _git_inert(args, printed):
     """True for a git command that reads or fetches from origin, each option and operand on the list."""
     if args == ["worktree", "list"]:
@@ -451,7 +488,11 @@ def _git_inert(args, printed):
 
 def _is_inert(words, names):
     """True when a simple command can only print, fetch from origin or make a plainly named directory."""
+    if words[0][0] == _GH_TOKEN and words[1:2] == [("gh", True)]:
+        words = words[1:]
     (program, bare), args = words[0], [word for word, _ in words[1:]]
+    if program == "export":
+        return bare and len(args) == 1 and args[0] in _EXPORTED
     held = {name for arg in args for name in re.findall(r"\0(.)", arg)}
     if not bare or not held <= names.keys():
         return False
@@ -470,7 +511,8 @@ def _is_inert(words, names):
     if program in ("cut", "grep", "head", "tail", "wc"):
         return all(_FILTER_OPTION_RE.fullmatch(arg) for arg in args if arg.startswith("-"))
     if program == "sed":
-        return len(args) == 2 and args[0] == "-n" and re.fullmatch(r"[0-9]+(?:,[0-9]+)?p", args[1]) is not None
+        return (args[:1] == ["-n"] and re.fullmatch(r"[0-9]+(?:,[0-9]+)?p", "".join(args[1:2])) is not None
+                and not any(arg.startswith("-") for arg in args[2:]))
     if program == "date":
         return all(arg == "-u" or arg.startswith("+") for arg in args)
     if program == "mkdir":
@@ -479,17 +521,81 @@ def _is_inert(words, names):
 
 
 def without_git_names(command):
-    """`command` with the two git spellings above made unlike a folder and a copy, for the
+    """`command` with the git spellings above made unlike a folder and a copy, for the
     machine-config check, and only when every word of every command in it is proven inert. The rest
     of the text, `/$b` included, stays for that check to judge."""
     if "git" not in command or len(command) > TEXT_ONLY_LIMIT or re.search(r"[\0\1\r]", command) or not (
-            _REVISION_PATH_RE.search(command) or _COMMIT_DATE_RE.search(command)):
+            _REVISION_PATH_RE.search(command) or _COMMIT_DATE_RE.search(command) or _CI_BRANCH_RE.search(command)):
         return command
-    commands, _ = _inert_words(command)
-    names, others = _plain_variables(commands or [])
-    if commands is None or names is None or not all(_is_inert(words, names) for words in others):
+    names, others = _inert_commands(command)
+    if names is None or not all(_is_inert(words, names) for words in others):
         return command
+    if not _NO_CI_BRANCH_RE.search(re.sub(r"[\"'\\]", "", command)):
+        command = _CI_BRANCH_RE.sub(r"\1_", command)
     return _COMMIT_DATE_RE.sub(r"\1_", _REVISION_PATH_RE.sub(r"\1,", command))
+
+
+# `python -m pytest tests/test_verify_trust*.py ... | tail -5` runs pytest, and each file it is given has a name
+# that starts with `test_`, so no word of it is the trust script. Every other program must be inert, or it
+# could cut the name out of a test file's and run that.
+_ANY_NAME = "qANYq"  # stands for `*` in the last part of a test file's path
+_TEST_NAME_RE = re.compile(r"(?<![^\s/])test_[\w*]*\.py(?![^\s;|&)])", re.ASCII)
+_TEST_FILE_RE = re.compile(r"(?:(?:\0[A-Za-z]|(?:[A-Za-z]:)?)/)?(?:[\w.][\w.-]*/)*test_\w*\.py", re.ASCII)
+_TEST_OPTION_RE = re.compile(r"-(?:[qvxsl]+|r[A-Za-z]+|n[0-9]+)|--(?:run-slow|color=no|tb=[a-z]+|maxfail=[0-9]+)")
+_TEST_VALUE_RE = {"-p": re.compile(r"no:[a-z_]+"), "-n": re.compile(r"[0-9]+|auto"),
+                  "-k": re.compile(r"[^\0\1]*"), "-m": re.compile(r"[^\0\1]*")}
+_TAKES_NAMES = frozenset({"echo", "grep", "head", "tail", "wc"})
+_DRIVE_SET_RE = re.compile(
+    r"""(?<![^\s;&])([A-Za-z])=(?:"([A-Za-z]):(/[\w./-]+)"|([A-Za-z]):(/[\w./-]+))(?=[\s;&]|\Z)""", re.ASCII)
+# Inside the quotes nothing that a second shell on the way would read differently.
+_WSL_RE = re.compile(
+    r"(?:MSYS_NO_PATHCONV=1 +)?wsl(?:\.exe)? +-d +[\w.-]+ +-- +bash +-l?c +'([^'\"\\$`!\n]*)'(?: +2>&1)?", re.ASCII)
+
+
+def _runs_pytest(words, names):
+    """True when a simple command is `python -m pytest`, each option and value on the list and each operand a file
+    named `test_*.py`."""
+    texts = [word for word, _ in words]
+    if texts[:1] == ["PYTHONDONTWRITEBYTECODE=1"]:
+        texts, words = texts[1:], words[1:]
+    if texts[:1] == ["timeout"] and re.fullmatch("[0-9]+", "".join(texts[1:2])):
+        texts, words = texts[2:], words[2:]
+    if not texts or not words[0][1] or not _PYTHON_WORD_RE.fullmatch(texts[0]) or texts[1:3] != ["-m", "pytest"]:
+        return False
+    args, files = iter(texts[3:]), 0
+    for arg in args:
+        if arg in _TEST_VALUE_RE:
+            if not _TEST_VALUE_RE[arg].fullmatch(next(args, "\0")):
+                return False
+        elif _TEST_FILE_RE.fullmatch(arg):
+            if arg[0] == "\0" and names.get(arg[1], True):
+                return False
+            files += 1
+        elif not _TEST_OPTION_RE.fullmatch(arg):
+            return False
+    return files > 0
+
+
+def runs_only_tests(command):
+    """True when every program in `command` is inert (`_is_inert`) or is pytest given test files, so nothing in it
+    runs a script by a name the shell fills in."""
+    if len(command) > TEXT_ONLY_LIMIT or _ANY_NAME in command or re.search(r"[\r\0\1]", command):
+        return False
+    inner = _WSL_RE.fullmatch(command.strip(" \t\n"))
+    command = _TEST_NAME_RE.sub(lambda hit: hit[0].replace("*", _ANY_NAME), inner[1] if inner else command)
+    # `G:/x` is no name of git's, so a drive is spelled as a folder before the words are read.
+    command = _DRIVE_SET_RE.sub(lambda hit: f"{hit[1]}={hit[2] or hit[4]}{hit[3] or hit[5]}", command)
+    names, others = _inert_commands(command)
+    if names is None or command.count(_ANY_NAME) != sum(
+            word.count(_ANY_NAME) for words in others for word, _ in words):
+        return False  # a wildcard kept in a variable is filled in where the variable stands
+    for words in others:
+        if _runs_pytest(words, names):
+            continue
+        if not _is_inert(words, names) or words[0][0] not in _TAKES_NAMES and any(
+                _ANY_NAME in word for word, _ in words):
+            return False
+    return True
 
 
 # The same operand beside a program that is not inert (`python`, `git worktree add`, `while read`), which may
@@ -548,7 +654,8 @@ def without_shown_paths(command):
         return command
     before, after = (_inert_words(_PIPE_STATUS_RE.sub("0", text))[0] for text in (command, masked))
     names, others = _show_variables(before or [])
-    if before is None or after is None or names is None:
+    if before is None or after is None or names is None or any(
+            _PART_TEXT in text for words in before for text, _ in words):
         return command
     for (program, bare), *args in others:
         if not bare or program not in _BESIDE_SHOW or not names.keys() >= set(

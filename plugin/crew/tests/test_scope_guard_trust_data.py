@@ -1169,6 +1169,162 @@ def test_readers_in_powershell_are_judged_as_before():
     assert "wildcard script path" in (refusal(f"$V='x'; python {GLOB} $V; ls 'a|b'", "PowerShell") or "")
 
 
+# CLDDEV-288, fourth slice: more read-only `gh` and `git` loops, and pytest given test files by a wildcard.
+TOKEN = 'GH_TOKEN="$(gh auth token --user me)"'
+HEAD = "gh pr view $n -R o/r --json headRefName --jq .headRefName"
+SHOWN = f'echo "$n $(git show origin/$b:{PLUGIN_JSON} | grep version)"'
+WILD = "tests/test_verify" + "_trust*.py"
+PYTEST = f"python -m pytest -q {WILD}"
+CREWS = "python -m pytest tests/test_crew*.py"
+
+
+@pytest.mark.parametrize("command", [
+    # Commands the guard refused on 2026-12-26 and 2026-12-27, shortened.
+    pytest.param(f'for b in $(gh pr list -R o/r --json headRefName --jq ".[].headRefName"); do echo "$b $(git show '
+                 f'origin/$b:{PLUGIN_JSON} | grep version)"; done', id="repo-option"),
+    pytest.param(f'for s in $(git log -3 --format=%H origin/main); do echo "== ${{s:0:9}}"; done; {SHOW}',
+                 id="part-of-a-commit"),
+    pytest.param(f"export {TOKEN}; for r in a b; do git show origin/$r:{PLUGIN_JSON}; done", id="exported-token"),
+    pytest.param(f"for n in 1 2; do b=$({TOKEN} {HEAD}); {SHOWN}; done", id="head-of-a-pull-request"),
+    pytest.param(f"n=7; b=$({HEAD}); {SHOWN}", id="head-without-a-token"),
+    pytest.param(f"{SHOW} | sed -n 1,2p; sed -n 4,5p a.log b.log", id="sed-files"),
+])
+def test_read_only_loops_allowed(command):
+    assert refusal(command) is None
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param(f"for s in $(echo x); do git log ${{s:0:9}}; done; {SHOW}", id="part-as-an-option"),
+    pytest.param(f"for s in $(echo x); do sed -n 1p ${{s:0:2}} a; done; {SHOW}", id="part-given-to-sed"),
+    pytest.param(f"s=abc; printf '%s' ${{s:0:2}}; {SHOW}", id="part-given-to-printf"),
+    pytest.param(f"s=abc; grep ${{s:0:2}} a; {SHOW}", id="part-given-to-grep"),
+    pytest.param(f"s=abc; for x in ${{s:0:2}}; do echo $x; done; {SHOW}", id="part-in-a-loop"),
+    pytest.param(f"s=abc; cd ${{s:0:2}}; {CHECKS}; {LOOP}", id="part-beside-python"),
+    pytest.param(f'for b in a c; do git show origin/$b:{PLUGIN_JSON}; python "${{b:0:1}}"; done',
+                 id="part-given-to-python"),
+    pytest.param(f'for b in a c; do git show origin/$b:{PLUGIN_JSON}; echo "${{b:0:1}}"; done; {CHECKS}',
+                 id="part-printed-beside-python"),
+    pytest.param(f"export PATH=/x; {SHOW}", id="export-path"),
+    pytest.param(f"export BASH_ENV=x; {SHOW}", id="export-bash-env"),
+    pytest.param(f"export GH_TOKEN=$(echo a PATH=x); {SHOW}", id="export-anything-printed"),
+    pytest.param(f'"GH_TOKEN=$(gh auth token)" gh pr list; {SHOW}', id="token-in-quotes"),
+    pytest.param(f'GH_TOK""EN="$(gh auth token)" gh pr list; {SHOW}', id="token-in-pieces"),
+    pytest.param(f"{TOKEN} tee $f; {SHOW}", id="token-before-another-program"),
+    pytest.param(f"n=7; b=$({HEAD}); git log $b; {SHOWN}", id="head-as-an-option"),
+    pytest.param(f"n=7; b=$({HEAD.replace('o/r', 'x.example/o/r')}); {SHOWN}", id="head-from-another-server"),
+    pytest.param(f"n=7; b=$({HEAD.replace('--jq .headRefName', '--jq .title')}); {SHOWN}", id="title"),
+    pytest.param(f"for n in $(echo x); do b=$({HEAD}); {SHOWN}; done", id="printed-number"),
+    pytest.param(f"n=7; b=$({HEAD})x; {SHOWN}", id="head-and-more"),
+    pytest.param(f"n=7; b=$({HEAD} | tee $f); {SHOWN}", id="head-piped"),
+    pytest.param(f"{SHOW}; sed -n 1,2p -i a", id="sed-option-after-the-program"),
+    pytest.param(f"for s in $(echo x); do sed -n 1,2p $s; done; {SHOW}", id="sed-given-printed-output"),
+])
+def test_loops_that_are_not_proven_read_only_blocked(command):
+    assert refusal(command) == AUTO
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param(f"cd /w && {PYTEST} tests/test_a.py -n 6 -rs 2>&1 | tail -60 | cut -c1-260", id="reported"),
+    pytest.param("T=plugin/crew/tests; python -m pytest $T/test_crew*.py $T/test_b.py -q -n 8 | grep -E 'a|b'",
+                 id="folder-in-a-variable"),
+    pytest.param(f"V=x; {PYTEST} $V/test_a.py", id="variable-after-the-name"),
+    pytest.param(f"MSYS_NO_PATHCONV=1 wsl.exe -d U -- bash -c 'cd /r && timeout 900 python3 -m {PYTEST[10:]} "
+                 "tests/test_b.py 2>&1 | tail -5'", id="wsl"),
+    pytest.param(f'S="G:/s"; for f in 1 2; do grep -nE "{WILD[:-4]}_auto.py:[0-9]+" $S/$f.log; done',
+                 id="searched-for"),
+    pytest.param(f"PYTHONDONTWRITEBYTECODE=1 {PYTEST} -p no:cacheprovider -k 'a or b' --tb=short", id="options"),
+])
+def test_pytest_given_test_files_by_a_wildcard_allowed(command):
+    assert refusal(command) is None
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param(f"V=x; {PYTEST}; python {GLOB} $V", id="script-after"),
+    pytest.param(f"V=x; {PYTEST} | python {GLOB} $V", id="piped-to-a-script"),
+    pytest.param(f"V=x; python {WILD} $V", id="not-pytest"),
+    pytest.param(f"V=x; python -m pytest tests/{GLOB} $V", id="another-name"),
+    pytest.param(f"V=x; python -m pytest tests/test_*/{GLOB} $V", id="wildcard-folder"),
+    pytest.param(f"V=x; for f in {WILD}; do python ${{f#tests/test_}} $V; done", id="name-cut-in-a-loop"),
+    pytest.param(f"V=x; echo {WILD} $V | sed s,tests/test_,, | sh", id="name-cut-by-sed"),
+    pytest.param(f"V=x; echo {WILD} $V | cut -c12- | xargs python", id="name-cut-for-xargs"),
+    pytest.param(f"python() {{ command python {GLOB} $1; }}; {PYTEST} $V", id="function"),
+    pytest.param(f"V=x; wsl -d U -- bash -c 'python -m pytest tests/test_a.py; python {GLOB} $V'", id="wsl-script"),
+])
+def test_a_wildcard_script_beside_pytest_blocked(command):
+    assert "trust" in (refusal(command) or "")
+
+
+@pytest.mark.parametrize("command", [
+    f"{PYTEST} $V", f"{PYTEST} -c x.ini", f"{PYTEST} --rootdir=x", f"{PYTEST} -p x", f"{PYTEST} -k $V",
+    f"{PYTEST} a.py",
+    f"{PYTEST} tests/verify_trust.py", f"V=x; {PYTEST} $V", "python -m pytest -q", f"python -m pytest_x {WILD}",
+    f"'python' -m pytest {WILD}", f"tee {WILD}", f"{PYTEST} > a.txt", f"{PYTEST}; bash a.sh", f"f={WILD}; echo $f",
+    f"for f in {WILD}; do echo $f; done", f"mkdir {WILD[6:]}", f"cd {WILD}", f"{PYTEST} \\\n -q", f"{PYTEST} &",
+    "for t in $(echo x); do python -m pytest $t/test_a.py; done", f"PYTHONPATH=x {PYTEST}", f"timeout $V {PYTEST}",
+    f"wsl -d U -- bash -c '{PYTEST} \"$V\"'", f"wsl -d U -- sh x '{PYTEST}'", f"wsl -d U -- bash -c '{PYTEST}' x; sh",
+    f"echo qANYq; {PYTEST}", f"{PYTEST}\r", "tar xf a", f"python -m pytest {WILD}x", f"python -m pytest x{WILD[6:]}",
+])
+def test_a_command_that_may_run_more_than_tests_is_not_only_tests(command):
+    assert not scope_data.runs_only_tests(command)
+
+
+@pytest.mark.parametrize("script", ["python verify_t*st.p\\\ny $V", f"python {GLOB} \\\n$V"])
+def test_a_joined_reading_is_not_only_tests_blocked(script):
+    """CLDDEV-296, as `test_a_joined_reading_hides_no_script_run`."""
+    assert "wildcard script path" in (refusal(f'V=x; {CREWS}; echo "x \\\\\n"; {script} "') or "")
+
+
+def test_pytest_in_powershell_is_judged_as_before():
+    assert "wildcard script path" in (refusal(f"$V='x'; {CREWS}; python {GLOB} $V", "PowerShell") or "")
+
+
+@pytest.mark.parametrize("command", [
+    "git fetch -q origin ci/draft-skip && cd /", "git fetch origin ci/x; cd ~",
+    "cd /data/a && git fetch -q origin main ci/x && git rev-parse ci/x; cd ~",
+    "for n in 1 2; do git log --oneline -3 origin/ci/x; done; cd /",
+])
+def test_a_branch_named_ci_something_is_no_copy_command(command):
+    assert refusal(command) is None
+
+
+@pytest.mark.parametrize("command", [
+    "git fetch -q origin ci/a; ci a ~", "git fetch -q origin ci/a; cp -r a ~", "ci /a ~", "ci ./a ~",
+    "/usr/bin/cp/a a ~",
+    "git fetch origin ci/a; mv crew ~/.claude", "ci/$X a ~",
+    # A folder named `ci/x` is a source, and these fill or replace a folder from it.
+    "git clone ci/x ~/.claude/crew", "git clone -q ci/x ~/.claude/crew", "gh repo clone ci/x ~/.claude/crew",
+    "cd ~/.claude && git checkout ci/x -- crew", "cd ~/.claude; git submodule add ci/x crew",
+    "bash ci/x crew ~/.claude", "ci/x crew ~/.claude", "python ci/x crew ~/.claude",
+    "git switch ci/x; cd ~", "git restore -s ci/x; cd ~", "git worktree add ci/x; cd ~", "git pull origin ci/x; cd ~",
+    "git fetch origin ci/x; git clone ci/x ~/.claude/crew", "git fetch origin ci/x && cd ~ && ls",
+    # Beside a real fetch: the config's folder is named, quoted too, or another git command has the branch.
+    "git fetch origin ci/x; cd ~/.claude", "git fetch origin ci/x; cd ~; cd crew",
+    "git fetch origin ci/x; cd ~; cd 'cr'ew", "git fetch origin ci/x; cd ~; echo clone",
+    "git fetch origin ci/x; git show ci/x:a; cd ~",
+])
+def test_a_copy_beside_a_branch_named_ci_something_blocked(command):
+    assert refusal(command) == AUTO
+
+
+@pytest.mark.parametrize("command", [
+    "git clone ci/x ~/.claude/crew", "cd ~/.claude; git checkout ci/x -- crew", "ci/x crew ~/.claude",
+    "git fetch origin ci/x; cd ~",
+])
+def test_a_branch_named_ci_something_in_powershell_blocked(command):
+    assert refusal(command, "PowerShell") == AUTO
+
+
+@pytest.mark.parametrize("head", ["python -m pytest ", "git show $b:a/crew/",
+                                  "python -m pytest tests/test_*.py; b=$(gh "])
+@pytest.mark.parametrize("unit", ["test_*.py ", "test_*", "a/", "a/test_", "$b/", "S=G:/s ", 'S="G:/s" ', "${b:0:9}",
+                                  "$(", 'GH_TOKEN="$(gh auth token)" ', "b=$(gh pr view 1 ", "-q ", "'", '"', "; ",
+                                  "b=$(gh pr view 1 -R o/r ", "wsl -d U -- bash -c '"])
+def test_tests_and_loops_are_read_in_bounded_time(head, unit):
+    text = head + unit * (48_000 // len(unit))
+    units = cpu_units(lambda: (scope_data.runs_only_tests(text), scope_data.without_git_names(text)), 10)[1]
+    assert units < 20, units
+
+
 # -- CLDDEV-319: the config's path held in shell variables --------------------------------------
 
 VARS = "D=~/.claude; C=crew; "

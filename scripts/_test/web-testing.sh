@@ -123,7 +123,7 @@ TTY_FD=""
 
 REALTOOLS="$TMP/realtools"
 mkdir -p "$REALTOOLS"
-for _t in mkdir chmod dirname id grep cat touch cp rm stat sed; do
+for _t in mkdir chmod dirname id grep cat touch cp rm stat sed mktemp; do
   _src="$(command -v "$_t" 2>/dev/null)" || continue
   # Native Windows: a wrapper, not a copy. A copied MSYS tool does not find its
   # msys-*.dll files, and with those copied beside it mkdir still made no
@@ -150,7 +150,8 @@ REAL_NODE="$(command -v node 2>/dev/null || true)"
 
 WORK=""
 newcase() {
-  WORK="$TMP/case-$RANDOM"
+  # mktemp, not $RANDOM: a repeated number would reuse an earlier case's stubs.
+  WORK="$("$REALTOOLS/mktemp" -d "$TMP/case-XXXXXX")" || exit 2
   mkdir -p "$WORK/stubs" "$WORK/proj" "$WORK/home"
   export PATH="$WORK/stubs:$REALTOOLS"
   export HOME="$WORK/home"
