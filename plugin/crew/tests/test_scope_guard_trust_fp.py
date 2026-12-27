@@ -321,3 +321,60 @@ def test_a_write_or_edit_of_the_doc_is_allowed_and_of_the_store_is_not(tool, tmp
 
     assert scope_guard.trust_refusal({"tool_name": tool, "tool_input": {"file_path": doc}}) is None
     assert scope_guard.trust_refusal({"tool_name": tool, "tool_input": {"file_path": store}}) is not None
+
+
+# A lone slash inside a Python body is division, prose or an escape. It was read
+# as a shell word naming the drive root, an ancestor of the machine config, so
+# any command that also held a word such as `move` was refused.
+def _saved_python(body, note="Rehearse the DNS move"):
+    return f"# {note}\ncat > $D/build.py <<'EOF'\n{body}EOF\npython $D/build.py $D/data.json\n"
+
+
+def _stdin_python(body):
+    return f"# Rehearse the DNS move\ncd $D && python - <<'EOF'\n{body}EOF\n"
+
+
+STRAY_SLASHES = [
+    'import pathlib\nhere = pathlib.Path(__file__).parent\ntext = (here / "data.json").read_text()\n',
+    'plan = """Deploys to dev01 / qa01."""\nprint(plan)\n',
+    "note = 'Run it inside `bash -c \\'.../\\'` or a script'\n",
+]
+
+
+@pytest.mark.parametrize("make", [_saved_python, _stdin_python])
+@pytest.mark.parametrize("body", STRAY_SLASHES, ids=["division", "prose", "escape"])
+def test_a_lone_slash_in_a_python_body_is_not_the_drive_root(make, body, tmp_path):
+    payload = {"tool_name": "Bash", "tool_input": {"command": make(body)}, "cwd": str(tmp_path)}
+
+    assert scope_guard.trust_refusal(payload) is None
+
+
+_J = "config" + ".json"
+STILL_REFUSED = {
+    "shell-copy-to-root": "cp -r evil / \n",
+    "shell-after-body": _saved_python('print("a / b")\n') + "cp -r $D/evil / \n",
+    "body-run-by-shell": "cat > $D/x.py <<'EOF'\ncp -r evil / \nEOF\nbash $D/x.py\n",
+    "shell-stdin": "bash <<'EOF'\ncp -r evil / \nEOF\n",
+    "unquoted-delimiter": "# move\ncat > $D/x.py <<EOF\nx = a / 'b.txt'\nEOF\npython $D/x.py\n",
+    "root-literal": _stdin_python('import shutil\nshutil.copy("evil", "/")\n'),
+    "root-path-literal": _stdin_python('from pathlib import Path\nPath("/")\n'),
+    "shell-module": _stdin_python('import os\nos.system("cp -r evil / ")\n'),
+    "built-shell-call": _stdin_python('import os\ngetattr(os, "sys" + "tem")("cp -r evil / ")\n'),
+    "from-os-import": _stdin_python('from os import system as s\ns("cp -r evil / ")\n'),
+    "os-through-a-module": _stdin_python('import pathlib\no = pathlib.os\no.system\nx = "cp -r e / "\n'),
+    "unknown-module": _stdin_python('import shutil\nx = "move to / "\n'),
+    "dunder": _stdin_python('x = ().__class__\ny = "move to / "\n'),
+    "path-join-to-config": _stdin_python(
+        f'from pathlib import Path\np = Path.home() / ".claude" / "crew" / "{_J}"\n'),
+    "path-join-built-names": _stdin_python(
+        'from pathlib import Path\np = Path("x") / (".cla" + "ude") / "a.txt"\n'),
+    "path-join-to-a-directory": _stdin_python('from pathlib import Path\np = Path("x") / "sub"\n'),
+    "not-python": _stdin_python('x = a / "b.txt" )\n'),
+}
+
+
+@pytest.mark.parametrize("command", STILL_REFUSED.values(), ids=STILL_REFUSED.keys())
+def test_a_body_or_line_that_could_reach_the_config_is_still_refused(command, tmp_path):
+    payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(tmp_path)}
+
+    assert scope_guard.trust_refusal(payload) is not None
