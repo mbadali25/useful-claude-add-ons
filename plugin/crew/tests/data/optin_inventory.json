@@ -572,7 +572,7 @@
    "home": "crew-docs",
    "in": "own",
    "kind": "local",
-   "line": 164,
+   "line": 163,
    "target": "skills/crew-diagrams/scripts/render.sh"
   },
   {
@@ -986,7 +986,7 @@
     ]
    }
   ],
-  "mutations_total": 4378,
+  "mutations_total": 4409,
   "stays_in_core": [
    ".crew/codemap/install-scripts.md",
    ".crew/verify.json",

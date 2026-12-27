@@ -255,9 +255,46 @@ read entries under any `## [` heading.
 - crew 1.3.369: re-bump only - number on the CLDDEV-332 branch (PR #979, commit 23b557f01, pushed, never on main) before merging main (crew 1.3.372, PR #983) changed plugin/crew; the change is recorded under crew 1.3.373
 - crew 1.3.372: re-bump only - a tests-only fix on the CLDDEV-322 branch (PR #983: the dead-holder lock test dates its Windows lock stamp 60 s back, so a reused process id no longer reads as the live holder) changed plugin/crew after 1.3.371 was set; the change is recorded under the crew 1.3.371 entry
 - crew 1.3.378: re-bump only - a wording fix on the CLDDEV-333 branch (PR #982: the README and a test note on UTF-8 consoles) changed plugin/crew after 1.3.377 was set; the change is recorded under the crew 1.3.377 entry
+- crew 1.3.382: re-bump only - number on the CLDDEV-332 branch (PR #993, commit 46a27bdae, pushed, never on main) before merging main (crew 2.0.0, PR #997); the change is recorded under crew 2.0.4.
+- crew 2.0.1: re-bump only - number on the CLDDEV-332 branch (PR #993, pushed, never on main); main then used 2.0.1 for CLDDEV-330; the change is recorded under crew 2.0.4.
 - crew 2.0.2: re-bump only - a tests-only fix on the CLDDEV-332 branch (PR #999, commit 56c6e9380: every platform parity case runs on Windows) changed plugin/crew after 2.0.1 was set; the change is recorded under the crew 2.0.1 entry
 - gizmoduck 0.5.11: re-bump only - not set by the CLDDEV-332 branch: main set it (commit bdc957d28) and the branch carried it until merging main's gizmoduck 0.5.12, so the check reads it as this branch's
 - gizmoduck 0.5.11: re-bump only - the version this branch carried from main before main moved to 0.5.12; the branch changes nothing in gizmoduck under 0.5.11
+
+### Fixed - crew 2.0.7 - CLDDEV-342: the trust guard judges brace lists
+
+- **Summary.** A copy, unpack, move or removal written with a brace list is now judged as the words it gives, so it cannot be used to reach a protected place.
+- The reading is asked last, only about a command every other rule allowed, so it can only add refusals. It shares the 4 s limit of the other readings; out of time, past its size limit or on any error it refuses.
+- Words that are only copied from are not taken for a folder to fill, and a move of one file onto another written with braces is allowed (CLDDEV-342).
+
+### Changed - crew 2.0.6 - batch: CLDDEV-335
+
+#### Changed - crew: the notification hook's logic is in Python (CLDDEV-335)
+
+- **Summary.** `notify.sh` is called the same way and sends the same messages, and its logic now lives in `crew_notify.py`, so on Windows less of the notification hook depends on Git Bash.
+- `notify.sh` stays as the entry point: it finds the project and a Python and runs `crew_notify.py entry`, which takes the one-sender claim, sends, and reports the claim. Without a Python it still sends nothing and exits 0.
+- **Looks different.** If the one-sender claim itself crashes, the hook still sends, and now prints one line about it instead of a Python traceback.
+- The hook no longer needs a temporary file, so a machine where one cannot be created now gets its ping.
+- A test runs the old script and the new one on the same events and compares exit code, output, the messages sent and the files written (CLDDEV-335).
+
+### Changed - crew 2.0.5 - batch: CLDDEV-332
+
+#### Changed - crew: the diagram renderer's logic is Python (CLDDEV-332)
+
+- **Summary.** `crew-diagrams/scripts/render.sh` is run the same way and prints the same lines, and its logic now lives in `render_diagrams.py` beside it.
+- **Needs Python 3.6 or later.** Without one, `render.sh` says so and exits 1 before rendering anything. It did not need Python before.
+- **Fixed.** When a finished picture could not be moved over the old one, the script printed `ok` and recorded a source hash that vouched for the old picture. It now reports `FAIL` and exits 1.
+- **Fixed.** The source hash no longer depends on `sha256sum` or `shasum` being installed, and an absolute Git Bash directory renders with `MSYS_NO_PATHCONV=1` set.
+- The suite runs the old script and the new one in the same directory and compares exit code, output, files and every `mmdc` call (CLDDEV-332).
+
+### Fixed - crew 2.0.4 - batch: CLDDEV-349
+
+#### Fixed - crew: three tests no longer fail on a busy CI runner (CLDDEV-349)
+
+- **Summary.** Three crew tests that failed on unrelated pull requests when the CI runner was slow no longer depend on how fast it is; nothing crew does at run time changed.
+- CLDDEV-349, tests only. `test_stalled_origin` counted git's and ssh's start against the 4 s it gives the stall, so on two busy Windows runners the query ended before ssh had connected. Each wait now starts once the connection is there. The test also checks that no wait is given more than the budget has left, that the whole query ends within 12 s of its start, and that git's transport child ends.
+- The `n^1.5` case of `test_the_numbered_range_time_checks_see_a_planted_cost` compared CPU times whose honest reading can be under its 6.5 line (6.44 on CI). It now counts the characters matched. The two quadratic cases still use the CPU clock.
+- `test_a_clean_worktree_deploys_while_the_main_checkout_is_dirty[ps1]` was the first PowerShell start on its runner, 1.9 to 17.6 s from a cold disk against 1.0 to 1.8 s afterwards, and the gate allows itself 16 s from its own start. One gate run now comes first, and the judged run is still held to 16 s.
 
 ### Fixed - crew 2.0.3 - batch: CLDDEV-347
 

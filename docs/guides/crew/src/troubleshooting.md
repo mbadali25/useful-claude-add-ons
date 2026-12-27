@@ -669,6 +669,10 @@ above it:
 It judges a pipeline into `xargs` or `parallel` by the command they run, and takes every word before them in the
 pipeline as one they may read. To copy what a list names, write the folder out: `... | xargs cp -t out`.
 
+It judges a brace list in a copy, an unpack, a move or a removal as the words that it gives, and a list that is the
+last operand as folders that may be filled. To copy several folders into one, name that one after the list:
+`cp -r {a,b} out`.
+
 Copying one file is allowed, and so is a folder below the variable, such as `"$DIR/out"`. To unpack into
 `$DIR`, set it in the same command (`DIR=/srv/app; tar xf a.tar -C "$DIR"`) or write the folder out.
 

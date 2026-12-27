@@ -787,3 +787,175 @@ GIVEN_UNITS = ["xargs cp -r | ", "echo a | xargs cp -r; ", "echo a | xargs ls | 
 def test_a_long_pipeline_is_judged_in_bounded_time(unit):
     command = f"echo b; {unit * (4_000 // len(unit))} | xargs -I{{}} sh -c 'cd x; cp -r a {{}}'"
     assert cpu_units(lambda: refusal(command), 40)[1] < 40
+
+
+# CLDDEV-342: a word that a brace list gives is judged as if it were written out.
+LISTED = {
+    "last": f"cp -r x {{a,{FOLDER}}}", "first": f"cp -r x {{{FOLDER},a}}", "in-a-path": "cp -r x ~/{a,.claude}",
+    "part-of-a-name": "cp -r x ~/.cl{a,aude}", "content": f"cp -r a/. {{b,{FOLDER}}}", "crew": f"cp -r x {{a,{CREW}}}",
+    "plain-copy": f"cp x {{a,{FOLDER}}}", "crew-below": f"cp -r x {FOLDER}/{{a,crew}}",
+    "above": "cp -r x {a,~}", "home-windows": f"cp -r x {{a,\"{HOME}/.claude\"}}".replace("/", "\\"),
+    "nested": "cp -r x ~/{a,{b,.claude}}", "two": "cp -r x {a,~}/{b,.claude}",
+    "one-and-empty": f"cp -r x {FOLDER}{{,}}", "empty-first": "cp -r x ~{,/.claude}",
+    "open-before": f"cp -r x {{a,{{b,{FOLDER}}}", "letters": "cp -r x ~/.claud{a..f}",
+    "letters-down": "cp -r x ~/.claud{f..a}",
+    "numbers": f"cp -r x {HOME[:-3]}{{323..325}}/.claude",
+    "windows-name": f"cp -r x '{HOME[:-3]}'{{324,5}}".replace("/", "\\"),
+    "many": f"cp -r x {{{','.join(f'w{n}' for n in range(90))},{FOLDER}}}",
+    "past-the-limit": f"cp -r x {{{','.join(f'w{n}' for n in range(3_000))},{FOLDER}}}",
+    "home-variable": "cp -r x {a,$HOME/.claude}", "home-braces": "cp -r x {a,${HOME}/.claude}",
+    "home-quoted": 'cp -r x {a,"$HOME/.claude"}', "home-path": f"cp -r x {{a,{HOME}/.claude}}",
+    "value": f"T={FOLDER}; cp -r x {{a,$T}}", "after-a-change": "cd ~; cp -r x {a,.claude}",
+    "after-a-change-chain": "cd ~ && cp -r x {a,.claude}", "in-a-folder-left": "cd ~; x=$(cd /y); cp -r x {a,.claude}",
+    # The programs.
+    "move": f"mv x {{a,{FOLDER}}}", "move-first": f"mv x {{{FOLDER},a}}", "rsync": f"rsync -a x/ {{a,{FOLDER}}}",
+    "install": f"install x {{a,{FOLDER}}}", "link": f"ln -s x {{a,{FOLDER}}}",
+    "unpack": f"tar -xf a.tar -C {{{FOLDER},}}", "unpack-last": f"tar -xf a.tar -C {{a,{FOLDER}}}",
+    "unpack-glued": "tar -xf a.tar -C{a,$HOME/.claude}", "unpack-long": "tar -xf a.tar --directory={a,$HOME/.claude}",
+    "unzip": f"unzip a.zip -d {{{FOLDER},a}}", "target": f"cp -r -t {{{FOLDER},a}} b",
+    "remove": f"rm -rf {FOLDER}/{{crew,x}}", "move-away": f"mv {FOLDER}/{{crew,x}} old",
+    "move-to-a-suffix": f"mv {FOLDER}{{,.bak}}", "path": f"/bin/cp -r x {{a,{FOLDER}}}",
+    "prefix": f"sudo cp -r x {{a,{FOLDER}}}",
+    "prefix-value": f"timeout 5 cp -r x {{a,{FOLDER}}}", "name-split": f"c''p -r x {{a,{FOLDER}}}",
+    # Where the rest of the command stands.
+    "options-in-it": f"cp {{-r,x,{FOLDER}}}", "all-in-it": f"{{cp,-r,x,{FOLDER}}}",
+    "program-in-it": f"{{cp,-r}} x {{a,{FOLDER}}}", "target-in-it": f"cp -r x {{-t,{FOLDER}}}",
+    "option-after": f"cp x {{a,{FOLDER}}} -r", "output": f"cp -r x {{a,{FOLDER}}} >/dev/null 2>&1",
+    "output-forced": f"cp -r x {{a,{FOLDER}}} >| log", "output-named": f"cp -r x {{a,{FOLDER}}} {{fd}}>log",
+    "after-a-substitution": f"cp -r $(echo x) {{a,{FOLDER}}}", "after-ticks": f"cp -r `echo x` {{a,{FOLDER}}}",
+    "after-a-file": f"cp -r <(echo x) {{a,{FOLDER}}}", "note": f"cp -r x {{a,{FOLDER}}} # b",
+    "group": f"(cp -r x {{a,{FOLDER}}})", "braces": f"{{ cp -r x {{a,{FOLDER}}}; }}",
+    "branch": f"if true; then cp -r x {{a,{FOLDER}}}; fi", "loop": f"for i in 1; do cp -r x {{a,{FOLDER}}}; done",
+    "inside": f"x=$(cp -r x {{a,{FOLDER}}})", "background": f"cp -r x {{a,{FOLDER}}} &",
+    "next-line": f"cp -r x \\\n {{a,{FOLDER}}}", "shell-text": f"bash -c 'cp -r x {{a,{FOLDER}}}'",
+    "shell-text-note": f"bash -c 'cp -r x {{a,{FOLDER}}} # b'",
+    "shell-step": f"bash -c \"cd x; cp -r x {{a,{FOLDER}}}\"",
+    "found": f"find . -exec cp -r {{}} {{a,{FOLDER}}} \\;",
+    "shell-operands": f"sh -c 'cp -r x {{a,\"{HOME}/.claude\"}}' _ b",
+    "shell-step-operands": f"sh -c 'cd x; cp -r x {{a,{FOLDER}}}' _ b",
+    "parallel-text": f"parallel 'cp -r x {{a,{FOLDER}}}' ::: 1", "other-prefix": f"coproc cp -r x {{a,{FOLDER}}}",
+    "program-variable": f"C=cp; $C -r x {{a,{FOLDER}}}", "only-in-braces": f"cp -r x {{{{a}},{FOLDER}}}",
+    "value-in-it": f"cp -r x {{${{x}}a,{FOLDER}}}",
+    # Not one file in the place of another.
+    "onto-a-variable": 'mv {x,"$b"}', "onto-home": 'mv {"$a",$HOME}', "onto-the-folder": f'mv {{"$a",{FOLDER}}}',
+    "onto-a-value": f'F={FOLDER}; mv {{"$a","$F"}}', "onto-a-variable-at-home": 'cd ~; mv {"$a","$b"}',
+    "onto-one-of-three": 'mv {"$a","$b","$c"}', "copy-onto-a-variable": 'cp -r {"$a","$b"}',
+    "onto-past-the-limit": f"mv \"$a\" {{{','.join(f'w{n}' for n in range(3_000))},{FOLDER}}}",
+    # Into `xargs`.
+    "piped": f"echo {{a,{FOLDER}}} | xargs cp -r", "piped-path": "echo a ~/{b,.claude} | xargs cp -r",
+    "piped-loop": f"for i in {{a,{FOLDER}}}; do echo $i; done | xargs cp -r",
+    "piped-after": f"echo x | xargs cp -r {{a,{FOLDER}}}",
+    "piped-marker": f"echo x | xargs -I{{}} cp -r {{}} {{a,{FOLDER}}}",
+    # The older rules refuse these.
+    "written-out": f"cp -r x a {FOLDER}", "folder-after": f"cp -r {{x,a}} {FOLDER}",
+    "file": f"cp x {CREW}/{{a,config.json}}",
+    "loop-over": f"for i in {{a,{FOLDER}}}; do cp -r x $i; done",
+}
+
+
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+@rows(LISTED)
+def test_a_folder_that_a_list_names_is_judged(command, tool):
+    assert refusal(command, tool) is not None
+
+
+# With `-exec cp {} out \\;` in place of "marker", Linux refuses it and Windows does not. That is the older rules'
+# doing and no part of CLDDEV-342, so the row uses a form that both allow.
+LISTED_IS_FINE = {
+    "sources": "cp {a,b}.txt out/", "sources-tree": "cp -r {src,docs} out", "folders": "cp -r x {a,b}",
+    "backup": f"cp -r {FOLDER}{{,.bak}}", "suffix": "cp notes.md{,.bak}",
+    "suffix-named": "mv notes.{md,txt}", "suffix-of-a-variable": 'cp "$f"{,.bak}',
+    "in-home": "cp -r x ~/projects/{a,b}", "skill": f"cp -r x {FOLDER}/skills/{{a,b}}",
+    "skill-suffix": f"cp -r {FOLDER}/skills/a{{,.bak}}", "settled": "cp -r x /srv/{a,b}/out",
+    "copied-from": f"cp -r {FOLDER}/skills/{{a,b}} out", "copied-from-home": "cp -r ~/{.claude,.config} out",
+    "copied-from-target": "cp -r -t out ~/{.claude,.config}", "packed": "tar czf a.tgz ~/{.claude,.config}",
+    "unpacked": "tar -xf a.tar -C out/{a,b}", "unpacked-members": "tar -xf a.tar -C out {a,b}",
+    "removed": "rm -rf {build,dist}", "removed-below": f"rm -f {FOLDER}/skills/{{a,b}}.bak",
+    "made": f"mkdir -p {FOLDER}/{{skills,rules}}", "listed": f"ls {FOLDER}/{{crew,skills}}",
+    "listed-first": f"ls {FOLDER}/{{crew,skills}}; cp -r a b", "searched": f"grep -rn cp {FOLDER}/{{crew,skills}}",
+    "letters": "cp -r x out{a..c}", "numbers": "mv out{1..3} old", "numbers-many": "rm -f log.{1..500}",
+    "many-sources": f"cp {{{','.join(f'w{n}' for n in range(2_000))}}} out",
+    "quoted": f"cp -r x '{{a,{FOLDER}}}'", "escaped": "cp -r x \\{a,b\\}", "no-list": "cp -r x {a}",
+    "copied-in-a-shell": "bash -c 'cp -r ~/{.claude,.config} out'", "variable-that-reads": f"$C ls {FOLDER}/{{crew,x}}",
+    "copied-after-a-shell": "bash x.sh && cp -r ~/{.claude,.config} out",
+    "word-in-a-branch": f"git log mv {FOLDER}/{{crew,x}}",
+    "case-of-a-name": "cp -r x out/${n,,}", "marker": "find . -name x -exec cp -t out {} +",
+    "file-for-file": 'mv {"$a","$b"}', "file-for-file-suffix": 'mv "$f"{.bak,}',
+    "file-for-file-braces": "mv {${a},${b}}",
+    "message": f"git commit -m 'cp -r x {{a,{FOLDER}}}'", "text": f"echo 'cp -r x {{a,{FOLDER}}}'",
+    "text-of-awk": "awk '{print $1,$2}' f; cp -r a b", "text-found": f"grep -n 'cp -r x {{a,{FOLDER}}}' notes.md",
+    "piped": "echo {a,b} | xargs cp -t out", "piped-sources": f"echo {FOLDER}/skills/{{a,b}} | xargs cp -r -t out",
+    "piped-read": f"echo {FOLDER}/{{crew,skills}} | xargs ls", "json": "curl -d '{\"a\":1,\"b\":2}' x; cp -r a b",
+}
+
+
+@rows(LISTED_IS_FINE)
+def test_an_ordinary_list_is_allowed(command):
+    assert refusal(command) is None
+
+
+def test_the_hook_itself_judges_a_list(tmp_path, capsys):
+    data = {"tool_name": "Bash", "tool_input": {"command": LISTED["last"]}, "cwd": str(tmp_path)}
+
+    assert scope_guard.decide(data) == 2
+    assert AUTO in capsys.readouterr().err
+
+
+def test_a_list_is_judged_from_the_folder_of_the_call(tmp_path, monkeypatch):
+    monkeypatch.setattr(scope_guard.verify_trust, "machine_config_path",
+                        lambda: str(tmp_path / ".claude" / "crew" / "config") + ".json")
+    data = {"tool_name": "Bash", "tool_input": {"command": "cp -r x {a,.claude}"}}
+
+    assert scope_guard.trust_refusal({**data, "cwd": str(tmp_path)}) == AUTO
+    assert scope_guard.trust_refusal({**data, "cwd": str(tmp_path / "b")}) is None
+
+
+def test_a_list_is_read_last_and_only_where_one_is_written(monkeypatch):
+    asked = []
+    monkeypatch.setattr(scope_moves, "_lists_shown", lambda text, *_args: asked.append(text))
+
+    assert refusal(LISTED["written-out"]) == AUTO
+    assert refusal("cp -r x y; ls ${a,,} {} {a}") is None
+    assert not asked
+    assert refusal(LISTED["last"]) is None
+    assert asked == [LISTED["last"]]
+
+
+def test_a_list_that_cannot_be_read_is_refused(monkeypatch):
+    monkeypatch.setattr(scope_moves, "_written_out", lambda *_args: 1 // 0)
+    assert "could not read this command's brace lists (ZeroDivisionError)" in refusal("cp -r x {a,b}")
+
+
+def test_a_list_shares_the_time_limit(monkeypatch):
+    monkeypatch.setattr(scope_data.Budget, "refusal", lambda self, *_args: setattr(self, "end", -1.0))
+    monkeypatch.setattr(scope_spelled.Added, "refusal", lambda *_args: None)
+    monkeypatch.setattr(scope_moves.Moved, "refusal", lambda *_args: None)
+    assert "ran out of time reading this command's brace lists" in refusal("cp -r x {a,b}")
+
+
+def test_a_list_is_judged_again_only_with_half_of_the_time_left(monkeypatch):
+    late = scope_data._READING_SECONDS * 0.4  # pylint: disable=protected-access
+    monkeypatch.setattr(scope_data.Budget, "refusal",
+                        lambda self, *_args: setattr(self, "end", scope_moves.time.monotonic() + late))
+    monkeypatch.setattr(scope_spelled.Added, "refusal", lambda *_args: None)
+    monkeypatch.setattr(scope_moves.Moved, "refusal", lambda *_args: None)
+    assert refusal("ls {a,b}") is None
+    assert "ran out of time reading this command's brace lists" in refusal("cp -r x {a,b}")
+
+
+def test_lists_that_add_more_than_the_limit_are_refused():
+    words = ",".join(f"{n}{'w' * 100}" for n in range(300))
+    assert refusal(f"cp -r {{{words}}} out") is None
+    assert "ran out of time reading this command's brace lists" in refusal(f"cp -r x {{{words}}}")
+
+
+LIST_UNITS = ["{a,b}", "{a,", "{", "}", ",", "{a,b} ", "cp -r x {a,b}; ", "cp -r x {a,b} ", "{a,b}/", "{1..9}",
+    "{a..z} ",
+              "{{a,b},", "${x,,} ", "x{,", "{a,b}$(", "`{a,b}", "<({a,b} ", "{a,b}>", "a,b}", "# {a,b} "]
+
+
+@pytest.mark.parametrize("size", [4_000, 48_000])
+@pytest.mark.parametrize("unit", LIST_UNITS)
+def test_a_long_list_is_judged_in_bounded_time(unit, size):
+    command = f"cp -r x {{a,b}}; cp -r x {unit * (size // len(unit))}"
+    assert cpu_units(lambda: refusal(command), 60)[1] < 60

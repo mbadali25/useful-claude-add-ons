@@ -15,10 +15,12 @@ import math
 import os
 import re
 import sys
+import types
 import warnings
 
 import pytest
 
+import complexity
 from complexity import cpu_growth, cpu_units, line_events
 
 SCRIPTS = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "hooks", "scripts"))
@@ -258,6 +260,9 @@ def test_a_short_numbered_range_line_takes_linear_time():
 # and which steps of `count` are read again from. Only every 100th, or an n**0.5 of them, so a cost far
 # smaller than the plain quadratic shows too. n**1.5 tops out near 8, so it is held to the warning line
 # only: the test above does not fail for it. The last one stops at 4,000 steps, which the large sizes never see.
+# n**1.5 is also COUNTED: `cpu_growth` reads the characters matched in place of the CPU clock. It costs twice
+# a linear reading, and those run from 3.4 up, so on the clock an honest reading can be under 6.5 (CLDDEV-349:
+# 6.44 on CI). Counted it is 7.8 every time. The quadratic ones stay on the CPU clock, which they clear widely.
 PLANTED = {
     "quadratic": (RANGE_SMALL["steps-with-no-range"], RANGE_LIMIT, lambda count: range(0, count, 100)),
     "n^1.5": (RANGE_SMALL["steps-with-no-range"], RANGE_REPORT,
@@ -265,20 +270,26 @@ PLANTED = {
     "quadratic-below-4000": (BELOW_THE_PAGE_COST, RANGE_LIMIT,
                              lambda count: range(count if count < 4_000 else 0)),
 }
+COUNTED = {"n^1.5"}
 
 
 @pytest.mark.wallclock
 @pytest.mark.parametrize("cost", sorted(PLANTED))
-def test_the_numbered_range_time_checks_see_a_planted_cost(cost):
+def test_the_numbered_range_time_checks_see_a_planted_cost(cost, monkeypatch):
     small, over, starts = PLANTED[cost]
     steps = re.compile(rf"(?:{crew_guards._RANGE_STEP}(?:; ?|\n))*")  # pylint: disable=protected-access
     step = len("grep -n 'a' f | head; ")
+    matched = 0
 
     def planted(text):
+        nonlocal matched
         for start in starts(len(text) // step):
-            steps.match(text, start * step)
+            matched += steps.match(text, start * step).end() - start * step
+        matched += len(text)  # the matcher's own reading, below
         return crew_guards._numbered_range_line(text)  # pylint: disable=protected-access
 
+    if cost in COUNTED:
+        monkeypatch.setattr(complexity, "time", types.SimpleNamespace(process_time=lambda: matched))
     growth = _range_growth("steps-with-no-range", small, planted)
     assert growth > over, growth
 
