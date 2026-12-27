@@ -61,6 +61,15 @@ def posix_view(snapshot=None):
     return view
 
 
+def older_rows_under(pid):
+    """["pid:name"] of processes that sit under `pid` by parent id alone but are older than the
+    process holding that id, so they belong to an exited process that had the id before."""
+    procs = crew_reaper.snapshot()
+    real = set(crew_reaper.descendants(pid, procs))
+    return [f"{k}:{procs[k]['name']}" for k in crew_reaper.descendants(pid, procs, by_id=True)
+            if k not in real]
+
+
 def alive(pid):
     try:
         return pid in crew_reaper.snapshot()
@@ -83,7 +92,25 @@ class Fleet:
 
     def orphan(self, child_code, hold_stdin=False):
         """pid of a child whose parent has really exited. With `hold_stdin` the
-        child inherits a stdin pipe whose write end THIS process keeps open."""
+        child inherits a stdin pipe whose write end THIS process keeps open.
+
+        An orphan on a reused id is replaced: the reaper skips it on purpose when older,
+        unrelated processes still name that id as their parent. A rejected orphan is ended only
+        after its replacement exists, so the replacement cannot get the same id."""
+        rejected = []
+        for _ in range(5):
+            pid = self._spawn_orphan(child_code, hold_stdin)
+            older = older_rows_under(pid)
+            if not older:
+                break
+            rejected.append((pid, older))
+        else:
+            pytest.fail(f"every fixture orphan got a reused parent id: {rejected}")
+        for old, _older_rows in rejected:
+            crew_reaper.kill_pid(old)
+        return pid
+
+    def _spawn_orphan(self, child_code, hold_stdin):
         parent_code = (
             "import subprocess, sys\n"
             f"c = subprocess.Popen([sys.executable, '-c', {child_code!r}], "
@@ -222,6 +249,29 @@ def test_a_self_matching_pgrep_watcher_is_detected_and_ended(fleet):
     assert rec["selfMatchingWatcher"] is True
     assert rec["decision"] == "kill" and "pgrep" in rec["reason"], rec
     assert wait_gone(pid)
+
+
+def test_an_orphan_whose_id_older_processes_name_as_parent_is_replaced(fleet, monkeypatch):
+    """Windows reuses pids and never clears a dead parent's id: the CI fixture once got the id of
+    the exited process that started winlogon and csrss, so the reaper rightly skipped it. Here the
+    first orphan is given such a row, and the fixture must hand out one that has none."""
+    real = crew_reaper.snapshot
+    seen = []
+
+    def reused():
+        procs = real()
+        first = procs.get(fleet.pids[0]) if fleet.pids else None
+        if first:
+            seen.append(first["pid"])
+            procs[2 ** 30] = _row(2 ** 30, first["pid"], "winlogon", first["start"] - 810_000)
+        return procs
+
+    monkeypatch.setattr(crew_reaper, "snapshot", reused)
+    pid = fleet.orphan("# until ! pgrep -f ZQ7732; do sleep 5; done\nimport time\ntime.sleep(600)\n")
+    rec = judge(pid, apply=True, cfg=dict(EAGER, blockedMinAgeHours=999))
+    assert seen, "the reused id was never in a snapshot"
+    assert rec["decision"] == "kill" and "pgrep" in rec["reason"], rec
+    assert pid != fleet.pids[0] and wait_gone(pid)
 
 
 def test_the_watcher_pattern_is_recognised_only_when_it_matches_itself():
