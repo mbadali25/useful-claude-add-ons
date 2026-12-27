@@ -1226,8 +1226,8 @@ def bare_image_cases(base, desc):
         for name, body in {
                 "id": f"echo {uid}\n",
                 "sudo": f'echo "sudo $*" >> "{log}"; [ "$1" = -n ] && shift; exec "$@"\n',
-                "apt-get": f'echo "apt-get $*${{PYTHONPATH+ PATH}}${{PYTHONHOME+ HOME}}" >> "{log}"\ncase "$*" in *"install -y python3"*) '
-                           f'ln -s "{REAL}" "{path}/python3" ;; esac\n'}.items():
+                "apt-get": f'echo "apt-get $*${{PYTHONPATH+ PATH}}${{PYTHONHOME+ HOME}}" >> "{log}"\n'
+                           f'case "$*" in *"install -y python3"*) ln -s "{REAL}" "{path}/python3" ;; esac\n'}.items():
             (path / name).write_text(f"#!{shutil.which('sh')}\n{body}", encoding="utf-8")
             (path / name).chmod(0o755)
         code, out, err = one.run("--dry-run", PATH=str(path))
