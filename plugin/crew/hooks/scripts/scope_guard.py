@@ -2017,10 +2017,9 @@ def _store_write(text):
 
 
 def _assembled_trust_refusal(text, plain=False, tool=None):
-    """Why `text` (one reading of a shell command) is refused for building a
-    trust-store change at run time, or None. With `plain` (the command is one
-    `_plain_file_command`, or only runs tests), a trust name is a file it lists,
-    reads, copies or tests; every other check still runs."""
+    """Why `text` (one reading of a shell command) is refused for building a trust-store change at run time, or
+    None. With `plain` (the command is one `_plain_file_command`, or only runs tests), a trust name is a file it
+    lists, reads, copies or tests; every other check still runs."""
     names = list(_TRUST_NAME_RE.finditer(text))
     mentions = _pytest_mentions(text) if names and not plain and tool == "Bash" else set()
     for hit in [] if plain else names:
@@ -3003,7 +3002,8 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None, deep=None
     command = _without_message_arguments(command, tool)
     if isinstance(deep, scope_data.Budget):
         return deep.refusal(command, tool, _as_written(command, written), _AUTO_REFUSAL)
-    plain = plain or tool == "Bash" and _as_written(command, written) and scope_data.runs_only_tests(command)
+    if tool == "Bash" and "test_" in command and _as_written(command, written):
+        plain = plain or scope_data.runs_only_tests(command)
     if deep:
         return _trust_scan_refusal(command, plain, tool, written)
     changed = _machine_config_refusal(command, written, tool, cwd)
