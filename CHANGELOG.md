@@ -263,6 +263,11 @@ read entries under any `## [` heading.
 - gizmoduck 0.5.11: re-bump only - not set by the CLDDEV-332 branch: main set it (commit bdc957d28) and the branch carried it until merging main's gizmoduck 0.5.12, so the check reads it as this branch's
 - gizmoduck 0.5.11: re-bump only - the version this branch carried from main before main moved to 0.5.12; the branch changes nothing in gizmoduck under 0.5.11
 
+### Fixed - crew 2.0.20 - CLDDEV-289: a file on another drive no longer drops the context
+
+- **Summary.** On Windows, reading a file on a different drive from the repo no longer leaves that event without crew's context.
+- `plugin/crew/hooks/scripts/crew_context.py`: such a path is skipped as outside the repo.
+
 ### Changed - crew 2.0.19 - batch: CLDDEV-352
 
 #### Changed - crew: developer dispatch prompts name the script-file route (CLDDEV-352)

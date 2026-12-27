@@ -1083,8 +1083,11 @@ def build(root, payload, cfg, state, harness, typing=None):
         paths += _PATCH_FILE_RE.findall(str(args.get("input") or args.get("patch") or ""))
         matched = []
         for path in filter(None, paths):
-            rel = os.path.relpath(os.path.join(root, path), root) if not os.path.isabs(path) \
-                else os.path.relpath(path, root)
+            try:
+                rel = os.path.relpath(os.path.join(root, path), root) if not os.path.isabs(path) \
+                    else os.path.relpath(path, root)
+            except ValueError:  # Windows, another drive than root: not a file of this repo
+                continue
             for sub in subsystems_for_path(subs, rel.replace("\\", "/"))[:1]:
                 if sub not in matched:
                     matched.append(sub)
