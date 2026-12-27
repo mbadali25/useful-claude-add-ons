@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.20 - CLDDEV-289**: A file on another drive no longer drops the context. On Windows, reading a file on a different drive from the repo no longer leaves that event without crew's context.
 - **crew 2.0.19**: Developer dispatch prompts name the script-file route.
-- **crew 2.0.17 - CLDDEV-288**: The scope guard accepts more everyday commands. The scope guard stops fewer ordinary commands that only run tests or read from Git and GitHub.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
