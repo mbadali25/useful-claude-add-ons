@@ -115,7 +115,9 @@ def test_an_escaped_mark_is_no_folder(command):
     # A real copy to the root beside an escape, and an escape inside the copy.
     r'cp -r p /; grep "a\|b" f', r'grep "a\|b" f; cp -r p /', r"cp -r \(p\) /", r'bash -c "cp -r p \"/\""',
     r"find p -exec cp -r {} / \;", r"cp -r p '\'; grep 'a\|b' f", r"tar -xf a.tar -C / \"x\"",
-    f"cp -r p {USERS}\\; ls", 'cp -r p "C:\\"', f'bash -c "cp -r p \\"{HOME}/.claude\\"/crew"',
+    f"cp -r p {USERS}\\; ls",
+    pytest.param('cp -r p "C:\\"', id="drive", marks=pytest.mark.skipif(os.name != "nt", reason="names a drive")),
+    f'bash -c "cp -r p \\"{HOME}/.claude\\"/crew"',
     # Fed to a Windows shell, saved as a script for one, or a copy command that only they have.
     fed("pwsh -"), fed("powershell.exe -Command -"), fed('pw""sh -'), fed("p\\wsh -"), fed("cmd //q"),
     fed("c^md /q"), fed("$COMSPEC /q"), fed("cat > x.ps1"), fed("cat > x.bat"), fed("cat > x.cmd"),
