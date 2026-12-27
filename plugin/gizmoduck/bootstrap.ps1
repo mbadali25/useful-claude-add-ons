@@ -57,7 +57,12 @@ foreach ($name in 'pwsh.exe', 'powershell.exe', 'pwsh') {
   $candidate = Join-Path $PSHOME $name
   if (Test-Path -LiteralPath $candidate -PathType Leaf) { $shell = $candidate; break }
 }
-$options = @('-I', $bootstrap, '--shell', 'powershell')
+# The bootstrap.py this launcher was released with, by its sha256 (scripts/bootstrap-digests.py
+# writes it), as in bootstrap.sh: nothing is run on the strength of its name and place. python
+# runs the very bytes it checked, compared with LF line endings, whatever the checkout has.
+$released = '7368de90e3acb1ef761bd03d0089244f4f69c51f53e47267349a229a905575e3'
+$run = "import hashlib, sys; path, want = sys.argv[1:3]; data = open(path, 'rb').read().replace(b'\r\n', b'\n'); hashlib.sha256(data).hexdigest() == want or (sys.stderr.write('!! ' + ascii(path) + ' is not the bootstrap.py this launcher was released with, so it was not run.\n!! Reinstall the gizmoduck plugin. After a change in a clone, run scripts/bootstrap-digests.py.\n'), sys.exit(1)); sys.argv[:3] = [path]; __file__ = path; exec(compile(data, path, 'exec'))"
+$options = @('-I', '-c', $run, $bootstrap, $released, '--shell', 'powershell')
 if ($shell) { $options += '--host', $shell }
 
 & $python @options --

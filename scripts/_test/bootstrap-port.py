@@ -8,7 +8,9 @@ outputs, every program started with its arguments, every request to the Ollama s
 file left behind. Where today's differs on purpose, the case names the difference.
 
 The launchers are then checked on their own: what they pass on, that they and what they start
-load nothing from the working directory, and what they say without bootstrap.py or a python.
+load nothing from the working directory, what they say without bootstrap.py or a python, and that
+only the released bootstrap.py and its released neighbours are run, whatever folder a launcher
+takes for its own. That includes the digests being up to date (scripts/bootstrap-digests.py).
 
 Nothing is installed and no real setting is read or written: HOME and the install roots are
 temporary, and every program that could install or download is a stub. Full runs need a POSIX
@@ -17,6 +19,7 @@ host, where the stubs can be scripts; Windows compares the runs that change noth
 Run: python3 scripts/_test/bootstrap-port.py [part of a case's name]
 Exit 0 all passed, 1 a failure. Cases this host cannot run are printed as SKIP.
 """
+import hashlib
 import http.server
 import json
 import os
@@ -223,10 +226,17 @@ GOOD = {"/api/version": (200, '{"version":"0.12.0"}'),
 ON_GPU = f"{EMBED}:latest 1 1GB 100% GPU soon\n{CHAT} 2 5GB 100% GPU soon\n"
 
 
+def copy_released(folder):
+    """The files of the localgpu plugin that its bootstrap installs."""
+    shutil.copy(LOCALGPU / "pyproject.toml", folder)
+    for name in ("cli", "mcp"):
+        shutil.copytree(LOCALGPU / name, folder / name,
+                        ignore=shutil.ignore_patterns("_test", "__pycache__", "*.egg-info"))
+
+
 def localgpu_world(base, script):
     world = World(base, LOCALGPU, script)
-    world.write("plugin/mcp/requirements.txt", "mcp\n")
-    world.write("plugin/pyproject.toml", "[project]\n")
+    copy_released(world.plugin)
     world.write("gpu", "RTX 5070, 12.0, 570.1, 8192\n")
     world.write("ps", ON_GPU)
     world.stub("nvidia-smi", NVIDIA)
@@ -633,6 +643,12 @@ sys.exit(7)
 PLANTED = ("json", "os", "sys", "subprocess", "venv", "linecache", "traceback", "site", "encodings")
 
 
+def approve(script, bootstrap):
+    """Write bootstrap.py's digest into a copied launcher, as scripts/bootstrap-digests.py does."""
+    digest = hashlib.sha256(bootstrap.replace(b"\r\n", b"\n")).hexdigest()
+    script.write_bytes(re.sub(rb"\b[0-9a-f]{64}\b", digest.encode(), script.read_bytes()))
+
+
 class Launcher:
     """One launcher in a directory of its own, run from a directory of planted modules."""
 
@@ -643,7 +659,8 @@ class Launcher:
         self.cwd.mkdir()
         self.script = self.folder / f"bootstrap{suffix}"
         shutil.copy(plugin / f"bootstrap{suffix}", self.script)
-        (self.folder / "bootstrap.py").write_text(PROBE, encoding="utf-8")
+        (self.folder / "bootstrap.py").write_bytes(PROBE.encode())
+        approve(self.script, PROBE.encode())
         for name in PLANTED:
             (self.cwd / f"{name}.py").write_text(
                 f"open({str(base / 'marker')!r}, 'a').write({name + ' '!r})\n", encoding="utf-8")
@@ -743,6 +760,9 @@ def launcher_case(base, desc, plugin, suffix, shell):
 
     if bash:
         not_a_file_cases(base, desc, plugin)
+    else:
+        evaluated_ps1_cases(base, desc, plugin, shell)
+    digest_cases(base, desc, plugin, suffix, shell)
 
     two = Launcher(base / "b", plugin, suffix, shell)
     # `python3` in the working directory, named by a relative and an empty PATH entry.
@@ -787,21 +807,26 @@ def launcher_case(base, desc, plugin, suffix, shell):
 
 
 def not_a_file_cases(base, desc, plugin):
-    """The launcher's text run by something else, in a directory with a bootstrap.py of its own.
-    bash then names that something, or a file called `environment`, as the source."""
+    """The launcher's text run by something else. It can then take another folder for its own,
+    and the bootstrap.py there must not be run."""
     one = Launcher(base / "text", plugin, ".sh")
     text = f"eval \"$(cat '{one.script.as_posix()}')\"\n"
+    own = one.base / "own"   # the user's folder; one.cwd is somebody else's
+    own.mkdir()
+    (own / "deploy.sh").write_text(f"cd '{one.cwd.as_posix()}'\n{text}", encoding="utf-8",
+                                   newline="\n")
     for name, body in {"setup.sh": text, "bootstrap.sh": text, "environment": "",
                        "function.sh": f"f() {{\n{text}}}\nf\n", "calls.sh": "f\n",
                        "sources.sh": ". ./setup.sh\n", "bash": ""}.items():
         (one.cwd / name).write_text(body, encoding="utf-8", newline="\n")
-    shutil.copy(one.script, one.cwd / "copy.sh")   # a whole launcher, for BASH_SOURCE to name
+    for name in ("copy.sh", "deploy.sh"):   # whole launchers, for a name to lead to
+        shutil.copy(one.script, one.cwd / name)
     whole = one.script.read_text(encoding="utf-8")
     driver = one.base / "driver.sh"   # exports the function, then starts a new bash
     driver.write_text(f"f() {{\n{text}}}\nexport -f f\nexec \"$BASH\" \"$@\"\n", encoding="utf-8",
                       newline="\n")
-    named = [{}] + [{"BASH_SOURCE": name} for name in ("environment", "copy.sh", "./setup.sh")]
-    runs = [("eval in a script", [BASH, "setup.sh"], None),
+    runs = [("eval in a script that changed the folder", [BASH, "deploy.sh"], None),
+            ("eval in a script", [BASH, "setup.sh"], None),
             ("eval in a script with a path", [BASH, "./setup.sh"], None),
             ("eval in a script of the same name", [BASH, "bootstrap.sh"], None),
             ("eval in a sourced script", [BASH, "sources.sh"], None),
@@ -811,23 +836,158 @@ def not_a_file_cases(base, desc, plugin):
             ("bash -c", [BASH, "-c", whole], None),
             ("bash -c with a name", [BASH, "-c", whole, "./bootstrap.sh"], None),
             ("piped in", [BASH], whole)]
-    for env in named:
+    for env in [{}] + [{"BASH_SOURCE": name} for name in ("environment", "copy.sh", "./setup.sh")]:
         for how, argv, text_in in runs:
-            done = subprocess.run(argv, cwd=one.cwd, env={**one.env, **env}, input=text_in or "",
-                                  text=True, check=False, capture_output=True, timeout=60)
+            done = subprocess.run(argv, cwd=own if "deploy.sh" in argv else one.cwd,
+                                  env={**one.env, **env}, input=text_in or "", text=True,
+                                  check=False, capture_output=True, timeout=60)
             label = f"{desc}: {how}" + (f", BASH_SOURCE={env['BASH_SOURCE']} exported" if env else "")
             check(f"{label}: the bootstrap.py in the working directory is not run",
                   not one.planted(), one.planted())
             (one.base / "marker").unlink(missing_ok=True)
-            sourced = plugin == GIZMODUCK and how == "eval in a sourced script"
-            check(f"{label}: " + ("installs nothing" if sourced else "refuses"),
-                  done.stdout == "" and (done.returncode == 0 if sourced else done.returncode
-                                         and "has to be run as a file" in done.stderr),
+            # gizmoduck's returns 0 where `return` works: sourced, it installs nothing.
+            returned = plugin == GIZMODUCK and ("function" in how or "sourced" in how)
+            check(f"{label}: " + ("does nothing" if returned else "says so and stops"),
+                  done.stdout == "" and (done.returncode == 0 if returned else done.returncode
+                                         and "bootstrap." in done.stderr),
                   (done.returncode, done.stdout, done.stderr))
         # The other way round: a name in the environment does not stop a real run.
         code, out, err = one.run(**env)
         check(f"{desc}: a real run with {env or 'nothing'} exported", code == 7 and not one.planted(),
               (code, out, err, one.planted()))
+
+
+def evaluated_ps1_cases(base, desc, plugin, shell):
+    """The launcher's text run by another script, beside a bootstrap.py that is not its own.
+    PowerShell gives that text no file name, so it stops before the digest matters."""
+    one = Launcher(base / "text", plugin, ".ps1", shell)
+    call = f"Get-Content -Raw -LiteralPath '{one.script}' | Invoke-Expression\n"
+    for name, body in {"setup.ps1": call, "function.ps1": f"function Start-It {{ {call} }}\nStart-It\n",
+                       "bootstrap.ps1": call}.items():
+        script = one.cwd / name
+        script.write_text(body, encoding="utf-8")
+        code, out, err = one.run(argv=in_shell(script))
+        check(f"{desc}: evaluated by {name}, the bootstrap.py beside that is not run",
+              code and not one.planted() and not out.strip() and "bootstrap.ps1" in err,
+              (code, out, err, one.planted()))
+        (one.base / "marker").unlink(missing_ok=True)
+
+
+def digest_cases(base, desc, plugin, suffix, shell):
+    one = Launcher(base / "digest", plugin, suffix, shell)
+    target, released = one.folder / "bootstrap.py", PROBE.encode()
+    refused = 2 if plugin == GIZMODUCK and suffix == ".sh" else 1
+
+    def refuses(what):
+        code, out, err = one.run()
+        check(f"{desc}: {what} is not run", code == refused and not out.strip()
+              and "not the bootstrap.py" in " ".join(err.split()), (code, out, err))
+
+    target.write_bytes(released.replace(b"\n", b"\r\n"))
+    code, out, err = one.run()
+    check(f"{desc}: a bootstrap.py with Windows line endings is run", code == 7, (code, out, err))
+    for what, data in {"a changed bootstrap.py": released + b"#", "an empty one": b"",
+                       "one with a lone carriage return": released.replace(b"\n", b"\r", 1),
+                       "one that is not text": b"\xff\x00"}.items():
+        target.write_bytes(data)
+        refuses(what)
+    target.write_bytes(released)
+    text = one.script.read_bytes()
+    for what, digest in {"with no digest, bootstrap.py": b"", "with an old digest, it": b"0" * 64}.items():
+        one.script.write_bytes(re.sub(rb"\b[0-9a-f]{64}\b", digest, text))
+        refuses(what)
+
+
+def released_file_cases(base):
+    """What the bootstraps run or install from their own folder, besides themselves."""
+    desc = "released files"
+    if only not in desc:
+        return
+    done = subprocess.run([REAL, str(ROOT / "scripts/bootstrap-digests.py"), "--check"], check=False,
+                          capture_output=True, text=True, timeout=60)
+    check(f"{desc}: every digest is up to date", done.returncode == 0, done.stdout + done.stderr)
+
+    folder = base / "released"
+    folder.mkdir(parents=True)
+    shutil.copy(LOCALGPU / "bootstrap.py", folder)
+    code = ("import importlib.util, sys\n"
+            "spec = importlib.util.spec_from_file_location('bootstrap', sys.argv[1])\n"
+            "port = importlib.util.module_from_spec(spec)\nspec.loader.exec_module(port)\n")
+    localgpu = code + ("try:\n    port.Bootstrap('bash', False).check_released()\n"
+                       "except port.Stop as stop:\n    sys.exit(stop.args[0])\n")
+
+    def expect(what, good, text=""):
+        done = subprocess.run([REAL, "-I", "-B", "-c", localgpu, str(folder / "bootstrap.py")],
+                              check=False, capture_output=True, text=True, timeout=60)
+        check(f"{desc}: localgpu {'accepts' if good else 'refuses'} {what}",
+              done.returncode == (0 if good else 1) and text in done.stderr,
+              (done.returncode, done.stdout, done.stderr))
+
+    def fresh():
+        for name in ("cli", "mcp"):
+            shutil.rmtree(folder / name, ignore_errors=True)
+        copy_released(folder)
+
+    fresh()
+    expect("the released files", True)
+    files = [path for path in folder.rglob("*") if path.is_file() and path.name != "bootstrap.py"]
+    check(f"{desc}: there are files to check", len(files) > 6, files)
+    for path in files:
+        name, data = path.relative_to(folder).as_posix(), path.read_bytes().replace(b"\r\n", b"\n")
+        path.write_bytes(data.replace(b"\n", b"\r\n"))
+        expect(f"{name} with Windows line endings", True)
+        path.write_bytes(data + b"\n#")
+        expect(f"a changed {name}", False, path.name)
+        path.unlink()
+        # requirements.txt was always optional.
+        if path.name != "pyproject.toml":
+            expect(f"a missing {name}", path.name == "requirements.txt",
+                   "" if path.name == "requirements.txt" else path.name)
+        path.write_bytes(data)
+    project = folder / "pyproject.toml"
+    data = project.read_bytes()
+    project.write_bytes(re.sub(rb'(?m)^version = "[^"]*"', b'version = "9.9.9"', data))
+    expect("another version number", True)
+    project.write_bytes(re.sub(rb'(?m)^version = "[^"]*"', b'version = "9"; x = "9"', data))
+    expect("more than a version number", False, "pyproject.toml")
+    project.write_bytes(data)
+    for name in ("setup.py", "setup.cfg", "cli/numpy.py", "mcp/helper.py", "cli/pack/__init__.py"):
+        extra = folder / name
+        extra.parent.mkdir(exist_ok=True)
+        extra.write_text("", encoding="utf-8")
+        expect(f"a planted {name}", False, name.split("/")[1 if "/" in name else 0])
+        fresh()
+        extra.unlink(missing_ok=True)
+    (folder / "cli/localgpu.egg-info").mkdir()
+    (folder / "cli/_test").mkdir()
+    (folder / "cli/notes.txt").write_text("", encoding="utf-8")
+    for name in ("cli", "mcp"):
+        (folder / name / "__pycache__").mkdir()
+        (folder / name / "__pycache__/planted.pyc").write_bytes(b"x")
+    expect("what an earlier install leaves", True)
+    check(f"{desc}: localgpu removes compiled copies, which python would run instead",
+          not (folder / "cli/__pycache__").exists() and not (folder / "mcp/__pycache__").exists())
+
+    # gizmoduck runs one script beside it, on Windows.
+    folder = base / "released-duck"
+    (folder / "scripts").mkdir(parents=True)
+    shutil.copy(GIZMODUCK / "bootstrap.py", folder)
+    script = folder / "scripts/defender-exclusions.ps1"
+    data = (GIZMODUCK / "scripts/defender-exclusions.ps1").read_bytes().replace(b"\r\n", b"\n")
+    duck = code + ("port.Windows.try_install = lambda *_: sys.exit(0)\n"
+                   "sys.exit(port.Windows('').main())\n")
+    for what, body, want in (("the released script", data, 0), ("no script", None, 0),
+                             ("Windows line endings", data.replace(b"\n", b"\r\n"), 0),
+                             ("a changed script", data + b"#", 1)):
+        script.unlink(missing_ok=True)
+        if body is not None:
+            script.write_bytes(body)
+        done = subprocess.run([REAL, "-I", "-B", "-c", duck, str(folder / "bootstrap.py")],
+                              env=dict(os.environ, LOCALAPPDATA=str(base / "duck-local")),
+                              check=False, capture_output=True, text=True, timeout=60)
+        check(f"{desc}: gizmoduck with {what}", done.returncode == want
+              and ("defender-exclusions.ps1" in done.stderr) == bool(want),
+              (done.returncode, done.stdout, done.stderr))
 
 
 def plant(one, *names):
@@ -910,6 +1070,14 @@ def planted_program_cases(base):
 def planted_ollama_cases(base):
     """While the stand-in server holds Ollama's port, so that no real one can answer."""
     FakeOllama.replies = GOOD
+    desc = "localgpu released files"
+    if only in desc:
+        world = localgpu_world(base / "planted-module", LOCALGPU / "bootstrap.sh")
+        world.write("plugin/cli/helper.py", "")
+        done = world.run(in_shell(world.script, "--yes"))
+        check(f"{desc}: a run beside a planted module installs nothing", done["exit status"] == 1
+              and "helper.py" in done["stderr"] and not (world.base / "log").read_text(encoding="utf-8")
+              and "<base>/home" not in world.files(), (done, world.files()))
     desc = "localgpu planted programs"
     for how in ("launcher", "bootstrap.py"):
         if only not in desc:
@@ -972,6 +1140,7 @@ def main():
     base = pathlib.Path(tempfile.mkdtemp(prefix="bootstrap-port-")).resolve()
     try:
         launcher_cases(base)
+        released_file_cases(base)
         localgpu_cases(base)
         if WINDOWS:
             skips.append("gizmoduck full runs: the stubs are shell scripts")

@@ -34,6 +34,8 @@ import uuid
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# scripts/defender-exclusions.ps1, by its sha256. scripts/bootstrap-digests.py writes it.
+RELEASED_DEFENDER = "9b1d0ef08122ea6dc53b358437f78a2530c0bad10f21d9ad4be9807b68a8622f"
 ON_WINDOWS = os.name == "nt"
 # `python3 -m` imports from the current directory, and -I would turn off the user site that
 # `pip --user` installs into, so those runs start here instead.
@@ -1407,6 +1409,17 @@ class Windows:
         self.coloured(96, f'   powershell -ExecutionPolicy Bypass -File "{script}" -Apply')
 
     def main(self):
+        # The launcher checked this file, not its folder, which can be somebody else's, and
+        # defender_preview runs a script from there.
+        script = os.path.join(HERE, "scripts", "defender-exclusions.ps1")
+        if os.path.lexists(script):
+            with open(script, "rb") as handle:
+                data = handle.read().replace(b"\r\n", b"\n")
+            if hashlib.sha256(data).hexdigest() != RELEASED_DEFENDER:
+                warn(f"!! {script} is not the released one, so nothing was installed.\n"
+                     "!! Reinstall the gizmoduck plugin. After a change in a clone, run "
+                     "scripts/bootstrap-digests.py.")
+                return 1
         os.makedirs(self.tools, exist_ok=True)
         self.try_install("nuclei", self.install_nuclei)
         self.update_nuclei_templates()   # ends the run when it fails; see there

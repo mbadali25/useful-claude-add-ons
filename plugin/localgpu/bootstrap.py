@@ -15,6 +15,8 @@ Standard library only, and always run with -I: this is started from any director
 not import a module from it. For the same reason a program is only ever looked up in the
 absolute directories of PATH and run by its full path: Windows also searches the current one.
 """
+import hashlib
+import importlib.machinery
 import json
 import os
 import re
@@ -49,6 +51,29 @@ got = os.path.realpath(os.path.dirname(getattr(localgpu_cli, "__file__", "") or 
 sys.exit(0 if want == got else 1)
 """
 NUMPY_VERSION = "import numpy; print(numpy.__version__)"
+# What pip installs from this folder, by its sha256. scripts/bootstrap-digests.py writes it.
+RELEASED = {
+    "cli/anthropic_proxy.py":
+        "446715d1a4ad0c584cf178e15af57be1a5c8e6dfad89a6a72237c2ec01c6b604",
+    "cli/localgpu_cli.py":
+        "85294cb57dbd2d53af76067c184102fb3c2572ec32e46a11d685897828d926c1",
+    "mcp/_version.py":
+        "1bb89cb1b01148485c49664fab5a7d5904c6daa8946616f0085d8e77e03d499b",
+    "mcp/config.py":
+        "85a4a67aab5655edea7ddeb5a70b8f7b480b4cfa586f11be56f764ac8076bb30",
+    "mcp/indexer.py":
+        "0ff52c545f0d523b906e86d48822a8117bf06675c875837858b2511c5e8cca16",
+    "mcp/ollama.py":
+        "0fc63a19966bfede42eb0bb18e19dc3d1e705b6db38c13dbaf2de1bd57c02157",
+    "mcp/requirements.txt":
+        "2663cdc27d07577addb19f0e1b8486d345edb8c8b1d90b6d8e98173d57c90bd8",
+    "mcp/server.py":
+        "ac0582ccdcc16b347d75afad98dee5a17faba57d277f26e296fe979c70468cce",
+    "mcp/store.py":
+        "19dbea89298bb938f0dc4acefe7e0a7ec2e3e661bb0adeb7bc83ee0e058483d8",
+    "pyproject.toml":
+        "5168add3bae093adf80d78b2c62aa73cfb22a76d0513acc99ca94243bf5c6fab",
+}
 
 
 class Stop(Exception):
@@ -568,6 +593,53 @@ class Bootstrap:  # pylint: disable=too-many-instance-attributes,too-many-public
         self.ok("Created the venv")
         return vpy
 
+    def check_released(self):
+        """The launcher checked this file, not its folder, which can be somebody else's. pip
+        installs that folder in place, so its modules are run now and by every later
+        `localgpu`: they have to be the released ones, with nothing importable beside them."""
+        def refuse(name):
+            self.die(f"{self.shown(self.join(SCRIPT_DIR, name))} is not part of the released "
+                     "localgpu plugin, so nothing was done.",
+                     "Reinstall the localgpu plugin. After a change in a clone, run "
+                     "scripts/bootstrap-digests.py.")
+
+        project = os.path.lexists(self.join(SCRIPT_DIR, "pyproject.toml"))
+        for name, digest in RELEASED.items():
+            path = os.path.join(SCRIPT_DIR, *name.split("/"))
+            if name == "mcp/requirements.txt":
+                if not os.path.lexists(path):
+                    continue
+            elif not project:
+                continue   # then no CLI is installed
+            try:
+                with open(path, "rb") as handle:
+                    data = handle.read().replace(b"\r\n", b"\n")
+            except OSError:
+                data = b""
+            if name == "pyproject.toml":
+                data = re.sub(rb'(?m)^version = "[\w.+-]*"$', b'version = ""', data, count=1)
+            if hashlib.sha256(data).hexdigest() != digest:
+                refuse(name)
+        if not project:
+            return
+        for name in ("setup.py", "setup.cfg"):
+            if os.path.lexists(os.path.join(SCRIPT_DIR, name)):
+                refuse(name)
+        for part in ("cli", "mcp"):
+            folder = os.path.join(SCRIPT_DIR, part)
+            for name in sorted(os.listdir(folder)):
+                path = os.path.join(folder, name)
+                if name == "__pycache__":
+                    # Compiled copies, which python would run in place of the files checked
+                    # above. It makes them again.
+                    shutil.rmtree(path, ignore_errors=True)
+                    if os.path.lexists(path):
+                        refuse(f"{part}/{name}")
+                elif name != "_test" and f"{part}/{name}" not in RELEASED and (
+                        name.endswith(tuple(importlib.machinery.all_suffixes()))
+                        or (os.path.isdir(path) and name.isidentifier())):
+                    refuse(f"{part}/{name}")
+
     def _install_packages(self, vpy):
         shown, requirements = self.shown(vpy), self.shown(self.requirements)
         named = self.pick("mcp/requirements.txt", "mcp\\requirements.txt")
@@ -1059,6 +1131,8 @@ class Bootstrap:  # pylint: disable=too-many-instance-attributes,too-many-public
         if self.verify_only:
             self.info(f"mode         : {verify_only} (steps 1 and 6 only)")
 
+        if not (self.dry_run or self.verify_only):   # those two install nothing
+            self.check_released()
         # Step 1 always runs: it only reads, and step 6's diagnosis needs its answers.
         self.check_driver()
         # Steps 2, 4 and 6 all ask "is Ollama installed?", and a verify-only run skips 2.

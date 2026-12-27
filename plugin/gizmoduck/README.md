@@ -27,7 +27,8 @@ step, no API restrictions. **Only scan assets you own or have written permission
 `./bootstrap.sh --dry-run` (with or without `--user`) prints where each tool would go and changes
 nothing. CI pipelines and containers: see "CI and containers" below.
 
-Both start `bootstrap.py`, which holds the steps and needs Python 3.6 or later. On a bare
+Both start `bootstrap.py`, which holds the steps and needs Python 3.6 or later. They run it only
+unchanged: after editing it in a clone, run `python3 scripts/bootstrap-digests.py` at the root. On a bare
 image `./bootstrap.sh` with no options installs `python3` through apt first; `--user`,
 `--dry-run` and Windows say it is missing and change nothing.
 

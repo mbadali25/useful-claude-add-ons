@@ -267,23 +267,26 @@ read entries under any `## [` heading.
 - crew 2.0.25: re-bump only - this branch's earlier version, replaced by 2.0.26 after main moved to 2.0.24 and added crew changes (CLDDEV-336)
 - gizmoduck 0.5.13: re-bump only - the plugin changed again before it shipped, so 0.5.14 replaces it
 - gizmoduck 0.5.14: re-bump only - a review fix changed the plugin before it shipped, so 0.5.15 replaces it
+- gizmoduck 0.5.15: re-bump only - a second review fix changed the plugin before it shipped, so 0.5.16 replaces it
 - localgpu 0.1.23: re-bump only - a review fix changed the plugin before it shipped, so 0.1.24 replaces it
+- localgpu 0.1.24: re-bump only - a second review fix changed the plugin before it shipped, so 0.1.25 replaces it
 
-### Changed - localgpu 0.1.24 - the bootstrap's steps are in Python (CLDDEV-359)
+### Changed - localgpu 0.1.25 - the bootstrap's steps are in Python (CLDDEV-359)
 
 - **Summary.** The localgpu setup script does the same six steps as before, now from one Python file that Linux, macOS, Git Bash and PowerShell share.
 - `bootstrap.sh` and `bootstrap.ps1` keep their names and options and start `bootstrap.py`. It runs isolated, so nothing is loaded from the folder it is run in.
-- `bootstrap.sh` runs only as a file. Piped, sourced or evaluated by another script it stops, whatever `BASH_SOURCE` says, instead of running a `bootstrap.py` from the current folder. Relative and empty PATH entries are dropped at the start, for every program it starts too.
+- Both launchers run `bootstrap.py` only if its sha256 is the one written in them, so a launcher evaluated by another script cannot run somebody else's. `bootstrap.py` checks the files pip installs from its folder the same way. A locally edited copy is refused; in a clone, run `scripts/bootstrap-digests.py` after a change.
+- Relative and empty PATH entries are dropped at the start, for every program it starts too.
 - Without a Python 3, or without `bootstrap.py`, both say so and change nothing. Before, a machine with no Python got as far as installing Ollama first.
 - The Ollama install script is downloaded whole before it runs, and a user PATH with `%NAME%` parts keeps its registry type.
 - `bootstrap.sh` now stops when the test embedding holds no numbers, and names the GPU on an old driver, as `bootstrap.ps1` always did.
 - `scripts/_test/bootstrap-port.py` compares the old and new scripts: output, programs started, requests and files.
 
-### Changed - gizmoduck 0.5.15 - the bootstrap's steps are in Python (CLDDEV-359)
+### Changed - gizmoduck 0.5.16 - the bootstrap's steps are in Python (CLDDEV-359)
 
 - **Summary.** The gizmoduck installer behaves as before, now from one Python file started by `bootstrap.sh` or `bootstrap.ps1`.
 - It needs Python 3.6 or later. On a bare Linux image `./bootstrap.sh` with no options installs `python3` through apt first; every other run says what is missing and changes nothing.
-- `bootstrap.sh` runs only as a file: evaluated by another script or function it stops instead of running a `bootstrap.py` from the current folder. Sourced, it still installs nothing.
+- Both launchers run `bootstrap.py` only if its sha256 is the one written in them, so a launcher evaluated by another script cannot run somebody else's. `bootstrap.py` checks `scripts/defender-exclusions.ps1` the same way. In a clone, run `scripts/bootstrap-digests.py` after a change.
 - Relative and empty PATH entries are dropped at the start, so `sudo`, `env` and `timeout` cannot start an `apt-get` or `git` from the current folder.
 - The trivy install script is downloaded whole before it runs, and a user PATH with `%NAME%` parts keeps its registry type.
 - Both existing suites run every case on the old scripts and on the new code, with the same input and expected result.

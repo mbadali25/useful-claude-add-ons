@@ -151,6 +151,9 @@
       "why": "CLDDEV-347: these installers are run from any directory, and python -c or -m without -I imports modules from it. The suite runs the lifted functions beside planted marker modules and installs nothing." },
 
     { "id": "bootstrap-port", "paths": ["plugin/localgpu/bootstrap.*", "plugin/gizmoduck/bootstrap.*",
+                "plugin/localgpu/cli/*.py", "plugin/localgpu/mcp/*.py", "plugin/localgpu/mcp/requirements.txt",
+                "plugin/localgpu/pyproject.toml", "plugin/gizmoduck/scripts/defender-exclusions.ps1",
+                "scripts/bootstrap-digests.py",
                 "plugin/gizmoduck/scripts/_test/data/bootstrap_frozen.*", "scripts/_test/data/**",
                 "scripts/_test/bootstrap-port.py"],
       "seconds": 300,
