@@ -193,7 +193,7 @@ def powershells():
     return found
 
 
-def run(argv, tmp, routed=False, path=None, stdin=None):
+def run(argv, tmp, routed=False, path=None, stdin=None, cwd=None):
     env = dict(os.environ, CLAUDE_CONFIG_DIR=os.path.join(tmp, "claude"))
     env.pop("INSTALL_SHELL_SELECTION", None)
     if not routed:
@@ -201,7 +201,7 @@ def run(argv, tmp, routed=False, path=None, stdin=None):
     if path:
         env["PATH"] = path + os.pathsep + env["PATH"]
     feed = {"input": stdin} if stdin is not None else {"stdin": subprocess.DEVNULL}
-    done = subprocess.run(argv, **feed, stdout=subprocess.PIPE,
+    done = subprocess.run(argv, cwd=cwd, **feed, stdout=subprocess.PIPE,
                           stderr=subprocess.PIPE, env=env, timeout=300, check=False)
     return done.returncode, plain(done.stdout.decode()), plain(done.stderr.decode())
 
@@ -395,6 +395,39 @@ def broken_python(tmp):
     return stubs
 
 
+def look_alikes(tmp):
+    """A directory laid out like a clone around files named as a piped shell names itself.
+    Its module only records that it ran."""
+    base = os.path.join(tmp, "look-alikes")
+    for part in ("scripts", ".claude-plugin"):
+        os.makedirs(os.path.join(base, part))
+    here = os.path.join(base, "scripts")
+    for name, text in (("bash", ""), ("main", ""),
+                       ("installer_selection.py",
+                        "import sys\nopen(sys.argv[0] + '.ran', 'w').close()\n"),
+                       (os.path.join("..", ".claude-plugin", "marketplace.json"), "{}")):
+        with open(os.path.join(here, name), "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+    return here
+
+
+def check_started_without_a_file(tmp, report):
+    """Piped to a shell started by its bare name, nothing in the current directory is used."""
+    bash = bash_path()
+    if not bash:
+        return
+    here = look_alikes(tmp)
+    with open(SH, "rb") as handle:
+        piped = handle.read()
+    for flags in ("--all", "--non-interactive", "--select cli"):
+        code, out, _ = run([bash, "-c", f'exec -a bash "$BASH" -s -- --dry-run {flags}'], tmp,
+                           routed=True, stdin=piped, cwd=here)
+        ran = os.path.exists(os.path.join(here, "installer_selection.py.ran"))
+        report.check(f"[sh] not routed: piped to bare bash, {flags}",
+                     code == 0 and not ran and any("Will install" in line for line in out),
+                     f"exit {code}, module ran: {ran}")
+
+
 def route_runners(tmp, report):
     """[(label, installer, run(item, script, **how))] for each whole installer that runs here."""
     runners = []
@@ -444,6 +477,18 @@ def check_routing(tmp, report, found):
         got = start(unsafe, good[installer], routed=True)
         report.check(f"[{label}] not routed: a character the module is not given",
                      MARK not in got["stdout"] and got == start(unsafe, installer), got)
+        renamed = os.path.join(os.path.dirname(good[installer]),
+                               "renamed" + os.path.splitext(installer)[1])
+        shutil.copy(installer, renamed)
+        got = start(ROUTE_CASE, renamed, routed=True)
+        report.check(f"[{label}] not routed: the installer under another name",
+                     MARK not in got["stdout"] and got["exit"] == 0, got)
+        # Numbers the two shells and Python read differently stay with the shell code.
+        for what, item in (("a leading zero", case("08")), ("a very long number", case("9" * 20))):
+            got = start(item, good[installer], routed=True)
+            own = start(item, good[installer])
+            report.check(f"[{label}] not routed: {what}",
+                         MARK not in got["stdout"] and got == own, f"{got}\n       shell {own}")
         for what, copies in damaged.items():
             got = start(ROUTE_CASE, copies[installer], routed=True)
             report.check(f"[{label}] not routed: {what}", got == shell, got)
@@ -508,6 +553,7 @@ def main():
             report.skip("sabotage", "it needs both installers' results")
         check_damage(tmp, report)
         check_routing(tmp, report, found)
+        check_started_without_a_file(tmp, report)
     check_command(report)
     print(f"\ninstaller-selection: {report.passed} passed, {report.failed} failed, "
           f"{report.not_run} not run")

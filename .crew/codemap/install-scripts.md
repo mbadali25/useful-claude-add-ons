@@ -379,13 +379,12 @@ Obsidian, the LSP/stack-tools rows) through their own package managers.
 - **`scripts/installer_selection.py` settles a flag-driven selection in a clone, and only there**
   (CLDDEV-336, added after this note's anchor). `shared_selection` in the `.sh` and
   `Invoke-SharedSelection` in the `.ps1` call it with `--plan` when the script is a file with the
-  module beside it and `../.claude-plugin/marketplace.json` above it, the run is `--all`, `--select`
-  or non-interactive, the typed lists are plain characters, and a Python starts. Anything else,
+  module beside it and `../.claude-plugin/marketplace.json` above it, the file has its own name, the run is `--all`, `--select`
+  or non-interactive, the typed lists are plain characters with no leading zero or very long number, and a Python starts. Anything else,
   `INSTALL_SHELL_SELECTION=1` included, runs the script's own selection code, so a change to
   selection still goes into both scripts and the module; `scripts/_test/installer-selection.py`
   turns red otherwise. The interactive menu is not routed. `ShStyle` and `Ps1Style` hold the
-  differences between the two scripts. Routed, the `.sh` reads `08` as 8 where its own code stops
-  with an arithmetic error. DERIVED, run.
+  differences between the two scripts. DERIVED, run.
 
 ## Unverified
 

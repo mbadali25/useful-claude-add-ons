@@ -2182,8 +2182,11 @@ show_menu() {
 # and any doubt returns 1 before anything changes, so the code below stays.
 shared_selection() {
   local self="${BASH_SOURCE[0]:-}" here py="" candidate plan tag name bits gi i n prefix
-  local specs="" spec args=()
+  local specs="" spec args=() differs='(^|[^0-9])0[0-9]|[0-9]{10}'
   self="${self//\\//}"     # Git Bash is often handed C:\...\install-prerequisites.sh
+  # Only as this file under its own name: piped to a shell, $self is the shell's name,
+  # and nothing in the current directory is to be used.
+  [ "${self##*/}" = "install-prerequisites.sh" ] || return 1
   [ "${INSTALL_SHELL_SELECTION:-0}" != "1" ] && [ -f "$self" ] || return 1
   here="$(cd "$(dirname "$self")" && pwd)" || return 1
   [ -f "$here/installer_selection.py" ] && [ -f "$here/../.claude-plugin/marketplace.json" ] \
@@ -2198,8 +2201,10 @@ shared_selection() {
     eval "spec=\"\${GROUP_SPEC_${GROUP_PREFIXES[$gi]}}\""
     [ -n "$spec" ] || continue
     args+=("--group=${GROUP_MENU_KEYS[$gi]}=$spec")
-    specs="$specs$spec"
+    specs="$specs $spec"
   done
+  # A leading zero or a very long number is read differently here and in Python.
+  [[ "$SELECT_SPEC $specs" =~ $differs ]] && return 1
   # Anything else (quotes, '*') reaches the two differently, so it stays here.
   ( LC_ALL=C; case "$SELECT_SPEC$specs" in *[!A-Za-z0-9\ ,._-]*) exit 1 ;; esac ) || return 1
   for candidate in python3 python py; do

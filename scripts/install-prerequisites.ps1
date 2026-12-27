@@ -1748,6 +1748,8 @@ function Invoke-SharedSelection {
     $ErrorActionPreference = 'Continue'
     try {
         if ($env:INSTALL_SHELL_SELECTION -eq '1' -or -not $PSCommandPath) { return $false }
+        # Only as this file under its own name, as in the .sh.
+        if ((Split-Path -Leaf $PSCommandPath) -ne 'install-prerequisites.ps1') { return $false }
         $here = Split-Path -Parent $PSCommandPath
         $module = Join-Path $here 'installer_selection.py'
         $marker = Join-Path (Split-Path -Parent $here) '.claude-plugin/marketplace.json'
@@ -1764,8 +1766,10 @@ function Invoke-SharedSelection {
             $spec = $Specs[$group.MenuKey]
             if (-not $spec) { continue }
             $pyArgs += "--group=$($group.MenuKey)=$spec"
-            $typed += $spec
+            $typed += " $spec"
         }
+        # A leading zero or a very long number is read differently here and in Python.
+        if ($typed -match '(^|[^0-9])0[0-9]|[0-9]{10}') { return $false }
         # Anything else (quotes, '*') reaches the two differently, so it stays here.
         if ($typed -cnotmatch '^[A-Za-z0-9 ,._-]*\z') { return $false }
 
