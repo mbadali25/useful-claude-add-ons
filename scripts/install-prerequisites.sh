@@ -71,9 +71,11 @@
 {
 set -uo pipefail
 
-# The file this script was read from, empty when piped or given to -c. Taken here, at
-# top level: inside a function bash fills BASH_SOURCE with $0 when there is no file.
-SCRIPT_FILE="${BASH_SOURCE[0]:-}"
+# The file this script is run or sourced from, set only when that is certain. Inside a
+# function bash can fill BASH_SOURCE with $0 although there is no file, and an eval can
+# put this top level inside one, so anywhere in a function it stays empty.
+SCRIPT_FILE=""
+[ -n "${FUNCNAME[*]-}" ] || SCRIPT_FILE="${BASH_SOURCE[0]:-}"
 
 # Under the documented one-liner - 'curl -fsSL ... | bash' - the script itself arrives
 # on stdin, so a bare 'read' consumes the next line of the script instead of the user's
@@ -2188,8 +2190,8 @@ shared_selection() {
   local self="$SCRIPT_FILE" here py="" candidate plan tag name bits gi i n prefix
   local specs="" spec args=() differs='(^|[^0-9])0[0-9]|[0-9]{10}'
   self="${self//\\//}"     # Git Bash is often handed C:\...\install-prerequisites.sh
-  # Only as this file under its own name: piped to a shell or given to -c, $self is
-  # empty, and nothing in the current directory is to be used.
+  # Only as this file under its own name: otherwise $self is empty (see SCRIPT_FILE),
+  # and nothing in the current directory is to be used.
   [ "${self##*/}" = "install-prerequisites.sh" ] || return 1
   [ "${INSTALL_SHELL_SELECTION:-0}" != "1" ] && [ -f "$self" ] || return 1
   here="$(cd "$(dirname "$self")" && pwd)" || return 1

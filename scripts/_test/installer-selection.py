@@ -424,8 +424,12 @@ def check_started_without_a_file(tmp, report):
     own = "install-prerequisites.sh"
     starts = (("piped to bare bash", 'exec -a bash "$BASH" -s -- --dry-run {}'),
               (f"piped, $0 = {own}", f'exec -a {own} "$BASH" -s -- --dry-run {{}}'),
+              # The script is read by the inner shell: Linux refuses one argument this long.
               (f"bash -c, $0 = {own}",
-               f'exec -a {own} "$BASH" -c "$(cat)" {own} --dry-run {{}}'))
+               f'"$BASH" -c \'eval "$(cat)"\' {own} --dry-run {{}}'),
+              # bash 5.3 fills BASH_SOURCE with $0 inside the function.
+              (f"eval in a function, $0 = {own}",
+               f'"$BASH" -c \'f() {{{{ eval "$(cat)"; }}}}; f "$@"\' {own} --dry-run {{}}'))
     for label, start in starts:
         for flags in ("--all", "--non-interactive", "--select cli"):
             if os.path.exists(marker):
