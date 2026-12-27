@@ -90,7 +90,7 @@ GATE_TRUST_BROKEN=0
 # Returns 13 (and says why) when git cannot name the main checkout of a linked
 # worktree: an unknown is never read as "nothing to strip".
 gate_safe_path() {
-  local _tdir="$1" _tpd _tpr _tmain _tsafe _tentry
+  local _tdir="$1" _tpd _tpr _tmain _tsafe _tentry _tback _tfork=0
   # The interpreter is found on a PATH stripped of every relative entry and every
   # directory inside this repo: the repo's settings `env` block can set PATH, and
   # even the probe that proves an interpreter runs it.
@@ -116,10 +116,32 @@ gate_safe_path() {
     echo "VERIFY GATE: UNKNOWN, not run - nothing was verified. This is a linked worktree or submodule and git could not say where its main checkout is (git is searched only in a fixed list: /mingw64/bin, /ucrt64/bin and /clangarm64/bin on Windows, /usr/local/bin, /usr/bin, /bin and /opt/homebrew/bin elsewhere)." >&2
     return 13
   fi
+  # Each entry's real directory is `cd <entry> && pwd -P`, worked out without a
+  # process per entry (CLDDEV-337: 48 of them cost 0.8 s on Windows). The only
+  # caller runs this function in a `$(...)`, so the directory changes end with it.
+  # - `cd <entry>` stays logical and `cd -P .` then gives what `pwd -P` prints. A
+  #   single `cd -P <entry>` resolves `link/..` differently.
+  # - Every entry is resolved FROM this directory: /proc/self/cwd/bin, or a link to
+  #   it, names the repo here and something else from the previous entry.
+  # - Where the shell cannot come back here, or cannot say where it is, the
+  #   subshell form decides. Not getting back mid-walk is an UNKNOWN.
+  _tback="$PWD"
+  CDPATH='' cd -P -- "$_tback" >/dev/null 2>&1 || _tfork=1
   _tsafe="" _tentry=""
   while IFS= read -r -d ':' _tentry || [ -n "$_tentry" ]; do
     case "$_tentry" in /*|[A-Za-z]:*) ;; *) continue ;; esac
-    _tpd=$(CDPATH='' cd -- "$_tentry" 2>/dev/null && pwd -P) || continue
+    _tpd=""
+    if [ "$_tfork" -eq 0 ]; then
+      CDPATH='' cd -- "$_tentry" >/dev/null 2>&1 || continue
+      CDPATH='' cd -P . >/dev/null 2>&1 && _tpd="$PWD"
+      if ! CDPATH='' cd -P -- "$_tback" >/dev/null 2>&1; then
+        echo "VERIFY GATE: UNKNOWN, not run - nothing was verified. The gate could not return to this directory while checking PATH." >&2
+        return 13
+      fi
+      # `$(...)` drops trailing newlines, and the comparisons below rely on it.
+      while [ "${_tpd%$'\n'}" != "$_tpd" ]; do _tpd="${_tpd%$'\n'}"; done
+    fi
+    [ -n "$_tpd" ] || _tpd=$(CDPATH='' cd -- "$_tentry" 2>/dev/null && pwd -P) || continue
     case "$_tpd/" in "$_tpr"/*) continue ;; esac
     [ -n "$_tmain" ] && case "$_tpd/" in "$_tmain"/*) continue ;; esac
     _tsafe="${_tsafe:+$_tsafe:}$_tentry"
@@ -466,21 +488,66 @@ gate_record_sync() {
   fi
   "$1" -E -s "$2" sync >&2
 }
-_crew_gate_quiet_install() {
-  [ "$CI_MODE" -eq 0 ] && [ "$CI_ALL_SEEN" -eq 0 ] && [ "$VERBOSE_ARG" -eq 0 ] || return 0
-  [ "${CREW_VERIFY_VERBOSE:-}" = 1 ] && return 0
-  local _qi_buf
-  _qi_buf=$(mktemp "${TMPDIR:-/tmp}/crew-gate-out.XXXXXX" 2>/dev/null) || _qi_buf=""
-  if [ -z "$_qi_buf" ]; then
-    printf 'verify-gate: output buffer unavailable, printing everything | detail: unavailable\n' >&2
-    return 0
+# The session id, read from $INPUT into CREW_GATE_SESSION. The key must occur
+# exactly once, with a string value, directly inside the payload's top-level
+# object: a second "session_id", a nested one, or one of another type cannot be
+# told from the session, so it reads as no session and prints the full block.
+#
+# _crew_gate_session_slow is the rule, in grep, sed, tr and wc (about 25
+# processes, 0.5 s on Windows). _crew_gate_session_fast gives the same answer
+# with none, for the payloads where the two provably agree, and returns 1 for
+# every other one so that the slow form decides (CLDDEV-337).
+_crew_gate_session_fast() {
+  # Bytes, not characters, from here: LC_ALL is local and nothing external runs.
+  local _sf_loc="${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" LC_ALL=C
+  local _sf_in _sf_chk _sf_pre _sf_rest _sf_bare="" _sf_o _sf_c _sf_ao _sf_ac
+  # The byte classes are variables because a quoted pattern would match literally.
+  local _sf_key='"session_id"' _sf_high=$'[\x80-\xff]' _sf_cont=$'[\x80-\xbf]'
+  local _sf_two=$'[\xc2-\xdf]' _sf_e0=$'\xe0[\xa0-\xbf]' _sf_ed=$'\xed[\x80-\x9f]'
+  local _sf_three=$'[\xe1-\xec\xee\xef]'
+  [ "${#INPUT}" -le 65536 ] || return 1
+  _sf_in=${INPUT//[$'\n\r']/}
+  # Text outside ASCII: the tools read it by locale, and treat bytes that are not
+  # valid UTF-8 (and, on some builds, 4-byte characters) in ways of their own.
+  # Only valid 2- and 3-byte UTF-8 under a C or UTF-8 locale is decided here.
+  case "$_sf_in" in
+    *$_sf_high*)
+      case "$_sf_loc" in ''|C|POSIX|*.[Uu][Tt][Ff]-8|*.[Uu][Tt][Ff]8) ;; *) return 1 ;; esac
+      # Each valid character becomes a space, never nothing: deleting one would
+      # join the bytes on either side of it.
+      _sf_chk=${_sf_in//$_sf_two$_sf_cont/ }
+      _sf_chk=${_sf_chk//$_sf_e0$_sf_cont/ }
+      _sf_chk=${_sf_chk//$_sf_ed$_sf_cont/ }
+      _sf_chk=${_sf_chk//$_sf_three$_sf_cont$_sf_cont/ }
+      case "$_sf_chk" in *$_sf_high*) return 1 ;; esac ;;
+  esac
+  case "$_sf_in" in *"$_sf_key"*) ;; *) return 0 ;; esac
+  _sf_pre=${_sf_in%%"$_sf_key"*}
+  _sf_rest=${_sf_in#*"$_sf_key"}
+  # A second key, one sharing the first one's closing quote included.
+  case "\"$_sf_rest" in *"$_sf_key"*) return 1 ;; esac
+  [ "${#_sf_pre}" -le 4096 ] || return 1
+  # `[[:space:]]*:[[:space:]]*"`: a byte outside ASCII here may be a space to the tools.
+  _sf_rest=${_sf_rest#"${_sf_rest%%[! $'\t\v\f']*}"}
+  case "$_sf_rest" in :*) _sf_rest=${_sf_rest#:} ;; $_sf_high*) return 1 ;; *) return 0 ;; esac
+  _sf_rest=${_sf_rest#"${_sf_rest%%[! $'\t\v\f']*}"}
+  case "$_sf_rest" in \"*\"*) _sf_rest=${_sf_rest#\"} ;; $_sf_high*) return 1 ;; *) return 0 ;; esac
+  # What is left of the text before the key without escapes and whole strings.
+  _sf_pre=${_sf_pre//\\?/}
+  while :; do
+    case "$_sf_pre" in
+      *\"*\"*) _sf_bare="$_sf_bare${_sf_pre%%\"*}"; _sf_pre=${_sf_pre#*\"}; _sf_pre=${_sf_pre#*\"} ;;
+      *) _sf_bare="$_sf_bare$_sf_pre"; break ;;
+    esac
+  done
+  _sf_o=${_sf_bare//[!\{]/} _sf_c=${_sf_bare//[!\}]/}
+  _sf_ao=${_sf_bare//[!\[]/} _sf_ac=${_sf_bare//[!\]]/}
+  if [ $((${#_sf_o} - ${#_sf_c})) -eq 1 ] && [ "${#_sf_ao}" -eq "${#_sf_ac}" ]; then
+    CREW_GATE_SESSION=${_sf_rest%%\"*}
   fi
-  CREW_GATE_BUF="$_qi_buf"
-  CREW_GATE_NONCE="@@crew-detail-$$-${RANDOM}${RANDOM}-$(date +%s)@@"
-  # The key must occur exactly once, with a string value, directly inside the
-  # payload's top-level object: a second "session_id", a nested one, or one of
-  # another type cannot be told from the session, so it reads as no session and
-  # prints the full block.
+  return 0
+}
+_crew_gate_session_slow() {
   local _qi_in _qi_prefix _qi_bare _qi_o _qi_c _qi_ao _qi_ac
   _qi_in=$(printf '%s' "$INPUT" | tr -d '\n\r')
   if [ "$(printf '%s' "$_qi_in" | grep -o '"session_id"[[:space:]]*:' | wc -l | tr -d '[:space:]')" = 1 ]; then
@@ -494,6 +561,20 @@ _crew_gate_quiet_install() {
       CREW_GATE_SESSION=$(printf '%s' "$_qi_in" | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
     fi
   fi
+}
+_crew_gate_quiet_install() {
+  [ "$CI_MODE" -eq 0 ] && [ "$CI_ALL_SEEN" -eq 0 ] && [ "$VERBOSE_ARG" -eq 0 ] || return 0
+  [ "${CREW_VERIFY_VERBOSE:-}" = 1 ] && return 0
+  local _qi_buf
+  _qi_buf=$(mktemp "${TMPDIR:-/tmp}/crew-gate-out.XXXXXX" 2>/dev/null) || _qi_buf=""
+  if [ -z "$_qi_buf" ]; then
+    printf 'verify-gate: output buffer unavailable, printing everything | detail: unavailable\n' >&2
+    return 0
+  fi
+  CREW_GATE_BUF="$_qi_buf"
+  CREW_GATE_NONCE="@@crew-detail-$$-${RANDOM}${RANDOM}-$(date +%s)@@"
+  # 2>/dev/null: putting an uninstalled LC_ALL back repeats bash's start-up warning.
+  _crew_gate_session_fast 2>/dev/null || _crew_gate_session_slow
   exec 4>&2 2>>"$_qi_buf"
   CREW_GATE_QUIET=1
 }
