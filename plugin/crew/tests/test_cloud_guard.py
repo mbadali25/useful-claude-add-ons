@@ -710,6 +710,11 @@ _GLUED_STILL_REFUSED = [
     "$n=(gci *.tf).Count; x.ps1 -Mode Apply",
     "$env:n=(gci).Count; x.ps1 -Mode Apply",
     "$n=(gci).Count; $n=(iex $c).Count; x.ps1 -Mode Apply",
+    "$n=(gci).Count; $N=(iex $c).Count; x.ps1 -Mode Apply",
+    "$n=(gci).Count; $n`=(iex $c).Count; x.ps1 -Mode Apply",
+    "$n=(gci).Count; $`n=(iex $c).Count; x.ps1 -Mode Apply",
+    "$n=(gci).Count; $N+=(iex $c).Count; x.ps1 -Mode Apply",
+    "$n=(gci).Count; $env:N=(iex $c).Count; x.ps1 -Mode Apply",
     "$x=('terra'+'form'); h destroy",
     "$alias:h=('g'+'h'); h ('wor'+'kflow') run deploy.yml",
 ]

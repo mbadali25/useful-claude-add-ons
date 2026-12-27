@@ -5564,14 +5564,16 @@ def _ps_verb_on_line(normal):
 def _ps_counts_a_listing(argv, normal):
     """True for `$n=(gci).Count` (or `+=`), the whole statement: a listing
     counted, which runs nothing else. A fixed shape, not a reading of what
-    follows a glued `=`: do not widen it into one. Every place `normal` spells
-    the assignment must be that statement."""
-    if len(argv) != 2 or not re.fullmatch(r"\$[A-Za-z_]\w*\+?=", argv[0]):
+    follows a glued `=`: do not widen it into one. Every `=` on the line must
+    belong to such a statement, and the line holds no backtick: names ignore
+    case and escapes, so another assignment is not looked for by name."""
+    if len(argv) != 2 or "`" in normal or \
+            not re.fullmatch(r"\$[A-Za-z_]\w*\+?=", argv[0]):
         return False
-    shape = (r"(?:\A|(?<=[;\n]))[ \t]*" + re.escape(argv[0]) +
+    shape = (r"(?:\A|(?<=[;\n]))[ \t]*(\$[A-Za-z_]\w*\+?=)"
              r"\((?:gci|get-childitem)\)\.(?:count|length)[ \t]*(?=[;\n]|\Z)")
     found = re.findall(shape, normal, re.IGNORECASE)
-    return bool(found) and len(found) == normal.count(argv[0])
+    return argv[0] in found and len(found) == normal.count("=")
 
 
 def _ps_argv_trigger(words, normal, helpers, depth, copies, cmd=None,
