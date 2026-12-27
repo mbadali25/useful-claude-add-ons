@@ -261,6 +261,16 @@ read entries under any `## [` heading.
 - gizmoduck 0.5.11: re-bump only - not set by the CLDDEV-332 branch: main set it (commit bdc957d28) and the branch carried it until merging main's gizmoduck 0.5.12, so the check reads it as this branch's
 - gizmoduck 0.5.11: re-bump only - the version this branch carried from main before main moved to 0.5.12; the branch changes nothing in gizmoduck under 0.5.11
 
+### Changed - crew 2.0.6 - batch: CLDDEV-335
+
+#### Changed - crew: the notification hook's logic is in Python (CLDDEV-335)
+
+- **Summary.** `notify.sh` is called the same way and sends the same messages, and its logic now lives in `crew_notify.py`, so on Windows less of the notification hook depends on Git Bash.
+- `notify.sh` stays as the entry point: it finds the project and a Python and runs `crew_notify.py entry`, which takes the one-sender claim, sends, and reports the claim. Without a Python it still sends nothing and exits 0.
+- **Looks different.** If the one-sender claim itself crashes, the hook still sends, and now prints one line about it instead of a Python traceback.
+- The hook no longer needs a temporary file, so a machine where one cannot be created now gets its ping.
+- A test runs the old script and the new one on the same events and compares exit code, output, the messages sent and the files written (CLDDEV-335).
+
 ### Changed - crew 2.0.5 - batch: CLDDEV-332
 
 #### Changed - crew: the diagram renderer's logic is Python (CLDDEV-332)

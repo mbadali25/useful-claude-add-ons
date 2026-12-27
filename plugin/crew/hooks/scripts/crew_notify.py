@@ -1053,7 +1053,61 @@ def show_config(root):
     return "config"
 
 
-def main(argv=None):
+def _claim(raw):
+    """(emit, token) for this Notification: `event_claim.py` lets one sender have
+    it. Exactly a lost claim is a stand-down; a claim that cannot be decided sends,
+    because a duplicate ping is the safe failure and a missing one is not."""
+    try:
+        import event_claim  # pylint: disable=import-outside-toplevel
+        return event_claim.decide(os.path.abspath("."), "notify", raw, "sh")
+    except Exception as exc:  # pylint: disable=broad-except
+        _say(f"event claim undecided ({exc.__class__.__name__}); sending")
+        return True, ""
+
+
+def _claim_sent(token):
+    """Report the claim as sent, whatever the send answered: this module owns its
+    own retries and dedupe, so a claim left open only makes another sender repeat it."""
+    if not token:
+        return
+    try:
+        import event_claim  # pylint: disable=import-outside-toplevel
+        event_claim.mark_sent(token)
+    except Exception:  # pylint: disable=broad-except
+        pass
+
+
+def entry(argv):
+    """What notify.sh is asked to do, run from the project directory (CLDDEV-335):
+
+        hook                      the Notification hook, payload on stdin
+        <event> <reason> [...]    a direct call; the rest goes to `send` as given
+
+    A direct call is not a hook event: it takes no claim and reads no stdin."""
+    if not argv or not argv[0]:
+        return 0
+    if argv[0] != "hook":
+        with open(os.devnull, "rb") as null:
+            os.dup2(null.fileno(), 0)
+        reason = argv[1] if len(argv) > 1 else ""
+        return main(["send", "--root", ".", "--event", argv[0], "--reason", reason, *argv[2:]])
+    if sys.stdin is not None and sys.stdin.isatty():
+        return 0
+    raw = sys.stdin.buffer.read() if sys.stdin is not None else b""
+    emit, token = _claim(raw) if raw else (True, "")
+    if not emit:
+        return 0
+    try:
+        return main(["hook", "--root", "."], payload=raw)
+    finally:
+        _claim_sent(token)
+
+
+def main(argv=None, payload=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["entry"]:
+        # Not a subparser: everything after it is the caller's, `--outcome` included.
+        return entry(argv[1:])
     parser = argparse.ArgumentParser(description="crew's outbound notifier")
     sub = parser.add_subparsers(dest="cmd")
     one = sub.add_parser("send")
@@ -1091,7 +1145,7 @@ def main(argv=None):
         elif args.cmd == "stop":
             word = stop_outcome(args.root, args.gate, args.refused, sys.stdin.buffer.read())
         elif args.cmd == "hook":
-            word = hook(args.root, sys.stdin.buffer.read())
+            word = hook(args.root, sys.stdin.buffer.read() if payload is None else payload)
         elif args.cmd == "config":
             word = show_config(args.root)
         else:

@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.6**: The notification hook's logic is in Python.
 - **crew 2.0.5**: The diagram renderer's logic is Python.
-- **crew 2.0.4**: Three tests no longer fail on a busy CI runner.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
