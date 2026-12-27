@@ -45,6 +45,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.18: re-bump only - CLDDEV-322 changed two test files only (the large double-quoted JSON case of the scope guard tests is measured in a new unit).
 - crew 2.0.15: re-bump only - CLDDEV-351 changed one gate message after 2.0.14 was set; the crew 2.0.14 entry describes the change.
 - crew 1.3.364: re-bump only - test fixtures only, no ticket (PR #976: repo_template.py builds each kind of fixture git repository once per pytest process and gives every test its own copy).
 - crew 1.3.363: re-bump only - CLDDEV-258 changed two test files only (test_crew_autopilot_stop_contract.py and test_config_blanks.py build each costly fixture case when a test first asks for it).
@@ -261,6 +262,13 @@ read entries under any `## [` heading.
 - crew 2.0.2: re-bump only - a tests-only fix on the CLDDEV-332 branch (PR #999, commit 56c6e9380: every platform parity case runs on Windows) changed plugin/crew after 2.0.1 was set; the change is recorded under the crew 2.0.1 entry
 - gizmoduck 0.5.11: re-bump only - not set by the CLDDEV-332 branch: main set it (commit bdc957d28) and the branch carried it until merging main's gizmoduck 0.5.12, so the check reads it as this branch's
 - gizmoduck 0.5.11: re-bump only - the version this branch carried from main before main moved to 0.5.12; the branch changes nothing in gizmoduck under 0.5.11
+
+### Changed - crew 2.0.19 - batch: CLDDEV-352
+
+#### Changed - crew: developer dispatch prompts name the script-file route (CLDDEV-352)
+
+- **Summary.** When `/crew:implement` briefs a developer, it now says how to pass multi-line input through a script file, not only that here-documents and here-strings are banned.
+- `plugin/crew/commands/implement.md`, `plugin/crew/README.md` and `plugin/crew/BUDGETS.md`. This is an instruction, not a hook.
 
 ### Changed - crew 2.0.17 - CLDDEV-288: the scope guard accepts more everyday commands
 
