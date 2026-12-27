@@ -98,7 +98,7 @@ flowchart TB
 |---|---|
 | `McpInit` | plugin/localgpu/cli/localgpu_cli.py:339 cmd_mcp_init() _entry() (:317) resolves all three paths literally refuses to write if either path is missing (:361) merges into an existing file; a DIFFERING entry is shown and left alone unless --force (:397) |
 | `OneShot` | plugin/localgpu/cli/localgpu_cli.py:224 cmd_prompt() added ac93221d - runs in the CLI's OWN process, spawns nothing, exits after one answer *ungrounded: nothing is retrieved first, so the answer cannot be checked against sources* |
-| `Constraint` | plugin/localgpu/bootstrap.sh:11,645-716 + embed keep_alive=30s (plugin/localgpu/mcp/ollama.py:26) vs chat keep_alive=5m (plugin/localgpu/cli/anthropic_proxy.py:50) -- because ONE Ollama can only keep one 8GB-VRAM model resident at a time |
+| `Constraint` | plugin/localgpu/bootstrap.py:37,755-840 + embed keep_alive=30s (plugin/localgpu/mcp/ollama.py:26) vs chat keep_alive=5m (plugin/localgpu/cli/anthropic_proxy.py:50) -- because ONE Ollama can only keep one 8GB-VRAM model resident at a time |
 
 - **Source:** `architecture.mmd`
 - **Drawn from:** `plugin/localgpu/bootstrap.sh`, `plugin/localgpu/cli/anthropic_proxy.py`, `plugin/localgpu/cli/localgpu_cli.py`, `plugin/localgpu/commands/setup.md`, `plugin/localgpu/mcp/ollama.py`, `plugin/localgpu/mcp/server.py`
@@ -1420,7 +1420,7 @@ flowchart TB
         B2["2. Ollama installed<br/>[SCRIPT]"]
         B3["3. venv + numpy<br/>(+ mcp/requirements.txt,<br/>editable console script)<br/>[SCRIPT]"]
         B4["4. both models pulled<br/>(idempotent - checks<br/>/api/tags first)<br/>[SCRIPT]"]
-        B5["5. VRAM discipline:<br/>export OLLAMA_MAX_LOADED_MODELS=1<br/>plugin/localgpu/bootstrap.sh:645-716<br/>[SCRIPT]"]
+        B5["5. VRAM discipline:<br/>export OLLAMA_MAX_LOADED_MODELS=1<br/>plugin/localgpu/bootstrap.py:755-840<br/>[SCRIPT]"]
         B6["6. VERIFY: real embed request,<br/>then 'ollama ps'<br/>[SCRIPT]"]
 
         B1 --> B2 --> B3 --> B4 --> B5 --> B6

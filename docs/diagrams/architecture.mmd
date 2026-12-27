@@ -12,7 +12,7 @@
 %% Note OneShot: plugin/localgpu/cli/localgpu_cli.py:224 cmd_prompt() added ac93221d - runs in the CLI's OWN process, spawns
 %%    nothing, exits after one answer *ungrounded: nothing is retrieved first, so the answer cannot be checked
 %%    against sources*
-%% Note Constraint: plugin/localgpu/bootstrap.sh:11,645-716 + embed keep_alive=30s (plugin/localgpu/mcp/ollama.py:26) vs chat
+%% Note Constraint: plugin/localgpu/bootstrap.py:37,755-840 + embed keep_alive=30s (plugin/localgpu/mcp/ollama.py:26) vs chat
 %%    keep_alive=5m (plugin/localgpu/cli/anthropic_proxy.py:50) -- because ONE Ollama can only keep one 8GB-VRAM
 %%    model resident at a time
 flowchart TB

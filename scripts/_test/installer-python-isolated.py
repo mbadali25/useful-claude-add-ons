@@ -10,6 +10,10 @@ modules only write a marker file: no marker may appear, and the function must st
 normal answer. Nothing is installed (PIP_NO_INDEX) and HOME is a temporary directory. The
 sweep then reads each installer for a call no case reaches, such as the ones made through WSL.
 
+The localgpu and gizmoduck steps are in bootstrap.py since CLDDEV-359. Each of their cases runs
+twice: on the scripts as they were (the frozen copies), and on the method that replaced the
+function. What the launchers themselves load is scripts/_test/bootstrap-port.py's to check.
+
 Run: python3 scripts/_test/installer-python-isolated.py
 Exit 0 all passed, 1 a failure. Cases for a shell this host lacks are printed as SKIP.
 """
@@ -22,10 +26,12 @@ import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-LOCALGPU_SH = ROOT / "plugin/localgpu/bootstrap.sh"
-LOCALGPU_PS1 = ROOT / "plugin/localgpu/bootstrap.ps1"
-GIZMODUCK_SH = ROOT / "plugin/gizmoduck/bootstrap.sh"
-GIZMODUCK_PS1 = ROOT / "plugin/gizmoduck/bootstrap.ps1"
+LOCALGPU_SH = ROOT / "scripts/_test/data/localgpu_bootstrap_frozen.sh"
+LOCALGPU_PS1 = ROOT / "scripts/_test/data/localgpu_bootstrap_frozen.ps1"
+GIZMODUCK_SH = ROOT / "plugin/gizmoduck/scripts/_test/data/bootstrap_frozen.sh"
+GIZMODUCK_PS1 = ROOT / "plugin/gizmoduck/scripts/_test/data/bootstrap_frozen.ps1"
+LOCALGPU = ROOT / "plugin/localgpu"
+GIZMODUCK = ROOT / "plugin/gizmoduck"
 VAULT_SH = ROOT / "claude-obsidian-setup/setup-claude-obsidian.sh"
 VAULT_PS1 = ROOT / "claude-obsidian-setup/setup-claude-obsidian.ps1"
 DOCTOR = ROOT / "plugin/localgpu/commands/doctor.md"
@@ -51,8 +57,12 @@ function Stop-Bootstrap($m, $d) { "DIED $m"; exit 1 }
 UNISOLATED = re.compile(
     r"""(?:\bpython3?(?:\.exe)?|\$\{?(?:py|vpy|candidate|cand|c|1|script:WslPy)\}?|\$py\.Source)"""
     r"""["']?\s+-[cm]\s""", re.IGNORECASE)
+# The same in the Python files, where it is a list of arguments.
+UNISOLATED_LIST = re.compile(r"""(?:\bpython3?["']?|\bvpy|sys\.executable)\s*,\s*["']-[cm]["']""")
 # `-I` disables the user site, which these two need; they change directory instead.
-NEEDS_USER_SITE = ("python3 -m site --user-base", "python -m pip install --user")
+NEEDS_USER_SITE = ("python3 -m site --user-base", "python -m pip install --user",
+                   '"python3", "-m", "site", "--user-base"',
+                   '"python", "-m", "pip", "install", "--user"')
 
 passed, failures = 0, []
 
@@ -86,6 +96,8 @@ class Case:
         python3.write_text(f'#!/bin/sh\nexec "{pathlib.Path(sys.executable).as_posix()}" "$@"\n',
                            encoding="utf-8", newline="\n")
         python3.chmod(0o755)
+        if os.name == "nt":   # what a native program finds
+            (shim / "python3.cmd").write_text(f'@"{sys.executable}" %*\n', encoding="utf-8")
         for module in PLANTED:
             (self.cwd / f"{module}.py").write_text(
                 f"with open({str(self.marker)!r}, 'a', encoding='utf-8') as out:\n"
@@ -204,12 +216,69 @@ def powershell_cases(base):
          r"(?s)ARGS -m pip install --user --upgrade semgrep.*DIRECTORY RESTORED")
 
 
+LOAD = """import importlib.util, os, sys
+spec = importlib.util.spec_from_file_location("bootstrap", sys.argv[1])
+port = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(port)
+"""
+
+
+def python_cases(base):
+    """The methods that replaced the lifted functions, with the same input and answer."""
+
+    def case(name, desc, plugin, body, expect, prepare=None):
+        one = Case(base, name)
+        if prepare:
+            prepare(one)
+        script = one.base / "case.py"
+        script.write_text(LOAD + body.replace("@BASE@", posix(one.base)), encoding="utf-8")
+        one.run([sys.executable, "-I", str(script), str(plugin / "bootstrap.py")], desc, expect)
+
+    for shell in ("bash", "powershell"):
+        def gpu(name, desc, body, expect, prepare=None, shell=shell):
+            case(f"py-{shell}-{name}", f"localgpu bootstrap.py ({shell}) {desc}", LOCALGPU,
+                 f"run = port.Bootstrap({shell!r})\nrun.install_root = '@BASE@/gpu'\n"
+                 "run.choose_root()\nrun.requirements = '@BASE@/none'\n" + body, expect, prepare)
+
+        gpu("resolve", "resolve_python", "print(run.resolve_python()[0])", r"^python3\s*$")
+        gpu("venv", "install_venv, no venv yet", "run.install_venv()",
+            r"FAIL: pip could not install numpy")
+        gpu("pip", "install_venv, venv present", "run.install_venv()",
+            r"FAIL: pip could not install numpy", lambda one: empty_venv(one.base / "gpu/venv"))
+        gpu("embed", "embed_dimension",
+            """print(run.embed_dimension('{"embeddings": [[1, 2, 3]]}'))""", r"^3\s*$")
+
+    case("py-nuclei", "gizmoduck bootstrap.py nuclei_templates_dir", GIZMODUCK,
+         "print(port.Posix().nuclei_templates_dir())", r"^/recorded/templates\s*$", nuclei_config)
+    case("py-site", "gizmoduck bootstrap.py link_user_script", GIZMODUCK,
+         "run = port.Posix()\nrun.user_mode, run.bin_dir = True, '@BASE@/links'\n"
+         "run.link_user_script('no-such-tool')", r"pip reported success but \S")
+
+    def list_arguments(one):
+        """`python` lists its arguments and asks for pip's version: nothing is installed."""
+        shim = one.base / "bin" / ("python.cmd" if os.name == "nt" else "python")
+        shim.write_text(f'@echo ARGS %*\n@"{sys.executable}" -m pip --version\n'
+                        if os.name == "nt" else
+                        f'#!/bin/sh\necho "ARGS $*"\nexec "{sys.executable}" -m pip --version\n',
+                        encoding="utf-8")
+        shim.chmod(0o755)
+
+    case("py-semgrep", "gizmoduck bootstrap.py install_semgrep", GIZMODUCK,
+         "os.environ['LOCALAPPDATA'] = '@BASE@'\nbefore = os.getcwd()\n"
+         "port.Windows().install_semgrep()\n"
+         "print('DIRECTORY KEPT' if os.getcwd() == before else 'MOVED')",
+         r"(?s)ARGS -m pip install --user --upgrade semgrep.*DIRECTORY KEPT", list_arguments)
+
+
 def sweep():
-    for path in (LOCALGPU_SH, LOCALGPU_PS1, GIZMODUCK_SH, GIZMODUCK_PS1, VAULT_SH, VAULT_PS1,
-                 DOCTOR):
-        found = [f"{number}: {line.strip()}" for number, line in
-                 enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
-                 if UNISOLATED.search(line) and not any(ok in line for ok in NEEDS_USER_SITE)]
+    shipped = [plugin / f"bootstrap.{suffix}" for plugin in (LOCALGPU, GIZMODUCK)
+               for suffix in ("sh", "ps1", "py")]
+    for path in (LOCALGPU_SH, LOCALGPU_PS1, GIZMODUCK_SH, GIZMODUCK_PS1, *shipped, VAULT_SH,
+                 VAULT_PS1, DOCTOR):
+        text = path.read_text(encoding="utf-8")
+        pattern = UNISOLATED_LIST if path.suffix == ".py" else UNISOLATED
+        found = [f"{number}: {line.strip()}" for number, line in enumerate(text.splitlines(), 1)
+                 if pattern.search(line) and not any(ok in line for ok in NEEDS_USER_SITE)]
         check(f"{path.relative_to(ROOT).as_posix()}: every inline call has -I", not found, found)
 
 
@@ -218,6 +287,7 @@ def main():
     try:
         bash_cases(base)
         powershell_cases(base)
+        python_cases(base)
     finally:
         shutil.rmtree(base, ignore_errors=True)
     sweep()

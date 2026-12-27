@@ -27,6 +27,10 @@ step, no API restrictions. **Only scan assets you own or have written permission
 `./bootstrap.sh --dry-run` (with or without `--user`) prints where each tool would go and changes
 nothing. CI pipelines and containers: see "CI and containers" below.
 
+Both start `bootstrap.py`, which holds the steps and needs Python 3.6 or later. On a bare
+image `./bootstrap.sh` with no options installs `python3` through apt first; `--user`,
+`--dry-run` and Windows say it is missing and change nothing.
+
 Both fetch the latest prebuilt binary and community templates. PDF reports need
 `wkhtmltopdf` (installed by bootstrap.sh; `winget install wkhtmltopdf` on Windows).
 Where `api.github.com` is refused (a Claude Code cloud session, some corporate proxies) they
@@ -145,7 +149,8 @@ the value itself), and an unset key is reported as a gap, not a failure.
 ```
 gizmoduck/
 ├── .claude-plugin/plugin.json
-├── bootstrap.sh / bootstrap.ps1   # installers (Linux/WSL, Windows)
+├── bootstrap.sh / bootstrap.ps1   # start the installer (Linux/WSL, Windows)
+├── bootstrap.py                   # the install steps both of them run
 ├── scripts/gizmoduck.py           # scan / routine / report / tickets / diff / doctor / update
 ├── scripts/routine.py             # the multi-tool routine: manifest, gates, orchestration
 ├── scripts/scanners/              # one adapter per tool (nuclei, zap, nikto, nmap, testssl,

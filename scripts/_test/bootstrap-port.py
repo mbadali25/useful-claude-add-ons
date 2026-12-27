@@ -1,0 +1,828 @@
+#!/usr/bin/env python3
+"""The localgpu and gizmoduck bootstraps do in Python what they did in bash and PowerShell.
+
+CLDDEV-359 moved the steps of four scripts into two bootstrap.py files. This runs the scripts as
+they were (scripts/_test/data/localgpu_bootstrap_frozen.*, plugin/gizmoduck/scripts/_test/data/
+bootstrap_frozen.*) and today's in two equal temporary homes, and compares the exit status, both
+outputs, every program started with its arguments, every request to the Ollama server and every
+file left behind. Where today's differs on purpose, the case names the difference.
+
+The launchers are then checked on their own: what they pass on, that they and what they start
+load nothing from the working directory, and what they say without bootstrap.py or a python.
+
+Nothing is installed and no real setting is read or written: HOME and the install roots are
+temporary, and every program that could install or download is a stub. Full runs need a POSIX
+host, where the stubs can be scripts; Windows compares the runs that change nothing.
+
+Run: python3 scripts/_test/bootstrap-port.py [part of a case's name]
+Exit 0 all passed, 1 a failure. Cases this host cannot run are printed as SKIP.
+"""
+import http.server
+import json
+import os
+import pathlib
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import zipfile
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+DATA = ROOT / "scripts/_test/data"
+LOCALGPU = ROOT / "plugin/localgpu"
+GIZMODUCK = ROOT / "plugin/gizmoduck"
+WINDOWS = os.name == "nt"
+REAL = pathlib.Path(sys.executable).as_posix()
+BASH = shutil.which("bash")
+PWSH = shutil.which("pwsh")
+SHELLS = [shell for shell in (PWSH, shutil.which("powershell") if WINDOWS else None) if shell]
+EMBED, CHAT = "nomic-embed-text", "qwen2.5-coder:7b-instruct-q4_K_M"
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+passed, failures, skips = 0, [], []
+only = sys.argv[1] if len(sys.argv) > 1 else ""
+
+
+def check(desc, good, detail=""):
+    global passed  # pylint: disable=global-statement
+    if good:
+        passed += 1
+    else:
+        failures.append(f"{desc}\n    {detail}")
+
+
+def compare(desc, old, new):
+    """Line by line, so that a failure names the first difference."""
+    if old == new:
+        check(desc, True)
+        return
+    old, new = ([line[:300] for line in str(text).split("\n")] for text in (old, new))
+    at = next((i for i, pair in enumerate(zip(old, new)) if pair[0] != pair[1]),
+              min(len(old), len(new)))
+    check(desc, False, f"line {at + 1}\n      was {old[at:at + 3]}\n      now {new[at:at + 3]}")
+
+
+# --- One temporary machine ----------------------------------------------------------
+
+LOG = 'echo "{name} $*" >> "$WORLD/log"\n'
+
+PYTHON = """case "$*" in
+  *"-m venv "*) for last; do :; done
+    echo "python -m venv $last" >> "$WORLD/log"
+    [ -f "$WORLD/no-venv" ] && { echo "Error: ensurepip is not available" >&2; exit 1; }
+    mkdir -p "$last/bin"; cp "$WORLD/bin/python3" "$last/bin/python" ;;
+  *"-m pip freeze"*) cat "$WORLD/packages" 2>/dev/null ;;
+  *"-m pip install"*) echo "python $*" >> "$WORLD/log"
+    [ -f "$WORLD/no-pip" ] && { echo "ERROR: No matching distribution" >&2; exit 1; }
+    for last; do :; done
+    echo "$last" >> "$WORLD/packages"
+    case "$*" in *" -e "*) : > "${0%/*}/localgpu"; chmod 755 "${0%/*}/localgpu" ;; esac ;;
+  *"-m site --user-base"*) echo "$WORLD/user-base" ;;
+  *numpy.__version__*) grep -qx numpy "$WORLD/packages" 2>/dev/null && echo 2.0.0 ;;
+  *"import localgpu_cli"*) grep -q plugin "$WORLD/packages" 2>/dev/null ;;
+  *) exec "REAL" "$@" ;;
+esac
+""".replace("REAL", REAL)
+
+OLLAMA = """[ "$1" = --version ] || echo "ollama $*" >> "$WORLD/log"
+case "$1" in
+  --version) echo "ollama version is 0.12.0" ;;
+  list) echo "NAME ID SIZE MODIFIED"; cat "$WORLD/models" 2>/dev/null ;;
+  pull) [ -f "$WORLD/no-pull" ] && exit 1; echo "$2 0a1b 4GB now" >> "$WORLD/models" ;;
+  ps) echo "NAME ID SIZE PROCESSOR UNTIL"; cat "$WORLD/ps" 2>/dev/null ;;
+esac
+exit 0
+"""
+
+NVIDIA = """case "$*" in
+  *compute_cap*) cat "$WORLD/gpu" ;;
+  *query-gpu=name*) cat "$WORLD/gpu-name" 2>/dev/null ;;
+  *driver_version*) echo 570.1 ;;
+esac
+[ ! -f "$WORLD/gpu-broken" ]
+"""
+
+SYSTEMCTL = LOG.format(name="systemctl") + '[ -f "$WORLD/system-unit" ]\n'
+
+
+class World:
+    """A HOME, a PATH of stubs, and a copy of the plugin directory."""
+
+    def __init__(self, base, plugin, script):
+        self.base = base
+        self.home, self.bin, self.plugin = base / "home", base / "bin", base / "plugin"
+        for folder in (self.home, self.bin, self.plugin):
+            folder.mkdir(parents=True)
+        (base / "log").touch()
+        self.script = self.plugin / f"bootstrap{script.suffix}"
+        shutil.copy(script, self.script)
+        if "frozen" not in script.name:
+            shutil.copy(plugin / "bootstrap.py", self.plugin)
+        self.env = dict(os.environ, WORLD=base.as_posix(), HOME=str(self.home),
+                        USERPROFILE=str(self.home), LOCALAPPDATA=str(base / "local"),
+                        XDG_CACHE_HOME=str(base / "cache"), XDG_DATA_HOME=str(base / "data"),
+                        ProgramFiles=str(base / "program-files"), PYTHONDONTWRITEBYTECODE="1",
+                        PIP_NO_INDEX="1", PATH=str(self.bin) + os.pathsep + os.environ["PATH"])
+        for name in ("LOCALGPU_HOME", "OLLAMA_MAX_LOADED_MODELS", "GITHUB_TOKEN",
+                     "GIZMODUCK_HOME", "GIZMODUCK_BOOTSTRAP_FORCE"):
+            self.env.pop(name, None)
+
+    def stub(self, name, body):
+        path = self.bin / name
+        path.write_text("#!/bin/sh\n" + body, encoding="utf-8", newline="\n")
+        path.chmod(0o755)
+
+    def write(self, name, text):
+        path = self.base / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8", newline="\n")
+
+    def tidy(self, text):
+        for form in (str(self.base), self.base.as_posix(),
+                     re.sub("^([A-Za-z]):", lambda m: "/" + m.group(1).lower(),
+                            self.base.as_posix())):
+            text = text.replace(form, "<base>")
+        return text.replace("\r\n", "\n")
+
+    def files(self):
+        """Every file under HOME and the install roots, with what it holds."""
+        found = []
+        for top in ("home", "data", "local", "root", "inst-bin", "inst-opt"):
+            for path in sorted((self.base / top).rglob("*")):
+                if "powershell" in str(path).lower():
+                    continue   # PowerShell's own history and start-up cache
+                if path.is_symlink():
+                    found.append(f"{path} -> {os.readlink(path)}")
+                elif path.is_file():
+                    found.append(f"{path}: {path.read_bytes()!r}")
+                else:
+                    found.append(f"{path}/")
+        return self.tidy("\n".join(found))
+
+    def run(self, argv, cwd=None):
+        done = subprocess.run(argv, cwd=cwd or self.base, env=self.env, check=False,
+                              stdin=subprocess.DEVNULL, capture_output=True, timeout=240)
+        out, err = (self.tidy(ANSI.sub("", part.decode("utf-8", "replace")))
+                    for part in (done.stdout, done.stderr))
+        return {"exit status": done.returncode, "stdout": out, "stderr": err}
+
+
+# What the old scripts used to read and write text. The port does that itself.
+TEXT_TOOLS = ("dirname", "readlink", "mktemp", "sed", "grep", "head", "tail", "cut", "sort", "awk",
+              "sha256sum", "find", "cat", "rmdir", "uname", "basename", "tr", "seq", "sleep",
+              "wc", "nohup", "stat", "touch", "date", "printf", "true")
+
+
+def basic_tools(world):
+    """The system's own basic tools beside the stubs, so that PATH can be those alone: never a
+    real package manager, scanner, Ollama or driver."""
+    for name in ("mkdir", "rm", "mv", "cp", "ln", "chmod", "tee", "env", "tar", "unzip", "sh",
+                 "bash") + TEXT_TOOLS:
+        if shutil.which(name) and not (world.bin / name).exists():
+            (world.bin / name).symlink_to(shutil.which(name))
+
+
+def in_shell(script, *args):
+    if script.suffix == ".sh":
+        return [BASH, script.as_posix(), *args]
+    return [PWSH or SHELLS[0], "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+            "-File", str(script), *args]
+
+
+# --- localgpu ---------------------------------------------------------------------------
+
+class FakeOllama(http.server.BaseHTTPRequestHandler):
+    """What answers on Ollama's port. `replies` maps a path to (status, text)."""
+    replies, seen = {}, []
+
+    def _answer(self):
+        size = int(self.headers.get("Content-Length") or 0)
+        sent = self.rfile.read(size).decode()
+        if self.path != "/api/version":
+            self.seen.append(f"{self.path} {json.dumps(json.loads(sent), sort_keys=True)}")
+        status, text = self.replies.get(self.path, (404, "404 page not found"))
+        self.send_response(status)
+        # As Ollama does. Without it PowerShell hands back bytes instead of text.
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(text)))
+        self.end_headers()
+        self.wfile.write(text.encode())
+
+    do_GET = do_POST = _answer
+
+    def log_message(self, *_args):  # pylint: disable=arguments-differ
+        pass
+
+
+GOOD = {"/api/version": (200, '{"version":"0.12.0"}'),
+        "/api/embed": (200, '{"embeddings":[[0.1,0.2,0.3]]}'),
+        "/api/generate": (200, '{"response":"ok"}')}
+ON_GPU = f"{EMBED}:latest 1 1GB 100% GPU soon\n{CHAT} 2 5GB 100% GPU soon\n"
+
+
+def localgpu_world(base, script):
+    world = World(base, LOCALGPU, script)
+    world.write("plugin/mcp/requirements.txt", "mcp\n")
+    world.write("plugin/pyproject.toml", "[project]\n")
+    world.write("gpu", "RTX 5070, 12.0, 570.1, 8192\n")
+    world.write("ps", ON_GPU)
+    world.stub("nvidia-smi", NVIDIA)
+    world.stub("ollama", OLLAMA)
+    if not WINDOWS:
+        basic_tools(world)
+    if WINDOWS:
+        # A bash on Windows finds the script; a native program needs the .cmd.
+        (world.bin / "nvidia-smi.cmd").write_text(
+            "@echo off\necho %* | findstr compute_cap >nul && type \"%WORLD%\\gpu\"\nexit /b 0\n",
+            encoding="ascii")
+        (world.bin / "ollama.cmd").write_text(
+            "@echo off\nif \"%1\"==\"--version\" echo ollama version is 0.12.0\n"
+            "if not \"%1\"==\"--version\" echo ollama %*>>\"%WORLD%\\log\"\n"
+            "if \"%1\"==\"list\" echo NAME ID SIZE MODIFIED\nexit /b 0\n", encoding="ascii")
+    else:
+        world.stub("python3", PYTHON)
+        world.stub("systemctl", SYSTEMCTL)
+        world.stub("curl", 'case "$*" in *install.sh*) echo "curl $*" >> "$WORLD/log"\n'
+                   '  [ -f "$WORLD/offline" ] && exit 6\n  cat "$WORLD/install.sh"; exit 0 ;; esac\n'
+                   f'exec {shutil.which("curl")} "$@"\n')
+        world.env["PATH"] = str(world.bin)
+    return world
+
+
+def no_ollama(world):
+    """Not installed; the installer puts it beside the other stubs."""
+    (world.bin / "ollama").rename(world.base / "ollama-stub")
+    (world.base / "ollama-stub").chmod(0o755)
+    world.write("install.sh", 'echo "installing"; cp "$WORLD/ollama-stub" "$WORLD/bin/ollama"\n')
+    world.stub("winget", LOG.format(name="winget") + '[ -f "$WORLD/offline" ] && exit 5\n'
+               'mkdir -p "$LOCALAPPDATA/Programs/Ollama"\n'
+               'cp "$WORLD/ollama-stub" "$LOCALAPPDATA/Programs/Ollama/ollama"\n'
+               'cp "$WORLD/ollama-stub" "$LOCALAPPDATA/Programs/Ollama/ollama.exe"\n'
+               '[ -f "$WORLD/own-folder" ] || cp "$WORLD/ollama-stub" "$WORLD/bin/ollama"\n')
+
+
+def write(name, text=""):
+    return lambda world: world.write(name, text)
+
+
+def drop(name):
+    return lambda world: (world.bin / name).unlink()
+
+
+def both(*steps):
+    return lambda world: [step(world) for step in steps]
+
+
+BASHRC = ("alias ls='ls -F'\n"
+          "\n# Added by localgpu bootstrap - exposes the venv console scripts\n"
+          'export PATH="/old/place/bin:$PATH"\nexport EDITOR=vi\n')
+
+OWN_FOLDER = "winget leaves Ollama off PATH"
+
+# name, arguments (bash form), what is different about the machine, the server's replies.
+LOCALGPU_FULL = [
+    ("a first run", ["--yes"], None, {}),
+    ("a profile with a stale entry", ["--yes"],
+     both(write("home/.bashrc", BASHRC), write("home/.zshrc", "# mine")), {}),
+    ("a systemd user unit", ["--yes"],
+     write("home/.config/systemd/user/ollama.service", "[Service]\n"), {}),
+    ("a systemd system unit", ["--yes"], write("system-unit"), {}),
+    ("no models wanted", ["--yes", "--skip-models"], None, {}),
+    ("Ollama is installed first", ["--yes"], no_ollama, {}),
+    (OWN_FOLDER, ["--yes"], both(no_ollama, write("own-folder")), {}),
+    ("the Ollama installer fails", ["--yes"], both(no_ollama, write("offline")), {}),
+    ("the venv cannot be made", ["--yes"], write("no-venv"), {}),
+    ("pip fails", ["--yes"], write("no-pip"), {}),
+    ("no requirements and no project", ["--yes"],
+     lambda world: [shutil.rmtree(world.plugin / "mcp"),
+                    (world.plugin / "pyproject.toml").unlink()], {}),
+    ("a pull fails", ["--yes"], write("no-pull"), {}),
+    ("the only check is the last step", ["--verify-only"], None, {}),
+    ("the model is on the CPU", ["--verify-only"],
+     write("ps", f"{EMBED}:latest 1 1GB 100% CPU soon\n"), {}),
+    ("the model is split", ["--verify-only"],
+     both(write("ps", f"{EMBED} 1 1GB 100% GPU soon\n{CHAT} 2 5GB 38%/62% CPU/GPU soon\n"),
+          write("gpu", "RTX 3070, 8.6, 550.2, 8192\n")), {}),
+    ("the model is not listed", ["--verify-only"], write("ps", ""), {}),
+    ("the listing has no processor", ["--verify-only"], write("ps", f"{EMBED} 1 1GB\n"), {}),
+    ("an old Ollama has only the old endpoint", ["--verify-only", "--skip-models"], None,
+     {"/api/embed": (404, "404 page not found"),
+      "/api/embeddings": (200, '{"embedding":[1,2,3,4]}')}),
+    ("the server returns an error with 200", ["--verify-only"], None,
+     {"/api/embed": (200, '{"error":"model not found"}')}),
+    ("the embedding is empty", ["--verify-only"], None, {"/api/embed": (200, '{"embeddings":[]}')}),
+    ("the embedding holds no numbers", ["--verify-only"], None,
+     {"/api/embed": (200, '{"embeddings":[["a"]]}')}),
+    ("the server answers nothing", ["--verify-only"], None, {"/api/embed": (200, "")}),
+    ("generating fails", ["--verify-only"], None, {"/api/generate": (200, '{"error":"no room"}')}),
+    ("an old driver", ["--verify-only"],
+     both(write("gpu", 'Field "compute_cap" is not valid.\n'), write("gpu-name", "GTX 1080\n")), {}),
+    ("the driver is broken", ["--verify-only"], write("gpu-broken"), {}),
+    ("the driver reports no GPU", ["--verify-only"], write("gpu", ""), {}),
+    ("there is no Ollama to check", ["--verify-only"], drop("ollama"), {}),
+]
+READ_ONLY = [
+    ("a dry run", ["--dry-run"], None, {}),
+    ("a dry run without models", ["--dry-run", "--skip-models", "--yes"], None, {}),
+    ("help", ["--help"], None, {}),
+]
+# bootstrap.sh only, different on purpose, and what bootstrap.ps1 always did: a reply with no
+# numbers in it was a warning about a missing JSON parser, and an old driver's error sentence
+# was taken for the GPU's name.
+STRICTER = {
+    "the embedding is empty": (1, "stderr", "The embed reply contained no usable embedding."),
+    "the embedding holds no numbers": (1, "stderr",
+                                       "The embed reply contained no usable embedding."),
+    "an old driver": (0, "stdout", "GPU     : GTX 1080"),
+}
+PS_OPTIONS = {"--yes": "-Yes", "--dry-run": "-DryRun", "--skip-models": "-SkipModels",
+              "--verify-only": "-VerifyOnly", "--install-root": "-InstallRoot", "--help": "-Help",
+              "--nonsense": "--nonsense"}
+
+
+def localgpu_pair(base, suffix, name, args, prepare, replies, rooted):
+    """The same run, old and new; twice each, since a second run must change nothing."""
+    desc = f"localgpu{suffix}: {name}"
+    if only not in desc:
+        return
+    results = []
+    for label, script in (("old", DATA / f"localgpu_bootstrap_frozen{suffix}"),
+                          ("new", LOCALGPU / f"bootstrap{suffix}")):
+        world = localgpu_world(base / f"{re.sub('[^a-z]', '', desc)}-{label}", script)
+        if prepare:
+            prepare(world)
+        FakeOllama.replies = {**GOOD, **replies}
+        full = list(args) + (["--install-root", (world.base / "root").as_posix()] if rooted else [])
+        if suffix == ".ps1":
+            full = [PS_OPTIONS.get(arg, arg) for arg in full]
+        got = {}
+        for turn in ("", ", again") if args == ["--yes"] else ("",):
+            FakeOllama.seen.clear()
+            for key, value in world.run(in_shell(world.script, *full)).items():
+                got[key + turn] = value
+            got["requests" + turn] = "\n".join(FakeOllama.seen)
+        got["programs"] = world.tidy((world.base / "log").read_text(encoding="utf-8"))
+        got["files"] = world.files()
+        results.append(got)
+    old, new = results  # pylint: disable=unbalanced-tuple-unpacking
+    if name == "help":
+        old["stdout"], new["stdout"] = old["stdout"].strip(), new["stdout"].strip()
+    if suffix == ".ps1":
+        # PowerShell writes the blank lines around a failure or not, depending on its version.
+        for got in results:
+            for key in [key for key in got if key.startswith("stderr")]:
+                got[key] = "\n".join(line for line in got[key].split("\n") if line.strip())
+        if name == OWN_FOLDER:
+            # The old script joined PATH with ";", so only Windows can run its half of this.
+            check(f"{desc}: found in the folder winget installs to", new["exit status"] == 0
+                  and "Installed Ollama" in new["stdout"], new)
+            return
+    elif name in STRICTER:
+        status, stream, text = STRICTER[name]
+        check(f"{desc}: the old script went on", old["exit status"] == 0, old)
+        check(f"{desc}: today's says what is wrong", new["exit status"] == status
+              and text in new[stream], new)
+        return
+    for key, value in old.items():
+        compare(f"{desc}: {key}", value, new[key])
+
+
+def localgpu_cases(base):
+    suffixes = [suffix for suffix, shell in ((".sh", BASH), (".ps1", SHELLS)) if shell]
+    cases = [(case, True) for case in READ_ONLY]
+    server = None
+    if WINDOWS:
+        skips.append("localgpu full runs: the stubs are shell scripts")
+    else:
+        try:
+            server = http.server.ThreadingHTTPServer(("127.0.0.1", 11434), FakeOllama)
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            cases += [(case, index % 2 == 0) for index, case in enumerate(LOCALGPU_FULL)]
+        except OSError as error:
+            skips.append(f"localgpu full runs: port 11434 is in use ({error})")
+    for suffix in suffixes:
+        for (name, args, prepare, replies), rooted in cases:
+            if (suffix == ".ps1" and "systemd" in name) or (suffix == ".sh" and name == OWN_FOLDER):
+                continue
+            localgpu_pair(base, suffix, name, args, prepare, replies, rooted)
+    if BASH:
+        localgpu_pair(base, ".sh", "an unknown option", ["--nonsense"], None, {}, False)
+    if server:
+        server.shutdown()
+        server.server_close()
+    if not PWSH and not SHELLS:
+        skips.append("bootstrap.ps1: no PowerShell")
+
+
+# --- gizmoduck --------------------------------------------------------------------------
+
+DUCK_STUBS = {
+    "id": "echo ${FAKE_UID:-0}\n",
+    "sudo": LOG.format(name="sudo") + '[ "$1" = -n ] && shift\nexec "$@"\n',
+    "apt-get": LOG.format(name="apt-get") + 'case "$*" in *"$APT_FAILS"*) exit 100 ;; esac\n',
+    "timeout": LOG.format(name="timeout") + 'shift; exec "$@"\n',
+    "pip3": LOG.format(name="pip3") + 'mkdir -p "$WORLD/user-base/bin"\n'
+            'for last; do :; done; cp "$WORLD/bin/id" "$WORLD/user-base/bin/$last"\n',
+    "python": LOG.format(name="python"),
+    "python3": PYTHON,
+    "perl": 'case "$*" in *-Version*) echo "Nikto 2.6.1 (LW 2.5)" ;; esac\n',
+    "java": 'echo "openjdk version \\"17.0.1\\"" >&2\n',
+    "hexdump": "exit 0\n",
+    "winget": LOG.format(name="winget") + 'case "$*" in *Trivy*) exit 3 ;; esac\n',
+    "nuclei": LOG.format(name="nuclei") + 'case "$1" in -version) echo "v3 banner" >&2 ;;\n'
+              '  *) [ -f "$WORLD/no-templates" ] && exit 1; mkdir -p "$HOME/nuclei-templates/dns"\n'
+              '     echo "id: x" > "$HOME/nuclei-templates/dns/x.yaml" ;; esac\n',
+    "git": LOG.format(name="git") + """case "$*" in
+  *ls-remote*) [ -f "$WORLD/no-git" ] && exit 128
+    printf '1\\trefs/tags/v2.9.1\\n2\\trefs/tags/v2.10.0\\n3\\trefs/tags/v3.0.0-rc1\\n' ;;
+  *clone*) for last; do :; done; mkdir -p "$last/.git" "$last/program" "$last/http"
+    echo "id: y" > "$last/http/y.yaml"; echo perl > "$last/program/nikto.pl"
+    echo sh > "$last/testssl.sh"; echo py > "$last/sqlmap.py" ;;
+esac
+""",
+    "curl": LOG.format(name="curl") + """out=""; url=""; prev=""
+for a; do [ "$prev" = -o ] && out="$a"; case "$a" in http*) url="$a" ;; esac; prev="$a"; done
+case "$url" in
+  *api.github.com*) [ -f "$WORLD/no-api" ] && exit 22; printf '{\\n  "tag_name": "v2.10.0"\\n}\\n' ;;
+  *install.sh) [ -f "$WORLD/no-script" ] && exit 22; echo 'echo "trivy script $*" >> "$WORLD/log"' ;;
+  *) cp "$WORLD/assets/${url##*/}" "$out" || exit 22 ;;
+esac
+""",
+}
+DUCK_BASH = [
+    ("everything works, as root", [], {}, ()),
+    ("everything works, through sudo", [], {"FAKE_UID": "1000"}, ()),
+    ("nothing answers", [], {}, ("no-api", "no-git", "no-script")),
+    ("the API is refused", [], {}, ("no-api", "no-script")),
+    ("the templates come from git", [], {}, ("no-templates",)),
+    ("no templates anywhere", [], {}, ("no-templates", "no-api", "no-git")),
+    ("an apt package fails", [], {"APT_FAILS": "install -y nmap"}, ()),
+    ("everything is replaced", [], {"GIZMODUCK_BOOTSTRAP_FORCE": "1"}, ()),
+    ("a user install", ["--user"], {"FAKE_UID": "1000"}, ()),
+    ("a user install, the API refused", ["--user"], {"FAKE_UID": "1000"}, ("no-api", "no-script")),
+    ("a dry run", ["--dry-run"], {}, ()),
+    ("a user dry run", ["--user", "--dry-run"], {}, ()),
+    ("help", ["--help"], {}, ()),
+    ("an unknown option", ["--user", "--nonsense"], {}, ()),
+]
+
+
+def duck_assets(world):
+    folder = world.base / "assets"
+    folder.mkdir()
+    script = "#!/bin/sh\necho version 2.10.0\n"
+
+    def archive(name, entries):
+        with zipfile.ZipFile(folder / name, "w") as opened:
+            for entry in entries:
+                info = zipfile.ZipInfo(entry)
+                info.external_attr = 0o755 << 16
+                opened.writestr(info, script)
+
+    machine = "arm64" if platform.machine() in ("aarch64", "arm64") else "amd64"
+    archive(f"nuclei_2.10.0_linux_{machine}.zip", ["nuclei"])
+    archive("nuclei_2.10.0_windows_amd64.zip", ["nuclei.exe"])
+    archive("dependency-check-2.10.0-release.zip",
+            ["dependency-check/bin/dependency-check.sh", "dependency-check/lib/a.jar"])
+    archive("ZAP_2.10.0_Crossplatform.zip", ["ZAP_2.10.0/zap.sh", "ZAP_2.10.0/zap-2.10.0.jar"])
+    # The sums do not match on purpose: nuclei must be refused.
+    world.write("assets/nuclei_2.10.0_checksums.txt", "".join(
+        f"{'0' * 64}  {path.name}\n" for path in sorted(folder.iterdir())))
+
+
+def duck_world(base, script, env, markers):
+    world = World(base, GIZMODUCK, script)
+    for name, body in DUCK_STUBS.items():
+        world.stub(name, body)
+    basic_tools(world)
+    duck_assets(world)
+    for marker in markers:
+        world.write(marker, "")
+    for name in ("inst-bin", "inst-opt", "lists"):
+        (world.base / name).mkdir()
+    world.env.update({"PATH": str(world.bin), "APT_FAILS": "(none)", "GIZMODUCK_BOOTSTRAP_TEST": "1",
+                      "GIZMODUCK_APT_LISTS_DIR": str(world.base / "lists"), **env})
+    return world
+
+
+def duck_bash_cases(base):
+    for name, args, env, markers in DUCK_BASH:
+        desc = f"gizmoduck.sh: {name}"
+        if only not in desc:
+            continue
+        results = []
+        for label, script in (
+                ("old", GIZMODUCK / "scripts/_test/data/bootstrap_frozen.sh"),
+                ("new", GIZMODUCK / "bootstrap.sh")):
+            world = duck_world(base / f"{re.sub('[^a-z]', '', desc)}-{label}", script, env, markers)
+            if "--user" not in args:
+                world.env.update(GIZMODUCK_BIN_DIR=str(world.base / "inst-bin"),
+                                 GIZMODUCK_OPT_DIR=str(world.base / "inst-opt"))
+            got = world.run(in_shell(world.script, *args))
+            log = world.tidy((world.base / "log").read_text(encoding="utf-8"))
+            # The header file the token goes in has a name of its own on each run.
+            got["programs"] = re.sub("clone[.][A-Za-z0-9_]+", "clone.X", log)
+            got["files"] = world.files()
+            results.append(got)
+        old, new = results  # pylint: disable=unbalanced-tuple-unpacking
+        for key in ("stdout", "stderr"):   # the banner names the file the function is in now
+            old[key] = old[key].replace("update_nuclei_templates() below",
+                                        "update_nuclei_templates() in bootstrap.py")
+        if "no-script" in markers:
+            # Purposely different: the install script is fetched whole before it is run, so a
+            # failed download starts no `sh` with nothing to do.
+            old["programs"] = re.sub("sudo -n sh -s -- -b .*\n", "", old["programs"])
+        for key, value in old.items():
+            compare(f"{desc}: {key}", value, new[key])
+
+
+PS_NETWORK = r"""
+function Get-Stub($Uri, $OutFile) {
+  Add-Content -Path "$env:WORLD/log" -Value "fetch $Uri"
+  if ($Uri -like '*api.github.com*') {
+    if (Test-Path "$env:WORLD/no-api") { throw "403 $Uri" }
+    return [pscustomobject]@{ tag_name = 'v2.10.0' }
+  }
+  $asset = Join-Path "$env:WORLD/assets" ($Uri -split '/')[-1]
+  if (-not (Test-Path $asset)) { throw "404 $Uri" }
+  Copy-Item $asset $OutFile
+}
+function Invoke-RestMethod { param($Uri, $TimeoutSec, $Headers) Get-Stub $Uri }
+function Invoke-WebRequest { param($Uri, $OutFile, $TimeoutSec, $Headers) Get-Stub $Uri $OutFile }
+"""
+PY_NETWORK = """
+import importlib.util, json, os, shutil, sys
+world = os.environ["WORLD"]
+spec = importlib.util.spec_from_file_location("bootstrap", world + "/plugin/bootstrap.py")
+port = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(port)
+
+def fetch(url, path=None, timeout=0):
+    with open(world + "/log", "a", encoding="utf-8") as log:
+        log.write(f"fetch {url}\\n")
+    if "api.github.com" in url:
+        if os.path.exists(world + "/no-api"):
+            raise OSError(f"403 {url}")
+        return json.dumps({"tag_name": "v2.10.0"})
+    asset = world + "/assets/" + url.split("/")[-1]
+    if not os.path.exists(asset):
+        raise OSError(f"404 {url}")
+    shutil.copyfile(asset, path)
+
+port.fetch = fetch
+sys.exit(port.main(["--shell", "powershell", "--"]))
+"""
+
+
+def duck_powershell_cases(base):
+    """The network calls are replaced inside each script's own language."""
+    for name, markers, drops in (
+            ("everything that can work", (), ()),
+            ("the API is refused", ("no-api",), ()),
+            ("nothing answers", ("no-api", "no-git"), ()),
+            ("the templates come from git", ("no-templates",), ()),
+            ("no templates anywhere", ("no-templates", "no-api", "no-git"), ()),
+            ("no engine", ("no-engine", "no-api", "no-git"), ()),
+            ("a bare machine", (), ("java", "winget", "pip3", "python", "hexdump"))):
+        desc = f"gizmoduck.ps1: {name}"
+        if only not in desc:
+            continue
+        results = []
+        for label, script in (
+                ("old", GIZMODUCK / "scripts/_test/data/bootstrap_frozen.ps1"),
+                ("new", GIZMODUCK / "bootstrap.ps1")):
+            world = duck_world(base / f"{re.sub('[^a-z]', '', desc)}-{label}", script, {}, markers)
+            for stub in drops:
+                (world.bin / stub).unlink()
+            if "no-engine" not in markers:
+                engine = world.base / "local/Programs/nuclei/nuclei.exe"
+                engine.parent.mkdir(parents=True)
+                shutil.copy(world.bin / "nuclei", engine)
+            world.write("network.py", PY_NETWORK)
+            if label == "old":
+                # In front of the script, not around it: `exit` has to end the process.
+                world.script.write_text(PS_NETWORK + script.read_text(encoding="utf-8"),
+                                        encoding="utf-8")
+            got = world.run(in_shell(world.script) if label == "old" else
+                            [REAL, "-I", str(world.base / "network.py")])
+            got["programs"] = re.sub("clone[.][0-9a-f]{8}", "clone.X", world.tidy(
+                (world.base / "log").read_text(encoding="utf-8")))
+            got["files"] = world.files()
+            results.append(got)
+        for key, value in results[0].items():
+            # The old text joins paths with a backslash on every system.
+            old, new = (str(text).replace("\\", "/") for text in (value, results[1][key]))
+            compare(f"{desc}: {key}", old, new)
+
+
+# --- The launchers ------------------------------------------------------------------------
+
+# In place of bootstrap.py: says how it was started, and imports what a planted module replaces.
+PROBE = """import json, os, subprocess, sys, venv
+print(json.dumps({"args": sys.argv[1:], "isolated": sys.flags.isolated, "json": json.__file__}))
+sys.exit(7)
+"""
+PLANTED = ("json", "os", "sys", "subprocess", "venv", "linecache", "traceback", "site", "encodings")
+
+
+class Launcher:
+    """One launcher in a directory of its own, run from a directory of planted modules."""
+
+    def __init__(self, base, plugin, suffix, shell=None):
+        self.base, self.shell = base, shell
+        self.folder, self.cwd = base / "the plugin", base / "cwd"
+        self.folder.mkdir(parents=True)
+        self.cwd.mkdir()
+        self.script = self.folder / f"bootstrap{suffix}"
+        shutil.copy(plugin / f"bootstrap{suffix}", self.script)
+        (self.folder / "bootstrap.py").write_text(PROBE, encoding="utf-8")
+        for name in PLANTED:
+            (self.cwd / f"{name}.py").write_text(
+                f"open({str(base / 'marker')!r}, 'a').write({name + ' '!r})\n", encoding="utf-8")
+        (self.cwd / "bootstrap.py").write_text(
+            f"open({str(base / 'marker')!r}, 'a').write('bootstrap ')\n", encoding="utf-8")
+        self.env = dict(os.environ, HOME=str(base), USERPROFILE=str(base),
+                        XDG_CACHE_HOME=str(base / "cache"), PYTHONDONTWRITEBYTECODE="1")
+        self.env.pop("PYTHONSAFEPATH", None)
+        self.guard = base / "guard"
+        self.guard.mkdir()
+        for name in ("apt-get", "sudo"):
+            stub = self.guard / name
+            stub.write_text(f"#!/bin/sh\necho {name} >> '{base.as_posix()}/package-manager'\n"
+                            "exit 1\n", encoding="utf-8", newline="\n")
+            stub.chmod(0o755)
+
+    def run(self, *args, argv=None, **env):
+        argv = argv or in_shell(self.script, *args)
+        if self.shell:
+            argv[0] = self.shell
+        # First on every PATH a case gives: no launcher case can reach the real ones.
+        env["PATH"] = str(self.guard) + os.pathsep + env.get("PATH", self.env["PATH"])
+        done = subprocess.run(argv, cwd=self.cwd, env=dict(self.env, **env), check=False,
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+        return done.returncode, done.stdout, done.stderr
+
+    def planted(self):
+        marker = self.base / "marker"
+        return marker.read_text(encoding="utf-8") if marker.exists() else ""
+
+
+def bare_path(one, *tools):
+    """A PATH with the named tools and no python."""
+    folder = one.base / "bare"
+    folder.mkdir()
+    for tool in tools:
+        if shutil.which(tool):
+            (folder / tool).symlink_to(shutil.which(tool))
+    return str(folder)
+
+
+def launcher_cases(base):
+    kinds = []
+    if BASH:
+        kinds += [(".sh", None, "bash")]
+    kinds += [(".ps1", shell, pathlib.Path(shell).stem) for shell in SHELLS]
+    for plugin, name in ((LOCALGPU, "localgpu"), (GIZMODUCK, "gizmoduck")):
+        for suffix, shell, label in kinds:
+            desc = f"{name} launcher, {label}"
+            if only in desc:
+                launcher_case(base / f"launch-{name}-{label}", desc, plugin, suffix, shell)
+
+
+def launcher_case(base, desc, plugin, suffix, shell):
+    duck, bash = plugin == GIZMODUCK, suffix == ".sh"
+    one = Launcher(base / "a", plugin, suffix, shell)
+    if bash:
+        args = ["--user", "a b", "", "$x*"] if duck else ["--install-root", "a b", "", "$x*"]
+        want = args
+    elif duck:
+        args, want = [], []
+    else:
+        args = ["-Yes", "-DryRun", "-SkipModels", "-VerifyOnly", "-InstallRoot", "a b\\"]
+        want = ["--yes", "--dry-run", "--skip-models", "--verify-only", "--install-root", "a b"]
+    code, out, err = one.run(*args)
+    check(f"{desc}: passes the exit status on", code == 7, (code, out, err))
+    said = json.loads(out) if out.startswith("{") else {"args": [], "isolated": 0, "json": out}
+    split = said["args"].index("--") if "--" in said["args"] else 0
+    check(f"{desc}: names its shell", said["args"][:2] == ["--shell", "bash" if bash else
+                                                          "powershell"], said)
+    check(f"{desc}: passes the options on", said["args"][split + 1:] == want, said)
+    check(f"{desc}: the python is isolated", said["isolated"] == 1, said)
+    check(f"{desc}: loads nothing from the working directory", not one.planted(), one.planted())
+    if duck and not bash:
+        host = said["args"][3] if said["args"][2:3] == ["--host"] else ""
+        check(f"{desc}: names a PowerShell that exists", os.path.isfile(host), said)
+
+    (one.folder / "bootstrap.py").unlink()
+    code, out, err = one.run()
+    check(f"{desc}: without bootstrap.py it says so and stops",
+          code == (2 if duck and bash else 1) and "bootstrap.py is not beside this script" in err
+          and not one.planted(), (code, out, err, one.planted()))
+
+    # Piped in there is no file, so the bootstrap.py in the working directory must not be run.
+    text = one.script.read_text(encoding="utf-8")
+    if bash:
+        done = subprocess.run([BASH], input=text, cwd=one.cwd, env=one.env, text=True, check=False,
+                              capture_output=True, timeout=60)
+    else:
+        done = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command",
+                               f"Get-Content -Raw -LiteralPath '{one.script}' | Invoke-Expression"],
+                              cwd=one.cwd, env=one.env, text=True, check=False, capture_output=True,
+                              timeout=60)
+    check(f"{desc}: piped in, it refuses", done.returncode and "has to be run as a file"
+          in re.sub(r"\s+", " ", ANSI.sub("", done.stderr).replace("|", " "))
+          and not one.planted(), (done.returncode, done.stderr, one.planted()))
+
+    two = Launcher(base / "b", plugin, suffix, shell)
+    # `python3` in the working directory, named by a relative and an empty PATH entry.
+    (two.cwd / "python3").write_text(
+        f"#!/bin/sh\necho planted > '{(two.base / 'marker').as_posix()}'\n", encoding="utf-8",
+        newline="\n")
+    (two.cwd / "python3").chmod(0o755)
+    if WINDOWS:
+        (two.cwd / "python3.cmd").write_text(f'@echo planted>"{two.base / "marker"}"\n',
+                                             encoding="utf-8")
+    code, out, err = two.run(PATH=os.pathsep.join([".", "", ".", os.environ["PATH"]]))
+    check(f"{desc}: a relative PATH entry is not used", code == 7 and not two.planted(),
+          (code, out, err, two.planted()))
+    check(f"{desc}: and no package manager was started", not (two.base / "package-manager").exists())
+    if WINDOWS:
+        skips.append(f"{desc}: the cases that need links or a PATH with no python")
+        return
+    link = two.cwd / f"link{suffix}"
+    link.symlink_to(two.script)
+    if bash:   # PowerShell resolves no link here, and never did
+        code, out, err = two.run(argv=[BASH, link.name])
+        check(f"{desc}: works through a link", code == 7 and not two.planted(), (code, out, err))
+    # A python that does not answer is passed over.
+    broken = two.base / "broken"
+    broken.mkdir()
+    (broken / "python3").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    (broken / "python3").chmod(0o755)
+    (broken / "python").symlink_to(sys.executable)
+    code, out, err = two.run(PATH=f"{broken}:{os.environ['PATH']}")
+    check(f"{desc}: a python that does not answer is passed over", code == 7, (code, out, err))
+
+    three = Launcher(base / "c", plugin, suffix, shell)
+    env = {"PATH": bare_path(three, "readlink", "env", "sh")}
+    code, out, err = three.run("--dry-run" if bash else "", **env) if bash else three.run(**env)
+    check(f"{desc}: with no python it says so and stops", code == (2 if duck and bash else 1)
+          and "python" in err.lower() and "tried python3, " in err, (code, out, err))
+    if duck and bash:
+        bare_image_cases(base, desc)
+
+
+def bare_image_cases(base, desc):
+    """gizmoduck's system install is what puts python on a bare image."""
+    for uid, prefix in (("0", ""), ("1000", "sudo -n env DEBIAN_FRONTEND=noninteractive apt-get")):
+        one = Launcher(base / f"bare-{uid}", GIZMODUCK, ".sh")
+        for stub in one.guard.iterdir():
+            stub.unlink()   # this case has logging ones, on a PATH with nothing else
+        path = pathlib.Path(bare_path(one, "env", "cat", "ln", "sh"))
+        log = one.base / "log"
+        for name, body in {
+                "id": f"echo {uid}\n",
+                "sudo": f'echo "sudo $*" >> "{log}"; [ "$1" = -n ] && shift; exec "$@"\n',
+                "apt-get": f'echo "apt-get $*" >> "{log}"\ncase "$*" in *"install -y python3"*) '
+                           f'ln -s "{REAL}" "{path}/python3" ;; esac\n'}.items():
+            (path / name).write_text(f"#!{shutil.which('sh')}\n{body}", encoding="utf-8")
+            (path / name).chmod(0o755)
+        code, out, err = one.run("--dry-run", PATH=str(path))
+        check(f"{desc}: an option installs no python (uid {uid})", code == 2 and not log.exists(),
+              (code, out, err))
+        code, out, err = one.run("--user", PATH=str(path))
+        check(f"{desc}: --user installs no python (uid {uid})", code == 2 and not log.exists()
+              and "--user needs these on PATH first" in err and "python3" in err, (code, out, err))
+        code, out, err = one.run(PATH=str(path))
+        calls = log.read_text(encoding="utf-8") if log.exists() else ""
+        check(f"{desc}: a system install brings python (uid {uid})", code == 7 and prefix in calls
+              and "apt-get -o APT::Sandbox::User=root -o DPkg::Lock::Timeout=600 install -y python3\n"
+              in calls, (code, out, err, calls))
+
+
+def main():
+    base = pathlib.Path(tempfile.mkdtemp(prefix="bootstrap-port-")).resolve()
+    try:
+        launcher_cases(base)
+        localgpu_cases(base)
+        if WINDOWS:
+            skips.append("gizmoduck full runs: the stubs are shell scripts")
+        else:
+            duck_bash_cases(base)
+            if PWSH:
+                duck_powershell_cases(base)
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+    for skip in skips:
+        print("SKIP:", skip)
+    for failure in failures:
+        print("FAIL:", failure)
+    print(f"bootstrap-port: {passed} passed, {len(failures)} failed")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -266,6 +266,22 @@ read entries under any `## [` heading.
 
 - crew 2.0.25: re-bump only - this branch's earlier version, replaced by 2.0.26 after main moved to 2.0.24 and added crew changes (CLDDEV-336)
 
+### Changed - localgpu 0.1.23 - the bootstrap's steps are in Python (CLDDEV-359)
+
+- **Summary.** The localgpu setup script does the same six steps as before, now from one Python file that Linux, macOS, Git Bash and PowerShell share.
+- `bootstrap.sh` and `bootstrap.ps1` keep their names and options and start `bootstrap.py`. It runs isolated, so nothing is loaded from the folder it is run in.
+- Without a Python 3, or without `bootstrap.py`, both say so and change nothing. Before, a machine with no Python got as far as installing Ollama first.
+- The Ollama install script is downloaded whole before it runs, and a user PATH with `%NAME%` parts keeps its registry type.
+- `bootstrap.sh` now stops when the test embedding holds no numbers, and names the GPU on an old driver, as `bootstrap.ps1` always did.
+- `scripts/_test/bootstrap-port.py` compares the old and new scripts: output, programs started, requests and files.
+
+### Changed - gizmoduck 0.5.13 - the bootstrap's steps are in Python (CLDDEV-359)
+
+- **Summary.** The gizmoduck installer behaves as before, now from one Python file started by `bootstrap.sh` or `bootstrap.ps1`.
+- It needs Python 3.6 or later. On a bare Linux image `./bootstrap.sh` with no options installs `python3` through apt first; every other run says what is missing and changes nothing.
+- The trivy install script is downloaded whole before it runs, and a user PATH with `%NAME%` parts keeps its registry type.
+- Both existing suites run every case on the old scripts and on the new code, with the same input and expected result.
+
 ### Changed - crew 2.0.26 - batch: CLDDEV-336
 
 #### Changed - crew: the installers use the shared Python selection when run from a clone (CLDDEV-336)

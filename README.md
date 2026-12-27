@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.26**: The installers use the shared Python selection when run from a clone.
-- **crew 2.0.24 - CLDDEV-353**: The scope guard judges a fetch by the folder it goes to. The scope guard now judges a clone, a checkout, a worktree, a sync or a download by the folder it goes to, and a refusal says to use another folder or to write the whole path out.
+- Localgpu 0.1.23 - the bootstrap's steps are in Python. The localgpu setup script does the same six steps as before, now from one Python file that Linux, macOS, Git Bash and PowerShell share.
+- Gizmoduck 0.5.13 - the bootstrap's steps are in Python. The gizmoduck installer behaves as before, now from one Python file started by `bootstrap.sh` or `bootstrap.ps1`.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
