@@ -54,8 +54,10 @@ def _repo(tmp_path, machine=True, resume="/crew:done T-0001", handoff=True):
 
 def _env(root):
     home = str(root.parent / "home")
+    # The hook's 8 s self-limit fires on a loaded runner; no test here asserts it
+    # (test_crew_reaper.py does), so raise it for these runs only.
     env = dict(os.environ, HOME=home, USERPROFILE=home, CREW_AUTOCLEAR_INHIBIT="1",
-               CLAUDE_PROJECT_DIR=str(root),
+               CREW_SELF_LIMIT_S="60", CLAUDE_PROJECT_DIR=str(root),
                CREW_VAULT_OPS=str(root.parent / "absent-vault-ops.py"),
                CREW_OBSIDIAN_CONFIG=str(root.parent / "absent-obsidian.json"))
     return env

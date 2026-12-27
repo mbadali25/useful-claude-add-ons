@@ -562,6 +562,10 @@ On the internal path, `ListAgents` can be missing at runtime even though the age
 
 **Model tiers are part of the design, not a cost knob.** QA walks `qa.order` (`qa.provider` ships as `auto`) and takes the first provider that probes clean — Codex, then Copilot pinned to a non-Claude model, then `reviewer` on `opus`. The ordering is not a preference ranking; it is a family-diversity ranking. A different model family is what makes review independent, so a provider that would land back on the author's own family is skipped rather than used, and if you cannot have a different family at all, the strongest model in this one is the only compensation left. The read-only roles run on `sonnet`: narrow brief, clean context, one deliverable. `explorer` is the exception and runs on `opus`: it maps unfamiliar code with only Read/Grep/Glob when no semantic index is available, and a wrong map is inherited by every role that works from it.
 
+Every `/crew:implement` developer dispatch prompt names the route for multi-line input: a file in the session's
+scratch directory, passed by path, not a here-document or here-string (CLDDEV-352). It is an instruction, not a
+hook; nothing blocks a developer that ignores it.
+
 #### Codex dev run (since CLDDEV-198)
 
 `/crew:implement` launches a `codex` developer with `hooks/scripts/crew_codex_dev.py`, not prose: a

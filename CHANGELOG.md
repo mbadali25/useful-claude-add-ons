@@ -45,6 +45,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.22: re-bump only - one test file only (test_crew_resume_hook.py runs the hooks with `CREW_SELF_LIMIT_S=60`, so the 8 s self-limit does not fail them on a loaded machine).
 - crew 2.0.18: re-bump only - CLDDEV-322 changed two test files only (the large double-quoted JSON case of the scope guard tests is measured in a new unit).
 - crew 2.0.15: re-bump only - CLDDEV-351 changed one gate message after 2.0.14 was set; the crew 2.0.14 entry describes the change.
 - crew 1.3.364: re-bump only - test fixtures only, no ticket (PR #976: repo_template.py builds each kind of fixture git repository once per pytest process and gives every test its own copy).
@@ -262,6 +263,25 @@ read entries under any `## [` heading.
 - crew 2.0.2: re-bump only - a tests-only fix on the CLDDEV-332 branch (PR #999, commit 56c6e9380: every platform parity case runs on Windows) changed plugin/crew after 2.0.1 was set; the change is recorded under the crew 2.0.1 entry
 - gizmoduck 0.5.11: re-bump only - not set by the CLDDEV-332 branch: main set it (commit bdc957d28) and the branch carried it until merging main's gizmoduck 0.5.12, so the check reads it as this branch's
 - gizmoduck 0.5.11: re-bump only - the version this branch carried from main before main moved to 0.5.12; the branch changes nothing in gizmoduck under 0.5.11
+
+### Changed - crew 2.0.21 - CLDDEV-332: resolve-tools' map reader and report are Python
+
+- **Summary.** `crew` 2.0.21: `resolve-tools.sh` now reads the verify map and writes its table in Python, and says so and exits 1 when no working Python 3.6+ is found.
+- `resolve_tools.py` reads `.crew/verify.json` and writes the table; `resolve-tools.sh` stays the entry point and keeps the lookups (`command -v`, WSL).
+- One intended difference: without a working Python 3.6+ the script exits 1 also when tools are named as arguments.
+- `test_resolve_tools_port.py` compares a frozen copy of the old script with the new one.
+
+### Fixed - crew 2.0.20 - CLDDEV-289: a file on another drive no longer drops the context
+
+- **Summary.** On Windows, reading a file on a different drive from the repo no longer leaves that event without crew's context.
+- `plugin/crew/hooks/scripts/crew_context.py`: such a path is skipped as outside the repo.
+
+### Changed - crew 2.0.19 - batch: CLDDEV-352
+
+#### Changed - crew: developer dispatch prompts name the script-file route (CLDDEV-352)
+
+- **Summary.** When `/crew:implement` briefs a developer, it now says how to pass multi-line input through a script file, not only that here-documents and here-strings are banned.
+- `plugin/crew/commands/implement.md`, `plugin/crew/README.md` and `plugin/crew/BUDGETS.md`. This is an instruction, not a hook.
 
 ### Changed - crew 2.0.17 - CLDDEV-288: the scope guard accepts more everyday commands
 

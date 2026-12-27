@@ -128,6 +128,36 @@ def test_a_subsystem_slice_is_injected_once_per_epoch(tmp_path):
     assert log_records(root)[-1]["dedupHits"] == 1
 
 
+def test_a_path_on_another_drive_is_outside_the_repo_and_the_rest_still_match(tmp_path, monkeypatch):
+    """ntpath.relpath raises ValueError across drives (CLDDEV-289). The raise
+    is injected so the case runs on Linux too."""
+    root = make_repo(tmp_path)
+    foreign = str(tmp_path / "other-drive" / "hook.py")
+    real = os.path.relpath
+
+    def relpath(path, start=os.curdir):
+        if path == foreign:
+            raise ValueError("path is on mount 'C:', start on mount 'G:'")
+        return real(path, start)
+
+    monkeypatch.setattr(os.path, "relpath", relpath)
+    patch = f"*** Update File: {foreign}\n*** Update File: src/alpha/core.py\n"
+
+    text = _run(payload("PostToolUse", root, tool_name="apply_patch", tool_input={"input": patch}))
+
+    assert "ALPHA-LANDMINE" in text
+
+
+@pytest.mark.skipif(os.name != "nt", reason="drive letters exist only on Windows")
+def test_reading_a_file_on_a_real_other_drive_does_not_raise(tmp_path):
+    root = make_repo(tmp_path)
+    drive = "Q:" if os.path.splitdrive(str(root))[0].upper() != "Q:" else "R:"
+    data = payload("PostToolUse", root, tool_name="Read",
+                   tool_input={"file_path": drive + "\\Users\\Sample\\hook.py"})
+
+    assert _run(data) == ""
+
+
 def test_a_compaction_starts_a_new_epoch_and_the_slice_returns(tmp_path):
     root = make_repo(tmp_path)
     touch = payload("PostToolUse", root, tool_name="Read",
