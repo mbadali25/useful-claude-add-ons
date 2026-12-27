@@ -349,3 +349,28 @@ def test_a_lock_nobody_claimed_does_not_stand_the_gate_down(tmp_path, body, stal
             f"stop {turn} verified nothing: {result.stderr}")
         assert "WITHOUT the lock" in result.stderr, result.stderr
         assert not lock.exists(), "an unclaimed lock was left for the next Stop"
+
+
+@_needs_stub
+@pytest.mark.skipif(getattr(os, "geteuid", lambda: 1)() == 0,
+                    reason="root ignores directory modes")
+@pytest.mark.parametrize("stale", [False, True], ids=["first-take", "reclaim"])
+def test_an_unclaimed_lock_that_cannot_be_removed_still_runs_the_checks(tmp_path, stale):
+    "A file inside makes `rmdir` fail as well, so this Stop's own directory stays."
+    root = _repo(tmp_path)
+    lock = root / ".crew" / ".verify-gate.lock"
+    if stale:
+        lock.mkdir()
+        old = time.time() - 3600
+        os.utime(lock, (old, old))
+    body = _READ_ONLY.replace("\"$1\" && ", "\"$1\" && : > \"$1/left\" && ", 1)
+    env, calls = _stub_env(tmp_path, root, body)
+    launcher = ([sys.executable, "-I", "-c", _WITHOUT_PRIVILEGES]
+                if os.name == "nt" else [])
+
+    result = _one_stop(root, env, launcher)
+
+    assert _calls(calls) >= 1
+    assert (lock / "left").exists(), "the directory was removable: nothing was tested"
+    assert _runs(root) == 1, f"nothing was verified: {result.stderr}"
+    assert "WITHOUT the lock" in result.stderr, result.stderr

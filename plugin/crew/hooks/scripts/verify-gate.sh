@@ -1560,14 +1560,16 @@ lock_owner_state() {
 #   0 - ours.
 #   1 - not ours: somebody holds it, or no lock directory could be made. The
 #       caller tells those two apart by whether the directory is there.
-#   2 - `mkdir` reports success and the claim still cannot be written, every
-#       time. Nobody was seen holding it, so this is never a reason to back off.
+#   2 - `mkdir` reports success and the claim still cannot be written.
+#       Nobody was seen holding it, so this is never a reason to back off.
 # An unclaimed directory is removed before anything else happens: left behind,
 # it reads as a holder to the next Stop, which would back off for nobody. `rmdir`
 # and not `rm -rf`, so a directory with anything in it is never taken away.
 # Then the take is tried again, bounded: the directory may have been a rival's
 # (whose own claim now fails, and who tries again too), or one that a finished
-# holder or a reclaimer had just cleared.
+# holder or a reclaimer had just cleared. One that cannot be removed either is
+# answered 2 at once: the next `mkdir` would fail on this Stop's own leftover and
+# read it as a holder. A claim seen by then is a rival's, made since the last look.
 # `printf`, not `:`: a failed redirect on a special builtin exits a POSIX shell.
 lock_take() {
   local _lt_try _lt_rc
@@ -1579,7 +1581,9 @@ lock_take() {
     set +C
     [ "$_lt_rc" -eq 0 ] && return 0
     [ -e "$LOCK/claim" ] && return 1
-    rmdir "$LOCK" 2>/dev/null
+    rmdir "$LOCK" 2>/dev/null && continue
+    [ -e "$LOCK/claim" ] && return 1
+    [ -d "$LOCK" ] && return 2
   done
   return 2
 }
