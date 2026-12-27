@@ -184,7 +184,7 @@ CLDDEV-332: the body of map-audit.sh moved to map_audit.py; the shell file stays
 
 ## setup-resolve-tools
 
-CLDDEV-346: resolve-tools.sh hands WSL each tool name as an argument, and reports a word that is not a plain name as UNKNOWN without asking WSL. test_resolve_tools_lookup.py runs the real script with stub `uname` and `wsl.exe` first on PATH, so the WSL branch is reached on every OS. reach: local - throwaway folders under tmp_path; no network.
+CLDDEV-346: resolve-tools.sh hands WSL each tool name as an argument, and reports a word that is not a plain name as UNKNOWN without asking WSL. test_resolve_tools_lookup.py runs the real script with stub `uname` and `wsl.exe` first on PATH, so the WSL branch is reached on every OS. CLDDEV-332: the map reader and the table moved to resolve_tools.py; the lookups stay in the shell file, because the question is what is on that shell's PATH. test_resolve_tools_port.py runs the script as it was before the move (tests/data/resolve_tools_frozen.sh) and the one shipped today in the same repo, and compares exit code, stdout, stderr and that neither changed the repo. One difference is intended and tested: with no working python the script now says so and exits 1, also for tools named as arguments. reach: local - throwaway folders under tmp_path; no network.
 
 ## inline-python-isolated
 

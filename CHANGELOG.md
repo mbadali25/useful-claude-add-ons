@@ -263,6 +263,13 @@ read entries under any `## [` heading.
 - gizmoduck 0.5.11: re-bump only - not set by the CLDDEV-332 branch: main set it (commit bdc957d28) and the branch carried it until merging main's gizmoduck 0.5.12, so the check reads it as this branch's
 - gizmoduck 0.5.11: re-bump only - the version this branch carried from main before main moved to 0.5.12; the branch changes nothing in gizmoduck under 0.5.11
 
+### Changed - crew 2.0.21 - CLDDEV-332: resolve-tools' map reader and report are Python
+
+- **Summary.** `crew` 2.0.21: `resolve-tools.sh` now reads the verify map and writes its table in Python, and says so and exits 1 when no working Python 3.6+ is found.
+- `resolve_tools.py` reads `.crew/verify.json` and writes the table; `resolve-tools.sh` stays the entry point and keeps the lookups (`command -v`, WSL).
+- One intended difference: without a working Python 3.6+ the script exits 1 also when tools are named as arguments.
+- `test_resolve_tools_port.py` compares a frozen copy of the old script with the new one.
+
 ### Fixed - crew 2.0.20 - CLDDEV-289: a file on another drive no longer drops the context
 
 - **Summary.** On Windows, reading a file on a different drive from the repo no longer leaves that event without crew's context.

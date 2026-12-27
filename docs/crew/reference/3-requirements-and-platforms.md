@@ -176,6 +176,11 @@ shell's `PATH` nor a plain tool name (letters, digits and `. _ + - /`) is
 **UNKNOWN**: WSL is not asked about it. When the commands in the map cannot be
 read, it says so and exits 2 instead of reporting nothing to resolve.
 
+Bash does the lookups; `resolve_tools.py`, beside the script, reads the map and
+writes the table. The script finds a Python 3.6 or later (`python3`, `python` or
+`py`), and says so and exits 1 when there is none, also when tools are named as
+arguments.
+
 The **wsl only** case is the one that wastes a day. A bare `terraform validate` in a
 rule, on a machine where terraform lives only inside WSL, fails with "command not
 found" - and the gate reports that as a *failed check*, not a missing tool. You
