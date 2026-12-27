@@ -1252,7 +1252,7 @@ def _plain_file_command(written, tool):
     trust name or a wildcard naming another file (`_names_another_file`).
     Anything else, an unknown tool included, is False: no exemption."""
     commands = _FILE_COMMAND_OPTIONS.get(tool)
-    words = _COMMAND_WORDS_RE.findall(written)
+    words = scope_data.words_of_command(_COMMAND_WORDS_RE, written, commands)
     # The words must be the whole text, one or more plain spaces between them.
     if not commands or not words or re.sub(r" +", " ", written.strip(" ")) != \
             re.sub(r" +", " ", " ".join(words)):
@@ -3245,9 +3245,9 @@ def decide(data):
         release, more = crew_runapproval.guard_trust(data, os.path.dirname(os.path.abspath(__file__)))
         if release:
             return 0
-        return _deny([f"SCOPE GUARD: refused this {tool} call -- {trust}.",
-                      "  Trust is given by the owner in a terminal: "
-                      "`python3 verify_trust.py approve --root <repo>`."] + more)
+        how = "" if trust == scope_moves.FETCH_REFUSAL else (
+            "  Trust is given by the owner in a terminal: `python3 verify_trust.py approve --root <repo>`.")
+        return _deny([f"SCOPE GUARD: refused this {tool} call -- {trust}.", *filter(None, [how]), *more])
     root = data.get("cwd") if isinstance(data.get("cwd"), str) else None
     root = root or os.environ.get("CLAUDE_PROJECT_DIR") or "."
     top = crew_ticket.toplevel(root)

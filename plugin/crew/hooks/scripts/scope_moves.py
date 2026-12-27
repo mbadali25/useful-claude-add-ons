@@ -18,6 +18,7 @@ read where it stands, in the folder of the command around it (`_inlined`).
 It is a best-effort check of a command's text, not a sandbox: README.md lists what stays open.
 """
 import itertools
+import math
 import os
 import re
 import time
@@ -843,7 +844,112 @@ _TEXT_RE = re.compile(rf"{_SOME}(?:[~/$]|[A-Za-z]:)")
 _UNSET = "\3"  # a name that may be empty where it is used
 _START_OPTION_RE = re.compile(r"-(?:a|f)[a-z]*", re.IGNORECASE)  # the program that is started, and its operands
 _TREE, _HERE, _FILE = "tree", "here", "file"  # a new folder, a checkout that is there already, and one file
-_FILLS_NONE = scope_data._FILLS_NO_FOLDER | _COPIES | _UNPACKS | _REMOVES  # pylint: disable=protected-access
+_FILLS_NONE = scope_data._FILLS_NO_FOLDER | _COPIES | _UNPACKS | _REMOVES | {  # pylint: disable=protected-access
+    "cygpath", "wslpath", "eza", "exa", "lsd", "explorer"}
+_FD_RUNS_RE = re.compile(r"-[A-Za-z]*[xX].*|--exe.*")
+
+
+FETCH_REFUSAL = (
+    "it may put files in crew's machine config folder (~/.claude/crew), which only the owner fills; use another "
+    "folder, or where the folder is a variable, a pattern or a list, write its whole path out")
+_WORD_LIST = r"""(?:"[\w./:~@%+,${}-]+"|'[\w./:~@%+,-]+'|[\w./:~@%+,${}-]+)"""
+_LOOP_RE = re.compile(
+    r"""("(?:[^"\\]|\\[\s\S])*"|'[^']*'|\\[\s\S])|(?<![\w$./-])for[ \t]+([A-Za-z_]\w*)[ \t]+in"""
+    rf"""[ \t]+({_WORD_LIST}(?:[ \t]+{_WORD_LIST})*)[ \t]*[;\n][ \t\n]*(?=do\b)""")
+_SHELL_TEXT_RE = re.compile(
+    r"""(?<![\w./-])(?:ba|z|da|k)?sh[ \t]+(?:-[a-z]+[ \t]+)*-[a-z]*c[ \t]+'([^']*)'(?=[ \t]*(?:[0-9]?>|[;&|\n)]|\Z))"""
+    r"""|"(?:[^"\\]|\\[\s\S])*"|'[^']*'|\\[\s\S]""")
+_PS_JOINED_VALUE_RE = re.compile(
+    r"""(=[ \t]*)Join-Path[ \t]+(?:-Path[ \t]+)?("[^"`]*"|'[^'$]*'|[^\s()"',;|-][^\s()"',;|]*)[ \t]+"""
+    r"""(?:-ChildPath[ \t]+)?("[^"`]*"|'[^'$]*'|[^\s()"',;|-][^\s()"',;|]*)(?=[ \t]*(?:[;\r\n]|\Z))""", re.IGNORECASE)
+_DOC_RE = re.compile(r"<<(-?)[ \t]*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\2([^\n]*)\n")
+_DOC_READER_RE = re.compile(  # their input is a message, or what they send
+    r"(?:git(?:[ \t]+-C[ \t]+\S+)*[ \t]+(?:commit|tag|notes|merge|hash-object)|gh[ \t]+(?:pr|issue|release|api|gist))\b")
+_DOC_FILE_RE = re.compile(r"cat[ \t]*>>?[ \t]*([^\s;&|<>()]+)|cat|tee(?:[ \t]+-a)?[ \t]+([^\s;&|<>()]+)")
+_DOC_INTO_RE = re.compile(r"[ \t]*>>?[ \t]*([^\s;&|<>()]+)[ \t]*")
+_DOC_MESSAGE_RE = re.compile(
+    r"""(?:(?<=-m )|(?<=-am )|(?<=--message )|(?<=--body )|(?<=--notes )|(?<=--message=)|(?<=--body=))"\$\([ \t]*cat"""
+    r"""[ \t]+<<-?[ \t]*'(\w+)'[ \t]*\n(?:[^\n]*\n)*?[ \t]*\1[ \t]*\n[ \t]*\)\"""")
+_MODE_STAGE_RE = re.compile(r"(?<![\w./-])chmod[ \t][^\n;&|]*")
+_LOOPS_RE = re.compile(r"\bfor[ \t]+\w+[ \t]+in\b")
+_SCRIPT_NAME_RE = re.compile(r"[^.]*|.*\.(?:ba|z|da|k)?sh")
+_NAMES_CONFIG_RE = re.compile(r"\.claude|(?<![\w-])crew(?![\w.-])", re.IGNORECASE)
+
+
+def _loops_set(command):
+    """`command` with each loop over plain words as what sets its name to each: `n=a ; n=b ; do git clone o/r $n`."""
+    def one(hit):
+        if not hit[2] or re.search(r"(?<!\$)\{", hit[3]):
+            return hit[0]
+        return "".join(f"{hit[2]}={word} ; " for word in hit[3].split())
+    return _LOOP_RE.sub(one, command) if 0 < len(_LOOPS_RE.findall(command)) <= _VALUE_LIMIT else command
+
+
+def _shell_texts_apart(command):
+    """`command` with a text in single quotes that a shell runs as a group, where the names that the text uses are
+    those that it sets, and nothing outside it uses one."""
+    def one(hit):
+        text = hit[1]
+        if not text or "<<" in text or "#" in text:
+            return hit[0]
+        sets = {found[1] for found in _SET_OR_QUOTED_RE.finditer(text) if found[1]}
+        around = command[:hit.start()] + command[hit.end():]
+        if set(_USED_LATER_RE.findall(text)) - sets - {"HOME", "USERPROFILE"} or re.search(r"\$[^\w{(]", text) or (
+                sets.intersection(_USED_LATER_RE.findall(around))):
+            return hit[0]
+        return f"( {text} )"
+    texts = len(re.findall(r"sh[ \t]+-", command))
+    return _SHELL_TEXT_RE.sub(one, command) if 0 < texts <= _VALUE_LIMIT else command
+
+
+def _without_data(command, guard):
+    """`command` without the text of each here-document that is a message or goes to a file, and each such text that is
+    a script by its file's name or that the command may run. Whatever is not surely one stays."""
+    ran = []
+    if "<<" not in command or "\r" in command:
+        return command, ran
+
+    def message(hit):
+        head = scope_data.stage_head(scope_data.stage_before(command, hit.start()))
+        return '"x"' if _DOC_READER_RE.match(head) and scope_data.reaches(command, 0, hit.start(), True) else hit[0]
+    if command.count('"$(') <= _VALUE_LIMIT:
+        command = _DOC_MESSAGE_RE.sub(message, command)
+    out, at = [], 0
+    for _ in range(_VALUE_LIMIT):
+        opened = _DOC_RE.search(command, at)
+        if not opened:
+            break
+        tail, start = opened[4], opened.end()
+        end = re.compile("^" + ("\t*" if opened[1] else "") + opened[3] + "$", re.MULTILINE).search(command, start)
+        if tail[:1].strip(" \t;&|<>") or not end or not (
+                scope_data.reaches(command, at, opened.start(), True)
+                and scope_data.reaches(command, opened.start(4), start - 1, False)):
+            break
+        body, raw = command[start:end.start()], scope_data.stage_before(command, opened.start())
+        rest = f"{command[:opened.start() - len(raw)]}\n{tail}\n{command[end.end():]}"
+        where = _doc_file(scope_data.stage_head(raw), tail, rest)
+        if where is None or not opened[2] and re.search(r"\$\(|`|\\\n", body):
+            out.append(command[at:end.start()])
+        else:
+            out.append(command[at:start])
+            base = where.strip("\"'").rsplit("/", 1)[-1]
+            if where and (re.search(r"[$*?\[{]", base) or _SCRIPT_NAME_RE.fullmatch(base) or guard["_prose_file_is_run"](
+                    scope_data.raw_and_joined(_MODE_STAGE_RE.sub("", rest)), {where, where.strip("\"'"), base}, base)):
+                ran.append(body)
+        at = end.start()
+    return "".join([*out, command[at:]]), ran
+
+
+def _doc_file(head, tail, rest):
+    """The file that a here-document for the stage `head` goes to, "" where it is a message, or None."""
+    if _DOC_READER_RE.match(head):
+        return ""
+    found, first = _DOC_FILE_RE.fullmatch(head), re.split(r"&&|\|\||;", tail)[0]
+    if not found or found[2] and "|" in rest:  # `tee` prints it too
+        return None
+    into = _DOC_INTO_RE.fullmatch(first)
+    where = found[1] or found[2] or (into[1] if into else None)
+    return where if where and "/dev/" not in where and (into or not re.search(r"[|<>()&]", first)) else None
 
 
 def _without_bodies(command):
@@ -878,8 +984,14 @@ def fetched_refusal(readings, data, first, guard):
         tool, found, inside = data["tool_name"], {}, not _holds_home(cwd, first.home)
         powershell, check = tool != "Bash", first.check
         here = _PS_HERE_RE if powershell else _HERE_RE
-        for reading in readings:
+        given, ran = "", []
+        if not powershell:
+            given, ran = _without_data(guard["_strip_heredocs"](data["tool_input"]["command"], tool, "prose"), guard)
+            readings = dict.fromkeys(guard["_joined"](given))
+        for reading, known in [*((reading, True) for reading in readings), *((body, bool(_NAMES_CONFIG_RE.search(given))) for body in ran)]:
             reading = guard["_without_message_arguments"](_without_bodies(reading), tool)
+            reading = _PS_JOINED_VALUE_RE.sub(_joined_value, reading) if powershell else _loops_set(
+                _shell_texts_apart(reading))
             values = _Values(reading, powershell, first)
             reading = here.sub(".", values.shown(reading, powershell))
             texts = [_as_split(reading, powershell, first)]
@@ -888,6 +1000,7 @@ def fetched_refusal(readings, data, first, guard):
             for text in texts:
                 text = _inlined(text, powershell, first).replace(_IN, "(").replace(_OUT, ")")
                 fetched = _Fetched(values, text, found, inside)
+                fetched.known = known
                 fetched.escapes = not powershell or bool(_POSIX_SHELL_RE.search(reading))
                 fetched.read(())
                 if _REORDERS_RE.search(text):  # a function may run after a change of folder that is written later
@@ -896,14 +1009,19 @@ def fetched_refusal(readings, data, first, guard):
             check()
             reason = guard["_machine_config_refusal"](shown, None, tool, data.get("cwd"))
             if reason:
-                return reason
-        return _judged_again([shown for shown, sure in found.items() if sure], data, first, guard)
+                return FETCH_REFUSAL
+        reason = _judged_again([shown for shown, sure in found.items() if sure], data, first, guard)
+        return FETCH_REFUSAL if reason == guard["_AUTO_REFUSAL"] else reason
     except _Spent:
         return ("the trust check ran out of time reading the folders that this command fetches into, and a command "
                 "it cannot judge is refused; split it into smaller commands")
     except Exception as exc:  # pylint: disable=broad-except
         return (f"the trust check could not read the folders that this command fetches into ({type(exc).__name__}), "
                 "and a command it cannot judge is refused; split it into smaller commands")
+
+
+def _joined_value(hit):
+    return hit[1] + '"' + "/".join(one.strip("\"'") for one in hit.group(2, 3)) + '"'
 
 
 class _Fetched:  # pylint: disable=too-few-public-methods
@@ -916,6 +1034,7 @@ class _Fetched:  # pylint: disable=too-few-public-methods
         values.values = [tuple(one or _UNSET for one in each) for each in values.values]
         self.trees = _WORK_TREE_RE.findall(text)
         self.folders, self.seen, self.around = ("",), {}, []  # the changes of folder so far, as commands
+        self.known = True  # is this the command, and not a script that it writes, which is given its folders later
         self.escapes = True  # may a backslash be an escape, or only a separator as in PowerShell
         self.words, self.reads = {}, False  # each word so far that may name a folder; does this stage read a pipe
 
@@ -944,10 +1063,12 @@ class _Fetched:  # pylint: disable=too-few-public-methods
                 given.append(self.values.each(re.sub(r"[\"']", "", one)))
         moves = bool(given) and any(_called(one) in _MOVES for one in given[0] if one)
         given = [_where_set(each, moves) for each in given]
-        after, words = self.folders, []
-        for count in range(max(map(len, given), default=0)):  # each value once, and not each with each other
+        after = self.folders
+        every = math.prod(map(len, given)) if given else 0
+        for count, words in enumerate(itertools.product(*given) if every <= _VALUE_LIMIT else (
+                [each[min(count, len(each) - 1)] for each in given] for count in range(max(map(len, given))))):
             self.values.budget.check()
-            words = [word for each in given for word in [each[min(count, len(each) - 1)]] if word]
+            words = [word for word in words if word]
             if words and _called(words[0]) in _MOVES:
                 after = (*after, *self._moved(words)) if count else self._moved(words)
             elif words:
@@ -1016,7 +1137,7 @@ class _Fetched:  # pylint: disable=too-few-public-methods
                     f"cp -r x {_as_word(to)}\n")
                 shown = shown.replace(_UNKNOWN, "${_M}")
                 for one in (shown.replace("\\", "/"), *([shown.replace("\\", "")] if self.escapes else ())):
-                    self.found[one] = self.found.get(one) or kind == _TREE
+                    self.found[one] = self.found.get(one) or kind == _TREE and self.known
                 if len(self.found) > _RUN_LIMIT:
                     raise _Spent
 
@@ -1099,6 +1220,8 @@ def _fills(program, args, trees):  # pylint: disable=too-many-return-statements
     # Any other program that is given the config's own folder may put a file there, but a script stays the reader's own
     # affair, as it was. A text for an inner shell is no
     # folder: its own commands are read apart.
+    if program in ("fd", "fdfind") and not any(map(_FD_RUNS_RE.fullmatch, args)):
+        return []
     return [] if program in _FILLS_NONE or _SCRIPT_RUNNER_RE.fullmatch(program) else [
         ((), _FILE, word) for word in dict.fromkeys(
             part for word in args for part in (word, *re.split(r"[=,]|(?<=\w\w):", word)[1:]))
@@ -1136,7 +1259,7 @@ def _git_fills(args, trees):
         kind, found = _TREE, _new_folder(plain[1:])
     elif name == "config":
         found = [after for word, after in zip(args, args[1:]) if word.lower() == "core.worktree"]
-    elif name in _GIT_FILLS_NONE:
+    elif name in _GIT_FILLS_NONE or name == "stash" and args[:1] in (["list"], ["show"]):
         found = []
     else:
         found += _after(args, (r"--prefix", r"--prefix="))
@@ -1232,6 +1355,21 @@ def _as_split(text, powershell, budget):
     return "\n".join(lines)
 
 
+_PLAIN_RUN_RE = re.compile(r"[A-Za-z0-9_./:~%+-]+")
+_QUOTED_RUN_RE = re.compile(r'(?:[^"$`\\]|\\[^\n])+')
+_QUOTED_PAIR_RE = re.compile(r"\\([ \t\r;&|<>(){},=#\"'])|(\\.)")
+_HIDDEN = {ord(char): _SOME for char in _SEPARATES}
+
+
+def _quoted_run(run):
+    """What `_marked` shows for a run of characters in double quotes, in Bash."""
+    return _QUOTED_PAIR_RE.sub(lambda hit: hit[2] or _SOME, run).translate(_HIDDEN) if "\\\\" in run else (
+        _ESCAPED_SEPARATOR_RE.sub(_SOME, run).translate(_HIDDEN))
+
+
+_ESCAPED_SEPARATOR_RE = re.compile(r"\\[ \t\r;&|<>(){},=#\"']")
+
+
 def _marked(text, powershell):  # pylint: disable=too-many-branches,too-many-statements
     """`text` as its shell splits it: no comment, and SOME for each separator that a quote or an escape
     makes part of a word. In PowerShell a group that is an operand is a substitution. None where a quote
@@ -1244,6 +1382,12 @@ def _marked(text, powershell):  # pylint: disable=too-many-branches,too-many-sta
         return "".join(_SOME if char in _SEPARATES else char for char in part)
 
     while at < size:
+        quoted = not powershell and frames[-1] == '"'
+        run = (_QUOTED_RUN_RE if quoted else _PLAIN_RUN_RE).match(text, at)
+        if run:
+            out.append(_quoted_run(run[0]) if quoted else run[0])
+            last, at = out[-1][-1], run.end()
+            continue
         char, frame, step = text[at], frames[-1], 1
         fresh = not out or out[-1][-1:] in ("", " ", "\t", "\r", "\n", ";", "&", "|", "(", ")")  # a word may begin
         braced = _BRACED_RE.match(text, at) if char == "$" else None

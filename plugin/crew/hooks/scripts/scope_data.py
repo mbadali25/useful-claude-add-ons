@@ -722,6 +722,12 @@ def reaches(command, pos, stop, fresh):
     return pos == stop and not pending
 
 
+def words_of_command(words_re, text, programs):
+    """The words of `text`, or none for a long one whose first is not in `programs`: it need not be split."""
+    first = words_re.search(text) if len(text) > 4096 else None
+    return [] if first and first[0].lower() not in (programs or ()) else words_re.findall(text)
+
+
 _STAGE_BREAK_RE = re.compile(r"(?<![\\<>])(?:&&|\|\||[;&|])")
 
 

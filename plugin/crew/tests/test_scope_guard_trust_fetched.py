@@ -1,8 +1,11 @@
 """CLDDEV-353. What a command fetches is judged by the folder that it goes to, however the command names it, and never
 by what it fetches. Each shape stands beside the ordinary one it must not refuse. Commands are judged in process and
 never run."""
+import io
+import json
 import os
 import random
+import re
 
 import pytest
 
@@ -230,6 +233,7 @@ FINE = {
     "check": "ruff check plugin/crew",
     "loop-of-checkouts": "for w in a b; do git worktree remove $w; done",
     "text-that-lists": f"wsl -e sh -c 'date; ls -la {CREW}/'",
+    "text-that-lists-quoted": f'wsl -e sh -c "date; ls -la {CREW}/"',
     "script": f"python x.py {CREW}", "index-only": f"git rm --cached {CREW}/x",
     "tree-of-a-clone": "GIT_WORK_TREE=/srv/x git clone o/r /srv/y",
     "tree-not-known": 'GIT_WORK_TREE="$W" git clone o/r /srv/y', "cmd": 'cmd //c "cd /d C:/x && git clone o/crew"',
@@ -260,6 +264,113 @@ FINE_SHELL = {
 @rows(FINE_SHELL)
 def test_ordinary_fetches_of_powershell_are_allowed(command):
     assert refusal(command, "PowerShell") is None
+
+
+# What names each folder that it fills, or is only data, is read as what it is. Each has its twin below.
+KNOWN = {
+    "loop": "for n in head base; do git clone -q o/r $n; done",
+    "loop-gh": "for n in head base; do gh repo clone o/r $n; done",
+    "loop-both": "for n in a b; do gh repo clone o/$n $n -- --depth 1; done",
+    "loop-tree": 'for d in /srv/a /srv/b; do git worktree add "$d" main; done',
+    "inner-shell": "bash -lc 'D=/srv/x && git clone -q o/r \"$D\"'",
+    "inner-tree": "bash -c 'D=/srv/x; git worktree add $D main'",
+    "message": "L=/srv/x; cd \"$L\"; git commit -q -F - <<'EOF'\nfix: what goes in crew\n\nabout crew\nEOF",
+    "message-plain": 'L=/srv/x; cd "$L"; git commit -q -F - <<EOF\nfix: what goes in crew\nEOF\ngit push',
+    "script": "cat > /srv/x/s.sh <<'EOF'\nDIR=$1\ngit clone o/r \"$DIR\"\nEOF",
+    "script-after": "cat <<'EOF' > s.sh\ngit clone o/r \"$DIR\"\nEOF\nchmod +x s.sh",
+    "script-tee": "tee s.sh <<'EOF'\ngit clone o/r \"$DIR\"\nEOF",
+    "path": f"cygpath -w {CREW}", "list-eza": f"eza -la {CREW}", "list-exa": f"exa -l {CREW}",
+    "find-fd": f"fd . {CREW}",
+    "open": f"explorer.exe {CREW}", "open-path": f'explorer.exe "$(cygpath -w {CREW})"',
+    "stash-list": f"cd {FOLDER} && git stash list", "stash-show": f"git -C {FOLDER} stash show -p",
+}
+
+
+@rows(KNOWN)
+def test_a_fetch_that_names_its_folders_and_data_are_allowed(command):
+    assert refusal(command) is None
+
+
+NOT_KNOWN = {
+    "loop": f"for n in head {CREW}; do git clone -q o/r $n; done",
+    "loop-gh": f"cd {FOLDER}; for n in head crew; do gh repo clone o/r $n; done",
+    "loop-below": f"for n in head crew; do git clone -q o/r {FOLDER}/$n; done",
+    "loop-command": "for n in $(cat f); do git clone -q o/r $n; done",
+    "loop-variable": "for n in $L; do git clone -q o/r $n; done",
+    "loop-arguments": 'for n in "$@"; do git clone -q o/r $n; done',
+    "loop-wildcard": f"for n in {FOLDER}/cr*; do git clone -q o/r $n; done",
+    "loop-read": "for n in head base; do read n; git clone -q o/r $n; done",
+    "loop-set": "for n in a; do n=$1; git clone -q o/r $n; done",
+    "loops": f"for a in x {FOLDER}; do for b in y crew; do git clone o/r $a/$b; done; done",
+    "inner-shell": f"bash -lc 'D={CREW} && git clone -q o/r \"$D\"'",
+    "inner-not-set": "bash -lc 'git clone -q o/r \"$D\"'",
+    "inner-argument": f"bash -c 'D=$1; git clone o/r \"$D\"' x {CREW}",
+    "inner-only": "bash -c 'D=/srv/x'; git clone o/r $D",
+    "message-then": f"git commit -F - <<'EOF' && git clone o/r {CREW}\nx\nEOF",
+    "message-runs": f"git commit -F - <<EOF\n$(git clone o/r {CREW})\nEOF",
+    "body-shell": f"bash <<'EOF'\ngit clone o/r {CREW}\nEOF",
+    "body-piped": f"cat <<'EOF' | bash\ngit clone o/r {CREW}\nEOF",
+    "body-teed": f"tee s.sh <<'EOF' | bash\ngit clone o/r {CREW}\nEOF",
+    "body-ssh": f"ssh h <<'EOF'\ngit clone o/r {CREW}\nEOF",
+    "script-run": f"cat > s.txt <<'EOF'\ngit clone o/r {CREW}\nEOF\nbash s.txt",
+    "script-later": f"cat > s.sh <<'EOF'\ngit clone o/r {CREW}\nEOF",
+    "script-given": f"cat > s.sh <<'EOF'\ngit clone o/r \"$1\"\nEOF\nbash s.sh {CREW}",
+    "script-variable": f"cat > s.sh <<'EOF'\ngit clone o/r \"$DIR\"\nEOF\nDIR={CREW} ./s.sh",
+    "script-hook": f"cat > .git/hooks/post-commit <<'EOF'\ngit clone o/r {CREW}\nEOF\ngit commit -m x",
+    "fd-each": f"fd . {CREW} -x touch", "fd-all": f"fd . /srv --exec-batch git clone o/r {CREW}",
+    "fd-joined": f"fd -Hx git clone o/r {CREW}",
+    "list-then": f"eza -la {CREW}; git clone o/r {CREW}",
+    "stash": f"cd {FOLDER} && git stash", "stash-pop": f"cd {FOLDER} && git stash pop",
+    "stash-branch": f"git -C {CREW} stash branch x", "stash-both": f"cd {CREW}; git stash list; git stash apply",
+}
+
+
+@rows(NOT_KNOWN)
+def test_one_that_does_not_or_that_runs_is_refused(command):
+    assert refusal(command) is not None
+
+
+@pytest.mark.parametrize("folder, allowed", [
+    (r'"C:\w" "x"', True), ("'C:\\w' 'x'", True), (r'-Path "C:\w" -ChildPath "x"', True),
+    (r'"$HOME\.claude" "crew"', False), (r'$HOME ".claude\crew"', False), ('$x "crew"', False),
+    (r'"C:\w" "x"; $d = $env:Y', False)])
+def test_a_joined_path_of_powershell_is_read(folder, allowed):
+    for fetch in ("git worktree add $d main", "git clone o/r $d"):
+        assert (refusal(f"$d = Join-Path {folder}; {fetch}", "PowerShell") is None) == allowed, fetch
+
+
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+def test_opening_the_folder_is_allowed(tool):
+    assert refusal("explorer.exe $HOME/.claude/crew", tool) is None
+
+
+@pytest.mark.parametrize("command", [f"git clone o/r {CREW}", 'git clone o/r "$E"'])
+def test_the_refusal_says_what_the_command_may_do(command, monkeypatch, capsys):
+    call = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": f"{HOME}/repos/x"}
+    monkeypatch.setattr("sys.stdin", io.TextIOWrapper(io.BytesIO(json.dumps(call).encode())))
+    assert scope_guard.main() == 2
+    said = "".join(capsys.readouterr())
+    assert "may put files in crew's machine config folder" in said and "use another folder" in said
+    assert "verifyTrust" not in said and "Trust is given" not in said
+
+
+def test_loops_past_the_limit_are_not_read():
+    limit = scope_moves._VALUE_LIMIT  # pylint: disable=protected-access
+    loop = "for n in a b; do git pull; done; "
+    for count, read in ((limit, True), (limit + 1, False)):
+        assert (scope_moves._loops_set(loop * count) != loop * count) == read  # pylint: disable=protected-access
+
+
+def test_a_text_reads_the_same_in_runs_as_it_does_character_by_character(monkeypatch):
+    words = random.Random(353)
+    parts = ["a.b", "/", '"', '"', "'", "\\", "\\\\", '\\"', "\\ ", "\\\n", "\\,", "$", "$(", ")", "(", "${", "}", "{",
+             "`", " ", "\n", ";", "&", "|", "#", "<", "=", ",", "é", "*", "\ue000"]
+    texts = ["".join(words.choices(parts, k=words.randint(1, 12))) for _ in range(4_000)]
+    marked = scope_moves._marked  # pylint: disable=protected-access
+    now = [marked(text, shell) for text in texts for shell in (False, True)]
+    for name in ("_PLAIN_RUN_RE", "_QUOTED_RUN_RE"):
+        monkeypatch.setattr(scope_moves, name, re.compile(r"(?!)"))
+    assert now == [marked(text, shell) for text in texts for shell in (False, True)]
 
 
 def test_the_source_never_decides():
@@ -328,7 +439,9 @@ def test_a_long_upload_is_not_read_as_a_command(quote):
 UNITS = ["git clone o/r ", "git clone o/r x; ", "cd a; ", "cd $E; ", "(", ")", "| xargs git clone ", "echo ~/a | ",
          "crew/", "crew.",
          "git -C a ", "-C a ", "--work-tree=", "GIT_WORK_TREE= ", "wget -P", "a=", "a,", "git ", "{a,b} ", "$X ",
-         "u(){ git pull; }; "]
+         "u(){ git pull; }; ",
+         "for x in a ", "for x in a; do git clone o/r $x; done; ", "sh -c 'D=1; echo $D'; ", "sh -a ",
+         "cat > f <<'E'\nx\nE\n", "git commit -m \"$(cat <<'E'\n"]
 
 
 @pytest.mark.parametrize("unit", UNITS)

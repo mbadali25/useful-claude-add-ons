@@ -674,7 +674,8 @@ last operand as folders that may be filled. To copy several folders into one, na
 `cp -r {a,b} out`.
 
 It judges a clone, a checkout, a worktree, a sync or a download by the folder that it goes to, whatever it fetches. To
-clone into a variable, set it in the same command: `D=/srv/app; git clone owner/repo "$D"`.
+clone into a variable, set it in the same command: `D=/srv/app; git clone owner/repo "$D"`. The refusal says that
+the command may put files in crew's machine config folder: use another folder, or write its whole path out.
 
 Copying one file is allowed, and so is a folder below the variable, such as `"$DIR/out"`. To unpack into
 `$DIR`, set it in the same command (`DIR=/srv/app; tar xf a.tar -C "$DIR"`) or write the folder out.
