@@ -663,7 +663,7 @@ above it:
 - after a change of folder that names none, such as `cd -P`, `cd --` or `cd >/dev/null`, which goes home;
 - after `cd -`, `popd`, or `cd "$DIR"` when the command does not set `DIR`, since an empty one goes home;
 - into a folder that is only a variable, such as `tar xf a.tar -C "$DIR"`, `cp -r a "$DIR"` or `mv a "$DIR"`,
-  whatever follows it in the command. If the command also names `/`, your home folder or `..`, write the folder out.
+  also with a redirect such as `2>/dev/null` or a comment after it. If the command also names `/`, your home folder or `..`, write the folder out.
   Putting one file in the place of another, such as `mv "$F.new" "$F"`, is allowed, unless the command also
   changes to a folder the guard cannot follow.
 

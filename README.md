@@ -239,7 +239,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.27 - CLDDEV-363**: The scope guard uses one reader for copy destinations. The scope guard now reads the folder that a copy, a move or an unpack goes to in one place, and refuses more commands whose folder is only a variable.
+- **crew 2.0.28 - CLDDEV-363**: The scope guard uses one reader for copy destinations. The scope guard now reads the folder that a copy, a move or an unpack goes to in one place, and refuses more commands whose folder is only a variable.
 - Localgpu 0.1.26 - the bootstrap's steps are in Python. The localgpu setup script does the same six steps as before, now from one Python file that Linux, macOS, Git Bash and PowerShell share.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

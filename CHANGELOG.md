@@ -273,7 +273,9 @@ read entries under any `## [` heading.
 - localgpu 0.1.24: re-bump only - a second review fix changed the plugin before it shipped, so 0.1.25 replaces it
 - localgpu 0.1.25: re-bump only - a third review fix changed the plugin before it shipped, so 0.1.26 replaces it
 
-### Fixed - crew 2.0.27 - CLDDEV-363: the scope guard uses one reader for copy destinations
+- crew 2.0.27: re-bump only - this branch's earlier version, replaced by 2.0.28 when the README wording changed (CLDDEV-363)
+
+### Fixed - crew 2.0.28 - CLDDEV-363: the scope guard uses one reader for copy destinations
 
 - **Summary.** The scope guard now reads the folder that a copy, a move or an unpack goes to in one place, and refuses more commands whose folder is only a variable.
 - It only adds refusals: nothing that 2.0.26 refuses becomes allowed. If a command is refused, write the folder out.
