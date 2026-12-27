@@ -1407,10 +1407,11 @@ def without_cmd_switches(text):
 _CONTINUED_RE = re.compile(r"(?<=[^\\][ \t])\\\n")
 
 
-def without_continuations(command):
+def without_continuations(command, plain=lambda: True):
     """The Bash `command` with the backslash of each ` \\` that ends a line blanked, as far as `reaches` can
-    follow. Bash removes it there, outside every quote and here-document; to the machine-config check it was `/`."""
-    if "\r" in command:
+    follow. Bash removes it there, outside every quote and here-document; to the machine-config check it was `/`.
+    `plain` says whether its copies are plain, and is asked only when a line goes on."""
+    if "\r" in command or "\\\n" not in command or not plain():
         return command
     out, pos = [], 0
     for hit in _CONTINUED_RE.finditer(command):
@@ -1445,9 +1446,11 @@ _HANDS_ON_RE = re.compile(
     r"|(?:\A|[;&|\n({]|(?<!\w)(?:do|then|else|exec|command|sudo|env)[ \t])[ \t]*(?:\.[ \t]|[\"']?\$[\w{(]|`)")
 
 
-def copies_plainly(command, transfer):
-    """True when every copy (`transfer` finds its program) and every `cd` in `command` is given only plain words,
-    up to the end of its own command. Otherwise nobody can tell from the text where the copy goes."""
+def copies_plainly(command, transfer, tool):
+    """True for Bash when every copy (`transfer` finds its program) and every `cd` in `command` is given only plain
+    words, up to the end of its own command. Otherwise nobody can tell from the text where the copy goes."""
+    if tool != "Bash":
+        return False
     # An escaped mark ends no command. Any other backslash is not plain.
     marked = re.sub(r"\\[()|;&<>\"]", "_", command.replace("\\\n", "  "))
     for text in dict.fromkeys((marked, re.sub(r"[\"'\\]", "", marked))):
