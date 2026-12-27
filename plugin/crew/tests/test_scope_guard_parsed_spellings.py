@@ -10,7 +10,7 @@ import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
 import scope_guard
-from complexity import cpu_units
+from complexity import cpu_units, line_events
 
 _PARSER = "[System.Management.Automation.Language.Parser]"
 _ARGS = "($f,[ref]$t,[ref]$e)"
@@ -239,6 +239,8 @@ def test_the_first_rule_uses_nothing_of_the_further_one(monkeypatch):
     assert data.parsed_text_refusal(f"$a={_TEXT}; foreach($s in $a) {{ python -c $s }}", "PowerShell")
 
 
+# Bash reads this text in ten ways, more than any other here: 8 to 10 of the 12 units on an idle machine.
+_MOST_READ, _MOST_READ_ID = "`pwsh -c '<# x #>` ", "backticks-comments-and-quotes"
 SLOW = [
     (_FILE + "; " + "<#" * 50000, "many-open-comments"),
     (_FILE + "; " + "<# x #> " * 12000, "many-comments"),
@@ -246,7 +248,7 @@ SLOW = [
     (_FILE + "; " + "'\"" * 50000, "many-crossed-quotes"),
     (_FILE + "; " + "# x\n" * 25000, "many-line-comments"),
     (_FILE + "; " + "` " * 50000, "many-backticks"),
-    (_FILE + "; " + "`pwsh -c '<# x #>` " * 5000, "backticks-comments-and-quotes"),
+    (_FILE + "; " + _MOST_READ * 5000, _MOST_READ_ID),
     (_FILE + "; " + "'ParseFile'" * 9000, "many-names"),
     (_FILE + "; " + "::" + " \n" * 50000, "blanks-after-the-colons"),
     (_FILE + "; " + "'" + " " * 100000 + "+", "blanks-before-a-plus"),
@@ -257,12 +259,38 @@ SLOW = [
 ]
 
 
-@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
-@pytest.mark.parametrize("command", [c[0] for c in SLOW], ids=[c[1] for c in SLOW])
+# With so little to spare, a busy machine can put that one over the limit (15.07 on a Windows CI runner), so
+# it is timed in the serial set, against the same limit. The test after this one counts its work in any set.
+TIMED = [
+    pytest.param(tool, command, id=f"{name}-{tool}",
+                 marks=[pytest.mark.wallclock] if (name, tool) == (_MOST_READ_ID, "Bash") else [])
+    for command, name in SLOW for tool in ("Bash", "PowerShell")]
+
+
+@pytest.mark.parametrize("tool,command", TIMED)
 def test_the_further_readings_are_judged_in_time(tool, command):
     # The rule alone: the hook gives a whole command 9 seconds.
     units = cpu_units(lambda: scope_guard.scope_data.parsed_text_refusal("pwsh; " + command, tool), 12)[1]
     assert units < 12, units
+
+
+def _lines_for_each_most_read(repeats=1250):
+    data = scope_guard.scope_data
+    command = "pwsh; " + _FILE + "; " + _MOST_READ * repeats
+    return line_events(lambda: data.parsed_text_refusal(command, "Bash"), {data.__file__}) / repeats
+
+
+def test_the_most_read_text_is_read_no_more_than_it_was():
+    # Lines run, not time: 2745 on Python 3.11 to 3.14, whatever else the machine does. One more reading of
+    # the text is about 3000. A limit in units alone does not see that.
+    assert _lines_for_each_most_read() < 2900
+
+
+def test_one_more_reading_of_the_most_read_text_is_seen(monkeypatch):
+    data = scope_guard.scope_data
+    readings = data._parse_readings  # pylint: disable=protected-access
+    monkeypatch.setattr(data, "_parse_readings", lambda text, tool: [*readings(text, tool), text.replace("`", "")])
+    assert _lines_for_each_most_read() > 2900
 
 
 _PIECES = [_FILE, "'ParseFile'", "::", "<#", "#>", "#", "`", "\n", "\\", "'", '"', "$'", "|", ";", "&", "(", ")", "{",
