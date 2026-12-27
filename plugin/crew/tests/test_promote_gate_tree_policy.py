@@ -33,7 +33,7 @@ import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
 import crew_fixtures
-from _train_base import TRAIN_BASE, seed_train_base
+from _train_base import TRAIN_BASE, train_base_repo
 
 _SCRIPTS = pathlib.Path(__file__).resolve().parents[1] / "hooks" / "scripts"
 _BASH = crew_fixtures.resolve_bash()
@@ -73,12 +73,7 @@ class Repo:
 
     def __init__(self, tmp_path):
         self.main = tmp_path / "main"
-        self.main.mkdir()
-        _git(self.main, "init", "-q", "-b", "main")
-        _git(self.main, "config", "user.email", "t@example.invalid")
-        _git(self.main, "config", "user.name", "T")
-        _git(self.main, "config", "commit.gpgsign", "false")
-        seed_train_base(self.main)
+        train_base_repo(self.main, "-b", "main", config=[("commit.gpgsign", "false")])
         (self.main / ".gitignore").write_text(".crew/*\n!.crew/verify.json\n.work/\n",
                                               encoding="utf-8")
         (self.main / ".crew").mkdir()

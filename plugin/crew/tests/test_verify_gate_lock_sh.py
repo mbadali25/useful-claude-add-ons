@@ -237,6 +237,7 @@ def test_the_lock_never_records_a_pid(tmp_path):
             time.sleep(0.05)
         assert (_lock(root) / "token").exists(), "the gate never took the lock"
         names = sorted(p.name for p in _lock(root).iterdir())
+        claim = (_lock(root) / "claim").read_bytes()
     finally:
         proc.kill()
         proc.wait(timeout=10)
@@ -248,7 +249,9 @@ def test_the_lock_never_records_a_pid(tmp_path):
     # `owner` is written as `owner.tmp.<pid>` and then renamed, so a listing
     # taken in that window sees the temp name. It is the same file in flight,
     # not a PID file; any other name (or a bare `pid`) still fails here.
-    assert [n for n in names if n != "owner" and not n.startswith("owner.tmp.")] == ["token"], names
+    assert [n for n in names if n != "owner" and not n.startswith("owner.tmp.")] == ["claim", "token"], names
+    # CLDDEV-348: `claim` decides who won the lock. It is empty, so no pid there.
+    assert claim == b"", claim
 
 
 def test_a_lock_path_that_is_a_file_does_not_stand_the_gate_down(tmp_path):

@@ -227,6 +227,15 @@ jobs:
       # Claude Code CLI.
       - name: Sub-picker group regression suite
         run: ./scripts/_test/menu-groups.sh
+      # CLDDEV-336: scripts/installer_selection.py against both shipped installers.
+      # The .sh runs with --dry-run and the .ps1's selection code runs under pwsh;
+      # the whole .ps1 starts only on Windows (installer-suites-windows below).
+      - name: Installer selection parity suite
+        run: python3 scripts/_test/installer-selection.py
+      # CLDDEV-347: the plugin installers import no Python module from the directory they
+      # are run in. Lifts functions from the .sh and .ps1 files; installs nothing.
+      - name: Installer Python isolation suite
+        run: python3 scripts/_test/installer-python-isolated.py
       # Guards the guard below: the PowerShell step only catches a typo'd cmdlet for
       # names that are not exempt, and $externallyProvided is where a name stops being
       # checked. Left flat, the 23 Exchange/AD entries exempted those names repo-wide.
@@ -242,10 +251,9 @@ jobs:
       # mktemp, plus one case with the runner's real pwsh.
       - name: pwsh private-cache launcher suite
         run: bash scripts/_test/pwsh-isolated.sh
-      # Reports SKIPPED here and does its checking on a Windows machine: it is the one
-      # suite that RUNS install-prerequisites.ps1, which evaluates Test-Admin at top
-      # level and so cannot start on this runner. Listed anyway - a Windows-only check
-      # that appears in no CI step list is one nobody knows to run.
+      # Reports SKIPPED here: it is the one suite that RUNS install-prerequisites.ps1,
+      # which evaluates Test-Admin at top level and so cannot start on this runner. The
+      # installer-suites-windows job below does its checking (CLDDEV-331).
       - name: PowerShell install-script key handling
         run: bash scripts/_test/ps-install-keys.sh
       # Regression suite for ensure_uv (.sh) and Install-Uv (.ps1): the PEP 668
@@ -338,3 +346,52 @@ jobs:
           claude plugin validate --strict plugin/terraform-lsp
           # skills/* have no per-directory manifest to validate; the
           # marketplace-root call above covers them.
+
+  # The installer suites on a real Windows runner (CLDDEV-331). ps-install-keys.sh
+  # checks nothing anywhere else, and the other two have a .ps1 half whose command
+  # lookup differs on Windows. Their Linux run is in _verify/smoke.sh, in the job
+  # above. The last two suites are here because no other CI job runs them.
+  # Every step says `if: runner.os == 'Windows'` because that is what tells
+  # scripts/gate-runner.py's CI drift check that a Linux host cannot run it.
+  installer-suites-windows:
+    name: installer suites (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: PowerShell install-script key handling, for real
+        if: runner.os == 'Windows'
+        run: bash scripts/_test/ps-install-keys.sh
+      - name: Install unzip, which this image's Git Bash does not have
+        if: runner.os == 'Windows'
+        run: choco install unzip --yes --no-progress
+      - name: Language server tools installer suite
+        if: runner.os == 'Windows'
+        run: bash scripts/_test/lsp-stack-tools.sh
+      - name: Web testing installer suite
+        if: runner.os == 'Windows'
+        run: bash scripts/_test/web-testing.sh
+      - name: Installer selection parity suite, both PowerShells
+        if: runner.os == 'Windows'
+        run: python scripts/_test/installer-selection.py
+      - name: Installer Python isolation suite
+        if: runner.os == 'Windows'
+        run: python scripts/_test/installer-python-isolated.py
+      - name: Vault hook Python isolation suite
+        if: runner.os == 'Windows'
+        run: python plugin/obsidian-vault/hooks/scripts/_test/test_probe_isolated.py
+      - name: Hook benchmark self-test
+        if: runner.os == 'Windows'
+        run: python scripts/_test/measure-crew-hooks.py
+      - name: Install pytest
+        if: runner.os == 'Windows'
+        run: python -m pip install 'pytest~=8.0'
+      - name: Windows skip check suite
+        if: runner.os == 'Windows'
+        run: python scripts/_test/check-test-skips.py

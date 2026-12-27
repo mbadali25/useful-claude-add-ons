@@ -144,7 +144,7 @@ function Resolve-CrewPython {
       $real = $null
       try {
         $psi = New-Object System.Diagnostics.ProcessStartInfo
-        $probeArgs = '-c "import sys,json;print(json.dumps({''v'':list(sys.version_info[:2]),''exe'':sys.executable,''impl'':sys.implementation.name}))"'
+        $probeArgs = '-I -c "import sys,json;print(json.dumps({''v'':list(sys.version_info[:2]),''exe'':sys.executable,''impl'':sys.implementation.name}))"'
         if ($cmd.Source -match '\.(cmd|bat)$') {
           # UseShellExecute=false hands FileName straight to CreateProcess,
           # which can only launch a real PE executable -- not a .cmd/.bat
@@ -665,6 +665,12 @@ function Stop-Promotion([string]$Why) {
 # declared deploys it contains blocks when any declared deploy names them
 # too: an unknown does not become "not a deploy".
 $envName = if ($envNames.Count -eq 0) { "workflow dispatch" } else { $envNames -join ',' }
+# CLDDEV-343: Windows PowerShell can put a byte order mark in front of what it
+# pipes, and the helpers drop one. A mark the command itself starts with cannot
+# be told from that one after the pipe, so it is refused before either pipe.
+if ([int]"$cmd"[0] -eq 0xFEFF) {
+  Stop-Promotion "the command starts with a byte order mark, so the gate cannot tell which program it runs. This is not a pass. Send it without the mark."
+}
 $py = Resolve-CrewPython
 if (-not $py) {
   $looksLike = { param($t) ($t -match '(?i)(^|[^A-Za-z0-9_.-])gh([^A-Za-z0-9_.-]|$)') -and ($t -match '(?i)workflow|dispatches') }

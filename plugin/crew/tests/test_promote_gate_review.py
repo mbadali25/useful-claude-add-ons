@@ -40,7 +40,7 @@ import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
 import crew_fixtures
-from _train_base import TRAIN_BASE, seed_train_base
+from _train_base import TRAIN_BASE, train_base_repo
 import review_ledger  # pylint: disable=wrong-import-order
 import review_patch  # pylint: disable=wrong-import-order
 
@@ -95,12 +95,7 @@ class Repo:
     def __init__(self, tmp_path, verify, extra=None, base_extra=None,
                  ignore=".crew/*\n!.crew/verify.json\n.work/\n"):
         self.root = tmp_path / "main"
-        self.root.mkdir(parents=True)
-        _git(self.root, "init", "-q", "-b", "main")
-        _git(self.root, "config", "user.email", "t@example.invalid")
-        _git(self.root, "config", "user.name", "T")
-        _git(self.root, "config", "commit.gpgsign", "false")
-        seed_train_base(self.root)
+        train_base_repo(self.root, "-b", "main", config=[("commit.gpgsign", "false")])
         (self.root / ".gitignore").write_text(ignore, encoding="utf-8")
         (self.root / ".crew").mkdir()
         (self.root / ".work").mkdir()

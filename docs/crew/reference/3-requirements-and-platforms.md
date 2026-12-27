@@ -2,8 +2,11 @@
 
 ## 3. Requirements and platforms
 
-- Claude Code, reasonably current
-- `git`, and either `bash` or PowerShell
+- Claude Code, reasonably current; **on native Windows, 2.1.299 or later** (before it, a guard hook that could
+  not start let the tool call through)
+- Python 3.6 or later on your `PATH`; setup's platform detection (below) stops without it
+- `git` and `bash`; **on native Windows, Git for Windows**, which provides both. Claude Code itself runs without
+  it, crew's hooks do not
 - A repository you can commit to
 - Optional: the `codex` CLI on your `PATH`
 - Optional: an Atlassian Cloud account for Jira
@@ -14,11 +17,13 @@
 Setup runs `platform.sh` (or `platform.ps1` on native Windows) before anything
 else, and records the result in `.crew/config.json`. It distinguishes native
 Linux, macOS, WSL1, WSL2, Git Bash on Windows, and native Windows, and reports
-which toolchains are actually present.
+which toolchains are actually present. Both scripts need Python 3.6 or later: the
+work is in `platform_facts.py`, beside them. Their JSON does not have the same
+fields, and one that is absent was not looked for (`skills/crew-setup/platform.md`).
 
 `hooks.json` registers **one bash launcher per event** (`crew-hook.sh`), on every
 platform; `crew-hook.ps1` is only Codex's `commandWindows`. On Windows the
-launcher runs under Git for Windows, which Claude Code itself needs, and the
+launcher runs under Git for Windows, which crew needs there, and the
 dispatcher it starts runs the hot guards' Python directly and the remaining
 `.sh` scripts through a strictly resolved Git Bash. The `PreToolUse` guards branch on which **tool** the command came from
 rather than on the OS, so a `Bash` call is judged by bash rules even on Windows.
@@ -166,9 +171,12 @@ bash ${CLAUDE_PLUGIN_ROOT}/skills/crew-setup/scripts/resolve-tools.sh
 
 With no arguments it reads `.crew/verify.json`, extracts the first word of every
 command in every `run`, `always`, `default` and environment list, and reports
-each as **native**, **wsl only**, or **MISSING**.
+each as **native**, **wsl only**, or **MISSING**. A word that is neither on this
+shell's `PATH` nor a plain tool name (letters, digits and `. _ + - /`) is
+**UNKNOWN**: WSL is not asked about it. When the commands in the map cannot be
+read, it says so and exits 2 instead of reporting nothing to resolve.
 
-That middle case is the one that wastes a day. A bare `terraform validate` in a
+The **wsl only** case is the one that wastes a day. A bare `terraform validate` in a
 rule, on a machine where terraform lives only inside WSL, fails with "command not
 found" - and the gate reports that as a *failed check*, not a missing tool. You
 then debug a config problem that does not exist.

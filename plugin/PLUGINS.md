@@ -9,15 +9,22 @@ Read the **Hooks** section of any plugin before installing it. Commands and agen
 ## AI Connect has moved
 
 AI Connect is no longer part of this marketplace. It lives in its own repository,
-[mbadali25/ai-connect](https://github.com/mbadali25/ai-connect), which is also its marketplace:
+[mbadali25/ai-connect](https://github.com/mbadali25/ai-connect), which is also its marketplace. That
+repository is **private**, so this machine needs GitHub access to it. Install the new plugin first,
+and uninstall the old one only after that install succeeds:
 
 ```bash
-claude plugin uninstall ai-connect@useful-claude-add-ons
 claude plugin marketplace add mbadali25/ai-connect
 claude plugin install ai-connect@ai-connect
+claude plugin uninstall ai-connect@useful-claude-add-ons
 ```
 
-Then re-run its installer from the new plugin directory. crew's AI Connect relay support is unchanged.
+Then re-run its installer from the new plugin directory. The new repository uses git's SHA-256 object
+format, so updating the plugin in place currently fails; remove the marketplace, add it again and
+reinstall, as its
+[After every plugin update](https://github.com/mbadali25/ai-connect/blob/main/docs/setup/03-plugin-install.md#after-every-plugin-update)
+steps show.
+crew's AI Connect relay support is unchanged.
 
 ---
 
@@ -100,7 +107,7 @@ measured.
 |---|---|
 | **Source** | [`crew/`](crew) |
 | **Operating mode** | `/crew:init` offers to save `guided` when the machine has no `mode`. Only the machine owner may opt in to `directive`. The setting has no effect on decisions yet. |
-| **Version** | 1.3.359<!-- claim: plugin-version:crew --> |
+| **Version** | 2.0.17<!-- claim: plugin-version:crew --> |
 | **Install** | `claude plugin install crew@useful-claude-add-ons` |
 | **Menu item** | 21, `repo-plugins` — **off by default**. Menu item 22, `graphify`, is a separate, also-off-by-default install of the `graphify` CLI this plugin's graph feature depends on — see **The code graph** below. |
 | **Registers** | 4 agents plus the `session-relay` transport agent, 40 commands, 33 skills<!-- claim: plugin-skills:crew -->, 8 hook entries<!-- claim: plugin-hooks:crew --> (a bash launcher per event, running 14 scripts) across 8 events, and the `wave` workflow (`/crew:wave`, in `workflows/`) |
@@ -600,7 +607,7 @@ measured.
 | | |
 |---|---|
 | **Source** | [`gizmoduck/`](gizmoduck) |
-| **Version** | 0.5.11<!-- claim: plugin-version:gizmoduck --> |
+| **Version** | 0.5.12<!-- claim: plugin-version:gizmoduck --> |
 | **Install** | `claude plugin install gizmoduck@useful-claude-add-ons` |
 | **Registers** | 6 commands, 1 skill. **No agents, no hooks** — nothing runs unless you type a command |
 | **Upstream guide** | [`gizmoduck/README.md`](gizmoduck/README.md) |
@@ -655,7 +662,7 @@ Nothing keeps running afterwards — there were no hooks. The Nuclei binary and 
 | | |
 |---|---|
 | **Source** | [`localgpu/`](localgpu) |
-| **Version** | 0.1.21<!-- claim: plugin-version:localgpu --> |
+| **Version** | 0.1.22<!-- claim: plugin-version:localgpu --> |
 | **Install** | `claude plugin install localgpu@useful-claude-add-ons` |
 | **Registers** | 6 commands, 1 skill. **No agents, no hooks** — nothing runs unless you type a command. `/localgpu:setup` additionally writes one stdio MCP server into the repository's own `.mcp.json`, which you approve through `/mcp`. The bootstrap separately installs a `localgpu` console script into `$LOCALGPU_HOME/venv`, which Claude Code neither registers nor runs |
 | **Upstream guide** | [`localgpu/README.md`](localgpu/README.md) |
@@ -752,7 +759,7 @@ Nothing keeps running afterwards — there were no hooks. Ollama, the models it 
 | | |
 |---|---|
 | **Source** | [`obsidian-vault/`](obsidian-vault) |
-| **Version** | 0.5.13<!-- claim: plugin-version:obsidian-vault --> |
+| **Version** | 0.5.14<!-- claim: plugin-version:obsidian-vault --> |
 | **Install** | `claude plugin install obsidian-vault@useful-claude-add-ons` |
 | **Registers** | 2 agents, 11 commands, 3 skills, 4 hook entries (3 `.sh` scripts) across 4 events |
 | **Upstream guide** | [`obsidian-vault/README.md`](obsidian-vault/README.md) |

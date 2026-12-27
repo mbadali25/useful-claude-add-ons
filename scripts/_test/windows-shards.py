@@ -125,21 +125,20 @@ def case_complete_partition_passes(root):
     return run(root), (0, "each ran exactly once")
 
 
+def case_newly_skipped_test_fails(root):
+    # Every test is in exactly one shard's JUnit; one of them did not run.
+    build(root, good_groups())
+    path = os.path.join(root, "crew-windows-slow-2", "junit.xml")
+    with open(path, encoding="utf-8") as fh:
+        text = fh.read()
+    skipped = '><skipped type="pytest.skip" message="deliberate"/></testcase>'
+    write(path, text.replace("/>", skipped, 1))
+    return run(root), (1, "newly not run on Windows (slow set, skipped): deliberate")
+
+
 def case_skip_decision_passes_with_notice(root):
     jobs = ["--job", "default=skipped", "--job", "slow=skipped", "--job", "wallclock=skipped"]
     return run(root, run_flag="false", jobs=jobs), (0, "SKIPPED, not passed")
-
-
-def case_draft_skip_passes_and_names_the_draft(root):
-    jobs = ["--job", "default=skipped", "--job", "slow=skipped", "--job", "wallclock=skipped"]
-    return run(root, run_flag="false", jobs=jobs, extra=["--draft", "true"]), (
-        0, "SKIPPED, not passed: this PR is a draft")
-
-
-def case_draft_skip_but_a_job_ran_fails(root):
-    jobs = ["--job", "default=skipped", "--job", "slow=cancelled", "--job", "wallclock=skipped"]
-    return run(root, run_flag="false", jobs=jobs, extra=["--draft", "true"]), (
-        1, "did not skip: slow=cancelled")
 
 
 def case_skip_decision_on_a_push_fails(root):

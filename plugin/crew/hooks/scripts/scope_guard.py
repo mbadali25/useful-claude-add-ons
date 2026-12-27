@@ -764,9 +764,8 @@ def _joined(command):
 
 
 def _as_written(reading, written):
-    """True when `reading` is the command as given and joining changes nothing in it. A joined
-    reading may not be what the shell runs (after an escaped backslash the newline is text),
-    so it can add a refusal but never an allowance."""
+    """True when `reading` is the command as given and joining changes nothing in it. A joined reading may not be what
+    the shell runs (after an escaped backslash the newline is text), so it can add a refusal but never an allowance."""
     return isinstance(written, str) and all(text == reading for text in (written, *_joined(written)))
 
 
@@ -931,13 +930,13 @@ def _openers(text, tool):
     Bash after a backtick (a substitution there; PowerShell's backtick is an
     escape). Bash escapes with a backslash, PowerShell with a backtick. Quotes
     are followed across the whole reading and never restart at a separator
-    (review 4), and Bash's `$'...'` takes a backslash escape. A quote that
-    never closes (an apostrophe in a comment) hides what follows it here, not
-    from the guard: the same reading is judged again with every quote deleted
-    (`_runs_in_either_reading`)."""
+    (review 4), and Bash's `$'...'` takes a backslash escape. A quote that never
+    closes (an apostrophe in a comment) hides what follows it here, not from the
+    guard: `_runs_in_either_reading` judges the reading again, all quotes deleted."""
     escape = "\\" if tool == "Bash" else "`"
     quote, dollar, index, found = None, None, 0, []
-    while index < len(text):
+    while mark := scope_data.OPENER_MARK_RE.search(text, index):
+        index = mark.start()
         char = text[index]
         if quote == "'":
             quote = None if char == "'" else quote
@@ -2018,10 +2017,9 @@ def _store_write(text):
 
 
 def _assembled_trust_refusal(text, plain=False, tool=None):
-    """Why `text` (one reading of a shell command) is refused for building a
-    trust-store change at run time, or None. With `plain` (the command is one
-    `_plain_file_command`), a trust name is a file it lists, reads or copies;
-    every other check still runs."""
+    """Why `text` (one reading of a shell command) is refused for building a trust-store change at run time, or
+    None. With `plain` (the command is one `_plain_file_command`, or only runs tests), a trust name is a file it
+    lists, reads, copies or tests; every other check still runs."""
     names = list(_TRUST_NAME_RE.finditer(text))
     mentions = _pytest_mentions(text) if names and not plain and tool == "Bash" else set()
     for hit in [] if plain else names:
@@ -2659,8 +2657,8 @@ def _machine_edit_changes(tool, payload, path, settings=False):
 
 _CREW_DIRECTORY = re.compile(
     r"(?:\.claude/+|(?<![\w.-])claude~[0-9]+/+|\$[\w:{}]+/+|%\w+%/+)crew(?=/|[\s'\";&|)]|$)", re.I)
-_COPY_COMMAND = re.compile(
-    r"(?<![.\w-])(?:cp|scp|install|ditto|copy|Copy-Item|cpi|ci|rsync|ln)\b", re.I)
+_COPY_COMMAND = re.compile(  # `/ci-speed` is a longer name, not `ci`; `/cp-9.1` and `/install-sh` do copy
+    r"(?<![.\w-])(?!(?<=/)ci-[a-z])(?:cp|scp|install|ditto|copy|Copy-Item|cpi|ci|rsync|ln)\b", re.I)
 _COPY_DIRECTORY = re.compile(r"""(?:\bcrew|(?<![^\s'"])\.)/*(?=[\s'";&|)]|$)""", re.I)
 _COPY_VARIABLE = re.compile(r"""\$[\w:{}]+/*['"]?\s*(?=[;&|)]|$)""")
 _EXTRACT = re.compile(
@@ -2688,7 +2686,6 @@ _COMMIT_MESSAGE = re.compile(
     rf"""[ \t]*{_COMMIT_HEAD}[ \t]+-m[ \t]+"""
     rf"""(?:'[^'\r\n]*'|"(?:[^"\\$`\r\n]|\$(?:{_HOME_NAME}|\{{{_HOME_NAME}\}}))*")[ \t]*""")
 _HOME_WORD = re.compile(rf"^(?:\$(?:{_HOME_NAME}|\{{{_HOME_NAME}\}})|%USERPROFILE%)(?=/|$)", re.I)
-_MSYS_DRIVE = re.compile(r"^/([A-Za-z])/")
 _CD_END = re.compile(r"[ \t\r]*(?:[;&|\n)]|$)")
 _DIRECTORY_REMOVE = re.compile(
     r"(?<![.\w-])(?:mv|rm|rmdir|move|ren|"
@@ -2708,10 +2705,8 @@ _VARIABLE_DEST = re.compile(
     rf"""{_UNRESOLVED}(?:/\.claude)?/*["']?(?:[ \t]+[-/][\w:-]+)*[ \t]*(?=[;&|\r\n)]|$)""")
 
 
-def _config_word(word):
-    if os.name == "nt" and _MSYS_DRIVE.match(word):
-        return word[1] + ":" + word[2:]
-    return os.path.expanduser(_HOME_WORD.sub("~", word))
+def _config_word(word, msys=True):
+    return scope_data.drive_path(word, msys) or os.path.expanduser(_HOME_WORD.sub("~", word))
 
 
 def _implicit_extracts(text):
@@ -2745,7 +2740,7 @@ def _config_words(text, transfer):
             yield word[prefix.end():], match.start() + prefix.end()
 
 
-def _cd_near_config(text, current, machine, transfer):
+def _cd_near_config(text, current, machine, transfer, msys=True):
     """Report proximity and direct transfers relative to an earlier cd."""
     extracting = set(_implicit_extracts(text)) if transfer and machine else set()
     # A script block can start with "{sl" in one path token.
@@ -2775,7 +2770,7 @@ def _cd_near_config(text, current, machine, transfer):
             continue
         if changing and word.lower() in {"--", "-p", "-l", "-path", "-literalpath"}:
             continue
-        path = os.path.normcase(os.path.normpath(_config_word(word)))
+        path = os.path.normcase(os.path.normpath(_config_word(word, msys)))
         if changing and path == os.sep:
             parts = [os.path.splitdrive(current)[0]]
             moved = True
@@ -2859,7 +2854,7 @@ def _variable_destination(text):
     return False
 
 
-def _machine_config_named(text, cwd, message=False, dynamic=False, real=os.path.realpath):
+def _machine_config_named(text, cwd, message=False, dynamic=False, real=os.path.realpath, msys=True):
     """Check literal targets and directory + filename assembled separately.
 
     Keep the conventional crew directory even with a custom config home.
@@ -2886,7 +2881,7 @@ def _machine_config_named(text, cwd, message=False, dynamic=False, real=os.path.
     text = text.replace("\\", "/")
     machine = _resolved_machine_config()
     nearby = machine is None and crew_cwd
-    cd_nearby, direct = _cd_near_config(text, current, machine, copy)
+    cd_nearby, direct = _cd_near_config(text, current, machine, copy, msys)
     if direct:
         return True
     nearby = nearby or cd_nearby
@@ -2912,7 +2907,7 @@ def _machine_config_named(text, cwd, message=False, dynamic=False, real=os.path.
         if word.startswith("//") or ("/" not in word and not nearby and not operand
                                      and word.lower() != basename):
             continue
-        path = os.path.normcase(real(os.path.join(cwd, _config_word(word))))
+        path = os.path.normcase(real(os.path.join(cwd, _config_word(word, msys))))
         if path == machine:
             return True
         if operand and path == directory:
@@ -2940,14 +2935,17 @@ def _machine_config_refusal(command, written, tool, cwd):
         command = scope_data.without_shown_paths(scope_data.without_git_names(scope_data.without_reads(command)))
     # Check variable destinations before joining turns $HOME\out into $HOMEout.
     variable_dest = "$" in command and _variable_destination(command.replace("\\", "/"))
+    if tool == "Bash" and _as_written(written, written):  # before quotes go: in them a separator is text
+        command = scope_data.without_cmd_switches(command)
     given = (command, _QUOTE_RE.sub("", command))
+    msys = scope_data.reads_msys_paths((written or "", *given), tool)
     for text in filter(None, dict.fromkeys((*given, *scope_data.joined_writes(command)))):
         message = message or text not in given  # joined readings come last and hold no copy command
         if variable_dest:
-            if _machine_config_named(text, cwd, message, dynamic=True) and not (
+            if _machine_config_named(text, cwd, message, dynamic=True, msys=msys) and not (
                     written and _config_read_only(written, tool)):
                 return _AUTO_REFUSAL
-        elif _machine_config_named(text, cwd, message) and not (
+        elif _machine_config_named(text, cwd, message, msys=msys) and not (
                 written and _config_read_only(written, tool)):
             return _AUTO_REFUSAL
     return None
@@ -3004,6 +3002,8 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None, deep=None
     command = _without_message_arguments(command, tool)
     if isinstance(deep, scope_data.Budget):
         return deep.refusal(command, tool, _as_written(command, written), _AUTO_REFUSAL)
+    if tool == "Bash" and "test_" in command and _as_written(command, written):
+        plain = plain or scope_data.runs_only_tests(command)
     if deep:
         return _trust_scan_refusal(command, plain, tool, written)
     changed = _machine_config_refusal(command, written, tool, cwd)
@@ -3043,7 +3043,7 @@ def _trust_scan_refusal(command, plain, tool, written=None):
                 "call; only a person at a terminal trusts a repo")
     if plain:
         return None
-    if tool == "Bash" and _as_written(command, written) and scope_data.only_compiles(command):
+    if tool == "Bash" and _as_written(command, written) and scope_data.runs_no_script(command):
         return None
     shaped = _without_property_shapes(_without_python_bodies(command, written, tool), tool)
     bare = _QUOTE_RE.sub("", shaped)
@@ -3056,28 +3056,28 @@ def _trust_scan_refusal(command, plain, tool, written=None):
             or scope_data.parsed_text_refusal(command, tool))
 
 
-def trust_refusal(data):
-    """Why a tool payload is refused for the verify trust store ALONE, or None.
-    Judged before the scope mode is read and whether or not the directory is a
-    git repo: a mode of `off` (a config key a session can write) switches the
-    scope guard off, and must not switch off the one rule that keeps a model
-    from trusting a repo for itself."""
+def trust_refusal(data, began=None):
+    """Why a tool payload is refused for the verify trust store ALONE, or None. Judged before the scope mode is
+    read, in a git repo or not: `off` (a config key a session can write) must not switch off the one rule that keeps
+    a model from trusting a repo for itself. `began`: the time limit of the command whose sed runs this one."""
     tool = data.get("tool_name")
     tool_input = data.get("tool_input")
     if tool in SHELLS:
         command = tool_input.get("command") if isinstance(tool_input, dict) else None
         if not isinstance(command, str):
             return None
-        scope_built.SCRIPTS.begin()  # for the whole decision: `shell_refusal` goes on with it
+        if began is None:
+            scope_built.SCRIPTS.begin()  # for the whole decision: `shell_refusal` goes on with it
         command = _strip_heredocs(command, tool, "prose")  # only bodies written as data, keeping their redirects
         # Each distinct reading once, as `shell_refusal` does; each check only for what those before allow.
         readings = dict.fromkeys(_joined(command))
-        for deep in (False, True, first := scope_data.Budget(), scope_spelled.Added(first, globals())):
+        for deep in (False, True, first := began or scope_data.Budget(), scope_spelled.Added(first, globals())):
             for reading in readings:
                 reason = _trust_reading_refusal(reading, command, tool, data.get("cwd"), deep)
                 if reason:
                     return reason
-        return scope_moves.refusal(readings, data, first, globals())
+        return scope_moves.refusal(readings, data, first, globals()) or (
+            scope_moves.sed_refusal(data, first, globals()) if began is None else None)
     try:
         store = os.path.normcase(os.path.abspath(verify_trust.store_path()))
     except verify_trust.TrustError:

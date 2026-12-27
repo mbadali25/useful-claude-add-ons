@@ -85,6 +85,8 @@ bash skills/crew-setup/scripts/map-audit.sh   # or /crew:verify --sync
 
 Reports both directions — checks on disk that no rule invokes, and rules pointing
 at files that no longer exist. Run it after any session that touched tests.
+The audit itself is `map_audit.py`, beside the script. The script finds
+`python3`, `python` or `py`, and says so and exits 1 when there is none.
 
 ### After database changes
 

@@ -205,7 +205,9 @@ list equal. Decision record: `docs/adr/0009-hook-single-dispatch.md`.
 `plugin/crew/hooks/scripts/crew_hook.py` (620 lines) is the dispatcher the launchers run. Its
 `TABLE` (`:65`) is 18 rows (`Row`: event, matcher, script, extra, timeout, guard, twin, codex) over
 **14** distinct `.sh` scripts. Only `promote-gate.ps1` is still a `.ps1` twin in the directory; the other twins were deleted in L-0867 and L-0869, so `select` (`plugin/crew/hooks/scripts/crew_hook.py:140`) takes a twin only when `exists()` finds it and a `PowerShell` call otherwise runs the `.sh`, which Windows runs under Git Bash. The `twin=` names still in `TABLE` for `cloud-guard` and `env-guard` (`:73-74`) point at deleted files and are inert.
-DERIVED (crew 1.3.41): `promote-gate.sh` (`plugin/crew/hooks/scripts/promote-gate.sh`, 346 lines) decides nothing itself any more. After the PowerShell hand-off, the no-map opt-out and `crew_py`, it runs `_promote_gate.py` once (`:153`) and maps its exit status: `0` allow, `2` block (message already written), `10+N` the containment match could not read the map and `20+N` the pre-deploy check could not be evaluated (the shell writes the framing around the reason, `:166-188`, so `sabotage.py`'s two `ENV_STATUS` / `VERDICT_STATUS` mutations still bite), anything else a block. `_promote_gate.py` imports `_promote_match.py` (the containment heredoc), `_promote_verdict.py` (the PASS-row, rollback and marker heredoc), `_promote_dispatch.py`, `_promote_tree.py`, `_promote_github.py` and `_promote_review.py`; its deadline is `Clock.deadline` = the shell's start (`CREW_GATE_START`) + `deadline_seconds(None, configured_seconds())`, i.e. `promote.deadlineSeconds` clamped to the row's `TABLE` timeout less `REAP` 2, else that timeout less `DEFAULT_MARGIN` 4. JUDGEMENT: the fixed 16 s `GATE_DEADLINE` left in the shell belongs to the jq fallback alone. `_promote_fast.py` is gone; its allow fast path is `Gate.provably_no_deploy`.
+DERIVED (crew 1.3.41): `promote-gate.sh` (`plugin/crew/hooks/scripts/promote-gate.sh`, 382 lines) decides nothing itself any more. After the PowerShell hand-off, the no-map opt-out and `crew_py`, it runs `_promote_gate.py` once for a Bash call (`:188`) and maps its exit status: `0` allow, `2` block (message already written), `10+N` the containment match could not read the map and `20+N` the pre-deploy check could not be evaluated (the shell writes the framing around the reason, `:199-219`, so `sabotage.py`'s two `ENV_STATUS` / `VERDICT_STATUS` mutations still bite), anything else a block. `_promote_gate.py` imports `_promote_match.py` (the containment heredoc), `_promote_verdict.py` (the PASS-row, rollback and marker heredoc), `_promote_dispatch.py`, `_promote_tree.py`, `_promote_github.py` and `_promote_review.py`; its deadline is `Clock.deadline` = the shell's start (`CREW_GATE_START`) + `deadline_seconds(None, configured_seconds())`, i.e. `promote.deadlineSeconds` clamped to the row's `TABLE` timeout less `REAP` 2, else that timeout less `DEFAULT_MARGIN` 4. JUDGEMENT: the fixed 16 s `GATE_DEADLINE` left in the shell belongs to the jq fallback alone. `_promote_fast.py` is gone; its allow fast path is `Gate.provably_no_deploy`.
+DERIVED (CLDDEV-333): `_promote_gate.py --language powershell` runs `PowerShellGate`, a subclass of `Gate` in the same file that takes its directory records and its map reading from `plugin/crew/hooks/scripts/_promote_ps.py`. It decides with 0 or 2; the only other status is `crew_selflimit`'s 124, no decision. It keeps a link's own name, as PowerShell does (`..` leaves the link, not its target). `promote-gate.ps1` still judges a `PowerShell` call when `OS` is `Windows_NT`, and `plugin/crew/tests/test_promote_gate_powershell_parity.py` compares the two.
+DERIVED (CLDDEV-334): `promote-gate.sh` passes the option for any other `PowerShell` call (`plugin/crew/hooks/scripts/promote-gate.sh:101-114`, `judge_powershell` at `:177`), because `promote-gate.ps1` exits 0 unless `OS` is `Windows_NT`. With no PowerShell on PATH, or no `.ps1` beside it, the Bash reading runs first as before and both must pass. The dispatcher selects no promote row for `PowerShell` off Windows, so only a direct run reaches this.
 Row counts per event, with the registration timeout `event_timeout` gives (largest row + `EVENT_SLACK`
 10, `:44`):
 
@@ -313,21 +315,21 @@ itself down by OS (CLAUDE.md's own landmine). Since L-0850 the registered
 launchers did stand themselves down by OS until crew 1.3.60 (`crew-hook.sh` exited 0 on Windows,
 `crew-hook.ps1` exits 0 elsewhere); now only the bash launcher is registered, so one flavour runs per event;
 the claim stays in `notify` and `handoff-write` (re-checked by grep at
-`8f2267e60`: `notify.sh:40`, `handoff-write.sh:40`) as defence in depth, its
+`8f2267e60`; since CLDDEV-335 `notify`'s is taken inside `crew_notify.py`) as defence in depth, its
 premise below is the pre-L-0850 one and is not re-derived. For a **blocking** hook
 (scope-guard, completion-audit, cloud-guard, role-write-guard, approval-hook,
 verify-gate) that is only wasted latency and both flavours still run — a
 claim would let whichever flavour lost its python decide alone, which is
 worse than the duplicate cost. For a hook that only **emits** (a chat ping,
-a handoff skeleton), it is a visible duplicate, so `notify.sh` and
+a handoff skeleton), it is a visible duplicate, so `crew_notify.py` (`_claim`) and
 `handoff-write.sh` (confirmed by `grep -rl event_claim`) take a claim before
 emitting: one atomic `O_CREAT|O_EXCL` file per generation
 (`plugin/crew/hooks/scripts/event_claim.py:29-38`), so both flavours racing
 for the same event have exactly one winner.
 Since T-0051 `notify.sh` is a thin wrapper (its `notify.ps1` twin was deleted in
-L-0727 slice 3, L-0867; on Windows the dispatcher runs the `.sh` under Git Bash): it keeps the claim and
-hands the payload to `plugin/crew/hooks/scripts/crew_notify.py` (`hook`,
-`send`, `config`), which owns the config layering (`resolve_config`, so a
+L-0727 slice 3, L-0867; on Windows the dispatcher runs the `.sh` under Git Bash). Since CLDDEV-335 it
+only finds the project and a python and runs `plugin/crew/hooks/scripts/crew_notify.py entry`, which
+takes the claim, calls `hook` or `send`, and owns the config layering (`resolve_config`, so a
 lane worktree reads the main checkout's config), the `notification_type`
 filter, the subject line, the dedupe and episode records under
 `<git-common-dir>/crew/notify/`, and the Telegram/Teams send. DERIVED:
@@ -2068,12 +2070,12 @@ was discarded before the next call regardless.
 - **`crew_py_strict` is now the majority resolver, not a five-caller
   exception.** Grepping every `.sh` under `plugin/crew/hooks/scripts/` for
   `crew_py_strict` (excluding its own definition in `_common.sh`, and counting only call sites
-  that run it, `$(crew_py_strict)`) finds it in **12** scripts at bdde58724: `notify.sh` and `handoff-write.sh` (each as
+  that run it, `$(crew_py_strict)`) finds it in **11** scripts (12 at bdde58724; `notify.sh` left with CLDDEV-335): `handoff-write.sh` (as
   `CLAIM_PY`), `context-watch.sh`, `approval-hook.sh`, `crew-context.sh`, `cloud-guard.sh`, `env-guard.sh`,
   `platform-sync.sh`, `scope-guard.sh`, `auto-clear.sh`, `verify-gate.sh`
   (two call sites, `PY` at `:1322` and `SHIM_PY` at `:2262`), and
   `completion-audit.sh:71`; `role-write-guard.sh` keeps its own private copy. **Three scripts still call plain
-  `crew_py()`**: `promote-gate.sh:143`, `notify.sh:13` and `handoff-write.sh:103` (`handoff-read.sh` calls neither now), plus
+  `crew_py()`**: `promote-gate.sh:143`, `notify.sh:14` and `handoff-write.sh:103` (`handoff-read.sh` calls neither now), plus
   four more plain call sites *within* `verify-gate.sh` itself
   (`PRICE_PY` at `:37`, `REPORT_PY` at `:793`, `FP_PY` at `:919`,
   `SCOPE_PY` at `:1260`) that degrade to a no-op or a narrower error rather
@@ -3519,7 +3521,7 @@ JUDGEMENT (carried, not re-verified at `bdde58724`, L-0928): the behaviour prose
 - `plugin/crew/hooks/scripts/role-write-guard.sh:380` — where the strict
   private-resolver result feeds the guard's fail-closed fallback.
 - `plugin/crew/hooks/scripts/event_claim.py` — no single entry point read
-  this pass beyond the module docstring; called from `notify.sh` and
+  this pass beyond the module docstring; called from `crew_notify.py` and
   `handoff-write.sh` only.
 - `plugin/crew/hooks/scripts/crew_context.py:124` — `load_crew_config`, the
   one function that reads `crew.json` before `config.json`.

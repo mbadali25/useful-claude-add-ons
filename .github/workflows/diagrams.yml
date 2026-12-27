@@ -30,6 +30,7 @@ on:
     paths:
       - 'docs/diagrams/**'
       - 'plugin/crew/skills/crew-diagrams/scripts/render.sh'
+      - 'plugin/crew/skills/crew-diagrams/scripts/render_diagrams.py'
       - 'plugin/crew/skills/crew-diagrams/scripts/diagram_doc.py'
       - 'plugin/crew/skills/crew-diagrams/scripts/diagram_check.py'
       - 'plugin/crew/hooks/scripts/crew_diagrams.py'

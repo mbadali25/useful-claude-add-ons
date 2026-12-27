@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """The fan-in for crew's sharded Windows CI: pass only when nothing was lost.
 
-    python3 scripts/check-windows-shards.py --shards 10 --slow-shards 3 --wallclock-parts 3 \
+    python3 scripts/check-windows-shards.py --shards 12 --slow-shards 3 --wallclock-parts 3 \
         --artifacts <dir> --decide-result <result> --run <true|false> --event <event_name> \
-        [--draft <true|false>] --job default=<result> --job slow=<result> --job wallclock=<result>
+        --job default=<result> --job slow=<result> --job wallclock=<result>
 
 `.github/workflows/pytest-crew.yml` splits the Windows half of
 `crew-shell-matrix` into parallel jobs: the default set in `--shards` groups
 and the `slow` set in `--slow-shards` groups (both by pytest-split), and the
-`wallclock` set in `--wallclock-parts` parts that one job runs one after
-another, each uploading before the next. Branch protection
+`wallclock` set in `--wallclock-parts` parts, each a job of its own that runs
+its tests serially. Branch protection
 requires ONE check, `crew-shell-matrix (windows-latest)`, and that check is the
 job that runs this script. So this script is the only thing standing between a
 lost test and a green required check, and it fails closed: anything it cannot
@@ -18,11 +18,10 @@ read, find or match is a failure, never a pass.
 It passes when either
 
 - the decide job succeeded and said `run=false` on a `pull_request` (a PR
-  that changes nothing under plugin/crew/ or the workflow, or a draft, whose
-  run reports under a name that is not the required check), and every Windows
+  that changes nothing under plugin/crew/ or the workflow), and every Windows
   job was skipped; or
 - the decide job succeeded and said `run=true`, every Windows job's result is
-  `success`, and each split set's shards together ran exactly that set -- the
+  `success`, nothing is newly skipped (check-test-skips.py), and each split set's shards ran exactly that set -- the
   default set across `crew-windows-default-<k>/` (k = 1..shards), the slow
   set across `crew-windows-slow-<k>/` (k = 1..slow-shards) and the wallclock
   set across `crew-windows-wallclock-<k>/` (k = 1..wallclock-parts), each
@@ -40,8 +39,7 @@ It passes when either
 
   An unsplit `crew-windows-default/`, `crew-windows-slow/` or
   `crew-windows-wallclock/` artifact (the layouts before each set was split)
-  is unexpected: a stale job uploading one
-  fails the gate rather than being ignored beside the shards.
+  is unexpected: a stale job uploading one fails the gate rather than being ignored.
 
 JUnit records (classname, name), not node ids. A node id is mapped the way
 pytest's junitxml does it (`_pytest.junitxml.mangle_test_address`): the file
@@ -56,6 +54,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import importlib.util
 import os
 import re
 import sys
@@ -223,6 +222,19 @@ def check_partition(artifacts: str, shards: int, set_name: str = "default",
     return problems
 
 
+def check_skips(artifacts: str) -> list:
+    """A skipped test is in the JUnit, so check_partition counts it as run. This
+    fails one that is not on the recorded list (CLDDEV-331)."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "check-test-skips.py")
+    spec = importlib.util.spec_from_file_location("check_test_skips", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    problems, notices = module.check_skips(artifacts)
+    for notice in notices:
+        print(f"::notice::{escape_annotation(notice)}")
+    return problems
+
+
 def _job(text: str) -> tuple:
     name, sep, result = text.partition("=")
     if not sep or not name:
@@ -239,8 +251,6 @@ def parse_args(argv):
     ap.add_argument("--decide-result", required=True)
     ap.add_argument("--run", required=True)
     ap.add_argument("--event", required=True, help="github.event_name")
-    ap.add_argument("--draft", choices=("true", "false", ""), default="",
-                    help="github.event.pull_request.draft; empty on a non-PR event")
     ap.add_argument("--job", type=_job, action="append", required=True,
                     help="NAME=RESULT for every Windows job; repeat")
     args = ap.parse_args(argv)
@@ -275,9 +285,6 @@ def main(argv=None) -> int:
         if ran:
             problems.append("the decide job said skip, but these jobs did not skip: "
                             + ", ".join(ran))
-        elif args.draft == "true":
-            print("::notice::The Windows jobs were SKIPPED, not passed: this PR is a draft. "
-                  "Marking it ready for review runs them on the same head.")
         else:
             print("::notice::crew-shell-matrix (windows-latest) SKIPPED, not passed: this PR "
                   "changes nothing under plugin/crew/ or .github/workflows/pytest-crew.yml. "
@@ -289,6 +296,7 @@ def main(argv=None) -> int:
         problems += check_partition(args.artifacts, args.shards, "default")
         problems += check_partition(args.artifacts, args.slow_shards, "slow")
         problems += check_partition(args.artifacts, args.wallclock_parts, "wallclock")
+        problems += check_skips(args.artifacts)
     for problem in problems:
         print(f"::error::{escape_annotation(problem)}")
     if problems:

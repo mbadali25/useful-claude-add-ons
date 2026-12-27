@@ -18,6 +18,8 @@ import threading
 
 import pytest
 
+import repo_template
+
 # Sentinel exit code for the bash probe. Any value a failing-to-launch bash
 # would not produce on its own: 127 is "command not found", 126 is "found but
 # not executable", 1 and 2 are ordinary script failures.
@@ -1001,6 +1003,16 @@ def resolve_pwsh():
     return _PWSH
 
 
+def resolve_windows_powershell():
+    """Windows PowerShell 5.1, or None off Windows. Only for a suite that compares
+    a `.ps1` on both PowerShells; everything else asks `resolve_pwsh`."""
+    if os.name != "nt":
+        return None
+    path = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32",
+                        "WindowsPowerShell", "v1.0", "powershell.exe")
+    return path if os.path.isfile(path) else None
+
+
 # --- per-test pwsh startup-profile isolation (L-0557) -------------------------
 #
 # pwsh reads `$XDG_CACHE_HOME/powershell/StartupProfileData-NonInteractive` at
@@ -1579,21 +1591,26 @@ def _git(root, *args):
     )
 
 
+def _build_repo(root):
+    """The committed part of `make_repo`; copied per test by `repo_template`."""
+    root.mkdir(parents=True, exist_ok=True)
+    _git(root, "init", "-q")
+    _git(root, "config", "user.email", "test@example.invalid")
+    _git(root, "config", "user.name", "Test")
+    (root / "README.md").write_text("fixture\n", encoding="utf-8")
+    _git(root, "add", "README.md")
+    _git(root, "commit", "-q", "-m", "fixture")
+
+
 def make_repo(tmp_path, config=None, metrics=None, codemap=None,
               work_ticket=None, handoff=False, graph=False, git=True,
               graph_sha="head"):
     """Write a synthetic crew repo under tmp_path and return its root."""
     root = tmp_path / "repo"
+    if git:
+        repo_template.make("crew", _build_repo, root)
     (root / ".crew").mkdir(parents=True)
     (root / ".work").mkdir(parents=True)
-
-    if git:
-        _git(root, "init", "-q")
-        _git(root, "config", "user.email", "test@example.invalid")
-        _git(root, "config", "user.name", "Test")
-        (root / "README.md").write_text("fixture\n", encoding="utf-8")
-        _git(root, "add", "README.md")
-        _git(root, "commit", "-q", "-m", "fixture")
 
     if config is not None:
         (root / ".crew" / "config.json").write_text(

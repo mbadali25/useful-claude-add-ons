@@ -8,7 +8,9 @@ commands bash runs, and the guard must judge them.
 guard judges each as text with a trust command there. `test_bash_runs_the_hidden_line` gives the
 same shapes to a real bash with a harmless `echo` there, which proves that the line does run.
 """
+import itertools
 import os
+import random
 import shutil
 import subprocess
 
@@ -211,3 +213,49 @@ def test_the_scan_is_linear():
     """A long run of quotes and comments is read once."""
     command = "echo 'a' \"b\" # c'\n" * 4000 + _REAL
     assert scope_guard._strip_heredocs(command, "Bash", "prose").count(_GRANT) == 0  # pylint: disable=protected-access
+
+
+def every_character(text, tool):
+    """`_openers` as it was before CLDDEV-322: one character at a time."""
+    escape = "\\" if tool == "Bash" else "`"
+    quote, dollar, index, found = None, None, 0, []
+    while index < len(text):
+        char = text[index]
+        if quote == "'":
+            quote = None if char == "'" else quote
+        elif quote == "$'":
+            if char == "\\":
+                index += 1
+            elif char == "'":
+                quote = None
+        elif char == escape:
+            index += 1
+        elif text.startswith("$(", index):
+            found.append(index + 2)
+            index += 1
+        elif char == "$":
+            dollar = index
+        elif char == "`" and tool == "Bash":
+            found.append(index + 1)
+        elif char in "({" and quote is None:
+            found.append(index + 1)
+        elif char == '"':
+            quote = None if quote == '"' else '"'
+        elif char == "'" and quote is None:
+            quote = "$'" if tool == "Bash" and dollar == index - 1 else "'"
+        index += 1
+    return found
+
+
+@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
+def test_openers_are_the_same_as_one_character_at_a_time(tool):
+    """`_openers` goes from one character that matters to the next (CLDDEV-322)."""
+    openers, opened = scope_guard._openers, 0  # pylint: disable=protected-access
+    texts = ["".join(chars) for size in range(5) for chars in itertools.product("\\`$({\"'a", repeat=size)]
+    rng = random.Random(322)
+    texts += ["".join(rng.choices("\\`$({\"')} \na", k=rng.randint(5, 40))) for _ in range(20_000)]
+    for text in texts:
+        expected = every_character(text, tool)
+        assert openers(text, tool) == expected, text
+        opened += bool(expected)
+    assert opened > 5_000

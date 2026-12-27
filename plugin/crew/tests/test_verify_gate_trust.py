@@ -476,7 +476,7 @@ def test_gate_a_worktree_whose_main_checkout_git_cannot_name_is_unknown(tmp_path
     (lane / ".git").write_text("gitdir: " + str(tmp_path / "gone") + "\n", encoding="utf-8")
     with open(_SH, encoding="utf-8") as handle:
         text = handle.read()
-    start = text.index("gate_safe_path() {")
+    start = text.index("gate_dir_outside() {")
     end = text.index("\ngate_trust_check() {")
     end = text.index("\n}\n", end + 1) + 3
     body = text[start:end]

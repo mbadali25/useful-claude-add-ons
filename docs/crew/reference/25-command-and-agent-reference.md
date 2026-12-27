@@ -23,7 +23,7 @@ entry, and `crew-hook.ps1` is only Codex's `commandWindows`), and the launcher s
 | `verify-gate.sh` / `.ps1` | `Stop` | Runs the checks the changed paths map to that fit `verify.stopBudgetSeconds`; fails the turn on red, on a changed path with no rule, or on a deploy that recorded no promotion row - never on a deferral alone: a rule over the budget on its own is named NOT VERIFIED, deferred to CI (L-0710). A turn where 0 rules ran says so and writes no verified marker. A rule passes only on a completion record its wrapper writes; a killed, never-started or unrecorded rule is FAILED as COULD NOT TELL (T-0082). Stands down while an emergency lane is open (§24), recording what did not run. Since 1.2.39 (L-0796) the Stop path is quiet: one verdict line (`FAILED n cmd \| PASSED n cmd \| NOT VERIFIED n item(s) (...) \| credited n \| budget \| detail: .crew/.verify-gate.log`), then every failure verbatim, and the pricing, reach, deferral, tree-credit, env-pin and timing lines go to `.crew/.verify-gate.log`; a repeat of the same failure in the same session prints one `unchanged since last Stop` line naming the log (still exit 2). `--verbose` / `CREW_VERIFY_VERBOSE=1` restores the full text; `--ci`, `--all` and `--price` are always verbose |
 | `context-watch.sh` / `.ps1` | `Stop` | Measures window occupancy from the transcript; asks for a handoff once per session at the later of `warnAt` and `reserveTokens` remaining, or instructs a wrap-up (always on); with `context.autoClear.wrapUp` armed, sends the wrap-up procedure and feeds a refused wrap-up back once |
 | `handoff-write.sh` / `.ps1` | `PreCompact` | Snapshots the transcript, writes a skeleton handoff |
-| `notify.sh` / `.ps1` | `Notification` (`hook`) | Thin wrappers around `crew_notify.py`: a `question` ping for the permission and elicitation types only, never `idle_prompt`, one per waiting episode. `/crew:promote` calls `notify.sh deploy ... --outcome` itself. Outbound only; never reads. |
+| `notify.sh` | `Notification` (`hook`) | Finds a python and runs `crew_notify.py entry`: a `question` ping for the permission and elicitation types only, never `idle_prompt`, one per waiting episode. `/crew:promote` calls `notify.sh deploy ... --outcome` itself. Outbound only; never reads. |
 
 **Registration and dispatch.** `hooks.json` has no hook script paths in it: eight events, two entries each.
 `crew_hook.TABLE` is the contract for what a launcher runs (event, matcher, script, argument, timeout,
@@ -229,6 +229,10 @@ notice — nothing ran, which is said rather than reported as a pass. That job
 runs only when started by hand (`workflow_dispatch`, the Actions tab): it no
 longer runs on pull requests while the API credits are empty.
 
+Both scripts are thin: each finds a Python (3.6 or later) and the `claude` its
+shell would run, then starts `scripts/run_plugin_evals.py`, which holds the
+logic. Without a working Python they exit 1 before any billed call.
+
 Before the first case, both scripts check that `claude plugin --help` lists
 `eval`. A `claude` that lacks it (or whose `plugin --help` fails) stops the run
 with exit 3, naming the binary's path and `claude --version` and printing the
@@ -251,7 +255,8 @@ Both scripts default to `--threshold 1.0`, `--max-cost-usd 15`, `--trust-plugin`
 `EVAL_OUTPUT_DIR`. A case passes only with a scored result that run wrote: a
 non-zero exit, or an exit 0 with an empty or errored `cases` array, fails the
 run. `scripts/_test/plugin-evals-runner.py` checks both scripts against a stub
-`claude`. `claude plugin eval` also
+`claude`, and against frozen copies of the scripts from before the logic moved to
+Python. `claude plugin eval` also
 writes its own `aggregate-result.json` + `report.html` per run under
 `plugin/crew/evals/results/<timestamp>/`, which is gitignored — see
 [Read the results](https://code.claude.com/docs/en/plugin-evals#read-the-results)
@@ -280,14 +285,16 @@ the correct capture form (`DB_PASS=$(...)`) and misses the wrong one. So a `Powe
 row's PowerShell twin when the file exists — `promote-gate.ps1` is the only one left (L-0727 slice 3 deleted `cloud-guard.ps1` and `env-guard.ps1`) — and
 `cloud_guard.py` and `env_guard.py` keep a stand-down for a twin that exists (dead code now); every other
 call, and every `PowerShell` call to a row whose twin is absent (`cloud-guard`, `env-guard`, `scope-guard`), is
-judged by the `.sh`. The ten twins of slice 3 are deleted; slice 4 (L-0869) deleted the four harness twins (`verify-gate`, `completion-audit`, `scope-guard`, `approval-hook`), so `promote-gate.ps1` and `crew-hook.ps1` are the only hook `.ps1` files left.
+judged by the `.sh`. The ten twins of slice 3 are deleted; slice 4 (L-0869) deleted the four harness twins (`verify-gate`, `completion-audit`, `scope-guard`, `approval-hook`), so `promote-gate.ps1` and `crew-hook.ps1` are the only hook `.ps1` files left. `promote-gate.ps1` decides only when `OS` is `Windows_NT`; `promote-gate.sh` judges any other `PowerShell` call it is given itself, read as PowerShell (CLDDEV-334).
 
 Two things worth knowing:
 
 - **A bare `command` string with no `shell` field goes to Git Bash on Windows**, and since crew 1.3.60 that is the
   only registration: the `shell: powershell` entry cost about 0.4 s of PowerShell start-up per hook and ran every
-  guard a second time. If Git Bash cannot start the hook, Claude Code reports a non-blocking hook error (the
-  PowerShell entry used to refuse the call); Claude Code itself needs Git Bash on Windows.
+  guard a second time. So on Windows crew needs Git for Windows and Claude Code 2.1.299 or later. With no Git
+  Bash the command runs in PowerShell and fails: from 2.1.299 a `PreToolUse` guard that fails this way blocks the
+  tool call, and before that the call went through unguarded. The changelog names `PreToolUse` and
+  `PermissionRequest` only, so do not count on it for `UserPromptSubmit` or `Stop`.
 - **With no python on Windows** an armed repo is refused on the same three events and an unarmed one is not,
   except that a `PreToolUse` write by a restricted or unreadable role is still refused (the config-independent
   fallback the deleted `role-write-guard.ps1` always had).

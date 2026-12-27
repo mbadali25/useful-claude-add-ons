@@ -13,6 +13,8 @@ train was cut from.
 import hashlib
 import subprocess
 
+import repo_template
+
 _EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 _BODY = (f"tree {_EMPTY_TREE}\n"
          "author Train Base <train-base@example.invalid> 1700000000 +0000\n"
@@ -33,3 +35,17 @@ def seed_train_base(root):
     git("update-ref", "refs/remotes/origin/main", TRAIN_BASE)
     git("reset", "-q", "--hard", "HEAD")
     return TRAIN_BASE
+
+
+def train_base_repo(root, *init, config=()):
+    """A repository at `root` whose one commit is TRAIN_BASE: `git init -q *init`,
+    the fixture identity (T <t@example.invalid>), each (key, value) of `config`,
+    then `seed_train_base`. A copy of the one built first (`repo_template`)."""
+    def build(where):
+        where.mkdir(parents=True, exist_ok=True)
+        for args in (("init", "-q", *init), ("config", "user.email", "t@example.invalid"),
+                     ("config", "user.name", "T"), *(("config", *pair) for pair in config)):
+            subprocess.run(("git",) + args, cwd=where, check=True, capture_output=True,
+                           stdin=subprocess.DEVNULL)
+        seed_train_base(where)
+    return repo_template.make(("train-base", init, tuple(config)), build, root)

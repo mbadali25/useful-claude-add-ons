@@ -189,7 +189,9 @@ to about thirty processes (18 bash, 6 python3, 3 git) because every `.sh` row st
 1. **Eight registrations**, the bash launcher only. `crew-hook.sh` no longer stands down on Windows (the
    build-triple stand-down of 1.3.46 is gone) and `crew-hook.ps1` is only Codex's `commandWindows`. Claude
    Code needs Git Bash on Windows, so the registration can start there; if it cannot, the hook is a
-   non-blocking error where the PowerShell entry used to refuse the call.
+   non-blocking error where the PowerShell entry used to refuse the call. (Corrected 2026-12-25, CLDDEV-331:
+   Claude Code has not needed Git for Windows since 2.1.120, crew still does. Since 2.1.299 a `PreToolUse` hook
+   that cannot start without it blocks the call, so crew needs 2.1.299 or later on Windows.)
 2. **A direct route** (`DIRECT` in `crew_hook.py`, Windows by default, `CREW_HOOK_DIRECT=0` to turn off):
    the dispatcher runs the Python file behind the hot `.sh` rows and believes the run only for an exit the
    wrapper passes through unchanged; any other exit, a failed launch or a missing file runs the wrapper.

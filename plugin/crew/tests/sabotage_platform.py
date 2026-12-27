@@ -77,6 +77,18 @@ PLATFORM_ONLY = {
     "a displaced move back says moved back without checking the inode":
         (frozenset({"linux", "darwin"}), "its target test is skipped on Windows: "
                                          "the link-then-park move is POSIX's"),
+    **dict.fromkeys((
+        "scope guard: a drive letter needs a slash after it (CLDDEV-328)",
+        "scope guard: a drive is written without its slash (CLDDEV-328)",
+        "scope guard: a drive is read before its path is folded (CLDDEV-328)",
+        "scope guard: a drive under /proc is not known (CLDDEV-328)",
+        "scope guard: a folder changed to is not read as a drive (CLDDEV-328)",
+        "scope guard: a cmd switch is read as a drive (CLDDEV-328)",
+        "scope guard: cmd is a command wherever it stands (CLDDEV-328)",
+        "scope guard: a cmd switch is looked for once the quotes are gone (CLDDEV-328)",
+        "scope guard: a command that gives cmd another meaning is not seen (CLDDEV-328)",
+        "scope guard: a PowerShell switch is read as a drive (CLDDEV-328)",
+    ), (_WIN, "only Git Bash on Windows reads `/c` as a drive, so its target test is skipped elsewhere")),
 }
 
 _VERIFY_SH = os.path.join(CREW, "hooks", "scripts", "verify-gate.sh")

@@ -104,6 +104,16 @@ def _stub_scripts(tmp_path, body):
     return scripts
 
 
+def _copied_scripts(tmp_path, *left_out):
+    """A copy of the hook scripts a test may change, beside the graph scripts they import."""
+    plugin = tmp_path / "plugin"
+    skip = shutil.ignore_patterns("_test", "__pycache__", *left_out)
+    shutil.copytree(_SCRIPTS, plugin / "hooks" / "scripts", ignore=skip)
+    graph = pathlib.Path("skills") / "crew-graph" / "scripts"
+    shutil.copytree(_SCRIPTS.parents[1] / graph, plugin / graph, ignore=skip)
+    return plugin / "hooks" / "scripts"
+
+
 def _stub_run(tmp_path, body):
     scripts = _stub_scripts(tmp_path, body)
     root = tmp_path / "repo"
@@ -146,6 +156,159 @@ def test_a_missing_gate_blocks(tmp_path):
 def test_a_gate_that_cannot_start_blocks(tmp_path):
     got, err = _stub_run(tmp_path, "raise SystemExit('syntax is fine, the interpreter is not')\n")
     assert got == 2, err
+
+
+# --- 2b. a PowerShell call the .ps1 does not judge (CLDDEV-334) ------------------
+#
+# promote-gate.ps1 answers 0 unless OS is Windows_NT, so the shell hands it a call
+# only then. Every other PowerShell call is judged here, read as PowerShell; where
+# the shell used to read it as Bash (no PowerShell on PATH, or no .ps1 beside it)
+# that reading still counts as well, so nothing it refused is allowed.
+
+_BLOCKED_AS_BASH_ONLY = 'echo "a\\"; git status; deploy-stg'      # a backslash escapes nothing in PowerShell
+_BLOCKED_AS_POWERSHELL_ONLY = "deploy-stg; Pop-Location"
+_OPEN = {"marker": False}
+
+
+def _path_less(tmp_path, *names):
+    """A PATH on which no program of `names` (matched by prefix) is found."""
+    def skip(name):
+        return re.match(rf"({'|'.join(names)})[0-9.]*(\.exe|\.cmd|\.bat)?$", name, re.I) is not None
+    if os.name != "nt":
+        dest = tmp_path / "less-bin"
+        dest.mkdir()
+        return str(crew_fixtures.link_path_dirs(str(dest), skip=skip))
+    kept = [d for d in os.environ["PATH"].split(";")
+            if os.path.isdir(d) and not any(skip(name) for name in os.listdir(d))]
+    return ";".join(kept)
+
+
+def _ps_run(tmp_path, command, *, state=None, tool="PowerShell", os_name=None, path=None, twin=True,
+            python=True, gate=None, before=None, **extra):
+    """promote-gate.sh on one call. PowerShell is on PATH unless `path` says otherwise."""
+    scripts = _SCRIPTS
+    if gate is not None:
+        scripts = _stub_scripts(tmp_path, gate)
+        if twin:
+            shutil.copyfile(_SCRIPTS / "promote-gate.ps1", scripts / "promote-gate.ps1")
+    elif not twin:
+        scripts = _copied_scripts(tmp_path, "promote-gate.ps1")
+    root, _, _, _ = corpus.build(tmp_path, corpus.case("ps", command, 0, state=state or _OPEN))
+    marker = root / ".crew" / ".deploy-in-flight"
+    if before is not None:
+        marker.write_text(before, encoding="utf-8", newline="\n")
+    env = _env(tmp_path, root)
+    env.pop("OS", None)
+    if os_name is not None:
+        env["OS"] = os_name
+    if not python:
+        del env["CREW_PYTHON"]
+    if path is None:
+        crew_fixtures.write_shim(tmp_path / "ps-bin", "pwsh")
+        path = crew_fixtures.shell_path("sh", [tmp_path / "ps-bin"])
+    env["PATH"] = path
+    body = {"tool_name": tool, "cwd": str(root), "tool_input": dict({"command": command}, **extra)}
+    proc = subprocess.run([_BASH, (scripts / "promote-gate.sh").as_posix()], input=json.dumps(body).encode(),
+                          capture_output=True, env=env, cwd=str(root), check=False, timeout=170)
+    left = marker.read_text(encoding="utf-8").strip() if marker.exists() else None
+    return proc.returncode, _text(proc.stderr), left
+
+
+@needs_bash
+@pytest.mark.parametrize("os_name", [None, "", "Linux"], ids=["unset", "empty", "another"])
+@pytest.mark.parametrize("command", ["deploy-prod", "Set-Location docs; cd ..; deploy-prod"],
+                         ids=["plain", "after-set-location"])
+def test_a_powershell_deploy_blocks_when_os_is_not_windows(tmp_path, os_name, command):
+    code, err, left = _ps_run(tmp_path, command, os_name=os_name)
+    assert code == 2, err
+    assert "has no all-pass row" in err, err
+    assert left is None
+
+
+@needs_bash
+def test_that_call_is_read_as_powershell(tmp_path):
+    code, err, left = _ps_run(tmp_path, _BLOCKED_AS_POWERSHELL_ONLY)
+    assert code == 2 and "changes directory after" in err, err
+    assert left is None
+
+
+@needs_bash
+@pytest.mark.parametrize("command", ["Get-Date", "git status", "$x = Get-Date; $x", _BLOCKED_AS_BASH_ONLY],
+                         ids=["get-date", "git-status", "a-variable", "met-preconditions"])
+def test_a_powershell_call_with_nothing_against_it_is_allowed(tmp_path, command):
+    code, err, left = _ps_run(tmp_path, command)
+    assert code == 0, err
+    assert (left or "").startswith("staging ") is ("deploy-stg" in command), left
+
+
+@needs_bash
+def test_a_powershell_call_in_a_repository_with_no_map_is_allowed(tmp_path):
+    assert _ps_run(tmp_path, "deploy-prod", state={"no_map": True})[0] == 0
+
+
+@needs_bash
+@pytest.mark.parametrize("missing", ["powershell", "twin"])
+@pytest.mark.parametrize("command,why", [
+    ("deploy-prod", "has no all-pass row"),
+    (_BLOCKED_AS_POWERSHELL_ONLY, "changes directory after"),
+    (_BLOCKED_AS_BASH_ONLY, "PROMOTION BLOCKED"),
+], ids=["either", "powershell-only", "bash-only"])
+def test_with_no_hand_off_possible_both_readings_must_pass(tmp_path, missing, command, why):
+    """The shell read this call as Bash. What that refused stays refused, and a
+    block by either reading leaves no in-flight marker."""
+    where = {"path": _path_less(tmp_path, "pwsh", "powershell")} if missing == "powershell" else {"twin": False}
+    code, err, left = _ps_run(tmp_path, command, **where)
+    assert code == 2 and why in err, err
+    assert left is None
+
+
+@needs_bash
+def test_a_block_by_the_second_reading_keeps_an_earlier_marker(tmp_path):
+    code, err, left = _ps_run(tmp_path, _BLOCKED_AS_POWERSHELL_ONLY, twin=False, before="prod abc1234\n")
+    assert code == 2, err
+    assert left == "prod abc1234"
+
+
+@needs_bash
+def test_both_readings_that_pass_allow(tmp_path):
+    code, err, left = _ps_run(tmp_path, "deploy-stg", twin=False)
+    assert code == 0, err
+    assert left.startswith("staging ")
+
+
+@needs_bash
+@pytest.mark.parametrize("command", ["deploy-prod", _BLOCKED_AS_BASH_ONLY], ids=["either", "bash-only"])
+def test_a_bash_call_that_only_mentions_powershell_is_still_read_as_bash(tmp_path, command):
+    code, err, left = _ps_run(tmp_path, command, tool="Bash", description="PowerShell")
+    assert code == 2, err
+    assert left is None
+
+
+@needs_bash
+def test_a_powershell_deploy_with_no_python_blocks(tmp_path):
+    code, err, _ = _ps_run(tmp_path, "deploy-prod", python=False,
+                           path=_path_less(tmp_path, "pwsh", "powershell", "python", "pythonw", "py"))
+    assert code == 2 and "no usable python" in err, err
+
+
+@needs_bash
+@pytest.mark.parametrize("status", [1, 11, 22, 124, 127])
+def test_a_powershell_reading_that_decides_nothing_blocks(tmp_path, status):
+    code, err, _ = _ps_run(tmp_path, "x", gate=f"import sys\nsys.exit({status})\n")
+    assert code == 2, err
+    assert f"failed to run (exit {status})" in err and "This is not a pass." in err, err
+
+
+@needs_bash
+@pytest.mark.parametrize("os_name", ["Windows_NT", "windows_nt"])
+def test_on_windows_the_hand_off_to_the_ps1_is_unchanged(tmp_path, os_name):
+    """`-ne` ignores case in the .ps1, so the shell does as well."""
+    bin_dir = tmp_path / "ps-bin"
+    crew_fixtures.write_shim(bin_dir, "powershell.exe", sh_body="#!/bin/sh\necho \"handed $*\" >&2\nexit 2\n")
+    code, err, _ = _ps_run(tmp_path, "echo hi", os_name=os_name,
+                           path=crew_fixtures.shell_path("sh", [bin_dir]))
+    assert code == 2, err
+    assert "handed" in err and "promote-gate.ps1" in err, err
 
 
 # --- 3. the spawn count --------------------------------------------------------
@@ -440,12 +603,7 @@ def test_a_dispatch_reader_that_raises_blocks(tmp_path, monkeypatch, capsys):
 def test_a_helper_that_ends_the_interpreter_is_never_an_allow(tmp_path, helper):
     """The helpers are imported now, so a broken or replaced one that calls
     sys.exit(0) must not end the whole gate with an allow nobody decided."""
-    plugin = tmp_path / "plugin"
-    scripts = plugin / "hooks" / "scripts"
-    skip = shutil.ignore_patterns("_test", "__pycache__")
-    shutil.copytree(_SCRIPTS, scripts, ignore=skip)
-    graph = pathlib.Path("skills") / "crew-graph" / "scripts"
-    shutil.copytree(_SCRIPTS.parents[1] / graph, plugin / graph, ignore=skip)
+    scripts = _copied_scripts(tmp_path)
     (scripts / helper).write_text("raise SystemExit(0)\n", encoding="utf-8")
     spec = next(c for c in corpus.CASES if c["name"] == "prod-with-every-precondition-met")
     proc, root, _ = _run(tmp_path / "run", spec, scripts=scripts)

@@ -22,7 +22,7 @@ import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
 import _promote_review
-from _train_base import TRAIN_BASE, seed_train_base
+from _train_base import TRAIN_BASE, train_base_repo
 
 _GATE = r'''import json, pathlib, sys, time
 here = pathlib.Path(__file__).resolve().parent
@@ -98,12 +98,7 @@ class Repo:
 
     def __init__(self, tmp_path, verify, mode="clean", moved=False):
         self.root = tmp_path / "repo"
-        self.root.mkdir()
-        _git(self.root, "init", "-q", "-b", "main")
-        _git(self.root, "config", "user.email", "t@example.invalid")
-        _git(self.root, "config", "user.name", "T")
-        _git(self.root, "config", "commit.gpgsign", "false")
-        seed_train_base(self.root)
+        train_base_repo(self.root, "-b", "main", config=[("commit.gpgsign", "false")])
         _git(self.root, "remote", "add", "origin", "https://github.com/example/repo.git")
         (self.root / ".gitignore").write_text("gate-mode.txt\ngate-argv.jsonl\n.work/\n",
                                               encoding="utf-8")

@@ -413,3 +413,44 @@ def test_an_entry_with_another_ref_does_not_stand_in(flavour, form, ghrepo):
     code, err = tree.run_gate(flavour, ghrepo, _prefix("dev") + f" -f sha={full}" + sep
                               + lead + longer)
     assert code == 0, err
+
+
+# --- CLDDEV-343: a leading byte order mark is not part of the command -------
+
+def _marked(repo, command, marks):
+    """What `_promote_github.py` prints for `command` behind `marks` marks,
+    fed as promote-gate.ps1 feeds it: UTF-8 bytes on stdin."""
+    import os  # pylint: disable=import-outside-toplevel
+    import subprocess  # pylint: disable=import-outside-toplevel
+    import sys  # pylint: disable=import-outside-toplevel
+    helper = tree._SH.parent / "_promote_github.py"  # pylint: disable=protected-access
+    proc = subprocess.run([sys.executable, str(helper), "--shell", "powershell",
+                           "--full", repo.main_full, "--envs", "development", "-"],
+                          input=("\ufeff" * marks + command + "\r\n").encode("utf-8"),
+                          capture_output=True, cwd=repo.main, check=False, timeout=60,
+                          env=dict(os.environ, PYTHONIOENCODING="utf-8"))
+    assert proc.returncode == 0, proc.stderr
+    return proc.stdout.decode("utf-8")
+
+
+@pytest.mark.parametrize("marks", [0, 1])
+def test_a_marked_dispatch_of_the_reviewed_sha_passes(ghrepo, marks):
+    """must-allow: the sha input is HEAD, so the rule has nothing to say."""
+    assert _marked(ghrepo, _prefix("dev") + f" -f sha={ghrepo.main_full}", marks) == ""
+
+
+def test_a_mark_the_pipe_did_not_add_is_refused(ghrepo):
+    """must-block: the pipe adds one mark. A second is the command's own, even
+    in front of the reviewed sha."""
+    out = _marked(ghrepo, _prefix("dev") + f" -f sha={ghrepo.main_full}", 2)
+    assert out.startswith("block\t") and "byte order mark" in out, out
+
+
+@pytest.mark.parametrize("marks", [0, 1, 2])
+def test_a_marked_dispatch_of_another_sha_blocks(ghrepo, marks):
+    """must-block: wrong sha, no sha, and a second dispatch with a wrong sha."""
+    dev, wrong = _prefix("dev"), f" -f sha={ghrepo.wt_full}"
+    for command in (dev + wrong, dev,
+                    f"{dev} -f sha={ghrepo.main_full}; "
+                    + dev.replace("gh ", "& 'gh' ", 1) + wrong):
+        assert _marked(ghrepo, command, marks).startswith("block\t"), command

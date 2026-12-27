@@ -547,6 +547,8 @@ def test_tree_scans_report_an_unreadable_suite_instead_of_skipping_it(tmp_path, 
     ('    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "xdg-cache"))\n', True),
     ('    xdg = tmp_path_factory.mktemp("xdg-cache")\n'
      '    monkeypatch.setenv("XDG_CACHE_HOME", str(xdg))\n', True),
+    ('    xdg = _fresh_dir(tmp_path_factory, "xdg-cache")\n'
+     '    monkeypatch.setenv("XDG_CACHE_HOME", str(xdg))\n', True),
     ('    monkeypatch.setenv("XDG_CACHE_HOME", "/tmp/shared")\n', False),
     ('    monkeypatch.setenv("XDG_CACHE_HOME", "")\n', False),
     ('    monkeypatch.setenv("XDG_CACHE_HOME", os.path.expanduser("~/.cache"))\n', False),
@@ -890,8 +892,8 @@ def test_autouse_fixture_never_hands_two_tests_the_same_cache_dir(_run):
 def test_autouse_fixture_gives_each_test_its_own_cache_dir(tmp_path_factory):
     value = pathlib.Path(os.environ[KEY])
 
-    assert (value.parent == tmp_path_factory.getbasetemp(),
-            value.name.startswith("xdg-cache"), value.is_dir(),
+    assert (value.parent == tmp_path_factory.getbasetemp() / "iso" / "xdg-cache",
+            value.name.isdigit(), value.is_dir(),
             str(value) != crew_fixtures.pwsh_cache_session_dir(),
             str(value) == crew_fixtures._PWSH_CACHE_ROOT) == (  # pylint: disable=protected-access
                 True, True, True, True, True)

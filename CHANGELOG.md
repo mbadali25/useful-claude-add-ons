@@ -45,8 +45,14 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.15: re-bump only - CLDDEV-351 changed one gate message after 2.0.14 was set; the crew 2.0.14 entry describes the change.
+- crew 1.3.364: re-bump only - test fixtures only, no ticket (PR #976: repo_template.py builds each kind of fixture git repository once per pytest process and gives every test its own copy).
+- crew 1.3.363: re-bump only - CLDDEV-258 changed two test files only (test_crew_autopilot_stop_contract.py and test_config_blanks.py build each costly fixture case when a test first asks for it).
+- crew 1.3.362: re-bump only - CLDDEV-258 changed one test file only (test_crew_hook_direct.py loads the golden corpus once during collection).
+- crew 1.3.360: re-bump only - CLDDEV-247 changed one test file only (the steps-with-no-range linear-time case is made stable).
 - crew 1.3.355: re-bump only - CLDDEV-289 changed two test files only (the promotion grammar test reports a timeout apart from a line that ran gh).
 - crew 1.3.350: re-bump only - number on the CLDDEV-287 branch (PR #956, commit aa9f2a952, pushed, never on main) before merging main (crew 1.3.351) changed plugin/crew; the change is recorded under crew 1.3.352.
+- crew 1.3.370: re-bump only - number on the CLDDEV-332 detect branch (PR #980, commit dbff004ad, pushed, never on main; 1.3.369 was that branch's number before it) before merging main (crew 1.3.374) changed plugin/crew; the change is recorded under crew 1.3.375.
 - crew 1.3.351: re-bump only - a pylint fix (W0640) to CLDDEV-327's test after 1.3.349 was set; the 1.3.349 entry carries the change.
 - crew 1.3.345: re-bump only - a test-only change to CLDDEV-324's work-limit test; the 1.3.344 entry carries the change.
 - crew 1.3.245: re-bump only - first number on the B-124 Stop-unknown branch (PR #853, commit 4f8d2c98d, pushed, never on main) before review round 1 found the new settle branch repeated the final return of _settle and the sabotage anchor matched twice; the change is recorded under the crew entry naming CLDDEV-124
@@ -56,6 +62,9 @@ read entries under any `## [` heading.
 - crew 1.3.305: re-bump only - test-only change: `test_pwsh_cache_isolation.py` no longer lists the obsidian-vault suites that CLDDEV-192 removed or stopped running pwsh in; no crew behaviour changes
 
 - obsidian-vault 0.5.9: re-bump only - a main gardener change merged into this branch changed plugin/obsidian-vault after 0.5.8 was set; the change is recorded under its own entry
+- CI only, no plugin version: the Windows wall-clock tests run as three parallel jobs instead of one after
+  another in one job, and the Windows default set is split in 12 instead of 10. The same tests run, and the
+  required check `crew-shell-matrix (windows-latest)` still fails if any is lost (CLDDEV-344).
 - Local gate lint tools can come from a pinned venv built by `scripts/gate-venv.py`; verify-gate.yml's ruff and
   markdown pins now match pylint.yml and marketplace.yml (CLDDEV-235).
 
@@ -244,6 +253,281 @@ read entries under any `## [` heading.
 - crew 1.3.340: re-bump only - set by the merge of main into the CLDDEV-200 branch (PR #946), before the BUDGETS.md count fix changed plugin/crew; the change is recorded under the crew 1.3.341 entry
 - crew 1.3.348: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 83b8224ce, pushed, never on main) whose Windows CI failed because one test left the script time limit spent for the next; a tests-only fix changed plugin/crew; the change is recorded under crew 1.3.350
 - crew 1.3.349: re-bump only - number on the CLDDEV-287 branch (PR #956, commit 12fa273ea, pushed, never on main) before merging main (crew 1.3.348) changed plugin/crew; the change is recorded under crew 1.3.350
+- crew 1.3.369: re-bump only - number on the CLDDEV-332 branch (PR #979, commit 23b557f01, pushed, never on main) before merging main (crew 1.3.372, PR #983) changed plugin/crew; the change is recorded under crew 1.3.373
+- crew 1.3.372: re-bump only - a tests-only fix on the CLDDEV-322 branch (PR #983: the dead-holder lock test dates its Windows lock stamp 60 s back, so a reused process id no longer reads as the live holder) changed plugin/crew after 1.3.371 was set; the change is recorded under the crew 1.3.371 entry
+- crew 1.3.378: re-bump only - a wording fix on the CLDDEV-333 branch (PR #982: the README and a test note on UTF-8 consoles) changed plugin/crew after 1.3.377 was set; the change is recorded under the crew 1.3.377 entry
+- crew 1.3.382: re-bump only - number on the CLDDEV-332 branch (PR #993, commit 46a27bdae, pushed, never on main) before merging main (crew 2.0.0, PR #997); the change is recorded under crew 2.0.4.
+- crew 2.0.1: re-bump only - number on the CLDDEV-332 branch (PR #993, pushed, never on main); main then used 2.0.1 for CLDDEV-330; the change is recorded under crew 2.0.4.
+- crew 2.0.2: re-bump only - a tests-only fix on the CLDDEV-332 branch (PR #999, commit 56c6e9380: every platform parity case runs on Windows) changed plugin/crew after 2.0.1 was set; the change is recorded under the crew 2.0.1 entry
+- gizmoduck 0.5.11: re-bump only - not set by the CLDDEV-332 branch: main set it (commit bdc957d28) and the branch carried it until merging main's gizmoduck 0.5.12, so the check reads it as this branch's
+- gizmoduck 0.5.11: re-bump only - the version this branch carried from main before main moved to 0.5.12; the branch changes nothing in gizmoduck under 0.5.11
+
+### Changed - crew 2.0.17 - CLDDEV-288: the scope guard accepts more everyday commands
+
+- **Summary.** The scope guard stops fewer ordinary commands that only run tests or read from Git and GitHub.
+
+### Fixed - crew 2.0.16 - batch: CLDDEV-350
+
+#### Fixed - crew: two timing tests no longer fail on a slow CI runner (CLDDEV-350)
+
+- **Summary.** Two crew tests that failed on slow CI runners now judge the code and not the runner; no installed behaviour changes.
+- CLDDEV-350, tests only. `test_stalled_origin` held the whole query to 12 s, so slow process starts counted as the query's own time (17.0 s on a Windows runner). The starts and the waits the budget allowed are now taken out, and what is left may take 5 s, however long the starts took. A 6 s delay in the query, which the old limit let through, now fails.
+- CLDDEV-322, tests only. The large quoted JSON test keeps its limit of 6 CPU units, which a busy runner can still cross by a little (6.07). New tests count the lines run and the characters regexes read, which are the same on every machine, with limits 10% above today's, and one compares the time of each regex with a plain one.
+
+### Changed - crew 2.0.14 - CLDDEV-351: how the verify gate reads its search path
+
+- **Summary.** The verify gate works from real directory paths when it chooses where to look for its tools, and reports UNKNOWN when it cannot read a path it needs.
+
+### Changed - crew 2.0.13 - CLDDEV-337: the Stop gate starts far fewer processes
+
+- **Summary.** The check that runs when a turn ends is faster, most noticeably on Windows; what it decides, prints and records is meant to be unchanged.
+- `verify-gate.sh` now resolves PATH entries and reads the session id inside the shell where it can, instead of starting a process for each.
+
+### Fixed - crew 2.0.12 - batch: CLDDEV-289
+
+#### Fixed - crew: a Codex dev run claims the Stop gate lock the way the gate does (CLDDEV-289)
+
+- **Summary.** A Codex dev run now creates the same exclusive `claim` file in the Stop gate's lock as the gate, so the two cannot both hold it on a host whose `mkdir` is not atomic.
+
+### Fixed - crew 2.0.11 - CLDDEV-348: only one of two concurrent Stops takes the verify-gate lock
+
+- **Summary.** When two turns end at the same moment, only one verify gate now runs the checks, including on systems whose mkdir reports success to both (uutils coreutils, the default on Ubuntu 26.04).
+- The gate also creates a claim file inside the lock directory in no-overwrite mode, and reclaiming a stale lock uses the same step. If nobody can claim the lock, the checks run without it and say so.
+- Not covered: crew_codex_dev.py takes the same lock without writing a claim (CLDDEV-348).
+
+### Fixed - crew 2.0.10 - batch: CLDDEV-289
+
+#### Fixed - crew: a scope guard timing test no longer runs beside other test workers (CLDDEV-289)
+
+- **Summary.** Nothing changes for users: the scope guard decides as before, and a timing test that failed on a busy CI runner now runs on its own.
+- The case `backticks-comments-and-quotes-Bash` of `test_scope_guard_parsed_spellings.py` costs 8 to 10 of its
+  12 units on an idle machine, and read 15.07 on Windows CI beside other workers. It keeps that limit and moves
+  to the serial `wallclock` set.
+- A new test counts the lines the rule runs for the same text, which load does not change. It fails on one
+  extra reading of the text, which the time limit does not catch.
+
+### Fixed - crew 2.0.9 - batch: CLDDEV-289
+
+#### Fixed - crew: a reaper test no longer fails when Windows gives its fixture a reused process id (CLDDEV-289)
+
+- **Summary.** Test-only: the orphan-reaper tests replace a fixture process whose id older, unrelated processes still name as their parent; nothing a user runs changes.
+- `test_a_self_matching_pgrep_watcher_is_detected_and_ended` failed on `crew-windows-default (1/12)` with `skip` instead of `kill`: the fixture got the id of the exited process that had started winlogon and csrss. The reaper skips such a process on purpose, and `crew_reaper.py` is unchanged.
+- A new test gives the first fixture orphan an older `winlogon` row; it fails without the replacement.
+
+### Fixed - crew 2.0.8 - CLDDEV-347: the hook launcher python check ignores the working directory
+
+- **Summary.** On Windows, the check crew uses to find a working python now runs with -I, so it uses the standard library only, whatever files the repo contains.
+
+### Fixed - crew 2.0.7 - CLDDEV-342: the trust guard judges brace lists
+
+- **Summary.** A copy, unpack, move or removal written with a brace list is now judged as the words it gives, so it cannot be used to reach a protected place.
+- The reading is asked last, only about a command every other rule allowed, so it can only add refusals. It shares the 4 s limit of the other readings; out of time, past its size limit or on any error it refuses.
+- Words that are only copied from are not taken for a folder to fill, and a move of one file onto another written with braces is allowed (CLDDEV-342).
+
+### Changed - crew 2.0.6 - batch: CLDDEV-335
+
+#### Changed - crew: the notification hook's logic is in Python (CLDDEV-335)
+
+- **Summary.** `notify.sh` is called the same way and sends the same messages, and its logic now lives in `crew_notify.py`, so on Windows less of the notification hook depends on Git Bash.
+- `notify.sh` stays as the entry point: it finds the project and a Python and runs `crew_notify.py entry`, which takes the one-sender claim, sends, and reports the claim. Without a Python it still sends nothing and exits 0.
+- **Looks different.** If the one-sender claim itself crashes, the hook still sends, and now prints one line about it instead of a Python traceback.
+- The hook no longer needs a temporary file, so a machine where one cannot be created now gets its ping.
+- A test runs the old script and the new one on the same events and compares exit code, output, the messages sent and the files written (CLDDEV-335).
+
+### Changed - crew 2.0.5 - batch: CLDDEV-332
+
+#### Changed - crew: the diagram renderer's logic is Python (CLDDEV-332)
+
+- **Summary.** `crew-diagrams/scripts/render.sh` is run the same way and prints the same lines, and its logic now lives in `render_diagrams.py` beside it.
+- **Needs Python 3.6 or later.** Without one, `render.sh` says so and exits 1 before rendering anything. It did not need Python before.
+- **Fixed.** When a finished picture could not be moved over the old one, the script printed `ok` and recorded a source hash that vouched for the old picture. It now reports `FAIL` and exits 1.
+- **Fixed.** The source hash no longer depends on `sha256sum` or `shasum` being installed, and an absolute Git Bash directory renders with `MSYS_NO_PATHCONV=1` set.
+- The suite runs the old script and the new one in the same directory and compares exit code, output, files and every `mmdc` call (CLDDEV-332).
+
+### Fixed - crew 2.0.4 - batch: CLDDEV-349
+
+#### Fixed - crew: three tests no longer fail on a busy CI runner (CLDDEV-349)
+
+- **Summary.** Three crew tests that failed on unrelated pull requests when the CI runner was slow no longer depend on how fast it is; nothing crew does at run time changed.
+- CLDDEV-349, tests only. `test_stalled_origin` counted git's and ssh's start against the 4 s it gives the stall, so on two busy Windows runners the query ended before ssh had connected. Each wait now starts once the connection is there. The test also checks that no wait is given more than the budget has left, that the whole query ends within 12 s of its start, and that git's transport child ends.
+- The `n^1.5` case of `test_the_numbered_range_time_checks_see_a_planted_cost` compared CPU times whose honest reading can be under its 6.5 line (6.44 on CI). It now counts the characters matched. The two quadratic cases still use the CPU clock.
+- `test_a_clean_worktree_deploys_while_the_main_checkout_is_dirty[ps1]` was the first PowerShell start on its runner, 1.9 to 17.6 s from a cold disk against 1.0 to 1.8 s afterwards, and the gate allows itself 16 s from its own start. One gate run now comes first, and the judged run is still held to 16 s.
+
+### Fixed - crew 2.0.3 - batch: CLDDEV-347
+
+#### Fixed - crew: inline python runs in isolated mode (CLDDEV-347)
+
+- **Summary.** The short python programs inside crew's shell scripts, the PowerShell promotion gate, `/crew:done` and the Linux installer now run with `-I`, so they use the standard library only, whatever files the repo contains. This includes the checks that look for a working python.
+- `resolve-tools.sh` lists a tool name in any script; one outside the Windows code page used to end in "nothing to resolve" and exit 0. When it cannot read the commands in `.crew/verify.json` it now says so and exits 2.
+- `test_inline_python_isolated.py` fails when a new inline call lacks `-I`, whatever it imports (CLDDEV-347).
+
+### Changed - crew 2.0.1 - batch: CLDDEV-330
+
+#### Changed - crew: setup's platform report is one Python file (CLDDEV-330)
+
+- **Summary.** `platform.sh` and `platform.ps1` are run the same way and print the same JSON, each with its own fields, and the work now lives in `platform_facts.py` beside them.
+- **Needs Python 3.6 or later.** Without one, both say so, print no JSON and exit 1. They did not need Python before.
+- **Fixed.** In Git Bash with grep 3.0, `platform.sh` always said `"crlfDetected": false` for a script with Windows line endings. It now says true.
+- **Fixed.** Under WSL without `WSL_DISTRO_NAME`, a quoted `ID` in `/etc/os-release` (`ID="rhel"`) made the report invalid JSON.
+- **Fixed.** `crew-setup/platform.md` said both scripts emit the same fields. It now lists what each one looks for (CLDDEV-332).
+
+### Fixed - obsidian-vault 0.5.14, localgpu 0.1.22 and gizmoduck 0.5.12: Python checks ignore the working directory (CLDDEV-347)
+
+- **Summary.** The vault hooks and the localgpu, gizmoduck and claude-obsidian installers no longer import Python files from the folder they are run in.
+- `python -c` and `python -m` look for modules in the working directory first, and Python 3.13 and later do so for any `-c`. The inline calls now pass `-I`, which turns that off.
+- Two gizmoduck calls need the user site, which `-I` disables, so they run from another directory instead.
+- `test_probe_isolated.py` (the three hooks) and `scripts/_test/installer-python-isolated.py` (the installers) run each lifted call beside planted marker modules, on Linux and Windows.
+
+### Changed - crew 2.0.0 - batch: CLDDEV-330, CLDDEV-336, CLDDEV-346
+
+#### Changed - crew: 2.0 starts the OS-agnostic line (CLDDEV-330)
+
+- **Summary.** crew 2.0 starts the line in which crew's own logic moves out of separate Bash and PowerShell scripts into one shared copy for Windows, Linux and macOS; the move is still in progress.
+- **Not finished.** crew still ships and runs Bash and PowerShell scripts. Each part that moves gets its own entry when it lands (epic CLDDEV-330).
+- **Upgrading.** The new major number does not mark a breaking change. No command, setting or script is removed in this version, and the config format is the same.
+
+#### Fixed - crew: the Windows installer no longer reports an unknown option when there is none (CLDDEV-336)
+
+- **Summary.** `install-prerequisites.ps1` printed `Unknown option: <redacted value>` at the start of every run, even when every option was valid; it now prints that only for an option it does not know.
+- The Linux installer never had the fault. `scripts/_test/ps-install-keys.sh` checks the Windows one on PowerShell 7 and 5.1, and `scripts/_test/menu-groups.sh` checks the Linux one.
+- Repository tooling only: nothing in the installed crew plugin changed (CLDDEV-336).
+
+#### Added - crew: one Python reading of what the two installers select, not in use yet (CLDDEV-336)
+
+- **Summary.** Nothing changes for a user: `scripts/installer_selection.py` works out the same selection as `install-prerequisites.sh` and `.ps1`, and neither installer calls it yet.
+- It reads the catalogue from the installer itself, so there is no third list to keep in step.
+- `scripts/_test/installer-selection.py` gives the same choices to the shipped installers and to the module and compares every printed line, on Linux and on Windows with PowerShell 7 and 5.1.
+- Repository tooling only: nothing in the installed crew plugin changed (CLDDEV-336).
+
+#### Fixed - crew: setup's tool lookup asks WSL about plain tool names only (CLDDEV-346)
+
+- **Summary.** On Windows, `resolve-tools.sh` now passes each tool name to WSL as an argument; a word in `.crew/verify.json` that is not a plain tool name is reported as `UNKNOWN` and WSL is not asked about it.
+- Tools that are native, in WSL only or missing are reported as before (CLDDEV-346).
+
+### Changed - crew 1.3.381 - batch: CLDDEV-332, CLDDEV-334
+
+#### Changed - crew: the plugin eval runner's logic is one Python file (CLDDEV-332)
+
+- **Summary.** `scripts/run-plugin-evals.sh` and `.ps1` are run the same way and give the same verdicts, and their shared logic now lives in `scripts/run_plugin_evals.py`, so there is one copy to change instead of two.
+- **Needs Python 3.6 or later up front.** Without one, both scripts say so and exit 1 before any billed call. The `.ps1` did not need Python before, and the `.sh` found out only after the first case had been billed.
+- **Fixed.** The `.ps1` read `[` and `]` in a result file's path as a wildcard, so a scored case under such a path was reported as unscored.
+- **Looks different.** The `.ps1` prints its errors and warnings as plain text, without PowerShell's script position and colour.
+- Repository tooling only: nothing in the installed crew plugin changed. The suite runs the old scripts and the new ones on the same fixtures and compares exit code, output, the arguments `claude` got and the files written (CLDDEV-332).
+
+#### Fixed - crew: promote-gate.sh judges a PowerShell deploy when OS is not Windows_NT (CLDDEV-334)
+
+- **Summary.** `promote-gate.sh` now applies the promotion checks to a declared deploy sent through the PowerShell tool when the `OS` variable is not `Windows_NT`.
+- **Fixed.** The script handed every PowerShell call to `promote-gate.ps1`, which answers 0 unless `OS` is `Windows_NT`. It now does so only when `OS` has that value, and otherwise judges the call with `_promote_gate.py --language powershell` (CLDDEV-334).
+- **Now refused.** With no PowerShell on PATH, or no `promote-gate.ps1`, the call was read as Bash. That reading still counts, and the PowerShell reading must pass as well. Off Windows, a Bash call with a field equal to `PowerShell` is read both ways too, so it can now be refused.
+- **Now allowed.** On WSL with the Windows `powershell.exe` on PATH, every matched deploy was refused as not being in a git repository. It is now judged by its own checks, and allowed when they are met.
+- **Not changed.** On Windows, `promote-gate.ps1` judges a PowerShell call as before. The dispatcher does not select this gate for a PowerShell call on other systems yet. No config key.
+
+### Fixed - crew 1.3.380 - the trust guard judges more pipelines (CLDDEV-340)
+
+- **Summary.** A pipeline into `xargs` or `parallel` that would copy, unpack, move or remove over the folders the trust guard protects is now judged by the command they run.
+- **Fixed.** Every word written before `xargs` or `parallel` in the pipeline counts as one they may read, in Bash and in PowerShell, with its escapes as `printf` writes them (CLDDEV-340).
+- **Refusals.** The new reading can only refuse. It refuses past its time limit or its own size limits, and on any error.
+- **Not changed.** Words that are only copied (`xargs cp -t out`) are not taken for a folder to fill. This is a best-effort check of a command's text, not a sandbox. No config key.
+
+### Fixed - crew 1.3.379 - batch: CLDDEV-343
+
+#### Fixed - crew: the PowerShell promotion gate reads past the byte order mark a UTF-8 console's pipe adds (CLDDEV-343)
+
+- **Summary.** On Windows PowerShell with a UTF-8 console, the promotion gate now judges a command by its own text and no longer misreads its first word.
+- **Fixed.** Windows PowerShell can put a byte order mark in front of the text it pipes to a program. `_promote_dispatch.py` and `_promote_github.py` took it as part of the first word, so the gate's answer could differ from the one PowerShell 7 gives. Both now drop that one mark before reading (CLDDEV-343).
+- **Now allowed there, as elsewhere.** A dispatch of a workflow no deploy declares, and a `gh api` read, were refused as unreadable.
+- **Now refused.** A PowerShell command that the gate reads as starting with a byte order mark, by `promote-gate.ps1` and by `_promote_gate.py --language powershell`, in a repository that declares environments.
+- **Not changed.** The character anywhere but the start of the command is still part of the word it sits in. How `promote-gate.ps1` decodes its input on a console that is not UTF-8 is as before. No config key.
+
+### Fixed - AI Connect move notes install the new plugin before removing the old one (CLDDEV-264)
+
+- **Summary.** If you are moving to the new AI Connect repository, install the new plugin before uninstalling the old one, so a failed install does not leave you with neither.
+- `plugin/PLUGINS.md` and the 0.2.21 entry below listed the uninstall first. Both now also say the new repository is private and uses SHA-256, so updating needs the marketplace removed and added again. Docs only; no version change.
+
+### Changed - crew 1.3.377 - batch: CLDDEV-333
+
+#### Changed - crew: the Python promotion gate can read a PowerShell command (CLDDEV-333)
+
+- **Summary.** The one-process promotion gate can now judge a PowerShell command as well as a Bash one. Nothing uses the new mode yet: `promote-gate.ps1` still judges the PowerShell tool, and Bash commands are judged exactly as before.
+- `_promote_gate.py` takes `--language bash|powershell` (`bash` when it is not given; anything else blocks). The PowerShell reading is in the new `_promote_ps.py`: `Set-Location` and its aliases, the backtick as the escape character, `-WorkingDirectory`, a path that keeps a link's own name (so `..` leaves the link, not its target), and the map wording of `promote-gate.ps1`.
+- `tests/test_promote_gate_powershell_parity.py` runs both gates over one table of cases on PowerShell 7 and Windows PowerShell 5.1 and compares the exit status, the message, the in-flight marker and the incident rows. In ten cases the answers differ, and the Python gate blocks in all ten: twice where the PowerShell gate allows (a payload cut short, and `rollback: true`), and eight times where both block with other words. The suite records what each gate says and why.
+- No option, config key or command changes.
+
+### Changed - crew 1.3.376 - batch: CLDDEV-332
+
+#### Changed - crew: run the CLAUDE.md audit in Python (CLDDEV-332)
+
+- **Summary.** The same `claude-md-audit.sh` command now runs `claude_md_audit.py`. It needs Python (`python3`, `python` or `py`) and no longer needs awk.
+
+### Changed - crew 1.3.375 - batch: CLDDEV-330
+
+#### Changed - crew: setup's repo detection is a Python file (CLDDEV-330)
+
+- **Summary.** `detect.sh` is run the same way and prints the same report, and its logic now lives in `detect.py` beside it, so it needs Python 3.6 or later.
+- The shell file stays as the entry point: it finds a Python that starts, says so when there is none, and tells the report which tools bash would run.
+- A test runs the old script and the new one in the same repos and compares exit code and output (CLDDEV-332).
+
+### Fixed - crew 1.3.374 - batch: CLDDEV-339
+
+#### Fixed - crew: the scope guard reads one more command shape (CLDDEV-339)
+
+- **Summary.** The scope guard has one more check, asked last, which can only refuse a command and never allow one.
+- It shares the time limit of the checks before it, and refuses when it runs out of time or cannot finish (CLDDEV-339).
+
+### Changed - crew 1.3.373 - batch: CLDDEV-332
+
+#### Changed - crew: the test-pollution bisector is a Python file (CLDDEV-332)
+
+- **Summary.** `find-polluter.sh` is run the same way and prints the same verdicts, and its logic now lives in `find_polluter.py` beside it, so it needs a Python 3.
+- The shell file stays as the entry point: it finds a Python that starts, and says so when there is none.
+- A test runs the old script and the new one on the same repos and compares exit code, output and files (CLDDEV-332).
+
+### Fixed - crew 1.3.371 - batch: CLDDEV-322
+
+#### Fixed - crew: the scope guard reads a large command faster (CLDDEV-322)
+
+- **Summary.** The scope guard judges a command with a large quoted body faster, with the same verdicts, messages and limits.
+- It passes over the parts of a command that hold no unknown value, no folder change and no character that can start a command.
+- A command that was refused only because reading it ran out of time may now be judged in full (CLDDEV-322).
+
+### Changed - crew 1.3.368 - batch: CLDDEV-332
+
+#### Changed - crew: the verify-map audit is a Python file (CLDDEV-332)
+
+- **Summary.** `map-audit.sh` prints the same report as before, and its logic now lives in `map_audit.py` beside it.
+- The shell file stays as the entry point: it finds the repo and a Python, and still says so when there is no Python.
+- A test runs the old script and the new one on the same repos and compares exit code, output and files (CLDDEV-332).
+
+### Changed - crew 1.3.367 - batch: CLDDEV-258
+
+#### Changed - crew: the test suite's temporary directories no longer slow every later test (CLDDEV-258)
+
+- **Summary.** A test-only change that shortens crew's CI wall-clock time; no crew behaviour changes.
+- The autouse fixtures make their per-test directories from a counter under `iso/<kind>/` instead of `tmp_path_factory.mktemp`, which lists the whole basetemp each time.
+- The hard-killed gate deadline test waits 60 s instead of 200 s off Windows; Windows keeps 200 s and every assertion is unchanged.
+
+### Fixed - crew 1.3.366 - batch: CLDDEV-331
+
+#### Fixed - crew: the docs say what crew needs on Windows (CLDDEV-331)
+
+- **Summary.** On Windows crew needs Git for Windows and Claude Code 2.1.299 or later, because older versions let a tool call through when a guard hook could not start.
+- The README, sections 3 and 25 of the reference and ADR 0009 said Claude Code itself needs Git Bash and that a hook that cannot start is a non-blocking error. Neither is true any more. Documentation only (CLDDEV-331).
+
+### Fixed - crew 1.3.365 - batch: CLDDEV-328
+
+#### Fixed - crew: drive-letter destinations are normalised in the scope guard on Windows (CLDDEV-328)
+
+- **Summary.** On Windows, the scope guard normalises drive-letter destinations before it compares paths.
+- One helper, `scope_data.drive_path`, does this for `scope_guard.py` and `scope_moves.py`.
+- Switches given to `cmd`, and one-letter switches in PowerShell, are still read as switches.
+
+### Fixed - crew 1.3.361 - batch: CLDDEV-288
+
+#### Fixed - crew: `/ci-speed` is not read as the copy command `ci`, and a read-only wildcard command is not a script run (CLDDEV-288)
+
+- **Summary.** A read-only command is no longer refused by the machine-config guard just because a path part such as `/ci-speed` or `/ci-watch.json` matched the copy alias `ci`.
+- A Bash command made only of the listed readers, `cd`, assignments and loop words is no longer refused by the wildcard-script rule, so `grep -E 'a|b' "$d"/*.py` is allowed.
+- `ci` itself, `ci-5.9`, `install-sh` and `cp-static` still count as copies.
 
 ### Fixed - crew 1.3.359 - batch: CLDDEV-247
 
@@ -615,7 +899,7 @@ read entries under any `## [` heading.
 ### Removed - ai-connect 0.2.21: moved to its own repository (CLDDEV-264)
 
 - **Summary.** AI Connect left this marketplace and is now installed from [mbadali25/ai-connect](https://github.com/mbadali25/ai-connect).
-- An existing install: `claude plugin uninstall ai-connect@useful-claude-add-ons`, `claude plugin marketplace add mbadali25/ai-connect`, `claude plugin install ai-connect@ai-connect`, then re-run its installer.
+- An existing install: `claude plugin marketplace add mbadali25/ai-connect`, `claude plugin install ai-connect@ai-connect`, and only once that succeeds `claude plugin uninstall ai-connect@useful-claude-add-ons`; then re-run its installer. The new repository is private and uses SHA-256, so updates need remove and re-add (see its `docs/setup/06-switch-marketplace.md`).
 - Removed `plugin/ai-connect/`, its marketplace entry, both install-script rows, its CI workflow, and the PowerShell checker exemptions only it used. crew's AI Connect relay support stays.
 
 ### Fixed — crew 1.3.301: the scope guard stops refusing text that is only data (CLDDEV-253)

@@ -7,7 +7,13 @@ This is the heredoc promote-gate.sh used to run as a second `python -`, moved he
 with its rules and messages unchanged so the one gate process (_promote_gate.py)
 calls it without starting another python.
 
-    verdict(tree, blob, deadline, sha, full, envs) -> [reason, ...]   (cwd: the project dir)
+    verdict(tree, blob, deadline, sha, full, envs, language="bash") -> [reason, ...]
+                                                     (cwd: the project dir)
+
+`language` "powershell" (CLDDEV-333) reads the values as promote-gate.ps1 does: an
+environment in PROMOTIONS.md and the word `none` ignoring case, a lone `requires`
+string as one upstream, and two messages in its wording. A value it cannot use is
+an unmet precondition there, never nothing.
 
 raises CouldNotTell(why) where the old step printed `why` and exited 5, and lets any
 other exception through: the gate blocks on both, as it blocked on a non-zero exit.
@@ -25,7 +31,27 @@ class CouldNotTell(Exception):
     """The map that is policy for this sha could not be read or parsed (old exit 5)."""
 
 
-def verdict(tree, blob, deadline, sha, full, envs):
+def as_powershell(cfg, fold):
+    """One environment's entry with the values promote-gate.ps1 reads another way
+    put into the form the rules below take."""
+    cfg = dict(cfg) if isinstance(cfg, dict) else {}
+    needs = cfg.get("REQUIRES")
+    needs = [] if needs is None else needs if isinstance(needs, list) else [needs]
+    cfg["REQUIRES"] = [need if isinstance(need, str) else str(need) for need in needs]
+    if "ROLLBACK" in cfg:
+        plan = cfg["ROLLBACK"]
+        plan = plan if isinstance(plan, str) else ""
+        cfg["ROLLBACK"] = "none" if fold(plan) == "NONE" else plan
+    cfg["REQUIREHUMAN"] = isinstance(cfg.get("REQUIREHUMAN"), dict) or cfg.get("REQUIREHUMAN")
+    return cfg
+
+
+def verdict(tree, blob, deadline, sha, full, envs, language="bash"):
+    # pylint: disable=too-many-arguments,too-many-positional-arguments
+    powershell = language == "powershell"
+    is_pattern = None
+    if powershell:
+        from _promote_ps import is_pattern  # pylint: disable=import-outside-toplevel
     deadline = float(deadline)
     full = full.lower()
 
@@ -95,6 +121,9 @@ def verdict(tree, blob, deadline, sha, full, envs):
 
     shorts = {}
 
+    def same_env(cell, name):
+        return fold(cell) == fold(name) if powershell else cell == name
+
     def passed(name, full):
         """The NEWEST row for `name` and THIS sha decides (L-0665): rows are appended,
         so file order is time order, and a later pass clears an earlier failure
@@ -109,7 +138,7 @@ def verdict(tree, blob, deadline, sha, full, envs):
             if len(cells) < 6:
                 continue
             # when | env | sha | smoke | regression | verify | by
-            kind = row_sha(cells[2], full) if cells[1] == name else None
+            kind = row_sha(cells[2], full) if same_env(cells[1], name) else None
             if kind == "short":
                 shorts.setdefault(name, []).append(cells[2])
             if kind == "full":
@@ -121,6 +150,8 @@ def verdict(tree, blob, deadline, sha, full, envs):
     # reason names the environment it comes from.
     for env in envs:
         declared = doc.get("ENVIRONMENTS", {})
+        if powershell and not isinstance(declared, dict):
+            declared = {}
         if source == "sha" and fold(env) not in declared:
             # Matched by the project dir's map, absent from the map that is
             # policy: its requirements cannot be told, so they are not "none".
@@ -132,6 +163,8 @@ def verdict(tree, blob, deadline, sha, full, envs):
                 out[-1] = f"[{env}] {out[-1]}"
             continue
         cfg = declared.get(fold(env), {})
+        if powershell:
+            cfg = as_powershell(cfg, fold)
         before = len(out)
         for upstream in cfg.get("REQUIRES", []):
             verdict = passed(upstream, full)
@@ -164,6 +197,11 @@ def verdict(tree, blob, deadline, sha, full, envs):
                     out.append(f"'{env}' sets rollback: \"none\" but has no rollbackReason. "
                                f"State why {env} does not need a rollback plan. Fix: add a "
                                f"rollbackReason string next to rollback in .crew/verify.json.")
+            elif powershell and not rb:
+                out.append(f"'{env}' has an invalid rollback value. Fix: set rollback to a runbook "
+                           "path, or to the literal string \"none\" plus a rollbackReason.")
+            elif powershell and is_pattern(rb):
+                out.append(f"the rollback runbook '{rb}' does not exist. No verified rollback, no deploy.")
             elif not rb:
                 out.append(f"'{env}' has rollback: {rb!r}, which is not a valid runbook path. "
                            f"Fix: set rollback to a runbook path, or to the literal string "
@@ -198,9 +236,15 @@ def verdict(tree, blob, deadline, sha, full, envs):
 
         if cfg.get("REQUIREHUMAN"):
             marker = f".crew/.approved-{env}-{sha}"
+            how = "then: touch"
+            if powershell:
+                how = "then create the marker: New-Item -ItemType File"
+                if is_pattern(marker) and os.path.exists(marker):
+                    out.append("this environment requires explicit human approval, and its name holds a "
+                               f"wildcard character, so {marker} is not read as its marker")
             if not os.path.exists(marker):
                 out.append(f"this environment requires explicit human approval. Show the sha, the diff summary and the "
-                           f"last promotion, get a yes, then: touch {marker}")
+                           f"last promotion, get a yes, {how} {marker}")
         if len(envs) > 1:
             out[before:] = [f"[{env}] {r}" for r in out[before:]]
 

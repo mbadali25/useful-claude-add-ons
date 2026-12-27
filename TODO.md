@@ -3609,7 +3609,7 @@ diverging.
    chmod-000 variant on that platform with a stated reason.
 
 Crew's fixes and their sabotage-tested regression cases are in
-`plugin/crew/skills/crew-debugging/find-polluter.sh`'s header comment and
+`plugin/crew/skills/crew-debugging/find_polluter.py`'s opening comment and
 `plugin/crew/tests/test_debugging_method.py`.
 ## PM reporting-contract fix - crew 0.19.82 (placeholder)
 ## PM reporting-contract fix - crew 0.19.83 (placeholder)

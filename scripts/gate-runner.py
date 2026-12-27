@@ -221,8 +221,9 @@ CI_SPLIT = (' --splits "$SPLITS" --group "$GROUP" --splitting-algorithm least_du
             + CI_HANG + ' --durations=50 --junitxml=crew-ci/junit.xml 2>&1')
 
 
-def _py_suite(name: str, path: str, workflow: str = "marketplace.yml") -> Step:
-    return Step(name, "cheap", (PY, path), ci=((workflow, f"python3 {path}"),))
+def _py_suite(name: str, path: str, workflow: str = "marketplace.yml",
+              timeout: int = 300) -> Step:
+    return Step(name, "cheap", (PY, path), timeout=timeout, ci=((workflow, f"python3 {path}"),))
 
 
 def _bash_suite(name: str, path: str, workflow: str, phase: str = "cheap",
@@ -244,7 +245,8 @@ TABLE = (
     _py_suite("codemap-coverage", "scripts/_test/codemap-coverage.py"),
     _py_suite("verifying-doc", "scripts/_test/verifying-doc.py"),
     _py_suite("check-diagram-embeds", "scripts/_test/check-diagram-embeds.py"),
-    _py_suite("plugin-evals-runner", "scripts/_test/plugin-evals-runner.py"),
+    # CLDDEV-332: 166-643 s measured on a loaded Windows host (two shells per parity case).
+    _py_suite("plugin-evals-runner", "scripts/_test/plugin-evals-runner.py", timeout=1200),
     _py_suite("crew-outcome-eval", "scripts/_test/crew-outcome-eval.py"),
     _py_suite("recall-eval", "scripts/_test/recall-eval.py"),
     _py_suite("version-drift", "scripts/_test/version-drift.py"),
@@ -291,6 +293,9 @@ TABLE = (
          needs=("bash",), ci=(("marketplace.yml", "bash -n scripts/install-prerequisites.sh"),)),
     _bash_suite("menu-groups", "scripts/_test/menu-groups.sh", "marketplace.yml",
                 ci_cmd="./scripts/_test/menu-groups.sh"),
+    # CLDDEV-336: the real installers beside the Python selection; 90 s on Windows.
+    _py_suite("installer-selection", "scripts/_test/installer-selection.py", timeout=600),
+    _py_suite("installer-python-isolated", "scripts/_test/installer-python-isolated.py"),
     _bash_suite("check-powershell-suite", "scripts/_test/check-powershell.sh", "marketplace.yml"),
     _bash_suite("pwsh-isolated", "scripts/_test/pwsh-isolated.sh", "marketplace.yml"),
     _bash_suite("ps-install-keys", "scripts/_test/ps-install-keys.sh", "marketplace.yml"),
@@ -392,8 +397,6 @@ EXCLUDED_WORKFLOWS = (
 WINDOWS_ONLY_IFS = (
     ("runner.os == 'Windows'",
      "runs only in a crew-windows-* job (L-0577); this runner is not Windows"),
-    ("runner.os == 'Windows' && !cancelled() && steps.collect.outcome == 'success'",
-     "a later part of crew-windows-wallclock; this runner is not Windows"),
 )
 INSTALL = "an install step, not a check"
 EXCLUDED_CI = (

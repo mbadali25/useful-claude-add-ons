@@ -36,13 +36,6 @@ and the `if:` of each check-marketplace.py step:
 A job name this suite cannot evaluate is a failure ("could not tell"), never
 a pass.
 
-Windows jobs, in WINDOWS_WORKFLOWS (windows_problems):
-  - a draft PR's run reports no required `... (windows-latest)` context, not
-    even as a skip: a head that never ran Windows must not carry that green when
-    the PR is marked ready;
-  - a ready PR, a push and a manual run report it, and the trigger lists every
-    type in TRIGGER_TYPES;
-  - pytest-crew.yml's decide step skips on a draft only.
 The main-push cap (cap_problems): the jobs of pytest-crew.yml that can run at the
 same time on a push to main add up to at most MAIN_PUSH_CAP legs, with
 CREW_RUNNER set or not, and no other event is held below its number of legs.
@@ -92,17 +85,10 @@ SCENARIOS = (
     ("a manual run", None, "workflow_dispatch", "", False),
 )
 RUNNER = "vars.CREW_RUNNER"
-# The workflow -> the required Windows context it reports. mcp-servers.yml's is
-# a matrix leg, pytest-crew.yml's a fan-in job.
-WINDOWS_WORKFLOWS = {
-    "mcp-servers.yml": "test (windows-latest)",
-    "pytest-crew.yml": "crew-shell-matrix (windows-latest)",
-}
 CAP_WORKFLOW = "pytest-crew.yml"
 MAIN_PUSH_CAP = 8
 # Matrix jobs whose legs only the select job knows: the most they can be.
 MAX_LEGS = {"test-combined": 12, "test-wallclock": 6}
-DECIDE_DRAFT = 'if [ "$DRAFT" = true ]; then\n  run=false\n'
 _WORDS = {"and", "or", "True", "False", "None"}
 TRIGGER_TYPES = ("opened", "synchronize", "reopened", "ready_for_review")
 
@@ -239,46 +225,6 @@ def values(raw, draft, event, base):
     return out if isinstance(out, list) else None
 
 
-def context_names(job_id, job, draft, event, base):
-    """Every check name the job reports, or None when it cannot be told. Only a
-    job whose name can hold `windows-latest` matters, so a matrix without `os`
-    reports its base name alone."""
-    matrix = (job.get("strategy") or {}).get("matrix") or {}
-    if "name" not in job and "os" in matrix:
-        legs = values(matrix["os"], draft, event, base)
-        return None if legs is None else [f"{job_id} ({leg})" for leg in legs]
-    if "matrix." in str(job.get("name", "")):
-        return [str(job["name"])] if "os" not in matrix else None
-    name = job_name(job_id, job, draft, event, base)
-    return None if name is None else [name]
-
-
-def windows_problems(doc: dict, wf: str) -> list:
-    required = WINDOWS_WORKFLOWS[wf]
-    out = trigger_problems(doc, wf)
-    jobs = doc.get("jobs") or {}
-    for label, draft, event, base, _ in SCENARIOS:
-        names = []
-        for job_id, job in jobs.items():
-            got = context_names(job_id, job, draft, event, base)
-            if got is None:
-                out.append(f"{wf}: job {job_id}: could not tell its check names for {label}")
-            names += got or []
-        if draft and required in names:
-            out.append(f"{wf}: {label} reports the REQUIRED context {required!r}")
-        if not draft and names.count(required) != 1:
-            out.append(f"{wf}: {label} reports {required!r} {names.count(required)} times, not once")
-    decide = jobs.get("crew-windows-decide")
-    if wf == "pytest-crew.yml":
-        steps = [s for s in (decide or {}).get("steps") or [] if s.get("id") == "decide"]
-        step = steps[0] if steps else {}
-        if DECIDE_DRAFT not in str(step.get("run", "")):
-            out.append(f"{wf}: crew-windows-decide does not skip on a draft PR")
-        if (step.get("env") or {}).get("DRAFT") != "${{ " + DRAFT + " }}":
-            out.append(f"{wf}: crew-windows-decide's DRAFT is not {DRAFT}")
-    return out
-
-
 def width(job_id, job, event, runner):
     """(the most legs of this job that run at once, its legs); None parts when
     it cannot be told."""
@@ -359,45 +305,24 @@ def _set(*path):
     return edit
 
 
-def _drop_draft_from_decide(doc):
-    step = [s for s in doc["jobs"]["crew-windows-decide"]["steps"] if s.get("id") == "decide"][0]
-    step["run"] = step["run"].replace("run=false\n  echo \"::notice::The Windows", "echo \"")
-
-
 def _no_max_parallel(doc):
     del doc["jobs"]["crew-windows-default"]["strategy"]["max-parallel"]
 
 
-CREW, MCP = "pytest-crew.yml", "mcp-servers.yml"
+CREW = "pytest-crew.yml"
 # (label, the check, workflow, edit, text the failure must contain)
 REPO_SABOTAGE = (
-    ("the Windows gate under its required name on a draft fails", windows_problems, CREW,
-     _set("jobs", "crew-windows-gate", "name", "crew-shell-matrix (windows-latest)"),
-     "a draft PR into main reports the REQUIRED context"),
-    ("the Windows gate renamed on every event fails", windows_problems, CREW,
-     _set("jobs", "crew-windows-gate", "name", "crew-shell-matrix-draft"),
-     "a ready PR into main reports 'crew-shell-matrix (windows-latest)' 0 times"),
-    ("a decide step that runs Windows on a draft fails", windows_problems, CREW,
-     _drop_draft_from_decide, "does not skip on a draft PR"),
-    ("an mcp-servers Windows leg on a draft fails", windows_problems, MCP,
-     _set("jobs", "test", "strategy", "matrix", "os", ["ubuntu-latest", "windows-latest"]),
-     "a draft PR into main reports the REQUIRED context 'test (windows-latest)'"),
-    ("an mcp-servers matrix with no Windows leg fails", windows_problems, MCP,
-     _set("jobs", "test", "strategy", "matrix", "os", ["ubuntu-latest"]),
-     "a ready PR into main reports 'test (windows-latest)' 0 times"),
-    ("pytest-crew.yml without ready_for_review fails", windows_problems, CREW,
-     _set(True, "pull_request", None), "no `types:` list"),
-    ("mcp-servers.yml without ready_for_review fails", windows_problems, MCP,
-     _set(True, "pull_request", "types", ["opened", "synchronize", "reopened"]),
-     "lacks type 'ready_for_review'"),
     ("a main push with an uncapped matrix fails", cap_problems, CREW, _no_max_parallel,
      "over the cap of 8"),
+    ("a main push with an uncapped wallclock matrix fails", cap_problems, CREW,
+     _set("jobs", "crew-windows-wallclock", "strategy", "max-parallel", 3),
+     "can run 10 jobs at once"),
     ("a main push one job over the cap fails", cap_problems, CREW,
      _set("jobs", "crew-windows-slow", "strategy", "max-parallel",
           "${{ " + EVENT + " == 'push' && 2 || 3 }}"), "can run 9 jobs at once"),
     ("a cap that also holds PRs back fails", cap_problems, CREW,
      _set("jobs", "crew-windows-default", "strategy", "max-parallel", 2),
-     "held to 2 of its 10 legs on pull_request"),
+     "held to 2 of its 12 legs on pull_request"),
 )
 
 
@@ -531,10 +456,9 @@ def main() -> int:
         ok = any(text in p for p in got)
         print(f"{'PASS' if ok else 'FAIL'}: {label}" + ("" if ok else f" -> {got}"))
         failed += not ok
-    got = [p for wf in WINDOWS_WORKFLOWS for p in windows_problems(workflow(wf), wf)]
-    got += cap_problems(workflow(CAP_WORKFLOW), CAP_WORKFLOW)
-    print("FAIL: this repo's Windows jobs and main-push cap:\n  " + "\n  ".join(got) if got else
-          "PASS: this repo's draft runs report no required Windows context, and a push to main "
+    got = cap_problems(workflow(CAP_WORKFLOW), CAP_WORKFLOW)
+    print("FAIL: this repo's main-push cap:\n  " + "\n  ".join(got) if got else
+          "PASS: this repo's push to main "
           f"runs at most {MAIN_PUSH_CAP} {CAP_WORKFLOW} jobs at once")
     failed += bool(got)
     total = len(CASES) + len(REPO_SABOTAGE) + 2

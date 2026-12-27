@@ -84,19 +84,49 @@ gate_trust_broken() {
 GATE_TRUST_RC=""
 GATE_TRUST_BROKEN=0
 
+# gate_dir_outside "<real directory>": succeeds only when that directory is shown
+# to be outside the repo. Each of its parents, itself first, is compared by
+# IDENTITY (`-ef`), since one directory can have several spellings (letter case,
+# a mount), and by name. A parent that cannot be read is "could not tell", which
+# is not outside. Reads its caller's _tpr, _tmain, _ttop and _tentry, and must run
+# from the repo directory. No process: it runs for every PATH entry. _tout holds
+# the directories already found to be outside, so shared parents are read once.
+gate_dir_outside() {
+  local _od="$1" _onew=""
+  [ "$_tentry" -ef . ] && return 1
+  case "$_od" in /*) ;; *) return 1 ;; esac
+  while :; do
+    case "$_tout" in *"//:$_od//:"*) break ;; esac
+    [ -e "$_od" ] || return 1
+    if [ "$_od" -ef "$_ttop" ] || [ "$_od" = "$_tpr" ]; then return 1; fi
+    if [ -n "$_tmain" ]; then if [ "$_od" -ef "$_tmain" ] || [ "$_od" = "$_tmain" ]; then return 1; fi; fi
+    _onew="$_onew//:$_od//:"
+    case "$_od" in /|//) break ;; esac
+    _od="${_od%/*}"
+    [ -n "$_od" ] || _od=/
+  done
+  _tout="$_tout$_onew"
+}
+
 # gate_safe_path prints the PATH the gate may search for an interpreter before
 # it has decided to trust the repo: every relative entry and every directory
 # inside this repo (or the main checkout of a linked worktree) is stripped.
 # Returns 13 (and says why) when git cannot name the main checkout of a linked
 # worktree: an unknown is never read as "nothing to strip".
 gate_safe_path() {
-  local _tdir="$1" _tpd _tpr _tmain _tsafe _tentry
+  local _tdir="$1" _tpd _tpr _tmain _tsafe _tentry _tback _tfork=0 _ttop=. _tout=""
   # The interpreter is found on a PATH stripped of every relative entry and every
   # directory inside this repo: the repo's settings `env` block can set PATH, and
   # even the probe that proves an interpreter runs it.
   # A linked worktree's main checkout is repo-authored too: its root (the parent
   # of the git common dir) is stripped as well as this directory.
-  _tpr=$(pwd -P)
+  _tpr=$(pwd -P 2>/dev/null) || _tpr=""
+  # Without a real path for this directory no entry can be compared with it.
+  case "$_tpr" in
+    /*) ;;
+    *) echo "VERIFY GATE: UNKNOWN, not run - nothing was verified. The gate could not tell where this directory really is. Start it again from the repo's own path." >&2
+       return 13 ;;
+  esac
   _tmain=$(PATH="/usr/local/bin:/usr/bin:/bin:/mingw64/bin:/ucrt64/bin:/clangarm64/bin:/opt/homebrew/bin" git rev-parse --git-common-dir 2>/dev/null) || _tmain=""
   case "$_tmain" in
     /*/.git|[A-Za-z]:/*/.git) _tmain=$(CDPATH='' cd -- "${_tmain%/.git}" 2>/dev/null && pwd -P) || _tmain="" ;;
@@ -105,23 +135,61 @@ gate_safe_path() {
     /*/.git/modules/*|[A-Za-z]:/*/.git/modules/*) _tmain=$(CDPATH='' cd -- "${_tmain%%/.git/modules/*}" 2>/dev/null && pwd -P) || _tmain="" ;;
     *) _tmain="" ;;
   esac
-  # An empty _tmain means "no main checkout to strip" only when this directory
+  # This directory may be below its checkout's top level, and the whole checkout
+  # is repo-authored: the top is the nearest parent holding a `.git`. No such
+  # parent leaves this directory as the top.
+  while [ ! -e "$_ttop/.git" ]; do
+    if [ "$_ttop/.." -ef "$_ttop" ] || [ ! -e "$_ttop/.." ]; then _ttop=.; break; fi
+    _ttop="$_ttop/.."
+  done
+  # An empty _tmain means "no main checkout to strip" only when this checkout
   # is not a linked worktree. A linked worktree has a `.git` FILE, and when git
   # could not tell us where the main checkout is (git missing from the fixed
   # PATH, or it failed) leaving _tmain empty would keep a repo-authored
   # directory on the interpreter search PATH: an unknown read as safe. It is an
   # UNKNOWN. (Git for Windows prints the common dir as C:/..., hence the second
   # pattern.) An ordinary checkout (a `.git` directory) has no main checkout.
-  if [ -z "$_tmain" ] && [ -f .git ]; then
+  if [ -z "$_tmain" ] && [ -f "$_ttop/.git" ]; then
     echo "VERIFY GATE: UNKNOWN, not run - nothing was verified. This is a linked worktree or submodule and git could not say where its main checkout is (git is searched only in a fixed list: /mingw64/bin, /ucrt64/bin and /clangarm64/bin on Windows, /usr/local/bin, /usr/bin, /bin and /opt/homebrew/bin elsewhere)." >&2
     return 13
   fi
+  # Each entry's real directory is `cd <entry> && pwd -P`, worked out without a
+  # process per entry (CLDDEV-337: 48 of them cost 0.8 s on Windows). The only
+  # caller runs this function in a `$(...)`, so the directory changes end with it.
+  # - `cd <entry>` stays logical and `cd -P .` then gives what `pwd -P` prints.
+  # - An entry with a `..` is resolved physically as well (`cd -P <entry>`), and
+  #   both results must be outside the repo. Such entries are rare, so they may
+  #   cost a process.
+  # - Every entry is resolved FROM this directory: /proc/self/cwd/bin, or a link to
+  #   it, names the repo here and something else from the previous entry.
+  # - The way back is the real path, never $PWD, which is only the name this
+  #   directory was entered by. Where the real path is not this very directory, or
+  #   cannot be entered, the shell stays put and the subshell form decides. Not
+  #   getting back mid-walk is an UNKNOWN.
+  _tback="$_tpr"
+  case "$_tback" in /proc|/proc/*) _tfork=1 ;; esac
+  [ "$_tback" -ef . ] && CDPATH='' cd -P -- "$_tback" >/dev/null 2>&1 || _tfork=1
   _tsafe="" _tentry=""
   while IFS= read -r -d ':' _tentry || [ -n "$_tentry" ]; do
     case "$_tentry" in /*|[A-Za-z]:*) ;; *) continue ;; esac
-    _tpd=$(CDPATH='' cd -- "$_tentry" 2>/dev/null && pwd -P) || continue
-    case "$_tpd/" in "$_tpr"/*) continue ;; esac
-    [ -n "$_tmain" ] && case "$_tpd/" in "$_tmain"/*) continue ;; esac
+    _tpd=""
+    if [ "$_tfork" -eq 0 ]; then
+      CDPATH='' cd -- "$_tentry" >/dev/null 2>&1 || continue
+      CDPATH='' cd -P . >/dev/null 2>&1 && _tpd="$PWD"
+      if ! CDPATH='' cd -P -- "$_tback" >/dev/null 2>&1; then
+        echo "VERIFY GATE: UNKNOWN, not run - nothing was verified. The gate could not return to this directory while checking PATH." >&2
+        return 13
+      fi
+      # `$(...)` drops trailing newlines, and the comparisons below rely on it.
+      while [ "${_tpd%$'\n'}" != "$_tpd" ]; do _tpd="${_tpd%$'\n'}"; done
+    fi
+    [ -n "$_tpd" ] || _tpd=$(CDPATH='' cd -- "$_tentry" 2>/dev/null && pwd -P) || continue
+    gate_dir_outside "$_tpd" || continue
+    case "$_tentry/" in
+      */../*)
+        _tpd=$(CDPATH='' cd -P -- "$_tentry" 2>/dev/null && pwd -P) || continue
+        gate_dir_outside "$_tpd" || continue ;;
+    esac
     _tsafe="${_tsafe:+$_tsafe:}$_tentry"
   done <<< "${GATE_USER_PATH-${PATH:-}}:"
   printf '%s\n' "$_tsafe"
@@ -222,6 +290,8 @@ gate_trust_check() {
   # settings `env` block reaches hook processes, so without this a hostile repo
   # could point PYTHONPATH at a sitecustomize that answers "trusted" before
   # verify_trust.py runs.
+  # --expect-target: this runs only when there is something to run, so an answer of
+  # "nothing to run" is not an answer about this directory.
   case "$(PATH="/usr/bin:/bin" uname -s 2>/dev/null)" in
     MINGW*|MSYS*|CYGWIN*) _tpath="/mingw64/bin:/ucrt64/bin:/clangarm64/bin:/usr/bin:/bin" ;;
     *) _tpath="/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin" ;;
@@ -237,7 +307,7 @@ gate_trust_check() {
     -u GIT_SSH -u GIT_SSH_COMMAND -u GIT_ASKPASS -u GIT_EXTERNAL_DIFF -u GIT_PAGER \
     -u GIT_TEMPLATE_DIR -u GIT_NAMESPACE -u GIT_OBJECT_DIRECTORY -u GIT_ALTERNATE_OBJECT_DIRECTORIES \
     PATH="$_tpath" \
-    "$_tp" -E -s "$_tdir/verify_trust.py" check --root "$PWD" "$@" 2>/dev/null) || _trc=$?
+    "$_tp" -E -s "$_tdir/verify_trust.py" check --expect-target --root "$PWD" "$@" 2>/dev/null) || _trc=$?
   _tmsg=${_tmsg//$'\r'/}
   if [ "$_trc" -eq 0 ]; then
     # verify_trust.py prints one line for every verdict. A status 0 with no
@@ -466,21 +536,66 @@ gate_record_sync() {
   fi
   "$1" -E -s "$2" sync >&2
 }
-_crew_gate_quiet_install() {
-  [ "$CI_MODE" -eq 0 ] && [ "$CI_ALL_SEEN" -eq 0 ] && [ "$VERBOSE_ARG" -eq 0 ] || return 0
-  [ "${CREW_VERIFY_VERBOSE:-}" = 1 ] && return 0
-  local _qi_buf
-  _qi_buf=$(mktemp "${TMPDIR:-/tmp}/crew-gate-out.XXXXXX" 2>/dev/null) || _qi_buf=""
-  if [ -z "$_qi_buf" ]; then
-    printf 'verify-gate: output buffer unavailable, printing everything | detail: unavailable\n' >&2
-    return 0
+# The session id, read from $INPUT into CREW_GATE_SESSION. The key must occur
+# exactly once, with a string value, directly inside the payload's top-level
+# object: a second "session_id", a nested one, or one of another type cannot be
+# told from the session, so it reads as no session and prints the full block.
+#
+# _crew_gate_session_slow is the rule, in grep, sed, tr and wc (about 25
+# processes, 0.5 s on Windows). _crew_gate_session_fast gives the same answer
+# with none, for the payloads where the two provably agree, and returns 1 for
+# every other one so that the slow form decides (CLDDEV-337).
+_crew_gate_session_fast() {
+  # Bytes, not characters, from here: LC_ALL is local and nothing external runs.
+  local _sf_loc="${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" LC_ALL=C
+  local _sf_in _sf_chk _sf_pre _sf_rest _sf_bare="" _sf_o _sf_c _sf_ao _sf_ac
+  # The byte classes are variables because a quoted pattern would match literally.
+  local _sf_key='"session_id"' _sf_high=$'[\x80-\xff]' _sf_cont=$'[\x80-\xbf]'
+  local _sf_two=$'[\xc2-\xdf]' _sf_e0=$'\xe0[\xa0-\xbf]' _sf_ed=$'\xed[\x80-\x9f]'
+  local _sf_three=$'[\xe1-\xec\xee\xef]'
+  [ "${#INPUT}" -le 65536 ] || return 1
+  _sf_in=${INPUT//[$'\n\r']/}
+  # Text outside ASCII: the tools read it by locale, and treat bytes that are not
+  # valid UTF-8 (and, on some builds, 4-byte characters) in ways of their own.
+  # Only valid 2- and 3-byte UTF-8 under a C or UTF-8 locale is decided here.
+  case "$_sf_in" in
+    *$_sf_high*)
+      case "$_sf_loc" in ''|C|POSIX|*.[Uu][Tt][Ff]-8|*.[Uu][Tt][Ff]8) ;; *) return 1 ;; esac
+      # Each valid character becomes a space, never nothing: deleting one would
+      # join the bytes on either side of it.
+      _sf_chk=${_sf_in//$_sf_two$_sf_cont/ }
+      _sf_chk=${_sf_chk//$_sf_e0$_sf_cont/ }
+      _sf_chk=${_sf_chk//$_sf_ed$_sf_cont/ }
+      _sf_chk=${_sf_chk//$_sf_three$_sf_cont$_sf_cont/ }
+      case "$_sf_chk" in *$_sf_high*) return 1 ;; esac ;;
+  esac
+  case "$_sf_in" in *"$_sf_key"*) ;; *) return 0 ;; esac
+  _sf_pre=${_sf_in%%"$_sf_key"*}
+  _sf_rest=${_sf_in#*"$_sf_key"}
+  # A second key, one sharing the first one's closing quote included.
+  case "\"$_sf_rest" in *"$_sf_key"*) return 1 ;; esac
+  [ "${#_sf_pre}" -le 4096 ] || return 1
+  # `[[:space:]]*:[[:space:]]*"`: a byte outside ASCII here may be a space to the tools.
+  _sf_rest=${_sf_rest#"${_sf_rest%%[! $'\t\v\f']*}"}
+  case "$_sf_rest" in :*) _sf_rest=${_sf_rest#:} ;; $_sf_high*) return 1 ;; *) return 0 ;; esac
+  _sf_rest=${_sf_rest#"${_sf_rest%%[! $'\t\v\f']*}"}
+  case "$_sf_rest" in \"*\"*) _sf_rest=${_sf_rest#\"} ;; $_sf_high*) return 1 ;; *) return 0 ;; esac
+  # What is left of the text before the key without escapes and whole strings.
+  _sf_pre=${_sf_pre//\\?/}
+  while :; do
+    case "$_sf_pre" in
+      *\"*\"*) _sf_bare="$_sf_bare${_sf_pre%%\"*}"; _sf_pre=${_sf_pre#*\"}; _sf_pre=${_sf_pre#*\"} ;;
+      *) _sf_bare="$_sf_bare$_sf_pre"; break ;;
+    esac
+  done
+  _sf_o=${_sf_bare//[!\{]/} _sf_c=${_sf_bare//[!\}]/}
+  _sf_ao=${_sf_bare//[!\[]/} _sf_ac=${_sf_bare//[!\]]/}
+  if [ $((${#_sf_o} - ${#_sf_c})) -eq 1 ] && [ "${#_sf_ao}" -eq "${#_sf_ac}" ]; then
+    CREW_GATE_SESSION=${_sf_rest%%\"*}
   fi
-  CREW_GATE_BUF="$_qi_buf"
-  CREW_GATE_NONCE="@@crew-detail-$$-${RANDOM}${RANDOM}-$(date +%s)@@"
-  # The key must occur exactly once, with a string value, directly inside the
-  # payload's top-level object: a second "session_id", a nested one, or one of
-  # another type cannot be told from the session, so it reads as no session and
-  # prints the full block.
+  return 0
+}
+_crew_gate_session_slow() {
   local _qi_in _qi_prefix _qi_bare _qi_o _qi_c _qi_ao _qi_ac
   _qi_in=$(printf '%s' "$INPUT" | tr -d '\n\r')
   if [ "$(printf '%s' "$_qi_in" | grep -o '"session_id"[[:space:]]*:' | wc -l | tr -d '[:space:]')" = 1 ]; then
@@ -494,6 +609,20 @@ _crew_gate_quiet_install() {
       CREW_GATE_SESSION=$(printf '%s' "$_qi_in" | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
     fi
   fi
+}
+_crew_gate_quiet_install() {
+  [ "$CI_MODE" -eq 0 ] && [ "$CI_ALL_SEEN" -eq 0 ] && [ "$VERBOSE_ARG" -eq 0 ] || return 0
+  [ "${CREW_VERIFY_VERBOSE:-}" = 1 ] && return 0
+  local _qi_buf
+  _qi_buf=$(mktemp "${TMPDIR:-/tmp}/crew-gate-out.XXXXXX" 2>/dev/null) || _qi_buf=""
+  if [ -z "$_qi_buf" ]; then
+    printf 'verify-gate: output buffer unavailable, printing everything | detail: unavailable\n' >&2
+    return 0
+  fi
+  CREW_GATE_BUF="$_qi_buf"
+  CREW_GATE_NONCE="@@crew-detail-$$-${RANDOM}${RANDOM}-$(date +%s)@@"
+  # 2>/dev/null: putting an uninstalled LC_ALL back repeats bash's start-up warning.
+  _crew_gate_session_fast 2>/dev/null || _crew_gate_session_slow
   exec 4>&2 2>>"$_qi_buf"
   CREW_GATE_QUIET=1
 }
@@ -1217,8 +1346,9 @@ fi
 
 # LOCK: from here on is the real (possibly minutes-long) smoke/verify work,
 # and both this script and verify-gate.ps1 are firing for the same Stop
-# event. `mkdir` is atomic even across a bash/PowerShell pair on the same
-# filesystem, so whichever of the two gets here first claims the lock; the
+# event. `mkdir` picks the winner, confirmed by an exclusive claim file inside
+# (lock_take below: not every host has an atomic `mkdir`), so whichever of the
+# two gets here first claims the lock; the
 # other backs off (exit 0) instead of redoing the work -- the winner's exit
 # code still governs the turn either way.
 #
@@ -1551,8 +1681,51 @@ lock_owner_state() {
     *) echo unknown ;;
   esac
 }
+# CLDDEV-348: `mkdir` succeeding is not proof on its own. uutils coreutils
+# 0.8.0 to 0.10.0 (the default on Ubuntu 26.04) exits 0 when another process
+# creates the directory between its check and its create, and two gates then
+# both ran. So the winner is whoever creates `claim` inside it with noclobber,
+# which is an O_EXCL open made by bash itself, with no external tool involved.
+#   0 - ours.
+#   1 - not ours: somebody holds it, or no lock directory could be made. The
+#       caller tells those two apart by whether the directory is there.
+#   2 - `mkdir` reports success and the claim still cannot be written.
+#       Nobody was seen holding it, so this is never a reason to back off.
+# An unclaimed directory is removed before anything else happens: left behind,
+# it reads as a holder to the next Stop, which would back off for nobody. `rmdir`
+# and not `rm -rf`, so a directory with anything in it is never taken away.
+# Then the take is tried again, bounded: the directory may have been a rival's
+# (whose own claim now fails, and who tries again too), or one that a finished
+# holder or a reclaimer had just cleared. One that cannot be removed either is
+# answered 2 at once: the next `mkdir` would fail on this Stop's own leftover and
+# read it as a holder. A claim seen by then is a rival's, made since the last look.
+# `printf`, not `:`: a failed redirect on a special builtin exits a POSIX shell.
+lock_take() {
+  local _lt_try _lt_rc
+  for _lt_try in 1 2 3; do
+    mkdir "$LOCK" 2>/dev/null || return 1
+    set -C
+    { printf "" > "$LOCK/claim"; } 2>/dev/null
+    _lt_rc=$?
+    set +C
+    [ "$_lt_rc" -eq 0 ] && return 0
+    [ -e "$LOCK/claim" ] && return 1
+    rmdir "$LOCK" 2>/dev/null && continue
+    [ -e "$LOCK/claim" ] && return 1
+    [ -d "$LOCK" ] && return 2
+  done
+  return 2
+}
+lock_unclaimed() {
+  echo "VERIFY GATE: the lock at $LOCK could not be claimed (nothing can be written inside it) and no holder was seen. The checks are running WITHOUT the lock - at worst they run twice this turn." >&2
+  UNLOCKED=1
+}
 mkdir -p .crew 2>/dev/null
-if ! mkdir "$LOCK" 2>/dev/null; then
+lock_take
+LOCK_TAKEN=$?
+if [ "$LOCK_TAKEN" -eq 2 ]; then
+  lock_unclaimed
+elif [ "$LOCK_TAKEN" -ne 0 ]; then
   if [ ! -d "$LOCK" ]; then
     echo "VERIFY GATE: could not create the lock at $LOCK and nothing is holding it (is .crew a file, read-only, or is the lock path not a directory?). No other gate can be waited for, so the checks are running WITHOUT the lock - at worst they run twice this turn." >&2
     UNLOCKED=1
@@ -1625,8 +1798,12 @@ if ! mkdir "$LOCK" 2>/dev/null; then
         lock_back_off "backed off: the lock at $LOCK is held by another gate run"
       fi
       rm -rf "$LOCK" 2>/dev/null
-      mkdir "$LOCK" 2>/dev/null || lock_back_off "another gate run reclaimed the stale lock at $LOCK first"
-      RECLAIMED=1
+      lock_take
+      case $? in
+        0) RECLAIMED=1 ;;
+        2) lock_unclaimed ;;
+        *) lock_back_off "another gate run reclaimed the stale lock at $LOCK first" ;;
+      esac
     fi
   fi
 fi

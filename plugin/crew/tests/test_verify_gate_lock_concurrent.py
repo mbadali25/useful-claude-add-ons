@@ -34,6 +34,7 @@ reachable on every host, and the Linux CI runner now exercises it too.
 import json
 import os
 import subprocess
+import sys
 import time
 
 import pytest
@@ -46,6 +47,11 @@ _ROOT = context._ROOT  # pylint: disable=protected-access
 _VERIFY_SH = os.path.join(_ROOT, "hooks", "scripts", "verify-gate.sh")
 
 _BASH = crew_fixtures.resolve_bash()
+
+# A stub first on PATH is only reached through a bash that prepends nothing: see
+# `crew_fixtures.resolve_bash_no_prepend`. Off Windows every bash qualifies.
+_STUB_BASH = (crew_fixtures.resolve_bash_no_prepend() if os.name == "nt"
+              else _BASH)
 
 pytestmark = pytest.mark.skipif(_BASH is None, reason="needs bash")
 
@@ -83,7 +89,7 @@ def _repo(tmp_path):
     return root
 
 
-def _two_concurrent_stops(root):
+def _two_concurrent_stops(root, bash=_BASH, env=None):
     """Two Stop gates launched together against one repo.
 
     stdin is left open for the caller to feed, because the two ways of
@@ -93,10 +99,10 @@ def _two_concurrent_stops(root):
     `communicate()`, which cannot work -- nothing noticed, because the whole
     module was skipped off a Windows host with both shells.
     """
-    env = dict(os.environ, CLAUDE_PROJECT_DIR=str(root))
+    env = env or dict(os.environ, CLAUDE_PROJECT_DIR=str(root))
     return [
         crew_fixtures.popen_gate(
-            [_BASH, _VERIFY_SH], stdin=subprocess.PIPE,
+            [bash, _VERIFY_SH], stdin=subprocess.PIPE,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
             cwd=str(root), env=env)
         for _ in range(2)
@@ -174,3 +180,197 @@ def test_a_second_pair_on_the_next_turn_still_runs(tmp_path):
 
     runs = (root / "runs.txt").read_text(encoding="utf-8").split()
     assert len(runs) == 2, f"the second turn was silently skipped: {runs}"
+
+
+# CLDDEV-348. `mkdir` failing on an existing directory is not something every
+# host provides: uutils coreutils 0.8.0 to 0.10.0 (Ubuntu 26.04) exits 0 when
+# another process creates the directory between its own check and its create.
+# Each stub below stands in for `mkdir` on the lock path only, and makes the
+# moment that is microseconds wide in the field happen every time.
+_STUB_HEAD = (
+    "#!/bin/sh\n"
+    "real=/usr/bin/mkdir; [ -x \"$real\" ] || real=/bin/mkdir\n"
+    "case \"$*\" in *.verify-gate.lock) ;; *) exec \"$real\" \"$@\" ;; esac\n"
+    "echo call >> \"$MKDIR_CALLS\"\n"
+    "n=$(wc -l < \"$MKDIR_CALLS\")\n")
+# The directory is there, so report success whoever made it.
+_LIES = "\"$real\" \"$1\" 2>/dev/null\n[ -d \"$1\" ]\n"
+# Another gate makes and claims the lock during call number N, and this
+# mkdir still reports success.
+_RIVAL = ("[ \"$n\" -eq %d ] || exec \"$real\" \"$1\"\n"
+          "\"$real\" \"$1\" && : > \"$1/claim\" && echo rival > \"$1/token\"\n"
+          "exit 0\n")
+
+_needs_stub = pytest.mark.skipif(
+    _STUB_BASH is None, reason="needs a bash that keeps a stub first on PATH")
+
+
+def _stub_env(tmp_path, root, body):
+    stubs = tmp_path / "stubs"
+    stubs.mkdir()
+    stub = stubs / "mkdir"
+    stub.write_text(_STUB_HEAD + body, encoding="utf-8", newline="\n")
+    stub.chmod(0o755)
+    calls = tmp_path / "mkdir-calls"
+    sep = os.pathsep
+    env = dict(os.environ, CLAUDE_PROJECT_DIR=str(root),
+               MKDIR_CALLS=calls.as_posix(),
+               PATH=str(stubs) + sep + os.environ.get("PATH", ""))
+    return env, calls
+
+
+def _calls(calls):
+    assert calls.exists(), "the mkdir stub was never reached: nothing was tested"
+    return len(calls.read_text(encoding="utf-8").split())
+
+
+def _runs(root):
+    runs = root / "runs.txt"
+    return len(runs.read_text(encoding="utf-8").split()) if runs.exists() else 0
+
+
+def _one_stop(root, env, launcher=()):
+    return crew_fixtures.run_gate(
+        [*launcher, _STUB_BASH,_VERIFY_SH], input=json.dumps({}), cwd=str(root), env=env,
+        capture_output=True, text=True, check=False,
+        timeout=crew_fixtures.GATE_SUBPROCESS_TIMEOUT_S)
+
+
+@_needs_stub
+def test_two_stops_whose_mkdir_both_report_success_still_run_once(tmp_path):
+    root = _repo(tmp_path)
+    env, calls = _stub_env(tmp_path, root, _LIES)
+
+    procs = _two_concurrent_stops(root, _STUB_BASH, env)
+    for proc in procs:
+        proc.stdin.write(json.dumps({}))
+        proc.stdin.close()
+    errs = []
+    for proc in procs:
+        try:
+            proc.wait(timeout=120)
+        except subprocess.TimeoutExpired:
+            crew_fixtures.kill_process_group(proc)
+            raise
+        errs.append(proc.stderr.read())
+
+    assert _calls(calls) >= 2, "only one gate reached the lock"
+    assert _runs(root) == 1, f"the smoke ran {_runs(root)} time(s): {errs}"
+    assert [p.returncode for p in procs] == [0, 0], errs
+    assert sum("NOTHING WAS VERIFIED" in err for err in errs) == 1, errs
+    assert not (root / ".crew" / ".verify-gate.lock").exists(), \
+        "the winner leaked its lock"
+
+
+@_needs_stub
+@pytest.mark.parametrize("stale", [False, True], ids=["first-take", "reclaim"])
+def test_a_rival_that_claimed_the_lock_keeps_it(tmp_path, stale):
+    "Both places that take the lock, and the loser leaves the rival lock alone."
+    root = _repo(tmp_path)
+    lock = root / ".crew" / ".verify-gate.lock"
+    if stale:
+        lock.mkdir()
+        old = time.time() - 3600
+        os.utime(lock, (old, old))
+    env, calls = _stub_env(tmp_path, root, _RIVAL % (2 if stale else 1))
+
+    result = _one_stop(root, env)
+
+    assert _calls(calls) == (2 if stale else 1)
+    assert _runs(root) == 0, f"ran beside the lock holder: {result.stderr}"
+    assert result.returncode == 0, result.stderr
+    assert (lock / "token").read_text(encoding="utf-8").strip() == "rival"
+
+
+# A lock directory that is made but cannot be written to. Windows has no mode
+# bits that do this, so there it is an access rule for Everyone.
+_READ_ONLY = "\"$real\" \"$1\" && " + (
+    "MSYS_NO_PATHCONV=1 icacls \"$1\" /deny \"*S-1-1-0:(WD,AD)\" > /dev/null\n"
+    if os.name == "nt" else "chmod 555 \"$1\"\n")
+
+# An elevated Git Bash (a CI runner is one) turns on the backup and restore
+# privileges, and those ignore access rules. This launcher gives them up for
+# good (SE_PRIVILEGE_REMOVED) and then runs its arguments, so the rule above
+# binds the gate as it would bind an ordinary user.
+_WITHOUT_PRIVILEGES = """
+import ctypes, subprocess, sys
+from ctypes import wintypes as w
+class Priv(ctypes.Structure):
+    _fields_ = [("n", w.DWORD), ("low", w.DWORD), ("high", w.LONG), ("attr", w.DWORD)]
+adv = ctypes.WinDLL("advapi32", use_last_error=True)
+k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+k32.GetCurrentProcess.restype = w.HANDLE
+adv.OpenProcessToken.argtypes = [w.HANDLE, w.DWORD, ctypes.POINTER(w.HANDLE)]
+adv.LookupPrivilegeValueW.argtypes = [w.LPCWSTR, w.LPCWSTR, ctypes.c_void_p]
+adv.AdjustTokenPrivileges.argtypes = [
+    w.HANDLE, w.BOOL, ctypes.c_void_p, w.DWORD, ctypes.c_void_p, ctypes.c_void_p]
+token = w.HANDLE()
+if not adv.OpenProcessToken(k32.GetCurrentProcess(), 0x28, ctypes.byref(token)):
+    raise ctypes.WinError(ctypes.get_last_error())
+for name in ("SeBackupPrivilege", "SeRestorePrivilege"):
+    luid = (w.DWORD * 2)()
+    if not adv.LookupPrivilegeValueW(None, name, luid):
+        raise ctypes.WinError(ctypes.get_last_error())
+    priv = Priv(1, luid[0], ctypes.c_long(luid[1]).value, 4)
+    if not adv.AdjustTokenPrivileges(token, False, ctypes.byref(priv), 0, None, None):
+        raise ctypes.WinError(ctypes.get_last_error())
+sys.exit(subprocess.run(sys.argv[1:], check=False).returncode)
+"""
+
+
+@_needs_stub
+@pytest.mark.parametrize("stale", [False, True], ids=["first-take", "reclaim"])
+@pytest.mark.parametrize("body", [
+    # Says it made one, and did not. Still fails on a directory that is there.
+    pytest.param("[ ! -d \"$1\" ]\n", id="no-directory"),
+    pytest.param(_READ_ONLY, id="read-only", marks=pytest.mark.skipif(
+        getattr(os, "geteuid", lambda: 1)() == 0,
+        reason="root ignores directory modes")),
+])
+def test_a_lock_nobody_claimed_does_not_stand_the_gate_down(tmp_path, body, stale):
+    "No holder was seen, so this Stop runs the checks and so does the next one."
+    root = _repo(tmp_path)
+    lock = root / ".crew" / ".verify-gate.lock"
+    if stale:
+        lock.mkdir()
+        old = time.time() - 3600
+        os.utime(lock, (old, old))
+    env, calls = _stub_env(tmp_path, root, body)
+    launcher = ([sys.executable, "-I", "-c", _WITHOUT_PRIVILEGES]
+                if os.name == "nt" else [])
+
+    for turn in (1, 2):
+        # A new edit each turn, so the second Stop has something to check.
+        (root / "unverified.py").write_text(f"x = {turn}\n", encoding="utf-8")
+        result = _one_stop(root, env, launcher)
+
+        assert _calls(calls) >= turn
+        assert _runs(root) == turn, (
+            f"stop {turn} verified nothing: {result.stderr}")
+        assert "WITHOUT the lock" in result.stderr, result.stderr
+        assert not lock.exists(), "an unclaimed lock was left for the next Stop"
+
+
+@_needs_stub
+@pytest.mark.skipif(getattr(os, "geteuid", lambda: 1)() == 0,
+                    reason="root ignores directory modes")
+@pytest.mark.parametrize("stale", [False, True], ids=["first-take", "reclaim"])
+def test_an_unclaimed_lock_that_cannot_be_removed_still_runs_the_checks(tmp_path, stale):
+    "A file inside makes `rmdir` fail as well, so this Stop's own directory stays."
+    root = _repo(tmp_path)
+    lock = root / ".crew" / ".verify-gate.lock"
+    if stale:
+        lock.mkdir()
+        old = time.time() - 3600
+        os.utime(lock, (old, old))
+    body = _READ_ONLY.replace("\"$1\" && ", "\"$1\" && : > \"$1/left\" && ", 1)
+    env, calls = _stub_env(tmp_path, root, body)
+    launcher = ([sys.executable, "-I", "-c", _WITHOUT_PRIVILEGES]
+                if os.name == "nt" else [])
+
+    result = _one_stop(root, env, launcher)
+
+    assert _calls(calls) >= 1
+    assert (lock / "left").exists(), "the directory was removable: nothing was tested"
+    assert _runs(root) == 1, f"nothing was verified: {result.stderr}"
+    assert "WITHOUT the lock" in result.stderr, result.stderr

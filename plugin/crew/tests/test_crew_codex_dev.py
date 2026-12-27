@@ -809,6 +809,7 @@ def test_the_lock_names_a_deadline_past_the_timeout_and_a_live_owner(env, monkey
     code, out = _run(env["work"], capsys, timeout=30)
     assert code == 0, out
     assert int(seen["deadline"]) >= int(time.time()) + 30
+    assert seen["claim"] == ""  # CLDDEV-348: what a gate cannot create twice
     owner = seen["owner"].split()
     assert owner[0] in ("win", "proc") and owner[1] == str(os.getpid())
     assert owner[3] == seen["token"]
@@ -1339,3 +1340,98 @@ def test_source_lines_fit_the_lint_limit():
     with open(ccd.__file__, encoding="utf-8") as fh:
         long_lines = [n for n, line in enumerate(fh, 1) if len(line.rstrip("\n")) > 120]
     assert not long_lines, f"lines over 120 characters: {long_lines}"
+
+
+# --- CLDDEV-348: the claim, as verify-gate.sh lock_take ------------------------
+
+def _lock_dir(env):
+    return env["work"] / ".crew" / ".verify-gate.lock"
+
+
+def _nothing_launched(env):
+    return not (env["bin"] / "argv.json").exists() and not (env["work"] / "out.txt").exists()
+
+
+def test_a_gate_whose_mkdir_lies_still_backs_off_from_a_codex_run(tmp_path):
+    # The real gate, with `mkdir` reporting success on the directory this run
+    # already made (uutils): only the claim can turn it away.
+    import test_verify_gate_lock_concurrent as lockc  # pylint: disable=import-outside-toplevel
+    if lockc._STUB_BASH is None:  # pylint: disable=protected-access
+        pytest.skip("needs a bash that keeps a stub first on PATH")
+    root = lockc._repo(tmp_path)  # pylint: disable=protected-access
+    stub_env, calls = lockc._stub_env(  # pylint: disable=protected-access
+        tmp_path, root, lockc._LIES)  # pylint: disable=protected-access
+    held, busy = ccd.hold_gate(str(root), 30)
+    assert busy is None
+    try:
+        gate = lockc._one_stop(root, stub_env)  # pylint: disable=protected-access
+        assert lockc._calls(calls) == 1  # pylint: disable=protected-access
+        assert lockc._runs(root) == 0, f"ran beside the Codex run: {gate.stderr}"  # pylint: disable=protected-access
+        assert gate.returncode == 0 and "NOTHING WAS VERIFIED" in gate.stderr, gate.stderr
+        assert (root / ".crew" / ".verify-gate.lock" / "token").read_text(
+            encoding="utf-8").strip() == held[1]
+    finally:
+        ccd.release_gate(held)
+    assert not (root / ".crew" / ".verify-gate.lock").exists()
+
+
+def test_a_rival_that_claimed_the_lock_after_our_mkdir_keeps_it(env, monkeypatch, capsys):
+    real = os.mkdir
+
+    def mkdir_then_rival(path, *args, **kwargs):
+        real(path, *args, **kwargs)
+        if str(path).endswith(".verify-gate.lock"):
+            (_lock_dir(env) / "claim").write_bytes(b"")
+            (_lock_dir(env) / "token").write_bytes(b"rival")
+            monkeypatch.setattr(os, "mkdir", real)
+    monkeypatch.setattr(os, "mkdir", mkdir_then_rival)
+    code, out = _run(env["work"], capsys)
+    assert code == 3 and out.startswith("CODEX DEV UNAVAILABLE: gate-busy"), out
+    assert _nothing_launched(env)
+    assert (_lock_dir(env) / "token").read_bytes() == b"rival"
+
+
+def _refuse_claim(monkeypatch, times=99, leave=False):
+    """The claim cannot be created, `times` times. `leave` also puts a file in
+    the directory, so it cannot be removed either."""
+    seen = []
+
+    def fake(path, mode="r", **kwargs):
+        if mode == "x" and os.path.basename(path) == "claim" and len(seen) < times:
+            seen.append(path)
+            if leave:
+                with open(os.path.join(os.path.dirname(path), "left"), "wb"):
+                    pass
+            raise PermissionError(13, "Permission denied", path)
+        return open(path, mode, **kwargs)  # pylint: disable=unspecified-encoding
+    monkeypatch.setattr(ccd, "open", fake, raising=False)
+    return seen
+
+
+@pytest.mark.parametrize("leave", [False, True], ids=["removable", "not-removable"])
+def test_a_lock_that_cannot_be_claimed_launches_nothing(env, monkeypatch, capsys, leave):
+    seen = _refuse_claim(monkeypatch, leave=leave)
+    code, out = _run(env["work"], capsys)
+    assert code == 3 and out.startswith("CODEX DEV UNAVAILABLE: failed"), out
+    assert "could not be claimed" in out and _nothing_launched(env)
+    assert len(seen) == (1 if leave else 3)
+    assert _lock_dir(env).exists() == leave  # an unclaimed, empty lock is never left
+
+
+def test_a_claim_that_fails_once_is_taken_again(env, monkeypatch, capsys):
+    seen = _refuse_claim(monkeypatch, times=1)
+    code, out = _run(env["work"], capsys)
+    assert code == 0 and len(seen) == 1, out
+    assert not _lock_dir(env).exists()
+
+
+def test_a_failed_write_after_the_claim_leaves_no_lock_and_no_crew_dir(env, monkeypatch):
+    shutil.rmtree(env["work"] / ".crew")
+
+    def full(path, _text):
+        assert os.path.exists(os.path.join(os.path.dirname(path), "claim"))
+        raise OSError(28, "No space left on device", path)
+    monkeypatch.setattr(ccd, "_write_lock_file", full)
+    held, busy = ccd.hold_gate(str(env["work"]), 30)
+    assert held is None and busy is not None
+    assert not (env["work"] / ".crew").exists()

@@ -1055,6 +1055,7 @@ def _spoofed_version_stub(directory, version_tuple, names=("python3", "python", 
     directory.mkdir(parents=True, exist_ok=True)
     body = (
         "#!/bin/sh\n"
+        '[ "$1" = "-I" ] && shift\n'
         'if [ "$1" = "-c" ]; then\n'
         f'  exec "{real}" -c \'import sys; sys.version_info={tuple_text}; '
         "exec(sys.argv[1])' \"$2\"\n"

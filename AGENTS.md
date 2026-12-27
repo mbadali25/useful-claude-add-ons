@@ -61,11 +61,9 @@ fan-in, `crew-windows-gate`, carries the required check name
 and `scripts/check-windows-shards.py` finds every collected default test, and every
 collected slow test, in exactly one of its set's shards' JUnit. On a pull request the Windows jobs do work only when the PR
 changes `plugin/crew/**` or `pytest-crew.yml` (T-0110), and otherwise the gate reports
-a skipped pass. A draft pull request never runs the Windows jobs, here or in
-`mcp-servers.yml`, and its run does not report the two required `(windows-latest)` check names;
-marking it ready runs everything on the same head. A push to `main` runs at most 8 of this
+a skipped pass. A push to `main` runs at most 8 of this
 workflow's jobs at once (`max-parallel` shares), so it takes longer there but runs the same tests;
-`scripts/_test/draft-check-name.py` checks both. Neither job substitutes for the other: a change to `conftest.py`'s
+`scripts/_test/draft-check-name.py` checks it. Neither job substitutes for the other: a change to `conftest.py`'s
 slow-marker logic, or to a hook only the matrix exercises, can pass one and still be wrong.
 
 Both jobs' `ubuntu-latest` placement is the default, not a fixed fact: when the
@@ -116,7 +114,7 @@ Prefer "couldn't determine X" over a guess reported as clean.
 Claude Code sessions read `CLAUDE.md` at the repo root — the full house
 rules and incident history. This file is the short form for other tools.
 
-<!-- crew-standards-export start digest=45af90901723794d53f6b5019da87e135cac0cd8141dc20f9c05e3f317bc994f crew=1.3.359 -->
+<!-- crew-standards-export start digest=45af90901723794d53f6b5019da87e135cac0cd8141dc20f9c05e3f317bc994f crew=2.0.17 -->
 ## Code Review Rules
 
 Every standard crew applies in review is written out in `docs/review-rules/`, one file per set, each stating the files it applies to.

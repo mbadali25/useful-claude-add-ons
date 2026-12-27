@@ -69,7 +69,7 @@ Yes — Telegram integrations are bots. You create one through another bot.
 
 ```bash
 curl -sS "https://api.telegram.org/bot${CREW_TELEGRAM_TOKEN}/getUpdates" \
-  | python3 -c 'import json,sys;print([u["message"]["chat"]["id"] for u in json.load(sys.stdin)["result"]])'
+  | python3 -I -c 'import json,sys;print([u["message"]["chat"]["id"] for u in json.load(sys.stdin)["result"]])'
 ```
 
 Group ids are negative. That is normal, not an error.
@@ -226,8 +226,8 @@ bound what a miss can leak. Send the fact, not the detail — the detail is in
 the repo where it belongs.
 
 The sender is one module, `hooks/scripts/crew_notify.py` (`send`, `hook`,
-`config`); `notify.sh` is a thin wrapper that keeps the one-sender
-election (the PowerShell wrapper `notify.ps1` was deleted in L-0727 slice 3). It honours a 429's `retry_after`,
+`config`, `entry`); `notify.sh` only finds the project and a python and runs
+`entry`, which also keeps the one-sender election (`event_claim.py`). It honours a 429's `retry_after`,
 paces sends a second apart, and always exits 0.
 
 ---

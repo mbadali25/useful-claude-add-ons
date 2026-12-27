@@ -16,7 +16,8 @@ import json
 import os
 import subprocess
 
-from _train_base import TRAIN_BASE, seed_train_base
+import repo_template
+from _train_base import TRAIN_BASE, train_base_repo
 
 TODAY = datetime.date.today()
 
@@ -147,21 +148,19 @@ def _git(root, *args):
                           text=True, stdin=subprocess.DEVNULL).stdout.strip()
 
 
-def build(tmp_path, spec):
-    """The repository for `spec`; returns (root, short sha, full sha, base sha)."""
-    root = tmp_path / "repo"
-    root.mkdir(parents=True)
-    _git(root, "init", "-q")
-    _git(root, "config", "user.email", "t@example.invalid")
-    _git(root, "config", "user.name", "T")
-    _git(root, "config", "commit.gpgsign", "false")
-    _git(root, "config", "core.autocrlf", "false")
-    seed_train_base(root)
-    state = spec["state"]
+def _build_base(root):
+    """What every case starts from; copied per case by `repo_template`."""
+    train_base_repo(root, config=[("commit.gpgsign", "false"), ("core.autocrlf", "false")])
     (root / "README.md").write_text("repo\n", encoding="utf-8")
     (root / ".gitignore").write_text(".crew/*\n!.crew/verify.json\n.work/\n", encoding="utf-8")
     _git(root, "add", "-A")
     _git(root, "commit", "-q", "-m", "base")
+
+
+def build(tmp_path, spec):
+    """The repository for `spec`; returns (root, short sha, full sha, base sha)."""
+    root = repo_template.make("promote-corpus", _build_base, tmp_path / "repo")
+    state = spec["state"]
     base = _git(root, "rev-parse", "HEAD")
     envs = spec["envs"] or {"staging": STAGING, "prod": PROD}
     (root / ".crew").mkdir()

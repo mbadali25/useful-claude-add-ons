@@ -1,44 +1,68 @@
 #!/usr/bin/env bash
-# Reports what a repo already has. Read-only.
+# Reports what a repo already has. Read-only. The report itself is detect.py,
+# beside this file. This finds that file and a python, says so when either is
+# missing, and answers what only bash can: which tools it would run.
+
+# Found before the cd below, because $0 may be relative.
+SELF="$0"
+# On Git Bash $0 can carry backslashes.
+case "${OSTYPE:-}" in msys*|cygwin*) SELF="${SELF//\\//}" ;; esac
+case "$SELF" in */*) ;; *) SELF="./$SELF" ;; esac
+# One link at a time: `readlink -f` is missing from older macOS.
+while [ -L "$SELF" ]; do
+  LINK=$(readlink "$SELF") || break
+  case "$LINK" in /*) SELF="$LINK" ;; *) SELF="${SELF%/*}/$LINK" ;; esac
+done
+# `pwd -W` gives the C:/ form, which a native python opens even with MSYS path
+# conversion off. No other bash has -W.
+HERE=$(CDPATH='' cd -- "${SELF%/*}/" 2>/dev/null && { pwd -W 2>/dev/null || pwd; })
+
 cd "${CLAUDE_PROJECT_DIR:-.}" || exit 1
-say() { printf '%-16s %s\n' "$1" "$2"; }
 
-s=""
-[ -n "$(ls *.sln *.csproj 2>/dev/null)" ] && s="$s dotnet"
-{ [ -f requirements.txt ] || [ -f pyproject.toml ]; } && s="$s python"
-[ -f package.json ] && s="$s node"
-[ -f composer.json ] && s="$s php"
-[ -n "$(ls *.tf 2>/dev/null)" ] && s="$s terraform"
-{ [ -f pom.xml ] || [ -f build.gradle ] || [ -f build.gradle.kts ]; } && s="$s java"
-[ -f go.mod ] && s="$s go"
-[ -f Cargo.toml ] && s="$s rust"
-[ -f Gemfile ] && s="$s ruby"
-[ -n "$(ls *.psd1 *.psm1 2>/dev/null)" ] && s="$s powershell"
-grep -rqs 'angular.module' --include=*.js . 2>/dev/null && s="$s angularjs"
-say "stack:" "${s:-  unknown}"
+if [ ! -f "$HERE/detect.py" ]; then
+  echo "detect: detect.py is not beside this script (looked in '$HERE') - nothing was detected. Reinstall the crew plugin." >&2
+  exit 1
+fi
 
-say "smoke:" "$([ -f _verify/smoke.sh ] && echo '_verify/smoke.sh' || ([ -f scripts/smoke.sh ] && echo 'scripts/smoke.sh (legacy)' || echo MISSING))"
-say "regression:" "$([ -f _verify/run-all.sh ] && echo present || echo MISSING)"
-say "tests:" "$(find . -path ./node_modules -prune -o \( -iname '*test*' -o -iname '*spec*' \) -type f -print 2>/dev/null | grep -c . ) files matching test/spec"
-say "ci:" "$([ -d .github/workflows ] || [ -f azure-pipelines.yml ] || [ -f .gitlab-ci.yml ] && echo present || echo none)"
-say "crew:" "$([ -f .crew/config.json ] && echo 'already set up' || echo new)"
-say "claude.md:" "$([ -f CLAUDE.md ] && echo present || echo none)"
-say "codex:" "$(command -v codex >/dev/null && echo available || echo 'not found - will use Claude fallback')"
-say "migrations:" "$(find . -type d \( -iname 'migrations' -o -iname 'migrate' \) 2>/dev/null | head -1 | grep -q . && echo present || echo none)"
-CONV=$(find . -maxdepth 3 -type d \( -name '_verify' -o -name 'qa' -o -name 'spec' -o -name '_test*' \) -not -path './node_modules/*' -not -path './.git/*' 2>/dev/null | head -4 | tr '\n' ' ')
-say "conventions:" "${CONV:-none found - ask the user}"
-LINT=""
-command -v ruff >/dev/null && LINT="$LINT ruff"
-command -v tflint >/dev/null && LINT="$LINT tflint"
-command -v terraform-docs >/dev/null && LINT="$LINT terraform-docs"
-command -v phpstan >/dev/null || [ -f vendor/bin/phpstan ] && LINT="$LINT phpstan"
-PWSH="C:/Program Files/PowerShell/7/pwsh.exe"
-[ -x "$PWSH" ] || PWSH="$(command -v pwsh 2>/dev/null || true)"
-[ -n "$PWSH" ] && LINT="$LINT pwsh"
-say "linters:" "${LINT:- none installed}"
-say "tf-docs cfg:" "$([ -f .terraform-docs.yml ] && echo present || ([ -n "$(ls *.tf 2>/dev/null)" ] && echo 'MISSING - see crew-terraform' || echo n/a))"
-say "playwright:" "$([ -f playwright.config.js ] || [ -f playwright.config.ts ] && echo configured || echo 'none - phase 6')"
-say "mermaid:" "$(command -v mmdc >/dev/null && echo 'mmdc found' || echo 'npm i -g @mermaid-js/mermaid-cli')"
-say "cloud:" "$(command -v aws >/dev/null && printf 'aws '; command -v az >/dev/null && printf 'az '; command -v uvx >/dev/null && printf 'uvx '; echo)"
-say "branch:" "$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo 'not a git repo')"
-say "find-skills:" "$([ -d "$HOME/.claude/skills/find-skills" ] && echo 'installed globally - see crew-setup, its trigger competes with crew skills' || echo 'not global')"
+# Started, not only found: on Windows `python3` can be a stub that offers the
+# Store. Each says where it really is, and that is run: `python3` can be a bash
+# script (pyenv), and what BASH_ENV prints would then land in the report. Hence
+# also the last line only. -I on both runs: with an empty or relative entry in
+# PYTHONPATH, python would load modules out of the repo being looked at.
+PY=""
+for candidate in python3 python py; do
+  if PROBE=$("$candidate" -I -c 'import os, sys
+if sys.version_info < (3, 6): sys.exit(1)
+sys.stdout.buffer.write(os.fsencode("\n" + os.name + " " + sys.executable))' 2>/dev/null < /dev/null); then
+    PROBE="${PROBE##*$'\n'}"
+    PY="${PROBE#* }"
+    PY="${PY:-$candidate}"
+    break
+  fi
+done
+if [ -z "$PY" ]; then
+  echo "detect: no working python 3.6 or later found (tried python3, python, py) - nothing was detected. Install one, or run this from a shell that has it." >&2
+  exit 1
+fi
+
+BRANCH="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo 'not a git repo')"
+TOOLS=()
+for tool in codex ruff tflint terraform-docs phpstan pwsh mmdc aws az uvx; do
+  command -v "$tool" >/dev/null && TOOLS+=("$tool")
+done
+[ -d "$HOME/.claude/skills/find-skills" ] && TOOLS+=(find-skills)
+
+# A signal that ends this script must end the python too. Elsewhere python takes
+# over this pid. A native Windows python cannot, so there this bash stays in
+# `wait`, which a signal ends at once, and python stops when the Windows pid it is
+# given is gone. The `+` form is for bash before 4.4, where an empty array is unset.
+case "$PROBE" in
+  nt*)
+    WINPID=""
+    [ -r "/proc/$$/winpid" ] && read -r WINPID < "/proc/$$/winpid"
+    "$PY" -I "$HERE/detect.py" < <(printf '%s\0' "$WINPID" "$BRANCH" ${TOOLS[@]+"${TOOLS[@]}"}) &
+    wait "$!"
+    exit $?
+    ;;
+esac
+exec "$PY" -I "$HERE/detect.py" < <(printf '%s\0' "" "$BRANCH" ${TOOLS[@]+"${TOOLS[@]}"})

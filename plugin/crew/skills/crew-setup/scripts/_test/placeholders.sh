@@ -19,9 +19,11 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 AUDIT="$HERE/../claude-md-audit.sh"
+PORT="$HERE/../claude_md_audit.py"
 TEMPLATE="$HERE/../../repo-claude-template.md"
 
 [ -f "$AUDIT" ]    || { echo "FAIL: cannot find claude-md-audit.sh at $AUDIT"; exit 1; }
+[ -f "$PORT" ]     || { echo "FAIL: cannot find claude_md_audit.py at $PORT"; exit 1; }
 [ -f "$TEMPLATE" ] || { echo "FAIL: cannot find repo-claude-template.md at $TEMPLATE"; exit 1; }
 
 ROOT="$(mktemp -d "${TMPDIR:-/tmp}/crew-audit-suite.XXXXXX")" || { echo "FAIL: mktemp -d failed"; exit 1; }
@@ -226,7 +228,7 @@ filled "$FIX"; printf '```\n<path>\n```\n' >> "$FIX"; crlf "$FIX" "$FIX.crlf"; F
 expect 1 "a CRLF fenced line that is one blank still counts"
 # The template itself CRLF, beside a copy of the script: the blanks still read.
 mkdir -p "$ROOT/crlf-install/scripts"
-cp "$AUDIT" "$ROOT/crlf-install/scripts/claude-md-audit.sh"
+cp "$AUDIT" "$PORT" "$ROOT/crlf-install/scripts/"
 crlf "$TEMPLATE_LF" "$ROOT/crlf-install/repo-claude-template.md"
 N=$((N+1)); mkdir -p "$ROOT/case-$N"; FIX="$ROOT/case-$N/CLAUDE.md"; cp "$TEMPLATE_LF" "$FIX"
 out=$(bash "$ROOT/crlf-install/scripts/claude-md-audit.sh" "$FIX" 2>&1)
@@ -314,7 +316,7 @@ fi
 echo "-- a count that cannot be taken is not a zero --"
 # A copy of the script with no template beside it: the blanks cannot be read.
 mkdir -p "$ROOT/orphan/scripts"
-cp "$AUDIT" "$ROOT/orphan/scripts/claude-md-audit.sh"
+cp "$AUDIT" "$PORT" "$ROOT/orphan/scripts/"
 fixture '# <repo-name>'
 out=$(bash "$ROOT/orphan/scripts/claude-md-audit.sh" "$FIX" 2>&1); rc=$?
 got=$(placeholder_count "$out")
@@ -325,7 +327,7 @@ else
 fi
 # A template with no blanks in it says the same: there is nothing to look for.
 mkdir -p "$ROOT/blankless/scripts"
-cp "$AUDIT" "$ROOT/blankless/scripts/claude-md-audit.sh"
+cp "$AUDIT" "$PORT" "$ROOT/blankless/scripts/"
 filled "$ROOT/blankless/repo-claude-template.md"
 out=$(bash "$ROOT/blankless/scripts/claude-md-audit.sh" "$FIX" 2>&1); rc=$?
 got=$(placeholder_count "$out")

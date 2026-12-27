@@ -7,13 +7,18 @@ informational. Each mutation reintroduces one way that could go wrong: the
 classifier demoting what it should show, a failure body dropped, the repeat
 line returning a pass, a missing state read as "unchanged", a not-run rule
 counted as passed, an unwritable log reading as silence, and the session key
-ignored. Every target is a case in `test_verify_gate_quiet.py`.
+ignored. Every target is a case in `test_verify_gate_quiet.py`, except the
+CLDDEV-337 ones: the process-free PATH walk and session read, whose cases are in
+`test_verify_gate_fewer_processes.py`, and the CLDDEV-351 ones, whose cases are in
+`test_verify_gate_search_path.py`.
 """
 import os
 
 CREW = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SH = os.path.join(CREW, "hooks", "scripts", "verify-gate.sh")
 _T = "tests/test_verify_gate_quiet.py::"
+_F = "tests/test_verify_gate_fewer_processes.py::"
+_P = "tests/test_verify_gate_search_path.py::"
 _CREDITED = (
     "    \"verify-gate: \"*\" command(s) passed on this exact tree in an earlier run "
     "and are credited\"*) return 0 ;;\n")
@@ -90,9 +95,53 @@ QUIET_MUTATIONS = (
      "    rm -f \".crew/.verify-gate.last-stop\" 2>/dev/null\n  fi\n", "",
      _T + "test_exit_zero_stop_clears_the_repeat_state"),
     ("quiet gate: a nested session id is taken as the session", SH,
+     "  if [ $((${#_sf_o} - ${#_sf_c})) -eq 1 ] && [ \"${#_sf_ao}\" -eq \"${#_sf_ac}\" ]; then\n",
+     "  if true; then\n",
+     _T + "test_a_session_id_that_is_not_a_top_level_string_prints_the_full_block"),
+    ("quiet gate: the tools' own read takes a nested session id as the session", SH,
      "    if [ $((_qi_o - _qi_c)) -eq 1 ] && [ \"$_qi_ao\" = \"$_qi_ac\" ]; then\n",
      "    if true; then\n",
-     _T + "test_a_session_id_that_is_not_a_top_level_string_prints_the_full_block"),
+     _F + "test_the_session_id_is_the_one_the_tools_read"),
+    ("quiet gate: a second key sharing a quote with the first is decided without the tools", SH,
+     "  case \"\\\"$_sf_rest\" in *\"$_sf_key\"*) return 1 ;; esac\n", "",
+     _F + "test_the_session_id_is_the_one_the_tools_read"),
+    ("quiet gate: bytes that are not valid UTF-8 are decided without the tools", SH,
+     "      case \"$_sf_chk\" in *$_sf_high*) return 1 ;; esac ;;\n", "      ;;\n",
+     _F + "test_the_session_id_is_the_one_the_tools_read"),
+    ("trust gate: the PATH walk resolves an entry from the previous entry's directory", SH,
+     "      if ! CDPATH='' cd -P -- \"$_tback\" >/dev/null 2>&1; then\n", "      if false; then\n",
+     _F + "test_an_entry_that_reaches_the_repo_is_stripped_wherever_it_stands"),
+    ("trust gate: the PATH walk goes back by the name it was entered by", SH,
+     "  _tback=\"$_tpr\"\n", "  _tback=\"$PWD\"\n",
+     _F + "test_the_walk_does_not_depend_on_how_its_directory_was_entered"),
+    ("trust gate: the PATH walk does not check that its way back is this directory", SH,
+     "  [ \"$_tback\" -ef . ] && CDPATH=''", "  CDPATH=''",
+     _F + "test_the_walk_does_not_depend_on_how_its_directory_was_entered"),
+    ("trust gate: the PATH walk drops the second reading of an entry with a ..", SH,
+     "    case \"$_tentry/\" in\n      */../*)\n", "    case \"$_tentry/\" in\n      //../*)\n",
+     _P + "test_an_entry_is_outside_only_when_both_readings_are"),
+    ("trust gate: the PATH walk drops the first reading of an entry with a ..", SH,
+     "    gate_dir_outside \"$_tpd\" || continue\n    case", "    case",
+     _P + "test_an_entry_is_outside_only_when_both_readings_are"),
+    ("trust gate: the PATH walk compares a directory by name only", SH,
+     "    if [ \"$_od\" -ef \"$_ttop\" ] || [", "    if [",
+     _P + "test_the_whole_checkout_is_stripped_from_below_its_top"),
+    ("trust gate: the PATH walk takes a parent it cannot read as outside", SH,
+     "    [ -e \"$_od\" ] || return 1\n", "",
+     _P + "test_a_parent_that_cannot_be_read_is_not_outside"),
+    ("trust gate: the PATH walk goes on without this directory's real path", SH,
+     "  case \"$_tpr\" in\n    /*) ;;\n", "  case \"$_tpr\" in\n    /*|*) ;;\n",
+     _P + "test_a_directory_with_no_readable_path_is_unknown"),
+    ("trust gate: the PATH walk stops at the directory the gate stands in", SH,
+     "    _ttop=\"$_ttop/..\"\n", "    break\n",
+     _P + "test_the_whole_checkout_is_stripped_from_below_its_top"),
+    ("trust gate: the PATH walk compares an entry's logical directory", SH,
+     "      CDPATH='' cd -P . >/dev/null 2>&1 && _tpd=\"$PWD\"\n", "      _tpd=\"$PWD\"\n",
+     _F + "test_an_entry_that_reaches_the_repo_is_stripped_wherever_it_stands"),
+    ("trust gate: a PATH walk that cannot return to the repo goes on", SH,
+     "The gate could not return to this directory while checking PATH.\" >&2\n        return 13\n",
+     "The gate could not return to this directory while checking PATH.\" >&2\n",
+     _F + "test_a_walk_that_cannot_return_to_the_repo_is_unknown"),
     ("quiet gate: the repeat state is written through a guessable, umask-mode temp name", SH,
      "      _statetmp=$(mktemp \".crew/.verify-gate.last-stop.tmpXXXXXX\" 2>/dev/null) || _statetmp=\"\"\n",
      "      _statetmp=\".crew/.verify-gate.last-stop.tmp$$\"\n",

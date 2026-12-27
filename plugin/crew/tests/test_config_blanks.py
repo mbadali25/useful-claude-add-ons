@@ -450,23 +450,37 @@ def probe(tmp_path):
     return Probe(tmp_path)
 
 
+class OnDemand(dict):
+    """`self[key]` is `make(key)`, made on first use and kept. It holds only the
+    keys asked for so far, so index it; never iterate it."""
+
+    def __init__(self, make):
+        super().__init__()
+        self.make = make
+
+    def __missing__(self, key):
+        self[key] = self.make(key)
+        return self[key]
+
+
 @pytest.fixture(scope="module")
 def effects(tmp_path_factory, _isolated):
     """`{table: {key: entries changed}}`: each single-key fixture against the
-    empty layer, the other layer empty. Computed once for the validity and
-    direct-reader tests. Its reader calls run before any test's
-    `_no_real_crew_dir` takes its start index, so it asserts isolation itself."""
-    before = len(_isolated)
+    empty layer, the other layer empty. Each is computed when a test first asks
+    for it, then shared by the validity and direct-reader tests: with the suite
+    split over CI shards, a worker needs only a few of them (CLDDEV-258)."""
     probe = Probe(tmp_path_factory.mktemp("effects"))
-    base_machine = probe.policy(None, None)
-    base_repo = probe.policy(repo_file(), None)
-    out = {"machine": {}, "repo": {}}
-    for key, value in MACHINE_FIXTURES.items():
-        out["machine"][key] = diff(base_machine, probe.policy(None, nest(key, value)))
-    for key, value in REPO_FIXTURES.items():
-        out["repo"][key] = diff(base_repo, probe.policy(repo_file(nest(key, value)), None))
-    assert _isolated[before:] == [], f"opened the real crew directory: {_isolated[before:]}"
-    return out
+
+    def policy(layer, cfg):
+        before = len(_isolated)
+        got = probe.policy(None, cfg) if layer == "machine" else probe.policy(repo_file(cfg), None)
+        assert _isolated[before:] == [], f"opened the real crew directory: {_isolated[before:]}"
+        return got
+
+    base = OnDemand(lambda layer: policy(layer, None))
+    return {layer: OnDemand(lambda key, layer=layer: diff(
+        base[layer], policy(layer, nest(key, FIXTURES[layer][key]))))
+            for layer in ("machine", "repo")}
 
 
 # --- acceptance 1 and 2: keys per layer, exclusions named --------------------------
@@ -607,9 +621,8 @@ def test_fixture_has_an_effect(layer, key, effects, probe):
 @pytest.mark.parametrize("reader", sorted(DIRECT_READERS))
 def test_each_direct_reader_is_reached(layer, reader, effects):
     """At least one single-key fixture changes an entry that comes from the
-    reader itself, not only an explain_config entry."""
-    reached = [key for key, entries in effects[layer].items()
-               if any(entry[0] == reader for entry in entries)]
+    reader itself, not only an explain_config entry. Stops at the first one."""
+    reached = any(entry[0] == reader for key in FIXTURES[layer] for entry in effects[layer][key])
     assert reached, f"no {layer} fixture reaches {DIRECT_READERS[reader]}"
 
 
