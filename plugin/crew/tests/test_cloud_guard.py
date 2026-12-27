@@ -374,6 +374,8 @@ MUST_BLOCK = [
      "echo $((terraform destroy -auto-approve) )", "terraformApply"),
     ("procsub-of-subshell-destroy", "Bash",
      "cat <((terraform destroy -auto-approve))", "terraformApply"),
+    ("ps-glued-group", "PowerShell", "$x=(terraform destroy)",
+     "terraformApply"),
 ]
 
 MUST_ALLOW = [
@@ -452,6 +454,11 @@ MUST_ALLOW = [
     ("heredoc-escaped-subst", "Bash",
      "cat <<EOF\n\\$(aws s3 rb s3://bucket)\nEOF"),
     ("arith-plain", "Bash", "echo $(( (1 + 2) * 3 ))"),
+    # The glued assignment alone is not a command word made at run time.
+    ("ps-glued-then-script", "PowerShell",
+     "$n=(gci).Count; x.ps1 -Mode Apply"),
+    ("ps-glued-plus-then-script", "PowerShell",
+     "$n+=(gci).Count; x.ps1 -Mode Apply"),
 ]
 
 # Step 8 (T-0005): these were in MUST_ALLOW until crew read terraform lines
@@ -468,6 +475,14 @@ COULD_NOT_TELL = [
     ("was-bash-c-dashdash-taint", "Bash",
      "bash -c -- 'terraform taint aws_instance.a'"),
     ("was-xargs-terraform-taint", "Bash", "ls *.tf | xargs terraform taint"),
+    # A glued PowerShell assignment is read past, never past what it runs.
+    ("ps-glued-spaced-value", "PowerShell", "$x= terraform destroy"),
+    ("ps-glued-no-space", "PowerShell", "$x=terraform destroy"),
+    ("ps-glued-plus", "PowerShell", "$x+= terraform destroy"),
+    ("ps-glued-coalesce", "PowerShell", "$x??= terraform apply"),
+    ("ps-glued-call-variable", "PowerShell", "$x= & $tool apply"),
+    ("ps-glued-run-time-word", "PowerShell", "$x= $t destroy"),
+    ("ps-glued-chain", "PowerShell", "$x= $y= terraform destroy"),
 ]
 
 # Step 9 (T-0005): Step 8 refused these too, because a word on each dequoted

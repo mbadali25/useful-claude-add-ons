@@ -5573,6 +5573,11 @@ def _ps_argv_trigger(words, normal, helpers, depth, copies, cmd=None,
     if len(argv) > 2 and argv[0].startswith("$") and argv[1] in (
             "=", "+=", "-=", "*=", "/=", "??="):
         argv, words = argv[2:], words[2:]  # `$out = terraform destroy` runs
+    elif len(argv) > 1 and re.fullmatch(r"\$[A-Za-z_]\w*(?:[-+*/]|\?\?)?=",
+                                        argv[0]):
+        # `$n=(gci).Count`: the glued assignment is not a command word made at
+        # run time; what follows is judged as the command.
+        argv, words = argv[1:], words[1:]
     called = getattr(cmd, "called", False) or argv[:1] in (["&"], ["."])
     if argv and argv[0] in ("&", "."):
         argv, words = argv[1:], words[1:]
