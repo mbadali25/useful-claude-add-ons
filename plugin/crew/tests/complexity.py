@@ -1,4 +1,5 @@
-"""Measure Python work by line events and native work by process CPU time.
+"""Measure Python work by line events, regex work by the characters read, and any other native work
+by process CPU time.
 
 Timing tests go through `cpu_growth`, `cpu_budget` or `cpu_units`, never a clock of their own: a
 wall clock counts the other test workers, and a bare CPU clock counts the collection of every
@@ -48,6 +49,51 @@ def count_growth(judge, make, n, factor=4, *, filenames=None):
     return count(factor * n) / small
 
 
+class _Reads:
+    """A compiled pattern that adds the characters each call reads to `total[0]`: to the end of the
+    match, or all it was given when there is none or the call goes through the whole text."""
+
+    def __init__(self, pattern, total):
+        self._pattern, self._total = pattern, total
+
+    def __getattr__(self, name):
+        found = getattr(self._pattern, name)
+        if name not in ("match", "fullmatch", "search", "sub", "subn", "split", "findall", "finditer"):
+            return found
+
+        def call(*args, **kwargs):
+            result = found(*args, **kwargs)
+            text = args[1] if name in ("sub", "subn") else args[0]
+            start = args[1] if len(args) > 1 and name not in ("sub", "subn", "split") else 0
+            single = name in ("match", "fullmatch", "search") and result
+            self._total[0] += (result.end() if single else len(text)) - start
+            return result
+        return call
+
+
+def regex_reads(fn, modules):
+    """The characters read during fn() by the compiled patterns `modules` hold by name, and by every
+    `re.sub(...)` and the like. Line events count such a call as one line, however long its text."""
+    total, kept, compiled = [0], [], re._compile  # pylint: disable=protected-access
+
+    def compile_counted(pattern, flags):
+        return pattern if isinstance(pattern, _Reads) else _Reads(compiled(pattern, flags), total)
+
+    try:
+        for module in modules:
+            for name, value in list(vars(module).items()):
+                if isinstance(value, re.Pattern):
+                    kept.append((module, name, value))
+                    setattr(module, name, _Reads(value, total))
+        re._compile = compile_counted  # pylint: disable=protected-access
+        fn()
+    finally:
+        re._compile = compiled  # pylint: disable=protected-access
+        for module, name, value in kept:
+            setattr(module, name, value)
+    return total[0]
+
+
 _SCRIPTS = os.path.normcase(os.path.abspath(
     os.path.join(os.path.dirname(__file__), os.pardir, "hooks", "scripts")))
 
@@ -57,19 +103,35 @@ _SCRIPTS = os.path.normcase(os.path.abspath(
 PLAIN_CACHES = {"_RUNNER_WORDS", "_MAIN_CHECKOUTS", "_PROBED"}
 
 
+def _guard_modules():
+    return [module for module in list(sys.modules.values())
+            if getattr(module, "__file__", None)
+            and os.path.normcase(os.path.dirname(os.path.abspath(module.__file__))) == _SCRIPTS]
+
+
 def _guard_caches():
     """What empties each cache of the loaded guards. A hook is a new process, so it never has a
     warm one."""
     found = []
-    for module in list(sys.modules.values()):
-        path = getattr(module, "__file__", None)
-        if path and os.path.normcase(os.path.dirname(os.path.abspath(path))) == _SCRIPTS:
-            for name, value in vars(module).items():
-                if isinstance(value, functools._lru_cache_wrapper):  # pylint: disable=protected-access
-                    found.append(value.cache_clear)
-                elif name in PLAIN_CACHES:
-                    found.append(value.clear)
+    for module in _guard_modules():
+        for name, value in vars(module).items():
+            if isinstance(value, functools._lru_cache_wrapper):  # pylint: disable=protected-access
+                found.append(value.cache_clear)
+            elif name in PLAIN_CACHES:
+                found.append(value.clear)
     return found
+
+
+def guard_work(fn):
+    """`(lines run, characters read by regexes)` of a cold `fn` in the loaded guards. The same on
+    every machine, however busy, so a limit can sit close to it."""
+    modules = _guard_modules()
+
+    def cold():
+        for clear in _guard_caches():
+            clear()
+        fn()
+    return line_events(cold, {module.__file__ for module in modules}), regex_reads(cold, modules)
 
 
 @contextlib.contextmanager

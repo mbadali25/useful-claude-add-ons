@@ -5,6 +5,7 @@ import pathlib
 import re
 import sys
 import time
+import types
 
 import pytest
 
@@ -57,6 +58,27 @@ def test_line_events_restores_previous_tracer_even_on_error():
         assert sys.gettrace() is tracer
     finally:
         sys.settrace(previous)
+
+
+def test_regex_reads_counts_what_each_call_reads():
+    module = types.SimpleNamespace(DOTS=re.compile(r"\."), plain="x")
+    dots, text = module.DOTS, "ab.cd.ef"
+    for call, reads in [
+            (lambda: module.DOTS.search(text), 3), (lambda: module.DOTS.search(text, 3), 3),
+            (lambda: module.DOTS.search("abcd"), 4), (lambda: module.DOTS.match(text), 8),
+            (lambda: module.DOTS.sub("", text), 8), (lambda: module.DOTS.split(text, 1), 8),
+            (lambda: module.DOTS.findall(text), 8), (lambda: re.sub("b", "", text), 8),
+            (lambda: re.search("c", text), 4), (lambda: re.sub(module.DOTS, "", text), 8)]:
+        assert complexity.regex_reads(call, [module]) == reads
+    assert module.DOTS is dots and isinstance(re.compile("zz"), re.Pattern)
+
+
+def test_regex_reads_puts_everything_back_after_an_error():
+    module = types.SimpleNamespace(DOTS=re.compile(r"\."))
+    dots, compiled = module.DOTS, re._compile  # pylint: disable=protected-access
+    with pytest.raises(ZeroDivisionError):
+        complexity.regex_reads(lambda: 1 / 0, [module])
+    assert module.DOTS is dots and re._compile is compiled  # pylint: disable=protected-access
 
 
 @pytest.mark.wallclock

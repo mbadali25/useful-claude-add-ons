@@ -40,7 +40,7 @@ import re
 
 import pytest
 
-from complexity import cpu_budget, cpu_growth, deep_match_calibration
+from complexity import cpu_budget, cpu_growth, deep_match_calibration, guard_work
 import context  # noqa: F401  pylint: disable=unused-import
 import scope_guard
 from scope_fixtures import make_repo
@@ -668,23 +668,77 @@ def json_body(size):
                       separators=(",", ":"))
 
 
+def quoted_json(size, before, quote, after):
+    body = json_body(size)
+    if quote == '"':
+        body = body.replace('"', '\\"')
+    return before + quote + body + quote + after
+
+
+SINGLE = ("Bash", "curl -d ", "'", " $URL")
+DOUBLE = ("Bash", "curl -d ", '"', " $URL")
+PS_SINGLE = ("PowerShell", "Invoke-RestMethod -Body ", "'", " $u")
+
+
 # An ordinary upload of a large body: 15.3 s (Bash) and 15.9 s (PowerShell) before,
 # past crew_hook's cap, so the guard refused it; 0.3 s before 1.3.208.
+# That fault reads 48 to 63 units (`_OPENED_HEAD` and `_OPENED_CHARS` removed). The
+# double-quoted body reads 4.6 to 5.4 on an idle machine, so a limit of 6 was red on
+# CI runners (6.2, 6.07) and still missed a second reading of its openers (5.7). The
+# tests after this one count the work, and see that reading on any machine (CLDDEV-322).
 @pytest.mark.wallclock
 @pytest.mark.parametrize("tool,before,quote,after", [
-    pytest.param("Bash", "curl -d ", "'", " $URL", id="bash-single-quoted-json"),
-    pytest.param("Bash", "curl -d ", '"', " $URL", id="bash-double-quoted-json"),
-    pytest.param("PowerShell", "Invoke-RestMethod -Body ", "'", " $u", id="ps-single-quoted-json"),
+    pytest.param(*SINGLE, id="bash-single-quoted-json"),
+    pytest.param(*DOUBLE, id="bash-double-quoted-json"),
+    pytest.param(*PS_SINGLE, id="ps-single-quoted-json"),
 ])
 def test_a_large_quoted_json_body_is_allowed_well_inside_the_guard_cap(tool, before, quote, after):
-    def make(size):
-        body = json_body(size)
-        if quote == '"':
-            body = body.replace('"', '\\"')
-        return before + quote + body + quote + after
-
-    reason = _check_cost(tool, make)
+    reason = _check_cost(tool, lambda size: quoted_json(size, before, quote, after), most=12.0)
     assert reason is None
+
+
+def _json_work(monkeypatch, tool, *shape):
+    """The lines run and the characters regexes read, for each character of an allowed command.
+    The guard's own time limit is out of the way: it would end the work early on a busy machine."""
+    command, reasons = quoted_json(1, *shape), []
+    with monkeypatch.context() as patch:
+        patch.setattr(scope_guard.scope_data, "_READING_SECONDS", 120.0)
+        work = guard_work(lambda: reasons.append(refusal(tool, command)))
+    assert reasons == [None, None]
+    return [count / len(command) for count in work]
+
+
+# Measured 10.7, 20.3 and 10.7 lines, 148.7, 144.6 and 119.2 characters: the same on Python
+# 3.11, 3.13 and 3.14, and within 1 character on Linux. The limits leave about 10%.
+# "allow" in the names of these tests keeps every reading on (`_older_trust_rules_alone`).
+JSON_WORK = [
+    pytest.param(SINGLE, 11.8, 163, id="bash-single-quoted-json"),
+    pytest.param(DOUBLE, 22.4, 159, id="bash-double-quoted-json"),
+    pytest.param(PS_SINGLE, 11.8, 131, id="ps-single-quoted-json"),
+]
+
+
+@pytest.mark.parametrize("shape,most_lines,most_reads", JSON_WORK)
+def test_a_large_quoted_json_body_is_allowed_with_no_more_work_than_it_was(
+        shape, most_lines, most_reads, monkeypatch):
+    lines, reads = _json_work(monkeypatch, *shape)
+    assert lines <= most_lines and reads <= most_reads, (lines, reads)
+
+
+@pytest.mark.parametrize("shape,most_lines,most_reads", JSON_WORK)
+def test_more_work_on_an_allowed_large_quoted_json_body_is_seen(shape, most_lines, most_reads, monkeypatch):
+    openers, judged = scope_guard._openers, scope_guard._trust_reading_refusal  # pylint: disable=protected-access
+    with monkeypatch.context() as patch:  # the openers found twice: more lines
+        patch.setattr(scope_guard, "_openers", lambda *args: (openers(*args), openers(*args))[1])
+        assert _json_work(monkeypatch, *shape)[0] > most_lines
+    with monkeypatch.context() as patch:  # four more regex passes over each reading: no more lines
+        patch.setattr(scope_guard, "_trust_reading_refusal", lambda reading, *rest: (
+            [re.sub(r"[\"']", "", reading) for _ in range(4)] and judged(reading, *rest)))
+        assert _json_work(monkeypatch, *shape)[1] > most_reads
+    with monkeypatch.context() as patch:  # the 15 s fault
+        patch.setattr(scope_guard, "_OPENED_HEAD", 10**9)
+        patch.setattr(scope_guard, "_OPENED_CHARS", 10**12)
+        assert _json_work(monkeypatch, *shape)[1] > 10 * most_reads
 
 
 @pytest.mark.wallclock
