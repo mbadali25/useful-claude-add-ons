@@ -265,6 +265,7 @@ read entries under any `## [` heading.
 - gizmoduck 0.5.11: re-bump only - the version this branch carried from main before main moved to 0.5.12; the branch changes nothing in gizmoduck under 0.5.11
 
 - crew 2.0.25: re-bump only - this branch's earlier version, replaced by 2.0.26 after main moved to 2.0.24 and added crew changes (CLDDEV-336)
+- gizmoduck 0.5.13: re-bump only - the plugin changed again before it shipped, so 0.5.14 replaces it
 
 ### Changed - localgpu 0.1.23 - the bootstrap's steps are in Python (CLDDEV-359)
 
