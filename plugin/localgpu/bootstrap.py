@@ -77,6 +77,14 @@ def find_program(name):
     return None
 
 
+def clean_path():
+    """Keep only the absolute entries of PATH. find_program skips the others, but `env`,
+    `timeout`, `sudo` and `sh` search PATH themselves, and there a relative or empty entry finds
+    a program in the current directory. An empty PATH would mean that directory too."""
+    parts = [part.strip('"') for part in os.environ.get("PATH", "").split(os.pathsep)]
+    os.environ["PATH"] = os.pathsep.join(filter(os.path.isabs, parts)) or os.devnull
+
+
 def execute(argv, capture=True, merge=False, stdin=None):
     """(exit status, output). The status is 127 when the program cannot be started."""
     sys.stdout.flush()
@@ -388,6 +396,7 @@ class Bootstrap:  # pylint: disable=too-many-instance-attributes,too-many-public
                         known.add(part.lower())
                         merged.append(part)
             env["PATH"] = os.pathsep.join(merged)
+            clean_path()
             if find_program("ollama"):
                 return True
             folders = [os.path.join(env[name], *rest) for name, rest in
@@ -630,7 +639,7 @@ class Bootstrap:  # pylint: disable=too-many-instance-attributes,too-many-public
         # This process needs it now too.
         parts = os.environ.get("PATH", "").split(os.pathsep)
         if os.path.normcase(folder) not in [os.path.normcase(part) for part in parts]:
-            os.environ["PATH"] = os.pathsep.join([folder] + parts)
+            os.environ["PATH"] = os.pathsep.join([os.path.abspath(folder)] + parts)
         found = find_program("localgpu")
         if found:
             shown = self.shown(found)
@@ -1085,6 +1094,7 @@ def main(argv):
     if argv[:1] != ["--shell"] or argv[1:2] not in (["bash"], ["powershell"]) or "--" not in argv:
         print("Run bootstrap.sh or bootstrap.ps1; they start this file.", file=sys.stderr)
         return 2
+    clean_path()
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="replace", newline="\n" if argv[1] == "bash" else None)

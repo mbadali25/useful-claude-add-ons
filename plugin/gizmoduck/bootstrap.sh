@@ -30,18 +30,41 @@ set -uo pipefail
 # The steps are in bootstrap.py, beside this file; this finds it and a python and starts it.
 # --help prints the lines above.
 
-# Sourced: install nothing. `return` outside a function works only in a sourced file.
+not_a_file() {
+  echo "!! bootstrap.sh has to be run as a file, from an installed copy of the gizmoduck plugin." >&2
+}
+
+# Sourced: install nothing. `return` works in a sourced file and in a function; a function that
+# evaluates this text is not a run of this file either, and is told so. FUNCNAME is unset in a
+# file sourced from outside any function.
 if (return 0 2>/dev/null); then
-  return 0
+  [[ "${FUNCNAME[0]-source}" == source ]] && return 0
+  not_a_file
+  return 2
 fi
 
-# Only ever the directory of this file, never the current one: piped into bash there is no
-# file, and the bootstrap.py in the current directory is somebody else's.
-SELF="${BASH_SOURCE[0]:-}"
+# Absolute PATH entries only, here and in everything this starts: a relative or empty one finds
+# a program in the current directory. With none left, PATH must not be empty, which means the
+# current directory too.
+REST="${PATH:-}:" CLEAN=""
+while [ -n "$REST" ]; do
+  case "$REST" in /*) CLEAN="$CLEAN${CLEAN:+:}${REST%%:*}" ;; esac
+  REST="${REST#*:}"
+done
+export PATH="${CLEAN:-/dev/null}"
+
+# Only ever the directory of this file, never the current one, where bootstrap.py is somebody
+# else's. The file is $0, and only when bash runs a file: BASH_SOURCE can come from the
+# environment, and inside a function or `eval` it names something else. $- has c for `bash -c`
+# and s for a script on stdin. For `eval` in another script $0 is that script, so the file has
+# to be this one: its line 3 is compared below, once links are followed.
+SELF="$0"
+case "$-" in *[cs]*) SELF="" ;; esac
+[ -z "${FUNCNAME[*]-}" ] || SELF=""
 # On Git Bash the path can carry backslashes.
 case "${OSTYPE:-}" in msys*|cygwin*) SELF="${SELF//\\//}" ;; esac
 if [[ -z "$SELF" || ! -f "$SELF" ]]; then
-  echo "!! bootstrap.sh has to be run as a file, from an installed copy of the gizmoduck plugin." >&2
+  not_a_file
   exit 2
 fi
 [[ "$SELF" == */* ]] || SELF="./$SELF"
@@ -50,6 +73,11 @@ while [[ -L "$SELF" ]]; do
   LINK=$(readlink "$SELF") || break
   case "$LINK" in /*) SELF="$LINK" ;; *) SELF="${SELF%/*}/$LINK" ;; esac
 done
+{ read -r _ && read -r _ && read -r LINE; } < "$SELF" || LINE=""
+if [[ "${LINE%$'\r'}" != "# bootstrap.sh - install Nuclei plus the eight other gizmoduck scanners on" ]]; then
+  not_a_file
+  exit 2
+fi
 # `pwd -W` gives the C:/ form, which a native python opens. No other bash has -W.
 HERE=$(CDPATH='' cd -- "${SELF%/*}/" 2>/dev/null && { pwd -W 2>/dev/null || pwd; })
 if [[ -z "$HERE" || ! -f "$HERE/bootstrap.py" ]]; then

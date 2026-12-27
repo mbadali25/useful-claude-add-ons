@@ -40,7 +40,7 @@ flowchart TB
         B2["2. Ollama installed<br/>[SCRIPT]"]
         B3["3. venv + numpy<br/>(+ mcp/requirements.txt,<br/>editable console script)<br/>[SCRIPT]"]
         B4["4. both models pulled<br/>(idempotent - checks<br/>/api/tags first)<br/>[SCRIPT]"]
-        B5["5. VRAM discipline:<br/>export OLLAMA_MAX_LOADED_MODELS=1<br/>plugin/localgpu/bootstrap.py:755-840<br/>[SCRIPT]"]
+        B5["5. VRAM discipline:<br/>export OLLAMA_MAX_LOADED_MODELS=1<br/>plugin/localgpu/bootstrap.py:764-849<br/>[SCRIPT]"]
         B6["6. VERIFY: real embed request,<br/>then 'ollama ps'<br/>[SCRIPT]"]
 
         B1 --> B2 --> B3 --> B4 --> B5 --> B6

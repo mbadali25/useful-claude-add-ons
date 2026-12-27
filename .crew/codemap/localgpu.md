@@ -372,9 +372,11 @@ text is "**Per repo, never plugin-level.**"
 of them. `plugin/localgpu/bootstrap.sh` and `plugin/localgpu/bootstrap.ps1` find that file beside
 themselves, find a python, and pass the options on in the bash form after `--`.
 
-- **Isolated.** Every python run has `-I`, and a program is only looked up in absolute PATH entries
-  (`find_program`), so nothing is loaded from the directory the bootstrap is run in. A launcher
-  that is piped in has no file of its own and refuses, rather than run a `bootstrap.py` found there.
+- **Isolated.** Every python run has `-I`, and PATH is cut to its absolute entries at the start of
+  `bootstrap.sh` and of `main()` (`clean_path`), for the children that search PATH themselves too,
+  so nothing is loaded from the directory the bootstrap is run in. `bootstrap.sh` takes its folder
+  from `$0`, not `BASH_SOURCE`, and compares line 2 of that file with its own text: piped, sourced,
+  under `bash -c`, `eval` or a function it refuses, rather than run a `bootstrap.py` found there.
 - **`--shell` is the launcher used, not the operating system.** It picks option names in messages
   (`--verify-only` or `-VerifyOnly`), `curl | sh` or winget for Ollama, and where a setting is
   kept: profile files and a systemd drop-in for bash, the registry's User environment for

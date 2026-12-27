@@ -411,6 +411,8 @@ def localgpu_cases(base):
     if BASH:
         localgpu_pair(base, ".sh", "an unknown option", ["--nonsense"], None, {}, False)
     if server:
+        if BASH:
+            planted_ollama_cases(base)
         server.shutdown()
         server.server_close()
     if not PWSH and not SHELLS:
@@ -736,6 +738,9 @@ def launcher_case(base, desc, plugin, suffix, shell):
           in re.sub(r"\s+", " ", ANSI.sub("", done.stderr).replace("|", " "))
           and not one.planted(), (done.returncode, done.stderr, one.planted()))
 
+    if bash:
+        not_a_file_cases(base, desc, plugin)
+
     two = Launcher(base / "b", plugin, suffix, shell)
     # `python3` in the working directory, named by a relative and an empty PATH entry.
     (two.cwd / "python3").write_text(
@@ -771,8 +776,165 @@ def launcher_case(base, desc, plugin, suffix, shell):
     code, out, err = three.run("--dry-run" if bash else "", **env) if bash else three.run(**env)
     check(f"{desc}: with no python it says so and stops", code == (2 if duck and bash else 1)
           and "python" in err.lower() and "tried python3, " in err, (code, out, err))
+    if bash:
+        planted_link_case(base, desc, plugin)
     if duck and bash:
         bare_image_cases(base, desc)
+        planted_apt_cases(base, desc)
+
+
+def not_a_file_cases(base, desc, plugin):
+    """The launcher's text run by something else, in a directory with a bootstrap.py of its own.
+    bash then names that something, or a file called `environment`, as the source."""
+    one = Launcher(base / "text", plugin, ".sh")
+    text = f"eval \"$(cat '{one.script.as_posix()}')\"\n"
+    for name, body in {"setup.sh": text, "bootstrap.sh": text, "environment": "",
+                       "function.sh": f"f() {{\n{text}}}\nf\n", "calls.sh": "f\n",
+                       "sources.sh": ". ./setup.sh\n", "bash": ""}.items():
+        (one.cwd / name).write_text(body, encoding="utf-8", newline="\n")
+    shutil.copy(one.script, one.cwd / "copy.sh")   # a whole launcher, for BASH_SOURCE to name
+    whole = one.script.read_text(encoding="utf-8")
+    driver = one.base / "driver.sh"   # exports the function, then starts a new bash
+    driver.write_text(f"f() {{\n{text}}}\nexport -f f\nexec \"$BASH\" \"$@\"\n", encoding="utf-8",
+                      newline="\n")
+    named = [{}] + [{"BASH_SOURCE": name} for name in ("environment", "copy.sh", "./setup.sh")]
+    runs = [("eval in a script", [BASH, "setup.sh"], None),
+            ("eval in a script with a path", [BASH, "./setup.sh"], None),
+            ("eval in a script of the same name", [BASH, "bootstrap.sh"], None),
+            ("eval in a sourced script", [BASH, "sources.sh"], None),
+            ("eval in a function", [BASH, "function.sh"], None),
+            ("an exported function", [BASH, driver.as_posix(), "-c", "f"], None),
+            ("an exported function in a script", [BASH, driver.as_posix(), "calls.sh"], None),
+            ("bash -c", [BASH, "-c", whole], None),
+            ("bash -c with a name", [BASH, "-c", whole, "./bootstrap.sh"], None),
+            ("piped in", [BASH], whole)]
+    for env in named:
+        for how, argv, text_in in runs:
+            done = subprocess.run(argv, cwd=one.cwd, env={**one.env, **env}, input=text_in or "",
+                                  text=True, check=False, capture_output=True, timeout=60)
+            label = f"{desc}: {how}" + (f", BASH_SOURCE={env['BASH_SOURCE']} exported" if env else "")
+            check(f"{label}: the bootstrap.py in the working directory is not run",
+                  not one.planted(), one.planted())
+            (one.base / "marker").unlink(missing_ok=True)
+            sourced = plugin == GIZMODUCK and how == "eval in a sourced script"
+            check(f"{label}: " + ("installs nothing" if sourced else "refuses"),
+                  done.stdout == "" and (done.returncode == 0 if sourced else done.returncode
+                                         and "has to be run as a file" in done.stderr),
+                  (done.returncode, done.stdout, done.stderr))
+        # The other way round: a name in the environment does not stop a real run.
+        code, out, err = one.run(**env)
+        check(f"{desc}: a real run with {env or 'nothing'} exported", code == 7 and not one.planted(),
+              (code, out, err, one.planted()))
+
+
+def plant(one, *names):
+    """Programs in the working directory that only leave a mark."""
+    for name in names:
+        (one.cwd / name).write_text(
+            f"#!{shutil.which('sh')}\necho {name} >> '{one.base.as_posix()}/marker'\nexit 1\n",
+            encoding="utf-8")
+        (one.cwd / name).chmod(0o755)
+
+
+RELATIVE = ["", ".", "../cwd"]
+
+
+def planted_link_case(base, desc, plugin):
+    one = Launcher(base / "link", plugin, ".sh")
+    plant(one, "readlink")
+    (one.cwd / "link.sh").symlink_to(one.script)
+    code, out, err = one.run(argv=[BASH, "link.sh"], PATH=":".join(RELATIVE + [os.environ["PATH"]]))
+    check(f"{desc}: a planted readlink is not run", code == 7 and not one.planted(),
+          (code, out, err, one.planted()))
+
+
+def planted_apt_cases(base, desc):
+    """No python on PATH, so the launcher itself starts sudo, env and apt-get."""
+    for uid in ("0", "1000"):
+        for real_apt in (False, True):
+            one = Launcher(base / f"planted-{uid}-{real_apt}", GIZMODUCK, ".sh")
+            for stub in one.guard.iterdir():
+                stub.unlink()   # PATH has no other folder with a package manager in it
+            plant(one, "id", "sudo", "env", "apt-get", "python3")
+            path = pathlib.Path(bare_path(one, "env", "ln", "sh"))
+            stubs = {"id": f"echo {uid}\n", "sudo": '[ "$1" = -n ] && shift; exec "$@"\n'}
+            if real_apt:
+                stubs["apt-get"] = (f'case "$*" in *"install -y python3"*) ln -s "{REAL}" '
+                                    f'"{path}/python3" ;; esac\n')
+            for name, body in stubs.items():
+                (path / name).write_text(f"#!{shutil.which('sh')}\n{body}", encoding="utf-8")
+                (path / name).chmod(0o755)
+            code, out, err = one.run(PATH=":".join(RELATIVE + [str(path)]))
+            check(f"{desc}: planted sudo, env and apt-get are not run (uid {uid}, "
+                  f"{'one' if real_apt else 'none'} on PATH)",
+                  code == (7 if real_apt else 2) and not one.planted(),
+                  (code, out, err, one.planted()))
+    one = Launcher(base / "only-relative", GIZMODUCK, ".sh")
+    for stub in one.guard.iterdir():
+        stub.unlink()
+    plant(one, "id", "sudo", "env", "apt-get", "python3")
+    one.guard = "."
+    code, out, err = one.run(PATH=":")
+    check(f"{desc}: a PATH of relative entries only finds nothing", code == 2 and not one.planted(),
+          (code, out, err, one.planted()))
+
+
+def planted_program_cases(base):
+    """What bootstrap.py starts through env, timeout, sudo or sh looks programs up on PATH too.
+    Every program on PATH is a stub or a basic tool, and one of each name is planted."""
+    for how in ("launcher", "bootstrap.py"):
+        for label, args, env in (("as root", [], {}), ("through sudo", [], {"FAKE_UID": "1000"}),
+                                 ("--user", ["--user"], {"FAKE_UID": "1000"})):
+            desc = f"gizmoduck planted programs, {how}, {label}"
+            if only not in desc:
+                continue
+            for entries in (RELATIVE, None):
+                world = duck_world(base / f"{re.sub('[^a-z]', '', desc)}-{bool(entries)}",
+                                   GIZMODUCK / "bootstrap.sh", env, ())
+                if "--user" not in args:
+                    world.env.update(GIZMODUCK_BIN_DIR=str(world.base / "inst-bin"),
+                                     GIZMODUCK_OPT_DIR=str(world.base / "inst-opt"))
+                done = planted_run(world, how, args, entries)
+                log = (world.base / "log").read_text(encoding="utf-8")
+                planted = world.base / "marker"
+                check(f"{desc}: nothing in the working directory is run ({entries})",
+                      not planted.exists(), planted.exists() and planted.read_text(encoding="utf-8"))
+                used = [name for name in ("git", "timeout", "apt-get") if f"{name} " in log]
+                check(f"{desc}: the ones on PATH are ({entries})",
+                      used == (["git", "timeout", "apt-get"] if entries else []), (done, log))
+
+
+def planted_ollama_cases(base):
+    """While the stand-in server holds Ollama's port, so that no real one can answer."""
+    FakeOllama.replies = GOOD
+    desc = "localgpu planted programs"
+    for how in ("launcher", "bootstrap.py"):
+        if only not in desc:
+            continue
+        world = localgpu_world(base / f"planted-localgpu-{how[0]}", LOCALGPU / "bootstrap.sh")
+        no_ollama(world)
+        done = planted_run(world, how, ["--yes", "--dry-run"], RELATIVE)
+        check(f"{desc}, {how}: a dry run runs none", not (world.base / "marker").exists()
+              and done["exit status"] == 0, done)
+        # Only the installer's `sh` runs here: `offline` is not set, and it needs only `cp`.
+        done = planted_run(world, how, ["--yes", "--skip-models"], RELATIVE)
+        check(f"{desc}, {how}: the Ollama installer runs none", not (world.base / "marker").exists()
+              and "Installed Ollama" in done["stdout"], done)
+
+
+def planted_run(world, how, args, entries):
+    """`entries` before the stubs on PATH, or a PATH of relative entries only."""
+    cwd = world.base / "cwd"
+    cwd.mkdir(exist_ok=True)
+    for path in list(world.bin.iterdir()):
+        (cwd / path.name).unlink(missing_ok=True)
+        (cwd / path.name).write_text(f"#!{shutil.which('sh')}\necho {path.name} >> \"$WORLD/marker\"\n"
+                                     "exit 1\n", encoding="utf-8")
+        (cwd / path.name).chmod(0o755)
+    world.env["PATH"] = ":".join(entries + [str(world.bin)] if entries else ["", "."])
+    argv = (in_shell(world.script) if how == "launcher" else
+            [REAL, "-I", str(world.plugin / "bootstrap.py"), "--shell", "bash", "--"])
+    return world.run([*argv, *args], cwd=cwd)
 
 
 def bare_image_cases(base, desc):
@@ -812,6 +974,7 @@ def main():
             skips.append("gizmoduck full runs: the stubs are shell scripts")
         else:
             duck_bash_cases(base)
+            planted_program_cases(base)
             if PWSH:
                 duck_powershell_cases(base)
     finally:

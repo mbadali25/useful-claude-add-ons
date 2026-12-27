@@ -52,14 +52,33 @@ fail() {
   exit 1
 }
 
-# Only ever the directory of this file, never the current one: piped into bash there is
-# no file, and the bootstrap.py in the current directory is somebody else's.
-SELF="${BASH_SOURCE[0]:-}"
+# Absolute PATH entries only, here and in everything this starts: a relative or empty one finds
+# a program in the current directory. With none left, PATH must not be empty, which means the
+# current directory too.
+REST="${PATH:-}:" CLEAN=""
+while [ -n "$REST" ]; do
+  case "$REST" in /*) CLEAN="$CLEAN${CLEAN:+:}${REST%%:*}" ;; esac
+  REST="${REST#*:}"
+done
+export PATH="${CLEAN:-/dev/null}"
+
+not_a_file() {
+  fail "bootstrap.sh has to be run as a file, not piped into bash, sourced or evaluated." \
+       "Run it from an installed copy of the localgpu plugin."
+}
+
+# Only ever the directory of this file, never the current one, where bootstrap.py is somebody
+# else's. The file is $0, and only when bash runs a file: BASH_SOURCE can come from the
+# environment, and inside a function or `eval` it names something else. $- has c for `bash -c`
+# and s for a script on stdin. For `eval` in another script $0 is that script, so the file has
+# to be this one: its line 2 is compared below, once links are followed.
+SELF="$0"
+case "$-" in *[cs]*) SELF="" ;; esac
+[ -z "${FUNCNAME[*]-}" ] || SELF=""
 # On Git Bash the path can carry backslashes.
 case "${OSTYPE:-}" in msys*|cygwin*) SELF="${SELF//\\//}" ;; esac
 if [ -z "$SELF" ] || [ ! -f "$SELF" ]; then
-  fail "bootstrap.sh has to be run as a file, not piped into bash." \
-       "Run it from an installed copy of the localgpu plugin."
+  not_a_file
 fi
 case "$SELF" in */*) ;; *) SELF="./$SELF" ;; esac
 # One link at a time: `readlink -f` is missing from older macOS.
@@ -67,6 +86,10 @@ while [ -L "$SELF" ]; do
   LINK=$(readlink "$SELF") || break
   case "$LINK" in /*) SELF="$LINK" ;; *) SELF="${SELF%/*}/$LINK" ;; esac
 done
+{ read -r _ && read -r LINE; } < "$SELF" || LINE=""
+if [ "${LINE%$'\r'}" != "# localgpu bootstrap (POSIX side). Twin of bootstrap.ps1 - same six steps, same order," ]; then
+  not_a_file
+fi
 # `pwd -W` gives the C:/ form, which a native python opens. No other bash has -W.
 HERE=$(CDPATH='' cd -- "${SELF%/*}/" 2>/dev/null && { pwd -W 2>/dev/null || pwd; })
 if [ -z "$HERE" ] || [ ! -f "$HERE/bootstrap.py" ]; then

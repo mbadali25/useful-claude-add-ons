@@ -104,6 +104,14 @@ def find_program(name):
     return None
 
 
+def clean_path():
+    """Keep only the absolute entries of PATH. find_program skips the others, but `env`,
+    `timeout`, `sudo` and `sh` search PATH themselves, and there a relative or empty entry finds
+    a program in the current directory. An empty PATH would mean that directory too."""
+    parts = [part.strip('"') for part in os.environ.get("PATH", "").split(os.pathsep)]
+    os.environ["PATH"] = os.pathsep.join(filter(os.path.isabs, parts)) or os.devnull
+
+
 def run_found(argv, capture=False, merge=False, quiet=False, env=None, stdin=None, cwd=None):
     """(exit status, output) of a program named or given by path; 127 when it is not there.
 
@@ -874,7 +882,7 @@ class Posix:  # pylint: disable=too-many-instance-attributes,too-many-public-met
         if self.user_mode:
             say(f">> --user: installing into the tool home {self.tool_home}")
             # gizmoduck finds these itself (scanners/base.py); this run's checks need PATH.
-            os.environ["PATH"] = self.bin_dir + os.pathsep + os.environ.get("PATH", "")
+            os.environ["PATH"] = os.path.abspath(self.bin_dir) + os.pathsep + os.environ.get("PATH", "")
 
         self.try_install("prerequisites", self.install_prereqs)
         self.try_install("nuclei", self.install_nuclei)
@@ -1436,6 +1444,7 @@ def main(argv):
     if argv[:1] != ["--shell"] or argv[1:2] not in (["bash"], ["powershell"]) or "--" not in argv:
         warn("Run bootstrap.sh or bootstrap.ps1; they start this file.")
         return 2
+    clean_path()
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="replace", newline="\n" if argv[1] == "bash" else None)
