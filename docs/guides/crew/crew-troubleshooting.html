@@ -919,17 +919,11 @@ pipe or inside a branch. A copy beside a listing of your home folder is judged a
 before: put the listing in a separate command.</p>
 <p>A saved note or script that names the setting can still trigger the guard. Save it with the
 Write tool instead.</p>
+<p>One shape no longer does: in Bash, prose in a quoted here-document that <code>cat</code> only writes to a <code>.md</code> or <code>.txt</code>
+note under your home folder, even when it mentions copying files.</p>
 <p>A lone <code>/</code> in a command that also copies, moves or unpacks can trigger the same refusal, because the guard
-reads it as the root of the drive. In Bash, these no longer do:</p>
-<ul>
-<li>the backslash at the end of a line that goes on in the next one;</li>
-<li>a backslash that escapes a mark, such as <code>\(</code>, <code>\;</code> or <code>\"</code>;</li>
-<li>prose in a quoted here-document that <code>cat</code> only writes to a <code>.md</code> or <code>.txt</code> note under your home folder.</li>
-</ul>
-<p>The first two count only when every copy, move, unpack and <code>cd</code> in the command is given plain, written-out words:
-no variable, wildcard, brace list, substitution or <code>xargs</code>. Where the guard cannot tell, it judges the command as
-before. If a harmless one is refused, run the copy in a
-command of its own, or save the note with the Write tool.</p>
+reads it as the root of the drive. A backslash counts too: one that ends a line, or one before a mark. If a
+harmless command is refused, run the copy in a command of its own.</p>
 <p>Two spellings inside Git's own arguments are not read as a change either:</p>
 <ul>
 <li><code>git show origin/$b:plugin/crew/file</code>: a path in the repository, not a <code>crew</code> folder.</li>

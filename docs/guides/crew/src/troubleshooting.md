@@ -759,17 +759,12 @@ before: put the listing in a separate command.
 A saved note or script that names the setting can still trigger the guard. Save it with the
 Write tool instead.
 
+One shape no longer does: in Bash, prose in a quoted here-document that `cat` only writes to a `.md` or `.txt`
+note under your home folder, even when it mentions copying files.
+
 A lone `/` in a command that also copies, moves or unpacks can trigger the same refusal, because the guard
-reads it as the root of the drive. In Bash, these no longer do:
-
-- the backslash at the end of a line that goes on in the next one;
-- a backslash that escapes a mark, such as `\(`, `\;` or `\"`;
-- prose in a quoted here-document that `cat` only writes to a `.md` or `.txt` note under your home folder.
-
-The first two count only when every copy, move, unpack and `cd` in the command is given plain, written-out words:
-no variable, wildcard, brace list, substitution or `xargs`. Where the guard cannot tell, it judges the command as
-before. If a harmless one is refused, run the copy in a
-command of its own, or save the note with the Write tool.
+reads it as the root of the drive. A backslash counts too: one that ends a line, or one before a mark. If a
+harmless command is refused, run the copy in a command of its own.
 
 Two spellings inside Git's own arguments are not read as a change either:
 

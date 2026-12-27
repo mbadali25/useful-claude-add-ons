@@ -2566,7 +2566,8 @@ def _strip_heredocs(command, tool, consumer):
                     # the body is a program, so it is judged.
                     base = dest.rsplit("/", 1)[-1]
                     raw = next(g for g in redirect.groups() if g is not None)
-                    names = {dest, base, raw, raw.replace("$", "${", 1) + "}" if raw.startswith("$") else raw}
+                    names = {dest, base, raw, raw.replace("$", "${", 1) + "}"
+                             if raw.startswith("$") else raw}
                     if probe:
                         # Python can also run the file by its module name.
                         names.add(base[:-3])
@@ -2853,8 +2854,7 @@ def _variable_destination(text):
     return False
 
 
-def _machine_config_named(  # pylint: disable=too-many-arguments,too-many-positional-arguments
-        text, cwd, message=False, dynamic=False, real=os.path.realpath, msys=True, escapes=False):
+def _machine_config_named(text, cwd, message=False, dynamic=False, real=os.path.realpath, msys=True):
     """Check literal targets and directory + filename assembled separately.
 
     Keep the conventional crew directory even with a custom config home.
@@ -2878,7 +2878,6 @@ def _machine_config_named(  # pylint: disable=too-many-arguments,too-many-positi
     if (not (copy or crew_cwd) and "crew" not in lower and ".json" not in lower
             and "/" not in text and "\\" not in text.replace('\\"', '')):
         return False
-    shown = (scope_data.without_escapes(text) if escapes else text).replace("\\", "/")
     text = text.replace("\\", "/")
     machine = _resolved_machine_config()
     nearby = machine is None and crew_cwd
@@ -2897,7 +2896,7 @@ def _machine_config_named(  # pylint: disable=too-many-arguments,too-many-positi
     # distinct path once and leave bare non-path words to the text checks.
     # Keep the last position so a resolved directory alias used as a copy
     # operand is distinguishable from a preceding cd into that directory.
-    words = dict(_config_words(shown, copy))
+    words = dict(_config_words(text, copy))
     # A plain, nonrecursive file copy cannot populate a subtree under home.
     # Still check the machine file and its immediate directory below.
     file_to_home = _FILE_TO_HOME.fullmatch(text)
@@ -2934,8 +2933,6 @@ def _machine_config_refusal(command, written, tool, cwd):
     message = tool == "Bash" and isinstance(written, str) and _COMMIT_MESSAGE.fullmatch(written)
     if tool == "Bash" and _as_written(command, written):
         command = scope_data.without_shown_paths(scope_data.without_git_names(scope_data.without_reads(command)))
-    plain = functools.cache(functools.partial(scope_data.copies_plainly, written or command, _TRANSFER, tool))
-    command = scope_data.without_continuations(command, plain) if command == written else command
     # Check variable destinations before joining turns $HOME\out into $HOMEout.
     variable_dest = "$" in command and _variable_destination(command.replace("\\", "/"))
     if tool == "Bash" and _as_written(written, written):  # before quotes go: in them a separator is text
@@ -2944,9 +2941,12 @@ def _machine_config_refusal(command, written, tool, cwd):
     msys = scope_data.reads_msys_paths((written or "", *given), tool)
     for text in filter(None, dict.fromkeys((*given, *scope_data.joined_writes(command)))):
         message = message or text not in given  # joined readings come last and hold no copy command
-        named = functools.partial(_machine_config_named, text, cwd, message, dynamic=bool(variable_dest), msys=msys)
-        if named() and not (written and _config_read_only(written, tool)) and not (
-                plain() and scope_data.reads_escapes((written or "", *given)) and not named(escapes=True)):
+        if variable_dest:
+            if _machine_config_named(text, cwd, message, dynamic=True, msys=msys) and not (
+                    written and _config_read_only(written, tool)):
+                return _AUTO_REFUSAL
+        elif _machine_config_named(text, cwd, message, msys=msys) and not (
+                written and _config_read_only(written, tool)):
             return _AUTO_REFUSAL
     return None
 
