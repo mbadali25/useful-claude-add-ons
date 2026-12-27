@@ -1350,7 +1350,7 @@ TRUST_MUTATIONS = (
      'alias = position + len(word) in aliases', 'alias = False',
      _S_ + "test_machine_location_alias[expand-sl]"),
     ("auto trust: shell ignores variable destinations", GUARD,
-     'if variable_dest:', 'if False:',
+     'dynamic=bool(variable_dest)', 'dynamic=False',
      _S_ + "test_machine_ancestor_write[variable-parent]"),
     ("auto trust: shell consumes the command after bare cd", GUARD,
      'or not _CD_END.match(text, position + len(word)):', 'or True:',
