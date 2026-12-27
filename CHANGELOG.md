@@ -261,6 +261,10 @@ read entries under any `## [` heading.
 - gizmoduck 0.5.11: re-bump only - not set by the CLDDEV-332 branch: main set it (commit bdc957d28) and the branch carried it until merging main's gizmoduck 0.5.12, so the check reads it as this branch's
 - gizmoduck 0.5.11: re-bump only - the version this branch carried from main before main moved to 0.5.12; the branch changes nothing in gizmoduck under 0.5.11
 
+### Fixed - crew 2.0.8 - CLDDEV-347: the hook launcher python check ignores the working directory
+
+- **Summary.** On Windows, the check crew uses to find a working python now runs with -I, so it uses the standard library only, whatever files the repo contains.
+
 ### Fixed - crew 2.0.7 - CLDDEV-342: the trust guard judges brace lists
 
 - **Summary.** A copy, unpack, move or removal written with a brace list is now judged as the words it gives, so it cannot be used to reach a protected place.

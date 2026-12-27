@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.8 - CLDDEV-347**: The hook launcher python check ignores the working directory. On Windows, the check crew uses to find a working python now runs with -I, so it uses the standard library only, whatever files the repo contains.
 - **crew 2.0.7 - CLDDEV-342**: The trust guard judges brace lists. A copy, unpack, move or removal written with a brace list is now judged as the words it gives, so it cannot be used to reach a protected place.
-- **crew 2.0.6**: The notification hook's logic is in Python.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
