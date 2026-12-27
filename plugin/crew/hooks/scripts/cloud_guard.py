@@ -781,6 +781,22 @@ _PS_REDIRECT_RE = re.compile(r"^(?:\d|\*)?>>?(?:&\d)?$|^\d?>&\d$")
 _PS_REDIRECT_TO_RE = re.compile(r"^(?:\d|\*)?>>?([^&>].*)$", re.DOTALL)
 # A bare word that, with `&N` after it, is a stream merge (`2>&1`, `*>&1`).
 _PS_MERGE_RE = re.compile(r"^(?:\d|\*)?>$")
+# An assignment operator. With `split_assign`, `_lex_ps` makes it a word of its
+# own after a variable that opens a command: `$x=iex(...)` as `$x = iex(...)`.
+_PS_ASSIGN_AT_RE = re.compile(r"(?:[-+*/%]|\?\?)?=")
+
+
+def _ps_assigns_here(words, word):
+    """True where an assignment operator may follow: `word` (the unfinished
+    one, or None) or else the last of `words` is a variable, and only
+    `$x =` pairs precede it."""
+    lhs = list(words) if word is None else [*words, "".join(word)]
+    if len(lhs) % 2 == 0 or not lhs[-1].startswith("$"):
+        return False
+    if word is not None and word[0] != "$":
+        return False  # quoted: `'$x=...'` is a string, not an assignment
+    return all(lhs[k].startswith("$") and _PS_ASSIGN_AT_RE.fullmatch(lhs[k + 1])
+               for k in range(0, len(lhs) - 1, 2))
 
 
 def _ps_group_value(inner):
@@ -864,8 +880,10 @@ def _ps_normalise(text):
     return out, out != text
 
 
-def _lex_ps(text):
-    """PowerShell `text` as a list of `_Cmd`, plus every subexpression."""
+def _lex_ps(text, split_assign=False):
+    """PowerShell `text` as a list of `_Cmd`, plus every subexpression.
+    `split_assign` reads a glued `$x=` as `$x =`; `ps_trigger` asks for that
+    reading beside the usual one."""
     cmds, subs = [], []
     state = {"cur": _Cmd(), "word": None, "bare": True}
 
@@ -907,6 +925,12 @@ def _lex_ps(text):
         if c == "#" and state["word"] is None:
             j = text.find("\n", i)
             i = n if j < 0 else j
+            continue
+        assign = split_assign and _PS_ASSIGN_AT_RE.match(text, i)
+        if assign and _ps_assigns_here(state["cur"].words, state["word"]):
+            end_word()
+            state["cur"].words.append(_Bare(assign.group()))
+            i = assign.end()
             continue
         call = state["bare"] if c == "(" else c in "'\"" and state["word"] == ["."]
         if call and state["word"] is not None and ps_head_slot(state["cur"].words):
