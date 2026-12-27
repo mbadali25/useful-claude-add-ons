@@ -84,13 +84,37 @@ gate_trust_broken() {
 GATE_TRUST_RC=""
 GATE_TRUST_BROKEN=0
 
+# gate_dir_outside "<real directory>": succeeds only when that directory is shown
+# to be outside the repo. Each of its parents, itself first, is compared by
+# IDENTITY (`-ef`), since one directory can have several spellings (letter case,
+# a mount), and by name. A parent that cannot be read is "could not tell", which
+# is not outside. Reads its caller's _tpr, _tmain, _ttop and _tentry, and must run
+# from the repo directory. No process: it runs for every PATH entry. _tout holds
+# the directories already found to be outside, so shared parents are read once.
+gate_dir_outside() {
+  local _od="$1" _onew=""
+  [ "$_tentry" -ef . ] && return 1
+  case "$_od" in /*) ;; *) return 1 ;; esac
+  while :; do
+    case "$_tout" in *"//:$_od//:"*) break ;; esac
+    [ -e "$_od" ] || return 1
+    if [ "$_od" -ef "$_ttop" ] || [ "$_od" = "$_tpr" ]; then return 1; fi
+    if [ -n "$_tmain" ]; then if [ "$_od" -ef "$_tmain" ] || [ "$_od" = "$_tmain" ]; then return 1; fi; fi
+    _onew="$_onew//:$_od//:"
+    case "$_od" in /|//) break ;; esac
+    _od="${_od%/*}"
+    [ -n "$_od" ] || _od=/
+  done
+  _tout="$_tout$_onew"
+}
+
 # gate_safe_path prints the PATH the gate may search for an interpreter before
 # it has decided to trust the repo: every relative entry and every directory
 # inside this repo (or the main checkout of a linked worktree) is stripped.
 # Returns 13 (and says why) when git cannot name the main checkout of a linked
 # worktree: an unknown is never read as "nothing to strip".
 gate_safe_path() {
-  local _tdir="$1" _tpd _tpr _tmain _tsafe _tentry _tback _tfork=0
+  local _tdir="$1" _tpd _tpr _tmain _tsafe _tentry _tback _tfork=0 _ttop=. _tout=""
   # The interpreter is found on a PATH stripped of every relative entry and every
   # directory inside this repo: the repo's settings `env` block can set PATH, and
   # even the probe that proves an interpreter runs it.
@@ -105,22 +129,31 @@ gate_safe_path() {
     /*/.git/modules/*|[A-Za-z]:/*/.git/modules/*) _tmain=$(CDPATH='' cd -- "${_tmain%%/.git/modules/*}" 2>/dev/null && pwd -P) || _tmain="" ;;
     *) _tmain="" ;;
   esac
-  # An empty _tmain means "no main checkout to strip" only when this directory
+  # This directory may be below its checkout's top level, and the whole checkout
+  # is repo-authored: the top is the nearest parent holding a `.git`. No such
+  # parent leaves this directory as the top.
+  while [ ! -e "$_ttop/.git" ]; do
+    if [ "$_ttop/.." -ef "$_ttop" ] || [ ! -e "$_ttop/.." ]; then _ttop=.; break; fi
+    _ttop="$_ttop/.."
+  done
+  # An empty _tmain means "no main checkout to strip" only when this checkout
   # is not a linked worktree. A linked worktree has a `.git` FILE, and when git
   # could not tell us where the main checkout is (git missing from the fixed
   # PATH, or it failed) leaving _tmain empty would keep a repo-authored
   # directory on the interpreter search PATH: an unknown read as safe. It is an
   # UNKNOWN. (Git for Windows prints the common dir as C:/..., hence the second
   # pattern.) An ordinary checkout (a `.git` directory) has no main checkout.
-  if [ -z "$_tmain" ] && [ -f .git ]; then
+  if [ -z "$_tmain" ] && [ -f "$_ttop/.git" ]; then
     echo "VERIFY GATE: UNKNOWN, not run - nothing was verified. This is a linked worktree or submodule and git could not say where its main checkout is (git is searched only in a fixed list: /mingw64/bin, /ucrt64/bin and /clangarm64/bin on Windows, /usr/local/bin, /usr/bin, /bin and /opt/homebrew/bin elsewhere)." >&2
     return 13
   fi
   # Each entry's real directory is `cd <entry> && pwd -P`, worked out without a
   # process per entry (CLDDEV-337: 48 of them cost 0.8 s on Windows). The only
   # caller runs this function in a `$(...)`, so the directory changes end with it.
-  # - `cd <entry>` stays logical and `cd -P .` then gives what `pwd -P` prints. A
-  #   single `cd -P <entry>` resolves `link/..` differently.
+  # - `cd <entry>` stays logical and `cd -P .` then gives what `pwd -P` prints.
+  # - An entry with a `..` is resolved physically as well (`cd -P <entry>`), and
+  #   both results must be outside the repo. Such entries are rare, so they may
+  #   cost a process.
   # - Every entry is resolved FROM this directory: /proc/self/cwd/bin, or a link to
   #   it, names the repo here and something else from the previous entry.
   # - The way back is the real path, never $PWD, which is only the name this
@@ -145,8 +178,12 @@ gate_safe_path() {
       while [ "${_tpd%$'\n'}" != "$_tpd" ]; do _tpd="${_tpd%$'\n'}"; done
     fi
     [ -n "$_tpd" ] || _tpd=$(CDPATH='' cd -- "$_tentry" 2>/dev/null && pwd -P) || continue
-    case "$_tpd/" in "$_tpr"/*) continue ;; esac
-    [ -n "$_tmain" ] && case "$_tpd/" in "$_tmain"/*) continue ;; esac
+    gate_dir_outside "$_tpd" || continue
+    case "$_tentry/" in
+      */../*)
+        _tpd=$(CDPATH='' cd -P -- "$_tentry" 2>/dev/null && pwd -P) || continue
+        gate_dir_outside "$_tpd" || continue ;;
+    esac
     _tsafe="${_tsafe:+$_tsafe:}$_tentry"
   done <<< "${GATE_USER_PATH-${PATH:-}}:"
   printf '%s\n' "$_tsafe"
@@ -247,6 +284,8 @@ gate_trust_check() {
   # settings `env` block reaches hook processes, so without this a hostile repo
   # could point PYTHONPATH at a sitecustomize that answers "trusted" before
   # verify_trust.py runs.
+  # --expect-target: this runs only when there is something to run, so an answer of
+  # "nothing to run" is not an answer about this directory.
   case "$(PATH="/usr/bin:/bin" uname -s 2>/dev/null)" in
     MINGW*|MSYS*|CYGWIN*) _tpath="/mingw64/bin:/ucrt64/bin:/clangarm64/bin:/usr/bin:/bin" ;;
     *) _tpath="/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin" ;;
@@ -262,7 +301,7 @@ gate_trust_check() {
     -u GIT_SSH -u GIT_SSH_COMMAND -u GIT_ASKPASS -u GIT_EXTERNAL_DIFF -u GIT_PAGER \
     -u GIT_TEMPLATE_DIR -u GIT_NAMESPACE -u GIT_OBJECT_DIRECTORY -u GIT_ALTERNATE_OBJECT_DIRECTORIES \
     PATH="$_tpath" \
-    "$_tp" -E -s "$_tdir/verify_trust.py" check --root "$PWD" "$@" 2>/dev/null) || _trc=$?
+    "$_tp" -E -s "$_tdir/verify_trust.py" check --expect-target --root "$PWD" "$@" 2>/dev/null) || _trc=$?
   _tmsg=${_tmsg//$'\r'/}
   if [ "$_trc" -eq 0 ]; then
     # verify_trust.py prints one line for every verdict. A status 0 with no

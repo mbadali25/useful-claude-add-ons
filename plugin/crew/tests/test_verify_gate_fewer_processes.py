@@ -6,6 +6,8 @@ decide something the gate leans on: which directories may supply the interpreter
 that decides trust, and whether a repeated failure may be shortened. So each is
 compared here with the form it replaced, on the inputs where the two could part:
 the ORACLES below are main's code at 667f44385, not a description of it.
+CLDDEV-351 made the walk stricter than that oracle on purpose: `stricter` names the
+entries only the oracle keeps, and nothing may be kept that the oracle does not keep.
 """
 import json
 import os
@@ -26,8 +28,11 @@ _T = crew_fixtures.GATE_SUBPROCESS_TIMEOUT_S
 
 pytestmark = pytest.mark.skipif(_BASH is None, reason="needs bash")
 
-# One PATH entry's real directory, as main worked it out.
-_OLD_ENTRY = "    _tpd=$(CDPATH='' cd -- \"$_tentry\" 2>/dev/null && pwd -P) || continue\n"
+# One PATH entry's real directory, and how it was compared, as main worked it out.
+_OLD_ENTRY = (
+    "    _tpd=$(CDPATH='' cd -- \"$_tentry\" 2>/dev/null && pwd -P) || continue\n"
+    '    case "$_tpd/" in "$_tpr"/*) continue ;; esac\n'
+    '    [ -n "$_tmain" ] && case "$_tpd/" in "$_tmain"/*) continue ;; esac\n')
 
 
 def _function(name):
@@ -43,8 +48,12 @@ def _old_safe_path():
     start, end = body.index('  _tback="$_tpr"\n'), body.index('  _tsafe="" _tentry=""\n')
     body = body[:start] + body[end:]
     start = body.index('    _tpd=""\n')
-    end = body.index('    case "$_tpd/" in "$_tpr"/*)')
+    end = body.index('    _tsafe="${_tsafe:+$_tsafe:}$_tentry"\n')
     return (body[:start] + _OLD_ENTRY + body[end:]).replace("gate_safe_path()", "old_safe_path()", 1)
+
+
+def _new_safe_path():
+    return _function("gate_dir_outside") + _function("gate_safe_path")
 
 
 def _bash(tmp_path, program, cwd, *args, env=None, stdin=b""):
@@ -91,20 +100,22 @@ entries=(
   "$here" "$here/" "$here/bin" "$here/bin/../bin" "$here/missing" "$here-sibling/bin"
   "$base/repo" "$base/repo/bin" "$base/repo-sibling/bin"
   "$base/out/into-repo" "$base/out/into-main" "$here/out-of-repo"
-  "$base/out/deep-link/.." "$base/out/deep-link/../../bin" "$here/hop/.." "$here/hop/../bin"
+  "$base/out/deep-link/../../bin" "$here/hop/.." "$here/hop/../bin"
   "$here/../out/bin" "$base/out/../repo/bin" "$base/with space/bin" "$base/out/bin"$'\n'
   "$here"$'\n' "$base/*" "$base/out/[b]in" "$base/out\\bin"
   "/usr/bin" "/proc/self/cwd" "/proc/self/cwd/bin" "$base/out/cwd-link" "$base/out/cwd-link/bin"
   "/proc/self/cwd/../out/bin" "/dev/fd" "/usr/bin"
 )
+stricter=("$base/out/deep-link/.." "$base/out/deep-link/../bin")
 '''
 
 _COMPARE = r'''
 bad=0 kept=0
 check() {
-  GATE_USER_PATH="$1"
   local want got want_rc=0 got_rc=0
+  GATE_USER_PATH="${2-$1}"
   want=$(old_safe_path x 2>&1) || want_rc=$?
+  GATE_USER_PATH="$1"
   got=$(gate_safe_path x 2>&1) || got_rc=$?
   [ -z "$want" ] || kept=$((kept + 1))
   if [ "$want" != "$got" ] || [ "$want_rc" -ne "$got_rc" ]; then
@@ -117,6 +128,11 @@ all=""
 for e in "${entries[@]}"; do all="$all:$e"; done
 check "$all"
 check ""
+for e in "${stricter[@]}"; do
+  GATE_USER_PATH="$e"
+  [ -n "$(old_safe_path x 2>&1)" ] || echo "DIFFERS: main does not keep $e"
+  check "$e" ""; check "$base/out/deep:$e:/usr/bin" "$base/out/deep:/usr/bin"
+done
 echo "bad=$bad kept=$kept"
 '''
 
@@ -134,7 +150,7 @@ def test_the_path_the_interpreter_is_searched_on_is_the_one_main_worked_out(tmp_
     elif where == "through a link":
         enter = ('export MSYS=winsymlinks:lnk CYGWIN=winsymlinks:lnk\nln -s "$PWD" "$1/entry" && cd "$1/entry" '
                  '&& [ "$PWD" != "$(pwd -P)" ] || echo NO-LINK entry\n')
-    program = enter + _old_safe_path() + _function("gate_safe_path") + _ENTRIES + _COMPARE
+    program = enter + _old_safe_path() + _new_safe_path() + _ENTRIES + _COMPARE
 
     done = _bash(tmp_path, program, cwd, tmp_path.as_posix())
 
@@ -146,13 +162,14 @@ def test_the_path_the_interpreter_is_searched_on_is_the_one_main_worked_out(tmp_
 
 
 @pytest.mark.parametrize("entry", ["/proc/self/cwd/bin", "$base/out/cwd-link/bin", "$base/out/into-repo",
-                                   "$base/repo/bin", "$base/out/../repo/bin"])
+                                   "$base/repo/bin", "$base/out/../repo/bin",
+                                   "$base/out/deep-link/..", "$base/out/deep-link/../bin"])
 def test_an_entry_that_reaches_the_repo_is_stripped_wherever_it_stands(tmp_path, entry):
     """Must-refuse, with no oracle: a repo directory on this PATH could answer the
     trust question for the repo. /proc/self/cwd names whatever directory the walk
     is standing in, so it is stripped only if the walk stands in the repo."""
     main = _repo(tmp_path / "repo")
-    program = (_function("gate_safe_path") + _ENTRIES
+    program = (_new_safe_path() + _ENTRIES
                + f'GATE_USER_PATH="$base/out/deep:{entry}:/usr/bin"\ngate_safe_path x\n'
                + 'echo "$base/out/deep:/usr/bin"\n')
 
@@ -176,21 +193,32 @@ _ENTERED = {
 
 @pytest.mark.parametrize("entered", list(_ENTERED))
 def test_the_walk_does_not_depend_on_how_its_directory_was_entered(tmp_path, entered):
-    """main resolved every entry from the directory it stood in, whatever $PWD called
-    it. Entries relative to the process are tried after an entry elsewhere."""
+    """Every entry is resolved from the directory the walk stands in, whatever $PWD calls
+    it. Each is tried after an entry elsewhere: one inside the checkout is dropped, one
+    outside is kept, and nothing is kept that main did not keep."""
     main = _repo(tmp_path / "repo")
     program = ("export MSYS=winsymlinks:lnk CYGWIN=winsymlinks:lnk\n" + _ENTERED[entered]
-               + ' || echo "NOT ENTERED"\n' + _old_safe_path() + _function("gate_safe_path") + _ENTRIES + r'''
-entries=(/usr/bin /proc/self/cwd /proc/self/cwd/bin "$base/out/cwd-link/bin" "$here/bin" "$base/out/bin"
-  "$base/repo/bin" "$base/twin/bin" /proc/self/cwd/../out/bin)
-''' + _COMPARE)
+               + ' || echo "NOT ENTERED"\n' + _old_safe_path() + _new_safe_path() + _ENTRIES + r'''
+inside=(/proc/self/cwd /proc/self/cwd/bin "$base/out/cwd-link/bin" "$here/bin")
+outside=(/usr/bin "$base/out/bin")
+either=("$base/repo/bin" "$base/twin/bin" /proc/self/cwd/../out/bin)
+kept() {
+  GATE_USER_PATH="$base/out/deep:$2:/usr/bin"
+  case "$("$1" x 2>&1)" in "$GATE_USER_PATH") echo yes ;; "$base/out/deep:/usr/bin") echo no ;; *) echo WRONG ;; esac
+}
+for e in "${inside[@]}"; do echo "inside $(kept gate_safe_path "$e") $e"; done
+for e in "${outside[@]}"; do echo "outside $(kept gate_safe_path "$e") $e"; done
+for e in "${inside[@]}" "${outside[@]}" "${either[@]}"; do
+  echo "main $(kept old_safe_path "$e") now $(kept gate_safe_path "$e") $e"
+done
+''')
 
     done = _bash(tmp_path, program, main, tmp_path.as_posix())
 
     out = done.stdout.decode("utf-8", "replace")
-    assert "NO-LINK" not in out and "NOT ENTERED" not in out, out
-    assert "DIFFERS" not in out, out
-    assert re.search(r"^bad=0 kept=[1-9]\d*$", out, re.M), out + done.stderr.decode("utf-8", "replace")
+    assert "NO-LINK" not in out and "NOT ENTERED" not in out and "WRONG" not in out, out
+    assert (out.count("inside no "), out.count("outside yes ")) == (4, 2), out
+    assert out.count("main ") == 9 and "main no now yes" not in out, out
 
 
 @pytest.mark.parametrize("project", ["/proc/self/cwd", "link"])
@@ -224,7 +252,7 @@ def test_a_walk_that_cannot_return_to_the_repo_is_unknown(tmp_path):
     # `cd` works until the walk has left the repo, then cannot go back.
     shim = ('cd() { if [ "$1" = -P ] && [ "$2" = -- ] && [ "$_left" = 1 ]; then return 1; fi\n'
             '  case "$*" in "-- /usr/bin") _left=1 ;; esac; builtin cd "$@"; }\n_left=0\n')
-    program = shim + _function("gate_safe_path") + 'GATE_USER_PATH=/usr/bin\ngate_safe_path x\necho "rc=$?"\n'
+    program = shim + _new_safe_path() + 'GATE_USER_PATH=/usr/bin\ngate_safe_path x\necho "rc=$?"\n'
 
     done = _bash(tmp_path, program, main)
 
@@ -235,7 +263,7 @@ def test_a_walk_that_cannot_return_to_the_repo_is_unknown(tmp_path):
 def test_a_walk_that_never_could_return_uses_the_subshell_form(tmp_path):
     main = _repo(tmp_path / "repo")
     shim = 'cd() { [ "$1" = -P ] && return 1; builtin cd "$@"; }\n'
-    program = (shim + _function("gate_safe_path")
+    program = (shim + _new_safe_path()
                + 'GATE_USER_PATH="/usr/bin:$PWD/bin:/nowhere:/usr"\ngate_safe_path x\necho "rc=$?"\n')
 
     done = _bash(tmp_path, program, main)
@@ -369,7 +397,7 @@ def test_neither_shortcut_starts_a_process_on_the_ordinary_input(tmp_path):
     """The reason for both: counted as subshells and commands, which do not depend on
     machine load. An xtrace line is deeper than the first level only inside a `$(...)`."""
     main = _repo(tmp_path / "repo")
-    program = (_function("gate_safe_path") + _function("_crew_gate_session_fast")
+    program = (_new_safe_path() + _function("_crew_gate_session_fast")
                + 'GATE_USER_PATH="/usr/bin:/bin:/usr:/nowhere:$PWD/bin"\n'
                "INPUT='{\"session_id\":\"s1\",\"last_assistant_message\":\"Done \u2014 ok\"}'\n"
                "PS4='+${BASH_SUBSHELL}|'\nset -x\ngate_safe_path x\n_crew_gate_session_fast\nset +x\n"
