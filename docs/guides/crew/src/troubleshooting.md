@@ -759,6 +759,16 @@ before: put the listing in a separate command.
 A saved note or script that names the setting can still trigger the guard. Save it with the
 Write tool instead.
 
+A lone `/` in a command that also copies, moves or unpacks can trigger the same refusal, because the guard
+reads it as the root of the drive. In Bash, these no longer do:
+
+- the backslash at the end of a line that goes on in the next one;
+- a backslash that escapes a mark, such as `\(`, `\;` or `\"`;
+- prose in a quoted here-document that `cat` only writes to a `.md` or `.txt` note under your home folder.
+
+Where the guard cannot tell, it judges the command as before. If a harmless one is refused, run the copy in a
+command of its own, or save the note with the Write tool.
+
 Two spellings inside Git's own arguments are not read as a change either:
 
 - `git show origin/$b:plugin/crew/file`: a path in the repository, not a `crew` folder.
