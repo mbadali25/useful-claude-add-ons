@@ -11,6 +11,7 @@ import functools
 import gc
 import os
 import re
+import statistics
 import sys
 import time
 
@@ -50,25 +51,26 @@ def count_growth(judge, make, n, factor=4, *, filenames=None):
     return count(factor * n) / small
 
 
-def _thread_clock():
-    """A fine clock of this thread's own work, which stops while other processes hold the CPU. Its unit
-    differs by system, so only compare two readings. Windows' CPU clocks step by 16 ms; its cycle count
-    does not."""
+def _fine_clock(of):
+    """A fine clock of the work of this "Thread" or of all threads of this "Process", which stops while
+    other processes hold the CPU. Its unit differs by system, so only compare two readings. Windows' CPU
+    clocks step by 16 ms; its cycle counts do not."""
     if sys.platform != "win32":
-        return time.thread_time_ns
+        return time.thread_time_ns if of == "Thread" else time.process_time_ns
     kernel, cycles = ctypes.WinDLL("kernel32", use_last_error=True), ctypes.c_uint64()
-    kernel.GetCurrentThread.restype = ctypes.c_void_p
-    kernel.QueryThreadCycleTime.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint64)]
-    thread, read = kernel.GetCurrentThread(), kernel.QueryThreadCycleTime
+    current, read = getattr(kernel, f"GetCurrent{of}"), getattr(kernel, f"Query{of}CycleTime")
+    current.restype = ctypes.c_void_p
+    read.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint64)]
+    handle = current()
 
     def clock():
-        if not read(thread, ctypes.byref(cycles)):
+        if not read(handle, ctypes.byref(cycles)):
             raise ctypes.WinError(ctypes.get_last_error())
         return cycles.value
     return clock
 
 
-_CLOCK = _thread_clock()
+_CLOCK, _PROCESS_CLOCK = _fine_clock("Thread"), _fine_clock("Process")
 
 
 class _Reads:
@@ -279,6 +281,58 @@ def deep_match_calibration():
     _python_work()
     for _ in range(9):
         assert _MEMBERS.match(_MEMBER_CHAIN) is None
+
+
+_VERB = re.compile(r"(?<![.\w-])(?:cp|scp|install|copy|move|ren|rsync|robocopy|ln|tar|unzip)(?![\w-])", re.I)
+_CUT = re.compile(r"[{};\n]")
+_MARK = re.compile(r"[\\`$({\"']")
+_WORD = re.compile(r"\"[^\"']*\"|'[^\"']*'|[^ \"']+")
+
+
+def _scan_work(text):
+    """What the guard does to a long text, in about the shares it does it: searches for a word that is not
+    there, splits, a search from each mark to the next, words found and marks deleted."""
+    for _ in range(2):
+        re.findall(r"\w+-\d+", _TEXT)
+        re.sub(r"[\"'\\]", "", text)
+        out, at = [], 0
+        while hit := _MARK.search(text, at):
+            at = hit.start()
+            step = 2 if text.startswith("\\", at) else 1
+            out.append(text[at:at + step])
+            at += step
+        "".join(out)
+    for _ in range(3):
+        _WORD.findall(text)
+    for _ in range(10):
+        assert _VERB.search(text) is None
+    for _ in range(14):
+        for part in _CUT.split(text):
+            part.strip()
+
+
+def scan_units(fn, text, tries=7):
+    """The cost of a cold `fn` that mostly scans `text` with regexes, in units of `_scan_work(text)`.
+    `_calibration` is four fifths an integer loop, and how fast that is beside a regex differs by CPU and
+    Python: against it one allowed command read 4.1 on Python 3.13 and 6.1 on 3.11, both on an EPYC 7763
+    (CLDDEV-322). The clock counts every thread of the process, as `cpu_budget`'s does. The median of
+    `tries` ratios, each of `fn` and the units right before and after it: the fastest of each read up to
+    a quarter high on a machine with bursts of other work, where only a unit met a quiet moment."""
+    def spent(work):
+        for clear in _guard_caches():
+            clear()
+        began = _PROCESS_CLOCK()
+        work()
+        return _PROCESS_CLOCK() - began
+
+    ratios = []
+    with _sessions_objects_aside():
+        before = spent(lambda: _scan_work(text))
+        for _ in range(tries):
+            cost, after = spent(fn), spent(lambda: _scan_work(text))
+            ratios.append(2 * cost / (before + after))
+            before = after
+    return statistics.median(ratios)
 
 
 def cpu_budget(fn, tries=3, unit=_calibration):
