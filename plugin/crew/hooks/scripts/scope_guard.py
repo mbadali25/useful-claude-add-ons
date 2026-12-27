@@ -2680,7 +2680,7 @@ _DEST_OPTIONS = {
 _EXTRACT_TOKEN = re.compile(
     rf"(?i:{_EXTRACT.pattern})|[;&|\n`()]|(?<!\S)"
     r"(?:(?i:-DestinationPath\b)|-o(?=\S)|-D|-[A-Za-z]*?(?P<dest>[Cd])|--directory\b)")
-_HOME_NAME = r"(?:HOME|(?:env:)?USERPROFILE)"
+_HOME_NAME = scope_data.HOME_NAME
 _COMMIT_HEAD = r"git[ \t]+commit"
 _COMMIT_MESSAGE = re.compile(
     rf"""[ \t]*{_COMMIT_HEAD}[ \t]+-m[ \t]+"""
@@ -2698,11 +2698,6 @@ _CONFIG_PART = re.compile(r"""(?<![\w.-])(?P<name>c[a-z0-9_.-]*)
 _PATH_WORD = re.compile(r""" "([^"]+)" | '([^']+)' | ([^\s'"`;&|<>()=,]+) """, re.X)
 _LOCATION = re.compile(r"\b(?:cd|pushd|Set-Location|Push-Location)\b", re.I)
 _LOCATION_ALIAS = re.compile(r"(?:^|[;&|\n({])[ \t]*(sl|chdir)(?=[\s;&|)}]|$)", re.I)
-_UNRESOLVED = rf"\$(?!(?i:{_HOME_NAME}|\{{{_HOME_NAME}\}})/)[\w:{{}}]+"
-_VARIABLE_DEST = re.compile(
-    r"""-(?:[A-Za-z]*[Cdt]|o|(?i:Destination(?:Path)?)|-directory|-target-directory)"""
-    rf"""[ \t:=]*["']?{_UNRESOLVED}|"""
-    rf"""{_UNRESOLVED}(?:/\.claude)?/*["']?(?:[ \t]+[-/][\w:-]+)*[ \t]*(?=[;&|\r\n)]|$)""")
 
 
 def _config_word(word, msys=True):
@@ -2845,15 +2840,6 @@ def _resolved_machine_config():
     return os.path.normcase(os.path.realpath(path)) if path else None
 
 
-def _variable_destination(text):
-    """A transfer can take its destination from an earlier assignment."""
-    for command in re.split(r"[;&|\r\n)]", text):
-        transfer = _TRANSFER.search(command)
-        if transfer and _VARIABLE_DEST.search(command, transfer.end()):
-            return True
-    return False
-
-
 def _machine_config_named(text, cwd, message=False, dynamic=False, real=os.path.realpath, msys=True):
     """Check literal targets and directory + filename assembled separately.
 
@@ -2934,7 +2920,7 @@ def _machine_config_refusal(command, written, tool, cwd):
     if tool == "Bash" and _as_written(command, written):
         command = scope_data.without_shown_paths(scope_data.without_git_names(scope_data.without_reads(command)))
     # Check variable destinations before joining turns $HOME\out into $HOMEout.
-    variable_dest = "$" in command and _variable_destination(command.replace("\\", "/"))
+    variable_dest = "$" in command and scope_data.variable_destination(command.replace("\\", "/"), _TRANSFER)
     if tool == "Bash" and _as_written(written, written):  # before quotes go: in them a separator is text
         command = scope_data.without_cmd_switches(command)
     given = (command, _QUOTE_RE.sub("", command))
