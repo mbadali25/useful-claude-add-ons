@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.4**: Three tests no longer fail on a busy CI runner.
 - **crew 2.0.3**: Inline python runs in isolated mode.
-- **crew 2.0.1**: Setup's platform report is one Python file.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
