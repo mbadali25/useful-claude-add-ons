@@ -199,6 +199,22 @@ def test_the_promotion_gate_probe(repo):
     assert "py" in done.stdout.lower(), done.stderr
 
 
+@pytest.mark.parametrize("shell", [
+    pytest.param(ps1.PWSH, marks=ps1.needs_pwsh, id="pwsh"),
+    pytest.param(cf.resolve_windows_powershell(), id="powershell-5.1", marks=pytest.mark.skipif(
+        cf.resolve_windows_powershell() is None, reason="needs Windows PowerShell 5.1")),
+])
+def test_the_hook_launcher_probe(repo, shell):
+    env = dict(os.environ, OS="Windows_NT")  # the launcher stands down elsewhere
+    done = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                           "-File", os.path.join(_SCRIPTS, "crew-hook.ps1"), "-PrintPython"],
+                          cwd=str(repo), env=env, capture_output=True, text=True, check=False,
+                          stdin=subprocess.DEVNULL, timeout=120)
+
+    assert _loaded(repo) == []
+    assert "py" in done.stdout.lower(), done.stderr
+
+
 @needs_bash
 def test_find_polluter(repo):
     done = _bash(repo, 'exec bash "$1" MARK "none/*.test.ts"', _posix(os.path.join(
@@ -212,9 +228,7 @@ def test_find_polluter(repo):
 
 # Files this list does not cover, each with its reason.
 _EXEMPT = {
-    # Part of the review harness, which changes in a pull request of its own.
-    "plugin/crew/hooks/scripts/crew-hook.ps1",
-    # These two look for installed packages, which `-I` hides when they are the user's own.
+    # Both look for installed packages, which `-I` hides when they are the user's own.
     "scripts/cloud-env-setup.sh",
     "plugin/crew/skills/stack-python/SKILL.md",
 }
@@ -294,6 +308,7 @@ _KNOWN = {
     "plugin/crew/hooks/scripts/_common.sh": 4,
     "plugin/crew/hooks/scripts/auto-clear.sh": 4,
     "plugin/crew/hooks/scripts/context-watch.sh": 2,
+    "plugin/crew/hooks/scripts/crew-hook.ps1": 1,
     "plugin/crew/hooks/scripts/promote-gate.ps1": 1,
     "plugin/crew/hooks/scripts/role-write-guard.sh": 1,
     "plugin/crew/skills/crew-debugging/find-polluter.sh": 1,
