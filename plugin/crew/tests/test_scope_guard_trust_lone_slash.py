@@ -130,6 +130,39 @@ def test_an_escape_hides_no_copy_to_the_root(command):
     assert refusal(command) is not None
 
 
+# A copy whose words are not all plain is judged as if nothing were escaped or continued.
+UNPLAIN = [
+    r"d=/; find p -exec cp -r {} $d \;", r'd=/; find p -exec cp -r {} "$d" \;', r"d=/; find p -exec cp -r {} ${d} \;",
+    r"set -- /; find p -exec cp -r {} $1 \;", r"for d in /; do find p -exec cp -r {} $d \;; done",
+    r"d=/; find p -exec mv {} $d \;", r"d=/; find p -exec rsync -a {} $d \;", r"d=/; find p -exec ln -s {} $d \;",
+    r"d=/; find p -exec CP -r {} $d \;", r"d=/; find p \( -name x \) -exec cp -r {} $d \;",
+    r"d=..; find p -exec cp -r {} $d \;", r"d=/; cp -r p $d # \(x\)",
+    'd=~/.claude; bash -c "cp -r p \\""$d"\\""', 'd=~/.claude; eval "cp -r p \\""$d"\\""',
+    "bash <<'E'\nd=/; find p -exec cp -r {} $d \\;\nE", "d=/; cp -r p `echo $d` \\; x",
+    "cat > x.sh <<'E'\nd=/; find p -exec cp -r {} $d \\;\nE\nbash x.sh",
+    r"find / -maxdepth 0 -exec cp -r p {} \;", r"echo / | xargs cp -r p \;", r"echo / | parallel cp -r p {} \;",
+    r"cp -r p ~/.claud? \; x", r"cp -r p ~/.claud[e] # \(x\)", r"cp -r p ~/.{claude,x} # \(x\)",
+    r"cp -r p 'a;b' ~/.claud? # \(x\)", r"cp -r p \; ~/.claud?", r"cd ~/.claud? && cp -r a b; echo \"x\"",
+    r"alias c='cp -r p'; c ~/.claud? # \(x\)", r"alias c=cp; c -r p ~/.claud? # \(x\)",
+    r"cp -r p $'\x2f' # \(x\)", r"c=cp; $c -r p ~/.claud? # \(x\)", r"cp -r p &> f ~/.claud? # \(x\)",
+    "find / -maxdepth 0 -exec cp -r p {} \\\n  +", "echo / | xargs cp -r p \\\n  -v",
+    "cp -r p ~/.claud? \\\n  -v", "d=/; find p -exec cp -r {} \\\n  $d +",
+]
+
+
+@pytest.mark.parametrize("command", UNPLAIN)
+def test_a_copy_that_is_not_plain_keeps_its_refusal(command):
+    assert refusal(command) is not None
+
+
+@pytest.mark.parametrize("command", [
+    r'cp "a b" c; echo "(one)\", \"two"', r'cp a b && echo "$x: \"y\""',
+    "cp a b \\\n  && echo $x", r"mv a/b.txt c/d.txt; grep 'a\|b$' f",
+])
+def test_a_plain_copy_beside_an_escape_is_allowed(command):
+    assert refusal(command) is None
+
+
 def test_powershell_itself_keeps_reading_an_escape_as_a_folder():
     assert refusal(r"cp -r p \; ls", "PowerShell") == AUTO
 

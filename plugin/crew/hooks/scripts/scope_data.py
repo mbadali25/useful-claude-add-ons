@@ -1434,15 +1434,46 @@ _GOES_HOME_RE = re.compile(
     r"(?:[;&|)}\n#<>]|\Z|[\"']?(?:~|--?|\$\{?HOME\}?)/?[\"']?(?=[\s;&|)}#<>]|\Z))")
 
 
+# Plain words, whole quoted ones, a remark in brackets and a discarded output. Nothing here is expanded.
+_PLAIN = r"[\w./,:=+@%~ \t-]"
+_PLAIN_WORDS_RE = re.compile(
+    rf"(?:{_PLAIN}|\"{_PLAIN}*\"|'{_PLAIN}*'|(?<=[ \t])\([\w \t]*\)|(?<=[ \t])[12]?>(?:/dev/null|&[12])(?![\w/]))*")
+_CHANGES_FOLDER_RE = re.compile(r"(?<![\w./$-])(?:cd|pushd|chdir)(?![\w.-])")
+# What hands words to a program, or gives it another name: the text beside a copy is not all that it is given.
+_HANDS_ON_RE = re.compile(
+    r"(?<![\w.-])(?:xargs|parallel|alias|hash|eval|source|trap|enable|CDPATH)(?![\w.-])"
+    r"|(?:\A|[;&|\n({]|(?<!\w)(?:do|then|else|exec|command|sudo|env)[ \t])[ \t]*(?:\.[ \t]|[\"']?\$[\w{(]|`)")
+
+
+def copies_plainly(command, transfer):
+    """True when every copy (`transfer` finds its program) and every `cd` in `command` is given only plain words,
+    up to the end of its own command. Otherwise nobody can tell from the text where the copy goes."""
+    # An escaped mark ends no command. Any other backslash is not plain.
+    marked = re.sub(r"\\[()|;&<>\"]", "_", command.replace("\\\n", "  "))
+    for text in dict.fromkeys((marked, re.sub(r"[\"'\\]", "", marked))):
+        if _HANDS_ON_RE.search(text):
+            return False
+        for program in (transfer, _CHANGES_FOLDER_RE):
+            end = 0
+            for hit in program.finditer(text):
+                if hit.start() < end:
+                    continue
+                end = _PLAIN_WORDS_RE.match(text, hit.end()).end()
+                if text[hit.start() - 1:hit.start()] == "=" or text[end:end + 1] not in ("", *";&|\r\n)") \
+                        or text[end:end + 2] == "&>":
+                    return False
+    return True
+
+
 def without_escapes(text):
     """`text` with the backslash of each escaped mark blanked. Its length stays."""
     return _ESCAPED_MARK_RE.sub(" ", text)
 
 
-def reads_escapes(readings, tool):
-    """True for Bash that names no Windows shell and never goes home, in any reading, quotes and backslashes
+def reads_escapes(readings):
+    """True for a Bash command that names no Windows shell and never goes home, in any reading, quotes and backslashes
     deleted too."""
-    return tool == "Bash" and not any(
+    return not any(
         _WINDOWS_SHELL_RE.search(form) or _GOES_HOME_RE.search(form)
         for text in readings for form in (text, re.sub(r"[\"'`^\\]", "", text)))
 
@@ -1455,8 +1486,8 @@ _PROTECTED_NAME_RE = re.compile(
 
 def home_note(redirect, body, rest, stays_unrun):
     """True when a quoted here-document only writes a note under home: nothing beside it can run the note, and
-    its text names nothing that the trust rules protect (such a text stays judged). `stays_unrun` is the guard's
-    own check of the rest."""
+    its text does not name the trust script, the trust settings or the config file as `_PROTECTED_NAME_RE` spells
+    them. Any other text is taken as prose. `stays_unrun` is the guard's own check of the rest."""
     raw = redirect[1] or redirect[3] or ""
     if redirect[1] and raw[0] == "~" or not _HOME_NOTE_RE.fullmatch(raw):  # in quotes `~` is a folder's name
         return False

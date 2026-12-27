@@ -2934,7 +2934,8 @@ def _machine_config_refusal(command, written, tool, cwd):
     message = tool == "Bash" and isinstance(written, str) and _COMMIT_MESSAGE.fullmatch(written)
     if tool == "Bash" and _as_written(command, written):
         command = scope_data.without_shown_paths(scope_data.without_git_names(scope_data.without_reads(command)))
-    command = scope_data.without_continuations(command) if tool == "Bash" and command == written else command
+    plain = tool == "Bash" and "\\" in command and scope_data.copies_plainly(written or command, _TRANSFER)
+    command = scope_data.without_continuations(command) if plain and command == written else command
     # Check variable destinations before joining turns $HOME\out into $HOMEout.
     variable_dest = "$" in command and _variable_destination(command.replace("\\", "/"))
     if tool == "Bash" and _as_written(written, written):  # before quotes go: in them a separator is text
@@ -2945,7 +2946,7 @@ def _machine_config_refusal(command, written, tool, cwd):
         message = message or text not in given  # joined readings come last and hold no copy command
         named = functools.partial(_machine_config_named, text, cwd, message, dynamic=bool(variable_dest), msys=msys)
         if named() and not (written and _config_read_only(written, tool)) and not (
-                scope_data.reads_escapes((written or "", *given), tool) and not named(escapes=True)):
+                plain and scope_data.reads_escapes((written or "", *given)) and not named(escapes=True)):
             return _AUTO_REFUSAL
     return None
 

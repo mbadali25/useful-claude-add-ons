@@ -766,7 +766,9 @@ reads it as the root of the drive. In Bash, these no longer do:
 - a backslash that escapes a mark, such as `\(`, `\;` or `\"`;
 - prose in a quoted here-document that `cat` only writes to a `.md` or `.txt` note under your home folder.
 
-Where the guard cannot tell, it judges the command as before. If a harmless one is refused, run the copy in a
+The first two count only when every copy, move, unpack and `cd` in the command is given plain, written-out words:
+no variable, wildcard, brace list, substitution or `xargs`. Where the guard cannot tell, it judges the command as
+before. If a harmless one is refused, run the copy in a
 command of its own, or save the note with the Write tool.
 
 Two spellings inside Git's own arguments are not read as a change either:
