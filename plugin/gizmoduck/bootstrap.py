@@ -104,7 +104,7 @@ def find_program(name):
     return None
 
 
-def execute(argv, capture=False, merge=False, quiet=False, env=None, stdin=None, cwd=None):
+def run_found(argv, capture=False, merge=False, quiet=False, env=None, stdin=None, cwd=None):
     """(exit status, output) of a program named or given by path; 127 when it is not there.
 
     `capture` returns stdout, `merge` puts stderr in with it, `quiet` drops stderr.
@@ -238,7 +238,7 @@ class Posix:  # pylint: disable=too-many-instance-attributes,too-many-public-met
     def decide_privilege(self):
         if self.user_mode:
             self.priv, self.priv_label = [], "user"
-        elif execute(["id", "-u"], capture=True, quiet=True)[1] == "0":
+        elif run_found(["id", "-u"], capture=True, quiet=True)[1] == "0":
             self.priv, self.priv_label = [], "as root"
         elif find_program("sudo"):
             # -n without a terminal, so a password prompt cannot hang a pipeline.
@@ -254,7 +254,7 @@ class Posix:  # pylint: disable=too-many-instance-attributes,too-many-public-met
     @staticmethod
     def run(*argv, **options):
         """Run a program; the step fails if it does."""
-        status, output = execute(argv, **options)
+        status, output = run_found(argv, **options)
         if status:
             raise Failure(f"{argv[0]} failed", status)
         return output
@@ -269,7 +269,7 @@ class Posix:  # pylint: disable=too-many-instance-attributes,too-many-public-met
         return (["timeout", str(seconds)] if find_program("timeout") else []) + list(argv)
 
     def git_net(self, seconds, *args, **options):
-        return execute(self.bounded(seconds, "git", *args), env=GIT_LOW_SPEED, **options)
+        return run_found(self.bounded(seconds, "git", *args), env=GIT_LOW_SPEED, **options)
 
     def git_as_root(self, *args):
         self.as_root("env", *(f"{name}={value}" for name, value in GIT_LOW_SPEED.items()),
@@ -320,7 +320,7 @@ class Posix:  # pylint: disable=too-many-instance-attributes,too-many-public-met
         header, token = [], os.environ.get("GITHUB_TOKEN")
         if token:
             header = ["-H", "@/dev/stdin" if os.path.exists("/dev/stdin") else "@-"]
-        status, text = execute(
+        status, text = run_found(
             ["curl", "-fsSL", *self.CURL_API, *header, url], capture=True, quiet=True,
             stdin=f"Authorization: Bearer {token}\n".encode() if token else None)
         return "" if status else text
@@ -362,7 +362,7 @@ class Posix:  # pylint: disable=too-many-instance-attributes,too-many-public-met
             if not probe(path):
                 say(f">> {name}: {path} is present but fails its check - reinstalling")
                 return False
-        elif execute([path, "--version"], merge=True)[0]:
+        elif run_found([path, "--version"], merge=True)[0]:
             say(f">> {name}: {path} is present but '--version' fails - reinstalling")
             return False
         say(f">> {name}: already installed ({path}) - skipping; "
@@ -397,8 +397,8 @@ class Posix:  # pylint: disable=too-many-instance-attributes,too-many-public-met
         if not path:
             say(f">> {name}: SKIPPED - needs a package manager (add '{package}' to the image)")
             self.skipped.append(name)
-        elif self._has_content(path) and execute(self.bounded(30, path, "--version"),
-                                                 merge=True)[0] == 0:
+        elif self._has_content(path) and run_found(self.bounded(30, path, "--version"),
+                                                   merge=True)[0] == 0:
             say(f">> {name}: present ({path})")
         else:
             warn(f"!! {name}: {path} is on PATH but '--version' fails - --user cannot "
@@ -407,7 +407,7 @@ class Posix:  # pylint: disable=too-many-instance-attributes,too-many-public-met
 
     @staticmethod
     def has_java17():
-        status, text = execute(["java", "-version"], merge=True)
+        status, text = run_found(["java", "-version"], merge=True)
         return status == 0 and bool(JAVA_17.search(text))
 
     def user_needs_java17(self, name):
@@ -459,7 +459,7 @@ class Posix:  # pylint: disable=too-many-instance-attributes,too-many-public-met
         self.as_root("mv", f"{stage}/{tool}", target)
         self.as_root("chmod", "+x", target)
         self.as_root("rm", "-rf", stage)
-        say(">> installed: " + execute([target, version], merge=True)[1].split("\n")[0])
+        say(">> installed: " + run_found([target, version], merge=True)[1].split("\n")[0])
 
     def install_nuclei(self):
         if self.already_installed("nuclei", "nuclei", self.probe_nuclei):
@@ -475,7 +475,7 @@ class Posix:  # pylint: disable=too-many-instance-attributes,too-many-public-met
 
     @staticmethod
     def probe_nuclei(path):
-        return execute([path, "-version"], merge=True)[0] == 0
+        return run_found([path, "-version"], merge=True)[0] == 0
 
     def update_nuclei_templates(self):
         """NOT run through try_install, on purpose - do not soften it. Nuclei without
@@ -492,7 +492,7 @@ class Posix:  # pylint: disable=too-many-instance-attributes,too-many-public-met
             raise SystemExit(1)
         say(">> downloading Nuclei community templates...")
         folder = self.nuclei_templates_dir()
-        status = execute(["nuclei", "-update-templates", "-silent"])[0]
+        status = run_found(["nuclei", "-update-templates", "-silent"])[0]
         if has_templates(folder):
             if status:
                 warn(f"!! nuclei -update-templates failed (exit {status}); "
@@ -573,7 +573,7 @@ class Posix:  # pylint: disable=too-many-instance-attributes,too-many-public-met
 
     @staticmethod
     def probe_nikto(*command):
-        status, text = execute([*command, "-Version"], merge=True)
+        status, text = run_found([*command, "-Version"], merge=True)
         return status == 0 and bool(NIKTO_VERSION.search(text))
 
     def install_nikto_user(self):
@@ -1017,7 +1017,7 @@ class Windows:
     @staticmethod
     def run(*argv, failure=None, **options):
         """Run a program; the step fails, saying why, if it does."""
-        status, output = execute(argv, **options)
+        status, output = run_found(argv, **options)
         if status == 127 and not find_program(argv[0]):
             raise Failure(f"{argv[0]} is not on PATH")
         if status:
@@ -1028,8 +1028,8 @@ class Windows:
     def winget(package, why=""):
         if not find_program("winget"):
             raise Failure("winget is not available on this machine")
-        status = execute(["winget", "install", "--id", package, "-e",
-                          "--accept-package-agreements", "--accept-source-agreements"])[0]
+        status = run_found(["winget", "install", "--id", package, "-e",
+                            "--accept-package-agreements", "--accept-source-agreements"])[0]
         if status:
             signed = status - 2 ** 32 if status >= 2 ** 31 else status
             raise Failure(f"winget exited {signed}{why}")
@@ -1054,7 +1054,7 @@ class Windows:
         except (OSError, ValueError, AttributeError):
             pass
         say(f">> {tool}: GitHub API lookup failed - trying git tags of github.com/{repo}")
-        tag = newest_stable_tag(execute(
+        tag = newest_stable_tag(run_found(
             ["git", "ls-remote", "--tags", "--refs", f"https://github.com/{repo}.git"],
             capture=True, quiet=True, env=GIT_LOW_SPEED)[1])
         if tag:
@@ -1115,7 +1115,7 @@ class Windows:
                 if os.path.exists(path):
                     os.remove(path)
         self.add_to_user_path(folder)
-        version = execute([os.path.join(folder, "nuclei.exe"), "-version"], merge=True)[1]
+        version = run_found([os.path.join(folder, "nuclei.exe"), "-version"], merge=True)[1]
         say(f">> installed: {version.split(chr(10))[0]}")
 
     def update_nuclei_templates(self):
@@ -1129,7 +1129,7 @@ class Windows:
             raise SystemExit(1)
         say(">> downloading Nuclei community templates...")
         folder = os.path.join(os.path.expanduser("~"), "nuclei-templates")
-        status = execute([nuclei, "-update-templates", "-silent"])[0]
+        status = run_found([nuclei, "-update-templates", "-silent"])[0]
         if self._templates_present(folder):
             if status:
                 self.yellow(f"!! nuclei -update-templates failed (exit {status}); keeping the "
@@ -1202,7 +1202,7 @@ class Windows:
     def perl_has_xml_writer(perl="perl"):
         """Any perl is not enough: the one Git for Windows brings can lack XML::Writer, which
         nikto needs, and has no working CPAN to add it with."""
-        return execute([perl, "-MXML::Writer", "-e", "1"], merge=True)[0] == 0
+        return run_found([perl, "-MXML::Writer", "-e", "1"], merge=True)[0] == 0
 
     def install_xml_writer(self, perl):
         """XML::Writer is one file of pure Perl, so put it in that perl's own vendorlib."""
@@ -1276,7 +1276,7 @@ class Windows:
 
     @staticmethod
     def nikto_runs(perl, script):
-        status, text = execute([perl, script, "-Version"], merge=True)
+        status, text = run_found([perl, script, "-Version"], merge=True)
         return status == 0 and bool(NIKTO_VERSION.search(text))
 
     def _clone_or_pull(self, name, url):
@@ -1321,8 +1321,8 @@ class Windows:
     def install_semgrep(self):
         if not find_program("python"):
             raise Failure("python is not available on this machine")
-        status = execute(["python", "-m", "pip", "install", "--user", "--upgrade", "semgrep"],
-                         cwd=SAFE_DIR)[0]
+        status = run_found(["python", "-m", "pip", "install", "--user", "--upgrade", "semgrep"],
+                           cwd=SAFE_DIR)[0]
         if status:
             raise Failure(f"pip exited {status}")
 
@@ -1354,7 +1354,7 @@ class Windows:
 
     def install_zap(self):
         # Java 17 first; Posix.install_zap says why.
-        version = execute(["java", "-version"], merge=True)[1].split("\n")[0]
+        version = run_found(["java", "-version"], merge=True)[1].split("\n")[0]
         if not JAVA_17.search(version):
             self.winget("EclipseAdoptium.Temurin.17.JDK", " installing Java 17 for ZAP")
         tag = self.resolve_latest_tag("zaproxy/zaproxy", "OWASP ZAP")
@@ -1389,11 +1389,11 @@ class Windows:
         if not self.host or not os.path.exists(script):
             return
         start = [self.host, "-NoProfile", "-ExecutionPolicy", "Bypass"]
-        if execute([*start, "-Command", "if (-not (Get-Command Get-MpPreference -ErrorAction "
-                    "SilentlyContinue)) { exit 1 }"], merge=True)[0]:
+        if run_found([*start, "-Command", "if (-not (Get-Command Get-MpPreference -ErrorAction "
+                      "SilentlyContinue)) { exit 1 }"], merge=True)[0]:
             return
         say("\n>> checking Windows Defender exclusions...")
-        execute([*start, "-File", script])
+        run_found([*start, "-File", script])
         say()
         self.coloured(96, ">> to register any missing ones, from an ELEVATED prompt:")
         self.coloured(96, f'   powershell -ExecutionPolicy Bypass -File "{script}" -Apply')
