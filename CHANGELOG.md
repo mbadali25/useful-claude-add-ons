@@ -262,6 +262,10 @@ read entries under any `## [` heading.
 - gizmoduck 0.5.11: re-bump only - not set by the CLDDEV-332 branch: main set it (commit bdc957d28) and the branch carried it until merging main's gizmoduck 0.5.12, so the check reads it as this branch's
 - gizmoduck 0.5.11: re-bump only - the version this branch carried from main before main moved to 0.5.12; the branch changes nothing in gizmoduck under 0.5.11
 
+### Changed - crew 2.0.17 - CLDDEV-288: the scope guard accepts more everyday commands
+
+- **Summary.** The scope guard stops fewer ordinary commands that only run tests or read from Git and GitHub.
+
 ### Fixed - crew 2.0.16 - batch: CLDDEV-350
 
 #### Fixed - crew: two timing tests no longer fail on a slow CI runner (CLDDEV-350)

@@ -774,7 +774,17 @@ the command may not mention `.claude`, contain a `!` or change `PATH`. Otherwise
 A Python program typed into the command, beside a copy word such as `cp` or `install`, can also trigger the
 guard. Save the program with the Write tool, and run the copy in a separate command.
 
-A path part such as `/ci-speed` or `/ci-watch.json` is not read as the copy command `ci`.
+A path part such as `/ci-speed` or `/ci-watch.json` is not read as the copy command `ci`. A branch such as
+`ci/speed` is not either when `git fetch`, `log`, `diff`, `ls-tree` or `rev-parse` names it, every program in the
+command is on the short list above, and the command does not mention `.claude` or `crew`.
+
+The same short list also takes `export GH_TOKEN="$(gh auth token)"`, a `GH_TOKEN` set that way before `gh`,
+part of a value given to `echo` (`${s:0:9}`), and
+`b=$(gh pr view 7 --json headRefName --jq .headRefName)`. Any other `b=$(...)` is judged as before.
+
+`python -m pytest tests/test_*.py` counts as a test run, not as a script given a wildcard, when each file is named
+`test_...`, the options are common ones and every other program in the command is on that list. It may stand
+in `wsl -d NAME -- bash -c '...'`. To run a loop or another script as well, use a separate command.
 
 The wildcard check also accepts `python -m py_compile FILES` when the command does nothing
 else but read. After a `cd`, inside a loop or beside another program it is judged as before.
