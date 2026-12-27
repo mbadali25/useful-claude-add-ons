@@ -315,21 +315,21 @@ itself down by OS (CLAUDE.md's own landmine). Since L-0850 the registered
 launchers did stand themselves down by OS until crew 1.3.60 (`crew-hook.sh` exited 0 on Windows,
 `crew-hook.ps1` exits 0 elsewhere); now only the bash launcher is registered, so one flavour runs per event;
 the claim stays in `notify` and `handoff-write` (re-checked by grep at
-`8f2267e60`: `notify.sh:40`, `handoff-write.sh:40`) as defence in depth, its
+`8f2267e60`; since CLDDEV-335 `notify`'s is taken inside `crew_notify.py`) as defence in depth, its
 premise below is the pre-L-0850 one and is not re-derived. For a **blocking** hook
 (scope-guard, completion-audit, cloud-guard, role-write-guard, approval-hook,
 verify-gate) that is only wasted latency and both flavours still run — a
 claim would let whichever flavour lost its python decide alone, which is
 worse than the duplicate cost. For a hook that only **emits** (a chat ping,
-a handoff skeleton), it is a visible duplicate, so `notify.sh` and
+a handoff skeleton), it is a visible duplicate, so `crew_notify.py` (`_claim`) and
 `handoff-write.sh` (confirmed by `grep -rl event_claim`) take a claim before
 emitting: one atomic `O_CREAT|O_EXCL` file per generation
 (`plugin/crew/hooks/scripts/event_claim.py:29-38`), so both flavours racing
 for the same event have exactly one winner.
 Since T-0051 `notify.sh` is a thin wrapper (its `notify.ps1` twin was deleted in
-L-0727 slice 3, L-0867; on Windows the dispatcher runs the `.sh` under Git Bash): it keeps the claim and
-hands the payload to `plugin/crew/hooks/scripts/crew_notify.py` (`hook`,
-`send`, `config`), which owns the config layering (`resolve_config`, so a
+L-0727 slice 3, L-0867; on Windows the dispatcher runs the `.sh` under Git Bash). Since CLDDEV-335 it
+only finds the project and a python and runs `plugin/crew/hooks/scripts/crew_notify.py entry`, which
+takes the claim, calls `hook` or `send`, and owns the config layering (`resolve_config`, so a
 lane worktree reads the main checkout's config), the `notification_type`
 filter, the subject line, the dedupe and episode records under
 `<git-common-dir>/crew/notify/`, and the Telegram/Teams send. DERIVED:
@@ -2070,12 +2070,12 @@ was discarded before the next call regardless.
 - **`crew_py_strict` is now the majority resolver, not a five-caller
   exception.** Grepping every `.sh` under `plugin/crew/hooks/scripts/` for
   `crew_py_strict` (excluding its own definition in `_common.sh`, and counting only call sites
-  that run it, `$(crew_py_strict)`) finds it in **12** scripts at bdde58724: `notify.sh` and `handoff-write.sh` (each as
+  that run it, `$(crew_py_strict)`) finds it in **11** scripts (12 at bdde58724; `notify.sh` left with CLDDEV-335): `handoff-write.sh` (as
   `CLAIM_PY`), `context-watch.sh`, `approval-hook.sh`, `crew-context.sh`, `cloud-guard.sh`, `env-guard.sh`,
   `platform-sync.sh`, `scope-guard.sh`, `auto-clear.sh`, `verify-gate.sh`
   (two call sites, `PY` at `:1322` and `SHIM_PY` at `:2262`), and
   `completion-audit.sh:71`; `role-write-guard.sh` keeps its own private copy. **Three scripts still call plain
-  `crew_py()`**: `promote-gate.sh:143`, `notify.sh:13` and `handoff-write.sh:103` (`handoff-read.sh` calls neither now), plus
+  `crew_py()`**: `promote-gate.sh:143`, `notify.sh:14` and `handoff-write.sh:103` (`handoff-read.sh` calls neither now), plus
   four more plain call sites *within* `verify-gate.sh` itself
   (`PRICE_PY` at `:37`, `REPORT_PY` at `:793`, `FP_PY` at `:919`,
   `SCOPE_PY` at `:1260`) that degrade to a no-op or a narrower error rather
@@ -3521,7 +3521,7 @@ JUDGEMENT (carried, not re-verified at `bdde58724`, L-0928): the behaviour prose
 - `plugin/crew/hooks/scripts/role-write-guard.sh:380` — where the strict
   private-resolver result feeds the guard's fail-closed fallback.
 - `plugin/crew/hooks/scripts/event_claim.py` — no single entry point read
-  this pass beyond the module docstring; called from `notify.sh` and
+  this pass beyond the module docstring; called from `crew_notify.py` and
   `handoff-write.sh` only.
 - `plugin/crew/hooks/scripts/crew_context.py:124` — `load_crew_config`, the
   one function that reads `crew.json` before `config.json`.

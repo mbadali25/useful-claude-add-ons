@@ -53,7 +53,8 @@ _PWSH = crew_fixtures.resolve_pwsh()
 # deadline starts at process start (L-0703). Under CI's `-n 16`, PowerShell
 # start-up alone can spend it. The case reported "the gate's deadline passed"
 # in run 50625350147 test (3.12) (CLDDEV-241). The deadline and assertions
-# are unchanged.
+# are unchanged. It failed there once more (CLDDEV-349), for another reason:
+# see `_warm_ps1`.
 _NEEDS_PWSH = pytest.mark.skipif(_PWSH is None,
                                  reason="no PowerShell 7 on this machine")
 FLAVOURS = [
@@ -185,6 +186,19 @@ def run_gate(flavour, repo, command, cwd=None):
     return proc.returncode, proc.stderr
 
 
+def _warm_ps1(repo):
+    """One whole `.ps1` gate run whose time no test looks at: refused, for want
+    of a development row, only after the review check has run.
+
+    The first PowerShell gate on a fresh CI runner starts from a cold disk. In
+    9 serial CI jobs on 2026-12-26 it took 1.9 to 17.6 s; every later one took
+    1.0 to 1.8 s. The gate counts its 16 s from its own process start, so the
+    17.6 s one was refused. The run a test judges is still held to the 16 s."""
+    code, err = run_gate("ps1", repo, "deploy-qa", cwd=repo.wt)
+    assert code == 2, err
+    assert repo.in_flight() is None
+
+
 def _cd(flavour, path):
     """A leading directory change in the syntax of the tool being judged."""
     return f"cd {path} && " if flavour == "sh" else f"cd {path}; "
@@ -195,6 +209,8 @@ def _cd(flavour, path):
 @pytest.mark.parametrize("flavour", FLAVOURS_DEFAULT)
 def test_a_clean_worktree_deploys_while_the_main_checkout_is_dirty(flavour, repo):
     """The TSS repro: payload cwd = a clean worktree, main checkout dirty."""
+    if flavour == "ps1":
+        _warm_ps1(repo)
     repo.dirty_main()
     code, err = run_gate(flavour, repo, "deploy-dev", cwd=repo.wt)
     assert code == 0, err

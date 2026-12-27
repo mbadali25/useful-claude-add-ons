@@ -9,13 +9,13 @@ One-line bootstrap — no `git clone` needed. Pulls the prerequisite installer s
 **Windows** (elevated PowerShell):
 
 ```powershell
-irm 'https://raw.githubusercontent.com/mbadali25/useful-claude-add-ons/34fa223570bc93bd30bfef758484dcce63d05ccf/scripts/install-prerequisites.ps1' | iex
+irm 'https://raw.githubusercontent.com/mbadali25/useful-claude-add-ons/30cebd407e1efb1ceda928dedb6e696cd1badc6d/scripts/install-prerequisites.ps1' | iex
 ```
 
 **Linux**:
 
 ```bash
-curl -fsSL 'https://raw.githubusercontent.com/mbadali25/useful-claude-add-ons/34fa223570bc93bd30bfef758484dcce63d05ccf/scripts/install-prerequisites.sh' | bash
+curl -fsSL 'https://raw.githubusercontent.com/mbadali25/useful-claude-add-ons/30cebd407e1efb1ceda928dedb6e696cd1badc6d/scripts/install-prerequisites.sh' | bash
 ```
 
 Both links are pinned to a specific commit SHA rather than `main`, so the exact script you're running is fixed and auditable — it can't silently change between when you review it and when you run it. **Update the SHA above whenever `scripts/install-prerequisites.*` changes**: after merging to `main`, run `git rev-parse HEAD` and swap it into both URLs.
@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 1.3.381**: The plugin eval runner's logic is one Python file; promote-gate.sh judges a PowerShell deploy when OS is not Windows_NT.
-- Crew 1.3.380 - the trust guard judges more pipelines. A pipeline into `xargs` or `parallel` that would copy, unpack, move or remove over the folders the trust guard protects is now judged by the command they run.
+- **crew 2.0.7 - CLDDEV-342**: The trust guard judges brace lists. A copy, unpack, move or removal written with a brace list is now judged as the words it gives, so it cannot be used to reach a protected place.
+- **crew 2.0.6**: The notification hook's logic is in Python.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

@@ -342,6 +342,7 @@ _CREW_TEST_TMP+=("$UNRUNNABLE")
   # this fix is for, and deliberately NOT 3, which is the parse status.
   cat > fakebin/python3 <<STUB
 #!/bin/sh
+[ "\$1" = "-I" ] && [ "\$2" = "-c" ] && shift
 if [ "\$1" = "-c" ] && [ "\$2" = "import sys; sys.version_info>=(3,8) and print(sys.executable)" ]; then
   printf '%s\n' "$UNRUNNABLE/fakebin/python3"
   exit 0
@@ -350,6 +351,7 @@ exit 9
 STUB
   cat > fakebin/python <<STUB
 #!/bin/sh
+[ "\$1" = "-I" ] && [ "\$2" = "-c" ] && shift
 if [ "\$1" = "-c" ] && [ "\$2" = "import sys; sys.version_info>=(3,8) and print(sys.executable)" ]; then
   printf '%s\n' "$UNRUNNABLE/fakebin/python"
   exit 0
@@ -358,6 +360,7 @@ exit 9
 STUB
   cat > fakebin/py <<STUB
 #!/bin/sh
+[ "\$1" = "-I" ] && [ "\$2" = "-c" ] && shift
 if [ "\$1" = "-c" ] && [ "\$2" = "import sys; sys.version_info>=(3,8) and print(sys.executable)" ]; then
   printf '%s\n' "$UNRUNNABLE/fakebin/py"
   exit 0

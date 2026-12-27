@@ -112,7 +112,8 @@ CALLERS = {
     "auto-clear-resume-plan": ("auto-clear.sh", ["--resume", "--session", "s1", "--source", "compact"], "",
                                ["crew_autocycle.py"]),
     "handoff-write-claim": ("handoff-write.sh", [], _PRECOMPACT, ["event_claim.py"]),
-    "notify-claim": ("notify.sh", ["hook"], _NOTIFY, ["event_claim.py", "crew_notify.py"]),
+    # CLDDEV-335: crew_notify.py imports event_claim.py, so that path is no longer handed to python.
+    "notify-claim": ("notify.sh", ["hook"], _NOTIFY, ["crew_notify.py"]),
     "notify-by-hand": ("notify.sh", ["gate", "why"], "", ["crew_notify.py"]),
     "crew-context": ("crew-context.sh", [], _CLEAR, ["crew_context.py"]),
     "platform-sync": ("platform-sync.sh", [], "", ["crew_platform.py"]),

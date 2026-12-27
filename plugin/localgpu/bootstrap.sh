@@ -301,7 +301,7 @@ resolve_python() {
   local candidate
   for candidate in python3 python py; do
     have "$candidate" || continue
-    if "$candidate" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 9) else 1)' >/dev/null 2>&1; then
+    if "$candidate" -I -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 9) else 1)' >/dev/null 2>&1; then
       printf '%s' "$candidate"
       return 0
     fi
@@ -472,20 +472,20 @@ install_venv() {
         "and re-run. Note that Git Bash on Windows ships without python3 - on Windows," \
         "run the PowerShell twin, bootstrap.ps1, instead."
   fi
-  info "python: $py ($("$py" -c 'import sys; print(sys.version.split()[0])' 2>/dev/null))"
+  info "python: $py ($("$py" -I -c 'import sys; print(sys.version.split()[0])' 2>/dev/null))"
 
   if vpy="$(venv_python)"; then
     skip "venv already exists at $VENV_DIR"
   elif [ "$DRY_RUN" -eq 1 ]; then
-    info "Would create the venv: $py -m venv $VENV_DIR"
+    info "Would create the venv: $py -I -m venv $VENV_DIR"
     info "Would create the index directory: $INDEX_DIR"
     info "Would pip install numpy, and -r $REQUIREMENTS if that file exists"
     info "Would pip install the localgpu CLI editable from $SCRIPT_DIR, if pyproject.toml is there"
     return 0
   else
     mkdir -p "$LOCALGPU_HOME" || die "Could not create $LOCALGPU_HOME"
-    if ! "$py" -m venv "$VENV_DIR"; then
-      die "'$py -m venv $VENV_DIR' failed." \
+    if ! "$py" -I -m venv "$VENV_DIR"; then
+      die "'$py -I -m venv $VENV_DIR' failed." \
           "On Debian/Ubuntu the venv module is a separate package:" \
           "  sudo apt install python3-venv"
     fi
@@ -505,7 +505,7 @@ install_venv() {
   # Detect first: whether numpy imports is the thing that actually matters, and it is a
   # cheaper and truer question than parsing pip's output.
   local numpy_version=""
-  numpy_version="$("$vpy" -c 'import numpy; print(numpy.__version__)' 2>/dev/null)"
+  numpy_version="$("$vpy" -I -c 'import numpy; print(numpy.__version__)' 2>/dev/null)"
 
   if [ -n "$numpy_version" ] && [ ! -f "$REQUIREMENTS" ]; then
     skip "numpy already installed ($numpy_version), and there is no mcp/requirements.txt yet"
@@ -515,15 +515,15 @@ install_venv() {
   # pip's own idempotence is the detection for the requirements file, so compare the
   # frozen set before and after rather than trusting an exit code to mean "changed".
   local before after
-  before="$("$vpy" -m pip freeze 2>/dev/null)"
+  before="$("$vpy" -I -m pip freeze 2>/dev/null)"
 
   if [ -z "$numpy_version" ]; then
     info "Installing numpy into the venv ..."
-    "$vpy" -m pip install --quiet --upgrade pip >/dev/null 2>&1
-    if ! "$vpy" -m pip install --quiet numpy; then
+    "$vpy" -I -m pip install --quiet --upgrade pip >/dev/null 2>&1
+    if ! "$vpy" -I -m pip install --quiet numpy; then
       die "pip could not install numpy into $VENV_DIR." \
           "Re-run it by hand to see the error:" \
-          "  $vpy -m pip install numpy"
+          "  $vpy -I -m pip install numpy"
     fi
   else
     skip "numpy already installed ($numpy_version)"
@@ -531,10 +531,10 @@ install_venv() {
 
   if [ -f "$REQUIREMENTS" ]; then
     info "Installing $REQUIREMENTS ..."
-    if ! "$vpy" -m pip install --quiet -r "$REQUIREMENTS"; then
+    if ! "$vpy" -I -m pip install --quiet -r "$REQUIREMENTS"; then
       die "pip could not install $REQUIREMENTS." \
           "Re-run it by hand to see the error:" \
-          "  $vpy -m pip install -r $REQUIREMENTS"
+          "  $vpy -I -m pip install -r $REQUIREMENTS"
     fi
   else
     info "No mcp/requirements.txt yet - installed numpy only."
@@ -550,7 +550,7 @@ install_venv() {
   # it just runs the old code. Confirm the imported module's own file actually lives
   # under THIS SCRIPT_DIR before calling it installed.
   if [ -f "$SCRIPT_DIR/pyproject.toml" ]; then
-    if "$vpy" -c '
+    if "$vpy" -I -c '
 import os, sys
 try:
     import localgpu_cli
@@ -563,21 +563,21 @@ sys.exit(0 if want == got else 1)
       skip "localgpu CLI already installed"
     else
       info "Installing the localgpu CLI (editable) ..."
-      if ! "$vpy" -m pip install --quiet -e "$SCRIPT_DIR"; then
+      if ! "$vpy" -I -m pip install --quiet -e "$SCRIPT_DIR"; then
         die "pip could not install the localgpu CLI from $SCRIPT_DIR." \
             "Re-run it by hand to see the error:" \
-            "  $vpy -m pip install -e $SCRIPT_DIR"
+            "  $vpy -I -m pip install -e $SCRIPT_DIR"
       fi
     fi
   else
     info "No pyproject.toml next to this script - skipping the localgpu CLI."
   fi
 
-  after="$("$vpy" -m pip freeze 2>/dev/null)"
+  after="$("$vpy" -I -m pip freeze 2>/dev/null)"
   if [ "$before" = "$after" ]; then
     skip "Python dependencies already installed - pip changed nothing"
   else
-    ok "Python dependencies installed (numpy $("$vpy" -c 'import numpy; print(numpy.__version__)' 2>/dev/null))"
+    ok "Python dependencies installed (numpy $("$vpy" -I -c 'import numpy; print(numpy.__version__)' 2>/dev/null))"
   fi
 }
 
@@ -740,7 +740,7 @@ embed_dimension() {
   local body="$1" py=""
   py="$(venv_python 2>/dev/null)" || py="$(resolve_python 2>/dev/null)" || py=""
   [ -z "$py" ] && return 1
-  printf '%s' "$body" | "$py" -c '
+  printf '%s' "$body" | "$py" -I -c '
 import json, sys
 try:
     payload = json.load(sys.stdin)

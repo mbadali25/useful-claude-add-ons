@@ -286,7 +286,7 @@ pep668_enforced() {
   local py out
   for py in python3 python py; do
     have "$py" || continue
-    out="$("$py" -c 'import os, sysconfig; print("MANAGED" if os.path.exists(os.path.join(sysconfig.get_path("stdlib"), "EXTERNALLY-MANAGED")) else "FREE")' 2>/dev/null)"
+    out="$("$py" -I -c 'import os, sysconfig; print("MANAGED" if os.path.exists(os.path.join(sysconfig.get_path("stdlib"), "EXTERNALLY-MANAGED")) else "FREE")' 2>/dev/null)"
     case "$out" in
       MANAGED) return 0 ;;
       FREE)    return 1 ;;
@@ -531,7 +531,7 @@ json_query() {
   if have jq; then
     jq -r "$expr" 2>/dev/null | sed 's/\r$//'
   elif have python3; then
-    python3 -c "$2" 2>/dev/null | sed 's/\r$//'
+    python3 -I -c "$2" 2>/dev/null | sed 's/\r$//'
   else
     return 1
   fi
