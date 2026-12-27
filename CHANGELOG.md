@@ -264,7 +264,9 @@ read entries under any `## [` heading.
 - gizmoduck 0.5.11: re-bump only - not set by the CLDDEV-332 branch: main set it (commit bdc957d28) and the branch carried it until merging main's gizmoduck 0.5.12, so the check reads it as this branch's
 - gizmoduck 0.5.11: re-bump only - the version this branch carried from main before main moved to 0.5.12; the branch changes nothing in gizmoduck under 0.5.11
 
-### Changed - crew 2.0.25 - batch: CLDDEV-336
+- crew 2.0.25: re-bump only - this branch's earlier version, replaced by 2.0.26 after main moved to 2.0.24 and added crew changes (CLDDEV-336)
+
+### Changed - crew 2.0.26 - batch: CLDDEV-336
 
 #### Changed - crew: the installers use the shared Python selection when run from a clone (CLDDEV-336)
 
