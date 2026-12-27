@@ -845,7 +845,7 @@ _UNSET = "\3"  # a name that may be empty where it is used
 _START_OPTION_RE = re.compile(r"-(?:a|f)[a-z]*", re.IGNORECASE)  # the program that is started, and its operands
 _TREE, _HERE, _FILE = "tree", "here", "file"  # a new folder, a checkout that is there already, and one file
 _FILLS_NONE = scope_data._FILLS_NO_FOLDER | _COPIES | _UNPACKS | _REMOVES | {  # pylint: disable=protected-access
-    "cygpath", "wslpath", "eza", "exa", "lsd", "explorer"}
+    "cygpath", "wslpath", "eza", "exa", "lsd", "explorer", "?"}
 _FD_RUNS_RE = re.compile(r"-[A-Za-z]*[xX].*|--exe.*")
 
 
@@ -889,16 +889,17 @@ def _loops_set(command):
 
 
 def _shell_texts_apart(command):
-    """`command` with a text in single quotes that a shell runs as a group, where the names that the text uses are
-    those that it sets, and nothing outside it uses one."""
+    """`command` with a text in single quotes that a shell runs as a group, where nothing outside it uses a name
+    that it sets, or sets another that it uses."""
     def one(hit):
         text = hit[1]
         if not text or "<<" in text or "#" in text:
             return hit[0]
         sets = {found[1] for found in _SET_OR_QUOTED_RE.finditer(text) if found[1]}
         around = command[:hit.start()] + command[hit.end():]
-        if set(_USED_LATER_RE.findall(text)) - sets - {"HOME", "USERPROFILE"} or re.search(r"\$[^\w{(]", text) or (
-                sets.intersection(_USED_LATER_RE.findall(around))):
+        others = set(_USED_LATER_RE.findall(text)) - sets
+        if any(name.isdigit() or re.search(rf"\b{name}\b", around) for name in others) or re.search(
+                r"\$[*@]", text) or sets.intersection(_USED_LATER_RE.findall(around)):
             return hit[0]
         return f"( {text} )"
     texts = len(re.findall(r"sh[ \t]+-", command))
@@ -977,6 +978,26 @@ def _may_fetch(command, cwd, home):
                             or ".claude" in cwd.lower() or _path_parts(cwd.replace("\\", "/")) == _path_parts(home))
 
 
+def _fetches_in(reading, powershell, first, guard, so_far):
+    """What `_Fetched` finds in one `reading`, with what it found before."""
+    inside, known, found = so_far
+    values = _Values(reading, powershell, first)
+    here = _PS_HERE_RE if powershell else _HERE_RE
+    reading = here.sub(".", values.shown(reading, powershell))
+    texts = [_as_split(reading, powershell, first)]
+    if guard["_RESHELL_RE"].search(re.sub(r"[\"'\\]", " ", reading)):
+        texts.append(re.sub(r"[\"']", "", reading))
+    for text in texts:
+        text = _inlined(text, powershell, first).replace(_IN, "(").replace(_OUT, ")")
+        fetched = _Fetched(values, text, found, inside)
+        fetched.known = known
+        fetched.escapes = not powershell or bool(_POSIX_SHELL_RE.search(reading))
+        fetched.read(())
+        if _REORDERS_RE.search(text):  # a function may run after a change of folder that is written later
+            fetched.read(tuple(fetched.seen))
+    return found
+
+
 def fetched_refusal(readings, data, first, guard):
     """Why a command that every other rule allowed is refused for a folder that it fetches into, or None. Past
     the time limit or `_RUN_LIMIT`, or on any error, it is refused."""
@@ -987,7 +1008,6 @@ def fetched_refusal(readings, data, first, guard):
         first.end = first.end or time.monotonic() + scope_data._READING_SECONDS  # pylint: disable=protected-access
         tool, found, inside = data["tool_name"], {}, not _holds_home(cwd, first.home)
         powershell, check = tool != "Bash", first.check
-        here = _PS_HERE_RE if powershell else _HERE_RE
         given, ran = "", []
         if not powershell:
             given, ran = _without_data(guard["_strip_heredocs"](data["tool_input"]["command"], tool, "prose"), guard)
@@ -995,21 +1015,14 @@ def fetched_refusal(readings, data, first, guard):
         named = bool(_NAMES_CONFIG_RE.search(given))
         for reading, known in [*((reading, True) for reading in readings), *((body, named) for body in ran)]:
             reading = guard["_without_message_arguments"](_without_bodies(reading), tool)
-            reading = _PS_JOINED_VALUE_RE.sub(_joined_value, reading) if powershell else _loops_set(
-                _shell_texts_apart(reading))
-            values = _Values(reading, powershell, first)
-            reading = here.sub(".", values.shown(reading, powershell))
-            texts = [_as_split(reading, powershell, first)]
-            if guard["_RESHELL_RE"].search(re.sub(r"[\"'\\]", " ", reading)):
-                texts.append(re.sub(r"[\"']", "", reading))
-            for text in texts:
-                text = _inlined(text, powershell, first).replace(_IN, "(").replace(_OUT, ")")
-                fetched = _Fetched(values, text, found, inside)
-                fetched.known = known
-                fetched.escapes = not powershell or bool(_POSIX_SHELL_RE.search(reading))
-                fetched.read(())
-                if _REORDERS_RE.search(text):  # a function may run after a change of folder that is written later
-                    fetched.read(tuple(fetched.seen))
+            reading = _PS_JOINED_VALUE_RE.sub(_joined_value, reading) if powershell else _shell_texts_apart(reading)
+            looped = reading if powershell else _loops_set(reading)
+            try:
+                found.update(_fetches_in(looped, powershell, first, guard, (inside, known, dict(found))))
+            except _Spent:  # the words of its loops may lead to too many folders: then they are not known
+                if looped == reading:
+                    raise
+                found.update(_fetches_in(reading, powershell, first, guard, (inside, known, dict(found))))
         for shown in [shown for shown, sure in found.items() if not sure]:
             check()
             reason = guard["_machine_config_refusal"](shown, None, tool, data.get("cwd"))

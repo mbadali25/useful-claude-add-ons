@@ -255,6 +255,7 @@ FINE_SHELL = {
     "started-in": r"Start-Process git 'clone o/crew' -WorkingDirectory C:\x",
     "started": r"Start-Process git 'clone o/r C:\x'",
     "started-not-known": r'Start-Process git -ArgumentList "clone o/r $env:TEMP\x"',
+    "filter": "cd $w; git pull; $p | ? name -eq 'crew'",
     "cmd": r'cmd /c "cd /d C:\x && git clone o/crew"',
     "download": "iwr https://h/f -OutFile f", "part": r"git checkout x -- plugin\crew",
 }
@@ -273,6 +274,9 @@ KNOWN = {
     "loop-both": "for n in a b; do gh repo clone o/$n $n -- --depth 1; done",
     "loop-tree": 'for d in /srv/a /srv/b; do git worktree add "$d" main; done',
     "inner-shell": "bash -lc 'D=/srv/x && git clone -q o/r \"$D\"'",
+    "inner-new": "bash -lc 'D=$(mktemp -d)/x && git clone -q o/r \"$D\"; echo ${PIPESTATUS[0]} $?'",
+    "loop-moves": "git worktree add -q /srv/w x; for m in a b c; do" + (
+        ' f=$(cd $m && ls); (cd $m && ls "$f");' * 3) + " done",
     "inner-tree": "bash -c 'D=/srv/x; git worktree add $D main'",
     "message": "L=/srv/x; cd \"$L\"; git commit -q -F - <<'EOF'\nfix: what goes in crew\n\nabout crew\nEOF",
     "message-plain": 'L=/srv/x; cd "$L"; git commit -q -F - <<EOF\nfix: what goes in crew\nEOF\ngit push',
@@ -306,6 +310,8 @@ NOT_KNOWN = {
     "loops": f"for a in x {FOLDER}; do for b in y crew; do git clone o/r $a/$b; done; done",
     "inner-shell": f"bash -lc 'D={CREW} && git clone -q o/r \"$D\"'",
     "inner-not-set": "bash -lc 'git clone -q o/r \"$D\"'",
+    "inner-set-outside": f"export D={CREW}; bash -c 'E=x; git clone o/r \"$D\"'",
+    "loop-moves": "for m in a b c; do" + " (cd $m && ls);" * 6 + f" done; git clone o/r {CREW}",
     "inner-argument": f"bash -c 'D=$1; git clone o/r \"$D\"' x {CREW}",
     "inner-only": "bash -c 'D=/srv/x'; git clone o/r $D",
     "message-then": f"git commit -F - <<'EOF' && git clone o/r {CREW}\nx\nEOF",
