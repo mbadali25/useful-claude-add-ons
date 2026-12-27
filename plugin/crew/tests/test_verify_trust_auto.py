@@ -784,33 +784,45 @@ def test_stalled_origin(tmp_path, monkeypatch, scheme):
     until its child has connected or exited, and only then gets the time the
     query gave it. The query's own bound still has to end the stall.
 
-    Holding the wait hides a longer budget and a delay before the connection, so
-    each has its own check: no wait is given more than what is left of the
-    budget, whatever the load, and the whole query, start-up included, is done
-    in 12 s: the 4 s budget and 8 s, about twice the start-up seen on CI."""
+    Holding the wait hides a longer budget and a delay in the query, so each has
+    its own check: no wait is given more than what is left of the budget,
+    whatever the load, and the query's own time is bounded. That is everything
+    but the starting of its children (creating each process, and holding its
+    wait) and the time the budget gave a wait: a delay before, between or after
+    the children, a wait that overruns, and the kill. It takes 0.1 s, and may
+    take 5 s, the kill's own 2 s included, however long the starts took. A limit
+    on the whole query counted the starts as the query's: a CI runner took
+    17.0 s (CLDDEV-350)."""
     if scheme.startswith("ssh") and not shutil.which("ssh"):
         pytest.skip("no ssh client here")
     monkeypatch.setattr(verify_trust, "_account_home", lambda: str(tmp_path))
     assert verify_trust.GIT_TIMEOUT <= 15
     budget = 4
     monkeypatch.setattr(verify_trust, "GIT_TIMEOUT", budget)
-    children, waits = [], []
+    children, waits, starting, given = [], [], [], []
     with _Stalled() as origin:
         class ConnectsFirst(subprocess.Popen):
             def __init__(self, *args, **kwargs):
                 children.append(time.monotonic())
                 self.created, self.waited = children[-1], False
                 super().__init__(*args, **kwargs)
+                starting.append(time.monotonic() - self.created)
 
             def wait(self, timeout=None):
-                if not self.waited:  # a later wait is for a child already killed
-                    self.waited = True
-                    waits.append((timeout, self.created))
-                limit = time.monotonic() + 60
+                if self.waited:  # for a child already killed: the query's own time
+                    return super().wait(timeout)
+                self.waited = True
+                waits.append((timeout, self.created))
+                held = time.monotonic()
                 while (not origin.accepted.is_set() and self.poll() is None
-                       and time.monotonic() < limit):
+                       and time.monotonic() < held + 60):
                     origin.accepted.wait(0.05)
-                return super().wait(timeout)
+                began = time.monotonic()
+                starting.append(began - held)
+                try:
+                    return super().wait(timeout)
+                finally:
+                    given.append(min(time.monotonic() - began, timeout or 0))
 
         monkeypatch.setattr(subprocess, "Popen", ConnectsFirst)
         start = time.monotonic()
@@ -822,10 +834,10 @@ def test_stalled_origin(tmp_path, monkeypatch, scheme):
         for timeout, created in waits:
             left = children[0] + budget - created
             assert timeout is not None and timeout <= max(0, left) + 0.01, (timeout, left)
-        assert ended - start < 12, f"the whole query took {ended - start:.1f}s"
-        took = ended - origin.accepted_at
+        own = ended - start - sum(starting) - sum(given)
+        assert own < 5, (
+            f"{own:.1f}s of the query's own; {sum(starting):.1f}s of starts, {sum(given):.1f}s of waits")
         assert tip is None and "could not tell: could not read origin/main" in reason
-        assert took < 12, f"returned after {took:.1f}s"
         assert origin.gone.wait(5), "the transport process outlived the query"
 
 

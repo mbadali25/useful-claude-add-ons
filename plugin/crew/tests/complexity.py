@@ -1,10 +1,12 @@
-"""Measure Python work by line events and native work by process CPU time.
+"""Measure Python work by line events, regex work by the characters read, and any other native work
+by process CPU time.
 
 Timing tests go through `cpu_growth`, `cpu_budget` or `cpu_units`, never a clock of their own: a
 wall clock counts the other test workers, and a bare CPU clock counts the collection of every
 object pytest holds (CLDDEV-315). CPU time cannot see a guard that waits, so each guard also has
 one `wall_seconds` bound, in the serial `wallclock` set."""
 import contextlib
+import ctypes
 import functools
 import gc
 import os
@@ -48,6 +50,86 @@ def count_growth(judge, make, n, factor=4, *, filenames=None):
     return count(factor * n) / small
 
 
+def _thread_clock():
+    """A fine clock of this thread's own work, which stops while other processes hold the CPU. Its unit
+    differs by system, so only compare two readings. Windows' CPU clocks step by 16 ms; its cycle count
+    does not."""
+    if sys.platform != "win32":
+        return time.thread_time_ns
+    kernel, cycles = ctypes.WinDLL("kernel32", use_last_error=True), ctypes.c_uint64()
+    kernel.GetCurrentThread.restype = ctypes.c_void_p
+    kernel.QueryThreadCycleTime.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint64)]
+    thread, read = kernel.GetCurrentThread(), kernel.QueryThreadCycleTime
+
+    def clock():
+        if not read(thread, ctypes.byref(cycles)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return cycles.value
+    return clock
+
+
+_CLOCK = _thread_clock()
+
+
+class _Reads:
+    """A compiled pattern that adds to `tally[pattern]` the thread time each call takes, the characters it
+    reads (to the end of the match, or all it was given when there is none or the call goes through
+    the whole text) and the call itself."""
+
+    def __init__(self, pattern, tally):
+        self._pattern, self._tally = pattern, tally
+
+    def __getattr__(self, name):
+        found = getattr(self._pattern, name)
+        if name not in ("match", "fullmatch", "search", "sub", "subn", "split", "findall", "finditer"):
+            return found
+
+        def call(*args, **kwargs):
+            began = _CLOCK()
+            result = found(*args, **kwargs)
+            if name == "finditer":  # it matches only as it is read
+                result = list(result)
+            spent = _CLOCK() - began
+            text = args[1] if name in ("sub", "subn") else args[0]
+            start = args[1] if len(args) > 1 and name not in ("sub", "subn", "split") else 0
+            single = name in ("match", "fullmatch", "search") and result
+            row = self._tally.setdefault(self._pattern, [0.0, 0, 0])
+            row[0] += spent
+            row[1] += (result.end() if single else len(text)) - start
+            row[2] += 1
+            return iter(result) if name == "finditer" else result
+        return call
+
+
+def _regex_tally(fn, modules):
+    """`{pattern: [thread time, characters read, calls]}` during fn(), for the compiled patterns `modules`
+    hold by name and for every `re.sub(...)` and the like."""
+    tally, kept, compiled = {}, [], re._compile  # pylint: disable=protected-access
+
+    def compile_counted(pattern, flags):
+        return pattern if isinstance(pattern, _Reads) else _Reads(compiled(pattern, flags), tally)
+
+    try:
+        for module in modules:
+            for name, value in list(vars(module).items()):
+                if isinstance(value, re.Pattern):
+                    kept.append((module, name, value))
+                    setattr(module, name, _Reads(value, tally))
+        re._compile = compile_counted  # pylint: disable=protected-access
+        fn()
+    finally:
+        re._compile = compiled  # pylint: disable=protected-access
+        for module, name, value in kept:
+            setattr(module, name, value)
+    return tally
+
+
+def regex_reads(fn, modules):
+    """The characters regexes read during fn(). Line events count such a call as one line, however
+    long its text."""
+    return sum(characters for _, characters, _ in _regex_tally(fn, modules).values())
+
+
 _SCRIPTS = os.path.normcase(os.path.abspath(
     os.path.join(os.path.dirname(__file__), os.pardir, "hooks", "scripts")))
 
@@ -57,19 +139,68 @@ _SCRIPTS = os.path.normcase(os.path.abspath(
 PLAIN_CACHES = {"_RUNNER_WORDS", "_MAIN_CHECKOUTS", "_PROBED"}
 
 
+def _guard_modules():
+    return [module for module in list(sys.modules.values())
+            if getattr(module, "__file__", None)
+            and os.path.normcase(os.path.dirname(os.path.abspath(module.__file__))) == _SCRIPTS]
+
+
 def _guard_caches():
     """What empties each cache of the loaded guards. A hook is a new process, so it never has a
     warm one."""
     found = []
-    for module in list(sys.modules.values()):
-        path = getattr(module, "__file__", None)
-        if path and os.path.normcase(os.path.dirname(os.path.abspath(path))) == _SCRIPTS:
-            for name, value in vars(module).items():
-                if isinstance(value, functools._lru_cache_wrapper):  # pylint: disable=protected-access
-                    found.append(value.cache_clear)
-                elif name in PLAIN_CACHES:
-                    found.append(value.clear)
+    for module in _guard_modules():
+        for name, value in vars(module).items():
+            if isinstance(value, functools._lru_cache_wrapper):  # pylint: disable=protected-access
+                found.append(value.cache_clear)
+            elif name in PLAIN_CACHES:
+                found.append(value.clear)
     return found
+
+
+def guard_work(fn):
+    """`(lines run, characters read by regexes)` of a cold `fn` in the loaded guards. The same on
+    every machine, however busy, so a limit can sit close to it."""
+    modules = _guard_modules()
+
+    def cold():
+        for clear in _guard_caches():
+            clear()
+        fn()
+    return line_events(cold, {module.__file__ for module in modules}), regex_reads(cold, modules)
+
+
+_PLAIN = re.compile(r"\w+-\d+")
+
+
+def slowest_regex(fn, limit, tries=10):
+    """`(rate, pattern)` of the loaded guards' slowest regex in a cold `fn`: its time for each character
+    it reads, where a plain `findall` is 1. A pattern that tries many ways from each place reads no more
+    characters and runs no more lines, and among 80 others it hides in the cost of the whole guard. Each
+    call counts as 100 characters, and a pattern that reads under 2000 is left out: its time is the
+    clock's. Thread time still varies with a shared core, so use it in a `wallclock` test: each pattern
+    keeps its fastest of the runs, and `fn` runs again only while one is over `limit`."""
+    modules, text = _guard_modules(), _TEXT[:36_000]
+    plain, best = float("inf"), {}
+
+    def cold():
+        for clear in _guard_caches():
+            clear()
+        fn()
+    with _sessions_objects_aside():
+        for _ in range(tries):
+            for _ in range(40):
+                began = _CLOCK()
+                _PLAIN.findall(text)
+                plain = min(plain, (_CLOCK() - began) / len(text))
+            for pattern, (spent, characters, calls) in _regex_tally(cold, modules).items():
+                size = characters + 100 * calls
+                if size >= 2000:
+                    best[pattern] = min(best.get(pattern, float("inf")), spent / size)
+            rate, slowest = max((rate / plain, pattern.pattern) for pattern, rate in best.items())
+            if rate < limit:
+                break
+    return rate, slowest
 
 
 @contextlib.contextmanager

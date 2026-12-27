@@ -262,6 +262,14 @@ read entries under any `## [` heading.
 - gizmoduck 0.5.11: re-bump only - not set by the CLDDEV-332 branch: main set it (commit bdc957d28) and the branch carried it until merging main's gizmoduck 0.5.12, so the check reads it as this branch's
 - gizmoduck 0.5.11: re-bump only - the version this branch carried from main before main moved to 0.5.12; the branch changes nothing in gizmoduck under 0.5.11
 
+### Fixed - crew 2.0.16 - batch: CLDDEV-350
+
+#### Fixed - crew: two timing tests no longer fail on a slow CI runner (CLDDEV-350)
+
+- **Summary.** Two crew tests that failed on slow CI runners now judge the code and not the runner; no installed behaviour changes.
+- CLDDEV-350, tests only. `test_stalled_origin` held the whole query to 12 s, so slow process starts counted as the query's own time (17.0 s on a Windows runner). The starts and the waits the budget allowed are now taken out, and what is left may take 5 s, however long the starts took. A 6 s delay in the query, which the old limit let through, now fails.
+- CLDDEV-322, tests only. The large quoted JSON test keeps its limit of 6 CPU units, which a busy runner can still cross by a little (6.07). New tests count the lines run and the characters regexes read, which are the same on every machine, with limits 10% above today's, and one compares the time of each regex with a plain one.
+
 ### Changed - crew 2.0.14 - CLDDEV-351: how the verify gate reads its search path
 
 - **Summary.** The verify gate works from real directory paths when it chooses where to look for its tools, and reports UNKNOWN when it cannot read a path it needs.
