@@ -45,6 +45,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.22: re-bump only - one test file only (test_crew_resume_hook.py runs the hooks with `CREW_SELF_LIMIT_S=60`, so the 8 s self-limit does not fail them on a loaded machine).
 - crew 2.0.18: re-bump only - CLDDEV-322 changed two test files only (the large double-quoted JSON case of the scope guard tests is measured in a new unit).
 - crew 2.0.15: re-bump only - CLDDEV-351 changed one gate message after 2.0.14 was set; the crew 2.0.14 entry describes the change.
 - crew 1.3.364: re-bump only - test fixtures only, no ticket (PR #976: repo_template.py builds each kind of fixture git repository once per pytest process and gives every test its own copy).
