@@ -3245,9 +3245,9 @@ def decide(data):
         release, more = crew_runapproval.guard_trust(data, os.path.dirname(os.path.abspath(__file__)))
         if release:
             return 0
-        return _deny([f"SCOPE GUARD: refused this {tool} call -- {trust}.",
-                      "  Trust is given by the owner in a terminal: "
-                      "`python3 verify_trust.py approve --root <repo>`."] + more)
+        how = "" if trust == scope_moves.FETCH_REFUSAL else (
+            "  Trust is given by the owner in a terminal: `python3 verify_trust.py approve --root <repo>`.")
+        return _deny([f"SCOPE GUARD: refused this {tool} call -- {trust}.", *filter(None, [how]), *more])
     root = data.get("cwd") if isinstance(data.get("cwd"), str) else None
     root = root or os.environ.get("CLAUDE_PROJECT_DIR") or "."
     top = crew_ticket.toplevel(root)

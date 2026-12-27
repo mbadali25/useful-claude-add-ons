@@ -18,6 +18,7 @@ read where it stands, in the folder of the command around it (`_inlined`).
 It is a best-effort check of a command's text, not a sandbox: README.md lists what stays open.
 """
 import itertools
+import math
 import os
 import re
 import time
@@ -224,7 +225,8 @@ def refusal(readings, data, first, guard):
     moved, tool, command = Moved(first, guard), data["tool_name"], data["tool_input"]["command"]
     reason = next(filter(None, (guard["_trust_reading_refusal"](reading, command, tool, data.get("cwd"), moved)
                                 for reading in readings)), None)
-    return reason or given_refusal(readings, data, first, guard) or listed_refusal(readings, data, first, guard)
+    reason = reason or given_refusal(readings, data, first, guard) or listed_refusal(readings, data, first, guard)
+    return reason or fetched_refusal(readings, data, first, guard)
 
 
 # What sed runs itself (CLDDEV-339): its `e` flag and `e` command hand the text it is editing to a shell.
@@ -782,6 +784,505 @@ def _run_of(inside):
         return ["*"]
     low, high = sorted(map(int, numbers.groups()))
     return list(map(str, range(low, high + 1))) if high - low < _LISTED_LIMIT else ["*"]
+
+
+# What is fetched (CLDDEV-353): a clone, a checkout, a download, or a program that is not known and is given the
+# config's folder. Each is shown as a plain copy into the folder that it fills, which the rules above judge. What
+# it takes, a branch, a repository or an address, is never asked about.
+_GIT_VALUE_RE = re.compile(r"--git-dir|--namespace|--super-prefix|--config-env|--attr-source")
+_CLONE_VALUES = (
+    "template", "origin", "branch", "revision", "upload-pack", "reference", "reference-if-able", "separate-git-dir",
+    "depth", "shallow-since", "shallow-exclude", "jobs", "filter", "config", "server-option", "bundle-uri",
+    "ref-format", "upstream-remote-name", "name", "reason")
+# The subcommands of git that put no file in a checkout and take none away. Any other may, an alias included.
+_GIT_FILLS_NONE = frozenset({
+    "", "add", "annotate", "archive", "blame", "branch", "bundle", "cat-file", "check-attr", "check-ignore",
+    "check-ref-format", "cherry", "commit", "commit-graph", "commit-tree", "count-objects", "credential", "describe",
+    "diff", "diff-files", "diff-index", "diff-tree", "difftool", "fetch", "for-each-ref", "format-patch", "fsck", "gc",
+    "grep", "hash-object", "help", "init", "log", "ls-files", "ls-remote", "ls-tree", "maintenance", "merge-base",
+    "merge-tree", "mktree", "name-rev", "notes", "prune", "push", "range-diff", "reflog", "remote", "repack",
+    "rev-list", "rev-parse", "shortlog", "show", "show-branch", "show-ref", "status", "stripspace",
+    "symbolic-ref", "tag", "update-index", "update-ref", "var", "verify-commit", "verify-pack", "verify-tag", "version",
+    "whatchanged", "write-tree"})
+_GH_CLONES, _GH_CHECKS_OUT = (("repo", "clone"), ("gist", "clone")), (("pr", "checkout"), ("co",), ("repo", "sync"))
+_COPIES_REPOSITORY = {
+    "hg": r"clone", "svn": r"checkout|co|export",
+    **dict.fromkeys(("bzr", "brz"), r"branch|checkout|co|export"),
+    "jj": r"clone", "fossil": r"open|clone", **dict.fromkeys(("degit", "tiged", "giget"), "")}
+_COPIES_REMOTE = {
+    "aws": r"sync|cp|mv", "gsutil": r"rsync|cp|mv", "gcloud": r"rsync|cp|mv",
+    "rclone": r"sync|copy|copyto|move|moveto|bisync",
+    "azcopy": r"copy|cp|sync|c|s", "s5cmd": r"sync|cp|mv", "s3cmd": r"sync|get", "mc": r"mirror|cp|mv"}
+# The option after which a program names the folder for its files, and that option with the folder in it.
+_DOWNLOADS = {
+    "curl": (r"--output-dir", r"--output-dir="),
+    "wget": (r"-[A-Za-z]*P|--directory-p[a-z]*", r"-[A-Za-z]*?P(?=.)|--directory-p[a-z]*="),
+    "aria2c": (r"-d|--dir", r"-d(?=.)|--dir="),
+    **dict.fromkeys(("start-bitstransfer",), (r"(?i:-des[a-z]*):?", r"(?i:-des[a-z]*):(?=.)")),
+    **dict.fromkeys(("iwr", "irm", "invoke-webrequest", "invoke-restmethod"),
+                    (r"(?i:-outf[a-z]*):?", r"(?i:-outf[a-z]*):(?=.)"))}
+_GH_FOLDER = (r"-[A-Za-z]*D|--dir", r"-[A-Za-z]*?D(?=.)|--dir=")
+_FETCHERS = frozenset({"git", "gh", *_COPIES_REPOSITORY, *_COPIES_REMOTE, *_DOWNLOADS})
+_FETCHES_RE = re.compile(
+    r"(?<![\w-])(?:" + "|".join(sorted(map(re.escape, _FETCHERS))) + r")(?:\.exe)?(?![\w-])"
+    r"|(?<![\w-])crew[/.]*(?=[\s;&|)}]|\Z)", re.IGNORECASE)
+_FETCH_LEADS = _LEADS | {"npx", "bunx", "pnpx", "npm", "pnpm", "yarn", "bun", "uvx", "pipx"}
+_QUOTED_RE = re.compile(r"\\.|'[^']*'?|\"[^\"\\]*(?:\\.[^\"\\]*)*\"?", re.DOTALL)
+_LEADS_THERE_RE = re.compile(  # to the config's folder: its name, home, a wildcard, an escape or a change of folder
+    r"~|home|users|userprofile|cl|cr|[*?\[\\]|\$'|(?<!\w)(?:cd|chdir|pushd|popd|sl)(?!\w)|location", re.IGNORECASE)
+_SCRIPT_RUNNER_RE = re.compile(r"(?:python|pypy|py|node|deno|bun|ruby|perl|php|(?:ba|z|da|k)?sh|pwsh|powershell)[\d.]*")
+_WORK_TREE_RE = re.compile(r"GIT_WORK_TREE[\"'}]*[ \t]*=[ \t]*([^\s;&|]+)")
+_FROM_ROOT_RE = re.compile(rf"[/~\\$]|[A-Za-z]:|%USERPROFILE%|{_UNKNOWN}", re.IGNORECASE)
+_MAY_NAME_RE = re.compile(rf"\A(?!-).*(?:[~/\\$]|crew|\.claude|{_UNKNOWN})", re.IGNORECASE)
+_SHELL_LEAD_RE = re.compile(  # a shell that runs the text after it, which stands here without its quotes
+    r"\A[ \t]*(?:&[ \t]*)?(?:(?:start-process|saps|start)[ \t]+(?:-\w+[ \t]+)*)?(?:\S*[/\\])?"
+    r"(?:cmd(?:\.exe)?(?:[ \t]+(?:/+[a-z][\w:]*|-\w+))*?[ \t]+/+[ck]"
+    r"|(?:pwsh|powershell)(?:\.exe)?(?:[ \t]+-\w+)*?[ \t]+-c[a-z]*)[ \t]+", re.IGNORECASE)
+_POSIX_SHELL_RE = re.compile(r"(?<![\w.-])(?:(?:ba|z|da|k|a)?sh|wsl)(?:\.exe)?(?![\w.-])", re.IGNORECASE)
+_OWN_FOLDER_RE = re.compile(r"(?:\A|[/\\])(?:crew|\.)[/\\.]*\Z", re.IGNORECASE)
+_TEXT_RE = re.compile(rf"{_SOME}(?:[~/$]|[A-Za-z]:)")
+_UNSET = "\3"  # a name that may be empty where it is used
+_START_OPTION_RE = re.compile(r"-(?:a|f)[a-z]*", re.IGNORECASE)  # the program that is started, and its operands
+_TREE, _HERE, _FILE = "tree", "here", "file"  # a new folder, a checkout that is there already, and one file
+_FILLS_NONE = scope_data._FILLS_NO_FOLDER | _COPIES | _UNPACKS | _REMOVES | {  # pylint: disable=protected-access
+    "cygpath", "wslpath", "eza", "exa", "lsd", "explorer", "?"}
+_FD_RUNS_RE = re.compile(r"-[A-Za-z]*[xX].*|--exe.*")
+
+
+FETCH_REFUSAL = (
+    "it may put files in crew's machine config folder (~/.claude/crew), which only the owner fills; use another "
+    "folder, or where the folder is a variable, a pattern or a list, write its whole path out")
+_WORD_LIST = r"""(?:"[\w./:~@%+,${}-]+"|'[\w./:~@%+,-]+'|[\w./:~@%+,${}-]+)"""
+_LOOP_RE = re.compile(
+    r"""("(?:[^"\\]|\\[\s\S])*"|'[^']*'|\\[\s\S])|(?<![\w$./-])for[ \t]+([A-Za-z_]\w*)[ \t]+in"""
+    rf"""[ \t]+({_WORD_LIST}(?:[ \t]+{_WORD_LIST})*)[ \t]*[;\n][ \t\n]*(?=do\b)""")
+_SHELL_TEXT_RE = re.compile(
+    r"""(?<![\w./-])(?:ba|z|da|k)?sh[ \t]+(?:-[a-z]+[ \t]+)*-[a-z]*c[ \t]+'([^']*)'(?=[ \t]*(?:[0-9]?>|[;&|\n)]|\Z))"""
+    r"""|"(?:[^"\\]|\\[\s\S])*"|'[^']*'|\\[\s\S]""")
+_PS_JOINED_VALUE_RE = re.compile(
+    r"""(=[ \t]*)Join-Path[ \t]+(?:-Path[ \t]+)?("[^"`]*"|'[^'$]*'|[^\s()"',;|-][^\s()"',;|]*)[ \t]+"""
+    r"""(?:-ChildPath[ \t]+)?("[^"`]*"|'[^'$]*'|[^\s()"',;|-][^\s()"',;|]*)(?=[ \t]*(?:[;\r\n]|\Z))""", re.IGNORECASE)
+_DOC_RE = re.compile(r"<<(-?)[ \t]*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\2([^\n]*)\n")
+_DOC_READER_RE = re.compile(  # their input is a message, or what they send
+    r"(?:git(?:[ \t]+-C[ \t]+\S+)*[ \t]+(?:commit|tag|notes|merge|hash-object)"
+    r"|gh[ \t]+(?:pr|issue|release|api|gist))\b")
+_DOC_FILE_RE = re.compile(r"cat[ \t]*>>?[ \t]*([^\s;&|<>()]+)|cat|tee(?:[ \t]+-a)?[ \t]+([^\s;&|<>()]+)")
+_DOC_INTO_RE = re.compile(r"[ \t]*>>?[ \t]*([^\s;&|<>()]+)[ \t]*")
+_DOC_MESSAGE_RE = re.compile(
+    r"""(?:(?<=-m )|(?<=-am )|(?<=--message )|(?<=--body )|(?<=--notes )|(?<=--message=)|(?<=--body=))"\$\([ \t]*"""
+    r"""cat[ \t]+<<-?[ \t]*'(\w+)'[ \t]*\n(?:[^\n]*\n)*?[ \t]*\1[ \t]*\n[ \t]*\)\"""")
+_MODE_STAGE_RE = re.compile(r"(?<![\w./-])chmod[ \t][^\n;&|]*")
+_BEGINS_RE = re.compile(r"(?:^|[;&|\n({]|(?<!\S)(?:do|then|else))[ \t]*\Z")
+_LOOPS_RE = re.compile(r"\bfor[ \t]+\w+[ \t]+in\b")
+_SCRIPT_NAME_RE = re.compile(r"[^.]*|.*\.(?:ba|z|da|k)?sh")
+_NAMES_CONFIG_RE = re.compile(r"\.claude|(?<![\w-])crew(?![\w.-])", re.IGNORECASE)
+
+
+def _loops_set(command):
+    """`command` with each loop over plain words as what sets its name to each: `n=a ; n=b ; do git clone o/r $n`."""
+    def one(hit):
+        if not hit[2] or re.search(r"(?<!\$)\{", hit[3]) or not _BEGINS_RE.search(
+                command, max(0, hit.start() - 80), hit.start()):  # `for` may be an operand (`while x for n in a; do`)
+            return hit[0]
+        return "".join(f"{hit[2]}={word} ; " for word in hit[3].split())
+    return _LOOP_RE.sub(one, command) if 0 < len(_LOOPS_RE.findall(command)) <= _VALUE_LIMIT else command
+
+
+def _shell_texts_apart(command):
+    """`command` with a text in single quotes that a shell runs as a group, where nothing outside it uses a name
+    that it sets, or sets another that it uses."""
+    def one(hit):
+        text = hit[1]
+        if not text or "<<" in text or "#" in text:
+            return hit[0]
+        sets = {found[1] for found in _SET_OR_QUOTED_RE.finditer(text) if found[1]}
+        around = command[:hit.start()] + command[hit.end():]
+        others = set(_USED_LATER_RE.findall(text)) - sets
+        if any(name.isdigit() or re.search(rf"\b{name}\b", around) for name in others) or re.search(
+                r"\$[*@]", text) or sets.intersection(_USED_LATER_RE.findall(around)):
+            return hit[0]
+        return f"( {text} )"
+    texts = len(re.findall(r"sh[ \t]+-", command))
+    return _SHELL_TEXT_RE.sub(one, command) if 0 < texts <= _VALUE_LIMIT else command
+
+
+def _without_data(command, guard):
+    """`command` without the text of each here-document that is a message or goes to a file, and each such text that
+    is a script by its file's name or that the command may run. Whatever is not surely one stays."""
+    ran = []
+    if "<<" not in command or "\r" in command:
+        return command, ran
+
+    def message(hit):
+        head = scope_data.stage_head(scope_data.stage_before(command, hit.start()))
+        return '"x"' if _DOC_READER_RE.match(head) and scope_data.reaches(command, 0, hit.start(), True) else hit[0]
+    if command.count('"$(') <= _VALUE_LIMIT:
+        command = _DOC_MESSAGE_RE.sub(message, command)
+    out, at = [], 0
+    for _ in range(_VALUE_LIMIT):
+        opened = _DOC_RE.search(command, at)
+        if not opened:
+            break
+        tail, start = opened[4], opened.end()
+        end = re.compile("^" + ("\t*" if opened[1] else "") + opened[3] + "$", re.MULTILINE).search(command, start)
+        if tail[:1].strip(" \t;&|<>") or not end or not (
+                scope_data.reaches(command, at, opened.start(), True)
+                and scope_data.reaches(command, opened.start(4), start - 1, False)):
+            break
+        body, raw = command[start:end.start()], scope_data.stage_before(command, opened.start())
+        rest = f"{command[:opened.start() - len(raw)]}\n{tail}\n{command[end.end():]}"
+        where = _doc_file(scope_data.stage_head(raw), tail, rest)
+        if where is None or not opened[2] and re.search(r"\$\(|`|\\\n", body):
+            out.append(command[at:end.start()])
+        else:
+            out.append(command[at:start])
+            base = where.strip("\"'").rsplit("/", 1)[-1]
+            script = re.search(r"[$*?\[{]", base) or _SCRIPT_NAME_RE.fullmatch(base)
+            if where and (script or guard["_prose_file_is_run"](
+                    scope_data.raw_and_joined(_MODE_STAGE_RE.sub("", rest)), {where, where.strip("\"'"), base}, base)):
+                ran.append(body)
+        at = end.start()
+    return "".join([*out, command[at:]]), ran
+
+
+def _doc_file(head, tail, rest):
+    """The file that a here-document for the stage `head` goes to, "" where it is a message, or None."""
+    if _DOC_READER_RE.match(head):
+        return ""
+    found, first = _DOC_FILE_RE.fullmatch(head), re.split(r"&&|\|\||;", tail)[0]
+    if not found or found[2] and "|" in rest:  # `tee` prints it too
+        return None
+    into = _DOC_INTO_RE.fullmatch(first)
+    where = found[1] or found[2] or (into[1] if into else None)
+    return where if where and "/dev/" not in where and (into or not re.search(r"[|<>()&]", first)) else None
+
+
+def _without_bodies(command):
+    """`command` without each quoted text that is too long for a path and holds no blank: an upload, not a command."""
+    return command if len(command) <= _MAX_FOLDER else _QUOTED_RE.sub(
+        lambda hit: hit[0] if len(hit[0]) <= _MAX_FOLDER or re.search(r"\s", hit[0]) else "''", command)
+
+
+def _holds_home(folder, home):
+    """True when `folder` is above the home folder."""
+    parts, own = _path_parts(home), _path_parts(folder.replace("\\", "/"))
+    return len(own) < len(parts) and parts[:len(own)] == own
+
+
+def _may_fetch(command, cwd, home):
+    """False where `command` names no program that fetches and no folder of the config's name, or where it makes no
+    new folder and nothing in it, or in the folder that it runs in, may lead to the config."""
+    named = {hit[0].lower().removesuffix(".exe") for one in (command, command.replace("\\", "/"))
+             for hit in _FETCHES_RE.finditer(_HIDES_RE.sub("", one))}
+    return bool(named) and (not named <= _DOWNLOADS.keys() or bool(_LEADS_THERE_RE.search(command))
+                            or ".claude" in cwd.lower() or _path_parts(cwd.replace("\\", "/")) == _path_parts(home))
+
+
+def _fetches_in(reading, powershell, first, guard, so_far):
+    """What `_Fetched` finds in one `reading`, with what it found before."""
+    inside, known, found = so_far
+    values = _Values(reading, powershell, first)
+    here = _PS_HERE_RE if powershell else _HERE_RE
+    reading = here.sub(".", values.shown(reading, powershell))
+    texts = [_as_split(reading, powershell, first)]
+    if guard["_RESHELL_RE"].search(re.sub(r"[\"'\\]", " ", reading)):
+        texts.append(re.sub(r"[\"']", "", reading))
+    for text in texts:
+        text = _inlined(text, powershell, first).replace(_IN, "(").replace(_OUT, ")")
+        fetched = _Fetched(values, text, found, inside)
+        fetched.known = known
+        fetched.escapes = not powershell or bool(_POSIX_SHELL_RE.search(reading))
+        fetched.read(())
+        if _REORDERS_RE.search(text):  # a function may run after a change of folder that is written later
+            fetched.read(tuple(fetched.seen))
+    return found
+
+
+def fetched_refusal(readings, data, first, guard):
+    """Why a command that every other rule allowed is refused for a folder that it fetches into, or None. Past
+    the time limit or `_RUN_LIMIT`, or on any error, it is refused."""
+    try:
+        cwd = data.get("cwd") or os.getcwd()
+        if not _may_fetch(_without_bodies(data["tool_input"]["command"]), cwd, first.home):
+            return None
+        first.end = first.end or time.monotonic() + scope_data._READING_SECONDS  # pylint: disable=protected-access
+        tool, found, inside = data["tool_name"], {}, not _holds_home(cwd, first.home)
+        powershell, check = tool != "Bash", first.check
+        given, ran = "", []
+        if not powershell:
+            given, ran = _without_data(guard["_strip_heredocs"](data["tool_input"]["command"], tool, "prose"), guard)
+            readings = dict.fromkeys(guard["_joined"](given))
+        named = bool(_NAMES_CONFIG_RE.search(given))
+        for reading, known in [*((reading, True) for reading in readings), *((body, named) for body in ran)]:
+            reading = guard["_without_message_arguments"](_without_bodies(reading), tool)
+            reading = _PS_JOINED_VALUE_RE.sub(_joined_value, reading) if powershell else _shell_texts_apart(reading)
+            looped = reading if powershell else _loops_set(reading)
+            try:
+                found.update(_fetches_in(looped, powershell, first, guard, (inside, known, dict(found))))
+            except _Spent:  # the words of its loops may lead to too many folders: then they are not known
+                if looped == reading:
+                    raise
+                found.update(_fetches_in(reading, powershell, first, guard, (inside, known, dict(found))))
+        for shown in [shown for shown, sure in found.items() if not sure]:
+            check()
+            reason = guard["_machine_config_refusal"](shown, None, tool, data.get("cwd"))
+            if reason:
+                return FETCH_REFUSAL
+        reason = _judged_again([shown for shown, sure in found.items() if sure], data, first, guard)
+        return FETCH_REFUSAL if reason == guard["_AUTO_REFUSAL"] else reason
+    except _Spent:
+        return ("the trust check ran out of time reading the folders that this command fetches into, and a command "
+                "it cannot judge is refused; split it into smaller commands")
+    except Exception as exc:  # pylint: disable=broad-except
+        return (f"the trust check could not read the folders that this command fetches into ({type(exc).__name__}), "
+                "and a command it cannot judge is refused; split it into smaller commands")
+
+
+def _joined_value(hit):
+    return hit[1] + '"' + "/".join(one.strip("\"'") for one in hit.group(2, 3)) + '"'
+
+
+class _Fetched:  # pylint: disable=too-few-public-methods
+    """One pass over the stages of `text`. `found` gets each plain copy that shows what one of them does, with
+    True where any folder that is not known counts as the config's: a new folder. A checkout changes the folder
+    it is in, most often one that the command only knows as a variable, so there a name must tell."""
+
+    def __init__(self, values, text, found, inside):
+        self.values, self.text, self.found, self.inside = values, text, found, inside
+        values.values = [tuple(one or _UNSET for one in each) for each in values.values]
+        self.trees = _WORK_TREE_RE.findall(text)
+        self.folders, self.seen, self.around = ("",), {}, []  # the changes of folder so far, as commands
+        self.known = True  # is this the command, and not a script that it writes, which is given its folders later
+        self.escapes = True  # may a backslash be an escape, or only a separator as in PowerShell
+        self.words, self.reads = {}, False  # each word so far that may name a folder; does this stage read a pipe
+
+    def read(self, folders):
+        """Read every stage, where the command may be in one of `folders` already."""
+        self.folders = ("", *folders)
+        for piece in _CUT_RE.split(self.text):
+            self.values.budget.check()
+            if piece == "(":
+                self.around.append(self.folders)
+            elif piece == ")" and self.around:  # what a subshell left holds again, and may never have changed
+                self.folders = self._limited((*self.around.pop(), *self.folders))
+            elif piece in ("|", "|&"):
+                self.reads = True
+            elif piece.strip():
+                self._stage(piece)
+                self.reads = False
+
+    def _stage(self, piece):
+        lead = scope_data._STAGE_LEAD_RE.match(piece)  # pylint: disable=protected-access
+        given, piece = [], _SHELL_LEAD_RE.sub("", piece[lead.end():])
+        for word in _TARGET_RE.sub(" ", _HERE_STRING_RE.sub(" ", piece)).split():
+            listed = [word] if "{" not in word else None if len(word) > _MAX_FOLDER else _written_out(
+                word, self.values.budget)
+            for one in [_UNKNOWN] if listed is None else listed:
+                given.append(self.values.each(re.sub(r"[\"']", "", one)))
+        moves = bool(given) and any(_called(one) in _MOVES for one in given[0] if one)
+        given = [_where_set(each, moves) for each in given]
+        after = self.folders
+        every = math.prod(map(len, given)) if given else 0
+        for count, words in enumerate(itertools.product(*given) if every <= _VALUE_LIMIT else (
+                [each[min(count, len(each) - 1)] for each in given] for count in range(max(map(len, given))))):
+            self.values.budget.check()
+            words = [word for word in words if word]
+            if words and _called(words[0]) in _MOVES:
+                after = (*after, *self._moved(words)) if count else self._moved(words)
+            elif words:
+                self._fetch(words)
+                self.words.update(dict.fromkeys(filter(_MAY_NAME_RE.search, words)))
+        self.folders = self._limited(after)
+        self.seen.update(dict.fromkeys(self.folders))
+
+    @staticmethod
+    def _limited(folders):
+        folders = tuple(dict.fromkeys(folders))
+        if len(folders) > _VALUE_LIMIT or any(len(one) > _MAX_FOLDER for one in folders):
+            raise _Spent
+        return folders
+
+    def _moved(self, words):
+        if len(words) > 2 and words[1].lower() == "/d":  # `cd /d x` of cmd
+            words = [words[0], *words[2:]]
+        to = next((word for word in words[1:] if word[0] != "-"), None)
+        if _called(words[0]) in ("popd", "pop-location") or to is None and "-" in words[1:]:
+            return (*self.seen, "")
+        return self._into(to or "~", self.folders)
+
+    @staticmethod
+    def _into(to, folders):
+        step = f"cd {_as_word(to)}\n"
+        return (step,) if _FROM_ROOT_RE.match(to) else tuple(folder + step for folder in folders)
+
+    def _fetch(self, words):
+        """Note what the stage `words` fetches, also with each word before it that `xargs` may give it."""
+        if _called(words[0]) in ("start-process", "saps", "start"):  # its operands may be one list, or one text
+            at = next((at for at, word in enumerate(words[:-1]) if re.fullmatch(r"(?i:-wo[a-z]*):?", word)), None)
+            if at is not None:  # the folder that it starts in
+                around, self.folders = self.folders, self._into(words[at + 1], self.folders)
+                self._fetch([*words[:at], *words[at + 2:]])
+                self.folders = around
+                return
+            words = [part for word in words if not _START_OPTION_RE.fullmatch(word) for part in word.split(",") if part]
+            if any(_SOME in word for word in words):
+                self._note([part for word in words for part in word.split(_SOME) if part])
+        given = tuple(self.words) if self.reads and any(
+            _called(word) in ("xargs", "parallel") for word in words) else ()
+        marker = next((word[2:] or after for word, after in zip(words, words[1:]) if word[:2] == "-I"), "") or "{}"
+        for word in given:
+            self.values.budget.check()
+            for one in ([*words, word], [one.replace(marker, word) for one in words]):
+                self._note(one)
+        self._note([*words, *given])
+
+    def _note(self, words):
+        names = [_called(word) for word in words]
+        at = 0
+        if names[0] in _FETCH_LEADS or names[0][:1] in ("", "-", "$", "="):
+            at = next((at for at, name in enumerate(names) if name in _FETCHERS), 0)
+        for folders, kind, named in _fills(names[at], words[at + 1:], self.trees):
+            inside = self.folders
+            for folder in folders:  # `git -C a -C b`
+                inside = self._into(folder, inside)
+            for start in ("",) if _FROM_ROOT_RE.match(named) else inside:
+                if named == "." and kind == _HERE and not start and not self.inside:
+                    continue  # a checkout around the home folder is not the config's
+                # One path, not a change of folder and a copy: from home, `cd /srv/x && git pull` fills /srv/x alone.
+                to = "/".join([*(line[3:].strip('"') for line in start.splitlines()), named])
+                to = re.sub(r"(?i)(?<=crew)(?:[/\\]+\.)+\Z", "", to)  # `crew/.` is not read as that folder
+                shown = f"cp x {_as_word(to.rstrip('/') + '/config' + '.json')}\n" if kind == _FILE else (
+                    f"cp -r x {_as_word(to)}\n")
+                shown = shown.replace(_UNKNOWN, "${_M}")
+                for one in (shown.replace("\\", "/"), *([shown.replace("\\", "")] if self.escapes else ())):
+                    self.found[one] = self.found.get(one) or kind == _TREE and self.known
+                if len(self.found) > _RUN_LIMIT:
+                    raise _Spent
+
+
+def _where_set(each, moves):
+    """The values in `each` where a name that may be empty is not. A change of folder to one may lead anywhere."""
+    if moves and len(each) > 1:
+        return [one.replace(_UNSET, _UNKNOWN) for one in each]
+    return [one for one in each if _UNSET not in one] or [one.replace(_UNSET, "") for one in each]
+
+
+def _as_word(word):
+    """`word` as a command holds it: in quotes where a quoted separator, most often a blank, stands in it."""
+    return f'"{word.replace(_SOME, " ")}"' if _SOME in word else word
+
+
+def _called(word):
+    """The program that `word` names, without its folder, `.exe` or `@version`."""
+    name = _program(word.replace("\\", "/"))
+    return name if name in _FETCHERS | _MOVES else _program(word.replace("\\", "")).partition("@")[0]
+
+
+def _operands(args, short="(?!)"):
+    """The operands of `args`: no option, and no value of an option that `short` matches or `_CLONE_VALUES` names,
+    also by its first letters, as git reads it."""
+    plain, at = [], 0
+    while at < len(args):
+        word = args[at]
+        if word[0] != "-":
+            plain.append(word)
+        elif re.fullmatch(short, word) or len(word) > 3 and any(
+                name.startswith(word[2:]) for name in _CLONE_VALUES if word[:2] == "--"):
+            at += 1
+        at += 1
+    return plain
+
+
+def _after(args, options):
+    """What `args` give for a folder: the word after an option, or the rest of one."""
+    apart, attached = options
+    return [args[at + 1] for at, word in enumerate(args[:-1]) if re.fullmatch(apart, word)] + [
+        word[hit.end():] for word in args for hit in [re.match(attached, word)] if hit and hit.end() < len(word)]
+
+
+def _new_folder(plain):
+    """Where a repository goes: the operand after it, or a folder here by its own name."""
+    if len(plain) != 1:
+        return plain[1:]
+    name = re.split(r"[/:\\]", re.sub(r"(?:/?\.git|\.bundle)?/*\Z", "", plain[0].rstrip("/")))[-1]
+    return [f"./{name}"] if name else []
+
+
+def _fills(program, args, trees):  # pylint: disable=too-many-return-statements
+    """`(changes of folder, kind, folder)` for each folder that `program` may put a file in."""
+    if program == "git":
+        return _git_fills(args, trees)
+    plain = _operands(args, "-u|-R")
+    if program == "gh":
+        for head in _GH_CLONES:
+            if tuple(plain[:2]) == head:
+                return [((), _TREE, to) for to in _new_folder(_operands(args, "-[a-z]*[bouecjR]")[2:])] + [
+                    ((), _HERE, to) for to in trees]
+        if any(tuple(plain[:len(head)]) == head for head in _GH_CHECKS_OUT):
+            return [((), _HERE, to) for to in trees or ["."]]
+        if plain[1:2] == ["download"]:
+            return [((), _HERE if plain[0] == "run" else _FILE, to) for to in _after(args, _GH_FOLDER) or ["."]]
+        return [((), _HERE, to) for to in _new_folder(plain[2:3])] if plain[:1] == ["repo"] and any(
+            word.startswith("--clone") for word in args) else []
+    if program in _DOWNLOADS:
+        tree = program == "wget" and any(re.match(r"-[a-zA-Z]*[rmx]|--(?:rec|mir|force-d)", word) for word in args)
+        here = _after(args, _DOWNLOADS[program]) or (plain[1:2] if program == "start-bitstransfer" else ["."])
+        return [((), _HERE if tree else _FILE, to) for to in here]
+    listed = _COPIES_REPOSITORY.get(program, _COPIES_REMOTE.get(program))
+    if listed is not None:
+        at = next((at for at, word in enumerate(plain) if re.fullmatch(listed, word)), None) if listed else -1
+        if at is None:
+            return []
+        to = _new_folder(plain[at + 1:]) if program in _COPIES_REPOSITORY else plain[at + 2:]
+        return [((), _HERE, one) for one in to if not re.match(r"[\w-]{2,}:", one)]
+    # Any other program that is given the config's own folder may put a file there, but a script stays the reader's own
+    # affair, as it was. A text for an inner shell is no
+    # folder: its own commands are read apart.
+    if program in ("fd", "fdfind") and not any(map(_FD_RUNS_RE.fullmatch, args)):
+        return []
+    return [] if program in _FILLS_NONE or _SCRIPT_RUNNER_RE.fullmatch(program) else [
+        ((), _FILE, word) for word in dict.fromkeys(
+            part for word in args for part in (word, *re.split(r"[=,]|(?<=\w\w):", word)[1:]))
+        if _OWN_FOLDER_RE.search(word) and not _TEXT_RE.search(word)]
+
+
+def _git_fills(args, trees):
+    """`_fills` for git: what `-C`, a work tree and the subcommand name."""
+    at, folders, own = 0, [], []
+    while at < len(args) and args[at][:1] == "-":
+        word, value = args[at], args[at + 1] if at + 1 < len(args) else ""
+        if word == "-C" and value:
+            folders.append(value)
+        elif word == "-c" and value.lower().startswith("core.worktree="):
+            own.append(value.partition("=")[2])
+        elif word == "--work-tree" and value:
+            own.append(value)
+        elif word.startswith("--work-tree="):
+            own.append(word.partition("=")[2])
+        at += 1 + (word in ("-C", "-c", "--work-tree") or bool(_GIT_VALUE_RE.fullmatch(word)))
+        folders = [folder for folder in folders if folder]
+    name, args = (args[at].lower(), args[at + 1:]) if at < len(args) else ("", [])
+    plain = _operands(args, r"-[a-zA-Z]*[bouecjB]")
+    kind, found = _HERE, [one for one in own or trees or ["."] if one]
+    if name == "rm" and "--cached" in args:  # from the index alone
+        found = []
+    elif name == "clone":  # its files go to the work tree that is named, if one is
+        return [(tuple(folders), kind, one) for kind, named in ((_TREE, _new_folder(plain)), (_HERE, own or trees))
+                for one in named if one]
+    elif name == "worktree":
+        step = "".join(plain[:1])
+        kind = _HERE if step == "remove" else _TREE  # git removes only a checkout that it made
+        found = {"add": plain[1:2], "move": plain[2:3], "remove": plain[1:2]}.get(step, [])
+    elif name == "submodule" and plain[:1] == ["add"]:
+        kind, found = _TREE, _new_folder(plain[1:])
+    elif name == "config":
+        found = [after for word, after in zip(args, args[1:]) if word.lower() == "core.worktree"]
+    elif name in _GIT_FILLS_NONE or name == "stash" and args[:1] in (["list"], ["show"]):
+        found = []
+    else:
+        found += _after(args, (r"--prefix", r"--prefix="))
+        found += [word for word in plain if re.search(r"[/\\]|crew\Z", word)]
+    return [(tuple(folders), kind, one) for one in found if one]
 
 
 class Moved(scope_data.Budget):
