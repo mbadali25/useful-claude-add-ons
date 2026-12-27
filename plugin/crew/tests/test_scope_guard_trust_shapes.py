@@ -679,6 +679,9 @@ def quoted_json(size, before, quote, after):
 SINGLE = ("Bash", "curl -d ", "'", " $URL")
 DOUBLE = ("Bash", "curl -d ", '"', " $URL")
 PS_SINGLE = ("PowerShell", "Invoke-RestMethod -Body ", "'", " $u")
+# `scan_units` for the double-quoted case. On GitHub's runners clean code reads 2.23 to 2.46, and 2.96 or
+# more with four `sorted(reading)` calls in a thread or the slow pattern below planted. In `_check_cost`'s
+# units clean code read 4.0 to 6.2 there and those faults from 5.3, so no limit told them apart (CLDDEV-322).
 DOUBLE_UNITS = 2.6
 
 
