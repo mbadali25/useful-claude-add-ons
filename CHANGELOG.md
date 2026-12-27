@@ -264,10 +264,18 @@ read entries under any `## [` heading.
 - gizmoduck 0.5.11: re-bump only - not set by the CLDDEV-332 branch: main set it (commit bdc957d28) and the branch carried it until merging main's gizmoduck 0.5.12, so the check reads it as this branch's
 - gizmoduck 0.5.11: re-bump only - the version this branch carried from main before main moved to 0.5.12; the branch changes nothing in gizmoduck under 0.5.11
 
-### Fixed - crew 2.0.23: a lone slash in a Python here-document is not the drive root
+### Fixed - crew 2.0.24: a lone slash in a read-only Python here-document is not the drive root
 
-- **Summary.** `crew` 2.0.23: the scope guard no longer refuses a harmless command because its quoted Python here-document holds a `/` or backslash standing alone, as in a path join or prose.
-- The slash is blanked only for the machine-config check, and only when the body parses as Python, imports a short safe list, names no config, home or environment, joins paths from literals, and the rest of the command cannot run it another way. Anything else is judged as before.
+- **Summary.** `crew` 2.0.24: the scope guard no longer refuses a command because its quoted, read-and-print Python here-document holds a `/` or backslash standing alone, as in a path join or prose.
+- The slash is blanked only for the machine-config check, and only when the body only reads and prints (allowlisted imports, names, attributes and statements) and the rest of the command cannot run it another way. A body that writes a file is judged as before.
+
+### Fixed - crew 2.0.23 - batch: PR-1022
+
+#### Fixed - crew: the cloud guard accepts a counted listing assignment written without spaces (PR-1022)
+
+- **Summary.** The cloud guard no longer refuses a PowerShell line that counts a listing into a variable written without spaces and then runs a script.
+- One whole-line shape is accepted: `$name=(gci).Count` (also `+=`, `Get-ChildItem`, `.Length`), optionally followed by `; name.ps1 -Param value`, and only as a complete top-level PowerShell line.
+- An assignment written without spaces is now also read as the spaced form. That second reading can only add a refusal, so a few lines such as `$x=[int]5; echo apply` are now refused, as their spaced forms already were.
 
 ### Changed - crew 2.0.21 - CLDDEV-332: resolve-tools' map reader and report are Python
 

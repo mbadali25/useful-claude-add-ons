@@ -5561,6 +5561,21 @@ def _ps_verb_on_line(normal):
                  if c.lower() in _GATE_VERBS), None)
 
 
+_PS_COUNTED_LINE_RE = re.compile(
+    r"\$[a-z_]\w*\+?=\((?:gci|get-childitem)\)\.(?:count|length)"
+    r"(?:; ?[a-z_][\w-]*\.ps1(?: -[a-z]+(?: \w+)?)*)?",
+    re.IGNORECASE | re.ASCII)  # ASCII: a dotless or dotted I is not `i`
+
+
+def _ps_counts_a_listing(argv, normal):
+    """True when the WHOLE line is `$n=(gci).Count` (or `+=`), optionally
+    followed by `; name.ps1 -Param value`. An allow-list of one line, not a
+    reading of PowerShell: a newline, pipe, chain or anything before it can
+    join the statement to more, so none is accepted. Do not widen it."""
+    return len(argv) == 2 and argv[0].startswith("$") \
+        and _PS_COUNTED_LINE_RE.fullmatch(normal) is not None
+
+
 def _ps_argv_trigger(words, normal, helpers, depth, copies, cmd=None,
                      tool=_TF_TOOL):
     """`(word, unseen)` when one PowerShell simple command -- the lexer's
@@ -5573,6 +5588,8 @@ def _ps_argv_trigger(words, normal, helpers, depth, copies, cmd=None,
     if len(argv) > 2 and argv[0].startswith("$") and argv[1] in (
             "=", "+=", "-=", "*=", "/=", "??="):
         argv, words = argv[2:], words[2:]  # `$out = terraform destroy` runs
+    elif depth == 0 and _ps_counts_a_listing(argv, normal):
+        return None
     called = getattr(cmd, "called", False) or argv[:1] in (["&"], ["."])
     if argv and argv[0] in ("&", "."):
         argv, words = argv[1:], words[1:]
@@ -5675,6 +5692,13 @@ def ps_trigger(normal, helpers, depth=0, tool=_TF_TOOL):
     hits += [_ps_argv_trigger(c.words, normal, helpers, depth, copies, c,
                               tool)
              for c in cmds]
+    # `$x=iex(...)` is also read as `$x = iex(...)`. Beside the reading above,
+    # never instead of it: this can only add a refusal.
+    spaced = helpers[5](normal, True)[0]
+    if [c.words for c in spaced] != [c.words for c in cmds]:
+        hits += [_ps_argv_trigger(c.words, normal, helpers, depth, copies, c,
+                                  tool)
+                 for c in spaced]
     if tool is _TF_TOOL:  # the backstop counts terraform mentions only
         hits += _ps_backstop(cmds, normal, helpers)
     hits = [h for h in hits if h is not None]
