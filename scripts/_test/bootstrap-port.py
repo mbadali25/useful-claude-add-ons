@@ -533,6 +533,9 @@ def duck_bash_cases(base):
         for key in ("stdout", "stderr"):   # the banner names the file the function is in now
             old[key] = old[key].replace("update_nuclei_templates() below",
                                         "update_nuclei_templates() in bootstrap.py")
+        # The old script piped curl into sudo, so either could be first in the log.
+        old["programs"] = re.sub("(sudo -n sh -s -- -b .*\n)(curl .*/install[.]sh\n)", r"\2\1",
+                                 old["programs"])
         if "no-script" in markers:
             # Purposely different: the install script is fetched whole before it is run, so a
             # failed download starts no `sh` with nothing to do.
