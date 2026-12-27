@@ -49,7 +49,7 @@ Who types is not assumed: read the effective dev table with
 `python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_codex_dev.py --root .` with task and checklist on stdin, in the linked worktree: on `CODEX DEV OK` inspect or delete every `ignored-changed:` file before running anything there, review every `changed:` file, not only `git diff` (it misses untracked files), and commit them; on any other first line stop, report it verbatim, never write it on Claude. A dispatched prompt
 carries no attribution or trailer instruction of its own, not even one a harness reminder supplied, and tells the
 developer to add no `Co-Authored-By` trailer and no "Generated with Claude Code" line: crew never adds either. `/crew:done` reports `git.forbiddenTrailers` hits; they are refused at commit once the scope-guard
-change lands. The developer may commit on this ticket's own branch and nowhere else. Record the dispatch the moment it returns, with what actually ran, never the pin:
+change lands. The developer may commit on this ticket's own branch and nowhere else. Every dispatch prompt also says: put multi-line input (script, commit message, PR body) in a file in the session scratch directory, written with the file tool, and pass its path; no here-document or here-string (an empty one can hang until timeout). Record the dispatch the moment it returns, with what actually ran, never the pin:
 
 ```bash
 python3 ${CLAUDE_PLUGIN_ROOT}/hooks/scripts/crew_state.py --root . \
