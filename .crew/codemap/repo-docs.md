@@ -105,6 +105,8 @@ disagrees with this section, this section wins. Statements not listed here were 
 - `render.sh:126`/`:133` (Calls out to): the file is `plugin/crew/skills/crew-diagrams/scripts/render.sh`; its `mmdc`
   renders are at `:147` (`mmdc -i "$src" -o "$tmp" ... -s 2`) and `:160`. The "unchanged file" claim was wrong: the
   file changed in `b6be0f87b` (2026-10-03), which moved both calls; `:72` is the `command -v mmdc` guard.
+  Since then CLDDEV-332 moved the rendering to `render_diagrams.py`, beside it. Every `render.sh:<line>` in this note
+  describes the script before that move, kept as `plugin/crew/tests/data/render_frozen.sh`.
 - `plugin/crew/README.md:2331` (Landmines, `docs/runbooks/INDEX.md`): that file is 564 lines now and no longer mentions
   `docs/runbooks/INDEX.md`. Only `plugin/crew/skills/crew-runbooks/SKILL.md:80` still describes it as a
   symptom-keyed index; `docs/runbooks/` still holds `rollback.md` alone (`ls`), so the INDEX is still absent. The
@@ -188,7 +190,8 @@ guide HTML/DOCX/PDF are the generated parts; `scripts/check-crew-docs.py`/`build
 
 ## Calls out to
 
-- `mmdc` (mermaid-cli): `plugin/crew/skills/crew-diagrams/scripts/render.sh:72` (`command -v mmdc` guard), `:147` and `:160` (the two renders).
+- `mmdc` (mermaid-cli): `plugin/crew/skills/crew-diagrams/scripts/render_diagrams.py`, `Host.run`, called twice by `render_one` (the render, and
+  the second run that shows why it failed). `render.sh` finds `mmdc` and a python (CLDDEV-332).
 - `raw.githubusercontent.com` at a pinned sha - see Landmines.
 
 ## Landmines

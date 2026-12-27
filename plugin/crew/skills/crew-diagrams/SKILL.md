@@ -124,8 +124,7 @@ The page trusts a render only when it came from the current source:
 `render.sh` writes `out/<name>.svg.src`, the sha256 of the `.mmd` it rendered,
 and `diagram_doc.py` compares it with the `.mmd` now. A different hash reads
 "render out of date (run render.sh ...)". A render with no `.src` (made by
-hand, or where neither `sha256sum` nor `shasum` exists) falls back to file
-times, and its verdict says "(freshness by mtime only)".
+hand) falls back to file times, and its verdict says "(freshness by mtime only)".
 
 **How a FAIL is usually fixed:**
 
@@ -164,7 +163,8 @@ Render:
 bash ${CLAUDE_PLUGIN_ROOT}/skills/crew-diagrams/scripts/render.sh docs/diagrams
 ```
 
-That script renders every `.mmd` to `out/*.png` and `out/*.svg`, skipping files
+That script needs Python 3.6 or later: it finds one and runs `render_diagrams.py`,
+beside it. It renders every `.mmd` to `out/*.png` and `out/*.svg`, skipping files
 whose source has not changed: for an SVG, whose recorded `out/<name>.svg.src`
 hash still matches the `.mmd` (file times only when there is no `.src`).
 

@@ -461,6 +461,16 @@
       "reach": "local",
       "why": "7.6s measured here 2026-09-24 with mmdc present (12 cases: the MSYS_NO_PATHCONV=1 /tmp-vs-puppeteer-config regression from CLAUDE.md's own Lessons section, plus the flag-parsing and artifact-checking rework). Full rationale: docs/crew/verify-rationale.md#crew-diagrams-render" },
 
+    { "id": "diagrams-render-port", "paths": ["plugin/crew/skills/crew-diagrams/scripts/render.sh",
+                "plugin/crew/skills/crew-diagrams/scripts/render_diagrams.py",
+                "plugin/crew/tests/data/render_frozen.sh",
+                "plugin/crew/tests/test_render_port.py"],
+      "seconds": 32,
+      "coveredBy": "crew-suite",
+      "run": ["python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_render_port.py -q"],
+      "reach": "local",
+      "why": "Windows 32s (31.1s wall, 2026-12-26). CLDDEV-332: render_diagrams.py must answer as the shell script it replaced did, with a stand-in mmdc, so unlike crew-diagrams-render it never skips. Full rationale: docs/crew/verify-rationale.md#diagrams-render-port" },
+
     { "id": "find-polluter", "paths": ["plugin/crew/skills/crew-debugging/find-polluter.sh",
                 "plugin/crew/skills/crew-debugging/find_polluter.py",
                 "plugin/crew/tests/data/find_polluter_frozen.sh",
@@ -1073,7 +1083,7 @@
       "why": "T-0017 auto wrap-up before auto-clear: context.autoClear.wrapUp arms only from the machine file (exactly true, repo false vetoes, repo true alone arms nothing) and only where enabled is armed and in scope; armed, context-watch sends the... Full rationale: docs/crew/verify-rationale.md#context-watch"
     },
     { "id": "diagram-check", "paths": ["plugin/crew/skills/crew-diagrams/scripts/diagram_check.py", "plugin/crew/skills/crew-diagrams/scripts/diagram_doc.py",
-                "plugin/crew/skills/crew-diagrams/scripts/render.sh",
+                "plugin/crew/skills/crew-diagrams/scripts/render.sh", "plugin/crew/skills/crew-diagrams/scripts/render_diagrams.py",
                 "plugin/crew/tests/test_diagram_check.py", "plugin/crew/tests/test_diagram_doc.py", "plugin/crew/tests/fixtures/diagrams/**"],
       "seconds": 2,
       "run": ["python3 -m pytest plugin/crew/tests/test_diagram_check.py plugin/crew/tests/test_diagram_doc.py -q"],
