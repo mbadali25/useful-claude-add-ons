@@ -168,7 +168,7 @@ function Resolve-CrewPython {
       $crewPythonLaunched = $true
       try {
         $psi = New-Object System.Diagnostics.ProcessStartInfo
-        $probeArgs = '-c "import sys,json;print(json.dumps({''v'':list(sys.version_info[:2]),''exe'':sys.executable,''impl'':sys.implementation.name}))"'
+        $probeArgs = '-I -c "import sys,json;print(json.dumps({''v'':list(sys.version_info[:2]),''exe'':sys.executable,''impl'':sys.implementation.name}))"'
         if ($cmd.Source -match '\.(cmd|bat)$') {
           # UseShellExecute=false hands FileName straight to CreateProcess,
           # which can only launch a real PE executable -- not a .cmd/.bat
