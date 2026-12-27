@@ -1217,8 +1217,9 @@ fi
 
 # LOCK: from here on is the real (possibly minutes-long) smoke/verify work,
 # and both this script and verify-gate.ps1 are firing for the same Stop
-# event. `mkdir` is atomic even across a bash/PowerShell pair on the same
-# filesystem, so whichever of the two gets here first claims the lock; the
+# event. `mkdir` picks the winner, confirmed by an exclusive claim file inside
+# (lock_take below: not every host has an atomic `mkdir`), so whichever of the
+# two gets here first claims the lock; the
 # other backs off (exit 0) instead of redoing the work -- the winner's exit
 # code still governs the turn either way.
 #
@@ -1551,8 +1552,40 @@ lock_owner_state() {
     *) echo unknown ;;
   esac
 }
+# CLDDEV-348: `mkdir` succeeding is not proof on its own. uutils coreutils
+# 0.8.0 to 0.10.0 (the default on Ubuntu 26.04) exits 0 when another process
+# creates the directory between its check and its create, and two gates then
+# both ran. So the winner is whoever creates `claim` inside it with noclobber,
+# which is an O_EXCL open made by bash itself, with no external tool involved.
+#   0 - ours.
+#   1 - not ours: somebody holds it, or no lock directory could be made. The
+#       caller tells those two apart by whether the directory is there.
+#   2 - the directory is there and unclaimed, and the claim cannot be written.
+#       Nobody was seen holding it, so this is not a reason to back off.
+# A directory that vanished before the claim belonged to a holder that has just
+# finished (or to a reclaimer clearing it), so the take is tried again, bounded.
+# `printf`, not `:`: a failed redirect on a special builtin exits a POSIX shell.
+lock_take() {
+  local _lt_try _lt_rc
+  for _lt_try in 1 2 3; do
+    mkdir "$LOCK" 2>/dev/null || return 1
+    set -C
+    { printf "" > "$LOCK/claim"; } 2>/dev/null
+    _lt_rc=$?
+    set +C
+    [ "$_lt_rc" -eq 0 ] && return 0
+    [ -e "$LOCK/claim" ] && return 1
+    [ -d "$LOCK" ] && return 2
+  done
+  return 1
+}
 mkdir -p .crew 2>/dev/null
-if ! mkdir "$LOCK" 2>/dev/null; then
+lock_take
+LOCK_TAKEN=$?
+if [ "$LOCK_TAKEN" -eq 2 ]; then
+  echo "VERIFY GATE: the lock directory at $LOCK is there but cannot be written to, so it could not be claimed and no holder was seen. The checks are running WITHOUT the lock - at worst they run twice this turn." >&2
+  UNLOCKED=1
+elif [ "$LOCK_TAKEN" -ne 0 ]; then
   if [ ! -d "$LOCK" ]; then
     echo "VERIFY GATE: could not create the lock at $LOCK and nothing is holding it (is .crew a file, read-only, or is the lock path not a directory?). No other gate can be waited for, so the checks are running WITHOUT the lock - at worst they run twice this turn." >&2
     UNLOCKED=1
@@ -1625,7 +1658,7 @@ if ! mkdir "$LOCK" 2>/dev/null; then
         lock_back_off "backed off: the lock at $LOCK is held by another gate run"
       fi
       rm -rf "$LOCK" 2>/dev/null
-      mkdir "$LOCK" 2>/dev/null || lock_back_off "another gate run reclaimed the stale lock at $LOCK first"
+      lock_take || lock_back_off "another gate run reclaimed the stale lock at $LOCK first"
       RECLAIMED=1
     fi
   fi

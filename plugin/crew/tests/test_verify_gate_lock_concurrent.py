@@ -47,6 +47,11 @@ _VERIFY_SH = os.path.join(_ROOT, "hooks", "scripts", "verify-gate.sh")
 
 _BASH = crew_fixtures.resolve_bash()
 
+# A stub first on PATH is only reached through a bash that prepends nothing: see
+# `crew_fixtures.resolve_bash_no_prepend`. Off Windows every bash qualifies.
+_STUB_BASH = (crew_fixtures.resolve_bash_no_prepend() if os.name == "nt"
+              else _BASH)
+
 pytestmark = pytest.mark.skipif(_BASH is None, reason="needs bash")
 
 
@@ -83,7 +88,7 @@ def _repo(tmp_path):
     return root
 
 
-def _two_concurrent_stops(root):
+def _two_concurrent_stops(root, bash=_BASH, env=None):
     """Two Stop gates launched together against one repo.
 
     stdin is left open for the caller to feed, because the two ways of
@@ -93,10 +98,10 @@ def _two_concurrent_stops(root):
     `communicate()`, which cannot work -- nothing noticed, because the whole
     module was skipped off a Windows host with both shells.
     """
-    env = dict(os.environ, CLAUDE_PROJECT_DIR=str(root))
+    env = env or dict(os.environ, CLAUDE_PROJECT_DIR=str(root))
     return [
         crew_fixtures.popen_gate(
-            [_BASH, _VERIFY_SH], stdin=subprocess.PIPE,
+            [bash, _VERIFY_SH], stdin=subprocess.PIPE,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
             cwd=str(root), env=env)
         for _ in range(2)
@@ -174,3 +179,123 @@ def test_a_second_pair_on_the_next_turn_still_runs(tmp_path):
 
     runs = (root / "runs.txt").read_text(encoding="utf-8").split()
     assert len(runs) == 2, f"the second turn was silently skipped: {runs}"
+
+
+# CLDDEV-348. `mkdir` failing on an existing directory is not something every
+# host provides: uutils coreutils 0.8.0 to 0.10.0 (Ubuntu 26.04) exits 0 when
+# another process creates the directory between its own check and its create.
+# Each stub below stands in for `mkdir` on the lock path only, and makes the
+# moment that is microseconds wide in the field happen every time.
+_STUB_HEAD = (
+    "#!/bin/sh\n"
+    "real=/usr/bin/mkdir; [ -x \"$real\" ] || real=/bin/mkdir\n"
+    "case \"$*\" in *.verify-gate.lock) ;; *) exec \"$real\" \"$@\" ;; esac\n"
+    "echo call >> \"$MKDIR_CALLS\"\n"
+    "n=$(wc -l < \"$MKDIR_CALLS\")\n")
+# The directory is there, so report success whoever made it.
+_LIES = "\"$real\" \"$1\" 2>/dev/null\n[ -d \"$1\" ]\n"
+# Another gate makes and claims the lock during call number N, and this
+# mkdir still reports success.
+_RIVAL = ("[ \"$n\" -eq %d ] || exec \"$real\" \"$1\"\n"
+          "\"$real\" \"$1\" && : > \"$1/claim\" && echo rival > \"$1/token\"\n"
+          "exit 0\n")
+
+_needs_stub = pytest.mark.skipif(
+    _STUB_BASH is None, reason="needs a bash that keeps a stub first on PATH")
+
+
+def _stub_env(tmp_path, root, body):
+    stubs = tmp_path / "stubs"
+    stubs.mkdir()
+    stub = stubs / "mkdir"
+    stub.write_text(_STUB_HEAD + body, encoding="utf-8", newline="\n")
+    stub.chmod(0o755)
+    calls = tmp_path / "mkdir-calls"
+    sep = os.pathsep
+    env = dict(os.environ, CLAUDE_PROJECT_DIR=str(root),
+               MKDIR_CALLS=calls.as_posix(),
+               PATH=str(stubs) + sep + os.environ.get("PATH", ""))
+    return env, calls
+
+
+def _calls(calls):
+    assert calls.exists(), "the mkdir stub was never reached: nothing was tested"
+    return len(calls.read_text(encoding="utf-8").split())
+
+
+def _runs(root):
+    runs = root / "runs.txt"
+    return len(runs.read_text(encoding="utf-8").split()) if runs.exists() else 0
+
+
+def _one_stop(root, env):
+    return crew_fixtures.run_gate(
+        [_STUB_BASH, _VERIFY_SH], input=json.dumps({}), cwd=str(root), env=env,
+        capture_output=True, text=True, check=False,
+        timeout=crew_fixtures.GATE_SUBPROCESS_TIMEOUT_S)
+
+
+@_needs_stub
+def test_two_stops_whose_mkdir_both_report_success_still_run_once(tmp_path):
+    root = _repo(tmp_path)
+    env, calls = _stub_env(tmp_path, root, _LIES)
+
+    procs = _two_concurrent_stops(root, _STUB_BASH, env)
+    for proc in procs:
+        proc.stdin.write(json.dumps({}))
+        proc.stdin.close()
+    errs = []
+    for proc in procs:
+        try:
+            proc.wait(timeout=120)
+        except subprocess.TimeoutExpired:
+            crew_fixtures.kill_process_group(proc)
+            raise
+        errs.append(proc.stderr.read())
+
+    assert _calls(calls) >= 2, "only one gate reached the lock"
+    assert _runs(root) == 1, f"the smoke ran {_runs(root)} time(s): {errs}"
+    assert [p.returncode for p in procs] == [0, 0], errs
+    assert sum("NOTHING WAS VERIFIED" in err for err in errs) == 1, errs
+    assert not (root / ".crew" / ".verify-gate.lock").exists(), \
+        "the winner leaked its lock"
+
+
+@_needs_stub
+@pytest.mark.parametrize("stale", [False, True], ids=["first-take", "reclaim"])
+def test_a_rival_that_claimed_the_lock_keeps_it(tmp_path, stale):
+    "Both places that take the lock, and the loser leaves the rival lock alone."
+    root = _repo(tmp_path)
+    lock = root / ".crew" / ".verify-gate.lock"
+    if stale:
+        lock.mkdir()
+        old = time.time() - 3600
+        os.utime(lock, (old, old))
+    env, calls = _stub_env(tmp_path, root, _RIVAL % (2 if stale else 1))
+
+    result = _one_stop(root, env)
+
+    assert _calls(calls) == (2 if stale else 1)
+    assert _runs(root) == 0, f"ran beside the lock holder: {result.stderr}"
+    assert result.returncode == 0, result.stderr
+    assert (lock / "token").read_text(encoding="utf-8").strip() == "rival"
+
+
+@_needs_stub
+@pytest.mark.parametrize("body", [
+    pytest.param("exit 0\n", id="no-directory"),
+    pytest.param("\"$real\" \"$1\" && chmod 555 \"$1\"\n", id="read-only",
+                 marks=pytest.mark.skipif(
+                     getattr(os, "geteuid", lambda: 0)() == 0,
+                     reason="needs a directory mode that binds this user")),
+])
+def test_a_lock_nobody_claimed_does_not_stand_the_gate_down(tmp_path, body):
+    "No claim on disk means no holder was seen, and backing off is not passing."
+    root = _repo(tmp_path)
+    env, calls = _stub_env(tmp_path, root, body)
+
+    result = _one_stop(root, env)
+
+    assert _calls(calls) >= 1
+    assert _runs(root) == 1, f"nothing was verified: {result.stderr}"
+    assert "WITHOUT the lock" in result.stderr, result.stderr
