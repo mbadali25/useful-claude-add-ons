@@ -118,6 +118,30 @@ def test_a_parent_that_cannot_be_read_is_not_outside(tmp_path):
     assert out.splitlines() == ["not shown", "not shown", "not shown", "outside"], err
 
 
+@pytest.mark.parametrize("answer", ["return 1", ":", "echo '(unreachable)/Repo'"])
+def test_a_directory_with_no_readable_path_is_unknown(tmp_path, answer):
+    _repo(tmp_path)
+    program = (_SETUP + _walk() + f"pwd() {{ {answer}; }}\n" + 'GATE_USER_PATH="/usr/bin:$repo/bin"\n'
+               'got=$(gate_safe_path x); echo "rc=$? [$got]"\n')
+
+    out, err = _bash(tmp_path, program)
+
+    assert out.splitlines() == ["rc=13 []"], out + err
+    assert "UNKNOWN, not run - nothing was verified" in err
+
+
+@pytest.mark.parametrize("start", ["$repo", "/proc/self/cwd", "$base/self"])
+def test_a_checkout_made_again_under_the_walk_keeps_no_entry_of_its_own(tmp_path, start):
+    _repo(tmp_path)
+    program = (_SETUP + _walk() + f'cd "{start}"\n'
+               'mv "$repo" "$base/old" && rm -r "$base/old"; mkdir -p "$repo/bin" || echo NOT-MADE\n'
+               'GATE_USER_PATH="/usr/bin:$repo/bin"\ngot=$(gate_safe_path x); echo "rc=$? [$got]"\n')
+
+    out, err = _bash(tmp_path, program)
+
+    assert out.splitlines() in (["rc=13 []"], ["rc=0 [/usr/bin]"], ["rc=0 []"]), out + err
+
+
 @pytest.mark.parametrize("nested", [False, True])
 def test_the_whole_checkout_is_stripped_from_below_its_top(tmp_path, nested):
     """The top is the NEAREST parent with a `.git`: a repo nested in another strips its own."""

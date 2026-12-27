@@ -738,7 +738,7 @@ TRUST_MUTATIONS = (
      "    except ZeroDivisionError as exc:" + chr(10) + '        print(f"verify_trust: {exc}. Nothing was revoked."',
      _T + "test_approve_and_revoke_without_git_say_so_and_change_nothing[revoke]"),
     ("trust gate: a linked worktree whose main checkout git cannot name is read as having none (L-0888)", GATE,
-     '  if [ -z "$_tmain" ] && [ -f .git ]; then', "  if false; then",
+     '  if [ -z "$_tmain" ] && [ -f "$_ttop/.git" ]; then', "  if false; then",
      _G + "test_gate_a_worktree_whose_main_checkout_git_cannot_name_is_unknown"),
     ("trust gate: a Git for Windows C:/ common dir is not recognised, so a worktree reads UNKNOWN (L-0888)", GATE,
      "/*/.git|[A-Za-z]:/*/.git) _tmain=", "/*/.git) _tmain=",

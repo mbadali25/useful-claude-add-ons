@@ -120,7 +120,13 @@ gate_safe_path() {
   # even the probe that proves an interpreter runs it.
   # A linked worktree's main checkout is repo-authored too: its root (the parent
   # of the git common dir) is stripped as well as this directory.
-  _tpr=$(pwd -P)
+  _tpr=$(pwd -P 2>/dev/null) || _tpr=""
+  # Without a real path for this directory no entry can be compared with it.
+  case "$_tpr" in
+    /*) ;;
+    *) echo "VERIFY GATE: UNKNOWN, not run - nothing was verified. The gate could not read the real path of this directory. Start it again from the repo's own path." >&2
+       return 13 ;;
+  esac
   _tmain=$(PATH="/usr/local/bin:/usr/bin:/bin:/mingw64/bin:/ucrt64/bin:/clangarm64/bin:/opt/homebrew/bin" git rev-parse --git-common-dir 2>/dev/null) || _tmain=""
   case "$_tmain" in
     /*/.git|[A-Za-z]:/*/.git) _tmain=$(CDPATH='' cd -- "${_tmain%/.git}" 2>/dev/null && pwd -P) || _tmain="" ;;
