@@ -263,6 +263,13 @@ read entries under any `## [` heading.
 - gizmoduck 0.5.11: re-bump only - not set by the CLDDEV-332 branch: main set it (commit bdc957d28) and the branch carried it until merging main's gizmoduck 0.5.12, so the check reads it as this branch's
 - gizmoduck 0.5.11: re-bump only - the version this branch carried from main before main moved to 0.5.12; the branch changes nothing in gizmoduck under 0.5.11
 
+### Changed - crew 2.0.19 - batch: CLDDEV-352
+
+#### Changed - crew: developer dispatch prompts name the script-file route (CLDDEV-352)
+
+- **Summary.** When `/crew:implement` briefs a developer, it now says how to pass multi-line input through a script file, not only that here-documents and here-strings are banned.
+- `plugin/crew/commands/implement.md`, `plugin/crew/README.md` and `plugin/crew/BUDGETS.md`. This is an instruction, not a hook.
+
 ### Changed - crew 2.0.17 - CLDDEV-288: the scope guard accepts more everyday commands
 
 - **Summary.** The scope guard stops fewer ordinary commands that only run tests or read from Git and GitHub.
