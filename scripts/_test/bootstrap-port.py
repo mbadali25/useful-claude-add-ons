@@ -13,8 +13,9 @@ only the released bootstrap.py and its released neighbours are run, whatever fol
 takes for its own. That includes the digests being up to date (scripts/bootstrap-digests.py).
 
 Nothing is installed and no real setting is read or written: HOME and the install roots are
-temporary, and every program that could install or download is a stub. Full runs need a POSIX
-host, where the stubs can be scripts; Windows compares the runs that change nothing.
+temporary, and every program that could install or download is a stub. launch_guard.py starts
+every program, and keeps the host's package managers out of reach. Full runs need a POSIX host, where the
+stubs can be scripts; Windows compares the runs that change nothing.
 
 Run: python3 scripts/_test/bootstrap-port.py [part of a case's name]
 Exit 0 all passed, 1 a failure. Cases this host cannot run are printed as SKIP.
@@ -28,11 +29,11 @@ import pathlib
 import platform
 import re
 import shutil
-import subprocess
 import sys
-import tempfile
 import threading
 import zipfile
+
+from launch_guard import Guard, Unguarded
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 DATA = ROOT / "scripts/_test/data"
@@ -46,6 +47,7 @@ SHELLS = [shell for shell in (PWSH, shutil.which("powershell") if WINDOWS else N
 EMBED, CHAT = "nomic-embed-text", "qwen2.5-coder:7b-instruct-q4_K_M"
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
+GUARD = Guard("bootstrap-port-")
 passed, failures, skips = 0, [], []
 only = sys.argv[1] if len(sys.argv) > 1 else ""
 
@@ -125,11 +127,11 @@ class World:
         shutil.copy(script, self.script)
         if "frozen" not in script.name:
             shutil.copy(plugin / "bootstrap.py", self.plugin)
-        self.env = dict(os.environ, WORLD=base.as_posix(), HOME=str(self.home),
-                        USERPROFILE=str(self.home), LOCALAPPDATA=str(base / "local"),
-                        XDG_CACHE_HOME=str(base / "cache"), XDG_DATA_HOME=str(base / "data"),
-                        ProgramFiles=str(base / "program-files"), PYTHONDONTWRITEBYTECODE="1",
-                        PIP_NO_INDEX="1", PATH=str(self.bin) + os.pathsep + os.environ["PATH"])
+        self.env = GUARD.env(self.bin, WORLD=base.as_posix(), HOME=str(self.home),
+                             USERPROFILE=str(self.home), LOCALAPPDATA=str(base / "local"),
+                             XDG_CACHE_HOME=str(base / "cache"), XDG_DATA_HOME=str(base / "data"),
+                             ProgramFiles=str(base / "program-files"), PYTHONDONTWRITEBYTECODE="1",
+                             PIP_NO_INDEX="1")
         for name in ("LOCALGPU_HOME", "OLLAMA_MAX_LOADED_MODELS", "GITHUB_TOKEN",
                      "GIZMODUCK_HOME", "GIZMODUCK_BOOTSTRAP_FORCE"):
             self.env.pop(name, None)
@@ -167,8 +169,7 @@ class World:
         return self.tidy("\n".join(found))
 
     def run(self, argv, cwd=None):
-        done = subprocess.run(argv, cwd=cwd or self.base, env=self.env, check=False,
-                              stdin=subprocess.DEVNULL, capture_output=True, timeout=240)
+        done = GUARD.launch(argv, self.env, cwd or self.base, timeout=240)
         out, err = (self.tidy(ANSI.sub("", part.decode("utf-8", "replace")))
                     for part in (done.stdout, done.stderr))
         return {"exit status": done.returncode, "stdout": out, "stderr": err}
@@ -667,25 +668,16 @@ class Launcher:
                 f"open({str(base / 'marker')!r}, 'a').write({name + ' '!r})\n", encoding="utf-8")
         (self.cwd / "bootstrap.py").write_text(
             f"open({str(base / 'marker')!r}, 'a').write('bootstrap ')\n", encoding="utf-8")
-        self.env = dict(os.environ, HOME=str(base), USERPROFILE=str(base),
-                        XDG_CACHE_HOME=str(base / "cache"), PYTHONDONTWRITEBYTECODE="1")
+        self.env = GUARD.env(HOME=str(base), USERPROFILE=str(base),
+                             XDG_CACHE_HOME=str(base / "cache"), PYTHONDONTWRITEBYTECODE="1")
         self.env.pop("PYTHONSAFEPATH", None)
-        self.guard = base / "guard"
-        self.guard.mkdir()
-        for name in ("apt-get", "sudo"):
-            stub = self.guard / name
-            stub.write_text(f"#!/bin/sh\necho {name} >> '{base.as_posix()}/package-manager'\n"
-                            "exit 1\n", encoding="utf-8", newline="\n")
-            stub.chmod(0o755)
 
-    def run(self, *args, argv=None, **env):
+    def run(self, *args, argv=None, cwd=None, text_in="", **env):
         argv = argv or in_shell(self.script, *args)
         if self.shell:
             argv[0] = self.shell
-        # First on every PATH a case gives: no launcher case can reach the real ones.
-        env["PATH"] = str(self.guard) + os.pathsep + env.get("PATH", self.env["PATH"])
-        done = subprocess.run(argv, cwd=self.cwd, env=dict(self.env, **env), check=False,
-                              stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+        done = GUARD.launch(argv, dict(self.env, **env), cwd or self.cwd, input=text_in, text=True,
+                            timeout=120)
         return done.returncode, done.stdout, done.stderr
 
     def planted(self):
@@ -748,16 +740,13 @@ def launcher_case(base, desc, plugin, suffix, shell):
     # Piped in there is no file, so the bootstrap.py in the working directory must not be run.
     text = one.script.read_text(encoding="utf-8")
     if bash:
-        done = subprocess.run([BASH], input=text, cwd=one.cwd, env=one.env, text=True, check=False,
-                              capture_output=True, timeout=60)
+        code, _, err = one.run(argv=[BASH], text_in=text)
     else:
-        done = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command",
-                               f"Get-Content -Raw -LiteralPath '{one.script}' | Invoke-Expression"],
-                              cwd=one.cwd, env=one.env, text=True, check=False, capture_output=True,
-                              timeout=60)
-    check(f"{desc}: piped in, it refuses", done.returncode and "has to be run as a file"
-          in re.sub(r"\s+", " ", ANSI.sub("", done.stderr).replace("|", " "))
-          and not one.planted(), (done.returncode, done.stderr, one.planted()))
+        code, _, err = one.run(argv=[shell, "-NoProfile", "-NonInteractive", "-Command",
+                                     f"Get-Content -Raw -LiteralPath '{one.script}' | Invoke-Expression"])
+    check(f"{desc}: piped in, it refuses", code and "has to be run as a file"
+          in re.sub(r"\s+", " ", ANSI.sub("", err).replace("|", " "))
+          and not one.planted(), (code, err, one.planted()))
 
     if bash:
         not_a_file_cases(base, desc, plugin)
@@ -774,10 +763,9 @@ def launcher_case(base, desc, plugin, suffix, shell):
     if WINDOWS:
         (two.cwd / "python3.cmd").write_text(f'@echo planted>"{two.base / "marker"}"\n',
                                              encoding="utf-8")
-    code, out, err = two.run(PATH=os.pathsep.join([".", "", ".", os.environ["PATH"]]))
+    code, out, err = two.run(PATH=GUARD.path(".", "", "."))
     check(f"{desc}: a relative PATH entry is not used", code == 7 and not two.planted(),
           (code, out, err, two.planted()))
-    check(f"{desc}: and no package manager was started", not (two.base / "package-manager").exists())
     if WINDOWS:
         skips.append(f"{desc}: the cases that need links or a PATH with no python")
         return
@@ -792,7 +780,7 @@ def launcher_case(base, desc, plugin, suffix, shell):
     (broken / "python3").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
     (broken / "python3").chmod(0o755)
     (broken / "python").symlink_to(sys.executable)
-    code, out, err = two.run(PATH=f"{broken}:{os.environ['PATH']}")
+    code, out, err = two.run(PATH=GUARD.path(broken))
     check(f"{desc}: a python that does not answer is passed over", code == 7, (code, out, err))
 
     three = Launcher(base / "c", plugin, suffix, shell)
@@ -826,22 +814,21 @@ def not_a_file_cases(base, desc, plugin):
     driver = one.base / "driver.sh"   # exports the function, then starts a new bash
     driver.write_text(f"f() {{\n{text}}}\nexport -f f\nexec \"$BASH\" \"$@\"\n", encoding="utf-8",
                       newline="\n")
-    runs = [("eval in a script that changed the folder", [BASH, "deploy.sh"], None),
-            ("eval in a script", [BASH, "setup.sh"], None),
-            ("eval in a script with a path", [BASH, "./setup.sh"], None),
-            ("eval in a script of the same name", [BASH, "bootstrap.sh"], None),
-            ("eval in a sourced script", [BASH, "sources.sh"], None),
-            ("eval in a function", [BASH, "function.sh"], None),
-            ("an exported function", [BASH, driver.as_posix(), "-c", "f"], None),
-            ("an exported function in a script", [BASH, driver.as_posix(), "calls.sh"], None),
-            ("bash -c", [BASH, "-c", whole], None),
-            ("bash -c with a name", [BASH, "-c", whole, "./bootstrap.sh"], None),
+    runs = [("eval in a script that changed the folder", [BASH, "deploy.sh"], ""),
+            ("eval in a script", [BASH, "setup.sh"], ""),
+            ("eval in a script with a path", [BASH, "./setup.sh"], ""),
+            ("eval in a script of the same name", [BASH, "bootstrap.sh"], ""),
+            ("eval in a sourced script", [BASH, "sources.sh"], ""),
+            ("eval in a function", [BASH, "function.sh"], ""),
+            ("an exported function", [BASH, driver.as_posix(), "-c", "f"], ""),
+            ("an exported function in a script", [BASH, driver.as_posix(), "calls.sh"], ""),
+            ("bash -c", [BASH, "-c", whole], ""),
+            ("bash -c with a name", [BASH, "-c", whole, "./bootstrap.sh"], ""),
             ("piped in", [BASH], whole)]
     for env in [{}] + [{"BASH_SOURCE": name} for name in ("environment", "copy.sh", "./setup.sh")]:
         for how, argv, text_in in runs:
-            done = subprocess.run(argv, cwd=own if "deploy.sh" in argv else one.cwd,
-                                  env={**one.env, **env}, input=text_in or "", text=True,
-                                  check=False, capture_output=True, timeout=60)
+            code, out, err = one.run(argv=argv, cwd=own if "deploy.sh" in argv else one.cwd,
+                                     text_in=text_in, **env)
             label = f"{desc}: {how}" + (f", BASH_SOURCE={env['BASH_SOURCE']} exported" if env else "")
             check(f"{label}: the bootstrap.py in the working directory is not run",
                   not one.planted(), one.planted())
@@ -849,9 +836,8 @@ def not_a_file_cases(base, desc, plugin):
             # gizmoduck's returns 0 where `return` works: sourced, it installs nothing.
             returned = plugin == GIZMODUCK and ("function" in how or "sourced" in how)
             check(f"{label}: " + ("does nothing" if returned else "says so and stops"),
-                  done.stdout == "" and (done.returncode == 0 if returned else done.returncode
-                                         and "bootstrap." in done.stderr),
-                  (done.returncode, done.stdout, done.stderr))
+                  out == "" and (code == 0 if returned else code and "bootstrap." in err),
+                  (code, out, err))
         # The other way round: a name in the environment does not stop a real run.
         code, out, err = one.run(**env)
         check(f"{desc}: a real run with {env or 'nothing'} exported", code == 7 and not one.planted(),
@@ -904,8 +890,8 @@ def released_file_cases(base):
     desc = "released files"
     if only not in desc:
         return
-    done = subprocess.run([REAL, str(ROOT / "scripts/bootstrap-digests.py"), "--check"], check=False,
-                          capture_output=True, text=True, timeout=60)
+    done = GUARD.launch([REAL, str(ROOT / "scripts/bootstrap-digests.py"), "--check"], GUARD.env(), ROOT,
+                        text=True)
     check(f"{desc}: every digest is up to date", done.returncode == 0, done.stdout + done.stderr)
 
     folder = base / "released"
@@ -918,8 +904,8 @@ def released_file_cases(base):
                        "except port.Stop as stop:\n    sys.exit(stop.args[0])\n")
 
     def expect(what, good, text=""):
-        done = subprocess.run([REAL, "-I", "-B", "-c", localgpu, str(folder / "bootstrap.py")],
-                              check=False, capture_output=True, text=True, timeout=60)
+        done = GUARD.launch([REAL, "-I", "-B", "-c", localgpu, str(folder / "bootstrap.py")],
+                            GUARD.env(), base, text=True)
         check(f"{desc}: localgpu {'accepts' if good else 'refuses'} {what}",
               done.returncode == (0 if good else 1) and text in done.stderr,
               (done.returncode, done.stdout, done.stderr))
@@ -983,9 +969,8 @@ def released_file_cases(base):
         script.unlink(missing_ok=True)
         if body is not None:
             script.write_bytes(body)
-        done = subprocess.run([REAL, "-I", "-B", "-c", duck, str(folder / "bootstrap.py")],
-                              env=dict(os.environ, LOCALAPPDATA=str(base / "duck-local")),
-                              check=False, capture_output=True, text=True, timeout=60)
+        done = GUARD.launch([REAL, "-I", "-B", "-c", duck, str(folder / "bootstrap.py")],
+                            GUARD.env(LOCALAPPDATA=str(base / "duck-local")), base, text=True)
         check(f"{desc}: gizmoduck with {what}", done.returncode == want
               and ("defender-exclusions.ps1" in done.stderr) == bool(want),
               (done.returncode, done.stdout, done.stderr))
@@ -1007,7 +992,7 @@ def planted_link_case(base, desc, plugin):
     one = Launcher(base / "link", plugin, ".sh")
     plant(one, "readlink")
     (one.cwd / "link.sh").symlink_to(one.script)
-    code, out, err = one.run(argv=[BASH, "link.sh"], PATH=":".join(RELATIVE + [os.environ["PATH"]]))
+    code, out, err = one.run(argv=[BASH, "link.sh"], PATH=GUARD.path(*RELATIVE))
     check(f"{desc}: a planted readlink is not run", code == 7 and not one.planted(),
           (code, out, err, one.planted()))
 
@@ -1017,8 +1002,6 @@ def planted_apt_cases(base, desc):
     for uid in ("0", "1000"):
         for real_apt in (False, True):
             one = Launcher(base / f"planted-{uid}-{real_apt}", GIZMODUCK, ".sh")
-            for stub in one.guard.iterdir():
-                stub.unlink()   # PATH has no other folder with a package manager in it
             plant(one, "id", "sudo", "env", "apt-get", "python3")
             path = pathlib.Path(bare_path(one, "env", "ln", "sh"))
             stubs = {"id": f"echo {uid}\n", "sudo": '[ "$1" = -n ] && shift; exec "$@"\n'}
@@ -1034,10 +1017,7 @@ def planted_apt_cases(base, desc):
                   code == (7 if real_apt else 2) and not one.planted(),
                   (code, out, err, one.planted()))
     one = Launcher(base / "only-relative", GIZMODUCK, ".sh")
-    for stub in one.guard.iterdir():
-        stub.unlink()
     plant(one, "id", "sudo", "env", "apt-get", "python3")
-    one.guard = "."
     code, out, err = one.run(PATH=":")
     check(f"{desc}: a PATH of relative entries only finds nothing", code == 2 and not one.planted(),
           (code, out, err, one.planted()))
@@ -1152,8 +1132,8 @@ def pip_folder_cases(base):
             (LOCALGPU, "port.Bootstrap._pip('venv/python', 'install', 'x')\n"),
             (GIZMODUCK, "class Host:\n    run = staticmethod(port.Windows.run)\n"
                         "port.Windows.install_checkov(Host)\nport.Windows.install_semgrep(Host)\n")):
-        done = subprocess.run([REAL, "-I", "-B", "-c", code + calls, str(plugin / "bootstrap.py")],
-                              cwd=base, check=False, capture_output=True, text=True, timeout=60)
+        done = GUARD.launch([REAL, "-I", "-B", "-c", code + calls, str(plugin / "bootstrap.py")],
+                            GUARD.env(), base, text=True)
         check(f"{desc}: {plugin.name}", done.returncode == 0
               and set(done.stdout.splitlines()) == {f"True {safe}"}, (done.stdout, done.stderr))
 
@@ -1219,8 +1199,6 @@ def bare_image_cases(base, desc):
     """gizmoduck's system install is what puts python on a bare image."""
     for uid, prefix in (("0", ""), ("1000", "sudo -n env DEBIAN_FRONTEND=noninteractive apt-get")):
         one = Launcher(base / f"bare-{uid}", GIZMODUCK, ".sh")
-        for stub in one.guard.iterdir():
-            stub.unlink()   # this case has logging ones, on a PATH with nothing else
         path = pathlib.Path(bare_path(one, "env", "cat", "ln", "sh"))
         log = one.base / "log"
         for name, body in {
@@ -1244,9 +1222,34 @@ def bare_image_cases(base, desc):
               in calls, (code, out, err, calls))
 
 
-def main():
-    base = pathlib.Path(tempfile.mkdtemp(prefix="bootstrap-port-")).resolve()
+def guard_cases(base):
+    """The guard itself: a host folder before it is refused, and what reaches it is seen."""
+    for what, path in {"the host's PATH alone": os.environ["PATH"], "a host folder first":
+                       os.pathsep.join([str(ROOT), GUARD.path()]), "a relative way out of the suite":
+                       os.pathsep.join([os.path.join(*[".."] * 9), GUARD.path()])}.items():
+        try:
+            GUARD.launch([REAL, "-c", ""], GUARD.env() | {"PATH": path}, base)
+            check(f"guard: refuses {what}", False, path)
+        except Unguarded:
+            check(f"guard: refuses {what}", True)
+    other = Guard("bootstrap-port-guard-")
     try:
+        for shell, argv in ((BASH, ["-c"]), *((shell, ["-NoProfile", "-Command"]) for shell in SHELLS)):
+            if shell:
+                other.launch([shell, *argv, "apt-get install -y python3"],
+                             other.env(XDG_CACHE_HOME=str(other.base)), other.base)
+                check(f"guard: sees apt-get started by {pathlib.Path(shell).stem}",
+                      "apt-get install -y python3" in other.reached()
+                      and not other.problems(__file__)[0][1], other.reached())
+                other.log.unlink(missing_ok=True)
+    finally:
+        other.close()
+
+
+def main():
+    base = GUARD.base
+    try:
+        guard_cases(base)
         launcher_cases(base)
         released_file_cases(base)
         pip_folder_cases(base / "pip-folder")
@@ -1259,8 +1262,10 @@ def main():
             planted_module_cases(base)
             if PWSH:
                 duck_powershell_cases(base)
+        for problem in GUARD.problems(__file__):
+            check(*problem)
     finally:
-        shutil.rmtree(base, ignore_errors=True)
+        GUARD.close()
     for skip in skips:
         print("SKIP:", skip)
     for failure in failures:

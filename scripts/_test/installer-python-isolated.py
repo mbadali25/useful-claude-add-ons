@@ -7,7 +7,8 @@ program imports. `-I` turns that off (CLDDEV-347).
 
 Behaviour cases lift one function from the shipped installer and run it in a directory whose
 modules only write a marker file: no marker may appear, and the function must still give its
-normal answer. Nothing is installed (PIP_NO_INDEX) and HOME is a temporary directory. The
+normal answer. Nothing is installed (PIP_NO_INDEX, and launch_guard.py keeps the host's package
+managers out of reach) and HOME is a temporary directory. The
 sweep then reads each installer for a call no case reaches, such as the ones made through WSL.
 
 The localgpu and gizmoduck steps are in bootstrap.py since CLDDEV-359. Each of their cases runs
@@ -21,9 +22,9 @@ import os
 import pathlib
 import re
 import shutil
-import subprocess
 import sys
-import tempfile
+
+from launch_guard import Guard
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 LOCALGPU_SH = ROOT / "scripts/_test/data/localgpu_bootstrap_frozen.sh"
@@ -64,6 +65,7 @@ NEEDS_USER_SITE = ("python3 -m site --user-base", "python -m pip install --user"
                    '"python3", "-m", "site", "--user-base"',
                    '"python", "-m", "pip", "install", "--user"')
 
+GUARD = Guard("installer-isolated-")
 passed, failures = 0, []
 
 
@@ -103,15 +105,13 @@ class Case:
                 f"with open({str(self.marker)!r}, 'a', encoding='utf-8') as out:\n"
                 f"    out.write('{module} ')\n"
                 "if __name__ == '__main__':\n    raise SystemExit(1)\n", encoding="utf-8")
-        self.env = dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home),
-                        PIP_NO_INDEX="1", PIP_DISABLE_PIP_VERSION_CHECK="1",
-                        PYTHONDONTWRITEBYTECODE="1",
-                        PATH=str(shim) + os.pathsep + os.environ["PATH"])
+        self.env = GUARD.env(shim, HOME=str(self.home), USERPROFILE=str(self.home),
+                             PIP_NO_INDEX="1", PIP_DISABLE_PIP_VERSION_CHECK="1",
+                             PYTHONDONTWRITEBYTECODE="1")
         self.env.pop("PYTHONSAFEPATH", None)
 
-    def run(self, argv, desc, expect, env=None):
-        done = subprocess.run(argv, cwd=self.cwd, env=env or self.env, stdin=subprocess.DEVNULL,
-                              capture_output=True, text=True, check=False, timeout=300)
+    def run(self, argv, desc, expect, **env):
+        done = GUARD.launch(argv, dict(self.env, **env), self.cwd, text=True)
         seen = self.marker.read_text(encoding="utf-8") if self.marker.exists() else ""
         check(f"{desc}: imports nothing from the working directory", not seen,
               f"imported {seen.strip()}")
@@ -125,7 +125,8 @@ def posix(path):
 
 
 def empty_venv(where):
-    subprocess.run([sys.executable, "-I", "-m", "venv", "--without-pip", str(where)], check=True)
+    GUARD.launch([sys.executable, "-I", "-m", "venv", "--without-pip", str(where)], GUARD.env(),
+                 GUARD.base).check_returncode()
 
 
 def bash_cases(base):
@@ -191,7 +192,7 @@ def powershell_cases(base):
         script.write_text(PS_STUBS + body.replace("@BASE@", str(one.base)), encoding="utf-8")
         one.run([pwsh, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
                  "-File", str(script)], desc, expect,
-                env=dict(one.env, XDG_CACHE_HOME=str(one.base / "xdg-cache")))
+                XDG_CACHE_HOME=str(one.base / "xdg-cache"))
 
     real = sys.executable
     call_real = f"function python3 {{ & '{real}' @args }}\n"
@@ -289,13 +290,15 @@ def sweep():
 
 
 def main():
-    base = pathlib.Path(tempfile.mkdtemp(prefix="installer-isolated-"))
+    base = GUARD.base
     try:
         bash_cases(base)
         powershell_cases(base)
         python_cases(base)
+        for problem in GUARD.problems(__file__):
+            check(*problem)
     finally:
-        shutil.rmtree(base, ignore_errors=True)
+        GUARD.close()
     sweep()
     for failure in failures:
         print("FAIL:", failure)
