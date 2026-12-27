@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.12**: A Codex dev run claims the Stop gate lock the way the gate does.
 - **crew 2.0.11 - CLDDEV-348**: Only one of two concurrent Stops takes the verify-gate lock. When two turns end at the same moment, only one verify gate now runs the checks, including on systems whose mkdir reports success to both (uutils coreutils, the default on Ubuntu 26.04).
-- **crew 2.0.10**: A scope guard timing test no longer runs beside other test workers.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
