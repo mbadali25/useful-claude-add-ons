@@ -40,7 +40,7 @@ import re
 
 import pytest
 
-from complexity import cpu_budget, cpu_growth, cpu_units, deep_match_calibration, guard_work, slowest_regex
+from complexity import cpu_budget, cpu_growth, deep_match_calibration, guard_work, slowest_regex
 import context  # noqa: F401  pylint: disable=unused-import
 import scope_guard
 from scope_fixtures import make_repo
@@ -625,15 +625,14 @@ def test_a_long_line_of_openers_is_judged_well_inside_the_guard_cap(tool, opener
 
 # Historical seconds describe the regressions. The cap check now uses
 # calibration units to catch constant slowdowns even when growth stays linear.
-# With `tries`, the budget is measured again, up to that often, only while over `most`.
-def _check_cost(tool, make, most=6.0, tries=None, **unit):
+def _check_cost(tool, make, most=6.0, **unit):
     commands = {size: make(size) for size in (1, 4)}
 
     def run(size):
         return refusal(tool, commands[size])
 
     growth = cpu_growth(run)
-    budget = cpu_units(lambda: run(4), most, tries)[1] if tries else cpu_budget(lambda: run(4), **unit)
+    budget = cpu_budget(lambda: run(4), **unit)
     # Windows 2026-12-19 maxima: growth 6.55 for Bash quoted f(x) (6.0 in review,
     # budget 1.83 here).
     assert growth <= 8.0, growth
@@ -683,24 +682,29 @@ PS_SINGLE = ("PowerShell", "Invoke-RestMethod -Body ", "'", " $u")
 
 # An ordinary upload of a large body: 15.3 s (Bash) and 15.9 s (PowerShell) before,
 # past crew_hook's cap, so the guard refused it; 0.3 s before 1.3.208.
-# That fault reads 48 to 63 units (`_OPENED_HEAD` and `_OPENED_CHARS` removed). The
-# double-quoted body reads 4.6 to 6.1, so a limit of 6 on one budget was red on CI
-# runners (6.2, 6.07). Each shape is measured again while over its limit: noise passes, a slow guard
-# does not. Smaller faults read inside that noise: the tests after this one see them in
-# the lines run, the characters read and the time of each regex (CLDDEV-322).
+# The tests after this one see smaller faults in the lines run, the characters read and
+# the time of each regex (CLDDEV-322).
 @pytest.mark.wallclock
-@pytest.mark.parametrize("tool,before,quote,after,most", [
-    pytest.param(*SINGLE, 6.0, id="bash-single-quoted-json"),
-    pytest.param(*DOUBLE, 6.5, id="bash-double-quoted-json"),
-    pytest.param(*PS_SINGLE, 6.0, id="ps-single-quoted-json"),
+@pytest.mark.parametrize("tool,before,quote,after", [
+    pytest.param(*SINGLE, id="bash-single-quoted-json"),
+    pytest.param(*DOUBLE, id="bash-double-quoted-json"),
+    pytest.param(*PS_SINGLE, id="ps-single-quoted-json"),
 ])
-def test_a_large_quoted_json_body_is_allowed_well_inside_the_guard_cap(  # pylint: disable=too-many-arguments
-        tool, before, quote, after, most, monkeypatch):
-    # The guard's own 4 s limit is wall time: on a busy machine it refuses a judgement that costs
-    # 5 units. The units are what holds the cost here.
-    monkeypatch.setattr(scope_guard.scope_data, "_READING_SECONDS", 120.0)
-    reason = _check_cost(tool, lambda size: quoted_json(size, before, quote, after), most, tries=8)
+def test_a_large_quoted_json_body_is_allowed_well_inside_the_guard_cap(tool, before, quote, after):
+    reason = _check_cost(tool, lambda size: quoted_json(size, before, quote, after))
     assert reason is None
+
+
+# Four sorts of each reading run no more lines and no regex, so only the budget above sees
+# them, and only in the double-quoted body: 6.8 to 7.7 units, against 5.0 to 5.8 without. A
+# higher limit, or the lowest of many tries, lets them through.
+@pytest.mark.wallclock
+def test_sorting_an_allowed_large_quoted_json_body_is_over_the_budget(monkeypatch):
+    judged = scope_guard._trust_reading_refusal  # pylint: disable=protected-access
+    monkeypatch.setattr(scope_guard, "_trust_reading_refusal", lambda reading, *rest: (
+        [sorted(reading) for _ in range(4)] and judged(reading, *rest)))
+    with pytest.raises(AssertionError, match=r"<= 6\.0"):
+        _check_cost(DOUBLE[0], lambda size: quoted_json(size, *DOUBLE[1:]))
 
 
 # The slowest regex here reads 9 to 13 times slower than a plain one, and the pattern planted
