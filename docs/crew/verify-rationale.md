@@ -360,6 +360,10 @@ L-0708 (2026-10-07): _inside_a_repository asks git rev-parse --git-dir (GIT_* re
 
 L-0904 (2026-10-24): priced 283s from 'seconds' 9. win-repo-2 measured 283s on Windows (origin/win-reprice-patch d9f7f02a4bb5, one run on a machine under sabotage load), over the 60s Stop budget, so a cold Windows checkout defers this rule to CI until `/crew:verify --all` times it on that host; L-0905's per-machine cache then prices it from that host's own clean run. The `why` before this change, in full: L-0708 (2026-10-07): _inside_a_repository asks git rev-parse --git-dir (GIT_* removed, LC_ALL=C, 10s bound, stdin closed); only exit 128 with not a git repository allows, git missing, a timeout, dubious ownership and any other exit... Full rationale: docs/crew/verify-rationale.md#kimi-provider
 
+## rust-hook
+
+CLDDEV-357. `rust/crew-hook` carries a second copy of `crew_hook.py`'s hook table and of its reading of the payload. `scripts/_test/rust-hook-parity.py` builds the crate, or takes `CREW_HOOK_BIN`, and compares the two, so an edit to either side runs it. The suite exits 77 on a machine with no `cargo`, which is SKIP and not a pass; `.github/workflows/rust-hook.yml` runs it on each GitHub-hosted target. `seconds` is 60: one Windows run of the suite took 18.5 s, and a cold build takes longer (not measured). No hook runs the binary yet; `docs/crew/rust-dispatcher.md` says what has to change before one does.
+
 ## gate-venv
 
 CLDDEV-235. The harness audits logged local lint versions that differ from CI's (ruff 0.17.6 against `~=0.16.0`). `scripts/gate-venv.py build` makes a venv from its `SETS` table (python 3.12), outside every git worktree: `%LOCALAPPDATA%\useful-claude-add-ons\gate-venvs\gate-py3.12` on Windows, `${XDG_CACHE_HOME:-~/.cache}/useful-claude-add-ons/gate-venvs/gate-py3.12` elsewhere, or under `CREW_GATE_VENV_ROOT`. It needs a python 3.12 already installed and downloads none. `check` compares the table to every `pip install` line in `.github/workflows/` and the venv's installed versions to the table; `check --spec-only` needs no venv and is what this rule runs. A version change is a workflow edit plus the table row.
