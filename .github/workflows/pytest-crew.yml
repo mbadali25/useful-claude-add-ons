@@ -21,6 +21,13 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# A push to main runs at most 8 jobs of this workflow at once, so it does not
+# take the runners open PRs are waiting for. `max-parallel` is per job, so the 8
+# are dealt out: test-combined 2, test-wallclock 1, crew-shell-matrix 1,
+# crew-windows-default 2, crew-windows-slow 1, crew-windows-wallclock 1. The
+# other jobs run before or after those, never beside all of them. Every leg
+# still runs. Two pushes close together are two runs, each with its own 8.
+# scripts/_test/draft-check-name.py adds the shares up and fails above 8.
 jobs:
   select:
     # Which suites this run needs, decided once for every Linux test job.
@@ -78,8 +85,9 @@ jobs:
       # 16-vCPU host, where three Python legs at once were the source of main's
       # timing-test flakes (BRIEF 2026-10-01, L-0590). No merge waits on a
       # non-PR run. Hosted runners share nothing, so unset (which reads as '')
-      # runs every shard at once (CLDDEV-258).
-      max-parallel: ${{ (github.event_name == 'pull_request' || vars.CREW_RUNNER != 'self-hosted') && 12 || 1 }}
+      # runs every shard at once (CLDDEV-258), except on a push to main: 2, its
+      # share of that run's 8 (see above `jobs:`).
+      max-parallel: ${{ (github.event_name != 'pull_request' && vars.CREW_RUNNER == 'self-hosted') && 1 || github.event_name == 'push' && 2 || 12 }}
       matrix:
         # PR CI runs Python 3.12 only; every other event runs all three. The
         # required `test (3.11)` and `test (3.13)` names are the fan-in's.
@@ -241,6 +249,8 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
+      # 6 is every leg; 1 is this job's share of a main push's 8.
+      max-parallel: ${{ github.event_name == 'push' && 1 || 6 }}
       matrix:
         python-version: ${{ fromJSON(github.event_name == 'pull_request' && '["3.12"]' || '["3.11", "3.12", "3.13"]') }}
         group: ${{ fromJSON(needs.select.outputs.wallclock_groups) }}
@@ -603,6 +613,8 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
+      # 12 is every leg; 2 is this job's share of a main push's 8.
+      max-parallel: ${{ github.event_name == 'push' && 2 || 12 }}
       matrix:
         # The shard count is also in `--splits 12` below and in the gate's
         # `--shards 12`. A mismatch fails closed: `--group` past `--splits` is
@@ -677,6 +689,8 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
+      # 3 is every leg; 1 is this job's share of a main push's 8.
+      max-parallel: ${{ github.event_name == 'push' && 1 || 3 }}
       matrix:
         # The shard count is also in `--splits 3` below and in the gate's
         # `--slow-shards 3`. A mismatch fails closed: `--group` past `--splits`
@@ -737,6 +751,8 @@ jobs:
     # three collected the same tests and that each test ran in exactly one part.
     strategy:
       fail-fast: false
+      # 3 is every leg; 1 is this job's share of a main push's 8.
+      max-parallel: ${{ github.event_name == 'push' && 1 || 3 }}
       matrix:
         # The part count is also in `--splits 3` below and in the gate's
         # `--wallclock-parts 3`. A mismatch fails closed, as for the shards.
