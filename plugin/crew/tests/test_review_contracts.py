@@ -294,7 +294,8 @@ def test_importing_verify_record_leaves_stdout_alone(tmp_path, monkeypatch):
     on_import = list(fake.calls)
     verify_record.main(["verify_record.py", "report"])
 
-    assert (on_import, fake.calls) == ([], [{"newline": "\n"}])
+    assert (on_import, fake.calls) == (
+        [], [{"encoding": "utf-8", "errors": "backslashreplace", "newline": "\n"}])
 
 
 def test_status_review_lines_come_from_the_ledger_summary(tmp_path, monkeypatch):
