@@ -261,6 +261,20 @@ read entries under any `## [` heading.
 - gizmoduck 0.5.11: re-bump only - not set by the CLDDEV-332 branch: main set it (commit bdc957d28) and the branch carried it until merging main's gizmoduck 0.5.12, so the check reads it as this branch's
 - gizmoduck 0.5.11: re-bump only - the version this branch carried from main before main moved to 0.5.12; the branch changes nothing in gizmoduck under 0.5.11
 
+### Fixed - crew 2.0.13 - batch: CLDDEV-350
+
+#### Fixed - crew: two timing tests no longer fail on a slow CI runner (CLDDEV-350)
+
+- **Summary.** Two crew tests that failed on slow CI runners now judge the code and not the runner; no installed behaviour changes.
+- CLDDEV-350, tests only. `test_stalled_origin` held the whole query to 12 s, so slow process starts counted as the query's own time (17.0 s on a Windows runner). The starts and the waits the budget allowed are now taken out, and what is left may take the 4 s budget plus what the starts took. A 6 s delay in the query, which the old limit let through, now fails.
+- CLDDEV-322, tests only. The large quoted JSON test sat at about 5 of 6 allowed CPU units, so a busy runner put it over (6.07). New tests count the lines run and the characters regexes read, which are the same on every machine, with limits 10% above today's. The CPU limit is now 12 units and stays as a backstop: the fault it guards against reads 48 or more.
+
+### Fixed - crew 2.0.12 - batch: CLDDEV-289
+
+#### Fixed - crew: a Codex dev run claims the Stop gate lock the way the gate does (CLDDEV-289)
+
+- **Summary.** A Codex dev run now creates the same exclusive `claim` file in the Stop gate's lock as the gate, so the two cannot both hold it on a host whose `mkdir` is not atomic.
+
 ### Fixed - crew 2.0.11 - CLDDEV-348: only one of two concurrent Stops takes the verify-gate lock
 
 - **Summary.** When two turns end at the same moment, only one verify gate now runs the checks, including on systems whose mkdir reports success to both (uutils coreutils, the default on Ubuntu 26.04).
