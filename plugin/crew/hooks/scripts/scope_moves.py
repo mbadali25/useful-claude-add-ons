@@ -224,8 +224,8 @@ def refusal(readings, data, first, guard):
     moved, tool, command = Moved(first, guard), data["tool_name"], data["tool_input"]["command"]
     reason = next(filter(None, (guard["_trust_reading_refusal"](reading, command, tool, data.get("cwd"), moved)
                                 for reading in readings)), None)
-    return reason or given_refusal(readings, data, first, guard) or listed_refusal(
-        readings, data, first, guard) or fetched_refusal(readings, data, first, guard)
+    reason = reason or given_refusal(readings, data, first, guard) or listed_refusal(readings, data, first, guard)
+    return reason or fetched_refusal(readings, data, first, guard)
 
 
 # What sed runs itself (CLDDEV-339): its `e` flag and `e` command hand the text it is editing to a shell.
@@ -833,6 +833,11 @@ _SCRIPT_RUNNER_RE = re.compile(r"(?:python|pypy|py|node|deno|bun|ruby|perl|php|(
 _WORK_TREE_RE = re.compile(r"GIT_WORK_TREE[\"'}]*[ \t]*=[ \t]*([^\s;&|]+)")
 _FROM_ROOT_RE = re.compile(rf"[/~\\$]|[A-Za-z]:|%USERPROFILE%|{_UNKNOWN}", re.IGNORECASE)
 _MAY_NAME_RE = re.compile(rf"\A(?!-).*(?:[~/\\$]|crew|\.claude|{_UNKNOWN})", re.IGNORECASE)
+_SHELL_LEAD_RE = re.compile(  # a shell that runs the text after it, which stands here without its quotes
+    r"\A[ \t]*(?:&[ \t]*)?(?:(?:start-process|saps|start)[ \t]+(?:-\w+[ \t]+)*)?(?:\S*[/\\])?"
+    r"(?:cmd(?:\.exe)?(?:[ \t]+(?:/+[a-z][\w:]*|-\w+))*?[ \t]+/+[ck]"
+    r"|(?:pwsh|powershell)(?:\.exe)?(?:[ \t]+-\w+)*?[ \t]+-c[a-z]*)[ \t]+", re.IGNORECASE)
+_POSIX_SHELL_RE = re.compile(r"(?<![\w.-])(?:(?:ba|z|da|k|a)?sh|wsl)(?:\.exe)?(?![\w.-])", re.IGNORECASE)
 _OWN_FOLDER_RE = re.compile(r"(?:\A|[/\\])(?:crew|\.)[/\\.]*\Z", re.IGNORECASE)
 _TEXT_RE = re.compile(rf"{_SOME}(?:[~/$]|[A-Za-z]:)")
 _UNSET = "\3"  # a name that may be empty where it is used
@@ -871,22 +876,24 @@ def fetched_refusal(readings, data, first, guard):
             return None
         first.end = first.end or time.monotonic() + scope_data._READING_SECONDS  # pylint: disable=protected-access
         tool, found, inside = data["tool_name"], {}, not _holds_home(cwd, first.home)
-        powershell = tool != "Bash"
+        powershell, check = tool != "Bash", first.check
+        here = _PS_HERE_RE if powershell else _HERE_RE
         for reading in readings:
             reading = guard["_without_message_arguments"](_without_bodies(reading), tool)
             values = _Values(reading, powershell, first)
-            reading = (_PS_HERE_RE if powershell else _HERE_RE).sub(".", values.shown(reading, powershell))
+            reading = here.sub(".", values.shown(reading, powershell))
             texts = [_as_split(reading, powershell, first)]
             if guard["_RESHELL_RE"].search(re.sub(r"[\"'\\]", " ", reading)):
                 texts.append(re.sub(r"[\"']", "", reading))
             for text in texts:
                 text = _inlined(text, powershell, first).replace(_IN, "(").replace(_OUT, ")")
                 fetched = _Fetched(values, text, found, inside)
+                fetched.escapes = not powershell or bool(_POSIX_SHELL_RE.search(reading))
                 fetched.read(())
                 if _REORDERS_RE.search(text):  # a function may run after a change of folder that is written later
                     fetched.read(tuple(fetched.seen))
         for shown in [shown for shown, sure in found.items() if not sure]:
-            first.check()
+            check()
             reason = guard["_machine_config_refusal"](shown, None, tool, data.get("cwd"))
             if reason:
                 return reason
@@ -909,6 +916,7 @@ class _Fetched:  # pylint: disable=too-few-public-methods
         values.values = [tuple(one or _UNSET for one in each) for each in values.values]
         self.trees = _WORK_TREE_RE.findall(text)
         self.folders, self.seen, self.around = ("",), {}, []  # the changes of folder so far, as commands
+        self.escapes = True  # may a backslash be an escape, or only a separator as in PowerShell
         self.words, self.reads = {}, False  # each word so far that may name a folder; does this stage read a pipe
 
     def read(self, folders):
@@ -928,8 +936,8 @@ class _Fetched:  # pylint: disable=too-few-public-methods
 
     def _stage(self, piece):
         lead = scope_data._STAGE_LEAD_RE.match(piece)  # pylint: disable=protected-access
-        given = []
-        for word in _TARGET_RE.sub(" ", _HERE_STRING_RE.sub(" ", piece[lead.end():])).split():
+        given, piece = [], _SHELL_LEAD_RE.sub("", piece[lead.end():])
+        for word in _TARGET_RE.sub(" ", _HERE_STRING_RE.sub(" ", piece)).split():
             listed = [word] if "{" not in word else None if len(word) > _MAX_FOLDER else _written_out(
                 word, self.values.budget)
             for one in [_UNKNOWN] if listed is None else listed:
@@ -956,6 +964,8 @@ class _Fetched:  # pylint: disable=too-few-public-methods
         return folders
 
     def _moved(self, words):
+        if len(words) > 2 and words[1].lower() == "/d":  # `cd /d x` of cmd
+            words = [words[0], *words[2:]]
         to = next((word for word in words[1:] if word[0] != "-"), None)
         if _called(words[0]) in ("popd", "pop-location") or to is None and "-" in words[1:]:
             return (*self.seen, "")
@@ -968,8 +978,16 @@ class _Fetched:  # pylint: disable=too-few-public-methods
 
     def _fetch(self, words):
         """Note what the stage `words` fetches, also with each word before it that `xargs` may give it."""
-        if _called(words[0]) in ("start-process", "saps", "start"):  # its operands may be one list
+        if _called(words[0]) in ("start-process", "saps", "start"):  # its operands may be one list, or one text
+            at = next((at for at, word in enumerate(words[:-1]) if re.fullmatch(r"(?i:-wo[a-z]*):?", word)), None)
+            if at is not None:  # the folder that it starts in
+                around, self.folders = self.folders, self._into(words[at + 1], self.folders)
+                self._fetch([*words[:at], *words[at + 2:]])
+                self.folders = around
+                return
             words = [part for word in words if not _START_OPTION_RE.fullmatch(word) for part in word.split(",") if part]
+            if any(_SOME in word for word in words):
+                self._note([part for word in words for part in word.split(_SOME) if part])
         given = tuple(self.words) if self.reads and any(
             _called(word) in ("xargs", "parallel") for word in words) else ()
         marker = next((word[2:] or after for word, after in zip(words, words[1:]) if word[:2] == "-I"), "") or "{}"
@@ -988,15 +1006,16 @@ class _Fetched:  # pylint: disable=too-few-public-methods
             inside = self.folders
             for folder in folders:  # `git -C a -C b`
                 inside = self._into(folder, inside)
-            step = f"cp -r x {_as_word(named)}\n"
-            if kind == _FILE:
-                step = f"cp x {_as_word(named.rstrip('/') + '/config' + '.json')}\n"
             for start in ("",) if _FROM_ROOT_RE.match(named) else inside:
                 if named == "." and kind == _HERE and not start and not self.inside:
                     continue  # a checkout around the home folder is not the config's
-                shown = start + step
+                # One path, not a change of folder and a copy: from home, `cd /srv/x && git pull` fills /srv/x alone.
+                to = "/".join([*(line[3:].strip('"') for line in start.splitlines()), named])
+                to = re.sub(r"(?i)(?<=crew)(?:[/\\]+\.)+\Z", "", to)  # `crew/.` is not read as that folder
+                shown = f"cp x {_as_word(to.rstrip('/') + '/config' + '.json')}\n" if kind == _FILE else (
+                    f"cp -r x {_as_word(to)}\n")
                 shown = shown.replace(_UNKNOWN, "${_M}")
-                for one in (shown.replace("\\", "/"), shown.replace("\\", "")):
+                for one in (shown.replace("\\", "/"), *([shown.replace("\\", "")] if self.escapes else ())):
                     self.found[one] = self.found.get(one) or kind == _TREE
                 if len(self.found) > _RUN_LIMIT:
                     raise _Spent
@@ -1058,7 +1077,8 @@ def _fills(program, args, trees):  # pylint: disable=too-many-return-statements
     if program == "gh":
         for head in _GH_CLONES:
             if tuple(plain[:2]) == head:
-                return [((), _TREE, to) for to in _new_folder(_operands(args, "-[a-z]*[bouecjR]")[2:])]
+                return [((), _TREE, to) for to in _new_folder(_operands(args, "-[a-z]*[bouecjR]")[2:])] + [
+                    ((), _HERE, to) for to in trees]
         if any(tuple(plain[:len(head)]) == head for head in _GH_CHECKS_OUT):
             return [((), _HERE, to) for to in trees or ["."]]
         if plain[1:2] == ["download"]:
@@ -1105,8 +1125,9 @@ def _git_fills(args, trees):
     kind, found = _HERE, [one for one in own or trees or ["."] if one]
     if name == "rm" and "--cached" in args:  # from the index alone
         found = []
-    elif name == "clone":
-        kind, found = _TREE, _new_folder(plain)
+    elif name == "clone":  # its files go to the work tree that is named, if one is
+        return [(tuple(folders), kind, one) for kind, named in ((_TREE, _new_folder(plain)), (_HERE, own or trees))
+                for one in named if one]
     elif name == "worktree":
         step = "".join(plain[:1])
         kind = _HERE if step == "remove" else _TREE  # git removes only a checkout that it made

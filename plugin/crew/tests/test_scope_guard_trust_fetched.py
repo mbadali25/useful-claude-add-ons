@@ -96,6 +96,7 @@ def test_every_spelling_of_the_folder_is_refused(command):
 BLOCKED = {
     # After a change of folder, a name in it, also the name that the program takes from the source.
     "moved": f"cd {FOLDER} && git clone o/r crew", "moved-dot": f"cd {CREW} && git clone o/r .",
+    "cmd-moved": f'cmd //c "cd /d {HOME}/.claude && git clone o/crew"',
     "moved-twice": "cd ~ && cd .claude && git clone o/crew", "moved-home": "cd; git clone o/r .claude/crew",
     "moved-up": f"cd {FOLDER}/plugins && git clone o/r ../crew",
     "moved-and-back": f"cd {FOLDER}; cd x; cd ..; git clone o/crew",
@@ -110,10 +111,16 @@ BLOCKED = {
     "moved-release": f"cd {CREW} && gh release download v1", "moved-request": f"cd {CREW} && gh pr checkout 1",
     # A checkout that is there, or that is around the folder.
     "restore": f"cd {CREW} && git restore .", "switch": f"cd {CREW} && git switch x",
+    "folder-not-known-twice": 'cd "$D/crew" && git -C . pull',
+    "folder-not-known": 'cd "$D/crew" && git pull', "option-not-known": 'git -C "$D/crew" pull',
     "stash": f"cd {CREW} && git stash pop",
     "part": f"cd {FOLDER} && git checkout x -- crew", "part-below": "git -C ~ checkout x -- .claude/crew",
     "part-removed": f"cd {FOLDER} && git rm -r crew", "tree-removed": f"git worktree remove {CREW}",
     "tree-variable": f"GIT_WORK_TREE={CREW} git checkout x -- .",
+    "tree-of-a-clone": f"GIT_WORK_TREE={CREW} git clone o/r /srv/x",
+    "tree-of-a-clone-exported": f"export GIT_WORK_TREE={CREW}; git clone o/r",
+    "tree-of-a-clone-option": f"git --work-tree={CREW} clone o/r /srv/x",
+    "tree-of-a-clone-gh": f"GIT_WORK_TREE={CREW} gh repo clone o/r /srv/x",
     "tree-exported": f"export GIT_WORK_TREE={CREW}; git reset --hard",
     # Names that the command sets.
     "value": f"D={CREW}; git clone o/r $D", "value-quoted": f'D={CREW}; git clone o/r "$D"',
@@ -166,6 +173,20 @@ SHELL = {
     "bits": f"Start-BitsTransfer https://h/f {WINDOWS}",
     "bits-named": f"Start-BitsTransfer -Source https://h/f -Destination {WINDOWS}",
     "web": f"iwr https://h/f -OutFile {WINDOWS}", "next-line": f"git clone o/r `\n  {WINDOWS}",
+    "started-text": f'Start-Process git -ArgumentList "clone o/r {WINDOWS}"',
+    "started-text-named": f'Start-Process -FilePath git.exe -Wait -ArgumentList "clone o/r {WINDOWS}"',
+    "started-text-path": f"saps git 'clone o/r {HOME}/.claude/crew'",
+    "started-text-moved": r"cd ~\.claude; Start-Process git 'clone o/crew'",
+    "started-in": r'Start-Process git -WorkingDirectory ~\.claude -ArgumentList "clone","o/crew"',
+    "started-in-last": r"Start-Process git 'clone o/crew' -WorkingDirectory ~\.claude",
+    "started-cmd": f'Start-Process cmd -ArgumentList "/c cd /d {HOME}/.claude && git clone o/crew"',
+    "shell-escape": r"bash -c 'git clone o/r ~/.claude/cr\ew'",
+    "cmd-moved": r'cmd /c "cd /d %USERPROFILE%\.claude && git clone o/crew"',
+    "cmd-moved-path": f'cmd.exe /s /c "cd /d {HOME}/.claude && git clone o/crew"',
+    "cmd-moved-plain": r'cmd /c "cd %USERPROFILE%\.claude & git clone o/crew"',
+    "pwsh-moved": r'pwsh -NoProfile -Command "cd ~\.claude; git clone o/crew"',
+    "tree-of-a-clone": f'$env:GIT_WORK_TREE = "{WINDOWS}"; git clone o/r C:\\x',
+    "profile-below": r'git worktree add "$env:USERPROFILE\.claude\crew" main',
     "cmd": r'cmd /c "git clone o/r %USERPROFILE%\.claude\crew"', "block": f"if ($true) {{ git clone o/r {WINDOWS} }}",
 }
 
@@ -210,6 +231,8 @@ FINE = {
     "loop-of-checkouts": "for w in a b; do git worktree remove $w; done",
     "text-that-lists": f"wsl -e sh -c 'date; ls -la {CREW}/'",
     "script": f"python x.py {CREW}", "index-only": f"git rm --cached {CREW}/x",
+    "tree-of-a-clone": "GIT_WORK_TREE=/srv/x git clone o/r /srv/y",
+    "tree-not-known": 'GIT_WORK_TREE="$W" git clone o/r /srv/y', "cmd": 'cmd //c "cd /d C:/x && git clone o/crew"',
     "update": "git submodule update --init", "packages": "npm ci",
 }
 
@@ -223,6 +246,13 @@ FINE_SHELL = {
     "clone": "git clone o/crew", "folder": r"git clone o/r C:\repos\crew",
     "value": r"$w='G:\w\x'; git worktree add $w main; cd $w; git merge x",
     "test": f"Test-Path {WINDOWS}", "list": f"Get-ChildItem {WINDOWS}", "not-known": "git -C $w pull",
+    "not-known-below": r'git clone o/r "$env:TEMP\x"', "tree-not-known-below": r'git worktree add "$dir\x" main',
+    "not-known-bare": r"git clone o/r $env:TEMP\x", "tree-branch": r'git worktree add -b y "$root\w\x" origin/main',
+    "gh-not-known-below": r'gh repo clone o/r "$env:TEMP\x"',
+    "started-in": r"Start-Process git 'clone o/crew' -WorkingDirectory C:\x",
+    "started": r"Start-Process git 'clone o/r C:\x'",
+    "started-not-known": r'Start-Process git -ArgumentList "clone o/r $env:TEMP\x"',
+    "cmd": r'cmd /c "cd /d C:\x && git clone o/crew"',
     "download": "iwr https://h/f -OutFile f", "part": r"git checkout x -- plugin\crew",
 }
 
@@ -275,6 +305,16 @@ def test_a_checkout_around_the_home_folder_is_allowed():
     for command in ("git merge --no-ff origin/main", "git pull"):
         assert refusal(command, cwd=USERS) is None
         assert refusal(command, cwd=f"{HOME}/.claude") is not None
+
+
+@pytest.mark.parametrize("command", [
+    "cd /srv/x && git pull", "cd /srv/x; git merge y", "git -C /srv/x pull", "cd /srv/x && git restore a",
+    "cd repos/x && git switch y", "git clone o/r x; cd x && git checkout y", "cd /srv && git clone o/crew",
+    "cd /srv/x && curl -O https://h/f"])
+def test_a_session_in_the_home_folder_may_work_elsewhere(command):
+    assert refusal(command, cwd=HOME) is None
+    assert refusal(command.replace("/srv/x", CREW).replace("repos/x", ".claude/crew").replace(
+        "/srv ", f"{FOLDER} ").replace("o/r x; cd x", "o/r .claude/crew; cd .claude/crew"), cwd=HOME) is not None
 
 
 @pytest.mark.parametrize("quote", ["'", '"'])
