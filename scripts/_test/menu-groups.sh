@@ -21,6 +21,10 @@ set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SCRIPT="$REPO/scripts/install-prerequisites.sh"
+# CLDDEV-336: this suite tests the installers' own selection code, which a single
+# downloaded file and a machine without Python still run. Routing to the shared
+# Python module is covered by installer-selection.py.
+export INSTALL_SHELL_SELECTION=1
 PASS=0
 FAIL=0
 red()   { printf '\033[31m%s\033[0m\n' "$1"; }

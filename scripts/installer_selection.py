@@ -1,17 +1,22 @@
 #!/usr/bin/env python3
 """Works out what install-prerequisites.{sh,ps1} would install, for both of them.
 
-NOT ROUTED YET (CLDDEV-336): neither installer calls this file, so it changes
-nothing for a user. It is the first part of the core the two will share, held to
-both by scripts/_test/installer-selection.py, which runs the real installers and
-compares every line. The installers must keep working from one downloaded file and
-without Python, so how this reaches them is a later change.
+Both installers call it, in a clone of this repository only (CLDDEV-336): with
+--all, --select or a non-interactive run, and a Python that starts, the selection is
+read back from `--plan`. From one downloaded file, without Python, or on any doubt
+they run their own selection code, so that code stays; the two are held together by
+scripts/_test/installer-selection.py, which compares every line.
+INSTALL_SHELL_SELECTION=1 makes an installer use its own code.
 
     python3 scripts/installer_selection.py scripts/install-prerequisites.sh \\
         --select 1,3,7-9 --group own-skills=drata,1-2
 
 prints what that installer's dry run prints for the same choice, less the colours
 and the closing dry-run line. It installs nothing and starts no process.
+
+`--plan` prints what an installer applies instead, one tab-separated record a line:
+`out`/`err` and a message, `row` and a menu key, `pick`, a menu key and one 0 or 1
+per item of that row, and a last line `end`, without which the plan is not used.
 
 The catalogue is read out of the installer named on the command line. A copy kept
 here would be a third one to keep in step, and it would not be what users get.
@@ -295,6 +300,14 @@ class Planner:
             self.selected &= {"prereqs", "cli"}
             self.say(f"Narrowed to prerequisites + CLI ({style.narrow_flag}).")
 
+    def plan(self):
+        records = [("out" if stream == "stdout" else "err", text) for stream, text in self.lines]
+        records += [("row", entry.key) for entry in self.catalogue.menu
+                    if entry.key in self.selected]
+        records += [("pick", group.menu_key, "".join("1" if e.on else "0" for e in group.entries))
+                    for group in self.catalogue.groups]
+        return ["\t".join(record) for record in records]
+
     def show(self):
         chosen = [entry for entry in self.catalogue.menu if entry.key in self.selected]
         self.say("")
@@ -335,6 +348,7 @@ def main(argv=None):
     parser.add_argument("--select", default="")
     parser.add_argument("--non-interactive", action="store_true")
     parser.add_argument("--skip-bootstrap", action="store_true")
+    parser.add_argument("--plan", action="store_true", help="print records for an installer")
     parser.add_argument("--group", action="append", default=[], metavar="MENU-KEY=LIST")
     args = parser.parse_args(argv)
     if not (args.all or args.select or args.non_interactive):
@@ -349,6 +363,11 @@ def main(argv=None):
     if unknown:
         parser.error(f"no such group: {', '.join(sorted(unknown))}")
     planner.select(specs, args.all, args.select, args.skip_bootstrap)
+    if args.plan:
+        for record in planner.plan():
+            print(record)
+        print("end")
+        return 0
     planner.show()
     for stream, text in planner.lines:
         print(text, file=getattr(sys, stream))

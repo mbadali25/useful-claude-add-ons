@@ -55,6 +55,9 @@ Common switches:
                         but whose declared version did not (see 'content drift')
     -DryRun             work out and print the selection, then stop without
                         installing anything
+                        (in a clone with Python, a flag-driven selection is worked
+                        out by installer_selection.py; INSTALL_SHELL_SELECTION=1
+                        keeps it in this script)
     -SkipBootstrap      narrow the selection to prerequisites + the Claude Code CLI
     -InstallScope       scope for marketplace/plugin installs: user (default), project, local
                         (accepts -PluginHubScope as an alias for backward compatibility)
@@ -1737,6 +1740,90 @@ function Show-InstallMenu {
     Write-Host "  -Plugins (names, numbers, all, none)" -ForegroundColor DarkGray
 }
 
+function Invoke-SharedSelection {
+    # CLDDEV-336: in a clone of this repository, installer_selection.py settles a
+    # flag-driven selection. Under 'iex' there is no $PSCommandPath, and any doubt
+    # returns $false before anything changes, so Select-InstallItems stays.
+    param([hashtable]$Specs)
+    $ErrorActionPreference = 'Continue'
+    try {
+        if ($env:INSTALL_SHELL_SELECTION -eq '1' -or -not $PSCommandPath) { return $false }
+        # Only as this file under its own name, as in the .sh.
+        if ((Split-Path -Leaf $PSCommandPath) -ne 'install-prerequisites.ps1') { return $false }
+        $here = Split-Path -Parent $PSCommandPath
+        $module = Join-Path $here 'installer_selection.py'
+        $marker = Join-Path (Split-Path -Parent $here) '.claude-plugin/marketplace.json'
+        if (-not ((Test-Path -LiteralPath $module) -and (Test-Path -LiteralPath $marker))) { return $false }
+
+        $pyArgs = @($module, $PSCommandPath, '--plan')
+        if ($All) { $pyArgs += '--all' }
+        elseif ($Select) { $pyArgs += "--select=$Select" }
+        elseif ($NonInteractive) { $pyArgs += '--non-interactive' }
+        else { return $false }
+        if ($SkipBootstrap) { $pyArgs += '--skip-bootstrap' }
+        $typed = "$Select"
+        foreach ($group in $script:Groups) {
+            $spec = $Specs[$group.MenuKey]
+            if (-not $spec) { continue }
+            $pyArgs += "--group=$($group.MenuKey)=$spec"
+            $typed += " $spec"
+        }
+        # A leading zero or a very long number is read differently here and in Python.
+        if ($typed -match '(^|[^0-9])0[0-9]|[0-9]{10}') { return $false }
+        # Anything else (quotes, '*') reaches the two differently, so it stays here.
+        if ($typed -cnotmatch '^[A-Za-z0-9 ,._-]*\z') { return $false }
+
+        $python = $null
+        foreach ($name in @('python3', 'python', 'py')) {
+            $found = Get-Command $name -CommandType Application -ErrorAction SilentlyContinue |
+                Select-Object -First 1
+            if (-not $found) { continue }
+            $null = & $found.Source -I -c 'import sys; sys.exit(sys.version_info < (3, 6))' 2>$null
+            if ($LASTEXITCODE -eq 0) { $python = $found.Source; break }
+        }
+        if (-not $python) { return $false }
+        $plan = @(& $python -I @pyArgs 2>$null)
+        if ($LASTEXITCODE -ne 0 -or $plan.Count -eq 0 -or $plan[-1] -cne 'end') { return $false }
+
+        # Read it all before applying any of it: each record must fit this script's catalogue.
+        $rows = @($script:Catalog | ForEach-Object { $_.Key })
+        $records = @(foreach ($line in $plan) { , @($line -split "`t", 3) })
+        foreach ($record in $records) {
+            switch -CaseSensitive ($record[0]) {
+                'out' {}
+                'err' {}
+                'end' {}
+                'row' { if ($rows -cnotcontains $record[1]) { return $false } }
+                'pick' {
+                    $group = Get-Group $record[1]
+                    if (-not $group -or $record[2] -cnotmatch '^[01]+\z' -or
+                        $record[2].Length -ne @(Get-GroupCatalog $group).Count) { return $false }
+                }
+                default { return $false }
+            }
+        }
+        $script:Selected = @{}
+        foreach ($record in $records) {
+            switch -CaseSensitive ($record[0]) {
+                'row' { $script:Selected[$record[1]] = $true }
+                'pick' {
+                    $entries = @(Get-GroupCatalog (Get-Group $record[1]))
+                    for ($i = 0; $i -lt $entries.Count; $i++) {
+                        $entries[$i].Selected = ($record[2][$i] -eq [char]'1')
+                    }
+                }
+                { $_ -in 'out', 'err' } {
+                    if ($record[1].StartsWith('    WARN: ')) { Write-Warn2 $record[1].Substring(10) }
+                    else { Write-Host $record[1] -ForegroundColor DarkGray }
+                }
+            }
+        }
+        return $true
+    } catch {
+        return $false
+    }
+}
+
 function Select-InstallItems {
     $defaults = @($script:Catalog | Where-Object { $_.Default } | ForEach-Object { $_.Key })
     $everything = @($script:Catalog | ForEach-Object { $_.Key })
@@ -1746,6 +1833,7 @@ function Select-InstallItems {
     # -NonInteractive.
     $specs = @{ 'own-skills' = $Skills; 'team' = $Team; 'community' = $Community
                 'repo-plugins' = $Plugins; 'skill-sets' = $SkillSets }
+    if (Invoke-SharedSelection $specs) { return }
     foreach ($group in $script:Groups) {
         $spec = $specs[$group.MenuKey]
         if (-not $spec) { continue }

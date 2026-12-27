@@ -45,6 +45,9 @@
 #                         but whose declared version did not (see 'content drift')
 #   --dry-run             work out and print the selection, then stop without
 #                         installing anything
+#                         (in a clone with Python, a flag-driven selection is worked
+#                         out by installer_selection.py; INSTALL_SHELL_SELECTION=1
+#                         keeps it in this script)
 #   --skip-bootstrap      narrow the selection to prerequisites + the Claude Code CLI
 #   --scope <scope>       scope for marketplace/plugin installs: user|project|local (default: user)
 #   --obsidian-repo-root <dir>
@@ -67,6 +70,12 @@
 # not indent the body. scripts/_test/menu-groups.sh case 9 goes red without it.
 {
 set -uo pipefail
+
+# The file this script is run or sourced from, set only when that is certain. Inside a
+# function bash can fill BASH_SOURCE with $0 although there is no file, and an eval can
+# put this top level inside one, so anywhere in a function it stays empty.
+SCRIPT_FILE=""
+[ -n "${FUNCNAME[*]-}" ] || SCRIPT_FILE="${BASH_SOURCE[0]:-}"
 
 # Under the documented one-liner - 'curl -fsSL ... | bash' - the script itself arrives
 # on stdin, so a bare 'read' consumes the next line of the script instead of the user's
@@ -2174,8 +2183,85 @@ show_menu() {
   printf '\033[90m  --plugins (names, numbers, all, none)\033[0m\n'
 }
 
+# CLDDEV-336: in a clone of this repository, installer_selection.py settles a
+# flag-driven selection. It is not reached from one downloaded file or without Python,
+# and any doubt returns 1 before anything changes, so the code below stays.
+shared_selection() {
+  local self="$SCRIPT_FILE" here py="" candidate plan tag name bits gi i n prefix
+  local specs="" spec args=() differs='(^|[^0-9])0[0-9]|[0-9]{10}'
+  self="${self//\\//}"     # Git Bash is often handed C:\...\install-prerequisites.sh
+  # Only as this file under its own name: otherwise $self is empty (see SCRIPT_FILE),
+  # and nothing in the current directory is to be used.
+  [ "${self##*/}" = "install-prerequisites.sh" ] || return 1
+  [ "${INSTALL_SHELL_SELECTION:-0}" != "1" ] && [ -f "$self" ] || return 1
+  here="$(cd "$(dirname "$self")" && pwd)" || return 1
+  [ -f "$here/installer_selection.py" ] && [ -f "$here/../.claude-plugin/marketplace.json" ] \
+    || return 1
+  if [ "$SELECT_ALL" -eq 1 ]; then args+=(--all)
+  elif [ -n "$SELECT_SPEC" ]; then args+=("--select=$SELECT_SPEC")
+  elif [ "$NON_INTERACTIVE" -eq 1 ]; then args+=(--non-interactive)
+  else return 1
+  fi
+  [ "$SKIP_BOOTSTRAP" -eq 1 ] && args+=(--skip-bootstrap)
+  for gi in "${!GROUP_PREFIXES[@]}"; do
+    eval "spec=\"\${GROUP_SPEC_${GROUP_PREFIXES[$gi]}}\""
+    [ -n "$spec" ] || continue
+    args+=("--group=${GROUP_MENU_KEYS[$gi]}=$spec")
+    specs="$specs $spec"
+  done
+  # A leading zero or a very long number is read differently here and in Python.
+  [[ "$SELECT_SPEC $specs" =~ $differs ]] && return 1
+  # Anything else (quotes, '*') reaches the two differently, so it stays here.
+  ( LC_ALL=C; case "$SELECT_SPEC$specs" in *[!A-Za-z0-9\ ,._-]*) exit 1 ;; esac ) || return 1
+  for candidate in python3 python py; do
+    have "$candidate" \
+      && "$candidate" -I -c 'import sys; sys.exit(sys.version_info < (3, 6))' </dev/null >/dev/null 2>&1 \
+      && { py="$candidate"; break; }
+  done
+  [ -n "$py" ] || return 1
+  plan="$("$py" -I "$here/installer_selection.py" "$here/${self##*/}" --plan "${args[@]}" \
+    </dev/null 2>/dev/null)" || return 1
+  plan="${plan//$'\r'/}"
+  [ "${plan##*$'\n'}" = "end" ] || return 1
+  # Read it all before applying any of it: each record must fit this script's catalogue.
+  while IFS=$'\t' read -r tag name bits; do
+    case "$tag" in
+      out|err|end) ;;
+      row) case " ${MENU_KEYS[*]} " in *" $name "*) ;; *) return 1 ;; esac ;;
+      pick)
+        prefix=""
+        for gi in "${!GROUP_MENU_KEYS[@]}"; do
+          [ "${GROUP_MENU_KEYS[$gi]}" = "$name" ] && prefix="${GROUP_PREFIXES[$gi]}"
+        done
+        [ -n "$prefix" ] && [ "${#bits}" -eq "$(group_count "$prefix")" ] || return 1
+        case "$bits" in *[!01]*) return 1 ;; esac ;;
+      *) return 1 ;;
+    esac
+  done <<< "$plan"
+  SELECTED=""
+  while IFS=$'\t' read -r tag name bits; do
+    case "$tag" in
+      out)
+        case "$name" in
+          "    WARN: "*) warn "${name#    WARN: }" ;;
+          *) printf '\033[90m%s\033[0m\n' "$name" ;;
+        esac ;;
+      err) warn "${name#    WARN: }" >&2 ;;
+      row) selection_add "$name" ;;
+      pick)
+        for gi in "${!GROUP_MENU_KEYS[@]}"; do
+          [ "${GROUP_MENU_KEYS[$gi]}" = "$name" ] || continue
+          prefix="${GROUP_PREFIXES[$gi]}"
+          n="${#bits}"
+          for (( i=0; i<n; i++ )); do group_set "$prefix" "$i" "${bits:i:1}"; done
+        done ;;
+    esac
+  done <<< "$plan"
+}
+
 select_install_items() {
   local answer="" gi prefix spec
+  shared_selection && return 0
   # A --<group> spec is a non-interactive answer in its own right: it settles that
   # group's list before anything is drawn, so it composes with --all and
   # --non-interactive.
