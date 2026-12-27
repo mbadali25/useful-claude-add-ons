@@ -37,6 +37,7 @@ read, and its segment counts as a run.
 """
 import json
 import re
+import threading
 
 import pytest
 
@@ -678,6 +679,7 @@ def quoted_json(size, before, quote, after):
 SINGLE = ("Bash", "curl -d ", "'", " $URL")
 DOUBLE = ("Bash", "curl -d ", '"', " $URL")
 PS_SINGLE = ("PowerShell", "Invoke-RestMethod -Body ", "'", " $u")
+DOUBLE_UNITS = 2.6
 
 
 # An ordinary upload of a large body: 15.3 s (Bash) and 15.9 s (PowerShell) before,
@@ -695,13 +697,27 @@ def test_a_large_quoted_json_body_is_allowed_well_inside_the_guard_cap(tool, bef
     if quote == "'":
         assert _check_cost(tool, commands.get) is None
         return
-    # On GitHub's runners clean code reads 6.0 to 6.9 of these units, and 8.0 or more with four
-    # `sorted(reading)` calls or the slow pattern below planted. In `_check_cost`'s units clean code
-    # read 4.0 to 6.2 there and the planted faults from 5.4, so no limit told them apart (CLDDEV-322).
     assert cpu_growth(lambda size: refusal(tool, commands[size])) <= 8.0
     cost = scan_units(lambda: refusal(tool, commands[4]), commands[4])
-    assert cost <= 7.6, cost
+    assert cost <= DOUBLE_UNITS, cost
     assert refusal(tool, commands[4]) is None
+
+
+# Sorting runs no more lines of the guard and no regex, so only the cost shows it, and in another thread
+# only a clock of the whole process does.
+@pytest.mark.wallclock
+def test_sorting_in_a_thread_is_seen_on_an_allowed_large_quoted_json_body(monkeypatch):
+    command, judged = quoted_json(4, *DOUBLE[1:]), scope_guard._trust_reading_refusal  # pylint: disable=protected-access
+
+    def slow(reading, *rest):
+        thread = threading.Thread(target=lambda: [sorted(reading) for _ in range(4)])
+        thread.start()
+        thread.join()
+        return judged(reading, *rest)
+
+    monkeypatch.setattr(scope_guard, "_trust_reading_refusal", slow)
+    cost = scan_units(lambda: refusal("Bash", command), command)
+    assert cost > DOUBLE_UNITS, cost
 
 
 # The slowest regex here reads 9 to 13 times slower than a plain one, and the pattern planted
