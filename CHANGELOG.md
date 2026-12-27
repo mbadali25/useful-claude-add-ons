@@ -264,6 +264,11 @@ read entries under any `## [` heading.
 - gizmoduck 0.5.11: re-bump only - not set by the CLDDEV-332 branch: main set it (commit bdc957d28) and the branch carried it until merging main's gizmoduck 0.5.12, so the check reads it as this branch's
 - gizmoduck 0.5.11: re-bump only - the version this branch carried from main before main moved to 0.5.12; the branch changes nothing in gizmoduck under 0.5.11
 
+### Fixed - crew 2.0.23: a lone slash in a Python here-document is not the drive root
+
+- **Summary.** `crew` 2.0.23: the scope guard no longer refuses a harmless command because its quoted Python here-document holds a `/` or backslash standing alone, as in a path join or prose.
+- The slash is blanked only for the machine-config check, and only when the body parses as Python, imports a short safe list, names no config, home or environment, joins paths from literals, and the rest of the command cannot run it another way. Anything else is judged as before.
+
 ### Changed - crew 2.0.21 - CLDDEV-332: resolve-tools' map reader and report are Python
 
 - **Summary.** `crew` 2.0.21: `resolve-tools.sh` now reads the verify map and writes its table in Python, and says so and exits 1 when no working Python 3.6+ is found.

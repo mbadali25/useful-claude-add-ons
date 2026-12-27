@@ -370,7 +370,76 @@ STILL_REFUSED = {
         'from pathlib import Path\np = Path("x") / (".cla" + "ude") / "a.txt"\n'),
     "path-join-to-a-directory": _stdin_python('from pathlib import Path\np = Path("x") / "sub"\n'),
     "not-python": _stdin_python('x = a / "b.txt" )\n'),
+    "root-string-with-spaces": _stdin_python('from pathlib import Path\nPath(" / ")\n'),
+    "root-path-two-parts": _stdin_python('from pathlib import Path\nPath("/", "x.txt")\nn = "a / b"\n'),
+    "path-replace": _stdin_python('from pathlib import Path\nPath("e").replace("d")\nn = "a / b"\n'),
+    "import-alias": _stdin_python('from pathlib import Path as P\nn = "move a / b"\n'),
+    "dotted-import": _stdin_python('import os.path\nn = "move a / b"\n'),
+    "exec-call": _stdin_python('exec("x=1")\nn = "move a / b"\n'),
+    "escaped-protected-name": _stdin_python('n = "move to / .cla\\x75de"\n'),
+    "encoding-cookie": _saved_python('# coding: utf-7\nn = "move a / b"\n'),
+    "saved-then-sourced": _saved_python('n = "move a / b"\n') + ". $D/build.py\n",
+    "saved-then-copied": _saved_python('n = "move a / b"\n') + "cp $D/build.py x.sh\n",
+    "saved-piped": _saved_python('n = "move a / b"\n').replace("data.json\n", "data.json | bash\n"),
+    "body-writes-a-script-then-run": _stdin_python(
+        'from pathlib import Path\nPath("x.sh").write_text("cp -r e / ")\n') + "bash x.sh\n",
+    "python-env-prefix": _stdin_python('n = "move a / b"\n').replace("python -", "PYTHONPATH=x python -"),
+    "second-heredoc": _stdin_python('n = "move a / b"\n') + "bash <<'END'\ncp -r evil / \nEND\n",
+    "quote-hides-a-line": _stdin_python('n = "a / b"\n') + 'echo "\n# "; bash x.sh\n',
+    "startup-file": _saved_python('n = "move a / b"\n').replace("build.py", "conftest.py"),
+    "even-quotes-hide-a-run": _stdin_python('n = "a / b"\n') + "echo \"'\" '\n# '; bash x.sh\n",
+    "escaped-quote-hides-a-run": _stdin_python('n = "a / b"\n') + "echo \\' '\n# '; bash x.sh\n",
+    "import-after-a-write": _stdin_python(
+        'from pathlib import Path\nPath("x").write_text("a / b")\nimport csv\n'),
+    "writes-a-code-file": _stdin_python('from pathlib import Path\nPath("csv.py").write_text("a / b")\n'),
+    "saved-run-twice": _saved_python('n = "move a / b"\n') + "python $D/build.py\n",
+    "path-copy-into": _stdin_python('from pathlib import Path\nPath("e").copy_into("a / b"[2])\n'),
+    "path-move": _stdin_python('from pathlib import Path\nPath("e").move("a / b"[2])\n'),
+    "replace-keyword": _stdin_python('from pathlib import Path\nPath("e").replace(target="d")\nn = "a / b"\n'),
+    "replace-on-the-class": _stdin_python(
+        'from pathlib import Path\nPath.replace(Path("e"), "d")\nn = "a / b"\n'),
+    "replace-as-a-value": _stdin_python(
+        'from pathlib import Path\nf = Path("e").replace\nf("d")\nn = "a / b"\n'),
+    "class-alias": _stdin_python('from pathlib import Path\nP = Path\nP.replace(x, y)\nn = "a / b"\n'),
+    "ampersand-redirect": 'echo "import x" &> $D/build.py\n' + _saved_python('n = "move a / b"\n'),
+    "redirect-after-save": _saved_python('n = "move a / b"\n') + "echo x &> $D/build.py\n",
+    "variable-changed": _saved_python('n = "move a / b"\n').replace("python $D", "D=other\npython $D"),
+    "cd-before-run": _saved_python('n = "move a / b"\n').replace("python $D", "cd sub\npython $D"),
+    "replace-on-a-dotted-class": _stdin_python(
+        'import pathlib\npathlib.Path.replace(pathlib.Path("e"), "d")\nn = "a / b"\n'),
+    "dotted-class-alias": _stdin_python('import pathlib\nP = pathlib.Path\nn = "move a / b"\n'),
+    "match-reads-an-attribute": _stdin_python(
+        'from pathlib import Path\nmatch Path("e"):\n    case object(move=f):\n        f("a / b"[2])\n'),
+    "appended-script": _saved_python('n = "move a / b"\n').replace("cat >", "cat >>"),
+    "default-assignment-after": _saved_python('n = "move a / b"\n').replace(
+        "python $D", "echo ${D:=other}\npython $D"),
+    "indexed-slash-then-glob": _stdin_python(
+        'from pathlib import Path\nfor p in Path("a / b"[2]).glob("*"):\n    p.unlink()\n'),
+    "indexed-slash-rglob": _stdin_python(
+        'from pathlib import Path\nprint(list(Path("a / b"[2]).rglob("*")))\n'),
+    "parents-chdir": _stdin_python('from pathlib import Path\nx = Path.cwd().parents\nn = "a / b"\n'),
+    "open-to-write": _stdin_python('open("a / b"[2] + "x", "w")\n'),
+    "builtin-shadowed-late": _stdin_python('if 0:\n    open = 1\nopen("x", "w")\nn = "a / b"\n'),
+    "writes-a-data-file": _stdin_python(
+        'from pathlib import Path\n(Path("x") / "out.html").write_text("a / b")\n'),
+    "single-quoted-dest": _saved_python('n = "move a / b"\n').replace("> $D/build.py", "> '$D/build.py'"),
+    "single-quoted-run": _saved_python('n = "move a / b"\n').replace("python $D/build.py", "python '$D/build.py'"),
+    "bracket-arithmetic": _saved_python('n = "move a / b"\n').replace("python $D", "echo $[D=5]\npython $D"),
+    "substring-arithmetic": _saved_python('n = "move a / b"\n').replace("python $D", "echo ${x:D++}\npython $D"),
 }
+
+
+@pytest.mark.parametrize("command", [
+    _stdin_python('n = "a / b".replace("a", "c")\nprint(n)\n'),
+    "D=out\n" + _saved_python('import json\nprint("a / b")\n') + "ls $D 2>/dev/null\n",
+    _saved_python('print("a / b")\n').replace("> $D/build.py", '> "$D/build.py"'),
+    _saved_python('print("a / b")\n').replace("python $D/build.py", 'python "${D}"/build.py').replace(
+        "> $D/build.py", "> ${D}/build.py").replace('"${D}"/build.py', '"${D}/build.py"'),
+], ids=["str-replace", "assignment-before-and-quiet-after", "double-quoted-dest", "double-quoted-run"])
+def test_ordinary_python_around_a_lone_slash_is_allowed(command, tmp_path):
+    payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(tmp_path)}
+
+    assert scope_guard.trust_refusal(payload) is None
 
 
 @pytest.mark.parametrize("command", STILL_REFUSED.values(), ids=STILL_REFUSED.keys())

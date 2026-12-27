@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.23**: A lone slash in a Python here-document is not the drive root. `crew` 2.0.23: the scope guard no longer refuses a harmless command because its quoted Python here-document holds a `/` or backslash standing alone, as in a path join or prose.
 - **crew 2.0.21 - CLDDEV-332**: Resolve-tools' map reader and report are Python. `crew` 2.0.21: `resolve-tools.sh` now reads the verify map and writes its table in Python, and says so and exits 1 when no working Python 3.6+ is found.
-- **crew 2.0.20 - CLDDEV-289**: A file on another drive no longer drops the context. On Windows, reading a file on a different drive from the repo no longer leaves that event without crew's context.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

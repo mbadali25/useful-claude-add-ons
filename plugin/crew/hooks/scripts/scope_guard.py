@@ -2366,16 +2366,14 @@ def _wildcard_script_refusal(text, runs_by_segment, tool=None, loops_are_data=Fa
 # shell arguments. Python may read stdin or a literal, non-startup .py file named
 # only in plain Python runs. Keep judging bodies that may launch code or import by
 # name. The other trust checks still see the Python program in full.
-_HEREDOC_OPEN_RE = re.compile(r"<<(-?)[ \t]*(['\"])([A-Za-z_][A-Za-z0-9_]*)\2([^\n]*)\n")
-_AUTO_PYTHON = {"conftest.py", "sitecustomize.py", "usercustomize.py", "__init__.py", "__main__.py"}
+_HEREDOC_OPEN_RE = scope_data.HEREDOC_OPEN_RE
+_AUTO_PYTHON = scope_data.AUTO_PYTHON
 _PROSE_EXTENSIONS = frozenset({"md", "txt", "json", "yml", "yaml", "log", "csv", "html",
                                "diff", "patch"})
 _LITERAL_DEST_RE = re.compile(r"[^\s$`*?\[\]{}()<>|;&\\\"'~%!]+")
-_CAT_DEST_RE = re.compile(r"cat\s+>>?\s*(?:\"([^\"\n]+)\"|'([^'\n]+)'|(\S+))\s*")
-_PY_STDIN_RE = re.compile(
-    r"(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:python[0-9.]*|py|pypy[0-9.]*)(?:\.exe)?"
-    r"(?:\s+-(?:I|B|u|E|s|S|3|IB|BI))*\s*(?:\s-)?\s*", re.IGNORECASE)
-_STDIN_TAIL_RE = re.compile(r"\s*(?:2>&1\s*)?")
+_CAT_DEST_RE = scope_data.CAT_DEST_RE
+_PY_STDIN_RE = scope_data.PY_STDIN_RE
+_STDIN_TAIL_RE = scope_data.STDIN_TAIL_RE
 _ASSIGN_VALUE_RE = r"(?:\"([^\"\n$`]*)\"|'([^'\n]*)'|([^\s;&|\"'$`()<>]+))"
 
 
@@ -3006,7 +3004,7 @@ def _trust_reading_refusal(command, written=None, tool=None, cwd=None, deep=None
         plain = plain or scope_data.runs_only_tests(command)
     if deep:
         return _trust_scan_refusal(command, plain, tool, written)
-    changed = _machine_config_refusal(command, written, tool, cwd)
+    changed = _machine_config_refusal(*scope_data.config_reading(command, written, tool, _joined), tool, cwd)
     if changed:
         return changed
     for text in dict.fromkeys((command, _QUOTE_RE.sub("", command))):

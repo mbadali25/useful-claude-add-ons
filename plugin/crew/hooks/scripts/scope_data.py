@@ -19,6 +19,8 @@ What is only data is found here, and nothing is run:
 * `drive_path`, `without_cmd_switches`, `reads_msys_paths`: which words Git Bash reads as a drive (CLDDEV-328).
 * `reaches`: whether bash surely gets to a place in the command outside comments, quotes and
   here-document bodies, so that a here-document opener there is one (CLDDEV-248).
+* `without_body_slashes`: the lone slashes of an inert Python here-document, which are not the
+  drive root to the machine-config check.
 
 A command is read only when all of it is plain: literal words, separators, `2>/dev/null`,
 and variables it has itself set to one plain word (or `$HOME`). Anything else (a substitution,
@@ -27,11 +29,22 @@ inherited or special variable such as `$BASH_EXECUTION_STRING`, which holds the 
 text) gives no reading, and the guard then judges the whole command as before. So does any
 program not listed here: every list is an allowlist, and what is not on it is not data.
 """
+import ast
+import builtins
 import itertools
 import os
 import posixpath
 import re
 import time
+
+# The here-document shapes scope_guard.py and `without_body_slashes` share.
+HEREDOC_OPEN_RE = re.compile(r"<<(-?)[ \t]*(['\"])([A-Za-z_][A-Za-z0-9_]*)\2([^\n]*)\n")
+AUTO_PYTHON = {"conftest.py", "sitecustomize.py", "usercustomize.py", "__init__.py", "__main__.py"}
+CAT_DEST_RE = re.compile(r"cat\s+>>?\s*(?:\"([^\"\n]+)\"|'([^'\n]+)'|(\S+))\s*")
+PY_STDIN_RE = re.compile(
+    r"(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:python[0-9.]*|py|pypy[0-9.]*)(?:\.exe)?"
+    r"(?:\s+-(?:I|B|u|E|s|S|3|IB|BI))*\s*(?:\s-)?\s*", re.IGNORECASE)
+STDIN_TAIL_RE = re.compile(r"\s*(?:2>&1\s*)?")
 
 TEXT_ONLY_LIMIT = 50_000  # characters of a command read here or by the text-only rule
 ASSIGNMENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
@@ -1818,3 +1831,231 @@ def _may_name_config(command, powershell, budget):
                     _Operands(program, words), folders, names, budget):
                 return True
     return False
+
+
+# A `/` or backslash standing alone in a Python body is division, prose or an escape, yet the
+# guard's machine-config check reads it as a shell word naming the drive root. It is blanked, for
+# that check only, when the whole command and the body are ones that cannot act on the root.
+_LONE_SLASH_RE = re.compile(r"""(?<![^\s'"`;&|<>()=,])[/\\]+(?![^\s'"`;&|<>()=,])""")
+_SAFE_MODULES = frozenset({"json", "pathlib", "re"})
+# The body may only read and print. These are allowlists: a name, attribute or statement not
+# here (every write, delete, move, listing and `open`) leaves the body judged as before.
+_READ_BUILTINS = frozenset({
+    "abs", "all", "any", "bool", "dict", "enumerate", "float", "int", "len", "list", "max", "min",
+    "print", "range", "repr", "reversed", "round", "set", "sorted", "str", "sum", "tuple", "zip"})
+_READ_ATTRIBUTES = frozenset({
+    "Path", "parent", "name", "stem", "suffix", "read_text", "read_bytes", "exists", "is_file",
+    "loads", "dumps", "search", "match", "fullmatch", "findall", "finditer", "sub", "escape",
+    "compile", "group", "groups", "split", "splitlines", "strip", "lstrip", "rstrip", "join",
+    "startswith", "endswith", "lower", "upper", "count", "find", "replace", "append", "extend",
+    "items", "keys", "values", "get"})
+_UNREAD_STATEMENTS = ("FunctionDef", "AsyncFunctionDef", "ClassDef", "Lambda", "Match", "With",
+                      "AsyncWith", "Delete", "Global", "Nonlocal")
+_UNSAFE_PYTHON_TEXT = ("claude", "crew", "config.json", "home", "expanduser", "expandvars",
+                       "environ", "getenv", "userprofile", "~")
+_ROOT_STRING_RE = re.compile(r"\s*[/\\][/\\.]*\s*")
+_LITERAL_FILE_RE = re.compile(r"[\w.-]*\.[A-Za-z0-9]+")
+_PYTHON_BODY_LIMIT = 100_000
+_QUIET_STAGE_RE = re.compile(
+    r"(?:cd|mkdir|ls|echo|wc)(?:[ \t].*)?|(?!PATH=|PYTHON)[A-Za-z_]\w*=[^\s\"'$`]*")
+_LATE_QUIET_RE = re.compile(r"(?:mkdir|ls|echo|wc)(?:[ \t].*)?")  # no `cd`, no assignment
+# Only a whole `2>&1` or a discard; `&>file` and `>&file` write a file and stay refused.
+_QUIET_REDIRECT_RE = re.compile(r"(?<!\S)(?:\d*>&\d+|\d*>>?[ \t]*/dev/null)(?![^\s;&])")
+_SCRIPT_DEST_RE = re.compile(r"(?:\$[A-Za-z_]\w*|\$\{[A-Za-z_]\w*\})?[\w./-]+\.py")
+_PY_FLAGS = frozenset({"-I", "-B", "-u", "-E", "-s", "-S", "-IB", "-BI", "-3"})
+
+
+def _literal_joins(tree):
+    """True when every `/` in `tree` divides by a number, or joins string literals and the
+    last of a chain is a file name with an extension."""
+    inner = {id(node.left) for node in ast.walk(tree)
+             if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div)}
+    for node in ast.walk(tree):
+        if not (isinstance(node, (ast.BinOp, ast.AugAssign)) and isinstance(node.op, ast.Div)):
+            continue
+        right = node.right if isinstance(node, ast.BinOp) else node.value
+        if not isinstance(right, ast.Constant):
+            return False
+        if type(right.value) in (int, float):
+            continue
+        if not isinstance(right.value, str) or (
+                id(node) not in inner and not _LITERAL_FILE_RE.fullmatch(right.value)):
+            return False
+    return True
+
+
+def _unsafe_python_node(node, names):
+    """True for a node that alone makes a Python body unsafe. `names` are those it may load."""
+    if type(node).__name__ in _UNREAD_STATEMENTS:
+        return True
+    if isinstance(node, ast.Import):
+        return any(n.asname or n.name not in _SAFE_MODULES for n in node.names)
+    if isinstance(node, ast.ImportFrom):
+        return node.level != 0 or node.module not in _SAFE_MODULES or any(
+            n.asname or n.name not in _READ_ATTRIBUTES for n in node.names)
+    if isinstance(node, ast.Name):
+        if isinstance(node.ctx, ast.Load):
+            return node.id not in names
+        return node.id.startswith("__") or node.id in _READ_BUILTINS or hasattr(builtins, node.id)
+    if isinstance(node, ast.Attribute):
+        return node.attr not in _READ_ATTRIBUTES or not isinstance(node.ctx, ast.Load)
+    if isinstance(node, ast.Call):
+        func = node.func
+        return not isinstance(func, ast.Attribute) and getattr(func, "id", "") not in {*_READ_BUILTINS, "Path"}
+    if isinstance(node, ast.Constant) and isinstance(node.value, (str, bytes)):
+        value = node.value if isinstance(node.value, str) else node.value.decode("latin-1")
+        return bool(_ROOT_STRING_RE.fullmatch(value)) or any(
+            word in value.lower() for word in _UNSAFE_PYTHON_TEXT)
+    return False
+
+
+def _loadable_names(tree):
+    """The read-only builtins, the imports and the body's own variables."""
+    names = {*_READ_BUILTINS, "__file__", "__name__"}
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            names.update(n.name for n in node.names)
+        elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+            names.add(node.id)
+    return names
+
+
+def _text_replace(func, call):
+    """True for `text.replace(old, new[, count])`; `Path.replace(target)` moves a file."""
+    if not (isinstance(func, ast.Attribute) and func.attr == "replace") or call.keywords:
+        return False
+    if len(call.args) not in (2, 3) or any(isinstance(arg, ast.Starred) for arg in call.args):
+        return False
+    return not _named(func.value).endswith("Path")
+
+
+def _named(node):
+    """The last name of `Path` or `pathlib.Path`, or "" for anything else."""
+    return getattr(node, "attr", None) or getattr(node, "id", "")
+
+
+def _unsafe_python_use(tree):
+    """True for a use that depends on where a node sits: a path class passed around (`P = Path`
+    then `P.replace(a, b)` moves a file), or a `.replace` that is not a text one."""
+    used, replaces = set(), set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            used.add(id(node.func))
+            if _text_replace(node.func, node):
+                replaces.add(id(node.func))
+        elif isinstance(node, ast.Attribute):
+            used.add(id(node.value))
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Name, ast.Attribute)) and _named(node).endswith("Path") and id(node) not in used:
+            return True
+        if isinstance(node, ast.Attribute) and node.attr == "replace" and id(node) not in replaces:
+            return True
+    return False
+
+
+def _inert_python(body):
+    """True when `body` is Python that only reads and prints: allowlisted imports, names and
+    attributes, no config, home or environment named, and `/` joining only literals. False for
+    anything unsure, a body that writes a file included."""
+    lower = body.lower()
+    if len(body) > _PYTHON_BODY_LIMIT or any(word in lower for word in _UNSAFE_PYTHON_TEXT) \
+            or re.search(r"coding[:=]", "\n".join(lower.split("\n", 2)[:2])):
+        return False
+    try:
+        tree = ast.parse(body)
+        names = _loadable_names(tree)
+        return _literal_joins(tree) and not _unsafe_python_use(tree) \
+            and not any(_unsafe_python_node(node, names) for node in ast.walk(tree))
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return False
+
+
+def _quiet_stages(text):
+    """The simple commands of `text`, comment lines dropped, or None when a quote could run
+    past a line, or there is a redirect, substitution, group or pipe."""
+    lines = [line for line in text.split("\n") if not line.lstrip(" \t").startswith("#")]
+    # One quote kind, an even count and no backslash: every quote closes on its own line.
+    if any("\\" in line or ("'" in line and '"' in line)
+           or line.count("'") % 2 or line.count('"') % 2 for line in lines):
+        return None
+    text = _QUIET_REDIRECT_RE.sub(" ", "\n".join(lines))
+    # Only `$NAME` and `${NAME}`: `$[D=5]` and `${D:=x}` assign.
+    if re.search(r"[<>`()|]|\$(?![A-Za-z_]|\{[A-Za-z_]\w*\})", text):
+        return None
+    return [part.strip(" \t") for part in re.split(r"[;&\n]", text) if part.strip(" \t")]
+
+
+def _only_runs_python(before, after, script):
+    """True when every command around the here-document is a comment or a quiet command,
+    and, for a saved file (`script`), at most one later one is a plain Python run of it.
+    After the body nothing may move or reassign what `script` names."""
+    early, late = _quiet_stages(before), _quiet_stages(after)
+    if early is None or late is None or not all(map(_QUIET_STAGE_RE.fullmatch, early)):
+        return False
+    # In single quotes a `$` is text, in double quotes or bare it expands.
+    runs_as = {script, f'"{script}"'} | (set() if "$" in (script or "") else {f"'{script}'"})
+    runs = 0
+    for stage in late:
+        if _LATE_QUIET_RE.fullmatch(stage):
+            continue
+        words = stage.split()
+        if not (script and re.fullmatch(r"(?:python(?:3(?:\.[0-9]+)?)?|py|pypy)(?:\.exe)?", words[0])):
+            return False
+        args = words[1:]
+        while args and args[0] in _PY_FLAGS:
+            args = args[1:]
+        if not args or args[0] not in runs_as:
+            return False
+        runs += 1
+    return runs <= 1
+
+
+def without_body_slashes(written, tool):
+    """`written` with each lone slash blanked in the body of its one quoted here-document,
+    when that body is `_inert_python`, is read by Python from stdin or saved to a literal
+    `.py` file, and nothing else in the command could run it another way. Otherwise `written`."""
+    if tool != "Bash" or not isinstance(written, str) or "<<" not in written or "\r" in written:
+        return written
+    opened = HEREDOC_OPEN_RE.search(written)
+    if not opened or opened.group(1) or opened.group(4)[:1].strip(" \t;&|<>") \
+            or not (reaches(written, 0, opened.start(), True)
+                    and reaches(written, opened.start(4), opened.end() - 1, False)):
+        return written
+    start = opened.end()
+    end = re.compile(rf"^{re.escape(opened.group(3))}$", re.MULTILINE).search(written, start)
+    if not end:
+        return written
+    body = written[start:end.start()]
+    raw_head = stage_before(written, opened.start())
+    head, tail = stage_head(raw_head), opened.group(4)
+    before, after = written[:opened.start() - len(raw_head)], written[end.end():]
+    if "<<" in before or "<<" in after:
+        return written
+    script = None
+    if not (PY_STDIN_RE.fullmatch(head + " ") and STDIN_TAIL_RE.fullmatch(tail) and "=" not in head):
+        redirect = None
+        if head == "cat" or not tail.strip():
+            redirect = CAT_DEST_RE.fullmatch(head + " " + tail)
+        # `>>` keeps content nobody judged; a single-quoted `$D` is not the `$D` a run expands.
+        if not redirect or ">>" in head + tail or "$" in (redirect.group(2) or ""):
+            return written
+        script = next(g for g in redirect.groups() if g is not None)
+        parts = script.lower().split("/")
+        if not _SCRIPT_DEST_RE.fullmatch(script) or parts[-1] in AUTO_PYTHON \
+                or {".git", "hooks"}.intersection(parts):
+            return written
+    if not (_inert_python(body) and _only_runs_python(before, after, script)):
+        return written
+    blanked = _LONE_SLASH_RE.sub(lambda hit: " " * len(hit.group()), body)
+    return written[:start] + blanked + written[end.start():]
+
+
+def config_reading(reading, written, tool, joined):
+    """(`reading`, `written`) as the machine-config check judges them: the lone slashes of an
+    inert Python body blanked. A reading that is no `joined` copy of `written` stays whole."""
+    blanked = without_body_slashes(written, tool)
+    if blanked != written:
+        for whole, part in zip(joined(written), joined(blanked)):
+            if whole == reading:
+                return part, blanked
+    return reading, written
