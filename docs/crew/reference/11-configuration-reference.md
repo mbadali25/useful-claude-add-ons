@@ -537,6 +537,11 @@ function bodies and heredocs fed to a shell or an interpreter; behind `sudo`,
 `script -c`; and in PowerShell through
 `pwsh -Command`, `Invoke-Expression` of a literal and `& { }`.
 
+In PowerShell, `if`/`elseif`/`else`, `while`, `do` with `while` or `until`,
+`param` and `function` are read as control statements (CLDDEV-378): the commands
+in each condition and block are judged, and so is a command that follows the
+statement on the same line.
+
 `$(( ))` and `(( ))` are arithmetic and allowed, unless a command substitution
 is inside. When the inner `(` does not close straight onto the outer `)`, as in
 `echo "$((env); echo)"`, bash runs a subshell, and the commands in it are judged

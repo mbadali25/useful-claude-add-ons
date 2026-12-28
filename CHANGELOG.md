@@ -289,6 +289,12 @@ read entries under any `## [` heading.
 - crew 2.0.29: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 after main moved to 2.0.36; the change is recorded under crew 2.0.38.
 - crew 2.0.37: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 because the CLDDEV-332 providers branch already holds 2.0.37; the change is recorded under crew 2.0.38.
 
+### Fixed - crew 2.0.58 - CLDDEV-378: the environment guard reads PowerShell control statements
+
+- **Summary.** With the environment guard on, ordinary PowerShell `if`, `while`, `do`, `param` and `function` statements are no longer refused.
+- What is inside their conditions and blocks, and any command after them, is judged as before.
+- `plugin/crew/hooks/scripts/env_guard.py`; tests in `test_env_guard.py`; the crew README, configuration reference and guide describe it.
+
 ### Fixed - crew 2.0.45 - CLDDEV-356: the machine config can be read with sha256sum, cmp and diff
 
 - **Summary.** The scope guard no longer refuses a Bash command that only reads the machine crew config with `sha256sum`, `cmp` or `diff`, alone or piped to `head`.

@@ -420,6 +420,72 @@ def test_could_not_tell_powershell(command):
     assert "could-not-tell" in _kind(env_guard.findings(command, "powershell"))
 
 
+PS_CONTROL_ALLOW = [
+    "if (Test-Path a.txt) { 'yes' }",
+    "if ($LASTEXITCODE -ne 0) { exit 1 }",
+    "if($a){ 'b' }else{ 'c' }",
+    "if ($a) { 1 } elseif ($b) { 2 } else { 3 }",
+    "if ($a) { 1 }\nelseif($b) { 2 }\nelse { 3 }",
+    "$x = if ($a) { 1 } else { 2 }",
+    "while ($i -lt 3) { $i++ }",
+    "while($i -lt 3){ $i++ }",
+    "do { $i++ } while ($i -lt 3)",
+    "do{ $i++ }until($i -ge 3)",
+    "param($a, $b = 1)",
+    "param(\n  [string]$Path\n)\nWrite-Output $Path",
+    "function Get-Foo { 'a' }; Get-Foo",
+    "function Get-Foo($x) { $x }",
+    "function Get-Foo{ param($x) $x }",
+    "IF ($a) { 'b' } ELSE { 'c' }",
+]
+PS_CONTROL_BLOCK = [
+    "if (gci env:) { 1 }",
+    "if ($a) { gci env: }",
+    "if($a){1}else{gci env:}",
+    "if ($a) { 1 } elseif (gci env:) { 2 }",
+    "while (gci env:) { 1 }",
+    "while ($a) { Get-ChildItem env: }",
+    "do { gci env: } while ($a)",
+    "do { 1 } while (gci env:)",
+    "param($a = (gci env:))",
+    "function f { gci env: }",
+    "function f($x = (gci env:)) { 1 }",
+    "if ($a) { 1 } gci env:",
+    "if ($a) { 1 } else { 2 } Get-ChildItem env:",
+    "if ($a) { $env:FAKE_API_TOKEN }",
+    "if ($a) { 1 } $env:FAKE_API_TOKEN",
+]
+# Text that is not a whole control statement keeps the reading it had.
+PS_CONTROL_UNREAD = [
+    "if ($a) $x", "if ($a) { 1 } & $cmd", "function $n { 1 }",
+]
+
+
+@pytest.mark.parametrize("command", PS_CONTROL_ALLOW,
+                         ids=_ids(PS_CONTROL_ALLOW))
+def test_powershell_control_words_are_read(command):
+    assert env_guard.findings(command, "powershell") == []
+
+
+@pytest.mark.parametrize("command", PS_CONTROL_BLOCK,
+                         ids=_ids(PS_CONTROL_BLOCK))
+def test_powershell_control_words_still_judge_their_parts(command):
+    labels = env_guard.findings(command, "powershell")
+    assert labels and "could-not-tell" not in _kind(labels)
+
+
+@pytest.mark.parametrize("command", PS_CONTROL_UNREAD,
+                         ids=_ids(PS_CONTROL_UNREAD))
+def test_powershell_control_words_out_of_shape_are_refused(command):
+    assert "could-not-tell" in _kind(env_guard.findings(command, "powershell"))
+
+
+def test_powershell_control_reading_is_what_allows_them(monkeypatch):
+    monkeypatch.setattr(env_guard, "_ps_after_control", lambda words: words)
+    assert "could-not-tell" in _kind(env_guard.findings(
+        "if (Test-Path a.txt) { 'yes' }", "powershell"))
+
+
 def test_eight_deep_nesting_is_still_judged_not_could_not_tell():
     assert env_guard.findings(_nested(8), "bash") == ["env-dump:env"]
 

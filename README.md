@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.58 - CLDDEV-378**: The environment guard reads PowerShell control statements. With the environment guard on, ordinary PowerShell `if`, `while`, `do`, `param` and `function` statements are no longer refused.
 - **crew 2.0.45 - CLDDEV-356**: The machine config can be read with sha256sum, cmp and diff. The scope guard no longer refuses a Bash command that only reads the machine crew config with `sha256sum`, `cmp` or `diff`, alone or piped to `head`.
-- **crew 2.0.41 - CLDDEV-332**: The providers.sh report is Python. `crew` 2.0.41: `providers.sh` now writes its report in Python, and says so and exits 1 when no working Python 3.6+ is found.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

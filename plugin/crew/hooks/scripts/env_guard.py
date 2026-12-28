@@ -916,6 +916,32 @@ def _track_case(words, inside):
 _PS_VAR_RE = re.compile(r"(?:[A-Za-z_][\w]*:)?[A-Za-z_?][\w]*|[$?^_]")
 
 
+# PowerShell's control words and the groups each takes, in order: `(` and `{`
+# are required, `[` is an optional `{` block (`do {} while (c)` has none).
+_PS_CONTROL = {"if": "({", "elseif": "({", "while": "([", "until": "(",
+               "else": "{", "do": "{", "param": "(", "function": "{"}
+_PS_ASSIGN_OPS = frozenset(("=", "+=", "-=", "*=", "/=", "%=", "??="))
+_PS_FUNCTION_NAME_RE = re.compile(r"[\w.:\-]+")
+
+
+def _ps_splits(cur, word, closed, char):
+    """Whether `char` starts a new word of a control statement written without
+    spaces (`if($a){1}else{2}`). `cur` holds the statement's words so far,
+    `word` the text of the one being read, `closed` says it ends in a group."""
+    if not word:
+        return False
+    at = 2 if len(cur) > 1 and cur[1].raw in _PS_ASSIGN_OPS else 0
+    if len(cur) == at:  # the statement's first word
+        return char in "({" and word.lower() in _PS_CONTROL
+    head = cur[at].raw.lower()
+    if head not in _PS_CONTROL:
+        return False
+    if closed:
+        return char in "({" or char.isalpha()
+    return char in "({" and (word.lower() in _PS_CONTROL or
+                             (head == "function" and len(cur) == at + 1))
+
+
 class _PsReader:
     """A quote-aware reader for PowerShell: statements of pipeline elements of
     words. `code` collects the text outside single-quoted strings and
@@ -1001,15 +1027,16 @@ class _PsReader:
                 self.i += 1
                 self.code.append("&")
                 continue
-            cur.append(self._word(stop))
+            cur.append(self._word(stop, cur))
         end_stmt()
         self.nest -= 1
         return stmts
 
-    def _word(self, stop):
+    def _word(self, stop, cur=None):
         word = Word()
         start = self.i
         lit = []
+        closed_at = None  # where the last `( )` or `{ }` group ended
 
         def flush():
             if lit:
@@ -1021,6 +1048,9 @@ class _PsReader:
             if c in " \t\r\n;|" or (stop and c == stop) or c in ")}":
                 break
             if c == "&" and self._peek(1) == "&":
+                break
+            if cur is not None and _ps_splits(cur, self.s[start:self.i],
+                                              closed_at == self.i, c):
                 break
             if c == "`":
                 if self.i + 1 < self.n:
@@ -1053,12 +1083,14 @@ class _PsReader:
                 self.i += 2 if c in "@$" else 1
                 self.code.append("(")
                 word.parts.append(("sub", self.parse(stop=")")))
+                closed_at = self.i
                 continue
             if c == "{" or (c == "@" and self._peek(1) == "{"):
                 flush()
                 self.i += 2 if c == "@" else 1
                 self.code.append("{")
                 word.parts.append(("sub", self.parse(stop="}")))
+                closed_at = self.i
                 continue
             lit.append(c)
             self.code.append(c)
@@ -2558,7 +2590,6 @@ _PS_GETENV_NONLITERAL_RE = re.compile(
     r"\(\s*(?![\s'\")])", re.IGNORECASE)
 _PS_STARTINFO_RE = re.compile(r"\.\s*StartInfo\s*\.\s*Environment(?:Variables)?\b",
                               re.IGNORECASE)
-_PS_ASSIGN_OPS = frozenset(("=", "+=", "-=", "*=", "/=", "%=", "??="))
 
 
 def _ps_text(text, depth, ctx):
@@ -2592,6 +2623,41 @@ def _ps_word_secrets(word):
     return any(is_secret_name(n) for n in names)
 
 
+def _ps_is_group(word, opener):
+    """`word` is one whole `( )` or `{ }` group and nothing else."""
+    closer = ")" if opener == "(" else "}"
+    return (word.raw.startswith(opener) and word.raw.endswith(closer)
+            and len(word.parts) == 1 and word.parts[0][0] == "sub")
+
+
+def _ps_after_control(words):
+    """The words left once the control words that lead `words` are read off
+    with their groups. `_nested_parts` has already judged what is inside each
+    group. A statement not written in that shape is returned unread."""
+    at = 0
+    while at < len(words):
+        keyword = words[at].raw.lower()
+        groups = _PS_CONTROL.get(keyword)
+        if groups is None:
+            break
+        end = at + 1
+        if keyword == "function":
+            if end >= len(words) or \
+                    not _PS_FUNCTION_NAME_RE.fullmatch(words[end].raw):
+                break
+            end += 1
+            if end < len(words) and _ps_is_group(words[end], "("):
+                end += 1
+        for group in groups:
+            opener = "{" if group == "[" else group
+            if end < len(words) and _ps_is_group(words[end], opener):
+                end += 1
+            elif group != "[":
+                return words[at:]
+        at = end
+    return words[at:]
+
+
 def _ps_elem(words, first, depth, ctx):
     _nested_parts(words, depth, ctx, shell="powershell")
     _note_posix(words, ctx)
@@ -2602,6 +2668,7 @@ def _ps_elem(words, first, depth, ctx):
         assigned = True
     elif words and re.match(r"^\$[\w:{}]+\s*[+\-*/%?]?=", words[0].raw):
         return
+    words = _ps_after_control(words)
     if not words:
         return
     head = words[0]
