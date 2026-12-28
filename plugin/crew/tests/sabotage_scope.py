@@ -41,6 +41,13 @@ SCOPE_DATA_PY = os.path.join(_S, "scope_data.py")
 _RD = "tests/test_scope_guard_trust_readers.py::"
 
 SCOPE_MUTATIONS = (
+    ("a lost worktree record is read as the worktree's own repository", TICKET,
+     '        return git_dir if os.path.isdir(os.path.join(git_dir, "objects")) else None\n',
+     "        return git_dir\n",
+     _SG + "test_a_worktree_git_cannot_follow_is_could_not_tell[commondir-gone]"),
+    ("a git folder or a bare top is taken for no answer", TICKET,
+     '    return answer == "false" or (', "    return (",
+     _SG + "test_a_session_inside_the_git_folder_keeps_its_verdict[block]"),
     ("a git failure is read as no repository", GUARD,
      "        said = crew_ticket.without_git(data, root, shell_refusal)\n", "        said = None\n",
      _SG + "test_a_git_failure_is_not_read_as_no_repository[src/app.py-module]"),

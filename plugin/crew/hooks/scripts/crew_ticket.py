@@ -1302,41 +1302,70 @@ def _has_git_entry(folder):
     return True
 
 
+def _common_of(git_dir):
+    """The git common dir that the git dir `git_dir` names, or None: could not tell. A git dir
+    with no `commondir` file is its own only when it holds a repository (`objects`)."""
+    try:
+        data = crew_common._read_regular(os.path.join(git_dir, "commondir"))  # pylint: disable=protected-access
+        named = data.decode("utf-8").rstrip("\r\n")
+        common = os.path.realpath(os.path.join(git_dir, named))
+    except FileNotFoundError:
+        return git_dir if os.path.isdir(os.path.join(git_dir, "objects")) else None
+    except (OSError, UnicodeDecodeError, ValueError, AttributeError):  # AttributeError: not a file
+        return None
+    return common if named and os.path.isdir(common) else None
+
+
 def _config_folder(folder):
     """(the folder whose `.crew/config.json` speaks for `folder`, its git common dir): for a
-    linked worktree with no config of its own, the main checkout. (None, None): could not tell."""
+    linked worktree with no config of its own, the main checkout. The folder is None when that
+    cannot be told: no readable record of the worktree, and no main checkout named."""
     entry = os.path.join(folder, ".git")
     if os.path.isdir(entry):
         return folder, entry
-    read = crew_common._read_regular  # pylint: disable=protected-access
+    git_dir = common = None
     try:
-        line = read(entry).decode("utf-8").strip()
-        if not line.startswith("gitdir:"):
-            return folder, entry
-        git_dir = os.path.join(folder, line[len("gitdir:"):].strip())
-        try:
-            named = read(os.path.join(git_dir, "commondir")).decode("utf-8").rstrip("\r\n")
-        except FileNotFoundError:
-            return folder, git_dir
-        common = os.path.realpath(os.path.join(git_dir, named))
-    except (OSError, UnicodeDecodeError, ValueError, AttributeError):  # AttributeError: not a file
-        return None, None
-    own = any(os.path.lexists(os.path.join(folder, ".crew", name)) for name in crew_common.CONFIG_NAMES)
-    if own or os.path.basename(common) != ".git":
+        line = crew_common._read_regular(entry).decode("utf-8").strip()  # pylint: disable=protected-access
+        if line.startswith("gitdir:"):
+            git_dir = os.path.normpath(os.path.join(folder, line[len("gitdir:"):].strip()))
+            common = _common_of(git_dir)
+    except (OSError, UnicodeDecodeError, ValueError, AttributeError):
+        pass
+    if any(os.path.lexists(os.path.join(folder, ".crew", name)) for name in crew_common.CONFIG_NAMES):
+        return folder, common
+    if common is None:
+        # The record is lost; a `<main>/.git/worktrees/<name>` pointer still names the main checkout.
+        records = os.path.dirname(git_dir or "")
+        common = os.path.dirname(records)
+        if (os.path.basename(records), os.path.basename(common)) != ("worktrees", ".git") \
+                or not os.path.isdir(common):
+            return None, None
+    if os.path.basename(common) != ".git":
         return folder, common
     return os.path.dirname(common), common
 
 
+def _git_answered(root):
+    """True when git is answering and no top is simply right: `root` is in a git directory or a
+    bare repository, or is a folder that no longer exists. Keeps the verdict those always had."""
+    folder, below = os.path.abspath(root), None
+    while not os.path.isdir(folder) and folder != below:
+        folder, below = os.path.dirname(folder), folder
+    answer = _git(folder, "rev-parse", "--is-inside-work-tree")
+    return answer == "false" or (answer is not None and folder != os.path.abspath(root))
+
+
 def armed_without_git(root):
     """(folder, git common dir) for the first folder at or above `root` that holds a `.git`
-    entry and whose config has the scope guard on, or cannot be followed; else None."""
+    entry and whose config has the scope guard on, or cannot be followed, while git gives no
+    answer about `root`; else None."""
     for start in dict.fromkeys((os.path.abspath(root), os.path.realpath(root))):
         folder, below = start, None
         while folder != below:
             if _has_git_entry(folder):
                 speaks, common = _config_folder(folder)
                 if speaks is None or _mode_of(*_read_json(os.path.join(speaks, ".crew", "config.json")))[0] != "off":
-                    return folder, common
+                    return None if _git_answered(root) else (folder, common)
             folder, below = os.path.dirname(folder), folder
     return None
 
@@ -1366,7 +1395,7 @@ def without_git(data, root, judge):
         reason = judge(command, common, None, data.get("agent_type"), tool)
         return None if reason is None else [f"SCOPE GUARD: refused this {tool} command -- {reason} ({said}).", see]
     return [f"SCOPE GUARD: refused this {tool} call -- {said}, so approval, ticket scope and crew state "
-            "cannot be judged, and scope.mode is on.", see]
+            "cannot be judged, and scope.mode is on or cannot be read.", see]
 
 
 def effective_mode(root, ticket):

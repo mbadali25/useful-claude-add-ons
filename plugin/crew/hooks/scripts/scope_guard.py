@@ -3249,7 +3249,8 @@ def decide(data):
     top = crew_ticket.toplevel(root)
     if not top or not crew_ticket.common_dir(root):  # no answer is not "no repository" (CLDDEV-373)
         said = crew_ticket.without_git(data, root, shell_refusal)
-        return _deny(said) if said else 0
+        if said or not top:
+            return _deny(said) if said else 0
     configured, why = crew_ticket.configured_mode(top)
     if configured == "off":
         return 0

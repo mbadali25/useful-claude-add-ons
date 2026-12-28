@@ -553,7 +553,7 @@ approve the changed plan again. Approving the same plan again is refused and exi
 </tr>
 <tr>
 <td><code>report</code></td>
-<td>Everything is allowed. Would-be refusals go to <code>.crew/guard.log</code> and appear as a system message.</td>
+<td>Ticket scope is not enforced: would-be refusals go to <code>.crew/guard.log</code> and appear as a system message. Writes to approval and ledger state are still refused, and so are file edits while git cannot answer (below).</td>
 </tr>
 <tr>
 <td><code>block</code></td>
@@ -567,6 +567,10 @@ approve the changed plan again. Approving the same plan again is refused and exi
 </table>
 <p>If the config file does not parse, or <code>scope.mode</code> has an unknown value, crew treats it as
 <code>block</code> and says so.</p>
+<p>If git cannot answer for a folder that holds a <code>.git</code> entry and <code>scope.mode</code> is not <code>off</code> (a time-out, no
+<code>git</code>, a folder git refuses to read, or a worktree whose record is lost), the edit guard refuses file edits
+and says that git could not tell; shell commands are still judged as usual. A lost record is also refused
+when no main checkout can be found to read the mode from. A folder that is not a repository is unaffected.</p>
 <h3 id="which-ticket-is-active">Which Ticket Is Active</h3>
 <p><code>crew_ticket.py activate --ticket &lt;id&gt;</code> sets the active ticket for the current worktree.
 <code>deactivate</code> clears it, and <code>active</code> prints it. Without a setting, crew uses the open ticket in

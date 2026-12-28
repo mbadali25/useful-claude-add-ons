@@ -8,6 +8,7 @@ Each rule was sabotaged by hand -- see sabotage_scope.py for the mutations.
 import json
 import os
 import pathlib
+import shutil
 
 import pytest
 
@@ -1139,3 +1140,84 @@ def test_an_error_while_git_gives_no_answer_is_refused_from_below_the_top(repo, 
     monkeypatch.setattr(crew_ticket, "memoize_git", lambda: None)
 
     assert scope_guard.main() == 2
+
+
+# --- review round 2 (CLDDEV-373): a worktree record git cannot follow ------------
+
+
+def _lane(tmp_path, mode="block"):
+    repo = make_repo(tmp_path, mode=mode)
+    lane = tmp_path / "lane"
+    git(repo, "worktree", "add", "-q", "-b", "lane", str(lane))
+    return repo, lane
+
+
+def _break(repo, lane, how):
+    record = repo / ".git" / "worktrees" / "lane"
+    if how == "record-gone":
+        shutil.rmtree(record)
+    elif how == "commondir-gone":
+        (record / "commondir").unlink()
+    elif how == "commondir-empty":
+        (record / "commondir").write_bytes(b"")
+    else:
+        (lane / ".git").unlink()  # Windows refuses to rewrite a hidden file in place
+        (lane / ".git").write_bytes(b"" if how == "empty-git-file" else b"not a pointer\n")
+
+
+@pytest.mark.parametrize("how", ["record-gone", "commondir-gone", "commondir-empty", "empty-git-file",
+                                 "garbage-git-file"])
+def test_a_worktree_git_cannot_follow_is_could_not_tell(tmp_path, how):
+    repo, lane = _lane(tmp_path)
+    _break(repo, lane, how)
+
+    code, _, err = _guard("module", lane, edit(lane, repo / ".git" / "crew" / "approvals" / "T-1.json"))
+
+    assert (code, "git could not tell" in err) == (2, True)
+
+
+@pytest.mark.parametrize("how", ["record-gone", "commondir-gone"])
+def test_a_lost_record_of_a_checkout_with_the_guard_off_changes_nothing(tmp_path, how):
+    repo, lane = _lane(tmp_path, mode="off")
+    _break(repo, lane, how)
+
+    assert _guard("module", lane, edit(lane, lane / "src" / "app.py"))[0] == 0
+
+
+@pytest.mark.parametrize("mode", ["report", "block"])
+def test_a_session_inside_the_git_folder_keeps_its_verdict(tmp_path, mode):
+    repo = make_repo(tmp_path, mode=mode)
+
+    assert _guard("module", repo / ".git", edit(repo / ".git", repo / "src" / "app.py"))[0] == 0
+
+
+def test_a_session_in_a_deleted_folder_keeps_its_verdict(repo):
+    payload = edit(repo / "gone" / "deeper", repo / "src" / "app.py")
+
+    assert _guard("module", repo, payload)[0] == 0
+
+
+def test_a_deleted_folder_is_still_refused_when_git_gives_no_answer(repo, tmp_path, monkeypatch):
+    _silence_git(monkeypatch, tmp_path)
+    payload = edit(repo / "gone", repo / "src" / "app.py")
+
+    assert _guard("module", repo, payload)[0] == 2
+
+
+def test_the_top_of_a_bare_repository_container_keeps_its_verdict(tmp_path):
+    top = tmp_path / "container"
+    (top / ".crew").mkdir(parents=True)
+    git(top, "init", "-q", "--bare", ".bare")
+    (top / ".git").write_bytes(b"gitdir: ./.bare\n")
+    (top / ".crew" / "config.json").write_text('{"scope": {"mode": "block"}}', encoding="utf-8")
+
+    assert _guard("module", top, edit(top, top / "notes.md"))[0] == 0
+
+
+def test_a_repository_with_its_git_dir_elsewhere_reads_its_own_config(tmp_path, monkeypatch):
+    work = tmp_path / "work"
+    work.mkdir()
+    git(work, "init", "-q", "--separate-git-dir", str(tmp_path / "store"))
+    _silence_git(monkeypatch, tmp_path)
+
+    assert _guard("module", work, edit(work, work / "a.py"))[0] == 0
