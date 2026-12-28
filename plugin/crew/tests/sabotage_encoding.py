@@ -45,6 +45,12 @@ WINDOWS_ENTRIES = (
      '            _stream.reconfigure(encoding="utf-8", errors="backslashreplace")\n',
      "            pass\n",
      _T + "test_the_trust_status_prints_a_path_outside_the_code_page"),
+    ("encoding: a tracked name Windows cannot hold is fingerprinted as absent", FINGERPRINT,
+     '    if windows and re.search("[\\ud800-\\udfff]", rel):\n', "    if False:\n",
+     _T + "test_stop_runs_again_after_an_edit_to_an_ignored_raw_name[e9]"),
+    ("encoding: a path too long for Windows is fingerprinted as absent", FINGERPRINT,
+     "or (windows and len(os.path.abspath(full)) >= _WINDOWS_MAX_PATH)", "or False",
+     _T + "test_a_name_that_cannot_be_opened_never_matches_a_fingerprint[too-long]"),
 )
 
 LINUX_ENTRIES = (
@@ -59,6 +65,12 @@ LINUX_ENTRIES = (
 )
 
 ENCODING_MUTATIONS = WINDOWS_ENTRIES + LINUX_ENTRIES + (
+    ("encoding: a name git quoted is fingerprinted as absent", FINGERPRINT,
+     "or rel.startswith('\"')", "or False",
+     _T + "test_a_name_that_cannot_be_opened_never_matches_a_fingerprint[quoted-tab]"),
+    ("encoding: a file that cannot be read is fingerprinted as absent", FINGERPRINT,
+     'return "absent" if os.path.isdir(path) else os.urandom(16).hex()', 'return "absent"',
+     _T + "test_a_file_that_is_there_but_cannot_be_read_never_matches"),
     ("encoding: a name is not given back as the bytes git printed", FINGERPRINT,
      '    if os.name == "nt":\n        return os.path.join(root, rel)\n',
      "    if True:\n        return os.path.join(root, rel)\n",
@@ -73,7 +85,7 @@ ENCODING_MUTATIONS = WINDOWS_ENTRIES + LINUX_ENTRIES + (
      'encoding="utf-8",errors="surrogateescape").read()', 'encoding="utf-8").read()',
      _T + "test_a_name_that_is_not_utf_8_does_not_stop_the_matcher"),
     ("encoding: a name git could not spell is fingerprinted as absent", FINGERPRINT,
-     '        if "\\ufffd" in rel and not os.path.lexists(full):\n', "        if False:\n",
+     '    return ("\\ufffd" in rel or ', "    return (",
      _T + "test_a_name_git_cannot_spell_never_matches_a_fingerprint"),
     ("encoding: a rule runs although its declared environment could not be read back", SH,
      '    if [ "${ENV_LINES##*$\'\\n\'}" != "END" ]; then\n', "    if false; then\n",

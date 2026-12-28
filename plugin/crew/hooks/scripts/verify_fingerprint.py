@@ -68,6 +68,7 @@ than either answer.
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -85,6 +86,7 @@ _VERSION = b"crew-verify-fingerprint-v1"
 # git prints names as UTF-8 bytes, and python would read them in the machine's own code
 # page: a name read wrongly names no file, so an edit to it moved nothing (CLDDEV-364).
 _TEXT = {"encoding": "utf-8", "errors": "surrogateescape"}
+_WINDOWS_MAX_PATH = 260
 
 # Hashed alongside the changed files because they decide, respectively, WHICH
 # commands run and HOW MANY of them fit in the budget.
@@ -163,13 +165,36 @@ def _file_digest(path):
     """The bytes of a file, or a distinct marker for "not there".
 
     The marker matters: a deleted file must move the fingerprint, and reading
-    a missing file as empty would make deleting an empty file invisible.
+    a missing file as empty would make deleting an empty file invisible. A folder
+    keeps that marker too. Any other failure is a file whose bytes nobody saw, so
+    the answer is one no later digest can match (CLDDEV-364).
     """
     try:
         with open(path, "rb") as handle:
             return hashlib.sha1(handle.read()).hexdigest()
-    except OSError:
+    except (FileNotFoundError, NotADirectoryError):
         return "absent"
+    except OSError:
+        return "absent" if os.path.isdir(path) else os.urandom(16).hex()
+
+
+def _names_no_file(rel, full):
+    """True when `rel` cannot be the name of the file git means, so "not there" says
+    nothing about that file: it may exist under another name, and change (CLDDEV-364).
+
+    * half of a surrogate pair, on Windows: a byte that is not UTF-8. Git for Windows
+      checks such a file out under a name of its own.
+    * U+FFFD: what Git for Windows prints for half of a surrogate pair on disk.
+    * a leading quote: git quoted the name, for a control character, quote or backslash.
+    * a Windows path too long to open without the long-path setting, which git has apart.
+    """
+    windows = os.name == "nt"
+    if windows and re.search("[\ud800-\udfff]", rel):
+        return True
+    if os.path.lexists(full):
+        return False
+    return ("\ufffd" in rel or rel.startswith('"')
+            or (windows and len(os.path.abspath(full)) >= _WINDOWS_MAX_PATH))
 
 
 # The files THIS GATE writes, and only those. They have to come out of the
@@ -396,10 +421,8 @@ def fingerprint(root, changed, _depth=0):
         entry = index.get(rel.replace(os.sep, "/"), "untracked")
         digest.update(b"\0path=")
         digest.update(rel.encode("utf-8", "surrogateescape"))
-        if "\ufffd" in rel and not os.path.lexists(full):
-            # Git for Windows prints this mark for half of a surrogate pair, so the file
-            # cannot be read by the name given: no digest may match (CLDDEV-364).
-            digest.update(os.urandom(16))
+        if _names_no_file(rel, full):
+            digest.update(os.urandom(16))  # no later digest may match
         digest.update(b":")
         # Mode 160000 is a GITLINK, and a gitlink is a directory: `open()` on
         # it raises, so it used to hash as "absent". Dispatched on the INDEX

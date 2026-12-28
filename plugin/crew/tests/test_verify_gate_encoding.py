@@ -388,6 +388,67 @@ def test_a_name_git_cannot_spell_never_matches_a_fingerprint(tmp_path):
     assert _digest(root, "x\ufffd.txt") == _digest(root, "x\ufffd.txt")
 
 
+@pytest.mark.parametrize("name", ['"x\\t.txt"', '"x\\"y.txt"', "x" * 300],
+                         ids=["quoted-tab", "quoted-quote", "too-long"])
+def test_a_name_that_cannot_be_opened_never_matches_a_fingerprint(tmp_path, name):
+    """Git quotes a name holding a control character, a quote or a backslash."""
+    root = _repo(tmp_path)
+
+    assert _digest(root, name) != _digest(root, name)
+
+
+def test_a_file_that_is_there_but_cannot_be_read_never_matches(tmp_path, monkeypatch):
+    path = tmp_path / "x.txt"
+    path.write_text("one", encoding="utf-8")
+
+    def refuse(*_args, **_kwargs):
+        raise PermissionError(13, "Permission denied")
+
+    digest = verify_fingerprint._file_digest  # pylint: disable=protected-access
+    monkeypatch.setattr(verify_fingerprint, "open", refuse, raising=False)
+
+    assert digest(str(path)) != digest(str(path))
+
+
+def test_a_deleted_file_and_a_folder_still_match(tmp_path):
+    """MUST-ALLOW: these are known states, so an unchanged tree is still skipped."""
+    root = _repo(tmp_path)
+    (root / "folder").mkdir()
+
+    assert _digest(root, "gone.txt", "folder/", "a.py/child") == \
+        _digest(root, "gone.txt", "folder/", "a.py/child")
+
+
+@needs_bash
+@pytest.mark.parametrize("raw", [b"x\xe9.txt", b"x\x81.txt"], ids=["e9", "81"])
+def test_stop_runs_again_after_an_edit_to_an_ignored_raw_name(tmp_path, raw):
+    """Git for Windows checks such a name out under another one. An ignore rule hides
+    that file, so the tracked name, which opens nothing, is all git lists."""
+    if sys.platform == "darwin":
+        pytest.skip("macOS cannot hold a name that is not UTF-8")
+    root = _repo(tmp_path, _rule("grep -q good x*.txt", paths=["x*"]))
+    blob = subprocess.run(["git", "hash-object", "-w", "a.py"], cwd=root, check=True,
+                          capture_output=True, timeout=_TIMEOUT).stdout.strip()
+    subprocess.run(["git", "update-index", "--index-info"], cwd=root, check=True,
+                   capture_output=True, input=b"100644 " + blob + b"\t" + raw + b"\n",
+                   timeout=_TIMEOUT)
+    _git(root, "commit", "-q", "-m", "raw")
+    _git(root, "checkout-index", "-a", "-f")
+    (root / ".git" / "info" / "exclude").write_text("*.txt\n", encoding="utf-8")
+    folder = os.fsencode(str(root))
+    path = os.path.join(folder, [n for n in os.listdir(folder) if n.startswith(b"x")][0])
+    with open(path, "wb") as handle:
+        handle.write(b"good")
+    code, err = _run(root)
+    assert code == 0, err
+    with open(path, "wb") as handle:
+        handle.write(b"bad!")
+
+    code, err = _run(root)
+
+    assert code == 2, err
+
+
 # --- the helpers' own output ----------------------------------------------------------
 
 @needs_bash
