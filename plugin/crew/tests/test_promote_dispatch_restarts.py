@@ -18,7 +18,7 @@ import pytest
 import context  # noqa: F401  pylint: disable=unused-import
 import _promote_dispatch as helper
 from test_promote_dispatch_false_blocks import (  # noqa: F401  pylint: disable=unused-import
-    _declared, _verdict)
+    ADMIN, ADMIN_ALLOW, _declared, _verdict)
 
 HIDDEN = "& $g $w run deploy.yml"
 
@@ -67,6 +67,48 @@ def test_a_dispatch_past_a_doubtful_quote_is_could_not_tell(name):
 @pytest.mark.parametrize("name", ALLOW)
 def test_an_ordinary_command_past_a_doubtful_quote_runs(name):
     assert _verdict(ALLOW[name], "powershell") == "allow"
+
+
+# CLDDEV-365: the administrator check is cleared only on a line the whitelist
+# passes, so it vouches for none of the shapes above, wherever it stands.
+ADMIN_AROUND = {
+    "before": "{admin}; {block}",
+    "on the line before": "{admin}\n{block}",
+    "after": "{block}\n{admin}",
+    "both sides": "{admin}\n{block}\n{admin}",
+    "the reported line before": "{line}\n{block}",
+    "in a condition before": "if ({admin}) {{ 1 }}\n{block}",
+}
+ADMIN_HIDDEN = {
+    "token after the user name program": f"{ADMIN}; whoami --% '\n{HIDDEN}\n# '",
+    "token after the time zone": f"{ADMIN}; Get-TimeZone --% \"\n{HIDDEN}\n# \"",
+    "token, a pipe after the user name program":
+        f"{ADMIN}; whoami --% ' | {HIDDEN}\n# '",
+    "token before the check":
+        f"whoami --% '\n{HIDDEN}\n# '; {ADMIN}",
+    "token in the condition's body":
+        f"if ({ADMIN}) {{ whoami --% '\n{HIDDEN}\n# '\n}}",
+    "the check inside the doubtful string":
+        f"whoami --% '({ADMIN})\n{HIDDEN}\n# '",
+    "a literal dispatch with a variable target past the token":
+        f"{ADMIN}; whoami --% '\ngh workflow run $w\n# '",
+}
+
+
+@pytest.mark.parametrize("where", ADMIN_AROUND)
+@pytest.mark.parametrize("name", BLOCK)
+def test_an_administrator_check_hides_no_dispatch_past_a_doubtful_quote(name, where):
+    line = ADMIN_AROUND[where].format(
+        admin=ADMIN, block=BLOCK[name], line=ADMIN_ALLOW["the reported line"])
+    assert _verdict(line, "powershell").startswith("block:")
+    assert helper._ps_admin_check_out(line) == line  # pylint: disable=protected-access
+
+
+@pytest.mark.parametrize("name", ADMIN_HIDDEN)
+def test_a_command_cleared_with_the_administrator_check_hides_no_dispatch(name):
+    line = ADMIN_HIDDEN[name]
+    assert _verdict(line, "powershell").startswith("block:")
+    assert helper._ps_admin_check_out(line) == line  # pylint: disable=protected-access
 
 
 def test_the_mask_does_not_vouch_for_a_text_holding_the_token():
