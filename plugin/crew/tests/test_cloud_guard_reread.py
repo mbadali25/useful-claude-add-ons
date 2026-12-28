@@ -256,10 +256,10 @@ def test_nested_groups_are_read_again_only_so_far(times, monkeypatch):
     """Counted in `crew_psreread.cost`, the work of the further readings."""
     spent, keep = [], cloud_guard._scan  # pylint: disable=protected-access
 
-    def counting(shell, text, env=None, depth=0, *rest):
-        if depth == 1 and cloud_guard._REREADING["on"]:  # pylint: disable=protected-access
+    def counting(shell, text, *rest):  # rest: env, depth, ctx, seq
+        if rest[1] == 1 and cloud_guard._REREADING["on"]:  # pylint: disable=protected-access
             spent.append(crew_psreread.cost(text))
-        return keep(shell, text, env, depth, *rest)
+        return keep(shell, text, *rest)
 
     monkeypatch.setattr(cloud_guard, "_scan", counting)
     assert cloud_guard.UNREADABLE_RULE in _rules("$$(" * times)
