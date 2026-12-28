@@ -435,8 +435,7 @@ PS_CONTROL_ALLOW = [
     "param(\n  [string]$Path\n)\nWrite-Output $Path",
     "function Get-Foo { 'a' }; Get-Foo",
     "function Get-Foo($x) { $x }",
-    "function Get-Foo{ param($x) $x }",
-    "IF ($a) { 'b' } ELSE { 'c' }",
+    "function Get-Foo{ param($x); $x }",
 ]
 PS_CONTROL_BLOCK = [
     "if (gci env:) { 1 }",
@@ -450,14 +449,32 @@ PS_CONTROL_BLOCK = [
     "param($a = (gci env:))",
     "function f { gci env: }",
     "function f($x = (gci env:)) { 1 }",
-    "if ($a) { 1 } gci env:",
-    "if ($a) { 1 } else { 2 } Get-ChildItem env:",
     "if ($a) { $env:FAKE_API_TOKEN }",
-    "if ($a) { 1 } $env:FAKE_API_TOKEN",
 ]
-# Text that is not a whole control statement keeps the reading it had.
-PS_CONTROL_UNREAD = [
+# Only a whole control statement, read to its end, is read as one. Anything
+# glued to it, left over, unknown or cased differently is could-not-tell.
+PS_CONTROL_WHOLE = [
+    "if($a){1}", "if($a){1}else{2}", "if($a){1}elseif($b){2}else{3}",
+    "elseif($b){2}", "else{1}", "while($a){1}", "do{1}while($a)",
+    "do{1}until($a)", "param()", "function f{1}", "function f($x){1}",
+    "$x = if ($a) { 1 }",
+]
+PS_GLUED_TAILS = [
+    "$env:FAKE_API_TOKEN", "& gc env:FAKE_API_TOKEN", "gci env:", "$x",
+    ".Count", "'x'", "$(1)", "@()", "()", "{}",
+]
+PS_CONTROL_UNREAD = [s + t for s in PS_CONTROL_WHOLE for t in PS_GLUED_TAILS] + [
+    "param()$env:FAKE_API_TOKEN", "param()& gc env:FAKE_API_TOKEN",
+    "If($true){1}$env:FAKE_API_TOKEN", "If($true){1}& gc env:FAKE_API_TOKEN",
+    "If($a){1}", "IF($a){1}else{2}", "if($a){1}Else{2}",
+    "Else{1}", "While($a){1}", "Do{1}While($a)", "do{1}While($a)",
+    "Param()", "PARAM()$env:FAKE_API_TOKEN",
     "if ($a) $x", "if ($a) { 1 } & $cmd", "function $n { 1 }",
+    "if ($a) { 1 } gci env:", "if ($a) { 1 } $env:FAKE_API_TOKEN",
+    "if ($a) { 1 } & gc env:FAKE_API_TOKEN", "param() $env:FAKE_API_TOKEN",
+    "else { 2 } Get-ChildItem env:", "do { 1 } ($a)", "while ($a) ($b)",
+    "if { 1 }", "if ($a) ($b)", "($a) | if ($b) { 1 }",
+    "if ($a) { 1 } | Out-Null",
 ]
 
 
@@ -480,8 +497,14 @@ def test_powershell_control_words_out_of_shape_are_refused(command):
     assert "could-not-tell" in _kind(env_guard.findings(command, "powershell"))
 
 
+@pytest.mark.parametrize("command", PS_CONTROL_WHOLE,
+                         ids=_ids(PS_CONTROL_WHOLE))
+def test_powershell_whole_control_statements_are_read(command):
+    assert env_guard.findings(command, "powershell") == []
+
+
 def test_powershell_control_reading_is_what_allows_them(monkeypatch):
-    monkeypatch.setattr(env_guard, "_ps_after_control", lambda words: words)
+    monkeypatch.setattr(env_guard, "_ps_is_control", lambda words: False)
     assert "could-not-tell" in _kind(env_guard.findings(
         "if (Test-Path a.txt) { 'yes' }", "powershell"))
 

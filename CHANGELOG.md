@@ -45,6 +45,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.61: re-bump only - an earlier number on this branch, replaced by 2.0.67 (CLDDEV-378).
 - crew 2.0.60: re-bump only - the merge of main on this branch, replaced by 2.0.61 when the line count was refreshed (CLDDEV-378).
 - crew 2.0.59: re-bump only - this branch's second number, replaced by 2.0.60 when main was merged in (CLDDEV-378).
 - crew 2.0.58: re-bump only - this branch's first number, replaced by 2.0.59 when a later commit on the branch changed plugin/crew (CLDDEV-378).
@@ -293,10 +294,10 @@ read entries under any `## [` heading.
 - crew 2.0.29: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 after main moved to 2.0.36; the change is recorded under crew 2.0.38.
 - crew 2.0.37: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 because the CLDDEV-332 providers branch already holds 2.0.37; the change is recorded under crew 2.0.38.
 
-### Fixed - crew 2.0.61 - CLDDEV-378: the environment guard reads PowerShell control statements
+### Fixed - crew 2.0.67 - CLDDEV-378: the environment guard reads PowerShell control statements
 
 - **Summary.** With the environment guard on, ordinary PowerShell `if`, `while`, `do`, `param` and `function` statements are no longer refused.
-- What is inside their conditions and blocks, and any command after them, is judged as before.
+- Only a whole statement is read this way. What is inside its conditions and blocks is judged as before, and so is a statement with anything glued to it or left over.
 - `plugin/crew/hooks/scripts/env_guard.py`; tests in `test_env_guard.py`; the crew README, configuration reference and guide describe it.
 
 ### Changed - crew 2.0.53 - CLDDEV-334: PowerShell deploys are judged by the Python promote gate
