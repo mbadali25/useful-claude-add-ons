@@ -5779,9 +5779,13 @@ _RANGE_STATEMENTS = tuple((kind, re.compile(regex)) for kind, regex in (
     ("number", rf"{_RANGE_SET}\$\(wc -l ?< ?{_RANGE_PATH}\)"),
     ("number", rf"{_RANGE_SET}{_range_sum('from')}"),
     ("range", rf'sed -n "{_range_end("from")}(?:,{_range_end("to")})?p"'
-              rf" {_RANGE_PATH}(?: \| (?:{_RANGE_SOME}"
-              rf"|grep(?: -[cniEFvw]+)* {_RANGE_PATTERN}))*"),
+              rf" {_RANGE_PATH}"),
 ))
+# One reader of the sed's output. Matched one at a time, never repeated in one
+# regex: that keeps every repeat on a match stack, whose memory cost more than
+# the matching from a few hundred on.
+_RANGE_PIPE = re.compile(rf" \| (?:{_RANGE_SOME}"
+                         rf"|grep(?: -[cniEFvw]+)* {_RANGE_PATTERN})")
 _RANGE_SEPARATORS = tuple(map(re.compile, (r"; ?|\n", " && ")))
 _RANGE_READS = ("echo", "from_brace", "from_bare", "from_sum", "to_brace",
                 "to_bare", "to_sum")
@@ -5809,8 +5813,12 @@ def _range_statements(text, separator):
             numbers.discard(groups["set"])
             paths.discard(groups["set"])
             (numbers if kind == "number" else paths).add(groups["set"])
-        ranged = ranged or kind == "range"
         pos = found.end()
+        if kind == "range":
+            ranged, piped = True, _RANGE_PIPE.match(text, pos)
+            while piped is not None:
+                pos = piped.end()
+                piped = _RANGE_PIPE.match(text, pos)
         if pos == len(text):
             return ranged
         joined = separator.match(text, pos)
