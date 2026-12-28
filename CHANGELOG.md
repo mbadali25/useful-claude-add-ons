@@ -275,6 +275,13 @@ read entries under any `## [` heading.
 
 - crew 2.0.27: re-bump only - this branch's earlier version, replaced by 2.0.28 when the README wording changed (CLDDEV-363)
 
+### Fixed - crew 2.0.29 - CLDDEV-247: more read-only numbered sed ranges pass the terraform rule
+
+- **Summary.** With the terraform rule set to block, more read-only command lines that save a line number and print a range from it with `sed` are no longer refused.
+- The whole line must be made of a few fixed statements (`cd`, `grep`, a path or a line number in a variable, `echo` of that number, the `sed`, and `head`, `tail` or `grep` after it). A range may use only a number set earlier on the same line.
+- A line that names terraform, terragrunt, tofu, `apply`, `destroy` or `workspace`, or holds anything else, is judged as before.
+- `plugin/crew/hooks/scripts/crew_guards.py` (`_numbered_range_line`); the troubleshooting guide describes the rule.
+
 ### Fixed - crew 2.0.28 - CLDDEV-363: the scope guard uses one reader for copy destinations
 
 - **Summary.** The scope guard now reads the folder that a copy, a move or an unpack goes to in one place, and refuses more commands whose folder is only a variable.
