@@ -45,6 +45,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.29: re-bump only - one test file only (test_crew_python_env.py takes one spelling per temp path, so a cygpath miss cannot fail a matching interpreter).
 - crew 2.0.22: re-bump only - one test file only (test_crew_resume_hook.py runs the hooks with `CREW_SELF_LIMIT_S=60`, so the 8 s self-limit does not fail them on a loaded machine).
 - crew 2.0.18: re-bump only - CLDDEV-322 changed two test files only (the large double-quoted JSON case of the scope guard tests is measured in a new unit).
 - crew 2.0.15: re-bump only - CLDDEV-351 changed one gate message after 2.0.14 was set; the crew 2.0.14 entry describes the change.
