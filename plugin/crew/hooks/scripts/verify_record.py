@@ -724,9 +724,10 @@ def _tree_meta(root, paths):
     file, a directory or a symlink to one - a FIFO, a socket, a device -
     returns None: the fingerprint would block opening a FIFO, and an
     unreadable entry is could-not-tell, which means no credit."""
+    import verify_fingerprint  # pylint: disable=import-outside-toplevel
     digest = hashlib.sha256()
     for rel in paths:
-        full = os.path.join(root, rel)
+        full = verify_fingerprint.on_disk(root, rel)
         name = rel.encode("utf-8", "surrogateescape")
         try:
             st = os.lstat(full)
@@ -1691,13 +1692,23 @@ def owner_state(scheme, pid, stamp):
     return "alive" if start == stamp else "dead"
 
 
+def utf8_output():
+    """Print in UTF-8 whatever the machine's code page is, one `\\n` per line.
+
+    A label holds command text, and one character outside the code page ended the report
+    before its line was printed (CLDDEV-364). What UTF-8 cannot hold is printed escaped.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace", newline="\n")
+        except (AttributeError, ValueError):
+            pass
+
+
 def main(argv):
     # Every line this module writes is read one record per line by a shell;
     # see the comment above RECORD_PATH for the '\r' this prevents.
-    try:
-        sys.stdout.reconfigure(newline="\n")
-    except (AttributeError, ValueError):
-        pass
+    utf8_output()
     usage = ("usage: verify_record.py sync|report|timings-get|rule-key|scan-reach|"
              "cover-plan|tree-snapshot|passes-load|passes-save|passes-clear|"
              "reach-notice|forget-orphans|progress|inflight-settle|owner-state")

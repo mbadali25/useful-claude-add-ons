@@ -225,6 +225,8 @@ More lines that cannot send a dispatch are not refused any more (unbumped lane, 
 
 A PowerShell line that checks whether the user is an administrator (CLDDEV-365), `([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(...)` with a literal `Administrators` or `Administrator` role, is not refused either, on a line that otherwise passes that PowerShell whitelist. `Get-TimeZone` and `whoami` are on the whitelist too. Beside any command off it, the line is read as before.
 
+PowerShell text whose quoting is in doubt is read again (CLDDEV-366): crew reads a PowerShell command with a reader of its own, and in a few places it cannot be sure that a string or a comment ends where PowerShell ends it. The gate now also reads the text that follows each such place (`_ps_restarts` in `_promote_dispatch.py`), for the PowerShell tool and for a script a Bash line hands to PowerShell. The extra readings only add: whatever the ordinary reading finds or refuses stands. When a dispatch it cannot read shows up in one of them, or there is too much text to read again, the answer is could-not-tell, which blocks. An ordinary command with an odd quote after such a place still runs; if one is refused, run it in smaller parts. No config key.
+
 A dispatch of a workflow file no declared deploy names, `--help`, a GET and
 every command in a repo that declares no dispatch deploy pass untouched. The
 committed map's dispatches are matched too while the map is dirty, and an
