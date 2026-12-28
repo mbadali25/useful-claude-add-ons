@@ -121,7 +121,7 @@ TABLE = (
     _row("SessionStart", "", "crew-context.sh", 20, codex=""),
     _row("UserPromptSubmit", "", "crew-context.sh", 15, codex=""),
     _row("UserPromptSubmit", "", "approval-hook.sh", 30, guard=True),
-    _row("PreToolUse", "Bash", "promote-gate.sh", 20, guard=True, twin="promote-gate.ps1"),
+    _row("PreToolUse", "Bash|PowerShell", "promote-gate.sh", 20, guard=True),
     _row("PreToolUse", "Write|Edit", "role-write-guard.sh", 10, guard=True),
     _row("PreToolUse", "Bash|PowerShell", "cloud-guard.sh", 15, guard=True, twin="cloud-guard.ps1"),
     _row("PreToolUse", "Bash|PowerShell", "env-guard.sh", 15, guard=True, twin="env-guard.ps1"),
@@ -551,20 +551,28 @@ def is_task_notification(payload):
     return "<task-id>" in inner and _COMMANDISH.search(inner) is None
 
 
+# The language the python promote gate is told, by the tool that was used (CLDDEV-334): the gate never guesses it
+# from the command or the OS. promote-gate.sh ends a Bash payload with a newline (its here-string); a PowerShell
+# payload goes as it came.
+_GATE_LANGUAGE = {"Bash": ((), b"\n"), "PowerShell": (("--language", "powershell"), b"")}
+
+
 def _promote_plan(tool, env):
-    """promote-gate.sh's own routing, for a Bash call: (cwd, extra env, stdin suffix) when the python gate
-    decides, _SKIP when the wrapper would exit 0 before python (no map in the checkout and none at HEAD),
-    None when the wrapper has to judge. The wrapper `cd`s to CLAUDE_PROJECT_DIR (else `.`) and a failed `cd` is
-    its own exit 0; an unusable directory or a map that is not a regular file is left to it."""
-    if tool != "Bash":
+    """promote-gate.sh's own routing, for a Bash or PowerShell call: (cwd, extra env, stdin suffix, gate args)
+    when the python gate decides, _SKIP when the wrapper would exit 0 before python (no map in the checkout and
+    none at HEAD), None when the wrapper has to judge (a payload that names neither tool included). The wrapper
+    `cd`s to CLAUDE_PROJECT_DIR (else `.`) and a failed `cd` is its own exit 0; an unusable directory or a map
+    that is not a regular file is left to it."""
+    if tool not in _GATE_LANGUAGE:
         return None
+    args, suffix = _GATE_LANGUAGE[tool]
     project = env.get("CLAUDE_PROJECT_DIR") or "."
     if not os.path.isdir(project):
         return None
     gate_env = {"CREW_GATE_START": str(int(time.time())), "CREW_HEAD_MAP": "", "CREW_MAP_DIRTY": ""}
     shape = os.path.join(project, ".crew", "verify.json")
     if os.path.lexists(shape):
-        return (project, gate_env, b"\n") if os.path.isfile(shape) and not os.path.islink(shape) else None
+        return (project, gate_env, suffix, args) if os.path.isfile(shape) and not os.path.islink(shape) else None
     try:
         import crew_common  # pylint: disable=import-outside-toplevel
         probe = [crew_common.require_tool("git"), "rev-parse", "-q", "--verify", "HEAD:./.crew/verify.json"]
@@ -585,7 +593,7 @@ def direct_plan(argv, payload, raw, env, scripts, executable=None):
     module = os.path.join(scripts, spec.module)
     if not os.path.isfile(module):
         return None
-    cwd, extra, stdin = None, {}, raw
+    cwd, extra, stdin, args = None, {}, raw, spec.args
     if argv[0] == "completion-audit.sh":
         stdin = raw.replace(b"\x00", b"")  # `INPUT=$(cat)` drops NULs, so python is handed what the wrapper hands it
     if argv[0] == "approval-hook.sh" and not _approval_wanted(raw):
@@ -598,9 +606,9 @@ def direct_plan(argv, payload, raw, env, scripts, executable=None):
         got = _promote_plan(tool_name(payload), env)
         if got in (None, _SKIP):
             return got
-        cwd, extra, suffix = got
+        cwd, extra, suffix, args = got
         stdin = raw + suffix
-    command = [executable, module, *spec.args, *argv[1:]]
+    command = [executable, module, *args, *argv[1:]]
     return command, dict(env, **spec.env, **extra), cwd, stdin, spec.accept
 
 
@@ -847,8 +855,12 @@ def dispatch(event, harness, raw, deadline_ms, env, root, windows=None, resolve_
     per-session block count (B-124, `_settle_stop_unknown`)."""
     mono_end = time.monotonic() + (deadline_ms - now_ms()) / 1000.0
     windows = _windows() if windows is None else windows
-    direct = (windows and env.get("CREW_HOOK_DIRECT") != "0") if direct is None else direct
     payload = parse_payload(raw)
+    # Off Windows a PowerShell call still takes the promotion gate's direct route: the wrapper, with no
+    # PowerShell on PATH, reads it as Bash as well and refuses ordinary PowerShell (CLDDEV-334).
+    power_gate = (direct is None and not windows and env.get("CREW_HOOK_DIRECT") != "0"
+                  and tool_name(payload) == "PowerShell")
+    direct = (windows and env.get("CREW_HOOK_DIRECT") != "0") if direct is None else direct
     chosen = select(event, harness, payload, windows=windows, scripts=scripts)
     if not chosen:
         return 0, b"", b""
@@ -965,7 +977,8 @@ def dispatch(event, harness, raw, deadline_ms, env, root, windows=None, resolve_
                               "error": "", "attempts": 0, "no_retry": "the dispatch deadline had passed"}
             return
         started = now_ms()
-        plan = direct_plan(argv, payload, raw, env, scripts) if direct and argv[0] in DIRECT else None
+        own_route = direct or (power_gate and argv[0] == "promote-gate.sh")
+        plan = direct_plan(argv, payload, raw, env, scripts) if own_route and argv[0] in DIRECT else None
         if plan == _SKIP:
             res = {"exit": 0, "stdout": b"", "stderr": b"", "timed_out": False, "error": "", "pid": 0,
                    "attempts": 1}

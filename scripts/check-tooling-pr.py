@@ -98,6 +98,9 @@ HARNESS = (
     "plugin/crew/hooks/scripts/crew_hook.py",
     "plugin/crew/hooks/scripts/crew-hook.sh",
     "plugin/crew/hooks/scripts/crew-hook.ps1",
+    # CLDDEV-334: the Rust copy of crew_hook.TABLE. scripts/_test/rust-hook-parity.py holds the two equal, so a
+    # table change has to carry it. No hook runs the crate; the rest of it joins before one does.
+    "rust/crew-hook/src/table.rs",
     "plugin/crew/tests/sabotage*.py",
     "plugin/crew/tests/review_fixtures.py",
     "plugin/crew/tests/golden_build.py",

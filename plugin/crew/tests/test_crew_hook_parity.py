@@ -59,7 +59,16 @@ def test_select_returns_the_recorded_argv_for_every_golden_case(key):
 
     chosen = crew_hook.select(record["event"], record["harness"], _payload_obj(record))
 
-    assert [argv for _, argv in chosen] == [row["argv"] for row in record["rows"]]
+    recorded = [row["argv"] for row in record["rows"]]
+    if _promote_row_added(record):
+        recorded = [["promote-gate.sh"], *recorded]
+    assert [argv for _, argv in chosen] == recorded
+
+
+def _promote_row_added(record):
+    """CLDDEV-334, the one named difference from the recording: the `.sh` registrations it was taken from never
+    saw a PowerShell tool call at the promotion gate; the table sends one there now."""
+    return record["case"].startswith("powershell-")
 
 
 @h.needs_bash
@@ -77,6 +86,11 @@ def test_launcher_matches_the_golden_result(key, flavour, tmp_path):
     got = h.run_launcher(flavour, record["event"], h.payload_bytes(record, root), root, home,
                          harness=record["harness"])
 
+    # CLDDEV-334, named difference: the armed fixture declares `deploy-prod` with no rollback runbook, so the
+    # promotion gate now refuses it through PowerShell too. The recording, taken without that row, allowed it.
+    if record["case"] == "powershell-declared-deploy" and record["armed"]:
+        assert got[0] == 2 and "PROMOTION BLOCKED" in got[2], got
+        return
     h.assert_same(h.expected(record), got, root, home, strict=not h.WINDOWS)
 
 
