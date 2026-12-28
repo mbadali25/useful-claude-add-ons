@@ -239,7 +239,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.102 - CLDDEV-378**: An edited verification map with no environments section no longer refuses every command. On Windows, editing or deleting a verification map that has no `environments` section, without committing it, no longer makes the PowerShell promotion gate refuse every command.
+- **crew 2.0.103 - CLDDEV-378**: An edited verification map with no environments section no longer refuses every command. On Windows, editing or deleting a verification map that has no `environments` section, without committing it, no longer makes the PowerShell promotion gate refuse every command.
 - **crew 2.0.98 - CLDDEV-373**: The scope guard says when git cannot answer. When git cannot answer in a project with the scope guard on, file edits are now refused with a message saying so.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

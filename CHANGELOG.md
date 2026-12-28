@@ -45,6 +45,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.102: re-bump only - number on the CLDDEV-378 branch before main (crew 2.0.98) was merged in; the change is recorded under crew 2.0.103.
 - crew 2.0.97: re-bump only - an earlier number on this branch, replaced by 2.0.98 after main was merged in (CLDDEV-373).
 - crew 2.0.96: re-bump only - an earlier number on this branch, replaced by 2.0.98 (CLDDEV-373).
 - crew 2.0.95: re-bump only - an earlier number on this branch, replaced by 2.0.98 (CLDDEV-373).
@@ -335,7 +336,7 @@ read entries under any `## [` heading.
 - crew 2.0.91: re-bump only - an earlier number on this branch, replaced by 2.0.93 after review fixes (CLDDEV-380).
 - crew 2.0.92: re-bump only - an earlier number on this branch, replaced by 2.0.93 after a second review fix (CLDDEV-380).
 
-### Fixed - crew 2.0.102 - CLDDEV-378: an edited verification map with no environments section no longer refuses every command
+### Fixed - crew 2.0.103 - CLDDEV-378: an edited verification map with no environments section no longer refuses every command
 
 - **Summary.** On Windows, editing or deleting a verification map that has no `environments` section, without committing it, no longer makes the PowerShell promotion gate refuse every command.
 - A committed map with no `environments` key now declares none, as the working map and the Bash gate already read it. A committed map that is not an object, or whose `environments` is not an object, is still refused.
