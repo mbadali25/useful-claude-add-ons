@@ -23,8 +23,8 @@ base and now, and its skip sites are counted in both. "Test-capable" is any
 by relative import from a spec file -- a helper's `test.skip(true)` disables
 every test that calls it. A skip site is `.skip` / `.fixme` (called or not,
 `test.describe.skip`, conditional `test.skip(cond, ...)`), the computed forms
-`test['skip']` / `test["fixme"]` (an array literal such as `['skip']` is not
-one), `test.fail(` / `test.describe.fail(`, and an
+`test['skip']` / `test["fixme"]` (not the value of a declaration such as
+`const a = ['skip'];`), `test.fail(` / `test.describe.fail(`, and an
 annotation `{ type: 'skip' | 'fixme' | 'fail' }`. Files go through a tolerant
 tokenizer, not line regexes: comments are dropped, string bodies cannot fake a
 call, and a call or annotation split across lines is still one site.
@@ -126,14 +126,7 @@ _AUTH_LITERAL_RE = re.compile(r"""['"`]([^'"`]*(?:^|/)\.auth/[^'"`]*)['"`]""")
 _REGEX_AFTER = frozenset(("return", "typeof", "case", "do", "else", "in", "of", "new", "delete",
                           "void", "throw", "yield", "await"))
 _VALUE_END = frozenset((",", "}", ")", ";"))
-# A `[` right after one of these may open an array literal. Anything not listed
-# is still read as an access. After `_KEY_AFTER` it may also be a computed key,
-# so only a follower no key can have settles it. `>` counts only as `=>`.
-_LITERAL_AFTER_PUNCT = frozenset("=(,{:?;&|>")
-_KEY_AFTER = frozenset("{,;")
-_NOT_AFTER_KEY = frozenset(".),]")
-_LITERAL_AFTER_WORD = frozenset(("return", "case", "in", "throw", "typeof", "delete", "void",
-                                 "else", "do", "new"))
+_DECLARATIONS = frozenset(("const", "let", "var"))
 
 
 def _norm(path):
@@ -291,55 +284,19 @@ def _first_string_arg(toks, j):
     return None
 
 
-def _closing(toks, i):
-    """Index of the `]` matching the `[` at toks[i], else None."""
-    depth = 0
-    for j in range(i, len(toks)):
-        if toks[j][:2] == ("p", "["):
-            depth += 1
-        elif toks[j][:2] == ("p", "]"):
-            depth -= 1
-            if depth == 0:
-                return j
-    return None
-
-
-def _surely_literal(toks, i):
-    """True when the `[` at toks[i] can only be an array literal, judged by
-    the tokens beside it: not a property access, not a computed key."""
-    kind, value, _line = _tok(toks, i - 1)
-    if kind is None:
-        return True
-    if kind == "id":
-        # `api.return[...]` is a property named like a keyword.
-        return value in _LITERAL_AFTER_WORD and _tok(toks, i - 2)[:2] != ("p", ".")
-    if kind == "p" and value == "[":
-        return True  # `_opens_array` judges the outer bracket too.
-    if kind != "p" or value not in _LITERAL_AFTER_PUNCT:
+def _declared_array(toks, i):
+    """True only for `const|let|var NAME = ['...']` where the `]` ends the
+    declaration: the one place a `['skip']` is taken as data. Every other
+    position keeps counting as a computed access."""
+    if (_tok(toks, i - 1)[:2] != ("p", "=")
+            or _tok(toks, i - 2)[0] != "id"
+            or _tok(toks, i - 3)[0] != "id"
+            or _tok(toks, i - 3)[1] not in _DECLARATIONS
+            or _tok(toks, i - 4)[1] in (".", "#")):
         return False
-    if value == ">":
-        return _tok(toks, i - 2)[:2] == ("p", "=")
-    if value in _KEY_AFTER:
-        end = _closing(toks, i)
-        return end is not None and _tok(toks, end + 1)[1] in _NOT_AFTER_KEY
-    return True
-
-
-def _opens_array(toks, i):
-    """True when the `[` at toks[i], and every `[` it sits inside, can only
-    be an array literal. One that might be a key or an access decides."""
-    if not _surely_literal(toks, i):
-        return False
-    closed = 0
-    for j in range(i - 1, -1, -1):
-        if toks[j][:2] == ("p", "]"):
-            closed += 1
-        elif toks[j][:2] == ("p", "["):
-            if closed:
-                closed -= 1
-            elif not _surely_literal(toks, j):
-                return False
-    return True
+    kind, value, line = _tok(toks, i + 3)
+    # Without a `;`, only a word on a later line starts a new statement.
+    return kind is None or value == ";" or (kind == "id" and line != toks[i + 2][2])
 
 
 def skip_sites(text):
@@ -360,7 +317,7 @@ def skip_sites(text):
                 out.append((nxt[2], "fail", _first_string_arg(toks, i + 2)))
         elif (kind == "p" and value == "[" and nxt[0] == "str" and nxt[1] in SKIP_NAMES
               and after[1] == "]"):
-            if not _opens_array(toks, i):
+            if not _declared_array(toks, i):
                 out.append((nxt[2], nxt[1], _first_string_arg(toks, i + 3)))
         elif (kind in ("id", "str") and value == "type" and nxt[1] == ":"
               and after[0] == "str" and after[1] in ANNOTATION_TYPES):

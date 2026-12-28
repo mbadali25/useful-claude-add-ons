@@ -239,7 +239,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.63 - CLDDEV-289**: An array literal is not a skipped test. The webtest skip check no longer reports an array such as `['skip']` as a skipped test.
+- **crew 2.0.65 - CLDDEV-289**: A declared array is not a skipped test. The webtest skip check no longer reports a declaration such as `const a = ['skip'];` as a skipped test.
 - **crew 2.0.53 - CLDDEV-334**: PowerShell deploys are judged by the Python promote gate. `crew` 2.0.53: a deploy sent through the PowerShell tool is now checked on every operating system, by the same Python gate that checks Bash.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

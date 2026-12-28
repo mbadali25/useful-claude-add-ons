@@ -45,6 +45,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.63: re-bump only - this branch's earlier number, replaced by 2.0.65 when a later commit on the branch changed plugin/crew (CLDDEV-289).
 - crew 2.0.61: re-bump only - this branch's earlier number, replaced by 2.0.63 when a later commit on the branch changed plugin/crew (CLDDEV-289).
 - crew 2.0.60: re-bump only - this branch's second number, replaced by 2.0.61 when main was merged in (CLDDEV-289).
 - crew 2.0.59: re-bump only - first number on this branch, replaced by 2.0.60 when a later commit on the branch changed plugin/crew (CLDDEV-289).
@@ -293,10 +294,10 @@ read entries under any `## [` heading.
 - crew 2.0.29: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 after main moved to 2.0.36; the change is recorded under crew 2.0.38.
 - crew 2.0.37: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 because the CLDDEV-332 providers branch already holds 2.0.37; the change is recorded under crew 2.0.38.
 
-### Fixed - crew 2.0.63 - CLDDEV-289: an array literal is not a skipped test
+### Fixed - crew 2.0.65 - CLDDEV-289: a declared array is not a skipped test
 
-- **Summary.** The webtest skip check no longer reports an array such as `['skip']` as a skipped test.
-- Computed access such as `test['skip']` and computed keys such as `{ ['skip']: off }` are still reported.
+- **Summary.** The webtest skip check no longer reports a declaration such as `const a = ['skip'];` as a skipped test.
+- Every other position of `['skip']` is reported as before.
 
 ### Changed - crew 2.0.53 - CLDDEV-334: PowerShell deploys are judged by the Python promote gate
 

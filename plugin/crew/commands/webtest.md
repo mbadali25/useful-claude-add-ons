@@ -56,7 +56,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/webtest_guard.py" skips --root . --
 Exit 1 means a skip site (`.skip`, `.fixme`, `test['skip']`, `test.fail(`, or a
 `type: 'skip'|'fixme'|'fail'` annotation, split across lines or not) appeared
 since the ticket's base in a JS/TS spec, a file under a test directory, or a
-helper a spec imports, renames included (an array literal is not one). **A
+helper a spec imports, renames included (`const a = ['skip'];` is not one). **A
 healer skip is reported as a finding, never accepted.** Print every
 `FINDING|...` line verbatim to the user. Do not delete the skip quietly and do
 not add it to the spec yourself: either the test is restored and the bug

@@ -428,19 +428,10 @@ def test_skips_allows_skip_text_in_comments_strings_and_regexes(repo, text):
 @pytest.mark.parametrize("name", ["skip", "fixme"])
 @pytest.mark.parametrize("text", [
     "const supportedActions = ['NAME'];\n",
-    "run(['NAME']);\n",
-    "run(1, ['NAME']);\n",
-    "const o = { actions: ['NAME'] };\n",
-    "const rows = [['NAME'], ['run']];\n",
-    "function f() { return ['NAME']; }\n",
-    "const pick = flag ? ['NAME'] : ['NAME'];\n",
-    "const all = () => ['NAME'];\n",
-    "const x = a || ['NAME'];\n",
-    "for (const a in ['NAME']) {}\n",
-    "noop();\n['NAME'].forEach(run);\n",
-    "const x = [run, ['NAME']];\n",
-    "const x = [['NAME']];\n",
-    "const { a = ['NAME'] } = test;\n",
+    "let actions = ['NAME']\n",
+    "var actions = ['NAME'];",
+    "export const actions = ['NAME'];\n",
+    "const actions = ['NAME']\nrun(actions);\n",
 ])
 def test_an_array_literal_is_not_a_skip(text, name):
     assert webtest_guard.skip_sites(text.replace("NAME", name)) == []
@@ -458,35 +449,63 @@ def test_an_array_literal_is_not_a_skip(text, name):
     "test.extend({})['NAME']();\n",
     "({ ...test }['NAME']());\n",
     "api.return['NAME']();\n",
+    "this.#new['NAME']();\n",
+    "this.#return['NAME']();\n",
+    "this.#case['NAME']();\n",
+    "this.#const x = ['NAME'];\n",
     "of['NAME']();\n",
     "test[['NAME']]();\n",
+    "test[a || ['NAME']]();\n",
+    "test[String(['NAME'])]();\n",
     "const t = `${x}`; `${test}`['NAME']();\n",
     "const { ['NAME']: off } = test; off();\n",
     "const { expect, ['NAME']: off } = test;\n",
     "const { describe: { ['NAME']: off } } = test;\n",
     "const [{ ['NAME']: off }] = [test];\n",
     "({ ['NAME']: off } = test);\n",
-    "({ a: 1, ['NAME']: off } = test);\n",
     "for (const { ['NAME']: off } of [test]) off();\n",
     "function f({ ['NAME']: off }) { off(); }\n",
-    "const { ['NAME']: off = noop, ...rest } = test;\n",
     "const { ...rest, ['NAME']: off } = test;\n",
-    "const o = { ['NAME']: 1 };\n",
-    "const o = { ['NAME']() {} };\n",
-    "class A { ['NAME']() {} }\n",
-    "class A { a = 1; ['NAME'] = 2 }\n",
-    "class A { b() {} ['NAME']() {} }\n",
     "const { [['NAME']]: off } = test;\n",
     "const { [a || ['NAME']]: off } = test;\n",
-    "const { [String(['NAME'])]: off } = test;\n",
-    "const { [c ? ['NAME'] : 'x']: off } = test;\n",
-    "test[a || ['NAME']]();\n",
-    "test[String(['NAME'])]();\n",
+    "class A { ['NAME']() {} }\n",
+    "class A { a = 1; ['NAME'] = 2 }\n",
+    # Array literals outside the one allowed position keep their verdict.
+    "run(['NAME']);\n",
+    "const o = { actions: ['NAME'] };\n",
+    "const rows = [['NAME']];\n",
+    "actions = ['NAME'];\n",
+    "const a = 1, actions = ['NAME'];\n",
+    "const actions = ['NAME'][0];\n",
+    "const actions = ['NAME'].map(String);\n",
+    "const actions = ['NAME']\n['length'];\n",
+    "const actions = ['NAME'] [0];\n",
 ])
 def test_computed_access_is_still_a_skip(text, name):
     sites = webtest_guard.skip_sites(text.replace("NAME", name))
 
     assert [site[1] for site in sites] == [name]
+
+
+_DECLARATIONS = ("const", "let", "var")
+_NAMES = ("a", "test", "of", "await", "yield", "const", "let", "var", "new", "return", "case",
+          "in", "throw", "typeof", "delete", "void", "else", "do", "export", "type")
+_PIECES = _NAMES + ("", "=", "=>", "==", "+=", "(", ")", "[", "]", "{", "}", ",", ":", ";", "?",
+                    "?.", ".", "...", "!", "&", "&&", "|", "||", ">", "<", "*", "+", "-", "#",
+                    "@", "#new", "#const", "this.#new", "this.#const", "x.const", "'s'", "1")
+
+
+def test_only_the_declaration_position_differs_from_an_access():
+    wrong = []
+    for first in _PIECES:
+        for second in _PIECES:
+            for third in _PIECES:
+                text = f"{first} {second} {third} ['skip'];"
+                literal = first in _DECLARATIONS and second in _NAMES and third == "="
+                if bool(webtest_guard.skip_sites(text)) == literal:
+                    wrong.append(text)
+
+    assert wrong == []
 
 
 def test_skips_blocks_a_skip_added_in_a_helper_under_a_test_dir(repo):
