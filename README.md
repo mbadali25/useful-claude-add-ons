@@ -240,7 +240,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- BEGIN CHANGELOG.md -->
 
 - **crew 2.0.69 - CLDDEV-367**: The cloud guard reads PowerShell a second time where its comments or quoting differ. `crew` 2.0.69: a PowerShell command the cloud guard would let through is now judged once more with comments blanked and doubtful quoting made plain, which can only make the verdict stricter.
-- **crew 2.0.53 - CLDDEV-334**: PowerShell deploys are judged by the Python promote gate. `crew` 2.0.53: a deploy sent through the PowerShell tool is now checked on every operating system, by the same Python gate that checks Bash.
+- **crew 2.0.67 - CLDDEV-378**: The environment guard reads PowerShell control statements. With the environment guard on, ordinary PowerShell `if`, `while`, `do`, `param` and `function` statements are no longer refused.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
