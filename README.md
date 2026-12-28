@@ -239,7 +239,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.85 - CLDDEV-372**: The scope guard asks for ordinary file paths. On Windows the scope guard now refuses a file edit whose path is not written as an ordinary path, and says how to write it.
+- **crew 2.0.86 - CLDDEV-372**: The scope guard asks for ordinary file paths. On Windows the scope guard now refuses a file edit whose path is not written as an ordinary path, and says how to write it.
 - **crew 2.0.84 - CLDDEV-367**: The cloud guard reads PowerShell a second time where its comments or quoting differ. `crew` 2.0.84: a PowerShell command the cloud guard would let through is now judged once more with comments blanked and doubtful quoting made plain, which can only make the verdict stricter.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
