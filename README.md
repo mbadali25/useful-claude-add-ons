@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.88 - CLDDEV-372**: The scope guard asks for ordinary file paths. On Windows the scope guard now refuses a file edit whose path is not written as an ordinary path, and says how to write it.
 - **crew 2.0.92 - CLDDEV-380**: The environment guard reads PowerShell block statements more completely. With the environment guard on, PowerShell block statements are read more completely, and capitalised `If`, `While`, `Do`, `Param` and `Function` blocks written without spaces get the same verdict as lowercase ones.
+- **crew 2.0.88 - CLDDEV-372**: The scope guard asks for ordinary file paths. On Windows the scope guard now refuses a file edit whose path is not written as an ordinary path, and says how to write it.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

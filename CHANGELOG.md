@@ -327,6 +327,13 @@ read entries under any `## [` heading.
 - crew 2.0.32: re-bump only - this branch's earlier version, replaced by 2.0.34 after main moved to 2.0.33 and changed crew (CLDDEV-369)
 - crew 2.0.29: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 after main moved to 2.0.36; the change is recorded under crew 2.0.38.
 - crew 2.0.37: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 because the CLDDEV-332 providers branch already holds 2.0.37; the change is recorded under crew 2.0.38.
+- crew 2.0.91: re-bump only - an earlier number on this branch, replaced by 2.0.92 after review fixes (CLDDEV-380).
+
+### Fixed - crew 2.0.92 - CLDDEV-380: the environment guard reads PowerShell block statements more completely
+
+- **Summary.** With the environment guard on, PowerShell block statements are read more completely, and capitalised `If`, `While`, `Do`, `Param` and `Function` blocks written without spaces get the same verdict as lowercase ones.
+- Ordinary blocks and multi-line scripts stay allowed.
+- `plugin/crew/hooks/scripts/env_guard.py`; tests in `test_env_guard.py` and `env_keyword_mutations.py`.
 
 ### Fixed - crew 2.0.88 - CLDDEV-372: the scope guard asks for ordinary file paths
 
@@ -338,13 +345,6 @@ read entries under any `## [` heading.
 
 
 - crew 2.0.87: re-bump only - tests for no-space PowerShell keyword forms and their sabotage rows, no behaviour change (CLDDEV-379).
-- crew 2.0.91: re-bump only - an earlier number on this branch, replaced by 2.0.92 after review fixes (CLDDEV-380).
-### Fixed - crew 2.0.92 - CLDDEV-380: the environment guard reads PowerShell block statements more completely
-
-- **Summary.** With the environment guard on, PowerShell block statements are read more completely, and capitalised `If`, `While`, `Do`, `Param` and `Function` blocks written without spaces get the same verdict as lowercase ones.
-- Ordinary blocks and multi-line scripts stay allowed.
-- `plugin/crew/hooks/scripts/env_guard.py`; tests in `test_env_guard.py` and `env_keyword_mutations.py`.
-
 ### Fixed - crew 2.0.86 - CLDDEV-379: the environment guard checks more PowerShell command forms
 
 - **Summary.** With the environment guard on, some PowerShell lines it allowed before are now checked further and can be refused.
