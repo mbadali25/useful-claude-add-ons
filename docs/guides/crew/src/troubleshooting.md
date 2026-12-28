@@ -1098,6 +1098,12 @@ it *would* refuse before enforcing with `"block"`.
   `env:preProduction:<name>` to `.crew/guard.log`. Remove the entry when the environment goes live
   (`docs/crew/config-rationale.md`, "Pre-production environments").
 
+- **A PowerShell command is refused for text that looks quoted or commented.** Where crew cannot be
+  sure a string or a comment ends where PowerShell ends it, and would otherwise let the command
+  through, the guard judges it once more with comments blanked and that quoting made plain; this only
+  adds refusals and asks. Read the command for a guarded operation that the quoting may not keep
+  inside a string.
+
 - **SQL text that merely looks destructive is not blocked.** `DROP`/`TRUNCATE` inside a string
   literal or a comment does not count: the guard strips literals and comments before matching, read
   both as standard SQL and as MySQL, because the two dialects disagree about what `\'` and `--` mean

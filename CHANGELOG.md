@@ -52,6 +52,20 @@ read entries under any `## [` heading.
 - crew 2.0.76: re-bump only - an earlier number on this branch, replaced by 2.0.85 (CLDDEV-379).
 - crew 2.0.75: re-bump only - an earlier number on this branch, replaced by 2.0.85 (CLDDEV-379).
 - crew 2.0.73: re-bump only - an earlier number on this branch, replaced by 2.0.85 (CLDDEV-379).
+- crew 2.0.83: re-bump only - number on the CLDDEV-367 branch before a test lint fix, pushed, never on main; the change is recorded under crew 2.0.84.
+- crew 2.0.80: re-bump only - number on the CLDDEV-367 branch before the further judgement's work was bounded, pushed, never on main; the change is recorded under crew 2.0.84.
+- crew 2.0.70: re-bump only - number on the CLDDEV-367 branch before main (crew 2.0.77) was merged in; the change is recorded under crew 2.0.84.
+- crew 2.0.69: re-bump only - number on the CLDDEV-367 branch before main was merged in again; the change is recorded under crew 2.0.84.
+- crew 2.0.56: re-bump only - number on the CLDDEV-367 branch before review round 6, pushed, never on main; the change is recorded under crew 2.0.84.
+- crew 2.0.55: re-bump only - number of the merge of main on the CLDDEV-367 branch before a wording change; the change is recorded under crew 2.0.84.
+- crew 2.0.52: re-bump only - number on the CLDDEV-367 branch before review round 5, pushed, never on main; the change is recorded under crew 2.0.84.
+- crew 2.0.51: re-bump only - number on the CLDDEV-367 branch before review round 4, pushed, never on main; the change is recorded under crew 2.0.84.
+- crew 2.0.50: re-bump only - number of the merge of main on the CLDDEV-367 branch, before review round 3 was fixed; the change is recorded under crew 2.0.84.
+- crew 2.0.47: re-bump only - number on the CLDDEV-367 branch before review round 2, pushed, never on main; the change is recorded under crew 2.0.84.
+- crew 2.0.46: re-bump only - number on the CLDDEV-367 branch before a test lint fix; the change is recorded under crew 2.0.84.
+- crew 2.0.45: re-bump only - number on the CLDDEV-367 branch before test lint fixes; the change is recorded under crew 2.0.84.
+- crew 2.0.43: re-bump only - interim number on the CLDDEV-367 branch, replaced by 2.0.47 (PR #1038 holds 2.0.44); the change is recorded under crew 2.0.84.
+- crew 2.0.42: re-bump only - interim number on the CLDDEV-367 branch, replaced by 2.0.43 after a line-count fix in plugin/crew; the change is recorded under crew 2.0.43.
 - crew 2.0.48: re-bump only - first number on the CLDDEV-356 jq branch (PR #1040, pushed, never on main), replaced by 2.0.77; the change is recorded under crew 2.0.77.
 
 - crew 2.0.71: re-bump only - this branch's earlier number, replaced by 2.0.72 when main (crew 2.0.67) was merged in (CLDDEV-289).
@@ -314,6 +328,14 @@ read entries under any `## [` heading.
 - **Summary.** With the environment guard on, some PowerShell lines it allowed before are now checked further and can be refused.
 - Ordinary `if`, `while`, `do`, `param` and `function` statements stay allowed. Nothing the guard refused before is allowed now.
 - `plugin/crew/hooks/scripts/env_guard.py`; tests in `test_env_guard.py`; the crew README and configuration reference mention it.
+
+### Fixed - crew 2.0.84 - CLDDEV-367: the cloud guard reads PowerShell a second time where its comments or quoting differ
+
+- **Summary.** `crew` 2.0.84: a PowerShell command the cloud guard would let through is now judged once more with comments blanked and doubtful quoting made plain, which can only make the verdict stricter.
+- A command whose copy runs the same commands is not judged again, so a comment alone changes no verdict.
+- This covers the PowerShell tool and a script a Bash line hands to PowerShell. The second judgement has a time budget of its own; if it runs out or fails, the first verdict stands.
+- Some long or unusual commands are judged as written only.
+- `plugin/crew/hooks/scripts/crew_psreread.py` makes the copy for `cloud_guard.evaluate`; tests are in `test_cloud_guard_reread.py` and `test_cloud_guard_reread_corpus.py`, sabotage entries in `reread_mutations.py`. No config key.
 
 ### Fixed - crew 2.0.77 - CLDDEV-356: the machine config can be read with jq
 

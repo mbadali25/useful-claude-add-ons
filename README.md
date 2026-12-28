@@ -240,7 +240,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- BEGIN CHANGELOG.md -->
 
 - **crew 2.0.85 - CLDDEV-379**: The environment guard checks more PowerShell command forms. With the environment guard on, some PowerShell lines it allowed before are now checked further and can be refused.
-- **crew 2.0.77 - CLDDEV-356**: The machine config can be read with jq. The scope guard no longer refuses a Bash command that only reads the machine crew config with `jq`, alone or piped to another read-only program.
+- **crew 2.0.84 - CLDDEV-367**: The cloud guard reads PowerShell a second time where its comments or quoting differ. `crew` 2.0.84: a PowerShell command the cloud guard would let through is now judged once more with comments blanked and doubtful quoting made plain, which can only make the verdict stricter.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
