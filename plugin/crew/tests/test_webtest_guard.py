@@ -438,6 +438,9 @@ def test_skips_allows_skip_text_in_comments_strings_and_regexes(repo, text):
     "const x = a || ['NAME'];\n",
     "for (const a in ['NAME']) {}\n",
     "noop();\n['NAME'].forEach(run);\n",
+    "const x = [run, ['NAME']];\n",
+    "const x = [['NAME']];\n",
+    "const { a = ['NAME'] } = test;\n",
 ])
 def test_an_array_literal_is_not_a_skip(text, name):
     assert webtest_guard.skip_sites(text.replace("NAME", name)) == []
@@ -458,6 +461,27 @@ def test_an_array_literal_is_not_a_skip(text, name):
     "of['NAME']();\n",
     "test[['NAME']]();\n",
     "const t = `${x}`; `${test}`['NAME']();\n",
+    "const { ['NAME']: off } = test; off();\n",
+    "const { expect, ['NAME']: off } = test;\n",
+    "const { describe: { ['NAME']: off } } = test;\n",
+    "const [{ ['NAME']: off }] = [test];\n",
+    "({ ['NAME']: off } = test);\n",
+    "({ a: 1, ['NAME']: off } = test);\n",
+    "for (const { ['NAME']: off } of [test]) off();\n",
+    "function f({ ['NAME']: off }) { off(); }\n",
+    "const { ['NAME']: off = noop, ...rest } = test;\n",
+    "const { ...rest, ['NAME']: off } = test;\n",
+    "const o = { ['NAME']: 1 };\n",
+    "const o = { ['NAME']() {} };\n",
+    "class A { ['NAME']() {} }\n",
+    "class A { a = 1; ['NAME'] = 2 }\n",
+    "class A { b() {} ['NAME']() {} }\n",
+    "const { [['NAME']]: off } = test;\n",
+    "const { [a || ['NAME']]: off } = test;\n",
+    "const { [String(['NAME'])]: off } = test;\n",
+    "const { [c ? ['NAME'] : 'x']: off } = test;\n",
+    "test[a || ['NAME']]();\n",
+    "test[String(['NAME'])]();\n",
 ])
 def test_computed_access_is_still_a_skip(text, name):
     sites = webtest_guard.skip_sites(text.replace("NAME", name))
