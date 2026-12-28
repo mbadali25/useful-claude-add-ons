@@ -43,7 +43,7 @@ _RD = "tests/test_scope_guard_trust_readers.py::"
 SCOPE_MUTATIONS = (
     ("a git failure is read as no repository", GUARD,
      "        said = crew_ticket.without_git(data, root, shell_refusal)\n", "        said = None\n",
-     _SG + "test_a_git_failure_is_not_read_as_no_repository[module-src/app.py]"),
+     _SG + "test_a_git_failure_is_not_read_as_no_repository[src/app.py-module]"),
     ("a worktree's mode is not read from its main checkout when git gives no answer", TICKET,
      "    return os.path.dirname(common), common\n", "    return folder, common\n",
      _SG + "test_a_git_failure_in_a_linked_worktree_reads_the_main_checkouts_mode[block-2]"),

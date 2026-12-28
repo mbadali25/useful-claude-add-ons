@@ -45,7 +45,8 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 2.0.93: re-bump only - an earlier number on this branch, replaced by 2.0.94 (CLDDEV-373).
+- crew 2.0.94: re-bump only - an earlier number on this branch, replaced by 2.0.95 (CLDDEV-373).
+- crew 2.0.93: re-bump only - an earlier number on this branch, replaced by 2.0.95 (CLDDEV-373).
 - crew 2.0.87: re-bump only - number on the CLDDEV-372 branch before main (crew 2.0.87, CLDDEV-379) was merged in; the change is recorded under crew 2.0.88.
 - crew 2.0.86: re-bump only - number on the CLDDEV-372 branch before main (crew 2.0.86, CLDDEV-379) was merged in; the change is recorded under crew 2.0.88.
 - crew 2.0.85: re-bump only - number on the CLDDEV-372 branch before main (crew 2.0.84) was merged in; the change is recorded under crew 2.0.88.
@@ -329,7 +330,7 @@ read entries under any `## [` heading.
 - crew 2.0.29: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 after main moved to 2.0.36; the change is recorded under crew 2.0.38.
 - crew 2.0.37: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 because the CLDDEV-332 providers branch already holds 2.0.37; the change is recorded under crew 2.0.38.
 
-### Fixed - crew 2.0.94 - CLDDEV-373: the scope guard says when git cannot answer
+### Fixed - crew 2.0.95 - CLDDEV-373: the scope guard says when git cannot answer
 
 - **Summary.** When git cannot answer in a project with the scope guard on, file edits are now refused with a message saying so.
 - A folder that is not a repository, and a project with `scope.mode` off, are unchanged. Shell commands are judged as they are with git answering.
