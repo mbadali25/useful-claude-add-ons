@@ -2811,6 +2811,15 @@ def _ps_leftover(words):
     return []
 
 
+def _ps_block_at(text, at):
+    """The keyword of a block statement that starts at `at`, or None."""
+    here = _PS_LEAD_RE.match(text, at).end()
+    keyword = _PS_BLOCK_RE.match(text, here)
+    if not keyword or _PS_EQUALS_RE.match(text, keyword.end()):
+        return None  # `for = 1` in a hashtable is a key, not a statement
+    return keyword
+
+
 def _ps_after_blocks(words, amp_ends):
     """What follows, on the same line, the block statements that `words` start
     with. A block ends at its closing brace, so what comes after it is a
@@ -2820,6 +2829,11 @@ def _ps_after_blocks(words, amp_ends):
     The reader takes a comment written against a `}` or `)` for part of the
     word, and so loses its end. A statement that has one is read again, from
     where it starts, with comments there read as comments."""
+    # A call (`&`) or dot-sourcing (`.`) names a command, not a block
+    # statement. The reader's `&` word has no text and no place in the source.
+    if words[0].literal in ("&", ".") or not _ps_block_at(
+            " ".join(w.raw for w in words), 0):
+        return []
     if any(mark in w.raw for w in words for mark in ("}<#", ")<#", "}#", ")#")):
         text, start = words[0].source
         reader = _PsReader(text, amp_ends, glued=True)
@@ -2841,10 +2855,9 @@ def _ps_after_blocks(words, amp_ends):
     text = " ".join(w.raw for w in words)
     done, at, group = None, 0, 0
     while True:
-        here = _PS_LEAD_RE.match(text, at).end()
-        keyword = _PS_BLOCK_RE.match(text, here)
-        if not keyword or _PS_EQUALS_RE.match(text, keyword.end()):
-            break  # `for = 1` in a hashtable is a key, not a statement
+        keyword = _ps_block_at(text, at)
+        if not keyword:
+            break
         opener = "(" if keyword.group(1).lower() in (
             "param", "while", "until") else "{"
         while group < len(groups) and (groups[group][0] < keyword.end()

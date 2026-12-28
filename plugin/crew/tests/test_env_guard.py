@@ -915,6 +915,43 @@ def test_powershell_what_follows_a_block_and_a_comment_is_judged(command):
     assert env_guard.findings(command, "powershell")
 
 
+PS_CALLED_WITH_MARKS = [
+    "& git commit -m 'fix (x)#12'", "& .\\build.ps1 -Tag 'v(1)#2'",
+    ". .\\build.ps1 -Tag 'v(1)#2'", "&git commit -m 'a}#b'", "& x '}<# c #>'",
+    "& x (1)<# c #>", "& x {1}#c", ". x {1}<# c #>",
+    "& {\nforeach ($a in $b) { $a }<# end #>\n}",
+    ". {\n  try { 1 } catch {}<# c #>\n}",
+    "if ($a) { & git commit -m 'fix (x)#12'\n}", "$r = & x 'v(1)#2'",
+]
+
+
+@pytest.mark.parametrize("command", PS_CALLED_WITH_MARKS,
+                         ids=_ids(PS_CALLED_WITH_MARKS))
+def test_powershell_called_commands_holding_a_mark_are_allowed(command):
+    assert env_guard.findings(command, "powershell") == []
+
+
+@pytest.mark.parametrize("command", [
+    "& { try {} catch {}<# c #> printenv }", ". { foreach ($a in $b) {} printenv }",
+    "& {\nforeach ($a in $b) {}<# c #> gci env:\n}",
+])
+def test_powershell_what_follows_a_block_in_a_called_block_is_judged(command):
+    labels = env_guard.findings(command, "powershell")
+    assert labels and "internal-error" not in " ".join(labels)
+
+
+PS_CONTINUED = [
+    "try { 1 }`\ncatch { 2 }", "try { 1 }`\r\ncatch { 2 }", "try { 1 } `\r\ncatch { 2 }",
+    "try { 1 } catch { 2 }`\nfinally { 3 }",
+    "foreach ($a in $b) { $a } `\r\n", "switch ($x) { 1 {'a'} }`\r\n",
+]
+
+
+@pytest.mark.parametrize("command", PS_CONTINUED, ids=_ids(PS_CONTINUED))
+def test_powershell_a_block_continued_with_a_backtick_is_allowed(command):
+    assert env_guard.findings(command, "powershell") == []
+
+
 def test_eight_deep_nesting_is_still_judged_not_could_not_tell():
     assert env_guard.findings(_nested(8), "bash") == ["env-dump:env"]
 

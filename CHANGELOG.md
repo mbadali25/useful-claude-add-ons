@@ -327,9 +327,10 @@ read entries under any `## [` heading.
 - crew 2.0.32: re-bump only - this branch's earlier version, replaced by 2.0.34 after main moved to 2.0.33 and changed crew (CLDDEV-369)
 - crew 2.0.29: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 after main moved to 2.0.36; the change is recorded under crew 2.0.38.
 - crew 2.0.37: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 because the CLDDEV-332 providers branch already holds 2.0.37; the change is recorded under crew 2.0.38.
-- crew 2.0.91: re-bump only - an earlier number on this branch, replaced by 2.0.92 after review fixes (CLDDEV-380).
+- crew 2.0.91: re-bump only - an earlier number on this branch, replaced by 2.0.93 after review fixes (CLDDEV-380).
+- crew 2.0.92: re-bump only - an earlier number on this branch, replaced by 2.0.93 after a second review fix (CLDDEV-380).
 
-### Fixed - crew 2.0.92 - CLDDEV-380: the environment guard reads PowerShell block statements more completely
+### Fixed - crew 2.0.93 - CLDDEV-380: the environment guard reads PowerShell block statements more completely
 
 - **Summary.** With the environment guard on, PowerShell block statements are read more completely, and capitalised `If`, `While`, `Do`, `Param` and `Function` blocks written without spaces get the same verdict as lowercase ones.
 - Ordinary blocks and multi-line scripts stay allowed.
