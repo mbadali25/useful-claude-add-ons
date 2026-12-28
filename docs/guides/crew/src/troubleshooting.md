@@ -806,7 +806,7 @@ The wildcard check also accepts `python -m py_compile FILES` when the command do
 else but read. After a `cd`, inside a loop or beside another program it is judged as before.
 It accepts any wildcard, such as `grep -nE 'a|b' "$d"/*.py`, when every program in the command is one of
 the readers listed above; `cd` and loops are fine there.
-PowerShell commands get none of the allowances above. Since crew 2.0.109 they have one of their own, and both
+PowerShell commands get none of the allowances above. Since crew 2.0.110 they have one of their own, and both
 shells have a second:
 
 - A PowerShell command that only reads is not refused by the wildcard check, for example
