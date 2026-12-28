@@ -147,6 +147,18 @@ def _head(root):
     return (out.stdout or "").strip() or "no-head"
 
 
+def on_disk(root, rel):
+    """The path to open for `rel`, a name git listed and `_TEXT` decoded.
+
+    On POSIX a name IS its bytes, and python would encode a str in the locale's own
+    encoding: under ISO-8859-1 that named no file, so an edit to it moved nothing. The
+    bytes git printed are given back instead (CLDDEV-364).
+    """
+    if os.name == "nt":
+        return os.path.join(root, rel)
+    return os.path.join(os.fsencode(root), rel.encode("utf-8", "surrogateescape"))
+
+
 def _file_digest(path):
     """The bytes of a file, or a distinct marker for "not there".
 
@@ -354,6 +366,7 @@ def _submodule_digest(full, depth):
     """
     if depth >= _MAX_SUBMODULE_DEPTH:
         return "submodule-depth-limit"
+    full = os.fsdecode(full)
     return "submodule:" + fingerprint(full, _sub_changed(full), depth + 1)
 
 
@@ -377,7 +390,7 @@ def fingerprint(root, changed, _depth=0):
     # Sorted so the shell's ordering cannot move the answer on its own.
     index = _index_entries(root)
     for rel in sorted(set(p for p in changed if p)):
-        full = os.path.join(root, rel)
+        full = on_disk(root, rel)
         # "untracked" is its own value rather than an empty string, so a file
         # becoming tracked moves the digest too.
         entry = index.get(rel.replace(os.sep, "/"), "untracked")

@@ -237,9 +237,10 @@ only `bash "..."` and `& "..."` launcher commands (8 of each).
   above for Stop: a rule that will not fit the deadline is not started, though one that starts and overruns still is.
   Tests: `plugin/crew/tests/test_verify_gate_deadline.py`; mutations: `plugin/crew/tests/sabotage_deadline.py`.
 - DERIVED every inline python step of `plugin/crew/hooks/scripts/verify-gate.sh` runs with `-X utf8`, and
-  `gate_rule_unreadable` fails a rule whose command is empty or whose declared environment cannot be read
-  back (CLDDEV-364). `verify_fingerprint.py` and `review_gate.py` list names as UTF-8, so both compute the
-  same digest. Tests: `plugin/crew/tests/test_verify_gate_encoding.py`; mutations:
+  `gate_rule_unreadable` fails a rule whose declared environment cannot be read back, or that declares one
+  for an empty command (CLDDEV-364). The matcher refuses a command holding half of a surrogate pair.
+  `verify_fingerprint.py` and `review_gate.py` list names as UTF-8, so both compute the same digest, and
+  `verify_fingerprint.on_disk` opens each by those bytes on POSIX, whatever the locale. Tests: `plugin/crew/tests/test_verify_gate_encoding.py`; mutations:
   `plugin/crew/tests/sabotage_encoding.py`.
 - **Bookkeeping and refresh artifacts are never unmapped** (T-0068): the matcher imports
   `completion_audit.classify_paths` (`:1633-1634`), drops `bookkeeping` from `changed` (`:1640`) and does not add an

@@ -4,7 +4,8 @@ replace, test) -- and appended to it there. Run `sabotage.py`, not this file.
 
 Every target is a case in `test_verify_gate_encoding.py`. The entries that put a
 code page back are Windows-only (`sabotage_platform.PLATFORM_ONLY`): elsewhere the
-locale is UTF-8 and nothing would change.
+locale is UTF-8 and nothing would change. The two about opening a name are Linux-only:
+Windows and macOS do not take a file name's encoding from the locale.
 """
 import os
 
@@ -46,7 +47,28 @@ WINDOWS_ENTRIES = (
      _T + "test_the_trust_status_prints_a_path_outside_the_code_page"),
 )
 
-ENCODING_MUTATIONS = WINDOWS_ENTRIES + (
+LINUX_ENTRIES = (
+    ("encoding: the tree snapshot opens names in the locale's encoding",
+     os.path.join(_S, "verify_record.py"),
+     "        full = verify_fingerprint.on_disk(root, rel)\n",
+     "        full = os.path.join(root, rel)\n",
+     _T + "test_a_mode_change_moves_the_tree_snapshot_in_another_locale"),
+    ("encoding: the fingerprint opens names in the locale's encoding", FINGERPRINT,
+     "        full = on_disk(root, rel)\n", "        full = os.path.join(root, rel)\n",
+     _T + "test_an_edit_moves_the_fingerprint_in_another_locale[e-acute]"),
+)
+
+ENCODING_MUTATIONS = WINDOWS_ENTRIES + LINUX_ENTRIES + (
+    ("encoding: a name is not given back as the bytes git printed", FINGERPRINT,
+     '    if os.name == "nt":\n        return os.path.join(root, rel)\n',
+     "    if True:\n        return os.path.join(root, rel)\n",
+     _T + "test_a_name_is_opened_by_its_utf_8_bytes_on_posix"),
+    ("encoding: a command holding half a surrogate pair runs", SH,
+     "        if SURROGATE.search(c):\n", "        if False:\n",
+     _T + "test_a_command_holding_half_a_surrogate_pair_is_refused[run-low]"),
+    ("encoding: a declared value holding half a surrogate pair reaches the rule", SH,
+     'sys.stdout.reconfigure(errors="strict")\n', "\n",
+     _T + "test_a_declared_value_that_cannot_be_written_fails_the_rule[low]"),
     ("encoding: a name that is not UTF-8 stops the matcher", SH,
      'encoding="utf-8",errors="surrogateescape").read()', 'encoding="utf-8").read()',
      _T + "test_a_name_that_is_not_utf_8_does_not_stop_the_matcher"),

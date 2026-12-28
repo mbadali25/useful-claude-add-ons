@@ -724,9 +724,10 @@ def _tree_meta(root, paths):
     file, a directory or a symlink to one - a FIFO, a socket, a device -
     returns None: the fingerprint would block opening a FIFO, and an
     unreadable entry is could-not-tell, which means no credit."""
+    import verify_fingerprint  # pylint: disable=import-outside-toplevel
     digest = hashlib.sha256()
     for rel in paths:
-        full = os.path.join(root, rel)
+        full = verify_fingerprint.on_disk(root, rel)
         name = rel.encode("utf-8", "surrogateescape")
         try:
             st = os.lstat(full)

@@ -10,7 +10,8 @@ MUST-BLOCK: a failing rule whose command holds such a character, a command or a
 declared environment that cannot be read back, and an edit to a file with such a
 name after a clean run. MUST-ALLOW: the same shapes with nothing wrong.
 
-Most cases can only fail on Windows: a Linux locale is UTF-8 already.
+Most cases can only fail on Windows: a Linux locale is UTF-8 already. The cases
+that take `other_locale` build one that is not, and run in it.
 """
 import json
 import os
@@ -44,6 +45,28 @@ def _env(**extra):
     env = dict(os.environ, **extra)
     for name in ("PYTHONUTF8", "PYTHONIOENCODING"):
         env.pop(name, None)
+    return env
+
+
+@pytest.fixture(name="other_locale")
+def _other_locale(tmp_path):
+    """The environment of a Linux machine whose locale is ISO-8859-1. Empty on Windows,
+    where the code page already is not UTF-8, and on macOS, where names always are."""
+    if not sys.platform.startswith("linux"):
+        return {}
+    folder = tmp_path / "locales"
+    folder.mkdir()
+    name = "en_US.ISO-8859-1"
+    try:
+        subprocess.run(["localedef", "-i", "en_US", "-f", "ISO-8859-1", str(folder / name)],
+                       capture_output=True, check=False, timeout=_TIMEOUT)
+    except FileNotFoundError:
+        pytest.skip("needs localedef")
+    env = {"LOCPATH": str(folder), "LC_ALL": name, "LANG": name}
+    seen = subprocess.run([sys.executable, "-c", "import sys; print(sys.getfilesystemencoding())"],
+                          env=_env(**env), capture_output=True, check=True, timeout=_TIMEOUT)
+    if seen.stdout.strip() != b"iso8859-1":
+        pytest.skip("could not build an ISO-8859-1 locale (needs the `locales` package)")
     return env
 
 
@@ -157,9 +180,10 @@ def test_a_declared_value_reaches_the_rule(tmp_path, char):
 
 
 @needs_bash
-def test_a_declared_value_that_cannot_be_written_fails_the_rule(tmp_path):
+@pytest.mark.parametrize("half", ["\udc80", "\ud800"], ids=["low", "high"])
+def test_a_declared_value_that_cannot_be_written_fails_the_rule(tmp_path, half):
     """Half of a surrogate pair is legal in JSON and has no UTF-8 form."""
-    root = _repo(tmp_path, _rule("echo ran > ../ran.txt", env={"ENV": "x", "KUBECONFIG": "\ud800"}))
+    root = _repo(tmp_path, _rule("echo ran > ../ran.txt", env={"ENV": "x", "KUBECONFIG": half}))
 
     code, err = _run(root, "--ci", ENV="other")
 
@@ -180,15 +204,111 @@ def test_an_empty_command_with_an_environment_fails(tmp_path):
     assert "its command is empty" in err
 
 
+@needs_bash
+@pytest.mark.parametrize("half", ["\udc80", "\ud800"], ids=["low", "high"])
+@pytest.mark.parametrize("where", ["run", "always", "default"])
+def test_a_command_holding_half_a_surrogate_pair_is_refused(tmp_path, half, where):
+    """It has no UTF-8 form, and python writes the low half as one raw byte."""
+    command = "echo ran > ../ran.txt # " + half
+    root = _repo(tmp_path, _rule(command if where == "run" else "true"))
+    path = root / ".crew" / "verify.json"
+    spec = json.loads(path.read_text(encoding="utf-8"))
+    if where != "run":
+        spec[where] = [command]
+    path.write_text(json.dumps(spec), encoding="utf-8")
+
+    code, err = _run(root, "--ci")
+
+    assert code == 2, err
+    assert "half of a surrogate pair" in err
+    assert not (tmp_path / "ran.txt").exists()
+
+
 # --- the fingerprint -----------------------------------------------------------------
 
-def _digest(root, *names):
+def _digest(root, *names, **extra):
     """The digest the gate's own call gives for a list of UTF-8 names."""
     done = subprocess.run(
         [sys.executable, "-E", "-s", os.path.join(_SCRIPTS, "verify_fingerprint.py"), str(root)],
         input="".join(n + "\n" for n in names).encode("utf-8"), capture_output=True, check=True,
-        env=_env(), timeout=_TIMEOUT)
+        env=_env(**extra), timeout=_TIMEOUT)
     return done.stdout.decode("ascii").strip()
+
+
+def test_a_name_is_opened_by_its_utf_8_bytes_on_posix(monkeypatch):
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "name", "posix")
+        got = verify_fingerprint.on_disk("r", "x\u00e9\udcff.txt")
+
+    assert got == os.path.join(b"r", b"x\xc3\xa9\xff.txt")
+
+
+@pytest.mark.parametrize("char", _CHARS)
+def test_an_edit_moves_the_fingerprint_in_another_locale(tmp_path, other_locale, char):
+    name = f"x{char}.txt"
+    root = _repo(tmp_path)
+    (root / name).write_text("one", encoding="utf-8")
+    before = _digest(root, name, **other_locale)
+    (root / name).write_text("two", encoding="utf-8")
+
+    after = _digest(root, name, **other_locale)
+
+    assert before and after and before != after
+
+
+def test_an_edit_in_a_submodule_moves_the_fingerprint_in_another_locale(tmp_path, other_locale):
+    root = _repo(tmp_path)
+    sub = root / f"s{_E_ACUTE}"
+    sub.mkdir()
+    _git(sub, "init", "-q")
+    (sub / "a.txt").write_text("one", encoding="utf-8")
+    _git(sub, "add", "-A")
+    _git(sub, "-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-q", "-m", "s")
+    _git(root, "add", "-A")
+    (sub / "a.txt").write_text("two", encoding="utf-8")
+    before = _digest(root, sub.name, **other_locale)
+    (sub / "a.txt").write_text("three", encoding="utf-8")
+
+    after = _digest(root, sub.name, **other_locale)
+
+    assert before and after and before != after
+
+
+@needs_bash
+@pytest.mark.parametrize("char", _CHARS)
+def test_stop_runs_again_after_an_edit_in_another_locale(tmp_path, other_locale, char):
+    name = f"x{char}.txt"
+    root = _repo(tmp_path, _rule("grep -q good x*.txt", paths=["x*.txt"]))
+    (root / name).write_text("good", encoding="utf-8")
+    code, err = _run(root, **other_locale)
+    assert code == 0, err
+    (root / name).write_text("bad", encoding="utf-8")
+
+    code, err = _run(root, **other_locale)
+
+    assert code == 2, err
+
+
+def test_a_mode_change_moves_the_tree_snapshot_in_another_locale(tmp_path, other_locale):
+    """The tree-pass cache reads types and modes by name, apart from the fingerprint."""
+    root = _repo(tmp_path, files=[(f"x{_E_ACUTE}.txt", "one")])
+    _git(root, "config", "core.fileMode", "false")
+    path = root / f"x{_E_ACUTE}.txt"
+
+    def snapshot():
+        done = subprocess.run(
+            [sys.executable, os.path.join(_SCRIPTS, "verify_record.py"), "tree-snapshot",
+             "--stable"], cwd=str(root), env=_env(**other_locale), capture_output=True,
+            check=False, stdin=subprocess.DEVNULL, timeout=_TIMEOUT)
+        return done.stdout.strip()
+
+    path.chmod(0o644)
+    before = snapshot()
+    path.chmod(0o444)
+    after = snapshot()
+    path.chmod(0o644)
+
+    assert before and after and before != after
 
 
 @pytest.mark.parametrize("char", _CHARS)

@@ -2156,6 +2156,9 @@ FRAMING = {"\n": "a newline", "\r": "a carriage return",
            "\x1d": "an ASCII group separator (0x1d)",
            "\x1e": "an ASCII record separator (0x1e)",
            "\x1c": "an ASCII file separator (0x1c)"}
+# Half of a surrogate pair is legal in JSON and has no UTF-8 form: the low half would
+# reach the shell as one raw byte, a command nobody wrote (CLDDEV-364).
+SURROGATE = re.compile("[\ud800-\udfff]")
 
 def reject_unrepresentable(where, entries):
     if not isinstance(entries, list):
@@ -2163,7 +2166,10 @@ def reject_unrepresentable(where, entries):
     for i, c in enumerate(entries):
         if not isinstance(c, str):
             continue
-        for ch, name in FRAMING.items():
+        framing = dict(FRAMING)
+        if SURROGATE.search(c):
+            framing[SURROGATE.search(c).group()] = "half of a surrogate pair"
+        for ch, name in framing.items():
             if ch in c:
                 head = c.split(ch, 1)[0].strip()[:60]
                 print(f"PARSE_ERROR: .crew/verify.json {where}[{i}] contains "
@@ -3363,6 +3369,8 @@ $LOG_LINE"
     # name with a CR on it leaves the real variable alone (measured).
     ENV_LINES=$(printf '%s' "$ENV_JSON" | "$PY" -X utf8 -I -c '
 import json, sys
+# Strict: UTF-8 mode would write half of a surrogate pair as one raw byte.
+sys.stdout.reconfigure(errors="strict")
 try:
     spec = json.loads(sys.stdin.read())
 except ValueError:
