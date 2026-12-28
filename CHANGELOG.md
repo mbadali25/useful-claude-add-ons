@@ -45,6 +45,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.43: re-bump only - this branch's first number, replaced by 2.0.44 when a later commit on the branch changed plugin/crew (CLDDEV-356).
 - crew 2.0.39: re-bump only - interim number on the CLDDEV-332 providers branch (PR #1036, pushed, never on main), replaced by 2.0.41 after main moved to 2.0.40; the change is recorded under crew 2.0.41.
 - crew 2.0.38: re-bump only - also an interim number on the CLDDEV-332 providers branch (PR #1036, commit f17f5583f, pushed), replaced by 2.0.41 after main took 2.0.38; the crew 2.0.38 entry below is CLDDEV-247.
 - crew 2.0.37: re-bump only - first number on the CLDDEV-332 providers branch (PR #1036, commit 9a18eadde, pushed, never on main) before merging main (crew 2.0.36) changed plugin/crew; the change is recorded under crew 2.0.41.
@@ -287,7 +288,7 @@ read entries under any `## [` heading.
 - crew 2.0.29: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 after main moved to 2.0.36; the change is recorded under crew 2.0.38.
 - crew 2.0.37: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 because the CLDDEV-332 providers branch already holds 2.0.37; the change is recorded under crew 2.0.38.
 
-### Fixed - crew 2.0.43 - CLDDEV-356: the machine config can be read with sha256sum, cmp and diff
+### Fixed - crew 2.0.44 - CLDDEV-356: the machine config can be read with sha256sum, cmp and diff
 
 - **Summary.** The scope guard no longer refuses a Bash command that only reads the machine crew config with `sha256sum`, `cmp` or `diff`, alone or piped to `head`.
 - A redirect to a file, an option that is not on the program's short list, or another program on the line is judged as before. PowerShell is judged as before.
