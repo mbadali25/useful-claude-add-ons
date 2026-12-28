@@ -239,7 +239,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.111 - CLDDEV-356**: A false wildcard refusal on a parse-only statement. The scope guard no longer refuses a Bash `pwsh -Command` script for the statement that only parses a PowerShell file.
+- **crew 2.0.112 - CLDDEV-356**: A false wildcard refusal on a parse-only statement. The scope guard no longer refuses a Bash `pwsh -Command` script for the statement that only parses a PowerShell file.
 - **crew 2.0.107 - CLDDEV-334**: Two dead PowerShell twin entries removed from the hook table. No change in behaviour for a shipped install: the hook table no longer names two files that were deleted earlier.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

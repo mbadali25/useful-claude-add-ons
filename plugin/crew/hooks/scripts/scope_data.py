@@ -904,7 +904,7 @@ _BASH_TOKEN_RE = re.compile(
     r"""|(?P<word>(?:\\.|\$(?!')|<(?!<)|[^ \t\n;&|(){}'"\\`<$])+)""", re.DOTALL)
 # The words of a command whose next argument PowerShell reads as its script.
 _HOST_WORDS_RE = re.compile(
-    r"(?:(?:do|then|else) )*(?:pwsh|powershell)(?:\.exe)?(?: -(?:NoProfile|NonInteractive|NoLogo))* -(?:Command|c)",
+    r"(?:(?:do|then|else) )*(?:pwsh|powershell)(?:\.exe)?(?: -(?:NoProfile|NonInteractive|NoLogo))* -Command",
     re.IGNORECASE)
 # PowerShell text that is not read here, then the strings it can be read past.
 _PS_UNREAD_RE = re.compile("`|@[\"']|<#|[\u2018-\u201f]")

@@ -808,7 +808,7 @@ It accepts any wildcard, such as `grep -nE 'a|b' "$d"/*.py`, when every program 
 the readers listed above; `cd` and loops are fine there.
 PowerShell commands get none of these allowances.
 
-Since crew 2.0.111 one Bash shape is also accepted: the statement
+Since crew 2.0.112 one Bash shape is also accepted: the statement
 `[void][System.Management.Automation.Language.Parser]::ParseFile($f,[ref]$t,[ref]$e)`, which only parses a file,
 inside the quoted script of `pwsh -Command` (or `powershell`). `$x =` may stand for `[void]`, the file may be
 `(Resolve-Path $f)` or `(Resolve-Path $f).Path`, and the statement must end there. The quotes must be readable:
