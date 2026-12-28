@@ -217,13 +217,14 @@ class Word:
     ("arith",)       `$(( ))`
     """
 
-    __slots__ = ("parts", "quoted", "raw", "groups")
+    __slots__ = ("parts", "quoted", "raw", "groups", "source")
 
     def __init__(self, parts=None, quoted=False, raw=""):
         self.parts = parts if parts is not None else []
         self.quoted = quoted
         self.raw = raw
         self.groups = []  # PowerShell: (opener, start, end) in `raw`
+        self.source = None  # PowerShell: (text read, where `raw` starts)
 
     @classmethod
     def lit(cls, text):
@@ -932,10 +933,12 @@ class _PsReader:
     """A quote-aware reader for PowerShell: statements of pipeline elements of
     words. `code` collects the text outside single-quoted strings and
     comments, for the member-access rules. With `amp_ends`, an `&` after a
-    command ends the statement (CLDDEV-379)."""
+    command ends the statement (CLDDEV-379). With `glued`, a `#` or `<#`
+    written against a `}` or `)` starts a comment (CLDDEV-380)."""
 
-    def __init__(self, text, amp_ends=False):
+    def __init__(self, text, amp_ends=False, glued=False):
         self.amp_ends = amp_ends
+        self.glued = glued
         self.s = text
         self.i = 0
         self.n = len(text)
@@ -953,9 +956,16 @@ class _PsReader:
             return False
         return self.s[self.i - 1] != ">" and self._peek(1) != "="
 
-    def parse(self, stop=None):
+    def _glued_comment(self, start):
+        """With `glued`: a comment starts here, against a closing bracket."""
+        if not (self.glued and self.i > start and self.s[self.i - 1] in "})"):
+            return False
+        return self.s[self.i] == "#" or self.s.startswith("<#", self.i)
+
+    def parse(self, stop=None, one=False):
         """A list of statements; a statement is a list of elements; an
-        element is a list of `Word`."""
+        element is a list of `Word`. With `one`, only the statement that
+        starts here is read, up to its separator or an unopened bracket."""
         self.nest += 1
         if self.nest > _PARSE_NEST_LIMIT:
             raise Unparsed("nesting")
@@ -984,6 +994,8 @@ class _PsReader:
             if stop and c == stop:
                 self.i += 1
                 self.code.append(c)
+                break
+            if one and (c in "\n;)}" or self.s[self.i:self.i + 2] in ("&&", "||")):
                 break
             if c in ")}":
                 raise Unparsed("unbalanced-bracket")
@@ -1048,6 +1060,8 @@ class _PsReader:
             c = self.s[self.i]
             if c in " \t\r\n;|" or (stop and c == stop) or c in ")}":
                 break
+            if c in "<#" and self._glued_comment(start):
+                break
             if c == "&" and (self._peek(1) == "&" or (
                     self.amp_ends and self.i > start
                     and self.s[self.i - 1] not in ">=")):
@@ -1101,6 +1115,7 @@ class _PsReader:
             self.i += 1
         flush()
         word.raw = self.s[start:self.i]
+        word.source = (self.s, start)
         if not word.parts:
             word.parts.append(("lit", ""))
         return word
@@ -2700,16 +2715,17 @@ def _ps_stmts(stmts, depth, ctx):
 
 
 # A whole control statement, as `_ps_shape` writes it, keywords in any case
-# (PowerShell's own rule; ASCII letters only).
+# (PowerShell's own rule). Only a keyword's letters are matched as ASCII:
+# a function's name may hold any letter.
 _PS_NAME = r"[\w.:\-]+"
 _PS_CONTROL_RE = re.compile(
-    r"(?:if|elseif) \( \{(?: elseif \( \{)*(?: else \{)?|else \{|while \( \{"
-    r"|do \{ (?:while|until) \(|param \(|function " + _PS_NAME +
-    r"(?: \()? \{", re.IGNORECASE | re.ASCII)
+    r"(?ai:if|elseif) \( \{(?: (?ai:elseif) \( \{)*(?: (?ai:else) \{)?"
+    r"|(?ai:else) \{|(?ai:while) \( \{|(?ai:do) \{ (?ai:while|until) \("
+    r"|(?ai:param) \(|(?ai:function) " + _PS_NAME + r"(?: \()? \{")
 # A keyword that takes a block, or goes on with one, where a statement starts.
 _PS_BLOCK_RE = re.compile(
-    r"(elseif|else|if|while|until|do|foreach|for|switch|try|catch|finally"
-    r"|trap|filter|function|param)(?![\w.:\\/\-])", re.IGNORECASE | re.ASCII)
+    r"((?ai:elseif|else|if|while|until|do|foreach|for|switch|try|catch|finally"
+    r"|trap|filter|function|param))(?![\w.:\\/\-])")
 # What may stand before such a keyword: a loop label, or `$name =`.
 _PS_LEAD_RE = re.compile(
     r"\s*(?::\w+\s+)?"
@@ -2795,11 +2811,28 @@ def _ps_leftover(words):
     return []
 
 
-def _ps_after_blocks(words):
+def _ps_after_blocks(words, amp_ends):
     """What follows, on the same line, the block statements that `words` start
     with. A block ends at its closing brace, so what comes after it is a
     further command. Empty when `words` start with no such statement, or
-    nothing follows. One pass, however many blocks."""
+    nothing follows. One pass, however many blocks.
+
+    The reader takes a comment written against a `}` or `)` for part of the
+    word, and so loses its end. A statement that has one is read again, from
+    where it starts, with comments there read as comments."""
+    if any(mark in w.raw for w in words for mark in ("}<#", ")<#", "}#", ")#")):
+        text, start = words[0].source
+        reader = _PsReader(text, amp_ends, glued=True)
+        reader.i = start
+        try:
+            stmts = reader.parse(one=True)
+        except Unparsed as exc:
+            if exc.args[0] == "unterminated-comment":
+                return []  # not a script PowerShell runs
+            raise
+        if not stmts:
+            return []
+        words = stmts[0][0]
     groups, base = [], 0
     for word in words:
         groups.extend((base + start, opener, base + end)
@@ -2828,7 +2861,7 @@ def _ps_after_blocks(words):
         done = at
     if done is None or done >= len(text):
         return []
-    tail = _PsReader(text[done:]).parse()
+    tail = _PsReader(text[done:], glued=True).parse()
     return tail[0][0] if tail else []
 
 
@@ -2837,7 +2870,7 @@ def _ps_hear_tail(words, depth, ctx, alone):
     `aside`, so it can only add a label."""
     aside = ctx.aside()
     try:
-        rest = _ps_after_blocks(words)
+        rest = _ps_after_blocks(words, ctx.amp_ends)
     except Unparsed as exc:
         ctx.add(f"could-not-tell:{exc.args[0]}")
         return

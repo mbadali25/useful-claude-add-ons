@@ -873,6 +873,48 @@ def test_powershell_blocks_are_judged_in_bounded_time(command):
     assert time.monotonic() - started < 8
 
 
+PS_UNICODE_NAMES = [
+    "function Get-\u00dcbersicht { 1 }", "function h\u00e9llo($a) { $a }",
+    "Function Get-\u00dcbersicht{1}", "filter \u00fcber { $_ }",
+    "for\u00fcm { 1 } printenvx", "if\u00e9 { 1 }",
+    "if ($a) { 1 }; function \u65e5\u672c { 1 }",
+]
+
+
+@pytest.mark.parametrize("command", PS_UNICODE_NAMES,
+                         ids=_ids(PS_UNICODE_NAMES))
+def test_powershell_names_outside_ascii_are_allowed(command):
+    assert env_guard.findings(command, "powershell") == []
+
+
+PS_GLUED_COMMENTS = [
+    "foreach ($a in $b) { $a }<# end #>", "try { 1 } catch {}<# c #>",
+    "try { 1 }<# c #> catch { 2 }", "switch ($x) { 1 { 'a' } }<##>",
+    "foreach ($a in $b)<# c #> { $a }",
+    "filter f { $_ }#c", "try { 1 } catch {}<# two\nlines #>",
+    "if (1) {\n  try { 1 } catch {}<# c #>\n}\n",
+    "$r = switch ($x) { 1 { 'a' } }<# c #>",
+    "try { 1 } catch {}<# never closed",
+]
+
+
+@pytest.mark.parametrize("command", PS_GLUED_COMMENTS,
+                         ids=_ids(PS_GLUED_COMMENTS))
+def test_powershell_a_comment_against_a_block_is_allowed(command):
+    assert env_guard.findings(command, "powershell") == []
+
+
+@pytest.mark.parametrize("command", [
+    "try { 1 } catch {}<# c #> printenv",
+    "try { 1 }<# c #> catch { 2 } printenv",
+    "foreach ($a in $b)<# c #> { $a } printenv",
+    "try {} catch {}<# two\nlines #> printenv",
+    "foreach ($a in $b) {}<# c #>printenv\n'x'",
+])
+def test_powershell_what_follows_a_block_and_a_comment_is_judged(command):
+    assert env_guard.findings(command, "powershell")
+
+
 def test_eight_deep_nesting_is_still_judged_not_could_not_tell():
     assert env_guard.findings(_nested(8), "bash") == ["env-dump:env"]
 

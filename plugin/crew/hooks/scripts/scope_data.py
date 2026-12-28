@@ -29,9 +29,12 @@ text) gives no reading, and the guard then judges the whole command as before. S
 program not listed here: every list is an allowlist, and what is not on it is not data.
 """
 import itertools
+import ntpath
 import os
 import posixpath
 import re
+import socket
+import sys
 import time
 
 TEXT_ONLY_LIMIT = 50_000  # characters of a command read here or by the text-only rule
@@ -1889,3 +1892,41 @@ def _may_name_config(command, powershell, budget):
                     _Operands(program, words), folders, names, budget):
                 return True
     return False
+
+
+# CLDDEV-372: an edit target, and the folder of its call, is written as an ordinary path. Windows only.
+WINDOWS = os.name == "nt" or sys.platform in ("cygwin", "msys")
+SPELLING_REFUSAL = "is not spelled as an ordinary path"
+_SPELLED_PREFIX_RE = re.compile(r"[\\/]{2,}[?.]{1,2}(?:[\\/]|\Z)|[\\/]\?\?(?:[\\/]|\Z)")
+_SPELLED_SHARE_RE = re.compile(r"(?:[a-z]|admin)\$", re.IGNORECASE)
+
+
+def _this_host(host):
+    """True when a host name is this machine, by its text alone."""
+    host = host.split("@")[0].strip(" .").lower()
+    label = host.split(".")[0]
+    names = {"localhost", os.environ.get("COMPUTERNAME", "").lower()}
+    try:
+        names.add(socket.gethostname().split(".")[0].lower())
+    except OSError:
+        pass
+    return (label in names - {""} or host.startswith("127.")
+            or host.endswith(".ipv6-literal.net") and re.sub(r"[-0]|s.*", "", label) == "1")
+
+
+def _ordinary_spelling(path):
+    if _SPELLED_PREFIX_RE.match(path) or ":" in re.sub(r"\A[A-Za-z]:", "", path):
+        return False
+    if not re.match(r"[\\/]{2}", path):
+        return True
+    host, *names = [part for part in re.split(r"[\\/]+", path) if part] or [""]
+    return not (_this_host(host) or any(_SPELLED_SHARE_RE.fullmatch(name.strip(" .")) for name in names))
+
+
+def spelling_refusal(paths, base):
+    """Why an edit of `paths`, relative ones read from `base`, is refused for how a path is spelled, or
+    None. Text only: nothing is opened or resolved."""
+    for path in paths if WINDOWS else ():
+        if not all(map(_ordinary_spelling, (re.sub(r"\A[\s\ufeff]+", "", path), ntpath.join(base, path)))):
+            return f"{path} {SPELLING_REFUSAL}"
+    return None

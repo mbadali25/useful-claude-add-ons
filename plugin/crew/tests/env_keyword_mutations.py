@@ -32,6 +32,12 @@ ENV_KEYWORD_MUTATIONS = (
      "            pass\n        if len(words) > 1",
      _T + "test_powershell_what_follows_a_block_is_judged"),
     ("env keyword: a whole control statement is matched in lowercase only", ENV,
-     'r"(?: \\()? \\{", re.IGNORECASE | re.ASCII)', 'r"(?: \\()? \\{", re.ASCII)',
+     '(?ai:param) \\(', 'param \\(',
      _T + "test_powershell_control_blocks_in_any_case_are_allowed"),
+    ("env keyword: a function's name is matched in ASCII only", ENV,
+     'r"(?: \\()? \\{")', 'r"(?: \\()? \\{", re.ASCII)',
+     _T + "test_powershell_names_outside_ascii_are_allowed"),
+    ("env keyword: a comment against a bracket is read as part of the word", ENV,
+     "amp_ends, glued=True)", "amp_ends, glued=False)",
+     _T + "test_powershell_a_comment_against_a_block_is_allowed"),
 )
