@@ -24,6 +24,7 @@ import os
 import shlex
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -579,6 +580,76 @@ def test_powershell_keyword_list_is_what_refuses(monkeypatch):
     monkeypatch.setattr(env_guard, "_PS_KEYWORDS", frozenset())
     assert env_guard.findings("If ($a) {1} $env:FAKE_API_TOKEN",
                               "powershell") == []
+
+
+class _TooMuchWork(BaseException):
+    """Past the guard's broad `except Exception`, so a runaway fails fast."""
+
+
+def _count_stmts(monkeypatch, limit):
+    real, calls = env_guard._ps_stmts, []
+
+    def counted(stmts, depth, ctx):
+        calls.append(depth)
+        if len(calls) > limit:
+            raise _TooMuchWork(len(calls))
+        real(stmts, depth, ctx)
+
+    monkeypatch.setattr(env_guard, "_ps_stmts", counted)
+    return calls
+
+
+def _nest(shape, levels, inner="x"):
+    for _ in range(levels):
+        inner = shape.replace("@", inner)
+    return inner
+
+
+_RETURNS = "return " * 5
+PS_NESTED_SHAPES = [_RETURNS + shape for shape in (
+    "b {@}", "if ($a) {@}", "if ($a) {1} elseif ($b) {@}",
+    "if ($a) {1} else {@}", "else {@}", "elseif ($a) {@}", "while ($a) {@}",
+    "do {@} while ($a)", "param (@)", "function f {@}", "& {@}", "@{k={@}}",
+    "$(@)",
+)] + ["b {@}", "If ($a) {@}", "Do {@} While ($a)", "x & b {@}"]
+# Each group is one `_ps_stmts` call per reading, and there are at most three
+# readings of a text and two ways to read its `&`.
+_CALLS_PER_GROUP = 6
+
+
+@pytest.mark.parametrize("shape", PS_NESTED_SHAPES,
+                         ids=_ids(PS_NESTED_SHAPES))
+def test_powershell_each_group_is_judged_once(monkeypatch, shape):
+    command = "gci env:; " + _nest(shape, 7)
+    groups = command.count("{") + command.count("(") + 1
+    _count_stmts(monkeypatch, _CALLS_PER_GROUP * groups)
+    assert env_guard.findings(command, "powershell")
+
+
+PS_SLOW_REPROS = [
+    "gci env:; " + _nest(_RETURNS + "b {@}", 7),
+    "gci env:; " + "return " * 16000,
+    "return " * 16000 + "$env:FAKE_API_TOKEN",
+    "gci env:; " + "x & " * 4000 + _nest(_RETURNS + "b {@}", 7),
+]
+
+
+@pytest.mark.parametrize("command", PS_SLOW_REPROS,
+                         ids=["nested", "chain", "chain-value", "nested-amp"])
+def test_powershell_return_chains_finish_in_time(monkeypatch, command):
+    _count_stmts(monkeypatch, 1000)
+    started = time.monotonic()
+    assert env_guard.findings(command, "powershell")
+    assert time.monotonic() - started < 8
+
+
+def test_powershell_nested_expression_text_is_not_read_twice_over(monkeypatch):
+    command = "1 & 2"
+    for _ in range(7):
+        command = "iex '" + command.replace("'", "''") + "'"
+    calls = _count_stmts(monkeypatch, 10000)
+    assert env_guard.findings(command, "powershell") == []
+    assert len(calls) <= _CALLS_PER_GROUP * 8
 
 
 def test_eight_deep_nesting_is_still_judged_not_could_not_tell():

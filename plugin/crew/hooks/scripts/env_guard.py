@@ -1193,6 +1193,7 @@ class _Ctx:
         self.posix = posix  # `exact`, and the text is for sh, dash or ash
         self.extra = extra  # "", or the CLDDEV-316 reading this is
         self.dash = False
+        self.amp_ends = None  # how the PowerShell text being read takes `&`
         self.apos = extra == "posix"
         self.other_shell = False  # text was handed to a shell but bash
         self.names_posix = False  # a word that may turn on bash's posix mode
@@ -1209,6 +1210,7 @@ class _Ctx:
         but has found nothing."""
         ctx = _Ctx(self.subshells, self.exact, self.posix, self.extra)
         ctx.dash, ctx.apos = self.dash, self.apos
+        ctx.amp_ends = self.amp_ends
         ctx.assigned, ctx.tainted = dict(self.assigned), set(self.tainted)
         return ctx
 
@@ -2579,21 +2581,29 @@ _PS_ASSIGN_OPS = frozenset(("=", "+=", "-=", "*=", "/=", "%=", "??="))
 
 
 def _ps_text(text, depth, ctx):
-    """Judge PowerShell `text` at nesting `depth`, and again with each `&`
-    after a command as the end of a statement. The second reading has a
-    `_Ctx` of its own, so it can only add a label."""
+    """Judge PowerShell `text` at nesting `depth`, and, when that finds
+    nothing, again with each `&` after a command as the end of a statement.
+    The second reading has a `_Ctx` of its own, so it can only add a label.
+    Text nested in either is read the one way its outer text is, so the work
+    does not double at each level."""
+    if ctx.amp_ends is not None:
+        _ps_reading(text, depth, ctx)
+        return
+    ctx.amp_ends = False
     _ps_reading(text, depth, ctx)
-    if "&" in text:
+    if "&" in text and not ctx.found:
         again = ctx.again()
-        _ps_reading(text, depth, again, amp_ends=True)
+        again.amp_ends = True
+        _ps_reading(text, depth, again)
         for label in again.found:
             ctx.add(label)
         ctx.other_shell |= again.other_shell
         ctx.names_posix |= again.names_posix
+    ctx.amp_ends = None
 
 
-def _ps_reading(text, depth, ctx, amp_ends=False):
-    reader = _PsReader(text, amp_ends)
+def _ps_reading(text, depth, ctx):
+    reader = _PsReader(text, ctx.amp_ends)
     try:
         stmts = reader.parse()
     except Unparsed as exc:
@@ -2664,7 +2674,14 @@ def _ps_unfinished(words, alone):
 
 def _ps_return(words, depth, ctx):
     """What `return` hands back is output: a value is judged for what it
-    holds, a command as a command."""
+    holds, a command as a command. A chain of `return` is stepped over, not
+    recursed into, and no group is judged again."""
+    at = 0
+    while at < len(words) and (words[at].literal or "").lower() == "return":
+        at += 1
+    words = words[at:]
+    if not words:
+        return
     head = words[0]
     if head.raw.startswith(_PS_VALUE_STARTS) or head.raw[:1].isdigit():
         if any(_ps_word_secrets(w) for w in words):
@@ -2672,7 +2689,7 @@ def _ps_return(words, depth, ctx):
         elif any(_PS_GETENV_NONLITERAL_RE.search(w.raw) for w in words):
             ctx.add("could-not-tell:env-name")
         return
-    _ps_elem(words, True, depth, ctx)
+    _ps_command(words, True, depth, ctx)
 
 
 def _ps_word_secrets(word):
@@ -2684,6 +2701,11 @@ def _ps_word_secrets(word):
 def _ps_elem(words, first, depth, ctx, alone=False):
     _nested_parts(words, depth, ctx, shell="powershell")
     _note_posix(words, ctx)
+    _ps_command(words, first, depth, ctx, alone)
+
+
+def _ps_command(words, first, depth, ctx, alone=False):
+    """Judge the words of an element whose groups are already judged."""
     assigned = False
     if len(words) > 1 and words[1].literal in _PS_ASSIGN_OPS and \
             words[0].raw.startswith("$"):
@@ -2698,7 +2720,7 @@ def _ps_elem(words, first, depth, ctx, alone=False):
     if _ps_unfinished(words, alone):
         ctx.add("could-not-tell:program")
     if len(words) > 1 and (words[0].literal or "").lower() == "return":
-        _ps_return(words[1:], depth, ctx)
+        _ps_return(words, depth, ctx)
     shape = _ps_shape(words).lower()
     if shape.startswith("function ") and "{" in shape and \
             not _PS_CONTROL_RE.fullmatch(shape):
