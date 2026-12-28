@@ -516,7 +516,7 @@ PS_KEYWORD_FORMS = [
     ("while", "($a) {1}"), ("do", "{1} while ($a)"), ("param", "($a)"),
     ("function", "f {1}"),
 ]
-PS_LEFTOVERS = ["$env:FAKE_API_TOKEN", "gci env:", "$x"]
+PS_LEFTOVERS = ["$env:FAKE_API_TOKEN", "gci env:", "& $cmd"]
 
 
 def _cases_of(word):
@@ -681,6 +681,67 @@ def test_powershell_many_returns_after_many_assignments_stay_linear():
     command += "return Get-Date; " * 4000
     started = time.monotonic()
     assert env_guard.findings(command, "powershell") == []
+    assert time.monotonic() - started < 8
+
+
+def _wrapped_in_iex(command, levels):
+    for _ in range(levels):
+        command = "return iex '" + command.replace("'", "''") + "'"
+    return command
+
+
+# Shapes the added checks can make nothing of keep main's verdict.
+PS_KEPT_ALLOWED = [
+    "param\n($a)", "Param\n(\n  $a\n)", "param\n\n($a)", "param\n# c\n($a)",
+    "Get-X | param", "Get-X | Param", "else", "do", "if", "param", "while",
+    "function", "Else", "PARAM", "While ($a) {1} Else", "If ($a) {1} else",
+    "If ($a) {1} Write-Output ok", "If ($a) {1} $x",
+    "return iex 'return iex ''gc a'''", _wrapped_in_iex("gc a", 10),
+    "$x = & { 1 }", "$x=&{1}", "return & { 1 }", "a | & { 1 }",
+    "Get-Date & { 1 }", "x & $y", "return $x = 1", "return $x = $env:PATH",
+    "$r = & git status", "return ,$list", "x & if ($a) { 1 }",
+    "return {1}", "return { gc a }", "If iex", "do iex", "else iex", "while x",
+    "If ,$x", "Do & $x", "if = ($a) x", "iex&", "iex &", "$x &={1}",
+    "return iex &",
+]
+
+
+@pytest.mark.parametrize("command", PS_KEPT_ALLOWED,
+                         ids=_ids(PS_KEPT_ALLOWED))
+def test_powershell_a_shape_the_added_checks_cannot_read_is_kept(command):
+    assert env_guard.findings(command, "powershell") == []
+
+
+PS_RETURNED = [
+    ". $path", "& $sb", "& $this.Action", "& $sb -Force", ". ./a.ps1",
+    "& git status", "Get-Item a", "$x", "$env:PATH", "$env:FAKE_API_TOKEN",
+    "gci env:", "& { 1 }", "iex 'gci env:'", "iex $code", "bash -c env",
+    "$x = $env:FAKE_API_TOKEN", "iex 'return iex ''gc a'''",
+    _wrapped_in_iex("gc a", 9)[len("return "):],
+]
+
+
+@pytest.mark.parametrize("command", PS_RETURNED, ids=_ids(PS_RETURNED))
+def test_powershell_return_of_a_command_gets_that_commands_verdict(command):
+    assert bool(env_guard.findings("return " + command, "powershell")) \
+        == bool(env_guard.findings(command, "powershell"))
+
+
+PS_KEYWORD_THEN_LISTING = [
+    "If ($a) {1} $env:FAKE_API_TOKEN", "If ($a){1}$env:FAKE_API_TOKEN",
+    "If ($a) {1}& gc env:FAKE_API_TOKEN", "If ($a) {1} Else gci env:",
+    "If ($a) {1} & $cmd", "Function f($x){1}gci env:",
+    "Do {1} While ($a) gci env:", "Param ($a) $env:FAKE_API_TOKEN",
+    "param () $env:FAKE_API_TOKEN", "While ($a) {1} return $env:FAKE_API_TOKEN",
+    "If ($a) {1} " * 3000 + "gci env:",
+]
+
+
+@pytest.mark.parametrize("command", PS_KEYWORD_THEN_LISTING,
+                         ids=_ids(PS_KEYWORD_THEN_LISTING))
+def test_powershell_what_follows_a_keyword_is_judged(command):
+    started = time.monotonic()
+    assert env_guard.findings(command, "powershell")
     assert time.monotonic() - started < 8
 
 

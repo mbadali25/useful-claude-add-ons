@@ -239,7 +239,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.79 - CLDDEV-379**: The environment guard checks more PowerShell command forms. With the environment guard on, some PowerShell lines it allowed before are now checked further and can be refused.
+- **crew 2.0.81 - CLDDEV-379**: The environment guard checks more PowerShell command forms. With the environment guard on, some PowerShell lines it allowed before are now checked further and can be refused.
 - **crew 2.0.72 - CLDDEV-289**: A declared array is not a skipped test. The webtest skip check no longer reports a declaration such as `const a = ['skip'];` as a skipped test.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

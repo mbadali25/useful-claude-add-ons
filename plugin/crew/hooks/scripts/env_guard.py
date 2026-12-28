@@ -918,6 +918,16 @@ def _track_case(words, inside):
 _PS_VAR_RE = re.compile(r"(?:[A-Za-z_][\w]*:)?[A-Za-z_?][\w]*|[$?^_]")
 
 
+class _Cut(list):
+    """What stands before a statement's first such `&`. Main judges it with
+    the rest of the statement; here only what is inside its groups is."""
+
+
+def _ps_calls(word):
+    """An `&` after `word` is the call operator: a command is expected."""
+    return word.raw.endswith("=") or (word.literal or "").lower() == "return"
+
+
 class _PsReader:
     """A quote-aware reader for PowerShell: statements of pipeline elements of
     words. `code` collects the text outside single-quoted strings and
@@ -943,6 +953,7 @@ class _PsReader:
         if self.nest > _PARSE_NEST_LIMIT:
             raise Unparsed("nesting")
         stmts, elems, cur = [], [], []
+        split = False  # an `&` has already ended a part of this statement
 
         def end_elem():
             nonlocal cur
@@ -950,12 +961,12 @@ class _PsReader:
                 elems.append(cur)
             cur = []
 
-        def end_stmt():
-            nonlocal elems
+        def end_stmt(cut=False):
+            nonlocal elems, split
             end_elem()
             if elems:
-                stmts.append(elems)
-            elems = []
+                stmts.append(_Cut(elems) if cut else elems)
+            elems, split = [], False
 
         while True:
             if self.i >= self.n:
@@ -1000,9 +1011,10 @@ class _PsReader:
                 self.i += 1
                 self.code.append("|")
                 continue
-            if c == "&" and self.amp_ends and (cur or elems) \
-                    and self.s[self.i - 1] != ">":
-                end_stmt()
+            if c == "&" and self.amp_ends and cur and not _ps_calls(cur[-1]) \
+                    and self.s[self.i - 1] != ">" and self._peek(1) != "=":
+                end_stmt(cut=not split)
+                split = True
                 self.i += 1
                 self.code.append("\n")
                 continue
@@ -1032,7 +1044,7 @@ class _PsReader:
                 break
             if c == "&" and (self._peek(1) == "&" or (
                     self.amp_ends and self.i > start
-                    and self.s[self.i - 1] != ">")):
+                    and self.s[self.i - 1] not in ">=")):
                 break
             if c == "`":
                 if self.i + 1 < self.n:
@@ -1223,6 +1235,8 @@ class _Ctx:
         self.extra = extra  # "", or the CLDDEV-316 reading this is
         self.dash = False
         self.amp_ends = None  # how the PowerShell text being read takes `&`
+        self.added_reading = False  # a judgement main does not make
+        self.as_main = False  # judge as main does, with no checks added
         self.apos = extra == "posix"
         self.other_shell = False  # text was handed to a shell but bash
         self.names_posix = False  # a word that may turn on bash's posix mode
@@ -1240,6 +1254,7 @@ class _Ctx:
         ctx = _Ctx(self.subshells, self.exact, self.posix, self.extra)
         ctx.dash, ctx.apos = self.dash, self.apos
         ctx.amp_ends = self.amp_ends
+        ctx.added_reading, ctx.as_main = self.added_reading, self.as_main
         ctx.assigned, ctx.tainted = dict(self.assigned), set(self.tainted)
         return ctx
 
@@ -1250,15 +1265,19 @@ class _Ctx:
         other = _Ctx(subshells=self.subshells, exact=self.exact,
                      posix=self.posix, extra=self.extra)
         other.dash, other.apos = self.dash, self.apos
-        other.amp_ends = self.amp_ends
+        other.amp_ends, other.as_main = self.amp_ends, self.as_main
+        other.added_reading = True
         other.assigned = collections.ChainMap({}, self.assigned)
         other.tainted = _Layer(self.tainted)
         return other
 
-    def hear(self, other):
-        """Take what `other` found, and nothing it assigned."""
+    def hear(self, other, nesting=False):
+        """Take what `other` found, and nothing it assigned. That it found the
+        text nested too deep is taken only with `nesting`: otherwise main's
+        verdict stands."""
         for label in other.found:
-            self.add(label)
+            if nesting or label != "could-not-tell:nesting":
+                self.add(label)
         self.other_shell |= other.other_shell
         self.names_posix |= other.names_posix
 
@@ -2639,7 +2658,7 @@ def _ps_text(text, depth, ctx):
         return
     ctx.amp_ends = False
     _ps_reading(text, depth, ctx)
-    if "&" in text and not ctx.found:
+    if "&" in text and not ctx.found and not ctx.as_main:
         aside = ctx.aside()
         aside.amp_ends = True
         _ps_reading(text, depth, aside)
@@ -2668,6 +2687,9 @@ def _ps_reading(text, depth, ctx):
 def _ps_stmts(stmts, depth, ctx):
     for elems in stmts:
         for index, words in enumerate(elems):
+            if isinstance(elems, _Cut):
+                _nested_parts(words, depth, ctx, shell="powershell")
+                continue
             _ps_elem(words, index == 0, depth, ctx, alone=len(elems) == 1)
 
 
@@ -2678,11 +2700,15 @@ _PS_CONTROL_RE = re.compile(
     r"(?:if|elseif) \( \{(?: elseif \( \{)*(?: else \{)?|else \{|while \( \{"
     r"|do \{ (?:while|until) \(|param \(|function " + _PS_NAME +
     r"(?: \()? \{")
-_PS_ANYCASE_RE = re.compile(_PS_CONTROL_RE.pattern, re.IGNORECASE)
 _PS_KEYWORDS = frozenset((
     "if", "elseif", "else", "while", "do", "param", "function"))
-# How a value starts, as against a command name.
-_PS_VALUE_STARTS = ("$", "[", "(", '"', "'", "@", ",", "!", "-", "+")
+# A keyword with the group it takes, as `_ps_shape` writes it.
+_PS_OPENS_RE = re.compile(
+    r"(?:(?:if|elseif|while|param) \(|(?:else|do) \{|function " + _PS_NAME +
+    r"(?: \()? \{)", re.IGNORECASE)
+# A control keyword written against a group or alone.
+_PS_MORE_RE = re.compile(r"(?:elseif|else|while|until|if|do|param)(?![^({])",
+                         re.IGNORECASE)
 
 
 def _ps_shape(words):
@@ -2706,21 +2732,55 @@ def _ps_is_control(words):
     return bool(_PS_CONTROL_RE.fullmatch(_ps_shape(words)))
 
 
-def _ps_unfinished(words, alone):
-    """`words` start with a keyword, in any case, and are not one whole
-    control statement. `if = 1` in a hashtable is a key, not a statement."""
+def _ps_after(word, at):
+    """Where the groups and keywords from `at` on end in `word.raw`."""
+    groups = {start: end for _, start, end in word.groups}
+    while at < len(word.raw):
+        if at in groups:
+            at = groups[at]
+            continue
+        match = _PS_MORE_RE.match(word.raw, at)
+        if not match:
+            break
+        at = match.end()
+    return at
+
+
+def _ps_leftover(words):
+    """What follows the statements that a keyword, in any case, starts: the
+    words after their keywords, names and groups. Empty when `words` start
+    with no keyword, or when nothing follows. `if = 1` in a hashtable is a
+    key, not a statement. One pass, however long the chain."""
     head = words[0]
-    if head.quoted or (head.literal or "").lower() not in _PS_KEYWORDS:
-        return False
-    if len(words) > 1 and words[1].raw.startswith("="):
-        return False
-    return not (alone and _PS_ANYCASE_RE.fullmatch(_ps_shape(words)))
+    if head.quoted or (head.literal or "").lower() not in _PS_KEYWORDS \
+            or not _PS_OPENS_RE.match(_ps_shape(words)):
+        return []  # not a statement this can read: main's verdict stands
+    named = False
+    for index, word in enumerate(words):
+        start = 0
+        if named:  # a function's name, up to any group written against it
+            start = word.groups[0][1] if word.groups else len(word.raw)
+            named = False
+        end = _ps_after(word, start)
+        if word.raw and end == len(word.raw):
+            continue
+        if not word.quoted and (word.literal or "").lower() == "function":
+            named = True
+            continue
+        if not end:
+            return words[index:]
+        try:
+            tail = _PsReader(word.raw[end:]).parse()
+        except Unparsed:
+            return []  # main's verdict stands
+        return (tail[0][0] if tail else []) + words[index + 1:]
+    return []
 
 
 def _ps_return(words, depth, ctx):
-    """What `return` hands back is output: a value is judged for what it
-    holds, a command as a command. A chain of `return` is stepped over, not
-    recursed into, and no group is judged again."""
+    """What `return` hands back gets the verdict main gives it on its own.
+    A chain of `return` is stepped over, not recursed into, and no group is
+    judged again."""
     at = 0
     while at < len(words) and (words[at].literal or "").lower() == "return":
         at += 1
@@ -2728,15 +2788,18 @@ def _ps_return(words, depth, ctx):
     if not words:
         return
     head = words[0]
-    if head.raw.startswith(_PS_VALUE_STARTS) or head.raw[:1].isdigit():
+    if head.raw.startswith("{"):
+        return  # a script block is a value; its inside is judged already
+    if head.raw.startswith((",", "!", "-", "+")):
+        # A value main's reading takes for a program: only what it holds.
         if any(_ps_word_secrets(w) for w in words):
             ctx.add("secret-read:env-var")
-        elif any(_PS_GETENV_NONLITERAL_RE.search(w.raw) for w in words):
-            ctx.add("could-not-tell:env-name")
         return
     aside = ctx.aside()
+    aside.as_main, aside.amp_ends = True, False
+    aside.added_reading = False
     _ps_command(words, True, depth, aside)
-    ctx.hear(aside)
+    ctx.hear(aside, nesting=True)
 
 
 def _ps_word_secrets(word):
@@ -2764,10 +2827,17 @@ def _ps_command(words, first, depth, ctx, alone=False):
         return
     if alone and _ps_is_control(words):
         return  # `_nested_parts` has judged what is inside every group
-    if _ps_unfinished(words, alone):
-        ctx.add("could-not-tell:program")
-    if len(words) > 1 and (words[0].literal or "").lower() == "return":
-        _ps_return(words, depth, ctx)
+    # A group that an `&` was split off from: its inside is judged already.
+    if ctx.added_reading and words[0].raw.startswith("{"):
+        return
+    if not ctx.as_main:
+        rest = _ps_leftover(words)
+        if rest:
+            aside = ctx.aside()
+            _ps_command(rest, True, depth, aside)
+            ctx.hear(aside)
+        if len(words) > 1 and (words[0].literal or "").lower() == "return":
+            _ps_return(words, depth, ctx)
     shape = _ps_shape(words).lower()
     if shape.startswith("function ") and "{" in shape and \
             not _PS_CONTROL_RE.fullmatch(shape):
