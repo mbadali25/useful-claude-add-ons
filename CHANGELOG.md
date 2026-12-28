@@ -46,6 +46,12 @@ read entries under any `## [` heading.
 ## [Unreleased]
 
 - crew 2.0.73: re-bump only - an earlier number on this branch, replaced by 2.0.75 (CLDDEV-379).
+- crew 2.0.71: re-bump only - this branch's earlier number, replaced by 2.0.72 when main (crew 2.0.67) was merged in (CLDDEV-289).
+- crew 2.0.65: re-bump only - this branch's earlier number, replaced by 2.0.71 when a later commit on the branch changed plugin/crew (CLDDEV-289).
+- crew 2.0.63: re-bump only - this branch's earlier number, replaced by 2.0.65 when a later commit on the branch changed plugin/crew (CLDDEV-289).
+- crew 2.0.61: re-bump only - this branch's earlier number, replaced by 2.0.63 when a later commit on the branch changed plugin/crew (CLDDEV-289).
+- crew 2.0.60: re-bump only - this branch's second number, replaced by 2.0.61 when main was merged in (CLDDEV-289).
+- crew 2.0.59: re-bump only - first number on this branch, replaced by 2.0.60 when a later commit on the branch changed plugin/crew (CLDDEV-289).
 - crew 2.0.61: re-bump only - an earlier number on this branch, replaced by 2.0.67 (CLDDEV-378).
 - crew 2.0.60: re-bump only - the merge of main on this branch, replaced by 2.0.61 when the line count was refreshed (CLDDEV-378).
 - crew 2.0.59: re-bump only - this branch's second number, replaced by 2.0.60 when main was merged in (CLDDEV-378).
@@ -300,6 +306,11 @@ read entries under any `## [` heading.
 - **Summary.** With the environment guard on, some PowerShell lines it allowed before are now checked further and can be refused.
 - Ordinary `if`, `while`, `do`, `param` and `function` statements stay allowed. Nothing the guard refused before is allowed now.
 - `plugin/crew/hooks/scripts/env_guard.py`; tests in `test_env_guard.py`; the crew README and configuration reference mention it.
+
+### Fixed - crew 2.0.72 - CLDDEV-289: a declared array is not a skipped test
+
+- **Summary.** The webtest skip check no longer reports a declaration such as `const a = ['skip'];` as a skipped test.
+- Every other position of `['skip']` is reported as before.
 
 ### Fixed - crew 2.0.67 - CLDDEV-378: the environment guard reads PowerShell control statements
 
