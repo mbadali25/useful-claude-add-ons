@@ -946,6 +946,13 @@ class _PsReader:
         j = self.i + k
         return self.s[j] if j < self.n else ""
 
+    def _amp_splits(self, cur):
+        """This reading ends the statement at the `&` here: it follows the
+        words `cur` and is not the call operator, `>&` or `&=`."""
+        if not (self.amp_ends and cur) or _ps_calls(cur[-1]):
+            return False
+        return self.s[self.i - 1] != ">" and self._peek(1) != "="
+
     def parse(self, stop=None):
         """A list of statements; a statement is a list of elements; an
         element is a list of `Word`."""
@@ -1011,8 +1018,7 @@ class _PsReader:
                 self.i += 1
                 self.code.append("|")
                 continue
-            if c == "&" and self.amp_ends and cur and not _ps_calls(cur[-1]) \
-                    and self.s[self.i - 1] != ">" and self._peek(1) != "=":
+            if c == "&" and self._amp_splits(cur):
                 end_stmt(cut=not split)
                 split = True
                 self.i += 1
