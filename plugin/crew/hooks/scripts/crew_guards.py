@@ -5710,45 +5710,128 @@ def ps_trigger(normal, helpers, depth=0, tool=_TF_TOOL):
     return hits[0][0], any(h[1] for h in hits)
 
 
-# --- a sed line range numbered by `grep -n` (CLDDEV-247) ---------------------
+# --- a sed line range numbered on the line (CLDDEV-247) ----------------------
 #
 # `n=$(grep -n P F | head -1 | cut -d: -f1); sed -n "${n},$((n+60))p" F` was
-# refused: its sed script is made at run time. The WHOLE line has to be this
-# fixed grammar to be let through. Nothing is parsed, traced or resolved, so
-# do not widen it into a reading of arbitrary shell. Each limit has a reason:
+# refused: its sed script is made at run time. The WHOLE line has to be a list
+# of the fixed statements below to be let through: `cd`, a printing `grep`, a
+# path or a line number put in a variable, `echo` of that number, and the sed.
+# A range may name only a number an EARLIER statement of this line set, and a
+# file only a path set so. Anything else on the line and it is refused as
+# before, so do not widen this into a reading of arbitrary shell. Each limit
+# has a reason:
 #   - one kind of separator: in `cd X && n=...; sed`, a failed `cd` skips the
 #     assignment and sed reads an inherited `n`;
+#   - every number is digits whatever the file holds: one line of `grep -n`
+#     cut at its `:`, a count (`wc -l < F`, `grep -c`), or a sum of those;
 #   - no `-A`/`-B`/`-C`: a context line has no `:`, so `cut` passes the
 #     file's TEXT into the sed script;
-#   - `head -1` and one file: two files print the file name first;
-#   - a one-letter lower-case name, the same in the range: never PATH or IFS;
+#   - `head -1`, `tail -1` or `-m1`, and one file: two files print the file
+#     name first;
+#   - only the names below: never PATH, IFS or another variable a shell reads;
 #   - a bare `$n` ends there: `"$np"` is the variable `np`, not `n` and `p`;
-#   - nothing after the sed.
+#   - after the sed only `head`, `tail` and `grep` reading its output.
 _RANGE_FILE = r"[A-Za-z0-9_./][A-Za-z0-9_./+-]*"
+_RANGE_PATH = (rf'(?P<q>")?(?:{_RANGE_FILE}|\$(?P<dir>[A-Za-z])(?![A-Za-z0-9_])'
+               r'(?:/[A-Za-z0-9_./+-]*)?)(?(q)")')
+# In double quotes a `$` just before the closing one is a plain `$`.
 _RANGE_PATTERN = (r"(?:'(?!-)[^'\x00-\x1f\x7f]*'"
-                  r'|"(?!-)[^"$`\\!\x00-\x1f\x7f]*")')
-_RANGE_STEP = (
-    rf"(?:cd {_RANGE_FILE}"
-    rf"|grep(?: -[niEFw]+)* {_RANGE_PATTERN} {_RANGE_FILE}"
-    r"(?: \| head(?: -[0-9]{1,4}| -n ?[0-9]{1,4})?)?)")
-_RANGE_NUMBER = (
-    r"(?P<v>[a-z])=\$\(grep(?: -[iEFw]+)* -[iEFw]*n[niEFw]*(?: -[niEFw]+)*"
-    rf" {_RANGE_PATTERN} {_RANGE_FILE}"
-    r" \| head (?:-1|-n ?1) \| cut -d: -f1\)")
-_RANGE_END = (r"(?:\$\{(?P=v)\}|\$(?P=v)(?![A-Za-z0-9_])"
-              r"|\$\(\(\$?(?P=v) ?[+-] ?[1-9][0-9]{0,5}\)\))")
-_RANGE_SED = rf'sed -n "{_RANGE_END}(?:,{_RANGE_END})?p" {_RANGE_FILE}'
-_RANGE_LINES = tuple(
-    re.compile(rf"(?:{_RANGE_STEP}{sep})*{_RANGE_NUMBER}{sep}{_RANGE_SED}")
-    for sep in (r"(?:; ?|\n)", " && "))
+                  r'|"(?!-)[^"$`\\!\x00-\x1f\x7f]*\$?"'
+                  r"|[A-Za-z0-9_][A-Za-z0-9_.-]*)")
+_RANGE_NAME = (r"(?:[A-Za-z]|[a-z][a-z0-9]|start|end|line|first|last|total"
+               r"|count)")
+_RANGE_SOME = r"(?:head|tail)(?: -[0-9]{1,4}| -n ?[0-9]{1,4})?"
+_RANGE_ONE = r"(?:head|tail) (?:-1|-n ?1)"
+_RANGE_CUT = r" \| cut -d: -f1"
+_RANGE_NUMBERED = r" -[iEFw]*n[niEFw]*"
+_RANGE_SET = rf"(?P<set>{_RANGE_NAME})="
+
+
+def _range_end(group):
+    """One end of the range, or a sum: the number it reads is `group`."""
+    name = rf"(?P<{group}_%s>{_RANGE_NAME})"
+    return (rf"(?:\$\{{{name % 'brace'}\}}|\$"
+            rf"{name % 'bare'}(?![A-Za-z0-9_])|{_range_sum(group)}|\\\$)")
+
+
+def _range_sum(group):
+    return (rf"\$\(\(\$?(?P<{group}_sum>{_RANGE_NAME}) ?[+-] ?"
+            r"[1-9][0-9]{0,5}\)\)")
+
+
+# `(what it does, regex)`: a "number" and a "path" set the variable `set`, a
+# "range" is the sed, and a "step" only prints or changes directory.
+_RANGE_STATEMENTS = tuple((kind, re.compile(regex)) for kind, regex in (
+    ("step", rf"cd {_RANGE_PATH}"),
+    ("step", rf"grep(?: -[niEFw]+)* {_RANGE_PATTERN} {_RANGE_PATH}"
+             rf"(?: \| {_RANGE_SOME})?"),
+    ("step", rf'echo (?P<qe>")?\$(?P<echo>{_RANGE_NAME})(?![A-Za-z0-9_])'
+             r'(?(qe)")'),
+    ("path", rf"(?P<set>[A-Za-z])={_RANGE_FILE}"),
+    ("number", rf"{_RANGE_SET}\$\(grep(?: -[iEFw]+)*{_RANGE_NUMBERED}"
+               rf"(?: -[niEFw]+)* {_RANGE_PATTERN} {_RANGE_PATH}"
+               rf" \| {_RANGE_ONE}{_RANGE_CUT}\)"),
+    ("number", rf"{_RANGE_SET}\$\(grep(?: -[iEFw]+)*(?:{_RANGE_NUMBERED} -m ?1"
+               rf"| -m ?1{_RANGE_NUMBERED}| -[iEFw]*n[niEFw]*m ?1)"
+               rf" {_RANGE_PATTERN} {_RANGE_PATH}{_RANGE_CUT}\)"),
+    ("number", rf"{_RANGE_SET}\$\(grep(?: -[iEFw]+)* -[iEFw]*c[iEFw]*"
+               rf" {_RANGE_PATTERN} {_RANGE_PATH}\)"),
+    ("number", rf"{_RANGE_SET}\$\(wc -l ?< ?{_RANGE_PATH}\)"),
+    ("number", rf"{_RANGE_SET}{_range_sum('from')}"),
+    ("range", rf'sed -n "{_range_end("from")}(?:,{_range_end("to")})?p"'
+              rf" {_RANGE_PATH}"),
+))
+# One reader of the sed's output. Matched one at a time, never repeated in one
+# regex: that keeps every repeat on a match stack, whose memory cost more than
+# the matching from a few hundred on.
+_RANGE_PIPE = re.compile(rf" \| (?:{_RANGE_SOME}"
+                         rf"|grep(?: -[cniEFvw]+)* {_RANGE_PATTERN})")
+_RANGE_SEPARATORS = tuple(map(re.compile, (r"; ?|\n", " && ")))
+_RANGE_READS = ("echo", "from_brace", "from_bare", "from_sum", "to_brace",
+                "to_bare", "to_sum")
 _RANGE_TOOL_RE = re.compile(r"terraform|terragrunt|tofu", re.IGNORECASE)
+
+
+def _range_statements(text, separator):
+    """True when bash `text` is `_RANGE_STATEMENTS` joined by `separator`
+    alone, one of them a range, each reading only what an earlier one set."""
+    pos, numbers, paths, ranged = 0, set(), set(), False
+    while True:
+        kind, found = next(
+            ((kind, found) for kind, found in (
+                (kind, regex.match(text, pos))
+                for kind, regex in _RANGE_STATEMENTS) if found), (None, None))
+        if found is None:
+            return False
+        groups = found.groupdict()
+        if any(groups.get(g) and groups[g] not in numbers
+               for g in _RANGE_READS):
+            return False
+        if groups.get("dir") and groups["dir"] not in paths:
+            return False
+        if kind in ("number", "path"):
+            numbers.discard(groups["set"])
+            paths.discard(groups["set"])
+            (numbers if kind == "number" else paths).add(groups["set"])
+        pos = found.end()
+        if kind == "range":
+            ranged, piped = True, _RANGE_PIPE.match(text, pos)
+            while piped is not None:
+                pos = piped.end()
+                piped = _RANGE_PIPE.match(text, pos)
+        if pos == len(text):
+            return ranged
+        joined = separator.match(text, pos)
+        if joined is None:
+            return False
+        pos = joined.end()
 
 
 def _numbered_range_line(text):
     """True when bash `text`, all of it, is the grammar above, spells no
     guarded tool and holds no word 1.2.35's rule (`_verb_on_line`) reads as
     one or as its verb."""
-    return any(line.fullmatch(text) for line in _RANGE_LINES) \
+    return any(_range_statements(text, sep) for sep in _RANGE_SEPARATORS) \
         and _RANGE_TOOL_RE.search(text) is None \
         and _verb_on_line(text) is None
 

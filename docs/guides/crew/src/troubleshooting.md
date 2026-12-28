@@ -1135,11 +1135,16 @@ it *would* refuse before enforcing with `"block"`.
 - **A `sed -n "${n},$((n+60))p" file` line is refused as "a terraform-family line with a word that is
   not a plain literal".** With `guards.overrides.terraformApply` armed, a sed script made at run time
   could hold sed's `e` command, which starts a program, so the line is could-not-tell. The word the
-  refusal quotes is the first one that is not plain, not always the cause. One exact form is allowed
-  (CLDDEV-247): optional `cd DIR` and `grep PATTERN FILE | head` steps, then
-  `n=$(grep -n PATTERN FILE | head -1 | cut -d: -f1)`, then the `sed -n` range, and nothing after it.
-  Join the parts all with `;` or newlines, or all with `&&`, never both. The name is one lowercase
-  letter, each `grep` reads one file and takes only `-n -i -E -F -w`, and the pattern may not name
+  refusal quotes is the first one that is not plain, not always the cause. A line made only of these
+  parts is allowed (CLDDEV-247): `cd DIR`; `grep PATTERN FILE | head`; `echo "$n"`; a path in a
+  one-letter variable (`S=/some/dir`, then `$S/file`); a line number; and the `sed -n` range, whose
+  output may go to `head`, `tail` or `grep`. A line number is
+  `n=$(grep -n PATTERN FILE | head -1 | cut -d: -f1)` (or `tail -1`, or `grep -n -m1` without
+  `head`), `n=$(wc -l < FILE)`, `n=$(grep -c PATTERN FILE)` or `m=$((n+5))`, and the range may use
+  only numbers set earlier on the same line. The end of the range may also be `\$`.
+  Join the parts all with `;` or newlines, or all with `&&`, never both. The name is one letter, a
+  lowercase letter and a letter or digit, or `start`, `end`, `line`, `first`, `last`, `total` or
+  `count`. Each `grep` reads one file and takes only `-n -i -E -F -w`, and the pattern may not name
   terraform, terragrunt, tofu, `apply`, `destroy` or `workspace`. The same line inside `bash -c` is
   still refused. **Fix:** use that form, or run the `grep -n` first and write the numbers into
   `sed -n 120,180p file`.

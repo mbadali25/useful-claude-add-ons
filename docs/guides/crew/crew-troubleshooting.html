@@ -1332,11 +1332,16 @@ it <em>would</em> refuse before enforcing with <code>"block"</code>.</p>
 <p><strong>A <code>sed -n "${n},$((n+60))p" file</code> line is refused as "a terraform-family line with a word that is
   not a plain literal".</strong> With <code>guards.overrides.terraformApply</code> armed, a sed script made at run time
   could hold sed's <code>e</code> command, which starts a program, so the line is could-not-tell. The word the
-  refusal quotes is the first one that is not plain, not always the cause. One exact form is allowed
-  (CLDDEV-247): optional <code>cd DIR</code> and <code>grep PATTERN FILE | head</code> steps, then
-  <code>n=$(grep -n PATTERN FILE | head -1 | cut -d: -f1)</code>, then the <code>sed -n</code> range, and nothing after it.
-  Join the parts all with <code>;</code> or newlines, or all with <code>&amp;&amp;</code>, never both. The name is one lowercase
-  letter, each <code>grep</code> reads one file and takes only <code>-n -i -E -F -w</code>, and the pattern may not name
+  refusal quotes is the first one that is not plain, not always the cause. A line made only of these
+  parts is allowed (CLDDEV-247): <code>cd DIR</code>; <code>grep PATTERN FILE | head</code>; <code>echo "$n"</code>; a path in a
+  one-letter variable (<code>S=/some/dir</code>, then <code>$S/file</code>); a line number; and the <code>sed -n</code> range, whose
+  output may go to <code>head</code>, <code>tail</code> or <code>grep</code>. A line number is
+  <code>n=$(grep -n PATTERN FILE | head -1 | cut -d: -f1)</code> (or <code>tail -1</code>, or <code>grep -n -m1</code> without
+  <code>head</code>), <code>n=$(wc -l &lt; FILE)</code>, <code>n=$(grep -c PATTERN FILE)</code> or <code>m=$((n+5))</code>, and the range may use
+  only numbers set earlier on the same line. The end of the range may also be <code>\$</code>.
+  Join the parts all with <code>;</code> or newlines, or all with <code>&amp;&amp;</code>, never both. The name is one letter, a
+  lowercase letter and a letter or digit, or <code>start</code>, <code>end</code>, <code>line</code>, <code>first</code>, <code>last</code>, <code>total</code> or
+  <code>count</code>. Each <code>grep</code> reads one file and takes only <code>-n -i -E -F -w</code>, and the pattern may not name
   terraform, terragrunt, tofu, <code>apply</code>, <code>destroy</code> or <code>workspace</code>. The same line inside <code>bash -c</code> is
   still refused. <strong>Fix:</strong> use that form, or run the <code>grep -n</code> first and write the numbers into
   <code>sed -n 120,180p file</code>.</p>
