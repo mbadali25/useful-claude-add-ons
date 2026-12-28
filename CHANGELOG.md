@@ -302,8 +302,8 @@ read entries under any `## [` heading.
 
 - **Summary.** `crew` 2.0.55: the cloud guard now also judges a copy of PowerShell text with comments blanked and doubtful quoting made plain, which can only add refusals.
 - A copy that runs the same commands as the text as written is not judged, so a comment alone changes no verdict.
-- This covers the PowerShell tool and a script a Bash line hands to PowerShell. There is at most one such copy of each script, so a long or heavily commented script is not refused for its size.
-- No copy is made of a command over 4096 characters, with more than 64 `(`, or holding `--%`: those are judged as written only.
+- This covers the PowerShell tool and a script a Bash line hands to PowerShell. There is at most one such copy of each script, so a script is not refused only for its size or comments.
+- Some long or unusual commands are judged as written only.
 - `plugin/crew/hooks/scripts/crew_psreread.py` makes the copy for `cloud_guard.scan`; tests are in `test_cloud_guard_reread.py` and `test_cloud_guard_reread_corpus.py`, sabotage entries in `reread_mutations.py`. No config key.
 
 ### Changed - crew 2.0.53 - CLDDEV-334: PowerShell deploys are judged by the Python promote gate

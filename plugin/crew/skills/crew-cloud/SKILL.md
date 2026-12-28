@@ -104,8 +104,8 @@ Refused whatever the policy, as `[cloudGuard]`, because crew could not read
 them: a command nested more than six shells or substitutions deep, and hook
 input that is not a readable Bash/PowerShell call. PowerShell text is also
 judged as a copy with comments blanked and doubtful quoting made plain, which
-only adds refusals (CLDDEV-367; not for a long command, one with many `(`, or
-one holding `--%`). A destructive-capable tool
+only adds refusals (CLDDEV-367; some long or unusual commands are judged as
+written only). A destructive-capable tool
 (`terraform`, `aws`, `az`, a SQL client, `git push`) run through `xargs` or
 `parallel`, whose arguments come from stdin, is judged under that tool's own
 rule as if it were destructive — `echo destroy | xargs terraform` is a
