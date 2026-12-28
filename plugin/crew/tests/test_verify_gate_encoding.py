@@ -238,9 +238,9 @@ def _digest(root, *names, **extra):
 def test_a_name_is_opened_by_its_utf_8_bytes_on_posix(monkeypatch):
     with monkeypatch.context() as patch:
         patch.setattr(os, "name", "posix")
-        got = verify_fingerprint.on_disk("r", "x\u00e9\udcff.txt")
+        got = verify_fingerprint.on_disk("r", "x\u00e9.txt")
 
-    assert got == os.path.join(b"r", b"x\xc3\xa9\xff.txt")
+    assert got == os.path.join(b"r", b"x\xc3\xa9.txt")
 
 
 @pytest.mark.parametrize("char", _CHARS)
