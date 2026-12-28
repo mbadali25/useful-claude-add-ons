@@ -64,6 +64,12 @@ the agent just has to say which is in effect.
 bash skills/crew-setup/scripts/providers.sh
 ```
 
+The report is written by `providers_report.py`, beside the script. The script finds a
+Python 3.6 or later (`python3`, `python` or `py`) and says so and exits 1 when there is
+none. It runs only the `providers_report.py` it was released with, and looks for each
+provider in the absolute entries of `PATH`. On Windows that means a program with a
+`PATHEXT` ending, such as `codex.cmd`.
+
 Presence on `PATH` is not working auth, and the difference shows up later as a
 gate that never fails. Phase 2 of `/crew:init` requires one real round trip per
 configured provider before marking itself done.

@@ -1,106 +1,76 @@
 #!/usr/bin/env bash
 # Reports provider availability AND whether they actually work. Read-only.
 #   --probe-kimi   also run kimi_probe.py, which SPENDS ONE Kimi request
-say() { printf '%-14s %s\n' "$1" "$2"; }
-PROBE_KIMI=0
-for arg in "$@"; do
-  [ "$arg" = "--probe-kimi" ] && PROBE_KIMI=1
+#
+# The report is written by providers_report.py, beside this file. This finds
+# that file and a python, and says so and exits 1 when either is missing.
+set -uo pipefail
+
+fail() {
+  echo "providers: $1 - nothing was checked. $2" >&2
+  exit 1
+}
+
+# Absolute PATH entries only, here and in everything this starts: a relative or
+# empty one finds a program in the current directory. With none left, PATH must
+# not be empty, which means the current directory too.
+REST="${PATH:-}:" CLEAN=""
+while [ -n "$REST" ]; do
+  case "$REST" in /*) CLEAN="$CLEAN${CLEAN:+:}${REST%%:*}" ;; esac
+  REST="${REST#*:}"
 done
+export PATH="${CLEAN:-/dev/null}"
+# A provider written in Python would load modules from these.
+unset PYTHONPATH PYTHONHOME
 
-echo "== QA reviewer =="
-if command -v codex >/dev/null 2>&1; then
-  say "codex:" "found ($(codex --version 2>/dev/null | head -1))"
-  say "auth:" "run: python3 \${CLAUDE_PLUGIN_ROOT}/hooks/scripts/provider_probe.py codex --root .  -  one real call from the repo root, review's own flags"
-else
-  say "codex:" "NOT FOUND -> /crew:review moves to the next provider in qa.order"
+SELF="$0"
+# Piped into bash there is no file, and $0 is bash.
+[ -n "${BASH_SOURCE[0]:-}" ] || SELF=""
+# On Git Bash $0 can carry backslashes.
+case "${OSTYPE:-}" in msys*|cygwin*) SELF="${SELF//\\//}" ;; esac
+if [ -z "$SELF" ] || [ ! -f "$SELF" ]; then
+  fail "providers.sh has to be run as a file" "Run it from the installed crew plugin."
+fi
+case "$SELF" in */*) ;; *) SELF="./$SELF" ;; esac
+# One link at a time: `readlink -f` is missing from older macOS.
+while [ -L "$SELF" ]; do
+  LINK=$(readlink "$SELF") || break
+  case "$LINK" in /*) SELF="$LINK" ;; *) SELF="${SELF%/*}/$LINK" ;; esac
+done
+# `pwd -W` gives the C:/ form, which a native python opens even with MSYS path
+# conversion off. No other bash has -W.
+HERE=$(CDPATH='' cd -- "${SELF%/*}/" 2>/dev/null && { pwd -W 2>/dev/null || pwd; })
+if [ -z "$HERE" ] || [ ! -f "$HERE/providers_report.py" ]; then
+  fail "providers_report.py is not beside this script (looked in '$HERE')" "Reinstall the crew plugin."
 fi
 
-if command -v kimi >/dev/null 2>&1; then
-  say "kimi:" "found ($(kimi --version 2>/dev/null | head -1))"
-  probe="$(dirname "$0")/../../../hooks/scripts/kimi_probe.py"
-  if [ "$PROBE_KIMI" = 1 ]; then
-    py=""
-    for c in python3 python py; do
-      if command -v "$c" >/dev/null 2>&1; then py="$c"; break; fi
-    done
-    if [ -z "$py" ]; then
-      echo "providers.sh: no python3/python/py on PATH; cannot run kimi_probe.py" >&2
-      say "probe:" "NOT RUN - no python found"
-    else
-      say "probe:" "$("$py" "$probe" 2>&1 | head -1)"
+# Started, not only found: on Windows `python3` can be a stub that offers the
+# Store. Each says where it really is, and that is run. The last line only:
+# `python3` can be a bash script (pyenv), and BASH_ENV may print. -I on every
+# run: without it python would import modules from the current directory.
+PY=""
+for candidate in python3 python py; do
+  while IFS= read -r FOUND; do
+    case "$FOUND" in /*) ;; *) continue ;; esac
+    if PROBE=$("$FOUND" -I -c 'import os, sys
+if sys.version_info < (3, 6): sys.exit(1)
+sys.stdout.buffer.write(os.fsencode("\n" + sys.executable))' 2>/dev/null < /dev/null); then
+      PY="${PROBE##*$'\n'}"
+      [ -n "$PY" ] && break 2
     fi
-  else
-    say "probe:" "not run - it spends one request. To run it:"
-    say "" "bash providers.sh --probe-kimi   (or: python3 kimi_probe.py --model k3)"
-  fi
-  say "states:" "only ok launches; not-installed / not-authenticated /"
-  say "" "rate-limited / unknown each skip to the next provider, named"
-else
-  say "kimi:" "not found -> curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash"
-  say "" "then: kimi login   (~/.kimi-code/bin must be on PATH)"
+  done < <(type -aP "$candidate")
+done
+if [ -z "$PY" ]; then
+  fail "no working python 3.6 or later found (tried python3, python, py)" \
+       "Install one, or run this from a shell that has it."
 fi
 
-if command -v copilot >/dev/null 2>&1; then
-  say "copilot:" "found ($(copilot --version 2>/dev/null | head -1))"
+# The providers_report.py this launcher was released with, by its sha256.
+# Evaluated by another script, or under a $0 that is not this file, HERE can be
+# anybody's folder, so nothing found there is run on the strength of its name.
+# Python checks it, so no sha256sum is needed, and runs the very bytes it
+# checked. They are compared with LF line endings, whatever the checkout has.
+RELEASED="8fa99def145f824a2ae782e91655538206822e7f9c5e31d6fdad8fa3bc5d0a57"
+RUN="import hashlib, sys; path, want = sys.argv[1:3]; data = open(path, 'rb').read().replace(b'\r\n', b'\n'); hashlib.sha256(data).hexdigest() == want or (sys.stderr.write('providers: ' + ascii(path) + ' is not the providers_report.py this launcher was released with, so it was not run. Reinstall the crew plugin.\n'), sys.exit(1)); sys.argv[:3] = [path]; __file__ = path; exec(compile(data, path, 'exec'))"
 
-  # Gate 2, checked locally and for free: has `copilot login` ever run here?
-  # The token itself lives in the OS keychain; config.json records who owns it.
-  cop_cfg="$HOME/.copilot/config.json"
-  if [ -f "$cop_cfg" ] && grep -q '"lastLoggedInUser"' "$cop_cfg" 2>/dev/null; then
-    say "login:" "yes ($(sed -n 's/.*"login": *"\([^"]*\)".*/\1/p' "$cop_cfg" | head -1))"
-  else
-    say "login:" "NO -> run: copilot login   (gate 2 - the CLI needs its OWN token)"
-  fi
-
-  # A borrowed token silently outranks that login and is the classic false lead:
-  # it authenticates, then fails the policy check, which reads like a billing bug.
-  for v in COPILOT_GITHUB_TOKEN GH_TOKEN GITHUB_TOKEN; do
-    if [ -n "$(eval "printf '%s' \"\${$v:-}\"")" ]; then
-      say "WARNING:" "$v is set and OVERRIDES your copilot login."
-      say "" "If it lacks Copilot entitlement you get 'Access denied by"
-      say "" "policy settings' that no policy change will ever fix. Unset it."
-      break
-    fi
-  done
-
-  say "gate 1:" "policy must allow the CLI - this is an ACCOUNT setting, not local:"
-  say "" "gh api orgs/<org>/copilot/billing --jq '.cli'   # must be: enabled"
-  say "" "if greyed out in org settings, the enterprise policy overrides it:"
-  say "" "github.com/settings/enterprises > Policies > Copilot"
-  say "gate 3:" "copilot -p 'reply OK' -s; echo \$?   # check the EXIT CODE"
-  say "" "do not pipe to head/tail while reading \$? - you get the pipe's 0"
-  say "model:" "pin LAST, only after gate 3 returns. MUST NOT be a claude-* model."
-  say "" "Copilot defaults to claude-sonnet-4.6 - the author's own family, so"
-  say "" "an unpinned Copilot reviews its own family while looking independent."
-  say "" "Pin a Google model such as gemini-3.7-flash instead. Names churn -"
-  say "" "a stale one fails at startup, before any diff is sent."
-else
-  say "copilot:" "not found -> npm i -g @github/copilot (needs a Copilot seat)"
-fi
-
-echo
-echo "== Design second opinion =="
-if command -v gemini >/dev/null 2>&1; then
-  say "gemini CLI:" "found"
-  say "flag check:" "$(gemini --help 2>&1 | grep -oE '\-\-prompt|\-p\b' | head -1 || echo 'confirm non-interactive flag with: gemini --help')"
-else
-  say "gemini CLI:" "not found"
-fi
-if [ -n "${GEMINI_API_KEY:-}" ]; then
-  say "GEMINI_API_KEY:" "set (${#GEMINI_API_KEY} chars)"
-else
-  say "GEMINI_API_KEY:" "not set -> get one at aistudio.google.com, export in your shell profile"
-fi
-
-echo
-echo "== Local fallback =="
-if command -v ollama >/dev/null 2>&1; then
-  say "ollama:" "found"
-  say "models:" "$(ollama list 2>/dev/null | awk 'NR>1{print $1}' | tr '\n' ' ' | sed 's/ $//' || echo none)"
-else
-  say "ollama:" "not found -> only needed if code must stay local"
-fi
-
-echo
-echo "Presence on PATH is not working auth. Make one real call per provider"
-echo "before trusting it: a provider that fails silently turns every gate green."
+"$PY" -I -c "$RUN" "$HERE/providers_report.py" "$RELEASED" ${1+"$@"}

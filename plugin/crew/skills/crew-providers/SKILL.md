@@ -494,6 +494,6 @@ bash ${CLAUDE_PLUGIN_ROOT}/skills/crew-setup/scripts/providers.sh
 ```
 
 Reports what is installed, what authenticates, and what a real round-trip call
-returns. Run it during setup and again whenever a provider starts behaving
-strangely. Presence on `PATH` is not the same as working auth, and the
-difference shows up as a silently-passing gate.
+returns; it needs Python 3.6 or later and exits 1 without it. Run it at setup and
+again when a provider starts behaving strangely. Presence on `PATH` is not working
+auth, and the difference shows up as a silently-passing gate.
