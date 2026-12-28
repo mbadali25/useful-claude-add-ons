@@ -36,7 +36,7 @@ _K = "tests/test_crew_stop_unknown.py::"
 
 CREW_HOOK_MUTATIONS = (
     ("a PreToolUse row (cloud-guard) is dropped from TABLE", HOOK,
-     '    _row("PreToolUse", "Bash|PowerShell", "cloud-guard.sh", 15, guard=True, twin="cloud-guard.ps1"),\n',
+     '    _row("PreToolUse", "Bash|PowerShell", "cloud-guard.sh", 15, guard=True),\n',
      "",
      _P + "test_launcher_matches_the_golden_result[PreToolUse/bash-cloud-blocked.armed-sh]"),
     ("the dispatcher swallows a child's exit 2", HOOK,

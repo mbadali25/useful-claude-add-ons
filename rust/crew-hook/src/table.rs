@@ -65,8 +65,8 @@ pub const TABLE: &[Row] = &[
     Row { guard: true, ..row("UserPromptSubmit", All, "approval-hook.sh", 30) },
     Row { guard: true, ..row("PreToolUse", List("Bash|PowerShell"), "promote-gate.sh", 20) },
     Row { guard: true, ..row("PreToolUse", List("Write|Edit"), "role-write-guard.sh", 10) },
-    Row { guard: true, twin: "cloud-guard.ps1", ..row("PreToolUse", List("Bash|PowerShell"), "cloud-guard.sh", 15) },
-    Row { guard: true, twin: "env-guard.ps1", ..row("PreToolUse", List("Bash|PowerShell"), "env-guard.sh", 15) },
+    Row { guard: true, ..row("PreToolUse", List("Bash|PowerShell"), "cloud-guard.sh", 15) },
+    Row { guard: true, ..row("PreToolUse", List("Bash|PowerShell"), "env-guard.sh", 15) },
     Row {
         guard: true,
         ..row("PreToolUse", List("Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell"), "scope-guard.sh", 15)

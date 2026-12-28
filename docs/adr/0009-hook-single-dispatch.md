@@ -155,6 +155,9 @@ Comments that still say both flavours are registered, left for that follow-up be
 this PR: `cloud-guard.sh`, `env-guard.sh`, `handoff-write.sh`, `context-watch.sh`, `verify-gate.sh`,
 `cloud_guard.py`, `crew_context.py`, `hook_once.py`, `event_claim.py` and the `.ps1` twins' own headers.
 
+**Outcome (CLDDEV-334, crew 2.0.107):** the two dead `twin=` values (`cloud-guard.ps1`, `env-guard.ps1`) are
+removed from `TABLE` and from the Rust copy. The field and the branch in `select` stay; no row names a twin.
+
 **Outcome (slice 4, L-0869):** the four harness twins (`verify-gate.ps1`, `completion-audit.ps1`,
 `scope-guard.ps1`, `approval-hook.ps1`) are deleted. Two hook `.ps1` files remain: `crew-hook.ps1` and
 `promote-gate.ps1`. Windows behaviour is unchanged, since `hooks.json` already named none of the four. A direct

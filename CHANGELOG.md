@@ -44,11 +44,20 @@ still cut a dated `## [x.y.z]` heading above the entries it covers; `sync-update
 read entries under any `## [` heading.
 
 ## [Unreleased]
+- crew 2.0.106: re-bump only - main was merged into the CLDDEV-334 branch
+### Changed - crew 2.0.107 - CLDDEV-334: two dead PowerShell twin entries removed from the hook table
 
-- crew 2.0.104: re-bump only - an earlier number on this branch, replaced by 2.0.108 (CLDDEV-377).
-- crew 2.0.107: re-bump only - an earlier number on this branch, replaced by 2.0.108 (CLDDEV-377).
-- crew 2.0.101: re-bump only - an earlier number on this branch, replaced by 2.0.108 (CLDDEV-377).
-- crew 2.0.100: re-bump only - first number on the CLDDEV-377 branch; the change is recorded under crew 2.0.108.
+- **Summary.** No change in behaviour for a shipped install: the hook table no longer names two files that were deleted earlier.
+- `cloud-guard.ps1` and `env-guard.ps1` are removed from the rows in `crew_hook.TABLE` and in `rust/crew-hook/src/table.rs`. The `twin` field and the branch that reads it stay.
+- One difference: a stray file of either name placed beside the hook scripts is no longer run for a PowerShell call on Windows.
+- The unreadable-map sabotage row for `promote-gate.ps1` moved to `promote_tree_mutations.py`, still Windows-only.
+
+
+- crew 2.0.108: re-bump only - an earlier number on this branch, replaced by 2.0.109 (CLDDEV-377).
+- crew 2.0.104: re-bump only - an earlier number on this branch, replaced by 2.0.109 (CLDDEV-377).
+- crew 2.0.107: re-bump only - an earlier number on this branch, replaced by 2.0.109 (CLDDEV-377).
+- crew 2.0.101: re-bump only - an earlier number on this branch, replaced by 2.0.109 (CLDDEV-377).
+- crew 2.0.100: re-bump only - first number on the CLDDEV-377 branch; the change is recorded under crew 2.0.109.
 - crew 2.0.102: re-bump only - number on the CLDDEV-378 branch before main (crew 2.0.98) was merged in; the change is recorded under crew 2.0.103.
 - crew 2.0.97: re-bump only - an earlier number on this branch, replaced by 2.0.98 after main was merged in (CLDDEV-373).
 - crew 2.0.96: re-bump only - an earlier number on this branch, replaced by 2.0.98 (CLDDEV-373).
@@ -340,7 +349,7 @@ read entries under any `## [` heading.
 - crew 2.0.91: re-bump only - an earlier number on this branch, replaced by 2.0.93 after review fixes (CLDDEV-380).
 - crew 2.0.92: re-bump only - an earlier number on this branch, replaced by 2.0.93 after a second review fix (CLDDEV-380).
 
-### Changed - crew 2.0.108: the cloud guard judges more AWS operations (CLDDEV-377)
+### Changed - crew 2.0.109: the cloud guard judges more AWS operations (CLDDEV-377)
 
 - **Summary.** With the cloud guard on, a few more AWS command line and AWS PowerShell operations are now held to `guards.cloudDestructive`.
 - The added operations are listed in `docs/crew/reference/11-configuration-reference.md`, along with what the guard does not judge. `help`, `--generate-cli-skeleton` and `--dry-run` for an added operation, `-?` and `-WhatIf` on an added cmdlet, and a cmdlet's name written as a quoted string are not held.
