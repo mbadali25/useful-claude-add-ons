@@ -50,6 +50,10 @@ read entries under any `## [` heading.
 - crew 2.0.61: re-bump only - this branch's earlier number, replaced by 2.0.63 when a later commit on the branch changed plugin/crew (CLDDEV-289).
 - crew 2.0.60: re-bump only - this branch's second number, replaced by 2.0.61 when main was merged in (CLDDEV-289).
 - crew 2.0.59: re-bump only - first number on this branch, replaced by 2.0.60 when a later commit on the branch changed plugin/crew (CLDDEV-289).
+- crew 2.0.61: re-bump only - an earlier number on this branch, replaced by 2.0.67 (CLDDEV-378).
+- crew 2.0.60: re-bump only - the merge of main on this branch, replaced by 2.0.61 when the line count was refreshed (CLDDEV-378).
+- crew 2.0.59: re-bump only - this branch's second number, replaced by 2.0.60 when main was merged in (CLDDEV-378).
+- crew 2.0.58: re-bump only - this branch's first number, replaced by 2.0.59 when a later commit on the branch changed plugin/crew (CLDDEV-378).
 - crew 2.0.49: re-bump only - this branch's earlier number, replaced by 2.0.53 because other open branches held numbers up to 2.0.52.
 - crew 2.0.44: re-bump only - pushed on this branch with two sabotage anchors out of date, replaced by 2.0.45 (CLDDEV-356).
 - crew 2.0.43: re-bump only - this branch's first number, replaced by 2.0.44 when a later commit on the branch changed plugin/crew (CLDDEV-356).
@@ -299,6 +303,12 @@ read entries under any `## [` heading.
 
 - **Summary.** The webtest skip check no longer reports a declaration such as `const a = ['skip'];` as a skipped test.
 - Every other position of `['skip']` is reported as before.
+
+### Fixed - crew 2.0.67 - CLDDEV-378: the environment guard reads PowerShell control statements
+
+- **Summary.** With the environment guard on, ordinary PowerShell `if`, `while`, `do`, `param` and `function` statements are no longer refused.
+- Only a whole statement is read this way. What is inside its conditions and blocks is judged as before, and so is a statement with anything glued to it or left over.
+- `plugin/crew/hooks/scripts/env_guard.py`; tests in `test_env_guard.py`; the crew README, configuration reference and guide describe it.
 
 ### Changed - crew 2.0.53 - CLDDEV-334: PowerShell deploys are judged by the Python promote gate
 
