@@ -133,6 +133,44 @@ def _help_cases():
     return block, allow
 
 
+# `xargs` running a script, or the input itself, is a line crew cannot read. A
+# finding for an added operation inside it must not stand in for that refusal,
+# whatever `cloudDestructive` says.
+def _fed_cases():
+    calls = [f"aws --profile dev {service} {verb} --x" for service, verb in OPERATIONS]
+    wrapped = [f"cat ids | xargs -I {{}} {shell} -c '{call} {{}}'"
+               for call in calls for shell in ("sh", "bash")]
+    wrapped += [f"cat ids | xargs -I aws {call} aws" for call in calls]
+    wrapped += [f"cat ids | xargs -I {{}} pwsh -c '{name} {{}}'" for name in CMDLETS]
+    wrapped += [f"cat ids | xargs -I % sh -c '{call} %'" for call in calls]
+    wrapped += [f"parallel bash -c '{call} {{}}' ::: a b" for call in calls]
+    return wrapped
+
+
+FED = _fed_cases()
+
+
+@pytest.mark.parametrize("policy", ("block", "ask", "allow"))
+@pytest.mark.parametrize("command", FED)
+def test_an_unreadable_fed_line_stays_refused(tmp_path, command, policy):
+    config = {"guards": {"cloudGuard": "block", "cloudDestructive": policy},
+              "cloud": {"awsProfiles": ["dev"]}}
+    base._identity("python", tmp_path, ("", "Bash", command, config, base.PERMISSIVE_GLOBAL,
+                                        {}, "deny", "cloudGuard"))
+
+
+# The same operations handed their arguments by `xargs` directly: readable, so
+# the policy decides, and `block` refuses each.
+FED_PLAIN = [f"cat ids | xargs -n1 aws {service} {verb} --x" for service, verb in OPERATIONS]
+FED_PLAIN += [f"cat ids | xargs -I {{}} aws {service} {verb} --x {{}}" for service, verb in OPERATIONS]
+FED_PLAIN += [f"cat ids | xargs -I {{}} aws {{}} {verb} --x" for _service, verb in OPERATIONS]
+
+
+@pytest.mark.parametrize("command", FED_PLAIN)
+def test_an_added_operation_fed_by_xargs_is_refused_under_block(tmp_path, command):
+    base._block("python", tmp_path, ("", "Bash", command, "cloudDestructive"))
+
+
 BLOCK, ALLOW = _cases()
 for _more in (_whatif_cases(), _help_cases()):
     BLOCK += _more[0]

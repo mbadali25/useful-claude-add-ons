@@ -80,4 +80,7 @@ CLOUD_OPS_MUTATIONS = (
     ('cloud guard: -WhatIf: $true written apart not read', GUARD,
      '            value = args[index + 1].lower() if index + 1 < len(args) else ""\n',
      '            pass\n', _ALLOW),
+    ('cloud guard: an added finding hides an unreadable fed line', GUARD,
+     'f.destructive and not _added_finding(f) and',
+     'f.destructive and', _T + "::test_an_unreadable_fed_line_stays_refused"),
 )

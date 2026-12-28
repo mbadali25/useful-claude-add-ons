@@ -2612,6 +2612,13 @@ _TF_WORKSPACE_READS = frozenset(("list", "show"))
 _LITERAL_EXE_RE = re.compile(r"^[A-Za-z0-9_./~\\][A-Za-z0-9_.+:/\\~-]*$")
 
 
+def _added_finding(finding):
+    """True for a finding CLDDEV-377 introduced: an AWS operation it added to
+    the destructive ones, or an AWS cmdlet. Such a finding may only add a
+    refusal, so it never stands in for another one."""
+    return finding.cloud == "awsps" or bool((finding.identity or {}).get("added"))
+
+
 def _fed_finding(argv, env, via, placeholders, ctx=None):
     """The finding for a destructive-capable tool run by `xargs`/`parallel`,
     whose argv ends in words crew cannot see -- or None when the words it CAN
@@ -3292,7 +3299,7 @@ def scan(shell, text, env=None, depth=0, ctx=None, seq=None):
             # cmdlet's name in a list or a hashtable removes nothing.
             found = [f for f in found if f.cloud != "awsps"]
         if extra is not None and not any(
-                f.destructive and (f.scope or {}).get("op")
+                f.destructive and not _added_finding(f) and (f.scope or {}).get("op")
                 != OP_UNREADABLE_LINE for f in found):
             # The fed finding carries the identity too, so the read-only
             # identity row it replaces would only say the same thing twice.
