@@ -284,6 +284,13 @@ read entries under any `## [` heading.
 - crew 2.0.29: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 after main moved to 2.0.36; the change is recorded under crew 2.0.38.
 - crew 2.0.37: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 because the CLDDEV-332 providers branch already holds 2.0.37; the change is recorded under crew 2.0.38.
 
+### Fixed - crew 2.0.40 - CLDDEV-365: the promotion gate lets a read-only administrator check through
+
+- **Summary.** In a repository that declares a GitHub workflow deploy, a PowerShell line that only reports facts such as the time, the time zone, the user name and whether the session has administrator rights is no longer refused as an unreadable workflow dispatch.
+- Only the usual check with a literal `Administrators` or `Administrator` role is cleared, where it stands alone and the rest of the line passes the PowerShell whitelist, which now also holds `Get-TimeZone` and `whoami`.
+- A role held in a variable, the check passed as an argument, or any command off the whitelist beside it is judged as before. Tests hold that the check hides no dispatch behind any of the CLDDEV-366 shapes.
+- `plugin/crew/hooks/scripts/_promote_dispatch.py` (`_ps_admin_check_out`); the README and the promotion reference describe the rule.
+
 ### Fixed - crew 2.0.38 - CLDDEV-247: more read-only numbered sed ranges pass the terraform rule
 
 - **Summary.** With the terraform rule set to block, more read-only command lines that save a line number and print a range from it with `sed` are no longer refused.
