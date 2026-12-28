@@ -652,7 +652,104 @@ def test_an_unreadable_powershell_dispatch_target_stays_could_not_tell(name):
     assert _verdict(PS_BLOCK[name], "powershell").startswith("block:")
 
 
+# --- the administrator check (CLDDEV-365) -----------------------------------
+# One expression, cleared as a whole and only on a line the whitelist passes
+# with a number in its place.
+
+ADMIN = ("([Security.Principal.WindowsPrincipal]"
+         "[Security.Principal.WindowsIdentity]::GetCurrent())"
+         ".IsInRole('Administrators')")
+ADMIN_ALLOW = {
+    "the reported line":
+        '"now=$(Get-Date -Format o); tz=$((Get-TimeZone).Id); '
+        'elevated=$(' + ADMIN + '); user=$(whoami)"',
+    "alone": ADMIN,
+    "assigned": "$a = " + ADMIN + "; $a",
+    "in a condition": "if (" + ADMIN + ") { 'yes' } else { 'no' }",
+    "negated": "if (-not " + ADMIN + ") { 'no' }",
+    "the enum role": ADMIN.replace(
+        "'Administrators'", "[Security.Principal.WindowsBuiltInRole]::Administrator"),
+    "the System prefix and another letter case": ADMIN.replace(
+        "[Security", "[system.security").replace("IsInRole", "isinrole"),
+    "a double-quoted role": ADMIN.replace("'", '"'),
+}
+ADMIN_BLOCK = {
+    # another command on the line
+    "a call operator beside it": ADMIN + "; & $g $a",
+    "a shell beside it": ADMIN + "; $x = bash -c $c",
+    "a launcher beside it": ADMIN + "; $x = 1; iex $c",
+    "a call operator in the same string":
+        '"elevated=$(' + ADMIN + '); $(& $g $a)"',
+    "an unlisted command in the same string":
+        '"elevated=$(' + ADMIN + '); $(h one)"',
+    "an alias defined beside it":
+        "$alias:h=('g'+'h'); " + ADMIN + "; h ('wor'+'kflow') run deploy.yml",
+    "a type defined beside it": "Add-Type $c; " + ADMIN,
+    "a file named like the user name program written beside it":
+        "[IO.File]::WriteAllText('whoami', $c); " + ADMIN + "; whoami",
+    "a dispatch beside it": ADMIN + "; gh workflow run $w",
+    "a dispatch in the body it guards":
+        "if (" + ADMIN + ") { gh workflow run $w }",
+    # what stands around the expression
+    "the argument of a method the list does not hold":
+        "$x.Create" + ADMIN,
+    "the argument of a static launcher":
+        "[Diagnostics.Process]::Start(" + ADMIN + ", $a)",
+    "called": "& " + ADMIN,
+    "a member called on the result": ADMIN + ".Foo($c)",
+    "a word glued behind it": ADMIN + "h",
+    # an expression that only looks like it
+    "a role held in a variable": ADMIN.replace("'Administrators'", "$r"),
+    "a role made by a call": ADMIN.replace("'Administrators'", "(& $g $a)"),
+    "another member of the principal": ADMIN.replace("IsInRole", "Foo"),
+    "another type": ADMIN.replace("WindowsPrincipal", "Other"),
+}
+
+
+@pytest.mark.parametrize("name", ADMIN_ALLOW)
+def test_an_administrator_check_is_not_could_not_tell(name):
+    assert _verdict(ADMIN_ALLOW[name], "powershell") == "allow"
+
+
+@pytest.mark.parametrize("name", ADMIN_BLOCK)
+def test_an_administrator_check_vouches_for_nothing_else(name):
+    assert _verdict(ADMIN_BLOCK[name], "powershell").startswith("block:")
+
+
+def test_a_declared_deploy_beside_an_administrator_check_is_still_a_deploy():
+    line = "gh workflow run manual-site-deploy.yaml; " + ADMIN
+    assert _verdict(line, "powershell") != "allow"
+
+
+def test_an_administrator_check_a_lone_carriage_return_split_is_not_cleared():
+    text, plain = helper.as_read(ADMIN + "\r.\\x")
+    with pytest.raises(helper.Block):
+        helper.decide(text, "powershell", plain)
+
+
 # --- unit cases for the pieces ----------------------------------------------
+
+
+@pytest.mark.parametrize("line,expect", [
+    (ADMIN, "1"), ("$a = " + ADMIN, "$a = 1"), ("$(" + ADMIN + ")", "$(1)"),
+    (ADMIN + "h", None), (ADMIN + ".Foo", None), (ADMIN + ".5", None),
+    ("Write-Output " + ADMIN, None),
+    ("$x.Trim" + ADMIN, None), ("[void]" + ADMIN, None), ("`" + ADMIN, None),
+])
+def test_the_administrator_check_is_taken_out_only_where_it_stands_alone(line, expect):
+    out = helper._ps_admin_check_out(line)  # pylint: disable=protected-access
+    assert out == (line if expect is None else expect)
+
+
+def test_the_administrator_check_stays_on_a_line_off_the_whitelist():
+    line = ADMIN + "; h one"
+    assert helper._ps_admin_check_out(line) == line  # pylint: disable=protected-access
+
+
+def test_an_administrator_check_is_not_taken_out_of_a_plain_reading():
+    could = helper._could_send_a_dispatch  # pylint: disable=protected-access
+    assert not could(ADMIN, "powershell")
+    assert could(ADMIN, "powershell", True)
 
 @pytest.mark.parametrize("text,expect", [
     ('echo "it\'s"; $G -r main; echo \'x $G\'', 'echo "it\'s"; $G -r main; echo \'    \''),

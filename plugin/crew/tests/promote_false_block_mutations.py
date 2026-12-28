@@ -37,6 +37,8 @@ _TWO = _F + "test_a_dispatch_given_the_environment_twice_blocks[{}]"
 _PS_MASK = _F + "test_the_powershell_mask_takes_only_quotes_that_read_one_way[{}]"
 _PS_STATIC = _F + "test_a_static_member_is_cleared_by_type_and_by_name[{}]"
 _PS_LEXED = _F + "test_the_lexer_reading_refuses_a_command_word_off_the_list[{}]"
+_ADMIN_ALLOW = _F + "test_an_administrator_check_is_not_could_not_tell[{}]"
+_ADMIN_BLOCK = _F + "test_an_administrator_check_vouches_for_nothing_else[{}]"
 _PS_SEGMENT = _F + "test_the_lexer_free_reading_refuses_a_command_word_off_the_list[{}]"
 
 PROMOTE_FALSE_BLOCK_MUTATIONS = (
@@ -472,4 +474,40 @@ PROMOTE_FALSE_BLOCK_MUTATIONS = (
      '                word[0] == "." and word[1:2].isalpha())):\n',
      '                word[0] == ".")):\n',
      _PS_SEGMENT.format("a path after a group")),
+    # --- CLDDEV-365: the administrator check ---------------------------------
+    ("_promote_dispatch.py refuses the administrator check again",
+     DISPATCH,
+     '        command = _ps_admin_check_out(command)\n',
+     '        pass\n',
+     _ADMIN_ALLOW.format("the reported line")),
+    ("_promote_dispatch.py drops the user name program from the safe commands",
+     DISPATCH,
+     '    "get-timezone", "whoami"))\n',
+     '    "get-timezone"))\n',
+     _ADMIN_ALLOW.format("the reported line")),
+    ("_promote_dispatch.py clears an administrator check on a line off the whitelist",
+     DISPATCH,
+     '    return text if _ps_line_runs_nothing(text) else command\n',
+     '    return text\n',
+     _F + "test_the_administrator_check_stays_on_a_line_off_the_whitelist"),
+    ("_promote_dispatch.py reads a method call's own parenthesis as an administrator check",
+     DISPATCH,
+     '        if before and before[-1] not in "(=;{\\n" and not _PS_NOT.search(before):\n',
+     '        if False:\n',
+     _ADMIN_BLOCK.format("the argument of a method the list does not hold")),
+    ("_promote_dispatch.py clears an administrator check with a word glued behind it",
+     DISPATCH,
+     '            return command  # a word or a member behind it\n',
+     '            pass\n',
+     _F + "test_the_administrator_check_is_taken_out_only_where_it_stands_alone"),
+    ("_promote_dispatch.py takes any role for a literal one",
+     DISPATCH,
+     '    r"(?:\'Administrators?\'|\\"Administrators?\\"|"\n',
+     '    r"(?:[^)]*|"\n',
+     _ADMIN_BLOCK.format("a role held in a variable")),
+    ("_promote_dispatch.py clears an administrator check a lone carriage return split",
+     DISPATCH,
+     '    if shell == "powershell" and not plain:\n',
+     '    if shell == "powershell":\n',
+     _F + "test_an_administrator_check_is_not_taken_out_of_a_plain_reading"),
 )

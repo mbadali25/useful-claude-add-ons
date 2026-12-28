@@ -657,7 +657,9 @@ _PS_SAFE_COMMANDS = frozenset((
     "resolve-path", "write-output", "write-host", "select-object",
     "sort-object", "measure-object", "where-object", "foreach-object",
     "format-table", "format-list", "out-string", "out-null", "select-string",
-    "convertto-json", "convertfrom-json", "new-object"))
+    "convertto-json", "convertfrom-json", "new-object",
+    # `whoami` is a program, not a cmdlet: it prints the user name.
+    "get-timezone", "whoami"))
 # These take a member NAME as well as a script block (`ForEach-Object Invoke`
 # calls a method): only the script-block form, which the lexer reads apart.
 _PS_BLOCK_ONLY = frozenset(("foreach-object", "where-object"))
@@ -975,6 +977,47 @@ def _ps_line_runs_nothing(top):
                for name in _PS_METHOD_CALL.findall(flat)):
         return False
     return _ps_commands_listed(top)
+
+
+# CLDDEV-365. The usual test for administrator rights,
+#
+#   ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]
+#       ::GetCurrent()).IsInRole('Administrators')
+#
+# opens with a cast (the hole), calls a method off the inert list and quotes
+# its role, which `_ps_mask` refuses inside a string's `$(...)`. None of the
+# three rules is loosened: this ONE expression, its types, members and role
+# all literal, is read as the number `1`, and only on a line that then passes
+# the whole whitelist. It asks Windows a question and runs no program. Taking
+# it out removes one pair of quotes with nothing but the role between them,
+# so the text on both sides reads as it did.
+_PS_ADMIN_CHECK = re.compile(
+    r"\([ \t]*\[(?:System\.)?Security\.Principal\.WindowsPrincipal\][ \t]*"
+    r"\[(?:System\.)?Security\.Principal\.WindowsIdentity\]::GetCurrent\(\)"
+    r"[ \t]*\)\.IsInRole\([ \t]*"
+    r"(?:'Administrators?'|\"Administrators?\"|"
+    r"\[(?:System\.)?Security\.Principal\.WindowsBuiltInRole\]::Administrator)"
+    r"[ \t]*\)", re.IGNORECASE)
+_PS_NOT = re.compile(r"(?<![\w$.-])-not\Z", re.IGNORECASE)
+
+
+def _ps_admin_check_out(command):
+    """`command` with each administrator check as the number `1`, or
+    `command` itself when one does not stand alone as an expression, or the
+    rest of the line is not on the whitelist."""
+    out, at = [], 0
+    for found in _PS_ADMIN_CHECK.finditer(command):
+        before = command[:found.start()].rstrip(" \t")
+        if before and before[-1] not in "(=;{\n" and not _PS_NOT.search(before):
+            return command  # `$x.Create(...)`, `& (...)`, an argument
+        if command[found.end():found.end() + 1] not in tuple(" \t\n;)}") + ("",):
+            return command  # a word or a member behind it
+        out += [command[at:found.start()], "1"]
+        at = found.end()
+    if not out:
+        return command
+    text = "".join(out) + command[at:]
+    return text if _ps_line_runs_nothing(text) else command
 
 
 def _ps_list_from_command(statement):
@@ -1606,6 +1649,8 @@ def _could_send_a_dispatch(command, shell, plain=False):
     expression rule and the bound-command grammar."""
     # pylint: disable=protected-access
     helpers = crew_dispatch._gate_helpers()
+    if shell == "powershell" and not plain:
+        command = _ps_admin_check_out(command)
     _WHOLE.update(text=command, shell=shell, plain=plain)
     try:
         if shell == "powershell":
