@@ -2699,13 +2699,25 @@ def _ps_stmts(stmts, depth, ctx):
             _ps_elem(words, index == 0, depth, ctx, alone=len(elems) == 1)
 
 
-# A whole control statement, as `_ps_shape` writes it. Keywords are lowercase:
-# any other spelling is read as it was before.
+# A whole control statement, as `_ps_shape` writes it, keywords in any case
+# (PowerShell's own rule; ASCII letters only).
 _PS_NAME = r"[\w.:\-]+"
 _PS_CONTROL_RE = re.compile(
     r"(?:if|elseif) \( \{(?: elseif \( \{)*(?: else \{)?|else \{|while \( \{"
     r"|do \{ (?:while|until) \(|param \(|function " + _PS_NAME +
-    r"(?: \()? \{")
+    r"(?: \()? \{", re.IGNORECASE | re.ASCII)
+# A keyword that takes a block, or goes on with one, where a statement starts.
+_PS_BLOCK_RE = re.compile(
+    r"(elseif|else|if|while|until|do|foreach|for|switch|try|catch|finally"
+    r"|trap|filter|function|param)(?![\w.:\\/\-])", re.IGNORECASE | re.ASCII)
+# What may stand before such a keyword: a loop label, or `$name =`.
+_PS_LEAD_RE = re.compile(
+    r"\s*(?::\w+\s+)?"
+    r"(?:(?:\[[^=$]*\]\s*)?\$(?:\{[^}]*\}|[\w:?]+)(?:\.\w+|\[[^\]]*\])*"
+    r"\s*(?:,\s*(?=\$)|(?:\?\?|[+\-*/%])?=\s*))*"
+    r"(?::\w+\s+)?")
+_PS_EQUALS_RE = re.compile(r"\s*=")
+_PS_SPACE_RE = re.compile(r"\s*")
 _PS_KEYWORDS = frozenset((
     "if", "elseif", "else", "while", "do", "param", "function"))
 # A keyword with the group it takes, as `_ps_shape` writes it.
@@ -2783,6 +2795,57 @@ def _ps_leftover(words):
     return []
 
 
+def _ps_after_blocks(words):
+    """What follows, on the same line, the block statements that `words` start
+    with. A block ends at its closing brace, so what comes after it is a
+    further command. Empty when `words` start with no such statement, or
+    nothing follows. One pass, however many blocks."""
+    groups, base = [], 0
+    for word in words:
+        groups.extend((base + start, opener, base + end)
+                      for opener, start, end in word.groups)
+        base += len(word.raw) + 1
+    text = " ".join(w.raw for w in words)
+    done, at, group = None, 0, 0
+    while True:
+        here = _PS_LEAD_RE.match(text, at).end()
+        keyword = _PS_BLOCK_RE.match(text, here)
+        if not keyword or _PS_EQUALS_RE.match(text, keyword.end()):
+            break  # `for = 1` in a hashtable is a key, not a statement
+        opener = "(" if keyword.group(1).lower() in (
+            "param", "while", "until") else "{"
+        while group < len(groups) and (groups[group][0] < keyword.end()
+                                       or groups[group][1] != opener):
+            group += 1
+        if group == len(groups):
+            break
+        at = groups[group][2]
+        if opener == "(" and keyword.group(1).lower() != "param":
+            # `while (...)` of a loop takes a body; that of `do` does not.
+            body = _PS_SPACE_RE.match(text, at).end()
+            if group + 1 < len(groups) and groups[group + 1][:2] == (body, "{"):
+                at = groups[group + 1][2]
+        done = at
+    if done is None or done >= len(text):
+        return []
+    tail = _PsReader(text[done:]).parse()
+    return tail[0][0] if tail else []
+
+
+def _ps_hear_tail(words, depth, ctx, alone):
+    """Judge what follows the blocks `words` start with. It is judged
+    `aside`, so it can only add a label."""
+    aside = ctx.aside()
+    try:
+        rest = _ps_after_blocks(words)
+    except Unparsed as exc:
+        ctx.add(f"could-not-tell:{exc.args[0]}")
+        return
+    if rest:
+        _ps_command(rest, True, depth, aside, alone)
+        ctx.hear(aside, nesting=True)
+
+
 def _ps_return(words, depth, ctx, alone):
     """What `return` hands back gets the verdict main gives it on its own.
     A chain of `return` is stepped over, not recursed into, and no group is
@@ -2828,6 +2891,8 @@ def _ps_command(words, first, depth, ctx, alone=False):
         words = words[2:]
         assigned = True
     elif words and re.match(r"^\$[\w:{}]+\s*[+\-*/%?]?=", words[0].raw):
+        if first and not ctx.as_main:
+            _ps_hear_tail(words, depth, ctx, alone)
         return
     if not words:
         return
@@ -2842,6 +2907,10 @@ def _ps_command(words, first, depth, ctx, alone=False):
             aside = ctx.aside()
             _ps_command(rest, True, depth, aside, alone)
             ctx.hear(aside)
+        elif first:
+            # Not both: `rest` above is judged by this function, tail and all,
+            # and two readings at each nesting level would double the work.
+            _ps_hear_tail(words, depth, ctx, alone)
         if len(words) > 1 and (words[0].literal or "").lower() == "return":
             _ps_return(words, depth, ctx, alone)
     shape = _ps_shape(words).lower()
