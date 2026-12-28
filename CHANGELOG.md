@@ -45,6 +45,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.59: re-bump only - first number on this branch, replaced by 2.0.60 when a later commit on the branch changed plugin/crew (CLDDEV-289).
 - crew 2.0.44: re-bump only - pushed on this branch with two sabotage anchors out of date, replaced by 2.0.45 (CLDDEV-356).
 - crew 2.0.43: re-bump only - this branch's first number, replaced by 2.0.44 when a later commit on the branch changed plugin/crew (CLDDEV-356).
 - crew 2.0.39: re-bump only - interim number on the CLDDEV-332 providers branch (PR #1036, pushed, never on main), replaced by 2.0.41 after main moved to 2.0.40; the change is recorded under crew 2.0.41.
@@ -289,7 +290,7 @@ read entries under any `## [` heading.
 - crew 2.0.29: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 after main moved to 2.0.36; the change is recorded under crew 2.0.38.
 - crew 2.0.37: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 because the CLDDEV-332 providers branch already holds 2.0.37; the change is recorded under crew 2.0.38.
 
-### Fixed - crew 2.0.59 - CLDDEV-289: an array literal is not a skipped test
+### Fixed - crew 2.0.60 - CLDDEV-289: an array literal is not a skipped test
 
 - **Summary.** The webtest skip check no longer reports an array such as `['skip']` as a skipped test.
 - Computed access such as `test['skip']` is still reported.

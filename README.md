@@ -239,7 +239,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.59 - CLDDEV-289**: An array literal is not a skipped test. The webtest skip check no longer reports an array such as `['skip']` as a skipped test.
+- **crew 2.0.60 - CLDDEV-289**: An array literal is not a skipped test. The webtest skip check no longer reports an array such as `['skip']` as a skipped test.
 - **crew 2.0.45 - CLDDEV-356**: The machine config can be read with sha256sum, cmp and diff. The scope guard no longer refuses a Bash command that only reads the machine crew config with `sha256sum`, `cmp` or `diff`, alone or piped to `head`.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
