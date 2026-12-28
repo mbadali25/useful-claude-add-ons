@@ -286,13 +286,6 @@ read entries under any `## [` heading.
 - crew 2.0.29: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 after main moved to 2.0.36; the change is recorded under crew 2.0.38.
 - crew 2.0.37: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 because the CLDDEV-332 providers branch already holds 2.0.37; the change is recorded under crew 2.0.38.
 
-### Fixed - crew 2.0.38 - CLDDEV-247: more read-only numbered sed ranges pass the terraform rule
-
-- **Summary.** With the terraform rule set to block, more read-only command lines that save a line number and print a range from it with `sed` are no longer refused.
-- The whole line must be made of a few fixed statements (`cd`, `grep`, a path or a line number in a variable, `echo` of that number, the `sed`, and `head`, `tail` or `grep` after it). A range may use only a number set earlier on the same line.
-- A line that names terraform, terragrunt, tofu, `apply`, `destroy` or `workspace`, or holds anything else, is judged as before.
-- `plugin/crew/hooks/scripts/crew_guards.py` (`_numbered_range_line`); the troubleshooting guide describes the rule.
-
 ### Changed - crew 2.0.39 - CLDDEV-332: the providers.sh report is Python
 
 - **Summary.** `crew` 2.0.39: `providers.sh` now writes its report in Python, and says so and exits 1 when no working Python 3.6+ is found.
@@ -301,6 +294,13 @@ read entries under any `## [` heading.
 - Relative and empty `PATH` entries are no longer used, `PYTHONPATH` and `PYTHONHOME` are not passed on, providers get no standard input, and the script has to be run as a file, not piped into bash.
 - On Windows a provider is found by its `PATHEXT` ending (`codex.cmd`), not by an extensionless shell script.
 - `test_providers_port.py` compares a frozen copy of the old script with the new one, using stub CLIs only.
+
+### Fixed - crew 2.0.38 - CLDDEV-247: more read-only numbered sed ranges pass the terraform rule
+
+- **Summary.** With the terraform rule set to block, more read-only command lines that save a line number and print a range from it with `sed` are no longer refused.
+- The whole line must be made of a few fixed statements (`cd`, `grep`, a path or a line number in a variable, `echo` of that number, the `sed`, and `head`, `tail` or `grep` after it). A range may use only a number set earlier on the same line.
+- A line that names terraform, terragrunt, tofu, `apply`, `destroy` or `workspace`, or holds anything else, is judged as before.
+- `plugin/crew/hooks/scripts/crew_guards.py` (`_numbered_range_line`); the troubleshooting guide describes the rule.
 
 ### Fixed - crew 2.0.34 - CLDDEV-369: the orphan reaper reads any command line on Windows
 

@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.38 - CLDDEV-247**: More read-only numbered sed ranges pass the terraform rule. With the terraform rule set to block, more read-only command lines that save a line number and print a range from it with `sed` are no longer refused.
 - **crew 2.0.39 - CLDDEV-332**: The providers.sh report is Python. `crew` 2.0.39: `providers.sh` now writes its report in Python, and says so and exits 1 when no working Python 3.6+ is found.
+- **crew 2.0.38 - CLDDEV-247**: More read-only numbered sed ranges pass the terraform rule. With the terraform rule set to block, more read-only command lines that save a line number and print a range from it with `sed` are no longer refused.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
