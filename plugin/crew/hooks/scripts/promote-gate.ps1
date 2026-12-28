@@ -440,8 +440,15 @@ if ($mapDirty -and $headMap) {
   catch { Deny-UnreadableMap "the committed .crew/verify.json does not parse: $($_.Exception.Message)" }
   $dup = Find-DuplicateJsonKey ($blob -join "`n")
   if ($dup) { Deny-UnreadableMap "the committed .crew/verify.json $dup." }
-  $committedEnvs = $committed.PSObject.Properties['environments']
-  if (-not $committedEnvs -or $committedEnvs.Value -isnot [System.Management.Automation.PSCustomObject]) {
+  # A `null` document has no properties to index; the check below refuses it.
+  $committedEnvs = $null
+  if ($null -ne $committed) { $committedEnvs = $committed.PSObject.Properties['environments'] }
+  # No `environments` key declares none, as in the working map and the .sh
+  # (CLDDEV-378). Only in an object: a document that is not one is still
+  # refused, and its text says so where ConvertFrom-Json unrolled a list.
+  $isObject = $committed -is [System.Management.Automation.PSCustomObject] -and
+              ($blob -join "`n").TrimStart([char]0xFEFF, ' ', "`t", "`r", "`n").StartsWith('{')
+  if (-not $isObject -or ($committedEnvs -and $committedEnvs.Value -isnot [System.Management.Automation.PSCustomObject])) {
     Deny-UnreadableMap "the committed .crew/verify.json holds no object of environments."
   }
   $hits = @()
