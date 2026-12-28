@@ -167,6 +167,12 @@ def test_too_much_text_to_read_again_is_refused():
     assert work < 6_000_000, work
 
 
+def test_a_text_past_the_bound_is_refused(monkeypatch):
+    monkeypatch.setattr(crew_psreread, "readings",
+                        lambda _text, spend: iter([spend(cloud_guard.REREAD_CHARS + 1)]))
+    assert _rules("Get-Date") == {cloud_guard.UNREADABLE_RULE}
+
+
 def test_a_long_ordinary_script_is_read_once():
     line = "$h = $h.Replace('old', '<li style=\"color:#0E2841\">it''s</li>') # don't\n"
     assert not list(crew_psreread.readings(line * 500, lambda _size: None))
@@ -211,6 +217,72 @@ def test_a_comment_after_an_unusual_blank_hides_nothing(name, rule):
 def test_a_repeated_piece_is_answered_in_bounded_work(piece):
     text = "Write-Output ${a'}" + piece * 5_000
     assert line_events(lambda: _rules(text), READERS) < 12_000_000
+
+
+# Ordinary PowerShell: none of it puts the text in doubt, however much of it
+# there is, so it is read once.
+PLAIN = {
+    "a braced name in a string": '$p = "${env:ProgramFiles(x86)}\\tool.exe"  # it\'s here\n',
+    "a braced name": "$p = ${env:ProgramFiles(x86)}\n",
+    "a here-string with a subexpression": '$t = @"\nit\'s $($x.Name) done\n"@\n',
+    "a here-string with a format": '$t = @"\nit\'s $(Get-Date -Format \'yyyy\') `n\n"@\n',
+    "a here-string in a subexpression": "$t = $(@'\nit's\n'@)\n",
+    "a continued line": 'Write-Output "a`nb" `\n  -NoNewline  # it\'s\n',
+    "strings in a subexpression": 'Write-Output "$($x[\'a\']) it\'s $("b")"  # don\'t\n',
+}
+
+
+def _script(line, size):
+    filler = "$items = Get-ChildItem -Name  # it's the list\n"
+    return (line + filler * 4) * (size // len(line + filler * 4))
+
+
+@pytest.mark.parametrize("name", PLAIN)
+def test_a_long_script_of_ordinary_constructs_is_allowed(name):
+    for text in (_script(PLAIN[name], 20_000), PLAIN[name] * 60):
+        assert not list(crew_psreread.readings(text, lambda _size: None))
+        assert _rules(text) == set()
+
+
+@pytest.mark.parametrize("rule", GUARDED)
+@pytest.mark.parametrize("name", PLAIN)
+def test_an_ordinary_construct_hides_nothing_after_it(name, rule):
+    for shape in ("token, single", "comment after a group"):
+        assert rule in _rules(PLAIN[name] + _text(SHAPES[shape], GUARDED[rule]))
+
+
+@pytest.mark.parametrize("times", [100, 250, 400])
+def test_nested_groups_are_read_again_only_so_far(times, monkeypatch):
+    """Counted in `crew_psreread.cost`, the work of the further readings."""
+    spent, keep = [], cloud_guard._scan  # pylint: disable=protected-access
+
+    def counting(shell, text, env=None, depth=0, *rest):
+        if depth == 1 and cloud_guard._REREADING["on"]:  # pylint: disable=protected-access
+            spent.append(crew_psreread.cost(text))
+        return keep(shell, text, env, depth, *rest)
+
+    monkeypatch.setattr(cloud_guard, "_scan", counting)
+    assert cloud_guard.UNREADABLE_RULE in _rules("$$(" * times)
+    assert sum(spent) <= cloud_guard.REREAD_CHARS, sum(spent)
+
+
+DOUBT = "Write-Output ${a'}\n"
+
+
+def _places(text):
+    return len(list(crew_psreread.readings(text, lambda _size: None)))
+
+
+def test_nothing_in_a_plain_braced_name_is_a_place():
+    assert _places(DOUBT + PLAIN["a braced name"] * 9) == _places(DOUBT + "Get-Date\n" * 9)
+
+
+def test_a_plain_subexpression_is_not_a_place():
+    assert _places(DOUBT + "$t = $(@'\nit's\n'@)\n") == _places(DOUBT + "Get-Date\n")
+
+
+def test_a_plain_here_string_is_not_a_place():
+    assert _places(DOUBT + PLAIN["a here-string with a subexpression"]) == _places(DOUBT + "Get-Date\n")
 
 
 def test_every_mutation_anchor_is_present_exactly_once():

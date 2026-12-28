@@ -32,20 +32,40 @@ _ASSIGNED_CHARS = 200
 _LABEL = re.compile(r"(?:^|[\s;{}|&]|&\d)(:[^\s'\"]{0,200}['\"][^\s;|&]*)")
 _ESCAPE_IN_PARAMETER = re.compile(r"(?<![^\s(,;{|&])-[^\s`(),;{|&]*(`)")
 _BRACED = re.compile(r"\$\{((?:`.|[^`}])*)\}", re.DOTALL)
+# The ordinary constructs both readers read alike. Each is matched with one way
+# through it only, so a failed match costs no more than the text it looked at.
+# `${name}`, parentheses in the name included: `${env:ProgramFiles(x86)}`.
+_PLAIN_NAME = r"\$\{(?:[\w:. \-]|\([\w:. \-]*\))+\}"
+# A "..." string inside `$( )` that expands plain variables only.
+_INNER_STRING = r'"(?:[^"`$]|`.|\$(?=[\w?: ]))*"'
+# One character, string or here-string of a `$( )` with nothing in doubt: no
+# comment, no further `$(`, no backtick outside a string.
+_INNER = (r"(?:[^()'\"`#$@<\-]|-(?!-%)|<(?!#)|\$(?=[\w?])|@(?![\"'])|'[^'\n]*'|"
+          + _INNER_STRING + r"|@'[ \t]*\n(?:(?!\n'@).)*\n'@)")
+_PLAIN_GROUP = r"\$\((?:" + _INNER + r"|\(" + _INNER + r"*\))*\)"
+# A "..." here-string whose every `$(` is a plain group.
+_PLAIN_HERE = (r'@"[ \t]*(?=\n)(?:(?!\n"@)(?:[^`$]|`.|\$(?!\()|'
+               + _PLAIN_GROUP + r'))*\n"@')
 # What both readers read alike, wherever a word may start or go on: blanks and
-# ordinary characters, a '...' string, a "..." string with nothing expanded in
-# it but plain variables, a here-string that starts a word (the same two), and
-# a comment that does. A quote in a word that starts with a colon is a label's.
+# ordinary characters, a '...' string, a "..." string, here-string, `$( )` or
+# `${name}` as above, a line continued by a backtick, and a comment that starts
+# a word. A quote in a word that starts with a colon is a label's.
 _AGREED = re.compile(
     r"[^'\"`#<@$\-:]+"
     r"|:(?![^\s'\"]{0,200}['\"])|(?<=[^\s;{}|&\d]):"
     r"|'(?:[^']|'')*'(?!')"
-    r'|"(?:[^"`$]|""|\$(?=[\w: ]))*"(?!")'
+    r'|"(?:[^"`$]|""|`.|\$(?=[\w?: ])|' + _PLAIN_NAME + "|" + _PLAIN_GROUP + r')*"(?!")'
     r"|\$(?=\w)|<(?!#)|-(?!-%)|@(?![\"'])"
+    r"|" + _PLAIN_NAME + "|" + _PLAIN_GROUP +
+    r"|(?<=[ \t])`\n"
     r"|(?<=[ \t\n(,;])@'[ \t]*(?=\n).*?\n'@"
-    r'|(?<=[ \t\n(,;])@"[ \t]*(?=\n)(?:(?!\n"@|\$\()[^`])*\n"@'
+    r"|(?<=[ \t\n(,;])" + _PLAIN_HERE +
     r"|(?:(?<=[ \t\n;])|(?<!.))#[^\n]*",
     re.DOTALL)
+_PLAIN_NAME_RE = re.compile(_PLAIN_NAME)
+_PLAIN_GROUP_RE = re.compile(_PLAIN_GROUP, re.DOTALL)
+_PLAIN_HERE_RE = re.compile(_PLAIN_HERE, re.DOTALL)
+_HERE_OPENER = re.compile(r'@"[ \t]*\n')
 
 
 def _agreed_until(text):
@@ -124,7 +144,7 @@ def _name_places(text, first):
         found = _BRACED.match(text, at)
         if found is None:
             break  # nothing closes this one, so nothing closes a later one
-        if re.search(r"[^\w:]", found.group(1)):
+        if not _PLAIN_NAME_RE.fullmatch(found.group(0)):
             yield at, found.end(), _name, (("", found.end()), ('"', found.end()))
         at = text.find("${", found.end())
     for token in re.finditer(r"\$\$\(", text):
@@ -145,6 +165,13 @@ def _closers(text):
     return ends
 
 
+def cost(text):
+    """What judging `text` costs, in characters: its length, and what stands in
+    parentheses once more for each pair around it, because the guard reads a
+    group's inside again at each level."""
+    return len(text) + sum(end - start for start, end in _closers(text).items())
+
+
 def _group_places(text, first):
     """`$( )` with an odd number of quotes in it."""
     if text.find("$(", first) == -1:
@@ -153,7 +180,7 @@ def _group_places(text, first):
     marks = [[m.start() for m in re.finditer(mark, text)] for mark in "'\""]
     for token in re.finditer(r"\$\(", text):
         start, end = token.end(), ends[token.end() - 1]
-        if token.start() >= first and any(
+        if token.start() >= first and not _PLAIN_GROUP_RE.match(text, token.start()) and any(
                 (bisect.bisect_left(at, end) - bisect.bisect_left(at, start)) % 2
                 for at in marks):
             inner = end - 1 if text[end - 1] == ")" else end
@@ -179,7 +206,12 @@ def _here_places(text, first):
         if at >= first and not _ASSIGNED.search(
                 text[max(0, at - _ASSIGNED_CHARS):at]):
             yield at, at + 1, _filler, (("", at + 1),)
-    opener = re.search(r'@"[ \t]*\n', text)
+    opener = _HERE_OPENER.search(text)
+    while opener:
+        plain = _PLAIN_HERE_RE.match(text, opener.start())
+        if plain is None:
+            break
+        opener = _HERE_OPENER.search(text, plain.end())
     if opener and "$(" in text:
         for token in re.finditer(r'\n"@', text[opener.start():]):
             end = opener.start() + token.end()

@@ -227,8 +227,8 @@ class _TooMuchToRead(Exception):
 READ_FACTOR, READ_FLOOR = 24, 200_000
 _READING = {"left": float("inf")}
 # The same for the further readings of PowerShell text (`_reread`), all of one
-# command together: at most some 5 s of work, a third of the hook's time.
-REREAD_CHARS = 400_000
+# command together, in `crew_psreread.cost` characters: a few seconds at most.
+REREAD_CHARS = 125_000
 _REREADING = {"left": REREAD_CHARS, "on": False}
 
 
@@ -3001,7 +3001,7 @@ def _reread(text, env, depth, ctx, seq, known):
         _READING["left"], _REREADING["on"] = _REREADING["left"], True
     try:
         for one in crew_psreread.readings(_ps_normalise(text)[0], _spend):
-            _spend(len(one))  # here, because `_scan` answers for its own
+            _spend(crew_psreread.cost(one))  # before `_scan` reads it
             notes = None if ctx is None else dict(ctx, unsure=list(ctx.get("unsure", ())))
             found = _scan("powershell", one, env, max(depth, 1), notes, seq)
             gates = [_literal_gate("powershell", one)]
