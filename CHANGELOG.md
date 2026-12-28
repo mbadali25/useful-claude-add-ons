@@ -301,9 +301,9 @@ read entries under any `## [` heading.
 
 ### Fixed - crew 2.0.56 - CLDDEV-367: the cloud guard reads PowerShell a second time where its comments or quoting differ
 
-- **Summary.** `crew` 2.0.56: the cloud guard now also judges a copy of PowerShell text with comments blanked and doubtful quoting made plain, which can only add refusals.
-- A copy that runs the same commands as the text as written is not judged, so a comment alone changes no verdict.
-- This covers the PowerShell tool and a script a Bash line hands to PowerShell. There is at most one such copy of each script, so a script is not refused only for its size or comments.
+- **Summary.** `crew` 2.0.69: a PowerShell command the cloud guard would let through is now judged once more with comments blanked and doubtful quoting made plain, which can only make the verdict stricter.
+- A command whose copy runs the same commands is not judged again, so a comment alone changes no verdict.
+- This covers the PowerShell tool and a script a Bash line hands to PowerShell. The second judgement has a time budget of its own; if it runs out or fails, the first verdict stands.
 - Some long or unusual commands are judged as written only.
 - `plugin/crew/hooks/scripts/crew_psreread.py` makes the copy for `cloud_guard.scan`; tests are in `test_cloud_guard_reread.py` and `test_cloud_guard_reread_corpus.py`, sabotage entries in `reread_mutations.py`. No config key.
 

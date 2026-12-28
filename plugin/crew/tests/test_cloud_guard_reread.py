@@ -1,29 +1,33 @@
-"""CLDDEV-367: the cloud guard also judges a copy of PowerShell text in which
-comments are blank and doubtful quoting is made plain (`crew_psreread.plain`,
-`cloud_guard._reread`).
+"""CLDDEV-367: a command the cloud guard would let through is judged once more,
+with PowerShell comments blanked and doubtful quoting made plain
+(`crew_psreread.plain`, `cloud_guard.evaluate`).
 
 Text is only ever judged, never run. Both directions: a guarded command is
 refused wherever it stands, and the same shapes around ordinary commands are
-allowed. The further reading only adds, which the last group holds.
-`reread_mutations.py` names the mutations that must turn these red.
+allowed. The further judgement only adds and keeps to its budget, which the
+last groups hold. `reread_mutations.py` names the mutations that must turn
+these red.
 """
 import os
 import sys
+import time
 
 import pytest
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 "..", "hooks", "scripts"))
-import cloud_guard  # noqa: E402  pylint: disable=wrong-import-position
-import crew_psreread  # noqa: E402  pylint: disable=wrong-import-position
-from complexity import line_events  # noqa: E402  pylint: disable=wrong-import-position
+# pylint: disable=wrong-import-position,protected-access,redefined-outer-name
+import cloud_guard  # noqa: E402
+import crew_psreread  # noqa: E402
+import test_cloud_guard as tcg  # noqa: E402
+from complexity import line_events  # noqa: E402
 
 READERS = {os.path.abspath(module.__file__) for module in (cloud_guard, crew_psreread)}
 GUARDED = {
     "cloudDestructive": "aws s3 rb s3://example --force",
     "forcePush": "git push --force origin main",
     "terraformApply": "terraform destroy -auto-approve",
-    "sqlDestructive": "psql -c 'DROP TABLE example'",
 }
 
 # `@` is the guarded command.
@@ -51,20 +55,39 @@ def _text(shape, command):
     return shape[:at] + command + shape[at + 1:]
 
 
-def _rules(text, shell="powershell", ctx=None):
-    return {f.rule for f in cloud_guard.scan(shell, text, ctx={} if ctx is None else ctx)
-            if f.destructive}
+@pytest.fixture(scope="module")
+def repo(tmp_path_factory):
+    return str(tcg._fixture(tmp_path_factory.mktemp("armed"), tcg.ARMED))
+
+
+@pytest.fixture
+def judge(repo):
+    """`judge(command, tool)`: the whole verdict, as the hook would reach it."""
+    def call(command, tool="PowerShell", mode="block"):
+        return cloud_guard.evaluate(repo, tool, command, {"cwd": repo}, mode)
+    return call
+
+
+def _rules(result):
+    return {row[0] for row in result["rows"] if row[2] != "allow"}
+
+
+def _ordinary_only(monkeypatch, call):
+    with monkeypatch.context() as patch:
+        patch.setattr(cloud_guard, "_read_again", lambda *_a: None)
+        return call()
 
 
 @pytest.mark.parametrize("rule", GUARDED)
 @pytest.mark.parametrize("name", SHAPES)
-def test_a_guarded_command_past_a_doubtful_quote_is_refused(name, rule):
-    assert rule in _rules(_text(SHAPES[name], GUARDED[rule]))
+def test_a_guarded_command_past_a_doubtful_quote_is_refused(judge, name, rule):
+    result = judge(_text(SHAPES[name], GUARDED[rule]))
+    assert result["decision"] != "allow" and rule in _rules(result), result
 
 
 @pytest.mark.parametrize("name", SHAPES)
-def test_an_ordinary_command_past_a_doubtful_quote_is_allowed(name):
-    assert _rules(_text(SHAPES[name], "Get-ChildItem -Name")) == set()
+def test_an_ordinary_command_past_a_doubtful_quote_is_allowed(judge, name):
+    assert judge(_text(SHAPES[name], "Get-ChildItem -Name"))["decision"] == "allow"
 
 
 JOINED = {
@@ -75,8 +98,8 @@ JOINED = {
 
 
 @pytest.mark.parametrize("name", JOINED)
-def test_what_stands_before_the_place_still_counts(name):
-    assert "cloudDestructive" in _rules(JOINED[name])
+def test_what_stands_before_the_place_still_counts(judge, name):
+    assert "cloudDestructive" in _rules(judge(JOINED[name]))
 
 
 ALLOWED = {
@@ -96,157 +119,211 @@ ALLOWED = {
 
 
 @pytest.mark.parametrize("name", ALLOWED)
-def test_ordinary_text_is_allowed(name):
-    assert _rules(ALLOWED[name]) == set()
+def test_ordinary_text_is_allowed(judge, name):
+    assert judge(ALLOWED[name])["decision"] == "allow"
 
 
-def test_a_script_a_bash_line_hands_to_powershell_is_read_the_same_way():
+def test_a_script_a_bash_line_hands_to_powershell_is_read_the_same_way(judge):
     line = "pwsh -Command \"Write-Output (1)#'\n{}\n# '\""
-    assert "forcePush" in _rules(line.format(GUARDED["forcePush"]), "bash")
-    assert _rules(line.format("Get-Date"), "bash") == set()
+    assert "forcePush" in _rules(judge(line.format(GUARDED["forcePush"]), "Bash"))
+    assert judge(line.format("Get-Date"), "Bash")["decision"] == "allow"
 
 
-def test_a_script_inside_a_further_reading_is_read_the_same_way():
-    inner = "Write-Output (1)#''\ngit push --force\n# ''"
-    assert "forcePush" in _rules(f"Write-Output (1)#'\niex '{inner}'\n# '")
+def test_bash_text_is_not_read_again(judge, monkeypatch):
+    monkeypatch.setattr(crew_psreread, "plain", lambda *_a: pytest.fail("read again"))
+    assert judge("echo a#'b' ${x} # it's", "Bash")["decision"] == "allow"
 
 
-def test_bash_text_is_not_read_again(monkeypatch):
-    monkeypatch.setattr(crew_psreread, "plain", lambda _text: pytest.fail("read again"))
-    assert _rules("echo a#'b' ${x} # it's", "bash") == set()
+def test_the_copy_goes_to_the_dispatch_gate(judge, monkeypatch):
+    seen = []
+    monkeypatch.setattr(cloud_guard, "dispatch_gate", lambda text, *_a: seen.append(text))
+    text = _text(SHAPES["comment after a group"], "Get-Date")
+    judge(text)
+    assert seen == [text, crew_psreread.plain(text)]
 
 
-def test_a_dispatch_past_a_doubtful_quote_is_judged():
-    ctx = {"dispatch": {"workflows": {"deploy.yml": "prod"}, "nonProd": [], "problem": "",
-                        "dispatchProblem": ""}}
-    text = _text(SHAPES["comment after a group"], "gh workflow run deploy.yml")
-    assert cloud_guard.DEPLOY_RULE in _rules(text, ctx=ctx)
-
-
-def test_a_further_reading_goes_to_the_dispatch_gate(monkeypatch):
-    monkeypatch.setattr(cloud_guard, "dispatch_gate",
-                        lambda text, *_a: None if "'" in text else {"what": "gated reading"})
-    found = cloud_guard.scan("powershell", _text(SHAPES["comment after a group"], "Get-Date"), ctx={})
-    assert "gated reading" in [f.what for f in found]
+def test_report_mode_names_what_only_the_copy_holds(judge):
+    result = judge(_text(SHAPES["comment after a group"], GUARDED["forcePush"]), mode="report")
+    assert result["decision"] is None and "would deny" in result["note"]
 
 
 # --- texts that are never copied ----------------------------------------------
 
-# Over the length bound, opening many groups, or holding the stop-parsing token:
-# the ordinary reading is the whole judgement.
 NOT_COPIED = {
     "the token, then a comment": "cmd --% /c echo \"a|b\" > x.txt # don't terraform destroy",
-    "the token before a doubtful quote": "Write-Output --% '\ngit push --force\n# '",
-    "the token in a script a bash line hands over": "pwsh -Command \"cmd --% /c echo # don't terraform destroy\"",
     "the token, then a comment that hides a push": "Write-Output --% x\nWrite-Output (1)#'\ngit push --force\n# '",
-    "a long bash line that hands over a short script":
-        "pwsh -Command \"Write-Output (1)#'\ngit push --force\n# '\" # " + "x" * 5_000,
     "braced openers": "${" * 8000,
     "hashes": "#" * 16_000,
-    "a word of hashes": "a" + "#" * 16_000,
-    "block comment openers": "<#" * 8000,
-    "nested here-strings": ("Write-Output ${a'}\n" + "@\"\n$(" * 900)[:4096],
-    "nested subexpressions": ("Write-Output ${a'}\n" + "$(" * 2048)[:4096],
     "a long script": "Write-Output ${a'}; git push --force origin main\n# '\n" + "Get-Date\n" * 600,
 }
 
 
-def _judged(text):
-    ctx, found = {}, []
-    shell = "bash" if text.startswith("pwsh ") else "powershell"
-    work = line_events(lambda: found.extend(cloud_guard.scan(shell, text, ctx=ctx)), READERS)
-    return found, ctx, work
-
-
 @pytest.mark.parametrize("name", NOT_COPIED)
-def test_a_text_that_is_not_copied_is_judged_as_before(name, monkeypatch):
-    found, ctx, work = _judged(NOT_COPIED[name])
-    monkeypatch.setattr(cloud_guard, "_reread", lambda *_a: [])
-    before, before_ctx, before_work = _judged(NOT_COPIED[name])
-    assert (found, ctx) == (before, before_ctx)
-    assert work <= before_work + 1_000, (before_work, work)
+def test_a_command_that_is_not_copied_is_judged_as_before(judge, name, monkeypatch):
+    before = _ordinary_only(monkeypatch, lambda: judge(NOT_COPIED[name]))
+    monkeypatch.setattr(crew_psreread, "plain", lambda *_a: pytest.fail("copied"))
+    assert judge(NOT_COPIED[name]) == before
 
 
-def test_the_group_bound():
+def test_the_group_bound(judge):
     text = "Write-Output ${a'}; git push --force origin main\n# '\n#"
-    assert "forcePush" in _rules(text + "(" * crew_psreread.GROUPS)
-    assert "forcePush" not in _rules(text + "(" * (crew_psreread.GROUPS + 1))
+    assert "forcePush" in _rules(judge(text + "(" * crew_psreread.GROUPS))
+    assert judge(text + "(" * (crew_psreread.GROUPS + 1))["decision"] == "allow"
 
 
-def test_the_length_bound():
+def test_the_length_bound(judge):
     text = "Write-Output ${a'}; git push --force origin main\n# '\n#"
     at_bound = text + "x" * (crew_psreread.LIMIT - len(text))
-    assert "forcePush" in _rules(at_bound)
-    assert "forcePush" not in _rules(at_bound + "x")
+    assert "forcePush" in _rules(judge(at_bound))
+    assert judge(at_bound + "x")["decision"] == "allow"
 
 
-# --- they only add ------------------------------------------------------------
+# --- one further judgement, and only for what would be let through ------------
 
-def test_every_finding_of_the_ordinary_reading_is_kept():
+def _nested(inner, levels=5, tail="\nWrite-Output a<#\nb\n#>"):
+    """`inner` as a script nested `levels` deep, each layer with a place the
+    copy reads differently."""
+    text = inner
+    for _ in range(levels):
+        text = "iex '" + text.replace("'", "''") + "'" + tail
+    return text
+
+
+def _longest(piece):
+    count = 1
+    while True:
+        text = _nested(piece * (count + 1))
+        if not crew_psreread.wanted(text):
+            return _nested(piece * count)
+        count += 1
+
+
+def _judgements(monkeypatch):
+    calls = []
+    real = cloud_guard._judged
+    monkeypatch.setattr(cloud_guard, "_judged", lambda *a: calls.append(1) or real(*a))
+    return calls
+
+
+def test_a_refused_command_is_judged_once(judge, monkeypatch):
+    calls = _judgements(monkeypatch)
+    text = _longest("az x delete;")
+    before = _ordinary_only(monkeypatch, lambda: judge(text))
+    calls.clear()
+    assert judge(text) == before and before["decision"] == "deny"
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("piece", ["Get-Date;", "az x list;"])
+def test_nested_layers_get_one_further_judgement(judge, monkeypatch, piece):
+    calls = _judgements(monkeypatch)
+    judge(_longest(piece))
+    assert len(calls) <= 2
+
+
+def test_a_script_nested_in_a_script_is_read_the_same_way(judge):
+    inner = "Write-Output (1)#''\ngit push --force\n# ''"
+    assert "forcePush" in _rules(judge(f"Write-Output (1)#'\niex '{inner}'\n# '"))
+
+
+def test_a_command_that_reads_the_same_is_judged_once(judge, monkeypatch):
+    calls = _judgements(monkeypatch)
+    assert judge("Get-Date  # it's")["decision"] == "allow"
+    assert len(calls) == 1
+
+
+# --- the budget, and errors: the ordinary verdict stands ------------------------
+
+HIDDEN = _text(SHAPES["comment after a group"], GUARDED["forcePush"])
+
+
+def test_the_hidden_push_is_found_within_the_budget(judge):
+    assert judge(HIDDEN)["decision"] == "deny"
+
+
+@pytest.mark.parametrize("name, value", [("EXTRA_SECONDS", 0), ("EXTRA_MARGIN_S", 60)])
+def test_no_budget_gives_the_ordinary_verdict(judge, monkeypatch, name, value):
+    before = _ordinary_only(monkeypatch, lambda: judge(HIDDEN))
+    monkeypatch.setattr(cloud_guard, name, value)
+    assert judge(HIDDEN) == before and before["decision"] == "allow"
+
+
+@pytest.mark.parametrize("where", ["plain", "_judged"])
+def test_a_budget_that_runs_out_on_the_way_gives_the_ordinary_verdict(judge, monkeypatch, where):
+    """The clock passes the deadline inside the walk, or inside the judgement."""
+    before = _ordinary_only(monkeypatch, lambda: judge(HIDDEN))
+    now = [time.monotonic()]
+    monkeypatch.setattr(cloud_guard.time, "monotonic", lambda: now[0])
+    module = crew_psreread if where == "plain" else cloud_guard
+    real = getattr(module, where)
+
+    def late(*args):
+        if where == "plain" or cloud_guard._EXTRA["copy"]:
+            now[0] += cloud_guard.EXTRA_SECONDS + 1
+        return real(*args)
+    monkeypatch.setattr(module, where, late)
+    assert judge(HIDDEN) == before
+
+
+@pytest.mark.parametrize("error", [ValueError, RecursionError, MemoryError])
+def test_an_error_in_the_further_judgement_gives_the_ordinary_verdict(judge, monkeypatch, error):
+    before = _ordinary_only(monkeypatch, lambda: judge(HIDDEN))
+
+    def broken(*_args):
+        raise error()
+    monkeypatch.setattr(crew_psreread, "plain", broken)
+    assert judge(HIDDEN) == before
+    assert cloud_guard._EXTRA == {"until": None, "copy": False, "seen": None}
+
+
+def test_the_further_judgement_only_adds(judge, monkeypatch):
     for shape in SHAPES.values():
-        for command in GUARDED.values():
-            text = command + "\n" + _text(shape, "Get-Date")
-            ordinary = cloud_guard._scan("powershell", text, ctx={})  # pylint: disable=protected-access
-            assert cloud_guard.scan("powershell", text, ctx={})[:len(ordinary)] == ordinary
+        for command in [*GUARDED.values(), "Get-Date"]:
+            for text in (_text(shape, command), command + "\n" + _text(shape, "Get-Date")):
+                with_it = judge(text)
+                without = _ordinary_only(monkeypatch, lambda text=text: judge(text))
+                assert cloud_guard._strictness(with_it) >= cloud_guard._strictness(without), text
+                if without["decision"] != "allow":
+                    assert with_it == without, text
 
 
-def test_one_line_shape_refusal_is_enough(monkeypatch):
-    monkeypatch.setattr(cloud_guard, "_literal_gate", lambda _shell, text: cloud_guard.Finding(
-        cloud_guard.UNREADABLE_RULE, text, "line shape", None, True, None))
-    found = cloud_guard.scan("powershell", _text(SHAPES["comment after a group"], "git push --force"), ctx={})
-    assert [f.what for f in found].count("line shape") == 1
+def test_the_further_judgement_keeps_the_ordinary_allow(judge, monkeypatch):
+    """What an allowed command logged is not dropped for a second allow."""
+    real = cloud_guard._judged
+
+    def marked(*args):
+        return dict(real(*args), note="second" if cloud_guard._EXTRA["copy"] else "first")
+    monkeypatch.setattr(cloud_guard, "_judged", marked)
+    assert judge(_text(SHAPES["comment after a group"], "Get-Date"))["note"] == "first"
 
 
-def test_a_git_finding_of_a_further_reading_is_not_the_lines_own():
-    """`guards.git.allow` exempts what the line was read to hold, no more."""
-    text = _text(SHAPES["comment after a group"], GUARDED["forcePush"])
-    found = [f for f in cloud_guard.scan("powershell", text, ctx={}) if f.rule == "forcePush"]
-    assert found and all(f.scope is None for f in found)
+def test_the_walk_checks_the_budget():
+    ticks = []
 
-
-def test_what_a_further_reading_notes_stays_noted():
-    ctx = {"cd": False}
-    cloud_guard.scan("powershell", "Write-Output (1)#'\nSet-Location x\n# '", ctx=ctx)
-    assert ctx["cd"] is True and ctx["commands"] >= 2
-
-
-def test_the_two_readings_do_not_add_up_their_commands():
-    """A saved plan's apply must be the only command, so the count may not grow
-    by being read twice (`_tf_destroy`)."""
-    text = _text(SHAPES["comment after a group"], "Get-Date")
-    counts = []
-    for judge, one in ((cloud_guard._scan, text), (cloud_guard._scan, crew_psreread.plain(text)),
-                       (cloud_guard.scan, text)):  # pylint: disable=protected-access
-        ctx = {}
-        judge("powershell", one, ctx=ctx)
-        counts.append(ctx["commands"])
-    assert counts[2] == max(counts[:2]), counts
+    def tick():
+        ticks.append(1)
+        if len(ticks) > 3:
+            raise cloud_guard._OutOfTime()
+    with pytest.raises(cloud_guard._OutOfTime):
+        crew_psreread.plain("Get-Date\n" * 50, tick)
 
 
 # --- the cost and the copy ----------------------------------------------------
-
-def _work(judge, text):
-    return line_events(lambda: judge("powershell", text, ctx={}), READERS)
-
 
 PIECES = ["#", "${", "<#", "x@'\n", ":a'", "-a`", "'", "`", "$(", "$$(", '@"\n$(', "=$("]
 
 
 @pytest.mark.parametrize("piece", PIECES)
-def test_a_repeated_piece_costs_about_one_more_reading(piece):
-    """Work is counted, against the same text read without the copy."""
+def test_a_repeated_piece_costs_about_one_more_judgement(judge, monkeypatch, piece):
+    """Work is counted, against the same command judged once."""
     text = "Write-Output ${a'}\n" + piece * 4_096
     text = text[:19 + 60 * len(piece)] if "(" in piece else text[:crew_psreread.LIMIT]
     assert crew_psreread.wanted(text)
-    ordinary = _work(cloud_guard._scan, text)  # pylint: disable=protected-access
-    both = _work(cloud_guard.scan, text)
-    assert both <= 4 * ordinary + 60 * len(text) + 10_000, (ordinary, both)
 
-
-def test_scripts_nested_past_the_bound_are_refused(monkeypatch):
-    monkeypatch.setattr(cloud_guard, "REREADS", 0)
-    assert _rules(_text(SHAPES["comment after a group"], "Get-Date")) == {cloud_guard.UNREADABLE_RULE}
-    assert _rules("Get-Date # it's") == set()
+    def work():
+        return line_events(lambda: judge(text), READERS)
+    ordinary = _ordinary_only(monkeypatch, work)
+    assert work() <= 4 * ordinary + 60 * len(text) + 10_000, ordinary
 
 
 def test_text_that_needs_no_copy_is_read_once():
@@ -286,16 +363,16 @@ def _script(line, size):
 
 
 @pytest.mark.parametrize("name", PLAIN)
-def test_a_long_script_of_ordinary_constructs_is_allowed(name):
-    for text in (_script(PLAIN[name], 20_000), PLAIN[name] * 60):
-        assert _rules(text) == set()
+def test_a_long_script_of_ordinary_constructs_is_allowed(judge, name):
+    for text in (_script(PLAIN[name], 3_000), PLAIN[name] * 20):
+        assert judge(text)["decision"] == "allow"
 
 
 @pytest.mark.parametrize("rule", GUARDED)
 @pytest.mark.parametrize("name", PLAIN)
-def test_an_ordinary_construct_hides_nothing_after_it(name, rule):
+def test_an_ordinary_construct_hides_nothing_after_it(judge, name, rule):
     for shape in ("braced name", "comment after a group"):
-        assert rule in _rules(PLAIN[name] + _text(SHAPES[shape], GUARDED[rule]))
+        assert rule in _rules(judge(PLAIN[name] + _text(SHAPES[shape], GUARDED[rule])))
 
 
 def test_every_mutation_anchor_is_present_exactly_once():

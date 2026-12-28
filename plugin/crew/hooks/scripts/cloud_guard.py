@@ -226,13 +226,28 @@ class _TooMuchToRead(Exception):
 # MAX_DEPTH: at READ_FACTOR times the text, and never before READ_FLOOR.
 READ_FACTOR, READ_FLOOR = 24, 200_000
 _READING = {"left": float("inf")}
-# CLDDEV-367: the further readings one command may ask for. Each is one more
-# for a script nested in a script; a few levels of nesting double it each time.
-REREADS = 64
-_REREADING = {"left": REREADS, "wanted": True}
+# CLDDEV-367: a command the guard would let through is judged one more time,
+# with PowerShell comments blanked (`crew_psreread`). That time has a budget of
+# its own, ends well before the self-limit, and on running out of it, or on any
+# error, the ordinary verdict stands. `seen`: the PowerShell texts the ordinary
+# judgement read. `copy`: the further judgement is running.
+SELF_LIMIT_S = 13
+EXTRA_SECONDS, EXTRA_MARGIN_S = 2.0, 4.0
+_EXTRA = {"until": None, "copy": False, "seen": None}
+
+
+class _OutOfTime(BaseException):
+    """The further judgement's budget is spent; not an `Exception`, so no
+    handler along the way takes it for a finding."""
+
+
+def _tick():
+    if _EXTRA["until"] is not None and time.monotonic() > _EXTRA["until"]:
+        raise _OutOfTime()
 
 
 def _spend(chars):
+    _tick()
     _READING["left"] -= chars
     if _READING["left"] < 0:
         raise _TooMuchToRead()
@@ -889,6 +904,7 @@ def _lex_ps(text, split_assign=False):
     """PowerShell `text` as a list of `_Cmd`, plus every subexpression.
     `split_assign` reads a glued `$x=` as `$x =`; `ps_trigger` asks for that
     reading beside the usual one."""
+    _tick()
     cmds, subs = [], []
     state = {"cur": _Cmd(), "word": None, "bare": True}
 
@@ -2959,6 +2975,10 @@ def _split(shell, text, depth, unsure):
     _spend(len(text))
     if shell == "powershell":
         normal, mapped = _ps_normalise(text)
+        if _EXTRA["seen"] is not None:
+            _EXTRA["seen"].append(normal)
+        if _EXTRA["copy"]:
+            normal = _copy_of(normal) or normal
         if mapped:
             unsure.append("PowerShell's typographic quotes or a bare CR")
         cmds, subs = _lex_ps(normal)
@@ -3000,65 +3020,17 @@ def _ps_commands(text, depth=0):
             [_ps_commands(sub, depth + 1) for sub in subs])
 
 
-def _reread(text, env, depth, ctx, seq, known, before):
-    """What the further reading of a PowerShell `text` finds that `known`, the
-    ordinary reading's findings, does not hold (CLDDEV-367). It is judged as a
-    command of its own, by the terraform and dispatch gates too, starting from
-    `before`, what `ctx` held before the ordinary reading: the two readings are
-    of one text, so neither may count the other's commands. What it notes stays
-    noted: every note there only makes a verdict stricter."""
-    normal = _ps_normalise(text)[0]
-    one = crew_psreread.plain(normal)
-    if one is None or not one.strip() or _ps_commands(one) == _ps_commands(normal):
-        return []  # it runs what the ordinary reading already judged
-    if not _REREADING["left"]:
-        return [Finding(UNREADABLE_RULE, text, "PowerShell scripts nested in more ways than crew reads "
-                        "(run them in smaller parts)", None, True, None)]
-    _REREADING["left"] -= 1
-    kept = _READING["left"]
-    _READING["left"] = READ_FACTOR * len(one) + READ_FLOOR  # an allowance of its own
-    try:
-        found = _scan("powershell", one, env, max(depth, 1), before, seq)
-        # The line-shape gate refuses a whole text: one refusal of it is enough,
-        # and the text as written is asked first.
-        gates = [] if _literal_gate("powershell", text) is not None else [_literal_gate("powershell", one)]
-        sent = dispatch_gate(one, "powershell", (ctx or {}).get("dispatch") or {},
-                             [f.scope for f in found if f.rule == DEPLOY_RULE], GATE_HELPERS)
-    finally:
-        _READING["left"] = kept
-    if sent is not None:
-        gates.append(Finding(DEPLOY_RULE, one, sent["what"], None, True, None, sent))
-    if ctx is not None:
-        ctx.update((name, True) for name, value in before.items() if value is True)
-        ctx["commands"] = max(ctx.get("commands", 0), before.get("commands", 0))
-    more = []
-    for finding in [*gates, *found]:
-        if finding is None or finding in known or finding in more:
-            continue
-        if crew_gitallow.SCOPE_KEY in (finding.scope or {}):
-            # `guards.git.allow` vouches for the line as it was read.
-            finding = finding._replace(scope=None)
-        more.append(finding)
-    return more
+def _copy_of(text):
+    """The copy of the normalised PowerShell `text` that runs something other
+    than `text` does, or None."""
+    one = crew_psreread.plain(text, _tick)
+    if one is None or not one.strip() or _ps_commands(one) == _ps_commands(text):
+        return None
+    return one
 
 
 def scan(shell, text, env=None, depth=0, ctx=None, seq=None):
-    """Every finding in `text`: `_scan`'s, and for PowerShell text those of its
-    further reading, which only add to them."""
-    if depth == 0:
-        _REREADING["left"] = REREADS
-        # Asked of the whole command: nothing nested in one turned down is read again.
-        _REREADING["wanted"] = isinstance(text, str) and crew_psreread.wanted(text)
-    again = _REREADING["wanted"] and shell == "powershell" and isinstance(text, str) and depth <= MAX_DEPTH
-    before = None if ctx is None or not again else dict(ctx, unsure=list(ctx.get("unsure", ())))
-    findings = _scan(shell, text, env, depth, ctx, seq)
-    if again:
-        findings += _reread(text, env, depth, ctx, seq, findings, before)
-    return findings
-
-
-def _scan(shell, text, env=None, depth=0, ctx=None, seq=None):
-    """Every finding in one reading of `text` as `shell` ("bash" or "powershell").
+    """Every finding in `text`, read as `shell` ("bash" or "powershell").
 
     `env` is the override dict inherited from an enclosing command (`env X=Y
     bash -c '...'`); it is copied, never mutated, so a nested scope cannot
@@ -3077,6 +3049,11 @@ def _scan(shell, text, env=None, depth=0, ctx=None, seq=None):
     # at the top: the trigger reads nested scripts itself, and a nested text
     # here is the lexer's own (sometimes deliberately widened) extraction.
     gated = _literal_gate(shell, text) if depth == 0 else None
+    whole = text  # what the gates that take the raw line are handed
+    if depth == 0 and shell == "powershell" and _EXTRA["copy"]:
+        whole = _copy_of(_ps_normalise(text)[0]) or text
+        if gated is None and whole != text:
+            gated = _literal_gate(shell, whole)
     env = dict(env or {})
     seq = dict(seq or {})
     variables = {}
@@ -3103,9 +3080,9 @@ def _scan(shell, text, env=None, depth=0, ctx=None, seq=None):
         ctx.setdefault("unsure", []).extend(unsure)
     findings = [gated] if gated is not None else []
     for sub in subs:
-        # `_scan`: the further reading of `text` covers its parts.
-        findings.extend(_scan(shell, sub, env, depth + 1, ctx, seq))
+        findings.extend(scan(shell, sub, env, depth + 1, ctx, seq))
     for cmd in cmds:
+        _tick()
         _note_cmd(cmd, ctx)
         if cmd.pipe_from is not None and cmd.stdin is None:
             cmd.stdin = _stdout_literal(cmd.pipe_from)
@@ -3176,7 +3153,7 @@ def _scan(shell, text, env=None, depth=0, ctx=None, seq=None):
         findings.extend(found)
     if depth == 0:  # the dispatch grammar, on the raw line (T-0009)
         _READING["left"] = float("inf")
-        cnt = dispatch_gate(text, shell, (ctx or {}).get("dispatch") or {},
+        cnt = dispatch_gate(whole, shell, (ctx or {}).get("dispatch") or {},
                             [f.scope for f in findings if f.rule == DEPLOY_RULE], GATE_HELPERS)
         if cnt is not None:
             findings = [f for f in findings if f.rule != DEPLOY_RULE and not (f.scope or {}).get("fed_dispatch")] + [
@@ -3361,7 +3338,54 @@ def _judge_one(root, finding, pins, problem, envs=None):
     return (ask if _RANK[ask[0]] > _RANK[verdict[0]] else verdict) + (True,)
 
 
+def _strictness(result):
+    """How strict a result of `_judged` is, report mode's rows included."""
+    if result["decision"] is not None:
+        return _RANK[result["decision"]]
+    return max((_RANK[row[2].split(":", 1)[-1]] for row in result["rows"]), default=0)
+
+
+def _read_again(judge, command, seen, started):
+    """`judge()` with PowerShell comments blanked, or None: nothing to read
+    differently, a command `crew_psreread.wanted` turns down, the budget spent,
+    or an error. `started`: when the ordinary judgement began."""
+    if not crew_psreread.wanted(command):
+        return None
+    left = min(EXTRA_SECONDS, crew_selflimit.limit_seconds(SELF_LIMIT_S)
+               - (time.monotonic() - started) - EXTRA_MARGIN_S)
+    if left <= 0:
+        return None
+    kept = _READING["left"]
+    _EXTRA["until"] = time.monotonic() + left
+    try:
+        if not any(_copy_of(text) is not None for text in seen):
+            return None
+        _EXTRA["copy"] = True
+        return judge()
+    except (_OutOfTime, Exception):  # pylint: disable=broad-except
+        return None  # the ordinary verdict stands; this one could only add to it
+    finally:
+        _EXTRA["until"], _EXTRA["copy"] = None, False
+        _READING["left"] = kept
+
+
 def evaluate(root, tool_name, command, data=None, mode="block"):
+    """`_judged`'s verdict. Where it lets a command through, the command is
+    judged once more with PowerShell comments blanked, and a stricter verdict
+    of that judgement is the answer: it can only add."""
+    started = time.monotonic()
+    seen = _EXTRA["seen"] = []
+    try:
+        first = _judged(root, tool_name, command, data, mode)
+    finally:
+        _EXTRA["seen"] = None
+    if _strictness(first):
+        return first
+    again = _read_again(lambda: _judged(root, tool_name, command, data, mode), command, seen, started)
+    return again if again is not None and _strictness(again) else first
+
+
+def _judged(root, tool_name, command, data=None, mode="block"):
     """The whole judgement for one tool call, as a dict. Pure apart from
     reading config and approval markers; `main` does the printing and logging.
 
@@ -3387,6 +3411,7 @@ def evaluate(root, tool_name, command, data=None, mode="block"):
     alone = unattended(data or {})
     git_plan = None
     for finding in findings:
+        _tick()
         scope = finding.scope if isinstance(finding.scope, dict) else {}
         if crew_gitallow.SCOPE_KEY in scope:
             # `guards.git.allow` (crew 1.3.125): the owner's double-confirmed
@@ -3657,5 +3682,5 @@ def main():
 
 if __name__ == "__main__":
     # only as a script: an in-process caller (a test) must not get an exit timer
-    crew_selflimit.arm(13, "cloud_guard")
+    crew_selflimit.arm(SELF_LIMIT_S, "cloud_guard")
     sys.exit(main())

@@ -77,7 +77,7 @@ def _judge(tmp_path, monkeypatch, row, tool, command, attended, approved=False):
 def _both(tmp_path, monkeypatch, row, tool, command, attended, approved=False):
     with_it = _judge(tmp_path, monkeypatch, row, tool, command, attended, approved)
     with monkeypatch.context() as patch:
-        patch.setattr(crew_psreread, "plain", lambda _text: None)
+        patch.setattr(crew_psreread, "plain", lambda *_a: None)
         without = _judge(tmp_path, monkeypatch, row, tool, command, attended, approved)
     return with_it, without
 

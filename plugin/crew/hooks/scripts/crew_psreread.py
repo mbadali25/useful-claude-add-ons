@@ -1,16 +1,13 @@
-"""CLDDEV-367: the one further reading of a PowerShell text for `cloud_guard.scan`.
+"""CLDDEV-367: a copy of PowerShell text with its comments blanked, for the
+one further judgement `cloud_guard.evaluate` makes of a command it would let
+through.
 
 `cloud_guard._lex_ps` does not always end a string or a comment where
 PowerShell ends it. `plain` walks the text once, the way PowerShell reads it,
 and returns a copy of the same length in which comments are blank and every
 quote or `#` that PowerShell takes as an ordinary character can no longer be
-taken for anything else. Where nothing differs there is no further reading.
-
-The caller adds what the copy holds to what the ordinary reading found, so this
-can only add a refusal. It is one pass with a stack of its own: its work grows
-with the length of the text, never with how many doubtful places there are.
-No copy is made of a text `wanted` turns down; the ordinary reading is then the
-whole judgement.
+taken for anything else. It asks `tick` at every step, which may raise to end
+the walk. No copy is made of a text `wanted` turns down.
 """
 import re
 
@@ -44,8 +41,9 @@ _LABEL = re.compile(r":[^\W\d]\w{0,200}['\"]")
 class _Walk:
     """One reading of `text`; `out` is the copy being made."""
 
-    def __init__(self, text):
+    def __init__(self, text, tick):
         self.text, self.out = text, list(text)
+        self.tick = tick
         self.at = 0
         # "code", '"' for a string, or "here" for a `@"` here-string.
         self.stack = [["code", []]]
@@ -69,6 +67,7 @@ class _Walk:
 
     def run(self):
         while self.at < len(self.text):
+            self.tick()
             kind = self.stack[-1][0]
             if kind == "code":
                 self.code()
@@ -248,6 +247,7 @@ class _Walk:
         back the word it belongs to."""
         depth = len(self.stack) - 1
         while self.at < len(self.text) and len(self.stack) > depth:
+            self.tick()
             kind = self.stack[-1][0]
             if kind == "code":
                 self.code()
@@ -322,9 +322,9 @@ def wanted(text):
     return len(text) <= LIMIT and text.count("(") <= GROUPS and "--%" not in text
 
 
-def plain(text):
+def plain(text, tick=lambda: None):
     """The copy of `text` to judge beside it, or None where there is none to make."""
     if not wanted(text):
         return None
-    out = _Walk(text).run()
+    out = _Walk(text, tick).run()
     return None if out == text else out

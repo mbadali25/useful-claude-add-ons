@@ -1,16 +1,18 @@
 """CLDDEV-367: the further reading may not refuse PowerShell that was let through
 without it. Every tracked `.ps1` of this repository is judged, as text only,
-against the ordinary reading alone (`cloud_guard._scan`, which is the whole
-judgement `scan` made before the further reading)."""
+against the ordinary reading alone (`cloud_guard.scan`, which is the whole
+judgement made before the further reading)."""
 import os
 import subprocess
 import sys
+import time
 
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 "..", "hooks", "scripts"))
 import cloud_guard  # noqa: E402  pylint: disable=wrong-import-position
+# pylint: disable=protected-access
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 
@@ -30,10 +32,17 @@ REPROS = {
 
 
 def _verdicts(text):
-    """`(with the further reading, without it)`."""
-    ordinary = cloud_guard._scan("powershell", text, ctx={})  # pylint: disable=protected-access
-    return [{(f.rule, f.what) for f in found if f.destructive}
-            for found in (cloud_guard.scan("powershell", text, ctx={}), ordinary)]
+    """`(with the further reading, without it)`: the further reading is made
+    whatever the ordinary one found, and with no budget."""
+    seen = []
+    cloud_guard._EXTRA["seen"] = seen
+    try:
+        ordinary = cloud_guard.scan("powershell", text, ctx={})
+    finally:
+        cloud_guard._EXTRA["seen"] = None
+    again = cloud_guard._read_again(lambda: cloud_guard.scan("powershell", text, ctx={}),
+                                    text, seen, time.monotonic()) or []
+    return [{(f.rule, f.what) for f in found if f.destructive} for found in ([*ordinary, *again], ordinary)]
 
 
 def test_the_repository_has_scripts_to_judge():
