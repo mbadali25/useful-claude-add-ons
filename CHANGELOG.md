@@ -274,6 +274,13 @@ read entries under any `## [` heading.
 - localgpu 0.1.25: re-bump only - a third review fix changed the plugin before it shipped, so 0.1.26 replaces it
 
 - crew 2.0.27: re-bump only - this branch's earlier version, replaced by 2.0.28 when the README wording changed (CLDDEV-363)
+- crew 2.0.31: re-bump only - this branch's earlier version, replaced by 2.0.33 after main moved to 2.0.30 and changed crew (CLDDEV-366)
+
+### Fixed - crew 2.0.33 - CLDDEV-366: the promotion gate reads PowerShell text again where quoting is in doubt
+
+- **Summary.** The promotion gate now refuses more PowerShell commands in which it cannot be sure where a quoted text or a comment ends.
+- It only adds refusals: nothing that 2.0.28 refuses becomes allowed. If an ordinary command is refused, run it in smaller parts.
+- `plugin/crew/hooks/scripts/_promote_dispatch.py` (`_ps_restarts`); the crew README and the promotion reference describe the rule.
 
 ### Fixed - crew 2.0.32 - CLDDEV-369: the orphan reaper reads any command line on Windows
 
