@@ -12,6 +12,7 @@ What is only data is found here, and nothing is run:
 * `runs_only_tests`: every program prints, or is pytest given test files by name (CLDDEV-288).
 * `blank_message_literals`: the command without its literal commit and PR messages.
 * `slashed_trust_name`, `calls_wildcard`: two shapes the guard refuses (CLDDEV-294).
+* `without_parse_call`, `only_reads`: two proofs that lift a wildcard refusal (CLDDEV-356).
 * `joined_writes`: a writing program's text with its split string literals joined (CLDDEV-254).
 * `parsed_text_refusal`: text PowerShell's parser read from a file is run (CLDDEV-306, CLDDEV-312).
 * `assigned_readings`, `Budget`: the command with its variables' values spelled out, judged within
@@ -881,6 +882,129 @@ def calls_wildcard(text, may_name_python):
         if _GLOB_RE.search(path) and may_name_python(path):
             return True
     return False
+
+
+# CLDDEV-356: two proofs, asked only about a reading the wildcard checks would refuse. Each allows
+# only what it can prove; past `TEXT_ONLY_LIMIT`, or when unsure, the refusal stands.
+
+# The one expression that only parses a file. As a whole statement it is a syntax error to Bash
+# and to Python. A backslash before `$` is how Bash hands `pwsh` a variable in double quotes.
+_REF = r"\\?\$[A-Za-z_]\w*"
+_FILE = rf"(?:'\$[A-Za-z_]\w*'|{_REF})"
+_PARSE_ONLY_RE = re.compile(
+    r"(?P<lead>(?:\A|[;{}\n]|-[Cc]ommand \")[ \t]*"
+    rf"(?:\[void\]|{_REF}[ \t]*=[ \t]*)?)"
+    r"\[(?:System\.)?Management\.Automation\.Language\.Parser\]::ParseFile\("
+    rf"(?:\(Resolve-Path {_FILE}\)(?:\.Path)?|{_FILE}), ?\[ref\]{_REF}, ?\[ref\]{_REF}\)"
+    r"(?=[ \t]*(?:\r?\n|[;}]|\Z))", re.ASCII)
+
+
+def without_parse_call(text):
+    """`text` with each whole parse statement (`_PARSE_ONLY_RE`) made a plain word."""
+    if len(text) > TEXT_ONLY_LIMIT:
+        return text
+    return _PARSE_ONLY_RE.sub(lambda hit: hit["lead"] + "_", text)
+
+
+# PowerShell quotes with these too, so a string read by `"` and `'` alone would be read wrongly.
+_CURLY_QUOTE_RE = re.compile("[\u2018-\u201f]")
+_CLOSES = {")": "(", "}": "{", "]": "["}
+
+
+def _code_of(text):
+    """The code of a PowerShell `text`: each string is `""`, and each `$( )` of a double-quoted
+    string follows as a statement of its own. None when a quote or bracket does not close."""
+    out, stack, at = [], [""], 0
+    while at < len(text):
+        char, mode = text[at], stack[-1]
+        if mode == '"':
+            if char == "`":
+                at += 1
+            elif char == '"':
+                stack.pop()
+            elif text.startswith("$(", at):
+                out.append(";")
+                stack.append("$(")
+                at += 1
+        elif char == "'":
+            end = text.find("'", at + 1)
+            if end < 0:
+                return None
+            out.append('""')
+            at = end
+        elif char == '"':
+            out.append('""')
+            stack.append('"')
+        elif char == ")" and mode == "$(":
+            stack.pop()
+            out.append(";")
+        else:
+            if char in "({[":
+                stack.append(char)
+            elif char in _CLOSES:
+                if _CLOSES[char] != mode:
+                    return None
+                stack.pop()
+            out.append(char)
+        at += 1
+    return "".join(out) if stack == [""] else None
+
+
+# Where a command may start, the word there and the character after it.
+_HEAD_RE = re.compile(r"(?:\A|[\n;|{}(=,])[ \t]*([^\s;|{}(),=]*)[ \t]*(?=(.?))", re.DOTALL)
+# Cmdlets and aliases that run nothing they are not given in the text, and the statement words.
+_LISTED_WORDS = frozenset("""get-ciminstance get-process select-object select sort-object sort group-object group
+    measure-object format-table ft format-list fl out-string write-output write-host get-date start-sleep
+    where-object ? foreach-object % foreach if while else do return""".split())
+# What must follow: a block command given anything else calls a member or a script block by value.
+_NEEDS = {"?": "{", "%": "{", "where-object": "{", "foreach-object": "{", "foreach": "({", "if": "(",
+          "while": "(", "else": "{", "do": "{"}
+# What may stand in a command's place and is a value: `7z` and `0$a` are commands.
+_VALUE_RE = re.compile(r"\$[A-Za-z_]|\[[A-Za-z_]|\"\"|@$|-not$|-?[0-9]+(?:$|[-+*/%](?![A-Za-z_]))")
+_BARE_WILDCARD_RE = re.compile(r"[ \t]+(?!\$)[^\s;|{}(),=*?\[]*[*?\[]")  # the word after a value
+_METHOD_CALL_RE =re.compile(r"(?:\.|::)\s*([A-Za-z_]\w*)\s*\(")
+_VALUE_METHODS = frozenset("""substring tostring touniversaltime tolocaltime containskey contains startswith
+    endswith add min max round trim replace split indexof""".split())
+_STATIC_RE = re.compile(r"\[(?:math|datetime)\]::", re.IGNORECASE)
+# Outside a string, any of these ends the proof.
+_UNPROVEN_RE = re.compile(
+    r"[&`#>\\]|[^\t\n\x20-\x7e]|@[\"']|--%|\$\w+:\w|\$(?![A-Za-z_(])"
+    r"|\.\s*[$(\"']|::\s*[^\sA-Za-z]|(?:\.|::)\s*[A-Za-z_]\w*\s*\[[\w.\[\], ]*\]\s*\("  # computed or generic member
+    r"|(?:\A|[\s;|{}(=,])\.(?![\w.])"  # a dot-source
+    r"|\b(?:function|filter|class|param)\b"
+    r"|\b(?:return|in)\s+[^\s$\"(\[@;}]"  # followed by a value, never a bare word
+    r"|\|\s*(?:(?:if|else|do|while|return)\b|foreach\s*\()|[(=,]\s*(?:if|else|do|while|foreach|return)\b"
+    r"|(?:\A|[^}\s])\s*else\b|\}\s*,", re.IGNORECASE)
+# A Python or PowerShell script by name, or `.p` that no letter, digit or `_` follows.
+_SCRIPT_IN_SIGHT_RE = re.compile(r"\.p(?:y|s1|[^a-z0-9_]|\Z)", re.IGNORECASE)
+
+
+def only_reads(text):
+    """True when `text`, a whole PowerShell command, is proven to run nothing: every command is on
+    a closed list, every method only computes a value, and no script is named (CLDDEV-356). An
+    alias, function or profile that already redefines a listed name is not seen."""
+    text = without_parse_call(text)
+    # `${` may hold a quote in its name, even inside a string.
+    if len(text) > TEXT_ONLY_LIMIT or "${" in text or _CURLY_QUOTE_RE.search(text) \
+            or _SCRIPT_IN_SIGHT_RE.search(text):
+        return False
+    code = _code_of(text.replace("\r\n", "\n").replace("\r", "\n"))  # a lone `\r` ends a statement
+    if code is None or _UNPROVEN_RE.search(code):
+        return False
+    if any(call[1].lower() not in _VALUE_METHODS for call in _METHOD_CALL_RE.finditer(code)):
+        return False
+    if code.count("::") != len(_STATIC_RE.findall(code)):
+        return False
+    for head in _HEAD_RE.finditer(code):
+        word, after = head[1].lower(), head[2]
+        if (after != "=") if not word else _VALUE_RE.match(word):
+            # `$PY *.pr* $v` runs nothing here, but it reads as a program given files: keep the refusal.
+            if word and _BARE_WILDCARD_RE.match(code, head.end(1)):
+                return False
+            continue
+        if word not in _LISTED_WORDS or after == "=" or word in _NEEDS and (not after or after not in _NEEDS[word]):
+            return False
+    return True
 
 
 # CLDDEV-306: PowerShell's parser returns a tree that holds the text of the file it read. Read

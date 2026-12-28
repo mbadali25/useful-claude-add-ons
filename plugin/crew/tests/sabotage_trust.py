@@ -36,6 +36,7 @@ _TX_ = "tests/test_scope_guard_trust_text.py::"
 _DATA_ = "tests/test_scope_guard_trust_data.py::"
 _SPELLED_ = "tests/test_scope_guard_trust_spelled.py::"
 _MOVED_ = "tests/test_scope_guard_trust_moves.py::"
+_NP_ = "tests/test_scope_guard_trust_shapes.py::test_what_neither_proof_covers_stays_refused"
 _FETCHED_ = "tests/test_scope_guard_trust_fetched.py::"
 _OPEN_ = "tests/test_scope_guard_trust_openers.py::"
 _MENTIONS = "tests/test_scope_guard_trust_mentions.py::"
@@ -3308,4 +3309,45 @@ TRUST_MUTATIONS = (
      '                if len(self.found) > _RUN_LIMIT:',
      '                if False:',
      _FETCHED_ + 'test_more_folders_than_the_limit_are_refused'),
+    # CLDDEV-356: the two proofs in front of the wildcard rule.
+    ('scope guard: any command word only reads (CLDDEV-356 proofs)', DATA,
+     'if word not in _LISTED_WORDS or after == "="',
+     'if after == "="',
+     _NP_ + '[the-design-flip-PowerShell]'),
+    ('scope guard: a command in a string is not read (CLDDEV-356 proofs)', DATA,
+     '            elif text.startswith("$(", at):\n',
+     '            elif False:\n',
+     _NP_ + '[command-in-a-string-PowerShell]'),
+    ('scope guard: a block command needs no block (CLDDEV-356 proofs)', DATA,
+     ' or word in _NEEDS and (not after or after not in _NEEDS[word])',
+     '',
+     _NP_ + '[block-command-without-a-block-PowerShell]'),
+    ('scope guard: a drive variable may be set (CLDDEV-356 proofs)', DATA,
+     r'|--%|\$\w+:\w|',
+     '|--%|',
+     _NP_ + '[drive-variable-PowerShell]'),
+    ('scope guard: the parse expression needs no end (CLDDEV-356 proofs)', DATA,
+     r'    r"(?=[ \t]*(?:\r?\n|[;}]|\Z))", re.ASCII)',
+     '    r"", re.ASCII)',
+     _NP_ + '[parse-then-a-member-Bash]'),
+    ("scope guard: a name's .p counts only when it may spell a script (CLDDEV-356 proofs)", GUARD,
+     'dotted = ".p" in before.lower()',
+     r'dotted = bool(re.search(r"(?i)\.p(?:y|s1|[^a-z0-9_-]|$)", before))',
+     _NP_ + '[the-design-flip-Bash]'),
+    ('scope guard: a curly quote is no quote (CLDDEV-356 proofs)', DATA,
+     ' or _CURLY_QUOTE_RE.search(text)',
+     '',
+     _NP_ + '[curly-quote-PowerShell]'),
+    ('scope guard: a braced name holds no quote (CLDDEV-356 proofs)', DATA,
+     ' or "${" in text',
+     '',
+     _NP_ + '[quote-in-a-braced-name-PowerShell]'),
+    ('scope guard: a lone carriage return ends nothing (CLDDEV-356 proofs)', DATA,
+     '.replace("\\r", "\\n"))  # a lone',
+     '.replace("\\r", " "))  # a lone',
+     _NP_ + '[lone-carriage-return-PowerShell]'),
+    ('scope guard: the rest of a line after --% is read (CLDDEV-356 proofs)', DATA,
+     '|--%|',
+     '|',
+     _NP_ + '[stop-parsing-PowerShell]'),
 )

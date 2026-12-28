@@ -806,7 +806,17 @@ The wildcard check also accepts `python -m py_compile FILES` when the command do
 else but read. After a `cd`, inside a loop or beside another program it is judged as before.
 It accepts any wildcard, such as `grep -nE 'a|b' "$d"/*.py`, when every program in the command is one of
 the readers listed above; `cd` and loops are fine there.
-PowerShell commands get none of these allowances.
+PowerShell commands get none of the allowances above. Since crew 2.0.109 they have one of their own, and both
+shells have a second:
+
+- A PowerShell command that only reads is not refused by the wildcard check, for example
+  `$ids[$_.ParentProcessId] $_.Name` or a `Get-CimInstance` listing. Every command word must be one of a short
+  list of cmdlets that only read, sort, filter and print, every method must only compute a value, and the text
+  must name no `.py` or `.ps1` file. A `&`, a backtick, a redirect, a backslash, a comment, `${...}`, an
+  environment variable, a function or anything else the guard cannot read ends the allowance.
+- The statement `[void][System.Management.Automation.Language.Parser]::ParseFile($f,[ref]$t,[ref]$e)` only
+  parses a file, so the wildcard check no longer reads it as a script. `$x =` may stand for `[void]`, the file
+  may be `(Resolve-Path $f)` or `(Resolve-Path $f).Path`, and the statement must end there.
 
 The guard still checks the whole script for trust commands, imports, assembled commands,
 store writes and overrides. You can also feed Python directly with

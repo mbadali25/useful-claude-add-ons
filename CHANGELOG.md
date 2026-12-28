@@ -45,6 +45,12 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 - crew 2.0.106: re-bump only - main was merged into the CLDDEV-334 branch
+
+### Fixed - crew 2.0.109 - CLDDEV-356: two false wildcard refusals
+
+- **Summary.** The scope guard no longer refuses a PowerShell command it can prove only reads, or a statement that only parses a PowerShell file.
+- The wildcard-script check is unchanged. Two proofs run only when it would refuse: a PowerShell command made of listed reading cmdlets and value methods, and the whole `[...Parser]::ParseFile(...)` statement in either shell. When neither can be proven, the refusal stands.
+
 ### Changed - crew 2.0.107 - CLDDEV-334: two dead PowerShell twin entries removed from the hook table
 
 - **Summary.** No change in behaviour for a shipped install: the hook table no longer names two files that were deleted earlier.
