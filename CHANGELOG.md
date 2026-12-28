@@ -287,6 +287,12 @@ read entries under any `## [` heading.
 - crew 2.0.29: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 after main moved to 2.0.36; the change is recorded under crew 2.0.38.
 - crew 2.0.37: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 because the CLDDEV-332 providers branch already holds 2.0.37; the change is recorded under crew 2.0.38.
 
+### Fixed - crew 2.0.42 - CLDDEV-367: the cloud guard reads PowerShell text again where quoting is in doubt
+
+- **Summary.** `crew` 2.0.42: the cloud guard now also judges PowerShell text from each place where it cannot be sure a string or comment ends, which can only add refusals.
+- This covers the PowerShell tool and a script a Bash line hands to PowerShell. Text with too many such places is refused as unreadable; run it in smaller parts.
+- `plugin/crew/hooks/scripts/crew_psreread.py` gives the further readings to `cloud_guard.scan`; tests are in `test_cloud_guard_reread.py`, sabotage entries in `reread_mutations.py`. No config key.
+
 ### Changed - crew 2.0.41 - CLDDEV-332: the providers.sh report is Python
 
 - **Summary.** `crew` 2.0.41: `providers.sh` now writes its report in Python, and says so and exits 1 when no working Python 3.6+ is found.

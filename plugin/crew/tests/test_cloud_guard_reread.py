@@ -128,6 +128,13 @@ def test_a_dispatch_past_a_doubtful_quote_is_judged():
     assert cloud_guard.DEPLOY_RULE in _rules(text, ctx=ctx)
 
 
+def test_a_further_reading_goes_to_the_dispatch_gate(monkeypatch):
+    monkeypatch.setattr(cloud_guard, "dispatch_gate",
+                        lambda text, *_a: None if "--%" in text else {"what": "gated reading"})
+    found = cloud_guard.scan("powershell", _text(SHAPES["token, single"], "Get-Date"), ctx={})
+    assert "gated reading" in [f.what for f in found]
+
+
 # --- they only add ------------------------------------------------------------
 
 def test_every_finding_of_the_ordinary_reading_is_kept():
@@ -186,6 +193,18 @@ def test_a_label_puts_the_text_in_doubt():
 def test_a_tail_that_starts_with_a_hash_is_not_a_comment():
     tails = list(crew_psreread.readings("Write-Output ${b'}#; Get-Date", lambda _size: None))
     assert tails and not any(one.startswith("#") for one in tails)
+
+
+ODD_BLANKS = {"next line": "\x85", "no-break space": "\xa0", "vertical tab": "\x0b",
+              "form feed": "\x0c", "line separator": "\u2028", "ideographic space": "\u3000"}
+
+
+@pytest.mark.parametrize("rule", GUARDED)
+@pytest.mark.parametrize("name", ODD_BLANKS)
+def test_a_comment_after_an_unusual_blank_hides_nothing(name, rule):
+    shape = "Write-Output a" + ODD_BLANKS[name] + "#'\n{}\n# '"
+    assert rule in _rules(shape.format(GUARDED[rule]))
+    assert _rules(shape.format("Get-Date")) == set()
 
 
 @pytest.mark.parametrize("piece", ["#", "${", "--%|", "<#", "x@'\n", ":a'", "-a`", "'", "`"])

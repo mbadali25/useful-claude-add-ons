@@ -21,6 +21,9 @@ import bisect
 import re
 
 _MARKS = re.compile(r"['`#<$@(){};&]")
+# The only blanks every reader here takes as ending a word. PowerShell takes
+# more characters as blanks, so a `#` after one of those is in doubt.
+_BLANK = " \t\n"
 _AT_IN_WORD = re.compile(r"(?:(?<=[^\s(,;{|&])|(?<=`.))@(?=['\"][ \t]*\n)")
 _ASSIGNED = re.compile(
     r"(?:^|[\n;{(|])[ \t]*(?:\[[\w.]+\][ \t]*)?\$[\w:.]+[ \t]*\+?=\Z")
@@ -39,9 +42,9 @@ _AGREED = re.compile(
     r"|'(?:[^']|'')*'(?!')"
     r'|"(?:[^"`$]|""|\$(?=[\w: ]))*"(?!")'
     r"|\$(?=\w)|<(?!#)|-(?!-%)|@(?![\"'])"
-    r"|(?<=[\s(,;])@'[ \t]*(?=\n).*?\n'@"
-    r'|(?<=[\s(,;])@"[ \t]*(?=\n)(?:(?!\n"@|\$\()[^`])*\n"@'
-    r"|(?:(?<=[\s;])|(?<!.))#[^\n]*",
+    r"|(?<=[ \t\n(,;])@'[ \t]*(?=\n).*?\n'@"
+    r'|(?<=[ \t\n(,;])@"[ \t]*(?=\n)(?:(?!\n"@|\$\()[^`])*\n"@'
+    r"|(?:(?<=[ \t\n;])|(?<!.))#[^\n]*",
     re.DOTALL)
 
 
@@ -104,12 +107,12 @@ def _comment_places(text, first):
             end = _line_end(text, at)
             quote = max(text.rfind(mark, at, end) for mark in ("'", '"', "`", "<#"))
         if at > 1 and text[at - 1] == "<" and (
-                not text[at - 2].isspace() or text[max(0, at - 3)] == "`"):
+                text[at - 2] not in _BLANK or text[max(0, at - 3)] == "`"):
             yield at - 1, at + 1, _filler, (("", at + 1),)
         if text[at - 1:at] == "}":
             # After `${x}` it goes on the word; after a block it is a comment.
             yield at, at + 1, _filler, (("", at + 1),)
-        if quote >= at and (at and not text[at - 1].isspace() or -1 < escape < at):
+        if quote >= at and (at and text[at - 1] not in _BLANK or -1 < escape < at):
             yield at, end, _blanks, (("", end),)
         at = text.find("#", at + 1)
 
