@@ -239,7 +239,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.69 - CLDDEV-367**: The cloud guard reads PowerShell a second time where its comments or quoting differ. `crew` 2.0.69: a PowerShell command the cloud guard would let through is now judged once more with comments blanked and doubtful quoting made plain, which can only make the verdict stricter.
+- **crew 2.0.70 - CLDDEV-367**: The cloud guard reads PowerShell a second time where its comments or quoting differ. `crew` 2.0.70: a PowerShell command the cloud guard would let through is now judged once more with comments blanked and doubtful quoting made plain, which can only make the verdict stricter.
 - **crew 2.0.67 - CLDDEV-378**: The environment guard reads PowerShell control statements. With the environment guard on, ordinary PowerShell `if`, `while`, `do`, `param` and `function` statements are no longer refused.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
