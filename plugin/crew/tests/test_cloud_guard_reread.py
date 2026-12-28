@@ -160,6 +160,19 @@ def test_what_a_further_reading_notes_stays_noted():
     assert ctx["cd"] is True and ctx["commands"] >= 2
 
 
+def test_the_two_readings_do_not_add_up_their_commands():
+    """A saved plan's apply must be the only command, so the count may not grow
+    by being read twice (`_tf_destroy`)."""
+    text = _text(SHAPES["token, single"], "Get-Date")
+    counts = []
+    for judge, one in ((cloud_guard._scan, text), (cloud_guard._scan, crew_psreread.plain(text)),
+                       (cloud_guard.scan, text)):  # pylint: disable=protected-access
+        ctx = {}
+        judge("powershell", one, ctx=ctx)
+        counts.append(ctx["commands"])
+    assert counts[2] == max(counts[:2]), counts
+
+
 # --- the cost and the copy ----------------------------------------------------
 
 def _work(judge, text):
@@ -180,8 +193,8 @@ def test_a_repeated_piece_costs_about_one_more_reading(piece):
 
 def test_scripts_nested_past_the_bound_are_refused(monkeypatch):
     monkeypatch.setattr(cloud_guard, "REREADS", 0)
-    assert _rules("Get-Date # it's") == {cloud_guard.UNREADABLE_RULE}
-    assert _rules("Get-Date") == set()
+    assert _rules(_text(SHAPES["token, single"], "Get-Date")) == {cloud_guard.UNREADABLE_RULE}
+    assert _rules("Get-Date # it's") == set()
 
 
 def test_text_that_needs_no_copy_is_read_once():

@@ -45,11 +45,12 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 2.0.50: re-bump only - number of the merge of main on the CLDDEV-367 branch, before review round 3 was fixed; the change is recorded under crew 2.0.51.
-- crew 2.0.47: re-bump only - number on the CLDDEV-367 branch before review round 2, pushed, never on main; the change is recorded under crew 2.0.51.
-- crew 2.0.46: re-bump only - number on the CLDDEV-367 branch before a test lint fix; the change is recorded under crew 2.0.51.
-- crew 2.0.45: re-bump only - number on the CLDDEV-367 branch before test lint fixes; the change is recorded under crew 2.0.51.
-- crew 2.0.43: re-bump only - interim number on the CLDDEV-367 branch, replaced by 2.0.47 (PR #1038 holds 2.0.44); the change is recorded under crew 2.0.51.
+- crew 2.0.51: re-bump only - number on the CLDDEV-367 branch before review round 4, pushed, never on main; the change is recorded under crew 2.0.52.
+- crew 2.0.50: re-bump only - number of the merge of main on the CLDDEV-367 branch, before review round 3 was fixed; the change is recorded under crew 2.0.52.
+- crew 2.0.47: re-bump only - number on the CLDDEV-367 branch before review round 2, pushed, never on main; the change is recorded under crew 2.0.52.
+- crew 2.0.46: re-bump only - number on the CLDDEV-367 branch before a test lint fix; the change is recorded under crew 2.0.52.
+- crew 2.0.45: re-bump only - number on the CLDDEV-367 branch before test lint fixes; the change is recorded under crew 2.0.52.
+- crew 2.0.43: re-bump only - interim number on the CLDDEV-367 branch, replaced by 2.0.47 (PR #1038 holds 2.0.44); the change is recorded under crew 2.0.52.
 - crew 2.0.42: re-bump only - interim number on the CLDDEV-367 branch, replaced by 2.0.43 after a line-count fix in plugin/crew; the change is recorded under crew 2.0.43.
 - crew 2.0.44: re-bump only - pushed on this branch with two sabotage anchors out of date, replaced by 2.0.45 (CLDDEV-356).
 - crew 2.0.43: re-bump only - this branch's first number, replaced by 2.0.44 when a later commit on the branch changed plugin/crew (CLDDEV-356).
@@ -295,9 +296,10 @@ read entries under any `## [` heading.
 - crew 2.0.29: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 after main moved to 2.0.36; the change is recorded under crew 2.0.38.
 - crew 2.0.37: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 because the CLDDEV-332 providers branch already holds 2.0.37; the change is recorded under crew 2.0.38.
 
-### Fixed - crew 2.0.51 - CLDDEV-367: the cloud guard reads PowerShell a second time where its comments or quoting differ
+### Fixed - crew 2.0.52 - CLDDEV-367: the cloud guard reads PowerShell a second time where its comments or quoting differ
 
-- **Summary.** `crew` 2.0.51: the cloud guard now also judges a copy of PowerShell text with comments blanked and doubtful quoting made plain, which can only add refusals.
+- **Summary.** `crew` 2.0.52: the cloud guard now also judges a copy of PowerShell text with comments blanked and doubtful quoting made plain, which can only add refusals.
+- A copy that runs the same commands as the text as written is not judged, so a comment alone changes no verdict.
 - This covers the PowerShell tool and a script a Bash line hands to PowerShell. There is at most one such copy of each script, so a long or heavily commented script is not refused for its size.
 - `plugin/crew/hooks/scripts/crew_psreread.py` makes the copy for `cloud_guard.scan`; tests are in `test_cloud_guard_reread.py` and `test_cloud_guard_reread_corpus.py`, sabotage entries in `reread_mutations.py`. No config key.
 

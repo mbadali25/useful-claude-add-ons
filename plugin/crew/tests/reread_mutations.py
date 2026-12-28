@@ -16,14 +16,15 @@ READ = os.path.join(_S, "crew_psreread.py")
 _T = "tests/test_cloud_guard_reread.py::"
 _BLOCK = _T + "test_a_guarded_command_past_a_doubtful_quote_is_refused[{}-cloudDestructive]"
 _CORPUS = "tests/test_cloud_guard_reread_corpus.py::"
+_ROWS = "tests/test_cloud_guard_reread_rows.py::"
 
 REREAD_MUTATIONS = (
     ("reread: PowerShell text is judged as written only", CLOUD,
-     '    if shell == "powershell" and isinstance(text, str) and depth <= MAX_DEPTH:\n', "    if False:\n",
+     "    if again:\n", "    if False:\n",
      _BLOCK.format("token, single")),
     ("reread: bash text is copied too", CLOUD,
-     '    if shell == "powershell" and isinstance(text, str) and depth <= MAX_DEPTH:\n',
-     "    if isinstance(text, str) and depth <= MAX_DEPTH:\n", _T + "test_bash_text_is_not_read_again"),
+     '    again = shell == "powershell" and isinstance(text, str)', "    again = isinstance(text, str)",
+     _T + "test_bash_text_is_not_read_again"),
     ("reread: the further findings replace the ordinary ones", CLOUD,
      "        findings += _reread(", "        findings = _reread(",
      _T + "test_every_finding_of_the_ordinary_reading_is_kept"),
@@ -34,8 +35,15 @@ REREAD_MUTATIONS = (
      "            finding = finding._replace(scope=None)\n", "            pass\n",
      _T + "test_a_git_finding_of_a_further_reading_is_not_the_lines_own"),
     ("reread: what the copy notes is dropped", CLOUD,
-     "        ctx.update((name, True) for name, value in notes.items() if value is True)\n", "        pass\n",
+     "        ctx.update((name, True) for name, value in before.items() if value is True)\n", "        pass\n",
      _T + "test_what_a_further_reading_notes_stays_noted"),
+    ("reread: the copy counts on top of the ordinary reading", CLOUD,
+     "        findings += _reread(text, env, depth, ctx, seq, findings, before)\n",
+     "        findings += _reread(text, env, depth, ctx, seq, findings, ctx and dict(ctx))\n",
+     _T + "test_the_two_readings_do_not_add_up_their_commands"),
+    ("reread: a copy that runs the same commands is judged", CLOUD,
+     " or _ps_commands(one) == _ps_commands(normal):\n", ":\n",
+     _ROWS + "test_a_comment_changes_no_allow_or_ask"),
     ("reread: nesting past the bound is passed unread", CLOUD,
      '    if not _REREADING["left"]:\n        return [', '    if not _REREADING["left"]:\n        return [] and [',
      _T + "test_scripts_nested_past_the_bound_are_refused"),

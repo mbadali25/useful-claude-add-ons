@@ -2990,14 +2990,27 @@ def _split(shell, text, depth, unsure):
     return cmds, subs
 
 
-def _reread(text, env, depth, ctx, seq, known):
+def _ps_commands(text, depth=0):
+    """What `_lex_ps` reads `text` to run, subexpressions included: two texts
+    that give the same are one reading."""
+    cmds, subs = _lex_ps(text)
+    if depth >= MAX_DEPTH:
+        return text
+    return ([(cmd.words, cmd.writes, cmd.or_next, cmd.stdin, cmd.pipe_from is not None) for cmd in cmds],
+            [_ps_commands(sub, depth + 1) for sub in subs])
+
+
+def _reread(text, env, depth, ctx, seq, known, before):
     """What the further reading of a PowerShell `text` finds that `known`, the
     ordinary reading's findings, does not hold (CLDDEV-367). It is judged as a
-    command of its own, by the terraform and dispatch gates too, and what it
-    notes in `ctx` stays noted: every note there only makes a verdict stricter."""
-    one = crew_psreread.plain(_ps_normalise(text)[0])
-    if one is None or not one.strip():
-        return []
+    command of its own, by the terraform and dispatch gates too, starting from
+    `before`, what `ctx` held before the ordinary reading: the two readings are
+    of one text, so neither may count the other's commands. What it notes stays
+    noted: every note there only makes a verdict stricter."""
+    normal = _ps_normalise(text)[0]
+    one = crew_psreread.plain(normal)
+    if one is None or not one.strip() or _ps_commands(one) == _ps_commands(normal):
+        return []  # it runs what the ordinary reading already judged
     if not _REREADING["left"]:
         return [Finding(UNREADABLE_RULE, text, "PowerShell scripts nested in more ways than crew reads "
                         "(run them in smaller parts)", None, True, None)]
@@ -3005,8 +3018,7 @@ def _reread(text, env, depth, ctx, seq, known):
     kept = _READING["left"]
     _READING["left"] = READ_FACTOR * len(one) + READ_FLOOR  # an allowance of its own
     try:
-        notes = None if ctx is None else dict(ctx, unsure=list(ctx.get("unsure", ())))
-        found = _scan("powershell", one, env, max(depth, 1), notes, seq)
+        found = _scan("powershell", one, env, max(depth, 1), before, seq)
         # The line-shape gate refuses a whole text: one refusal of it is enough,
         # and the text as written is asked first.
         gates = [] if _literal_gate("powershell", text) is not None else [_literal_gate("powershell", one)]
@@ -3017,8 +3029,8 @@ def _reread(text, env, depth, ctx, seq, known):
     if sent is not None:
         gates.append(Finding(DEPLOY_RULE, one, sent["what"], None, True, None, sent))
     if ctx is not None:
-        ctx.update((name, True) for name, value in notes.items() if value is True)
-        ctx["commands"] = max(ctx.get("commands", 0), notes.get("commands", 0))
+        ctx.update((name, True) for name, value in before.items() if value is True)
+        ctx["commands"] = max(ctx.get("commands", 0), before.get("commands", 0))
     more = []
     for finding in [*gates, *found]:
         if finding is None or finding in known or finding in more:
@@ -3035,9 +3047,11 @@ def scan(shell, text, env=None, depth=0, ctx=None, seq=None):
     further reading, which only add to them."""
     if depth == 0:
         _REREADING["left"] = REREADS
+    again = shell == "powershell" and isinstance(text, str) and depth <= MAX_DEPTH
+    before = None if ctx is None or not again else dict(ctx, unsure=list(ctx.get("unsure", ())))
     findings = _scan(shell, text, env, depth, ctx, seq)
-    if shell == "powershell" and isinstance(text, str) and depth <= MAX_DEPTH:
-        findings += _reread(text, env, depth, ctx, seq, findings)
+    if again:
+        findings += _reread(text, env, depth, ctx, seq, findings, before)
     return findings
 
 
