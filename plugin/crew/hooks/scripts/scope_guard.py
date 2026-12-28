@@ -3033,22 +3033,12 @@ def _trust_scan_refusal(command, plain, tool, written=None):
     if tool == "Bash" and _as_written(command, written) and scope_data.runs_no_script(command):
         return None
     shaped = _without_property_shapes(_without_python_bodies(command, written, tool), tool)
-    refused = _wildcard_refusal(shaped, tool)
-    if refused:  # CLDDEV-356: two proofs, tried only now; without one the refusal stands
-        parsed = scope_data.without_parse_call(shaped)
-        if parsed != shaped:
-            refused = _wildcard_refusal(parsed, tool)
-        # Judged on the command as given: that is what PowerShell runs.
-        if refused and tool == "PowerShell" and isinstance(written, str) and scope_data.only_reads(written):
-            refused = None
-    return refused or scope_data.parsed_text_refusal(command, tool)
+    return scope_data.unless_proven(_wildcard_refusal, shaped, command, written, tool)
 
 
 def _wildcard_refusal(shaped, tool):
-    """The wildcard-script rule on one reading, as written and with its quotes deleted."""
-    bare = _QUOTE_RE.sub("", shaped)
-    runs = _runs_in_either_reading(shaped, bare, tool)
-    listing = _loop_is_data(shaped, tool)  # read where the quotes still show
+    bare = _QUOTE_RE.sub("", shaped)  # the wildcard-script rule, as written and with the quotes deleted
+    runs, listing = _runs_in_either_reading(shaped, bare, tool), _loop_is_data(shaped, tool)  # loop: quotes show
     return (_wildcard_script_refusal(shaped, runs, tool, listing)
             or _wildcard_script_refusal(bare, runs, tool, listing)
             or (_WILDCARD_REFUSAL if tool == "PowerShell" and any(

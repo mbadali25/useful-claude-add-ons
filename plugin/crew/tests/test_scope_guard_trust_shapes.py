@@ -1035,7 +1035,8 @@ NOT_PROVEN = [
     pytest.param('"a\u201d ; python *.pr* $v ; \u201cb"', id="curly-quote"),
     pytest.param("$a\rpython *.pr* $v", id="lone-carriage-return"),
     pytest.param('$alias:select="x"; select *.pr* $v', id="drive-variable"),
-    pytest.param('Write-Output --% "\npython *.pr* $v\n"', id="stop-parsing"), "# '\npython *.pr* $v\n'", "<# \" #> python *.pr* $v",
+    pytest.param('Write-Output --% "\npython *.pr* $v\n"', id="stop-parsing"),
+    "# '\npython *.pr* $v\n'", "<# \" #> python *.pr* $v",
     "@'\n'\n'@; python *.pr* $v; '", "[IO.File]::Delete($v); select *.pr* $v",
     "$t::Add($v); select *.pr* $v", "$a.Run($v); select *.pr* $v", "$a.Add[int]($v); select *.pr* $v",
     "$q | ? $sb *.pr* $v", "$q | % { $a }, $sb; select *.pr* $v", "else { select *.pr* $v }",
@@ -1053,17 +1054,17 @@ PARSE_NOT_PROVEN = [
 ]
 
 
-@pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
-@pytest.mark.parametrize("command", STILL_REFUSED + NOT_PROVEN + PARSE_NOT_PROVEN)
-def test_what_neither_proof_covers_stays_refused(tool, command):
-    # Some rows are one shell's spelling: there the other shell's verdict is not pinned here.
-    if (tool, command) in _ONE_SHELL_ONLY:
-        pytest.skip("allowed before CLDDEV-356 in this shell, which reads it as text")
+def _both_shells(rows):
+    """Each row in both shells, but one: PowerShell read it as text, and allowed it, before CLDDEV-356."""
+    named = [row if hasattr(row, "values") else pytest.param(row, id=row) for row in rows]
+    return [pytest.param(row.values[0], tool, id=f"{row.id}-{tool}") for row in named
+            for tool in ("Bash", "PowerShell")
+            if (tool, row.values[0]) != ("PowerShell", "echo *.patch $v | xargs python")]
+
+
+@pytest.mark.parametrize("command,tool", _both_shells(STILL_REFUSED + NOT_PROVEN + PARSE_NOT_PROVEN))
+def test_what_neither_proof_covers_stays_refused(command, tool):
     assert refusal(tool, command) is not None
-
-
-# Allowed before CLDDEV-356 in the named shell, so no row of this rule.
-_ONE_SHELL_ONLY = frozenset({("PowerShell", "echo *.patch $v | xargs python")})
 
 
 def test_past_the_text_limit_neither_proof_is_tried():

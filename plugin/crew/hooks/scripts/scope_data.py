@@ -899,6 +899,20 @@ _PARSE_ONLY_RE = re.compile(
     r"(?=[ \t]*(?:\r?\n|[;}]|\Z))", re.ASCII)
 
 
+def unless_proven(refuse, shaped, command, written, tool):
+    """`refuse`'s verdict on `shaped`, lifted only by a proof, and a proof is tried only when it refuses
+    (CLDDEV-356); then the parsed-text rule. `only_reads` judges the command as written: that is what
+    PowerShell runs."""
+    refused = refuse(shaped, tool)
+    if refused:
+        parsed = without_parse_call(shaped)
+        if parsed != shaped:
+            refused = refuse(parsed, tool)
+        if refused and tool == "PowerShell" and isinstance(written, str) and only_reads(written):
+            refused = None
+    return refused or parsed_text_refusal(command, tool)
+
+
 def without_parse_call(text):
     """`text` with each whole parse statement (`_PARSE_ONLY_RE`) made a plain word."""
     if len(text) > TEXT_ONLY_LIMIT:
