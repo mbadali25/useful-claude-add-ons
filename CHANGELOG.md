@@ -45,6 +45,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.60: re-bump only - the merge of main on this branch, replaced by 2.0.61 when the line count was refreshed (CLDDEV-378).
 - crew 2.0.59: re-bump only - this branch's second number, replaced by 2.0.60 when main was merged in (CLDDEV-378).
 - crew 2.0.58: re-bump only - this branch's first number, replaced by 2.0.59 when a later commit on the branch changed plugin/crew (CLDDEV-378).
 - crew 2.0.49: re-bump only - this branch's earlier number, replaced by 2.0.53 because other open branches held numbers up to 2.0.52.
@@ -292,7 +293,7 @@ read entries under any `## [` heading.
 - crew 2.0.29: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 after main moved to 2.0.36; the change is recorded under crew 2.0.38.
 - crew 2.0.37: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 because the CLDDEV-332 providers branch already holds 2.0.37; the change is recorded under crew 2.0.38.
 
-### Fixed - crew 2.0.60 - CLDDEV-378: the environment guard reads PowerShell control statements
+### Fixed - crew 2.0.61 - CLDDEV-378: the environment guard reads PowerShell control statements
 
 - **Summary.** With the environment guard on, ordinary PowerShell `if`, `while`, `do`, `param` and `function` statements are no longer refused.
 - What is inside their conditions and blocks, and any command after them, is judged as before.
