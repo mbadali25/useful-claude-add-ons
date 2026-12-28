@@ -471,6 +471,12 @@ contract itself. This section is what goes wrong with the approval and the audit
   then `block`). A config file that exists but fails to parse, or names an unknown mode, resolves to
   `block` and says so — the unknown never collapses into the permissive value.
 
+- **"git could not tell what this folder is":** the scope guard is on and git gave no answer about the
+  folder, so file edits are refused. Run the `git -C ... rev-parse --show-toplevel` command the message
+  names, in a terminal, and fix what it reports: a slow or missing `git`, an ownership refusal
+  (`safe.directory`), or a linked worktree whose record was removed (`git worktree repair`, run in the main
+  checkout, or remove the leftover folder).
+
 - **No-python fail-closed, and why it is not a bug:** if none of `python3`/`python`/`py` resolves to
   a *proved* working interpreter, `scope-guard.sh` (and `completion-audit.sh`, byte-for-byte the same
   logic) does **not** silently allow the write. It checks whether `.crew/config.json` **provably**

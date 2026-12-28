@@ -587,7 +587,9 @@ ALLOWED = {
                          "into the lane, own paths")),
     # T-0068: CREW_CONTENT_PATHS names the two config files as content that is
     # never crew bookkeeping (always reviewed and judged); a list entry, not a read.
-    "crew_ticket.py": (2, "CREW_CONTENT_PATHS lists the config files, not a config read"),
+    # CLDDEV-373 adds two: the check for an own config and the mode read used only when
+    # git gave no answer, where the resolver (which asks git) cannot be used.
+    "crew_ticket.py": (4, "CREW_CONTENT_PATHS, and the files-only read for when git gives no answer"),
     "review_run.py": (2, "CREW_CONFIG_PATHS: the fingerprint's two config path constants, "
                          "never a config read"),
     # R-32: judge_change's `_materialise` writes each side's repo layer into its own
