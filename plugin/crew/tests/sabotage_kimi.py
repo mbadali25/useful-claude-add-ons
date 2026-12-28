@@ -13,7 +13,6 @@ PROBE = os.path.join(SCRIPTS, "kimi_probe.py")
 RUN = os.path.join(SCRIPTS, "review_run.py")
 STATE = os.path.join(SCRIPTS, "crew_state.py")
 CONFIG = os.path.join(SCRIPTS, "crew_config.py")
-PROVIDERS_SH = os.path.join(CREW, "skills", "crew-setup", "scripts", "providers.sh")
 REVIEW_MD = os.path.join(CREW, "commands", "review.md")
 REVIEW_DOC = os.path.join(os.path.dirname(os.path.dirname(CREW)), "docs", "crew", "review.md")
 VERIFY = os.path.join(os.path.dirname(os.path.dirname(CREW)), ".crew", "verify.json")
@@ -90,6 +89,29 @@ _KEYS_OLD = (
     '        rel = os.fsdecode(raw).rstrip("/")\n'
     '        if rel in snapshot:\n'
     '            continue  # status listed it first, with its code\n')
+
+
+def _probe_row(crew=CREW):
+    """The "probe runs on every call" row, aimed at the file that decides it.
+
+    CLDDEV-332 moves that decision from providers.sh into providers_report.py.
+    The port is not harness and this file is, so the two land apart: the row
+    follows whichever file is there. If the Python file goes away again, the
+    row falls back to providers.sh, whose anchor the port removed, and the
+    anchor check fails instead of passing on nothing.
+    """
+    scripts = os.path.join(crew, "skills", "crew-setup", "scripts")
+    test = _D + "test_providers_sh_reports_kimi_and_probes_only_on_request"
+    report = os.path.join(scripts, "providers_report.py")
+    if os.path.isfile(report):
+        return ("providers_report.py: the kimi probe runs on every call",
+                report, "    if probe_kimi:\n", "    if True:\n", test)
+    return ("providers.sh: the kimi probe runs on every call, the if left in place",
+            os.path.join(scripts, "providers.sh"),
+            '  probe="$(dirname "$0")/../../../hooks/scripts/kimi_probe.py"\n',
+            '  probe="$(dirname "$0")/../../../hooks/scripts/kimi_probe.py"\n'
+            '  python3 "$probe" >/dev/null 2>&1\n', test)
+
 
 KIMI_MUTATIONS = (
     # --- the probe: "could not tell" must never become `ok` ---------------
@@ -475,12 +497,7 @@ KIMI_MUTATIONS = (
      "            or True)",
      _R + "test_run_kimi_with_the_budget_spent_spends_no_probe_request"),
     # --- round 1 FIX test_kimi_docs.py:103 and the prose/map fixes ----------------
-    ("providers.sh: the kimi probe runs on every call, the if left in place",
-     PROVIDERS_SH,
-     '  probe="$(dirname "$0")/../../../hooks/scripts/kimi_probe.py"\n',
-     '  probe="$(dirname "$0")/../../../hooks/scripts/kimi_probe.py"\n'
-     '  python3 "$probe" >/dev/null 2>&1\n',
-     _D + "test_providers_sh_reports_kimi_and_probes_only_on_request"),
+    _probe_row(),
     ("crew_state.family: the kimi provider is not its own family again (the strike rule)",
      STATE,
      '    if provider == "kimi":\n        return "kimi"\n',

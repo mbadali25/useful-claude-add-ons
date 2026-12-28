@@ -2717,9 +2717,9 @@ def test_perl_only_substitutes(code, pure):
 # --- CLDDEV-247: a sed line range numbered by `grep -n` ----------------------
 #
 # `n=$(grep -n P F | head -1 | cut -d: -f1); sed -n "${n},$((n+60))p" F` was
-# refused as a terraform line: the sed script is made at run time. One exact
-# whole-line grammar (`crew_guards._numbered_range_line`) is let through, and
-# nothing else: no variable is traced and no other shape is read as safe.
+# refused as a terraform line: the sed script is made at run time. A line made
+# only of a few fixed statements (`crew_guards._RANGE_STATEMENTS`) is let
+# through, and nothing else: no other shape is read as safe.
 
 _N_FILE = "docs/RUNBOOK-CICD.md"
 _N_GET = f"n=$(grep -n '^#.*[Bb]aseline-diff' {_N_FILE} | head -1 | cut -d: -f1)"
@@ -2738,6 +2738,28 @@ NUMBERED_RANGE_ALLOW = {
     "dollar-in-arithmetic": f'{_N_GET}; sed -n "$n,$(($n + 9))p" {_N_FILE}',
     "double-quoted-pattern": _N_NESTED,
     "grep-options": _N_LINE.replace("grep -n", "grep -i -nE"),
+    # The refusals reported after the first form was let through.
+    "two-letter-name": 'ln=$(grep -n foo a.py | head -1 | cut -d: -f1); '
+                       'sed -n "${ln},$((ln+20))p" a.py',
+    "upper-case-name": 'L=$(grep -n "foo" a.py | head -n 1 | cut -d: -f1); '
+                       'sed -n "$L,$((L+20))p" a.py',
+    "path-variable-and-pipes":
+        'S=/g/scratch/pad; n=$(grep -n "^codex$" $S/out.txt | tail -1 | cut '
+        '-d: -f1); sed -n "$((n+1)),\\$p" $S/out.txt | grep -v "^tokens '
+        'used" | head -80',
+    "file-variable": 'F=/x/codex.out; grep -n "VERDICT:" $F | tail -2; '
+                     'n=$(grep -n "VERDICT:" "$F" | tail -1 | cut -d: -f1); '
+                     'sed -n "${n},$((n+9))p" "$F"',
+    "count-of-lines": 'c=$(wc -l < f); sed -n "$((c-40)),${c}p" f',
+    "count-of-matches": "c=$(grep -c 'a' f); "
+                        "sed -n \"$((c+1)),$((c+9))p\" f",
+    "first-match-only": "n=$(grep -nm1 'a' f | cut -d: -f1); " + _N_SED,
+    "first-match-only-apart": "n=$(grep -n -m 1 'a' f | cut -d: -f1); "
+                              + _N_SED,
+    "computed-start": f'{_N_GET}; start=$((n-5)); end=$((n+40)); '
+                      f'sed -n "${{start}},$((end+1))p" {_N_FILE}',
+    "echo-the-number": f'{_N_GET}; echo "$n"; {_N_SED}',
+    "two-ranges": f"{_N_LINE}; {_N_LINE}",
 }
 # Allowed before this grammar too: pinned so the change is seen not to matter.
 NUMBERED_RANGE_ALREADY_ALLOWED = {
@@ -2757,7 +2779,54 @@ def _n_sed(old, new):
     return f"{_N_GET}; {_N_SED.replace(old, new)}"
 
 
+_N_WC = 'c=$(wc -l < f); sed -n "$((c-9)),${c}p" f'
+
 NUMBERED_RANGE_BLOCK = {
+    # A number no earlier statement of the line set: what the shell holds.
+    "inherited-number": 'c=$(wc -l < f); sed -n "$((n+1)),${c}p" f',
+    "inherited-in-a-loop": 'while true; do c=$(wc -l < f); '
+                           'sed -n "$((n+1)),${c}p" f; done',
+    "set-after-the-range": 'sed -n "$((c-9)),${c}p" f; c=$(wc -l < f)',
+    "sum-of-an-inherited": f'm=$((x+1)); {_N_GET}; '
+                           f'sed -n "$((n-1)),$((m+1))p" {_N_FILE}',
+    "number-then-path": f'{_N_GET}; n=/x/e; {_N_SED}',
+    "path-as-a-number": 'S=/x/e; c=$(wc -l < f); '
+                        'sed -n "$((c+1)),${S}p" f',
+    "code-as-a-value": "n='a[$(id)]'; c=$(wc -l < f); "
+                       "sed -n \"$((n+1)),${c}p\" f",
+    "tool-in-pieces-as-a-value":
+        "n='a[$(terra''form apply)]'; sed -n \"$((n+1))p\" f",
+    "inherited-path": _N_WC.replace(" f", " $S/f"),
+    "echo-an-inherited": f'echo "$x"; {_N_WC}',
+    # What the new statements may not hold.
+    "count-with-context": _N_WC.replace("wc -l < f", "grep -c -A3 'a' f"),
+    "count-words-too": _N_WC.replace("wc -l", "wc"),
+    "count-names-its-file": _N_WC.replace("wc -l < f", "wc -l f"),
+    "count-from-a-program": _N_WC.replace("< f", "< <(id)"),
+    "first-two-matches": "n=$(grep -nm2 'a' f | cut -d: -f1); " + _N_SED,
+    "first-of-two-files": "n=$(grep -nm1 'a' f g | cut -d: -f1); " + _N_SED,
+    "tail-from-a-line": _n_get("head -1", "tail +1"),
+    "path-is-a-search-path": f"PATH=/x; {_N_WC}",
+    "path-is-a-shell-file": f"BASH_ENV=/x; {_N_WC}",
+    "path-is-a-substitution": f"S=$(id); {_N_WC}",
+    "name-is-the-zsh-path": _N_WC.replace("c=", "path=").replace(
+        "${c}", "${path}").replace("(c-", "(path-"),
+    "variable-in-a-pattern": _n_get("'^#.*[Bb]aseline-diff'", '"$x"'),
+    "sum-with-a-subscript": f"{_N_GET}; m=$((n+a[n])); {_N_SED}",
+    "sum-that-assigns": f"{_N_GET}; m=$((n=1)); {_N_SED}",
+    # After the sed.
+    "sed-piped-to-xargs": f"{_N_WC} | xargs $X",
+    "sed-piped-to-sh": f"{_N_WC} | head -5 | sh",
+    "sed-piped-to-a-pattern-file": f"{_N_WC} | grep -f p 'a'",
+    "sed-writes": _N_WC.replace("p\"", "w out\""),
+    "last-line-then-execute": _N_WC.replace("${c}p", "\\$e"),
+    # The tool beside each new statement.
+    "apply-after-a-count": f"{_N_WC}; terraform apply",
+    "apply-after-a-pipe": f"{_N_WC} | head -5; tofu apply",
+    "apply-between": f"{_N_GET}; terragrunt apply; {_N_SED}",
+    "apply-in-a-count": _N_WC.replace("wc -l < f", "terraform apply"),
+    "apply-through-a-path": f"S=/opt/terraform; {_N_WC}; $S apply",
+    "apply-through-a-split-path": f"S=/opt/terra; {_N_WC}; ${{S}}form apply",
     # What fills the variable is not one line number.
     "context-lines": _n_get("grep -n", "grep -n -A3"),
     "context-lines-bundled": _n_get("grep -n", "grep -nA3"),

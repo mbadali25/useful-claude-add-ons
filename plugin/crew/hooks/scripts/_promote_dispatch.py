@@ -78,7 +78,10 @@ _WORKFLOW_DIR = ".github/workflows/"
 
 
 class Block(Exception):
-    """The gate must block, for the reason carried."""
+    """The gate must block, for the reason carried. `records`: what the
+    ordinary reading had found when one of `_ps_restarts` blocked."""
+
+    records = ()
 
 
 class Selector(Block):
@@ -340,7 +343,7 @@ def decide(command, shell="bash", plain=False):
         # L-0948: the command's own `environment` contradicts the declared
         # deploy it contains; stripping that deploy would hide the selector.
         raise
-    except Block:
+    except Block as why:
         tails = []
         rest = without_declared(command, maps, tails)
         if rest == command or _STRIPPED in command:
@@ -356,7 +359,7 @@ def decide(command, shell="bash", plain=False):
         # The rest is read as it was before any narrowing below (`plain`): a
         # line that held a declared deploy gets the reader's own answer for
         # every other word of it.
-        return _decide(rest, shell, maps, plain=True)
+        return _joined(why.records, _decide(rest, shell, maps, plain=True))
 
 
 # An `environment` field in a command's text, however the flag before it is
@@ -657,7 +660,9 @@ _PS_SAFE_COMMANDS = frozenset((
     "resolve-path", "write-output", "write-host", "select-object",
     "sort-object", "measure-object", "where-object", "foreach-object",
     "format-table", "format-list", "out-string", "out-null", "select-string",
-    "convertto-json", "convertfrom-json", "new-object"))
+    "convertto-json", "convertfrom-json", "new-object",
+    # `whoami` is a program, not a cmdlet: it prints the user name.
+    "get-timezone", "whoami"))
 # These take a member NAME as well as a script block (`ForEach-Object Invoke`
 # calls a method): only the script-block form, which the lexer reads apart.
 _PS_BLOCK_ONLY = frozenset(("foreach-object", "where-object"))
@@ -701,6 +706,7 @@ _PS_NAMES_A_CMDLET = re.compile(
 _PS_PROVIDER = re.compile(r"(?<![\w$])(?:alias|function|variable|env)\s*:",
                           re.IGNORECASE)
 _PS_UNPLAIN = re.compile(r"[\x00-\x08\x0b-\x1f\x7f`#]")
+_PS_VERBATIM = re.compile(r"--%")
 _PS_MASK = "$_Q"
 _PS_AFTER_EQUALS = re.compile(
     r"(?:=|(?<![\w$.-])in(?=[ \t]))[ \t]*(?![ \t])"
@@ -736,6 +742,8 @@ def _ps_mask(text):
     text is not plain (see ROUND 4 above)."""
     if not text.isascii() or _PS_UNPLAIN.search(text):
         return None
+    if _PS_VERBATIM.search(text):
+        return None  # a line whose quoting this reader does not model
     if "${" in text:
         return None  # a braced name: `${alias:h}`, `${function:h}`, `${a b}`
     out, nested, i = [], [], 0
@@ -975,6 +983,47 @@ def _ps_line_runs_nothing(top):
                for name in _PS_METHOD_CALL.findall(flat)):
         return False
     return _ps_commands_listed(top)
+
+
+# CLDDEV-365. The usual test for administrator rights,
+#
+#   ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]
+#       ::GetCurrent()).IsInRole('Administrators')
+#
+# opens with a cast (the hole), calls a method off the inert list and quotes
+# its role, which `_ps_mask` refuses inside a string's `$(...)`. None of the
+# three rules is loosened: this ONE expression, its types, members and role
+# all literal, is read as the number `1`, and only on a line that then passes
+# the whole whitelist. It asks Windows a question and runs no program. Taking
+# it out removes one pair of quotes with nothing but the role between them,
+# so the text on both sides reads as it did.
+_PS_ADMIN_CHECK = re.compile(
+    r"\([ \t]*\[(?:System\.)?Security\.Principal\.WindowsPrincipal\][ \t]*"
+    r"\[(?:System\.)?Security\.Principal\.WindowsIdentity\]::GetCurrent\(\)"
+    r"[ \t]*\)\.IsInRole\([ \t]*"
+    r"(?:'Administrators?'|\"Administrators?\"|"
+    r"\[(?:System\.)?Security\.Principal\.WindowsBuiltInRole\]::Administrator)"
+    r"[ \t]*\)", re.IGNORECASE)
+_PS_NOT = re.compile(r"(?<![\w$.-])-not\Z", re.IGNORECASE)
+
+
+def _ps_admin_check_out(command):
+    """`command` with each administrator check as the number `1`, or
+    `command` itself when one does not stand alone as an expression, or the
+    rest of the line is not on the whitelist."""
+    out, at = [], 0
+    for found in _PS_ADMIN_CHECK.finditer(command):
+        before = command[:found.start()].rstrip(" \t")
+        if before and before[-1] not in "(=;{\n" and not _PS_NOT.search(before):
+            return command  # `$x.Create(...)`, `& (...)`, an argument
+        if command[found.end():found.end() + 1] not in tuple(" \t\n;)}") + ("",):
+            return command  # a word or a member behind it
+        out += [command[at:found.start()], "1"]
+        at = found.end()
+    if not out:
+        return command
+    text = "".join(out) + command[at:]
+    return text if _ps_line_runs_nothing(text) else command
 
 
 def _ps_list_from_command(statement):
@@ -1606,6 +1655,8 @@ def _could_send_a_dispatch(command, shell, plain=False):
     expression rule and the bound-command grammar."""
     # pylint: disable=protected-access
     helpers = crew_dispatch._gate_helpers()
+    if shell == "powershell" and not plain:
+        command = _ps_admin_check_out(command)
     _WHOLE.update(text=command, shell=shell, plain=plain)
     try:
         if shell == "powershell":
@@ -1619,7 +1670,98 @@ def _could_send_a_dispatch(command, shell, plain=False):
     return found is not None
 
 
+# CLDDEV-366. At a few places in a PowerShell text crew's reader cannot be sure
+# that a string or a comment ends where PowerShell ends it. `_ps_restarts` gives
+# the text that follows each one, and `_decide` reads each of those beside the
+# whole command. A place where the two agree after all costs one more reading.
+# The readings only ADD: every record and every refusal of the ordinary reading
+# stands. Checked against PowerShell's own parser, on random texts too.
+_PS_RISKY = re.compile(r"['\"`]|<#")
+_PS_BRACED = re.compile(r"\$\{((?:`.|[^`}])*)\}", re.DOTALL)
+_PS_IN_WORD_AT = re.compile(r"(?:(?<=[^\s(,;{|&])|(?<=`.))@(?=['\"][ \t]*\n)")
+_PS_ASSIGNED_AT = re.compile(
+    r"(?:^|[\n;{(|])[ \t]*(?:\[[\w.]+\][ \t]*)?\$[\w:.]+[ \t]*\+?=\Z")
+# Together the restarts of one command hold at most this many characters: a
+# reading takes time, and a gate that runs out of it has not judged.
+_PS_RESTART_CHARS = 2000000
+_PS_NAMED = re.compile(r"pwsh|powershell", re.IGNORECASE)
+
+
+def _ps_restarts(command):
+    """The texts to read beside the PowerShell `command`: what follows each
+    place where PowerShell may be outside a string or comment that crew's
+    reader is still inside (see above)."""
+    text = crew_dispatch._gate_helpers()[3](command)[0]  # pylint: disable=protected-access
+    found = []
+
+    def line_end(at):
+        end = text.find("\n", at)
+        return len(text) if end == -1 else end
+
+    for token in _PS_VERBATIM.finditer(text):
+        end = line_end(token.end())
+        found += [text[token.end() + stop.end():] for stop in
+                  re.finditer(r"\||&&", text[token.end():end])]
+        found.append(text[end:])
+    for token in re.finditer(r"#", text):
+        at, end = token.start(), line_end(token.start())
+        if text[at - 1:at] == "<" and at > 1 and not text[at - 2].isspace():
+            found.append(text[at + 1:])
+        glued = at and not text[at - 1].isspace() or "`" in text[:at]
+        if glued and _PS_RISKY.search(text, at, end):
+            found.append(text[end:])
+    for token in _PS_BRACED.finditer(text):
+        if re.search(r"[^\w:]", token.group(1)):
+            # Outside a string, and inside a double-quoted one.
+            found += [text[token.end():], '"' + text[token.end():]]
+    for token in re.finditer(r"\$\(", text):
+        depth, end = 1, token.end()
+        while end < len(text) and depth:
+            depth += {"(": 1, ")": -1}.get(text[end], 0)
+            end += 1
+        inner = text[token.end():end]
+        if inner.count("'") % 2 or inner.count('"') % 2:
+            found += [text[end:], '"' + text[end:]]
+    for token in re.finditer(r"\$\$\(", text):
+        found.append('"' + text[token.end():])
+    for token in _PS_IN_WORD_AT.finditer(text):
+        if not _PS_ASSIGNED_AT.search(text[:token.start()]):
+            found.append(text[token.end():])
+    if re.search(r'@"[ \t]*\n', text) and "$(" in text:
+        found += [text[token.end():] for token in re.finditer(r'\n"@', text)]
+    # A text that goes on at a line end starts with the newline. A `#` that
+    # starts any other one stood inside a word: no comment there.
+    return [one for one in dict.fromkeys(
+        "x" + one if one.startswith("#") else one for one in found) if one.strip()]
+
+
+def _joined(records, more):
+    """`records`, then what `more` adds to them."""
+    return list(dict.fromkeys([*records, *more]))
+
+
 def _decide(command, shell, maps, plain=False):
+    """`_decide_text` over `command`, and for PowerShell (a bash line that
+    names it may hand it a script) over each of its `_ps_restarts` too: the
+    records of all of them, or the first Block."""
+    records = _decide_text(command, shell, maps, plain)
+    restarts = _ps_restarts(command) if shell == "powershell" \
+        or _PS_NAMED.search(command) else []
+    if sum(map(len, restarts)) > _PS_RESTART_CHARS:
+        raise Block("the gate could not tell whether this command deploys: its "
+                    "quotes and comments can be read in too many ways. Run it "
+                    "in smaller parts")
+    ordinary = records
+    for text in restarts:
+        try:
+            records = _joined(records, _decide_text(text, "powershell", maps, plain))
+        except Block as why:
+            why.records = ordinary  # the retry in `decide` keeps them
+            raise
+    return records
+
+
+def _decide_text(command, shell, maps, plain=False):
     if not _could_send_a_dispatch(command, shell, plain):
         return []
     kind, why, scopes = crew_dispatch.dispatch_read(command, shell)

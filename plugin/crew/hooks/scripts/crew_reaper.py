@@ -205,12 +205,16 @@ def snapshot_posix(now=None):
     return procs
 
 
+# The JSON leaves PowerShell as plain ASCII (the last line escapes the rest as \uXXXX). PowerShell
+# writes text through the console's code page, and in 437 a bullet in any command line on the host
+# became the raw byte 0x07, which is not JSON (CLDDEV-369).
 _PS_SCRIPT = (
     "$ErrorActionPreference='Stop';"
     "Get-CimInstance Win32_Process | ForEach-Object {"
     "[pscustomobject]@{p=[int]$_.ProcessId;pp=[int]$_.ParentProcessId;n=$_.Name;c=$_.CommandLine;"
     "s=if($_.CreationDate){[int64](([datetimeoffset]$_.CreationDate).ToUnixTimeSeconds())}else{0};"
-    "k=[int64]$_.KernelModeTime;u=[int64]$_.UserModeTime}} | ConvertTo-Json -Compress")
+    "k=[int64]$_.KernelModeTime;u=[int64]$_.UserModeTime}} | ConvertTo-Json -Compress | "
+    r"ForEach-Object {[regex]::Replace($_,'[^\x20-\x7e]',{'\u{0:x4}' -f [int][char]$args[0].Value})}")
 
 
 def _powershell():

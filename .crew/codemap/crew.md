@@ -510,8 +510,8 @@ since review round 2); interpreter code (`python -c`, `node -e`, a heredoc into 
 start a process and names the tool or builds its name (`_code_verdict`, narrowed by L-0871: python and node with no
 mention and no built name pass, whatever they import; see the L-0871 note at the end of this file; `_interpreter_names`, which the precise
 path also asks through `_TerraformTool.interpreted`); awk and sed programs that can start a
-process (`_stream_editor_names`, fallback only, review round 3; `command_trigger` lets one exact
-whole-line grammar past it, a sed range numbered by `grep -n`, `_numbered_range_line`, CLDDEV-247,
+process (`_stream_editor_names`, fallback only, review round 3; `command_trigger` lets a line of a
+fixed list of statements past it, a sed range numbered on the line, `_numbered_range_line`, CLDDEV-247,
 asked of the raw Bash command only, never of a nested script); a program by path under a
 run-time directory, trusted only without a changing verb and without a write into it on the line
 (`_path_program_trusted`, asked by `_fallback_command` and the hole's `_hole_known`); and Step 8's any-word trigger, `crew_guards.names_terraform`
@@ -1213,12 +1213,13 @@ guard can read; a Windows CopyFile restore carries ChangeTime over.
 
 anchor for this section: 170d4c4b2
 
-- DERIVED `plugin/crew/hooks/scripts/crew_reaper.py:368` `decide` returns one of kill, skip, report, leave, ignore for a process; a live parent (`parent_state`, `:308`) is never `kill`, a protected process or one with a protected or unlisted child is `skip`.
-- DERIVED `crew_reaper.py:473` `run(cfg, apply=False, ..., pids=None)` takes two snapshots a sample apart, judges only allow-listed images (`image_allowed`) and kills nothing unless `apply`; `pids` restricts a pass (the tests use it).
-- DERIVED `crew_reaper.py:349` `descendants` puts a child in the kill tree only when `parent_alive` holds (CLDDEV-289: a reused parent id adopts nothing), while the protected/unlisted skip follows parent ids alone; `decide` ends nothing in a tree with a missing start time, and `run` rechecks each child with `same_process` before killing it.
+- DERIVED `plugin/crew/hooks/scripts/crew_reaper.py:372` `decide` returns one of kill, skip, report, leave, ignore for a process; a live parent (`parent_state`, `:312`) is never `kill`, a protected process or one with a protected or unlisted child is `skip`.
+- DERIVED `crew_reaper.py:477` `run(cfg, apply=False, ..., pids=None)` takes two snapshots a sample apart, judges only allow-listed images (`image_allowed`) and kills nothing unless `apply`; `pids` restricts a pass (the tests use it).
+- DERIVED `crew_reaper.py:353` `descendants` puts a child in the kill tree only when `parent_alive` holds (CLDDEV-289: a reused parent id adopts nothing), while the protected/unlisted skip follows parent ids alone; `decide` ends nothing in a tree with a missing start time, and `run` rechecks each child with `same_process` before killing it.
 - DERIVED `crew_reaper.py:128` `load_config` reads the machine file's `reaper` block only; a repo value is never read.
-- DERIVED `crew_reaper.py:325` `self_matching_watcher` finds `until/while ... pgrep -f PATTERN` loops whose pattern matches the loop's own command line.
-- DERIVED `crew_reaper.py:529` `task_command` builds (does not run) the per-user `schtasks` argv; `:559` `maybe_spawn_for_session` is the opt-in detached call `crew_context.py:1344` makes at SessionStart.
+- DERIVED `crew_reaper.py:211` `_PS_SCRIPT` escapes every non-ASCII character of the Windows process table as `\uXXXX`, so the JSON does not depend on the console code page (CLDDEV-369).
+- DERIVED `crew_reaper.py:329` `self_matching_watcher` finds `until/while ... pgrep -f PATTERN` loops whose pattern matches the loop's own command line.
+- DERIVED `crew_reaper.py:533` `task_command` builds (does not run) the per-user `schtasks` argv; `:563` `maybe_spawn_for_session` is the opt-in detached call `crew_context.py:1344` makes at SessionStart.
 - DERIVED `plugin/crew/hooks/scripts/crew_selflimit.py:56` `arm` starts a daemon timer that `os._exit(124)`s; called at `cloud_guard.py:3396`, `env_guard.py:2452`, `role_write_guard.py:689`, `_promote_gate.py:826`, `crew_context.py:1330`. 124 is an undecided exit to `crew_hook._settle`, the same fail-closed path as a timeout.
 - JUDGEMENT `scope_guard.py`, `approval_hook.py` and `crew_hook.py` are review-harness paths (`HARNESS` in `scripts/check-tooling-pr.py`) that must land alone, so they carry no self-limit yet.
 - JUDGEMENT the host-local task `CrewOrphanCygpathSweep` lives outside this repo; the reaper covers its cygpath case through the `cygpath` allow-list entry but does not replace or edit it.

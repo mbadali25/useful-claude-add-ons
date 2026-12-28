@@ -11,13 +11,14 @@ import json
 import os
 import re
 import shutil
-import subprocess
 
 import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
 import crew_state
 import review_run
+import sabotage_kimi
+import test_providers_port as providers
 
 CREW = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOC = os.path.join(CREW, "..", "..", "docs", "crew", "review.md")
@@ -136,41 +137,70 @@ def test_alternative_providers_points_to_the_first_class_kimi_route():
     assert "Kimi Code CLI is its own provider" in section
 
 
-def _providers_sh(tmp_path, *args):
-    """Run providers.sh with a fake `kimi` and fake pythons on PATH; return
-    (stdout, every argv a python was invoked with)."""
-    fakes = tmp_path / "bin"
-    fakes.mkdir(parents=True)
-    log = tmp_path / "python-calls.txt"
-    (fakes / "kimi").write_text("#!/bin/sh\necho 'kimi 2.1.1'\n", encoding="utf-8",
-                                newline="\n")
-    for name in ("python3", "python", "py"):
-        (fakes / name).write_text(f'#!/bin/sh\necho "$*" >> "{log}"\n'
-                                  'echo "kimi: ok - fake"\n', encoding="utf-8", newline="\n")
-    for script in fakes.iterdir():
-        script.chmod(0o755)
-    env = dict(os.environ, PATH=f"{fakes}{os.pathsep}/usr/bin{os.pathsep}/bin",
-               HOME=str(tmp_path))
-    done = subprocess.run(["bash", os.path.join(CREW, "skills", "crew-setup", "scripts",
-                                                "providers.sh"), *args],
-                          env=env, capture_output=True, text=True, check=False,
-                          stdin=subprocess.DEVNULL, timeout=60)
-    calls = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
-    return done.stdout, calls
-
-
-@pytest.mark.skipif(shutil.which("bash") is None or os.name == "nt",
-                    reason="providers.sh is a bash script; runs where bash is /bin-rooted")
+@providers.pytestmark
 def test_providers_sh_reports_kimi_and_probes_only_on_request(tmp_path):
     """Round 1 FIX (test_kimi_docs.py:103): the old check never used its loop
     variable, so an UNCONDITIONAL probe -- one Kimi request on every
-    providers.sh run -- passed. Run the script instead of reading it."""
-    quiet_out, quiet_calls = _providers_sh(tmp_path / "quiet")
-    asked_out, asked_calls = _providers_sh(tmp_path / "asked", "--probe-kimi")
+    providers.sh run -- passed. Run the script instead of reading it.
 
-    assert "kimi 2.1.1" in quiet_out and "kimi: ok - fake" in asked_out
-    assert [c for c in quiet_calls if "kimi_probe.py" in c] == []
-    assert len([c for c in asked_calls if "kimi_probe.py" in c]) == 1
+    providers.sh runs providers_report.py only if it has the digest the launcher
+    holds. The copy run here is given the digest of the file as it is now, so a
+    change to the report is judged by what it does, not refused unread."""
+    box = providers.Box(tmp_path)
+    box.tool("kimi")
+    launcher = box.scripts / "providers.sh"
+    digest = providers.released((box.scripts / "providers_report.py").read_bytes())
+    text, count = re.subn(r"\b[0-9a-f]{64}\b", digest, launcher.read_text(encoding="utf-8"))
+    assert count == 1
+    launcher.write_text(text, encoding="utf-8", newline="\n")
+
+    quiet = box.run()
+    asked = box.run(args=("--probe-kimi",))
+
+    assert (quiet[0], quiet[3]) == (0, ["kimi --version"])
+    assert b"kimi 2.1.1" in quiet[1] and b"not run - it spends one request" in quiet[1]
+    assert (asked[0], asked[3]) == (0, ["kimi --version", "kimi_probe.py"])
+    assert b"kimi: ok - stub" in asked[1]
+
+
+@pytest.mark.parametrize("ported", [False, True])
+def test_the_probe_sabotage_row_follows_the_file_that_decides_the_probe(tmp_path, ported):
+    """CLDDEV-332: the row aims at providers_report.py once it exists, and at
+    providers.sh until then. A row left on the old file would lose its anchor."""
+    scripts = tmp_path / "skills" / "crew-setup" / "scripts"
+    scripts.mkdir(parents=True)
+    shutil.copy(os.path.join(CREW, "skills", "crew-setup", "scripts", "providers.sh"), scripts)
+    if ported:
+        (scripts / "providers_report.py").write_text("", encoding="utf-8")
+
+    row = sabotage_kimi._probe_row(str(tmp_path))  # pylint: disable=protected-access
+
+    assert os.path.basename(row[1]) == ("providers_report.py" if ported else "providers.sh")
+    assert row[4].endswith("::test_providers_sh_reports_kimi_and_probes_only_on_request")
+    # The shipped table holds the row for this tree, once.
+    shipped = sabotage_kimi._probe_row()  # pylint: disable=protected-access
+    assert sabotage_kimi.KIMI_MUTATIONS.count(shipped) == 1
+
+
+def test_the_python_probe_mutation_makes_the_probe_unconditional(tmp_path):
+    """The Python half's find/replace turns a guarded probe into one that runs
+    without the flag."""
+    report = tmp_path / "skills" / "crew-setup" / "scripts" / "providers_report.py"
+    report.parent.mkdir(parents=True)
+    report.write_text("", encoding="utf-8")
+    _, _, find, replace, _ = sabotage_kimi._probe_row(  # pylint: disable=protected-access
+        str(tmp_path))
+    source = ("def report(probe_kimi):\n"
+              "    if probe_kimi:\n"
+              "        return 'probed'\n"
+              "    return 'not run'\n")
+    assert source.count(find) == 1
+
+    clean, mutated = {}, {}
+    exec(source, clean)  # pylint: disable=exec-used
+    exec(source.replace(find, replace), mutated)  # pylint: disable=exec-used
+
+    assert (clean["report"](False), mutated["report"](False)) == ("not run", "probed")
 
 
 def _gate_matches(path, pat):
@@ -195,6 +225,7 @@ _KIMI_SUITE = ("test_kimi_probe.py", "test_kimi_stream.py", "test_kimi_docs.py",
         "tests/fixtures/kimi-stream-2.1.1/ok.jsonl",
         "tests/fixtures/kimi-stream-2.1.1/ok.exit",
         "skills/crew-setup/scripts/providers.sh",
+        "skills/crew-setup/scripts/providers_report.py",
         "skills/crew-providers/SKILL.md", "commands/model.md",
         "skills/crew-providers/alternative-providers.md")],
     ("plugin/crew/hooks/scripts/crew_state.py", ("test_provider_table.py",)),
