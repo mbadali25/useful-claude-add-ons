@@ -275,6 +275,14 @@ read entries under any `## [` heading.
 
 - crew 2.0.27: re-bump only - this branch's earlier version, replaced by 2.0.28 when the README wording changed (CLDDEV-363)
 
+### Fixed - crew 2.0.30 - CLDDEV-364: the verify gate reads and writes UTF-8
+
+- **Summary.** On a machine whose code page is not UTF-8, the verify gate no longer loses a rule, or runs it without its declared environment, because a file name, command, label or environment value holds a character outside that code page.
+- A rule whose declared environment cannot be read back, or that declares one for an empty command, is now not run and failed. It used to pass, or run without the environment.
+- A changed file that cannot be opened by the name git gives never matches a stored result, so its rules run again. While one is listed as changed, `/crew:review` does not read the gate as verified.
+- Known limit: a name git quotes (a quote, a backslash or a control character) is still matched against rule paths in its quoted form.
+- `verify-gate.sh`, `verify_fingerprint.py`, `verify_record.py`, `verify_price.py`, `verify_trust.py` and `review_gate.py` in `plugin/crew/hooks/scripts/`.
+
 ### Fixed - crew 2.0.28 - CLDDEV-363: the scope guard uses one reader for copy destinations
 
 - **Summary.** The scope guard now reads the folder that a copy, a move or an unpack goes to in one place, and refuses more commands whose folder is only a variable.

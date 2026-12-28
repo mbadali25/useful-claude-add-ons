@@ -179,4 +179,5 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    verify_record.utf8_output()
     sys.exit(main(sys.argv))
