@@ -234,6 +234,13 @@ _READING = {"left": float("inf")}
 SELF_LIMIT_S = 13
 EXTRA_SECONDS, EXTRA_MARGIN_S = 2.0, 4.0
 _EXTRA = {"until": None, "copy": False, "seen": None}
+# The further judgement's work is bounded too, so what it gives up on does not
+# depend on the machine's speed: it may lex this many times the characters the
+# ordinary judgement lexed, and `EXTRA_CHARS_FLOOR` more. `lexed` counts those;
+# `left` is what remains. Nothing is lexed twice: `signatures` holds what the
+# ordinary judgement's texts run, `copies` each copy, `ready` a copy's lexing.
+EXTRA_CHARS_FACTOR, EXTRA_CHARS_FLOOR = 3, 400
+_WORK = {"lexed": 0, "left": float("inf"), "signatures": {}, "copies": {}, "ready": {}}
 
 
 class _OutOfTime(BaseException):
@@ -905,6 +912,10 @@ def _lex_ps(text, split_assign=False):
     `split_assign` reads a glued `$x=` as `$x =`; `ps_trigger` asks for that
     reading beside the usual one."""
     _tick()
+    _WORK["lexed"] += len(text)
+    _WORK["left"] -= len(text)
+    if _WORK["left"] < 0:
+        raise _OutOfTime()
     cmds, subs = [], []
     state = {"cur": _Cmd(), "word": None, "bare": True}
 
@@ -2979,9 +2990,12 @@ def _split(shell, text, depth, unsure):
             _EXTRA["seen"].append(normal)
         if _EXTRA["copy"]:
             normal = _copy_of(normal) or normal
+        lexed = _WORK["ready"].pop(normal, None)
         if mapped:
             unsure.append("PowerShell's typographic quotes or a bare CR")
-        cmds, subs = _lex_ps(normal)
+        cmds, subs = lexed or _lex_ps(normal)
+        if _EXTRA["seen"] is not None:
+            _WORK["signatures"][normal] = _signature(cmds, subs)
     else:
         unended = []
         cmds, subs = _lex_bash(text, unsure, unended)
@@ -3010,22 +3024,38 @@ def _split(shell, text, depth, unsure):
     return cmds, subs
 
 
-def _ps_commands(text, depth=0):
-    """What `_lex_ps` reads `text` to run, subexpressions included: two texts
-    that give the same are one reading."""
-    cmds, subs = _lex_ps(text)
-    if depth >= MAX_DEPTH:
-        return text
-    return ([(cmd.words, cmd.writes, cmd.or_next, cmd.stdin, cmd.pipe_from is not None) for cmd in cmds],
-            [_ps_commands(sub, depth + 1) for sub in subs])
+def _signature(cmds, subs):
+    """What a lexed PowerShell text runs, taken before anything changes `cmds`."""
+    return ([(list(cmd.words), cmd.writes, cmd.or_next, cmd.stdin, cmd.pipe_from is not None) for cmd in cmds],
+            list(subs))
+
+
+def _same(left, right, depth=0):
+    """Do two signatures run the same commands, subexpressions included?"""
+    if left[0] != right[0] or len(left[1]) != len(right[1]):
+        return False
+    return all(one == two or (depth < MAX_DEPTH
+                              and _same(_signature(*_lex_ps(one)), _signature(*_lex_ps(two)), depth + 1))
+               for one, two in zip(left[1], right[1]))
 
 
 def _copy_of(text):
     """The copy of the normalised PowerShell `text` that runs something other
-    than `text` does, or None."""
+    than `text` does, or None. What it lexed for the copy is kept for `_split`."""
+    known = _WORK["copies"]
+    if text in known:
+        return known[text]
     one = crew_psreread.plain(text, _tick)
-    if one is None or not one.strip() or _ps_commands(one) == _ps_commands(text):
-        return None
+    if one is not None and not one.strip():
+        one = None
+    if one is not None:
+        before = _WORK["signatures"].get(text) or _signature(*_lex_ps(text))
+        lexed = _lex_ps(one)
+        if _same(before, _signature(*lexed)):
+            one = None
+        else:
+            _WORK["ready"][one] = lexed
+    known[text] = one
     return one
 
 
@@ -3357,6 +3387,7 @@ def _read_again(judge, command, seen, started):
         return None
     kept = _READING["left"]
     _EXTRA["until"] = time.monotonic() + left
+    _WORK["left"] = EXTRA_CHARS_FACTOR * _WORK["lexed"] + EXTRA_CHARS_FLOOR
     try:
         if not any(_copy_of(text) is not None for text in seen):
             return None
@@ -3366,6 +3397,9 @@ def _read_again(judge, command, seen, started):
         return None  # the ordinary verdict stands; this one could only add to it
     finally:
         _EXTRA["until"], _EXTRA["copy"] = None, False
+        _WORK["left"] = float("inf")
+        for kept_here in ("signatures", "copies", "ready"):
+            _WORK[kept_here].clear()
         _READING["left"] = kept
 
 
@@ -3375,6 +3409,8 @@ def evaluate(root, tool_name, command, data=None, mode="block"):
     of that judgement is the answer: it can only add."""
     started = time.monotonic()
     seen = _EXTRA["seen"] = []
+    _WORK["lexed"] = 0
+    _WORK["signatures"].clear()
     try:
         first = _judged(root, tool_name, command, data, mode)
     finally:

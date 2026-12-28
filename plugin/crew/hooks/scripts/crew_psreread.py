@@ -51,6 +51,7 @@ class _Walk:
         self.quoted = False  # the word is so far one quoted string
         self.heres = 0  # the `@"` here-strings that are open
         self.unbraced = False  # a `${` found no end: no later one does
+        self.open = False  # something never ends: PowerShell runs none of it
 
     def fill(self, start, stop, char="x"):
         self.out[start:stop] = char * (min(stop, len(self.text)) - start)
@@ -80,7 +81,7 @@ class _Walk:
         is made into a plain variable."""
         found = None if self.unbraced else _BRACED.match(self.text, self.at)
         if found is None:
-            self.unbraced = True
+            self.unbraced = self.open = True
             return False
         stop = found.end()
         if not _PLAIN_NAME.fullmatch(found.group(0)) or self.text.startswith(("#", "<#"), stop):
@@ -156,6 +157,7 @@ class _Walk:
                 if self.text[stop] in "'\"`":
                     self.out[stop] = "x"
                 stop += 1
+            self.open = self.open or bool(depth)
             self.stack[-1][1].pop()
             self.word, self.at = None, stop
 
@@ -182,6 +184,7 @@ class _Walk:
         elif text.startswith("<#", at):
             if self.word is None or self.quoted or self.comment_here():
                 stop = text.find("#>", at + 2)
+                self.open = self.open or stop == -1
                 stop = len(text) if stop == -1 else stop + 2
                 self.fill(at, stop, " ")
                 self.end()
@@ -209,6 +212,7 @@ class _Walk:
                         break
                     stop += 1
                 stop += 1
+            self.open = self.open or stop >= len(text)
             self.part(at)
             self.quoted = start
             self.at = stop + 1
@@ -300,6 +304,7 @@ class _Walk:
             self.at = at + 1
         elif quote == "'":
             stop = text.find("\n'@", eol)
+            self.open = self.open or stop == -1
             self.end()
             self.at = len(text) if stop == -1 else stop + 3
         elif self.heres:
@@ -326,5 +331,8 @@ def plain(text, tick=lambda: None):
     """The copy of `text` to judge beside it, or None where there is none to make."""
     if not wanted(text):
         return None
-    out = _Walk(text, tick).run()
-    return None if out == text else out
+    walk = _Walk(text, tick)
+    out = walk.run()
+    # A string, comment or group that never ends is a parse error: nothing runs.
+    left_open = walk.open or len(walk.stack) > 1 or walk.stack[0][1]
+    return None if left_open or out == text else out

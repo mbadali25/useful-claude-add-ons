@@ -289,7 +289,7 @@ pwsh), `tests/test_cloud_guard_environments.py` and `tests/test_crew_tfplan.py`
 (workflow dispatches), and the `cloud-guard.sh` section of
 `hooks/scripts/_test/run-tests.sh`.
 
-**PowerShell text whose quoting is in doubt is judged once more (CLDDEV-367).** crew reads a PowerShell command with a reader of its own, and in a few places it cannot be sure that a string or a comment ends where PowerShell ends it. When the cloud guard would let a command through, it judges it once more with comments blanked and that quoting made plain, for the PowerShell tool and for a script a Bash line hands to PowerShell. That second judgement can only make the verdict stricter. It has a short time budget of its own; if the budget runs out or it fails, the first verdict stands. Some long or unusual commands are judged as written only. No config key.
+**PowerShell text whose quoting is in doubt is judged once more (CLDDEV-367).** crew reads a PowerShell command with a reader of its own, and in a few places it cannot be sure that a string or a comment ends where PowerShell ends it. When the cloud guard would let a command through, it judges it once more with comments blanked and that quoting made plain, for the PowerShell tool and for a script a Bash line hands to PowerShell. That second judgement can only make the verdict stricter. It has a short time and work budget of its own; if the budget runs out or it fails, the first verdict stands. Some long or unusual commands are judged as written only. No config key.
 
 **Two read-only shapes it no longer refuses (crew 1.3.238).** `command -v
 php` (or `-V`) only looks a name up, yet it was read as `php` running its

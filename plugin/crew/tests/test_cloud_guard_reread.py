@@ -40,7 +40,7 @@ SHAPES = {
     "comment opener after an escaped blank": "Write-Output `\t<#\n@\n#>",
     "doubled dollar": 'Write-Output "$$("; @; ")"',
     "quote after an equals and a subexpression": "=$(it's ); @",
-    "at sign in a word": "Write-Output a@'\n'; @\n# '\n'@",
+    "at sign in a word": "Write-Output a@'\n'; @\n# '\n'@'",
     "here-string in a here-string": '$t = @"\n$(@"\nx\n"@)\n"@; @\n# "',
     "a word that starts with a hash": "Write-Output ${b'}#; @\n# '",
     "a hash after a braced name": "Write-Output ${b}#; @",
@@ -51,7 +51,7 @@ SHAPES = {
 
 
 def _text(shape, command):
-    at = shape.rindex("@", 0, shape.rindex("@")) if shape.endswith("'@") else shape.rindex("@")
+    at = shape.rindex("@", 0, shape.rindex("@")) if shape.endswith("'@'") else shape.rindex("@")
     return shape[:at] + command + shape[at + 1:]
 
 
@@ -326,6 +326,22 @@ def test_a_repeated_piece_costs_about_one_more_judgement(judge, monkeypatch, pie
     assert work() <= 4 * ordinary + 60 * len(text) + 10_000, ordinary
 
 
+@pytest.mark.parametrize("piece", PIECES)
+def test_a_repeated_piece_costs_no_more_on_a_fast_machine(judge, monkeypatch, piece):
+    """The same bound with the clock out of the way: the work has its own limit."""
+    monkeypatch.setattr(cloud_guard, "EXTRA_SECONDS", 100_000)
+    monkeypatch.setattr(cloud_guard.crew_selflimit, "limit_seconds", lambda *_a: 1_000_000)
+    test_a_repeated_piece_costs_about_one_more_judgement(judge, monkeypatch, piece)
+
+
+@pytest.mark.parametrize("name", ["EXTRA_CHARS_FACTOR", "EXTRA_CHARS_FLOOR"])
+def test_no_work_left_gives_the_ordinary_verdict(judge, monkeypatch, name):
+    before = _ordinary_only(monkeypatch, lambda: judge(HIDDEN))
+    monkeypatch.setattr(cloud_guard, "EXTRA_CHARS_FACTOR", 0)
+    monkeypatch.setattr(cloud_guard, "EXTRA_CHARS_FLOOR", 0)
+    assert judge(HIDDEN) == before and before["decision"] == "allow", name
+
+
 def test_text_that_needs_no_copy_is_read_once():
     assert crew_psreread.plain("$a = 'x#y'\nWrite-Output \"b $($a.Length)\"\n") is None
 
@@ -335,6 +351,11 @@ COPIES = {
     "a block comment is blank": ("a <# '\n' #> b", "a           b"),
     "a hash inside a word stays": ("a#b 'c'", None),
     "a label takes its quote": (":a'\nb", ":ax\nb"),
+    "an unclosed string is left alone": ("a # x\n'b", None),
+    "an unclosed braced name is left alone": ("a # x\n${b", None),
+    "an unclosed comment is left alone": ("a # x\nb <# c", None),
+    "an unclosed group is left alone": ("a # x\nb $(c", None),
+    "an unclosed here-string is left alone": ("a # x\nb @'\nc", None),
     "an unusual blank is a blank": ("a\xa0b", "a b"),
 }
 

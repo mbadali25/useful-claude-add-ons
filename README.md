@@ -239,7 +239,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.80 - CLDDEV-367**: The cloud guard reads PowerShell a second time where its comments or quoting differ. `crew` 2.0.80: a PowerShell command the cloud guard would let through is now judged once more with comments blanked and doubtful quoting made plain, which can only make the verdict stricter.
+- **crew 2.0.83 - CLDDEV-367**: The cloud guard reads PowerShell a second time where its comments or quoting differ. `crew` 2.0.83: a PowerShell command the cloud guard would let through is now judged once more with comments blanked and doubtful quoting made plain, which can only make the verdict stricter.
 - **crew 2.0.77 - CLDDEV-356**: The machine config can be read with jq. The scope guard no longer refuses a Bash command that only reads the machine crew config with `jq`, alone or piped to another read-only program.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).

@@ -565,7 +565,8 @@ level `scan` also judges the text of a here-document that has no end line.
 (`_read_again`) with each PowerShell text `_split` lexes replaced by `crew_psreread.plain`'s copy (same
 length, comments blank, doubtful quoting plain) where `_ps_commands` reads it to run something else; the
 stricter verdict wins. Budget `EXTRA_SECONDS`, inside the self-limit less `EXTRA_MARGIN_S`, checked by
-`_tick`; on overrun or error the first verdict stands. `crew_psreread.wanted` turns down a command over
+`_tick`, and `EXTRA_CHARS_FACTOR` / `EXTRA_CHARS_FLOOR` bound the characters lexed; on overrun or error the
+first verdict stands. A text left unclosed gets no copy. `crew_psreread.wanted` turns down a command over
 `LIMIT` characters, with more than `GROUPS` `(`, or holding `--%`. Suites
 `plugin/crew/tests/test_cloud_guard_reread.py` and `test_cloud_guard_reread_corpus.py` (every tracked `.ps1`
 gets no refusal the ordinary reading does not give), mutations `plugin/crew/tests/reread_mutations.py`.

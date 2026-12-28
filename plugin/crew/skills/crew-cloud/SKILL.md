@@ -104,7 +104,7 @@ Refused whatever the policy, as `[cloudGuard]`, because crew could not read
 them: a command nested more than six shells or substitutions deep, and hook
 input that is not a readable Bash/PowerShell call. PowerShell text the
 guard would let through is judged once more with comments blanked and doubtful
-quoting made plain, which only adds refusals and asks, within a time budget
+quoting made plain, which only adds refusals and asks, within a time and work budget
 (CLDDEV-367). A destructive-capable tool
 (`terraform`, `aws`, `az`, a SQL client, `git push`) run through `xargs` or
 `parallel`, whose arguments come from stdin, is judged under that tool's own
