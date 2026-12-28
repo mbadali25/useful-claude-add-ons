@@ -45,6 +45,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.100: re-bump only - first number on the CLDDEV-377 branch; the change is recorded under crew 2.0.101.
 - crew 2.0.87: re-bump only - number on the CLDDEV-372 branch before main (crew 2.0.87, CLDDEV-379) was merged in; the change is recorded under crew 2.0.88.
 - crew 2.0.86: re-bump only - number on the CLDDEV-372 branch before main (crew 2.0.86, CLDDEV-379) was merged in; the change is recorded under crew 2.0.88.
 - crew 2.0.85: re-bump only - number on the CLDDEV-372 branch before main (crew 2.0.84) was merged in; the change is recorded under crew 2.0.88.
@@ -330,7 +331,7 @@ read entries under any `## [` heading.
 - crew 2.0.91: re-bump only - an earlier number on this branch, replaced by 2.0.93 after review fixes (CLDDEV-380).
 - crew 2.0.92: re-bump only - an earlier number on this branch, replaced by 2.0.93 after a second review fix (CLDDEV-380).
 
-### Changed - crew 2.0.100: the cloud guard judges more AWS operations (CLDDEV-377)
+### Changed - crew 2.0.101: the cloud guard judges more AWS operations (CLDDEV-377)
 
 - **Summary.** With the cloud guard on, a few more AWS command line and AWS PowerShell operations are now held to `guards.cloudDestructive`.
 - The added operations are listed in `docs/crew/reference/11-configuration-reference.md`, along with what the guard does not judge. `help` for an added operation and `-WhatIf` on an added cmdlet are not held.

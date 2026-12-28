@@ -239,7 +239,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.100**: The cloud guard judges more AWS operations. With the cloud guard on, a few more AWS command line and AWS PowerShell operations are now held to `guards.cloudDestructive`.
+- **crew 2.0.101**: The cloud guard judges more AWS operations. With the cloud guard on, a few more AWS command line and AWS PowerShell operations are now held to `guards.cloudDestructive`.
 - **crew 2.0.93 - CLDDEV-380**: The environment guard reads PowerShell block statements more completely. With the environment guard on, PowerShell block statements are read more completely, and capitalised `If`, `While`, `Do`, `Param` and `Function` blocks written without spaces get the same verdict as lowercase ones.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
