@@ -18,6 +18,7 @@ Two things, both found on Windows hosts (L-0868 follow-up):
 Every case is a must-block / must-allow pair, and the byte-identical resolver
 copies are pinned to each other.
 """
+import functools
 import json
 import os
 import pathlib
@@ -81,7 +82,12 @@ def _stub(directory, name="python3"):
     return path
 
 
+@functools.lru_cache(maxsize=None)
 def _posix(path):
+    """One spelling per path per run. Git Bash mounts %TEMP% at /tmp, so a
+    temp file is both /tmp/.. (cygpath) and /d/a/_temp/.. (the fallback below,
+    used when cygpath prints nothing). Asking twice could give one of each, and
+    the value handed to the guard must be the one it is compared with."""
     text = str(path)
     if not (len(text) > 1 and text[1] == ":"):
         return text
@@ -107,6 +113,14 @@ def _call(tmp_path, func, creg, path_dirs, extra_env=None, prelude=""):
     return proc.returncode, proc.stdout.strip().replace("\r", ""), proc.stderr
 
 
+def test_posix_spelling_survives_a_later_cygpath_failure(monkeypatch):
+    answers = iter(["", "/tmp/x/python3\n"])
+    monkeypatch.setattr(subprocess, "run",
+                        lambda *a, **k: subprocess.CompletedProcess(a, 0, next(answers), ""))
+    path = "Q:\\only-this-test\\python3"
+    assert _posix(path) == _posix(path)
+
+
 # --- the three resolver copies cannot drift ---------------------------------------
 
 
@@ -124,6 +138,17 @@ def test_must_allow_a_posix_crew_python_without_a_probe(tmp_path, func):
     stub = _stub(tmp_path / "elsewhere")
     code, out, err = _call(tmp_path, func, _posix(stub), [_python_free(tmp_path)])
     assert (code, out) == (0, _posix(stub)), err
+
+
+@needs_bash
+@pytest.mark.parametrize("func", _FUNCS, ids=_IDS)
+def test_control_another_interpreter_is_not_the_one_asked_for(tmp_path, func):
+    """The assertion above must be able to fail: same name, other folder."""
+    asked = _stub(tmp_path / "elsewhere")
+    other = _stub(tmp_path / "other")
+    code, out, err = _call(tmp_path, func, _posix(other), [_python_free(tmp_path)])
+    assert (code, out) == (0, _posix(other)), err
+    assert (code, out) != (0, _posix(asked)), err
 
 
 @needs_bash
