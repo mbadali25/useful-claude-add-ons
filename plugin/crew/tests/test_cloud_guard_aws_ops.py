@@ -82,7 +82,61 @@ def _cases():
     return block, allow
 
 
+# Every unambiguous spelling PowerShell 7 binds to -WhatIf (`-wi` is its alias);
+# `-w` is ambiguous and stays held.
+WHATIFS = ("-wi", "-wh", "-wha", "-what", "-whati", "-whatif", "-WI", "-What")
+
+
+def _whatif_cases():
+    ps, block, allow = "PowerShell", [], []
+    call = "Remove-S3Object -BucketName b"
+    for flag in WHATIFS:
+        allow += [(ps, f"{call} {flag}"), (ps, f"{call} {flag}:$true"),
+                  (ps, f"{call} {flag}: $true"), (ps, f"{call} {flag}:$TRUE -Force")]
+        block += [(ps, f"{call} {flag}:$false"), (ps, f"{call} {flag}: $false"),
+                  (ps, f"{call} {flag}:$x"), (ps, f"{call} {flag}; {call}"),
+                  (ps, f"{call} -Key: {flag}"), (ps, f"{call} -Key a, {flag}"),
+                  (ps, f"{call} -- {flag}"), (ps, f"{call} -Key '{flag}'"),
+                  (ps, f"{call} {flag}:$false -WhatIf"), (ps, f"{call} -WhatIf {flag}:$false")]
+    allow += [(ps, f"{name} -wi") for name in CMDLETS]
+    block += [(ps, f"{call} -w"), (ps, f"{call} -whatever"), (ps, f"{call} -Wait")]
+    return block, allow
+
+
+# The CLI takes its global flags out from anywhere, so any of them may stand
+# between the operation and `help`. A valued one takes the next word with it.
+GLOBAL_SWITCHES = ("--no-cli-pager", "--no-paginate", "--no-verify-ssl", "--no-sign-request",
+                   "--no-cli-auto-prompt", "--cli-auto-prompt", "--debug")
+GLOBAL_VALUED = ("--region", "--profile", "--output", "--endpoint-url", "--query", "--color",
+                 "--ca-bundle", "--cli-read-timeout", "--cli-connect-timeout",
+                 "--cli-binary-format", "--cli-error-format")
+
+
+def _help_cases():
+    block, allow = [], []
+    real = "aws ec2 deregister-image"
+    flags = list(GLOBAL_SWITCHES)
+    for flag in GLOBAL_VALUED:
+        flags += [f"{flag} v", f"{flag}=v"]
+        block += [("Bash", f"{real} {flag} help"), ("Bash", f"{real} --image-id i {flag} v help")]
+    for flag in flags:
+        allow += [("Bash", f"{real} {flag} help"), ("Bash", f"{real} help {flag}"),
+                  ("Bash", f"{real} {flag} help --no-cli-pager")]
+        block += [("Bash", f"{real} {flag} help; {real} --image-id i")]
+    for service, verb in OPERATIONS:
+        for tool in TOOLS:
+            allow.append((tool, f"aws {service} {verb} --no-cli-pager --region us-east-1 help"))
+            block.append((tool, f"aws {service} {verb} --no-cli-pager --x help"))
+    block += [("Bash", f"{real} {tail}") for tail in (
+        "--image-id help", "--no-cli-pager --image-id help", "--image-id i help", "help help",
+        "help --image-id i", "--no-cli-pager", "--force help", "--debug i help")]
+    return block, allow
+
+
 BLOCK, ALLOW = _cases()
+for _more in (_whatif_cases(), _help_cases()):
+    BLOCK += _more[0]
+    ALLOW += _more[1]
 
 
 def _identity_cases():

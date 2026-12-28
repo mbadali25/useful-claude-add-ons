@@ -1559,10 +1559,12 @@ _AWSPS_REMOVES = frozenset((
     "request-kmskeydeletion", "remove-rdsdbinstance", "remove-rdsdbcluster",
     "remove-ddbtable", "remove-cfnstack", "remove-lmfunction",
     "remove-secsecret"))
-# Global flags that may follow `<operation> help` without making it run.
-_AWS_AFTER_HELP = _AWS_VALUE_OPTS | frozenset((
+# The CLI takes its global flags out from anywhere on the line, so any of them
+# may stand beside `<operation> help`. A valued one takes the next word with it.
+_AWS_HELP_VALUED = _AWS_VALUE_OPTS | frozenset(("--cli-error-format",))
+_AWS_HELP_SWITCHES = frozenset((
     "--no-cli-pager", "--no-paginate", "--no-verify-ssl", "--no-sign-request",
-    "--no-cli-auto-prompt", "--debug"))
+    "--cli-auto-prompt", "--no-cli-auto-prompt", "--debug"))
 
 
 def _aws_words(args):
@@ -1591,20 +1593,27 @@ def _aws_added(args):
 
 
 def _aws_only_prints(args):
-    """True when the CLI prints and calls nothing: a skeleton, or exactly
-    `<operation> help` followed by global flags only. `--image-id help` is a
-    value, and that operation runs."""
+    """True when the CLI prints and calls nothing: a skeleton, or one `help`
+    after the operation with nothing but global flags around it.
+    `--image-id help` and `--region help` are values, and those run."""
     if "--" not in args and any(a.split("=", 1)[0] == "--generate-cli-skeleton"
                                 for a in args):
         return True
-    words = _aws_words(args)
-    if words[2:] != ["help"]:
-        return False
-    for index in range(1, len(args)):
-        if args[index] == "help" and args[index - 1] == words[1]:
-            return all(a.split("=", 1)[0] in _AWS_AFTER_HELP
-                       for a in args[index + 1:] if a.startswith("-"))
-    return False
+    seen, helps, index = 0, 0, 0
+    while index < len(args):
+        arg = args[index]
+        name, inline = arg.split("=", 1)[0], "=" in arg
+        if name in _AWS_HELP_VALUED:
+            index += 1 if inline else 2
+            continue
+        if seen < 2:
+            seen += not arg.startswith("-")
+        elif arg == "help":
+            helps += 1
+        elif arg not in _AWS_HELP_SWITCHES:
+            return False
+        index += 1
+    return helps == 1
 
 
 def _aws_destructive(args):
@@ -2561,24 +2570,32 @@ def _whatif_requested(args):
 
 
 _PS_DASHES = str.maketrans({"\u2013": "-", "\u2014": "-", "\u2015": "-"})
+# Every spelling PowerShell binds to -WhatIf: its unambiguous prefixes, and the
+# `-wi` alias. `-w` is ambiguous and is not one.
+_PS_WHATIF = frozenset(("-wi", "-wh", "-wha", "-what", "-whati", "-whatif"))
 
 
 def _awsps_runs_nothing(args):
     """True when an AWS cmdlet only shows help (`-?`) or what it would do
-    (`-WhatIf`). A bare `-WhatIf` or `-?` is always read as a parameter: one
-    written after a parameter that wants a value is an error, not that value.
+    (`-WhatIf`, shortened or not). A bare one is always read as a parameter:
+    written after a parameter that wants a value it is an error, not that value.
     The exceptions hand it over as a value and the removal runs: after
-    `-Name:`, after a comma, and after `--` or `--%`."""
-    for arg in args:
+    `-Name:`, after a comma, and after `--` or `--%`. Any -WhatIf given a value
+    other than `$true` removes."""
+    exempt = False
+    for index, arg in enumerate(args):
         plain = arg.translate(_PS_DASHES).lower()
         if plain == "--" or plain.startswith("--%"):
             return False
-        if plain.startswith("-whatif:") and plain != "-whatif:$true":
+        name, colon, value = plain.partition(":")
+        if name in _PS_WHATIF and colon and not value:
+            value = args[index + 1].lower() if index + 1 < len(args) else ""
+        if name in _PS_WHATIF and colon and value != "$true":
             return False
-    return any(isinstance(arg, _Bare)
-               and arg.lower() in ("-whatif", "-whatif:$true", "-?")
-               and not (index and args[index - 1].endswith((":", ",")))
-               for index, arg in enumerate(args))
+        if (isinstance(arg, _Bare) and (name in _PS_WHATIF or plain == "-?")
+                and not (index and args[index - 1].endswith((":", ",")))):
+            exempt = True
+    return exempt
 
 
 # `workspace` is NOT here (T-0005): `new`, `delete` and `select -or-create`
