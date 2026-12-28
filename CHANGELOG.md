@@ -45,14 +45,15 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 2.0.55: re-bump only - number of the merge of main on the CLDDEV-367 branch before a wording change; the change is recorded under crew 2.0.56.
-- crew 2.0.52: re-bump only - number on the CLDDEV-367 branch before review round 5, pushed, never on main; the change is recorded under crew 2.0.56.
-- crew 2.0.51: re-bump only - number on the CLDDEV-367 branch before review round 4, pushed, never on main; the change is recorded under crew 2.0.56.
-- crew 2.0.50: re-bump only - number of the merge of main on the CLDDEV-367 branch, before review round 3 was fixed; the change is recorded under crew 2.0.56.
-- crew 2.0.47: re-bump only - number on the CLDDEV-367 branch before review round 2, pushed, never on main; the change is recorded under crew 2.0.56.
-- crew 2.0.46: re-bump only - number on the CLDDEV-367 branch before a test lint fix; the change is recorded under crew 2.0.56.
-- crew 2.0.45: re-bump only - number on the CLDDEV-367 branch before test lint fixes; the change is recorded under crew 2.0.56.
-- crew 2.0.43: re-bump only - interim number on the CLDDEV-367 branch, replaced by 2.0.47 (PR #1038 holds 2.0.44); the change is recorded under crew 2.0.56.
+- crew 2.0.56: re-bump only - number on the CLDDEV-367 branch before review round 6, pushed, never on main; the change is recorded under crew 2.0.69.
+- crew 2.0.55: re-bump only - number of the merge of main on the CLDDEV-367 branch before a wording change; the change is recorded under crew 2.0.69.
+- crew 2.0.52: re-bump only - number on the CLDDEV-367 branch before review round 5, pushed, never on main; the change is recorded under crew 2.0.69.
+- crew 2.0.51: re-bump only - number on the CLDDEV-367 branch before review round 4, pushed, never on main; the change is recorded under crew 2.0.69.
+- crew 2.0.50: re-bump only - number of the merge of main on the CLDDEV-367 branch, before review round 3 was fixed; the change is recorded under crew 2.0.69.
+- crew 2.0.47: re-bump only - number on the CLDDEV-367 branch before review round 2, pushed, never on main; the change is recorded under crew 2.0.69.
+- crew 2.0.46: re-bump only - number on the CLDDEV-367 branch before a test lint fix; the change is recorded under crew 2.0.69.
+- crew 2.0.45: re-bump only - number on the CLDDEV-367 branch before test lint fixes; the change is recorded under crew 2.0.69.
+- crew 2.0.43: re-bump only - interim number on the CLDDEV-367 branch, replaced by 2.0.47 (PR #1038 holds 2.0.44); the change is recorded under crew 2.0.69.
 - crew 2.0.42: re-bump only - interim number on the CLDDEV-367 branch, replaced by 2.0.43 after a line-count fix in plugin/crew; the change is recorded under crew 2.0.43.
 - crew 2.0.49: re-bump only - this branch's earlier number, replaced by 2.0.53 because other open branches held numbers up to 2.0.52.
 - crew 2.0.44: re-bump only - pushed on this branch with two sabotage anchors out of date, replaced by 2.0.45 (CLDDEV-356).
@@ -299,7 +300,7 @@ read entries under any `## [` heading.
 - crew 2.0.29: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 after main moved to 2.0.36; the change is recorded under crew 2.0.38.
 - crew 2.0.37: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 because the CLDDEV-332 providers branch already holds 2.0.37; the change is recorded under crew 2.0.38.
 
-### Fixed - crew 2.0.56 - CLDDEV-367: the cloud guard reads PowerShell a second time where its comments or quoting differ
+### Fixed - crew 2.0.69 - CLDDEV-367: the cloud guard reads PowerShell a second time where its comments or quoting differ
 
 - **Summary.** `crew` 2.0.69: a PowerShell command the cloud guard would let through is now judged once more with comments blanked and doubtful quoting made plain, which can only make the verdict stricter.
 - A command whose copy runs the same commands is not judged again, so a comment alone changes no verdict.
