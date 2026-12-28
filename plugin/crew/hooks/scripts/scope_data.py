@@ -282,17 +282,15 @@ _READING_COMMANDS = {
 
 # A bare variable, which the shell splits into words, may hold an option these must not be
 # given. Another operand of `test` may run a substitution.
-_OPTIONS_MATTER = frozenset({"git", "gh", "rg", "sed", "test", "[", "jq", "sha256sum", "cmp", "diff"})
+_OPTIONS_MATTER = frozenset({"git", "gh", "rg", "sed", "test", "[", "sha256sum", "cmp", "diff"})
 
 # CLDDEV-356: readers for `without_reads` alone, so reading the machine config is not changing
 # it. None of them is added to what `runs_no_script` or `only_compiles` accept.
-_JQ_OPTIONS = _options("rceSsnMCRaj", "", "raw-output compact-output exit-status sort-keys slurp null-input")
 _SHA_OPTIONS = _options("btz", "", "binary text zero tag")
 _CMP_OPTIONS = _options("sbl", "", "silent quiet verbose print-bytes")
 # No `-l`, which pipes through `pr`, and no `--output`.
 _DIFF_OPTIONS = _options("uqsrNwbBiyac", "U", "unified brief report-identical-files recursive")
 _CONFIG_READERS = {
-    "jq": lambda args: _permitted(_JQ_OPTIONS, args),
     "sha256sum": lambda args: _permitted(_SHA_OPTIONS, args, "*?"),
     "cmp": lambda args: _permitted(_CMP_OPTIONS, args, "*?"),
     "diff": lambda args: _permitted(_DIFF_OPTIONS, args, "*?"),

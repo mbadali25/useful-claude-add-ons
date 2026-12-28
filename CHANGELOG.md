@@ -287,9 +287,9 @@ read entries under any `## [` heading.
 - crew 2.0.29: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 after main moved to 2.0.36; the change is recorded under crew 2.0.38.
 - crew 2.0.37: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 because the CLDDEV-332 providers branch already holds 2.0.37; the change is recorded under crew 2.0.38.
 
-### Fixed - crew 2.0.43 - CLDDEV-356: the machine config can be read with jq, sha256sum, cmp and diff
+### Fixed - crew 2.0.43 - CLDDEV-356: the machine config can be read with sha256sum, cmp and diff
 
-- **Summary.** The scope guard no longer refuses a Bash command that only reads the machine crew config with `jq`, `sha256sum`, `cmp` or `diff`, alone or piped to `head`.
+- **Summary.** The scope guard no longer refuses a Bash command that only reads the machine crew config with `sha256sum`, `cmp` or `diff`, alone or piped to `head`.
 - A redirect to a file, an option that is not on the program's short list, or another program on the line is judged as before. PowerShell is judged as before.
 - `plugin/crew/hooks/scripts/scope_data.py` (`_CONFIG_READERS`); tests in `test_scope_guard_trust_readers.py`; the crew README and the troubleshooting guide describe the rule.
 
