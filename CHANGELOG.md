@@ -281,9 +281,10 @@ read entries under any `## [` heading.
 - crew 2.0.27: re-bump only - this branch's earlier version, replaced by 2.0.28 when the README wording changed (CLDDEV-363)
 - crew 2.0.31: re-bump only - this branch's earlier version, replaced by 2.0.33 after main moved to 2.0.30 and changed crew (CLDDEV-366)
 - crew 2.0.32: re-bump only - this branch's earlier version, replaced by 2.0.34 after main moved to 2.0.33 and changed crew (CLDDEV-369)
-- crew 2.0.29: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.37 after main moved to 2.0.36; the change is recorded under crew 2.0.37.
+- crew 2.0.29: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 after main moved to 2.0.36; the change is recorded under crew 2.0.38.
+- crew 2.0.37: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 because the CLDDEV-332 providers branch already holds 2.0.37; the change is recorded under crew 2.0.38.
 
-### Fixed - crew 2.0.37 - CLDDEV-247: more read-only numbered sed ranges pass the terraform rule
+### Fixed - crew 2.0.38 - CLDDEV-247: more read-only numbered sed ranges pass the terraform rule
 
 - **Summary.** With the terraform rule set to block, more read-only command lines that save a line number and print a range from it with `sed` are no longer refused.
 - The whole line must be made of a few fixed statements (`cd`, `grep`, a path or a line number in a variable, `echo` of that number, the `sed`, and `head`, `tail` or `grep` after it). A range may use only a number set earlier on the same line.
