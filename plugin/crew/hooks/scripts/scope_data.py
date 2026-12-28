@@ -282,7 +282,7 @@ _READING_COMMANDS = {
 
 # A bare variable, which the shell splits into words, may hold an option these must not be
 # given. Another operand of `test` may run a substitution.
-_OPTIONS_MATTER = frozenset({"git", "gh", "rg", "sed", "test", "[", "sha256sum", "cmp", "diff"})
+_OPTIONS_MATTER = frozenset({"jq", "git", "gh", "rg", "sed", "test", "[", "sha256sum", "cmp", "diff"})
 
 # CLDDEV-356: readers for `without_reads` alone, so reading the machine config is not changing
 # it. None of them is added to what `runs_no_script` or `only_compiles` accept.
@@ -290,7 +290,21 @@ _SHA_OPTIONS = _options("btz", "", "binary text zero tag")
 _CMP_OPTIONS = _options("sbl", "", "silent quiet verbose print-bytes")
 # No `-l`, which pipes through `pr`, and no `--output`.
 _DIFF_OPTIONS = _options("uqsrNwbBiyac", "U", "unified brief report-identical-files recursive")
+# jq writes no file itself. Listed: how it prints and exits. Left out, among others: `-f` and `-L`,
+# `--rawfile` and `--slurpfile`, `--args`, `-n`, `--` and a shortened long name.
+_JQ_OPTION_RE = re.compile(
+    r"-[creSMja]+|--(?:compact-output|raw-output|exit-status|sort-keys|monochrome-output|join-output|ascii-output)")
+_JQ_LOADS_RE = re.compile(r"\b(?:import|include|modulemeta)\b")  # a filter that reads a module
+
+
+def _jq_reads(args):
+    operands = [arg for arg in args if arg[:1] != "-"]  # the filter, and at most one file
+    return (_literal_words(args, "*?") and all(_JQ_OPTION_RE.fullmatch(arg) for arg in args if arg[:1] == "-")
+            and 1 <= len(operands) <= 2 and not _JQ_LOADS_RE.search(operands[0]))
+
+
 _CONFIG_READERS = {
+    "jq": _jq_reads,
     "sha256sum": lambda args: _permitted(_SHA_OPTIONS, args, "*?"),
     "cmp": lambda args: _permitted(_CMP_OPTIONS, args, "*?"),
     "diff": lambda args: _permitted(_DIFF_OPTIONS, args, "*?"),

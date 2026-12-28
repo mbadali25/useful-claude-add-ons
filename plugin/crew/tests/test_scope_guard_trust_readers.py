@@ -1,8 +1,9 @@
-"""scope_guard: three more programs that only read may be given the machine config (CLDDEV-356).
+"""scope_guard: more programs that only read may be given the machine config (CLDDEV-356).
 
 Reading the file is not changing it. `sha256sum`, `cmp` and `diff` join the programs whose
 pipelines are dropped before the machine-config check, each with its own option list, in Bash
-only. `jq` is not one of them: `test_scope_guard_trust_data` holds a `jq` read as refused.
+only. `jq` joins them with no option that loads a file or a module: one filter and at most
+one file.
 Every command here is text the guard judges: none is run, and no config is touched.
 """
 import pytest
@@ -35,6 +36,13 @@ ALLOWED = {
     "cmp-head": f"cmp {_C} /tmp/a.json | head",
     "diff": f"diff -u {_C} /tmp/a.json",
     "diff-head": f"diff {_C} /tmp/a.json 2>/dev/null | head -20",
+    "jq-read": f"jq '.verifyTrust.autoOwners' {_C}",
+    "jq": f"jq . {_C}",
+    "jq-options": f"jq -r -c -e -S -M -j -a . {_C}",
+    "jq-cluster": f"jq -rc . {_C}",
+    "jq-long": f"jq --raw-output --compact-output --exit-status --sort-keys . {_C}",
+    "jq-head": f"jq -r . {_C} 2>/dev/null | head -5",
+    "jq-fed": f"cat {_C} | jq .",
 }
 
 
@@ -66,7 +74,49 @@ BLOCKED = {
     "path-sha": f"./sha256sum {_C}",
     "own-path": f"PATH=/tmp; sha256sum {_C}",
     "beside-python": f"sha256sum {_C}; python3 -c 'print(1)'",
-    "jq": f"jq . {_C}",
+    # jq: a write beside or after it.
+    "jq-redirect": f"jq . /tmp/a.json > {_C}",
+    "jq-redirect-self": f"jq . {_C} > {_C}",
+    "jq-append": f"jq . /tmp/a.json >> {_C}",
+    "jq-tee": f"jq . /tmp/a.json | tee {_C}",
+    "jq-sponge": f"jq . {_C} | sponge {_C}",
+    "jq-into-shell": f"jq -r .x {_C} | sh",
+    "jq-into-bash": f"jq -r .x {_C} | bash",
+    "jq-into-xargs": f"jq -r .x {_C} | xargs rm",
+    "jq-into-writer": f"jq . {_C} | sort -o {_C}",
+    "jq-then-move": f"jq . {_C} && mv /tmp/a {_C}",
+    "jq-substitution": f"jq . {_C} $(cp /tmp/a.json {_C})",
+    "jq-inside-substitution": f"echo $(jq . {_C})",
+    "jq-backtick": f"jq `cp /tmp/a.json {_C}` {_C}",
+    "jq-process-substitution": f"jq . <(cat {_C})",
+    "jq-bare-variable": f"O=x; jq $O {_C}",
+    # jq: an option that is not on its list, or an operand too many.
+    "jq-from-file": f"jq -f /tmp/f.jq {_C}",
+    "jq-from-file-long": f"jq --from-file /tmp/f.jq {_C}",
+    "jq-from-file-cluster": f"jq -rf /tmp/f.jq {_C}",
+    "jq-from-file-quoted": f"jq \"-f\" /tmp/f.jq {_C}",
+    "jq-library": f"jq -L /tmp . {_C}",
+    "jq-library-long": f"jq --library-path=/tmp . {_C}",
+    "jq-rawfile": f"jq --rawfile a {_C} .",
+    "jq-slurpfile": f"jq --slurpfile a {_C} . /tmp/a.json",
+    "jq-arg": f"jq --arg a b . {_C}",
+    "jq-args": f"jq --args . {_C}",
+    "jq-jsonargs": f"jq --jsonargs . {_C}",
+    "jq-unbuffered": f"jq --unbuffered . {_C}",
+    "jq-abbreviated": f"jq --raw-out . {_C}",
+    "jq-abbreviated-from": f"jq --from /tmp/f.jq {_C}",
+    "jq-option-value": f"jq --raw-output=1 . {_C}",
+    "jq-unknown": f"jq -i . {_C}",
+    "jq-end-of-options": f"jq -- . {_C}",
+    "jq-null-input": f"jq -n . {_C}",
+    "jq-extra-operand": f"jq . {_C} /tmp/a.json",
+    "jq-no-filter": f"jq -r | cat {_C}",
+    "jq-import": f"jq 'import \"a\" as a; .' {_C}",
+    "jq-include": f"jq 'include \"a\"; .' {_C}",
+    "jq-modulemeta": f"jq '\"a\" | modulemeta' {_C}",
+    "jq-path": f"./jq . {_C}",
+    "jq-own-path": f"PATH=/tmp; jq . {_C}",
+    "jq-beside-python": f"jq . {_C}; python3 -c 'print(1)'",
 }
 
 
@@ -75,6 +125,6 @@ def test_a_command_that_may_change_it_is_refused(name, tmp_path):
     assert refusal(BLOCKED[name], tmp_path)
 
 
-@pytest.mark.parametrize("command", [f"sha256sum {_C}", f"cmp {_C} a", f"diff {_C} a"])
+@pytest.mark.parametrize("command", [f"sha256sum {_C}", f"cmp {_C} a", f"diff {_C} a", f"jq . {_C}"])
 def test_powershell_is_judged_as_before(command, tmp_path):
     assert "verifyTrust.autoOwners" in refusal(command, tmp_path, "PowerShell")

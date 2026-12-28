@@ -289,6 +289,12 @@ read entries under any `## [` heading.
 - crew 2.0.29: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 after main moved to 2.0.36; the change is recorded under crew 2.0.38.
 - crew 2.0.37: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 because the CLDDEV-332 providers branch already holds 2.0.37; the change is recorded under crew 2.0.38.
 
+### Fixed - crew 2.0.48 - CLDDEV-356: the machine config can be read with jq
+
+- **Summary.** The scope guard no longer refuses a Bash command that only reads the machine crew config with `jq`, alone or piped to another read-only program.
+- `jq` may be given output and exit-code options, one filter and at most one file. Any other option, a redirect to a file, a writer on the line or a filter that names a module is judged as before. PowerShell is judged as before.
+- `plugin/crew/hooks/scripts/scope_data.py` (`_jq_reads`); tests in `test_scope_guard_trust_readers.py`; the `jq-read` case in `test_scope_guard_trust_data.py` is now must-allow.
+
 ### Fixed - crew 2.0.45 - CLDDEV-356: the machine config can be read with sha256sum, cmp and diff
 
 - **Summary.** The scope guard no longer refuses a Bash command that only reads the machine crew config with `sha256sum`, `cmp` or `diff`, alone or piped to `head`.
