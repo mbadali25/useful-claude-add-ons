@@ -490,7 +490,6 @@ class _GitSpawns:  # pylint: disable=too-few-public-methods
 def _linked_lane(repo, tmp_path):
     """A linked worktree with no `.crew/` config of its own, so every config
     read goes to the main checkout's (T-0088) -- the shape a lane runs in."""
-    from review_fixtures import git  # pylint: disable=import-outside-toplevel
     _policy_repo(repo, "self")
     lane = tmp_path / "lane"
     git(repo, "worktree", "add", "-q", "-b", "lane", str(lane))

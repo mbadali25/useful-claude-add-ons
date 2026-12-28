@@ -1264,12 +1264,13 @@ def active_ticket(root):
 def configured_mode(top):
     """(value, why). `value` is one of MODES; a corrupt config or an unknown
     value is `block`, with the reason."""
-    return _mode_in(crew_common.repo_config_file(top, "config.json"))
-
-
-def _mode_in(path):
-    """`configured_mode` for the config file at `path`."""
+    path = crew_common.repo_config_file(top, "config.json")
     data, state = _read_json(path)
+    return _mode_of(data, state)
+
+
+def _mode_of(data, state):
+    """`configured_mode` for a config file `_read_json` has read."""
     if state == "absent":
         return "off", "no .crew/config.json"
     if state == "corrupt" or not isinstance(data, dict):
@@ -1334,7 +1335,7 @@ def armed_without_git(root):
         while folder != below:
             if _has_git_entry(folder):
                 speaks, common = _config_folder(folder)
-                if speaks is None or _mode_in(os.path.join(speaks, ".crew", "config.json"))[0] != "off":
+                if speaks is None or _mode_of(*_read_json(os.path.join(speaks, ".crew", "config.json")))[0] != "off":
                     return folder, common
             folder, below = os.path.dirname(folder), folder
     return None
