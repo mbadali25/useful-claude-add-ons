@@ -1934,7 +1934,7 @@ elif [ ! -f "$SCOPE_DIR/scope_report.py" ]; then
   echo "outside-scope: (scope_report.py not found at $SCOPE_DIR/scope_report.py; scope not checked)" >&2
 else
   printf '%s
-' "$CHANGED" | "$SCOPE_PY" -E -s "$SCOPE_DIR/scope_report.py" "$PWD" || true
+' "$CHANGED" | "$SCOPE_PY" -X utf8 -E -s "$SCOPE_DIR/scope_report.py" "$PWD" || true
 fi
 : # keep the scope report from ever deciding this script's status
 
@@ -2035,7 +2035,10 @@ if [ -n "$PY" ] && [ -f "$FP_DIR/verify_record.py" ]; then
   TREE_PRE=$("$PY" "$FP_DIR/verify_record.py" tree-snapshot --stable 2>/dev/null | tr -d '\r\n')
 fi
 
-MATCHED=$(CREW_REPO_CONFIG="$CREW_REPO_CONFIG" "$PY" -I - "$CHANGED_FILE" "$BUDGET_FLAG" "$FP_DIR" "$TREE_PRE" << 'PY'
+# `-X utf8` on every inline step from here on (CLDDEV-364): without it python uses
+# the machine's own code page for argv and the pipes, `-I` ignores PYTHONUTF8, and on
+# Windows one file name outside that page stopped the matcher.
+MATCHED=$(CREW_REPO_CONFIG="$CREW_REPO_CONFIG" "$PY" -X utf8 -I - "$CHANGED_FILE" "$BUDGET_FLAG" "$FP_DIR" "$TREE_PRE" << 'PY'
 import json,sys,fnmatch,io,os,re,hashlib
 try:
     sys.stdout.reconfigure(newline="\n")
@@ -2083,7 +2086,7 @@ def _classify_run_reach(run):
                 "(or network/host) to run it on Stop" % _detail)
     return None
 
-changed=[l for l in io.open(sys.argv[1],encoding="utf-8").read().split("\n") if l.strip()]
+changed=[l for l in io.open(sys.argv[1],encoding="utf-8",errors="surrogateescape").read().split("\n") if l.strip()]
 try:
     with open(".crew/verify.json", "rb") as _vf:
         _verify_raw = _vf.read()
@@ -2153,6 +2156,9 @@ FRAMING = {"\n": "a newline", "\r": "a carriage return",
            "\x1d": "an ASCII group separator (0x1d)",
            "\x1e": "an ASCII record separator (0x1e)",
            "\x1c": "an ASCII file separator (0x1c)"}
+# Half of a surrogate pair is legal in JSON and has no UTF-8 form: the low half would
+# reach the shell as one raw byte, a command nobody wrote (CLDDEV-364).
+SURROGATE = re.compile("[\ud800-\udfff]")
 
 def reject_unrepresentable(where, entries):
     if not isinstance(entries, list):
@@ -2160,7 +2166,10 @@ def reject_unrepresentable(where, entries):
     for i, c in enumerate(entries):
         if not isinstance(c, str):
             continue
-        for ch, name in FRAMING.items():
+        framing = dict(FRAMING)
+        if SURROGATE.search(c):
+            framing[SURROGATE.search(c).group()] = "half of a surrogate pair"
+        for ch, name in framing.items():
             if ch in c:
                 head = c.split(ch, 1)[0].strip()[:60]
                 print(f"PARSE_ERROR: .crew/verify.json {where}[{i}] contains "
@@ -2956,7 +2965,7 @@ fi
 CI_EXCLUDED_N=-1
 CI_NOTHING=""
 if [ "$CI_MODE" -eq 1 ]; then
-  CI_FIELDS=$(printf '%s' "$EXTRAS" | "$PY" -I -c '
+  CI_FIELDS=$(printf '%s' "$EXTRAS" | "$PY" -X utf8 -I -c '
 import json, sys
 try:
     d = json.loads(sys.stdin.read() or "{}")
@@ -3282,39 +3291,39 @@ gate_progress() {
     fi
   fi
 }
+# A command that cannot be run as its rule states it is a FAILED rule, never one
+# run some other way: $1 is why, $2 the command. It stays out of CMD_LOG, so the
+# record sync reads its rule as not run.
+gate_rule_unreadable() {
+  echo "VERIFY FAILED: $2" >&2
+  echo "verify-gate: COULD NOT TELL ($1, so it was not run): $2" >&2
+  STATUS_AT[$POS]="unknown"
+  FAILED=1
+  UNKNOWN_N=$((UNKNOWN_N + 1))
+}
 while IFS= read -r IDENT; do
   # Incremented BEFORE any `continue`, so positions stay aligned with
   # record 7 even across a blank line.
   POS=$((POS + 1))
   [ -z "$IDENT" ] && continue
   # IDENT is a matcher IDENTITY: the literal command text, and - only when
-  # its rule declared "env" - a \x1c-joined canonical env JSON. Split it via
-  # python (never hand-parsed: IDENT can carry any byte a real command can)
-  # rather than bash pattern matching, and `tr -d '\r'` the result: native
-  # Windows python writes text-mode stdout, which turns every embedded '\n'
-  # into '\r\n' -- and `sys.stdout.reconfigure(newline="\n")` upstream is
-  # belt, this is suspenders. Measured without it: `unset "$VAR"` where $VAR
-  # was "AWS_PROFILE\r" (a name nothing ever exports) silently left the
-  # REAL AWS_PROFILE inherited from the caller's shell exported into the
-  # check the pin exists to isolate from it.
-  if [ -n "$PY" ]; then
-    SPLIT=$("$PY" -I -c '
-import sys
-ident = sys.argv[1]
-text, sep, envjson = ident.partition("\x1c")
-print(text + "\x1e" + (envjson if sep else ""), end="")
-' "$IDENT" 2>/dev/null | tr -d '\r')
-  else
-    SPLIT="$IDENT"$'\x1e'
+  # its rule declared "env" - a \x1c-joined canonical env JSON. Split here, in
+  # the shell: the matcher refuses a command holding \x1c, so the first one is
+  # the join. This used to be a python step, and when it died the command came
+  # back empty, and `eval ""` passes (CLDDEV-364).
+  c="${IDENT%%$'\x1c'*}"
+  ENV_JSON=""
+  [ "$c" = "$IDENT" ] || ENV_JSON="${IDENT#*$'\x1c'}"
+  if [ -z "$c" ]; then
+    gate_rule_unreadable "its command is empty" "(rule command $((POS + 1)))"
+    continue
   fi
-  c="${SPLIT%%$'\x1e'*}"
-  ENV_JSON="${SPLIT#*$'\x1e'}"
   if [ -n "$TREE_PRE" ] && [ "${TREE_AT[$POS]:-}" = 1 ]; then
     gate_detail "verify-gate: PASSED on this exact tree in an earlier run - not re-run: $c"
     STATUS_AT[$POS]="covered"
     TREE_N=$((TREE_N + 1))
     # "tree" LAST, so the withdrawal after the loop can match it at end of line.
-    LOG_LINE=$("$PY" -I -c 'import json,sys; print(json.dumps({"cmd": sys.argv[1], "status": "covered", "elapsed": 0, "tree": True}))' "$IDENT" 2>/dev/null | tr -d '\r')
+    LOG_LINE=$("$PY" -X utf8 -I -c 'import json,sys; print(json.dumps({"cmd": sys.argv[1], "status": "covered", "elapsed": 0, "tree": True}))' "$IDENT" 2>/dev/null | tr -d '\r')
     [ -n "$LOG_LINE" ] && CMD_LOG="$CMD_LOG
 $LOG_LINE"
     continue
@@ -3324,7 +3333,7 @@ $LOG_LINE"
     gate_detail "verify-gate: COVERED by rules[${GUARD%%;*}] (passed this run): $c"
     STATUS_AT[$POS]="covered"
     COVERED_N=$((COVERED_N + 1))
-    LOG_LINE=$("$PY" -I -c 'import json,sys; print(json.dumps({"cmd": sys.argv[1], "status": "covered", "elapsed": 0}))' "$IDENT" 2>/dev/null | tr -d '\r')
+    LOG_LINE=$("$PY" -X utf8 -I -c 'import json,sys; print(json.dumps({"cmd": sys.argv[1], "status": "covered", "elapsed": 0}))' "$IDENT" 2>/dev/null | tr -d '\r')
     [ -n "$LOG_LINE" ] && CMD_LOG="$CMD_LOG
 $LOG_LINE"
     continue
@@ -3354,21 +3363,34 @@ $LOG_LINE"
   # live host) from silently riding along into a check nobody pointed there.
   PIN_REPORT=""
   if [ -n "$PY" ] && [ -n "$ENV_JSON" ]; then
-    ENV_LINES=$(printf '%s' "$ENV_JSON" | "$PY" -I -c '
+    # Written in one piece and ended with END, so a step that died or stopped
+    # part way is told from one that finished.
+    # `tr -d '\r'`: Windows python ends lines with CR LF, and `unset` of a
+    # name with a CR on it leaves the real variable alone (measured).
+    ENV_LINES=$(printf '%s' "$ENV_JSON" | "$PY" -X utf8 -I -c '
 import json, sys
+# Strict: UTF-8 mode would write half of a surrogate pair as one raw byte.
+sys.stdout.reconfigure(errors="strict")
 try:
-    spec = json.loads(sys.stdin.read() or "{}")
+    spec = json.loads(sys.stdin.read())
 except ValueError:
-    spec = {}
+    sys.exit(1)
+out = []
 for v in ("ENV", "AWS_PROFILE", "AWS_DEFAULT_REGION", "KUBECONFIG", "TF_WORKSPACE",
           "AWS_REGION", "AWS_DEFAULT_PROFILE", "AZURE_SUBSCRIPTION_ID",
           "ARM_SUBSCRIPTION_ID", "TF_VAR_environment"):
     val = spec.get(v)
     if isinstance(val, str):
-        print("SET\x1f" + v + "\x1f" + val)
+        out.append("SET\x1f" + v + "\x1f" + val)
     else:
-        print("UNSET\x1f" + v)
+        out.append("UNSET\x1f" + v)
+print("\n".join(out + ["END"]))
 ' 2>/dev/null | tr -d '\r')
+    if [ "${ENV_LINES##*$'\n'}" != "END" ]; then
+      gate_rule_unreadable "its declared environment could not be read back" "$c"
+      continue
+    fi
+    ENV_LINES="${ENV_LINES%$'\n'END}"
   else
     ENV_LINES=""
     for v in ENV AWS_PROFILE AWS_DEFAULT_REGION KUBECONFIG TF_WORKSPACE \
@@ -3625,7 +3647,7 @@ for v in ("ENV", "AWS_PROFILE", "AWS_DEFAULT_REGION", "KUBECONFIG", "TF_WORKSPAC
     # so the record-sync classification (which matches THIS log against
     # those lists) has to key on the same thing, or two rules sharing
     # command text under different env would collide back into one entry.
-    LOG_LINE=$("$PY" -I -c 'import json,sys; print(json.dumps({"cmd": sys.argv[1], "status": sys.argv[2], "elapsed": int(sys.argv[3])}))' "$IDENT" "$CMD_STATUS" "$RULE_ELAPSED" 2>/dev/null | tr -d '\r')
+    LOG_LINE=$("$PY" -X utf8 -I -c 'import json,sys; print(json.dumps({"cmd": sys.argv[1], "status": sys.argv[2], "elapsed": int(sys.argv[3])}))' "$IDENT" "$CMD_STATUS" "$RULE_ELAPSED" 2>/dev/null | tr -d '\r')
     [ -n "$LOG_LINE" ] && CMD_LOG="$CMD_LOG
 $LOG_LINE"
   fi
@@ -3755,7 +3777,7 @@ if [ -n "$PY" ] && [ -n "$EXTRAS" ]; then
       echo "verify-gate: could not create a temp file for the record sync; NOT advancing the marker" >&2
     else
       printf '%s\n' "$EXTRAS" > "$EXTRAS_FILE"
-      "$PY" -I -c '
+      "$PY" -X utf8 -I -c '
 import json, sys
 try:
     sys.stdout.reconfigure(newline="\n")
