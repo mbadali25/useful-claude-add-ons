@@ -56,8 +56,6 @@ _ZERO_WHY = ("the mutation reads /dev/zero unbounded; only Linux bounds the "
 # label -> (platforms that can exercise it, why). Every label must name exactly
 # one entry of sabotage.MUTATIONS (test_sabotage_harness.py asserts it).
 PLATFORM_ONLY = {
-    "promote-gate.ps1 reads an unreadable map as one that gates nothing":
-        (_WIN, _WIN_WHY),
     "cloud guard r1: a FIFO or device is opened as a plan": (_LINUX, _ZERO_WHY),
     "cloud guard r1: azureProfile.json opened whatever it is":
         (_LINUX, _ZERO_WHY),

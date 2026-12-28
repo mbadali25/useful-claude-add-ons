@@ -141,8 +141,22 @@ def test_a_power_shell_call_on_windows_uses_the_sh_when_no_twin_file_exists():
     assert _argvs("PowerShell", True, exists=lambda _path: False) == SH_ROWS
 
 
-def test_a_power_shell_call_off_windows_never_selects_a_twin():
+def _with_a_twin(monkeypatch):
+    """No shipped row names a twin (CLDDEV-334); give one to cloud-guard so the branch is still reached."""
+    monkeypatch.setattr(crew_hook, "TABLE", tuple(
+        row._replace(twin="cloud-guard.ps1") if row.script == "cloud-guard.sh" else row for row in crew_hook.TABLE))
+
+
+def test_a_power_shell_call_off_windows_never_selects_a_twin(monkeypatch):
+    _with_a_twin(monkeypatch)
+
     assert _argvs("PowerShell", False, exists=lambda _path: True) == SH_ROWS
+
+
+def test_a_power_shell_call_on_windows_selects_a_row_twin_that_exists(monkeypatch):
+    _with_a_twin(monkeypatch)
+
+    assert ["cloud-guard.ps1"] in _argvs("PowerShell", True, exists=lambda _path: True)
 
 
 @pytest.mark.parametrize("windows", [True, False])

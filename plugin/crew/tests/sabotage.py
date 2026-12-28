@@ -164,7 +164,6 @@ MERGE_GATE = os.path.join(
 # its `-ErrorAction Stop` is load-bearing: PROMOTE_SH alone covered the bash
 # flavour, and "one flavour stands down and nothing notices" is this plugin's
 # recurring failure rather than a hypothetical one.
-PROMOTE_PS1 = os.path.join(CREW, "hooks", "scripts", "promote-gate.ps1")
 # The Stop gate, plus the two setup scripts
 # that read the same `.crew/verify.json`. Four files rather than one because
 # "a `run` entry is one command" is a claim about the MAP, and a rule the gate
@@ -505,20 +504,6 @@ MUTATIONS = (
         # which only the env-status branch writes.
         ("tests/test_promote_gate_unreadable_map.py::"
          "test_sh_blocks_on_a_map_it_cannot_read"),
-    ),
-    (
-        # D3, PowerShell. `-ErrorAction Stop` goes away and Get-Content's
-        # failure becomes non-terminating again, so the catch never fires, $vm
-        # stays null, and the `environments` test two lines down reads the
-        # corruption as a map that declares nothing. The parse-error path is
-        # untouched, so the mutation isolates UNREADABLE from UNPARSEABLE --
-        # they are different facts and the .ps1 only ever covered one.
-        "promote-gate.ps1 reads an unreadable map as one that gates nothing",
-        PROMOTE_PS1,
-        "Get-Content .crew/verify.json -Raw -ErrorAction Stop",
-        "Get-Content .crew/verify.json -Raw",
-        ("tests/test_promote_gate_unreadable_map.py::"
-         "test_ps1_blocks_when_the_map_is_not_a_file_at_all"),
     ),
     (
         # `/crew:gate` stops reading `guards.mergeGate` before it acts. The

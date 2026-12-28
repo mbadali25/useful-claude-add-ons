@@ -139,14 +139,17 @@ def test_every_table_script_exists_and_so_does_each_twin_that_ships():
             assert os.path.isfile(os.path.join(SCRIPTS, row.twin)), row.twin
 
 
-def test_a_table_twin_with_no_file_is_not_used_for_a_power_shell_call_on_windows():
+def test_a_table_twin_with_no_file_is_not_used_for_a_power_shell_call_on_windows(monkeypatch):
+    # no shipped row names a twin (CLDDEV-334), so the branch is exercised through synthetic ones
+    monkeypatch.setattr(crew_hook, "TABLE", tuple(
+        row._replace(twin=row.script.replace(".sh", ".ps1")) if row.script in ("cloud-guard.sh", "env-guard.sh")
+        else row for row in crew_hook.TABLE))
     chosen = crew_hook.select("PreToolUse", "claude", {"tool_name": "PowerShell"}, windows=True)
     argvs = [argv for _, argv in chosen]
 
-    for row in crew_hook.TABLE:
-        if row.twin and not os.path.exists(os.path.join(SCRIPTS, row.twin)):
-            assert [row.script] in argvs, row.script
-            assert [row.twin] not in argvs, row.twin
+    for script in ("cloud-guard.sh", "env-guard.sh"):
+        assert [script] in argvs, script
+        assert [script.replace(".sh", ".ps1")] not in argvs, script
 
 
 def test_the_table_rows_are_the_hooks_that_were_registered_before_the_dispatcher():
@@ -171,7 +174,7 @@ def test_a_power_shell_twin_is_a_row_that_had_one_registered_for_the_power_shell
     registered_ps = {e["script"] for e in before if e["flavour"] == "powershell"}
 
     assert twins <= registered_ps
-    assert {r.twin for r in crew_hook.TABLE if r.twin} == {"cloud-guard.ps1", "env-guard.ps1"}  # CLDDEV-334
+    assert {r.twin for r in crew_hook.TABLE if r.twin} == set()  # CLDDEV-334: no row names a twin
 
 
 def test_the_table_covers_every_script_the_event_needs_and_dedupes_nothing_by_accident():

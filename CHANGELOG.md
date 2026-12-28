@@ -44,6 +44,13 @@ still cut a dated `## [x.y.z]` heading above the entries it covers; `sync-update
 read entries under any `## [` heading.
 
 ## [Unreleased]
+### Changed - crew 2.0.106 - CLDDEV-334: two dead PowerShell twin entries removed from the hook table
+
+- **Summary.** No change in behaviour for a shipped install: the hook table no longer names two files that were deleted earlier.
+- `cloud-guard.ps1` and `env-guard.ps1` are removed from the rows in `crew_hook.TABLE` and in `rust/crew-hook/src/table.rs`. The `twin` field and the branch that reads it stay.
+- One difference: a stray file of either name placed beside the hook scripts is no longer run for a PowerShell call on Windows.
+- The unreadable-map sabotage row for `promote-gate.ps1` moved to `promote_tree_mutations.py`, still Windows-only.
+
 
 - crew 2.0.97: re-bump only - an earlier number on this branch, replaced by 2.0.98 after main was merged in (CLDDEV-373).
 - crew 2.0.96: re-bump only - an earlier number on this branch, replaced by 2.0.98 (CLDDEV-373).
