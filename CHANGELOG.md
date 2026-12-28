@@ -45,15 +45,16 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 2.0.109: re-bump only - an earlier number on this branch, replaced by 2.0.110 (CLDDEV-377).
-- crew 2.0.108: re-bump only - an earlier number on this branch, replaced by 2.0.110 (CLDDEV-377).
-- crew 2.0.104: re-bump only - an earlier number on this branch, replaced by 2.0.110 (CLDDEV-377).
-- crew 2.0.107: re-bump only - an earlier number on this branch, replaced by 2.0.110 (CLDDEV-377).
-- crew 2.0.101: re-bump only - an earlier number on this branch, replaced by 2.0.110 (CLDDEV-377).
-- crew 2.0.100: re-bump only - first number on the CLDDEV-377 branch; the change is recorded under crew 2.0.110.
+- crew 2.0.109: re-bump only - an earlier number on this branch, replaced by 2.0.111 (CLDDEV-377).
+- crew 2.0.110: re-bump only - an earlier number on this branch, replaced by 2.0.111 (CLDDEV-377).
+- crew 2.0.108: re-bump only - an earlier number on this branch, replaced by 2.0.111 (CLDDEV-377).
+- crew 2.0.104: re-bump only - an earlier number on this branch, replaced by 2.0.111 (CLDDEV-377).
+- crew 2.0.107: re-bump only - an earlier number on this branch, replaced by 2.0.111 (CLDDEV-377).
+- crew 2.0.101: re-bump only - an earlier number on this branch, replaced by 2.0.111 (CLDDEV-377).
+- crew 2.0.100: re-bump only - first number on the CLDDEV-377 branch; the change is recorded under crew 2.0.111.
 - crew 2.0.106: re-bump only - main was merged into the CLDDEV-334 branch
 
-### Changed - crew 2.0.110: the cloud guard judges more AWS operations (CLDDEV-377)
+### Changed - crew 2.0.111: the cloud guard judges more AWS operations (CLDDEV-377)
 
 - **Summary.** With the cloud guard on, a few more AWS command line and AWS PowerShell operations are now held to `guards.cloudDestructive`.
 - The added operations are listed in `docs/crew/reference/11-configuration-reference.md`, along with what the guard does not judge. `help`, `--generate-cli-skeleton` and `--dry-run` for an added operation, `-?` and `-WhatIf` on an added cmdlet, and a cmdlet's name written as a quoted string are not held.
