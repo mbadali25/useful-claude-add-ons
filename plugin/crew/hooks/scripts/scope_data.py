@@ -282,11 +282,24 @@ _READING_COMMANDS = {
 
 # A bare variable, which the shell splits into words, may hold an option these must not be
 # given. Another operand of `test` may run a substitution.
-_OPTIONS_MATTER = frozenset({"git", "gh", "rg", "sed", "test", "["})
+_OPTIONS_MATTER = frozenset({"git", "gh", "rg", "sed", "test", "[", "sha256sum", "cmp", "diff"})
+
+# CLDDEV-356: readers for `without_reads` alone, so reading the machine config is not changing
+# it. None of them is added to what `runs_no_script` or `only_compiles` accept.
+_SHA_OPTIONS = _options("btz", "", "binary text zero tag")
+_CMP_OPTIONS = _options("sbl", "", "silent quiet verbose print-bytes")
+# No `-l`, which pipes through `pr`, and no `--output`.
+_DIFF_OPTIONS = _options("uqsrNwbBiyac", "U", "unified brief report-identical-files recursive")
+_CONFIG_READERS = {
+    "sha256sum": lambda args: _permitted(_SHA_OPTIONS, args, "*?"),
+    "cmp": lambda args: _permitted(_CMP_OPTIONS, args, "*?"),
+    "diff": lambda args: _permitted(_DIFF_OPTIONS, args, "*?"),
+}
 
 
-def _stage_reads(stage):
-    check = _READING_COMMANDS.get(stage.words[0]) if stage.words else None
+def _stage_reads(stage, extra=None):
+    name = stage.words[0] if stage.words else None
+    check = _READING_COMMANDS.get(name) or (extra or {}).get(name)
     strict = bool(check) and stage.words[0] in _OPTIONS_MATTER
     if not check or strict and any("$" in _QUOTED_PIECE_RE.sub("", word) for word in stage.words):
         return False
@@ -307,7 +320,7 @@ def without_reads(command):
     program the command stays whole, since that program may be given a reader's words."""
     out, pos = [], 0
     for pipeline in _plain_pipelines(command) or ():
-        if all(_stage_reads(stage) for stage in pipeline):
+        if all(_stage_reads(stage, _CONFIG_READERS) for stage in pipeline):
             out.append(command[pos:pipeline[0].start])
             pos = pipeline[-1].end
         elif not all(_stage_runs_nothing(stage) for stage in pipeline):

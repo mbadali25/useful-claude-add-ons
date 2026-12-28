@@ -36,8 +36,22 @@ _MM = "tests/test_merged_main.py::"
 _SR = "tests/test_scope_report.py::"
 _SS = "tests/test_scope_guard_spawns.py::"
 _RO = "tests/test_scope_guard_readonly.py::"
+# CLDDEV-356: the programs that may be given the machine config to read.
+SCOPE_DATA_PY = os.path.join(_S, "scope_data.py")
+_RD = "tests/test_scope_guard_trust_readers.py::"
 
 SCOPE_MUTATIONS = (
+    ("cmp may not read the machine config", SCOPE_DATA_PY,
+     '    "cmp": lambda args: _permitted(_CMP_OPTIONS, args, "*?"),\n', "",
+     _RD + "test_reading_the_machine_config_is_allowed[cmp]"),
+    ("diff --output is taken for a read", SCOPE_DATA_PY,
+     '"unified brief report-identical-files recursive")',
+     '"unified brief report-identical-files recursive output")',
+     _RD + "test_a_command_that_may_change_it_is_refused[diff-output]"),
+    ("tee is taken for a reader", SCOPE_DATA_PY,
+     "_CONFIG_READERS = {\n",
+     '_CONFIG_READERS = {\n    "tee": lambda args: True,\n',
+     _RD + "test_a_command_that_may_change_it_is_refused[cmp-tee]"),
     ("the scope guard allows an edit with no approved plan", GUARD,
      '    if approval["status"] != "approved":\n        return False, (f"{ticket}: ',
      '    if False:\n        return False, (f"{ticket}: ',

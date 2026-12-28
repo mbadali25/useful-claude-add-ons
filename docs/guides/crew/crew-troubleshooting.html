@@ -813,7 +813,9 @@ trusted on first sight). <code>status</code> shows the verdict, <code>revoke</co
 <li>“The verify trust store's test seam” means the command names the test seam variable.
   Even a search or an interpreter reading code from stdin can trigger this check.</li>
 <li>“Changes <code>verifyTrust.autoOwners</code>” means the guard sees a possible change to the machine trust setting.
-  Only the owner should edit it by hand.</li>
+  Only the owner should edit it by hand. In Bash, reading the file is not a change to it: <code>sha256sum</code>,
+  <code>cmp</code> and <code>diff</code> with their common read-only options may be given it, alone or piped to <code>head</code>. A redirect to a
+  file, another option or another program on the line is judged as before, and so is PowerShell.</li>
 </ul>
 <p>The guard does not work out what a variable holds, whatever the command sets it to. When a path has a
 variable or a substitution in it and may be the machine config, it refuses:</p>
