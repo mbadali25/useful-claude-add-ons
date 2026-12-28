@@ -45,10 +45,13 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 2.0.46: re-bump only - number on the CLDDEV-367 branch before a test lint fix; the change is recorded under crew 2.0.47.
-- crew 2.0.45: re-bump only - number on the CLDDEV-367 branch before test lint fixes; the change is recorded under crew 2.0.47.
-- crew 2.0.43: re-bump only - interim number on the CLDDEV-367 branch, replaced by 2.0.47 (PR #1038 holds 2.0.44); the change is recorded under crew 2.0.47.
+- crew 2.0.47: re-bump only - number on the CLDDEV-367 branch before review round 2, pushed, never on main; the change is recorded under crew 2.0.50.
+- crew 2.0.46: re-bump only - number on the CLDDEV-367 branch before a test lint fix; the change is recorded under crew 2.0.50.
+- crew 2.0.45: re-bump only - number on the CLDDEV-367 branch before test lint fixes; the change is recorded under crew 2.0.50.
+- crew 2.0.43: re-bump only - interim number on the CLDDEV-367 branch, replaced by 2.0.47 (PR #1038 holds 2.0.44); the change is recorded under crew 2.0.50.
 - crew 2.0.42: re-bump only - interim number on the CLDDEV-367 branch, replaced by 2.0.43 after a line-count fix in plugin/crew; the change is recorded under crew 2.0.43.
+- crew 2.0.44: re-bump only - pushed on this branch with two sabotage anchors out of date, replaced by 2.0.45 (CLDDEV-356).
+- crew 2.0.43: re-bump only - this branch's first number, replaced by 2.0.44 when a later commit on the branch changed plugin/crew (CLDDEV-356).
 - crew 2.0.39: re-bump only - interim number on the CLDDEV-332 providers branch (PR #1036, pushed, never on main), replaced by 2.0.41 after main moved to 2.0.40; the change is recorded under crew 2.0.41.
 - crew 2.0.38: re-bump only - also an interim number on the CLDDEV-332 providers branch (PR #1036, commit f17f5583f, pushed), replaced by 2.0.41 after main took 2.0.38; the crew 2.0.38 entry below is CLDDEV-247.
 - crew 2.0.37: re-bump only - first number on the CLDDEV-332 providers branch (PR #1036, commit 9a18eadde, pushed, never on main) before merging main (crew 2.0.36) changed plugin/crew; the change is recorded under crew 2.0.41.
@@ -291,12 +294,17 @@ read entries under any `## [` heading.
 - crew 2.0.29: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 after main moved to 2.0.36; the change is recorded under crew 2.0.38.
 - crew 2.0.37: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 because the CLDDEV-332 providers branch already holds 2.0.37; the change is recorded under crew 2.0.38.
 
-### Fixed - crew 2.0.47 - CLDDEV-367: the cloud guard reads PowerShell text again where quoting is in doubt
+### Fixed - crew 2.0.50 - CLDDEV-367: the cloud guard reads PowerShell a second time where its comments or quoting differ
 
-- **Summary.** `crew` 2.0.47: the cloud guard now also judges PowerShell text from each place where it cannot be sure a string or comment ends, which can only add refusals.
-- This covers the PowerShell tool and a script a Bash line hands to PowerShell. Text with too many such places is refused as unreadable; run it in smaller parts.
-- `plugin/crew/hooks/scripts/crew_psreread.py` gives the further readings to `cloud_guard.scan`; tests are in `test_cloud_guard_reread.py`, sabotage entries in `reread_mutations.py`. No config key.
-- Ordinary `$( )`, here-strings, `${env:ProgramFiles(x86)}` and continued lines are read once, however many there are; the further readings of one command are bounded by the work they cost, nesting included.
+- **Summary.** `crew` 2.0.50: the cloud guard now also judges a copy of PowerShell text with comments blanked and doubtful quoting made plain, which can only add refusals.
+- This covers the PowerShell tool and a script a Bash line hands to PowerShell. There is at most one such copy of each script, so a long or heavily commented script is not refused for its size.
+- `plugin/crew/hooks/scripts/crew_psreread.py` makes the copy for `cloud_guard.scan`; tests are in `test_cloud_guard_reread.py`, sabotage entries in `reread_mutations.py`. No config key.
+
+### Fixed - crew 2.0.45 - CLDDEV-356: the machine config can be read with sha256sum, cmp and diff
+
+- **Summary.** The scope guard no longer refuses a Bash command that only reads the machine crew config with `sha256sum`, `cmp` or `diff`, alone or piped to `head`.
+- A redirect to a file, an option that is not on the program's short list, or another program on the line is judged as before. PowerShell is judged as before.
+- `plugin/crew/hooks/scripts/scope_data.py` (`_CONFIG_READERS`); tests in `test_scope_guard_trust_readers.py`; the crew README and the troubleshooting guide describe the rule.
 
 ### Changed - crew 2.0.41 - CLDDEV-332: the providers.sh report is Python
 
