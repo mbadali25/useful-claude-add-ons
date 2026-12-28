@@ -3247,8 +3247,10 @@ def decide(data):
             "  Trust is given by the owner in a terminal: `python3 verify_trust.py approve --root <repo>`.")
         return _deny([f"SCOPE GUARD: refused this {tool} call -- {trust}.", *filter(None, [how]), *more])
     top = crew_ticket.toplevel(root)
-    if not top:
-        return 0
+    if not top or not crew_ticket.common_dir(root):  # no answer is not "no repository" (CLDDEV-373)
+        said = crew_ticket.without_git(data, root, shell_refusal)
+        if said or not top:
+            return _deny(said) if said else 0
     configured, why = crew_ticket.configured_mode(top)
     if configured == "off":
         return 0
@@ -3354,7 +3356,7 @@ def main():
     except Exception as exc:  # pylint: disable=broad-except
         root = (data or {}).get("cwd") if isinstance((data or {}).get("cwd"), str) else "."
         try:
-            configured, _ = crew_ticket.configured_mode(crew_ticket.toplevel(root) or root)
+            configured = crew_ticket.mode_at(root)
         except Exception:  # pylint: disable=broad-except
             configured = "block"
         if configured in ("block", "auto"):
@@ -3382,7 +3384,7 @@ def unjudged_mode(root):
     `auto` repo past its ramp fails closed exactly like a `block` one."""
     top = crew_ticket.toplevel(root)
     if not top:
-        return "off"
+        return "block" if crew_ticket.armed_without_git(root) else "off"
     configured, _ = crew_ticket.configured_mode(top)
     if configured != "auto":
         return configured

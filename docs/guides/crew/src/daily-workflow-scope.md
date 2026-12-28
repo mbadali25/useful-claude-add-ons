@@ -208,12 +208,17 @@ Set `scope.mode` in `.crew/config.json`:
 | Value | What happens |
 |---|---|
 | `off` | Default. Neither hook does anything. |
-| `report` | Everything is allowed. Would-be refusals go to `.crew/guard.log` and appear as a system message. |
+| `report` | Ticket scope is not enforced: would-be refusals go to `.crew/guard.log` and appear as a system message. Writes to approval and ledger state are still refused, and so are file edits while git cannot answer (below). |
 | `block` | Refusals block. |
 | `auto` | `report` for the first ten tickets approved in the repository, then `block`. |
 
 If the config file does not parse, or `scope.mode` has an unknown value, crew treats it as
 `block` and says so.
+
+If git cannot answer for a folder that holds a `.git` entry and `scope.mode` is not `off` (a time-out, no
+`git`, a folder git refuses to read, or a worktree whose record is lost), the edit guard refuses file edits
+and says that git could not tell; shell commands are still judged as usual. A lost record is also refused
+when no main checkout can be found to read the mode from. A folder that is not a repository is unaffected.
 
 ## Which ticket is active
 
