@@ -46,6 +46,7 @@ read entries under any `## [` heading.
 ## [Unreleased]
 
 - crew 2.0.36: re-bump only - one test file only (test_crew_python_env.py takes one spelling per temp path, so a cygpath miss cannot fail a matching interpreter).
+- crew 2.0.29: re-bump only - interim number on this test-fix branch, never on main; the change is recorded under crew 2.0.36.
 - crew 2.0.32: re-bump only - interim number on the CLDDEV-332 kimi row branch, never on main; the change is recorded under crew 2.0.35.
 - crew 2.0.33: re-bump only - also an interim number on the CLDDEV-332 kimi row branch, replaced by 2.0.35 after main moved to 2.0.34; the crew 2.0.33 entry below is CLDDEV-366.
 - crew 2.0.35: re-bump only - CLDDEV-332 changed two test files only (the sabotage row for the Kimi probe in providers.sh aims at providers_report.py once that file exists, ahead of the port).
