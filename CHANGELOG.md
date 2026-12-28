@@ -289,6 +289,14 @@ read entries under any `## [` heading.
 - crew 2.0.29: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 after main moved to 2.0.36; the change is recorded under crew 2.0.38.
 - crew 2.0.37: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 because the CLDDEV-332 providers branch already holds 2.0.37; the change is recorded under crew 2.0.38.
 
+### Changed - crew 2.0.49 - CLDDEV-334: PowerShell deploys are judged by the Python promote gate
+
+- **Summary.** `crew` 2.0.49: a deploy sent through the PowerShell tool is now checked on every operating system, by the same Python gate that checks Bash.
+- Behaviour change: off Windows, a declared deploy sent through the PowerShell tool had no promotion check through the hook. It is now refused when its checks fail.
+- Behaviour change: on Windows the dispatcher runs `_promote_gate.py --language powershell`. Where it differs from `promote-gate.ps1` it refuses (ten listed cases, two of which the old gate allowed). The old gate is still the fallback, and `CREW_HOOK_DIRECT=0` takes it.
+- Behaviour change: on a host with no python, the launcher now runs the promote gate for a PowerShell call too.
+- `plugin/crew/hooks/scripts/crew_hook.py` and `crew-hook.sh`: the promotion row matches `Bash|PowerShell` and has no twin.
+
 ### Fixed - crew 2.0.45 - CLDDEV-356: the machine config can be read with sha256sum, cmp and diff
 
 - **Summary.** The scope guard no longer refuses a Bash command that only reads the machine crew config with `sha256sum`, `cmp` or `diff`, alone or piped to `head`.

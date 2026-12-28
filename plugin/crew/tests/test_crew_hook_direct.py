@@ -318,13 +318,109 @@ def _plan(argv, payload, env):
     return crew_hook.direct_plan(argv, crew_hook.parse_payload(payload), payload, env, SCRIPTS)
 
 
-def test_promote_gate_goes_direct_only_for_a_bash_call(tmp_path):
-    env = {"CLAUDE_PROJECT_DIR": _project(tmp_path)}
-    power = json.dumps({"tool_name": "PowerShell", "tool_input": {"command": "x"}}).encode()
+def _power(command):
+    return json.dumps({"hook_event_name": "PreToolUse", "tool_name": "PowerShell",
+                       "tool_input": {"command": command}, "session_id": "s-1"}).encode()
 
-    assert _plan(["promote-gate.sh"], power, env) is None
+
+def test_promote_gate_goes_direct_only_for_a_call_that_names_bash_or_power_shell(tmp_path):
+    env = {"CLAUDE_PROJECT_DIR": _project(tmp_path)}
+    other = json.dumps({"tool_name": "Write", "tool_input": {"file_path": "x"}}).encode()
+
+    assert _plan(["promote-gate.sh"], other, env) is None
     assert _plan(["promote-gate.sh"], b"{not json", env) is None
     assert _plan(["promote-gate.sh"], BASH_TOOL, env) is not None
+
+
+# --- CLDDEV-334: the explicit PowerShell route ----------------------------------------------------
+
+@pytest.mark.parametrize("twin_on_disk", [True, False])
+@pytest.mark.parametrize("windows", [True, False])
+def test_every_power_shell_call_selects_exactly_one_promotion_gate(windows, twin_on_disk):
+    rows = crew_hook.select("PreToolUse", "claude", {"tool_name": "PowerShell"}, windows=windows,
+                            exists=lambda _path: twin_on_disk)
+
+    assert [argv for _, argv in rows if argv[0].startswith("promote-gate")] == [["promote-gate.sh"]]
+
+
+def test_the_no_python_list_sends_a_power_shell_call_to_the_promotion_gate():
+    assert "'promote-gate.sh;;Bash|PowerShell'" in h.read_text(os.path.join(SCRIPTS, "crew-hook.sh"))
+
+
+def test_the_direct_plan_states_the_power_shell_language_and_sends_the_payload_as_it_came(tmp_path):
+    project = _project(tmp_path)
+    raw = b'\xef\xbb\xbf{"tool_name": "PowerShell",\r\n "tool_input": {"command": "x"}}'
+    env = {"CLAUDE_PROJECT_DIR": project, "CREW_GATE_START": "1", "CREW_HEAD_MAP": "stale",
+           "CREW_MAP_DIRTY": "stale"}
+
+    command, child, cwd, stdin, accept = _plan(["promote-gate.sh"], raw, env)
+
+    assert command == [sys.executable, os.path.join(SCRIPTS, "_promote_gate.py"), "--language", "powershell"]
+    assert cwd == project and stdin == raw and accept == (0, 2)
+    assert child["CREW_HEAD_MAP"] == "" and child["CREW_MAP_DIRTY"] == ""
+    assert child["CREW_GATE_START"] != "1" and child["PYTHONIOENCODING"] == "utf-8"
+
+
+def test_the_direct_plan_for_a_bash_call_states_no_language(tmp_path):
+    command = _plan(["promote-gate.sh"], BASH_TOOL, {"CLAUDE_PROJECT_DIR": _project(tmp_path)})[0]
+
+    assert command == [sys.executable, os.path.join(SCRIPTS, "_promote_gate.py")]
+
+
+@pytest.mark.parametrize("code", [1, 11, 22, 124, 127])
+def test_a_direct_power_shell_exit_that_is_no_decision_runs_the_wrapper(code, monkeypatch, tmp_path):
+    spy = Spy(monkeypatch, _bad_direct("_promote_gate.py", code))
+
+    got, out, err, _, _ = _dispatch(tmp_path, _power("x"))
+
+    assert got == 0
+    assert [os.path.basename(c["argv"][1]) for c in spy.wrappers()] == ["promote-gate.sh"]
+    assert "STALE-DIRECT-OUTPUT" not in out + err
+
+
+def test_a_direct_power_shell_gate_that_times_out_blocks_and_is_not_rerun(monkeypatch, tmp_path):
+    def decide(argv):
+        if argv[0] == sys.executable and os.path.basename(argv[1]) == "_promote_gate.py":
+            return _result(timed_out=True)
+        return _result(0)
+
+    spy = Spy(monkeypatch, decide)
+
+    got, _, err, _, _ = _dispatch(tmp_path, _power("x"))
+
+    assert got == 2 and "promote-gate.sh timed out" in err
+    assert spy.wrappers() == []
+
+
+def _judge(tmp_path, command, armed=True):
+    """The real dispatcher, gate and guards of this host on one PowerShell call, by this host's own route."""
+    root, home = rgh.build_repo(str(tmp_path), armed)
+    env = rgh.env_for(root, home)
+    code, _, err = crew_hook.dispatch("PreToolUse", "claude", _power(command), crew_hook.now_ms() + 120000, env,
+                                      root, windows=h.WINDOWS)
+    return code, err.decode("utf-8", "replace")
+
+
+needs_gate = pytest.mark.skipif(shutil.which("git") is None or (not h.WINDOWS and h.BASH is None),
+                                reason="needs git and, off Windows, a bash: the gate was NOT run")
+
+
+@needs_gate
+@pytest.mark.parametrize("command", ["deploy-prod", "Set-Location .; deploy-prod", "deploy-dev; Pop-Location"],
+                         ids=["declared", "after-set-location", "only-power-shell-reads-it"])
+def test_a_declared_deploy_through_power_shell_is_refused(command, tmp_path):
+    code, err = _judge(tmp_path, command)
+
+    assert code == 2 and "PROMOTION BLOCKED" in err, err
+
+
+@needs_gate
+@pytest.mark.parametrize("command,armed", [("Get-Date", True), ("git status", True), ("deploy-prod", False)],
+                         ids=["get-date", "git-status", "a-repo-with-no-map"])
+def test_a_power_shell_call_that_deploys_nothing_is_allowed(command, armed, tmp_path):
+    code, err = _judge(tmp_path, command, armed)
+
+    assert code == 0, err
 
 
 def test_promote_gate_leaves_a_map_that_is_not_a_regular_file_to_the_wrapper(tmp_path):
