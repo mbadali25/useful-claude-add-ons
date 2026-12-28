@@ -560,6 +560,13 @@ arithmetic `<<` as underscores, and each guard judges that copy as well as the t
 (`scan`, `_bash_text`, `_bash_trigger`, `_both_readings`), so it can only add a refusal. At the top
 level `scan` also judges the text of a here-document that has no end line.
 
+**PowerShell text judged again (CLDDEV-367, DERIVED on the ticket's commit, not re-anchored).**
+`cloud_guard.scan` is `_scan` plus, for PowerShell, `_reread`: each text `crew_psreread.readings` gives is
+judged as a command of its own and only new findings are added. `readings` skips the start of a text that both
+readers read alike (`_agreed_until`), so ordinary text costs nothing more; `REREAD_CHARS` bounds the rest, and
+past it the line is an `UNREADABLE_RULE` finding. Suite `plugin/crew/tests/test_cloud_guard_reread.py`,
+mutations `plugin/crew/tests/reread_mutations.py`.
+
 **Subshells that look like arithmetic (CLDDEV-305, DERIVED on the ticket's commit, not re-anchored).**
 `env_guard.findings` judges text that can hold a substitution twice: with `_BashReader(subshells=True)`, where
 `_arith_end` decides whether a `((` or `$((` is arithmetic and `parse` keeps the open `(` and `case` in

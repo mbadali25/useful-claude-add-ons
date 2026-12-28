@@ -133,6 +133,7 @@ import crew_common
 import crew_config
 import crew_gitallow
 import crew_preprod
+import crew_psreread
 import crew_selflimit
 import crew_state
 from crew_guards import _head_name as _guards_head_name
@@ -225,6 +226,10 @@ class _TooMuchToRead(Exception):
 # MAX_DEPTH: at READ_FACTOR times the text, and never before READ_FLOOR.
 READ_FACTOR, READ_FLOOR = 24, 200_000
 _READING = {"left": float("inf")}
+# The same for the further readings of PowerShell text (`_reread`), all of one
+# command together: at most some 5 s of work, a third of the hook's time.
+REREAD_CHARS = 400_000
+_REREADING = {"left": REREAD_CHARS, "on": False}
 
 
 def _spend(chars):
@@ -2985,8 +2990,60 @@ def _split(shell, text, depth, unsure):
     return cmds, subs
 
 
+def _reread(text, env, depth, ctx, seq, known):
+    """What the further readings of a PowerShell `text` find that `known`, the
+    ordinary reading's findings, does not hold (CLDDEV-367). Each is judged as
+    a command of its own, by the terraform and dispatch gates too, and what it
+    notes in `ctx` stays noted: every note there only makes a verdict stricter."""
+    outer, more = not _REREADING["on"], []
+    kept = _READING["left"]
+    if outer:
+        _READING["left"], _REREADING["on"] = _REREADING["left"], True
+    try:
+        for one in crew_psreread.readings(_ps_normalise(text)[0], _spend):
+            _spend(len(one))  # here, because `_scan` answers for its own
+            notes = None if ctx is None else dict(ctx, unsure=list(ctx.get("unsure", ())))
+            found = _scan("powershell", one, env, max(depth, 1), notes, seq)
+            gates = [_literal_gate("powershell", one)]
+            sent = dispatch_gate(one, "powershell", (ctx or {}).get("dispatch") or {},
+                                 [f.scope for f in found if f.rule == DEPLOY_RULE], GATE_HELPERS)
+            if sent is not None:
+                gates.append(Finding(DEPLOY_RULE, one, sent["what"], None, True, None, sent))
+            if ctx is not None:
+                ctx.update((name, True) for name, value in notes.items() if value is True)
+                ctx["commands"] = max(ctx.get("commands", 0), notes.get("commands", 0))
+            for finding in [*gates, *found]:
+                if finding is None or finding in known or finding in more:
+                    continue
+                if crew_gitallow.SCOPE_KEY in (finding.scope or {}):
+                    # `guards.git.allow` vouches for the line as it was read.
+                    finding = finding._replace(scope=None)
+                more.append(finding)
+    except _TooMuchToRead:
+        if not outer:
+            raise
+        more.append(Finding(UNREADABLE_RULE, text, "PowerShell text whose quotes and comments can be read "
+                            "in too many ways to judge (run it in smaller parts)", None, True, None))
+    finally:
+        if outer:
+            _REREADING.update(left=max(_READING["left"], 0), on=False)
+            _READING["left"] = kept
+    return more
+
+
 def scan(shell, text, env=None, depth=0, ctx=None, seq=None):
-    """Every finding in `text`, read as `shell` ("bash" or "powershell").
+    """Every finding in `text`: `_scan`'s, and for PowerShell text those of its
+    further readings, which only add to them."""
+    if depth == 0:
+        _REREADING.update(left=REREAD_CHARS, on=False)
+    findings = _scan(shell, text, env, depth, ctx, seq)
+    if shell == "powershell" and isinstance(text, str) and depth <= MAX_DEPTH:
+        findings += _reread(text, env, depth, ctx, seq, findings)
+    return findings
+
+
+def _scan(shell, text, env=None, depth=0, ctx=None, seq=None):
+    """Every finding in one reading of `text` as `shell` ("bash" or "powershell").
 
     `env` is the override dict inherited from an enclosing command (`env X=Y
     bash -c '...'`); it is copied, never mutated, so a nested scope cannot
@@ -3031,7 +3088,8 @@ def scan(shell, text, env=None, depth=0, ctx=None, seq=None):
         ctx.setdefault("unsure", []).extend(unsure)
     findings = [gated] if gated is not None else []
     for sub in subs:
-        findings.extend(scan(shell, sub, env, depth + 1, ctx, seq))
+        # `_scan`: the further readings of `text` hold those of its parts.
+        findings.extend(_scan(shell, sub, env, depth + 1, ctx, seq))
     for cmd in cmds:
         _note_cmd(cmd, ctx)
         if cmd.pipe_from is not None and cmd.stdin is None:

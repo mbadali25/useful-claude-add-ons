@@ -288,6 +288,8 @@
       "reach": "local",
       "why": "T-0044. crew_unattended.py starts an unattended session holding sealed, owner-named read-only cloud credentials or refuses, so every must-refuse case (machine-only config, static keys, the 15-minute floor, the STS prefix match, the... Full rationale: docs/crew/verify-rationale.md#crew-unattended" },
     { "id": "cloud-guard", "paths": ["plugin/crew/hooks/scripts/cloud_guard.py",
+                "plugin/crew/hooks/scripts/crew_psreread.py",
+                "plugin/crew/tests/reread_mutations.py",
                 "plugin/crew/hooks/scripts/crew_guards.py",
                 "plugin/crew/hooks/scripts/crew_dispatch.py",
                 "plugin/crew/hooks/scripts/cloud-guard.sh",
@@ -298,7 +300,7 @@
                 "plugin/crew/tests/test_crew_tfplan.py"],
       "seconds": 47,
       "coveredBy": "crew-suite",
-      "run": ["python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_cloud_guard.py plugin/crew/tests/test_cloud_guard_environments.py plugin/crew/tests/test_cloud_guard_deploy.py plugin/crew/tests/test_crew_tfplan.py -q"],
+      "run": ["python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_cloud_guard.py plugin/crew/tests/test_cloud_guard_environments.py plugin/crew/tests/test_cloud_guard_deploy.py plugin/crew/tests/test_cloud_guard_reread.py plugin/crew/tests/test_crew_tfplan.py -q"],
       "reach": "local",
       "why": "40.5s measured on 2026-09-25 (T-0005, crew 1.0.36): 512 passed in the default run - every cloud-guard case through the python driver plus the bash and pwsh parity samples, the environment layer's must-block/must-allow tables, and... Full rationale: docs/crew/verify-rationale.md#cloud-guard" },
 
@@ -316,6 +318,7 @@
       "why": "CLDDEV-299: an arithmetic << read as a here-document hid the lines after it from four guards. 43s measured on Windows, 2026-12-22, most of it the timing cases. Full rationale: docs/crew/verify-rationale.md#guard-arith-shift" },
 
     { "id": "guard-linear", "paths": ["plugin/crew/hooks/scripts/cloud_guard.py",
+                "plugin/crew/hooks/scripts/crew_psreread.py",
                 "plugin/crew/hooks/scripts/crew_arith.py",
                 "plugin/crew/hooks/scripts/crew_dispatch.py",
                 "plugin/crew/hooks/scripts/crew_guards.py",
