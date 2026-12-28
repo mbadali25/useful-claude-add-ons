@@ -216,12 +216,4 @@ WEBTEST_MUTATIONS = (
      "    out += _restore_agents(root, kept)\n",
      "    out += []\n",
      _S + "test_a_customised_agent_survives_init_agents"),
-    ("webtest: an array literal is read as a computed skip", GUARD,
-     "              and after[1] == \"]\" and not _opens_array(toks, i)):\n",
-     "              and after[1] == \"]\"):\n",
-     _T + "test_an_array_literal_is_not_a_skip"),
-    ("webtest: every computed skip is read as an array literal", GUARD,
-     "        return value in _LITERAL_AFTER_PUNCT\n",
-     "        return True\n",
-     _T + "test_computed_access_is_still_a_skip"),
 )

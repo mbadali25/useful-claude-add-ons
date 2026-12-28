@@ -320,8 +320,9 @@ def skip_sites(text):
                   and _tok(toks, i - 1)[1] in ("test", "it", "describe")):
                 out.append((nxt[2], "fail", _first_string_arg(toks, i + 2)))
         elif (kind == "p" and value == "[" and nxt[0] == "str" and nxt[1] in SKIP_NAMES
-              and after[1] == "]" and not _opens_array(toks, i)):
-            out.append((nxt[2], nxt[1], _first_string_arg(toks, i + 3)))
+              and after[1] == "]"):
+            if not _opens_array(toks, i):
+                out.append((nxt[2], nxt[1], _first_string_arg(toks, i + 3)))
         elif (kind in ("id", "str") and value == "type" and nxt[1] == ":"
               and after[0] == "str" and after[1] in ANNOTATION_TYPES):
             out.append((after[2], after[1], test_title))
