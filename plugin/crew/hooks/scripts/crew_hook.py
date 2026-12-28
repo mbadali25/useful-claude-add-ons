@@ -105,8 +105,8 @@ GLOBAL_CONFIG = os.path.join(".claude", "crew", "config.json")
 
 
 # One logical hook. `codex` is None when the row is not registered for Codex, else
-# the Codex matcher ("" = every payload). `twin` is the PowerShell-native script that
-# judges a `PowerShell` tool call on Windows.
+# the Codex matcher ("" = every payload). `twin` is a PowerShell-native script that
+# would judge a `PowerShell` tool call on Windows if it existed; no row names one.
 Row = namedtuple("Row", "event matcher script extra timeout guard twin codex")
 
 
@@ -123,8 +123,8 @@ TABLE = (
     _row("UserPromptSubmit", "", "approval-hook.sh", 30, guard=True),
     _row("PreToolUse", "Bash|PowerShell", "promote-gate.sh", 20, guard=True),
     _row("PreToolUse", "Write|Edit", "role-write-guard.sh", 10, guard=True),
-    _row("PreToolUse", "Bash|PowerShell", "cloud-guard.sh", 15, guard=True, twin="cloud-guard.ps1"),
-    _row("PreToolUse", "Bash|PowerShell", "env-guard.sh", 15, guard=True, twin="env-guard.ps1"),
+    _row("PreToolUse", "Bash|PowerShell", "cloud-guard.sh", 15, guard=True),
+    _row("PreToolUse", "Bash|PowerShell", "env-guard.sh", 15, guard=True),
     _row("PreToolUse", "Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell", "scope-guard.sh", 15, guard=True),
     _row("PostToolUse", "Read|Edit|Write|MultiEdit", "crew-context.sh", 10, codex="apply_patch|Edit|Write"),
     _row("PostToolUse", VAULT_MATCHER, "crew-context.sh", 10, codex=VAULT_MATCHER),

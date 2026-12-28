@@ -1572,9 +1572,9 @@ def test_bash_wrapper_without_python_a_directory_is_armed(tmp_path):
 # --- 9: registration -----------------------------------------------------------------
 
 
-def test_registered_once_in_the_dispatcher_table_with_its_powershell_twin():
+def test_registered_once_in_the_dispatcher_table_with_no_powershell_twin():
     """L-0727: hooks.json registers the PreToolUse launcher (bash, once) for Bash and
-    PowerShell calls; crew_hook.TABLE holds the one env-guard row, with the twin."""
+    PowerShell calls; crew_hook.TABLE holds the one env-guard row, with no twin (CLDDEV-334)."""
     import crew_hook  # pylint: disable=import-outside-toplevel
     with open(os.path.join(_ROOT, "hooks", "hooks.json"), encoding="utf-8") as fh:
         pre = json.load(fh)["hooks"]["PreToolUse"]
@@ -1584,7 +1584,7 @@ def test_registered_once_in_the_dispatcher_table_with_its_powershell_twin():
     rows = [r for r in crew_hook.TABLE if r.script == "env-guard.sh"]
     assert len(rows) == 1
     assert (rows[0].event, rows[0].matcher, rows[0].twin, rows[0].timeout, rows[0].guard) == (
-        "PreToolUse", "Bash|PowerShell", "env-guard.ps1", 15, True)
+        "PreToolUse", "Bash|PowerShell", "", 15, True)
 
 
 def test_a_deeply_nested_config_arms_instead_of_crashing():

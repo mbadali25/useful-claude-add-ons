@@ -15,6 +15,8 @@ resolves (see test_promote_gate_effective_tree.py's docstring).
 """
 import os
 
+import sabotage_platform
+
 CREW = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _SCRIPTS = os.path.join(CREW, "hooks", "scripts")
 SH = os.path.join(_SCRIPTS, "promote-gate.sh")
@@ -665,3 +667,17 @@ PROMOTE_TREE_MUTATIONS = PROMOTE_TREE_MUTATIONS + PROMOTE_GATE_MUTATIONS
 from promote_false_block_mutations import PROMOTE_FALSE_BLOCK_MUTATIONS  # noqa: E402  pylint: disable=wrong-import-position
 
 PROMOTE_TREE_MUTATIONS = PROMOTE_TREE_MUTATIONS + PROMOTE_FALSE_BLOCK_MUTATIONS
+
+# CLDDEV-334: moved here from sabotage.py so that deleting the .ps1 later touches no harness path.
+# D3, PowerShell. Without `-ErrorAction Stop` Get-Content's failure is non-terminating, the catch never
+# fires, $vm stays null, and an unreadable map reads as one that declares nothing.
+_UNREADABLE_PS1 = "promote-gate.ps1 reads an unreadable map as one that gates nothing"
+PROMOTE_TREE_MUTATIONS += (
+    (_UNREADABLE_PS1, PS1,
+     "Get-Content .crew/verify.json -Raw -ErrorAction Stop",
+     "Get-Content .crew/verify.json -Raw",
+     "tests/test_promote_gate_unreadable_map.py::test_ps1_blocks_when_the_map_is_not_a_file_at_all"),
+)
+# Its target test is skipped off Windows (the .ps1 exits 0 there), so it is not exercised there.
+sabotage_platform.PLATFORM_ONLY[_UNREADABLE_PS1] = (
+    frozenset({"win"}), "its target test is the native-Windows .ps1 flavour (skipif off Windows)")
