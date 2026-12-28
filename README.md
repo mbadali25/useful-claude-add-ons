@@ -240,7 +240,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- BEGIN CHANGELOG.md -->
 
 - **crew 2.0.81 - CLDDEV-379**: The environment guard checks more PowerShell command forms. With the environment guard on, some PowerShell lines it allowed before are now checked further and can be refused.
-- **crew 2.0.72 - CLDDEV-289**: A declared array is not a skipped test. The webtest skip check no longer reports a declaration such as `const a = ['skip'];` as a skipped test.
+- **crew 2.0.77 - CLDDEV-356**: The machine config can be read with jq. The scope guard no longer refuses a Bash command that only reads the machine crew config with `jq`, alone or piped to another read-only program.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

@@ -272,7 +272,6 @@ def test_search_for_the_key_allowed(command):
     pytest.param(f"sed -n 's/{K}/x/w f.json' a", id="sed-write"),
     pytest.param(f"sed -n '1,2p' -i {K}; ls", id="sed-late-option"),
     pytest.param(f"jq '.{K}.{A}=[\"x\"]' {CFG} > t.json && mv t.json {CFG}", id="jq"),
-    pytest.param(f"jq '.{K}.{A}' {CFG}", id="jq-read"),
     pytest.param(f"for i in 1; do echo '{JSON}'; done > f.json", id="loop-output"),
     pytest.param(f"for i in 1; do echo '{JSON}'; done | tee f.json", id="loop-pipe"),
     pytest.param(f"if true; then echo '{JSON}'; fi > f.json", id="if-output"),
