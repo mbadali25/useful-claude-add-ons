@@ -150,7 +150,7 @@ import verify_trust
 
 TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
 SHELLS = ("Bash", "PowerShell")
-_SPELL_IT = "  Write it as an ordinary path: a drive letter or a network share, then its folders."
+_SPELL_IT = "  Write it as an ordinary path: a drive letter (or a named share of another machine), then its folders."
 GUARD_LOG = os.path.join(".crew", "guard.log")
 SCOPE_BASE = ".crew/.scope-base"
 
@@ -3216,7 +3216,12 @@ def decide(data):
     root = data.get("cwd") if isinstance(data.get("cwd"), str) else None
     root = root or os.environ.get("CLAUDE_PROJECT_DIR") or "."
     # In every mode, and for the call's own folder too (CLDDEV-372).
-    spelled = tool in TOOLS and scope_data.spelling_refusal([root, *targets(data)], os.path.abspath(root))
+    try:
+        spelled = tool in TOOLS and scope_data.spelling_refusal([root, *targets(data)], os.path.abspath(root))
+    except Exception as exc:  # pylint: disable=broad-except
+        # Refused here: `main` allows what it could not judge outside block/auto.
+        return _deny([f"SCOPE GUARD: refused this {tool} call -- the guard could not judge its paths "
+                      f"({type(exc).__name__}), and that is refused in every scope.mode."])
     if spelled:
         return _deny([f"SCOPE GUARD: refused this {tool} call -- {spelled}.", _SPELL_IT])
     # The run-approval stores (only while a class is on), judged like the trust refusal,

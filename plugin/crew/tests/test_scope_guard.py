@@ -1015,3 +1015,35 @@ def test_a_colon_in_a_name_is_ordinary_off_windows(monkeypatch):
     monkeypatch.setattr(scope_data, "WINDOWS", False)
 
     assert scope_data.spelling_refusal(["/r/a:b.txt"], "/r") is None
+
+
+_MALFORMED = {
+    "edits-number": {"edits": 5}, "edits-true": {"edits": True}, "edits-float": {"edits": 1.5},
+    "path-list": {"file_path": ["x"]}, "path-object": {"file_path": {"a": 1}},
+    "notebook-path-list": {"notebook_path": ["x"]}, "edit-path-list": {"edits": [{"file_path": ["x"]}]},
+}
+
+
+@pytest.mark.parametrize("mode", ["off", None, "report", "block"])
+@pytest.mark.parametrize("shape", _MALFORMED)
+@pytest.mark.parametrize("tool", _EDIT_TOOLS)
+def test_an_edit_the_guard_cannot_read_is_refused_in_every_mode(tmp_path, tool, shape, mode):
+    """Must-block, through the hook: a call no check could judge is never let through."""
+    repo = make_repo(tmp_path, mode=mode)
+    payload = edit(repo, repo / "src" / "app.py", tool)
+    payload["tool_input"].update(_MALFORMED[shape])
+
+    code, _, err = _guard("module", repo, payload)
+
+    assert (code, "could not judge" in err) == (2, True)
+
+
+@pytest.mark.parametrize("extra", [{"edits": None}, {"edits": []}, {"edits": 0}, {"edits": [5, None]},
+                                   {"file_path": None}])
+def test_an_edit_with_an_empty_field_is_judged_as_before(tmp_path, extra):
+    """Must-allow, with the mode off: these shapes were always read."""
+    repo = make_repo(tmp_path, mode="off")
+    payload = edit(repo, repo / "src" / "app.py")
+    payload["tool_input"].update(extra)
+
+    assert _guard("module", repo, payload)[0] == 0
