@@ -290,7 +290,28 @@ _SHA_OPTIONS = _options("btz", "", "binary text zero tag")
 _CMP_OPTIONS = _options("sbl", "", "silent quiet verbose print-bytes")
 # No `-l`, which pipes through `pr`, and no `--output`.
 _DIFF_OPTIONS = _options("uqsrNwbBiyac", "U", "unified brief report-identical-files recursive")
+# jq writes no file itself. Listed: how it prints and exits. Left out, among others: `-f` and `-L`,
+# `--rawfile` and `--slurpfile`, `--args`, `-n`, `--` and a shortened long name.
+_JQ_OPTION_RE = re.compile(
+    r"-[creSMja]+|--(?:compact-output|raw-output|exit-status|sort-keys|monochrome-output|join-output|ascii-output)")
+_JQ_LOADS_RE = re.compile(r"\b(?:import|include|modulemeta)\b")  # a filter that reads a module
+
+
+def _jq_words_are_literal(words):
+    """True when the shell hands jq these raw words as written: no `$` or backtick, quoted or not,
+    and no unquoted wildcard or brace. One that expands may load a module or name more files."""
+    return not any("$" in word or "`" in word or re.search(r"[*?\[{]", _QUOTED_PIECE_RE.sub("", word))
+                   for word in words)
+
+
+def _jq_reads(args):
+    operands = [arg for arg in args if arg[:1] != "-"]  # the filter, and at most one file
+    return (all(_JQ_OPTION_RE.fullmatch(arg) for arg in args if arg[:1] == "-")
+            and 1 <= len(operands) <= 2 and not _JQ_LOADS_RE.search(operands[0]))
+
+
 _CONFIG_READERS = {
+    "jq": _jq_reads,
     "sha256sum": lambda args: _permitted(_SHA_OPTIONS, args, "*?"),
     "cmp": lambda args: _permitted(_CMP_OPTIONS, args, "*?"),
     "diff": lambda args: _permitted(_DIFF_OPTIONS, args, "*?"),
@@ -302,6 +323,8 @@ def _stage_reads(stage, extra=None):
     check = _READING_COMMANDS.get(name) or (extra or {}).get(name)
     strict = bool(check) and stage.words[0] in _OPTIONS_MATTER
     if not check or strict and any("$" in _QUOTED_PIECE_RE.sub("", word) for word in stage.words):
+        return False
+    if name == "jq" and not _jq_words_are_literal(stage.words[1:]):
         return False
     # A wildcard git is handed in quotes is a pathspec or a pattern, never more words. A
     # variable in double quotes still shows as `$`.

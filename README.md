@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.77 - CLDDEV-356**: The machine config can be read with jq. The scope guard no longer refuses a Bash command that only reads the machine crew config with `jq`, alone or piped to another read-only program.
 - **crew 2.0.72 - CLDDEV-289**: A declared array is not a skipped test. The webtest skip check no longer reports a declaration such as `const a = ['skip'];` as a skipped test.
-- **crew 2.0.67 - CLDDEV-378**: The environment guard reads PowerShell control statements. With the environment guard on, ordinary PowerShell `if`, `while`, `do`, `param` and `function` statements are no longer refused.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

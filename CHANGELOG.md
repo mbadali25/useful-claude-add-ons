@@ -45,6 +45,8 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.48: re-bump only - first number on the CLDDEV-356 jq branch (PR #1040, pushed, never on main), replaced by 2.0.77; the change is recorded under crew 2.0.77.
+
 - crew 2.0.71: re-bump only - this branch's earlier number, replaced by 2.0.72 when main (crew 2.0.67) was merged in (CLDDEV-289).
 - crew 2.0.65: re-bump only - this branch's earlier number, replaced by 2.0.71 when a later commit on the branch changed plugin/crew (CLDDEV-289).
 - crew 2.0.63: re-bump only - this branch's earlier number, replaced by 2.0.65 when a later commit on the branch changed plugin/crew (CLDDEV-289).
@@ -299,6 +301,12 @@ read entries under any `## [` heading.
 - crew 2.0.32: re-bump only - this branch's earlier version, replaced by 2.0.34 after main moved to 2.0.33 and changed crew (CLDDEV-369)
 - crew 2.0.29: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 after main moved to 2.0.36; the change is recorded under crew 2.0.38.
 - crew 2.0.37: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 because the CLDDEV-332 providers branch already holds 2.0.37; the change is recorded under crew 2.0.38.
+
+### Fixed - crew 2.0.77 - CLDDEV-356: the machine config can be read with jq
+
+- **Summary.** The scope guard no longer refuses a Bash command that only reads the machine crew config with `jq`, alone or piped to another read-only program.
+- `jq` may be given output and exit-code options, one filter and at most one file. Any other option, a redirect to a file, a writer on the line, a filter that names a module, a `$` or backtick in any word of the `jq` command or an unquoted wildcard or brace in it is judged as before. PowerShell is judged as before.
+- `plugin/crew/hooks/scripts/scope_data.py` (`_jq_reads`); tests in `test_scope_guard_trust_readers.py`; the `jq-read` case in `test_scope_guard_trust_data.py` is now must-allow.
 
 ### Fixed - crew 2.0.72 - CLDDEV-289: a declared array is not a skipped test
 
