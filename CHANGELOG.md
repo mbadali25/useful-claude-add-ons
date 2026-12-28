@@ -45,10 +45,11 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 2.0.79: re-bump only - an earlier number on this branch, replaced by 2.0.81 (CLDDEV-379).
-- crew 2.0.76: re-bump only - an earlier number on this branch, replaced by 2.0.81 (CLDDEV-379).
-- crew 2.0.75: re-bump only - an earlier number on this branch, replaced by 2.0.81 (CLDDEV-379).
-- crew 2.0.73: re-bump only - an earlier number on this branch, replaced by 2.0.81 (CLDDEV-379).
+- crew 2.0.81: re-bump only - an earlier number on this branch, replaced by 2.0.82 (CLDDEV-379).
+- crew 2.0.79: re-bump only - an earlier number on this branch, replaced by 2.0.82 (CLDDEV-379).
+- crew 2.0.76: re-bump only - an earlier number on this branch, replaced by 2.0.82 (CLDDEV-379).
+- crew 2.0.75: re-bump only - an earlier number on this branch, replaced by 2.0.82 (CLDDEV-379).
+- crew 2.0.73: re-bump only - an earlier number on this branch, replaced by 2.0.82 (CLDDEV-379).
 - crew 2.0.48: re-bump only - first number on the CLDDEV-356 jq branch (PR #1040, pushed, never on main), replaced by 2.0.77; the change is recorded under crew 2.0.77.
 
 - crew 2.0.71: re-bump only - this branch's earlier number, replaced by 2.0.72 when main (crew 2.0.67) was merged in (CLDDEV-289).
@@ -306,7 +307,7 @@ read entries under any `## [` heading.
 - crew 2.0.29: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 after main moved to 2.0.36; the change is recorded under crew 2.0.38.
 - crew 2.0.37: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 because the CLDDEV-332 providers branch already holds 2.0.37; the change is recorded under crew 2.0.38.
 
-### Fixed - crew 2.0.81 - CLDDEV-379: the environment guard checks more PowerShell command forms
+### Fixed - crew 2.0.82 - CLDDEV-379: the environment guard checks more PowerShell command forms
 
 - **Summary.** With the environment guard on, some PowerShell lines it allowed before are now checked further and can be refused.
 - Ordinary `if`, `while`, `do`, `param` and `function` statements stay allowed. Nothing the guard refused before is allowed now.
