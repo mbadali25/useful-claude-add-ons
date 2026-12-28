@@ -240,7 +240,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- BEGIN CHANGELOG.md -->
 
 - **crew 2.0.107**: The cloud guard judges more AWS operations. With the cloud guard on, a few more AWS command line and AWS PowerShell operations are now held to `guards.cloudDestructive`.
-- **crew 2.0.98 - CLDDEV-373**: The scope guard says when git cannot answer. When git cannot answer in a project with the scope guard on, file edits are now refused with a message saying so.
+- **crew 2.0.103 - CLDDEV-378**: An edited verification map with no environments section no longer refuses every command. On Windows, editing or deleting a verification map that has no `environments` section, without committing it, no longer makes the PowerShell promotion gate refuse every command.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
