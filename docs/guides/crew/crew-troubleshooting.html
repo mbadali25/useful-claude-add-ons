@@ -1292,6 +1292,13 @@ it <em>would</em> refuse before enforcing with <code>"block"</code>.</p>
   (<code>docs/crew/config-rationale.md</code>, "Pre-production environments").</p>
 </li>
 <li>
+<p><strong>A PowerShell command is refused for text that looks quoted or commented.</strong> Where crew cannot be
+  sure a string or a comment ends where PowerShell ends it, and would otherwise let the command
+  through, the guard judges it once more with comments blanked and that quoting made plain; this only
+  adds refusals and asks. Read the command for a guarded operation that the quoting may not keep
+  inside a string.</p>
+</li>
+<li>
 <p><strong>SQL text that merely looks destructive is not blocked.</strong> <code>DROP</code>/<code>TRUNCATE</code> inside a string
   literal or a comment does not count: the guard strips literals and comments before matching, read
   both as standard SQL and as MySQL, because the two dialects disagree about what <code>\'</code> and <code>--</code> mean
