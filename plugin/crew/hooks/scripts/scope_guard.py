@@ -150,6 +150,7 @@ import verify_trust
 
 TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
 SHELLS = ("Bash", "PowerShell")
+_SPELL_IT = "  Write it as an ordinary path: a drive letter or a network share, then its folders."
 GUARD_LOG = os.path.join(".crew", "guard.log")
 SCOPE_BASE = ".crew/.scope-base"
 
@@ -3212,6 +3213,12 @@ def decide(data):
     tool = data.get("tool_name")
     if tool not in TOOLS and tool not in SHELLS:
         return 0
+    root = data.get("cwd") if isinstance(data.get("cwd"), str) else None
+    root = root or os.environ.get("CLAUDE_PROJECT_DIR") or "."
+    # In every mode, and for the call's own folder too (CLDDEV-372).
+    spelled = tool in TOOLS and scope_data.spelling_refusal([root, *targets(data)], os.path.abspath(root))
+    if spelled:
+        return _deny([f"SCOPE GUARD: refused this {tool} call -- {spelled}.", _SPELL_IT])
     # The run-approval stores (only while a class is on), judged like the trust refusal,
     # before the mode.
     held = _store_held(data)
@@ -3234,8 +3241,6 @@ def decide(data):
         how = "" if trust == scope_moves.FETCH_REFUSAL else (
             "  Trust is given by the owner in a terminal: `python3 verify_trust.py approve --root <repo>`.")
         return _deny([f"SCOPE GUARD: refused this {tool} call -- {trust}.", *filter(None, [how]), *more])
-    root = data.get("cwd") if isinstance(data.get("cwd"), str) else None
-    root = root or os.environ.get("CLAUDE_PROJECT_DIR") or "."
     top = crew_ticket.toplevel(root)
     if not top:
         return 0

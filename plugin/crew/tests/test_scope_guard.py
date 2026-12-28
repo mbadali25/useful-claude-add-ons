@@ -883,3 +883,135 @@ def test_the_gates_marker_is_refused_with_no_ticket_in_every_mode(tmp_path, mode
     code, _, err = _guard("module", repo, edit(repo, repo / ".crew" / ".verify-verified-at"))
 
     assert (code, "approval/ledger state" in err) == (2, True)
+
+
+# --- targets spelled another way (CLDDEV-372) -------------------------------------
+
+_EDIT_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
+
+
+def _spellings(path):
+    """Other spellings of one absolute Windows path."""
+    path = str(path)
+    drive, rest = path[0], path[2:]
+    share = drive + "$" + rest
+    return {
+        "prefix": "\\\\?\\" + path,
+        "prefix-slashes": "//?/" + path.replace("\\", "/"),
+        "prefix-single": "\\??\\" + path,
+        "device": "\\\\.\\" + path,
+        "device-slashes": "//./" + path[3:].replace("\\", "/"),
+        "prefix-share": "\\\\?\\UNC\\localhost\\" + share,
+        "share": "\\\\localhost\\" + share,
+        "share-slashes": "//LOCALHOST/" + share.replace("\\", "/"),
+        "share-address": "\\\\127.0.0.1\\" + share,
+        "share-other-host": "\\\\some-host\\" + share,
+        "share-dotted": "\\\\some-host\\.\\" + share,
+        "share-named": "\\\\localhost\\Users" + rest,
+        "leading-space": " \\\\?\\" + path,
+        "suffix": path + "::$DATA",
+        "suffix-named": path + ":x",
+        "suffix-folder": path.replace("\\", "::$INDEX_ALLOCATION\\", 2).replace(
+            "::$INDEX_ALLOCATION\\", "\\", 1),
+    }
+
+
+_SPELLED = tuple(_spellings("C:\\r\\x"))
+
+
+@pytest.fixture(name="as_windows")
+def _as_windows(monkeypatch):
+    import scope_data  # pylint: disable=import-outside-toplevel
+    monkeypatch.setattr(scope_data, "WINDOWS", True)
+
+
+def _decide(payload):
+    import scope_guard  # pylint: disable=import-outside-toplevel
+    return scope_guard.decide(payload)
+
+
+@pytest.mark.parametrize("tool", _EDIT_TOOLS)
+@pytest.mark.parametrize("spelled", _SPELLED)
+def test_an_alternative_spelling_of_a_protected_path_is_refused(
+        tmp_path, as_windows, capsys, spelled, tool):  # pylint: disable=unused-argument
+    """Must-block, on every host: the text alone decides."""
+    repo = make_repo(tmp_path, mode="block")
+    target = _spellings("C:\\r\\.git\\crew\\active")[spelled]
+
+    code = _decide(edit(repo, target, tool))
+
+    assert (code, "ordinary path" in capsys.readouterr().err) == (2, True)
+
+
+@pytest.mark.parametrize("mode", ["off", "report", None])
+@pytest.mark.parametrize("spelled", ["prefix", "share", "suffix"])
+def test_an_alternative_spelling_is_refused_in_every_mode(
+        tmp_path, as_windows, spelled, mode):  # pylint: disable=unused-argument
+    """The trust check runs in every mode, so this check does too."""
+    repo = make_repo(tmp_path, mode=mode)
+
+    assert _decide(edit(repo, _spellings("C:\\r\\x.json")[spelled])) == 2
+
+
+@pytest.mark.skipif(os.name != "nt", reason="needs Windows path rules")
+@pytest.mark.parametrize("tool", _EDIT_TOOLS)
+@pytest.mark.parametrize("spelled", _SPELLED)
+@pytest.mark.parametrize("rel", [".git/crew/active", ".crew/.scope-base", "other/keep.py"])
+def test_an_alternative_spelling_is_refused_through_the_hook(repo, rel, spelled, tool):
+    ready(repo)
+
+    code, _, _ = _guard("module", repo, edit(repo, _spellings(repo.joinpath(*rel.split("/")))[spelled], tool))
+
+    assert code == 2
+
+
+@pytest.mark.skipif(os.name != "nt", reason="needs Windows path rules")
+@pytest.mark.parametrize("spelled", ["prefix", "share"])
+@pytest.mark.parametrize("target", ["plain", "relative"])
+def test_a_folder_spelled_another_way_does_not_clear_a_protected_path(repo, capsys, spelled, target):
+    """The same comparison, with the call's folder spelled the other way."""
+    payload = edit(repo, repo / ".crew" / ".scope-base" if target == "plain" else ".crew/.scope-base")
+    payload["cwd"] = _spellings(repo)[spelled]
+
+    code = _decide(payload)
+
+    assert (code, "ordinary path" in capsys.readouterr().err) == (2, True)
+
+
+def test_a_folder_spelled_another_way_is_refused(tmp_path, as_windows, capsys):  # pylint: disable=unused-argument
+    """The same, on every host. The target is an ordinary path, so only the folder can refuse it."""
+    payload = edit(tmp_path, "C:\\r\\x.py")
+    payload["cwd"] = _spellings("C:\\r")["prefix"]
+
+    code = _decide(payload)
+
+    assert (code, "ordinary path" in capsys.readouterr().err) == (2, True)
+
+
+@pytest.mark.parametrize("tool", _EDIT_TOOLS)
+def test_an_ordinary_spelling_is_still_allowed(tmp_path, as_windows, tool):  # pylint: disable=unused-argument
+    """Must-allow: in Touch, in Touch by a relative path, and outside the worktree."""
+    repo = make_repo(tmp_path, mode="block")
+    ready(repo)
+
+    codes = [_decide(edit(repo, target, tool))
+             for target in (repo / "src" / "app.py", "src/app.py", tmp_path / "elsewhere.txt")]
+
+    assert codes == [0, 0, 0]
+
+
+@pytest.mark.parametrize("path", [
+    "C:\\r\\src\\app.py", "c:/r/src/app.py", "src/app.py", "..\\x.py", "C:x.py", "/r/x.py",
+    "\\\\nas\\team\\r\\x.py", "\\\\nas\\team$\\r\\x.py", "//wsl.localhost/Ubuntu/home/u/x.py",
+    "\\\\wsl$\\Ubuntu\\home\\u\\x.py", "C:\\r\\c$\\x.py", "C:\\r\\[id]\\a b\\\u00e9.py"])
+def test_an_ordinary_path_has_no_spelling_refusal(as_windows, path):  # pylint: disable=unused-argument
+    import scope_data  # pylint: disable=import-outside-toplevel
+
+    assert scope_data.spelling_refusal([path], "C:\\r") is None
+
+
+def test_a_colon_in_a_name_is_ordinary_off_windows(monkeypatch):
+    import scope_data  # pylint: disable=import-outside-toplevel
+    monkeypatch.setattr(scope_data, "WINDOWS", False)
+
+    assert scope_data.spelling_refusal(["/r/a:b.txt"], "/r") is None

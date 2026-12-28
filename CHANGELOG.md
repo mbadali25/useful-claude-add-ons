@@ -302,6 +302,13 @@ read entries under any `## [` heading.
 - crew 2.0.29: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 after main moved to 2.0.36; the change is recorded under crew 2.0.38.
 - crew 2.0.37: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 because the CLDDEV-332 providers branch already holds 2.0.37; the change is recorded under crew 2.0.38.
 
+### Fixed - crew 2.0.83 - CLDDEV-372: the scope guard asks for ordinary file paths
+
+- **Summary.** On Windows the scope guard now refuses a file edit whose path is not written as an ordinary path, and says how to write it.
+- An ordinary path is a drive letter or a network share, then its folders. The folder the session works in must be one too. This applies in every `scope.mode`; Linux and macOS are unchanged.
+- Limit: a session whose folder is on an administrative share has its edits refused; open the folder by a drive letter or a named share.
+- `plugin/crew/hooks/scripts/scope_data.py` (`spelling_refusal`), `scope_guard.py`; tests in `test_scope_guard.py`, mutations in `sabotage_scope.py`.
+
 ### Fixed - crew 2.0.77 - CLDDEV-356: the machine config can be read with jq
 
 - **Summary.** The scope guard no longer refuses a Bash command that only reads the machine crew config with `jq`, alone or piped to another read-only program.
