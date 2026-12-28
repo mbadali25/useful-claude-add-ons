@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.93 - CLDDEV-373**: The scope guard says when git cannot answer. When git cannot answer in a project with the scope guard on, file edits are now refused with a message saying so.
 - **crew 2.0.88 - CLDDEV-372**: The scope guard asks for ordinary file paths. On Windows the scope guard now refuses a file edit whose path is not written as an ordinary path, and says how to write it.
-- **crew 2.0.86 - CLDDEV-379**: The environment guard checks more PowerShell command forms. With the environment guard on, some PowerShell lines it allowed before are now checked further and can be refused.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

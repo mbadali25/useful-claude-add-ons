@@ -13,6 +13,7 @@ import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
 import crew_ticket
+from review_fixtures import git
 from scope_fixtures import (FLAVOUR_MATRIX, FLAVOURS, common_dir, edit, make_repo,
                             make_ticket, ready, run_hook)
 
@@ -1047,3 +1048,95 @@ def test_an_edit_with_an_empty_field_is_judged_as_before(tmp_path, extra):
     payload["tool_input"].update(extra)
 
     assert _guard("module", repo, payload)[0] == 0
+
+
+# --- git gives no answer (CLDDEV-373) -------------------------------------------
+
+
+def _silence_git(monkeypatch, tmp_path):
+    """Every `git rev-parse` in the hook fails, as for a timeout or a refused folder."""
+    monkeypatch.setenv("GIT_DIR", str(tmp_path / "no-such-git-dir"))
+
+
+@pytest.mark.parametrize("flavour", FLAVOUR_MATRIX)
+@pytest.mark.parametrize("rel", [".git/crew/x.json", "other/keep.py", "src/app.py"])
+def test_a_git_failure_is_not_read_as_no_repository(flavour, repo, tmp_path, monkeypatch, rel):
+    ready(repo)
+    _silence_git(monkeypatch, tmp_path)
+
+    code, _, err = _guard(flavour, repo, edit(repo, repo / rel))
+
+    assert (code, "git could not tell" in err) == (2, True)
+
+
+@pytest.mark.parametrize("mode", ["report", "block", "auto"])
+@pytest.mark.parametrize("tool", _EDIT_TOOLS)
+def test_a_git_failure_refuses_every_edit_tool_while_the_guard_is_on(tmp_path, monkeypatch, tool, mode):
+    repo = make_repo(tmp_path, mode=mode)
+    _silence_git(monkeypatch, tmp_path)
+
+    code, _, err = _guard("module", repo, edit(repo, repo / "src" / "app.py", tool))
+
+    assert (code, "git could not tell" in err) == (2, True)
+
+
+@pytest.mark.parametrize("mode", ["off", None])
+def test_a_git_failure_changes_nothing_while_the_guard_is_off(tmp_path, monkeypatch, mode):
+    repo = make_repo(tmp_path, mode=mode)
+    _silence_git(monkeypatch, tmp_path)
+
+    assert _guard("module", repo, edit(repo, repo / "src" / "app.py"))[0] == 0
+
+
+def test_a_folder_that_is_not_a_repository_is_allowed(tmp_path):
+    plain = tmp_path / "plain"
+    (plain / ".crew").mkdir(parents=True)
+    (plain / ".crew" / "config.json").write_text('{"scope": {"mode": "block"}}', encoding="utf-8")
+
+    assert _guard("module", plain, edit(plain, plain / "a.py"))[0] == 0
+
+
+def test_a_git_failure_is_seen_from_a_folder_below_the_top(repo, tmp_path, monkeypatch):
+    _silence_git(monkeypatch, tmp_path)
+
+    code, _, err = _guard("module", repo / "src", edit(repo / "src", repo / "src" / "app.py"))
+
+    assert (code, "git could not tell" in err) == (2, True)
+
+
+@pytest.mark.parametrize("mode, expected", [("block", 2), ("off", 0)])
+def test_a_git_failure_in_a_linked_worktree_reads_the_main_checkouts_mode(tmp_path, monkeypatch, mode, expected):
+    repo = make_repo(tmp_path, mode=mode)
+    lane = tmp_path / "lane"
+    git(repo, "worktree", "add", "-q", "-b", "lane", str(lane))
+    _silence_git(monkeypatch, tmp_path)
+
+    assert _guard("module", lane, edit(lane, lane / "src" / "app.py"))[0] == expected
+
+
+@pytest.mark.parametrize("command, expected", [
+    ("ls src", 0), ("python3 -m pytest -q", 0), ("git status", 0),
+    ("python3 crew_ticket.py approve --ticket T-1", 2), ("echo x > .git/crew/a.json", 2)])
+def test_a_git_failure_leaves_shell_commands_judged(repo, tmp_path, monkeypatch, command, expected):
+    _silence_git(monkeypatch, tmp_path)
+    payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(repo)}
+
+    assert _guard("module", repo, payload)[0] == expected
+
+
+def test_a_git_failure_with_an_unreadable_payload_is_refused(repo, tmp_path, monkeypatch):
+    _silence_git(monkeypatch, tmp_path)
+
+    assert _guard("module", repo, b"{not json")[0] == 2
+
+
+def test_an_error_while_git_gives_no_answer_is_refused_from_below_the_top(repo, monkeypatch):
+    import scope_guard  # pylint: disable=import-outside-toplevel
+
+    monkeypatch.setattr(crew_ticket, "toplevel", lambda _root: None)
+    monkeypatch.setattr(crew_ticket, "without_git", lambda *_args: 1 / 0)
+    payload = edit(repo / "src", repo / "src" / "app.py")
+    monkeypatch.setattr(scope_guard, "_read_payload", lambda: payload)
+    monkeypatch.setattr(crew_ticket, "memoize_git", lambda: None)
+
+    assert scope_guard.main() == 2

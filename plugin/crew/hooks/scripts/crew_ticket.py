@@ -1264,7 +1264,11 @@ def active_ticket(root):
 def configured_mode(top):
     """(value, why). `value` is one of MODES; a corrupt config or an unknown
     value is `block`, with the reason."""
-    path = crew_common.repo_config_file(top, "config.json")
+    return _mode_in(crew_common.repo_config_file(top, "config.json"))
+
+
+def _mode_in(path):
+    """`configured_mode` for the config file at `path`."""
     data, state = _read_json(path)
     if state == "absent":
         return "off", "no .crew/config.json"
@@ -1281,6 +1285,87 @@ def configured_mode(top):
     if value not in MODES:
         return "block", f"scope.mode {value!r} is not one of {'/'.join(MODES)}; failing closed"
     return value, f"scope.mode is {value}"
+
+
+# --- git gave no answer (CLDDEV-373) -----------------------------------------------------
+# `toplevel` is None both outside a repository and when git could not answer (a timeout, no
+# git, a folder it refuses). These tell the two apart from the files alone, asking git nothing.
+
+def _has_git_entry(folder):
+    try:
+        os.lstat(os.path.join(folder, ".git"))
+    except (FileNotFoundError, NotADirectoryError, ValueError):
+        return False
+    except OSError:
+        return True  # could not tell: taken as present
+    return True
+
+
+def _config_folder(folder):
+    """(the folder whose `.crew/config.json` speaks for `folder`, its git common dir): for a
+    linked worktree with no config of its own, the main checkout. (None, None): could not tell."""
+    entry = os.path.join(folder, ".git")
+    if os.path.isdir(entry):
+        return folder, entry
+    read = crew_common._read_regular  # pylint: disable=protected-access
+    try:
+        line = read(entry).decode("utf-8").strip()
+        if not line.startswith("gitdir:"):
+            return folder, entry
+        git_dir = os.path.join(folder, line[len("gitdir:"):].strip())
+        try:
+            named = read(os.path.join(git_dir, "commondir")).decode("utf-8").rstrip("\r\n")
+        except FileNotFoundError:
+            return folder, git_dir
+        common = os.path.realpath(os.path.join(git_dir, named))
+    except (OSError, UnicodeDecodeError, ValueError, AttributeError):  # AttributeError: not a file
+        return None, None
+    own = any(os.path.lexists(os.path.join(folder, ".crew", name)) for name in crew_common.CONFIG_NAMES)
+    if own or os.path.basename(common) != ".git":
+        return folder, common
+    return os.path.dirname(common), common
+
+
+def armed_without_git(root):
+    """(folder, git common dir) for the first folder at or above `root` that holds a `.git`
+    entry and whose config has the scope guard on, or cannot be followed; else None."""
+    for start in dict.fromkeys((os.path.abspath(root), os.path.realpath(root))):
+        folder, below = start, None
+        while folder != below:
+            if _has_git_entry(folder):
+                speaks, common = _config_folder(folder)
+                if speaks is None or _mode_in(os.path.join(speaks, ".crew", "config.json"))[0] != "off":
+                    return folder, common
+            folder, below = os.path.dirname(folder), folder
+    return None
+
+
+def mode_at(root):
+    """The configured scope mode for `root`; `block` when git gives no answer and the files
+    say the guard is on."""
+    top = toplevel(root)
+    if not top and armed_without_git(root):
+        return "block"
+    return configured_mode(top or root)[0]
+
+
+def without_git(data, root, judge):
+    """The scope guard's refusal lines for a call git gave no answer about, or None. An edit
+    is refused; a shell command is judged by `judge` (`scope_guard.shell_refusal`) with no
+    worktree top, so it releases nothing that needs one."""
+    held = armed_without_git(root)
+    if not held:
+        return None
+    folder, common = held
+    tool, said = data.get("tool_name"), "git could not tell what this folder is"
+    see = f'  Run `git -C "{folder}" rev-parse --show-toplevel` in a terminal to see why.'
+    if tool in ("Bash", "PowerShell"):
+        tool_input = data.get("tool_input")
+        command = tool_input.get("command") if isinstance(tool_input, dict) else None
+        reason = judge(command, common, None, data.get("agent_type"), tool)
+        return None if reason is None else [f"SCOPE GUARD: refused this {tool} command -- {reason} ({said}).", see]
+    return [f"SCOPE GUARD: refused this {tool} call -- {said}, so approval, ticket scope and crew state "
+            "cannot be judged, and scope.mode is on.", see]
 
 
 def effective_mode(root, ticket):

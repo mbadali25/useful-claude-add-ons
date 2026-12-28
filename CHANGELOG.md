@@ -328,6 +328,13 @@ read entries under any `## [` heading.
 - crew 2.0.29: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 after main moved to 2.0.36; the change is recorded under crew 2.0.38.
 - crew 2.0.37: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 because the CLDDEV-332 providers branch already holds 2.0.37; the change is recorded under crew 2.0.38.
 
+### Fixed - crew 2.0.93 - CLDDEV-373: the scope guard says when git cannot answer
+
+- **Summary.** When git cannot answer in a project with the scope guard on, file edits are now refused with a message saying so.
+- A folder that is not a repository, and a project with `scope.mode` off, are unchanged. Shell commands are judged as they are with git answering.
+- Limit: this holds until git answers again, so a folder git refuses to read has its edits refused until that is fixed in a terminal.
+- `plugin/crew/hooks/scripts/crew_ticket.py` (`without_git`), `scope_guard.py`; tests in `test_scope_guard.py`, mutations in `sabotage_scope.py`.
+
 ### Fixed - crew 2.0.88 - CLDDEV-372: the scope guard asks for ordinary file paths
 
 - **Summary.** On Windows the scope guard now refuses a file edit whose path is not written as an ordinary path, and says how to write it.
