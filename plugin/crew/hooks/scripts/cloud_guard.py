@@ -229,7 +229,7 @@ _READING = {"left": float("inf")}
 # CLDDEV-367: the further readings one command may ask for. Each is one more
 # for a script nested in a script; a few levels of nesting double it each time.
 REREADS = 64
-_REREADING = {"left": REREADS}
+_REREADING = {"left": REREADS, "wanted": True}
 
 
 def _spend(chars):
@@ -3047,7 +3047,9 @@ def scan(shell, text, env=None, depth=0, ctx=None, seq=None):
     further reading, which only add to them."""
     if depth == 0:
         _REREADING["left"] = REREADS
-    again = shell == "powershell" and isinstance(text, str) and depth <= MAX_DEPTH
+        # Asked of the whole command: nothing nested in one turned down is read again.
+        _REREADING["wanted"] = isinstance(text, str) and crew_psreread.wanted(text)
+    again = _REREADING["wanted"] and shell == "powershell" and isinstance(text, str) and depth <= MAX_DEPTH
     before = None if ctx is None or not again else dict(ctx, unsure=list(ctx.get("unsure", ())))
     findings = _scan(shell, text, env, depth, ctx, seq)
     if again:

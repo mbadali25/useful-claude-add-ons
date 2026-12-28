@@ -564,7 +564,8 @@ level `scan` also judges the text of a here-document that has no end line.
 `cloud_guard.scan` is `_scan` plus, for PowerShell, `_reread`: the one copy `crew_psreread.plain` makes (one
 pass, same length, comments blank, doubtful quoting plain) is judged, when `_ps_commands` reads it to run
 something else, from the `ctx` of before the ordinary reading, as a command of its own, and only new
-findings are added; `REREADS` bounds scripts nested in scripts. Suites
+findings are added; `REREADS` bounds scripts nested in scripts. `crew_psreread.wanted` makes no copy of
+a command over `LIMIT` characters, with more than `GROUPS` `(`, or holding `--%`. Suites
 `plugin/crew/tests/test_cloud_guard_reread.py` and `test_cloud_guard_reread_corpus.py` (every tracked `.ps1`
 gets no refusal the ordinary reading does not give), mutations `plugin/crew/tests/reread_mutations.py`.
 

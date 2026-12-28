@@ -9,9 +9,19 @@ taken for anything else. Where nothing differs there is no further reading.
 The caller adds what the copy holds to what the ordinary reading found, so this
 can only add a refusal. It is one pass with a stack of its own: its work grows
 with the length of the text, never with how many doubtful places there are.
+No copy is made of a text `wanted` turns down; the ordinary reading is then the
+whole judgement.
 """
 import re
 
+# The longest text copied. Typed commands are far shorter (the longest ordinary
+# command in the guard suites is under 1500 characters).
+LIMIT = 4_096
+# The most `(` in a text that is copied: reading many of them, one inside
+# another, costs far more than their length.
+GROUPS = 64
+# The longest unfinished word that is looked back over.
+_WORD_CHARS = 200
 # The only blanks `_lex_ps` takes as ending a word; PowerShell takes more.
 _BLANK = " \t\n"
 # What ends a word, so that a `#` after it starts a comment.
@@ -29,7 +39,6 @@ _ASSIGNED_CHARS = 200
 _MEMBER = re.compile(r"\$[\w:]+(?:\.\w+|\[[^\]\n]{0,80}\])+")
 _VALUE = re.compile(r"\$[\w:]+|\d+")
 _LABEL = re.compile(r":[^\W\d]\w{0,200}['\"]")
-_VERBATIM_MARKS ="'`#<$@(){};&"
 
 
 class _Walk:
@@ -43,6 +52,7 @@ class _Walk:
         self.word = None  # where the unfinished word starts
         self.quoted = False  # the word is so far one quoted string
         self.heres = 0  # the `@"` here-strings that are open
+        self.unbraced = False  # a `${` found no end: no later one does
 
     def fill(self, start, stop, char="x"):
         self.out[start:stop] = char * (min(stop, len(self.text)) - start)
@@ -69,8 +79,9 @@ class _Walk:
     def braced(self):
         """`${...}` at `at`: a name that is not plain, or one a `#` follows,
         is made into a plain variable."""
-        found = _BRACED.match(self.text, self.at)
+        found = None if self.unbraced else _BRACED.match(self.text, self.at)
         if found is None:
+            self.unbraced = True
             return False
         stop = found.end()
         if not _PLAIN_NAME.fullmatch(found.group(0)) or self.text.startswith(("#", "<#"), stop):
@@ -116,6 +127,8 @@ class _Walk:
         """Is the `#` at `at` the start of a comment?"""
         if self.word is None or self.quoted:
             return True
+        if self.at - self.word > _WORD_CHARS:
+            return False
         word = self.text[self.word:self.at]
         if _MEMBER.fullmatch(word):
             return True
@@ -128,12 +141,6 @@ class _Walk:
         """No command stands before `at`, so nothing there is its argument."""
         before = self.text[max(0, at - _ASSIGNED_CHARS):at].rstrip(" \t")
         return not before or before[-1] in _OPENS
-
-    def takes_token(self, at):
-        """`--%` is the token after a command, or after the call operator; alone
-        at the start of a statement it is two operators."""
-        before = self.text[max(0, at - _ASSIGNED_CHARS):at].rstrip(" \t")
-        return not self.starts_statement(at) or (before.endswith("&") and not before.endswith("&&"))
 
     def open_group(self, at):
         """The `(` at `at`. A `$(` glued to a word leaves that word going after
@@ -183,8 +190,6 @@ class _Walk:
             else:
                 self.fill(at, at + 1)
                 self.at = at + 1
-        elif text.startswith("--%", at) and self.word is None and self.takes_token(at):
-            self.verbatim()
         elif text.startswith("$$", at):
             if text.startswith("(", at + 2):
                 self.fill(at, at + 2)
@@ -253,7 +258,8 @@ class _Walk:
     def backtick(self):
         text, at = self.text, self.at
         following = text[at + 1:at + 2]
-        if self.word is not None and text[self.word] == "-" and ":" not in text[self.word:at]:
+        if (self.word is not None and text[self.word] == "-"
+                and at - self.word <= _WORD_CHARS and ":" not in text[self.word:at]):
             self.fill(at, at + 1)  # a parameter's name: it escapes nothing
             self.at = at + 1
             return
@@ -263,23 +269,6 @@ class _Walk:
             return
         self.part(at)
         self.at = at + 2
-
-    def verbatim(self):
-        """After `--%`, up to a pipe, `&&` or the line's end, a quote is a
-        character; a double quote only groups."""
-        text, at, grouped = self.text, self.at + 3, False
-        while at < len(text) and text[at] != "\n":
-            if not grouped and (text[at] == "|" or text.startswith("&&", at)):
-                break
-            if text[at] == '"':
-                grouped = not grouped
-                self.out[at] = " "
-            elif text[at] in _VERBATIM_MARKS or text[at] == "|":
-                self.out[at] = "x"
-            at += 1
-        self.end()
-        self.at = at + 2 if text.startswith("&&", at) else at + 1
-        self.at = min(self.at, len(text)) if at < len(text) else len(text)
 
     def label(self):
         """A label, `:name`, takes a quote glued to it as it stands. Any other
@@ -327,7 +316,15 @@ class _Walk:
             self.at = eol
 
 
+def wanted(text):
+    """May `text` be copied? Not where it is long, where it opens many groups,
+    nor where it holds the stop-parsing token."""
+    return len(text) <= LIMIT and text.count("(") <= GROUPS and "--%" not in text
+
+
 def plain(text):
-    """The copy of `text` to judge beside it, or None where it would be the same."""
+    """The copy of `text` to judge beside it, or None where there is none to make."""
+    if not wanted(text):
+        return None
     out = _Walk(text).run()
     return None if out == text else out

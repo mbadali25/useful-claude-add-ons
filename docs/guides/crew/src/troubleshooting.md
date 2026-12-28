@@ -1098,7 +1098,8 @@ it *would* refuse before enforcing with `"block"`.
 - **A PowerShell command is refused for text that looks quoted or commented.** Where crew cannot be
   sure a string or a comment ends where PowerShell ends it, the guard also judges a copy of the text
   with comments blanked and that quoting made plain; this only adds refusals. Read the command for a
-  guarded operation that the quoting may not keep inside a string.
+  guarded operation that the quoting may not keep inside a string. A command over 4096 characters,
+  with more than 64 `(`, or holding `--%` is judged as written only.
 
 - **SQL text that merely looks destructive is not blocked.** `DROP`/`TRUNCATE` inside a string
   literal or a comment does not count: the guard strips literals and comments before matching, read
