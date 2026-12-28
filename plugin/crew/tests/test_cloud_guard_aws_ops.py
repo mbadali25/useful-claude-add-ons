@@ -1,0 +1,129 @@
+"""CLDDEV-377: AWS operations that destroy under another word than delete,
+terminate or purge, and the AWS PowerShell remove cmdlets.
+
+The must-block and must-allow rows, the identity rows, and the check that each
+mutation in `cloud_ops_mutations.py` still names one place in the guard. Python
+driver only: the wrappers are `test_cloud_guard.py`'s subject. Nothing here runs
+aws or PowerShell -- the guard only reads the command text.
+"""
+# pylint: disable=protected-access
+import os
+
+import pytest
+
+import test_cloud_guard as base
+
+import cloud_ops_mutations
+
+CMDLETS = (
+    "Remove-S3Object", "Remove-S3Bucket", "Remove-EC2Instance", "Remove-EC2Volume",
+    "Remove-EC2Snapshot", "Remove-EC2Address", "Unregister-EC2Image",
+    "Remove-ECRImageBatch", "Remove-ECRRepository", "Request-KMSKeyDeletion",
+    "Remove-RDSDBInstance", "Remove-RDSDBCluster", "Remove-DDBTable",
+    "Remove-CFNStack", "Remove-LMFunction", "Remove-SECSecret")
+OPERATIONS = (
+    ("ecr", "batch-delete-image"), ("kms", "schedule-key-deletion"),
+    ("ec2", "deregister-image"), ("ec2", "release-address"),
+    ("ec2", "release-hosts"))
+TOOLS = ("Bash", "PowerShell")
+
+
+def _cases():
+    block, allow = [], []
+    for name in CMDLETS:
+        ps = "PowerShell"
+        block += [(ps, f"{name} -Force"), (ps, f"& '{name}' -Force"),
+                  (ps, f"{name} -?; {name} -Force"),
+                  (ps, f"{name} -WhatIf; {name} -Force"),
+                  (ps, f"{name} -WhatIf:$false")]
+        allow += [(ps, f"'{name}' | Set-Clipboard"), (ps, f"$h = @{{ '{name}' = 1 }}"),
+                  (ps, f"switch ($c) {{ '{name}' {{ 1 }} }}"), (ps, f'"{name}" | Set-Clipboard'),
+                  (ps, f"$a = @('{name}', 'x')"), (ps, f"$x = '{name}'"),
+                  (ps, f"{name} -?"), (ps, f"{name} -Force -WhatIf")]
+    for tool in TOOLS:
+        for service, verb in OPERATIONS:
+            real = f"aws {service} {verb}"
+            block += [(tool, f"{real} --x y"), (tool, f"{real} help; {real} --x y"),
+                      (tool, f"{real} --x help --no-cli-pager"),
+                      (tool, f"{real} --generate-cli-skeleton; {real} --x y")]
+            allow += [(tool, f"{real} help"), (tool, f"{real} help --no-cli-pager"),
+                      (tool, f"{real} help --region us-east-1"),
+                      (tool, f"{real} --generate-cli-skeleton")]
+        block.append((tool, "aws --region eu-west-1 ec2 release-address --allocation-id a"))
+        allow += [(tool, command) for command in (
+            "aws ecr describe-images --repository-name r", "aws ecr batch-get-image --repository-name r",
+            "aws kms describe-key --key-id k", "aws kms cancel-key-deletion --key-id k",
+            "aws ec2 describe-addresses",
+            "aws elbv2 deregister-targets --target-group-arn a --targets Id=i",
+            "aws ec2 deregister-image --image-id ami-1 --dry-run")]
+    block += [("Bash", "cat ids | xargs -n1 aws ec2 deregister-image --image-id"),
+              ("Bash", "aws ec2 deregister-image --image-id help")]
+    # Each of these hands `-WhatIf` or `-?` over as a value, or is not one, and removes.
+    block += [("PowerShell", command) for command in (
+        "Remove-S3Object -Key: -WhatIf", "Remove-S3Object -Key a, -WhatIf",
+        "Remove-S3Object -- -WhatIf", "Remove-S3Object --% -WhatIf",
+        "Remove-S3Object \u2013- -WhatIf", "Remove-S3Object -Key '-WhatIf'",
+        "Remove-S3Object -Key (Get-Key -WhatIf)", "Remove-S3Object -WhatIf:$false -WhatIf",
+        "Remove-S3Object -Key: -?", "Remove-S3Object -Key '-?'", "Remove-S3Object -- -?",
+        "$r=&'Remove-S3Object' -Force", "Write-Output (& 'Remove-S3Object' -Force)",
+        "if ($t) { & 'Remove-S3Object' -Force }", "Remove`-S3Object -Force",
+        "'x' | Remove-S3Object -Force", "Get-S3Object -BucketName b | Remove-S3Object -Force")]
+    # A valued parameter straight before `-WhatIf` is an error: nothing runs.
+    allow += [("PowerShell", command) for command in (
+        "Remove-S3Object -BucketName b -Key -WhatIf",
+        "Remove-S3Bucket -BucketName b -DeleteBucketContent -WhatIf",
+        "Remove-ECRRepository -RepositoryName r -IgnoreExistingImages -WhatIf",
+        "Remove-RDSDBInstance -DBInstanceIdentifier d -SkipFinalSnapshot $true -WhatIf",
+        "Remove-RDSDBInstance -DBInstanceIdentifier d -SkipFinalSnapshot -WhatIf",
+        "Request-KMSKeyDeletion -Force -?", "Get-Help Remove-EC2Instance",
+        "Select-String -Path x.ps1 -Pattern Remove-S3Object", "Get-S3Object -BucketName b",
+        "Remove-S3TempFolder -Path x")]
+    allow.append(("Bash", "grep -rn schedule-key-deletion scripts/"))
+    return block, allow
+
+
+BLOCK, ALLOW = _cases()
+
+
+def _identity_cases():
+    cases = [("cmdlet-unknown", "PowerShell", "Remove-S3Object -BucketName b -Key k",
+              base.PINNED, "ask")]
+    for policy in ("allow", "ask"):
+        regions = {"guards": {"cloudGuard": "block", "cloudDestructive": policy},
+                   "cloud": {"awsRegions": ["eu-*"]}}
+        for service, verb in OPERATIONS:
+            cases.append((f"region-{policy}-{verb}", "Bash",
+                          f"aws --profile p --region us-east-1 {service} {verb} --x y",
+                          regions, "deny"))
+        cases.append((f"region-{policy}-xargs", "Bash",
+                      "cat ids | xargs -n1 aws --profile p --region us-east-1 "
+                      "ec2 deregister-image --image-id", regions, "deny"))
+    return cases
+
+
+IDENTITY = _identity_cases()
+
+
+@pytest.mark.parametrize("tool,command", BLOCK)
+def test_must_block(tmp_path, tool, command):
+    base._block("python", tmp_path, ("", tool, command, "cloudDestructive"))
+
+
+@pytest.mark.parametrize("tool,command", ALLOW)
+def test_must_allow(tmp_path, tool, command):
+    base._allow("python", tmp_path, ("", tool, command))
+
+
+@pytest.mark.parametrize("name,tool,command,config,want", IDENTITY,
+                         ids=[case[0] for case in IDENTITY])
+def test_an_added_operation_is_never_judged_more_leniently(tmp_path, name, tool, command,
+                                                          config, want):
+    base._identity("python", tmp_path, (name, tool, command, config, base.PERMISSIVE_GLOBAL,
+                                        {}, want, "cloudIdentity"))
+
+
+def test_every_mutation_names_one_place_in_the_guard():
+    with open(os.path.join(base._SCRIPTS, "cloud_guard.py"), encoding="utf-8") as handle:
+        source = handle.read()
+    for label, _target, find, _replace, _test in cloud_ops_mutations.CLOUD_OPS_MUTATIONS:
+        assert source.count(find) == 1, label

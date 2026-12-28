@@ -45,8 +45,9 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 2.0.101: re-bump only - an earlier number on this branch, replaced by 2.0.104 (CLDDEV-377).
-- crew 2.0.100: re-bump only - first number on the CLDDEV-377 branch; the change is recorded under crew 2.0.104.
+- crew 2.0.104: re-bump only - an earlier number on this branch, replaced by 2.0.107 (CLDDEV-377).
+- crew 2.0.101: re-bump only - an earlier number on this branch, replaced by 2.0.107 (CLDDEV-377).
+- crew 2.0.100: re-bump only - first number on the CLDDEV-377 branch; the change is recorded under crew 2.0.107.
 - crew 2.0.97: re-bump only - an earlier number on this branch, replaced by 2.0.98 after main was merged in (CLDDEV-373).
 - crew 2.0.96: re-bump only - an earlier number on this branch, replaced by 2.0.98 (CLDDEV-373).
 - crew 2.0.95: re-bump only - an earlier number on this branch, replaced by 2.0.98 (CLDDEV-373).
@@ -337,7 +338,7 @@ read entries under any `## [` heading.
 - crew 2.0.91: re-bump only - an earlier number on this branch, replaced by 2.0.93 after review fixes (CLDDEV-380).
 - crew 2.0.92: re-bump only - an earlier number on this branch, replaced by 2.0.93 after a second review fix (CLDDEV-380).
 
-### Changed - crew 2.0.104: the cloud guard judges more AWS operations (CLDDEV-377)
+### Changed - crew 2.0.107: the cloud guard judges more AWS operations (CLDDEV-377)
 
 - **Summary.** With the cloud guard on, a few more AWS command line and AWS PowerShell operations are now held to `guards.cloudDestructive`.
 - The added operations are listed in `docs/crew/reference/11-configuration-reference.md`, along with what the guard does not judge. `help`, `--generate-cli-skeleton` and `--dry-run` for an added operation, `-?` and `-WhatIf` on an added cmdlet, and a cmdlet's name written as a quoted string are not held.

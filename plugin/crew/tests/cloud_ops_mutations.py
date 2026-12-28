@@ -1,0 +1,68 @@
+"""CLDDEV-377 mutations for the added AWS operations, in `sabotage.py`'s tuple shape.
+
+UNWIRED, as `arith_shift_mutations.py` is and for its reason: `sabotage*.py` is in the review harness and
+`cloud_guard.py` is not, so registering them there lands alone. Each anchor is kept unique by
+`test_cloud_guard_aws_ops.py`. To run them:
+
+    cd plugin/crew/tests && python3 -c "import sabotage, cloud_ops_mutations as m; \\
+        sabotage.MUTATIONS = m.CLOUD_OPS_MUTATIONS; raise SystemExit(sabotage.main())"
+"""
+import os
+
+GUARD = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                     "hooks", "scripts", "cloud_guard.py")
+_T = "tests/test_cloud_guard_aws_ops.py"
+_BLOCK = _T + "::test_must_block"
+_ALLOW = _T + "::test_must_allow"
+_IDENT = _T + "::test_an_added_operation_is_never_judged_more_leniently"
+
+CLOUD_OPS_MUTATIONS = (
+    ('cloud guard: aws batch-delete-* no longer destructive', GUARD,
+     '_AWS_BATCH_PREFIX = "batch-delete-"',
+     '_AWS_BATCH_PREFIX = "batch-delete-x"', _BLOCK),
+    ('cloud guard: ec2 deregister-image no longer destructive', GUARD,
+     '    ("ec2", "deregister-image"), ',
+     '    ', _BLOCK),
+    ('cloud guard: ec2 release-address no longer destructive', GUARD,
+     ' ("ec2", "release-address"),\n',
+     '\n', _BLOCK),
+    ('cloud guard: ec2 release-hosts no longer destructive', GUARD,
+     '    ("ec2", "release-hosts"), ',
+     '    ', _BLOCK),
+    ('cloud guard: kms schedule-key-deletion no longer destructive', GUARD,
+     ' ("kms", "schedule-key-deletion")))',
+     '))', _BLOCK),
+    ('cloud guard: aws <operation> help destructive', GUARD,
+     '    if words[2:] != ["help"]:\n',
+     '    if True:\n', _ALLOW),
+    ('cloud guard: aws skeleton destructive', GUARD,
+     '"--generate-cli-skeleton"',
+     '"--generate-cli-skeleton-x"', _ALLOW),
+    ('cloud guard: an added operation judged looser than before', GUARD,
+     '        if earlier[0] == "deny":\n',
+     '        if False:\n', _IDENT),
+    ('cloud guard: a quoted cmdlet name read as a call', GUARD,
+     '            found = [f for f in found if f.cloud != "awsps"]\n',
+     '            pass\n', _ALLOW),
+    ('cloud guard: a called quoted cmdlet read as a string', GUARD,
+     'not (cmd.called or cmd.after_amp):',
+     'True:', _BLOCK),
+    ('cloud guard: a quoted cmdlet after a single & read as a string', GUARD,
+     '            state["cur"].after_amp = True\n',
+     '            pass\n', _BLOCK),
+    ('cloud guard: AWS -WhatIf given as a value still exempt', GUARD,
+     '               and not (index and args[index - 1].endswith((":", ",")))\n',
+     '', _BLOCK),
+    ('cloud guard: AWS -WhatIf after -- still exempt', GUARD,
+     '        if plain == "--" or plain.startswith("--%"):\n',
+     '        if False:\n', _BLOCK),
+    ('cloud guard: AWS -WhatIf:$false beside -WhatIf exempt', GUARD,
+     '        if plain.startswith("-whatif:") and plain != "-whatif:$true":\n',
+     '        if False:\n', _BLOCK),
+    ('cloud guard: AWS PowerShell removals no longer recognised', GUARD,
+     '    if head in _AWSPS_REMOVES:\n',
+     '    if head in ():\n', _BLOCK),
+    ('cloud guard: AWS PowerShell -WhatIf destructive', GUARD,
+     '        if _awsps_runs_nothing(args):\n',
+     '        if False:\n', _ALLOW),
+)
