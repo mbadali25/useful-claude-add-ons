@@ -45,8 +45,17 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 2.0.85: re-bump only - number on the CLDDEV-372 branch before main (crew 2.0.84) was merged in; the change is recorded under crew 2.0.86.
-- crew 2.0.83: re-bump only - first number on the CLDDEV-372 branch (PR #1044, pushed, never on main); the change is recorded under crew 2.0.86.
+- crew 2.0.86: re-bump only - number on the CLDDEV-372 branch before main (crew 2.0.86, CLDDEV-379) was merged in; the change is recorded under crew 2.0.87.
+- crew 2.0.85: re-bump only - number on the CLDDEV-372 branch before main (crew 2.0.84) was merged in; the change is recorded under crew 2.0.87.
+- crew 2.0.83: re-bump only - first number on the CLDDEV-372 branch (PR #1044, pushed, never on main); the change is recorded under crew 2.0.87.
+- crew 2.0.85: re-bump only - an earlier number on this branch, replaced by 2.0.86 (CLDDEV-379).
+- crew 2.0.83: re-bump only - an earlier number on this branch, replaced by 2.0.86 (CLDDEV-379).
+- crew 2.0.82: re-bump only - an earlier number on this branch, replaced by 2.0.86 (CLDDEV-379).
+- crew 2.0.81: re-bump only - an earlier number on this branch, replaced by 2.0.86 (CLDDEV-379).
+- crew 2.0.79: re-bump only - an earlier number on this branch, replaced by 2.0.86 (CLDDEV-379).
+- crew 2.0.76: re-bump only - an earlier number on this branch, replaced by 2.0.86 (CLDDEV-379).
+- crew 2.0.75: re-bump only - an earlier number on this branch, replaced by 2.0.86 (CLDDEV-379).
+- crew 2.0.73: re-bump only - an earlier number on this branch, replaced by 2.0.86 (CLDDEV-379).
 - crew 2.0.83: re-bump only - number on the CLDDEV-367 branch before a test lint fix, pushed, never on main; the change is recorded under crew 2.0.84.
 - crew 2.0.80: re-bump only - number on the CLDDEV-367 branch before the further judgement's work was bounded, pushed, never on main; the change is recorded under crew 2.0.84.
 - crew 2.0.70: re-bump only - number on the CLDDEV-367 branch before main (crew 2.0.77) was merged in; the change is recorded under crew 2.0.84.
@@ -318,13 +327,19 @@ read entries under any `## [` heading.
 - crew 2.0.29: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 after main moved to 2.0.36; the change is recorded under crew 2.0.38.
 - crew 2.0.37: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 because the CLDDEV-332 providers branch already holds 2.0.37; the change is recorded under crew 2.0.38.
 
-### Fixed - crew 2.0.86 - CLDDEV-372: the scope guard asks for ordinary file paths
+### Fixed - crew 2.0.87 - CLDDEV-372: the scope guard asks for ordinary file paths
 
 - **Summary.** On Windows the scope guard now refuses a file edit whose path is not written as an ordinary path, and says how to write it.
 - An ordinary path is a drive letter, or a named share of another machine, then its folders. The folder the session works in must be one too. This applies in every `scope.mode`; Linux and macOS are unchanged.
 - Limit: a session whose folder is on an administrative share has its edits refused, and so has one on any share of the same machine. Open a local folder by its drive letter, and a folder on another machine by a named share.
 - An edit call whose paths the guard cannot read is refused in every `scope.mode`, as before.
 - `plugin/crew/hooks/scripts/scope_data.py` (`spelling_refusal`), `scope_guard.py`; tests in `test_scope_guard.py`, mutations in `sabotage_scope.py`.
+
+### Fixed - crew 2.0.86 - CLDDEV-379: the environment guard checks more PowerShell command forms
+
+- **Summary.** With the environment guard on, some PowerShell lines it allowed before are now checked further and can be refused.
+- Ordinary `if`, `while`, `do`, `param` and `function` statements stay allowed. Nothing the guard refused before is allowed now.
+- `plugin/crew/hooks/scripts/env_guard.py`; tests in `test_env_guard.py`; the crew README and configuration reference mention it.
 
 ### Fixed - crew 2.0.84 - CLDDEV-367: the cloud guard reads PowerShell a second time where its comments or quoting differ
 
