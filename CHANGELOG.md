@@ -44,13 +44,14 @@ still cut a dated `## [x.y.z]` heading above the entries it covers; `sync-update
 read entries under any `## [` heading.
 
 ## [Unreleased]
+- crew 2.0.110: re-bump only - review narrowed CLDDEV-356 and moved it to 2.0.111
 - crew 2.0.109: re-bump only - a lint and test fix on the CLDDEV-356 branch moved it to 2.0.110
 - crew 2.0.106: re-bump only - main was merged into the CLDDEV-334 branch
 
-### Fixed - crew 2.0.110 - CLDDEV-356: two false wildcard refusals
+### Fixed - crew 2.0.111 - CLDDEV-356: a false wildcard refusal on a parse-only statement
 
-- **Summary.** The scope guard no longer refuses a PowerShell command it can prove only reads, or a statement that only parses a PowerShell file.
-- The wildcard-script check is unchanged. Two proofs run only when it would refuse: a PowerShell command made of listed reading cmdlets and value methods, and the whole `[...Parser]::ParseFile(...)` statement in either shell. When neither can be proven, the refusal stands.
+- **Summary.** The scope guard no longer refuses a Bash `pwsh -Command` script for the statement that only parses a PowerShell file.
+- The wildcard-script check is unchanged, and PowerShell tool calls are judged as before. In Bash, a whole `[...Parser]::ParseFile(...)` statement inside the quoted script is not read as a script name. When the guard cannot establish that, the refusal stands.
 
 ### Changed - crew 2.0.107 - CLDDEV-334: two dead PowerShell twin entries removed from the hook table
 

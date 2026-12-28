@@ -961,18 +961,13 @@ in <code>wsl -d NAME -- bash -c '...'</code>. To run a loop or another script as
 else but read. After a <code>cd</code>, inside a loop or beside another program it is judged as before.
 It accepts any wildcard, such as <code>grep -nE 'a|b' "$d"/*.py</code>, when every program in the command is one of
 the readers listed above; <code>cd</code> and loops are fine there.
-PowerShell commands get none of the allowances above. Since crew 2.0.110 they have one of their own, and both
-shells have a second:</p>
-<ul>
-<li>A PowerShell command that only reads is not refused by the wildcard check, for example
-  <code>$ids[$_.ParentProcessId] $_.Name</code> or a <code>Get-CimInstance</code> listing. Every command word must be one of a short
-  list of cmdlets that only read, sort, filter and print, every method must only compute a value, and the text
-  must name no <code>.py</code> or <code>.ps1</code> file. A <code>&amp;</code>, a backtick, a redirect, a backslash, a comment, <code>${...}</code>, an
-  environment variable, a function or anything else the guard cannot read ends the allowance.</li>
-<li>The statement <code>[void][System.Management.Automation.Language.Parser]::ParseFile($f,[ref]$t,[ref]$e)</code> only
-  parses a file, so the wildcard check no longer reads it as a script. <code>$x =</code> may stand for <code>[void]</code>, the file
-  may be <code>(Resolve-Path $f)</code> or <code>(Resolve-Path $f).Path</code>, and the statement must end there.</li>
-</ul>
+PowerShell commands get none of these allowances.</p>
+<p>Since crew 2.0.111 one Bash shape is also accepted: the statement
+<code>[void][System.Management.Automation.Language.Parser]::ParseFile($f,[ref]$t,[ref]$e)</code>, which only parses a file,
+inside the quoted script of <code>pwsh -Command</code> (or <code>powershell</code>). <code>$x =</code> may stand for <code>[void]</code>, the file may be
+<code>(Resolve-Path $f)</code> or <code>(Resolve-Path $f).Path</code>, and the statement must end there. The quotes must be readable:
+a here-document, a backtick or a substitution in the command, or a PowerShell string or comment around the
+statement, keeps the refusal. So does a script that names <code>Resolve-Path</code> anywhere else.</p>
 <p>The guard still checks the whole script for trust commands, imports, assembled commands,
 store writes and overrides. You can also feed Python directly with
 <code>python3 - &lt;&lt;'EOF'</code> or save the script with the Write tool and run it separately.</p>

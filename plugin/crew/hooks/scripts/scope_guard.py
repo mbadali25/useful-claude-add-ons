@@ -3033,7 +3033,7 @@ def _trust_scan_refusal(command, plain, tool, written=None):
     if tool == "Bash" and _as_written(command, written) and scope_data.runs_no_script(command):
         return None
     shaped = _without_property_shapes(_without_python_bodies(command, written, tool), tool)
-    return scope_data.unless_proven(_wildcard_refusal, shaped, command, written, tool)
+    return scope_data.unless_proven(_wildcard_refusal, shaped, command, tool)
 
 
 def _wildcard_refusal(shaped, tool):

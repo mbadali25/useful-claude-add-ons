@@ -36,10 +36,7 @@ same long following word, are judged in time. The openers of one reading read
 read, and its segment counts as a run.
 """
 import json
-import random
 import re
-import shutil
-import subprocess
 import threading
 
 import pytest
@@ -987,21 +984,66 @@ PARSES_ONLY = [
                  + _PARSER + "(Resolve-Path $f).Path,[ref]$null,[ref]$null)}'", id="bash-assigned"),
     pytest.param("Bash", 'pwsh -NoProfile -Command "\\$t=\\$null;\\$e=\\$null;[void]' + _PARSER
                  + "(Resolve-Path '$f'),[ref]\\$t,[ref]\\$e); 'n ' + \\$e.Count\"", id="bash-escaped-dollars"),
-    pytest.param("PowerShell", "pwsh -NoProfile -File scripts/check.ps1; $bad=0; foreach($f in git ls-files "
-                 "'*.ps1' '*.psm1'){$e=$null;[void]" + _PARSER + "(Resolve-Path $f).Path,[ref]$null,[ref]$e); "
-                 'if($e){$bad++; $e}}; "files: $bad"', id="ps-loop-beside-a-script-run"),
 ]
 
 
-@pytest.mark.parametrize("command", READS_ONLY)
-def test_powershell_text_that_only_reads_is_allowed(command):
-    assert refusal("PowerShell", command) is None
+# No PowerShell refusal is lifted: each of these runs something, or writes, through text that only
+# seems to read. The wildcard word beside it keeps the refusal.
+_WRITES = [
+    pytest.param("pwsh -NoProfile -Command 'foreach ($f in \"a.ps1\") { " + _PARSE + " }'",
+                 id="parse-in-a-hosted-script"),
+    pytest.param('$ExecutionContext.InvokeCommand.@("InvokeScript")("x"); select *.pr* $v', id="computed-method"),
+    pytest.param('[IO.StreamWriter]"a.txt"; select *.pr* $v', id="cast-creates-a-file"),
+    pytest.param('[IO.FileStream]$f = "a.txt"; select *.pr* $v', id="cast-truncates-a-file"),
+    pytest.param('$f = [IO.FileInfo]"a"; $f.IsReadOnly = $true; select *.pr* $v', id="property-assignment"),
+    pytest.param('$f = [IO.FileInfo]"a"; $f.Replace("b", "c"); select *.pr* $v', id="replace-on-a-file"),
+    pytest.param("$b = { 1 }; $q | ForEach-Object $b; select *.pr* $v", id="block-in-a-variable"),
+    pytest.param("pwsh -NoProfile -File scripts/check.ps1; foreach($f in git ls-files '*.ps1' '*.psm1')"
+                 "{$e=$null;[void]" + _PARSER + "(Resolve-Path $f).Path,[ref]$null,[ref]$e)}", id="parse-loop"),
+]
+
+
+@pytest.mark.parametrize("command", READS_ONLY + _WRITES)
+def test_no_powershell_refusal_is_lifted(command):
+    assert refusal("PowerShell", command) is not None
 
 
 @pytest.mark.parametrize("tool,command", PARSES_ONLY)
 def test_the_parse_expression_is_a_plain_word(tool, command):
     assert refusal(tool, command) is None
 
+
+# Bash: the parse statement is made plain only as PowerShell code in the script of `pwsh -Command`.
+_IN_AN_ARGUMENT = '"{' + _PARSE.replace("$f", "$v") + '}"'
+_HOSTED = "pwsh -Command '" + _PARSE + "'"
+ELSEWHERE = [
+    pytest.param("pwsh -Command 'Set-Alias Resolve-Path (Get-Item *.pr*); " + _PARSE + "'", id="the-name-rebound"),
+    pytest.param("python *.pr* " + _IN_AN_ARGUMENT, id="argument-of-another-program"),
+    pytest.param("python *.pr* '{" + _PARSER + "(Resolve-Path '$v').Path,[ref]$t,[ref]$e)}'",
+                 id="single-quoted-argument"),
+    pytest.param("python *.pr* -Command " + _IN_AN_ARGUMENT, id="option-of-another-program"),
+    pytest.param("echo pwsh -Command " + _IN_AN_ARGUMENT + " | xargs python *.pr*", id="host-name-as-text"),
+    pytest.param("python *.pr* \"; pwsh -Command '" + _PARSE + "'\"", id="host-inside-a-string"),
+    pytest.param("$x -Command '" + _PARSE + "'; python *.pr* " + _IN_AN_ARGUMENT, id="computed-host"),
+    pytest.param("$(echo python) *.pr* -Command " + _IN_AN_ARGUMENT, id="substituted-host"),
+    pytest.param("pwsh -Command \"python *.pr* '{" + _PARSE + "}'\"", id="inside-a-powershell-string"),
+    pytest.param("pwsh -Command 'python *.pr* \"a; " + _PARSE + "\"'", id="inside-a-powershell-quote"),
+    pytest.param("pwsh -Command '# ;" + _PARSE + "'",
+                 id="inside-a-powershell-comment"),
+    pytest.param("pwsh -Command 'Write-Output @\"\n\"\n; " + _PARSE + "\n\"@'",
+                 id="inside-a-here-string"),
+    pytest.param("pwsh -Command \"python *.pr* \\$v; " + _PARSE + " > x\"", id="redirected"),
+    pytest.param("python *.pr* <(" + _HOSTED + ") $v", id="process-substitution"),
+    pytest.param("pwsh -Command \"$(python *.pr* $v); " + _PARSE + "\"", id="substitution-in-the-script"),
+    pytest.param("cat <<E\n'\nE\n'; pwsh -Command 'python *.pr* ; " + _PARSE + "'",
+                 id="quote-in-a-here-document"),
+    pytest.param("echo \\'; python *.pr* " + _IN_AN_ARGUMENT, id="escaped-quote"),
+]
+
+
+@pytest.mark.parametrize("command", ELSEWHERE)
+def test_a_parse_statement_elsewhere_stays_refused(command):
+    assert refusal("Bash", command) is not None
 
 # Refused before and after, in both shells.
 _NOT_PYTHON_NAMES = ["*.pr*", "*.patch", "*.pdf", "*.pth", "v*.psm1", "*.properties", "*.p1", "*.p_y",
@@ -1028,7 +1070,7 @@ NOT_PROVEN = [
     '"it\'s"; python *.py $v; "it\'s"', '"a`"; python *.py $v; "`""', "7z *.py $v", "7z *.pr* $v",
     "0$a *.pr* $v", "$function:select={ $a }; select *.py $v", "$function:select={ $a }; select *.pr* $v",
     "$o.$m( *.py, $v )", "sal x python; x *.py $v", "$q > *.py $v", "$q > *.pr* $v",
-    # One rule of A each, with no `.py` to refuse it.
+    # PowerShell quoting and naming, with no `.py` to refuse it.
     "${a\"}\" ; python *.pr* $v ; \"\"",
     '"${a"}" ; python *.pr* $v ; "b"',
     pytest.param('{"${a"}"; python *.pr* $v; "{""}', id="quote-in-a-braced-name"),
@@ -1063,102 +1105,13 @@ def _both_shells(rows):
 
 
 @pytest.mark.parametrize("command,tool", _both_shells(STILL_REFUSED + NOT_PROVEN + PARSE_NOT_PROVEN))
-def test_what_neither_proof_covers_stays_refused(command, tool):
+def test_what_the_proof_does_not_cover_stays_refused(command, tool):
     assert refusal(tool, command) is not None
 
 
-def test_past_the_text_limit_neither_proof_is_tried():
+def test_past_the_text_limit_the_proof_is_not_tried():
     long = "; $a" * (scope_guard.scope_data.TEXT_ONLY_LIMIT // 4)
-    assert refusal("PowerShell", "$ids[$_.ParentProcessId] $_.Name" + long) is not None
     assert scope_guard.scope_data.without_parse_call(_BARE_PARSE + long) == _BARE_PARSE + long
-
-
-# The parser check of `only_reads`: PowerShell's own parser reads what it accepted. Nothing is invoked.
-_ORACLE = r"""param([string]$In)
-$ok = 'get-ciminstance','get-process','select-object','select','sort-object','sort','group-object','group',
-  'measure-object','format-table','ft','format-list','fl','out-string','write-output','write-host','get-date',
-  'start-sleep','?','%','where-object','foreach-object','foreach'
-$methods = 'substring','tostring','touniversaltime','tolocaltime','containskey','contains','startswith',
-  'endswith','add','min','max','round','trim','replace','split','indexof'
-$clean = 0
-foreach ($text in ([IO.File]::ReadAllText($In) | ConvertFrom-Json)) {
-    $t = $null; $e = $null
-    $ast = [System.Management.Automation.Language.Parser]::ParseInput($text, [ref]$t, [ref]$e)
-    if ($e.Count) { continue }
-    $clean++
-    foreach ($n in $ast.FindAll({ $true }, $true)) {
-        $why = $null
-        if ($n -is [System.Management.Automation.Language.CommandAst]) {
-            $name = $n.GetCommandName()
-            if ($null -eq $name -or $ok -notcontains $name -or "$($n.InvocationOperator)" -ne 'Unknown') {
-                $why = "command $name"
-            } elseif ($name -in '?', '%', 'foreach', 'where-object', 'foreach-object') {
-                $first = $n.CommandElements | Select-Object -Skip 1 -First 1
-                if ($first -isnot [System.Management.Automation.Language.ScriptBlockExpressionAst]) {
-                    $why = "block command $name"
-                }
-            }
-        }
-        elseif ($n -is [System.Management.Automation.Language.InvokeMemberExpressionAst]) {
-            if ("$($n.Member)" -notin $methods) { $why = "method $($n.Member)" }
-        }
-        elseif ($n -is [System.Management.Automation.Language.FunctionDefinitionAst]) { $why = 'function' }
-        elseif ($n -is [System.Management.Automation.Language.FileRedirectionAst]) { $why = 'redirect' }
-        if ($why) { "BAD $why :: $($text | ConvertTo-Json)"; break }
-    }
-}
-"CLEAN $clean"
-"""
-_ATOMS = [
-    "python", "*.pr*", "$v", "$x[$_.Pr]", "(", ")", "{", "}", "|", ";", '"', "'", "$(", '"$(', ')"', "=", "$a=",
-    ",", "%", "?", "foreach", "foreach (", "$a in", "if (", "return", "in", "&", ".", "-not", "-f", "`", "\n",
-    "\r", "@(", "@{", "a=", "7z", "1", "'x'", '"y"', "$q", ".Name", ".ToString(", "::", "[int]", "[math]::Round(",
-    ".Invoke(", "select", "sort", "group", "else", "do", "while (", "#", "@'", "'@", "<", ">", "..", "+", "x",
-    "measure", "write-output", "${a}", "$a:b", "\\", "--%", "!", "throw", "[x]", "-x", ":", "*", "try",
-    "catch", "0", "$", "@", "\u201d",
-]
-_SEEDS = [
-    "$q | % { $ids[$_.ParentProcessId] }", '"$($a.Name) *.pr $v"', "foreach ($a in $b) { $c[$a.Pid]=1 }",
-    'if (-not $a[$b.Pid]) { "x $($b.Name)" }', "$a = Get-Process | sort { $_.Name } | select -First 3",
-    "$a=@{}; $b | ? { $_.Name -match 'python' } | % { \"{0} {1}\" -f $_.Pid, $a[$_.Ppid] }",
-]
-
-
-def _accepted_texts(tries=60_000):
-    rng, kept = random.Random(20261228), set()
-    pieces = re.compile(r"\s+|\w+|.", re.S)
-    for _ in range(tries):
-        if rng.random() < .5:
-            text = " ".join(rng.choice(_ATOMS) for _ in range(rng.randint(1, 7)))
-        else:
-            parts = pieces.findall(rng.choice(_SEEDS))
-            for _ in range(rng.randint(1, 3)):
-                at = rng.randrange(len(parts) + 1)
-                if rng.random() < .3 and at < len(parts):
-                    del parts[at]
-                else:
-                    parts.insert(at, rng.choice(["", " "]) + rng.choice(_ATOMS) + rng.choice(["", " "]))
-            text = "".join(parts)
-        if scope_guard.scope_data.only_reads(text):
-            kept.add(text)
-    return sorted(kept)
-
-
-def test_powershells_parser_finds_nothing_unlisted_in_what_the_proof_accepts(tmp_path):
-    shell = shutil.which("pwsh") or shutil.which("powershell")
-    if not shell:
-        pytest.skip("not run: no PowerShell on this machine")
-    texts = _accepted_texts()
-    assert len(texts) > 500, len(texts)
-    script, data = tmp_path / "oracle.ps1", tmp_path / "texts.json"
-    script.write_text(_ORACLE, encoding="utf-8")
-    data.write_text(json.dumps(texts), encoding="utf-8")
-    done = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File",
-                           str(script), "-In", str(data)], capture_output=True, text=True, timeout=600, check=False)
-    lines = done.stdout.splitlines()
-    assert done.returncode == 0 and lines and lines[-1].startswith("CLEAN "), done.stdout + done.stderr
-    assert int(lines[-1].split()[1]) > 100, lines[-1]
-    assert not [line for line in lines if line.startswith("BAD ")], lines[:20]
 
 
 # --- errors: a pattern or a trust check that raises refuses (finding 4) --------
