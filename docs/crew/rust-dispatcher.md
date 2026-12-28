@@ -29,4 +29,5 @@ The owner decided on 2026-12-27 that CI-built binaries will be committed to the 
 paid code signing, and with the Python dispatcher kept as the fallback. No binary is committed yet.
 
 Before any hook runs the binary, `rust/crew-hook/**`, `plugin/crew/hooks/native/**` and the workflow have to be added
-to `HARNESS` in `scripts/check-tooling-pr.py`, in a tooling-only PR.
+to `HARNESS` in `scripts/check-tooling-pr.py`, in a tooling-only PR. `src/table.rs` is there already (CLDDEV-334):
+it mirrors `crew_hook.TABLE`, so a table change could not land without it.

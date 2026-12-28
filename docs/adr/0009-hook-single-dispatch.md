@@ -174,6 +174,9 @@ Left for a harness-only follow-up, because each touches the review/gate harness 
   would touch hook scripts that the harness rule watches, so they wait for the same harness-only follow-up
   (L-0884).
 
+**Outcome (CLDDEV-334):** the promotion row has no `twin` and matches `Bash|PowerShell`. A `PowerShell` call
+reaches the Python promote gate with `--language powershell`, run directly by the dispatcher on every system. `promote-gate.ps1` is still in the tree as the Windows fallback until a later release removes it.
+
 ## Trigger to re-evaluate
 
 A Claude Code per-OS hook registration, or a single hook command that runs on every shell. Re-check then

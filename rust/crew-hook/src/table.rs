@@ -1,4 +1,5 @@
-//! A copy of `crew_hook.TABLE` and `crew_hook.select`. scripts/_test/rust-hook-parity.py holds them equal.
+//! A copy of `crew_hook.TABLE` and `crew_hook.select`. scripts/_test/rust-hook-parity.py holds them equal, so a
+//! table change moves this file in the same PR: it is harness in scripts/check-tooling-pr.py.
 
 use std::path::Path;
 
@@ -62,7 +63,7 @@ pub const TABLE: &[Row] = &[
     Row { codex: Some(All), ..row("SessionStart", All, "crew-context.sh", 20) },
     Row { codex: Some(All), ..row("UserPromptSubmit", All, "crew-context.sh", 15) },
     Row { guard: true, ..row("UserPromptSubmit", All, "approval-hook.sh", 30) },
-    Row { guard: true, twin: "promote-gate.ps1", ..row("PreToolUse", List("Bash"), "promote-gate.sh", 20) },
+    Row { guard: true, ..row("PreToolUse", List("Bash|PowerShell"), "promote-gate.sh", 20) },
     Row { guard: true, ..row("PreToolUse", List("Write|Edit"), "role-write-guard.sh", 10) },
     Row { guard: true, twin: "cloud-guard.ps1", ..row("PreToolUse", List("Bash|PowerShell"), "cloud-guard.sh", 15) },
     Row { guard: true, twin: "env-guard.ps1", ..row("PreToolUse", List("Bash|PowerShell"), "env-guard.sh", 15) },
