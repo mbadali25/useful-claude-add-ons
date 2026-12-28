@@ -280,6 +280,15 @@ read entries under any `## [` heading.
 - crew 2.0.31: re-bump only - this branch's earlier version, replaced by 2.0.33 after main moved to 2.0.30 and changed crew (CLDDEV-366)
 - crew 2.0.32: re-bump only - this branch's earlier version, replaced by 2.0.34 after main moved to 2.0.33 and changed crew (CLDDEV-369)
 
+### Changed - crew 2.0.37 - CLDDEV-332: the providers.sh report is Python
+
+- **Summary.** `crew` 2.0.37: `providers.sh` now writes its report in Python, and says so and exits 1 when no working Python 3.6+ is found.
+- `providers_report.py` holds the report; `providers.sh` stays the entry point with the same flags, and runs that file only if it has the sha256 written in the launcher.
+- Without a working Python 3.6+ nothing is reported and the exit code is 1. Before, everything but the Kimi probe was still reported, with exit code 0.
+- Relative and empty `PATH` entries are no longer used, `PYTHONPATH` and `PYTHONHOME` are not passed on, providers get no standard input, and the script has to be run as a file, not piped into bash.
+- On Windows a provider is found by its `PATHEXT` ending (`codex.cmd`), not by an extensionless shell script.
+- `test_providers_port.py` compares a frozen copy of the old script with the new one, using stub CLIs only.
+
 ### Fixed - crew 2.0.34 - CLDDEV-369: the orphan reaper reads any command line on Windows
 
 - **Summary.** On Windows the orphan reaper no longer stops with "could not read the process table" when some process has a bullet, a curly quote or another non-ASCII character in its command line.
