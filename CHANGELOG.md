@@ -44,7 +44,7 @@ still cut a dated `## [x.y.z]` heading above the entries it covers; `sync-update
 read entries under any `## [` heading.
 
 ## [Unreleased]
-### Changed - crew 2.0.106 - CLDDEV-334: two dead PowerShell twin entries removed from the hook table
+### Changed - crew 2.0.107 - CLDDEV-334: two dead PowerShell twin entries removed from the hook table
 
 - **Summary.** No change in behaviour for a shipped install: the hook table no longer names two files that were deleted earlier.
 - `cloud-guard.ps1` and `env-guard.ps1` are removed from the rows in `crew_hook.TABLE` and in `rust/crew-hook/src/table.rs`. The `twin` field and the branch that reads it stay.
