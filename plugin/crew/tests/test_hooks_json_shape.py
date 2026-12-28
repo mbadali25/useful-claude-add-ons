@@ -108,8 +108,9 @@ REMOVED_TWINS = frozenset({"cloud-guard.ps1", "env-guard.ps1"})
 # left for different reasons:
 #
 #   crew-hook.ps1   - the launcher itself, the single Windows entry point
-#   promote-gate.ps1 - the one surviving `twin=`, because a `PowerShell` tool
-#                      call has to be judged by PowerShell to see its text
+#   promote-gate.ps1 - no longer a `twin=` (CLDDEV-334): promote-gate.sh still
+#                      hands a `PowerShell` call to it on Windows when the
+#                      direct python gate is off or gave no decision
 #
 # This is deliberately a GLOB and not a check of `row.twin`: none of the four
 # L-0869 deleted ever had a `twin=` row (they have been judged by their `.sh`
@@ -157,6 +158,10 @@ def test_the_table_rows_are_the_hooks_that_were_registered_before_the_dispatcher
     for e in before:
         if (e["event"], e["script"], e["timeout"]) == ("UserPromptSubmit", "approval-hook.sh", 20):
             e["timeout"] = 30
+    # CLDDEV-334: and the promote row also matches the PowerShell tool (it reached that tool as a `.ps1` twin before)
+    for e in before:
+        if (e["event"], e["script"], e["matcher"]) == ("PreToolUse", "promote-gate.sh", "Bash"):
+            e["matcher"] = "Bash|PowerShell"
     assert now == [(e["event"], e["matcher"], e["script"], e["extra"], e["timeout"]) for e in before]
 
 
@@ -166,7 +171,7 @@ def test_a_power_shell_twin_is_a_row_that_had_one_registered_for_the_power_shell
     registered_ps = {e["script"] for e in before if e["flavour"] == "powershell"}
 
     assert twins <= registered_ps
-    assert {r.twin for r in crew_hook.TABLE if r.twin} == {"promote-gate.ps1", "cloud-guard.ps1", "env-guard.ps1"}
+    assert {r.twin for r in crew_hook.TABLE if r.twin} == {"cloud-guard.ps1", "env-guard.ps1"}  # CLDDEV-334
 
 
 def test_the_table_covers_every_script_the_event_needs_and_dedupes_nothing_by_accident():

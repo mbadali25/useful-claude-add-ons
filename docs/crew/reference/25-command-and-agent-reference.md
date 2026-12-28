@@ -281,11 +281,15 @@ saying so, and the other events exit 0.
 
 The branch that matters is **which tool Claude used**, not which OS is running. A `Bash` tool call is bash
 syntax *even on Windows*, so judging it with PowerShell rules gets it backwards in both directions: it blocks
-the correct capture form (`DB_PASS=$(...)`) and misses the wrong one. So a `PowerShell` tool call goes to a
-row's PowerShell twin when the file exists — `promote-gate.ps1` is the only one left (L-0727 slice 3 deleted `cloud-guard.ps1` and `env-guard.ps1`) — and
-`cloud_guard.py` and `env_guard.py` keep a stand-down for a twin that exists (dead code now); every other
-call, and every `PowerShell` call to a row whose twin is absent (`cloud-guard`, `env-guard`, `scope-guard`), is
-judged by the `.sh`. The ten twins of slice 3 are deleted; slice 4 (L-0869) deleted the four harness twins (`verify-gate`, `completion-audit`, `scope-guard`, `approval-hook`), so `promote-gate.ps1` and `crew-hook.ps1` are the only hook `.ps1` files left. `promote-gate.ps1` decides only when `OS` is `Windows_NT`; `promote-gate.sh` judges any other `PowerShell` call it is given itself, read as PowerShell (CLDDEV-334).
+the correct capture form (`DB_PASS=$(...)`) and misses the wrong one. So the promote gate is told the language
+from the tool (CLDDEV-334): for a `PowerShell` call the dispatcher runs `_promote_gate.py --language powershell`
+on every system, and `promote-gate.sh`, the fallback, passes the same option. `promote-gate.ps1` is no longer a
+row's twin; on Windows `promote-gate.sh` still hands the call to it when the direct run is off
+(`CREW_HOOK_DIRECT=0`) or gave no decision. No other row has a PowerShell twin on disk, so every other
+`PowerShell` call is judged through the `.sh`; `cloud_guard.py` and `env_guard.py` keep a stand-down for a twin
+that exists (dead code now). The ten twins of slice 3 are deleted; slice 4 (L-0869) deleted the four harness
+twins (`verify-gate`, `completion-audit`, `scope-guard`, `approval-hook`), so `promote-gate.ps1` and
+`crew-hook.ps1` are the only hook `.ps1` files left.
 
 Two things worth knowing:
 
