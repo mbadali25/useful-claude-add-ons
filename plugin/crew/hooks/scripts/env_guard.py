@@ -920,9 +920,11 @@ _PS_VAR_RE = re.compile(r"(?:[A-Za-z_][\w]*:)?[A-Za-z_?][\w]*|[$?^_]")
 class _PsReader:
     """A quote-aware reader for PowerShell: statements of pipeline elements of
     words. `code` collects the text outside single-quoted strings and
-    comments, for the member-access rules."""
+    comments, for the member-access rules. With `amp_ends`, an `&` after a
+    command ends the statement (CLDDEV-379)."""
 
-    def __init__(self, text):
+    def __init__(self, text, amp_ends=False):
+        self.amp_ends = amp_ends
         self.s = text
         self.i = 0
         self.n = len(text)
@@ -997,6 +999,12 @@ class _PsReader:
                 self.i += 1
                 self.code.append("|")
                 continue
+            if c == "&" and self.amp_ends and (cur or elems) \
+                    and self.s[self.i - 1] != ">":
+                end_stmt()
+                self.i += 1
+                self.code.append("\n")
+                continue
             if c == "&":
                 cur.append(Word.lit("&"))
                 self.i += 1
@@ -1021,7 +1029,9 @@ class _PsReader:
             c = self.s[self.i]
             if c in " \t\r\n;|" or (stop and c == stop) or c in ")}":
                 break
-            if c == "&" and self._peek(1) == "&":
+            if c == "&" and (self._peek(1) == "&" or (
+                    self.amp_ends and self.i > start
+                    and self.s[self.i - 1] != ">")):
                 break
             if c == "`":
                 if self.i + 1 < self.n:
@@ -1095,7 +1105,7 @@ class _PsReader:
             lit.append(body)
             self.code.append("''")
             return
-        inner = _PsReader('"' + body.replace('"', '`"') + '"')
+        inner = _PsReader('"' + body.replace('"', '`"') + '"', self.amp_ends)
         inner.nest = self.nest
         sub = inner._word(None)
         word.parts.extend(sub.parts)
@@ -2569,8 +2579,21 @@ _PS_ASSIGN_OPS = frozenset(("=", "+=", "-=", "*=", "/=", "%=", "??="))
 
 
 def _ps_text(text, depth, ctx):
-    """Judge PowerShell `text` at nesting `depth`."""
-    reader = _PsReader(text)
+    """Judge PowerShell `text` at nesting `depth`, and again with each `&`
+    after a command as the end of a statement. The second reading has a
+    `_Ctx` of its own, so it can only add a label."""
+    _ps_reading(text, depth, ctx)
+    if "&" in text:
+        again = ctx.again()
+        _ps_reading(text, depth, again, amp_ends=True)
+        for label in again.found:
+            ctx.add(label)
+        ctx.other_shell |= again.other_shell
+        ctx.names_posix |= again.names_posix
+
+
+def _ps_reading(text, depth, ctx, amp_ends=False):
+    reader = _PsReader(text, amp_ends)
     try:
         stmts = reader.parse()
     except Unparsed as exc:
@@ -2600,6 +2623,11 @@ _PS_CONTROL_RE = re.compile(
     r"(?:if|elseif) \( \{(?: elseif \( \{)*(?: else \{)?|else \{|while \( \{"
     r"|do \{ (?:while|until) \(|param \(|function " + _PS_NAME +
     r"(?: \()? \{")
+_PS_ANYCASE_RE = re.compile(_PS_CONTROL_RE.pattern, re.IGNORECASE)
+_PS_KEYWORDS = frozenset((
+    "if", "elseif", "else", "while", "do", "param", "function"))
+# How a value starts, as against a command name.
+_PS_VALUE_STARTS = ("$", "[", "(", '"', "'", "@", ",", "!", "-", "+")
 
 
 def _ps_shape(words):
@@ -2623,6 +2651,30 @@ def _ps_is_control(words):
     return bool(_PS_CONTROL_RE.fullmatch(_ps_shape(words)))
 
 
+def _ps_unfinished(words, alone):
+    """`words` start with a keyword, in any case, and are not one whole
+    control statement. `if = 1` in a hashtable is a key, not a statement."""
+    head = words[0]
+    if head.quoted or (head.literal or "").lower() not in _PS_KEYWORDS:
+        return False
+    if len(words) > 1 and words[1].raw.startswith("="):
+        return False
+    return not (alone and _PS_ANYCASE_RE.fullmatch(_ps_shape(words)))
+
+
+def _ps_return(words, depth, ctx):
+    """What `return` hands back is output: a value is judged for what it
+    holds, a command as a command."""
+    head = words[0]
+    if head.raw.startswith(_PS_VALUE_STARTS) or head.raw[:1].isdigit():
+        if any(_ps_word_secrets(w) for w in words):
+            ctx.add("secret-read:env-var")
+        elif any(_PS_GETENV_NONLITERAL_RE.search(w.raw) for w in words):
+            ctx.add("could-not-tell:env-name")
+        return
+    _ps_elem(words, True, depth, ctx)
+
+
 def _ps_word_secrets(word):
     names = [v for v in word.vars if v.lower().startswith("env:")]
     names.extend(_PS_GETENV_RE.findall(word.raw))
@@ -2643,6 +2695,10 @@ def _ps_elem(words, first, depth, ctx, alone=False):
         return
     if alone and _ps_is_control(words):
         return  # `_nested_parts` has judged what is inside every group
+    if _ps_unfinished(words, alone):
+        ctx.add("could-not-tell:program")
+    if len(words) > 1 and (words[0].literal or "").lower() == "return":
+        _ps_return(words[1:], depth, ctx)
     shape = _ps_shape(words).lower()
     if shape.startswith("function ") and "{" in shape and \
             not _PS_CONTROL_RE.fullmatch(shape):

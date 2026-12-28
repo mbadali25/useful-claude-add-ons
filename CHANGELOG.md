@@ -294,6 +294,12 @@ read entries under any `## [` heading.
 - crew 2.0.29: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 after main moved to 2.0.36; the change is recorded under crew 2.0.38.
 - crew 2.0.37: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 because the CLDDEV-332 providers branch already holds 2.0.37; the change is recorded under crew 2.0.38.
 
+### Fixed - crew 2.0.73 - CLDDEV-379: the environment guard checks more PowerShell command forms
+
+- **Summary.** With the environment guard on, some PowerShell lines it allowed before are now checked further and can be refused.
+- Ordinary `if`, `while`, `do`, `param` and `function` statements stay allowed. Nothing the guard refused before is allowed now.
+- `plugin/crew/hooks/scripts/env_guard.py`; tests in `test_env_guard.py`; the crew README and configuration reference mention it.
+
 ### Fixed - crew 2.0.67 - CLDDEV-378: the environment guard reads PowerShell control statements
 
 - **Summary.** With the environment guard on, ordinary PowerShell `if`, `while`, `do`, `param` and `function` statements are no longer refused.

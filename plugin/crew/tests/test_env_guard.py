@@ -509,6 +509,78 @@ def test_powershell_control_reading_is_what_allows_them(monkeypatch):
         "if (Test-Path a.txt) { 'yes' }", "powershell"))
 
 
+# CLDDEV-379.
+PS_KEYWORD_FORMS = [
+    ("if", "($a) {1}"), ("elseif", "($a) {1}"), ("else", "{1}"),
+    ("while", "($a) {1}"), ("do", "{1} while ($a)"), ("param", "($a)"),
+    ("function", "f {1}"),
+]
+PS_LEFTOVERS = ["$env:FAKE_API_TOKEN", "gci env:", "$x"]
+
+
+def _cases_of(word):
+    return [word, word.capitalize(), word.upper(),
+            word[:-1] + word[-1].upper()]
+
+
+PS_LEFTOVER_CASES = [f"{case} {rest} {tail}"
+                     for keyword, rest in PS_KEYWORD_FORMS
+                     for case in _cases_of(keyword) for tail in PS_LEFTOVERS]
+PS_ANYCASE_ALLOW = [f"{case} {rest}" for keyword, rest in PS_KEYWORD_FORMS
+                    for case in _cases_of(keyword)] + [
+    "If ($a) { 'b' } Else { 'c' }", "IF ($a) { 1 } ELSEIF ($b) { 2 }",
+    "Do { $i++ } Until ($i -ge 3)", "Function Get-Foo($x) { $x }",
+    "$x = If ($a) { 1 }", "@{ If = 1; While = 2; param = 3 }",
+    "if ($a) { return }", "return", "Return $env:PATH",
+    "function f($x) { return $x }", "return ,$list", "return Get-Item a.txt",
+    "Start-Sleep 1 &", "Get-Date 2>&1", "if ($a) { Get-Date 2>&1 }",
+    "Write-Output 'a & gci env:'", "Get-Date 2>&1 | Out-Null",
+]
+PS_AMP_AND_RETURN = [
+    "Get-Date & gci env:", "Get-Date &gci env:", "Get-Date& gci env:",
+    "Get-Date&gci env:", "Get-Date & $env:FAKE_API_TOKEN",
+    "Get-Date|Get-Date & gci env:", "$x = 1 & gci env:",
+    "Get-Date & Get-Date & gci env:", "Get-Date & GCI ENV:",
+    "return $env:FAKE_API_TOKEN", "Return $env:FAKE_API_TOKEN",
+    "RETURN  $env:FAKE_API_TOKEN", "return \"$env:FAKE_API_TOKEN\"",
+    "return ,$env:FAKE_API_TOKEN", "return gci env:",
+    "return $env:FAKE_API_TOKEN | Out-String", "Get-Date | return $env:FAKE_API_TOKEN",
+    "return & gc env:FAKE_API_TOKEN",
+    "return [Environment]::GetEnvironmentVariable($n)",
+]
+PS_AMP_AND_RETURN = PS_AMP_AND_RETURN + [
+    wrap.format(command) for command in (
+        "Get-Date & gci env:", "Get-Date&gci env:",
+        "return $env:FAKE_API_TOKEN")
+    for wrap in ("if ($a) {{ {} }}", "If ($a) {{ {} }}", "if($a){{{}}}",
+                 "function f {{ {} }}", "do {{ {} }} while ($a)")
+]
+
+
+@pytest.mark.parametrize("command", PS_LEFTOVER_CASES,
+                         ids=_ids(PS_LEFTOVER_CASES))
+def test_powershell_keyword_in_any_case_is_read_to_its_end(command):
+    assert env_guard.findings(command, "powershell")
+
+
+@pytest.mark.parametrize("command", PS_ANYCASE_ALLOW,
+                         ids=_ids(PS_ANYCASE_ALLOW))
+def test_powershell_ordinary_statements_in_any_case_are_allowed(command):
+    assert env_guard.findings(command, "powershell") == []
+
+
+@pytest.mark.parametrize("command", PS_AMP_AND_RETURN,
+                         ids=_ids(PS_AMP_AND_RETURN))
+def test_powershell_ampersand_and_return_are_judged(command):
+    assert env_guard.findings(command, "powershell")
+
+
+def test_powershell_keyword_list_is_what_refuses(monkeypatch):
+    monkeypatch.setattr(env_guard, "_PS_KEYWORDS", frozenset())
+    assert env_guard.findings("If ($a) {1} $env:FAKE_API_TOKEN",
+                              "powershell") == []
+
+
 def test_eight_deep_nesting_is_still_judged_not_could_not_tell():
     assert env_guard.findings(_nested(8), "bash") == ["env-dump:env"]
 

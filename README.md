@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.73 - CLDDEV-379**: The environment guard checks more PowerShell command forms. With the environment guard on, some PowerShell lines it allowed before are now checked further and can be refused.
 - **crew 2.0.67 - CLDDEV-378**: The environment guard reads PowerShell control statements. With the environment guard on, ordinary PowerShell `if`, `while`, `do`, `param` and `function` statements are no longer refused.
-- **crew 2.0.53 - CLDDEV-334**: PowerShell deploys are judged by the Python promote gate. `crew` 2.0.53: a deploy sent through the PowerShell tool is now checked on every operating system, by the same Python gate that checks Bash.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
