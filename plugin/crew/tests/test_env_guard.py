@@ -745,6 +745,35 @@ def test_powershell_what_follows_a_keyword_is_judged(command):
     assert time.monotonic() - started < 8
 
 
+PS_ASSIGNED_CONTROL = [
+    "$x = if ($a) { 1 }", "$x = if ($a) { 1 } else { 2 }",
+    "$x = do { 1 } while ($a)", "$x = do { 1 } until ($a)",
+    "$x = while ($a) { 1 }",
+]
+# What goes before the assignment whose value is a whole control statement.
+PS_BEFORE_CONTROL = ["return ", "return return ", "If ($z) { 1 } ",
+                     "While ($z) { 1 } ", "Do { 1 } While ($z) ",
+                     "Param () "]
+
+
+@pytest.mark.parametrize("before", PS_BEFORE_CONTROL,
+                         ids=_ids(PS_BEFORE_CONTROL))
+@pytest.mark.parametrize("command", PS_ASSIGNED_CONTROL,
+                         ids=_ids(PS_ASSIGNED_CONTROL))
+def test_powershell_an_assigned_control_statement_is_kept(before, command):
+    assert env_guard.findings(command, "powershell") == []
+    assert env_guard.findings(before + command, "powershell") == []
+
+
+@pytest.mark.parametrize("before", PS_BEFORE_CONTROL,
+                         ids=_ids(PS_BEFORE_CONTROL))
+def test_powershell_a_piped_control_statement_gets_no_allowance(before):
+    command = "$x = if ($a) { 1 }"
+    for text in ("Get-X | " + command, command + " | Out-Null"):
+        assert bool(env_guard.findings(before + text, "powershell")) \
+            == bool(env_guard.findings(text, "powershell"))
+
+
 def test_eight_deep_nesting_is_still_judged_not_could_not_tell():
     assert env_guard.findings(_nested(8), "bash") == ["env-dump:env"]
 

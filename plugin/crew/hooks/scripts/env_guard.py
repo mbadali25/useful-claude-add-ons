@@ -2777,7 +2777,7 @@ def _ps_leftover(words):
     return []
 
 
-def _ps_return(words, depth, ctx):
+def _ps_return(words, depth, ctx, alone):
     """What `return` hands back gets the verdict main gives it on its own.
     A chain of `return` is stepped over, not recursed into, and no group is
     judged again."""
@@ -2798,7 +2798,7 @@ def _ps_return(words, depth, ctx):
     aside = ctx.aside()
     aside.as_main, aside.amp_ends = True, False
     aside.added_reading = False
-    _ps_command(words, True, depth, aside)
+    _ps_command(words, True, depth, aside, alone)
     ctx.hear(aside, nesting=True)
 
 
@@ -2834,10 +2834,10 @@ def _ps_command(words, first, depth, ctx, alone=False):
         rest = _ps_leftover(words)
         if rest:
             aside = ctx.aside()
-            _ps_command(rest, True, depth, aside)
+            _ps_command(rest, True, depth, aside, alone)
             ctx.hear(aside)
         if len(words) > 1 and (words[0].literal or "").lower() == "return":
-            _ps_return(words, depth, ctx)
+            _ps_return(words, depth, ctx, alone)
     shape = _ps_shape(words).lower()
     if shape.startswith("function ") and "{" in shape and \
             not _PS_CONTROL_RE.fullmatch(shape):
