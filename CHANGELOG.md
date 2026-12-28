@@ -45,6 +45,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.37: re-bump only - first number on the CLDDEV-332 providers branch (PR #1036, commit 9a18eadde, pushed, never on main) before merging main (crew 2.0.36) changed plugin/crew; the change is recorded under crew 2.0.38.
 - crew 2.0.36: re-bump only - one test file only (test_crew_python_env.py takes one spelling per temp path, so a cygpath miss cannot fail a matching interpreter).
 - crew 2.0.29: re-bump only - interim number on this test-fix branch, never on main; the change is recorded under crew 2.0.36.
 - crew 2.0.32: re-bump only - interim number on the CLDDEV-332 kimi row branch, never on main; the change is recorded under crew 2.0.35.
@@ -282,9 +283,9 @@ read entries under any `## [` heading.
 - crew 2.0.31: re-bump only - this branch's earlier version, replaced by 2.0.33 after main moved to 2.0.30 and changed crew (CLDDEV-366)
 - crew 2.0.32: re-bump only - this branch's earlier version, replaced by 2.0.34 after main moved to 2.0.33 and changed crew (CLDDEV-369)
 
-### Changed - crew 2.0.37 - CLDDEV-332: the providers.sh report is Python
+### Changed - crew 2.0.38 - CLDDEV-332: the providers.sh report is Python
 
-- **Summary.** `crew` 2.0.37: `providers.sh` now writes its report in Python, and says so and exits 1 when no working Python 3.6+ is found.
+- **Summary.** `crew` 2.0.38: `providers.sh` now writes its report in Python, and says so and exits 1 when no working Python 3.6+ is found.
 - `providers_report.py` holds the report; `providers.sh` stays the entry point with the same flags, and runs that file only if it has the sha256 written in the launcher.
 - Without a working Python 3.6+ nothing is reported and the exit code is 1. Before, everything but the Kimi probe was still reported, with exit code 0.
 - Relative and empty `PATH` entries are no longer used, `PYTHONPATH` and `PYTHONHOME` are not passed on, providers get no standard input, and the script has to be run as a file, not piped into bash.
