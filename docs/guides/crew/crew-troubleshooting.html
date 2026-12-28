@@ -1290,9 +1290,9 @@ it <em>would</em> refuse before enforcing with <code>"block"</code>.</p>
 </li>
 <li>
 <p><strong>A PowerShell command is refused for text that looks quoted or commented.</strong> Where crew cannot be
-  sure a string or a comment ends where PowerShell ends it, the guard also judges the text from that
-  place on; this only adds refusals. Text with too many such places is refused as unreadable. Run the
-  command in smaller parts.</p>
+  sure a string or a comment ends where PowerShell ends it, the guard also judges a copy of the text
+  with comments blanked and that quoting made plain; this only adds refusals. Read the command for a
+  guarded operation that the quoting may not keep inside a string.</p>
 </li>
 <li>
 <p><strong>SQL text that merely looks destructive is not blocked.</strong> <code>DROP</code>/<code>TRUNCATE</code> inside a string

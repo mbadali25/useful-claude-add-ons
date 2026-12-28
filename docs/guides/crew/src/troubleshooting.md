@@ -1096,9 +1096,9 @@ it *would* refuse before enforcing with `"block"`.
   (`docs/crew/config-rationale.md`, "Pre-production environments").
 
 - **A PowerShell command is refused for text that looks quoted or commented.** Where crew cannot be
-  sure a string or a comment ends where PowerShell ends it, the guard also judges the text from that
-  place on; this only adds refusals. Text with too many such places is refused as unreadable. Run the
-  command in smaller parts.
+  sure a string or a comment ends where PowerShell ends it, the guard also judges a copy of the text
+  with comments blanked and that quoting made plain; this only adds refusals. Read the command for a
+  guarded operation that the quoting may not keep inside a string.
 
 - **SQL text that merely looks destructive is not blocked.** `DROP`/`TRUNCATE` inside a string
   literal or a comment does not count: the guard strips literals and comments before matching, read
