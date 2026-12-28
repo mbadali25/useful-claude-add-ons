@@ -275,6 +275,12 @@ read entries under any `## [` heading.
 
 - crew 2.0.27: re-bump only - this branch's earlier version, replaced by 2.0.28 when the README wording changed (CLDDEV-363)
 
+### Fixed - crew 2.0.30 - CLDDEV-366: the promotion gate reads PowerShell text again where quoting is in doubt
+
+- **Summary.** The promotion gate now refuses more PowerShell commands in which it cannot be sure where a quoted text or a comment ends.
+- It only adds refusals: nothing that 2.0.28 refuses becomes allowed. If an ordinary command is refused, run it in smaller parts.
+- `plugin/crew/hooks/scripts/_promote_dispatch.py` (`_ps_restarts`); the crew README and the promotion reference describe the rule.
+
 ### Fixed - crew 2.0.28 - CLDDEV-363: the scope guard uses one reader for copy destinations
 
 - **Summary.** The scope guard now reads the folder that a copy, a move or an unpack goes to in one place, and refuses more commands whose folder is only a variable.
