@@ -45,7 +45,18 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 2.0.48: re-bump only - first number on the CLDDEV-356 jq branch (PR #1040, pushed, never on main), replaced by 2.0.60; the change is recorded under crew 2.0.60.
+- crew 2.0.48: re-bump only - first number on the CLDDEV-356 jq branch (PR #1040, pushed, never on main), replaced by 2.0.77; the change is recorded under crew 2.0.77.
+
+- crew 2.0.71: re-bump only - this branch's earlier number, replaced by 2.0.72 when main (crew 2.0.67) was merged in (CLDDEV-289).
+- crew 2.0.65: re-bump only - this branch's earlier number, replaced by 2.0.71 when a later commit on the branch changed plugin/crew (CLDDEV-289).
+- crew 2.0.63: re-bump only - this branch's earlier number, replaced by 2.0.65 when a later commit on the branch changed plugin/crew (CLDDEV-289).
+- crew 2.0.61: re-bump only - this branch's earlier number, replaced by 2.0.63 when a later commit on the branch changed plugin/crew (CLDDEV-289).
+- crew 2.0.60: re-bump only - this branch's second number, replaced by 2.0.61 when main was merged in (CLDDEV-289).
+- crew 2.0.59: re-bump only - first number on this branch, replaced by 2.0.60 when a later commit on the branch changed plugin/crew (CLDDEV-289).
+- crew 2.0.61: re-bump only - an earlier number on this branch, replaced by 2.0.67 (CLDDEV-378).
+- crew 2.0.60: re-bump only - the merge of main on this branch, replaced by 2.0.61 when the line count was refreshed (CLDDEV-378).
+- crew 2.0.59: re-bump only - this branch's second number, replaced by 2.0.60 when main was merged in (CLDDEV-378).
+- crew 2.0.58: re-bump only - this branch's first number, replaced by 2.0.59 when a later commit on the branch changed plugin/crew (CLDDEV-378).
 - crew 2.0.49: re-bump only - this branch's earlier number, replaced by 2.0.53 because other open branches held numbers up to 2.0.52.
 - crew 2.0.44: re-bump only - pushed on this branch with two sabotage anchors out of date, replaced by 2.0.45 (CLDDEV-356).
 - crew 2.0.43: re-bump only - this branch's first number, replaced by 2.0.44 when a later commit on the branch changed plugin/crew (CLDDEV-356).
@@ -291,11 +302,22 @@ read entries under any `## [` heading.
 - crew 2.0.29: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 after main moved to 2.0.36; the change is recorded under crew 2.0.38.
 - crew 2.0.37: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 because the CLDDEV-332 providers branch already holds 2.0.37; the change is recorded under crew 2.0.38.
 
-### Fixed - crew 2.0.60 - CLDDEV-356: the machine config can be read with jq
+### Fixed - crew 2.0.77 - CLDDEV-356: the machine config can be read with jq
 
 - **Summary.** The scope guard no longer refuses a Bash command that only reads the machine crew config with `jq`, alone or piped to another read-only program.
 - `jq` may be given output and exit-code options, one filter and at most one file. Any other option, a redirect to a file, a writer on the line, a filter that names a module, a `$` or backtick in any word of the `jq` command or an unquoted wildcard or brace in it is judged as before. PowerShell is judged as before.
 - `plugin/crew/hooks/scripts/scope_data.py` (`_jq_reads`); tests in `test_scope_guard_trust_readers.py`; the `jq-read` case in `test_scope_guard_trust_data.py` is now must-allow.
+
+### Fixed - crew 2.0.72 - CLDDEV-289: a declared array is not a skipped test
+
+- **Summary.** The webtest skip check no longer reports a declaration such as `const a = ['skip'];` as a skipped test.
+- Every other position of `['skip']` is reported as before.
+
+### Fixed - crew 2.0.67 - CLDDEV-378: the environment guard reads PowerShell control statements
+
+- **Summary.** With the environment guard on, ordinary PowerShell `if`, `while`, `do`, `param` and `function` statements are no longer refused.
+- Only a whole statement is read this way. What is inside its conditions and blocks is judged as before, and so is a statement with anything glued to it or left over.
+- `plugin/crew/hooks/scripts/env_guard.py`; tests in `test_env_guard.py`; the crew README, configuration reference and guide describe it.
 
 ### Changed - crew 2.0.53 - CLDDEV-334: PowerShell deploys are judged by the Python promote gate
 

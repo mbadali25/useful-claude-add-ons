@@ -23,7 +23,8 @@ base and now, and its skip sites are counted in both. "Test-capable" is any
 by relative import from a spec file -- a helper's `test.skip(true)` disables
 every test that calls it. A skip site is `.skip` / `.fixme` (called or not,
 `test.describe.skip`, conditional `test.skip(cond, ...)`), the computed forms
-`test['skip']` / `test["fixme"]`, `test.fail(` / `test.describe.fail(`, and an
+`test['skip']` / `test["fixme"]` (not the value of a declaration such as
+`const a = ['skip'];`), `test.fail(` / `test.describe.fail(`, and an
 annotation `{ type: 'skip' | 'fixme' | 'fail' }`. Files go through a tolerant
 tokenizer, not line regexes: comments are dropped, string bodies cannot fake a
 call, and a call or annotation split across lines is still one site.
@@ -125,6 +126,7 @@ _AUTH_LITERAL_RE = re.compile(r"""['"`]([^'"`]*(?:^|/)\.auth/[^'"`]*)['"`]""")
 _REGEX_AFTER = frozenset(("return", "typeof", "case", "do", "else", "in", "of", "new", "delete",
                           "void", "throw", "yield", "await"))
 _VALUE_END = frozenset((",", "}", ")", ";"))
+_DECLARATIONS = frozenset(("const", "let", "var"))
 
 
 def _norm(path):
@@ -282,6 +284,21 @@ def _first_string_arg(toks, j):
     return None
 
 
+def _declared_array(toks, i):
+    """True only for `const|let|var NAME = ['...']` where the `]` ends the
+    declaration: the one place a `['skip']` is taken as data. Every other
+    position keeps counting as a computed access."""
+    if (_tok(toks, i - 1)[:2] != ("p", "=")
+            or _tok(toks, i - 2)[0] != "id"
+            or _tok(toks, i - 3)[0] != "id"
+            or _tok(toks, i - 3)[1] not in _DECLARATIONS
+            or _tok(toks, i - 4)[1] in (".", "#")):
+        return False
+    kind, value, line = _tok(toks, i + 3)
+    # Without a `;`, only a word on a later line starts a new statement.
+    return kind is None or value == ";" or (kind == "id" and line != toks[i + 2][2])
+
+
 def skip_sites(text):
     """[(line, name, title)] for every skip site in a JS/TS source. `title`
     is the call's first string argument, or for an annotation the title of
@@ -300,7 +317,8 @@ def skip_sites(text):
                 out.append((nxt[2], "fail", _first_string_arg(toks, i + 2)))
         elif (kind == "p" and value == "[" and nxt[0] == "str" and nxt[1] in SKIP_NAMES
               and after[1] == "]"):
-            out.append((nxt[2], nxt[1], _first_string_arg(toks, i + 3)))
+            if not _declared_array(toks, i):
+                out.append((nxt[2], nxt[1], _first_string_arg(toks, i + 3)))
         elif (kind in ("id", "str") and value == "type" and nxt[1] == ":"
               and after[0] == "str" and after[1] in ANNOTATION_TYPES):
             out.append((after[2], after[1], test_title))

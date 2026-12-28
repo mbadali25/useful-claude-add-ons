@@ -216,12 +216,13 @@ class Word:
     ("arith",)       `$(( ))`
     """
 
-    __slots__ = ("parts", "quoted", "raw")
+    __slots__ = ("parts", "quoted", "raw", "groups")
 
     def __init__(self, parts=None, quoted=False, raw=""):
         self.parts = parts if parts is not None else []
         self.quoted = quoted
         self.raw = raw
+        self.groups = []  # PowerShell: (opener, start, end) in `raw`
 
     @classmethod
     def lit(cls, text):
@@ -1050,15 +1051,21 @@ class _PsReader:
                 continue
             if c in "(" or (c in "@$" and self._peek(1) == "("):
                 flush()
+                opened = self.i
                 self.i += 2 if c in "@$" else 1
                 self.code.append("(")
                 word.parts.append(("sub", self.parse(stop=")")))
+                if c == "(":
+                    word.groups.append((c, opened - start, self.i - start))
                 continue
             if c == "{" or (c == "@" and self._peek(1) == "{"):
                 flush()
+                opened = self.i
                 self.i += 2 if c == "@" else 1
                 self.code.append("{")
                 word.parts.append(("sub", self.parse(stop="}")))
+                if c == "{":
+                    word.groups.append((c, opened - start, self.i - start))
                 continue
             lit.append(c)
             self.code.append(c)
@@ -2583,7 +2590,37 @@ def _ps_text(text, depth, ctx):
 def _ps_stmts(stmts, depth, ctx):
     for elems in stmts:
         for index, words in enumerate(elems):
-            _ps_elem(words, index == 0, depth, ctx)
+            _ps_elem(words, index == 0, depth, ctx, alone=len(elems) == 1)
+
+
+# A whole control statement, as `_ps_shape` writes it. Keywords are lowercase:
+# any other spelling is read as it was before.
+_PS_NAME = r"[\w.:\-]+"
+_PS_CONTROL_RE = re.compile(
+    r"(?:if|elseif) \( \{(?: elseif \( \{)*(?: else \{)?|else \{|while \( \{"
+    r"|do \{ (?:while|until) \(|param \(|function " + _PS_NAME +
+    r"(?: \()? \{")
+
+
+def _ps_shape(words):
+    """`words` as a line of tokens: `(` or `{` for each group, the text
+    between groups as it stands, and `?` for text that is not a bare name."""
+    out = []
+    for word in words:
+        at = 0
+        for opener, start, end in word.groups + [(None, len(word.raw), 0)]:
+            text = word.raw[at:start]
+            if text:
+                out.append(text if re.fullmatch(_PS_NAME, text) else "?")
+            if opener:
+                out.append(opener)
+            at = end
+    return " ".join(out)
+
+
+def _ps_is_control(words):
+    """`words` are one control statement, read to its end."""
+    return bool(_PS_CONTROL_RE.fullmatch(_ps_shape(words)))
 
 
 def _ps_word_secrets(word):
@@ -2592,7 +2629,7 @@ def _ps_word_secrets(word):
     return any(is_secret_name(n) for n in names)
 
 
-def _ps_elem(words, first, depth, ctx):
+def _ps_elem(words, first, depth, ctx, alone=False):
     _nested_parts(words, depth, ctx, shell="powershell")
     _note_posix(words, ctx)
     assigned = False
@@ -2603,6 +2640,14 @@ def _ps_elem(words, first, depth, ctx):
     elif words and re.match(r"^\$[\w:{}]+\s*[+\-*/%?]?=", words[0].raw):
         return
     if not words:
+        return
+    if alone and _ps_is_control(words):
+        return  # `_nested_parts` has judged what is inside every group
+    shape = _ps_shape(words).lower()
+    if shape.startswith("function ") and "{" in shape and \
+            not _PS_CONTROL_RE.fullmatch(shape):
+        # The words after `function NAME` are not judged below.
+        ctx.add("could-not-tell:program")
         return
     head = words[0]
     raw = head.raw
