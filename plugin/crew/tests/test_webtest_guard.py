@@ -425,6 +425,46 @@ def test_skips_allows_skip_text_in_comments_strings_and_regexes(repo, text):
     assert code == 0
 
 
+@pytest.mark.parametrize("name", ["skip", "fixme"])
+@pytest.mark.parametrize("text", [
+    "const supportedActions = ['NAME'];\n",
+    "run(['NAME']);\n",
+    "run(1, ['NAME']);\n",
+    "const o = { actions: ['NAME'] };\n",
+    "const rows = [['NAME'], ['run']];\n",
+    "function f() { return ['NAME']; }\n",
+    "const pick = flag ? ['NAME'] : ['NAME'];\n",
+    "const all = () => ['NAME'];\n",
+    "const x = a || ['NAME'];\n",
+    "for (const a in ['NAME']) {}\n",
+    "noop();\n['NAME'].forEach(run);\n",
+])
+def test_an_array_literal_is_not_a_skip(text, name):
+    assert webtest_guard.skip_sites(text.replace("NAME", name)) == []
+
+
+@pytest.mark.parametrize("name", ["skip", "fixme"])
+@pytest.mark.parametrize("text", [
+    "test['NAME']();\n",
+    "test.describe['NAME']();\n",
+    "test?.['NAME']();\n",
+    "test!['NAME']();\n",
+    "(test as any)['NAME']();\n",
+    "suites[0]['NAME']();\n",
+    "suites['a']['NAME']();\n",
+    "test.extend({})['NAME']();\n",
+    "({ ...test }['NAME']());\n",
+    "api.return['NAME']();\n",
+    "of['NAME']();\n",
+    "test[['NAME']]();\n",
+    "const t = `${x}`; `${test}`['NAME']();\n",
+])
+def test_computed_access_is_still_a_skip(text, name):
+    sites = webtest_guard.skip_sites(text.replace("NAME", name))
+
+    assert [site[1] for site in sites] == [name]
+
+
 def test_skips_blocks_a_skip_added_in_a_helper_under_a_test_dir(repo):
     base = _base(repo)
     _write(repo, "tests/helper.ts", "export function off() { test.skip(true, 'disabled'); }\n")

@@ -289,6 +289,11 @@ read entries under any `## [` heading.
 - crew 2.0.29: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 after main moved to 2.0.36; the change is recorded under crew 2.0.38.
 - crew 2.0.37: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 because the CLDDEV-332 providers branch already holds 2.0.37; the change is recorded under crew 2.0.38.
 
+### Fixed - crew 2.0.59 - CLDDEV-289: an array literal is not a skipped test
+
+- **Summary.** The webtest skip check no longer reports an array such as `['skip']` as a skipped test.
+- Computed access such as `test['skip']` is still reported.
+
 ### Fixed - crew 2.0.45 - CLDDEV-356: the machine config can be read with sha256sum, cmp and diff
 
 - **Summary.** The scope guard no longer refuses a Bash command that only reads the machine crew config with `sha256sum`, `cmp` or `diff`, alone or piped to `head`.

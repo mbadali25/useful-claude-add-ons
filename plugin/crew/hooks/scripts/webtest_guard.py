@@ -23,7 +23,8 @@ base and now, and its skip sites are counted in both. "Test-capable" is any
 by relative import from a spec file -- a helper's `test.skip(true)` disables
 every test that calls it. A skip site is `.skip` / `.fixme` (called or not,
 `test.describe.skip`, conditional `test.skip(cond, ...)`), the computed forms
-`test['skip']` / `test["fixme"]`, `test.fail(` / `test.describe.fail(`, and an
+`test['skip']` / `test["fixme"]` (an array literal such as `['skip']` is not
+one), `test.fail(` / `test.describe.fail(`, and an
 annotation `{ type: 'skip' | 'fixme' | 'fail' }`. Files go through a tolerant
 tokenizer, not line regexes: comments are dropped, string bodies cannot fake a
 call, and a call or annotation split across lines is still one site.
@@ -125,6 +126,11 @@ _AUTH_LITERAL_RE = re.compile(r"""['"`]([^'"`]*(?:^|/)\.auth/[^'"`]*)['"`]""")
 _REGEX_AFTER = frozenset(("return", "typeof", "case", "do", "else", "in", "of", "new", "delete",
                           "void", "throw", "yield", "await"))
 _VALUE_END = frozenset((",", "}", ")", ";"))
+# A `[` right after one of these opens an array literal, never a property
+# access. Anything not listed is still read as an access.
+_LITERAL_AFTER_PUNCT = frozenset("=(,{:?;&|>")
+_LITERAL_AFTER_WORD = frozenset(("return", "case", "in", "throw", "typeof", "delete", "void",
+                                 "else", "do", "new"))
 
 
 def _norm(path):
@@ -282,6 +288,21 @@ def _first_string_arg(toks, j):
     return None
 
 
+def _opens_array(toks, i):
+    """True when the `[` at toks[i] starts an array literal. A run of `[` is
+    judged by what precedes the first one."""
+    while _tok(toks, i - 1)[:2] == ("p", "["):
+        i -= 1
+    kind, value, _line = _tok(toks, i - 1)
+    if kind is None:
+        return True
+    if kind == "p":
+        return value in _LITERAL_AFTER_PUNCT
+    # `api.return[...]` is a property named like a keyword.
+    return (kind == "id" and value in _LITERAL_AFTER_WORD
+            and _tok(toks, i - 2)[:2] != ("p", "."))
+
+
 def skip_sites(text):
     """[(line, name, title)] for every skip site in a JS/TS source. `title`
     is the call's first string argument, or for an annotation the title of
@@ -299,7 +320,7 @@ def skip_sites(text):
                   and _tok(toks, i - 1)[1] in ("test", "it", "describe")):
                 out.append((nxt[2], "fail", _first_string_arg(toks, i + 2)))
         elif (kind == "p" and value == "[" and nxt[0] == "str" and nxt[1] in SKIP_NAMES
-              and after[1] == "]"):
+              and after[1] == "]" and not _opens_array(toks, i)):
             out.append((nxt[2], nxt[1], _first_string_arg(toks, i + 3)))
         elif (kind in ("id", "str") and value == "type" and nxt[1] == ":"
               and after[0] == "str" and after[1] in ANNOTATION_TYPES):
