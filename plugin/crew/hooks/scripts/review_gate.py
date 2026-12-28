@@ -63,7 +63,8 @@ class _Unreadable(Exception):
 def _git(root, *args):
     try:
         out = subprocess.run([crew_common.require_tool("git"), "-c", "core.quotePath=false", *args], cwd=root,
-                             capture_output=True, text=True, check=False, timeout=60,
+                             capture_output=True, encoding="utf-8", errors="surrogateescape",
+                             check=False, timeout=60,
                              stdin=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError) as exc:
         raise _Unreadable(f"git {args[0]} could not run: {exc}") from exc
