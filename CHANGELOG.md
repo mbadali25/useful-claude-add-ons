@@ -45,6 +45,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.42: re-bump only - interim number on the CLDDEV-367 branch, replaced by 2.0.43 after a line-count fix in plugin/crew; the change is recorded under crew 2.0.43.
 - crew 2.0.39: re-bump only - interim number on the CLDDEV-332 providers branch (PR #1036, pushed, never on main), replaced by 2.0.41 after main moved to 2.0.40; the change is recorded under crew 2.0.41.
 - crew 2.0.38: re-bump only - also an interim number on the CLDDEV-332 providers branch (PR #1036, commit f17f5583f, pushed), replaced by 2.0.41 after main took 2.0.38; the crew 2.0.38 entry below is CLDDEV-247.
 - crew 2.0.37: re-bump only - first number on the CLDDEV-332 providers branch (PR #1036, commit 9a18eadde, pushed, never on main) before merging main (crew 2.0.36) changed plugin/crew; the change is recorded under crew 2.0.41.
@@ -287,9 +288,9 @@ read entries under any `## [` heading.
 - crew 2.0.29: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 after main moved to 2.0.36; the change is recorded under crew 2.0.38.
 - crew 2.0.37: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 because the CLDDEV-332 providers branch already holds 2.0.37; the change is recorded under crew 2.0.38.
 
-### Fixed - crew 2.0.42 - CLDDEV-367: the cloud guard reads PowerShell text again where quoting is in doubt
+### Fixed - crew 2.0.43 - CLDDEV-367: the cloud guard reads PowerShell text again where quoting is in doubt
 
-- **Summary.** `crew` 2.0.42: the cloud guard now also judges PowerShell text from each place where it cannot be sure a string or comment ends, which can only add refusals.
+- **Summary.** `crew` 2.0.43: the cloud guard now also judges PowerShell text from each place where it cannot be sure a string or comment ends, which can only add refusals.
 - This covers the PowerShell tool and a script a Bash line hands to PowerShell. Text with too many such places is refused as unreadable; run it in smaller parts.
 - `plugin/crew/hooks/scripts/crew_psreread.py` gives the further readings to `cloud_guard.scan`; tests are in `test_cloud_guard_reread.py`, sabotage entries in `reread_mutations.py`. No config key.
 

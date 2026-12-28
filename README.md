@@ -239,7 +239,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.42 - CLDDEV-367**: The cloud guard reads PowerShell text again where quoting is in doubt. `crew` 2.0.42: the cloud guard now also judges PowerShell text from each place where it cannot be sure a string or comment ends, which can only add refusals.
+- **crew 2.0.43 - CLDDEV-367**: The cloud guard reads PowerShell text again where quoting is in doubt. `crew` 2.0.43: the cloud guard now also judges PowerShell text from each place where it cannot be sure a string or comment ends, which can only add refusals.
 - **crew 2.0.41 - CLDDEV-332**: The providers.sh report is Python. `crew` 2.0.41: `providers.sh` now writes its report in Python, and says so and exits 1 when no working Python 3.6+ is found.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
