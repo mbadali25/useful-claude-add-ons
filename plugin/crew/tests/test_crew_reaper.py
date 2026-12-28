@@ -620,6 +620,29 @@ def test_a_guard_that_decides_in_time_keeps_its_own_exit_code():
     assert res.returncode == 0, res.stderr
 
 
+# ------------------------------------------------- any command line on the host is readable
+
+@pytest.mark.skipif(POSIX, reason="the PowerShell process table is Windows only")
+@pytest.mark.parametrize("shell", ["pwsh", "powershell"])
+def test_a_command_line_outside_the_console_code_page_is_read_exactly(monkeypatch, shell):
+    """CLDDEV-369: PowerShell wrote the table through the console's code page. In 437 a bullet is
+    the raw byte 0x07 and a curly quote a plain one, so one such command line anywhere on the host
+    made the whole table unreadable. 437 is forced here: a runner may have another."""
+    found = crew_reaper.shutil.which(shell)
+    assert found, f"{shell} is not on PATH"
+    monkeypatch.setattr(crew_reaper, "_powershell", lambda: found)
+    monkeypatch.setattr(crew_reaper, "_PS_SCRIPT",
+                        "[Console]::OutputEncoding=[Text.Encoding]::GetEncoding(437);" + crew_reaper._PS_SCRIPT)
+    text = "\u2022 \u00b6 \u00a7 \u201cq\u201d caf\u00e9 \u65e5\u672c \U0001f600 back\\slash \\u2022"
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)", text],
+                             stdin=subprocess.DEVNULL, creationflags=NOWIN)
+    try:
+        assert text in crew_reaper.snapshot_windows()[child.pid]["cmd"]
+    finally:
+        child.kill()
+        child.wait(timeout=30)
+
+
 # ------------------------------------------------- could not tell, not "no orphans"
 
 def test_a_missing_ps_is_could_not_tell_not_an_empty_table(monkeypatch):

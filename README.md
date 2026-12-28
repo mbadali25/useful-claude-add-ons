@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.29 - CLDDEV-247**: More read-only numbered sed ranges pass the terraform rule. With the terraform rule set to block, more read-only command lines that save a line number and print a range from it with `sed` are no longer refused.
-- **crew 2.0.28 - CLDDEV-363**: The scope guard uses one reader for copy destinations. The scope guard now reads the folder that a copy, a move or an unpack goes to in one place, and refuses more commands whose folder is only a variable.
+- **crew 2.0.37 - CLDDEV-247**: More read-only numbered sed ranges pass the terraform rule. With the terraform rule set to block, more read-only command lines that save a line number and print a range from it with `sed` are no longer refused.
+- **crew 2.0.34 - CLDDEV-369**: The orphan reaper reads any command line on Windows. On Windows the orphan reaper no longer stops with "could not read the process table" when some process has a bullet, a curly quote or another non-ASCII character in its command line.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

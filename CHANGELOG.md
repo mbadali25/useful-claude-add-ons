@@ -45,6 +45,11 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.36: re-bump only - one test file only (test_crew_python_env.py takes one spelling per temp path, so a cygpath miss cannot fail a matching interpreter).
+- crew 2.0.29: re-bump only - interim number on this test-fix branch, never on main; the change is recorded under crew 2.0.36.
+- crew 2.0.32: re-bump only - interim number on the CLDDEV-332 kimi row branch, never on main; the change is recorded under crew 2.0.35.
+- crew 2.0.33: re-bump only - also an interim number on the CLDDEV-332 kimi row branch, replaced by 2.0.35 after main moved to 2.0.34; the crew 2.0.33 entry below is CLDDEV-366.
+- crew 2.0.35: re-bump only - CLDDEV-332 changed two test files only (the sabotage row for the Kimi probe in providers.sh aims at providers_report.py once that file exists, ahead of the port).
 - crew 2.0.22: re-bump only - one test file only (test_crew_resume_hook.py runs the hooks with `CREW_SELF_LIMIT_S=60`, so the 8 s self-limit does not fail them on a loaded machine).
 - crew 2.0.18: re-bump only - CLDDEV-322 changed two test files only (the large double-quoted JSON case of the scope guard tests is measured in a new unit).
 - crew 2.0.15: re-bump only - CLDDEV-351 changed one gate message after 2.0.14 was set; the crew 2.0.14 entry describes the change.
@@ -274,13 +279,36 @@ read entries under any `## [` heading.
 - localgpu 0.1.25: re-bump only - a third review fix changed the plugin before it shipped, so 0.1.26 replaces it
 
 - crew 2.0.27: re-bump only - this branch's earlier version, replaced by 2.0.28 when the README wording changed (CLDDEV-363)
+- crew 2.0.31: re-bump only - this branch's earlier version, replaced by 2.0.33 after main moved to 2.0.30 and changed crew (CLDDEV-366)
+- crew 2.0.32: re-bump only - this branch's earlier version, replaced by 2.0.34 after main moved to 2.0.33 and changed crew (CLDDEV-369)
+- crew 2.0.29: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.37 after main moved to 2.0.36; the change is recorded under crew 2.0.37.
 
-### Fixed - crew 2.0.29 - CLDDEV-247: more read-only numbered sed ranges pass the terraform rule
+### Fixed - crew 2.0.37 - CLDDEV-247: more read-only numbered sed ranges pass the terraform rule
 
 - **Summary.** With the terraform rule set to block, more read-only command lines that save a line number and print a range from it with `sed` are no longer refused.
 - The whole line must be made of a few fixed statements (`cd`, `grep`, a path or a line number in a variable, `echo` of that number, the `sed`, and `head`, `tail` or `grep` after it). A range may use only a number set earlier on the same line.
 - A line that names terraform, terragrunt, tofu, `apply`, `destroy` or `workspace`, or holds anything else, is judged as before.
 - `plugin/crew/hooks/scripts/crew_guards.py` (`_numbered_range_line`); the troubleshooting guide describes the rule.
+
+### Fixed - crew 2.0.34 - CLDDEV-369: the orphan reaper reads any command line on Windows
+
+- **Summary.** On Windows the orphan reaper no longer stops with "could not read the process table" when some process has a bullet, a curly quote or another non-ASCII character in its command line.
+- PowerShell wrote the table through the console code page, which turned such a character into a raw control byte or a plain quote, so the JSON did not parse. The table is now plain ASCII JSON.
+- `plugin/crew/hooks/scripts/crew_reaper.py`; `plugin/crew/tests/test_crew_reaper.py` forces code page 437 in both PowerShell 7 and Windows PowerShell 5.1.
+
+### Fixed - crew 2.0.33 - CLDDEV-366: the promotion gate reads PowerShell text again where quoting is in doubt
+
+- **Summary.** The promotion gate now refuses more PowerShell commands in which it cannot be sure where a quoted text or a comment ends.
+- It only adds refusals: nothing that 2.0.28 refuses becomes allowed. If an ordinary command is refused, run it in smaller parts.
+- `plugin/crew/hooks/scripts/_promote_dispatch.py` (`_ps_restarts`); the crew README and the promotion reference describe the rule.
+
+### Fixed - crew 2.0.30 - CLDDEV-364: the verify gate reads and writes UTF-8
+
+- **Summary.** On a machine whose code page is not UTF-8, the verify gate no longer loses a rule, or runs it without its declared environment, because a file name, command, label or environment value holds a character outside that code page.
+- A rule whose declared environment cannot be read back, or that declares one for an empty command, is now not run and failed. It used to pass, or run without the environment.
+- A changed file that cannot be opened by the name git gives never matches a stored result, so its rules run again. While one is listed as changed, `/crew:review` does not read the gate as verified.
+- Known limit: a name git quotes (a quote, a backslash or a control character) is still matched against rule paths in its quoted form.
+- `verify-gate.sh`, `verify_fingerprint.py`, `verify_record.py`, `verify_price.py`, `verify_trust.py` and `review_gate.py` in `plugin/crew/hooks/scripts/`.
 
 ### Fixed - crew 2.0.28 - CLDDEV-363: the scope guard uses one reader for copy destinations
 

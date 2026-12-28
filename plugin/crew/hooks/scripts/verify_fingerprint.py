@@ -68,6 +68,7 @@ than either answer.
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -82,6 +83,10 @@ except (AttributeError, ValueError):
 # for `diff` and `ls-files`, and these run before the trust decision (L-0888).
 _GIT_QUIET = ("-c", "core.fsmonitor=false", "-c", "core.quotePath=false")
 _VERSION = b"crew-verify-fingerprint-v1"
+# git prints names as UTF-8 bytes, and python would read them in the machine's own code
+# page: a name read wrongly names no file, so an edit to it moved nothing (CLDDEV-364).
+_TEXT = {"encoding": "utf-8", "errors": "surrogateescape"}
+_WINDOWS_MAX_PATH = 260
 
 # Hashed alongside the changed files because they decide, respectively, WHICH
 # commands run and HOW MANY of them fit in the budget.
@@ -138,23 +143,58 @@ def _head(root):
     try:
         out = subprocess.run(
             (crew_common.require_tool("git"), "rev-parse", "HEAD"), cwd=root, capture_output=True,
-            text=True, check=False, stdin=subprocess.DEVNULL)
+            **_TEXT, check=False, stdin=subprocess.DEVNULL)
     except OSError:
         return "no-git"
     return (out.stdout or "").strip() or "no-head"
+
+
+def on_disk(root, rel):
+    """The path to open for `rel`, a name git listed and `_TEXT` decoded.
+
+    On POSIX a name IS its bytes, and python would encode a str in the locale's own
+    encoding: under ISO-8859-1 that named no file, so an edit to it moved nothing. The
+    bytes git printed are given back instead (CLDDEV-364).
+    """
+    if os.name == "nt":
+        return os.path.join(root, rel)
+    return os.path.join(os.fsencode(root), rel.encode("utf-8", "surrogateescape"))
 
 
 def _file_digest(path):
     """The bytes of a file, or a distinct marker for "not there".
 
     The marker matters: a deleted file must move the fingerprint, and reading
-    a missing file as empty would make deleting an empty file invisible.
+    a missing file as empty would make deleting an empty file invisible. A folder
+    keeps that marker too. Any other failure is a file whose bytes nobody saw, so
+    the answer is one no later digest can match (CLDDEV-364).
     """
     try:
         with open(path, "rb") as handle:
             return hashlib.sha1(handle.read()).hexdigest()
-    except OSError:
+    except (FileNotFoundError, NotADirectoryError):
         return "absent"
+    except OSError:
+        return "absent" if os.path.isdir(path) else os.urandom(16).hex()
+
+
+def _names_no_file(rel, full):
+    """True when `rel` cannot be the name of the file git means, so "not there" says
+    nothing about that file: it may exist under another name, and change (CLDDEV-364).
+
+    * half of a surrogate pair, on Windows: a byte that is not UTF-8. Git for Windows
+      checks such a file out under a name of its own.
+    * U+FFFD: what Git for Windows prints for half of a surrogate pair on disk.
+    * a leading quote: git quoted the name, for a control character, quote or backslash.
+    * a Windows path too long to open without the long-path setting, which git has apart.
+    """
+    windows = os.name == "nt"
+    if windows and re.search("[\ud800-\udfff]", rel):
+        return True
+    if os.path.lexists(full):
+        return False
+    return ("\ufffd" in rel or rel.startswith('"')
+            or (windows and len(os.path.abspath(full)) >= _WINDOWS_MAX_PATH))
 
 
 # The files THIS GATE writes, and only those. They have to come out of the
@@ -274,7 +314,7 @@ def _index_entries(root):
     try:
         out = subprocess.run(
             (crew_common.require_tool("git"), *_GIT_QUIET, "ls-files", "-s", "-z"),
-            cwd=root, capture_output=True, text=True, check=False,
+            cwd=root, capture_output=True, **_TEXT, check=False,
             stdin=subprocess.DEVNULL)
     except OSError:
         return {}
@@ -314,7 +354,7 @@ def _sub_changed(root):
         try:
             done = subprocess.run(
                 (crew_common.require_tool("git"), *_GIT_QUIET) + args, cwd=root,
-                capture_output=True, text=True, check=False,
+                capture_output=True, **_TEXT, check=False,
                 stdin=subprocess.DEVNULL)
         except OSError:
             continue
@@ -351,6 +391,7 @@ def _submodule_digest(full, depth):
     """
     if depth >= _MAX_SUBMODULE_DEPTH:
         return "submodule-depth-limit"
+    full = os.fsdecode(full)
     return "submodule:" + fingerprint(full, _sub_changed(full), depth + 1)
 
 
@@ -374,12 +415,14 @@ def fingerprint(root, changed, _depth=0):
     # Sorted so the shell's ordering cannot move the answer on its own.
     index = _index_entries(root)
     for rel in sorted(set(p for p in changed if p)):
-        full = os.path.join(root, rel)
+        full = on_disk(root, rel)
         # "untracked" is its own value rather than an empty string, so a file
         # becoming tracked moves the digest too.
         entry = index.get(rel.replace(os.sep, "/"), "untracked")
         digest.update(b"\0path=")
-        digest.update(rel.encode("utf-8", "replace"))
+        digest.update(rel.encode("utf-8", "surrogateescape"))
+        if _names_no_file(rel, full):
+            digest.update(os.urandom(16))  # no later digest may match
         digest.update(b":")
         # Mode 160000 is a GITLINK, and a gitlink is a directory: `open()` on
         # it raises, so it used to hash as "absent". Dispatched on the INDEX
@@ -403,6 +446,10 @@ def fingerprint(root, changed, _depth=0):
 
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else os.getcwd()
+    try:
+        sys.stdin.reconfigure(**_TEXT)
+    except (AttributeError, ValueError):
+        pass
     # NOT stripped. Leading and trailing whitespace is part of a filename, and
     # stripping it hashed a DIFFERENT path -- measured: a rule mapped to
     # " leading.txt" passed, the file's contents were then edited to fail, and
