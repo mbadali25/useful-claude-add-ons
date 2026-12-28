@@ -24,6 +24,7 @@ import os
 import shlex
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -507,6 +508,270 @@ def test_powershell_control_reading_is_what_allows_them(monkeypatch):
     monkeypatch.setattr(env_guard, "_ps_is_control", lambda words: False)
     assert "could-not-tell" in _kind(env_guard.findings(
         "if (Test-Path a.txt) { 'yes' }", "powershell"))
+
+
+# CLDDEV-379.
+PS_KEYWORD_FORMS = [
+    ("if", "($a) {1}"), ("elseif", "($a) {1}"), ("else", "{1}"),
+    ("while", "($a) {1}"), ("do", "{1} while ($a)"), ("param", "($a)"),
+    ("function", "f {1}"),
+]
+PS_LEFTOVERS = ["$env:FAKE_API_TOKEN", "gci env:", "& $cmd"]
+
+
+def _cases_of(word):
+    return [word, word.capitalize(), word.upper(),
+            word[:-1] + word[-1].upper()]
+
+
+PS_LEFTOVER_CASES = [f"{case} {rest} {tail}"
+                     for keyword, rest in PS_KEYWORD_FORMS
+                     for case in _cases_of(keyword) for tail in PS_LEFTOVERS]
+PS_ANYCASE_ALLOW = [f"{case} {rest}" for keyword, rest in PS_KEYWORD_FORMS
+                    for case in _cases_of(keyword)] + [
+    "If ($a) { 'b' } Else { 'c' }", "IF ($a) { 1 } ELSEIF ($b) { 2 }",
+    "Do { $i++ } Until ($i -ge 3)", "Function Get-Foo($x) { $x }",
+    "$x = If ($a) { 1 }", "@{ If = 1; While = 2; param = 3 }",
+    "if ($a) { return }", "return", "Return $env:PATH",
+    "function f($x) { return $x }", "return ,$list", "return Get-Item a.txt",
+    "Start-Sleep 1 &", "Get-Date 2>&1", "if ($a) { Get-Date 2>&1 }",
+    "Write-Output 'a & gci env:'", "Get-Date 2>&1 | Out-Null",
+]
+PS_AMP_AND_RETURN = [
+    "Get-Date & gci env:", "Get-Date &gci env:", "Get-Date& gci env:",
+    "Get-Date&gci env:", "Get-Date & $env:FAKE_API_TOKEN",
+    "Get-Date|Get-Date & gci env:", "$x = 1 & gci env:",
+    "Get-Date & Get-Date & gci env:", "Get-Date & GCI ENV:",
+    "return $env:FAKE_API_TOKEN", "Return $env:FAKE_API_TOKEN",
+    "RETURN  $env:FAKE_API_TOKEN", "return \"$env:FAKE_API_TOKEN\"",
+    "return ,$env:FAKE_API_TOKEN", "return gci env:",
+    "return $env:FAKE_API_TOKEN | Out-String", "Get-Date | return $env:FAKE_API_TOKEN",
+    "return & gc env:FAKE_API_TOKEN",
+    "return [Environment]::GetEnvironmentVariable($n)",
+]
+PS_AMP_AND_RETURN = PS_AMP_AND_RETURN + [
+    wrap.format(command) for command in (
+        "Get-Date & gci env:", "Get-Date&gci env:",
+        "return $env:FAKE_API_TOKEN")
+    for wrap in ("if ($a) {{ {} }}", "If ($a) {{ {} }}", "if($a){{{}}}",
+                 "function f {{ {} }}", "do {{ {} }} while ($a)")
+]
+
+
+@pytest.mark.parametrize("command", PS_LEFTOVER_CASES,
+                         ids=_ids(PS_LEFTOVER_CASES))
+def test_powershell_keyword_in_any_case_is_read_to_its_end(command):
+    assert env_guard.findings(command, "powershell")
+
+
+@pytest.mark.parametrize("command", PS_ANYCASE_ALLOW,
+                         ids=_ids(PS_ANYCASE_ALLOW))
+def test_powershell_ordinary_statements_in_any_case_are_allowed(command):
+    assert env_guard.findings(command, "powershell") == []
+
+
+@pytest.mark.parametrize("command", PS_AMP_AND_RETURN,
+                         ids=_ids(PS_AMP_AND_RETURN))
+def test_powershell_ampersand_and_return_are_judged(command):
+    assert env_guard.findings(command, "powershell")
+
+
+def test_powershell_keyword_list_is_what_refuses(monkeypatch):
+    monkeypatch.setattr(env_guard, "_PS_KEYWORDS", frozenset())
+    assert env_guard.findings("If ($a) {1} $env:FAKE_API_TOKEN",
+                              "powershell") == []
+
+
+class _TooMuchWork(BaseException):
+    """Past the guard's broad `except Exception`, so a runaway fails fast."""
+
+
+def _count_stmts(monkeypatch, limit):
+    real, calls = env_guard._ps_stmts, []
+
+    def counted(stmts, depth, ctx):
+        calls.append(depth)
+        if len(calls) > limit:
+            raise _TooMuchWork(len(calls))
+        real(stmts, depth, ctx)
+
+    monkeypatch.setattr(env_guard, "_ps_stmts", counted)
+    return calls
+
+
+def _nest(shape, levels, inner="x"):
+    for _ in range(levels):
+        inner = shape.replace("@", inner)
+    return inner
+
+
+_RETURNS = "return " * 5
+PS_NESTED_SHAPES = [_RETURNS + shape for shape in (
+    "b {@}", "if ($a) {@}", "if ($a) {1} elseif ($b) {@}",
+    "if ($a) {1} else {@}", "else {@}", "elseif ($a) {@}", "while ($a) {@}",
+    "do {@} while ($a)", "param (@)", "function f {@}", "& {@}", "@{k={@}}",
+    "$(@)",
+)] + ["b {@}", "If ($a) {@}", "Do {@} While ($a)", "x & b {@}"]
+# Each group is one `_ps_stmts` call per reading, and there are at most three
+# readings of a text and two ways to read its `&`.
+_CALLS_PER_GROUP = 6
+
+
+@pytest.mark.parametrize("shape", PS_NESTED_SHAPES,
+                         ids=_ids(PS_NESTED_SHAPES))
+def test_powershell_each_group_is_judged_once(monkeypatch, shape):
+    command = "gci env:; " + _nest(shape, 7)
+    groups = command.count("{") + command.count("(") + 1
+    _count_stmts(monkeypatch, _CALLS_PER_GROUP * groups)
+    assert env_guard.findings(command, "powershell")
+
+
+PS_SLOW_REPROS = [
+    "gci env:; " + _nest(_RETURNS + "b {@}", 7),
+    "gci env:; " + "return " * 16000,
+    "return " * 16000 + "$env:FAKE_API_TOKEN",
+    "gci env:; " + "x & " * 4000 + _nest(_RETURNS + "b {@}", 7),
+]
+
+
+@pytest.mark.parametrize("command", PS_SLOW_REPROS,
+                         ids=["nested", "chain", "chain-value", "nested-amp"])
+def test_powershell_return_chains_finish_in_time(monkeypatch, command):
+    _count_stmts(monkeypatch, 1000)
+    started = time.monotonic()
+    assert env_guard.findings(command, "powershell")
+    assert time.monotonic() - started < 8
+
+
+def test_powershell_nested_expression_text_is_not_read_twice_over(monkeypatch):
+    command = "1 & 2"
+    for _ in range(7):
+        command = "iex '" + command.replace("'", "''") + "'"
+    calls = _count_stmts(monkeypatch, 10000)
+    assert env_guard.findings(command, "powershell") == []
+    assert len(calls) <= _CALLS_PER_GROUP * 8
+
+
+# What an extra judgement assigns stays in it: the text after it is read as
+# main reads it.
+PS_SET_THEN_USE = [
+    f"{wrap.format(first + ' bash -c ' + chr(39) + name + '=true' + chr(39))}"
+    f"; bash -c '${name} -c env'"
+    for name in ("SHELL", "X", "P")
+    for first, wrap in (("return", "{}"), ("Return return", "{}"),
+                        ("return", "if ($a) {{ {} }}"),
+                        ("return", "function f {{ {} }}"), ("x &", "{}"))
+] + ["return export SHELL=true; bash -c '$SHELL -c env'"]
+
+
+@pytest.mark.parametrize("command", PS_SET_THEN_USE,
+                         ids=_ids(PS_SET_THEN_USE))
+def test_powershell_an_extra_judgement_keeps_its_assignments(command):
+    assert env_guard.findings(command, "powershell")
+
+
+def test_powershell_return_still_sees_what_was_assigned_before_it():
+    command = ("bash -c 'T=$API_TOKEN'; "
+               "return bash -c 'printenv T'")
+    assert env_guard.findings(command, "powershell")
+
+
+def test_powershell_many_returns_after_many_assignments_stay_linear():
+    command = "; ".join(f"env V{i}=1 a" for i in range(4000)) + "; "
+    command += "return Get-Date; " * 4000
+    started = time.monotonic()
+    assert env_guard.findings(command, "powershell") == []
+    assert time.monotonic() - started < 8
+
+
+def _wrapped_in_iex(command, levels):
+    for _ in range(levels):
+        command = "return iex '" + command.replace("'", "''") + "'"
+    return command
+
+
+# Shapes the added checks can make nothing of keep main's verdict.
+PS_KEPT_ALLOWED = [
+    "param\n($a)", "Param\n(\n  $a\n)", "param\n\n($a)", "param\n# c\n($a)",
+    "Get-X | param", "Get-X | Param", "else", "do", "if", "param", "while",
+    "function", "Else", "PARAM", "While ($a) {1} Else", "If ($a) {1} else",
+    "If ($a) {1} Write-Output ok", "If ($a) {1} $x",
+    "return iex 'return iex ''gc a'''", _wrapped_in_iex("gc a", 10),
+    "$x = & { 1 }", "$x=&{1}", "return & { 1 }", "a | & { 1 }",
+    "Get-Date & { 1 }", "x & $y", "return $x = 1", "return $x = $env:PATH",
+    "$r = & git status", "return ,$list", "x & if ($a) { 1 }",
+    "return {1}", "return { gc a }", "If iex", "do iex", "else iex", "while x",
+    "If ,$x", "Do & $x", "if = ($a) x", "iex&", "iex &", "$x &={1}",
+    "return iex &",
+]
+
+
+@pytest.mark.parametrize("command", PS_KEPT_ALLOWED,
+                         ids=_ids(PS_KEPT_ALLOWED))
+def test_powershell_a_shape_the_added_checks_cannot_read_is_kept(command):
+    assert env_guard.findings(command, "powershell") == []
+
+
+PS_RETURNED = [
+    ". $path", "& $sb", "& $this.Action", "& $sb -Force", ". ./a.ps1",
+    "& git status", "Get-Item a", "$x", "$env:PATH", "$env:FAKE_API_TOKEN",
+    "gci env:", "& { 1 }", "iex 'gci env:'", "iex $code", "bash -c env",
+    "$x = $env:FAKE_API_TOKEN", "iex 'return iex ''gc a'''",
+    _wrapped_in_iex("gc a", 9)[len("return "):],
+]
+
+
+@pytest.mark.parametrize("command", PS_RETURNED, ids=_ids(PS_RETURNED))
+def test_powershell_return_of_a_command_gets_that_commands_verdict(command):
+    assert bool(env_guard.findings("return " + command, "powershell")) \
+        == bool(env_guard.findings(command, "powershell"))
+
+
+PS_KEYWORD_THEN_LISTING = [
+    "If ($a) {1} $env:FAKE_API_TOKEN", "If ($a){1}$env:FAKE_API_TOKEN",
+    "If ($a) {1}& gc env:FAKE_API_TOKEN", "If ($a) {1} Else gci env:",
+    "If ($a) {1} & $cmd", "Function f($x){1}gci env:",
+    "Do {1} While ($a) gci env:", "Param ($a) $env:FAKE_API_TOKEN",
+    "param () $env:FAKE_API_TOKEN", "While ($a) {1} return $env:FAKE_API_TOKEN",
+    "If ($a) {1} " * 3000 + "gci env:",
+]
+
+
+@pytest.mark.parametrize("command", PS_KEYWORD_THEN_LISTING,
+                         ids=_ids(PS_KEYWORD_THEN_LISTING))
+def test_powershell_what_follows_a_keyword_is_judged(command):
+    started = time.monotonic()
+    assert env_guard.findings(command, "powershell")
+    assert time.monotonic() - started < 8
+
+
+PS_ASSIGNED_CONTROL = [
+    "$x = if ($a) { 1 }", "$x = if ($a) { 1 } else { 2 }",
+    "$x = do { 1 } while ($a)", "$x = do { 1 } until ($a)",
+    "$x = while ($a) { 1 }",
+]
+# What goes before the assignment whose value is a whole control statement.
+PS_BEFORE_CONTROL = ["return ", "return return ", "If ($z) { 1 } ",
+                     "While ($z) { 1 } ", "Do { 1 } While ($z) ",
+                     "Param () "]
+
+
+@pytest.mark.parametrize("before", PS_BEFORE_CONTROL,
+                         ids=_ids(PS_BEFORE_CONTROL))
+@pytest.mark.parametrize("command", PS_ASSIGNED_CONTROL,
+                         ids=_ids(PS_ASSIGNED_CONTROL))
+def test_powershell_an_assigned_control_statement_is_kept(before, command):
+    assert env_guard.findings(command, "powershell") == []
+    assert env_guard.findings(before + command, "powershell") == []
+
+
+@pytest.mark.parametrize("before", PS_BEFORE_CONTROL,
+                         ids=_ids(PS_BEFORE_CONTROL))
+def test_powershell_a_piped_control_statement_gets_no_allowance(before):
+    command = "$x = if ($a) { 1 }"
+    for text in ("Get-X | " + command, command + " | Out-Null"):
+        assert bool(env_guard.findings(before + text, "powershell")) \
+            == bool(env_guard.findings(text, "powershell"))
 
 
 def test_eight_deep_nesting_is_still_judged_not_could_not_tell():
