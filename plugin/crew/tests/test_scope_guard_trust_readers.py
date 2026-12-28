@@ -43,6 +43,7 @@ ALLOWED = {
     "jq-long": f"jq --raw-output --compact-output --exit-status --sort-keys . {_C}",
     "jq-head": f"jq -r . {_C} 2>/dev/null | head -5",
     "jq-fed": f"cat {_C} | jq .",
+    "jq-quoted-filter-marks": f"jq '.a? | .[] | {{b: .c}} | . * 2' {_C}",
 }
 
 
@@ -117,6 +118,25 @@ BLOCKED = {
     "jq-path": f"./jq . {_C}",
     "jq-own-path": f"PATH=/tmp; jq . {_C}",
     "jq-beside-python": f"jq . {_C}; python3 -c 'print(1)'",
+    # jq: a word the shell may rewrite, so that what is read here is not what jq is given.
+    "jq-filter-variable": f"F=.; jq \"$F\" {_C}",
+    "jq-filter-variable-bare": f"F=modulemeta; jq $F {_C}",
+    "jq-filter-holds-import": f"X=import; jq \"$X \\\"a\\\" as a; .\" {_C}",
+    "jq-filter-assembled": f"A=module; B=meta; jq \".a|$A$B\" {_C}",
+    "jq-filter-assembled-braced": f"A=mod; jq \".a|${{A}}ulemeta\" {_C}",
+    "jq-filter-backtick": f"jq \"`cat /tmp/f`\" {_C}",
+    "jq-single-quoted-dollar": f"jq '. as $a | $a' {_C}",
+    "jq-option-variable": f"O=r; jq \"-$O\" . {_C}",
+    "jq-file-variable": f"F=x; cat {_C} | jq . \"$F\"",
+    "jq-file-home": "jq . \"$HOME/.claude/crew/config.json\"",
+    "jq-file-star": f"jq . {_C}*",
+    "jq-file-star-dir": "jq . ~/.claude/crew/*.json",
+    "jq-file-question": "jq . ~/.claude/crew/config.jso?",
+    "jq-file-bracket": "jq . ~/.claude/crew/config.jso[n]",
+    "jq-file-brace": f"jq . {_C} /tmp/{{a,b}}.json",
+    "jq-filter-glob": f"jq .a* {_C}",
+    "jq-option-glob": f"jq -r* . {_C}",
+    "jq-fed-file-star": f"cat {_C} | jq . /tmp/*",
 }
 
 
