@@ -275,6 +275,12 @@ read entries under any `## [` heading.
 
 - crew 2.0.27: re-bump only - this branch's earlier version, replaced by 2.0.28 when the README wording changed (CLDDEV-363)
 
+### Fixed - crew 2.0.32 - CLDDEV-369: the orphan reaper reads any command line on Windows
+
+- **Summary.** On Windows the orphan reaper no longer stops with "could not read the process table" when some process has a bullet, a curly quote or another non-ASCII character in its command line.
+- PowerShell wrote the table through the console code page, which turned such a character into a raw control byte or a plain quote, so the JSON did not parse. The table is now plain ASCII JSON.
+- `plugin/crew/hooks/scripts/crew_reaper.py`; `plugin/crew/tests/test_crew_reaper.py` forces code page 437 in both PowerShell 7 and Windows PowerShell 5.1.
+
 ### Fixed - crew 2.0.30 - CLDDEV-364: the verify gate reads and writes UTF-8
 
 - **Summary.** On a machine whose code page is not UTF-8, the verify gate no longer loses a rule, or runs it without its declared environment, because a file name, command, label or environment value holds a character outside that code page.
