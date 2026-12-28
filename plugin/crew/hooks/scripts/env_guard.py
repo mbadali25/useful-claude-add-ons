@@ -34,6 +34,7 @@ config readers are imported inside `resolve_mode`.
 Decisions travel as PreToolUse JSON on stdout with exit 0 (`deny`, or nothing).
 """
 
+import collections.abc
 import fnmatch
 import json
 import os
@@ -1184,6 +1185,34 @@ class _PsReader:
 # --- judging ---------------------------------------------------------------------------
 
 
+class _Layer(collections.abc.MutableSet):
+    """A set over another set, which it never changes."""
+
+    def __init__(self, base):
+        self.base, self.added, self.removed = base, set(), set()
+
+    def __contains__(self, item):
+        return item in self.added or (item not in self.removed
+                                      and item in self.base)
+
+    def __iter__(self):
+        yield from self.added
+        for item in self.base:
+            if item not in self.removed and item not in self.added:
+                yield item
+
+    def __len__(self):
+        return sum(1 for _ in self)
+
+    def add(self, value):
+        self.added.add(value)
+        self.removed.discard(value)
+
+    def discard(self, value):
+        self.added.discard(value)
+        self.removed.add(value)
+
+
 class _Ctx:
     """What one judgement found, and the names the command assigned."""
 
@@ -1213,6 +1242,25 @@ class _Ctx:
         ctx.amp_ends = self.amp_ends
         ctx.assigned, ctx.tainted = dict(self.assigned), set(self.tainted)
         return ctx
+
+    def aside(self):
+        """A `_Ctx` for a judgement main does not make: it knows the names this
+        one knows, and what it assigns stays in it (CLDDEV-379). Unlike
+        `again` it copies none of them, so it can be made for every `return`."""
+        other = _Ctx(subshells=self.subshells, exact=self.exact,
+                     posix=self.posix, extra=self.extra)
+        other.dash, other.apos = self.dash, self.apos
+        other.amp_ends = self.amp_ends
+        other.assigned = collections.ChainMap({}, self.assigned)
+        other.tainted = _Layer(self.tainted)
+        return other
+
+    def hear(self, other):
+        """Take what `other` found, and nothing it assigned."""
+        for label in other.found:
+            self.add(label)
+        self.other_shell |= other.other_shell
+        self.names_posix |= other.names_posix
 
     def secret(self, name):
         """`name` is credential-named, or was assigned from one in this
@@ -2583,7 +2631,7 @@ _PS_ASSIGN_OPS = frozenset(("=", "+=", "-=", "*=", "/=", "%=", "??="))
 def _ps_text(text, depth, ctx):
     """Judge PowerShell `text` at nesting `depth`, and, when that finds
     nothing, again with each `&` after a command as the end of a statement.
-    The second reading has a `_Ctx` of its own, so it can only add a label.
+    The second reading is made `aside`, so it can only add a label.
     Text nested in either is read the one way its outer text is, so the work
     does not double at each level."""
     if ctx.amp_ends is not None:
@@ -2592,13 +2640,10 @@ def _ps_text(text, depth, ctx):
     ctx.amp_ends = False
     _ps_reading(text, depth, ctx)
     if "&" in text and not ctx.found:
-        again = ctx.again()
-        again.amp_ends = True
-        _ps_reading(text, depth, again)
-        for label in again.found:
-            ctx.add(label)
-        ctx.other_shell |= again.other_shell
-        ctx.names_posix |= again.names_posix
+        aside = ctx.aside()
+        aside.amp_ends = True
+        _ps_reading(text, depth, aside)
+        ctx.hear(aside)
     ctx.amp_ends = None
 
 
@@ -2689,7 +2734,9 @@ def _ps_return(words, depth, ctx):
         elif any(_PS_GETENV_NONLITERAL_RE.search(w.raw) for w in words):
             ctx.add("could-not-tell:env-name")
         return
-    _ps_command(words, True, depth, ctx)
+    aside = ctx.aside()
+    _ps_command(words, True, depth, aside)
+    ctx.hear(aside)
 
 
 def _ps_word_secrets(word):

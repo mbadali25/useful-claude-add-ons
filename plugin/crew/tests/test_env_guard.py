@@ -652,6 +652,38 @@ def test_powershell_nested_expression_text_is_not_read_twice_over(monkeypatch):
     assert len(calls) <= _CALLS_PER_GROUP * 8
 
 
+# What an extra judgement assigns stays in it: the text after it is read as
+# main reads it.
+PS_SET_THEN_USE = [
+    f"{wrap.format(first + ' bash -c ' + chr(39) + name + '=true' + chr(39))}"
+    f"; bash -c '${name} -c env'"
+    for name in ("SHELL", "X", "P")
+    for first, wrap in (("return", "{}"), ("Return return", "{}"),
+                        ("return", "if ($a) {{ {} }}"),
+                        ("return", "function f {{ {} }}"), ("x &", "{}"))
+] + ["return export SHELL=true; bash -c '$SHELL -c env'"]
+
+
+@pytest.mark.parametrize("command", PS_SET_THEN_USE,
+                         ids=_ids(PS_SET_THEN_USE))
+def test_powershell_an_extra_judgement_keeps_its_assignments(command):
+    assert env_guard.findings(command, "powershell")
+
+
+def test_powershell_return_still_sees_what_was_assigned_before_it():
+    command = ("bash -c 'T=$API_TOKEN'; "
+               "return bash -c 'printenv T'")
+    assert env_guard.findings(command, "powershell")
+
+
+def test_powershell_many_returns_after_many_assignments_stay_linear():
+    command = "; ".join(f"env V{i}=1 a" for i in range(4000)) + "; "
+    command += "return Get-Date; " * 4000
+    started = time.monotonic()
+    assert env_guard.findings(command, "powershell") == []
+    assert time.monotonic() - started < 8
+
+
 def test_eight_deep_nesting_is_still_judged_not_could_not_tell():
     assert env_guard.findings(_nested(8), "bash") == ["env-dump:env"]
 
