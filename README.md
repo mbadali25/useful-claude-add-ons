@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
+- **crew 2.0.43 - CLDDEV-356**: The machine config can be read with jq, sha256sum, cmp and diff. The scope guard no longer refuses a Bash command that only reads the machine crew config with `jq`, `sha256sum`, `cmp` or `diff`, alone or piped to `head`.
 - **crew 2.0.41 - CLDDEV-332**: The providers.sh report is Python. `crew` 2.0.41: `providers.sh` now writes its report in Python, and says so and exits 1 when no working Python 3.6+ is found.
-- **crew 2.0.40 - CLDDEV-365**: The promotion gate lets a read-only administrator check through. In a repository that declares a GitHub workflow deploy, a PowerShell line that only reports facts such as the time, the time zone, the user name and whether the session has administrator rights is no longer refused as an unreadable workflow dispatch.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
