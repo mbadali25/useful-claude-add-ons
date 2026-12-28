@@ -2700,12 +2700,12 @@ def _ps_word_secrets(word):
 
 def _ps_elem(words, first, depth, ctx, alone=False):
     _nested_parts(words, depth, ctx, shell="powershell")
-    _note_posix(words, ctx)
     _ps_command(words, first, depth, ctx, alone)
 
 
 def _ps_command(words, first, depth, ctx, alone=False):
     """Judge the words of an element whose groups are already judged."""
+    _note_posix(words, ctx)
     assigned = False
     if len(words) > 1 and words[1].literal in _PS_ASSIGN_OPS and \
             words[0].raw.startswith("$"):
