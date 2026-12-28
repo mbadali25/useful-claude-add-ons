@@ -23,7 +23,10 @@ WHAT IT RECOGNISES, and which existing `guards.*` key decides each:
     gh workflow run, gh api .../dispatches (T-0009) guards.deployWorkflow
     aws delete-*/terminate-*/purge-*, s3 rm|rb,
       s3 sync --delete; az ... delete|purge;
-      Remove-Az*                                    guards.cloudDestructive
+      aws batch-delete-*, ec2 deregister-image|
+      release-address|release-hosts, kms
+      schedule-key-deletion; Remove-Az* and the
+      AWS cmdlets in `_AWSPS_REMOVES`               guards.cloudDestructive
     DROP / TRUNCATE handed to psql, mysql, mariadb,
       sqlcmd, sqlite3, Invoke-Sqlcmd                guards.sqlDestructive
     a SQL client aimed at production.databases      guards.prodDatabase
@@ -1537,6 +1540,22 @@ _AWS_VALUE_OPTS = frozenset((
     "--color", "--ca-bundle", "--cli-read-timeout", "--cli-connect-timeout",
     "--cli-binary-format"))
 _AWS_DESTRUCTIVE_PREFIXES = ("delete-", "terminate-", "purge-")
+# CLDDEV-377: operations that destroy or give up a resource under another word.
+# Named pair by pair: `deregister-*` and `release-*` as prefixes would also
+# refuse routine, reversible deployment steps (`elbv2 deregister-targets`).
+_AWS_BATCH_PREFIX = "batch-delete-"
+_AWS_OTHER_DESTRUCTIVE = frozenset((
+    ("ec2", "deregister-image"), ("ec2", "release-address"),
+    ("ec2", "release-hosts"), ("kms", "schedule-key-deletion")))
+# AWS Tools for PowerShell, by exact name: a `Remove-S3*` pattern would also
+# refuse a script's own function.
+_AWSPS_REMOVES = frozenset((
+    "remove-s3object", "remove-s3bucket", "remove-ec2instance",
+    "remove-ec2volume", "remove-ec2snapshot", "remove-ec2address",
+    "unregister-ec2image", "remove-ecrimagebatch", "remove-ecrrepository",
+    "request-kmskeydeletion", "remove-rdsdbinstance", "remove-rdsdbcluster",
+    "remove-ddbtable", "remove-cfnstack", "remove-lmfunction",
+    "remove-secsecret"))
 
 
 def _aws_words(args):
@@ -1569,6 +1588,13 @@ def _aws_destructive(args):
     service, verb = words[0].lower(), words[1].lower()
     if verb.startswith(_AWS_DESTRUCTIVE_PREFIXES) or verb in ("delete",
                                                              "terminate"):
+        return f"aws {service} {verb}"
+    if verb.startswith(_AWS_BATCH_PREFIX) \
+            or (service, verb) in _AWS_OTHER_DESTRUCTIVE:
+        # `aws <service> <operation> help` prints the manual. Only that exact
+        # tail: `--image-id help` is a value, and the operation still runs.
+        if words[2:] == ["help"] and args[-2:] == [words[1], "help"]:
+            return None
         return f"aws {service} {verb}"
     if service == "s3" and verb in ("rm", "rb"):
         return f"aws s3 {verb}"
@@ -2444,6 +2470,15 @@ def _classify(argv, stdin, env, shell, depth, ctx=None, seq=None, fed=False):
                                        "context, which this guard does not "
                                        "read"}))
         return out
+    if head in _AWSPS_REMOVES:
+        if _whatif_requested(args):
+            return out
+        out.append(Finding("cloudDestructive", text, argv[0], "awsps", True,
+                           {"name": None,
+                            "unknown": "AWS PowerShell picks its credentials "
+                                       "from its own session and parameters, "
+                                       "which this guard does not read"}))
+        return out
     if head in SQL_CLIENTS:
         payloads = _sql_payloads(head, args, stdin)
         if any(sql_is_destructive(p, _SQL_DIALECT[head]) for p in payloads):
@@ -2757,7 +2792,7 @@ def identity_verdict(finding, pins, problem):
     ident = finding.identity or {}
     if problem:
         return "unknown", f"crew could not read the identity pins: {problem}"
-    if finding.cloud == "azps":
+    if finding.cloud in ("azps", "awsps"):
         return "unknown", ident.get("unknown", "")
     pinned_any = any(pins[key] for key in pins)
     if ident.get("unknown") and not finding.destructive:

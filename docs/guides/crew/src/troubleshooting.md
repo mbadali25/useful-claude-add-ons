@@ -1190,9 +1190,10 @@ it *would* refuse before enforcing with `"block"`.
       "azureSubscriptions": ["00000000-0000-0000-0000-000000000000", "Acme Dev"] } }
   ```
   A profile/region/subscription outside the pins is denied outright (`[cloudIdentity]`). Static
-  `AWS_ACCESS_KEY_ID` credentials and `Remove-Az*`'s saved PowerShell context are **always**
-  unknown — the guard has no way to read either — so pinning does not silence those; only removing
-  the static keys or naming the account through `--profile`/`--subscription` does.
+  `AWS_ACCESS_KEY_ID` credentials, `Remove-Az*`'s saved PowerShell context and the AWS PowerShell
+  remove cmdlets' session credentials are **always** unknown — the guard has no way to read them —
+  so pinning does not silence those; only removing the static keys or using the CLI with
+  `--profile`/`--subscription` does.
 
 ### Unattended launch refuses
 

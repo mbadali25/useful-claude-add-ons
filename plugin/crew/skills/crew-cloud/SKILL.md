@@ -54,7 +54,10 @@ never turn off a machine-global `block` (the `guards` ratchet).
 
 What each recognised command gets is the existing per-rule key, `block` by
 default: `guards.cloudDestructive` for `aws … delete-*/terminate-*/purge-*`,
-`aws s3 rm|rb`, `aws s3 sync --delete`, `az … delete|purge` and `Remove-Az*`;
+`aws s3 rm|rb`, `aws s3 sync --delete`, `az … delete|purge` and `Remove-Az*`,
+plus `aws … batch-delete-*`, `aws ec2 deregister-image`/`release-address`/
+`release-hosts`, `aws kms schedule-key-deletion` and the AWS PowerShell cmdlets
+listed in `docs/crew/reference/11-configuration-reference.md`;
 `guards.sqlDestructive` for `DROP`/`TRUNCATE` sent to `psql`, `mysql`, `sqlcmd`,
 `sqlite3` or `Invoke-Sqlcmd`; `guards.terraformApply` for `terraform`/`tofu`
 `apply`/`destroy`; `guards.forcePush` and `guards.adminMerge` for git and gh.

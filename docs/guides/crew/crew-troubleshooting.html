@@ -1391,9 +1391,10 @@ it <em>would</em> refuse before enforcing with <code>"block"</code>.</p>
     &quot;azureSubscriptions&quot;: [&quot;00000000-0000-0000-0000-000000000000&quot;, &quot;Acme Dev&quot;] } }
 </code></pre>
 <p>A profile/region/subscription outside the pins is denied outright (<code>[cloudIdentity]</code>). Static
-  <code>AWS_ACCESS_KEY_ID</code> credentials and <code>Remove-Az*</code>'s saved PowerShell context are <strong>always</strong>
-  unknown — the guard has no way to read either — so pinning does not silence those; only removing
-  the static keys or naming the account through <code>--profile</code>/<code>--subscription</code> does.</p>
+  <code>AWS_ACCESS_KEY_ID</code> credentials, <code>Remove-Az*</code>'s saved PowerShell context and the AWS PowerShell
+  remove cmdlets' session credentials are <strong>always</strong> unknown — the guard has no way to read them —
+  so pinning does not silence those; only removing the static keys or using the CLI with
+  <code>--profile</code>/<code>--subscription</code> does.</p>
 <h3 id="unattended-launch-refuses">Unattended Launch Refuses</h3>
 <p><code>crew_unattended.py launch -- claude ...</code> starts an unattended session holding sealed, owner-named
 cloud credentials, or refuses and starts nothing (plugin README, "Unattended runs: sealed cloud

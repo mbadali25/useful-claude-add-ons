@@ -56,9 +56,16 @@ below: it makes the line one crew could not tell.
 | `gh pr merge --admin` | `guards.overrides.adminMerge` |
 | `gh workflow run <wf>` and `gh api -X POST repos/<o>/<r>/actions/workflows/<wf>/dispatches`, when `<wf>` matches an `environments.workflows` key | `guards.overrides.deployWorkflow` |
 | `aws … delete-*/terminate-*/purge-*`, `aws s3 rm/rb`, `az … delete/purge`, `Remove-Az*` | `guards.overrides.cloudDestructive` |
+| `aws … batch-delete-*`, `aws ec2 deregister-image`/`release-address`/`release-hosts`, `aws kms schedule-key-deletion` | `guards.overrides.cloudDestructive` |
+| AWS PowerShell, by exact name: `Remove-S3Object`, `Remove-S3Bucket`, `Remove-EC2Instance`, `Remove-EC2Volume`, `Remove-EC2Snapshot`, `Remove-EC2Address`, `Unregister-EC2Image`, `Remove-ECRImageBatch`, `Remove-ECRRepository`, `Request-KMSKeyDeletion`, `Remove-RDSDBInstance`, `Remove-RDSDBCluster`, `Remove-DDBTable`, `Remove-CFNStack`, `Remove-LMFunction`, `Remove-SECSecret` | `guards.overrides.cloudDestructive` |
 | `DROP`/`TRUNCATE` via `-c`/`-e`/`-Q`, heredoc, pipe or `Invoke-Sqlcmd -Query` | `guards.overrides.sqlDestructive` |
 | a SQL client or `ssh` aimed at a declared `production.*` pattern | `guards.overrides.prodDatabase` / `guards.overrides.prodServer` |
 | the AWS profile/region or Azure subscription of every `aws`/`az` command | `cloud.awsProfiles`, `cloud.awsRegions`, `cloud.azureSubscriptions` |
+
+The list is not every way to destroy something. Not judged: other AWS PowerShell
+`Remove-*` cmdlets, other `deregister-*`/`release-*` operations, and the
+Kubernetes, Helm, Google Cloud, Pulumi, CDK and GitHub command lines. SQL is
+judged only for the clients in the table.
 
 `block` answers `permissionDecision: "deny"`, `ask` answers `"ask"`, and `allow`
 prints nothing — the guard never answers `"allow"`, which would skip your own

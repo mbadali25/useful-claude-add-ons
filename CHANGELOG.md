@@ -330,6 +330,11 @@ read entries under any `## [` heading.
 - crew 2.0.91: re-bump only - an earlier number on this branch, replaced by 2.0.93 after review fixes (CLDDEV-380).
 - crew 2.0.92: re-bump only - an earlier number on this branch, replaced by 2.0.93 after a second review fix (CLDDEV-380).
 
+### Changed - crew 2.0.100: the cloud guard judges more AWS operations (CLDDEV-377)
+
+- **Summary.** With the cloud guard on, a few more AWS command line and AWS PowerShell operations are now held to `guards.cloudDestructive`.
+- The added operations are listed in `docs/crew/reference/11-configuration-reference.md`, along with what the guard does not judge. `help` for an added operation and `-WhatIf` on an added cmdlet are not held.
+
 ### Fixed - crew 2.0.93 - CLDDEV-380: the environment guard reads PowerShell block statements more completely
 
 - **Summary.** With the environment guard on, PowerShell block statements are read more completely, and capitalised `If`, `While`, `Do`, `Param` and `Function` blocks written without spaces get the same verdict as lowercase ones.
