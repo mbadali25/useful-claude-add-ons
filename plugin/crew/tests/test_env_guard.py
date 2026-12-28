@@ -452,8 +452,8 @@ PS_CONTROL_BLOCK = [
     "function f($x = (gci env:)) { 1 }",
     "if ($a) { $env:FAKE_API_TOKEN }",
 ]
-# Only a whole control statement, read to its end, is read as one. Anything
-# glued to it, left over, unknown or cased differently is could-not-tell.
+# Only a whole control statement, read to its end, is read as one (keywords in
+# any case). Anything glued to it, left over or unknown is could-not-tell.
 PS_CONTROL_WHOLE = [
     "if($a){1}", "if($a){1}else{2}", "if($a){1}elseif($b){2}else{3}",
     "elseif($b){2}", "else{1}", "while($a){1}", "do{1}while($a)",
@@ -467,9 +467,7 @@ PS_GLUED_TAILS = [
 PS_CONTROL_UNREAD = [s + t for s in PS_CONTROL_WHOLE for t in PS_GLUED_TAILS] + [
     "param()$env:FAKE_API_TOKEN", "param()& gc env:FAKE_API_TOKEN",
     "If($true){1}$env:FAKE_API_TOKEN", "If($true){1}& gc env:FAKE_API_TOKEN",
-    "If($a){1}", "IF($a){1}else{2}", "if($a){1}Else{2}",
-    "Else{1}", "While($a){1}", "Do{1}While($a)", "do{1}While($a)",
-    "Param()", "PARAM()$env:FAKE_API_TOKEN",
+    "PARAM()$env:FAKE_API_TOKEN",
     "if ($a) $x", "if ($a) { 1 } & $cmd", "function $n { 1 }",
     "if ($a) { 1 } gci env:", "if ($a) { 1 } $env:FAKE_API_TOKEN",
     "if ($a) { 1 } & gc env:FAKE_API_TOKEN", "param() $env:FAKE_API_TOKEN",
@@ -578,7 +576,7 @@ def test_powershell_ampersand_and_return_are_judged(command):
 
 def test_powershell_keyword_list_is_what_refuses(monkeypatch):
     monkeypatch.setattr(env_guard, "_PS_KEYWORDS", frozenset())
-    assert env_guard.findings("If ($a) {1} $env:FAKE_API_TOKEN",
+    assert env_guard.findings("If ($a) $env:FAKE_API_TOKEN",
                               "powershell") == []
 
 
@@ -734,6 +732,7 @@ PS_KEYWORD_THEN_LISTING = [
     "Do {1} While ($a) gci env:", "Param ($a) $env:FAKE_API_TOKEN",
     "param () $env:FAKE_API_TOKEN", "While ($a) {1} return $env:FAKE_API_TOKEN",
     "If ($a) {1} " * 3000 + "gci env:",
+    "If ($a) $env:FAKE_API_TOKEN", "trap { 1 }printenv",
 ]
 
 
@@ -816,6 +815,141 @@ PS_LATER_KEYWORD = [
                          ids=_ids(PS_LATER_KEYWORD))
 def test_powershell_a_later_keyword_in_any_case_is_stepped_over(command):
     assert "secret-read:env-var" in env_guard.findings(command, "powershell")
+
+
+PS_BLOCKS = [
+    "foreach ($a in $b) { $a }", "ForEach ($a in $b) { $a }",
+    "for ($i = 0; $i -lt 2; $i++) { $i }", "switch ($x) { 1 { 'a' } default { 'b' } }",
+    "switch -regex ($x) { 'a' { 1 } }", "try { 1 } catch { 2 }", "try{1}catch{2}",
+    "Try { 1 } Catch [System.IO.IOException], [System.Exception] { 2 } Finally { 3 }",
+    "filter f { $_ }", "Filter f{$_}", ":outer foreach ($a in $b) { $a }",
+    "$r = foreach ($a in $b) { $a }", "$r=switch($x){1{'a'}}", "[int[]]$r = try { 1 } catch { 2 }",
+    "if ($a) { 1 } foreach ($a in $b) { $a }", "catch { 2 }",
+]
+PS_AFTER_BLOCK = ["printenv", "gci env:", "$env:FAKE_API_TOKEN",
+                  "iex 'printenv'", "& printenv"]
+
+
+@pytest.mark.parametrize("block", PS_BLOCKS, ids=_ids(PS_BLOCKS))
+def test_powershell_what_follows_a_block_is_judged(block):
+    for tail in PS_AFTER_BLOCK:
+        for gap in (" ", ""):
+            assert env_guard.findings(block + gap + tail, "powershell"), (tail, gap)
+
+
+@pytest.mark.parametrize("block", PS_BLOCKS, ids=_ids(PS_BLOCKS))
+def test_powershell_harmless_text_after_a_block_gets_no_new_refusal(block):
+    for tail in ("Get-Date", "# printenv", "<# printenv #>", "$x = 1"):
+        assert env_guard.findings(block + " " + tail, "powershell") == env_guard.findings(
+            block, "powershell"), tail
+
+
+PS_CAPITAL_CONTROL = [
+    "If($a){1}", "IF($a){1}ELSE{2}", "if($a){1}Else{2}", "If($a){1}ElseIf($b){2}Else{3}",
+    "Else{1}", "While($a){1}", "Do{1}While($a)", "do{1}While($a)", "Do{1}Until($a)",
+    "Param()", "Param($a)",
+    "Param(\n  [Parameter(Mandatory)]\n  [string]$Name\n)\ntry {\n  switch ($Name) {\n"
+    "    'a' { Get-Date }\n    default { 'no' }\n  }\n}\ncatch {\n  Write-Error $_\n}\n"
+    "finally {\n  'x'\n}",
+    "@{ for = 1; switch = $env:PATH; try = { 'x' } }",
+]
+
+
+@pytest.mark.parametrize("command", PS_CAPITAL_CONTROL,
+                         ids=_ids(PS_CAPITAL_CONTROL))
+def test_powershell_control_blocks_in_any_case_are_allowed(command):
+    assert env_guard.findings(command, "powershell") == []
+    assert env_guard.findings(command.lower(), "powershell") == []
+
+
+@pytest.mark.parametrize("command", [
+    "try{} " * 3000 + "gci env:", "$a=" * 5000 + "1",
+    "if(1){} " + 'iex "try{} ' * 16 + "1" + '"' * 16,
+    "try { " * 30 + "printenv" + " } catch {} 'a'" * 30,
+], ids=["chain", "assignments", "nested-iex", "nested-try"])
+def test_powershell_blocks_are_judged_in_bounded_time(command):
+    started = time.monotonic()
+    env_guard.findings(command, "powershell")
+    assert time.monotonic() - started < 8
+
+
+PS_UNICODE_NAMES = [
+    "function Get-\u00dcbersicht { 1 }", "function h\u00e9llo($a) { $a }",
+    "Function Get-\u00dcbersicht{1}", "filter \u00fcber { $_ }",
+    "for\u00fcm { 1 } printenvx", "if\u00e9 { 1 }",
+    "if ($a) { 1 }; function \u65e5\u672c { 1 }",
+]
+
+
+@pytest.mark.parametrize("command", PS_UNICODE_NAMES,
+                         ids=_ids(PS_UNICODE_NAMES))
+def test_powershell_names_outside_ascii_are_allowed(command):
+    assert env_guard.findings(command, "powershell") == []
+
+
+PS_GLUED_COMMENTS = [
+    "foreach ($a in $b) { $a }<# end #>", "try { 1 } catch {}<# c #>",
+    "try { 1 }<# c #> catch { 2 }", "switch ($x) { 1 { 'a' } }<##>",
+    "foreach ($a in $b)<# c #> { $a }",
+    "filter f { $_ }#c", "try { 1 } catch {}<# two\nlines #>",
+    "if (1) {\n  try { 1 } catch {}<# c #>\n}\n",
+    "$r = switch ($x) { 1 { 'a' } }<# c #>",
+    "try { 1 } catch {}<# never closed",
+]
+
+
+@pytest.mark.parametrize("command", PS_GLUED_COMMENTS,
+                         ids=_ids(PS_GLUED_COMMENTS))
+def test_powershell_a_comment_against_a_block_is_allowed(command):
+    assert env_guard.findings(command, "powershell") == []
+
+
+@pytest.mark.parametrize("command", [
+    "try { 1 } catch {}<# c #> printenv",
+    "try { 1 }<# c #> catch { 2 } printenv",
+    "foreach ($a in $b)<# c #> { $a } printenv",
+    "try {} catch {}<# two\nlines #> printenv",
+    "foreach ($a in $b) {}<# c #>printenv\n'x'",
+])
+def test_powershell_what_follows_a_block_and_a_comment_is_judged(command):
+    assert env_guard.findings(command, "powershell")
+
+
+PS_CALLED_WITH_MARKS = [
+    "& git commit -m 'fix (x)#12'", "& .\\build.ps1 -Tag 'v(1)#2'",
+    ". .\\build.ps1 -Tag 'v(1)#2'", "&git commit -m 'a}#b'", "& x '}<# c #>'",
+    "& x (1)<# c #>", "& x {1}#c", ". x {1}<# c #>",
+    "& {\nforeach ($a in $b) { $a }<# end #>\n}",
+    ". {\n  try { 1 } catch {}<# c #>\n}",
+    "if ($a) { & git commit -m 'fix (x)#12'\n}", "$r = & x 'v(1)#2'",
+]
+
+
+@pytest.mark.parametrize("command", PS_CALLED_WITH_MARKS,
+                         ids=_ids(PS_CALLED_WITH_MARKS))
+def test_powershell_called_commands_holding_a_mark_are_allowed(command):
+    assert env_guard.findings(command, "powershell") == []
+
+
+@pytest.mark.parametrize("command", [
+    "& { try {} catch {}<# c #> printenv }", ". { foreach ($a in $b) {} printenv }",
+    "& {\nforeach ($a in $b) {}<# c #> gci env:\n}",
+])
+def test_powershell_what_follows_a_block_in_a_called_block_is_judged(command):
+    labels = env_guard.findings(command, "powershell")
+    assert labels and "internal-error" not in " ".join(labels)
+
+
+PS_CONTINUED = [
+    "try { 1 }`\ncatch { 2 }", "try { 1 }`\r\ncatch { 2 }", "try { 1 } `\r\ncatch { 2 }",
+    "try { 1 } catch { 2 }`\nfinally { 3 }",
+    "foreach ($a in $b) { $a } `\r\n", "switch ($x) { 1 {'a'} }`\r\n",
+]
+
+
+@pytest.mark.parametrize("command", PS_CONTINUED, ids=_ids(PS_CONTINUED))
+def test_powershell_a_block_continued_with_a_backtick_is_allowed(command):
+    assert env_guard.findings(command, "powershell") == []
 
 
 def test_eight_deep_nesting_is_still_judged_not_could_not_tell():
