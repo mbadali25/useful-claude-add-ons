@@ -855,8 +855,12 @@ def dispatch(event, harness, raw, deadline_ms, env, root, windows=None, resolve_
     per-session block count (B-124, `_settle_stop_unknown`)."""
     mono_end = time.monotonic() + (deadline_ms - now_ms()) / 1000.0
     windows = _windows() if windows is None else windows
-    direct = (windows and env.get("CREW_HOOK_DIRECT") != "0") if direct is None else direct
     payload = parse_payload(raw)
+    # Off Windows a PowerShell call still takes the promotion gate's direct route: the wrapper, with no
+    # PowerShell on PATH, reads it as Bash as well and refuses ordinary PowerShell (CLDDEV-334).
+    power_gate = (direct is None and not windows and env.get("CREW_HOOK_DIRECT") != "0"
+                  and tool_name(payload) == "PowerShell")
+    direct = (windows and env.get("CREW_HOOK_DIRECT") != "0") if direct is None else direct
     chosen = select(event, harness, payload, windows=windows, scripts=scripts)
     if not chosen:
         return 0, b"", b""
@@ -973,7 +977,8 @@ def dispatch(event, harness, raw, deadline_ms, env, root, windows=None, resolve_
                               "error": "", "attempts": 0, "no_retry": "the dispatch deadline had passed"}
             return
         started = now_ms()
-        plan = direct_plan(argv, payload, raw, env, scripts) if direct and argv[0] in DIRECT else None
+        own_route = direct or (power_gate and argv[0] == "promote-gate.sh")
+        plan = direct_plan(argv, payload, raw, env, scripts) if own_route and argv[0] in DIRECT else None
         if plan == _SKIP:
             res = {"exit": 0, "stdout": b"", "stderr": b"", "timed_out": False, "error": "", "pid": 0,
                    "attempts": 1}

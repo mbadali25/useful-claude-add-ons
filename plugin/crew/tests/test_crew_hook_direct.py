@@ -25,6 +25,7 @@ import context  # noqa: F401  pylint: disable=unused-import
 import crew_fixtures
 import crew_hook
 import crew_hook_harness as h
+import promote_gate_corpus as corpus
 import record_golden_hooks as rgh
 
 SCRIPTS = h.SCRIPTS
@@ -421,6 +422,43 @@ def test_a_power_shell_call_that_deploys_nothing_is_allowed(command, armed, tmp_
     code, err = _judge(tmp_path, command, armed)
 
     assert code == 0, err
+
+
+# Off Windows the wrapper reads a PowerShell call as Bash too when no PowerShell is on PATH, and that reading
+# refuses ordinary PowerShell. The dispatcher knows the tool, so it asks the gate for the PowerShell reading.
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="needs git: the gate was NOT run")
+@pytest.mark.parametrize("command,expected", [("$x = Get-Date; $x", 0), ("deploy-prod", 2),
+                                              ("deploy-stg; Pop-Location", 2)],
+                         ids=["an-ordinary-assignment", "declared", "only-power-shell-reads-it"])
+def test_off_windows_a_power_shell_call_is_read_as_power_shell_only(command, expected, monkeypatch, tmp_path):
+    # a map with unmet preconditions: there the wrapper's Bash reading refuses the assignment
+    root = str(corpus.build(tmp_path, corpus.case("ps", command, 0, state={"marker": False}))[0])
+    env = dict(crew_fixtures.isolated_home_env(tmp_path / "home"), CLAUDE_PROJECT_DIR=root)
+    real, started = crew_hook.run_child, []
+
+    def only_the_gate(argv, raw, timeout, env, cwd=None):
+        started.append([os.path.basename(str(a)) for a in argv])
+        if argv[0] == sys.executable and os.path.basename(argv[1]) == "_promote_gate.py":
+            return real(argv, raw, timeout, env, cwd=cwd)
+        return _result()
+
+    monkeypatch.setattr(crew_hook, "run_child", only_the_gate)
+
+    code, _, err = crew_hook.dispatch("PreToolUse", "claude", _power(command), crew_hook.now_ms() + 120000,
+                                      env, root, windows=False)
+
+    assert code == expected, err.decode("utf-8", "replace")
+    assert not [a for a in started if "promote-gate.sh" in a]
+
+
+def test_off_windows_crew_hook_direct_zero_keeps_the_power_shell_gate_on_the_wrapper(monkeypatch, tmp_path):
+    spy = Spy(monkeypatch)
+
+    _dispatch(tmp_path, _power("x"), windows=False, env_extra={"CREW_HOOK_DIRECT": "0"})
+
+    assert spy.direct() == []
+    assert [c for c in spy.wrappers() if str(c["argv"][-1]).endswith("promote-gate.sh")]
 
 
 def test_promote_gate_leaves_a_map_that_is_not_a_regular_file_to_the_wrapper(tmp_path):

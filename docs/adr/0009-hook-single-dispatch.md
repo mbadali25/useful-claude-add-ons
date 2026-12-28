@@ -175,8 +175,7 @@ Left for a harness-only follow-up, because each touches the review/gate harness 
   (L-0884).
 
 **Outcome (CLDDEV-334):** the promotion row has no `twin` and matches `Bash|PowerShell`. A `PowerShell` call
-reaches the Python promote gate with `--language powershell` (directly on Windows, through `promote-gate.sh`
-elsewhere). `promote-gate.ps1` is still in the tree as the Windows fallback until a later release removes it.
+reaches the Python promote gate with `--language powershell`, run directly by the dispatcher on every system. `promote-gate.ps1` is still in the tree as the Windows fallback until a later release removes it.
 
 ## Trigger to re-evaluate
 
