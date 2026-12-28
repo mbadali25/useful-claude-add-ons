@@ -334,7 +334,7 @@ read entries under any `## [` heading.
 ### Changed - crew 2.0.101: the cloud guard judges more AWS operations (CLDDEV-377)
 
 - **Summary.** With the cloud guard on, a few more AWS command line and AWS PowerShell operations are now held to `guards.cloudDestructive`.
-- The added operations are listed in `docs/crew/reference/11-configuration-reference.md`, along with what the guard does not judge. `help` for an added operation and `-WhatIf` on an added cmdlet are not held.
+- The added operations are listed in `docs/crew/reference/11-configuration-reference.md`, along with what the guard does not judge. `help`, `--generate-cli-skeleton` and `--dry-run` for an added operation, `-?` and `-WhatIf` on an added cmdlet, and a cmdlet's name written as a quoted string are not held.
 
 ### Fixed - crew 2.0.93 - CLDDEV-380: the environment guard reads PowerShell block statements more completely
 

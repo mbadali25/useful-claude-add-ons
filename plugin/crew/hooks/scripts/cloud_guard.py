@@ -280,6 +280,7 @@ class _Cmd:
         self.or_next = False
         # PowerShell: run by `&`; the words opening with a quote or group.
         self.called, self.opens, self.groups = False, set(), set()
+        self.after_amp = False  # follows a single `&` that ended a statement
 
     def has_content(self):
         return bool(self.words) or self.stdin is not None or self.writes
@@ -1029,6 +1030,8 @@ def _lex_ps(text, split_assign=False):
                 i += 1
                 continue
             finish()
+            # `$r=&'Remove-S3Object'`: what follows may still be a call.
+            state["cur"].after_amp = True
             i += 1
             continue
         if c in " \t\r":
@@ -1556,6 +1559,10 @@ _AWSPS_REMOVES = frozenset((
     "request-kmskeydeletion", "remove-rdsdbinstance", "remove-rdsdbcluster",
     "remove-ddbtable", "remove-cfnstack", "remove-lmfunction",
     "remove-secsecret"))
+# Global flags that may follow `<operation> help` without making it run.
+_AWS_AFTER_HELP = _AWS_VALUE_OPTS | frozenset((
+    "--no-cli-pager", "--no-paginate", "--no-verify-ssl", "--no-sign-request",
+    "--no-cli-auto-prompt", "--debug"))
 
 
 def _aws_words(args):
@@ -1571,6 +1578,33 @@ def _aws_words(args):
         words.append(arg)
         index += 1
     return words
+
+
+def _aws_added(args):
+    """True for an operation CLDDEV-377 added to the destructive ones."""
+    words = _aws_words(args)
+    if len(words) < 2:
+        return False
+    service, verb = words[0].lower(), words[1].lower()
+    return (verb.startswith(_AWS_BATCH_PREFIX)
+            or (service, verb) in _AWS_OTHER_DESTRUCTIVE)
+
+
+def _aws_only_prints(args):
+    """True when the CLI prints and calls nothing: a skeleton, or exactly
+    `<operation> help` followed by global flags only. `--image-id help` is a
+    value, and that operation runs."""
+    if "--" not in args and any(a.split("=", 1)[0] == "--generate-cli-skeleton"
+                                for a in args):
+        return True
+    words = _aws_words(args)
+    if words[2:] != ["help"]:
+        return False
+    for index in range(1, len(args)):
+        if args[index] == "help" and args[index - 1] == words[1]:
+            return all(a.split("=", 1)[0] in _AWS_AFTER_HELP
+                       for a in args[index + 1:] if a.startswith("-"))
+    return False
 
 
 def _aws_destructive(args):
@@ -1589,13 +1623,8 @@ def _aws_destructive(args):
     if verb.startswith(_AWS_DESTRUCTIVE_PREFIXES) or verb in ("delete",
                                                              "terminate"):
         return f"aws {service} {verb}"
-    if verb.startswith(_AWS_BATCH_PREFIX) \
-            or (service, verb) in _AWS_OTHER_DESTRUCTIVE:
-        # `aws <service> <operation> help` prints the manual. Only that exact
-        # tail: `--image-id help` is a value, and the operation still runs.
-        if words[2:] == ["help"] and args[-2:] == [words[1], "help"]:
-            return None
-        return f"aws {service} {verb}"
+    if _aws_added(args):
+        return None if _aws_only_prints(args) else f"aws {service} {verb}"
     if service == "s3" and verb in ("rm", "rb"):
         return f"aws s3 {verb}"
     if service == "s3" and verb == "sync" and "--delete" in args:
@@ -2449,6 +2478,8 @@ def _classify(argv, stdin, env, shell, depth, ctx=None, seq=None, fed=False):
     if head == "aws":
         what = _aws_destructive(args)
         identity = _aws_identity(args, env)
+        if what and _aws_added(args):
+            identity = dict(identity, added=True)
         out.append(Finding("cloudDestructive" if what else IDENTITY_RULE,
                            text, what or "aws " + " ".join(_aws_words(args)[:2]),
                            "aws", bool(what), identity))
@@ -2471,7 +2502,7 @@ def _classify(argv, stdin, env, shell, depth, ctx=None, seq=None, fed=False):
                                        "read"}))
         return out
     if head in _AWSPS_REMOVES:
-        if _whatif_requested(args):
+        if _awsps_runs_nothing(args):
             return out
         out.append(Finding("cloudDestructive", text, argv[0], "awsps", True,
                            {"name": None,
@@ -2527,6 +2558,27 @@ def _whatif_requested(args):
         if ":" in prev or prev.lower() in _AZPS_SWITCHES:
             return True
     return False
+
+
+_PS_DASHES = str.maketrans({"\u2013": "-", "\u2014": "-", "\u2015": "-"})
+
+
+def _awsps_runs_nothing(args):
+    """True when an AWS cmdlet only shows help (`-?`) or what it would do
+    (`-WhatIf`). A bare `-WhatIf` or `-?` is always read as a parameter: one
+    written after a parameter that wants a value is an error, not that value.
+    The exceptions hand it over as a value and the removal runs: after
+    `-Name:`, after a comma, and after `--` or `--%`."""
+    for arg in args:
+        plain = arg.translate(_PS_DASHES).lower()
+        if plain == "--" or plain.startswith("--%"):
+            return False
+        if plain.startswith("-whatif:") and plain != "-whatif:$true":
+            return False
+    return any(isinstance(arg, _Bare)
+               and arg.lower() in ("-whatif", "-whatif:$true", "-?")
+               and not (index and args[index - 1].endswith((":", ",")))
+               for index, arg in enumerate(args))
 
 
 # `workspace` is NOT here (T-0005): `new`, `delete` and `select -or-create`
@@ -2792,6 +2844,14 @@ def identity_verdict(finding, pins, problem):
     ident = finding.identity or {}
     if problem:
         return "unknown", f"crew could not read the identity pins: {problem}"
+    if ident.get("added"):
+        # Never more lenient than before the operation was listed: a region
+        # or profile that was refused stays refused, not asked about.
+        earlier = identity_verdict(
+            finding._replace(destructive=False, identity=dict(ident, added=False)),
+            pins, problem)
+        if earlier[0] == "deny":
+            return earlier
     if finding.cloud in ("azps", "awsps"):
         return "unknown", ident.get("unknown", "")
     pinned_any = any(pins[key] for key in pins)
@@ -3209,6 +3269,11 @@ def scan(shell, text, env=None, depth=0, ctx=None, seq=None):
         extra = _fed_finding(argv, local_env, *fed[-1], ctx=ctx) if fed \
             else None
         _track(argv, ctx, seq, bool(fed), shell)
+        if shell == "powershell" and 0 in cmd.opens \
+                and not (cmd.called or cmd.after_amp):
+            # A statement that opens with a quote is a string, not a call: a
+            # cmdlet's name in a list or a hashtable removes nothing.
+            found = [f for f in found if f.cloud != "awsps"]
         if extra is not None and not any(
                 f.destructive and (f.scope or {}).get("op")
                 != OP_UNREADABLE_LINE for f in found):
