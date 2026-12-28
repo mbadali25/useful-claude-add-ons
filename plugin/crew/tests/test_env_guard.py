@@ -774,6 +774,50 @@ def test_powershell_a_piped_control_statement_gets_no_allowance(before):
             == bool(env_guard.findings(text, "powershell"))
 
 
+# No space between a control keyword and its group.
+PS_NOSPACE_HEADS = [
+    ("if", "($a){1}"), ("elseif", "($a){1}"), ("else", "{1}"),
+    ("while", "($a){1}"), ("do", "{1}while($a)"), ("param", "($a)"),
+    ("function", " f{1}"), ("for", "(;;){1}"), ("foreach", "($x in $y){1}"),
+    ("switch", "($a){1{2}}"), ("try", "{1}catch{2}"), ("catch", "{1}"),
+    ("finally", "{1}"), ("trap", "{1}"),
+]
+PS_NOSPACE_CASES = [
+    case + rest + gap + tail
+    for keyword, rest in PS_NOSPACE_HEADS
+    for case in (keyword, keyword.capitalize())
+    for gap in ("", " ") for tail in PS_LEFTOVERS
+] + [
+    head + tail
+    for until in ("until", "Until") for head in ("do{1}" + until + "($a)",)
+    for tail in PS_LEFTOVERS
+] + [
+    case + value
+    for keyword in ("return", "throw", "exit", "break", "continue")
+    for case in (keyword, keyword.capitalize())
+    for value in ("($env:FAKE_API_TOKEN)", "(gci env:)")
+]
+
+
+@pytest.mark.parametrize("command", PS_NOSPACE_CASES,
+                         ids=_ids(PS_NOSPACE_CASES))
+def test_powershell_keyword_with_no_space_is_refused(command):
+    assert env_guard.findings(command, "powershell")
+
+
+PS_LATER_KEYWORD = [
+    "If ($a) {1} Else {2} $env:FAKE_API_TOKEN",
+    "If ($a) {1} ElseIf ($b) {2} $env:FAKE_API_TOKEN",
+    "Do {1} Until ($a) $env:FAKE_API_TOKEN",
+]
+
+
+@pytest.mark.parametrize("command", PS_LATER_KEYWORD,
+                         ids=_ids(PS_LATER_KEYWORD))
+def test_powershell_a_later_keyword_in_any_case_is_stepped_over(command):
+    assert "secret-read:env-var" in env_guard.findings(command, "powershell")
+
+
 def test_eight_deep_nesting_is_still_judged_not_could_not_tell():
     assert env_guard.findings(_nested(8), "bash") == ["env-dump:env"]
 
