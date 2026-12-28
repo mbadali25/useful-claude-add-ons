@@ -45,7 +45,6 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 2.0.31: re-bump only - CLDDEV-366 changed one sabotage entry after 2.0.30 was set; the crew 2.0.30 entry carries the change.
 - crew 2.0.22: re-bump only - one test file only (test_crew_resume_hook.py runs the hooks with `CREW_SELF_LIMIT_S=60`, so the 8 s self-limit does not fail them on a loaded machine).
 - crew 2.0.18: re-bump only - CLDDEV-322 changed two test files only (the large double-quoted JSON case of the scope guard tests is measured in a new unit).
 - crew 2.0.15: re-bump only - CLDDEV-351 changed one gate message after 2.0.14 was set; the crew 2.0.14 entry describes the change.
@@ -276,11 +275,19 @@ read entries under any `## [` heading.
 
 - crew 2.0.27: re-bump only - this branch's earlier version, replaced by 2.0.28 when the README wording changed (CLDDEV-363)
 
-### Fixed - crew 2.0.30 - CLDDEV-366: the promotion gate reads PowerShell text again where quoting is in doubt
+### Fixed - crew 2.0.31 - CLDDEV-366: the promotion gate reads PowerShell text again where quoting is in doubt
 
 - **Summary.** The promotion gate now refuses more PowerShell commands in which it cannot be sure where a quoted text or a comment ends.
 - It only adds refusals: nothing that 2.0.28 refuses becomes allowed. If an ordinary command is refused, run it in smaller parts.
 - `plugin/crew/hooks/scripts/_promote_dispatch.py` (`_ps_restarts`); the crew README and the promotion reference describe the rule.
+
+### Fixed - crew 2.0.30 - CLDDEV-364: the verify gate reads and writes UTF-8
+
+- **Summary.** On a machine whose code page is not UTF-8, the verify gate no longer loses a rule, or runs it without its declared environment, because a file name, command, label or environment value holds a character outside that code page.
+- A rule whose declared environment cannot be read back, or that declares one for an empty command, is now not run and failed. It used to pass, or run without the environment.
+- A changed file that cannot be opened by the name git gives never matches a stored result, so its rules run again. While one is listed as changed, `/crew:review` does not read the gate as verified.
+- Known limit: a name git quotes (a quote, a backslash or a control character) is still matched against rule paths in its quoted form.
+- `verify-gate.sh`, `verify_fingerprint.py`, `verify_record.py`, `verify_price.py`, `verify_trust.py` and `review_gate.py` in `plugin/crew/hooks/scripts/`.
 
 ### Fixed - crew 2.0.28 - CLDDEV-363: the scope guard uses one reader for copy destinations
 

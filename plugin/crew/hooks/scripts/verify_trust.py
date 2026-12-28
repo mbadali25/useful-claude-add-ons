@@ -1657,4 +1657,10 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    # Paths and remotes outside the machine's code page are printed, not a crash (CLDDEV-364).
+    for _stream in (sys.stdout, sys.stderr):
+        try:
+            _stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+        except (AttributeError, ValueError):
+            pass
     sys.exit(main())

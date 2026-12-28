@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.30 - CLDDEV-366**: The promotion gate reads PowerShell text again where quoting is in doubt. The promotion gate now refuses more PowerShell commands in which it cannot be sure where a quoted text or a comment ends.
-- **crew 2.0.28 - CLDDEV-363**: The scope guard uses one reader for copy destinations. The scope guard now reads the folder that a copy, a move or an unpack goes to in one place, and refuses more commands whose folder is only a variable.
+- **crew 2.0.31 - CLDDEV-366**: The promotion gate reads PowerShell text again where quoting is in doubt. The promotion gate now refuses more PowerShell commands in which it cannot be sure where a quoted text or a comment ends.
+- **crew 2.0.30 - CLDDEV-364**: The verify gate reads and writes UTF-8. On a machine whose code page is not UTF-8, the verify gate no longer loses a rule, or runs it without its declared environment, because a file name, command, label or environment value holds a character outside that code page.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 

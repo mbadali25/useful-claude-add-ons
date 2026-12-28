@@ -522,7 +522,74 @@ def duck_world(base, script, env, markers):
     return world
 
 
+# The old script read its skipped tools back with `mapfile`, which bash has had since 4.0. Under
+# an older one (macOS ships 3.2) these cases lose the list: no GIZMODUCK_BOOTSTRAP_SKIPPED line,
+# and "all tools installed" where nothing failed.
+# Today's script does not, so there, and only there, the two differ on purpose.
+NO_MAPFILE = ("a user install", "a user install, the API refused")
+MAPFILE_ERROR = re.compile(r"^<base>/plugin/bootstrap\.sh: line \d+: mapfile: command not found\n",
+                           re.MULTILINE)
+
+
+def bash_major():
+    """The major version of BASH, or None when it cannot be told."""
+    done = GUARD.launch([BASH, "-c", 'echo "${BASH_VERSINFO[0]}"'], GUARD.env(), GUARD.base,
+                        text=True)
+    said = done.stdout.strip()
+    return int(said) if done.returncode == 0 and said.isdigit() else None
+
+
+def old_as_expected(old, name, major):
+    """What today's script has to print, given the old one's run. `old` comes back untouched
+    unless this is a NO_MAPFILE case under a bash known to be older than 4, and unless the old
+    run shows the whole defect."""
+    if major is None or major >= 4 or name not in NO_MAPFILE:
+        return old
+    skipped = re.findall(r"^>> (.+): SKIPPED - needs ", old["stdout"], re.MULTILINE)
+    done = ">> all tools installed.\n"
+    stderr, errors = MAPFILE_ERROR.subn("", old["stderr"])
+    if not skipped or errors != 1 or "GIZMODUCK_BOOTSTRAP_SKIPPED" in old["stdout"]:
+        return old
+    stdout = old["stdout"]
+    report = f"GIZMODUCK_BOOTSTRAP_SKIPPED: {' '.join(skipped)}\n"
+    if stdout.endswith(done):
+        stdout = stdout[:-len(done)]
+        report = (f">> every tool this mode can install is installed; {len(skipped)} skipped.\n"
+                  + report)
+    elif " tool(s) failed to install: " not in stderr:
+        return old
+    return dict(old, stdout=stdout + report, stderr=stderr)
+
+
+def bash_exception_cases():
+    """The control for old_as_expected, on made-up output, so that every host runs it."""
+    desc = "gizmoduck.sh: the old-bash exception"
+    if only not in desc:
+        return
+    old = {"stdout": ">> nmap: SKIPPED - needs a package manager (add 'nmap' to the image)\n\n"
+                     ">> all tools installed.\n",
+           "stderr": "<base>/plugin/bootstrap.sh: line 813: mapfile: command not found\n"}
+    for name in NO_MAPFILE:
+        got = old_as_expected(old, name, 3)
+        check(f"{desc}: applies to {name} under bash 3", got["stderr"] == "" and got["stdout"]
+              .endswith("1 skipped.\nGIZMODUCK_BOOTSTRAP_SKIPPED: nmap\n"), got)
+        failed = {"stdout": old["stdout"].replace(">> all tools installed.\n", ""),
+                  "stderr": old["stderr"] + "!! 1 tool(s) failed to install: trivy\n"}
+        got = old_as_expected(failed, name, 3)
+        check(f"{desc}: applies to {name} under bash 3 with a tool failed",
+              got["stdout"] == failed["stdout"] + "GIZMODUCK_BOOTSTRAP_SKIPPED: nmap\n"
+              and "mapfile" not in got["stderr"], got)
+        for major in (4, 5, None):
+            check(f"{desc}: not to {name} under bash {major}",
+                  old_as_expected(old, name, major) == old, old_as_expected(old, name, major))
+    check(f"{desc}: not to another case under bash 3",
+          old_as_expected(old, "everything works, as root", 3) == old, old)
+    check(f"{desc}: names only cases there are",
+          set(NO_MAPFILE) <= {case[0] for case in DUCK_BASH}, NO_MAPFILE)
+
+
 def duck_bash_cases(base):
+    major = bash_major()
     for name, args, env, markers in DUCK_BASH:
         desc = f"gizmoduck.sh: {name}"
         if only not in desc:
@@ -552,6 +619,7 @@ def duck_bash_cases(base):
             # Purposely different: the install script is fetched whole before it is run, so a
             # failed download starts no `sh` with nothing to do.
             old["programs"] = re.sub("sudo -n sh -s -- -b .*\n", "", old["programs"])
+        old = old_as_expected(old, name, major)
         for key, value in old.items():
             compare(f"{desc}: {key}", value, new[key])
 
@@ -1254,6 +1322,7 @@ def main():
         released_file_cases(base)
         pip_folder_cases(base / "pip-folder")
         localgpu_cases(base)
+        bash_exception_cases()
         if WINDOWS:
             skips.append("gizmoduck full runs: the stubs are shell scripts")
         else:
