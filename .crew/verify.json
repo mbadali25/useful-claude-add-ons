@@ -871,6 +871,7 @@
                 "scripts/check-tooling-pr.py",
                 "plugin/crew/hooks/hooks.json", "plugin/crew/hooks/scripts/crew_hook.py",
                 "plugin/crew/hooks/scripts/crew-hook.sh", "plugin/crew/hooks/scripts/crew-hook.ps1",
+                "rust/crew-hook/src/table.rs",
                 "plugin/crew/hooks/scripts/crew_instructions.py",
                 "plugin/crew/hooks/scripts/crew_status.py", "plugin/crew/hooks/scripts/crew_autopilot.py",
                 "plugin/crew/hooks/scripts/crew_resume.py", "plugin/crew/commands/status.md",

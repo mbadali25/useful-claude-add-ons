@@ -3,9 +3,9 @@
 hooks.json registers crew-hook.sh once per event and it runs the dispatcher on Windows too (it used to
 exit 0 there, leaving crew-hook.ps1 as the registered path; crew-hook.ps1 is now only Codex's
 `commandWindows`). The dispatcher runs the hot `.sh` rows' Python directly and the rest through a
-strictly resolved Git Bash (test_crew_hook_direct.py), and sends a `PowerShell` tool call
-to a row's PowerShell twin when the file exists (promote-gate; cloud-guard and
-env-guard are judged by their `.sh` for a `PowerShell` call). With no strict Git Bash
+strictly resolved Git Bash (test_crew_hook_direct.py). A `PowerShell` tool call selects
+the same rows as any other (CLDDEV-334: the promote gate reads it with `_promote_gate.py
+--language powershell`; no row has a PowerShell twin on disk). With no strict Git Bash
 an armed repo is refused on PreToolUse, UserPromptSubmit and Stop, SessionStart
 gets one `systemMessage`, and every other event exits 0.
 
@@ -130,20 +130,19 @@ def _argvs(tool, windows, exists=os.path.isfile):
                                                  exists=exists)]
 
 
-def test_a_power_shell_call_on_windows_goes_to_the_promote_gate_twin_and_the_sh_rows():
-    got = _argvs("PowerShell", True)
+SH_ROWS = [["promote-gate.sh"], ["cloud-guard.sh"], ["env-guard.sh"], ["scope-guard.sh"]]
 
-    assert got == [["promote-gate.ps1"], ["cloud-guard.sh"], ["env-guard.sh"], ["scope-guard.sh"]]
+
+def test_a_power_shell_call_on_windows_goes_to_the_promote_gate_and_the_sh_rows():
+    assert _argvs("PowerShell", True, exists=lambda path: os.path.basename(path) == "promote-gate.ps1") == SH_ROWS
 
 
 def test_a_power_shell_call_on_windows_uses_the_sh_when_no_twin_file_exists():
-    got = _argvs("PowerShell", True, exists=lambda _path: False)
-
-    assert got == [["cloud-guard.sh"], ["env-guard.sh"], ["scope-guard.sh"]]
+    assert _argvs("PowerShell", True, exists=lambda _path: False) == SH_ROWS
 
 
 def test_a_power_shell_call_off_windows_never_selects_a_twin():
-    assert _argvs("PowerShell", False) == [["cloud-guard.sh"], ["env-guard.sh"], ["scope-guard.sh"]]
+    assert _argvs("PowerShell", False, exists=lambda _path: True) == SH_ROWS
 
 
 @pytest.mark.parametrize("windows", [True, False])
@@ -242,10 +241,10 @@ def test_the_one_registration_on_a_payload_runs_every_applicable_row_exactly_onc
     assert all(code == 0 for _, code, _, _ in results), results
 
 
-# The golden is recorded from the per-script `.sh` run, which never sees a PowerShell tool call; on
-# Windows the promote-gate twin DOES run for one, and blocks a declared deploy in this fixture (no
-# rollback runbook). That divergence is the point of the twin, and
-# test_a_power_shell_declared_deploy_is_blocked_natively_by_promote_gate_ps1 pins it.
+# The golden is recorded from the per-script `.sh` run, which never sees a PowerShell tool call; the
+# promotion gate DOES judge one (CLDDEV-334), and blocks a declared deploy in this fixture (no
+# rollback runbook). test_a_power_shell_declared_deploy_is_blocked_natively pins it (the name of the
+# set below is from when the PowerShell twin did that judging).
 TWIN_BLOCKS_NATIVELY = frozenset({"powershell-declared-deploy"})
 
 
@@ -292,7 +291,7 @@ def test_a_power_shell_cloud_call_is_denied_natively(tmp_path):
 
 
 @native
-def test_a_power_shell_declared_deploy_is_blocked_natively_by_promote_gate_ps1(tmp_path):
+def test_a_power_shell_declared_deploy_is_blocked_natively(tmp_path):
     root, home = rgh.build_repo(str(tmp_path), True)
 
     code, _, err = h.run_launcher("ps1", "PreToolUse", _payload("PowerShell", command="deploy-prod"), root, home)

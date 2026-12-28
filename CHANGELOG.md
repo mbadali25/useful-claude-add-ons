@@ -45,13 +45,15 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 2.0.51: re-bump only - number on the CLDDEV-367 branch before review round 4, pushed, never on main; the change is recorded under crew 2.0.52.
-- crew 2.0.50: re-bump only - number of the merge of main on the CLDDEV-367 branch, before review round 3 was fixed; the change is recorded under crew 2.0.52.
-- crew 2.0.47: re-bump only - number on the CLDDEV-367 branch before review round 2, pushed, never on main; the change is recorded under crew 2.0.52.
-- crew 2.0.46: re-bump only - number on the CLDDEV-367 branch before a test lint fix; the change is recorded under crew 2.0.52.
-- crew 2.0.45: re-bump only - number on the CLDDEV-367 branch before test lint fixes; the change is recorded under crew 2.0.52.
-- crew 2.0.43: re-bump only - interim number on the CLDDEV-367 branch, replaced by 2.0.47 (PR #1038 holds 2.0.44); the change is recorded under crew 2.0.52.
+- crew 2.0.52: re-bump only - number on the CLDDEV-367 branch before review round 5, pushed, never on main; the change is recorded under crew 2.0.55.
+- crew 2.0.51: re-bump only - number on the CLDDEV-367 branch before review round 4, pushed, never on main; the change is recorded under crew 2.0.55.
+- crew 2.0.50: re-bump only - number of the merge of main on the CLDDEV-367 branch, before review round 3 was fixed; the change is recorded under crew 2.0.55.
+- crew 2.0.47: re-bump only - number on the CLDDEV-367 branch before review round 2, pushed, never on main; the change is recorded under crew 2.0.55.
+- crew 2.0.46: re-bump only - number on the CLDDEV-367 branch before a test lint fix; the change is recorded under crew 2.0.55.
+- crew 2.0.45: re-bump only - number on the CLDDEV-367 branch before test lint fixes; the change is recorded under crew 2.0.55.
+- crew 2.0.43: re-bump only - interim number on the CLDDEV-367 branch, replaced by 2.0.47 (PR #1038 holds 2.0.44); the change is recorded under crew 2.0.55.
 - crew 2.0.42: re-bump only - interim number on the CLDDEV-367 branch, replaced by 2.0.43 after a line-count fix in plugin/crew; the change is recorded under crew 2.0.43.
+- crew 2.0.49: re-bump only - this branch's earlier number, replaced by 2.0.53 because other open branches held numbers up to 2.0.52.
 - crew 2.0.44: re-bump only - pushed on this branch with two sabotage anchors out of date, replaced by 2.0.45 (CLDDEV-356).
 - crew 2.0.43: re-bump only - this branch's first number, replaced by 2.0.44 when a later commit on the branch changed plugin/crew (CLDDEV-356).
 - crew 2.0.39: re-bump only - interim number on the CLDDEV-332 providers branch (PR #1036, pushed, never on main), replaced by 2.0.41 after main moved to 2.0.40; the change is recorded under crew 2.0.41.
@@ -296,13 +298,21 @@ read entries under any `## [` heading.
 - crew 2.0.29: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 after main moved to 2.0.36; the change is recorded under crew 2.0.38.
 - crew 2.0.37: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 because the CLDDEV-332 providers branch already holds 2.0.37; the change is recorded under crew 2.0.38.
 
-### Fixed - crew 2.0.52 - CLDDEV-367: the cloud guard reads PowerShell a second time where its comments or quoting differ
+### Fixed - crew 2.0.55 - CLDDEV-367: the cloud guard reads PowerShell a second time where its comments or quoting differ
 
-- **Summary.** `crew` 2.0.52: the cloud guard now also judges a copy of PowerShell text with comments blanked and doubtful quoting made plain, which can only add refusals.
+- **Summary.** `crew` 2.0.55: the cloud guard now also judges a copy of PowerShell text with comments blanked and doubtful quoting made plain, which can only add refusals.
 - A copy that runs the same commands as the text as written is not judged, so a comment alone changes no verdict.
 - This covers the PowerShell tool and a script a Bash line hands to PowerShell. There is at most one such copy of each script, so a long or heavily commented script is not refused for its size.
 - No copy is made of a command over 4096 characters, with more than 64 `(`, or holding `--%`: those are judged as written only.
 - `plugin/crew/hooks/scripts/crew_psreread.py` makes the copy for `cloud_guard.scan`; tests are in `test_cloud_guard_reread.py` and `test_cloud_guard_reread_corpus.py`, sabotage entries in `reread_mutations.py`. No config key.
+
+### Changed - crew 2.0.53 - CLDDEV-334: PowerShell deploys are judged by the Python promote gate
+
+- **Summary.** `crew` 2.0.53: a deploy sent through the PowerShell tool is now checked on every operating system, by the same Python gate that checks Bash.
+- Behaviour change: off Windows, a declared deploy sent through the PowerShell tool had no promotion check through the hook. It is now refused when its checks fail.
+- Behaviour change: the dispatcher runs `_promote_gate.py --language powershell` on every system, so no PowerShell is needed off Windows. On Windows, where it differs from `promote-gate.ps1` it refuses (ten listed cases, two of which the old gate allowed). The old gate is still the fallback, and `CREW_HOOK_DIRECT=0` takes it.
+- Behaviour change: on a host with no python, the launcher now runs the promote gate for a PowerShell call too.
+- `plugin/crew/hooks/scripts/crew_hook.py` and `crew-hook.sh`: the promotion row matches `Bash|PowerShell` and has no twin. `rust/crew-hook/src/table.rs` carries the same row and is now a harness path in `scripts/check-tooling-pr.py`.
 
 ### Fixed - crew 2.0.45 - CLDDEV-356: the machine config can be read with sha256sum, cmp and diff
 

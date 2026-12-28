@@ -134,7 +134,7 @@ _rows_for() {
   case "$EVENT" in
     SessionStart) printf '%s\n' 'handoff-read.sh;;' 'platform-sync.sh;;' 'crew-context.sh;;' ;;
     UserPromptSubmit) printf '%s\n' 'crew-context.sh;;' 'approval-hook.sh;;' ;;
-    PreToolUse) printf '%s\n' 'promote-gate.sh;;Bash' 'role-write-guard.sh;;Write|Edit' \
+    PreToolUse) printf '%s\n' 'promote-gate.sh;;Bash|PowerShell' 'role-write-guard.sh;;Write|Edit' \
                               'cloud-guard.sh;;Bash|PowerShell' 'env-guard.sh;;Bash|PowerShell' \
                               'scope-guard.sh;;Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell' ;;
     PostToolUse) printf '%s\n' 'crew-context.sh;;Read|Edit|Write|MultiEdit' 'crew-context.sh;;@vault' ;;

@@ -132,6 +132,20 @@ def case_merged_main(tmp: str) -> str:
     return root
 
 
+def case_table_copy(tmp: str) -> str:
+    """rust/crew-hook's copy of the table moves with crew_hook.py: both are harness."""
+    root = repo(tmp)
+    commit(root, ["plugin/crew/hooks/scripts/crew_hook.py", "rust/crew-hook/src/table.rs"], "a table change")
+    return root
+
+
+def case_table_copy_and_feature(tmp: str) -> str:
+    """The Rust table is harness itself, so feature work does not ride with it."""
+    root = repo(tmp)
+    commit(root, ["rust/crew-hook/src/table.rs", "skills/x/SKILL.md"], "table copy, feature")
+    return root
+
+
 def _harness_with(tmp: str, other: str, message: str = "harness plus other") -> str:
     root = repo(tmp)
     commit(root, ["plugin/crew/hooks/scripts/review_verdict.py", other], message)
@@ -328,6 +342,8 @@ CASES = [
     ("must-block launcher+feature", case_dispatcher_launcher_with_feature, 1, "  skills/x/SKILL.md"),
     ("must-block dispatcher+undeclared-crew_instructions", case_instructions_undeclared, 1,
      "  plugin/crew/hooks/scripts/crew_instructions.py"),
+    ("must-allow dispatcher+rust-table-copy", case_table_copy, 0, "OK - 2 harness"),
+    ("must-block rust-table-copy+feature", case_table_copy_and_feature, 1, "  skills/x/SKILL.md"),
 ]
 
 
