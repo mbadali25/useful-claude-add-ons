@@ -45,10 +45,11 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-- crew 2.0.96: re-bump only - an earlier number on this branch, replaced by 2.0.97 (CLDDEV-373).
-- crew 2.0.95: re-bump only - an earlier number on this branch, replaced by 2.0.97 (CLDDEV-373).
-- crew 2.0.94: re-bump only - an earlier number on this branch, replaced by 2.0.97 (CLDDEV-373).
-- crew 2.0.93: re-bump only - an earlier number on this branch, replaced by 2.0.97 (CLDDEV-373).
+- crew 2.0.97: re-bump only - an earlier number on this branch, replaced by 2.0.98 after main was merged in (CLDDEV-373).
+- crew 2.0.96: re-bump only - an earlier number on this branch, replaced by 2.0.98 (CLDDEV-373).
+- crew 2.0.95: re-bump only - an earlier number on this branch, replaced by 2.0.98 (CLDDEV-373).
+- crew 2.0.94: re-bump only - an earlier number on this branch, replaced by 2.0.98 (CLDDEV-373).
+- crew 2.0.93: re-bump only - an earlier number on this branch, replaced by 2.0.98 (CLDDEV-373).
 - crew 2.0.87: re-bump only - number on the CLDDEV-372 branch before main (crew 2.0.87, CLDDEV-379) was merged in; the change is recorded under crew 2.0.88.
 - crew 2.0.86: re-bump only - number on the CLDDEV-372 branch before main (crew 2.0.86, CLDDEV-379) was merged in; the change is recorded under crew 2.0.88.
 - crew 2.0.85: re-bump only - number on the CLDDEV-372 branch before main (crew 2.0.84) was merged in; the change is recorded under crew 2.0.88.
@@ -334,7 +335,7 @@ read entries under any `## [` heading.
 - crew 2.0.91: re-bump only - an earlier number on this branch, replaced by 2.0.93 after review fixes (CLDDEV-380).
 - crew 2.0.92: re-bump only - an earlier number on this branch, replaced by 2.0.93 after a second review fix (CLDDEV-380).
 
-### Fixed - crew 2.0.97 - CLDDEV-373: the scope guard says when git cannot answer
+### Fixed - crew 2.0.98 - CLDDEV-373: the scope guard says when git cannot answer
 
 - **Summary.** When git cannot answer in a project with the scope guard on, file edits are now refused with a message saying so.
 - A linked worktree whose record git cannot follow counts as this case. A git directory, the top of a bare repository and a removed folder keep the verdict they had while git is answering.

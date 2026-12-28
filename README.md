@@ -239,7 +239,7 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.97 - CLDDEV-373**: The scope guard says when git cannot answer. When git cannot answer in a project with the scope guard on, file edits are now refused with a message saying so.
+- **crew 2.0.98 - CLDDEV-373**: The scope guard says when git cannot answer. When git cannot answer in a project with the scope guard on, file edits are now refused with a message saying so.
 - **crew 2.0.93 - CLDDEV-380**: The environment guard reads PowerShell block statements more completely. With the environment guard on, PowerShell block statements are read more completely, and capitalised `If`, `While`, `Do`, `Param` and `Function` blocks written without spaces get the same verdict as lowercase ones.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
