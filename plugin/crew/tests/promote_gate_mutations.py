@@ -184,4 +184,8 @@ PROMOTE_GATE_MUTATIONS = (
      "return fold(cell) == fold(name) if powershell else cell == name",
      "return cell == name",
      _PS.format("the-row-names-the-environment-in-another-case")),
+    ("_promote_ps.py refuses a committed map with no `environments` (CLDDEV-378)", PS,
+     'get_ci(doc, "environments", {}) if',
+     'get_ci(doc, "environments", None) if',
+     _PS.format("no-environments-then-edited")),
 )

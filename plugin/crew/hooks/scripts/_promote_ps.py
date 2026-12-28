@@ -290,7 +290,8 @@ def _committed_map(blob):
     if code != 0:
         _refuse(f"{where} could not be read (git cat-file exited {code}).")
     doc = _parse(data.decode("utf-8-sig", errors="replace"), (where, f"{where} does not parse:"))
-    envs = _promote_match.get_ci(doc, "environments", None) if isinstance(doc, dict) else None
+    # No `environments` key declares none, as in the working map (CLDDEV-378).
+    envs = _promote_match.get_ci(doc, "environments", {}) if isinstance(doc, dict) else None
     if not isinstance(envs, dict):
         _refuse(f"{where} holds no object of environments.")
     _check_names(envs, where)

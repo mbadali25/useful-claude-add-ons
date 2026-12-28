@@ -62,14 +62,32 @@ def _text(text):
     return {"map_text": text}
 
 
-def ps(name, command, code, why=None, *, map_text=None, tool_input=None, row=None, link=None, **kwargs):
+#: `work_text` not given: the working map stays the committed one.
+SAME = ...
+
+
+def ps(name, command, code, why=None, *, map_text=None, tool_input=None, row=None, link=None,
+       work_text=SAME, **kwargs):
     """One case of this table: `map_text` replaces the committed map's text,
+    `work_text` then replaces the working copy's alone (None deletes it),
     `tool_input` the payload's, `row` the environment cell of the staging row.
     `link` adds a clean second worktree and one link (a junction on Windows):
     "work" puts `.work/link` on that worktree's docs/, "project" makes the
     project dir itself a link inside that worktree, with no `cwd` in the payload."""
     return dict(case(name, command, code, why, **kwargs), map_text=map_text, tool_input=tool_input,
-                row=row, link=link)
+                row=row, link=link, work_text=work_text)
+
+
+#: A committed map with no `environments` key, and one edit of it (CLDDEV-378).
+RULES = '{"verify": []}\n'
+EDITED = '{"verify": [], "note": "edited"}\n'
+ADDED = '{"environments": {"staging": %s}}\n' % json.dumps(STAGING)
+NO_OBJECT = "holds no object of environments"
+
+
+def _was(name, command, code, why=None, *, committed=RULES, work=EDITED):
+    """A case whose committed map is `committed` and whose working map is `work`."""
+    return ps(name, command, code, why, state=OPEN, map_text=committed, work_text=work)
 
 
 #: The project has an uncommitted file; the second worktree is clean.
@@ -187,6 +205,28 @@ PS_CASES = (
        map_text='{"environments": {"staging": %s,}}\n' % _ENTRY),
     ps("a-map-with-a-byte-order-mark", "deploy-stg", 0, state=OPEN,
        map_text="\ufeff" + json.dumps({"environments": {"staging": STAGING}})),
+    # --- a committed map with no `environments`, and a working copy that differs ------
+    _was("no-environments-then-edited", "Get-Location", 0),
+    _was("no-environments-then-deleted", "Get-Location", 0, work=None),
+    _was("no-environments-then-one-added", "echo hi", 0, work=ADDED),
+    _was("no-environments-then-its-deploy", "deploy-stg", 2, "uncommitted changes", work=ADDED),
+    _was("no-environments-then-a-dispatch", "gh workflow run other.yml", 0),
+    _was("an-empty-map-then-edited", "Get-Location", 0, committed="{}\n"),
+    _was("an-empty-environments-then-edited", "Get-Location", 0, committed='{"environments": {}}\n'),
+    _was("committed-environments-null", "Get-Location", 2, NO_OBJECT, committed='{"environments": null}\n'),
+    _was("committed-environments-a-string", "Get-Location", 2, NO_OBJECT,
+         committed='{"environments": "staging"}\n'),
+    _was("committed-environments-a-list", "Get-Location", 2, NO_OBJECT,
+         committed='{"Environments": [{"a": 1}]}\n'),
+    _was("committed-map-an-empty-list", "Get-Location", 2, NO_OBJECT, committed="[]\n"),
+    _was("committed-map-a-one-object-list", "Get-Location", 2, NO_OBJECT, committed=f"[{RULES}]\n"),
+    _was("committed-map-null", "Get-Location", 2, NO_OBJECT, committed="null\n"),
+    _was("committed-map-a-string", "Get-Location", 2, NO_OBJECT, committed='"{}"\n'),
+    _was("committed-map-a-repeated-key", "Get-Location", 2, "duplicate key",
+         committed='{"verify": [], "verify": []}\n'),
+    _was("committed-map-a-list-then-deleted", "Get-Location", 2, NO_OBJECT, committed="[]\n", work=None),
+    ps("committed-deploy-then-environments-dropped", "deploy-stg", 2, "uncommitted changes", state=OPEN,
+       work_text=RULES),
     # --- the emergency lane ------------------------------------------------------------
     ps("an-incident-does-not-skip-an-unreadable-map", "deploy-stg", 2, UNREADABLE, map_text="{ nope\n",
        state={"marker": False, "incident": "open"}),
@@ -267,6 +307,10 @@ def _build(tmp_path, spec):
             corpus._git(root, *args)  # pylint: disable=protected-access
         full = corpus._git(root, "rev-parse", "HEAD")  # pylint: disable=protected-access
         short = corpus._git(root, "rev-parse", "--short", "HEAD")  # pylint: disable=protected-access
+    if spec["work_text"] is None:
+        (root / ".crew" / "verify.json").unlink()
+    elif spec["work_text"] is not SAME:
+        (root / ".crew" / "verify.json").write_text(spec["work_text"], encoding="utf-8")
     if spec["row"]:
         log = root / ".work" / "PROMOTIONS.md"
         log.write_text(log.read_text(encoding="utf-8").replace("| staging |", f"| {spec['row']} |"),
@@ -359,6 +403,21 @@ def test_the_two_gates_agree(spec, shell, tmp_path):
     assert old[0] == code and (words in old[1] if words else old[1] == ""), old[1]
     if isinstance(words, str) and words.startswith(_NOT_PARSED):
         assert new[1].splitlines()[-3:] == old[1].splitlines()[-3:]
+
+
+_BASH = crew_fixtures.resolve_bash()
+
+
+@pytest.mark.skipif(_BASH is None, reason="no MSYS/POSIX bash - promote-gate.sh NOT run")
+@pytest.mark.parametrize("work", [EDITED, None], ids=["edited", "deleted"])
+def test_a_committed_map_without_environments_allows_an_ordinary_command(work, tmp_path):
+    """The bash gate's answer to the same state, which the two readings above must give."""
+    spec = _was("bash", "git status", 0, work=work)
+    root, sent = _build(tmp_path, spec)
+    body = dict(json.loads(sent), tool_name="Bash")
+    code, message, _marker, _rows = _run([_BASH, (_SCRIPTS / "promote-gate.sh").as_posix()], root,
+                                         _run_env(tmp_path, root), json.dumps(body).encode())
+    assert code == 0, message
 
 
 def test_every_accepted_difference_names_a_case_and_a_reason():
