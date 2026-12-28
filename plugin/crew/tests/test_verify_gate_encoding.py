@@ -397,6 +397,14 @@ def test_a_name_that_cannot_be_opened_never_matches_a_fingerprint(tmp_path, name
     assert _digest(root, name) != _digest(root, name)
 
 
+def test_a_path_past_the_windows_limit_never_matches_there(tmp_path):
+    """Windows says "not found" for it, there or not; elsewhere not found is an answer."""
+    root = _repo(tmp_path)
+    name = "/".join(["d" * 100] * 3 + ["x.txt"])
+
+    assert (_digest(root, name) != _digest(root, name)) == (os.name == "nt")
+
+
 def test_a_file_that_is_there_but_cannot_be_read_never_matches(tmp_path, monkeypatch):
     path = tmp_path / "x.txt"
     path.write_text("one", encoding="utf-8")

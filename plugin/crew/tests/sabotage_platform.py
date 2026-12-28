@@ -94,6 +94,9 @@ PLATFORM_ONLY = {
                     (_WIN, "a UTF-8 locale already reads and writes these names, and opens them all")),
     **dict.fromkeys((entry[0] for entry in sabotage_encoding.LINUX_ENTRIES),
                     (_LINUX, "only Linux takes a file name's encoding from the locale")),
+    **dict.fromkeys((entry[0] for entry in sabotage_encoding.POSIX_ENTRIES),
+                    (frozenset({"linux", "darwin"}), "Windows refuses a name with a quote in it, "
+                                                     "which the unreadable-file rule covers")),
 }
 
 _VERIFY_SH = os.path.join(CREW, "hooks", "scripts", "verify-gate.sh")

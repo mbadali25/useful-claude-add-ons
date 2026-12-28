@@ -50,7 +50,7 @@ WINDOWS_ENTRIES = (
      _T + "test_stop_runs_again_after_an_edit_to_an_ignored_raw_name[e9]"),
     ("encoding: a path too long for Windows is fingerprinted as absent", FINGERPRINT,
      "or (windows and len(os.path.abspath(full)) >= _WINDOWS_MAX_PATH)", "or False",
-     _T + "test_a_name_that_cannot_be_opened_never_matches_a_fingerprint[too-long]"),
+     _T + "test_a_path_past_the_windows_limit_never_matches_there"),
 )
 
 LINUX_ENTRIES = (
@@ -64,10 +64,13 @@ LINUX_ENTRIES = (
      _T + "test_an_edit_moves_the_fingerprint_in_another_locale[e-acute]"),
 )
 
-ENCODING_MUTATIONS = WINDOWS_ENTRIES + LINUX_ENTRIES + (
+POSIX_ENTRIES = (
     ("encoding: a name git quoted is fingerprinted as absent", FINGERPRINT,
      "or rel.startswith('\"')", "or False",
      _T + "test_a_name_that_cannot_be_opened_never_matches_a_fingerprint[quoted-tab]"),
+)
+
+ENCODING_MUTATIONS = WINDOWS_ENTRIES + LINUX_ENTRIES + POSIX_ENTRIES + (
     ("encoding: a file that cannot be read is fingerprinted as absent", FINGERPRINT,
      'return "absent" if os.path.isdir(path) else os.urandom(16).hex()', 'return "absent"',
      _T + "test_a_file_that_is_there_but_cannot_be_read_never_matches"),
