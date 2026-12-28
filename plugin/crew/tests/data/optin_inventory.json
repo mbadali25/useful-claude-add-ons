@@ -1108,7 +1108,7 @@
    "plugin/crew/skills/crew-qa-standards/references/recurring-findings.md",
    "plugin/crew/skills/crew-qa-standards/scripts/qa_audit.py",
    "plugin/crew/skills/crew-setup/scripts/map-audit.sh",
-   "plugin/crew/skills/crew-setup/scripts/providers.sh",
+   "plugin/crew/skills/crew-setup/scripts/providers_report.py",
    "plugin/crew/skills/crew-setup/scripts/resolve-tools.sh",
    "plugin/crew/skills/crew-setup/upgrade-report.md",
    "plugin/crew/skills/crew-standards/references/generic.md",

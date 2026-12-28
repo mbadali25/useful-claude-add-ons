@@ -1486,12 +1486,6 @@
     ]
    },
    {
-    "reason": "providers.sh is a bash script; runs where bash is /bin-rooted",
-    "tests": [
-     "plugin.crew.tests.test_kimi_docs::test_providers_sh_reports_kimi_and_probes_only_on_request"
-    ]
-   },
-   {
     "reason": "reads /proc",
     "tests": [
      "plugin.crew.tests.test_review_run_kimi::test_group_alive_ignores_a_zombie_and_sees_a_live_member"
