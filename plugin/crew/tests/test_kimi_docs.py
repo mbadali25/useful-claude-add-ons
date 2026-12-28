@@ -18,6 +18,7 @@ import pytest
 import context  # noqa: F401  pylint: disable=unused-import
 import crew_state
 import review_run
+import sabotage_kimi
 
 CREW = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOC = os.path.join(CREW, "..", "..", "docs", "crew", "review.md")
@@ -171,6 +172,46 @@ def test_providers_sh_reports_kimi_and_probes_only_on_request(tmp_path):
     assert "kimi 2.1.1" in quiet_out and "kimi: ok - fake" in asked_out
     assert [c for c in quiet_calls if "kimi_probe.py" in c] == []
     assert len([c for c in asked_calls if "kimi_probe.py" in c]) == 1
+
+
+@pytest.mark.parametrize("ported", [False, True])
+def test_the_probe_sabotage_row_follows_the_file_that_decides_the_probe(tmp_path, ported):
+    """CLDDEV-332: the row aims at providers_report.py once it exists, and at
+    providers.sh until then. A row left on the old file would lose its anchor."""
+    scripts = tmp_path / "skills" / "crew-setup" / "scripts"
+    scripts.mkdir(parents=True)
+    shutil.copy(os.path.join(CREW, "skills", "crew-setup", "scripts", "providers.sh"), scripts)
+    if ported:
+        (scripts / "providers_report.py").write_text("", encoding="utf-8")
+
+    row = sabotage_kimi._probe_row(str(tmp_path))  # pylint: disable=protected-access
+
+    assert os.path.basename(row[1]) == ("providers_report.py" if ported else "providers.sh")
+    assert row[4].endswith("::test_providers_sh_reports_kimi_and_probes_only_on_request")
+    # The shipped table holds the row for this tree, once.
+    shipped = sabotage_kimi._probe_row()  # pylint: disable=protected-access
+    assert sabotage_kimi.KIMI_MUTATIONS.count(shipped) == 1
+
+
+def test_the_python_probe_mutation_makes_the_probe_unconditional(tmp_path):
+    """The Python half has no target in the tree yet, so show here that its
+    find/replace turns a guarded probe into one that runs without the flag."""
+    report = tmp_path / "skills" / "crew-setup" / "scripts" / "providers_report.py"
+    report.parent.mkdir(parents=True)
+    report.write_text("", encoding="utf-8")
+    _, _, find, replace, _ = sabotage_kimi._probe_row(  # pylint: disable=protected-access
+        str(tmp_path))
+    source = ("def report(probe_kimi):\n"
+              "    if probe_kimi:\n"
+              "        return 'probed'\n"
+              "    return 'not run'\n")
+    assert source.count(find) == 1
+
+    clean, mutated = {}, {}
+    exec(source, clean)  # pylint: disable=exec-used
+    exec(source.replace(find, replace), mutated)  # pylint: disable=exec-used
+
+    assert (clean["report"](False), mutated["report"](False)) == ("not run", "probed")
 
 
 def _gate_matches(path, pat):
