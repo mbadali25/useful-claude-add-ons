@@ -218,6 +218,8 @@ RANGE_PADDED = {
     "grep-options": lambda n: _RANGE.replace("grep -n", "grep" + " -n" * n),
     "grep-letters": lambda n: _RANGE.replace("grep -n", "grep -" + "n" * n) + ";",
     "long-pattern": lambda n: _RANGE.replace("'a'", "'" + "a " * n),
+    "numbers": lambda n: _RANGE.split("; ", maxsplit=1)[0] + "; " + "m=$((n+1)); " * n + _RANGE,
+    "output-pipes": lambda n: _RANGE + " | head -5" * n + " |",
 }
 
 
@@ -241,7 +243,7 @@ def _range_growth(name, small, match):
 @pytest.mark.wallclock
 @pytest.mark.parametrize("name", sorted(RANGE_PADDED))
 def test_the_numbered_range_grammar_takes_linear_time(name):
-    """CLDDEV-247: one regular expression over the whole line, matching or not."""
+    """CLDDEV-247: each statement of the line is read once, matching or not."""
     match = crew_guards._numbered_range_line  # pylint: disable=protected-access
     growth = _range_growth(name, RANGE_SMALL.get(name, 1_000), match)
     if name in RANGE_SMALL and growth > RANGE_REPORT:
@@ -277,7 +279,8 @@ COUNTED = {"n^1.5"}
 @pytest.mark.parametrize("cost", sorted(PLANTED))
 def test_the_numbered_range_time_checks_see_a_planted_cost(cost, monkeypatch):
     small, over, starts = PLANTED[cost]
-    steps = re.compile(rf"(?:{crew_guards._RANGE_STEP}(?:; ?|\n))*")  # pylint: disable=protected-access
+    grep = crew_guards._RANGE_STATEMENTS[1][1].pattern  # pylint: disable=protected-access
+    steps = re.compile(rf"(?:{grep}(?:; ?|\n))*")
     step = len("grep -n 'a' f | head; ")
     matched = 0
 
