@@ -356,6 +356,15 @@ read entries under any `## [` heading.
 - crew 2.0.135: re-bump only - 2.0.136 follows open PR #1065 claiming 2.0.135 (CLDDEV-335)
 - crew 2.0.137: re-bump only - 2.0.138 after merging main (#1066) into the branch (CLDDEV-335)
 
+### Changed - crew 2.0.142: the handoff sabotage mutations can follow the Python port (CLDDEV-335)
+
+- **Summary.** Tests only: nothing crew does at run time changes; this prepares the move of the two handoff hooks to Python.
+- Three mutations that anchor on lines of `handoff-read.sh` and `handoff-write.sh` now come from
+  `tests/sabotage_ported.py`. While `crew_handoff_read.py` and `crew_handoff_write.py` do not exist, each is the
+  same mutation as before. Once a module exists, the mutations aim at it and at the no-python shell route, chosen by
+  the module's presence alone, so a missing anchor fails instead of falling back to the shell line.
+- The other two handoff-write mutations are unchanged; they cover lines the port's no-python route has to keep.
+
 ### Changed - crew 2.0.138 - the notify and platform skill text names the direct route (CLDDEV-335)
 
 - **Summary.** The notification and platform setup skills now say how Windows starts these two hooks.
