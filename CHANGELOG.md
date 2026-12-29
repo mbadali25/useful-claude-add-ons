@@ -343,13 +343,14 @@ read entries under any `## [` heading.
 - localgpu 0.1.24: re-bump only - a second review fix changed the plugin before it shipped, so 0.1.25 replaces it
 - localgpu 0.1.25: re-bump only - a third review fix changed the plugin before it shipped, so 0.1.26 replaces it
 - crew 2.0.87: re-bump only - tests for no-space PowerShell keyword forms and their sabotage rows, no behaviour change (CLDDEV-379).
-- crew 2.0.122: re-bump only - a later commit on the same branch set 2.0.124, whose entry carries the change
-- crew 2.0.123: re-bump only - a later commit on the same branch set 2.0.124, whose entry carries the change
+- crew 2.0.122: re-bump only - a later commit on the same branch set 2.0.125, whose entry carries the change
+- crew 2.0.123: re-bump only - a later commit on the same branch set 2.0.125, whose entry carries the change
+- crew 2.0.124: re-bump only - a later commit on the same branch set 2.0.125, whose entry carries the change
 
-### Fixed - crew 2.0.124 - CLDDEV-381: two read-only shell lines are allowed
+### Fixed - crew 2.0.125 - CLDDEV-381: a read-only search piped to sed is allowed
 
-- **Summary.** The cloud guard no longer refuses two kinds of read-only Bash line: a search piped to a `sed` substitution built from literal values on the line, and a `command -v` lookup on a line that also holds a `$`.
-- Both are lifted only for a closed, listed shape; every other line is judged as before. PowerShell is unchanged.
+- **Summary.** The cloud guard no longer refuses a read-only Bash line that pipes a search to a `sed` substitution built from literal values on the same line.
+- It is lifted only for a closed, listed shape; every other line is judged as before. PowerShell is unchanged.
 
 ### Changed - crew 2.0.121: the cloud guard judges assigned and dot-sourced PowerShell calls (CLDDEV-387)
 

@@ -1195,20 +1195,15 @@ it *would* refuse before enforcing with `"block"`.
   still refused. **Fix:** use that form, or run the `grep -n` first and write the numbers into
   `sed -n 120,180p file`.
 
-- **A search that pipes to `sed "s#$r:##"`, or a line with `command -v NAME`, is refused (fixed in crew 2.0.124).** With `guards.overrides.terraformApply` armed, two read-only shapes are allowed now:
-  - a line made only of `cd`, `echo`, `cut`, `grep`, `git grep`,
-    `git show REV:PATH`, `[ "$n" -gt 0 ]`, `sed -n 'A,Bp'` and `sed` `s` commands with
-    at most the `g` flag, in double quotes. A variable in a `sed` program, or unquoted, has a
-    one-letter name and only plain literal values set on that line, by `R=value` or
-    `for r in a b`. The line has no redirection,
-    here-document, `<`, `>` or backslash line continuation, and `git show` names both a
-    revision and a path;
-  - `command -v NAME` as a command of its own, outside every loop, `if`, group and
-    `$( )`, with no pipe or redirection, on a line without a
-    backslash line continuation, `eval`, `exec`, `trap`, `source`,
-    `read` or `$_`.
-  **Fix for other lines:** write the `sed` program with the value spelled out, or run the
-  `command -v` as its own tool call.
+- **A search that pipes to `sed "s#$r:##"` is refused (fixed in crew 2.0.125).** With `guards.overrides.terraformApply` armed, one read-only shape is allowed now:
+  a line made only of `cd`, `echo`, `cut`, `grep`, `git grep`,
+  `git show REV:PATH`, `[ "$n" -gt 0 ]`, `sed -n 'A,Bp'` and `sed` `s` commands with
+  at most the `g` flag, in double quotes. A variable in a `sed` program, or unquoted, has a
+  one-letter name and only plain literal values set on that line, by `R=value` or
+  `for r in a b`. The line has no redirection,
+  here-document, `<`, `>` or backslash line continuation, and `git show` names both a
+  revision and a path.
+  **Fix for other lines:** write the `sed` program with the value spelled out.
 
 - **A workflow dispatch is refused as "could not tell" although it looks fine.** With
   `environments.workflows` set, a `gh workflow run` or `gh api .../dispatches` line is judged only

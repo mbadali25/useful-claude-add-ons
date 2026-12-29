@@ -578,10 +578,9 @@ destructive findings are added, under `_ADDED` so `evaluate` still takes the str
 Suite `plugin/crew/tests/test_cloud_guard_assigned.py`, mutations
 `plugin/crew/tests/cloud_assign_mutations.py`.
 
-**Two closed read-only shapes (CLDDEV-381, DERIVED on the ticket's commit, not re-anchored).**
+**One closed read-only shape (CLDDEV-381, DERIVED on the ticket's commit, not re-anchored).**
 In `crew_guards.py`, `_reader_line` lets `_stream_editor_names` keep a `sed` program that holds a
-variable from counting as made at run time, and `_lookups_unconsumed` lets `_lookup_only` accept a
-`command -v` on a line that holds a `$`. Both answer true only for the shape their docstrings list.
+variable from counting as made at run time. It answers true only for the shape its docstring lists.
 Suite `plugin/crew/tests/test_guard_reader_lines.py`.
 
 **Subshells that look like arithmetic (CLDDEV-305, DERIVED on the ticket's commit, not re-anchored).**

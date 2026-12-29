@@ -3618,80 +3618,13 @@ _LOOKUP_LEADS = frozenset(("if", "elif", "while", "until", "then", "else",
                            "do", "!", "{"))
 
 
-# CLDDEV-381: what a line may not hold for a lookup's output to stay unread on
-# a line with a `$`. The words are the builtins that redirect, run code or
-# rename a variable in the current shell.
-_CAPTURERS = frozenset((
-    "exec", "eval", "trap", "source", "read", "mapfile", "readarray",
-    "coproc", "builtin", "enable", "alias", "function", "case", "select",
-    "declare", "typeset", "local", "export", "readonly", "set", "shopt",
-    "[[", "{"))
-_PLAIN_HEAD_RE = re.compile(r"^(?:\[|[A-Za-z0-9_./-]+)$")
-# Any `$` but `$NAME`, `${NAME}` and `$(`, and any `BASH...` name.
-_ODD_DOLLAR_RE = re.compile(
-    r"\$(?!\(|[A-Za-z]|\{[A-Za-z][A-Za-z0-9_]*\})|BASH")
-
-
-def _plain_lookup(words):
-    """True for raw `words` that are exactly `command -v|-V NAME...`."""
-    rest = words[1:]
-    asked = False
-    while rest and _LOOKUP_OPTS_RE.match(rest[0]):
-        asked, rest = True, rest[1:]
-    return (words[:1] == ["command"] and asked and bool(rest)
-            and all(_LOOKUP_NAME_RE.match(w) for w in rest))
-
-
-@functools.lru_cache(maxsize=_LINE_CACHE)
-def _lookups_unconsumed(top):
-    """True when every `command` on line `top` is a lookup whose output nothing
-    on the line can take (CLDDEV-381): a command of its own at the top level,
-    outside every block, group and substitution, with no pipe, redirection,
-    heredoc or `&` on it, on a line with no backslash-newline, backquote,
-    expansion of `_ODD_DOLLAR_RE`, run-time command word or builtin of
-    `_CAPTURERS`. False when `top` cannot be split."""
-    if "`" in top or "\\\n" in top or _ODD_DOLLAR_RE.search(top) or \
-            _GATE_CONTROL_RE.search(top):
-        return False
-    splitter = _CommandSplitter(top)
-    try:
-        commands, _subs = splitter.split()
-    except _Unsure:
-        return False
-    depth, safe = 0, 0
-    for words, meta in zip(commands, splitter.metas):
-        if any(_dequote(w) in _CAPTURERS for w in words):
-            return False
-        head = _past_assignments(words)[:1]
-        if head and (head[0] == "." or not _PLAIN_HEAD_RE.match(head[0])):
-            return False
-        if meta["nest"] != 1:
-            continue
-        lead = 0
-        while lead < len(words) and words[lead] in _FALLBACK_RESERVED:
-            depth += (words[lead] in _FALLBACK_OPENERS) - \
-                (words[lead] in _FALLBACK_CLOSERS)
-            lead += 1
-        # `>f done` runs a program named `done`: the depth is then unknown.
-        if depth < 0 or lead and any(r["at"] == 0 for r in meta["redirs"]):
-            return False
-        if _plain_lookup(words):
-            if depth or meta["redirs"] or \
-                    meta["before"] not in (None, ";", "\n", "&&", "||") or \
-                    meta["after"] not in (None, ";", "\n", "&&", "||"):
-                return False
-            safe += 1
-    return depth == 0 and safe == _dequote(top).count("command")
-
-
 def _lookup_only(words, top):
     """True for `command -v NAME` / `command -V NAME`, which prints what NAME
     is and runs nothing: `_unwrap` strips `command` and its options, so
     `command -v php` read as `php` running its stdin. Only on a line `top`
-    that names terraform nowhere and holds no process substitution, with
-    every NAME a literal, and either no `$` or backquote at all
-    (`$(command -v python3) -c ...` and `read P; $P ...` run what it found)
-    or every lookup's output unread (`_lookups_unconsumed`)."""
+    that names terraform nowhere and holds no `$`, backquote or process
+    substitution (`$(command -v python3) -c ...` and `read P; $P ...` run
+    what it found), with every NAME a literal."""
     while words and words[0] in _LOOKUP_LEADS:
         words = words[1:]
     if words[:1] != ["command"]:
@@ -3702,10 +3635,8 @@ def _lookup_only(words, top):
         asked, rest = True, rest[1:]
     return (asked and bool(rest)
             and all(_LOOKUP_NAME_RE.match(w) for w in rest)
-            and not any(mark in top for mark in ("<(", ">("))
-            and names_terraform(top, "bash") is None
-            and (not any(mark in top for mark in ("$", "`"))
-                 or _lookups_unconsumed(top)))
+            and not any(mark in top for mark in ("$", "`", "<(", ">("))
+            and names_terraform(top, "bash") is None)
 
 
 @functools.lru_cache(maxsize=_LINE_CACHE)

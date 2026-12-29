@@ -1,4 +1,4 @@
-"""CLDDEV-381: two read-only shapes the cloud guard no longer refuses, and
+"""CLDDEV-381: one read-only shape the cloud guard no longer refuses, and
 the near misses it still does.
 
 Nothing here runs a command: each line is text handed to `cloud_guard.scan`.
@@ -42,15 +42,35 @@ _LOOKUP_REPORT = (
 
 _ALLOWED = (
     _SED_REPORT,
-    _LOOKUP_REPORT,
     'for r in a b; do git grep x $r -- terraform | sed "s#$r:##"; done; '
     'n=$(echo 1)',
     'R=a; for f in $(git grep x $R -- src | sed "s#$R:##"); do n=$(echo 1); '
     'done; echo terraform',
+)
+
+# A `command -v` lookup on a line that holds a `$` is not lifted: these stay
+# refused.
+_LOOKUP_UNCHANGED = (
+    _LOOKUP_REPORT,
     'n=$(date); command -v php && php t.txt a.php',
     'n=$(date); command -V php; php t.txt a.php',
     'command -v php && php t.txt a.php || echo "$HOME"',
     'for i in 1 2; do n=$(date); done; command -v php && php t.txt a.php',
+) + tuple(
+    f"n=$(date); {line}; php t.txt" for line in (
+        "for done in 1; do command -v php; done | sh",
+        "for fi in 1; do command -v php; done | sh",
+        "for do in done; do command -v php; done | sh",
+        "for i in done fi esac; do command -v php; done | sh",
+        "if true; then for fi in 1; do command -v php; done; fi | sh",
+        "while read done; do command -v php; done | sh",
+        "{ echo }; command -v php; } | sh",
+        "time { command -v php; } | sh",
+        "time for i in 1; do command -v php; done | sh",
+        "time if true; then command -v php; fi | sh",
+        "time while x; do command -v php; done | sh",
+        "time -p { command -v php; } | sh",
+    )
 )
 
 # Each of these keeps the answer it had: a sed program or a variable that is
@@ -236,6 +256,7 @@ def test_reported_read_only_shapes_are_allowed(command):
     assert _judged("bash", command) == []
 
 
-@pytest.mark.parametrize("command", _SED_REFUSED + _LOOKUP_REFUSED)
+@pytest.mark.parametrize("command", _SED_REFUSED + _LOOKUP_REFUSED
+                         + _LOOKUP_UNCHANGED)
 def test_near_misses_stay_refused(command):
     assert _judged("bash", command) != [], command

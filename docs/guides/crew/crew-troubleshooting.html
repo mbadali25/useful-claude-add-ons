@@ -1402,22 +1402,15 @@ it <em>would</em> refuse before enforcing with <code>"block"</code>.</p>
   <code>sed -n 120,180p file</code>.</p>
 </li>
 <li>
-<p><strong>A search that pipes to <code>sed "s#$r:##"</code>, or a line with <code>command -v NAME</code>, is refused (fixed in crew 2.0.124).</strong> With <code>guards.overrides.terraformApply</code> armed, two read-only shapes are allowed now:</p>
-</li>
-<li>a line made only of <code>cd</code>, <code>echo</code>, <code>cut</code>, <code>grep</code>, <code>git grep</code>,
-    <code>git show REV:PATH</code>, <code>[ "$n" -gt 0 ]</code>, <code>sed -n 'A,Bp'</code> and <code>sed</code> <code>s</code> commands with
-    at most the <code>g</code> flag, in double quotes. A variable in a <code>sed</code> program, or unquoted, has a
-    one-letter name and only plain literal values set on that line, by <code>R=value</code> or
-    <code>for r in a b</code>. The line has no redirection,
-    here-document, <code>&lt;</code>, <code>&gt;</code> or backslash line continuation, and <code>git show</code> names both a
-    revision and a path;</li>
-<li>
-<p><code>command -v NAME</code> as a command of its own, outside every loop, <code>if</code>, group and
-    <code>$( )</code>, with no pipe or redirection, on a line without a
-    backslash line continuation, <code>eval</code>, <code>exec</code>, <code>trap</code>, <code>source</code>,
-    <code>read</code> or <code>$_</code>.
-  <strong>Fix for other lines:</strong> write the <code>sed</code> program with the value spelled out, or run the
-  <code>command -v</code> as its own tool call.</p>
+<p><strong>A search that pipes to <code>sed "s#$r:##"</code> is refused (fixed in crew 2.0.125).</strong> With <code>guards.overrides.terraformApply</code> armed, one read-only shape is allowed now:
+  a line made only of <code>cd</code>, <code>echo</code>, <code>cut</code>, <code>grep</code>, <code>git grep</code>,
+  <code>git show REV:PATH</code>, <code>[ "$n" -gt 0 ]</code>, <code>sed -n 'A,Bp'</code> and <code>sed</code> <code>s</code> commands with
+  at most the <code>g</code> flag, in double quotes. A variable in a <code>sed</code> program, or unquoted, has a
+  one-letter name and only plain literal values set on that line, by <code>R=value</code> or
+  <code>for r in a b</code>. The line has no redirection,
+  here-document, <code>&lt;</code>, <code>&gt;</code> or backslash line continuation, and <code>git show</code> names both a
+  revision and a path.
+  <strong>Fix for other lines:</strong> write the <code>sed</code> program with the value spelled out.</p>
 </li>
 <li>
 <p><strong>A workflow dispatch is refused as "could not tell" although it looks fine.</strong> With
