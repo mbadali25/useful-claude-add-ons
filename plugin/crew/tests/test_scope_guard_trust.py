@@ -52,6 +52,7 @@ import pytest
 
 import context  # noqa: F401  pylint: disable=unused-import
 import scope_built
+import scope_data
 import scope_guard
 from complexity import cpu_units
 from scope_fixtures import FLAVOUR_MATRIX, SCRIPTS, make_repo, run_hook
@@ -667,7 +668,7 @@ def test_an_ordinary_read_that_mentions_the_trust_module_is_allowed(flavour, rep
 def test_the_lookup_rules_read_a_long_command_in_linear_time(filler):
     text = "verify_trust " + filler * (100_000 // len(filler))
 
-    _, units = cpu_units(lambda: scope_guard._assembled_trust_refusal(text), 30)  # pylint: disable=protected-access
+    _, units = cpu_units(lambda: scope_data.looks_up_name(text), 30)
 
     assert units < 30
 

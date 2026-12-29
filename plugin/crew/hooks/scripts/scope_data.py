@@ -819,6 +819,32 @@ def slashed_trust_name(text, written):
                for reading in (text, _ESCAPE_RE.sub(_escaped, text)))
 
 
+# CLDDEV-386: a name looked up on a module already loaded (`vars(v)[...]`, `v.__dict__[...]`), or a writer
+# taken without calling it there (`f = v.main`). The name may be built from pieces, so the lookup counts.
+_LOOKUP_RE = re.compile(r"\bgetattr(?:_static)?\b|\bvars\s*\(|=\s*(?:vars|globals)\b(?![\w./(-])|"
+                        r"__dict__|__getattr(?:ibute)?__|\battrgetter\b|\bmethodcaller\b|"
+                        r"\bgetmembers\b|\bglobals\s*\(|\.\s*main\b(?!\s*\()")
+# `from verify_trust import main as m` and `import *`. Each statement is cut out first and searched
+# once, so the cost grows with the text: one pattern across both would rescan from every `from`.
+_FROM_TRUST = r"\bfrom\s+verify[_-]trust\s+import\b"
+_FROM_TRUST_RE = re.compile(_FROM_TRUST)
+_FROM_TRUST_PARENS_RE = re.compile(_FROM_TRUST + r"\s*\(")
+_TAKEN_RE = re.compile(r"\bmain\b|\*")
+
+
+def looks_up_name(text):
+    """True when `text`, one reading of a command, looks a name up on a loaded module or imports a
+    trust-store writer. The caller has already found the trust module's name in it."""
+    if _LOOKUP_RE.search(text):
+        return True
+    for head, ends in ((_FROM_TRUST_RE, r"[\n;]"), (_FROM_TRUST_PARENS_RE, r"[;)]")):
+        for statement in re.split(ends, text):
+            found = head.search(statement)
+            if found and _TAKEN_RE.search(statement, found.end()):
+                return True
+    return False
+
+
 # CLDDEV-254: the gap between two string literals that Python joins, with or without a `+`. Only
 # one run of blanks can stand on each side of the `+`, so a failed match costs one pass. A prefix
 # straight after a quote needs text on both sides: alone, `'rb'` is a string, not a gap.
