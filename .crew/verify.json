@@ -1111,6 +1111,8 @@
     { "id": "context-watch",
       "paths": [
         "plugin/crew/hooks/scripts/context-watch.sh",
+        "plugin/crew/hooks/scripts/crew_context_watch.py",
+        "plugin/crew/tests/test_context_watch_port.py",
         "plugin/crew/hooks/scripts/auto-clear.sh",
         "plugin/crew/hooks/scripts/crew_autocycle.py",
         "plugin/crew/hooks/scripts/handoff-read.sh",
@@ -1122,7 +1124,7 @@
       "seconds": 50,
       "coveredBy": "crew-suite",
       "run": [
-        "python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_wrapup.py plugin/crew/tests/test_context_watch.py plugin/crew/tests/test_auto_cycle.py plugin/crew/tests/test_handoff_port.py -q"
+        "python3 plugin/crew/tests/pytest_rule.py plugin/crew/tests/test_wrapup.py plugin/crew/tests/test_context_watch.py plugin/crew/tests/test_auto_cycle.py plugin/crew/tests/test_handoff_port.py plugin/crew/tests/test_context_watch_port.py -q"
       ],
       "reach": "local",
       "why": "T-0017 auto wrap-up before auto-clear: context.autoClear.wrapUp arms only from the machine file (exactly true, repo false vetoes, repo true alone arms nothing) and only where enabled is armed and in scope; armed, context-watch sends the... Full rationale: docs/crew/verify-rationale.md#context-watch"
@@ -1290,6 +1292,7 @@
                 "plugin/crew/hooks/scripts/auto-clear.sh", "plugin/crew/hooks/scripts/cloud-guard.sh",
                 "plugin/crew/hooks/scripts/cloud_guard.py", "plugin/crew/hooks/scripts/completion-audit.sh",
                 "plugin/crew/hooks/scripts/completion_audit.py", "plugin/crew/hooks/scripts/context-watch.sh",
+                "plugin/crew/hooks/scripts/crew_context_watch.py",
                 "plugin/crew/hooks/scripts/crew-hook.ps1", "plugin/crew/hooks/scripts/crew-hook.sh",
                 "plugin/crew/hooks/scripts/crew_autoclear_setup.py", "plugin/crew/hooks/scripts/crew_autocycle.py",
                 "plugin/crew/hooks/scripts/crew_autopilot.py", "plugin/crew/hooks/scripts/crew_autopilot_backlog.py",

@@ -49,12 +49,15 @@ _QUIET_SH = "#!/usr/bin/env bash\nexit 0\n"
 
 
 def _fixture_scripts(tmp_path, flavor, auto_clear_body):
-    """A copy of the real context-watch.sh (plus its _common.sh dependency)
-    next to a stub auto-clear with the given body."""
+    """A copy of the real context-watch.sh (plus its _common.sh and python
+    modules) next to a stub auto-clear with the given body."""
     scripts = tmp_path / "scripts"
     scripts.mkdir()
     shutil.copy2(os.path.join(_SCRIPTS, "context-watch.sh"), scripts / "context-watch.sh")
     shutil.copy2(os.path.join(_SCRIPTS, "_common.sh"), scripts / "_common.sh")
+    for name in os.listdir(_SCRIPTS):
+        if name.endswith(".py"):
+            shutil.copy2(os.path.join(_SCRIPTS, name), scripts / name)
     stub = scripts / "auto-clear.sh"
     stub.write_text(auto_clear_body, encoding="utf-8", newline="\n")
     os.chmod(stub, 0o755)

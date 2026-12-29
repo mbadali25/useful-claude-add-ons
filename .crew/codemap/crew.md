@@ -356,13 +356,13 @@ harness-only follow-ups (`review_*.py`, `verify-gate.*` and `completion_audit.py
 rounds reason fires only through autopilot.
 
 **Context-watch's forced-continuation marker is now session-scoped, not
-repo-scoped.** `plugin/crew/hooks/scripts/context-watch.sh:68-69` defines
-`MARKER=".crew/.handoff-requested-${SESSION_KEY}"` and
-`SENT_MARKER=".crew/.autoclear-sent-${SESSION_KEY}"` — both keyed on
-`SESSION_KEY`, so two concurrent sessions on the same repo no longer share
+repo-scoped.** `plugin/crew/hooks/scripts/context-watch.sh:68` defines
+`MARKER=".crew/.handoff-requested-${SESSION_KEY}"` and `plugin/crew/hooks/scripts/crew_context_watch.py:253-254` the
+`marker` and `sent` names — all keyed on
+the session key, so two concurrent sessions on the same repo no longer share
 one marker (a correction to the previous anchor's description, which had a
 single per-repository marker). `stop_hook_active`
-(`plugin/crew/hooks/scripts/context-watch.sh:53`) is still checked first,
+(`plugin/crew/hooks/scripts/context-watch.sh:54`) is still checked first,
 and the fail-closed-once branch that asks Claude for a precautionary
 handoff and `exit 2`s still exists in the file at this anchor (confirmed
 present; the exact line range was **not re-verified word-for-word against
@@ -940,10 +940,10 @@ citations taken with `grep -n` there.
   binding or the sender's claim; `plugin/crew/hooks/scripts/auto-clear.sh:260` also prints it as a
   `systemMessage` (the `auto-clear.ps1` flavour that read `wrapUp` natively was deleted in L-0867).
 - DERIVED: context-watch sends `wrapup_message` (`crew_autocycle.py:510`) instead of the one
-  stock warning when armed (`plugin/crew/hooks/scripts/context-watch.sh:552-555`; the `autoWrapUp` switch
-  is the constant `crew_state.CONTEXT_AUTO_WRAP_UP`, so the shell has a single text left; the
+  stock warning when armed (`plugin/crew/hooks/scripts/crew_context_watch.py:318-321`; the `autoWrapUp` switch
+  is the constant `crew_state.CONTEXT_AUTO_WRAP_UP`, so the watcher has a single text left; the
   `context-watch.ps1` flavour was deleted in L-0867), and in the marker branch escalates a failed
-  check once through `.crew/.wrapup-escalated-<key>` (`context-watch.sh:70`, check at `:523-524`);
+  check once through `.crew/.wrapup-escalated-<key>` (`crew_context_watch.py:255`, check at `:302-305`);
   the CLI verbs are `_wrapup_cli` (`crew_autocycle.py:1339`).
   SessionStart removes the claim (`plugin/crew/hooks/scripts/crew_handoff_read.py:103` `reset`, and the same reset at
   `plugin/crew/hooks/scripts/handoff-read.sh:24` when no python runs, CLDDEV-335).
@@ -5929,7 +5929,7 @@ to that branch's content commits. This section does not move the file's `anchor:
 - **DERIVED.** Each `.sh` hook calls `crew_repo_config_dir .` after its `cd` and reads
   `$CREW_CFG_DIR/config.json`: `plugin/crew/hooks/scripts/notify.sh`,
   `plugin/crew/hooks/scripts/handoff-read.sh`, `plugin/crew/hooks/scripts/handoff-write.sh`,
-  `plugin/crew/hooks/scripts/context-watch.sh:180` (after the `.crew/` directory gate, which
+  `plugin/crew/hooks/scripts/context-watch.sh:200` (after the `.crew/` directory gate, which
   stays). Python is handed the path as an argument; context-watch's no-python awk pass reads the
   same file.
 - **DERIVED.** The `.ps1` copies of `Get-CrewRepoConfigDir` in `notify.ps1`, `handoff-read.ps1`,
@@ -5946,7 +5946,7 @@ to that branch's content commits. This section does not move the file's `anchor:
   (L-0867); at bdde58724 `handoff-write.sh` no longer reads a `keepTranscripts` config value at all (the key is one of the
   L-0725 dropped keys, `crew_dropped.py:55`, its constant `crew_state.CONTEXT_KEEP_TRANSCRIPTS`).
 - **DERIVED.** context-watch's messages name the file in force: `CFG_SHOWN`
-  (`plugin/crew/hooks/scripts/context-watch.sh:182`) is `.crew/config.json` for an own file and
+  (`plugin/crew/hooks/scripts/context-watch.sh:202`) is `.crew/config.json` for an own file and
   the main checkout's full path when inherited (the `$cfgShown` in `context-watch.ps1` was deleted
   in L-0867).
 - **DERIVED.** `test_no_session_hook_names_the_own_config_path`
@@ -5954,7 +5954,7 @@ to that branch's content commits. This section does not move the file's `anchor:
   session-hook scripts naming `.crew/config.json` or `.crew/crew.json` beyond `OWN_PATH_ALLOWED` (`:732`).
 - **DERIVED, re-read at bdde58724: the review-round-1 text this bullet carried is superseded.** The handoff path is no
   longer configurable: `crew_handoff_path` and the inherited-absolute-or-`..` handling are gone from `_common.sh`, and
-  the hooks use the fixed `.work/HANDOFF.md` (`crew_state.CONTEXT_HANDOFF_PATH`; `plugin/crew/hooks/scripts/context-watch.sh:263-264`
+  the hooks use the fixed `.work/HANDOFF.md` (`crew_state.CONTEXT_HANDOFF_PATH`; `plugin/crew/hooks/scripts/context-watch.sh:284`
   `HANDOFF_NOTE`, `plugin/crew/hooks/scripts/handoff-write.sh:66` and `crew_handoff_write.py:32` `HANDOFF`). The `.ps1` `Get-CrewHandoffPath` copies went
   with their files in L-0867. Held by `plugin/crew/tests/test_worktree_config_shell.py:687`
   (`test_handoff_path_is_constant`) and `:703` (`test_context_watch_names_the_fixed_handoff_path`).

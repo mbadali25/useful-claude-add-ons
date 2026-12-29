@@ -60,6 +60,21 @@ read entries under any `## [` heading.
 - crew 2.0.148: re-bump only - 2.0.149 follows the merge of main
 - crew 2.0.147: re-bump only - 2.0.148 restores the stderr line for an unwritable handoff
 - crew 2.0.146: re-bump only - 2.0.147 follows gate fixes on the CLDDEV-335 port branch
+- crew 2.0.169: re-bump only - superseded before merge by the 2.0.172 entry below (above #1075's 2.0.170).
+- crew 2.0.171: re-bump only - re-numbered to 2.0.172 after merging origin/main (#1075); carried by the 2.0.172 entry below.
+
+### `crew 2.0.172`: the context watcher runs in Python (CLDDEV-335)
+
+- **Summary.** The check that asks for a handoff near the context limit now does its work in Python and behaves as before.
+- `context-watch.sh` stays the hook entry and keeps the route for a host with no python; the transcript reading, the
+  wrap-up marker, the warning and the hand-over to auto-clear are `crew_context_watch.py`.
+- A forced continuation still asks auto-clear when python cannot run the module.
+- auto-clear is started with its paths and the session id in the environment: Git Bash re-parses the arguments native
+  python hands it, so a repo or plugin path with an apostrophe or braces would never have reached it.
+- A padded `"enabled": "false "` still turns the watcher off, as before.
+- A known difference from the shell: when `.crew/.autoclear.log` cannot be written, bash's own line naming that failure
+  is no longer printed above the hook's message.
+
 ### crew 2.0.170: the cloud guard judges what `fd` runs and has a deadline (CLDDEV-396, CLDDEV-398)
 
 - **Summary.** The cloud guard judges commands run through `fd -x` as it does those run through `find`, and refuses a command it cannot finish judging in time.
