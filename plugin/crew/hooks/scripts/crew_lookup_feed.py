@@ -1,8 +1,9 @@
 """CLDDEV-395: one more reading for the cloud guard.
 
 `fed_lookup` follows what a `command -v` prints through the compound commands
-around it. It only ever adds a refusal: the caller asks it after every other
-reading found nothing.
+around it. It only ever adds a refusal. The cloud guard asks it after the
+lexer has judged every command, on a Bash line where the command-word reading
+found nothing; the lexer may have found something of its own.
 """
 import crew_guards
 
@@ -36,7 +37,8 @@ def _asks_interpreter(words):
 
 def _to_nowhere(meta):
     """True when the command's standard output leaves the pipe."""
-    return any(r["fd"] in ("", "1") and (r["op"] or "").startswith(">")
+    return any(r["fd"] in ("", "1") and (r["op"] or "").lstrip("&").startswith(">")
+               and not (r["op"] == ">&" and r["target"] == "1")
                for r in meta["redirs"])
 
 

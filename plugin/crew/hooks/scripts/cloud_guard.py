@@ -3304,12 +3304,11 @@ def _literal_gate(shell, text):
         found = ps_trigger(_ps_normalise(text)[0], GATE_HELPERS)
     else:
         found = command_trigger(text, GATE_HELPERS)
-        if found is None:  # CLDDEV-395: a shell reads a looked-up path
-            fed = fed_lookup(text)
-            found = None if fed is None else (fed, "a shell reads the path it looked up")
-    if found is None:
-        return None
-    named, unseen = found
+    return None if found is None else _gate_finding(shell, text, *found)
+
+
+def _gate_finding(shell, text, named, unseen):
+    """The could-not-tell finding for what a gate reading found, or None."""
     word = None if isinstance(unseen, InterpreterReason) else first_non_literal(text, shell)
     if word is not None:
         shown = word if len(word) <= 40 else word[:37] + "..."
@@ -3536,6 +3535,11 @@ def scan(shell, text, env=None, depth=0, ctx=None, seq=None):
             # identity row it replaces would only say the same thing twice.
             found = [f for f in found if f.rule != IDENTITY_RULE] + [extra]
         findings.extend(found)
+    if depth == 0 and shell == "bash" and gated is None:
+        # CLDDEV-395. Last, so what the lexer found is already in hand.
+        named = fed_lookup(text)
+        if named is not None:
+            findings.append(_gate_finding(shell, text, named, "a shell reads the path it looked up"))
     if depth == 0:  # the dispatch grammar, on the raw line (T-0009)
         _READING["left"] = float("inf")
         cnt = dispatch_gate(whole, shell, (ctx or {}).get("dispatch") or {},

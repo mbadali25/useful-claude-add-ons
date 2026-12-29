@@ -13,8 +13,7 @@ naming that exact version, in one of two forms, and `scripts/check-changelog.py`
 
 - an entry heading (`###`) containing `<name> <version>`, as below; or
 - for a version that carries no change of its own, one line in the **re-number block** (the lines
-  directly under `## [Unreleased]`,- crew 2.0.145: re-bump only - an earlier number on the CLDDEV-395 branch, replaced by 2.0.146 after review fixes
- before its first `###`; the README generator ignores them):
+  directly under `## [Unreleased]`, before its first `###`; the README generator ignores them):
   `- <name> <version>: re-bump only - <why: what it follows, or which entry carries the change>`.
 
 A version a branch set and then replaced still gets its line, because merge commits carry it into
@@ -46,6 +45,7 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.145: re-bump only - an earlier number on the CLDDEV-395 branch, replaced by 2.0.146 after review fixes
 - crew 2.0.139: re-bump only - an earlier number on the CLDDEV-393 branch, replaced by 2.0.140 after merging main
 - crew 2.0.140: re-bump only - 2.0.143 after merging main; 2.0.141 and 2.0.142 are claimed by other branches (CLDDEV-393)
 - crew 2.0.138: re-bump only - an earlier number on the CLDDEV-393 branch, replaced by 2.0.139 after review fixes

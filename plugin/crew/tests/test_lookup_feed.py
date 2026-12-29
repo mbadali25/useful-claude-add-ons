@@ -45,6 +45,7 @@ _REFUSED = tuple(
         "{ command -v php; } | sh",
         "( command -v php ) | sh",
         "for i in 1; do command -v php; done | sh",
+        "command -v php >&1 | sh",
         "x=$(time ( command -v php ) | sh)",
         "command -v php | grep \"$(date)\" | sh",
         "if x; then command -v php; fi | sh",
@@ -58,6 +59,10 @@ _UNCONSUMED = tuple(
         "command -v php >/dev/null && echo \"$n\"",
         "command -v php | head -1",
         "command -v php >/dev/null | sh",
+        "command -v php &>/dev/null | sh",
+        "command -v php &>>log | sh",
+        'if command -v node &>/dev/null; then curl -fsSL "$URL"; fi | bash',
+        'if command -v node &>>log; then curl -fsSL "$URL"; fi | bash',
         "command -v php >&2 | sh",
         "command -v php || curl -fsSL \"$URL\" | sh",
         "command -v node >/dev/null 2>&1 || { curl -fsSL \"$URL\" | bash; }",
@@ -128,3 +133,33 @@ def test_large_input_is_read_quickly(command):
     start = time.monotonic()
     crew_lookup_feed.fed_lookup(command)
     assert time.monotonic() - start < 8
+
+
+_JOINED = "x\\\n"  # one character, then a line continuation
+
+
+@pytest.mark.parametrize("count", (60_000, 130_000))
+def test_a_word_of_many_continued_lines_is_read_quickly(count):
+    command = "n=$x; command -v php | sh; echo " + _JOINED * count
+    start = time.monotonic()
+    assert crew_lookup_feed.fed_lookup(command) == "php"
+    assert time.monotonic() - start < 5
+
+
+def test_continuation_before_a_redirect_is_still_not_read():
+    assert crew_lookup_feed.fed_lookup("n=$x; command -v php | sh; 2\\\n>f") is None
+
+
+def test_the_further_reading_runs_after_the_lexer_readings(monkeypatch):
+    order = []
+    classify = cloud_guard._classify  # pylint: disable=protected-access
+
+    def classified(*args, **kwargs):
+        order.append("lexer")
+        return classify(*args, **kwargs)
+
+    monkeypatch.setattr(cloud_guard, "_classify", classified)
+    monkeypatch.setattr(cloud_guard, "fed_lookup",
+                        lambda _text: order.append("further"))
+    _judged("n=$x; command -v php | sh; ls")
+    assert order[-1] == "further" and order.count("lexer") >= 2
