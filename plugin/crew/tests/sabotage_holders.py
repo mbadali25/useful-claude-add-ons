@@ -1,7 +1,7 @@
 """Sabotage cases for `scope_folder.py`: the folders that hold the trust files (CLDDEV-397)."""
 import os
 
-_S = os.path.join("hooks", "scripts")
+_S = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hooks", "scripts")
 MOVED = os.path.join(_S, "scope_moves.py")
 HOLDERS = os.path.join(_S, "scope_folder.py")
 _HOLDERS_ = "tests/test_scope_guard_folder_holders.py::"

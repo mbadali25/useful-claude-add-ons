@@ -337,7 +337,9 @@ class _Reader:
             if len(plain) < 2:
                 return
             rest = [plain[0].rstrip("\\/") + "/" + plain[1]]
-        single = any(raw.startswith("'") and value == rest[0] for value, raw in words)
+        elif len(rest) > 1 and rest[1] == "+":  # a joined string is not its first part
+            rest = ["".join(word for word in rest if word != "+")]
+        single =any(raw.startswith("'") and value == rest[0] for value, raw in words)
         self._set(name, (rest[0], "'" if single and "$" in rest[0] else rest[0]))
 
     def _refuse_each(self, word, folder, powershell, recursive, keep=None):
