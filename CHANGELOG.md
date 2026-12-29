@@ -45,6 +45,8 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
+- crew 2.0.130: re-bump only - an earlier number on the CLDDEV-386 branch, replaced by 2.0.131
+
 - crew 2.0.123: re-bump only - an earlier number on the CLDDEV-385 branch, replaced by 2.0.128
 
 - crew 2.0.113: re-bump only - 2.0.114 follows a line-count correction in BUDGETS.md
@@ -346,7 +348,7 @@ read entries under any `## [` heading.
 - localgpu 0.1.25: re-bump only - a third review fix changed the plugin before it shipped, so 0.1.26 replaces it
 - crew 2.0.87: re-bump only - tests for no-space PowerShell keyword forms and their sabotage rows, no behaviour change (CLDDEV-379).
 
-### Fixed - crew 2.0.130: the scope guard judges more ways of naming a function on its trust module (CLDDEV-386)
+### Fixed - crew 2.0.131: the scope guard judges more ways of naming a function on its trust module (CLDDEV-386)
 
 - A command that loads the trust module and looks one of its names up at run time, or takes a function
   from it without calling it there, is now refused. Plain reads, copies, searches and test runs that
