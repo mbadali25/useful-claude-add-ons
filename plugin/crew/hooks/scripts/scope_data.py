@@ -1480,7 +1480,7 @@ def without_cmd_switches(text):
 
 # `find a \( -name b \)`: bash hands `find` the words `(` and `)`, and no `\` is a folder's separator. They are
 # dropped, so the line is judged as the same `find` without its groups. Only as whole words of a `find` with no
-# `-exec` or `-ok`; whatever could make this reading lose its place in the quotes leaves the text as it was.
+# `-exec` or `-ok` spelled out; whatever could make this reading lose its place in the quotes leaves the text as it was.
 _GROUP_TOKEN_RE = re.compile(
     r"""'[^']*'|"(?:[^"\\$`]|\\.|\$(?!\())*"|(?P<group>(?<=[ \t])\\[()](?=\s|\Z))"""
     r"""|[<>]&|&>|(?P<cut>[;|&\n])|(?P<unsure>['"`#\\]|\$['"]|<<)""",
@@ -1512,8 +1512,8 @@ def without_find_groups(command):
 _MEMBER_RE = re.compile(
     r"(?<![^\s({,=;])\$[A-Za-z_]\w*(?:\.(?!py)[A-Za-z_]\w*|\[[0-9]{1,6}\]|\['[A-Za-z][\w-]*'\])+(?=[\s,;)}]|\Z)",
     re.ASCII | re.IGNORECASE)
-_PS_DASH_FIRST_RE = re.compile(r"(?:\A|[;|{(\n=,])\s*-|-(?:not|and|or|xor|Action)\b", re.IGNORECASE)
-_PS_STRING_RE = re.compile(r"""'[^']*'|"[^"$`]*"|['"]""")
+_PS_DASH_FIRST_RE = re.compile(r"(?:\A|[;|{(\n=,])[^\S\n]*-|-(?:not|and|or|xor|Action)\b", re.IGNORECASE)
+_PS_STRING_RE = re.compile(r"""'[^']*'|"[^$"`]*"|['"]""")
 _PS_READS_RE = re.compile(
     r"""(?:[\s,;|{}()=]+|-[A-Za-z]+[ \t]+[A-Za-z][\w-]*(?![\w.(:\\/-])|-[A-Za-z]+(?![\w-])|[0-9]+(?![\w.])"""
     r"""|\$[A-Za-z_]\w*(?:\.[A-Za-z_]\w*(?![\w(])|\[[0-9]+\])*(?![\w.\[(:])"""
@@ -1561,7 +1561,7 @@ def without_plain_members(text, tool):
     """`text` with each such property or query as a plain word. The caller has seen no runner's name in it."""
     if not text.isascii():
         return text
-    if tool == "PowerShell" and "[" in text and _only_reads(text):
+    if tool == "PowerShell" and (".p" in text or ".P" in text) and _only_reads(text):
         return _MEMBER_RE.sub("_", text)
     bare = text.replace("\\`", "")
     if tool == "Bash" and "--query" in text and not _BASH_OTHER_RE.search(bare) and _whole_lines(bare):

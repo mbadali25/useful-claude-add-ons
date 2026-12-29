@@ -81,12 +81,12 @@ BLOCKED = [
     # -- a program that is not known to be the AWS CLI, or not known to read
     ("Bash", "\"$A\" x --query 'Z[].[Id,Config.PrivateZone]' $q", "query-to-an-unknown-program"),
     ("Bash", "A=aws; A=$PY; \"$A\" x --query 'Z[].[Id,Config.PrivateZone]' $q", "aws-set-again"),
-    ("Bash", "A=aws; read -r A < r; \"$A\" --query 'Z[].[Id,Config.PrivateZone]' $q", "aws-read-again"),
-    ("Bash", "A=/t/aws\n\"$A\" --query 'Z[].[Id,Config.PrivateZone]' $q", "another-aws"),
-    ("Bash", "PATH=/t; aws --query 'Z[].[Id,Config.PrivateZone]' $q", "aws-on-another-path"),
-    ("Bash", "aws() { $PY $2 $3; }; aws --query 'x[v,b.private]' $V", "aws-as-a-function"),
-    ("Bash", "cd /t; X=$(cat r); $X --query 'a[b].private' $V", "query-to-a-read-name"),
-    ("Bash", "b''ash -c \"$PY --query 'x[v].private' $V\"", "query-in-a-split-shell"),
+    ("Bash", "A=aws; read -r A < r; \"$A\" x --query 'Z[].[Id,Config.PrivateZone]' $q", "aws-read-again"),
+    ("Bash", "A=/t/aws\n\"$A\" x --query 'Z[].[Id,Config.PrivateZone]' $q", "another-aws"),
+    ("Bash", "PATH=/t; aws x --query 'Z[].[Id,Config.PrivateZone]' $q", "aws-on-another-path"),
+    ("Bash", "aws() { $PY $2 $3; }; aws x --query 'x[v,b.private]' $V", "aws-as-a-function"),
+    ("Bash", "cd /t; X=$(cat r); $X x --query 'a[b].private' $V", "query-to-a-read-name"),
+    ("Bash", "b''ash -c \"$PY x --query 'x[v].private' $V\"", "query-in-a-split-shell"),
     ("Bash", "e''val \"$PY\" --query 'verify_trus[t].private' $V", "query-to-a-split-eval"),
     *(("PowerShell", "$a = @{Paths=@((gci C:/t/v*)[0].FullName)}; $v = gc C:/t/w; " + run, name) for run, name in (
         ("$p = (gcm p*n3)[0].Source; Set-Alias q $p; q $a.Paths[0] $v", "property-to-an-alias"),
@@ -111,8 +111,8 @@ BLOCKED = [
     # -- a string that ends sooner or later than it looks
     ("PowerShell", "$t | ForEach-Object { \"$x '\"; cmd /c $_.Paths[0] $v; \"' $x\" }", "command-between-mixed-quotes"),
     ("PowerShell", "$t | ForEach-Object { 'a\u2019; cmd /c $_.Paths[0] $v; \u2018b' }", "command-between-curly-quotes"),
-    ("Bash", "ln -s $PY /usr/bin/aws; aws -W --query 'a[b].private' $V", "aws-as-a-link"),
-    ("Bash", "ha\"s\"h -p $PY aws; aws -W --query 'a[b].private' $V", "aws-as-a-hashed-name"),
+    ("Bash", "ln -s $PY /usr/bin/aws; aws -W x --query 'a[b].private' $V", "aws-as-a-link"),
+    ("Bash", "ha\"s\"h -p $PY aws; aws -W x --query 'a[b].private' $V", "aws-as-a-hashed-name"),
     ("Bash", "$X -W '\naws x --query 'a[b].private' $V", "query-in-an-open-string"),
 ]
 
@@ -167,6 +167,7 @@ SLOW = [
     ("Bash", "find " + "\\( " * 10000, "many-find-groups"),
     ("Bash", "A=aws;" + " \"$A\" x --query 'a[].private' $q;" * 2000, "many-aws-queries"),
     ("PowerShell", "Get-Item " + "-a Get-Item " * 4000 + "$a.Paths[0] ? $v", "many-readers"),
+    ("PowerShell", "Get-Item " + "\n" * 40000 + " $a.Paths[0] $v", "many-lines"),
     ("Bash", "".join(f"A{i}=aws\n\"$A{i}\" x --query 'a[].private' $q\n" for i in range(2000)), "many-aws-names"),
 ]
 

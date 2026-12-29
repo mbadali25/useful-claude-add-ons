@@ -2925,9 +2925,9 @@ def _machine_config_refusal(command, written, tool, cwd):
     if tool == "Bash" and _as_written(written, written):  # before quotes go: in them a separator is text
         command = scope_data.without_cmd_switches(command)
     given = (command, _QUOTE_RE.sub("", command))
+    msys = scope_data.reads_msys_paths((written or "", *given), tool)
     if tool == "Bash" and _as_written(command, written):  # the other reading has no backslash left
         given = (scope_data.without_find_groups(command), given[1])
-    msys = scope_data.reads_msys_paths((written or "", *given), tool)
     for text in filter(None, dict.fromkeys((*given, *scope_data.joined_writes(command)))):
         message = message or text not in given  # joined readings come last and hold no copy command
         if variable_dest:
