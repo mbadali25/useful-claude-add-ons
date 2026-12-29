@@ -53,30 +53,6 @@ read entries under any `## [` heading.
 - crew 2.0.116: re-bump only - also an earlier number on the CLDDEV-387 branch, replaced by 2.0.120 after merging main.
 - crew 2.0.119: re-bump only - also an earlier number on the CLDDEV-387 branch, replaced by 2.0.121 after a line-count correction in BUDGETS.md.
 - crew 2.0.120: re-bump only - also an earlier number on the CLDDEV-387 branch, replaced by 2.0.121 after a documentation wording change.
-- crew 2.0.122: re-bump only - a later commit on the same branch set 2.0.123, whose entry carries the change
-
-### Fixed - crew 2.0.123 - CLDDEV-381: two read-only shell lines are allowed
-
-- **Summary.** The cloud guard no longer refuses two kinds of read-only Bash line: a search piped to a `sed` substitution built from literal values on the line, and a `command -v` lookup on a line that also holds a `$`.
-- Both are lifted only for a closed, listed shape; every other line is judged as before. PowerShell is unchanged.
-
-### Changed - crew 2.0.121: the cloud guard judges assigned and dot-sourced PowerShell calls (CLDDEV-387)
-
-- **Summary.** With the cloud guard on, a destructive cloud, database or admin-merge command in PowerShell is now judged when its output is assigned to a variable or it is dot-sourced.
-- The AWS global flag `--cli-error-format` and its value may stand before the service name.
-- Read-only calls, quoted and commented text, dot-sourced scripts and each tool's own help and preview forms are not held. See `docs/crew/reference/11-configuration-reference.md`.
-
-### Added - crew 2.0.118 - CLDDEV-390: the verify gate reports trust grants no approval command recorded
-
-- `approve` and `allow-owner` now note each grant in a per-store record under the account home; existing grants are
-  noted once, with no action needed. `check` and `status` name a grant the store or `verifyTrust.autoOwners` holds and
-  the record does not. New `verify_trust.py accept-grants` records such grants after confirmation.
-- Report only: it detects and does not prevent. Unrecorded grants are honoured as before, no verdict or exit code
-  changes, and a missing or damaged record adds at most one line.
-- The verify gate shows the warning on stderr and, so a passing run shows it too, as a `systemMessage`.
-- `accept-grants` refuses inside a Claude Code session and without a terminal unless `--yes`, as `approve` does.
-  The scope guard is unchanged: it has no rule for `accept-grants` or for the record files.
-
 - crew 2.0.109: re-bump only - an earlier number on this branch, replaced by 2.0.114 (CLDDEV-377).
 - crew 2.0.112: re-bump only - an earlier number on this branch, replaced by 2.0.114 (CLDDEV-377).
 - crew 2.0.113: re-bump only - an earlier number on this branch, replaced by 2.0.114 (CLDDEV-377).
@@ -349,6 +325,48 @@ read entries under any `## [` heading.
 - crew 2.0.37: re-bump only - also an interim number on the CLDDEV-247 branch, replaced by 2.0.38 because the CLDDEV-332 providers branch already holds 2.0.37; the change is recorded under crew 2.0.38.
 - crew 2.0.91: re-bump only - an earlier number on this branch, replaced by 2.0.93 after review fixes (CLDDEV-380).
 - crew 2.0.92: re-bump only - an earlier number on this branch, replaced by 2.0.93 after a second review fix (CLDDEV-380).
+- obsidian-vault 0.5.12: re-bump only - merging main (obsidian-vault 0.5.10) changed plugin/obsidian-vault after 0.5.11 was set on the CLDDEV-192 branch; the change is recorded under obsidian-vault 0.5.11
+- obsidian-vault 0.5.10: re-bump only - interim number on the CLDDEV-192 branch (PR #910, pushed, never on main); draft PR #908 holds 0.5.10, so the change is recorded under obsidian-vault 0.5.11
+- obsidian-vault 0.5.9: re-bump only - a main gardener change merged into this branch changed plugin/obsidian-vault after 0.5.8 was set; the change is recorded under its own entry
+- rule-of-two 0.1.3: re-bump only - not a new number: main's rule-of-two version before CLDDEV-281 (0.1.4), seen by check-changelog only because the CLDDEV-155 branch (PR #826) merged main while main was at 0.1.3 (763e97f6e); this branch does not change rule-of-two
+- ai-connect 0.2.17: re-bump only - not a new number: main's ai-connect version since a1e202210 (before CLDDEV-230's 0.2.20), seen by check-changelog only because the CLDDEV-241 branch (PR #883) was cut at 0.2.17 and then merged main at 0.2.20 (a9233404f); this branch does not change ai-connect
+- doc-builder 1.7.2: re-bump only - not a new number: main's doc-builder version since PR #214 (bc6a3a09f, before this file's every-version rule), seen again by check-changelog only because the CLDDEV-33 branch (PR #879) merged main twice (b5120ae7e at 1.7.2, then main at 1.7.3)
+- obsidian-vault 0.5.3: re-bump only - interim number on the gardener `.cmd` branch (PR #833, commit 3dcfaf491, pushed, never on main) before review found a command injection; the change is recorded under obsidian-vault 0.5.4
+- obsidian-vault 0.5.1: re-bump only - main's version carried in by this branch's earlier merge of main (commit bd1a467e8); main's own entry records the change and it has since moved to 0.5.2
+- gizmoduck 0.5.11: re-bump only - not set by the CLDDEV-332 branch: main set it (commit bdc957d28) and the branch carried it until merging main's gizmoduck 0.5.12, so the check reads it as this branch's
+- gizmoduck 0.5.11: re-bump only - the version this branch carried from main before main moved to 0.5.12; the branch changes nothing in gizmoduck under 0.5.11
+- gizmoduck 0.5.13: re-bump only - the plugin changed again before it shipped, so 0.5.14 replaces it
+- gizmoduck 0.5.14: re-bump only - a review fix changed the plugin before it shipped, so 0.5.15 replaces it
+- gizmoduck 0.5.15: re-bump only - a second review fix changed the plugin before it shipped, so 0.5.16 replaces it
+- gizmoduck 0.5.16: re-bump only - a third review fix changed the plugin before it shipped, so 0.5.17 replaces it
+- localgpu 0.1.23: re-bump only - a review fix changed the plugin before it shipped, so 0.1.24 replaces it
+- localgpu 0.1.24: re-bump only - a second review fix changed the plugin before it shipped, so 0.1.25 replaces it
+- localgpu 0.1.25: re-bump only - a third review fix changed the plugin before it shipped, so 0.1.26 replaces it
+- crew 2.0.87: re-bump only - tests for no-space PowerShell keyword forms and their sabotage rows, no behaviour change (CLDDEV-379).
+- crew 2.0.122: re-bump only - a later commit on the same branch set 2.0.123, whose entry carries the change
+
+### Fixed - crew 2.0.123 - CLDDEV-381: two read-only shell lines are allowed
+
+- **Summary.** The cloud guard no longer refuses two kinds of read-only Bash line: a search piped to a `sed` substitution built from literal values on the line, and a `command -v` lookup on a line that also holds a `$`.
+- Both are lifted only for a closed, listed shape; every other line is judged as before. PowerShell is unchanged.
+
+### Changed - crew 2.0.121: the cloud guard judges assigned and dot-sourced PowerShell calls (CLDDEV-387)
+
+- **Summary.** With the cloud guard on, a destructive cloud, database or admin-merge command in PowerShell is now judged when its output is assigned to a variable or it is dot-sourced.
+- The AWS global flag `--cli-error-format` and its value may stand before the service name.
+- Read-only calls, quoted and commented text, dot-sourced scripts and each tool's own help and preview forms are not held. See `docs/crew/reference/11-configuration-reference.md`.
+
+### Added - crew 2.0.118 - CLDDEV-390: the verify gate reports trust grants no approval command recorded
+
+- `approve` and `allow-owner` now note each grant in a per-store record under the account home; existing grants are
+  noted once, with no action needed. `check` and `status` name a grant the store or `verifyTrust.autoOwners` holds and
+  the record does not. New `verify_trust.py accept-grants` records such grants after confirmation.
+- Report only: it detects and does not prevent. Unrecorded grants are honoured as before, no verdict or exit code
+  changes, and a missing or damaged record adds at most one line.
+- The verify gate shows the warning on stderr and, so a passing run shows it too, as a `systemMessage`.
+- `accept-grants` refuses inside a Claude Code session and without a terminal unless `--yes`, as `approve` does.
+  The scope guard is unchanged: it has no rule for `accept-grants` or for the record files.
+
 
 ### Changed - crew 2.0.114: the cloud guard judges more AWS operations (CLDDEV-377)
 
@@ -362,33 +380,16 @@ read entries under any `## [` heading.
 - One difference: a stray file of either name placed beside the hook scripts is no longer run for a PowerShell call on Windows.
 - The unreadable-map sabotage row for `promote-gate.ps1` moved to `promote_tree_mutations.py`, still Windows-only.
 
-- obsidian-vault 0.5.12: re-bump only - merging main (obsidian-vault 0.5.10) changed plugin/obsidian-vault after 0.5.11 was set on the CLDDEV-192 branch; the change is recorded under obsidian-vault 0.5.11
-- obsidian-vault 0.5.10: re-bump only - interim number on the CLDDEV-192 branch (PR #910, pushed, never on main); draft PR #908 holds 0.5.10, so the change is recorded under obsidian-vault 0.5.11
 
-- obsidian-vault 0.5.9: re-bump only - a main gardener change merged into this branch changed plugin/obsidian-vault after 0.5.8 was set; the change is recorded under its own entry
 - CI only, no plugin version: the Windows wall-clock tests run as three parallel jobs instead of one after
   another in one job, and the Windows default set is split in 12 instead of 10. The same tests run, and the
   required check `crew-shell-matrix (windows-latest)` still fails if any is lost (CLDDEV-344).
 - Local gate lint tools can come from a pinned venv built by `scripts/gate-venv.py`; verify-gate.yml's ruff and
   markdown pins now match pylint.yml and marketplace.yml (CLDDEV-235).
 
-- rule-of-two 0.1.3: re-bump only - not a new number: main's rule-of-two version before CLDDEV-281 (0.1.4), seen by check-changelog only because the CLDDEV-155 branch (PR #826) merged main while main was at 0.1.3 (763e97f6e); this branch does not change rule-of-two
-- ai-connect 0.2.17: re-bump only - not a new number: main's ai-connect version since a1e202210 (before CLDDEV-230's 0.2.20), seen by check-changelog only because the CLDDEV-241 branch (PR #883) was cut at 0.2.17 and then merged main at 0.2.20 (a9233404f); this branch does not change ai-connect
-- doc-builder 1.7.2: re-bump only - not a new number: main's doc-builder version since PR #214 (bc6a3a09f, before this file's every-version rule), seen again by check-changelog only because the CLDDEV-33 branch (PR #879) merged main twice (b5120ae7e at 1.7.2, then main at 1.7.3)
-- obsidian-vault 0.5.3: re-bump only - interim number on the gardener `.cmd` branch (PR #833, commit 3dcfaf491, pushed, never on main) before review found a command injection; the change is recorded under obsidian-vault 0.5.4
 - crew 1.3.185 (R-04): re-bump only - interim number on the crew-paths branch (PR #803, commits f694b76ab and 169ac8467, pushed, never on main) before PR #802 landed 1.3.185 for R-33; the R-04 change is recorded under crew 1.3.187
-- obsidian-vault 0.5.1: re-bump only - main's version carried in by this branch's earlier merge of main (commit bd1a467e8); main's own entry records the change and it has since moved to 0.5.2
 
-- gizmoduck 0.5.11: re-bump only - not set by the CLDDEV-332 branch: main set it (commit bdc957d28) and the branch carried it until merging main's gizmoduck 0.5.12, so the check reads it as this branch's
-- gizmoduck 0.5.11: re-bump only - the version this branch carried from main before main moved to 0.5.12; the branch changes nothing in gizmoduck under 0.5.11
 
-- gizmoduck 0.5.13: re-bump only - the plugin changed again before it shipped, so 0.5.14 replaces it
-- gizmoduck 0.5.14: re-bump only - a review fix changed the plugin before it shipped, so 0.5.15 replaces it
-- gizmoduck 0.5.15: re-bump only - a second review fix changed the plugin before it shipped, so 0.5.16 replaces it
-- gizmoduck 0.5.16: re-bump only - a third review fix changed the plugin before it shipped, so 0.5.17 replaces it
-- localgpu 0.1.23: re-bump only - a review fix changed the plugin before it shipped, so 0.1.24 replaces it
-- localgpu 0.1.24: re-bump only - a second review fix changed the plugin before it shipped, so 0.1.25 replaces it
-- localgpu 0.1.25: re-bump only - a third review fix changed the plugin before it shipped, so 0.1.26 replaces it
 
 ### Fixed - crew 2.0.103 - CLDDEV-378: an edited verification map with no environments section no longer refuses every command
 
@@ -418,7 +419,6 @@ read entries under any `## [` heading.
 - `plugin/crew/hooks/scripts/scope_data.py` (`spelling_refusal`), `scope_guard.py`; tests in `test_scope_guard.py`, mutations in `sabotage_scope.py`.
 
 
-- crew 2.0.87: re-bump only - tests for no-space PowerShell keyword forms and their sabotage rows, no behaviour change (CLDDEV-379).
 ### Fixed - crew 2.0.86 - CLDDEV-379: the environment guard checks more PowerShell command forms
 
 - **Summary.** With the environment guard on, some PowerShell lines it allowed before are now checked further and can be refused.
