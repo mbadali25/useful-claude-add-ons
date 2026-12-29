@@ -50,6 +50,11 @@ read entries under any `## [` heading.
 - crew 2.0.144: re-bump only - 2.0.145 carries the review fixes to the same change (CLDDEV-370)
 - crew 2.0.141: re-bump only - 2.0.148 follows open PRs #1069 (2.0.142) and #1065 (2.0.143) (CLDDEV-370)
 
+### crew 2.0.150: the cloud guard judges what `find` runs (CLDDEV-396)
+
+- A command after `-exec`, `-execdir`, `-ok` or `-okdir` is judged as one typed on its own.
+- An `aws` or `az` operation that is a found file's name is refused.
+
 ### crew 2.0.148: searching for the verify trust settings is not changing them (CLDDEV-370)
 
 - **Summary.** The scope guard no longer refuses a command that only searches for or prints the trust setting's name through `awk`, `sed`, `sort`, `find`, `xargs` and, in PowerShell, the reading cmdlets.

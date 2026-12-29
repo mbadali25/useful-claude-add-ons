@@ -124,6 +124,7 @@ import base64
 import collections
 import fnmatch
 import hashlib
+import itertools
 import json
 import os
 import re
@@ -2478,6 +2479,79 @@ def _told_to_run(tool, commands, opaque, text, env, depth, ctx, seq, deadline=No
     return out
 
 
+def _find_args(head, args):
+    """What `find` (`gfind`, `busybox find`) was given, or None for another program."""
+    if head == "busybox" and args:
+        head, args = _head_name(args[0]), args[1:]
+    return args if head in ("find", "gfind") else None
+
+
+def _find_commands(args):
+    """`(moves, words)` for each command `find` is told to run: the words after
+    `-exec` and the like, up to `;`, a `+` that follows `{}`, or the next one.
+    `moves` is True when it runs in the found file's folder. One pass."""
+    words, moves = None, False
+    for word in args:
+        if word in _FIND_RUNS:
+            if words:
+                yield moves, words
+            words, moves = [], word.endswith("dir")
+        elif words is not None:
+            if word == ";" or (word == "+" and words and words[-1] == "{}"):
+                if words:
+                    yield moves, words
+                words = None
+            else:
+                words.append(word)
+    if words:
+        yield moves, words
+
+
+def _find_fills(argv, env):
+    """The finding for `aws` or `az` whose operation is a name `find` fills in, or None."""
+    head, args = _head_name(argv[0]), argv[1:]
+    if head == "aws":
+        words = _aws_words(args)[:2]
+    elif head == "az":
+        words = list(itertools.takewhile(lambda word: not word.startswith("-"), args))
+    else:
+        return None
+    if not any("{}" in word for word in words):
+        return None
+    text = " ".join(argv)
+    identity = (_aws_identity if head == "aws" else _az_identity)(args, env)
+    return Finding("cloudDestructive", text, f"{text} (run by find, which fills in the operation from a file name, "
+                   "so it is not known)", head, True, identity)
+
+
+def _find_findings(args, stdin, env, shell, depth, ctx, seq):
+    """What `find` is told to run, each command judged as one typed on the line.
+    `sed` and `awk` named outright are `_find_seds`' to read."""
+    out, seen = [], set()
+    for moves, words in _find_commands(args):
+        _tick()
+        head = _head_name(words[0])
+        key = (moves, *words)
+        if key in seen or head in _SEDS or _AWK_NAMES_RE.match(head):
+            continue
+        seen.add(key)
+        local_env, fed = dict(env), []
+        argv = _unwrap(words, local_env, fed, ctx)
+        if not argv:
+            continue
+        found = _classify(argv, None if fed else stdin, local_env, shell, depth, ctx, seq,
+                          fed[-1] if fed else False)
+        extra = _fed_finding(argv, local_env, *fed[-1], ctx=ctx) if fed else _find_fills(argv, local_env)
+        if extra is not None and not any(f.destructive for f in found):
+            found = [f for f in found if f.rule != IDENTITY_RULE] + [extra]
+        if found:
+            stdin = None  # read once, however many commands could read it
+            if moves:
+                _moved(ctx)
+        out.extend(found)
+    return out
+
+
 def _classify(argv, stdin, env, shell, depth, ctx=None, seq=None, fed=False):
     """Findings for one unwrapped simple command, recursing into anything it
     runs inline (`bash -c`, `pwsh -c`, `ssh host cmd`, `cmd /c`, `wsl`).
@@ -2516,6 +2590,9 @@ def _classify(argv, stdin, env, shell, depth, ctx=None, seq=None, fed=False):
             if found.rule != UNREADABLE_RULE or not unread:
                 out.append(found)
             unread = unread or found.rule == UNREADABLE_RULE
+    find_args = _find_args(head, args)
+    if find_args is not None:  # CLDDEV-396
+        out.extend(_find_findings(find_args, stdin, env, shell, depth, ctx, seq))
     if head in _SHELLS:
         # `-c`, and every cluster carrying it: `bash -lc`, `sh -ec`. With no
         # `-c` at all, a heredoc or pipe on stdin is the script.
