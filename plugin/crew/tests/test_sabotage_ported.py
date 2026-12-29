@@ -1,4 +1,4 @@
-"""CLDDEV-335: the handoff mutations follow their code from shell to python
+"""CLDDEV-335: the handoff and context-watch mutations follow their code from shell to python
 without a harness edit (tests/sabotage_ported.py)."""
 import pathlib
 import re
@@ -29,8 +29,10 @@ def test_the_modules_presence_alone_picks_the_mutations(tmp_path, port):
 def test_every_ported_mutation_aims_at_the_module_or_a_shell_route(port):
     targets = [entry[1] for entry in port.after]
 
-    assert (targets[0], set(targets[1:]) <= {sabotage_ported.READ_SH, sabotage_ported.WRITE_SH}) == \
-        (port.module, True)
+    first = sabotage_ported.CLEAR_SH if port is sabotage_ported.SENDER_STDOUT else port.module
+    shells = {sabotage_ported.READ_SH, sabotage_ported.WRITE_SH}
+    assert (targets[0], set(targets[1:]) <= shells) == \
+        (first, True)
 
 
 @pytest.mark.parametrize("port", sabotage_ported.PORTS, ids=lambda p: p.before[0])
@@ -44,6 +46,7 @@ def test_both_tables_carry_the_entries_in_force(port):
     (sabotage_ported.READ_PY, "handoff-read.sh", set()),
     (sabotage_ported.WRITE_PY, "handoff-write.sh",
      {"event_claim.py", "crew_resume.py", "crew_autopilot.py"}),
+    (sabotage_ported.WATCH_PY, "context-watch.sh", {"crew_autocycle.py"}),
 ])
 def test_a_port_under_another_name_is_noticed(module, script, expected):
     """While the module does not exist, the shell script runs no other python
