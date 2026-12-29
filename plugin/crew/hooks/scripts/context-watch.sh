@@ -66,8 +66,6 @@ session_markers() {
   key="${key:0:100}"
   SESSION_KEY="${key:-nosession}"
   MARKER=".crew/.handoff-requested-${SESSION_KEY}"
-  SENT_MARKER=".crew/.autoclear-sent-${SESSION_KEY}"
-  ESCALATED=".crew/.wrapup-escalated-${SESSION_KEY}"  # T-0017
 }
 SESSION_ID=""
 SESSION_RE='"session_id"[[:space:]]*:[[:space:]]*"([^"]*)"'
@@ -171,10 +169,21 @@ cd "${CWD_RAW:-${CLAUDE_PROJECT_DIR:-.}}" 2>/dev/null || exit 0
 # directory-gated) logic ever got a chance to run. See docs/crew/config-rationale.md.
 [ -d .crew ] || exit 0
 
+# Everything this hook does with python is crew_context_watch.py (CLDDEV-335).
+# What stays here: which repo it acts in, and the route for a host where no
+# python can run.
+cw_python() {  # $1 = stop_active, $2 = the repo config; stdin is the payload
+  crew_py_script "$DIR/crew_context_watch.py" CW_SCRIPT
+  "$PY" -I -X utf8 "$CW_SCRIPT" "$SESSION_ID" "$1" "$2" "$BASH"
+}
+
 if [ "$STOP_ACTIVE" = 1 ]; then
-  if [ -f "$MARKER" ]; then
-    cw_run_auto_clear
-  fi
+  # No marker, nothing to hand over, and no python start.
+  [ -f "$MARKER" ] || exit 0
+  PY=$(crew_py_strict)
+  [ -n "$PY" ] && cw_python 1 "" < /dev/null && exit 0
+  # No python, or it did not run through: auto-clear is still asked.
+  cw_run_auto_clear
   exit 0
 fi
 
@@ -195,7 +204,7 @@ CFG_SHOWN="${CREW_CFG#./}"
 
 # Loop safety, layer 2: once per session per threshold crossing ($MARKER,
 # keyed above), cleared by handoff-read.sh at this session's next
-# SessionStart and re-armed below when a trustworthy reading drops back under
+# SessionStart and re-armed by crew_context_watch.py when a trustworthy reading drops back under
 # the threshold. Owned entirely by the REAL over-threshold nag further down
 # this file -- the no-python branch immediately below does NOT read or write
 # it, on purpose; see its own header comment for why.
@@ -289,278 +298,19 @@ MSG
   exit 2
 fi
 
-# ONE python start for everything this turn needs from the payload, the config
-# and the transcript. It used to be five (three read_json calls, a config read
-# and the transcript scan), and on Git Bash each python start is a process tree
-# costing 0.3-0.7s on the Windows host; with the cygpath and tr forks around them
-# a no-op turn took ~9s, against a 20s budget shared with the other Stop hooks.
-# A non-ASCII character in the session id is sent as `?`: the key replaces it with
-# `_` either way, one for one, and bash counts bytes where python counts characters.
-# Output, one line each: CW1 (python ran), transcript_path, session_id,
-# stop_hook_active, the config line (or MALFORMED_CONFIG_CONTEXT_BLOCK), and the
-# reading. Python stops writing at the first line bash would exit on, in the same
-# order bash used to check them. Config path: a relative one is native as it is;
-# an inherited main-checkout one is converted.
-# scan() below is the former standalone transcript read, unchanged in logic: the
-# last assistant turn's message.usage is the real window occupancy (input +
-# cache_read + cache_creation); sidechain lines are skipped; a size estimate is
-# the fallback; the budget comes from a model table, corrected upward by the
-# observed peak; the threshold is the LATER of warnAt*budget and budget-reserve
-# (warnAt <= 0 stays "fire now"); `trusted` is true only for a measured reading
-# of this window (never an estimate, an unknown model, a pre-compaction reading
-# or an implausible one). The long comments were dropped to keep the -c argument
-# small; `git log -p` on this file has them.
-read -r -d '' CW_PY << 'PYSCRIPT' || true
-import json, os, re, sys
-
-
-def scan(path, warn_at, reserve):
-    WINDOWS = (
-        ("[1m]", 1_000_000),
-        ("fable", 1_000_000),
-        ("opus-5", 1_000_000),
-        ("sonnet-5", 1_000_000),
-        ("haiku", 200_000),
-        ("opus", 200_000),
-        ("sonnet", 200_000),
-    )
-    TIERS = (200_000, 500_000, 1_000_000, 2_000_000)
-    SIDECHAIN = re.compile(r'"isSidechain"\s*:\s*true')
-    BOUNDARY = re.compile(r'"compact_boundary"|"isCompactSummary"\s*:\s*true')
-    last, model, peak, main_bytes = None, "", 0, 0
-    last_at, boundary_at, lineno = -1, -1, 0
-    try:
-        with open(path, encoding="utf-8", errors="replace") as fh:
-            for line in fh:
-                line = line.strip()
-                if not line:
-                    continue
-                if SIDECHAIN.search(line):
-                    continue
-                lineno += 1
-                main_bytes += len(line.encode("utf-8")) + 1
-                if BOUNDARY.search(line):
-                    boundary_at = lineno
-                if '"usage"' not in line:
-                    continue
-                try:
-                    rec = json.loads(line)
-                except ValueError:
-                    continue
-                msg = rec.get("message") or {}
-                usage = msg.get("usage")
-                if not isinstance(usage, dict) or "cache_read_input_tokens" not in usage:
-                    continue
-                last, last_at = usage, lineno
-                if msg.get("model") and not msg["model"].startswith("<"):
-                    model = msg["model"]
-                peak = max(peak, usage.get("input_tokens", 0)
-                           + usage.get("cache_read_input_tokens", 0)
-                           + usage.get("cache_creation_input_tokens", 0))
-    except OSError:
-        pass
-    if last:
-        used = (last.get("input_tokens", 0)
-                + last.get("cache_read_input_tokens", 0)
-                + last.get("cache_creation_input_tokens", 0))
-        source = "exact"
-    else:
-        used, source = int(main_bytes / 4 * 0.75), "estimated"
-    low = model.lower()
-    known = any(key in low for key, _ in WINDOWS)
-    budget = next((w for key, w in WINDOWS if key in low), 200_000)
-    if peak > budget:
-        budget = next((t for t in TIERS if t > peak * 1.05), peak * 2)
-    if warn_at <= 0:
-        threshold = 0
-    else:
-        threshold = budget * warn_at
-        if reserve > 0:
-            threshold = max(threshold, budget - reserve)
-    threshold = int(threshold)
-    over = 1 if budget > 0 and used >= threshold else 0
-    pct = int(used / budget * 100) if budget > 0 else 0
-    if source != "exact":
-        why = "estimated-from-transcript-size"
-    elif not known:
-        why = "unknown-window"
-    elif boundary_at > last_at:
-        why = "stale-reading-before-compaction"
-    elif used <= 0 or used > budget:
-        why = "implausible-reading"
-    else:
-        why = "measured"
-    trusted = 1 if why == "measured" else 0
-    return " ".join(str(x) for x in (used, source, budget, over, pct, trusted, why))
-
-
-out = sys.stdout
-try:
-    out.reconfigure(encoding="utf-8", newline="\n")
-except Exception:
-    pass
-out.write("CW1\n")
-try:
-    d = json.load(sys.stdin)
-    if not isinstance(d, dict):
-        raise ValueError
-except Exception:
-    sys.exit(0)
-
-
-def field(k):
-    return str(d.get(k, "")).replace("\r", " ").replace("\n", " ")
-
-
-tp, sid, sha = field("transcript_path"), field("session_id"), field("stop_hook_active")
-sid = "".join(ch if ord(ch) < 128 else "?" for ch in sid)
-out.write(tp + "\n" + sid + "\n" + sha + "\n")
-if sha in ("True", "true") or not os.path.isfile(tp):
-    sys.exit(0)
-MALFORMED = "MALFORMED_CONFIG_CONTEXT_BLOCK"
-try:
-    raw = json.load(open(sys.argv[1]))
-except Exception:
-    raw = {}
-c = raw.get("context", {}) if isinstance(raw, dict) else {}
-if not isinstance(c, dict):
-    out.write(MALFORMED + "\n")
-    sys.exit(0)
-try:
-    reserve = max(0, int(c.get("reserveTokens", 0) or 0))
-except (TypeError, ValueError):
-    reserve = 100_000
-warn = str(c.get("warnAt", 0.4))
-enabled = str(c.get("enabled", True)).lower()
-out.write(warn + " " + enabled + " " + str(reserve) + "\n")
-if enabled == "false":
-    sys.exit(0)
-try:
-    out.write(scan(tp, float(warn), reserve) + "\n")
-except Exception:
-    pass
-PYSCRIPT
+# One python start for the whole turn. Its exit status is the answer: 42 block,
+# 43 a malformed "context" value (named here, in this shell's spelling of the
+# path); anything else but 0 means it did not run through. Config path: a
+# relative one is native as it is; an inherited main-checkout one is converted.
 case "$CREW_CFG" in
   ./*) CFG_ARG="$CREW_CFG" ;;
   *) CFG_ARG=$(crew_native_path "$CREW_CFG") ;;
 esac
-CW_OUT=$("$PY" -I -X utf8 -c "$CW_PY" "$CFG_ARG" <<< "$INPUT" 2>/dev/null)
-CW_OUT=${CW_OUT//$'\r'/}
-case "$CW_OUT" in
-  CW1*) ;;
-  *)
-    echo "crew context-watch: python resolved but produced no result (an unexpected interpreter failure, not a malformed config) - context warnings are OFF this turn" >&2
-    exit 0
-    ;;
+cw_python 0 "$CFG_ARG" <<< "$INPUT"
+case $? in
+  0) ;;
+  42) exit 2 ;;
+  43) echo "crew context-watch: ${CFG_SHOWN}'s \"context\" value is malformed (not an object, e.g. null) - context warnings are OFF until it is fixed" >&2 ;;
+  *) echo "crew context-watch: python resolved but produced no result (an unexpected interpreter failure, not a malformed config) - context warnings are OFF this turn" >&2 ;;
 esac
-TRANSCRIPT="" PARSED_SESSION="" STOP_HOOK_ACTIVE="" CFG="" READ=""
-{
-  IFS= read -r _cw_skip; IFS= read -r TRANSCRIPT; IFS= read -r PARSED_SESSION
-  IFS= read -r STOP_HOOK_ACTIVE; IFS= read -r CFG; IFS= read -r READ
-} <<< "$CW_OUT" || true
-# The properly-parsed id wins over the grep above for what is RECORDED in the
-# marker; the key is recomputed from it so the two can never name different
-# files.
-if [ -n "$PARSED_SESSION" ]; then
-  SESSION_ID="$PARSED_SESSION"
-  session_markers "$SESSION_ID"
-fi
-[ -f "$TRANSCRIPT" ] || exit 0
-
-# Loop safety, layer 1, re-checked here with python's own parsed value: the
-# cheap string match at the top of this file already caught the common exact
-# shapes Claude Code sends and is what protects the no-python branch above,
-# which cannot reach this line at all; this is defense in depth for whatever
-# that string match might not, now that python is proven available to parse
-# it properly. Layer 2 is the once-per-session marker above. Layer 3 is
-# Claude Code's own 8-consecutive-block backstop.
-{ [ "$STOP_HOOK_ACTIVE" = "True" ] || [ "$STOP_HOOK_ACTIVE" = "true" ]; } && exit 0
-
-# No hook_once claim here on purpose: Stop fires once per TURN against a
-# stable session id, so a session-scoped claim taken on turn 1 would suppress
-# the context nag for the rest of the session. $MARKER above is the real
-# once-per-session gate for this hook, reset by handoff-read.sh at the next
-# SessionStart -- that stays.
-
-# A "context" VALUE that parses but is not an object (`null`, `"off"`) is a
-# config problem, not an interpreter one, so it is not reported as "python is
-# broken".
-if [ "$CFG" = "MALFORMED_CONFIG_CONTEXT_BLOCK" ]; then
-  echo "crew context-watch: ${CFG_SHOWN}'s \"context\" value is malformed (not an object, e.g. null) - context warnings are OFF until it is fixed" >&2
-  exit 0
-fi
-# python ran (CW1) and the transcript exists, so an empty CFG is not a malformed
-# config; name it distinctly rather than folding the two together.
-if [ -z "$CFG" ]; then
-  echo "crew context-watch: python resolved but produced no config read (an unexpected interpreter failure, not a malformed config) - context warnings are OFF this turn" >&2
-  exit 0
-fi
-# The handoff path is the fixed .work/HANDOFF.md (crew_state.CONTEXT_HANDOFF_PATH).
-HANDOFF=".work/HANDOFF.md"
-read -r WARN_AT ENABLED RESERVE <<< "$CFG"
-[ "$ENABLED" = "false" ] && exit 0
-
-# The reading is the ACTUAL window occupancy (see scan() above): every assistant
-# turn carries message.usage and the last one holds the real prompt size, which
-# replaced a file-size heuristic that read 45% high. An empty reading (the scan
-# failed) stands this hook down, as it always has.
-[ -z "$READ" ] && exit 0
-read -r USED SOURCE BUDGET OVER PCT_H TRUSTED WHY <<< "$READ"
-[ -z "$USED" ] || [ -z "$BUDGET" ] && exit 0
-
-if [ -f "$MARKER" ]; then
-  if [ "${OVER:-0}" -eq 0 ] && [ "$SOURCE" = "exact" ]; then
-    # A measured reading back under the threshold means the window shrank
-    # (a compaction) since the wrap-up: that crossing is over, so re-arm for
-    # the next one. Measured only -- an estimate must not re-arm a nag.
-    rm -f "$MARKER" "$SENT_MARKER" "$ESCALATED"
-    exit 0
-  fi
-  # T-0017: an armed wrap-up whose results are not on disk is fed back to
-  # the model ONCE -- this is never the stop_hook_active turn (that exits
-  # far above), so it always follows a human turn and adds no loop. The
-  # noclobber claim makes exactly one flavour escalate when both run, and a
-  # session whose clear was already sent is not nagged about it.
-  if [ ! -f "$SENT_MARKER" ] &&
-     [ "$("$PY" "$(crew_native_path "$DIR/crew_autocycle.py")" wrapup-armed --root "$(crew_native_path "$PWD")" --session "$SESSION_ID" 2>/dev/null | tr -d '\r')" = "on" ]; then
-    WRAP_WHY=$("$PY" "$(crew_native_path "$DIR/crew_autocycle.py")" wrapup-check --root "$(crew_native_path "$PWD")" 2>/dev/null | tr -d '\r')
-    if [ "$WRAP_WHY" != "ok" ] && ( set -o noclobber; : > "$ESCALATED" ) 2>/dev/null; then
-      printf 'crew wrap-up incomplete: %s. Fix exactly that, run /crew:handoff --wrap-up again, end the turn.\n' \
-        "${WRAP_WHY:-the wrap-up check gave no answer}" >&2
-      exit 2
-    fi
-  fi
-  # This crossing was already asked about. Never block twice for it; the
-  # handoff may have been written since, which is all auto-clear wants to
-  # know. It is off unless this machine opted in, and it decides for itself
-  # whether the note and the reading are good enough to act on.
-  cw_run_auto_clear
-  exit 0
-fi
-[ "${OVER:-0}" -eq 0 ] && exit 0
-
-# Claim the once-per-crossing gate ATOMICALLY. Both flavours are registered for
-# Stop and, on Windows with Git Bash installed, both actually run - a
-# test-then-touch would let both pass the check and emit the same warning
-# twice. noclobber makes the create fail for whichever loses. The marker
-# records WHICH session asked and the reading that caused it, so auto-clear
-# can refuse a reading nobody should trust.
-MARKER_JSON=$("$PY" -I -c 'import json,sys,time; print(json.dumps({"session_id": sys.argv[1], "requested_at": time.time(), "used": int(sys.argv[2]), "budget": int(sys.argv[3]), "source": sys.argv[4], "trusted": sys.argv[5] == "1", "why": sys.argv[6]}))' "$SESSION_ID" "$USED" "$BUDGET" "$SOURCE" "$TRUSTED" "$WHY" 2>/dev/null)
-( set -o noclobber; printf '%s\n' "$MARKER_JSON" > "$MARKER" ) 2>/dev/null || exit 0
-
-# T-0017: armed, the warning IS the wrap-up procedure, and supersedes the
-# message below. Unarmed (or any error), crew_autocycle prints nothing and
-# today's message goes out unchanged.
-WRAP_MSG=$("$PY" "$(crew_native_path "$DIR/crew_autocycle.py")" wrapup-message --root "$(crew_native_path "$PWD")" --session "$SESSION_ID" --pct "$PCT_H" 2>/dev/null | tr -d '\r')
-if [ -n "$WRAP_MSG" ]; then
-  printf '%s\n' "$WRAP_MSG" >&2
-  exit 2
-fi
-
-cat >&2 << MSG
-You are at roughly ${PCT_H}% of the context budget. Reach a stopping point
-now: finish or safely abandon the change in flight, write ${HANDOFF} per the
-crew-context skill, update the ticket, then tell the user the session is
-ready to clear. Do not start new work.
-MSG
-exit 2
+exit 0
