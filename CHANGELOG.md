@@ -45,7 +45,9 @@ read entries under any `## [` heading.
 
 ## [Unreleased]
 
-### crew 2.0.152: the scope guard reads `awk` and `find` more closely (CLDDEV-397)
+- crew 2.0.152: re-bump only - 2.0.153 carries the sabotage cases for the same change (CLDDEV-397)
+
+### crew 2.0.153: the scope guard reads `awk` and `find` more closely (CLDDEV-397)
 
 - **Summary.** An `awk` or `find` command is also judged as the command it amounts to, by the same rules. This only adds refusals.
 
