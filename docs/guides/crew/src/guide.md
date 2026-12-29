@@ -128,7 +128,7 @@ and PM journal to the 1.0 layout and writes `.crew/crew.json` as a record of the
 per repository: `--preview` first, then `--apply`, which takes a backup that `--rollback` restores.
 `.crew/config.json` stays, and every gate, guard and `/crew:config` keeps reading it; the context hook, resume and the diagram commands read `.crew/crew.json` first when it exists, so after a migrate a `memory`, `context` or `docs` setting is changed in both files. Every historical metric it cannot recover is written
 `UNKNOWN`, never `0`. A config older than 0.20 (no `schema`, or 1-6) is
-upgraded by `/crew:migrate` itself in the same run; `/crew:upgrade` was removed.
+upgraded by `/crew:migrate` itself in the same run.
 
 On the first session in a crew repo per version, platform-sync checks both config layers, backs up, and removes safe obsolete keys at their old defaults. It leaves security settings and receipts alone, and only reports the machine file while `guards.git.allow` is set. Cleanup also skips a file whose formatting would change outside the fix, and a machine file with a pending confirmation. Manual `crew_config_doctor.py --apply` remains available and may require confirming the switch again.
 

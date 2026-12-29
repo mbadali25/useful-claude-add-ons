@@ -354,7 +354,7 @@ when the repo file carried one.
 This is the only key in the file handled outside the merge.
 
 A repo config with no `schema`, or one below `SCHEMA_CURRENT` (1-7), is brought forward by
-`/crew:migrate`'s upgrade stage (`crew_upgrade.upgrade_config`, the code `/crew:upgrade` ran
+`/crew:migrate`'s upgrade stage (`crew_upgrade.upgrade_config`, which crew_migrate imports
 before T-0038 removed it). It rewrites `.crew/config.json` in place, in the same apply that
 writes `.crew/crew.json`: the original is copied into the backup first and `--rollback` restores
 it byte-identical. A block the upgrade cannot migrate is a conflict, and nothing is written. A

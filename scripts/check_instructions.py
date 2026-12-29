@@ -163,7 +163,6 @@ LEGACY_STALE_NAME_FILES = (
     "plugin/crew/commands/split.md",
     "plugin/crew/commands/survey.md",
     "plugin/crew/commands/ticket.md",
-    "plugin/crew/commands/upgrade.md",
     "plugin/crew/commands/verify.md",
     "plugin/crew/commands/work.md",
     "plugin/crew/evals/qa-reviewer-stays-read-only/prompt.md",
