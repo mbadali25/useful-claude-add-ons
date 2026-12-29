@@ -179,6 +179,7 @@
               "./scripts/_test/menu-groups.sh",
               "bash scripts/_test/check-powershell.sh",
               "bash scripts/_test/pwsh-isolated.sh",
+              "python3 scripts/_test/cloud-env-setup.py",
               "python3 scripts/_test/autopilot-guide.py",
               "bash scripts/_test/ps-install-keys.sh",
               "bash scripts/_test/uv-install.sh",
