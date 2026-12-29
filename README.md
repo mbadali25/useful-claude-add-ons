@@ -239,8 +239,8 @@ Don't want the plugin machinery? See [`MARKETPLACE.md`](MARKETPLACE.md) §2 for 
 <!-- Generated from CHANGELOG.md by scripts/sync-updates.py. Edit the changelog, then run it. -->
 <!-- BEGIN CHANGELOG.md -->
 
-- **crew 2.0.165**: The cloud guard judges what `fd` runs and has a deadline. The cloud guard judges commands run through `fd -x` as it does those run through `find`, and refuses a command it cannot finish judging in time.
-- **crew 2.0.163**: The scope guard looks after the folders that hold the trust files. A command that removes, moves or empties a folder holding the verify gate's trust files is refused, in Bash and PowerShell.
+- **crew 2.0.170**: The cloud guard judges what `fd` runs and has a deadline. The cloud guard judges commands run through `fd -x` as it does those run through `find`, and refuses a command it cannot finish judging in time.
+- **crew 2.0.166**: The sabotage tables are ready for the context watcher port. Tests only; nothing crew does on your machine changes.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
